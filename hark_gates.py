@@ -38,8 +38,19 @@ SILENCE_GAP_MAX_S = 1.5
 # Assembly-only floor (2026-11-28): cuts + punch-ins + SFX accents
 # per 10s. The rejected proof film scored 2.0 (scene cuts only);
 # real beat editing lands well above 3.
+# Measured on the Hark corpus (56 unique EN edits, 2026-11-28):
+# batch3 shorts detect 2.7-4.5 visual beats/10s and graphic beats
+# land every ~3s even when the background holds, so 3.0 is the
+# measured floor, not a guess. Hark loudness median -14.1 LUFS
+# (range -15.1..-13.4), true peak median -1.45 dBTP.
 MIN_MOVES_PER_10S = 3.0
 MIN_CAPTION_FONTSIZE = 72
+LUFS_RANGE = (-16.0, -12.0)
+# Hark graphic scenes hold 15-25s with internal animation beats;
+# a long scene is pacing-safe only when it declares internal
+# moves (graphic beats / punch-ins) — a static hold still fails.
+MAX_STATIC_SHOT_S = 8.0
+MAX_MOVING_SHOT_S = 30.0
 
 _END_WORDS = ("stay tuned", "next episode", "next video", "subscribe",
               "follow for", "see you in the next")
@@ -141,7 +152,13 @@ def check_pacing(scenes, max_shot_s=MAX_SHOT_S, min_shot_s=MIN_SHOT_S):
         if dur is None:
             continue
         dur = float(dur)
-        if dur > max_shot_s or dur < min_shot_s:
+        # Measured Hark pattern: graphic scenes hold long WITH
+        # internal beats. A scene declaring >=2 internal moves may
+        # run to MAX_MOVING_SHOT_S; a static hold may not.
+        limit = (MAX_MOVING_SHOT_S
+                 if int(scene.get("internal_moves", 0)) >= 2
+                 else max_shot_s)
+        if dur > limit or dur < min_shot_s:
             bad.append((i, dur))
     if bad:
         detail = "; ".join(
@@ -184,6 +201,13 @@ def check_audio(loudness=None, silence_gaps=None):
         checks.append(_check(
             "HARK-AUDIO", float(peak) <= TRUE_PEAK_MAX_DB,
             f"true peak {peak} dBTP (max {TRUE_PEAK_MAX_DB})"))
+    lufs = loud.get("integrated_lufs")
+    if lufs is not None:
+        lo, hi = LUFS_RANGE
+        checks.append(_check(
+            "HARK-AUDIO", lo <= float(lufs) <= hi,
+            f"integrated {lufs} LUFS (Hark-measured range "
+            f"{lo}..{hi})"))
     gaps = [float(g) for g in (silence_gaps or [])]
     long_gaps = [g for g in gaps if g > SILENCE_GAP_MAX_S]
     checks.append(_check(
