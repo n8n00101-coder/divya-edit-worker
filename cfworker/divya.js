@@ -9199,7 +9199,26 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
                    content: String((m && m.content) || "").slice(0, 12000) }))
       .filter(m => m.content);
     if (!msgs.length) return new Response("no messages", { status: 400 });
-    const out = await chatWithFallback(env, { n: "runner" }, msgs).catch(() => "");
+    // Wave 4q: plan replies need >900 output tokens (the chat
+    // legs cap there and truncate plan JSON mid-scene). Try the
+    // shared Gemini leg directly with a 4096-token budget first.
+    let out = "";
+    try {
+      const gk = env.GEMINI_KEY || (await scoutTestKey(env, "gemini").catch(() => null))?.key;
+      if (gk) {
+        const sys = msgs.filter(m => m.role === "system").map(m => m.content).join("\n");
+        const contents = msgs.filter(m => m.role !== "system").map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
+        for (const gm of ["gemini-2.0-flash", "gemini-1.5-flash"]) {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent?key=${encodeURIComponent(gk)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ systemInstruction: sys ? { parts: [{ text: sys }] } : undefined, contents, generationConfig: { maxOutputTokens: 4096, temperature: 0.4 } }), signal: AbortSignal.timeout(90000) }).catch(() => null);
+          if (r && r.ok) {
+            const j = await r.json().catch(() => null);
+            out = String((j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts || []).map(x => x.text || "").join("")).trim();
+            if (out) break;
+          }
+        }
+      }
+    } catch {}
+    if (!out) out = await chatWithFallback(env, { n: "runner" }, msgs).catch(() => "");
     if (!out) return Response.json({ ok: false, error: "brain" }, { status: 502 });
     return Response.json({ ok: true, text: out });
   }
