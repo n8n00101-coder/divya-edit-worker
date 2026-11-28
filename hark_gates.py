@@ -9,6 +9,12 @@ Each rule maps to a named, observed defect:
   blink cuts).
 - HARK-ENDINGS: more than one ending/CTA beat in a single film.
 - HARK-AUDIO: true peak near clipping or long silent gaps.
+- HARK-EDIT-DENSITY: assembly-only edit (footage + plain captions,
+  no punch-ins/SFX accents) — Ajju's 2026-11-28 rejection of the
+  first proof film. Moves per 10s below the floor, or zero
+  punch-ins / zero SFX accents, fails.
+- HARK-CAPTION: captions below readable size or without emphasis
+  words (basic captions are not editing).
 
 Pure functions over a plan dict; measured values (loudness, gaps)
 come from existing tools (audio_loudness, pause_cut_points). A FAIL
@@ -29,6 +35,11 @@ MIN_SHOT_S = 0.8
 HOOK_MIN_SCORE = 40
 TRUE_PEAK_MAX_DB = -1.0
 SILENCE_GAP_MAX_S = 1.5
+# Assembly-only floor (2026-11-28): cuts + punch-ins + SFX accents
+# per 10s. The rejected proof film scored 2.0 (scene cuts only);
+# real beat editing lands well above 3.
+MIN_MOVES_PER_10S = 3.0
+MIN_CAPTION_FONTSIZE = 72
 
 _END_WORDS = ("stay tuned", "next episode", "next video", "subscribe",
               "follow for", "see you in the next")
@@ -182,6 +193,57 @@ def check_audio(loudness=None, silence_gaps=None):
     return checks
 
 
+def _plan_duration(scenes):
+    total = 0.0
+    for s in scenes or []:
+        dur = s.get("duration") or s.get("dur_s")
+        if dur is not None:
+            total += float(dur)
+    return total
+
+
+def check_edit_density(plan):
+    """plan.edit_moves: {cuts, punch_ins, sfx}. Missing move data
+    is a FAIL — an unplanned edit never ships as edited."""
+    plan = plan or {}
+    moves = plan.get("edit_moves")
+    if not moves:
+        return [_check("HARK-EDIT-DENSITY", False,
+                       "edit moves not planned (assembly-only risk)")]
+    cuts = int(moves.get("cuts", 0))
+    punch = int(moves.get("punch_ins", 0))
+    sfx = int(moves.get("sfx", 0))
+    dur = _plan_duration(plan.get("scenes"))
+    per10 = round((cuts + punch + sfx) / dur * 10, 2) if dur else 0.0
+    ok = per10 >= MIN_MOVES_PER_10S and punch >= 1 and sfx >= 1
+    detail = (f"{cuts} cuts + {punch} punch-ins + {sfx} SFX = "
+              f"{per10}/10s (floor {MIN_MOVES_PER_10S}, need "
+              f">=1 punch-in and >=1 SFX accent)")
+    return [_check("HARK-EDIT-DENSITY", ok, detail)]
+
+
+def check_caption_style(plan):
+    """plan.caption_fontsize + plan.caption_emphasis (bool) or
+    per-scene caption_fontsize/caption_emphasis. Missing caption
+    data is a FAIL."""
+    plan = plan or {}
+    size = plan.get("caption_fontsize")
+    emph = plan.get("caption_emphasis")
+    if size is None or emph is None:
+        for s in plan.get("scenes") or []:
+            if size is None:
+                size = s.get("caption_fontsize")
+            if emph is None:
+                emph = s.get("caption_emphasis")
+    if size is None:
+        return [_check("HARK-CAPTION", False,
+                       "caption size not declared")]
+    ok = float(size) >= MIN_CAPTION_FONTSIZE and bool(emph)
+    detail = (f"caption fontsize {size} (min {MIN_CAPTION_FONTSIZE}), "
+              f"emphasis words {'on' if emph else 'off'}")
+    return [_check("HARK-CAPTION", ok, detail)]
+
+
 def hark_checks(plan):
     """All Hark gates over a plan dict: {scenes, loudness,
     silence_gaps}. Returns taste_pack-shaped check dicts."""
@@ -195,6 +257,8 @@ def hark_checks(plan):
     checks += check_endings(scenes)
     checks += check_audio(plan.get("loudness"),
                           plan.get("silence_gaps"))
+    checks += check_edit_density(plan)
+    checks += check_caption_style(plan)
     return checks
 
 

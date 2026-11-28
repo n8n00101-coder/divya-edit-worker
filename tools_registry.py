@@ -664,6 +664,15 @@ def register_research_tools(reg):
     return research_tools.register_research_tools(reg)
 
 
+def register_editing_tools(reg):
+    """Register edit_beat_plan: beat cuts, punch-in keyframes, SFX
+    accents and emphasis captions from word timings — the editing
+    moves that separate editing from footage assembly.
+    Implementation: editing_moves.py."""
+    import editing_moves
+    return editing_moves.register_editing_tools(reg)
+
+
 def register_style_tools(reg, root):
     """Register style_profile_extract / script_check /
     audio_loudness (all read-only; loudness confined to the job
