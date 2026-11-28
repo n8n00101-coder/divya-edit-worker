@@ -744,6 +744,17 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
         # Wave 4: a parsed-but-useless plan (truncated to <4
         # scenes by a capped brain reply) re-asks like invalid
         # JSON instead of dying on "plan too short" (ta57e036).
+        # Wave 4s: weak brains sometimes name the voice line
+        # text/line/narration — normalize before judging.
+        if isinstance(p, dict):
+            for _s in (p.get("scenes") or []):
+                if isinstance(_s, dict) and not str(
+                        _s.get("vo", "")).strip():
+                    for _alt in ("text", "line", "narration",
+                                 "voiceover", "voice"):
+                        if str(_s.get(_alt, "")).strip():
+                            _s["vo"] = _s[_alt]
+                            break
         _nsc = len([s for s in ((p or {}).get("scenes") or [])
                     if str(s.get("vo", "")).strip()])
         _usable = p is not None and _nsc >= (
