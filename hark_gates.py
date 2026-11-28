@@ -162,7 +162,10 @@ def check_audio(loudness=None, silence_gaps=None):
     list of gap seconds from pause analysis. Missing measurement is
     a FAIL — unmeasured audio never ships as checked."""
     checks = []
-    peak = (loudness or {}).get("true_peak_db")
+    loud = loudness or {}
+    peak = loud.get("true_peak_db")
+    if peak is None:
+        peak = loud.get("true_peak_dbfs")  # audio_loudness key
     if peak is None:
         checks.append(_check("HARK-AUDIO", False,
                              "true peak not measured"))

@@ -114,6 +114,9 @@ check("clipping peak + long gap fail audio",
 checks = hark_gates.check_audio(None, [])
 check("unmeasured peak fails honestly",
       status(checks, "HARK-AUDIO")[0] == "FAIL", str(checks))
+checks = hark_gates.check_audio({"true_peak_dbfs": -0.5}, [])
+check("audio_loudness key read + clipping fails",
+      status(checks, "HARK-AUDIO")[0] == "FAIL", str(checks))
 
 # ---------------------------------------------------------- (b) variants
 print("(b) hook variants")
