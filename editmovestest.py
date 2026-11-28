@@ -112,7 +112,35 @@ check("big emphasis captions pass",
 check("undeclared caption size fails honest",
       status(none, "HARK-CAPTION") == ["FAIL"], str(none))
 
-print("(f) routing")
+print("(f) measured bounds")
+long_static = hark_gates.hark_checks(
+    {"scenes": [{"kind": "footage", "clip": "a.mp4",
+                 "duration": 20.0}]})
+check("static 20s hold fails pacing",
+      status(long_static, "HARK-PACING") == ["FAIL"],
+      str(long_static))
+long_moving = hark_gates.hark_checks(
+    {"scenes": [{"kind": "footage", "clip": "a.mp4",
+                 "duration": 20.0, "internal_moves": 4}]})
+check("20s scene with internal beats passes pacing",
+      status(long_moving, "HARK-PACING") == ["PASS"],
+      str(long_moving))
+quiet = hark_gates.hark_checks(
+    {"scenes": scenes,
+     "loudness": {"true_peak_db": -3.0, "integrated_lufs": -20.0},
+     "silence_gaps": []})
+check("LUFS below Hark range fails",
+      status(quiet, "HARK-AUDIO") == ["PASS", "FAIL", "PASS"],
+      str(quiet))
+hark_loud = hark_gates.hark_checks(
+    {"scenes": scenes,
+     "loudness": {"true_peak_db": -1.5, "integrated_lufs": -14.1},
+     "silence_gaps": []})
+check("Hark-median loudness passes",
+      status(hark_loud, "HARK-AUDIO") == ["PASS", "PASS", "PASS"],
+      str(hark_loud))
+
+print("(g) routing")
 sel = tool_routing.select_tools(
     "edit the video with beat cuts and sfx")
 check("editing task picks edit_beat_plan",
