@@ -611,7 +611,10 @@ def _workers_ai_vision(prompt, jpgs, max_tokens=500):
                 if txt:
                     VISION_STATE["used"]["workers-ai"] = VISION_STATE["used"].get("workers-ai", 0) + 1
                     return txt
-            log("workers-ai vision", r.status_code)
+            log("workers-ai vision", r.status_code,
+                str((r.json() or {}).get("error") or "")[:160]
+                if r.headers.get("content-type", "").find("json") >= 0
+                else "")
         except Exception as e:
             log("workers-ai vision err", type(e).__name__)
         if _attempt == 0:

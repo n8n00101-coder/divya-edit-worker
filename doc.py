@@ -746,7 +746,8 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
         # JSON instead of dying on "plan too short" (ta57e036).
         _usable = p is not None and len(
             [s for s in (p.get("scenes") or [])
-             if str(s.get("vo", "")).strip()]) >= 4
+             if str(s.get("vo", "")).strip()]) >= (
+            8 if (cfg or {}).get("taste_profile") else 4)
         if _usable:
             break
         p = None

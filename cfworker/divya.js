@@ -9153,14 +9153,38 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     const vprompt = String((body && body.prompt) || "").slice(0, 4000);
     const vb64 = String((body && body.image_b64) || "");
     if (!vprompt || !vb64 || vb64.length > 4000000) return Response.json({ ok: false, error: "bad vision request" }, { status: 400 });
-    try {
-      const vr = await env.AI.run("@cf/meta/llama-3.2-11b-vision-instruct", { image: Array.from(unb64(vb64)), prompt: vprompt, max_tokens: Math.min(900, Math.max(50, Number((body && body.max_tokens) || 500))) });
-      const vtext = String((vr && vr.response) || "").trim();
-      if (!vtext) return Response.json({ ok: false, error: "empty vision reply" }, { status: 502 });
-      return Response.json({ ok: true, text: vtext, via: "workers-ai" });
-    } catch (e) {
-      return Response.json({ ok: false, error: "vision failed" }, { status: 502 });
+    const vmax = Math.min(900, Math.max(50, Number((body && body.max_tokens) || 500)));
+    const verrs = [];
+    // Wave 4p: one Workers AI model failing (quota/model error)
+    // must not zero a film's footage — try a second Workers AI
+    // vision model, then the shared Gemini vision leg.
+    for (const vmodel of ["@cf/meta/llama-3.2-11b-vision-instruct", "@cf/llava-hf/llava-1.5-7b-hf"]) {
+      try {
+        const vr = await env.AI.run(vmodel, { image: Array.from(unb64(vb64)), prompt: vprompt, max_tokens: vmax });
+        const vtext = String((vr && vr.response) || "").trim();
+        if (vtext) return Response.json({ ok: true, text: vtext, via: "workers-ai:" + vmodel });
+        verrs.push(vmodel + ":empty");
+      } catch (e) {
+        verrs.push(vmodel + ":" + String((e && e.message) || e).slice(0, 80));
+      }
     }
+    try {
+      const gk = env.GEMINI_KEY || (await scoutTestKey(env, "gemini").catch(() => null))?.key;
+      if (gk) {
+        for (const gm of ["gemini-2.0-flash", "gemini-1.5-flash"]) {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent?key=${encodeURIComponent(gk)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: vprompt }, { inline_data: { mime_type: "image/jpeg", data: vb64 } }] }], generationConfig: { maxOutputTokens: vmax, temperature: 0.1 } }), signal: AbortSignal.timeout(60000) }).catch(() => null);
+          if (r && r.ok) {
+            const j = await r.json().catch(() => null);
+            const gt = String((j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts || []).map(x => x.text || "").join("")).trim();
+            if (gt) return Response.json({ ok: true, text: gt, via: "gemini:" + gm });
+          }
+          verrs.push("gemini:" + gm + ":" + (r ? r.status : "fetch"));
+        }
+      } else verrs.push("gemini:no-key");
+    } catch (e) {
+      verrs.push("gemini:" + String((e && e.message) || e).slice(0, 80));
+    }
+    return Response.json({ ok: false, error: "vision failed: " + verrs.join("; ").slice(0, 300) }, { status: 502 });
   }
   if (p === "setup/runner/textchat" && req.method === "POST") {
     // Wave 4: runner text-brain fallback. When every runner-side
