@@ -711,6 +711,24 @@ check("T35 salvage truncated JSON",
       bool(_s35) and len(_s35.get("scenes") or []) == 2
       and _doc28._salvage_json("no json here") is None)
 
+# T36 (Wave 4o): after an all-429 Groq pass the leg is dead for
+# the job — the next vision call goes straight to Workers AI.
+_doc3_25.VISION_STATE["groq_dead"] = True
+_calls36 = {"n": 0}
+_orig_post36 = _doc3_25.httpx.post
+_orig_fb36 = _doc3_25._workers_ai_vision
+try:
+    _doc3_25.httpx.post = lambda *a, **k: (_ for _ in ()).throw(
+        AssertionError("Groq leg must be skipped"))
+    _doc3_25._workers_ai_vision = lambda p, j, m=500: "yes"
+    _txt36, _prov36 = _doc3_25.vision("prompt", [b"jpg"])
+    check("T36 groq_dead skips Groq leg",
+          _txt36 == "yes" and _prov36 == "workers-ai")
+finally:
+    _doc3_25.httpx.post = _orig_post36
+    _doc3_25._workers_ai_vision = _orig_fb36
+    _doc3_25.VISION_STATE["groq_dead"] = False
+
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 if FAIL:
     sys.exit(1)

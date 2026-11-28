@@ -655,6 +655,10 @@ class FootagePool:
                 # budget alike.
                 if _verified_count >= (6 if strict_verify else 2):
                     break
+                if self.verifier is not None and getattr(
+                        self.verifier, "calls_made", 0) >= getattr(
+                        self.verifier, "budget", 0):
+                    break
                 dest = os.path.join(
                     workdir, f"pool_{cand['provider']}_{str(cand['id']).split(':')[-1]}.mp4")
                 if not (os.path.exists(dest) and os.path.getsize(dest) > 50_000):
@@ -775,6 +779,16 @@ class FootagePool:
             _kept_r.sort(key=lambda c: -score_candidate(
                 c, c.get("_q") or ""))
             for cand in _kept_r:
+                # Wave 4o: the relaxed sweep shares the per-scene
+                # verify cap — uncapped, it burned the whole job
+                # vision budget on one scene (ta57e037: 944
+                # budget-reached rejections) and starved the rest.
+                if _verified_count >= (6 if strict_verify else 2):
+                    break
+                if self.verifier is not None and getattr(
+                        self.verifier, "calls_made", 0) >= getattr(
+                        self.verifier, "budget", 0):
+                    break
                 _q_r = cand.get("_q") or ""
                 dest = os.path.join(
                     workdir, f"pool_{cand['provider']}_{str(cand['id']).split(':')[-1]}.mp4")
@@ -786,6 +800,7 @@ class FootagePool:
                         continue
                 _verify = None
                 if self.verifier is not None:
+                    _verified_count += 1
                     try:
                         _v, _reason, _cached = self.verifier.verify_candidate(
                             {"id": cand["id"], "path": dest}, line, _q_r,

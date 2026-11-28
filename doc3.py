@@ -499,7 +499,8 @@ def jpeg_bytes(im, maxside=512, q=82):
 # ---------------- vision (Gemini preferred, Groq fallback) ----------------
 GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"]
 GROQ_VISION = [m for m in os.environ.get("GROQ_VISION_MODELS", "qwen/qwen3.8-27b,meta-llama/llama-4-scout-17b-16e-instruct").split(",") if m]
-VISION_STATE = {"gemini_ok": None, "used": {}}
+VISION_STATE = {"gemini_ok": None, "used": {}, "groq_dead": False,
+                "workers_last_ts": 0.0}
 REJECTED = set()  # (sentence, image url) pairs the vision check already refused
 
 
@@ -531,7 +532,12 @@ def vision(prompt, jpgs, max_tokens=500):
             VISION_STATE["gemini_ok"] = False
     content = [{"type": "text", "text": prompt}] + [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(j).decode()}} for j in jpgs]
     last = ""; keys = groq_keys()
-    for m in GROQ_VISION:
+    # Wave 4o: once every Groq vision model has 429'd in one pass,
+    # the leg is dead for this job — go straight to Workers AI
+    # instead of re-hammering Groq per candidate.
+    _groq_models = [] if VISION_STATE.get("groq_dead") else GROQ_VISION
+    _all_429 = bool(_groq_models)
+    for m in _groq_models:
         dead = False
         # Wave 4: a 429 on every key is a rate limit, not a reason
         # to hammer the provider five times per candidate — one
@@ -559,10 +565,14 @@ def vision(prompt, jpgs, max_tokens=500):
                     continue
                 dead = True; break
             if dead:
+                _all_429 = False
                 break
             if saw_429 and answered:
                 break  # rate-limited: fall through to Workers AI
+            _all_429 = False
             time.sleep(min(15, ra_min) + 1)
+    if _all_429:
+        VISION_STATE["groq_dead"] = True
     # Wave 4 fallback: Cloudflare Workers AI vision through the
     # Worker's runner-only route (setup/runner/vision). A Groq 429
     # must not zero out a film's footage — the fallback is a real
@@ -582,6 +592,12 @@ def _workers_ai_vision(prompt, jpgs, max_tokens=500):
     rkey = os.environ.get("RUNNER_KEY") or ""
     if not worker or not rkey or not jpgs:
         return ""
+    # Wave 4o pacing: Workers AI free tier rate-limits bursts —
+    # keep at least 2 s between calls.
+    _wait = 2.0 - (time.time() - VISION_STATE.get("workers_last_ts", 0.0))
+    if _wait > 0:
+        time.sleep(_wait)
+    VISION_STATE["workers_last_ts"] = time.time()
     for _attempt in range(2):
         try:
             r = httpx.post(f"{worker}/api/setup/runner/vision",

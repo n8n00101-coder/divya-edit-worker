@@ -204,7 +204,8 @@ import doc
 scenes30 = [{"vo": " ".join(["word"] * 25)} for _ in range(4)]  # en: 10s each + gaps
 T("estimator matches the timing formula",
   abs(doc._estimate_script_s(scenes30, "en")
-      - (0.4 + 4 * (25 / 2.5 + 0.45) + doc.OUTRO) < 0.01))
+      - (0.4 + 4 * (25 / doc.WORDS_PER_SEC["en"] + 0.45)
+         + doc.OUTRO) < 0.01))
 T("target from brief length line",
   doc._duration_target_s("x\nFINAL VIDEO LENGTH: exactly 30 seconds")
   == 30.0)
