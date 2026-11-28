@@ -9218,9 +9218,10 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
         }
       }
     } catch {}
-    if (!out) out = await chatWithFallback(env, { n: "runner" }, msgs).catch(() => "");
+    let via = out ? "gemini-direct" : "";
+    if (!out) { out = await chatWithFallback(env, { n: "runner" }, msgs).catch(() => ""); via = "chat-fallback"; }
     if (!out) return Response.json({ ok: false, error: "brain" }, { status: 502 });
-    return Response.json({ ok: true, text: out });
+    return Response.json({ ok: true, text: out, via });
   }
   if (p === "setup/runner/videodirector" && req.method === "POST") {
     const vjob = String((body && body.job) || url.searchParams.get("job") || "").replace(/[^a-z0-9]/g, "");

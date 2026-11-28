@@ -356,7 +356,10 @@ def _worker_text_leg(messages):
                   json={"messages": messages[-12:]},
                   headers={"x-runner-key": rkey}, timeout=120)
         if r.status_code == 200:
-            return str((r.json() or {}).get("text") or "").strip()
+            _j = r.json() or {}
+            print("channel: worker text leg via", _j.get("via"),
+                  len(str(_j.get("text") or "")), "chars")
+            return str(_j.get("text") or "").strip()
         print("channel: worker text leg", r.status_code)
     except Exception as e:
         print("channel: worker text leg err", type(e).__name__)

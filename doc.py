@@ -744,14 +744,15 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
         # Wave 4: a parsed-but-useless plan (truncated to <4
         # scenes by a capped brain reply) re-asks like invalid
         # JSON instead of dying on "plan too short" (ta57e036).
-        _usable = p is not None and len(
-            [s for s in (p.get("scenes") or [])
-             if str(s.get("vo", "")).strip()]) >= (
-            8 if (cfg or {}).get("taste_profile") else 4)
+        _nsc = len([s for s in ((p or {}).get("scenes") or [])
+                    if str(s.get("vo", "")).strip()])
+        _usable = p is not None and _nsc >= (
+            6 if (cfg or {}).get("taste_profile") else 4)
         if _usable:
             break
         p = None
-        print(f"plan: unusable reply, re-asking ({_plan_try + 1}/3)")
+        print(f"plan: unusable reply ({len(str(raw))} chars, "
+              f"{_nsc} scenes), re-asking ({_plan_try + 1}/3)")
         _plan_msgs = _plan_msgs + [
             {"role": "assistant", "content": str(raw)[:2000]},
             {"role": "user", "content":
