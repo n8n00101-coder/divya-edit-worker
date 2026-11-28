@@ -268,6 +268,49 @@ def check_caption_style(plan):
     return [_check("HARK-CAPTION", ok, detail)]
 
 
+def check_format(plan):
+    """HARK-FORMAT visual-match gate (2026-11-28 v2 rejection):
+    a Hark-format film needs the measured zones — persistent top
+    title, graphic beats >= 2.5/10s, karaoke word highlight,
+    footer, narration 120-160 WPM. Footage-assembly plans fail.
+    Enforced when the plan declares format/require_format; the
+    hark_format_check tool always enforces."""
+    plan = plan or {}
+    if not (plan.get("require_format")
+            or plan.get("format") == "hark-graphic"):
+        return []
+    checks = []
+    title = plan.get("top_title") or {}
+    lines = title.get("lines") or []
+    checks.append(_check(
+        "HARK-FORMAT-TITLE",
+        len(lines) >= 1 and bool(title.get("persistent")),
+        f"top title lines={len(lines)} persistent="
+        f"{bool(title.get('persistent'))}"))
+    per10 = plan.get("graphic_beats_per_10s")
+    if per10 is None:
+        scenes = plan.get("scenes") or []
+        graphic = sum(1 for s in scenes if s.get("kind") == "graphic")
+        dur = _plan_duration(scenes)
+        per10 = round(graphic / dur * 10, 2) if dur else 0.0
+    checks.append(_check(
+        "HARK-FORMAT-BEATS", float(per10) >= 2.5,
+        f"graphic beats {per10}/10s (floor 2.5, Hark ~3.3)"))
+    checks.append(_check(
+        "HARK-FORMAT-KARAOKE", bool(plan.get("karaoke_highlight")),
+        "karaoke word highlight "
+        + ("on" if plan.get("karaoke_highlight") else "off")))
+    checks.append(_check(
+        "HARK-FORMAT-FOOTER", bool(plan.get("footer")),
+        f"footer={plan.get('footer')!r}"))
+    wpm = plan.get("narration_wpm")
+    checks.append(_check(
+        "HARK-FORMAT-WPM",
+        wpm is not None and 120.0 <= float(wpm) <= 160.0,
+        f"narration {wpm} WPM (Hark median 141.5, band 120-160)"))
+    return checks
+
+
 def hark_checks(plan):
     """All Hark gates over a plan dict: {scenes, loudness,
     silence_gaps}. Returns taste_pack-shaped check dicts."""
@@ -283,6 +326,7 @@ def hark_checks(plan):
                           plan.get("silence_gaps"))
     checks += check_edit_density(plan)
     checks += check_caption_style(plan)
+    checks += check_format(plan)
     return checks
 
 

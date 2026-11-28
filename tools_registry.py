@@ -664,6 +664,15 @@ def register_research_tools(reg):
     return research_tools.register_research_tools(reg)
 
 
+def register_format_tools(reg):
+    """Register hark_format_plan / hark_format_check: the Hark
+    graphic-beat format template + visual-match gate. A
+    footage-assembly plan fails the format check.
+    Implementation: hark_format.py."""
+    import hark_format
+    return hark_format.register_format_tools(reg)
+
+
 def register_editing_tools(reg):
     """Register edit_beat_plan: beat cuts, punch-in keyframes, SFX
     accents and emphasis captions from word timings — the editing

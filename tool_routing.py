@@ -154,6 +154,16 @@ TOOL_META = {
                         "cost": "fast",
                         "use": "Hark editing gates before delivery",
                         "avoid": "a FAIL blocks delivery as success"},
+    "hark_format_plan": {"caps": ["hark-format"], "cost": "fast",
+                         "use": "Hark graphic-beat format plan: top "
+                                "title, graphic beats, karaoke, "
+                                "footer",
+                         "avoid": "WTU films only; needs a real "
+                                  "script"},
+    "hark_format_check": {"caps": ["hark-format", "taste-gates"],
+                          "cost": "fast",
+                          "use": "visual-match gate vs Hark format",
+                          "avoid": "footage-assembly plans fail"},
 }
 
 CORE_TOOLS = ["director_plan", "director_check", "director_review",
@@ -176,6 +186,9 @@ CAPABILITY_KEYWORDS = [
     ("taste-gates", ["taste gate", "hark gate", "delivery gate",
                      "quality gate", "qc gate", "boring check",
                      "final check"]),
+    ("hark-format", ["hark format", "graphic beats", "karaoke",
+                     "who taught us film", "wtu film",
+                     "format match", "visual match"]),
     ("chapters", ["chapter", "chapters"]),
     ("retention", ["retention", "drop-off", "dropoff", "audience drop"]),
     ("research", ["research", "niche", "outlier", "viral",
