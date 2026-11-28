@@ -732,6 +732,16 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
                  + (f" Topic family: {fam} ({TOPIC_FAMILIES[fam]['desc']})." if fam else ""))
     _plan_msgs = [{"role": "system", "content": "You output strict JSON only."},
                 {"role": "user", "content": PLAN.replace("{recent}", recent or "none").replace("{look}", look_line) + _spec_block(spec) + (brief or "AUTO")}]
+    if (cfg or {}).get("taste_profile"):
+        # Wave 4t: capped brains truncate long plan JSON at
+        # ~900 tokens — a compact schema fits and still carries
+        # everything the taste pipeline reads.
+        _plan_msgs[1]["content"] += (
+            "\nCOMPACT REPLY (overrides any longer schema above): "
+            "reply with ONLY {\"title\": \"...\", \"scenes\": "
+            "[{\"vo\": \"...\", \"visual\": \"...\", \"mood\": \"...\"}]} "
+            "— exactly 9 scenes, each vo at most 22 words, no "
+            "other fields, no prose.")
     p = None
     for _plan_try in range(3):
         raw = chat(_plan_msgs)
@@ -764,6 +774,7 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
         p = None
         print(f"plan: unusable reply ({len(str(raw))} chars, "
               f"{_nsc} scenes), re-asking ({_plan_try + 1}/3)")
+        print("plan reply head:", str(raw)[:300].replace("\n", " "))
         _plan_msgs = _plan_msgs + [
             {"role": "assistant", "content": str(raw)[:2000]},
             {"role": "user", "content":
