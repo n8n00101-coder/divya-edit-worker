@@ -565,11 +565,16 @@ def _fit_script_to_duration(p, brief, chat, cfg=None, spec=None):
               f"estimated {fit['estimated_s']}s after "
               f"{fit['action']}")
         return
-    if est <= target * 1.02:
+    # Wave 4w: taste scripts trim to 0.97 of target — measured
+    # voice runs ~8% over estimate (ta57e045: est-fit script
+    # delivered 81.7 s against 75 s).
+    _fit_hi = target * (0.97 if (cfg or {}).get("taste_profile")
+                        else 1.02)
+    if est <= _fit_hi:
         p["duration_fit"] = fit
         return
     budget_words = max(10, int((target - 0.4 - OUTRO
-                                 - 0.45 * len(scenes)) * wps))
+                                 - _gap_est * len(scenes)) * wps))
     total_words = sum(len(str(s.get("vo", "")).split()) for s in scenes)
     # --- round 1: the writer rewrites to the budget
     try:
@@ -600,10 +605,10 @@ def _fit_script_to_duration(p, brief, chat, cfg=None, spec=None):
     except Exception as e:
         print("duration fit: rewrite round failed:", str(e)[:120])
     # --- round 2: deterministic trim of middle scenes only
-    if est > target * 1.02:
+    if est > _fit_hi:
         trimmed = 0
         guard = 0
-        while est > target * 1.02 and guard < 60:
+        while est > _fit_hi and guard < 60:
             guard += 1
             mid = [(len(str(s.get("vo", "")).split()), i)
                    for i, s in enumerate(scenes)
