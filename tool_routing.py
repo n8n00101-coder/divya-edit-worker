@@ -145,6 +145,11 @@ TOOL_META = {
     "yt_competitor_analyze": {"caps": ["research"], "cost": "fast",
                               "use": "competitor formula/outlier analysis on PROVIDED rows",
                               "avoid": "never collects or scrapes data"},
+    "edit_beat_plan": {"caps": ["editing-moves"], "cost": "fast",
+                       "use": "beat cuts, punch-ins, SFX accents, "
+                              "emphasis captions from word timings",
+                       "avoid": "needs real word timings, never "
+                                "invent beats"},
     "hark_gate_check": {"caps": ["taste-gates", "audio-qc"],
                         "cost": "fast",
                         "use": "Hark editing gates before delivery",
@@ -164,6 +169,10 @@ CAPABILITY_KEYWORDS = [
     ("variants", ["variant", "variants", "first 3 seconds",
                   "first three seconds", "hook variants",
                   "opening variants"]),
+    ("editing-moves", ["edit the video", "editing", "beat cuts",
+                       "punch-in", "punch in", "zoom timing",
+                       "sfx", "sound effects", "emphasis captions",
+                       "edit plan", "cut plan"]),
     ("taste-gates", ["taste gate", "hark gate", "delivery gate",
                      "quality gate", "qc gate", "boring check",
                      "final check"]),

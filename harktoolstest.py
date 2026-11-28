@@ -65,7 +65,9 @@ check("clip reuse fails", status(checks, "HARK-CLIP-REUSE") == ["FAIL"],
 scenes[2]["repeat_ok"] = True
 checks = hark_gates.hark_checks(
     {"scenes": scenes, "loudness": {"true_peak_db": -3.0},
-     "silence_gaps": [0.4]})
+     "silence_gaps": [0.4],
+     "edit_moves": {"cuts": 2, "punch_ins": 2, "sfx": 3},
+     "caption_fontsize": 84, "caption_emphasis": True})
 check("repeat_ok honoured",
       status(checks, "HARK-CLIP-REUSE") == ["PASS"], str(checks))
 check("clean plan passes all gates",
