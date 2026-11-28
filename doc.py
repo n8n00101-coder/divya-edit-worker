@@ -454,7 +454,7 @@ class DurationOverrunError(Exception):
 # estimator the writer is told to size by, now enforced in code.
 # Wave 4 calibration: measured edge-TTS English runs ~2.1 wps
 # (scripts estimated 75 s delivered 82-90 s of voice).
-WORDS_PER_SEC = {"en": 2.0, "te": 1.8, "hi": 2.3}
+WORDS_PER_SEC = {"en": 1.8, "te": 1.8, "hi": 2.3}
 
 
 def _estimate_script_s(scenes, lang, gap_s=0.45):
@@ -568,7 +568,7 @@ def _fit_script_to_duration(p, brief, chat, cfg=None, spec=None):
     # Wave 4w: taste scripts trim to 0.97 of target — measured
     # voice runs ~8% over estimate (ta57e045: est-fit script
     # delivered 81.7 s against 75 s).
-    _fit_hi = target * (0.97 if (cfg or {}).get("taste_profile")
+    _fit_hi = target * (0.95 if (cfg or {}).get("taste_profile")
                         else 1.02)
     if est <= _fit_hi:
         p["duration_fit"] = fit

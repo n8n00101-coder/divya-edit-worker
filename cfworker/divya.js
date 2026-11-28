@@ -9184,7 +9184,23 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     } catch (e) {
       verrs.push("gemini:" + String((e && e.message) || e).slice(0, 80));
     }
-    return Response.json({ ok: false, error: "vision failed: " + verrs.join("; ").slice(0, 300) }, { status: 502 });
+    try {
+      const ok3 = env.OPENROUTER_KEY || (await scoutTestKey(env, "openrouter").catch(() => null))?.key;
+      if (ok3) {
+        for (const om of ["meta-llama/llama-3.2-11b-vision-instruct:free", "qwen/qwen2.5-vl-72b-instruct:free"]) {
+          const r = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${ok3}`, "content-type": "application/json", "HTTP-Referer": "https://divya.n8n00101.workers.dev", "X-Title": "Julie" }, body: JSON.stringify({ model: om, messages: [{ role: "user", content: [{ type: "text", text: vprompt }, { type: "image_url", image_url: { url: "data:image/jpeg;base64," + vb64 } }] }], max_tokens: vmax, temperature: 0.1 }), signal: AbortSignal.timeout(90000) }).catch(() => null);
+          if (r && r.ok) {
+            const j = await r.json().catch(() => null);
+            const ot = String((j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "").trim();
+            if (ot) return Response.json({ ok: true, text: ot, via: "openrouter:" + om });
+          }
+          verrs.push("openrouter:" + om + ":" + (r ? r.status : "fetch"));
+        }
+      } else verrs.push("openrouter:no-key");
+    } catch (e) {
+      verrs.push("openrouter:" + String((e && e.message) || e).slice(0, 80));
+    }
+    return Response.json({ ok: false, error: "vision failed: " + verrs.join("; ").slice(0, 500) }, { status: 502 });
   }
   if (p === "setup/runner/textchat" && req.method === "POST") {
     // Wave 4: runner text-brain fallback. When every runner-side
