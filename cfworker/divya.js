@@ -9218,7 +9218,22 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
         }
       }
     } catch {}
-    let via = out ? "gemini-direct" : "";
+    if (!out) {
+      try {
+        const ok2 = env.OPENROUTER_KEY || (await scoutTestKey(env, "openrouter").catch(() => null))?.key;
+        if (ok2) {
+          for (const om of (await scoutList(env, "openrouter").catch(() => []))) {
+            const r = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${ok2}`, "content-type": "application/json", "HTTP-Referer": "https://divya.n8n00101.workers.dev", "X-Title": "Julie" }, body: JSON.stringify({ model: om, messages: msgs, max_tokens: 4096, temperature: 0.4 }), signal: AbortSignal.timeout(90000) }).catch(() => null);
+            if (r && r.ok) {
+              const j = await r.json().catch(() => null);
+              out = String((j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "").trim();
+              if (out) break;
+            }
+          }
+        }
+      } catch {}
+    }
+    let via = out ? "direct" : "";
     if (!out) { out = await chatWithFallback(env, { n: "runner" }, msgs).catch(() => ""); via = "chat-fallback"; }
     if (!out) return Response.json({ ok: false, error: "brain" }, { status: 502 });
     return Response.json({ ok: true, text: out, via });
