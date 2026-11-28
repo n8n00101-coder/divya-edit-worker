@@ -733,15 +733,19 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
     _plan_msgs = [{"role": "system", "content": "You output strict JSON only."},
                 {"role": "user", "content": PLAN.replace("{recent}", recent or "none").replace("{look}", look_line) + _spec_block(spec) + (brief or "AUTO")}]
     if (cfg or {}).get("taste_profile"):
-        # Wave 4t: capped brains truncate long plan JSON at
-        # ~900 tokens — a compact schema fits and still carries
-        # everything the taste pipeline reads.
-        _plan_msgs[1]["content"] += (
-            "\nCOMPACT REPLY (overrides any longer schema above): "
-            "reply with ONLY {\"title\": \"...\", \"scenes\": "
-            "[{\"vo\": \"...\", \"visual\": \"...\", \"mood\": \"...\"}]} "
-            "— exactly 9 scenes, each vo at most 22 words, no "
-            "other fields, no prose.")
+        # Wave 4t/4v: capped/weak brains truncate or echo the
+        # long PLAN template — taste jobs get a compact prompt
+        # instead of the full template.
+        _plan_msgs[1]["content"] = (
+            "Write a 75-second documentary explainer plan for "
+            "this brief: " + (brief or "AUTO") + "\n"
+            "Reply with ONLY this JSON shape, filled with real "
+            "sentences (never the word vo/visual/mood as a "
+            "value): {\"title\": \"<title>\", \"scenes\": [{\"vo\": "
+            "\"<one spoken sentence, 12-22 words>\", \"visual\": "
+            "\"<what the camera shows>\", \"mood\": \"calm\"}]} "
+            "— exactly 9 scenes, one idea per scene, hook first, "
+            "no prose outside the JSON.")
     p = None
     for _plan_try in range(3):
         raw = chat(_plan_msgs)
@@ -766,7 +770,7 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
                             _s["vo"] = _s[_alt]
                             break
         _nsc = len([s for s in ((p or {}).get("scenes") or [])
-                    if str(s.get("vo", "")).strip()])
+                    if len(str(s.get("vo", "")).split()) >= 4])
         _usable = p is not None and _nsc >= (
             6 if (cfg or {}).get("taste_profile") else 4)
         if _usable:
