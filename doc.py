@@ -1222,6 +1222,11 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
                     break
                 p.setdefault("plan_fixes", []).extend(_fixes_taste)
                 _critic_taste = _bq_taste.apply(p, _prof_taste, chat=chat)
+            # Wave 4aa: brain-quality repair can lengthen lines
+            # after the first fit — re-fit so the rendered gate
+            # measures the script that actually ships.
+            _fit_script_to_duration(p, brief, chat, cfg=cfg,
+                                    spec=spec)
             _vdg_taste.require_record(p, cfg, brief)
             _crit_fails = _taste_fails_now()
             if _crit_fails:
@@ -3259,7 +3264,7 @@ def music(total, starts, moods, path, hits=None, payoff=None,
             if _b > _a:
                 # Wave 4: wider executed arc — LRA measured
                 # 3.3-3.5 LU against the 6 LU floor.
-                _g[_a:_b] = 0.05 + 2.2 * float(intensity[_i])
+                _g[_a:_b] = 0.02 + 3.0 * float(intensity[_i])
         _k = max(1, int(0.35 * SR))
         _ker = np.ones(_k) / _k
         _g = np.convolve(np.pad(_g, (_k, _k), mode="edge"),
@@ -4477,7 +4482,7 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
         # Voice loudness arc: quieter at the turning dip, stronger
         # at hook/payoff — the spread moves the loudness range.
         fc = "".join(
-            f"[{i}:a]volume={0.35 + 1.15 * float(s.get('music_intensity') or 0.5):.2f},"
+            f"[{i}:a]volume={0.25 + 1.45 * float(s.get('music_intensity') or 0.5):.2f},"
             f"adelay={int(st * 1000)}|{int(st * 1000)}[a{i}];"
             for i, (s, st) in enumerate(zip(p["scenes"], starts)))
     else:

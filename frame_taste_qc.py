@@ -82,10 +82,10 @@ def _parse(raw):
     out = {}
     for key in ("shows", "fills_frame", "text_ok",
                 "source_card_ok", "graphic_ok", "face_ok"):
-        km = re.search(rf'"?{key}"?\s*[:=]\s*(true|false)',
+        km = re.search(rf'"?{key}"?\s*[:=]\s*"?(true|false|yes|no)',
                        text.lower())
         if km:
-            out[key] = km.group(1) == "true"
+            out[key] = km.group(1) in ("true", "yes")
     if "shows" not in out:
         return None
     nm = re.search(r'"?note"?\s*[:=]\s*"?([^"\n}]{3,200})', text)
@@ -154,10 +154,12 @@ async def audit_beats(video_path, beats, outdir, vision=None,
                 fans, fprov = await vision([fp], fq)
                 provider = fprov or provider
                 low = str(fans or "").strip().lower()
-                if low.startswith("yes"):
+                _ym = re.search(r"\byes\b", low)
+                _nm = re.search(r"\bno\b", low)
+                if _ym and (not _nm or _ym.start() < _nm.start()):
                     v = {"shows": True, "fills_frame": True,
                          "note": "forced-choice: frame shows the promise"}
-                elif low.startswith("no"):
+                elif _nm:
                     v = {"shows": False, "fills_frame": True,
                          "note": "forced-choice: frame does not show the promise"}
             except Exception:
