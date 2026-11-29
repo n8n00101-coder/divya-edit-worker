@@ -451,7 +451,7 @@ def filter_candidates(cands, needed_s, used_ids, last_uploader,
     min_h = _min_height_for_canvas(canvas)
     if relax:
         min_h = min(min_h, 360)
-    dur_floor = (max(2.5, needed_s * 0.8) if relax
+    dur_floor = (max(2.5, needed_s * 0.95) if relax
                  else needed_s + 1)
     landscape = bool(canvas) and int(canvas[0]) >= int(canvas[1])
     for c in cands:
