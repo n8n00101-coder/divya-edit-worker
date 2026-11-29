@@ -2451,7 +2451,11 @@ def _attach_broll(p, wd, all_scenes=False, cfg=None, pool=None,
     orientation = cfg.get("orientation", "portrait")
     every = all_scenes or cfg.get("footage_only") or cfg.get("kind") == "long"
     if every:
-        targets = [i for i in range(n) if i != n - 1 or not cfg.get("allow_cta", True)]
+        # Wave 4aj: taste films count every beat in FG-SHARE —
+        # excluding the last scene capped share at 8/9 (89%).
+        targets = [i for i in range(n) if i != n - 1
+                   or not cfg.get("allow_cta", True)
+                   or cfg.get("taste_profile")]
     else:
         targets = []
         want = max(1, round(0.55 * (n - 1)))
