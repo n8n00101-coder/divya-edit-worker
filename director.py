@@ -23,8 +23,10 @@ application of recommendations needs a separate future approval.
 import copy
 
 ARC_MUSIC_CURVE = {
-    "hook": 0.7, "context": 0.5, "evidence": 0.5, "contradiction": 0.55,
-    "turning_point": 0.3, "build": 0.5, "payoff": 0.85, "conclusion": 0.4,
+    # Wave 4ah: widened — the narrow 0.3-0.85 curve measured
+    # LRA 4.6-5.1 against the taste floor of 6.
+    "hook": 1.0, "context": 0.35, "evidence": 0.75, "contradiction": 0.2,
+    "turning_point": 0.05, "build": 0.85, "payoff": 1.0, "conclusion": 0.45,
 }
 SILENCE_MIN_S, SILENCE_MAX_S = 0.8, 1.5
 EFFECT_FIELDS = ("transition", "effect", "fx", "sfx")
