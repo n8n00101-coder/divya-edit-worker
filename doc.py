@@ -505,7 +505,13 @@ def _fit_script_to_duration(p, brief, chat, cfg=None, spec=None):
     over-length script never reaches TTS unnoticed again.
     Long jobs are exempt: chapter budgets own their lengths."""
     target = _duration_target_s(brief, cfg, spec)
-    if not target or chat is None or (cfg or {}).get("kind") == "long":
+    # Wave 4z: taste jobs are never duration-exempt — the
+    # wtu_long_sheet profile carries kind "long", which silently
+    # skipped script fitting while the rendered gate still
+    # enforced 75 s (ta57e048: voice 79-85 s every attempt).
+    if not target or chat is None or (
+            (cfg or {}).get("kind") == "long"
+            and not (cfg or {}).get("taste_profile")):
         return
     scenes = p.get("scenes") or []
     if len(scenes) < 3:

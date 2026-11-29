@@ -463,7 +463,7 @@ def filter_candidates(cands, needed_s, used_ids, last_uploader,
             rejected.append({**c, "reason": f"portrait clip {c.get('width')}x{c.get('height')} for a landscape {canvas[0]}x{canvas[1]} frame — would break frame-fill"})
         elif (c.get("height") or 0) < min_h:
             rejected.append({**c, "reason": f"height {c.get('height')} < {min_h}" + (f" (canvas {canvas[0]}x{canvas[1]} floor)" if canvas else "")})
-        elif last_uploader and c.get("uploader") and c["uploader"] == last_uploader:
+        elif not relax and last_uploader and c.get("uploader") and c["uploader"] == last_uploader:
             rejected.append({**c, "reason": "same uploader as the previous clip"})
         else:
             kept.append({**c, "relaxed_floors": True} if relax else c)
