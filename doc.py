@@ -1227,6 +1227,9 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
             # measures the script that actually ships.
             _fit_script_to_duration(p, brief, chat, cfg=cfg,
                                     spec=spec)
+            # The re-fit rewrite can break why/line alignment
+            # (R2) — deterministic why re-plan after it.
+            _bq_taste.compliance_replan(p, _prof_taste)
             _vdg_taste.require_record(p, cfg, brief)
             _crit_fails = _taste_fails_now()
             if _crit_fails:
