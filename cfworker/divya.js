@@ -9171,7 +9171,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     try {
       const gk = env.GEMINI_KEY || (await scoutTestKey(env, "gemini").catch(() => null))?.key;
       if (gk) {
-        for (const gm of ["gemini-2.5-flash", "gemini-2.0-flash"]) {
+        for (const gm of [...(await scoutList(env, "gemini").catch(() => [])), "gemini-2.5-flash", "gemini-2.0-flash"]) {
           const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent?key=${encodeURIComponent(gk)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: vprompt }, { inline_data: { mime_type: "image/jpeg", data: vb64 } }] }], generationConfig: { maxOutputTokens: vmax, temperature: 0.1 } }), signal: AbortSignal.timeout(60000) }).catch(() => null);
           if (r && r.ok) {
             const j = await r.json().catch(() => null);

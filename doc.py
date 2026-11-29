@@ -454,7 +454,7 @@ class DurationOverrunError(Exception):
 # estimator the writer is told to size by, now enforced in code.
 # Wave 4 calibration: measured edge-TTS English runs ~2.1 wps
 # (scripts estimated 75 s delivered 82-90 s of voice).
-WORDS_PER_SEC = {"en": 1.8, "te": 1.8, "hi": 2.3}
+WORDS_PER_SEC = {"en": 1.5, "te": 1.8, "hi": 2.3}
 
 
 def _estimate_script_s(scenes, lang, gap_s=0.45):
@@ -572,6 +572,8 @@ def _fit_script_to_duration(p, brief, chat, cfg=None, spec=None):
                         else 1.02)
     if est <= _fit_hi:
         p["duration_fit"] = fit
+        print(f"duration fit: target {target:.0f}s, script "
+              f"estimated {fit['estimated_s']}s (no trim)")
         return
     budget_words = max(10, int((target - 0.4 - OUTRO
                                  - _gap_est * len(scenes)) * wps))
