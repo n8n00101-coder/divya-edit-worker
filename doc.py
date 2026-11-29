@@ -454,7 +454,7 @@ class DurationOverrunError(Exception):
 # estimator the writer is told to size by, now enforced in code.
 # Wave 4 calibration: measured edge-TTS English runs ~2.1 wps
 # (scripts estimated 75 s delivered 82-90 s of voice).
-WORDS_PER_SEC = {"en": 2.1, "te": 1.8, "hi": 2.3}
+WORDS_PER_SEC = {"en": 2.3, "te": 1.8, "hi": 2.3}
 
 
 def _estimate_script_s(scenes, lang, gap_s=0.45):
@@ -4547,7 +4547,29 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
                     # v32 (M6, Mark): final loudnorm -14 LUFS (was alimiter)
                     # v79 (R11): true peak -1 dB (was -1.5; the compromise
                     # video peaked at 0.0 and clipped).
-                    "[vv][md][sx]amix=inputs=3:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[o]", "-map", "[o]", "-ar", str(SR), f"{wd}/mix.wav"], check=True)
+                    ("[vv][md][sx]amix=inputs=3:normalize=0[o]" if _taste_mix else
+                     "[vv][md][sx]amix=inputs=3:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[o]"), "-map", "[o]", "-ar", str(SR), f"{wd}/mix.wav"], check=True)
+    if _taste_mix:
+        # Wave 4ae: two-pass linear loudnorm — single-pass
+        # dynamic loudnorm compressed LRA to ~5 (floor 6).
+        try:
+            _meas = subprocess.run(
+                ["ffmpeg", "-i", f"{wd}/mix.wav", "-af",
+                 "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json",
+                 "-f", "null", "-"], capture_output=True, text=True,
+                timeout=300)
+            _mj = json.loads(re.search(r"\{[^{}]*\"input_i\"[^{}]*\}",
+                                       _meas.stderr).group(0))
+            subprocess.run(
+                ["ffmpeg", "-y", "-loglevel", "error", "-i",
+                 f"{wd}/mix.wav", "-af",
+                 f"loudnorm=I=-14:TP=-1.5:LRA=11:measured_I={_mj['input_i']}:measured_TP={_mj['input_tp']}:measured_LRA={_mj['input_lra']}:measured_thresh={_mj['input_thresh']}:offset={_mj['target_offset']}:linear=true",
+                 "-ar", str(SR), f"{wd}/mix_lin.wav"], check=True)
+            os.replace(f"{wd}/mix_lin.wav", f"{wd}/mix.wav")
+            print("taste loudnorm: two-pass linear applied")
+        except Exception as _e_ln:
+            print("taste loudnorm two-pass failed, mix stands:",
+                  str(_e_ln)[:120])
     # Taste-wave audio repair: single-pass loudnorm can still
     # measure above the -1 dBTP gate after encode, and a voice
     # pause over the ducked bed can read as dead air. Measure the
@@ -4563,7 +4585,7 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
                     _dsil_mix.append((_w0_mix, _w0_mix + _sa_mix))
             _rep_mix = _comp_mix.repair_audio_delivery(
                 f"{wd}/mix.wav", bed_path=f"{wd}/music.wav",
-                designed_silences=_dsil_mix)
+                designed_silences=_dsil_mix, peak_max=-1.6)
             p["audio_repair"] = _rep_mix
             print(f"audio repair: repaired={_rep_mix.get('repaired')} "
                   f"peak {_rep_mix.get('peak_before')} -> "

@@ -142,15 +142,18 @@ def _default_verifier(frames, narration, why, forced=False):
     # before giving up; prose with no verdict stays undecided.
     if "match" not in res and res.get("_raw"):
         raw = str(res.get("_raw") or "")
-        mm = re.search(r'"?match"?\s*[:=]\s*(true|false)', raw.lower())
+        mm = re.search(r'"?match"?\s*[:=]\s*"?(true|false|yes|no)',
+                       raw.lower())
         if mm:
-            res = {"match": mm.group(1) == "true",
+            res = {"match": mm.group(1) in ("true", "yes"),
                    "reason": raw[:160]}
         elif forced:
             low = raw.strip().lower()
-            if low.startswith("yes"):
+            _ym = re.search(r"\byes\b", low)
+            _nm = re.search(r"\bno\b", low)
+            if _ym and (not _nm or _ym.start() < _nm.start()):
                 res = {"match": True, "reason": raw[:160]}
-            elif low.startswith("no"):
+            elif _nm:
                 res = {"match": False, "reason": raw[:160]}
     m = res.get("match")
     if m is True:
