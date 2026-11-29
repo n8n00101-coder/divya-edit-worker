@@ -1348,8 +1348,10 @@ def repair_audio_delivery(path, bed_path=None, designed_silences=(),
             src = "[0:a]"
         # Wave 4: limiter ceiling tightened — AAC encode after
         # this repair still measured -0.9 dBTP (gate -1.0).
-        fc += (f"{src}loudnorm=I={target_lufs:.0f}:TP=-2.6:LRA=11,"
-               f"alimiter=limit=0.72:level=false[out]")
+        # Wave 4ak: limiter only — a dynamic loudnorm here
+        # flattened LRA to ~4.5 (floor 6); the two-pass linear
+        # loudnorm already set integrated loudness.
+        fc += f"{src}alimiter=limit=0.72:level=false[out]"
         r = subprocess.run(inputs + ["-filter_complex", fc, "-map",
                                      "[out]", "-c:a", "pcm_s16le", tmp],
                            capture_output=True, text=True, timeout=600)
