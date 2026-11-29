@@ -481,7 +481,7 @@ check("T23 FG-SHARE block silent at 9/10",
 import broll as _broll24
 _cands24 = [
     {"id": "pexels:1", "provider": "pexels", "url": "u", "page": "p",
-     "width": 854, "height": 480, "duration": 6.0, "uploader": "a"},
+     "width": 854, "height": 480, "duration": 6.8, "uploader": "a"},
     {"id": "pexels:2", "provider": "pexels", "url": "u", "page": "p",
      "width": 640, "height": 360, "duration": 3.0, "uploader": "b"},
     {"id": "pexels:3", "provider": "pexels", "url": "u", "page": "p",
