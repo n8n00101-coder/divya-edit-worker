@@ -4543,7 +4543,8 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
                     # Taste films: louder bed + gentler duck so the executed
                     # music arc moves the loudness range (LRA floor).
                     f"[0:a]asplit[v1][v2];[1:a]volume={_mus_vol}[m];[m][v2]{_duck}[md];"
-                    "[v1]highpass=f=70,acompressor=threshold=0.1:ratio=3,volume=1.5[vv];[2:a]volume=0.55[sx];"
+                    + ("[v1]highpass=f=70,acompressor=threshold=0.1:ratio=1.2,volume=1.5[vv];[2:a]volume=0.55[sx];" if _taste_mix else
+                       "[v1]highpass=f=70,acompressor=threshold=0.1:ratio=3,volume=1.5[vv];[2:a]volume=0.55[sx];")
                     # v32 (M6, Mark): final loudnorm -14 LUFS (was alimiter)
                     # v79 (R11): true peak -1 dB (was -1.5; the compromise
                     # video peaked at 0.0 and clipped).

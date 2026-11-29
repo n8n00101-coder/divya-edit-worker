@@ -179,11 +179,13 @@ def enrich_visuals(scenes, profile=None):
                 # moves the LRA percentile (measured 4.3 < 6).
                 scene["music_intensity"] = 0.0
             elif mood in ("tense", "excited", "mystery"):
-                scene["music_intensity"] = 0.8
+                scene["music_intensity"] = 0.85
             elif mood in ("sad", "calm"):
-                scene["music_intensity"] = 0.25
+                # Wave 4ag: alternate quiet/loud middle beats —
+                # a uniform calm arc measured LRA 4.2 (floor 6).
+                scene["music_intensity"] = 0.15 if i % 2 else 0.7
             else:
-                scene["music_intensity"] = 0.5
+                scene["music_intensity"] = 0.85 if i % 2 else 0.3
     return scenes
 
 
