@@ -653,7 +653,7 @@ class FootagePool:
                 # Wave 4: cap check before download — verifying
                 # beyond the per-scene cap wastes downloads and
                 # budget alike.
-                if _verified_count >= (6 if strict_verify else 2):
+                if _verified_count >= (10 if strict_verify else 2):
                     break
                 if self.verifier is not None and getattr(
                         self.verifier, "calls_made", 0) >= getattr(
@@ -783,7 +783,7 @@ class FootagePool:
                 # verify cap — uncapped, it burned the whole job
                 # vision budget on one scene (ta57e037: 944
                 # budget-reached rejections) and starved the rest.
-                if _verified_count >= (6 if strict_verify else 2):
+                if _verified_count >= (10 if strict_verify else 2):
                     break
                 if self.verifier is not None and getattr(
                         self.verifier, "calls_made", 0) >= getattr(

@@ -4547,7 +4547,7 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
                     # v32 (M6, Mark): final loudnorm -14 LUFS (was alimiter)
                     # v79 (R11): true peak -1 dB (was -1.5; the compromise
                     # video peaked at 0.0 and clipped).
-                    ("[vv][md][sx]amix=inputs=3:normalize=0[o]" if _taste_mix else
+                    + ("[vv][md][sx]amix=inputs=3:normalize=0[o]" if _taste_mix else
                      "[vv][md][sx]amix=inputs=3:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[o]"), "-map", "[o]", "-ar", str(SR), f"{wd}/mix.wav"], check=True)
     if _taste_mix:
         # Wave 4ae: two-pass linear loudnorm — single-pass
