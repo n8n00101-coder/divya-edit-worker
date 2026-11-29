@@ -80,14 +80,17 @@ def zoom_in_blur(L, t, st=0, d=.4):                                             
     r = (1-p)*12
     return alpha(l.filter(ImageFilter.GaussianBlur(r)) if r > .5 else l, p)
 def wipe_in(L, t, st=0, d=.4, direction="left"):                                             # reveal, history
-    p = in_out_cubic(prog(t, st, d)); m = Image.new("L", (W, H), 0); dr = ImageDraw.Draw(m)
-    if direction == "left": dr.rectangle([0, 0, int(W*p), H], 255)
-    elif direction == "up": dr.rectangle([0, int(H*(1-p)), W, H], 255)
-    else: dr.rectangle([int(W*(1-p)), 0, W, H], 255)
+    _w, _h = L.size
+    p = in_out_cubic(prog(t, st, d)); m = Image.new("L", (_w, _h), 0); dr = ImageDraw.Draw(m)
+    if direction == "left": dr.rectangle([0, 0, int(_w*p), _h], 255)
+    elif direction == "up": dr.rectangle([0, int(_h*(1-p)), _w, _h], 255)
+    else: dr.rectangle([int(_w*(1-p)), 0, _w, _h], 255)
     out = L.copy(); out.putalpha(ImageChops.multiply(L.getchannel("A"), m)); return out
-def iris_in(L, t, st=0, d=.45, cx=W/2, cy=H/2):                                              # space, reveal
-    p = out_cubic(prog(t, st, d)); r = int(p*math.hypot(W, H))
-    m = Image.new("L", (W, H), 0); ImageDraw.Draw(m).ellipse([cx-r, cy-r, cx+r, cy+r], 255)
+def iris_in(L, t, st=0, d=.45, cx=None, cy=None):                                              # space, reveal
+    _w, _h = L.size
+    cx = _w/2 if cx is None else cx; cy = _h/2 if cy is None else cy
+    p = out_cubic(prog(t, st, d)); r = int(p*math.hypot(_w, _h))
+    m = Image.new("L", (_w, _h), 0); ImageDraw.Draw(m).ellipse([cx-r, cy-r, cx+r, cy+r], 255)
     out = L.copy(); out.putalpha(ImageChops.multiply(L.getchannel("A"), m)); return out
 def spin_in(L, t, st=0, d=.5, cx=W/2, cy=H/2):                                               # money (coin), funny
     p = out_back(prog(t, st, d)); return alpha(transform(L, max(.01, p), rot=(1-p)*180, cx=cx, cy=cy), cl(p))
