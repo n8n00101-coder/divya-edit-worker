@@ -308,6 +308,73 @@ def check_format(plan):
         "HARK-FORMAT-WPM",
         wpm is not None and 120.0 <= float(wpm) <= 160.0,
         f"narration {wpm} WPM (Hark median 141.5, band 120-160)"))
+    checks += check_depth(plan)
+    return checks
+
+
+def check_depth(plan):
+    """HARK-DEPTH gates (2026-11-29, Ajju: v3 was not a 100%
+    match — depth and alignments must be checked, not assumed).
+    A plan can pass the format skeleton and still fail depth:
+    still-image backgrounds, repeated graphic types, missing
+    source microtext, single-transition monotony, missing
+    per-beat SFX, loudness outside the corpus band, and zone
+    alignment outside +-2% of the Hark reference all FAIL."""
+    plan = plan or {}
+    checks = []
+    scenes = plan.get("scenes") or plan.get("beats") or []
+    bg = str(plan.get("bg_type") or "")
+    checks.append(_check(
+        "HARK-DEPTH-BGMOTION", bg == "footage",
+        f"background type {bg or 'undeclared'} (Hark: moving "
+        "footage; stills fail)"))
+    kinds = [str(s.get("graphic") or s.get("kind") or "")
+             for s in scenes]
+    kinds = [k for k in kinds if k and k != "graphic"]
+    distinct = len(set(kinds))
+    maxrep = max((kinds.count(k) for k in set(kinds)), default=0)
+    checks.append(_check(
+        "HARK-DEPTH-VARIETY", distinct >= 5 and maxrep <= 2,
+        f"distinct graphic types {distinct} (floor 5), max "
+        f"repeat {maxrep} (cap 2)"))
+    micro = sum(1 for s in scenes if s.get("source"))
+    checks.append(_check(
+        "HARK-DEPTH-MICROTEXT",
+        bool(scenes) and micro >= max(1, len(scenes) // 2),
+        f"source microtext on {micro}/{len(scenes)} beats "
+        "(Hark cards carry a citation line)"))
+    trans = plan.get("transitions") or []
+    checks.append(_check(
+        "HARK-DEPTH-TRANSITIONS", len(set(trans)) >= 3,
+        f"distinct transitions {len(set(trans))} (floor 3)"))
+    moves = plan.get("edit_moves") or {}
+    sfx = moves.get("sfx")
+    checks.append(_check(
+        "HARK-DEPTH-SFX",
+        sfx is not None and int(sfx) >= max(1, len(scenes)),
+        f"SFX accents {sfx} for {len(scenes)} beats "
+        "(one per beat minimum)"))
+    loud = plan.get("loudness") or {}
+    lufs = loud.get("integrated_lufs")
+    tp = loud.get("true_peak_dbtp")
+    checks.append(_check(
+        "HARK-DEPTH-LOUDNESS",
+        lufs is not None and -15.1 <= float(lufs) <= -13.4
+        and tp is not None and float(tp) <= -1.4,
+        f"loudness {lufs} LUFS / TP {tp} (Hark corpus band "
+        "-15.1..-13.4, TP <= -1.4)"))
+    import layout_brain
+    layout = plan.get("layout") or {}
+    if not layout and plan.get("zones"):
+        layout = {"zones": plan.get("zones"),
+                  "subjects": plan.get("subjects") or []}
+    if layout:
+        checks += layout_brain.check_layout(layout)
+    else:
+        checks.append(_check(
+            "HARK-LAYOUT-ALIGN", False,
+            "no layout declared (zones must be measured against "
+            "the Hark reference)"))
     return checks
 
 

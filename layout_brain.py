@@ -1,0 +1,273 @@
+"""Layout brain — Hark-measured grid zones + subject-aware
+placement (2026-11-29, Ajju: alignment rules and procedures
+must live in Julie's brain; face/person/main-subject-aware
+layout).
+
+Provenance of the methods: grid zones and sizes are measured
+from Hark reference frames (batch3 corpus, frame fractions);
+subject-aware placement follows standard editing craft (safe
+areas, never caption over a face); detection is free and local
+(OpenCV YuNet face detector when available, motion-box
+fallback in pure numpy). No paid service, no scraping.
+
+Zones are frame fractions (x0, y0, x1, y1). The planner picks
+the caption zone that does not cover a detected face/person
+box; alignment gates fail any zone drifting beyond tolerance.
+"""
+
+# Reference zones measured from Hark batch3 frames (fractions;
+# medians: title 127-311px, card L53/R1025/T452/B1484, caption
+# baseline 1607px, footer top 1717px at 1080x1920).
+REF_ZONES = {
+    "title": (0.04, 0.060, 0.96, 0.165),
+    "card": (0.049, 0.235, 0.949, 0.773),
+    "captions": (0.04, 0.800, 0.96, 0.855),
+    "footer": (0.20, 0.890, 0.80, 0.920),
+}
+ALIGN_TOL = 0.02  # +-2% of frame dimension
+
+# Sizes as rules (fractions of frame height unless noted).
+SIZE_RULES = {
+    "title_font_h": 0.049,
+    "caption_font_h": 0.034,
+    "card_w": 0.90,          # of frame width
+    "safe_margin_x": 0.04,   # of frame width
+    "stat_font_h": 0.083,
+}
+
+# Effects rules (when each move is used).
+EFFECT_RULES = {
+    "graphic_change_s": 3.0,       # one graphic beat ~every 3s
+    "transition_s": 0.3,           # crossfade between beats
+    "punch_in": "on emphasis words inside a beat",
+    "counter": "numbers count up over the first 60% of a beat",
+    "sfx": "one accent per beat change + tick on stat land",
+}
+
+# Caption candidate zones, ranked: default under the card,
+# then tighter under the card, then above the footer band.
+CAPTION_CANDIDATES = [
+    (0.04, 0.800, 0.96, 0.855),
+    (0.04, 0.760, 0.96, 0.810),
+    (0.04, 0.845, 0.96, 0.890),
+]
+
+
+def _overlap(a, b):
+    x = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    y = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    return x * y
+
+
+def _expand(box, m=0.02):
+    return (box[0] - m, box[1] - m, box[2] + m, box[3] + m)
+
+
+def plan_layout(subjects=None, foreground=False):
+    """subjects: [{kind: face|person|subject, box: (x0,y0,x1,y1)
+    fractions}]. Returns zones + decisions. Captions move to
+    the first candidate zone with zero overlap against face /
+    person boxes (2% safety margin); when none is clean the
+    least-overlap zone wins and the decision says so."""
+    subjects = subjects or []
+    avoid = [_expand(s["box"]) for s in subjects
+             if s.get("kind") in ("face", "person")]
+    chosen = None
+    best = None
+    for cand in CAPTION_CANDIDATES:
+        ov = sum(_overlap(cand, b) for b in avoid)
+        if ov == 0.0:
+            chosen = (cand, 0.0)
+            break
+        if best is None or ov < best[1]:
+            best = (cand, ov)
+    if chosen is None:
+        chosen = best or (CAPTION_CANDIDATES[0], 0.0)
+    zones = dict(REF_ZONES)
+    zones["captions"] = chosen[0]
+    return {
+        "zones": {k: list(v) for k, v in zones.items()},
+        "caption_overlap": round(chosen[1], 5),
+        "caption_moved": chosen[0] != CAPTION_CANDIDATES[0],
+        "subjects": subjects,
+        "foreground_subject": bool(foreground),
+        "sizes": SIZE_RULES,
+        "effects": EFFECT_RULES,
+        "align_tol": ALIGN_TOL,
+    }
+
+
+def check_layout(layout):
+    """Deterministic layout gates over a plan_layout result (or
+    any dict with zones/subjects). Returns taste_pack-shaped
+    checks. Caption-over-face and off-tolerance alignment FAIL."""
+    def chk(name, ok, detail):
+        return {"rule": name, "status": "PASS" if ok else "FAIL",
+                "detail": detail, "scene": None}
+    layout = layout or {}
+    zones = layout.get("zones") or {}
+    checks = []
+    # Alignment: title/card/footer must sit in reference zones;
+    # captions must sit in one of the candidate zones.
+    bad = []
+    for name in ("title", "card", "footer"):
+        z = zones.get(name)
+        ref = REF_ZONES[name]
+        if not z or any(abs(float(z[i]) - ref[i]) > ALIGN_TOL
+                        for i in range(4)):
+            bad.append(name)
+    cap = zones.get("captions")
+    cap_ok = bool(cap) and any(
+        all(abs(float(cap[i]) - c[i]) <= ALIGN_TOL for i in range(4))
+        for c in CAPTION_CANDIDATES)
+    if not cap_ok:
+        bad.append("captions")
+    checks.append(chk(
+        "HARK-LAYOUT-ALIGN", not bad,
+        f"zones within +-{ALIGN_TOL} of Hark reference"
+        + (f"; off: {','.join(bad)}" if bad else "")))
+    subjects = layout.get("subjects") or []
+    faces = [s["box"] for s in subjects if s.get("kind") == "face"]
+    persons = [s["box"] for s in subjects
+               if s.get("kind") == "person"]
+    cap_ov = 0.0
+    if cap:
+        cap_ov = sum(_overlap(tuple(cap), _expand(tuple(b)))
+                     for b in faces + persons)
+    checks.append(chk(
+        "HARK-LAYOUT-FACE", cap_ov == 0.0,
+        f"caption/face-person overlap {round(cap_ov, 5)} "
+        "(must be 0)"))
+    subj = [s["box"] for s in subjects if s.get("kind") == "subject"]
+    card = zones.get("card")
+    subj_ov = 0.0
+    if card and layout.get("foreground_subject"):
+        subj_ov = sum(_overlap(tuple(card), tuple(b)) for b in subj)
+    checks.append(chk(
+        "HARK-LAYOUT-SUBJECT", subj_ov == 0.0,
+        f"card/foreground-subject overlap {round(subj_ov, 5)} "
+        "(background ambience subjects are exempt)"))
+    return checks
+
+
+def detect_subjects(frame_path, frame2_path=None):
+    """Detect face/person/subject boxes (frame fractions) in a
+    frame image. YuNet face detection when OpenCV + model are
+    available (model path: $HARK_YUNET_MODEL or
+    /tmp/yunet.onnx); person box = face box expanded downward
+    (labeled estimate — this OpenCV build has no HOG person
+    detector); main subject = largest person/face box, else a
+    motion box from frame differencing when frame2 is given.
+    Returns (subjects, note). Never raises."""
+    import os
+    subjects = []
+    notes = []
+    try:
+        import cv2
+        model = os.environ.get("HARK_YUNET_MODEL", "/tmp/yunet.onnx")
+        if os.path.exists(model):
+            im = cv2.imread(frame_path)
+            if im is not None:
+                h, w = im.shape[:2]
+                det = cv2.FaceDetectorYN_create(
+                    model, "", (w, h), 0.5, 0.3, 5000)
+                _, faces = det.detect(im)
+                if faces is not None:
+                    for f in faces:
+                        x, y, fw, fh = (float(f[0]) / w,
+                                        float(f[1]) / h,
+                                        float(f[2]) / w,
+                                        float(f[3]) / h)
+                        subjects.append({
+                            "kind": "face",
+                            "box": [x, y, x + fw, y + fh]})
+                        subjects.append({
+                            "kind": "person",
+                            "box": [max(0.0, x - fw * 0.6), y,
+                                    min(1.0, x + fw * 1.6),
+                                    min(1.0, y + fh * 4.0)],
+                            "estimate": True})
+                notes.append(f"yunet faces={len(subjects)//2}")
+        else:
+            notes.append("yunet model absent")
+    except Exception as e:  # lazy dep: honest note, no crash
+        notes.append(f"face detection unavailable: {str(e)[:80]}")
+    if not subjects and frame2_path:
+        try:
+            import numpy as np
+            from PIL import Image
+            a = np.asarray(Image.open(frame_path).convert("L"),
+                           dtype=float)
+            b = np.asarray(Image.open(frame2_path).convert("L"),
+                           dtype=float)
+            d = np.abs(a - b)
+            ys, xs = np.where(d > 25)
+            if len(xs) > 50:
+                h, w = d.shape
+                subjects.append({
+                    "kind": "subject",
+                    "box": [float(xs.min()) / w, float(ys.min()) / h,
+                            float(xs.max()) / w,
+                            float(ys.max()) / h],
+                    "estimate": True})
+                notes.append("motion subject box")
+        except Exception as e:
+            notes.append(f"motion box unavailable: {str(e)[:80]}")
+    persons = [s for s in subjects if s["kind"] in ("face", "person")]
+    if persons:
+        big = max(persons, key=lambda s: (s["box"][2] - s["box"][0])
+                  * (s["box"][3] - s["box"][1]))
+        subjects.append({"kind": "subject", "box": big["box"],
+                         "estimate": bool(big.get("estimate"))})
+    return subjects, "; ".join(notes)
+
+
+def register_layout_tools(reg, root):
+    import os
+    import workspace_tools
+
+    def _plan(args):
+        subjects = args.get("subjects") or []
+        layout = plan_layout(subjects,
+                             foreground=bool(args.get("foreground")))
+        return True, {"layout": layout,
+                      "checks": check_layout(layout)}
+
+    def _detect(args):
+        root_real = os.path.realpath(root)
+        target = workspace_tools._confined(root_real,
+                                           args.get("path"))
+        if target is None or not os.path.isfile(target):
+            return False, {"error": "frame path missing or "
+                                    "outside workspace"}
+        f2 = None
+        if args.get("path2"):
+            f2 = workspace_tools._confined(root_real,
+                                           args.get("path2"))
+        subjects, note = detect_subjects(target, f2)
+        return True, {"subjects": subjects, "note": note}
+
+    reg.register(
+        "layout_plan",
+        "Subject-aware Hark layout: given detected face/person/"
+        "subject boxes (frame fractions), returns grid zones "
+        "(title/card/captions/footer) with captions moved off "
+        "faces, plus alignment gate results. Read-only.",
+        {"subjects": {"type": "array", "required": False,
+                      "desc": "[{kind, box:[x0,y0,x1,y1]}]"},
+         "foreground": {"type": "boolean", "required": False,
+                        "desc": "subject is foreground (card must "
+                                "not cover it)"}},
+        _plan, mutating=False, needs_allow=False, timeout=15)
+    reg.register(
+        "subject_detect",
+        "Detect face/person/main-subject boxes in a workspace "
+        "frame image (YuNet face detection when available, "
+        "motion-box fallback). Returns boxes as frame fractions "
+        "for layout_plan. Read-only.",
+        {"path": {"type": "string", "required": True,
+                  "desc": "frame image path in workspace"},
+         "path2": {"type": "string", "required": False,
+                   "desc": "second frame for motion box"}},
+        _detect, mutating=False, needs_allow=False, timeout=60)
+    return reg
