@@ -1228,8 +1228,12 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
             _fit_script_to_duration(p, brief, chat, cfg=cfg,
                                     spec=spec)
             # The re-fit rewrite can break why/line alignment
-            # (R2) — deterministic why re-plan after it.
+            # (R2) and reintroduce unsourced numbers — run the
+            # deterministic repair once more after it.
             _bq_taste.compliance_replan(p, _prof_taste)
+            _bq_taste.repair_plan(
+                p, _prof_taste,
+                duration_s=(cfg or {}).get("duration_s"))
             _vdg_taste.require_record(p, cfg, brief)
             _crit_fails = _taste_fails_now()
             if _crit_fails:
@@ -2669,9 +2673,16 @@ def _attach_broll(p, wd, all_scenes=False, cfg=None, pool=None,
                 _fs = sorted(os.listdir(_fd))
                 if not _fs:
                     return True
-                _im = _ImDark.open(os.path.join(_fd, _fs[0])).convert("L")
-                _px = list(_im.resize((32, 18)).getdata())
-                return (sum(_px) / max(1, len(_px))) < 12
+                # Wave 4am: sample first/middle/last — a clip
+                # that darkens mid-beat rendered MQ-BLACK.
+                _picks = [_fs[0], _fs[len(_fs) // 2], _fs[-1]]
+                _dark = 0
+                for _pf in _picks:
+                    _im = _ImDark.open(os.path.join(_fd, _pf)).convert("L")
+                    _px = list(_im.resize((32, 18)).getdata())
+                    if (sum(_px) / max(1, len(_px))) < 12:
+                        _dark += 1
+                return _dark >= 2
             except Exception:
                 return False
         if _frames_dark(fdir):
