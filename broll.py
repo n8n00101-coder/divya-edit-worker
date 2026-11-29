@@ -763,6 +763,16 @@ class FootagePool:
                          "reason": "taste strict verify: no verdict for candidate"})
                     used.add(cand["id"])
                     continue
+                if strict_verify:
+                    # Wave 4an: a near-static clip renders as
+                    # MQ-FREEZE on the HyperFrames path.
+                    _st_m, _mo_m = active_window(dest, needed_s)
+                    if _mo_m < 1.2:
+                        self.rejected.append(
+                            {**cand, "scene": scene_no, "query": query,
+                             "reason": f"near-static clip (motion {_mo_m:.2f})"})
+                        used.add(cand["id"])
+                        continue
                 return _finish(cand, dest, _verify)
             if _pending_undecided is not None and not strict_verify:
                 _pc, _pd, _pv = _pending_undecided

@@ -4499,6 +4499,12 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
     if (cfg or {}).get("taste_profile"):
         # Voice loudness arc: quieter at the turning dip, stronger
         # at hook/payoff — the spread moves the loudness range.
+        # Wave 4an: force a positional arc — director intensities
+        # clustered mid-range and LRA stayed ~4.5 (floor 6).
+        _arc_pat = [1.0, 0.3, 0.85, 0.15, 0.9, 0.25, 1.0, 0.4, 1.0]
+        for _ai, _as in enumerate(p["scenes"]):
+            _as["music_intensity"] = _arc_pat[min(_ai, len(_arc_pat) - 1)] \
+                if _ai < len(_arc_pat) - 1 else 1.0
         fc = "".join(
             f"[{i}:a]volume={0.05 + 1.7 * float(s.get('music_intensity') or 0.5):.2f},"
             f"adelay={int(st * 1000)}|{int(st * 1000)}[a{i}];"
