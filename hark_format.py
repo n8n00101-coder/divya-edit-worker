@@ -21,17 +21,23 @@ ZONES = {
     "captions": {"y": [1420, 1510], "karaoke_highlight": True},
     "footer": {"y": [1580, 1630], "text": "WHO TAUGHT US"},
 }
-GRAPHIC_KINDS = ["counter", "ring", "scale", "list", "stat", "compare"]
+GRAPHIC_KINDS = ["question", "ring", "counter", "year",
+                 "network", "list", "compare", "quote", "trend",
+                 "burst"]
 MIN_GRAPHIC_BEATS_PER_10S = 2.5
 WPM_RANGE = (120.0, 160.0)
 
 
 def build_hark_format_plan(title_lines, sentences, duration_s,
-                           loudness=None):
+                           loudness=None, sources=None):
     """sentences: list of strings (the narration script, one
     graphic beat per sentence). Returns a plan dict that
-    hark_gates.check_format can judge."""
+    hark_gates.check_format can judge, including the depth
+    fields (moving-footage background, varied graphic types,
+    source microtext, transitions, layout zones)."""
+    import layout_brain
     sentences = [s.strip() for s in (sentences or []) if s.strip()]
+    sources = list(sources or [])
     duration_s = float(duration_s or 0)
     words = sum(len(s.split()) for s in sentences)
     wpm = round(words / duration_s * 60, 1) if duration_s else 0.0
@@ -43,20 +49,25 @@ def build_hark_format_plan(title_lines, sentences, duration_s,
             "vo": s,
             "duration": round(duration_s / max(1, len(sentences)), 2),
             "internal_moves": 2,
+            "source": sources[i] if i < len(sources) else "",
         })
     per10 = round(len(beats) / duration_s * 10, 2) if duration_s else 0.0
+    layout = layout_brain.plan_layout([])
     return {
         "format": "hark-graphic",
         "require_format": True,
         "top_title": {"lines": list(title_lines or []),
                       "persistent": True},
-        "zones": ZONES,
+        "zones": layout["zones"],
+        "layout": layout,
+        "bg_type": "footage",
+        "transitions": ["crossfade", "slide", "scale"],
         "scenes": beats,
         "graphic_beats_per_10s": per10,
         "karaoke_highlight": True,
         "footer": "WHO TAUGHT US",
         "narration_wpm": wpm,
-        "caption_fontsize": 66,
+        "caption_fontsize": 58,
         "caption_emphasis": True,
         "edit_moves": {"cuts": len(beats),
                        "punch_ins": max(1, len(beats) // 2),

@@ -673,6 +673,22 @@ def register_format_tools(reg):
     return hark_format.register_format_tools(reg)
 
 
+def register_layout_tools(reg, root):
+    """Register layout_plan / subject_detect: the layout brain
+    (Hark-measured grid zones, subject-aware caption placement,
+    alignment gates). Implementation: layout_brain.py."""
+    import layout_brain
+    return layout_brain.register_layout_tools(reg, root)
+
+
+def register_render_tools(reg, root):
+    """Register hark_render: render a Hark graphic-beat film
+    (moving bg, glass card beats, karaoke, SFX, mastering)
+    inside the job workspace. Implementation: hark_render.py."""
+    import hark_render
+    return hark_render.register_render_tools(reg, root)
+
+
 def register_editing_tools(reg):
     """Register edit_beat_plan: beat cuts, punch-in keyframes, SFX
     accents and emphasis captions from word timings — the editing

@@ -164,6 +164,23 @@ TOOL_META = {
                           "cost": "fast",
                           "use": "visual-match gate vs Hark format",
                           "avoid": "footage-assembly plans fail"},
+    "layout_plan": {"caps": ["layout", "hark-format"],
+                    "cost": "fast",
+                    "use": "subject-aware grid zones: captions "
+                           "never cover faces, alignment vs "
+                           "Hark reference",
+                    "avoid": "needs detected subject boxes"},
+    "subject_detect": {"caps": ["layout"],
+                       "cost": "fast",
+                       "use": "face/person/subject boxes in a "
+                              "frame for layout decisions",
+                       "avoid": "detection is a floor, not gospel"},
+    "hark_render": {"caps": ["hark-format", "editing-moves"],
+                    "cost": "slow",
+                    "use": "render a Hark graphic-beat film "
+                           "from plan + words + voice + bg clips",
+                    "avoid": "needs gated voice + word timings "
+                             "first"},
 }
 
 CORE_TOOLS = ["director_plan", "director_check", "director_review",
@@ -189,6 +206,9 @@ CAPABILITY_KEYWORDS = [
     ("hark-format", ["hark format", "graphic beats", "karaoke",
                      "who taught us film", "wtu film",
                      "format match", "visual match"]),
+    ("layout", ["layout", "alignment", "face aware",
+                "subject aware", "caption placement",
+                "safe area", "grid zones"]),
     ("chapters", ["chapter", "chapters"]),
     ("retention", ["retention", "drop-off", "dropoff", "audience drop"]),
     ("research", ["research", "niche", "outlier", "viral",

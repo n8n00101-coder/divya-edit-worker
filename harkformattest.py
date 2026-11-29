@@ -59,11 +59,24 @@ check("wpm exact", plan["narration_wpm"] == round(words / 30 * 60, 1),
 check("karaoke+footer", plan["karaoke_highlight"] is True
       and plan["footer"] == "WHO TAUGHT US")
 
-print("(b) v3-shaped passes")
-checks = hark_gates.check_format(plan)
-check("all format checks pass",
+print("(b) v4-shaped passes (format + depth)")
+plan4 = hark_format.build_hark_format_plan(
+    ["WHY LONELINESS", "HURTS LIKE PAIN"], SENTENCES, 30.0,
+    loudness={"integrated_lufs": -14.1, "true_peak_dbtp": -1.45},
+    sources=["Gallup 2023", "Holt-Lunstad 2015", "Gallup 2023",
+             "Holt-Lunstad 2015", "Cacioppo 2011", "Murthy 2023",
+             "Murthy 2023", "WHO 2023"])
+checks = hark_gates.check_format(plan4)
+check("all format+depth checks pass",
       all(c["status"] == "PASS" for c in checks),
       str([(c["rule"], c["status"]) for c in checks]))
+print("(b2) v3-shaped fails depth")
+checks3 = hark_gates.check_format(plan)
+fails3 = [c["rule"] for c in checks3 if c["status"] == "FAIL"]
+check("v3 fails microtext", "HARK-DEPTH-MICROTEXT" in fails3,
+      str(fails3))
+check("v3 fails loudness", "HARK-DEPTH-LOUDNESS" in fails3,
+      str(fails3))
 
 print("(c) v2-shaped fails")
 v2 = {
