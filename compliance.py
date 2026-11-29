@@ -1337,7 +1337,7 @@ def repair_audio_delivery(path, bed_path=None, designed_silences=(),
                   + "".join(f"[bs{i}]" for i in range(n)) + ";")
             for i, (a, b) in enumerate(gaps):
                 fc += (f"[bs{i}]atrim=start={a:.3f}:end={b:.3f},"
-                       f"asetpts=PTS-STARTPTS,volume=0.10,"
+                       f"asetpts=PTS-STARTPTS,volume=0.35,"
                        f"lowpass=f=6000,adelay={int(a * 1000)}:all=1"
                        f"[bed{i}];")
             fc += ("[0:a]" + "".join(f"[bed{i}]" for i in range(n))
