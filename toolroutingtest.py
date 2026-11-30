@@ -68,6 +68,15 @@ check(r["tools"] == CORE + ["yt_viral_rank", "yt_research_analyze",
                             "yt_competitor_analyze"],
       "research task picks only research tools", str(r["tools"]))
 
+r = tool_routing.select_tools(
+    "Produce a Hark-format WHO TAUGHT US film and deliver "
+    "proof_hark_julie.mp4 following Hark film production "
+    "procedure")
+check(all(n in r["tools"] for n in (
+    "script_check", "divi_voice", "file_write", "file_read",
+    "hark_produce_file", "hark_gate_check")),
+    "hark film task picks production dependencies", str(r["tools"]))
+
 r = tool_routing.select_tools("write a poem about the moon")
 check(r["matched"] is False and r["tools"] == CORE,
       "unrelated task: matched=False, core only", str(r))
