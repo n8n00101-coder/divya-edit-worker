@@ -3790,6 +3790,12 @@ def frame_qc(p, video_path, wd=None):
                 _gf = [f for f in _gf if "clipped at frame edge" not in f]
             flaws += [f"scene {i + 1} @{_tt:.1f}s: {f}" for f in _gf]
             warnings += [f"scene {i + 1} @{_tt:.1f}s: {w}" for w in _gw]
+        # Wave 4bb: a footage beat's visual IS the footage —
+        # the widget visual layer is empty by design.
+        if sc.get("broll") or (p.get("broll") or {}).get(i) \
+                or str(sc.get("graphic_type") or "") == "footage":
+            flaws = [f for f in flaws
+                     if "visual missing/empty" not in f]
         # Wave 4au: an entrance still in flight at 0.5 s is not a
         # missing visual when the mid-scene check sees it.
         if _vb_mid is not None:
