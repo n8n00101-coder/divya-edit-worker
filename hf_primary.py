@@ -234,6 +234,18 @@ def _treat_beat(scene, path, media_start, dur, proj_dir, idx,
     by nature; a video clip is MEASURED (motion_audit) — an
     unmeasurable clip is treated as unknown, never as moving."""
     ext = os.path.splitext(str(path))[1].lower()
+    # Wave 4bc: clamp the media window inside the clip — a beat
+    # running past the clip end holds its last frame (MQ-FREEZE).
+    try:
+        import subprocess as _sp_bc
+        _cd = float(_sp_bc.run(
+            ["ffprobe", "-v", "error", "-show_entries",
+             "format=duration", "-of", "csv=p=0", str(path)],
+            capture_output=True, text=True, timeout=30).stdout.strip())
+        if _cd > 0 and float(media_start) + float(dur) > _cd:
+            media_start = max(0.0, _cd - float(dur))
+    except Exception:
+        pass
     if ext in hyperframes_codegen._IMAGE_EXTS:
         return ({"kind": "push_in", "source": "still"},
                 "push_in", path, media_start, True)
