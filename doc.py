@@ -3777,8 +3777,12 @@ def frame_qc(p, video_path, wd=None):
             # clipping only counts at mid/late, when the enter is done.
             if _tt == 0.5:
                 _pop = float(sc.get("pop_t", 0.0) or 0.0)
-                _is_buildin = (sc.get("_effect_choice") or {}).get("vis") == "build_in"
-                if _is_buildin and _pop > 0.5:
+                _ch_qc = sc.get("_effect_choice") or {}
+                _is_buildin = _ch_qc.get("vis") == "build_in"
+                # Wave 4at: any visual whose entrance starts after
+                # the 0.5 s check is legitimately absent then.
+                _vstart = float(_ch_qc.get("vis_start") or 0.0) + _pop
+                if (_is_buildin and _pop > 0.5) or _vstart > 0.5:
                     _gf = [f for f in _gf if "visual missing/empty" not in f]
                 _gf = [f for f in _gf if "clipped at frame edge" not in f]
             flaws += [f"scene {i + 1} @{_tt:.1f}s: {f}" for f in _gf]
