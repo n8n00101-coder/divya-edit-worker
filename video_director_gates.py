@@ -132,8 +132,13 @@ def checks_from_bundle(plan, profile=None, compliance_checks=None,
     for beat in (frame_taste or {}).get("beats") or []:
         taste_by_beat[int(beat.get("beat") or 0)] = beat
         if beat.get("status") in ("FAIL", "WARN"):
+            # Wave 4ba: WARN (fills_frame judgement) is recorded
+            # but not delivery-blocking — deterministic frame QC
+            # owns geometry; vision WARNs hallucinated caption
+            # clipping on clean frames (ta57e077 final attempt).
             all_checks.append({
-                "rule": "TASTE-FRAME", "status": "FAIL",
+                "rule": "TASTE-FRAME",
+                "status": "FAIL" if beat.get("status") == "FAIL" else "WARN",
                 "detail": f"frame taste {beat.get('status')}: {beat.get('note') or ''}"[:240],
                 "scene": beat.get("beat")})
         elif beat.get("status") == "UNVERIFIED" and profile.get("requires_vision_qc"):
