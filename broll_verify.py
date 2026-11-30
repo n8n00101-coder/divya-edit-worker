@@ -125,6 +125,22 @@ def _default_verifier(frames, narration, why, forced=False):
         else:
             with open(fp, "rb") as f:
                 jpgs.append(f.read())
+    # Wave 4as: a near-black clip renders MQ-BLACK even when
+    # vision passes its content — deterministic brightness gate.
+    try:
+        from PIL import Image as _ImB
+        import io as _ioB
+        _dark = 0
+        for _jb in jpgs[:3]:
+            _im = _ImB.open(_ioB.BytesIO(_jb)).convert("L")
+            _px = list(_im.resize((32, 18)).getdata())
+            if (sum(_px) / max(1, len(_px))) < 12:
+                _dark += 1
+        if jpgs and _dark >= 2:
+            return {"verdict": "fail",
+                    "reason": "clip frames near-black"}
+    except Exception:
+        pass
     res = doc3.vjson(prompt, jpgs)
     # Wave 4 root cause: doc3.vjson returns (dict, provider) —
     # this verifier treated the tuple as "no verdict", so EVERY
