@@ -277,6 +277,21 @@ check("T14 re-classify refusals do not fake a no-plan end",
       status == "done" and "no plan was produced" not in out,
       f"status={status} out={out[:140]}")
 
+# ------------------------------------------------------------ T15
+_fake_tools = [{"name": n} for n in (
+    "job_state", "file_write", "script_check", "divi_voice",
+    "hark_produce_file")]
+_long_result = str({"tools": ["job_state", "file_write",
+                              "script_check", "divi_voice",
+                              "hark_produce_file"],
+                    "pad": "x" * 800})
+_picked = agent_loop._selected_from_result(_long_result,
+                                           _fake_tools)
+check("T15 selection parses full result past the cap",
+      [t["name"] for t in _picked] ==
+      ["job_state", "file_write", "script_check", "divi_voice",
+       "hark_produce_file"], str(_picked))
+
 print()
 print(f"{len(PASS)} passed, {len(FAIL)} failed")
 if FAIL:

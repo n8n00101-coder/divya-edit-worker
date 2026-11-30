@@ -760,6 +760,14 @@ def _normalize(res):
     return True, str(res)
 
 
+def _selected_from_result(result, tools):
+    """Tools named in a tool_select result (full, untruncated
+    result text — the recorded copy is capped)."""
+    return [t for t in tools
+            if f"'{t['name']}'" in result
+            or f'"{t["name"]}"' in result]
+
+
 def _allowed(allow, name, args):
     """The E2 Allow gate's decision for one needs_allow tool call.
     allow may be: True (everything allowed), a callable
@@ -1543,13 +1551,16 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                 # has now looked at the real state, so the guard
                 # lifts and mutating calls are judged normally again.
                 pending_verify = None
-        result = result[:RESULT_CAP]
         if ok and name == "tool_select":
-            picked = [t for t in tools
-                      if f"'{t['name']}'" in result
-                      or f'"{t["name"]}"' in result]
+            # Parse the FULL result before truncation: the
+            # recorded result is capped at RESULT_CAP, and a
+            # long tool list truncated there silently dropped
+            # divi_voice/hark_produce_file from the offered
+            # set (supervised run 16).
+            picked = _selected_from_result(result, tools)
             if picked:
                 selected_tools = picked
+        result = result[:RESULT_CAP]
         if ok:
             # E6: a recorded OK result is evidence — the done gate
             # verifies later done claims against exactly this list
