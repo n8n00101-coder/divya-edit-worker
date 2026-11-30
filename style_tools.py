@@ -179,22 +179,43 @@ def register_style_tools(reg, root):
                                        a.get("palette_samples"),
                                        a.get("loudness_lufs"))),
         mutating=False, needs_allow=False, timeout=30)
+    def _script(args):
+        text = args.get("text") or ""
+        if not text and args.get("text_file"):
+            target = workspace_tools._confined(
+                root_real, args.get("text_file"))
+            if target is None:
+                return False, workspace_tools._refused(
+                    args.get("text_file"))
+            try:
+                with open(target, encoding="utf-8") as f:
+                    text = f.read()
+            except OSError as e:
+                return False, f"script_check FAILED: {e}"
+        if not text:
+            return False, ("script_check FAILED: text or "
+                           "text_file required")
+        return True, script_check(text, args.get("wpm") or 150,
+                                  bool(args.get("short")),
+                                  args.get("outro"))
+
     reg.register(
         "script_check",
         "Measure a voiceover script: words, estimated seconds, "
-        "hook length, AI-tell phrases, locked-outro check. Args: "
-        "{text, wpm?, short?, outro?}. Measures only. Read-only.",
-        {"text": {"type": "string", "required": True,
-                  "desc": "the script text"},
+        "hook length, AI-tell phrases, non-spoken apparatus, "
+        "locked-outro check. Args: {text or text_file, wpm?, "
+        "short?, outro?}. Measures only. Read-only.",
+        {"text": {"type": "string", "required": False,
+                  "desc": "the script text (or text_file)"},
+         "text_file": {"type": "string", "required": False,
+                       "desc": "script file in workspace"},
          "wpm": {"type": "number", "required": False,
                  "desc": "words per minute (default 150)"},
          "short": {"type": "boolean", "required": False,
                    "desc": "short-form: hook must be <= 8 words"},
          "outro": {"type": "string", "required": False,
                    "desc": "locked outro line the script must end with"}},
-        lambda a: (True, script_check(a.get("text"), a.get("wpm") or 150,
-                                      bool(a.get("short")),
-                                      a.get("outro"))),
+        _script,
         mutating=False, needs_allow=False, timeout=30)
     reg.register(
         "audio_loudness",

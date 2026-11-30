@@ -200,6 +200,12 @@ try:
           and reg.get("tool_select")["mutating"] is False,
           "registry flags: brand set needs Allow, selector read-only", "")
     tools = {t["name"]: t for t in reg.as_tools()}
+    with open(os.path.join(tmp, "script.txt"), "w") as f:
+        f.write("Why does loneliness hurt? Fact. [1]")
+    ok, res = tools["script_check"]["run"](
+        {"text_file": "script.txt"})
+    check(ok and res["ok"] is False and res["citations"] == 1,
+          "script_check: text_file reads workspace script", str(res))
     ok, res = tools["tool_select"]["run"](
         {"task": "transcribe this and make captions"})
     check(ok and res["tools"][-1] == "video_word_transcript"
