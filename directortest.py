@@ -292,6 +292,19 @@ check("T15 selection parses full result past the cap",
       ["job_state", "file_write", "script_check", "divi_voice",
        "hark_produce_file"], str(_picked))
 
+# ------------------------------------------------------------ T16
+status, out, entries, job = run([
+    PLAN1,
+    tool("file_list", path="."),
+    tool("file_list", path="."),
+    WRITE_A, CHK1_PASS, REVIEW_OK, done()])
+fl = results(entries, "file_list")
+check("T16 identical read-only repeat refused, run recovers",
+      status == "done" and len(fl) == 2
+      and fl[1].get("ok") is False
+      and "repeat guard" in str(fl[1].get("result")),
+      f"status={status} fl={fl}")
+
 print()
 print(f"{len(PASS)} passed, {len(FAIL)} failed")
 if FAIL:
