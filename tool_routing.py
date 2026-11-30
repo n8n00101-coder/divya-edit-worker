@@ -231,7 +231,8 @@ CAPABILITY_KEYWORDS = [
     ("taste-gates", ["taste gate", "hark gate", "delivery gate",
                      "quality gate", "qc gate", "boring check",
                      "final check"]),
-    ("hark-format", ["hark format", "graphic beats", "karaoke",
+    ("hark-format", ["hark format", "hark-format", "hark film",
+                     "graphic beats", "karaoke",
                      "who taught us film", "wtu film",
                      "format match", "visual match"]),
     ("layout", ["layout", "alignment", "face aware",
@@ -273,6 +274,29 @@ CAPABILITY_KEYWORDS = [
 ]
 
 
+# Composite capabilities pull in the capabilities their
+# procedure cannot execute without. A Hark film is not only
+# format tools: the production procedure writes/checks a
+# script, generates Divi voice, reads/writes workspace files,
+# verifies the output and passes taste/layout gates. Selecting
+# hark-format alone left Julie without divi_voice/script_check
+# in the offered set (supervised run 11).
+CAPABILITY_DEPENDENCIES = {
+    "hark-format": ["script", "voice", "file-read", "file-write",
+                    "verify", "layout", "taste-gates",
+                    "editing-moves"],
+}
+
+
+def _expand_caps(caps):
+    expanded = list(caps)
+    for cap in caps:
+        for dep in CAPABILITY_DEPENDENCIES.get(cap, []):
+            if dep not in expanded:
+                expanded.append(dep)
+    return expanded
+
+
 def classify(task_text):
     """Task text -> matched capability list (rule order)."""
     text = " " + re.sub(r"\s+", " ", str(task_text or "").lower()) + " "
@@ -293,7 +317,7 @@ def select_tools(task_text, available=None):
     Stubs are never selected. No capability match -> matched False
     and core only: the honest answer, never a forced tool."""
     avail = None if available is None else set(available)
-    caps = classify(task_text)
+    caps = _expand_caps(classify(task_text))
     capset = set(caps)
     tools = []
     for name in CORE_TOOLS:
