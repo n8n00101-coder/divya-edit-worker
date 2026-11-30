@@ -1204,6 +1204,50 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
     director_gate_failures = 0
     d_rework_loops = 0
     d_review_fresh = False
+    fail_rejections = 0
+
+    def _next_step():
+        dplan = _director_plan(job) if director else None
+        if not dplan:
+            return None
+        dstate = _director_state(job) or {}
+        checked = {c.get("step") for c in
+                   (dstate.get("checks") or [])
+                   if isinstance(c, dict)}
+        for i, s in enumerate(dplan.get("steps") or [], 1):
+            if i not in checked:
+                return i, s
+        return None
+
+    def _loop_observation():
+        if not director:
+            return observation
+        nxt = _next_step()
+        parts = []
+        if not _director_plan(job):
+            parts.append("No director plan yet: call "
+                         "director_plan first.")
+        elif nxt:
+            i, s = nxt
+            parts.append(
+                f"Next unfinished plan step: {i} "
+                f"({s.get('title', '')}). Acceptance: "
+                f"{s.get('acceptance', '')}. Execute the "
+                "tool that satisfies this step, then "
+                "director_check it. Do not call "
+                "director_plan or tool_select again.")
+        else:
+            parts.append("All plan steps checked: verify "
+                         "the deliverable and call "
+                         "director_review.")
+        if selected_tools:
+            parts.append(
+                "tool_select SUCCEEDED; available tools: "
+                + ", ".join(t["name"]
+                            for t in selected_tools) + ".")
+        if observation:
+            parts.append(str(observation))
+        return " ".join(parts)
 
     def emit(entry):
         try:
@@ -1228,11 +1272,11 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
         offered = selected_tools if selected_tools else tools
         if brain_takes_instructions:
             action = brain(goal, list(history), offered,
-                           observation,
+                           _loop_observation(),
                            instructions=instructions_text)
         else:
             action = brain(goal, list(history), offered,
-                           observation)
+                           _loop_observation())
         if action is None:
             return "failed", "Brain nunchi response raaledhu (agentstep unreachable) — step plan cheyyalekapoya."
         kind = str(action.get("action") or "").lower()
@@ -1337,6 +1381,36 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
             return "done", answer[:1800]
         if kind == "fail":
             reason = str(action.get("reason") or "Task complete avvaledu.")[:600]
+            # False-availability fail rejection (supervised run
+            # 12): the brain read re-classify refusals as
+            # "tool_select failed" and gave up while the
+            # selected tools were available. A fail claim that
+            # contradicts the record is rejected with the
+            # record's truth, bounded like the done gates.
+            low = reason.lower()
+            claims_unavailable = any(p in low for p in (
+                "not available", "no suitable tools",
+                "tools are not", "previously failed",
+                "no tools"))
+            if director and selected_tools and claims_unavailable \
+                    and _next_step() and fail_rejections < 2:
+                fail_rejections += 1
+                i, s = _next_step()
+                gap = ("fail claim rejected — tool_select "
+                       "SUCCEEDED and these tools ARE "
+                       "available: "
+                       + ", ".join(t["name"]
+                                   for t in selected_tools)
+                       + f". Next unfinished plan step: {i} "
+                       f"({s.get('title', '')}). Execute "
+                       "its tool now.")
+                emit({"n": steps, "tool": "verify", "arg": "",
+                      "ok": False, "phase": "director",
+                      "result": gap[:RESULT_CAP],
+                      "at": int(time.time() * 1000)})
+                history.append({"action": "verify",
+                                "result": "FAILED: " + gap})
+                continue
             emit({"n": steps, "tool": "fail", "arg": "", "ok": False,
                   "result": reason, "at": int(time.time() * 1000)})
             return "failed", reason
@@ -1372,19 +1446,32 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
         # and a second tool_select is refused after one succeeded.
         if director and _director_plan(job) \
                 and name == "director_plan":
+            nxt = _next_step()
             gate_refusal = (
                 "REFUSED (re-plan guard): a plan already exists "
                 "for this job. Execute the next unfinished plan "
                 "step's tool now; re-planning wastes the step "
-                "budget.")
+                "budget."
+                + (f" Next step: {nxt[0]} "
+                   f"({nxt[1].get('title', '')})."
+                   if nxt else ""))
         elif name == "tool_select" and any(
                 str(h.get("action") or "") == "tool_select"
                 and str(h.get("result") or "").startswith("ok:")
                 for h in history):
+            nxt = _next_step()
             gate_refusal = (
                 "REFUSED (re-classify guard): tool_select "
-                "already returned the minimal tool set. Execute "
-                "the first production tool of that set now.")
+                "already SUCCEEDED and returned the minimal "
+                "tool set"
+                + (": " + ", ".join(t["name"]
+                                    for t in selected_tools)
+                   if selected_tools else "")
+                + ". Execute the tool for the next unfinished "
+                "plan step now"
+                + (f": step {nxt[0]} "
+                   f"({nxt[1].get('title', '')})."
+                   if nxt else "."))
         if tool is None:
             ok, result = False, f"unknown tool {name!r} — available tools: {', '.join(sorted(by_name)) or '(none)'}"
         elif gate_refusal is not None:

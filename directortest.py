@@ -112,6 +112,7 @@ def run(script, director=True, job=None):
     tools_registry.register_workspace_tools(reg, root, job_record=job)
     tools_registry.register_compute_tools(reg, root)
     tools_registry.register_plan_tool(reg, job)
+    tools_registry.register_routing_tool(reg)
     if director:
         tools_registry.register_director_tools(reg, job)
     entries = []
@@ -250,7 +251,21 @@ status, out, entries, job = run([
 plan_entries = results(entries, "director_plan")
 check("T12 plan locks once checks exist",
       len(plan_entries) == 2 and plan_entries[1].get("ok") is False
-      and "locked" in str(plan_entries[1].get("result")))
+      and ("locked" in str(plan_entries[1].get("result"))
+           or "re-plan guard" in str(plan_entries[1].get("result"))))
+
+# ------------------------------------------------------------ T13
+status, out, entries, job = run([
+    PLAN1,
+    tool("tool_select", task="write a file"),
+    {"action": "fail",
+     "reason": "the necessary tools are not available"},
+    WRITE_A, CHK1_PASS, REVIEW_OK, done()])
+check("T13 false-availability fail rejected, run recovers",
+      status == "done"
+      and any("fail claim rejected" in str(e.get("result"))
+              for e in entries),
+      f"status={status} out={out[:140]}")
 
 print()
 print(f"{len(PASS)} passed, {len(FAIL)} failed")
