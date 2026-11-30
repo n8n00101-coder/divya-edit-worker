@@ -1213,6 +1213,7 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
     d_rework_loops = 0
     d_review_fresh = False
     fail_rejections = 0
+    seen_readonly = {}
 
     def _next_step():
         dplan = _director_plan(job) if director else None
@@ -1480,6 +1481,25 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                 + (f": step {nxt[0]} "
                    f"({nxt[1].get('title', '')})."
                    if nxt else "."))
+        # Repeat guard (supervised runs 15-17): identical
+        # read-only calls with no intervening change burn the
+        # step budget (file_list/script_check loops). Refuse
+        # the repeat and name the next plan step.
+        if gate_refusal is None and tool is not None \
+                and not tool.get("mutating") \
+                and not tool.get("needs_allow"):
+            key = (name, _arg_summary(action))
+            if key in seen_readonly:
+                nxt = _next_step()
+                gate_refusal = (
+                    f"REFUSED (repeat guard): {name} with "
+                    f"the same args already succeeded at step "
+                    f"{seen_readonly[key]} and nothing has "
+                    "changed since. Execute the next plan "
+                    "step's tool now"
+                    + (f": step {nxt[0]} "
+                       f"({nxt[1].get('title', '')})."
+                       if nxt else "."))
         if tool is None:
             ok, result = False, f"unknown tool {name!r} — available tools: {', '.join(sorted(by_name)) or '(none)'}"
         elif gate_refusal is not None:
@@ -1561,6 +1581,12 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
             if picked:
                 selected_tools = picked
         result = result[:RESULT_CAP]
+        if ok and tool is not None:
+            if tool.get("mutating") or tool.get("needs_allow"):
+                seen_readonly.clear()
+            else:
+                seen_readonly[(name,
+                               _arg_summary(action))] = steps
         if ok:
             # E6: a recorded OK result is evidence — the done gate
             # verifies later done claims against exactly this list
