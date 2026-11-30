@@ -722,8 +722,8 @@ def _scene_composition(idx, scene, asset_name, media_start, width,
     # frozen under animated text — film 3's "static card" feel.
     _mm = str(scene.get("media_motion") or "")
     if _mm == "push_in":
-        js.append(f'tl.fromTo("#{p}-media", {{scale: 1.03}}, '
-                  f'{{scale: 1.14, duration: {_t(dur)}, '
+        js.append(f'tl.fromTo("#{p}-media", {{scale: 1.02}}, '
+                  f'{{scale: 1.24, duration: {_t(dur)}, '
                   f'ease: "none", transformOrigin: "50% 50%"}}, 0);')
     elif _mm == "punch_in":
         js.append(f'tl.fromTo("#{p}-media", {{scale: 1.0}}, '
