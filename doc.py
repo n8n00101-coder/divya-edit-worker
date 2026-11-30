@@ -454,7 +454,7 @@ class DurationOverrunError(Exception):
 # estimator the writer is told to size by, now enforced in code.
 # Wave 4 calibration: measured edge-TTS English runs ~2.1 wps
 # (scripts estimated 75 s delivered 82-90 s of voice).
-WORDS_PER_SEC = {"en": 1.65, "te": 1.8, "hi": 2.3}
+WORDS_PER_SEC = {"en": 1.4, "te": 1.8, "hi": 2.3}
 
 
 def _estimate_script_s(scenes, lang, gap_s=0.45):
@@ -4588,7 +4588,9 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
                  f"loudnorm=I=-14:TP=-1.5:LRA=11:measured_I={_mj['input_i']}:measured_TP={_mj['input_tp']}:measured_LRA={_mj['input_lra']}:measured_thresh={_mj['input_thresh']}:offset={_mj['target_offset']}:linear=true",
                  "-ar", str(SR), f"{wd}/mix_lin.wav"], check=True)
             os.replace(f"{wd}/mix_lin.wav", f"{wd}/mix.wav")
-            print("taste loudnorm: two-pass linear applied")
+            print(f"taste loudnorm: two-pass linear applied "
+                  f"(input LRA {_mj.get('input_lra')}, "
+                  f"I {_mj.get('input_i')}, TP {_mj.get('input_tp')})")
         except Exception as _e_ln:
             print("taste loudnorm two-pass failed, mix stands:",
                   str(_e_ln)[:120])
