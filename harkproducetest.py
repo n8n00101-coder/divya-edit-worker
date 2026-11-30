@@ -82,6 +82,35 @@ chk("produce refuses apparatus", not ok and
     "non-spoken" in info["error"] and
     info["iterations"] == [], info)
 
+# Divi retry: a stochastic engine failure is retried once
+import tempfile
+v4_voice = ("/home/hatch/workspace/claude-code-setup/cc-workspace/"
+            "work/proof_hark_v4/vo_divi.wav")
+if os.path.isfile(v4_voice):
+    stub_dir = tempfile.mkdtemp()
+    with open(os.path.join(stub_dir, "divi.py"), "w") as f:
+        f.write(
+            "import os, shutil, sys\n"
+            "counter = os.path.join(os.path.dirname(__file__),"
+            " 'count.txt')\n"
+            "n = int(open(counter).read()) if os.path.exists("
+            "counter) else 0\n"
+            "open(counter, 'w').write(str(n + 1))\n"
+            "if n == 0:\n"
+            "    sys.exit(1)\n"
+            "out = sys.argv[sys.argv.index('--out') + 1]\n"
+            f"shutil.copy({v4_voice!r}, out)\n")
+    os.environ["DIVI_ENGINE_DIR"] = stub_dir
+    os.environ["DIVI_PYTHON"] = sys.executable
+    ok, info = hp.divi_voice(
+        "Why does loneliness hurt like real pain?", "en",
+        "/tmp/hp_retry.wav")
+    chk("divi retries stochastic engine failure",
+        ok and open(os.path.join(stub_dir, "count.txt"))
+        .read() == "2", info)
+    del os.environ["DIVI_ENGINE_DIR"]
+    del os.environ["DIVI_PYTHON"]
+
 # Divi honesty: engine absent -> FAILED naming blocker
 os.environ["DIVI_ENGINE_DIR"] = "/nonexistent-divi"
 ok, info = hp.divi_voice("hello", "en", "/tmp/x.wav")

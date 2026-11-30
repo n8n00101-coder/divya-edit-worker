@@ -364,15 +364,23 @@ def divi_voice(text, lang, out_wav):
                if "proxy" not in k.lower()}
         env["HF_HUB_OFFLINE"] = "1"
         env["TRANSFORMERS_OFFLINE"] = "1"
-        r = subprocess.run(
-            [py, divi, "--text-file", tmp_txt,
-             "--lang", str(lang or "en"), "--out", out_wav,
-             "--jobs", "1", "--candidates", "1",
-             "--rerolls", "5"],
-            cwd=engine_dir, timeout=7200,
-            capture_output=True, text=True, env=env)
-        if r.returncode != 0:
-            tail = (r.stderr or r.stdout or "")[-300:]
+        # Engine generation is stochastic: a sentence whose
+        # chosen take fails final verification (e.g. cut_word)
+        # can pass on a fresh roll. Retry the engine once
+        # before failing the voice step (supervised run 13).
+        r = None
+        for _attempt in range(2):
+            r = subprocess.run(
+                [py, divi, "--text-file", tmp_txt,
+                 "--lang", str(lang or "en"), "--out", out_wav,
+                 "--jobs", "1", "--candidates", "1",
+                 "--rerolls", "5"],
+                cwd=engine_dir, timeout=7200,
+                capture_output=True, text=True, env=env)
+            if r.returncode == 0 and os.path.isfile(out_wav):
+                break
+        if r is None or r.returncode != 0:
+            tail = (r.stderr or r.stdout or "")[-300:] if r else ""
             return False, {"error": "Divi engine failed: " +
                                     tail.strip()[-200:]}
         if not os.path.isfile(out_wav):
