@@ -540,6 +540,13 @@ def resolve_render_config(spec, kind="short"):
         if v.lower() in ("male", "female"):
             gender_ask = v.lower()
             continue
+        # Wave 4ax: genre/format words the extractor sometimes
+        # files as a voice ("documentary explainer") are not a
+        # voice ask — ignore them instead of stopping the job.
+        if any(w in v.lower() for w in (
+                "documentary", "explainer", "narration", "story",
+                "video", "film", "style", "format")):
+            continue
         if v:
             raise SpecImpossible(r["id"],
                                  f"voice '{v}' is not a voice the engine has",
