@@ -832,6 +832,14 @@ def direct_plan(plan, brief="", cfg=None, chapter_index=None,
             b["label"] = str(sc.get("label", ""))
         else:
             b["label"] = _beat_label(bt, str(sc.get("label", "")), used_labels)
+        # Wave 4ap: internal/structural labels never reach a
+        # taste render (TASTE-LABEL killed ta57e064).
+        try:
+            import taste_pack as _tp_lab
+            if _tp_lab.label_is_internal(b["label"]):
+                b["label"] = ""
+        except Exception:
+            pass
         if b["label"]:
             used_labels.add(b["label"])
         # the beat keeps the parent's number only when IT speaks it
