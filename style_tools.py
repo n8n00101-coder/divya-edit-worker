@@ -92,11 +92,33 @@ def script_check(text, wpm=150, short=False, outro=None):
     hook_words = len(re.findall(r"[A-Za-z0-9']+", first))
     low = body.lower()
     tells = [t for t in _AI_TELLS if t in low]
+    citations = re.findall(r"\[\d+\]", body)
+    reference_lines = [
+        line.strip() for line in body.splitlines()
+        if re.match(r"\s*\[\d+\]\s+.*\b(19|20)\d{2}\b", line)]
+    labels = [
+        line.strip() for line in body.splitlines()
+        if re.match(r"\s*(sources|references|bibliography)\s*:",
+                    line, re.I) or line.lstrip().startswith("#")]
+    urls = re.findall(r"https?://|www\.", body, flags=re.I)
     issues = []
     if short and hook_words > 8:
         issues.append(f"short hook is {hook_words} words — aim for 8 or fewer")
     if tells:
         issues.append("AI-tell phrases present: " + ", ".join(tells))
+    if citations:
+        issues.append(
+            "script contains bracket citation markers — a spoken "
+            "script must contain narration only; pass sources "
+            "separately as source microtext")
+    if reference_lines or labels:
+        issues.append(
+            "script contains a reference list or section labels — "
+            "remove non-spoken apparatus before voice generation")
+    if urls:
+        issues.append(
+            "script contains URLs — spoken narration must not "
+            "carry links")
     outro_ok = None
     if outro:
         outro_ok = body.strip().endswith(str(outro).strip())
@@ -105,6 +127,9 @@ def script_check(text, wpm=150, short=False, outro=None):
     return {"words": n, "est_seconds": round(n / rate * 60, 1),
             "wpm": rate, "hook_words": hook_words,
             "ai_tells": tells, "outro_ok": outro_ok,
+            "citations": len(citations),
+            "reference_lines": len(reference_lines),
+            "labels": labels, "urls": len(urls),
             "issues": issues, "ok": not issues}
 
 

@@ -256,9 +256,48 @@ def bg_montage(clips, duration_s, out_path, dim=-0.18,
                                 f"{str(e)[:160]}"}
 
 
+def script_apparatus(text):
+    """Non-spoken script apparatus that must never reach voice
+    or captions: bracket citations, reference-list lines,
+    section labels, URLs."""
+    body = str(text or "")
+    citations = re.findall(r"\[\d+\]", body)
+    reference_lines = [
+        line.strip() for line in body.splitlines()
+        if re.match(r"\s*\[\d+\]\s+.*\b(19|20)\d{2}\b", line)]
+    labels = [
+        line.strip() for line in body.splitlines()
+        if re.match(r"\s*(sources|references|bibliography)\s*:",
+                    line, re.I) or line.lstrip().startswith("#")]
+    urls = re.findall(r"https?://|www\.", body, flags=re.I)
+    return {"citations": len(citations),
+            "reference_lines": len(reference_lines),
+            "labels": labels, "urls": len(urls)}
+
+
+def _apparatus_error(text):
+    app = script_apparatus(text)
+    if app["citations"] or app["reference_lines"] or \
+            app["labels"] or app["urls"]:
+        return ("script contains non-spoken citation/reference "
+                "apparatus — rewrite the script with narration "
+                "only and pass sources separately as source "
+                f"microtext (apparatus: {app})")
+    return None
+
+
+def spoken_sentences(text):
+    return [s.strip() for s in
+            re.split(r"(?<=[.?!])\s+", str(text or ""))
+            if s.strip()]
+
+
 def divi_voice(text, lang, out_wav):
     """Divi engine voice + word timings. Honest FAILED when the
     engine is absent — never a substitute voice."""
+    apparatus = _apparatus_error(text)
+    if apparatus:
+        return False, {"error": apparatus}
     engine_dir = os.environ.get(
         "DIVI_ENGINE_DIR",
         os.path.expanduser("~/workspace/julie-ai-voice-engine"))
@@ -274,9 +313,7 @@ def divi_voice(text, lang, out_wav):
         # Per-sentence generation with on-disk checkpoints: a
         # killed run loses only the current sentence, never the
         # whole voice (supervised runs died mid-batch twice).
-        sentences = [s.strip() for s in
-                     re.split(r"(?<=[.?!])\s+", str(text))
-                     if s.strip()]
+        sentences = spoken_sentences(text)
         if len(sentences) > 1:
             import hashlib
             ck = out_wav + ".parts"
@@ -433,6 +470,9 @@ def produce_loop(title_lines, sentences, sources, words,
     (ok, info) with the iteration record."""
     import hark_gates
     import hark_render
+    apparatus = _apparatus_error(" ".join(sentences or []))
+    if apparatus:
+        return False, {"error": apparatus, "iterations": []}
     iterations = []
     max_beat = 4.5
     zoom = 1.10
@@ -563,11 +603,12 @@ def register_produce_tools(reg, root):
             return False, {"error": "out outside workspace"}
         with open(sf, encoding="utf-8") as f:
             text = f.read()
-        sentences = [s.strip() + ("." if not s.strip()
-                                  .endswith((".", "?", "!"))
-                                  else "")
-                     for s in re.split(r"(?<=[.?!])\s+", text)
-                     if s.strip()]
+        apparatus = _apparatus_error(text)
+        if apparatus:
+            return False, {"error": apparatus}
+        sentences = [s + ("." if not s.endswith((".", "?", "!"))
+                          else "")
+                     for s in spoken_sentences(text)]
         import video_tools
         tok, tr = video_tools.word_transcript(voice)
         if not tok:
@@ -637,7 +678,7 @@ def register_produce_tools(reg, root):
          "out": {"type": "string", "required": True,
                  "desc": "output wav path"}},
         _voice, mutating=True, needs_allow=False,
-        timeout=3600)
+        timeout=7200)
     reg.register(
         "hark_produce",
         "Production loop: beat plan -> bg montage -> render "

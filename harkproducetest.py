@@ -5,6 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hark_produce as hp
+import style_tools
 
 PASS = FAIL = 0
 
@@ -58,6 +59,28 @@ chk("beats contiguous", all(
 chk("pills nonempty", all(b["pill"] for b in beats))
 chk("empty inputs honest",
     hp.beat_plan([], [])["beats"] == [])
+
+# Script apparatus: citations/reference lists never reach voice
+bad_script = ("Loneliness can raise risk by 50 percent. [1]\n"
+              "[1] Cacioppo & Hawkley, 2009, \"Loneliness and "
+              "health\"")
+app = hp.script_apparatus(bad_script)
+chk("apparatus detected", app["citations"] >= 2 and
+    app["reference_lines"] >= 1, app)
+sc_bad = style_tools.script_check(bad_script)
+chk("script_check flags apparatus", sc_bad["ok"] is False and
+    sc_bad["citations"] >= 2, sc_bad)
+ok, info = hp.divi_voice(bad_script, "en", "/tmp/x.wav")
+chk("divi refuses apparatus", not ok and
+    "non-spoken" in info["error"], info)
+ok, info = hp.produce_loop(
+    ["WHY LONELINESS", "HURTS LIKE PAIN"],
+    ["Loneliness can raise risk by 50 percent. [1]"], [],
+    WORDS, "/tmp/no-voice.wav", ["/tmp/no-bg.mp4"],
+    "/tmp/no-out.mp4")
+chk("produce refuses apparatus", not ok and
+    "non-spoken" in info["error"] and
+    info["iterations"] == [], info)
 
 # Divi honesty: engine absent -> FAILED naming blocker
 os.environ["DIVI_ENGINE_DIR"] = "/nonexistent-divi"
