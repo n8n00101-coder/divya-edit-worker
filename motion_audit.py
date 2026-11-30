@@ -85,15 +85,20 @@ def clip_motion(path, start=0.0, duration=None):
             return {"max_diff": None, "static": None}
     dur = max(0.4, float(dur))
     base = float(start or 0)
-    times = [base + dur * f for f in (0.15, 0.5, 0.85)]
+    # Wave 4ay: five samples, static when ANY segment is frozen
+    # — a clip moving at the ends but frozen mid-beat rendered
+    # MQ-FREEZE (ta57e074: 4.8-6.8 s).
+    times = [base + dur * f for f in (0.1, 0.3, 0.5, 0.7, 0.9)]
     with tempfile.TemporaryDirectory(prefix="motion_probe_") as wd:
         frames = [_frame_gray(path, t, wd) for t in times]
-    diffs = [d for d in (_diff(frames[0], frames[1]),
-                         _diff(frames[1], frames[2])) if d is not None]
+    diffs = [d for d in (_diff(frames[i], frames[i + 1])
+                         for i in range(len(frames) - 1))
+             if d is not None]
     if not diffs:
         return {"max_diff": None, "static": None}
     m = max(diffs)
-    return {"max_diff": round(m, 3), "static": m < CLIP_STATIC_MAX_DIFF}
+    return {"max_diff": round(m, 3),
+            "static": min(diffs) < CLIP_STATIC_MAX_DIFF}
 
 
 def audit_video(path, beats):
