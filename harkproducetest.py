@@ -82,6 +82,13 @@ chk("produce refuses apparatus", not ok and
     "non-spoken" in info["error"] and
     info["iterations"] == [], info)
 
+chk("voice chunks group sentences",
+    hp.voice_chunks(["A one.", "B two.", "C three.", "D four.",
+                     "E five."]) ==
+    ["A one. B two. C three. D four.", "E five."],
+    hp.voice_chunks(["A one.", "B two.", "C three.", "D four.",
+                     "E five."]))
+
 # Divi retry: a stochastic engine failure is retried once
 import tempfile
 v4_voice = ("/home/hatch/workspace/claude-code-setup/cc-workspace/"

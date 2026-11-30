@@ -292,6 +292,77 @@ def spoken_sentences(text):
             if s.strip()]
 
 
+def voice_chunks(sentences, max_chars=350, max_sents=4):
+    """Group sentences into engine batches: checkpoints stay
+    small enough to survive a killed run, batches large
+    enough to amortize model loads (per-sentence batches
+    made a 33-sentence script take hours, run 14)."""
+    chunks = []
+    cur = []
+    size = 0
+    for s in sentences or []:
+        if cur and (len(cur) >= max_sents
+                    or size + len(s) > max_chars):
+            chunks.append(" ".join(cur))
+            cur = []
+            size = 0
+        cur.append(s)
+        size += len(s) + 1
+    if cur:
+        chunks.append(" ".join(cur))
+    return chunks
+
+
+def _word_timings(out_wav):
+    import video_tools
+    tok, tr = video_tools.word_transcript(out_wav)
+    if not tok:
+        return False, {"error": "word timings failed: "
+                                + str(tr)[:160]}
+    words = [{"w": w["word"], "s": float(w["start"]),
+              "e": float(w["end"])}
+             for w in (tr.get("words") or [])]
+    if not words:
+        return False, {"error": "word timings empty"}
+    dur = float(words[-1]["e"])
+    return True, {"voice_wav": out_wav, "words": words,
+                  "wpm": round(len(words) / dur * 60, 1)
+                  if dur else 0.0}
+
+
+def _divi_engine(text, lang, out_wav, engine_dir, divi):
+    """One engine batch -> wav. Retries once: generation is
+    stochastic and a fresh roll can pass final verification
+    (supervised run 13)."""
+    tmp_txt = out_wav + ".txt"
+    with open(tmp_txt, "w", encoding="utf-8") as f:
+        f.write(str(text))
+    # The engine needs its voice venv (chatterbox stack);
+    # system python3 dies on missing librosa/chatterbox.
+    py = os.environ.get("DIVI_PYTHON") or os.path.expanduser(
+        "~/workspace/voice-lib/venv/bin/python")
+    if not os.path.isfile(py):
+        py = "python3"
+    env = {k: v for k, v in os.environ.items()
+           if "proxy" not in k.lower()}
+    env["HF_HUB_OFFLINE"] = "1"
+    env["TRANSFORMERS_OFFLINE"] = "1"
+    r = None
+    for _attempt in range(2):
+        r = subprocess.run(
+            [py, divi, "--text-file", tmp_txt,
+             "--lang", str(lang or "en"), "--out", out_wav,
+             "--jobs", "1", "--candidates", "1",
+             "--rerolls", "5"],
+            cwd=engine_dir, timeout=7200,
+            capture_output=True, text=True, env=env)
+        if r.returncode == 0 and os.path.isfile(out_wav):
+            return True, {"voice_wav": out_wav}
+    tail = (r.stderr or r.stdout or "")[-300:] if r else ""
+    return False, {"error": "Divi engine failed: " +
+                            tail.strip()[-200:]}
+
+
 def divi_voice(text, lang, out_wav):
     """Divi engine voice + word timings. Honest FAILED when the
     engine is absent — never a substitute voice."""
@@ -308,99 +379,44 @@ def divi_voice(text, lang, out_wav):
                                 "— voice step blocked, no "
                                 "substitute used"}
     out_wav = os.path.abspath(out_wav)
-    tmp_txt = out_wav + ".txt"
     try:
-        # Per-sentence generation with on-disk checkpoints: a
-        # killed run loses only the current sentence, never the
-        # whole voice (supervised runs died mid-batch twice).
         sentences = spoken_sentences(text)
-        if len(sentences) > 1:
-            import hashlib
-            ck = out_wav + ".parts"
-            os.makedirs(ck, exist_ok=True)
-            parts = []
-            for s in sentences:
-                h = hashlib.sha256(s.encode()).hexdigest()[:12]
-                part = os.path.join(ck, f"{h}.wav")
-                if not os.path.isfile(part):
-                    ok, info = divi_voice(s, lang, part)
-                    if not ok:
-                        return False, info
-                parts.append(part)
-            lst = os.path.join(ck, "list.txt")
-            with open(lst, "w", encoding="utf-8") as f:
-                for p in parts:
-                    f.write(f"file '{p}'\n")
-            subprocess.run(
-                ["ffmpeg", "-y", "-loglevel", "error",
-                 "-f", "concat", "-safe", "0", "-i", lst,
-                 "-c", "copy", out_wav],
-                check=True, timeout=300)
-            import video_tools
-            tok, tr = video_tools.word_transcript(out_wav)
-            if not tok:
-                return False, {"error": "word timings failed: "
-                                        + str(tr)[:160]}
-            words = [{"w": w["word"],
-                      "s": float(w["start"]),
-                      "e": float(w["end"])}
-                     for w in (tr.get("words") or [])]
-            if not words:
-                return False, {"error": "word timings empty"}
-            dur = float(words[-1]["e"])
-            return True, {"voice_wav": out_wav, "words": words,
-                          "wpm": round(len(words) / dur * 60, 1)
-                          if dur else 0.0,
-                          "parts": len(parts)}
-        with open(tmp_txt, "w", encoding="utf-8") as f:
-            f.write(str(text))
-        # The engine needs its voice venv (chatterbox stack);
-        # system python3 dies on missing librosa/chatterbox.
-        py = os.environ.get("DIVI_PYTHON") or os.path.expanduser(
-            "~/workspace/voice-lib/venv/bin/python")
-        if not os.path.isfile(py):
-            py = "python3"
-        env = {k: v for k, v in os.environ.items()
-               if "proxy" not in k.lower()}
-        env["HF_HUB_OFFLINE"] = "1"
-        env["TRANSFORMERS_OFFLINE"] = "1"
-        # Engine generation is stochastic: a sentence whose
-        # chosen take fails final verification (e.g. cut_word)
-        # can pass on a fresh roll. Retry the engine once
-        # before failing the voice step (supervised run 13).
-        r = None
-        for _attempt in range(2):
-            r = subprocess.run(
-                [py, divi, "--text-file", tmp_txt,
-                 "--lang", str(lang or "en"), "--out", out_wav,
-                 "--jobs", "1", "--candidates", "1",
-                 "--rerolls", "5"],
-                cwd=engine_dir, timeout=7200,
-                capture_output=True, text=True, env=env)
-            if r.returncode == 0 and os.path.isfile(out_wav):
-                break
-        if r is None or r.returncode != 0:
-            tail = (r.stderr or r.stdout or "")[-300:] if r else ""
-            return False, {"error": "Divi engine failed: " +
-                                    tail.strip()[-200:]}
-        if not os.path.isfile(out_wav):
-            return False, {"error": "Divi engine produced no "
-                                    "wav"}
-        import video_tools
-        tok, tr = video_tools.word_transcript(out_wav)
-        if not tok:
-            return False, {"error": "word timings failed: " +
-                                    str(tr)[:160]}
-        words = [{"w": w["word"], "s": w["start"],
-                  "e": w["end"]}
-                 for w in (tr.get("words") or [])]
-        if not words:
-            return False, {"error": "word timings failed on "
-                                    "Divi wav"}
-        dur = float(words[-1]["e"])
-        return True, {"voice_wav": out_wav, "words": words,
-                      "wpm": round(len(words) / dur * 60, 1)
-                      if dur else 0.0}
+        if not sentences:
+            return False, {"error": "no spoken sentences"}
+        if len(sentences) == 1:
+            ok, info = _divi_engine(sentences[0], lang,
+                                    out_wav, engine_dir, divi)
+            if not ok:
+                return False, info
+            return _word_timings(out_wav)
+        # Chunked generation with on-disk checkpoints: a
+        # killed run loses only the current chunk.
+        import hashlib
+        ck = out_wav + ".parts"
+        os.makedirs(ck, exist_ok=True)
+        parts = []
+        for chunk in voice_chunks(sentences):
+            h = hashlib.sha256(chunk.encode()).hexdigest()[:12]
+            part = os.path.join(ck, f"{h}.wav")
+            if not os.path.isfile(part):
+                ok, info = _divi_engine(chunk, lang, part,
+                                        engine_dir, divi)
+                if not ok:
+                    return False, info
+            parts.append(part)
+        lst = os.path.join(ck, "list.txt")
+        with open(lst, "w", encoding="utf-8") as f:
+            for p in parts:
+                f.write(f"file '{p}'\n")
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error",
+             "-f", "concat", "-safe", "0", "-i", lst,
+             "-c", "copy", out_wav],
+            check=True, timeout=300)
+        ok, info = _word_timings(out_wav)
+        if ok:
+            info["parts"] = len(parts)
+        return ok, info
     except Exception as e:
         return False, {"error": f"Divi voice failed: "
                                 f"{str(e)[:160]}"}
