@@ -367,7 +367,16 @@ def _stamp_or_strip_source(plan, scene, no):
     kept = []
     for sent in sentences:
         probe = dict(scene, vo=sent)
-        if taste_pack.source_required(probe):
+        # Wave 4aw: also strip sentences the FG-FACT audit
+        # flags (spoken "ten times" evaded scene_numbers).
+        _claim = False
+        try:
+            import anti_boring as _ab2
+            _claim = any(not c.get("sourced") and not c.get("hedged")
+                         for c in _ab2.scene_claims(probe))
+        except Exception:
+            pass
+        if taste_pack.source_required(probe) or _claim:
             continue
         kept.append(sent)
     if kept and len(kept) < len(sentences):
@@ -572,8 +581,9 @@ def repair_plan(plan, profile=None, duration_s=None):
             fixes.append(f"beat 1: hook trimmed to {len(_new_vo.split())} words")
         if not str(scene.get("label") or "").strip():
             _lw = _words(scene.get("vo"))[:2]
-            if _lw:
-                scene["label"] = " ".join(_lw).upper()[:40]
+            _cand_lab = " ".join(_lw).upper()[:40]
+            if _lw and not taste_pack.label_is_internal(_cand_lab):
+                scene["label"] = _cand_lab
                 fixes.append(f"beat {no}: restored viewer label '{scene['label']}'")
         if scene.get("graphic_type") == "source_card" and not taste_pack.has_source(scene):
             fixes.append(f"beat {no}: source_card without source -> footage")
