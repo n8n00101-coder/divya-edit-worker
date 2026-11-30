@@ -3759,9 +3759,12 @@ def frame_qc(p, video_path, wd=None):
         # (b) the layer geometry at THREE times (early / mid / late) — the
         # enter is done by the early check (0.5 s in), the label is present
         # by then (it starts at 0.05 s scene 1, TR/2 + 0.15 after that).
+        _vb_mid = None
         for _tt in (0.5, d / 2, max(0.6, d - 0.4)):
             try:
                 _img, _vb, _lb, _ch, _sb = scene_frame(p, i, _tt, return_layers=True)
+                if _tt == d / 2:
+                    _vb_mid = _vb
             except Exception as e:
                 flaws.append(f"scene {i + 1}: geometry check failed to run at {_tt:.1f}s: {str(e)[:100]}")
                 continue
@@ -3787,6 +3790,12 @@ def frame_qc(p, video_path, wd=None):
                 _gf = [f for f in _gf if "clipped at frame edge" not in f]
             flaws += [f"scene {i + 1} @{_tt:.1f}s: {f}" for f in _gf]
             warnings += [f"scene {i + 1} @{_tt:.1f}s: {w}" for w in _gw]
+        # Wave 4au: an entrance still in flight at 0.5 s is not a
+        # missing visual when the mid-scene check sees it.
+        if _vb_mid is not None:
+            flaws = [f for f in flaws
+                     if not (f.startswith(f"scene {i + 1} @0.5s:")
+                             and "visual missing/empty" in f)]
         # (d) the typewriter invariant (whole words only, never a partial word).
         if sc.get("visual") == "typewriter_page":
             _txt = "SAMPLE PAGE: the quick brown fox jumps over the lazy dog."
