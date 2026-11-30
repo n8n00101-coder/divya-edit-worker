@@ -332,7 +332,7 @@ def divi_voice(text, lang, out_wav):
              "--lang", str(lang or "en"), "--out", out_wav,
              "--jobs", "1", "--candidates", "1",
              "--rerolls", "5"],
-            cwd=engine_dir, timeout=3600,
+            cwd=engine_dir, timeout=7200,
             capture_output=True, text=True, env=env)
         if r.returncode != 0:
             tail = (r.stderr or r.stdout or "")[-300:]
