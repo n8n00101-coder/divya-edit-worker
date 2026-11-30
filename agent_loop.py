@@ -1132,6 +1132,12 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
     record = record or worker_record
     stop = stop or worker_stop
     by_name = {t["name"]: t for t in tools}
+    # ROUTING ENFORCEMENT (2026-11-30 training): after a
+    # successful tool_select, the brain is offered only the
+    # selected minimal set (+ core). Offering every tool on
+    # every step disturbed the brain into loops (supervised
+    # runs 2-4); routing must narrow the actual offer.
+    selected_tools = None
     history = [dict(h) for h in (seed_history or [])]
     # E10: on a resumed run, restore the plan from the seed record's
     # last set_plan step when the job dict does not already carry it
@@ -1219,11 +1225,14 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                 return "stopped", ""
         except Exception:
             pass  # a broken stop poll is "no signal", never a dead loop
+        offered = selected_tools if selected_tools else tools
         if brain_takes_instructions:
-            action = brain(goal, list(history), tools, observation,
+            action = brain(goal, list(history), offered,
+                           observation,
                            instructions=instructions_text)
         else:
-            action = brain(goal, list(history), tools, observation)
+            action = brain(goal, list(history), offered,
+                           observation)
         if action is None:
             return "failed", "Brain nunchi response raaledhu (agentstep unreachable) — step plan cheyyalekapoya."
         kind = str(action.get("action") or "").lower()
@@ -1356,6 +1365,26 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                 "finished deliverable and what 'good' looks like for "
                 "THIS task; every step carries a concrete acceptance "
                 "check you will verify afterwards with director_check.")
+        # TRAINING GUARDS (2026-11-30 supervised runs): re-planning
+        # and re-classifying instead of executing burned whole
+        # step budgets (runs 2-4). Mechanics, not brain memory:
+        # a second director_plan is refused while a plan exists,
+        # and a second tool_select is refused after one succeeded.
+        if director and _director_plan(job) \
+                and name == "director_plan":
+            gate_refusal = (
+                "REFUSED (re-plan guard): a plan already exists "
+                "for this job. Execute the next unfinished plan "
+                "step's tool now; re-planning wastes the step "
+                "budget.")
+        elif name == "tool_select" and any(
+                str(h.get("action") or "") == "tool_select"
+                and str(h.get("result") or "").startswith("ok:")
+                for h in history):
+            gate_refusal = (
+                "REFUSED (re-classify guard): tool_select "
+                "already returned the minimal tool set. Execute "
+                "the first production tool of that set now.")
         if tool is None:
             ok, result = False, f"unknown tool {name!r} — available tools: {', '.join(sorted(by_name)) or '(none)'}"
         elif gate_refusal is not None:
@@ -1423,6 +1452,12 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                 # lifts and mutating calls are judged normally again.
                 pending_verify = None
         result = result[:RESULT_CAP]
+        if ok and name == "tool_select":
+            picked = [t for t in tools
+                      if f"'{t['name']}'" in result
+                      or f'"{t["name"]}"' in result]
+            if picked:
+                selected_tools = picked
         if ok:
             # E6: a recorded OK result is evidence — the done gate
             # verifies later done claims against exactly this list

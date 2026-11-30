@@ -181,6 +181,34 @@ TOOL_META = {
                            "from plan + words + voice + bg clips",
                     "avoid": "needs gated voice + word timings "
                              "first"},
+    "hark_beat_plan": {"caps": ["hark-format",
+                                "editing-moves"],
+                       "cost": "fast",
+                       "use": "script sentences + word timings "
+                              "-> render beats with graphic "
+                              "kind/data/pill/source",
+                       "avoid": "needs real word timings"},
+    "hark_bg_montage": {"caps": ["hark-format"], "cost": "slow",
+                        "use": "dimmed moving background montage "
+                               "from workspace clips",
+                        "avoid": "stills are not footage"},
+    "divi_voice": {"caps": ["voice"], "cost": "slow",
+                   "use": "Divi house-voice wav + word timings "
+                          "from script text",
+                   "avoid": "no substitute voice, ever"},
+    "hark_produce_file": {"caps": ["hark-format",
+                                   "taste-gates"],
+                          "cost": "slow",
+                          "use": "file-based production loop: "
+                                 "script file + voice wav -> "
+                                 "film, gates, named fixes",
+                          "avoid": "needs Divi voice first"},
+    "hark_produce": {"caps": ["hark-format", "taste-gates"],
+                     "cost": "slow",
+                     "use": "production loop: beats -> montage "
+                            "-> render -> gates -> named fixes "
+                            "-> re-render",
+                     "avoid": "needs Divi voice + words first"},
 }
 
 CORE_TOOLS = ["director_plan", "director_check", "director_review",
@@ -209,6 +237,9 @@ CAPABILITY_KEYWORDS = [
     ("layout", ["layout", "alignment", "face aware",
                 "subject aware", "caption placement",
                 "safe area", "grid zones"]),
+    ("voice", ["divi", "tts", "dub", "generate voice",
+               "voice generation", "house voice",
+               "narration voice"]),
     ("chapters", ["chapter", "chapters"]),
     ("retention", ["retention", "drop-off", "dropoff", "audience drop"]),
     ("research", ["research", "niche", "outlier", "viral",
