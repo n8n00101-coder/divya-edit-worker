@@ -689,6 +689,16 @@ def register_render_tools(reg, root):
     return hark_render.register_render_tools(reg, root)
 
 
+def register_produce_tools(reg, root):
+    """Register the Hark production pipeline (hark_beat_plan,
+    hark_bg_montage, divi_voice, hark_produce): Julie executes
+    divya's v4 process herself — script -> Divi voice -> beats
+    -> montage -> render -> gates -> named fixes -> re-render.
+    Implementation: hark_produce.py."""
+    import hark_produce
+    return hark_produce.register_produce_tools(reg, root)
+
+
 def register_editing_tools(reg):
     """Register edit_beat_plan: beat cuts, punch-in keyframes, SFX
     accents and emphasis captions from word timings — the editing
