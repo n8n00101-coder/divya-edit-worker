@@ -454,7 +454,7 @@ class DurationOverrunError(Exception):
 # estimator the writer is told to size by, now enforced in code.
 # Wave 4 calibration: measured edge-TTS English runs ~2.1 wps
 # (scripts estimated 75 s delivered 82-90 s of voice).
-WORDS_PER_SEC = {"en": 1.4, "te": 1.8, "hi": 2.3}
+WORDS_PER_SEC = {"en": 1.25, "te": 1.8, "hi": 2.3}
 
 
 def _estimate_script_s(scenes, lang, gap_s=0.45):
@@ -4506,7 +4506,7 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
             _as["music_intensity"] = _arc_pat[min(_ai, len(_arc_pat) - 1)] \
                 if _ai < len(_arc_pat) - 1 else 1.0
         fc = "".join(
-            f"[{i}:a]volume={0.05 + 1.7 * float(s.get('music_intensity') or 0.5):.2f},"
+            f"[{i}:a]volume={0.05 + 1.0 * float(s.get('music_intensity') or 0.5):.2f},"
             f"adelay={int(st * 1000)}|{int(st * 1000)}[a{i}];"
             for i, (s, st) in enumerate(zip(p["scenes"], starts)))
     else:
@@ -4585,7 +4585,7 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
             subprocess.run(
                 ["ffmpeg", "-y", "-loglevel", "error", "-i",
                  f"{wd}/mix.wav", "-af",
-                 f"loudnorm=I=-14:TP=-1.5:LRA=11:measured_I={_mj['input_i']}:measured_TP={_mj['input_tp']}:measured_LRA={_mj['input_lra']}:measured_thresh={_mj['input_thresh']}:offset={_mj['target_offset']}:linear=true",
+                 f"loudnorm=I=-14:TP=-1.5:LRA=20:measured_I={_mj['input_i']}:measured_TP={_mj['input_tp']}:measured_LRA={_mj['input_lra']}:measured_thresh={_mj['input_thresh']}:offset={_mj['target_offset']}:linear=true",
                  "-ar", str(SR), f"{wd}/mix_lin.wav"], check=True)
             os.replace(f"{wd}/mix_lin.wav", f"{wd}/mix.wav")
             print(f"taste loudnorm: two-pass linear applied "
