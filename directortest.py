@@ -267,6 +267,16 @@ check("T13 false-availability fail rejected, run recovers",
               for e in entries),
       f"status={status} out={out[:140]}")
 
+# ------------------------------------------------------------ T14
+status, out, entries, job = run([
+    PLAN1,
+    tool("tool_select", task="write a file"),
+] + [tool("tool_select", task="write a file")] * 8 + [
+    WRITE_A, CHK1_PASS, REVIEW_OK, done()])
+check("T14 re-classify refusals do not fake a no-plan end",
+      status == "done" and "no plan was produced" not in out,
+      f"status={status} out={out[:140]}")
+
 print()
 print(f"{len(PASS)} passed, {len(FAIL)} failed")
 if FAIL:

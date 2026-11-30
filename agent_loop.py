@@ -1475,7 +1475,12 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
         if tool is None:
             ok, result = False, f"unknown tool {name!r} — available tools: {', '.join(sorted(by_name)) or '(none)'}"
         elif gate_refusal is not None:
-            plan_refusals += 1
+            # Only plan-gate refusals count toward the no-plan
+            # budget; training-guard refusals (re-plan /
+            # re-classify) must not end a planned job with a
+            # false "no plan was produced" (run 15).
+            if not _director_plan(job):
+                plan_refusals += 1
             ok, result = False, gate_refusal
         elif pending_verify and (tool.get("mutating") or tool.get("needs_allow")):
             # E3 verify-first guard: a previous runner started the
