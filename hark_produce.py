@@ -353,7 +353,7 @@ def _divi_engine(text, lang, out_wav, engine_dir, divi):
             [py, divi, "--text-file", tmp_txt,
              "--lang", str(lang or "en"), "--out", out_wav,
              "--jobs", "1", "--candidates", "1",
-             "--rerolls", "5"],
+             "--rerolls", "2"],
             cwd=engine_dir, timeout=7200,
             capture_output=True, text=True, env=env)
         if r.returncode == 0 and os.path.isfile(out_wav):
