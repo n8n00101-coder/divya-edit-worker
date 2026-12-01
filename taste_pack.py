@@ -191,6 +191,43 @@ PROFILES = {
         "allow_cta": True,
         "requires_vision_qc": True,
     },
+    "doc_style_whiteboard": {
+        "id": "doc_style_whiteboard",
+        "channel": "WHO TAUGHT US",
+        "kind": "long",
+        "width": 1920,
+        "height": 1080,
+        "orientation": "landscape",
+        "duration_min_s": 20,
+        "duration_max_s": 1200,
+        "footage_share_min": 0.0,
+        "lra_min": 4.0,
+        "lufs_target": -14.0,
+        "silence_max_s": 0.8,
+        "caption": {"max_words": 6, "position": "bottom-centre",
+                    "highlight": "keyword", "overlap_allowed": False,
+                    "min_hold_s": 1.8, "read_wps": 2.6},
+        "source_card": {"required_for_sourced_facts": True,
+                        "placement": "board-corner", "big_stat": True},
+        "graphics_whitelist": ("whiteboard", "diagram", "source_card",
+                               "data_chart"),
+        "diagram_kinds": ("arrow", "checks", "growth", "wave"),
+        "banned_visuals": ("fake_ui", "gradient", "title",
+                           "quote_card", "photo"),
+        "banned_first_beat": ("title", "card"),
+        "transition_rule": "board clears only at idea boundaries; "
+                           "draw-on inside one idea",
+        "music_rule": "soft pluck bed ducked under narration; "
+                      "marker/pop SFX on every drawn element",
+        "language_rules": {
+            "en": "English title, description and captions",
+            "hi": "Hindi title; English description",
+            "te": "Romanized Telugu title/description/captions where required",
+        },
+        "allow_cta": False,
+        "requires_vision_qc": True,
+        "style_spec": "lemo_styles.doc_style_whiteboard",
+    },
     "quiet_page": {
         "id": "quiet_page",
         "channel": "Quiet Page",
@@ -235,6 +272,8 @@ ALIASES = {
     "ai3": "todays_ai_ai3",
     "ai-3": "todays_ai_ai3",
     "quiet": "quiet_page",
+    "whiteboard": "doc_style_whiteboard",
+    "whiteboard_explainer": "doc_style_whiteboard",
 }
 
 

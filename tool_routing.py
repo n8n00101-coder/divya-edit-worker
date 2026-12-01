@@ -203,6 +203,17 @@ TOOL_META = {
                                  "script file + voice wav -> "
                                  "film, gates, named fixes",
                           "avoid": "needs Divi voice first"},
+    "lemo_style_render": {"caps": ["doc-style-render",
+                                   "taste-gates"],
+                          "cost": "slow",
+                          "use": "template render of a "
+                                 "documentary style from "
+                                 "Julie's style library "
+                                 "(wave 1: whiteboard explainer) "
+                                 "with readcheck + director gates",
+                          "avoid": "needs Divi voice + beat "
+                                   "slots first; styles without "
+                                   "a template stay unproven"},
     "hark_produce": {"caps": ["hark-format", "taste-gates"],
                      "cost": "slow",
                      "use": "production loop: beats -> montage "
@@ -231,6 +242,10 @@ CAPABILITY_KEYWORDS = [
     ("taste-gates", ["taste gate", "hark gate", "delivery gate",
                      "quality gate", "qc gate", "boring check",
                      "final check"]),
+    ("doc-style-render", ["whiteboard", "whiteboard explainer",
+                          "doc style", "documentary style",
+                          "style library", "animated explainer",
+                          "drawn explainer"]),
     ("hark-format", ["hark format", "hark-format", "hark film",
                      "graphic beats", "karaoke",
                      "who taught us film", "wtu film",
@@ -285,6 +300,9 @@ CAPABILITY_DEPENDENCIES = {
     "hark-format": ["script", "voice", "file-read", "file-write",
                     "verify", "layout", "taste-gates",
                     "editing-moves"],
+    "doc-style-render": ["script", "voice", "file-read",
+                         "file-write", "verify", "layout",
+                         "taste-gates"],
 }
 
 

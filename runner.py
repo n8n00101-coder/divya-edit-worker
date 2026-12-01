@@ -2,6 +2,10 @@
 Never prints secrets (they are masked too)."""
 import asyncio, json, os, re, sys, time, httpx
 
+# Style-library renders never download assets at render time
+# (Lemo wave-1 hold list): pinned, pre-fetched only.
+os.environ.setdefault("LEMO_FETCH", "0")
+
 WORKER = os.environ["WORKER_URL"].rstrip("/")
 KEY = os.environ["RUNNER_KEY"]
 JOB = sys.argv[1]

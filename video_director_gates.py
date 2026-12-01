@@ -116,6 +116,47 @@ def _is_critical(check):
     return check.get("rule") in CRITICAL_RULES or str(check.get("rule") or "").startswith("TASTE-")
 
 
+def style_checks(profile, texts=None, ink_samples=None,
+                 media_info=None):
+    """Per-style gates for code-drawn documentary styles
+    (doc_style_* profiles): caption readcheck timing and
+    no-blank-frames evidence. Returns TASTE-* checks so the
+    delivery gate treats failures as critical."""
+    profile = profile or {}
+    if not str(profile.get("id") or "").startswith("doc_style_"):
+        return []
+    checks = []
+    cap = profile.get("caption") or {}
+    min_hold = float(cap.get("min_hold_s") or 1.8)
+    read_wps = float(cap.get("read_wps") or 2.6)
+    max_words = int(cap.get("max_words") or 6)
+    bad = []
+    for ev in texts or []:
+        hold = float(ev.get("end") or 0) - float(ev.get("start") or 0)
+        words = len(str(ev.get("text") or "").split())
+        need = max(min_hold, words / read_wps)
+        if hold < need or words > max_words:
+            bad.append(f"'{ev.get('text')}' hold {hold:.1f}s "
+                       f"(need {need:.1f}s, max {max_words} words)")
+    checks.append({
+        "rule": "TASTE-READCHECK",
+        "status": "FAIL" if bad else "PASS",
+        "detail": ("caption readcheck fails: " + "; ".join(bad[:3]))[:240]
+                  if bad else "captions hold long enough to read",
+        "scene": None})
+    if ink_samples is not None:
+        blank = [s for s in ink_samples
+                 if float(s.get("ink") or 0) < 0.002]
+        checks.append({
+            "rule": "TASTE-BLANK-FRAME",
+            "status": "FAIL" if blank else "PASS",
+            "detail": (f"{len(blank)} near-blank frame samples "
+                       f"(first at {blank[0].get('t')}s)")[:240]
+                      if blank else "no near-blank frame samples",
+            "scene": None})
+    return checks
+
+
 def checks_from_bundle(plan, profile=None, compliance_checks=None,
                        frame_qc=None, frame_taste=None, media_info=None):
     profile = profile or taste_pack.PROFILES["wtu_long_sheet"]
@@ -147,6 +188,10 @@ def checks_from_bundle(plan, profile=None, compliance_checks=None,
                 "detail": f"frame taste UNVERIFIED: {beat.get('note') or 'vision unavailable'}"[:240],
                 "scene": beat.get("beat")})
     if media_info:
+        all_checks.extend(style_checks(
+            profile, texts=media_info.get("texts"),
+            ink_samples=media_info.get("ink_samples"),
+            media_info=media_info))
         lra = media_info.get("lra")
         if lra is not None:
             ok = float(lra) >= float(profile.get("lra_min") or 0)
