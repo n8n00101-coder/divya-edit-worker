@@ -292,7 +292,7 @@ def spoken_sentences(text):
             if s.strip()]
 
 
-def voice_chunks(sentences, max_chars=350, max_sents=4):
+def voice_chunks(sentences, max_chars=240, max_sents=3):
     """Group sentences into engine batches: checkpoints stay
     small enough to survive a killed run, batches large
     enough to amortize model loads (per-sentence batches
@@ -353,7 +353,7 @@ def _divi_engine(text, lang, out_wav, engine_dir, divi):
             [py, divi, "--text-file", tmp_txt,
              "--lang", str(lang or "en"), "--out", out_wav,
              "--jobs", "1", "--candidates", "1",
-             "--rerolls", "5"],
+             "--rerolls", "2"],
             cwd=engine_dir, timeout=7200,
             capture_output=True, text=True, env=env)
         if r.returncode == 0 and os.path.isfile(out_wav):
@@ -420,6 +420,18 @@ def divi_voice(text, lang, out_wav):
     except Exception as e:
         return False, {"error": f"Divi voice failed: "
                                 f"{str(e)[:160]}"}
+
+
+def voice_coverage(script_text, words):
+    """Fraction of script words the voice transcript covers.
+    A partial voice (one chunk) must never reach produce:
+    it renders a short film that fails WPM/variety with no
+    named fix (supervised run 19)."""
+    script_words = len(re.findall(r"[A-Za-z0-9']+",
+                                   str(script_text or "")))
+    if not script_words:
+        return 0.0
+    return round(len(words or []) / script_words, 3)
 
 
 def _gate_plan(plan, words, loudness, layouts):
@@ -641,6 +653,14 @@ def register_produce_tools(reg, root):
         words = [{"w": w["word"], "s": float(w["start"]),
                   "e": float(w["end"])}
                  for w in (tr.get("words") or [])]
+        coverage = voice_coverage(text, words)
+        if coverage < 0.85:
+            return False, {"error":
+                           "voice incomplete: transcript "
+                           f"covers {len(words)} words "
+                           f"(coverage {coverage}) of the "
+                           "script — rerun divi_voice to "
+                           "completion before producing"}
         return produce_loop(args.get("title_lines") or [],
                             sentences,
                             args.get("sources") or [],

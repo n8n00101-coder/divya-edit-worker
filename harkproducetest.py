@@ -82,10 +82,17 @@ chk("produce refuses apparatus", not ok and
     "non-spoken" in info["error"] and
     info["iterations"] == [], info)
 
+chk("voice coverage partial detected",
+    hp.voice_coverage("one two three four five six seven "
+                      "eight nine ten",
+                      [{"w": "one"}, {"w": "two"}]) == 0.2,
+    hp.voice_coverage("one two three four five six seven "
+                      "eight nine ten",
+                      [{"w": "one"}, {"w": "two"}]))
 chk("voice chunks group sentences",
     hp.voice_chunks(["A one.", "B two.", "C three.", "D four.",
                      "E five."]) ==
-    ["A one. B two. C three. D four.", "E five."],
+    ["A one. B two. C three.", "D four. E five."],
     hp.voice_chunks(["A one.", "B two.", "C three.", "D four.",
                      "E five."]))
 
