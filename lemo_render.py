@@ -128,7 +128,9 @@ def render_frame(t, beats, style):
     draw.rectangle([24, 24, W - 24, H - 24],
                    outline=(225, 218, 200), width=3)
     for beat in beats:
-        if t < beat["start"]:
+        # Board clears at idea boundaries: only the current
+        # beat's drawings are on the board.
+        if t < beat["start"] or t >= beat["end"]:
             continue
         span = max(0.001, beat["end"] - beat["start"])
         for el in beat.get("elements", []):
