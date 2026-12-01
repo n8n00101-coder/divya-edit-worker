@@ -8,6 +8,9 @@ os.environ.setdefault("LEMO_FETCH", "0")
 # Stickman engine: no setup/ASR downloads at render time.
 os.environ.setdefault("STICKMAN_FETCH", "0")
 os.environ.setdefault("STICKMAN_ASR", "0")
+# Tesseract: Julie's Worker cannot execute the tsrct
+# binary; spec-only until a render host is proven.
+os.environ.setdefault("TESSERACT_RENDER", "0")
 
 WORKER = os.environ["WORKER_URL"].rstrip("/")
 KEY = os.environ["RUNNER_KEY"]

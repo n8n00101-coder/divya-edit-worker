@@ -164,6 +164,36 @@ def style_checks(profile, texts=None, ink_samples=None,
                           "letterbox vertical is banned; "
                           "full-frame crop/pan only",
                 "scene": None})
+    if profile.get("id") == "doc_style_tesseract":
+        info = media_info or {}
+        vmode = str(info.get("vertical_mode") or "")
+        if vmode in ("blur_pad", "blurred", "letterbox"):
+            checks.append({
+                "rule": "TASTE-TESSERACT-VERTICAL",
+                "status": "FAIL",
+                "detail": f"vertical_mode={vmode}: blur-pad/"
+                          "letterbox vertical is banned; "
+                          "full-frame crop/pan only",
+                "scene": None})
+        cap_box = info.get("caption_box")
+        subjects = info.get("subject_boxes") or []
+        overlap = bool(info.get("caption_overlaps_subject"))
+        if cap_box and subjects:
+            cx, cy, cw, ch = [float(v) for v in cap_box]
+            for b in subjects:
+                bx, by, bw, bh = [float(v) for v in b]
+                if not (cx + cw <= bx or bx + bw <= cx
+                        or cy + ch <= by or by + bh <= cy):
+                    overlap = True
+                    break
+        if overlap:
+            checks.append({
+                "rule": "TASTE-TESSERACT-CAPTION-SAFE",
+                "status": "FAIL",
+                "detail": "captions cover the face/person/"
+                          "main subject; move captions to "
+                          "the scene's free zone",
+                "scene": None})
     return checks
 
 

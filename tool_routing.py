@@ -225,6 +225,22 @@ TOOL_META = {
                           "avoid": "needs Divi voice + story "
                                    "board first; blurred "
                                    "vertical output banned"},
+    "tesseract_motion_render": {"caps": ["tesseract-motion"],
+                          "cost": "slow",
+                          "use": "Tesseract motion-graphics "
+                                 "project spec (layers, "
+                                 "eased keyframes, masks, "
+                                 "karaoke captions, audio "
+                                 "gain curves) on Hark "
+                                 "graphic-beat patterns; "
+                                 "render held "
+                                 "(TESSERACT_RENDER=0) "
+                                 "until a host proves the "
+                                 "pinned CLI",
+                          "avoid": "needs beat plan + Divi "
+                                   "voice first; own-videos "
+                                   "licence only; blur-pad "
+                                   "vertical banned"},
     "hark_produce": {"caps": ["hark-format", "taste-gates"],
                      "cost": "slow",
                      "use": "production loop: beats -> montage "
@@ -259,6 +275,11 @@ CAPABILITY_KEYWORDS = [
                           "drawn explainer", "stickman",
                           "stickman documentary", "sticky man",
                           "puppet documentary"]),
+    ("tesseract-motion", ["tesseract", "motion graphics",
+                          "motion design", "animated diagram",
+                          "kinetic type", "graphic beat",
+                          "animated title", "lower third",
+                          "lower thirds"]),
     ("hark-format", ["hark format", "hark-format", "hark film",
                      "graphic beats", "karaoke",
                      "who taught us film", "wtu film",
@@ -314,6 +335,9 @@ CAPABILITY_DEPENDENCIES = {
                     "verify", "layout", "taste-gates",
                     "editing-moves"],
     "doc-style-render": ["script", "voice", "file-read",
+                         "file-write", "verify", "layout",
+                         "taste-gates"],
+    "tesseract-motion": ["script", "voice", "file-read",
                          "file-write", "verify", "layout",
                          "taste-gates"],
 }
