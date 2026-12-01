@@ -305,6 +305,20 @@ check("T16 identical read-only repeat refused, run recovers",
       and "repeat guard" in str(fl[1].get("result")),
       f"status={status} fl={fl}")
 
+# ------------------------------------------------------------ T17
+status, out, entries, job = run([
+    PLAN1,
+    tool("tool_select", task="write a file"),
+    {"action": "fail",
+     "reason": "divi_voice failed: REFUSED (resume safety) "
+               "— its effect is UNKNOWN"},
+    WRITE_A, CHK1_PASS, REVIEW_OK, done()])
+check("T17 resume-safety misread fail rejected, run recovers",
+      status == "done"
+      and any("fail claim rejected" in str(e.get("result"))
+              for e in entries),
+      f"status={status} out={out[:140]}")
+
 print()
 print(f"{len(PASS)} passed, {len(FAIL)} failed")
 if FAIL:

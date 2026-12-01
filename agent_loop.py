@@ -1407,7 +1407,8 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
             claims_unavailable = any(p in low for p in (
                 "not available", "no suitable tools",
                 "tools are not", "previously failed",
-                "no tools"))
+                "no tools", "resume safety", "refused",
+                "not executed"))
             if director and selected_tools and claims_unavailable \
                     and _next_step() and fail_rejections < 2:
                 fail_rejections += 1
