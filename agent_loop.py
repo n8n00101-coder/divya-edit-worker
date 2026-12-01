@@ -1238,13 +1238,20 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                          "director_plan first.")
         elif nxt:
             i, s = nxt
+            step_text = (str(s.get("title", "")) + " "
+                         + str(s.get("acceptance", "")))
+            named = [t["name"] for t in
+                     (selected_tools or tools)
+                     if t["name"] in step_text]
             parts.append(
                 f"Next unfinished plan step: {i} "
                 f"({s.get('title', '')}). Acceptance: "
                 f"{s.get('acceptance', '')}. Execute the "
                 "tool that satisfies this step, then "
                 "director_check it. Do not call "
-                "director_plan or tool_select again.")
+                "director_plan or tool_select again."
+                + (f" Call {named[0]} now." if named
+                   else ""))
         else:
             parts.append("All plan steps checked: verify "
                          "the deliverable and call "
