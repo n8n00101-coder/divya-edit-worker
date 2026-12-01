@@ -111,6 +111,8 @@ if os.path.isfile(v4_voice):
             "counter) else 0\n"
             "open(counter, 'w').write(str(n + 1))\n"
             "if n == 0:\n"
+            "    open(sys.argv[sys.argv.index('--out') + 1],"
+            " 'wb').write(b'partial')\n"
             "    sys.exit(1)\n"
             "out = sys.argv[sys.argv.index('--out') + 1]\n"
             f"shutil.copy({v4_voice!r}, out)\n")
