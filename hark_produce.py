@@ -422,6 +422,18 @@ def divi_voice(text, lang, out_wav):
                                 f"{str(e)[:160]}"}
 
 
+def voice_coverage(script_text, words):
+    """Fraction of script words the voice transcript covers.
+    A partial voice (one chunk) must never reach produce:
+    it renders a short film that fails WPM/variety with no
+    named fix (supervised run 19)."""
+    script_words = len(re.findall(r"[A-Za-z0-9']+",
+                                   str(script_text or "")))
+    if not script_words:
+        return 0.0
+    return round(len(words or []) / script_words, 3)
+
+
 def _gate_plan(plan, words, loudness, layouts):
     beats = plan.get("beats") or []
     dur = float(plan.get("duration_s") or 0)
@@ -641,6 +653,14 @@ def register_produce_tools(reg, root):
         words = [{"w": w["word"], "s": float(w["start"]),
                   "e": float(w["end"])}
                  for w in (tr.get("words") or [])]
+        coverage = voice_coverage(text, words)
+        if coverage < 0.85:
+            return False, {"error":
+                           "voice incomplete: transcript "
+                           f"covers {len(words)} words "
+                           f"(coverage {coverage}) of the "
+                           "script — rerun divi_voice to "
+                           "completion before producing"}
         return produce_loop(args.get("title_lines") or [],
                             sentences,
                             args.get("sources") or [],
