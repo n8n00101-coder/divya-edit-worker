@@ -348,7 +348,7 @@ def _divi_engine(text, lang, out_wav, engine_dir, divi):
     env["HF_HUB_OFFLINE"] = "1"
     env["TRANSFORMERS_OFFLINE"] = "1"
     r = None
-    for _attempt in range(2):
+    for _attempt in range(3):
         r = subprocess.run(
             [py, divi, "--text-file", tmp_txt,
              "--lang", str(lang or "en"), "--out", out_wav,
@@ -358,6 +358,10 @@ def _divi_engine(text, lang, out_wav, engine_dir, divi):
             capture_output=True, text=True, env=env)
         if r.returncode == 0 and os.path.isfile(out_wav):
             return True, {"voice_wav": out_wav}
+        # A failed batch can leave a partial assembly at
+        # out_wav; never let it become a checkpoint.
+        if os.path.isfile(out_wav):
+            os.remove(out_wav)
     tail = (r.stderr or r.stdout or "")[-300:] if r else ""
     return False, {"error": "Divi engine failed: " +
                             tail.strip()[-200:]}
