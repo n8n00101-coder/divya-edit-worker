@@ -1989,10 +1989,19 @@ async function appTalk(env, u, text, lang, voiceId) {
   // v67 (Ajju): "ayindha video?" is answered from the actual job record —
   // never the brain, never the manual. A voice/language change asked while
   // a video renders is saved as the next video's preference, said plainly.
+  // v117: a previous-video reference resolves from real records
+  // BEFORE the status block below — "already oka video send chesa"
+  // must never be answered as a status line or an attach ask.
+  if (isPrevVideoRef(cleanText)) {
+    const pr = await prevVideoReply(env, u, lang).catch(() => null);
+    if (pr) { h.push({ role: "assistant", content: pr }); await remember(env, u.n, h); return { reply: pr, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+  }
   const busyNow = await env.KV.get(`busy:${u.n}`);
   const appjob = JSON.parse((await env.KV.get(`appjob:${u.n}`)) || "null");
   const newOrder = isNewTopicOrder(cleanText); // v51 (G1): a NEW topic starts a NEW job — never an amendment, never a saved preference
-  const isStatusQ = /(ayindha|ayyindha|ready|status|progress|ekkada\s*varaku|inka\s*(entha|emi)|ayipoyindha|vachindha|complete|done\s*ah|entha\s*dooram)/i.test(cleanText) && !isCreateOrder(cleanText);
+  // v117: word boundaries — bare "ready" matched inside "already"
+  // ("already oka video send chesa" was misread as a status question).
+  const isStatusQ = /(\b(ayindha|ayyindha|ready|status|progress|complete|completed)\b|ekkada\s*varaku|inka\s*(entha|emi)|ayipoyindha|vachindha|done\s*ah|entha\s*dooram)/i.test(cleanText) && !isCreateOrder(cleanText);
   // v73: a status question first rescues any stuck job, so the answer
   // below can never call a dead job "still being made".
   if (isStatusQ) await rescueStuckJobs(env, u.n);
@@ -5439,7 +5448,63 @@ function antiRepeatLine(text, lang) {
 // short video"). Song/play requests stay excluded.
 function editHintRoute(text) {
   const t = String(text || "");
-  return /\b(edit|edits|video|videos|videps|reel|reels|short|shorts)\b|వీడియో|రీల్|ఎడిట్/i.test(t) && !/\b(play|song|paata|pata)\b/i.test(t);
+  if (/\b(play|song|paata|pata)\b/i.test(t)) return false;
+  // v117: a question ABOUT a video (what is in it, check the previous
+  // chat, "already send chesa") is never an edit order — the old route
+  // fired on the bare word "video" and answered such questions with
+  // the canned attach-a-video line.
+  if (isPrevVideoRef(t)) return false;
+  if (/\b(edit|edits|trim|merge|captions?|subtitles?)\b|ఎడిట్/i.test(t)) return true;
+  if (/\b(video|videos|videps|reel|reels|short|shorts)\b[^.]{0,40}\b(edit|marchu|change|cut|trim|add|pettu)\b/i.test(t)) return true;
+  if (/\b(edit|marchu|change|cut|trim)\b[^.]{0,40}\b(video|videos|videps|reel|reels|short|shorts)\b/i.test(t)) return true;
+  return false;
+}
+// v117: the user points at a video already in this conversation —
+// "Nenu sene chesina video lo em undhi check chesi chepi", "Previous
+// chat lo chudu already oka video send chesa". Such messages resolve
+// the previous video from real records (prevVideoReply) BEFORE the
+// edit-hint and status branches, so Julie never asks for a re-send
+// of a video she already holds.
+function isPrevVideoRef(text) {
+  const t = String(text || "");
+  const vid = /\b(video|videos|videps|reel|reels|short|shorts)\b|వీడియో|రీల్/i.test(t);
+  if (/\b(previous|prev)\b/i.test(t) && (vid || /\bchat\b/i.test(t))) return true;
+  if (/\b(already|send\s*chesa|pampincha|pampina|upload\s*chesa)\b/i.test(t) && vid) return true;
+  if (vid && /(lo\s*(em|enti)|em\s*undhi|emundhi|em\s*undho|check\s*chesi|chesina\s+video|send\s+chesina)/i.test(t)) return true;
+  if (vid && /\b(chudu|chupinchu|choodu)\b/i.test(t) && /(previous|already|send|pamp|chat|mundhu|mundu)/i.test(t)) return true;
+  return false;
+}
+// v117: resolve the latest video the user already gave Julie — a
+// staged upload (edpend -> upl:<job>), the last app edit job
+// (appedit), or the newest History entry — and answer from its real
+// record. Metadata only (inspectVideo): Julie never claims to watch
+// frames. Returns null when no previous video exists, so the normal
+// flow (including a legitimate attach ask) still applies.
+async function prevVideoReply(env, u, lang) {
+  const en = lang === "en";
+  try {
+    const edPend = JSON.parse((await env.KV.get(`edpend:${u.n}`)) || "null");
+    if (edPend && edPend.job) {
+      const b = await env.KV.get(`upl:${edPend.job}`, "arrayBuffer").catch(() => null);
+      if (b) return en ? "Found it — the video you sent is with me (staged here, not lost). I can't watch its frames, but I hold the file. Tell me what to change and I'll edit that same video — no need to send it again." : "Dorikindhi — nuvvu send chesina video naa daggare undhi, poyindhi kadhu. Nenu frames chudanu, kaani file naa daggara undhi. Em marchalo cheppu, adhe video ni edit chestha — malli send cheyyalsina avasaram ledhu.";
+    }
+  } catch {}
+  try {
+    const list = await histList(env, u.n, 5);
+    const done = list.find(e => e && (e.state === "done" || e.has_result || e.doneAt));
+    if (done) return en ? `Found your previous video — ${inspectVideo(done)}. That's from the job record; I don't watch frames. It's in My videos (History). Tell me if you want it edited or uploaded.` : `Nee previous video dorikindhi — ${inspectVideo(done)}. Idhi job record nunchi chepthunna; nenu frames chudanu. Video My videos (History) lo undhi. Edit cheyyala, upload cheyyala cheppu.`;
+    const any = list[0];
+    if (any) return en ? `Found your last video job — ${inspectVideo(any)} (state: ${any.state || "working"}). That's from the job record; I don't watch frames.` : `Nee last video job dorikindhi — ${inspectVideo(any)} (state: ${any.state || "working"}). Idhi job record nunchi chepthunna; nenu frames chudanu.`;
+  } catch {}
+  try {
+    const ae = JSON.parse((await env.KV.get(`appedit:${u.n}`)) || "null");
+    if (ae && ae.job) {
+      const r = await env.KV.get(`res:${ae.job}`, "arrayBuffer").catch(() => null);
+      if (r || ae.state === "done") return en ? "Found it — your last edited video is ready in My videos (History). I answer from the job record, not by watching frames." : "Dorikindhi — nee last edited video My videos (History) lo ready ga undhi. Nenu job record nunchi chepthunna, frames chusi kadhu.";
+      return en ? `Your last video job is on record (state: ${ae.state || "working"}). I answer from the job record, not by watching frames.` : `Nee last video job record lo undhi (state: ${ae.state || "working"}). Nenu job record nunchi chepthunna, frames chusi kadhu.`;
+    }
+  } catch {}
+  return null;
 }
 // v51 (G1 — Ajju 2026-11-15): a message carrying a NEW topic (or an
 // A-to-Z self-do order) is a NEW create job that starts NOW, even while
@@ -6096,6 +6161,13 @@ async function appAssist(env, u, body, lang) {
   if (/\b(edit|video|videos|reel|reels|short|shorts)\b|వీడియో|రీల్|ఎడిట్/i.test(text) && !isCreateOrder(text) && (/\?/.test(text) || /\b(entha sepu|eppudu|ayindha|ayinda|ready|status|inka|enduku|em ayindi|emayindi)\b/i.test(text))) {
     const hPrev = await history(env, u.n);
     if (hPrev.some(m => /video|reel|short|topic|CREATE/i.test(String(m.content || "")))) { const r = await appTalk(env, u, text, lang, body.voiceId); return { ok: true, intent: "chat", free: true, ...r }; }
+  }
+  // v117: previous-video references resolve from real records BEFORE
+  // the edit hint — Julie must not ask for a re-send of a video she
+  // already holds ("Previous chat lo chudu already oka video send chesa").
+  if (isPrevVideoRef(text) && !isCreateOrder(text)) {
+    const pr = await prevVideoReply(env, u, lang).catch(() => null);
+    if (pr) { const h = await history(env, u.n); h.push({ role: "user", content: text }, { role: "assistant", content: pr }); await remember(env, u.n, h); return { ok: true, intent: "chat", free: true, reply: pr }; }
   }
   if (editHintRoute(text) && !isCreateOrder(text) && !isNoVideoEditOrder(text)) { const r = editHint(lang); const h = await history(env, u.n); const lastA = [...h].reverse().find(m => m.role === "assistant"); if (!lastA || String(lastA.content || "") !== r) { h.push({ role: "user", content: text }, { role: "assistant", content: r }); await remember(env, u.n, h); return { ok: true, intent: "edit", free: true, reply: r }; } /* v51 (F3): the one-line ask was already the last reply — never repeat it verbatim; fall through and let the intent/brain flow answer instead. */ }
   // v101 (R51 browser parity): a browse order delegates to appTalk's

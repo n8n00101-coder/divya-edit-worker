@@ -777,3 +777,21 @@ body.kb-open .composer-wrap{bottom:calc(6px + var(--sab))}
 #s-chat{padding-top:calc(66px + var(--sat))}
 #s-chat .chat-hero{position:static;top:auto;left:auto;right:auto;z-index:auto}
 #s-chat .msgs{padding-top:10px}
+
+/* ================= v117 (2026-12-01): CHAT SCREEN FIX ================
+   Ajju's phone screenshots (2026-11-26): (1) words at the top of the
+   chat appear half-cut; (2) a white background sits under the
+   "Julie online" status. Root causes: .msgs is a flex COLUMN whose
+   children kept the default flex-shrink:1, so with a real history the
+   bubbles were compressed below their content height and their text
+   clipped top/bottom; and the v50 glass layer gave .brand-status a
+   pill background + border + blur. Fix = strict column on the chat
+   screen: the hero is in-flow and opaque, #msgs is the ONLY scroll
+   area (min-height:0 so it can actually shrink and scroll), message
+   children never shrink, and the status line is plain text — no
+   background, no border, no blur, no pill padding. Intentionally
+   last in the file. */
+#s-chat .chat-hero{flex:none;background:var(--bg)}
+#s-chat .msgs{flex:1 1 auto;min-height:0;overflow-y:auto}
+#s-chat .msgs>*{flex:none}
+.brand-status{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;padding:0!important;border-radius:0!important}
