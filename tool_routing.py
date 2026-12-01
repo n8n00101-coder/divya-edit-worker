@@ -214,6 +214,17 @@ TOOL_META = {
                           "avoid": "needs Divi voice + beat "
                                    "slots first; styles without "
                                    "a template stay unproven"},
+    "stickman_style_render": {"caps": ["doc-style-render",
+                                       "taste-gates"],
+                          "cost": "slow",
+                          "use": "stickman puppet documentary "
+                                 "render via the scanned "
+                                 "ThanksAI engine (setup/ASR "
+                                 "held; pause timing) with "
+                                 "director gates",
+                          "avoid": "needs Divi voice + story "
+                                   "board first; blurred "
+                                   "vertical output banned"},
     "hark_produce": {"caps": ["hark-format", "taste-gates"],
                      "cost": "slow",
                      "use": "production loop: beats -> montage "
@@ -245,7 +256,9 @@ CAPABILITY_KEYWORDS = [
     ("doc-style-render", ["whiteboard", "whiteboard explainer",
                           "doc style", "documentary style",
                           "style library", "animated explainer",
-                          "drawn explainer"]),
+                          "drawn explainer", "stickman",
+                          "stickman documentary", "sticky man",
+                          "puppet documentary"]),
     ("hark-format", ["hark format", "hark-format", "hark film",
                      "graphic beats", "karaoke",
                      "who taught us film", "wtu film",

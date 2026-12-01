@@ -5,6 +5,9 @@ import asyncio, json, os, re, sys, time, httpx
 # Style-library renders never download assets at render time
 # (Lemo wave-1 hold list): pinned, pre-fetched only.
 os.environ.setdefault("LEMO_FETCH", "0")
+# Stickman engine: no setup/ASR downloads at render time.
+os.environ.setdefault("STICKMAN_FETCH", "0")
+os.environ.setdefault("STICKMAN_ASR", "0")
 
 WORKER = os.environ["WORKER_URL"].rstrip("/")
 KEY = os.environ["RUNNER_KEY"]

@@ -154,6 +154,16 @@ def style_checks(profile, texts=None, ink_samples=None,
                        f"(first at {blank[0].get('t')}s)")[:240]
                       if blank else "no near-blank frame samples",
             "scene": None})
+    if profile.get("id") == "doc_style_stickman":
+        vmode = str((media_info or {}).get("vertical_mode") or "")
+        if vmode in ("blur_pad", "blurred", "letterbox"):
+            checks.append({
+                "rule": "TASTE-STICKMAN-VERTICAL",
+                "status": "FAIL",
+                "detail": f"vertical_mode={vmode}: blur-pad/"
+                          "letterbox vertical is banned; "
+                          "full-frame crop/pan only",
+                "scene": None})
     return checks
 
 
