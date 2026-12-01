@@ -292,7 +292,7 @@ def spoken_sentences(text):
             if s.strip()]
 
 
-def voice_chunks(sentences, max_chars=350, max_sents=4):
+def voice_chunks(sentences, max_chars=240, max_sents=3):
     """Group sentences into engine batches: checkpoints stay
     small enough to survive a killed run, batches large
     enough to amortize model loads (per-sentence batches

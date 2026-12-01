@@ -92,7 +92,7 @@ chk("voice coverage partial detected",
 chk("voice chunks group sentences",
     hp.voice_chunks(["A one.", "B two.", "C three.", "D four.",
                      "E five."]) ==
-    ["A one. B two. C three. D four.", "E five."],
+    ["A one. B two. C three.", "D four. E five."],
     hp.voice_chunks(["A one.", "B two.", "C three.", "D four.",
                      "E five."]))
 
