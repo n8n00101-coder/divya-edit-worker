@@ -651,12 +651,37 @@ async function startCreate(env, user, brief, userPrompt) {
   // Documentary/long creates ride the WTU long sheet profile; named
   // AI-reel styles ride their AI profiles; WTU shorts ride wtu_short.
   const _tasteText = `${brief || ""} ${userPrompt || ""}`.toLowerCase();
+  // 15 doc styles (2026-12-02): explicit style name wins; else the
+  // topic picks the style family. WTU channel jobs keep WTU profiles.
+  const _style15 = /vox|explainer maps|animated maps/.test(_tasteText) ? "doc_style_explainer_maps"
+    : /johnny harris|presenter journey/.test(_tasteText) ? "doc_style_presenter_journey"
+    : /magnates|business cinematic|business documentary/.test(_tasteText) ? "doc_style_business_cinematic"
+    : /iman gadzhi|premium brand|luxury/.test(_tasteText) ? "doc_style_premium_brand"
+    : /ali abdaal|bright education|study|productivity|exam/.test(_tasteText) ? "doc_style_bright_education"
+    : /imperial|history thriller|cold war|assassination/.test(_tasteText) ? "doc_style_history_thriller"
+    : /maximize|bymaximise|emotional beats|mindset|never give up/.test(_tasteText) ? "doc_style_emotional_beats"
+    : /devin jatho|retention|kinetic|viral hook/.test(_tasteText) ? "doc_style_retention_kinetic"
+    : /arsacre|3d motion|motion graphics reel/.test(_tasteText) ? "doc_style_motion_3d"
+    : /natt jongsala|before after|transformation/.test(_tasteText) ? "doc_style_before_after"
+    : /grawx|gawx|cinematic art|film grain/.test(_tasteText) ? "doc_style_cinematic_art"
+    : /sam kolder|travel film|travel cinematic/.test(_tasteText) ? "doc_style_travel_cinematic"
+    : /kurzgesagt|vector science|space|universe|biology|physics/.test(_tasteText) ? "doc_style_vector_science"
+    : /lemmino|mystery|unsolved|investigation|true crime/.test(_tasteText) ? "doc_style_minimal_investigative"
+    : /metr media|metro media|retro texture|vintage/.test(_tasteText) ? "doc_style_retro_texture"
+    : /history|war|dictator/.test(_tasteText) ? "doc_style_history_thriller"
+    : /business|company|empire|startup/.test(_tasteText) ? "doc_style_business_cinematic"
+    : /travel|trip|destination/.test(_tasteText) ? "doc_style_travel_cinematic"
+    : /science/.test(_tasteText) ? "doc_style_vector_science"
+    : /map|geography|border|country/.test(_tasteText) ? "doc_style_explainer_maps"
+    : "";
   const tasteProfile = /ai-?1\b/.test(_tasteText) ? "todays_ai_ai1"
     : /ai-?2\b/.test(_tasteText) ? "todays_ai_ai2"
     : /ai-?3\b/.test(_tasteText) ? "todays_ai_ai3"
     : /quiet page|quiet_page/.test(_tasteText) ? "quiet_page"
-    : (/long|documentary|16:9|who taught us|wtu/.test(_tasteText) && !/\bshort\b|reel/.test(_tasteText)) ? "wtu_long_sheet"
+    : (/who taught us|wtu/.test(_tasteText) && !/\bshort\b|reel/.test(_tasteText)) ? "wtu_long_sheet"
     : (/who taught us|wtu/.test(_tasteText) && /\bshort\b|reel/.test(_tasteText)) ? "wtu_short"
+    : _style15 ? _style15
+    : (/long|documentary|16:9/.test(_tasteText) && !/\bshort\b|reel/.test(_tasteText)) ? "wtu_long_sheet"
     : "";
   await env.KV.put(`job:${job}`, JSON.stringify({ mode: "create", brief: (brief === "AUTO" ? "AUTO" : brief) + durLine + healthHint + ctx, recent, to: user, user_prompt: String(userPrompt || "").slice(0, 2000), ...(tasteProfile ? { tasteProfile } : {}) }), { expirationTtl: 86400 });
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {

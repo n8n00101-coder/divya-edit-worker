@@ -729,6 +729,54 @@ finally:
     _doc3_25._workers_ai_vision = _orig_fb36
     _doc3_25.VISION_STATE["groq_dead"] = False
 
+# T37 (styles15): all 15 Drive-file style families exist, aliases
+# resolve, topic picker picks by topic, TASTE-STYLE gate has teeth.
+check("T37a 15 style profiles exist",
+      len(taste_pack.STYLE15_IDS) == 15 and
+      all(pid in taste_pack.PROFILES for pid in taste_pack.STYLE15_IDS))
+check("T37b style aliases resolve",
+      taste_pack.get_profile("vox")["id"] == "doc_style_explainer_maps" and
+      taste_pack.get_profile("gawx")["id"] == "doc_style_cinematic_art" and
+      taste_pack.get_profile("lemmino")["id"] ==
+      "doc_style_minimal_investigative")
+check("T37c topic picker picks by topic",
+      taste_pack.pick_style_for_topic(
+          "a space science explainer about the universe")["id"] ==
+      "doc_style_vector_science" and
+      taste_pack.pick_style_for_topic(
+          "unsolved mystery investigation")["id"] ==
+      "doc_style_minimal_investigative" and
+      taste_pack.pick_style_for_topic(
+          "make it in vox style")["id"] == "doc_style_explainer_maps")
+_p37 = taste_pack.PROFILES["doc_style_explainer_maps"]
+_plan37bad = {"scenes": [{"vo": "plain line one", "label": "Road"},
+                         {"vo": "plain line two", "label": "Town"},
+                         {"vo": "plain line three", "label": "River"},
+                         {"vo": "plain line four", "label": "Hill"}]}
+_f37bad = [c for c in taste_pack.profile_checks(_plan37bad, _p37)
+           if c["rule"] == "TASTE-STYLE" and c["status"] == "FAIL"]
+_plan37 = {"scenes": [
+    {"vo": "the border moved", "label": "Border", "graphic_type": "footage"},
+    {"vo": "the map shows why", "label": "Map", "graphic_type": "map_card"},
+    {"vo": "numbers rose fast", "label": "Rise", "graphic_type": "data_chart",
+     "source": "Example source"},
+    {"vo": "the pattern repeats", "label": "Pattern",
+     "graphic_type": "diagram"}]}
+_f37 = [c for c in taste_pack.profile_checks(_plan37, _p37)
+        if c["rule"] == "TASTE-STYLE" and c["status"] == "FAIL"]
+check("T37d TASTE-STYLE gate fails style-less plan, passes styled plan",
+      bool(_f37bad) and not _f37,
+      f"bad={len(_f37bad)} good={len(_f37)}")
+import video_director_gates as _vdg37
+check("T37e TASTE-STYLE is delivery-critical",
+      "TASTE-STYLE" in _vdg37.CRITICAL_RULES)
+_sc37 = [{"vo": f"line {i} about the river", "label": f"Beat {i}"}
+         for i in range(1, 7)]
+import brain_quality as _bq37
+_bq37.enrich_visuals(_sc37, _p37)
+check("T37f visual enrichment rotates style visuals",
+      any(s.get("graphic_type") == "map_card" for s in _sc37))
+
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 if FAIL:
     sys.exit(1)

@@ -221,6 +221,237 @@ PROFILES = {
     },
 }
 
+def _doc_style_profile(pid, reference, style_name, kind, **over):
+    """One of the 15 Drive-file style families (2026-12-02).
+
+    Julie's own rewritten spec per family: measurable fields ride the
+    same gates as channel profiles (caption/source/footage/audio),
+    plus style fields the TASTE-STYLE gate checks (required visual
+    kinds, visual variety floor, graphic rotation).
+    """
+    base = {
+        "id": pid,
+        "channel": "Julie styles",
+        "reference": reference,
+        "style_name": style_name,
+        "kind": kind,
+        "width": 1920 if kind == "long" else 1080,
+        "height": 1080 if kind == "long" else 1920,
+        "orientation": "landscape" if kind == "long" else "portrait",
+        "duration_min_s": 45 if kind == "long" else 15,
+        "duration_max_s": 1200 if kind == "long" else 90,
+        "footage_share_min": 0.85 if kind == "long" else 0.70,
+        "lra_min": 6.0 if kind == "long" else 5.0,
+        "lufs_target": -14.0,
+        "silence_max_s": 0.8,
+        "caption": {"max_words": 6 if kind == "long" else 4,
+                    "position": "bottom-centre",
+                    "highlight": "keyword", "overlap_allowed": False},
+        "source_card": {"required_for_sourced_facts": True,
+                        "placement": "corner", "big_stat": True},
+        "graphics_whitelist": ("source_card", "data_chart", "diagram",
+                               "map_card", "lower_third", "footage"),
+        "diagram_kinds": ("wave", "growth", "checks", "arrow"),
+        "banned_visuals": ("fake_ui", "title", "quote_card", "stamp",
+                           "blur_pad", "letterbox"),
+        "banned_first_beat": ("title", "card", "stamp"),
+        "transition_rule": "idea boundaries only; plain cuts inside one idea",
+        "music_rule": "duck under narration; lift only in gaps",
+        "language_rules": {"en": "English", "hi": "Hindi title; English description",
+                           "te": "Romanized Telugu where required"},
+        "allow_cta": kind == "short",
+        "requires_vision_qc": True,
+        "style_visual_rotation": ("footage", "diagram", "footage",
+                                  "data_chart", "footage", "map_card"),
+        "required_visuals_any": ("diagram", "data_chart", "map_card"),
+        "min_distinct_visuals": 3,
+        "topic_signals": (),
+        "visual_rules": "",
+        "motion_rules": "",
+        "sound_rules": "",
+        "render_route": "hyperframes+footage",
+    }
+    base.update(over)
+    return base
+
+
+_STYLE15 = [
+    _doc_style_profile(
+        "doc_style_explainer_maps", "Vox", "Explainer maps & infographics",
+        "long",
+        topic_signals=("map", "geography", "border", "country", "explain",
+                       "how it works", "system", "policy"),
+        style_visual_rotation=("footage", "map_card", "footage",
+                               "data_chart", "diagram", "footage"),
+        required_visuals_any=("map_card", "data_chart", "diagram"),
+        visual_rules="animated maps and clean infographics carry the explanation; archival footage supports",
+        motion_rules="map zooms and chart builds on the spoken fact",
+        sound_rules="narration-led; soft whoosh on graphic entries"),
+    _doc_style_profile(
+        "doc_style_presenter_journey", "Johnny Harris",
+        "Presenter documentary journey", "long",
+        topic_signals=("journey", "travel story", "place", "village",
+                       "city story", "on the ground", "visit"),
+        style_visual_rotation=("footage", "map_card", "footage",
+                               "lower_third", "footage", "diagram"),
+        required_visuals_any=("map_card", "lower_third"),
+        visual_rules="journey-led documentary; footage carries the trip, maps orient the viewer (faceless: no presenter unless user footage)",
+        motion_rules="travel cuts and map moves between places",
+        sound_rules="cinematic bed with natural sound under key beats"),
+    _doc_style_profile(
+        "doc_style_business_cinematic", "MagnatesMedia",
+        "Cinematic business documentary", "long",
+        topic_signals=("business", "company", "empire", "billionaire",
+                       "rise and fall", "startup", "brand story"),
+        style_visual_rotation=("footage", "data_chart", "footage",
+                               "source_card", "footage", "diagram"),
+        required_visuals_any=("data_chart", "source_card"),
+        visual_rules="dark cinematic archival-led business story; numbers sourced on screen",
+        motion_rules="slow dramatic builds; archival montages",
+        sound_rules="tense score with detailed sound design; LRA arc required"),
+    _doc_style_profile(
+        "doc_style_premium_brand", "Iman Gadzhi",
+        "Premium personal brand", "short",
+        topic_signals=("luxury", "personal brand", "motivation money",
+                       "success habits", "rich", "discipline"),
+        style_visual_rotation=("footage", "lower_third", "footage",
+                               "data_chart", "footage"),
+        required_visuals_any=("lower_third", "data_chart"),
+        visual_rules="premium lifestyle stock only (licensed); cinematic grade; no fake wealth props",
+        motion_rules="smooth premium cuts on sentence ends",
+        sound_rules="motivational bed under voice; constant voice level"),
+    _doc_style_profile(
+        "doc_style_bright_education", "Ali Abdaal",
+        "Bright educational", "long",
+        topic_signals=("study", "productivity", "learn", "exam",
+                       "habits", "how to study", "education"),
+        style_visual_rotation=("footage", "diagram", "footage",
+                               "data_chart", "lower_third", "footage"),
+        required_visuals_any=("diagram", "data_chart"),
+        visual_rules="bright clean education; practical B-roll shows the method (faceless: hands/desk footage, no fake presenter)",
+        motion_rules="friendly graphic pops on key points",
+        sound_rules="light upbeat bed; clear voice first"),
+    _doc_style_profile(
+        "doc_style_history_thriller", "Imperial",
+        "Historical thriller documentary", "long",
+        topic_signals=("history", "war", "empire history", "assassination",
+                       "cold war", "dictator", "historical"),
+        style_visual_rotation=("footage", "map_card", "footage",
+                               "source_card", "diagram", "footage"),
+        required_visuals_any=("map_card", "source_card"),
+        visual_rules="history as thriller: open at the decisive moment, then explain; sourced claims only",
+        motion_rules="three-act escalation; map moves track the event",
+        sound_rules="tense orchestral bed; silence before reveals"),
+    _doc_style_profile(
+        "doc_style_emotional_beats", "Maximize (ByMaximise)",
+        "Emotional beat short-form", "short",
+        topic_signals=("motivation", "emotional", "podcast clip",
+                       "life lesson", "mindset", "never give up"),
+        style_visual_rotation=("footage", "lower_third", "footage",
+                               "diagram", "footage"),
+        required_visuals_any=("lower_third", "diagram"),
+        visual_rules="stock B-roll montage with typography focus; licensed stock only, no movie/sports clips",
+        motion_rules="cuts land on emotional beats of the voice",
+        sound_rules="music and footage in harmony; voice constant"),
+    _doc_style_profile(
+        "doc_style_retention_kinetic", "Devin Jatho",
+        "Retention kinetic short-form", "short",
+        topic_signals=("retention", "hook", "creator growth", "list",
+                       "mistakes", "tips", "viral"),
+        caption={"max_words": 5, "position": "bottom-centre",
+                 "highlight": "keyword", "overlap_allowed": False},
+        style_visual_rotation=("footage", "data_chart", "diagram",
+                               "footage", "lower_third"),
+        required_visuals_any=("data_chart", "diagram"),
+        visual_rules="bold keyword hits and numbered reveals; every graphic reinforces the spoken word",
+        motion_rules="zoom punch on payoff words; snap cuts between points; hold after the key line",
+        sound_rules="punchy SFX on keyword hits; no silence gaps"),
+    _doc_style_profile(
+        "doc_style_motion_3d", "Arsacre",
+        "3D cinematic motion graphics", "short",
+        footage_share_min=0.30,
+        topic_signals=("3d", "motion graphics", "animation reel",
+                       "visual art", "abstract"),
+        style_visual_rotation=("diagram", "data_chart", "footage",
+                               "diagram", "lower_third"),
+        required_visuals_any=("diagram", "data_chart"),
+        visual_rules="code-drawn depth scenes and micro-graphics; honest limit: template depth, not full 3D character animation",
+        motion_rules="shape builds and depth moves on beats",
+        sound_rules="designed SFX hits with score"),
+    _doc_style_profile(
+        "doc_style_before_after", "Natt Jongsala",
+        "Before/after transformation short-form", "short",
+        topic_signals=("before after", "transformation", "edit showcase",
+                       "original vs", "makeover", "glow up"),
+        style_visual_rotation=("footage", "lower_third", "footage",
+                               "diagram", "footage"),
+        required_visuals_any=("lower_third", "diagram"),
+        visual_rules="split before/after structure; the transformation is shown, not just claimed",
+        motion_rules="layered reveals; quick zooms on the change moment",
+        sound_rules="energetic bed; hits on reveal"),
+    _doc_style_profile(
+        "doc_style_cinematic_art", "GRAWX (GAWX)",
+        "Cinematic art film", "long",
+        topic_signals=("art", "drawing", "cinematic", "film look",
+                       "creative process", "painting"),
+        style_visual_rotation=("footage", "footage", "lower_third",
+                               "footage", "diagram"),
+        required_visuals_any=("lower_third", "diagram"),
+        visual_rules="depth lighting feel, film grain, milky grade; props and environment tell the story",
+        motion_rules="push-ins and match cuts; whip transitions sparingly",
+        sound_rules="rich layered sound design under score"),
+    _doc_style_profile(
+        "doc_style_travel_cinematic", "Sam Kolder",
+        "Cinematic travel", "short",
+        topic_signals=("travel", "trip", "journey film", "places",
+                       "tour", "destination"),
+        style_visual_rotation=("footage", "footage", "map_card",
+                               "footage", "lower_third"),
+        required_visuals_any=("map_card", "lower_third"),
+        visual_rules="travel footage leads; speed ramps only where motion allows",
+        motion_rules="match cuts and fluid transitions synced to music",
+        sound_rules="music-synced cutting; natural sound accents"),
+    _doc_style_profile(
+        "doc_style_vector_science", "Kurzgesagt",
+        "Vector science explainer", "long",
+        footage_share_min=0.30,
+        topic_signals=("science", "space", "biology", "physics",
+                       "universe", "human body", "evolution"),
+        style_visual_rotation=("diagram", "data_chart", "diagram",
+                               "map_card", "diagram"),
+        required_visuals_any=("diagram", "data_chart"),
+        visual_rules="code-drawn vector-style diagrams and metaphors; Julie's own shapes, no copied characters; facts sourced",
+        motion_rules="smooth diagram builds; one idea per scene",
+        sound_rules="warm soundtrack feel; clear narration"),
+    _doc_style_profile(
+        "doc_style_minimal_investigative", "LEMMiNO",
+        "Minimal investigative documentary", "long",
+        topic_signals=("mystery", "investigation", "unsolved",
+                       "disappearance", "case", "true crime"),
+        style_visual_rotation=("footage", "diagram", "footage",
+                               "source_card", "footage", "map_card"),
+        required_visuals_any=("diagram", "source_card"),
+        visual_rules="restrained visuals, precise typography, custom diagrams; no sensational fake evidence",
+        motion_rules="slow precise builds; long holds on key evidence",
+        sound_rules="immersive soundscape; quiet tension"),
+    _doc_style_profile(
+        "doc_style_retro_texture", "Metr Media (Metro Media House)",
+        "Retro texture premium reel", "short",
+        topic_signals=("retro", "vintage", "texture", "nostalgia",
+                       "old school", "film photo"),
+        style_visual_rotation=("footage", "lower_third", "footage",
+                               "diagram", "footage"),
+        required_visuals_any=("lower_third", "diagram"),
+        visual_rules="retro texture grade and framed compositions; premium reel finish",
+        motion_rules="texture reveals and pixel-style transitions",
+        sound_rules="reel SFX with warm bed"),
+]
+
+for _p15 in _STYLE15:
+    PROFILES[_p15["id"]] = _p15
+
+STYLE15_IDS = tuple(p["id"] for p in _STYLE15)
+
 ALIASES = {
     "wtu": "wtu_long_sheet",
     "wtu_long": "wtu_long_sheet",
@@ -235,6 +466,39 @@ ALIASES = {
     "ai3": "todays_ai_ai3",
     "ai-3": "todays_ai_ai3",
     "quiet": "quiet_page",
+    "vox": "doc_style_explainer_maps",
+    "explainer_maps": "doc_style_explainer_maps",
+    "johnny_harris": "doc_style_presenter_journey",
+    "presenter_journey": "doc_style_presenter_journey",
+    "magnatesmedia": "doc_style_business_cinematic",
+    "business_cinematic": "doc_style_business_cinematic",
+    "iman_gadzhi": "doc_style_premium_brand",
+    "premium_brand": "doc_style_premium_brand",
+    "ali_abdaal": "doc_style_bright_education",
+    "bright_education": "doc_style_bright_education",
+    "imperial": "doc_style_history_thriller",
+    "history_thriller": "doc_style_history_thriller",
+    "maximize": "doc_style_emotional_beats",
+    "bymaximise": "doc_style_emotional_beats",
+    "emotional_beats": "doc_style_emotional_beats",
+    "devin_jatho": "doc_style_retention_kinetic",
+    "retention_kinetic": "doc_style_retention_kinetic",
+    "arsacre": "doc_style_motion_3d",
+    "motion_3d": "doc_style_motion_3d",
+    "natt_jongsala": "doc_style_before_after",
+    "before_after": "doc_style_before_after",
+    "grawx": "doc_style_cinematic_art",
+    "gawx": "doc_style_cinematic_art",
+    "cinematic_art": "doc_style_cinematic_art",
+    "sam_kolder": "doc_style_travel_cinematic",
+    "travel_cinematic": "doc_style_travel_cinematic",
+    "kurzgesagt": "doc_style_vector_science",
+    "vector_science": "doc_style_vector_science",
+    "lemmino": "doc_style_minimal_investigative",
+    "minimal_investigative": "doc_style_minimal_investigative",
+    "metr_media": "doc_style_retro_texture",
+    "metro_media": "doc_style_retro_texture",
+    "retro_texture": "doc_style_retro_texture",
 }
 
 
@@ -248,6 +512,35 @@ def get_profile(value):
     return PROFILES.get(pid)
 
 
+def explicit_style_profile(text):
+    """A named style in the text (creator name or family name)."""
+    t = " " + str(text or "").lower().replace("-", " ") + " "
+    for alias, pid in ALIASES.items():
+        if pid not in STYLE15_IDS:
+            continue
+        name = alias.replace("_", " ")
+        if f" {name} " in t or f" {name}," in t or f" {name}." in t:
+            return PROFILES[pid]
+    return None
+
+
+def pick_style_for_topic(text):
+    """Julie picks a doc style by topic: explicit name wins, else
+    the style whose topic signals score highest (deterministic)."""
+    prof = explicit_style_profile(text)
+    if prof:
+        return prof
+    t = str(text or "").lower()
+    best, best_score = None, 0
+    for pid in STYLE15_IDS:
+        p = PROFILES[pid]
+        score = sum(1 for s in (p.get("topic_signals") or ())
+                    if s and s in t)
+        if score > best_score:
+            best, best_score = p, score
+    return best if best_score >= 1 else None
+
+
 def profile_for_job(brief="", cfg=None, spec=None):
     cfg = cfg or {}
     for key in ("taste_profile", "tasteProfile", "profile",
@@ -258,6 +551,14 @@ def profile_for_job(brief="", cfg=None, spec=None):
     if cfg.get("tasteDirectorRequired") or cfg.get("taste_director_required"):
         return PROFILES["wtu_long_sheet"]
     text = " ".join([str(brief or ""), str(spec or "")]).lower()
+    _explicit_style = explicit_style_profile(text)
+    if _explicit_style:
+        return _explicit_style
+    if cfg.get("doc_style_auto") or cfg.get("docStyleAuto") or \
+            "style" in text:
+        _picked = pick_style_for_topic(text)
+        if _picked:
+            return _picked
     if "ai-1" in text or "ai1" in text:
         return PROFILES["todays_ai_ai1"]
     if "ai-2" in text or "ai2" in text:
@@ -518,6 +819,27 @@ def profile_checks(plan, profile):
         checks.append(_check(
             "TASTE-FOOTAGE", share >= float(profile.get("footage_share_min") or 0),
             f"footage share {share:.0%} (floor {float(profile.get('footage_share_min') or 0):.0%})"))
+    # TASTE-STYLE: a doc-style film must actually use its style —
+    # at least one required visual kind and enough visual variety.
+    if profile.get("id") in STYLE15_IDS and len(scenes) >= 4:
+        kinds = [graphic_type(s) for s in scenes]
+        visuals = [str(s.get("visual") or s.get("lib_visual") or "").lower()
+                   for s in scenes]
+        present = set(kinds) | {v for v in visuals if v}
+        required = set(profile.get("required_visuals_any") or ())
+        if required:
+            checks.append(_check(
+                "TASTE-STYLE", bool(present & required),
+                f"style visual present ({sorted(present & required)})"
+                if present & required else
+                f"style '{profile.get('style_name')}' needs one of "
+                f"{sorted(required)}; plan has {sorted(present)}"))
+        min_distinct = int(profile.get("min_distinct_visuals") or 0)
+        if min_distinct:
+            distinct = len({k for k in kinds if k})
+            checks.append(_check(
+                "TASTE-STYLE", distinct >= min_distinct,
+                f"distinct visual kinds {distinct} (floor {min_distinct})"))
     if plan.get("caption_events"):
         checks.extend(caption_events_ok(plan.get("caption_events"), profile))
     return checks
@@ -537,4 +859,5 @@ def rule_map():
         "TASTE-FOOTAGE": "videotastetest.py + FG-SHARE/QC",
         "TASTE-AUDIO": "media_qc MQ-LRA + silence QC",
         "TASTE-FRAME": "frame_taste_qc vision audit",
+        "TASTE-STYLE": "videotastetest.py style15 + profile_checks",
     }
