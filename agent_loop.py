@@ -1311,6 +1311,24 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
         except Exception:
             pass  # a broken stop poll is "no signal", never a dead loop
         offered = selected_tools if selected_tools else tools
+        if director:
+            nxt = _next_step()
+            if nxt:
+                step_text = (str(nxt[1].get("title", ""))
+                             + " "
+                             + str(nxt[1].get("acceptance",
+                                              "")))
+                named = [t for t in offered
+                         if t["name"] in step_text]
+                if named:
+                    keep = ("director_check",
+                            "director_review", "job_state",
+                            "get_history", "file_list",
+                            "file_read", "list_files")
+                    offered = named + [
+                        t for t in offered
+                        if t["name"] in keep
+                        and t not in named]
         if brain_takes_instructions:
             action = brain(goal, list(history), offered,
                            _loop_observation(),
