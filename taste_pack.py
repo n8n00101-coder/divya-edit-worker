@@ -430,7 +430,7 @@ _STYLE15 = [
         topic_signals=("luxury", "personal brand", "motivation money",
                        "success habits", "rich", "discipline"),
         style_visual_rotation=("footage", "lower_third", "footage",
-                               "data_chart", "footage"),
+                               "diagram", "footage", "data_chart"),
         required_visuals_any=("lower_third", "data_chart"),
         visual_rules="premium lifestyle stock only (licensed); cinematic grade; no fake wealth props",
         motion_rules="smooth premium cuts on sentence ends",
