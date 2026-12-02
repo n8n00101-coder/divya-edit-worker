@@ -776,6 +776,19 @@ import brain_quality as _bq37
 _bq37.enrich_visuals(_sc37, _p37)
 check("T37f visual enrichment rotates style visuals",
       any(s.get("graphic_type") == "map_card" for s in _sc37))
+_sc37g = [{"vo": f"line {i} about the company", "label": f"Beat {i}"}
+          for i in range(1, 8)]
+_bq37.enrich_visuals(_sc37g,
+                     taste_pack.PROFILES["doc_style_business_cinematic"])
+check("T37g rotation never invents source cards/charts",
+      all(s.get("graphic_type") not in ("source_card", "data_chart")
+          for s in _sc37g))
+_sc37h = [{"vo": f"line {i} about a morning routine",
+           "label": f"Habit {i}"} for i in range(1, 7)]
+_bq37.enrich_visuals(_sc37h,
+                     taste_pack.PROFILES["doc_style_premium_brand"])
+check("T37h premium style reaches 3 visual kinds without numbers",
+      len({s.get("graphic_type") for s in _sc37h}) >= 3)
 
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 if FAIL:

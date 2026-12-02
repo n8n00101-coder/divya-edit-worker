@@ -157,10 +157,23 @@ def enrich_visuals(scenes, profile=None):
               (scene.get("graphic_type") or "footage") == "footage"):
             # Doc-style families: rotate the style's visual kinds so
             # the film actually carries its style (TASTE-STYLE gate).
-            _rot = [g for g in profile["style_visual_rotation"]
-                    if g in (profile.get("graphics_whitelist") or ())]
+            _rot = []
+            for _g in profile["style_visual_rotation"]:
+                if _g not in (profile.get("graphics_whitelist") or ()):
+                    continue
+                # A style rotation must never invent evidence: a
+                # source card needs a source, a data chart needs a
+                # sourced number on the beat.
+                if _g == "source_card" and not sourced:
+                    continue
+                if _g == "data_chart" and not (
+                        sourced and taste_pack.scene_numbers(scene)):
+                    continue
+                _rot.append(_g)
             if _rot:
                 scene["graphic_type"] = _rot[(i - 1) % len(_rot)]
+                if scene["graphic_type"] == "diagram":
+                    scene["diagram_kind"] = _diagram_kind(scene) or "wave"
         else:
             scene["graphic_type"] = scene.get("graphic_type") or "footage"
         max_words = int((profile.get("caption") or {}).get("max_words") or 6)
