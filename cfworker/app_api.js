@@ -511,7 +511,32 @@ async function appTalk(env, u, text, lang, voiceId) {
   // below can never call a dead job "still being made".
   if (isStatusQ) await rescueStuckJobs(env, u.n);
   const lastHist = isStatusQ ? (await histList(env, u.n, 1))[0] : null;
-  if (isStatusQ && (activeJob || busyNow || appjob || lastHist)) {
+  // v123: "Already icha kadha malli ndhuku topic, ichina topix ni
+  // finish cheyu first" — the user points at the topic/job already
+  // given in THIS chat. Never ask for a topic again: answer from
+  // the job record, and if that job is dead, restart the SAME
+  // topic from history.
+  const isContRef = /(already\s+icha|icha\s+kadha|ichina\s+topi|finish\s+cheyu|malli\s+ndhuku|topic\s+aduguthunnav|adhe\s+topic)/i.test(cleanText);
+  if (isContRef && !activeJob) {
+    const contHist = lastHist || (await histList(env, u.n, 1))[0] || null;
+    let contTopic = topicFromBrief((contHist && contHist.topic) || (appjob && appjob.brief) || "");
+    if (!contTopic) { for (const m of [...h].reverse()) { if (m && m.role === "user") { const tp = extractTopic(String(m.content || "")); if (tp) { contTopic = tp; break; } } } }
+    if (contTopic) {
+      const brief = `${contTopic} — long video (16:9), Julie voice-over, A to Z by Julie.`;
+      const cost = videoCost(lengthMins(cleanText, brief));
+      const tk = await tokSpend(env, u.n, cost);
+      let a2;
+      if (!tk.ok) a2 = tokMsg(lang, tk);
+      else {
+        const sc = await startCreate(env, u.n, brief, cleanText).catch(() => null);
+        if (sc) { await recordSpend(env, sc.job, u.n, tk, cost); await env.KV.put(`appjob:${u.n}`, JSON.stringify({ at: Date.now(), brief: brief.slice(0, 200), job: sc.job, num: sc.num, spec: { ...(await ledgerSpec(env, u.n)), ...parseJobSpec(brief) } }), { expirationTtl: 86400 * 2 }); a2 = lang === "en" ? `I remember your topic — ${contTopic}. The earlier job had stopped, so I've restarted the same topic now. I'll send it here when it's ready.` : `Nee topic gurthu undhi — ${contTopic}. Patha job aagipoyindhi, adhe topic ippudu malli start chesa. Ready ayyaka ikkade pampistha.`; }
+        else { await tokRefund(env, u.n, tk, cost); a2 = lang === "en" ? `I remember your topic — ${contTopic} — but the video machine didn't start just now. Your tokens were returned; say "finish cheyu" again in a few minutes.` : `Nee topic gurthu undhi — ${contTopic} — kaani video machine ippudu start avvaledu. Tokens venakki ichesa; konchem sepu tarvatha "finish cheyu" ani malli cheppu.`; }
+      }
+      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+      return { reply: a2, video_started: true, video_job: null, premium_required: false, brain: u.via || "shared" };
+    }
+  }
+  if ((isStatusQ || isContRef) && (activeJob || busyNow || appjob || lastHist)) {
     const a2 = await videoStatusReply(env, u.n, lang, activeJob, appjob, lastHist, cleanText);
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
@@ -2733,7 +2758,7 @@ function editHintRoute(text) {
 function replyLangFor(text, lang) {
   const t = String(text || "");
   if (/[\u0C00-\u0C7F]/.test(t)) return "te";
-  if (/\b(entha|ayindhi|ayyindhi|ayindha|ayyindha|cheyu|cheyyi|chesav|chesa|mathrame|matrame|motham|mottham|ikkade|undali|chupistham|chupinchadam|telguu|telugu|kuda|anni|inka|sare|avunu|ledhu|ledu)\b/i.test(t)) return "te";
+  if (/\b(entha|ayindhi|ayyindhi|ayindha|ayyindha|cheyu|cheyyi|chesav|chesa|mathrame|matrame|motham|mottham|ikkade|undali|chupistham|chupinchadam|telguu|telugu|kuda|anni|inka|sare|avunu|ledhu|ledu|icha|kadha|ndhuku|enduku|malli|cheyadam|ledha|topix|ichina|aduguthunnav|aagipoyindhi)\b/i.test(t)) return "te";
   if (/\b(the|what|how|when|please|make|create)\b/i.test(t) && !/\b(cheyu|cheyyi|lo|kuda|anni|inka|mathrame|matrame)\b/i.test(t)) return "en";
   return lang === "en" ? "en" : "te";
 }
@@ -2787,9 +2812,15 @@ async function activeVideoJob(env, n, appjobIn, busyIn) {
   const jr = parseRec(await env.KV.get(`job:${job}`));
   if (jr && jr.cancelled) return null;
   const st = (hist && hist.state) || "";
-  if (["done", "failed", "cancelled"].includes(st)) return null;
+  // v123: terminal = done/failed/cancelled/error only. Any other
+  // recorded state (editing/running/queued/working/rendering/…)
+  // means the job is still the user's live job even after the
+  // 20-min busy flag expires — the old allow-list orphaned real
+  // jobs whose state word was not in it, producing the false
+  // "No video is running" line on Ajju's phone.
+  if (["done", "failed", "cancelled", "error"].includes(st)) return null;
   if (!busy && !hist && !jr) return null;
-  if (!busy && hist && !["editing", "running", "queued"].includes(st)) return null;
+  if (jr && ["done", "failed", "cancelled", "error"].includes(String(jr.state || ""))) return null;
   const stored = (appjob && appjob.spec) || (hist && hist.spec) || (jr && jr.spec) || {};
   const spec = { ...parseJobSpec(((appjob && appjob.brief) || "") + " " + ((hist && hist.notes) || "")), ...stored };
   return { job, appjob, hist, jr, at: (appjob && appjob.at) || (hist && hist.at) || 0, spec };
@@ -2833,8 +2864,14 @@ async function videoStatusReply(env, n, lang, activeJob, appjob, lastHist, qText
     return a2;
   }
   const last = lastHist;
+  // v123: ANY job record on file is answered from that record —
+  // never the bare "no video running / tell me a topic" line while
+  // a job or topic exists in this chat's records.
+  const lastTopic = topicFromBrief((last && last.topic) || (appjob && appjob.brief) || "");
   if (last && last.state === "done") return en ? "Your last video is ready — it's in My videos (History), you can watch and download it there." : "Nee last video ready ayyindhi — My videos (History) lo undhi, akkada nunchi chusi download cheskovachu.";
-  if (last && last.state === "failed") return en ? "The last video didn't finish — it failed at the machine. Say the word and I'll start it again." : "Last video machine daggara fail ayyindhi. Cheppu, malli start chestha.";
+  if (last && ["failed", "error", "cancelled"].includes(String(last.state || ""))) return en ? `Your ${lastTopic || "last"} video didn't finish — the job stopped (state: ${last.state}). Say "finish cheyu" and I'll restart the same topic.` : `Nee ${lastTopic || "last"} video finish avvaledhu — job aagipoyindhi (state: ${last.state}). "Finish cheyu" ani cheppu, adhe topic malli start chestha.`;
+  if (last) return en ? `Your video job is on record${lastTopic ? ` — ${lastTopic}` : ""} (state: ${last.state || "working"}). I'll send it here when it's ready.` : `Nee video job record lo undhi${lastTopic ? ` — ${lastTopic}` : ""} (state: ${last.state || "working"}). Ready ayyaka ikkade pampistha.`;
+  if (appjob && appjob.job) return en ? `Your video job is on record${lastTopic ? ` — ${lastTopic}` : ""}. Its state hasn't updated in my records yet; I'll send it here when it's ready.` : `Nee video job record lo undhi${lastTopic ? ` — ${lastTopic}` : ""}. Record lo state inka update avvaledhu; ready ayyaka ikkade pampistha.`;
   return en ? "No video is running right now. Tell me a topic and I'll start one." : "Ippudu em video run avvatledhu. Topic cheppu, start chestha.";
 }
 // v117: the user points at a video already in this conversation —

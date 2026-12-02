@@ -795,3 +795,14 @@ body.kb-open .composer-wrap{bottom:calc(6px + var(--sab))}
 #s-chat .msgs{flex:1 1 auto;min-height:0;overflow-y:auto}
 #s-chat .msgs>*{flex:none}
 .brand-status{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;padding:0!important;border-radius:0!important}
+
+/* ================= v123 (2026-12-02): NO WHITE HEADER BLOCK ============
+   Ajju: "top lo options kindha ah white background remove cheyu" —
+   the opaque hero background (var(--bg)) painted a white block
+   under the top options row. The header row and hero are now
+   fully transparent: the floating circles and mascot sit directly
+   on the app background with no white strip behind/under them.
+   Layout unchanged (hero stays in-flow, #msgs stays the only
+   scroll area). Intentionally last in the file. */
+.appbar{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+#s-chat .chat-hero{background:transparent!important;box-shadow:none!important}

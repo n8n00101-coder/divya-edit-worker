@@ -243,5 +243,48 @@ const appjobOf = async (w) => JSON.parse((await w.kv.get(`appjob:${USER}`)) || "
   check("S9 banner not over header", /\.upd-banner\{[^}]*bottom:/.test(appCss), "");
 }
 
+// S10 — v123: busy flag expired + non-allow-list state word ("working")
+// must still answer from the job record in Telugu (Ajju 15:03 screenshot)
+async function seedState(w, state, { busy = false } = {}) {
+  const at = Date.now() - 35 * 60000;
+  if (busy) await w.kv.put(`busy:${USER}`, "1");
+  await w.kv.put(`histcount:${USER}`, "1");
+  await w.kv.put(`hist:${USER}:1`, JSON.stringify({ n: 1, state, topic: "Indian political scams documentary", job: "jobrun1", at, note: "voice rendering", has_result: false, notes: "Indian political scams documentary" }));
+  await w.kv.put(`appjob:${USER}`, JSON.stringify({ at, brief: "Indian political scams documentary, long video 1", job: "jobrun1", num: 1 }));
+  await w.kv.put("job:jobrun1", JSON.stringify({ mode: "create", to: USER }));
+  return at;
+}
+{
+  const w = makeWorld(); await seedState(w, "working");
+  const r = await post(w, "/api/chat", "Edit cheyadam ayindha ledha", "en");
+  check("S10 working-state job-aware", /tayaru avuthondi|record lo undhi/.test(r.reply || ""), (r.reply || "").slice(0, 240));
+  check("S10 no false no-video line", !/No video is running|em video run avvatledhu/.test(r.reply || ""), (r.reply || "").slice(0, 240));
+  check("S10 Telugu not English", !/Tell me a topic/.test(r.reply || ""), (r.reply || "").slice(0, 240));
+}
+// S11 — v123: dead job (state error) → honest stopped line, no topic ask
+{
+  const w = makeWorld(); await seedState(w, "error");
+  const r = await post(w, "/api/chat", "Edit cheyadam ayindha ledha", "en");
+  check("S11 honest stopped", /aagipoyindhi/.test(r.reply || ""), (r.reply || "").slice(0, 240));
+  check("S11 names topic", /Indian political scams/.test(r.reply || ""), (r.reply || "").slice(0, 240));
+  check("S11 no topic ask", !/Tell me a topic|Topic cheppu/.test(r.reply || ""), (r.reply || "").slice(0, 240));
+}
+// S12 — v123: "already icha… finish cheyu first" restarts the SAME topic
+{
+  const w = makeWorld(); await seedState(w, "failed");
+  const r = await post(w, "/api/chat", "Already icha kadha malli ndhuku topic ichina topix ni finish cheyu first", "en");
+  check("S12 remembers topic", /gurthu undhi/.test(r.reply || "") && /Indian political scams/.test(r.reply || ""), (r.reply || "").slice(0, 240));
+  check("S12 restarted same topic", /malli start chesa/.test(r.reply || ""), (r.reply || "").slice(0, 240));
+  const aj = await appjobOf(w);
+  check("S12 new job recorded", !!(aj && aj.job && aj.job !== "jobrun1"), JSON.stringify(aj).slice(0, 200));
+  check("S12 no topic ask", !/Tell me a topic|Topic cheppu/.test(r.reply || ""), (r.reply || "").slice(0, 240));
+}
+// S13 — v123 static: no white header block
+{
+  const appCss = readFileSync(new URL("../app/app.css", import.meta.url), "utf8");
+  check("S13 appbar transparent", /\.appbar\{background:transparent!important/.test(appCss), "");
+  check("S13 hero transparent", /#s-chat \.chat-hero\{background:transparent!important/.test(appCss), "");
+}
+
 console.log(`chatscreentest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
