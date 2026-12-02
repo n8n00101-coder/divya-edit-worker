@@ -292,11 +292,12 @@ def spoken_sentences(text):
             if s.strip()]
 
 
-def voice_chunks(sentences, max_chars=240, max_sents=3):
-    """Group sentences into engine batches: checkpoints stay
-    small enough to survive a killed run, batches large
-    enough to amortize model loads (per-sentence batches
-    made a 33-sentence script take hours, run 14)."""
+def voice_chunks(sentences, max_chars=240, max_sents=1):
+    """Group sentences into engine batches. One sentence
+    per batch: a hard sentence whose takes all fail gates
+    must not poison its neighbours' batch (run 22 chunk 1
+    failed repeatedly), and each finished sentence is a
+    checkpoint that survives killed runs."""
     chunks = []
     cur = []
     size = 0

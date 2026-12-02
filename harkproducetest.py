@@ -90,11 +90,9 @@ chk("voice coverage partial detected",
                       "eight nine ten",
                       [{"w": "one"}, {"w": "two"}]))
 chk("voice chunks group sentences",
-    hp.voice_chunks(["A one.", "B two.", "C three.", "D four.",
-                     "E five."]) ==
-    ["A one. B two. C three.", "D four. E five."],
-    hp.voice_chunks(["A one.", "B two.", "C three.", "D four.",
-                     "E five."]))
+    hp.voice_chunks(["A one.", "B two.", "C three."]) ==
+    ["A one.", "B two.", "C three."],
+    hp.voice_chunks(["A one.", "B two.", "C three."]))
 
 # Divi retry: a stochastic engine failure is retried once
 import tempfile
