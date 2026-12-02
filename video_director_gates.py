@@ -16,7 +16,7 @@ CRITICAL_RULES = {
     "TASTE-SOURCE", "TASTE-SOURCE-CARD", "TASTE-LABEL", "TASTE-GRAPHIC",
     "TASTE-BANNED-VISUAL", "TASTE-HOOK", "TASTE-QUERY", "TASTE-CAPTION",
     "TASTE-VARIETY", "TASTE-FOOTAGE", "TASTE-AUDIO", "TASTE-FRAME",
-    "TASTE-DURATION",
+    "TASTE-DURATION", "TASTE-STYLE",
     "BRAIN-HOOK", "BRAIN-RESTATEMENT", "BRAIN-CLAIM", "CRITIC-HOOK",
     "FG-SHARE", "FG-FACT", "FG-TEASE", "VHIST", "MQ-LRA", "MQ-SILENCE",
     "MQ-BLACK", "MQ-FREEZE", "MQ-BLANK", "MQ-REPEAT", "MQ-AVSYNC",
@@ -37,7 +37,11 @@ def build_record(plan, profile=None, brief=""):
     brain_quality.enrich_visuals(scenes, profile)
     topic = str((plan or {}).get("topic") or (plan or {}).get("title") or brief or "the topic")[:120]
     vision = (
-        f"{profile['channel']} film about {topic}: every beat shows its line; "
+        f"{profile['channel']} film about {topic}"
+        + (f" in the {profile['style_name']} style "
+           f"({profile.get('visual_rules') or ''})"
+           if profile.get("style_name") else "")
+        + ": every beat shows its line; "
         "sourced facts carry source cards; captions stay readable; "
         "delivery only after checks pass."
     )[:300]
