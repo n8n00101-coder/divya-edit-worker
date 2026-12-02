@@ -364,7 +364,8 @@ def _divi_engine(text, lang, out_wav, engine_dir, divi):
         if os.path.isfile(out_wav):
             os.remove(out_wav)
     tail = (r.stderr or r.stdout or "")[-300:] if r else ""
-    return False, {"error": "Divi engine failed: " +
+    return False, {"error": "Divi engine failed on sentence "
+                            f"{str(text)[:80]!r}: " +
                             tail.strip()[-200:]}
 
 
