@@ -539,6 +539,17 @@ def _compliance_replan(plan, profile):
             fixes.append(_replan_beat_footage(
                 plan, scene,
                 f"widget '{kind}' over budget {budget}"))
+    # R1: a clock/watch visual on a line that is not about time is
+    # a defect, not a style choice — demote it to footage of the
+    # line's own subject (business retry 46892893505 blocked here).
+    for scene in scenes:
+        if compliance.widget_kind(scene) in ("clock", "watch"):
+            _lw = set(re.findall(
+                r"[a-z]+", str(scene.get("vo") or "").lower()))
+            if not (_lw & compliance.TIME_WORDS):
+                fixes.append(_replan_beat_footage(
+                    plan, scene,
+                    "clock visual on a non-time line (R1)"))
     # Wave 4: R1 timing repeats re-plan pre-render too — a kind
     # repeating within 60 s of planned time demotes the later
     # beat to footage, not just kinds used more than 3 times
