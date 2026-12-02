@@ -809,6 +809,28 @@ _f37j = [c for c in taste_pack.profile_checks(_plan37j, _pb37)
          if c["rule"] == "TASTE-STYLE" and c["status"] == "FAIL"]
 check("T37j business style passes with map+diagram visuals",
       not _f37j, f"fails={len(_f37j)}")
+_sc37k = [{"vo": f"pattern line {i} about starting again",
+           "label": f"Beat {i}"} for i in range(1, 10)]
+_pe37 = taste_pack.PROFILES["doc_style_emotional_beats"]
+_bq37.enrich_visuals(_sc37k, _pe37)
+_bq37.enrich_visuals(_sc37k, _pe37)
+check("T37k second enrich pass keeps one diagram",
+      sum(1 for s in _sc37k if s.get("graphic_type") == "diagram") <= 1)
+_sc37l = [{"vo": f"study line {i} about focus sessions",
+           "label": f"Beat {i}"} for i in range(1, 5)]
+_bq37.enrich_visuals(_sc37l,
+                     taste_pack.PROFILES["doc_style_bright_education"])
+check("T37l 4-beat plan reaches 3 distinct visual kinds",
+      len({s.get("graphic_type") for s in _sc37l}) >= 3,
+      f"kinds={sorted({s.get('graphic_type') for s in _sc37l})}")
+_sc37m = [{"vo": "a dull room waits", "label": "Room",
+           "visual": "title"},
+          {"vo": "the bright desk appears", "label": "Desk"}]
+_bq37.enrich_visuals(_sc37m,
+                     taste_pack.PROFILES["doc_style_before_after"])
+check("T37m first-beat title visual cleared",
+      _sc37m[0].get("graphic_type") == "footage" and
+      not _sc37m[0].get("visual"))
 
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 if FAIL:

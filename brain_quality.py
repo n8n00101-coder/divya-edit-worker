@@ -126,6 +126,18 @@ def enrich_visuals(scenes, profile=None):
     profile = profile or taste_pack.PROFILES["wtu_long_sheet"]
     _widget_counts = {}
     _widget_kinds = ("source_card", "data_chart", "diagram", "map_card")
+    # Normalize pre-existing directed widgets (a second enrich pass
+    # after repair must not end with two diagrams: the first pass's
+    # diagram sits later in scene order than a rotation candidate,
+    # so counting only assignments made in this pass misses it).
+    for _s in scenes or []:
+        _gt = str(_s.get("graphic_type") or "").strip().lower()
+        if _gt in _widget_kinds:
+            if _widget_counts.get(_gt, 0) >= 1:
+                _s["graphic_type"] = "footage"
+                _s.pop("diagram_kind", None)
+            else:
+                _widget_counts[_gt] = 1
     for i, scene in enumerate(scenes or []):
         no = int(scene.get("no") or i + 1)
         scene["no"] = no
@@ -144,6 +156,12 @@ def enrich_visuals(scenes, profile=None):
             # facts earn their card on later beats.
             scene["graphic_type"] = "footage"
             scene.pop("diagram_kind", None)
+            _vis0 = str(scene.get("visual") or "").strip().lower()
+            if _vis0 in ("title", "stamp", "card", "stamp_cta",
+                         "quote_card") or _vis0 in (
+                    profile.get("banned_first_beat") or ()):
+                scene["visual"] = ""
+                scene.pop("lib_visual", None)
         elif scene.get("graphic_locked"):
             # A variety repair demoted this beat to footage; the
             # visual pass must not re-assign the graphic it removed.
@@ -180,7 +198,16 @@ def enrich_visuals(scenes, profile=None):
                     continue
                 _rot.append(_g)
             if _rot:
-                scene["graphic_type"] = _rot[(i - 1) % len(_rot)]
+                # Distinct-first: a short plan must reach the
+                # style's distinct-visual floor before repeating
+                # kinds (a 4-beat plan repeating footage failed
+                # TASTE-STYLE with only 2 kinds).
+                _used = {str(s.get("graphic_type") or "footage")
+                         for s in (scenes or [])[:i]}
+                _fresh = [g for g in _rot if g not in _used]
+                scene["graphic_type"] = (
+                    _fresh[0] if _fresh
+                    else _rot[(i - 1) % len(_rot)])
                 if scene["graphic_type"] == "diagram":
                     scene["diagram_kind"] = _diagram_kind(scene) or "wave"
         else:
