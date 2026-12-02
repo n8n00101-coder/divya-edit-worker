@@ -1975,7 +1975,7 @@ async function appTalk(env, u, text, lang, voiceId) {
   // appAssist path — never let the free-form brain answer them, or it invents
   // "opened/sent" claims with no action behind them (bubble "Youtube opened." bug).
   const ai = ruleIntent(text);
-  if (ai && ["open", "play", "call", "whatsapp", "reminder"].includes(ai.intent) && !/\b(video\s*\d|watch\s+video|upload\s+video|video\s+upload)\b/i.test(text)) {
+  if (ai && ["open", "play", "call", "whatsapp", "reminder", "phone"].includes(ai.intent) && !/\b(video\s*\d|watch\s+video|upload\s+video|video\s+upload)\b/i.test(text)) {
     const r = await appAssist(env, u, { text, tz: "Asia/Kolkata" }, lang);
     h.push({ role: "assistant", content: r.reply }); await remember(env, u.n, h);
     return { reply: r.reply, action: r.action, intent: r.intent, video_started: false, premium_required: !!r.premium_required, brain: u.via || "shared" };
@@ -6329,8 +6329,16 @@ function ruleIntent(text) {
   if ((m = t.match(/^(?:whats\s?app|wa|వాట్సాప్)\s+(?:to\s+)?(\+?[\d\s-]{7,}|\S+)\s+(?:that\s+|saying\s+)?(.+)$/i))) return { intent: "whatsapp", name: m[1].trim(), message: m[2].trim() };
   if ((m = t.match(/^(?:send\s+)?(?:a\s+)?(?:whats\s?app|message|msg|text)\s+(?:to\s+)(\S+)\s+(?:that\s+|saying\s+)?(.+)$/i))) return { intent: "whatsapp", name: m[1].trim(), message: m[2].trim() };
   if ((m = t.match(/(?:play|open|choodu|chudu|petu|pettu|veyyi|veyi)\s+(?:the\s+)?latest\s+video\s+(?:of|from)\s+(.+)/i)) || (m = t.match(/^(.+?)\s+(?:channel\s+)?(?:latest|kotha)\s+video\s*(?:play|open)?\s*(?:cheyyi|chey|cheyu|petu|pettu|veyyi)?$/i))) return { intent: "playLatest", target: m[1].trim() };
+  // v124 phone control (shell accessibility): tap/type/scroll/back/home/screen.
+  if (/^(?:back|venakki|venakku)(?:\s+(?:vellu|cheyu|cheyyi|po))?$/i.test(t) || /^back\s+(?:cheyu|cheyyi|vellu)$/i.test(t)) return { intent: "phone", op: "back" };
+  if (/^(?:home(?:\s+ki)?|intiki)(?:\s+(?:vellu|cheyu|cheyyi|po))?$/i.test(t)) return { intent: "phone", op: "home" };
+  if (/(?:paiki|up)\s*scroll|scroll\s*(?:paiki|up)/i.test(t)) return { intent: "phone", op: "scroll_up" };
+  if (/(?:kindhaki|kindaki|down)\s*scroll|scroll\s*(?:cheyu|cheyyi|down|kindhaki|kindaki)/i.test(t) || /^scroll$/i.test(t)) return { intent: "phone", op: "scroll_down" };
+  if (/(?:screen\s*lo\s*em\s*undi|ae\s*app\s*lo\s*unna|ippudu\s*em\s*kanipisthundi|screen\s*chudu|screen\s*cheppu)/i.test(t)) return { intent: "phone", op: "screen" };
+  if ((m = t.match(/^(?:tap|click|nokku)\s+(.+)$/i)) || (m = t.match(/^(.+?)\s+(?:nokku|click\s*cheyu|tap\s*cheyu)$/i))) return { intent: "phone", op: "tap_text", target: m[1].trim() };
+  if ((m = t.match(/^(?:type|rayi|raayi)\s+(.+)$/i)) || (m = t.match(/^(.+?)\s+(?:type\s*cheyu|rayi|raayi)$/i))) return { intent: "phone", op: "type", target: m[1].trim() };
   if ((m = t.match(/^(?:please\s+)?play\s+(?:the\s+)?(.+?)(?:\s+(?:song|songs|music|video))?(?:\s+on youtube)?$/i)) || (m = t.match(/^(.+?)\s+(?:song|pata|paata|పాట)\s*(?:play|petu|pettu|vinipinchu|ప్లే)\s*(?:cheyyi|chey|చేయి)?$/i))) return { intent: "play", target: m[1].trim() };
-  if ((m = t.match(/^(?:open|launch|ఓపెన్ చేయి|ఓపెన్)\s+(.+)$/i)) || (m = t.match(/^(.+?)\s+(?:open|ఓపెన్)\s*(?:cheyyi|chey|చేయి)?$/i))) return { intent: "open", target: m[1].trim() };
+  if ((m = t.match(/^(?:open|launch|ఓపెన్ చేయి|ఓపెన్)\s+(.+)$/i)) || (m = t.match(/^(.+?)\s+(?:open|ఓపెన్)\s*(?:cheyyi|chey|cheyu|చేయి)?$/i))) return { intent: "open", target: m[1].trim() };
   if ((m = t.match(/^remind me (?:in|after)\s+(\d+)\s*(min|minute|minutes|mins|hour|hours|hr|hrs)\s+(?:to\s+)?(.+)$/i))) return { intent: "reminder", minutes: +m[1] * (/^h/i.test(m[2]) ? 60 : 1), message: m[3] };
   if ((m = t.match(/^remind me (?:to\s+)?(.+?)\s+in\s+(\d+)\s*(min|minute|minutes|mins|hour|hours|hr|hrs)$/i))) return { intent: "reminder", minutes: +m[2] * (/^h/i.test(m[3]) ? 60 : 1), message: m[1] };
   if ((m = t.match(/^remind me (?:at|by)\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\s+(?:to\s+)?(.+)$/i))) return { intent: "reminder", at: m[1], message: m[2] };
@@ -6368,6 +6376,27 @@ async function ytTokenShared(env, n) {
     return null;
   }
   return t;
+}
+// v124 (bubble/YT fix): resolve a play query to a REAL watchable video id so
+// "play X" opens the video itself, not a search page that never plays.
+// Route 1: YouTube Data API search with the shared token. Route 2: the
+// public results page HTML (first videoId). Returns "" when neither works —
+// the caller then falls back to the honest search link.
+async function ytFirstVideoId(env, n, q) {
+  try {
+    const t = await ytTokenShared(env, n).catch(() => null);
+    if (t && t.access_token) {
+      const s = await (await fetch("https://www.googleapis.com/youtube/v3/search?part=id&type=video&maxResults=1&q=" + encodeURIComponent(q), { headers: { Authorization: "Bearer " + t.access_token } })).json().catch(() => ({}));
+      const vid = s.items && s.items[0] && s.items[0].id && s.items[0].id.videoId;
+      if (vid) return vid;
+    }
+  } catch {}
+  try {
+    const html = await (await fetch("https://www.youtube.com/results?search_query=" + encodeURIComponent(q), { headers: { "user-agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36", "accept-language": "en-IN,en;q=0.9" } })).text();
+    const m = html.match(/"videoId":"([A-Za-z0-9_-]{11})"/);
+    if (m) return m[1];
+  } catch {}
+  return "";
 }
 async function waSendText(env, to, text) {
   // v88 (H5, ROUTE A): one text message from Julie's OWN connected
@@ -6520,8 +6549,25 @@ async function appAssist(env, u, body, lang) {
     case "play": {
       const q = String(it.target || "").slice(0, 120);
       const ytSearch = "https://www.youtube.com/results?search_query=" + encodeURIComponent(q);
+      // v124: open the VIDEO, not the search page — a search page never
+      // plays anything (Ajju: "youtube open chesthundhi kaani video play
+      // cheytledhu"). Only claim playing when a watch URL was resolved.
+      const vid = await ytFirstVideoId(env, u.n, q).catch(() => "");
+      if (vid) {
+        const url = "https://www.youtube.com/watch?v=" + vid;
+        if (wa) return done(en ? `Playing ${q} on YouTube — tap the link if it doesn't open.\n${url}` : `${q} YouTube lo play chestunna — open avvakapothe link nokku.\n${url}`, { type: "play", query: q, url, videoId: vid });
+        return done(en ? `Playing ${q} on YouTube.` : `${q} YouTube lo play chestunna.`, { type: "play", query: q, url, videoId: vid });
+      }
       if (wa) return done(en ? `YouTube search for ${q}: tap the link.\n${ytSearch}` : `${q} kosam YouTube search link: ${ytSearch}\nLink nokku, first result play cheyyi.`, { type: "play", query: q, url: ytSearch });
       return done(en ? `Opening YouTube for ${q}. Autoplay depends on YouTube; if it doesn't start, tap the first result.` : `${q} kosam YouTube open chestunna. Auto play YouTube meeda depend avuthundi; start avvakapothe first result nokku.`, { type: "play", query: q, url: ytSearch });
+    }
+    case "phone": {
+      // v124: the shell's accessibility service performs it; the app
+      // reports the REAL result — this reply only says it is being done.
+      const op = String(it.op || "");
+      const txt = String(it.target || "").slice(0, 200);
+      if (wa) return done(en ? "Phone control works from the Julie app on your phone, not from WhatsApp." : "Phone control Julie app lone pani chesthundi, WhatsApp nunchi kadhu.", { type: "phone", op, text: txt });
+      return done(en ? "Doing it on your phone…" : "Phone lo chesthunna…", { type: "phone", op, text: txt });
     }
     case "reminder": {
       const at = it.minutes ? Date.now() + Math.min(+it.minutes, 10080) * 60000 : atToMs(it.at, tz);
