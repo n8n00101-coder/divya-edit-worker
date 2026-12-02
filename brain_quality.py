@@ -124,6 +124,8 @@ def _diagram_kind(scene):
 
 def enrich_visuals(scenes, profile=None):
     profile = profile or taste_pack.PROFILES["wtu_long_sheet"]
+    _widget_counts = {}
+    _widget_kinds = ("source_card", "data_chart", "diagram", "map_card")
     for i, scene in enumerate(scenes or []):
         no = int(scene.get("no") or i + 1)
         scene["no"] = no
@@ -148,7 +150,8 @@ def enrich_visuals(scenes, profile=None):
             scene["graphic_type"] = scene.get("graphic_type") or "footage"
         elif need_source and sourced:
             scene["graphic_type"] = "source_card"
-        elif _diagram_kind(scene) in (profile.get("diagram_kinds") or ()):
+        elif (_diagram_kind(scene) in (profile.get("diagram_kinds") or ())
+              and _widget_counts.get("diagram", 0) == 0):
             scene["graphic_type"] = "diagram"
             scene["diagram_kind"] = _diagram_kind(scene)
         elif taste_pack.scene_numbers(scene) and sourced:
@@ -169,6 +172,12 @@ def enrich_visuals(scenes, profile=None):
                 if _g == "data_chart" and not (
                         sourced and taste_pack.scene_numbers(scene)):
                     continue
+                # One directed widget of each kind per film: the
+                # compliance widget budget (PART3) allows one
+                # diagram/chart/card in a short film, and a second
+                # assignment blocks delivery at the critic.
+                if _g in _widget_kinds and _widget_counts.get(_g, 0) >= 1:
+                    continue
                 _rot.append(_g)
             if _rot:
                 scene["graphic_type"] = _rot[(i - 1) % len(_rot)]
@@ -176,6 +185,9 @@ def enrich_visuals(scenes, profile=None):
                     scene["diagram_kind"] = _diagram_kind(scene) or "wave"
         else:
             scene["graphic_type"] = scene.get("graphic_type") or "footage"
+        if scene.get("graphic_type") in _widget_kinds:
+            _widget_counts[scene["graphic_type"]] = (
+                _widget_counts.get(scene["graphic_type"], 0) + 1)
         max_words = int((profile.get("caption") or {}).get("max_words") or 6)
         scene["acceptance"] = (
             f"frame shows: {promise[:120]}; footage fills frame; "
