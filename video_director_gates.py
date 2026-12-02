@@ -354,8 +354,13 @@ def footage_share_block(plan, profile=None):
         return None
     target = float((profile or {}).get("footage_share_min")
                    or (profile or {}).get("footage_min_share") or 0.70)
-    # FG-SHARE's delivery floor is 0.70; the profile may ask more.
-    target = max(0.70, min(target, 0.95))
+    # The profile floor governs: code-drawn styles (vector science,
+    # 3D motion) legitimately carry fewer footage beats than the
+    # documentary 0.70 default, and forcing 0.70 made them
+    # unproducible (vector Julie-run blocked at 40% vs its 0.30
+    # floor). The anti_boring FG-SHARE audit already honors the
+    # profile floor; this pre-render block now matches it.
+    target = max(0.0, min(target, 0.95))
     have = sum(1 for s in scenes if s.get("has_footage"))
     share = have / len(scenes)
     if share >= target:
