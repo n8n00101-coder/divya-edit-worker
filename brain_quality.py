@@ -153,6 +153,14 @@ def enrich_visuals(scenes, profile=None):
             scene["diagram_kind"] = _diagram_kind(scene)
         elif taste_pack.scene_numbers(scene) and sourced:
             scene["graphic_type"] = "data_chart"
+        elif (profile.get("style_visual_rotation") and i > 0 and
+              (scene.get("graphic_type") or "footage") == "footage"):
+            # Doc-style families: rotate the style's visual kinds so
+            # the film actually carries its style (TASTE-STYLE gate).
+            _rot = [g for g in profile["style_visual_rotation"]
+                    if g in (profile.get("graphics_whitelist") or ())]
+            if _rot:
+                scene["graphic_type"] = _rot[(i - 1) % len(_rot)]
         else:
             scene["graphic_type"] = scene.get("graphic_type") or "footage"
         max_words = int((profile.get("caption") or {}).get("max_words") or 6)
