@@ -840,6 +840,14 @@ _bq37.compliance_replan(
     _plan37n, taste_pack.PROFILES["doc_style_business_cinematic"])
 check("T37n clock visual on non-time line demoted",
       _plan37n["scenes"][1].get("graphic_type") == "footage")
+_plan37o = {"scenes": [{"has_footage": i < 6} for i in range(15)]}
+check("T37o FG-SHARE block honors code-drawn profile floor",
+      _vdg37.footage_share_block(
+          _plan37o,
+          taste_pack.PROFILES["doc_style_vector_science"]) is None and
+      _vdg37.footage_share_block(
+          _plan37o,
+          taste_pack.PROFILES["doc_style_explainer_maps"]) is not None)
 
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 if FAIL:
