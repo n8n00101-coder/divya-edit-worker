@@ -997,6 +997,22 @@ async function handle(env, m) {
     // invented a "cloud-code platform" and a Setup grant path for it
     // (no such path exists). Same sheet, same words, both surfaces.
     if (isSelfKnowledgeQuestion(text)) { const a2 = selfKnowledgeReply(text, teMixText(text) ? "te" : "en"); const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
+    // v121: an image order on WhatsApp makes a real image and sends
+    // it as an image (waSendImage) — one reply, the picture itself.
+    // A failed generation or a failed send is one honest text line.
+    { const igPrompt = imageGenIntent(text);
+      if (igPrompt !== null) {
+        const hh = await history(env, user);
+        if (!igPrompt) { const a2 = "Em image cheyali? Subject cheppu, chestha."; hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
+        const tk = await tokSpend(env, user, TOK.COST.image);
+        if (!tk.ok) { const a2 = tokMsg("te", tk); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
+        const gen = await generateImage(env, igPrompt);
+        if (!gen.ok) { await tokRefund(env, user, tk, TOK.COST.image); const a2 = imageGenFailLine("te"); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
+        const sent = await waSendImage(env, user, gen.b64, `Nee image ready — ${igPrompt}.`);
+        hh.push({ role: "user", content: text }, { role: "assistant", content: sent.ok ? `[image] ${igPrompt}` : imageGenFailLine("te") }); await remember(env, user, hh);
+        if (sent.ok) return sent;
+        return say(env, user, imageGenFailLine("te"));
+      } }
     // v111: a BROWSER PROCESS ask ("browser status", "process
     // chupu", "em chesthundhi", "screenshot pampu") goes to the
     // process view — the running job's step + its latest streamed
@@ -1716,6 +1732,23 @@ async function appTalk(env, u, text, lang, voiceId) {
   // starting something new. Non-answers return null and flow on.
   const awReply = await setupAwaitingReply(env, u, cleanText || text, lang).catch(() => null);
   if (awReply) { h.push({ role: "assistant", content: awReply }); await remember(env, u.n, h); return { reply: awReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+  // v121: an image order makes a real image here — never the brain
+  // (which would claim one) and never the video path.
+  const igPrompt = imageGenIntent(cleanText);
+  if (igPrompt !== null) {
+    if (!igPrompt) {
+      const a2 = lang === "en" ? "What should the image show? Tell me the subject and I'll make it." : "Em image cheyali? Subject cheppu, chestha.";
+      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+      return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
+    }
+    const tk = await tokSpend(env, u.n, TOK.COST.image);
+    if (!tk.ok) { const a2 = tokMsg(lang, tk); h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    const gen = await generateImage(env, igPrompt);
+    if (!gen.ok) { await tokRefund(env, u.n, tk, TOK.COST.image); const a2 = imageGenFailLine(lang); h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    const a2 = lang === "en" ? `Here's your image — ${igPrompt}.` : `Nee image ready — ${igPrompt}.`;
+    h.push({ role: "assistant", content: `[image] ${igPrompt}` }); await remember(env, u.n, h);
+    return { reply: a2, image: `data:${gen.mime};base64,${gen.b64}`, image_model: gen.model, video_started: false, premium_required: false, brain: u.via || "shared" };
+  }
   // v68: durable user facts — name, always-voice, always-language and
   // explicit "gurthu pettuko / remember ..." notes are saved to umem:
   // and injected into EVERY future conversation (memContext), not just
@@ -5442,6 +5475,47 @@ function busyWallGuard(reply, lang) {
 function antiRepeatLine(text, lang) {
   if (/^(hi+|hello|hey|helo|hai)\b/i.test(String(text || "").trim())) return lang === "en" ? "Hi again — tell me what to make and I'll start." : "Malli hi — em cheyalo cheppu, start chestha.";
   return lang === "en" ? "Same as I just said above — tell me if you want me to go ahead." : "Paine cheppina answer ye — proceed avvala ante cheppu.";
+}
+// v121 (Ajju 2026-12-02): AI IMAGE GENERATION — Julie could read
+// images (Workers AI vision) but never make one. A clear image
+// order ("oka image cheyu", "draw a cat", "photo generate cheyu")
+// routes structurally to Workers AI Flux here; questions ABOUT an
+// image, video orders and screenshot/process asks keep their old
+// routes. An image is claimed only when real image bytes came
+// back; failure is said plainly and the token spend is refunded.
+function imageGenIntent(text) {
+  const t = String(text || "").trim();
+  if (!t) return null;
+  if (/\b(video|videos|reel|reels|short|shorts|videps)\b|వీడియో|రీల్/i.test(t)) return null; // video orders keep the video path
+  if (/(screenshot|screen\s*shot|process|browser)/i.test(t)) return null; // screen/process asks keep theirs
+  const noun = /\b(image|images|photo|photos|picture|pictures|pic|pics|drawing|drawings|artwork|poster|wallpaper)\b|bommalu|bomma|ఇమేజ్|ఫోటో/i.test(t);
+  const verb = /\b(draw|generate|create|make|paint|design|sketch)\b|cheyu|cheyyi|cheyandi|cheyyandi|chesi\s*ivvu|ivvu|pampu|kavali/i.test(t);
+  if (noun && !verb) return null; // asking about an image, not ordering one
+  if (!((noun && verb) || /\b(draw|paint|sketch)\b/i.test(t))) return null;
+  return t
+    .replace(/\b(please|plz|pls)\b/gi, " ")
+    .replace(/\b(generate|create|make|draw|paint|design|sketch)\b/gi, " ")
+    .replace(/\b(image|images|photo|photos|picture|pictures|pic|pics|drawing|drawings|artwork|poster|wallpaper)\b/gi, " ")
+    .replace(/bommalu|bomma/gi, " ")
+    .replace(/\b(cheyu|cheyyi|cheyandi|cheyyandi|chesi|ivvu|pampu|kavali|naaku|naku|oka|okati|an|a|the|one|of|for me|me)\b/gi, " ")
+    .replace(/\s+/g, " ").trim().replace(/^[:\-,. ]+|[:\-,. ]+$/g, "");
+}
+async function generateImage(env, prompt) {
+  if (!env.AI) return { ok: false, error: "ai binding missing" };
+  try {
+    const r = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt: String(prompt).slice(0, 2048), steps: 4 });
+    const b64 = r && typeof r.image === "string" ? r.image : "";
+    if (!b64 || b64.length < 1000) return { ok: false, error: "no image returned" };
+    let head = "";
+    try { head = atob(b64.slice(0, 16)); } catch { return { ok: false, error: "bad image data" }; }
+    const isJpeg = head.charCodeAt(0) === 0xff && head.charCodeAt(1) === 0xd8;
+    const isPng = head.charCodeAt(0) === 0x89 && head.charCodeAt(1) === 0x50;
+    if (!isJpeg && !isPng) return { ok: false, error: "bad image data" };
+    return { ok: true, b64, mime: isPng ? "image/png" : "image/jpeg", model: "@cf/black-forest-labs/flux-1-schnell" };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 160) }; }
+}
+function imageGenFailLine(lang) {
+  return lang === "en" ? "I couldn't make that image this time — the image machine didn't return a picture. Your tokens were returned; try again in a bit." : "Ee image ippudu cheyalekapoya — image machine nunchi picture raledhu. Nee tokens venakki ichesa; konchem aagi malli try cheyyi.";
 }
 // v51 (F3): edit-intent trigger, Romanized-Telugu + typo tolerant
 // ("Short videps okati edits chesi ivvu" routes like English "edit a
