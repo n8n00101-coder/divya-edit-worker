@@ -319,6 +319,14 @@ check("T17 resume-safety misread fail rejected, run recovers",
               for e in entries),
       f"status={status} out={out[:140]}")
 
+# ------------------------------------------------------------ T18
+_hint = agent_loop._voice_reword_hint([
+    {"action": "divi_voice",
+     "result": "FAILED: Divi engine failed on sentence "
+               "'What does loneliness teach us?'"}])
+check("T18 voice failure yields reword hint",
+      bool(_hint) and "reword" in _hint, str(_hint))
+
 print()
 print(f"{len(PASS)} passed, {len(FAIL)} failed")
 if FAIL:

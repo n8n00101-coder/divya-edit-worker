@@ -760,6 +760,25 @@ def _normalize(res):
     return True, str(res)
 
 
+def _voice_reword_hint(history):
+    """After a divi_voice failure naming a sentence, the
+    next move is rewording that sentence — not calling
+    divi_voice again unchanged (supervised run 23)."""
+    for h in reversed(history or []):
+        if str(h.get("action") or "") != "divi_voice":
+            continue
+        result = str(h.get("result") or "")
+        if result.startswith("FAILED:") and \
+                "failed on sentence" in result:
+            return ("divi_voice FAILED on a named sentence: "
+                    "reword that one sentence in the script "
+                    "file with edit_file, run script_check, "
+                    "then call divi_voice again. Do not call "
+                    "divi_voice unchanged.")
+        return None
+    return None
+
+
 def _selected_from_result(result, tools):
     """Tools named in a tool_select result (full, untruncated
     result text — the recorded copy is capped)."""
@@ -1231,6 +1250,12 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
     def _loop_observation():
         if not director:
             return observation
+        reword = _voice_reword_hint(history)
+        if reword:
+            parts = [reword]
+            if observation:
+                parts.append(str(observation))
+            return " ".join(parts)
         nxt = _next_step()
         parts = []
         if not _director_plan(job):
