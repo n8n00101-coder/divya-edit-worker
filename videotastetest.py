@@ -789,6 +789,26 @@ _bq37.enrich_visuals(_sc37h,
                      taste_pack.PROFILES["doc_style_premium_brand"])
 check("T37h premium style reaches 3 visual kinds without numbers",
       len({s.get("graphic_type") for s in _sc37h}) >= 3)
+_sc37i = [{"vo": f"pattern line {i} about starting again",
+           "label": f"Beat {i}"} for i in range(1, 10)]
+_bq37.enrich_visuals(_sc37i,
+                     taste_pack.PROFILES["doc_style_emotional_beats"])
+check("T37i diagram assigned at most once (widget budget)",
+      sum(1 for s in _sc37i if s.get("graphic_type") == "diagram") <= 1)
+_pb37 = taste_pack.PROFILES["doc_style_business_cinematic"]
+_plan37j = {"scenes": [
+    {"vo": "one small store opened its doors", "label": "Store",
+     "graphic_type": "footage"},
+    {"vo": "the map of new stores kept growing", "label": "Map",
+     "graphic_type": "map_card"},
+    {"vo": "the pattern of growth repeated", "label": "Pattern",
+     "graphic_type": "diagram"},
+    {"vo": "the warehouse filled with boxes", "label": "Warehouse",
+     "graphic_type": "footage"}]}
+_f37j = [c for c in taste_pack.profile_checks(_plan37j, _pb37)
+         if c["rule"] == "TASTE-STYLE" and c["status"] == "FAIL"]
+check("T37j business style passes with map+diagram visuals",
+      not _f37j, f"fails={len(_f37j)}")
 
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 if FAIL:
