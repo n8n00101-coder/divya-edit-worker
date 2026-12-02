@@ -39,7 +39,7 @@ class KVStub {
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url);
   if (u.includes("api.groq.com") && u.includes("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b", active: true }] });
-  if (u.includes("api.groq.com") && u.includes("/chat/completions")) return Response.json({ choices: [{ message: { content: "Sare." } }] });
+  if (u.includes("api.groq.com") && u.includes("/chat/completions")) { const b = String(opts.body || ""); if (b.includes("Indian political scams documentary video cheyu")) return Response.json({ choices: [{ message: { content: "Sare, start chesa.\n[[CREATE: Indian political scams documentary, long video 1]]" } }] }); return Response.json({ choices: [{ message: { content: "Sare." } }] }); }
   if (u.includes("api.github.com") && u.includes("/dispatches")) return new Response(null, { status: 204 });
   return new Response("stub-404", { status: 404 });
 };
@@ -50,11 +50,11 @@ function makeWorld() {
   return { kv, env };
 }
 async function drain(ctx) { const ps = ctx._p || []; for (let i = 0; i < 6; i++) { const b = ps.splice(0); if (!b.length) break; await Promise.all(b); } }
-async function post(world, path, text) {
+async function post(world, path, text, lang = "te") {
   const promises = [];
   const ctx = { waitUntil(p) { promises.push(Promise.resolve(p)); } }; ctx._p = promises;
   await world.kv.put("sess:" + TOK, USER);
-  const req = new Request("https://worker.test" + path, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + TOK }, body: JSON.stringify({ text, lang: "te" }) });
+  const req = new Request("https://worker.test" + path, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + TOK }, body: JSON.stringify({ text, lang }) });
   const res = await worker.fetch(req, world.env, ctx);
   await drain(ctx);
   return res.json().catch(() => ({}));
@@ -139,6 +139,108 @@ function check(name, cond, extra = "") {
   check("C8 tab A resolves", /Dorikindhi/.test(r1.reply || ""), (r1.reply || "").slice(0, 200));
   check("C8 tab B resolves", /Dorikindhi/.test(r2.reply || ""), (r2.reply || "").slice(0, 200));
   check("C8 neither re-asks attach", !EDIT_HINT.test((r1.reply || "") + (r2.reply || "")), "");
+}
+
+
+// ===== v122/v119: Ajju's 2026-12-02 screenshot replay + full-history =====
+async function seedRunning(w, { pct = 40 } = {}) {
+  const at = Date.now() - 5 * 60000;
+  await w.kv.put(`busy:${USER}`, "1");
+  await w.kv.put(`histcount:${USER}`, "1");
+  const hist = { n: 1, state: "editing", topic: "Indian political scams documentary", job: "jobrun1", at, note: "voice rendering", has_result: false, notes: "Indian political scams documentary, English voice-over, male voice" };
+  if (pct != null) hist.pct = pct;
+  await w.kv.put(`hist:${USER}:1`, JSON.stringify(hist));
+  await w.kv.put(`appjob:${USER}`, JSON.stringify({ at, brief: "Indian political scams documentary, English voice-over, male voice, long video 1", job: "jobrun1", num: 1 }));
+  await w.kv.put("job:jobrun1", JSON.stringify({ mode: "create", to: USER }));
+  return at;
+}
+const appjobOf = async (w) => JSON.parse((await w.kv.get(`appjob:${USER}`)) || "null");
+
+// S1 — "Entha ayindhi" (app lang=en): Telugu status from the record
+{
+  const w = makeWorld(); await seedRunning(w);
+  const r = await post(w, "/api/chat", "Entha ayindhi", "en");
+  check("S1 Telugu status", /tayaru avuthondi/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+  check("S1 stage from record", /voice rendering/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+  check("S1 elapsed from record", /5 min/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+  check("S1 not English canned", !/Your video is still/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+}
+// S2 — percent only from the record
+{
+  const w = makeWorld(); await seedRunning(w);
+  const r = await post(w, "/api/chat", "Entha percent complete chesav", "en");
+  check("S2 recorded percent", /40%/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+}
+// S3 — Divi correction via /api/assist: no editHint, honest note, spec recorded
+{
+  const w = makeWorld(); await seedRunning(w);
+  const r = await post(w, "/api/assist", "Divi tool tho Telugu voice over cheyu ee video ki");
+  check("S3 no editHint", !EDIT_HINT.test(r.reply || ""), (r.reply || "").slice(0, 200));
+  check("S3 honest note", /Note chesa/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+  check("S3 no false done", !/Done —/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+  const amend = JSON.parse((await w.kv.get("amend:jobrun1")) || "[]");
+  check("S3 amendment recorded", amend.some(a => /Divi/.test(a.text || "")), JSON.stringify(amend).slice(0, 200));
+  const aj = await appjobOf(w);
+  check("S3 spec Telugu+Divi", aj && aj.spec && aj.spec.voiceLang === "Telugu" && aj.spec.voiceTool === "Divi", JSON.stringify(aj && aj.spec));
+  const led = JSON.parse((await w.kv.get(`instr:${USER}`)) || "[]");
+  check("S3 ledgered verbatim", led.some(e => /Divi tool tho Telugu voice over cheyu/.test(e.t || "")), JSON.stringify(led).slice(0, 200));
+}
+// S4+S5 — correction chain: English words, Telugu voice; status reads corrected spec
+{
+  const w = makeWorld(); await seedRunning(w);
+  await post(w, "/api/assist", "Divi tool tho Telugu voice over cheyu ee video ki");
+  const r4 = await post(w, "/api/chat", "video lo words anni English lo ne chupistham, only voice over mathrame Telugu lo cheyu");
+  check("S4 no editHint", !EDIT_HINT.test(r4.reply || ""), (r4.reply || "").slice(0, 200));
+  check("S4 honest note", /Note chesa/.test(r4.reply || ""), (r4.reply || "").slice(0, 200));
+  const aj = await appjobOf(w);
+  check("S4 textLang English", aj && aj.spec && aj.spec.textLang === "English", JSON.stringify(aj && aj.spec));
+  check("S4 voiceLang stays Telugu", aj && aj.spec && aj.spec.voiceLang === "Telugu", JSON.stringify(aj && aj.spec));
+  const r5 = await post(w, "/api/chat", "Entha ayindhi", "en");
+  check("S5 corrected spec shown", /voice-over Telugu \(Divi tool\)/.test(r5.reply || "") && /screen words English/.test(r5.reply || ""), (r5.reply || "").slice(0, 240));
+  check("S5 stale spec gone", !/voice-over English/.test(r5.reply || ""), (r5.reply || "").slice(0, 240));
+}
+// S6 — no percent in record: honest, never invented
+{
+  const w = makeWorld(); await seedRunning(w, { pct: null });
+  const r = await post(w, "/api/chat", "Entha percent complete chesav", "en");
+  check("S6 honest no-percent", /percent inka ledu/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+  check("S6 no invented percent", !/\d+%/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+}
+// S7 — LONG HISTORY: an early correction, 60 turns ago, still shapes a new job
+{
+  const w = makeWorld();
+  const h = [{ role: "user", content: "voice over Telugu lo ne cheyu, words English lo chupistham" }, { role: "assistant", content: "Sare." }];
+  for (let i = 0; i < 29; i++) { h.push({ role: "user", content: `topic ${i} gurinchi cheppu` }); h.push({ role: "assistant", content: `Sare, topic ${i} note chesa.` }); }
+  await w.kv.put(`h:${USER}`, JSON.stringify(h));
+  const r = await post(w, "/api/chat", "Indian political scams documentary video cheyu long video 1");
+  const aj = await appjobOf(w);
+  check("S7 job started", !!(aj && aj.job), JSON.stringify(aj).slice(0, 200));
+  check("S7 early correction honored", aj && aj.spec && aj.spec.voiceLang === "Telugu" && aj.spec.textLang === "English", JSON.stringify(aj && aj.spec));
+  check("S7 start names topic", /Indian political scams/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+  const hAfter = JSON.parse((await w.kv.get(`h:${USER}`)) || "[]");
+  check("S7 history retained >30", hAfter.length >= 60, String(hAfter.length));
+}
+// S8 — ledger replay: a history correction the live path missed reaches the job
+{
+  const w = makeWorld(); const at = await seedRunning(w);
+  await w.kv.put(`instr:${USER}`, JSON.stringify([{ t: "Divi tool tho Telugu voice over cheyu", spec: { voiceLang: "Telugu", voiceTool: "Divi" }, at: at + 60000 }]));
+  const r = await post(w, "/api/chat", "Entha ayindhi", "en");
+  check("S8 replayed correction in status", /voice-over Telugu \(Divi tool\)/.test(r.reply || ""), (r.reply || "").slice(0, 240));
+  const aj = await appjobOf(w);
+  check("S8 replay recorded on job", aj && aj.spec && aj.spec.voiceTool === "Divi", JSON.stringify(aj && aj.spec));
+}
+// S9 — static: processing rules + retention + banner logic
+{
+  check("S9 processing rules present", /FULL HISTORY FIRST/.test(SRC) && /LATEST correction wins/.test(SRC) && /RECORD-GROUNDED CLAIMS/.test(SRC) && /NO CANNED REPLIES IN CONTEXT/.test(SRC), "");
+  check("S9 200-turn window", /h\.length > 200/.test(SRC), "");
+  const appJs = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
+  const swJs = readFileSync(new URL("../app/sw.js", import.meta.url), "utf8");
+  const appCss = readFileSync(new URL("../app/app.css", import.meta.url), "utf8");
+  const av = (appJs.match(/APP_V\s*=\s*"([^"]+)"/) || [])[1];
+  const sv = (swJs.match(/\bV\s*=\s*"([^"]+)"/) || [])[1];
+  check("S9 APP_V === SW V", !!av && av === sv, `${av} vs ${sv}`);
+  check("S9 dismissal persisted", /updDismissedV/.test(appJs), "");
+  check("S9 banner not over header", /\.upd-banner\{[^}]*bottom:/.test(appCss), "");
 }
 
 console.log(`chatscreentest: ${pass} pass, ${fail} fail`);

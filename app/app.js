@@ -5,7 +5,7 @@ let API = API_BASES[Math.min(parseInt(localStorage.getItem("dv_apiIdx") || "0", 
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v66";
+const APP_V = "julie-v119";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -2591,26 +2591,35 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
    a newer version than this build, prompt for a refresh; a new service worker
    taking control reloads once automatically (only if a worker was already
    controlling the page, and never mid-send or mid-job). ---------- */
-let updShown = false;
-function showUpdBanner(v) { if (updShown) return; updShown = true; const b = $("#updBanner"); if (!b) return; $("#updText").textContent = t("updBanner", v); b.hidden = false; }
+let updShown = false, updPendingV = "";
+function updDismissedV() { try { return localStorage.getItem("updDismissedV") || ""; } catch { return ""; } }
+function showUpdBanner(v) { if (v === updDismissedV()) return; if (updShown && updPendingV === v) return; updShown = true; updPendingV = v; const b = $("#updBanner"); if (!b) return; $("#updText").textContent = t("updBanner", v); b.hidden = false; }
+function hideUpdBanner() { updShown = false; const b = $("#updBanner"); if (b) b.hidden = true; }
 async function checkUpdate(manual) {
   try {
     const r = await fetch("sw.js", { cache: "no-store" });
     const m = (await r.text()).match(/const V = "([^"]+)"/);
     if (!m) { if (manual) toast(t("netErr"), true); return; }
-    if (m[1] !== APP_V) { showUpdBanner(m[1]); navigator.serviceWorker?.getRegistration().then(r => r?.update().catch(() => {})); }
-    else if (manual) toast(t("updLatest"));
+    if (manual) { try { localStorage.removeItem("updDismissedV"); } catch {} }
+    if (m[1] === APP_V) { hideUpdBanner(); try { localStorage.removeItem("updDismissedV"); } catch {} if (manual) toast(t("updLatest")); return; }
+    if (m[1] !== updDismissedV()) { showUpdBanner(m[1]); navigator.serviceWorker?.getRegistration().then(r => r?.update().catch(() => {})); }
   } catch { if (manual) toast(t("netErr"), true); }
 }
-$("#updRefreshBtn") && ($("#updRefreshBtn").onclick = () => location.reload());
+$("#updRefreshBtn") && ($("#updRefreshBtn").onclick = async () => {
+  try { if (updPendingV) localStorage.setItem("updDismissedV", updPendingV); } catch {}
+  hideUpdBanner();
+  try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch {}
+  location.reload();
+});
 $("#updRow") && ($("#updRow").onclick = () => checkUpdate(true));
 if ("serviceWorker" in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (!hadController) return; // first install — no reload needed
-    if (sessionStorage.getItem("updReloaded") === "1") return;
+    const key = "updReloaded:" + (updPendingV || APP_V);
+    if (sessionStorage.getItem(key) === "1") return;
     if (busy || $("#jobCard")?.hidden === false) { checkUpdate(false); return; } // mid-work: banner only, with the real new version
-    sessionStorage.setItem("updReloaded", "1");
+    sessionStorage.setItem(key, "1");
     location.reload(); // new worker took control — reload once into the new version
   });
 }

@@ -676,7 +676,7 @@ input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=
 .toast{bottom:calc(158px + var(--sab));z-index:600;color:#f5f5f7}
 [data-theme="light"] .toast{color:#1c1c1e}
 @media (prefers-color-scheme: light){ [data-theme="auto"] .toast{color:#1c1c1e} }
-.upd-banner{bottom:auto;top:calc(76px + var(--sat))}
+.upd-banner{top:auto;bottom:calc(158px + var(--sab))}
 /* Y4: message text is its own block; action chips always on their own line */
 .msg-text{display:block}
 .msg .act{clear:both;width:100%}
