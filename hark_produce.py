@@ -349,7 +349,7 @@ def _divi_engine(text, lang, out_wav, engine_dir, divi):
     env["HF_HUB_OFFLINE"] = "1"
     env["TRANSFORMERS_OFFLINE"] = "1"
     r = None
-    for _attempt in range(3):
+    for _attempt in range(6):
         r = subprocess.run(
             [py, divi, "--text-file", tmp_txt,
              "--lang", str(lang or "en"), "--out", out_wav,
