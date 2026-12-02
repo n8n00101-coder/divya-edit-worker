@@ -6392,6 +6392,15 @@ async function ytFirstVideoId(env, n, q) {
     }
   } catch {}
   try {
+    // Route 2: YouTube's own innertube search (same call the web player
+    // makes; no key needed) — the results HTML is consent-walled for
+    // datacenter fetches, this JSON route is not.
+    const r = await fetch("https://www.youtube.com/youtubei/v1/search", { method: "POST", headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36" }, body: JSON.stringify({ context: { client: { clientName: "WEB", clientVersion: "2.20240101.00.00", hl: "en", gl: "IN" } }, query: q }) });
+    const j = await r.json().catch(() => ({}));
+    const vid = JSON.stringify(j).match(/"videoId":"([A-Za-z0-9_-]{11})"/);
+    if (vid) return vid[1];
+  } catch {}
+  try {
     const html = await (await fetch("https://www.youtube.com/results?search_query=" + encodeURIComponent(q), { headers: { "user-agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36", "accept-language": "en-IN,en;q=0.9" } })).text();
     const m = html.match(/"videoId":"([A-Za-z0-9_-]{11})"/);
     if (m) return m[1];
