@@ -831,6 +831,15 @@ _bq37.enrich_visuals(_sc37m,
 check("T37m first-beat title visual cleared",
       _sc37m[0].get("graphic_type") == "footage" and
       not _sc37m[0].get("visual"))
+_plan37n = {"scenes": [
+    {"vo": "the store opened in a small town", "label": "Store",
+     "visual": "clock", "graphic_type": "footage", "no": 1},
+    {"vo": "boxes filled the warehouse shelves", "label": "Boxes",
+     "visual": "clock", "graphic_type": "lower_third", "no": 2}]}
+_bq37.compliance_replan(
+    _plan37n, taste_pack.PROFILES["doc_style_business_cinematic"])
+check("T37n clock visual on non-time line demoted",
+      _plan37n["scenes"][1].get("graphic_type") == "footage")
 
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 if FAIL:
