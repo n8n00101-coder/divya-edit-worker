@@ -197,6 +197,14 @@ def enrich_visuals(scenes, profile=None):
                 if _g in _widget_kinds and _widget_counts.get(_g, 0) >= 1:
                     continue
                 _rot.append(_g)
+            # styles15: footage-free styles must stay graphics-led;
+            # when the rotation's widget kinds are spent, fall back
+            # to non-widget whitelist graphics, never to footage
+            # (vector science rendered 14-22% graphics vs 70% floor).
+            if not _rot and profile.get("footage_free"):
+                _rot = [_g for _g in (profile.get("graphics_whitelist")
+                                      or ())
+                        if _g not in _widget_kinds]
             if _rot:
                 # Distinct-first: a short plan must reach the
                 # style's distinct-visual floor before repeating
@@ -212,12 +220,19 @@ def enrich_visuals(scenes, profile=None):
                     scene["diagram_kind"] = _diagram_kind(scene) or "wave"
         else:
             scene["graphic_type"] = scene.get("graphic_type") or "footage"
+        # styles15: a style rotation whose kinds were all filtered
+        # (widget budget / evidence rules) left graphic_type unset
+        # and crashed the taste gate fail-closed (vector science).
+        if not scene.get("graphic_type"):
+            scene["graphic_type"] = "footage"
         if scene.get("graphic_type") in _widget_kinds:
             _widget_counts[scene["graphic_type"]] = (
                 _widget_counts.get(scene["graphic_type"], 0) + 1)
         max_words = int((profile.get("caption") or {}).get("max_words") or 6)
+        _fill = ("footage fills frame" if scene["graphic_type"] == "footage"
+                 else "graphic fills frame")
         scene["acceptance"] = (
-            f"frame shows: {promise[:120]}; footage fills frame; "
+            f"frame shows: {promise[:120]}; {_fill}; "
             f"captions <= {max_words} words, synced, no overlap"
             + ("; source card legible with source" if scene["graphic_type"] == "source_card" else "")
             + ("; graphic justified by the line" if scene["graphic_type"] != "footage" else "")

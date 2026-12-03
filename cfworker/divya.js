@@ -674,6 +674,10 @@ async function startCreate(env, user, brief, userPrompt) {
   const durM = _specS ? (_specS % 60 ? undefined : String(_specS / 60)) : (fixed.match(/\b(\d+)\s?(?:minutes?|mins?|mints)\b/i) || [])[1];
   const durLine = durS ? ` FINAL VIDEO LENGTH: exactly ${durS} seconds (±2s) — do not make it longer or shorter.` : durM ? ` FINAL VIDEO LENGTH: exactly ${durM} minutes (±30s) — do not make it longer or shorter.` : "";
   brief = fixed;
+  // styles15 fix: pin the user's named topic as an explicit topic line
+  // so the runner's planner cannot drift (discipline habits -> urban
+  // wildlife under parallel load). extractTopic reads "about Y".
+  if (!/^topic\s*:/im.test(brief)) { const _tp = extractTopic(userPrompt || ""); if (_tp) brief = `topic: ${_tp}\n` + brief; }
   // R44: tobacco/gutka/smoking = HEALTH, never tech — the render brief carries
   // the classification so the video itself treats it as health.
   const healthHint = /tobacco|gutka|smoking|paan|alcohol|drugs|hookah|cigarette|beedi|bidi|nicotine/i.test(brief || "") ? " HEALTH TOPIC (never tech): use WHO / MoHFW / NTCP / ICMR / CDC sources; effects from Hark's health table (cancer, heart, lungs, addiction); faceless, no smoking glamor." : "";
@@ -2253,6 +2257,11 @@ async function appTalk(env, u, text, lang, voiceId) {
   if (go) { cost = videoCost(lengthMins(cleanText, mm && mm[1])); tk = await tokSpend(env, u.n, cost); if (!tk.ok) { ans = tokMsg(lang, tk); go = false; } }
   if (go) {
     let brief = (mm[1] || "AUTO").trim() || "AUTO";
+    // styles15 fix: the user's own order words are the topic authority.
+    // A brain-rewritten brief drifted topics (discipline habits -> urban
+    // wildlife) under parallel load; when the order itself names the
+    // topic ("... about Y"), the brief IS the order text.
+    if ((newOrder || isCreateOrder(cleanText)) && /\babout\b/i.test(cleanText)) brief = cleanText;
     // v67: a preference saved during the previous render (voice/language)
     // applies to THIS create, once.
     const np = JSON.parse((await env.KV.get(`nextpref:${u.n}`)) || "null");
@@ -5761,6 +5770,10 @@ function isNewTopicOrder(text) {
   // question, not a topic order — and a how-question is never an order.
   if (isHowQuestion(t) || /\btopic\b\s+(isthe|istha|iste|adigithe)/.test(t)) return false;
   if (/\btopic\b\s*[:\-]?\s*[a-z0-9]/.test(t)) return true; // "topic loneliness", "topic: space"
+  // styles15 fix: "Create a new 60 second ... video in X style about Y"
+  // is a NEW topic order even while another job renders — without this it
+  // fell to the brain path, repeated the previous line, and no job started.
+  if (/\b(create|make|start)\b[^.]{0,80}\b(video|short|reel|documentary)\b[^.]{0,120}\babout\b/.test(t)) return true;
   if (/(a\s*to\s*z|nee\s*own\s*ga|anni\s+n(uv)?ve\s+chey|nuvve\s+chey|motham\s+n(uv)?ve)/.test(t) && /(video|reel|short|cheyu|cheyyi|chey|chesi|ivvu|create|make)/.test(t)) return true;
   return false;
 }

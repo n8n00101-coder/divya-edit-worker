@@ -352,8 +352,10 @@ def footage_share_block(plan, profile=None):
     scenes = (plan or {}).get("scenes") or []
     if not scenes:
         return None
-    target = float((profile or {}).get("footage_share_min")
-                   or (profile or {}).get("footage_min_share") or 0.70)
+    _tgt_raw = (profile or {}).get("footage_share_min")
+    if _tgt_raw is None:
+        _tgt_raw = (profile or {}).get("footage_min_share")
+    target = float(_tgt_raw) if _tgt_raw is not None else 0.70
     # The profile floor governs: code-drawn styles (vector science,
     # 3D motion) legitimately carry fewer footage beats than the
     # documentary 0.70 default, and forcing 0.70 made them

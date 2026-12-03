@@ -574,7 +574,9 @@ def _fit_script_to_duration(p, brief, chat, cfg=None, spec=None):
     # Wave 4w: taste scripts trim to 0.97 of target — measured
     # voice runs ~8% over estimate (ta57e045: est-fit script
     # delivered 81.7 s against 75 s).
-    _fit_hi = target * (0.97 if (cfg or {}).get("taste_profile")
+    # styles15: measured voice overran 30s orders by ~10% (33.0s) even
+    # after the 0.97 fit — trim taste scripts to 0.90 of target.
+    _fit_hi = target * (0.90 if (cfg or {}).get("taste_profile")
                         else 1.02)
     if est <= _fit_hi:
         p["duration_fit"] = fit
@@ -582,7 +584,9 @@ def _fit_script_to_duration(p, brief, chat, cfg=None, spec=None):
               f"estimated {fit['estimated_s']}s (no trim)")
         return
     budget_words = max(10, int((target - 0.4 - OUTRO
-                                 - _gap_est * len(scenes)) * wps))
+                                 - _gap_est * len(scenes)) * wps
+                               * (0.92 if (cfg or {}).get("taste_profile")
+                                  else 1.0)))
     total_words = sum(len(str(s.get("vo", "")).split()) for s in scenes)
     # --- round 1: the writer rewrites to the budget
     try:
@@ -708,7 +712,10 @@ def _salvage_json(raw):
     for ch in reversed(depth):
         cand += "}" if ch == "{" else "]"
     try:
-        out = json.loads(cand)
+        # styles15: weak brains emit literal newlines/control chars
+        # inside JSON strings; strict parsing rejected otherwise
+        # usable plans (vector science died 3x on this).
+        out = json.loads(cand, strict=False)
         return out if isinstance(out, dict) else None
     except Exception:
         return None
@@ -763,7 +770,7 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
     for _plan_try in range(3):
         raw = chat(_plan_msgs)
         try:
-            p = json.loads(re.search(r"\{[\s\S]*\}", raw).group(0))
+            p = json.loads(re.search(r"\{[\s\S]*\}", raw).group(0), strict=False)
         except Exception:
             p = _salvage_json(raw)
             if p is not None:
@@ -3408,11 +3415,24 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 groups = _split_cap or groups
             except Exception:
                 pass
-        # Taste films: no scale overshoot past 100% — the 106%
-        # pop could push a fitted phrase into the frame edge.
-        _anim_cap = ("{\\fad(40,0)\\fscx92\\fscy92\\t(0,110,\\fscx100\\fscy100)}"
-                     if _taste_cap else
-                     "{\\fad(40,0)\\fscx80\\fscy80\\t(0,110,\\fscx106\\fscy106)\\t(110,200,\\fscx100\\fscy100)}")
+        # Footage-free styles: heavy per-style caption animation
+        # (word pop / slide / blur entrances), never static captions.
+        _cap_anim_kind = ""
+        try:
+            _cap_anim_kind = str(((_prof_cap or {}).get("caption")
+                                  or {}).get("animation") or "")
+        except Exception:
+            _cap_anim_kind = ""
+        _anim_presets = {
+            "word_pop": "{\\fad(30,0)\\blur6\\fscx70\\fscy70\\t(0,120,\\blur0\\fscx108\\fscy108)\\t(120,220,\\fscx100\\fscy100)}",
+            "slide_up": "{\\fad(30,0)\\fscx96\\fscy96\\t(0,160,\\fscx100\\fscy100)}",
+            "blur_in": "{\\fad(40,0)\\blur10\\t(0,180,\\blur0)}",
+            "kinetic": "{\\fad(20,0)\\blur4\\fscx60\\fscy60\\t(0,100,\\blur0\\fscx112\\fscy112)\\t(100,200,\\fscx100\\fscy100)}",
+        }
+        _anim_cap = (_anim_presets.get(_cap_anim_kind)
+                     or ("{\\fad(40,0)\\fscx92\\fscy92\\t(0,110,\\fscx100\\fscy100)}"
+                         if _taste_cap else
+                         "{\\fad(40,0)\\fscx80\\fscy80\\t(0,110,\\fscx106\\fscy106)\\t(110,200,\\fscx100\\fscy100)}"))
         for gi, g in enumerate(groups):
             a = st + g[0][0]; b = st + (groups[gi + 1][0][0] if gi + 1 < len(groups) else g[-1][0] + g[-1][1] + 0.25)
             parts = []
@@ -4366,7 +4386,17 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
     # here — "off" skips the attach entirely; "on" tries footage on
     # EVERY scene instead of the default ~half.
     aflags.update(_amend_checkpoint(abox, p, "footage"))
-    if aflags.get("broll") == "off":
+    _ff_skip = False
+    try:
+        import taste_pack as _tp_ff
+        _prof_ff = _tp_ff.PROFILES.get(
+            str((cfg or {}).get("taste_profile") or "")) or {}
+        _ff_skip = bool(_prof_ff.get("footage_free"))
+    except Exception:
+        _ff_skip = False
+    if _ff_skip:
+        print("footage-free style: B-roll attach skipped (graphics-led)")
+    elif aflags.get("broll") == "off":
         print("amendments: B-roll OFF — attach skipped")
     else:
         try:

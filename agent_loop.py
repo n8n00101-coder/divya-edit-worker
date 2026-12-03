@@ -1321,10 +1321,12 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                 named = [t for t in offered
                          if t["name"] in step_text]
                 if named:
-                    keep = ("director_check",
+                    keep = ["director_check",
                             "director_review", "job_state",
-                            "get_history", "file_list",
-                            "file_read", "list_files")
+                            "get_history"]
+                    if any(t["name"] == "edit_file"
+                           for t in named):
+                        keep.append("file_read")
                     offered = named + [
                         t for t in offered
                         if t["name"] in keep
