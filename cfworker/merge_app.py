@@ -26,7 +26,12 @@ if "app login|app code" not in src:
 # WhatsApp create path: same token cost as the app (owners exempt)
 wa_busy = '    if (go && await env.KV.get(`busy:${user}`)) { ans = "Okka video already tayaru avuthondi. Adi vachaka next di start chestha."; go = false; }\n'
 wa_q = '    if (go) { const tk = await tokSpend(env, user, videoCost(parseMins(mm && mm[1]))); if (!tk.ok) { ans = tokMsg("te", tk); go = false; } }\n'
-if wa_q not in src:
+# v126 reconciliation (2026-12-03): the WA create path in the merged
+# divya.js already spends tokens itself (cost = videoCost(lengthMins(
+# text...)) + tokSpend). The old wa_q insert would double-charge, and
+# its wa_busy anchor has evolved. Insert only for old bases that have
+# neither the current spend line nor an evolved busy line.
+if wa_q not in src and "cost = videoCost(lengthMins(text" not in src and wa_busy in src:
     i = src.index(wa_busy) + len(wa_busy); src = src[:i] + wa_q + src[i:]
 wa_go = '    if (go) { return startCreate(env, user, (mm[1] || "AUTO").trim() || "AUTO"); }\n'
 if wa_go in src:
