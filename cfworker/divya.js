@@ -2156,6 +2156,15 @@ async function appTalk(env, u, text, lang, voiceId) {
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
+  if (!newOrder && !isCreateOrder(cleanText) && isJobCorrection(cleanText)) {
+    // No running job: the correction is a standing instruction —
+    // ledgered by remember() and applied to the next job's spec.
+    const spec = parseJobSpec(cleanText);
+    const sum = specSummary(spec, lang);
+    const a2 = lang === "en" ? `Noted${sum ? `: ${sum}` : ""} — I'll use this for your next video.` : `Note chesa${sum ? `: ${sum}` : ""} — next video ki idhe vaadatha.`;
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
+  }
   // v79 (FIX 4): an edit of the last finished video — detected
   // structurally, before the brain: load the saved project, change
   // only what was asked. Skipped while a video is busy (those
@@ -4860,6 +4869,7 @@ async function waPauseText(env, rec) {
 // waSetupRespond's; both are excluded here so each question has
 // exactly one structural owner.
 function waStatusKind(text) {
+  text = normTe(text); // v126: spelling variants (ayyindha, mottham...) read the same
   const t = String(text || "").toLowerCase();
   if (isCreateOrder(t) || isNoVideoEditOrder(t)) return null;
   if (waStateKind(t) || isSetupQuestion(t)) return null;
@@ -5657,8 +5667,33 @@ function editHintRoute(text) {
 // USER's message, not only the app setting — Romanized Telugu in,
 // Romanized Telugu out, even when the app language is English
 // ("Entha percent complete chesav" got an English status line).
+// v126: Romanized Telugu spelling-variant normalization for INTENT
+// checks only (stored history/replies keep the user's own words).
+// Ajju's variants (telguu, cheyyi, ayyindha, mottham, vadhu...)
+// used to fall through regex-first intent checks.
+function normTe(text) {
+  let t = String(text || "").toLowerCase();
+  t = t.replace(/\b(telguu|telgu|telegu|telugoo)\b/g, "telugu");
+  t = t.replace(/\b(cheyyandi|cheyandi|cheyyi|cheyi|chesey|chey)\b/g, "cheyu");
+  t = t.replace(/\b(ayyindhi|ayindi|ayyindi)\b/g, "ayindhi");
+  t = t.replace(/\b(ayyindha|ayinda)\b/g, "ayindha");
+  t = t.replace(/\b(ayipoyindha|ayipoyinda)\b/g, "ayipoyindha");
+  t = t.replace(/\b(matrame|maathrame)\b/g, "mathrame");
+  t = t.replace(/\b(mottham|mottam)\b/g, "motham");
+  t = t.replace(/\bikkada\b/g, "ikkade");
+  t = t.replace(/\b(chupinchadam|choopistham|chupinchu|choopinchadam)\b/g, "chupistham");
+  t = t.replace(/\b(vadhu|vaddhu)\b/g, "vaddu");
+  t = t.replace(/\b(avthundhi|avutundi|avuthundi|avthundi)\b/g, "avuthundi");
+  t = t.replace(/\bchestunna\b/g, "chesthunna");
+  t = t.replace(/voiceover/g, "voice over");
+  t = t.replace(/\b(chesav|chesaavu)\b/g, "chesav");
+  t = t.replace(/\b(undha|unda)\b/g, "undha");
+  t = t.replace(/\b(sene|seney)\b/g, "send");
+  t = t.replace(/\b(videps|vedio|vidio)\b/g, "video");
+  return t;
+}
 function replyLangFor(text, lang) {
-  const t = String(text || "");
+  const t = normTe(text);
   if (/[\u0C00-\u0C7F]/.test(t)) return "te";
   if (/\b(entha|ayindhi|ayyindhi|ayindha|ayyindha|cheyu|cheyyi|chesav|chesa|mathrame|matrame|motham|mottham|ikkade|undali|chupistham|chupinchadam|telguu|telugu|kuda|anni|inka|sare|avunu|ledhu|ledu|icha|kadha|ndhuku|enduku|malli|cheyadam|ledha|topix|ichina|aduguthunnav|aagipoyindhi)\b/i.test(t)) return "te";
   if (/\b(the|what|how|when|please|make|create)\b/i.test(t) && !/\b(cheyu|cheyyi|lo|kuda|anni|inka|mathrame|matrame)\b/i.test(t)) return "en";
@@ -5669,15 +5704,15 @@ function replyLangFor(text, lang) {
 // a Divi-tool voice order) is recorded on that job — it is never an
 // edit-hint attach ask and never a fresh create.
 function isJobCorrection(text) {
-  const t = String(text || "");
+  const t = normTe(text);
   if (!t.trim() || isNewTopicOrder(t)) return false;
   const specish = /(voice\s*-?\s*over|voiceover|\bvoice\b|divi|words?|captions?|subtitles?|on[- ]screen|screen\s+text|chupinch|chupisth|language|telguu|telugu|hindi|english)/i.test(t);
   const instruct = /(cheyu|cheyyi|chey|use|undali|mathrame|matrame|only|marchu|change|pettu|ivvu|kuda|anni|motham|mottham)/i.test(t);
   return specish && instruct;
 }
-function specLangName(s) { return /telguu|telugu/i.test(s) ? "Telugu" : /hindi/i.test(s) ? "Hindi" : /english/i.test(s) ? "English" : ""; }
+function specLangName(s) { return /telugu/.test(normTe(s)) ? "Telugu" : /hindi/i.test(s) ? "Hindi" : /english/i.test(s) ? "English" : ""; }
 function parseJobSpec(text, base = {}) {
-  const t = String(text || "");
+  const t = normTe(text);
   const parsed = {};
   if (/divi/i.test(t)) parsed.voiceTool = "Divi";
   const vm = t.match(/(?:voice\s*-?\s*over|voice)[^.]{0,60}?\b(telguu|telugu|hindi|english)\b/i) || t.match(/\b(telguu|telugu|hindi|english)\b[^.]{0,40}?\b(?:voice\s*-?\s*over|voice)\b/i);

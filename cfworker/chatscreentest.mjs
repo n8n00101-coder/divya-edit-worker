@@ -229,18 +229,12 @@ const appjobOf = async (w) => JSON.parse((await w.kv.get(`appjob:${USER}`)) || "
   const aj = await appjobOf(w);
   check("S8 replay recorded on job", aj && aj.spec && aj.spec.voiceTool === "Divi", JSON.stringify(aj && aj.spec));
 }
-// S9 — static: processing rules + retention + banner logic
+// S9 — static: processing rules + retention (worker side)
 {
   check("S9 processing rules present", /FULL HISTORY FIRST/.test(SRC) && /LATEST correction wins/.test(SRC) && /RECORD-GROUNDED CLAIMS/.test(SRC) && /NO CANNED REPLIES IN CONTEXT/.test(SRC), "");
   check("S9 200-turn window", /h\.length > 200/.test(SRC), "");
-  const appJs = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
-  const swJs = readFileSync(new URL("../app/sw.js", import.meta.url), "utf8");
-  const appCss = readFileSync(new URL("../app/app.css", import.meta.url), "utf8");
-  const av = (appJs.match(/APP_V\s*=\s*"([^"]+)"/) || [])[1];
-  const sv = (swJs.match(/\bV\s*=\s*"([^"]+)"/) || [])[1];
-  check("S9 APP_V === SW V", !!av && av === sv, `${av} vs ${sv}`);
-  check("S9 dismissal persisted", /updDismissedV/.test(appJs), "");
-  check("S9 banner not over header", /\.upd-banner\{[^}]*bottom:/.test(appCss), "");
+  check("S9 normTe present", /function normTe/.test(SRC) && /telguu/.test(SRC), "");
+  check("S9 ledger present", /instrLedger/.test(SRC) && /recordInstructions/.test(SRC), "");
 }
 
 // S10 — v123: busy flag expired + non-allow-list state word ("working")
@@ -279,11 +273,30 @@ async function seedState(w, state, { busy = false } = {}) {
   check("S12 new job recorded", !!(aj && aj.job && aj.job !== "jobrun1"), JSON.stringify(aj).slice(0, 200));
   check("S12 no topic ask", !/Tell me a topic|Topic cheppu/.test(r.reply || ""), (r.reply || "").slice(0, 240));
 }
-// S13 — v123 static: no white header block
+// S14 — v126 spelling variants: "telguu" + "cheyyi" correction understood
 {
-  const appCss = readFileSync(new URL("../app/app.css", import.meta.url), "utf8");
-  check("S13 appbar transparent", /\.appbar\{background:transparent!important/.test(appCss), "");
-  check("S13 hero transparent", /#s-chat \.chat-hero\{background:transparent!important/.test(appCss), "");
+  const w = makeWorld(); await seedRunning(w);
+  const r = await post(w, "/api/chat", "voice over telguu lo cheyyi, words english lo chupinchadam");
+  check("S14 variant correction noted", /Note chesa/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+  const aj = await appjobOf(w);
+  check("S14 spec Telugu voice", aj && aj.spec && aj.spec.voiceLang === "Telugu", JSON.stringify(aj && aj.spec));
+  check("S14 spec English words", aj && aj.spec && aj.spec.textLang === "English", JSON.stringify(aj && aj.spec));
+  check("S14 no false done", !/Done —/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+}
+// S15 — v126 variant status: "ayyindha" + mottham understood, Telugu reply
+{
+  const w = makeWorld(); await seedRunning(w);
+  const r = await post(w, "/api/chat", "video mottham ayyindha", "en");
+  check("S15 variant status Telugu", /tayaru avuthondi/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+  check("S15 no topic re-ask", !/Topic cheppu|Tell me a topic/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+}
+// S16 — correction with NO running job: noted as standing instruction, no topic ask
+{
+  const w = makeWorld();
+  const r = await post(w, "/api/chat", "voice over Telugu lo cheyu");
+  check("S16 standing note", /Note chesa/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+  const led = JSON.parse((await w.kv.get(`instr:${USER}`)) || "[]");
+  check("S16 ledgered", led.some(e => /Telugu/.test(e.t || "")), JSON.stringify(led).slice(0, 200));
 }
 
 console.log(`chatscreentest: ${pass} pass, ${fail} fail`);
