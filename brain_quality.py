@@ -221,8 +221,10 @@ def enrich_visuals(scenes, profile=None):
             _widget_counts[scene["graphic_type"]] = (
                 _widget_counts.get(scene["graphic_type"], 0) + 1)
         max_words = int((profile.get("caption") or {}).get("max_words") or 6)
+        _fill = ("footage fills frame" if scene["graphic_type"] == "footage"
+                 else "graphic fills frame")
         scene["acceptance"] = (
-            f"frame shows: {promise[:120]}; footage fills frame; "
+            f"frame shows: {promise[:120]}; {_fill}; "
             f"captions <= {max_words} words, synced, no overlap"
             + ("; source card legible with source" if scene["graphic_type"] == "source_card" else "")
             + ("; graphic justified by the line" if scene["graphic_type"] != "footage" else "")
