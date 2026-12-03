@@ -627,6 +627,11 @@ async function appTalk(env, u, text, lang, voiceId) {
   if (go) { cost = videoCost(lengthMins(cleanText, mm && mm[1])); tk = await tokSpend(env, u.n, cost); if (!tk.ok) { ans = tokMsg(lang, tk); go = false; } }
   if (go) {
     let brief = (mm[1] || "AUTO").trim() || "AUTO";
+    // styles15 fix: the user's own order words are the topic authority.
+    // A brain-rewritten brief drifted topics (discipline habits -> urban
+    // wildlife) under parallel load; when the order itself names the
+    // topic ("... about Y"), the brief IS the order text.
+    if ((newOrder || isCreateOrder(cleanText)) && /\babout\b/i.test(cleanText)) brief = cleanText;
     // v67: a preference saved during the previous render (voice/language)
     // applies to THIS create, once.
     const np = JSON.parse((await env.KV.get(`nextpref:${u.n}`)) || "null");
