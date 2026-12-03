@@ -1,11 +1,27 @@
 "use strict";
-// API hosts, tried in order; the first that answers is remembered. Add a second host here (e.g. a custom domain) if *.workers.dev is blocked.
-const API_BASES = ["https://divya.n8n00101.workers.dev/api", "/api"]; // v60: second door = this origin's /api proxy to the same Worker (service binding) — if one host is dropped by the phone's network, the other carries the app
-let API = API_BASES[Math.min(parseInt(localStorage.getItem("dv_apiIdx") || "0", 10) || 0, API_BASES.length - 1)];
+// Host failover (Ajju 2026-12-03): an ordered pool of up to 4 Julie
+// servers. Server 1 is the primary (two doors to the SAME Worker: the
+// workers.dev host and this origin's /api proxy — a network door, not a
+// backup). Backup servers (the user's own free Cloudflare copies, set
+// up by Julie with the user's one Allow) join the pool from the Setup
+// screen; the pool is cached on-device so failover works even when the
+// primary is down. On unreachable/500/1101 the pool auto-shifts to the
+// next healthy server and returns to the primary when it recovers.
+const PRIMARY_SERVER = { id: "primary", name: "Julie server 1", bases: ["https://divya.n8n00101.workers.dev/api", "/api"] };
+function cachedServers() { try { const v = JSON.parse(localStorage.getItem("dv_pool_servers") || "null"); if (Array.isArray(v) && v.length) return v; } catch {} return [PRIMARY_SERVER]; }
+const apiPool = createJulieApiPool({
+  servers: cachedServers(),
+  storage: { get: k => localStorage.getItem("dv_pool_" + k), set: (k, v) => localStorage.setItem("dv_pool_" + k, v) },
+  onStatus: ev => { if (ev.type === "shift") toast(t("serverShifted", ev.name)); if (ev.type === "return-primary") toast(t("serverBack")); renderServerPool(); },
+});
+let API = (apiPool.getState().servers[0] || {}).bases?.[0] || PRIMARY_SERVER.bases[0];
+function activeServerId() { return apiPool.getState().activeId || "primary"; }
+function tokenForActive() { const id = activeServerId(); if (id === "primary") return S.token; try { return (JSON.parse(localStorage.getItem("dv_toks") || "{}"))[id] || ""; } catch { return ""; } }
+function saveTokenForActive(tok) { const id = activeServerId(); if (id === "primary") return; try { const m = JSON.parse(localStorage.getItem("dv_toks") || "{}"); if (tok) m[id] = tok; else delete m[id]; localStorage.setItem("dv_toks", JSON.stringify(m)); } catch {} }
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v121";
+const APP_V = "julie-v122";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -57,7 +73,7 @@ const T = {
     stepNot: "Inka ledu", stepOk: w => `Connected${w ? " · " + w : ""}`, stepFail: "Test fail", oneTap: "One-tap connect", openCreate: "Open & key create", pasteKey: "Key ikkada paste cheyyi", paste: "Paste", testSave: "Test & save", test: "Test", remove: "Remove", oauthSoon: "OAuth login tvaralo; ippudu token paste cheyyi.",
     foundKey: (n, l) => `${n} key dorikindi (…${l}). Save cheyyana?`, keySaved: n => `${n} key save ayyindi, test pass.`, keyBad: n => `Idi ${n} key laaga ledu.`,
     guideStep: (n, d) => `${n} manual step. ${d} Nee daggara key unte ikkada paste cheyyi — leda one-tap setup tho Julie anni chesthundhi.`, guideReturn: "Key copy chesava? Clipboard nunchi chustunna.", guidePaste: "Key ni box lo paste chesi Test & save nokku.", guideDone: "Anni steps ayyayi. Super!", guideNextQ: n => `Next: ${n}. Continue cheyyana?`,
-    serverTitle: "Nee sontha server: ", serverText: "Cloudflare server kuda Julie ne setup chesthundhi — nee okka permission tho. Neeku emi cheyalsina pani undadhu.",
+    serverTitle: "Nee sontha server: ", serverText: "Cloudflare server kuda Julie ne setup chesthundhi — nee okka permission tho. Neeku emi cheyalsina pani undadhu.", serverShifted: n => `Server 1 limit ayipoyindhi — ${n} ki shift ayya. Julie continue avthundhi.`, serverBack: "Server 1 malli work avthundhi — venakki vachesa.", serverLogin: "Backup server meedha login avvu — nee main session safe gane undi.", serverPoolT: "Nee servers (auto-shift)", serverSetupBtn: "Backup server setup cheyu", serverSetupAsk: "Nee sontha free Cloudflare account lo Julie oka backup server setup chesthundhi. Nuvvu okkasari sign-in cheyali, migilina anni Julie chesthundhi. Allow chesthava?", serverSetupStart: "Backup server setup start chesa — sign-in step vasthe app lone chupistha.", serverNone: "Backup server inka ledu. Server 1 limit ayithe Julie aagipothundhi.", serverActive: "ippudu idhe work avthundhi", serverDown: "down",
     d_openrouter: "Free AI models tho brain (backup).", d_groq: "Fast brain + voice-to-text.", d_gemini: "Images/screenshots chadavadaniki.", d_cloudflare: "Nee sontha server (Worker) kosam.", d_github: "Video machine (Actions) kosam.", d_huggingface: "AI models/voices kosam.",
     planNow: (p, bal) => `Nee plan: ${p === "premium" ? "Premium (owner/friend access)" : "Free"}. Tokens: ${fmtTok(bal || 0)} — video ki ~1,00,000 tokens; tokens unte enni videos ina cheyyochu.`,
     freePlan: "Free", f1: "Voice commands: call, WhatsApp, open apps, songs, reminders, time, weather", f2: "Chat & chinna questions", f3: "Blind users kosam voice-first mode", f4: "Nee sontha API keys vaadochu",
@@ -112,7 +128,7 @@ const T = {
     stepNot: "Not set", stepOk: w => `Connected${w ? " · " + w : ""}`, stepFail: "Test failed", oneTap: "One-tap connect", openCreate: "Open & create key", pasteKey: "Paste key here", paste: "Paste", testSave: "Test & save", test: "Test", remove: "Remove", oauthSoon: "OAuth sign-in coming soon; paste a token for now.",
     foundKey: (n, l) => `Found a ${n} key (…${l}). Save it?`, keySaved: n => `${n} key saved and tested.`, keyBad: n => `That doesn't look like a ${n} key.`,
     guideStep: (n, d) => `${n} manual step. ${d} If you already have a key, paste it here — or use one-tap setup and Julie does everything.`, guideReturn: "Did you copy the key? Checking the clipboard.", guidePaste: "Paste the key in the box and tap Test and save.", guideDone: "All steps are done. Great!", guideNextQ: n => `Next: ${n}. Continue?`,
-    serverTitle: "Your own server: ", serverText: "Julie sets up the Cloudflare server too — with your one-time permission. You don't have to do anything.",
+    serverTitle: "Your own server: ", serverText: "Julie sets up the Cloudflare server too — with your one-time permission. You don't have to do anything.", serverShifted: n => `Server 1 hit its limit — shifted to ${n}. Julie keeps working.`, serverBack: "Server 1 is back — returned to it.", serverLogin: "Log in on the backup server — your main session is safe.", serverPoolT: "Your servers (auto-shift)", serverSetupBtn: "Set up a backup server", serverSetupAsk: "Julie will set up a backup server in your own free Cloudflare account. You sign in once; Julie does everything else. Allow?", serverSetupStart: "Backup server setup started — the sign-in step will show here when it comes.", serverNone: "No backup server yet. If server 1 hits its limit, Julie stops.", serverActive: "active now", serverDown: "down",
     d_openrouter: "Brain with free AI models (backup).", d_groq: "Fast brain + speech-to-text.", d_gemini: "Reads images and screenshots.", d_cloudflare: "For your own server (Worker).", d_github: "For the video machine (Actions).", d_huggingface: "For AI models and voices.",
     planNow: (p, bal) => `Your plan: ${p === "premium" ? "Premium (owner/friend access)" : "Free"}. Tokens: ${fmtTok(bal || 0)} — a video costs ~100,000 tokens; with tokens you can make any number of videos.`,
     freePlan: "Free", f1: "Voice commands: call, WhatsApp, open apps, songs, reminders, time, weather", f2: "Chat & short questions", f3: "Voice-first mode for blind users", f4: "Use your own API keys",
@@ -156,7 +172,7 @@ const T = {
     stepNot: "अभी सेट नहीं है", stepOk: w => `कनेक्टेड${w ? " · " + w : ""}`, stepFail: "टेस्ट फ़ेल", oneTap: "वन-टैप कनेक्ट", openCreate: "खोलें और key बनाएँ", pasteKey: "Key यहाँ पेस्ट करें", paste: "पेस्ट करें", testSave: "टेस्ट और सेव करें", test: "टेस्ट", remove: "हटाएँ", oauthSoon: "OAuth लॉग इन जल्द आ रहा है; अभी टोकन पेस्ट करें।",
     foundKey: (n, l) => `${n} key मिली (…${l})। सेव करें?`, keySaved: n => `${n} key सेव हो गई, टेस्ट पास।`, keyBad: n => `यह ${n} key जैसी नहीं लगती।`,
     guideStep: (n, d) => `${n} मैनुअल step। ${d} अगर आपके पास key है तो यहाँ paste करें — या वन-टैप सेटअप से Julie सब कर देगी।`, guideReturn: "Key कॉपी कर ली? क्लिपबोर्ड देख रही हूँ।", guidePaste: "Key बॉक्स में पेस्ट करें और Test & save दबाएँ।", guideDone: "सारे स्टेप हो गए। बहुत बढ़िया!", guideNextQ: n => `अगला: ${n}। जारी रखूँ?`,
-    serverTitle: "आपका अपना सर्वर: ", serverText: "Cloudflare server भी Julie ही setup करती है — आपकी एक बार की परमिशन से। आपको कुछ नहीं करना है।",
+    serverTitle: "आपका अपना सर्वर: ", serverText: "Cloudflare server भी Julie ही setup करती है — आपकी एक बार की परमिशन से। आपको कुछ नहीं करना है।", serverShifted: n => `Server 1 hit its limit — shifted to ${n}. Julie keeps working.`, serverBack: "Server 1 is back — returned to it.", serverLogin: "Log in on the backup server — your main session is safe.", serverPoolT: "Your servers (auto-shift)", serverSetupBtn: "Set up a backup server", serverSetupAsk: "Julie will set up a backup server in your own free Cloudflare account. You sign in once; Julie does everything else. Allow?", serverSetupStart: "Backup server setup started — the sign-in step will show here when it comes.", serverNone: "No backup server yet. If server 1 hits its limit, Julie stops.", serverActive: "active now", serverDown: "down",
     d_openrouter: "फ्री AI मॉडल के साथ ब्रेन (बैकअप)।", d_groq: "फ़ास्ट ब्रेन + वॉइस-टू-टेक्स्ट।", d_gemini: "इमेज/स्क्रीनशॉट पढ़ने के लिए।", d_cloudflare: "आपके अपने सर्वर (Worker) के लिए।", d_github: "वीडियो मशीन (Actions) के लिए।", d_huggingface: "AI मॉडल/वॉइस के लिए।",
     planNow: (p, bal) => `आपका प्लान: ${p === "premium" ? "प्रीमियम (ओनर/दोस्त एक्सेस)" : "फ्री"}। टोकन: ${fmtTok(bal || 0)} — एक वीडियो ~1,00,000 टोकन; टोकन हों तो कितनी भी वीडियो बना सकते हैं।`,
     freePlan: "फ्री", f1: "वॉइस कमांड: कॉल, WhatsApp, ऐप खोलना, गाने, रिमाइंडर, समय, मौसम", f2: "चैट और छोटे सवाल", f3: "ब्लाइंड यूज़र्स के लिए वॉइस-फ़र्स्ट मोड", f4: "अपनी API keys इस्तेमाल कर सकते हैं", p1: "अनलिमिटेड वीडियो एडिट", p2: "मल्टी-स्टेप एजेंट काम, लंबी रिसर्च", p3: "अकाउंट ऑटोमेशन (पोस्ट/अपलोड — आपकी OK के साथ)", priceSoon: "कीमत: जल्द आ रही है", comingSoon: "जल्द आ रहा है", noPayNote: "अभी पेमेंट नहीं है। Pro तैयार होने पर बताएँगे।",
@@ -199,7 +215,7 @@ const T = {
     stepNot: "Abhi set nahi hai", stepOk: w => `Connected${w ? " · " + w : ""}`, stepFail: "Test fail", oneTap: "One-tap connect", openCreate: "Kholo aur key banao", pasteKey: "Key yahan paste karo", paste: "Paste", testSave: "Test & save", test: "Test", remove: "Remove", oauthSoon: "OAuth log in jald aa raha hai; abhi token paste karo.",
     foundKey: (n, l) => `${n} key mili (…${l}). Save karein?`, keySaved: n => `${n} key save ho gayi, test pass.`, keyBad: n => `Ye ${n} key jaisi nahi lagti.`,
     guideStep: (n, d) => `${n} manual step. ${d} Agar aapke paas key hai to yahan paste karo — ya one-tap setup se Julie sab kar degi.`, guideReturn: "Key copy kar li? Clipboard dekh rahi hoon.", guidePaste: "Key box me paste karo aur Test & save dabao.", guideDone: "Saare steps ho gaye. Bahut badhiya!", guideNextQ: n => `Agla: ${n}. Jaari rakhoon?`,
-    serverTitle: "Aapka apna server: ", serverText: "Cloudflare server bhi Julie hi setup karti hai — aapki ek baar ki permission se. Aapko kuch nahi karna hai.",
+    serverTitle: "Aapka apna server: ", serverText: "Cloudflare server bhi Julie hi setup karti hai — aapki ek baar ki permission se. Aapko kuch nahi karna hai.", serverShifted: n => `Server 1 hit its limit — shifted to ${n}. Julie keeps working.`, serverBack: "Server 1 is back — returned to it.", serverLogin: "Log in on the backup server — your main session is safe.", serverPoolT: "Your servers (auto-shift)", serverSetupBtn: "Set up a backup server", serverSetupAsk: "Julie will set up a backup server in your own free Cloudflare account. You sign in once; Julie does everything else. Allow?", serverSetupStart: "Backup server setup started — the sign-in step will show here when it comes.", serverNone: "No backup server yet. If server 1 hits its limit, Julie stops.", serverActive: "active now", serverDown: "down",
     d_openrouter: "Free AI models ke saath brain (backup).", d_groq: "Fast brain + voice-to-text.", d_gemini: "Images/screenshots padhne ke liye.", d_cloudflare: "Aapke apne server (Worker) ke liye.", d_github: "Video machine (Actions) ke liye.", d_huggingface: "AI models/voices ke liye.",
     planNow: (p, bal) => `Aapka plan: ${p === "premium" ? "Premium (owner/friend access)" : "Free"}. Tokens: ${fmtTok(bal || 0)} — ek video ~1,00,000 tokens; tokens hon to kitni bhi videos bana sakte hain.`,
     freePlan: "Free", f1: "Voice commands: call, WhatsApp, open apps, gaane, reminders, time, weather", f2: "Chat & chhote sawaal", f3: "Blind users ke liye voice-first mode", f4: "Apni API keys use kar sakte hain", p1: "Unlimited video edits", p2: "Multi-step agent kaam, long research", p3: "Account automation (post/upload — aapki OK ke saath)", priceSoon: "Price: jald aa raha hai", comingSoon: "Jald aa raha hai", noPayNote: "Abhi payments nahi hain. Pro ready hone par batayenge.",
@@ -250,34 +266,27 @@ $("#sheet")?.addEventListener("click", e => { if (e.target.id === "sheet") $("#s
 $$("[role=radiogroup] button").forEach(b => b.setAttribute("role", "radio"));
 
 async function apiFetch(path, opts) {
-  // v60 resilience: try the remembered API host first, then the other
-  // door; each door gets up to 2 attempts with backoff and a 20s cap, so
-  // a flaky mobile-data connection self-heals instead of erroring the
-  // user. An HTTP response (even an error one) is an answer — only
-  // network-level failures retry/fail over.
-  const order = [API, ...API_BASES.filter(b => b !== API)]; let last;
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  for (const base of order) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (attempt) await sleep(900);
-      const c = new AbortController(); const tm = setTimeout(() => c.abort(), 20000);
-      try {
-        const r = await fetch(base + "/" + path, { ...opts, signal: c.signal });
-        clearTimeout(tm);
-        if (base !== API) { API = base; localStorage.setItem("dv_apiIdx", String(API_BASES.indexOf(base))); }
-        netState(true); return r;
-      } catch (e) { clearTimeout(tm); last = e; }
-    }
-  }
-  netState(false); const err = new Error("net"); err.cause = last; throw err;
+  // Host failover: the pool tries the active server's doors, then the
+  // next healthy server (unreachable / HTTP 500 / 1101 = shift; a 4xx
+  // is an answer and returns as-is). 20s cap per door inside the pool.
+  try {
+    const r = await apiPool.request(path, opts);
+    API = r.base; netState(true); return r.response;
+  } catch (e) { netState(false); const err = new Error("net"); err.attempts = e.attempts || []; throw err; }
 }
 async function api(path, { method = "GET", json, form } = {}) {
-  const h = {}; if (S.token) h.authorization = "Bearer " + S.token;
+  const h = {}; const tok = tokenForActive(); if (tok) h.authorization = "Bearer " + tok;
   let body; if (json) { h["content-type"] = "application/json"; body = JSON.stringify({ lang: S.lang, ...json }); } else if (form) body = form;
   const sep = path.includes("?") ? "&" : "?";
   const r = await apiFetch(path + (method === "GET" ? `${sep}lang=${S.lang}` : ""), { method, headers: h, body });
   const d = await r.json().catch(() => ({ ok: false, error: "bad response" }));
-  if (r.status === 401 && !/^(login\/verify|auth\/|account\/(password|delete))/.test(path)) { logout(true); throw new Error("login"); }
+  if (r.status === 401 && !/^(login\/verify|auth\/|account\/(password|delete))/.test(path)) {
+    // A backup server has its own state: its 401 means "log in on THIS
+    // server", never "your primary session died". Keep the primary
+    // session; ask for a backup login instead of logging out.
+    if (activeServerId() !== "primary") { saveTokenForActive(""); toast(t("serverLogin"), true); showLogin(); throw new Error("login"); }
+    logout(true); throw new Error("login");
+  }
   return { status: r.status, ...d };
 }
 /* network-blocked banner: shown when no API host answers */
@@ -285,9 +294,9 @@ function netState(ok) {
   $$(".net-banner").forEach(b => { b.hidden = ok; if (!ok) b.querySelector(".nb-text").textContent = navigator.onLine === false ? t("offline") : t("netBlocked"); });
 }
 async function netCheck() {
-  for (const base of [API, ...API_BASES.filter(b => b !== API)]) {
-    const c = new AbortController(), tm = setTimeout(() => c.abort(), 9000);
-    try { const r = await fetch(base + "/health", { signal: c.signal, cache: "no-store" }); clearTimeout(tm); if (r.ok) { API = base; netState(true); return true; } } catch {} clearTimeout(tm);
+  const st = apiPool.getState();
+  for (const srv of st.servers) {
+    if (await apiPool.probe({ bases: srv.bases })) { netState(true); return true; }
   }
   netState(false); return false;
 }
@@ -311,7 +320,7 @@ $$(".eye").forEach(b => b.onclick = () => { const i = b.parentElement.querySelec
 function showLogin() { $("#main").hidden = true; $("#login").hidden = false; $("#bubble").hidden = true; $("#bubblePanel").hidden = true; setTab(authTab, false); vaStop(); setTimeout(() => $({ pw: "#pwId", su: "#suName", wa: "#num" }[authTab]).focus(), 300); netCheck(); }
 const whoAmI = () => S.number ? "+" + S.number : (S.acct?.email || "");
 const normId = v => { v = v.trim(); return v.includes("@") ? v.toLowerCase() : v.replace(/[^\d+]/g, ""); };
-function setSession(d) { S.token = d.token; S.number = d.number || ""; S.acct = d.account || S.acct || null; store.set("token", S.token); store.set("number", S.number); store.set("acct", S.acct); }
+function setSession(d) { if (activeServerId() === "primary") { S.token = d.token; store.set("token", S.token); } else saveTokenForActive(d.token); S.number = d.number || S.number || ""; S.acct = d.account || S.acct || null; store.set("number", S.number); store.set("acct", S.acct); loadServers(); }
 async function authCall(btn, path, json, onOk) {
   $("#loginErr").textContent = ""; btn.disabled = true;
   try { const d = await api(path, { method: "POST", json }); if (!d.ok) { $("#loginErr").textContent = (d.error || t("netErr")) + (d.tries_left > 0 && d.tries_left < 5 ? t("triesLeft", d.tries_left) : ""); if (S.vf) speak($("#loginErr").textContent); return d; } await onOk(d); return d; }
@@ -401,7 +410,7 @@ function route() {
   if (name === "home") loadStatus();
   if (name === "profile") { renderProfile(); loadPlan(); loadConnect(); }
   if (name === "memory") loadMemory();
-  if (name === "setup") { loadModel(); loadKeys(); loadKaggle(); loadConnect(); loadSetupState(); }
+  if (name === "setup") { loadModel(); loadKeys(); loadKaggle(); loadConnect(); loadSetupState(); loadServers(); }
   if (name === "history") loadVideos();
   if (name === "plan" || name === "home") loadPlan();
   if (name === "download") renderDownload();
@@ -1691,6 +1700,7 @@ function setupShowStalled() {
   feedSetupOnce("stalled|" + Date.now().toString().slice(0, 7), t("setupStalled"));
 }
 $("#oneTapBtn").onclick = () => startOneTapSetup();
+$("#serverSetupBtn")?.addEventListener("click", () => startServerSetup());
 syncOneTapBtn(); // v39: disabled until the permission box is ticked
 const input = $("#input");
 function autoGrow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 140) + "px"; }
@@ -2246,6 +2256,38 @@ function setupNeedsFrom(d) {
    rows (all "Not set") with no word on the setup run itself, so a run that
    died hours ago still looked "running" in chat. The banner shows the real
    setup/status state; stalled/failed get a Retry that restarts one-tap setup. */
+/* Host failover: the user's server pool. The primary serves the list;
+   the app caches it on-device so shifting works while the primary is
+   down. A backup server is the user's OWN free Cloudflare copy —
+   Julie provisions it after one Allow (sign-in stays the user's). */
+async function loadServers() {
+  if (!S.token || activeServerId() !== "primary") { renderServerPool(); return; }
+  try {
+    const d = await api("servers");
+    if (d && d.ok && Array.isArray(d.servers) && d.servers.length) {
+      const list = [PRIMARY_SERVER, ...d.servers.map(x => ({ id: x.id, name: x.name, bases: [x.base] }))];
+      if (apiPool.setServers(list)) localStorage.setItem("dv_pool_servers", JSON.stringify(list));
+    }
+  } catch {}
+  renderServerPool();
+}
+function renderServerPool() {
+  const list = $("#serverPoolList"); if (!list) return;
+  const st = apiPool.getState();
+  list.innerHTML = st.servers.map(x => `<div class="row"><div><b>${esc(x.name)}</b><div class="muted small">${x.active ? t("serverActive") : x.down ? t("serverDown") : ""}</div></div></div>`).join("");
+  const none = $("#serverPoolNone"); if (none) none.hidden = st.servers.length > 1;
+  const btn = $("#serverSetupBtn"); if (btn) btn.disabled = st.servers.length >= 4;
+}
+async function startServerSetup() {
+  const go = async () => {
+    try {
+      const d = await api("servers/provision", { method: "POST", json: { consent: true } });
+      if (d && d.ok) { toast(t("serverSetupStart"), true); loadSetupState(); pollSetup(); }
+      else toast((d && d.error) || t("netErr"), true);
+    } catch { toast(t("netErr"), true); }
+  };
+  sheet(t("serverSetupAsk"), [{ label: t("allow") || "Allow", primary: true, fn: go }, { label: t("later") }]);
+}
 async function loadSetupState() {
   const card = $("#setupStateCard"); if (!card) return;
   let d = null;

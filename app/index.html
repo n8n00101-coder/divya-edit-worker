@@ -317,6 +317,10 @@
           </div>
           <div class="card note small">
             <p><b data-t="serverTitle"></b> <span data-t="serverText"></span></p>
+            <p><b data-t="serverPoolT"></b></p>
+            <div class="list" id="serverPoolList"></div>
+            <p class="muted small" id="serverPoolNone" data-t="serverNone" hidden></p>
+            <button class="btn primary" id="serverSetupBtn" data-t="serverSetupBtn"></button>
           </div>
           <!-- v51 (R55): your keys — how many are working, and how each
                one connected (Manual = you gave it, Divya added = the
@@ -487,6 +491,7 @@
   <div id="sheet" class="sheet-bg" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetText"><p id="sheetText"></p><div class="sheet-btns" id="sheetBtns"></div></div></div>
 </div>
 <script src="voices-kokoro.js"></script>
+<script src="api_pool.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

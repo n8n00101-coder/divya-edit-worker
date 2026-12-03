@@ -1436,6 +1436,7 @@ const CALL_URL = "https://divya-call.containers.snapdeploy.app";
 // ===== DIVYA APP API (PWA at divya-app.n8n00101.workers.dev) — additive block, start =====
 // Login: WhatsApp 6-digit code (OWNERS/FRIENDS only) -> session token in KV (sess:<token>, 30 days).
 // Shares chat history with WhatsApp via KV h:<number>.
+const _vidCache = new Map(); // quota: per-user 10s videos-list cache (module scope; a cold isolate just recomputes)
 const APP_ORIGINS = [/^https:\/\/divya-app\.n8n00101\.workers\.dev$/, /^https:\/\/([a-z0-9-]+\.)?divya-app\.pages\.dev$/, /^https:\/\/n8n00101-coder\.github\.io$/, /^http:\/\/localhost(:\d+)?$/, /^https:\/\/localhost$/]; // last two: Capacitor native shell origin (keep — the APK calls the Worker from https://localhost)
 function appCors(req) {
   const o = req.headers.get("origin") || "";
@@ -2859,13 +2860,18 @@ async function appApi(req, env, url, ctx) {
     return appJson(req, { ok: true, token: t, number: n, owner: appAllowed(env, n).owner });
   }
   if (p === "health") return appJson(req, { ok: true });
+  if (p === "health-state") { try { await env.KV.get("health:probe"); return appJson(req, { ok: true, state: true }); } catch { return appJson(req, { ok: false, state: false }, 503); } } // failover probe: touches the state store, so a quota-dead server is not "healthy"
   if (p.startsWith("auth/") && req.method === "POST") return acctPublic(req, env, p, body);
+  if (p === "bootstrap/seed" && req.method === "POST") return bootstrapSeed(req, env, body); // host failover: runner-only (x-runner-key), seeds a fresh backup server
   if (p.startsWith("runner/")) return appRunner(req, env, p, url, body);
   if (p.startsWith("setup/runner/")) return appSetupRunner(req, env, p, url, body, ctx);
   if (p.startsWith("voice/runner/")) return appVoiceRunner(req, env, p, url, body); // v50 (V4): pre-auth, x-runner-key inside
   const u = await appAuth(env, req);
   if (!u || !u.ok) return appJson(req, { ok: false, error: "login" }, 401);
   const lang = body.lang === "en" || url.searchParams.get("lang") === "en" ? "en" : "te";
+  if (p === "servers" && req.method === "GET") return appJson(req, await serversList(env, u.n));
+  if (p === "servers/register" && req.method === "POST") return appJson(req, await serversRegister(env, u.n, body));
+  if (p === "servers/provision" && req.method === "POST") return appJson(req, await serversProvision(env, u, body, lang));
   if (p === "logout" && req.method === "POST") { await env.KV.delete(`sess:${(req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim()}`); return appJson(req, { ok: true }); }
   if (p === "me") { const a = u.acct; try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, owner: u.owner, premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "" } : null }); }
   if (p.startsWith("account/") && req.method === "POST") return acctPrivate(req, env, u, p, body);
@@ -3152,6 +3158,7 @@ async function appApi(req, env, url, ctx) {
   if (p === "result") return appResult(req, env, u, url);
   if (p === "artifacts") return appArtifacts(req, env, u, url);
   if (p === "videos") {
+    const _vc = _vidCache.get(u.n); if (_vc && Date.now() - _vc.at < 10000) return appJson(req, _vc.payload); // quota: 10s list cache — polls every 10s must not re-walk history each time
     await rescueStuckJobs(env, u.n);
     const list = await histList(env, u.n, 20);
     // v39 (D2): backfill — a real per-user edit record (appedit) with no
@@ -3161,7 +3168,9 @@ async function appApi(req, env, url, ctx) {
     if (backfilled) { list.push(backfilled); list.sort((a, b) => b.n - a.n); }
     // v24: the History list renders data-watch="${v.job}" — the map MUST carry
     // job, or every Watch/Download fetches result?job=undefined and 404s.
-    return appJson(req, { ok: true, videos: list.map(e => ({ n: e.n, job: e.job, title: e.title, topic: e.topic, kind: e.kind, lang: e.lang, length: e.length, at: e.at, state: e.state, name: e.name, template: e.template, has_result: !!e.has_result, yt: e.yt, ig: e.ig, doneAt: e.doneAt || null, failedAt: e.failedAt || null, pct: e.pct || 0, note: e.note || "" })) });
+    const _vp = { ok: true, videos: list.map(e => ({ n: e.n, job: e.job, title: e.title, topic: e.topic, kind: e.kind, lang: e.lang, length: e.length, at: e.at, state: e.state, name: e.name, template: e.template, has_result: !!e.has_result, yt: e.yt, ig: e.ig, doneAt: e.doneAt || null, failedAt: e.failedAt || null, pct: e.pct || 0, note: e.note || "" })) };
+    _vidCache.set(u.n, { at: Date.now(), payload: _vp });
+    return appJson(req, _vp);
   }
   if (p.startsWith("videos/")) {
     await rescueStuckJobs(env, u.n);
@@ -6160,7 +6169,9 @@ const STALE_PROGRESS_MS = 75 * 60 * 1000;
 // Runs on the read surfaces: /api/videos, /api/status, the app status
 // intent, and the runner polls (/job + /api/runner/*, excluding the
 // job being polled about).
+const _rescueAt = new Map(); // quota: rescue scans at most once per 60s per user (stuck thresholds are 75 min — a 60s throttle changes no verdict)
 async function rescueStuckJobs(env, n, exceptJob = "") {
+  { const _ra = _rescueAt.get(n) || 0; if (Date.now() - _ra < 60000) return; _rescueAt.set(n, Date.now()); }
   const NOTE_PLAIN = "Video machine start ayyi madhyalo aagipoyindhi — response raledhu. Malli order cheyyi.";
   const NOTE_REFUNDED = "Video machine start ayyi madhyalo aagipoyindhi — response raledhu. Tokens refund chesa. Malli order cheyyi.";
   const now = Date.now();
@@ -7164,6 +7175,13 @@ async function appRunner(req, env, p, url, body) {
       if (st && st.job === job && st.has_result) delivered = true;
       else { const refD = st?.num ? { n, num: st.num } : await histNumForJob(env, job); const eD = refD ? await histGet(env, refD.n, refD.num) : null; if (eD && (eD.has_result || eD.doneAt || eD.state === "done")) delivered = true; }
     }
+    // quota (heartbeat throttle): a running post that changes nothing
+    // (same note, same pct) and lands <20s after the last write skips
+    // both writes — the rescue evidence stamp (upd) still refreshes at
+    // least every 20s, far inside the 75-min stuck threshold. Terminal
+    // posts always write.
+    const _hbSkip = state === "running" && !delivered && st && st.job === job && String(body.note || "").slice(0, 300) === String(st.note || "") && (pct == null || pct === (st.pct || 0)) && Date.now() - (st.upd || 0) < 20000;
+    if (_hbSkip) return Response.json({ ok: true, throttled: true });
     await save(delivered ? { state: "done", has_result: true } : { state, note: String(body.note || "").slice(0, 300), ...(pct != null ? { pct } : {}) });
     // v67: mirror live progress into the History entry so the app's chat
     // poller can show a real % bar (monotonic — never goes backwards).
@@ -8772,7 +8790,7 @@ async function setupSupervisorSweep(env) {
         if (chain) await setupPauseSkip(env, n, chain).catch(() => {});
       } catch {}
     }
-    try { await env.KV.put("verify:awaiting", anyAwaiting ? "1" : "0"); } catch {}
+    try { const _mv = anyAwaiting ? "1" : "0"; if ((await env.KV.get("verify:awaiting")) !== _mv) await env.KV.put("verify:awaiting", _mv); } catch {} // quota: marker writes only on change
   } catch {}
 }
 async function feedAwaitingVerifyLinks(env) {
@@ -8810,7 +8828,7 @@ async function feedAwaitingVerifyLinks(env) {
         if (updF && updF.state === "failed") { try { if (await chainFailAdvance(env, updF)) await setupStartNext(env, updF.user); } catch {} }
       } catch {}
     }
-    try { await env.KV.put("verify:awaiting", foundAwaiting ? "1" : "0"); } catch {}
+    try { const _mv = foundAwaiting ? "1" : "0"; if ((await env.KV.get("verify:awaiting")) !== _mv) await env.KV.put("verify:awaiting", _mv); } catch {} // quota: marker writes only on change
   } catch {}
 }
 async function gmailStateFor(env, n, job) {
@@ -8837,7 +8855,7 @@ function stripJobSecrets(j) {
   // v41: the generated provider-account password (pass) must never
   // travel there either.
   if (!j) return j;
-  const { verifyLink, verifyCode, smsCode, pass, password, userInput, fedBad, ...rest } = j;
+  const { verifyLink, verifyCode, smsCode, pass, password, userInput, fedBad, seed, ...rest } = j; // host failover: the backup seed bundle is runner-only
   return rest;
 }
 function stripChainSecrets(c) {
@@ -8845,7 +8863,7 @@ function stripChainSecrets(c) {
   // strip its secrets the same way (the runner receives the password
   // through setup/runner/job, never through the app).
   if (!c) return c;
-  const { pass, password, ...rest } = c;
+  const { pass, password, seed, ...rest } = c; // host failover: seed bundle never reaches the app
   return rest;
 }
 // ---- v51 (R55): the user's keys list for the bottom of the Setup tab --
@@ -8893,6 +8911,87 @@ async function setupKeyListOwn(env, n) {
     rows.push({ id: "custom", name: (um && (um.name || um.model)) || "Your model", version: (um && um.model) || "", ok: um ? !!um.ok : !!crec.ok, source: "manual", at: (um && um.at) || (crec && crec.at) || 0, tested: (crec && crec.tested) || 0 });
   }
   return { count: rows.filter(r => r.ok).length, keys: rows };
+}
+/* Host failover (Ajju 2026-12-03): the user's backup-server pool.
+   A backup is the user's OWN free Cloudflare copy of this Worker,
+   provisioned by Julie after the user's one Allow; the sign-in stays
+   the user's (no account is ever created for them). Each server has
+   its OWN state — chat works on a backup after login there; job
+   history and sessions do not carry over. Pool cap: primary + 3. */
+async function bootstrapSeed(req, env, body) {
+  if (!env.RUNNER_KEY || req.headers.get("x-runner-key") !== env.RUNNER_KEY) return new Response("no", { status: 403 });
+  const seed = (body && body.seed) || {};
+  const n = String(seed.user || "");
+  if (!n) return Response.json({ ok: false, error: "no user" }, { status: 400 });
+  const seeded = [];
+  try {
+    if (seed.acct && seed.acct.uid) { await acctPut(env, seed.acct); if (seed.acct.email) await env.KV.put(`em:${seed.acct.email}`, seed.acct.uid); if (seed.acct.phone) await env.KV.put(`ph:${seed.acct.phone}`, seed.acct.uid); seeded.push("account"); }
+    if (seed.sessTok && seed.sessVal) { await env.KV.put(`sess:${seed.sessTok}`, seed.sessVal, { expirationTtl: 86400 * 30 }); seeded.push("session"); }
+    for (const [prov, key] of Object.entries(seed.keys || {})) { if (key) { await storeKey(env, n, prov, String(key), { source: "divya" }); seeded.push("key:" + prov); } }
+    if (seed.umodel) { await env.KV.put(`umodel:${n}`, seed.umodel); seeded.push("model"); }
+    if (seed.umem) { await env.KV.put(`umem:${n}`, seed.umem); seeded.push("memory"); }
+    if (seed.h) { await env.KV.put(`h:${n}`, seed.h); seeded.push("history"); }
+    if (seed.hmem) { await env.KV.put(`hmem:${n}`, seed.hmem); seeded.push("summary"); }
+    if (seed.instr) { await env.KV.put(`instr:${n}`, seed.instr); seeded.push("instructions"); }
+  } catch (e) { return Response.json({ ok: false, error: String((e && e.message) || e).slice(0, 200), seeded }, { status: 500 }); }
+  return Response.json({ ok: true, seeded });
+}
+async function serversList(env, n) {
+  const rec = parseRec(await env.KV.get(`servers:${n}`)) || {};
+  const servers = Array.isArray(rec.servers) ? rec.servers : [];
+  return { ok: true, servers, max: 3 };
+}
+function serverBaseOk(base) {
+  base = String(base || "").trim().replace(/\/+$/, "");
+  if (!/^https:\/\/[a-z0-9.-]+\.workers\.dev\/api$/i.test(base) && !/^https:\/\/[a-z0-9.-]+\/api$/i.test(base)) return "";
+  return base;
+}
+async function serverHealthOk(base) {
+  for (const p of ["health-state", "health"]) {
+    try { const r = await fetch(base + "/" + p, { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined }); if (r && r.status < 500) { if (p === "health-state") { const d = await r.json().catch(() => null); if (d && d.ok === true) return true; continue; } return !!r.ok; } } catch {}
+  }
+  return false;
+}
+async function serversRegister(env, n, body) {
+  const base = serverBaseOk(body && body.base);
+  if (!base) return { ok: false, error: "server address sariga ledu" };
+  if (!(await serverHealthOk(base))) return { ok: false, error: "server inka respond avvatledu — setup complete ayyaka malli try cheyyi" };
+  const rec = parseRec(await env.KV.get(`servers:${n}`)) || {};
+  const servers = Array.isArray(rec.servers) ? rec.servers : [];
+  if (!servers.some(x => x.base === base)) {
+    if (servers.length >= 3) return { ok: false, error: "pool full — 4 servers (1 main + 3 backup) already unnayi" };
+    servers.push({ id: "backup" + (servers.length + 2), name: "Backup server " + (servers.length + 2), base, accountId: String((body && body.account_id) || "").slice(0, 80), at: Date.now() });
+    await env.KV.put(`servers:${n}`, JSON.stringify({ servers }));
+  }
+  return { ok: true, servers };
+}
+async function serversProvision(env, u, body, lang) {
+  const en = lang === "en";
+  if (!body || body.consent !== true) return { ok: false, error: en ? "Your one Allow is needed first." : "Mundu nee okka Allow kavali." };
+  if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
+  const cur = await serversList(env, u.n);
+  if (cur.servers.length >= 3) return { ok: false, error: en ? "Pool full — 4 servers already." : "Pool full — 4 servers already unnayi." };
+  const prev = parseRec(await env.KV.get(`setupchain:${u.n}`));
+  if (prev) { const stalled = await setupWatchdog(env, u.n, prev).catch(() => null); if (!stalled) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true }; }
+  const email = String((u.acct && u.acct.email) || "").trim().slice(0, 120);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: en ? "An account email is needed for the server setup." : "Server setup kosam account email kavali." };
+  await env.KV.put(`setupconsent:${u.n}`, JSON.stringify({ at: Date.now(), scope: "server", providers: ["cloudflare"], email }), { expirationTtl: 86400 * 7 });
+  // serverOnly + noAccountCreate: the runner signs in to the user's
+  // EXISTING free Cloudflare account (Take Control pause) — it never
+  // creates an account for the user.
+  // Minimal state carry-over: the runner seeds the backup with this
+  // user's account, live session, brain keys and chat memory, so chat
+  // continues on the backup with the SAME login. Video job history
+  // does not carry over. The bundle rides the runner channel only
+  // (setup/runner/job) and is stripped from every app response.
+  const seed = { user: u.n, acct: u.acct || null, sessTok: u.tok || "", sessVal: u.tok ? (await env.KV.get(`sess:${u.tok}`)) || "" : "", keys: {}, umodel: (await env.KV.get(`umodel:${u.n}`)) || "", umem: (await env.KV.get(`umem:${u.n}`)) || "", h: (await env.KV.get(`h:${u.n}`)) || "", hmem: (await env.KV.get(`hmem:${u.n}`)) || "", instr: (await env.KV.get(`instr:${u.n}`)) || "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "" };
+  for (const prov of ["groq", "openrouter", "gemini", "custom"]) { const k = await openKey(env, u.n, prov).catch(() => ""); if (k) seed.keys[prov] = k; }
+  if (seed.h && seed.h.length > 500000) seed.h = "";
+  const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email, pass: setupPass(), at: Date.now(), browser: "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && u.acct.phone) || "", startId: null, serverOnly: true, noAccountCreate: true, seed };
+  await env.KV.put(`setupchain:${u.n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+  const next = await setupStartNext(env, u.n);
+  if (!next.ok) return next;
+  return { ok: true, job: next.job, provider: next.provider };
 }
 async function appSetupUser(req, env, u, p, body, lang) {
   const en = lang === "en";
@@ -9414,7 +9513,7 @@ async function setupStartNext(env, n) {
   // Stability = 45 minutes of pauses nobody could act on in time).
   const doorBlocked = Object.values(chain.failReason || {}).some(r => /paused-signin/i.test(String(r)));
   const job = setupJobId();
-  const rec = { job, user: n, provider: nextId, site: SETUP_PROVIDERS[nextId].site, url: SETUP_PROVIDERS[nextId].url, flow: SETUP_PROVIDERS[nextId].flow, email: chain.email, pass: chain.pass, chain: chain.providers, browser: chain.browser || "ephemeral", userName: chain.userName || "", userPhone: chain.userPhone || "", doorBlocked, state: "queued", step: "starting", note: "", at: Date.now(), upd: Date.now() };
+  const rec = { job, user: n, provider: nextId, site: SETUP_PROVIDERS[nextId].site, url: SETUP_PROVIDERS[nextId].url, flow: SETUP_PROVIDERS[nextId].flow, email: chain.email, pass: chain.pass, chain: chain.providers, browser: chain.browser || "ephemeral", userName: chain.userName || "", userPhone: chain.userPhone || "", doorBlocked, serverOnly: !!chain.serverOnly, noAccountCreate: !!chain.noAccountCreate, seed: chain.serverOnly ? (chain.seed || null) : null, state: "queued", step: "starting", note: "", at: Date.now(), upd: Date.now() };
   await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
   chain.current = job;
   await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
@@ -10287,6 +10386,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     const status = ["done", "failed", "stopped"].includes(rawStatus) ? rawStatus : (rec.provider === "agent" && rawStatus === "unverified" ? "unverified" : "failed");
     const chain = parseRec(await env.KV.get(`setupchain:${rec.user}`));
     if (body.account_id) { rec.accountId = String(body.account_id).slice(0, 80); }
+    if (rec.provider === "cloudflare" && status === "done" && body.server_url) { rec.serverUrl = String(body.server_url).slice(0, 200); try { await serversRegister(env, rec.user, { base: rec.serverUrl, account_id: body.account_id || "" }); } catch {} } // host failover: a provisioned backup joins the user pool automatically
     if (body.error) rec.note = String(body.error).slice(0, 300);
     if (rec.provider === "browse" && body.answer) rec.answer = String(body.answer).slice(0, 2000); // v101: the browse result — stored on the job, reported by appTalk + setup/status
     if (rec.provider === "browse") rec.state = status; // v101: the result post is authoritative for a browse job's terminal state (its progress post says the same; belt and braces)
@@ -10575,7 +10675,6 @@ export default {
   async fetch(req, env, ctx) {
     env = wrapEnv(env);
     const url = new URL(req.url);
-    if (url.pathname.startsWith("/api/")) return appApi(req, env, url);
     if (url.pathname.startsWith("/api/")) {
       // v50: last-resort guard — an unexpected throw inside the app API
       // must surface as a clean JSON 500, never a bare error-1101 page.
