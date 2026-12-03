@@ -52,7 +52,8 @@ PROFILES = {
         "source_card": {"required_for_sourced_facts": True,
                         "placement": "corner", "big_stat": True},
         "graphics_whitelist": ("source_card", "data_chart", "diagram",
-                               "map_card", "lower_third", "footage"),
+                               "map_card", "lower_third", "kinetic_text",
+                               "icon_scene", "chart", "timeline"),
         "diagram_kinds": ("wave", "growth", "checks", "arrow"),
         "banned_visuals": ("polaroid", "stamp_cta", "stamp", "chat",
                            "phone", "notification", "fake_ui",
@@ -355,17 +356,21 @@ def _doc_style_profile(pid, reference, style_name, kind, **over):
         "orientation": "landscape" if kind == "long" else "portrait",
         "duration_min_s": 45 if kind == "long" else 15,
         "duration_max_s": 1200 if kind == "long" else 90,
-        "footage_share_min": 0.85 if kind == "long" else 0.70,
+        "footage_share_min": 0.0,
+        "graphics_share_min": 0.70,
+        "footage_free": True,
         "lra_min": 6.0 if kind == "long" else 5.0,
         "lufs_target": -14.0,
         "silence_max_s": 0.8,
         "caption": {"max_words": 6 if kind == "long" else 4,
                     "position": "bottom-centre",
-                    "highlight": "keyword", "overlap_allowed": False},
+                    "highlight": "keyword", "overlap_allowed": False,
+                    "animation": "word_pop"},
         "source_card": {"required_for_sourced_facts": True,
                         "placement": "corner", "big_stat": True},
         "graphics_whitelist": ("source_card", "data_chart", "diagram",
-                               "map_card", "lower_third", "footage"),
+                               "map_card", "lower_third", "kinetic_text",
+                               "icon_scene", "chart", "timeline"),
         "diagram_kinds": ("wave", "growth", "checks", "arrow"),
         "banned_visuals": ("fake_ui", "title", "quote_card", "stamp",
                            "blur_pad", "letterbox"),
@@ -376,15 +381,15 @@ def _doc_style_profile(pid, reference, style_name, kind, **over):
                            "te": "Romanized Telugu where required"},
         "allow_cta": kind == "short",
         "requires_vision_qc": True,
-        "style_visual_rotation": ("footage", "diagram", "footage",
-                                  "data_chart", "footage", "map_card"),
+        "style_visual_rotation": ("diagram", "data_chart", "map_card",
+                                  "kinetic_text", "diagram", "icon_scene"),
         "required_visuals_any": ("diagram", "data_chart", "map_card"),
         "min_distinct_visuals": 3,
         "topic_signals": (),
         "visual_rules": "",
         "motion_rules": "",
         "sound_rules": "",
-        "render_route": "hyperframes+footage",
+        "render_route": "graphics",
     }
     base.update(over)
     return base
@@ -396,10 +401,9 @@ _STYLE15 = [
         "long",
         topic_signals=("map", "geography", "border", "country", "explain",
                        "how it works", "system", "policy"),
-        style_visual_rotation=("footage", "map_card", "footage",
-                               "data_chart", "diagram", "footage"),
+        style_visual_rotation=("diagram", "map_card", "kinetic_text", "data_chart", "diagram", "icon_scene"),
         required_visuals_any=("map_card", "data_chart", "diagram"),
-        visual_rules="animated maps and clean infographics carry the explanation; archival footage supports",
+        visual_rules="animated maps and clean infographics carry the whole explanation; no stock footage",
         motion_rules="map zooms and chart builds on the spoken fact",
         sound_rules="narration-led; soft whoosh on graphic entries"),
     _doc_style_profile(
@@ -407,10 +411,9 @@ _STYLE15 = [
         "Presenter documentary journey", "long",
         topic_signals=("journey", "travel story", "place", "village",
                        "city story", "on the ground", "visit"),
-        style_visual_rotation=("footage", "map_card", "footage",
-                               "lower_third", "footage", "diagram"),
+        style_visual_rotation=("diagram", "map_card", "kinetic_text", "lower_third", "icon_scene", "diagram"),
         required_visuals_any=("map_card", "lower_third"),
-        visual_rules="journey-led documentary; footage carries the trip, maps orient the viewer (faceless: no presenter unless user footage)",
+        visual_rules="journey-led documentary told with animated route maps and drawn street scenes; no stock footage, no presenter",
         motion_rules="travel cuts and map moves between places",
         sound_rules="cinematic bed with natural sound under key beats"),
     _doc_style_profile(
@@ -418,12 +421,10 @@ _STYLE15 = [
         "Cinematic business documentary", "long",
         topic_signals=("business", "company", "empire", "billionaire",
                        "rise and fall", "startup", "brand story"),
-        style_visual_rotation=("footage", "data_chart", "footage",
-                               "source_card", "map_card", "diagram",
-                               "lower_third"),
+        style_visual_rotation=("diagram", "data_chart", "kinetic_text", "source_card", "map_card", "diagram", "lower_third"),
         required_visuals_any=("data_chart", "source_card", "diagram",
                               "map_card"),
-        visual_rules="dark cinematic archival-led business story; numbers sourced on screen",
+        visual_rules="dark cinematic business story told with animated charts, timelines and company diagrams; numbers sourced on screen; no stock footage",
         motion_rules="slow dramatic builds; archival montages",
         sound_rules="tense score with detailed sound design; LRA arc required"),
     _doc_style_profile(
@@ -431,10 +432,9 @@ _STYLE15 = [
         "Premium personal brand", "short",
         topic_signals=("luxury", "personal brand", "motivation money",
                        "success habits", "rich", "discipline"),
-        style_visual_rotation=("footage", "lower_third", "footage",
-                               "diagram", "footage", "data_chart"),
+        style_visual_rotation=("diagram", "lower_third", "kinetic_text", "diagram", "icon_scene", "data_chart"),
         required_visuals_any=("lower_third", "data_chart"),
-        visual_rules="premium lifestyle stock only (licensed); cinematic grade; no fake wealth props",
+        visual_rules="premium look built from drawn scenes, kinetic typography and cinematic grade; no stock footage, no fake wealth props",
         motion_rules="smooth premium cuts on sentence ends",
         sound_rules="motivational bed under voice; constant voice level"),
     _doc_style_profile(
@@ -442,10 +442,9 @@ _STYLE15 = [
         "Bright educational", "long",
         topic_signals=("study", "productivity", "learn", "exam",
                        "habits", "how to study", "education"),
-        style_visual_rotation=("footage", "diagram", "footage",
-                               "data_chart", "lower_third", "footage"),
+        style_visual_rotation=("diagram", "diagram", "kinetic_text", "data_chart", "lower_third", "icon_scene"),
         required_visuals_any=("diagram", "data_chart"),
-        visual_rules="bright clean education; practical B-roll shows the method (faceless: hands/desk footage, no fake presenter)",
+        visual_rules="bright clean education; animated diagrams and drawn desk scenes show the method; no stock footage, no fake presenter",
         motion_rules="friendly graphic pops on key points",
         sound_rules="light upbeat bed; clear voice first"),
     _doc_style_profile(
@@ -453,8 +452,7 @@ _STYLE15 = [
         "Historical thriller documentary", "long",
         topic_signals=("history", "war", "empire history", "assassination",
                        "cold war", "dictator", "historical"),
-        style_visual_rotation=("footage", "map_card", "footage",
-                               "source_card", "diagram", "footage"),
+        style_visual_rotation=("diagram", "map_card", "kinetic_text", "source_card", "diagram", "icon_scene"),
         required_visuals_any=("map_card", "source_card"),
         visual_rules="history as thriller: open at the decisive moment, then explain; sourced claims only",
         motion_rules="three-act escalation; map moves track the event",
@@ -464,10 +462,9 @@ _STYLE15 = [
         "Emotional beat short-form", "short",
         topic_signals=("motivation", "emotional", "podcast clip",
                        "life lesson", "mindset", "never give up"),
-        style_visual_rotation=("footage", "lower_third", "footage",
-                               "diagram", "footage"),
+        style_visual_rotation=("diagram", "lower_third", "kinetic_text", "diagram", "icon_scene"),
         required_visuals_any=("lower_third", "diagram"),
-        visual_rules="stock B-roll montage with typography focus; licensed stock only, no movie/sports clips",
+        visual_rules="drawn scene montage with heavy typography focus; no stock footage, no movie/sports clips",
         motion_rules="cuts land on emotional beats of the voice",
         sound_rules="music and footage in harmony; voice constant"),
     _doc_style_profile(
@@ -477,8 +474,7 @@ _STYLE15 = [
                        "mistakes", "tips", "viral"),
         caption={"max_words": 5, "position": "bottom-centre",
                  "highlight": "keyword", "overlap_allowed": False},
-        style_visual_rotation=("footage", "data_chart", "diagram",
-                               "footage", "lower_third"),
+        style_visual_rotation=("diagram", "data_chart", "diagram", "kinetic_text", "lower_third"),
         required_visuals_any=("data_chart", "diagram"),
         visual_rules="bold keyword hits and numbered reveals; every graphic reinforces the spoken word",
         motion_rules="zoom punch on payoff words; snap cuts between points; hold after the key line",
@@ -486,11 +482,10 @@ _STYLE15 = [
     _doc_style_profile(
         "doc_style_motion_3d", "Arsacre",
         "3D cinematic motion graphics", "short",
-        footage_share_min=0.30,
+        footage_share_min=0.0,
         topic_signals=("3d", "motion graphics", "animation reel",
                        "visual art", "abstract"),
-        style_visual_rotation=("diagram", "data_chart", "footage",
-                               "diagram", "lower_third"),
+        style_visual_rotation=("diagram", "data_chart", "diagram", "diagram", "lower_third"),
         required_visuals_any=("diagram", "data_chart"),
         visual_rules="code-drawn depth scenes and micro-graphics; honest limit: template depth, not full 3D character animation",
         motion_rules="shape builds and depth moves on beats",
@@ -500,8 +495,7 @@ _STYLE15 = [
         "Before/after transformation short-form", "short",
         topic_signals=("before after", "transformation", "edit showcase",
                        "original vs", "makeover", "glow up"),
-        style_visual_rotation=("footage", "lower_third", "footage",
-                               "diagram", "footage"),
+        style_visual_rotation=("diagram", "lower_third", "kinetic_text", "diagram", "icon_scene"),
         required_visuals_any=("lower_third", "diagram"),
         visual_rules="split before/after structure; the transformation is shown, not just claimed",
         motion_rules="layered reveals; quick zooms on the change moment",
@@ -511,10 +505,9 @@ _STYLE15 = [
         "Cinematic art film", "long",
         topic_signals=("art", "drawing", "cinematic", "film look",
                        "creative process", "painting"),
-        style_visual_rotation=("footage", "footage", "lower_third",
-                               "footage", "diagram"),
+        style_visual_rotation=("diagram", "kinetic_text", "lower_third", "icon_scene", "diagram"),
         required_visuals_any=("lower_third", "diagram"),
-        visual_rules="depth lighting feel, film grain, milky grade; props and environment tell the story",
+        visual_rules="drawn cinematic scenes with depth lighting feel, film grain, milky grade; no stock footage",
         motion_rules="push-ins and match cuts; whip transitions sparingly",
         sound_rules="rich layered sound design under score"),
     _doc_style_profile(
@@ -522,20 +515,18 @@ _STYLE15 = [
         "Cinematic travel", "short",
         topic_signals=("travel", "trip", "journey film", "places",
                        "tour", "destination"),
-        style_visual_rotation=("footage", "footage", "map_card",
-                               "footage", "lower_third"),
+        style_visual_rotation=("diagram", "kinetic_text", "map_card", "icon_scene", "lower_third"),
         required_visuals_any=("map_card", "lower_third"),
-        visual_rules="travel footage leads; speed ramps only where motion allows",
+        visual_rules="animated route maps and drawn travel scenes lead; no stock footage",
         motion_rules="match cuts and fluid transitions synced to music",
         sound_rules="music-synced cutting; natural sound accents"),
     _doc_style_profile(
         "doc_style_vector_science", "Kurzgesagt",
         "Vector science explainer", "long",
-        footage_share_min=0.30,
+        footage_share_min=0.0,
         topic_signals=("science", "space", "biology", "physics",
                        "universe", "human body", "evolution"),
-        style_visual_rotation=("diagram", "data_chart", "diagram",
-                               "map_card", "diagram"),
+        style_visual_rotation=("diagram", "data_chart", "diagram", "map_card", "diagram"),
         required_visuals_any=("diagram", "data_chart"),
         visual_rules="code-drawn vector-style diagrams and metaphors; Julie's own shapes, no copied characters; facts sourced",
         motion_rules="smooth diagram builds; one idea per scene",
@@ -545,8 +536,7 @@ _STYLE15 = [
         "Minimal investigative documentary", "long",
         topic_signals=("mystery", "investigation", "unsolved",
                        "disappearance", "case", "true crime"),
-        style_visual_rotation=("footage", "diagram", "footage",
-                               "source_card", "footage", "map_card"),
+        style_visual_rotation=("diagram", "diagram", "kinetic_text", "source_card", "icon_scene", "map_card"),
         required_visuals_any=("diagram", "source_card"),
         visual_rules="restrained visuals, precise typography, custom diagrams; no sensational fake evidence",
         motion_rules="slow precise builds; long holds on key evidence",
@@ -556,8 +546,7 @@ _STYLE15 = [
         "Retro texture premium reel", "short",
         topic_signals=("retro", "vintage", "texture", "nostalgia",
                        "old school", "film photo"),
-        style_visual_rotation=("footage", "lower_third", "footage",
-                               "diagram", "footage"),
+        style_visual_rotation=("diagram", "lower_third", "kinetic_text", "diagram", "icon_scene"),
         required_visuals_any=("lower_third", "diagram"),
         visual_rules="retro texture grade and framed compositions; premium reel finish",
         motion_rules="texture reveals and pixel-style transitions",
@@ -568,6 +557,11 @@ for _p15 in _STYLE15:
     PROFILES[_p15["id"]] = _p15
 
 STYLE15_IDS = tuple(p["id"] for p in _STYLE15)
+_CAP_ANIM15 = ("word_pop", "slide_up", "kinetic", "word_pop", "slide_up",
+               "blur_in", "word_pop", "kinetic", "kinetic", "word_pop",
+               "blur_in", "slide_up", "word_pop", "blur_in", "slide_up")
+for _p15, _ca15 in zip(_STYLE15, _CAP_ANIM15):
+    _p15["caption"] = dict(_p15.get("caption") or {}, animation=_ca15)
 
 ALIASES = {
     "wtu": "wtu_long_sheet",
@@ -965,6 +959,15 @@ def profile_checks(plan, profile):
             checks.append(_check(
                 "TASTE-STYLE", distinct >= min_distinct,
                 f"distinct visual kinds {distinct} (floor {min_distinct})"))
+    # TASTE-GRAPHICS: footage-free styles must be graphics-led.
+    if profile.get("footage_free") and len(scenes) >= 4:
+        kinds_g = [graphic_type(s) for s in scenes]
+        gshare = (sum(1 for k in kinds_g if k and k != "footage")
+                  / len(scenes))
+        floor_g = float(profile.get("graphics_share_min") or 0.70)
+        checks.append(_check(
+            "TASTE-GRAPHICS", gshare >= floor_g,
+            f"graphics share {gshare:.0%} (floor {floor_g:.0%})"))
     if plan.get("caption_events"):
         checks.extend(caption_events_ok(plan.get("caption_events"), profile))
     return checks
