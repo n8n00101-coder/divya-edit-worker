@@ -1268,15 +1268,28 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
             named = [t["name"] for t in
                      (selected_tools or tools)
                      if t["name"] in step_text]
-            parts.append(
-                f"Next unfinished plan step: {i} "
-                f"({s.get('title', '')}). Acceptance: "
-                f"{s.get('acceptance', '')}. Execute the "
-                "tool that satisfies this step, then "
-                "director_check it. Do not call "
-                "director_plan or tool_select again."
-                + (f" Call {named[0]} now." if named
-                   else ""))
+            named_done = [n for n in named if any(
+                str(h.get("action") or "") == n
+                and str(h.get("result") or "")
+                .startswith("ok:") for h in history)]
+            if named_done:
+                parts.append(
+                    f"Plan step {i} ({s.get('title', '')}) "
+                    f"tool {named_done[0]} already "
+                    "succeeded. Call director_check for "
+                    f"step {i} now with evidence from that "
+                    "result. Do not call "
+                    f"{named_done[0]} again.")
+            else:
+                parts.append(
+                    f"Next unfinished plan step: {i} "
+                    f"({s.get('title', '')}). Acceptance: "
+                    f"{s.get('acceptance', '')}. Execute "
+                    "the tool that satisfies this step, "
+                    "then director_check it. Do not call "
+                    "director_plan or tool_select again."
+                    + (f" Call {named[0]} now." if named
+                       else ""))
         else:
             parts.append("All plan steps checked: verify "
                          "the deliverable and call "
@@ -1320,6 +1333,19 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                                               "")))
                 named = [t for t in offered
                          if t["name"] in step_text]
+                named_done = [t for t in named if any(
+                    str(h.get("action") or "")
+                    == t["name"]
+                    and str(h.get("result") or "")
+                    .startswith("ok:") for h in history)]
+                if named_done:
+                    offered = [t for t in offered
+                               if t["name"] in (
+                                   "director_check",
+                                   "director_review",
+                                   "job_state",
+                                   "get_history")]
+                    named = []
                 if named:
                     keep = ["director_check",
                             "director_review", "job_state",
