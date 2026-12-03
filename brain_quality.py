@@ -212,6 +212,11 @@ def enrich_visuals(scenes, profile=None):
                     scene["diagram_kind"] = _diagram_kind(scene) or "wave"
         else:
             scene["graphic_type"] = scene.get("graphic_type") or "footage"
+        # styles15: a style rotation whose kinds were all filtered
+        # (widget budget / evidence rules) left graphic_type unset
+        # and crashed the taste gate fail-closed (vector science).
+        if not scene.get("graphic_type"):
+            scene["graphic_type"] = "footage"
         if scene.get("graphic_type") in _widget_kinds:
             _widget_counts[scene["graphic_type"]] = (
                 _widget_counts.get(scene["graphic_type"], 0) + 1)
