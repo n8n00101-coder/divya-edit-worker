@@ -631,6 +631,10 @@ async function startCreate(env, user, brief, userPrompt) {
   const durM = _specS ? (_specS % 60 ? undefined : String(_specS / 60)) : (fixed.match(/\b(\d+)\s?(?:minutes?|mins?|mints)\b/i) || [])[1];
   const durLine = durS ? ` FINAL VIDEO LENGTH: exactly ${durS} seconds (±2s) — do not make it longer or shorter.` : durM ? ` FINAL VIDEO LENGTH: exactly ${durM} minutes (±30s) — do not make it longer or shorter.` : "";
   brief = fixed;
+  // styles15 fix: pin the user's named topic as an explicit topic line
+  // so the runner's planner cannot drift (discipline habits -> urban
+  // wildlife under parallel load). extractTopic reads "about Y".
+  if (!/^topic\s*:/im.test(brief)) { const _tp = extractTopic(userPrompt || ""); if (_tp) brief = `topic: ${_tp}\n` + brief; }
   // R44: tobacco/gutka/smoking = HEALTH, never tech — the render brief carries
   // the classification so the video itself treats it as health.
   const healthHint = /tobacco|gutka|smoking|paan|alcohol|drugs|hookah|cigarette|beedi|bidi|nicotine/i.test(brief || "") ? " HEALTH TOPIC (never tech): use WHO / MoHFW / NTCP / ICMR / CDC sources; effects from Hark's health table (cancer, heart, lungs, addiction); faceless, no smoking glamor." : "";
