@@ -59,6 +59,15 @@ chk("beats contiguous", all(
 chk("pills nonempty", all(b["pill"] for b in beats))
 chk("empty inputs honest",
     hp.beat_plan([], [])["beats"] == [])
+# ASR word count > script count: tail words must not drop
+_extra = WORDS + [{"w": "extra", "s": t + i * 0.3,
+                   "e": t + i * 0.3 + 0.25} for i in range(6)]
+_bp2 = hp.beat_plan(SENTS, _extra, sources=["Only Source"])
+chk("beat plan keeps voice tail",
+    _bp2["duration_s"] > bp["duration_s"], _bp2["duration_s"])
+chk("sources cycle to every beat",
+    all(b["source"] == "Only Source" for b in _bp2["beats"]),
+    [b["source"] for b in _bp2["beats"]])
 
 # Script apparatus: citations/reference lists never reach voice
 bad_script = ("Loneliness can raise risk by 50 percent. [1]\n"

@@ -154,13 +154,22 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
     if not sentences or not words:
         return {"beats": [], "duration_s": 0.0,
                 "beats_per_10s": 0.0}
-    # sentence word ranges by sequential word counts
+    # Sentence word ranges proportional to script counts:
+    # ASR word counts differ from script counts, and a
+    # sequential allocation drops the voice tail (run 26:
+    # 94 transcript words vs 82 script words truncated the
+    # film and inflated WPM past the gate).
+    counts = [len(s.split()) for s in sentences]
+    total = sum(counts) or 1
     spans = []
-    pos = 0
-    for si, s in enumerate(sentences):
-        n = len(s.split())
-        spans.append((si, pos, min(len(words), pos + n)))
-        pos += n
+    cum = 0
+    for si, n in enumerate(counts):
+        a = round(cum / total * len(words))
+        cum += n
+        b = round(cum / total * len(words))
+        spans.append((si, a, max(a, b)))
+    if spans:
+        spans[-1] = (spans[-1][0], spans[-1][1], len(words))
     raw = []
     for si, a, b in spans:
         if a >= len(words):
@@ -203,7 +212,8 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
         beats.append({
             "pill": _pill(sentences[si]), "kind": kind,
             "data": data,
-            "source": sources[si] if si < len(sources) else "",
+            "source": (sources[si % len(sources)]
+                       if sources else ""),
             "start": round(start, 3), "end": round(end, 3),
             "sentence": si})
     dur = beats[-1]["end"] if beats else 0.0
