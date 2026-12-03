@@ -1285,21 +1285,68 @@ def cf_get_account_id(token):
     return None
 
 
+def cf_kv_namespace(token, account_id, title="julie-kv"):
+    """Find or create the KV namespace the Worker binds as KV."""
+    j = cf_api(token, "GET", f"/accounts/{account_id}/storage/kv/namespaces?per_page=100")
+    for ns in ((j or {}).get("result") or []):
+        if ns.get("title") == title:
+            return ns.get("id"), ""
+    j = cf_api(token, "POST", f"/accounts/{account_id}/storage/kv/namespaces", json={"title": title})
+    if j and j.get("success") and (j.get("result") or {}).get("id"):
+        return j["result"]["id"], ""
+    errs = ((j or {}).get("errors") or [{}])
+    msg = "; ".join(str(e.get("message", e)) for e in errs)[:300]
+    return None, f"KV namespace create avvaledu: {msg or 'unknown'} (token ki Workers KV permission undali)"
+
+
+def cf_set_secret(token, account_id, name, text):
+    if not text:
+        return False
+    j = cf_api(token, "PUT", f"/accounts/{account_id}/workers/scripts/{CF_SCRIPT_NAME}/secrets",
+               json={"name": name, "type": "secret_text", "text": text})
+    return bool(j and j.get("success"))
+
+
 def cf_deploy_worker(token, account_id, script):
-    """PUT the Worker script, then enable its workers.dev subdomain.
-    Returns (ok, error)."""
+    """Deploy a FULL Julie server copy (host failover backup): KV
+    namespace + Worker module with KV / STATE (Durable Object,
+    v66-state) / AI bindings + workers.dev subdomain + */15 cron,
+    then verify /health AND /api/health-state (the state-touching
+    probe) answer. Returns (ok, error, api_base)."""
+    ns_id, ns_err = cf_kv_namespace(token, account_id)
+    if not ns_id:
+        return False, ns_err, ""
+    metadata = {
+        "main_module": "worker.js",
+        "compatibility_date": "2024-11-01",
+        "bindings": [
+            {"type": "kv_namespace", "name": "KV", "namespace_id": ns_id},
+            {"type": "durable_object_namespace", "name": "STATE", "class_name": "JulieState"},
+            {"type": "ai", "name": "AI"},
+        ],
+        "migrations": {"new_tag": "v66-state", "new_sqlite_classes": ["JulieState"]},
+    }
+    def _put(meta):
+        return httpx.request(
+            "PUT", f"{CF_API}/accounts/{account_id}/workers/scripts/{CF_SCRIPT_NAME}",
+            headers={"Authorization": "Bearer " + token},
+            files={"metadata": (None, json.dumps(meta), "application/json"),
+                   "worker.js": ("worker.js", script.encode("utf-8"), "application/javascript+module")},
+            timeout=120)
     try:
-        r = httpx.request("PUT", f"{CF_API}/accounts/{account_id}/workers/scripts/{CF_SCRIPT_NAME}",
-                          headers={"Authorization": "Bearer " + token,
-                                   "Content-Type": "application/javascript"},
-                          content=script.encode("utf-8"), timeout=60)
+        r = _put(metadata)
         j = r.json()
+        if not (j or {}).get("success"):
+            # Migration already applied on a redeploy — retry without it.
+            meta2 = dict(metadata); meta2.pop("migrations", None)
+            r = _put(meta2)
+            j = r.json()
     except Exception as e:
-        return False, f"deploy request failed: {e}"
+        return False, f"deploy request failed: {e}", ""
     if not (j or {}).get("success"):
         errs = ((j or {}).get("errors") or [{}])
         msg = "; ".join(str(e.get("message", e)) for e in errs)[:300]
-        return False, f"Worker script upload failed: {msg or 'unknown error'}"
+        return False, f"Worker script upload failed: {msg or 'unknown error'}", ""
     try:
         r2 = httpx.request("PATCH", f"{CF_API}/accounts/{account_id}/workers/scripts/{CF_SCRIPT_NAME}/subdomain",
                            headers={"Authorization": "Bearer " + token,
@@ -1307,10 +1354,47 @@ def cf_deploy_worker(token, account_id, script):
                            json={"enabled": True}, timeout=30)
         j2 = r2.json()
     except Exception as e:
-        return False, f"workers.dev subdomain enable failed: {e}"
+        return False, f"workers.dev subdomain enable failed: {e}", ""
     if not (j2 or {}).get("success"):
-        return False, "Worker script uploaded but workers.dev subdomain enable failed"
-    return True, ""
+        return False, "Worker script uploaded but workers.dev subdomain enable failed", ""
+    # Cron: the same */15 schedule the primary runs (setup supervisor +
+    # verify feed). Best-effort is NOT enough here — a backup without
+    # cron silently stops settling setups, so a cron failure fails.
+    try:
+        r3 = httpx.request("PUT", f"{CF_API}/accounts/{account_id}/workers/scripts/{CF_SCRIPT_NAME}/schedules",
+                           headers={"Authorization": "Bearer " + token,
+                                    "Content-Type": "application/json"},
+                           json=[{"cron": "*/15 * * * *"}], timeout=30)
+        j3 = r3.json()
+    except Exception as e:
+        return False, f"cron schedule set failed: {e}", ""
+    if not (j3 or {}).get("success"):
+        return False, "Worker deployed but cron schedule set failed", ""
+    j4 = cf_api(token, "GET", f"/accounts/{account_id}/workers/subdomain")
+    sub = ((j4 or {}).get("result") or {}).get("subdomain") or ""
+    if not sub:
+        return False, "Worker deployed but account subdomain dorakaledu — server address teliyadu", ""
+    base = f"https://{CF_SCRIPT_NAME}.{sub}.workers.dev"
+    # Live verification: /health (Worker up) + /api/health-state (its
+    # state store answers). A fresh workers.dev route can take a few
+    # seconds to propagate — bounded retries, then an honest failure.
+    ok_health = ok_state = False
+    for _ in range(6):
+        try:
+            ok_health = httpx.get(base + "/health", timeout=15).status_code == 200
+            rs = httpx.get(base + "/api/health-state", timeout=15)
+            ok_state = rs.status_code == 200 and (rs.json() or {}).get("ok") is True
+        except Exception:
+            pass
+        if ok_health and ok_state:
+            break
+        time.sleep(5)
+    if not ok_health:
+        return False, "Worker deployed but /health respond avvatledu", ""
+    if not ok_state:
+        return False, "Worker deployed but state store (health-state) respond avvatledu", ""
+    return True, "", base + "/api"
+
 
 
 def read_worker_script():
@@ -2607,60 +2691,84 @@ def flow_cloudflare(page, job, cfg):
     workers.dev. Every dashboard step names itself in its failure so a
     layout change is diagnosable, never a silent hang."""
     email, password = job["email"], job["pass"]
-    progress("running", "signup", "Cloudflare account create chesthunna.", cfg["url"])
-    if not goto(page, cfg["url"]):
-        return _fail("Cloudflare signup page load avvaledu — site open avvaledu (step: signup page).")
-    page.wait_for_timeout(2500)
-    if check_stop():
-        return _stopped()
-    maybe_captcha(page)
-    if check_stop():
-        return _stopped()
-    # v45: the dashboard is a JS SPA — the auth inputs render seconds
-    # after domcontentloaded, and fill() only acts on VISIBLE matches,
-    # so the old fixed 2.5s wait raced the render and failed "form
-    # kanipinchaledu" on a healthy page (live 2026-11-12, GH
-    # 43151779324: the whole flow died ~9s in). Wait for the fields.
-    _CF_EMAIL = ["input[type='email']", "input[name='email']", "input[placeholder*='email' i]"]
-    _CF_PASS = ["input[type='password']", "input[name='password']"]
-    if _wait_auth_fields(page, _CF_EMAIL, _CF_PASS, "signup") == "stopped":
-        return _stopped()
-    ok = fill(page, _CF_EMAIL, email)
-    ok = fill(page, _CF_PASS, password) and ok
-    if not ok:
-        return _fail("Cloudflare signup form kanipinchaledu — dashboard layout marindhi (step: signup form). Take Control tho try cheyyi.")
-    click(page, ["button:has-text('Sign up')", "button:has-text('Create account')", "button:has-text('Continue')", "button[type='submit']"])
-    page.wait_for_timeout(4000)
-    maybe_captcha(page)
-    if check_stop():
-        return _stopped()
-    # Idempotent: if the account already exists, sign in instead of signing up.
-    if _page_says(page, ["already exists", "already registered", "account already exists", "email already in use", "email is already registered", "an account with this email"]):
-        progress("running", "signin", "Cloudflare account already undhi — sign in chesthunna.", cfg["login_url"])
-        goto(page, cfg["login_url"])
-        page.wait_for_timeout(2500)
-        # v45: same SPA render wait as the signup form.
-        if _wait_auth_fields(page, ["input[type='email']", "input[name='email']", "input[placeholder*='email' i]"], ["input[type='password']", "input[name='password']"], "signin") == "stopped":
+    if job.get("noAccountCreate"):
+        # Host failover (Ajju 2026-12-03): a backup server goes into the
+        # user's OWN free Cloudflare account. Julie NEVER creates an
+        # account for the user here — the user signs in themselves
+        # (Take Control pause), Julie does everything after.
+        progress("running", "signin", "Cloudflare sign-in kavali — nee account lone sign in cheyu. Account create cheyyanu.", cfg["login_url"])
+        if not goto(page, cfg["login_url"]):
+            return _fail("Cloudflare login page load avvaledu — site open avvaledu (step: login page).")
+        page.wait_for_timeout(3000)
+        if check_stop():
             return _stopped()
-        ok = fill(page, ["input[type='email']", "input[name='email']", "input[placeholder*='email' i]"], email)
-        ok = fill(page, ["input[type='password']", "input[name='password']"], password) and ok
+        _CF_EM = ["input[type='email']", "input[name='email']"]
+        _CF_PW = ["input[type='password']", "input[name='password']"]
+        if _visible(page, _CF_EM) or "login" in (page.url or ""):
+            if not pause_for_signin(page, cfg, "Cloudflare sign-in — Take Control tho nee account lo sign in cheyu, tarvatha Continue nokku. Migilina anni nene chestha."):
+                return _stopped()
+        if check_stop():
+            return _stopped()
+        # Signed in? The API tokens page must load without an auth form.
+        goto(page, cfg["keys_url"])
+        page.wait_for_timeout(3000)
+        if _visible(page, _CF_EM) and _visible(page, _CF_PW):
+            return _fail("Cloudflare sign-in complete avvaledu — login form inka kanipisthundhi. Malli setup run chesi sign-in complete cheyu.", extra={"no_retry": True})
+    else:
+        progress("running", "signup", "Cloudflare account create chesthunna.", cfg["url"])
+        if not goto(page, cfg["url"]):
+            return _fail("Cloudflare signup page load avvaledu — site open avvaledu (step: signup page).")
+        page.wait_for_timeout(2500)
+        if check_stop():
+            return _stopped()
+        maybe_captcha(page)
+        if check_stop():
+            return _stopped()
+        # v45: the dashboard is a JS SPA — the auth inputs render seconds
+        # after domcontentloaded, and fill() only acts on VISIBLE matches,
+        # so the old fixed 2.5s wait raced the render and failed "form
+        # kanipinchaledu" on a healthy page (live 2026-11-12, GH
+        # 43151779324: the whole flow died ~9s in). Wait for the fields.
+        _CF_EMAIL = ["input[type='email']", "input[name='email']", "input[placeholder*='email' i]"]
+        _CF_PASS = ["input[type='password']", "input[name='password']"]
+        if _wait_auth_fields(page, _CF_EMAIL, _CF_PASS, "signup") == "stopped":
+            return _stopped()
+        ok = fill(page, _CF_EMAIL, email)
+        ok = fill(page, _CF_PASS, password) and ok
         if not ok:
-            return _fail("Cloudflare login form kanipinchaledu — dashboard layout marindhi (step: login form). Take Control tho try cheyyi.")
-        click(page, ["button[type='submit']", "button:has-text('Log in')", "button:has-text('Sign in')"])
+            return _fail("Cloudflare signup form kanipinchaledu — dashboard layout marindhi (step: signup form). Take Control tho try cheyyi.")
+        click(page, ["button:has-text('Sign up')", "button:has-text('Create account')", "button:has-text('Continue')", "button[type='submit']"])
         page.wait_for_timeout(4000)
         maybe_captcha(page)
         if check_stop():
             return _stopped()
-    sms = maybe_sms(page, job)
-    if sms is False:
-        return _stopped()
-    # Email verification pause (same as the other providers, v39 C7).
-    # v104: title-only verification walls route here too.
-    if _page_says(page, VERIFY_NEEDLES) or _verify_wall(page):
-        if not pause_for_email_verify(page, job, cfg):
-            return _fail(_verify_fail_msg(cfg["name"]), extra={"no_retry": True})
-    if check_stop():
-        return _stopped()
+        # Idempotent: if the account already exists, sign in instead of signing up.
+        if _page_says(page, ["already exists", "already registered", "account already exists", "email already in use", "email is already registered", "an account with this email"]):
+            progress("running", "signin", "Cloudflare account already undhi — sign in chesthunna.", cfg["login_url"])
+            goto(page, cfg["login_url"])
+            page.wait_for_timeout(2500)
+            # v45: same SPA render wait as the signup form.
+            if _wait_auth_fields(page, ["input[type='email']", "input[name='email']", "input[placeholder*='email' i]"], ["input[type='password']", "input[name='password']"], "signin") == "stopped":
+                return _stopped()
+            ok = fill(page, ["input[type='email']", "input[name='email']", "input[placeholder*='email' i]"], email)
+            ok = fill(page, ["input[type='password']", "input[name='password']"], password) and ok
+            if not ok:
+                return _fail("Cloudflare login form kanipinchaledu — dashboard layout marindhi (step: login form). Take Control tho try cheyyi.")
+            click(page, ["button[type='submit']", "button:has-text('Log in')", "button:has-text('Sign in')"])
+            page.wait_for_timeout(4000)
+            maybe_captcha(page)
+            if check_stop():
+                return _stopped()
+        sms = maybe_sms(page, job)
+        if sms is False:
+            return _stopped()
+        # Email verification pause (same as the other providers, v39 C7).
+        # v104: title-only verification walls route here too.
+        if _page_says(page, VERIFY_NEEDLES) or _verify_wall(page):
+            if not pause_for_email_verify(page, job, cfg):
+                return _fail(_verify_fail_msg(cfg["name"]), extra={"no_retry": True})
+        if check_stop():
+            return _stopped()
     # (b) API token with Workers deploy permissions, via the dashboard.
     progress("running", "api-token", "Cloudflare API token create chesthunna.", cfg["keys_url"])
     goto(page, cfg["keys_url"])
@@ -2705,12 +2813,34 @@ def flow_cloudflare(page, job, cfg):
     script = read_worker_script()
     if not script:
         return _fail("Worker deploy cheyyalekapoyanu: cfworker/divya.js repo lo dorakaledu — token save ayyindhi.", key=token, extra={"account_id": account_id})
-    dep_ok, dep_err = cf_deploy_worker(token, account_id, script)
+    dep_ok, dep_err, server_url = cf_deploy_worker(token, account_id, script)
     if not dep_ok:
         # Token is good and stored — only the deploy failed, so a later
         # run can deploy without re-creating the account or token.
         return _fail(f"Cloudflare Worker deploy avvaledu: {dep_err} — token save ayyindhi.", key=token, extra={"account_id": account_id, "token_missing_perms": _cf_missing})
-    return _ok(key=token, extra={"account_id": account_id, "token_missing_perms": _cf_missing})
+    # Host failover seed: give the backup its runner/KEK secrets, then
+    # seed account + session + brain keys + chat memory so chat
+    # continues on the backup with the same login. A seed failure does
+    # not un-deploy the server — it is named in the result, and the
+    # app asks for a backup login instead (honest fallback).
+    extra = {"account_id": account_id, "token_missing_perms": _cf_missing, "server_url": server_url}
+    seed = job.get("seed") or {}
+    if seed and server_url:
+        progress("running", "seed", "Backup server ki nee account + chat seed chesthunna.", "")
+        seeded = False
+        try:
+            cf_set_secret(token, account_id, "RUNNER_KEY", seed.get("runnerKey") or "")
+            cf_set_secret(token, account_id, "APP_KEK", seed.get("appKek") or "")
+            rs = httpx.post(server_url + "/bootstrap/seed",
+                            headers={"x-runner-key": seed.get("runnerKey") or ""},
+                            json={"seed": seed}, timeout=30)
+            seeded = rs.status_code == 200 and (rs.json() or {}).get("ok") is True
+            if not seeded:
+                extra["seed_error"] = f"seed HTTP {rs.status_code}"
+        except Exception as e:
+            extra["seed_error"] = f"seed failed: {e}"[:200]
+        extra["seeded"] = seeded
+    return _ok(key=token, extra=extra)
 
 
 # ---------- v70: Pexels (the user's OWN stock-footage key) ----------

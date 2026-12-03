@@ -1,11 +1,27 @@
 "use strict";
-// API hosts, tried in order; the first that answers is remembered. Add a second host here (e.g. a custom domain) if *.workers.dev is blocked.
-const API_BASES = ["https://divya.n8n00101.workers.dev/api", "/api"]; // v60: second door = this origin's /api proxy to the same Worker (service binding) — if one host is dropped by the phone's network, the other carries the app
-let API = API_BASES[Math.min(parseInt(localStorage.getItem("dv_apiIdx") || "0", 10) || 0, API_BASES.length - 1)];
+// Host failover (Ajju 2026-12-03): an ordered pool of up to 4 Julie
+// servers. Server 1 is the primary (two doors to the SAME Worker: the
+// workers.dev host and this origin's /api proxy — a network door, not a
+// backup). Backup servers (the user's own free Cloudflare copies, set
+// up by Julie with the user's one Allow) join the pool from the Setup
+// screen; the pool is cached on-device so failover works even when the
+// primary is down. On unreachable/500/1101 the pool auto-shifts to the
+// next healthy server and returns to the primary when it recovers.
+const PRIMARY_SERVER = { id: "primary", name: "Julie server 1", bases: ["https://divya.n8n00101.workers.dev/api", "/api"] };
+function cachedServers() { try { const v = JSON.parse(localStorage.getItem("dv_pool_servers") || "null"); if (Array.isArray(v) && v.length) return v; } catch {} return [PRIMARY_SERVER]; }
+const apiPool = createJulieApiPool({
+  servers: cachedServers(),
+  storage: { get: k => localStorage.getItem("dv_pool_" + k), set: (k, v) => localStorage.setItem("dv_pool_" + k, v) },
+  onStatus: ev => { if (ev.type === "shift") toast(t("serverShifted", ev.name)); if (ev.type === "return-primary") toast(t("serverBack")); renderServerPool(); },
+});
+let API = (apiPool.getState().servers[0] || {}).bases?.[0] || PRIMARY_SERVER.bases[0];
+function activeServerId() { return apiPool.getState().activeId || "primary"; }
+function tokenForActive() { const id = activeServerId(); if (id === "primary") return S.token; try { return (JSON.parse(localStorage.getItem("dv_toks") || "{}"))[id] || ""; } catch { return ""; } }
+function saveTokenForActive(tok) { const id = activeServerId(); if (id === "primary") return; try { const m = JSON.parse(localStorage.getItem("dv_toks") || "{}"); if (tok) m[id] = tok; else delete m[id]; localStorage.setItem("dv_toks", JSON.stringify(m)); } catch {} }
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v66";
+const APP_V = "julie-v122";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -45,7 +61,7 @@ const T = {
     tapToTalk: "Tap chesi matladu", vIdle: "Tap chesi matladu", vWake: "\"Hey Julie\" kosam vintunna…", vListen: "Vintunna… cheppu", vThink: "Alochistunna…", vSpeak: "Cheptunna…", vNoSR: "Ee browser lo always-listening ledu. Orb ni press chesi pattukoni matladu.",
     wakeSub: "App screen meeda open unnantha sepu vintundi", freeTitle: "Free:", freeList: "5 lakh free tokens a week, calls, WhatsApp message, apps/sites open, songs, reminders, time, weather, chinna questions.", proTitle: "Pro:", proList: "unlimited shorts, multi-step agent pani, long research, account automation.",
     voiceHonest: "Julie app open ga, screen meeda unnappude vintundi (web app background lo vinadu). Call/WhatsApp silent ga pampadu: dialer leda WhatsApp ni anni fill chesi open chestundi, nuvvu Call/Send nokkali. Voice recognition browser service (Chrome lo Google) dwara jarugutundi.",
-    callBtn: n => `Call ${n}`, waBtn: "WhatsApp open cheyyi", openBtn: n => `${n} open cheyyi`, playBtn: "YouTube lo vinu", openedTab: n => `${n} open chesa — kottha tab lo`, openedApp: n => `${n} open chesa`, openYTApp: "YouTube app open chesa ✓", ytNoApp: "YouTube app phone lo ledu — browser lo open chesa.", ytOpening: "YouTube app open chesthunna…", waApp: "WhatsApp app open chesa ✓", waNoApp: "WhatsApp app phone lo ledu — browser lo open chesa.", waOpening: "WhatsApp app open chesthunna…", updBanner: v => `Kotha version ${v} vachindi — Refresh cheyyi.`, updRefresh: "Refresh cheyyi", updCheck: "App update check cheyyi", updLatest: "App latest version lo undi ✓", openBlocked: "Browser open cheyanivvaledu — kindha link tap cheyyi", openOff: "Auto-open off lo undi — kindha link tap cheyyi", calBtn: "Google Calendar lo add cheyyi", subBtn: "Plans chudu", pickContact: "Contacts nunchi select", typeNumber: "Number type cheyyi",
+    callBtn: n => `Call ${n}`, waBtn: "WhatsApp open cheyyi", openBtn: n => `${n} open cheyyi`, playBtn: "YouTube lo vinu", openedTab: n => `${n} open chesa — kottha tab lo`, openedApp: n => `${n} open chesa`, openYTApp: "YouTube app open chesa ✓", ytNoApp: "YouTube app phone lo ledu — browser lo open chesa.", ytOpening: "YouTube app open chesthunna…", waApp: "WhatsApp app open chesa ✓", waNoApp: "WhatsApp app phone lo ledu — browser lo open chesa.", waOpening: "WhatsApp app open chesthunna…", updBanner: v => `Kotha version ${v} vachindi — Refresh cheyyi.`, updRefresh: "Refresh cheyyi", updCheck: "App update check cheyyi", updLatest: "App latest version lo undi ✓", bubbleT: "Chat bubble (anni apps meedha)", bubbleSub: "Julie bubble vere apps meedha kuda kanipisthundi", bubbleNeedApp: "Bubble ki Julie Android app (APK) kavali — browser lo radhu", bubbleNeedPerm: "Settings lo 'Display over other apps' allow cheyyi", bubbleOn: "Bubble on ayyindi ✓", bubbleOff: "Bubble off chesa", phoneT: "Phone control", phoneSub: "Chat tho phone apps ni control cheyyi", phoneNeedApp: "Phone control ki Julie Android app (APK) kavali", phoneNeedAccess: "Settings → Accessibility lo Julie ni on cheyyi, tarvatha malli cheppu", phoneDone: "Phone lo chesa ✓", phoneFail: "Phone lo cheyyalekapoya — screen meedha adhi kanipinchaledhu", phoneSetBtn: "Accessibility settings open cheyyi", phoneOn: "Phone control ready ✓", openBlocked: "Browser open cheyanivvaledu — kindha link tap cheyyi", openOff: "Auto-open off lo undi — kindha link tap cheyyi", calBtn: "Google Calendar lo add cheyyi", subBtn: "Plans chudu", pickContact: "Contacts nunchi select", typeNumber: "Number type cheyyi",
     noNumber: n => `${n} number naa daggara ledu. "save ${n} 98xxxxxxxx" ani cheppu, leda contacts nunchi select cheyyi.`, askNumber: n => `${n} phone number?`, saved: (n, x) => `${n} number save chesa (+${x}). Ee phone lo matrame untundi.`,
     remFire: t => `Reminder: ${t}`, notifTitle: "Julie reminder",
     connectNote: "Login page browser lo open avuthundi. Connect ayyaka ikkadiki tirigi raa.", connect: "Connect", connectedP: "Connected", soon: "Tvaralo", ytNoChannel: "Connect ayyindhi, kani ee account lo YouTube channel kanipinchaledu", connNoAccount: "Connect ayyindhi, kani account kanipinchaledu", ytNoChannelShort: "Channel kanipinchaledu", connNoAccountShort: "Account kanipinchaledu", acctTitle: "Google accounts", acctAdd: "＋ Account add cheyyi", acctDefault: "Default", acctMakeDefault: "Default cheyyi", acctRemove: "Remove", acctRemoveQ: "Ee account remove cheyala?", acctCap: "10 accounts ayipoyayi — kothadi add cheyalante mundhu okati remove cheyyi.", acctYtNone: "YouTube channel ledu", acctExpired: "Malli connect cheyyali",
@@ -57,7 +73,7 @@ const T = {
     stepNot: "Inka ledu", stepOk: w => `Connected${w ? " · " + w : ""}`, stepFail: "Test fail", oneTap: "One-tap connect", openCreate: "Open & key create", pasteKey: "Key ikkada paste cheyyi", paste: "Paste", testSave: "Test & save", test: "Test", remove: "Remove", oauthSoon: "OAuth login tvaralo; ippudu token paste cheyyi.",
     foundKey: (n, l) => `${n} key dorikindi (…${l}). Save cheyyana?`, keySaved: n => `${n} key save ayyindi, test pass.`, keyBad: n => `Idi ${n} key laaga ledu.`,
     guideStep: (n, d) => `${n} manual step. ${d} Nee daggara key unte ikkada paste cheyyi — leda one-tap setup tho Julie anni chesthundhi.`, guideReturn: "Key copy chesava? Clipboard nunchi chustunna.", guidePaste: "Key ni box lo paste chesi Test & save nokku.", guideDone: "Anni steps ayyayi. Super!", guideNextQ: n => `Next: ${n}. Continue cheyyana?`,
-    serverTitle: "Nee sontha server: ", serverText: "Cloudflare server kuda Julie ne setup chesthundhi — nee okka permission tho. Neeku emi cheyalsina pani undadhu.",
+    serverTitle: "Nee sontha server: ", serverText: "Cloudflare server kuda Julie ne setup chesthundhi — nee okka permission tho. Neeku emi cheyalsina pani undadhu.", serverShifted: n => `Server 1 limit ayipoyindhi — ${n} ki shift ayya. Julie continue avthundhi.`, serverBack: "Server 1 malli work avthundhi — venakki vachesa.", serverLogin: "Backup server meedha login avvu — nee main session safe gane undi.", serverPoolT: "Nee servers (auto-shift)", serverSetupBtn: "Backup server setup cheyu", serverSetupAsk: "Nee sontha free Cloudflare account lo Julie oka backup server setup chesthundhi. Nuvvu okkasari sign-in cheyali, migilina anni Julie chesthundhi. Allow chesthava?", serverSetupStart: "Backup server setup start chesa — sign-in step vasthe app lone chupistha.", serverNone: "Backup server inka ledu. Server 1 limit ayithe Julie aagipothundhi.", serverActive: "ippudu idhe work avthundhi", serverDown: "down",
     d_openrouter: "Free AI models tho brain (backup).", d_groq: "Fast brain + voice-to-text.", d_gemini: "Images/screenshots chadavadaniki.", d_cloudflare: "Nee sontha server (Worker) kosam.", d_github: "Video machine (Actions) kosam.", d_huggingface: "AI models/voices kosam.",
     planNow: (p, bal) => `Nee plan: ${p === "premium" ? "Premium (owner/friend access)" : "Free"}. Tokens: ${fmtTok(bal || 0)} — video ki ~1,00,000 tokens; tokens unte enni videos ina cheyyochu.`,
     freePlan: "Free", f1: "Voice commands: call, WhatsApp, open apps, songs, reminders, time, weather", f2: "Chat & chinna questions", f3: "Blind users kosam voice-first mode", f4: "Nee sontha API keys vaadochu",
@@ -100,7 +116,7 @@ const T = {
     tapToTalk: "Tap to talk", vIdle: "Tap to talk", vWake: "Listening for \"Hey Julie\"…", vListen: "Listening… go ahead", vThink: "Thinking…", vSpeak: "Speaking…", vNoSR: "Always-listening isn't supported in this browser. Press and hold the orb to talk.",
     wakeSub: "Listens only while the app is open on screen", freeTitle: "Free:", freeList: "5 lakh free tokens a week, calls, WhatsApp messages, open apps/sites, songs, reminders, time, weather, short questions.", proTitle: "Pro:", proList: "unlimited shorts, multi-step agent tasks, long research, account automation.",
     voiceHonest: "Julie listens only while the app is open on screen (a web app can't listen in the background). It can't call or send WhatsApp silently: it opens the dialer or WhatsApp with everything filled in, and you tap Call or Send. Speech recognition runs through the browser's service (Google in Chrome).",
-    callBtn: n => `Call ${n}`, waBtn: "Open WhatsApp", openBtn: n => `Open ${n}`, playBtn: "Listen on YouTube", openedTab: n => `Opened ${n} in a new tab`, openedApp: n => `Opened ${n}`, openYTApp: "Opened the YouTube app ✓", ytNoApp: "YouTube app isn't on this phone — opened in the browser instead.", ytOpening: "Opening the YouTube app…", waApp: "Opened the WhatsApp app ✓", waNoApp: "WhatsApp app isn't on this phone — opened in the browser instead.", waOpening: "Opening the WhatsApp app…", updBanner: v => `New version ${v} is out — refresh to get it.`, updRefresh: "Refresh", updCheck: "Check for app updates", updLatest: "App is on the latest version ✓", openBlocked: "Browser blocked it — tap the link below", openOff: "Auto-open is off — tap the link below", calBtn: "Add to Google Calendar", subBtn: "See plans", pickContact: "Pick from contacts", typeNumber: "Type number",
+    callBtn: n => `Call ${n}`, waBtn: "Open WhatsApp", openBtn: n => `Open ${n}`, playBtn: "Listen on YouTube", openedTab: n => `Opened ${n} in a new tab`, openedApp: n => `Opened ${n}`, openYTApp: "Opened the YouTube app ✓", ytNoApp: "YouTube app isn't on this phone — opened in the browser instead.", ytOpening: "Opening the YouTube app…", waApp: "Opened the WhatsApp app ✓", waNoApp: "WhatsApp app isn't on this phone — opened in the browser instead.", waOpening: "Opening the WhatsApp app…", updBanner: v => `New version ${v} is out — refresh to get it.`, updRefresh: "Refresh", updCheck: "Check for app updates", updLatest: "App is on the latest version ✓", bubbleT: "Chat bubble (over other apps)", bubbleSub: "Julie's bubble stays visible over other apps", bubbleNeedApp: "The bubble needs the Julie Android app (APK) — it can't work in a browser", bubbleNeedPerm: "Allow 'Display over other apps' in Settings", bubbleOn: "Bubble is on ✓", bubbleOff: "Bubble turned off", phoneT: "Phone control", phoneSub: "Control your phone's apps by chat", phoneNeedApp: "Phone control needs the Julie Android app (APK)", phoneNeedAccess: "Turn Julie on in Settings → Accessibility, then ask again", phoneDone: "Done on your phone ✓", phoneFail: "Couldn't do it on the phone — it wasn't visible on screen", phoneSetBtn: "Open Accessibility settings", phoneOn: "Phone control ready ✓", openBlocked: "Browser blocked it — tap the link below", openOff: "Auto-open is off — tap the link below", calBtn: "Add to Google Calendar", subBtn: "See plans", pickContact: "Pick from contacts", typeNumber: "Type number",
     noNumber: n => `I don't have ${n}'s number. Say "save ${n} 98xxxxxxxx", or pick from contacts.`, askNumber: n => `${n}'s phone number?`, saved: (n, x) => `Saved ${n} (+${x}). It stays on this phone only.`,
     remFire: t => `Reminder: ${t}`, notifTitle: "Julie reminder",
     connectNote: "Sign-in opens in your browser. Come back here when done.", connect: "Connect", connectedP: "Connected", soon: "Soon", ytNoChannel: "Connected, but no YouTube channel found on this account", connNoAccount: "Connected, but no account found", ytNoChannelShort: "No channel found", connNoAccountShort: "No account found", acctTitle: "Google accounts", acctAdd: "＋ Add account", acctDefault: "Default", acctMakeDefault: "Make default", acctRemove: "Remove", acctRemoveQ: "Remove this account?", acctCap: "10 accounts connected — remove one first to add another.", acctYtNone: "No YouTube channel", acctExpired: "Reconnect needed",
@@ -112,7 +128,7 @@ const T = {
     stepNot: "Not set", stepOk: w => `Connected${w ? " · " + w : ""}`, stepFail: "Test failed", oneTap: "One-tap connect", openCreate: "Open & create key", pasteKey: "Paste key here", paste: "Paste", testSave: "Test & save", test: "Test", remove: "Remove", oauthSoon: "OAuth sign-in coming soon; paste a token for now.",
     foundKey: (n, l) => `Found a ${n} key (…${l}). Save it?`, keySaved: n => `${n} key saved and tested.`, keyBad: n => `That doesn't look like a ${n} key.`,
     guideStep: (n, d) => `${n} manual step. ${d} If you already have a key, paste it here — or use one-tap setup and Julie does everything.`, guideReturn: "Did you copy the key? Checking the clipboard.", guidePaste: "Paste the key in the box and tap Test and save.", guideDone: "All steps are done. Great!", guideNextQ: n => `Next: ${n}. Continue?`,
-    serverTitle: "Your own server: ", serverText: "Julie sets up the Cloudflare server too — with your one-time permission. You don't have to do anything.",
+    serverTitle: "Your own server: ", serverText: "Julie sets up the Cloudflare server too — with your one-time permission. You don't have to do anything.", serverShifted: n => `Server 1 hit its limit — shifted to ${n}. Julie keeps working.`, serverBack: "Server 1 is back — returned to it.", serverLogin: "Log in on the backup server — your main session is safe.", serverPoolT: "Your servers (auto-shift)", serverSetupBtn: "Set up a backup server", serverSetupAsk: "Julie will set up a backup server in your own free Cloudflare account. You sign in once; Julie does everything else. Allow?", serverSetupStart: "Backup server setup started — the sign-in step will show here when it comes.", serverNone: "No backup server yet. If server 1 hits its limit, Julie stops.", serverActive: "active now", serverDown: "down",
     d_openrouter: "Brain with free AI models (backup).", d_groq: "Fast brain + speech-to-text.", d_gemini: "Reads images and screenshots.", d_cloudflare: "For your own server (Worker).", d_github: "For the video machine (Actions).", d_huggingface: "For AI models and voices.",
     planNow: (p, bal) => `Your plan: ${p === "premium" ? "Premium (owner/friend access)" : "Free"}. Tokens: ${fmtTok(bal || 0)} — a video costs ~100,000 tokens; with tokens you can make any number of videos.`,
     freePlan: "Free", f1: "Voice commands: call, WhatsApp, open apps, songs, reminders, time, weather", f2: "Chat & short questions", f3: "Voice-first mode for blind users", f4: "Use your own API keys",
@@ -146,7 +162,7 @@ const T = {
     length: "लंबाई", jobRun: "एडिट हो रहा है", jobRunSub: "थोड़ा समय लगेगा। तैयार होने पर यहीं भेजूँगी।", jobDone: "एडिट तैयार ✓", jobDoneSub: "Chat में देखें।", jobFail: "एडिट फ़ेल हो गया", jobFailSub: "फिर कोशिश करें।", started: "वीडियो शुरू कर दिया! तैयार होने पर यहीं भेजूँगी।", jobReadyAgo: a => `${a} pehle ready hua`, jobStartedAgo: a => `${a} pehle shuru hua`, jobFailedAgo: a => `${a} pehle fail hua`, tapToTalk: "टैप करके बोलें", vIdle: "टैप करके बोलें", vWake: "\"Hey Julie\" के लिए सुन रही हूँ…", vListen: "सुन रही हूँ… बोलिए", vThink: "सोच रही हूँ…", vSpeak: "बोल रही हूँ…", vNoSR: "इस ब्राउज़र में हमेशा-सुनना नहीं है। बोलने के लिए ऑर्ब को दबाकर रखें।", wakeSub: "सिर्फ़ जब ऐप स्क्रीन पर खुला हो, तब सुनती है",
     freeTitle: "फ्री:", freeList: "हफ़्ते में 5 शॉर्ट्स (फ्री), कॉल, WhatsApp मैसेज, ऐप्स/साइट खोलना, गाने, रिमाइंडर, समय, मौसम, छोटे सवाल।", proTitle: "प्रो:", proList: "अनलिमिटेड शॉर्ट्स, मल्टी-स्टेप एजेंट काम, लंबी रिसर्च, अकाउंट ऑटोमेशन।",
     voiceHonest: "Julie सिर्फ़ जब ऐप खुला हो और स्क्रीन पर हो, तब सुनती है (वेब ऐप बैकग्राउंड में नहीं सुनता)। कॉल/WhatsApp चुपचाप नहीं भेज सकती: डायलर या WhatsApp सब कुछ भरकर खोलती है, आप Call/Send दबाते हैं। वॉइस पहचान ब्राउज़र की सर्विस (Chrome में Google) से होती है।",
-    callBtn: n => `कॉल करें ${n}`, waBtn: "WhatsApp खोलें", openBtn: n => `${n} खोलें`, playBtn: "YouTube पर सुनें", openedTab: n => `${n} naye tab mein khola`, openedApp: n => `${n} khola`, openYTApp: "YouTube ऐप खुल गया ✓", ytNoApp: "YouTube ऐप फ़ोन में नहीं है — ब्राउज़र में खोला।", ytOpening: "YouTube ऐप खोल रही हूँ…", waApp: "WhatsApp ऐप खुल गया ✓", waNoApp: "WhatsApp ऐप फ़ोन में नहीं है — ब्राउज़र में खोला।", waOpening: "WhatsApp ऐप खोल रही हूँ…", updBanner: v => `नया वर्शन ${v} आ गया — रिफ्रेश करें।`, updRefresh: "रिफ्रेश करें", updCheck: "ऐप अपडेट चेक करें", updLatest: "ऐप लेटेस्ट वर्शन पर है ✓", openBlocked: "Browser ne roka — neeche link dabao", openOff: "Auto-open band hai — neeche link dabao", calBtn: "Google Calendar में जोड़ें", subBtn: "प्लान देखें", pickContact: "कॉन्टैक्ट से चुनें", typeNumber: "नंबर टाइप करें", noNumber: n => `${n} का नंबर मेरे पास नहीं है। "${n} सेव करें 98xxxxxxxx" कहें, या कॉन्टैक्ट से चुनें।`, askNumber: n => `${n} का फ़ोन नंबर?`, saved: (n, x) => `${n} का नंबर सेव कर लिया (+${x})। यह सिर्फ़ इसी फ़ोन में रहेगा।`, remFire: t => `रिमाइंडर: ${t}`, notifTitle: "Julie रिमाइंडर",
+    callBtn: n => `कॉल करें ${n}`, waBtn: "WhatsApp खोलें", openBtn: n => `${n} खोलें`, playBtn: "YouTube पर सुनें", openedTab: n => `${n} naye tab mein khola`, openedApp: n => `${n} khola`, openYTApp: "YouTube ऐप खुल गया ✓", ytNoApp: "YouTube ऐप फ़ोन में नहीं है — ब्राउज़र में खोला।", ytOpening: "YouTube ऐप खोल रही हूँ…", waApp: "WhatsApp ऐप खुल गया ✓", waNoApp: "WhatsApp ऐप फ़ोन में नहीं है — ब्राउज़र में खोला।", waOpening: "WhatsApp ऐप खोल रही हूँ…", updBanner: v => `नया वर्शन ${v} आ गया — रिफ्रेश करें।`, updRefresh: "रिफ्रेश करें", updCheck: "ऐप अपडेट चेक करें", updLatest: "ऐप लेटेस्ट वर्शन पर है ✓", bubbleT: "Chat bubble (दूसरे apps के ऊपर)", bubbleSub: "Julie का bubble दूसरे apps के ऊपर भी दिखेगा", bubbleNeedApp: "Bubble के लिए Julie Android app (APK) चाहिए — browser में नहीं होगा", bubbleNeedPerm: "Settings में 'Display over other apps' allow करें", bubbleOn: "Bubble on हो गया ✓", bubbleOff: "Bubble off किया", phoneT: "Phone control", phoneSub: "Chat से phone apps control करें", phoneNeedApp: "Phone control के लिए Julie Android app (APK) चाहिए", phoneNeedAccess: "Settings → Accessibility में Julie on करें, फिर पूछें", phoneDone: "Phone पर किया ✓", phoneFail: "Phone पर नहीं हुआ — screen पर नहीं दिखा", phoneSetBtn: "Accessibility settings खोलें", phoneOn: "Phone control ready ✓", openBlocked: "Browser ne roka — neeche link dabao", openOff: "Auto-open band hai — neeche link dabao", calBtn: "Google Calendar में जोड़ें", subBtn: "प्लान देखें", pickContact: "कॉन्टैक्ट से चुनें", typeNumber: "नंबर टाइप करें", noNumber: n => `${n} का नंबर मेरे पास नहीं है। "${n} सेव करें 98xxxxxxxx" कहें, या कॉन्टैक्ट से चुनें।`, askNumber: n => `${n} का फ़ोन नंबर?`, saved: (n, x) => `${n} का नंबर सेव कर लिया (+${x})। यह सिर्फ़ इसी फ़ोन में रहेगा।`, remFire: t => `रिमाइंडर: ${t}`, notifTitle: "Julie रिमाइंडर",
     connectNote: "लॉग इन पेज ब्राउज़र में खुलेगा। कनेक्ट होने के बाद यहाँ वापस आएँ।", connect: "कनेक्ट", connectedP: "कनेक्टेड", soon: "जल्द आ रहा है", ytNoChannel: "कनेक्टेड, लेकिन इस अकाउंट पर YouTube चैनल नहीं मिला", connNoAccount: "कनेक्टेड, लेकिन कोई अकाउंट नहीं मिला", ytNoChannelShort: "चैनल नहीं मिला", connNoAccountShort: "अकाउंट नहीं मिला", acctTitle: "Google खाते", acctAdd: "＋ खाता जोड़ें", acctDefault: "डिफ़ॉल्ट", acctMakeDefault: "डिफ़ॉल्ट करें", acctRemove: "हटाएं", acctRemoveQ: "यह खाता हटाएं?", acctCap: "10 खाते हो गए — नया जोड़ने के लिए पहले एक हटाएं।", acctYtNone: "YouTube चैनल नहीं है", acctExpired: "फिर से कनेक्ट करें",
     setupIntro: "सिर्फ़ दो तरीके: (1) Automate with Julie — Julie खुद सब setup करती है, आपकी एक बार की परमिशन से। (2) Manual — पहले से model key है तो नीचे Add Model में दें। बस इतना ही।",
     autoTitle: "Automate with Julie", modelTitle: "Manual — Add Model", modelSub: "पहले से कोई AI model key है? यहाँ दें — Julie test करके save करेगी और उसे ही आपकी chat brain बनाएगी। Chat में model name + key भेजने पर भी Julie खुद save कर लेगी।", modelNameL: "Model name", modelKeyL: "API key", modelNamePh: "जैसे: gpt-5 — या सिर्फ़ provider: cerebras, groq", modelKeyPh: "API key paste करें", modelOwn: "आपकी key आपके अपने server पर ही sealed रहती है — इसलिए उसका misuse नहीं हो सकता और वह किसी को दिखती नहीं।", kaggleTitle: "Kaggle GPU — तेज़ voice", kaggleSub: "Voice जल्दी तैयार होने के लिए free GPU. Julie Automate से आपका Kaggle account खुद बना सकती है (सिर्फ़ OTP/captcha steps आपसे पूछेगी) — या kaggle.com पर खुद account बनाकर phone verify करें, फिर Settings → API → Create New Token से kaggle.json का username + key यहाँ paste करें।", kaggleUserL: "Kaggle username", kaggleKeyL: "API key", kaggleUserPh: "Kaggle username", kaggleKeyPh: "kaggle.json वाली key paste करें", kaggleNone: "Kaggle अभी connect नहीं हुआ।", kaggleConnected: m => `Kaggle connected ✓ — ${m}`, kaggleOwn: "आपका Kaggle account, आपकी key — sealed save होती है, किसी को दिखती नहीं। Kaggle की limit ख़त्म हो तो Julie अपने आप GitHub runners पर switch कर जाती है।", modelNone: "अभी आपकी अपनी कोई model save नहीं है।", modelConnected: m => `Connected ✓ — ${m}`, keysTitle: n => `आपकी keys (${n})`, keysNone: "अभी कोई key add नहीं हुई।", memSub: "Julie आपके बारे में जो याद रखती है वह यहाँ देखें — ग़लत हो तो edit करें, न चाहिए तो forget करें।", memNotes: "जो आपने याद रखने को कहा", memSummaries: "पिछली बातचीत के सारांश", memEmpty: "अभी कुछ याद नहीं है। Chat में 'remember…' कहें तो यहाँ दिखेगा।", memEdit: "Edit", memForget: "Forget", memSave: "Save", memCancel: "Cancel", memSaved: "Save हो गया ✓", memForgot: "भुला दिया ✓", memFacts: "आपकी जानकारी", keyWorking: "Working ✓", keyNotWorking: "काम नहीं कर रही", keySrcManual: "Manual", keySrcDivya: "Julie added", modelTesting: "Test हो रहा है…", tcTitle: "Take Control — sign-in screen", tcHint: "यह screen Julie के browser की है। Screen पर tap करके और नीचे box में type करके sign in करें — फिर ऊपर 'मैंने कर दिया ✓' दबाएँ।", tcTypeBtn: "Type करें", tcPh: "यहाँ type करें…",
@@ -156,7 +172,7 @@ const T = {
     stepNot: "अभी सेट नहीं है", stepOk: w => `कनेक्टेड${w ? " · " + w : ""}`, stepFail: "टेस्ट फ़ेल", oneTap: "वन-टैप कनेक्ट", openCreate: "खोलें और key बनाएँ", pasteKey: "Key यहाँ पेस्ट करें", paste: "पेस्ट करें", testSave: "टेस्ट और सेव करें", test: "टेस्ट", remove: "हटाएँ", oauthSoon: "OAuth लॉग इन जल्द आ रहा है; अभी टोकन पेस्ट करें।",
     foundKey: (n, l) => `${n} key मिली (…${l})। सेव करें?`, keySaved: n => `${n} key सेव हो गई, टेस्ट पास।`, keyBad: n => `यह ${n} key जैसी नहीं लगती।`,
     guideStep: (n, d) => `${n} मैनुअल step। ${d} अगर आपके पास key है तो यहाँ paste करें — या वन-टैप सेटअप से Julie सब कर देगी।`, guideReturn: "Key कॉपी कर ली? क्लिपबोर्ड देख रही हूँ।", guidePaste: "Key बॉक्स में पेस्ट करें और Test & save दबाएँ।", guideDone: "सारे स्टेप हो गए। बहुत बढ़िया!", guideNextQ: n => `अगला: ${n}। जारी रखूँ?`,
-    serverTitle: "आपका अपना सर्वर: ", serverText: "Cloudflare server भी Julie ही setup करती है — आपकी एक बार की परमिशन से। आपको कुछ नहीं करना है।",
+    serverTitle: "आपका अपना सर्वर: ", serverText: "Cloudflare server भी Julie ही setup करती है — आपकी एक बार की परमिशन से। आपको कुछ नहीं करना है।", serverShifted: n => `Server 1 hit its limit — shifted to ${n}. Julie keeps working.`, serverBack: "Server 1 is back — returned to it.", serverLogin: "Log in on the backup server — your main session is safe.", serverPoolT: "Your servers (auto-shift)", serverSetupBtn: "Set up a backup server", serverSetupAsk: "Julie will set up a backup server in your own free Cloudflare account. You sign in once; Julie does everything else. Allow?", serverSetupStart: "Backup server setup started — the sign-in step will show here when it comes.", serverNone: "No backup server yet. If server 1 hits its limit, Julie stops.", serverActive: "active now", serverDown: "down",
     d_openrouter: "फ्री AI मॉडल के साथ ब्रेन (बैकअप)।", d_groq: "फ़ास्ट ब्रेन + वॉइस-टू-टेक्स्ट।", d_gemini: "इमेज/स्क्रीनशॉट पढ़ने के लिए।", d_cloudflare: "आपके अपने सर्वर (Worker) के लिए।", d_github: "वीडियो मशीन (Actions) के लिए।", d_huggingface: "AI मॉडल/वॉइस के लिए।",
     planNow: (p, bal) => `आपका प्लान: ${p === "premium" ? "प्रीमियम (ओनर/दोस्त एक्सेस)" : "फ्री"}। टोकन: ${fmtTok(bal || 0)} — एक वीडियो ~1,00,000 टोकन; टोकन हों तो कितनी भी वीडियो बना सकते हैं।`,
     freePlan: "फ्री", f1: "वॉइस कमांड: कॉल, WhatsApp, ऐप खोलना, गाने, रिमाइंडर, समय, मौसम", f2: "चैट और छोटे सवाल", f3: "ब्लाइंड यूज़र्स के लिए वॉइस-फ़र्स्ट मोड", f4: "अपनी API keys इस्तेमाल कर सकते हैं", p1: "अनलिमिटेड वीडियो एडिट", p2: "मल्टी-स्टेप एजेंट काम, लंबी रिसर्च", p3: "अकाउंट ऑटोमेशन (पोस्ट/अपलोड — आपकी OK के साथ)", priceSoon: "कीमत: जल्द आ रही है", comingSoon: "जल्द आ रहा है", noPayNote: "अभी पेमेंट नहीं है। Pro तैयार होने पर बताएँगे।",
@@ -189,7 +205,7 @@ const T = {
     length: "Length", jobRun: "Edit ho raha hai", jobRunSub: "Thoda time lagega. Ready hone par yahin bhejungi.", jobDone: "Edit ready ✓", jobDoneSub: "Chat me dekho.", jobFail: "Edit fail ho gaya", jobFailSub: "Phir try karo.", started: "Video shuru kar diya! Ready hone par yahin bhejungi.", jobReadyAgo: a => `${a} pehle ready hua`, jobStartedAgo: a => `${a} pehle shuru hua`, jobFailedAgo: a => `${a} pehle fail hua`, tapToTalk: "Tap karke bolo", vIdle: "Tap karke bolo", vWake: "\"Hey Julie\" ke liye sun rahi hoon…", vListen: "Sun rahi hoon… bolo", vThink: "Soch rahi hoon…", vSpeak: "Bol rahi hoon…", vNoSR: "Is browser me always-listening nahi hai. Bolne ke liye orb ko dabakar rakho.", wakeSub: "Sirf jab app screen par khula ho, tab sunti hai",
     freeTitle: "Free:", freeList: "Hafte me 5 lakh free tokens, calls, WhatsApp message, apps/sites open, gaane, reminders, time, weather, chhote sawaal.", proTitle: "Pro:", proList: "unlimited shorts, multi-step agent kaam, long research, account automation.",
     voiceHonest: "Julie sirf jab app khula ho aur screen par ho, tab sunti hai (web app background me nahi sunta). Call/WhatsApp chupchaap nahi bhej sakti: dialer ya WhatsApp sab kuch bharkar kholti hai, aap Call/Send dabate hain. Voice pehchan browser ki service (Chrome me Google) se hoti hai.",
-    callBtn: n => `Call karo ${n}`, waBtn: "WhatsApp kholo", openBtn: n => `${n} kholo`, playBtn: "YouTube par suno", openedTab: n => `${n} naye tab mein khola`, openedApp: n => `${n} khola`, openYTApp: "YouTube app khul gaya ✓", ytNoApp: "YouTube app phone mein nahi hai — browser mein khola.", ytOpening: "YouTube app khol rahi hoon…", waApp: "WhatsApp app khul gaya ✓", waNoApp: "WhatsApp app phone mein nahi hai — browser mein khola.", waOpening: "WhatsApp app khol rahi hoon…", updBanner: v => `Naya version ${v} aa gaya — refresh karo.`, updRefresh: "Refresh karo", updCheck: "App update check karo", updLatest: "App latest version par hai ✓", openBlocked: "Browser ne roka — neeche link dabao", openOff: "Auto-open band hai — neeche link dabao", calBtn: "Google Calendar me jodo", subBtn: "Plans dekho", pickContact: "Contacts se chuno", typeNumber: "Number type karo", noNumber: n => `${n} ka number mere paas nahi hai. "${n} save karo 98xxxxxxxx" kaho, ya contacts se chuno.`, askNumber: n => `${n} ka phone number?`, saved: (n, x) => `${n} ka number save kar liya (+${x}). Ye sirf isi phone me rahega.`, remFire: t => `Reminder: ${t}`, notifTitle: "Julie reminder",
+    callBtn: n => `Call karo ${n}`, waBtn: "WhatsApp kholo", openBtn: n => `${n} kholo`, playBtn: "YouTube par suno", openedTab: n => `${n} naye tab mein khola`, openedApp: n => `${n} khola`, openYTApp: "YouTube app khul gaya ✓", ytNoApp: "YouTube app phone mein nahi hai — browser mein khola.", ytOpening: "YouTube app khol rahi hoon…", waApp: "WhatsApp app khul gaya ✓", waNoApp: "WhatsApp app phone mein nahi hai — browser mein khola.", waOpening: "WhatsApp app khol rahi hoon…", updBanner: v => `Naya version ${v} aa gaya — refresh karo.`, updRefresh: "Refresh karo", updCheck: "App update check karo", updLatest: "App latest version par hai ✓", bubbleT: "Chat bubble (dusre apps ke upar)", bubbleSub: "Julie ka bubble dusre apps ke upar bhi dikhega", bubbleNeedApp: "Bubble ke liye Julie Android app (APK) chahiye — browser me nahi hoga", bubbleNeedPerm: "Settings me 'Display over other apps' allow karo", bubbleOn: "Bubble on ho gaya ✓", bubbleOff: "Bubble off kiya", phoneT: "Phone control", phoneSub: "Chat se phone apps control karo", phoneNeedApp: "Phone control ke liye Julie Android app (APK) chahiye", phoneNeedAccess: "Settings → Accessibility me Julie on karo, phir poochho", phoneDone: "Phone par kiya ✓", phoneFail: "Phone par nahi hua — screen par nahi dikha", phoneSetBtn: "Accessibility settings kholo", phoneOn: "Phone control ready ✓", openBlocked: "Browser ne roka — neeche link dabao", openOff: "Auto-open band hai — neeche link dabao", calBtn: "Google Calendar me jodo", subBtn: "Plans dekho", pickContact: "Contacts se chuno", typeNumber: "Number type karo", noNumber: n => `${n} ka number mere paas nahi hai. "${n} save karo 98xxxxxxxx" kaho, ya contacts se chuno.`, askNumber: n => `${n} ka phone number?`, saved: (n, x) => `${n} ka number save kar liya (+${x}). Ye sirf isi phone me rahega.`, remFire: t => `Reminder: ${t}`, notifTitle: "Julie reminder",
     connectNote: "Log in page browser me khulega. Connect hone ke baad yahan wapas aao.", connect: "Connect", connectedP: "Connected", soon: "Jald aa raha hai", ytNoChannel: "Connected, lekin is account par YouTube channel nahi mila", connNoAccount: "Connected, lekin koi account nahi mila", ytNoChannelShort: "Channel nahi mila", connNoAccountShort: "Account nahi mila", acctTitle: "Google accounts", acctAdd: "＋ Account jodo", acctDefault: "Default", acctMakeDefault: "Default karo", acctRemove: "Hatao", acctRemoveQ: "Ye account hataein?", acctCap: "10 accounts ho gaye — naya jodne ke liye pehle ek hatao.", acctYtNone: "YouTube channel nahi hai", acctExpired: "Phir se connect karo",
     setupIntro: "Sirf do tareeke: (1) Automate with Julie — Julie khud sab setup karti hai, aapki ek baar ki permission se. (2) Manual — pehle se model key hai to neeche Add Model me dein. Bas itna hi.",
     autoTitle: "Automate with Julie", modelTitle: "Manual — Add Model", modelSub: "Pehle se koi AI model key hai? Yahan dein — Julie test karke save karegi aur use hi aapki chat brain banayegi. Chat me model name + key bhejne par bhi Julie khud save kar legi.", modelNameL: "Model name", modelKeyL: "API key", modelNamePh: "jaise: gpt-5 — ya sirf provider: cerebras, groq", modelKeyPh: "API key paste karo", modelOwn: "Aapki key aapke apne server par hi sealed rehti hai — isliye uska misuse nahi ho sakta aur woh kisi ko dikhti nahi.", kaggleTitle: "Kaggle GPU — fast voice", kaggleSub: "Voice fast ready hone ke liye free GPU. Julie Automate se aapka Kaggle account khud bana sakti hai (sirf OTP/captcha steps aapse puchegi) — ya kaggle.com par khud account bana kar phone verify karo, phir Settings → API → Create New Token se kaggle.json ka username + key yahan paste karo.", kaggleUserL: "Kaggle username", kaggleKeyL: "API key", kaggleUserPh: "Kaggle username", kaggleKeyPh: "kaggle.json wali key paste karo", kaggleNone: "Kaggle abhi connect nahi hua.", kaggleConnected: m => `Kaggle connected ✓ — ${m}`, kaggleOwn: "Aapka Kaggle account, aapki key — sealed save hoti hai, kisi ko dikhti nahi. Kaggle limit khatam ho to Julie apne aap GitHub runners par switch kar jaati hai.", modelNone: "Abhi aapki apni koi model save nahi hai.", modelConnected: m => `Connected ✓ — ${m}`, keysTitle: n => `Aapki keys (${n})`, keysNone: "Abhi koi key add nahi hui.", memSub: "Julie tumhare baare mein jo yaad rakhti hai yahan dekho — galat ho to edit karo, na chahiye to forget karo.", memNotes: "Jo tumne yaad rakhne ko kaha", memSummaries: "Purani conversations ke summaries", memEmpty: "Abhi kuch yaad nahi hai. Chat mein 'remember…' kaho to yahan dikhega.", memEdit: "Edit", memForget: "Forget", memSave: "Save", memCancel: "Cancel", memSaved: "Save ho gaya ✓", memForgot: "Bhula diya ✓", memFacts: "Tumhari details", keyWorking: "Working ✓", keyNotWorking: "Kaam nahi kar rahi", keySrcManual: "Manual", keySrcDivya: "Julie added", modelTesting: "Test ho raha hai…", tcTitle: "Take Control — sign-in screen", tcHint: "Ye screen Julie ke browser ki hai. Screen par tap karke aur neeche box me type karke sign in karo — phir upar 'Maine kar diya ✓' dabao.", tcTypeBtn: "Type karo", tcPh: "Yahan type karo…",
@@ -199,7 +215,7 @@ const T = {
     stepNot: "Abhi set nahi hai", stepOk: w => `Connected${w ? " · " + w : ""}`, stepFail: "Test fail", oneTap: "One-tap connect", openCreate: "Kholo aur key banao", pasteKey: "Key yahan paste karo", paste: "Paste", testSave: "Test & save", test: "Test", remove: "Remove", oauthSoon: "OAuth log in jald aa raha hai; abhi token paste karo.",
     foundKey: (n, l) => `${n} key mili (…${l}). Save karein?`, keySaved: n => `${n} key save ho gayi, test pass.`, keyBad: n => `Ye ${n} key jaisi nahi lagti.`,
     guideStep: (n, d) => `${n} manual step. ${d} Agar aapke paas key hai to yahan paste karo — ya one-tap setup se Julie sab kar degi.`, guideReturn: "Key copy kar li? Clipboard dekh rahi hoon.", guidePaste: "Key box me paste karo aur Test & save dabao.", guideDone: "Saare steps ho gaye. Bahut badhiya!", guideNextQ: n => `Agla: ${n}. Jaari rakhoon?`,
-    serverTitle: "Aapka apna server: ", serverText: "Cloudflare server bhi Julie hi setup karti hai — aapki ek baar ki permission se. Aapko kuch nahi karna hai.",
+    serverTitle: "Aapka apna server: ", serverText: "Cloudflare server bhi Julie hi setup karti hai — aapki ek baar ki permission se. Aapko kuch nahi karna hai.", serverShifted: n => `Server 1 hit its limit — shifted to ${n}. Julie keeps working.`, serverBack: "Server 1 is back — returned to it.", serverLogin: "Log in on the backup server — your main session is safe.", serverPoolT: "Your servers (auto-shift)", serverSetupBtn: "Set up a backup server", serverSetupAsk: "Julie will set up a backup server in your own free Cloudflare account. You sign in once; Julie does everything else. Allow?", serverSetupStart: "Backup server setup started — the sign-in step will show here when it comes.", serverNone: "No backup server yet. If server 1 hits its limit, Julie stops.", serverActive: "active now", serverDown: "down",
     d_openrouter: "Free AI models ke saath brain (backup).", d_groq: "Fast brain + voice-to-text.", d_gemini: "Images/screenshots padhne ke liye.", d_cloudflare: "Aapke apne server (Worker) ke liye.", d_github: "Video machine (Actions) ke liye.", d_huggingface: "AI models/voices ke liye.",
     planNow: (p, bal) => `Aapka plan: ${p === "premium" ? "Premium (owner/friend access)" : "Free"}. Tokens: ${fmtTok(bal || 0)} — ek video ~1,00,000 tokens; tokens hon to kitni bhi videos bana sakte hain.`,
     freePlan: "Free", f1: "Voice commands: call, WhatsApp, open apps, gaane, reminders, time, weather", f2: "Chat & chhote sawaal", f3: "Blind users ke liye voice-first mode", f4: "Apni API keys use kar sakte hain", p1: "Unlimited video edits", p2: "Multi-step agent kaam, long research", p3: "Account automation (post/upload — aapki OK ke saath)", priceSoon: "Price: jald aa raha hai", comingSoon: "Jald aa raha hai", noPayNote: "Abhi payments nahi hain. Pro ready hone par batayenge.",
@@ -250,34 +266,27 @@ $("#sheet")?.addEventListener("click", e => { if (e.target.id === "sheet") $("#s
 $$("[role=radiogroup] button").forEach(b => b.setAttribute("role", "radio"));
 
 async function apiFetch(path, opts) {
-  // v60 resilience: try the remembered API host first, then the other
-  // door; each door gets up to 2 attempts with backoff and a 20s cap, so
-  // a flaky mobile-data connection self-heals instead of erroring the
-  // user. An HTTP response (even an error one) is an answer — only
-  // network-level failures retry/fail over.
-  const order = [API, ...API_BASES.filter(b => b !== API)]; let last;
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  for (const base of order) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (attempt) await sleep(900);
-      const c = new AbortController(); const tm = setTimeout(() => c.abort(), 20000);
-      try {
-        const r = await fetch(base + "/" + path, { ...opts, signal: c.signal });
-        clearTimeout(tm);
-        if (base !== API) { API = base; localStorage.setItem("dv_apiIdx", String(API_BASES.indexOf(base))); }
-        netState(true); return r;
-      } catch (e) { clearTimeout(tm); last = e; }
-    }
-  }
-  netState(false); const err = new Error("net"); err.cause = last; throw err;
+  // Host failover: the pool tries the active server's doors, then the
+  // next healthy server (unreachable / HTTP 500 / 1101 = shift; a 4xx
+  // is an answer and returns as-is). 20s cap per door inside the pool.
+  try {
+    const r = await apiPool.request(path, opts);
+    API = r.base; netState(true); return r.response;
+  } catch (e) { netState(false); const err = new Error("net"); err.attempts = e.attempts || []; throw err; }
 }
 async function api(path, { method = "GET", json, form } = {}) {
-  const h = {}; if (S.token) h.authorization = "Bearer " + S.token;
+  const h = {}; const tok = tokenForActive(); if (tok) h.authorization = "Bearer " + tok;
   let body; if (json) { h["content-type"] = "application/json"; body = JSON.stringify({ lang: S.lang, ...json }); } else if (form) body = form;
   const sep = path.includes("?") ? "&" : "?";
   const r = await apiFetch(path + (method === "GET" ? `${sep}lang=${S.lang}` : ""), { method, headers: h, body });
   const d = await r.json().catch(() => ({ ok: false, error: "bad response" }));
-  if (r.status === 401 && !/^(login\/verify|auth\/|account\/(password|delete))/.test(path)) { logout(true); throw new Error("login"); }
+  if (r.status === 401 && !/^(login\/verify|auth\/|account\/(password|delete))/.test(path)) {
+    // A backup server has its own state: its 401 means "log in on THIS
+    // server", never "your primary session died". Keep the primary
+    // session; ask for a backup login instead of logging out.
+    if (activeServerId() !== "primary") { saveTokenForActive(""); toast(t("serverLogin"), true); showLogin(); throw new Error("login"); }
+    logout(true); throw new Error("login");
+  }
   return { status: r.status, ...d };
 }
 /* network-blocked banner: shown when no API host answers */
@@ -285,9 +294,9 @@ function netState(ok) {
   $$(".net-banner").forEach(b => { b.hidden = ok; if (!ok) b.querySelector(".nb-text").textContent = navigator.onLine === false ? t("offline") : t("netBlocked"); });
 }
 async function netCheck() {
-  for (const base of [API, ...API_BASES.filter(b => b !== API)]) {
-    const c = new AbortController(), tm = setTimeout(() => c.abort(), 9000);
-    try { const r = await fetch(base + "/health", { signal: c.signal, cache: "no-store" }); clearTimeout(tm); if (r.ok) { API = base; netState(true); return true; } } catch {} clearTimeout(tm);
+  const st = apiPool.getState();
+  for (const srv of st.servers) {
+    if (await apiPool.probe({ bases: srv.bases })) { netState(true); return true; }
   }
   netState(false); return false;
 }
@@ -311,7 +320,7 @@ $$(".eye").forEach(b => b.onclick = () => { const i = b.parentElement.querySelec
 function showLogin() { $("#main").hidden = true; $("#login").hidden = false; $("#bubble").hidden = true; $("#bubblePanel").hidden = true; setTab(authTab, false); vaStop(); setTimeout(() => $({ pw: "#pwId", su: "#suName", wa: "#num" }[authTab]).focus(), 300); netCheck(); }
 const whoAmI = () => S.number ? "+" + S.number : (S.acct?.email || "");
 const normId = v => { v = v.trim(); return v.includes("@") ? v.toLowerCase() : v.replace(/[^\d+]/g, ""); };
-function setSession(d) { S.token = d.token; S.number = d.number || ""; S.acct = d.account || S.acct || null; store.set("token", S.token); store.set("number", S.number); store.set("acct", S.acct); }
+function setSession(d) { if (activeServerId() === "primary") { S.token = d.token; store.set("token", S.token); } else saveTokenForActive(d.token); S.number = d.number || S.number || ""; S.acct = d.account || S.acct || null; store.set("number", S.number); store.set("acct", S.acct); loadServers(); }
 async function authCall(btn, path, json, onOk) {
   $("#loginErr").textContent = ""; btn.disabled = true;
   try { const d = await api(path, { method: "POST", json }); if (!d.ok) { $("#loginErr").textContent = (d.error || t("netErr")) + (d.tries_left > 0 && d.tries_left < 5 ? t("triesLeft", d.tries_left) : ""); if (S.vf) speak($("#loginErr").textContent); return d; } await onOk(d); return d; }
@@ -401,7 +410,7 @@ function route() {
   if (name === "home") loadStatus();
   if (name === "profile") { renderProfile(); loadPlan(); loadConnect(); }
   if (name === "memory") loadMemory();
-  if (name === "setup") { loadModel(); loadKeys(); loadKaggle(); loadConnect(); loadSetupState(); }
+  if (name === "setup") { loadModel(); loadKeys(); loadKaggle(); loadConnect(); loadSetupState(); loadServers(); }
   if (name === "history") loadVideos();
   if (name === "plan" || name === "home") loadPlan();
   if (name === "download") renderDownload();
@@ -772,6 +781,10 @@ function openIntent(url) {
 }
 function openSay(host, r) { return r === "opened" ? t("openedTab", host) : r === "navigated" ? t("openedApp", host) : r === "off" ? t("openOff", host) : t("openBlocked", host); }
 function ytUrl(q) { const web = "https://www.youtube.com/results?search_query=" + encodeURIComponent(q); return isAndroid ? `intent://www.youtube.com/results?search_query=${encodeURIComponent(q)}#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url=${encodeURIComponent(web)};end` : web; }
+// v124: a resolved watch URL opens the VIDEO in the YouTube app (autoplays
+// there); the search-page URL never plays anything.
+function ytVideoId(u) { const m = String(u || "").match(/(?:watch\?v=|youtu\.be\/|shorts\/|embed\/)([A-Za-z0-9_-]{11})/); return m ? m[1] : ""; }
+function ytWatchUrl(vid) { const web = "https://www.youtube.com/watch?v=" + vid; return isAndroid ? `intent://www.youtube.com/watch?v=${vid}#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url=${encodeURIComponent(web)};end` : web; }
 // R32: plain "open YouTube" uses the same app intent as play — the YouTube app, not the browser.
 function ytAppUrl() { const web = "https://www.youtube.com"; return isAndroid ? `intent://www.youtube.com/#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url=${encodeURIComponent(web)};end` : web; }
 function openYTSay(r) { if (r === "app") return t("openYTApp"); if (r === "browser") return t("ytNoApp"); if (r === "blocked") return t("openBlocked"); if (r === "off") return t("openOff"); return t("ytOpening"); }
@@ -796,8 +809,22 @@ function planAction(a) {
       if (!num && a.name) addContactButtons(out, a, true);
     }
   } else if (a.type === "open") { const host = new URL(a.url).hostname.replace(/^www\./, ""); const isYT = /^youtube\.com$/.test(host); const href = isYT ? ytAppUrl() : a.url; const isSignin = /accounts\.google\.com/.test(a.url) || /\/signin|\/login/.test(a.url); out.buttons.push({ label: isSignin ? t("setupOpen") : t("openBtn", host), href }); out.auto = async () => { const r = await openUrl(href); out.say = isYT ? openYTSay(r) : openSay(host, r); }; }
-  else if (a.type === "play") { const u = ytUrl(a.query || ""); out.buttons.push({ label: t("playBtn"), href: u }); out.auto = async () => { const r = await openUrl(u); out.say = openYTSay(r); }; }
+  else if (a.type === "play") { const vid = a.videoId || ytVideoId(a.url); const u = vid ? ytWatchUrl(vid) : ytUrl(a.query || ""); out.buttons.push({ label: t("playBtn"), href: u }); out.auto = async () => { const r = await openUrl(u); out.say = openYTSay(r); }; }
   else if (a.type === "reminder") { addReminder(a.at, a.text); out.buttons.push({ label: t("calBtn"), href: calUrl(a.at, a.text), alt: true }); }
+  else if (a.type === "phone") {
+    // v124 phone control: only the Android shell can do this (accessibility
+    // service). Report ONLY the service's real result.
+    out.auto = async () => {
+      const p = divyaPlugin();
+      if (!p || !p.phoneControl) { out.say = t("phoneNeedApp"); return; }
+      try {
+        const r = await p.phoneControl({ op: a.op || "", text: a.text || "" });
+        if (r && r.ok) out.say = r.say || t("phoneDone");
+        else if (r && r.reason === "accessibility_off") out.say = t("phoneNeedAccess");
+        else out.say = (r && r.say) || t("phoneFail");
+      } catch { out.say = t("phoneFail"); }
+    };
+  }
   else if (a.type === "subscribe") out.buttons.push({ label: t("subBtn"), href: "#/plan" });
   else if (a.type === "route" && ROUTES.includes(a.to)) { out.buttons.push({ label: t("s" + a.to[0].toUpperCase() + a.to.slice(1)), href: "#/" + a.to }); out.auto = () => go(a.to); }
   return out;
@@ -1049,7 +1076,7 @@ async function send(text, opts) {
     let reply = String(d.reply || "");
     reply = reply.replace(/\[\[TEMPLATES\]\]/g, "").trim();
     if (!d.ok && !reply) { typing(false); bubble("bot", d.error || t("netErr")); }
-    else { const p = await runAction(d.action, true); typing(false); bubble("bot", reply + (p.say ? "\n" + p.say : ""), { buttons: p.buttons }); if (S.vf) speak(reply + (p.say ? " " + p.say : "")); if (d.video_started) { toast(t("started")); if (d.video_num != null && d.video_job) pollChatVideo(d.video_num, d.video_job); } if (d.browse_started) pollSetup(); }
+    else { const p = await runAction(d.action, true); typing(false); bubble("bot", reply + (p.say ? "\n" + p.say : ""), { buttons: p.buttons, ...(d.image ? { img: d.image } : {}) }); if (S.vf) speak(reply + (p.say ? " " + p.say : "")); if (d.video_started) { toast(t("started")); if (d.video_num != null && d.video_job) pollChatVideo(d.video_num, d.video_job); } if (d.browse_started) pollSetup(); }
   } catch (e) { typing(false); if (e.message !== "login") { bubble("sys", t("netErr")); checkSetupPrompt(true); /* R48 item 5: chat failed + setup still needed -> offer setup again, not a dead-end */ } }
   busy = false; saveChat();
   if (sendQueue.length) drainQueue(); // v50 (M3): batched follow-up turn
@@ -1673,6 +1700,7 @@ function setupShowStalled() {
   feedSetupOnce("stalled|" + Date.now().toString().slice(0, 7), t("setupStalled"));
 }
 $("#oneTapBtn").onclick = () => startOneTapSetup();
+$("#serverSetupBtn")?.addEventListener("click", () => startServerSetup());
 syncOneTapBtn(); // v39: disabled until the permission box is ticked
 const input = $("#input");
 function autoGrow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 140) + "px"; }
@@ -1746,7 +1774,7 @@ async function onRecStop() {
     const me = bubble("user", "🎙️ …"); typing(true);
     try {
       const d = await api("voice", { method: "POST", form: fd });
-      if (d.heard) { me.innerHTML = `<span class="heard" aria-hidden="true">🎙️</span>` + linkify(d.heard); const p = await runAction(d.action, true); typing(false); bubble("bot", (d.reply || d.error || "") + (p.say ? "\n" + p.say : ""), { buttons: p.buttons }); if (S.voice || S.vf) speak((d.reply || "") + " " + (p.say || "")); if (d.video_started) toast(t("started")); }
+      if (d.heard) { me.innerHTML = `<span class="heard" aria-hidden="true">🎙️</span>` + linkify(d.heard); const p = await runAction(d.action, true); typing(false); bubble("bot", (d.reply || d.error || "") + (p.say ? "\n" + p.say : ""), { buttons: p.buttons, ...(d.image ? { img: d.image } : {}) }); if (S.voice || S.vf) speak((d.reply || "") + " " + (p.say || "")); if (d.video_started) toast(t("started")); }
       else { typing(false); me.remove(); bubble("sys", d.error || t("netErr")); }
     } catch (e) { typing(false); me.remove(); if (e.message !== "login") bubble("sys", t("netErr")); }
     busy = false; saveChat();
@@ -2228,6 +2256,38 @@ function setupNeedsFrom(d) {
    rows (all "Not set") with no word on the setup run itself, so a run that
    died hours ago still looked "running" in chat. The banner shows the real
    setup/status state; stalled/failed get a Retry that restarts one-tap setup. */
+/* Host failover: the user's server pool. The primary serves the list;
+   the app caches it on-device so shifting works while the primary is
+   down. A backup server is the user's OWN free Cloudflare copy —
+   Julie provisions it after one Allow (sign-in stays the user's). */
+async function loadServers() {
+  if (!S.token || activeServerId() !== "primary") { renderServerPool(); return; }
+  try {
+    const d = await api("servers");
+    if (d && d.ok && Array.isArray(d.servers) && d.servers.length) {
+      const list = [PRIMARY_SERVER, ...d.servers.map(x => ({ id: x.id, name: x.name, bases: [x.base] }))];
+      if (apiPool.setServers(list)) localStorage.setItem("dv_pool_servers", JSON.stringify(list));
+    }
+  } catch {}
+  renderServerPool();
+}
+function renderServerPool() {
+  const list = $("#serverPoolList"); if (!list) return;
+  const st = apiPool.getState();
+  list.innerHTML = st.servers.map(x => `<div class="row"><div><b>${esc(x.name)}</b><div class="muted small">${x.active ? t("serverActive") : x.down ? t("serverDown") : ""}</div></div></div>`).join("");
+  const none = $("#serverPoolNone"); if (none) none.hidden = st.servers.length > 1;
+  const btn = $("#serverSetupBtn"); if (btn) btn.disabled = st.servers.length >= 4;
+}
+async function startServerSetup() {
+  const go = async () => {
+    try {
+      const d = await api("servers/provision", { method: "POST", json: { consent: true } });
+      if (d && d.ok) { toast(t("serverSetupStart"), true); loadSetupState(); pollSetup(); }
+      else toast((d && d.error) || t("netErr"), true);
+    } catch { toast(t("netErr"), true); }
+  };
+  sheet(t("serverSetupAsk"), [{ label: t("allow") || "Allow", primary: true, fn: go }, { label: t("later") }]);
+}
 async function loadSetupState() {
   const card = $("#setupStateCard"); if (!card) return;
   let d = null;
@@ -2591,32 +2651,104 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
    a newer version than this build, prompt for a refresh; a new service worker
    taking control reloads once automatically (only if a worker was already
    controlling the page, and never mid-send or mid-job). ---------- */
-let updShown = false;
-function showUpdBanner(v) { if (updShown) return; updShown = true; const b = $("#updBanner"); if (!b) return; $("#updText").textContent = t("updBanner", v); b.hidden = false; }
+let updShown = false, updPendingV = "";
+function updDismissedV() { try { return localStorage.getItem("updDismissedV") || ""; } catch { return ""; } }
+function showUpdBanner(v) { if (v === updDismissedV()) return; if (updShown && updPendingV === v) return; updShown = true; updPendingV = v; const b = $("#updBanner"); if (!b) return; $("#updText").textContent = t("updBanner", v); b.hidden = false; }
+function hideUpdBanner() { updShown = false; const b = $("#updBanner"); if (b) b.hidden = true; }
 async function checkUpdate(manual) {
   try {
     const r = await fetch("sw.js", { cache: "no-store" });
     const m = (await r.text()).match(/const V = "([^"]+)"/);
     if (!m) { if (manual) toast(t("netErr"), true); return; }
-    if (m[1] !== APP_V) { showUpdBanner(m[1]); navigator.serviceWorker?.getRegistration().then(r => r?.update().catch(() => {})); }
-    else if (manual) toast(t("updLatest"));
+    if (manual) { try { localStorage.removeItem("updDismissedV"); } catch {} }
+    if (m[1] === APP_V) { hideUpdBanner(); try { localStorage.removeItem("updDismissedV"); } catch {} if (manual) toast(t("updLatest")); return; }
+    if (m[1] !== updDismissedV()) { showUpdBanner(m[1]); navigator.serviceWorker?.getRegistration().then(r => r?.update().catch(() => {})); }
   } catch { if (manual) toast(t("netErr"), true); }
 }
-$("#updRefreshBtn") && ($("#updRefreshBtn").onclick = () => location.reload());
+$("#updRefreshBtn") && ($("#updRefreshBtn").onclick = async () => {
+  try { if (updPendingV) localStorage.setItem("updDismissedV", updPendingV); } catch {}
+  hideUpdBanner();
+  try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch {}
+  location.reload();
+});
 $("#updRow") && ($("#updRow").onclick = () => checkUpdate(true));
 if ("serviceWorker" in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (!hadController) return; // first install — no reload needed
-    if (sessionStorage.getItem("updReloaded") === "1") return;
+    const key = "updReloaded:" + (updPendingV || APP_V);
+    if (sessionStorage.getItem(key) === "1") return;
     if (busy || $("#jobCard")?.hidden === false) { checkUpdate(false); return; } // mid-work: banner only, with the real new version
-    sessionStorage.setItem("updReloaded", "1");
+    sessionStorage.setItem(key, "1");
     location.reload(); // new worker took control — reload once into the new version
   });
 }
 checkUpdate(false);
 setInterval(() => checkUpdate(false), 15 * 60 * 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(false); });
+
+/* v124: native chat bubble (over other apps) — shell bridge. The web app
+   alone CANNOT draw over other apps; only the Android shell (DivyaPlugin)
+   can, after the one-time "Display over other apps" grant. Until this
+   bridge existed nothing ever enabled the bubble, so it never showed. */
+function divyaPlugin() { try { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DivyaPlugin) || null; } catch { return null; } }
+async function refreshBubbleRow() {
+  const sw = $("#setBubble"), sub = $("#bubbleSub"); if (!sw || !sub) return;
+  const p = divyaPlugin();
+  if (!p) { sw.checked = false; sw.disabled = true; sub.textContent = t("bubbleNeedApp"); return; }
+  sw.disabled = false;
+  try {
+    const st = await p.getBubbleState();
+    sw.checked = !!(st && st.bubbleEnabled && st.overlayGranted);
+    sub.textContent = st && st.overlayGranted ? (st.bubbleEnabled ? t("bubbleOn") : t("bubbleSub")) : t("bubbleNeedPerm");
+  } catch { sub.textContent = t("bubbleSub"); }
+}
+async function bubbleToggle() {
+  const sw = $("#setBubble"); const p = divyaPlugin(); if (!sw || !p) return;
+  try {
+    if (sw.checked) {
+      const st = await p.getBubbleState();
+      if (!st || !st.overlayGranted) {
+        try { localStorage.setItem("bubblePending", "1"); } catch {}
+        await p.requestOverlayPermission();
+        sw.checked = false; toast(t("bubbleNeedPerm")); refreshBubbleRow(); return;
+      }
+      const r = await p.setBubbleEnabled({ enabled: true });
+      sw.checked = !!(r && r.enabled);
+      toast(sw.checked ? t("bubbleOn") : t("bubbleNeedPerm"));
+    } else {
+      await p.setBubbleEnabled({ enabled: false });
+      toast(t("bubbleOff"));
+    }
+  } catch { sw.checked = false; }
+  refreshBubbleRow();
+}
+$("#setBubble") && ($("#setBubble").onchange = bubbleToggle);
+async function refreshPhoneRow() {
+  const sub = $("#phoneSub"); if (!sub) return;
+  const p = divyaPlugin();
+  if (!p || !p.getPhoneControlState) { sub.textContent = t("phoneNeedApp"); return; }
+  try { const st = await p.getPhoneControlState(); sub.textContent = st && st.accessibilityOn ? t("phoneOn") : t("phoneNeedAccess"); }
+  catch { sub.textContent = t("phoneSub"); }
+}
+$("#phoneRow") && ($("#phoneRow").onclick = async () => {
+  const p = divyaPlugin();
+  if (!p || !p.openAccessibilitySettings) { toast(t("phoneNeedApp")); return; }
+  try { await p.openAccessibilitySettings(); } catch {}
+});
+refreshPhoneRow();
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden) return;
+  // Back from the system overlay-permission screen: finish enabling.
+  try {
+    if (localStorage.getItem("bubblePending") !== "1") { refreshBubbleRow(); return; }
+    const p = divyaPlugin(); if (!p) return;
+    const st = await p.getBubbleState();
+    if (st && st.overlayGranted) { localStorage.removeItem("bubblePending"); await p.setBubbleEnabled({ enabled: true }); toast(t("bubbleOn")); }
+  } catch {}
+  refreshBubbleRow(); refreshPhoneRow();
+});
+refreshBubbleRow();
 
 /* v51 (F5): keyboard open -> the bottom tab bar hides (composer only) and
    the chat re-scrolls to the newest message, so composer + tab bar +

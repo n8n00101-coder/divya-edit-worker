@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Host-failover provisioning proof (mocked Cloudflare API).
+
+Proves cf_deploy_worker runs every step of a full backup-server
+deploy — KV namespace, Worker module with KV/STATE/AI bindings +
+v66-state migration, workers.dev subdomain, */15 cron, health +
+health-state verification — and fails honestly when a step fails.
+The Cloudflare account/sign-in itself is the user's human step and
+is NOT proven here (mocked provider, named as such).
+Run: python3 serverdeploytest.py. Exit 0 = all met.
+"""
+import json, os, sys
+
+os.environ.setdefault("WORKER_URL", "https://primary.test")
+os.environ.setdefault("RUNNER_KEY", "rk-test")
+os.environ.setdefault("JOB", "job1")
+os.environ.setdefault("PROVIDER", "cloudflare")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import types  # noqa: E402
+for _m in ("httpx", "playwright", "playwright.sync_api"):
+    sys.modules.setdefault(_m, types.ModuleType(_m))
+sys.modules["playwright.sync_api"].sync_playwright = lambda: None
+import setup  # noqa: E402
+
+PASS = FAIL = 0
+def check(name, cond, extra=""):
+    global PASS, FAIL
+    if cond:
+        PASS += 1
+        print(f"ok    {name}")
+    else:
+        FAIL += 1
+        print(f"WRONG {name} {extra}")
+
+
+class FakeResp:
+    def __init__(self, status=200, payload=None):
+        self.status_code = status
+        self._p = payload or {}
+    def json(self):
+        return self._p
+
+
+class FakeHttpx:
+    """Records every CF call; behaviour flags drive the scenarios."""
+    def __init__(self):
+        self.calls = []
+        self.kv_exists = False
+        self.health_state_ok = True
+        self.deploy_ok = True
+    def request(self, method, url, headers=None, json=None, files=None, content=None, timeout=None):
+        self.calls.append((method, url, json, files))
+        if "/storage/kv/namespaces" in url and method == "GET":
+            return FakeResp(200, {"success": True, "result": [{"id": "ns1", "title": "julie-kv"}] if self.kv_exists else []})
+        if "/storage/kv/namespaces" in url and method == "POST":
+            return FakeResp(200, {"success": True, "result": {"id": "ns1", "title": "julie-kv"}})
+        if "/workers/scripts/" in url and method == "PUT" and "/schedules" not in url and "/secrets" not in url:
+            return FakeResp(200, {"success": self.deploy_ok, "errors": [] if self.deploy_ok else [{"message": "boom"}]})
+        if "/subdomain" in url and method == "PATCH":
+            return FakeResp(200, {"success": True})
+        if "/schedules" in url:
+            return FakeResp(200, {"success": True})
+        if "/secrets" in url:
+            return FakeResp(200, {"success": True})
+        if url.endswith("/workers/subdomain"):
+            return FakeResp(200, {"success": True, "result": {"subdomain": "useracct"}})
+        return FakeResp(404, {"success": False})
+    def get(self, url, timeout=None, headers=None):
+        self.calls.append(("GET", url, None, None))
+        if url.endswith("/health"):
+            return FakeResp(200, {"ok": True})
+        if url.endswith("/api/health-state"):
+            return FakeResp(200, {"ok": True, "state": True}) if self.health_state_ok else FakeResp(503, {"ok": False})
+        return FakeResp(404, {})
+    def post(self, url, json=None, headers=None, timeout=None):
+        self.calls.append(("POST", url, json, None))
+        return FakeResp(200, {"ok": True, "seeded": ["account"]})
+
+
+fake = FakeHttpx()
+setup.httpx = fake
+setup.time.sleep = lambda s: None  # no real waits in the rig
+
+ok, err, base = setup.cf_deploy_worker("tok", "acc1", "// worker")
+check("deploy succeeds", ok and base == "https://divya.useracct.workers.dev/api", f"{ok} {err} {base}")
+puts = [c for c in fake.calls if c[0] == "PUT" and "/workers/scripts/" in c[1] and "/schedules" not in c[1] and "/secrets" not in c[1]]
+check("deploy PUT happened", len(puts) >= 1)
+meta = json.loads(puts[0][3]["metadata"][1])
+btypes = {(b["name"], b["type"]) for b in meta["bindings"]}
+check("bindings KV+STATE+AI", ("KV", "kv_namespace") in btypes and ("STATE", "durable_object_namespace") in btypes and ("AI", "ai") in btypes, str(btypes))
+check("STATE class + v66-state migration", any(b.get("class_name") == "JulieState" for b in meta["bindings"]) and meta["migrations"]["new_tag"] == "v66-state")
+check("KV namespace id bound", any(b.get("namespace_id") == "ns1" for b in meta["bindings"]))
+check("subdomain enabled", any(c[0] == "PATCH" and "/subdomain" in c[1] for c in fake.calls))
+cron = [c for c in fake.calls if "/schedules" in c[1]]
+check("cron */15 set", bool(cron) and cron[0][2] == [{"cron": "*/15 * * * *"}], str(cron))
+check("health + health-state verified", any(c[1].endswith("/health") for c in fake.calls) and any(c[1].endswith("/api/health-state") for c in fake.calls))
+
+# honest failure: state store never answers
+fake2 = FakeHttpx(); fake2.health_state_ok = False
+setup.httpx = fake2
+ok, err, base = setup.cf_deploy_worker("tok", "acc1", "// worker")
+check("state-dead deploy fails honestly", not ok and "health-state" in err and base == "", f"{ok} {err}")
+
+# honest failure: script upload rejected
+fake3 = FakeHttpx(); fake3.deploy_ok = False
+setup.httpx = fake3
+ok, err, base = setup.cf_deploy_worker("tok", "acc1", "// worker")
+check("upload failure named", not ok and "upload failed" in err, f"{ok} {err}")
+
+# secrets helper
+fake4 = FakeHttpx(); setup.httpx = fake4
+check("secret set", setup.cf_set_secret("tok", "acc1", "RUNNER_KEY", "rk") is True)
+check("empty secret skipped", setup.cf_set_secret("tok", "acc1", "RUNNER_KEY", "") is False)
+
+# sign-in-only branch exists and never signs up (static proof)
+src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "setup.py"), encoding="utf-8").read()
+i = src.index('if job.get("noAccountCreate"):')
+j = src.index("# (b) API token", i)
+branch = src[i:j]
+check("noAccountCreate branch pauses for sign-in", "pause_for_signin" in branch and "login_url" in branch)
+pre_else = branch.split("\n    else:")[0]
+check("noAccountCreate branch never signs up", "Sign up" not in pre_else and "signup" not in pre_else)
+check("seed posted to backup", "/bootstrap/seed" in src and "server_url" in src)
+
+print(f"\nserverdeploytest: {PASS} pass, {FAIL} fail")
+sys.exit(1 if FAIL else 0)

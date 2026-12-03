@@ -317,6 +317,10 @@
           </div>
           <div class="card note small">
             <p><b data-t="serverTitle"></b> <span data-t="serverText"></span></p>
+            <p><b data-t="serverPoolT"></b></p>
+            <div class="list" id="serverPoolList"></div>
+            <p class="muted small" id="serverPoolNone" data-t="serverNone" hidden></p>
+            <button class="btn primary" id="serverSetupBtn" data-t="serverSetupBtn"></button>
           </div>
           <!-- v51 (R55): your keys — how many are working, and how each
                one connected (Manual = you gave it, Divya added = the
@@ -434,6 +438,9 @@
               <span class="switch"><input type="checkbox" id="setVF" role="switch"><span aria-hidden="true"></span></span></div>
             <div class="row"><label for="setLvMini"><span data-t="lvMiniT"></span><br><span class="muted small" data-t="lvMiniSub"></span></label>
               <span class="switch"><input type="checkbox" id="setLvMini" role="switch"><span aria-hidden="true"></span></span></div>
+            <div class="row"><label for="setBubble"><span data-t="bubbleT"></span><br><span class="muted small" id="bubbleSub" data-t="bubbleSub"></span></label>
+              <span class="switch"><input type="checkbox" id="setBubble" role="switch"><span aria-hidden="true"></span></span></div>
+            <button class="row link" id="phoneRow"><span><span data-t="phoneT"></span><br><span class="muted small" id="phoneSub" data-t="phoneSub"></span></span><span class="muted r">›</span></button>
             <div class="row"><label for="setBlind"><span data-t="blindMode"></span><br><span class="muted small" data-t="blindModeSub"></span></label>
               <span class="switch"><input type="checkbox" id="setBlind" role="switch"><span aria-hidden="true"></span></span></div>
             <button class="row link" id="voiceRow"><span data-t="voicePick"></span><span class="muted r"><span class="voiceName"></span> ›</span></button>
@@ -484,6 +491,7 @@
   <div id="sheet" class="sheet-bg" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetText"><p id="sheetText"></p><div class="sheet-btns" id="sheetBtns"></div></div></div>
 </div>
 <script src="voices-kokoro.js"></script>
+<script src="api_pool.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

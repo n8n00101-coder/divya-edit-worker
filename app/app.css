@@ -676,7 +676,7 @@ input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=
 .toast{bottom:calc(158px + var(--sab));z-index:600;color:#f5f5f7}
 [data-theme="light"] .toast{color:#1c1c1e}
 @media (prefers-color-scheme: light){ [data-theme="auto"] .toast{color:#1c1c1e} }
-.upd-banner{bottom:auto;top:calc(76px + var(--sat))}
+.upd-banner{top:auto;bottom:calc(158px + var(--sab))}
 /* Y4: message text is its own block; action chips always on their own line */
 .msg-text{display:block}
 .msg .act{clear:both;width:100%}
@@ -777,3 +777,32 @@ body.kb-open .composer-wrap{bottom:calc(6px + var(--sab))}
 #s-chat{padding-top:calc(66px + var(--sat))}
 #s-chat .chat-hero{position:static;top:auto;left:auto;right:auto;z-index:auto}
 #s-chat .msgs{padding-top:10px}
+
+/* ================= v117 (2026-12-01): CHAT SCREEN FIX ================
+   Ajju's phone screenshots (2026-11-26): (1) words at the top of the
+   chat appear half-cut; (2) a white background sits under the
+   "Julie online" status. Root causes: .msgs is a flex COLUMN whose
+   children kept the default flex-shrink:1, so with a real history the
+   bubbles were compressed below their content height and their text
+   clipped top/bottom; and the v50 glass layer gave .brand-status a
+   pill background + border + blur. Fix = strict column on the chat
+   screen: the hero is in-flow and opaque, #msgs is the ONLY scroll
+   area (min-height:0 so it can actually shrink and scroll), message
+   children never shrink, and the status line is plain text — no
+   background, no border, no blur, no pill padding. Intentionally
+   last in the file. */
+#s-chat .chat-hero{flex:none;background:var(--bg)}
+#s-chat .msgs{flex:1 1 auto;min-height:0;overflow-y:auto}
+#s-chat .msgs>*{flex:none}
+.brand-status{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;padding:0!important;border-radius:0!important}
+
+/* ================= v123 (2026-12-02): NO WHITE HEADER BLOCK ============
+   Ajju: "top lo options kindha ah white background remove cheyu" —
+   the opaque hero background (var(--bg)) painted a white block
+   under the top options row. The header row and hero are now
+   fully transparent: the floating circles and mascot sit directly
+   on the app background with no white strip behind/under them.
+   Layout unchanged (hero stays in-flow, #msgs stays the only
+   scroll area). Intentionally last in the file. */
+.appbar{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+#s-chat .chat-hero{background:transparent!important;box-shadow:none!important}
