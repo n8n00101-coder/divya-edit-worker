@@ -5478,6 +5478,10 @@ function isNewTopicOrder(text) {
   // question, not a topic order — and a how-question is never an order.
   if (isHowQuestion(t) || /\btopic\b\s+(isthe|istha|iste|adigithe)/.test(t)) return false;
   if (/\btopic\b\s*[:\-]?\s*[a-z0-9]/.test(t)) return true; // "topic loneliness", "topic: space"
+  // styles15 fix: "Create a new 60 second ... video in X style about Y"
+  // is a NEW topic order even while another job renders — without this it
+  // fell to the brain path, repeated the previous line, and no job started.
+  if (/\b(create|make|start)\b[^.]{0,80}\b(video|short|reel|documentary)\b[^.]{0,120}\babout\b/.test(t)) return true;
   if (/(a\s*to\s*z|nee\s*own\s*ga|anni\s+n(uv)?ve\s+chey|nuvve\s+chey|motham\s+n(uv)?ve)/.test(t) && /(video|reel|short|cheyu|cheyyi|chey|chesi|ivvu|create|make)/.test(t)) return true;
   return false;
 }
