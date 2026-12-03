@@ -712,7 +712,10 @@ def _salvage_json(raw):
     for ch in reversed(depth):
         cand += "}" if ch == "{" else "]"
     try:
-        out = json.loads(cand)
+        # styles15: weak brains emit literal newlines/control chars
+        # inside JSON strings; strict parsing rejected otherwise
+        # usable plans (vector science died 3x on this).
+        out = json.loads(cand, strict=False)
         return out if isinstance(out, dict) else None
     except Exception:
         return None
@@ -767,7 +770,7 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
     for _plan_try in range(3):
         raw = chat(_plan_msgs)
         try:
-            p = json.loads(re.search(r"\{[\s\S]*\}", raw).group(0))
+            p = json.loads(re.search(r"\{[\s\S]*\}", raw).group(0), strict=False)
         except Exception:
             p = _salvage_json(raw)
             if p is not None:
