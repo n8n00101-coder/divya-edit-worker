@@ -197,6 +197,14 @@ def enrich_visuals(scenes, profile=None):
                 if _g in _widget_kinds and _widget_counts.get(_g, 0) >= 1:
                     continue
                 _rot.append(_g)
+            # styles15: footage-free styles must stay graphics-led;
+            # when the rotation's widget kinds are spent, fall back
+            # to non-widget whitelist graphics, never to footage
+            # (vector science rendered 14-22% graphics vs 70% floor).
+            if not _rot and profile.get("footage_free"):
+                _rot = [_g for _g in (profile.get("graphics_whitelist")
+                                      or ())
+                        if _g not in _widget_kinds]
             if _rot:
                 # Distinct-first: a short plan must reach the
                 # style's distinct-visual floor before repeating
