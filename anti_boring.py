@@ -260,9 +260,15 @@ def audit_footage_share(scenes, cfg, target=0.70):
                 # Wave 4: profiles carry footage_share_min; the
                 # old key read never fired and FG-SHARE silently
                 # kept the 0.70 default for taste jobs.
-                target = float(_prof_ab.get("footage_share_min")
-                               or _prof_ab.get("footage_min_share")
-                               or target)
+                # styles15: footage_share_min=0.0 (footage-free
+                # styles) is falsy — the `or` chain silently restored
+                # the 0.70 documentary target and made footage-free
+                # films unproducible. None-check instead.
+                _fsm = _prof_ab.get("footage_share_min")
+                if _fsm is None:
+                    _fsm = _prof_ab.get("footage_min_share")
+                if _fsm is not None:
+                    target = float(_fsm)
         except Exception:
             pass
     elif (cfg or {}).get("kind") != "long":

@@ -867,6 +867,19 @@ def audit_footage(scenes, cfg):
     checks = []
     if not scenes:
         return checks
+    # styles15: footage-free style profiles (footage_share_min=0)
+    # are governed by the graphics-share gate, not R10/PART2-RATIO
+    # footage ratios — applying both made them unproducible.
+    _tid_c = str((cfg or {}).get("taste_profile") or "")
+    if _tid_c:
+        try:
+            import taste_pack as _tp_c
+            _prof_c = _tp_c.PROFILES.get(_tid_c) or {}
+            if _prof_c.get("footage_free") or \
+                    _prof_c.get("footage_share_min") == 0:
+                return checks
+        except Exception:
+            pass
     kind = (cfg or {}).get("kind", "short")
     flags = [bool(s.get("has_footage")) for s in scenes]
     n = len(flags)
