@@ -574,7 +574,9 @@ def _fit_script_to_duration(p, brief, chat, cfg=None, spec=None):
     # Wave 4w: taste scripts trim to 0.97 of target — measured
     # voice runs ~8% over estimate (ta57e045: est-fit script
     # delivered 81.7 s against 75 s).
-    _fit_hi = target * (0.97 if (cfg or {}).get("taste_profile")
+    # styles15: measured voice overran 30s orders by ~10% (33.0s) even
+    # after the 0.97 fit — trim taste scripts to 0.90 of target.
+    _fit_hi = target * (0.90 if (cfg or {}).get("taste_profile")
                         else 1.02)
     if est <= _fit_hi:
         p["duration_fit"] = fit
@@ -582,7 +584,9 @@ def _fit_script_to_duration(p, brief, chat, cfg=None, spec=None):
               f"estimated {fit['estimated_s']}s (no trim)")
         return
     budget_words = max(10, int((target - 0.4 - OUTRO
-                                 - _gap_est * len(scenes)) * wps))
+                                 - _gap_est * len(scenes)) * wps
+                               * (0.92 if (cfg or {}).get("taste_profile")
+                                  else 1.0)))
     total_words = sum(len(str(s.get("vo", "")).split()) for s in scenes)
     # --- round 1: the writer rewrites to the budget
     try:
