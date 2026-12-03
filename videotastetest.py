@@ -841,13 +841,36 @@ _bq37.compliance_replan(
 check("T37n clock visual on non-time line demoted",
       _plan37n["scenes"][1].get("graphic_type") == "footage")
 _plan37o = {"scenes": [{"has_footage": i < 6} for i in range(15)]}
-check("T37o FG-SHARE block honors code-drawn profile floor",
+check("T37o FG-SHARE block honors footage-free profile floor",
       _vdg37.footage_share_block(
           _plan37o,
           taste_pack.PROFILES["doc_style_vector_science"]) is None and
       _vdg37.footage_share_block(
           _plan37o,
-          taste_pack.PROFILES["doc_style_explainer_maps"]) is not None)
+          taste_pack.PROFILES["doc_style_explainer_maps"]) is None and
+      _vdg37.footage_share_block(
+          _plan37o,
+          taste_pack.PROFILES["wtu_long_sheet"]) is not None)
+
+# Footage-free rework (2026-12-03): all 15 styles graphics-led.
+_ff15 = [taste_pack.PROFILES[i] for i in taste_pack.STYLE15_IDS]
+check("FF1 all 15 styles footage-free, zero footage floor",
+      all(p.get("footage_free") and float(p.get("footage_share_min") or 0) == 0.0
+          for p in _ff15))
+check("FF2 no footage in any style rotation",
+      all("footage" not in (p.get("style_visual_rotation") or ())
+          for p in _ff15))
+check("FF3 every style has a caption animation preset",
+      all((p.get("caption") or {}).get("animation") in
+          ("word_pop", "slide_up", "blur_in", "kinetic") for p in _ff15))
+_ff_plan = {"scenes": [{"visual": v} for v in
+                       ("diagram", "data_chart", "map_card", "diagram",
+                        "data_chart", "map_card", "diagram", "data_chart")]}
+_ff_checks = taste_pack.profile_checks(
+    _ff_plan, taste_pack.PROFILES["doc_style_explainer_maps"])
+check("FF4 TASTE-GRAPHICS passes graphics-led plan",
+      any(c.get("rule") == "TASTE-GRAPHICS" and c.get("status") == "PASS"
+          for c in _ff_checks))
 
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 if FAIL:
