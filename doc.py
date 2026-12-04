@@ -946,7 +946,7 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
     # fails honestly. AUTO orders (no ordered topic) are unbound.
     try:
         import topic_lock as _tl_lock
-        _ordered_lock = _tl_lock.ordered_topic(brief)
+        _ordered_lock = _tl_lock.ordered_topic(brief, spec=spec)
         _lock_rep = _tl_lock.script_topic_report(
             p.get("title"), [s.get("vo") for s in p.get("scenes") or []],
             _ordered_lock)
@@ -1272,6 +1272,27 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
             _why_fixes = _bq_taste.force_why_alignment(p)
             if _why_fixes:
                 p.setdefault("plan_fixes", []).extend(_why_fixes)
+            # Topic lock REPEATED after all repairs/fits (deep
+            # fix 2026-12-04): the first lock ran before taste
+            # repair and the second duration fit, whose rewrites
+            # drifted the final pilot off-topic ("trees"). The
+            # lock must bind the script that actually ships.
+            import topic_lock as _tl_lock2
+            _ordered_lock2 = _tl_lock2.ordered_topic(
+                brief, spec=spec)
+            _lock_rep2 = _tl_lock2.script_topic_report(
+                p.get("title"),
+                [s.get("vo") for s in p.get("scenes") or []],
+                _ordered_lock2)
+            p["topic_lock"] = _lock_rep2
+            if _lock_rep2.get("checked") and not _lock_rep2.get("ok"):
+                raise RuntimeError(
+                    "TASTE DIRECTOR GATE: delivery blocked — review "
+                    "rework: TOPIC LOCK (post-repair): "
+                    + _lock_rep2["detail"]
+                    + f". The ordered topic is '{_ordered_lock2}' — "
+                    "write the script about exactly that topic, "
+                    "title included.")
             _vdg_taste.require_record(p, cfg, brief)
             _crit_fails = _taste_fails_now()
             if _crit_fails:
@@ -4182,8 +4203,22 @@ def _det_render(p, wd, starts, total, brief):
         st = float(starts[i]) if i < len(starts) else 0.0
         for (o, d, w) in (s.get("words") or []):
             words.append({"w": str(w), "s": round(st + float(o), 3),
-                          "e": round(st + float(o) + float(d), 3)})
+                          "e": round(st + float(o) + float(d), 3),
+                          "sent": i})
     sentences = [str(s.get("vo") or "") for s in p.get("scenes") or []]
+    # Final topic-lock gate at the render door (deep fix
+    # 2026-12-04): whatever repairs/replans happened upstream,
+    # the film that renders must be about the ordered topic.
+    import topic_lock as _tl_det
+    _ordered_det = _tl_det.ordered_topic(brief, spec=p.get("spec"))
+    _lock_det = _tl_det.script_topic_report(
+        p.get("title"), sentences, _ordered_det)
+    p["topic_lock"] = _lock_det
+    if _lock_det.get("checked") and not _lock_det.get("ok"):
+        raise RuntimeError(
+            "deterministic render blocked — TOPIC LOCK: "
+            + _lock_det["detail"]
+            + f". Ordered topic: '{_ordered_det}'")
     sources = [str(s.get("source_ref") or s.get("source") or "")
                for s in p.get("scenes") or []]
     bp = _hp_det.beat_plan(sentences, words, sources=sources,

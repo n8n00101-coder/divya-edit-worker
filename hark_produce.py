@@ -63,13 +63,21 @@ def _num(text):
 def _pill(sentence):
     words = [w for w in re.findall(r"[A-Za-z']+", sentence)
              if w.lower() not in _STOP]
+    if not words:
+        return "THE POINT"
     pill = " ".join(words[:2]).upper()
-    return pill[:18] or "THE POINT"
+    # Word-safe: never cut mid-word ("UNDERSTANDING REJE" was a
+    # shipped defect); a long first word stands alone.
+    if len(pill) > 22:
+        pill = words[0].upper()
+    return pill
 
 
 def _label(sentence, limit=42):
-    s = re.sub(r"\s+", " ", sentence).strip().upper()
-    return s[:limit]
+    # Full sentence, uppercased. The renderer wraps on word
+    # boundaries inside the card; a hard char cut here shipped
+    # mid-word truncations ("...PHYSICAL THA").
+    return re.sub(r"\s+", " ", sentence).strip().upper()
 
 
 def _kind_data(sentence, idx, used, diversify=False):
@@ -108,63 +116,75 @@ def _kind_data(sentence, idx, used, diversify=False):
                  if w.lower() not in _STOP]
         key = (words[0].upper() if words else "RESEARCH")
         rest = " ".join(words[1:3]).upper()
-        return "list", {"rows": [["doc", key, rest]]}
+        return "list", {"rows": [["doc", key, rest]],
+                        "label": _label(s)}
     n = _num(s)
     if n is not None:
         return "counter", {"value": int(n), "suffix": "",
                            "label": _label(s), "icon": "person"}
-    kind = _ROTATE[idx % len(_ROTATE)]
-    if diversify:
-        unused = [k for k in _ROTATE if k not in used]
-        if unused:
-            kind = unused[0]
-    elif used.count(kind) >= 2:
-        kind = _ROTATE[(idx + 1) % len(_ROTATE)]
-    if kind == "list":
-        # Three keyword rows fill the card (best-method 2026-12-04:
-        # a one-row list left the card visibly empty).
-        words = [w for w in re.findall(r"[A-Za-z']+", s)
-                 if w.lower() not in _STOP]
+    # Content-true kinds only (deep mistake log D1/D2/D4/D6):
+    # a stat graphic needs a real stat, a VS needs a real
+    # contrast, a quote needs a real attribution. The old blind
+    # rotation fabricated "-0%", "100%" and "CAUSES VS VISCERAL".
+    m = re.search(r"\b(.+?)\s+(?:versus|vs\.?|instead of|"
+                  r"rather than)\s+(.+)", low)
+    if m:
+        def _side(txt):
+            w = [x for x in re.findall(r"[a-z']+", txt)
+                 if x not in _STOP]
+            return " ".join(w[-2:]).upper() or "THIS"
+        return "compare", {"a": _side(m.group(1)),
+                           "b": _side(m.group(2)),
+                           "line": _label(s)}
+    m = re.search(r"\b(says|said|according to)\b", low)
+    if m:
+        who = " ".join(re.findall(r"[A-Za-z']+", s[:m.start()])[-3:])
+        return "quote", {"text": _label(s),
+                         "name": (who or "SOURCE").upper()}
+    clauses = [c.strip() for c in re.split(r",|\band\b", s)
+               if len(c.split()) >= 2]
+    # diversify (variety fix): a 2-clause sentence may become a
+    # truthful clause list instead of another statement.
+    if len(clauses) >= (2 if diversify else 3):
         rows = []
-        for r in range(3):
-            chunk = words[r * 2:(r + 1) * 2]
-            if not chunk:
-                break
-            rows.append([_ICONS[(idx + r) % len(_ICONS)],
-                         chunk[0].upper(),
-                         (chunk[1].upper() if len(chunk) > 1 else "")])
-        return "list", {"rows": rows or [["person", "POINT", ""]]}
-    if kind == "compare":
-        # Best-method 2026-12-04: a first-word vs last-word
-        # "compare" is nonsense content (BRAIN VS AREAS). Only the
-        # explicit "not about X, about Y" pattern earns a compare
-        # beat; rotation falls back to a list beat.
-        words = [w for w in re.findall(r"[A-Za-z']+", s)
-                 if w.lower() not in _STOP]
-        return "list", {"rows": [[_ICONS[idx % len(_ICONS)],
-                                  (words[0].upper()
-                                   if words else "POINT"),
-                                  " ".join(words[1:3]).upper()]]}
-    if kind == "quote":
-        return "quote", {"name": _pill(s), "role": _label(s)}
-    if kind == "network":
+        for c in clauses[:3]:
+            w = [x for x in re.findall(r"[A-Za-z']+", c)
+                 if x.lower() not in _STOP]
+            if w:
+                rows.append([_ICONS[len(rows) % len(_ICONS)],
+                             w[0].upper(),
+                             " ".join(w[1:3]).upper()])
+        if len(rows) >= 2:
+            return "list", {"rows": rows, "label": _label(s)}
+    if any(k in low for k in ("connect", "social", "people",
+                              "friends", "network", "together",
+                              "community", "support")):
         return "network", {"label": _label(s)}
-    if kind == "burst":
-        return "burst", {"pct": 100, "label": _label(s)}
-    return "trend", {"label": _label(s)}
+    # Default: statement — the sentence's strongest keyword(s)
+    # big, the full sentence as the wrapped supporting line.
+    return _statement_data(s)
 
 
-def _rotation_data(kind, sentence, idx):
-    """Data for a rotation kind (network/trend/burst/quote) built
-    from the sentence — used when a widget kind would repeat."""
-    s = sentence.strip()
-    if kind == "network":
-        return "network", {"label": _label(s)}
-    if kind == "trend":
-        return "trend", {"pct": 0, "label": _label(s)}
-    if kind == "burst":
-        return "burst", {"pct": 100, "label": _label(s)}
-    return "quote", {"name": _pill(s), "role": _label(s)}
+def _statement_data(sentence):
+    s = str(sentence or "").strip()
+    low = s.lower()
+    words = [w for w in re.findall(r"[A-Za-z']+", s)
+             if w.lower() not in _STOP]
+    strong = sorted(words, key=len, reverse=True)[:2]
+    keyword = " ".join(sorted(strong,
+                              key=lambda w: s.lower().find(
+                                  w.lower()))).upper() \
+        if strong else "THE POINT"
+    icon = "person"
+    for k, ic in (("pain", "sad"), ("hurt", "sad"),
+                  ("brain", "doc"), ("mind", "doc"),
+                  ("heal", "star"), ("grow", "star"),
+                  ("reject", "sad")):
+        if k in low:
+            icon = ic
+            break
+    return "statement", {"keyword": keyword, "label": _label(s),
+                         "icon": icon}
 
 
 def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
@@ -234,24 +254,38 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
             if i + 1 < len(raw) else float(words[b - 1]["e"]) + 0.8
         kind, data = _kind_data(sentences[si], i, used,
                                 diversify=diversify)
-        # Best-method 2026-12-04: widget-mapped kinds (question /
-        # counter / list) repeat at most once per film; a repeat
-        # rotates to a non-widget template kind with rebuilt data,
-        # so graphic variety is real, not one widget repeated.
+        # Widget kinds (question / counter / list) repeat at
+        # most once per film; a repeat falls back to a truthful
+        # statement beat built from the sentence itself. The old
+        # rotation fabricated burst 100% / trend / quote data
+        # (deep mistake log D2/D6) and is gone.
         if kind in ("question", "counter", "list") and \
                 used.count(kind) >= 1:
-            for alt in ("network", "trend", "burst", "quote"):
-                if alt not in used:
-                    kind, data = _rotation_data(
-                        alt, sentences[si], i)
-                    break
+            kind, data = _statement_data(sentences[si])
         used.append(kind)
+        # Anchor: the spoken moment the beat's key content lands
+        # (number/keyword word), so count-ups and reveals sync
+        # to the voice instead of beat-local fractions (D11).
+        anchor = start
+        probes = []
+        for key in ("keyword", "a", "b", "year"):
+            if data.get(key):
+                probes += str(data[key]).lower().split()
+        if kind in ("counter", "ring", "trend"):
+            probes += [str(int(float(data.get(
+                "value", data.get("pct", 0)) or 0)))]
+        for wi in range(a, b):
+            if str(words[wi].get("w", "")).lower().strip(
+                    ".,%") in probes:
+                anchor = float(words[wi]["s"])
+                break
         beats.append({
             "pill": _pill(sentences[si]), "kind": kind,
             "data": data,
             "source": (sources[si % len(sources)]
                        if sources else ""),
             "start": round(start, 3), "end": round(end, 3),
+            "anchor": round(anchor, 3),
             "sentence": si})
     dur = beats[-1]["end"] if beats else 0.0
     return {"beats": beats, "duration_s": round(dur, 3),

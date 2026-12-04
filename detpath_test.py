@@ -56,6 +56,34 @@ def main():
     check("topic lock drifted script fails",
           rep2["checked"] and not rep2["ok"], rep2["detail"])
 
+    # --- deep-fix regressions (2026-12-04 mistake log) ---
+    check("ordered_topic spec list form",
+          tl.ordered_topic("", spec=[{"topic": "why rejection hurts"}])
+          == "why rejection hurts")
+    import hark_produce as _hp2
+    _kinds = [_hp2._kind_data(s, i, [])[0] for i, s in enumerate([
+        "This causes visceral ache.",
+        "Evolution used pain for protection.",
+        "Social media amplifies these feelings."])]
+    check("no fabricated stat/compare/quote kinds",
+          all(k in ("statement", "network", "list")
+              for k in _kinds), str(_kinds))
+    check("pill never mid-word",
+          _hp2._pill("Understanding rejection helps you heal")
+          == "UNDERSTANDING")
+    check("label never mid-word truncated",
+          _hp2._label("Brains process rejection like physical "
+                      "pain that is real").endswith("REAL"))
+    import hark_render as _hr2
+    _ws = [{"w": "ache.", "s": 0, "e": 1, "sent": 0},
+           {"w": "Evolution", "s": 1, "e": 2, "sent": 1},
+           {"w": "used", "s": 2, "e": 3, "sent": 1},
+           {"w": "pain", "s": 3, "e": 4, "sent": 1}]
+    _lines = _hr2._caption_lines(_ws)
+    check("caption lines respect sentence boundary",
+          _lines[0] == [0] and _lines[1] == [1, 2, 3],
+          str(_lines))
+
     # --- profile routing + TASTE-QUERY scoping ---
     prof = tp.profile_for_job(brief, {}, None)
     check("hark_doc_short routed",

@@ -38,13 +38,50 @@ def _font(sz, bold=True):
 def _text_c(d, cx, y, s, font, fill, glow=None):
     bb = d.textbbox((0, 0), s, font=font)
     tw = bb[2] - bb[0]
+    x = cx - tw / 2 - bb[0]
     if glow:
         for dx, dy in [(4, 0), (-4, 0), (0, 4), (0, -4),
                        (3, 3), (-3, -3)]:
-            d.text((cx - tw / 2 + dx, y + dy), s, font=font,
-                   fill=glow)
-    d.text((cx - tw / 2, y), s, font=font, fill=fill)
+            d.text((x + dx, y + dy), s, font=font, fill=glow)
+    d.text((x, y), s, font=font, fill=fill)
     return tw
+
+
+def _wrap_lines(d, s, font, max_w, max_lines=3):
+    """Word-boundary wrap; never cuts a word. Extra words beyond
+    max_lines shrink the font instead (caller re-fits)."""
+    words = str(s or "").split()
+    lines, cur = [], ""
+    for w in words:
+        trial = (cur + " " + w).strip()
+        bb = d.textbbox((0, 0), trial, font=font)
+        if bb[2] - bb[0] <= max_w or not cur:
+            cur = trial
+        else:
+            lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    return lines[:max_lines]
+
+
+def _draw_wrapped_c(d, cx, y, s, size, fill, max_w=880,
+                    glow=None, max_lines=3):
+    """Wrapped centered text that always fits max_w: shrink the
+    font until the wrap fits max_lines (D3 truncation fix)."""
+    sz = int(size)
+    while sz > 26:
+        font = _font(sz)
+        lines = _wrap_lines(d, s, font, max_w, max_lines + 2)
+        if len(lines) <= max_lines:
+            break
+        sz -= 4
+    font = _font(sz)
+    lines = _wrap_lines(d, s, font, max_w, max_lines)
+    lh = int(sz * 1.18)
+    for i, ln in enumerate(lines):
+        _text_c(d, cx, y + i * lh, ln, font, fill, glow=glow)
+    return y + len(lines) * lh
 
 
 def _fit_font(d, s, size, max_w=880):
@@ -119,126 +156,145 @@ def _ring(d, cx, cy, r, frac, col, width=26):
               end=-90 + 360 * frac, fill=col, width=width)
 
 
-def _draw_beat(d, beat, p, t):
-    kind = beat.get("kind", "question")
+def _draw_beat(d, beat, p, t, card=None):
+    """Beat graphics composed inside the card zone (D7/D12):
+    icon band, main graphic, wrapped supporting label — scaled
+    to the card, never fixed frame coordinates. Count-ups start
+    at the beat's spoken anchor time (D11)."""
+    kind = beat.get("kind", "statement")
     data = beat.get("data") or {}
-    cx = W // 2
-    e = _ease(min(1.0, p * 3))
+    cx0, cy0, cx1, cy1 = card or (53, 451, 1027, 1484)
+    cx = (cx0 + cx1) // 2
+    cw, ch = cx1 - cx0, cy1 - cy0
+    label_y = cy1 - int(ch * 0.30)
+    mid_y = cy0 + int(ch * 0.38)
+    anchor = float(beat.get("anchor", beat.get("start", 0)))
+    start = float(beat.get("start", 0))
+    # animation progress: begins at the anchor word, completes
+    # in ~0.9 s, then holds (voice-synced, D11)
+    ap = _ease(min(1.0, max(0.0, (t - anchor) / 0.9))) \
+        if t >= anchor else _ease(min(1.0, (t - start) / 0.3)) * 0.15
+    bob = int(6 * math.sin(t * 2.2))
+    label = str(data.get("label", ""))
     if kind == "question":
-        lines = str(data.get("text", "")).split("\n")
-        y = 640
-        for ln in lines:
-            _text_c(d, cx, y, ln, _font(88), WHI, glow=(70, 70, 70))
-            y += 110
+        _draw_wrapped_c(d, cx, mid_y - 90, str(data.get("text", "")),
+                        92, WHI, max_w=cw - 120,
+                        glow=(70, 70, 70), max_lines=3)
     elif kind == "ring":
         pct = float(data.get("pct", 0))
         col = RED if data.get("color") == "red" else YEL
-        frac = pct / 100.0 * _ease(min(1.0, p * 1.6))
-        _ring(d, cx, 740, 200, frac, col)
-        _icon(d, data.get("icon", "sad"), cx, 560, 34, WHI)
-        _text_c(d, cx, 660, f"{int(pct * _ease(min(1.0, p * 1.6)))}%",
-                _font(150), col, glow=(100, 60, 0))
-        _text_c(d, cx, 1010, str(data.get("label", "")), _fit_font(d, str(data.get("label", "")), 52),
-                WHI)
+        r = int(min(cw, ch) * 0.21)
+        _ring(d, cx, mid_y, r, pct / 100.0 * ap, col)
+        _text_c(d, cx, mid_y - 62, f"{int(pct * ap)}%",
+                _font(128), col, glow=(100, 60, 0))
+        _icon(d, data.get("icon", "sad"), cx, cy0 + int(ch * 0.14),
+              40, WHI)
     elif kind == "counter":
         val = float(data.get("value", 0))
-        n = int(val * _ease(min(1.0, p * 1.5)))
-        _icon(d, data.get("icon", "people"), cx, 590, 56, YEL)
-        _text_c(d, cx, 660, f"{n:,}{data.get('suffix', '')}",
+        n = int(val * ap)
+        _icon(d, data.get("icon", "people"), cx,
+              cy0 + int(ch * 0.15) + bob, 64, YEL)
+        _text_c(d, cx, mid_y - 80, f"{n:,}{data.get('suffix', '')}",
                 _font(170), YEL, glow=(120, 80, 0))
-        _text_c(d, cx, 920, str(data.get("label", "")), _fit_font(d, str(data.get("label", "")), 56),
-                WHI)
     elif kind == "year":
-        _icon(d, data.get("icon", "doc"), cx, 600, 48, WHI)
-        d.line([cx - 260, 680, cx + 260, 680], fill=YEL, width=6)
-        _text_c(d, cx, 710, str(data.get("year", "")), _font(190),
-                YEL, glow=(120, 80, 0))
-        _text_c(d, cx, 950, str(data.get("sub", "")), _fit_font(d, str(data.get("sub", "")), 58), RED,
-                glow=(90, 0, 0))
+        _icon(d, data.get("icon", "doc"), cx,
+              cy0 + int(ch * 0.15), 54, WHI)
+        d.line([cx - 260, mid_y - 90, cx + 260, mid_y - 90],
+               fill=YEL, width=6)
+        _text_c(d, cx, mid_y - 70, str(data.get("year", "")),
+                _font(190), YEL, glow=(120, 80, 0))
+        _draw_wrapped_c(d, cx, label_y, str(data.get("sub", "")),
+                        58, RED, max_w=cw - 120, glow=(90, 0, 0))
+        return
     elif kind == "network":
-        cy = 720
+        cy = mid_y
         rng = random.Random(7)
         nodes = []
         for i in range(14):
             a = i / 14 * 2 * math.pi + rng.uniform(-0.15, 0.15)
             r = rng.uniform(150, 300)
-            nodes.append((cx + r * math.cos(a), cy + r * math.sin(a)
-                          * 0.72))
+            nodes.append((cx + r * math.cos(a),
+                          cy + r * math.sin(a) * 0.72))
         shown = int(len(nodes) * _ease(min(1.0, p * 1.8)))
-        for i, (nx, ny) in enumerate(nodes[:shown]):
+        for (nx, ny) in nodes[:shown]:
             d.line([cx, cy, nx, ny], fill=(200, 160, 40), width=3)
             d.ellipse([nx - 11, ny - 11, nx + 11, ny + 11],
                       fill=WHI)
         d.ellipse([cx - 46, cy - 46, cx + 46, cy + 46], fill=YEL)
         _icon(d, "star", cx, cy, 30, BLK)
-        _text_c(d, cx, 1010, str(data.get("label", "")), _fit_font(d, str(data.get("label", "")), 56),
-                WHI)
     elif kind == "list":
-        rows = data.get("rows") or []
+        rows = (data.get("rows") or [])[:3]
+        rh = int(ch * 0.52 / max(1, len(rows)))
         for i, row in enumerate(rows):
-            y = 560 + i * 190
+            y = cy0 + int(ch * 0.12) + i * rh
             on = p * len(rows) > i
             col = YEL if on else (110, 110, 110)
-            d.ellipse([cx - 380, y, cx - 290, y + 90], fill=col)
-            _icon(d, row[0] if row else "person", cx - 335, y + 45,
-                  26, BLK)
-            d.text((cx - 250, y + 6), str(row[1] if len(row) > 1
-                   else ""), font=_font(72),
+            d.ellipse([cx0 + 70, y, cx0 + 160, y + 90], fill=col)
+            _icon(d, row[0] if row else "person", cx0 + 115,
+                  y + 45, 26, BLK)
+            d.text((cx0 + 190, y + 2),
+                   str(row[1] if len(row) > 1 else ""),
+                   font=_font(66),
                    fill=WHI if on else (110, 110, 110))
-            if len(row) > 2:
-                d.text((cx - 250, y + 84), str(row[2]),
-                       font=_font(42), fill=col)
+            if len(row) > 2 and row[2]:
+                d.text((cx0 + 190, y + 76), str(row[2]),
+                       font=_font(40), fill=col)
     elif kind == "compare":
-        _text_c(d, cx - 240, 700, str(data.get("a", "")), _font(84),
-                GRY)
-        _text_c(d, cx, 700, "VS", _font(64), WHI)
-        _text_c(d, cx + 240, 700, str(data.get("b", "")), _font(84),
-                YEL, glow=(120, 80, 0))
-        d.line([cx - 360, 860, cx + 360, 860], fill=YEL, width=6)
-        _text_c(d, cx, 920, str(data.get("line", "")), _fit_font(d, str(data.get("line", "")), 50),
-                WHI)
+        _draw_wrapped_c(d, cx - int(cw * 0.25), mid_y - 60,
+                        str(data.get("a", "")), 76, GRY,
+                        max_w=int(cw * 0.42), max_lines=2)
+        _text_c(d, cx, mid_y - 44, "VS", _font(60), WHI)
+        _draw_wrapped_c(d, cx + int(cw * 0.25), mid_y - 60,
+                        str(data.get("b", "")), 76, YEL,
+                        max_w=int(cw * 0.42), max_lines=2,
+                        glow=(120, 80, 0))
+        d.line([cx0 + 80, mid_y + 90, cx1 - 80, mid_y + 90],
+               fill=YEL, width=6)
+        label = str(data.get("line", label))
     elif kind == "quote":
-        _icon(d, "quote", cx - 300, 600, 60, YEL)
-        _icon(d, "person", cx, 700, 90, (200, 200, 200))
-        _text_c(d, cx, 900, str(data.get("name", "")), _font(72),
-                YEL, glow=(120, 80, 0))
-        _text_c(d, cx, 990, str(data.get("role", "")), _font(42),
-                GRY)
+        _draw_wrapped_c(d, cx, cy0 + int(ch * 0.16),
+                        "\u201c" + str(data.get("text", "")) + "\u201d",
+                        64, WHI, max_w=cw - 140, max_lines=4)
+        _text_c(d, cx, label_y + 40, str(data.get("name", "")),
+                _font(44), YEL, glow=(120, 80, 0))
+        return
     elif kind == "trend":
         pct = float(data.get("pct", 0))
-        _text_c(d, cx, 620, f"-{int(pct * _ease(min(1.0, p * 1.5)))}%",
-                _font(170), RED, glow=(90, 0, 0))
+        if pct:
+            _text_c(d, cx, mid_y - 90, f"-{int(pct * ap)}%",
+                    _font(170), RED, glow=(90, 0, 0))
         pts = []
         for i in range(41):
             x = cx - 320 + i * 16
-            y = 920 + 26 * math.sin(i / 3.0) - i * 1.1
+            y = mid_y + 120 + 26 * math.sin(i / 3.0) - i * 1.1
             pts.append((x, y))
         d.line(pts, fill=RED, width=5)
-        _text_c(d, cx, 1010, str(data.get("label", "")), _fit_font(d, str(data.get("label", "")), 52),
-                WHI)
-    elif kind == "burst":
-        pct = float(data.get("pct", 0))
-        for i in range(24):
-            a = i / 24 * 2 * math.pi
-            r1 = 90 + 60 * e
-            d.line([cx + 40 * math.cos(a), 720 + 40 * math.sin(a),
-                    cx + r1 * math.cos(a), 720 + r1 * math.sin(a)],
-                   fill=YEL if i % 2 else RED, width=5)
-        _text_c(d, cx, 660, f"{int(pct * e)}%", _font(140), YEL,
-                glow=(120, 80, 0))
-        _text_c(d, cx, 1010, str(data.get("label", "")), _fit_font(d, str(data.get("label", "")), 52),
-                WHI)
-    else:
-        _text_c(d, cx, 700, str(data.get("text", "")), _font(80),
-                WHI)
+    else:  # statement (default; also absorbs legacy burst)
+        _icon(d, data.get("icon", "person"), cx,
+              cy0 + int(ch * 0.16) + bob, 72, YEL)
+        _draw_wrapped_c(d, cx, mid_y - 70,
+                        str(data.get("keyword", "")), 118, YEL,
+                        max_w=cw - 120, max_lines=2,
+                        glow=(120, 80, 0))
+    if label:
+        _draw_wrapped_c(d, cx, label_y, label, 54, WHI,
+                        max_w=cw - 120, max_lines=3)
 
 
 def _caption_lines(words):
+    """Caption lines never cross a sentence boundary (D5: fixed
+    4-word chunks mixed sentence tails/heads, breaking the
+    spoken phrase). Words carry a sentence index from the
+    render caller; punctuation is the fallback signal."""
     lines, cur = [], []
     for i, w in enumerate(words):
+        if cur and w.get("sent") is not None and \
+                words[cur[0]].get("sent") is not None and \
+                w.get("sent") != words[cur[0]].get("sent"):
+            lines.append(cur); cur = []
         cur.append(i)
-        if len(cur) >= 4 or str(w.get("w", "")).endswith(
-                (".", "?", ",")):
+        if len(cur) >= 5 or str(w.get("w", "")).endswith(
+                (".", "?", "!", ",")):
             lines.append(cur); cur = []
     if cur:
         lines.append(cur)
@@ -255,23 +311,31 @@ def _draw_caption(d, words, lines, t, zone):
                   len(words) - 1)
     line = next((L for L in lines if ai in L), lines[-1])
     y = int(zone[1] * H) + 10
-    for size in (66, 58, 50):
+    # Glyph-measured layout (D9): widths and the highlight box
+    # come from each token's real bbox incl. bearing offsets,
+    # so the box hugs the word and spacing stays even.
+    for size in (66, 58, 50, 44):
         font = _font(size)
         toks = [str(words[i]["w"]).upper().strip(".,") for i in line]
-        widths = [d.textbbox((0, 0), tk, font=font)[2] + 24
-                  for tk in toks]
+        boxes = [d.textbbox((0, 0), tk, font=font) for tk in toks]
+        widths = [(bb[2] - bb[0]) + 26 for bb in boxes]
         if sum(widths) <= W - 80:
             break
+    asc, desc = font.getmetrics()
+    gh = asc + desc
     x = (W - sum(widths)) / 2
     for k, i in enumerate(line):
-        tk = toks[k]; tw = widths[k] - 24
+        tk = toks[k]; bb = boxes[k]
+        tw = bb[2] - bb[0]
+        tx = x - bb[0]
         if i == ai:
-            d.rounded_rectangle([x - 8, y - 4, x + tw + 8, y + 74],
-                                radius=10, fill=YEL)
-            d.text((x, y), tk, font=font, fill=BLK)
+            d.rounded_rectangle(
+                [x - 9, y - 6, x + tw + 9, y + gh + 2],
+                radius=10, fill=YEL)
+            d.text((tx, y), tk, font=font, fill=BLK)
         else:
-            d.text((x + 2, y + 2), tk, font=font, fill=(0, 0, 0))
-            d.text((x, y), tk, font=font, fill=WHI)
+            d.text((tx + 2, y + 2), tk, font=font, fill=(0, 0, 0))
+            d.text((tx, y), tk, font=font, fill=WHI)
         x += widths[k]
 
 
@@ -523,30 +587,13 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
                 d.ellipse([px + 16, py + 19, px + 32, py + 35],
                           fill=YEL)
                 d.text((px + 44, py + 10), pill, font=pf, fill=YEL)
-            # beat graphics centered in the measured card zone;
-            # paste only the drawn bbox (full-frame paste per
-            # frame was the second render cost). Continuous
-            # motion (best-method 2026-12-04): the beat breathes
-            # (gentle scale) and a highlight sweep crosses the
-            # card, so no 1 s span sits frozen after the entry
-            # ease completes.
-            beat_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-            _draw_beat(ImageDraw.Draw(beat_layer), b, p, t)
-            _boff = int((cy0 + cy1) / 2 - 830)
-            _bb = beat_layer.getbbox()
-            if _bb:
-                _crop = beat_layer.crop(_bb)
-                _br = 1.0 + 0.035 * math.sin(t * 2.1)
-                _nw = max(2, int(_crop.width * _br))
-                _nh = max(2, int(_crop.height * _br))
-                _crop = _crop.resize((_nw, _nh))
-                im.paste(_crop, (_bb[0] - (_nw - (_bb[2] - _bb[0])) // 2,
-                                 _bb[1] + _boff - (_nh - (_bb[3] - _bb[1])) // 2),
-                         mask=_crop)
-            d = ImageDraw.Draw(im, "RGBA")
-            _sweep_x = cx0 + int((cx1 - cx0 - 30) * ((t * 0.22) % 1.0))
-            d.rectangle([_sweep_x, cy0 + 16, _sweep_x + 30, cy1 - 16],
-                        fill=(255, 255, 255, 13))
+            # Beat graphics compose inside the card zone directly
+            # (deep fix 2026-12-04): no paste offset, no breathing
+            # rescale, and NO sweep bar — the slow translucent
+            # sweep read as a static slab artifact on every frame
+            # (D8). Motion comes from the entry ease, the
+            # anchor-synced count-ups and the icon bob.
+            _draw_beat(d, b, p, t, card=(cx0, cy0, cx1, cy1))
             src = str(b.get("source", ""))
             if src:
                 # Hark source microtext sits below the card
