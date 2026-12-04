@@ -92,12 +92,11 @@ def main():
          "graphic_type": "list", "why": "Shows rejection point"}
         for i in range(9)]}
     bq.repair_plan(_vp, tp.PROFILES["hark_doc_short"])
-    _lists = sum(1 for s in _vp["scenes"]
-                 if s.get("graphic_type") == "list")
-    check("variety demotion caps list at 25% via statement",
-          _lists <= 2 and any(
-              s.get("graphic_type") == "statement"
-              for s in _vp["scenes"]), f"lists={_lists}")
+    from collections import Counter as _Ctr
+    _hist = _Ctr(s.get("graphic_type") for s in _vp["scenes"])
+    check("variety demotion distributes, no kind over cap",
+          _hist.get("list", 0) <= 2
+          and max(_hist.values()) <= 2, str(dict(_hist)))
 
     # --- profile routing + TASTE-QUERY scoping ---
     prof = tp.profile_for_job(brief, {}, None)
