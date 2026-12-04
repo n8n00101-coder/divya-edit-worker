@@ -478,6 +478,55 @@ def _num_supported(v, u, vo, snippet):
     return False
 
 
+def _event_supported(vo, snippet):
+    """Heavy-test fix (2026-12-04): does the retrieved text
+    actually support this scene's event claim? A resolved
+    source title alone never supported an event — the writer
+    could cite any retrieved title for an invented movement.
+    Support = the event's year appears in the snippet, or at
+    least two distinctive content words of the event sentence
+    appear in the snippet. Generic event words (movement,
+    began, launched...) do not count as distinctive."""
+    text = str(snippet or "").lower()
+    if not text:
+        return False
+    generic = {"movement", "campaign", "began", "started",
+               "launched", "founded", "established", "formed",
+               "erupted", "swept", "went", "viral"}
+    for sent in _sentences(vo):
+        if not any(p.search(sent) for p in _EVENT_PATTERNS):
+            continue
+        years = re.findall(r"\b\d{4}\b", sent)
+        if years and all(y in text for y in years):
+            words = [w for w in content_words(sent)
+                     if w not in generic and len(w) > 2]
+            if any(w in text for w in words):
+                return True
+            continue
+        words = [w for w in content_words(sent)
+                 if w not in generic and len(w) > 2]
+        hits = [w for w in set(words) if w in text]
+        if len(hits) >= 2:
+            return True
+    return False
+
+
+def _stat_contradicted(nums, vo, snippet):
+    """Heavy-test fix (2026-12-04): a stat is CONTRADICTED when
+    its number appears in the retrieved text but with an
+    incompatible unit / scale / basis (2.5 tonnes lifetime vs
+    a claimed 2.5 kg per mile). A hedge softens an unsourced
+    number; it must not waive a number the retrieved source
+    itself contradicts."""
+    for v, u in nums:
+        if _num_supported(v, u, vo, snippet):
+            continue
+        if _number_contexts(snippet, v) or _num_in_snippet(
+                v, u, snippet):
+            return True
+    return False
+
+
 def scene_claims(scene, research=None):
     """The factual claims one scene makes, each judged:
     {kind: 'stat'|'event', text, sourced, hedged}.
@@ -527,12 +576,18 @@ def scene_claims(scene, research=None):
         stat_sourced = bool(entry) and bool(nums) and all(
             _num_supported(v, u, vo, entry.get("snippet"))
             for v, u in nums)
-        sourced = bool(entry)
+        sourced = bool(entry) and _event_supported(
+            vo, entry.get("snippet"))
     if nums:
+        contradicted = bool(
+            research is not None and entry
+            and _stat_contradicted(nums, vo,
+                                   entry.get("snippet")))
         claims.append({"kind": "stat",
                        "text": ", ".join(
                            f"{v:g}{u}" for v, u in nums[:3]),
-                       "sourced": stat_sourced, "hedged": hedged})
+                       "sourced": stat_sourced, "hedged": hedged,
+                       "contradicted": contradicted})
     for pat in _EVENT_PATTERNS:
         m = pat.search(vo)
         if m:
@@ -549,7 +604,16 @@ def audit_claims(scenes, research=None):
     checks = []
     for i, sc in enumerate(scenes or []):
         for c in scene_claims(sc, research):
-            if not c["sourced"] and not c["hedged"]:
+            if c.get("contradicted"):
+                checks.append({
+                    "rule": "FG-FACT", "status": "FAIL",
+                    "detail": (f"{c['kind']} claim '{c['text']}' "
+                               f"contradicts its retrieved source "
+                               f"(unit/scale/basis mismatch) — a "
+                               f"hedge does not waive a contradicted "
+                               f"number; correct it or cut it"),
+                    "scene": i + 1})
+            elif not c["sourced"] and not c["hedged"]:
                 checks.append({
                     "rule": "FG-FACT", "status": "FAIL",
                     "detail": (f"{c['kind']} claim '{c['text']}' has "
@@ -576,7 +640,8 @@ def strip_claim_sentences(vo, research=None, scene=None):
              "source_ref": (scene or {}).get("source_ref", "")}
     for sent in _sentences(vo):
         probe["vo"] = sent
-        bad = any(not c["sourced"] and not c["hedged"]
+        bad = any(c.get("contradicted")
+                  or (not c["sourced"] and not c["hedged"])
                   for c in scene_claims(probe, research))
         (removed if bad else kept).append(sent)
     return " ".join(kept).strip(), removed
