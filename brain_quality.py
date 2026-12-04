@@ -891,7 +891,12 @@ def repair_plan(plan, profile=None, duration_s=None):
             # pilot a01d456b). Prefer the scene label; else the
             # longest content word of the line.
             _lab = str(_s.get("label") or "").strip()
-            if _lab and not taste_pack.label_is_internal(_lab) \
+            _verb_first = _lab.split()[0].lower() in (
+                "watch", "see", "look", "notice", "feel",
+                "picture", "think", "imagine", "hear") \
+                if _lab.split() else False
+            if _lab and not _verb_first \
+                    and not taste_pack.label_is_internal(_lab) \
                     and len(_lab.split()) <= 4:
                 _subj = _lab.lower()
             else:

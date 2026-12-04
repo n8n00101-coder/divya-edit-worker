@@ -88,7 +88,7 @@ def _kind_data(sentence, idx, used, diversify=False):
         # year/percent, but rotation picks an unused kind
         pass
     if "?" in s or low.startswith(("why", "how", "what")):
-        tail = " ".join(s.rstrip("?").split()[-3:]).upper()
+        tail = " ".join(s.rstrip("?.!").split()[-3:]).upper()
         return "question", {"text": tail + "?"}
     m = re.search(r"\b(19|20)\d{2}\b", s)
     if m:
