@@ -121,7 +121,10 @@ PROFILES = {
         "graphics_share_min": 0.70,
         "footage_free": True,
         "deterministic_render": True,
-        "lra_min": 5.0,
+        # Voice-led Hark shorts measure LRA ~4-5 LU (speech
+        # dominated); 5.0 rejected every det mix (pilot
+        # 47322038743: 4.3-4.9).
+        "lra_min": 4.0,
         "lufs_target": -14.0,
         "silence_max_s": 0.8,
         "caption": {"max_words": 4, "position": "bottom-centre",

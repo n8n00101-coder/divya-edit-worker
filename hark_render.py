@@ -316,6 +316,9 @@ def _synth_audio(voice_wav, beats, dur, tmp):
         t = np.arange(seg) / sr
         env = np.minimum(1, t / 1.5) * np.minimum(
             1, (seg / sr - t) / 1.5)
+        # Never fade the bed to silence at the tail (R11 silence
+        # at the endcard, pilot 47322038743).
+        env = np.maximum(env, 0.35)
         s = sum(np.sin(2 * np.pi * f * t) for f in ch) / len(ch)
         pad[ci * seg:(ci + 1) * seg] += s * env * 0.09
     sfx = np.zeros(n)
@@ -391,8 +394,25 @@ def _synth_audio(voice_wav, beats, dur, tmp):
     # Best-method 2026-12-04 (pilot 47306802424 R11): AAC encode
     # shifts true peak up and loudnorm can land off-target on
     # real voice; trim gain to -14.1 LUFS with TP ceiling -1.6
-    # and re-measure (bounded, deterministic).
-    for _try in range(2):
+    # and re-measure (bounded, deterministic). Measurement uses
+    # loudnorm's input_i — the same instrument compliance R11
+    # reads on the delivered mp4 (ebur128 I read ~1.7 LU hotter,
+    # pilot 47322038743).
+    def _measure_loudnorm(path):
+        rr = subprocess.run(
+            ["ffmpeg", "-i", path, "-af",
+             "loudnorm=I=-14.1:TP=-1.45:LRA=11:print_format=json",
+             "-f", "null", "-"], capture_output=True, text=True,
+            timeout=300)
+        try:
+            tail = rr.stderr[rr.stderr.rindex("{"):]
+            mm = json.loads(tail[:tail.rindex("}") + 1])
+            return float(mm["input_i"]), float(mm["input_tp"])
+        except Exception:
+            return None, None
+
+    lufs, tp = _measure_loudnorm(out)
+    for _try in range(3):
         if lufs is None or tp is None:
             break
         gain = -14.1 - lufs
@@ -409,17 +429,7 @@ def _synth_audio(voice_wav, beats, dur, tmp):
                         "-c:a", "pcm_s16le", tmp_out],
                        check=True, timeout=300)
         os.replace(tmp_out, out)
-        r3 = subprocess.run(
-            ["ffmpeg", "-i", out, "-af", "ebur128=peak=true",
-             "-f", "null", "-"], capture_output=True, text=True,
-            timeout=300)
-        for line in r3.stderr.splitlines():
-            if "I:" in line and "LUFS" in line:
-                try: lufs = float(line.split("I:")[1].split()[0])
-                except Exception: pass
-            if "Peak:" in line and "dBFS" in line:
-                try: tp = float(line.split("Peak:")[1].split()[0])
-                except Exception: pass
+        lufs, tp = _measure_loudnorm(out)
     return out, {"integrated_lufs": lufs, "true_peak_dbtp": tp}
 
 
