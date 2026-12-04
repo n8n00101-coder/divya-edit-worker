@@ -231,7 +231,7 @@ async function appTalk(env, u, text, lang, voiceId) {
       const lM = cleanText.match(/(telugu|hindi|english)/i);
       if (lM) { const lg = lM[1][0].toUpperCase() + lM[1].slice(1).toLowerCase(); if (um.lang !== lg) { um.lang = lg; umDirty = true; } }
     }
-    const remM = cleanText.match(/(?:gurthu\s*pettuko|remember(?:\s+this)?)\s*[:\-]?\s*(.{4,140})/i);
+    const remM = cleanText.match(/(?:gu(?:rthu|ethu)\s*pet+uko|remember(?:\s+this)?)\s*[:\-]?\s*(.{4,140})/i); // v127: spelling variants (guethu) still save the note
     if (remM) { um.notes = [...(um.notes || []), remM[1].trim()].slice(-10); umDirty = true; }
     if (umDirty) await env.KV.put(`umem:${u.n}`, JSON.stringify(um), { expirationTtl: 86400 * 180 });
   } catch {}
@@ -2801,6 +2801,10 @@ function normTe(text) {
   t = t.replace(/\b(undha|unda)\b/g, "undha");
   t = t.replace(/\b(sene|seney)\b/g, "send");
   t = t.replace(/\b(videps|vedio|vidio)\b/g, "video");
+  t = t.replace(/\b(cheyinchu|cheyyinchu|cheyinchandi)\b/g, "cheyu");
+  t = t.replace(/\b(tlsu|telsu|telusu)\b/g, "telusu");
+  t = t.replace(/\b(guethu|gurthu)\b/g, "gurthu");
+  t = t.replace(/\b(vadhilesi|vadilesi)\b/g, "vadilesi");
   return t;
 }
 function replyLangFor(text, lang) {

@@ -1005,7 +1005,11 @@ def _evidence_gaps(requirements, ok_steps, events=None, job=None):
     #      provably there before the job touched it.
     # Seed-history events carry args=None, so they prove nothing —
     # a resumed run re-verifies in-run (the E7 convention).
-    if requirements and events:
+    # v127 (divya process): the verify-after-edit gate also bites
+    # when NO evidence was declared — mutating a pre-existing file
+    # and claiming done without any verification is exactly the
+    # unverified-done failure the gate exists to stop.
+    if events:
         mutating_file_tools = {"edit_file", "file_write", "file_append"}
         first_mut = {}   # path -> (seq, tool) of its first mutating op
         last_mut = {}    # path -> seq of its last mutating op
@@ -1233,6 +1237,17 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
     d_review_fresh = False
     fail_rejections = 0
     seen_readonly = {}
+    # v127 (divya process): mistake-loop state — signatures of
+    # calls whose handler EXECUTED and FAILED. An identical repeat
+    # is refused mechanically (fix the cause, change the call);
+    # any OK step clears the set (state changed since the failure).
+    failed_sigs = {}
+    # v127 context-first: a job record with prior steps that the
+    # brain was NOT handed as seed history must be read
+    # (job_state / get_history) before director_plan is accepted.
+    record_read = False
+    prior_unread = bool(isinstance(job, dict) and job.get("steps")) \
+        and not seed_history
 
     def _next_step():
         dplan = _director_plan(job) if director else None
@@ -1430,14 +1445,17 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                                     "the missing checks/review, then "
                                     "declare done again.")})
                     continue
-            if evidence_reqs:
+            if True:
                 # E6 done-evidence gate: the claim is verified
+                # v127: gaps are computed even with no declared
+                # evidence, so the verify-after-edit gate still
+                # rejects an unverified mutation claim.
                 # against the recorded steps BEFORE it is accepted.
                 # A failing claim is fed back as a FAILED
                 # verification step naming the exact gap; after
                 # MAX_DONE_VERIFY_FAILURES failed verifications the
                 # run ends UNVERIFIED — never done, never silent.
-                gaps = _evidence_gaps(evidence_reqs, ok_steps,
+                gaps = _evidence_gaps(evidence_reqs or [], ok_steps,
                                       ok_events, job)
                 if gaps:
                     verify_failures += 1
@@ -1579,6 +1597,29 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                     + (f": step {nxt[0]} "
                        f"({nxt[1].get('title', '')})."
                        if nxt else "."))
+        if gate_refusal is None and director and prior_unread \
+                and not record_read and name == "director_plan":
+            gate_refusal = (
+                "REFUSED (context-first gate): this job record "
+                "already holds steps you have not read. Call "
+                "job_state or get_history FIRST — read the full "
+                "record (prior steps, corrections, settled "
+                "choices), then plan. Planning blind on a "
+                "resumed job re-asks settled work.")
+        if gate_refusal is None and tool is not None \
+                and failed_sigs.get((name, _arg_summary(action)), 0) >= 2:
+            # One identical retry is allowed (transient failures
+            # recover — the E1 contract); from the second repeat
+            # on, the identical call is the same mistake.
+            gate_refusal = (
+                f"REFUSED (mistake-loop guard): {name} with the "
+                "same args already FAILED twice and nothing has "
+                "succeeded since. Repeating the identical "
+                "failing call is the same mistake — read the "
+                "failure, fix the cause, change the call "
+                "(different args or a different tool), then "
+                "retest.")
+        executed = False
         if tool is None:
             ok, result = False, f"unknown tool {name!r} — available tools: {', '.join(sorted(by_name)) or '(none)'}"
         elif gate_refusal is not None:
@@ -1611,6 +1652,7 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                                  "which was not given — the tool was NOT executed. "
                                  "Ask the user for Allow, or use a read-only approach.")
         else:
+            executed = True
             if record_started:
                 # E3 checkpoint: mark the step started BEFORE the
                 # handler runs. If this process dies inside the
@@ -1660,6 +1702,13 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
             if picked:
                 selected_tools = picked
         result = result[:RESULT_CAP]
+        if ok:
+            failed_sigs.clear()
+            if name in ("job_state", "get_history"):
+                record_read = True
+        elif executed or tool is None:
+            _sig = (name, _arg_summary(action))
+            failed_sigs[_sig] = failed_sigs.get(_sig, 0) + 1
         if ok and tool is not None:
             if tool.get("mutating") or tool.get("needs_allow"):
                 seen_readonly.clear()
@@ -1732,7 +1781,8 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                     d_review_fresh = True
         if director and d_review_fresh \
                 and name not in ("job_state", "get_history",
-                                 "director_review"):
+                                 "director_review", "file_read") \
+                and not name.startswith("verify_"):
             # Work (or a fresh check) after a deliver-review: the
             # deliverable it judged has changed — the review is
             # stale and the done gate will demand a fresh one.

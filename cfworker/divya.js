@@ -19,7 +19,12 @@ const PROCESSING_RULES = `PROCESSING METHOD (Ajju's order 2026-12-02 — process
 (3) EXACT ANSWER: answer the exact question asked — one reply per message, short and direct, in the user's language: Romanized Telugu in, Romanized Telugu out, with correct spelling; English in, English out.
 (4) RECORD-GROUNDED CLAIMS: status, stage, percent and "done" come ONLY from the real job record or evidence. Never invent a percent, progress, or completion; say "done" only when the record shows finished/delivered; a change noted on a running job is "note chesa", never "done".
 (5) PLAIN HONESTY: if something cannot be done or is uncertain, say so plainly in one line and give the real next step. Never hide behind a canned line, a feature list, or a fake confirmation.
-(6) NO CANNED REPLIES IN CONTEXT: when the history shows a running job or a correction, never fire a template reply (attach-video hint, generic start line, menu). Treat the message as being about that job or correction and answer from its record.`;
+(6) NO CANNED REPLIES IN CONTEXT: when the history shows a running job or a correction, never fire a template reply (attach-video hint, generic start line, menu). Treat the message as being about that job or correction and answer from its record.
+(7) PLAN BEFORE ACTING: for any work request, first decide the outcome, the steps, only the tools that work needs, and what evidence will prove it done. Work the plan; do not load every tool into every job.
+(8) VERIFY BEFORE CLAIMING: facts, numbers, counts and file contents come from records or tools — never from head-math or memory of a file. Check the actual output content before saying done; a file existing is not proof its contents are right.
+(9) MISTAKE LOOP: when a check fails or the user corrects you, record the correction, fix the cause, and retest the same case. Say "fixed" only after the retest passes. Never repeat the identical failing action unchanged.
+(10) CONTINUITY: resume unfinished work from the record without re-asking choices already settled in this chat. One Allow covers the work; then finish without repeated asks.
+(11) ATTRIBUTION: never invent who sent, said, or made something. Name a sender or source only when the record shows it; if the record does not show it, say so plainly.`;
 const PROMPT_CONTRACT_RULE = `PROMPT = CONTRACT (v79, Blind R-P1..R-P7 — hard rules for EVERY video order):
 R-P1: The user's prompt is a contract, not a suggestion. Every sentence of it is a requirement — not just the topic.
 R-P2: User requirements override ALL Julie defaults. Only safety rules rank above the prompt.
@@ -1806,7 +1811,7 @@ async function appTalk(env, u, text, lang, voiceId) {
       const lM = cleanText.match(/(telugu|hindi|english)/i);
       if (lM) { const lg = lM[1][0].toUpperCase() + lM[1].slice(1).toLowerCase(); if (um.lang !== lg) { um.lang = lg; umDirty = true; } }
     }
-    const remM = cleanText.match(/(?:gurthu\s*pettuko|remember(?:\s+this)?)\s*[:\-]?\s*(.{4,140})/i);
+    const remM = cleanText.match(/(?:gu(?:rthu|ethu)\s*pet+uko|remember(?:\s+this)?)\s*[:\-]?\s*(.{4,140})/i); // v127: spelling variants (guethu) still save the note
     if (remM) { um.notes = [...(um.notes || []), remM[1].trim()].slice(-10); umDirty = true; }
     if (umDirty) await env.KV.put(`umem:${u.n}`, JSON.stringify(um), { expirationTtl: 86400 * 180 });
   } catch {}
@@ -5690,6 +5695,10 @@ function normTe(text) {
   t = t.replace(/\b(undha|unda)\b/g, "undha");
   t = t.replace(/\b(sene|seney)\b/g, "send");
   t = t.replace(/\b(videps|vedio|vidio)\b/g, "video");
+  t = t.replace(/\b(cheyinchu|cheyyinchu|cheyinchandi)\b/g, "cheyu");
+  t = t.replace(/\b(tlsu|telsu|telusu)\b/g, "telusu");
+  t = t.replace(/\b(guethu|gurthu)\b/g, "gurthu");
+  t = t.replace(/\b(vadhilesi|vadilesi)\b/g, "vadilesi");
   return t;
 }
 function replyLangFor(text, lang) {
