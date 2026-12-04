@@ -175,14 +175,20 @@ def verify_traits(video_path, profile=None, plan_info=None, tmp=None):
     if ordered:
         import topic_lock
         anchors = topic_lock.content_words(ordered)
-        text = (str(plan_info.get("title_text") or "") + " "
-                + str(plan_info.get("caption_words") or ""))
-        seen = topic_lock.content_words(text)
-        hit = anchors & seen
+        # Title-anchor requirement (deep fix 2026-12-04): a lone
+        # anchor word in captions passed an off-topic film; the
+        # persistent title itself must carry the topic.
+        title_seen = topic_lock.content_words(
+            str(plan_info.get("title_text") or ""))
+        cap_seen = topic_lock.content_words(
+            str(plan_info.get("caption_words") or ""))
+        title_hit = anchors & title_seen
+        hit = anchors & (title_seen | cap_seen)
         checks.append(_check(
-            "TRAIT-TOPIC", bool(hit),
-            f"ordered-topic words on screen: "
-            f"{sorted(hit) or 'none'} of {sorted(anchors)}"))
+            "TRAIT-TOPIC", bool(title_hit) and bool(hit),
+            f"title anchors {sorted(title_hit) or 'none'}; "
+            f"on-screen anchors {sorted(hit) or 'none'} "
+            f"of {sorted(anchors)}"))
 
     # TRAIT-ENDCARD: final second carries the channel endcard
     # (dark frame, bright center text).
