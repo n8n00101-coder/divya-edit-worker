@@ -1296,6 +1296,17 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
             _vdg_taste.require_record(p, cfg, brief)
             _crit_fails = _taste_fails_now()
             if _crit_fails:
+                # Final repair round (pilot 5ea713ff): director
+                # record building can re-assign graphics after
+                # the last repair (icon_scene crept to 3/9).
+                # Repair once more on the exact plan that ships,
+                # rebuild the record, and only then judge.
+                _bq_taste.repair_plan(
+                    p, _prof_taste,
+                    duration_s=(cfg or {}).get("duration_s"))
+                _vdg_taste.require_record(p, cfg, brief)
+                _crit_fails = _taste_fails_now()
+            if _crit_fails:
                 _defs_crit = [
                     f"{c.get('rule')} s{c.get('scene')}: "
                     f"{str(c.get('detail') or '')[:90]}"
@@ -4428,6 +4439,25 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
     # v72 checkpoint 1 (script): content points + style notes fold into
     # the plan BEFORE any voice is synthesised.
     aflags.update(_amend_checkpoint(abox, p, "script", chat))
+    # Topic lock at the voice door (pilot 5ea713ff: a drifted
+    # "trees" title reached Script-ready despite plan locks —
+    # whatever rewrote the plan after the locks, the script
+    # that gets voiced must be about the ordered topic).
+    import topic_lock as _tl_door
+    _ordered_door = _tl_door.ordered_topic(brief, spec=spec)
+    _lock_door = _tl_door.script_topic_report(
+        p.get("title"),
+        [s.get("vo") for s in p.get("scenes") or []],
+        _ordered_door)
+    print("topic lock (voice door):", _lock_door["detail"])
+    if _lock_door.get("checked") and not _lock_door.get("ok"):
+        raise RuntimeError(
+            "TASTE DIRECTOR GATE: delivery blocked — review "
+            "rework: TOPIC LOCK (voice door): "
+            + _lock_door["detail"]
+            + f". The ordered topic is '{_ordered_door}' — "
+            "write the script about exactly that topic, title "
+            "included.")
     # v79 (R-P5): the voice is a renderer PARAMETER from the spec —
     # a named voice or gender in the prompt is used exactly, never
     # re-chosen. The v32 calm swap below is an engine DEFAULT: it
