@@ -101,6 +101,53 @@ PROFILES = {
         "allow_cta": True,
         "requires_vision_qc": True,
     },
+    "hark_doc_short": {
+        # Best-method pilot profile (2026-12-04): the measured Hark
+        # documentary short format, rendered deterministically.
+        # Structure (HARK_CHANNEL_ANALYSIS.md): persistent top hook
+        # title (white + red/yellow), center graphic beats ~3 s,
+        # bottom karaoke captions with yellow word highlight, dark
+        # starfield, footer, endcard. Footage-free by construction:
+        # the starfield is procedural, beats are template graphics.
+        "id": "hark_doc_short",
+        "channel": "WHO TAUGHT US",
+        "kind": "short",
+        "width": 1080,
+        "height": 1920,
+        "orientation": "portrait",
+        "duration_min_s": 25,
+        "duration_max_s": 90,
+        "footage_share_min": 0.0,
+        "graphics_share_min": 0.70,
+        "footage_free": True,
+        "deterministic_render": True,
+        "lra_min": 5.0,
+        "lufs_target": -14.0,
+        "silence_max_s": 0.8,
+        "caption": {"max_words": 4, "position": "bottom-centre",
+                    "highlight": "keyword", "overlap_allowed": False,
+                    "animation": "karaoke_highlight"},
+        "source_card": {"required_for_sourced_facts": True,
+                        "placement": "below_card", "big_stat": True},
+        "graphics_whitelist": ("question", "ring", "counter", "year",
+                               "list", "compare", "quote", "network",
+                               "trend", "burst", "icon_scene",
+                               "source_card", "data_chart",
+                               "kinetic_text"),
+        "diagram_kinds": ("growth", "checks", "arrow"),
+        "banned_visuals": ("fake_ui", "blur_pad", "letterbox",
+                           "filmstrip", "title"),
+        "banned_first_beat": (),
+        "transition_rule": "graphic beat change every ~3 s; hook question inside 3 s",
+        "music_rule": "duck under narration; per-beat SFX hits",
+        "language_rules": {"en": "English", "hi": "Hindi", "te": "Romanized Telugu"},
+        "allow_cta": True,
+        "requires_vision_qc": False,
+        "style_name": "Hark documentary short",
+        "traits": ("top_title", "karaoke_captions", "beat_cadence",
+                   "card_content", "motion", "loudness_band",
+                   "topic_words", "endcard"),
+    },
     "todays_ai_ai1": {
         "id": "todays_ai_ai1",
         "channel": "@todays_ai",
@@ -670,6 +717,13 @@ def profile_for_job(brief="", cfg=None, spec=None):
     if cfg.get("tasteDirectorRequired") or cfg.get("taste_director_required"):
         return PROFILES["wtu_long_sheet"]
     text = " ".join([str(brief or ""), str(spec or "")]).lower()
+    # Best-method 2026-12-04: an explicit Hark-format order wins
+    # before style picking (topic-signal substring scoring matched
+    # "art" inside "start now" and routed Hark orders to
+    # cinematic_art).
+    if "hark_doc_short" in text or "hark documentary" in text or \
+            "hark style" in text or "hark format" in text:
+        return PROFILES["hark_doc_short"]
     _explicit_style = explicit_style_profile(text)
     if _explicit_style:
         return _explicit_style
@@ -836,7 +890,12 @@ def validate_scene(scene, profile, beat_index=0):
             if vis not in bad_first and gt not in bad_first
             else "first beat is a banned title/stamp/card hook", no))
     queries = [q for q in (scene.get("queries") or []) if str(q).strip()]
-    if queries:
+    # Best-method 2026-12-04: footage-query searchability binds only
+    # profiles that use footage. Footage-free / deterministic-render
+    # profiles never search stock, so TASTE-QUERY must not kill
+    # their plans (Dec 4 runs 47264305966 died on this at plan time).
+    if queries and not (profile.get("footage_free")
+                        or profile.get("deterministic_render")):
         bad_q = [q for q in queries if not query_is_visible_subject(q)]
         checks.append(_check(
             "TASTE-QUERY", not bad_q,

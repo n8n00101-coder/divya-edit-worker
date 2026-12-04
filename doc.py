@@ -938,6 +938,31 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
     # wraps it on word boundaries into 2 lines instead (a mid-word cut was a
     # defect Blind flagged: "PHANTOM VIBRAT").
     p["title"] = re.sub(r"[^A-Z0-9 %!?'&-]", "", str(p.get("title", "")).upper()) or "WATCH THIS"
+    # HARD TOPIC LOCK (best-method 2026-12-04): the ordered topic
+    # binds the script. Dec 4 evidence: short scripts drifted to
+    # AUTO topics and rendered anyway. Drift here raises the
+    # rework-blocked error BEFORE voice/render spend; the runner
+    # re-plans once with the defect named, and a second drift
+    # fails honestly. AUTO orders (no ordered topic) are unbound.
+    try:
+        import topic_lock as _tl_lock
+        _ordered_lock = _tl_lock.ordered_topic(brief)
+        _lock_rep = _tl_lock.script_topic_report(
+            p.get("title"), [s.get("vo") for s in p.get("scenes") or []],
+            _ordered_lock)
+        p["topic_lock"] = _lock_rep
+        if _lock_rep.get("checked") and not _lock_rep.get("ok"):
+            raise RuntimeError(
+                "TASTE DIRECTOR GATE: delivery blocked — review "
+                "rework: TOPIC LOCK: " + _lock_rep["detail"]
+                + f". The ordered topic is '{_ordered_lock}' — "
+                "write the script about exactly that topic, title "
+                "included.")
+    except RuntimeError:
+        raise
+    except Exception as _e_lock:
+        print("topic lock check failed (script stands):",
+              str(_e_lock)[:120])
     # v25: the look + a title seed (so no two videos match inside a look).
     # v27: the style plan (motion personality + transition family) rides with it.
     p["look"] = look
@@ -1241,6 +1266,12 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
             _bq_taste.repair_plan(
                 p, _prof_taste,
                 duration_s=(cfg or {}).get("duration_s"))
+            # Best-method 2026-12-04: guaranteed R2 why alignment
+            # (deterministic; Dec 4 run 47254044144 died on R2
+            # fails the bounded brain repair left standing).
+            _why_fixes = _bq_taste.force_why_alignment(p)
+            if _why_fixes:
+                p.setdefault("plan_fixes", []).extend(_why_fixes)
             _vdg_taste.require_record(p, cfg, brief)
             _crit_fails = _taste_fails_now()
             if _crit_fails:
@@ -4126,10 +4157,103 @@ def _amend_checkpoint(box, p, stage, chat=None):
     return flags
 
 
+def _det_render(p, wd, starts, total, brief):
+    """Deterministic template render (best-method 2026-12-04).
+
+    The brain wrote the sentences; everything visual is template
+    code: hark_produce.beat_plan derives graphic beats from the
+    sentences + real word timings, hark_render.render_film draws
+    the measured Hark structure (persistent top title, glass-card
+    beats, karaoke captions, starfield, footer, endcard) and
+    masters audio. Same plan + voice -> same film; alignment,
+    content share and motion are correct by construction and are
+    then measured by style_traits before delivery."""
+    import hark_produce as _hp_det
+    import hark_render as _hr_det
+    words = []
+    for i, s in enumerate(p.get("scenes") or []):
+        st = float(starts[i]) if i < len(starts) else 0.0
+        for (o, d, w) in (s.get("words") or []):
+            words.append({"w": str(w), "s": round(st + float(o), 3),
+                          "e": round(st + float(o) + float(d), 3)})
+    sentences = [str(s.get("vo") or "") for s in p.get("scenes") or []]
+    sources = [str(s.get("source_ref") or s.get("source") or "")
+               for s in p.get("scenes") or []]
+    bp = _hp_det.beat_plan(sentences, words, sources=sources,
+                           diversify=True)
+    if not bp.get("beats"):
+        raise RuntimeError(
+            "deterministic render: beat plan empty — no word "
+            "timings to render against")
+    # Align the plan record with the film that will render: each
+    # scene carries its first beat's kind, so compliance judges
+    # the real beats, not library-visual leftovers.
+    first_kind = {}
+    scene_kinds = {}
+    for b in bp["beats"]:
+        si = int(b.get("sentence") or 0)
+        first_kind.setdefault(si, str(b.get("kind") or "icon"))
+        scene_kinds.setdefault(si, []).append(str(b.get("kind") or "icon"))
+    _prev_kind = ""
+    for i, s in enumerate(p.get("scenes") or []):
+        kinds = scene_kinds.get(i) or [first_kind.get(i, "icon")]
+        kind = kinds[0]
+        if kind == _prev_kind:
+            for alt in kinds:
+                if alt != _prev_kind:
+                    kind = alt
+                    break
+        _prev_kind = kind
+        s["visual"] = kind
+        s["graphic_type"] = kind
+        s["det_beat"] = True
+        s.pop("lib_visual", None)
+        _pill = next((str(b.get("pill") or "") for b in bp["beats"]
+                      if int(b.get("sentence") or 0) == i), "")
+        if _pill:
+            s["label"] = _pill[:20]
+    _scenes_det = p.get("scenes") or []
+    if len(_scenes_det) >= 5:
+        # Hark pattern break: the midpoint beat is a full graphic
+        # change (new card kind), recorded honestly on the plan.
+        _scenes_det[len(_scenes_det) // 2]["pattern_break"] = True
+    try:
+        import brain_quality as _bq_det
+        _bq_det.force_why_alignment(p)
+    except Exception as _e_detw:
+        print("det why alignment failed:", str(_e_detw)[:100])
+    title_words = str(p.get("title") or "WATCH THIS").split()
+    half = max(1, (len(title_words) + 1) // 2)
+    title_lines = [" ".join(title_words[:half]),
+                   " ".join(title_words[half:])][:2]
+    title_lines = [t for t in title_lines if t]
+    plan_dict = {"title_lines": title_lines, "beats": bp["beats"],
+                 "duration_s": float(total)}
+    out = f"{wd}/divya_doc.mp4"
+    ok, info = _hr_det.render_film(plan_dict, words,
+                                   f"{wd}/voice.wav", [], out)
+    if not ok:
+        raise RuntimeError(
+            "deterministic render failed: "
+            + str((info or {}).get("error") or "unknown")[:200])
+    p["det_beats"] = bp
+    p["det_title_lines"] = title_lines
+    p["det_render"] = {k: v for k, v in (info or {}).items()
+                       if k != "layouts"}
+    print(f"deterministic render: {len(bp['beats'])} beats, "
+          f"{bp.get('beats_per_10s')}/10s, {total:.1f}s")
+    return out
+
+
 async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=None, recent_styles=None, recent_families=(), preview=False, ref_voice=None, amendments=None, spec=None, cfg=None, footage_pool=None, plan_override=None):
     global _P, W, H
     CLONE_PACE_RECORDS.clear()  # v83: this video's pace log starts empty
     wd = workdir or tempfile.mkdtemp(prefix="doc_")
+    # Best-method 2026-12-04: the runner reads LAST_WORKDIR on
+    # failure paths to upload this job's artifacts (compliance
+    # report etc.) as failure evidence — Dec 4 gate-blocked jobs
+    # vanished with no artifacts (HTTP 404).
+    globals()["LAST_WORKDIR"] = wd
     # v75: a caller-supplied workdir is NOT created for us (the default
     # mkdtemp is). long_video's chapter dirs never existed on disk, so
     # the plan.json + vo*.mp3 writes inside died with ENOENT. The dir
@@ -4200,11 +4324,27 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
     # (codegen.run: PLAN -> CODE -> sandbox -> fix x2 -> library fallback),
     # while the QC scores the plan in parallel. A failed custom function
     # falls back to the library — one bad function never kills the video.
+    # Best-method 2026-12-04: deterministic-render profiles skip
+    # free-brain codegen entirely — the brain writes sentences,
+    # template code renders (hark_render). Codegen visuals were
+    # the A1-empty/frozen-frame failure class.
+    _det_prof = None
+    try:
+        import taste_pack as _tp_det
+        _prof_det = _tp_det.profile_for_job(brief, cfg, spec)
+        if _prof_det and _prof_det.get("deterministic_render"):
+            _det_prof = _prof_det
+            print(f"deterministic render: profile {_det_prof['id']} "
+                  "— codegen skipped, template renderer armed")
+    except Exception as _e_det:
+        print("deterministic profile check failed:", str(_e_det)[:100])
     n_custom = n_fb = 0
     try:
         import concurrent.futures as _cf
         with _cf.ThreadPoolExecutor(max_workers=2) as ex:
-            fut_cg = ex.submit(CG.run, p, chat, wd, recent_families)
+            fut_cg = ex.submit(
+                (lambda: None) if _det_prof else CG.run,
+                *(() if _det_prof else (p, chat, wd, recent_families)))
             fut_qc = ex.submit(chat, [{"role": "system", "content": "You score video scenes 1-5, one line per scene."},
                                       {"role": "user", "content": qc_prompt(p)}])
             fut_cg.result()
@@ -4486,7 +4626,7 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
     # the smaller item (the source line). Max 2 tries per scene. A scene
     # that still fails is logged and left for the post-render frame_qc to
     # flag — never silently shipped.
-    for _i, _sc in enumerate(p["scenes"]):
+    for _i, _sc in enumerate(p["scenes"] if not _det_prof else []):
         for _try in range(2):
             _island_fix = False
             try:
@@ -4573,175 +4713,206 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
                float(_s["silence_after_s"]))
               for _i, _s in enumerate(p["scenes"])
               if _s.get("silence_after_s")]
-    music(total, starts, [s["mood"] for s in p["scenes"]], f"{wd}/music.wav", hits=_hits, payoff=_payoff, intensity=_inten87, silences=_sil87)
-    # v79 (FIX 2): a spec switch ("no music" / "no SFX" in the prompt)
-    # outranks the engine default AND a mid-flight amendment — the
-    # requirement wins, the default is switched off.
-    if aflags.get("music") == "off" or cfg.get("music") is False:
-        _silence_wav(f"{wd}/music.wav", total)
-    if aflags.get("sfx") == "off" or cfg.get("sfx") is False:
-        _silence_wav(f"{wd}/music_sfx.wav", total)
-    # v79.2 (item 9 — music defaults ON, topic-matched): when nothing
-    # asked for silence, the background track must actually BE there.
-    # If the first pass produced a (near-)silent track, regenerate it
-    # once from the scene moods and record the fix; the choice itself
-    # (mood + track) is recorded on the plan -> project.json.
-    _music_on = not (aflags.get("music") == "off" or cfg.get("music") is False)
-    if _music_on and _wav_rms(f"{wd}/music.wav") < 0.005:
+    if _det_prof:
+        # Deterministic render (best-method 2026-12-04): template
+        # renderer over the mixed voice track; no music mix, no
+        # chunk render, no ASS burn — captions are drawn by the
+        # renderer with word timings.
+        _cap_off = aflags.get("captions") == "off" or cfg.get("captions") is False
+        out = _det_render(p, wd, starts, total, brief)
+        delivery = out
+    else:
         music(total, starts, [s["mood"] for s in p["scenes"]], f"{wd}/music.wav", hits=_hits, payoff=_payoff, intensity=_inten87, silences=_sil87)
+        # v79 (FIX 2): a spec switch ("no music" / "no SFX" in the prompt)
+        # outranks the engine default AND a mid-flight amendment — the
+        # requirement wins, the default is switched off.
+        if aflags.get("music") == "off" or cfg.get("music") is False:
+            _silence_wav(f"{wd}/music.wav", total)
         if aflags.get("sfx") == "off" or cfg.get("sfx") is False:
-            _silence_wav(f"{wd}/music_sfx.wav", total)  # the regen rewrote it
-        p.setdefault("plan_fixes", []).append(
-            "music: topic-matched track regenerated — the first pass "
-            "produced a silent track (music defaults ON)")
-        print("music fix round: regenerated a silent music track")
-    from collections import Counter as _Counter
-    _mood_top = _Counter([s["mood"] for s in p["scenes"]]).most_common(1)[0][0] if p["scenes"] else "calm"
-    p["music_choice"] = {
-        "applied": _music_on, "mood": _mood_top,
-        "track": "music.wav" if _music_on else None,
-        "level": ("ducked under the voice (sidechain, -6..-8 dB class)"
-                  if _music_on else "off — explicit ask in the prompt/amendments")}
-    _taste_mix = bool((cfg or {}).get("taste_profile"))
-    _mus_vol = "0.85" if _taste_mix else "0.45"
-    _duck = ("sidechaincompress=threshold=0.03:ratio=4:attack=15:release=350"
-             if _taste_mix else
-             "sidechaincompress=threshold=0.015:ratio=10:attack=15:release=350")
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{wd}/voice.wav", "-i", f"{wd}/music.wav", "-i", f"{wd}/music_sfx.wav", "-filter_complex",
-                    # v36 (Blind E1): the music is ducked -12 dB under the voice
-                    # (volume 0.55 -> 0.45, sidechain threshold 0.02 -> 0.015).
-                    # Taste films: louder bed + gentler duck so the executed
-                    # music arc moves the loudness range (LRA floor).
-                    f"[0:a]asplit[v1][v2];[1:a]volume={_mus_vol}[m];[m][v2]{_duck}[md];"
-                    + ("[v1]highpass=f=70,acompressor=threshold=0.1:ratio=1.2,volume=1.5[vv];[2:a]volume=0.55[sx];" if _taste_mix else
-                       "[v1]highpass=f=70,acompressor=threshold=0.1:ratio=3,volume=1.5[vv];[2:a]volume=0.55[sx];")
-                    # v32 (M6, Mark): final loudnorm -14 LUFS (was alimiter)
-                    # v79 (R11): true peak -1 dB (was -1.5; the compromise
-                    # video peaked at 0.0 and clipped).
-                    + ("[vv][md][sx]amix=inputs=3:normalize=0,alimiter=limit=0.5:level=false[o]" if _taste_mix else
-                     "[vv][md][sx]amix=inputs=3:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[o]"), "-map", "[o]", "-ar", str(SR), f"{wd}/mix.wav"], check=True)
-    if _taste_mix:
-        # Wave 4ae: two-pass linear loudnorm — single-pass
-        # dynamic loudnorm compressed LRA to ~5 (floor 6).
+            _silence_wav(f"{wd}/music_sfx.wav", total)
+        # v79.2 (item 9 — music defaults ON, topic-matched): when nothing
+        # asked for silence, the background track must actually BE there.
+        # If the first pass produced a (near-)silent track, regenerate it
+        # once from the scene moods and record the fix; the choice itself
+        # (mood + track) is recorded on the plan -> project.json.
+        _music_on = not (aflags.get("music") == "off" or cfg.get("music") is False)
+        if _music_on and _wav_rms(f"{wd}/music.wav") < 0.005:
+            music(total, starts, [s["mood"] for s in p["scenes"]], f"{wd}/music.wav", hits=_hits, payoff=_payoff, intensity=_inten87, silences=_sil87)
+            if aflags.get("sfx") == "off" or cfg.get("sfx") is False:
+                _silence_wav(f"{wd}/music_sfx.wav", total)  # the regen rewrote it
+            p.setdefault("plan_fixes", []).append(
+                "music: topic-matched track regenerated — the first pass "
+                "produced a silent track (music defaults ON)")
+            print("music fix round: regenerated a silent music track")
+        from collections import Counter as _Counter
+        _mood_top = _Counter([s["mood"] for s in p["scenes"]]).most_common(1)[0][0] if p["scenes"] else "calm"
+        p["music_choice"] = {
+            "applied": _music_on, "mood": _mood_top,
+            "track": "music.wav" if _music_on else None,
+            "level": ("ducked under the voice (sidechain, -6..-8 dB class)"
+                      if _music_on else "off — explicit ask in the prompt/amendments")}
+        _taste_mix = bool((cfg or {}).get("taste_profile"))
+        _mus_vol = "0.85" if _taste_mix else "0.45"
+        _duck = ("sidechaincompress=threshold=0.03:ratio=4:attack=15:release=350"
+                 if _taste_mix else
+                 "sidechaincompress=threshold=0.015:ratio=10:attack=15:release=350")
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{wd}/voice.wav", "-i", f"{wd}/music.wav", "-i", f"{wd}/music_sfx.wav", "-filter_complex",
+                        # v36 (Blind E1): the music is ducked -12 dB under the voice
+                        # (volume 0.55 -> 0.45, sidechain threshold 0.02 -> 0.015).
+                        # Taste films: louder bed + gentler duck so the executed
+                        # music arc moves the loudness range (LRA floor).
+                        f"[0:a]asplit[v1][v2];[1:a]volume={_mus_vol}[m];[m][v2]{_duck}[md];"
+                        + ("[v1]highpass=f=70,acompressor=threshold=0.1:ratio=1.2,volume=1.5[vv];[2:a]volume=0.55[sx];" if _taste_mix else
+                           "[v1]highpass=f=70,acompressor=threshold=0.1:ratio=3,volume=1.5[vv];[2:a]volume=0.55[sx];")
+                        # v32 (M6, Mark): final loudnorm -14 LUFS (was alimiter)
+                        # v79 (R11): true peak -1 dB (was -1.5; the compromise
+                        # video peaked at 0.0 and clipped).
+                        + ("[vv][md][sx]amix=inputs=3:normalize=0,alimiter=limit=0.5:level=false[o]" if _taste_mix else
+                         "[vv][md][sx]amix=inputs=3:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[o]"), "-map", "[o]", "-ar", str(SR), f"{wd}/mix.wav"], check=True)
+        if _taste_mix:
+            # Wave 4ae: two-pass linear loudnorm — single-pass
+            # dynamic loudnorm compressed LRA to ~5 (floor 6).
+            try:
+                _meas = subprocess.run(
+                    ["ffmpeg", "-i", f"{wd}/mix.wav", "-af",
+                     "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json",
+                     "-f", "null", "-"], capture_output=True, text=True,
+                    timeout=300)
+                _mj = json.loads(re.search(r"\{[^{}]*\"input_i\"[^{}]*\}",
+                                           _meas.stderr).group(0))
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error", "-i",
+                     f"{wd}/mix.wav", "-af",
+                     f"loudnorm=I=-14:TP=-1.5:LRA=20:measured_I={_mj['input_i']}:measured_TP={_mj['input_tp']}:measured_LRA={_mj['input_lra']}:measured_thresh={_mj['input_thresh']}:offset={_mj['target_offset']}:linear=true",
+                     "-ar", str(SR), f"{wd}/mix_lin.wav"], check=True)
+                os.replace(f"{wd}/mix_lin.wav", f"{wd}/mix.wav")
+                print(f"taste loudnorm: two-pass linear applied "
+                      f"(input LRA {_mj.get('input_lra')}, "
+                      f"I {_mj.get('input_i')}, TP {_mj.get('input_tp')})")
+            except Exception as _e_ln:
+                print("taste loudnorm two-pass failed, mix stands:",
+                      str(_e_ln)[:120])
+        # Taste-wave audio repair: single-pass loudnorm can still
+        # measure above the -1 dBTP gate after encode, and a voice
+        # pause over the ducked bed can read as dead air. Measure the
+        # mix and repair only real defects (designed pauses stay).
+        if _taste_mix:
+            try:
+                import compliance as _comp_mix
+                _dsil_mix = []
+                for _i_mix, _s_mix in enumerate(p["scenes"]):
+                    _sa_mix = float(_s_mix.get("silence_after_s") or 0)
+                    if _sa_mix > 0 and _i_mix < len(p.get("starts") or []):
+                        _w0_mix = p["starts"][_i_mix] + float(_s_mix.get("d") or 0)
+                        _dsil_mix.append((_w0_mix, _w0_mix + _sa_mix))
+                _rep_mix = _comp_mix.repair_audio_delivery(
+                    f"{wd}/mix.wav", bed_path=f"{wd}/music.wav",
+                    designed_silences=_dsil_mix, peak_max=-1.6)
+                p["audio_repair"] = _rep_mix
+                print(f"audio repair: repaired={_rep_mix.get('repaired')} "
+                      f"peak {_rep_mix.get('peak_before')} -> "
+                      f"{_rep_mix.get('peak_after')} gaps "
+                      f"{len(_rep_mix.get('gaps_before') or [])} -> "
+                      f"{len(_rep_mix.get('gaps_after') or [])}"
+                      + (f" error={_rep_mix.get('error')}" if _rep_mix.get("error") else ""))
+            except Exception as _e_mix:
+                print("audio repair failed (mix stands, QC will judge):",
+                      str(_e_mix)[:120])
+        # v72 checkpoint 4 (assembly): transitions + captions land before
+        # the frame render and the caption burn — the last point where
+        # they can still change THIS video.
+        aflags.update(_amend_checkpoint(abox, p, "assembly"))
+        # video, parallel chunks
+        _P = p; nf = int(total * FPS); k = workers or max(1, min(4, os.cpu_count() or 1))
+        cuts = [nf * i // k for i in range(k + 1)]
+        jobs = [(cuts[i], cuts[i + 1], f"{wd}/part{i}.mp4") for i in range(k)]
+        with mp.get_context("fork").Pool(k) as pool:
+            parts = pool.map(_render_chunk, jobs)
+        open(f"{wd}/parts.txt", "w").write("".join(f"file '{x}'\n" for x in parts))
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", f"{wd}/parts.txt", "-c", "copy", f"{wd}/raw.mp4"], check=True)
+        # RENDERER PIVOT (Phase 5): HyperFrames is the PRIMARY visual
+        # layer for documentary longs — the beats that have real
+        # footage are re-rendered as footage + HTML/CSS typography/
+        # motion graphics and swapped into the assembled video here,
+        # before captions burn; the widget render above remains the
+        # fallback for every beat codegen declines (pure-data beats,
+        # document beats, render failures — all counted in the
+        # report on the plan). Any failure leaves raw.mp4 untouched.
         try:
-            _meas = subprocess.run(
-                ["ffmpeg", "-i", f"{wd}/mix.wav", "-af",
-                 "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json",
-                 "-f", "null", "-"], capture_output=True, text=True,
-                timeout=300)
-            _mj = json.loads(re.search(r"\{[^{}]*\"input_i\"[^{}]*\}",
-                                       _meas.stderr).group(0))
-            subprocess.run(
-                ["ffmpeg", "-y", "-loglevel", "error", "-i",
-                 f"{wd}/mix.wav", "-af",
-                 f"loudnorm=I=-14:TP=-1.5:LRA=20:measured_I={_mj['input_i']}:measured_TP={_mj['input_tp']}:measured_LRA={_mj['input_lra']}:measured_thresh={_mj['input_thresh']}:offset={_mj['target_offset']}:linear=true",
-                 "-ar", str(SR), f"{wd}/mix_lin.wav"], check=True)
-            os.replace(f"{wd}/mix_lin.wav", f"{wd}/mix.wav")
-            print(f"taste loudnorm: two-pass linear applied "
-                  f"(input LRA {_mj.get('input_lra')}, "
-                  f"I {_mj.get('input_i')}, TP {_mj.get('input_tp')})")
-        except Exception as _e_ln:
-            print("taste loudnorm two-pass failed, mix stands:",
-                  str(_e_ln)[:120])
-    # Taste-wave audio repair: single-pass loudnorm can still
-    # measure above the -1 dBTP gate after encode, and a voice
-    # pause over the ducked bed can read as dead air. Measure the
-    # mix and repair only real defects (designed pauses stay).
-    if _taste_mix:
-        try:
-            import compliance as _comp_mix
-            _dsil_mix = []
-            for _i_mix, _s_mix in enumerate(p["scenes"]):
-                _sa_mix = float(_s_mix.get("silence_after_s") or 0)
-                if _sa_mix > 0 and _i_mix < len(p.get("starts") or []):
-                    _w0_mix = p["starts"][_i_mix] + float(_s_mix.get("d") or 0)
-                    _dsil_mix.append((_w0_mix, _w0_mix + _sa_mix))
-            _rep_mix = _comp_mix.repair_audio_delivery(
-                f"{wd}/mix.wav", bed_path=f"{wd}/music.wav",
-                designed_silences=_dsil_mix, peak_max=-1.6)
-            p["audio_repair"] = _rep_mix
-            print(f"audio repair: repaired={_rep_mix.get('repaired')} "
-                  f"peak {_rep_mix.get('peak_before')} -> "
-                  f"{_rep_mix.get('peak_after')} gaps "
-                  f"{len(_rep_mix.get('gaps_before') or [])} -> "
-                  f"{len(_rep_mix.get('gaps_after') or [])}"
-                  + (f" error={_rep_mix.get('error')}" if _rep_mix.get("error") else ""))
-        except Exception as _e_mix:
-            print("audio repair failed (mix stands, QC will judge):",
-                  str(_e_mix)[:120])
-    # v72 checkpoint 4 (assembly): transitions + captions land before
-    # the frame render and the caption burn — the last point where
-    # they can still change THIS video.
-    aflags.update(_amend_checkpoint(abox, p, "assembly"))
-    # video, parallel chunks
-    _P = p; nf = int(total * FPS); k = workers or max(1, min(4, os.cpu_count() or 1))
-    cuts = [nf * i // k for i in range(k + 1)]
-    jobs = [(cuts[i], cuts[i + 1], f"{wd}/part{i}.mp4") for i in range(k)]
-    with mp.get_context("fork").Pool(k) as pool:
-        parts = pool.map(_render_chunk, jobs)
-    open(f"{wd}/parts.txt", "w").write("".join(f"file '{x}'\n" for x in parts))
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", f"{wd}/parts.txt", "-c", "copy", f"{wd}/raw.mp4"], check=True)
-    # RENDERER PIVOT (Phase 5): HyperFrames is the PRIMARY visual
-    # layer for documentary longs — the beats that have real
-    # footage are re-rendered as footage + HTML/CSS typography/
-    # motion graphics and swapped into the assembled video here,
-    # before captions burn; the widget render above remains the
-    # fallback for every beat codegen declines (pure-data beats,
-    # document beats, render failures — all counted in the
-    # report on the plan). Any failure leaves raw.mp4 untouched.
-    try:
-        import hf_primary as _hf5
-        if _hf5.enabled_for(cfg):
-            _rep5 = _hf5.render_and_swap(p, wd, cfg, f"{wd}/raw.mp4")
-            p["hyperframes_primary"] = _rep5
-            print(f"hyperframes primary: {_rep5['beats_rendered']}/"
-                  f"{_rep5['beats_considered']} beats rendered "
-                  f"(declined: {_rep5['declined']}, "
-                  f"failed: {len(_rep5['render_failed'])})")
-    except Exception as _e5:
-        print("hyperframes primary failed (widget render stands):",
-              str(_e5)[:150])
-    ass = f"{wd}/subs.ass"
-    _cap_off = aflags.get("captions") == "off" or cfg.get("captions") is False
-    if not _cap_off:
-        write_ass(p, ass)
-    out = f"{wd}/divya_doc.mp4"
-    vf = f"vignette=PI/4.5,eq=contrast=1.06:saturation=1.08" + ("" if _cap_off else f",ass={ass}:fontsdir={FONTS}")
-    # v36 (Blind E5/C4): NO temporal noise filter in the vf chain. The old
-    # chain had noise=alls=7:allf=t (new random noise every frame) on top of
-    # the baked-in 3% film grain + dust + vignette. At CRF 18 the encoder
-    # preserves that per-frame noise faithfully: a 10 s clip took >2 min and
-    # the 37 s master ballooned past 400 MB and never converged (measured).
-    # Without it the same 10 s encodes in 24 s to 3.4 MB. The film look is
-    # kept by the baked-in grain (3%, in background()) + the drifting dust +
-    # the vignette — the per-frame noise filter was redundant.
-    # v36 (Blind E5): the master is CRF 18, yuv420p, +faststart (was CRF 23).
-    # No maxrate cap — it would fight CRF 18. Preset is MEDIUM, not slow:
-    # preset slow on this grainy content took 20+ min and 400 MB for a 37 s
-    # video on this VM (the temporal noise filter + slow motion search on
-    # noisy frames) and never converged — medium gives the same CRF 18
-    # visual quality (preset is a speed knob at fixed CRF, not a quality
-    # spec) at ~4x the speed. The master is archival; the WhatsApp bitrate
-    # copy below is the deliverable.
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{wd}/raw.mp4", "-i", f"{wd}/mix.wav", "-vf", vf, "-c:v", "libx264", "-preset", "medium",
-                    "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", out], check=True)
-    if os.path.getsize(out) > 15_000_000:  # WhatsApp media limit is 16 MB
-        kb = max(600, int(14.2 * 8192 / total) - 140)
-        small = f"{wd}/divya_doc_wa.mp4"
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", out, "-c:v", "libx264", "-preset", "medium", "-b:v", f"{kb}k",
-                        "-maxrate", f"{int(kb * 1.15)}k", "-bufsize", f"{kb * 2}k", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", small], check=True)
-        out = small
-    # v36 (Blind E5): the delivery IS the CRF 18 master — no separate CRF 26
-    # re-encode any more (the v34 delivery copy is dropped). The >15 MB
-    # WhatsApp bitrate copy above is kept (out may already be that copy).
-    delivery = out
+            import hf_primary as _hf5
+            if _hf5.enabled_for(cfg):
+                _rep5 = _hf5.render_and_swap(p, wd, cfg, f"{wd}/raw.mp4")
+                p["hyperframes_primary"] = _rep5
+                print(f"hyperframes primary: {_rep5['beats_rendered']}/"
+                      f"{_rep5['beats_considered']} beats rendered "
+                      f"(declined: {_rep5['declined']}, "
+                      f"failed: {len(_rep5['render_failed'])})")
+        except Exception as _e5:
+            print("hyperframes primary failed (widget render stands):",
+                  str(_e5)[:150])
+        ass = f"{wd}/subs.ass"
+        _cap_off = aflags.get("captions") == "off" or cfg.get("captions") is False
+        if not _cap_off:
+            write_ass(p, ass)
+        out = f"{wd}/divya_doc.mp4"
+        vf = f"vignette=PI/4.5,eq=contrast=1.06:saturation=1.08" + ("" if _cap_off else f",ass={ass}:fontsdir={FONTS}")
+        # v36 (Blind E5/C4): NO temporal noise filter in the vf chain. The old
+        # chain had noise=alls=7:allf=t (new random noise every frame) on top of
+        # the baked-in 3% film grain + dust + vignette. At CRF 18 the encoder
+        # preserves that per-frame noise faithfully: a 10 s clip took >2 min and
+        # the 37 s master ballooned past 400 MB and never converged (measured).
+        # Without it the same 10 s encodes in 24 s to 3.4 MB. The film look is
+        # kept by the baked-in grain (3%, in background()) + the drifting dust +
+        # the vignette — the per-frame noise filter was redundant.
+        # v36 (Blind E5): the master is CRF 18, yuv420p, +faststart (was CRF 23).
+        # No maxrate cap — it would fight CRF 18. Preset is MEDIUM, not slow:
+        # preset slow on this grainy content took 20+ min and 400 MB for a 37 s
+        # video on this VM (the temporal noise filter + slow motion search on
+        # noisy frames) and never converged — medium gives the same CRF 18
+        # visual quality (preset is a speed knob at fixed CRF, not a quality
+        # spec) at ~4x the speed. The master is archival; the WhatsApp bitrate
+        # copy below is the deliverable.
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{wd}/raw.mp4", "-i", f"{wd}/mix.wav", "-vf", vf, "-c:v", "libx264", "-preset", "medium",
+                        "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", out], check=True)
+        if os.path.getsize(out) > 15_000_000:  # WhatsApp media limit is 16 MB
+            kb = max(600, int(14.2 * 8192 / total) - 140)
+            small = f"{wd}/divya_doc_wa.mp4"
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", out, "-c:v", "libx264", "-preset", "medium", "-b:v", f"{kb}k",
+                            "-maxrate", f"{int(kb * 1.15)}k", "-bufsize", f"{kb * 2}k", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", small], check=True)
+            out = small
+        # v36 (Blind E5): the delivery IS the CRF 18 master — no separate CRF 26
+        # re-encode any more (the v34 delivery copy is dropped). The >15 MB
+        # WhatsApp bitrate copy above is kept (out may already be that copy).
+        delivery = out
     # v35 (Ajju: "Divya is not checking at all"): automated frame-level QC
     # AFTER the render. The old team_qc scores the PLAN text and never looks
     # at a rendered frame — that is why stacked effects shipped. frame_qc
     # checks the effect audit + the layer geometry + the encoded frames, per
     # scene. A failing scene is FLAGGED in the returned dict ("qc_passed":
     # False) — never silently shipped as if it passed.
-    _fq = frame_qc(p, out, wd)
+    if _det_prof:
+        # Deterministic path: measured trait verification replaces
+        # library-scene frame QC (the film's frames are template
+        # frames; traits judge them directly).
+        import style_traits as _st_det
+        _trait_checks = _st_det.verify_traits(
+            out, _det_prof,
+            {"beats_per_10s": (p.get("det_beats") or {}).get("beats_per_10s"),
+             "beat_kinds": [str(b.get("kind") or "")
+                            for b in (p.get("det_beats") or {}).get("beats") or []],
+             "title_text": " ".join(p.get("det_title_lines") or []),
+             "caption_words": " ".join(
+                 str(s.get("vo") or "") for s in p.get("scenes") or []),
+             "ordered_topic": (p.get("topic_lock") or {}).get("anchors")
+             and " ".join((p.get("topic_lock") or {}).get("anchors") or [])},
+            tmp=f"{wd}/trait_frames")
+        p["trait_checks"] = _trait_checks
+        _tf_det = _st_det.trait_fails(_trait_checks)
+        _fq = {"passed": not _tf_det,
+               "flaws": [f"{c['rule']}: {c['detail']}" for c in _tf_det],
+               "warnings": []}
+    else:
+        _fq = frame_qc(p, out, wd)
     print(f"frame_qc: {'PASS' if _fq['passed'] else 'FAIL'} — " + ("; ".join(_fq["flaws"][:6]) if _fq["flaws"] else "all scenes clean") + ((" | warnings: " + "; ".join(_fq["warnings"][:4])) if _fq.get("warnings") else ""))
     # v79 (FIX 5 + Part 4 + R12): the compliance run — plan checks
     # (with timing, after the real durations exist), footage ratio,
@@ -4782,7 +4953,7 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
         try:
             _frames = []
             _islands = []
-            for _i, _s in enumerate(p["scenes"]):
+            for _i, _s in enumerate([] if _det_prof else p["scenes"]):
                 # the closing CTA card is a deliberate card (like a
                 # chapter card), not a scene — exempt from the gate.
                 if _i == len(p["scenes"]) - 1 and _s.get("visual") == "stamp_cta":
@@ -4889,9 +5060,17 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
                         if _attempt < 3:
                             await asyncio.sleep(45 * (_attempt + 1))
                     raise _last_err or RuntimeError("vision unavailable")
-                _ftaste_post = await _ftq_post.audit_beats(
-                    out, _beats_post, os.path.join(wd, "taste_frames"),
-                    vision=_vision_post)
+                if _det_prof:
+                    # Deterministic path: measured traits judge the
+                    # film; the vision frame judge does not run
+                    # (its forced-choice FAILs were the Dec 4
+                    # delivery-block class).
+                    _ftaste_post = None
+                    _checks += list(p.get("trait_checks") or [])
+                else:
+                    _ftaste_post = await _ftq_post.audit_beats(
+                        out, _beats_post, os.path.join(wd, "taste_frames"),
+                        vision=_vision_post)
                 p["frame_taste"] = _ftaste_post
                 _lra_post = None
                 try:

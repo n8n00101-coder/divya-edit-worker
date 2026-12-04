@@ -121,17 +121,30 @@ def _kind_data(sentence, idx, used, diversify=False):
     elif used.count(kind) >= 2:
         kind = _ROTATE[(idx + 1) % len(_ROTATE)]
     if kind == "list":
+        # Three keyword rows fill the card (best-method 2026-12-04:
+        # a one-row list left the card visibly empty).
+        words = [w for w in re.findall(r"[A-Za-z']+", s)
+                 if w.lower() not in _STOP]
+        rows = []
+        for r in range(3):
+            chunk = words[r * 2:(r + 1) * 2]
+            if not chunk:
+                break
+            rows.append([_ICONS[(idx + r) % len(_ICONS)],
+                         chunk[0].upper(),
+                         (chunk[1].upper() if len(chunk) > 1 else "")])
+        return "list", {"rows": rows or [["person", "POINT", ""]]}
+    if kind == "compare":
+        # Best-method 2026-12-04: a first-word vs last-word
+        # "compare" is nonsense content (BRAIN VS AREAS). Only the
+        # explicit "not about X, about Y" pattern earns a compare
+        # beat; rotation falls back to a list beat.
         words = [w for w in re.findall(r"[A-Za-z']+", s)
                  if w.lower() not in _STOP]
         return "list", {"rows": [[_ICONS[idx % len(_ICONS)],
                                   (words[0].upper()
                                    if words else "POINT"),
                                   " ".join(words[1:3]).upper()]]}
-    if kind == "compare":
-        words = s.rstrip(".").split()
-        return "compare", {"a": words[0].upper(),
-                           "b": words[-1].upper(),
-                           "line": _label(s)}
     if kind == "quote":
         return "quote", {"name": _pill(s), "role": _label(s)}
     if kind == "network":
@@ -139,6 +152,19 @@ def _kind_data(sentence, idx, used, diversify=False):
     if kind == "burst":
         return "burst", {"pct": 100, "label": _label(s)}
     return "trend", {"label": _label(s)}
+
+
+def _rotation_data(kind, sentence, idx):
+    """Data for a rotation kind (network/trend/burst/quote) built
+    from the sentence — used when a widget kind would repeat."""
+    s = sentence.strip()
+    if kind == "network":
+        return "network", {"label": _label(s)}
+    if kind == "trend":
+        return "trend", {"pct": 0, "label": _label(s)}
+    if kind == "burst":
+        return "burst", {"pct": 100, "label": _label(s)}
+    return "quote", {"name": _pill(s), "role": _label(s)}
 
 
 def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
@@ -208,6 +234,17 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
             if i + 1 < len(raw) else float(words[b - 1]["e"]) + 0.8
         kind, data = _kind_data(sentences[si], i, used,
                                 diversify=diversify)
+        # Best-method 2026-12-04: widget-mapped kinds (question /
+        # counter / list) repeat at most once per film; a repeat
+        # rotates to a non-widget template kind with rebuilt data,
+        # so graphic variety is real, not one widget repeated.
+        if kind in ("question", "counter", "list") and \
+                used.count(kind) >= 1:
+            for alt in ("network", "trend", "burst", "quote"):
+                if alt not in used:
+                    kind, data = _rotation_data(
+                        alt, sentences[si], i)
+                    break
         used.append(kind)
         beats.append({
             "pill": _pill(sentences[si]), "kind": kind,
