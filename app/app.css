@@ -1124,24 +1124,33 @@ html[data-theme=dark]{
 .tok-bucket .tok-bar{display:block;height:6px;border-radius:3px;background:var(--surface2);overflow:hidden}
 .tok-bucket .tok-bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
 
-/* v130: intro animation (lonely penguin walk, orbiting camera feel) + J logo */
+/* v131: intro animation (lonely penguin walk, orbiting camera feel) + J logo */
 #intro{position:fixed;inset:0;z-index:200;background:#f4f7fa;cursor:pointer}
 #intro.done{opacity:0;pointer-events:none;transition:opacity .35s ease}
 .intro-scene{width:100%;height:100%;display:block}
 .intro-orbit{transform-origin:180px 470px;animation:introOrbit 2.8s ease-in-out forwards}
+.intro-far{animation:introFar 2.8s ease-in-out forwards}
+.intro-snow circle{opacity:.85;animation:introSnow 2.8s linear forwards}
+.intro-snow circle:nth-child(2){animation-delay:.3s}.intro-snow circle:nth-child(3){animation-delay:.6s}.intro-snow circle:nth-child(4){animation-delay:.15s}.intro-snow circle:nth-child(5){animation-delay:.45s}.intro-snow circle:nth-child(6){animation-delay:.75s}
 .intro-penguin{transform:translate(120px,430px);animation:introWalk 2.8s ease-in-out forwards}
+.intro-bob{transform-origin:0 24px;animation:introBob .45s ease-in-out infinite alternate}
+.intro-shadow{animation:introShadow .45s ease-in-out infinite alternate}
 .intro-flip{transform-origin:-14px -4px;animation:introFlip .45s ease-in-out infinite alternate}
 .intro-foot{animation:introFoot .45s ease-in-out infinite alternate}
 .intro-foot.f2{animation-delay:.22s}
-.intro-prints ellipse{opacity:0;animation:introPrint .5s ease forwards}
-.intro-prints ellipse:nth-child(2){animation-delay:.5s}.intro-prints ellipse:nth-child(3){animation-delay:1s}.intro-prints ellipse:nth-child(4){animation-delay:1.5s}
+.intro-prints ellipse{opacity:0;animation:introPrint 1.6s ease forwards}
+.intro-prints ellipse:nth-child(2){animation-delay:.5s}.intro-prints ellipse:nth-child(3){animation-delay:1s}.intro-prints ellipse:nth-child(4){animation-delay:1.5s}.intro-prints ellipse:nth-child(5){animation-delay:2s}
 .intro-j{opacity:0;animation:introJ .7s ease 2s forwards}
 .intro-sun{animation:introSun 2.8s ease-in-out forwards}
-@keyframes introOrbit{0%{transform:rotate(-4deg) scale(1.06)}55%{transform:rotate(3deg) scale(1.1)}100%{transform:rotate(0deg) scale(1.02)}}
-@keyframes introWalk{0%{transform:translate(96px,434px)}50%{transform:translate(168px,424px)}100%{transform:translate(238px,432px)}}
-@keyframes introFlip{from{transform:rotate(-8deg)}to{transform:rotate(10deg)}}
-@keyframes introFoot{from{transform:translateY(0)}to{transform:translateY(-3px)}}
-@keyframes introPrint{to{opacity:.85}}
+@keyframes introOrbit{0%{transform:rotate(-5deg) scale(1.08)}55%{transform:rotate(3.5deg) scale(1.12)}100%{transform:rotate(0deg) scale(1.03)}}
+@keyframes introFar{0%{transform:translateX(6px)}100%{transform:translateX(-10px)}}
+@keyframes introSnow{0%{transform:translateY(-8px)}100%{transform:translateY(46px)}}
+@keyframes introWalk{0%{transform:translate(96px,434px)}50%{transform:translate(168px,426px)}100%{transform:translate(238px,432px)}}
+@keyframes introBob{from{transform:translateY(0) rotate(-2.5deg)}to{transform:translateY(-2.4px) rotate(2.5deg)}}
+@keyframes introShadow{from{transform:scaleX(1);opacity:.55}to{transform:scaleX(.86);opacity:.4}}
+@keyframes introFlip{from{transform:rotate(-10deg)}to{transform:rotate(12deg)}}
+@keyframes introFoot{from{transform:translate(0,0)}to{transform:translate(2px,-3.4px)}}
+@keyframes introPrint{0%{opacity:0}25%{opacity:.85}100%{opacity:.3}}
 @keyframes introJ{to{opacity:1}}
 @keyframes introSun{0%{transform:translateY(10px)}100%{transform:translateY(-6px)}}
 .jlogo{width:44px;height:44px;flex:none}

@@ -2864,6 +2864,7 @@ async function doPostInstagram(env, n, o, en = false) {
 async function appApi(req, env, url, ctx) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: appCors(req) });
   const p = url.pathname.slice(5);
+  if (p === "pay/webhook" && req.method === "POST") { const raw = await req.text().catch(() => ""); const r = await payHandleWebhook(env, raw, req.headers); return appJson(req, r, r.ok ? 200 : 400); } // v131: provider webhook (signature-authenticated, raw body)
   const body = req.method === "POST" && (req.headers.get("content-type") || "").includes("json") ? await req.json().catch(() => ({})) : {};
   if (p === "login/start" && req.method === "POST") {
     const n = appNum(body.number);
@@ -2903,7 +2904,10 @@ async function appApi(req, env, url, ctx) {
   if (p === "logout" && req.method === "POST") { await env.KV.delete(`sess:${(req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim()}`); return appJson(req, { ok: true }); }
   if (p === "me") { const a = u.acct; try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, owner: u.owner, premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "" } : null }); }
   if (p.startsWith("account/") && req.method === "POST") return acctPrivate(req, env, u, p, body);
-  if (p === "plan") { const bal = await tokBalance(env, u.n); const kt = await keyTierFor(env, u.n); const prem = await isPremium(env, u.n); const pid = await tokPlanId(env, u.n); const voice = PLANS[pid].voice; /* v37: voice assistant included in every plan (was a planvoice KV flag / ₹49 add-on) */ return appJson(req, { ok: true, plan: pid, premium: prem, voice, voice_monthly: VOICE_MONTHLY, plans: PLANS, tok: bal, period: "week", unlimited: bal.unlimited, brain: kt.tier, video_backend: "shared", pro: "soon" }); }
+  if (p === "plan") { const bal = await tokBalance(env, u.n); const kt = await keyTierFor(env, u.n); const prem = await isPremium(env, u.n); const pid = await tokPlanId(env, u.n); const voice = PLANS[pid].voice; /* v37: voice assistant included in every plan (was a planvoice KV flag / ₹49 add-on) */ return appJson(req, { ok: true, plan: pid, premium: prem, voice, voice_monthly: VOICE_MONTHLY, plans: PLANS, tok: bal, period: "week", unlimited: bal.unlimited, brain: kt.tier, video_backend: "shared", pro: "soon", pay: { provider: "razorpay", configured: payCfg(env).configured } }); }
+  if (p === "pay/order" && req.method === "POST") return appJson(req, await payCreateOrder(env, u.n, String(body.item || body.pack || body.plan || ""))); // v131: Razorpay order (config-gated)
+  if (p === "pay/status" && req.method === "GET") return appJson(req, await payOrderStatus(env, u.n, String(url.searchParams.get("order") || ""))); // v131: real payment record + self-heal re-check
+  if (p === "pay/refund" && req.method === "POST") return appJson(req, await payRefund(env, u.n, String(body.order || ""))); // v131: owner refund of own paid order
   if (p === "assist" && req.method === "POST") { const r = await appAssist(env, u, body, lang); if (r && r.reply) r.reply = busyWallGuard(r.reply, lang); return appJson(req, r); }
   // v50 (Y3): per-user UI prefs, server-side (survive reinstall / new
   // phone). Today: lvMini — the floating mini message box over the live
@@ -6085,6 +6089,91 @@ async function tokBalance(env, n) {
 // a real provider checkout webhook must call this — no provider
 // configured means no credits are ever issued).
 async function tokCreditPermanent(env, n, amt) { const a = Math.max(0, Math.floor(+amt || 0)); if (!a) return false; await env.KV.put(`tokp:${n}`, String((await tokNum(env, `tokp:${n}`)) + a)); return true; }
+// v131: payments (Razorpay primary, config-gated) — 2% + 18% GST
+// on the fee; new-merchant 0% offer (90 days / ₹5 lakh) — verify at
+// signup. Keys arrive only via secure entry (env secrets); with no
+// keys the app keeps the honest not-connected state. Card/UPI entry
+// happens only on Razorpay's hosted checkout — never in Julie.
+function payCfg(env) { const id = String(env.RAZORPAY_KEY_ID || ""), sec = String(env.RAZORPAY_KEY_SECRET || ""); return { provider: "razorpay", configured: !!(id && sec), id, sec, mode: id.startsWith("rzp_live_") ? "live" : "test", base: "https://api.razorpay.com/v1" }; }
+function payAuth(cfg) { return "Basic " + btoa(cfg.id + ":" + cfg.sec); }
+// v5 final token economy amounts (exact): 1M tokens = ₹19.
+const PAY_ITEMS = { pack19: { amount: 19, tokens: 1_000_000 }, pack38: { amount: 38, tokens: 2_000_000 }, pack95: { amount: 95, tokens: 5_000_000 }, pack190: { amount: 190, tokens: 10_000_000 }, starter: { amount: 29, tokens: 2_000_000 }, creator: { amount: 129, tokens: 9_000_000 }, studio: { amount: 319, tokens: 22_500_000 } };
+async function payCreateOrder(env, n, planId) {
+  const cfg = payCfg(env); if (!cfg.configured) return { ok: false, error: "pay_not_connected" };
+  const item = PAY_ITEMS[planId]; if (!item) return { ok: false, error: "bad_pack" };
+  const digits = String(n || "").replace(/\D/g, ""); const phone = digits.length >= 10 ? digits.slice(-10) : ""; if (!phone) return { ok: false, error: "pay_phone_needed" };
+  // Idempotency: a double tap / retry inside 10 min reuses the same
+  // unpaid order instead of creating a second chargeable one.
+  const last = JSON.parse((await env.KV.get(`paylast:${n}:${planId}`)) || "null");
+  if (last && Date.now() - last.ts < 600000) { const prev = JSON.parse((await env.KV.get(`payorder:${last.orderId}`)) || "null"); if (prev && prev.status === "created" && prev.rzpOrderId) return { ok: true, orderId: last.orderId, razorpayOrderId: prev.rzpOrderId, keyId: cfg.id, amountPaise: item.amount * 100, amount: item.amount, tokens: item.tokens, reused: true }; }
+  const orderId = "julie_" + Date.now().toString(36) + [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, "0")).join("");
+  const r = await fetch(cfg.base + "/orders", { method: "POST", headers: { "content-type": "application/json", authorization: payAuth(cfg) }, body: JSON.stringify({ amount: item.amount * 100, currency: "INR", receipt: orderId, payment_capture: 1, notes: { plan: planId } }) }).catch(() => null);
+  const d = r ? await r.json().catch(() => ({})) : {};
+  if (!r || !r.ok || !d.id) return { ok: false, error: "pay_order_failed" };
+  await env.KV.put(`payorder:${orderId}`, JSON.stringify({ n, plan: planId, amount: item.amount, tokens: item.tokens, status: "created", rzpOrderId: d.id, ts: Date.now() }), { expirationTtl: 86400 * 30 });
+  await env.KV.put(`payrzp:${d.id}`, orderId, { expirationTtl: 86400 * 30 });
+  await env.KV.put(`paylast:${n}:${planId}`, JSON.stringify({ orderId, ts: Date.now() }), { expirationTtl: 900 });
+  return { ok: true, orderId, razorpayOrderId: d.id, keyId: cfg.id, amountPaise: item.amount * 100, amount: item.amount, tokens: item.tokens };
+}
+async function payVerifyWebhook(env, raw, headers) {
+  const secret = String(env.RAZORPAY_WEBHOOK_SECRET || env.RAZORPAY_KEY_SECRET || ""); if (!secret) return false;
+  const sig = headers.get("x-razorpay-signature"); if (!sig) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(String(raw))));
+  const expect = [...mac].map(b => b.toString(16).padStart(2, "0")).join(""); if (expect.length !== sig.length) return false;
+  let diff = 0; for (let i = 0; i < expect.length; i++) diff |= expect.charCodeAt(i) ^ sig.charCodeAt(i); return diff === 0;
+}
+async function payHandleWebhook(env, raw, headers) {
+  if (!(await payVerifyWebhook(env, raw, headers))) return { ok: false, error: "bad_signature" };
+  let evt; try { evt = JSON.parse(raw); } catch { return { ok: false, error: "bad_payload" }; }
+  const type = String(evt.event || ""), pl = evt.payload || {};
+  const payEnt = (pl.payment && pl.payment.entity) || null, ordEnt = (pl.order && pl.order.entity) || null, refEnt = (pl.refund && pl.refund.entity) || null;
+  let orderId = null;
+  if (refEnt && refEnt.payment_id) orderId = await env.KV.get(`paypay:${refEnt.payment_id}`);
+  if (!orderId) { const rzpId = (payEnt && payEnt.order_id) || (ordEnt && ordEnt.id); if (rzpId) orderId = await env.KV.get(`payrzp:${rzpId}`); }
+  if (!orderId) return { ok: true, ignored: true };
+  const rec = JSON.parse((await env.KV.get(`payorder:${orderId}`)) || "null"); if (!rec) return { ok: true, ignored: true };
+  if (type === "refund.processed") { if (rec.status === "paid" || rec.status === "refund_pending") { rec.status = "refunded"; await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }); await payDebitPermanent(env, rec.n, rec.tokens); return { ok: true, refunded: rec.tokens }; } return { ok: true, ignored: true }; }
+  if (rec.status === "paid") return { ok: true, duplicate: true };
+  if (type === "payment.captured" || type === "order.paid") {
+    if (payEnt && payEnt.id) { rec.paymentId = payEnt.id; await env.KV.put(`paypay:${payEnt.id}`, orderId, { expirationTtl: 86400 * 90 }); }
+    if (rec.status === "failed" || rec.status === "expired") { rec.status = "refund_pending"; await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }); await payRefundInternal(env, rec, orderId); return { ok: true, auto_refund: true }; }
+    rec.status = "paid"; rec.paidAt = Date.now(); await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 });
+    await tokCreditPermanent(env, rec.n, rec.tokens); return { ok: true, credited: rec.tokens };
+  }
+  if (type === "payment.failed" && rec.status === "created") { rec.status = "failed"; await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 30 }); }
+  return { ok: true };
+}
+async function payDebitPermanent(env, n, amt) { const a = Math.max(0, Math.floor(+amt || 0)); if (!a) return false; const cur = await tokNum(env, `tokp:${n}`); await env.KV.put(`tokp:${n}`, String(Math.max(0, cur - a))); return true; }
+// Order state machine + self-heal: a created order is re-checked
+// against Razorpay; paid credits once.
+async function payOrderStatus(env, n, orderId) {
+  const rec = JSON.parse((await env.KV.get(`payorder:${orderId}`)) || "null"); if (!rec || rec.n !== n) return { ok: false, error: "pay_order_not_found" };
+  if (rec.status !== "created") return { ok: true, status: rec.status, amount: rec.amount, tokens: rec.tokens };
+  const cfg = payCfg(env); if (!cfg.configured || !rec.rzpOrderId) return { ok: true, status: "processing" };
+  const r = await fetch(cfg.base + "/orders/" + encodeURIComponent(rec.rzpOrderId), { headers: { authorization: payAuth(cfg) } }).catch(() => null);
+  const d = r ? await r.json().catch(() => ({})) : {};
+  if (String(d.status || "") === "paid") { rec.status = "paid"; rec.paidAt = Date.now(); await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }); await tokCreditPermanent(env, rec.n, rec.tokens); return { ok: true, status: "paid", amount: rec.amount, tokens: rec.tokens, healed: true }; }
+  return { ok: true, status: "processing", amount: rec.amount, tokens: rec.tokens };
+}
+async function payRefundInternal(env, rec, orderId) {
+  const cfg = payCfg(env); if (!cfg.configured || !rec.paymentId) return { ok: false, error: "pay_not_connected" };
+  const r = await fetch(cfg.base + "/payments/" + encodeURIComponent(rec.paymentId) + "/refund", { method: "POST", headers: { "content-type": "application/json", authorization: payAuth(cfg) }, body: JSON.stringify({ amount: rec.amount * 100, speed: "optimum" }) }).catch(() => null);
+  const d = r ? await r.json().catch(() => ({})) : {}; if (!r || !r.ok) return { ok: false, error: "pay_refund_failed" };
+  if (String(d.status || "") === "processed" && rec.status === "paid") { rec.status = "refunded"; await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }); await payDebitPermanent(env, rec.n, rec.tokens); }
+  return { ok: true, status: rec.status };
+}
+async function payRefund(env, n, orderId) {
+  const cfg = payCfg(env); if (!cfg.configured) return { ok: false, error: "pay_not_connected" };
+  const rec = JSON.parse((await env.KV.get(`payorder:${orderId}`)) || "null"); if (!rec || rec.n !== n) return { ok: false, error: "pay_order_not_found" };
+  if (rec.status === "refunded") return { ok: true, status: "refunded", duplicate: true };
+  if (rec.status !== "paid" || !rec.paymentId) return { ok: false, error: "pay_not_paid" };
+  rec.receipt = orderId;
+  const r = await payRefundInternal(env, rec, orderId); if (!r.ok) return r;
+  if (rec.status === "paid") { rec.status = "refund_pending"; await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }); }
+  return { ok: true, status: rec.status };
+}
+// v131: payments end
 async function tokSpend(env, n, cost) {
   if (appAllowed(env, n).ok) return { ok: true, via: "unlimited" };
   try {

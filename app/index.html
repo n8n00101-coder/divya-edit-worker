@@ -22,14 +22,16 @@
 <a href="#screen-title" class="skip" data-t="skip"></a>
 <div id="intro" role="button" aria-label="Skip intro" tabindex="0">
   <svg class="intro-scene" viewBox="0 0 360 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <defs><linearGradient id="skyG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dfe9f2"/><stop offset=".55" stop-color="#f4f7fa"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs>
+    <defs><linearGradient id="skyG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfdfec"/><stop offset=".5" stop-color="#eef4f8"/><stop offset="1" stop-color="#ffffff"/></linearGradient><radialGradient id="sunG"><stop offset="0" stop-color="#f7e3ba" stop-opacity=".95"/><stop offset="1" stop-color="#f7e3ba" stop-opacity="0"/></radialGradient></defs>
     <rect width="360" height="640" fill="url(#skyG)"/>
-    <circle class="intro-sun" cx="292" cy="96" r="26" fill="#f3d9ae" opacity=".8"/>
+    <circle class="intro-sun" cx="292" cy="96" r="64" fill="url(#sunG)"/>
+    <g class="intro-snow" fill="#ffffff"><circle cx="40" cy="60" r="2"/><circle cx="120" cy="30" r="1.6"/><circle cx="210" cy="80" r="2.2"/><circle cx="320" cy="160" r="1.8"/><circle cx="70" cy="180" r="1.5"/><circle cx="260" cy="40" r="1.4"/></g>
     <g class="intro-orbit">
+      <ellipse class="intro-far" cx="180" cy="452" rx="260" ry="52" fill="#e3edf4"/>
       <ellipse cx="180" cy="470" rx="230" ry="58" fill="#eef3f7"/>
       <ellipse cx="180" cy="462" rx="180" ry="44" fill="#ffffff"/>
-      <g class="intro-prints" fill="#c9d6e2"><ellipse cx="96" cy="486" rx="7" ry="3"/><ellipse cx="122" cy="478" rx="7" ry="3"/><ellipse cx="148" cy="486" rx="7" ry="3"/><ellipse cx="174" cy="478" rx="7" ry="3"/></g>
-      <g class="intro-penguin">
+      <g class="intro-prints" fill="#c9d6e2"><ellipse cx="96" cy="486" rx="7" ry="3"/><ellipse cx="122" cy="478" rx="7" ry="3"/><ellipse cx="148" cy="486" rx="7" ry="3"/><ellipse cx="174" cy="478" rx="7" ry="3"/><ellipse cx="200" cy="486" rx="7" ry="3"/></g>
+      <g class="intro-penguin"><ellipse class="intro-shadow" cx="0" cy="28" rx="16" ry="3.4" fill="#b9c9d6" opacity=".55"/><g class="intro-bob">
         <ellipse cx="0" cy="0" rx="17" ry="24" fill="#1c2430"/>
         <ellipse cx="0" cy="5" rx="11" ry="17" fill="#ffffff"/>
         <circle cx="-5" cy="-13" r="2.2" fill="#ffffff"/><circle cx="5" cy="-13" r="2.2" fill="#ffffff"/>
@@ -38,7 +40,7 @@
         <path d="M16 -6 Q24 4 18 12 Q13 6 13 -2 Z" fill="#1c2430"/>
         <ellipse class="intro-foot" cx="-7" cy="25" rx="6" ry="2.6" fill="#C17733"/>
         <ellipse class="intro-foot f2" cx="7" cy="25" rx="6" ry="2.6" fill="#C17733"/>
-      </g>
+      </g></g>
     </g>
     <g class="intro-j" transform="translate(150,150)">
       <path d="M42 12 V38 a13 13 0 0 1 -26 0" fill="none" stroke="#14161A" stroke-width="8" stroke-linecap="round"/>
@@ -378,6 +380,8 @@
             <h2 data-t="payMethodT"></h2>
             <div class="list"><div class="row"><span data-t="payNone"></span><span class="muted r" data-t="payNotConnected"></span></div></div>
             <p class="muted small" data-t="paySetupNote"></p>
+            <div id="payPacks"></div>
+            <p class="muted small" data-t="payFeeNote"></p>
             <button class="btn" id="payAddBtn" data-t="payAdd"></button>
             <p class="muted small" id="payStatus" aria-live="polite"></p>
           </div>
