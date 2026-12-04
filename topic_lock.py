@@ -215,3 +215,78 @@ def coherence_report(new_vos, anchors):
             "scene_share": round(share, 3),
             "scenes_with_anchor": hits, "scenes": len(vos),
             "foreign_words": top_foreign}
+
+# --- Hard topic lock (2026-12-04 best-method programme) -------------
+# Dec 4 evidence: short-pipeline scripts drifted to AUTO topics
+# (discipline habits -> EMOTIONS, room makeover -> MEDITATION) and
+# still rendered. The lock below makes the ordered topic binding:
+# the script title + scenes must demonstrably be ABOUT the ordered
+# topic before any voice/render spend. Deterministic, offline.
+
+_TOPIC_LINE_RX = re.compile(r"(?im)^\s*topic\s*:\s*(.+?)\s*$")
+_ABOUT_RX = re.compile(
+    r"(?i)\babout\s+(.+?)(?=(?:\.\s|$|\benglish\b|\bhindi\b|\btelugu\b|"
+    r"\bstart now\b|\bvoice\b|\bcaptions\b|\bwith\b))")
+
+
+def ordered_topic(brief):
+    """The topic the user ordered, verbatim-ish, or "" when the
+    order left the topic open (AUTO). Sources, in authority order:
+    a pinned `topic:` line (Worker brief authority), then an
+    "about …" clause in a create order. AUTO/open orders return ""
+    and the lock does not bind (the pick is Julie's to make)."""
+    text = str(brief or "")
+    m = _TOPIC_LINE_RX.search(text)
+    if m:
+        t = m.group(1).strip().strip("\"'")
+        if t and t.upper() != "AUTO":
+            return t
+        return ""
+    m = _ABOUT_RX.search(text)
+    if m:
+        t = re.sub(r"\s+", " ", m.group(1)).strip(" .\"'")
+        if len(content_words(t)) >= 1:
+            return t
+    return ""
+
+
+def _stem(w):
+    w = str(w or "")
+    for suf in ("ing", "ed", "es", "s"):
+        if len(w) > 4 and w.endswith(suf):
+            return w[:-len(suf)]
+    return w
+
+
+def script_topic_report(title, vos, ordered):
+    """Hard-lock verdict: is this script ABOUT the ordered topic?
+
+    Pass requires BOTH: (a) the title shares subject words with
+    the ordered topic (topics_collide — the hard drift catch),
+    and (b) at least a third of scenes touch the topic's subject
+    anchors (stemmed). Legitimate scripts develop a topic with
+    related words (brain, threat, memory) without repeating the
+    anchor words in every scene — pilot 47306802424 showed a
+    50% exact-anchor bar rejecting on-topic scripts 3/9 while
+    the title matched. Returns {checked, ok, title_ok,
+    scene_share, anchors, detail}. `checked` False when no
+    ordered topic exists (AUTO orders are not locked)."""
+    ordered = str(ordered or "").strip()
+    anchors = content_words(ordered)
+    vos = [str(v or "") for v in (vos or [])]
+    if not ordered or not anchors or not vos:
+        return {"checked": False, "ok": True, "title_ok": True,
+                "scene_share": 0.0, "anchors": sorted(anchors),
+                "detail": "no ordered topic — lock not bound"}
+    title_ok = topics_collide(str(title or ""), ordered)
+    stemmed = {_stem(a) for a in anchors}
+    hits = sum(1 for v in vos
+               if {_stem(w) for w in content_words(v)} & stemmed)
+    share = hits / len(vos)
+    ok = bool(title_ok and share >= 0.30)
+    detail = (f"title {'matches' if title_ok else 'DRIFTED from'} "
+              f"ordered topic '{ordered[:60]}'; scenes on-topic "
+              f"{hits}/{len(vos)}")
+    return {"checked": True, "ok": ok, "title_ok": bool(title_ok),
+            "scene_share": round(share, 3),
+            "anchors": sorted(anchors), "detail": detail}

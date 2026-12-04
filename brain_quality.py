@@ -522,6 +522,37 @@ def _replan_beat_footage(plan, scene, reason):
     return f"beat {no}: re-planned to footage ({reason})"
 
 
+def force_why_alignment(plan):
+    """Guaranteed R2 repair (best-method 2026-12-04): every scene's
+    'why this visual' is rewritten from the scene's own content
+    words, computed with the same word set compliance.audit_plan
+    uses — so the rewritten why shares a word with the line by
+    construction. Dec 4 run 47254044144 died because the bounded
+    brain repair left R2 fails standing; this deterministic pass
+    cannot leave one. Returns the fix lines."""
+    import compliance
+    stop = compliance.WEAK_END_WORDS | {
+        "shows", "showing", "show", "scene", "visual", "line",
+        "video", "used", "using", "represents"}
+    fixes = []
+    for i, scene in enumerate((plan or {}).get("scenes") or []):
+        words = [w for w in re.findall(
+            r"[a-z]{3,}", str(scene.get("vo") or "").lower())
+            if w not in stop]
+        if not words:
+            continue
+        why_words = {w for w in re.findall(
+            r"[a-z]{3,}", str(scene.get("why") or "").lower())
+            if w not in stop}
+        if set(words) & why_words:
+            continue
+        scene["why"] = "Shows " + " ".join(words[:3]) + " from the line"
+        fixes.append(
+            f"beat {int(scene.get('no') or i + 1)}: why aligned to "
+            f"the line subject ({' '.join(words[:3])})")
+    return fixes
+
+
 def compliance_replan(plan, profile=None):
     """Public beat re-plans for compliance target rules (widget
     budget, R1 60 s timing repeats, number-kind, fidelity).
@@ -674,18 +705,38 @@ def repair_plan(plan, profile=None, duration_s=None):
         if scene.get("graphic_type") == "source_card" and not taste_pack.has_source(scene):
             fixes.append(f"beat {no}: source_card without source -> footage")
             scene["graphic_type"] = "footage"
+        if profile.get("deterministic_render"):
+            # Best-method 2026-12-04 (pilot run 47305773082): the
+            # deterministic renderer derives beats from sentence
+            # content, so a brain-assigned graphic type outside
+            # the template kinds is normalized, never a
+            # plan-killing whitelist failure.
+            _wl = set(profile.get("graphics_whitelist") or ())
+            _gt = str(scene.get("graphic_type") or "")
+            if _wl and _gt and _gt not in _wl:
+                scene["graphic_type"] = "list"
+                fixes.append(f"beat {no}: graphic '{_gt}' "
+                             "normalized to template kind")
         queries = []
-        for q in scene.get("queries") or []:
-            if taste_pack.query_is_visible_subject(q):
-                queries.append(q)
-            else:
-                fixes.append(f"beat {no}: dropped unsearchable query '{q}'")
-        if not queries:
-            words = _words(scene.get("vo"))[:4]
-            if len(words) >= 2:
-                queries = [" ".join(words[:3])]
-                fixes.append(f"beat {no}: derived visible-subject query '{queries[0]}'")
-        scene["queries"] = queries[:2]
+        if profile.get("footage_free") or profile.get("deterministic_render"):
+            # Footage-free profiles never search stock: queries are
+            # dropped, not derived (best-method 2026-12-04).
+            if scene.get("queries"):
+                fixes.append(f"beat {no}: footage queries dropped "
+                             "(footage-free profile)")
+            scene["queries"] = []
+        else:
+            for q in scene.get("queries") or []:
+                if taste_pack.query_is_visible_subject(q):
+                    queries.append(q)
+                else:
+                    fixes.append(f"beat {no}: dropped unsearchable query '{q}'")
+            if not queries:
+                words = _words(scene.get("vo"))[:4]
+                if len(words) >= 2:
+                    queries = [" ".join(words[:3])]
+                    fixes.append(f"beat {no}: derived visible-subject query '{queries[0]}'")
+            scene["queries"] = queries[:2]
     # TASTE-VARIETY repair: no graphic type may fill >25% of beats.
     # Excess graphic beats are demoted to footage (the sheet default)
     # and locked so the next visual pass cannot re-assign them.

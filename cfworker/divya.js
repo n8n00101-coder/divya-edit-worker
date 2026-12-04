@@ -702,7 +702,8 @@ async function startCreate(env, user, brief, userPrompt) {
     : /science/.test(_tasteText) ? "doc_style_vector_science"
     : /map|geography|border|country/.test(_tasteText) ? "doc_style_explainer_maps"
     : "";
-  const tasteProfile = /ai-?1\b/.test(_tasteText) ? "todays_ai_ai1"
+  const tasteProfile = /hark_doc_short|hark documentary|hark style|hark format/.test(_tasteText) ? "hark_doc_short"
+    : /ai-?1\b/.test(_tasteText) ? "todays_ai_ai1"
     : /ai-?2\b/.test(_tasteText) ? "todays_ai_ai2"
     : /ai-?3\b/.test(_tasteText) ? "todays_ai_ai3"
     : /quiet page|quiet_page/.test(_tasteText) ? "quiet_page"

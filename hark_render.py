@@ -16,13 +16,23 @@ YEL = (255, 196, 0); RED = (255, 59, 48); WHI = (255, 255, 255)
 BLK = (10, 10, 10); GRY = (150, 150, 150)
 
 
+_FONT_CACHE = {}
+
+
 def _font(sz, bold=True):
-    from PIL import ImageFont
-    here = os.path.dirname(os.path.abspath(__file__))
-    anton = os.path.join(here, "Anton.ttf")
-    dej = "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf"
-    path = anton if os.path.exists(anton) else dej
-    return ImageFont.truetype(path, int(sz))
+    # Cached (best-method 2026-12-04): reloading the truetype
+    # face per text draw was a major per-frame render cost.
+    key = int(sz)
+    f = _FONT_CACHE.get(key)
+    if f is None:
+        from PIL import ImageFont
+        here = os.path.dirname(os.path.abspath(__file__))
+        anton = os.path.join(here, "Anton.ttf")
+        dej = "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf"
+        path = anton if os.path.exists(anton) else dej
+        f = ImageFont.truetype(path, key)
+        _FONT_CACHE[key] = f
+    return f
 
 
 def _text_c(d, cx, y, s, font, fill, glow=None):
@@ -35,6 +45,19 @@ def _text_c(d, cx, y, s, font, fill, glow=None):
                    fill=glow)
     d.text((cx - tw / 2, y), s, font=font, fill=fill)
     return tw
+
+
+def _fit_font(d, s, size, max_w=880):
+    """Shrink-to-fit: label text never clips at the card edge
+    (best-method 2026-12-04 frame defect: '...LIGHTING UP PAI')."""
+    sz = int(size)
+    while sz > 24:
+        f = _font(sz)
+        bb = d.textbbox((0, 0), str(s), font=f)
+        if bb[2] - bb[0] <= max_w:
+            return f
+        sz -= 4
+    return _font(24)
 
 
 def _ease(p):
@@ -115,7 +138,7 @@ def _draw_beat(d, beat, p, t):
         _icon(d, data.get("icon", "sad"), cx, 560, 34, WHI)
         _text_c(d, cx, 660, f"{int(pct * _ease(min(1.0, p * 1.6)))}%",
                 _font(150), col, glow=(100, 60, 0))
-        _text_c(d, cx, 1010, str(data.get("label", "")), _font(52),
+        _text_c(d, cx, 1010, str(data.get("label", "")), _fit_font(d, str(data.get("label", "")), 52),
                 WHI)
     elif kind == "counter":
         val = float(data.get("value", 0))
@@ -123,14 +146,14 @@ def _draw_beat(d, beat, p, t):
         _icon(d, data.get("icon", "people"), cx, 590, 56, YEL)
         _text_c(d, cx, 660, f"{n:,}{data.get('suffix', '')}",
                 _font(170), YEL, glow=(120, 80, 0))
-        _text_c(d, cx, 920, str(data.get("label", "")), _font(56),
+        _text_c(d, cx, 920, str(data.get("label", "")), _fit_font(d, str(data.get("label", "")), 56),
                 WHI)
     elif kind == "year":
         _icon(d, data.get("icon", "doc"), cx, 600, 48, WHI)
         d.line([cx - 260, 680, cx + 260, 680], fill=YEL, width=6)
         _text_c(d, cx, 710, str(data.get("year", "")), _font(190),
                 YEL, glow=(120, 80, 0))
-        _text_c(d, cx, 950, str(data.get("sub", "")), _font(58), RED,
+        _text_c(d, cx, 950, str(data.get("sub", "")), _fit_font(d, str(data.get("sub", "")), 58), RED,
                 glow=(90, 0, 0))
     elif kind == "network":
         cy = 720
@@ -148,7 +171,7 @@ def _draw_beat(d, beat, p, t):
                       fill=WHI)
         d.ellipse([cx - 46, cy - 46, cx + 46, cy + 46], fill=YEL)
         _icon(d, "star", cx, cy, 30, BLK)
-        _text_c(d, cx, 1010, str(data.get("label", "")), _font(56),
+        _text_c(d, cx, 1010, str(data.get("label", "")), _fit_font(d, str(data.get("label", "")), 56),
                 WHI)
     elif kind == "list":
         rows = data.get("rows") or []
@@ -172,7 +195,7 @@ def _draw_beat(d, beat, p, t):
         _text_c(d, cx + 240, 700, str(data.get("b", "")), _font(84),
                 YEL, glow=(120, 80, 0))
         d.line([cx - 360, 860, cx + 360, 860], fill=YEL, width=6)
-        _text_c(d, cx, 920, str(data.get("line", "")), _font(50),
+        _text_c(d, cx, 920, str(data.get("line", "")), _fit_font(d, str(data.get("line", "")), 50),
                 WHI)
     elif kind == "quote":
         _icon(d, "quote", cx - 300, 600, 60, YEL)
@@ -191,7 +214,7 @@ def _draw_beat(d, beat, p, t):
             y = 920 + 26 * math.sin(i / 3.0) - i * 1.1
             pts.append((x, y))
         d.line(pts, fill=RED, width=5)
-        _text_c(d, cx, 1010, str(data.get("label", "")), _font(52),
+        _text_c(d, cx, 1010, str(data.get("label", "")), _fit_font(d, str(data.get("label", "")), 52),
                 WHI)
     elif kind == "burst":
         pct = float(data.get("pct", 0))
@@ -203,7 +226,7 @@ def _draw_beat(d, beat, p, t):
                    fill=YEL if i % 2 else RED, width=5)
         _text_c(d, cx, 660, f"{int(pct * e)}%", _font(140), YEL,
                 glow=(120, 80, 0))
-        _text_c(d, cx, 1010, str(data.get("label", "")), _font(52),
+        _text_c(d, cx, 1010, str(data.get("label", "")), _fit_font(d, str(data.get("label", "")), 52),
                 WHI)
     else:
         _text_c(d, cx, 700, str(data.get("text", "")), _font(80),
@@ -365,6 +388,34 @@ def _synth_audio(voice_wav, beats, dur, tmp):
         if "Peak:" in line and "dBFS" in line:
             try: tp = float(line.split("Peak:")[1].split()[0])
             except Exception: pass
+    # Best-method 2026-12-04 (pilot 47306802424 R11): AAC encode
+    # shifts true peak up and loudnorm can land off-target on
+    # real voice; trim gain to -14.1 LUFS with TP ceiling -1.6
+    # and re-measure (bounded, deterministic).
+    for _try in range(2):
+        if lufs is None or tp is None:
+            break
+        gain = -14.1 - lufs
+        gain = min(gain, -1.6 - tp)
+        if abs(gain) < 0.4 and tp <= -1.2:
+            break
+        tmp_out = os.path.join(tmp, "mix_trim.wav")
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i",
+                        out, "-af", f"volume={gain:.2f}dB",
+                        "-c:a", "pcm_s16le", tmp_out],
+                       check=True, timeout=300)
+        os.replace(tmp_out, out)
+        r3 = subprocess.run(
+            ["ffmpeg", "-i", out, "-af", "ebur128=peak=true",
+             "-f", "null", "-"], capture_output=True, text=True,
+            timeout=300)
+        for line in r3.stderr.splitlines():
+            if "I:" in line and "LUFS" in line:
+                try: lufs = float(line.split("I:")[1].split()[0])
+                except Exception: pass
+            if "Peak:" in line and "dBFS" in line:
+                try: tp = float(line.split("Peak:")[1].split()[0])
+                except Exception: pass
     return out, {"integrated_lufs": lufs, "true_peak_dbtp": tp}
 
 
@@ -417,8 +468,8 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
                 im = Image.new("RGB", (W, H), (12, 12, 20))
             d = ImageDraw.Draw(im, "RGBA")
             for (sx, sy, sr_, ph) in sparks:
-                yy = (sy + t * 9) % H
-                a = int(70 + 60 * math.sin(t * 1.7 + ph))
+                yy = (sy + t * 16) % H
+                a = int(90 + 80 * math.sin(t * 1.7 + ph))
                 d.ellipse([sx - sr_, yy - sr_, sx + sr_, yy + sr_],
                           fill=(255, 210, 110, max(0, a)))
             bi = next((i for i, b in enumerate(beats)
@@ -442,14 +493,21 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
             cx1, cy1 = int(zones["card"][2] * W), int(
                 zones["card"][3] * H)
             ea = _ease(min(1.0, (t - s0) / 0.3))
-            card = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-            cd = ImageDraw.Draw(card)
+            # Draw the card directly (RGBA draw blends) — a
+            # full-frame alpha_composite per frame was the
+            # render's main cost (best-method 2026-12-04).
+            cd = d
+            # Best-method 2026-12-04: the glass card carries a
+            # visible fill + top accent so the center graphic
+            # reads as content, not empty background (the Dec 4
+            # A1 empty-frame failure class).
             cd.rounded_rectangle([cx0, cy0, cx1, cy1], radius=36,
-                                 fill=(8, 8, 12, int(95 * ea)),
-                                 outline=(210, 210, 210,
-                                          int(120 * ea)), width=3)
-            im.paste(Image.alpha_composite(
-                im.convert("RGBA"), card).convert("RGB"), (0, 0))
+                                 fill=(26, 30, 48, int(215 * ea)),
+                                 outline=(220, 220, 220,
+                                          int(170 * ea)), width=3)
+            cd.rounded_rectangle([cx0 + 40, cy0 + 12, cx1 - 40,
+                                  cy0 + 24], radius=6,
+                                 fill=(255, 196, 0, int(200 * ea)))
             d = ImageDraw.Draw(im, "RGBA")
             pill = str(b.get("pill", ""))
             if pill:
@@ -465,11 +523,30 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
                 d.ellipse([px + 16, py + 19, px + 32, py + 35],
                           fill=YEL)
                 d.text((px + 44, py + 10), pill, font=pf, fill=YEL)
-            # beat graphics centered in the measured card zone
+            # beat graphics centered in the measured card zone;
+            # paste only the drawn bbox (full-frame paste per
+            # frame was the second render cost). Continuous
+            # motion (best-method 2026-12-04): the beat breathes
+            # (gentle scale) and a highlight sweep crosses the
+            # card, so no 1 s span sits frozen after the entry
+            # ease completes.
             beat_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
             _draw_beat(ImageDraw.Draw(beat_layer), b, p, t)
-            im.paste(beat_layer, (0, 170), mask=beat_layer)
+            _boff = int((cy0 + cy1) / 2 - 830)
+            _bb = beat_layer.getbbox()
+            if _bb:
+                _crop = beat_layer.crop(_bb)
+                _br = 1.0 + 0.035 * math.sin(t * 2.1)
+                _nw = max(2, int(_crop.width * _br))
+                _nh = max(2, int(_crop.height * _br))
+                _crop = _crop.resize((_nw, _nh))
+                im.paste(_crop, (_bb[0] - (_nw - (_bb[2] - _bb[0])) // 2,
+                                 _bb[1] + _boff - (_nh - (_bb[3] - _bb[1])) // 2),
+                         mask=_crop)
             d = ImageDraw.Draw(im, "RGBA")
+            _sweep_x = cx0 + int((cx1 - cx0 - 30) * ((t * 0.22) % 1.0))
+            d.rectangle([_sweep_x, cy0 + 16, _sweep_x + 30, cy1 - 16],
+                        fill=(255, 255, 255, 13))
             src = str(b.get("source", ""))
             if src:
                 # Hark source microtext sits below the card
