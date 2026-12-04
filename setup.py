@@ -3855,6 +3855,35 @@ def flow_kaggle(page, job, cfg):
     runs. Every failure names the exact step.
     """
     name = cfg["name"]
+    if job.get("noAccountCreate"):
+        # Video-key leg (Ajju order 2026-12-04): the Kaggle account is
+        # the USER'S OWN. Julie never creates an account for the user
+        # here — the user signs in themselves (Take Control pause;
+        # OTP/captcha/phone verification are the user's own steps,
+        # never evaded), then Julie creates the API token, the caller
+        # test-calls it and seals it into ukey:<n>:kaggle.
+        progress("running", "signin", "Kaggle sign-in kavali — nee account lone sign in cheyu. Account create cheyyanu.", cfg["url"])
+        if not goto(page, cfg["url"]):
+            return _fail("Kaggle login page load avvaledu — site open avvaledu (step: login page).",
+                         extra={"no_retry": True, "wall": "site-unreachable"})
+        page.wait_for_timeout(2500)
+        dismiss_cookie_banner(page)
+        if check_stop():
+            return _stopped()
+        if not _kaggle_signed_in(page):
+            if not pause_for_signin(page, cfg, "Kaggle sign-in — Take Control tho nee account lo sign in cheyu, tarvatha Continue nokku. Migilina anni nene chestha."):
+                return _stopped()
+            page.wait_for_timeout(2500)
+        if check_stop():
+            return _stopped()
+        if not _kaggle_signed_in(page):
+            return _fail("Kaggle sign-in complete avvaledu — account state confirm avvaledu (step: signin). Malli setup run chesi sign-in complete cheyu.",
+                         extra={"no_retry": True})
+        progress("running", "api-key", "Kaggle API token create chesthunna.", cfg["keys_url"])
+        payload = _kaggle_capture_token(page, cfg)
+        if not payload:
+            return _fail("Kaggle API token create avvaledu — Settings > API step lo download raaledhu (step: token creation). Take Control tho try cheyyi.")
+        return _ok(key=payload, extra={"created": True, "signinFirst": True})
     ident = creation_identity(page, job)
     if ident.get("stopped"):
         return _stopped()

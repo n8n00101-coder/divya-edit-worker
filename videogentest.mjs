@@ -119,6 +119,19 @@ check(ghCalls.some(u => u.includes("/actions/workflows/edit.yml/dispatches")), "
 check(weekSpent() === 100000, "charged exactly TOK.COST.video_create (100000) from weekly");
 check(!!store.get(`spend:${jobId}`), "spend recorded against the job (v51 discipline)");
 check(store.get(`jobown:${jobId}`) === NUM, "jobown registered");
+check(Array.isArray(jrec.pool) && jrec.pool.length >= 5 && jrec.pool[0] === "wan22-ti2v-5b" && jrec.model === null,
+  "job record carries the free model pool (5+ models, proven model first)");
+
+// ---- pool catalog + model choice (2026-12-04) --------------------------
+r = await call("GET", "/api/videomodels");
+check(r.status === 200 && r.json?.ready === true && (r.json?.models || []).length >= 5 && (r.json?.pool || []).length >= 5,
+  "videomodels lists 5+ free models and reports pool ready with Kaggle connected");
+const beforeBad = weekSpent();
+r = await call("POST", "/api/videogen", { prompt: "a cat", model: "not-a-model" });
+check(r.status === 400 && weekSpent() === beforeBad, "unknown model -> 400 before any charge");
+r = await call("POST", "/api/videogen", { prompt: "a cat", model: "ltx-2b" });
+const jrec2 = JSON.parse(store.get(`job:${r.json?.job}`) || "{}");
+check(r.status === 200 && jrec2.model === "ltx-2b", "chosen pool model rides the job record");
 
 // ---- dispatch failure refunds ------------------------------------------
 ghStatus = 500;

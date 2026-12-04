@@ -589,9 +589,28 @@ async function startVoiceBatch(env, user, lines, lang) {
 // as startVoiceBatch: job record first, edit.yml dispatch, jobown
 // registration; a failed dispatch returns null so the caller refunds
 // and answers honestly.
-async function startVideogen(env, user, prompt) {
+// Free video-model pool (Ajju order 2026-12-04): 5-10 free video
+// models as real options, all open weights on the user's OWN free
+// Kaggle GPU, with runner-side failover between models. Mirror of
+// videogen.py VIDEO_MODELS — keep in sync. Only wan22-ti2v-5b is
+// render-proven; the rest are wired and rig-tested ("catalog").
+const VIDEO_MODELS = [
+  { id: "wan22-ti2v-5b", name: "Wan 2.2 TI2V-5B", proof: "proven", t2v: true },
+  { id: "ltx-2b", name: "LTX-Video 2B distilled", proof: "catalog", t2v: true },
+  { id: "cogvideox-2b", name: "CogVideoX-2B", proof: "catalog", t2v: true },
+  { id: "wan21-t2v-1.3b", name: "Wan 2.1 T2V-1.3B", proof: "catalog", t2v: true },
+  { id: "cogvideox-5b", name: "CogVideoX-5B", proof: "catalog", t2v: true },
+  { id: "animatediff-sd15", name: "AnimateDiff (SD 1.5)", proof: "catalog", t2v: true },
+  { id: "svd-xt", name: "Stable Video Diffusion XT", proof: "catalog", t2v: false },
+  { id: "framepack", name: "FramePack (HunyuanVideo 13B)", proof: "catalog", t2v: false },
+  { id: "hunyuanvideo-1.5", name: "HunyuanVideo 1.5", proof: "catalog", t2v: true },
+];
+const VIDEO_POOL_IDS = VIDEO_MODELS.filter(m => m.t2v && m.id !== "hunyuanvideo-1.5").map(m => m.id);
+
+async function startVideogen(env, user, prompt, model) {
   const job = crypto.randomUUID().slice(0, 8);
-  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "videogen", prompt, to: user }), { expirationTtl: 86400 });
+  const preferred = VIDEO_POOL_IDS.includes(model) ? model : null;
+  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "videogen", prompt, to: user, model: preferred, pool: VIDEO_POOL_IDS }), { expirationTtl: 86400 });
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" },
@@ -601,7 +620,7 @@ async function startVideogen(env, user, prompt) {
   try {
     await env.KV.put(`curjob:${user}`, job, { expirationTtl: 86400 * 2 });
     const num = await histNext(env, user);
-    await histPut(env, user, { n: num, job, title: `AI video: ${prompt.slice(0, 60)}`, topic: prompt.slice(0, 200), kind: "short", lang: "en", length: "short", at: Date.now(), state: "editing", name: "video", src: "videogen", template: null, notes: "Wan 2.2 on your Kaggle GPU", has_result: false, yt: null, ig: null });
+    await histPut(env, user, { n: num, job, title: `AI video: ${prompt.slice(0, 60)}`, topic: prompt.slice(0, 200), kind: "short", lang: "en", length: "short", at: Date.now(), state: "editing", name: "video", src: "videogen", template: null, notes: "Free video model pool on your Kaggle GPU", has_result: false, yt: null, ig: null });
     await env.KV.put(`jobown:${job}`, user, { expirationTtl: 86400 * 3 });
     return { job, num };
   } catch (e) {
@@ -3075,13 +3094,19 @@ async function appApi(req, env, url, ctx) {
   // success records the spend against the job (v51 discipline). The
   // render needs the user's Kaggle connected — without it there is
   // no compute provider, so refuse BEFORE charging.
+  if (p === "videomodels" && req.method === "GET") {
+    const krec = await env.KV.get(`ukey:${u.n}:kaggle`).catch(() => null);
+    return appJson(req, { ok: true, ready: !!krec, provider: "kaggle", models: VIDEO_MODELS, pool: VIDEO_POOL_IDS });
+  }
   if (p === "videogen" && req.method === "POST") {
     const prompt = String(body.prompt || "").trim().slice(0, 1000);
     if (!prompt) return appJson(req, { ok: false, error: lang === "en" ? "A prompt is missing." : "Prompt ledhu." }, 400);
+    const model = String(body.model || "").trim();
+    if (model && !VIDEO_POOL_IDS.includes(model)) return appJson(req, { ok: false, error: lang === "en" ? "That video model is not in the free pool." : "Aa video model free pool lo ledhu." }, 400);
     const krec = await env.KV.get(`ukey:${u.n}:kaggle`).catch(() => null);
     if (!krec) return appJson(req, { ok: false, error: lang === "en" ? "Connect Kaggle in Setup first — the video renders on your own free GPU." : "Mundu Setup lo Kaggle connect cheyyi — video nee free GPU meedhane render avthundhi." }, 400);
     const tk = await tokSpend(env, u.n, TOK.COST.video_create); if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
-    const vg = await startVideogen(env, u.n, prompt).catch(() => null);
+    const vg = await startVideogen(env, u.n, prompt, model || null).catch(() => null);
     if (!vg) { await tokRefund(env, u.n, tk, TOK.COST.video_create); return appJson(req, { ok: false, error: lang === "en" ? "The video machine didn't start (dispatch failed). Your tokens were returned." : "Video machine start avvaledu (dispatch fail). Nee tokens venakki ichesa." }, 502); }
     await recordSpend(env, vg.job, u.n, tk, TOK.COST.video_create);
     return appJson(req, { ok: true, job: vg.job, num: vg.num });
@@ -9144,7 +9169,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
     // of a bare "Setup running…". Additive field; older app builds ignore it.
     const action = (cur && cur.state === "paused") ? { kind: cur.pauseReason || "email", url: cur.url || "", label: setupPauseLine(cur.pauseReason || "email", lang), tc: !!cur.tc } : null;
     const autoLog = await autoLogRead(env, u.n);
-    return { ok: true, active: true, consent: !!consent, queued: queuedRun, providers: chain.providers, done: chain.done, current: stripJobSecrets(cur), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownKeyCount, needsSetup, sharedFallback, state, stalled, lastProgress: lastUpd || null, steps, action, gmail, geminiVerify: chain.geminiNeedsVerify || null, autoLog: autoLog.slice(0, 10), browse, agent };
+    return { ok: true, active: true, consent: !!consent, queued: queuedRun, providers: chain.providers, done: chain.done, current: stripJobSecrets(cur), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownKeyCount, needsSetup, sharedFallback, state, stalled, lastProgress: lastUpd || null, steps, action, gmail, geminiVerify: chain.geminiNeedsVerify || null, autoLog: autoLog.slice(0, 10), browse, agent, videoPool: { ready: !!keys.kaggle, provider: "kaggle", models: VIDEO_MODELS, pool: VIDEO_POOL_IDS } };
   }
   if (p === "setup/start" && req.method === "POST") {
     if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
@@ -9548,7 +9573,7 @@ async function setupStartNext(env, n) {
   // Stability = 45 minutes of pauses nobody could act on in time).
   const doorBlocked = Object.values(chain.failReason || {}).some(r => /paused-signin/i.test(String(r)));
   const job = setupJobId();
-  const rec = { job, user: n, provider: nextId, site: SETUP_PROVIDERS[nextId].site, url: SETUP_PROVIDERS[nextId].url, flow: SETUP_PROVIDERS[nextId].flow, email: chain.email, pass: chain.pass, chain: chain.providers, browser: chain.browser || "ephemeral", userName: chain.userName || "", userPhone: chain.userPhone || "", doorBlocked, serverOnly: !!chain.serverOnly, noAccountCreate: !!chain.noAccountCreate, seed: chain.serverOnly ? (chain.seed || null) : null, state: "queued", step: "starting", note: "", at: Date.now(), upd: Date.now() };
+  const rec = { job, user: n, provider: nextId, site: SETUP_PROVIDERS[nextId].site, url: SETUP_PROVIDERS[nextId].url, flow: SETUP_PROVIDERS[nextId].flow, email: chain.email, pass: chain.pass, chain: chain.providers, browser: chain.browser || "ephemeral", userName: chain.userName || "", userPhone: chain.userPhone || "", doorBlocked, serverOnly: !!chain.serverOnly, noAccountCreate: !!chain.noAccountCreate || nextId === "kaggle", seed: chain.serverOnly ? (chain.seed || null) : null, state: "queued", step: "starting", note: "", at: Date.now(), upd: Date.now() };
   await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
   chain.current = job;
   await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
