@@ -71,11 +71,12 @@ jobs:
           # chat-path check: synthetic account, one model-path question
           import secrets, string
           pw = "Scout15!" + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(10))
-          s, r = call("/api/auth/signup", {"email": "scout15test@example.com", "password": pw, "name": "Scout15 Test"}, key=False, timeout=60)
+          _em = f"scout15test{int(time.time())}@example.com"
+          s, r = call("/api/auth/signup", {"email": _em, "password": pw, "name": "Scout15 Test"}, key=False, timeout=60)
           tok = r.get("token") or (r.get("user") or {}).get("token") or ""
           print("SIGNUP status", s, "token?", bool(tok))
           if not tok:
-              s, r = call("/api/auth/login", {"email": "scout15test@example.com", "password": pw}, key=False, timeout=60)
+              s, r = call("/api/auth/login", {"email": _em, "password": pw}, key=False, timeout=60)
               tok = r.get("token") or ""
               print("LOGIN status", s, "token?", bool(tok))
           if tok:
