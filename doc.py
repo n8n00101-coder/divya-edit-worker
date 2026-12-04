@@ -1309,6 +1309,11 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
                 _bq_taste.repair_plan(
                     p, _prof_taste,
                     duration_s=(cfg or {}).get("duration_s"))
+                # Rebuild the director record from the repaired
+                # plan (pilot 03baf617: step-1 variety defects
+                # recorded pre-repair survived into the
+                # post-render verdict).
+                p.pop("video_director", None)
                 _vdg_taste.require_record(p, cfg, brief)
                 _crit_fails = _taste_fails_now()
             if _crit_fails:

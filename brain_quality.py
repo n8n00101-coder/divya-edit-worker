@@ -206,16 +206,25 @@ def enrich_visuals(scenes, profile=None):
                                       or ())
                         if _g not in _widget_kinds]
             if _rot:
-                # Distinct-first: a short plan must reach the
-                # style's distinct-visual floor before repeating
-                # kinds (a 4-beat plan repeating footage failed
-                # TASTE-STYLE with only 2 kinds).
+                # Distinct-first + cap-aware (pilot b5acac88:
+                # rotation pushed icon_scene to 3/9 after the
+                # variety demotion had capped it). Never assign
+                # a kind already at the 25% cap.
+                from collections import Counter as _CtrR
+                _counts = _CtrR(
+                    str(s.get("graphic_type") or "footage")
+                    for s in (scenes or []))
+                _cap = max(2, int(0.25 * len(scenes or [])))
+                _under = [g for g in _rot
+                          if _counts.get(g, 0) < _cap]
+                _pool = _under or _rot
                 _used = {str(s.get("graphic_type") or "footage")
                          for s in (scenes or [])[:i]}
-                _fresh = [g for g in _rot if g not in _used]
+                _fresh = [g for g in _pool if g not in _used]
                 scene["graphic_type"] = (
                     _fresh[0] if _fresh
-                    else _rot[(i - 1) % len(_rot)])
+                    else min(_pool,
+                             key=lambda g: _counts.get(g, 0)))
                 if scene["graphic_type"] == "diagram":
                     scene["diagram_kind"] = _diagram_kind(scene) or "wave"
         else:
@@ -786,12 +795,20 @@ def repair_plan(plan, profile=None, duration_s=None):
                     if hist.get(_c, 0) < allowed:
                         _target = _c
                         break
-                if _target == "footage" and _ffree \
-                        and "statement" in _wl:
-                    _target = min(
-                        ("statement", "icon_scene",
-                         "kinetic_text"),
-                        key=lambda _c: hist.get(_c, 0))
+                if _target == "footage" and _ffree:
+                    # Never fall back to a capped kind (pilot
+                    # 18a5747f: min() picked icon_scene at cap).
+                    # Any under-cap whitelist kind works at plan
+                    # level; beat kinds derive from content.
+                    _pool = [g for g in _wl
+                             if g not in ("source_card",
+                                          "data_chart", "diagram",
+                                          "map_card")
+                             and g != kind
+                             and hist.get(g, 0) < allowed]
+                    if _pool:
+                        _target = min(
+                            _pool, key=lambda g: hist.get(g, 0))
                 scene["graphic_type"] = _target
                 scene["graphic_locked"] = True
                 scene.pop("diagram_kind", None)
@@ -869,8 +886,18 @@ def repair_plan(plan, profile=None, duration_s=None):
                 break
             if _i == 0:
                 continue
-            _subj_words = _words(_s.get("vo"))[:3]
-            _subj = " ".join(_subj_words) if _subj_words else "that feeling"
+            # Subject must be a noun phrase, never a verb chunk
+            # ("watch the rejection" produced garbled filler —
+            # pilot a01d456b). Prefer the scene label; else the
+            # longest content word of the line.
+            _lab = str(_s.get("label") or "").strip()
+            if _lab and not taste_pack.label_is_internal(_lab) \
+                    and len(_lab.split()) <= 4:
+                _subj = _lab.lower()
+            else:
+                _cw = _words(_s.get("vo"))
+                _subj = (max(_cw, key=len).lower()
+                         if _cw else "that feeling")
             _sent = _templates[_i % len(_templates)].format(s=_subj)
             _s["vo"] = (str(_s.get("vo") or "").rstrip() + " " + _sent).strip()
             _words_now += len(_sent.split())
