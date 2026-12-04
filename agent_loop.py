@@ -1380,7 +1380,12 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
         except Exception:
             pass  # a broken stop poll is "no signal", never a dead loop
         offered = selected_tools if selected_tools else tools
-        if director:
+        if director and _voice_reword_hint(history):
+            offered = [t for t in offered if t["name"] in (
+                "edit_file", "file_read", "script_check",
+                "divi_voice", "director_check", "job_state",
+                "get_history")]
+        elif director:
             nxt = _next_step()
             if nxt:
                 step_text = (str(nxt[1].get("title", ""))
