@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v139";
+const APP_V = "julie-v140";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -968,7 +968,28 @@ function mDefs(u) {
   return `<defs><linearGradient id="sky-${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E0F2FE"/><stop offset=".55" stop-color="#FEF3C7"/><stop offset="1" stop-color="#DCFCE7"/></linearGradient><linearGradient id="water-${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#0369A1"/></linearGradient><linearGradient id="ice-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".55" stop-color="#BAE6FD"/><stop offset="1" stop-color="#38BDF8"/></linearGradient><linearGradient id="gold-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset="1" stop-color="#F59E0B"/></linearGradient><linearGradient id="green-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#86EFAC"/><stop offset="1" stop-color="#16A34A"/></linearGradient><linearGradient id="blue-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#93C5FD"/><stop offset="1" stop-color="#2563EB"/></linearGradient><linearGradient id="pink-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FBCFE8"/><stop offset="1" stop-color="#EC4899"/></linearGradient><linearGradient id="purple-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#DDD6FE"/><stop offset="1" stop-color="#7C3AED"/></linearGradient><radialGradient id="glow-${u}"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".85"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient><pattern id="paper-${u}" width="26" height="26" patternUnits="userSpaceOnUse"><rect width="26" height="26" fill="#FFFFFF" stroke="none"/></pattern><pattern id="hatch-${u}" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(24)"><path d="M0 4 L9 4" stroke="#64748B" stroke-width="1.6" opacity=".45"/></pattern><filter id="soft-${u}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#17324f" flood-opacity=".22"/></filter></defs>`;
 }
 function mBackdrop(u) {
-  return `<rect x="0" y="0" width="320" height="240" fill="#FFFFFF" stroke="none"/>`;
+  return `<rect x="0" y="0" width="320" height="560" fill="#FFFFFF" stroke="none"/>`;
+}
+/* v140 deep board: extra black-pencil drawings spread over the
+   whole tall board — title sketch on top, example strip below —
+   so the full screen is used, like a teacher filling a whiteboard. */
+function mDeepExtras(v) {
+  const cards = v.cards || [];
+  const title = mEsc(String(v.title || "").slice(0, 28));
+  const n = Math.max(1, Math.min(6, cards.length));
+  const strip = Array.from({ length: n }, (_, i) => {
+    const x = n === 1 ? 160 : 36 + i * (248 / (n - 1));
+    return mObj((cards[i] && cards[i].vis) || "spark", x, 492, 44) + mLabel(x, 530, (cards[i] && cards[i].head) || "", 10);
+  }).join("");
+  return `<g stroke="#111111" fill="none" stroke-linecap="round" stroke-linejoin="round">`
+    + `<text x="160" y="46" font-size="21" font-weight="800" text-anchor="middle" fill="#111111" stroke="none">${title}</text>`
+    + `<path class="m-draw" d="M52 58 C120 52 200 62 268 56" stroke-width="3"/>`
+    + `<path class="m-draw" d="M18 84 C26 76 34 84 42 76 M278 84 C286 76 294 84 302 76" stroke-width="2.5"/>`
+    + `<path class="m-draw" d="M24 452 C110 444 210 458 296 450" stroke-width="2.5"/>`
+    + `<text x="160" y="470" font-size="12" font-weight="700" text-anchor="middle" fill="#111111" stroke="none">Example chudu</text>`
+    + strip
+    + `<path class="m-draw" d="M14 130 C20 240 12 340 18 430 M306 130 C300 240 308 340 302 430" stroke-width="2" opacity=".55"/>`
+    + `</g>`;
 }
 function mPill(x, y, t, w) {
   const ww = w || Math.max(54, Math.min(150, String(t || "").length * 8 + 22));
@@ -1148,9 +1169,9 @@ function boardFocusPos(model, i) {
     filmscenes: [[84, 104, 40, 52], [160, 104, 40, 52], [236, 104, 40, 52], [160, 206, 44, 22]]
   };
   const a = P[model] || [];
-  if (a[i]) return a[i];
-  if (a.length) return a[a.length - 1];
-  return [52 + (i % 3) * 108, 70 + Math.floor(i / 3) * 92, 48, 40];
+  const p = a[i] || a[a.length - 1] || [52 + (i % 3) * 108, 70 + Math.floor(i / 3) * 92, 48, 40];
+  /* v140 tall board: scene group sits at translate(0 110) scale(1 1.35) */
+  return [p[0], Math.round(110 + p[1] * 1.35), p[2], Math.round(p[3] * 1.35)];
 }
 function setBoardFocus(board, v, i) {
   const steps = boardSteps(v);
@@ -1529,7 +1550,7 @@ function buildModelBoard(v) {
   boardChrome(board, v.title || "");
   const uid = "b" + (++boardSeq);
   const sc = document.createElement("div"); sc.className = "b-scene";
-  sc.innerHTML = `<svg class="b-svg" viewBox="0 0 320 240" role="img" aria-label="${mEsc(v.title || "visual")}">${mDefs(uid)}${mBackdrop(uid)}${mScene(v.model, v.cards || [], uid)}<g class="m-focusring" transform="translate(160 62)"><g class="m-ringpulse"><ellipse class="m-ring2" rx="58" ry="44"/><ellipse class="m-ring" rx="58" ry="44"/><path class="m-pointer" d="M16 14 L30 4 L27 18 L38 18 L22 30Z" fill="#111111" stroke="#111111" stroke-width="2" stroke-linejoin="round"/></g></g></svg>`;
+  sc.innerHTML = `<svg class="b-svg" viewBox="0 0 320 560" role="img" aria-label="${mEsc(v.title || "visual")}">${mDefs(uid)}${mBackdrop(uid)}${mDeepExtras(v)}<g transform="translate(0 110) scale(1 1.35)">${mScene(v.model, v.cards || [], uid)}</g><g class="m-focusring" transform="translate(160 194)"><g class="m-ringpulse"><ellipse class="m-ring2" rx="58" ry="44"/><ellipse class="m-ring" rx="58" ry="44"/><path class="m-pointer" d="M16 14 L30 4 L27 18 L38 18 L22 30Z" fill="#111111" stroke="#111111" stroke-width="2" stroke-linejoin="round"/></g></g></svg>`;
   board.appendChild(sc);
   const labs = document.createElement("div"); labs.className = "b-partlabels";
   (v.cards || []).forEach((c, i) => {
