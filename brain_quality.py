@@ -760,9 +760,11 @@ def repair_plan(plan, profile=None, duration_s=None):
         from collections import Counter
         hist = Counter(taste_pack.graphic_type(s) for s in scenes
                        if taste_pack.graphic_type(s) != "footage")
+        # Demotion always targets the 25% cap: it creates the
+        # distinct kinds the balanced gate floor assumes.
         allowed = max(2, int(0.25 * len(scenes)))
         for kind, count in list(hist.items()):
-            if count < 3 or count / len(scenes) <= 0.25:
+            if count <= allowed:
                 continue
             beats = [s for s in scenes
                      if taste_pack.graphic_type(s) == kind]

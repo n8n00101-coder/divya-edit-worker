@@ -294,6 +294,30 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
             "start": round(start, 3), "end": round(end, 3),
             "anchor": round(anchor, 3),
             "sentence": si})
+    # Distinct-kind floor (TRAIT-VARIETY): with 6+ beats the
+    # film needs 4+ graphic kinds. Excess statement beats
+    # become keyword lists built from their own sentence —
+    # truthful variety, never fabricated stats.
+    if len(beats) >= 6 and len({b["kind"] for b in beats}) < 4:
+        _stmt_seen = 0
+        for b in beats:
+            if b["kind"] != "statement":
+                continue
+            _stmt_seen += 1
+            if _stmt_seen <= 2:
+                continue
+            _s = sentences[b["sentence"]] \
+                if b["sentence"] < len(sentences) else ""
+            _w = [w for w in re.findall(r"[A-Za-z']+", _s)
+                  if w.lower() not in _STOP]
+            if len(_w) >= 3:
+                _rows = [[_ICONS[i % len(_ICONS)], _w[i].upper(),
+                          " ".join(_w[i + 1:i + 3]).upper()]
+                         for i in range(min(3, len(_w)))]
+                b["kind"] = "list"
+                b["data"] = {"rows": _rows, "label": _label(_s)}
+            if len({x["kind"] for x in beats}) >= 4:
+                break
     dur = beats[-1]["end"] if beats else 0.0
     return {"beats": beats, "duration_s": round(dur, 3),
             "beats_per_10s": round(len(beats) / dur * 10, 2)
