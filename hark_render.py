@@ -270,12 +270,21 @@ def _draw_beat(d, beat, p, t, card=None):
             pts.append((x, y))
         d.line(pts, fill=RED, width=5)
     else:  # statement (default; also absorbs legacy burst)
+        # Icon + keyword bob together (large-area motion so a
+        # held statement beat never reads frozen).
+        _gb = int(9 * math.sin(t * 2.6))
         _icon(d, data.get("icon", "person"), cx,
-              cy0 + int(ch * 0.16) + bob, 72, YEL)
-        _draw_wrapped_c(d, cx, mid_y - 70,
+              cy0 + int(ch * 0.16) + _gb, 72, YEL)
+        _draw_wrapped_c(d, cx, mid_y - 70 + _gb,
                         str(data.get("keyword", "")), 118, YEL,
                         max_w=cw - 120, max_lines=2,
                         glow=(120, 80, 0))
+        # Progress underline grows across the beat.
+        _uw = int((cw - 300) * min(1.0, max(0.0, p)))
+        if _uw > 4:
+            d.rounded_rectangle(
+                [cx - _uw // 2, mid_y + 118, cx + _uw // 2,
+                 mid_y + 128], radius=5, fill=YEL)
     if label:
         _draw_wrapped_c(d, cx, label_y, label, 54, WHI,
                         max_w=cw - 120, max_lines=3)
@@ -627,6 +636,16 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
             # sweep read as a static slab artifact on every frame
             # (D8). Motion comes from the entry ease, the
             # anchor-synced count-ups and the icon bob.
+            # Ambient motion (pilot c3a29fcc TRAIT-MOTION fail):
+            # a slow warm glow drifts inside the card behind the
+            # graphics — footage-free films need continuous
+            # large-area motion, not a static gradient. Subtle
+            # alpha; the graphics stay the subject.
+            _gx = (cx0 + cx1) / 2 + 150 * math.sin(t * 0.45)
+            _gy = cy0 + 330 + 110 * math.cos(t * 0.38)
+            for _r, _a in ((430, 7), (310, 9), (200, 11)):
+                d.ellipse([_gx - _r, _gy - _r, _gx + _r, _gy + _r],
+                          fill=(255, 196, 64, _a))
             _draw_beat(d, b, p, t, card=(cx0, cy0, cx1, cy1))
             src = str(b.get("source", ""))
             if src:

@@ -84,6 +84,21 @@ def main():
           _lines[0] == [0] and _lines[1] == [1, 2, 3],
           str(_lines))
 
+    check("statement whitelisted for hark_doc_short",
+          "statement" in (tp.PROFILES["hark_doc_short"]
+                          .get("graphics_whitelist") or ()))
+    _vp = {"scenes": [
+        {"no": i + 1, "vo": f"Point number {i} about rejection.",
+         "graphic_type": "list", "why": "Shows rejection point"}
+        for i in range(9)]}
+    bq.repair_plan(_vp, tp.PROFILES["hark_doc_short"])
+    _lists = sum(1 for s in _vp["scenes"]
+                 if s.get("graphic_type") == "list")
+    check("variety demotion caps list at 25% via statement",
+          _lists <= 2 and any(
+              s.get("graphic_type") == "statement"
+              for s in _vp["scenes"]), f"lists={_lists}")
+
     # --- profile routing + TASTE-QUERY scoping ---
     prof = tp.profile_for_job(brief, {}, None)
     check("hark_doc_short routed",
