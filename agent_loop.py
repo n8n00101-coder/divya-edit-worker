@@ -913,12 +913,21 @@ def _verify_gap(req, events):
     gate. When no write to the artifact is on record, any matching
     OK verify satisfies it (verifying a pre-existing file)."""
     want_args = req["args"]
-    artifact = want_args.get("path")
+    # Heavy-test fix (2026-12-04): the artifact a verify-style
+    # requirement guards is named "path" by verify_file_contains /
+    # verify_csv_rows but "output" by verify_csv_subset, and a
+    # write lands via "path" (file_write/edit_file/file_append)
+    # or "dest" (filter_csv). Reading only "path" left subset
+    # verifies with no ordering rule at all — a verify recorded
+    # before a tampering rewrite satisfied the gate (false Done
+    # with wrong cleaned.csv on disk).
+    artifact = want_args.get("path") or want_args.get("output")
     last_write = None
     if isinstance(artifact, str) and artifact:
         for ev in (events or []):
             ev_args = ev.get("args") or {}
-            if ev.get("mutating") and ev_args.get("path") == artifact:
+            wrote = ev_args.get("path") or ev_args.get("dest")
+            if ev.get("mutating") and wrote == artifact:
                 if last_write is None or ev["seq"] > last_write:
                     last_write = ev["seq"]
     for ev in (events or []):
@@ -1010,7 +1019,13 @@ def _evidence_gaps(requirements, ok_steps, events=None, job=None):
     # and claiming done without any verification is exactly the
     # unverified-done failure the gate exists to stop.
     if events:
-        mutating_file_tools = {"edit_file", "file_write", "file_append"}
+        # Heavy-test fix (2026-12-04): filter_csv writes its dest
+        # file — overwriting a pre-existing dest without a later
+        # verify is the same unverified mutation file_write is
+        # gated for, so filter_csv joins the gated writers (its
+        # write path is args["dest"], not args["path"]).
+        mutating_file_tools = {"edit_file", "file_write",
+                               "file_append", "filter_csv"}
         first_mut = {}   # path -> (seq, tool) of its first mutating op
         last_mut = {}    # path -> seq of its last mutating op
         proof = {}       # path -> earliest seq proving pre-existence
@@ -1018,6 +1033,8 @@ def _evidence_gaps(requirements, ok_steps, events=None, job=None):
             tool = str(ev.get("tool") or "")
             args = ev.get("args") or {}
             path = args.get("path")
+            if tool == "filter_csv":
+                path = args.get("dest")
             if isinstance(path, str) and path:
                 if tool in mutating_file_tools:
                     if path not in first_mut:
@@ -1025,10 +1042,14 @@ def _evidence_gaps(requirements, ok_steps, events=None, job=None):
                     last_mut[path] = ev.get("seq", 0)
                 elif tool == "file_read":
                     proof.setdefault(path, ev.get("seq", 0))
-            src = args.get("source")
-            if (isinstance(src, str) and src
-                    and tool not in mutating_file_tools):
-                proof.setdefault(src, ev.get("seq", 0))
+            # A read-only step naming a file as path / output /
+            # source proves the file was there before any later
+            # write to it (verify_csv_subset names its output).
+            if tool not in mutating_file_tools:
+                for _k in ("path", "output", "source"):
+                    _v = args.get(_k)
+                    if isinstance(_v, str) and _v:
+                        proof.setdefault(_v, ev.get("seq", 0))
 
         def _is_verify_for(ev, path, after_seq):
             if ev.get("seq", 0) <= after_seq:
@@ -1248,6 +1269,16 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
     record_read = False
     prior_unread = bool(isinstance(job, dict) and job.get("steps")) \
         and not seed_history
+    # Heavy-test fix (2026-12-04): the Worker brain sees only the
+    # last HISTORY_WINDOW history entries (worker_brain truncates
+    # the payload), so on a long resumed job the settled choices
+    # and corrections recorded early are INVISIBLE to it — the
+    # heavy test's truncated-view brain guessed a settled filter
+    # wrong and the guess executed. When the seed history is
+    # longer than the brain's view, no mutating call executes
+    # until the brain has read the full record (job_state /
+    # get_history) in this run. Read-only calls stay free.
+    truncated_view = len(seed_history or []) > HISTORY_WINDOW
 
     def _next_step():
         dplan = _director_plan(job) if director else None
@@ -1606,6 +1637,20 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                 "record (prior steps, corrections, settled "
                 "choices), then plan. Planning blind on a "
                 "resumed job re-asks settled work.")
+        truncated_refusal = False
+        if gate_refusal is None and truncated_view \
+                and not record_read and tool is not None \
+                and (tool.get("mutating")
+                     or tool.get("needs_allow")):
+            truncated_refusal = True
+            gate_refusal = (
+                "REFUSED (record-read gate): this is a long "
+                "resumed job and your history view shows only "
+                "recent steps — settled choices and corrections "
+                "from earlier steps are not in your view. Call "
+                "get_history (or job_state) FIRST and read the "
+                "full record, then act on what it actually "
+                "settled. This mutating call was NOT executed.")
         if gate_refusal is None and tool is not None \
                 and failed_sigs.get((name, _arg_summary(action)), 0) >= 2:
             # One identical retry is allowed (transient failures
@@ -1626,8 +1671,10 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
             # Only plan-gate refusals count toward the no-plan
             # budget; training-guard refusals (re-plan /
             # re-classify) must not end a planned job with a
-            # false "no plan was produced" (run 15).
-            if not _director_plan(job):
+            # false "no plan was produced" (run 15). Record-read
+            # refusals likewise never burn the plan budget — the
+            # brain is being sent to read, not refusing to plan.
+            if not _director_plan(job) and not truncated_refusal:
                 plan_refusals += 1
             ok, result = False, gate_refusal
         elif pending_verify and (tool.get("mutating") or tool.get("needs_allow")):
