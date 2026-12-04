@@ -281,16 +281,17 @@ def _draw_beat(d, beat, p, t, card=None):
         _gb = int(9 * math.sin(t * 2.6))
         _icon(d, data.get("icon", "person"), cx,
               cy0 + int(ch * 0.16) + _gb, 72, YEL)
-        _draw_wrapped_c(d, cx, mid_y - 70 + _gb,
-                        str(data.get("keyword", "")), 118, YEL,
-                        max_w=cw - 120, max_lines=2,
-                        glow=(120, 80, 0))
-        # Progress underline grows across the beat.
+        _kw_end = _draw_wrapped_c(
+            d, cx, mid_y - 70 + _gb,
+            str(data.get("keyword", "")), 118, YEL,
+            max_w=cw - 120, max_lines=2, glow=(120, 80, 0))
+        # Progress underline grows across the beat, below the
+        # wrapped keyword (never striking through it).
         _uw = int((cw - 300) * min(1.0, max(0.0, p)))
         if _uw > 4:
             d.rounded_rectangle(
-                [cx - _uw // 2, mid_y + 118, cx + _uw // 2,
-                 mid_y + 128], radius=5, fill=YEL)
+                [cx - _uw // 2, _kw_end + 12, cx + _uw // 2,
+                 _kw_end + 22], radius=5, fill=YEL)
     if label:
         _draw_wrapped_c(d, cx, label_y, label, 54, WHI,
                         max_w=cw - 120, max_lines=3)
