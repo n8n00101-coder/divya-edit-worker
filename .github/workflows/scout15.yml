@@ -66,6 +66,8 @@ jobs:
               time.sleep(15)
           after, total = census("FINAL")
           print("ADDED-THIS-RUN", json.dumps(added_all))
+          _log = state({"op": "get", "key": "scout:log"}).get("v") or []
+          print("SCOUTLOG", json.dumps(_log)[:1500])
           # chat-path check: synthetic account, one model-path question
           import secrets, string
           pw = "Scout15!" + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(10))
@@ -78,7 +80,7 @@ jobs:
               print("LOGIN status", s, "token?", bool(tok))
           if tok:
               req = urllib.request.Request(BASE + "/api/chat", method="POST",
-                  data=json.dumps({"message": "Tell me one short line about why the moon changes shape."}).encode(),
+                  data=json.dumps({"text": "Tell me one short line about why the moon changes shape."}).encode(),
                   headers={"content-type": "application/json", "user-agent": UA, "authorization": "Bearer " + tok})
               try:
                   with urllib.request.urlopen(req, timeout=120) as resp:
