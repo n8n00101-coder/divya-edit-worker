@@ -199,6 +199,7 @@ async function appTalk(env, u, text, lang, voiceId) {
   const pwOffer = !mk && /(?:password|passwd|pwd|pass)\s*(?:is|:|=)\s*(\S+)/i.exec(cleanText || text);
   const histText = mk ? (cleanText || text).split(mk.key).join("••••••") : pwOffer ? (cleanText || text).split(pwOffer[1]).join("••••••") : (cleanText || text);
   const h = await history(env, u.n); h.push({ role: "user", content: histText });
+  const longPlan = buildLongPlan(histText);
   if (mk) {
     const r = await saveUserModel(env, u.n, mk).catch(() => ({ ok: false, kind: "error" }));
     const a2 = r.ok ? modelSavedLine(r, lang) : modelErrText(r, lang);
@@ -227,25 +228,7 @@ async function appTalk(env, u, text, lang, voiceId) {
     h.push({ role: "assistant", content: `[image] ${igPrompt}` }); await remember(env, u.n, h);
     return { reply: a2, image: `data:${gen.mime};base64,${gen.b64}`, image_model: gen.model, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
-  // v68: durable user facts — name, always-voice, always-language and
-  // explicit "gurthu pettuko / remember ..." notes are saved to umem:
-  // and injected into EVERY future conversation (memContext), not just
-  // this one. This is the user-profile memory Ajju asked for.
-  try {
-    const um = JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null") || {};
-    let umDirty = false;
-    const nameM = cleanText.match(/(?:naa peru|my name is)\s+([A-Za-z][A-Za-z .]{1,30})/i);
-    if (nameM) { const nm = nameM[1].trim().split(/\s+/).slice(0, 2).join(" "); if (nm && nm !== um.name) { um.name = nm; umDirty = true; } }
-    if (/(eppudu|always|prathi\s*sari|every\s*time)/i.test(cleanText)) {
-      const vM = cleanText.match(/(female|male|aada|maga)\s*(voice|sound)?/i);
-      if (vM && /(voice|sound)/i.test(cleanText)) { const g = /female|aada/i.test(vM[1]) ? "female" : "male"; if (um.voice !== g) { um.voice = g; umDirty = true; } }
-      const lM = cleanText.match(/(telugu|hindi|english)/i);
-      if (lM) { const lg = lM[1][0].toUpperCase() + lM[1].slice(1).toLowerCase(); if (um.lang !== lg) { um.lang = lg; umDirty = true; } }
-    }
-    const remM = cleanText.match(/(?:gu(?:rthu|ethu)\s*pet+uko|remember(?:\s+this)?)\s*[:\-]?\s*(.{4,140})/i); // v127: spelling variants (guethu) still save the note
-    if (remM) { um.notes = [...(um.notes || []), remM[1].trim()].slice(-10); umDirty = true; }
-    if (umDirty) await env.KV.put(`umem:${u.n}`, JSON.stringify(um), { expirationTtl: 86400 * 180 });
-  } catch {}
+  await recordDurableFacts(env, u.n, cleanText).catch(() => false);
   // R40: resume a create that waited for short/long (asked once, now answered).
   let resumeBrief = null;
   let pendParked = false, parkedTopic = ""; // v93: a pending intent yielding this turn
@@ -549,7 +532,7 @@ async function appTalk(env, u, text, lang, voiceId) {
       if (!tk.ok) a2 = tokMsg(lang, tk);
       else {
         const sc = await startCreate(env, u.n, brief, cleanText).catch(() => null);
-        if (sc) { await recordSpend(env, sc.job, u.n, tk, cost); await env.KV.put(`appjob:${u.n}`, JSON.stringify({ at: Date.now(), brief: brief.slice(0, 200), job: sc.job, num: sc.num, spec: { ...(await ledgerSpec(env, u.n)), ...parseJobSpec(brief) } }), { expirationTtl: 86400 * 2 }); a2 = lang === "en" ? `I remember your topic — ${contTopic}. The earlier job had stopped, so I've restarted the same topic now. I'll send it here when it's ready.` : `Nee topic gurthu undhi — ${contTopic}. Patha job aagipoyindhi, adhe topic ippudu malli start chesa. Ready ayyaka ikkade pampistha.`; }
+        if (sc) { await recordSpend(env, sc.job, u.n, tk, cost); await env.KV.put(`appjob:${u.n}`, JSON.stringify({ at: Date.now(), brief: brief.slice(0, 200), job: sc.job, num: sc.num, spec: { ...(await ledgerSpec(env, u.n, h)), ...parseJobSpec(brief) } }), { expirationTtl: 86400 * 2 }); a2 = lang === "en" ? `I remember your topic — ${contTopic}. The earlier job had stopped, so I've restarted the same topic now. I'll send it here when it's ready.` : `Nee topic gurthu undhi — ${contTopic}. Patha job aagipoyindhi, adhe topic ippudu malli start chesa. Ready ayyaka ikkade pampistha.`; }
         else { await tokRefund(env, u.n, tk, cost); a2 = lang === "en" ? `I remember your topic — ${contTopic} — but the video machine didn't start just now. Your tokens were returned; say "finish cheyu" again in a few minutes.` : `Nee topic gurthu undhi — ${contTopic} — kaani video machine ippudu start avvaledu. Tokens venakki ichesa; konchem sepu tarvatha "finish cheyu" ani malli cheppu.`; }
       }
       h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
@@ -581,7 +564,7 @@ async function appTalk(env, u, text, lang, voiceId) {
   if (activeJob && !newOrder && isJobCorrection(cleanText)) {
     const spec = await applyJobCorrection(env, u.n, activeJob, cleanText);
     const sum = specSummary(spec, lang);
-    const a2 = lang === "en" ? `Noted for this running video — ${sum || "your change"} is recorded on the job. The video is still being made; I'll send it here when it's ready.` : `Note chesa — ee running video ki ${sum || "nee change"} job lo record chesa. Video inka tayaru avuthondi; ready ayyaka ikkade pampistha.`;
+    let a2 = lang === "en" ? `Noted for this running video — ${sum || "your change"} is recorded on the job. The video is still being made; I'll send it here when it's ready.` : `Note chesa — ee running video ki ${sum || "nee change"} job lo record chesa. Video inka tayaru avuthondi; ready ayyaka ikkade pampistha.`; if (longPlan) a2 += "\n" + checklistEvidenceText(longPlan, specEvidenceText(spec), lang, true);
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
@@ -591,7 +574,7 @@ async function appTalk(env, u, text, lang, voiceId) {
   // line, never queued as a "next video".
   if (activeJob && !newOrder && isAmendment(cleanText)) {
     await addAmendment(env, activeJob.job, cleanText);
-    const a2 = amendReplyLine(lang, cleanText);
+    let a2 = amendReplyLine(lang, cleanText); if (longPlan) a2 += "\n" + checklistEvidenceText(longPlan, "", lang, true);
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
@@ -600,7 +583,7 @@ async function appTalk(env, u, text, lang, voiceId) {
     // ledgered by remember() and applied to the next job's spec.
     const spec = parseJobSpec(cleanText);
     const sum = specSummary(spec, lang);
-    const a2 = lang === "en" ? `Noted${sum ? `: ${sum}` : ""} — I'll use this for your next video.` : `Note chesa${sum ? `: ${sum}` : ""} — next video ki idhe vaadatha.`;
+    let a2 = lang === "en" ? `Noted${sum ? `: ${sum}` : ""} — I'll use this for your next video.` : `Note chesa${sum ? `: ${sum}` : ""} — next video ki idhe vaadatha.`; if (longPlan) a2 += "\n" + checklistEvidenceText(longPlan, specEvidenceText(spec), lang, true);
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
@@ -635,7 +618,7 @@ async function appTalk(env, u, text, lang, voiceId) {
     !!mathAnswer(cleanText));
   if (resumeBrief) { ans = lang === "en" ? "Starting your video now." : "Nee video start chesthunna."; mm = [null, resumeBrief]; }
   else {
-    const brainMsgs = [{ role: "system", content: appSys(u.owner, lang) }, ...(await memContext(env, u.n))];
+    const brainMsgs = [{ role: "system", content: appSys(u.owner, lang) }, ...(await memContext(env, u.n, cleanText))]; if (longPlan) brainMsgs.push(checklistContext(longPlan));
     if (pendParked) brainMsgs.push({ role: "system", content: "PARKED VIDEO QUESTION (v93): earlier you asked the user a short/long question for a video and they have NOT answered it — that question is parked, not cancelled, and will resume when they answer it. Their NEW message is unrelated to it. Answer the NEW message itself, normally and briefly: a greeting gets a greeting, a math question gets the number, small talk gets small talk. Do NOT mention the video, do NOT ask short/long again, do NOT start or offer a video in this reply." });
     else if (chitChat) brainMsgs.push({ role: "system", content: "CHAT MESSAGE (v93): the user is greeting you, making small talk, or asking a quick question — no video has been mentioned in this conversation. Answer THIS message itself, briefly and warmly, in the user's language style (work out math exactly and give the number). Do NOT mention videos, do NOT offer to make one, do NOT say you are ready to create — just chat normally." });
     brainMsgs.push(...h);
@@ -696,7 +679,7 @@ async function appTalk(env, u, text, lang, voiceId) {
   // another video renders (each job is tracked by its own id and both
   // deliver here). Julie never defers a job to "the next video" and
   // never asks the user to recite a phrase to get work done.
-  let premium_required = false;
+  let premium_required = false; let startedEvidence = "";
   let tk = null, cost = 0;
   if (go) { cost = videoCost(lengthMins(cleanText, mm && mm[1])); tk = await tokSpend(env, u.n, cost); if (!tk.ok) { ans = tokMsg(lang, tk); go = false; } }
   if (go) {
@@ -718,7 +701,7 @@ async function appTalk(env, u, text, lang, voiceId) {
     // v119: standing instructions/corrections from the FULL chat
     // history apply to every new job — an early correction is
     // honored even many messages later. Explicit brief details win.
-    { const ls = await ledgerSpec(env, u.n); const bs = parseJobSpec(brief); if (ls.voiceLang && !bs.voiceLang) brief += ` Voice language: ${ls.voiceLang}.`; if (ls.voiceTool && !bs.voiceTool) brief += ` Voice tool: ${ls.voiceTool}.`; if (ls.textLang && !bs.textLang) brief += ` On-screen text language: ${ls.textLang}.`; if (ls.voiceGender && !bs.voiceGender) brief += ` Voice-over gender: ${ls.voiceGender}.`; }
+    const ledSpec = await ledgerSpec(env, u.n, h); brief = applyLedgerSpecToBrief(brief, ledSpec); if (longPlan) brief += " User checklist (every item must be honored): " + longPlan.items.join(" | ");
     const bpRaw = await env.KV.get(`bp:${u.n}`);
     if (bpRaw) { try { brief += " Style blueprint: " + blueprintLine(JSON.parse(bpRaw)) + "."; await env.KV.delete(`bp:${u.n}`); } catch {} }
     // v77: a store failure inside the start (e.g. the History write)
@@ -726,7 +709,7 @@ async function appTalk(env, u, text, lang, voiceId) {
     // the spend lands in the same refund branch as a dispatch fail
     // and is never stranded unrecorded.
     sc = await startCreate(env, u.n, brief, cleanText).catch(() => null); started = !!sc;
-    if (started) { await vidCount(env, u.n); await recordSpend(env, sc.job, u.n, tk, cost); await env.KV.put(`appjob:${u.n}`, JSON.stringify({ at: Date.now(), brief: brief.slice(0, 200), job: sc.job, num: sc.num, spec: { ...(await ledgerSpec(env, u.n)), ...parseJobSpec(brief) } }), { expirationTtl: 86400 * 2 }); }
+    if (started) { startedEvidence = brief + " " + specEvidenceText({ ...ledSpec, ...parseJobSpec(brief) }); await vidCount(env, u.n); await recordSpend(env, sc.job, u.n, tk, cost); await env.KV.put(`appjob:${u.n}`, JSON.stringify({ at: Date.now(), brief: brief.slice(0, 200), job: sc.job, num: sc.num, spec: { ...ledSpec, ...parseJobSpec(brief) } }), { expirationTtl: 86400 * 2 }); }
     // v37 (fix F): the "started" reply is only true once the job is queued.
     // A failed dispatch replaces it with an honest failure + token refund.
     else { await tokRefund(env, u.n, tk, cost); ans = lang === "en" ? "The video machine didn't start — try again in a few minutes. Your tokens were returned." : "Video machine start avvaledu — konchem sepu tarvatha malli try cheyyi. Nee tokens venakki ichesa."; }
@@ -749,6 +732,7 @@ async function appTalk(env, u, text, lang, voiceId) {
   // text itself.
   if (!started) ans = truthOutputGuard(ans, cleanText || text, lang);
   { const prevA = [...h].reverse().find(m => m.role === "assistant"); if (ans && prevA && String(prevA.content || "") === ans) ans = antiRepeatLine(cleanText, lang); } // v51 (F3): never a verbatim repeat of the previous reply
+  if (longPlan) ans = await checklistGate(env, u, longPlan, ans, lang, startedEvidence);
   // v91: proactive limit warning — appended to the reply itself (rides
   // the chat path into the live response AND history), once per week,
   // BEFORE the user hits the wall. Skipped when this very reply is the
@@ -1056,7 +1040,7 @@ async function appApi(req, env, url, ctx) {
       if (field === "voice" && !["female", "male"].includes(text.toLowerCase())) return appJson(req, { ok: false, error: "voice" }, 400);
       const um = JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null") || {};
       um[field] = field === "voice" ? text.toLowerCase() : text.slice(0, 60);
-      await env.KV.put(`umem:${u.n}`, JSON.stringify(um), { expirationTtl: 86400 * 180 });
+      await env.KV.put(`umem:${u.n}`, JSON.stringify(um));
       return appJson(req, { ok: true });
     }
     if (kind === "note") {
@@ -1064,14 +1048,14 @@ async function appApi(req, env, url, ctx) {
       const notes = um.notes || [];
       if (!(idx >= 0 && idx < notes.length)) return appJson(req, { ok: false, error: "idx" }, 400);
       notes[idx] = text.slice(0, 300); um.notes = notes;
-      await env.KV.put(`umem:${u.n}`, JSON.stringify(um), { expirationTtl: 86400 * 180 });
+      await env.KV.put(`umem:${u.n}`, JSON.stringify(um));
       return appJson(req, { ok: true });
     }
     if (kind === "summary") {
       const hm = JSON.parse((await env.KV.get(`hmem:${u.n}`)) || "[]");
       if (!(idx >= 0 && idx < hm.length)) return appJson(req, { ok: false, error: "idx" }, 400);
       hm[idx] = text.slice(0, 700);
-      await env.KV.put(`hmem:${u.n}`, JSON.stringify(hm), { expirationTtl: 86400 * 90 });
+      await env.KV.put(`hmem:${u.n}`, JSON.stringify(hm));
       return appJson(req, { ok: true });
     }
     return appJson(req, { ok: false, error: "kind" }, 400);
@@ -1083,7 +1067,7 @@ async function appApi(req, env, url, ctx) {
       if (!["name", "voice", "lang"].includes(field)) return appJson(req, { ok: false, error: "field" }, 400);
       const um = JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null") || {};
       delete um[field];
-      await env.KV.put(`umem:${u.n}`, JSON.stringify(um), { expirationTtl: 86400 * 180 });
+      await env.KV.put(`umem:${u.n}`, JSON.stringify(um));
       return appJson(req, { ok: true });
     }
     if (kind === "note") {
@@ -1091,14 +1075,14 @@ async function appApi(req, env, url, ctx) {
       const notes = um.notes || [];
       if (!(idx >= 0 && idx < notes.length)) return appJson(req, { ok: false, error: "idx" }, 400);
       notes.splice(idx, 1); um.notes = notes;
-      await env.KV.put(`umem:${u.n}`, JSON.stringify(um), { expirationTtl: 86400 * 180 });
+      await env.KV.put(`umem:${u.n}`, JSON.stringify(um));
       return appJson(req, { ok: true });
     }
     if (kind === "summary") {
       const hm = JSON.parse((await env.KV.get(`hmem:${u.n}`)) || "[]");
       if (!(idx >= 0 && idx < hm.length)) return appJson(req, { ok: false, error: "idx" }, 400);
       hm.splice(idx, 1);
-      await env.KV.put(`hmem:${u.n}`, JSON.stringify(hm), { expirationTtl: 86400 * 90 });
+      await env.KV.put(`hmem:${u.n}`, JSON.stringify(hm));
       return appJson(req, { ok: true });
     }
     return appJson(req, { ok: false, error: "kind" }, 400);
@@ -2840,36 +2824,158 @@ function imageGenFailLine(lang) {
 // from the full history — never only inside an LLM summary that
 // could drop it. The latest correction wins per spec field; the
 // ledger feeds job creation, running-job corrections and the brain.
+function memTokens(text) {
+  const stop = new Set(["the","and","for","with","that","this","from","cheyu","cheyyi","chey","please","kuda","inka","anni","undali","kavali","lo","ki","ga","naa","nee","nenu","nuvvu","meeru","avuthundi","ayindhi","cheppu","tell","make","create","video","videos"]);
+  return String(text || "").toLowerCase().replace(/[^a-z0-9\u0c00-\u0c7f]+/g, " ").split(/\s+/).filter(w => w.length > 2 && !stop.has(w));
+}
+async function recordDurableFacts(env, n, text) {
+  const t = String(text || "");
+  const nameM = t.match(/(?:naa peru|my name is)\s+([A-Za-z][A-Za-z .]{1,30})/i);
+  const always = /(eppudu|always|prathi\s*sari|every\s*time)/i.test(t);
+  const remM = t.match(/(?:gu(?:rthu|ethu)\s*pet+uko|remember(?:\s+this)?)\s*[:\-]?\s*(.{4,240})/i);
+  const replyM = t.match(/(?:reply|answer|respond|matladu|cheppu)[^.]{0,50}?\b(english|telugu|hindi)\b/i) || t.match(/\b(english|telugu|hindi)\b[^.]{0,40}?\b(?:reply|answer|lo\s+cheppu|lo\s+matladu)\b/i);
+  if (!nameM && !always && !remM && !replyM) return false;
+  try {
+    const um = JSON.parse((await env.KV.get(`umem:${n}`)) || "null") || {};
+    let dirty = false;
+    if (nameM) { const nm = nameM[1].trim().split(/\s+/).slice(0, 2).join(" "); if (nm && nm !== um.name) { um.name = nm; dirty = true; } }
+    if (always) {
+      const vM = t.match(/(female|male|aada|maga)\s*(voice|sound)?/i);
+      if (vM && /(voice|sound)/i.test(t)) { const g = /female|aada/i.test(vM[1]) ? "female" : "male"; if (um.voice !== g) { um.voice = g; dirty = true; } }
+      const lM = t.match(/(telugu|hindi|english)/i);
+      if (lM) { const lg = lM[1][0].toUpperCase() + lM[1].slice(1).toLowerCase(); if (um.lang !== lg) { um.lang = lg; dirty = true; } }
+    }
+    if (replyM) { const lg = replyM[1][0].toUpperCase() + replyM[1].slice(1).toLowerCase(); if (um.replyLang !== lg) { um.replyLang = lg; dirty = true; } }
+    if (remM) { const note = remM[1].trim(); um.notes = [...(um.notes || []), note]; dirty = true; }
+    if (dirty) await env.KV.put(`umem:${n}`, JSON.stringify(um));
+    return dirty;
+  } catch { return false; }
+}
 async function instrLedger(env, n) { try { return JSON.parse((await env.KV.get(`instr:${n}`)) || "[]"); } catch { return []; } }
+function splitInstructionClauses(text) {
+  const pieces = [];
+  for (const line of String(text || "").replace(/\r/g, "").split(/\n+/)) {
+    const listed = /^\s*(\d+[.)]|[-*•])\s+/.test(line);
+    const clean = line.replace(/^\s*(\d+[.)]|[-*•])\s+/, "").trim();
+    if (!clean) continue;
+    for (const part of clean.split(/(?<=[.!?])\s+|;\s*/)) {
+      const t = String(part || "").trim();
+      if (!t) continue;
+      if (t.length <= 1200) pieces.push({ t, listed });
+      else {
+        let cur = "";
+        for (const w of t.split(/\s+/)) { if ((cur + " " + w).trim().length > 900 && cur) { pieces.push({ t: cur.trim(), listed }); cur = w; } else cur = (cur + " " + w).trim(); }
+        if (cur) pieces.push({ t: cur.trim(), listed });
+      }
+    }
+  }
+  return pieces;
+}
 function instructionLike(text) {
   const x = String(text || "");
   if (!x.trim()) return false;
   if (isJobCorrection(x) || isAmendment(x)) return true;
   if (Object.keys(parseJobSpec(x)).length) return true;
-  return /(eppudu|always|prathi|marchaku|vaddu|mathrame|only)/i.test(x) && /(voice|text|words|language|telugu|english|hindi|caption|style|music|sfx)/i.test(x);
+  return /(cheyu|cheyyi|chey|marchu|change|use|add|include|remove|teesi|aapu|keep|pettu|ivvu|undali|kavali|vaddu|only|mathrame|eppudu|always|prathi|remember|gurthu|must|should|never|do not|don't|please|cheppu|explain|answer|reply)/i.test(x);
+}
+function checklistItemsFromText(text) {
+  const seen = new Set(), items = [];
+  for (const c of splitInstructionClauses(text)) {
+    const question = /\?/.test(c.t) || /^(enti|em|ela|enduku|eppudu|ekkada|evaru|what|how|why|when|where|who)\b/i.test(c.t);
+    if (!c.listed && !instructionLike(c.t) && !question) continue;
+    const key = c.t.toLowerCase().replace(/\s+/g, " ");
+    if (seen.has(key)) continue;
+    seen.add(key); items.push(c.t);
+    if (items.length >= 60) break;
+  }
+  return items;
+}
+function buildLongPlan(text) {
+  const items = checklistItemsFromText(text);
+  if (String(text || "").length < 700 && items.length < 4) return null;
+  if (!items.length) return null;
+  let parts = 1, cur = 0;
+  for (const c of splitInstructionClauses(text)) { cur += c.t.length + 1; if (cur > 900) { parts++; cur = c.t.length; } }
+  return { items, parts, text: String(text || "") };
+}
+function checklistContext(plan) {
+  return { role: "system", content: "LONG MESSAGE CHECKLIST (read in " + plan.parts + " parts; merged checklist below). Address EVERY item in your reply/action. Do not claim Done unless every item is covered:\n" + plan.items.map((t, i) => `${i + 1}. ${t}`).join("\n") };
+}
+function checklistCoverage(plan, evidence) {
+  const ev = String(evidence || "").toLowerCase();
+  const evToks = new Set(memTokens(ev));
+  return (plan.items || []).map(t => {
+    const terms = [...new Set(memTokens(t))];
+    if (!terms.length) return { t, covered: ev.includes(String(t).toLowerCase().slice(0, 40)) };
+    const hit = terms.filter(w => evToks.has(w) || ev.includes(w)).length;
+    return { t, covered: hit >= Math.max(1, Math.ceil(terms.length * 0.5)) };
+  });
+}
+function checklistEvidenceText(plan, evidence, lang, recordedAll = false) {
+  const rows = checklistCoverage(plan, evidence).map((r, i) => {
+    const ok = recordedAll || r.covered;
+    const label = recordedAll ? (lang === "en" ? "recorded" : "record chesa") : ok ? (lang === "en" ? "covered" : "cover ayyindhi") : (lang === "en" ? "not covered yet" : "inka cover avvaledu");
+    return `${ok ? "✓" : "⏳"} ${i + 1}. ${r.t} — ${label}`;
+  });
+  return (lang === "en" ? "Checklist:\n" : "Checklist:\n") + rows.join("\n");
+}
+async function checklistGate(env, u, plan, ans, lang, evidence = "") {
+  let out = String(ans || "");
+  let cov = checklistCoverage(plan, out + "\n" + evidence);
+  const missing = cov.filter(r => !r.covered).map(r => r.t);
+  if (missing.length) {
+    try {
+      const repair = await userBrain(env, u, [{ role: "system", content: "Answer ONLY the missing checklist items below, briefly and concretely, in the user's language style. Cover every missing item; do not repeat covered items." }, { role: "user", content: "Missing checklist items:\n" + missing.map((t, i) => `${i + 1}. ${t}`).join("\n") + "\n\nOriginal long message:\n" + plan.text.slice(0, 6000) }], lang);
+      const clean = String(repair || "").replace(/\[\[[^\]]*\]\]/g, "").trim();
+      if (clean) out = (out ? out + "\n" : "") + clean;
+    } catch {}
+    cov = checklistCoverage(plan, out + "\n" + evidence);
+  }
+  return out + "\n\n" + checklistEvidenceText(plan, out + "\n" + evidence, lang);
 }
 async function recordInstructions(env, n, h) {
   try {
-    const led = await instrLedger(env, n);
-    const seen = new Set(led.map(e => e.t));
-    let changed = false;
+    const candidates = [];
     for (const m of (h || [])) {
       if (!m || m.role !== "user") continue;
-      const text = String(m.content || "").replace(/\s+/g, " ").trim().slice(0, 300);
-      if (!text || seen.has(text) || !instructionLike(text)) continue;
-      led.push({ t: text, spec: parseJobSpec(text), at: Date.now() }); seen.add(text); changed = true;
+      for (const c of splitInstructionClauses(m.content || "")) {
+        if (!instructionLike(c.t)) continue;
+        candidates.push({ t: c.t, spec: parseJobSpec(c.t), at: Date.now() });
+      }
     }
-    if (changed) await env.KV.put(`instr:${n}`, JSON.stringify(led.slice(-300)), { expirationTtl: 86400 * 180 });
+    if (!candidates.length) return;
+    const led = await instrLedger(env, n);
+    const seen = new Set(led.map(e => String(e.t || "").toLowerCase().replace(/\s+/g, " ")));
+    let changed = false;
+    for (const c of candidates) {
+      const key = c.t.toLowerCase().replace(/\s+/g, " ");
+      if (seen.has(key)) continue;
+      led.push(c); seen.add(key); changed = true;
+    }
+    if (changed) await env.KV.put(`instr:${n}`, JSON.stringify(led));
   } catch {}
 }
-async function ledgerSpec(env, n) {
+function ledgerSpecFrom(led, h) {
   const out = {};
-  for (const e of await instrLedger(env, n)) Object.assign(out, e.spec || {});
-  // The stored history itself is scanned too (chronological, latest
-  // wins), so a correction is honored even before the next remember()
-  // ledgers it — full history, never just the last message.
-  try { const h = JSON.parse((await env.KV.get(`h:${n}`)) || "[]"); for (const m of h) { if (m && m.role === "user" && instructionLike(m.content)) Object.assign(out, parseJobSpec(m.content)); } } catch {}
+  for (const e of (led || [])) Object.assign(out, (e && e.spec) || {});
+  for (const m of (h || [])) {
+    if (!m || m.role !== "user") continue;
+    for (const c of splitInstructionClauses(m.content || "")) if (instructionLike(c.t)) Object.assign(out, parseJobSpec(c.t));
+  }
   return out;
+}
+async function ledgerSpec(env, n, hIn = null) {
+  const led = await instrLedger(env, n);
+  let h = hIn;
+  if (!h) { try { h = JSON.parse((await env.KV.get(`h:${n}`)) || "[]"); } catch { h = []; } }
+  return ledgerSpecFrom(led, h);
+}
+function specEvidenceText(spec) { return Object.entries(spec || {}).map(([k, v]) => `${k}=${v}`).join(", "); }
+function applyLedgerSpecToBrief(brief, ls) {
+  const bs = parseJobSpec(brief || "");
+  const lines = [];
+  for (const [k, v] of Object.entries(ls || {})) if (v && !bs[k]) lines.push(`Standing instruction ${k}: ${v}.`);
+  return lines.length ? String(brief || "") + " " + lines.join(" ") : String(brief || "");
 }
 function editHintRoute(text) {
   const t = String(text || "");
@@ -2949,13 +3055,35 @@ function parseJobSpec(text, base = {}) {
   else if (/male|maga/i.test(t) && /voice|sound/i.test(t)) parsed.voiceGender = "male";
   const tm = t.match(/(?:words?|text|captions?|subtitles?|chupinchadam|chupistham|screen)[^.]{0,60}?\b(telguu|telugu|hindi|english)\b/i) || t.match(/\b(telguu|telugu|hindi|english)\b[^.]{0,40}?\b(?:words?|text|captions?|subtitles?|chupinchadam|chupistham)\b/i);
   if (tm) parsed.textLang = specLangName(tm[1]);
-  if (!parsed.voiceLang && !parsed.textLang) { const m = t.match(/\b(telguu|telugu|hindi|english)\b/i); if (m) parsed.voiceLang = specLangName(m[1]); }
+  const colorMap = { pasupu: "yellow", telupu: "white", erupu: "red", aakupacha: "green", neelam: "blue", nallapu: "black" };
+  const cm = t.match(/(?:captions?|subtitles?|words?|text)[^.]{0,50}?\b(yellow|white|red|green|blue|black|orange|pink|pasupu|telupu|erupu|aakupacha|neelam|nallapu)\b/i) || t.match(/\b(yellow|white|red|green|blue|black|orange|pink|pasupu|telupu|erupu|aakupacha|neelam|nallapu)\b[^.]{0,40}?\b(?:captions?|subtitles?|words?|text)\b/i);
+  if (cm) parsed.captionColor = colorMap[cm[1].toLowerCase()] || cm[1].toLowerCase();
+  const pm = t.match(/(?:captions?|subtitles?|words?|text)[^.]{0,50}?\b(top|bottom|center|middle|kinda|paina|madhyalo)\b/i) || t.match(/\b(top|bottom|center|middle|kinda|paina|madhyalo)\b[^.]{0,40}?\b(?:captions?|subtitles?|words?|text)\b/i);
+  if (pm) parsed.captionPosition = { kinda: "bottom", paina: "top", madhyalo: "center", middle: "center" }[pm[1].toLowerCase()] || pm[1].toLowerCase();
+  if (/(music|bgm)/i.test(t)) parsed.music = /(vaddu|off|no music|music vaddu)/i.test(t) ? "off" : /(calm|peaceful|slow|soft)/i.test(t) ? "calm" : /(energetic|fast|upbeat)/i.test(t) ? "energetic" : "on";
+  if (/(sfx|sound\s*effects?)/i.test(t)) parsed.sfx = /(vaddu|off|no sfx|no sound effects)/i.test(t) ? "off" : "on";
+  if (/9\s*:\s*16/.test(t)) parsed.format = "9:16";
+  else if (/16\s*:\s*9/.test(t)) parsed.format = "16:9";
+  if (/(topic\s*marchaku|topic\s*change\s*cheyaku|same\s+topic)/i.test(t)) parsed.topicLocked = "yes";
+  if (/(topic\s*adagaku|malli\s*topic\s*adagaku|do not ask.*topic|don't ask.*topic)/i.test(t)) parsed.noTopicAsk = "yes";
+  const rm = t.match(/(?:reply|answer|respond)[^.]{0,50}?\b(telguu|telugu|hindi|english)\b/i);
+  if (rm) parsed.replyLang = specLangName(rm[1]);
+  if (!parsed.voiceLang && !parsed.textLang && !parsed.replyLang) { const m = t.match(/\b(telguu|telugu|hindi|english)\b/i); if (m) parsed.voiceLang = specLangName(m[1]); }
   return { ...(base || {}), ...parsed };
 }
 function specSummary(spec, lang) {
   const s = spec || {}; const parts = [];
   if (s.voiceLang) parts.push(`voice-over ${s.voiceLang}${s.voiceTool ? ` (${s.voiceTool} tool)` : ""}`);
   if (s.textLang) parts.push(lang === "en" ? `on-screen words ${s.textLang}` : `screen words ${s.textLang}`);
+  if (s.voiceGender) parts.push(`${s.voiceGender} voice`);
+  if (s.captionColor) parts.push(`captions ${s.captionColor}`);
+  if (s.captionPosition) parts.push(`captions ${s.captionPosition}`);
+  if (s.music) parts.push(`music ${s.music}`);
+  if (s.sfx) parts.push(`SFX ${s.sfx}`);
+  if (s.format) parts.push(`format ${s.format}`);
+  if (s.topicLocked) parts.push("same topic");
+  if (s.noTopicAsk) parts.push("topic malli adaganu");
+  if (s.replyLang) parts.push(`reply ${s.replyLang}`);
   return parts.join(", ");
 }
 function topicFromBrief(brief) {
@@ -2999,11 +3127,11 @@ async function applyJobCorrection(env, n, activeJob, text) {
   const job = activeJob.job;
   const spec = parseJobSpec(text, activeJob.spec || {});
   await addAmendment(env, job, text).catch(() => null);
-  const corr = { text: String(text || "").replace(/\s+/g, " ").trim().slice(0, 300), at: Date.now() };
+  const corr = { text: String(text || "").trim().slice(0, 4000), items: checklistItemsFromText(text), at: Date.now() };
   const aj = activeJob.appjob || { job, at: activeJob.at || Date.now(), brief: (activeJob.hist && activeJob.hist.topic) || "", num: activeJob.hist && activeJob.hist.n };
   aj.spec = spec; aj.corrections = [...(aj.corrections || []), corr].slice(-10); aj.upd = Date.now();
   await env.KV.put(`appjob:${n}`, JSON.stringify(aj), { expirationTtl: 86400 * 2 }).catch(() => {});
-  if (activeJob.hist) { const h2 = { ...activeJob.hist, spec, corrections: [...(activeJob.hist.corrections || []), corr].slice(-10), upd: Date.now() }; await histPut(env, n, h2).catch(() => {}); }
+  if (activeJob.hist) { const h2 = { ...activeJob.hist, spec, corrections: [...(activeJob.hist.corrections || []), corr].slice(-20), upd: Date.now() }; await histPut(env, n, h2).catch(() => {}); }
   if (activeJob.jr) { const j2 = { ...activeJob.jr, spec, voiceLang: spec.voiceLang || activeJob.jr.voiceLang || "", textLang: spec.textLang || activeJob.jr.textLang || "", voiceTool: spec.voiceTool || activeJob.jr.voiceTool || "" }; await env.KV.put(`job:${job}`, JSON.stringify(j2), { expirationTtl: 86400 }).catch(() => {}); }
   if (/(eppudu|always|prathi\s*sari|every\s*time|next\s+videos?)/i.test(text)) await env.KV.put(`nextpref:${n}`, JSON.stringify({ gender: spec.voiceGender || "", langName: spec.voiceLang || "", at: Date.now() }), { expirationTtl: 86400 }).catch(() => {});
   return spec;
@@ -3094,6 +3222,7 @@ async function prevVideoReply(env, u, lang) {
 // "this one", "adhe video") with NO new topic in it.
 function isNewTopicOrder(text) {
   const t = String(text || "").toLowerCase();
+  if (/(topic\s*(marchaku|change\s*cheyaku|adagaku)|same\s+topic)/.test(t)) return false; // "topic marchaku" keeps the running topic — never a new order
   if (/\btopic\b\s*[:\-]?\s*[a-z0-9]/.test(t)) return true; // "topic loneliness", "topic: space"
   // styles15 fix: "Create a new 60 second ... video in X style about Y"
   // is a NEW topic order even while another job renders — without this it
@@ -4612,6 +4741,7 @@ function isAgentTaskOrder(text) {
   const t = String(text || "").trim();
   if (t.length < 14) return false;
   if (isCreateOrder(t) || isNoVideoEditOrder(t) || isSetupQuestion(t) || isDeployOrder(t) || isBrowseOrder(t) || isHowQuestion(t)) return false;
+  if (isJobCorrection(t) || isAmendment(t) || /(voice\s*-?\s*over|screen\s+words|captions?|subtitles?|sound\s*effects?|background\s+music)/i.test(t)) return false; // running-video corrections keep the correction path, never an agent job
   if (isStopIntent(t) || askOnlyQ(t) || mathAnswer(t)) return false;
   if (/^\s*(hi+|hello|hey|helo|hai|namaste|hii+)\b/i.test(t)) return false;
   // the video / setup worlds keep their own flows — never an agent job
