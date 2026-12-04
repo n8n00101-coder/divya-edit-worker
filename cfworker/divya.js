@@ -6075,15 +6075,23 @@ async function tokBalance(env, n) {
   const pool = await tokNum(env, `tokp:${n}`);
   const planLeft = await tokNum(env, `tokplan:${n}:${istMonth()}`);
   const unlimited = appAllowed(env, n).ok;
-  return { week: TOK.WEEKLY_FREE, weekLeft, weekSpent: spent, weekEnds: istWeekEnd(), pool, planLeft, unlimited, videosWeek: Math.floor(weekLeft / TOK.PER_MIN) };
+  // v129: two Muse-style balances — weekly (resets weekly) and
+  // permanent (never expires; earned/purchased tokens land here).
+  // Storage unchanged (honest migration): weekly = tokw week spend,
+  // permanent = the existing tokp pool at its real value (0 if none).
+  return { week: TOK.WEEKLY_FREE, weekLeft, weekSpent: spent, weekEnds: istWeekEnd(), pool, permanent: pool, weekly: { left: weekLeft, total: TOK.WEEKLY_FREE, spent, ends: istWeekEnd() }, planLeft, unlimited, videosWeek: Math.floor(weekLeft / TOK.PER_MIN) };
 }
+// v129: credit permanent tokens (referral rewards already land here;
+// a real provider checkout webhook must call this — no provider
+// configured means no credits are ever issued).
+async function tokCreditPermanent(env, n, amt) { const a = Math.max(0, Math.floor(+amt || 0)); if (!a) return false; await env.KV.put(`tokp:${n}`, String((await tokNum(env, `tokp:${n}`)) + a)); return true; }
 async function tokSpend(env, n, cost) {
   if (appAllowed(env, n).ok) return { ok: true, via: "unlimited" };
   try {
     const bal = await tokBalance(env, n);
-    if (bal.weekLeft >= cost) { await env.KV.put(`tokw:${n}:${istWeek()}`, String(bal.weekSpent + cost), { expirationTtl: 86400 * 8 }); return { ok: true, via: "weekly", left: bal.weekLeft - cost }; }
-    if (bal.pool >= cost) { await env.KV.put(`tokp:${n}`, String(bal.pool - cost)); return { ok: true, via: "pool", left: bal.pool - cost }; }
-    if (bal.planLeft >= cost) { await env.KV.put(`tokplan:${n}:${istMonth()}`, String(bal.planLeft - cost), { expirationTtl: 86400 * 40 }); return { ok: true, via: "plan", left: bal.planLeft - cost }; }
+    // v129: weekly tokens are ALWAYS spent first, then permanent
+    // (pool), then plan — even when a later bucket alone could cover
+    // the cost. The unified split below enforces that order.
     // v71: no single bucket covers the cost, but the COMBINED balance may.
     // (Live bug 2026-11-13: weekLeft 475K + pool 1M refused a 1.4M video
     // while the refusal message itself quoted the combined 1,475,000.)
