@@ -24,6 +24,11 @@ CRITICAL_RULES = {
     # Compliance beat-replan rules: a repeated widget or a
     # why/fidelity mismatch blocks delivery like any taste defect.
     "R1", "PART3-BUDGET", "PART3-WIDGET", "FIDELITY", "R2",
+    # Measured style traits (best-method 2026-12-04): a trait
+    # failure on the deterministic path blocks delivery.
+    "TRAIT-TITLE", "TRAIT-CAPTION", "TRAIT-CARD", "TRAIT-MOTION",
+    "TRAIT-CADENCE", "TRAIT-LOUDNESS", "TRAIT-TOPIC",
+    "TRAIT-ENDCARD", "TRAIT-FRAMES", "TRAIT-VARIETY",
 }
 
 

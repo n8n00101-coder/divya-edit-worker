@@ -1602,6 +1602,17 @@ async def create_job(j, wa, note):
                     if _tts_transient and _last_vd_rec:
                         _post_video_director(_last_vd_rec,
                                              _last_vd_checks)
+                    # Best-method 2026-12-04: failure evidence —
+                    # upload the workdir artifacts (compliance
+                    # report, project) before this attempt ends,
+                    # so a gate-blocked job is diagnosable from
+                    # records instead of vanishing (Dec 4: 404s).
+                    try:
+                        upload_artifacts(
+                            getattr(create, "LAST_WORKDIR", None))
+                    except Exception as _e_ev:
+                        print("failure evidence upload failed:",
+                              str(_e_ev)[:120])
                     # PROOF-FIX 5: the engine's duration gate fired —
                     # re-plan ONCE with a hard word budget in the
                     # brief; a second overrun fails the job honestly

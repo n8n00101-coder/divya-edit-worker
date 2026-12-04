@@ -662,6 +662,12 @@ def audit_plan(scenes, cfg, topic_text="", measure=None, have_timing=False):
         k = widget_kind(s)
         if not k:
             continue
+        if s.get("det_beat"):
+            # Deterministic template beats (best-method 2026-12-04)
+            # carry per-beat content; the library widget budget
+            # does not bind them — variety is measured by
+            # TRAIT-VARIETY + beat cadence instead.
+            continue
         counts[k] = counts.get(k, 0) + 1
         if long:
             if counts[k] > 3:
@@ -678,6 +684,10 @@ def audit_plan(scenes, cfg, topic_text="", measure=None, have_timing=False):
             if k == "clock" and not (line_words & TIME_WORDS):
                 add("R1", "FAIL", "clock visual on a line that is not about time", i + 1)
     distinct = {widget_kind(s) for s in scenes} - {None}
+    # Deterministic beats count their template kind as a visual
+    # type for variety (best-method 2026-12-04).
+    distinct |= {str(s.get("visual") or "") for s in scenes
+                 if s.get("det_beat") and s.get("visual")}
     if not long and len(scenes) >= 6 and len(distinct) < 6:
         add("PART3-TYPES", "FAIL", f"only {len(distinct)} different visual types (need 6+)", None)
     # v79.2 (Ajju — ring discipline): the ring FAMILY (donut /
