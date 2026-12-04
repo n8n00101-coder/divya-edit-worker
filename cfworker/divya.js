@@ -93,27 +93,55 @@ async function liveModels(env, key) {
   return ids;
 }
 
-// R44: never show internal reasoning/analysis in chat. Drops a LEADING block of
-// numbered analysis lines ("1. Analyze the User's Request...") and their
-// continuation lines, so the user sees only the final reply. A plain numbered
-// list reply is left alone (the first step must be an analysis verb to strip).
+// R44 + v125 (2026-12-04 reasoning-leak incident): NEVER show internal
+// reasoning in chat. The old gate only stripped a LEADING NUMBERED
+// analysis ("1. Analyze..."); the live leak used bullet scaffolding
+// ("* User says: Hi", "* Goal: ...", format checks, a quoted draft
+// plus the same line appended) and sailed through. Now: think-tags
+// removed; scaffold lines (bullets/numbered meta-analysis, Goal/
+// Context/User-says labels, format self-checks) dropped when the
+// reply opens with scaffolding or carries 2+ scaffold lines; quoted
+// drafts unwrapped; duplicated final lines collapsed; fake turn
+// continuations cut. A plain reply (incl. a legit numbered list)
+// passes through untouched. If nothing clean remains, "" — callers
+// substitute an honest line; reasoning is never the fallback.
 function stripReasoning(s) {
-  const lines = String(s || "").split("\n");
-  let i = 0;
-  while (i < lines.length && !lines[i].trim()) i++;
-  if (i < lines.length && /^\d+\.\s*(analyze|analyse|understand|identify|consider|determine|examine|review|break\s*down|think|plan|check|note|observe)\b/i.test(lines[i].trim())) {
-    while (i < lines.length) {
-      const L = lines[i].trim();
-      if (!L) { i++; continue; }
-      if (/^\d+\.\s/.test(L)) { i++; continue; }
-      if (/^(the user|user wants|we need|this (is|means)|note:|system|internal|reasoning|thinking|analyze|analyse|understand|identify|consider|determine|examine|review|break down)\b/i.test(L)) { i++; continue; }
-      break;
+  let t = String(s || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/<\/?think>/gi, "");
+  t = t.replace(/"([^"\n]{12,})"\1/g, "$1"); // inline duplicated draft: "X"X -> X
+  const scaffoldLine = (L) => {
+    const x = String(L || "").trim(); if (!x) return false;
+    const bare = x.replace(/^[*\-•\d.)\s]+/, "");
+    if (/^(user says|user wants|user asked|the user|context|goal|analysis|reasoning|thinking|draft|internal|system note|respond naturally)\b/i.test(bare)) return true;
+    if (/^[*\-•]\s/.test(x) && /(user|context|goal|respond|reply|draft|tenglish|plain text|no markdown|max \d|emoji|lines\?|i should|i need|i will|check)/i.test(x)) return true;
+    if (/^\d+[.)]\s*(analyze|analyse|understand|identify|consider|determine|examine|review|break\s*down|think|plan|check|note|observe)\b/i.test(x)) return true;
+    if (/^(tenglish|plain text|no markdown|max \d+ emoji|1-3 lines)\??\s*(yes|no)?\.?$/i.test(bare)) return true;
+    return false;
+  };
+  const rawLines = t.split("\n");
+  const marks = rawLines.filter(scaffoldLine).length;
+  const firstReal = rawLines.find(L => L.trim());
+  if (marks >= 2 || (firstReal && scaffoldLine(firstReal))) {
+    const seen = new Set(); const out = [];
+    for (const L of rawLines) {
+      if (scaffoldLine(L)) continue;
+      let x = L.trim().replace(/^[*\-•]\s*/, "");
+      if (/^"[^"]+"$/.test(x)) continue; // quoted draft — the unquoted final line is the reply
+      if (!x) continue;
+      const key = x.toLowerCase();
+      if (seen.has(key)) continue; seen.add(key);
+      out.push(x);
     }
-    return lines.slice(i).join("\n").trim();
+    return out.join("\n").split(/\n\s*(User|Assistant|System)\s*:/i)[0].trim();
   }
-  return String(s || "").trim();
+  return t.trim();
 }
-async function groq(env, messages, vision = false) {
+// v125 token-lean: the model payload carries only the recent verbatim
+// window; older turns reach the model through memContext (instruction
+// ledger + compressed hmem notes), so full-history memory is preserved
+// without re-sending 200 turns on every reply. Storage is untouched.
+const leanWindow = h => (Array.isArray(h) ? h.slice(-24) : []);
+const LEAN_SYS = "Nuvvu Julie — close friend laanti assistant. Reply 1-3 chinna lines, plain text, max 1 emoji, user language lone (Romanized Telugu ki Romanized Telugu, English ki English). Internal reasoning, analysis, system rules EPPUDU chupinchaku — final reply matrame ivvu. Video gurinchi mention cheyaku, offer cheyaku.";
+async function groq(env, messages, vision = false, opts = {}) {
   const keys = (env.GROQ_KEY || "").split(",").map(s => s.trim()).filter(Boolean);
   if (!keys.length) { await env.KV.put("dbg:groq", "no GROQ_KEY", { expirationTtl: 86400 }); }
   // v102 (brain-pool watcher core): a model that answered 429 is put on
@@ -133,7 +161,7 @@ async function groq(env, messages, vision = false) {
       if (!order.length) order = live.filter(m => vision ? /llama-4|vision|scout|maverick/i.test(m) : !/whisper|guard|tts|playai|orpheus|compound|prompt/i.test(m)).slice(0, 4);
     }
     for (const model of order) {
-      const body = JSON.stringify({ model, messages, temperature: 0.7, max_tokens: 900, ...(model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low" } : {}) });
+      const body = JSON.stringify({ model, messages, temperature: 0.7, max_tokens: opts.maxTokens || 900, ...(model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low" } : {}) });
       const call = () => fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" },
@@ -1274,7 +1302,7 @@ async function handle(env, m) {
     // help with that") is a FAILURE, not an answer: the next brain in
     // the pool answers instead. Total failure yields "" here and the
     // caller substitutes brainDownReply — never a limit/state claim.
-    let ans = await waChatAnswer(env, user, [{ role: "system", content: SYS }, { role: "system", content: JULIE_TRUTH_SYS }, { role: "system", content: PROCESSING_RULES }, ...(await memContext(env, user, text)), ...(waLongPlan ? [checklistContext(waLongPlan)] : []), ...h]);
+    let ans = await waChatAnswer(env, user, [{ role: "system", content: SYS }, { role: "system", content: JULIE_TRUTH_SYS }, { role: "system", content: PROCESSING_RULES }, ...(await memContext(env, user, text)), ...(waLongPlan ? [checklistContext(waLongPlan)] : []), ...leanWindow(h)]);
     let mm = ans.match(/\[\[\s*CREATE\s*:\s*([^\]]*)\]\]/i);
     if (!mm && (forceCreateWA || isNoVideoEditOrder(text))) { mm = [null, text]; ans = "Sare, start chesa — script, visuals, voice, captions, edit, motham nene A to Z chestha. Ready ayyaka ikkade pampistha."; }
     ans = ans.replace(/\[\[[^\]]*\]\]/g, "").replace(/\*\*|__|^#+\s*/gm, "").trim();
@@ -2321,12 +2349,28 @@ async function appTalk(env, u, text, lang, voiceId) {
     /^\s*(hi+|hello|hey|helo|hai|namaste|hii+)[\s!.]*$/i.test(cleanText) ||
     /(em\s+chesthunnav|enti\s+chesthunnav|ela\s+unnav|how\s+are\s+you|what\s+are\s+you\s+doing)/i.test(cleanText) ||
     !!mathAnswer(cleanText));
+  // v125 token-lean + no-disturbance: pure greetings and quick math
+  // are answered deterministically (app parity with the WA v99 gate)
+  // — no model call, so no reasoning can leak and no tokens burn.
+  if (!pendParked && !crtPend && !resumeBrief) {
+    const maFast = mathAnswer(cleanText);
+    if (maFast && chitChat) { h.push({ role: "assistant", content: maFast }); await remember(env, u.n, h); return { reply: maFast, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    if (/^\s*(hi+|hello|hey|helo|hai|namaste|hii+)[\s!.]*$/i.test(cleanText)) {
+      let a2;
+      if (activeJob || appjob) a2 = await videoStatusReply(env, u.n, lang, activeJob, appjob, lastHist, cleanText);
+      else if (busyNow) a2 = lang === "en" ? "Hi! Your video is still being made — I'll send it here when it's ready." : "Hi! Nee video inka tayaru avuthondi — ready ayyaka ikkade pampistha.";
+      else a2 = lang === "en" ? "Hi! I'm here — tell me what you need." : "Hi! Nenu ikkade unnanu — em kavalo cheppu.";
+      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+      return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
+    }
+  }
   if (resumeBrief) { ans = lang === "en" ? "Starting your video now." : "Nee video start chesthunna."; mm = [null, resumeBrief]; }
   else {
-    const brainMsgs = [{ role: "system", content: appSys(u.owner, lang) }, ...(await memContext(env, u.n, cleanText))]; if (longPlan) brainMsgs.push(checklistContext(longPlan));
+    const videoish = newOrder || isCreateOrder(cleanText) || isNoVideoEditOrder(cleanText) || isJobCorrection(cleanText) || activeJob || busyNow || pendParked || crtPend || resumeBrief || /(video|reel|short|edit|upload|voice|caption|documentary)/i.test(cleanText);
+    const brainMsgs = [{ role: "system", content: videoish ? appSys(u.owner, lang) : (LEAN_SYS + "\n\n" + PROCESSING_RULES + REPLY_SYSTEM) }, ...(await memContext(env, u.n, cleanText))]; if (longPlan) brainMsgs.push(checklistContext(longPlan));
     if (pendParked) brainMsgs.push({ role: "system", content: "PARKED VIDEO QUESTION (v93): earlier you asked the user a short/long question for a video and they have NOT answered it — that question is parked, not cancelled, and will resume when they answer it. Their NEW message is unrelated to it. Answer the NEW message itself, normally and briefly: a greeting gets a greeting, a math question gets the number, small talk gets small talk. Do NOT mention the video, do NOT ask short/long again, do NOT start or offer a video in this reply." });
     else if (chitChat) brainMsgs.push({ role: "system", content: "CHAT MESSAGE (v93): the user is greeting you, making small talk, or asking a quick question — no video has been mentioned in this conversation. Answer THIS message itself, briefly and warmly, in the user's language style (work out math exactly and give the number). Do NOT mention videos, do NOT offer to make one, do NOT say you are ready to create — just chat normally." });
-    brainMsgs.push(...h);
+    brainMsgs.push(...leanWindow(h));
     ans = await userBrain(env, u, brainMsgs, lang);
     mm = ans.match(/\[\[\s*CREATE\s*:\s*([^\]]*)\]\]/i);
     ans = ans.replace(/\[\[[^\]]*\]\]/g, "").replace(/\*\*|__|^#+\s*/gm, "").trim();
@@ -3939,10 +3983,10 @@ function modelErrText(r, lang) {
   if (r.kind === "model") return en ? `${r.who ? r.who + " has no usable chat model for this key" : "That model isn't available on this key"}${r.available && r.available.length ? " — available: " + r.available.join(", ") : ""}. Nothing was saved.` : `${r.who ? r.who + " lo ee key ki use ayye chat model ledu" : "Aa model ee key tho available ledu"}${r.available && r.available.length ? " — available: " + r.available.join(", ") : ""}. Emi save avvaledu.`;
   return en ? "The test call failed (network). Try again. Nothing was saved." : "Test call fail ayyindhi (network). Malli try cheyyi. Emi save avvaledu.";
 }
-async function customChat(key, rec, messages) {
+async function customChat(key, rec, messages, opts = {}) {
   const headers = { Authorization: `Bearer ${key}`, "content-type": "application/json" };
   if (String(rec.base || "").includes("anthropic.com")) headers["x-api-key"] = key;
-  const r = await fetch(String(rec.base || "") + "/chat/completions", { method: "POST", headers, body: JSON.stringify({ model: rec.model, messages, max_tokens: 900, temperature: 0.7 }), signal: AbortSignal.timeout(25000) }).catch(() => null);
+  const r = await fetch(String(rec.base || "") + "/chat/completions", { method: "POST", headers, body: JSON.stringify({ model: rec.model, messages, max_tokens: opts.maxTokens || 900, temperature: 0.7 }), signal: AbortSignal.timeout(25000) }).catch(() => null);
   if (!r || !r.ok) return "";
   const j = await r.json().catch(() => ({}));
   return String((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
@@ -4414,7 +4458,7 @@ const CHAT_POOL = {
 async function poolChat(env, key, prov, messages) {
   const cfg = CHAT_POOL[prov]; if (!cfg || !key) return "";
   for (const model of cfg.models) {
-    const r = await fetch(cfg.base + "/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages, max_tokens: 900, temperature: 0.7 }), signal: AbortSignal.timeout(25000) }).catch(() => null);
+    const r = await fetch(cfg.base + "/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages, max_tokens: opts.maxTokens || 900, temperature: 0.7 }), signal: AbortSignal.timeout(25000) }).catch(() => null);
     if (r && r.ok) { const out = (((await r.json().catch(() => ({}))).choices || [])[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim(); if (out) return out; }
     if (r && r.status === 429) { try { env.__q429 = true; } catch {} }
     if (r && (r.status === 401 || r.status === 403)) break;
@@ -4428,7 +4472,7 @@ async function chatModelCount(env, n) {
   for (const id of Object.keys(CHAT_POOL)) { const rec = parseRec(await env.KV.get(`ukey:${n}:${id}`)); if (rec && rec.ok) { count += CHAT_POOL[id].models.length; providers.push(id); } }
   return { count, providers, target: 10 };
 }
-async function orChat(env, key, messages) {
+async function orChat(env, key, messages, opts = {}) {
   let free = JSON.parse((await env.KV.get("or:free")) || "null");
   if (!free) {
     const r = await fetch("https://openrouter.ai/api/v1/models").catch(() => null);
@@ -4446,12 +4490,12 @@ async function orChat(env, key, messages) {
   }
   return "";
 }
-async function geminiChat(env, key, messages) {
+async function geminiChat(env, key, messages, opts = {}) {
   // Text chat via Gemini generateContent (OpenAI-style messages -> Gemini contents).
   const sys = (messages.find(m => m.role === "system")?.content || "");
   const contents = messages.filter(m => m.role !== "system").map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(typeof m.content === "string" ? m.content : (m.content?.[0]?.text || "")) }] }));
   for (const gm of ["gemini-2.5-flash", "gemini-2.0-flash", ...(await scoutList(env, "gemini"))]) { // v91: scout models last
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent?key=${encodeURIComponent(key)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { maxOutputTokens: 900, temperature: 0.7 } }), signal: AbortSignal.timeout(25000) }).catch(() => null);
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent?key=${encodeURIComponent(key)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { maxOutputTokens: opts.maxTokens || 900, temperature: 0.7 } }), signal: AbortSignal.timeout(25000) }).catch(() => null);
     if (r && r.ok) { const out = ((await r.json()).candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("").trim(); if (out) return out; }
     if (r && r.status === 429) { try { env.__q429 = true; } catch {} } // v91: quota signal
     if (r && (r.status === 400 || r.status === 403)) break; // bad key / not enabled — don't retry the next model
@@ -4487,7 +4531,7 @@ async function keyTierFor(env, n) {
 // R10 failover: chat tries the user's own keys first (Groq -> OpenRouter -> Gemini),
 // then the shared keys in the same order. Every step is isolated — one provider
 // failing never stops the chain. Returns "" only when every provider failed.
-async function chatWithFallback(env, u, messages) {
+async function chatWithFallback(env, u, messages, opts = {}) {
   const sorry = /^Sorry ra, naa AI brain/;
   // v48 (R54): the user's own saved model (Manual — Add Model) is the
   // brain FIRST when present; any failure falls through to the chain.
@@ -4503,14 +4547,14 @@ async function chatWithFallback(env, u, messages) {
   for (const oid of ownIds) {
     try {
       const crec = JSON.parse((await env.KV.get(`umodel:${oid}`)) || "null");
-      if (crec && crec.base && crec.model) { const ck = await openKey(env, oid, "custom"); if (ck) { const out = await customChat(ck, crec, messages).catch(() => ""); if (out) { u.via = "own-model"; return out; } } }
+      if (crec && crec.base && crec.model) { const ck = await openKey(env, oid, "custom"); if (ck) { const out = await customChat(ck, crec, messages, opts).catch(() => ""); if (out) { u.via = "own-model"; return out; } } }
     } catch {}
     try { const gks = await openKeyPool(env, oid, "groq");
-      if (gks.length) { const genv = { ...env, GROQ_KEY: gks.join(",") }; const out = await groq(genv, messages).catch(() => ""); if (genv.__q429 && !u.keyQuota) u.keyQuota = "groq"; if (out && !sorry.test(out)) { u.via = "own-groq"; return out; } } } catch {}
+      if (gks.length) { const genv = { ...env, GROQ_KEY: gks.join(",") }; const out = await groq(genv, messages, false, opts).catch(() => ""); if (genv.__q429 && !u.keyQuota) u.keyQuota = "groq"; if (out && !sorry.test(out)) { u.via = "own-groq"; return out; } } } catch {}
     try { const ok = await openKey(env, oid, "openrouter");
-      if (ok) { const out = await orChat(env, ok, messages).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "openrouter"; if (out) { u.via = "own-openrouter"; return out; } } } catch {}
+      if (ok) { const out = await orChat(env, ok, messages, opts).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "openrouter"; if (out) { u.via = "own-openrouter"; return out; } } } catch {}
     try { const gmk = await openKey(env, oid, "gemini");
-      if (gmk) { const out = await geminiChat(env, gmk, messages).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "gemini"; if (out) { u.via = "own-gemini"; return out; } } } catch {}
+      if (gmk) { const out = await geminiChat(env, gmk, messages, opts).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "gemini"; if (out) { u.via = "own-gemini"; return out; } } } catch {}
     for (const pid of Object.keys(CHAT_POOL)) {
       try { const pk = await openKey(env, oid, pid); if (pk) { const out = await poolChat(env, pk, pid, messages).catch(() => ""); if (out) { u.via = "own-" + pid; return out; } } } catch {}
     }
@@ -4527,17 +4571,17 @@ async function chatWithFallback(env, u, messages) {
       const inv = await inviterOf(env, u.n);
       if (inv) {
         try { const crec = JSON.parse((await env.KV.get(`umodel:${inv}`)) || "null");
-          if (crec && crec.base && crec.model) { const ck = await openKey(env, inv, "custom"); if (ck) { const out = await customChat(ck, crec, messages).catch(() => ""); if (out) { u.via = "inviter-model"; return out; } } } } catch {}
+          if (crec && crec.base && crec.model) { const ck = await openKey(env, inv, "custom"); if (ck) { const out = await customChat(ck, crec, messages, opts).catch(() => ""); if (out) { u.via = "inviter-model"; return out; } } } } catch {}
         try { const gks = await openKeyPool(env, inv, "groq");
-          if (gks.length) { const genv = { ...env, GROQ_KEY: gks.join(",") }; const out = await groq(genv, messages).catch(() => ""); if (genv.__q429 && !u.keyQuota) u.keyQuota = "groq"; if (out && !sorry.test(out)) { u.via = "inviter-groq"; return out; } } } catch {}
+          if (gks.length) { const genv = { ...env, GROQ_KEY: gks.join(",") }; const out = await groq(genv, messages, false, opts).catch(() => ""); if (genv.__q429 && !u.keyQuota) u.keyQuota = "groq"; if (out && !sorry.test(out)) { u.via = "inviter-groq"; return out; } } } catch {}
         try { const ok = await openKey(env, inv, "openrouter");
-          if (ok) { const out = await orChat(env, ok, messages).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "openrouter"; if (out) { u.via = "inviter-openrouter"; return out; } } } catch {}
+          if (ok) { const out = await orChat(env, ok, messages, opts).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "openrouter"; if (out) { u.via = "inviter-openrouter"; return out; } } } catch {}
         try { const gmk = await openKey(env, inv, "gemini");
-          if (gmk) { const out = await geminiChat(env, gmk, messages).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "gemini"; if (out) { u.via = "inviter-gemini"; return out; } } } catch {}
+          if (gmk) { const out = await geminiChat(env, gmk, messages, opts).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "gemini"; if (out) { u.via = "inviter-gemini"; return out; } } } catch {}
       }
     }
   } catch {}
-  const shared = await groq(env, messages).catch(() => "");
+  const shared = await groq(env, messages, false, opts).catch(() => "");
   if (shared && !sorry.test(shared)) { u.via = "shared"; return shared; }
   // W2 / R1: the shared OpenRouter/Gemini tiers rode env secrets that
   // were never set on the live Worker (bindings audit 2026-11-24:
@@ -4547,9 +4591,9 @@ async function chatWithFallback(env, u, messages) {
   // opened inside the Worker only), making the shared pool three
   // providers deep again.
   const orShared = env.OPENROUTER_KEY || (await scoutTestKey(env, "openrouter").catch(() => null))?.key;
-  if (orShared) { const out = await orChat(env, orShared, messages).catch(() => ""); if (out) { u.via = "shared-openrouter"; return out; } }
+  if (orShared) { const out = await orChat(env, orShared, messages, opts).catch(() => ""); if (out) { u.via = "shared-openrouter"; return out; } }
   const gmShared = env.GEMINI_KEY || (await scoutTestKey(env, "gemini").catch(() => null))?.key;
-  if (gmShared) { const out = await geminiChat(env, gmShared, messages).catch(() => ""); if (out) { u.via = "shared-gemini"; return out; } }
+  if (gmShared) { const out = await geminiChat(env, gmShared, messages, opts).catch(() => ""); if (out) { u.via = "shared-gemini"; return out; } }
   u.via = "none";
   return "";
 }
@@ -6352,13 +6396,13 @@ function isRefusalText(s, strict) {
 }
 async function waChatAnswer(env, user, messages) {
   const u = { n: user };
-  let out = await chatWithFallback(env, u, messages).catch(() => "");
-  if (out && isRefusalText(out)) out = await chatWithFallback(env, u, messages).catch(() => "");
+  let out = await chatWithFallback(env, u, messages, { maxTokens: 240 }).catch(() => "");
+  if (out && isRefusalText(out)) out = await chatWithFallback(env, u, messages, { maxTokens: 240 }).catch(() => "");
   if (!out || /^Sorry ra, naa AI brain/.test(out) || isRefusalText(out)) return "";
-  return out;
+  return stripReasoning(out); // v125: WA exit gets the same reasoning gate as app
 }
 async function userBrain(env, u, messages, lang = "te") {
-  const out = await chatWithFallback(env, u, messages);
+  const out = await chatWithFallback(env, u, messages, { maxTokens: 240 });
   if (out) return stripReasoning(out);
   // v37 (fix A) + v38 (R48): never a dead-end "providers down, try again
   // later" — say plainly the shared AI is rate-limited right now and point

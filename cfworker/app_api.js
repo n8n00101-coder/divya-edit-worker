@@ -616,12 +616,28 @@ async function appTalk(env, u, text, lang, voiceId) {
     /^\s*(hi+|hello|hey|helo|hai|namaste|hii+)[\s!.]*$/i.test(cleanText) ||
     /(em\s+chesthunnav|enti\s+chesthunnav|ela\s+unnav|how\s+are\s+you|what\s+are\s+you\s+doing)/i.test(cleanText) ||
     !!mathAnswer(cleanText));
+  // v125 token-lean + no-disturbance: pure greetings and quick math
+  // are answered deterministically (app parity with the WA v99 gate)
+  // — no model call, so no reasoning can leak and no tokens burn.
+  if (!pendParked && !crtPend && !resumeBrief) {
+    const maFast = mathAnswer(cleanText);
+    if (maFast && chitChat) { h.push({ role: "assistant", content: maFast }); await remember(env, u.n, h); return { reply: maFast, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    if (/^\s*(hi+|hello|hey|helo|hai|namaste|hii+)[\s!.]*$/i.test(cleanText)) {
+      let a2;
+      if (activeJob || appjob) a2 = await videoStatusReply(env, u.n, lang, activeJob, appjob, lastHist, cleanText);
+      else if (busyNow) a2 = lang === "en" ? "Hi! Your video is still being made — I'll send it here when it's ready." : "Hi! Nee video inka tayaru avuthondi — ready ayyaka ikkade pampistha.";
+      else a2 = lang === "en" ? "Hi! I'm here — tell me what you need." : "Hi! Nenu ikkade unnanu — em kavalo cheppu.";
+      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+      return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
+    }
+  }
   if (resumeBrief) { ans = lang === "en" ? "Starting your video now." : "Nee video start chesthunna."; mm = [null, resumeBrief]; }
   else {
-    const brainMsgs = [{ role: "system", content: appSys(u.owner, lang) }, ...(await memContext(env, u.n, cleanText))]; if (longPlan) brainMsgs.push(checklistContext(longPlan));
+    const videoish = newOrder || isCreateOrder(cleanText) || isNoVideoEditOrder(cleanText) || isJobCorrection(cleanText) || activeJob || busyNow || pendParked || crtPend || resumeBrief || /(video|reel|short|edit|upload|voice|caption|documentary)/i.test(cleanText);
+    const brainMsgs = [{ role: "system", content: videoish ? appSys(u.owner, lang) : (LEAN_SYS + "\n\n" + PROCESSING_RULES + REPLY_SYSTEM) }, ...(await memContext(env, u.n, cleanText))]; if (longPlan) brainMsgs.push(checklistContext(longPlan));
     if (pendParked) brainMsgs.push({ role: "system", content: "PARKED VIDEO QUESTION (v93): earlier you asked the user a short/long question for a video and they have NOT answered it — that question is parked, not cancelled, and will resume when they answer it. Their NEW message is unrelated to it. Answer the NEW message itself, normally and briefly: a greeting gets a greeting, a math question gets the number, small talk gets small talk. Do NOT mention the video, do NOT ask short/long again, do NOT start or offer a video in this reply." });
     else if (chitChat) brainMsgs.push({ role: "system", content: "CHAT MESSAGE (v93): the user is greeting you, making small talk, or asking a quick question — no video has been mentioned in this conversation. Answer THIS message itself, briefly and warmly, in the user's language style (work out math exactly and give the number). Do NOT mention videos, do NOT offer to make one, do NOT say you are ready to create — just chat normally." });
-    brainMsgs.push(...h);
+    brainMsgs.push(...leanWindow(h));
     ans = await userBrain(env, u, brainMsgs, lang);
     mm = ans.match(/\[\[\s*CREATE\s*:\s*([^\]]*)\]\]/i);
     ans = ans.replace(/\[\[[^\]]*\]\]/g, "").replace(/\*\*|__|^#+\s*/gm, "").trim();
@@ -1989,10 +2005,10 @@ function modelErrText(r, lang) {
   if (r.kind === "model") return en ? `${r.who ? r.who + " has no usable chat model for this key" : "That model isn't available on this key"}${r.available && r.available.length ? " — available: " + r.available.join(", ") : ""}. Nothing was saved.` : `${r.who ? r.who + " lo ee key ki use ayye chat model ledu" : "Aa model ee key tho available ledu"}${r.available && r.available.length ? " — available: " + r.available.join(", ") : ""}. Emi save avvaledu.`;
   return en ? "The test call failed (network). Try again. Nothing was saved." : "Test call fail ayyindhi (network). Malli try cheyyi. Emi save avvaledu.";
 }
-async function customChat(key, rec, messages) {
+async function customChat(key, rec, messages, opts = {}) {
   const headers = { Authorization: `Bearer ${key}`, "content-type": "application/json" };
   if (String(rec.base || "").includes("anthropic.com")) headers["x-api-key"] = key;
-  const r = await fetch(String(rec.base || "") + "/chat/completions", { method: "POST", headers, body: JSON.stringify({ model: rec.model, messages, max_tokens: 900, temperature: 0.7 }), signal: AbortSignal.timeout(25000) }).catch(() => null);
+  const r = await fetch(String(rec.base || "") + "/chat/completions", { method: "POST", headers, body: JSON.stringify({ model: rec.model, messages, max_tokens: opts.maxTokens || 900, temperature: 0.7 }), signal: AbortSignal.timeout(25000) }).catch(() => null);
   if (!r || !r.ok) return "";
   const j = await r.json().catch(() => ({}));
   return String((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
@@ -2464,7 +2480,7 @@ const CHAT_POOL = {
 async function poolChat(env, key, prov, messages) {
   const cfg = CHAT_POOL[prov]; if (!cfg || !key) return "";
   for (const model of cfg.models) {
-    const r = await fetch(cfg.base + "/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages, max_tokens: 900, temperature: 0.7 }), signal: AbortSignal.timeout(25000) }).catch(() => null);
+    const r = await fetch(cfg.base + "/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages, max_tokens: opts.maxTokens || 900, temperature: 0.7 }), signal: AbortSignal.timeout(25000) }).catch(() => null);
     if (r && r.ok) { const out = (((await r.json().catch(() => ({}))).choices || [])[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim(); if (out) return out; }
     if (r && r.status === 429) { try { env.__q429 = true; } catch {} }
     if (r && (r.status === 401 || r.status === 403)) break;
@@ -2478,7 +2494,7 @@ async function chatModelCount(env, n) {
   for (const id of Object.keys(CHAT_POOL)) { const rec = parseRec(await env.KV.get(`ukey:${n}:${id}`)); if (rec && rec.ok) { count += CHAT_POOL[id].models.length; providers.push(id); } }
   return { count, providers, target: 10 };
 }
-async function orChat(env, key, messages) {
+async function orChat(env, key, messages, opts = {}) {
   let free = JSON.parse((await env.KV.get("or:free")) || "null");
   if (!free) {
     const r = await fetch("https://openrouter.ai/api/v1/models").catch(() => null);
@@ -2496,12 +2512,12 @@ async function orChat(env, key, messages) {
   }
   return "";
 }
-async function geminiChat(env, key, messages) {
+async function geminiChat(env, key, messages, opts = {}) {
   // Text chat via Gemini generateContent (OpenAI-style messages -> Gemini contents).
   const sys = (messages.find(m => m.role === "system")?.content || "");
   const contents = messages.filter(m => m.role !== "system").map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(typeof m.content === "string" ? m.content : (m.content?.[0]?.text || "")) }] }));
   for (const gm of ["gemini-2.5-flash", "gemini-2.0-flash", ...(await scoutList(env, "gemini"))]) { // v91: scout models last
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent?key=${encodeURIComponent(key)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { maxOutputTokens: 900, temperature: 0.7 } }), signal: AbortSignal.timeout(25000) }).catch(() => null);
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent?key=${encodeURIComponent(key)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { maxOutputTokens: opts.maxTokens || 900, temperature: 0.7 } }), signal: AbortSignal.timeout(25000) }).catch(() => null);
     if (r && r.ok) { const out = ((await r.json()).candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("").trim(); if (out) return out; }
     if (r && r.status === 429) { try { env.__q429 = true; } catch {} } // v91: quota signal
     if (r && (r.status === 400 || r.status === 403)) break; // bad key / not enabled — don't retry the next model
@@ -2537,24 +2553,24 @@ async function keyTierFor(env, n) {
 // R10 failover: chat tries the user's own keys first (Groq -> OpenRouter -> Gemini),
 // then the shared keys in the same order. Every step is isolated — one provider
 // failing never stops the chain. Returns "" only when every provider failed.
-async function chatWithFallback(env, u, messages) {
+async function chatWithFallback(env, u, messages, opts = {}) {
   const sorry = /^Sorry ra, naa AI brain/;
   // v48 (R54): the user's own saved model (Manual — Add Model) is the
   // brain FIRST when present; any failure falls through to the chain.
   try {
     const crec = JSON.parse((await env.KV.get(`umodel:${u.n}`)) || "null");
-    if (crec && crec.base && crec.model) { const ck = await openKey(env, u.n, "custom"); if (ck) { const out = await customChat(ck, crec, messages).catch(() => ""); if (out) { u.via = "own-model"; return out; } } }
+    if (crec && crec.base && crec.model) { const ck = await openKey(env, u.n, "custom"); if (ck) { const out = await customChat(ck, crec, messages, opts).catch(() => ""); if (out) { u.via = "own-model"; return out; } } }
   } catch {}
   // hardening: each own-key step (openKey lookup + call) is isolated in
   // try/catch — a throw in one step (e.g. a storage error inside openKey)
   // falls through to the next provider instead of aborting the chain,
   // exactly like the per-call .catch fallthrough below.
   try { const gks = await openKeyPool(env, u.n, "groq");
-    if (gks.length) { const genv = { ...env, GROQ_KEY: gks.join(",") }; const out = await groq(genv, messages).catch(() => ""); if (genv.__q429 && !u.keyQuota) u.keyQuota = "groq"; if (out && !sorry.test(out)) { u.via = "own-groq"; return out; } } } catch {}
+    if (gks.length) { const genv = { ...env, GROQ_KEY: gks.join(",") }; const out = await groq(genv, messages, false, opts).catch(() => ""); if (genv.__q429 && !u.keyQuota) u.keyQuota = "groq"; if (out && !sorry.test(out)) { u.via = "own-groq"; return out; } } } catch {}
   try { const ok = await openKey(env, u.n, "openrouter");
-    if (ok) { const out = await orChat(env, ok, messages).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "openrouter"; if (out) { u.via = "own-openrouter"; return out; } } } catch {}
+    if (ok) { const out = await orChat(env, ok, messages, opts).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "openrouter"; if (out) { u.via = "own-openrouter"; return out; } } } catch {}
   try { const gmk = await openKey(env, u.n, "gemini");
-    if (gmk) { const out = await geminiChat(env, gmk, messages).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "gemini"; if (out) { u.via = "own-gemini"; return out; } } } catch {}
+    if (gmk) { const out = await geminiChat(env, gmk, messages, opts).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "gemini"; if (out) { u.via = "own-gemini"; return out; } } } catch {}
   for (const pid of Object.keys(CHAT_POOL)) {
     try { const pk = await openKey(env, u.n, pid); if (pk) { const out = await poolChat(env, pk, pid, messages).catch(() => ""); if (out) { u.via = "own-" + pid; return out; } } } catch {}
   }
@@ -2570,17 +2586,17 @@ async function chatWithFallback(env, u, messages) {
       const inv = await inviterOf(env, u.n);
       if (inv) {
         try { const crec = JSON.parse((await env.KV.get(`umodel:${inv}`)) || "null");
-          if (crec && crec.base && crec.model) { const ck = await openKey(env, inv, "custom"); if (ck) { const out = await customChat(ck, crec, messages).catch(() => ""); if (out) { u.via = "inviter-model"; return out; } } } } catch {}
+          if (crec && crec.base && crec.model) { const ck = await openKey(env, inv, "custom"); if (ck) { const out = await customChat(ck, crec, messages, opts).catch(() => ""); if (out) { u.via = "inviter-model"; return out; } } } } catch {}
         try { const gks = await openKeyPool(env, inv, "groq");
-          if (gks.length) { const genv = { ...env, GROQ_KEY: gks.join(",") }; const out = await groq(genv, messages).catch(() => ""); if (genv.__q429 && !u.keyQuota) u.keyQuota = "groq"; if (out && !sorry.test(out)) { u.via = "inviter-groq"; return out; } } } catch {}
+          if (gks.length) { const genv = { ...env, GROQ_KEY: gks.join(",") }; const out = await groq(genv, messages, false, opts).catch(() => ""); if (genv.__q429 && !u.keyQuota) u.keyQuota = "groq"; if (out && !sorry.test(out)) { u.via = "inviter-groq"; return out; } } } catch {}
         try { const ok = await openKey(env, inv, "openrouter");
-          if (ok) { const out = await orChat(env, ok, messages).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "openrouter"; if (out) { u.via = "inviter-openrouter"; return out; } } } catch {}
+          if (ok) { const out = await orChat(env, ok, messages, opts).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "openrouter"; if (out) { u.via = "inviter-openrouter"; return out; } } } catch {}
         try { const gmk = await openKey(env, inv, "gemini");
-          if (gmk) { const out = await geminiChat(env, gmk, messages).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "gemini"; if (out) { u.via = "inviter-gemini"; return out; } } } catch {}
+          if (gmk) { const out = await geminiChat(env, gmk, messages, opts).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "gemini"; if (out) { u.via = "inviter-gemini"; return out; } } } catch {}
       }
     }
   } catch {}
-  const shared = await groq(env, messages).catch(() => "");
+  const shared = await groq(env, messages, false, opts).catch(() => "");
   if (shared && !sorry.test(shared)) { u.via = "shared"; return shared; }
   if (env.OPENROUTER_KEY) { const out = await orChat(env, env.OPENROUTER_KEY, messages).catch(() => ""); if (out) { u.via = "shared-openrouter"; return out; } }
   if (env.GEMINI_KEY) { const out = await geminiChat(env, env.GEMINI_KEY, messages).catch(() => ""); if (out) { u.via = "shared-gemini"; return out; } }
@@ -3316,7 +3332,7 @@ async function setupFallbackReply(env, n, lang) {
   return setupGuideReply(lang);
 }
 async function userBrain(env, u, messages, lang = "te") {
-  const out = await chatWithFallback(env, u, messages);
+  const out = await chatWithFallback(env, u, messages, { maxTokens: 240 });
   if (out) return stripReasoning(out);
   // v37 (fix A) + v38 (R48): never a dead-end "providers down, try again
   // later" — say plainly the shared AI is rate-limited right now and point
