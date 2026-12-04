@@ -2727,6 +2727,55 @@ async function postBytes(env, job, videoUrl) {
   if (videoUrl) { const r = await fetch(String(videoUrl)).catch(() => null); if (r && r.ok) return r.arrayBuffer(); }
   return null;
 }
+// v135 post options: Julie sets platform special options herself.
+// Pure normalizers (test-extracted). Unsupported options are NAMED,
+// never silently dropped: {option, reason, path}.
+function ytPostOpts(o = {}) {
+  const applied = [], unsupported = [];
+  const cat = /^\d{1,3}$/.test(String(o.category || "")) ? String(o.category) : "22";
+  applied.push("category:" + cat);
+  const lang = /^[a-z]{2}(-[A-Z]{2})?$/.test(String(o.language || "")) ? String(o.language) : "";
+  if (lang) applied.push("language:" + lang);
+  const kids = o.madeForKids === true;
+  applied.push("madeForKids:" + kids);
+  const license = o.license === "creativeCommon" ? "creativeCommon" : "youtube";
+  applied.push("license:" + license);
+  const embeddable = o.embeddable !== false;
+  applied.push("embeddable:" + embeddable);
+  const stats = o.statsViewable !== false;
+  applied.push("statsViewable:" + stats);
+  const captions = o.captions && typeof o.captions === "object" && String(o.captions.text || "").trim()
+    ? { lang: /^[a-z]{2}(-[A-Z]{2})?$/.test(String(o.captions.lang || "")) ? String(o.captions.lang) : (lang || "en"), text: String(o.captions.text).slice(0, 200000), name: String(o.captions.name || "").slice(0, 100) }
+    : null;
+  if (captions) applied.push("captions:" + captions.lang);
+  if (o.endScreens) unsupported.push({ option: "endScreens", reason: "YouTube Data API has no end-screen creation", path: "YouTube Studio (browser/human step)" });
+  if (o.cards) unsupported.push({ option: "cards", reason: "YouTube Data API has no card creation", path: "YouTube Studio (browser/human step)" });
+  if (o.translations) unsupported.push({ option: "titleTranslations", reason: "needs per-language localizations payload", path: "videos.update localizations (planned)" });
+  const snippet = { categoryId: cat };
+  if (lang) { snippet.defaultLanguage = lang; snippet.defaultAudioLanguage = lang; }
+  return { snippet, status: { selfDeclaredMadeForKids: kids, license, embeddable, publicStatsViewable: stats }, captions, applied, unsupported };
+}
+function igPostOpts(o = {}) {
+  const applied = [], unsupported = [];
+  const body = {};
+  body.share_to_feed = o.shareToFeed !== false;
+  applied.push("shareToFeed:" + body.share_to_feed);
+  if (/^https:\/\//.test(String(o.coverUrl || ""))) { body.cover_url = String(o.coverUrl); applied.push("cover"); }
+  const off = Number(o.thumbOffsetMs);
+  if (Number.isFinite(off) && off >= 0) { body.thumb_offset = Math.floor(off); applied.push("thumbOffset"); }
+  const collabs = (Array.isArray(o.collaborators) ? o.collaborators : []).map(s => String(s).replace(/[^a-zA-Z0-9._]/g, "")).filter(Boolean).slice(0, 3);
+  if (collabs.length) { body.collaborators = collabs; applied.push("collaborators"); }
+  if (/^\d+$/.test(String(o.locationId || ""))) { body.location_id = String(o.locationId); applied.push("location"); }
+  const commentsOff = o.comments === false || o.commentsOff === true;
+  if (commentsOff) applied.push("commentsOff:attempt");
+  // Translation defaults ON per Ajju's order; Graph API has no such
+  // parameter (verified 2026-11-28) — named, with the real path.
+  const translation = o.translation !== false;
+  if (translation) unsupported.push({ option: "translation", reason: "Instagram Graph API has no reel-translation parameter; the toggle lives in the Instagram app Advanced settings", path: "Julie phone-control tap in the Instagram app (after APK proof) or one owner tap" });
+  if (o.trial) unsupported.push({ option: "trial", reason: "no Graph API trial parameter; Trial also needs a public professional account with 200+ followers", path: "Instagram app when eligible" });
+  if (o.hideLikes) unsupported.push({ option: "hideLikes", reason: "no Graph API parameter for like-count visibility", path: "Instagram app Advanced settings" });
+  return { body, commentsOff, translation, applied, unsupported };
+}
 async function doPostYoutube(env, n, o, en = false) {
   // o: {job, mediaId, size, num, video_url, title, description, tags, privacy, publishAt, account}
   // v97: o.account (id | email | channel substring) picks WHICH connected
@@ -2774,7 +2823,8 @@ async function doPostYoutube(env, n, o, en = false) {
   const desc = String(o.description || "").slice(0, 5000);
   const tags = String(o.tags || "").split(",").map(s => s.trim()).filter(Boolean).slice(0, 15);
   const privacy = ["public", "unlisted", "private"].includes(o.privacy) ? o.privacy : "unlisted";
-  const meta = { snippet: { title, description: desc, tags, categoryId: "22" }, status: { privacyStatus: privacy, selfDeclaredMadeForKids: false } };
+  const po = ytPostOpts(o);
+  const meta = { snippet: { title, description: desc, tags, ...po.snippet }, status: { privacyStatus: privacy, ...po.status } };
   const publishAt = String(o.publishAt || "").trim();
   if (publishAt && !isNaN(Date.parse(publishAt)) && Date.parse(publishAt) > Date.now()) { meta.status.privacyStatus = "private"; meta.status.publishAt = new Date(publishAt).toISOString(); }
   let bytes = await postBytes(env, o.job, null);
@@ -2808,7 +2858,16 @@ async function doPostYoutube(env, n, o, en = false) {
     }
     const j = up ? await up.json().catch(() => ({})) : {};
     if (!up || !up.ok || !j.id) { const kind = up ? ytErrKind(j, up.status) : "error"; return { ok: false, kind, code: 502, error: kind === "quota" ? "quota" : (j.error?.message || (en ? "YouTube upload failed at the transfer stage." : "YouTube upload transfer stage lo fail ayyindhi.")) }; }
-    const res = { ok: true, videoId: j.id, url: `https://www.youtube.com/watch?v=${j.id}`, scheduled: !!meta.status.publishAt };
+    let captionsSet = false;
+  if (po.captions) {
+    const cb = "divyacap" + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+    const cmeta = enc.encode(`--${cb}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ snippet: { videoId: j.id, language: po.captions.lang, name: po.captions.name, isDraft: false } })}\r\n--${cb}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n`);
+    const cbody = new Uint8Array(cmeta.length + enc.encode(po.captions.text).length + enc.encode(`\r\n--${cb}--`).length);
+    cbody.set(cmeta, 0); cbody.set(enc.encode(po.captions.text), cmeta.length); cbody.set(enc.encode(`\r\n--${cb}--`), cmeta.length + enc.encode(po.captions.text).length);
+    const cr = await fetch("https://www.googleapis.com/upload/youtube/v3/captions?uploadType=multipart&part=snippet", { method: "POST", headers: { Authorization: "Bearer " + t.access_token, "Content-Type": `multipart/related; boundary=${cb}` }, body: cbody }).catch(() => null);
+    captionsSet = !!(cr && cr.ok);
+  }
+  const res = { ok: true, videoId: j.id, url: `https://www.youtube.com/watch?v=${j.id}`, scheduled: !!meta.status.publishAt, optionsApplied: po.applied, optionsUnsupported: po.unsupported, captionsSet };
     const ref = await histNumForJob(env, o.job);
     if (ref && ref.n === n) await histMarkPosted(env, n, ref.num, "yt", { videoId: j.id, url: res.url, at: Date.now() });
     else if (o.num) await histMarkPosted(env, n, o.num, "yt", { videoId: j.id, url: res.url, at: Date.now() });
@@ -2831,7 +2890,7 @@ async function doPostInstagram(env, n, o, en = false) {
   if (!videoUrl) return { ok: false, code: 400, error: "video_url leda job kavali." };
   const G = "https://graph.facebook.com/v21.0";
   const caption = String(o.caption || "").slice(0, 2200);
-  const c = await (await fetch(`${G}/${ig.ig}/media`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ media_type: "REELS", video_url: videoUrl, caption, share_to_feed: true, access_token: ig.token }) })).json().catch(() => ({}));
+  const c = await (await fetch(`${G}/${ig.ig}/media`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ media_type: "REELS", video_url: videoUrl, caption, ...igPostOpts(o).body, access_token: ig.token }) })).json().catch(() => ({}));
   if (!c.id) return { ok: false, code: 502, error: c.error?.message || (en ? "Instagram container could not be created." : "Instagram container create avvaledu.") };
   let finished = false;
   for (let i = 0; i < 6; i++) {
@@ -2843,7 +2902,10 @@ async function doPostInstagram(env, n, o, en = false) {
   if (!finished) return { ok: true, pending: true, container: c.id };
   const pub = await (await fetch(`${G}/${ig.ig}/media_publish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ creation_id: c.id, access_token: ig.token }) })).json().catch(() => ({}));
   if (!pub.id) return { ok: false, code: 502, error: pub.error?.message || (en ? "Instagram publish failed." : "Instagram publish avvaledu.") };
-  const res = { ok: true, mediaId: pub.id, url: `https://www.instagram.com/reel/${pub.id}/` };
+  const ipo = igPostOpts(o);
+  let commentsOff = false;
+  if (ipo.commentsOff) { const co = await (await fetch(`${G}/${pub.id}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ comments_enabled: false, access_token: ig.token }) })).json().catch(() => ({})); commentsOff = !co.error; }
+  const res = { ok: true, mediaId: pub.id, url: `https://www.instagram.com/reel/${pub.id}/`, optionsApplied: ipo.applied, optionsUnsupported: ipo.unsupported, commentsOff };
   const ref = await histNumForJob(env, o.job);
   if (ref && ref.n === n) await histMarkPosted(env, n, ref.num, "ig", { mediaId: pub.id, url: res.url, at: Date.now() });
   return res;
