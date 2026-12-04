@@ -1296,3 +1296,25 @@ body.lecture-open{overflow:hidden}
 .board.fs .b-flow,.board.fs .b-ribbon{max-width:760px;margin-left:auto;margin-right:auto}
 @keyframes bIn{from{opacity:0;transform:translateY(14px) scale(.94);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
 .b-obj *,.b-svg>path,.b-svg>circle,.b-svg>rect,.b-svg>line,.b-svg>ellipse,.b-svg>g>*{animation-timing-function:cubic-bezier(.22,.8,.24,1)}
+
+/* v138 plain white lecture whiteboard (Ajju 2026-12-04: no square
+   boxes/grid in the middle; plain white full-screen board, drawings
+   directly on it, controls floating minimal). */
+.lecture-room{background:#FFFFFF;padding:0;overflow:hidden}
+.lecture-head{position:absolute;top:10px;left:10px;right:10px;z-index:6;background:transparent;backdrop-filter:none;border:0;border-radius:0;padding:0;margin:0;pointer-events:none}
+.lecture-room-title{font-family:"Segoe Print","Comic Sans MS",ui-rounded,system-ui,sans-serif;font-size:19px;color:#111827;text-shadow:0 1px 0 rgba(255,255,255,.9)}
+.lecture-back,.lecture-exit{pointer-events:auto;border:0;background:rgba(255,255,255,.86);color:#111827;box-shadow:0 4px 14px rgba(15,23,42,.12);padding:8px 12px}
+.lecture-room .board{position:absolute;inset:0;max-width:none;margin:0;background:#FFFFFF;border:0;outline:0;border-radius:0;box-shadow:none;padding:56px 8px 96px;display:flex;flex-direction:column;color:#111827}
+.lecture-room .b-head{display:none}
+.lecture-room .b-scene{flex:1 1 auto;min-height:0;background:#FFFFFF;border:0;border-radius:0;padding:0;box-shadow:none;margin:0;display:flex;align-items:center;justify-content:center}
+.lecture-room .b-svg{width:100%;height:100%;max-width:none;border-radius:0;background:#FFFFFF}
+.lecture-room .b-partlabels,.lecture-room .b-details{display:none}
+.lecture-room .b-controls{position:absolute;left:12px;right:12px;bottom:14px;z-index:6;margin:0;justify-content:flex-start}
+.lecture-room .b-vstatus{background:rgba(255,255,255,.84);padding:7px 9px;border-radius:999px;color:#334155}
+.lecture-room .b-now{position:absolute;left:14px;right:14px;bottom:60px;z-index:5;background:transparent;color:#111827;box-shadow:none;border-radius:0;padding:0;margin:0;text-align:center;font-size:15px;min-height:0}
+.lecture-room .b-flow,.lecture-room .b-compare,.lecture-room .b-parts,.lecture-room .b-timeline{flex:1 1 auto;min-height:0;overflow:auto;align-content:center}
+.lecture-room .b-cell,.lecture-room .b-part,.lecture-room .b-detail,.lecture-room .b-hero,.lecture-room .b-trait{background:transparent;border:0;box-shadow:none;border-radius:0}
+.lecture-room .b-chip{background:transparent;color:#111827;box-shadow:none;padding:2px 4px}
+.lecture-room [data-step].focus{outline:0;box-shadow:none}
+.board.fs{background:#FFFFFF}
+.b-svg pattern rect{stroke:none}
