@@ -29,9 +29,9 @@ const BRAIN = async msgs => {
   const sys = (msgs.find(m => m.role === "system") || {}).content || "";
   const usr = (msgs.filter(m => m.role === "user").pop() || {}).content || "";
   if (/small child/.test(sys)) {
-    if (/parts/i.test(usr)) return "TITLE: Plant Parts\nSTYLE: parts\n1. Leaf: aaku aaharam thayaru chesthundhi\n2. Stem: kandam mokka ni nilabeduthundhi\n3. Root: verlu neeru theesukuntayi\n4. Flower: puvvu vithanam isthundhi";
-    if (/compare|difference/i.test(usr)) return "TITLE: Cat vs Dog\nSTYLE: compare\n1. Cat: small pet, meow sound chesthundi\n2. Cat: okkate aadukuntundhi\n3. Dog: loyal pet, bark chesthundi\n4. Dog: manushulatho aadukuntundhi";
-    return "TITLE: Photosynthesis\nSTYLE: flow\nFLOW: Sunlight -> Leaf -> Food -> Oxygen\n1. Sunlight: aaku surya velugu theesukuntundhi\n2. Water: verlu neeru theesukuntayi\n3. Food: aaku aaharam thayaru chesthundhi\n4. Oxygen: mokka gaali vaduluthundhi";
+    if (/parts/i.test(usr)) return "TITLE: Plant Parts\nSTYLE: parts\n1. Leaf: aaku aaharam thayaru chesthundhi\n2. Stem: kandam mokka ni nilabeduthundhi\n3. Root: verlu neeru theesukuntayi\n4. Flower: puvvu vithanam isthundhi\n5. Seed: vithanam kotha mokka avthundhi\nDETAIL: Sunlight: aaku ki velugu chaala avasaram\nDETAIL: Water: verlu neeru paiki pampisthayi";
+    if (/compare|difference/i.test(usr)) return "TITLE: Cat vs Dog\nSTYLE: compare\n1. Cat: small pet, meow sound chesthundi\n2. Cat: okkate aadukuntundhi\n3. Cat: clean ga untundhi\n4. Dog: loyal pet, bark chesthundi\n5. Dog: manushulatho aadukuntundhi\n6. Dog: guard ga untundhi\nDETAIL: Cat: raathri baaga chusthundhi\nDETAIL: Dog: smell power ekkuva untundhi";
+    return "TITLE: Photosynthesis\nSTYLE: flow\nFLOW: Sunlight -> Leaf -> Food -> Oxygen\n1. Sunlight: aaku surya velugu theesukuntundhi\n2. Water: verlu neeru theesukuntayi\n3. Air: aaku gaali theesukuntundhi\n4. Food: aaku aaharam thayaru chesthundhi\n5. Oxygen: mokka gaali vaduluthundhi\n6. Plant: mokka pedhadhi ga peruguthundhi\nDETAIL: Leaf: aaku lo chinna kitchen laaga pani jaruguthundhi\nDETAIL: Root: verlu neeru aaku varaku pampisthayi";
   }
   return "Sare, artham ayindhi.";
 };
@@ -78,10 +78,13 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   const d = await appChat(w, "photosynthesis explain cheyu simple ga");
   T("visual payload present", !!(d.visual && d.visual.cards && d.visual.cards.length >= 3), JSON.stringify(d).slice(0, 200));
   T("visual style flow + chips", d.visual && d.visual.style === "flow" && (d.visual.flow || []).length >= 3);
-  T("cards child-simple (<=9 words)", d.visual && d.visual.cards.every(c => c.line.split(" ").length <= 9));
-  T("reply text numbered twin", /1\./.test(d.reply || "") && /2\./.test(d.reply || ""));
-  T("board payload v2", d.visual && d.visual.v === 2 && d.visual.board === true);
+  T("cards child-simple (<=11 words)", d.visual && d.visual.cards.every(c => c.line.split(" ").length <= 11));
+  T("extended explanation cards", d.visual && d.visual.cards.length >= 5, JSON.stringify(d.visual && d.visual.cards));
+  T("supporting details present", d.visual && (d.visual.details || []).length >= 2 && d.visual.details.every(c => c.line.split(" ").length <= 12), JSON.stringify(d.visual && d.visual.details));
+  T("reply text numbered twin", /1\./.test(d.reply || "") && /2\./.test(d.reply || "") && /Inka telusuko/.test(d.reply || ""));
+  T("board payload v3", d.visual && d.visual.v === 3 && d.visual.board === true);
   T("board vis kinds drawn objects", d.visual && d.visual.cards.every(c => typeof c.vis === "string" && c.vis.length > 2) && d.visual.cards.some(c => c.vis === "sun") && d.visual.cards.some(c => c.vis === "air"), JSON.stringify(d.visual && d.visual.cards));
+  T("no generic shape fallbacks", d.visual && d.visual.cards.concat(d.visual.details || []).every(c => !["circle", "box", "triangle"].includes(c.vis)), JSON.stringify(d.visual && d.visual.cards.concat(d.visual.details || [])));
 }
 { // 2) compare style
   const w = makeWorld();
@@ -123,7 +126,7 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
 { // 7) WhatsApp visual twin
   const w = makeWorld();
   const out = await sendWA(w, "photosynthesis explain cheyu");
-  T("WA visual numbered text", out.some(o => /1\./.test(o.text || "") && /Sunlight|aaku/i.test(o.text || "")), JSON.stringify(out).slice(0, 200));
+  T("WA visual numbered text", out.some(o => /1\./.test(o.text || "") && /Sunlight|aaku/i.test(o.text || "") && /Inka telusuko/.test(o.text || "")), JSON.stringify(out).slice(0, 200));
 }
 { // 8) parts board (labelled diagram style)
   const w = makeWorld();
@@ -132,8 +135,19 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("parts board visuals", d.visual && d.visual.board === true && d.visual.cards.some(c => c.vis === "leaf"));
 }
 { // 9) Visual Explanation Engine model selection
-  const cases = [["mind iceberg psychology explain cheyu", "iceberg"], ["maths balance equation explain cheyu", "balance"], ["pipeline input process output explain cheyu", "pipeline"], ["habit loop explain cheyu", "loop"]];
+  const cases = [["mind iceberg psychology explain cheyu", "iceberg"], ["maths balance equation explain cheyu", "balance"], ["pipeline input process output explain cheyu", "pipeline"], ["habit loop explain cheyu", "loop"], ["what how why framework explain cheyu", "framework"], ["maths multiple representations explain cheyu", "mathreps"], ["visual communication elements explain cheyu", "viswheel"], ["brain parts frontal temporal explain cheyu", "brainparts"], ["visual learning brain benefits explain cheyu", "brainlearn"], ["education infographic study skills explain cheyu", "eduinfo"], ["criteria evaluation rubric explain cheyu", "criteria"], ["mapping function words images explain cheyu", "mapping"], ["mind map ideas explain cheyu", "mindmap"], ["icon map symbols explain cheyu", "iconmap"], ["sketchnote summary board explain cheyu", "sketchnote"], ["abstract information design explain cheyu", "abstractinfo"], ["data charts visual explain cheyu", "datacharts"], ["visual communication poster explain cheyu", "poster"]];
   for (const [q, m] of cases) { const w = makeWorld(); const d = await appChat(w, q); T("model " + m, d.visual && d.visual.model === m, JSON.stringify(d.visual || {}).slice(0, 140)); }
+}
+{ // 10) lecture card + lecture room wiring in the app
+  const app = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../app/app.css", import.meta.url), "utf8");
+  T("lecture card in chat", app.includes("lecture-card") && app.includes("Open lecture") && css.includes(".lecture-card"));
+  T("lecture room opens full-screen", app.includes("openLectureRoom") && app.includes("lecture-room") && css.includes(".lecture-room{position:fixed"));
+  T("lecture room back + exit", app.includes("lecture-back") && app.includes("lecture-exit") && app.includes("closeLectureRoom"));
+  T("highlight sync wired", app.includes("setBoardFocus") && app.includes("m-focusring") && app.includes("data-step"));
+  T("voice-over sync wired", app.includes("boardPlayVoice") && app.includes("boardPlayHouse") && app.includes("boardSpeakKokoro") && app.includes("boardSpeakSystem"));
+  T("doubt option wired", app.includes("b-doubtbtn") && app.includes("boardDoubt") && app.includes("Doubt:"));
+  T("new style families drawn", ["framework", "mathreps", "viswheel", "brainparts", "brainlearn", "eduinfo", "criteria", "mapping", "mindmap", "iconmap", "sketchnote", "abstractinfo", "datacharts", "poster"].every(m => app.includes('case "' + m + '"')));
 }
 console.log(`\nvisualtest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

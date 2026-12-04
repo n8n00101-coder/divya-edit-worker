@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v135";
+const APP_V = "julie-v136";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -880,17 +880,17 @@ function feedSetupOnce(sig, text) {
 function visObject(kind, size) {
   const z = size || 76;
   const O = {
-    sun: '<circle cx="50" cy="50" r="20" fill="#F6B73C"/><g stroke="#F6B73C" stroke-width="5" stroke-linecap="round"><line x1="50" y1="8" x2="50" y2="20"/><line x1="50" y1="80" x2="50" y2="92"/><line x1="8" y1="50" x2="20" y2="50"/><line x1="80" y1="50" x2="92" y2="50"/><line x1="20" y1="20" x2="29" y2="29"/><line x1="71" y1="71" x2="80" y2="80"/><line x1="80" y1="20" x2="71" y2="29"/><line x1="29" y1="71" x2="20" y2="80"/></g>',
-    leaf: '<path d="M78 18 C40 22 22 44 24 78 C58 76 78 56 78 18Z" fill="#3FA34D"/><path d="M28 74 C42 54 58 38 74 24" stroke="#1E6B2E" stroke-width="4" fill="none" stroke-linecap="round"/>',
+    sun: '<circle cx="50" cy="50" r="31" fill="#FDE68A" opacity=".55"/><circle cx="50" cy="50" r="22" fill="#FACC15"/><circle cx="42" cy="42" r="7" fill="#FEF3C7"/><g stroke="#F59E0B" stroke-width="5" stroke-linecap="round"><line x1="50" y1="6" x2="50" y2="20"/><line x1="50" y1="80" x2="50" y2="94"/><line x1="6" y1="50" x2="20" y2="50"/><line x1="80" y1="50" x2="94" y2="50"/><line x1="18" y1="18" x2="29" y2="29"/><line x1="71" y1="71" x2="82" y2="82"/><line x1="82" y1="18" x2="71" y2="29"/><line x1="29" y1="71" x2="18" y2="82"/></g>',
+    leaf: '<path d="M80 16 C40 20 20 44 23 80 C59 78 80 56 80 16Z" fill="#22C55E"/><path d="M80 16 C58 28 40 48 28 74 C54 70 74 50 80 16Z" fill="#4ADE80"/><path d="M28 74 C42 54 58 38 74 24" stroke="#166534" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M42 58 L34 58 M54 46 L45 45 M64 34 L56 33" stroke="#BBF7D0" stroke-width="3" stroke-linecap="round"/>',
     plant: '<path d="M50 92 L50 48" stroke="#2E7D32" stroke-width="6" stroke-linecap="round"/><path d="M50 62 C34 62 26 50 26 38 C40 40 48 48 50 62Z" fill="#3FA34D"/><path d="M50 54 C66 54 74 42 74 30 C60 32 52 40 50 54Z" fill="#57B96A"/><path d="M30 92 L70 92" stroke="#8D6E63" stroke-width="6" stroke-linecap="round"/>',
-    water: '<path d="M8 62 C20 50 32 74 44 62 C56 50 68 74 80 62 C86 56 92 58 96 62 L96 88 L8 88Z" fill="#3E9BE0"/><path d="M50 12 C60 26 66 34 66 44 C66 54 59 60 50 60 C41 60 34 54 34 44 C34 34 40 26 50 12Z" fill="#5DB3EC"/>',
+    water: '<path d="M6 64 C18 52 30 76 42 64 C54 52 66 76 78 64 C84 58 90 60 94 64 L94 90 L6 90Z" fill="#0284C7"/><path d="M6 58 C18 48 30 66 42 58 C54 48 66 66 78 58 C84 53 90 55 94 58 L94 70 C82 62 70 76 58 68 C46 60 34 76 22 68 C16 64 10 64 6 68Z" fill="#38BDF8"/><path d="M50 8 C62 24 68 33 68 44 C68 55 60 62 50 62 C40 62 32 55 32 44 C32 33 38 24 50 8Z" fill="#7DD3FC"/><circle cx="43" cy="42" r="5" fill="#E0F2FE"/>',
     cloud: '<ellipse cx="38" cy="62" rx="22" ry="15" fill="#B9CBD8"/><ellipse cx="62" cy="54" rx="24" ry="19" fill="#CFE0EA"/><ellipse cx="78" cy="64" rx="16" ry="12" fill="#B9CBD8"/><rect x="20" y="60" width="72" height="14" rx="7" fill="#CFE0EA"/>',
     rain: '<ellipse cx="50" cy="34" rx="30" ry="18" fill="#B9CBD8"/><g stroke="#3E9BE0" stroke-width="5" stroke-linecap="round"><line x1="30" y1="60" x2="26" y2="74"/><line x1="50" y1="62" x2="46" y2="76"/><line x1="70" y1="60" x2="66" y2="74"/></g><path d="M14 88 C26 80 38 94 50 88 C62 82 74 94 86 88" stroke="#3E9BE0" stroke-width="5" fill="none" stroke-linecap="round"/>',
     vapour: '<g stroke="#7FB6D9" stroke-width="5" fill="none" stroke-linecap="round"><path d="M32 78 C26 64 38 56 32 42 C28 32 34 26 32 16"/><path d="M54 80 C48 66 60 58 54 44 C50 34 56 28 54 18"/><path d="M74 78 C68 64 80 56 74 42"/></g><path d="M14 90 C26 82 38 96 50 90 C62 84 74 96 86 90" stroke="#3E9BE0" stroke-width="5" fill="none" stroke-linecap="round"/>',
     food: '<path d="M50 34 C58 22 72 20 78 32 C86 48 76 82 62 86 C56 88 52 84 50 84 C48 84 44 88 38 86 C24 82 14 48 22 32 C28 20 42 22 50 34Z" fill="#E0524D"/><path d="M50 32 C50 22 54 14 62 10" stroke="#6D4C41" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M62 12 C72 8 80 12 82 18 C74 24 64 22 62 12Z" fill="#3FA34D"/>',
     air: '<g fill="none" stroke="#6EC1E4" stroke-width="4"><circle cx="34" cy="66" r="13"/><circle cx="58" cy="48" r="17"/><circle cx="74" cy="72" r="9"/><circle cx="44" cy="26" r="8"/></g><g fill="#BFE6F7"><circle cx="30" cy="62" r="4"/><circle cx="53" cy="43" r="5"/></g>',
-    cat: '<path d="M28 30 L36 12 L48 24Z" fill="#8A8D93"/><path d="M72 30 L64 12 L52 24Z" fill="#8A8D93"/><circle cx="50" cy="52" r="28" fill="#A7ABB3"/><circle cx="40" cy="48" r="4" fill="#22252A"/><circle cx="60" cy="48" r="4" fill="#22252A"/><path d="M46 60 L54 60 L50 66Z" fill="#E88CA0"/><g stroke="#6E7278" stroke-width="3" stroke-linecap="round"><line x1="12" y1="56" x2="28" y2="58"/><line x1="14" y1="66" x2="29" y2="63"/><line x1="88" y1="56" x2="72" y2="58"/><line x1="86" y1="66" x2="71" y2="63"/></g>',
-    dog: '<ellipse cx="24" cy="42" rx="11" ry="22" fill="#8D6E63"/><ellipse cx="76" cy="42" rx="11" ry="22" fill="#8D6E63"/><circle cx="50" cy="48" r="27" fill="#C79A6B"/><ellipse cx="50" cy="64" rx="15" ry="11" fill="#E8CBA8"/><circle cx="40" cy="44" r="4" fill="#22252A"/><circle cx="60" cy="44" r="4" fill="#22252A"/><ellipse cx="50" cy="60" rx="6" ry="4.5" fill="#33373D"/><path d="M50 65 L50 70 M50 70 C44 74 40 72 38 69 M50 70 C56 74 60 72 62 69" stroke="#33373D" stroke-width="3" fill="none" stroke-linecap="round"/>',
+    cat: '<path d="M27 32 L34 10 L49 24Z" fill="#F59E0B"/><path d="M73 32 L66 10 L51 24Z" fill="#F59E0B"/><path d="M31 27 L36 17 L44 24Z" fill="#FDE68A"/><path d="M69 27 L64 17 L56 24Z" fill="#FDE68A"/><circle cx="50" cy="53" r="29" fill="#FBBF24"/><path d="M38 30 L42 40 M50 27 L50 38 M62 30 L58 40" stroke="#D97706" stroke-width="4" stroke-linecap="round"/><circle cx="40" cy="50" r="4" fill="#1F2937"/><circle cx="60" cy="50" r="4" fill="#1F2937"/><path d="M46 61 L54 61 L50 67Z" fill="#EC4899"/><path d="M50 67 C45 72 40 70 38 67 M50 67 C55 72 60 70 62 67" stroke="#92400E" stroke-width="3" fill="none" stroke-linecap="round"/><g stroke="#92400E" stroke-width="3" stroke-linecap="round"><line x1="10" y1="56" x2="28" y2="59"/><line x1="12" y1="67" x2="29" y2="64"/><line x1="90" y1="56" x2="72" y2="59"/><line x1="88" y1="67" x2="71" y2="64"/></g>',
+    dog: '<ellipse cx="23" cy="43" rx="12" ry="24" fill="#92400E"/><ellipse cx="77" cy="43" rx="12" ry="24" fill="#92400E"/><circle cx="50" cy="49" r="28" fill="#D97706"/><ellipse cx="50" cy="65" rx="16" ry="12" fill="#FDE68A"/><circle cx="40" cy="45" r="4" fill="#1F2937"/><circle cx="60" cy="45" r="4" fill="#1F2937"/><ellipse cx="50" cy="61" rx="6" ry="4.5" fill="#1F2937"/><path d="M50 66 L50 70 M50 70 C44 75 40 73 38 70 M50 70 C56 75 60 73 62 70" stroke="#1F2937" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M46 72 C46 80 54 80 54 72Z" fill="#EC4899"/>',
     fire: '<path d="M50 8 C56 26 72 34 72 56 C72 74 62 88 50 88 C38 88 28 74 28 56 C28 44 34 36 40 28 C42 36 46 40 50 42 C48 30 48 18 50 8Z" fill="#F07830"/><path d="M50 44 C56 54 62 58 62 68 C62 78 56 84 50 84 C44 84 38 78 38 68 C38 58 44 52 50 44Z" fill="#F6B73C"/>',
     earth: '<circle cx="50" cy="50" r="38" fill="#3E9BE0"/><path d="M24 38 C32 28 46 30 44 40 C42 48 30 50 26 46Z" fill="#3FA34D"/><path d="M56 62 C64 54 78 58 76 68 C74 78 60 78 56 70Z" fill="#3FA34D"/><path d="M62 26 C68 22 76 26 74 32 C72 38 62 36 62 26Z" fill="#57B96A"/>',
     moon: '<path d="M66 12 C44 20 34 38 38 56 C42 74 56 86 74 88 C58 94 38 88 28 70 C18 50 26 26 46 16 C52 13 60 11 66 12Z" fill="#F2C94C"/>',
@@ -904,11 +904,54 @@ function visObject(kind, size) {
     root: '<path d="M50 8 L50 34" stroke="#2E7D32" stroke-width="7" stroke-linecap="round"/><g stroke="#8D6E63" stroke-width="5" fill="none" stroke-linecap="round"><path d="M50 34 C50 52 44 64 34 76"/><path d="M50 34 C50 56 50 70 50 86"/><path d="M50 34 C50 52 56 64 66 76"/><path d="M42 58 C36 62 30 62 24 58 M58 58 C64 62 70 62 76 58"/></g>',
     seed: '<ellipse cx="50" cy="62" rx="16" ry="22" fill="#8D6E63"/><path d="M50 44 C50 34 56 28 64 26" stroke="#3FA34D" stroke-width="5" fill="none" stroke-linecap="round"/>',
     sprout: '<path d="M50 90 L50 56" stroke="#2E7D32" stroke-width="6" stroke-linecap="round"/><path d="M50 58 C36 58 28 48 28 36 C42 38 50 46 50 58Z" fill="#3FA34D"/><path d="M50 52 C64 52 72 42 72 30 C58 32 50 40 50 52Z" fill="#57B96A"/>',
+    iceberg: '<path d="M18 58 C34 50 44 62 58 56 C72 50 82 58 92 54 L92 88 L18 88Z" fill="#7DD3FC"/><path d="M34 56 L50 18 L68 56 L62 78 L50 88 L38 78Z" fill="#E0F2FE" stroke="#38BDF8" stroke-width="3"/><path d="M50 18 L58 56 L50 88 L42 56Z" fill="#BAE6FD"/><path d="M34 56 L68 56" stroke="#0284C7" stroke-width="3"/><circle cx="28" cy="72" r="3" fill="#E0F2FE"/><circle cx="76" cy="76" r="4" fill="#E0F2FE"/>',
+    fish: '<path d="M14 52 C30 34 52 30 68 44 L88 30 L84 52 L88 74 L68 60 C52 74 30 70 14 52Z" fill="#38BDF8"/><path d="M38 44 C44 52 44 60 38 68" stroke="#0369A1" stroke-width="4" fill="none"/><circle cx="30" cy="48" r="4" fill="#0F172A"/><path d="M54 42 C60 38 66 40 68 44 C62 48 56 48 54 42Z" fill="#FDE68A"/>',
+    thought: '<path d="M28 62 C14 58 12 40 24 34 C26 20 44 14 54 22 C66 12 84 22 82 36 C94 42 90 60 78 62 C76 74 60 78 52 70 C42 78 30 72 28 62Z" fill="#E0E7FF" stroke="#818CF8" stroke-width="3"/><circle cx="38" cy="46" r="4" fill="#6366F1"/><circle cx="54" cy="40" r="5" fill="#EC4899"/><circle cx="68" cy="48" r="4" fill="#22C55E"/>',
+    emotion: '<circle cx="50" cy="50" r="36" fill="#FDE68A"/><circle cx="38" cy="44" r="4" fill="#92400E"/><circle cx="62" cy="44" r="4" fill="#92400E"/><path d="M34 62 C42 72 58 72 66 62" stroke="#92400E" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="28" cy="58" r="6" fill="#FDA4AF" opacity=".8"/><circle cx="72" cy="58" r="6" fill="#FDA4AF" opacity=".8"/>',
+    behavior: '<circle cx="50" cy="20" r="10" fill="#FDBA74"/><path d="M50 32 L46 56 M50 38 L28 50 M50 38 L74 30 M46 56 L32 82 M46 56 L66 78" stroke="#2563EB" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 88 L82 88" stroke="#22C55E" stroke-width="5" stroke-linecap="round"/>',
+    cue: '<path d="M50 12 C58 24 62 30 62 40 C62 48 58 54 50 54 C42 54 38 48 38 40 C38 30 42 24 50 12Z" fill="#FACC15"/><path d="M34 70 C44 64 56 64 66 70 M28 82 C42 74 58 74 72 82" stroke="#38BDF8" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M50 54 L50 64" stroke="#92400E" stroke-width="5" stroke-linecap="round"/>',
+    reward: '<path d="M50 8 L60 34 L88 36 L66 54 L74 82 L50 66 L26 82 L34 54 L12 36 L40 34Z" fill="#FACC15" stroke="#F59E0B" stroke-width="3"/><circle cx="50" cy="48" r="12" fill="#FDE68A"/><path d="M44 48 L49 53 L58 42" stroke="#B45309" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    gear: '<path d="M50 12 L56 24 L68 18 L72 31 L86 32 L82 45 L94 52 L84 60 L90 72 L77 76 L76 90 L63 84 L54 94 L46 83 L33 88 L31 75 L18 74 L24 62 L12 54 L23 46 L18 33 L31 31 L34 18 L45 25Z" fill="#94A3B8"/><circle cx="50" cy="52" r="17" fill="#E2E8F0"/><circle cx="50" cy="52" r="8" fill="#64748B"/>',
+    data: '<rect x="22" y="18" width="56" height="64" rx="10" fill="#DBEAFE"/><path d="M34 34 L66 34 M34 48 L58 48 M34 62 L64 62" stroke="#2563EB" stroke-width="5" stroke-linecap="round"/><circle cx="70" cy="70" r="12" fill="#22C55E"/><path d="M64 70 L69 75 L78 64" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    result: '<rect x="18" y="24" width="64" height="52" rx="12" fill="#DCFCE7"/><path d="M32 52 L45 65 L70 38" stroke="#16A34A" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 86 L70 86" stroke="#86EFAC" stroke-width="5" stroke-linecap="round"/>',
+    scale: '<path d="M50 14 L50 74 M24 30 L76 30" stroke="#475569" stroke-width="6" stroke-linecap="round"/><path d="M24 30 L12 52 L36 52Z" fill="#FDE68A"/><path d="M76 30 L64 52 L88 52Z" fill="#BBF7D0"/><path d="M8 52 L40 52 L34 62 L14 62Z" fill="#F59E0B"/><path d="M60 52 L92 52 L86 62 L66 62Z" fill="#22C55E"/><path d="M34 82 L66 82 L58 70 L42 70Z" fill="#334155"/>',
+    weight: '<path d="M34 34 C34 22 66 22 66 34 L76 78 C76 86 24 86 24 78Z" fill="#64748B"/><circle cx="50" cy="58" r="13" fill="#E2E8F0"/><path d="M43 58 L57 58" stroke="#475569" stroke-width="4" stroke-linecap="round"/>',
+    number: '<rect x="20" y="18" width="60" height="64" rx="14" fill="#EDE9FE"/><path d="M38 34 L62 34 L48 66 L62 66" stroke="#7C3AED" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    check: '<circle cx="50" cy="50" r="36" fill="#22C55E"/><path d="M32 52 L45 65 L70 36" stroke="#fff" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    question: '<circle cx="50" cy="50" r="36" fill="#FDE68A"/><path d="M38 38 C40 28 58 26 62 36 C65 44 56 48 50 54 L50 62" stroke="#92400E" stroke-width="7" fill="none" stroke-linecap="round"/><circle cx="50" cy="74" r="5" fill="#92400E"/>',
+    idea: '<path d="M50 12 C66 12 76 24 76 38 C76 50 68 56 62 62 L62 70 L38 70 L38 62 C32 56 24 50 24 38 C24 24 34 12 50 12Z" fill="#FDE68A"/><path d="M40 78 L60 78 M43 88 L57 88" stroke="#64748B" stroke-width="5" stroke-linecap="round"/><path d="M42 42 C46 34 54 34 58 42" stroke="#F59E0B" stroke-width="4" fill="none" stroke-linecap="round"/>',
+    spark: '<path d="M50 6 L58 36 L90 28 L64 50 L92 66 L60 64 L66 94 L50 68 L34 94 L40 64 L8 66 L36 50 L10 28 L42 36Z" fill="#FACC15"/><circle cx="50" cy="50" r="10" fill="#FEF3C7"/>',
+    magnet: '<path d="M28 18 L28 54 C28 70 40 82 50 82 C60 82 72 70 72 54 L72 18 L54 18 L54 52 C54 58 46 58 46 52 L46 18Z" fill="#EF4444"/><rect x="28" y="18" width="18" height="14" fill="#E2E8F0"/><rect x="54" y="18" width="18" height="14" fill="#E2E8F0"/>',
+    battery: '<rect x="16" y="30" width="62" height="40" rx="10" fill="#E2E8F0"/><rect x="80" y="42" width="8" height="16" rx="3" fill="#94A3B8"/><rect x="23" y="37" width="38" height="26" rx="6" fill="#22C55E"/><path d="M50 40 L42 54 L50 54 L45 66 L58 50 L50 50Z" fill="#FDE68A"/>',
+    shield: '<path d="M50 10 L78 20 L78 46 C78 68 64 82 50 90 C36 82 22 68 22 46 L22 20Z" fill="#38BDF8"/><path d="M36 50 L47 61 L66 38" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    key: '<circle cx="34" cy="50" r="20" fill="none" stroke="#F59E0B" stroke-width="8"/><path d="M50 50 L86 50 M74 50 L74 64 M86 50 L86 68" stroke="#F59E0B" stroke-width="8" stroke-linecap="round"/>',
+    lock: '<rect x="24" y="42" width="52" height="42" rx="10" fill="#64748B"/><path d="M34 42 L34 32 C34 20 66 20 66 32 L66 42" stroke="#475569" stroke-width="7" fill="none"/><circle cx="50" cy="60" r="7" fill="#E2E8F0"/><path d="M50 66 L50 74" stroke="#E2E8F0" stroke-width="5" stroke-linecap="round"/>',
+    map: '<path d="M14 24 L38 16 L62 24 L86 16 L86 78 L62 86 L38 78 L14 86Z" fill="#FEF3C7"/><path d="M38 16 L38 78 M62 24 L62 86" stroke="#D97706" stroke-width="3"/><path d="M24 62 C38 44 54 58 66 36" stroke="#EF4444" stroke-width="4" fill="none" stroke-dasharray="6 5"/><circle cx="66" cy="36" r="6" fill="#EF4444"/>',
+    bridge: '<path d="M10 70 C34 44 66 44 90 70" stroke="#8D6E63" stroke-width="7" fill="none"/><path d="M10 70 L90 70 M26 58 L26 78 M50 50 L50 78 M74 58 L74 78" stroke="#64748B" stroke-width="5"/><path d="M8 88 C24 80 36 94 50 88 C64 82 76 94 92 88" stroke="#38BDF8" stroke-width="5" fill="none"/>',
+    ladder: '<path d="M34 12 L34 88 M66 12 L66 88" stroke="#B45309" stroke-width="7" stroke-linecap="round"/><path d="M34 30 L66 30 M34 48 L66 48 M34 66 L66 66" stroke="#F59E0B" stroke-width="6" stroke-linecap="round"/>',
+    pyramid: '<path d="M50 12 L90 84 L10 84Z" fill="#FBBF24"/><path d="M50 12 L90 84 L50 84Z" fill="#F59E0B"/><path d="M28 60 L72 60 M38 42 L62 42" stroke="#92400E" stroke-width="3" opacity=".45"/>',
+    cube: '<path d="M50 12 L82 30 L82 68 L50 88 L18 68 L18 30Z" fill="#93C5FD"/><path d="M18 30 L50 48 L82 30 M50 48 L50 88" stroke="#2563EB" stroke-width="4" fill="none"/><path d="M50 12 L82 30 L50 48 L18 30Z" fill="#DBEAFE"/>',
+    cylinder: '<ellipse cx="50" cy="24" rx="28" ry="12" fill="#BAE6FD"/><path d="M22 24 L22 72 C22 84 78 84 78 72 L78 24" fill="#38BDF8"/><ellipse cx="50" cy="72" rx="28" ry="12" fill="#0284C7"/>',
+    snow: '<g stroke="#38BDF8" stroke-width="5" stroke-linecap="round"><path d="M50 12 L50 88 M18 32 L82 68 M82 32 L18 68"/><path d="M50 12 L40 24 M50 12 L60 24 M50 88 L40 76 M50 88 L60 76"/></g><circle cx="50" cy="50" r="7" fill="#E0F2FE"/>',
+    mountain: '<path d="M8 84 L38 34 L56 58 L68 42 L92 84Z" fill="#64748B"/><path d="M38 34 L48 48 L38 54 L30 46Z" fill="#F8FAFC"/><path d="M68 42 L76 52 L68 56 L62 50Z" fill="#F8FAFC"/><circle cx="78" cy="22" r="9" fill="#FACC15"/>',
+    bird: '<path d="M22 58 C34 36 58 30 74 42 L88 36 L78 50 C76 68 58 80 40 74 C30 70 22 66 22 58Z" fill="#38BDF8"/><path d="M38 56 C48 48 60 50 66 58 C56 64 44 64 38 56Z" fill="#BAE6FD"/><circle cx="68" cy="44" r="4" fill="#0F172A"/><path d="M42 74 L38 86 M54 74 L54 86" stroke="#F59E0B" stroke-width="4" stroke-linecap="round"/>',
+    tree: '<path d="M50 88 L50 56" stroke="#92400E" stroke-width="9" stroke-linecap="round"/><circle cx="50" cy="38" r="26" fill="#22C55E"/><circle cx="32" cy="48" r="18" fill="#16A34A"/><circle cx="68" cy="48" r="18" fill="#4ADE80"/><circle cx="42" cy="34" r="4" fill="#EF4444"/><circle cx="62" cy="42" r="4" fill="#EF4444"/>',
+    house: '<path d="M18 52 L50 22 L82 52" stroke="#B45309" stroke-width="8" fill="none" stroke-linecap="round"/><rect x="28" y="50" width="44" height="36" rx="6" fill="#FEF3C7"/><rect x="44" y="64" width="14" height="22" rx="4" fill="#92400E"/><rect x="32" y="58" width="10" height="10" fill="#38BDF8"/><rect x="60" y="58" width="10" height="10" fill="#38BDF8"/>',
+    car: '<path d="M18 62 L26 40 L66 40 L80 62Z" fill="#38BDF8"/><rect x="12" y="58" width="76" height="20" rx="8" fill="#2563EB"/><circle cx="30" cy="80" r="9" fill="#1E293B"/><circle cx="70" cy="80" r="9" fill="#1E293B"/><rect x="34" y="45" width="12" height="10" fill="#E0F2FE"/><rect x="50" y="45" width="12" height="10" fill="#E0F2FE"/>',
+    phone: '<rect x="30" y="12" width="40" height="76" rx="10" fill="#1E293B"/><rect x="36" y="22" width="28" height="48" rx="5" fill="#BAE6FD"/><circle cx="50" cy="79" r="4" fill="#E2E8F0"/>',
+    computer: '<rect x="16" y="22" width="68" height="46" rx="8" fill="#1E293B"/><rect x="22" y="28" width="56" height="34" rx="5" fill="#BAE6FD"/><path d="M50 68 L50 78 M32 84 L68 84" stroke="#475569" stroke-width="6" stroke-linecap="round"/>',
+    robot: '<rect x="24" y="30" width="52" height="42" rx="12" fill="#CBD5E1"/><circle cx="40" cy="50" r="5" fill="#0284C7"/><circle cx="60" cy="50" r="5" fill="#0284C7"/><path d="M40 64 L60 64" stroke="#475569" stroke-width="4" stroke-linecap="round"/><path d="M50 30 L50 18" stroke="#64748B" stroke-width="5"/><circle cx="50" cy="14" r="6" fill="#FACC15"/><rect x="34" y="76" width="32" height="12" rx="6" fill="#94A3B8"/>',
+    eye: '<path d="M6 50 C24 24 76 24 94 50 C76 76 24 76 6 50Z" fill="#FFFFFF"/><circle cx="50" cy="50" r="20" fill="#2563EB"/><circle cx="50" cy="50" r="10" fill="#0F172A"/><circle cx="56" cy="43" r="4" fill="#FFFFFF"/><path d="M20 28 L14 18 M50 22 L50 10 M80 28 L86 18" stroke="#0EA5E9" stroke-width="5" stroke-linecap="round"/>',
+    blocks: '<rect x="14" y="56" width="30" height="30" rx="6" fill="#38BDF8"/><rect x="48" y="56" width="30" height="30" rx="6" fill="#F59E0B"/><rect x="31" y="24" width="30" height="30" rx="6" fill="#EC4899"/><circle cx="29" cy="71" r="5" fill="#FFFFFF"/><circle cx="63" cy="71" r="5" fill="#FFFFFF"/><circle cx="46" cy="39" r="5" fill="#FFFFFF"/>',
+    speech: '<path d="M16 22 L84 22 L84 62 L52 62 L34 82 L34 62 L16 62Z" fill="#DBEAFE"/><circle cx="34" cy="42" r="5" fill="#2563EB"/><circle cx="50" cy="42" r="5" fill="#EC4899"/><circle cx="66" cy="42" r="5" fill="#22C55E"/>',
+    pencil: '<path d="M62 10 L88 36 L40 84 L16 88 L20 64Z" fill="#FACC15"/><path d="M56 18 L80 42" stroke="#F97316" stroke-width="6"/><path d="M20 64 L40 84 L16 88Z" fill="#FDBA74"/><path d="M16 88 L24 76" stroke="#1F2937" stroke-width="5" stroke-linecap="round"/>',
+    chart: '<rect x="14" y="16" width="72" height="64" rx="10" fill="#FFFFFF"/><path d="M24 72 L76 72" stroke="#64748B" stroke-width="4" stroke-linecap="round"/><rect x="28" y="52" width="10" height="20" fill="#38BDF8"/><rect x="44" y="40" width="10" height="32" fill="#22C55E"/><rect x="60" y="28" width="10" height="44" fill="#F59E0B"/><path d="M26 46 L46 34 L66 24" stroke="#EF4444" stroke-width="4" fill="none" stroke-linecap="round"/>',
+    target: '<circle cx="50" cy="50" r="38" fill="#FFFFFF"/><circle cx="50" cy="50" r="29" fill="#EF4444"/><circle cx="50" cy="50" r="19" fill="#FFFFFF"/><circle cx="50" cy="50" r="9" fill="#F59E0B"/><path d="M50 50 L82 18" stroke="#2563EB" stroke-width="5" stroke-linecap="round"/><path d="M82 18 L70 20 L80 30Z" fill="#38BDF8"/>',
     circle: '<circle cx="50" cy="50" r="34" fill="#6FA3E8"/>',
     box: '<rect x="18" y="18" width="64" height="64" rx="12" fill="#57B96A"/>',
     triangle: '<path d="M50 14 L88 84 L12 84Z" fill="#F07830"/>'
   };
-  return `<svg class="b-obj" viewBox="0 0 100 100" width="${z}" height="${z}" aria-hidden="true">${O[kind] || O.circle}</svg>`;
+  return `<svg class="b-obj" viewBox="0 0 100 100" width="${z}" height="${z}" aria-hidden="true"><ellipse cx="50" cy="93" rx="30" ry="5" fill="#17324f" opacity=".16"/>${O[kind] || O.spark}</svg>`;
 }
 function boardArrow(i) { return `<svg class="b-arrow" style="--i:${i}" viewBox="0 0 40 20" aria-hidden="true"><path d="M2 10 L30 10 M22 3 L32 10 L22 17" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`; }
 /* v135 Visual Explanation Engine: topic-type visual models drawn
@@ -920,20 +963,33 @@ function boardArrow(i) { return `<svg class="b-arrow" style="--i:${i}" viewBox="
 function mEsc(x) { return String(x || "").replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
 function mLabel(x, y, t, size, anchor) { return `<text x="${x}" y="${y}" font-size="${size || 13}" font-weight="700" text-anchor="${anchor || "middle"}" fill="currentColor">${mEsc(t)}</text>`; }
 function mObj(kind, x, y, z) { return `<g transform="translate(${x - z / 2} ${y - z / 2}) scale(${z / 100})">${visObject(kind, 100).replace(/<svg[^>]*>|<\/svg>/g, "")}</g>`; }
-function mScene(model, cards) {
+let boardSeq = 0;
+function mDefs(u) {
+  return `<defs><linearGradient id="sky-${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E0F2FE"/><stop offset=".55" stop-color="#FEF3C7"/><stop offset="1" stop-color="#DCFCE7"/></linearGradient><linearGradient id="water-${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#0369A1"/></linearGradient><linearGradient id="ice-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".55" stop-color="#BAE6FD"/><stop offset="1" stop-color="#38BDF8"/></linearGradient><linearGradient id="gold-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset="1" stop-color="#F59E0B"/></linearGradient><linearGradient id="green-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#86EFAC"/><stop offset="1" stop-color="#16A34A"/></linearGradient><linearGradient id="blue-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#93C5FD"/><stop offset="1" stop-color="#2563EB"/></linearGradient><linearGradient id="pink-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FBCFE8"/><stop offset="1" stop-color="#EC4899"/></linearGradient><linearGradient id="purple-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#DDD6FE"/><stop offset="1" stop-color="#7C3AED"/></linearGradient><radialGradient id="glow-${u}"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".85"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient><filter id="soft-${u}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#17324f" flood-opacity=".22"/></filter></defs>`;
+}
+function mBackdrop(u) {
+  return `<rect x="0" y="0" width="320" height="240" rx="18" fill="url(#sky-${u})"/><circle cx="278" cy="34" r="54" fill="url(#glow-${u})"/><circle cx="42" cy="206" r="62" fill="url(#glow-${u})" opacity=".7"/><g fill="#FFFFFF" opacity=".55"><circle cx="34" cy="38" r="3"/><circle cx="72" cy="24" r="2"/><circle cx="292" cy="84" r="3"/><circle cx="252" cy="28" r="2"/><circle cx="18" cy="118" r="2"/></g><path d="M0 226 C54 208 92 232 146 220 C200 208 238 230 320 214 L320 240 L0 240Z" fill="#FFFFFF" opacity=".34"/><g class="m-sketch" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M18 22 l4 9 9 1 -7 6 2 9 -8 -5 -8 5 2 -9 -7 -6 9 -1Z" fill="#FACC15" stroke="#F59E0B" stroke-width="2"/><path d="M292 196 l3 7 7 1 -5 5 1 7 -6 -4 -6 4 1 -7 -5 -5 7 -1Z" fill="#FBCFE8" stroke="#EC4899" stroke-width="2"/><path d="M22 150 C42 138 54 146 66 132" stroke="#EF4444" stroke-width="3" stroke-dasharray="5 4"/><path d="M58 128 L68 130 L64 140" stroke="#EF4444" stroke-width="3"/><path d="M250 118 C268 108 282 116 294 104" stroke="#7C3AED" stroke-width="3" stroke-dasharray="5 4"/><path d="M286 100 L296 102 L292 112" stroke="#7C3AED" stroke-width="3"/><path d="M96 224 C130 216 190 224 224 216" stroke="#0EA5E9" stroke-width="3" stroke-dasharray="2 6"/></g>`;
+}
+function mPill(x, y, t, w) {
+  const ww = w || Math.max(54, Math.min(150, String(t || "").length * 8 + 22));
+  return `<rect x="${x - ww / 2}" y="${y - 15}" width="${ww}" height="24" rx="12" fill="#FFFFFF" opacity=".92"/>${mLabel(x, y + 2, t, 12)}`;
+}
+function mScene(model, cards, uid) {
+  const u = uid || "u";
+  const G = n => `url(#${n}-${u})`;
   const H = i => (cards[i] && cards[i].head) || "";
-  const V = i => (cards[i] && cards[i].vis) || "circle";
+  const V = i => (cards[i] && cards[i].vis) || "spark";
   const A = 'class="m-flowdash" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"';
   switch (model) {
-    case "iceberg": return `<rect x="0" y="86" width="320" height="154" fill="#3E9BE0" opacity=".28"/><path d="M0 86 C40 78 80 94 120 86 C160 78 200 94 240 86 C280 78 300 90 320 86" stroke="#3E9BE0" stroke-width="4" fill="none"/><g class="m-bob"><path d="M128 84 L160 34 L196 84 L188 150 L160 196 L132 150Z" fill="#DCEEF7" stroke="#7FB6D9" stroke-width="3"/><path d="M128 84 L196 84" stroke="#7FB6D9" stroke-width="3"/></g>${mLabel(162, 26, H(0) || "Visible", 14)}${mLabel(162, 222, H(1) || "Hidden", 14)}`;
+    case "iceberg": return `<circle cx="272" cy="34" r="22" fill="${G("gold")}"/><g opacity=".96"><ellipse cx="52" cy="38" rx="26" ry="12" fill="#FFFFFF" stroke="none"/><ellipse cx="76" cy="32" rx="20" ry="14" fill="#FFFFFF" stroke="none"/><ellipse cx="238" cy="64" rx="24" ry="10" fill="#FFFFFF" stroke="none"/></g><rect x="0" y="92" width="320" height="148" fill="${G("water")}"/><path d="M0 96 C34 84 62 104 96 94 C130 84 158 104 192 94 C226 84 254 104 288 94 C302 90 312 94 320 96 L320 112 C286 102 258 120 224 110 C190 100 162 120 128 110 C94 100 66 120 32 110 C18 106 8 108 0 112Z" fill="#7DD3FC" opacity=".85"/><g class="m-bob" filter="url(#soft-${u})"><path d="M118 96 L160 28 L204 96 L194 154 L160 204 L126 154Z" fill="${G("ice")}" stroke="#0284C7" stroke-width="3"/><path d="M160 28 L182 96 L160 204 L142 96Z" fill="#E0F2FE" opacity=".82"/><path d="M126 154 L194 154 M142 96 L160 28 L182 96" stroke="#0284C7" stroke-width="2.5" fill="none" opacity=".65"/><path d="M118 96 L204 96" stroke="#0369A1" stroke-width="3"/></g><g fill="#E0F2FE"><circle cx="58" cy="142" r="5"/><circle cx="76" cy="168" r="4"/><circle cx="252" cy="150" r="5"/><circle cx="238" cy="178" r="3"/></g>${mObj("fish", 66, 190, 46)}${mObj("fish", 258, 196, 38)}${mPill(160, 22, H(0) || "Visible", 86)}${mPill(160, 224, H(1) || "Hidden", 86)}`;
     case "triangle": return `<path d="M160 18 L282 218 L38 218Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M160 18 L201 84 L119 84Z" fill="#F6B73C"/><path d="M119 84 L201 84 L242 151 L78 151Z" fill="#57B96A"/><path d="M78 151 L242 151 L282 218 L38 218Z" fill="#6FA3E8"/>${mLabel(160, 74, H(0), 13)}${mLabel(160, 126, H(1), 13)}${mLabel(160, 192, H(2), 13)}`;
     case "loop": return `<g class="m-spin"><circle cx="160" cy="118" r="78" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="10 8" opacity=".55"/></g>${[0,1,2,3].map(i => { const a = -Math.PI/2 + i*Math.PI/2, x = 160 + 78*Math.cos(a), y = 118 + 78*Math.sin(a); return mObj(V(i), x, y, 52) + mLabel(x, y + 42, H(i), 12); }).join("")}<path d="M226 54 L242 46 L240 64" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
     case "neural": { const L = [[70,60],[70,120],[70,180],[160,90],[160,150],[250,120]]; const E = [[0,3],[0,4],[1,3],[1,4],[2,3],[2,4],[3,5],[4,5]]; return E.map(e => `<line x1="${L[e[0]][0]}" y1="${L[e[0]][1]}" x2="${L[e[1]][0]}" y2="${L[e[1]][1]}" stroke="currentColor" stroke-width="2" opacity=".5"/>`).join("") + L.map((p,i) => `<circle class="m-pulse" style="animation-delay:${i*.25}s" cx="${p[0]}" cy="${p[1]}" r="15" fill="#F2A7BB" stroke="#D97B93" stroke-width="3"/>`).join("") + mLabel(70, 222, H(0), 12) + mLabel(250, 222, H(1), 12); }
-    case "balance": return `<g class="m-beam"><line x1="60" y1="70" x2="260" y2="70" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M60 70 L38 108 L82 108Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M260 70 L238 108 L282 108Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M30 108 L90 108 L82 124 L38 124Z" fill="#F6B73C"/><path d="M230 108 L290 108 L282 124 L238 124Z" fill="#57B96A"/></g><path d="M160 66 L138 150 L182 150Z" fill="#39424E"/><rect x="118" y="150" width="84" height="10" rx="5" fill="#39424E"/>${mObj(V(0), 60, 92, 36)}${mObj(V(1), 260, 92, 36)}${mLabel(60, 186, H(0), 13)}${mLabel(260, 186, H(1), 13)}${mLabel(160, 214, H(2) || "Equal", 14)}`;
+    case "balance": return `<ellipse cx="160" cy="206" rx="118" ry="14" fill="#17324f" opacity=".16"/><g class="m-beam" filter="url(#soft-${u})"><line x1="54" y1="66" x2="266" y2="66" stroke="#334155" stroke-width="7" stroke-linecap="round"/><circle cx="160" cy="66" r="10" fill="${G("gold")}"/><path d="M54 66 L30 112 L78 112Z" fill="none" stroke="#334155" stroke-width="3"/><path d="M266 66 L242 112 L290 112Z" fill="none" stroke="#334155" stroke-width="3"/><path d="M20 112 L88 112 L78 132 L30 132Z" fill="${G("gold")}"/><path d="M232 112 L300 112 L290 132 L242 132Z" fill="${G("green")}"/></g><path d="M160 62 L136 164 L184 164Z" fill="#334155"/><path d="M160 62 L160 164" stroke="#64748B" stroke-width="4"/><rect x="112" y="164" width="96" height="14" rx="7" fill="#1E293B"/>${mObj(V(0) === "spark" ? "weight" : V(0), 54, 96, 44)}${mObj(V(1) === "spark" ? "number" : V(1), 266, 96, 44)}<circle cx="160" cy="116" r="19" fill="#FFFFFF" opacity=".94"/><path d="M148 110 L172 110 M148 122 L172 122" stroke="#16A34A" stroke-width="5" stroke-linecap="round"/>${mPill(54, 164, H(0) || "Left", 76)}${mPill(266, 164, H(1) || "Right", 76)}${mPill(160, 214, H(2) || "Equal", 86)}`;
     case "graph": return `<line x1="44" y1="20" x2="44" y2="200" stroke="currentColor" stroke-width="3"/><line x1="44" y1="200" x2="300" y2="200" stroke="currentColor" stroke-width="3"/><path class="m-draw" d="M52 180 L120 140 L180 150 L248 70 L292 44" stroke="#E0524D" stroke-width="5" fill="none" stroke-linecap="round"/><g fill="#6FA3E8"><rect class="m-grow" x="70" y="150" width="26" height="50"/><rect class="m-grow" style="animation-delay:.3s" x="130" y="120" width="26" height="80"/><rect class="m-grow" style="animation-delay:.6s" x="190" y="86" width="26" height="114"/><rect class="m-grow" style="animation-delay:.9s" x="250" y="52" width="26" height="148"/></g>${mLabel(170, 228, H(0), 13)}`;
     case "geometric": return `<path class="m-draw" d="M60 190 L160 40 L260 190Z" stroke="#6FA3E8" stroke-width="5" fill="#6FA3E8" fill-opacity=".18"/><path d="M160 40 A60 60 0 0 1 196 92" stroke="#E0524D" stroke-width="4" fill="none"/><circle cx="160" cy="150" r="34" fill="none" stroke="#57B96A" stroke-width="4"/>${mLabel(160, 108, H(0), 13)}${mLabel(160, 222, H(1), 13)}`;
     case "tree": return `<line x1="160" y1="30" x2="160" y2="70" stroke="currentColor" stroke-width="3"/><path class="m-draw" d="M160 70 L84 120 M160 70 L236 120 M84 120 L52 172 M84 120 L118 172 M236 120 L204 172 M236 120 L270 172" stroke="currentColor" stroke-width="3" fill="none"/>${[[160,30],[84,120],[236,120],[52,176],[118,176],[204,176],[270,176]].map((p,i) => `<circle class="m-pulse" style="animation-delay:${i*.2}s" cx="${p[0]}" cy="${p[1]}" r="13" fill="#57B96A"/>`).join("")}${mLabel(160, 224, H(0), 13)}`;
-    case "pipeline": return `<rect x="14" y="84" width="76" height="64" rx="12" fill="#6FA3E8"/><rect x="122" y="76" width="76" height="80" rx="12" fill="#F6B73C"/><rect x="230" y="84" width="76" height="64" rx="12" fill="#57B96A"/><path d="M90 116 L122 116 M198 116 L230 116" stroke="currentColor" stroke-width="4"/><circle r="6" fill="#E0524D"><animateMotion dur="2.4s" repeatCount="indefinite" path="M24 116 L296 116"/></circle><g class="m-spin"><circle cx="160" cy="116" r="17" fill="none" stroke="#39424E" stroke-width="5" stroke-dasharray="8 6"/></g>${mLabel(52, 168, H(0) || "Input", 12)}${mLabel(160, 176, H(1) || "Process", 12)}${mLabel(268, 168, H(2) || "Output", 12)}${mObj(V(0), 52, 116, 40)}${mObj(V(2), 268, 116, 40)}`;
+    case "pipeline": return `<ellipse cx="160" cy="194" rx="132" ry="14" fill="#17324f" opacity=".16"/><path d="M30 116 L290 116" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" opacity=".65"/><g filter="url(#soft-${u})"><rect x="12" y="78" width="82" height="76" rx="18" fill="${G("blue")}"/><rect x="119" y="68" width="82" height="96" rx="20" fill="${G("gold")}"/><rect x="226" y="78" width="82" height="76" rx="18" fill="${G("green")}"/></g><path d="M94 116 L119 116 M201 116 L226 116" stroke="#334155" stroke-width="5" stroke-linecap="round"/><path d="M108 108 L120 116 L108 124 M216 108 L228 116 L216 124" stroke="#334155" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle r="7" fill="#EF4444"><animateMotion dur="2.2s" repeatCount="indefinite" path="M28 116 L292 116"/></circle><circle r="5" fill="#FFFFFF"><animateMotion dur="2.2s" begin=".7s" repeatCount="indefinite" path="M28 116 L292 116"/></circle>${mObj(V(0) === "spark" ? "data" : V(0), 53, 116, 52)}${mObj("gear", 160, 116, 58)}${mObj(V(2) === "spark" ? "result" : V(2), 267, 116, 52)}${mPill(53, 178, H(0) || "Input", 78)}${mPill(160, 188, H(1) || "Process", 92)}${mPill(267, 178, H(2) || "Output", 86)}`;
     case "flowchart": return `<rect x="110" y="14" width="100" height="40" rx="20" fill="#6FA3E8"/><path d="M160 54 L160 76" ${A}/><path d="M160 76 L212 108 L160 140 L108 108Z" fill="#F6B73C"/><path d="M108 108 L52 108 L52 150 M212 108 L268 108 L268 150" ${A}/><rect x="12" y="150" width="80" height="40" rx="10" fill="#57B96A"/><rect x="228" y="150" width="80" height="40" rx="10" fill="#E0524D"/>${mLabel(160, 39, H(0) || "Start", 12)}${mLabel(160, 112, "?", 16)}${mLabel(52, 174, H(1) || "Yes", 12)}${mLabel(268, 174, H(2) || "No", 12)}`;
     case "architecture": return [0,1,2].map(i => `<rect class="m-grow" style="animation-delay:${i*.3}s" x="${40+i*14}" y="${170-i*54}" width="${240-i*28}" height="44" rx="10" fill="${["#6FA3E8","#57B96A","#F6B73C"][i]}"/>` + mLabel(160, 198-i*54, H(i), 13)).join("");
     case "dataflow": return `<circle cx="64" cy="116" r="34" fill="#6FA3E8"/><circle cx="256" cy="116" r="34" fill="#57B96A"/><rect x="126" y="88" width="68" height="56" rx="10" fill="#F6B73C"/><path d="M98 116 L126 116 M194 116 L222 116" stroke="currentColor" stroke-width="4"/><circle r="6" fill="#E0524D"><animateMotion dur="2s" repeatCount="indefinite" path="M64 116 L256 116"/></circle>${mLabel(64, 170, H(0), 12)}${mLabel(160, 170, H(1), 12)}${mLabel(256, 170, H(2), 12)}`;
@@ -952,45 +1008,457 @@ function mScene(model, cards) {
     case "abstract": return `<circle class="m-pulse" cx="100" cy="90" r="42" fill="#6FA3E8"/><path d="M190 150 L250 50 L292 150Z" fill="#F07830"/><rect class="m-grow" x="60" y="160" width="200" height="26" rx="13" fill="#57B96A"/>${mLabel(160, 222, H(0), 13)}`;
     case "editorial": return [0,1,2].map(i => mObj(V(i), 52, 56+i*56, 44) + `<rect class="m-grow" style="animation-delay:${i*.3}s" x="86" y="${42+i*56}" width="${180-i*42}" height="26" rx="13" fill="${["#E0524D","#F6B73C","#57B96A"][i]}"/>` + mLabel(86, 92+i*56, H(i), 11, "start")).join("");
     case "interactive": return cards.slice(0,4).map((c,i) => `<g class="m-step${i===0?" on":""}" data-i="${i}">${mObj(c.vis, 48+i*76, 100, 56)}${mLabel(48+i*76, 152, c.head, 11)}</g>`).join("") + `<path d="M84 100 L96 100 M160 100 L172 100 M236 100 L248 100" stroke="currentColor" stroke-width="4"/>${mLabel(160, 200, "Tap cheyu", 13)}`;
+    case "framework": return [0,1,2].map(i => `<g filter="url(#soft-${u})"><rect x="${8+i*104}" y="48" width="96" height="150" rx="16" fill="${G(["blue","gold","pink"][i])}"/></g>` + mPill(56+i*104, 72, H(i) || ["What?","How?","Why?"][i], 82) + mObj(V(i), 56+i*104, 126, 58)).join("") + `<path d="M104 122 L112 122 M208 122 L216 122" stroke="#334155" stroke-width="5" stroke-linecap="round"/><path d="M106 114 L114 122 L106 130 M210 114 L218 122 L210 130" stroke="#334155" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>${mPill(160, 222, H(3) || "Remember", 110)}`;
+    case "mathreps": { const P = [[160,36],[252,92],[216,190],[104,190],[68,92]]; const L = ["Visual","Physical","Symbolic","Contextual","Verbal"]; const I = ["eye","blocks","number","house","speech"]; return P.map((p,i) => `<line x1="160" y1="120" x2="${p[0]}" y2="${p[1]}" stroke="#7C3AED" stroke-width="3" opacity=".55"/>`).join("") + `<path d="M160 36 L252 92 L216 190 L104 190 L68 92Z" fill="none" stroke="#7C3AED" stroke-width="3" stroke-dasharray="7 6" opacity=".6"/><circle cx="160" cy="120" r="36" fill="${G("purple")}"/>${mLabel(160, 126, H(5) || "Math", 14)}` + P.map((p,i) => mObj(V(i) === "spark" ? I[i] : V(i), p[0], p[1], 46) + mPill(p[0], p[1] + 36, H(i) || L[i], 86)).join(""); }
+    case "viswheel": { const P = [[160,24],[262,62],[262,128],[262,196],[160,216],[58,196],[58,128],[58,62]]; const L = ["Visuals","Typography","Color","Composition","Symbols","Charts","Layout","Context"]; return P.map(p => `<line x1="160" y1="120" x2="${p[0]}" y2="${p[1]}" stroke="#0D9488" stroke-width="3"/>`).join("") + `<circle cx="160" cy="120" r="38" fill="#CCFBF1" stroke="#0D9488" stroke-width="4"/>${mLabel(160, 114, "Visual", 13)}${mLabel(160, 132, "Talk", 13)}` + P.map((p,i) => `<rect x="${p[0]-42}" y="${p[1]-14}" width="84" height="28" rx="8" fill="#0D9488"/>` + `<text x="${p[0]}" y="${p[1]+5}" font-size="11" font-weight="800" text-anchor="middle" fill="#FFFFFF">${mEsc(H(i) || L[i])}</text>`).join(""); }
+    case "poster": return `<rect x="24" y="16" width="272" height="208" rx="18" fill="#0F2A4A"/><g stroke="#FACC15" stroke-width="4" stroke-linecap="round"><path d="M160 132 L62 58"/><path d="M160 132 L112 44"/><path d="M160 132 L208 44"/><path d="M160 132 L258 58"/></g>${mObj("phone", 58, 52, 42)}${mObj("speech", 112, 40, 42)}${mObj("chart", 208, 40, 42)}${mObj("eye", 262, 52, 42)}<circle cx="160" cy="142" r="34" fill="#FDBA74"/><path d="M128 132 C132 106 188 106 192 132 C178 118 142 118 128 132Z" fill="#7C2D12"/><circle cx="148" cy="142" r="4" fill="#1F2937"/><circle cx="172" cy="142" r="4" fill="#1F2937"/><path d="M148 158 C154 164 166 164 172 158" stroke="#7C2D12" stroke-width="4" fill="none" stroke-linecap="round"/><rect x="58" y="186" width="204" height="28" rx="8" fill="#FACC15"/>${mLabel(160, 205, H(0) || "SEE · THINK · LEARN", 14)}`;
+    case "brainparts": return `<path d="M96 216 L96 128 C96 62 142 24 196 24 C246 24 276 62 272 108 L286 132 L272 140 C276 164 262 184 238 190 L238 216Z" fill="none" stroke="#475569" stroke-width="5" stroke-linejoin="round"/><ellipse cx="160" cy="92" rx="42" ry="34" fill="#F87171"/><ellipse cx="216" cy="82" rx="36" ry="30" fill="#60A5FA"/><ellipse cx="190" cy="128" rx="44" ry="28" fill="#34D399"/><ellipse cx="242" cy="122" rx="26" ry="24" fill="#FACC15"/><ellipse cx="226" cy="164" rx="24" ry="16" fill="#C4B5FD"/><g stroke="#64748B" stroke-width="3"><path d="M128 78 L64 54"/><path d="M224 66 L262 40"/><path d="M246 116 L292 104"/><path d="M226 164 L282 176"/><path d="M150 126 L66 150"/></g>${mPill(52, 48, H(0) || "Frontal", 86)}${mPill(268, 34, H(1) || "Parietal", 86)}${mPill(270, 104, H(2) || "Occipital", 92)}${mPill(268, 184, H(3) || "Cerebellum", 96)}${mPill(54, 158, H(4) || "Temporal", 92)}`;
+    case "brainlearn": { const P = [[58,54],[262,54],[48,126],[272,126],[76,198],[244,198]]; const L = ["Understand","Focus","Remember","Think","Share","Create"]; return P.map((p,i) => `<path d="M160 118 C${(160+p[0])/2} ${p[1]}, ${p[0]} ${p[1]}, ${p[0]} ${p[1]}" stroke="${["#38BDF8","#F59E0B","#22C55E","#EC4899","#7C3AED","#F97316"][i]}" stroke-width="6" fill="none" stroke-linecap="round" opacity=".75"/>`).join("") + mObj("brain", 160, 118, 112) + P.map((p,i) => mPill(p[0], p[1], H(i) || L[i], 92)).join(""); }
+    case "eduinfo": return `<rect x="18" y="14" width="284" height="212" rx="14" fill="#FFFFFF"/><g stroke="#BFDBFE" stroke-width="2"><path d="M18 52 L302 52 M18 88 L302 88 M18 124 L302 124 M18 160 L302 160 M18 196 L302 196"/></g><path d="M116 196 L116 126 C116 76 146 42 184 42 C220 42 244 72 240 108 L252 124 L240 130 C244 152 232 168 214 172 L214 196Z" fill="none" stroke="#475569" stroke-width="4"/>${mObj("brain", 178, 104, 78)}<g stroke="#2563EB" stroke-width="3"><path d="M140 70 L66 44"/><path d="M214 66 L262 40"/><path d="M228 116 L282 112"/><path d="M140 140 L66 164"/><path d="M178 150 L178 196"/></g>${mPill(56, 40, H(0) || "Learn", 76)}${mPill(270, 36, H(1) || "Idea", 76)}${mPill(282, 112, H(2) || "Create", 80)}${mPill(56, 172, H(3) || "Search", 80)}${mPill(178, 212, H(4) || "Plan", 76)}${mObj("pencil", 44, 206, 42)}${mObj("book", 282, 196, 42)}`;
+    case "criteria": return `<rect x="10" y="98" width="72" height="44" rx="12" fill="${G("purple")}"/>${mLabel(46, 126, H(0) || "Check", 13)}` + [0,1,2].map(i => `<path d="M82 120 C116 ${52+i*68}, 124 ${52+i*68}, 148 ${52+i*68}" stroke="#7C3AED" stroke-width="3" fill="none"/><rect x="148" y="${30+i*68}" width="92" height="44" rx="10" fill="${G(["blue","gold","green"][i])}"/>` + mLabel(194, 57+i*68, H(i+1) || ["Clear","Correct","Useful"][i], 12) + `<path d="M240 ${52+i*68} L262 ${52+i*68}" stroke="#334155" stroke-width="3"/>` + mObj("check", 282, 52+i*68, 36)).join("");
+    case "mapping": return [0,1,2,3].map(i => `<circle cx="70" cy="${48+i*48}" r="13" fill="#22C55E"/><circle cx="250" cy="${48+i*48}" r="13" fill="#38BDF8"/>`).join("") + [[0,0],[0,1],[1,1],[1,2],[2,0],[2,3],[3,2],[3,3]].map(e => `<line x1="83" y1="${48+e[0]*48}" x2="237" y2="${48+e[1]*48}" stroke="#64748B" stroke-width="2" opacity=".65"/>`).join("") + mObj("gear", 160, 120, 52) + mPill(70, 222, H(0) || "Words", 84) + mPill(250, 222, H(1) || "Images", 84) + mPill(160, 24, H(2) || "Map", 76);
+    case "mindmap": { const P = [[58,52],[262,52],[48,132],[272,132],[84,202],[236,202]].slice(0, Math.max(1, Math.min(6, cards.length - 1))); return P.map((p,i) => `<path d="M160 120 C${(160+p[0])/2} ${p[1]}, ${p[0]} ${p[1]}, ${p[0]} ${p[1]}" stroke="${["#38BDF8","#F59E0B","#22C55E","#EC4899","#7C3AED","#F97316"][i]}" stroke-width="5" fill="none" stroke-linecap="round"/>`).join("") + `<ellipse cx="160" cy="120" rx="58" ry="34" fill="${G("purple")}"/>${mLabel(160, 126, H(0) || "Idea", 14)}` + P.map((p,i) => mObj(V(i+1), p[0], p[1], 40) + mPill(p[0], p[1] + 32, H(i+1) || "Point", 82)).join(""); }
+    case "iconmap": { const P = [[160,38],[238,76],[238,164],[160,202],[82,164],[82,76]]; return `<circle cx="160" cy="120" r="86" fill="none" stroke="#38BDF8" stroke-width="3" stroke-dasharray="7 6"/>` + mObj("brain", 160, 120, 82) + P.map((p,i) => mObj(V(i), p[0], p[1], 44) + mPill(p[0], p[1] + 34, H(i) || "Icon", 78)).join(""); }
+    case "sketchnote": return `<path d="M54 18 L266 18 L278 44 L42 44Z" fill="#FDE68A"/><path d="M54 18 L42 44 L58 40 M266 18 L278 44 L262 40" stroke="#F59E0B" stroke-width="3" fill="none"/>${mLabel(160, 38, H(0) || "Summary", 15)}${mObj("behavior", 160, 128, 86)}${mObj("thought", 232, 82, 52)}${mObj("gear", 58, 92, 46)}${mObj("target", 262, 154, 46)}${mObj("book", 62, 178, 48)}<path d="M88 104 C116 96 128 108 140 118 M190 118 C214 124 228 136 240 146 M92 164 C116 154 132 148 144 140" stroke="#EF4444" stroke-width="3" fill="none" stroke-dasharray="5 4"/>${mPill(160, 214, H(1) || "Remember", 104)}`;
+    case "abstractinfo": return `<circle cx="110" cy="104" r="72" fill="${G("blue")}" opacity=".55"/><circle cx="206" cy="96" r="62" fill="${G("pink")}" opacity=".5"/><circle cx="160" cy="158" r="58" fill="${G("gold")}" opacity=".5"/><g stroke="#334155" stroke-width="2" opacity=".55"><path d="M58 58 L160 120 L262 58 M58 190 L160 120 L262 190 M160 34 L160 120"/></g>` + [[58,58],[262,58],[58,190],[262,190],[160,34]].map((p,i) => `<circle cx="${p[0]}" cy="${p[1]}" r="10" fill="#FFFFFF" stroke="#334155" stroke-width="3"/>` + mPill(p[0], p[1] + 26, H(i) || "Info", 76)).join("") + mObj("spark", 160, 120, 58);
+    case "datacharts": return `<rect x="14" y="18" width="292" height="204" rx="16" fill="#FFFFFF"/><rect x="28" y="34" width="128" height="86" rx="10" fill="#EFF6FF"/><g fill="#38BDF8"><rect class="m-grow" x="44" y="84" width="18" height="28"/><rect class="m-grow" style="animation-delay:.25s" x="72" y="64" width="18" height="48" fill="#22C55E"/><rect class="m-grow" style="animation-delay:.5s" x="100" y="48" width="18" height="64" fill="#F59E0B"/></g><path d="M34 112 L150 112" stroke="#64748B" stroke-width="3"/><circle cx="226" cy="76" r="34" fill="#FDE68A"/><path d="M226 76 L226 42 A34 34 0 0 1 256 92Z" fill="#38BDF8"/><path d="M226 76 L256 92 A34 34 0 0 1 204 104Z" fill="#EC4899"/><rect x="28" y="136" width="264" height="62" rx="10" fill="#ECFDF5"/><path class="m-draw" d="M40 184 L96 160 L150 170 L210 142 L282 150" stroke="#16A34A" stroke-width="5" fill="none" stroke-linecap="round"/>${mPill(92, 132, H(0) || "Bars", 76)}${mPill(226, 132, H(1) || "Parts", 76)}${mPill(160, 214, H(2) || "Trend", 84)}`;
     default: return "";
   }
 }
+/* v136 lecture room: chat shows a compact lecture card; tapping it
+   opens the full-screen lecture room where the sketchnote board
+   draws live, the voice-over narrates each step, and the exact
+   part being explained stays highlighted in sync. */
+function boardSteps(v) {
+  const cards = (v && v.cards || []).filter(c => c && (c.line || c.head));
+  const details = (v && v.details || []).filter(c => c && (c.line || c.head));
+  return cards.concat(details.map(d => ({ ...d, detail: true })));
+}
+function boardNarrationText(step) {
+  const head = String(step.head || "").trim();
+  const line = String(step.line || "").trim();
+  return (head ? head + ". " : "") + line;
+}
+function boardFocusPos(model, i) {
+  const P = {
+    iceberg: [[160, 58, 62, 46], [160, 150, 62, 54], [160, 192, 46, 32], [104, 126, 42, 32], [216, 126, 42, 32]],
+    balance: [[54, 98, 46, 38], [266, 98, 46, 38], [160, 116, 34, 32], [54, 98, 46, 38], [266, 98, 46, 38]],
+    pipeline: [[53, 116, 50, 46], [160, 116, 50, 54], [267, 116, 50, 46], [160, 116, 124, 22], [267, 116, 50, 46]],
+    loop: [[160, 40, 38, 34], [238, 118, 38, 34], [160, 196, 38, 34], [82, 118, 38, 34]],
+    triangle: [[160, 58, 52, 36], [160, 120, 66, 38], [160, 190, 82, 38]],
+    neural: [[70, 120, 42, 86], [250, 120, 42, 42]],
+    graph: [[170, 120, 120, 90]],
+    tree: [[160, 40, 34, 30], [84, 120, 34, 30], [236, 120, 34, 30]],
+    flowchart: [[160, 34, 58, 28], [52, 170, 48, 30], [268, 170, 48, 30]],
+    dataflow: [[64, 116, 44, 44], [160, 116, 46, 40], [256, 116, 44, 44]],
+    network: [[160, 116, 36, 36], [60, 50, 28, 28], [260, 50, 28, 28], [60, 186, 28, 28], [260, 186, 28, 28]],
+    storyboard: [[60, 102, 54, 62], [164, 102, 54, 62], [268, 102, 54, 62]],
+    interactive: [[48, 100, 38, 38], [124, 100, 38, 38], [200, 100, 38, 38], [276, 100, 38, 38]],
+    framework: [[56, 122, 52, 78], [160, 122, 52, 78], [264, 122, 52, 78], [160, 222, 58, 20]],
+    mathreps: [[160, 36, 46, 34], [252, 92, 46, 34], [216, 190, 46, 34], [104, 190, 46, 34], [68, 92, 46, 34], [160, 120, 44, 44]],
+    viswheel: [[160, 24, 48, 22], [262, 62, 48, 22], [262, 128, 48, 22], [262, 196, 48, 22], [160, 216, 48, 22], [58, 196, 48, 22], [58, 128, 48, 22], [58, 62, 48, 22]],
+    poster: [[160, 120, 130, 104], [58, 52, 34, 34], [208, 40, 34, 34], [160, 200, 110, 24]],
+    brainparts: [[52, 48, 48, 24], [268, 34, 48, 24], [282, 104, 52, 24], [282, 184, 52, 24], [54, 158, 48, 24], [186, 112, 74, 62]],
+    brainlearn: [[58, 54, 50, 24], [262, 54, 50, 24], [48, 126, 50, 24], [272, 126, 50, 24], [76, 198, 50, 24], [244, 198, 50, 24], [160, 118, 62, 62]],
+    eduinfo: [[56, 40, 44, 24], [270, 36, 44, 24], [282, 112, 44, 24], [56, 172, 44, 24], [178, 212, 44, 24], [178, 104, 58, 58]],
+    criteria: [[46, 120, 42, 28], [194, 52, 52, 28], [194, 120, 52, 28], [194, 188, 52, 28], [282, 120, 30, 30]],
+    mapping: [[70, 120, 34, 86], [250, 120, 34, 86], [160, 120, 40, 40], [160, 24, 44, 22]],
+    mindmap: [[160, 120, 62, 40], [58, 52, 44, 34], [262, 52, 44, 34], [48, 132, 44, 34], [272, 132, 44, 34], [84, 202, 44, 34], [236, 202, 44, 34]],
+    iconmap: [[160, 38, 42, 34], [238, 76, 42, 34], [238, 164, 42, 34], [160, 202, 42, 34], [82, 164, 42, 34], [82, 76, 42, 34], [160, 120, 50, 50]],
+    sketchnote: [[160, 32, 112, 24], [160, 128, 52, 52], [58, 92, 34, 34], [262, 154, 34, 34], [62, 178, 34, 34], [160, 214, 58, 22]],
+    abstractinfo: [[58, 58, 42, 30], [262, 58, 42, 30], [58, 190, 42, 30], [262, 190, 42, 30], [160, 34, 42, 30], [160, 120, 44, 44]],
+    datacharts: [[92, 76, 68, 48], [226, 76, 42, 42], [160, 168, 132, 36], [160, 214, 48, 22]]
+  };
+  const a = P[model] || [];
+  if (a[i]) return a[i];
+  if (a.length) return a[a.length - 1];
+  return [52 + (i % 3) * 108, 70 + Math.floor(i / 3) * 92, 48, 40];
+}
+function setBoardFocus(board, v, i) {
+  const steps = boardSteps(v);
+  if (!steps.length) return;
+  const idx = Math.max(0, Math.min(steps.length - 1, i | 0));
+  const st = boardState(board); st.index = idx;
+  board.dataset.focusIndex = String(idx);
+  board.dataset.focusHead = steps[idx].head || "";
+  board.classList.add("has-focus");
+  board.querySelectorAll("[data-step]").forEach(el => {
+    const s = +el.dataset.step || 0;
+    el.classList.toggle("focus", s === idx);
+    el.classList.toggle("shown", s <= idx);
+  });
+  const head = String(steps[idx].head || "").toLowerCase();
+  board.querySelectorAll("[data-chip]").forEach(el => el.classList.toggle("focus", String(el.dataset.chip || "").toLowerCase() === head));
+  board.querySelectorAll(".m-step").forEach(el => el.classList.toggle("on", (+el.dataset.i || 0) === idx));
+  const ring = board.querySelector(".m-focusring");
+  if (ring) {
+    const p = boardFocusPos(v.model || v.style || "", idx);
+    ring.setAttribute("transform", `translate(${p[0]} ${p[1]})`);
+    ring.querySelectorAll("ellipse").forEach(e => { e.setAttribute("rx", p[2]); e.setAttribute("ry", p[3]); });
+  }
+  const now = board.querySelector(".b-now");
+  if (now) now.textContent = `${idx + 1}/${steps.length} · ${steps[idx].head ? steps[idx].head + " — " : ""}${steps[idx].line || ""}`;
+}
+let activeBoard = null;
+function boardState(board) {
+  if (!board._bv) board._bv = { playing: false, paused: false, token: 0, index: 0, manual: false, finished: false, tour: null, timer: null, audio: null, ctx: null, src: null, mode: "", houseCache: {} };
+  return board._bv;
+}
+function boardSetVoiceUI(board) {
+  const st = boardState(board);
+  const b = board.querySelector(".b-voicebtn");
+  if (b) b.textContent = st.playing ? (st.paused ? "Resume" : "Pause") : (st.finished ? "Replay voice" : "Play voice");
+  const s = board.querySelector(".b-vstatus");
+  if (s) s.textContent = st.playing ? (st.paused ? "Voice pause ayindhi" : "Voice play avthundhi") : (st.finished ? "Voice ayipoyindhi" : "Voice ready");
+}
+function boardStopTour(board) { const st = boardState(board); if (st.tour) { clearInterval(st.tour); st.tour = null; } }
+function boardStopVoice(board, reset) {
+  const st = boardState(board);
+  st.token++; st.playing = false; st.paused = false;
+  if (st.timer) { clearInterval(st.timer); st.timer = null; }
+  if (st.audio) { try { st.audio.pause(); if (reset) st.audio.currentTime = 0; } catch {} st.audio = null; }
+  if (st.src) { try { st.src.stop(); } catch {} st.src = null; }
+  if (st.ctx) { try { st.ctx.resume(); } catch {} }
+  if (st.mode === "system" && "speechSynthesis" in window) { try { speechSynthesis.cancel(); } catch {} }
+  st.mode = "";
+  if (reset) { st.finished = false; st.manual = false; st.index = 0; }
+  boardSetVoiceUI(board);
+}
+function boardPauseVoice(board) {
+  const st = boardState(board); if (!st.playing || st.paused) return;
+  st.paused = true;
+  if (st.audio) { try { st.audio.pause(); } catch {} }
+  if (st.ctx) { try { st.ctx.suspend(); } catch {} }
+  if (st.mode === "system" && "speechSynthesis" in window) { try { speechSynthesis.pause(); } catch {} }
+  boardSetVoiceUI(board);
+}
+function boardResumeVoice(board) {
+  const st = boardState(board); if (!st.playing || !st.paused) return;
+  st.paused = false;
+  if (st.audio) { try { st.audio.play().catch(() => {}); } catch {} }
+  if (st.ctx) { try { st.ctx.resume(); } catch {} }
+  if (st.mode === "system" && "speechSynthesis" in window) { try { speechSynthesis.resume(); } catch {} }
+  boardSetVoiceUI(board);
+}
+async function boardWaitPaused(board, token) {
+  const st = boardState(board);
+  while (st.token === token && st.playing && st.paused) await new Promise(r => setTimeout(r, 160));
+  return st.token === token && st.playing;
+}
+async function boardSpeakSystem(board, text, token, pick) {
+  const st = boardState(board); st.mode = "system";
+  if (!("speechSynthesis" in window)) { announceVoiceFail("voiceNoVoice"); return false; }
+  const list = await waitVoices();
+  if (!list.length) { announceVoiceFail("voiceNoVoice"); return false; }
+  if (!(await boardWaitPaused(board, token))) return false;
+  return await new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(text);
+    const isTe = /[\u0C00-\u0C7F]/.test(text), isHi = /[\u0900-\u097F]/.test(text);
+    const want = isTe ? ["te-IN"] : isHi ? ["hi-IN"] : (S.lang === "hi" || S.lang === "hi-Latn") ? ["hi-IN", "en-IN"] : ["en-IN", "hi-IN", "en-GB", "en-US"];
+    let v = null;
+    for (const l of want) { v = list.find(x => x.lang.replace("_", "-") === l); if (v) break; }
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = isTe ? "te-IN" : isHi ? "hi-IN" : srLang();
+    u.rate = pick.rate || 1; u.pitch = pick.pitch || 1;
+    let done = false; const fin = ok => { if (!done) { done = true; resolve(!!ok && st.token === token); } };
+    u.onend = () => fin(true); u.onerror = () => fin(false);
+    try { speechSynthesis.speak(u); } catch { fin(false); }
+  });
+}
+async function boardSpeakKokoro(board, text, token, pick) {
+  const st = boardState(board); st.mode = "kokoro";
+  const audio = await Promise.race([kokoroSpeak(text, pick), new Promise((_, rej) => setTimeout(() => rej(new Error("kokoro timeout")), 25000))]);
+  if (st.token !== token || !st.playing) return false;
+  if (!(await boardWaitPaused(board, token))) return false;
+  if (!audio || !audio.toBlob) throw new Error("kokoro no blob");
+  const blob = audio.toBlob();
+  const pitch = pick.kokoroPitch || 1;
+  const ctx = (typeof kokoroAudioCtx === "function") ? kokoroAudioCtx() : null;
+  if (ctx) {
+    try {
+      const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+      if (st.token !== token || !st.playing) return false;
+      if (!(await boardWaitPaused(board, token))) return false;
+      return await new Promise(resolve => {
+        const src = ctx.createBufferSource();
+        src.buffer = buf; src.playbackRate.value = pitch;
+        st.ctx = ctx; st.src = src;
+        src.onended = () => { st.src = null; resolve(st.token === token); };
+        src.connect(ctx.destination);
+        try { src.start(); } catch { resolve(false); }
+      });
+    } catch {}
+  }
+  const url = URL.createObjectURL(blob);
+  return await new Promise(resolve => {
+    const a = new Audio(url); st.audio = a;
+    a.onended = () => { URL.revokeObjectURL(url); st.audio = null; resolve(st.token === token); };
+    a.onerror = () => { URL.revokeObjectURL(url); st.audio = null; resolve(false); };
+    a.play().catch(() => { URL.revokeObjectURL(url); st.audio = null; resolve(false); });
+  });
+}
+async function boardSpeakStep(board, step, token, pick) {
+  const text = boardNarrationText(step);
+  if (pick.engine === "kokoro" && typeof kokoroSpeak === "function") {
+    try { return await boardSpeakKokoro(board, text, token, pick); }
+    catch { announceVoiceFail("voiceLoadFail"); }
+  }
+  return boardSpeakSystem(board, text, token, pick);
+}
+function boardHouseChunks(steps, start) {
+  const chunks = []; let cur = [], len = 0;
+  for (let i = start; i < steps.length; i++) {
+    const tx = boardNarrationText(steps[i]);
+    if (cur.length && len + tx.length + 2 > 560) { chunks.push(cur); cur = []; len = 0; }
+    cur.push({ i, tx }); len += tx.length + 2;
+  }
+  if (cur.length) chunks.push(cur);
+  return chunks;
+}
+async function boardHouseAudio(board, chunk, token) {
+  const st = boardState(board);
+  const key = chunk[0].i + ":" + chunk.map(c => c.tx).join(" ").length;
+  if (st.houseCache[key]) return st.houseCache[key];
+  const status = board.querySelector(".b-vstatus"); if (status) status.textContent = "Voice thayaru avthundhi…";
+  const text = chunk.map(c => c.tx).join(" ");
+  const r = await api("voice/speak", { method: "POST", json: { text, voice: "house" } }).catch(() => null);
+  if (!r || !r.ok || !r.job) throw new Error("house");
+  const deadline = Date.now() + 300000;
+  while (Date.now() < deadline) {
+    if (st.token !== token || !st.playing) return "";
+    await new Promise(r2 => setTimeout(r2, 4000));
+    const s = await api("voice/status?job=" + encodeURIComponent(r.job)).catch(() => null);
+    if (s && s.state === "done") {
+      const au = await api("voice/audio?job=" + encodeURIComponent(r.job)).catch(() => null);
+      if (au && au.audio) { const url = "data:audio/mpeg;base64," + au.audio; st.houseCache[key] = url; return url; }
+      break;
+    }
+    if (s && s.state === "failed") break;
+  }
+  throw new Error("house");
+}
+async function boardPlayHouseChunk(board, v, chunk, url, token) {
+  const st = boardState(board);
+  const weights = chunk.map(c => Math.max(8, c.tx.length + 8));
+  const total = weights.reduce((a, b) => a + b, 0);
+  const bounds = []; let acc = 0;
+  weights.forEach(w => { acc += w / total; bounds.push(acc); });
+  return await new Promise(resolve => {
+    const a = new Audio(url); st.audio = a;
+    let done = false;
+    const fin = ok => { if (done) return; done = true; if (st.timer) { clearInterval(st.timer); st.timer = null; } if (st.audio === a) st.audio = null; resolve(!!ok && st.token === token); };
+    const tick = () => {
+      if (st.token !== token || !st.playing) { fin(false); return; }
+      const d = a.duration && isFinite(a.duration) ? a.duration : 0;
+      if (!d) return;
+      const ratio = Math.min(.999, Math.max(0, a.currentTime / d));
+      let k = bounds.findIndex(b => ratio < b); if (k < 0) k = chunk.length - 1;
+      const gi = chunk[k].i;
+      if (st.index !== gi) { st.index = gi; setBoardFocus(board, v, gi); }
+    };
+    a.onended = () => fin(true); a.onerror = () => fin(false);
+    st.timer = setInterval(tick, 160);
+    a.play().catch(() => fin(false));
+  });
+}
+async function boardPlayHouse(board, v, token) {
+  const st = boardState(board); st.mode = "house";
+  const steps = boardSteps(v);
+  const start = st.manual ? st.index : 0;
+  const chunks = boardHouseChunks(steps, start);
+  for (const chunk of chunks) {
+    if (st.token !== token || !st.playing) return false;
+    st.index = chunk[0].i; setBoardFocus(board, v, chunk[0].i);
+    let url = "";
+    try { url = await boardHouseAudio(board, chunk, token); }
+    catch { speak.last = { engine: "house-down", label: "" }; announceVoiceFail("voiceHouseDown"); return false; }
+    if (!url || st.token !== token || !st.playing) return false;
+    if (!(await boardWaitPaused(board, token))) return false;
+    const ok = await boardPlayHouseChunk(board, v, chunk, url, token);
+    if (!ok) return false;
+  }
+  return true;
+}
+async function boardPlaySteps(board, v, token, pick) {
+  const st = boardState(board);
+  const steps = boardSteps(v);
+  const start = st.manual ? st.index : 0;
+  for (let i = start; i < steps.length; i++) {
+    if (st.token !== token || !st.playing) return false;
+    st.index = i; setBoardFocus(board, v, i);
+    const ok = await boardSpeakStep(board, steps[i], token, pick);
+    if (st.token !== token || !st.playing) return false;
+    if (!ok) return false;
+    await new Promise(r => setTimeout(r, 180));
+  }
+  return true;
+}
+async function boardPlayVoice(board) {
+  const v = board._v; if (!v) return;
+  const st = boardState(board);
+  if (st.playing) { st.paused ? boardResumeVoice(board) : boardPauseVoice(board); return; }
+  if (activeBoard && activeBoard !== board) { boardStopTour(activeBoard); boardStopVoice(activeBoard, true); }
+  activeBoard = board; boardStopTour(board);
+  st.playing = true; st.paused = false; st.finished = false;
+  const token = ++st.token;
+  boardSetVoiceUI(board);
+  const pick = voiceById(S.voiceId);
+  let ok = false;
+  try { ok = pick.engine === "house" ? await boardPlayHouse(board, v, token) : await boardPlaySteps(board, v, token, pick); } catch { ok = false; }
+  if (st.token === token) {
+    st.playing = false; st.paused = false; st.finished = !!ok; st.manual = false;
+    boardSetVoiceUI(board);
+    if (!ok && board.isConnected) boardStartTour(board);
+  }
+}
+function boardStartTour(board) {
+  const v = board._v; if (!v) return;
+  const st = boardState(board); if (st.playing) return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  boardStopTour(board);
+  const steps = boardSteps(v); if (steps.length < 2) return;
+  st.tour = setInterval(() => {
+    if (st.playing) { boardStopTour(board); return; }
+    const next = (st.index || 0) + 1;
+    if (next >= steps.length) { boardStopTour(board); return; }
+    st.manual = false; setBoardFocus(board, v, next);
+  }, 2400);
+}
+function boardLiveStart(board) {
+  if (!board || !board._v) return;
+  if (activeBoard && activeBoard !== board) { boardStopTour(activeBoard); boardStopVoice(activeBoard, true); }
+  activeBoard = board;
+  const st = boardState(board); st.index = 0; st.manual = false; st.finished = false;
+  setBoardFocus(board, board._v, 0);
+  setTimeout(() => { if (board.isConnected) boardPlayVoice(board); }, 350);
+}
+function boardDoubt(board) {
+  const v = board._v || {};
+  const st = boardState(board);
+  const steps = boardSteps(v);
+  const step = steps[st.index || 0] || {};
+  const head = step.head || "ee part";
+  const title = v.title || "ee topic";
+  boardStopTour(board); if (st.playing) boardStopVoice(board, false);
+  closeLectureRoom();
+  const input = $("#input");
+  if (input) {
+    input.value = `Doubt: ${title} lo ${head} gurinchi artham kaaledhu, explain cheyu`;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.focus();
+    try { input.setSelectionRange(input.value.length, input.value.length); } catch {}
+  }
+}
+function boardInitInteractions(board, v) {
+  board._v = v;
+  boardState(board);
+  setBoardFocus(board, v, 0);
+  board.querySelectorAll("[data-step]").forEach(el => el.addEventListener("click", () => {
+    const st = boardState(board);
+    boardStopTour(board); if (st.playing) boardStopVoice(board, false);
+    st.manual = true; st.finished = false;
+    setBoardFocus(board, v, +el.dataset.step || 0);
+    boardSetVoiceUI(board);
+  }));
+  const voiceBtn = board.querySelector(".b-voicebtn");
+  if (voiceBtn) voiceBtn.addEventListener("click", () => boardPlayVoice(board));
+  const doubtBtn = board.querySelector(".b-doubtbtn");
+  if (doubtBtn) doubtBtn.addEventListener("click", () => boardDoubt(board));
+  boardSetVoiceUI(board);
+}
+function closeLectureRoom() {
+  const room = document.querySelector(".lecture-room");
+  if (!room) return;
+  const board = room.querySelector(".board");
+  if (board) { boardStopTour(board); boardStopVoice(board, true); }
+  const card = room._card;
+  room.remove();
+  document.body.classList.remove("lecture-open");
+  if (card && card.focus) card.focus();
+}
+function openLectureRoom(v, cardEl) {
+  closeLectureRoom();
+  const room = document.createElement("div"); room.className = "lecture-room";
+  room.setAttribute("role", "dialog"); room.setAttribute("aria-modal", "true");
+  room.setAttribute("aria-label", (v.title || "Visual lecture") + " lecture room");
+  const head = document.createElement("div"); head.className = "lecture-head";
+  const back = document.createElement("button"); back.type = "button"; back.className = "lecture-back"; back.textContent = "Back";
+  const title = document.createElement("div"); title.className = "lecture-room-title"; title.textContent = v.title || "Visual lecture";
+  const exit = document.createElement("button"); exit.type = "button"; exit.className = "lecture-exit"; exit.textContent = "Exit";
+  back.addEventListener("click", closeLectureRoom);
+  exit.addEventListener("click", closeLectureRoom);
+  head.appendChild(back); head.appendChild(title); head.appendChild(exit);
+  const board = buildBoard(v);
+  room.appendChild(head); room.appendChild(board);
+  room._card = cardEl || null;
+  room.addEventListener("keydown", e => { if (e.key === "Escape") closeLectureRoom(); });
+  document.body.appendChild(room);
+  document.body.classList.add("lecture-open");
+  boardLiveStart(board);
+  back.focus();
+}
 function boardChrome(board, title) {
   const head = document.createElement("div"); head.className = "b-head";
-  const ti = document.createElement("div"); ti.className = "b-title"; ti.textContent = title || ""; head.appendChild(ti);
-  const btns = document.createElement("div"); btns.className = "b-btns";
-  const back = document.createElement("button"); back.type = "button"; back.className = "b-backbtn"; back.textContent = "Back";
-  const fs = document.createElement("button"); fs.type = "button"; fs.className = "b-fsbtn"; fs.textContent = "Full screen";
-  const exit = () => { board.classList.remove("fs"); fs.textContent = "Full screen"; };
-  fs.addEventListener("click", () => { if (board.classList.contains("fs")) exit(); else { board.classList.add("fs"); fs.textContent = "Exit full-screen"; } });
-  back.addEventListener("click", exit);
-  board.addEventListener("keydown", e => { if (e.key === "Escape") exit(); });
-  btns.appendChild(back); btns.appendChild(fs); head.appendChild(btns);
+  const mascot = document.createElement("div"); mascot.className = "b-mascot"; mascot.setAttribute("aria-hidden", "true");
+  mascot.innerHTML = '<svg viewBox="0 0 80 80"><circle cx="34" cy="22" r="13" fill="#FDBA74"/><path d="M24 20 C26 8 44 8 46 20 C40 14 30 14 24 20Z" fill="#7C2D12"/><circle cx="30" cy="22" r="2" fill="#1F2937"/><circle cx="39" cy="22" r="2" fill="#1F2937"/><path d="M29 29 C32 32 37 32 40 29" stroke="#7C2D12" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M34 36 L30 58 M34 42 L58 34 M30 58 L22 74 M30 58 L42 72" stroke="#2563EB" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M58 34 L68 30" stroke="#FDBA74" stroke-width="5" stroke-linecap="round"/><path d="M66 18 l2 5 5 1 -4 3 1 5 -4 -3 -4 3 1 -5 -4 -3 5 -1Z" fill="#FACC15"/></svg>';
+  const ti = document.createElement("div"); ti.className = "b-title"; ti.textContent = title || "";
+  head.appendChild(mascot); head.appendChild(ti);
   board.appendChild(head);
+  const controls = document.createElement("div"); controls.className = "b-controls";
+  const voice = document.createElement("button"); voice.type = "button"; voice.className = "b-voicebtn"; voice.textContent = "Play voice";
+  const doubt = document.createElement("button"); doubt.type = "button"; doubt.className = "b-doubtbtn"; doubt.textContent = "Doubt";
+  const status = document.createElement("span"); status.className = "b-vstatus"; status.textContent = "Voice ready";
+  controls.appendChild(voice); controls.appendChild(doubt); controls.appendChild(status);
+  board.appendChild(controls);
+  const now = document.createElement("div"); now.className = "b-now"; now.setAttribute("aria-live", "polite");
+  board.appendChild(now);
 }
-function renderModelBoard(v) {
-  const wrap = document.createElement("div"); wrap.className = "vis"; wrap.dataset.style = v.model;
+function boardDetails(board, v) {
+  const details = (v.details || []).filter(d => d && d.line);
+  if (!details.length) return;
+  const offset = (v.cards || []).length;
+  const box = document.createElement("div"); box.className = "b-details";
+  const h = document.createElement("div"); h.className = "b-detail-title"; h.textContent = "Inka telusuko"; box.appendChild(h);
+  const grid = document.createElement("div"); grid.className = "b-detail-grid";
+  details.forEach((d, i) => {
+    const r = document.createElement("div"); r.className = "b-detail"; r.style.setProperty("--i", i); r.dataset.step = offset + i;
+    const num = document.createElement("span"); num.className = "b-num"; num.textContent = offset + i + 1; r.appendChild(num);
+    r.insertAdjacentHTML("beforeend", visObject(d.vis || "spark", 42));
+    const t = document.createElement("span"); t.textContent = (d.head ? d.head + " — " : "") + d.line; r.appendChild(t);
+    grid.appendChild(r);
+  });
+  box.appendChild(grid); board.appendChild(box);
+}
+function buildModelBoard(v) {
   const board = document.createElement("div"); board.className = "board";
+  board._v = v;
   boardChrome(board, v.title || "");
+  const uid = "b" + (++boardSeq);
   const sc = document.createElement("div"); sc.className = "b-scene";
-  sc.innerHTML = `<svg class="b-svg" viewBox="0 0 320 240" role="img" aria-label="${mEsc(v.title || "visual")}">${mScene(v.model, v.cards || [])}</svg>`;
+  sc.innerHTML = `<svg class="b-svg" viewBox="0 0 320 240" role="img" aria-label="${mEsc(v.title || "visual")}">${mDefs(uid)}${mBackdrop(uid)}${mScene(v.model, v.cards || [], uid)}<g class="m-focusring" transform="translate(160 62)"><g class="m-ringpulse"><ellipse class="m-ring2" rx="58" ry="44"/><ellipse class="m-ring" rx="58" ry="44"/></g></g></svg>`;
   board.appendChild(sc);
   const labs = document.createElement("div"); labs.className = "b-partlabels";
-  (v.cards || []).forEach((c, i) => { const r = document.createElement("div"); r.className = "b-part"; r.style.setProperty("--i", i); r.innerHTML = visObject(c.vis || "circle", 34); const t = document.createElement("span"); t.textContent = (c.head ? c.head + " — " : "") + c.line; r.appendChild(t); labs.appendChild(r); });
+  (v.cards || []).forEach((c, i) => {
+    const r = document.createElement("div"); r.className = "b-part"; r.style.setProperty("--i", i); r.dataset.step = i;
+    const num = document.createElement("span"); num.className = "b-num"; num.textContent = i + 1; r.appendChild(num);
+    r.insertAdjacentHTML("beforeend", visObject(c.vis || "spark", 34));
+    const t = document.createElement("span"); t.textContent = (c.head ? c.head + " — " : "") + c.line; r.appendChild(t);
+    labs.appendChild(r);
+  });
   board.appendChild(labs);
-  if (v.model === "interactive") { let cur = 0; board.addEventListener("click", () => { const steps = board.querySelectorAll(".m-step"); if (!steps.length) return; steps[cur % steps.length].classList.remove("on"); cur++; steps[cur % steps.length].classList.add("on"); }); }
-  wrap.appendChild(board);
-  return wrap;
+  boardDetails(board, v);
+  boardInitInteractions(board, v);
+  return board;
 }
-function renderVisual(v) {
-  if (v.model && !["compare", "parts", "timeline", "flow"].includes(v.model)) return renderModelBoard(v);
-  const wrap = document.createElement("div"); wrap.className = "vis"; wrap.dataset.style = v.style || "steps";
+function buildBoard(v) {
+  if (v.model && !["compare", "parts", "timeline", "flow"].includes(v.model)) return buildModelBoard(v);
   const board = document.createElement("div"); board.className = "board";
+  board._v = v;
   boardChrome(board, v.title || "");
   const cards = v.cards || [];
   const cell = (c, i, big) => {
-    const d = document.createElement("div"); d.className = "b-cell"; d.style.setProperty("--i", i);
-    d.innerHTML = visObject(c.vis || "circle", big ? 104 : 76);
+    const d = document.createElement("div"); d.className = "b-cell"; d.style.setProperty("--i", i); d.dataset.step = i;
+    const num = document.createElement("span"); num.className = "b-num"; num.textContent = i + 1; d.appendChild(num);
+    d.insertAdjacentHTML("beforeend", visObject(c.vis || "spark", big ? 104 : 76));
     if (c.head) { const h = document.createElement("div"); h.className = "b-label"; h.textContent = c.head; d.appendChild(h); }
     if (c.line) { const l = document.createElement("div"); l.className = "b-line"; l.textContent = c.line; d.appendChild(l); }
     return d;
@@ -1000,9 +1468,14 @@ function renderVisual(v) {
     const half = Math.ceil(cards.length / 2);
     [cards.slice(0, half), cards.slice(half)].forEach((col, ci) => {
       const cEl = document.createElement("div"); cEl.className = "b-col"; cEl.style.setProperty("--i", ci);
-      const hero = document.createElement("div"); hero.className = "b-hero"; hero.innerHTML = visObject(col[0].vis || "circle", 96);
+      const hero = document.createElement("div"); hero.className = "b-hero"; hero.dataset.step = ci * half; hero.innerHTML = visObject(col[0].vis || "spark", 96);
       const hl = document.createElement("div"); hl.className = "b-label b-hero-label"; hl.textContent = col[0].head || ""; hero.appendChild(hl); cEl.appendChild(hero);
-      col.forEach(c => { const r = document.createElement("div"); r.className = "b-trait"; r.innerHTML = visObject(c.vis || "circle", 30); const t = document.createElement("span"); t.textContent = c.line; r.appendChild(t); cEl.appendChild(r); });
+      col.forEach((c, idx) => {
+        const r = document.createElement("div"); r.className = "b-trait"; r.dataset.step = ci * half + idx;
+        const num = document.createElement("span"); num.className = "b-num"; num.textContent = ci * half + idx + 1; r.appendChild(num);
+        r.insertAdjacentHTML("beforeend", visObject(c.vis || "spark", 30));
+        const t = document.createElement("span"); t.textContent = c.line; r.appendChild(t); cEl.appendChild(r);
+      });
       grid.appendChild(cEl);
     });
     board.appendChild(grid);
@@ -1010,18 +1483,64 @@ function renderVisual(v) {
     const stage = document.createElement("div"); stage.className = "b-parts";
     const center = document.createElement("div"); center.className = "b-center"; center.innerHTML = visObject(/plant|mokka|tree|chettu/i.test(v.title || "") ? "plant" : (cards[0].vis || "plant"), 150); stage.appendChild(center);
     const labs = document.createElement("div"); labs.className = "b-partlabels";
-    cards.forEach((c, i) => { const r = document.createElement("div"); r.className = "b-part"; r.style.setProperty("--i", i); r.innerHTML = visObject(c.vis || "circle", 34); const t = document.createElement("span"); t.textContent = (c.head ? c.head + " — " : "") + c.line; r.appendChild(t); labs.appendChild(r); });
+    cards.forEach((c, i) => {
+      const r = document.createElement("div"); r.className = "b-part"; r.style.setProperty("--i", i); r.dataset.step = i;
+      const num = document.createElement("span"); num.className = "b-num"; num.textContent = i + 1; r.appendChild(num);
+      r.insertAdjacentHTML("beforeend", visObject(c.vis || "spark", 34));
+      const t = document.createElement("span"); t.textContent = (c.head ? c.head + " — " : "") + c.line; r.appendChild(t);
+      labs.appendChild(r);
+    });
     stage.appendChild(labs); board.appendChild(stage);
   } else if (v.style === "timeline") {
     const tl = document.createElement("div"); tl.className = "b-timeline";
     cards.forEach((c, i) => { if (i) tl.insertAdjacentHTML("beforeend", boardArrow(i)); tl.appendChild(cell(c, i)); });
     board.appendChild(tl);
   } else {
+    if ((v.flow || []).length >= 2) {
+      const ribbon = document.createElement("div"); ribbon.className = "b-ribbon";
+      v.flow.forEach((f, i) => { if (i) ribbon.insertAdjacentHTML("beforeend", boardArrow(i)); const chip = document.createElement("span"); chip.className = "b-chip"; chip.dataset.chip = f; chip.textContent = f; ribbon.appendChild(chip); });
+      board.appendChild(ribbon);
+    }
     const flow = document.createElement("div"); flow.className = "b-flow";
     cards.forEach((c, i) => { if (i) flow.insertAdjacentHTML("beforeend", boardArrow(i)); flow.appendChild(cell(c, i)); });
     board.appendChild(flow);
   }
-  wrap.appendChild(board);
+  boardDetails(board, v);
+  boardInitInteractions(board, v);
+  return board;
+}
+function lecturePreview(v) {
+  const prev = document.createElement("div"); prev.className = "lecture-preview";
+  if (v.model && !["compare", "parts", "timeline", "flow"].includes(v.model)) {
+    const uid = "c" + (++boardSeq);
+    prev.innerHTML = `<svg class="lecture-svg" viewBox="0 0 320 240" aria-hidden="true">${mDefs(uid)}${mBackdrop(uid)}${mScene(v.model, v.cards || [], uid)}</svg>`;
+    return prev;
+  }
+  const row = document.createElement("div"); row.className = "lecture-preview-row";
+  (v.cards || []).slice(0, 4).forEach((c, i) => {
+    if (i) row.insertAdjacentHTML("beforeend", boardArrow(i));
+    const item = document.createElement("span"); item.className = "lecture-preview-item";
+    item.innerHTML = visObject(c.vis || "spark", 54);
+    const lab = document.createElement("span"); lab.textContent = c.head || ""; item.appendChild(lab);
+    row.appendChild(item);
+  });
+  prev.appendChild(row);
+  return prev;
+}
+function renderVisual(v) {
+  const wrap = document.createElement("div"); wrap.className = "vis"; wrap.dataset.style = v.model || v.style || "steps";
+  const steps = boardSteps(v);
+  const card = document.createElement("button"); card.type = "button"; card.className = "lecture-card";
+  card.setAttribute("aria-label", `${v.title || "Visual lecture"} lecture open cheyu, ${steps.length} steps`);
+  card.appendChild(lecturePreview(v));
+  const body = document.createElement("span"); body.className = "lecture-card-body";
+  const title = document.createElement("span"); title.className = "lecture-card-title"; title.textContent = v.title || "Visual lecture";
+  const sub = document.createElement("span"); sub.className = "lecture-card-sub"; sub.textContent = `Visual lecture · ${steps.length} steps · voice + drawing`;
+  const open = document.createElement("span"); open.className = "lecture-open"; open.textContent = "Open lecture";
+  body.appendChild(title); body.appendChild(sub); body.appendChild(open);
+  card.appendChild(body);
+  card.addEventListener("click", () => openLectureRoom(v, card));
+  wrap.appendChild(card);
   return wrap;
 }
 function bubble(role, text, extra = {}) {
@@ -1230,7 +1749,7 @@ async function send(text, opts) {
     let reply = String(d.reply || "");
     reply = reply.replace(/\[\[TEMPLATES\]\]/g, "").trim();
     if (!d.ok && !reply) { typing(false); bubble("bot", d.error || t("netErr")); }
-    else { const p = await runAction(d.action, true); typing(false); bubble("bot", reply + (p.say ? "\n" + p.say : ""), { buttons: p.buttons, ...(d.image ? { img: d.image } : {}), ...(d.visual ? { visual: d.visual } : {}) }); if (S.vf) speak(reply + (p.say ? " " + p.say : "")); if (d.video_started) { toast(t("started")); if (d.video_num != null && d.video_job) pollChatVideo(d.video_num, d.video_job); } if (d.browse_started) pollSetup(); }
+    else { const p = await runAction(d.action, true); typing(false); bubble("bot", reply + (p.say ? "\n" + p.say : ""), { buttons: p.buttons, ...(d.image ? { img: d.image } : {}), ...(d.visual ? { visual: d.visual } : {}) }); if (S.vf && d.visual) speak((d.visual.title || "Visual lecture") + " lecture ready. Card tap cheyu."); else if (S.vf) speak(reply + (p.say ? " " + p.say : "")); if (d.video_started) { toast(t("started")); if (d.video_num != null && d.video_job) pollChatVideo(d.video_num, d.video_job); } if (d.browse_started) pollSetup(); }
   } catch (e) { typing(false); if (e.message !== "login") { bubble("sys", t("netErr")); checkSetupPrompt(true); /* R48 item 5: chat failed + setup still needed -> offer setup again, not a dead-end */ } }
   busy = false; saveChat();
   if (sendQueue.length) drainQueue(); // v50 (M3): batched follow-up turn
