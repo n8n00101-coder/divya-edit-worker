@@ -317,7 +317,7 @@ def _synth_audio(voice_wav, beats, dur, tmp):
         env = np.minimum(1, t / 1.5) * np.minimum(
             1, (seg / sr - t) / 1.5)
         s = sum(np.sin(2 * np.pi * f * t) for f in ch) / len(ch)
-        pad[ci * seg:(ci + 1) * seg] += s * env * 0.05
+        pad[ci * seg:(ci + 1) * seg] += s * env * 0.09
     sfx = np.zeros(n)
     for b in beats:
         st = int(float(b.get("start", 0)) * sr)
@@ -400,8 +400,12 @@ def _synth_audio(voice_wav, beats, dur, tmp):
         if abs(gain) < 0.4 and tp <= -1.2:
             break
         tmp_out = os.path.join(tmp, "mix_trim.wav")
+        # Limit peaks first so loudness gain is not capped by a
+        # hot true peak (pilot 47319923913: TP -0.9 held LUFS at
+        # -16.3 despite the trim).
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i",
-                        out, "-af", f"volume={gain:.2f}dB",
+                        out, "-af",
+                        f"alimiter=limit=0.7,volume={gain:.2f}dB",
                         "-c:a", "pcm_s16le", tmp_out],
                        check=True, timeout=300)
         os.replace(tmp_out, out)
