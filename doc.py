@@ -1416,9 +1416,16 @@ async def tts(text, voice, mood, out, rate_add=0):
     while True:
         try:
             words, buf = [], bytearray()
-            async for ch in edge_tts.Communicate(text, voice, rate=rate, pitch=pitch, boundary="WordBoundary").stream():
-                if ch["type"] == "audio": buf += ch["data"]
-                elif ch["type"] == "WordBoundary": words.append((ch["offset"] / 1e7, ch["duration"] / 1e7, ch["text"]))
+
+            async def _collect():
+                async for ch in edge_tts.Communicate(text, voice, rate=rate, pitch=pitch, boundary="WordBoundary").stream():
+                    if ch["type"] == "audio": buf.extend(ch["data"])
+                    elif ch["type"] == "WordBoundary": words.append((ch["offset"] / 1e7, ch["duration"] / 1e7, ch["text"]))
+
+            # Best-method 2026-12-04 (pilot run 47308596357 hung
+            # 41 min): a stalled edge-tts websocket must time out
+            # and retry, never hang the job silently.
+            await asyncio.wait_for(_collect(), timeout=90)
             if not buf: raise RuntimeError("no audio")
             open(out, "wb").write(bytes(buf))
             if not os.path.getsize(out):
