@@ -764,12 +764,22 @@ def _voice_reword_hint(history):
     """After a divi_voice failure naming a sentence, the
     next move is rewording that sentence — not calling
     divi_voice again unchanged (supervised run 23)."""
-    for h in reversed(history or []):
+    hist = list(history or [])
+    for idx in range(len(hist) - 1, -1, -1):
+        h = hist[idx]
         if str(h.get("action") or "") != "divi_voice":
             continue
         result = str(h.get("result") or "")
         if result.startswith("FAILED:") and \
                 "failed on sentence" in result:
+            edited = any(
+                str(x.get("action") or "") in (
+                    "edit_file", "file_write")
+                and str(x.get("result") or "")
+                .startswith("ok:")
+                for x in hist[idx + 1:])
+            if edited:
+                return None
             return ("divi_voice FAILED on a named sentence: "
                     "reword that one sentence in the script "
                     "file with edit_file, run script_check, "
@@ -1609,6 +1619,16 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                 + (f": step {nxt[0]} "
                    f"({nxt[1].get('title', '')})."
                    if nxt else "."))
+        # Reword guard (supervised run 28): after a named-
+        # sentence voice failure, divi_voice unchanged is
+        # refused until the script is edited.
+        if gate_refusal is None and name == "divi_voice" \
+                and _voice_reword_hint(history):
+            gate_refusal = (
+                "REFUSED (reword guard): divi_voice failed "
+                "on a named sentence. Reword that sentence "
+                "with edit_file, run script_check, then "
+                "call divi_voice again.")
         # Repeat guard (supervised runs 15-17): identical
         # read-only calls with no intervening change burn the
         # step budget (file_list/script_check loops). Refuse
