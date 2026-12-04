@@ -56,6 +56,64 @@ def main():
     check("topic lock drifted script fails",
           rep2["checked"] and not rep2["ok"], rep2["detail"])
 
+    # --- deep-fix regressions (2026-12-04 mistake log) ---
+    check("ordered_topic spec list form",
+          tl.ordered_topic("", spec=[{"topic": "why rejection hurts"}])
+          == "why rejection hurts")
+    check("ordered_topic spec item form",
+          tl.ordered_topic("", spec=[{"type": "topic",
+                                      "value": "why rejection hurts",
+                                      "quote": "about why rejection"}])
+          == "why rejection hurts")
+    check("pinned AUTO does not veto explicit about-topic",
+          "rejection" in tl.ordered_topic(
+              "topic: AUTO\nCreate a video about why rejection "
+              "hurts like real pain. Start now."))
+    import hark_produce as _hp2
+    _sk, _sd = _hp2._statement_data(
+        "AI revolutionizes. That is where revolutionizes "
+        "quietly shapes what happens next.")
+    check("statement keyword never duplicated",
+          _sd["keyword"].split()[0] != _sd["keyword"].split()[-1]
+          or len(_sd["keyword"].split()) == 1, _sd["keyword"])
+    import hark_produce as _hp2
+    _kinds = [_hp2._kind_data(s, i, [])[0] for i, s in enumerate([
+        "This causes visceral ache.",
+        "Evolution used pain for protection.",
+        "Social media amplifies these feelings."])]
+    check("no fabricated stat/compare/quote kinds",
+          all(k in ("statement", "network", "list")
+              for k in _kinds), str(_kinds))
+    check("pill never mid-word",
+          _hp2._pill("Understanding rejection helps you heal")
+          == "UNDERSTANDING")
+    check("label never mid-word truncated",
+          _hp2._label("Brains process rejection like physical "
+                      "pain that is real").endswith("REAL"))
+    import hark_render as _hr2
+    _ws = [{"w": "ache.", "s": 0, "e": 1, "sent": 0},
+           {"w": "Evolution", "s": 1, "e": 2, "sent": 1},
+           {"w": "used", "s": 2, "e": 3, "sent": 1},
+           {"w": "pain", "s": 3, "e": 4, "sent": 1}]
+    _lines = _hr2._caption_lines(_ws)
+    check("caption lines respect sentence boundary",
+          _lines[0] == [0] and _lines[1] == [1, 2, 3],
+          str(_lines))
+
+    check("statement whitelisted for hark_doc_short",
+          "statement" in (tp.PROFILES["hark_doc_short"]
+                          .get("graphics_whitelist") or ()))
+    _vp = {"scenes": [
+        {"no": i + 1, "vo": f"Point number {i} about rejection.",
+         "graphic_type": "list", "why": "Shows rejection point"}
+        for i in range(9)]}
+    bq.repair_plan(_vp, tp.PROFILES["hark_doc_short"])
+    from collections import Counter as _Ctr
+    _hist = _Ctr(s.get("graphic_type") for s in _vp["scenes"])
+    check("variety demotion distributes, no kind over cap",
+          _hist.get("list", 0) <= 2
+          and max(_hist.values()) <= 2, str(dict(_hist)))
+
     # --- profile routing + TASTE-QUERY scoping ---
     prof = tp.profile_for_job(brief, {}, None)
     check("hark_doc_short routed",

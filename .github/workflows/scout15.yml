@@ -1,0 +1,93 @@
+name: scout15
+on:
+  workflow_dispatch:
+jobs:
+  scout15:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Census + Julie scout sweeps to 15 models
+        env:
+          RUNNER_KEY: ${{ secrets.RUNNER_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.error
+          BASE = "https://divya.n8n00101.workers.dev"
+          KEY = os.environ["RUNNER_KEY"]
+          UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
+          def call(path, body, key=True, timeout=180):
+              h = {"content-type": "application/json", "user-agent": UA}
+              if key: h["x-runner-key"] = KEY
+              req = urllib.request.Request(BASE + path, method="POST", data=json.dumps(body).encode(), headers=h)
+              try:
+                  with urllib.request.urlopen(req, timeout=timeout) as r:
+                      return r.status, json.loads(r.read() or b"{}")
+              except urllib.error.HTTPError as e:
+                  return e.code, {"error": e.read()[:200].decode("utf-8", "replace")}
+          def state(body):
+              s, r = call("/internal/state", body, timeout=60)
+              return r
+          def census(tag):
+              g = state({"op": "get", "key": "scout:models"})
+              v = g.get("v") or {}
+              if isinstance(v, str):
+                  try: v = json.loads(v)
+                  except Exception: v = {}
+              counts = {p: len(v.get(p) or []) for p in ("groq", "openrouter", "gemini")}
+              total = sum(counts.values())
+              print(f"CENSUS {tag} counts={counts} total={total}")
+              print(f"CENSUS {tag} models={json.dumps(v)}")
+              return v, total
+          # identity check: markk34200 -> uid, ukey names under the linked set
+          print("EM markk34200 ->", json.dumps(state({"op": "get", "key": "em:markk34200@gmail.com"}))[:200])
+          for uid in ["u_1ae98fe781f28d88292377bc", "917993610173", "919951950173"]:
+              r = state({"op": "list", "prefix": f"ukey:{uid}", "limit": 100})
+              print(f"UKEYS {uid} ->", json.dumps(r.get("keys", [])))
+          before, total = census("BEFORE")
+          added_all = []
+          zero_rounds = 0
+          for i in range(6):
+              if total >= 15 and zero_rounds >= 1:
+                  break
+              s, r = call("/internal/scout", {}, timeout=300)
+              sw = r.get("sweep") or {}
+              added = sw.get("added") or []
+              tested = sw.get("tested") or []
+              skipped = sw.get("skipped") or []
+              print(f"SWEEP {i+1} status={s} added={json.dumps(added)}")
+              print(f"SWEEP {i+1} tested={json.dumps(tested)}")
+              print(f"SWEEP {i+1} skipped={json.dumps(skipped)[:600]}")
+              added_all += added
+              if not added: zero_rounds += 1
+              else: zero_rounds = 0
+              _, total = census(f"AFTER-SWEEP-{i+1}")
+              if s >= 500:
+                  print("STOP hard: 5xx from scout route")
+                  break
+              time.sleep(15)
+          after, total = census("FINAL")
+          print("ADDED-THIS-RUN", json.dumps(added_all))
+          _log = state({"op": "get", "key": "scout:log"}).get("v") or []
+          print("SCOUTLOG", json.dumps(_log)[:1500])
+          # chat-path check: synthetic account, one model-path question
+          import secrets, string
+          pw = "Scout15!" + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(10))
+          _em = f"scout15test{int(time.time())}@example.com"
+          s, r = call("/api/auth/signup", {"email": _em, "password": pw, "name": "Scout15 Test"}, key=False, timeout=60)
+          tok = r.get("token") or (r.get("user") or {}).get("token") or ""
+          print("SIGNUP status", s, "token?", bool(tok))
+          if not tok:
+              s, r = call("/api/auth/login", {"email": _em, "password": pw}, key=False, timeout=60)
+              tok = r.get("token") or ""
+              print("LOGIN status", s, "token?", bool(tok))
+          if tok:
+              req = urllib.request.Request(BASE + "/api/chat", method="POST",
+                  data=json.dumps({"text": "Tell me one short line about why the moon changes shape."}).encode(),
+                  headers={"content-type": "application/json", "user-agent": UA, "authorization": "Bearer " + tok})
+              try:
+                  with urllib.request.urlopen(req, timeout=120) as resp:
+                      body = resp.read().decode("utf-8", "replace")
+                      print("CHAT status", resp.status, "reply:", body[:400])
+              except urllib.error.HTTPError as e:
+                  print("CHAT HTTP", e.code, e.read()[:300])
+          print("FINAL-TOTAL", total)
+          PY

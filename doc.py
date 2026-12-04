@@ -765,7 +765,12 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
             "\"<one spoken sentence, 12-22 words>\", \"visual\": "
             "\"<what the camera shows>\", \"mood\": \"calm\"}]} "
             "— exactly 9 scenes, one idea per scene, hook first, "
-            "no prose outside the JSON.")
+            "no prose outside the JSON. Vary the beats truthfully: "
+            "open with a hook question, include one sentence with "
+            "a real number or percent, one research/study "
+            "sentence, and one sentence about people or "
+            "connection — every number must be real for the "
+            "topic, never invented.")
     p = None
     for _plan_try in range(3):
         raw = chat(_plan_msgs)
@@ -946,7 +951,7 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
     # fails honestly. AUTO orders (no ordered topic) are unbound.
     try:
         import topic_lock as _tl_lock
-        _ordered_lock = _tl_lock.ordered_topic(brief)
+        _ordered_lock = _tl_lock.ordered_topic(brief, spec=spec)
         _lock_rep = _tl_lock.script_topic_report(
             p.get("title"), [s.get("vo") for s in p.get("scenes") or []],
             _ordered_lock)
@@ -1272,8 +1277,40 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
             _why_fixes = _bq_taste.force_why_alignment(p)
             if _why_fixes:
                 p.setdefault("plan_fixes", []).extend(_why_fixes)
+            # Topic lock REPEATED after all repairs/fits (deep
+            # fix 2026-12-04): the first lock ran before taste
+            # repair and the second duration fit, whose rewrites
+            # drifted the final pilot off-topic ("trees"). The
+            # lock must bind the script that actually ships.
+            import topic_lock as _tl_lock2
+            _ordered_lock2 = _tl_lock2.ordered_topic(
+                brief, spec=spec)
+            _lock_rep2 = _tl_lock2.script_topic_report(
+                p.get("title"),
+                [s.get("vo") for s in p.get("scenes") or []],
+                _ordered_lock2)
+            p["topic_lock"] = _lock_rep2
+            if _lock_rep2.get("checked") and not _lock_rep2.get("ok"):
+                raise RuntimeError(
+                    "TASTE DIRECTOR GATE: delivery blocked — review "
+                    "rework: TOPIC LOCK (post-repair): "
+                    + _lock_rep2["detail"]
+                    + f". The ordered topic is '{_ordered_lock2}' — "
+                    "write the script about exactly that topic, "
+                    "title included.")
             _vdg_taste.require_record(p, cfg, brief)
             _crit_fails = _taste_fails_now()
+            if _crit_fails:
+                # Final repair round (pilot 5ea713ff): director
+                # record building can re-assign graphics after
+                # the last repair (icon_scene crept to 3/9).
+                # Repair once more on the exact plan that ships,
+                # rebuild the record, and only then judge.
+                _bq_taste.repair_plan(
+                    p, _prof_taste,
+                    duration_s=(cfg or {}).get("duration_s"))
+                _vdg_taste.require_record(p, cfg, brief)
+                _crit_fails = _taste_fails_now()
             if _crit_fails:
                 _defs_crit = [
                     f"{c.get('rule')} s{c.get('scene')}: "
@@ -4182,8 +4219,22 @@ def _det_render(p, wd, starts, total, brief):
         st = float(starts[i]) if i < len(starts) else 0.0
         for (o, d, w) in (s.get("words") or []):
             words.append({"w": str(w), "s": round(st + float(o), 3),
-                          "e": round(st + float(o) + float(d), 3)})
+                          "e": round(st + float(o) + float(d), 3),
+                          "sent": i})
     sentences = [str(s.get("vo") or "") for s in p.get("scenes") or []]
+    # Final topic-lock gate at the render door (deep fix
+    # 2026-12-04): whatever repairs/replans happened upstream,
+    # the film that renders must be about the ordered topic.
+    import topic_lock as _tl_det
+    _ordered_det = _tl_det.ordered_topic(brief, spec=p.get("spec"))
+    _lock_det = _tl_det.script_topic_report(
+        p.get("title"), sentences, _ordered_det)
+    p["topic_lock"] = _lock_det
+    if _lock_det.get("checked") and not _lock_det.get("ok"):
+        raise RuntimeError(
+            "deterministic render blocked — TOPIC LOCK: "
+            + _lock_det["detail"]
+            + f". Ordered topic: '{_ordered_det}'")
     sources = [str(s.get("source_ref") or s.get("source") or "")
                for s in p.get("scenes") or []]
     bp = _hp_det.beat_plan(sentences, words, sources=sources,
@@ -4208,17 +4259,20 @@ def _det_render(p, wd, starts, total, brief):
         # Least-used kind among this scene's beats, so scene
         # graphic types spread across the film (TASTE-VARIETY:
         # no kind fills >25% of beats; pilot 47306802424).
+        # Global cap 2 per kind; a scene whose beats are all
+        # capped takes the film's least-used beat kind (pilot
+        # 47332610252: network 3/8).
         kind = min(kinds, key=lambda k: _used_scene_kinds.get(k, 0))
+        if _used_scene_kinds.get(kind, 0) >= 2:
+            _pool = sorted({k for ks in scene_kinds.values()
+                            for k in ks})
+            kind = min(_pool, key=lambda k: _used_scene_kinds.get(k, 0))
         _used_scene_kinds[kind] = _used_scene_kinds.get(kind, 0) + 1
         _prev_kind = kind
         s["visual"] = kind
         s["graphic_type"] = kind
         s["det_beat"] = True
         s.pop("lib_visual", None)
-        _pill = next((str(b.get("pill") or "") for b in bp["beats"]
-                      if int(b.get("sentence") or 0) == i), "")
-        if _pill:
-            s["label"] = _pill[:20]
     _scenes_det = p.get("scenes") or []
     if len(_scenes_det) >= 5:
         # Hark pattern break: the midpoint beat is a full graphic
@@ -4390,6 +4444,25 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
     # v72 checkpoint 1 (script): content points + style notes fold into
     # the plan BEFORE any voice is synthesised.
     aflags.update(_amend_checkpoint(abox, p, "script", chat))
+    # Topic lock at the voice door (pilot 5ea713ff: a drifted
+    # "trees" title reached Script-ready despite plan locks —
+    # whatever rewrote the plan after the locks, the script
+    # that gets voiced must be about the ordered topic).
+    import topic_lock as _tl_door
+    _ordered_door = _tl_door.ordered_topic(brief, spec=spec)
+    _lock_door = _tl_door.script_topic_report(
+        p.get("title"),
+        [s.get("vo") for s in p.get("scenes") or []],
+        _ordered_door)
+    print("topic lock (voice door):", _lock_door["detail"])
+    if _lock_door.get("checked") and not _lock_door.get("ok"):
+        raise RuntimeError(
+            "TASTE DIRECTOR GATE: delivery blocked — review "
+            "rework: TOPIC LOCK (voice door): "
+            + _lock_door["detail"]
+            + f". The ordered topic is '{_ordered_door}' — "
+            "write the script about exactly that topic, title "
+            "included.")
     # v79 (R-P5): the voice is a renderer PARAMETER from the spec —
     # a named voice or gender in the prompt is used exactly, never
     # re-chosen. The v32 calm swap below is an engine DEFAULT: it
