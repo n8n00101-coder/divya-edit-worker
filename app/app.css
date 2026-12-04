@@ -1225,6 +1225,9 @@ html[data-theme=dark]{
 @keyframes mDash{to{stroke-dashoffset:-34}}
 .m-step{opacity:.45;transition:opacity .3s}
 .m-step.on{opacity:1}
+.m-pencil text{font-family:ui-rounded,system-ui,sans-serif;letter-spacing:.1px}
+.m-pencil .m-draw{animation-duration:1.6s}
+.m-pointer{filter:drop-shadow(0 3px 4px rgba(146,64,14,.28))}
 @media (prefers-reduced-motion:reduce){.m-bob,.m-spin,.m-pulse,.m-draw,.m-grow,.m-beam,.m-sep,.m-flowdash{animation:none}}
 
 .b-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
