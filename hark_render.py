@@ -357,7 +357,12 @@ def _synth_audio(voice_wav, beats, dur, tmp):
          "-i", pad_p, "-i", sfx_p, "-filter_complex",
          "[1:a][0:a]sidechaincompress=threshold=0.02:ratio=6:"
          "attack=20:release=300[duck];"
-         "[0:a][duck][2:a]amix=inputs=3:normalize=0[m]",
+         "[0:a][duck][2:a]amix=inputs=3:normalize=0,"
+         # Peak control before mastering: uncontrolled voice
+         # peaks force loudnorm out of linear mode into dynamic
+         # overshoot (-12.0 LUFS / TP +0.3, pilot 47329319874).
+         "acompressor=threshold=0.5:ratio=3:attack=5:release=120,"
+         "alimiter=limit=0.8:level=false[m]",
          "-map", "[m]", "-c:a", "pcm_s16le", mix],
         check=True, timeout=300)
     # two-pass loudnorm to Hark median
@@ -441,7 +446,7 @@ def _synth_audio(voice_wav, beats, dur, tmp):
         # 47323882606). The limiter holds TP after the gain.
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i",
                         out, "-af",
-                        f"volume={gain:.2f}dB,alimiter=limit=0.75",
+                        f"volume={gain:.2f}dB,alimiter=limit=0.75:level=false",
                         "-c:a", "pcm_s16le", tmp_out],
                        check=True, timeout=300)
         os.replace(tmp_out, out)
