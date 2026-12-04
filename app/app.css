@@ -806,3 +806,538 @@ body.kb-open .composer-wrap{bottom:calc(6px + var(--sab))}
    scroll area). Intentionally last in the file. */
 .appbar{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 #s-chat .chat-hero{background:transparent!important;box-shadow:none!important}
+
+/* ================= v124 (2026-12-04): DESIGN SYSTEM RESKIN ============
+   Ajju: the UI has alignment mistakes; adopt a proven readymade design
+   system. Julie is vanilla HTML/CSS/JS (not React), so React kits
+   (shadcn/ui, MUI — MIT) cannot be dropped in as packages. The
+   professional route taken here: shadcn-style design tokens (neutral
+   palette, token names, component specs) implemented as CSS variables
+   in Julie's own stylesheet, with Julie's colours (pure black + light
+   whites; state colours only). One token layer re-specifies every
+   component; screens, flows and JS are unchanged. Fixes audit defects
+   1–11 (see julie-ui-reskin-2026-12-04/AUDIT.md). */
+:root{
+  /* spacing scale (4/8) */
+  --ds-s1:4px;--ds-s2:8px;--ds-s3:12px;--ds-s4:16px;--ds-s5:20px;--ds-s6:24px;--ds-s8:32px;
+  /* radius scale */
+  --ds-r-sm:10px;--ds-r-md:14px;--ds-r-lg:20px;--ds-r-xl:28px;--ds-r-full:999px;
+  /* type scale */
+  --ds-t-sm:13px;--ds-t-base:15px;--ds-t-lg:17px;--ds-t-xl:20px;--ds-t-2xl:24px;
+  /* component sizes */
+  --ds-control:48px;--ds-field:52px;--ds-circle:50px;--ds-tab:52px;
+  /* elevation + focus */
+  --ds-shadow-sm:0 1px 2px rgba(0,0,0,.08);
+  --ds-shadow-md:0 4px 16px rgba(0,0,0,.16);
+  --ds-shadow-lg:0 12px 40px rgba(0,0,0,.25);
+  --ds-ring:0 0 0 3px color-mix(in srgb,var(--text) 14%,transparent);
+  --r:var(--ds-r-lg);
+}
+/* defect 1: the in-app network banner clears the fixed header circles */
+.net-banner.in-app{margin:calc(72px + var(--sat)) var(--ds-s3) 0;border-radius:var(--ds-r-md)}
+/* defect 2: login actions share one width and one rhythm */
+.login .btn.primary{width:100%}
+.login .muted.small.center{margin:var(--ds-s3) 0 var(--ds-s4)}
+/* defect 8: one field height everywhere */
+.field{height:var(--ds-field);border-radius:var(--ds-r-md)}
+.code-input{height:var(--ds-field);border-radius:var(--ds-r-md)}
+.fld input,.bubble-input input,.step .keyrow input,.tc-panel .keyrow input{height:var(--ds-field);min-height:var(--ds-field);border-radius:var(--ds-r-md)}
+.big-input,.keyfield{border-radius:var(--ds-r-md)}
+/* defects 3+4: radius + spacing scales on every surface */
+.pad{padding:var(--ds-s4) var(--ds-s4) var(--ds-s6)}
+@media (min-width:700px){.pad{padding:var(--ds-s6) var(--ds-s6) var(--ds-s8)}}
+.card{border-radius:var(--ds-r-lg);padding:var(--ds-s4);margin-bottom:var(--ds-s3);box-shadow:var(--ds-shadow-sm)}
+.list{border-radius:var(--ds-r-lg);margin-bottom:var(--ds-s3);box-shadow:var(--ds-shadow-sm)}
+.row{min-height:56px;padding:var(--ds-s3) var(--ds-s4)}
+.btn{min-height:var(--ds-control);border-radius:var(--ds-r-md)}
+.act-btn{border-radius:var(--ds-r-md)}
+.hey{border-radius:var(--ds-r-xl);margin-bottom:var(--ds-s4);padding:var(--ds-s5)}
+.grid{gap:var(--ds-s2);margin-bottom:var(--ds-s4)}
+.grid a{border-radius:var(--ds-r-md);min-height:80px;font-size:12px}
+.plan-card{border-radius:var(--ds-r-lg);padding:var(--ds-s4)}
+.sheet{border-radius:var(--ds-r-xl) var(--ds-r-xl) 0 0}
+.tab-switcher-card{border-radius:var(--ds-r-lg)}
+.drawer li a,.drawer li button{border-radius:var(--ds-r-md)}
+.step{border-radius:var(--ds-r-lg)}
+#s-setup h3{margin:var(--ds-s5) 0 var(--ds-s3);font-size:var(--ds-t-lg)}
+.quota{margin-bottom:var(--ds-s4)}
+/* defect 5: every settings seg is one row, same height */
+#s-settings .seg{flex-wrap:nowrap}
+#s-settings .seg button{flex:1 1 0;min-width:0;padding:0 var(--ds-s1);font-size:13.5px}
+.seg{border-radius:var(--ds-r-md)}
+.seg button{border-radius:var(--ds-r-sm)}
+/* defect 6: one conversation column — bot text, user bubbles and the
+   composer share the 12px screen margin */
+.msgs{padding:var(--ds-s3) var(--ds-s3) var(--ds-s2)}
+.msg{border-radius:var(--ds-r-lg)}
+.msg.me{border-bottom-right-radius:6px}
+.msg.bot{padding:var(--ds-s2) 2px;border-bottom-left-radius:6px}
+.msg.sys{border-radius:var(--ds-r-md)}
+/* defect 7: disabled send is a quiet surface disc, not a grey blob */
+#chatSend:disabled{background:var(--surface2);color:var(--muted2);opacity:1}
+/* defect 9: switch thumb is white in both states (shadcn spec) */
+.switch span:after{background:#FFFFFF;box-shadow:var(--ds-shadow-sm)}
+/* defect 10: consent checkbox joins the system */
+.consent input{width:22px;height:22px;border-radius:6px}
+/* defect 11: token total aligns on one centre line */
+.tok-total{align-items:center}
+.tok-total .tt-num{font-size:var(--ds-t-2xl)}
+/* header + tab bar keep Ajju's shapes, sized from tokens */
+.appbar .icon-btn,.appbar .tab-chip,.appbar .avatar-btn{width:var(--ds-circle);height:var(--ds-circle);flex:0 0 var(--ds-circle)}
+.tabbar a{width:var(--ds-tab);height:var(--ds-tab);min-height:var(--ds-tab)}
+/* one focus ring everywhere */
+:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.big-input:focus,.keyfield:focus,.field:focus-within{box-shadow:var(--ds-ring)}
+/* composer: single-line text centres against the 40px circles */
+.composer textarea{font-size:16px;padding:10px 6px 9px}
+/* v124 fix: checked switch thumb contrasts the track (dark thumb on the
+   light track in dark theme, light thumb on the dark track in light) */
+.switch input:checked+span:after{background:var(--bg)}
+
+/* ================= v126 (2026-12-04): DESIGN 4 — CLASSIC CLEAN =========
+   Ajju selected Design 4 (classic clean iOS style) from the samples:
+   bright clean surfaces, soft gray cards, blue accent, friendly type,
+   rounded bubbles, clean tab bar. His explicit order with it: the top
+   white background bar must be REMOVED — the header sits directly on
+   the app background with no white strip behind the top options, in
+   both themes. Screens/flows/JS unchanged; tokens + surfaces only. */
+:root{
+  --bg:#FFFFFF;--surface:#F2F2F7;--surface2:#E9E9EB;--panel:#F2F2F7;--input:#F2F2F7;
+  --text:#111111;--muted:#6E6E73;--muted2:#AEAEB2;--line:#E3E3E8;
+  --accent:#0A84FF;--accent2:#E5F1FF;--on-accent:#FFFFFF;
+  --me:#0A84FF;--on-me:#FFFFFF;--bot:#E9E9EB;
+  --ds-shadow-sm:0 1px 2px rgba(0,0,0,.05);--ds-shadow-md:0 4px 16px rgba(0,0,0,.10);
+  --ds-ring:0 0 0 3px rgba(10,132,255,.28);
+}
+html[data-theme=dark]{
+  --bg:#1C1C1E;--surface:#2C2C2E;--surface2:#3A3A3C;--panel:#2C2C2E;--input:#2C2C2E;
+  --text:#FFFFFF;--muted:#AEAEB2;--muted2:#8E8E93;--line:#38383A;
+  --accent:#0A84FF;--accent2:#12365E;--on-accent:#FFFFFF;
+  --me:#0A84FF;--on-me:#FFFFFF;--bot:#2C2C2E;
+  --ds-shadow-sm:0 1px 2px rgba(0,0,0,.35);--ds-shadow-md:0 4px 16px rgba(0,0,0,.45);
+  --ds-ring:0 0 0 3px rgba(10,132,255,.4);
+}
+@media (prefers-color-scheme:dark){html[data-theme=auto]{
+  --bg:#1C1C1E;--surface:#2C2C2E;--surface2:#3A3A3C;--panel:#2C2C2E;--input:#2C2C2E;
+  --text:#FFFFFF;--muted:#AEAEB2;--muted2:#8E8E93;--line:#38383A;
+  --accent:#0A84FF;--accent2:#12365E;--on-accent:#FFFFFF;
+  --me:#0A84FF;--on-me:#FFFFFF;--bot:#2C2C2E;
+  --ds-shadow-sm:0 1px 2px rgba(0,0,0,.35);--ds-shadow-md:0 4px 16px rgba(0,0,0,.45);
+  --ds-ring:0 0 0 3px rgba(10,132,255,.4);
+}}
+/* TOP BAR REMOVED (Ajju): no white strip behind the top options in any
+   theme — appbar and hero fully transparent, header circles are soft
+   gray discs sitting directly on the app background. */
+.appbar{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+#s-chat .chat-hero{background:transparent!important;box-shadow:none!important}
+.appbar .icon-btn,.appbar .tab-chip,.appbar .avatar-btn{background:var(--surface)!important;border:1px solid var(--line)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important}
+.brand-status{background:transparent!important;border:0!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important}
+/* Design 4 bubbles: user = blue, Julie = soft gray card */
+.msg.me{background:var(--me);color:var(--on-me)}
+.msg.bot{background:var(--bot);color:var(--text);padding:10px 14px}
+.msg.me:has(img),.msg.me:has(video){background:var(--surface2);color:var(--text)}
+/* Design 4 surfaces: clean cards + tab bar on app background */
+.card,.list,.grid a,.chip,.composer{background:var(--surface)}
+.tabbar{background:var(--bg)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border:1px solid var(--line);box-shadow:var(--ds-shadow-md)}
+.tabbar a[aria-current=page]{color:var(--accent)}
+.send-btn{background:var(--accent);color:var(--on-accent)}
+#chatSend:disabled{background:var(--surface2);color:var(--muted2)}
+.btn.primary,.act-btn{background:var(--accent);color:var(--on-accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* v126b (Ajju 2026-12-04 refinement): ALL options float WITHOUT a
+   background, Muse-style — no bar, strip, or panel behind any options
+   on any screen. Header controls are bare floating icons over the
+   content (tap target kept, fill removed); the bottom tab bar stays
+   the floating rounded icon bar. */
+.appbar .icon-btn,.appbar .tab-chip,.appbar .avatar-btn{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.appbar .icon-btn:hover,.appbar .tab-chip:hover,.appbar .avatar-btn:hover{background:transparent!important}
+.brand-status{background:transparent!important;border:0!important;box-shadow:none!important}
+
+/* v126c: non-chat screens reserve the floating appbar's height so
+   headings never sit under the floating header options. */
+.screen .pad{padding-top:calc(70px + var(--sat))}
+
+/* v126d Muse-like surfaces: tokens bar, live bar, section heads */
+.surf-h{margin:var(--ds-s5) 0 var(--ds-s3);font-size:var(--ds-t-lg);font-weight:700}
+.surf-h:first-child{margin-top:0}
+.tok-bar{display:block;height:8px;border-radius:999px;background:var(--surface2);overflow:hidden;margin-top:8px}
+.tok-bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:999px;transition:width .4s ease}
+.live-bar{height:8px;border-radius:999px;background:var(--surface2);overflow:hidden;margin-top:10px}
+.live-bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:999px;transition:width .4s ease}
+.live-bar i.indet{animation:liveIndet 1.4s ease-in-out infinite}
+@keyframes liveIndet{0%{transform:translateX(-60%)}100%{transform:translateX(160%)}}
+
+/* ================= v127 (2026-12-04): MATURE MUSE-STYLE OPTIONS ========
+   Ajju on the Design 4 screenshots: options must look MATURE, Muse
+   design as-it-is as closely as Julie's branding allows. Deepened
+   graphite/deep-blue palette on the Design 4 clean base, floating
+   circular header options (still no background bar), one clean pill
+   composer (+/mic inside, send fully inside), Muse's floating
+   rounded icon-only tab bar with the active item a filled circle.
+   Screens/flows/JS and real-state surfaces unchanged in function. */
+:root{
+  --bg:#FFFFFF;--surface:#F4F6F9;--surface2:#E8ECF2;--panel:#F4F6F9;--input:#F4F6F9;
+  --text:#14161A;--muted:#5B6470;--muted2:#8A94A3;--line:#DFE3EA;
+  --accent:#1B4F9C;--accent2:#E3ECF8;--on-accent:#FFFFFF;
+  --me:#1B4F9C;--on-me:#FFFFFF;--bot:#EDF0F5;
+  --ds-shadow-sm:0 1px 2px rgba(20,22,26,.05);--ds-shadow-md:0 6px 20px rgba(20,22,26,.12);
+  --ds-ring:0 0 0 3px rgba(27,79,156,.30);
+}
+html[data-theme=dark]{
+  --bg:#14161A;--surface:#1F232B;--surface2:#2A303B;--panel:#1F232B;--input:#1F232B;
+  --text:#F2F4F8;--muted:#A7B0BE;--muted2:#7C8694;--line:#2E3542;
+  --accent:#2F6CC4;--accent2:#1D2C47;--on-accent:#FFFFFF;
+  --me:#2456A6;--on-me:#FFFFFF;--bot:#232933;
+  --ds-shadow-sm:0 1px 2px rgba(0,0,0,.35);--ds-shadow-md:0 6px 20px rgba(0,0,0,.45);
+  --ds-ring:0 0 0 3px rgba(47,108,196,.45);
+}
+@media (prefers-color-scheme:dark){html[data-theme=auto]{
+  --bg:#14161A;--surface:#1F232B;--surface2:#2A303B;--panel:#1F232B;--input:#1F232B;
+  --text:#F2F4F8;--muted:#A7B0BE;--muted2:#7C8694;--line:#2E3542;
+  --accent:#2F6CC4;--accent2:#1D2C47;--on-accent:#FFFFFF;
+  --me:#2456A6;--on-me:#FFFFFF;--bot:#232933;
+  --ds-shadow-sm:0 1px 2px rgba(0,0,0,.35);--ds-shadow-md:0 6px 20px rgba(0,0,0,.45);
+  --ds-ring:0 0 0 3px rgba(47,108,196,.45);
+}}
+/* mature type + spacing */
+h1,h2,h3{letter-spacing:-.015em}
+.surf-h{font-size:16px;font-weight:650}
+.card{border-radius:16px;padding:16px}
+.btn{border-radius:12px;font-weight:600}
+.hey{border-radius:20px}
+.grid a{border-radius:14px}
+.msg{border-radius:18px;animation:none}
+.msg.bot{border:0}
+/* header options: true floating circles, no background bar (kept) */
+.appbar{padding:calc(8px + var(--sat)) 10px 6px}
+.appbar .icon-btn,.appbar .tab-chip,.appbar .avatar-btn{width:44px;height:44px;flex:0 0 44px;border-radius:50%;background:transparent!important;border:0!important;box-shadow:none!important}
+.appbar .icon-btn svg,.appbar .avatar-btn svg{width:22px;height:22px;stroke-width:1.7}
+.appbar .tab-chip{font-size:13px;font-weight:650}
+.brand-status{font-size:12px}
+.chat-hero .mascot{width:38px;height:38px}
+/* composer: one clean pill, +/mic inside, send fully inside */
+.composer{border-radius:28px;padding:6px;gap:4px;box-shadow:var(--ds-shadow-sm)}
+.composer .icon-btn{width:40px;height:40px;flex:0 0 40px;border-radius:50%}
+.composer .icon-btn svg{width:22px;height:22px;stroke-width:1.7}
+.composer textarea{font-size:16px;padding:10px 6px}
+.send-btn{width:40px;height:40px;border-radius:50%}
+.send-btn svg{width:20px;height:20px}
+/* tab bar: Muse floating rounded icon-only bar, active = filled circle */
+.tabbar{left:14px;right:14px;bottom:calc(10px + var(--sab));border-radius:26px;padding:6px;background:color-mix(in srgb,var(--bg) 94%,transparent)!important;backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border:1px solid var(--line);box-shadow:var(--ds-shadow-md)}
+.tabbar a{width:44px;height:44px;min-height:44px;justify-self:center;border-radius:50%;color:var(--muted)}
+.tabbar a svg{width:22px;height:22px;stroke-width:1.7}
+.tabbar a span:not(.tv-orb){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tabbar .tv-orb{width:auto;height:auto;background:transparent;color:inherit}
+.tabbar a[aria-current=page]{background:var(--text);color:var(--bg)}
+.tabbar a[aria-current=page]:before{display:none}
+/* chrome offsets follow the floating pill bar */
+.composer-wrap{bottom:calc(82px + var(--sab))}
+.msgs{padding-bottom:calc(164px + var(--sab))}
+.scroll{padding-bottom:calc(86px + var(--sab))}
+.toast{bottom:calc(168px + var(--sab))}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ================= v128 (2026-12-04): MUSE-EXACT PATTERN ================
+   Ajju on the v127 screenshots: "Muse laga ledhu idhi" — redo to
+   Muse's pattern closely. Token-based layer (later changes = token
+   edits): Muse light = white bg, black text, light grays, monochrome
+   accent. Header options = floating translucent GLASS circles (true
+   circles, content scrolls behind, no bar). Conversation: no centered
+   logo/status; live progress only as a small status line while a job
+   runs. User message = light gray bubble right; Julie reply = plain
+   text left, no bubble. Home = chat-first minimal list rows (no blue
+   hero card, no tile grid, no greetings). Function/JS unchanged. */
+:root{
+  --bg:#FFFFFF;--surface:#F7F7F8;--surface2:#EFEFEF;--panel:#F7F7F8;--input:#FFFFFF;
+  --text:#0D0D0D;--muted:#6B6B6B;--muted2:#9B9B9B;--line:#E7E7E7;
+  --accent:#0D0D0D;--accent2:#EFEFEF;--on-accent:#FFFFFF;
+  --me:#F0F0F0;--on-me:#0D0D0D;--bot:transparent;
+  --glass:color-mix(in srgb,var(--bg) 72%,transparent);
+  --ds-shadow-sm:0 1px 3px rgba(0,0,0,.08);--ds-shadow-md:0 6px 24px rgba(0,0,0,.10);
+  --ds-ring:0 0 0 3px rgba(13,13,13,.18);
+}
+html[data-theme=dark]{
+  --bg:#212121;--surface:#2A2A2A;--surface2:#333333;--panel:#2A2A2A;--input:#2A2A2A;
+  --text:#FFFFFF;--muted:#B4B4B4;--muted2:#8E8E8E;--line:#3A3A3A;
+  --accent:#FFFFFF;--accent2:#333333;--on-accent:#0D0D0D;
+  --me:#333333;--on-me:#FFFFFF;--bot:transparent;
+  --ds-shadow-sm:0 1px 3px rgba(0,0,0,.35);--ds-shadow-md:0 6px 24px rgba(0,0,0,.45);
+  --ds-ring:0 0 0 3px rgba(255,255,255,.25);
+}
+@media (prefers-color-scheme:dark){html[data-theme=auto]{
+  --bg:#212121;--surface:#2A2A2A;--surface2:#333333;--panel:#2A2A2A;--input:#2A2A2A;
+  --text:#FFFFFF;--muted:#B4B4B4;--muted2:#8E8E8E;--line:#3A3A3A;
+  --accent:#FFFFFF;--accent2:#333333;--on-accent:#0D0D0D;
+  --me:#333333;--on-me:#FFFFFF;--bot:transparent;
+  --ds-shadow-sm:0 1px 3px rgba(0,0,0,.35);--ds-shadow-md:0 6px 24px rgba(0,0,0,.45);
+  --ds-ring:0 0 0 3px rgba(255,255,255,.25);
+}}
+/* header: floating glass circles, no bar, content scrolls behind */
+.appbar{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.appbar .icon-btn,.appbar .tab-chip,.appbar .avatar-btn{width:44px;height:44px;flex:0 0 44px;border-radius:50%;background:var(--glass)!important;border:1px solid var(--line)!important;backdrop-filter:blur(14px) saturate(1.4)!important;-webkit-backdrop-filter:blur(14px) saturate(1.4)!important;box-shadow:var(--ds-shadow-sm)!important;color:var(--text)}
+.appbar .icon-btn:hover,.appbar .tab-chip:hover,.appbar .avatar-btn:hover{background:var(--glass)!important}
+.appbar .avatar{width:42px;height:42px;font-size:14px;background:var(--surface2);color:var(--text);border:0}
+/* conversation: no centered logo/status; live line only while working */
+.chat-hero{padding:calc(64px + var(--sat)) 16px 2px}
+.chat-hero .mascot{width:56px;height:56px}
+.chat-hero .brand-status{display:none}
+.chat-hero .brand-status.working{display:block;font-size:12px;color:var(--muted);font-weight:600}
+#s-chat:has(.msg) .chat-hero{padding:calc(58px + var(--sat)) 16px 0}
+#s-chat:has(.msg) .chat-hero .mascot{display:none}
+#s-chat:has(.msg) .chat-hero .brand-status.working{padding:2px 0 4px}
+#s-chat .msgs{padding-top:10px}
+/* messages: Muse pattern — user gray bubble right, Julie plain text left */
+.msg.me{background:var(--me);color:var(--on-me);border-radius:20px;padding:10px 14px}
+.msg.bot{background:transparent;border:0;border-radius:0;padding:4px 2px;max-width:min(94%,640px)}
+.msg.sys{background:var(--surface);border:0}
+/* composer + tab bar: Muse floating pills (kept, tightened) */
+.composer{background:var(--input);border:1px solid var(--line);border-radius:28px;box-shadow:var(--ds-shadow-sm)}
+.send-btn{background:var(--accent);color:var(--on-accent)}
+#chatSend:disabled{background:var(--surface2);color:var(--muted2)}
+.tabbar{background:var(--glass)!important;border:1px solid var(--line);box-shadow:var(--ds-shadow-md)}
+.tabbar a[aria-current=page]{background:var(--text);color:var(--bg)}
+/* home: chat-first minimal list rows — no hero card, no tile grid */
+.hey{background:transparent;color:var(--text);border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;padding:12px 2px;min-height:64px;margin-bottom:6px;gap:12px}
+.hey .muted{color:var(--muted);opacity:1}
+.hey b{font-size:17px}
+.hey-orb{width:44px;height:44px;border:1px solid var(--line)}
+.hey-orb:after{display:none}
+.card.quota{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;padding:14px 2px}
+.grid{display:flex;flex-direction:column;gap:0;margin:0 0 6px}
+.grid a{flex-direction:row;justify-content:flex-start;gap:14px;min-height:52px;padding:0 2px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;font-size:15px;font-weight:550;text-align:left}
+.grid a:hover{background:var(--surface)}
+.grid a svg{width:22px;height:22px;stroke-width:1.7;color:var(--text)}
+.card.job{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;padding:14px 2px}
+.tok-bar i,.live-bar i{background:var(--accent)}
+.btn.primary,.act-btn{background:var(--accent);color:var(--on-accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* v129: payment method surface (honest not-connected state) */
+#payCard .list{margin:8px 0;box-shadow:none}
+#payAddBtn{margin-top:8px}
+#payStatus{margin-top:8px}
+
+/* v129: separate weekly / permanent token buckets */
+.tok-bucket{display:flex;flex-direction:column;gap:4px;padding:10px 0}
+.tok-bucket+.tok-bucket{border-top:1px solid var(--line)}
+.tok-bucket .tok-bar{display:block;height:6px;border-radius:3px;background:var(--surface2);overflow:hidden}
+.tok-bucket .tok-bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+
+/* v131: intro animation (lonely penguin walk, orbiting camera feel) + J logo */
+#intro{position:fixed;inset:0;z-index:200;background:#f4f7fa;cursor:pointer}
+#intro.done{opacity:0;pointer-events:none;transition:opacity .35s ease}
+.intro-scene{width:100%;height:100%;display:block}
+.intro-orbit{transform-origin:180px 470px;animation:introOrbit 2.8s ease-in-out forwards}
+.intro-far{animation:introFar 2.8s ease-in-out forwards}
+.intro-snow circle{opacity:.85;animation:introSnow 2.8s linear forwards}
+.intro-snow circle:nth-child(2){animation-delay:.3s}.intro-snow circle:nth-child(3){animation-delay:.6s}.intro-snow circle:nth-child(4){animation-delay:.15s}.intro-snow circle:nth-child(5){animation-delay:.45s}.intro-snow circle:nth-child(6){animation-delay:.75s}
+.intro-penguin{transform:translate(120px,430px);animation:introWalk 2.8s ease-in-out forwards}
+.intro-bob{transform-origin:0 24px;animation:introBob .45s ease-in-out infinite alternate}
+.intro-shadow{animation:introShadow .45s ease-in-out infinite alternate}
+.intro-flip{transform-origin:-14px -4px;animation:introFlip .45s ease-in-out infinite alternate}
+.intro-foot{animation:introFoot .45s ease-in-out infinite alternate}
+.intro-foot.f2{animation-delay:.22s}
+.intro-prints ellipse{opacity:0;animation:introPrint 1.6s ease forwards}
+.intro-prints ellipse:nth-child(2){animation-delay:.5s}.intro-prints ellipse:nth-child(3){animation-delay:1s}.intro-prints ellipse:nth-child(4){animation-delay:1.5s}.intro-prints ellipse:nth-child(5){animation-delay:2s}
+.intro-j{opacity:0;animation:introJ .7s ease 2s forwards}
+.intro-sun{animation:introSun 2.8s ease-in-out forwards}
+@keyframes introOrbit{0%{transform:rotate(-5deg) scale(1.08)}55%{transform:rotate(3.5deg) scale(1.12)}100%{transform:rotate(0deg) scale(1.03)}}
+@keyframes introFar{0%{transform:translateX(6px)}100%{transform:translateX(-10px)}}
+@keyframes introSnow{0%{transform:translateY(-8px)}100%{transform:translateY(46px)}}
+@keyframes introWalk{0%{transform:translate(96px,434px)}50%{transform:translate(168px,426px)}100%{transform:translate(238px,432px)}}
+@keyframes introBob{from{transform:translateY(0) rotate(-2.5deg)}to{transform:translateY(-2.4px) rotate(2.5deg)}}
+@keyframes introShadow{from{transform:scaleX(1);opacity:.55}to{transform:scaleX(.86);opacity:.4}}
+@keyframes introFlip{from{transform:rotate(-10deg)}to{transform:rotate(12deg)}}
+@keyframes introFoot{from{transform:translate(0,0)}to{transform:translate(2px,-3.4px)}}
+@keyframes introPrint{0%{opacity:0}25%{opacity:.85}100%{opacity:.3}}
+@keyframes introJ{to{opacity:1}}
+@keyframes introSun{0%{transform:translateY(10px)}100%{transform:translateY(-6px)}}
+.jlogo{width:44px;height:44px;flex:none}
+.login-logo.jlogo{width:72px;height:72px}
+@media (prefers-reduced-motion: reduce){#intro{display:none}}
+
+/* v134 visual pipeline */
+.msg.bot:has(.vis){width:min(96%,640px)}
+.vis{max-width:100%;box-sizing:border-box;width:100%}
+.board{background:radial-gradient(circle at 88% 0%,rgba(250,204,21,.28),transparent 34%),radial-gradient(circle at 4% 100%,rgba(56,189,248,.24),transparent 38%),linear-gradient(160deg,rgba(255,255,255,.72),rgba(219,234,254,.52) 48%,rgba(220,252,231,.58)),var(--surface);border:2px solid rgba(56,189,248,.42);outline:2px dashed rgba(245,158,11,.30);outline-offset:-9px;border-radius:22px;padding:14px 12px 16px;box-sizing:border-box;box-shadow:0 18px 42px rgba(23,50,79,.16),inset 0 1px 0 rgba(255,255,255,.72);background-size:auto,auto,auto,22px 22px;color:#17324f}
+.b-title{font-size:21px;font-weight:900;margin:0;text-align:center;line-height:1.15;background:linear-gradient(100deg,rgba(253,224,71,.72),rgba(253,224,71,.38) 72%,transparent);border-bottom:3px dashed rgba(245,158,11,.55);border-radius:10px;padding:6px 10px 8px;transform:rotate(-1deg)}
+.b-flow{display:flex;flex-direction:column;align-items:center;gap:2px}
+.b-cell{display:flex;flex-direction:column;align-items:center;text-align:center;width:86%;max-width:300px;animation:bIn .55s backwards;animation-delay:calc(var(--i)*.38s);background:linear-gradient(165deg,rgba(255,255,255,.92),rgba(224,242,254,.72));border:1px solid rgba(56,189,248,.34);border-radius:20px;padding:10px 12px 12px;box-shadow:0 10px 24px rgba(23,50,79,.13)}
+.b-obj{flex:0 0 auto;filter:drop-shadow(0 7px 8px rgba(23,50,79,.18))}
+.b-cell .b-obj{width:84px;height:84px}
+.b-hero .b-obj{width:104px;height:104px}
+.b-center .b-obj{width:150px;height:150px}
+.b-trait .b-obj{width:34px;height:34px}
+.b-part .b-obj{width:38px;height:38px}
+.b-flow .b-arrow{rotate:90deg;margin:0}
+.b-label{font-weight:800;font-size:18px;margin-top:4px}
+.b-line{font-size:13px;line-height:1.35;color:var(--muted);margin-top:2px;overflow-wrap:break-word}
+.b-arrow{width:26px;height:14px;color:var(--accent);flex:0 0 auto;animation:bIn .4s both;animation-delay:calc(var(--i)*.45s - .2s)}
+.b-compare{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.b-col{display:flex;flex-direction:column;gap:8px;animation:bIn .5s both;animation-delay:calc(var(--i)*.4s)}
+.b-hero{display:flex;flex-direction:column;align-items:center;background:var(--surface2);border-radius:14px;padding:10px 4px 6px}
+.b-hero-label{font-size:18px}
+.b-trait{display:flex;gap:8px;align-items:center;font-size:14px;line-height:1.35;background:var(--surface2);border-radius:12px;padding:6px 8px}
+.b-trait .b-obj{flex:0 0 auto}
+.b-cell .b-obj{width:84px;height:84px}
+.b-hero .b-obj{width:104px;height:104px}
+.b-center .b-obj{width:150px;height:150px}
+.b-trait .b-obj{width:34px;height:34px}
+.b-part .b-obj{width:38px;height:38px}
+.b-flow .b-arrow{rotate:90deg;margin:0}
+.b-parts{display:flex;flex-direction:column;align-items:center;gap:10px}
+.b-center{animation:bIn .5s both}
+.b-partlabels{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+@media (max-width:430px){.b-partlabels{grid-template-columns:1fr}.b-part{font-size:14px}}
+.b-part{display:flex;gap:8px;align-items:center;font-size:14px;line-height:1.35;background:linear-gradient(150deg,rgba(255,255,255,.94),rgba(219,234,254,.72));border:1px solid rgba(56,189,248,.30);border-left:5px solid #38BDF8;border-radius:14px;padding:7px 9px;animation:bIn .5s backwards;animation-delay:calc(var(--i)*.3s + .25s);box-shadow:0 7px 18px rgba(23,50,79,.10);color:#17324f}
+.b-part:nth-child(2n){border-left-color:#22C55E;background:linear-gradient(150deg,rgba(255,255,255,.94),rgba(220,252,231,.76))}
+.b-part:nth-child(3n){border-left-color:#F59E0B;background:linear-gradient(150deg,rgba(255,255,255,.94),rgba(254,243,199,.78))}
+.b-part:nth-child(4n){border-left-color:#EC4899;background:linear-gradient(150deg,rgba(255,255,255,.94),rgba(252,231,243,.76))}
+.b-part .b-obj{flex:0 0 auto}
+.b-cell .b-obj{width:84px;height:84px}
+.b-hero .b-obj{width:104px;height:104px}
+.b-center .b-obj{width:150px;height:150px}
+.b-trait .b-obj{width:34px;height:34px}
+.b-part .b-obj{width:38px;height:38px}
+.b-flow .b-arrow{rotate:90deg;margin:0}
+.b-timeline{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:center;gap:4px}
+@keyframes bIn{from{opacity:0;transform:translateY(10px) scale(.92)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.b-cell,.b-arrow,.b-col,.b-center,.b-part{animation:none}}
+
+.b-scene{color:#17324f;background:linear-gradient(160deg,#F0F9FF,#FFFBEB 54%,#ECFDF5);border:2px dashed rgba(37,99,235,.32);border-radius:18px;padding:6px;box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 12px 28px rgba(23,50,79,.12);margin-bottom:10px}
+.b-svg{width:100%;height:auto;display:block;border-radius:14px}
+.m-bob{animation:mBob 2.6s ease-in-out infinite alternate}
+@keyframes mBob{from{transform:translateY(-4px)}to{transform:translateY(5px)}}
+.m-spin{transform-box:fill-box;transform-origin:center;animation:mSpin 14s linear infinite}
+@keyframes mSpin{to{transform:rotate(360deg)}}
+.m-pulse{transform-box:fill-box;transform-origin:center;animation:mPulse 1.6s ease-in-out infinite alternate}
+@keyframes mPulse{from{transform:scale(.86)}to{transform:scale(1.12)}}
+.m-draw{stroke-dasharray:600;stroke-dashoffset:600;animation:mDraw 2s ease forwards}
+@keyframes mDraw{to{stroke-dashoffset:0}}
+.m-grow{transform-box:fill-box;transform-origin:bottom;animation:mGrow .9s ease both}
+@keyframes mGrow{from{transform:scaleY(.1)}to{transform:scaleY(1)}}
+.m-beam{transform-box:fill-box;transform-origin:center 70px;animation:mBeam 2.2s ease-in-out infinite alternate}
+@keyframes mBeam{from{transform:rotate(-3.5deg)}to{transform:rotate(3.5deg)}}
+.m-sep{animation:mSep 2s ease-in-out infinite alternate}
+@keyframes mSep{from{transform:translateY(4px)}to{transform:translateY(-5px)}}
+.m-flowdash{stroke-dasharray:10 7;animation:mDash 1.2s linear infinite}
+@keyframes mDash{to{stroke-dashoffset:-34}}
+.m-step{opacity:.45;transition:opacity .3s}
+.m-step.on{opacity:1}
+.m-pencil text{font-family:ui-rounded,system-ui,sans-serif;letter-spacing:.1px}
+.m-pencil .m-draw{animation-duration:1.6s}
+.m-pointer{filter:drop-shadow(0 3px 4px rgba(146,64,14,.28))}
+@media (prefers-reduced-motion:reduce){.m-bob,.m-spin,.m-pulse,.m-draw,.m-grow,.m-beam,.m-sep,.m-flowdash{animation:none}}
+
+.b-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.b-head .b-title{flex:1}
+.b-mascot{flex:0 0 auto;width:52px;height:52px;background:rgba(255,255,255,.72);border:2px dashed rgba(37,99,235,.28);border-radius:16px;padding:3px;box-sizing:border-box}
+.b-mascot svg{width:100%;height:100%;display:block}
+.b-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 9px}
+.b-voicebtn,.b-doubtbtn{border:1px solid rgba(23,50,79,.18);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:900;cursor:pointer;box-shadow:0 7px 16px rgba(23,50,79,.14)}
+.b-voicebtn{background:linear-gradient(135deg,#2563EB,#0EA5E9);color:#fff}
+.b-doubtbtn{background:linear-gradient(135deg,#F59E0B,#F97316);color:#fff}
+.b-vstatus{font-size:13px;font-weight:800;color:#475569}
+.b-now{background:linear-gradient(135deg,rgba(37,99,235,.94),rgba(14,165,233,.88));color:#fff;border-radius:14px;padding:9px 11px;font-size:14px;font-weight:800;line-height:1.35;margin:0 0 10px;box-shadow:0 10px 22px rgba(37,99,235,.22);min-height:20px}
+.b-num{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:24px;height:24px;border-radius:50%;background:linear-gradient(135deg,#F59E0B,#EF4444);color:#fff;font-size:12px;font-weight:900;box-shadow:0 5px 12px rgba(239,68,68,.24)}
+.b-cell .b-num{align-self:flex-start;margin-bottom:2px}
+.board [data-step]{transition:opacity .35s ease,filter .35s ease,box-shadow .35s ease,outline-color .35s ease}
+.board [data-step]:not(.shown){opacity:.36;filter:saturate(.55)}
+.board [data-step].shown{opacity:1;filter:none}
+.board [data-step].focus{outline:3px solid #F59E0B;outline-offset:2px;box-shadow:0 0 0 5px rgba(253,224,71,.38),0 14px 30px rgba(245,158,11,.24)}
+.b-chip.focus{outline:3px solid #FDE047;outline-offset:2px}
+.m-ring{fill:rgba(250,204,21,.16);stroke:#F59E0B;stroke-width:4;stroke-dasharray:8 5}
+.m-ring2{fill:none;stroke:#FDE68A;stroke-width:10;opacity:.55}
+.m-ringpulse{transform-box:fill-box;transform-origin:center;animation:mRing 1.2s ease-in-out infinite alternate}
+@keyframes mRing{from{transform:scale(.96);opacity:.82}to{transform:scale(1.05);opacity:1}}
+@media (prefers-reduced-motion:reduce){.m-ringpulse{animation:none}}
+.lecture-card{display:block;width:100%;text-align:left;border:2px solid rgba(56,189,248,.42);background:radial-gradient(circle at 90% 0%,rgba(250,204,21,.30),transparent 34%),linear-gradient(160deg,#FFFFFF,#EFF6FF 54%,#ECFDF5);border-radius:20px;padding:10px;box-sizing:border-box;cursor:pointer;color:#17324f;box-shadow:0 14px 32px rgba(23,50,79,.14)}
+.lecture-card:focus-visible{outline:3px solid #F59E0B;outline-offset:3px}
+.lecture-preview{border:2px dashed rgba(37,99,235,.28);border-radius:16px;overflow:hidden;background:#F0F9FF;margin-bottom:9px}
+.lecture-svg{width:100%;height:118px;display:block}
+.lecture-preview-row{display:flex;align-items:center;justify-content:center;gap:5px;padding:12px 6px;flex-wrap:wrap}
+.lecture-preview-item{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:900;color:#17324f;max-width:72px;text-align:center}
+.lecture-preview-item .b-obj{width:54px;height:54px}
+.lecture-card-body{display:flex;flex-direction:column;gap:3px}
+.lecture-card-title{font-size:18px;font-weight:900;line-height:1.15}
+.lecture-card-sub{font-size:13px;font-weight:700;color:#475569}
+.lecture-open{align-self:flex-start;margin-top:5px;background:linear-gradient(135deg,#2563EB,#0EA5E9);color:#fff;border-radius:999px;padding:7px 12px;font-size:13px;font-weight:900;box-shadow:0 7px 16px rgba(37,99,235,.22)}
+body.lecture-open{overflow:hidden}
+.lecture-room{position:fixed;inset:0;z-index:120;overflow:auto;background:radial-gradient(circle at 90% 0%,rgba(250,204,21,.30),transparent 34%),radial-gradient(circle at 0% 100%,rgba(56,189,248,.28),transparent 38%),linear-gradient(160deg,#F8FAFC,#EFF6FF 52%,#ECFDF5);padding:14px 12px 28px;box-sizing:border-box}
+.lecture-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;background:rgba(248,250,252,.82);backdrop-filter:blur(10px);border:1px solid rgba(56,189,248,.30);border-radius:16px;padding:8px;margin-bottom:10px}
+.lecture-room-title{flex:1;text-align:center;font-weight:900;color:#17324f;overflow-wrap:anywhere}
+.lecture-back,.lecture-exit{border:1px solid rgba(23,50,79,.18);background:#fff;color:#17324f;border-radius:999px;padding:8px 13px;font-size:14px;font-weight:900;cursor:pointer;box-shadow:0 7px 16px rgba(23,50,79,.12)}
+.lecture-room .board{max-width:760px;margin:0 auto}
+.lecture-room .b-svg{max-width:760px;margin:0 auto}
+.lecture-room .b-cell .b-obj{width:104px;height:104px}
+.lecture-room .b-details,.lecture-room .b-partlabels,.lecture-room .b-flow,.lecture-room .b-ribbon{max-width:760px;margin-left:auto;margin-right:auto}
+/* live stroke-by-stroke drawing: strokes draw, fills fade in */
+.b-obj *,.b-svg>path,.b-svg>circle,.b-svg>rect,.b-svg>line,.b-svg>ellipse,.b-svg>g>*{stroke-dasharray:320;stroke-dashoffset:320;animation:drawIn 1.1s ease forwards}
+.b-cell .b-obj *{animation-delay:calc(var(--i)*.45s)}
+.b-svg>*:nth-child(2){animation-delay:.15s}.b-svg>*:nth-child(3){animation-delay:.3s}.b-svg>*:nth-child(4){animation-delay:.45s}.b-svg>*:nth-child(5){animation-delay:.6s}.b-svg>*:nth-child(6){animation-delay:.75s}.b-svg>*:nth-child(7){animation-delay:.9s}.b-svg>*:nth-child(8){animation-delay:1.05s}
+@keyframes drawIn{from{stroke-dashoffset:320;fill-opacity:0}60%{fill-opacity:0}to{stroke-dashoffset:0;fill-opacity:1}}
+@media (prefers-reduced-motion:reduce){.b-obj *,.b-svg>*{animation:none;stroke-dashoffset:0}}
+
+.b-svg text{stroke:none;stroke-dasharray:none;stroke-dashoffset:0;animation:none}
+.b-ribbon{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;margin:2px 0 10px}
+.b-chip{background:linear-gradient(135deg,#38BDF8,#2563EB);color:#fff;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:800;box-shadow:0 6px 14px rgba(37,99,235,.24)}
+.b-chip:nth-of-type(2n){background:linear-gradient(135deg,#F59E0B,#F97316)}
+.b-chip:nth-of-type(3n){background:linear-gradient(135deg,#22C55E,#059669)}
+.b-ribbon .b-arrow{rotate:0deg;color:#2563EB}
+.b-details{margin-top:12px;background:linear-gradient(160deg,rgba(255,255,255,.78),rgba(237,233,254,.62));border:1px solid rgba(124,58,237,.26);border-radius:18px;padding:10px;box-shadow:0 10px 24px rgba(23,50,79,.10)}
+.b-detail-title{font-weight:900;font-size:15px;color:#4C1D95;margin:0 0 8px;text-align:center}
+.b-detail-grid{display:grid;grid-template-columns:1fr;gap:8px}
+.b-detail{display:flex;gap:9px;align-items:center;font-size:14px;line-height:1.35;color:#17324f;background:linear-gradient(150deg,#FFFFFF,rgba(224,242,254,.72));border:1px solid rgba(56,189,248,.28);border-radius:14px;padding:7px 9px;animation:bIn .5s backwards;animation-delay:calc(var(--i)*.28s + .35s);box-shadow:0 7px 18px rgba(23,50,79,.09)}
+.b-detail .b-obj{width:44px;height:44px;flex:0 0 auto}
+.b-fsbtn,.b-backbtn{box-shadow:0 6px 16px rgba(23,50,79,.12)}
+.board.fs{background:radial-gradient(circle at 90% 0%,rgba(250,204,21,.30),transparent 34%),radial-gradient(circle at 0% 100%,rgba(56,189,248,.28),transparent 38%),linear-gradient(160deg,#F8FAFC,#EFF6FF 52%,#ECFDF5)}
+.board.fs .b-details,.board.fs .b-partlabels{max-width:760px;margin-left:auto;margin-right:auto}
+.board.fs .b-flow,.board.fs .b-ribbon{max-width:760px;margin-left:auto;margin-right:auto}
+@keyframes bIn{from{opacity:0;transform:translateY(14px) scale(.94);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
+.b-obj *,.b-svg>path,.b-svg>circle,.b-svg>rect,.b-svg>line,.b-svg>ellipse,.b-svg>g>*{animation-timing-function:cubic-bezier(.22,.8,.24,1)}
+
+/* v138 plain white lecture whiteboard (Ajju 2026-12-04: no square
+   boxes/grid in the middle; plain white full-screen board, drawings
+   directly on it, controls floating minimal). */
+.lecture-room{background:#FFFFFF;padding:0;overflow:hidden}
+.lecture-head{position:absolute;top:10px;left:10px;right:10px;z-index:6;background:transparent;backdrop-filter:none;border:0;border-radius:0;padding:0;margin:0;pointer-events:none}
+.lecture-room-title{font-family:"Segoe Print","Comic Sans MS",ui-rounded,system-ui,sans-serif;font-size:19px;color:#111111;text-shadow:0 1px 0 rgba(255,255,255,.9)}
+.lecture-back,.lecture-exit{pointer-events:auto;border:0;background:rgba(255,255,255,.86);color:#111111;box-shadow:0 4px 14px rgba(15,23,42,.12);padding:8px 12px}
+.lecture-room .board{position:absolute;inset:0;max-width:none;margin:0;background:#FFFFFF;border:0;outline:0;border-radius:0;box-shadow:none;padding:56px 8px 96px;display:flex;flex-direction:column;color:#111111}
+.lecture-room .b-head{display:none}
+.lecture-room .b-scene{flex:1 1 auto;min-height:0;background:#FFFFFF;border:0;border-radius:0;padding:0;box-shadow:none;margin:0;display:flex;align-items:center;justify-content:center}
+.lecture-room .b-svg{width:100%;height:100%;max-width:none;border-radius:0;background:#FFFFFF}
+.lecture-room .b-partlabels,.lecture-room .b-details{display:none}
+.lecture-room .b-controls{position:absolute;left:12px;right:12px;bottom:14px;z-index:6;margin:0;justify-content:flex-start}
+.lecture-room .b-vstatus{background:rgba(255,255,255,.84);padding:7px 9px;border-radius:999px;color:#334155}
+.lecture-room .b-now{position:absolute;left:14px;right:14px;bottom:60px;z-index:5;background:transparent;color:#111111;box-shadow:none;border-radius:0;padding:0;margin:0;text-align:center;font-size:15px;min-height:0}
+.lecture-room .b-flow,.lecture-room .b-compare,.lecture-room .b-parts,.lecture-room .b-timeline{flex:1 1 auto;min-height:0;overflow:auto;align-content:center}
+.lecture-room .b-cell,.lecture-room .b-part,.lecture-room .b-detail,.lecture-room .b-hero,.lecture-room .b-trait{background:transparent;border:0;box-shadow:none;border-radius:0}
+.lecture-room .b-chip{background:transparent;color:#111111;box-shadow:none;padding:2px 4px}
+.lecture-room [data-step].focus{outline:0;box-shadow:none}
+.board.fs{background:#FFFFFF}
+.b-svg pattern rect{stroke:none}
+
+/* v139 black-pencil lecture board (Ajju 2026-12-04: reference is
+   black pencil/marker only on plain white — board drawings,
+   labels, arrows and highlights black/graphite only, no colour
+   fills; highlight = black ring/pointer; controls monochrome). */
+.lecture-room .b-scene{color:#111111}
+.lecture-room .b-svg path,.lecture-room .b-svg circle,.lecture-room .b-svg rect,.lecture-room .b-svg ellipse,.lecture-room .b-svg line,.lecture-room .b-svg polygon,.lecture-room .b-svg polyline,.lecture-preview .lecture-svg path,.lecture-preview .lecture-svg circle,.lecture-preview .lecture-svg rect,.lecture-preview .lecture-svg ellipse,.lecture-preview .lecture-svg line,.lecture-preview .lecture-svg polygon,.lecture-preview .lecture-svg polyline{fill:none;stroke:#111111;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;filter:none}
+.lecture-room .b-svg [stroke="none"],.lecture-preview .lecture-svg [stroke="none"]{stroke:none}
+.lecture-room .b-svg rect[width="320"],.lecture-preview .lecture-svg rect[width="320"]{stroke:none}
+.lecture-room .b-svg ellipse[fill="#17324f"],.lecture-preview .lecture-svg ellipse[fill="#17324f"]{display:none}
+.lecture-room .b-svg text,.lecture-preview .lecture-svg text{fill:#111111;stroke:none;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive;letter-spacing:.2px}
+.lecture-room .m-ring{fill:none;stroke:#111111;stroke-width:3.5;stroke-dasharray:7 5}
+.lecture-room .m-ring2{fill:none;stroke:#111111;stroke-width:9;opacity:.16}
+.lecture-room .m-pointer{fill:#111111;stroke:#111111;filter:none}
+.lecture-room .b-svg path.m-pointer{fill:#111111}
+.lecture-room .b-voicebtn,.lecture-room .b-doubtbtn{background:#FFFFFF;color:#111111;border:1.5px solid #111111;box-shadow:none}
+.lecture-room .b-vstatus{color:#333333}
+.lecture-card{border:1.5px solid #111111;background:#FFFFFF;color:#111111;box-shadow:none}
+.lecture-card:focus-visible{outline:3px solid #111111;outline-offset:3px}
+.lecture-preview{border:1.5px dashed #111111;background:#FFFFFF}
+.lecture-card-sub{color:#555555}
+.lecture-open{background:#111111;color:#FFFFFF;box-shadow:none}
+.lecture-preview-item{color:#111111}

@@ -1082,8 +1082,9 @@ async function handle(env, m) {
     // never sent to the model, never echoed back.
     const mk = extractChatModelKey(text);
     if (mk) {
-      const r = await saveUserModel(env, user, mk).catch(() => ({ ok: false, kind: "error" }));
-      const a2 = r.ok ? modelSavedLine(r, "te") : modelErrText(r, "te");
+      // v134: keys never travel in plain chat (WhatsApp included) —
+      // not saved here; history redacted; secure card in the app.
+      const a2 = "Aa key ni chat nunchi save cheyyaledhu — keys plain chat lo eppudu theesukomu. Julie app open chesi Setup -> Add Model (payment keys aithe Plan -> Payment keys) secure card lo enter cheyu. Ee chat history nunchi key ni theesesa.";
       const hh = await history(env, user); hh.push({ role: "user", content: text.split(mk.key).join("••••••") }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2);
     }
     // v107: an answer to a waiting setup/browse ask (OTP code, a
@@ -1093,6 +1094,9 @@ async function handle(env, m) {
     // timed out. Non-answers return null and flow on untouched.
     { const awr = await setupAwaitingReply(env, { n: user }, text, "te").catch(() => null);
       if (awr) { const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: awr }); await remember(env, user, hh); return say(env, user, awr); } }
+    // v134: visual pipeline on WhatsApp — same structurer, numbered
+    // simple text twin (WhatsApp cannot render HTML cards).
+    { const vs = visualIntent(text); if (vs) { const vr = await visualReply(env, { n: user }, text, vs, "te").catch(() => null); if (vr) { const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: vr.text, visual: vr.visual }); await remember(env, user, hh); return say(env, user, vr.text); } } }
     // v107: the WA allow flow — Julie asked the allow in THIS chat;
     // the user's "sare" is the grant and the setup chain starts from
     // here (or the one missing fact, the email, is asked here too).
@@ -1920,8 +1924,10 @@ async function appTalk(env, u, text, lang, voiceId) {
   const h = await history(env, u.n); h.push({ role: "user", content: histText });
   const longPlan = buildLongPlan(histText);
   if (mk) {
-    const r = await saveUserModel(env, u.n, mk).catch(() => ({ ok: false, kind: "error" }));
-    const a2 = r.ok ? modelSavedLine(r, lang) : modelErrText(r, lang);
+    // v134: secrets never travel in plain chat — a pasted key is NOT
+    // saved here; history stays redacted and the user is sent to the
+    // secure card (Setup -> Add Model / Plan -> Payment keys).
+    const a2 = lang === "en" ? "I didn't save that key from chat — keys are never taken in plain chat. Open Setup -> Add Model (or Plan -> Payment keys for payment keys) and enter it in the secure card there. I removed it from this chat's history." : "Aa key ni chat nunchi save cheyyaledhu — keys plain chat lo eppudu theesukomu. Setup -> Add Model (payment keys aithe Plan -> Payment keys) open chesi secure card lo enter cheyu. Ee chat history nunchi key ni theesesa.";
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
@@ -1952,6 +1958,18 @@ async function appTalk(env, u, text, lang, voiceId) {
     const a2 = lang === "en" ? `Here's your image — ${igPrompt}.` : `Nee image ready — ${igPrompt}.`;
     h.push({ role: "assistant", content: `[image] ${igPrompt}` }); await remember(env, u.n, h);
     return { reply: a2, image: `data:${gen.mime};base64,${gen.b64}`, image_model: gen.model, video_started: false, premium_required: false, brain: u.via || "shared" };
+  }
+
+  // v134: visual pipeline — education/process/compare questions get a
+  // visual answer in chat (step pipeline, flow, compare, timeline),
+  // child-simple words, one idea per card. Text twin rides history.
+  const vStyle = visualIntent(cleanText);
+  if (vStyle) {
+    const tk = await tokSpend(env, u.n, TOK.COST.chat);
+    if (!tk.ok) { const a2 = tokMsg(lang, tk); h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    const vr = await visualReply(env, u, cleanText, vStyle, lang).catch(() => null);
+    if (vr) { h.push({ role: "assistant", content: vr.text, visual: vr.visual }); await remember(env, u.n, h); return { reply: vr.text, visual: vr.visual, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    await tokRefund(env, u.n, tk, TOK.COST.chat); // structuring failed — fall through to normal chat, no double charge
   }
   await recordDurableFacts(env, u.n, cleanText).catch(() => false);
   // R40: resume a create that waited for short/long (asked once, now answered).
@@ -2862,6 +2880,55 @@ async function postBytes(env, job, videoUrl) {
   if (videoUrl) { const r = await fetch(String(videoUrl)).catch(() => null); if (r && r.ok) return r.arrayBuffer(); }
   return null;
 }
+// v135 post options: Julie sets platform special options herself.
+// Pure normalizers (test-extracted). Unsupported options are NAMED,
+// never silently dropped: {option, reason, path}.
+function ytPostOpts(o = {}) {
+  const applied = [], unsupported = [];
+  const cat = /^\d{1,3}$/.test(String(o.category || "")) ? String(o.category) : "22";
+  applied.push("category:" + cat);
+  const lang = /^[a-z]{2}(-[A-Z]{2})?$/.test(String(o.language || "")) ? String(o.language) : "";
+  if (lang) applied.push("language:" + lang);
+  const kids = o.madeForKids === true;
+  applied.push("madeForKids:" + kids);
+  const license = o.license === "creativeCommon" ? "creativeCommon" : "youtube";
+  applied.push("license:" + license);
+  const embeddable = o.embeddable !== false;
+  applied.push("embeddable:" + embeddable);
+  const stats = o.statsViewable !== false;
+  applied.push("statsViewable:" + stats);
+  const captions = o.captions && typeof o.captions === "object" && String(o.captions.text || "").trim()
+    ? { lang: /^[a-z]{2}(-[A-Z]{2})?$/.test(String(o.captions.lang || "")) ? String(o.captions.lang) : (lang || "en"), text: String(o.captions.text).slice(0, 200000), name: String(o.captions.name || "").slice(0, 100) }
+    : null;
+  if (captions) applied.push("captions:" + captions.lang);
+  if (o.endScreens) unsupported.push({ option: "endScreens", reason: "YouTube Data API has no end-screen creation", path: "YouTube Studio (browser/human step)" });
+  if (o.cards) unsupported.push({ option: "cards", reason: "YouTube Data API has no card creation", path: "YouTube Studio (browser/human step)" });
+  if (o.translations) unsupported.push({ option: "titleTranslations", reason: "needs per-language localizations payload", path: "videos.update localizations (planned)" });
+  const snippet = { categoryId: cat };
+  if (lang) { snippet.defaultLanguage = lang; snippet.defaultAudioLanguage = lang; }
+  return { snippet, status: { selfDeclaredMadeForKids: kids, license, embeddable, publicStatsViewable: stats }, captions, applied, unsupported };
+}
+function igPostOpts(o = {}) {
+  const applied = [], unsupported = [];
+  const body = {};
+  body.share_to_feed = o.shareToFeed !== false;
+  applied.push("shareToFeed:" + body.share_to_feed);
+  if (/^https:\/\//.test(String(o.coverUrl || ""))) { body.cover_url = String(o.coverUrl); applied.push("cover"); }
+  const off = Number(o.thumbOffsetMs);
+  if (Number.isFinite(off) && off >= 0) { body.thumb_offset = Math.floor(off); applied.push("thumbOffset"); }
+  const collabs = (Array.isArray(o.collaborators) ? o.collaborators : []).map(s => String(s).replace(/[^a-zA-Z0-9._]/g, "")).filter(Boolean).slice(0, 3);
+  if (collabs.length) { body.collaborators = collabs; applied.push("collaborators"); }
+  if (/^\d+$/.test(String(o.locationId || ""))) { body.location_id = String(o.locationId); applied.push("location"); }
+  const commentsOff = o.comments === false || o.commentsOff === true;
+  if (commentsOff) applied.push("commentsOff:attempt");
+  // Translation defaults ON per Ajju's order; Graph API has no such
+  // parameter (verified 2026-11-28) — named, with the real path.
+  const translation = o.translation !== false;
+  if (translation) unsupported.push({ option: "translation", reason: "Instagram Graph API has no reel-translation parameter; the toggle lives in the Instagram app Advanced settings", path: "Julie phone-control tap in the Instagram app (after APK proof) or one owner tap" });
+  if (o.trial) unsupported.push({ option: "trial", reason: "no Graph API trial parameter; Trial also needs a public professional account with 200+ followers", path: "Instagram app when eligible" });
+  if (o.hideLikes) unsupported.push({ option: "hideLikes", reason: "no Graph API parameter for like-count visibility", path: "Instagram app Advanced settings" });
+  return { body, commentsOff, translation, applied, unsupported };
+}
 async function doPostYoutube(env, n, o, en = false) {
   // o: {job, mediaId, size, num, video_url, title, description, tags, privacy, publishAt, account}
   // v97: o.account (id | email | channel substring) picks WHICH connected
@@ -2912,7 +2979,8 @@ async function doPostYoutube(env, n, o, en = false) {
   const desc = String(o.description || "").slice(0, 5000);
   const tags = String(o.tags || "").split(",").map(s => s.trim()).filter(Boolean).slice(0, 15);
   const privacy = ["public", "unlisted", "private"].includes(o.privacy) ? o.privacy : "unlisted";
-  const meta = { snippet: { title, description: desc, tags, categoryId: "22" }, status: { privacyStatus: privacy, selfDeclaredMadeForKids: false } };
+  const po = ytPostOpts(o);
+  const meta = { snippet: { title, description: desc, tags, ...po.snippet }, status: { privacyStatus: privacy, ...po.status } };
   const publishAt = String(o.publishAt || "").trim();
   if (publishAt && !isNaN(Date.parse(publishAt)) && Date.parse(publishAt) > Date.now()) { meta.status.privacyStatus = "private"; meta.status.publishAt = new Date(publishAt).toISOString(); }
   let bytes = await postBytes(env, o.job, null);
@@ -2946,7 +3014,16 @@ async function doPostYoutube(env, n, o, en = false) {
     }
     const j = up ? await up.json().catch(() => ({})) : {};
     if (!up || !up.ok || !j.id) { const kind = up ? ytErrKind(j, up.status) : "error"; return { ok: false, kind, code: 502, error: kind === "quota" ? "quota" : (j.error?.message || (en ? "YouTube upload failed at the transfer stage." : "YouTube upload transfer stage lo fail ayyindhi.")) }; }
-    const res = { ok: true, videoId: j.id, url: `https://www.youtube.com/watch?v=${j.id}`, scheduled: !!meta.status.publishAt };
+    let captionsSet = false;
+  if (po.captions) {
+    const cb = "divyacap" + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+    const cmeta = enc.encode(`--${cb}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ snippet: { videoId: j.id, language: po.captions.lang, name: po.captions.name, isDraft: false } })}\r\n--${cb}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n`);
+    const cbody = new Uint8Array(cmeta.length + enc.encode(po.captions.text).length + enc.encode(`\r\n--${cb}--`).length);
+    cbody.set(cmeta, 0); cbody.set(enc.encode(po.captions.text), cmeta.length); cbody.set(enc.encode(`\r\n--${cb}--`), cmeta.length + enc.encode(po.captions.text).length);
+    const cr = await fetch("https://www.googleapis.com/upload/youtube/v3/captions?uploadType=multipart&part=snippet", { method: "POST", headers: { Authorization: "Bearer " + t.access_token, "Content-Type": `multipart/related; boundary=${cb}` }, body: cbody }).catch(() => null);
+    captionsSet = !!(cr && cr.ok);
+  }
+  const res = { ok: true, videoId: j.id, url: `https://www.youtube.com/watch?v=${j.id}`, scheduled: !!meta.status.publishAt, optionsApplied: po.applied, optionsUnsupported: po.unsupported, captionsSet };
     const ref = await histNumForJob(env, o.job);
     if (ref && ref.n === n) await histMarkPosted(env, n, ref.num, "yt", { videoId: j.id, url: res.url, at: Date.now() });
     else if (o.num) await histMarkPosted(env, n, o.num, "yt", { videoId: j.id, url: res.url, at: Date.now() });
@@ -2969,7 +3046,7 @@ async function doPostInstagram(env, n, o, en = false) {
   if (!videoUrl) return { ok: false, code: 400, error: "video_url leda job kavali." };
   const G = "https://graph.facebook.com/v21.0";
   const caption = String(o.caption || "").slice(0, 2200);
-  const c = await (await fetch(`${G}/${ig.ig}/media`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ media_type: "REELS", video_url: videoUrl, caption, share_to_feed: true, access_token: ig.token }) })).json().catch(() => ({}));
+  const c = await (await fetch(`${G}/${ig.ig}/media`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ media_type: "REELS", video_url: videoUrl, caption, ...igPostOpts(o).body, access_token: ig.token }) })).json().catch(() => ({}));
   if (!c.id) return { ok: false, code: 502, error: c.error?.message || (en ? "Instagram container could not be created." : "Instagram container create avvaledu.") };
   let finished = false;
   for (let i = 0; i < 6; i++) {
@@ -2981,7 +3058,10 @@ async function doPostInstagram(env, n, o, en = false) {
   if (!finished) return { ok: true, pending: true, container: c.id };
   const pub = await (await fetch(`${G}/${ig.ig}/media_publish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ creation_id: c.id, access_token: ig.token }) })).json().catch(() => ({}));
   if (!pub.id) return { ok: false, code: 502, error: pub.error?.message || (en ? "Instagram publish failed." : "Instagram publish avvaledu.") };
-  const res = { ok: true, mediaId: pub.id, url: `https://www.instagram.com/reel/${pub.id}/` };
+  const ipo = igPostOpts(o);
+  let commentsOff = false;
+  if (ipo.commentsOff) { const co = await (await fetch(`${G}/${pub.id}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ comments_enabled: false, access_token: ig.token }) })).json().catch(() => ({})); commentsOff = !co.error; }
+  const res = { ok: true, mediaId: pub.id, url: `https://www.instagram.com/reel/${pub.id}/`, optionsApplied: ipo.applied, optionsUnsupported: ipo.unsupported, commentsOff };
   const ref = await histNumForJob(env, o.job);
   if (ref && ref.n === n) await histMarkPosted(env, n, ref.num, "ig", { mediaId: pub.id, url: res.url, at: Date.now() });
   return res;
@@ -3020,6 +3100,8 @@ async function doPostInstagram(env, n, o, en = false) {
 async function appApi(req, env, url, ctx) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: appCors(req) });
   const p = url.pathname.slice(5);
+  if (p === "pay/webhook" && req.method === "POST") { const raw = await req.text().catch(() => ""); const r = await payHandleWebhook(env, raw, req.headers); return appJson(req, r, r.ok ? 200 : 400); } // v131: provider webhook (signature-authenticated, raw body)
+  if (p === "pay/webhook/cashfree" && req.method === "POST") { const raw = await req.text().catch(() => ""); const r = await cfHandleWebhook(env, raw, req.headers); return appJson(req, r, r.ok ? 200 : 400); } // v133: Cashfree backup webhook (signature-authenticated, raw body)
   const body = req.method === "POST" && (req.headers.get("content-type") || "").includes("json") ? await req.json().catch(() => ({})) : {};
   if (p === "login/start" && req.method === "POST") {
     const n = appNum(body.number);
@@ -3059,7 +3141,11 @@ async function appApi(req, env, url, ctx) {
   if (p === "logout" && req.method === "POST") { await env.KV.delete(`sess:${(req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim()}`); return appJson(req, { ok: true }); }
   if (p === "me") { const a = u.acct; try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, owner: u.owner, premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "" } : null }); }
   if (p.startsWith("account/") && req.method === "POST") return acctPrivate(req, env, u, p, body);
-  if (p === "plan") { const bal = await tokBalance(env, u.n); const kt = await keyTierFor(env, u.n); const prem = await isPremium(env, u.n); const pid = await tokPlanId(env, u.n); const voice = PLANS[pid].voice; /* v37: voice assistant included in every plan (was a planvoice KV flag / ₹49 add-on) */ return appJson(req, { ok: true, plan: pid, premium: prem, voice, voice_monthly: VOICE_MONTHLY, plans: PLANS, tok: bal, period: "week", unlimited: bal.unlimited, brain: kt.tier, video_backend: "shared", pro: "soon" }); }
+  if (p === "plan") { const bal = await tokBalance(env, u.n); const kt = await keyTierFor(env, u.n); const prem = await isPremium(env, u.n); const pid = await tokPlanId(env, u.n); const voice = PLANS[pid].voice; /* v37: voice assistant included in every plan (was a planvoice KV flag / ₹49 add-on) */ return appJson(req, { ok: true, plan: pid, premium: prem, voice, voice_monthly: VOICE_MONTHLY, plans: PLANS, tok: bal, period: "week", unlimited: bal.unlimited, brain: kt.tier, video_backend: "shared", pro: "soon", pay: { provider: "razorpay", configured: (await payCfgFor(env, u.n)).configured, backup: { provider: "cashfree", configured: (await cfCfgFor(env, u.n)).configured } } }); }
+  if (p === "pay/keys" && req.method === "POST") { const prov = String(body.provider || ""); const id = String(body.id || "").trim(), sec = String(body.secret || "").trim(), wh = String(body.webhookSecret || "").trim(); if (prov !== "razorpay" && prov !== "cashfree") return appJson(req, { ok: false, error: "bad_provider" }, 400); if (id.length < 8 || sec.length < 8) return appJson(req, { ok: false, error: "bad_keys" }, 400); await payKeysSet(env, u.n, prov, id, sec, wh); return appJson(req, { ok: true, provider: prov, configured: true }); } // v134: secure-card payment keys, sealed, never echoed
+  if (p === "pay/order" && req.method === "POST") return appJson(req, await payCreateOrder(env, u.n, String(body.item || body.pack || body.plan || ""))); // v131: Razorpay order (config-gated)
+  if (p === "pay/status" && req.method === "GET") return appJson(req, await payOrderStatus(env, u.n, String(url.searchParams.get("order") || ""))); // v131: real payment record + self-heal re-check
+  if (p === "pay/refund" && req.method === "POST") return appJson(req, await payRefund(env, u.n, String(body.order || ""))); // v131: owner refund of own paid order
   if (p === "assist" && req.method === "POST") { const r = await appAssist(env, u, body, lang); if (r && r.reply) r.reply = busyWallGuard(r.reply, lang); return appJson(req, r); }
   // v50 (Y3): per-user UI prefs, server-side (survive reinstall / new
   // phone). Today: lvMini — the floating mini message box over the live
@@ -4416,7 +4502,7 @@ async function deployChatReply(env, u, text, lang) {
 // chat is taken structurally — resolved, tested and saved right here —
 // and is NEVER sent to the model, echoed back, logged, or left in the
 // stored history (the caller redacts the history entry before writing).
-const CHAT_KEY_RX = /\b(gsk_[A-Za-z0-9]{20,}|sk-or-v1-[A-Za-z0-9\-_]{20,}|sk-ant-[A-Za-z0-9\-_]{20,}|AIza[A-Za-z0-9\-_]{20,}|hf_[A-Za-z0-9]{20,}|csk-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9\-_]{20,}|sk-(?:proj-)?[A-Za-z0-9\-_]{20,})\b/;
+const CHAT_KEY_RX = /\b(gsk_[A-Za-z0-9]{20,}|sk-or-v1-[A-Za-z0-9\-_]{20,}|sk-ant-[A-Za-z0-9\-_]{20,}|AIza[A-Za-z0-9\-_]{20,}|hf_[A-Za-z0-9]{20,}|csk-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9\-_]{20,}|sk-(?:proj-)?[A-Za-z0-9\-_]{20,}|rzp_(?:live|test)_[A-Za-z0-9]{10,})\b/;
 function extractChatModelKey(text) {
   const s = String(text || "");
   const m = s.match(CHAT_KEY_RX);
@@ -5856,9 +5942,91 @@ function antiRepeatLine(text, lang) {
 // image, video orders and screenshot/process asks keep their old
 // routes. An image is claimed only when real image bytes came
 // back; failure is said plainly and the token spend is refunded.
+
+// v134: visual pipeline — anything hard to understand (education
+// topics, processes, comparisons) is expressed VISUALLY in chat:
+// step pipelines, flow diagrams, comparison cards, timelines.
+// Deterministic structurer: the brain only supplies simple lines;
+// style choice, card shaping and word limits are code, not taste.
+function visualIntent(text) {
+  const s = String(text || "").toLowerCase();
+  if (s.length < 8) return null;
+  const compare = /(difference between|compare|vs\.?|versus|theda|vyatyasam|antar)/.test(s);
+  const timeline = /(history|timeline|when did|year|century|charitra|eppudu jarigindi)/.test(s);
+  const parts = /(parts|diagram|labelled|labeled|bhagalu|parts enti|parts cheppu)/.test(s);
+  const flow = /(process|how does|how do|how is|how are|steps|step by step|pipeline|ela jaruguthundi|ela pani chesthundi|vidhanam)/.test(s);
+  const explain = /(explain|teach|what is|what are|why does|why do|why is|vivarinchu|enti|enduku|artham ayyela|simple ga|easy ga|pillalaki|explain cheyu|cheppu simple)/.test(s);
+  if (!compare && !timeline && !flow && !explain && !parts) return null;
+  if (/(video|edit|reel|short|upload|post cheyu|song|image|photo)/.test(s) && !explain && !compare) return null;
+  return compare ? "compare" : parts ? "parts" : timeline ? "timeline" : flow ? "flow" : "steps";
+}
+function simpleLine(s, maxWords = 9) {
+  const w = String(s || "").replace(/\s+/g, " ").trim().replace(/[.!?]+$/, "").split(" ").filter(Boolean);
+  return w.slice(0, maxWords).join(" ");
+}
+function visKind(head, line, i) {
+  const hs = String(head || "").toLowerCase();
+  const s = (String(head || "") + " " + String(line || "")).toLowerCase();
+  const M = [["eye", /^visual$|see|eye|chudu|choodu/], ["blocks", /physical|blocks|objects|vastuvulu/], ["number", /symbolic|symbols|equation/], ["house", /contextual|real life|daily life/], ["speech", /verbal|words|matalu|speech/], ["pencil", /pencil|write|draw/], ["chart", /chart|graph|data chart/], ["target", /target|goal|aim/], ["idea", /visible|bayataki kanipinchedhi/], ["iceberg", /iceberg|hidden|subconscious|lopala kanipinchani/], ["thought", /thought|alochana|thinking|memories|memory|deep mind/], ["emotion", /emotion|feeling|feelings|bhavam/], ["behavior", /behavior|behaviour|action|pani chesth/], ["cue", /cue|signal|trigger/], ["reward", /reward|santosham|prize/], ["gear", /gear|machine|process|mechanism/], ["data", /data|input|information/], ["result", /result|output|answer/], ["scale", /scale|balance|taraju|equal/], ["weight", /weight|bharam|heavy/], ["number", /number|numbers|count/], ["check", /correct|check|done|right answer/], ["question", /question|doubt|why/], ["idea", /idea|concept|understand/], ["magnet", /magnet|attract/], ["battery", /battery|energy|power/], ["shield", /safe|protect|shield/], ["key", /\bkey\b|secret key/], ["lock", /lock|locked/], ["map", /map|route|path/], ["bridge", /bridge|connect/], ["ladder", /ladder|steps up|level up/], ["pyramid", /pyramid|levels/], ["cube", /cube|box shape/], ["cylinder", /cylinder|pipe/], ["snow", /snow|ice cold/], ["mountain", /mountain|konda/], ["bird", /bird|pakshi/], ["fish", /fish|chepa/], ["tree", /tree|chettu/], ["house", /house|home|illu/], ["car", /car|vehicle/], ["phone", /phone|mobile/], ["computer", /computer|app|software/], ["robot", /robot|ai machine/], ["flower", /flower|puvvu/], ["stem", /stem|kandam/], ["root", /root|verlu/], ["sun", /sun|surya|suryudu|sunlight|velugu|heat|vedi/], ["leaf", /leaf|aaku|leaves/], ["plant", /plant|mokka|grow/], ["rain", /rain|varsham|varsha/], ["cloud", /cloud|megha|meghalu/], ["vapour", /vapour|vapor|steam|gaalilo ki|evaporat/], ["water", /water|neeru|neeti|river|sea|ocean/], ["food", /food|aaharam|apple|fruit|eat|tindi/], ["air", /oxygen|air|gaali|wind|breath/], ["cat", /\bcat\b|pilli|meow/], ["dog", /\bdog\b|kukka|bark/], ["fire", /fire|flame|burn|mantalu/], ["earth", /earth|bhoomi|world|planet/], ["moon", /moon|chandrudu|night/], ["star", /star|nakshatram/], ["heart", /heart|gundello|love/], ["brain", /brain|medadu|mind/], ["book", /book|pustakam|read|study/], ["clock", /clock|time|samayam|hour/], ["seed", /seed|vithanam|begin|start/], ["sprout", /sprout|molaka|small plant/]];
+  for (const [k, r] of M) if (hs && r.test(hs)) return k;
+  for (const [k, r] of M) if (r.test(s)) return k;
+  return ["spark", "idea", "check", "gear"][i % 4];
+}
+function classifyModel(topic, style, cardsText) {
+  const s = (String(topic || "") + " " + String(cardsText || "")).toLowerCase();
+  const R = [["sketchnote", /colou?r sketchnote|colour sketchnote/], ["pencilsketch", /pencil|rough sketch|hand.?drawn|sketchnote|sketch note|summary board|visual summary|rough ga explain|rough style/], ["timelinepath", /timeline|history|years ga|kaalam|samvatsaralu/], ["cycle", /water cycle|life cycle|cycle diagram|cycle ga/], ["pyramid", /pyramid|hierarchy levels|levels pyramid/], ["venn", /venn|overlap|common parts|both.*common/], ["quadrant", /quadrant|four boxes|2x2|matrix boxes/], ["funnel", /funnel|shortlist|filter steps|narrow down/], ["ladder", /ladder|level up|metlu|steps up/], ["journeypath", /journey|travel path|route map|prayanam|journey path/], ["comicstrip", /comic|comic strip|panels|speech bubbles/], ["recipesteps", /recipe|cooking steps|ingredients|vantalu/], ["gardengrowth", /garden|plant growth|mokka peruguthundhi|growth garden/], ["buildingblocks", /building blocks|foundation blocks|blocks building/], ["gearsmachine", /gears|machine gears|engine parts|gear machine/], ["riverflow", /river|river flow|stream flow/], ["mountainclimb", /mountain climb|climb.*goal|konda ekkedhi|mountain goal/], ["rocketlaunch", /rocket|rocket launch|space launch/], ["detectiveboard", /detective|clues board|evidence board|mystery board/], ["labexperiment", /lab experiment|science lab|test tube|lab ga/], ["citymap", /city map|city|streets map|nagar map/], ["familytree", /family tree|ancestors|vamsham|family branches/], ["scales", /pros cons|advantages disadvantages|weigh choices|scales choose/], ["trafficsignals", /traffic|traffic signal|red yellow green|signal rules/], ["treasuremap", /treasure|treasure map|hidden treasure/], ["houserooms", /house rooms|rooms in house|illu bhagalu|home rooms/], ["bridgebuild", /bridge|bridge build|connect two sides/], ["puzzlefit", /puzzle|pieces fit|missing piece|puzzle ga/], ["shieldguard", /shield|safety shield|protect ga|protection shield/], ["weatherwatch", /weather|weather watch|climate ga|varsham surya/], ["sportsplay", /sports|team play|match play|game play/], ["musicrhythm", /music rhythm|rhythm|beat pattern|music beat/], ["filmscenes", /film scenes|movie scenes|cinema scenes|film ga/], ["framework", /what.*how.*why|what is it|how does it work|why is it used|framework/], ["mathreps", /multiple representations|representations|visual physical symbolic|math.*ways|anni ways/], ["poster", /poster|power of visual|visual poster/], ["viswheel", /visual communication|elements of visual|typography|composition/], ["brainparts", /brain parts|parts of.*brain|frontal|temporal lobe|occipital|cerebellum|brain lobes/], ["brainlearn", /visual learning|brain learning|dual coding|learning benefits/], ["eduinfo", /education infographic|study skills|school learning|learn search create/], ["criteria", /criteria|evaluation|evaluate|rubric|judge.*score/], ["mapping", /mapping|mapping function|word.*image|representation mapping/], ["mindmap", /mind ?map|decision map|brainstorm|ideas map/], ["iconmap", /icon map|icons map|symbols map/], ["sketchnote", /sketchnote|sketch note|summary board|visual summary/], ["abstractinfo", /abstract information|information design|abstract design/], ["datacharts", /data chart|charts visual|survey data|percent data/], ["iceberg", /iceberg|subconscious|hidden mind|lopala kanipinchani|deep mind/], ["loop", /habit|cycle|loop|malli malli|repeat avthundi/], ["triangle", /triangle model|three parts|moodu bhagalu|3 parts/], ["neural", /neural|neurons|brain connections/], ["balance", /balance|equation|equal sides|taraju|samam ga/], ["graph", /graph|chart|increase|decrease|peruguthundi|thagguthundi/], ["geometric", /geometric|geometry|angles|shapes math/], ["tree", /probability|tree diagram|branches|chances/], ["pipeline", /pipeline|input.*output|input process/], ["flowchart", /flowchart|flow chart|decision steps|if else/], ["architecture", /architecture|system design|system parts/], ["dataflow", /data flow|dataflow/], ["swimlane", /swimlane|who does what|evaru chestharu|roles/], ["statemachine", /state machine|states change|status change/], ["dependency", /dependency|depends on|depend avthundi/], ["sankey", /sankey|energy flow|flow amounts/], ["network", /network graph|connections network|connected nodes/], ["exploded", /exploded|parts separate|open chesi parts/], ["crosssection", /cross.?section|inside earth|earth layers|cut chesi lopala/], ["isometric", /isometric|3d cube|cube stack/], ["simulation", /simulation|simulate|experiment demo/], ["storyboard", /storyboard|story scenes|scenes ga/], ["layered", /layered|layers|levels ga/], ["interactive", /interactive|tap chesi|touch chesi/], ["editorial", /infographic|statistics|percent data/], ["metaphor", /metaphor|laaga undhi|like a machine/], ["abstract", /abstract/], ["iceberg", /psychology|mind|behaviour|behavior|feelings|emotions|manasu/], ["balance", /maths|math|fraction|addition|subtraction/]];
+  for (const [m, r] of R) if (r.test(s)) return m;
+  return style === "compare" ? "compare" : style === "parts" ? "parts" : style === "timeline" ? "timeline" : "flow";
+}
+function structureVisual(raw, styleHint, topic) {
+  const lines = String(raw || "").split(/\n+/).map(l => l.trim()).filter(Boolean);
+  let title = "", style = styleHint || "steps", flow = [];
+  const cards = [], details = [];
+  const parseBody = (body, maxWords) => {
+    const parts = body.split(/\s*[:\-–]\s*/);
+    const head = parts.length > 1 ? simpleLine(parts[0], 4) : "";
+    const line = simpleLine(parts.length > 1 ? parts.slice(1).join(" ") : body, maxWords);
+    return { head, line };
+  };
+  for (const l of lines) {
+    const tm = l.match(/^TITLE\s*:\s*(.+)/i); if (tm) { title = simpleLine(tm[1], 6); continue; }
+    const sm = l.match(/^STYLE\s*:\s*(steps|compare|timeline|flow|diagram|parts)/i); if (sm) { style = sm[1].toLowerCase() === "diagram" ? "parts" : sm[1].toLowerCase(); continue; }
+    const fm = l.match(/^FLOW\s*:\s*(.+)/i); if (fm) { flow = fm[1].split(/\s*(?:->|→|>)\s*/).map(x => simpleLine(x, 3)).filter(Boolean).slice(0, 6); continue; }
+    const dm = l.match(/^DETAIL\s*:\s*(.+)/i);
+    if (dm) { const d = parseBody(dm[1], 12); if (d.line && details.length < 4) details.push({ head: d.head, line: d.line, vis: visKind(d.head, d.line, details.length + 3) }); continue; }
+    const nm = l.match(/^\d+[.)]\s*(.+)/) || l.match(/^[-*]\s*(.+)/);
+    const body = nm ? nm[1] : l;
+    const c = parseBody(body, 11);
+    if (c.line && cards.length < 8) cards.push({ head: c.head, line: c.line, vis: visKind(c.head, c.line, cards.length) });
+  }
+  if (!cards.length) {
+    const sents = String(raw || "").split(/(?<=[.!?])\s+/).map(x => simpleLine(x, 11)).filter(x => x.split(" ").length >= 3);
+    for (const snt of sents.slice(0, 6)) cards.push({ head: "", line: snt, vis: visKind("", snt, cards.length) });
+  }
+  if (cards.length < 2) return null;
+  if (!title) title = simpleLine(topic, 6) || "Simple ga chudu";
+  if (style === "flow" && flow.length < 2) flow = cards.map(c => simpleLine(c.head || c.line, 3)).slice(0, 6);
+  const model = classifyModel(topic, style, cards.concat(details).map(c => c.head + " " + c.line).join(" "));
+  return { v: 3, board: true, style, model, title, flow, cards: cards.slice(0, 8), details: details.slice(0, 4) };
+}
+function visualText(v, lang) {
+  const head = lang === "en" ? `${v.title} — simple ga:` : `${v.title} — simple ga chudu:`;
+  const flowLine = v.flow && v.flow.length ? "\n" + v.flow.join(" -> ") : "";
+  const main = v.cards.map((c, i) => `${i + 1}. ${c.head ? c.head + ": " : ""}${c.line}`).join("\n");
+  const detail = (v.details || []).length ? "\nInka telusuko:\n" + v.details.map(d => `- ${d.head ? d.head + ": " : ""}${d.line}`).join("\n") : "";
+  return head + flowLine + "\n" + main + detail;
+}
+async function visualReply(env, u, text, styleHint, lang) {
+  const sys = "You explain things like a kind human teacher speaking to a small child, with a fuller visual breakdown. Use natural spoken lines, one idea at a time, no robotic list tone. Output ONLY this format, nothing else:\nTITLE: <2-5 simple words>\nSTYLE: steps|compare|timeline|flow|parts\nFLOW: <only for flow style: A -> B -> C, each 1-3 words>\n1. <Head 1-3 words>: <one simple line, max 11 words>\n2. ...\nDETAIL: <Head 1-3 words>: <supporting simple detail, max 12 words>\nUse 7-8 numbered lines covering the topic from all sides in order: what it is, how it works step by step, why it happens, one everyday example, and what to remember; plus 3-4 DETAIL lines. Very simple everyday words. One idea per line. Each Head must name the object to draw (Sun, Leaf, Water, Cloud, Cat, Dog, Brain, Gear, Data, Result, Scale, Fish, Tree...). " + (lang === "en" ? "Write in simple English." : "Write in Romanized Telugu (Telugu in Latin letters), very simple words.");
+  const raw = await userBrain(env, u, [{ role: "system", content: sys }, { role: "user", content: String(text).slice(0, 500) }], lang).catch(() => "");
+  const v = structureVisual(raw, styleHint, text);
+  if (!v) return null;
+  return { visual: v, text: visualText(v, lang) };
+}
 function imageGenIntent(text) {
   const t = String(text || "").trim();
   if (!t) return null;
+  if (/(explain|teach|what is|what are|why does|why is|simple ga|artham|vivarinchu|lecture|visual ga|explain cheyu)/i.test(t)) return null; // explain asks are visual lectures, not image orders
   if (/\b(video|videos|reel|reels|short|shorts|videps)\b|వీడియో|రీల్/i.test(t)) return null; // video orders keep the video path
   if (/(screenshot|screen\s*shot|process|browser)/i.test(t)) return null; // screen/process asks keep theirs
   const noun = /\b(image|images|photo|photos|picture|pictures|pic|pics|drawing|drawings|artwork|poster|wallpaper)\b|bommalu|bomma|ఇమేజ్|ఫోటో/i.test(t);
@@ -6455,15 +6623,173 @@ async function tokBalance(env, n) {
   const pool = await tokNum(env, `tokp:${n}`);
   const planLeft = await tokNum(env, `tokplan:${n}:${istMonth()}`);
   const unlimited = appAllowed(env, n).ok;
-  return { week: TOK.WEEKLY_FREE, weekLeft, weekSpent: spent, weekEnds: istWeekEnd(), pool, planLeft, unlimited, videosWeek: Math.floor(weekLeft / TOK.PER_MIN) };
+  // v129: two Muse-style balances — weekly (resets weekly) and
+  // permanent (never expires; earned/purchased tokens land here).
+  // Storage unchanged (honest migration): weekly = tokw week spend,
+  // permanent = the existing tokp pool at its real value (0 if none).
+  return { week: TOK.WEEKLY_FREE, weekLeft, weekSpent: spent, weekEnds: istWeekEnd(), pool, permanent: pool, weekly: { left: weekLeft, total: TOK.WEEKLY_FREE, spent, ends: istWeekEnd() }, planLeft, unlimited, videosWeek: Math.floor(weekLeft / TOK.PER_MIN) };
 }
+// v129: credit permanent tokens (referral rewards already land here;
+// a real provider checkout webhook must call this — no provider
+// configured means no credits are ever issued).
+async function tokCreditPermanent(env, n, amt) { const a = Math.max(0, Math.floor(+amt || 0)); if (!a) return false; await env.KV.put(`tokp:${n}`, String((await tokNum(env, `tokp:${n}`)) + a)); return true; }
+// v131: payments (Razorpay primary, config-gated) — 2% + 18% GST
+// on the fee; new-merchant 0% offer (90 days / ₹5 lakh) — verify at
+// signup. Keys arrive only via secure entry (env secrets); with no
+// keys the app keeps the honest not-connected state. Card/UPI entry
+// happens only on Razorpay's hosted checkout — never in Julie.
+// v133: Cashfree backup gateway — used only when Razorpay order
+// creation fails (or Razorpay is unconfigured); a created Razorpay
+// order is never duplicated on Cashfree, so no double charge. Same
+// julie order record/state machine; tokens credit/debit exactly
+// once across both providers. Cashfree keys also env-secrets only;
+// unconfigured = honest not-connected for the backup leg.
+function payCfg(env) { const id = String(env.RAZORPAY_KEY_ID || ""), sec = String(env.RAZORPAY_KEY_SECRET || ""); return { provider: "razorpay", configured: !!(id && sec), id, sec, mode: id.startsWith("rzp_live_") ? "live" : "test", base: "https://api.razorpay.com/v1" }; }
+function payAuth(cfg) { return "Basic " + btoa(cfg.id + ":" + cfg.sec); }
+function cfCfg(env) { const id = String(env.CASHFREE_CLIENT_ID || ""), sec = String(env.CASHFREE_CLIENT_SECRET || ""); const sandbox = String(env.CASHFREE_ENV || "") === "sandbox"; return { provider: "cashfree", configured: !!(id && sec), id, sec, mode: sandbox ? "sandbox" : "production", base: sandbox ? "https://sandbox.cashfree.com/pg" : "https://api.cashfree.com/pg" }; }
+function cfHeaders(cfg) { return { "content-type": "application/json", "x-client-id": cfg.id, "x-client-secret": cfg.sec, "x-api-version": "2023-08-01" }; }
+// v134: payment keys via in-app secure card — sealed per user with the
+// same KEK as API keys, never echoed/logged. Env secrets win when set.
+async function payKeysSet(env, n, prov, id, sec, wh) { const ct = await sealKey(env, n, "pay_" + prov, JSON.stringify({ id, sec, wh: wh || "" })); await env.KV.put(`paykeys:${n}:${prov}`, JSON.stringify({ ct, at: Date.now() })); }
+async function payKeysGet(env, n, prov) { try { const rec = JSON.parse((await env.KV.get(`paykeys:${n}:${prov}`)) || "null"); if (!rec?.ct) return null; const k = await appKek(env); if (!k) return null; const [iv, ct] = rec.ct.split("."); const o = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv), additionalData: te8(`${n}:pay_${prov}`) }, k, unb64(ct)))); return o && o.id && o.sec ? o : null; } catch { return null; } }
+async function payCfgFor(env, n) { const c = payCfg(env); if (c.configured) return c; const s = await payKeysGet(env, n, "razorpay"); return s ? { provider: "razorpay", configured: true, id: s.id, sec: s.sec, mode: s.id.startsWith("rzp_live_") ? "live" : "test", base: "https://api.razorpay.com/v1" } : c; }
+async function cfCfgFor(env, n) { const c = cfCfg(env); if (c.configured) return c; const s = await payKeysGet(env, n, "cashfree"); return s ? { provider: "cashfree", configured: true, id: s.id, sec: s.sec, mode: "production", base: "https://api.cashfree.com/pg" } : c; }
+// v5 final token economy amounts (exact): 1M tokens = ₹19.
+const PAY_ITEMS = { pack19: { amount: 19, tokens: 1_000_000 }, pack38: { amount: 38, tokens: 2_000_000 }, pack95: { amount: 95, tokens: 5_000_000 }, pack190: { amount: 190, tokens: 10_000_000 }, starter: { amount: 29, tokens: 2_000_000 }, creator: { amount: 129, tokens: 9_000_000 }, studio: { amount: 319, tokens: 22_500_000 } };
+async function cfCreateOrder(env, n, planId, item, orderId, phone) {
+  const cfg = await cfCfgFor(env, n);
+  const r = await fetch(cfg.base + "/orders", { method: "POST", headers: cfHeaders(cfg), body: JSON.stringify({ order_id: orderId, order_amount: item.amount, order_currency: "INR", customer_details: { customer_id: "u_" + String(n || "").replace(/\D/g, ""), customer_phone: phone }, order_note: planId }) }).catch(() => null);
+  const d = r ? await r.json().catch(() => ({})) : {};
+  if (!r || !r.ok || !d.payment_session_id) return { ok: false, error: "pay_order_failed" };
+  await env.KV.put(`payorder:${orderId}`, JSON.stringify({ n, plan: planId, amount: item.amount, tokens: item.tokens, status: "created", provider: "cashfree", cfOrderId: orderId, paymentSessionId: d.payment_session_id, ts: Date.now() }), { expirationTtl: 86400 * 30 });
+  await env.KV.put(`paylast:${n}:${planId}`, JSON.stringify({ orderId, ts: Date.now() }), { expirationTtl: 900 });
+  return { ok: true, provider: "cashfree", orderId, paymentSessionId: d.payment_session_id, cfMode: cfg.mode, amountPaise: item.amount * 100, amount: item.amount, tokens: item.tokens };
+}
+async function payCreateOrder(env, n, planId) {
+  const cfg = await payCfgFor(env, n), cf = await cfCfgFor(env, n); if (!cfg.configured && !cf.configured) return { ok: false, error: "pay_not_connected" };
+  const item = PAY_ITEMS[planId]; if (!item) return { ok: false, error: "bad_pack" };
+  const digits = String(n || "").replace(/\D/g, ""); const phone = digits.length >= 10 ? digits.slice(-10) : ""; if (!phone) return { ok: false, error: "pay_phone_needed" };
+  // Idempotency: a double tap / retry inside 10 min reuses the same
+  // unpaid order instead of creating a second chargeable one — on
+  // whichever provider created it.
+  const last = JSON.parse((await env.KV.get(`paylast:${n}:${planId}`)) || "null");
+  if (last && Date.now() - last.ts < 600000) { const prev = JSON.parse((await env.KV.get(`payorder:${last.orderId}`)) || "null"); if (prev && prev.status === "created") { if (prev.rzpOrderId) return { ok: true, provider: "razorpay", orderId: last.orderId, razorpayOrderId: prev.rzpOrderId, keyId: cfg.id, amountPaise: item.amount * 100, amount: item.amount, tokens: item.tokens, reused: true }; if (prev.provider === "cashfree" && prev.paymentSessionId) return { ok: true, provider: "cashfree", orderId: last.orderId, paymentSessionId: prev.paymentSessionId, cfMode: cf.mode, amountPaise: item.amount * 100, amount: item.amount, tokens: item.tokens, reused: true }; } }
+  const orderId = "julie_" + Date.now().toString(36) + [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, "0")).join("");
+  if (cfg.configured) {
+    const r = await fetch(cfg.base + "/orders", { method: "POST", headers: { "content-type": "application/json", authorization: payAuth(cfg) }, body: JSON.stringify({ amount: item.amount * 100, currency: "INR", receipt: orderId, payment_capture: 1, notes: { plan: planId } }) }).catch(() => null);
+    const d = r ? await r.json().catch(() => ({})) : {};
+    if (r && r.ok && d.id) {
+      await env.KV.put(`payorder:${orderId}`, JSON.stringify({ n, plan: planId, amount: item.amount, tokens: item.tokens, status: "created", provider: "razorpay", rzpOrderId: d.id, ts: Date.now() }), { expirationTtl: 86400 * 30 });
+      await env.KV.put(`payrzp:${d.id}`, orderId, { expirationTtl: 86400 * 30 });
+      await env.KV.put(`paylast:${n}:${planId}`, JSON.stringify({ orderId, ts: Date.now() }), { expirationTtl: 900 });
+      return { ok: true, provider: "razorpay", orderId, razorpayOrderId: d.id, keyId: cfg.id, amountPaise: item.amount * 100, amount: item.amount, tokens: item.tokens };
+    }
+    // Razorpay order creation failed — no chargeable order exists,
+    // so the Cashfree backup leg is safe (never a double charge).
+    if (!cf.configured) return { ok: false, error: "pay_order_failed" };
+  }
+  return cfCreateOrder(env, n, planId, item, orderId, phone);
+}
+async function payVerifyWebhook(env, raw, headers, secretOverride) {
+  const secret = String(secretOverride || env.RAZORPAY_WEBHOOK_SECRET || env.RAZORPAY_KEY_SECRET || ""); if (!secret) return false;
+  const sig = headers.get("x-razorpay-signature"); if (!sig) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(String(raw))));
+  const expect = [...mac].map(b => b.toString(16).padStart(2, "0")).join(""); if (expect.length !== sig.length) return false;
+  let diff = 0; for (let i = 0; i < expect.length; i++) diff |= expect.charCodeAt(i) ^ sig.charCodeAt(i); return diff === 0;
+}
+async function payHandleWebhook(env, raw, headers) {
+  let evt; try { evt = JSON.parse(raw); } catch { return { ok: false, error: "bad_payload" }; }
+  // Resolve the order first (untrusted) only to find whose sealed
+  // webhook secret verifies this payload; env secret wins when set.
+  let whSecret = String(env.RAZORPAY_WEBHOOK_SECRET || env.RAZORPAY_KEY_SECRET || "");
+  if (!whSecret) { const pl0 = evt.payload || {}; const rzp0 = (pl0.payment && pl0.payment.entity && pl0.payment.entity.order_id) || (pl0.order && pl0.order.entity && pl0.order.entity.id); const oid0 = rzp0 ? await env.KV.get(`payrzp:${rzp0}`) : null; const rec0 = oid0 ? JSON.parse((await env.KV.get(`payorder:${oid0}`)) || "null") : null; if (rec0) { const s = await payKeysGet(env, rec0.n, "razorpay"); if (s) whSecret = s.wh || s.sec; } }
+  if (!(await payVerifyWebhook(env, raw, headers, whSecret))) return { ok: false, error: "bad_signature" };
+  const type = String(evt.event || ""), pl = evt.payload || {};
+  const payEnt = (pl.payment && pl.payment.entity) || null, ordEnt = (pl.order && pl.order.entity) || null, refEnt = (pl.refund && pl.refund.entity) || null;
+  let orderId = null;
+  if (refEnt && refEnt.payment_id) orderId = await env.KV.get(`paypay:${refEnt.payment_id}`);
+  if (!orderId) { const rzpId = (payEnt && payEnt.order_id) || (ordEnt && ordEnt.id); if (rzpId) orderId = await env.KV.get(`payrzp:${rzpId}`); }
+  if (!orderId) return { ok: true, ignored: true };
+  const rec = JSON.parse((await env.KV.get(`payorder:${orderId}`)) || "null"); if (!rec) return { ok: true, ignored: true };
+  if (type === "refund.processed") { if (rec.status === "paid" || rec.status === "refund_pending") { rec.status = "refunded"; await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }); await payDebitPermanent(env, rec.n, rec.tokens); return { ok: true, refunded: rec.tokens }; } return { ok: true, ignored: true }; }
+  if (rec.status === "paid") return { ok: true, duplicate: true };
+  if (type === "payment.captured" || type === "order.paid") {
+    if (payEnt && payEnt.id) { rec.paymentId = payEnt.id; await env.KV.put(`paypay:${payEnt.id}`, orderId, { expirationTtl: 86400 * 90 }); }
+    if (rec.status === "failed" || rec.status === "expired") { rec.status = "refund_pending"; await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }); await payRefundInternal(env, rec, orderId); return { ok: true, auto_refund: true }; }
+    rec.status = "paid"; rec.paidAt = Date.now(); await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 });
+    await tokCreditPermanent(env, rec.n, rec.tokens); return { ok: true, credited: rec.tokens };
+  }
+  if (type === "payment.failed" && rec.status === "created") { rec.status = "failed"; await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 30 }); }
+  return { ok: true };
+}
+async function cfVerifyWebhook(env, raw, headers, secretOverride) {
+  const secret = String(secretOverride || env.CASHFREE_WEBHOOK_SECRET || env.CASHFREE_CLIENT_SECRET || ""); if (!secret) return false;
+  const sig = headers.get("x-webhook-signature"), ts = headers.get("x-webhook-timestamp"); if (!sig || !ts) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(String(ts) + String(raw))));
+  const expect = btoa(String.fromCharCode(...mac)); if (expect.length !== sig.length) return false;
+  let diff = 0; for (let i = 0; i < expect.length; i++) diff |= expect.charCodeAt(i) ^ sig.charCodeAt(i); return diff === 0;
+}
+async function cfHandleWebhook(env, raw, headers) {
+  let evt; try { evt = JSON.parse(raw); } catch { return { ok: false, error: "bad_payload" }; }
+  let cfSecret = String(env.CASHFREE_WEBHOOK_SECRET || env.CASHFREE_CLIENT_SECRET || "");
+  if (!cfSecret) { const oid0 = (evt.data && evt.data.order && evt.data.order.order_id) || null; const rec0 = oid0 ? JSON.parse((await env.KV.get(`payorder:${oid0}`)) || "null") : null; if (rec0) { const s = await payKeysGet(env, rec0.n, "cashfree"); if (s) cfSecret = s.wh || s.sec; } }
+  if (!(await cfVerifyWebhook(env, raw, headers, cfSecret))) return { ok: false, error: "bad_signature" };
+  const type = String(evt.type || ""), data = evt.data || {};
+  const orderId = (data.order && data.order.order_id) || null; if (!orderId) return { ok: true, ignored: true };
+  const rec = JSON.parse((await env.KV.get(`payorder:${orderId}`)) || "null"); if (!rec || rec.provider !== "cashfree") return { ok: true, ignored: true };
+  if (type === "REFUND_STATUS_WEBHOOK") { const rf = data.refund || {}; if (String(rf.refund_status || "") === "SUCCESS" && (rec.status === "paid" || rec.status === "refund_pending")) { rec.status = "refunded"; await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }); await payDebitPermanent(env, rec.n, rec.tokens); return { ok: true, refunded: rec.tokens }; } return { ok: true, ignored: true }; }
+  if (rec.status === "paid") return { ok: true, duplicate: true };
+  const pay = data.payment || {};
+  if (type === "PAYMENT_SUCCESS_WEBHOOK" && String(pay.payment_status || "") === "SUCCESS") {
+    if (pay.cf_payment_id) { rec.paymentId = String(pay.cf_payment_id); await env.KV.put(`paycfpay:${rec.paymentId}`, orderId, { expirationTtl: 86400 * 90 }); }
+    if (rec.status === "failed" || rec.status === "expired") { rec.status = "refund_pending"; await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }); await payRefundInternal(env, rec, orderId); return { ok: true, auto_refund: true }; }
+    rec.status = "paid"; rec.paidAt = Date.now(); await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 });
+    await tokCreditPermanent(env, rec.n, rec.tokens); return { ok: true, credited: rec.tokens };
+  }
+  if (type === "PAYMENT_FAILED_WEBHOOK" && rec.status === "created") { rec.status = "failed"; await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 30 }); }
+  return { ok: true };
+}
+async function payDebitPermanent(env, n, amt) { const a = Math.max(0, Math.floor(+amt || 0)); if (!a) return false; const cur = await tokNum(env, `tokp:${n}`); await env.KV.put(`tokp:${n}`, String(Math.max(0, cur - a))); return true; }
+// Order state machine + self-heal: a created order is re-checked
+// against Razorpay; paid credits once.
+async function payOrderStatus(env, n, orderId) {
+  const rec = JSON.parse((await env.KV.get(`payorder:${orderId}`)) || "null"); if (!rec || rec.n !== n) return { ok: false, error: "pay_order_not_found" };
+  if (rec.status !== "created") return { ok: true, status: rec.status, amount: rec.amount, tokens: rec.tokens };
+  if (rec.provider === "cashfree") { const cf = await cfCfgFor(env, rec.n); if (!cf.configured) return { ok: true, status: "processing" }; const r = await fetch(cf.base + "/orders/" + encodeURIComponent(orderId), { headers: cfHeaders(cf) }).catch(() => null); const d = r ? await r.json().catch(() => ({})) : {}; if (String(d.order_status || "") === "PAID") { rec.status = "paid"; rec.paidAt = Date.now(); await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }); await tokCreditPermanent(env, rec.n, rec.tokens); return { ok: true, status: "paid", amount: rec.amount, tokens: rec.tokens, healed: true }; } return { ok: true, status: "processing", amount: rec.amount, tokens: rec.tokens }; }
+  const cfg = await payCfgFor(env, rec.n); if (!cfg.configured || !rec.rzpOrderId) return { ok: true, status: "processing" };
+  const r = await fetch(cfg.base + "/orders/" + encodeURIComponent(rec.rzpOrderId), { headers: { authorization: payAuth(cfg) } }).catch(() => null);
+  const d = r ? await r.json().catch(() => ({})) : {};
+  if (String(d.status || "") === "paid") { rec.status = "paid"; rec.paidAt = Date.now(); await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }); await tokCreditPermanent(env, rec.n, rec.tokens); return { ok: true, status: "paid", amount: rec.amount, tokens: rec.tokens, healed: true }; }
+  return { ok: true, status: "processing", amount: rec.amount, tokens: rec.tokens };
+}
+async function payRefundInternal(env, rec, orderId) {
+  if (rec.provider === "cashfree") { const cf = await cfCfgFor(env, rec.n); if (!cf.configured) return { ok: false, error: "pay_not_connected" }; const r = await fetch(cf.base + "/orders/" + encodeURIComponent(orderId) + "/refunds", { method: "POST", headers: cfHeaders(cf), body: JSON.stringify({ refund_amount: rec.amount, refund_id: orderId + "_rf1", refund_note: "Julie token refund" }) }).catch(() => null); const d = r ? await r.json().catch(() => ({})) : {}; if (!r || !r.ok) return { ok: false, error: "pay_refund_failed" }; if (String(d.refund_status || "") === "SUCCESS" && rec.status === "paid") { rec.status = "refunded"; await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }); await payDebitPermanent(env, rec.n, rec.tokens); } return { ok: true, status: rec.status }; }
+  const cfg = await payCfgFor(env, rec.n); if (!cfg.configured || !rec.paymentId) return { ok: false, error: "pay_not_connected" };
+  const r = await fetch(cfg.base + "/payments/" + encodeURIComponent(rec.paymentId) + "/refund", { method: "POST", headers: { "content-type": "application/json", authorization: payAuth(cfg) }, body: JSON.stringify({ amount: rec.amount * 100, speed: "optimum" }) }).catch(() => null);
+  const d = r ? await r.json().catch(() => ({})) : {}; if (!r || !r.ok) return { ok: false, error: "pay_refund_failed" };
+  if (String(d.status || "") === "processed" && rec.status === "paid") { rec.status = "refunded"; await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }); await payDebitPermanent(env, rec.n, rec.tokens); }
+  return { ok: true, status: rec.status };
+}
+async function payRefund(env, n, orderId) {
+  const rec = JSON.parse((await env.KV.get(`payorder:${orderId}`)) || "null"); if (!rec || rec.n !== n) return { ok: false, error: "pay_order_not_found" };
+  if (rec.provider === "cashfree" ? !(await cfCfgFor(env, rec.n)).configured : !(await payCfgFor(env, rec.n)).configured) return { ok: false, error: "pay_not_connected" };
+  if (rec.status === "refunded") return { ok: true, status: "refunded", duplicate: true };
+  if (rec.status !== "paid" || (!rec.paymentId && rec.provider !== "cashfree")) return { ok: false, error: "pay_not_paid" };
+  rec.receipt = orderId;
+  const r = await payRefundInternal(env, rec, orderId); if (!r.ok) return r;
+  if (rec.status === "paid") { rec.status = "refund_pending"; await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }); }
+  return { ok: true, status: rec.status };
+}
+// v131: payments end
 async function tokSpend(env, n, cost) {
   if (appAllowed(env, n).ok) return { ok: true, via: "unlimited" };
   try {
     const bal = await tokBalance(env, n);
-    if (bal.weekLeft >= cost) { await env.KV.put(`tokw:${n}:${istWeek()}`, String(bal.weekSpent + cost), { expirationTtl: 86400 * 8 }); return { ok: true, via: "weekly", left: bal.weekLeft - cost }; }
-    if (bal.pool >= cost) { await env.KV.put(`tokp:${n}`, String(bal.pool - cost)); return { ok: true, via: "pool", left: bal.pool - cost }; }
-    if (bal.planLeft >= cost) { await env.KV.put(`tokplan:${n}:${istMonth()}`, String(bal.planLeft - cost), { expirationTtl: 86400 * 40 }); return { ok: true, via: "plan", left: bal.planLeft - cost }; }
+    // v129: weekly tokens are ALWAYS spent first, then permanent
+    // (pool), then plan — even when a later bucket alone could cover
+    // the cost. The unified split below enforces that order.
     // v71: no single bucket covers the cost, but the COMBINED balance may.
     // (Live bug 2026-11-13: weekLeft 475K + pool 1M refused a 1.4M video
     // while the refusal message itself quoted the combined 1,475,000.)

@@ -1,0 +1,161 @@
+// v134 VISUAL PIPELINE + SECURE CARD battery (Ajju 2026-12-04):
+// drives the REAL Worker handlers with a stubbed brain. Proves:
+// education/process/compare questions return a structured visual
+// payload (child-simple cards) in app chat and numbered simple text
+// on WhatsApp; normal chat and video orders are never hijacked;
+// a key pasted in chat is NOT saved and never stored in history;
+// payment keys seal via the secure-card endpoint and flip the plan
+// to configured without the secret ever appearing in storage plain.
+// Run: node visualtest.mjs. Exit 0 = all met.
+import { readFileSync, writeFileSync } from "fs";
+import { pathToFileURL } from "url";
+
+const SRC = readFileSync(new URL("./divya.js", import.meta.url), "utf8");
+writeFileSync("/tmp/_divya_visual.mjs", SRC);
+const worker = (await import(pathToFileURL("/tmp/_divya_visual.mjs").href)).default;
+
+const USER = "919999999999";
+const CHAT_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
+class KVStub {
+  constructor() { this.m = new Map(); }
+  async get(k, opts) { const v = this.m.has(k) ? this.m.get(k) : null; if (v == null) return null; const t = typeof opts === "string" ? opts : (opts && opts.type) || "text"; if (t === "json") { try { return JSON.parse(v); } catch { return null; } } if (t === "arrayBuffer") return new TextEncoder().encode(v).buffer; return v; }
+  async put(k, v) { this.m.set(k, typeof v === "string" ? v : String(v)); }
+  async delete(k) { this.m.delete(k); }
+  async list({ prefix = "" } = {}) { return { keys: [...this.m.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })) }; }
+  async mget(keys) { const o = {}; for (const k of keys) o[k] = this.m.has(k) ? this.m.get(k) : null; return o; }
+}
+let outbox = [];
+const BRAIN = async msgs => {
+  const sys = (msgs.find(m => m.role === "system") || {}).content || "";
+  const usr = (msgs.filter(m => m.role === "user").pop() || {}).content || "";
+  if (/small child/.test(sys)) {
+    if (/parts/i.test(usr)) return "TITLE: Plant Parts\nSTYLE: parts\n1. Leaf: aaku aaharam thayaru chesthundhi\n2. Stem: kandam mokka ni nilabeduthundhi\n3. Root: verlu neeru theesukuntayi\n4. Flower: puvvu vithanam isthundhi\n5. Seed: vithanam kotha mokka avthundhi\nDETAIL: Sunlight: aaku ki velugu chaala avasaram\nDETAIL: Water: verlu neeru paiki pampisthayi";
+    if (/compare|difference/i.test(usr)) return "TITLE: Cat vs Dog\nSTYLE: compare\n1. Cat: small pet, meow sound chesthundi\n2. Cat: okkate aadukuntundhi\n3. Cat: clean ga untundhi\n4. Dog: loyal pet, bark chesthundi\n5. Dog: manushulatho aadukuntundhi\n6. Dog: guard ga untundhi\nDETAIL: Cat: raathri baaga chusthundhi\nDETAIL: Dog: smell power ekkuva untundhi";
+    return "TITLE: Photosynthesis\nSTYLE: flow\nFLOW: Sunlight -> Leaf -> Food -> Oxygen\n1. Sunlight: aaku surya velugu theesukuntundhi\n2. Water: verlu neeru theesukuntayi\n3. Air: aaku gaali theesukuntundhi\n4. Food: aaku aaharam thayaru chesthundhi\n5. Oxygen: mokka gaali vaduluthundhi\n6. Plant: mokka pedhadhi ga peruguthundhi\nDETAIL: Leaf: aaku lo chinna kitchen laaga pani jaruguthundhi\nDETAIL: Root: verlu neeru aaku varaku pampisthayi";
+  }
+  return "Sare, artham ayindhi.";
+};
+globalThis.fetch = async (url, opts = {}) => {
+  const u = String(url);
+  if (u.includes("graph.facebook.com")) { let body = {}; try { body = JSON.parse(opts.body || "{}"); } catch {} if (body.type === "text" && body.text && body.text.body) outbox.push({ to: body.to, text: body.text.body }); return Response.json({ messages: [{ id: "wamid.test" }] }); }
+  if (u.includes("api.groq.com") && u.includes("/models")) return Response.json({ data: CHAT_MODELS.map(id => ({ id, active: true })) });
+  if (u.includes("api.groq.com") && u.includes("/chat/completions")) { let msgs = []; try { msgs = JSON.parse(opts.body || "{}").messages || []; } catch {} return Response.json({ choices: [{ message: { content: await BRAIN(msgs) } }] }); }
+  if (u.includes("api.github.com")) return new Response(null, { status: 204 });
+  if (u.includes("openrouter.ai") || u.includes("generativelanguage.googleapis.com")) return Response.json({ error: "stub-down" }, { status: 500 });
+  return new Response("stub-404", { status: 404 });
+};
+let seq = 0;
+function makeWorld() {
+  const kv = new KVStub();
+  const env = { KV: kv, OWNERS: USER, FRIENDS: "", GROQ_KEY: "gk-test", WA_TOKEN: "wa-test", PHONE_ID: "1555000111", GH_TOKEN: "gh-test", APP_KEK: Buffer.alloc(32, 7).toString("base64"), FORWARD_SECRET: "", AI: { async run() { return {}; } } };
+  outbox = []; return { kv, env };
+}
+async function drain(ctx) { const ps = ctx._p || []; for (let i = 0; i < 6; i++) { const b = ps.splice(0); if (!b.length) break; await Promise.all(b); } }
+async function appChat(world, text) {
+  const promises = []; const ctx = { waitUntil(p) { promises.push(Promise.resolve(p)); } }; ctx._p = promises;
+  await world.kv.put("sess:" + "a".repeat(48), USER);
+  const req = new Request("https://worker.test/api/chat", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + "a".repeat(48) }, body: JSON.stringify({ text, lang: "te" }) });
+  const res = await worker.fetch(req, world.env, ctx); await drain(ctx); return res.json().catch(() => ({}));
+}
+async function appApi(world, path, body, method = "POST") {
+  const promises = []; const ctx = { waitUntil(p) { promises.push(Promise.resolve(p)); } }; ctx._p = promises;
+  await world.kv.put("sess:" + "a".repeat(48), USER);
+  const req = new Request("https://worker.test/api/" + path, { method, headers: { "content-type": "application/json", authorization: "Bearer " + "a".repeat(48) }, body: method === "POST" ? JSON.stringify(body || {}) : undefined });
+  const res = await worker.fetch(req, world.env, ctx); await drain(ctx); return res.json().catch(() => ({}));
+}
+async function sendWA(world, text) {
+  const before = outbox.length; const promises = []; const ctx = { waitUntil(p) { promises.push(Promise.resolve(p)); } }; ctx._p = promises;
+  const body = { entry: [{ changes: [{ field: "messages", value: { messages: [{ from: USER, id: "m" + (++seq), type: "text", text: { body: text } }] } }] }] };
+  const req = new Request("https://worker.test/webhook", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  await worker.fetch(req, world.env, ctx); await drain(ctx);
+  return outbox.slice(before).filter(o => o.to === USER);
+}
+let pass = 0, fail = 0;
+const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", name); } else { fail++; console.log("FAIL", name, extra); } };
+
+{ // 1) education visual in app chat
+  const w = makeWorld();
+  const d = await appChat(w, "photosynthesis explain cheyu simple ga");
+  T("visual payload present", !!(d.visual && d.visual.cards && d.visual.cards.length >= 3), JSON.stringify(d).slice(0, 200));
+  T("visual style flow + chips", d.visual && d.visual.style === "flow" && (d.visual.flow || []).length >= 3);
+  T("cards child-simple (<=11 words)", d.visual && d.visual.cards.every(c => c.line.split(" ").length <= 11));
+  T("extended explanation cards", d.visual && d.visual.cards.length >= 5, JSON.stringify(d.visual && d.visual.cards));
+  T("supporting details present", d.visual && (d.visual.details || []).length >= 2 && d.visual.details.every(c => c.line.split(" ").length <= 12), JSON.stringify(d.visual && d.visual.details));
+  T("reply text numbered twin", /1\./.test(d.reply || "") && /2\./.test(d.reply || "") && /Inka telusuko/.test(d.reply || ""));
+  T("board payload v3", d.visual && d.visual.v === 3 && d.visual.board === true);
+  T("board vis kinds drawn objects", d.visual && d.visual.cards.every(c => typeof c.vis === "string" && c.vis.length > 2) && d.visual.cards.some(c => c.vis === "sun") && d.visual.cards.some(c => c.vis === "air"), JSON.stringify(d.visual && d.visual.cards));
+  T("no generic shape fallbacks", d.visual && d.visual.cards.concat(d.visual.details || []).every(c => !["circle", "box", "triangle"].includes(c.vis)), JSON.stringify(d.visual && d.visual.cards.concat(d.visual.details || [])));
+}
+{ // 2) compare style
+  const w = makeWorld();
+  const d = await appChat(w, "cat ki dog ki difference explain cheyu");
+  T("compare style chosen", d.visual && d.visual.style === "compare", JSON.stringify(d.visual || {}).slice(0, 160));
+  T("compare board cat/dog visuals", d.visual && d.visual.cards.some(c => c.vis === "cat") && d.visual.cards.some(c => c.vis === "dog"));
+}
+{ // 3) parity: normal chat not hijacked
+  const w = makeWorld();
+  const d = await appChat(w, "hi, ela unnav");
+  T("normal chat has no visual", !d.visual && typeof d.reply === "string" && d.reply.length > 0);
+}
+{ // 4) parity: video order not hijacked into visual
+  const w = makeWorld();
+  const d = await appChat(w, "oka video cheyu trees topic meedha");
+  T("video order has no visual", !d.visual, JSON.stringify(d).slice(0, 160));
+}
+{ // 5) chat key paste: not saved, not in history, secure-card direction
+  const w = makeWorld();
+  const key = "gsk_" + "A".repeat(30);
+  const d = await appChat(w, "naa key " + key + " save cheyu");
+  T("key paste -> secure card direction", /secure card/.test(d.reply || ""), (d.reply || "").slice(0, 160));
+  const hist = await w.kv.get("h:" + USER);
+  T("key not in stored history", !!hist && !hist.includes(key));
+  const ukeys = [...w.kv.m.keys()].filter(k => k.startsWith("ukey:"));
+  T("key not saved as ukey", ukeys.length === 0, ukeys.join(","));
+}
+{ // 6) payment keys secure-card endpoint seals + plan configured
+  const w = makeWorld();
+  const r = await appApi(w, "pay/keys", { provider: "razorpay", id: "rzp_test_12345678", secret: "testsecret123456" });
+  T("pay/keys ok", r.ok === true, JSON.stringify(r).slice(0, 120));
+  const rec = await w.kv.get("paykeys:" + USER + ":razorpay");
+  T("paykeys sealed record exists", !!rec && !rec.includes("testsecret123456"));
+  const plan = await appApi(w, "plan", null, "GET");
+  T("plan pay configured via sealed keys", plan.pay && plan.pay.configured === true, JSON.stringify(plan.pay || {}));
+  const bad = await appApi(w, "pay/keys", { provider: "razorpay", id: "x", secret: "y" });
+  T("pay/keys rejects short keys", bad.ok !== true);
+}
+{ // 7) WhatsApp visual twin
+  const w = makeWorld();
+  const out = await sendWA(w, "photosynthesis explain cheyu");
+  T("WA visual numbered text", out.some(o => /1\./.test(o.text || "") && /Sunlight|aaku/i.test(o.text || "") && /Inka telusuko/.test(o.text || "")), JSON.stringify(out).slice(0, 200));
+}
+{ // 8) parts board (labelled diagram style)
+  const w = makeWorld();
+  const d = await appChat(w, "plant parts explain cheyu");
+  T("parts style chosen", d.visual && d.visual.style === "parts", JSON.stringify(d.visual || {}).slice(0, 160));
+  T("parts board visuals", d.visual && d.visual.board === true && d.visual.cards.some(c => c.vis === "leaf"));
+}
+{ // 9) Visual Explanation Engine model selection
+  const cases = [["mind iceberg psychology explain cheyu", "iceberg"], ["maths balance equation explain cheyu", "balance"], ["pipeline input process output explain cheyu", "pipeline"], ["habit loop explain cheyu", "loop"], ["what how why framework explain cheyu", "framework"], ["maths multiple representations explain cheyu", "mathreps"], ["visual communication elements explain cheyu", "viswheel"], ["brain parts frontal temporal explain cheyu", "brainparts"], ["visual learning brain benefits explain cheyu", "brainlearn"], ["education infographic study skills explain cheyu", "eduinfo"], ["criteria evaluation rubric explain cheyu", "criteria"], ["mapping function words images explain cheyu", "mapping"], ["mind map ideas explain cheyu", "mindmap"], ["icon map symbols explain cheyu", "iconmap"], ["abstract information design explain cheyu", "abstractinfo"], ["data charts visual explain cheyu", "datacharts"], ["visual communication poster explain cheyu", "poster"], ["pencil sketch rough explain cheyu", "pencilsketch"], ["sketchnote summary board explain cheyu", "pencilsketch"], ["timeline history explain cheyu", "timelinepath"], ["water cycle diagram explain cheyu", "cycle"], ["pyramid hierarchy levels explain cheyu", "pyramid"], ["venn overlap common parts explain cheyu", "venn"], ["quadrant four boxes explain cheyu", "quadrant"], ["funnel shortlist explain cheyu", "funnel"], ["ladder level up explain cheyu", "ladder"], ["journey path route map explain cheyu", "journeypath"], ["comic strip panels explain cheyu", "comicstrip"], ["recipe cooking steps explain cheyu", "recipesteps"], ["garden plant growth explain cheyu", "gardengrowth"], ["building blocks foundation explain cheyu", "buildingblocks"], ["gears machine explain cheyu", "gearsmachine"], ["river flow explain cheyu", "riverflow"], ["mountain climb goal explain cheyu", "mountainclimb"], ["rocket launch explain cheyu", "rocketlaunch"], ["detective clues board explain cheyu", "detectiveboard"], ["lab experiment test tube explain cheyu", "labexperiment"], ["city map streets explain cheyu", "citymap"], ["family tree ancestors explain cheyu", "familytree"], ["pros cons weigh choices explain cheyu", "scales"], ["traffic signal red yellow green explain cheyu", "trafficsignals"], ["treasure map explain cheyu", "treasuremap"], ["house rooms explain cheyu", "houserooms"], ["bridge build connect two sides explain cheyu", "bridgebuild"], ["puzzle pieces fit explain cheyu", "puzzlefit"], ["shield safety protect explain cheyu", "shieldguard"], ["weather watch explain cheyu", "weatherwatch"], ["sports team play explain cheyu", "sportsplay"], ["music rhythm beat explain cheyu", "musicrhythm"], ["film scenes movie explain cheyu", "filmscenes"]];
+  for (const [q, m] of cases) { const w = makeWorld(); const d = await appChat(w, q); T("model " + m, d.visual && d.visual.model === m, JSON.stringify(d.visual || {}).slice(0, 140)); }
+}
+{ // 10) lecture card + lecture room wiring in the app
+  const app = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../app/app.css", import.meta.url), "utf8");
+  T("lecture card in chat", app.includes("lecture-card") && app.includes("Open lecture") && css.includes(".lecture-card"));
+  T("lecture room opens full-screen", app.includes("openLectureRoom") && app.includes("lecture-room") && css.includes(".lecture-room{position:fixed"));
+  T("lecture room back + exit", app.includes("lecture-back") && app.includes("lecture-exit") && app.includes("closeLectureRoom"));
+  T("highlight sync wired", app.includes("setBoardFocus") && app.includes("m-focusring") && app.includes("data-step"));
+  T("voice-over sync wired", app.includes("boardPlayVoice") && app.includes("boardPlayHouse") && app.includes("boardSpeakKokoro") && app.includes("boardSpeakSystem"));
+  T("doubt option wired", app.includes("b-doubtbtn") && app.includes("boardDoubt") && app.includes("Doubt:"));
+  const scene = app.slice(app.indexOf("function mScene"), app.indexOf("function boardSteps"));
+  const sceneCases = [...scene.matchAll(/case "([a-z0-9]+)"/g)].map(m => m[1]);
+  T("visual style catalog count", new Set(sceneCases).size >= 70, String(new Set(sceneCases).size));
+  T("new style families drawn", ["framework", "mathreps", "viswheel", "brainparts", "brainlearn", "eduinfo", "criteria", "mapping", "mindmap", "iconmap", "sketchnote", "abstractinfo", "datacharts", "poster", "pencilsketch", "timelinepath", "cycle", "pyramid", "venn", "quadrant", "funnel", "ladder", "journeypath", "comicstrip", "recipesteps", "gardengrowth", "buildingblocks", "gearsmachine", "riverflow", "mountainclimb", "rocketlaunch", "detectiveboard", "labexperiment", "citymap", "familytree", "scales", "trafficsignals", "treasuremap", "houserooms", "bridgebuild", "puzzlefit", "shieldguard", "weatherwatch", "sportsplay", "musicrhythm", "filmscenes"].every(m => sceneCases.includes(m)));
+  T("pencil rough style wired", app.includes('case "pencilsketch"') && app.includes("m-pencil") && app.includes("paper-") && css.includes(".m-pencil"));
+  T("human teacher narration wired", app.includes("Chudu...") && app.includes("Ippudu ikkada chudu...") && app.includes("boardNarrationText(step, index, total)") && app.includes("m-pointer") && app.includes("requestAnimationFrame(move)"));
+  T("plain white full-screen whiteboard", css.includes(".lecture-room{background:#FFFFFF") && css.includes(".lecture-room .board{position:absolute;inset:0") && css.includes(".lecture-room .b-scene{flex:1 1 auto;min-height:0;background:#FFFFFF;border:0") && app.includes('width="320" height="560" fill="#FFFFFF" stroke="none"'));
+  T("deep tall board whole-screen", app.includes('viewBox="0 0 320 560"') && app.includes("mDeepExtras") && app.includes("Example chudu") && app.includes("translate(0 110) scale(1 1.35)"));
+  T("no graph grid paper pattern", !app.includes('stroke="#E7D8B8"') && !app.includes('fill="#FFF7E6"'));
+}
+console.log(`\nvisualtest: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
