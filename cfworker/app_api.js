@@ -2,6 +2,32 @@
 // Login: WhatsApp 6-digit code (OWNERS/FRIENDS only) -> session token in KV (sess:<token>, 30 days).
 // Shares chat history with WhatsApp via KV h:<number>.
 const _vidCache = new Map(); // quota: per-user 10s videos-list cache (module scope; a cold isolate just recomputes)
+// Scale hardening (2026-12-04): per-user rate limits + read cache + heavy-job
+// backpressure so one user cannot starve others and overload answers honestly
+// (busy + retry) instead of failing. In-memory limits are per-isolate best
+// effort; the STATE DO counter is the next scale step (see scale plan).
+const _rl = new Map(); // key user|bucket -> {n, t0}
+function rlCheck(user, bucket, limit, windowMs) {
+  const k = user + "|" + bucket, now = Date.now();
+  let e = _rl.get(k);
+  if (!e || now - e.t0 >= windowMs) { e = { n: 0, t0: now }; _rl.set(k, e); }
+  e.n++;
+  if (_rl.size > 5000) { for (const [kk, vv] of _rl) if (now - vv.t0 >= windowMs) _rl.delete(kk); }
+  return e.n <= limit ? { ok: true } : { ok: false, retry_s: Math.max(1, Math.ceil((e.t0 + windowMs - now) / 1000)) };
+}
+const _readCache = new Map(); // key user|route -> {at, payload}
+function readCacheGet(user, route, ttlMs) { const e = _readCache.get(user + "|" + route); return e && Date.now() - e.at < ttlMs ? e.payload : null; }
+function readCacheSet(user, route, payload) { _readCache.set(user + "|" + route, { at: Date.now(), payload }); if (_readCache.size > 5000) _readCache.clear(); }
+const HEAVY_PER_MIN = 40; // global heavy starts per minute before honest busy
+async function heavyGate(env) {
+  try {
+    const k = "hq:" + new Date().toISOString().slice(0, 16);
+    const n = parseInt((await env.KV.get(k)) || "0", 10) || 0;
+    if (n >= HEAVY_PER_MIN) return { ok: false, retry_s: 60 };
+    await env.KV.put(k, String(n + 1), { expirationTtl: 180 });
+    return { ok: true };
+  } catch { return { ok: true }; } // store hiccup must not block work
+}
 const APP_ORIGINS = [/^https:\/\/divya-app\.n8n00101\.workers\.dev$/, /^https:\/\/([a-z0-9-]+\.)?divya-app\.pages\.dev$/, /^https:\/\/n8n00101-coder\.github\.io$/, /^http:\/\/localhost(:\d+)?$/, /^https:\/\/localhost$/]; // last two: Capacitor native shell origin (keep — the APK calls the Worker from https://localhost)
 function appCors(req) {
   const o = req.headers.get("origin") || "";
@@ -1031,6 +1057,15 @@ async function appApi(req, env, url, ctx) {
   const u = await appAuth(env, req);
   if (!u || !u.ok) return appJson(req, { ok: false, error: "login" }, 401);
   const lang = body.lang === "en" || url.searchParams.get("lang") === "en" ? "en" : "te";
+  // Scale hardening: per-user rate limits by route class. Reads stay
+  // generous (polling), chat is bounded, heavy starts are tightest.
+  {
+    const heavy = ["create_old", "agent", "upload", "edit", "image", "voice", "browse"].some(h => p === h || p.startsWith(h + "/"));
+    const chatty = p === "chat" || p === "assist";
+    const rl = heavy ? rlCheck(u.n, "heavy", 8, 60000) : chatty ? rlCheck(u.n, "chat", 30, 60000) : rlCheck(u.n, "read", 180, 60000);
+    if (!rl.ok) return appJson(req, { ok: false, busy: true, retry_s: rl.retry_s, error: lang === "en" ? `Too many requests right now — try again in ${rl.retry_s}s.` : `Ippudu chala requests vachayi — ${rl.retry_s}s tarvatha malli try cheyyi.` }, 429);
+    if (heavy && req.method === "POST") { const hg = await heavyGate(env); if (!hg.ok) return appJson(req, { ok: false, busy: true, retry_s: hg.retry_s, error: lang === "en" ? "Julie is busy with many jobs right now — your job was not started and no tokens were cut. Try again in a minute." : "Julie ippudu chala panulatho busy ga undhi — nee pani start avvaledu, tokens emi cut avvaledu. Oka nimisham tarvatha malli try cheyyi." }, 429); }
+  }
   if (p === "servers" && req.method === "GET") return appJson(req, await serversList(env, u.n));
   if (p === "servers/register" && req.method === "POST") return appJson(req, await serversRegister(env, u.n, body));
   if (p === "servers/provision" && req.method === "POST") return appJson(req, await serversProvision(env, u, body, lang));
@@ -1332,6 +1367,7 @@ async function appApi(req, env, url, ctx) {
     return appJson(req, { ok: true, started: true, job: sc.job, num: sc.num });
   }
   if (p === "status") {
+    const _sc = readCacheGet(u.n, "status", 5000); if (_sc) return appJson(req, _sc); // scale: 5s status cache cuts poll fan-out
     await rescueStuckJobs(env, u.n);
     const busy = !!(await env.KV.get(`busy:${u.n}`));
     const last = JSON.parse((await env.KV.get(`appjob:${u.n}`)) || "null");
@@ -1350,9 +1386,10 @@ async function appApi(req, env, url, ctx) {
     const lastVideo = lv ? { n: lv.n, job: lv.job, state: lv.state, at: lv.at, doneAt: lv.doneAt || null, failedAt: lv.failedAt || null, has_result: !!lv.has_result } : null;
     const bal = await tokBalance(env, u.n);
     const agent = agentPublic(await agentJobFor(env, u.n).catch(() => null)); // engine integration: the current agent job's record-truth status rides the app status shape
-    return appJson(req, { ok: true, busy, last, runs: job ? [] : runs, job, lastVideo, tok: bal, agent });
+    const _sp = { ok: true, busy, last, runs: job ? [] : runs, job, lastVideo, tok: bal, agent }; readCacheSet(u.n, "status", _sp);
+    return appJson(req, _sp);
   }
-  if (p === "tokens") { return appJson(req, { ok: true, tok: await tokBalance(env, u.n) }); }
+  if (p === "tokens") { const _tc = readCacheGet(u.n, "tokens", 5000); if (_tc) return appJson(req, _tc); const _tp = { ok: true, tok: await tokBalance(env, u.n) }; readCacheSet(u.n, "tokens", _tp); return appJson(req, _tp); }
   if (p === "referral/me") { return appJson(req, { ok: true, ...(await refInfo(env, u.n)) }); }
   if (p === "referral/redeem" && req.method === "POST") {
     const r = await refRedeem(env, u.n, body.code);
