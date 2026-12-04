@@ -765,7 +765,12 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
             "\"<one spoken sentence, 12-22 words>\", \"visual\": "
             "\"<what the camera shows>\", \"mood\": \"calm\"}]} "
             "— exactly 9 scenes, one idea per scene, hook first, "
-            "no prose outside the JSON.")
+            "no prose outside the JSON. Vary the beats truthfully: "
+            "open with a hook question, include one sentence with "
+            "a real number or percent, one research/study "
+            "sentence, and one sentence about people or "
+            "connection — every number must be real for the "
+            "topic, never invented.")
     p = None
     for _plan_try in range(3):
         raw = chat(_plan_msgs)

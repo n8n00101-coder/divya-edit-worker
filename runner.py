@@ -1537,6 +1537,21 @@ async def create_job(j, wa, note):
                   "partial" if res.get("partial") else "complete")
         else:
             _brief_run = j.get("brief", "")
+            # Pin the ordered topic once (pilot a1388d9f: lock
+            # bound on attempt 1, unbound on re-plans — the
+            # authority must be identical on every attempt).
+            try:
+                import topic_lock as _tl_pin
+                _ordered_pin = _tl_pin.ordered_topic(
+                    str(j.get("user_prompt") or _brief_run),
+                    spec=_spec)
+                if _ordered_pin and not _tl_pin._TOPIC_LINE_RX.search(
+                        _brief_run):
+                    _brief_run = (f"topic: {_ordered_pin}\n"
+                                  + _brief_run)
+                    print("topic pinned for job:", _ordered_pin[:80])
+            except Exception as _e_pin:
+                print("topic pin failed:", str(_e_pin)[:100])
             _DOE = getattr(create, "DurationOverrunError", None)
             _last_vd_rec = None
             _last_vd_checks = None
