@@ -71,10 +71,10 @@
         <button type="button" class="btn ghost" id="forgotBtn" data-t="forgot"></button>
       </form>
       <form id="suForm" class="stack auth-form" role="tabpanel" aria-labelledby="tab-su" hidden novalidate>
-        <label class="field tf"><span class="sr-only" data-t="nameLabel"></span><input id="suName" type="text" autocomplete="name" maxlength="60" data-tp="nameLabel" required></label>
-        <label class="field tf"><span class="sr-only" data-t="emailLabel"></span><input id="suEmail" type="email" autocomplete="email" autocapitalize="off" spellcheck="false" data-tp="emailLabel" required></label>
-        <label class="field tf"><span class="prefix" aria-hidden="true">+91</span><span class="sr-only" data-t="phoneLabel"></span><input id="suPhone" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="16" data-tp="phoneLabel"></label>
-        <label class="field tf"><span class="sr-only" data-t="newPwLabel"></span><input id="suPass" type="password" autocomplete="new-password" minlength="8" data-tp="newPwLabel" required><button type="button" class="eye" data-tl="showPw" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></label>
+        <label class="field tf" for="suName"><span class="sr-only" data-t="nameLabel"></span><input id="suName" name="name" type="text" autocomplete="name" maxlength="60" data-tp="nameLabel" required></label>
+        <label class="field tf" for="suEmail"><span class="sr-only" data-t="emailLabel"></span><input id="suEmail" name="email" type="email" autocomplete="email" autocapitalize="off" spellcheck="false" data-tp="emailLabel" required></label>
+        <label class="field tf" for="suPhone"><span class="prefix" aria-hidden="true">+91</span><span class="sr-only" data-t="phoneLabel"></span><input id="suPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="16" data-tp="phoneLabel"></label>
+        <label class="field tf" for="suPass"><span class="sr-only" data-t="newPwLabel"></span><input id="suPass" name="password" type="password" autocomplete="new-password" minlength="8" data-tp="newPwLabel" required><button type="button" class="eye" data-tl="showPw" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></label>
         <p class="muted small left" data-t="suHint"></p>
         <button class="btn primary" id="suBtn" data-t="createAcct"></button>
         <button type="button" class="btn ghost" id="suVoiceBtn">🎙️ <span data-t="voiceSignup"></span></button>
@@ -100,6 +100,7 @@
         <h2 class="h3" data-t="forgotT"></h2>
         <p class="muted small" data-t="forgotSub"></p>
         <label class="field tf"><span class="sr-only" data-t="idLabel"></span><input id="fgId" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" data-tp="idPh" required></label>
+        <p class="err" id="fgErr" role="alert"></p>
         <button class="btn primary" id="fgBtn" data-t="sendResetCode"></button>
         <button type="button" class="btn ghost" data-back data-t="backLogin"></button>
       </form>
@@ -108,6 +109,7 @@
         <label for="rsCode" class="sr-only" data-t="codeLabel"></label>
         <input id="rsCode" class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" required>
         <label class="field tf"><span class="sr-only" data-t="newPwLabel"></span><input id="rsPass" type="password" autocomplete="new-password" minlength="8" data-tp="newPwLabel" required><button type="button" class="eye" data-tl="showPw" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></label>
+        <p class="err" id="rsErr" role="alert"></p>
         <button class="btn primary" id="rsBtn" data-t="setPw"></button>
         <button type="button" class="btn ghost" data-back data-t="backLogin"></button>
       </form>
@@ -394,7 +396,13 @@
           <div class="card" id="planList"></div>
           <div class="card" id="payCard">
             <h2 data-t="payMethodT"></h2>
-            <div class="list"><div class="row"><span data-t="payNone"></span><span class="muted r" data-t="payNotConnected"></span></div></div>
+            <div class="list"><div class="row"><span data-t="payNone"></span><span class="muted r" id="payStateTxt" data-t="payNotConnected"></span></div></div>
+            <div class="list" id="payMethods">
+              <div class="row"><span>UPI</span><span class="muted r">Razorpay</span></div>
+              <div class="row"><span>Cards (Visa / MasterCard / RuPay)</span><span class="muted r">Razorpay</span></div>
+              <div class="row"><span>Netbanking</span><span class="muted r">Razorpay</span></div>
+              <div class="row"><span>Wallets</span><span class="muted r">Razorpay</span></div>
+            </div>
             <p class="muted small" data-t="paySetupNote"></p>
             <div id="payPacks"></div>
             <p class="muted small" data-t="payFeeNote"></p>

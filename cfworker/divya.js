@@ -7594,6 +7594,24 @@ async function codeCheck(env, key, code) {
   if (o.code !== String(code || "").replace(/\D/g, "")) { o.tries++; if (o.tries >= 5) await env.KV.delete(key); else await env.KV.put(key, JSON.stringify(o), { expirationTtl: 600 }); return { ok: false }; }
   await env.KV.delete(key); return { ok: true, phone: o.phone };
 }
+// v143: phones a reset code may go to for an account — its verified
+// phone, phones in its linked identity set (link: records, 2 hops,
+// incl. linked accounts' verified phones), then its pending phone
+// (supplied at signup; entering the code proves control of it and
+// links it). Email-only accounts with none of these get no code.
+async function acctResetPhones(env, a) {
+  const out = []; const add = p => { p = normPhone(p); if (p && !out.includes(p)) out.push(p); };
+  add(a.phone);
+  try {
+    const seen = new Set(); const addId = id => { if (id) seen.add(String(id)); };
+    addId(a.uid); addId("u_" + a.uid); addId(a.phone); addId(a.pphone);
+    let frontier = [...seen];
+    for (let hop = 0; hop < 2 && frontier.length; hop++) { const next = []; for (const id of frontier) { const set = parseRec(await env.KV.get(`link:${id}`)); if (Array.isArray(set)) for (const m of set) { const s = String(m); if (!seen.has(s)) { seen.add(s); next.push(s); } } } frontier = next; }
+    for (const id of seen) { add(id); const x = parseRec(await env.KV.get(`acct:${String(id).replace(/^u_/, "")}`)); if (x) add(x.phone); }
+  } catch {}
+  add(a.pphone);
+  return out;
+}
 function pwBad(pw, en) { pw = String(pw || ""); if (pw.length < 8) return en ? "Password needs at least 8 characters." : "Password kanisam 8 characters undali."; if (pw.length > 128) return en ? "Password is too long." : "Password chala podavu."; return ""; }
 async function failGet(env, k) { return JSON.parse((await env.KV.get(k)) || "null") || { c: 0, t0: Date.now() }; }
 async function failAdd(env, k, f) { f.c++; const left = Math.max(60, Math.ceil((f.t0 + 900000 - Date.now()) / 1000)); await env.KV.put(k, JSON.stringify(f), { expirationTtl: left }); }
@@ -7642,9 +7660,11 @@ async function acctPublic(req, env, p, body) {
   if (p === "auth/forgot") {
     const a = await acctFind(env, String(body.id || ""));
     if (!a) return appJson(req, { ok: false, error: en ? "No account found with that email or verified phone." : "Aa email/verified phone tho account ledu." }, 404);
-    if (!a.phone) return appJson(req, { ok: false, no_phone: true, error: en ? "This account has no verified phone, so the password can't be reset by WhatsApp. Ask the Julie owner for help." : "Ee account ki verified phone ledu, kabatti WhatsApp tho reset avvadu. Julie owner ni adugu." }, 400);
-    const r = await sendPhoneCode(env, a.uid, a.phone, "reset", en);
-    return appJson(req, { ok: r.ok, sent: r.ok, to: r.to || mask(a.phone), status: r.status, error: r.error }, r.ok || r.status === "cooldown" ? 200 : 400);
+    const phones = await acctResetPhones(env, a);
+    if (!phones.length) return appJson(req, { ok: false, no_phone: true, error: en ? "This account has no verified phone, so the password can't be reset by WhatsApp. Ask the Julie owner for help." : "Ee account ki verified phone ledu, kabatti WhatsApp tho reset avvadu. Julie owner ni adugu." }, 400);
+    let last = null;
+    for (const ph of phones) { const r = await sendPhoneCode(env, a.uid, ph, "reset", en); last = r; if (r.ok || r.status === "cooldown") return appJson(req, { ok: r.ok, sent: r.ok, to: r.to || mask(ph), status: r.status, error: r.error }, 200); }
+    return appJson(req, { ok: false, sent: false, status: last && last.status, error: last && last.error }, 400);
   }
   // v87 F7: password reset by EMAIL code — for accounts with no verified
   // phone (auth/forgot above is WhatsApp-only). The code store/check mirror
@@ -7671,13 +7691,16 @@ async function acctPublic(req, env, p, body) {
   }
   if (p === "auth/reset") {
     const a = await acctFind(env, String(body.id || ""));
-    if (!a || !a.phone) return appJson(req, { ok: false, error: en ? "Reset not possible for this account." : "Ee account ki reset kudaradu." }, 400);
+    if (!a) return appJson(req, { ok: false, error: en ? "Reset not possible for this account." : "Ee account ki reset kudaradu." }, 400);
     const bad = pwBad(body.password, en); if (bad) return appJson(req, { ok: false, field: "password", error: bad }, 400);
     const c = await codeCheck(env, `pwr:${a.uid}`, body.code);
     if (!c.ok) return appJson(req, { ok: false, error: c.expired ? (en ? "Code expired. Ask for a new one." : "Code expire ayyindi. Kotha code adugu.") : (en ? "Wrong code." : "Code tappu.") }, 400);
-    a.pw = await pwMake(String(body.password)); a.pwv = (a.pwv || 1) + 1; await acctPut(env, a); // old sessions stop working
+    if (c.phone && !(await acctResetPhones(env, a)).includes(c.phone)) return appJson(req, { ok: false, error: en ? "Wrong code." : "Code tappu." }, 400);
+    a.pw = await pwMake(String(body.password)); a.pwv = (a.pwv || 1) + 1; // old sessions stop working
+    if (c.phone && c.phone !== a.phone) { const other = await env.KV.get(`ph:${c.phone}`); if (!other || other === a.uid) { a.phone = c.phone; await env.KV.put(`ph:${c.phone}`, a.uid); } }
+    a.pphone = ""; await acctPut(env, a);
     await env.KV.delete(`pwfail:${a.uid}:${req.headers.get("cf-connecting-ip") || "0"}`);
-    return appJson(req, { ok: true, token: await newSession(env, a), number: a.phone, owner: appAllowed(env, a.phone).owner });
+    return appJson(req, { ok: true, token: await newSession(env, a), number: a.phone || c.phone || "", owner: a.phone ? appAllowed(env, a.phone).owner : false, account: { name: a.name, email: a.email, phone: a.phone || "", phone_pending: "" } });
   }
   return appJson(req, { ok: false, error: "not found" }, 404);
 }
