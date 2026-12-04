@@ -944,3 +944,16 @@ html[data-theme=dark]{
 #chatSend:disabled{background:var(--surface2);color:var(--muted2)}
 .btn.primary,.act-btn{background:var(--accent);color:var(--on-accent)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* v126b (Ajju 2026-12-04 refinement): ALL options float WITHOUT a
+   background, Muse-style — no bar, strip, or panel behind any options
+   on any screen. Header controls are bare floating icons over the
+   content (tap target kept, fill removed); the bottom tab bar stays
+   the floating rounded icon bar. */
+.appbar .icon-btn,.appbar .tab-chip,.appbar .avatar-btn{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.appbar .icon-btn:hover,.appbar .tab-chip:hover,.appbar .avatar-btn:hover{background:transparent!important}
+.brand-status{background:transparent!important;border:0!important;box-shadow:none!important}
+
+/* v126c: non-chat screens reserve the floating appbar's height so
+   headings never sit under the floating header options. */
+.screen .pad{padding-top:calc(70px + var(--sat))}
