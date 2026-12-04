@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v140";
+const APP_V = "julie-v141";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -975,11 +975,13 @@ function mBackdrop(u) {
    so the full screen is used, like a teacher filling a whiteboard. */
 function mDeepExtras(v) {
   const cards = v.cards || [];
+  const extras = v.liveExtras || [];
+  const stripCards = extras.length ? [...cards.slice(0, 3), ...extras.map(e => ({ head: e.head, vis: e.vis }))].slice(0, 6) : cards.slice(0, 6);
   const title = mEsc(String(v.title || "").slice(0, 28));
-  const n = Math.max(1, Math.min(6, cards.length));
+  const n = Math.max(1, stripCards.length);
   const strip = Array.from({ length: n }, (_, i) => {
     const x = n === 1 ? 160 : 36 + i * (248 / (n - 1));
-    return mObj((cards[i] && cards[i].vis) || "spark", x, 492, 44) + mLabel(x, 530, (cards[i] && cards[i].head) || "", 10);
+    return mObj((stripCards[i] && stripCards[i].vis) || "spark", x, 492, 44) + mLabel(x, 530, (stripCards[i] && stripCards[i].head) || "", 10);
   }).join("");
   return `<g stroke="#111111" fill="none" stroke-linecap="round" stroke-linejoin="round">`
     + `<text x="160" y="46" font-size="21" font-weight="800" text-anchor="middle" fill="#111111" stroke="none">${title}</text>`
@@ -989,6 +991,19 @@ function mDeepExtras(v) {
     + `<text x="160" y="470" font-size="12" font-weight="700" text-anchor="middle" fill="#111111" stroke="none">Example chudu</text>`
     + strip
     + `<path class="m-draw" d="M14 130 C20 240 12 340 18 430 M306 130 C300 240 308 340 302 430" stroke-width="2" opacity=".55"/>`
+    + `</g>`;
+}
+/* v141 user-driven live draws: objects the user asked for during
+   the lecture are drawn live on the board (black pencil only). */
+function mUserDraws(v) {
+  const extras = v.liveExtras || [];
+  if (!extras.length) return "";
+  const e = extras[extras.length - 1];
+  return `<g class="m-userdraw" stroke="#111111" fill="none" stroke-linecap="round" stroke-linejoin="round">`
+    + `<circle class="m-draw" cx="160" cy="408" r="46" stroke-width="2.5" stroke-dasharray="7 5"/>`
+    + mObj(e.vis || "spark", 160, 408, 64)
+    + `<path class="m-draw" d="M160 362 C158 348 162 340 160 330" stroke-width="2.5"/>`
+    + mLabel(238, 412, e.head || "", 12)
     + `</g>`;
 }
 function mPill(x, y, t, w) {
@@ -1191,7 +1206,7 @@ function setBoardFocus(board, v, i) {
   board.querySelectorAll(".m-step").forEach(el => el.classList.toggle("on", (+el.dataset.i || 0) === idx));
   const ring = board.querySelector(".m-focusring");
   if (ring) {
-    const p = boardFocusPos(v.model || v.style || "", idx);
+    const p = steps[idx].liveExtra ? [160, 408, 54, 42] : boardFocusPos(v.model || v.style || "", idx);
     const from = st.focusPos || p;
     st.focusPos = p;
     ring.querySelectorAll("ellipse").forEach(e => { e.setAttribute("rx", p[2]); e.setAttribute("ry", p[3]); });
@@ -1455,6 +1470,13 @@ function boardDoubt(board) {
   const head = step.head || "ee part";
   const title = v.title || "ee topic";
   boardStopTour(board); if (st.playing) boardStopVoice(board, false);
+  const askInput = board.querySelector(".b-askinput");
+  if (askInput) {
+    askInput.value = `Doubt: ${title} lo ${head} gurinchi artham kaaledhu, explain cheyu`;
+    askInput.focus();
+    try { askInput.setSelectionRange(askInput.value.length, askInput.value.length); } catch {}
+    return;
+  }
   closeLectureRoom();
   const input = $("#input");
   if (input) {
@@ -1463,6 +1485,74 @@ function boardDoubt(board) {
     input.focus();
     try { input.setSelectionRange(input.value.length, input.value.length); } catch {}
   }
+}
+function boardVisKind(text) {
+  const s = String(text || "").toLowerCase();
+  const M = [["sun", /sun|surya|sunlight|velugu/], ["leaf", /leaf|aaku/], ["water", /water|neeru|river|sea/], ["cloud", /cloud|megha/], ["rain", /rain|varsham/], ["food", /food|aaharam|apple|fruit/], ["air", /oxygen|air|gaali|wind/], ["cat", /\bcat\b|pilli/], ["dog", /\bdog\b|kukka/], ["fire", /fire|flame|burn/], ["earth", /earth|bhoomi|world/], ["moon", /moon|chandrudu/], ["star", /star|nakshatram/], ["heart", /heart|love/], ["brain", /brain|medadu|mind/], ["book", /book|pustakam|read|study/], ["clock", /clock|time|samayam/], ["flower", /flower|puvvu/], ["stem", /stem|kandam/], ["root", /root|verlu/], ["seed", /seed|vithanam/], ["sprout", /sprout|molaka/], ["fish", /fish|chepa/], ["tree", /tree|chettu/], ["house", /house|home|illu/], ["car", /car|vehicle/], ["phone", /phone|mobile/], ["computer", /computer|app|software/], ["robot", /robot/], ["eye", /eye|chudu/], ["chart", /chart|graph/], ["target", /target|goal/], ["gear", /gear|machine/], ["battery", /battery|energy|power/], ["shield", /shield|safe|protect/], ["key", /\bkey\b/], ["lock", /lock/], ["map", /map|route|path/], ["bridge", /bridge/], ["ladder", /ladder/], ["pyramid", /pyramid/], ["mountain", /mountain|konda/], ["bird", /bird|pakshi/], ["snow", /snow|ice/], ["idea", /idea/], ["question", /question|doubt/], ["check", /check|correct/], ["number", /number|count/], ["scale", /scale|balance|taraju/], ["magnet", /magnet/], ["plant", /plant|mokka/], ["vapour", /vapour|vapor|steam/], ["iceberg", /iceberg/], ["thought", /thought|alochana/], ["emotion", /emotion|feeling/], ["behavior", /behavior|behaviour/], ["cue", /cue|signal/], ["reward", /reward|prize/], ["data", /data|input/], ["result", /result|output|answer/], ["weight", /weight|heavy/], ["blocks", /blocks/], ["speech", /speech|words/], ["pencil", /pencil/]];
+  for (const [k, r] of M) if (r.test(s)) return k;
+  return "";
+}
+function boardLiveModel(text, current) {
+  const s = String(text || "").toLowerCase();
+  const R = [["pencilsketch", /pencil|rough|sketch|hand.?drawn/], ["mindmap", /mind ?map|brainstorm|ideas map/], ["timelinepath", /timeline|history|kaalam/], ["cycle", /cycle/], ["pyramid", /pyramid|levels/], ["venn", /venn|overlap|common/], ["quadrant", /quadrant|four boxes|matrix/], ["funnel", /funnel|shortlist/], ["ladder", /ladder|level up/], ["journeypath", /journey|route|prayanam/], ["comicstrip", /comic|panels/], ["recipesteps", /recipe|cooking/], ["gardengrowth", /garden|growth/], ["buildingblocks", /building blocks|foundation/], ["gearsmachine", /gears|engine/], ["riverflow", /river|stream/], ["mountainclimb", /mountain climb|climb/], ["rocketlaunch", /rocket|launch/], ["detectiveboard", /detective|clues|evidence|mystery/], ["labexperiment", /lab|experiment|test tube/], ["citymap", /city|streets/], ["familytree", /family tree|ancestors/], ["scales", /pros cons|weigh|advantages/], ["trafficsignals", /traffic|signal/], ["treasuremap", /treasure/], ["houserooms", /house rooms|rooms/], ["bridgebuild", /bridge/], ["puzzlefit", /puzzle|pieces/], ["shieldguard", /shield|safety|protect/], ["weatherwatch", /weather|climate/], ["sportsplay", /sports|team play|match/], ["musicrhythm", /music|rhythm|beat/], ["filmscenes", /film|movie|cinema|scenes/], ["framework", /framework|what.*how.*why/], ["mathreps", /representations|math.*ways/], ["viswheel", /visual communication|elements/], ["brainparts", /brain parts|lobes|frontal|temporal/], ["brainlearn", /visual learning|learning benefits/], ["eduinfo", /education infographic|study skills/], ["criteria", /criteria|evaluation|rubric/], ["mapping", /mapping/], ["iconmap", /icon map|icons/], ["abstractinfo", /abstract information|information design/], ["datacharts", /data chart|charts|survey/], ["poster", /poster/], ["iceberg", /iceberg|subconscious|hidden mind/], ["loop", /habit|loop|repeat/], ["triangle", /triangle|three parts/], ["neural", /neural|neurons/], ["balance", /balance|equation|taraju/], ["graph", /graph|increase|decrease/], ["geometric", /geometric|geometry|angles|shapes/], ["tree", /probability|tree diagram|chances/], ["pipeline", /pipeline|input.*output/], ["flowchart", /flowchart|flow chart|decision/], ["architecture", /architecture|system design/], ["dataflow", /data flow|dataflow/], ["swimlane", /swimlane|who does what|roles/], ["statemachine", /state machine|states/], ["dependency", /dependency|depends/], ["sankey", /sankey|flow amounts/], ["network", /network|connected/], ["exploded", /exploded|parts separate/], ["crosssection", /cross.?section|inside|layers cut/], ["isometric", /isometric|3d|cube/], ["simulation", /simulation|simulate|demo/], ["storyboard", /storyboard|story scenes/], ["layered", /layered|layers/], ["interactive", /interactive|tap/], ["editorial", /infographic|statistics/], ["metaphor", /metaphor|laaga/], ["sketchnote", /sketchnote|summary board/], ["compare", /compare|difference|vs/], ["parts", /parts|bhagalu|diagram/], ["timeline", /timeline ga|history ga/], ["flow", /flow ga|process ga/]];
+  for (const [m, r] of R) if (r.test(s)) return m;
+  if (/(style marchu|change style|vere style|inkoka style|style change)/.test(s)) {
+    const cycle = ["pencilsketch", "mindmap", "framework", "timelinepath", "iceberg", "comicstrip", "pipeline"];
+    const i = cycle.indexOf(current || "");
+    return cycle[(i + 1) % cycle.length];
+  }
+  return "";
+}
+async function boardLiveAsk(board, raw) {
+  const ask = String(raw || "").trim();
+  if (!ask || !board || !board._v) return;
+  const v = board._v;
+  const st = boardState(board);
+  boardStopTour(board); if (st.playing) boardStopVoice(board, false);
+  const steps0 = boardSteps(v);
+  const cur = steps0[st.index || 0] || {};
+  const nv = JSON.parse(JSON.stringify(v));
+  const model = boardLiveModel(ask, nv.model || nv.style || "");
+  const kind = boardVisKind(ask);
+  const moreDraw = /(inka|ekkuva|more|add|example|draw|geey|geyu|chupinchu)/i.test(ask);
+  const simpler = /(simple|easy|artham kaaledhu|doubt|explain|malli cheppu|vivarinchu)/i.test(ask);
+  let focus = st.index || 0, changed = false;
+  if (model && model !== (nv.model || nv.style || "")) {
+    nv.model = model;
+    nv.style = ["compare", "parts", "timeline", "flow"].includes(model) ? model : (nv.style || "steps");
+    changed = true;
+  }
+  if (kind || moreDraw) {
+    const head = kind ? kind[0].toUpperCase() + kind.slice(1) : (cur.head || "Example");
+    const line = kind ? `${head} ni chudu, topic ki connect avthundhi` : `${cur.head || "Ee point"} ki inka okka example chudu`;
+    nv.details = [...(nv.details || []), { head, line, vis: kind || cur.vis || "spark", liveExtra: true }].slice(-6);
+    nv.liveExtras = [...(nv.liveExtras || []), { head, vis: kind || cur.vis || "spark" }].slice(-4);
+    focus = boardSteps(nv).length - 1; changed = true;
+  }
+  if (!changed && simpler) {
+    const head = cur.head || "Ee part";
+    const line = `${head} ante ${cur.line || "simple ga chudu"}`.split(" ").slice(0, 12).join(" ");
+    nv.details = [...(nv.details || []), { head, line, vis: cur.vis || "spark", liveExtra: true }].slice(-6);
+    nv.liveExtras = [...(nv.liveExtras || []), { head, vis: cur.vis || "spark" }].slice(-4);
+    focus = boardSteps(nv).length - 1; changed = true;
+  }
+  if (!changed) {
+    try {
+      const d = await api("chat", { method: "POST", json: { text: `${v.title || ""} ${ask} explain cheyu visual ga`, lang: S.lang } });
+      if (d && d.visual) { const keep = nv.liveExtras; Object.assign(nv, d.visual); if (keep) nv.liveExtras = keep; focus = 0; changed = true; }
+    } catch {}
+  }
+  if (!changed) {
+    const s = board.querySelector(".b-vstatus"); if (s) s.textContent = "Artham kaaledhu, malli cheppu";
+    return;
+  }
+  const nb = buildBoard(nv);
+  nb.dataset.liveChanged = model || kind || "ask";
+  board.replaceWith(nb);
+  const nst = boardState(nb); nst.manual = true; nst.finished = false;
+  setBoardFocus(nb, nv, focus);
+  const s = nb.querySelector(".b-vstatus"); if (s) s.textContent = "Marchesa, live ga chudu";
+  setTimeout(() => { if (nb.isConnected) boardPlayVoice(nb); }, 350);
 }
 function boardInitInteractions(board, v) {
   board._v = v;
@@ -1479,6 +1569,11 @@ function boardInitInteractions(board, v) {
   if (voiceBtn) voiceBtn.addEventListener("click", () => boardPlayVoice(board));
   const doubtBtn = board.querySelector(".b-doubtbtn");
   if (doubtBtn) doubtBtn.addEventListener("click", () => boardDoubt(board));
+  const askInput = board.querySelector(".b-askinput");
+  const askBtn = board.querySelector(".b-askbtn");
+  const submitAsk = () => { if (askInput && askInput.value.trim()) { const q = askInput.value; askInput.value = ""; boardLiveAsk(board, q); } };
+  if (askBtn) askBtn.addEventListener("click", submitAsk);
+  if (askInput) askInput.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submitAsk(); } });
   boardSetVoiceUI(board);
 }
 function closeLectureRoom() {
@@ -1527,6 +1622,16 @@ function boardChrome(board, title) {
   board.appendChild(controls);
   const now = document.createElement("div"); now.className = "b-now"; now.setAttribute("aria-live", "polite");
   board.appendChild(now);
+  /* v141: user-driven lecture — ask Julie mid-lecture (style
+     change, more drawing, a specific drawing/example) and the
+     board updates live instead of staying fixed. */
+  const ask = document.createElement("div"); ask.className = "b-ask";
+  const askInput = document.createElement("input"); askInput.type = "text"; askInput.className = "b-askinput";
+  askInput.placeholder = "Julie ni adugu: style marchu, example draw cheyu…";
+  askInput.setAttribute("aria-label", "Lecture lo Julie ni adugu");
+  const askBtn = document.createElement("button"); askBtn.type = "button"; askBtn.className = "b-askbtn"; askBtn.textContent = "Cheyu";
+  ask.appendChild(askInput); ask.appendChild(askBtn);
+  board.appendChild(ask);
 }
 function boardDetails(board, v) {
   const details = (v.details || []).filter(d => d && d.line);
@@ -1550,7 +1655,7 @@ function buildModelBoard(v) {
   boardChrome(board, v.title || "");
   const uid = "b" + (++boardSeq);
   const sc = document.createElement("div"); sc.className = "b-scene";
-  sc.innerHTML = `<svg class="b-svg" viewBox="0 0 320 560" role="img" aria-label="${mEsc(v.title || "visual")}">${mDefs(uid)}${mBackdrop(uid)}${mDeepExtras(v)}<g transform="translate(0 110) scale(1 1.35)">${mScene(v.model, v.cards || [], uid)}</g><g class="m-focusring" transform="translate(160 194)"><g class="m-ringpulse"><ellipse class="m-ring2" rx="58" ry="44"/><ellipse class="m-ring" rx="58" ry="44"/><path class="m-pointer" d="M16 14 L30 4 L27 18 L38 18 L22 30Z" fill="#111111" stroke="#111111" stroke-width="2" stroke-linejoin="round"/></g></g></svg>`;
+  sc.innerHTML = `<svg class="b-svg" viewBox="0 0 320 560" role="img" aria-label="${mEsc(v.title || "visual")}">${mDefs(uid)}${mBackdrop(uid)}${mDeepExtras(v)}<g transform="translate(0 110) scale(1 1.35)">${mScene(v.model, v.cards || [], uid)}</g>${mUserDraws(v)}<g class="m-focusring" transform="translate(160 194)"><g class="m-ringpulse"><ellipse class="m-ring2" rx="58" ry="44"/><ellipse class="m-ring" rx="58" ry="44"/><path class="m-pointer" d="M16 14 L30 4 L27 18 L38 18 L22 30Z" fill="#111111" stroke="#111111" stroke-width="2" stroke-linejoin="round"/></g></g></svg>`;
   board.appendChild(sc);
   const labs = document.createElement("div"); labs.className = "b-partlabels";
   (v.cards || []).forEach((c, i) => {

@@ -156,6 +156,16 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("plain white full-screen whiteboard", css.includes(".lecture-room{background:#FFFFFF") && css.includes(".lecture-room .board{position:absolute;inset:0") && css.includes(".lecture-room .b-scene{flex:1 1 auto;min-height:0;background:#FFFFFF;border:0") && app.includes('width="320" height="560" fill="#FFFFFF" stroke="none"'));
   T("deep tall board whole-screen", app.includes('viewBox="0 0 320 560"') && app.includes("mDeepExtras") && app.includes("Example chudu") && app.includes("translate(0 110) scale(1 1.35)"));
   T("no graph grid paper pattern", !app.includes('stroke="#E7D8B8"') && !app.includes('fill="#FFF7E6"'));
+  T("user-driven live ask wired", app.includes("b-askinput") && app.includes("b-askbtn") && app.includes("boardLiveAsk") && app.includes("boardLiveModel") && app.includes("liveChanged") && css.includes(".b-ask"));
+  T("live user draws wired", app.includes("mUserDraws") && app.includes("liveExtras") && app.includes("m-userdraw"));
+}
+{ // 11) mid-lecture style ask routes to the asked style (worker)
+  const w = makeWorld();
+  const d = await appChat(w, "photosynthesis mind map style lo cheyu");
+  T("style ask -> mindmap", d.visual && d.visual.model === "mindmap", JSON.stringify(d.visual || {}).slice(0, 140));
+  const w2 = makeWorld();
+  const d2 = await appChat(w2, "oka video cheyu trees style marchu");
+  T("video style ask not hijacked", !d2.visual, JSON.stringify(d2).slice(0, 140));
 }
 console.log(`\nvisualtest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

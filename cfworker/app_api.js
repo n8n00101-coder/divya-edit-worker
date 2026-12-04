@@ -2780,8 +2780,10 @@ function visualIntent(text) {
   const parts = /(parts|diagram|labelled|labeled|bhagalu|parts enti|parts cheppu)/.test(s);
   const flow = /(process|how does|how do|how is|how are|steps|step by step|pipeline|ela jaruguthundi|ela pani chesthundi|vidhanam)/.test(s);
   const explain = /(explain|teach|what is|what are|why does|why do|why is|vivarinchu|enti|enduku|artham ayyela|simple ga|easy ga|pillalaki|explain cheyu|cheppu simple)/.test(s);
-  if (!compare && !timeline && !flow && !explain && !parts) return null;
-  if (/(video|edit|reel|short|upload|post cheyu|song|image|photo)/.test(s) && !explain && !compare) return null;
+  const styleAsk = /(style|mind ?map|iceberg|pencil|sketch|diagram|draw cheyu|geeyali|marchu|visual ga)/.test(s);
+  if (!compare && !timeline && !flow && !explain && !parts && !styleAsk) return null;
+  if (/(video|edit|reel|short|upload|post cheyu|song)/.test(s) && !explain && !compare) return null;
+  if (/(image|photo)/.test(s) && !explain && !compare && !styleAsk) return null;
   return compare ? "compare" : parts ? "parts" : timeline ? "timeline" : flow ? "flow" : "steps";
 }
 function simpleLine(s, maxWords = 9) {
