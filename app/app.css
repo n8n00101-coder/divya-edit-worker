@@ -967,3 +967,73 @@ html[data-theme=dark]{
 .live-bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:999px;transition:width .4s ease}
 .live-bar i.indet{animation:liveIndet 1.4s ease-in-out infinite}
 @keyframes liveIndet{0%{transform:translateX(-60%)}100%{transform:translateX(160%)}}
+
+/* ================= v127 (2026-12-04): MATURE MUSE-STYLE OPTIONS ========
+   Ajju on the Design 4 screenshots: options must look MATURE, Muse
+   design as-it-is as closely as Julie's branding allows. Deepened
+   graphite/deep-blue palette on the Design 4 clean base, floating
+   circular header options (still no background bar), one clean pill
+   composer (+/mic inside, send fully inside), Muse's floating
+   rounded icon-only tab bar with the active item a filled circle.
+   Screens/flows/JS and real-state surfaces unchanged in function. */
+:root{
+  --bg:#FFFFFF;--surface:#F4F6F9;--surface2:#E8ECF2;--panel:#F4F6F9;--input:#F4F6F9;
+  --text:#14161A;--muted:#5B6470;--muted2:#8A94A3;--line:#DFE3EA;
+  --accent:#1B4F9C;--accent2:#E3ECF8;--on-accent:#FFFFFF;
+  --me:#1B4F9C;--on-me:#FFFFFF;--bot:#EDF0F5;
+  --ds-shadow-sm:0 1px 2px rgba(20,22,26,.05);--ds-shadow-md:0 6px 20px rgba(20,22,26,.12);
+  --ds-ring:0 0 0 3px rgba(27,79,156,.30);
+}
+html[data-theme=dark]{
+  --bg:#14161A;--surface:#1F232B;--surface2:#2A303B;--panel:#1F232B;--input:#1F232B;
+  --text:#F2F4F8;--muted:#A7B0BE;--muted2:#7C8694;--line:#2E3542;
+  --accent:#2F6CC4;--accent2:#1D2C47;--on-accent:#FFFFFF;
+  --me:#2456A6;--on-me:#FFFFFF;--bot:#232933;
+  --ds-shadow-sm:0 1px 2px rgba(0,0,0,.35);--ds-shadow-md:0 6px 20px rgba(0,0,0,.45);
+  --ds-ring:0 0 0 3px rgba(47,108,196,.45);
+}
+@media (prefers-color-scheme:dark){html[data-theme=auto]{
+  --bg:#14161A;--surface:#1F232B;--surface2:#2A303B;--panel:#1F232B;--input:#1F232B;
+  --text:#F2F4F8;--muted:#A7B0BE;--muted2:#7C8694;--line:#2E3542;
+  --accent:#2F6CC4;--accent2:#1D2C47;--on-accent:#FFFFFF;
+  --me:#2456A6;--on-me:#FFFFFF;--bot:#232933;
+  --ds-shadow-sm:0 1px 2px rgba(0,0,0,.35);--ds-shadow-md:0 6px 20px rgba(0,0,0,.45);
+  --ds-ring:0 0 0 3px rgba(47,108,196,.45);
+}}
+/* mature type + spacing */
+h1,h2,h3{letter-spacing:-.015em}
+.surf-h{font-size:16px;font-weight:650}
+.card{border-radius:16px;padding:16px}
+.btn{border-radius:12px;font-weight:600}
+.hey{border-radius:20px}
+.grid a{border-radius:14px}
+.msg{border-radius:18px;animation:none}
+.msg.bot{border:0}
+/* header options: true floating circles, no background bar (kept) */
+.appbar{padding:calc(8px + var(--sat)) 10px 6px}
+.appbar .icon-btn,.appbar .tab-chip,.appbar .avatar-btn{width:44px;height:44px;flex:0 0 44px;border-radius:50%;background:transparent!important;border:0!important;box-shadow:none!important}
+.appbar .icon-btn svg,.appbar .avatar-btn svg{width:22px;height:22px;stroke-width:1.7}
+.appbar .tab-chip{font-size:13px;font-weight:650}
+.brand-status{font-size:12px}
+.chat-hero .mascot{width:38px;height:38px}
+/* composer: one clean pill, +/mic inside, send fully inside */
+.composer{border-radius:28px;padding:6px;gap:4px;box-shadow:var(--ds-shadow-sm)}
+.composer .icon-btn{width:40px;height:40px;flex:0 0 40px;border-radius:50%}
+.composer .icon-btn svg{width:22px;height:22px;stroke-width:1.7}
+.composer textarea{font-size:16px;padding:10px 6px}
+.send-btn{width:40px;height:40px;border-radius:50%}
+.send-btn svg{width:20px;height:20px}
+/* tab bar: Muse floating rounded icon-only bar, active = filled circle */
+.tabbar{left:14px;right:14px;bottom:calc(10px + var(--sab));border-radius:26px;padding:6px;background:color-mix(in srgb,var(--bg) 94%,transparent)!important;backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border:1px solid var(--line);box-shadow:var(--ds-shadow-md)}
+.tabbar a{width:44px;height:44px;min-height:44px;justify-self:center;border-radius:50%;color:var(--muted)}
+.tabbar a svg{width:22px;height:22px;stroke-width:1.7}
+.tabbar a span:not(.tv-orb){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tabbar .tv-orb{width:auto;height:auto;background:transparent;color:inherit}
+.tabbar a[aria-current=page]{background:var(--text);color:var(--bg)}
+.tabbar a[aria-current=page]:before{display:none}
+/* chrome offsets follow the floating pill bar */
+.composer-wrap{bottom:calc(82px + var(--sab))}
+.msgs{padding-bottom:calc(164px + var(--sab))}
+.scroll{padding-bottom:calc(86px + var(--sab))}
+.toast{bottom:calc(168px + var(--sab))}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
