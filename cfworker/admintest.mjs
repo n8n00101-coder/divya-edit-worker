@@ -63,6 +63,13 @@ ck("no acct not admin", F.isAdminUser({ n: "u_z", acct: null }) === false);
   ck("linked normal not admin", await F.isAdminLinked(env, { n: "u_norm", acct: { uid: "norm", email: "user@example.com", phone: "" } }) === false);
   await env.KV.put("em:aaha04671@gmail.com", "uid9");
   ck("admin email record admin", await F.isAdminLinked(env, { n: "u_uid9", acct: null }) === true); }
+// v144: markk34200 real identity with NO link: records — owner-set backfill restores admin
+{ const env = { KV: new KV(), APP_KEK: KEK };
+  await env.KV.put("em:markk34200@gmail.com", "1ae98fe781f28d88292377bc");
+  ck("markk no-link admin", await F.isAdminLinked(env, { n: "u_1ae98fe781f28d88292377bc", acct: { uid: "1ae98fe781f28d88292377bc", email: "markk34200@gmail.com", phone: "" } }) === true);
+  const back = JSON.parse((await env.KV.get("link:u_1ae98fe781f28d88292377bc")) || "null");
+  ck("markk link backfilled", Array.isArray(back) && back.includes("917993610173"));
+  ck("markk backfill normal still false", await F.isAdminLinked(env, { n: "u_norm2", acct: { uid: "norm2", email: "other@example.com", phone: "" } }) === false); }
 // source gates: server admin_only + UI surface separation
 ck("pay/keys admin gate", SRC.includes('p === "pay/keys"') && SRC.includes("if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: \"admin_only\" }, 403)"));
 ck("admin routes gate", SRC.includes('p.startsWith("admin/")'));
