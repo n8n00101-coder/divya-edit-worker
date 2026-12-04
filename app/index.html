@@ -158,6 +158,7 @@
         <li><a href="#/settings" data-r="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span data-t="sSettings"></span></a></li>
         <!-- v37: Setup goes LAST (before logout) — it is a one-time screen, not a daily destination. -->
         <li><a href="#/setup" data-r="setup"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><span data-t="sSetup"></span></a></li>
+        <li id="drawerAdmin" hidden><a href="#/admin" data-r="admin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span data-t="sAdmin"></span></a></li>
         <li><button id="drawerLogout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l-5-5 5-5M5 12h11"/></svg><span data-t="logout"></span></button></li>
       </ul>
     </nav>
@@ -383,14 +384,6 @@
             <div id="payPacks"></div>
             <p class="muted small" data-t="payFeeNote"></p>
             <button class="btn" id="payAddBtn" data-t="payAdd"></button>
-            <h2 data-t="payKeysT"></h2>
-            <p class="muted small" data-t="payKeysSub"></p>
-            <label class="fld"><span>Provider</span><select id="payKeysProv"><option value="razorpay">Razorpay</option><option value="cashfree">Cashfree</option></select></label>
-            <label class="fld"><span data-t="payKeysIdL"></span><input id="payKeysId" type="text" autocomplete="off" spellcheck="false"></label>
-            <label class="fld"><span data-t="payKeysSecL"></span><input class="keyfield" id="payKeysSec" type="password" autocomplete="off" spellcheck="false"></label>
-            <label class="fld"><span data-t="payKeysWhL"></span><input class="keyfield" id="payKeysWh" type="password" autocomplete="off" spellcheck="false"></label>
-            <button class="btn primary" id="payKeysSave" data-t="payKeysSave"></button>
-            <p class="muted small" id="payKeysStatus" aria-live="polite"></p>
             <p class="muted small" id="payStatus" aria-live="polite"></p>
           </div>
           <div class="card" id="refCard">
@@ -401,6 +394,29 @@
             <p class="muted small" id="refStatus"></p>
           </div>
           <p class="muted small center" data-t="noPayNote"></p>
+        </div>
+      </section>
+
+      <!-- ADMIN (v142: Ajju's admin identities only; normal users never see this surface or any key fields) -->
+      <section id="s-admin" class="screen" data-title="sAdmin">
+        <div class="scroll pad">
+          <div class="card"><h2>Overview</h2><div class="list" id="adminStats"></div><p class="muted small" id="adminStatus" aria-live="polite"></p></div>
+          <div class="card">
+            <h2 data-t="payKeysT"></h2>
+            <p class="muted small" data-t="payKeysSub"></p>
+            <label class="fld"><span>Provider</span><select id="payKeysProv"><option value="razorpay">Razorpay</option><option value="cashfree">Cashfree</option></select></label>
+            <label class="fld"><span data-t="payKeysIdL"></span><input id="payKeysId" type="text" autocomplete="off" spellcheck="false"></label>
+            <label class="fld"><span data-t="payKeysSecL"></span><input class="keyfield" id="payKeysSec" type="password" autocomplete="off" spellcheck="false"></label>
+            <label class="fld"><span data-t="payKeysWhL"></span><input class="keyfield" id="payKeysWh" type="password" autocomplete="off" spellcheck="false"></label>
+            <button class="btn primary" id="payKeysSave" data-t="payKeysSave"></button>
+            <p class="muted small" id="payKeysStatus" aria-live="polite"></p>
+            <p class="muted small" id="adminPayState"></p>
+          </div>
+          <div class="card"><h2>Users</h2><div id="adminUsers"></div></div>
+          <div class="card"><h2>Orders / Revenue</h2><div id="adminOrders"></div></div>
+          <div class="card"><h2>Jobs / Videos</h2><div id="adminJobs"></div></div>
+          <div class="card"><h2>Connects</h2><div class="list" id="adminConnects"></div></div>
+          <div class="card"><h2>Server / Health</h2><div class="list" id="adminServer"></div></div>
         </div>
       </section>
 

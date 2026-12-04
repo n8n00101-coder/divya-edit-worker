@@ -57,9 +57,9 @@ async function appChat(world, text) {
   const req = new Request("https://worker.test/api/chat", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + "a".repeat(48) }, body: JSON.stringify({ text, lang: "te" }) });
   const res = await worker.fetch(req, world.env, ctx); await drain(ctx); return res.json().catch(() => ({}));
 }
-async function appApi(world, path, body, method = "POST") {
+async function appApi(world, path, body, method = "POST", as = USER) {
   const promises = []; const ctx = { waitUntil(p) { promises.push(Promise.resolve(p)); } }; ctx._p = promises;
-  await world.kv.put("sess:" + "a".repeat(48), USER);
+  await world.kv.put("sess:" + "a".repeat(48), as);
   const req = new Request("https://worker.test/api/" + path, { method, headers: { "content-type": "application/json", authorization: "Bearer " + "a".repeat(48) }, body: method === "POST" ? JSON.stringify(body || {}) : undefined });
   const res = await worker.fetch(req, world.env, ctx); await drain(ctx); return res.json().catch(() => ({}));
 }
@@ -112,16 +112,22 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   const ukeys = [...w.kv.m.keys()].filter(k => k.startsWith("ukey:"));
   T("key not saved as ukey", ukeys.length === 0, ukeys.join(","));
 }
-{ // 6) payment keys secure-card endpoint seals + plan configured
+{ // 6) payment keys: admin-only merchant keys (v142)
   const w = makeWorld();
-  const r = await appApi(w, "pay/keys", { provider: "razorpay", id: "rzp_test_12345678", secret: "testsecret123456" });
-  T("pay/keys ok", r.ok === true, JSON.stringify(r).slice(0, 120));
-  const rec = await w.kv.get("paykeys:" + USER + ":razorpay");
-  T("paykeys sealed record exists", !!rec && !rec.includes("testsecret123456"));
+  const denied = await appApi(w, "pay/keys", { provider: "razorpay", id: "rzp_test_12345678", secret: "testsecret123456" });
+  T("normal user pay/keys admin_only", denied.ok !== true && denied.error === "admin_only", JSON.stringify(denied).slice(0, 120));
+  const r = await appApi(w, "pay/keys", { provider: "razorpay", id: "rzp_test_12345678", secret: "testsecret123456" }, "POST", "917993610173");
+  T("pay/keys ok (admin)", r.ok === true, JSON.stringify(r).slice(0, 120));
+  const rec = await w.kv.get("paykeys:merchant:razorpay");
+  T("paykeys sealed merchant record exists", !!rec && !rec.includes("testsecret123456"));
   const plan = await appApi(w, "plan", null, "GET");
-  T("plan pay configured via sealed keys", plan.pay && plan.pay.configured === true, JSON.stringify(plan.pay || {}));
-  const bad = await appApi(w, "pay/keys", { provider: "razorpay", id: "x", secret: "y" });
+  T("plan pay configured via merchant keys", plan.pay && plan.pay.configured === true, JSON.stringify(plan.pay || {}));
+  const bad = await appApi(w, "pay/keys", { provider: "razorpay", id: "x", secret: "y" }, "POST", "917993610173");
   T("pay/keys rejects short keys", bad.ok !== true);
+  const admDenied = await appApi(w, "admin/overview", null, "GET");
+  T("normal user admin/overview admin_only", admDenied.ok !== true && admDenied.error === "admin_only");
+  const adm = await appApi(w, "admin/overview", null, "GET", "917993610173");
+  T("admin overview ok", adm.ok === true && adm.payments && adm.payments.razorpay === true, JSON.stringify(adm).slice(0, 160));
 }
 { // 7) WhatsApp visual twin
   const w = makeWorld();

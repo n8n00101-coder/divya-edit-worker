@@ -1,0 +1,63 @@
+// v142 admin dashboard + merchant keys (admin identities only).
+// Extracts real functions from divya.js; KV/crypto helpers are real
+// AES-GCM with a test KEK. Run: node admintest.mjs
+import { readFileSync } from "fs";
+const SRC = readFileSync(new URL("./divya.js", import.meta.url), "utf8");
+const APP = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
+const HTML = readFileSync(new URL("../app/index.html", import.meta.url), "utf8");
+const a = SRC.indexOf("const TOK = {"), b = SRC.indexOf("// v73:", a);
+if (a < 0 || b < 0 || !SRC.includes("adminOverview")) { console.log("admintest: segment not found"); process.exit(1); }
+const seg = SRC.slice(a, b);
+const grab = (start, end) => { const i = SRC.indexOf(start); const j = SRC.indexOf(end, i); return SRC.slice(i, j); };
+const helpers = "const b64 = x => Buffer.from(x).toString(\"base64\");\n" + grab("const te8 =", "async function openKey") + grab("function appNum", "function appAllowed") + grab("const ADMIN_PHONES", "function appSys");
+const istMonth = () => { const d = new Date(Date.now() + 19800000); return d.toISOString().slice(0, 7); };
+const appAllowed = () => ({ ok: false, owner: false });
+const parseRec = s => { try { return JSON.parse(s); } catch { return null; } };
+const PROVIDERS = { youtube: { title: "YouTube connect" } };
+const tokPlanId = async () => "free";
+const isPremium = async () => false;
+const F = new Function("istMonth", "appAllowed", "parseRec", "PROVIDERS", "tokPlanId", "isPremium", helpers + seg + "\nreturn { isAdminUser, payKeysSet, payCfgFor, cfCfgFor, adminUsers, adminOrders, adminOverview, tokBalance };")(istMonth, appAllowed, parseRec, PROVIDERS, tokPlanId, isPremium);
+class KV { constructor() { this.m = new Map(); } async get(k) { return this.m.has(k) ? this.m.get(k) : null; } async put(k, v) { this.m.set(k, String(v)); } async delete(k) { this.m.delete(k); } async list({ prefix }) { return { keys: [...this.m.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })), list_complete: true }; } }
+let pass = 0, fail = 0; const ck = (name, cond) => { if (cond) pass++; else { fail++; console.log("FAIL", name); } };
+const KEK = Buffer.alloc(32, 7).toString("base64");
+// identity gate: strictly Ajju's phone + admin email, from linked account identity
+ck("admin phone", F.isAdminUser({ n: "u_x", acct: { phone: "7993610173", email: "x@y.z" } }) === true);
+ck("admin phone intl", F.isAdminUser({ n: "917993610173", acct: null }) === true);
+ck("admin email", F.isAdminUser({ n: "u_y", acct: { phone: "", email: "aaha04671@gmail.com" } }) === true);
+ck("normal user not admin", F.isAdminUser({ n: "919999999999", acct: { phone: "9999999999", email: "user@example.com" } }) === false);
+ck("no acct not admin", F.isAdminUser({ n: "u_z", acct: null }) === false);
+// merchant keys: stored at merchant level, resolve for every buyer
+{ const env = { KV: new KV(), APP_KEK: KEK, OWNERS: "917993610173" };
+  await F.payKeysSet(env, "razorpay", "rzp_test_merchant", "merchant_secret", "whsec_m");
+  ck("merchant record stored", env.KV.m.has("paykeys:merchant:razorpay"));
+  const cfg = await F.payCfgFor(env, "919999999999");
+  ck("merchant keys resolve for buyer", cfg.configured === true && cfg.id === "rzp_test_merchant");
+  const envCfg = { ...env, RAZORPAY_KEY_ID: "rzp_env", RAZORPAY_KEY_SECRET: "env_secret" };
+  ck("env secrets win", (await F.payCfgFor(envCfg)).id === "rzp_env"); }
+// legacy per-buyer keys never resolve; legacy owner keys migrate
+{ const env = { KV: new KV(), APP_KEK: KEK, OWNERS: "917993610173" };
+  const seal = async (n, prov, o) => { const k = await crypto.subtle.importKey("raw", Buffer.alloc(32, 7), "AES-GCM", false, ["encrypt"]); const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(`${n}:pay_${prov}`) }, k, new TextEncoder().encode(JSON.stringify(o))); const b64 = x => Buffer.from(x).toString("base64"); await env.KV.put(`paykeys:${n}:${prov}`, JSON.stringify({ ct: b64(iv) + "." + b64(new Uint8Array(ct)) })); };
+  await seal("919999999999", "razorpay", { id: "rzp_buyer", sec: "buyer_secret", wh: "" });
+  ck("per-buyer key ignored", (await F.payCfgFor(env)).configured === false);
+  await seal("917993610173", "razorpay", { id: "rzp_owner_legacy", sec: "owner_secret", wh: "" });
+  ck("legacy owner key migrates", (await F.payCfgFor(env)).id === "rzp_owner_legacy"); }
+// admin data: users/orders/overview from real records, no key material leaked
+{ const env = { KV: new KV(), APP_KEK: KEK, OWNERS: "917993610173" };
+  await env.KV.put("acct:u1", JSON.stringify({ uid: "u1", name: "User One", email: "one@example.com", phone: "919999999999", created: 100 }));
+  await env.KV.put("payorder:o1", JSON.stringify({ n: "919999999999", plan: "pack19", amount: 19, tokens: 1000000, status: "paid", provider: "razorpay", ts: 200 }));
+  await env.KV.put("appjob:919999999999", JSON.stringify({ job: "j1", brief: "trees video", at: 300 }));
+  await F.payKeysSet(env, "razorpay", "rzp_test_merchant", "merchant_secret", "");
+  const users = await F.adminUsers(env); ck("admin users listed", users.length === 1 && users[0].email === "one@example.com");
+  const orders = await F.adminOrders(env); ck("admin orders listed", orders.length === 1 && orders[0].status === "paid");
+  const ov = await F.adminOverview(env, { n: "917993610173" });
+  ck("overview revenue", ov.revenue.total === 19 && ov.revenue.paidOrders === 1 && ov.users.total === 1);
+  ck("overview no key leak", !JSON.stringify(ov).includes("merchant_secret") && !JSON.stringify(ov).includes("rzp_test_merchant")); }
+// source gates: server admin_only + UI surface separation
+ck("pay/keys admin gate", SRC.includes('p === "pay/keys"') && SRC.includes("if (!isAdminUser(u)) return appJson(req, { ok: false, error: \"admin_only\" }, 403)"));
+ck("admin routes gate", SRC.includes('p.startsWith("admin/")'));
+ck("plan screen has no key fields", !HTML.slice(HTML.indexOf('id="s-plan"'), HTML.indexOf('id="s-admin"')).includes("payKeysId"));
+ck("keys only in admin screen", HTML.slice(HTML.indexOf('id="s-admin"')).includes("payKeysId"));
+ck("route guard", APP.includes('name === "admin" && !S.admin'));
+ck("drawer admin hidden default", HTML.includes('id="drawerAdmin" hidden'));
+console.log(`admintest: ${pass} pass, ${fail} fail`);
+process.exit(fail ? 1 : 0);
