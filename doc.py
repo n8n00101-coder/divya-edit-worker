@@ -4215,10 +4215,6 @@ def _det_render(p, wd, starts, total, brief):
         s["graphic_type"] = kind
         s["det_beat"] = True
         s.pop("lib_visual", None)
-        _pill = next((str(b.get("pill") or "") for b in bp["beats"]
-                      if int(b.get("sentence") or 0) == i), "")
-        if _pill:
-            s["label"] = _pill[:20]
     _scenes_det = p.get("scenes") or []
     if len(_scenes_det) >= 5:
         # Hark pattern break: the midpoint beat is a full graphic

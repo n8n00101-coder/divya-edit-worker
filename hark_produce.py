@@ -164,6 +164,13 @@ def _rotation_data(kind, sentence, idx):
         return "trend", {"pct": 0, "label": _label(s)}
     if kind == "burst":
         return "burst", {"pct": 100, "label": _label(s)}
+    if kind == "compare":
+        words = [w for w in re.findall(r"[A-Za-z']+", s)
+                 if w.lower() not in _STOP]
+        return "compare", {"a": (words[0].upper() if words else "THIS"),
+                           "b": (words[1].upper() if len(words) > 1
+                                 else "THAT"),
+                           "line": _label(s)}
     return "quote", {"name": _pill(s), "role": _label(s)}
 
 
@@ -246,11 +253,20 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
         # so graphic variety is real, not one widget repeated.
         if kind in ("question", "counter", "list") and \
                 used.count(kind) >= 1:
-            for alt in ("network", "trend", "burst", "quote"):
+            for alt in ("network", "trend", "burst", "quote",
+                        "compare"):
                 if alt not in used:
                     kind, data = _rotation_data(
                         alt, sentences[si], i)
                     break
+            else:
+                # All rotation kinds used: pick the least-used so
+                # no kind fills >25% of beats (TASTE-VARIETY).
+                alt = min(("network", "trend", "burst", "quote",
+                           "compare"), key=used.count)
+                if used.count(alt) < used.count(kind):
+                    kind, data = _rotation_data(
+                        alt, sentences[si], i)
         used.append(kind)
         beats.append({
             "pill": _pill(sentences[si]), "kind": kind,
