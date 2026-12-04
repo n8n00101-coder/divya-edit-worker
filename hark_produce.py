@@ -170,7 +170,8 @@ def _statement_data(sentence):
     low = s.lower()
     words = [w for w in re.findall(r"[A-Za-z']+", s)
              if w.lower() not in _STOP]
-    strong = sorted(words, key=len, reverse=True)[:2]
+    strong = sorted({w.lower(): w for w in words}.values(),
+                    key=len, reverse=True)[:2]
     keyword = " ".join(sorted(strong,
                               key=lambda w: s.lower().find(
                                   w.lower()))).upper() \

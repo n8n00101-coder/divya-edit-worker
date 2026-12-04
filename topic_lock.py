@@ -238,6 +238,12 @@ def _spec_topic(spec):
             v = str(spec.get(k) or "").strip()
             if v and v.upper() != "AUTO" and content_words(v):
                 return v
+        # Prompt-spec items carry {type, value, quote}.
+        if str(spec.get("type") or "").strip().lower() in (
+                "topic", "subject"):
+            v = str(spec.get("value") or "").strip()
+            if v and v.upper() != "AUTO" and content_words(v):
+                return v
         return ""
     if isinstance(spec, (list, tuple)):
         for item in spec:
@@ -265,7 +271,12 @@ def ordered_topic(brief, spec=None):
         t = m.group(1).strip().strip("\"'")
         if t and t.upper() != "AUTO":
             return t
-        return ""
+        # A pinned AUTO must not veto an explicit topic in the
+        # spec or the order's own about-clause (pilot a1388d9f:
+        # lock bound on attempt 1, unbound on re-plans).
+        t2 = _spec_topic(spec)
+        if t2:
+            return t2
     t = _spec_topic(spec)
     if t:
         return t

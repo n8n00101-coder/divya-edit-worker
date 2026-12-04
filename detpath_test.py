@@ -60,6 +60,22 @@ def main():
     check("ordered_topic spec list form",
           tl.ordered_topic("", spec=[{"topic": "why rejection hurts"}])
           == "why rejection hurts")
+    check("ordered_topic spec item form",
+          tl.ordered_topic("", spec=[{"type": "topic",
+                                      "value": "why rejection hurts",
+                                      "quote": "about why rejection"}])
+          == "why rejection hurts")
+    check("pinned AUTO does not veto explicit about-topic",
+          "rejection" in tl.ordered_topic(
+              "topic: AUTO\nCreate a video about why rejection "
+              "hurts like real pain. Start now."))
+    import hark_produce as _hp2
+    _sk, _sd = _hp2._statement_data(
+        "AI revolutionizes. That is where revolutionizes "
+        "quietly shapes what happens next.")
+    check("statement keyword never duplicated",
+          _sd["keyword"].split()[0] != _sd["keyword"].split()[-1]
+          or len(_sd["keyword"].split()) == 1, _sd["keyword"])
     import hark_produce as _hp2
     _kinds = [_hp2._kind_data(s, i, [])[0] for i, s in enumerate([
         "This causes visceral ache.",
