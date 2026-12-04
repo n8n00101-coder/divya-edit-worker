@@ -748,7 +748,7 @@ def repair_plan(plan, profile=None, duration_s=None):
         hist = Counter(taste_pack.graphic_type(s) for s in scenes
                        if taste_pack.graphic_type(s) != "footage")
         allowed = max(2, int(0.25 * len(scenes)))
-        for kind, count in hist.items():
+        for kind, count in list(hist.items()):
             if count < 3 or count / len(scenes) <= 0.25:
                 continue
             beats = [s for s in scenes
@@ -756,18 +756,47 @@ def repair_plan(plan, profile=None, duration_s=None):
             if kind == "source_card":
                 beats.sort(key=lambda s: (0 if taste_pack.scene_numbers(s) else 1,
                                           int(s.get("no") or 0)))
-            # Demotion target: footage-free profiles demote to a
-            # truthful statement card, never to footage (the
-            # footage demotion was undone by the graphics-led
-            # visual pass, leaving the variety fail standing —
-            # pilot c3a29fcc).
+            # Demotion distributes excess beats across
+            # content-true kinds (pilot 58eb1957: demoting all
+            # excess to one kind just moved the variety fail).
+            # Footage-free profiles never demote to footage (the
+            # graphics-led visual pass undid it — pilot
+            # c3a29fcc).
             _wl = (profile or {}).get("graphics_whitelist") or ()
-            _target = "statement" if "statement" in _wl else "footage"
+            _ffree = bool((profile or {}).get("footage_free"))
+            try:
+                import hark_produce as _hp_v
+            except Exception:
+                _hp_v = None
             for scene in beats[allowed:]:
                 no = int(scene.get("no") or 0)
+                _cands = []
+                if _ffree and _hp_v is not None:
+                    _ck, _cd = _hp_v._kind_data(
+                        str(scene.get("vo") or ""), no, [],
+                        diversify=True)
+                    _cands.append(_ck)
+                if _ffree:
+                    _cands += ["statement", "icon_scene",
+                               "kinetic_text"]
+                _target = "footage"
+                for _c in _cands:
+                    if _c == kind or _c not in _wl:
+                        continue
+                    if hist.get(_c, 0) < allowed:
+                        _target = _c
+                        break
+                if _target == "footage" and _ffree \
+                        and "statement" in _wl:
+                    _target = min(
+                        ("statement", "icon_scene",
+                         "kinetic_text"),
+                        key=lambda _c: hist.get(_c, 0))
                 scene["graphic_type"] = _target
                 scene["graphic_locked"] = True
                 scene.pop("diagram_kind", None)
+                hist[kind] -= 1
+                hist[_target] = hist.get(_target, 0) + 1
                 fixes.append(
                     f"beat {no}: variety demotion {kind} -> "
                     f"{_target} ({kind} capped at "
