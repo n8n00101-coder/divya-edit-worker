@@ -267,6 +267,16 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
                 if used.count(alt) < used.count(kind):
                     kind, data = _rotation_data(
                         alt, sentences[si], i)
+        # Film-wide cap: no kind fills >25% of beats
+        # (TASTE-VARIETY counts scene kinds; pilot 47322038743
+        # network 3/9). A kind at 2 uses rotates to the
+        # least-used rotation kind.
+        if used.count(kind) >= 2:
+            alt = min(("network", "trend", "burst", "quote",
+                       "compare"), key=used.count)
+            if used.count(alt) < used.count(kind):
+                kind, data = _rotation_data(
+                    alt, sentences[si], i)
         used.append(kind)
         beats.append({
             "pill": _pill(sentences[si]), "kind": kind,
