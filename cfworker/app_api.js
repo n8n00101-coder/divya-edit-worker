@@ -2715,15 +2715,30 @@ function visualIntent(text) {
   if (s.length < 8) return null;
   const compare = /(difference between|compare|vs\.?|versus|theda|vyatyasam|antar)/.test(s);
   const timeline = /(history|timeline|when did|year|century|charitra|eppudu jarigindi)/.test(s);
+  const parts = /(parts|diagram|labelled|labeled|bhagalu|parts enti|parts cheppu)/.test(s);
   const flow = /(process|how does|how do|how is|how are|steps|step by step|pipeline|ela jaruguthundi|ela pani chesthundi|vidhanam)/.test(s);
   const explain = /(explain|teach|what is|what are|why does|why do|why is|vivarinchu|enti|enduku|artham ayyela|simple ga|easy ga|pillalaki|explain cheyu|cheppu simple)/.test(s);
-  if (!compare && !timeline && !flow && !explain) return null;
+  if (!compare && !timeline && !flow && !explain && !parts) return null;
   if (/(video|edit|reel|short|upload|post cheyu|song|image|photo)/.test(s) && !explain && !compare) return null;
-  return compare ? "compare" : timeline ? "timeline" : flow ? "flow" : "steps";
+  return compare ? "compare" : parts ? "parts" : timeline ? "timeline" : flow ? "flow" : "steps";
 }
 function simpleLine(s, maxWords = 9) {
   const w = String(s || "").replace(/\s+/g, " ").trim().replace(/[.!?]+$/, "").split(" ").filter(Boolean);
   return w.slice(0, maxWords).join(" ");
+}
+function visKind(head, line, i) {
+  const hs = String(head || "").toLowerCase();
+  const s = (String(head || "") + " " + String(line || "")).toLowerCase();
+  const M = [["flower", /flower|puvvu/], ["stem", /stem|kandam/], ["root", /root|verlu/], ["sun", /sun|surya|suryudu|sunlight|velugu|heat|vedi/], ["leaf", /leaf|aaku|leaves/], ["plant", /plant|mokka|tree|chettu|grow/], ["rain", /rain|varsham|varsha/], ["cloud", /cloud|megha|meghalu/], ["vapour", /vapour|vapor|steam|gaalilo ki|evaporat/], ["water", /water|neeru|neeti|river|sea|ocean/], ["food", /food|aaharam|apple|fruit|eat|tindi/], ["air", /oxygen|air|gaali|wind|breath/], ["cat", /\bcat\b|pilli|meow/], ["dog", /\bdog\b|kukka|bark/], ["fire", /fire|flame|burn|mantalu/], ["earth", /earth|bhoomi|world|planet/], ["moon", /moon|chandrudu|night/], ["star", /star|nakshatram/], ["heart", /heart|gundello|love/], ["brain", /brain|medadu|mind/], ["book", /book|pustakam|read|study/], ["clock", /clock|time|samayam|hour/], ["seed", /seed|vithanam|begin|start/], ["sprout", /sprout|molaka|small plant/]];
+  for (const [k, r] of M) if (hs && r.test(hs)) return k;
+  for (const [k, r] of M) if (r.test(s)) return k;
+  return ["circle", "box", "triangle", "star"][i % 4];
+}
+function classifyModel(topic, style, cardsText) {
+  const s = (String(topic || "") + " " + String(cardsText || "")).toLowerCase();
+  const R = [["iceberg", /iceberg|subconscious|hidden mind|lopala kanipinchani|deep mind/], ["loop", /habit|cycle|loop|malli malli|repeat avthundi/], ["triangle", /triangle model|three parts|moodu bhagalu|3 parts/], ["neural", /neural|neurons|brain connections/], ["balance", /balance|equation|equal sides|taraju|samam ga/], ["graph", /graph|chart|increase|decrease|peruguthundi|thagguthundi/], ["geometric", /geometric|geometry|angles|shapes math/], ["tree", /probability|tree diagram|branches|chances/], ["pipeline", /pipeline|input.*output|input process/], ["flowchart", /flowchart|flow chart|decision steps|if else/], ["architecture", /architecture|system design|system parts/], ["dataflow", /data flow|dataflow/], ["swimlane", /swimlane|who does what|evaru chestharu|roles/], ["statemachine", /state machine|states change|status change/], ["dependency", /dependency|depends on|depend avthundi/], ["sankey", /sankey|energy flow|flow amounts/], ["network", /network graph|connections network|connected nodes/], ["exploded", /exploded|parts separate|open chesi parts/], ["crosssection", /cross.?section|inside earth|earth layers|cut chesi lopala/], ["isometric", /isometric|3d cube|cube stack/], ["simulation", /simulation|simulate|experiment demo/], ["storyboard", /storyboard|story scenes|scenes ga/], ["layered", /layered|layers|levels ga/], ["interactive", /interactive|tap chesi|touch chesi/], ["editorial", /infographic|statistics|percent data/], ["metaphor", /metaphor|laaga undhi|like a machine/], ["abstract", /abstract/], ["iceberg", /psychology|mind|behaviour|behavior|feelings|emotions|manasu/], ["balance", /maths|math|fraction|addition|subtraction/]];
+  for (const [m, r] of R) if (r.test(s)) return m;
+  return style === "compare" ? "compare" : style === "parts" ? "parts" : style === "timeline" ? "timeline" : style === "flow" ? "pipeline" : "flow";
 }
 function structureVisual(raw, styleHint, topic) {
   const lines = String(raw || "").split(/\n+/).map(l => l.trim()).filter(Boolean);
@@ -2731,24 +2746,25 @@ function structureVisual(raw, styleHint, topic) {
   const cards = [];
   for (const l of lines) {
     const tm = l.match(/^TITLE\s*:\s*(.+)/i); if (tm) { title = simpleLine(tm[1], 6); continue; }
-    const sm = l.match(/^STYLE\s*:\s*(steps|compare|timeline|flow|diagram)/i); if (sm) { style = sm[1].toLowerCase(); continue; }
+    const sm = l.match(/^STYLE\s*:\s*(steps|compare|timeline|flow|diagram|parts)/i); if (sm) { style = sm[1].toLowerCase() === "diagram" ? "parts" : sm[1].toLowerCase(); continue; }
     const fm = l.match(/^FLOW\s*:\s*(.+)/i); if (fm) { flow = fm[1].split(/\s*(?:->|→|>)\s*/).map(x => simpleLine(x, 3)).filter(Boolean).slice(0, 5); continue; }
     const nm = l.match(/^\d+[.)]\s*(.+)/) || l.match(/^[-*]\s*(.+)/);
     const body = nm ? nm[1] : l;
     const parts = body.split(/\s*[:\-–]\s*/);
     const head = parts.length > 1 ? simpleLine(parts[0], 4) : "";
     const line = simpleLine(parts.length > 1 ? parts.slice(1).join(" ") : body, 9);
-    if (line) cards.push({ head, line });
+    if (line) cards.push({ head, line, vis: visKind(head, line, cards.length) });
     if (cards.length >= 6) break;
   }
   if (!cards.length) {
     const sents = String(raw || "").split(/(?<=[.!?])\s+/).map(x => simpleLine(x, 9)).filter(x => x.split(" ").length >= 3);
-    for (const snt of sents.slice(0, 5)) cards.push({ head: "", line: snt });
+    for (const snt of sents.slice(0, 5)) cards.push({ head: "", line: snt, vis: visKind("", snt, cards.length) });
   }
   if (cards.length < 2) return null;
   if (!title) title = simpleLine(topic, 6) || "Simple ga chudu";
   if (style === "flow" && flow.length < 2) flow = cards.map(c => simpleLine(c.head || c.line, 3)).slice(0, 5);
-  return { v: 1, style, title, flow, cards: cards.slice(0, 6) };
+  const model = classifyModel(topic, style, cards.map(c => c.head + " " + c.line).join(" "));
+  return { v: 2, board: true, style, model, title, flow, cards: cards.slice(0, 6) };
 }
 function visualText(v, lang) {
   const head = lang === "en" ? `${v.title} — simple ga:` : `${v.title} — simple ga chudu:`;
@@ -2756,7 +2772,7 @@ function visualText(v, lang) {
   return head + flowLine + "\n" + v.cards.map((c, i) => `${i + 1}. ${c.head ? c.head + ": " : ""}${c.line}`).join("\n");
 }
 async function visualReply(env, u, text, styleHint, lang) {
-  const sys = "You explain things so a small child understands. Output ONLY this format, nothing else:\nTITLE: <2-5 simple words>\nSTYLE: steps|compare|timeline|flow\nFLOW: <only for flow style: A -> B -> C, each 1-3 words>\n1. <Head 1-3 words>: <one simple line, max 9 words>\n2. ...\nUse 3-5 numbered lines. Very simple everyday words. One idea per line. " + (lang === "en" ? "Write in simple English." : "Write in Romanized Telugu (Telugu in Latin letters), very simple words.");
+  const sys = "You explain things so a small child understands. Output ONLY this format, nothing else:\nTITLE: <2-5 simple words>\nSTYLE: steps|compare|timeline|flow|parts\nFLOW: <only for flow style: A -> B -> C, each 1-3 words>\n1. <Head 1-3 words>: <one simple line, max 9 words>\n2. ...\nUse 3-5 numbered lines. Very simple everyday words. One idea per line. Each Head must name the object to draw (Sun, Leaf, Water, Cloud, Cat, Dog...). " + (lang === "en" ? "Write in simple English." : "Write in Romanized Telugu (Telugu in Latin letters), very simple words.");
   const raw = await userBrain(env, u, [{ role: "system", content: sys }, { role: "user", content: String(text).slice(0, 500) }], lang).catch(() => "");
   const v = structureVisual(raw, styleHint, text);
   if (!v) return null;

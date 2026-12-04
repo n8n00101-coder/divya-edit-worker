@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v134";
+const APP_V = "julie-v135";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -872,39 +872,156 @@ function feedSetupOnce(sig, text) {
   return true;
 }
 
-/* v134: visual pipeline renderer — education/process answers as
-   in-chat visuals: step pipeline, flow chips, comparison columns,
-   timeline. Big simple words, one idea per card. */
-function renderVisual(v) {
-  const wrap = document.createElement("div"); wrap.className = "vis"; wrap.dataset.style = v.style || "steps";
-  const ti = document.createElement("div"); ti.className = "vis-title"; ti.textContent = v.title || ""; wrap.appendChild(ti);
-  if (v.flow && v.flow.length > 1) {
-    const fl = document.createElement("div"); fl.className = "vis-flow";
-    v.flow.forEach((f, i) => { if (i) { const a = document.createElement("span"); a.className = "vis-arrow"; a.textContent = "→"; fl.appendChild(a); } const c = document.createElement("span"); c.className = "vis-chip"; c.textContent = f; fl.appendChild(c); });
-    wrap.appendChild(fl);
+/* v135: BOARD visuals (Ajju 2026-12-04: "chat screen ne board laga
+   cheskoni, motham real represent cheyali — not only words, not
+   only numbers"). Explain/process/compare answers render a board
+   in the chat: real drawn SVG objects build up step by step with
+   arrows; words shrink to short labels under the drawings. */
+function visObject(kind, size) {
+  const z = size || 76;
+  const O = {
+    sun: '<circle cx="50" cy="50" r="20" fill="#F6B73C"/><g stroke="#F6B73C" stroke-width="5" stroke-linecap="round"><line x1="50" y1="8" x2="50" y2="20"/><line x1="50" y1="80" x2="50" y2="92"/><line x1="8" y1="50" x2="20" y2="50"/><line x1="80" y1="50" x2="92" y2="50"/><line x1="20" y1="20" x2="29" y2="29"/><line x1="71" y1="71" x2="80" y2="80"/><line x1="80" y1="20" x2="71" y2="29"/><line x1="29" y1="71" x2="20" y2="80"/></g>',
+    leaf: '<path d="M78 18 C40 22 22 44 24 78 C58 76 78 56 78 18Z" fill="#3FA34D"/><path d="M28 74 C42 54 58 38 74 24" stroke="#1E6B2E" stroke-width="4" fill="none" stroke-linecap="round"/>',
+    plant: '<path d="M50 92 L50 48" stroke="#2E7D32" stroke-width="6" stroke-linecap="round"/><path d="M50 62 C34 62 26 50 26 38 C40 40 48 48 50 62Z" fill="#3FA34D"/><path d="M50 54 C66 54 74 42 74 30 C60 32 52 40 50 54Z" fill="#57B96A"/><path d="M30 92 L70 92" stroke="#8D6E63" stroke-width="6" stroke-linecap="round"/>',
+    water: '<path d="M8 62 C20 50 32 74 44 62 C56 50 68 74 80 62 C86 56 92 58 96 62 L96 88 L8 88Z" fill="#3E9BE0"/><path d="M50 12 C60 26 66 34 66 44 C66 54 59 60 50 60 C41 60 34 54 34 44 C34 34 40 26 50 12Z" fill="#5DB3EC"/>',
+    cloud: '<ellipse cx="38" cy="62" rx="22" ry="15" fill="#B9CBD8"/><ellipse cx="62" cy="54" rx="24" ry="19" fill="#CFE0EA"/><ellipse cx="78" cy="64" rx="16" ry="12" fill="#B9CBD8"/><rect x="20" y="60" width="72" height="14" rx="7" fill="#CFE0EA"/>',
+    rain: '<ellipse cx="50" cy="34" rx="30" ry="18" fill="#B9CBD8"/><g stroke="#3E9BE0" stroke-width="5" stroke-linecap="round"><line x1="30" y1="60" x2="26" y2="74"/><line x1="50" y1="62" x2="46" y2="76"/><line x1="70" y1="60" x2="66" y2="74"/></g><path d="M14 88 C26 80 38 94 50 88 C62 82 74 94 86 88" stroke="#3E9BE0" stroke-width="5" fill="none" stroke-linecap="round"/>',
+    vapour: '<g stroke="#7FB6D9" stroke-width="5" fill="none" stroke-linecap="round"><path d="M32 78 C26 64 38 56 32 42 C28 32 34 26 32 16"/><path d="M54 80 C48 66 60 58 54 44 C50 34 56 28 54 18"/><path d="M74 78 C68 64 80 56 74 42"/></g><path d="M14 90 C26 82 38 96 50 90 C62 84 74 96 86 90" stroke="#3E9BE0" stroke-width="5" fill="none" stroke-linecap="round"/>',
+    food: '<path d="M50 34 C58 22 72 20 78 32 C86 48 76 82 62 86 C56 88 52 84 50 84 C48 84 44 88 38 86 C24 82 14 48 22 32 C28 20 42 22 50 34Z" fill="#E0524D"/><path d="M50 32 C50 22 54 14 62 10" stroke="#6D4C41" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M62 12 C72 8 80 12 82 18 C74 24 64 22 62 12Z" fill="#3FA34D"/>',
+    air: '<g fill="none" stroke="#6EC1E4" stroke-width="4"><circle cx="34" cy="66" r="13"/><circle cx="58" cy="48" r="17"/><circle cx="74" cy="72" r="9"/><circle cx="44" cy="26" r="8"/></g><g fill="#BFE6F7"><circle cx="30" cy="62" r="4"/><circle cx="53" cy="43" r="5"/></g>',
+    cat: '<path d="M28 30 L36 12 L48 24Z" fill="#8A8D93"/><path d="M72 30 L64 12 L52 24Z" fill="#8A8D93"/><circle cx="50" cy="52" r="28" fill="#A7ABB3"/><circle cx="40" cy="48" r="4" fill="#22252A"/><circle cx="60" cy="48" r="4" fill="#22252A"/><path d="M46 60 L54 60 L50 66Z" fill="#E88CA0"/><g stroke="#6E7278" stroke-width="3" stroke-linecap="round"><line x1="12" y1="56" x2="28" y2="58"/><line x1="14" y1="66" x2="29" y2="63"/><line x1="88" y1="56" x2="72" y2="58"/><line x1="86" y1="66" x2="71" y2="63"/></g>',
+    dog: '<ellipse cx="24" cy="42" rx="11" ry="22" fill="#8D6E63"/><ellipse cx="76" cy="42" rx="11" ry="22" fill="#8D6E63"/><circle cx="50" cy="48" r="27" fill="#C79A6B"/><ellipse cx="50" cy="64" rx="15" ry="11" fill="#E8CBA8"/><circle cx="40" cy="44" r="4" fill="#22252A"/><circle cx="60" cy="44" r="4" fill="#22252A"/><ellipse cx="50" cy="60" rx="6" ry="4.5" fill="#33373D"/><path d="M50 65 L50 70 M50 70 C44 74 40 72 38 69 M50 70 C56 74 60 72 62 69" stroke="#33373D" stroke-width="3" fill="none" stroke-linecap="round"/>',
+    fire: '<path d="M50 8 C56 26 72 34 72 56 C72 74 62 88 50 88 C38 88 28 74 28 56 C28 44 34 36 40 28 C42 36 46 40 50 42 C48 30 48 18 50 8Z" fill="#F07830"/><path d="M50 44 C56 54 62 58 62 68 C62 78 56 84 50 84 C44 84 38 78 38 68 C38 58 44 52 50 44Z" fill="#F6B73C"/>',
+    earth: '<circle cx="50" cy="50" r="38" fill="#3E9BE0"/><path d="M24 38 C32 28 46 30 44 40 C42 48 30 50 26 46Z" fill="#3FA34D"/><path d="M56 62 C64 54 78 58 76 68 C74 78 60 78 56 70Z" fill="#3FA34D"/><path d="M62 26 C68 22 76 26 74 32 C72 38 62 36 62 26Z" fill="#57B96A"/>',
+    moon: '<path d="M66 12 C44 20 34 38 38 56 C42 74 56 86 74 88 C58 94 38 88 28 70 C18 50 26 26 46 16 C52 13 60 11 66 12Z" fill="#F2C94C"/>',
+    star: '<path d="M50 8 L62 38 L94 40 L68 60 L78 92 L50 72 L22 92 L32 60 L6 40 L38 38Z" fill="#F6B73C"/>',
+    heart: '<path d="M50 86 C20 62 12 44 20 30 C27 18 44 18 50 30 C56 18 73 18 80 30 C88 44 80 62 50 86Z" fill="#E0524D"/>',
+    brain: '<path d="M34 78 C20 74 14 60 20 50 C12 40 18 24 30 22 C34 12 48 8 56 16 C66 8 80 16 80 28 C90 34 90 50 82 56 C86 68 78 80 66 80 L40 80Z" fill="#F2A7BB"/><path d="M50 18 L50 78 M34 34 C40 30 46 34 44 42 M64 32 C58 28 52 34 56 42" stroke="#D97B93" stroke-width="4" fill="none" stroke-linecap="round"/>',
+    book: '<path d="M22 16 L46 22 L46 84 L22 78Z" fill="#4A7FD4"/><path d="M78 16 L54 22 L54 84 L78 78Z" fill="#6FA3E8"/><path d="M50 22 L50 84" stroke="#2F5AA6" stroke-width="4"/>',
+    clock: '<circle cx="50" cy="50" r="38" fill="#F4F6F8" stroke="#39424E" stroke-width="5"/><path d="M50 50 L50 28 M50 50 L66 58" stroke="#39424E" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="50" r="4" fill="#39424E"/>',
+    flower: '<g fill="#E88CA0"><circle cx="50" cy="26" r="13"/><circle cx="28" cy="44" r="13"/><circle cx="72" cy="44" r="13"/><circle cx="38" cy="66" r="13"/><circle cx="62" cy="66" r="13"/></g><circle cx="50" cy="48" r="11" fill="#F6B73C"/><path d="M50 74 L50 94" stroke="#2E7D32" stroke-width="5" stroke-linecap="round"/>',
+    stem: '<path d="M50 94 L50 20" stroke="#2E7D32" stroke-width="8" stroke-linecap="round"/><path d="M50 44 C38 44 32 36 32 28 C42 30 48 36 50 44Z" fill="#3FA34D"/><path d="M50 34 C62 34 68 26 68 18 C58 20 52 26 50 34Z" fill="#57B96A"/>',
+    root: '<path d="M50 8 L50 34" stroke="#2E7D32" stroke-width="7" stroke-linecap="round"/><g stroke="#8D6E63" stroke-width="5" fill="none" stroke-linecap="round"><path d="M50 34 C50 52 44 64 34 76"/><path d="M50 34 C50 56 50 70 50 86"/><path d="M50 34 C50 52 56 64 66 76"/><path d="M42 58 C36 62 30 62 24 58 M58 58 C64 62 70 62 76 58"/></g>',
+    seed: '<ellipse cx="50" cy="62" rx="16" ry="22" fill="#8D6E63"/><path d="M50 44 C50 34 56 28 64 26" stroke="#3FA34D" stroke-width="5" fill="none" stroke-linecap="round"/>',
+    sprout: '<path d="M50 90 L50 56" stroke="#2E7D32" stroke-width="6" stroke-linecap="round"/><path d="M50 58 C36 58 28 48 28 36 C42 38 50 46 50 58Z" fill="#3FA34D"/><path d="M50 52 C64 52 72 42 72 30 C58 32 50 40 50 52Z" fill="#57B96A"/>',
+    circle: '<circle cx="50" cy="50" r="34" fill="#6FA3E8"/>',
+    box: '<rect x="18" y="18" width="64" height="64" rx="12" fill="#57B96A"/>',
+    triangle: '<path d="M50 14 L88 84 L12 84Z" fill="#F07830"/>'
+  };
+  return `<svg class="b-obj" viewBox="0 0 100 100" width="${z}" height="${z}" aria-hidden="true">${O[kind] || O.circle}</svg>`;
+}
+function boardArrow(i) { return `<svg class="b-arrow" style="--i:${i}" viewBox="0 0 40 20" aria-hidden="true"><path d="M2 10 L30 10 M22 3 L32 10 L22 17" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`; }
+/* v135 Visual Explanation Engine: topic-type visual models drawn
+   live with SVG code — iceberg, triangle, loop, neural, balance,
+   graph, geometric, tree, pipeline, flowchart, architecture,
+   dataflow, swimlane, statemachine, dependency, sankey, network,
+   exploded, crosssection, isometric, simulation, storyboard,
+   layered, metaphor, abstract, interactive, editorial. */
+function mEsc(x) { return String(x || "").replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+function mLabel(x, y, t, size, anchor) { return `<text x="${x}" y="${y}" font-size="${size || 13}" font-weight="700" text-anchor="${anchor || "middle"}" fill="currentColor">${mEsc(t)}</text>`; }
+function mObj(kind, x, y, z) { return `<g transform="translate(${x - z / 2} ${y - z / 2}) scale(${z / 100})">${visObject(kind, 100).replace(/<svg[^>]*>|<\/svg>/g, "")}</g>`; }
+function mScene(model, cards) {
+  const H = i => (cards[i] && cards[i].head) || "";
+  const V = i => (cards[i] && cards[i].vis) || "circle";
+  const A = 'class="m-flowdash" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"';
+  switch (model) {
+    case "iceberg": return `<rect x="0" y="86" width="320" height="154" fill="#3E9BE0" opacity=".28"/><path d="M0 86 C40 78 80 94 120 86 C160 78 200 94 240 86 C280 78 300 90 320 86" stroke="#3E9BE0" stroke-width="4" fill="none"/><g class="m-bob"><path d="M128 84 L160 34 L196 84 L188 150 L160 196 L132 150Z" fill="#DCEEF7" stroke="#7FB6D9" stroke-width="3"/><path d="M128 84 L196 84" stroke="#7FB6D9" stroke-width="3"/></g>${mLabel(162, 26, H(0) || "Visible", 14)}${mLabel(162, 222, H(1) || "Hidden", 14)}`;
+    case "triangle": return `<path d="M160 18 L282 218 L38 218Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M160 18 L201 84 L119 84Z" fill="#F6B73C"/><path d="M119 84 L201 84 L242 151 L78 151Z" fill="#57B96A"/><path d="M78 151 L242 151 L282 218 L38 218Z" fill="#6FA3E8"/>${mLabel(160, 74, H(0), 13)}${mLabel(160, 126, H(1), 13)}${mLabel(160, 192, H(2), 13)}`;
+    case "loop": return `<g class="m-spin"><circle cx="160" cy="118" r="78" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="10 8" opacity=".55"/></g>${[0,1,2,3].map(i => { const a = -Math.PI/2 + i*Math.PI/2, x = 160 + 78*Math.cos(a), y = 118 + 78*Math.sin(a); return mObj(V(i), x, y, 52) + mLabel(x, y + 42, H(i), 12); }).join("")}<path d="M226 54 L242 46 L240 64" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    case "neural": { const L = [[70,60],[70,120],[70,180],[160,90],[160,150],[250,120]]; const E = [[0,3],[0,4],[1,3],[1,4],[2,3],[2,4],[3,5],[4,5]]; return E.map(e => `<line x1="${L[e[0]][0]}" y1="${L[e[0]][1]}" x2="${L[e[1]][0]}" y2="${L[e[1]][1]}" stroke="currentColor" stroke-width="2" opacity=".5"/>`).join("") + L.map((p,i) => `<circle class="m-pulse" style="animation-delay:${i*.25}s" cx="${p[0]}" cy="${p[1]}" r="15" fill="#F2A7BB" stroke="#D97B93" stroke-width="3"/>`).join("") + mLabel(70, 222, H(0), 12) + mLabel(250, 222, H(1), 12); }
+    case "balance": return `<g class="m-beam"><line x1="60" y1="70" x2="260" y2="70" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M60 70 L38 108 L82 108Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M260 70 L238 108 L282 108Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M30 108 L90 108 L82 124 L38 124Z" fill="#F6B73C"/><path d="M230 108 L290 108 L282 124 L238 124Z" fill="#57B96A"/></g><path d="M160 66 L138 150 L182 150Z" fill="#39424E"/><rect x="118" y="150" width="84" height="10" rx="5" fill="#39424E"/>${mObj(V(0), 60, 92, 36)}${mObj(V(1), 260, 92, 36)}${mLabel(60, 186, H(0), 13)}${mLabel(260, 186, H(1), 13)}${mLabel(160, 214, H(2) || "Equal", 14)}`;
+    case "graph": return `<line x1="44" y1="20" x2="44" y2="200" stroke="currentColor" stroke-width="3"/><line x1="44" y1="200" x2="300" y2="200" stroke="currentColor" stroke-width="3"/><path class="m-draw" d="M52 180 L120 140 L180 150 L248 70 L292 44" stroke="#E0524D" stroke-width="5" fill="none" stroke-linecap="round"/><g fill="#6FA3E8"><rect class="m-grow" x="70" y="150" width="26" height="50"/><rect class="m-grow" style="animation-delay:.3s" x="130" y="120" width="26" height="80"/><rect class="m-grow" style="animation-delay:.6s" x="190" y="86" width="26" height="114"/><rect class="m-grow" style="animation-delay:.9s" x="250" y="52" width="26" height="148"/></g>${mLabel(170, 228, H(0), 13)}`;
+    case "geometric": return `<path class="m-draw" d="M60 190 L160 40 L260 190Z" stroke="#6FA3E8" stroke-width="5" fill="#6FA3E8" fill-opacity=".18"/><path d="M160 40 A60 60 0 0 1 196 92" stroke="#E0524D" stroke-width="4" fill="none"/><circle cx="160" cy="150" r="34" fill="none" stroke="#57B96A" stroke-width="4"/>${mLabel(160, 108, H(0), 13)}${mLabel(160, 222, H(1), 13)}`;
+    case "tree": return `<line x1="160" y1="30" x2="160" y2="70" stroke="currentColor" stroke-width="3"/><path class="m-draw" d="M160 70 L84 120 M160 70 L236 120 M84 120 L52 172 M84 120 L118 172 M236 120 L204 172 M236 120 L270 172" stroke="currentColor" stroke-width="3" fill="none"/>${[[160,30],[84,120],[236,120],[52,176],[118,176],[204,176],[270,176]].map((p,i) => `<circle class="m-pulse" style="animation-delay:${i*.2}s" cx="${p[0]}" cy="${p[1]}" r="13" fill="#57B96A"/>`).join("")}${mLabel(160, 224, H(0), 13)}`;
+    case "pipeline": return `<rect x="14" y="84" width="76" height="64" rx="12" fill="#6FA3E8"/><rect x="122" y="76" width="76" height="80" rx="12" fill="#F6B73C"/><rect x="230" y="84" width="76" height="64" rx="12" fill="#57B96A"/><path d="M90 116 L122 116 M198 116 L230 116" stroke="currentColor" stroke-width="4"/><circle r="6" fill="#E0524D"><animateMotion dur="2.4s" repeatCount="indefinite" path="M24 116 L296 116"/></circle><g class="m-spin"><circle cx="160" cy="116" r="17" fill="none" stroke="#39424E" stroke-width="5" stroke-dasharray="8 6"/></g>${mLabel(52, 168, H(0) || "Input", 12)}${mLabel(160, 176, H(1) || "Process", 12)}${mLabel(268, 168, H(2) || "Output", 12)}${mObj(V(0), 52, 116, 40)}${mObj(V(2), 268, 116, 40)}`;
+    case "flowchart": return `<rect x="110" y="14" width="100" height="40" rx="20" fill="#6FA3E8"/><path d="M160 54 L160 76" ${A}/><path d="M160 76 L212 108 L160 140 L108 108Z" fill="#F6B73C"/><path d="M108 108 L52 108 L52 150 M212 108 L268 108 L268 150" ${A}/><rect x="12" y="150" width="80" height="40" rx="10" fill="#57B96A"/><rect x="228" y="150" width="80" height="40" rx="10" fill="#E0524D"/>${mLabel(160, 39, H(0) || "Start", 12)}${mLabel(160, 112, "?", 16)}${mLabel(52, 174, H(1) || "Yes", 12)}${mLabel(268, 174, H(2) || "No", 12)}`;
+    case "architecture": return [0,1,2].map(i => `<rect class="m-grow" style="animation-delay:${i*.3}s" x="${40+i*14}" y="${170-i*54}" width="${240-i*28}" height="44" rx="10" fill="${["#6FA3E8","#57B96A","#F6B73C"][i]}"/>` + mLabel(160, 198-i*54, H(i), 13)).join("");
+    case "dataflow": return `<circle cx="64" cy="116" r="34" fill="#6FA3E8"/><circle cx="256" cy="116" r="34" fill="#57B96A"/><rect x="126" y="88" width="68" height="56" rx="10" fill="#F6B73C"/><path d="M98 116 L126 116 M194 116 L222 116" stroke="currentColor" stroke-width="4"/><circle r="6" fill="#E0524D"><animateMotion dur="2s" repeatCount="indefinite" path="M64 116 L256 116"/></circle>${mLabel(64, 170, H(0), 12)}${mLabel(160, 170, H(1), 12)}${mLabel(256, 170, H(2), 12)}`;
+    case "swimlane": return [0,1,2].map(i => `<rect x="10" y="${26+i*66}" width="300" height="52" rx="10" fill="${["#6FA3E8","#57B96A","#F6B73C"][i]}" opacity=".3"/>` + mLabel(52, 58+i*66, H(i), 12, "middle") + `<circle r="8" fill="#E0524D"><animateMotion dur="${2+i*.7}s" repeatCount="indefinite" path="M96 ${52+i*66} L296 ${52+i*66}"/></circle>`).join("");
+    case "statemachine": return `<circle class="m-pulse" cx="70" cy="116" r="34" fill="#6FA3E8"/><circle class="m-pulse" style="animation-delay:.8s" cx="250" cy="116" r="34" fill="#57B96A"/><path d="M104 100 C150 66 180 66 216 100" ${A}/><path d="M216 132 C180 166 150 166 104 132" ${A}/>${mLabel(70, 121, H(0) || "State 1", 12)}${mLabel(250, 121, H(1) || "State 2", 12)}`;
+    case "dependency": return `<circle cx="160" cy="44" r="24" fill="#F6B73C"/>${[60,160,260].map((x,i) => `<line x1="160" y1="68" x2="${x}" y2="150" stroke="currentColor" stroke-width="3"/><circle class="m-pulse" style="animation-delay:${i*.3}s" cx="${x}" cy="172" r="22" fill="#6FA3E8"/>` + mLabel(x, 216, H(i), 11)).join("")}${mLabel(160, 49, H(0), 11)}`;
+    case "sankey": return `<rect x="20" y="70" width="26" height="100" fill="#6FA3E8"/><path class="m-flowdash" d="M46 84 C140 70 200 60 274 52 L274 78 C200 88 140 100 46 108Z" fill="#57B96A" opacity=".75"/><path class="m-flowdash" d="M46 118 C140 122 200 132 274 138 L274 158 C200 150 140 142 46 140Z" fill="#F6B73C" opacity=".8"/><rect x="274" y="44" width="26" height="42" fill="#57B96A"/><rect x="274" y="132" width="26" height="34" fill="#F6B73C"/>${mLabel(33, 196, H(0), 11)}${mLabel(287, 196, H(1), 11)}`;
+    case "network": { const P = [[160,116],[60,50],[260,50],[60,186],[260,186],[160,30]]; return P.slice(1).map(p => `<line x1="160" y1="116" x2="${p[0]}" y2="${p[1]}" stroke="currentColor" stroke-width="2" opacity=".55"/>`).join("") + P.map((p,i) => `<circle class="m-pulse" style="animation-delay:${i*.2}s" cx="${p[0]}" cy="${p[1]}" r="${i?15:21}" fill="${i?"#6FA3E8":"#F6B73C"}"/>`).join("") + mLabel(160, 228, H(0), 13); }
+    case "exploded": return [0,1,2].map(i => `<g class="m-sep" style="animation-delay:${i*.25}s"><rect x="${50+i*10}" y="${150-i*52}" width="${220-i*20}" height="34" rx="8" fill="${["#6FA3E8","#57B96A","#F6B73C"][i]}"/></g>` + mLabel(160, 172-i*52, H(i), 12)).join("");
+    case "crosssection": return `<path d="M30 210 A130 130 0 0 1 290 210Z" fill="#8D6E63"/><path d="M58 210 A102 102 0 0 1 262 210Z" fill="#E07830"/><path d="M88 210 A72 72 0 0 1 232 210Z" fill="#F6B73C"/><circle cx="160" cy="196" r="22" fill="#E0524D"/>${mLabel(160, 92, H(0), 12)}${mLabel(160, 140, H(1), 12)}${mLabel(160, 200, H(2), 11)}`;
+    case "isometric": { const cube = (x,y,c) => `<path d="M${x} ${y} L${x+34} ${y-18} L${x+68} ${y} L${x+34} ${y+18}Z" fill="${c}"/><path d="M${x} ${y} L${x+34} ${y+18} L${x+34} ${y+54} L${x} ${y+36}Z" fill="${c}" opacity=".72"/><path d="M${x+68} ${y} L${x+34} ${y+18} L${x+34} ${y+54} L${x+68} ${y+36}Z" fill="${c}" opacity=".5"/>`; return cube(60,120,"#6FA3E8") + cube(150,120,"#57B96A") + cube(105,62,"#F6B73C") + mLabel(160, 222, H(0), 13); }
+    case "simulation": return `<line x1="20" y1="196" x2="300" y2="196" stroke="currentColor" stroke-width="4"/><path d="M30 190 C90 90 150 190 210 90 C240 40 280 90 296 190" stroke="currentColor" stroke-width="2" stroke-dasharray="6 6" fill="none" opacity=".5"/><circle r="15" fill="#E0524D"><animateMotion dur="2.6s" repeatCount="indefinite" path="M30 182 C90 82 150 182 210 82 C240 32 280 82 296 182"/></circle>${mLabel(160, 228, H(0), 13)}`;
+    case "storyboard": return [0,1,2].map(i => `<rect x="${12+i*104}" y="52" width="96" height="110" rx="10" fill="none" stroke="currentColor" stroke-width="3"/>` + mObj(V(i), 60+i*104, 102, 62) + mLabel(60+i*104, 184, H(i), 11)).join("") + `<path d="M108 107 L116 107 M212 107 L220 107" stroke="currentColor" stroke-width="4"/>`;
+    case "layered": return [0,1,2].map(i => `<rect class="m-grow" style="animation-delay:${i*.3}s" x="${46+i*18}" y="${150-i*46}" width="228" height="52" rx="10" fill="${["#6FA3E8","#57B96A","#F6B73C"][i]}" opacity=".82"/>` + mLabel(160, 182-i*46, H(i), 12)).join("");
+    case "metaphor": return `<g class="m-spin"><circle cx="160" cy="116" r="76" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 8" opacity=".5"/>${[0,1,2].map(i => { const a = i*2.1, x = 160+76*Math.cos(a), y = 116+76*Math.sin(a); return mObj(V(i+1), x, y, 40); }).join("")}</g>${mObj(V(0), 160, 116, 88)}${mLabel(160, 224, H(0), 13)}`;
+    case "abstract": return `<circle class="m-pulse" cx="100" cy="90" r="42" fill="#6FA3E8"/><path d="M190 150 L250 50 L292 150Z" fill="#F07830"/><rect class="m-grow" x="60" y="160" width="200" height="26" rx="13" fill="#57B96A"/>${mLabel(160, 222, H(0), 13)}`;
+    case "editorial": return [0,1,2].map(i => mObj(V(i), 52, 56+i*56, 44) + `<rect class="m-grow" style="animation-delay:${i*.3}s" x="86" y="${42+i*56}" width="${180-i*42}" height="26" rx="13" fill="${["#E0524D","#F6B73C","#57B96A"][i]}"/>` + mLabel(86, 92+i*56, H(i), 11, "start")).join("");
+    case "interactive": return cards.slice(0,4).map((c,i) => `<g class="m-step${i===0?" on":""}" data-i="${i}">${mObj(c.vis, 48+i*76, 100, 56)}${mLabel(48+i*76, 152, c.head, 11)}</g>`).join("") + `<path d="M84 100 L96 100 M160 100 L172 100 M236 100 L248 100" stroke="currentColor" stroke-width="4"/>${mLabel(160, 200, "Tap cheyu", 13)}`;
+    default: return "";
   }
+}
+function boardChrome(board, title) {
+  const head = document.createElement("div"); head.className = "b-head";
+  const ti = document.createElement("div"); ti.className = "b-title"; ti.textContent = title || ""; head.appendChild(ti);
+  const btns = document.createElement("div"); btns.className = "b-btns";
+  const back = document.createElement("button"); back.type = "button"; back.className = "b-backbtn"; back.textContent = "Back";
+  const fs = document.createElement("button"); fs.type = "button"; fs.className = "b-fsbtn"; fs.textContent = "Full screen";
+  const exit = () => { board.classList.remove("fs"); fs.textContent = "Full screen"; };
+  fs.addEventListener("click", () => { if (board.classList.contains("fs")) exit(); else { board.classList.add("fs"); fs.textContent = "Exit full-screen"; } });
+  back.addEventListener("click", exit);
+  board.addEventListener("keydown", e => { if (e.key === "Escape") exit(); });
+  btns.appendChild(back); btns.appendChild(fs); head.appendChild(btns);
+  board.appendChild(head);
+}
+function renderModelBoard(v) {
+  const wrap = document.createElement("div"); wrap.className = "vis"; wrap.dataset.style = v.model;
+  const board = document.createElement("div"); board.className = "board";
+  boardChrome(board, v.title || "");
+  const sc = document.createElement("div"); sc.className = "b-scene";
+  sc.innerHTML = `<svg class="b-svg" viewBox="0 0 320 240" role="img" aria-label="${mEsc(v.title || "visual")}">${mScene(v.model, v.cards || [])}</svg>`;
+  board.appendChild(sc);
+  const labs = document.createElement("div"); labs.className = "b-partlabels";
+  (v.cards || []).forEach((c, i) => { const r = document.createElement("div"); r.className = "b-part"; r.style.setProperty("--i", i); r.innerHTML = visObject(c.vis || "circle", 34); const t = document.createElement("span"); t.textContent = (c.head ? c.head + " — " : "") + c.line; r.appendChild(t); labs.appendChild(r); });
+  board.appendChild(labs);
+  if (v.model === "interactive") { let cur = 0; board.addEventListener("click", () => { const steps = board.querySelectorAll(".m-step"); if (!steps.length) return; steps[cur % steps.length].classList.remove("on"); cur++; steps[cur % steps.length].classList.add("on"); }); }
+  wrap.appendChild(board);
+  return wrap;
+}
+function renderVisual(v) {
+  if (v.model && !["compare", "parts", "timeline", "flow"].includes(v.model)) return renderModelBoard(v);
+  const wrap = document.createElement("div"); wrap.className = "vis"; wrap.dataset.style = v.style || "steps";
+  const board = document.createElement("div"); board.className = "board";
+  boardChrome(board, v.title || "");
   const cards = v.cards || [];
+  const cell = (c, i, big) => {
+    const d = document.createElement("div"); d.className = "b-cell"; d.style.setProperty("--i", i);
+    d.innerHTML = visObject(c.vis || "circle", big ? 104 : 76);
+    if (c.head) { const h = document.createElement("div"); h.className = "b-label"; h.textContent = c.head; d.appendChild(h); }
+    if (c.line) { const l = document.createElement("div"); l.className = "b-line"; l.textContent = c.line; d.appendChild(l); }
+    return d;
+  };
   if (v.style === "compare" && cards.length >= 2) {
-    const grid = document.createElement("div"); grid.className = "vis-compare";
+    const grid = document.createElement("div"); grid.className = "b-compare";
     const half = Math.ceil(cards.length / 2);
-    [cards.slice(0, half), cards.slice(half)].forEach(col => {
-      const cEl = document.createElement("div"); cEl.className = "vis-col";
-      col.forEach(c => { const card = document.createElement("div"); card.className = "vis-card"; if (c.head) { const hd = document.createElement("div"); hd.className = "vis-head"; hd.textContent = c.head; card.appendChild(hd); } const ln = document.createElement("div"); ln.className = "vis-line"; ln.textContent = c.line; card.appendChild(ln); cEl.appendChild(card); });
+    [cards.slice(0, half), cards.slice(half)].forEach((col, ci) => {
+      const cEl = document.createElement("div"); cEl.className = "b-col"; cEl.style.setProperty("--i", ci);
+      const hero = document.createElement("div"); hero.className = "b-hero"; hero.innerHTML = visObject(col[0].vis || "circle", 96);
+      const hl = document.createElement("div"); hl.className = "b-label b-hero-label"; hl.textContent = col[0].head || ""; hero.appendChild(hl); cEl.appendChild(hero);
+      col.forEach(c => { const r = document.createElement("div"); r.className = "b-trait"; r.innerHTML = visObject(c.vis || "circle", 30); const t = document.createElement("span"); t.textContent = c.line; r.appendChild(t); cEl.appendChild(r); });
       grid.appendChild(cEl);
     });
-    wrap.appendChild(grid);
+    board.appendChild(grid);
+  } else if (v.style === "parts" && cards.length >= 2) {
+    const stage = document.createElement("div"); stage.className = "b-parts";
+    const center = document.createElement("div"); center.className = "b-center"; center.innerHTML = visObject(/plant|mokka|tree|chettu/i.test(v.title || "") ? "plant" : (cards[0].vis || "plant"), 150); stage.appendChild(center);
+    const labs = document.createElement("div"); labs.className = "b-partlabels";
+    cards.forEach((c, i) => { const r = document.createElement("div"); r.className = "b-part"; r.style.setProperty("--i", i); r.innerHTML = visObject(c.vis || "circle", 34); const t = document.createElement("span"); t.textContent = (c.head ? c.head + " — " : "") + c.line; r.appendChild(t); labs.appendChild(r); });
+    stage.appendChild(labs); board.appendChild(stage);
+  } else if (v.style === "timeline") {
+    const tl = document.createElement("div"); tl.className = "b-timeline";
+    cards.forEach((c, i) => { if (i) tl.insertAdjacentHTML("beforeend", boardArrow(i)); tl.appendChild(cell(c, i)); });
+    board.appendChild(tl);
   } else {
-    const pipe = document.createElement("div"); pipe.className = "vis-pipe";
-    cards.forEach((c, i) => {
-      const row = document.createElement("div"); row.className = "vis-step";
-      const num = document.createElement("span"); num.className = "vis-num"; num.textContent = v.style === "timeline" ? "●" : String(i + 1); row.appendChild(num);
-      const card = document.createElement("div"); card.className = "vis-card";
-      if (c.head) { const hd = document.createElement("div"); hd.className = "vis-head"; hd.textContent = c.head; card.appendChild(hd); }
-      const ln = document.createElement("div"); ln.className = "vis-line"; ln.textContent = c.line; card.appendChild(ln);
-      row.appendChild(card); pipe.appendChild(row);
-    });
-    wrap.appendChild(pipe);
+    const flow = document.createElement("div"); flow.className = "b-flow";
+    cards.forEach((c, i) => { if (i) flow.insertAdjacentHTML("beforeend", boardArrow(i)); flow.appendChild(cell(c, i)); });
+    board.appendChild(flow);
   }
+  wrap.appendChild(board);
   return wrap;
 }
 function bubble(role, text, extra = {}) {

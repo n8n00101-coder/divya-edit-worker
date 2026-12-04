@@ -29,6 +29,7 @@ const BRAIN = async msgs => {
   const sys = (msgs.find(m => m.role === "system") || {}).content || "";
   const usr = (msgs.filter(m => m.role === "user").pop() || {}).content || "";
   if (/small child/.test(sys)) {
+    if (/parts/i.test(usr)) return "TITLE: Plant Parts\nSTYLE: parts\n1. Leaf: aaku aaharam thayaru chesthundhi\n2. Stem: kandam mokka ni nilabeduthundhi\n3. Root: verlu neeru theesukuntayi\n4. Flower: puvvu vithanam isthundhi";
     if (/compare|difference/i.test(usr)) return "TITLE: Cat vs Dog\nSTYLE: compare\n1. Cat: small pet, meow sound chesthundi\n2. Cat: okkate aadukuntundhi\n3. Dog: loyal pet, bark chesthundi\n4. Dog: manushulatho aadukuntundhi";
     return "TITLE: Photosynthesis\nSTYLE: flow\nFLOW: Sunlight -> Leaf -> Food -> Oxygen\n1. Sunlight: aaku surya velugu theesukuntundhi\n2. Water: verlu neeru theesukuntayi\n3. Food: aaku aaharam thayaru chesthundhi\n4. Oxygen: mokka gaali vaduluthundhi";
   }
@@ -79,11 +80,14 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("visual style flow + chips", d.visual && d.visual.style === "flow" && (d.visual.flow || []).length >= 3);
   T("cards child-simple (<=9 words)", d.visual && d.visual.cards.every(c => c.line.split(" ").length <= 9));
   T("reply text numbered twin", /1\./.test(d.reply || "") && /2\./.test(d.reply || ""));
+  T("board payload v2", d.visual && d.visual.v === 2 && d.visual.board === true);
+  T("board vis kinds drawn objects", d.visual && d.visual.cards.every(c => typeof c.vis === "string" && c.vis.length > 2) && d.visual.cards.some(c => c.vis === "sun") && d.visual.cards.some(c => c.vis === "air"), JSON.stringify(d.visual && d.visual.cards));
 }
 { // 2) compare style
   const w = makeWorld();
   const d = await appChat(w, "cat ki dog ki difference explain cheyu");
   T("compare style chosen", d.visual && d.visual.style === "compare", JSON.stringify(d.visual || {}).slice(0, 160));
+  T("compare board cat/dog visuals", d.visual && d.visual.cards.some(c => c.vis === "cat") && d.visual.cards.some(c => c.vis === "dog"));
 }
 { // 3) parity: normal chat not hijacked
   const w = makeWorld();
@@ -120,6 +124,16 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   const w = makeWorld();
   const out = await sendWA(w, "photosynthesis explain cheyu");
   T("WA visual numbered text", out.some(o => /1\./.test(o.text || "") && /Sunlight|aaku/i.test(o.text || "")), JSON.stringify(out).slice(0, 200));
+}
+{ // 8) parts board (labelled diagram style)
+  const w = makeWorld();
+  const d = await appChat(w, "plant parts explain cheyu");
+  T("parts style chosen", d.visual && d.visual.style === "parts", JSON.stringify(d.visual || {}).slice(0, 160));
+  T("parts board visuals", d.visual && d.visual.board === true && d.visual.cards.some(c => c.vis === "leaf"));
+}
+{ // 9) Visual Explanation Engine model selection
+  const cases = [["mind iceberg psychology explain cheyu", "iceberg"], ["maths balance equation explain cheyu", "balance"], ["pipeline input process output explain cheyu", "pipeline"], ["habit loop explain cheyu", "loop"]];
+  for (const [q, m] of cases) { const w = makeWorld(); const d = await appChat(w, q); T("model " + m, d.visual && d.visual.model === m, JSON.stringify(d.visual || {}).slice(0, 140)); }
 }
 console.log(`\nvisualtest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
