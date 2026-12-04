@@ -416,16 +416,15 @@ def _synth_audio(voice_wav, beats, dur, tmp):
         if lufs is None or tp is None:
             break
         gain = -14.1 - lufs
-        gain = min(gain, -1.6 - tp)
         if abs(gain) < 0.4 and tp <= -1.2:
             break
         tmp_out = os.path.join(tmp, "mix_trim.wav")
-        # Limit peaks first so loudness gain is not capped by a
-        # hot true peak (pilot 47319923913: TP -0.9 held LUFS at
-        # -16.3 despite the trim).
+        # Gain first, then limit: capping gain by the pre-limit
+        # true peak starved the trim at -15.7 LUFS (pilot
+        # 47323882606). The limiter holds TP after the gain.
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i",
                         out, "-af",
-                        f"alimiter=limit=0.7,volume={gain:.2f}dB",
+                        f"volume={gain:.2f}dB,alimiter=limit=0.75",
                         "-c:a", "pcm_s16le", tmp_out],
                        check=True, timeout=300)
         os.replace(tmp_out, out)
