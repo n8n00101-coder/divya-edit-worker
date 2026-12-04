@@ -4192,17 +4192,17 @@ def _det_render(p, wd, starts, total, brief):
     scene_kinds = {}
     for b in bp["beats"]:
         si = int(b.get("sentence") or 0)
-        first_kind.setdefault(si, str(b.get("kind") or "icon"))
-        scene_kinds.setdefault(si, []).append(str(b.get("kind") or "icon"))
+        first_kind.setdefault(si, str(b.get("kind") or "network"))
+        scene_kinds.setdefault(si, []).append(str(b.get("kind") or "network"))
     _prev_kind = ""
+    _used_scene_kinds = {}
     for i, s in enumerate(p.get("scenes") or []):
-        kinds = scene_kinds.get(i) or [first_kind.get(i, "icon")]
-        kind = kinds[0]
-        if kind == _prev_kind:
-            for alt in kinds:
-                if alt != _prev_kind:
-                    kind = alt
-                    break
+        kinds = scene_kinds.get(i) or [first_kind.get(i, "network")]
+        # Least-used kind among this scene's beats, so scene
+        # graphic types spread across the film (TASTE-VARIETY:
+        # no kind fills >25% of beats; pilot 47306802424).
+        kind = min(kinds, key=lambda k: _used_scene_kinds.get(k, 0))
+        _used_scene_kinds[kind] = _used_scene_kinds.get(kind, 0) + 1
         _prev_kind = kind
         s["visual"] = kind
         s["graphic_type"] = kind

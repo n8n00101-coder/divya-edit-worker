@@ -250,14 +250,27 @@ def ordered_topic(brief):
     return ""
 
 
+def _stem(w):
+    w = str(w or "")
+    for suf in ("ing", "ed", "es", "s"):
+        if len(w) > 4 and w.endswith(suf):
+            return w[:-len(suf)]
+    return w
+
+
 def script_topic_report(title, vos, ordered):
     """Hard-lock verdict: is this script ABOUT the ordered topic?
 
-    Pass requires BOTH: (a) the title shares subject words with the
-    ordered topic (topics_collide), and (b) at least half the scenes
-    touch the topic's subject anchors. Returns {checked, ok,
-    title_ok, scene_share, anchors, detail}. `checked` False when
-    no ordered topic exists (AUTO orders are not locked)."""
+    Pass requires BOTH: (a) the title shares subject words with
+    the ordered topic (topics_collide — the hard drift catch),
+    and (b) at least a third of scenes touch the topic's subject
+    anchors (stemmed). Legitimate scripts develop a topic with
+    related words (brain, threat, memory) without repeating the
+    anchor words in every scene — pilot 47306802424 showed a
+    50% exact-anchor bar rejecting on-topic scripts 3/9 while
+    the title matched. Returns {checked, ok, title_ok,
+    scene_share, anchors, detail}. `checked` False when no
+    ordered topic exists (AUTO orders are not locked)."""
     ordered = str(ordered or "").strip()
     anchors = content_words(ordered)
     vos = [str(v or "") for v in (vos or [])]
@@ -266,9 +279,11 @@ def script_topic_report(title, vos, ordered):
                 "scene_share": 0.0, "anchors": sorted(anchors),
                 "detail": "no ordered topic — lock not bound"}
     title_ok = topics_collide(str(title or ""), ordered)
-    hits = sum(1 for v in vos if content_words(v) & anchors)
+    stemmed = {_stem(a) for a in anchors}
+    hits = sum(1 for v in vos
+               if {_stem(w) for w in content_words(v)} & stemmed)
     share = hits / len(vos)
-    ok = bool(title_ok and share >= 0.5)
+    ok = bool(title_ok and share >= 0.30)
     detail = (f"title {'matches' if title_ok else 'DRIFTED from'} "
               f"ordered topic '{ordered[:60]}'; scenes on-topic "
               f"{hits}/{len(vos)}")

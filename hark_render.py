@@ -388,6 +388,34 @@ def _synth_audio(voice_wav, beats, dur, tmp):
         if "Peak:" in line and "dBFS" in line:
             try: tp = float(line.split("Peak:")[1].split()[0])
             except Exception: pass
+    # Best-method 2026-12-04 (pilot 47306802424 R11): AAC encode
+    # shifts true peak up and loudnorm can land off-target on
+    # real voice; trim gain to -14.1 LUFS with TP ceiling -1.6
+    # and re-measure (bounded, deterministic).
+    for _try in range(2):
+        if lufs is None or tp is None:
+            break
+        gain = -14.1 - lufs
+        gain = min(gain, -1.6 - tp)
+        if abs(gain) < 0.4 and tp <= -1.2:
+            break
+        tmp_out = os.path.join(tmp, "mix_trim.wav")
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i",
+                        out, "-af", f"volume={gain:.2f}dB",
+                        "-c:a", "pcm_s16le", tmp_out],
+                       check=True, timeout=300)
+        os.replace(tmp_out, out)
+        r3 = subprocess.run(
+            ["ffmpeg", "-i", out, "-af", "ebur128=peak=true",
+             "-f", "null", "-"], capture_output=True, text=True,
+            timeout=300)
+        for line in r3.stderr.splitlines():
+            if "I:" in line and "LUFS" in line:
+                try: lufs = float(line.split("I:")[1].split()[0])
+                except Exception: pass
+            if "Peak:" in line and "dBFS" in line:
+                try: tp = float(line.split("Peak:")[1].split()[0])
+                except Exception: pass
     return out, {"integrated_lufs": lufs, "true_peak_dbtp": tp}
 
 
