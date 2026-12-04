@@ -471,6 +471,14 @@ async function appTalk(env, u, text, lang, voiceId) {
       const sr = await providerSetupStateReply(env, u.n, sp, lang, text).catch(() => null);
       if (sr) { h.push({ role: "assistant", content: sr }); await remember(env, u.n, h); return { reply: sr, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     }
+    if (/^(sare|allow|ok|okay|start cheyu|setup cheyu|cheyu)$/i.test(String(text || "").trim())) {
+      const obG = await onboardGet(env, u.n).catch(() => null);
+      const klG = await setupKeyList(env, u.n).catch(() => ({ count: 0 }));
+      if ((obG && obG.stage !== "done") || !klG.count) {
+        const line = (typeof waSetupStart === "function") ? await waSetupStart(env, u.n, (u.acct && u.acct.email) || (obG && obG.email) || "").catch(() => null) : null;
+        if (line) { h.push({ role: "assistant", content: line }); await remember(env, u.n, h); return { reply: line, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+      }
+    }
     const sg = setupGuideReply(lang);
     h.push({ role: "assistant", content: sg }); await remember(env, u.n, h);
     return { reply: sg, video_started: false, premium_required: false, brain: u.via || "shared" };
@@ -1713,12 +1721,38 @@ async function openBrowserProfile(env, n) {
 async function storeBrowserProfile(env, n, state) {
   await env.KV.put(`uprofile:${n}`, JSON.stringify({ ct: await sealKey(env, n, "browser", JSON.stringify(state)), at: Date.now() }), { expirationTtl: 86400 * 365 });
 }
+async function openKeySlot(env, n, prov, slot) {
+  try {
+    const rec = JSON.parse((await env.KV.get(`ukey:${n}:${prov}:s${slot}`)) || "null"); if (!rec?.ct) return "";
+    const k = await appKek(env); if (!k) return "";
+    const [iv, ct] = rec.ct.split(".");
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv), additionalData: te8(`${n}:${prov}:s${slot}`) }, k, unb64(ct)));
+  } catch { return ""; }
+}
+async function openKeyPool(env, n, prov) {
+  const out = [];
+  const primary = await openKey(env, n, prov).catch(() => "");
+  if (primary) out.push(primary);
+  for (const slot of [1, 2]) { const k = await openKeySlot(env, n, prov, slot).catch(() => ""); if (k && !out.includes(k)) out.push(k); }
+  return out;
+}
 async function storeKey(env, n, prov, key, res) {
   // v51 (R55): every save records HOW the key got here — source "divya"
   // (Julie added it through the automate setup) or "manual" (the user
   // gave it: Setup form, chat, or the provider key form). The Setup keys
   // list labels each row from this field; records saved before it existed
   // are labelled by origin in setupKeyList().
+  // Key-route pool: a re-provisioned key GROWS the pool instead of
+  // replacing the old key — the previous primary shifts into slot
+  // s1 (s1 into s2, cap 2 slots) so a limited primary can rotate.
+  try {
+    const old = await openKey(env, n, prov).catch(() => "");
+    if (old && old !== key) {
+      const s1 = await openKeySlot(env, n, prov, 1).catch(() => "");
+      if (s1 && s1 !== old) await env.KV.put(`ukey:${n}:${prov}:s2`, JSON.stringify({ ct: await sealKey(env, n, `${prov}:s2`, s1), at: Date.now(), ok: true, source: "divya" }));
+      await env.KV.put(`ukey:${n}:${prov}:s1`, JSON.stringify({ ct: await sealKey(env, n, `${prov}:s1`, old), at: Date.now(), ok: true, source: "divya" }));
+    }
+  } catch {}
   await env.KV.put(`ukey:${n}:${prov}`, JSON.stringify({ ct: await sealKey(env, n, prov, key), at: Date.now(), ok: true, who: res.who || "", tested: Date.now(), source: res.source === "manual" ? "manual" : "divya" }));
 }
 // ---- v48 (R54): the user's OWN model — "Model name" + "API key" only ----
@@ -2428,6 +2462,38 @@ function modelSavedLine(r, lang) {
     ? `Model connected ✓ — ${r.model} is now your Julie brain.${more ? ` Also available on this key: ${more}.` : ""} Your key is saved sealed in your own storage — it is never shown, pooled or shared.`
     : `Model connect ayyindhi ✓ — ${r.model} ipudu nee Julie brain.${more ? ` Ee key meedha inka available: ${more}.` : ""} Nee key nee own storage lone sealed ga save ayyindhi — ekkada kanipinchadhu, evaritho share avvadhu.`;
 }
+// Free chat-model pool beyond the brain trio: providers whose keys the
+// setup chain already seals, now actually consumed by the brain via
+// their OpenAI-compatible endpoints. Model lists are the free-tier
+// chat models each key unlocks; chatModelCount counts only providers
+// whose sealed key record is ok/tested.
+const CHAT_POOL = {
+  cohere: { base: "https://api.cohere.ai/compatibility/v1", models: ["command-r7b-12-2024", "command-r-08-2024"] },
+  together: { base: "https://api.together.xyz/v1", models: ["meta-llama/Llama-3.3-70B-Instruct-Turbo", "Qwen/Qwen3-235B-A22B-Instruct-2507"] },
+  sambanova: { base: "https://api.sambanova.ai/v1", models: ["Meta-Llama-3.3-70B-Instruct", "DeepSeek-V3-0324"] },
+  fireworks: { base: "https://api.fireworks.ai/inference/v1", models: ["accounts/fireworks/models/llama-v3p3-70b-instruct"] },
+  cerebras: { base: "https://api.cerebras.ai/v1", models: ["llama-3.3-70b", "qwen-3-32b"] },
+  nvidia: { base: "https://integrate.api.nvidia.com/v1", models: ["meta/llama-3.3-70b-instruct"] },
+  mistral: { base: "https://api.mistral.ai/v1", models: ["mistral-small-latest", "open-mistral-nemo"] },
+  ai21: { base: "https://api.ai21.com/studio/v1", models: ["jamba-mini"] },
+};
+async function poolChat(env, key, prov, messages) {
+  const cfg = CHAT_POOL[prov]; if (!cfg || !key) return "";
+  for (const model of cfg.models) {
+    const r = await fetch(cfg.base + "/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages, max_tokens: 900, temperature: 0.7 }), signal: AbortSignal.timeout(25000) }).catch(() => null);
+    if (r && r.ok) { const out = (((await r.json().catch(() => ({}))).choices || [])[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim(); if (out) return out; }
+    if (r && r.status === 429) { try { env.__q429 = true; } catch {} }
+    if (r && (r.status === 401 || r.status === 403)) break;
+  }
+  return "";
+}
+async function chatModelCount(env, n) {
+  const per = { groq: 7, openrouter: 6, gemini: 2 };
+  let count = 0; const providers = [];
+  for (const id of Object.keys(per)) { const rec = parseRec(await env.KV.get(`ukey:${n}:${id}`)); if (rec && rec.ok) { count += per[id]; providers.push(id); } }
+  for (const id of Object.keys(CHAT_POOL)) { const rec = parseRec(await env.KV.get(`ukey:${n}:${id}`)); if (rec && rec.ok) { count += CHAT_POOL[id].models.length; providers.push(id); } }
+  return { count, providers, target: 10 };
+}
 async function orChat(env, key, messages) {
   let free = JSON.parse((await env.KV.get("or:free")) || "null");
   if (!free) {
@@ -2499,12 +2565,15 @@ async function chatWithFallback(env, u, messages) {
   // try/catch — a throw in one step (e.g. a storage error inside openKey)
   // falls through to the next provider instead of aborting the chain,
   // exactly like the per-call .catch fallthrough below.
-  try { const gk = await openKey(env, u.n, "groq");
-    if (gk) { const genv = { ...env, GROQ_KEY: gk }; const out = await groq(genv, messages).catch(() => ""); if (genv.__q429 && !u.keyQuota) u.keyQuota = "groq"; if (out && !sorry.test(out)) { u.via = "own-groq"; return out; } } } catch {}
+  try { const gks = await openKeyPool(env, u.n, "groq");
+    if (gks.length) { const genv = { ...env, GROQ_KEY: gks.join(",") }; const out = await groq(genv, messages).catch(() => ""); if (genv.__q429 && !u.keyQuota) u.keyQuota = "groq"; if (out && !sorry.test(out)) { u.via = "own-groq"; return out; } } } catch {}
   try { const ok = await openKey(env, u.n, "openrouter");
     if (ok) { const out = await orChat(env, ok, messages).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "openrouter"; if (out) { u.via = "own-openrouter"; return out; } } } catch {}
   try { const gmk = await openKey(env, u.n, "gemini");
     if (gmk) { const out = await geminiChat(env, gmk, messages).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "gemini"; if (out) { u.via = "own-gemini"; return out; } } } catch {}
+  for (const pid of Object.keys(CHAT_POOL)) {
+    try { const pk = await openKey(env, u.n, pid); if (pk) { const out = await poolChat(env, pk, pid, messages).catch(() => ""); if (out) { u.via = "own-" + pid; return out; } } } catch {}
+  }
   // v88 (F11): INVITER tier — own keys exhausted. A user who joined via a
   // referral code and still has FEWER than 5 own working models borrows
   // the INVITER's keys, in the same order as the own tier (custom model
@@ -2518,8 +2587,8 @@ async function chatWithFallback(env, u, messages) {
       if (inv) {
         try { const crec = JSON.parse((await env.KV.get(`umodel:${inv}`)) || "null");
           if (crec && crec.base && crec.model) { const ck = await openKey(env, inv, "custom"); if (ck) { const out = await customChat(ck, crec, messages).catch(() => ""); if (out) { u.via = "inviter-model"; return out; } } } } catch {}
-        try { const gk = await openKey(env, inv, "groq");
-          if (gk) { const genv = { ...env, GROQ_KEY: gk }; const out = await groq(genv, messages).catch(() => ""); if (genv.__q429 && !u.keyQuota) u.keyQuota = "groq"; if (out && !sorry.test(out)) { u.via = "inviter-groq"; return out; } } } catch {}
+        try { const gks = await openKeyPool(env, inv, "groq");
+          if (gks.length) { const genv = { ...env, GROQ_KEY: gks.join(",") }; const out = await groq(genv, messages).catch(() => ""); if (genv.__q429 && !u.keyQuota) u.keyQuota = "groq"; if (out && !sorry.test(out)) { u.via = "inviter-groq"; return out; } } } catch {}
         try { const ok = await openKey(env, inv, "openrouter");
           if (ok) { const out = await orChat(env, ok, messages).catch(() => ""); if (env.__q429 && !u.keyQuota) u.keyQuota = "openrouter"; if (out) { u.via = "inviter-openrouter"; return out; } } } catch {}
         try { const gmk = await openKey(env, inv, "gemini");
@@ -3889,6 +3958,9 @@ async function acctPublic(req, env, p, body) {
     return appJson(req, { ok: true, url: "https://divya-app.n8n00101.workers.dev/c/" + state });
   }
   if (p === "auth/signup") {
+    // First-account auto-provisioning (Ajju 2026-12-04): signup arms
+    // the onboarding record; the ONE Allow at first entry starts the
+    // whole chain (chat keys + video models + servers).
     const name = String(body.name || "").trim().replace(/\s+/g, " ").slice(0, 60), email = normEmail(body.email), raw = String(body.phone || "").trim();
     const phone = raw ? normPhone(raw) : "";
     if (!name) return appJson(req, { ok: false, field: "name", error: en ? "Enter your name." : "Nee peru ivvu." }, 400);
@@ -3907,7 +3979,8 @@ async function acctPublic(req, env, p, body) {
       if (await env.KV.get(`ph:${phone}`)) { phone_status = "taken"; phone_msg = en ? "This phone is already linked to another account." : "Ee phone inkoka account ki link ayyi undi."; }
       else { const r = await sendPhoneCode(env, a.uid, phone, "verify", en); phone_status = r.status; phone_msg = r.error || ""; }
     }
-    return appJson(req, { ok: true, token, number: "", owner: false, account: { name, email, phone: "", phone_pending: phone }, phone_status, phone_msg });
+    try { await env.KV.put(`onboard:u_${a.uid}`, JSON.stringify({ stage: "allow", email, legs: { chat: "pending", video: "pending", servers: "pending" }, humanSteps: { allow: 0, otp: 0, signin: 0, captcha: 0 }, at: Date.now() })); } catch {}
+    return appJson(req, { ok: true, token, number: "", owner: false, account: { name, email, phone: "", phone_pending: phone }, phone_status, phone_msg, onboarding: { needed: true } });
   }
   if (p === "auth/login") {
     const ident = String(body.id || "").trim(), a = await acctFind(env, ident);
@@ -4364,6 +4437,7 @@ const SETUP_PROVIDERS = {
   // mail works app-wide. Like Pexels: a capability key — never in
   // AUTO_PROVIDERS, never counted by needsSetup, never in CHAIN_ORDER.
   resend: { name: "Resend", site: "resend.com", url: "https://resend.com/signup", flow: "resend" },
+  kaggle: { name: "Kaggle (GPU compute)", site: "kaggle.com", url: "https://www.kaggle.com/account/login", flow: "kaggle" },
 };
 function setupJobId() { return [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, "0")).join(""); }
 function setupPass() { const c = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789!@#"; const r = crypto.getRandomValues(new Uint8Array(16)); const out = [...r].map(b => c[b % c.length]); const D = "23456789", S = "!@#"; const p1 = r[0] % 16, p2 = (p1 + 1 + (r[1] % 15)) % 16; out[p1] = D[r[2] % D.length]; out[p2] = S[r[3] % S.length]; return out.join(""); } // v94 (F7): force one digit + one symbol at two distinct positions — signup checklists (Resend: letters+numbers+symbols) silently rejected symbol-less draws
@@ -4768,6 +4842,33 @@ function setupSteps(chain, cur, fin, keys, lang) {
 // have everything chat needs. Weekly quota is derived from TOK (500K,
 // Monday reset — no KV init needed), but the referral code and the join
 // timestamp must exist in KV so the referral flow works from day one.
+async function onboardGet(env, n) { return parseRec(await env.KV.get(`onboard:${n}`)); }
+async function onboardPut(env, n, ob) { try { await env.KV.put(`onboard:${n}`, JSON.stringify(ob)); } catch {} }
+// Advance first-account onboarding after a setup chain finishes: score
+// the chat/video legs from real records, then dispatch the server leg
+// under the SAME one Allow (standing consent on file — no re-ask).
+async function onboardAdvance(env, n) {
+  const ob = await onboardGet(env, n); if (!ob || ob.stage === "done") return;
+  const cm = await chatModelCount(env, n).catch(() => ({ count: 0 }));
+  ob.legs = ob.legs || {};
+  ob.legs.chat = cm.count >= 10 ? "done" : (cm.count > 0 ? "partial" : "pending");
+  ob.chatModels = cm.count;
+  const kag = await env.KV.get(`ukey:${n}:kaggle`).catch(() => null);
+  ob.legs.video = kag ? "done" : "pending";
+  const servers = await serversList(env, n).catch(() => ({ servers: [] }));
+  ob.servers = servers.servers.length;
+  ob.legs.servers = servers.servers.length >= 2 ? "done" : (servers.servers.length === 1 ? "partial" : "pending");
+  if (ob.legs.chat === "done" && ob.legs.video === "done" && ob.legs.servers === "done") { ob.stage = "done"; await onboardPut(env, n, ob); return; }
+  ob.stage = "running";
+  await onboardPut(env, n, ob);
+  if (ob.legs.servers !== "done") {
+    const consent = parseRec(await env.KV.get(`setupconsent:${n}`));
+    if (consent && /server/.test(String(consent.scope || ""))) {
+      const r = await serversProvision(env, { n, acct: { email: ob.email || consent.email || "", name: "", phone: "" } }, { consent: true, onboard: true }, "te").catch(() => null);
+      if (r && r.ok) { ob.legs.servers = "running"; await onboardPut(env, n, ob); }
+    }
+  }
+}
 async function setupFinalize(env, n, done) {
   const code = await refRegister(env, n);
   try { if (!(await env.KV.get(`joined:${n}`))) await env.KV.put(`joined:${n}`, String(Date.now())); } catch {}
@@ -4786,6 +4887,7 @@ async function setupFinalize(env, n, done) {
       if (!(chain.done || []).length && !(chain.failed || []).length) await autoLogAppend(env, n, { provider: "", action: "no-key", why: "auto-provision finished with no key", result: "failed" });
     }
   } catch {}
+  try { await onboardAdvance(env, n); } catch {}
   return { referralCode: code, weeklyFree: TOK.WEEKLY_FREE, weekEnds: istWeekEnd(), keys, auto };
 }
 // ===== v39 Phase 2: autonomous self-monitoring + self-provisioning =====
@@ -4802,12 +4904,20 @@ async function setupFinalize(env, n, done) {
 // handler (when a cron is configured), and setup/autocheck (manual/test).
 // Never without consent on file; never while a run is already active;
 // a provider that failed auto-provision is not retried for 24h.
-const AUTO_PROVIDERS = ["groq", "openrouter", "gemini"];
+const AUTO_PROVIDERS = ["groq", "openrouter", "gemini", "cohere", "together", "sambanova", "fireworks", "cerebras", "nvidia", "mistral", "ai21"];
 const AUTO_CHECK_MIN_MS = 24 * 60 * 60 * 1000; // v62: was 6h — the opportunistic check + any auto-provision chain it starts are KV-write machinery; daily is plenty and protects the free write budget for real user actions
 const AUTO_FAIL_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const AUTO_LOG_MAX = 20;
 const AUTO_PROBE = {
   groq: "https://api.groq.com/openai/v1/models",
+  cohere: "https://api.cohere.ai/compatibility/v1/models",
+  together: "https://api.together.xyz/v1/models",
+  sambanova: "https://api.sambanova.ai/v1/models",
+  fireworks: "https://api.fireworks.ai/inference/v1/models",
+  cerebras: "https://api.cerebras.ai/v1/models",
+  nvidia: "https://integrate.api.nvidia.com/v1/models",
+  mistral: "https://api.mistral.ai/v1/models",
+  ai21: "https://api.ai21.com/studio/v1/models",
   openrouter: "https://openrouter.ai/api/v1/models",
   gemini: "https://generativelanguage.googleapis.com/v1beta/models",
 };
@@ -4861,10 +4971,13 @@ async function maybeAutoCheck(env, n, email, force) {
   // Returns the verdict. Throttled (6h) unless force (test/manual).
   // Never provisions without consent on file, never during an active run.
   const now = Date.now();
+  const obA = await onboardGet(env, n).catch(() => null);
+  if (obA && obA.stage !== "done" && obA.stage !== "allow") force = true; // first setup in flight: no 24h throttle between legs
   const last = parseInt((await env.KV.get(`setupautolast:${n}`)) || "0", 10) || 0;
   if (!force && now - last < AUTO_CHECK_MIN_MS) return { checked: false, reason: "throttled" };
   await env.KV.put(`setupautolast:${n}`, String(now), { expirationTtl: 86400 * 2 });
   const consent = parseRec(await env.KV.get(`setupconsent:${n}`));
+  if (consent && obA && obA.stage !== "done") { try { await env.KV.put(`setupconsent:${n}`, JSON.stringify(consent), { expirationTtl: 86400 * 30 }); } catch {} } // the one Allow stands until first setup completes
   if (!consent) {
     // A brand-new user who never gave the allow gets no log spam — the
     // login-time setup prompt is the ask. Log only when an EXISTING user
@@ -4884,6 +4997,9 @@ async function maybeAutoCheck(env, n, email, force) {
     return usage.usagePct >= 50 ? `${base} — usage ${usage.usagePct}% of weekly allowance, keys saripovu` : base;
   };
   const candidates = [...usage.missing, ...usage.invalid].filter(id => !failedRecently(id));
+  // Video leg: a missing Kaggle key is provisioned/repaired under the
+  // same Allow while onboarding is incomplete.
+  if (obA && obA.stage !== "done" && !(await env.KV.get(`ukey:${n}:kaggle`).catch(() => null)) && !failedRecently("kaggle")) candidates.push("kaggle");
   const skippedCool = [...usage.missing, ...usage.invalid].filter(id => failedRecently(id));
   if (!candidates.length) {
     // Nothing to provision. Log only what the user should see: a state
@@ -5499,7 +5615,7 @@ function stripJobSecrets(j) {
   // v41: the generated provider-account password (pass) must never
   // travel there either.
   if (!j) return j;
-  const { verifyLink, verifyCode, smsCode, pass, password, ...rest } = j;
+  const { verifyLink, verifyCode, smsCode, pass, password, userInput, fedBad, seed, cfToken, ...rest } = j;
   return rest;
 }
 function stripChainSecrets(c) {
@@ -5593,7 +5709,11 @@ async function serversRegister(env, n, body) {
 }
 async function serversProvision(env, u, body, lang) {
   const en = lang === "en";
-  if (!body || body.consent !== true) return { ok: false, error: en ? "Your one Allow is needed first." : "Mundu nee okka Allow kavali." };
+  // One Allow covers the whole first setup: a standing consent whose
+  // scope includes "server" is honored here — no second Allow popup.
+  const standing = parseRec(await env.KV.get(`setupconsent:${u.n}`));
+  const standingOk = !!(standing && /server/.test(String(standing.scope || "")));
+  if ((!body || body.consent !== true) && !standingOk) return { ok: false, error: en ? "Your one Allow is needed first." : "Mundu nee okka Allow kavali." };
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
   const cur = await serversList(env, u.n);
   if (cur.servers.length >= 3) return { ok: false, error: en ? "Pool full — 4 servers already." : "Pool full — 4 servers already unnayi." };
@@ -5601,7 +5721,7 @@ async function serversProvision(env, u, body, lang) {
   if (prev) { const stalled = await setupWatchdog(env, u.n, prev).catch(() => null); if (!stalled) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true }; }
   const email = String((u.acct && u.acct.email) || "").trim().slice(0, 120);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: en ? "An account email is needed for the server setup." : "Server setup kosam account email kavali." };
-  await env.KV.put(`setupconsent:${u.n}`, JSON.stringify({ at: Date.now(), scope: "server", providers: ["cloudflare"], email }), { expirationTtl: 86400 * 7 });
+  await env.KV.put(`setupconsent:${u.n}`, JSON.stringify({ at: Date.now(), scope: standingOk ? standing.scope : "accounts+keys+captchas+server", providers: ["cloudflare"], email }), { expirationTtl: 86400 * 30 });
   // serverOnly + noAccountCreate: the runner signs in to the user's
   // EXISTING free Cloudflare account (Take Control pause) — it never
   // creates an account for the user.
@@ -5613,7 +5733,8 @@ async function serversProvision(env, u, body, lang) {
   const seed = { user: u.n, acct: u.acct || null, sessTok: u.tok || "", sessVal: u.tok ? (await env.KV.get(`sess:${u.tok}`)) || "" : "", keys: {}, umodel: (await env.KV.get(`umodel:${u.n}`)) || "", umem: (await env.KV.get(`umem:${u.n}`)) || "", h: (await env.KV.get(`h:${u.n}`)) || "", hmem: (await env.KV.get(`hmem:${u.n}`)) || "", instr: (await env.KV.get(`instr:${u.n}`)) || "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "" };
   for (const prov of ["groq", "openrouter", "gemini", "custom"]) { const k = await openKey(env, u.n, prov).catch(() => ""); if (k) seed.keys[prov] = k; }
   if (seed.h && seed.h.length > 500000) seed.h = "";
-  const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email, pass: setupPass(), at: Date.now(), browser: "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && u.acct.phone) || "", startId: null, serverOnly: true, noAccountCreate: true, seed };
+  const storedPassS = await openSetupPass(env, u.n).catch(() => "");
+  const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email, pass: storedPassS || setupPass(), at: Date.now(), browser: "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && (u.acct.phone || u.acct.pphone)) || "", startId: null, serverOnly: true, noAccountCreate: true, seed };
   await env.KV.put(`setupchain:${u.n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
   const next = await setupStartNext(env, u.n);
   if (!next.ok) return next;
@@ -5712,7 +5833,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
     // of a bare "Setup running…". Additive field; older app builds ignore it.
     const action = (cur && cur.state === "paused") ? { kind: cur.pauseReason || "email", url: cur.url || "", label: setupPauseLine(cur.pauseReason || "email", lang), tc: !!cur.tc } : null;
     const autoLog = await autoLogRead(env, u.n);
-    return { ok: true, active: true, consent: !!consent, providers: chain.providers, done: chain.done, current: stripJobSecrets(cur), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, stalled, lastProgress: lastUpd || null, steps, action, gmail, geminiVerify: chain.geminiNeedsVerify || null, autoLog: autoLog.slice(0, 10), browse, agent };
+    return { ok: true, active: true, consent: !!consent, providers: chain.providers, done: chain.done, current: stripJobSecrets(cur), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, stalled, lastProgress: lastUpd || null, steps, action, gmail, geminiVerify: chain.geminiNeedsVerify || null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
   }
   if (p === "setup/start" && req.method === "POST") {
     if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
@@ -5736,7 +5857,9 @@ async function appSetupUser(req, env, u, p, body, lang) {
     // v39: the email rides in the consent record too, so the autonomous
     // auto-provision loop (Phase 2) can re-run the chain later without
     // asking the user again.
-    await env.KV.put(`setupconsent:${u.n}`, JSON.stringify({ at: Date.now(), scope: "accounts+keys+captchas+server", providers: ids, email }), { expirationTtl: 86400 * 7 });
+    const ob0 = await onboardGet(env, u.n).catch(() => null);
+    await env.KV.put(`setupconsent:${u.n}`, JSON.stringify({ at: Date.now(), scope: "accounts+keys+captchas+server", providers: ids, email }), { expirationTtl: 86400 * (ob0 && ob0.stage !== "done" ? 30 : 7) });
+    if (ob0 && ob0.stage !== "done") { ob0.stage = "running"; ob0.email = email; ob0.humanSteps = ob0.humanSteps || { allow: 0, otp: 0, signin: 0, captcha: 0 }; if (!ob0.humanSteps.allow) ob0.humanSteps.allow = 1; await onboardPut(env, u.n, ob0); }
     // v127 (saved-login consume): a sealed setup password from an
     // earlier run is REUSED — the accounts that run created sign in
     // with it. Pre-fix every manual start generated a fresh password
@@ -6044,7 +6167,7 @@ async function setupStartNext(env, n) {
   // v24: record the outcome before deleting the chain — otherwise the app has
   // nothing to show when the setup ends (the mini-box just vanished).
   // v38 merge fix: if NO provider produced a key, the run failed (not done).
-  if (!nextId) { const fin = await setupFinalize(env, n, chain.done); const anyKey = fin.keys && Object.keys(fin.keys).length > 0; await env.KV.put(`setupdone:${n}`, JSON.stringify({ state: anyKey ? "done" : "failed", done: chain.done, failed: chain.failed, at: Date.now(), geminiVerify: chain.geminiNeedsVerify || null, failReason: chain.failReason || null, ...fin }), { expirationTtl: 86400 }); await env.KV.delete(`setupchain:${n}`); return { ok: true, done: true }; }
+  if (!nextId) { const fin = await setupFinalize(env, n, chain.done); const anyKey = fin.keys && Object.keys(fin.keys).length > 0; await env.KV.put(`setupdone:${n}`, JSON.stringify({ state: anyKey ? "done" : "failed", done: chain.done, failed: chain.failed, at: Date.now(), geminiVerify: chain.geminiNeedsVerify || null, failReason: chain.failReason || null, ...fin }), { expirationTtl: 86400 }); await env.KV.delete(`setupchain:${n}`); try { await onboardAdvance(env, n); } catch {} return { ok: true, done: true }; }
   // v70: Pexels is an enhancement key (stock footage), not a brain key —
   // a user who already has one sealed never re-runs the browser flow for
   // it: the step counts as done and the chain moves on. (No other
@@ -6073,6 +6196,9 @@ async function setupStartNext(env, n) {
   // savedLogin flag only tells the app a saved login was used.
   const savedLogin = await openSavedLogin(env, n, nextId).catch(() => null);
   if (savedLogin && savedLogin.pass) { rec.pass = savedLogin.pass; if (savedLogin.email) rec.email = savedLogin.email; rec.savedLogin = true; }
+  // Saved Cloudflare API token rides the server job (runner-only) so a
+  // redeploy can go API-only with zero human steps.
+  if (nextId === "cloudflare") { const ct = await openKey(env, n, "cloudflare").catch(() => ""); if (ct) rec.cfToken = ct; }
   await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
   chain.current = job;
   await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
@@ -6468,7 +6594,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     const status = ["done", "failed", "stopped"].includes(rawStatus) ? rawStatus : (rec.provider === "agent" && rawStatus === "unverified" ? "unverified" : "failed");
     const chain = parseRec(await env.KV.get(`setupchain:${rec.user}`));
     if (body.account_id) { rec.accountId = String(body.account_id).slice(0, 80); }
-    if (rec.provider === "cloudflare" && status === "done" && body.server_url) { rec.serverUrl = String(body.server_url).slice(0, 200); try { await serversRegister(env, rec.user, { base: rec.serverUrl, account_id: body.account_id || "" }); } catch {} } // host failover: a provisioned backup joins the user pool automatically
+    if (rec.provider === "cloudflare" && status === "done" && body.server_url) { rec.serverUrl = String(body.server_url).slice(0, 200); try { await serversRegister(env, rec.user, { base: rec.serverUrl, account_id: body.account_id || "" }); } catch {} try { await onboardAdvance(env, rec.user); } catch {} } // host failover: a provisioned backup joins the user pool automatically; onboarding then queues the next backup under the same Allow
     if (body.error) rec.note = String(body.error).slice(0, 300);
     if (rec.provider === "browse" && body.answer) rec.answer = String(body.answer).slice(0, 2000); // v101: the browse result — stored on the job, reported by appTalk + setup/status
     if (rec.provider === "browse") rec.state = status; // v101: the result post is authoritative for a browse job's terminal state (its progress post says the same; belt and braces)

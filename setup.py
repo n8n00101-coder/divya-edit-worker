@@ -2684,6 +2684,13 @@ def _cf_token_add_perms(page, names):
     return added
 
 
+def _cf_deploy_and_seed(job, token, account_id, missing):
+    """Deploy the user's Worker with an existing token + seed the
+    backup. Shared by the browser token path and the saved-token
+    API-only path. Returns the flow result."""
+    return _cf_deploy_and_seed(job, token, account_id, _cf_missing)
+
+
 def flow_cloudflare(page, job, cfg):
     """Cloudflare (server) flow: create the account (or sign in if it
     already exists) -> create a Workers-deploy API token in the dashboard
@@ -2691,6 +2698,19 @@ def flow_cloudflare(page, job, cfg):
     workers.dev. Every dashboard step names itself in its failure so a
     layout change is diagnosable, never a silent hang."""
     email, password = job["email"], job["pass"]
+    if job.get("noAccountCreate") and job.get("cfToken"):
+        # Saved-token deploy (zero human steps): a sealed Cloudflare
+        # token from an earlier run deploys API-only — no browser, no
+        # sign-in. A token whose account is already in the pool would
+        # only redeploy the same backup, so that case falls through
+        # to the sign-in path for a different account.
+        _tok = str(job.get("cfToken") or "")
+        if _tok and cf_verify_token(_tok):
+            _acct = cf_get_account_id(_tok)
+            _pool = [str(x) for x in (job.get("poolAccountIds") or [])]
+            if _acct and _acct not in _pool:
+                progress("running", "deploy", "Save ayina Cloudflare token tho Worker deploy chesthunna.", "")
+                return _cf_deploy_and_seed(job, _tok, _acct, [])
     if job.get("noAccountCreate"):
         # Host failover (Ajju 2026-12-03): a backup server goes into the
         # user's OWN free Cloudflare account. Julie NEVER creates an
@@ -2705,8 +2725,16 @@ def flow_cloudflare(page, job, cfg):
         _CF_EM = ["input[type='email']", "input[name='email']"]
         _CF_PW = ["input[type='password']", "input[name='password']"]
         if _visible(page, _CF_EM) or "login" in (page.url or ""):
-            if not pause_for_signin(page, cfg, "Cloudflare sign-in — Take Control tho nee account lo sign in cheyu, tarvatha Continue nokku. Migilina anni nene chestha."):
-                return _stopped()
+            # Saved-login consume: sign in with the saved login first;
+            # pause only when it does not work (genuine wall).
+            _signed = False
+            if job.get("savedLogin") or job.get("pass"):
+                _signed = try_login(page, job, cfg)
+                page.wait_for_timeout(1500)
+                _signed = _signed or not (_visible(page, _CF_EM) and _visible(page, _CF_PW))
+            if not _signed:
+                if not pause_for_signin(page, cfg, "Cloudflare sign-in — Take Control tho nee account lo sign in cheyu, tarvatha Continue nokku. Migilina anni nene chestha."):
+                    return _stopped()
         if check_stop():
             return _stopped()
         # Signed in? The API tokens page must load without an auth form.
@@ -3855,6 +3883,42 @@ def flow_kaggle(page, job, cfg):
     runs. Every failure names the exact step.
     """
     name = cfg["name"]
+    if job.get("noAccountCreate"):
+        # Video-key leg (Ajju order 2026-12-04): the Kaggle account is
+        # the USER'S OWN. Julie never creates an account for the user
+        # here — the user signs in themselves (Take Control pause;
+        # OTP/captcha/phone verification are the user's own steps,
+        # never evaded), then Julie creates the API token, the caller
+        # test-calls it and seals it into ukey:<n>:kaggle.
+        progress("running", "signin", "Kaggle sign-in kavali — nee account lone sign in cheyu. Account create cheyyanu.", cfg["url"])
+        if not goto(page, cfg["url"]):
+            return _fail("Kaggle login page load avvaledu — site open avvaledu (step: login page).",
+                         extra={"no_retry": True, "wall": "site-unreachable"})
+        page.wait_for_timeout(2500)
+        dismiss_cookie_banner(page)
+        if check_stop():
+            return _stopped()
+        if not _kaggle_signed_in(page):
+            # Saved-login consume (Muse behavior): a login saved via
+            # the secure card rides this job — sign in with it first;
+            # pause for the user only when no saved login works.
+            if job.get("savedLogin") or job.get("pass"):
+                try_login(page, job, cfg)
+                page.wait_for_timeout(1500)
+            if not _kaggle_signed_in(page):
+                if not pause_for_signin(page, cfg, "Kaggle sign-in — Take Control tho nee account lo sign in cheyu, tarvatha Continue nokku. Migilina anni nene chestha."):
+                    return _stopped()
+                page.wait_for_timeout(2500)
+        if check_stop():
+            return _stopped()
+        if not _kaggle_signed_in(page):
+            return _fail("Kaggle sign-in complete avvaledu — account state confirm avvaledu (step: signin). Malli setup run chesi sign-in complete cheyu.",
+                         extra={"no_retry": True})
+        progress("running", "api-key", "Kaggle API token create chesthunna.", cfg["keys_url"])
+        payload = _kaggle_capture_token(page, cfg)
+        if not payload:
+            return _fail("Kaggle API token create avvaledu — Settings > API step lo download raaledhu (step: token creation). Take Control tho try cheyyi.")
+        return _ok(key=payload, extra={"created": True, "signinFirst": True})
     ident = creation_identity(page, job)
     if ident.get("stopped"):
         return _stopped()
@@ -3966,11 +4030,18 @@ def flow_kaggle(page, job, cfg):
                 return _stopped()
             signed_in = _kaggle_signed_in(page)
             if not signed_in and _page_says(page, ["incorrect", "invalid password", "wrong password", "password is incorrect", "credentials"]):
-                # v127: the saved/generated password was rejected —
-                # name the wall and the one fix (the secure password
-                # card), never retry-loop on a wrong password.
-                return _fail("Kaggle sign-in password accept cheyyaledhu — Setup lo secure password card lo nee Kaggle password save chesi malli try cheyyi.",
-                             extra={"no_retry": True, "wall": "login-rejected:kaggle"})
+                # The saved/generated password was rejected — a genuine
+                # wall, but it pauses IN-RUN: the user signs in via
+                # Take Control and the leg continues to the token step
+                # in the same run (no restart, no retry loop).
+                progress("running", "login", "Kaggle password accept avvaledu — Take Control tho sign in cheyu, migilina nene chestha.", page.url)
+                if not pause_for_signin(page, cfg, "Kaggle sign-in — Take Control tho nee account lo sign in cheyu, tarvatha Continue nokku. Migilina anni nene chestha."):
+                    return _stopped()
+                page.wait_for_timeout(2500)
+                signed_in = _kaggle_signed_in(page)
+                if not signed_in:
+                    return _fail("Kaggle sign-in password accept cheyyaledhu — Setup lo secure password card lo nee Kaggle password save chesi malli try cheyyi.",
+                                 extra={"no_retry": True, "wall": "login-rejected:kaggle"})
         elif _page_says(page, ["verify your email", "check your email", "verification"]):
             # A code form -> the in-chat OTP ask; a link mail -> the
             # self-heal feed opens it in this browser (pause_for_email_verify).

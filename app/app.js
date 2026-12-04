@@ -1146,13 +1146,17 @@ let setupPoll = null, setupBoxEl = null, lastPauseSig = "";
    disabled until ticked; tapping it unticked (or via any other entry
    point) opens the allow sheet instead of starting the setup. */
 function syncOneTapBtn() { const b = $("#oneTapBtn"); if (b) b.disabled = !S.consent; }
-async function startOneTapSetup() {
-  if (!S.consent) { if (!needConsent(() => startOneTapSetup())) return; return; }
+async function startOneTapSetup(allowGiven) {
+  // One Allow total: the setup notice's "Set it up" tap IS the Allow —
+  // it records consent directly instead of opening a second sheet.
+  if (allowGiven) { S.consent = true; store.set("consent", true); const cb = $("#consent"); if (cb) cb.checked = true; }
+  if (!S.consent) { if (!needConsent(() => startOneTapSetup(true))) return; return; }
   const btn = $("#oneTapBtn"); if (btn) btn.disabled = true;
   try {
-    let email = "";
-    try { const me = await api("me"); email = (me.account && me.account.email) || ""; } catch {}
-    if (!email) { toast(t("setupNeedEmail"), true); return; }
+    let email = (S.account && S.account.email) || "";
+    if (!email) { try { const me = await api("me"); email = (me.account && me.account.email) || ""; } catch {} }
+    // No local abort on a failed email fetch: the Worker falls back to
+    // the account email itself and errors plainly only if none exists.
     // v104: one startId per tap — if this POST's response is lost and
     // the app retries, the Worker returns THIS chain (idempotent)
     // instead of erroring or starting a duplicate.
@@ -2266,7 +2270,7 @@ function renderSetupNotice() {
   const p = document.createElement("div"); p.textContent = t("setupAsk"); d.appendChild(p);
   const row = document.createElement("div"); row.className = "act";
   const go = document.createElement("button"); go.className = "pill go"; go.textContent = t("setupAllow");
-  go.onclick = () => { store.del("setupDeclined"); d.remove(); setupNoticeEl = null; startOneTapSetup(); };
+  go.onclick = () => { store.del("setupDeclined"); d.remove(); setupNoticeEl = null; startOneTapSetup(true); };
   const later = document.createElement("button"); later.className = "pill"; later.textContent = t("later");
   later.onclick = () => { store.set("setupDeclined", true); setupPromptShown = false; d.remove(); setupNoticeEl = null; toast(t("gsDeclined")); };
   row.append(go, later); d.appendChild(row);
@@ -2311,6 +2315,16 @@ function renderServerPool() {
   const btn = $("#serverSetupBtn"); if (btn) btn.disabled = st.servers.length >= 4;
 }
 async function startServerSetup() {
+  // One Allow covers the whole first setup (server included): when
+  // consent is already on file, provision directly — no second sheet.
+  if (S.consent) {
+    try {
+      const d = await api("servers/provision", { method: "POST", json: {} });
+      if (d && d.ok) { toast(t("serverSetupStart"), true); loadSetupState(); pollSetup(); return; }
+      if (d && /Allow/.test(String(d.error || ""))) { /* fall through to the sheet */ }
+      else { toast((d && d.error) || t("netErr"), true); return; }
+    } catch { toast(t("netErr"), true); return; }
+  }
   const go = async () => {
     try {
       const d = await api("servers/provision", { method: "POST", json: { consent: true } });

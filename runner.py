@@ -256,14 +256,17 @@ async def videogen_job(j, wa, note):
         await note("⚠️ Video generation ki Kaggle GPU connect avvaledu. Setup lo Kaggle connect chesthe nee free GPU meedha render avthundhi.")
         return
     client = vg.KaggleVideogenClient(kag["user"], kag["key"])
+    preferred = str(j.get("model") or "").strip() or None
 
     def on_status(st):
         if st:
             app_state("running", f"Kaggle GPU lo video render avthundhi ({st})…")
 
     app_state("running", "Kaggle GPU lo video render start ayyindhi…")
-    out = await asyncio.to_thread(vg.run_videogen, prompt, kaggle=client,
-                                  on_status=on_status)
+    out = await asyncio.to_thread(
+        vg.run_videogen, prompt, kaggle=client,
+        cfg_overrides=({"model_id": preferred} if preferred else None),
+        on_status=on_status)
     if not out.get("ok"):
         reason = out.get("reason") or "error"
         detail = str(out.get("detail") or "")[:160]
@@ -276,7 +279,8 @@ async def videogen_job(j, wa, note):
             await note("⚠️ Video render fail ayyindhi. Konchem sepu tarvatha malli try cheyyi.")
         return
     info = out.get("info") or {}
-    note_txt = (f"AI video ready (Wan 2.2, {info.get('width', '')}x{info.get('height', '')}, "
+    model_name = (vg.VIDEO_MODEL_BY_ID.get(out.get("model") or "") or {}).get("name") or "Wan 2.2"
+    note_txt = (f"AI video ready ({model_name}, {info.get('width', '')}x{info.get('height', '')}, "
                 f"render {info.get('render_s', '?')}s on {info.get('gpu', 'Kaggle GPU')})")
     rr = httpx.post(f"{WORKER}/api/runner/result", params={"job": JOB, "note": note_txt[:290]},
                     content=out["mp4"], headers={"x-runner-key": KEY, "content-type": "video/mp4"}, timeout=300)
@@ -1602,6 +1606,17 @@ async def create_job(j, wa, note):
                     if _tts_transient and _last_vd_rec:
                         _post_video_director(_last_vd_rec,
                                              _last_vd_checks)
+                    # Best-method 2026-12-04: failure evidence —
+                    # upload the workdir artifacts (compliance
+                    # report, project) before this attempt ends,
+                    # so a gate-blocked job is diagnosable from
+                    # records instead of vanishing (Dec 4: 404s).
+                    try:
+                        upload_artifacts(
+                            getattr(create, "LAST_WORKDIR", None))
+                    except Exception as _e_ev:
+                        print("failure evidence upload failed:",
+                              str(_e_ev)[:120])
                     # PROOF-FIX 5: the engine's duration gate fired —
                     # re-plan ONCE with a hard word budget in the
                     # brief; a second overrun fails the job honestly
