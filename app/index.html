@@ -154,13 +154,13 @@
         <li><a href="#/voice" data-r="voice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg><span data-t="sVoice"></span></a></li>
         <li><a href="#/connect" data-r="connect"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span data-t="sConnect"></span></a></li>
         <li><a href="#/plan" data-r="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg><span data-t="sPlan"></span></a></li>
+        <li id="drawerAdmin" hidden><a href="#/admin" data-r="admin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span data-t="sAdmin"></span></a></li>
         <li><a href="#/download" data-r="download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span data-t="sDownload"></span></a></li>
         <li><a href="#/memory" data-r="memory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg><span data-t="sMemory"></span></a></li>
         <li><a href="#/profile" data-r="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span data-t="sProfile"></span></a></li>
         <li><a href="#/settings" data-r="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span data-t="sSettings"></span></a></li>
         <!-- v37: Setup goes LAST (before logout) — it is a one-time screen, not a daily destination. -->
         <li><a href="#/setup" data-r="setup"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><span data-t="sSetup"></span></a></li>
-        <li id="drawerAdmin" hidden><a href="#/admin" data-r="admin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span data-t="sAdmin"></span></a></li>
         <li><button id="drawerLogout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l-5-5 5-5M5 12h11"/></svg><span data-t="logout"></span></button></li>
       </ul>
     </nav>
@@ -407,6 +407,7 @@
             <div id="payPacks"></div>
             <p class="muted small" data-t="payFeeNote"></p>
             <button class="btn" id="payAddBtn" data-t="payAdd"></button>
+            <a class="btn primary" id="planAdminKeys" href="#/admin" data-t="planAdminKeys" hidden></a>
             <p class="muted small" id="payStatus" aria-live="polite"></p>
           </div>
           <div class="card" id="refCard">
@@ -423,8 +424,14 @@
       <!-- ADMIN (v142: Ajju's admin identities only; normal users never see this surface or any key fields) -->
       <section id="s-admin" class="screen" data-title="sAdmin">
         <div class="scroll pad">
+          <div class="card" id="adminLocked">
+            <h2 data-t="adminLockedT"></h2>
+            <p class="muted small" id="adminLockedMsg" aria-live="polite"></p>
+            <button class="btn primary" id="adminRecheck" data-t="adminRecheck"></button>
+          </div>
+          <div id="adminContent" hidden>
           <div class="card"><h2>Overview</h2><div class="list" id="adminStats"></div><p class="muted small" id="adminStatus" aria-live="polite"></p></div>
-          <div class="card">
+          <div class="card" id="adminKeysCard">
             <h2 data-t="payKeysT"></h2>
             <p class="muted small" data-t="payKeysSub"></p>
             <label class="fld"><span>Provider</span><select id="payKeysProv"><option value="razorpay">Razorpay</option><option value="cashfree">Cashfree</option></select></label>
@@ -440,6 +447,7 @@
           <div class="card"><h2>Jobs / Videos</h2><div id="adminJobs"></div></div>
           <div class="card"><h2>Connects</h2><div class="list" id="adminConnects"></div></div>
           <div class="card"><h2>Server / Health</h2><div class="list" id="adminServer"></div></div>
+          </div>
         </div>
       </section>
 

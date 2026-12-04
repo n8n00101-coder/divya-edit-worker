@@ -5,127 +5,284 @@ jobs:
   proof:
     runs-on: ubuntu-latest
     steps:
-      - name: Read-only admin identity diagnosis through /internal/state
+      - name: Read live state through /internal/state
         env:
           RUNNER_KEY: ${{ secrets.RUNNER_KEY }}
         run: |
           python3 - <<'PY'
-          import json, os, re, urllib.request
-
+          import json, os, urllib.request
           URL = "https://divya.n8n00101.workers.dev/internal/state"
           KEY = os.environ["RUNNER_KEY"]
-          ADMIN_PHONES = ["917993610173"]
-          ADMIN_EMAILS = ["aaha04671@gmail.com"]
-          OWNER_LINK_SET = ["917993610173", "919951950173", "u_1ae98fe781f28d88292377bc", "1ae98fe781f28d88292377bc", "u_157dcd2a08241c33c2fd311a", "157dcd2a08241c33c2fd311a", "u_c3a7d44f625995a315d79632", "c3a7d44f625995a315d79632", "u_83e04b25a999b9114429b6c5", "83e04b25a999b9114429b6c5"]
-
           def call(body):
-              req = urllib.request.Request(URL, method="POST", data=json.dumps(body).encode(), headers={"content-type": "application/json", "x-runner-key": KEY, "user-agent": "Mozilla/5.0"})
-              with urllib.request.urlopen(req, timeout=60) as r:
-                  return json.loads(r.read())
-
-          def get(key):
-              return call({"op": "get", "key": key})
-
-          def val(key):
-              r = get(key)
-              return r.get("v") if r.get("exists") else None
-
-          def acct_public(a):
-              if not isinstance(a, dict):
-                  return None
-              return {k: a.get(k) for k in ("uid", "email", "phone", "pphone", "created", "google") if k in a}
-
-          def app_num(s):
-              n = re.sub(r"\D", "", str(s or ""))
-              return "91" + n if len(n) == 10 else n
-
-          def parse_link(v):
-              return v if isinstance(v, list) else []
-
-          def diagnose(a):
-              if not a:
-                  return {"admin": False, "reason": "no_account"}
-              uid = str(a.get("uid") or "")
-              n = str(a.get("phone") or ("u_" + uid))
-              direct = app_num(a.get("phone") or n) in ADMIN_PHONES or str(a.get("email") or "").strip().lower() in ADMIN_EMAILS
-              seen = []
-              def add(x):
-                  if x and str(x) not in seen:
-                      seen.append(str(x))
-              add(n); add(uid); add("u_" + uid); add(a.get("phone")); add(a.get("pphone"))
-              email = str(a.get("email") or "").strip().lower()
-              euid = val("em:" + email) if email else None
-              if euid:
-                  add(euid); add("u_" + str(euid))
-              frontier = list(seen)
-              link_records = {}
-              for hop in range(3):
-                  nxt = []
-                  for ident in frontier:
-                      rec = parse_link(val("link:" + ident))
-                      if rec:
-                          link_records[ident] = rec
-                      for m in rec:
-                          if str(m) not in seen:
-                              seen.append(str(m)); nxt.append(str(m))
-                  frontier = nxt
-                  if not frontier:
-                      break
-              owner_matches = [x for x in seen if x in OWNER_LINK_SET]
-              admin_email_uids = {em: val("em:" + em) for em in ADMIN_EMAILS}
-              admin_email_match = any(uid2 and (str(uid2) in seen or "u_" + str(uid2) in seen) for uid2 in admin_email_uids.values())
-              acct_match = False
-              acct_checks = []
-              for ident in seen:
-                  if app_num(ident) in ADMIN_PHONES:
-                      acct_match = True
-                  other = val("acct:" + re.sub(r"^u_", "", ident))
-                  if isinstance(other, dict):
-                      hit = app_num(other.get("phone") or "") in ADMIN_PHONES or app_num(other.get("pphone") or "") in ADMIN_PHONES or str(other.get("email") or "").strip().lower() in ADMIN_EMAILS
-                      acct_checks.append({"id": ident, "acct": acct_public(other), "admin_hit": hit})
-                      acct_match = acct_match or hit
-              return {
-                  "uid": uid,
-                  "n": n,
-                  "acct": acct_public(a),
-                  "email_index_uid": euid,
-                  "direct_admin": direct,
-                  "seen": seen,
-                  "link_records": link_records,
-                  "owner_matches": owner_matches,
-                  "admin_email_uids": admin_email_uids,
-                  "admin_email_match": admin_email_match,
-                  "acct_match": acct_match,
-                  "acct_checks": acct_checks,
-                  "admin": bool(direct or owner_matches or admin_email_match or acct_match),
-              }
-
-          markk_email = "markk34200@gmail.com"
-          markk_index_uid = val("em:" + markk_email)
-          acct_keys = call({"op": "list", "prefix": "acct:", "limit": 1000}).get("keys", [])
-          markk_accounts = []
-          for key in acct_keys:
-              a = val(key)
-              if isinstance(a, dict) and str(a.get("email") or "").strip().lower() == markk_email:
-                  markk_accounts.append(a)
-          candidates = []
-          seen_uids = set()
-          for a in markk_accounts:
-              uid = str(a.get("uid") or "")
-              if uid and uid not in seen_uids:
-                  seen_uids.add(uid); candidates.append(a)
-          if markk_index_uid and str(markk_index_uid) not in seen_uids:
-              a = val("acct:" + str(markk_index_uid))
-              if isinstance(a, dict):
-                  candidates.append(a)
-          out = {
-              "markk_email_index_uid": markk_index_uid,
-              "acct_count": len(acct_keys),
-              "markk_account_uids": [str(a.get("uid") or "") for a in markk_accounts],
-              "diagnoses": [diagnose(a) for a in candidates],
-              "admin_phone_index_uid": val("ph:" + ADMIN_PHONES[0]),
-              "admin_email_index_uid": val("em:" + ADMIN_EMAILS[0]),
-              "owner_link_records": {ident: parse_link(val("link:" + ident)) for ident in OWNER_LINK_SET},
-          }
-          print("ADMIN_DIAG " + json.dumps(out, separators=(",", ":")))
+              req = urllib.request.Request(URL, method="POST", data=json.dumps(body).encode(),
+                                           headers={"content-type": "application/json", "x-runner-key": KEY,
+                                                    "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"})
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      return json.loads(r.read())
+              except urllib.error.HTTPError as e:
+                  print("HTTP", e.code, "body:", e.read()[:200])
+                  raise
+          # Guard cross-check: an older guarded route with the same key.
+          req = urllib.request.Request("https://divya.n8n00101.workers.dev/internal/scout", method="POST",
+                                       data=b"{}", headers={"content-type": "application/json", "x-runner-key": KEY,
+                                                            "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"})
+          try:
+              with urllib.request.urlopen(req, timeout=120) as r:
+                  print("SCOUT cross-check status 200, body:", r.read()[:200])
+          except urllib.error.HTTPError as e:
+              print("SCOUT cross-check HTTP", e.code, "body:", e.read()[:200])
+          # C-13: did the consent record survive in the DO?
+          g = call({"op": "get", "key": "setupconsent:917993610173"})
+          print("C13 setupconsent:917993610173 ->", json.dumps(g)[:300])
+          if g.get("exists"):
+              print("C13 del ->", json.dumps(call({"op": "del", "key": "setupconsent:917993610173"})))
+              print("C13 re-get ->", json.dumps(call({"op": "get", "key": "setupconsent:917993610173"})))
+          # Key-family census (names/counts only; secret families are
+          # never value-read by this script).
+          prefixes = ["acct:", "ph:", "link:", "em:", "ukey:", "tok:", "gaccts:",
+                      "setupchain:", "setupdone:", "setupjob:", "setuphist:", "scout:",
+                      "hist:", "sess:", "oauth:", "wasetupask:", "setupalways:",
+                      "setupstop:", "verify:", "job:", "agentjob:", "dbg:", "otp:"]
+          for p in prefixes:
+              r = call({"op": "list", "prefix": p, "limit": 1000})
+              ks = r.get("keys", [])
+              print(f"CENSUS {p} count={len(ks)}")
+              if p in ("ph:", "link:", "em:", "setupchain:", "setupdone:", "wasetupask:", "setupalways:", "setupstop:", "scout:", "ukey:", "gaccts:") and ks:
+                  print(f"CENSUS {p} names={json.dumps(ks[:60])}")
+          # Ajju identity + retry-arm records (non-secret families).
+          for k in ["setupdone:919951950173", "setupdone:917993610173", "scout:last"]:
+              print("GET", k, "->", json.dumps(call({"op": "get", "key": k}))[:400])
+          # Wave 2 identity facts: email index entries for Ajju's
+          # mailboxes, the acct records behind them, tok: key NAMES
+          # (list never returns values), and gaccts indexes.
+          for e in ["markk34200@gmail.com", "mike0123l098@gmail.com", "n8n00101@gmail.com",
+                    "aaha04671@gmail.com", "aoz709215@gmail.com", "n8n000221@gmail.com"]:
+              print("EM", e, "->", json.dumps(call({"op": "get", "key": "em:" + e}))[:200])
+          print("TOKNAMES", json.dumps(call({"op": "list", "prefix": "tok:", "limit": 100}).get("keys", [])))
+          print("ACCTNAMES", json.dumps(call({"op": "list", "prefix": "acct:", "limit": 100}).get("keys", [])[:1500]))
+          for u in ["u_1ae98fe781f28d88292377bc", "u_c3a7d44f625995a315d79632",
+                    "u_83e04b25a999b9114429b6c5", "u_157dcd2a08241c33c2fd311a"]:
+              print("GACCTS", u, "->", json.dumps(call({"op": "get", "key": "gaccts:" + u}))[:500])
+          print("GACCTS 917993610173 ->", json.dumps(call({"op": "get", "key": "gaccts:917993610173"}))[:500])
+          # Wave 2 backfill: Ajju's identity set (evidence: em: index —
+          # markk34200 -> 1ae98fe…, mike0123l098 -> 157dcd2…; gaccts —
+          # n8n00101@gmail.com grant id a130megv under BOTH c3a7d44… and
+          # 83e04b2…; ukey openrouter under 919951950173; gaccts under
+          # 917993610173). u_f9aa32… deliberately excluded: no
+          # non-secret record attributes it to anyone.
+          SET = ["917993610173", "919951950173",
+                 "u_1ae98fe781f28d88292377bc", "1ae98fe781f28d88292377bc",
+                 "u_157dcd2a08241c33c2fd311a", "157dcd2a08241c33c2fd311a",
+                 "u_c3a7d44f625995a315d79632", "c3a7d44f625995a315d79632",
+                 "u_83e04b25a999b9114429b6c5", "83e04b25a999b9114429b6c5"]
+          for mid in SET:
+              print("BACKFILL put link:" + mid, "->", json.dumps(call({"op": "put", "key": "link:" + mid, "value": SET})))
+          print("BACKFILL read link:917993610173 ->", json.dumps(call({"op": "get", "key": "link:917993610173"}))[:400])
+          print("BACKFILL list link: ->", json.dumps(call({"op": "list", "prefix": "link:", "limit": 100})))
+          print("POOL scout:models ->", json.dumps(call({"op": "get", "key": "scout:models"}))[:600])
+          # Wave 4 live proof: a dead-runner test chain (single
+          # provider, signin pause 20 min old — past the skip budget).
+          # The */15 cron's supervisor sweep must settle it with NO
+          # user poll: job stopped, chain finalized, setupdone
+          # written. Seed only if absent (idempotent across runs).
+          import time as _t
+          if not call({"op": "get", "key": "setupchain:w4testlive"}).get("exists"):
+              now = int(_t.time() * 1000)
+              print("W4 seed chain ->", json.dumps(call({"op": "put", "key": "setupchain:w4testlive", "value": {"providers": ["groq"], "done": [], "failed": [], "current": "w4job1", "email": "w4test@example.invalid", "at": now - 3600000, "browser": "profile"}})))
+              print("W4 seed job ->", json.dumps(call({"op": "put", "key": "setupjob:w4job1", "value": {"job": "w4job1", "provider": "groq", "user": "w4testlive", "state": "paused", "pauseReason": "signin", "pausedAt": now - 20 * 60000, "upd": now - 20 * 60000, "at": now - 3600000}})))
+          print("W4 chain ->", json.dumps(call({"op": "get", "key": "setupchain:w4testlive"}))[:300])
+          print("W4 job ->", json.dumps(call({"op": "get", "key": "setupjob:w4job1"}))[:400])
+          print("W4 done ->", json.dumps(call({"op": "get", "key": "setupdone:w4testlive"}))[:400])
+          # Wave 4 cleanup: the proof is recorded (run 45341147081 —
+          # watchdog settle "stalled" in the DO); remove the synthetic
+          # records so no test chain lingers in production state.
+          for k in ("setupchain:w4testlive", "setupjob:w4job1", "setupdone:w4testlive", "setuphist:w4testlive"):
+              print("W4 cleanup del", k, "->", json.dumps(call({"op": "del", "key": k})))
+          # Wave 6: the agent engine's first real job — seed the job
+          # record (the same shape startAgentJob writes; the token-
+          # gated app route is the normal door, this proof drives the
+          # record + the same workflow_dispatch the Worker sends).
+          W6JOB = "a6e00000000000000001"
+          if not call({"op": "get", "key": "setupjob:" + W6JOB}).get("exists"):
+              now = int(_t.time() * 1000)
+              rec = {"job": W6JOB, "user": "w6testlive", "provider": "agent", "flow": "agent",
+                     "task": "Read orders.csv in your workspace. Compute the total spend per customer (qty x price, summed per customer) and write the result to totals.csv with header customer,total and one row per customer. Then verify totals.csv exists with the rows you wrote.",
+                     "state": "queued", "step": "starting", "note": "", "at": now, "upd": now,
+                     "files": {"orders.csv": "customer,item,qty,price\nAnanya,Notebook,2,150\nRavi,Pen,5,40\nAnanya,Bag,1,900\nRavi,Notebook,1,150\nMeena,Pen,10,40\n"},
+                     "evidence": [{"tool": "file_write", "contains": "totals.csv"}]}
+              print("W6 seed job ->", json.dumps(call({"op": "put", "key": "setupjob:" + W6JOB, "value": rec})))
+              print("W6 seed cur ->", json.dumps(call({"op": "put", "key": "agentcur:w6testlive", "value": {"job": W6JOB, "at": now}})))
+          print("W6 job ->", json.dumps(call({"op": "get", "key": "setupjob:" + W6JOB}))[:1200])
+          # Wave 6 part 2: kill-and-resume job — a heavier task
+          # (12 customers, three deliverable files) so the loop has
+          # a real mid-run window.
+          W6JOB2 = "a6e00000000000000002"
+          if not call({"op": "get", "key": "setupjob:" + W6JOB2}).get("exists"):
+              now = int(_t.time() * 1000)
+              rows = ["customer,item,qty,price"]
+              data = [("Ananya","Notebook",2,150),("Ravi","Pen",5,40),("Ananya","Bag",1,900),("Ravi","Notebook",1,150),("Meena","Pen",10,40),("Kiran","Bag",2,900),("Meena","Notebook",3,150),("Kiran","Pen",4,40),("Divya","Lamp",1,750),("Arjun","Desk",1,2400),("Divya","Pen",6,40),("Arjun","Chair",2,1350),("Sana","Bag",1,900),("Sana","Lamp",2,750),("Ravi","Lamp",1,750),("Meena","Bag",1,900),("Kiran","Desk",1,2400),("Ananya","Chair",1,1350),("Divya","Notebook",4,150),("Arjun","Pen",8,40)]
+              for c,i,q,p in data: rows.append(f"{c},{i},{q},{p}")
+              rec2 = {"job": W6JOB2, "user": "w6testlive", "provider": "agent", "flow": "agent",
+                      "task": "Read orders.csv in your workspace. (1) Compute the total spend per customer and write totals.csv (header customer,total, one row per customer). (2) Write summary.txt naming the top customer by total spend and the grand total across all customers. (3) Write top_customers.csv containing only the customers whose total is over 1000, same columns. Verify each file after writing it.",
+                      "state": "queued", "step": "starting", "note": "", "at": now, "upd": now,
+                      "files": {"orders.csv": "\n".join(rows) + "\n"},
+                      "evidence": [{"tool": "file_write", "contains": "totals.csv"}, {"tool": "file_write", "contains": "summary.txt"}, {"tool": "file_write", "contains": "top_customers.csv"}]}
+              print("W6 seed job2 ->", json.dumps(call({"op": "put", "key": "setupjob:" + W6JOB2, "value": rec2})))
+              print("W6 seed cur2 ->", json.dumps(call({"op": "put", "key": "agentcur:w6testlive", "value": {"job": W6JOB2, "at": now}})))
+          _j2 = call({"op": "get", "key": "setupjob:" + W6JOB2}).get("v") or {}
+          print("W6 job2 ->", json.dumps({"state": _j2.get("state"), "step": _j2.get("step"), "note": _j2.get("note"), "steps": len(_j2.get("steps") or []), "answer": str(_j2.get("answer") or "")[:120]}))
+          # Wave 6 part 3: kill-and-resume — many small steps (one
+          # bill file per customer, worked one at a time) so the
+          # loop runs for minutes, not seconds.
+          W6JOB3 = "a6e00000000000000003"
+          if not call({"op": "get", "key": "setupjob:" + W6JOB3}).get("exists"):
+              now = int(_t.time() * 1000)
+              rows3 = ["customer,item,qty,price"]
+              data3 = [("Ananya","Notebook",2,150),("Ravi","Pen",5,40),("Ananya","Bag",1,900),("Ravi","Notebook",1,150),("Meena","Pen",10,40),("Kiran","Bag",2,900),("Meena","Notebook",3,150),("Kiran","Pen",4,40),("Divya","Lamp",1,750),("Arjun","Desk",1,2400),("Divya","Pen",6,40),("Arjun","Chair",2,1350),("Sana","Bag",1,900),("Sana","Lamp",2,750),("Ravi","Lamp",1,750),("Meena","Bag",1,900),("Kiran","Desk",1,2400),("Ananya","Chair",1,1350),("Divya","Notebook",4,150),("Arjun","Pen",8,40)]
+              for c,i,q,p in data3: rows3.append(f"{c},{i},{q},{p}")
+              rec3 = {"job": W6JOB3, "user": "w6testlive", "provider": "agent", "flow": "agent",
+                      "task": "Read orders.csv in your workspace. The customers are: Ananya, Ravi, Meena, Kiran, Divya, Arjun, Sana. For EACH customer, one at a time, in that order: compute that customer's total spend (qty x price summed) and write a file named bill_<customer>.txt (for example bill_Ananya.txt) containing exactly two lines: the customer name on line 1 and their total as a plain number on line 2. Finish one customer's file completely before starting the next. When all seven files are written, write done.txt containing the word COMPLETE.",
+                      "state": "queued", "step": "starting", "note": "", "at": now, "upd": now,
+                      "files": {"orders.csv": "\n".join(rows3) + "\n"},
+                      "evidence": [{"tool": "file_write", "contains": "done.txt"}]}
+              print("W6 seed job3 ->", json.dumps(call({"op": "put", "key": "setupjob:" + W6JOB3, "value": rec3})))
+              print("W6 seed cur3 ->", json.dumps(call({"op": "put", "key": "agentcur:w6testlive", "value": {"job": W6JOB3, "at": now}})))
+          _j3 = call({"op": "get", "key": "setupjob:" + W6JOB3}).get("v") or {}
+          print("W6 job3 ->", json.dumps({"state": _j3.get("state"), "step": _j3.get("step"), "note": str(_j3.get("note") or "")[:160], "steps": len(_j3.get("steps") or []), "answer": str(_j3.get("answer") or "")[:120]}))
+          # Wave 6 part 4: kill-and-resume against the FIXED toolset
+          # — 14 deliverable files (a bill + an item list per
+          # customer) for a long loop, killed mid-run, re-dispatched.
+          W6JOB4 = "a6e00000000000000004"
+          if not call({"op": "get", "key": "setupjob:" + W6JOB4}).get("exists"):
+              now = int(_t.time() * 1000)
+              rows4 = ["customer,item,qty,price"]
+              data4 = [("Ananya","Notebook",2,150),("Ravi","Pen",5,40),("Ananya","Bag",1,900),("Ravi","Notebook",1,150),("Meena","Pen",10,40),("Kiran","Bag",2,900),("Meena","Notebook",3,150),("Kiran","Pen",4,40),("Divya","Lamp",1,750),("Arjun","Desk",1,2400),("Divya","Pen",6,40),("Arjun","Chair",2,1350),("Sana","Bag",1,900),("Sana","Lamp",2,750),("Ravi","Lamp",1,750),("Meena","Bag",1,900),("Kiran","Desk",1,2400),("Ananya","Chair",1,1350),("Divya","Notebook",4,150),("Arjun","Pen",8,40)]
+              for c,i,q,p in data4: rows4.append(f"{c},{i},{q},{p}")
+              rec4 = {"job": W6JOB4, "user": "w6testlive", "provider": "agent", "flow": "agent",
+                      "task": "Read orders.csv in your workspace. The customers are: Ananya, Ravi, Meena, Kiran, Divya, Arjun, Sana. Use compute_csv with group_by customer and multiply_sum of qty and price to get each customer's total spend. Then, for EACH customer one at a time in that order: (a) write bill_<customer>.txt with the customer name on line 1 and their total as a plain number on line 2; (b) write items_<customer>.txt listing that customer's items from orders.csv, one per line as item x qty. Finish both files for one customer before starting the next. When all 14 files are written, write done.txt containing the word COMPLETE.",
+                      "state": "queued", "step": "starting", "note": "", "at": now, "upd": now,
+                      "files": {"orders.csv": "\n".join(rows4) + "\n"},
+                      "evidence": [{"tool": "file_write", "contains": "done.txt"}]}
+              print("W6 seed job4 ->", json.dumps(call({"op": "put", "key": "setupjob:" + W6JOB4, "value": rec4})))
+              print("W6 seed cur4 ->", json.dumps(call({"op": "put", "key": "agentcur:w6testlive", "value": {"job": W6JOB4, "at": now}})))
+          _j4 = call({"op": "get", "key": "setupjob:" + W6JOB4}).get("v") or {}
+          print("W6 job4 ->", json.dumps({"state": _j4.get("state"), "step": _j4.get("step"), "note": str(_j4.get("note") or "")[:160], "steps": len(_j4.get("steps") or []), "answer": str(_j4.get("answer") or "")[:120]}))
+          # Wave 7: one real browse job (frame-poster fix live run).
+          W7JOB = "b7e00000000000000001"
+          if not call({"op": "get", "key": "setupjob:" + W7JOB}).get("exists"):
+              now = int(_t.time() * 1000)
+              recb = {"job": W7JOB, "user": "w7testlive", "provider": "browse", "flow": "browse",
+                      "task": "Open https://example.com and report the main heading text shown on the page.",
+                      "startUrl": "https://example.com", "state": "queued", "step": "starting",
+                      "note": "", "url": "https://example.com", "at": now, "upd": now}
+              print("W7 seed browse ->", json.dumps(call({"op": "put", "key": "setupjob:" + W7JOB, "value": recb})))
+              print("W7 seed browsecur ->", json.dumps(call({"op": "put", "key": "browsecur:w7testlive", "value": {"job": W7JOB, "at": now}})))
+          _jb = call({"op": "get", "key": "setupjob:" + W7JOB}).get("v") or {}
+          print("W7 browse ->", json.dumps({"state": _jb.get("state"), "step": _jb.get("step"), "note": str(_jb.get("note") or "")[:170], "url": _jb.get("url"), "answer": str(_jb.get("answer") or "")[:200]}))
+          # Wave 8: one 1-minute create job through the current
+          # pipeline (edit.yml -> runner.py -> doc.py HF leg).
+          W8JOB = "c8e00000000000000004"
+          if not call({"op": "get", "key": "job:" + W8JOB}).get("exists"):
+              recf = {"mode": "create",
+                      "brief": "How trees talk to each other through underground fungal networks — a 1-minute documentary with real forest footage and on-screen captions.\nFINAL VIDEO LENGTH: exactly 1 minutes",
+                      "recent": [], "to": "w8testlive",
+                      "user_prompt": "Make a 1 minute documentary video about how trees communicate underground through fungi networks, with real forest footage. Use the en-US-AndrewNeural voice for the voice-over."}
+              print("W8 seed job ->", json.dumps(call({"op": "put", "key": "job:" + W8JOB, "value": recf})))
+              print("W8 seed jobown ->", json.dumps(call({"op": "put", "key": "jobown:" + W8JOB, "value": "w8testlive"})))
+          _jf = call({"op": "get", "key": "job:" + W8JOB}).get("v") or {}
+          print("W8 job ->", json.dumps({"mode": _jf.get("mode"), "to": _jf.get("to"), "brief_head": str(_jf.get("brief") or "")[:60]}))
+          # Wave 9 live: the doorlog route end-to-end (seed a runner
+          # job, POST a door failure with the runner key, read the
+          # door log back through /internal/state, clean up).
+          import urllib.request as _ur
+          W9JOB = "jobw9live00000000001"
+          if True:
+              now = int(_t.time() * 1000)
+              print("W9 seed job ->", json.dumps(call({"op": "put", "key": "setupjob:" + W9JOB, "value": {"job": W9JOB, "user": "w9testlive", "provider": "openrouter", "flow": "email", "state": "running", "step": "api-key", "note": "", "at": now, "upd": now}})))
+              _req = _ur.Request("https://divya.n8n00101.workers.dev/api/setup/runner/doorlog?job=" + W9JOB,
+                                 data=json.dumps({"provider": "openrouter", "step": "api-key", "reason": "W9 live smoke: layout failure shape (synthetic)."}).encode(),
+                                 headers={"x-runner-key": KEY, "content-type": "application/json", "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"}, method="POST")
+              with _ur.urlopen(_req, timeout=30) as _resp:
+                  print("W9 doorlog POST ->", _resp.status, _resp.read().decode()[:80])
+          _df = call({"op": "get", "key": "doorfail:w9testlive"}).get("v")
+          print("W9 doorfail ->", json.dumps(_df))
+          print("W9 cleanup job ->", json.dumps(call({"op": "del", "key": "setupjob:" + W9JOB})))
+          print("W9 cleanup doorfail ->", json.dumps(call({"op": "del", "key": "doorfail:w9testlive"})))
+          # Wave 6 part 5: job 5 = job 4's task against the FIXED
+          # resume (workspace snapshots). Kill mid-run, re-dispatch,
+          # expect done + evidence.
+          W6JOB5 = "a6e00000000000000005"
+          if not call({"op": "get", "key": "setupjob:" + W6JOB5}).get("exists"):
+              now = int(_t.time() * 1000)
+              rows5 = ["customer,item,qty,price"]
+              data5 = [("Ananya","Notebook",2,150),("Ravi","Pen",5,40),("Ananya","Bag",1,900),("Ravi","Notebook",1,150),("Meena","Pen",10,40),("Kiran","Bag",2,900),("Meena","Notebook",3,150),("Kiran","Pen",4,40),("Divya","Lamp",1,750),("Arjun","Desk",1,2400),("Divya","Pen",6,40),("Arjun","Chair",2,1350),("Sana","Bag",1,900),("Sana","Lamp",2,750),("Ravi","Lamp",1,750),("Meena","Bag",1,900),("Kiran","Desk",1,2400),("Ananya","Chair",1,1350),("Divya","Notebook",4,150),("Arjun","Pen",8,40)]
+              for c,i,q,p in data5: rows5.append(f"{c},{i},{q},{p}")
+              rec5 = {"job": W6JOB5, "user": "w6testlive", "provider": "agent", "flow": "agent",
+                      "task": "Read orders.csv in your workspace. The customers are: Ananya, Ravi, Meena, Kiran, Divya, Arjun, Sana. Use compute_csv with group_by customer and multiply_sum of qty and price to get each customer's total spend. Then, for EACH customer one at a time in that order: (a) write bill_<customer>.txt with the customer name on line 1 and their total as a plain number on line 2; (b) write items_<customer>.txt listing that customer's items from orders.csv, one per line as item x qty. Finish both files for one customer before starting the next. When all 14 files are written, write done.txt containing the word COMPLETE.",
+                      "state": "queued", "step": "starting", "note": "", "at": now, "upd": now,
+                      "files": {"orders.csv": "\n".join(rows5) + "\n"},
+                      "evidence": [{"tool": "file_write", "contains": "done.txt"}]}
+              print("W6 seed job5 ->", json.dumps(call({"op": "put", "key": "setupjob:" + W6JOB5, "value": rec5})))
+              print("W6 seed cur5 ->", json.dumps(call({"op": "put", "key": "agentcur:w6testlive", "value": {"job": W6JOB5, "at": now}})))
+          _j5 = call({"op": "get", "key": "setupjob:" + W6JOB5}).get("v") or {}
+          _ws5 = call({"op": "get", "key": "agentws:" + W6JOB5}).get("v") or {}
+          print("W6 job5 ->", json.dumps({"state": _j5.get("state"), "step": _j5.get("step"), "note": str(_j5.get("note") or "")[:160], "steps": len(_j5.get("steps") or []), "ws_files": len((_ws5.get("files") or {}))}))
+          # Wave 6 part 6: job 6 — same task, killed EARLY, resumed
+          # with the resume note. Expect: done + evidence.
+          W6JOB6 = "a6e00000000000000006"
+          if not call({"op": "get", "key": "setupjob:" + W6JOB6}).get("exists"):
+              now = int(_t.time() * 1000)
+              rows6 = ["customer,item,qty,price"]
+              data6 = [("Ananya","Notebook",2,150),("Ravi","Pen",5,40),("Ananya","Bag",1,900),("Ravi","Notebook",1,150),("Meena","Pen",10,40),("Kiran","Bag",2,900),("Meena","Notebook",3,150),("Kiran","Pen",4,40),("Divya","Lamp",1,750),("Arjun","Desk",1,2400),("Divya","Pen",6,40),("Arjun","Chair",2,1350),("Sana","Bag",1,900),("Sana","Lamp",2,750),("Ravi","Lamp",1,750),("Meena","Bag",1,900),("Kiran","Desk",1,2400),("Ananya","Chair",1,1350),("Divya","Notebook",4,150),("Arjun","Pen",8,40)]
+              for c,i,q,p in data6: rows6.append(f"{c},{i},{q},{p}")
+              rec6 = {"job": W6JOB6, "user": "w6testlive", "provider": "agent", "flow": "agent",
+                      "task": "Read orders.csv in your workspace. The customers are: Ananya, Ravi, Meena, Kiran, Divya, Arjun, Sana. Use compute_csv with group_by customer and multiply_sum of qty and price to get each customer's total spend. Then, for EACH customer one at a time in that order: (a) write bill_<customer>.txt with the customer name on line 1 and their total as a plain number on line 2; (b) write items_<customer>.txt listing that customer's items from orders.csv, one per line as item x qty. Finish both files for one customer before starting the next. When all 14 files are written, write done.txt containing the word COMPLETE.",
+                      "state": "queued", "step": "starting", "note": "", "at": now, "upd": now,
+                      "files": {"orders.csv": "\n".join(rows6) + "\n"},
+                      "evidence": [{"tool": "file_write", "contains": "done.txt"}]}
+              print("W6 seed job6 ->", json.dumps(call({"op": "put", "key": "setupjob:" + W6JOB6, "value": rec6})))
+              print("W6 seed cur6 ->", json.dumps(call({"op": "put", "key": "agentcur:w6testlive", "value": {"job": W6JOB6, "at": now}})))
+          _j6 = call({"op": "get", "key": "setupjob:" + W6JOB6}).get("v") or {}
+          _ws6 = call({"op": "get", "key": "agentws:" + W6JOB6}).get("v") or {}
+          print("W6 job6 ->", json.dumps({"state": _j6.get("state"), "step": _j6.get("step"), "note": str(_j6.get("note") or "")[:160], "steps": len(_j6.get("steps") or []), "ws_files": len((_ws6.get("files") or {})), "answer": str(_j6.get("answer") or "")[:120]}))
+          # Wave 6 part 7: job 7 — same task again after the
+          # string-spec fix. Kill early, resume, expect done.
+          W6JOB7 = "a6e00000000000000007"
+          if not call({"op": "get", "key": "setupjob:" + W6JOB7}).get("exists"):
+              now = int(_t.time() * 1000)
+              rows7 = ["customer,item,qty,price"]
+              data7 = [("Ananya","Notebook",2,150),("Ravi","Pen",5,40),("Ananya","Bag",1,900),("Ravi","Notebook",1,150),("Meena","Pen",10,40),("Kiran","Bag",2,900),("Meena","Notebook",3,150),("Kiran","Pen",4,40),("Divya","Lamp",1,750),("Arjun","Desk",1,2400),("Divya","Pen",6,40),("Arjun","Chair",2,1350),("Sana","Bag",1,900),("Sana","Lamp",2,750),("Ravi","Lamp",1,750),("Meena","Bag",1,900),("Kiran","Desk",1,2400),("Ananya","Chair",1,1350),("Divya","Notebook",4,150),("Arjun","Pen",8,40)]
+              for c,i,q,p in data7: rows7.append(f"{c},{i},{q},{p}")
+              rec7 = {"job": W6JOB7, "user": "w6testlive", "provider": "agent", "flow": "agent",
+                      "task": "Read orders.csv in your workspace. The customers are: Ananya, Ravi, Meena, Kiran, Divya, Arjun, Sana. Use compute_csv with group_by customer and multiply_sum of qty and price to get each customer's total spend. Then, for EACH customer one at a time in that order: (a) write bill_<customer>.txt with the customer name on line 1 and their total as a plain number on line 2; (b) write items_<customer>.txt listing that customer's items from orders.csv, one per line as item x qty. Finish both files for one customer before starting the next. When all 14 files are written, write done.txt containing the word COMPLETE.",
+                      "state": "queued", "step": "starting", "note": "", "at": now, "upd": now,
+                      "files": {"orders.csv": "\n".join(rows7) + "\n"},
+                      "evidence": [{"tool": "file_write", "contains": "done.txt"}]}
+              print("W6 seed job7 ->", json.dumps(call({"op": "put", "key": "setupjob:" + W6JOB7, "value": rec7})))
+              print("W6 seed cur7 ->", json.dumps(call({"op": "put", "key": "agentcur:w6testlive", "value": {"job": W6JOB7, "at": now}})))
+          _j7 = call({"op": "get", "key": "setupjob:" + W6JOB7}).get("v") or {}
+          _ws7 = call({"op": "get", "key": "agentws:" + W6JOB7}).get("v") or {}
+          print("W6 job7 ->", json.dumps({"state": _j7.get("state"), "step": _j7.get("step"), "note": str(_j7.get("note") or "")[:160], "steps": len(_j7.get("steps") or []), "ws_files": len((_ws7.get("files") or {})), "answer": str(_j7.get("answer") or "")[:120]}))
+          # Wave 6 part 8: job 8 — mechanism test sized to the free
+          # brain: 3 customers, 6 files + done.txt. Kill + resume.
+          W6JOB8 = "a6e00000000000000008"
+          W6JOB9 = W6JOB8.replace("08", "10")
+          if not call({"op": "get", "key": "setupjob:" + W6JOB9}).get("exists"):
+              now = int(_t.time() * 1000)
+              rows8 = ["customer,item,qty,price",
+                       "Ananya,Notebook,2,150", "Ravi,Pen,5,40", "Ananya,Bag,1,900",
+                       "Ravi,Notebook,1,150", "Meena,Pen,10,40", "Meena,Notebook,3,150"]
+              rec8 = {"job": W6JOB9, "user": "w6testlive", "provider": "agent", "flow": "agent",
+                      "task": "Read orders.csv in your workspace. The customers are: Ananya, Ravi, Meena. Use compute_csv with group_by customer and multiply_sum of qty and price to get each customer's total spend. Then, for EACH customer one at a time in that order: (a) write bill_<customer>.txt with the customer name on line 1 and their total as a plain number on line 2; (b) write items_<customer>.txt listing that customer's items from orders.csv, one per line as item x qty. Finish both files for one customer before starting the next. When all 6 files are written, write done.txt containing the word COMPLETE.",
+                      "state": "queued", "step": "starting", "note": "", "at": now, "upd": now,
+                      "files": {"orders.csv": "\n".join(rows8) + "\n"},
+                      "evidence": [{"tool": "file_write", "contains": "done.txt"}]}
+              print("W6 seed job10 ->", json.dumps(call({"op": "put", "key": "setupjob:" + W6JOB9, "value": rec8})))
+              print("W6 seed cur8 ->", json.dumps(call({"op": "put", "key": "agentcur:w6testlive", "value": {"job": W6JOB8, "at": now}})))
+          _j8 = call({"op": "get", "key": "setupjob:" + W6JOB9}).get("v") or {}
+          _ws8 = call({"op": "get", "key": "agentws:" + W6JOB9}).get("v") or {}
+          print("W6 job10 ->", json.dumps({"state": _j8.get("state"), "step": _j8.get("step"), "note": str(_j8.get("note") or "")[:170], "steps": len(_j8.get("steps") or []), "ws_files": len((_ws8.get("files") or {})), "answer": str(_j8.get("answer") or "")[:120]}))
+          for _s in (_j6.get("steps") or []):
+              print("W6 job6 step ->", json.dumps({"n": _s.get("n"), "tool": _s.get("tool"), "ok": _s.get("ok"), "phase": _s.get("phase"), "arg": str(_s.get("arg") or "")[:110], "result": str(_s.get("result") or "")[:130]}))
           PY

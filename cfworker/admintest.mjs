@@ -70,12 +70,21 @@ ck("no acct not admin", F.isAdminUser({ n: "u_z", acct: null }) === false);
   const back = JSON.parse((await env.KV.get("link:u_1ae98fe781f28d88292377bc")) || "null");
   ck("markk link backfilled", Array.isArray(back) && back.includes("917993610173"));
   ck("markk backfill normal still false", await F.isAdminLinked(env, { n: "u_norm2", acct: { uid: "norm2", email: "other@example.com", phone: "" } }) === false); }
+// v145: owner seed (markk uid) resolves admin even if link/email reads throw
+{ const env = { KV: new KV(), APP_KEK: KEK };
+  const baseGet = env.KV.get.bind(env.KV);
+  env.KV.get = async k => { if (k.startsWith("link:") || k.startsWith("em:")) throw new Error("kv hiccup"); return baseGet(k); };
+  ck("markk owner seed survives KV throws", await F.isAdminLinked(env, { n: "u_1ae98fe781f28d88292377bc", acct: { uid: "1ae98fe781f28d88292377bc", email: "markk34200@gmail.com", phone: "" } }) === true); }
 // source gates: server admin_only + UI surface separation
 ck("pay/keys admin gate", SRC.includes('p === "pay/keys"') && SRC.includes("if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: \"admin_only\" }, 403)"));
 ck("admin routes gate", SRC.includes('p.startsWith("admin/")'));
 ck("plan screen has no key fields", !HTML.slice(HTML.indexOf('id="s-plan"'), HTML.indexOf('id="s-admin"')).includes("payKeysId"));
 ck("keys only in admin screen", HTML.slice(HTML.indexOf('id="s-admin"')).includes("payKeysId"));
-ck("route guard", APP.includes('name === "admin" && !S.admin'));
+ck("admin route rechecks instead of bouncing", APP.includes('if (name === "admin") enterAdmin()') && APP.includes("async function enterAdmin()"));
+ck("admin locked message exists", HTML.includes('id="adminLocked"') && HTML.includes('id="adminLockedMsg"') && APP.includes("adminLockedMsg"));
+ck("admin content hidden until admin", HTML.includes('id="adminContent" hidden') && APP.includes('content.hidden = !S.admin'));
+ck("plan admin keys shortcut admin-only", HTML.includes('id="planAdminKeys"') && APP.includes('pk.hidden = !S.admin'));
 ck("drawer admin hidden default", HTML.includes('id="drawerAdmin" hidden'));
+ck("sw force update", APP.includes('updateViaCache: "none"') && APP.includes('const APP_V = "julie-v145"'));
 console.log(`admintest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
