@@ -318,9 +318,9 @@ def _synth_audio(voice_wav, beats, dur, tmp):
             1, (seg / sr - t) / 1.5)
         # Never fade the bed to silence at the tail (R11 silence
         # at the endcard, pilot 47322038743).
-        env = np.maximum(env, 0.35)
+        env = np.maximum(env, 0.5)
         s = sum(np.sin(2 * np.pi * f * t) for f in ch) / len(ch)
-        pad[ci * seg:(ci + 1) * seg] += s * env * 0.09
+        pad[ci * seg:(ci + 1) * seg] += s * env * 0.12
     sfx = np.zeros(n)
     for b in beats:
         st = int(float(b.get("start", 0)) * sr)
@@ -348,7 +348,7 @@ def _synth_audio(voice_wav, beats, dur, tmp):
     for _bi, _b in enumerate(beats):
         _a = int(float(_b.get("start", 0)) * sr)
         _e = int(float(_b.get("end", dur)) * sr)
-        pad[_a:_e] *= 1.35 if _bi % 2 == 0 else 0.65
+        pad[_a:_e] *= 1.8 if _bi % 2 == 0 else 0.4
     pad_p = _write("pad.wav", pad)
     sfx_p = _write("sfx.wav", sfx)
     mix = os.path.join(tmp, "mix.wav")
@@ -361,7 +361,6 @@ def _synth_audio(voice_wav, beats, dur, tmp):
          # Peak control before mastering: uncontrolled voice
          # peaks force loudnorm out of linear mode into dynamic
          # overshoot (-12.0 LUFS / TP +0.3, pilot 47329319874).
-         "acompressor=threshold=0.5:ratio=3:attack=5:release=120,"
          "alimiter=limit=0.8:level=false[m]",
          "-map", "[m]", "-c:a", "pcm_s16le", mix],
         check=True, timeout=300)
