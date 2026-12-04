@@ -878,8 +878,18 @@ def repair_plan(plan, profile=None, duration_s=None):
                 break
             if _i == 0:
                 continue
-            _subj_words = _words(_s.get("vo"))[:3]
-            _subj = " ".join(_subj_words) if _subj_words else "that feeling"
+            # Subject must be a noun phrase, never a verb chunk
+            # ("watch the rejection" produced garbled filler —
+            # pilot a01d456b). Prefer the scene label; else the
+            # longest content word of the line.
+            _lab = str(_s.get("label") or "").strip()
+            if _lab and not taste_pack.label_is_internal(_lab) \
+                    and len(_lab.split()) <= 4:
+                _subj = _lab.lower()
+            else:
+                _cw = _words(_s.get("vo"))
+                _subj = (max(_cw, key=len).lower()
+                         if _cw else "that feeling")
             _sent = _templates[_i % len(_templates)].format(s=_subj)
             _s["vo"] = (str(_s.get("vo") or "").rstrip() + " " + _sent).strip()
             _words_now += len(_sent.split())

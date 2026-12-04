@@ -177,9 +177,15 @@ def _draw_beat(d, beat, p, t, card=None):
     bob = int(6 * math.sin(t * 2.2))
     label = str(data.get("label", ""))
     if kind == "question":
+        _icon(d, "sad", cx, cy0 + int(ch * 0.16) + bob, 64, YEL)
         _draw_wrapped_c(d, cx, mid_y - 90, str(data.get("text", "")),
                         92, WHI, max_w=cw - 120,
                         glow=(70, 70, 70), max_lines=3)
+        _uw = int((cw - 300) * min(1.0, max(0.0, p)))
+        if _uw > 4:
+            d.rounded_rectangle(
+                [cx - _uw // 2, mid_y + 150, cx + _uw // 2,
+                 mid_y + 160], radius=5, fill=YEL)
     elif kind == "ring":
         pct = float(data.get("pct", 0))
         col = RED if data.get("color") == "red" else YEL
@@ -589,11 +595,13 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
             # title (persistent, fixed zone)
             ty = int(zones["title"][1] * H)
             if len(title) > 0:
-                _text_c(d, W // 2, ty, str(title[0]), _font(94),
+                _text_c(d, W // 2, ty, str(title[0]),
+                        _fit_font(d, str(title[0]), 94, max_w=W - 70),
                         WHI, glow=(80, 80, 80))
             if len(title) > 1:
                 _text_c(d, W // 2, ty + 108, str(title[1]),
-                        _font(94), RED, glow=(90, 0, 0))
+                        _fit_font(d, str(title[1]), 94, max_w=W - 70),
+                        RED, glow=(90, 0, 0))
             # glass card with beat-entry ease
             cx0, cy0 = int(zones["card"][0] * W), int(
                 zones["card"][1] * H)
