@@ -221,9 +221,11 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
         if a >= len(words):
             break
         raw.append([si, a, b])
-    # split long, merge short
-    changed = True
-    while changed:
+    # split long, merge short — bounded passes and merge only
+    # while the merged beat stays within max_beat_s (best-method
+    # 2026-12-04: unbounded split/merge oscillated forever on
+    # real TTS timings, hanging pilot runs 47308596357/47315553675).
+    for _pass in range(10):
         changed = False
         out = []
         for si, a, b in raw:
@@ -241,11 +243,15 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
             si, a, b = item
             dur = words[b - 1]["e"] - words[a]["s"]
             if out and dur < min_beat_s:
-                out[-1][2] = b
-                changed = True
-            else:
-                out.append(item)
+                merged_dur = words[b - 1]["e"] - words[out[-1][1]]["s"]
+                if merged_dur <= max_beat_s:
+                    out[-1][2] = b
+                    changed = True
+                    continue
+            out.append(item)
         raw = out
+        if not changed:
+            break
     beats = []
     used = []
     for i, (si, a, b) in enumerate(raw):

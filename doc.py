@@ -4243,17 +4243,20 @@ def _det_render(p, wd, starts, total, brief):
         # Least-used kind among this scene's beats, so scene
         # graphic types spread across the film (TASTE-VARIETY:
         # no kind fills >25% of beats; pilot 47306802424).
+        # Global cap 2 per kind; a scene whose beats are all
+        # capped takes the film's least-used beat kind (pilot
+        # 47332610252: network 3/8).
         kind = min(kinds, key=lambda k: _used_scene_kinds.get(k, 0))
+        if _used_scene_kinds.get(kind, 0) >= 2:
+            _pool = sorted({k for ks in scene_kinds.values()
+                            for k in ks})
+            kind = min(_pool, key=lambda k: _used_scene_kinds.get(k, 0))
         _used_scene_kinds[kind] = _used_scene_kinds.get(kind, 0) + 1
         _prev_kind = kind
         s["visual"] = kind
         s["graphic_type"] = kind
         s["det_beat"] = True
         s.pop("lib_visual", None)
-        _pill = next((str(b.get("pill") or "") for b in bp["beats"]
-                      if int(b.get("sentence") or 0) == i), "")
-        if _pill:
-            s["label"] = _pill[:20]
     _scenes_det = p.get("scenes") or []
     if len(_scenes_det) >= 5:
         # Hark pattern break: the midpoint beat is a full graphic

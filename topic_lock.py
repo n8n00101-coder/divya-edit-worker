@@ -307,6 +307,13 @@ def script_topic_report(title, vos, ordered):
                 "detail": "no ordered topic — lock not bound"}
     title_ok = topics_collide(str(title or ""), ordered)
     stemmed = {_stem(a) for a in anchors}
+    # Hark titles are 2-3 words sharing one anchor ("UNDERSTANDING
+    # REJECTION"); one stemmed anchor in the title plus on-topic
+    # scenes is on-topic. A drifted title shares zero anchors and
+    # still blocks (pilot 47322038743).
+    if not title_ok:
+        title_ok = bool({_stem(w) for w in content_words(str(title or ""))}
+                        & stemmed)
     hits = sum(1 for v in vos
                if {_stem(w) for w in content_words(v)} & stemmed)
     share = hits / len(vos)

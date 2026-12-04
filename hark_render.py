@@ -9,7 +9,7 @@ Deterministic: same plan + words + voice + clips -> same film.
 Workspace-confined through the tool wrapper. Lazy failures are
 honest FAILED results, never crashes.
 """
-import json, math, os, random, subprocess, sys
+import json, math, os, random, re, subprocess, sys
 
 W, H, FPS = 1080, 1920, 24
 YEL = (255, 196, 0); RED = (255, 59, 48); WHI = (255, 255, 255)
@@ -380,8 +380,11 @@ def _synth_audio(voice_wav, beats, dur, tmp):
         t = np.arange(seg) / sr
         env = np.minimum(1, t / 1.5) * np.minimum(
             1, (seg / sr - t) / 1.5)
+        # Never fade the bed to silence at the tail (R11 silence
+        # at the endcard, pilot 47322038743).
+        env = np.maximum(env, 0.5)
         s = sum(np.sin(2 * np.pi * f * t) for f in ch) / len(ch)
-        pad[ci * seg:(ci + 1) * seg] += s * env * 0.05
+        pad[ci * seg:(ci + 1) * seg] += s * env * 0.12
     sfx = np.zeros(n)
     for b in beats:
         st = int(float(b.get("start", 0)) * sr)
@@ -404,6 +407,12 @@ def _synth_audio(voice_wav, beats, dur, tmp):
                         "-i", "-", "-c:a", "pcm_s16le", p],
                        input=raw, check=True, timeout=120)
         return p
+    # Beat-level bed swell widens loudness range (LRA 2.8-3.2
+    # measured flat, pilot 47326373917).
+    for _bi, _b in enumerate(beats):
+        _a = int(float(_b.get("start", 0)) * sr)
+        _e = int(float(_b.get("end", dur)) * sr)
+        pad[_a:_e] *= 1.8 if _bi % 2 == 0 else 0.4
     pad_p = _write("pad.wav", pad)
     sfx_p = _write("sfx.wav", sfx)
     mix = os.path.join(tmp, "mix.wav")
@@ -412,7 +421,11 @@ def _synth_audio(voice_wav, beats, dur, tmp):
          "-i", pad_p, "-i", sfx_p, "-filter_complex",
          "[1:a][0:a]sidechaincompress=threshold=0.02:ratio=6:"
          "attack=20:release=300[duck];"
-         "[0:a][duck][2:a]amix=inputs=3:normalize=0[m]",
+         "[0:a][duck][2:a]amix=inputs=3:normalize=0,"
+         # Peak control before mastering: uncontrolled voice
+         # peaks force loudnorm out of linear mode into dynamic
+         # overshoot (-12.0 LUFS / TP +0.3, pilot 47329319874).
+         "alimiter=limit=0.8:level=false[m]",
          "-map", "[m]", "-c:a", "pcm_s16le", mix],
         check=True, timeout=300)
     # two-pass loudnorm to Hark median
@@ -423,10 +436,19 @@ def _synth_audio(voice_wav, beats, dur, tmp):
         timeout=300)
     meas = {}
     try:
-        tail = r.stderr[r.stderr.rindex("{"):]
-        meas = json.loads(tail[:tail.rindex("}") + 1])
+        # Regex parse: ffmpeg versions differ in stderr framing
+        # around the JSON block (pilot 47326373917: brace-slice
+        # parse failed on the runner, single-pass loudnorm then
+        # overshot to -12.0 LUFS / TP +0.3).
+        for _k in ("input_i", "input_tp", "input_lra",
+                   "input_thresh", "target_offset"):
+            _m = re.search(rf'"{_k}"\s*:\s*"(-?[0-9.]+)"', r.stderr)
+            if _m:
+                meas[_k] = _m.group(1)
+        if len(meas) < 5:
+            meas = {}
     except Exception:
-        pass
+        meas = {}
     out = os.path.join(tmp, "mix_master.wav")
     if meas:
         af = (f"loudnorm=I=-14.1:TP=-1.45:LRA=11:"
@@ -455,31 +477,43 @@ def _synth_audio(voice_wav, beats, dur, tmp):
     # Best-method 2026-12-04 (pilot 47306802424 R11): AAC encode
     # shifts true peak up and loudnorm can land off-target on
     # real voice; trim gain to -14.1 LUFS with TP ceiling -1.6
-    # and re-measure (bounded, deterministic).
-    for _try in range(2):
+    # and re-measure (bounded, deterministic). Measurement uses
+    # loudnorm's input_i — the same instrument compliance R11
+    # reads on the delivered mp4 (ebur128 I read ~1.7 LU hotter,
+    # pilot 47322038743).
+    def _measure_loudnorm(path):
+        rr = subprocess.run(
+            ["ffmpeg", "-i", path, "-af",
+             "loudnorm=I=-14.1:TP=-1.45:LRA=11:print_format=json",
+             "-f", "null", "-"], capture_output=True, text=True,
+            timeout=300)
+        try:
+            _mi = re.search(r'"input_i"\s*:\s*"(-?[0-9.]+)"', rr.stderr)
+            _mt = re.search(r'"input_tp"\s*:\s*"(-?[0-9.]+)"', rr.stderr)
+            if _mi and _mt:
+                return float(_mi.group(1)), float(_mt.group(1))
+            return None, None
+        except Exception:
+            return None, None
+
+    lufs, tp = _measure_loudnorm(out)
+    for _try in range(3):
         if lufs is None or tp is None:
             break
         gain = -14.1 - lufs
-        gain = min(gain, -1.6 - tp)
         if abs(gain) < 0.4 and tp <= -1.2:
             break
         tmp_out = os.path.join(tmp, "mix_trim.wav")
+        # Gain first, then limit: capping gain by the pre-limit
+        # true peak starved the trim at -15.7 LUFS (pilot
+        # 47323882606). The limiter holds TP after the gain.
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i",
-                        out, "-af", f"volume={gain:.2f}dB",
+                        out, "-af",
+                        f"volume={gain:.2f}dB,alimiter=limit=0.75:level=false",
                         "-c:a", "pcm_s16le", tmp_out],
                        check=True, timeout=300)
         os.replace(tmp_out, out)
-        r3 = subprocess.run(
-            ["ffmpeg", "-i", out, "-af", "ebur128=peak=true",
-             "-f", "null", "-"], capture_output=True, text=True,
-            timeout=300)
-        for line in r3.stderr.splitlines():
-            if "I:" in line and "LUFS" in line:
-                try: lufs = float(line.split("I:")[1].split()[0])
-                except Exception: pass
-            if "Peak:" in line and "dBFS" in line:
-                try: tp = float(line.split("Peak:")[1].split()[0])
-                except Exception: pass
+        lufs, tp = _measure_loudnorm(out)
     return out, {"integrated_lufs": lufs, "true_peak_dbtp": tp}
 
 
