@@ -206,16 +206,25 @@ def enrich_visuals(scenes, profile=None):
                                       or ())
                         if _g not in _widget_kinds]
             if _rot:
-                # Distinct-first: a short plan must reach the
-                # style's distinct-visual floor before repeating
-                # kinds (a 4-beat plan repeating footage failed
-                # TASTE-STYLE with only 2 kinds).
+                # Distinct-first + cap-aware (pilot b5acac88:
+                # rotation pushed icon_scene to 3/9 after the
+                # variety demotion had capped it). Never assign
+                # a kind already at the 25% cap.
+                from collections import Counter as _CtrR
+                _counts = _CtrR(
+                    str(s.get("graphic_type") or "footage")
+                    for s in (scenes or []))
+                _cap = max(2, int(0.25 * len(scenes or [])))
+                _under = [g for g in _rot
+                          if _counts.get(g, 0) < _cap]
+                _pool = _under or _rot
                 _used = {str(s.get("graphic_type") or "footage")
                          for s in (scenes or [])[:i]}
-                _fresh = [g for g in _rot if g not in _used]
+                _fresh = [g for g in _pool if g not in _used]
                 scene["graphic_type"] = (
                     _fresh[0] if _fresh
-                    else _rot[(i - 1) % len(_rot)])
+                    else min(_pool,
+                             key=lambda g: _counts.get(g, 0)))
                 if scene["graphic_type"] == "diagram":
                     scene["diagram_kind"] = _diagram_kind(scene) or "wave"
         else:

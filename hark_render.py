@@ -641,9 +641,9 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
             # graphics — footage-free films need continuous
             # large-area motion, not a static gradient. Subtle
             # alpha; the graphics stay the subject.
-            _gx = (cx0 + cx1) / 2 + 150 * math.sin(t * 0.45)
-            _gy = cy0 + 330 + 110 * math.cos(t * 0.38)
-            for _r, _a in ((430, 7), (310, 9), (200, 11)):
+            _gx = (cx0 + cx1) / 2 + 170 * math.sin(t * 0.6)
+            _gy = cy0 + 330 + 130 * math.cos(t * 0.52)
+            for _r, _a in ((430, 11), (310, 14), (200, 17)):
                 d.ellipse([_gx - _r, _gy - _r, _gx + _r, _gy + _r],
                           fill=(255, 196, 64, _a))
             _draw_beat(d, b, p, t, card=(cx0, cy0, cx1, cy1))
