@@ -1328,7 +1328,7 @@ body.lecture-open{overflow:hidden}
 .lecture-room .b-svg [stroke="none"],.lecture-preview .lecture-svg [stroke="none"]{stroke:none}
 .lecture-room .b-svg rect[width="320"],.lecture-preview .lecture-svg rect[width="320"]{stroke:none}
 .lecture-room .b-svg ellipse[fill="#17324f"],.lecture-preview .lecture-svg ellipse[fill="#17324f"]{display:none}
-.lecture-room .b-svg text,.lecture-preview .lecture-svg text{fill:#111111;stroke:none;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive;letter-spacing:.2px}
+.lecture-room .b-svg text,.lecture-preview .lecture-svg text{fill:#111111;stroke:#FFFFFF;stroke-width:3px;paint-order:stroke;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive;letter-spacing:.2px}
 .lecture-room .m-ring{fill:none;stroke:#111111;stroke-width:3.5;stroke-dasharray:7 5}
 .lecture-room .m-ring2{fill:none;stroke:#111111;stroke-width:9;opacity:.16}
 .lecture-room .m-pointer{fill:#111111;stroke:#111111;filter:none}
