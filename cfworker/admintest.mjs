@@ -68,8 +68,14 @@ ck("no acct not admin", F.isAdminUser({ n: "u_z", acct: null }) === false);
   await env.KV.put("em:markk34200@gmail.com", "1ae98fe781f28d88292377bc");
   ck("markk no-link admin", await F.isAdminLinked(env, { n: "u_1ae98fe781f28d88292377bc", acct: { uid: "1ae98fe781f28d88292377bc", email: "markk34200@gmail.com", phone: "" } }) === true);
   const back = JSON.parse((await env.KV.get("link:u_1ae98fe781f28d88292377bc")) || "null");
-  ck("markk link backfilled", Array.isArray(back) && back.includes("917993610173"));
+  ck("markk owner seed needs no backfill write", back === null);
   ck("markk backfill normal still false", await F.isAdminLinked(env, { n: "u_norm2", acct: { uid: "norm2", email: "other@example.com", phone: "" } }) === false); }
+// v145: linked non-seed identity still backfills the owner set
+{ const env = { KV: new KV(), APP_KEK: KEK };
+  await env.KV.put("link:u_linkedseed", JSON.stringify(["917993610173"]));
+  ck("linked seed admin", await F.isAdminLinked(env, { n: "u_linkedseed", acct: { uid: "linkedseed", email: "linked@example.com", phone: "" } }) === true);
+  const back = JSON.parse((await env.KV.get("link:917993610173")) || "null");
+  ck("linked seed backfills owner set", Array.isArray(back) && back.includes("u_1ae98fe781f28d88292377bc")); }
 // v145: owner seed (markk uid) resolves admin even if link/email reads throw
 { const env = { KV: new KV(), APP_KEK: KEK };
   const baseGet = env.KV.get.bind(env.KV);
