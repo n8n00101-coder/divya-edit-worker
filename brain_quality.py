@@ -795,12 +795,20 @@ def repair_plan(plan, profile=None, duration_s=None):
                     if hist.get(_c, 0) < allowed:
                         _target = _c
                         break
-                if _target == "footage" and _ffree \
-                        and "statement" in _wl:
-                    _target = min(
-                        ("statement", "icon_scene",
-                         "kinetic_text"),
-                        key=lambda _c: hist.get(_c, 0))
+                if _target == "footage" and _ffree:
+                    # Never fall back to a capped kind (pilot
+                    # 18a5747f: min() picked icon_scene at cap).
+                    # Any under-cap whitelist kind works at plan
+                    # level; beat kinds derive from content.
+                    _pool = [g for g in _wl
+                             if g not in ("source_card",
+                                          "data_chart", "diagram",
+                                          "map_card")
+                             and g != kind
+                             and hist.get(g, 0) < allowed]
+                    if _pool:
+                        _target = min(
+                            _pool, key=lambda g: hist.get(g, 0))
                 scene["graphic_type"] = _target
                 scene["graphic_locked"] = True
                 scene.pop("diagram_kind", None)
