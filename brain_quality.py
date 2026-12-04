@@ -756,14 +756,22 @@ def repair_plan(plan, profile=None, duration_s=None):
             if kind == "source_card":
                 beats.sort(key=lambda s: (0 if taste_pack.scene_numbers(s) else 1,
                                           int(s.get("no") or 0)))
+            # Demotion target: footage-free profiles demote to a
+            # truthful statement card, never to footage (the
+            # footage demotion was undone by the graphics-led
+            # visual pass, leaving the variety fail standing —
+            # pilot c3a29fcc).
+            _wl = (profile or {}).get("graphics_whitelist") or ()
+            _target = "statement" if "statement" in _wl else "footage"
             for scene in beats[allowed:]:
                 no = int(scene.get("no") or 0)
-                scene["graphic_type"] = "footage"
+                scene["graphic_type"] = _target
                 scene["graphic_locked"] = True
                 scene.pop("diagram_kind", None)
                 fixes.append(
-                    f"beat {no}: variety demotion {kind} -> footage "
-                    f"({kind} capped at {allowed}/{len(scenes)})")
+                    f"beat {no}: variety demotion {kind} -> "
+                    f"{_target} ({kind} capped at "
+                    f"{allowed}/{len(scenes)})")
     # VHIST repair: cap the EFFECTIVE visual type (lib_visual/visual)
     # the same way — excess beats become plain footage-backed cards.
     # Beats whose visual cannot draw (data visual with no spoken

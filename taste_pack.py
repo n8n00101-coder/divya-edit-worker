@@ -134,7 +134,7 @@ PROFILES = {
                         "placement": "below_card", "big_stat": True},
         "graphics_whitelist": ("question", "ring", "counter", "year",
                                "list", "compare", "quote", "network",
-                               "trend", "burst", "icon_scene",
+                               "statement", "icon_scene",
                                "source_card", "data_chart",
                                "kinetic_text"),
         "diagram_kinds": ("growth", "checks", "arrow"),
