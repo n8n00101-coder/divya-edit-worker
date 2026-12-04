@@ -16,7 +16,7 @@ const parseRec = s => { try { return JSON.parse(s); } catch { return null; } };
 const PROVIDERS = { youtube: { title: "YouTube connect" } };
 const tokPlanId = async () => "free";
 const isPremium = async () => false;
-const F = new Function("istMonth", "appAllowed", "parseRec", "PROVIDERS", "tokPlanId", "isPremium", helpers + seg + "\nreturn { isAdminUser, payKeysSet, payCfgFor, cfCfgFor, adminUsers, adminOrders, adminOverview, tokBalance };")(istMonth, appAllowed, parseRec, PROVIDERS, tokPlanId, isPremium);
+const F = new Function("istMonth", "appAllowed", "parseRec", "PROVIDERS", "tokPlanId", "isPremium", helpers + seg + "\nreturn { isAdminUser, isAdminLinked, payKeysSet, payCfgFor, cfCfgFor, adminUsers, adminOrders, adminOverview, tokBalance };")(istMonth, appAllowed, parseRec, PROVIDERS, tokPlanId, isPremium);
 class KV { constructor() { this.m = new Map(); } async get(k) { return this.m.has(k) ? this.m.get(k) : null; } async put(k, v) { this.m.set(k, String(v)); } async delete(k) { this.m.delete(k); } async list({ prefix }) { return { keys: [...this.m.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })), list_complete: true }; } }
 let pass = 0, fail = 0; const ck = (name, cond) => { if (cond) pass++; else { fail++; console.log("FAIL", name); } };
 const KEK = Buffer.alloc(32, 7).toString("base64");
@@ -52,8 +52,19 @@ ck("no acct not admin", F.isAdminUser({ n: "u_z", acct: null }) === false);
   const ov = await F.adminOverview(env, { n: "917993610173" });
   ck("overview revenue", ov.revenue.total === 19 && ov.revenue.paidOrders === 1 && ov.users.total === 1);
   ck("overview no key leak", !JSON.stringify(ov).includes("merchant_secret") && !JSON.stringify(ov).includes("rzp_test_merchant")); }
+// linked identity set: Ajju's signed-in account resolves admin via link: set
+{ const env = { KV: new KV(), APP_KEK: KEK };
+  await env.KV.put("link:u_mark", JSON.stringify(["u_mark", "917993610173"]));
+  ck("linked phone admin", await F.isAdminLinked(env, { n: "u_mark", acct: { uid: "mark", email: "markk34200@gmail.com", phone: "" } }) === true);
+  await env.KV.put("link:919951950173", JSON.stringify(["919951950173", "u_x"]));
+  await env.KV.put("acct:x", JSON.stringify({ uid: "x", email: "aaha04671@gmail.com", phone: "" }));
+  ck("linked acct email admin", await F.isAdminLinked(env, { n: "919951950173", acct: null }) === true);
+  await env.KV.put("link:u_norm", JSON.stringify(["u_norm", "919999999999"]));
+  ck("linked normal not admin", await F.isAdminLinked(env, { n: "u_norm", acct: { uid: "norm", email: "user@example.com", phone: "" } }) === false);
+  await env.KV.put("em:aaha04671@gmail.com", "uid9");
+  ck("admin email record admin", await F.isAdminLinked(env, { n: "u_uid9", acct: null }) === true); }
 // source gates: server admin_only + UI surface separation
-ck("pay/keys admin gate", SRC.includes('p === "pay/keys"') && SRC.includes("if (!isAdminUser(u)) return appJson(req, { ok: false, error: \"admin_only\" }, 403)"));
+ck("pay/keys admin gate", SRC.includes('p === "pay/keys"') && SRC.includes("if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: \"admin_only\" }, 403)"));
 ck("admin routes gate", SRC.includes('p.startsWith("admin/")'));
 ck("plan screen has no key fields", !HTML.slice(HTML.indexOf('id="s-plan"'), HTML.indexOf('id="s-admin"')).includes("payKeysId"));
 ck("keys only in admin screen", HTML.slice(HTML.indexOf('id="s-admin"')).includes("payKeysId"));
