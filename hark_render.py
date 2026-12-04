@@ -570,7 +570,7 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
             _bb = beat_layer.getbbox()
             if _bb:
                 _crop = beat_layer.crop(_bb)
-                _br = 1.0 + 0.035 * math.sin(t * 2.1)
+                _br = 1.3 + 0.04 * math.sin(t * 2.1)
                 _nw = max(2, int(_crop.width * _br))
                 _nh = max(2, int(_crop.height * _br))
                 _crop = _crop.resize((_nw, _nh))
@@ -579,8 +579,8 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
                          mask=_crop)
             d = ImageDraw.Draw(im, "RGBA")
             _sweep_x = cx0 + int((cx1 - cx0 - 30) * ((t * 0.22) % 1.0))
-            d.rectangle([_sweep_x, cy0 + 16, _sweep_x + 30, cy1 - 16],
-                        fill=(255, 255, 255, 13))
+            d.rectangle([_sweep_x, cy0 + 16, _sweep_x + 18, cy1 - 16],
+                        fill=(255, 255, 255, 7))
             src = str(b.get("source", ""))
             if src:
                 # Hark source microtext sits below the card
