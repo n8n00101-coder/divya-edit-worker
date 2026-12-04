@@ -705,6 +705,18 @@ def repair_plan(plan, profile=None, duration_s=None):
         if scene.get("graphic_type") == "source_card" and not taste_pack.has_source(scene):
             fixes.append(f"beat {no}: source_card without source -> footage")
             scene["graphic_type"] = "footage"
+        if profile.get("deterministic_render"):
+            # Best-method 2026-12-04 (pilot run 47305773082): the
+            # deterministic renderer derives beats from sentence
+            # content, so a brain-assigned graphic type outside
+            # the template kinds is normalized, never a
+            # plan-killing whitelist failure.
+            _wl = set(profile.get("graphics_whitelist") or ())
+            _gt = str(scene.get("graphic_type") or "")
+            if _wl and _gt and _gt not in _wl:
+                scene["graphic_type"] = "list"
+                fixes.append(f"beat {no}: graphic '{_gt}' "
+                             "normalized to template kind")
         queries = []
         if profile.get("footage_free") or profile.get("deterministic_render"):
             # Footage-free profiles never search stock: queries are
