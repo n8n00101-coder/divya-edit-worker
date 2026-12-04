@@ -806,3 +806,90 @@ body.kb-open .composer-wrap{bottom:calc(6px + var(--sab))}
    scroll area). Intentionally last in the file. */
 .appbar{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 #s-chat .chat-hero{background:transparent!important;box-shadow:none!important}
+
+/* ================= v124 (2026-12-04): DESIGN SYSTEM RESKIN ============
+   Ajju: the UI has alignment mistakes; adopt a proven readymade design
+   system. Julie is vanilla HTML/CSS/JS (not React), so React kits
+   (shadcn/ui, MUI — MIT) cannot be dropped in as packages. The
+   professional route taken here: shadcn-style design tokens (neutral
+   palette, token names, component specs) implemented as CSS variables
+   in Julie's own stylesheet, with Julie's colours (pure black + light
+   whites; state colours only). One token layer re-specifies every
+   component; screens, flows and JS are unchanged. Fixes audit defects
+   1–11 (see julie-ui-reskin-2026-12-04/AUDIT.md). */
+:root{
+  /* spacing scale (4/8) */
+  --ds-s1:4px;--ds-s2:8px;--ds-s3:12px;--ds-s4:16px;--ds-s5:20px;--ds-s6:24px;--ds-s8:32px;
+  /* radius scale */
+  --ds-r-sm:10px;--ds-r-md:14px;--ds-r-lg:20px;--ds-r-xl:28px;--ds-r-full:999px;
+  /* type scale */
+  --ds-t-sm:13px;--ds-t-base:15px;--ds-t-lg:17px;--ds-t-xl:20px;--ds-t-2xl:24px;
+  /* component sizes */
+  --ds-control:48px;--ds-field:52px;--ds-circle:50px;--ds-tab:52px;
+  /* elevation + focus */
+  --ds-shadow-sm:0 1px 2px rgba(0,0,0,.08);
+  --ds-shadow-md:0 4px 16px rgba(0,0,0,.16);
+  --ds-shadow-lg:0 12px 40px rgba(0,0,0,.25);
+  --ds-ring:0 0 0 3px color-mix(in srgb,var(--text) 14%,transparent);
+  --r:var(--ds-r-lg);
+}
+/* defect 1: the in-app network banner clears the fixed header circles */
+.net-banner.in-app{margin:calc(72px + var(--sat)) var(--ds-s3) 0;border-radius:var(--ds-r-md)}
+/* defect 2: login actions share one width and one rhythm */
+.login .btn.primary{width:100%}
+.login .muted.small.center{margin:var(--ds-s3) 0 var(--ds-s4)}
+/* defect 8: one field height everywhere */
+.field{height:var(--ds-field);border-radius:var(--ds-r-md)}
+.code-input{height:var(--ds-field);border-radius:var(--ds-r-md)}
+.fld input,.bubble-input input,.step .keyrow input,.tc-panel .keyrow input{height:var(--ds-field);min-height:var(--ds-field);border-radius:var(--ds-r-md)}
+.big-input,.keyfield{border-radius:var(--ds-r-md)}
+/* defects 3+4: radius + spacing scales on every surface */
+.pad{padding:var(--ds-s4) var(--ds-s4) var(--ds-s6)}
+@media (min-width:700px){.pad{padding:var(--ds-s6) var(--ds-s6) var(--ds-s8)}}
+.card{border-radius:var(--ds-r-lg);padding:var(--ds-s4);margin-bottom:var(--ds-s3);box-shadow:var(--ds-shadow-sm)}
+.list{border-radius:var(--ds-r-lg);margin-bottom:var(--ds-s3);box-shadow:var(--ds-shadow-sm)}
+.row{min-height:56px;padding:var(--ds-s3) var(--ds-s4)}
+.btn{min-height:var(--ds-control);border-radius:var(--ds-r-md)}
+.act-btn{border-radius:var(--ds-r-md)}
+.hey{border-radius:var(--ds-r-xl);margin-bottom:var(--ds-s4);padding:var(--ds-s5)}
+.grid{gap:var(--ds-s2);margin-bottom:var(--ds-s4)}
+.grid a{border-radius:var(--ds-r-md);min-height:80px;font-size:12px}
+.plan-card{border-radius:var(--ds-r-lg);padding:var(--ds-s4)}
+.sheet{border-radius:var(--ds-r-xl) var(--ds-r-xl) 0 0}
+.tab-switcher-card{border-radius:var(--ds-r-lg)}
+.drawer li a,.drawer li button{border-radius:var(--ds-r-md)}
+.step{border-radius:var(--ds-r-lg)}
+#s-setup h3{margin:var(--ds-s5) 0 var(--ds-s3);font-size:var(--ds-t-lg)}
+.quota{margin-bottom:var(--ds-s4)}
+/* defect 5: every settings seg is one row, same height */
+#s-settings .seg{flex-wrap:nowrap}
+#s-settings .seg button{flex:1 1 0;min-width:0;padding:0 var(--ds-s1);font-size:13.5px}
+.seg{border-radius:var(--ds-r-md)}
+.seg button{border-radius:var(--ds-r-sm)}
+/* defect 6: one conversation column — bot text, user bubbles and the
+   composer share the 12px screen margin */
+.msgs{padding:var(--ds-s3) var(--ds-s3) var(--ds-s2)}
+.msg{border-radius:var(--ds-r-lg)}
+.msg.me{border-bottom-right-radius:6px}
+.msg.bot{padding:var(--ds-s2) 2px;border-bottom-left-radius:6px}
+.msg.sys{border-radius:var(--ds-r-md)}
+/* defect 7: disabled send is a quiet surface disc, not a grey blob */
+#chatSend:disabled{background:var(--surface2);color:var(--muted2);opacity:1}
+/* defect 9: switch thumb is white in both states (shadcn spec) */
+.switch span:after{background:#FFFFFF;box-shadow:var(--ds-shadow-sm)}
+/* defect 10: consent checkbox joins the system */
+.consent input{width:22px;height:22px;border-radius:6px}
+/* defect 11: token total aligns on one centre line */
+.tok-total{align-items:center}
+.tok-total .tt-num{font-size:var(--ds-t-2xl)}
+/* header + tab bar keep Ajju's shapes, sized from tokens */
+.appbar .icon-btn,.appbar .tab-chip,.appbar .avatar-btn{width:var(--ds-circle);height:var(--ds-circle);flex:0 0 var(--ds-circle)}
+.tabbar a{width:var(--ds-tab);height:var(--ds-tab);min-height:var(--ds-tab)}
+/* one focus ring everywhere */
+:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.big-input:focus,.keyfield:focus,.field:focus-within{box-shadow:var(--ds-ring)}
+/* composer: single-line text centres against the 40px circles */
+.composer textarea{font-size:16px;padding:10px 6px 9px}
+/* v124 fix: checked switch thumb contrasts the track (dark thumb on the
+   light track in dark theme, light thumb on the dark track in light) */
+.switch input:checked+span:after{background:var(--bg)}
