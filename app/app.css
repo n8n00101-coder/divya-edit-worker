@@ -957,3 +957,13 @@ html[data-theme=dark]{
 /* v126c: non-chat screens reserve the floating appbar's height so
    headings never sit under the floating header options. */
 .screen .pad{padding-top:calc(70px + var(--sat))}
+
+/* v126d Muse-like surfaces: tokens bar, live bar, section heads */
+.surf-h{margin:var(--ds-s5) 0 var(--ds-s3);font-size:var(--ds-t-lg);font-weight:700}
+.surf-h:first-child{margin-top:0}
+.tok-bar{display:block;height:8px;border-radius:999px;background:var(--surface2);overflow:hidden;margin-top:8px}
+.tok-bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:999px;transition:width .4s ease}
+.live-bar{height:8px;border-radius:999px;background:var(--surface2);overflow:hidden;margin-top:10px}
+.live-bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:999px;transition:width .4s ease}
+.live-bar i.indet{animation:liveIndet 1.4s ease-in-out infinite}
+@keyframes liveIndet{0%{transform:translateX(-60%)}100%{transform:translateX(160%)}}

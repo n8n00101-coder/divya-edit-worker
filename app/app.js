@@ -1931,6 +1931,7 @@ function setJob(kind, when, job) {
   const cls = "pulse" + (kind === "done" ? " done" : kind === "fail" ? " fail" : kind ? "" : " idle");
   const jc = $("#jobCard"); if (jc) { jc.hidden = !kind; const jd = $("#jobDot"); if (jd) jd.className = cls; const jt = $("#jobTitle"); if (jt) jt.textContent = title; const js = $("#jobSub"); if (js) js.textContent = sub; }
   $("#homeJobDot").className = cls; $("#homeJobTitle").textContent = title; $("#homeJobSub").textContent = sub;
+  const lb = $("#liveBar"); if (lb) { const live = kind === "queued" || kind === "run"; lb.hidden = !live; const lf = $("#liveBarFill"); if (lf) { const pct = job && typeof job.pct === "number" ? Math.max(3, Math.min(99, job.pct)) : null; lf.style.width = pct === null ? "40%" : pct + "%"; lf.classList.toggle("indet", pct === null); } }
   setLive("job", kind === "queued" || kind === "run" ? title : "");
   const db = $("#dlBtn"); if (db) db.hidden = !(job && job.has_result);
 }
@@ -1941,6 +1942,7 @@ function showQuota(left, limit, used) {
   const tot = S.tok ? (S.tok.weekLeft || 0) + (S.tok.pool || 0) + (S.tok.planLeft || 0) : null;
   $("#homeQuotaNum").textContent = S.tok ? (S.tok.unlimited ? "∞" : fmtTok(tot)) : (limit === null || limit === undefined ? "∞" : left);
   $("#homeQuotaSub").textContent = S.tok ? t("tokSub", S.tok.weekLeft, S.tok.pool, S.tok.videosWeek, S.tok.weekEnds) : (limit === null || limit === undefined ? t("unlimitedSub") : t("quotaSub", left, limit));
+  const tf = $("#tokBarFill"); if (tf) tf.style.width = (S.tok ? (S.tok.unlimited ? 100 : (tot > 0 ? Math.max(2, Math.min(100, Math.round(((S.tok.weekLeft || 0) / tot) * 100))) : 0)) : 100) + "%";
   const eq = $("#editQuota"); if (eq) eq.textContent = t("editsLine", left, limit ?? null);
   $("#profEdits").textContent = S.tok ? (S.tok.unlimited ? t("unlimited") : fmtTok(tot)) : (limit === null || limit === undefined ? t("unlimited") : `${left}/${limit}`);
 }
@@ -2062,6 +2064,7 @@ async function loadConnect() {
     rowArr.splice(gIdx >= 0 ? gIdx + 1 : rowArr.length, 0, `<div id="acctList" class="acct-block"></div>`);
     $("#provList").innerHTML = rowArr.join("");
     renderAccts(d);
+    const ma = $("#msgApps"); if (ma) { const tg = d.providers.find(p => p.id === "telegram"); const waOn = !!S.number; ma.innerHTML = `<div class="row"><div class="prov"><div class="pi" aria-hidden="true">W</div><div class="pt"><b>WhatsApp</b><span class="muted small">${waOn ? esc("+" + S.number) : esc(t("kaggleNone").replace("Kaggle", "WhatsApp"))}</span></div></div>${waOn ? `<span class="pill ok">✓ ${t("connectedP")}</span>` : `<span class="pill wait">${t("soon")}</span>`}</div>` + (tg ? `<div class="row"><div class="prov"><div class="pi" aria-hidden="true">T</div><div class="pt"><b>Telegram</b><span class="muted small">${esc(tg.connected ? (tg.who || t("connectedP")) : (PDESC[S.lang]?.telegram || tg.desc || ""))}</span></div></div>${tg.connected ? `<span class="pill ok">✓ ${t("connectedP")}</span>` : tg.ready ? `<button class="pill go" data-p="telegram">${t("connect")}</button>` : `<span class="pill wait">${t("soon")}</span>`}</div>` : ""); $$("#msgApps [data-p]").forEach(b => b.onclick = () => connectLink(b.dataset.p)); }
     $$("#provList [data-p]").forEach(b => b.onclick = () => connectLink(b.dataset.p));
     // v39: the Connect page's YouTube row opens YouTube (app on Android,
     // browser otherwise) — previously it had no way to open YouTube at all.
