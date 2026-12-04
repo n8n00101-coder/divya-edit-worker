@@ -118,6 +118,55 @@ A creation provider is a `FLOWS` entry with `flow: "<id>"` plus a
 Other providers slot in as their signup surveys land — no survey
 results are recorded here until a real run produces them.
 
+## v127 — Muse-easy pipeline completion (2026-12-04)
+
+The pipeline stages, as now wired end to end:
+
+1. **Connect cards** — Connect screen (Google/YouTube OAuth cards +
+   per-account rows), Setup screen (Automate card, Kaggle card,
+   secure password card, provider steps).
+2. **Secure password entry** — the user's own provider password is
+   entered ONLY on the Setup secure password card
+   (`POST /api/setup/passcard`), sealed immediately
+   (`ulogin:<n>:<prov>`, or `upass:<n>` for provider "chain"),
+   never echoed/logged/returned; GET reports saved-state only.
+   A password offered in chat is refused and redacted from history
+   before storage; a password field ask is refused at delivery.
+3. **Saved-login consume** — `setup/start` reuses the sealed chain
+   password (pre-v127 it generated a fresh one per run and
+   overwrote the sealed copy, breaking existing-account sign-in);
+   `setupStartNext` rides a per-provider saved login into the
+   runner-only job record automatically — never re-asked.
+4. **OTP ask** — the AWAITING_USER protocol above (chat ask,
+   code-shaped reply, re-ask once, labelled timeout/rejection).
+5. **Captcha** — pauses to the user (Take Control gate); never
+   solved, never outsourced (C-03).
+6. **Email verification** — self-heal feed from the user's own
+   connected Gmail only; a code form goes to the OTP ask.
+7. **Key seal + self-test** — token captured on the provider's own
+   page, pair-tested (`test_key`), sealed (`ukey:<n>:<prov>`),
+   provider live in Setup. A rejected sign-in fails labelled
+   (`login-rejected:<prov>`) pointing at the secure card.
+
+**YouTube "no channel found" diagnosis (v127):** connect-time ran
+ONE `mine=true` probe and recorded ANY failure as no-channel —
+Brand-Account identities (channel managed, not owned), a disabled
+YouTube Data API (403 `accessNotConfigured`), quota walls and
+network errors all became "no channel found" with the token held
+unusable for the wrong reason. Now one classified two-probe check
+(`ytProbeToken`: mine → managedByMe; `youtubeSignupRequired` or a
+clean empty 200 is the only true no-channel; API/quota/unknown
+failures name their wall in `ytWall` and never assert no-channel)
+runs at connect, at upload-guard recheck, and throttled (10 min)
+on Connect-screen reads.
+
+**Known block:** Kaggle phone verification needs an SMS code to
+the user's own number; Ajju's number currently has incoming SMS
+cut, so a real Kaggle completion for Ajju stops at the phone-OTP
+ask until SMS is restored. The rig proves the pipeline to and
+through the OTP-ask round-trip with a scripted fake Kaggle; no
+real account creation is claimed.
+
 ## Tests
 
 - `acctcreatetest.py` — runner harness (fake Kaggle + fake Worker):

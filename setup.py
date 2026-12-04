@@ -3965,6 +3965,12 @@ def flow_kaggle(page, job, cfg):
             if not maybe_captcha(page):
                 return _stopped()
             signed_in = _kaggle_signed_in(page)
+            if not signed_in and _page_says(page, ["incorrect", "invalid password", "wrong password", "password is incorrect", "credentials"]):
+                # v127: the saved/generated password was rejected —
+                # name the wall and the one fix (the secure password
+                # card), never retry-loop on a wrong password.
+                return _fail("Kaggle sign-in password accept cheyyaledhu — Setup lo secure password card lo nee Kaggle password save chesi malli try cheyyi.",
+                             extra={"no_retry": True, "wall": "login-rejected:kaggle"})
         elif _page_says(page, ["verify your email", "check your email", "verification"]):
             # A code form -> the in-chat OTP ask; a link mail -> the
             # self-heal feed opens it in this browser (pause_for_email_verify).

@@ -151,6 +151,76 @@ job = getRec("setupjob:jobd1");
 check(r.json && r.json.ok === true && job.userInput && job.userInput.value === "+919876543210",
   "answer: a valid phone value is normalized and delivered to the waiting job");
 
+// ---------- v127: secure passcard + saved-login consume ----------
+const SECRET_PW = "CorrectHorse9!";
+r = await call("POST", "/api/setup/passcard", { provider: "kaggle", email: "user@example.com", password: SECRET_PW });
+check(r.json && r.json.ok === true && !r.text.includes(SECRET_PW) && !!getRec(`ulogin:${NUM}:kaggle`)?.ct,
+  "passcard: provider password is sealed, response never echoes it");
+r = await call("GET", "/api/setup/passcard");
+check(r.json && r.json.ok === true && (r.json.logins || []).some(l => l.provider === "kaggle") && !r.text.includes(SECRET_PW),
+  "passcard: GET reports saved-state only, never the value");
+r = await call("POST", "/api/setup/passcard", { provider: "kaggle", password: "short" });
+check(r.json && r.json.ok === false, "passcard: a too-short password is rejected");
+// consume: a chain for kaggle rides the saved login into the job.
+for (const k of [...store.keys()]) if (k.startsWith("setupjob:") || k.startsWith("setupchain:")) store.delete(k);
+r = await call("POST", "/api/setup/start", { email: "other@example.com", providers: ["kaggle"], browser: "ephemeral" });
+job = getRec(`setupchain:${NUM}`) ? getRec("setupjob:" + getRec(`setupchain:${NUM}`).current) : null;
+check(job && job.pass === SECRET_PW && job.email === "user@example.com" && job.savedLogin === true,
+  "consume: the saved login rides the runner job automatically (no re-ask)");
+r = await call("GET", "/api/setup/status");
+check(r.text && !r.text.includes(SECRET_PW), "consume: setup/status never exposes the saved password");
+// chain pass reuse: a stored chain password survives a fresh start.
+r = await call("POST", "/api/setup/passcard", { provider: "chain", password: "ChainPass77!" });
+const ctBefore = getRec(`upass:${NUM}`)?.ct;
+for (const k of [...store.keys()]) if (k.startsWith("setupjob:") || k.startsWith("setupchain:")) store.delete(k);
+r = await call("POST", "/api/setup/start", { email: "user@example.com", providers: ["groq"], browser: "ephemeral" });
+job = getRec(`setupchain:${NUM}`) ? getRec("setupjob:" + getRec(`setupchain:${NUM}`).current) : null;
+check(job && job.pass === "ChainPass77!" && getRec(`upass:${NUM}`)?.ct === ctBefore,
+  "reuse: setup/start reuses the sealed chain password instead of overwriting it");
+// chat never takes a password.
+r = await call("POST", "/api/chat", { text: "password: hunter2secret" });
+check(r.json && /secure password card/i.test(r.json.reply || "") && !histText().includes("hunter2secret"),
+  "chat: a password offered in chat is refused and redacted from history");
+// a password field ask is refused at delivery.
+store.set(`setupchain:${NUM}`, JSON.stringify({ providers: ["kaggle"], current: "jobp1", browser: "profile", at: Date.now(), upd: Date.now() }));
+store.set("setupjob:jobp1", JSON.stringify({ job: "jobp1", user: NUM, provider: "kaggle", state: "paused", step: "await-field",
+  awaiting: { id: "kaggle-field-pw-1", provider: "kaggle", kind: "field", field: "password", prompt: "password cheppu", at: Date.now(), expires: Date.now() + 900000, attempts: 1 }, upd: Date.now() }));
+r = await call("POST", "/api/setup/answer", { value: "whatever123" });
+check(r.json && r.json.ok === false && r.json.error === "passcard" && !getRec("setupjob:jobp1").userInput,
+  "answer: a password field is never delivered through chat/answer");
+
+// ---------- v127: YouTube probe classification ----------
+let ytMode = "apiwall";
+globalThis.fetch = async (url) => {
+  const u = String(url);
+  if (u.includes("api.github.com")) return new Response(null, { status: 204 });
+  if (u.includes("youtube/v3/channels")) {
+    if (ytMode === "apiwall") return new Response(JSON.stringify({ error: { errors: [{ reason: "accessNotConfigured" }] } }), { status: 403, headers: { "content-type": "application/json" } });
+    if (ytMode === "signup") return new Response(JSON.stringify({ error: { errors: [{ reason: "youtubeSignupRequired" }] } }), { status: 404, headers: { "content-type": "application/json" } });
+    if (u.includes("managedByMe=true")) return new Response(JSON.stringify({ items: [{ id: "UCbrand1", snippet: { title: "Brand Channel" } }] }), { status: 200, headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify({ items: [] }), { status: 200, headers: { "content-type": "application/json" } });
+  }
+  return new Response("stub-404", { status: 404 });
+};
+store.set(`tok:${NUM}:youtube`, JSON.stringify({ access_token: "yt-tok", at: Date.now(), expires_in: 3600, who: "(ee account lo YouTube channel kanipinchaledu)", noChannel: true }));
+store.set(`gaccts:${NUM}`, JSON.stringify({ list: [{ id: "acct1", email: "user@example.com", yt: true, gmail: false, ytChannel: "", ytChannelId: "", ytNoChannel: true, state: "unknown", at: Date.now(), ytProbeAt: 0 }], def: "acct1" }));
+r = await call("GET", "/api/connect");
+let acct = (r.json?.accounts || [])[0] || {};
+check(acct.ytWall === "apiwall" && acct.ytNoChannel === false,
+  "youtube: a disabled-API 403 is named apiwall, never 'no channel'");
+ytMode = "signup";
+store.set(`gaccts:${NUM}`, JSON.stringify({ list: [{ ...acct, ytProbeAt: 0, ytWall: "apiwall" }], def: "acct1" }));
+r = await call("GET", "/api/connect");
+acct = (r.json?.accounts || [])[0] || {};
+check(acct.ytNoChannel === true && !acct.ytWall,
+  "youtube: youtubeSignupRequired is the true no-channel");
+ytMode = "brand";
+store.set(`gaccts:${NUM}`, JSON.stringify({ list: [{ ...acct, ytProbeAt: 0 }], def: "acct1" }));
+r = await call("GET", "/api/connect");
+acct = (r.json?.accounts || [])[0] || {};
+check(acct.ytChannel === "Brand Channel" && acct.ytNoChannel === false && !acct.ytWall,
+  "youtube: a Brand-Account channel is found via managedByMe and heals the flag");
+
 console.log("");
 if (fails) { console.log(`acctcreatetest.mjs: ${fails} FAIL`); process.exit(1); }
 console.log("acctcreatetest.mjs: ALL PASS");

@@ -191,11 +191,22 @@ async function appTalk(env, u, text, lang, voiceId) {
   // history entry BEFORE anything is stored — it never reaches the model
   // and never appears in history, logs or any later reply.
   const mk = extractChatModelKey(text);
-  const histText = mk ? (cleanText || text).split(mk.key).join("••••••") : (cleanText || text);
+  // v127: a password offered in chat is never taken and never stored
+  // — the value is redacted from the history entry before anything
+  // is persisted (same discipline as model keys), and Julie points
+  // at the secure passcard in Setup instead. (divya.js carries the
+  // reply branch; this source keeps the redaction in sync.)
+  const pwOffer = !mk && /(?:password|passwd|pwd|pass)\s*(?:is|:|=)\s*(\S+)/i.exec(cleanText || text);
+  const histText = mk ? (cleanText || text).split(mk.key).join("••••••") : pwOffer ? (cleanText || text).split(pwOffer[1]).join("••••••") : (cleanText || text);
   const h = await history(env, u.n); h.push({ role: "user", content: histText });
   if (mk) {
     const r = await saveUserModel(env, u.n, mk).catch(() => ({ ok: false, kind: "error" }));
     const a2 = r.ok ? modelSavedLine(r, lang) : modelErrText(r, lang);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
+  }
+  if (pwOffer) {
+    const a2 = lang === "en" ? "Don't send a password in chat — I won't take it here. Open Setup and save it on the secure password card; it's sealed there and I'll use it automatically when a sign-in needs it." : "Password ni chat lo pampaku — nenu ikkada theeskodhu. Setup open chesi secure password card lo save cheyyi; akkada sealed ga untundhi, sign-in kavalsinappudu nene automatic ga vadutha.";
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
@@ -1335,7 +1346,7 @@ async function appApi(req, env, url, ctx) {
     // v97: the Google accounts list (default first-class): the app
     // renders one row per account + Add/Remove/Default controls.
     const gidx = await gAccts(env, u.n);
-    const accounts = gidx.list.map(a => ({ id: a.id, email: a.email, ytChannel: a.ytChannel, ytNoChannel: a.ytNoChannel, gmail: a.gmail, yt: a.yt, state: a.state, def: a.id === gidx.def }));
+    const accounts = gidx.list.map(a => ({ id: a.id, email: a.email, ytChannel: a.ytChannel, ytNoChannel: a.ytNoChannel, ytWall: a.ytWall || "", gmail: a.gmail, yt: a.yt, state: a.state, def: a.id === gidx.def })); // v127: ytWall names the probe wall (apiwall/quota/error) — the throttled re-probe itself lives in divya.js (ytRecheckChannel)
     return appJson(req, { ok: true, providers: list, accounts, acctCap: GACCT_CAP, acctDef: gidx.def });
   }
   if (p === "connect/link" && req.method === "POST") {
@@ -1650,6 +1661,39 @@ async function openSetupPass(env, n) {
     const [iv, ct] = rec.ct.split(".");
     return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv), additionalData: te8(`${n}:setup`) }, k, unb64(ct)));
   } catch { return ""; }
+}
+// v127 (Muse-easy account pipeline): per-provider SAVED LOGIN — the
+// user's own password for an account that already exists (entered
+// ONLY through the secure passcard in Setup, never in chat), sealed
+// with the app KEK as ulogin:<n>:<prov>. setupStartNext consumes it
+// automatically into the runner-only job record, so a saved login is
+// never re-asked. Never returned by any API, never logged.
+async function sealSavedLogin(env, n, prov, email, pass) {
+  const ct = await sealKey(env, n, `login:${prov}`, JSON.stringify({ email: String(email || ""), pass: String(pass || "") }));
+  await env.KV.put(`ulogin:${n}:${prov}`, JSON.stringify({ ct, at: Date.now() }), { expirationTtl: 86400 * 365 });
+}
+async function openSavedLogin(env, n, prov) {
+  try {
+    const rec = JSON.parse((await env.KV.get(`ulogin:${n}:${prov}`)) || "null"); if (!rec?.ct) return null;
+    const k = await appKek(env); if (!k) return null;
+    const [iv, ct] = rec.ct.split(".");
+    const plain = new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv), additionalData: te8(`${n}:login:${prov}`) }, k, unb64(ct)));
+    const j = JSON.parse(plain);
+    return j && j.pass ? { email: String(j.email || ""), pass: String(j.pass) } : null;
+  } catch { return null; }
+}
+async function savedLoginList(env, n) {
+  // Provider + saved-at only — values never leave the sealed record.
+  const out = [];
+  try {
+    const l = await env.KV.list({ prefix: `ulogin:${n}:` });
+    for (const key of (l.keys || [])) {
+      const prov = key.name.slice(`ulogin:${n}:`.length);
+      const rec = parseRec(await env.KV.get(key.name));
+      if (rec?.ct) out.push({ provider: prov, at: rec.at || 0 });
+    }
+  } catch {}
+  return out;
 }
 async function openBrowserProfile(env, n) {
   // v47 (R51): the user's persistent BROWSER profile (Playwright
@@ -5693,7 +5737,14 @@ async function appSetupUser(req, env, u, p, body, lang) {
     // auto-provision loop (Phase 2) can re-run the chain later without
     // asking the user again.
     await env.KV.put(`setupconsent:${u.n}`, JSON.stringify({ at: Date.now(), scope: "accounts+keys+captchas+server", providers: ids, email }), { expirationTtl: 86400 * 7 });
-    const pass = setupPass();
+    // v127 (saved-login consume): a sealed setup password from an
+    // earlier run is REUSED — the accounts that run created sign in
+    // with it. Pre-fix every manual start generated a fresh password
+    // and overwrote the sealed one, so the existing-account fork
+    // signed in with the wrong password and dead-ended at Take
+    // Control. Generate + seal only when none is stored.
+    const storedPass = await openSetupPass(env, u.n).catch(() => "");
+    const pass = storedPass || setupPass();
     // v47 (R51): browser mode for this run — "profile" runs the flows
     // in the persistent-profile real browser (session survives between
     // runs); anything else keeps the original ephemeral contexts.
@@ -5707,11 +5758,43 @@ async function appSetupUser(req, env, u, p, body, lang) {
     // v39 Phase 2: seal the generated provider-account password so a later
     // autonomous run can sign back in to the accounts this run creates
     // (replacement keys). Sealed with the app KEK, never returned by any API.
-    try { await env.KV.put(`upass:${u.n}`, JSON.stringify({ ct: await sealKey(env, u.n, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {}
+    if (!storedPass) { try { await env.KV.put(`upass:${u.n}`, JSON.stringify({ ct: await sealKey(env, u.n, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {} }
     await env.KV.put(`setupchain:${u.n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
     const next = await setupStartNext(env, u.n);
     if (!next.ok) return next;
     return { ok: true, job: next.job, provider: next.provider };
+  }
+  // v127 (Muse-easy account pipeline): the SECURE PASSWORD CARD.
+  // The user's own provider password is entered ONLY here (Setup
+  // screen card), sealed immediately, and never echoed, logged or
+  // returned — GET reports saved-state only. provider "chain" sets
+  // the password Julie uses for accounts she creates; a provider id
+  // saves that provider's existing-account login, which the chain
+  // then consumes automatically (setupStartNext). Chat is never a
+  // password path (see the appTalk guard).
+  if (p === "setup/passcard" && req.method === "GET") {
+    const chainSaved = !!(parseRec(await env.KV.get(`upass:${u.n}`)) || {}).ct;
+    return { ok: true, chainSaved, logins: await savedLoginList(env, u.n) };
+  }
+  if (p === "setup/passcard" && req.method === "POST") {
+    const prov = String(body.provider || "").slice(0, 40);
+    const pw = String(body.password || "");
+    const em = String(body.email || "").trim().slice(0, 120);
+    if (prov !== "chain" && !SETUP_PROVIDERS[prov]) return { ok: false, error: en ? "Pick a provider first." : "Mundhu provider select cheyyi." };
+    if (pw.length < 8 || pw.length > 200) return { ok: false, error: en ? "That password doesn't look right (8+ characters)." : "Aa password sarigga ledu (8+ characters kavali)." };
+    if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return { ok: false, error: en ? "That email doesn't look right." : "Aa email sarigga ledu." };
+    try {
+      if (prov === "chain") await env.KV.put(`upass:${u.n}`, JSON.stringify({ ct: await sealKey(env, u.n, "setup", pw) }), { expirationTtl: 86400 * 365 });
+      else await sealSavedLogin(env, u.n, prov, em, pw);
+    } catch { return { ok: false, error: en ? "Couldn't save it — try once more." : "Save avvaledu — malli try cheyyi." }; }
+    return { ok: true, provider: prov, saved: true };
+  }
+  if (p === "setup/passcard/delete" && req.method === "POST") {
+    const prov = String(body.provider || "").slice(0, 40);
+    if (prov === "chain") await env.KV.delete(`upass:${u.n}`);
+    else if (SETUP_PROVIDERS[prov]) await env.KV.delete(`ulogin:${u.n}:${prov}`);
+    else return { ok: false, error: "unknown" };
+    return { ok: true, provider: prov };
   }
   if (p === "setup/stop" && req.method === "POST") {
     const chain = parseRec(await env.KV.get(`setupchain:${u.n}`));
@@ -5983,6 +6066,13 @@ async function setupStartNext(env, n) {
   }
   const job = setupJobId();
   const rec = { job, user: n, provider: nextId, site: SETUP_PROVIDERS[nextId].site, url: SETUP_PROVIDERS[nextId].url, flow: SETUP_PROVIDERS[nextId].flow, email: chain.email, pass: chain.pass, chain: chain.providers, browser: chain.browser || "ephemeral", state: "queued", step: "starting", note: "", at: Date.now(), upd: Date.now() };
+  // v127 (saved-login consume): a per-provider login the user saved
+  // through the secure passcard rides this job instead of the chain
+  // password — the runner signs in to the EXISTING account without
+  // re-asking. pass/email stay runner-only (stripJobSecrets); the
+  // savedLogin flag only tells the app a saved login was used.
+  const savedLogin = await openSavedLogin(env, n, nextId).catch(() => null);
+  if (savedLogin && savedLogin.pass) { rec.pass = savedLogin.pass; if (savedLogin.email) rec.email = savedLogin.email; rec.savedLogin = true; }
   await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
   chain.current = job;
   await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
