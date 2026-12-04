@@ -211,8 +211,12 @@ def enrich_visuals(scenes, profile=None):
                 # variety demotion had capped it). Never assign
                 # a kind already at the 25% cap.
                 from collections import Counter as _CtrR
+                # Count the EFFECTIVE graphic type (visual
+                # fallback included) — counting the raw field
+                # missed preset list scenes and pushed list to
+                # 3/9 after demotion (pilot 38dc3229).
                 _counts = _CtrR(
-                    str(s.get("graphic_type") or "footage")
+                    taste_pack.graphic_type(s)
                     for s in (scenes or []))
                 _cap = max(2, int(0.25 * len(scenes or [])))
                 _under = [g for g in _rot
