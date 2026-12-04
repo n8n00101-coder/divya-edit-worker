@@ -383,6 +383,14 @@
             <div id="payPacks"></div>
             <p class="muted small" data-t="payFeeNote"></p>
             <button class="btn" id="payAddBtn" data-t="payAdd"></button>
+            <h2 data-t="payKeysT"></h2>
+            <p class="muted small" data-t="payKeysSub"></p>
+            <label class="fld"><span>Provider</span><select id="payKeysProv"><option value="razorpay">Razorpay</option><option value="cashfree">Cashfree</option></select></label>
+            <label class="fld"><span data-t="payKeysIdL"></span><input id="payKeysId" type="text" autocomplete="off" spellcheck="false"></label>
+            <label class="fld"><span data-t="payKeysSecL"></span><input class="keyfield" id="payKeysSec" type="password" autocomplete="off" spellcheck="false"></label>
+            <label class="fld"><span data-t="payKeysWhL"></span><input class="keyfield" id="payKeysWh" type="password" autocomplete="off" spellcheck="false"></label>
+            <button class="btn primary" id="payKeysSave" data-t="payKeysSave"></button>
+            <p class="muted small" id="payKeysStatus" aria-live="polite"></p>
             <p class="muted small" id="payStatus" aria-live="polite"></p>
           </div>
           <div class="card" id="refCard">

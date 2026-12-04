@@ -1156,3 +1156,23 @@ html[data-theme=dark]{
 .jlogo{width:44px;height:44px;flex:none}
 .login-logo.jlogo{width:72px;height:72px}
 @media (prefers-reduced-motion: reduce){#intro{display:none}}
+
+/* v134 visual pipeline */
+.msg.bot:has(.vis){width:min(94%,640px)}
+.vis{max-width:100%;box-sizing:border-box;width:100%}
+.vis-title{width:100%;overflow-wrap:normal}
+.vis-line{overflow-wrap:break-word}
+.vis-title{font-size:20px;font-weight:700;margin:2px 0 10px}
+.vis-flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 12px}
+.vis-chip{background:var(--surface2);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-weight:600;font-size:14px}
+.vis-arrow{color:var(--muted);font-weight:700}
+.vis-pipe{position:relative;display:flex;flex-direction:column;gap:10px}
+.vis-step{display:flex;gap:10px;align-items:flex-start;position:relative}
+.vis-step:not(:last-child)::before{content:"";position:absolute;left:14px;top:34px;bottom:-12px;width:2px;background:var(--line)}
+.vis-num{flex:0 0 30px;width:30px;height:30px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;position:relative;z-index:1}
+.vis-card{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 14px;box-sizing:border-box}
+.vis-head{font-weight:700;font-size:16px;margin-bottom:2px}
+.vis-line{font-size:16px;line-height:1.45}
+.vis-compare{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.vis-col{display:flex;flex-direction:column;gap:10px}
+.vis[data-style="timeline"] .vis-num{background:var(--surface2);color:var(--accent);font-size:11px}

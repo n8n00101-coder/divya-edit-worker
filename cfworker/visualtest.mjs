@@ -1,0 +1,125 @@
+// v134 VISUAL PIPELINE + SECURE CARD battery (Ajju 2026-12-04):
+// drives the REAL Worker handlers with a stubbed brain. Proves:
+// education/process/compare questions return a structured visual
+// payload (child-simple cards) in app chat and numbered simple text
+// on WhatsApp; normal chat and video orders are never hijacked;
+// a key pasted in chat is NOT saved and never stored in history;
+// payment keys seal via the secure-card endpoint and flip the plan
+// to configured without the secret ever appearing in storage plain.
+// Run: node visualtest.mjs. Exit 0 = all met.
+import { readFileSync, writeFileSync } from "fs";
+import { pathToFileURL } from "url";
+
+const SRC = readFileSync(new URL("./divya.js", import.meta.url), "utf8");
+writeFileSync("/tmp/_divya_visual.mjs", SRC);
+const worker = (await import(pathToFileURL("/tmp/_divya_visual.mjs").href)).default;
+
+const USER = "919999999999";
+const CHAT_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
+class KVStub {
+  constructor() { this.m = new Map(); }
+  async get(k, opts) { const v = this.m.has(k) ? this.m.get(k) : null; if (v == null) return null; const t = typeof opts === "string" ? opts : (opts && opts.type) || "text"; if (t === "json") { try { return JSON.parse(v); } catch { return null; } } if (t === "arrayBuffer") return new TextEncoder().encode(v).buffer; return v; }
+  async put(k, v) { this.m.set(k, typeof v === "string" ? v : String(v)); }
+  async delete(k) { this.m.delete(k); }
+  async list({ prefix = "" } = {}) { return { keys: [...this.m.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })) }; }
+  async mget(keys) { const o = {}; for (const k of keys) o[k] = this.m.has(k) ? this.m.get(k) : null; return o; }
+}
+let outbox = [];
+const BRAIN = async msgs => {
+  const sys = (msgs.find(m => m.role === "system") || {}).content || "";
+  const usr = (msgs.filter(m => m.role === "user").pop() || {}).content || "";
+  if (/small child/.test(sys)) {
+    if (/compare|difference/i.test(usr)) return "TITLE: Cat vs Dog\nSTYLE: compare\n1. Cat: small pet, meow sound chesthundi\n2. Cat: okkate aadukuntundhi\n3. Dog: loyal pet, bark chesthundi\n4. Dog: manushulatho aadukuntundhi";
+    return "TITLE: Photosynthesis\nSTYLE: flow\nFLOW: Sunlight -> Leaf -> Food -> Oxygen\n1. Sunlight: aaku surya velugu theesukuntundhi\n2. Water: verlu neeru theesukuntayi\n3. Food: aaku aaharam thayaru chesthundhi\n4. Oxygen: mokka gaali vaduluthundhi";
+  }
+  return "Sare, artham ayindhi.";
+};
+globalThis.fetch = async (url, opts = {}) => {
+  const u = String(url);
+  if (u.includes("graph.facebook.com")) { let body = {}; try { body = JSON.parse(opts.body || "{}"); } catch {} if (body.type === "text" && body.text && body.text.body) outbox.push({ to: body.to, text: body.text.body }); return Response.json({ messages: [{ id: "wamid.test" }] }); }
+  if (u.includes("api.groq.com") && u.includes("/models")) return Response.json({ data: CHAT_MODELS.map(id => ({ id, active: true })) });
+  if (u.includes("api.groq.com") && u.includes("/chat/completions")) { let msgs = []; try { msgs = JSON.parse(opts.body || "{}").messages || []; } catch {} return Response.json({ choices: [{ message: { content: await BRAIN(msgs) } }] }); }
+  if (u.includes("api.github.com")) return new Response(null, { status: 204 });
+  if (u.includes("openrouter.ai") || u.includes("generativelanguage.googleapis.com")) return Response.json({ error: "stub-down" }, { status: 500 });
+  return new Response("stub-404", { status: 404 });
+};
+let seq = 0;
+function makeWorld() {
+  const kv = new KVStub();
+  const env = { KV: kv, OWNERS: USER, FRIENDS: "", GROQ_KEY: "gk-test", WA_TOKEN: "wa-test", PHONE_ID: "1555000111", GH_TOKEN: "gh-test", APP_KEK: Buffer.alloc(32, 7).toString("base64"), FORWARD_SECRET: "", AI: { async run() { return {}; } } };
+  outbox = []; return { kv, env };
+}
+async function drain(ctx) { const ps = ctx._p || []; for (let i = 0; i < 6; i++) { const b = ps.splice(0); if (!b.length) break; await Promise.all(b); } }
+async function appChat(world, text) {
+  const promises = []; const ctx = { waitUntil(p) { promises.push(Promise.resolve(p)); } }; ctx._p = promises;
+  await world.kv.put("sess:" + "a".repeat(48), USER);
+  const req = new Request("https://worker.test/api/chat", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + "a".repeat(48) }, body: JSON.stringify({ text, lang: "te" }) });
+  const res = await worker.fetch(req, world.env, ctx); await drain(ctx); return res.json().catch(() => ({}));
+}
+async function appApi(world, path, body, method = "POST") {
+  const promises = []; const ctx = { waitUntil(p) { promises.push(Promise.resolve(p)); } }; ctx._p = promises;
+  await world.kv.put("sess:" + "a".repeat(48), USER);
+  const req = new Request("https://worker.test/api/" + path, { method, headers: { "content-type": "application/json", authorization: "Bearer " + "a".repeat(48) }, body: method === "POST" ? JSON.stringify(body || {}) : undefined });
+  const res = await worker.fetch(req, world.env, ctx); await drain(ctx); return res.json().catch(() => ({}));
+}
+async function sendWA(world, text) {
+  const before = outbox.length; const promises = []; const ctx = { waitUntil(p) { promises.push(Promise.resolve(p)); } }; ctx._p = promises;
+  const body = { entry: [{ changes: [{ field: "messages", value: { messages: [{ from: USER, id: "m" + (++seq), type: "text", text: { body: text } }] } }] }] };
+  const req = new Request("https://worker.test/webhook", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  await worker.fetch(req, world.env, ctx); await drain(ctx);
+  return outbox.slice(before).filter(o => o.to === USER);
+}
+let pass = 0, fail = 0;
+const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", name); } else { fail++; console.log("FAIL", name, extra); } };
+
+{ // 1) education visual in app chat
+  const w = makeWorld();
+  const d = await appChat(w, "photosynthesis explain cheyu simple ga");
+  T("visual payload present", !!(d.visual && d.visual.cards && d.visual.cards.length >= 3), JSON.stringify(d).slice(0, 200));
+  T("visual style flow + chips", d.visual && d.visual.style === "flow" && (d.visual.flow || []).length >= 3);
+  T("cards child-simple (<=9 words)", d.visual && d.visual.cards.every(c => c.line.split(" ").length <= 9));
+  T("reply text numbered twin", /1\./.test(d.reply || "") && /2\./.test(d.reply || ""));
+}
+{ // 2) compare style
+  const w = makeWorld();
+  const d = await appChat(w, "cat ki dog ki difference explain cheyu");
+  T("compare style chosen", d.visual && d.visual.style === "compare", JSON.stringify(d.visual || {}).slice(0, 160));
+}
+{ // 3) parity: normal chat not hijacked
+  const w = makeWorld();
+  const d = await appChat(w, "hi, ela unnav");
+  T("normal chat has no visual", !d.visual && typeof d.reply === "string" && d.reply.length > 0);
+}
+{ // 4) parity: video order not hijacked into visual
+  const w = makeWorld();
+  const d = await appChat(w, "oka video cheyu trees topic meedha");
+  T("video order has no visual", !d.visual, JSON.stringify(d).slice(0, 160));
+}
+{ // 5) chat key paste: not saved, not in history, secure-card direction
+  const w = makeWorld();
+  const key = "gsk_" + "A".repeat(30);
+  const d = await appChat(w, "naa key " + key + " save cheyu");
+  T("key paste -> secure card direction", /secure card/.test(d.reply || ""), (d.reply || "").slice(0, 160));
+  const hist = await w.kv.get("h:" + USER);
+  T("key not in stored history", !!hist && !hist.includes(key));
+  const ukeys = [...w.kv.m.keys()].filter(k => k.startsWith("ukey:"));
+  T("key not saved as ukey", ukeys.length === 0, ukeys.join(","));
+}
+{ // 6) payment keys secure-card endpoint seals + plan configured
+  const w = makeWorld();
+  const r = await appApi(w, "pay/keys", { provider: "razorpay", id: "rzp_test_12345678", secret: "testsecret123456" });
+  T("pay/keys ok", r.ok === true, JSON.stringify(r).slice(0, 120));
+  const rec = await w.kv.get("paykeys:" + USER + ":razorpay");
+  T("paykeys sealed record exists", !!rec && !rec.includes("testsecret123456"));
+  const plan = await appApi(w, "plan", null, "GET");
+  T("plan pay configured via sealed keys", plan.pay && plan.pay.configured === true, JSON.stringify(plan.pay || {}));
+  const bad = await appApi(w, "pay/keys", { provider: "razorpay", id: "x", secret: "y" });
+  T("pay/keys rejects short keys", bad.ok !== true);
+}
+{ // 7) WhatsApp visual twin
+  const w = makeWorld();
+  const out = await sendWA(w, "photosynthesis explain cheyu");
+  T("WA visual numbered text", out.some(o => /1\./.test(o.text || "") && /Sunlight|aaku/i.test(o.text || "")), JSON.stringify(out).slice(0, 200));
+}
+console.log(`\nvisualtest: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
