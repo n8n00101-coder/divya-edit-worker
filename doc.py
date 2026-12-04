@@ -4268,10 +4268,14 @@ def _det_render(p, wd, starts, total, brief):
         # capped takes the film's least-used beat kind (pilot
         # 47332610252: network 3/8).
         kind = min(kinds, key=lambda k: _used_scene_kinds.get(k, 0))
-        if _used_scene_kinds.get(kind, 0) >= 2:
-            _pool = sorted({k for ks in scene_kinds.values()
+        _pool_all = sorted({k for ks in scene_kinds.values()
                             for k in ks})
-            kind = min(_pool, key=lambda k: _used_scene_kinds.get(k, 0))
+        import taste_pack as _tp_cap
+        _cap_scene = _tp_cap.variety_allowed(
+            len(p.get("scenes") or []), len(_pool_all))
+        if _used_scene_kinds.get(kind, 0) >= _cap_scene:
+            kind = min(_pool_all,
+                       key=lambda k: _used_scene_kinds.get(k, 0))
         _used_scene_kinds[kind] = _used_scene_kinds.get(kind, 0) + 1
         _prev_kind = kind
         s["visual"] = kind
