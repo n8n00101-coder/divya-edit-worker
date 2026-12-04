@@ -21,11 +21,11 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v140";
+const APP_V = "julie-v142";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
-const S = { token: store.get("token", ""), number: store.get("number", ""), acct: store.get("acct", null), lang: store.get("lang", "en"), voice: store.get("voice", true), vf: store.get("vf", false), blind: store.get("blind", false), theme: store.get("theme", "auto"), wake: store.get("wake", false), consent: store.get("consent", false), voiceId: store.get("voiceId", "house-julie"), lvMini: store.get("lvMini", false) }; // v106: default OFF — the live browser view carries Muse's elements only; the floating message box is an opt-in Julie extra (Settings), never part of the standard browser view
+const S = { token: store.get("token", ""), number: store.get("number", ""), acct: store.get("acct", null), admin: store.get("admin", false), lang: store.get("lang", "en"), voice: store.get("voice", true), vf: store.get("vf", false), blind: store.get("blind", false), theme: store.get("theme", "auto"), wake: store.get("wake", false), consent: store.get("consent", false), voiceId: store.get("voiceId", "house-julie"), lvMini: store.get("lvMini", false) }; // v106: default OFF — the live browser view carries Muse's elements only; the floating message box is an opt-in Julie extra (Settings), never part of the standard browser view
 const isAndroid = /android/i.test(navigator.userAgent), isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata"; } catch { return "Asia/Kolkata"; } })();
 
@@ -49,7 +49,7 @@ const T = {
     jobQueued: "Edit queue lo undi", jobRunSub2: "Konchem time paduthundi. Ready ayyaka ikkade download vasthundi.", jobDoneSub2: "Download cheyyi (3 rojulu untundi).", jobFailSub2: "Ee edit nee free count lo lekka ledu. Link/file chusi malli try cheyyi.",
     email: "Email", phone: "Phone", planL: "Plan", planFree: "Free", planPrem: "Premium (owner/friend)", waLogin: "WhatsApp login", f0: "Varam ki 5 lakh tokens (free)",
     openMenu: "Menu open cheyyi", closeMenu: "Menu close cheyyi", menu: "Main menu", heyDivya: "Hey Julie — matladu", quickActions: "Shortcuts",
-    sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Accounts connect", sSetup: "Server & API setup", sPlan: "Subscription", sDownload: "App download", sMemory: "Memory", sSettings: "Settings", logout: "Logout",
+    sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Accounts connect", sSetup: "Server & API setup", sPlan: "Subscription", sAdmin: "Admin", sDownload: "App download", sMemory: "Memory", sSettings: "Settings", logout: "Logout",
     gChat: "Chat", gVoice: "Voice", gConnect: "Connect", gSetup: "Server setup", gPlan: "Plan", gDownload: "Download", gSettings: "Settings",
     screen: n => `${n} screen`,
     heySub: "Tap chesi matladu: call, WhatsApp, open, songs, reminders",
@@ -104,7 +104,7 @@ const T = {
     jobQueued: "Edit is queued", jobRunSub2: "This takes a few minutes. The download appears here when it's ready.", jobDoneSub2: "Download it (kept for 3 days).", jobFailSub2: "This one didn't count toward your free edits. Check the link/file and try again.",
     email: "Email", phone: "Phone", planL: "Plan", planFree: "Free", planPrem: "Premium (owner/friend)", waLogin: "WhatsApp login", f0: "5 lakh free tokens a week",
     openMenu: "Open menu", closeMenu: "Close menu", menu: "Main menu", heyDivya: "Hey Julie — talk", quickActions: "Shortcuts",
-    sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Connect accounts", sSetup: "Server & API setup", sPlan: "Subscription", sDownload: "Download app", sMemory: "Memory", sSettings: "Settings", logout: "Log out",
+    sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Connect accounts", sSetup: "Server & API setup", sPlan: "Subscription", sAdmin: "Admin", sDownload: "Download app", sMemory: "Memory", sSettings: "Settings", logout: "Log out",
     gChat: "Chat", gVoice: "Voice", gConnect: "Connect", gSetup: "Server setup", gPlan: "Plan", gDownload: "Download", gSettings: "Settings",
     screen: n => `${n} screen`,
     heySub: "Tap and speak: call, WhatsApp, open, songs, reminders",
@@ -155,7 +155,7 @@ const T = {
     editsLine: (left, l) => "टोकन हों तो कितनी भी वीडियो बना सकते हैं — एक वीडियो ~1,00,000 टोकन",
     jobQueued: "एडिट कतार में है", jobRunSub2: "थोड़ा समय लगेगा। तैयार होने पर डाउनलोड यहीं मिलेगा।", jobDoneSub2: "डाउनलोड करें (3 दिन तक रहेगा)।", jobFailSub2: "यह एडिट आपके फ्री काउंट में नहीं गिना गया। लिंक/फ़ाइल देखकर फिर कोशिश करें।",
     email: "ईमेल", phone: "फ़ोन", planL: "प्लान", planFree: "फ्री", planPrem: "प्रीमियम (ओनर/दोस्त)", waLogin: "WhatsApp लॉग इन", f0: "हफ़्ते में 5 लाख टोकन (फ्री)",
-    openMenu: "मेनू खोलें", closeMenu: "मेनू बंद करें", menu: "मुख्य मेनू", heyDivya: "हे Julie — बोलिए", quickActions: "शॉर्टकट", sHome: "होम", sChat: "चैट", sVoice: "वॉइस असिस्टेंट", sConnect: "अकाउंट कनेक्ट", sSetup: "सर्वर और API सेटअप", sPlan: "सब्सक्रिप्शन", sDownload: "ऐप डाउनलोड", sMemory: "मेमोरी", sSettings: "सेटिंग्स", logout: "लॉग आउट", gChat: "चैट", gVoice: "वॉइस", gConnect: "कनेक्ट", gSetup: "सर्वर सेटअप", gPlan: "प्लान", gDownload: "डाउनलोड", gSettings: "सेटिंग्स",
+    openMenu: "मेनू खोलें", closeMenu: "मेनू बंद करें", menu: "मुख्य मेनू", heyDivya: "हे Julie — बोलिए", quickActions: "शॉर्टकट", sHome: "होम", sChat: "चैट", sVoice: "वॉइस असिस्टेंट", sConnect: "अकाउंट कनेक्ट", sSetup: "सर्वर और API सेटअप", sPlan: "सब्सक्रिप्शन", sAdmin: "Admin", sDownload: "ऐप डाउनलोड", sMemory: "मेमोरी", sSettings: "सेटिंग्स", logout: "लॉग आउट", gChat: "चैट", gVoice: "वॉइस", gConnect: "कनेक्ट", gSetup: "सर्वर सेटअप", gPlan: "प्लान", gDownload: "डाउनलोड", gSettings: "सेटिंग्स",
     screen: n => `${n} स्क्रीन`,
     heySub: "टैप करके बोलें: कॉल, WhatsApp, खोलें, गाने, रिमाइंडर",
     noJob: "कोई एडिट नहीं है", noJobSub: "चैट में टॉपिक बताओ — Julie वीडियो बना देगी।", online: "ऑनलाइन", thinking: "टाइप कर रही है…", listening: "सुन रही हूँ…", releaseToSend: "छोड़ने पर भेजा जाएगा", typeMsg: "मैसेज…", bubblePh: "Julie se baat karo…", holdMic: "माइक दबाकर रखें, बोलें, फिर छोड़ें।", holdToTalk: "दबाकर रखें और बोलें, या मैसेज भेजें", attachImage: "इमेज / वीडियो भेजें", emptyTitle: "Julie", emptySub: "चैट करें, बोलें, या काम बताएँ।", s1: "YouTube खोलें", s2: "अभी समय क्या है?", s3: "तुम क्या-क्या कर सकती हो?",
@@ -198,7 +198,7 @@ const T = {
     editsLine: (left, l) => "Tokens hon to kitni bhi videos bana sakte hain — ek video ~1,00,000 tokens",
     jobQueued: "Edit queue me hai", jobRunSub2: "Thoda time lagega. Ready hone par download yahin milega.", jobDoneSub2: "Download karo (3 din tak rahega).", jobFailSub2: "Ye edit aapke free count me nahi gina gaya. Link/file dekh kar phir try karo.",
     email: "Email", phone: "Phone", planL: "Plan", planFree: "Free", planPrem: "Premium (owner/friend)", waLogin: "WhatsApp log in", f0: "Hafte me 5 lakh tokens (free)",
-    openMenu: "Menu kholo", closeMenu: "Menu band karo", menu: "Main menu", heyDivya: "Hey Julie — bolo", quickActions: "Shortcuts", sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Accounts connect", sSetup: "Server & API setup", sPlan: "Subscription", sDownload: "App download", sMemory: "Memory", sSettings: "Settings", logout: "Log out", gChat: "Chat", gVoice: "Voice", gConnect: "Connect", gSetup: "Server setup", gPlan: "Plan", gDownload: "Download", gSettings: "Settings",
+    openMenu: "Menu kholo", closeMenu: "Menu band karo", menu: "Main menu", heyDivya: "Hey Julie — bolo", quickActions: "Shortcuts", sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Accounts connect", sSetup: "Server & API setup", sPlan: "Subscription", sAdmin: "Admin", sDownload: "App download", sMemory: "Memory", sSettings: "Settings", logout: "Log out", gChat: "Chat", gVoice: "Voice", gConnect: "Connect", gSetup: "Server setup", gPlan: "Plan", gDownload: "Download", gSettings: "Settings",
     screen: n => `${n} screen`,
     heySub: "Tap karke bolo: call, WhatsApp, open, gaane, reminders",
     noJob: "Koi edit nahi hai", noJobSub: "Chat me topic batao — Julie video bana degi.", online: "Online", thinking: "Typing…", listening: "Sun rahi hoon…", releaseToSend: "Chhodne par bheja jayega", typeMsg: "Message…", bubblePh: "Julie se baat karo…", holdMic: "Mic dabakar rakho, bolo, phir chhodo.", holdToTalk: "Dabakar rakho aur bolo, ya message bhejo", attachImage: "Image / video bhejo", emptyTitle: "Julie", emptySub: "Chat karo, bolo, ya kaam batao.", s1: "YouTube kholo", s2: "Abhi time kya hai?", s3: "Tum kya-kya kar sakti ho?",
@@ -379,11 +379,11 @@ $("#codeForm").onsubmit = async e => {
 $("#changeNum").onclick = () => setTab("wa");
 function logout(silent) {
   if (!silent && S.token) api("logout", { method: "POST", json: {} }).catch(() => {});
-  S.token = ""; S.number = ""; S.acct = null; store.del("token"); store.del("number"); store.del("acct"); store.del("chat"); $("#msgs").innerHTML = ""; closeDrawer(); showLogin();
+  S.token = ""; S.number = ""; S.acct = null; S.admin = false; store.del("token"); store.del("number"); store.del("acct"); store.del("admin"); store.del("chat"); $("#msgs").innerHTML = ""; closeDrawer(); showLogin();
 }
 
 /* ---------- drawer + routing ---------- */
-const ROUTES = ["home", "chat", "voice", "connect", "setup", "plan", "download", "settings", "profile", "history", "memory"];
+const ROUTES = ["home", "chat", "voice", "connect", "setup", "plan", "download", "settings", "profile", "history", "memory", "admin"];
 let cur = "";
 function openDrawer() { $("#drawer").classList.add("open"); $("#drawer").inert = false; $("#drawerBg").hidden = false; $("#menuBtn").setAttribute("aria-expanded", "true"); $("#menuBtn").setAttribute("aria-label", t("closeMenu")); setTimeout(() => $("#drawer a[aria-current=page]")?.focus() || $("#drawer a")?.focus(), 60); }
 function closeDrawer(focusBack) { $("#drawer").classList.remove("open"); $("#drawer").inert = true; $("#drawerBg").hidden = true; $("#menuBtn").setAttribute("aria-expanded", "false"); $("#menuBtn").setAttribute("aria-label", t("openMenu")); if (focusBack) $("#menuBtn").focus(); }
@@ -395,7 +395,7 @@ $("#drawerLogout").onclick = () => logout(false);
 function setTitle(name) { const s = $("#s-" + name); $("#screen-title").textContent = t(s.dataset.title); document.title = `${t(s.dataset.title)} · Julie`; }
 function route() {
   if ($("#main").hidden) return;
-  let name = (location.hash.match(/^#\/(\w+)/) || [])[1]; if (name === "create") name = "chat"; if (!ROUTES.includes(name)) name = "home";
+  let name = (location.hash.match(/^#\/(\w+)/) || [])[1]; if (name === "create") name = "chat"; if (!ROUTES.includes(name)) name = "home"; if (name === "admin" && !S.admin) name = "home"; /* v142: admin surface is admin-identity only */
   const first = !cur; if (name === cur) return; cur = name;
   $$("#screens .screen").forEach(s => s.classList.toggle("active", s.id === "s-" + name));
   { const bub = $("#bubble"); if (bub) bub.hidden = true; renderTabCount(); } /* v88 (N3): no floating mascot on ANY screen — the bubble container only appears when the Blind captcha guide opens its panel */
@@ -412,6 +412,7 @@ function route() {
   if (name === "setup") { loadModel(); loadKeys(); loadKaggle(); loadPasscard(); loadConnect(); loadSetupState(); loadServers(); }
   if (name === "history") loadVideos();
   if (name === "plan" || name === "home") loadPlan();
+  if (name === "admin") loadAdmin();
   if (name === "download") renderDownload();
   if (name === "chat") { scrollDown(); pollSetup(); /* R48: restore the setup mini-box if a setup is running */ }
 }
@@ -975,11 +976,13 @@ function mBackdrop(u) {
    so the full screen is used, like a teacher filling a whiteboard. */
 function mDeepExtras(v) {
   const cards = v.cards || [];
+  const extras = v.liveExtras || [];
+  const stripCards = extras.length ? [...cards.slice(0, 3), ...extras.map(e => ({ head: e.head, vis: e.vis }))].slice(0, 6) : cards.slice(0, 6);
   const title = mEsc(String(v.title || "").slice(0, 28));
-  const n = Math.max(1, Math.min(6, cards.length));
+  const n = Math.max(1, stripCards.length);
   const strip = Array.from({ length: n }, (_, i) => {
     const x = n === 1 ? 160 : 36 + i * (248 / (n - 1));
-    return mObj((cards[i] && cards[i].vis) || "spark", x, 492, 44) + mLabel(x, 530, (cards[i] && cards[i].head) || "", 10);
+    return mObj((stripCards[i] && stripCards[i].vis) || "spark", x, 492, 44) + mLabel(x, 530, (stripCards[i] && stripCards[i].head) || "", 10);
   }).join("");
   return `<g stroke="#111111" fill="none" stroke-linecap="round" stroke-linejoin="round">`
     + `<text x="160" y="46" font-size="21" font-weight="800" text-anchor="middle" fill="#111111" stroke="none">${title}</text>`
@@ -989,6 +992,19 @@ function mDeepExtras(v) {
     + `<text x="160" y="470" font-size="12" font-weight="700" text-anchor="middle" fill="#111111" stroke="none">Example chudu</text>`
     + strip
     + `<path class="m-draw" d="M14 130 C20 240 12 340 18 430 M306 130 C300 240 308 340 302 430" stroke-width="2" opacity=".55"/>`
+    + `</g>`;
+}
+/* v141 user-driven live draws: objects the user asked for during
+   the lecture are drawn live on the board (black pencil only). */
+function mUserDraws(v) {
+  const extras = v.liveExtras || [];
+  if (!extras.length) return "";
+  const e = extras[extras.length - 1];
+  return `<g class="m-userdraw" stroke="#111111" fill="none" stroke-linecap="round" stroke-linejoin="round">`
+    + `<circle class="m-draw" cx="160" cy="408" r="46" stroke-width="2.5" stroke-dasharray="7 5"/>`
+    + mObj(e.vis || "spark", 160, 408, 64)
+    + `<path class="m-draw" d="M160 362 C158 348 162 340 160 330" stroke-width="2.5"/>`
+    + mLabel(238, 412, e.head || "", 12)
     + `</g>`;
 }
 function mPill(x, y, t, w) {
@@ -1191,7 +1207,7 @@ function setBoardFocus(board, v, i) {
   board.querySelectorAll(".m-step").forEach(el => el.classList.toggle("on", (+el.dataset.i || 0) === idx));
   const ring = board.querySelector(".m-focusring");
   if (ring) {
-    const p = boardFocusPos(v.model || v.style || "", idx);
+    const p = steps[idx].liveExtra ? [160, 408, 54, 42] : boardFocusPos(v.model || v.style || "", idx);
     const from = st.focusPos || p;
     st.focusPos = p;
     ring.querySelectorAll("ellipse").forEach(e => { e.setAttribute("rx", p[2]); e.setAttribute("ry", p[3]); });
@@ -1455,6 +1471,13 @@ function boardDoubt(board) {
   const head = step.head || "ee part";
   const title = v.title || "ee topic";
   boardStopTour(board); if (st.playing) boardStopVoice(board, false);
+  const askInput = board.querySelector(".b-askinput");
+  if (askInput) {
+    askInput.value = `Doubt: ${title} lo ${head} gurinchi artham kaaledhu, explain cheyu`;
+    askInput.focus();
+    try { askInput.setSelectionRange(askInput.value.length, askInput.value.length); } catch {}
+    return;
+  }
   closeLectureRoom();
   const input = $("#input");
   if (input) {
@@ -1463,6 +1486,74 @@ function boardDoubt(board) {
     input.focus();
     try { input.setSelectionRange(input.value.length, input.value.length); } catch {}
   }
+}
+function boardVisKind(text) {
+  const s = String(text || "").toLowerCase();
+  const M = [["sun", /sun|surya|sunlight|velugu/], ["leaf", /leaf|aaku/], ["water", /water|neeru|river|sea/], ["cloud", /cloud|megha/], ["rain", /rain|varsham/], ["food", /food|aaharam|apple|fruit/], ["air", /oxygen|air|gaali|wind/], ["cat", /\bcat\b|pilli/], ["dog", /\bdog\b|kukka/], ["fire", /fire|flame|burn/], ["earth", /earth|bhoomi|world/], ["moon", /moon|chandrudu/], ["star", /star|nakshatram/], ["heart", /heart|love/], ["brain", /brain|medadu|mind/], ["book", /book|pustakam|read|study/], ["clock", /clock|time|samayam/], ["flower", /flower|puvvu/], ["stem", /stem|kandam/], ["root", /root|verlu/], ["seed", /seed|vithanam/], ["sprout", /sprout|molaka/], ["fish", /fish|chepa/], ["tree", /tree|chettu/], ["house", /house|home|illu/], ["car", /car|vehicle/], ["phone", /phone|mobile/], ["computer", /computer|app|software/], ["robot", /robot/], ["eye", /eye|chudu/], ["chart", /chart|graph/], ["target", /target|goal/], ["gear", /gear|machine/], ["battery", /battery|energy|power/], ["shield", /shield|safe|protect/], ["key", /\bkey\b/], ["lock", /lock/], ["map", /map|route|path/], ["bridge", /bridge/], ["ladder", /ladder/], ["pyramid", /pyramid/], ["mountain", /mountain|konda/], ["bird", /bird|pakshi/], ["snow", /snow|ice/], ["idea", /idea/], ["question", /question|doubt/], ["check", /check|correct/], ["number", /number|count/], ["scale", /scale|balance|taraju/], ["magnet", /magnet/], ["plant", /plant|mokka/], ["vapour", /vapour|vapor|steam/], ["iceberg", /iceberg/], ["thought", /thought|alochana/], ["emotion", /emotion|feeling/], ["behavior", /behavior|behaviour/], ["cue", /cue|signal/], ["reward", /reward|prize/], ["data", /data|input/], ["result", /result|output|answer/], ["weight", /weight|heavy/], ["blocks", /blocks/], ["speech", /speech|words/], ["pencil", /pencil/]];
+  for (const [k, r] of M) if (r.test(s)) return k;
+  return "";
+}
+function boardLiveModel(text, current) {
+  const s = String(text || "").toLowerCase();
+  const R = [["pencilsketch", /pencil|rough|sketch|hand.?drawn/], ["mindmap", /mind ?map|brainstorm|ideas map/], ["timelinepath", /timeline|history|kaalam/], ["cycle", /cycle/], ["pyramid", /pyramid|levels/], ["venn", /venn|overlap|common/], ["quadrant", /quadrant|four boxes|matrix/], ["funnel", /funnel|shortlist/], ["ladder", /ladder|level up/], ["journeypath", /journey|route|prayanam/], ["comicstrip", /comic|panels/], ["recipesteps", /recipe|cooking/], ["gardengrowth", /garden|growth/], ["buildingblocks", /building blocks|foundation/], ["gearsmachine", /gears|engine/], ["riverflow", /river|stream/], ["mountainclimb", /mountain climb|climb/], ["rocketlaunch", /rocket|launch/], ["detectiveboard", /detective|clues|evidence|mystery/], ["labexperiment", /lab|experiment|test tube/], ["citymap", /city|streets/], ["familytree", /family tree|ancestors/], ["scales", /pros cons|weigh|advantages/], ["trafficsignals", /traffic|signal/], ["treasuremap", /treasure/], ["houserooms", /house rooms|rooms/], ["bridgebuild", /bridge/], ["puzzlefit", /puzzle|pieces/], ["shieldguard", /shield|safety|protect/], ["weatherwatch", /weather|climate/], ["sportsplay", /sports|team play|match/], ["musicrhythm", /music|rhythm|beat/], ["filmscenes", /film|movie|cinema|scenes/], ["framework", /framework|what.*how.*why/], ["mathreps", /representations|math.*ways/], ["viswheel", /visual communication|elements/], ["brainparts", /brain parts|lobes|frontal|temporal/], ["brainlearn", /visual learning|learning benefits/], ["eduinfo", /education infographic|study skills/], ["criteria", /criteria|evaluation|rubric/], ["mapping", /mapping/], ["iconmap", /icon map|icons/], ["abstractinfo", /abstract information|information design/], ["datacharts", /data chart|charts|survey/], ["poster", /poster/], ["iceberg", /iceberg|subconscious|hidden mind/], ["loop", /habit|loop|repeat/], ["triangle", /triangle|three parts/], ["neural", /neural|neurons/], ["balance", /balance|equation|taraju/], ["graph", /graph|increase|decrease/], ["geometric", /geometric|geometry|angles|shapes/], ["tree", /probability|tree diagram|chances/], ["pipeline", /pipeline|input.*output/], ["flowchart", /flowchart|flow chart|decision/], ["architecture", /architecture|system design/], ["dataflow", /data flow|dataflow/], ["swimlane", /swimlane|who does what|roles/], ["statemachine", /state machine|states/], ["dependency", /dependency|depends/], ["sankey", /sankey|flow amounts/], ["network", /network|connected/], ["exploded", /exploded|parts separate/], ["crosssection", /cross.?section|inside|layers cut/], ["isometric", /isometric|3d|cube/], ["simulation", /simulation|simulate|demo/], ["storyboard", /storyboard|story scenes/], ["layered", /layered|layers/], ["interactive", /interactive|tap/], ["editorial", /infographic|statistics/], ["metaphor", /metaphor|laaga/], ["sketchnote", /sketchnote|summary board/], ["compare", /compare|difference|vs/], ["parts", /parts|bhagalu|diagram/], ["timeline", /timeline ga|history ga/], ["flow", /flow ga|process ga/]];
+  for (const [m, r] of R) if (r.test(s)) return m;
+  if (/(style marchu|change style|vere style|inkoka style|style change)/.test(s)) {
+    const cycle = ["pencilsketch", "mindmap", "framework", "timelinepath", "iceberg", "comicstrip", "pipeline"];
+    const i = cycle.indexOf(current || "");
+    return cycle[(i + 1) % cycle.length];
+  }
+  return "";
+}
+async function boardLiveAsk(board, raw) {
+  const ask = String(raw || "").trim();
+  if (!ask || !board || !board._v) return;
+  const v = board._v;
+  const st = boardState(board);
+  boardStopTour(board); if (st.playing) boardStopVoice(board, false);
+  const steps0 = boardSteps(v);
+  const cur = steps0[st.index || 0] || {};
+  const nv = JSON.parse(JSON.stringify(v));
+  const model = boardLiveModel(ask, nv.model || nv.style || "");
+  const kind = boardVisKind(ask);
+  const moreDraw = /(inka|ekkuva|more|add|example|draw|geey|geyu|chupinchu)/i.test(ask);
+  const simpler = /(simple|easy|artham kaaledhu|doubt|explain|malli cheppu|vivarinchu)/i.test(ask);
+  let focus = st.index || 0, changed = false;
+  if (model && model !== (nv.model || nv.style || "")) {
+    nv.model = model;
+    nv.style = ["compare", "parts", "timeline", "flow"].includes(model) ? model : (nv.style || "steps");
+    changed = true;
+  }
+  if (kind || moreDraw) {
+    const head = kind ? kind[0].toUpperCase() + kind.slice(1) : (cur.head || "Example");
+    const line = kind ? `${head} ni chudu, topic ki connect avthundhi` : `${cur.head || "Ee point"} ki inka okka example chudu`;
+    nv.details = [...(nv.details || []), { head, line, vis: kind || cur.vis || "spark", liveExtra: true }].slice(-6);
+    nv.liveExtras = [...(nv.liveExtras || []), { head, vis: kind || cur.vis || "spark" }].slice(-4);
+    focus = boardSteps(nv).length - 1; changed = true;
+  }
+  if (!changed && simpler) {
+    const head = cur.head || "Ee part";
+    const line = `${head} ante ${cur.line || "simple ga chudu"}`.split(" ").slice(0, 12).join(" ");
+    nv.details = [...(nv.details || []), { head, line, vis: cur.vis || "spark", liveExtra: true }].slice(-6);
+    nv.liveExtras = [...(nv.liveExtras || []), { head, vis: cur.vis || "spark" }].slice(-4);
+    focus = boardSteps(nv).length - 1; changed = true;
+  }
+  if (!changed) {
+    try {
+      const d = await api("chat", { method: "POST", json: { text: `${v.title || ""} ${ask} explain cheyu visual ga`, lang: S.lang } });
+      if (d && d.visual) { const keep = nv.liveExtras; Object.assign(nv, d.visual); if (keep) nv.liveExtras = keep; focus = 0; changed = true; }
+    } catch {}
+  }
+  if (!changed) {
+    const s = board.querySelector(".b-vstatus"); if (s) s.textContent = "Artham kaaledhu, malli cheppu";
+    return;
+  }
+  const nb = buildBoard(nv);
+  nb.dataset.liveChanged = model || kind || "ask";
+  board.replaceWith(nb);
+  const nst = boardState(nb); nst.manual = true; nst.finished = false;
+  setBoardFocus(nb, nv, focus);
+  const s = nb.querySelector(".b-vstatus"); if (s) s.textContent = "Marchesa, live ga chudu";
+  setTimeout(() => { if (nb.isConnected) boardPlayVoice(nb); }, 350);
 }
 function boardInitInteractions(board, v) {
   board._v = v;
@@ -1479,6 +1570,11 @@ function boardInitInteractions(board, v) {
   if (voiceBtn) voiceBtn.addEventListener("click", () => boardPlayVoice(board));
   const doubtBtn = board.querySelector(".b-doubtbtn");
   if (doubtBtn) doubtBtn.addEventListener("click", () => boardDoubt(board));
+  const askInput = board.querySelector(".b-askinput");
+  const askBtn = board.querySelector(".b-askbtn");
+  const submitAsk = () => { if (askInput && askInput.value.trim()) { const q = askInput.value; askInput.value = ""; boardLiveAsk(board, q); } };
+  if (askBtn) askBtn.addEventListener("click", submitAsk);
+  if (askInput) askInput.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submitAsk(); } });
   boardSetVoiceUI(board);
 }
 function closeLectureRoom() {
@@ -1527,6 +1623,16 @@ function boardChrome(board, title) {
   board.appendChild(controls);
   const now = document.createElement("div"); now.className = "b-now"; now.setAttribute("aria-live", "polite");
   board.appendChild(now);
+  /* v141: user-driven lecture — ask Julie mid-lecture (style
+     change, more drawing, a specific drawing/example) and the
+     board updates live instead of staying fixed. */
+  const ask = document.createElement("div"); ask.className = "b-ask";
+  const askInput = document.createElement("input"); askInput.type = "text"; askInput.className = "b-askinput";
+  askInput.placeholder = "Julie ni adugu: style marchu, example draw cheyu…";
+  askInput.setAttribute("aria-label", "Lecture lo Julie ni adugu");
+  const askBtn = document.createElement("button"); askBtn.type = "button"; askBtn.className = "b-askbtn"; askBtn.textContent = "Cheyu";
+  ask.appendChild(askInput); ask.appendChild(askBtn);
+  board.appendChild(ask);
 }
 function boardDetails(board, v) {
   const details = (v.details || []).filter(d => d && d.line);
@@ -1550,7 +1656,7 @@ function buildModelBoard(v) {
   boardChrome(board, v.title || "");
   const uid = "b" + (++boardSeq);
   const sc = document.createElement("div"); sc.className = "b-scene";
-  sc.innerHTML = `<svg class="b-svg" viewBox="0 0 320 560" role="img" aria-label="${mEsc(v.title || "visual")}">${mDefs(uid)}${mBackdrop(uid)}${mDeepExtras(v)}<g transform="translate(0 110) scale(1 1.35)">${mScene(v.model, v.cards || [], uid)}</g><g class="m-focusring" transform="translate(160 194)"><g class="m-ringpulse"><ellipse class="m-ring2" rx="58" ry="44"/><ellipse class="m-ring" rx="58" ry="44"/><path class="m-pointer" d="M16 14 L30 4 L27 18 L38 18 L22 30Z" fill="#111111" stroke="#111111" stroke-width="2" stroke-linejoin="round"/></g></g></svg>`;
+  sc.innerHTML = `<svg class="b-svg" viewBox="0 0 320 560" role="img" aria-label="${mEsc(v.title || "visual")}">${mDefs(uid)}${mBackdrop(uid)}${mDeepExtras(v)}<g transform="translate(0 110) scale(1 1.35)">${mScene(v.model, v.cards || [], uid)}</g>${mUserDraws(v)}<g class="m-focusring" transform="translate(160 194)"><g class="m-ringpulse"><ellipse class="m-ring2" rx="58" ry="44"/><ellipse class="m-ring" rx="58" ry="44"/><path class="m-pointer" d="M16 14 L30 4 L27 18 L38 18 L22 30Z" fill="#111111" stroke="#111111" stroke-width="2" stroke-linejoin="round"/></g></g></svg>`;
   board.appendChild(sc);
   const labs = document.createElement("div"); labs.className = "b-partlabels";
   (v.cards || []).forEach((c, i) => {
@@ -3285,7 +3391,12 @@ $("#lpForm").onsubmit = e => { e.preventDefault(); acctCall($("#lpBtn"), "accoun
 $("#lvForm").onsubmit = e => { e.preventDefault(); acctCall($("#lvBtn"), "account/phone/verify", { code: $("#lvCode").value }, d => { S.number = d.phone; S.acct = { ...S.acct, phone: d.phone, phone_pending: "" }; store.set("number", S.number); store.set("acct", S.acct); $("#lvCode").value = ""; applyLang(); toast(t("phoneLinked"), true); }); };
 $("#delOpen").onclick = () => { $("#delForm").hidden = !$("#delForm").hidden; if (!$("#delForm").hidden) $("#delPass").focus(); };
 $("#delForm").onsubmit = e => { e.preventDefault(); acctCall($("#delBtn"), "account/delete", { password: $("#delPass").value }, () => { $("#delPass").value = ""; $("#delForm").hidden = true; toast(t("deleted"), true); logout(true); }); };
-async function refreshMe() { try { const d = await api("me"); if (d.ok) { S.number = d.number || ""; S.acct = d.account || null; store.set("number", S.number); store.set("acct", S.acct); applyLang(); } } catch {} }
+async function refreshMe() { try { const d = await api("me"); if (d.ok) { S.number = d.number || ""; S.acct = d.account || null; S.admin = !!d.admin; store.set("number", S.number); store.set("acct", S.acct); store.set("admin", S.admin); applyLang(); applyAdmin(); } } catch {} }
+function applyAdmin() { const el = $("#drawerAdmin"); if (el) el.hidden = !S.admin; if (!S.admin && cur === "admin") go("home"); }
+/* v142: admin dashboard — admin identities only (server enforces
+   admin_only on every admin/* call; this surface never renders for
+   normal users). No key material is ever shown. */
+async function loadAdmin() { if (!S.admin) return; const st = $("#adminStatus"); const say = m => { if (st) st.textContent = m; }; say("Loading…"); try { const [ov, us, od, jb] = await Promise.all([api("admin/overview").catch(() => ({})), api("admin/users").catch(() => ({})), api("admin/orders").catch(() => ({})), api("admin/jobs").catch(() => ({}))]); if (!ov.ok) { say("Admin data load avvaledhu."); return; } const row = (a, b) => `<div class="row"><span>${esc(a)}</span><span class="muted r">${esc(b)}</span></div>`; $("#adminStats").innerHTML = row("Users", ov.users.total) + row("Premium users", ov.users.premium) + row("Revenue (paid)", "₹" + ov.revenue.total) + row("Paid orders", ov.revenue.paidOrders + " / " + ov.revenue.orders) + row("Jobs running", ov.jobs.running + " / " + ov.jobs.total); $("#adminPayState").textContent = `Razorpay: ${ov.payments.razorpay ? "connected ✓" : "not connected"} · Cashfree backup: ${ov.payments.cashfree ? "connected ✓" : "not connected"}`; $("#adminServer").innerHTML = row("Server", ov.server.ok ? "ok ✓" : "down") + row("Time", ov.server.time); $("#adminConnects").innerHTML = (ov.connects || []).map(c => row(c.name, c.connected ? "connected ✓" : "not connected")).join("") || row("Connects", "—"); const users = us.users || []; $("#adminUsers").innerHTML = users.length ? users.map(x => `<div class="row"><span>${esc(x.name || x.email || x.phone || x.n)}<br><span class="muted small">${esc(x.email || "")} ${esc(x.phone || "")} · ${esc(x.plan)} · tokens ${fmtTok(x.tokens.permanent)} perm / ${fmtTok(x.tokens.weekLeft)} week</span></span><span class="r"><input type="number" min="1" placeholder="tokens" aria-label="Credit tokens" style="width:90px"><button class="btn" data-credit="${esc(x.n)}">Credit</button></span></div>`).join("") : `<p class="muted small">Users leru.</p>`; $$("#adminUsers [data-credit]").forEach(b => b.onclick = async () => { const inp = b.parentElement.querySelector("input"); const amt = Math.floor(+inp.value || 0); if (!amt) return; b.disabled = true; const r = await api("admin/tokens/credit", { method: "POST", json: { user: b.dataset.credit, amount: amt } }).catch(() => ({})); say(r.ok ? `Credited ${fmtTok(amt)} tokens ✓` : "Credit fail ayindhi."); if (r.ok) loadAdmin(); else b.disabled = false; }); const orders = od.orders || []; $("#adminOrders").innerHTML = orders.length ? orders.slice(0, 30).map(o => row(`₹${o.amount} · ${o.plan} · ${o.provider}`, `${o.status} · ${o.user}`)).join("") : `<p class="muted small">Orders levu.</p>`; const jobs = jb.jobs || []; $("#adminJobs").innerHTML = jobs.length ? jobs.slice(0, 30).map(j => row(j.brief || j.job, `${j.state} · ${j.user}`)).join("") : `<p class="muted small">Jobs levu.</p>`; say(""); } catch { say("Admin data load avvaledhu."); } }
 
 /* ---------- settings ---------- */
 $$("#setLang button").forEach(b => b.onclick = () => { S.lang = b.dataset.v; store.set("lang", S.lang); applyLang(); loadConnect(); if (VA.r) vaListen(VA.state); });
