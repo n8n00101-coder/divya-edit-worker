@@ -88,8 +88,23 @@ def _kind_data(sentence, idx, used, diversify=False):
         # year/percent, but rotation picks an unused kind
         pass
     if "?" in s or low.startswith(("why", "how", "what")):
-        tail = " ".join(s.rstrip("?.!").split()[-3:]).upper()
-        return "question", {"text": tail + "?"}
+        # Question text carries the sentence's own keywords
+        # (FIDELITY: composed text must share a keyword with
+        # its line — "EVER WONDER?" shared none).
+        _qw = [w for w in re.findall(r"[A-Za-z']+", s)
+               if w.lower() not in _STOP
+               and w.lower() not in ("ever", "wondered",
+                                     "wonder", "really",
+                                     "just", "actually", "have",
+                                     "has", "does", "did",
+                                     "can", "could", "would")]
+        _head = next((w.upper() for w in _qw
+                      if w.lower() in ("why", "how", "what")),
+                     "")
+        _body = [w.upper() for w in _qw
+                 if w.lower() not in ("why", "how", "what")][:3]
+        _txt = " ".join(([ _head] if _head else []) + _body)
+        return "question", {"text": (_txt or "WHY") + "?"}
     m = re.search(r"\b(19|20)\d{2}\b", s)
     if m:
         rest = s[m.end():].strip(" ,")
@@ -338,12 +353,44 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
                                    "line": _label(s)}
         if want == "question" and ("?" in s or low.startswith(
                 ("why", "how", "what"))):
-            tail = " ".join(s.rstrip("?.!").split()[-3:]).upper()
-            return "question", {"text": tail + "?"}
-        if want == "counter" and _num(s) is not None:
-            return "counter", {"value": int(_num(s)),
-                               "suffix": "", "label": _label(s),
-                               "icon": "person"}
+            qw = [x for x in w if x.lower() not in
+                  ("ever", "wondered", "wonder", "really",
+                   "just", "actually", "have",
+                   "has", "does", "did", "can",
+                   "could", "would")]
+            head = next((x.upper() for x in qw
+                         if x.lower() in ("why", "how", "what")),
+                        "")
+            body = [x.upper() for x in qw
+                    if x.lower() not in ("why", "how", "what")][:3]
+            txt = " ".join(([head] if head else []) + body)
+            return "question", {"text": (txt or "WHY") + "?"}
+        if want == "counter":
+            if _num(s) is not None:
+                return "counter", {"value": int(_num(s)),
+                                   "suffix": "", "label": _label(s),
+                                   "icon": "person"}
+            _nw = {"one": 1, "two": 2, "three": 3, "four": 4,
+                   "five": 5, "six": 6, "seven": 7, "eight": 8,
+                   "nine": 9, "ten": 10, "hundred": 100,
+                   "thousand": 1000, "million": 1000000}
+            for x in re.findall(r"[a-z]+", low):
+                if x in _nw:
+                    return "counter", {"value": _nw[x],
+                                       "suffix": "",
+                                       "label": _label(s),
+                                       "icon": "person"}
+        if want == "trend":
+            _up = ("grow", "rise", "increase", "more",
+                   "stronger", "faster", "better", "higher",
+                   "build", "improve", "heal")
+            _dn = ("fall", "drop", "decrease", "less",
+                   "weaker", "slower", "worse", "lower",
+                   "fade", "decline", "hurt")
+            if any(k in low for k in _up):
+                return "trend", {"dir": "up", "label": _label(s)}
+            if any(k in low for k in _dn):
+                return "trend", {"dir": "down", "label": _label(s)}
         return None
 
     if len(beats) >= 6:
@@ -365,7 +412,7 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
                 if b["kind"] != "statement":
                     continue
                 for _want in ("list", "network", "compare",
-                              "question", "counter"):
+                              "question", "counter", "trend"):
                     if _want in _hist:
                         continue
                     _alt = _alt_kind(_sent(b), _want)
@@ -389,7 +436,8 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
                 if b["kind"] not in _over:
                     continue
                 for _want in ("list", "network", "compare",
-                              "question", "counter", "statement"):
+                              "question", "counter", "trend",
+                              "statement"):
                     if _want == b["kind"] \
                             or _hist.get(_want, 0) >= 2:
                         continue

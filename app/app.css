@@ -1348,3 +1348,30 @@ body.lecture-open{overflow:hidden}
 .lecture-card-sub{color:#555555}
 .lecture-open{background:#111111;color:#FFFFFF;box-shadow:none}
 .lecture-preview-item{color:#111111}
+
+/* v147 spacing pass (Ajju 2026-12-05: options touched each other,
+   cramped) — every tappable option gets breathing room; nothing
+   sits flush against its neighbour. */
+.stack{gap:14px}
+.card{padding:18px;margin-bottom:16px}
+.card h2{margin:0 0 10px}
+.list{margin-bottom:16px}
+.row{padding:14px 16px;min-height:62px;gap:14px}
+.row>span:first-child{min-width:0;overflow-wrap:anywhere}
+.seg{gap:6px;padding:5px}
+.drawer ul{display:flex;flex-direction:column;gap:4px}
+.drawer li a,.drawer li button{min-height:52px}
+.grid{gap:12px}
+.chips{gap:10px}
+.msgs{gap:10px}
+.fld{margin-top:14px}
+.step{padding:16px;margin-bottom:12px}
+.step .btns{gap:10px}
+#payPacks{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 4px}
+.pay-pack{flex:1 1 150px}
+#refCode{margin-right:10px}
+#refCopy{min-height:44px}
+.tabbar{gap:4px}
+.pad{padding:16px 16px 32px}
+.tok-bucket{padding:12px 0;gap:6px}
+.acct-row{min-height:56px}

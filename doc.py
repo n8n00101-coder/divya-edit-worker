@@ -4282,6 +4282,22 @@ def _det_render(p, wd, starts, total, brief):
         s["graphic_type"] = kind
         s["det_beat"] = True
         s.pop("lib_visual", None)
+    # PART3-CHANGE: consecutive scenes must differ in 3+ of
+    # (bg, kind, layout, transition, sfx, camera). Rotate
+    # transition/sfx/camera/bg deterministically so no two
+    # neighbours share them (mirrors compliance repair).
+    _trans = ["fade", "slide_left", "zoom_in", "wipe_up",
+              "dissolve", "slide_up"]
+    _sfxs = ["whoosh", "pop", "tick", "rise", "soft_hit",
+             "chime"]
+    _cams = ["push", "pan_left", "pan_right", "static",
+             "tilt_up"]
+    _bgs = ["gradient", "texture", "plain", "vignette"]
+    for _i, _sc in enumerate(p.get("scenes") or []):
+        _sc["transition"] = _trans[_i % len(_trans)]
+        _sc["sfx"] = _sfxs[_i % len(_sfxs)]
+        _sc["camera"] = _cams[_i % len(_cams)]
+        _sc["bg_kind"] = _bgs[_i % len(_bgs)]
     _scenes_det = p.get("scenes") or []
     if len(_scenes_det) >= 5:
         # Hark pattern break: the midpoint beat is a full graphic

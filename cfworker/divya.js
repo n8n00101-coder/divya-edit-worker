@@ -1284,12 +1284,12 @@ async function handle(env, m) {
     // "Hi" after a delivered alcohol video made the brain emit
     // [[CREATE: ALCOHOL IMPACT]] — a whole video from a greeting,
     // because the WA path had none of the app's v93 gates.)
-    if (/^\s*(hi+|hello|hey|helo|hai|namaste|hii+)[\s!.]*$/i.test(text) || /(em\s+chesthunnav|enti\s+chesthunnav|ela\s+unnav|how\s+are\s+you|what\s+are\s+you\s+doing)/i.test(text) || mathAnswer(text)) {
+    if (/^\s*(hi+|hello|hey|helo|hai|namaste|hii+)[\s!.]*$/i.test(text) || /(em\s+chesthunnav|enti\s+chesthunnav|ela\s+unnav|how\s+are\s+you|what\s+are\s+you\s+doing)/i.test(text) || quickMath(text)) {
       // v109: "em chesthunnav" (what are you doing) while a job runs
       // is a STATUS question — the parked "emi cheyyatledhu" line is
       // a state falsehood then (she IS running the user's setup /
       // video). With nothing running it stays the smalltalk answer.
-      let a2 = mathAnswer(text);
+      let a2 = quickMath(text);
       if (!a2 && /(em\s+chesthunnav|enti\s+chesthunnav|what\s+are\s+you\s+doing)/i.test(text) && ((await env.KV.get(`setupchain:${user}`)) || (await env.KV.get(`busy:${user}`)))) a2 = await waJobStatusReply(env, user);
       if (!a2) a2 = parkedFallback(text, "te");
       const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
@@ -1657,7 +1657,7 @@ function appSys(isOwner, lang) {
 }
 async function appCode(env, n) {
   const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
-  await env.KV.put(`otp:${n}`, JSON.stringify({ code, tries: 0 }), { expirationTtl: 600 });
+  await env.KV.put(`otp:${n}`, JSON.stringify({ code, tries: 0, exp: Date.now() + 600000 }), { expirationTtl: 600 });
   return code;
 }
 async function appAuth(env, req) {
@@ -1793,6 +1793,10 @@ function isVideoPitch(ans, topic) {
 }
 // v93.1: exact quick arithmetic ("82639272-1 entha") — answered in
 // code, never left to a distracted brain.
+// Quick math = the message IS the math question (short). A long
+// multi-item message that merely contains "2+2" must go through the
+// brain + checklist gate, never the math-only fast path (memorytest M2).
+const quickMath = t => { const s = String(t || "").trim(); return s.length <= 40 ? mathAnswer(s) : null; };
 function mathAnswer(t) {
   let m = String(t || "").match(/(\d+)\s*([-+])\s*(\d+)/);
   if (m) { const a = +m[1], b = +m[3]; return `${a} ${m[2]} ${b} = ${m[2] === "-" ? a - b : a + b}`; }
@@ -2366,7 +2370,7 @@ async function appTalk(env, u, text, lang, voiceId) {
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
-  if (!newOrder && !isCreateOrder(cleanText) && isJobCorrection(cleanText)) {
+  if (!newOrder && !isCreateOrder(cleanText) && isJobCorrection(cleanText) && !longPlan) { // long multi-item messages go to the brain + checklist gate — the correction shortcut would swallow their questions (memorytest M2)
     // No running job: the correction is a standing instruction —
     // ledgered by remember() and applied to the next job's spec.
     const spec = parseJobSpec(cleanText);
@@ -2403,12 +2407,12 @@ async function appTalk(env, u, text, lang, voiceId) {
   const chitChat = !pendParked && !crtPend && !resumeBrief && (
     /^\s*(hi+|hello|hey|helo|hai|namaste|hii+)[\s!.]*$/i.test(cleanText) ||
     /(em\s+chesthunnav|enti\s+chesthunnav|ela\s+unnav|how\s+are\s+you|what\s+are\s+you\s+doing)/i.test(cleanText) ||
-    !!mathAnswer(cleanText));
+    !!quickMath(cleanText));
   // v125 token-lean + no-disturbance: pure greetings and quick math
   // are answered deterministically (app parity with the WA v99 gate)
   // — no model call, so no reasoning can leak and no tokens burn.
   if (!pendParked && !crtPend && !resumeBrief) {
-    const maFast = mathAnswer(cleanText);
+    const maFast = quickMath(cleanText);
     if (maFast && chitChat) { h.push({ role: "assistant", content: maFast }); await remember(env, u.n, h); return { reply: maFast, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     if (/^\s*(hi+|hello|hey|helo|hai|namaste|hii+)[\s!.]*$/i.test(cleanText)) {
       let a2;
@@ -2450,7 +2454,7 @@ async function appTalk(env, u, text, lang, voiceId) {
       // own lines are video nudges ("tell me what to make and I'll
       // start"), which is how the loop survived the v51 guard.
       if (mm) mm = null;
-      const ma = mathAnswer(cleanText);
+      const ma = quickMath(cleanText);
       const ansTxt = String(ans || "");
       const repeated = !!ansTxt && h.some((m) => m && m.role === "assistant" && String(m.content || "").trim() === ansTxt.trim());
       if (ma && (isVideoPitch(ans, parkedTopic) || !ansTxt.includes(ma.split(" = ")[1]))) {
@@ -3141,21 +3145,25 @@ async function appApi(req, env, url, ctx) {
   if (p === "pay/webhook/cashfree" && req.method === "POST") { const raw = await req.text().catch(() => ""); const r = await cfHandleWebhook(env, raw, req.headers); return appJson(req, r, r.ok ? 200 : 400); } // v133: Cashfree backup webhook (signature-authenticated, raw body)
   const body = req.method === "POST" && (req.headers.get("content-type") || "").includes("json") ? await req.json().catch(() => ({})) : {};
   if (p === "login/start" && req.method === "POST") {
-    const n = appNum(body.number);
-    if (!appAllowed(env, n).ok) return appJson(req, { ok: false, error: "Ee number ki access ledu." }, 403);
-    if (await env.KV.get(`otpcool:${n}`)) return appJson(req, { ok: true, sent: false, note: "Code already pampa. 60s aagu, leda WhatsApp lo Julie ki 'login' ani pampu." });
+    const en = body.lang === "en", n = appNum(body.number);
+    if (!appAllowed(env, n).ok) return appJson(req, { ok: false, error: en ? "This number doesn't have access yet." : "Ee number ki access ledu." }, 403);
+    if ((await env.KV.get(`otpcool:${n}`)) && (await env.KV.get(`otp:${n}`))) return appJson(req, { ok: true, sent: false, note: en ? "A code was already sent. Wait 60 seconds, or send 'login' to Julie on WhatsApp." : "Code already pampa. 60s aagu, leda WhatsApp lo Julie ki 'login' ani pampu." });
     await env.KV.put(`otpcool:${n}`, "1", { expirationTtl: 60 });
     const code = await appCode(env, n);
-    const r = await say(env, n, `🔐 Julie app login code: ${code}\n10 min lo expire avuthundi. Evvariki share cheyyaku.`);
-    return appJson(req, { ok: true, sent: r.ok });
+    const r = await say(env, n, `🔐 Julie app login code: ${code}\n10 min lo expire avuthundi. Evvariki share cheyyaku.`).catch(() => null);
+    let accepted = false;
+    if (r && r.ok) { try { const jj = await r.clone().json(); accepted = !!(jj && jj.messages && jj.messages[0] && jj.messages[0].id); } catch {} }
+    if (!accepted) { await env.KV.delete(`otp:${n}`); await env.KV.delete(`otpcool:${n}`); return appJson(req, { ok: false, sent: false, error: en ? "WhatsApp couldn't deliver the code to this number. Try again in a little while." : "WhatsApp ee number ki code pampaledu. Konchem aagi malli try cheyyi." }, 502); }
+    return appJson(req, { ok: true, sent: true });
   }
   if (p === "login/verify" && req.method === "POST") {
-    const n = appNum(body.number), code = String(body.code || "").replace(/\D/g, "");
+    const en = body.lang === "en", n = appNum(body.number), code = String(body.code || "").replace(/\D/g, "");
     const o = JSON.parse((await env.KV.get(`otp:${n}`)) || "null");
-    if (!o) return appJson(req, { ok: false, error: "Code expire ayyindi. Malli code adugu." }, 400);
+    if (!o || (o.exp && Date.now() > o.exp)) { if (o) await env.KV.delete(`otp:${n}`); return appJson(req, { ok: false, error: en ? "Code expired. Ask for a new one." : "Code expire ayyindi. Malli code adugu." }, 400); }
     if (o.code !== code) {
-      o.tries++; if (o.tries >= 5) await env.KV.delete(`otp:${n}`); else await env.KV.put(`otp:${n}`, JSON.stringify(o), { expirationTtl: 600 });
-      return appJson(req, { ok: false, error: "Code tappu." }, 400);
+      o.tries++; if (o.tries >= 5) { await env.KV.delete(`otp:${n}`); return appJson(req, { ok: false, error: en ? "Too many wrong tries. Ask for a new code." : "Chala sarlu tappu code. Kotha code adugu." }, 400); }
+      await env.KV.put(`otp:${n}`, JSON.stringify(o), { expirationTtl: o.exp ? Math.max(1, Math.ceil((o.exp - Date.now()) / 1000)) : 600 });
+      return appJson(req, { ok: false, error: en ? "Wrong code." : "Code tappu." }, 400);
     }
     await env.KV.delete(`otp:${n}`);
     const t = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, "0")).join("");
@@ -6493,7 +6501,8 @@ function isNewTopicOrder(text) {
   // question, not a topic order — and a how-question is never an order.
   if (isHowQuestion(t) || /\btopic\b\s+(isthe|istha|iste|adigithe)/.test(t)) return false;
   if (/(topic\s*(marchaku|change\s*cheyaku|adagaku)|same\s+topic)/.test(t)) return false; // "topic marchaku" keeps the running topic — never a new order
-  if (/\btopic\b\s*[:\-]?\s*[a-z0-9]/.test(t)) return true; // "topic loneliness", "topic: space"
+    if (/(do\s*not|don't|dont|never|adagaku|marchaku|cheyaku|vadhu)[^.\n]{0,40}\btopic\b/.test(t)) return false; // "do not ask for a topic" is a prohibition, not an order (memorytest M2)
+  if (/\btopic\b[ \t]*[:\-][ \t]*[a-z0-9]/.test(t) || /\btopic\b[ \t]+[a-z0-9]/.test(t)) return true; // "topic loneliness", "topic: space" (same line only)
   // styles15 fix: "Create a new 60 second ... video in X style about Y"
   // is a NEW topic order even while another job renders — without this it
   // fell to the brain path, repeated the previous line, and no job started.
@@ -7529,7 +7538,7 @@ function normPhone(s) { const n = appNum(s); return /^\d{11,15}$/.test(n) ? n : 
 // is deleted again — an undeliverable code must never look sent.
 async function sendEmailCode(env, uid, email) {
   const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
-  await env.KV.put(`eotp:${uid}`, JSON.stringify({ code, tries: 0 }), { expirationTtl: 600 });
+  await env.KV.put(`eotp:${uid}`, JSON.stringify({ code, tries: 0, exp: Date.now() + 600000 }), { expirationTtl: 600 });
   const sent = await sendMailChannel(env, { to: email, subject: "Julie password reset code", text: `Your Julie password reset code is ${code}. It expires in 10 minutes. If you did not ask for this, ignore this email.` });
   if (!sent || !sent.ok) { await env.KV.delete(`eotp:${uid}`); return { ok: false, reason: (sent && sent.reason) || "no-channel" }; }
   return { ok: true };
@@ -7577,7 +7586,7 @@ async function newSession(env, a) {
   await env.KV.put(`sess:${t}`, `a:${a.uid}:${a.pwv}`, { expirationTtl: 86400 * 30 });
   return t;
 }
-const mask = n => n ? `+${n.slice(0, 2)} ••••• ${n.slice(-3)}` : "";
+const mask = n => n ? `+${n.slice(0, 2)} ••••• ${n.slice(-4)}` : "";
 // The test WhatsApp number only reaches verified recipients (OWNERS + FRIENDS). Set var WA_LIVE=1 after going live, or WA_TEST_RECIPIENTS to a list.
 function waReachable(env, n) {
   if (env.WA_LIVE === "1") return true;
@@ -7585,39 +7594,40 @@ function waReachable(env, n) {
 }
 async function sendPhoneCode(env, uid, phone, kind, en) {
   if (!waReachable(env, phone)) return { ok: false, status: "unreachable", error: en ? "WhatsApp can't send a code to this number yet: Julie's WhatsApp is in test mode and only reaches approved numbers. Your account works with email + password; the phone will link once WhatsApp is live." : "Ee number ki WhatsApp code pampalenu: Julie WhatsApp ippudu test mode lo undi, approved numbers ki maatrame vellutundi. Email + password tho account panichestundi; WhatsApp live ayyaka phone link avuthundi." };
-  if (await env.KV.get(`pcool:${phone}`)) return { ok: false, status: "cooldown", error: en ? "A code was just sent. Wait 60 seconds." : "Code ippude pampa. 60 seconds aagu." };
+  // A code sent <60s ago is still valid (10-min life): report it as sent
+  // instead of erroring, so the user can enter the code they already have.
+  if (await env.KV.get(`pcool:${phone}`)) return { ok: true, status: "cooldown", to: mask(phone) };
   const hk = `phr:${phone}`, hc = parseInt((await env.KV.get(hk)) || "0", 10);
   if (hc >= 5) return { ok: false, status: "limit", error: en ? "Too many codes for this number. Try again in an hour." : "Ee number ki chala codes pampa. Gantha tarvatha try cheyyi." };
   await env.KV.put(`pcool:${phone}`, "1", { expirationTtl: 60 }); await env.KV.put(hk, String(hc + 1), { expirationTtl: 3600 });
   const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
   const key = kind === "reset" ? `pwr:${uid}` : `pv:${uid}`;
-  await env.KV.put(key, JSON.stringify({ phone, code, tries: 0 }), { expirationTtl: 600 });
+  await env.KV.put(key, JSON.stringify({ phone, code, tries: 0, exp: Date.now() + 600000 }), { expirationTtl: 600 });
   const msg = kind === "reset" ? `🔐 Julie password reset code: ${code}\n10 min lo expire avuthundi. Meeru adagakapothe ignore cheyyandi.` : `🔐 Julie phone verify code: ${code}\n10 min lo expire avuthundi. Evvariki share cheyyaku.`;
   const r = await say(env, phone, msg).catch(() => null);
-  if (!r || !r.ok) { await env.KV.delete(key); return { ok: false, status: "unreachable", error: en ? "WhatsApp couldn't deliver the code to this number (test mode reaches only approved numbers)." : "WhatsApp ee number ki code pampaledu (test mode lo approved numbers ki maatrame)." }; }
+  // "Sent" only when Meta actually accepted the message (HTTP ok AND a
+  // message id in the body). Anything else deletes the code and the
+  // cooldown, so a failed send never looks sent and never blocks a retry.
+  let accepted = false;
+  if (r && r.ok) { try { const j = await r.clone().json(); accepted = !!(j && j.messages && j.messages[0] && j.messages[0].id); } catch {} }
+  if (!accepted) { await env.KV.delete(key); await env.KV.delete(`pcool:${phone}`); return { ok: false, status: "unreachable", error: en ? "WhatsApp couldn't deliver the code to this number (test mode reaches only approved numbers)." : "WhatsApp ee number ki code pampaledu (test mode lo approved numbers ki maatrame)." }; }
   return { ok: true, status: "sent", to: mask(phone) };
 }
 async function codeCheck(env, key, code) {
   const o = JSON.parse((await env.KV.get(key)) || "null"); if (!o) return { ok: false, expired: true };
-  if (o.code !== String(code || "").replace(/\D/g, "")) { o.tries++; if (o.tries >= 5) await env.KV.delete(key); else await env.KV.put(key, JSON.stringify(o), { expirationTtl: 600 }); return { ok: false }; }
+  if (o.exp && Date.now() > o.exp) { await env.KV.delete(key); return { ok: false, expired: true }; }
+  if (o.code !== String(code || "").replace(/\D/g, "")) { o.tries++; if (o.tries >= 5) { await env.KV.delete(key); return { ok: false, exhausted: true }; } const left = o.exp ? Math.max(1, Math.ceil((o.exp - Date.now()) / 1000)) : 600; await env.KV.put(key, JSON.stringify(o), { expirationTtl: left }); return { ok: false }; }
   await env.KV.delete(key); return { ok: true, phone: o.phone };
 }
-// v143: phones a reset code may go to for an account — its verified
-// phone, phones in its linked identity set (link: records, 2 hops,
-// incl. linked accounts' verified phones), then its pending phone
-// (supplied at signup; entering the code proves control of it and
-// links it). Email-only accounts with none of these get no code.
+const codeErr = (c, en) => c.exhausted ? (en ? "Too many wrong tries. Ask for a new code." : "Chala sarlu tappu code. Kotha code adugu.") : c.expired ? (en ? "Code expired. Ask for a new one." : "Code expire ayyindi. Kotha code adugu.") : (en ? "Wrong code." : "Code tappu.");
+// Reset codes go ONLY to the account's own phones: its verified phone,
+// then its pending phone (supplied at signup; entering the code proves
+// control of it and links it). The v143 linked-set expansion sent codes
+// to other numbers in the identity set (Ajju 2026-12-05: code claimed
+// sent to a number he wasn't watching) — removed.
 async function acctResetPhones(env, a) {
   const out = []; const add = p => { p = normPhone(p); if (p && !out.includes(p)) out.push(p); };
-  add(a.phone);
-  try {
-    const seen = new Set(); const addId = id => { if (id) seen.add(String(id)); };
-    addId(a.uid); addId("u_" + a.uid); addId(a.phone); addId(a.pphone);
-    let frontier = [...seen];
-    for (let hop = 0; hop < 2 && frontier.length; hop++) { const next = []; for (const id of frontier) { const set = parseRec(await env.KV.get(`link:${id}`)); if (Array.isArray(set)) for (const m of set) { const s = String(m); if (!seen.has(s)) { seen.add(s); next.push(s); } } } frontier = next; }
-    for (const id of seen) { add(id); const x = parseRec(await env.KV.get(`acct:${String(id).replace(/^u_/, "")}`)); if (x) add(x.phone); }
-  } catch {}
-  add(a.pphone);
+  add(a.phone); add(a.pphone);
   return out;
 }
 function pwBad(pw, en) { pw = String(pw || ""); if (pw.length < 8) return en ? "Password needs at least 8 characters." : "Password kanisam 8 characters undali."; if (pw.length > 128) return en ? "Password is too long." : "Password chala podavu."; return ""; }
@@ -7666,13 +7676,25 @@ async function acctPublic(req, env, p, body) {
     return appJson(req, { ok: true, token, number: a.phone || "", owner: a.phone ? appAllowed(env, a.phone).owner : false, account: { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "" } });
   }
   if (p === "auth/forgot") {
-    const a = await acctFind(env, String(body.id || ""));
+    // Identity-based routing (Ajju 2026-12-05): an email identity gets an
+    // email code; a phone identity gets a WhatsApp code to that verified
+    // phone. WhatsApp for an email account happens only when the user
+    // explicitly picks it after the email channel fails (channel:"wa").
+    const ident = String(body.id || ""), a = await acctFind(env, ident);
     if (!a) return appJson(req, { ok: false, error: en ? "No account found with that email or verified phone." : "Aa email/verified phone tho account ledu." }, 404);
-    const phones = await acctResetPhones(env, a);
+    const emailIdent = !!normEmail(ident);
+    if (emailIdent && body.channel !== "wa") {
+      const r = await sendEmailCode(env, a.uid, a.email);
+      if (r.ok) return appJson(req, { ok: true, channel: "email", sent: true, to: a.email.replace(/^(.).*(@.*)$/, "$1...$2") });
+      const phones = await acctResetPhones(env, a);
+      if (phones.length) return appJson(req, { ok: false, channel: "email", email_failed: true, wa_available: true, error: en ? "The email code couldn't be sent right now. You can get a WhatsApp code on your linked phone instead." : "Email code ippudu pampaledu. Nee linked phone ki WhatsApp code thiskovachu." });
+      return appJson(req, { ok: false, channel: "email", no_channel: true, error: en ? "Email sending is not set up yet, so a code can't be emailed. Log in with Google and change the password in Profile, or ask the Julie owner for help." : "Email pampinche setup inka avvaledu, anduke code email cheyalenu. Google tho login ayyi Profile lo password marchu, leda Julie owner ni adugu." }, 501);
+    }
+    const phones = emailIdent ? await acctResetPhones(env, a) : [normPhone(ident)].filter(Boolean);
     if (!phones.length) return appJson(req, { ok: false, no_phone: true, error: en ? "This account has no verified phone, so the password can't be reset by WhatsApp. Ask the Julie owner for help." : "Ee account ki verified phone ledu, kabatti WhatsApp tho reset avvadu. Julie owner ni adugu." }, 400);
     let last = null;
-    for (const ph of phones) { const r = await sendPhoneCode(env, a.uid, ph, "reset", en); last = r; if (r.ok || r.status === "cooldown") return appJson(req, { ok: r.ok, sent: r.ok, to: r.to || mask(ph), status: r.status, error: r.error }, 200); }
-    return appJson(req, { ok: false, sent: false, status: last && last.status, error: last && last.error }, 400);
+    for (const ph of phones) { const r = await sendPhoneCode(env, a.uid, ph, "reset", en); last = r; if (r.ok) return appJson(req, { ok: true, channel: "wa", sent: true, to: r.to || mask(ph), status: r.status }); }
+    return appJson(req, { ok: false, channel: "wa", sent: false, status: last && last.status, error: last && last.error }, 400);
   }
   // v87 F7: password reset by EMAIL code — for accounts with no verified
   // phone (auth/forgot above is WhatsApp-only). The code store/check mirror
@@ -7692,7 +7714,7 @@ async function acctPublic(req, env, p, body) {
     if (!a) return appJson(req, { ok: false, error: en ? "Reset not possible for this account." : "Ee account ki reset kudaradu." }, 400);
     const bad = pwBad(body.password, en); if (bad) return appJson(req, { ok: false, field: "password", error: bad }, 400);
     const c = await codeCheck(env, `eotp:${a.uid}`, body.code);
-    if (!c.ok) return appJson(req, { ok: false, error: c.expired ? (en ? "Code expired. Ask for a new one." : "Code expire ayyindi. Kotha code adugu.") : (en ? "Wrong code." : "Code tappu.") }, 400);
+    if (!c.ok) return appJson(req, { ok: false, error: codeErr(c, en) }, 400);
     a.pw = await pwMake(String(body.password)); a.pwv = (a.pwv || 1) + 1; await acctPut(env, a);
     await env.KV.delete(`pwfail:${a.uid}:${req.headers.get("cf-connecting-ip") || "0"}`);
     return appJson(req, { ok: true, token: await newSession(env, a), number: a.phone || "", owner: a.phone ? appAllowed(env, a.phone).owner : false });
@@ -7701,8 +7723,9 @@ async function acctPublic(req, env, p, body) {
     const a = await acctFind(env, String(body.id || ""));
     if (!a) return appJson(req, { ok: false, error: en ? "Reset not possible for this account." : "Ee account ki reset kudaradu." }, 400);
     const bad = pwBad(body.password, en); if (bad) return appJson(req, { ok: false, field: "password", error: bad }, 400);
-    const c = await codeCheck(env, `pwr:${a.uid}`, body.code);
-    if (!c.ok) return appJson(req, { ok: false, error: c.expired ? (en ? "Code expired. Ask for a new one." : "Code expire ayyindi. Kotha code adugu.") : (en ? "Wrong code." : "Code tappu.") }, 400);
+    let c = await codeCheck(env, `pwr:${a.uid}`, body.code);
+    if (!c.ok && c.expired && body.channel !== "wa") c = await codeCheck(env, `eotp:${a.uid}`, body.code);
+    if (!c.ok) return appJson(req, { ok: false, error: codeErr(c, en) }, 400);
     if (c.phone && !(await acctResetPhones(env, a)).includes(c.phone)) return appJson(req, { ok: false, error: en ? "Wrong code." : "Code tappu." }, 400);
     a.pw = await pwMake(String(body.password)); a.pwv = (a.pwv || 1) + 1; // old sessions stop working
     if (c.phone && c.phone !== a.phone) { const other = await env.KV.get(`ph:${c.phone}`); if (!other || other === a.uid) { a.phone = c.phone; await env.KV.put(`ph:${c.phone}`, a.uid); } }
@@ -7726,7 +7749,7 @@ async function acctPrivate(req, env, u, p, body) {
   }
   if (p === "account/phone/verify") {
     const c = await codeCheck(env, `pv:${a.uid}`, body.code);
-    if (!c.ok) return appJson(req, { ok: false, error: c.expired ? (en ? "Code expired. Ask for a new one." : "Code expire ayyindi. Kotha code adugu.") : (en ? "Wrong code." : "Code tappu.") }, 400);
+    if (!c.ok) return appJson(req, { ok: false, error: codeErr(c, en) }, 400);
     const other = await env.KV.get(`ph:${c.phone}`);
     if (other && other !== a.uid) return appJson(req, { ok: false, error: en ? "This phone is already linked to another account." : "Ee phone inkoka account ki link ayyi undi." }, 409);
     if (a.phone && a.phone !== c.phone) await env.KV.delete(`ph:${a.phone}`);

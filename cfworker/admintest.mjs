@@ -93,6 +93,6 @@ ck("admin locked message exists", HTML.includes('id="adminLocked"') && HTML.incl
 ck("admin content hidden until admin", HTML.includes('id="adminContent" hidden') && APP.includes('content.hidden = !S.admin'));
 ck("plan admin keys shortcut admin-only", HTML.includes('id="planAdminKeys"') && APP.includes('pk.hidden = !S.admin'));
 ck("drawer admin hidden default", HTML.includes('id="drawerAdmin" hidden'));
-ck("sw force update", APP.includes('updateViaCache: "none"') && APP.includes('const APP_V = "julie-v145"'));
+ck("sw force update", APP.includes('updateViaCache: "none"') && APP.includes('const APP_V = "julie-v147"'));
 console.log(`admintest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
