@@ -476,6 +476,7 @@ input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=
 .plan-card .pc-name{font-size:18px;font-weight:700}
 .plan-card .pc-price{font-size:15px;font-weight:650}
 .plan-card .pc-grant{color:var(--muted);font-size:14px}
+.plan-card .plan-buy{margin-top:10px;align-self:flex-start}
 .plan-voice-note{margin:2px 2px 0}
 /* v65 (D6): referral Copy must read as a tappable control, not a label —
    chip affordance (border + fill + pill shape), like other pill actions. */
