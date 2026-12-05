@@ -101,6 +101,57 @@ def _ease(p):
     return 1 - (1 - min(1.0, max(0.0, p))) ** 3
 
 
+def _ease_out_back(p):
+    """Entrance overshoot (BRAIN RULE ANIM-LIVE): graphics pop
+    in with a slight overshoot instead of fading flat, so a
+    beat change reads as live motion, not a static swap."""
+    p = min(1.0, max(0.0, p))
+    c = 1.70158
+    return 1 + (c + 1) * (p - 1) ** 3 + c * (p - 1) ** 2
+
+
+def _reveal_words(text, p):
+    """Voice-synced label reveal: supporting words appear as
+    the beat's spoken progress advances (full by 70%)."""
+    ws = str(text or "").split()
+    if not ws:
+        return ""
+    n = max(1, int(math.ceil(min(1.0, p / 0.7) * len(ws))))
+    return " ".join(ws[:n])
+
+
+def _chip(d, cx, cy, text, font, on=True):
+    """Keyword chip with the word centered on both axes by
+    glyph measurement (BRAIN RULE CAP-CENTER applied to
+    chips: no word touches a chip edge)."""
+    bb = d.textbbox((0, 0), text, font=font)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    pad_x, pad_y = 22, 12
+    x0, y0 = cx - tw / 2 - pad_x, cy - th / 2 - pad_y
+    x1, y1 = cx + tw / 2 + pad_x, cy + th / 2 + pad_y
+    d.rounded_rectangle([x0, y0, x1, y1], radius=18,
+                        fill=(255, 196, 0, 235) if on
+                        else (60, 60, 60, 160),
+                        outline=(255, 220, 120, 200), width=2)
+    d.text((cx - tw / 2 - bb[0], cy - th / 2 - bb[1]), text,
+           font=font, fill=BLK if on else (160, 160, 160))
+    return x1 - x0
+
+
+def _pulse_rings(d, cx, cy, t, anchor):
+    """Expanding rings from the beat anchor moment — motion
+    tied to the spoken keyword, repeating while held."""
+    if t < anchor:
+        return
+    for k in range(2):
+        ph = ((t - anchor) / 1.3 + k * 0.5) % 1.0
+        r = 70 + 120 * ph
+        a = int(110 * (1 - ph))
+        if a > 4:
+            d.ellipse([cx - r, cy - r, cx + r, cy + r],
+                      outline=(255, 196, 0, a), width=4)
+
+
 def _icon(d, kind, cx, cy, s, col):
     if kind == "people":
         for dx, r in [(-0.55, 0.30), (0, 0.38), (0.55, 0.30)]:
@@ -176,10 +227,18 @@ def _draw_beat(d, beat, p, t, card=None):
         if t >= anchor else _ease(min(1.0, (t - start) / 0.3)) * 0.15
     bob = int(6 * math.sin(t * 2.2))
     label = str(data.get("label", ""))
+    # Entrance pop: graphics scale in with overshoot over the
+    # first 0.35 s of the beat (ANIM-LIVE).
+    pop = _ease_out_back((t - start) / 0.35)
+    slide = int((1 - _ease((t - start) / 0.35)) * 46)
     if kind == "question":
-        _icon(d, "sad", cx, cy0 + int(ch * 0.16) + bob, 64, YEL)
-        _draw_wrapped_c(d, cx, mid_y - 90, str(data.get("text", "")),
-                        92, WHI, max_w=cw - 120,
+        _pulse_rings(d, cx, cy0 + int(ch * 0.16), t, anchor)
+        _icon(d, "sad", cx, cy0 + int(ch * 0.16) + bob + slide,
+              int(64 * (0.7 + 0.3 * pop)), YEL)
+        _draw_wrapped_c(d, cx, mid_y - 90 + slide,
+                        str(data.get("text", "")),
+                        int(92 * (0.85 + 0.15 * pop)), WHI,
+                        max_w=cw - 120,
                         glow=(70, 70, 70), max_lines=3)
         _uw = int((cw - 300) * min(1.0, max(0.0, p)))
         if _uw > 4:
@@ -198,10 +257,14 @@ def _draw_beat(d, beat, p, t, card=None):
     elif kind == "counter":
         val = float(data.get("value", 0))
         n = int(val * ap)
+        _pulse_rings(d, cx, cy0 + int(ch * 0.15), t, anchor)
         _icon(d, data.get("icon", "people"), cx,
-              cy0 + int(ch * 0.15) + bob, 64, YEL)
-        _text_c(d, cx, mid_y - 80, f"{n:,}{data.get('suffix', '')}",
-                _font(170), YEL, glow=(120, 80, 0))
+              cy0 + int(ch * 0.15) + bob + slide,
+              int(64 * (0.7 + 0.3 * pop)), YEL)
+        _text_c(d, cx, mid_y - 80 + slide,
+                f"{n:,}{data.get('suffix', '')}",
+                _font(int(170 * (0.85 + 0.15 * pop))), YEL,
+                glow=(120, 80, 0))
     elif kind == "year":
         _icon(d, data.get("icon", "doc"), cx,
               cy0 + int(ch * 0.15), 54, WHI)
@@ -213,7 +276,7 @@ def _draw_beat(d, beat, p, t, card=None):
                         58, RED, max_w=cw - 120, glow=(90, 0, 0))
         return
     elif kind == "network":
-        cy = mid_y
+        cy = mid_y + int(ch * 0.08)
         rng = random.Random(7)
         nodes = []
         for i in range(14):
@@ -279,11 +342,14 @@ def _draw_beat(d, beat, p, t, card=None):
         # Icon + keyword bob together (large-area motion so a
         # held statement beat never reads frozen).
         _gb = int(9 * math.sin(t * 2.6))
+        _pulse_rings(d, cx, cy0 + int(ch * 0.16), t, anchor)
         _icon(d, data.get("icon", "person"), cx,
-              cy0 + int(ch * 0.16) + _gb, 72, YEL)
+              cy0 + int(ch * 0.16) + _gb + slide,
+              int(72 * (0.7 + 0.3 * pop)), YEL)
         _kw_end = _draw_wrapped_c(
-            d, cx, mid_y - 70 + _gb,
-            str(data.get("keyword", "")), 118, YEL,
+            d, cx, mid_y - 70 + _gb + slide,
+            str(data.get("keyword", "")),
+            int(118 * (0.85 + 0.15 * pop)), YEL,
             max_w=cw - 120, max_lines=2, glow=(120, 80, 0))
         # Progress underline grows across the beat, below the
         # wrapped keyword (never striking through it).
@@ -293,8 +359,32 @@ def _draw_beat(d, beat, p, t, card=None):
                 [cx - _uw // 2, _kw_end + 12, cx + _uw // 2,
                  _kw_end + 22], radius=5, fill=YEL)
     if label:
-        _draw_wrapped_c(d, cx, label_y, label, 54, WHI,
-                        max_w=cw - 120, max_lines=3)
+        # Supporting line reveals word by word with the voice
+        # (ANIM-LIVE), then content chips fill the card's
+        # lower band so the beat never sits sparse.
+        _draw_wrapped_c(d, cx, label_y, _reveal_words(label, p),
+                        54, WHI, max_w=cw - 120, max_lines=3)
+        _kw_words = set(str(data.get("keyword", "")).upper().split())
+        _label_words = re.findall(r"[A-Za-z']{4,}", label.upper())
+        _chips = [w for w in _label_words[2:]
+                  if w not in _kw_words][:3] \
+            or [w for w in _label_words
+                if w not in _kw_words][:3]
+        if _chips:
+            _cf = _font(36)
+            _widths = []
+            for _cw in _chips:
+                _bb = d.textbbox((0, 0), _cw, font=_cf)
+                _widths.append((_bb[2] - _bb[0]) + 44)
+            _total = sum(_widths) + 18 * (len(_chips) - 1)
+            _x = cx - _total / 2
+            _cy = cy1 - int(ch * 0.09)
+            for _i, _cw in enumerate(_chips):
+                _on = p > 0.22 + 0.16 * _i
+                if _on:
+                    _chip(d, _x + _widths[_i] / 2, _cy, _cw, _cf,
+                          on=True)
+                _x += _widths[_i] + 18
 
 
 def _caption_lines(words):
@@ -317,6 +407,15 @@ def _caption_lines(words):
     return lines
 
 
+def _caption_pads(size):
+    """BRAIN RULE CAP-CENTER: the highlight box is the word's
+    glyph box plus EQUAL padding on every side, so the word
+    sits centered in the box by construction (Ajju 2026-12-05:
+    the word touched the box's bottom line — the old box used
+    font ascent+descent, floating the glyph in a tall box)."""
+    return max(10, round(size * 0.18)), max(7, round(size * 0.15))
+
+
 def _draw_caption(d, words, lines, t, zone):
     ai = None
     for i, w in enumerate(words):
@@ -327,26 +426,33 @@ def _draw_caption(d, words, lines, t, zone):
                   len(words) - 1)
     line = next((L for L in lines if ai in L), lines[-1])
     y = int(zone[1] * H) + 10
-    # Glyph-measured layout (D9): widths and the highlight box
-    # come from each token's real bbox incl. bearing offsets,
-    # so the box hugs the word and spacing stays even.
+    # Glyph-measured layout (D9 + CAP-CENTER): widths and the
+    # highlight box come from each token's real glyph bbox;
+    # the box pads the glyph equally on all four sides.
     for size in (66, 58, 50, 44):
         font = _font(size)
         toks = [str(words[i]["w"]).upper().strip(".,") for i in line]
         boxes = [d.textbbox((0, 0), tk, font=font) for tk in toks]
-        widths = [(bb[2] - bb[0]) + 26 for bb in boxes]
+        pad_x, pad_y = _caption_pads(size)
+        widths = [(bb[2] - bb[0]) + 2 * pad_x + 12 for bb in boxes]
         if sum(widths) <= W - 80:
             break
-    asc, desc = font.getmetrics()
-    gh = asc + desc
     x = (W - sum(widths)) / 2
     for k, i in enumerate(line):
         tk = toks[k]; bb = boxes[k]
         tw = bb[2] - bb[0]
-        tx = x - bb[0]
+        gx = x + pad_x  # glyph left edge (tx + bb[0])
+        tx = gx - bb[0]
         if i == ai:
+            # Live pop (BRAIN RULE ANIM-LIVE): the box pulses
+            # for 0.14 s when the spoken word lands, expanding
+            # equally on all sides so centering never breaks.
+            pop = 1.0 - min(1.0, max(0.0,
+                                     (t - float(words[i]["s"])) / 0.14))
+            grow = int(5 * pop)
             d.rounded_rectangle(
-                [x - 9, y - 6, x + tw + 9, y + gh + 2],
+                [gx - pad_x - grow, y + bb[1] - pad_y - grow,
+                 gx + tw + pad_x + grow, y + bb[3] + pad_y + grow],
                 radius=10, fill=YEL)
             d.text((tx, y), tk, font=font, fill=BLK)
         else:
@@ -382,25 +488,124 @@ def _extract_bg(clips, dur, tmp):
     return frames[:need]
 
 
-def _synth_audio(voice_wav, beats, dur, tmp):
-    """Voice + ducked pad + per-beat SFX -> mastered mix at
-    Hark median loudness. Returns (mix_path, loudness dict)."""
+_MOODS = {
+    # mood: (tempo_bpm, [(root_hz, [chord freqs]), ...])
+    "somber": (72, [(110.0, [110.0, 130.8, 164.8]),
+                    (87.3, [87.3, 110.0, 130.8]),
+                    (73.4, [73.4, 110.0, 146.8]),
+                    (82.4, [82.4, 123.5, 164.8])]),
+    "tense": (96, [(73.4, [73.4, 87.3, 110.0]),
+                   (58.3, [58.3, 87.3, 116.5]),
+                   (98.0, [98.0, 116.5, 146.8]),
+                   (55.0, [55.0, 82.4, 110.0])]),
+    "hopeful": (92, [(130.8, [130.8, 164.8, 196.0]),
+                     (98.0, [98.0, 123.5, 146.8]),
+                     (110.0, [110.0, 130.8, 164.8]),
+                     (87.3, [87.3, 110.0, 130.8])]),
+    "neutral": (84, [(110.0, [110.0, 130.8, 164.8]),
+                     (87.3, [87.3, 110.0, 130.8]),
+                     (130.8, [130.8, 164.8, 196.0]),
+                     (98.0, [98.0, 123.5, 146.8])]),
+}
+
+_MOOD_WORDS = {
+    "somber": ("pain", "reject", "hurt", "lonely", "loneliness",
+               "grief", "sad", "death", "die", "loss", "cry",
+               "anxiety", "depress", "suffer", "broken", "fear"),
+    "tense": ("danger", "war", "crime", "secret", "mystery",
+              "kill", "threat", "risk", "dark", "trap", "scam"),
+    "hopeful": ("grow", "heal", "success", "future", "hope",
+                "win", "learn", "build", "rise", "strong"),
+}
+
+
+def music_mood_for(text):
+    """BRAIN RULE MUSIC-TOPIC: the music bed is chosen from
+    the film's topic, never one generic pad for every film
+    (Ajju 2026-12-05: no topic-matching music). Pain /
+    rejection / loneliness topics get a somber minor bed;
+    danger/mystery gets tense; growth gets hopeful."""
+    low = str(text or "").lower()
+    best, score = "neutral", 0
+    for mood, words in _MOOD_WORDS.items():
+        s = sum(1 for w in words if w in low)
+        if s > score:
+            best, score = mood, s
+    return best
+
+
+def _music_bed(dur, sr, mood):
+    """Topic-matched music: slow piano-style arpeggio +
+    string pad + soft bass, one chord per bar, constant
+    level (ducking happens in the mix, not by pumping)."""
+    import numpy as np
+    n = int(dur * sr)
+    bed = np.zeros(n)
+    tempo, prog = _MOODS.get(mood, _MOODS["neutral"])
+    beat_s = 60.0 / tempo
+    bar_s = beat_s * 4
+    t_all = np.arange(n) / sr
+    # string pad: detuned sines, slow crossfade per bar
+    for bi in range(int(dur / bar_s) + 1):
+        root, chord = prog[bi % len(prog)]
+        a = int(bi * bar_s * sr)
+        b = min(n, int((bi + 1) * bar_s * sr))
+        if a >= b:
+            continue
+        tt = t_all[a:b] - bi * bar_s
+        env = np.minimum(1, tt / 0.8) * np.minimum(
+            1, (bar_s - tt) / 0.8)
+        env = np.maximum(env, 0.35)
+        s = np.zeros(b - a)
+        for f in chord:
+            s += np.sin(2 * np.pi * f * tt) \
+                + 0.6 * np.sin(2 * np.pi * f * 1.003 * tt)
+        bed[a:b] += s / (len(chord) * 1.6) * env * 0.10
+        # soft bass root on beats 1 and 3
+        for bt in (0.0, 2 * beat_s):
+            ba = a + int(bt * sr)
+            bl = int(beat_s * 1.6 * sr)
+            if ba + bl <= n:
+                bt_t = np.arange(bl) / sr
+                bed[ba:ba + bl] += np.sin(
+                    2 * np.pi * root / 2 * bt_t) \
+                    * np.exp(-bt_t * 2.2) * 0.16
+    # piano-style arpeggio: eighth notes cycling chord tones
+    step = beat_s / 2
+    notes = []
+    for bi in range(int(dur / bar_s) + 1):
+        _r, chord = prog[bi % len(prog)]
+        seq = [chord[0] * 2, chord[2] * 2, chord[1] * 2,
+               chord[2] * 2, chord[0] * 2, chord[1] * 2,
+               chord[2] * 2, chord[1] * 2]
+        notes += [(bi * bar_s + i * step, f)
+                  for i, f in enumerate(seq)]
+    for st, f in notes:
+        a = int(st * sr)
+        ln = int(step * 2.4 * sr)
+        if a + ln > n:
+            ln = n - a
+        if ln <= 0:
+            continue
+        tt = np.arange(ln) / sr
+        tone = (np.sin(2 * np.pi * f * tt)
+                + 0.45 * np.sin(2 * np.pi * f * 2 * tt)
+                + 0.18 * np.sin(2 * np.pi * f * 3 * tt))
+        bed[a:a + ln] += tone * np.exp(-tt * 3.0) * 0.085
+    # gentle 1 s fade-in; never fade to silence at the tail
+    fade = min(n, sr)
+    bed[:fade] *= np.linspace(0.3, 1.0, fade)
+    return bed
+
+
+def _synth_audio(voice_wav, beats, dur, tmp, mood="neutral"):
+    """Voice + topic-matched ducked music + per-beat SFX ->
+    mastered mix at Hark median loudness. Returns
+    (mix_path, loudness dict)."""
     import numpy as np
     sr = 44100
     n = int(dur * sr)
-    pad = np.zeros(n)
-    chords = [(110.0, 164.8, 220.0), (87.3, 130.8, 174.6),
-              (98.0, 146.8, 196.0), (110.0, 164.8, 220.0)]
-    seg = n // len(chords)
-    for ci, ch in enumerate(chords):
-        t = np.arange(seg) / sr
-        env = np.minimum(1, t / 1.5) * np.minimum(
-            1, (seg / sr - t) / 1.5)
-        # Never fade the bed to silence at the tail (R11 silence
-        # at the endcard, pilot 47322038743).
-        env = np.maximum(env, 0.5)
-        s = sum(np.sin(2 * np.pi * f * t) for f in ch) / len(ch)
-        pad[ci * seg:(ci + 1) * seg] += s * env * 0.12
+    pad = _music_bed(dur, sr, mood)
     sfx = np.zeros(n)
     for b in beats:
         st = int(float(b.get("start", 0)) * sr)
@@ -423,20 +628,18 @@ def _synth_audio(voice_wav, beats, dur, tmp):
                         "-i", "-", "-c:a", "pcm_s16le", p],
                        input=raw, check=True, timeout=120)
         return p
-    # Beat-level bed swell widens loudness range (LRA 2.8-3.2
-    # measured flat, pilot 47326373917).
-    for _bi, _b in enumerate(beats):
-        _a = int(float(_b.get("start", 0)) * sr)
-        _e = int(float(_b.get("end", dur)) * sr)
-        pad[_a:_e] *= 1.8 if _bi % 2 == 0 else 0.4
+    # Music level stays constant across beats (MUSIC-TOPIC):
+    # the old alternating 1.8/0.4 beat swell pumped the bed
+    # and read as no steady music. Ducking under the voice
+    # is the sidechain's job, at a gentle ratio.
     pad_p = _write("pad.wav", pad)
     sfx_p = _write("sfx.wav", sfx)
     mix = os.path.join(tmp, "mix.wav")
     subprocess.run(
         ["ffmpeg", "-y", "-loglevel", "error", "-i", voice_wav,
          "-i", pad_p, "-i", sfx_p, "-filter_complex",
-         "[1:a][0:a]sidechaincompress=threshold=0.02:ratio=6:"
-         "attack=20:release=300[duck];"
+         "[1:a][0:a]sidechaincompress=threshold=0.03:ratio=4:"
+         "attack=20:release=250[duck];"
          "[0:a][duck][2:a]amix=inputs=3:normalize=0,"
          # Peak control before mastering: uncontrolled voice
          # peaks force loudnorm out of linear mode into dynamic
@@ -638,7 +841,11 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
                                     width=2)
                 d.ellipse([px + 16, py + 19, px + 32, py + 35],
                           fill=YEL)
-                d.text((px + 44, py + 10), pill, font=pf, fill=YEL)
+                # Pill word centered vertically by glyph
+                # measurement (CAP-CENTER), not a fixed offset.
+                d.text((px + 44 - bb[0],
+                        py + (54 - (bb[3] - bb[1])) / 2 - bb[1]),
+                       pill, font=pf, fill=YEL)
             # Beat graphics compose inside the card zone directly
             # (deep fix 2026-12-04): no paste offset, no breathing
             # rescale, and NO sweep bar — the slow translucent
@@ -671,7 +878,16 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
                         WHI, glow=(60, 60, 60))
             proc.stdin.write(im.tobytes())
         proc.stdin.close(); proc.wait()
-        mix, loud = _synth_audio(voice_wav, beats, dur, tmp)
+        mood = str(plan.get("music_mood") or "") or music_mood_for(
+            " ".join([str(plan.get("topic") or "")]
+                     + [str(x) for x in title]
+                     + [str(b.get("pill") or "") for b in beats]
+                     + [str((b.get("data") or {}).get("label") or "")
+                        for b in beats]))
+        mix, loud = _synth_audio(voice_wav, beats, dur, tmp,
+                                 mood=mood)
+        loud = dict(loud or {})
+        loud["music_mood"] = mood
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-i",
              os.path.join(tmp, "video.mp4"), "-i", mix, "-c:v",

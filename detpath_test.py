@@ -100,6 +100,45 @@ def main():
           _lines[0] == [0] and _lines[1] == [1, 2, 3],
           str(_lines))
 
+    # --- brain rules (Ajju 2026-12-05) ---
+    # CAP-CENTER: highlighted word centered in its box,
+    # measured on a real drawn caption frame.
+    from PIL import Image as _Im, ImageDraw as _Id
+    _im = _Im.new("RGB", (1080, 1920), (12, 12, 20))
+    _d = _Id.Draw(_im, "RGBA")
+    _cws = [{"w": w, "s": i * 0.4, "e": i * 0.4 + 0.35,
+             "sent": 0}
+            for i, w in enumerate(
+                ["Hitting", "harder", "than", "a", "punch"])]
+    _hr2._draw_caption(_d, _cws, _hr2._caption_lines(_cws),
+                       0.45, (0.0, 0.79, 1.0, 0.86))
+    import style_traits as _st2
+    import numpy as _np
+    _pads = _st2._caption_box_pads(
+        _np.asarray(_im).astype("float32"))
+    check("CAP-CENTER word centered in highlight box",
+          _pads is not None
+          and abs(_pads[0] - _pads[1]) <= 2
+          and abs(_pads[2] - _pads[3]) <= 2
+          and min(_pads) >= 6,
+          f"pads top/bot/left/right={_pads}")
+    # MUSIC-TOPIC: mood chosen from the topic.
+    check("MUSIC-TOPIC rejection topic -> somber",
+          _hr2.music_mood_for(
+              "why rejection hurts like real pain") == "somber")
+    check("MUSIC-TOPIC growth topic -> hopeful",
+          _hr2.music_mood_for(
+              "how habits help you grow and heal") == "hopeful")
+    _bed = _hr2._music_bed(6.0, 44100, "somber")
+    check("MUSIC-TOPIC somber bed audible",
+          float((_bed ** 2).mean() ** 0.5) > 0.02,
+          f"bed rms {float((_bed ** 2).mean() ** 0.5):.3f}")
+    # ANIM-LIVE helpers: reveal grows with voice progress.
+    check("ANIM-LIVE label reveal grows",
+          len(_hr2._reveal_words("one two three four", 0.1).split())
+          < len(_hr2._reveal_words("one two three four",
+                                   0.9).split()))
+
     check("statement whitelisted for hark_doc_short",
           "statement" in (tp.PROFILES["hark_doc_short"]
                           .get("graphics_whitelist") or ()))
@@ -178,7 +217,9 @@ def main():
         out = os.path.join(td, "film.mp4")
         ok, info = hr.render_film(
             {"title_lines": ["WHY REJECTION", "HURTS LIKE PAIN"],
-             "beats": bp["beats"], "duration_s": dur},
+             "beats": bp["beats"], "duration_s": dur,
+             "topic": "why rejection hurts like real pain",
+             "music_mood": "somber"},
             words, voice, [], out)
         check("det render ok", ok and os.path.exists(out),
               str(info)[:160])
@@ -198,12 +239,33 @@ def main():
                 {"beats_per_10s": bp["beats_per_10s"],
                  "title_text": "WHY REJECTION HURTS LIKE PAIN",
                  "caption_words": " ".join(sentences),
+                 "music_mood": "somber",
                  "ordered_topic": "why rejection hurts like real pain"},
                 tmp=os.path.join(td, "tf"))
             for c in tc:
                 check(c["rule"], c["status"] == "PASS", c["detail"])
             loud = st.measure_lufs(out)
             print(f"measured loudness: {loud} LUFS")
+            # FILL rule: beat content spans most of the card
+            # height (no small graphic lost in an empty card).
+            _fr = st._frames(out, os.path.join(td, "fill"),
+                             fps=1, w=540, h=960)
+            _spans = []
+            for _fp in _fr[2:-2]:
+                _a = st._load(_fp)
+                _card = _a[int(0.24 * 960):int(0.78 * 960),
+                           int(0.05 * 540):int(0.95 * 540)]
+                _rows = (_card.mean(axis=2) > 40).any(axis=1)
+                if _rows.any():
+                    _idx = [i for i, v in enumerate(_rows) if v]
+                    _spans.append((_idx[-1] - _idx[0])
+                                  / len(_rows))
+            _med_span = sorted(_spans)[len(_spans) // 2] \
+                if _spans else 0
+            check("FILL beat content spans card height",
+                  _med_span >= 0.55,
+                  f"median content row-span {_med_span:.2f} "
+                  f"(floor 0.55)")
 
     print(f"\n{'ALL PASS' if not FAIL else 'FAILURES: ' + ', '.join(FAIL)}")
     return 1 if FAIL else 0

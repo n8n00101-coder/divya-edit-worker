@@ -637,7 +637,11 @@ def produce_loop(title_lines, sentences, sources, words,
                        diversify=diversify)
         plan = {"title_lines": list(title_lines or []),
                 "duration_s": bp["duration_s"],
-                "beats": bp["beats"]}
+                "beats": bp["beats"],
+                "topic": " ".join(title_lines or []),
+                "music_mood": hark_render.music_mood_for(
+                    " ".join((title_lines or [])
+                             + list(sentences or [])))}
         bg_path = out_path + ".bg.mp4"
         ok, info = bg_montage(bg_clips, bp["duration_s"],
                               bg_path, zoom_end=zoom)

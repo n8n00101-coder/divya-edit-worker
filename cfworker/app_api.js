@@ -3626,12 +3626,12 @@ function payAuth(cfg) { return "Basic " + btoa(cfg.id + ":" + cfg.sec); }
 function cfCfg(env) { const id = String(env.CASHFREE_CLIENT_ID || ""), sec = String(env.CASHFREE_CLIENT_SECRET || ""); const sandbox = String(env.CASHFREE_ENV || "") === "sandbox"; return { provider: "cashfree", configured: !!(id && sec), id, sec, mode: sandbox ? "sandbox" : "production", base: sandbox ? "https://sandbox.cashfree.com/pg" : "https://api.cashfree.com/pg" }; }
 function cfHeaders(cfg) { return { "content-type": "application/json", "x-client-id": cfg.id, "x-client-secret": cfg.sec, "x-api-version": "2023-08-01" }; }
 // v134: payment keys via in-app secure card — sealed per user with the
-// same KEK as API keys, never echoed/logged. Env secrets win when set.
+// same KEK as API keys, never echoed/logged. Admin-saved sealed keys win; env secrets are fallback only.
 async function payKeysSet(env, prov, id, sec, wh) { const ct = await sealKey(env, "merchant", "pay_" + prov, JSON.stringify({ id, sec, wh: wh || "" })); await env.KV.put(`paykeys:merchant:${prov}`, JSON.stringify({ ct, at: Date.now() })); }
 async function payKeysOpen(env, n, prov) { try { const rec = JSON.parse((await env.KV.get(`paykeys:${n}:${prov}`)) || "null"); if (!rec?.ct) return null; const k = await appKek(env); if (!k) return null; const [iv, ct] = rec.ct.split("."); const o = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv), additionalData: te8(`${n}:pay_${prov}`) }, k, unb64(ct)))); return o && o.id && o.sec ? o : null; } catch { return null; } }
 async function payKeysGet(env, prov) { const m = await payKeysOpen(env, "merchant", prov); if (m) return m; for (const n of (env.OWNERS || "").split(",").map(s => s.trim()).filter(Boolean)) { const s = await payKeysOpen(env, n, prov); if (s) return s; } return null; } // v142: merchant keys resolve for every order; legacy owner-sealed keys migrate, per-buyer keys are never used
-async function payCfgFor(env) { const c = payCfg(env); if (c.configured) return c; const s = await payKeysGet(env, "razorpay"); return s ? { provider: "razorpay", configured: true, id: s.id, sec: s.sec, mode: s.id.startsWith("rzp_live_") ? "live" : "test", base: "https://api.razorpay.com/v1" } : c; }
-async function cfCfgFor(env) { const c = cfCfg(env); if (c.configured) return c; const s = await payKeysGet(env, "cashfree"); return s ? { provider: "cashfree", configured: true, id: s.id, sec: s.sec, mode: "production", base: "https://api.cashfree.com/pg" } : c; }
+async function payCfgFor(env) { const s = await payKeysGet(env, "razorpay"); if (s) return { provider: "razorpay", configured: true, source: "admin", id: s.id, sec: s.sec, mode: s.id.startsWith("rzp_live_") ? "live" : "test", base: "https://api.razorpay.com/v1" }; const c = payCfg(env); c.source = c.configured ? "env" : "none"; return c; } // v146: Admin-saved sealed keys are authoritative; stale env keys can never shadow them
+async function cfCfgFor(env) { const s = await payKeysGet(env, "cashfree"); if (s) return { provider: "cashfree", configured: true, source: "admin", id: s.id, sec: s.sec, mode: "production", base: "https://api.cashfree.com/pg" }; const c = cfCfg(env); c.source = c.configured ? "env" : "none"; return c; }
 // v142: admin dashboard data (admin identities only; never returns
 // key material — provider state is configured booleans only).
 async function kvListAll(env, prefix, cap = 500) { const out = []; let cursor; do { const r = await env.KV.list({ prefix, cursor }); for (const k of (r.keys || [])) { out.push(k.name); if (out.length >= cap) return out; } cursor = r.list_complete ? undefined : r.cursor; } while (cursor); return out; }
@@ -3646,7 +3646,7 @@ async function cfCreateOrder(env, n, planId, item, orderId, phone) {
   const cfg = await cfCfgFor(env, n);
   const r = await fetch(cfg.base + "/orders", { method: "POST", headers: cfHeaders(cfg), body: JSON.stringify({ order_id: orderId, order_amount: item.amount, order_currency: "INR", customer_details: { customer_id: "u_" + String(n || "").replace(/\D/g, ""), customer_phone: phone }, order_note: planId }) }).catch(() => null);
   const d = r ? await r.json().catch(() => ({})) : {};
-  if (!r || !r.ok || !d.payment_session_id) return { ok: false, error: "pay_order_failed" };
+  if (!r || !r.ok || !d.payment_session_id) { const provider_error = { code: String(d.code || ""), description: String(d.message || "").slice(0, 200), http: r ? r.status : 0 }; console.error("pay_order_failed cashfree", JSON.stringify(provider_error)); return { ok: false, error: "pay_order_failed", provider: "cashfree", provider_error }; }
   await env.KV.put(`payorder:${orderId}`, JSON.stringify({ n, plan: planId, amount: item.amount, tokens: item.tokens, status: "created", provider: "cashfree", cfOrderId: orderId, paymentSessionId: d.payment_session_id, ts: Date.now() }), { expirationTtl: 86400 * 30 });
   await env.KV.put(`paylast:${n}:${planId}`, JSON.stringify({ orderId, ts: Date.now() }), { expirationTtl: 900 });
   return { ok: true, provider: "cashfree", orderId, paymentSessionId: d.payment_session_id, cfMode: cfg.mode, amountPaise: item.amount * 100, amount: item.amount, tokens: item.tokens };
@@ -3672,7 +3672,10 @@ async function payCreateOrder(env, n, planId) {
     }
     // Razorpay order creation failed — no chargeable order exists,
     // so the Cashfree backup leg is safe (never a double charge).
-    if (!cf.configured) return { ok: false, error: "pay_order_failed" };
+    // v146: name Razorpay's error code/description (never key material).
+    const pe = (d && d.error) || {}; const provider_error = { code: String(pe.code || ""), description: String(pe.description || "").slice(0, 200), field: String(pe.field || ""), http: r ? r.status : 0 };
+    console.error("pay_order_failed razorpay", JSON.stringify({ ...provider_error, key_source: cfg.source || "", mode: cfg.mode }));
+    if (!cf.configured) return { ok: false, error: "pay_order_failed", provider: "razorpay", provider_error, key_source: cfg.source || "", mode: cfg.mode };
   }
   return cfCreateOrder(env, n, planId, item, orderId, phone);
 }
@@ -3688,8 +3691,8 @@ async function payHandleWebhook(env, raw, headers) {
   let evt; try { evt = JSON.parse(raw); } catch { return { ok: false, error: "bad_payload" }; }
   // Resolve the order first (untrusted) only to find whose sealed
   // webhook secret verifies this payload; env secret wins when set.
-  let whSecret = String(env.RAZORPAY_WEBHOOK_SECRET || env.RAZORPAY_KEY_SECRET || "");
-  if (!whSecret) { const s = await payKeysGet(env, "razorpay"); if (s) whSecret = s.wh || s.sec; }
+  const sealedKeys = await payKeysGet(env, "razorpay");
+  let whSecret = sealedKeys ? String(sealedKeys.wh || sealedKeys.sec || "") : String(env.RAZORPAY_WEBHOOK_SECRET || env.RAZORPAY_KEY_SECRET || ""); // v146: sealed Admin keys authoritative for webhook verify too
   if (!(await payVerifyWebhook(env, raw, headers, whSecret))) return { ok: false, error: "bad_signature" };
   const type = String(evt.event || ""), pl = evt.payload || {};
   const payEnt = (pl.payment && pl.payment.entity) || null, ordEnt = (pl.order && pl.order.entity) || null, refEnt = (pl.refund && pl.refund.entity) || null;

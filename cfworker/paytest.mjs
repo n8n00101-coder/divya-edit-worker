@@ -59,5 +59,11 @@ const hdrs = raw => new Headers({ "x-razorpay-signature": sign(raw) });
   const rr = await F.payRefund(env, "919999999999", r.orderId); ck("refund success", rr.ok && rr.status === "refunded" && (await F.tokBalance(env, "919999999999")).permanent === balR - 2000000);
   const rr2 = await F.payRefund(env, "919999999999", r.orderId); ck("refund replay no double debit", rr2.duplicate === true && (await F.tokBalance(env, "919999999999")).permanent === balR - 2000000);
 }
+// provider error surfaced by name (mocked Razorpay rejection)
+{ const env = { KV: new KV(), RAZORPAY_KEY_ID: "rzp_test_mock", RAZORPAY_KEY_SECRET: "test_secret" };
+  globalThis.fetch = async () => ({ ok: false, status: 401, json: async () => ({ error: { code: "BAD_REQUEST_ERROR", description: "Authentication failed", field: "" } }) });
+  const r = await F.payCreateOrder(env, "919999999999", "pack19");
+  ck("provider error named", !r.ok && r.error === "pay_order_failed" && r.provider_error.code === "BAD_REQUEST_ERROR" && r.provider_error.http === 401 && r.key_source === "env");
+  ck("no order stored on provider failure", env.KV.m.size === 0); }
 console.log(`paytest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

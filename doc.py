@@ -4298,7 +4298,11 @@ def _det_render(p, wd, starts, total, brief):
                    " ".join(title_words[half:])][:2]
     title_lines = [t for t in title_lines if t]
     plan_dict = {"title_lines": title_lines, "beats": bp["beats"],
-                 "duration_s": float(total)}
+                 "duration_s": float(total),
+                 "topic": _ordered_det or str(p.get("title") or ""),
+                 "music_mood": _hr_det.music_mood_for(
+                     (_ordered_det or "") + " "
+                     + " ".join(sentences))}
     out = f"{wd}/divya_doc.mp4"
     ok, info = _hr_det.render_film(plan_dict, words,
                                    f"{wd}/voice.wav", [], out)
