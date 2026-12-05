@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v176";
+const APP_V = "julie-v177";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -2178,7 +2178,7 @@ function skRecolor(svg, look) {
     .replace(/class="([^"]*)"([^>]*?)fill="#000000"/g, 'class="$1 sk-colf"$2fill="#000000"');
 }
 function skStageGroup(dr, inner) {
-  return `<g class="sk-stage" transform="translate(${dr.x1.toFixed(1)} ${dr.y1.toFixed(1)}) scale(${(dr.ds / 100).toFixed(3)})">${inner}</g>`;
+  return `<g class="sk-stage sk-stagepop" transform="translate(${dr.x1.toFixed(1)} ${dr.y1.toFixed(1)}) scale(${(dr.ds / 100).toFixed(3)})">${inner}</g>`;
 }
 function skStageRect(x, y, w, h, rx, fill, stroke, sw, op) {
   return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" style="fill:${fill};stroke:${stroke};stroke-width:${sw || 1.6}${op ? `;opacity:${op}` : ""}"/>`;
@@ -2277,7 +2277,7 @@ function skStyleSvg(fm, step, dr, i) {
     case "P": {
       const c = fm.counts || { total: 10, filled: 5 }; let out = "";
       const spacing = c.total === 1 ? 80 : 80 / (c.total - 1), hw = Math.min(4, spacing * .34), hr = Math.min(3.1, spacing * .3);
-      for (let k = 0; k < c.total; k++) { const x = c.total === 1 ? 50 : 10 + k * spacing; const filled = k < c.filled; out += skHandCircle(x, 46, hr, hr, seed + k * 7, filled) + skHandEls(`M${x.toFixed(1)} 52 L${x.toFixed(1)} 66 M${x.toFixed(1)} 57 L${(x - hw).toFixed(1)} 63 M${x.toFixed(1)} 57 L${(x + hw).toFixed(1)} 63 M${x.toFixed(1)} 66 L${(x - hw).toFixed(1)} 80 M${x.toFixed(1)} 66 L${(x + hw).toFixed(1)} 80`, seed + k * 11, filled ? 2.6 : 2.1); }
+      for (let k = 0; k < c.total; k++) { const x = c.total === 1 ? 50 : 10 + k * spacing; const filled = k < c.filled; out += `<g class="sk-count" style="animation-delay:${(k * .15).toFixed(2)}s">` + skHandCircle(x, 46, hr, hr, seed + k * 7, filled) + skHandEls(`M${x.toFixed(1)} 52 L${x.toFixed(1)} 66 M${x.toFixed(1)} 57 L${(x - hw).toFixed(1)} 63 M${x.toFixed(1)} 57 L${(x + hw).toFixed(1)} 63 M${x.toFixed(1)} 66 L${(x - hw).toFixed(1)} 80 M${x.toFixed(1)} 66 L${(x + hw).toFixed(1)} 80`, seed + k * 11, filled ? 2.6 : 2.1) + `</g>`; }
       return skLocalGroup(dr, out);
     }
     case "Q": {
@@ -2285,7 +2285,7 @@ function skStyleSvg(fm, step, dr, i) {
       if (fm.variant === "numberline") { const num = Number((/(\d+(?:\.\d+)?)/.exec(skStepText(step)) || [0, 5])[1]); const x = 14 + Math.max(0, Math.min(10, num)) * 7.2; return skLocalGroup(dr, skHandEls("M12 58 L88 58 M82 52 L90 58 L82 64 M20 52 L20 64 M36 52 L36 64 M52 52 L52 64 M68 52 L68 64 M84 52 L84 64", seed, 2.5) + skHandCircle(x, 58, 3.4, 3.4, seed + 3, true)); }
       const s = skStepText(step); let num = 1, den = 2; const m = /(\d+)\s*\/\s*(\d+)/.exec(s); if (m) { num = Number(m[1]); den = Number(m[2]); } else if (/three quarters/.test(s)) { num = 3; den = 4; } else if (/quarter/.test(s)) { num = 1; den = 4; } else if (/third/.test(s)) { num = 1; den = 3; }
       den = Math.max(2, Math.min(8, den)); num = Math.max(0, Math.min(den, num)); let out = "";
-      for (let k = 0; k < den; k++) { const x1 = 12 + k * (76 / den), x2 = 12 + (k + 1) * (76 / den); const d = skHandD(`M${x1.toFixed(1)} 38 L${x2.toFixed(1)} 38 L${x2.toFixed(1)} 62 L${x1.toFixed(1)} 62 Z`, seed + k * 7, 1); out += `<path class="sk-draw" pathLength="100" d="${d}" fill="${k < num ? "#000000" : "none"}" stroke="#000000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`; }
+      for (let k = 0; k < den; k++) { const x1 = 12 + k * (76 / den), x2 = 12 + (k + 1) * (76 / den); const d = skHandD(`M${x1.toFixed(1)} 38 L${x2.toFixed(1)} 38 L${x2.toFixed(1)} 62 L${x1.toFixed(1)} 62 Z`, seed + k * 7, 1); out += `<path class="${k < num ? "sk-draw sk-fillbar" : "sk-draw"}" style="animation-delay:${(k * .18).toFixed(2)}s" pathLength="100" d="${d}" fill="${k < num ? "#000000" : "none"}" stroke="#000000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`; }
       return skLocalGroup(dr, out);
     }
     case "R": { const kw = fm.keyword || "POINT"; const size = skKineticSize(kw, dr.ds); const w = skTextUnits(kw) * size; return skGlyphText(dr.cx, dr.cy + size * .36, kw, size, seed) + `<path class="sk-draw" pathLength="100" d="${skHandD(`M${(dr.cx - w / 2).toFixed(1)} ${(dr.cy + size * .58).toFixed(1)} L${(dr.cx + w / 2).toFixed(1)} ${(dr.cy + size * .58).toFixed(1)}`, seed + 3, 1.1)}" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round"/>`; }
@@ -2324,7 +2324,7 @@ function skStepForm(step, i, total) {
   let form = cat.form, vis = vis0, anim = (legacy && legacy[2]) || A[vis0] || "sway";
   if (["A", "X", "L"].includes(style)) { vis = "person"; anim = "stick"; }
   else if (style === "J") { vis = "pyramid"; anim = "grow"; }
-  else if (style === "K") { vis = meta.variant; anim = meta.variant === "seedtree" ? "grow" : "pulse"; }
+  else if (style === "K") { vis = meta.variant; anim = meta.variant === "seedtree" ? "grow" : "morph"; }
   else if (style === "N") { vis = "pipeline"; anim = "flow"; }
   else if (style === "P") { vis = "pictogram"; anim = "grow"; }
   else if (style === "Q") { vis = "math"; anim = "grow"; }
@@ -2854,7 +2854,7 @@ async function boardPlaySteps(board, v, token, pick) {
   const start = st.manual ? st.index : 0;
   for (let i = start; i < steps.length; i++) {
     if (st.token !== token || !st.playing) return false;
-    st.index = i; setBoardFocus(board, v, i);
+    st.index = i; setBoardFocus(board, v, i); boardPulseStep(board, i);
     await new Promise(r => setTimeout(r, SK_ANTICIPATION_MS));
     if (st.token !== token || !st.playing) return false;
     const beatTimer = boardStartStepBeats(board, token, i);
@@ -2953,6 +2953,18 @@ async function boardLiveAsk(board, raw) {
   const v = board._v;
   const st = boardState(board);
   boardStopTour(board); if (st.playing) boardStopVoice(board, false);
+  /* v177 (Ajju 2026-12-05): user asks to animate -> animate live
+     in the room, any wording. "anni animate" plays every step. */
+  if (/animate|animation|kadilin|kadulu|live ga|move cheyu|chalinchu/i.test(ask)) {
+    const i = st.index || 0;
+    const el = board.querySelector(`[data-step="${i}"]`);
+    if (el) { el.classList.remove("focus", "shown", "beat"); void el.getBoundingClientRect(); }
+    setBoardFocus(board, v, i);
+    boardPulseStep(board, i);
+    const sv = board.querySelector(".b-vstatus"); if (sv) sv.textContent = "Live ga animate chesthunna";
+    if (/anni|all|motham|full/i.test(ask)) setTimeout(() => { if (board.isConnected) boardPlayVoice(board); }, 300);
+    return;
+  }
   const steps0 = boardSteps(v);
   const cur = steps0[st.index || 0] || {};
   const nv = JSON.parse(JSON.stringify(v));

@@ -1698,3 +1698,18 @@ body[data-screen="chat"] #s-chat:has(.msg) .msgs{padding-top:calc(52px + var(--s
 .lec-cap-preview.cap-typewriter{font-family:ui-monospace,monospace;font-weight:500;text-align:left;justify-content:flex-start}
 .lec-cap-preview.pos-top{align-items:flex-start}
 .lec-cap-preview.pos-center{align-items:center}
+/* v177 live motion (Hark motion vocabulary): dim others, count-up,
+   fill, morph, pop-in stage, stick idle breathing, flow dash */
+.board.has-focus .sk-step.shown:not(.focus){opacity:.5}
+.sk-step.focus .sk-count{transform-box:fill-box;transform-origin:center;animation:skCount .3s ease both}
+@keyframes skCount{from{opacity:0;transform:scale(.2)}to{opacity:1;transform:scale(1)}}
+.sk-step.focus .sk-fillbar{transform-box:fill-box;transform-origin:left center;animation:skFill .7s ease both}
+@keyframes skFill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.sk-step.shown .sk-anim-morph{animation:skMorph 2.6s ease-in-out infinite}
+@keyframes skMorph{0%,100%{transform:scale(1) rotate(0deg)}50%{transform:scale(1.07) rotate(1.5deg)}}
+.sk-step.focus .sk-stagepop{transform-box:fill-box;transform-origin:center;animation:skPop .3s ease both}
+@keyframes skPop{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
+.sk-step.shown .sk-stick{transform-box:fill-box;transform-origin:center;animation:skBreathe 3.2s ease-in-out infinite}
+@keyframes skBreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
+.sk-step.focus .sk-draw{animation:skdraw .55s ease both}
+@media (prefers-reduced-motion:reduce){.sk-count,.sk-fillbar,.sk-anim-morph,.sk-stagepop,.sk-stick{animation:none!important}}
