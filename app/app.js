@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v174";
+const APP_V = "julie-v175";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -2093,7 +2093,8 @@ function skStickIdentityMarks(identity, head, shoulder, hip, seed, big) {
   const hx = head[0], hy = head[1], u = big ? 2.6 : 1;
   let headMarks = "", bodyMarks = "";
   if (identity === "girl") {
-    headMarks += skHandEls(`M${hx + 5 * u} ${hy - 7 * u} L${hx + 11 * u} ${hy - 10 * u} L${hx + 11 * u} ${hy - 4 * u} Z M${hx + 5 * u} ${hy - 7 * u} L${hx - 1 * u} ${hy - 10 * u} L${hx - 1 * u} ${hy - 4 * u} Z M${hx - 8 * u} ${hy - 3 * u} C${hx - 11 * u} ${hy + 7 * u} ${hx - 10 * u} ${hy + 17 * u} ${hx - 7 * u} ${hy + 25 * u}`, seed + 43, 2.2);
+    const hairMid = Math.min(hy + 17 * u, 76), hairEnd = Math.min(hy + 25 * u, 84);
+    headMarks += skHandEls(`M${hx + 5 * u} ${hy - 7 * u} L${hx + 11 * u} ${hy - 10 * u} L${hx + 11 * u} ${hy - 4 * u} Z M${hx + 5 * u} ${hy - 7 * u} L${hx - 1 * u} ${hy - 10 * u} L${hx - 1 * u} ${hy - 4 * u} Z M${hx - 8 * u} ${hy - 3 * u} C${hx - 11 * u} ${hy + 7 * u} ${hx - 10 * u} ${hairMid} ${hx - 7 * u} ${hairEnd}`, seed + 43, 2.2);
   } else if (identity === "king") {
     headMarks += skHandEls(`M${hx - 7 * u} ${hy - 7 * u} L${hx - 5 * u} ${hy - 13 * u} L${hx - 2 * u} ${hy - 8 * u} L${hx + 1 * u} ${hy - 14 * u} L${hx + 4 * u} ${hy - 8 * u} L${hx + 7 * u} ${hy - 13 * u} L${hx + 8 * u} ${hy - 7 * u} Z`, seed + 45, 2.2);
   } else if (identity === "mother") {
@@ -2168,7 +2169,8 @@ function skStyleSvg(fm, step, dr, i) {
     case "N": return skLocalGroup(dr, skHandEls(skFrameD(8, 38, 32, 62, 4) + " " + skFrameD(38, 38, 62, 62, 4) + " " + skFrameD(68, 38, 92, 62, 4) + " M32 50 L38 50 M62 50 L68 50 M35 46 L39 50 L35 54 M65 46 L69 50 L65 54 M74 50 L79 56 L88 44", seed, 2.4) + skHandCircle(50, 50, 7, 7, seed + 3, false) + skHandCircle(20, 50, 3, 3, seed + 5, true));
     case "P": {
       const c = fm.counts || { total: 10, filled: 5 }; let out = "";
-      for (let k = 0; k < c.total; k++) { const x = c.total === 1 ? 50 : 10 + k * (80 / (c.total - 1)); const filled = k < c.filled; out += skHandCircle(x, 46, 3.1, 3.1, seed + k * 7, filled) + skHandEls(`M${x.toFixed(1)} 52 L${x.toFixed(1)} 66 M${x.toFixed(1)} 57 L${(x - 4).toFixed(1)} 63 M${x.toFixed(1)} 57 L${(x + 4).toFixed(1)} 63 M${x.toFixed(1)} 66 L${(x - 4).toFixed(1)} 80 M${x.toFixed(1)} 66 L${(x + 4).toFixed(1)} 80`, seed + k * 11, filled ? 3.4 : 2.1); }
+      const spacing = c.total === 1 ? 80 : 80 / (c.total - 1), hw = Math.min(4, spacing * .34), hr = Math.min(3.1, spacing * .3);
+      for (let k = 0; k < c.total; k++) { const x = c.total === 1 ? 50 : 10 + k * spacing; const filled = k < c.filled; out += skHandCircle(x, 46, hr, hr, seed + k * 7, filled) + skHandEls(`M${x.toFixed(1)} 52 L${x.toFixed(1)} 66 M${x.toFixed(1)} 57 L${(x - hw).toFixed(1)} 63 M${x.toFixed(1)} 57 L${(x + hw).toFixed(1)} 63 M${x.toFixed(1)} 66 L${(x - hw).toFixed(1)} 80 M${x.toFixed(1)} 66 L${(x + hw).toFixed(1)} 80`, seed + k * 11, filled ? 2.6 : 2.1); }
       return skLocalGroup(dr, out);
     }
     case "Q": {
