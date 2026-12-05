@@ -222,8 +222,16 @@
         <div class="composer-wrap">
           <div id="attachChip" class="attach-chip" hidden><span id="attachChipTxt"></span><button type="button" id="attachChipX" aria-label="Remove">×</button></div>
           <div id="recBar" class="rec-bar" hidden><span class="dot" aria-hidden="true"></span><span id="recTime">0:00</span><span class="muted small" data-t="releaseToSend"></span></div>
+          <div id="addMenu" class="add-menu" hidden role="menu">
+            <button type="button" class="add-item" data-add="gallery"><span class="add-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M3 17l5-4 4 3 3-2 6 4"/></svg></span><span data-t="addGallery"></span></button>
+            <button type="button" class="add-item" data-add="videos"><span class="add-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg></span><span data-t="addVideos"></span></button>
+            <button type="button" class="add-item" data-add="images"><span class="add-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3.2"/></svg></span><span data-t="addImages"></span></button>
+            <button type="button" class="add-item" data-add="files"><span class="add-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg></span><span data-t="addFiles"></span></button>
+            <button type="button" class="add-item" data-add="plugins"><span class="add-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 3v6M15 3v6M6 9h12v3a6 6 0 0 1-12 0zM12 18v3"/></svg></span><span data-t="addPlugins"></span></button>
+          </div>
+          <div id="pluginMenu" class="add-menu plugin-menu" hidden role="menu"><div id="pluginList" class="plugin-list"></div></div>
           <form id="composer" class="composer">
-            <button type="button" class="icon-btn" id="attach" data-tl="attachImage">
+            <button type="button" class="icon-btn" id="attach" data-tl="addMenuLabel" aria-haspopup="menu" aria-expanded="false">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
             </button>
             <input type="file" id="file" accept="image/*,video/*" hidden>

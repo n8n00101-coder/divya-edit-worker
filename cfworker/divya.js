@@ -1968,10 +1968,64 @@ async function setupAwaitingReply(env, u, text, lang) {
   }
   return null; // captcha: the resume signal is Take Control / Continue
 }
+
+// ===== v179 composer add menu: plugin registry + file staging =====
+// The composer [+] menu (Gallery/Videos/Images/Files/Plugins) rides
+// two markers: [[PLUGIN: id]] (a plugin the user picked from the
+// menu — style A-X from the lecture style catalog, or a voice tool)
+// and [[FILE: id]] (a file staged via /api/file/stage). Markers are
+// routing, never conversation: appTalk strips them and turns them
+// into brain directives. Risky actions behind a plugin still pass
+// the permission broker at their own gates.
+const PLUGIN_STYLES = { A: "Glass stick-man card", B: "Sketchnote / visual-thinking page", C: "Whiteboard hand-drawing animation", D: "Visual vocabulary marks row", E: "Mind map / radial map", F: "Flowchart / process", G: "Timeline", H: "Venn / overlap", I: "2x2 matrix / coordinate system", J: "Pyramid / hierarchy / layers", K: "Visual metaphor", L: "Comic-strip scene / storyboard panels", M: "Graphic recording / big wall poster", N: "Research architecture diagram", O: "Cycle / wheel infographic", P: "Pictogram / data build-up", Q: "Concrete math / visual models", R: "Kinetic typography + keyword captions", S: "Paper cut-out / collage", T: "Split screen / before-after", U: "Journey / map path", V: "Evidence / study card", W: "Title intro + chapter intro cards", X: "Character close-up emotion beat" };
+const PLUGIN_TOOLS = { transcribe: "Transcribe", dub_video: "Dub video", narrate_longform: "Narrate", voice_clone_speak: "Voice clone", voice_presets: "Voice presets", voice_gallery: "Voice gallery" };
+function pluginRegistry() {
+  return [
+    ...Object.entries(PLUGIN_STYLES).map(([code, name]) => ({ id: "style:" + code, label: name, group: "styles" })),
+    ...Object.entries(PLUGIN_TOOLS).map(([id, label]) => ({ id: "tool:" + id, label, group: "voice" })),
+  ];
+}
+function parseAddMarkers(text) {
+  const pm = String(text || "").match(/\[\[\s*PLUGIN\s*:\s*(style:[A-X]|tool:[a-z_]+)\s*\]\]/i);
+  const fm = String(text || "").match(/\[\[\s*FILE\s*:\s*([0-9a-f]{8,32})\s*\]\]/i);
+  let plugin = null;
+  if (pm) {
+    const id = pm[1].toLowerCase().startsWith("style:") ? "style:" + pm[1].slice(6).toUpperCase() : pm[1].toLowerCase();
+    if (id.startsWith("style:") && PLUGIN_STYLES[id.slice(6)]) plugin = { id, label: PLUGIN_STYLES[id.slice(6)], kind: "style" };
+    else if (id.startsWith("tool:") && PLUGIN_TOOLS[id.slice(5)]) plugin = { id, label: PLUGIN_TOOLS[id.slice(5)], kind: "tool" };
+  }
+  return { plugin, fileId: fm ? fm[1].toLowerCase() : "" };
+}
+function pluginDirective(plugin) {
+  if (!plugin) return "";
+  return plugin.kind === "style"
+    ? `PLUGIN SELECTED BY USER (composer add menu): visual style ${plugin.id.slice(6)} — ${plugin.label}. Use this style for the visual/video work in this request.`
+    : `PLUGIN SELECTED BY USER (composer add menu): tool ${plugin.id.slice(5)} — ${plugin.label}. Use this tool for the work in this request.`;
+}
+const FILE_STAGE_MAX = 16 * 1048576;
+async function appFileStage(req, env, u, lang) {
+  const en = lang === "en";
+  const fd = await req.formData().catch(() => null);
+  const f = fd ? fd.get("file") : null;
+  if (!f || typeof f === "string") return appJson(req, { ok: false, error: en ? "Attach a file first." : "Mundhu file attach cheyyi." }, 400);
+  if (f.size > FILE_STAGE_MAX) return appJson(req, { ok: false, too_big: true, error: en ? "Files can be up to 16 MB." : "Files 16 MB varake." }, 413);
+  const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  const name = String(f.name || "file").slice(0, 120), type = String(f.type || "application/octet-stream").slice(0, 80);
+  const bytes = await f.arrayBuffer();
+  await env.KV.put(`upl:${id}`, bytes, { expirationTtl: 86400 * 3 });
+  let excerpt = "";
+  if (/^text\//.test(type) || /\.(txt|md|csv|json|srt|vtt|log)$/i.test(name)) {
+    try { excerpt = new TextDecoder().decode(bytes.slice(0, 8192)).replace(/\s+/g, " ").trim().slice(0, 4000); } catch {}
+  }
+  await env.KV.put(`filemeta:${id}`, JSON.stringify({ owner: u.n, name, type, size: f.size, at: Date.now(), excerpt }), { expirationTtl: 86400 * 3 });
+  return appJson(req, { ok: true, staged: id, name, type, size: f.size });
+}
+// ===== v179 composer add menu — end =====
 async function appTalk(env, u, text, lang, voiceId, opts) {
   // R40: chat markers ([[EDITVIDEO:]]) are routing, not conversation —
   // strip them from history and handle them here first. (R47: [[TPL:]] removed.)
   const edM = text.match(/\[\[\s*EDITVIDEO\s*:\s*([0-9a-f]+)\s*\]\]/i);
+  const addMk = parseAddMarkers(text);
   const tplM = null; // R47: templates removed — Julie chooses the aesthetic itself, the user never picks one.
   const tplPick = null;
   const cleanText = text.replace(/\[\[[^\]]*\]\]/g, "").trim();
@@ -2490,6 +2544,8 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   else {
     const videoish = newOrder || isCreateOrder(cleanText) || isNoVideoEditOrder(cleanText) || isJobCorrection(cleanText) || activeJob || busyNow || pendParked || crtPend || resumeBrief || /(video|reel|short|edit|upload|voice|caption|documentary)/i.test(cleanText);
     const brainMsgs = [{ role: "system", content: videoish ? appSys(u.owner, lang) : (LEAN_SYS + "\n\n" + PROCESSING_RULES + REPLY_SYSTEM) }, ...(await memContext(env, u.n, cleanText))]; if (longPlan) brainMsgs.push(checklistContext(longPlan));
+    if (addMk.plugin) brainMsgs.push({ role: "system", content: pluginDirective(addMk.plugin) });
+    if (addMk.fileId) { const fm = JSON.parse((await env.KV.get(`filemeta:${addMk.fileId}`)) || "null"); if (fm && fm.owner === u.n) brainMsgs.push({ role: "system", content: `ATTACHED FILE (composer add menu): ${fm.name} (${fm.type}, ${fm.size} bytes), staged id ${addMk.fileId}.${fm.excerpt ? " File text excerpt: " + fm.excerpt : " Binary file — contents were not read; do not claim to have read it."}` }); }
     if (pendParked) brainMsgs.push({ role: "system", content: "PARKED VIDEO QUESTION (v93): earlier you asked the user a short/long question for a video and they have NOT answered it — that question is parked, not cancelled, and will resume when they answer it. Their NEW message is unrelated to it. Answer the NEW message itself, normally and briefly: a greeting gets a greeting, a math question gets the number, small talk gets small talk. Do NOT mention the video, do NOT ask short/long again, do NOT start or offer a video in this reply." });
     else if (chitChat) brainMsgs.push({ role: "system", content: "CHAT MESSAGE (v93): the user is greeting you, making small talk, or asking a quick question — no video has been mentioned in this conversation. Answer THIS message itself, briefly and warmly, in the user's language style (work out math exactly and give the number). Do NOT mention videos, do NOT offer to make one, do NOT say you are ready to create — just chat normally." });
     brainMsgs.push(...leanWindow(h));
@@ -2585,6 +2641,8 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     const ledSpec = await ledgerSpec(env, u.n, h); brief = applyLedgerSpecToBrief(brief, ledSpec); if (longPlan) brief += " User checklist (every item must be honored): " + longPlan.items.join(" | ");
     const bpRaw = await env.KV.get(`bp:${u.n}`);
     if (bpRaw) { try { brief += " Style blueprint: " + blueprintLine(JSON.parse(bpRaw)) + "."; await env.KV.delete(`bp:${u.n}`); } catch {} }
+    if (addMk.plugin) brief += " " + pluginDirective(addMk.plugin);
+    if (addMk.fileId) brief += ` Attached file staged as upl:${addMk.fileId} — use it as source material for this job.`;
     // v77: a store failure inside the start (e.g. the History write)
     // throws now that puts verify — treat it as a failed start, so
     // the spend lands in the same refund branch as a dispatch fail
@@ -2971,6 +3029,7 @@ function chatFirst(text) {
   // video-create order — keep it out of the chat-first create hijack.
   if (/(latest|kotha)\s+video/.test(t) && /(play|open|petu|pettu|veyyi|cheyyi|chey)/.test(t)) return false;
   if (/\[\[\s*EDITVIDEO:/.test(text)) return true;
+  if (/\[\[\s*(PLUGIN|FILE):/.test(text)) return true;
   if (/(upload|post)\s+(video\s*)?\d+/.test(t)) return true;
   if (/video\s*\d+\s*(ni\s*)?(youtube|instagram|insta|both|renditlo)/.test(t)) return true;
   if ((/\b(video|reel|short)\b.{0,80}(cheyu|cheyyi|chey|make|create|gurinchi|about)/i.test(text) || /\b(make|create|cheyu|cheyyi|chey)\b.{0,80}\b(video|reel|short)\b/i.test(text)) && !/(upload|post)/i.test(t)) return true;
@@ -3704,6 +3763,8 @@ async function appApi(req, env, url, ctx) {
     const h = await history(env, u.n); h.push({ role: "user", content: `[screenshot] ${q}` }, { role: "assistant", content: ans }); await remember(env, u.n, h);
     return appJson(req, { ok: true, vision: true, via, reply: ans });
   }
+  if (p === "plugins" && req.method === "GET") return appJson(req, { ok: true, plugins: pluginRegistry() });
+  if (p === "file/stage" && req.method === "POST") return appFileStage(req, env, u, lang);
   if (p === "edit" && req.method === "POST") return appEdit(req, env, u, lang, body);
   if (p === "agent" && req.method === "POST") return appAgentCreate(req, env, u, lang, body);
   if (p === "result") return appResult(req, env, u, url);

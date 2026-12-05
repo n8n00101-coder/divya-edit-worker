@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v178";
+const APP_V = "julie-v179";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -48,7 +48,7 @@ const T = {
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verified`, phoneNone: "Phone link avvaledu. Link chesthe phone tho login + password reset vasthayi.", phonePend: n => `Phone ${n}: inka verify avvaledu.`, sendCode: "Code pampu", phoneLinked: "Phone link ayyindi ✓", delAcct: "Account delete cheyyi", delWarn: "Nee account, login, app chat history delete avuthayi. Password tho confirm cheyyi.", delConfirm: "Delete confirm", deleted: "Account delete ayyindi.", getCode: "Code pampu", verify: "Login", codeHint: "Code raakapothe WhatsApp lo Julie ki \"login\" ani pampu.", changeNum: "Number marchu", codeSentTo: n => `+${n} ki WhatsApp lo code pampa.`, waitCode: "Code already pampa. WhatsApp chudu.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Profile open cheyyi",
     editsLeftT: "Tokens", notVerified: "verify kaaledu", quotaSub: (left, l) => `Tokens balance — video ki ~1,00,000 tokens · Monday ki reset`, unlimited: "Unlimited", unlimitedSub: "Owner/friend — limit ledu",
-        tooBig: "Ee file 24 MB kante pedda. 24 MB lopu video attach cheyyi.", attachVideoMsg: "Ee video ni chat lo edit cheyyi", attachChatNote: "Chat lo edit avthundhi",
+        tooBig: "Ee file 24 MB kante pedda. 24 MB lopu video attach cheyyi.", attachVideoMsg: "Ee video ni chat lo edit cheyyi", attachChatNote: "Chat lo edit avthundhi", addMenuLabel: "Add cheyyi", addGallery: "Gallery", addVideos: "Videos", addImages: "Images", addFiles: "Files", addPlugins: "Plugins", pluginStyles: "Video styles", pluginVoice: "Voice tools", attachFileMsg: "Ee file ni chusi cheppu",
     editsLine: (left, l) => "Tokens unte enni videos ina cheyyochu — video ki ~1,00,000 tokens",
     jobQueued: "Edit queue lo undi", jobRunSub2: "Konchem time paduthundi. Ready ayyaka ikkade download vasthundi.", jobDoneSub2: "Download cheyyi (3 rojulu untundi).", jobFailSub2: "Ee edit nee free count lo lekka ledu. Link/file chusi malli try cheyyi.",
     email: "Email", phone: "Phone", planL: "Plan", planFree: "Free", planPrem: "Premium (owner/friend)", waLogin: "WhatsApp login", f0: "Varam ki 5 lakh tokens (free)",
@@ -104,7 +104,7 @@ const T = {
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verified`, phoneNone: "No phone linked. Link one to log in by phone and reset your password.", phonePend: n => `Phone ${n}: not verified yet.`, sendCode: "Send code", phoneLinked: "Phone linked ✓", delAcct: "Delete account", delWarn: "This deletes your account, login and app chat history. Confirm with your password.", delConfirm: "Confirm delete", deleted: "Account deleted.", getCode: "Send code", verify: "Log in", codeHint: "No code? Send \"login\" to Julie on WhatsApp.", changeNum: "Change number", codeSentTo: n => `Code sent on WhatsApp to +${n}.`, waitCode: "Code already sent. Check WhatsApp.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Open profile",
     editsLeftT: "Tokens", notVerified: "not verified", quotaSub: (left, l) => `Token balance — a video costs ~100,000 tokens · resets Monday`, unlimited: "Unlimited", unlimitedSub: "Owner/friend — no limit",
-        tooBig: "This file is over 24 MB. Attach a video under 24 MB.", attachVideoMsg: "Edit this video in chat", attachChatNote: "Will edit in chat",
+        tooBig: "This file is over 24 MB. Attach a video under 24 MB.", attachVideoMsg: "Edit this video in chat", attachChatNote: "Will edit in chat", addMenuLabel: "Add", addGallery: "Gallery", addVideos: "Videos", addImages: "Images", addFiles: "Files", addPlugins: "Plugins", pluginStyles: "Video styles", pluginVoice: "Voice tools", attachFileMsg: "Look at this file and tell me",
     editsLine: (left, l) => "With tokens you can make any number of videos — a video costs ~100,000 tokens",
     jobQueued: "Edit is queued", jobRunSub2: "This takes a few minutes. The download appears here when it's ready.", jobDoneSub2: "Download it (kept for 3 days).", jobFailSub2: "This one didn't count toward your free edits. Check the link/file and try again.",
     email: "Email", phone: "Phone", planL: "Plan", planFree: "Free", planPrem: "Premium (owner/friend)", waLogin: "WhatsApp login", f0: "5 lakh free tokens a week",
@@ -157,7 +157,7 @@ const T = {
     account: "अकाउंट", phoneOk: n => `फ़ोन: ${n} ✓ वेरीफ़ाई हो गया`, phoneNone: "कोई फ़ोन लिंक नहीं है। लिंक करने पर फ़ोन से लॉग इन + पासवर्ड रीसेट मिलेगा।", phonePend: n => `फ़ोन ${n}: अभी वेरीफ़ाई नहीं हुआ।`, sendCode: "कोड भेजें", phoneLinked: "फ़ोन लिंक हो गया ✓", delAcct: "अकाउंट डिलीट करें", delWarn: "इससे आपका अकाउंट, लॉग इन, ऐप चैट हिस्ट्री डिलीट हो जाएगी। पासवर्ड से कन्फ़र्म करें।", delConfirm: "डिलीट कन्फ़र्म करें", deleted: "अकाउंट डिलीट हो गया।", getCode: "कोड भेजें", verify: "लॉग इन", codeHint: "कोड नहीं आया? WhatsApp पर Julie को \"login\" भेजें।", changeNum: "नंबर बदलें", codeSentTo: n => `+${n} पर WhatsApp में कोड भेजा।`, waitCode: "कोड पहले ही भेजा गया है। WhatsApp देखें।",
      sProfile: "प्रोफ़ाइल", tHome: "होम", tVoice: "वॉइस", tChat: "चैट", tSetup: "सेटअप", tPlan: "प्लान", tabsLabel: "मुख्य टैब", openProfile: "प्रोफ़ाइल खोलें",
     editsLeftT: "टोकन", notVerified: "वेरीफ़ाई नहीं हुआ", quotaSub: (left, l) => `टोकन बैलेंस — एक वीडियो ~1,00,000 टोकन · सोमवार को रीसेट`, unlimited: "अनलिमिटेड", unlimitedSub: "ओनर/दोस्त — कोई लिमिट नहीं",
-                    tooBig: "यह फ़ाइल 24 MB से बड़ी है। 24 MB से छोटी वीडियो अटैच करें।", attachVideoMsg: "Is video ko chat mein edit karo", attachChatNote: "Chat mein edit hoga",
+                    tooBig: "यह फ़ाइल 24 MB से बड़ी है। 24 MB से छोटी वीडियो अटैच करें।", attachVideoMsg: "Is video ko chat mein edit karo", attachChatNote: "Chat mein edit hoga", addMenuLabel: "जोड़ें", addGallery: "Gallery", addVideos: "Videos", addImages: "Images", addFiles: "Files", addPlugins: "Plugins", pluginStyles: "Video styles", pluginVoice: "Voice tools", attachFileMsg: "Is file ko dekh kar batao",
     editsLine: (left, l) => "टोकन हों तो कितनी भी वीडियो बना सकते हैं — एक वीडियो ~1,00,000 टोकन",
     jobQueued: "एडिट कतार में है", jobRunSub2: "थोड़ा समय लगेगा। तैयार होने पर डाउनलोड यहीं मिलेगा।", jobDoneSub2: "डाउनलोड करें (3 दिन तक रहेगा)।", jobFailSub2: "यह एडिट आपके फ्री काउंट में नहीं गिना गया। लिंक/फ़ाइल देखकर फिर कोशिश करें।",
     email: "ईमेल", phone: "फ़ोन", planL: "प्लान", planFree: "फ्री", planPrem: "प्रीमियम (ओनर/दोस्त)", waLogin: "WhatsApp लॉग इन", f0: "हफ़्ते में 5 लाख टोकन (फ्री)",
@@ -201,7 +201,7 @@ const T = {
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verify ho gaya`, phoneNone: "Koi phone link nahi hai. Link karne par phone se log in + password reset milega.", phonePend: n => `Phone ${n}: abhi verify nahi hua.`, sendCode: "Code bhejo", phoneLinked: "Phone link ho gaya ✓", delAcct: "Account delete karo", delWarn: "Isse aapka account, log in, app chat history delete ho jayegi. Password se confirm karo.", delConfirm: "Delete confirm karo", deleted: "Account delete ho gaya.", getCode: "Code bhejo", verify: "Log in", codeHint: "Code nahi aaya? WhatsApp par Julie ko \"login\" bhejo.", changeNum: "Number badlo", codeSentTo: n => `+${n} par WhatsApp me code bheja.`, waitCode: "Code pehle hi bheja gaya hai. WhatsApp dekho.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Profile kholo",
     editsLeftT: "Tokens", notVerified: "verify nahi hua", quotaSub: (left, l) => `Token balance — ek video ~1,00,000 tokens · Monday ko reset`, unlimited: "Unlimited", unlimitedSub: "Owner/friend — koi limit nahi",
-                    tooBig: "Ye file 24 MB se badi hai. 24 MB se chhoti video attach karo.", attachVideoMsg: "Is video ko chat me edit karo", attachChatNote: "Chat me edit hoga",
+                    tooBig: "Ye file 24 MB se badi hai. 24 MB se chhoti video attach karo.", attachVideoMsg: "Is video ko chat me edit karo", attachChatNote: "Chat me edit hoga", addMenuLabel: "Add karo", addGallery: "Gallery", addVideos: "Videos", addImages: "Images", addFiles: "Files", addPlugins: "Plugins", pluginStyles: "Video styles", pluginVoice: "Voice tools", attachFileMsg: "Is file ko dekh kar batao",
     editsLine: (left, l) => "Tokens hon to kitni bhi videos bana sakte hain — ek video ~1,00,000 tokens",
     jobQueued: "Edit queue me hai", jobRunSub2: "Thoda time lagega. Ready hone par download yahin milega.", jobDoneSub2: "Download karo (3 din tak rahega).", jobFailSub2: "Ye edit aapke free count me nahi gina gaya. Link/file dekh kar phir try karo.",
     email: "Email", phone: "Phone", planL: "Plan", planFree: "Free", planPrem: "Premium (owner/friend)", waLogin: "WhatsApp log in", f0: "Hafte me 5 lakh tokens (free)",
@@ -3397,14 +3397,18 @@ async function vidGet(job) { try { const db = await vidDb(); return await new Pr
 async function vidDel(job) { try { const db = await vidDb(); db.transaction("vids", "readwrite").objectStore("vids").delete(job); } catch {} }
 function probeDur(pv) { try { const v = document.createElement("video"); v.preload = "metadata"; v.onloadedmetadata = () => { if (v.duration && isFinite(v.duration)) { pv.dur = fmtDur(v.duration); showChip(); } }; v.src = pv.url; } catch {} }
 let pendingVideo = null;
+let pendingFile = null;
+let pendingPlugin = null;
 function showChip() {
   const c = $("#attachChip"); if (!c) return;
   const parts = [];
   if (pendingVideo) parts.push("\uD83D\uDCCE " + pendingVideo.name + (pendingVideo.dur ? " · " + pendingVideo.dur : "") + " · " + t("attachChatNote"));
+  if (pendingFile) parts.push("\uD83D\uDCCE " + pendingFile.name);
+  if (pendingPlugin) parts.push("\uD83E\uDDE9 " + pendingPlugin.label);
   if (!parts.length) { c.hidden = true; return; }
   $("#attachChipTxt").textContent = parts.join(" \u00b7 "); c.hidden = false;
 }
-$("#attachChipX").onclick = () => { if (pendingVideo && pendingVideo.url) URL.revokeObjectURL(pendingVideo.url); pendingVideo = null; showChip(); updateBtn(); };
+$("#attachChipX").onclick = () => { if (pendingVideo && pendingVideo.url) URL.revokeObjectURL(pendingVideo.url); pendingVideo = null; pendingFile = null; pendingPlugin = null; showChip(); updateBtn(); };
 let busy = false;
 /* v50 (M3) + v51 (Q1): the composer NEVER eats a message. While a turn is
    in flight, a sent message appears instantly as a PLAIN user bubble and
@@ -3433,8 +3437,9 @@ async function drainQueue() {
 }
 async function send(text, opts) {
   text = (text || "").trim();
-  if (!text && !pendingVideo) return;
+  if (!text && !pendingVideo && !pendingFile && !pendingPlugin) return;
   if (!text && pendingVideo) text = t("attachVideoMsg");
+  if (!text && pendingFile) text = t("attachFileMsg");
   if (busy && !(opts && opts.batched)) { queueMessage(text); return; }
   if (!(opts && opts.batched) && isDupSend(text)) return; // v155: duplicate-send guard
   busy = true; const rt = replyTo; replyTo = null; hideReplyBar(); const pv = pendingVideo; const editEl = editingEl; let bEl; if (editEl && !pv) { bEl = editEl; bEl.dataset.text = text; const sp = bEl.querySelector(".msg-text"); if (sp) sp.innerHTML = linkify(text); } else bEl = bubble("user", text, pv ? { vid: pv } : {}); // v153: an edit REPLACES the original message, never adds a second copy if (rt) { const q = document.createElement("span"); q.className = "quote-in"; q.textContent = (rt.who === "user" ? "You: " : "Julie: ") + rt.text.slice(0, 140); bEl.prepend(q); } $("#input").value = ""; autoGrow(); updateBtn(); typing(true);
@@ -3443,7 +3448,9 @@ async function send(text, opts) {
   let serverText = text;
   if (rt) serverText += `\n(Replying to ${rt.who === "user" ? "my own" : "Julie's"} earlier message: "${rt.text.slice(0, 200)}")`;
   if (pendingVideo) serverText += `\n[[EDITVIDEO: ${pendingVideo.job}]]`;
-  pendingVideo = null; showChip();
+  if (pendingFile) serverText += `\n[[FILE: ${pendingFile.id}]]`;
+  if (pendingPlugin) serverText += `\n[[PLUGIN: ${pendingPlugin.id}]]`;
+  pendingVideo = null; pendingFile = null; pendingPlugin = null; showChip();
   try {
     const d = await assist(serverText, !!editEl);
     let reply = String(d.reply || "");
@@ -4109,16 +4116,73 @@ $("#serverSetupBtn")?.addEventListener("click", () => startServerSetup());
 syncOneTapBtn(); // v39: disabled until the permission box is ticked
 const input = $("#input");
 function autoGrow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 140) + "px"; }
-function updateBtn() { $("#chatSend").disabled = !input.value.trim() && !pendingVideo; }
+function updateBtn() { $("#chatSend").disabled = !input.value.trim() && !pendingVideo && !pendingFile && !pendingPlugin; }
 $("#chatSend").onclick = () => send(input.value);
 input.addEventListener("input", () => { autoGrow(); updateBtn(); });
 input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && matchMedia("(pointer:fine)").matches) { e.preventDefault(); send(input.value); } });
 $("#composer").onsubmit = e => { e.preventDefault(); send(input.value); };
 
+/* v179 composer add menu (Ajju 2026-12-05): the composer [+] opens
+   Gallery / Videos / Images / Files / Plugins. The top-bar [+] still
+   opens a new chat tab — this menu belongs to the composer only. */
+const PICK_ACCEPT = { gallery: "image/*,video/*", videos: "video/*", images: "image/*", files: "" };
+let pickKind = "gallery";
+function closeAddMenus() { const m = $("#addMenu"), pm = $("#pluginMenu"); if (m) m.hidden = true; if (pm) pm.hidden = true; const a = $("#attach"); if (a) a.setAttribute("aria-expanded", "false"); }
+$("#attach").onclick = () => { const m = $("#addMenu"); if (!m) { $("#file").click(); return; } const open = m.hidden; closeAddMenus(); m.hidden = !open; $("#attach").setAttribute("aria-expanded", open ? "true" : "false"); };
+$$("#addMenu [data-add]").forEach(b => b.onclick = () => {
+  const k = b.dataset.add;
+  if (k === "plugins") { $("#addMenu").hidden = true; openPluginMenu(); return; }
+  pickKind = k; closeAddMenus();
+  const fi = $("#file"); fi.accept = PICK_ACCEPT[k] || ""; fi.click();
+});
+document.addEventListener("click", e => { if (!e.target.closest(".composer-wrap")) closeAddMenus(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeAddMenus(); });
+let pluginCache = null;
+async function openPluginMenu() {
+  const pm = $("#pluginMenu"), list = $("#pluginList"); if (!pm || !list) return;
+  pm.hidden = false;
+  if (!pluginCache) {
+    try { const d = await api("plugins"); if (d && d.ok && Array.isArray(d.plugins)) pluginCache = d.plugins; } catch {}
+    if (!pluginCache) pluginCache = [
+      ...Object.entries(SK_STYLE_CATALOG).map(([code, c]) => ({ id: "style:" + code, label: c.name || code, group: "styles" })),
+      { id: "tool:transcribe", label: "Transcribe", group: "voice" },
+      { id: "tool:dub_video", label: "Dub video", group: "voice" },
+      { id: "tool:narrate_longform", label: "Narrate", group: "voice" },
+      { id: "tool:voice_clone_speak", label: "Voice clone", group: "voice" },
+      { id: "tool:voice_presets", label: "Voice presets", group: "voice" },
+      { id: "tool:voice_gallery", label: "Voice gallery", group: "voice" },
+    ];
+  }
+  const grp = g => pluginCache.filter(p => p.group === g);
+  const row = p => `<button type="button" class="add-item" data-plugin="${esc(p.id)}"><span>${esc(p.label)}</span></button>`;
+  list.innerHTML = `<div class="plugin-head">${esc(t("pluginStyles"))}</div>` + grp("styles").map(row).join("") + `<div class="plugin-head">${esc(t("pluginVoice"))}</div>` + grp("voice").map(row).join("");
+  list.querySelectorAll("[data-plugin]").forEach(b => b.onclick = () => {
+    const p = pluginCache.find(x => x.id === b.dataset.plugin); if (!p) return;
+    pendingPlugin = { id: p.id, label: p.label };
+    closeAddMenus(); showChip(); updateBtn();
+    if (!input.value.trim()) { input.value = p.label + ": "; autoGrow(); updateBtn(); }
+    input.focus();
+  });
+}
+
 /* image + video attach (R40: a video stages in chat, then rides with the message) */
-$("#attach").onclick = () => $("#file").click();
 $("#file").onchange = async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f || busy) return;
+  const isImg = f.type && f.type.startsWith("image/");
+  const isVid = f.type && f.type.startsWith("video/");
+  if (!isImg && !isVid) {
+    // Files: stage the file itself; it rides with the message as
+    // [[FILE: id]] — never misrouted through the image path.
+    if (f.size > 16 * 1048576) { toast(t("tooBig"), true); return; }
+    busy = true; typing(true);
+    try {
+      const fd = new FormData(); fd.append("file", f, f.name);
+      const d = await xhrUpload("file/stage", fd, () => {});
+      if (d.ok && d.staged) { pendingFile = { id: d.staged, name: d.name || f.name }; showChip(); updateBtn(); }
+      else toast(d.error || t("netErr"), true);
+    } catch (x) { if (x.message !== "login") toast(t("netErr"), true); }
+    typing(false); busy = false; return;
+  }
   if (f.type && f.type.startsWith("video/")) {
     if (f.size > 24 * 1048576) { toast(t("tooBig"), true); return; }
     busy = true; typing(true);
