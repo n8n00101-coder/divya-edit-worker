@@ -5,6 +5,7 @@ import { readFileSync } from "fs";
 const SRC = readFileSync(new URL("./divya.js", import.meta.url), "utf8");
 const APP = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
 const HTML = readFileSync(new URL("../app/index.html", import.meta.url), "utf8");
+const SW = readFileSync(new URL("../app/sw.js", import.meta.url), "utf8");
 const a = SRC.indexOf("const TOK = {"), b = SRC.indexOf("// v73:", a);
 if (a < 0 || b < 0 || !SRC.includes("adminOverview")) { console.log("admintest: segment not found"); process.exit(1); }
 const seg = SRC.slice(a, b);
@@ -93,6 +94,6 @@ ck("admin locked message exists", HTML.includes('id="adminLocked"') && HTML.incl
 ck("admin content hidden until admin", HTML.includes('id="adminContent" hidden') && APP.includes('content.hidden = !S.admin'));
 ck("plan admin keys shortcut admin-only", HTML.includes('id="planAdminKeys"') && APP.includes('pk.hidden = !S.admin'));
 ck("drawer admin hidden default", HTML.includes('id="drawerAdmin" hidden'));
-ck("sw force update", APP.includes('updateViaCache: "none"') && APP.includes('const APP_V = "julie-v147"'));
+ck("sw force update", APP.includes('updateViaCache: "none"') && (APP.match(/const APP_V = "([^"]+)"/)?.[1] || "") === (SW.match(/const V = "([^"]+)"/)?.[1] || "missing"));
 console.log(`admintest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

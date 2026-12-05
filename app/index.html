@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="te" data-theme="auto">
+<html lang="te" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
@@ -57,8 +57,8 @@
       <h1 id="loginTitle" tabindex="-1">Julie</h1>
       <p class="muted" id="loginSub" data-t="loginSub2"></p>
       <div class="net-banner" id="netBanner" role="alert" hidden><b data-t="netBlockedT"></b><span class="nb-text"></span><button type="button" class="btn secondary" data-t="retry" data-retry></button></div>
-      <button class="btn primary" id="loginGoogleBtn" type="button"><span data-t="googleRow"></span></button>
-      <p class="muted small center" data-t="orLoginPw"></p>
+      <button class="btn google-btn" id="loginGoogleBtn" type="button"><svg class="g-mark" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.3c0-.8-.1-1.5-.2-2.3H12v4.3h6a5.1 5.1 0 0 1-2.2 3.4v2.8h3.6c2.1-2 3.2-4.9 3.2-8.2Z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.4-2.7l-3.6-2.8c-1 .7-2.3 1.1-3.8 1.1-2.9 0-5.4-2-6.3-4.6H2v2.9A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.7 14a6.6 6.6 0 0 1 0-4V7.1H2a11 11 0 0 0 0 9.8L5.7 14Z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.3 1.7l3.2-3.2A11 11 0 0 0 2 7.1L5.7 10c.9-2.6 3.4-4.6 6.3-4.6Z"/></svg><span data-t="googleRow"></span></button>
+      <div class="login-or" aria-hidden="true"><span data-t="orLoginPw"></span></div>
       <div class="seg auth-tabs" id="authTabs" role="tablist" data-tl="loginWays">
         <button type="button" role="tab" id="tab-pw" data-v="pw" aria-controls="pwForm" data-t="tabLogin"></button>
         <button type="button" role="tab" id="tab-su" data-v="su" aria-controls="suForm" data-t="tabSignup"></button>
@@ -68,7 +68,7 @@
         <label class="field tf"><span class="sr-only" data-t="idLabel"></span><input id="pwId" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" data-tp="idPh" required></label>
         <label class="field tf"><span class="sr-only" data-t="pwLabel"></span><input id="pwPass" type="password" autocomplete="current-password" data-tp="pwLabel" required><button type="button" class="eye" data-tl="showPw" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></label>
         <button class="btn primary" id="pwBtn" data-t="logIn"></button>
-        <button type="button" class="btn ghost" id="forgotBtn" data-t="forgot"></button>
+        <button type="button" class="btn ghost linklike" id="forgotBtn" data-t="forgot"></button>
       </form>
       <form id="suForm" class="stack auth-form" role="tabpanel" aria-labelledby="tab-su" hidden novalidate>
         <label class="field tf" for="suName"><span class="sr-only" data-t="nameLabel"></span><input id="suName" name="name" type="text" autocomplete="name" maxlength="60" data-tp="nameLabel" required></label>
@@ -77,7 +77,7 @@
         <label class="field tf" for="suPass"><span class="sr-only" data-t="newPwLabel"></span><input id="suPass" name="password" type="password" autocomplete="new-password" minlength="8" data-tp="newPwLabel" required><button type="button" class="eye" data-tl="showPw" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></label>
         <p class="muted small left" data-t="suHint"></p>
         <button class="btn primary" id="suBtn" data-t="createAcct"></button>
-        <button type="button" class="btn ghost" id="suVoiceBtn">🎙️ <span data-t="voiceSignup"></span></button>
+        <button type="button" class="btn ghost linklike" id="suVoiceBtn"><span data-t="voiceSignup"></span></button>
       </form>
       <form id="numForm" class="stack auth-form" role="tabpanel" aria-labelledby="tab-wa" hidden>
         <p class="muted small" data-t="loginSub"></p>
@@ -170,12 +170,31 @@
       <!-- HOME -->
       <section id="s-home" class="screen" data-title="sHome">
         <div class="scroll pad">
-          <button class="hey" id="heyBtn">
-            <span class="hey-orb" aria-hidden="true"><img src="mascot.webp" alt=""></span>
-            <span class="hey-txt"><b>Julie</b><span class="muted small" data-t="heySub"></span></span>
-          </button>
-          <a class="card quota" id="homeQuota" href="#/plan"><span class="q-num" id="homeQuotaNum">–</span><span class="q-txt"><b data-t="editsLeftT"></b><span class="muted small" id="homeQuotaSub"></span><span class="tok-bar" aria-hidden="true"><i id="tokBarFill"></i></span></span><span class="q-go" aria-hidden="true">›</span></a>
-          <ul class="grid" data-tl="quickActions">
+          <!-- v157 dashboard (Ajju picked v2 Design 2): token ring card first. -->
+          <div class="card dash-tok" id="homeQuota">
+            <div class="ring-wrap" role="img" aria-label="Tokens">
+              <svg class="tok-ring" viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="ring-track" cx="60" cy="60" r="52"></circle>
+                <circle class="ring-perm" id="tokRingPerm" cx="60" cy="60" r="52"></circle>
+                <circle class="ring-week" id="tokRingWeek" cx="60" cy="60" r="52"></circle>
+              </svg>
+              <div class="ring-center"><b id="homeQuotaNum">–</b><span class="muted small" data-t="tokensL"></span></div>
+            </div>
+            <div class="dash-tok-side">
+              <span class="muted small" data-t="wkTokT"></span>
+              <b id="tokWeekCount">–</b>
+              <span class="muted small" data-t="permTokT"></span>
+              <b id="tokPermCount">–</b>
+              <a class="dash-plan" href="#/plan" data-t="gPlan"></a>
+            </div>
+          </div>
+          <p class="muted small dash-sub" id="homeQuotaSub"></p>
+          <div class="card job" id="homeJob" aria-live="polite">
+            <div class="job-row"><span class="pulse idle" id="homeJobDot" aria-hidden="true"></span><div><b id="homeJobTitle" data-t="noJob"></b><div class="muted small" id="homeJobSub" data-t="noJobSub"></div></div></div>
+            <div class="live-bar" id="liveBar" hidden><i id="liveBarFill"></i></div>
+          </div>
+          <h3 class="surf-h" data-t="quickActionsT"></h3>
+          <ul class="grid dash-grid" data-tl="quickActions">
             <li><a href="#/chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg><span data-t="gChat"></span></a></li>
             <li><a href="#/history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4"/></svg><span data-t="gHistory"></span></a></li>
             <li><a href="#/voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h2M6 8v8M10 5v14M14 8v8M18 10v4M22 12h0"/></svg><span data-t="gVoice"></span></a></li>
@@ -186,9 +205,9 @@
             <!-- v37: Setup goes LAST in the quick-action grid. -->
             <li><a href="#/setup"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><span data-t="gSetup"></span></a></li>
           </ul>
-          <div class="card job" id="homeJob" aria-live="polite">
-            <div class="job-row"><span class="pulse idle" id="homeJobDot" aria-hidden="true"></span><div><b id="homeJobTitle" data-t="noJob"></b><div class="muted small" id="homeJobSub" data-t="noJobSub"></div></div></div>
-            <div class="live-bar" id="liveBar" hidden><i id="liveBarFill"></i></div>
+          <div class="card dash-services">
+            <a class="dash-row" href="#/connect"><span>Connects apps</span><span class="q-go" aria-hidden="true">›</span></a>
+            <a class="dash-row" href="#/connect"><span>Messages apps</span><span class="q-go" aria-hidden="true">›</span></a>
           </div>
         </div>
       </section>
@@ -343,21 +362,10 @@
             <div class="btns" id="kaggleBtns" hidden><button class="act-btn alt" id="kaggleTestBtn" data-t="test"></button><button class="act-btn alt" id="kaggleDelBtn" data-t="remove"></button></div>
             <p class="muted small" data-t="kaggleOwn"></p>
           </div>
-          <!-- v127: secure password card — the user's own provider
-               password is entered ONLY here, sealed server-side,
-               never shown back and never accepted in chat. Julie
-               consumes it automatically at sign-in. -->
-          <div class="card" id="passCard">
-            <p><b data-t="passTitle"></b></p>
-            <p class="muted small" data-t="passSub"></p>
-            <p class="small" id="passState"></p>
-            <label class="fld"><span data-t="passProvL"></span><select class="keyfield" id="passProv"></select></label>
-            <label class="fld"><span data-t="passEmailL"></span><input class="keyfield" id="passEmail" type="email" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-            <label class="fld"><span data-t="passL"></span><input class="keyfield" id="passPw" type="password" autocomplete="off" spellcheck="false" data-tp="passPh"></label>
-            <button class="btn primary" id="passBtn" data-t="passSave"></button>
-            <p class="muted small" id="passMsg" aria-live="polite"></p>
-            <div class="btns" id="passBtns" hidden><button class="act-btn alt" id="passDelBtn" data-t="passDel"></button></div>
-          </div>
+          <!-- v152: no standing secure password card in Setup/Settings.
+               Muse process: the secure card appears in chat only when
+               a sign-in actually needs it (renderSetupBox), then Julie
+               finishes alone. Sealed storage behavior is unchanged. -->
           <div class="card note small" id="autoLogCard" hidden>
             <p><b data-t="autoLogT"></b></p>
             <ul id="autoLog"></ul>
@@ -397,7 +405,7 @@
           <div class="card" id="planList"></div>
           <div class="card" id="payCard">
             <h2 data-t="payMethodT"></h2>
-            <div class="list"><div class="row"><span data-t="payNone"></span><span class="muted r" id="payStateTxt" data-t="payNotConnected"></span></div></div>
+            <div class="list"><div class="row"><span id="payNoneTxt" data-t="payNone"></span><span class="muted r" id="payStateTxt" data-t="payNotConnected"></span></div></div>
             <div class="list" id="payMethods">
               <div class="row"><span>UPI</span><span class="muted r">Razorpay</span></div>
               <div class="row"><span>Cards (Visa / MasterCard / RuPay)</span><span class="muted r">Razorpay</span></div>
@@ -572,10 +580,10 @@
       <div id="bubbleLog" class="bubble-log" aria-live="polite"></div>
       <div class="bubble-input"><input id="bubbleText" type="text" data-tp="bubblePh" aria-label="Message Julie"><button id="bubbleSend" class="btn primary">➤</button></div>
     </div>
-    <!-- v88 (N3): NO floating mascot button — Ajju: the penguin must never
-         float over content on any screen (it covered plan prices). The
-         panel stays for the Blind-Mode captcha guide, which opens it
-         programmatically; the only mascot left is the chat hero avatar. -->
+    <!-- v156: the chat bubble button is back (Ajju: bubble kanipinchatledhu).
+         Small, above the tab bar, draggable; tap opens the mini-chat panel.
+         Hidden on the chat screen itself (the composer is there) and on login. -->
+    <button type="button" id="bubbleBtn" class="bubble-btn" aria-label="Chat with Julie"><img src="mascot.webp" alt=""></button>
   </div>
   <div id="sr" class="sr-only" aria-live="polite"></div>
   <div id="tabSwitcher" class="tab-switcher" hidden>

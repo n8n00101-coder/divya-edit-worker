@@ -29,6 +29,7 @@ const BRAIN = async msgs => {
   const sys = (msgs.find(m => m.role === "system") || {}).content || "";
   const usr = (msgs.filter(m => m.role === "user").pop() || {}).content || "";
   if (/small child/.test(sys)) {
+    if (/styels/i.test(usr)) return "TITLE: Mokka Perugudala\nSTYLE: flow\nFLOW: Vithanam -> Molaka -> Puvvu -> Phalam\n1. Seed: vithanam nela meda padukunna\n2. Sprout: molaka paiki vachadu\n3. Flower: puvvu vaccadu\n4. Fruit: phalam padadu, naku tina\n5. Plant: mokka perigincham\nDETAIL: Water: verlu neellu taggarulu tisukunnaaru";
     if (/parts/i.test(usr)) return "TITLE: Plant Parts\nSTYLE: parts\n1. Leaf: aaku aaharam thayaru chesthundhi\n2. Stem: kandam mokka ni nilabeduthundhi\n3. Root: verlu neeru theesukuntayi\n4. Flower: puvvu vithanam isthundhi\n5. Seed: vithanam kotha mokka avthundhi\nDETAIL: Sunlight: aaku ki velugu chaala avasaram\nDETAIL: Water: verlu neeru paiki pampisthayi";
     if (/compare|difference/i.test(usr)) return "TITLE: Cat vs Dog\nSTYLE: compare\n1. Cat: small pet, meow sound chesthundi\n2. Cat: okkate aadukuntundhi\n3. Cat: clean ga untundhi\n4. Dog: loyal pet, bark chesthundi\n5. Dog: manushulatho aadukuntundhi\n6. Dog: guard ga untundhi\nDETAIL: Cat: raathri baaga chusthundhi\nDETAIL: Dog: smell power ekkuva untundhi";
     return "TITLE: Photosynthesis\nSTYLE: flow\nFLOW: Sunlight -> Leaf -> Food -> Oxygen\n1. Sunlight: aaku surya velugu theesukuntundhi\n2. Water: verlu neeru theesukuntayi\n3. Air: aaku gaali theesukuntundhi\n4. Food: aaku aaharam thayaru chesthundhi\n5. Oxygen: mokka gaali vaduluthundhi\n6. Plant: mokka pedhadhi ga peruguthundhi\nDETAIL: Leaf: aaku lo chinna kitchen laaga pani jaruguthundhi\nDETAIL: Root: verlu neeru aaku varaku pampisthayi";
@@ -81,10 +82,33 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("cards child-simple (<=11 words)", d.visual && d.visual.cards.every(c => c.line.split(" ").length <= 11));
   T("extended explanation cards", d.visual && d.visual.cards.length >= 5, JSON.stringify(d.visual && d.visual.cards));
   T("supporting details present", d.visual && (d.visual.details || []).length >= 2 && d.visual.details.every(c => c.line.split(" ").length <= 12), JSON.stringify(d.visual && d.visual.details));
-  T("reply text numbered twin", /1\./.test(d.reply || "") && /2\./.test(d.reply || "") && /Inka telusuko/.test(d.reply || ""));
+  T("reply is card line, not text twin", /Lecture ready/.test(d.reply || "") && !/1\./.test(d.reply || ""), (d.reply||"").slice(0,120));
   T("board payload v3", d.visual && d.visual.v === 3 && d.visual.board === true);
   T("board vis kinds drawn objects", d.visual && d.visual.cards.every(c => typeof c.vis === "string" && c.vis.length > 2) && d.visual.cards.some(c => c.vis === "sun") && d.visual.cards.some(c => c.vis === "air"), JSON.stringify(d.visual && d.visual.cards));
   T("no generic shape fallbacks", d.visual && d.visual.cards.concat(d.visual.details || []).every(c => !["circle", "box", "triangle"].includes(c.vis)), JSON.stringify(d.visual && d.visual.cards.concat(d.visual.details || [])));
+}
+{ // 1b) v153 screenshot: misspelled style ask -> lecture card, corrected spelling
+  const w = makeWorld();
+  await appChat(w, "photosynthesis explain cheyu simple ga");
+  const d = await appChat(w, "Verey visual styels lo chupinchu ani chepa");
+  T("styels ask returns visual card", !!(d.visual && d.visual.cards && d.visual.cards.length >= 3), JSON.stringify(d).slice(0, 200));
+  const all = (d.visual ? d.visual.cards.concat(d.visual.details || []).map(c => c.head + " " + c.line).join(" ") : "");
+  T("spelling corrected", !/vaccadu|vachadu|padadu|perigincham|\bmeda\b|naku tina|taggarulu|tisukunnaaru/.test(all) && /vachindi|padindi|peruguthundi|meeda/.test(all), all.slice(0, 240));
+}
+{ // 1c) v153 style brain: same topic, 3 style asks -> 3 different styles
+  const w = makeWorld();
+  const d1 = await appChat(w, "photosynthesis explain cheyu simple ga");
+  const d2 = await appChat(w, "Verey visual styels lo chupinchu ani chepa");
+  const d3 = await appChat(w, "Inka verey style lo chupinchu");
+  const models = [d1, d2, d3].map(d => d.visual && d.visual.model);
+  T("3 style asks -> 3 different styles", models.every(Boolean) && new Set(models).size === 3, JSON.stringify(models));
+}
+{ // 1d) v153: topic ask -> fitting style; styles ask -> existing styles list
+  const w = makeWorld();
+  const d = await appChat(w, "mokka ela peruguthundhi explain cheyu");
+  T("topic ask fitting style", !!(d.visual && ["gardengrowth", "flow", "cycle"].includes(d.visual.model)), JSON.stringify(d.visual || {}).slice(0, 160));
+  const d2 = await appChat(w, "Visual styles em unnay? List cheppu");
+  T("styles ask lists existing styles", /comic strip/.test(d2.reply || "") && /mind map/.test(d2.reply || "") && !d2.visual, (d2.reply || "").slice(0, 200));
 }
 { // 2) compare style
   const w = makeWorld();
@@ -114,12 +138,12 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
 }
 { // 6) payment keys: admin-only merchant keys (v142)
   const w = makeWorld();
-  const denied = await appApi(w, "pay/keys", { provider: "razorpay", id: "rzp_test_12345678", secret: "testsecret123456" });
+  const denied = await appApi(w, "pay/keys", { provider: "razorpay", id: "rzp_test_12345678", secret: "testsecret12345678901234" });
   T("normal user pay/keys admin_only", denied.ok !== true && denied.error === "admin_only", JSON.stringify(denied).slice(0, 120));
-  const r = await appApi(w, "pay/keys", { provider: "razorpay", id: "rzp_test_12345678", secret: "testsecret123456" }, "POST", "917993610173");
+  const r = await appApi(w, "pay/keys", { provider: "razorpay", id: "rzp_test_12345678", secret: "testsecret12345678901234" }, "POST", "917993610173");
   T("pay/keys ok (admin)", r.ok === true, JSON.stringify(r).slice(0, 120));
   const rec = await w.kv.get("paykeys:merchant:razorpay");
-  T("paykeys sealed merchant record exists", !!rec && !rec.includes("testsecret123456"));
+  T("paykeys sealed merchant record exists", !!rec && !rec.includes("testsecret12345678901234"));
   const plan = await appApi(w, "plan", null, "GET");
   T("plan pay configured via merchant keys", plan.pay && plan.pay.configured === true, JSON.stringify(plan.pay || {}));
   const bad = await appApi(w, "pay/keys", { provider: "razorpay", id: "x", secret: "y" }, "POST", "917993610173");
@@ -153,17 +177,38 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("highlight sync wired", app.includes("setBoardFocus") && app.includes("m-focusring") && app.includes("data-step"));
   T("voice-over sync wired", app.includes("boardPlayVoice") && app.includes("boardPlayHouse") && app.includes("boardSpeakKokoro") && app.includes("boardSpeakSystem"));
   T("doubt option wired", app.includes("b-doubtbtn") && app.includes("boardDoubt") && app.includes("Doubt:"));
-  const scene = app.slice(app.indexOf("function mScene"), app.indexOf("function boardSteps"));
-  const sceneCases = [...scene.matchAll(/case "([a-z0-9]+)"/g)].map(m => m[1]);
+  const sceneCases = [...app.match(/SK_MODEL_FORMAT = \{([^}]*)\}/)[1].matchAll(/([a-z0-9]+):/g)].map(m => m[1]);
   T("visual style catalog count", new Set(sceneCases).size >= 70, String(new Set(sceneCases).size));
   T("new style families drawn", ["framework", "mathreps", "viswheel", "brainparts", "brainlearn", "eduinfo", "criteria", "mapping", "mindmap", "iconmap", "sketchnote", "abstractinfo", "datacharts", "poster", "pencilsketch", "timelinepath", "cycle", "pyramid", "venn", "quadrant", "funnel", "ladder", "journeypath", "comicstrip", "recipesteps", "gardengrowth", "buildingblocks", "gearsmachine", "riverflow", "mountainclimb", "rocketlaunch", "detectiveboard", "labexperiment", "citymap", "familytree", "scales", "trafficsignals", "treasuremap", "houserooms", "bridgebuild", "puzzlefit", "shieldguard", "weatherwatch", "sportsplay", "musicrhythm", "filmscenes"].every(m => sceneCases.includes(m)));
-  T("pencil rough style wired", app.includes('case "pencilsketch"') && app.includes("m-pencil") && app.includes("paper-") && css.includes(".m-pencil"));
+  T("sketchnote formats wired", ["flowchart", "timeline", "pyramid", "venn", "coordinate", "diagram", "drawing", "map", "scene"].every(f => app.includes(`"${f}"`)) && app.includes("skFormatFor"));
+  T("black marker sketchnote style", app.includes("sk-title") && css.includes(".sk-title") && app.includes("lk.dash ? 1.1 : 1.3"));
+  T("v167 hand-drawn strokes", app.includes("skHandify") && app.includes("skHandEls") && app.includes("skHandCircle") && app.includes("no perfect straight lines") && app.includes("tapered ends"));
+  T("v167 per-letter handwriting", app.includes("[...up]") && app.includes("irregular letter heights"));
   T("human teacher narration wired", app.includes("Chudu...") && app.includes("Ippudu ikkada chudu...") && app.includes("boardNarrationText(step, index, total)") && app.includes("m-pointer") && app.includes("requestAnimationFrame(move)"));
-  T("plain white full-screen whiteboard", css.includes(".lecture-room{background:#FFFFFF") && css.includes(".lecture-room .board{position:absolute;inset:0") && css.includes(".lecture-room .b-scene{flex:1 1 auto;min-height:0;background:#FFFFFF;border:0") && app.includes('width="320" height="560" fill="#FFFFFF" stroke="none"'));
-  T("deep tall board whole-screen", app.includes('viewBox="0 0 320 560"') && app.includes("mDeepExtras") && app.includes("Example chudu") && app.includes("translate(0 110) scale(1 1.35)"));
+  T("plain white full-screen whiteboard", css.includes(".lecture-room{background:#FFFFFF") && css.includes(".lecture-room .board{position:absolute;inset:0") && css.includes(".lecture-room .b-scene{flex:1 1 auto;min-height:0;background:#FFFFFF;border:0") && app.includes('viewBox="0 0 360 640"'));
+  T("small progressive steps board", app.includes("skExpandSteps") && app.includes("skGeometryCheck") && app.includes("sk-step") && css.includes(".sk-step.shown") && !app.includes('viewBox="0 0 320 560"'));
+  T("v162 mistake gates wired", app.includes("skGateCheck") && app.includes("skCleanSteps") && app.includes("link-dangling") && app.includes("link-order") && app.includes("crowded") && app.includes("step-count"));
+  T("v162 labels match spoken line", app.includes("hw.every(w => lw.includes(w))") && app.includes("boardVisKind(line"));
+  T("v162 full-screen readable board", app.includes("SK_SX") && app.includes("SK_SY") && app.includes("sk-title") && css.includes("aspect-ratio:360/640"));
+  T("v162 no label-breaking icon filter", !app.includes("skmono") && !app.includes("skBadge") && !app.includes("sk-badge"));
+  T("v162 steps hidden until spoken", css.includes(".sk-step{opacity:0") && app.includes("s <= idx"));
+  T("v166 plain drawing plus label under", app.includes("skDrawingRect") && app.includes("skLabelRect") && app.includes("label written under it") && !app.includes("skBoxPath") && !app.includes("skCloudPath") && !app.includes("skBurstPath"));
+  T("v166 no line touches a word gate", app.includes("line-on-word-") && app.includes("label-touch") && app.includes("skLinkSegments"));
+  T("v166 sparse panned board areas", app.includes("const ROW = 196") && app.includes("board._skBoardH") && app.includes("st.panY") && app.includes("pan the board view"));
+  T("v166 larger drawings thinner marker", app.includes("ds: 72") && app.includes('stroke-width="2.8"') && app.includes('lk.dash ? 1.1 : 1.3'));
+  T("v168 clear uniform scale bigger labels", app.includes("const SK_SX = 1.125, SK_SY = 1.125") && app.includes("fs: 17") && app.includes("ds: 80") && app.includes("squeezed every letter tall"));
+  T("v168 both ratios user wins rotation follows", app.includes("function skViewH") && app.includes('r === "16:9") return 202.5') && app.includes('r === "9:16") return 640') && app.includes("board._skRatio") && app.includes("window.innerWidth > window.innerHeight") && app.includes("phone rotates, the board window auto-adjusts"));
+  T("v169 hand-lettered caps words and numbers", app.includes("hand-lettered style as the references") && app.includes('String(t || "").toUpperCase()') && app.includes('rotate="${rt}"') && app.includes("numbers handwritten the same way") && app.includes("measure caps width"));
+  T("v169 topic forms and meaning animations", app.includes("function skStepForm") && app.includes('"venn", "venn"') && app.includes('"timeline", "timeline"') && app.includes('"coordinate", "coordinate"') && app.includes('"mindmap", "mindmap"') && css.includes(".sk-anim-rise") && css.includes(".sk-anim-spin") && app.includes('data-form="${fm.form}"'));
+  T("v169 live stickman acts behaviour on focus", app.includes("function skStickman") && app.includes("function skStickAction") && app.includes('form: "stickman"') && css.includes(".sk-step.focus .sk-stick-walk") && css.includes("@keyframes skLegSwing") && css.includes(".sk-stick-point .sk-arm-r"));
+  T("v169 Divi voice honest fallback", app.includes('announceVoiceFail("voiceDiviFallback")') && app.includes("voiceDiviFallback:") && app.includes("boardPlaySteps(board, v, token, { engine: \"system\""));
+  T("v169 no captions inside lecture room", css.includes(".lecture-room .b-now{position:absolute;width:1px") && css.includes("NO captions inside the lecture room"));
+  T("v169 caption picker on video request", app.includes("data-lec-picker") && app.includes("data-cap-style") && app.includes("data-cap-pos") && app.includes("data-lec-bgm") && app.includes("captionStyle: o.captionStyle") && css.includes(".lec-cap-preview.cap-karaoke"));
+  T("v166 big plain title speech bubbles", app.includes("Math.min(34") && app.includes("speech bubble beside the drawing") && !app.includes('skDoodle("star", 180'));
+  T("v166 at least 30 steps kept", app.includes("const MIN = 30, MAX = 36") && app.includes("steps.length > 36"));
   T("no graph grid paper pattern", !app.includes('stroke="#E7D8B8"') && !app.includes('fill="#FFF7E6"'));
   T("user-driven live ask wired", app.includes("b-askinput") && app.includes("b-askbtn") && app.includes("boardLiveAsk") && app.includes("boardLiveModel") && app.includes("liveChanged") && css.includes(".b-ask"));
-  T("live user draws wired", app.includes("mUserDraws") && app.includes("liveExtras") && app.includes("m-userdraw"));
+  T("live user draws wired", app.includes("liveExtras") && app.includes("liveExtra: true") && app.includes("skExpandSteps"));
 }
 { // 11) mid-lecture style ask routes to the asked style (worker)
   const w = makeWorld();
@@ -172,6 +217,12 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   const w2 = makeWorld();
   const d2 = await appChat(w2, "oka video cheyu trees style marchu");
   T("video style ask not hijacked", !d2.visual, JSON.stringify(d2).slice(0, 140));
+  const w3 = makeWorld();
+  const d3 = await appChat(w3, "photosynthesis 16:9 ratio lo explain cheyu");
+  T("v168 asked 16:9 ratio stored", d3.visual && d3.visual.ratio === "16:9", JSON.stringify(d3.visual || {}).slice(0, 140));
+  const w4 = makeWorld();
+  const d4 = await appChat(w4, "photosynthesis reel ratio lo explain cheyu");
+  T("v168 asked reel ratio stored", d4.visual && d4.visual.ratio === "9:16", JSON.stringify(d4.visual || {}).slice(0, 140));
 }
 console.log(`\nvisualtest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

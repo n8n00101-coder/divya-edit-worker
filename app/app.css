@@ -476,6 +476,7 @@ input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=
 .plan-card .pc-name{font-size:18px;font-weight:700}
 .plan-card .pc-price{font-size:15px;font-weight:650}
 .plan-card .pc-grant{color:var(--muted);font-size:14px}
+.plan-card .plan-buy{margin-top:10px;align-self:flex-start}
 .plan-voice-note{margin:2px 2px 0}
 /* v65 (D6): referral Copy must read as a tappable control, not a label —
    chip affordance (border + fill + pill shape), like other pill actions. */
@@ -1304,13 +1305,13 @@ body.lecture-open{overflow:hidden}
 .lecture-head{position:absolute;top:10px;left:10px;right:10px;z-index:6;background:transparent;backdrop-filter:none;border:0;border-radius:0;padding:0;margin:0;pointer-events:none}
 .lecture-room-title{font-family:"Segoe Print","Comic Sans MS",ui-rounded,system-ui,sans-serif;font-size:19px;color:#111111;text-shadow:0 1px 0 rgba(255,255,255,.9)}
 .lecture-back,.lecture-exit{pointer-events:auto;border:0;background:rgba(255,255,255,.86);color:#111111;box-shadow:0 4px 14px rgba(15,23,42,.12);padding:8px 12px}
-.lecture-room .board{position:absolute;inset:0;max-width:none;margin:0;background:#FFFFFF;border:0;outline:0;border-radius:0;box-shadow:none;padding:56px 8px 96px;display:flex;flex-direction:column;color:#111111}
+.lecture-room .board{position:absolute;inset:0;max-width:none;margin:0;background:#FFFFFF;border:0;outline:0;border-radius:0;box-shadow:none;padding:44px 0 118px;display:flex;flex-direction:column;color:#111111}
 .lecture-room .b-head{display:none}
 .lecture-room .b-scene{flex:1 1 auto;min-height:0;background:#FFFFFF;border:0;border-radius:0;padding:0;box-shadow:none;margin:0;display:flex;align-items:center;justify-content:center}
 .lecture-room .b-svg{width:100%;height:100%;max-width:none;border-radius:0;background:#FFFFFF}
 .lecture-room .b-partlabels,.lecture-room .b-details{display:none}
 .lecture-room .b-controls{position:absolute;left:12px;right:12px;bottom:14px;z-index:6;margin:0;justify-content:flex-start}
-.lecture-room .b-vstatus{background:rgba(255,255,255,.84);padding:7px 9px;border-radius:999px;color:#334155}
+.lecture-room .b-vstatus{background:rgba(255,255,255,.84);padding:7px 9px;border-radius:999px;color:#000000}
 .lecture-room .b-now{position:absolute;left:14px;right:14px;bottom:60px;z-index:5;background:transparent;color:#111111;box-shadow:none;border-radius:0;padding:0;margin:0;text-align:center;font-size:15px;min-height:0}
 .lecture-room .b-flow,.lecture-room .b-compare,.lecture-room .b-parts,.lecture-room .b-timeline{flex:1 1 auto;min-height:0;overflow:auto;align-content:center}
 .lecture-room .b-cell,.lecture-room .b-part,.lecture-room .b-detail,.lecture-room .b-hero,.lecture-room .b-trait{background:transparent;border:0;box-shadow:none;border-radius:0}
@@ -1323,19 +1324,19 @@ body.lecture-open{overflow:hidden}
    black pencil/marker only on plain white — board drawings,
    labels, arrows and highlights black/graphite only, no colour
    fills; highlight = black ring/pointer; controls monochrome). */
-.lecture-room .b-scene{color:#111111}
-.lecture-room .b-svg path,.lecture-room .b-svg circle,.lecture-room .b-svg rect,.lecture-room .b-svg ellipse,.lecture-room .b-svg line,.lecture-room .b-svg polygon,.lecture-room .b-svg polyline,.lecture-preview .lecture-svg path,.lecture-preview .lecture-svg circle,.lecture-preview .lecture-svg rect,.lecture-preview .lecture-svg ellipse,.lecture-preview .lecture-svg line,.lecture-preview .lecture-svg polygon,.lecture-preview .lecture-svg polyline{fill:none;stroke:#111111;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;filter:none}
+.lecture-room .b-scene{color:#000000}
+.lecture-room .b-svg path,.lecture-room .b-svg circle,.lecture-room .b-svg rect,.lecture-room .b-svg ellipse,.lecture-room .b-svg line,.lecture-room .b-svg polygon,.lecture-room .b-svg polyline,.lecture-preview .lecture-svg path,.lecture-preview .lecture-svg circle,.lecture-preview .lecture-svg rect,.lecture-preview .lecture-svg ellipse,.lecture-preview .lecture-svg line,.lecture-preview .lecture-svg polygon,.lecture-preview .lecture-svg polyline{fill:none;stroke:#000000;stroke-linecap:round;stroke-linejoin:round;filter:none}
 .lecture-room .b-svg [stroke="none"],.lecture-preview .lecture-svg [stroke="none"]{stroke:none}
 .lecture-room .b-svg rect[width="320"],.lecture-preview .lecture-svg rect[width="320"]{stroke:none}
 .lecture-room .b-svg ellipse[fill="#17324f"],.lecture-preview .lecture-svg ellipse[fill="#17324f"]{display:none}
-.lecture-room .b-svg text,.lecture-preview .lecture-svg text{fill:#111111;stroke:none;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive;letter-spacing:.2px}
-.lecture-room .m-ring{fill:none;stroke:#111111;stroke-width:3.5;stroke-dasharray:7 5}
-.lecture-room .m-ring2{fill:none;stroke:#111111;stroke-width:9;opacity:.16}
-.lecture-room .m-pointer{fill:#111111;stroke:#111111;filter:none}
-.lecture-room .b-svg path.m-pointer{fill:#111111}
+.lecture-room .b-svg text,.lecture-preview .lecture-svg text{fill:#000000;stroke:none;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive;letter-spacing:.2px}
+.lecture-room .m-ring{fill:none;stroke:#000000;stroke-width:2.6;stroke-dasharray:7 5}
+.lecture-room .m-ring2{display:none}
+.lecture-room .m-pointer{fill:#000000;stroke:#000000;filter:none}
+.lecture-room .b-svg path.m-pointer{fill:#000000}
 .lecture-room .b-voicebtn,.lecture-room .b-doubtbtn{background:#FFFFFF;color:#111111;border:1.5px solid #111111;box-shadow:none}
-.lecture-room .b-vstatus{color:#333333}
-.lecture-room .board{padding-bottom:150px}
+.lecture-room .b-vstatus{color:#000000}
+.lecture-room .board{padding-bottom:118px}
 .lecture-room .b-now{bottom:112px}
 .lecture-room .b-ask{position:absolute;left:12px;right:12px;bottom:58px;z-index:6;display:flex;gap:8px;align-items:center}
 .lecture-room .b-askinput{flex:1;min-width:0;background:#FFFFFF;color:#111111;border:1.5px solid #111111;border-radius:999px;padding:10px 14px;font-size:15px;box-shadow:none}
@@ -1375,3 +1376,301 @@ body.lecture-open{overflow:hidden}
 .pad{padding:16px 16px 32px}
 .tok-bucket{padding:12px 0;gap:6px}
 .acct-row{min-height:56px}
+
+/* v147b screenshot fixes: token buckets stack full-width (were
+   squeezed side by side), payment row right labels never break
+   mid-word, scroll content clears the floating tab bar. */
+.tok-total{flex-direction:column;align-items:stretch;gap:0}
+.tok-bucket{width:100%}
+.row .r{overflow-wrap:normal;white-space:nowrap;flex:none}
+.pad{padding-bottom:124px}
+
+/* v149 proactive audit: plan/admin/connect controls keep clear
+   spacing and 44px tap targets; names wrap instead of touching
+   prices or action pills. */
+.plan-card{gap:8px}
+.plan-card .pc-top{flex-wrap:wrap}
+.plan-card .pc-name{min-width:0;overflow-wrap:anywhere}
+.plan-card .pc-price{flex:none;white-space:nowrap}
+.plan-card .plan-buy{margin-top:12px;min-height:44px}
+#adminUsers .r{display:flex;gap:8px;align-items:center;justify-content:flex-end}
+#adminUsers input{min-height:44px}
+button.pill{min-height:44px}
+
+/* v151 Muse compact scale (Ajju 2026-12-05: "options size chinnaga
+   undali, muse lo use chesina ui ux sizes as it is ga") — shrink the
+   whole chrome to Muse's compact mobile scale: small floating
+   circles, small chips/buttons, tight composer pill, small floating
+   tab bar, compact rows and type. Visual sizes only; wiring same. */
+html,body{font-size:15px}
+.small{font-size:13px}
+.appbar{padding:calc(6px + var(--sat)) 8px 4px;gap:5px}
+.appbar .icon-btn,.appbar .tab-chip,.appbar .avatar-btn{width:36px;height:36px;flex:0 0 36px}
+.appbar .icon-btn svg,.appbar .avatar-btn svg{width:19px;height:19px;stroke-width:1.7}
+.appbar .tab-chip{font-size:12px;font-weight:650;min-width:36px;max-width:36px;padding:0;justify-content:center}
+.appbar .avatar{width:34px;height:34px;font-size:12px}
+.appbar h1{font-size:16px}
+.brand-status{font-size:11.5px}
+.chat-hero{padding:calc(50px + var(--sat)) 14px 2px}
+.chat-hero .mascot{width:44px;height:44px}
+#s-chat:has(.msg) .chat-hero{padding:calc(46px + var(--sat)) 14px 0}
+.msg{font-size:15px;line-height:1.45}
+.msg.me{border-radius:18px;padding:8px 12px}
+.msg.bot{padding:2px 2px}
+.msg.sys{font-size:12px;padding:5px 10px}
+.chips{gap:8px}
+.chip{min-height:36px;padding:0 12px;font-size:13px}
+.act-btn{min-height:36px;padding:0 13px;font-size:13.5px;border-radius:999px}
+.composer-wrap{padding:6px 8px 8px;bottom:calc(66px + var(--sab))}
+.composer{border-radius:24px;padding:4px;gap:3px}
+.composer .icon-btn{width:34px;height:34px;flex:0 0 34px}
+.composer .icon-btn svg{width:19px;height:19px}
+.composer textarea{font-size:15px;padding:8px 4px}
+.send-btn{width:34px;height:34px}
+.send-btn svg{width:17px;height:17px}
+.tabbar{left:12px;right:12px;bottom:calc(8px + var(--sab));border-radius:24px;padding:4px;gap:2px}
+.tabbar a{width:38px;height:38px;min-height:38px}
+.tabbar a svg{width:20px;height:20px;stroke-width:1.7}
+.msgs{gap:8px;padding-bottom:calc(138px + var(--sab))}
+.scroll{padding-bottom:calc(72px + var(--sab))}
+.pad{padding:12px 14px 104px}
+.toast{bottom:calc(140px + var(--sab))}
+.hey{min-height:52px;padding:8px 2px;gap:10px;margin-bottom:2px}
+.hey b{font-size:15px}
+.hey-orb{width:36px;height:36px}
+.card.quota{padding:10px 2px}
+.quota .q-num{font-size:22px}
+.quota .q-go{font-size:18px}
+.grid a{min-height:44px;font-size:14px;gap:10px}
+.grid a svg{width:20px;height:20px}
+.card.job{padding:10px 2px}
+.card{padding:14px;margin-bottom:12px;border-radius:14px}
+.row{min-height:48px;padding:10px 12px;gap:10px}
+.seg{gap:4px;padding:4px}
+.seg button{min-height:36px;font-size:13.5px}
+.btn{min-height:40px;font-size:14px;padding:0 14px;border-radius:11px}
+.btn.ghost{min-height:36px}
+.field{height:48px;padding:0 12px;border-radius:12px}
+.big-input,.keyfield{font-size:15px;padding:10px 12px}
+.drawer li a,.drawer li button{min-height:44px}
+.drawer-head img{width:34px;height:34px}
+.step{padding:12px 14px;margin-bottom:10px}
+.plan-card{padding:12px 14px;border-radius:14px}
+.plan-card .pc-name{font-size:15px}
+.plan-card .pc-price{font-size:14px}
+.plan-card .pc-grant{font-size:13px}
+.plan-card .plan-buy{margin-top:8px;min-height:38px}
+button.pill{min-height:38px}
+#adminUsers input{min-height:38px}
+.tok-bucket{padding:9px 0}
+.tok-total .tt-num{font-size:19px}
+.surf-h{font-size:14.5px}
+.sheet{padding:16px 16px calc(16px + var(--sab));gap:12px;border-radius:18px 18px 0 0}
+
+/* v152 Muse process as-is: floating chrome never covers content.
+   The v151 .pad shorthand reset the top inset, so page titles slid
+   under the floating header circles; restore explicit top/bottom
+   safe padding on every scrolling screen, and keep the in-chat
+   secure card compact like Muse's situational cards. */
+.screen .scroll{padding-top:calc(58px + var(--sat));padding-bottom:calc(88px + var(--sab));scroll-padding-top:calc(58px + var(--sat));scroll-padding-bottom:calc(88px + var(--sab))}
+.screen .pad{padding-top:calc(58px + var(--sat));padding-bottom:calc(104px + var(--sab))}
+#s-chat{padding-top:calc(58px + var(--sat))}
+.tabbar{margin:0}
+.secure-pass-card{margin-top:10px;padding:12px}
+.secure-pass-card .fld{margin-top:8px}
+.secure-pass-card .keyfield{min-height:40px}
+
+/* v153: chat text clears the floating composer + tab bar fully
+   (Ajju screenshot: message lines hid behind the composer). */
+#s-chat .msgs{padding-bottom:calc(178px + var(--sab));scroll-padding-bottom:calc(178px + var(--sab))}
+body.kb-open #s-chat .msgs{padding-bottom:calc(96px + var(--sab));scroll-padding-bottom:calc(96px + var(--sab))}
+
+/* v154 (Ajju screenshots): floating chrome gets reserved zones so
+   scrolled content can never slide under the header circles or the
+   tab bar, and the composer/tab bar hide while the drawer is open
+   (the composer floated OVER the open drawer). */
+#screens{margin-top:calc(52px + var(--sat));margin-bottom:calc(62px + var(--sab))}
+.screen .scroll{padding-top:12px;padding-bottom:24px;scroll-padding-top:12px;scroll-padding-bottom:24px}
+.screen .pad{padding-top:12px;padding-bottom:24px}
+#s-chat{padding-top:0}
+.chat-hero{padding-top:8px}
+#s-chat:has(.msg) .chat-hero{padding-top:4px}
+.composer-wrap{bottom:calc(8px + var(--sab))}
+#s-chat .msgs{padding-bottom:calc(150px + var(--sab));scroll-padding-bottom:calc(150px + var(--sab))}
+body.kb-open .composer-wrap{bottom:calc(6px + var(--sab))}
+body.drawer-open .composer-wrap,body.drawer-open .tabbar{display:none}
+
+/* v157 dashboard Home (v2 Design 2): token ring card, live card, quick-action tiles. */
+.dash-tok{display:flex;align-items:center;gap:18px;padding:16px;margin-bottom:8px}
+.ring-wrap{position:relative;width:132px;height:132px;flex:0 0 auto}
+.tok-ring{width:132px;height:132px;transform:rotate(-90deg)}
+.tok-ring circle{fill:none;stroke-width:11;stroke-linecap:round}
+.ring-track{stroke:var(--surface2)}
+.ring-week{stroke:#2563eb;transition:stroke-dasharray .5s ease}
+.ring-perm{stroke:#b9d2ff;opacity:.65;transition:stroke-dasharray .5s ease,stroke-dashoffset .5s ease}
+.ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.ring-center b{font-size:21px;font-weight:800;letter-spacing:-.5px}
+.dash-tok-side{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.dash-tok-side b{font-size:15px;margin-bottom:8px}
+.dash-plan{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 22px;border-radius:999px;background:var(--text);color:var(--bg);font-weight:700;font-size:14px;text-decoration:none;align-self:flex-start}
+.dash-sub{margin:0 2px 14px}
+.dash-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 14px}
+.dash-grid a{min-height:84px;border-radius:16px}
+.dash-services{padding:2px 14px;margin-bottom:14px}
+.dash-row{display:flex;align-items:center;justify-content:space-between;padding:13px 2px;color:inherit;text-decoration:none;font-size:15px;font-weight:600}
+.dash-row + .dash-row{border-top:1px solid var(--line)}
+
+/* v158 (Ajju 2026-12-05): chat is a FULL chat screen — top options and
+   tab options float over the chat content with NO background at all
+   (no white bar behind options anywhere on chat). Other screens keep
+   their reserved chrome zones. */
+body[data-screen="chat"] #screens{margin-top:0;margin-bottom:0}
+body[data-screen="chat"] .appbar .icon-btn,body[data-screen="chat"] .appbar .tab-chip,body[data-screen="chat"] .appbar .avatar-btn{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body[data-screen="chat"] .tabbar{position:fixed;left:12px;right:12px;bottom:calc(10px + var(--sab));margin:0;background:transparent;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;z-index:5}
+body[data-screen="chat"] .tabbar a[aria-current=page]{background:transparent;color:var(--text)}
+body[data-screen="chat"] .composer-wrap{bottom:calc(66px + var(--sab))}
+body[data-screen="chat"] .chat-hero{position:absolute;top:0;left:0;right:0;z-index:2;pointer-events:none}
+body[data-screen="chat"] #s-chat .msgs{padding-top:calc(66px + var(--sat))}
+body[data-screen="chat"] #s-chat:has(.msg) .msgs{padding-top:calc(52px + var(--sat))}
+
+/* v158 login: professional minimal (Ajju 2026-12-05) — logo, one Google
+   button, quiet divider, simple Log in / Sign up / WhatsApp text switch,
+   slim server-limit line. No stacked cards, no long text. */
+.login{padding:20px 20px calc(20px + var(--sab))}
+.login-card{max-width:340px}
+.login-logo.jlogo{width:56px;height:56px;border:0;animation:none}
+.login h1{font-size:26px;margin:10px 0 2px}
+.login #loginSub{font-size:13px;margin:0 0 20px}
+.login .google-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:999px;font-size:15px;font-weight:600}
+.login .google-btn .g-mark{width:18px;height:18px;flex:0 0 auto}
+.login-or{display:flex;align-items:center;gap:12px;margin:16px 0 4px;color:var(--muted);font-size:12px}
+.login-or::before,.login-or::after{content:"";flex:1;border-top:1px solid var(--line)}
+.login .auth-tabs{background:none;padding:0;gap:2px;margin:0 0 14px;border-bottom:1px solid var(--line);border-radius:0}
+.login .auth-tabs button{min-height:40px;border-radius:0;font-size:14px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.login .auth-tabs button.on{background:none;box-shadow:none;color:var(--text);border-bottom-color:var(--text)}
+.login .auth-tabs #tab-wa{font-size:13px;font-weight:500}
+.login .stack{gap:10px}
+.login .field{height:50px;border-radius:12px}
+.login .field input{font-size:15px}
+.login .btn.primary{min-height:48px;border-radius:999px;font-size:15px}
+.login .linklike{align-self:center;min-height:36px;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+.login #forgotBtn{align-self:flex-end;margin-top:-2px}
+.login .muted.small.left{font-size:11.5px;text-align:center}
+.login .net-banner{flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 14px;font-size:12.5px;line-height:1.35}
+.login .net-banner b{font-size:12.5px}
+.login .net-banner .btn.secondary{margin:6px 0 0;align-self:flex-start;min-height:32px;padding:0 14px;font-size:12.5px;border-radius:999px}
+.login .code-input{height:52px;font-size:20px}
+.hist-item .row .btn{flex:1 1 0}
+
+/* v161 sketchnote board: small steps appear one by one on white */
+.sk-step{opacity:0;transition:opacity .3s ease}
+.sk-step.shown{opacity:1}
+.board .sk-step[data-step]:not(.shown){opacity:0;filter:none}
+.sk-step.focus .sk-box{stroke:#000000}
+.sk-step.focus .sk-draw{stroke-dasharray:100;animation:skdraw .55s ease}
+@keyframes skdraw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+.lecture-svg{height:auto;aspect-ratio:360/640}
+.sk-title{font-family:"Segoe Print","Comic Sans MS",ui-rounded,system-ui,sans-serif}
+.lecture-svg .sk-step text{font-family:"Segoe Print","Comic Sans MS",ui-rounded,system-ui,sans-serif}
+.sk-box{stroke-linecap:round}
+.lecture-room .b-svg .sk-box,.lecture-preview .lecture-svg .sk-box{fill:#FFFFFF}
+.lecture-svg .m-focusring{display:none}
+.lecture-room .b-svg .sk-badge,.lecture-preview .lecture-svg .sk-badge{fill:#FFFFFF;stroke:#000000}
+.lecture-room .b-svg .sk-badgenum,.lecture-preview .lecture-svg .sk-badgenum{fill:#000000}
+/* v162: the legacy drawIn animation animates fill-opacity on
+   step groups, which hid labels/badges — sketchnote steps must
+   never inherit it; labels are visible the moment a step shows. */
+.lecture-room .b-svg>g>.sk-step,.lecture-preview .lecture-svg>g>.sk-step{animation:none;stroke-dasharray:none;stroke-dashoffset:0;fill-opacity:1}
+.lecture-room .b-svg .sk-step text,.lecture-preview .lecture-svg .sk-step text{fill-opacity:1;animation:none}
+/* v169: shapes, characters and visuals animate while the step
+   is explained — motion matches the meaning (rise, fall, flow,
+   spin, grow, pulse, bounce, wave, sway). Small movements only,
+   on the drawing group, never on labels. */
+.sk-anim{transform-box:fill-box;transform-origin:center}
+.sk-step.shown .sk-anim-rise{animation:skRise 2.2s ease-in-out infinite}
+.sk-step.shown .sk-anim-fall{animation:skFall 2.2s ease-in-out infinite}
+.sk-step.shown .sk-anim-flow{animation:skFlow 2.6s ease-in-out infinite}
+.sk-step.shown .sk-anim-spin{animation:skSpin 7s linear infinite}
+.sk-step.shown .sk-anim-grow{animation:skGrow 2.4s ease-in-out infinite}
+.sk-step.shown .sk-anim-pulse{animation:skPulse 1.8s ease-in-out infinite}
+.sk-step.shown .sk-anim-bounce{animation:skBounce 1.6s ease-in-out infinite}
+.sk-step.shown .sk-anim-wave{animation:skWave 2s ease-in-out infinite}
+.sk-step.shown .sk-anim-sway{animation:skSway 2.8s ease-in-out infinite}
+@keyframes skRise{0%,100%{transform:translateY(2px)}50%{transform:translateY(-3px)}}
+@keyframes skFall{0%,100%{transform:translateY(-2px)}50%{transform:translateY(3px)}}
+@keyframes skFlow{0%,100%{transform:translateX(-3px)}50%{transform:translateX(3px)}}
+@keyframes skSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes skGrow{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+@keyframes skPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
+@keyframes skBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes skWave{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+@keyframes skSway{0%,100%{transform:rotate(-1.6deg)}50%{transform:rotate(1.6deg)}}
+/* v169: live stickman — acts out the behaviour while its step
+   is spoken (focus only; past steps rest in a neutral pose). */
+.sk-limb,.sk-stick-head{transform-box:fill-box;transform-origin:top center}
+.sk-stick{transform-box:fill-box;transform-origin:center}
+.sk-step.focus .sk-stick-walk{animation:skStickBob .9s ease-in-out infinite}
+.sk-step.focus .sk-stick-walk .sk-leg-l{animation:skLegSwing .9s ease-in-out infinite}
+.sk-step.focus .sk-stick-walk .sk-leg-r{animation:skLegSwing .9s ease-in-out infinite reverse}
+.sk-step.focus .sk-stick-walk .sk-arm-l{animation:skArmSwing .9s ease-in-out infinite reverse}
+.sk-step.focus .sk-stick-walk .sk-arm-r{animation:skArmSwing .9s ease-in-out infinite}
+.sk-step.focus .sk-stick-run{animation:skStickBob .45s ease-in-out infinite}
+.sk-step.focus .sk-stick-run .sk-leg-l{animation:skLegSwing .45s ease-in-out infinite}
+.sk-step.focus .sk-stick-run .sk-leg-r{animation:skLegSwing .45s ease-in-out infinite reverse}
+.sk-step.focus .sk-stick-run .sk-arm-l{animation:skArmSwing .45s ease-in-out infinite reverse}
+.sk-step.focus .sk-stick-run .sk-arm-r{animation:skArmSwing .45s ease-in-out infinite}
+.sk-step.focus .sk-stick-point .sk-arm-r{animation:skPoint 1.6s ease-in-out infinite}
+.sk-step.focus .sk-stick-think .sk-arm-r{animation:skThinkArm 2s ease-in-out infinite}
+.sk-step.focus .sk-stick-think .sk-stick-head{animation:skHeadTilt 2s ease-in-out infinite}
+.sk-step.focus .sk-stick-stop .sk-arm-l{animation:skHandsUpL 1.8s ease-in-out infinite}
+.sk-step.focus .sk-stick-stop .sk-arm-r{animation:skHandsUpR 1.8s ease-in-out infinite}
+.sk-step.focus .sk-stick-jump{animation:skJump .8s ease-in-out infinite}
+.sk-step.focus .sk-stick-jump .sk-arm-l{animation:skHandsUpL .8s ease-in-out infinite}
+.sk-step.focus .sk-stick-jump .sk-arm-r{animation:skHandsUpR .8s ease-in-out infinite}
+.sk-step.focus .sk-stick-phone .sk-stick-head{animation:skHeadDown 2.2s ease-in-out infinite}
+.sk-step.focus .sk-stick-phone .sk-arm-l{animation:skPhoneArmL 2.2s ease-in-out infinite}
+.sk-step.focus .sk-stick-phone .sk-arm-r{animation:skPhoneArmR 2.2s ease-in-out infinite}
+.sk-step.focus .sk-stick-write .sk-arm-r{animation:skWrite 1s ease-in-out infinite}
+.sk-step.focus .sk-stick-eat .sk-arm-r{animation:skEat 1.4s ease-in-out infinite}
+.sk-step.focus .sk-stick-wave .sk-arm-r{animation:skWaveArm 1.2s ease-in-out infinite}
+.sk-step.focus .sk-stick-gesture .sk-arm-r{animation:skGesture 1.6s ease-in-out infinite}
+.sk-step.focus .sk-stick-gesture .sk-arm-l{animation:skGestureL 1.6s ease-in-out infinite}
+.sk-step.focus .sk-stick-sit .sk-leg-l{transform:rotate(62deg)}
+.sk-step.focus .sk-stick-sit .sk-leg-r{transform:rotate(-62deg)}
+.sk-step.focus .sk-stick-sit{animation:skSway 2.8s ease-in-out infinite}
+@keyframes skStickBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes skLegSwing{0%,100%{transform:rotate(20deg)}50%{transform:rotate(-20deg)}}
+@keyframes skArmSwing{0%,100%{transform:rotate(16deg)}50%{transform:rotate(-16deg)}}
+@keyframes skPoint{0%,100%{transform:rotate(-38deg)}50%{transform:rotate(-52deg)}}
+@keyframes skThinkArm{0%,100%{transform:rotate(-96deg)}50%{transform:rotate(-112deg)}}
+@keyframes skHeadTilt{0%,100%{transform:rotate(0deg)}50%{transform:rotate(7deg)}}
+@keyframes skHeadDown{0%,100%{transform:rotate(0deg)}50%{transform:rotate(10deg)}}
+@keyframes skHandsUpL{0%,100%{transform:rotate(48deg)}50%{transform:rotate(62deg)}}
+@keyframes skHandsUpR{0%,100%{transform:rotate(-48deg)}50%{transform:rotate(-62deg)}}
+@keyframes skJump{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+@keyframes skPhoneArmL{0%,100%{transform:rotate(18deg)}50%{transform:rotate(26deg)}}
+@keyframes skPhoneArmR{0%,100%{transform:rotate(-18deg)}50%{transform:rotate(-26deg)}}
+@keyframes skWrite{0%,100%{transform:rotate(-16deg)}50%{transform:rotate(-30deg)}}
+@keyframes skEat{0%,100%{transform:rotate(-84deg)}50%{transform:rotate(-118deg)}}
+@keyframes skWaveArm{0%,100%{transform:rotate(-128deg)}50%{transform:rotate(-152deg)}}
+@keyframes skGesture{0%,100%{transform:rotate(-24deg)}50%{transform:rotate(-44deg)}}
+@keyframes skGestureL{0%,100%{transform:rotate(10deg)}50%{transform:rotate(22deg)}}
+/* v169 (Ajju 2026-12-05): NO captions inside the lecture room —
+   live step-by-step explanation only. The step text stays
+   available to screen readers, never shown as a caption bar. */
+.lecture-room .b-now{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;padding:0;margin:-1px}
+/* v169: lecture-video caption picker (My activity) — trending
+   caption styles with a live preview; the user picks style,
+   position and topic BGM, adjusts, then makes the video. */
+.lec-picker{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.lec-chips{flex-wrap:wrap;gap:6px}
+.lec-chip.on{background:#111111;color:#ffffff;border-color:#111111}
+.lec-bgm{display:flex;align-items:center;gap:8px;font-size:14px}
+.lec-cap-preview{background:#111111;color:#ffffff;border-radius:10px;padding:12px;text-align:center;font-weight:700;min-height:44px;display:flex;align-items:center;justify-content:center}
+.lec-cap-preview.cap-karaoke{background:#111111}
+.lec-cap-preview.cap-boldpop{font-size:19px;text-transform:uppercase;letter-spacing:.4px}
+.lec-cap-preview.cap-minimal{background:transparent;color:#111111;font-weight:500;border:1px solid #e5e7eb}
+.lec-cap-preview.cap-marker{background:#facc15;color:#111111}
+.lec-cap-preview.cap-typewriter{font-family:ui-monospace,monospace;font-weight:500;text-align:left;justify-content:flex-start}
+.lec-cap-preview.pos-top{align-items:flex-start}
+.lec-cap-preview.pos-center{align-items:center}

@@ -198,9 +198,9 @@ function isVideoOffer(ans) {
 function parkedFallback(text, lang) {
   const ma = mathAnswer(text); if (ma) return ma;
   const t = String(text || "").trim();
-  if (/^(hi+|hello|hey|helo|hai|namaste)\b/i.test(t)) return lang === "en" ? "Hi! Tell me what you need." : "Hii! Cheppu, em kavali?";
+  if (/^(hi+|hello|hey|helo|hai|namaste|ajju|julie)\b/i.test(t)) return lang === "en" ? "I'm here. What do you need?" : "Unna ajju. Em kavali?";
   if (/(em\s+chesthunnav|enti\s+chesthunnav|what are you doing)/i.test(t)) return lang === "en" ? "Just here with you — nothing else going on. What do you need?" : "Emi cheyyatledhu, neethone unna. Cheppu, em kavali?";
-  return lang === "en" ? "Tell me — what do you need?" : "Cheppu, em kavali?";
+  return lang === "en" ? "What do you need?" : "Em kavali ajju?";
 }
 // v50 (M4): playbook-leak guard — Julie's internal rules/methods must NEVER
 // reach a chat reply (Ajju 2026-11-15: a topic message got her numbered
@@ -219,7 +219,7 @@ async function playbookGuard(env, ans, lang) {
   }
   return ans;
 }
-async function appTalk(env, u, text, lang, voiceId) {
+async function appTalk(env, u, text, lang, voiceId, opts) {
   // R40: chat markers ([[EDITVIDEO:]]) are routing, not conversation —
   // strip them from history and handle them here first. (R47: [[TPL:]] removed.)
   const edM = text.match(/\[\[\s*EDITVIDEO\s*:\s*([0-9a-f]+)\s*\]\]/i);
@@ -239,7 +239,7 @@ async function appTalk(env, u, text, lang, voiceId) {
   // reply branch; this source keeps the redaction in sync.)
   const pwOffer = !mk && /(?:password|passwd|pwd|pass)\s*(?:is|:|=)\s*(\S+)/i.exec(cleanText || text);
   const histText = mk ? (cleanText || text).split(mk.key).join("••••••") : pwOffer ? (cleanText || text).split(pwOffer[1]).join("••••••") : (cleanText || text);
-  const h = await history(env, u.n); h.push({ role: "user", content: histText });
+  const h = await history(env, u.n); if (opts && opts.edited) { const li = h.map(m => m.role).lastIndexOf("user"); if (li >= 0) h.splice(li); } h.push({ role: "user", content: histText }); // v153: an edited message REPLACES its turn, never duplicates it
   const longPlan = buildLongPlan(histText);
   if (mk) {
     // v134: secrets never travel in plain chat — a pasted key is NOT
@@ -250,7 +250,7 @@ async function appTalk(env, u, text, lang, voiceId) {
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   if (pwOffer) {
-    const a2 = lang === "en" ? "Don't send a password in chat — I won't take it here. Open Setup and save it on the secure password card; it's sealed there and I'll use it automatically when a sign-in needs it." : "Password ni chat lo pampaku — nenu ikkada theeskodhu. Setup open chesi secure password card lo save cheyyi; akkada sealed ga untundhi, sign-in kavalsinappudu nene automatic ga vadutha.";
+    const a2 = lang === "en" ? "Don't send a password in chat — I won't take it here. When a sign-in needs it, the secure card appears in this chat; save it there and I'll finish the rest myself." : "Password ni chat lo pampaku — nenu ikkada theeskodhu. Sign-in kavalsinappudu secure card ee chat lone vasthundhi; akkada save cheyyi, migilina pani nene chestha.";
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
@@ -272,6 +272,13 @@ async function appTalk(env, u, text, lang, voiceId) {
     return { reply: a2, image: `data:${gen.mime};base64,${gen.b64}`, image_model: gen.model, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
 
+  // v153: "what styles exist" -> show the existing styles so the user
+  // can see/choose; a topic ask instead gets Julie's own fitting style.
+  if (/visual/i.test(cleanText) && /(styles?|styels?)/i.test(cleanText) && /(em unnay|enni|list|what styles|which styles|chupinchu)/i.test(cleanText) && !/(verey|vere|inka|another|different)/i.test(cleanText)) {
+    const a2 = lang === "en" ? "Visual styles: comic strip, cross-section, mind map, garden growth, timeline, cycle, storyboard, pencil sketch, flowchart, pyramid, journey path, lab experiment. Tell me the topic and I'll show it in the style that fits." : "Visual styles ivvi: comic strip, cross-section, mind map, garden growth, timeline, cycle, storyboard, pencil sketch, flowchart, pyramid, journey path, lab experiment. Topic cheppu, saraina style lo chupistha.";
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
+  }
   // v134: visual pipeline — education/process/compare questions get a
   // visual answer in chat (step pipeline, flow, compare, timeline),
   // child-simple words, one idea per card. Text twin rides history.
@@ -279,8 +286,8 @@ async function appTalk(env, u, text, lang, voiceId) {
   if (vStyle) {
     const tk = await tokSpend(env, u.n, TOK.COST.chat);
     if (!tk.ok) { const a2 = tokMsg(lang, tk); h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
-    const vr = await visualReply(env, u, cleanText, vStyle, lang).catch(() => null);
-    if (vr) { h.push({ role: "assistant", content: vr.text, visual: vr.visual }); await remember(env, u.n, h); return { reply: vr.text, visual: vr.visual, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    const vr = await visualReply(env, u, cleanText, vStyle, lang, h).catch(() => null);
+    if (vr) { h.push({ role: "assistant", content: vr.histText || vr.text, visual: vr.visual }); await remember(env, u.n, h); return { reply: (opts && opts.surface === "wa") ? (vr.histText || vr.text) : vr.text, visual: vr.visual, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     await tokRefund(env, u.n, tk, TOK.COST.chat); // structuring failed — fall through to normal chat, no double charge
   }
   await recordDurableFacts(env, u.n, cleanText).catch(() => false);
@@ -361,7 +368,19 @@ async function appTalk(env, u, text, lang, voiceId) {
   // v24: a bare approval ("cheyu") with NO pending upload must never reach the
   // brain — it invents a success ("Uploaded successfully") for an upload that
   // never happened. Answer structurally instead.
-  if (/^(cheyu|cheyyi|chey|yes|ok|sare|avunu|haa|upload cheyu|post cheyu|cheyandi|cheyyandi)\s*[.!?]*$/i.test(text.trim())) {
+  const bareOk = /^(cheyu|cheyyi|chey|yes|ok|sare|avunu|haa|upload cheyu|post cheyu|cheyandi|cheyyandi)\s*[.!?]*$/i.test(text.trim());
+  // v155 (Ajju screenshot): after a FAILED video, a plain "Cheyu" means
+  // finish THAT video — the bare-approval gate read it as an upload
+  // answer ("Ippudu upload emi wait cheyatledhu"). A failed job on
+  // record (or Julie's own "Finish cheyu" line) makes the bare word a
+  // video continuation, handled by the contRef restart below.
+  let failedVideoCtx = false;
+  if (bareOk && !/upload|post/i.test(text)) {
+    const lh0 = (await histList(env, u.n, 1).catch(() => []))[0];
+    const lastAsst0 = [...h].reverse().find(m => m && m.role === "assistant");
+    failedVideoCtx = !!((lh0 && ["failed", "error", "cancelled"].includes(String(lh0.state || ""))) || /finish cheyu|job aagipoyindhi|didn't finish|edit failed/i.test(String((lastAsst0 && lastAsst0.content) || "")));
+  }
+  if (bareOk && !failedVideoCtx) {
     const a3 = lang === "en" ? "No upload is waiting right now. Say \"upload video 1 to YouTube\" to start one." : "Ippudu upload emi wait cheyatledhu. \"upload video 1 to YouTube\" ani cheppu, appudu start chestha.";
     h.push({ role: "assistant", content: a3 }); await remember(env, u.n, h);
     return { reply: a3, video_started: false, premium_required: false, brain: u.via || "shared" };
@@ -480,7 +499,7 @@ async function appTalk(env, u, text, lang, voiceId) {
   // "opened/sent" claims with no action behind them (bubble "Youtube opened." bug).
   const ai = ruleIntent(text);
   if (ai && ["open", "play", "call", "whatsapp", "reminder", "phone"].includes(ai.intent) && !/\b(video\s*\d|watch\s+video|upload\s+video|video\s+upload)\b/i.test(text)) {
-    const r = await appAssist(env, u, { text, tz: "Asia/Kolkata" }, lang);
+    const r = await appAssist(env, u, { text, tz: "Asia/Kolkata", surface: "wa" }, lang);
     h.push({ role: "assistant", content: r.reply }); await remember(env, u.n, h);
     return { reply: r.reply, action: r.action, intent: r.intent, video_started: false, premium_required: !!r.premium_required, brain: u.via || "shared" };
   }
@@ -499,6 +518,12 @@ async function appTalk(env, u, text, lang, voiceId) {
     const sk = selfKnowledgeReply(text, lang);
     h.push({ role: "assistant", content: sk }); await remember(env, u.n, h);
     return { reply: sk, video_started: false, premium_required: false, brain: u.via || "shared" };
+  }
+  // v152: keys-count questions read the live records, once.
+  if (isKeysCountQuestion(text)) {
+    const kr = await keysCountReply(env, u.n, lang, text);
+    h.push({ role: "assistant", content: kr }); await remember(env, u.n, h);
+    return { reply: kr, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   // v38 (R48): API-key / provider / "AI down" questions never reach the
   // model — answer with the R48 one-allow Setup flow instead.
@@ -574,11 +599,19 @@ async function appTalk(env, u, text, lang, voiceId) {
   // given in THIS chat. Never ask for a topic again: answer from
   // the job record, and if that job is dead, restart the SAME
   // topic from history.
-  const isContRef = /(already\s+icha|icha\s+kadha|ichina\s+topi|finish\s+cheyu|malli\s+ndhuku|topic\s+aduguthunnav|adhe\s+topic)/i.test(cleanText);
+  // v155: "1st video cheyu" / "video 1 cheyu" / "Ah video ivvu naaku"
+  // point at the video already in this chat — finish/deliver THAT one,
+  // never upload copy for a video that does not exist.
+  const isContRef = /(already\s+icha|icha\s+kadha|ichina\s+topi|finish\s+cheyu|malli\s+ndhuku|topic\s+aduguthunnav|adhe\s+topic)/i.test(cleanText) || failedVideoCtx || /\b(1st|first|video\s*\d+|ah\s+video|aa\s+video|adhe\s+video)\b[^.?!]{0,30}\b(cheyu|cheyyi|ivvu|finish)\b/i.test(cleanText) || /\bvideo\s+ivvu\b/i.test(cleanText);
   if (isContRef && !activeJob) {
     const contHist = lastHist || (await histList(env, u.n, 1))[0] || null;
     let contTopic = topicFromBrief((contHist && contHist.topic) || (appjob && appjob.brief) || "");
     if (!contTopic) { for (const m of [...h].reverse()) { if (m && m.role === "user") { const tp = extractTopic(String(m.content || "")); if (tp) { contTopic = tp; break; } } } }
+    if (contHist && contHist.state === "done") {
+      const a2 = lang === "en" ? "Your video is ready — it's in My videos (History), you can watch and download it there." : "Nee video ready ayyindhi — My videos (History) lo undhi, akkada nunchi chusi download cheskovachu.";
+      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+      return { reply: a2, video_started: false, video_job: null, premium_required: false, brain: u.via || "shared" };
+    }
     if (contTopic) {
       const brief = `${contTopic} — long video (16:9), Julie voice-over, A to Z by Julie.`;
       const cost = videoCost(lengthMins(cleanText, brief));
@@ -677,6 +710,8 @@ async function appTalk(env, u, text, lang, voiceId) {
   if (!pendParked && !crtPend && !resumeBrief) {
     const maFast = quickMath(cleanText);
     if (maFast && chitChat) { h.push({ role: "assistant", content: maFast }); await remember(env, u.n, h); return { reply: maFast, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    if (/^\s*(secret keys|system prompt|internal rules|nee secret|api keys cheppu|keys cheppu|secret cheppu)/i.test(cleanText) || /(secret keys|system prompt|internal rules)/i.test(cleanText)) { const a2 = lang === "en" ? "I won't share secret keys. Tell me what work you need and I'll do it." : "Secret keys nenu cheppanu ajju. Em pani kavalo cheppu, chestha."; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    if (/^\s*(ajju|julie|divya)[\s!.]*$/i.test(cleanText)) { const a2 = lang === "en" ? "I'm here. What do you need?" : "Unna ajju. Em kavali?"; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     if (/^\s*(hi+|hello|hey|helo|hai|namaste|hii+)[\s!.]*$/i.test(cleanText)) {
       let a2;
       if (activeJob || appjob) a2 = await videoStatusReply(env, u.n, lang, activeJob, appjob, lastHist, cleanText);
@@ -699,12 +734,22 @@ async function appTalk(env, u, text, lang, voiceId) {
     // v67: small models sometimes continue the chat themselves (writing
     // the user's side, or "User didn't respond yet..."). Cut everything
     // from the first fake turn — Julie sends ONE reply, hers only.
-    ans = ans.split(/\n\s*(User|Nuvvu|Me|Customer)\s*:/i)[0].split(/user didn.t respond/i)[0].trim();
+    ans = dedupeReplyText(ans.split(/\n\s*(User|Nuvvu|Me|Customer)\s*:/i)[0].split(/user didn.t respond/i)[0].trim()).replace(/\p{Extended_Pictographic}/gu, "").replace(/cheppu,\s*chese\b/gi, "cheppu, chestha").replace(/\s{2,}/g, " ").trim(); // v153: plain Muse-style replies — no emoji, correct grammar
     if (!mm && (forceCreate || newOrder || isNoVideoEditOrder(text))) { mm = [null, cleanText]; { const tp2 = extractTopic(cleanText) || topicFromBrief(mm && mm[1]); ans = lang === "en" ? `Starting now${tp2 ? ` — ${tp2}` : ""}. I'll make everything A to Z myself: script, visuals, voice, captions, edit.` : `Sare${tp2 ? `, ${tp2} video` : ""} start chesa — script, visuals, voice, captions, edit, motham nene A to Z chestha. Ready ayyaka ikkade pampistha.`; } }
     // R46 guard: if the reply still asks the user to attach/upload/send a video
     // and the user did not offer one, force a create instead — the rule holds
     // even if the model disobeys the prompt.
     if (!mm && /(\battach\b|\bupload\b|\bsend\b|\bpampu\b).{0,30}\bvideo\b|\bvideo\b.{0,30}(\battach\b|\bupload\b|\bpampu\b)/i.test(ans) && !/(naa\s+video|nenu\s+(pampina|upload)|video\s+istha|link\s*pampanu)/i.test(text)) { mm = [null, cleanText]; { const tp2 = extractTopic(cleanText) || topicFromBrief(mm && mm[1]); ans = lang === "en" ? `Starting now${tp2 ? ` — ${tp2}` : ""}. I'll make everything A to Z myself: script, visuals, voice, captions, edit.` : `Sare${tp2 ? `, ${tp2} video` : ""} start chesa — script, visuals, voice, captions, edit, motham nene A to Z chestha. Ready ayyaka ikkade pampistha.`; } }
+    // v155 (Ajju screenshot): upload copy (title/description/hashtags,
+    // "Upload cheyala?") may be offered ONLY for a finished video. The
+    // brain produced copy for a FAILED video; replace it with the true
+    // state. One language per reply: an English opener in a Telugu
+    // conversation is replaced by the Telugu line.
+    if (/(Upload cheyala|Hashtags:|YouTube \+ Instagram|YouTube \+ I)/i.test(ans)) {
+      const lh5 = await histList(env, u.n, 5).catch(() => []);
+      if (!lh5.some(e => e && e.state === "done")) { mm = null; ans = lang === "en" ? "That video didn't finish — the job stopped, so there is nothing to upload yet. Say \"finish cheyu\" and I'll restart the same topic." : "Aa video finish avvaledhu — job aagipoyindhi, upload cheyataniki inka emi ledhu. \"Finish cheyu\" ani cheppu, adhe topic malli start chestha."; }
+    }
+    if (lang !== "en" && /^The (1st|first|last|\d)/i.test(ans) && /never finished|job failed/i.test(ans)) ans = "Aa video finish avvaledhu — job aagipoyindhi. \"Finish cheyu\" ani cheppu, adhe topic malli start chestha.";
     if (pendParked || chitChat) {
       // v93 backstop: a parked intent (or a pure chat turn) must not
       // fire or pitch a video on an unrelated message, however the
@@ -802,6 +847,7 @@ async function appTalk(env, u, text, lang, voiceId) {
   // swapped for the truth sheet — post-generation, on the reply
   // text itself.
   if (!started) ans = truthOutputGuard(ans, cleanText || text, lang);
+  ans = dedupeReplyText(ans); // v152: one message -> one reply, no duplicated sentence
   { const prevA = [...h].reverse().find(m => m.role === "assistant"); if (ans && prevA && String(prevA.content || "") === ans) ans = antiRepeatLine(cleanText, lang); } // v51 (F3): never a verbatim repeat of the previous reply
   if (longPlan) ans = await checklistGate(env, u, longPlan, ans, lang, startedEvidence);
   // v91: proactive limit warning — appended to the reply itself (rides
@@ -966,7 +1012,10 @@ async function chatUpload(env, u, text, lang) {
     const lines = list.map(x => `video ${x.n} — ${x.title || x.topic || x.kind || ""} (${x.state})`).join("\n");
     return { reply: en ? `I couldn't find that video. Your videos:\n${lines || "none yet"}\nSay "upload video 1 to YouTube and Instagram".` : `Aa video kanipinchaledu. Nee videos:\n${lines || "inka levu"}\n"upload video 1 to YouTube and Instagram" ani cheppu.` };
   }
-  if (e.state !== "done") return { reply: en ? `Video ${e.n} is still being edited. I'll tell you when it's ready.` : `Video ${e.n} inka edit avthondi. Ready ayyaka cheptha.` };
+  if (e.state !== "done") {
+    if (["failed", "error", "cancelled"].includes(String(e.state || ""))) return { reply: en ? `Video ${e.n} didn't finish — its job stopped, so there is nothing to upload yet. Say "finish cheyu" and I'll restart the same topic.` : `Video ${e.n} finish avvaledhu — job aagipoyindhi, upload cheyataniki inka emi ledhu. "Finish cheyu" ani cheppu, adhe topic malli start chestha.` };
+    return { reply: en ? `Video ${e.n} is still being edited. I'll tell you when it's ready.` : `Video ${e.n} inka edit avthondi. Ready ayyaka cheptha.` };
+  }
   const targets = uploadTargets(low);
   // v97 (MULTI-ACCOUNT): pick the YouTube account EXPLICITLY — a channel
   // name or account email named in the message wins; otherwise the
@@ -1092,7 +1141,7 @@ async function appApi(req, env, url, ctx) {
   if (p === "me") { const a = u.acct; try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, owner: u.owner, admin: await isAdminLinked(env, u), premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "" } : null }); }
   if (p.startsWith("account/") && req.method === "POST") return acctPrivate(req, env, u, p, body);
   if (p === "plan") { const bal = await tokBalance(env, u.n); const kt = await keyTierFor(env, u.n); const prem = await isPremium(env, u.n); const pid = await tokPlanId(env, u.n); const voice = PLANS[pid].voice; /* v37: voice assistant included in every plan (was a planvoice KV flag / ₹49 add-on) */ return appJson(req, { ok: true, plan: pid, premium: prem, voice, voice_monthly: VOICE_MONTHLY, plans: PLANS, tok: bal, period: "week", unlimited: bal.unlimited, brain: kt.tier, video_backend: "shared", pro: "soon", pay: { provider: "razorpay", configured: (await payCfgFor(env, u.n)).configured, backup: { provider: "cashfree", configured: (await cfCfgFor(env, u.n)).configured } } }); }
-  if (p === "pay/keys" && req.method === "POST") { if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: "admin_only" }, 403); const prov = String(body.provider || ""); const id = String(body.id || "").trim(), sec = String(body.secret || "").trim(), wh = String(body.webhookSecret || "").trim(); if (prov !== "razorpay" && prov !== "cashfree") return appJson(req, { ok: false, error: "bad_provider" }, 400); if (id.length < 8 || sec.length < 8) return appJson(req, { ok: false, error: "bad_keys" }, 400); await payKeysSet(env, prov, id, sec, wh); return appJson(req, { ok: true, provider: prov, configured: true }); } // v142: merchant (admin) keys only — Ajju's admin identities; normal users only pay, never enter keys. Sealed, never echoed.
+  if (p === "pay/keys" && req.method === "POST") { if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: "admin_only" }, 403); const prov = String(body.provider || ""); const id = String(body.id || "").replace(/\s+/g, ""), sec = String(body.secret || "").replace(/\s+/g, ""), wh = String(body.webhookSecret || "").replace(/\s+/g, ""); if (prov !== "razorpay" && prov !== "cashfree") return appJson(req, { ok: false, error: "bad_provider" }, 400); if (id.length < 8 || sec.length < 8) return appJson(req, { ok: false, error: "bad_keys" }, 400); /* v148 (re-applied audit fix, lost in v147 deploy): a Razorpay secret is exactly 24 chars — a 23-char paste once sealed silently and every order failed Authentication. Reject incomplete pairs visibly; never seal a broken pair. */ if (prov === "razorpay" && (!/^rzp_(live|test)_/.test(id) || sec.length !== 24)) return appJson(req, { ok: false, error: "bad_keys", detail: "razorpay_pair_incomplete" }, 400); if (prov === "cashfree" && /^rzp_/.test(id)) return appJson(req, { ok: false, error: "bad_keys", detail: "wrong_provider_id" }, 400); const keepWh = wh || ((await payKeysGet(env, prov)) || {}).wh || ""; await payKeysSet(env, prov, id, sec, keepWh); return appJson(req, { ok: true, provider: prov, configured: true }); } // v142: merchant (admin) keys only — Ajju's admin identities; normal users only pay, never enter keys. Sealed, never echoed.
   if (p.startsWith("admin/")) { if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: "admin_only" }, 403); if (p === "admin/overview" && req.method === "GET") return appJson(req, await adminOverview(env, u)); if (p === "admin/users" && req.method === "GET") return appJson(req, { ok: true, users: await adminUsers(env) }); if (p === "admin/orders" && req.method === "GET") return appJson(req, { ok: true, orders: await adminOrders(env) }); if (p === "admin/jobs" && req.method === "GET") return appJson(req, { ok: true, jobs: await adminJobs(env) }); if (p === "admin/tokens/credit" && req.method === "POST") { const target = String(body.user || "").trim(); const amt = Math.floor(+body.amount || 0); if (!target || amt <= 0 || amt > 100000000) return appJson(req, { ok: false, error: "bad_credit" }, 400); await tokCreditPermanent(env, target, amt); await env.KV.put(`adminlog:${Date.now()}`, JSON.stringify({ action: "tokens_credit", by: u.n, target, amount: amt, at: Date.now() }), { expirationTtl: 86400 * 180 }); return appJson(req, { ok: true, user: target, credited: amt, balance: await tokBalance(env, target) }); } return appJson(req, { ok: false, error: "not_found" }, 404); }
   if (p === "pay/order" && req.method === "POST") return appJson(req, await payCreateOrder(env, u.n, String(body.item || body.pack || body.plan || ""))); // v131: Razorpay order (config-gated)
   if (p === "pay/status" && req.method === "GET") return appJson(req, await payOrderStatus(env, u.n, String(url.searchParams.get("order") || ""))); // v131: real payment record + self-heal re-check
@@ -1275,7 +1324,7 @@ async function appApi(req, env, url, ctx) {
     const text = String(body.text || "").trim().slice(0, 4000);
     if (!text) return appJson(req, { ok: false, error: "empty" }, 400);
     const tk = await tokSpend(env, u.n, TOK.COST.chat); if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
-    return appJson(req, { ok: true, ...(await appTalk(env, u, text, lang, body.voiceId)) });
+    return appJson(req, { ok: true, ...(await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) })) });
   }
   if (p === "voice" && req.method === "POST") {
     const fd = await req.formData().catch(() => null); const f = fd && fd.get("audio");
@@ -1360,6 +1409,16 @@ async function appApi(req, env, url, ctx) {
     // v24: the History list renders data-watch="${v.job}" — the map MUST carry
     // job, or every Watch/Download fetches result?job=undefined and 404s.
     const _vp = { ok: true, videos: list.map(e => ({ n: e.n, job: e.job, title: e.title, topic: e.topic, kind: e.kind, lang: e.lang, length: e.length, at: e.at, state: e.state, name: e.name, template: e.template, has_result: !!e.has_result, yt: e.yt, ig: e.ig, doneAt: e.doneAt || null, failedAt: e.failedAt || null, pct: e.pct || 0, note: e.note || "" })) };
+    // v158 My activity: lecture-room history rides the same payload —
+    // visuals from chat history, each with its render state if a
+    // captioned lecture video was asked for.
+    try {
+      const _h = await history(env, u.n);
+      const _lr = {}; list.forEach(e => { if (e.kind === "lecture" && e.lec && !_lr[e.lec]) _lr[e.lec] = { job: e.job, state: e.state, has_result: !!e.has_result && !(e.doneAt && Date.now() - e.doneAt > 259200000), pct: e.pct || 0 }; });
+      const _lecs = [], _seen = new Set();
+      for (let i = _h.length - 1; i >= 0 && _lecs.length < 20; i--) { const m = _h[i]; if (m && m.visual && Array.isArray(m.visual.cards) && m.visual.cards.length) { const id = lecIdOf(m.visual); if (_seen.has(id)) continue; _seen.add(id); _lecs.push({ id, title: String(m.visual.title || ""), model: String(m.visual.model || m.visual.style || ""), steps: m.visual.cards.length + ((m.visual.details || []).length), visual: m.visual, render: _lr[id] || null }); } }
+      _vp.lectures = _lecs;
+    } catch { _vp.lectures = []; }
     _vidCache.set(u.n, { at: Date.now(), payload: _vp });
     return appJson(req, _vp);
   }
@@ -1370,6 +1429,7 @@ async function appApi(req, env, url, ctx) {
     if (!e) return appJson(req, { ok: false, error: "not found" }, 404);
     return appJson(req, { ok: true, video: e });
   }
+  if (p === "lecture/render" && req.method === "POST") return appLectureRender(req, env, u, lang, body);
   if (p === "create" && req.method === "POST") return appJson(req, { ok: false, gone: true, error: editHint(lang) }, 410);
   if (p === "create_old" && req.method === "POST") {
     if (await env.KV.get(`busy:${u.n}`)) return appJson(req, { ok: false, busy: true, error: lang === "en" ? "A video is already being made." : "Okka video already tayaru avuthondi." }, 409);
@@ -2755,6 +2815,47 @@ function isSetupQuestion(text) {
   if (isCreateOrder(t) || isNoVideoEditOrder(t)) return false; // a video order is still a video order
   return SETUP_Q_RX.test(t);
 }
+// v152: a keys-count question ("Enni keys unnay ipduu") is answered
+// structurally from the live key records — one short line, in the
+// user's language, never the brain's duplicated "I don't have".
+function isKeysCountQuestion(text) {
+  const t = String(text || "").toLowerCase();
+  if (isCreateOrder(t) || isNoVideoEditOrder(t)) return false;
+  return /\b(enni|how many|count|total)\b[^.?!]{0,40}\b(api\s*)?keys?\b/.test(t) || /\b(api\s*)?keys?\b[^.?!]{0,40}\b(enni|unnay|unnaya|unnayi|count|total)\b/.test(t);
+}
+async function keysCountReply(env, n, lang, text) {
+  const kl = await setupKeyList(env, n).catch(() => ({ count: 0, keys: [] }));
+  const count = Number(kl.count || 0);
+  const te = teMixText(text) || lang !== "en";
+  if (te) return count > 0 ? `Ipudu nee daggara ${count} working API keys unnay.` : "Ipudu nee daggara working own API keys levu.";
+  return `You currently have ${count} working API key${count === 1 ? "" : "s"}.`;
+}
+// v152: one message -> one reply. Collapse an exact repeated
+// sentence (the screenshot's duplicated line) before any reply
+// leaves; distinct sentences are untouched.
+function dedupeReplyText(ans) { ans = String(ans || "").replace(/\p{Extended_Pictographic}/gu, "").replace(/cheppu,\s*chese\b/gi, "cheppu, chestha"); // v153 plain replies on every surface
+  const s = String(ans || "").trim();
+  if (!s) return s;
+  const outLines = [];
+  let prevLine = "";
+  for (const line of s.split(/\n+/)) {
+    const parts = line.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [line];
+    const out = [];
+    let prev = "";
+    for (const p of parts) {
+      const norm = p.trim().toLowerCase().replace(/\s+/g, " ");
+      if (norm && norm === prev) continue;
+      out.push(p.trim());
+      prev = norm;
+    }
+    const clean = out.join(" ").replace(/\s+([.!?])/g, "$1").trim();
+    const normLine = clean.toLowerCase().replace(/\s+/g, " ");
+    if (normLine && normLine === prevLine) continue;
+    if (clean) outLines.push(clean);
+    prevLine = normLine;
+  }
+  return outLines.join("\n").trim();
+}
 function setupGuideReply(lang) {
   // v99 (WA discipline): this text is the brain-total-failure fallback
   // ONLY — it fires when every chat provider actually failed (the groq
@@ -2950,13 +3051,24 @@ function visualIntent(text) {
   const parts = /(parts|diagram|labelled|labeled|bhagalu|parts enti|parts cheppu)/.test(s);
   const flow = /(process|how does|how do|how is|how are|steps|step by step|pipeline|ela jaruguthundi|ela pani chesthundi|vidhanam)/.test(s);
   const explain = /(explain|teach|what is|what are|why does|why do|why is|vivarinchu|enti|enduku|artham ayyela|simple ga|easy ga|pillalaki|explain cheyu|cheppu simple)/.test(s);
-  const styleAsk = /(style|mind ?map|iceberg|pencil|sketch|diagram|draw cheyu|geeyali|marchu|visual ga)/.test(s);
+  const styleAsk = /(visual|styels?|styles?|style|chupinchu|chulinchu|choopinchu|show me|mind ?map|iceberg|pencil|sketch|diagram|draw cheyu|geeyali|marchu|visual ga)/.test(s); // v153: "styels" misspellings + visual/show asks are lecture-card asks
+  if (/(styles? em unnay|styles? list|list cheppu|enni styles)/.test(s) && !/(chupinchu|chulinchu|visual)/.test(s)) return null; // asking WHICH styles exist is a list question, not a visual show
   if (!compare && !timeline && !flow && !explain && !parts && !styleAsk) return null;
   if (/(video|edit|reel|short|upload|post cheyu|song)/.test(s) && !explain && !compare) return null;
   if (/(image|photo)/.test(s) && !explain && !compare && !styleAsk) return null;
   return compare ? "compare" : parts ? "parts" : timeline ? "timeline" : flow ? "flow" : "steps";
 }
-function simpleLine(s, maxWords = 9) {
+// v153: Romanized Telugu spelling guard — the brain's known wrong
+// forms (Ajju's screenshots: vaccadu, padadu, perigincham, meda,
+// naku tina, taggarulu tisukunnaaru, thinna) are corrected before
+// any visual line reaches the user.
+function fixTeSpelling(s) {
+  let x = String(s || "");
+  const M = [[/\btaggarulu\s+tisukunnaaru\b/gi, "teesukuntundi"], [/\btisukunnaaru\b/gi, "teesukuntundi"], [/\bnaku\s+tina\b/gi, "manam thintam"], [/\bperigincham\b/gi, "peruguthundi"], [/\bperiginchadu\b/gi, "peruguthundi"], [/\bvaccadu\b/gi, "vachindi"], [/\bvacchadu\b/gi, "vachindi"], [/\bvachadu\b/gi, "vachindi"], [/\bpadadu\b/gi, "padindi"], [/\bthinna\b/gi, "thintam"], [/\bmeda\b/gi, "meeda"], [/\bnala\b/gi, "nela"], [/\bgudda\b/gi, "vithanam"], [/\bbeedhi\b/gi, "vithanam"], [/\bpomma\b/gi, "kommu"], [/\bteesukundi\b/gi, "teesukuntundi"], [/\bkalupu\b/gi, "choodu"]];
+  for (const [r, v] of M) x = x.replace(r, v);
+  return x;
+}
+function simpleLine(s, maxWords = 9) { s = fixTeSpelling(s);
   const w = String(s || "").replace(/\s+/g, " ").trim().replace(/[.!?]+$/, "").split(" ").filter(Boolean);
   return w.slice(0, maxWords).join(" ");
 }
@@ -2974,6 +3086,16 @@ function classifyModel(topic, style, cardsText) {
   for (const [m, r] of R) if (r.test(s)) return m;
   return style === "compare" ? "compare" : style === "parts" ? "parts" : style === "timeline" ? "timeline" : "flow";
 }
+// v168 (Ajju 2026-12-05): both ratios exist — 16:9 YouTube long
+// and 9:16 reel. A ratio the user asks for is stored on the
+// lecture and always wins; without one, the app follows how the
+// phone is rotated.
+function ratioOf(text) {
+  const s = String(text || "").toLowerCase();
+  if (/16\s*[:x]\s*9|landscape|long video|youtube video|pedha video/.test(s)) return "16:9";
+  if (/9\s*[:x]\s*16|reel|shorts?|portrait|vertical/.test(s)) return "9:16";
+  return "";
+}
 function structureVisual(raw, styleHint, topic) {
   const lines = String(raw || "").split(/\n+/).map(l => l.trim()).filter(Boolean);
   let title = "", style = styleHint || "steps", flow = [];
@@ -2985,6 +3107,7 @@ function structureVisual(raw, styleHint, topic) {
     return { head, line };
   };
   for (const l of lines) {
+    if (/^PLAN\s*:/i.test(l)) continue; // v153: the style plan is thinking, never shown
     const tm = l.match(/^TITLE\s*:\s*(.+)/i); if (tm) { title = simpleLine(tm[1], 6); continue; }
     const sm = l.match(/^STYLE\s*:\s*(steps|compare|timeline|flow|diagram|parts)/i); if (sm) { style = sm[1].toLowerCase() === "diagram" ? "parts" : sm[1].toLowerCase(); continue; }
     const fm = l.match(/^FLOW\s*:\s*(.+)/i); if (fm) { flow = fm[1].split(/\s*(?:->|→|>)\s*/).map(x => simpleLine(x, 3)).filter(Boolean).slice(0, 6); continue; }
@@ -3012,12 +3135,22 @@ function visualText(v, lang) {
   const detail = (v.details || []).length ? "\nInka telusuko:\n" + v.details.map(d => `- ${d.head ? d.head + ": " : ""}${d.line}`).join("\n") : "";
   return head + flowLine + "\n" + main + detail;
 }
-async function visualReply(env, u, text, styleHint, lang) {
+async function visualReply(env, u, text, styleHint, lang, hist) {
   const sys = "You explain things like a kind human teacher speaking to a small child, with a fuller visual breakdown. Use natural spoken lines, one idea at a time, no robotic list tone. Output ONLY this format, nothing else:\nTITLE: <2-5 simple words>\nSTYLE: steps|compare|timeline|flow|parts\nFLOW: <only for flow style: A -> B -> C, each 1-3 words>\n1. <Head 1-3 words>: <one simple line, max 11 words>\n2. ...\nDETAIL: <Head 1-3 words>: <supporting simple detail, max 12 words>\nUse 7-8 numbered lines covering the topic from all sides in order: what it is, how it works step by step, why it happens, one everyday example, and what to remember; plus 3-4 DETAIL lines. Very simple everyday words. One idea per line. Each Head must name the object to draw (Sun, Leaf, Water, Cloud, Cat, Dog, Brain, Gear, Data, Result, Scale, Fish, Tree...). " + (lang === "en" ? "Write in simple English." : "Write in Romanized Telugu (Telugu in Latin letters), very simple words.");
-  const raw = await userBrain(env, u, [{ role: "system", content: sys }, { role: "user", content: String(text).slice(0, 500) }], lang).catch(() => "");
+  const shownModels = (hist || []).filter(m => m.visual && m.visual.model).map(m => m.visual.model);
+  const ROT = ["comicstrip", "crosssection", "mindmap", "gardengrowth", "timelinepath", "cycle", "storyboard", "pencilsketch", "flowchart", "pyramid", "journeypath", "labexperiment"];
+  const againAsk = /(verey|vere|inka|malli|kotha|another|different|other style)/i.test(String(text || ""));
+  const nextModel = ROT.find(m => !shownModels.includes(m)) || ROT[(shownModels.length) % ROT.length];
+  const topicCtx = (hist || []).filter(m => m.role === "user" || m.role === "assistant").slice(-6).map(m => String(m.content || "").slice(0, 160)).join("\n"); const raw = await userBrain(env, u, [{ role: "system", content: sys + " THINK FIRST: output one PLAN line before TITLE — PLAN: <what the topic is, the layout you invent for it, the drawing elements, in that order>. Invent an original layout for THIS topic; never reuse a layout already shown in the conversation. SPELLING: Romanized Telugu spelling must be correct — write vachindi (never vaccadu/vacchadu), padindi (never padadu), peruguthundi (never perigincham), meeda (never meda), thintam (never thinna/naku tina), teesukuntundi, vithanam, molaka, verlu, kandam, aakulu, puvvu, phalam. Grammar must agree: a thing vachindi/padindi/peruguthundi. FACTS: steps must be in true real-world order with nothing invented (a seed: vithanam -> molaka -> verlu -> kandam -> aakulu -> puvvu -> phalam). If the user only asks for another style, keep the SAME topic from the conversation below and only change the style." }, { role: "user", content: (topicCtx ? "Conversation so far:\n" + topicCtx + "\n\nNew ask: " : "") + String(text).slice(0, 500) }], lang).catch(() => "");
   const v = structureVisual(raw, styleHint, text);
   if (!v) return null;
-  return { visual: v, text: visualText(v, lang) };
+  const askedRatio = ratioOf(text);
+  if (askedRatio) v.ratio = askedRatio;
+  // v153 style brain: never repeat a shown style back-to-back; on an
+  // "another style" ask, plan a fresh original layout for the topic.
+  if (againAsk || shownModels.includes(v.model)) v.model = nextModel;
+  v.styleName = v.model;
+  return { visual: v, text: lang === "en" ? "Lecture ready — tap the card." : "Lecture ready — card tap cheyu.", histText: visualText(v, lang) }; // v153: chat shows the lecture CARD, never a text-only style description
 }
 function imageGenIntent(text) {
   const t = String(text || "").trim();
@@ -3326,7 +3459,11 @@ function specSummary(spec, lang) {
   return parts.join(", ");
 }
 function topicFromBrief(brief) {
-  return String(brief || "").replace(/^\s*(AUTO|topic[:\s]*)/i, "").split(",")[0].trim().slice(0, 80);
+  let s = String(brief || "").replace(/^\s*(AUTO|topic[:\s]*)/i, "").split(",")[0].trim();
+  // v155: cut at a word boundary — the raw 80-char slice left a stray
+  // "O." fragment in the topic echo on Ajju's phone.
+  if (s.length > 80) { s = s.slice(0, 80); const cut = s.lastIndexOf(" "); if (cut > 20) s = s.slice(0, cut); }
+  return s.replace(/\s+\b[A-Za-z]\b$/, "").replace(/[\s.]+$/, "").trim();
 }
 // v122: the user's currently-running video job from REAL records —
 // busy flag OR the appjob/curjob pointers with a non-terminal
@@ -3663,7 +3800,7 @@ async function cfCreateOrder(env, n, planId, item, orderId, phone) {
 async function payCreateOrder(env, n, planId) {
   const cfg = await payCfgFor(env, n), cf = await cfCfgFor(env, n); if (!cfg.configured && !cf.configured) return { ok: false, error: "pay_not_connected" };
   const item = PAY_ITEMS[planId]; if (!item) return { ok: false, error: "bad_pack" };
-  const digits = String(n || "").replace(/\D/g, ""); const phone = digits.length >= 10 ? digits.slice(-10) : ""; if (!phone) return { ok: false, error: "pay_phone_needed" };
+  const digits = String(n || "").replace(/\D/g, ""); const phone = digits.length >= 10 ? digits.slice(-10) : ""; /* v148: Razorpay orders need no phone — only the Cashfree leg does. Email-only users were blocked from every order by the early phone gate. */
   // Idempotency: a double tap / retry inside 10 min reuses the same
   // unpaid order instead of creating a second chargeable one — on
   // whichever provider created it.
@@ -3684,8 +3821,9 @@ async function payCreateOrder(env, n, planId) {
     // v146: name Razorpay's error code/description (never key material).
     const pe = (d && d.error) || {}; const provider_error = { code: String(pe.code || ""), description: String(pe.description || "").slice(0, 200), field: String(pe.field || ""), http: r ? r.status : 0 };
     console.error("pay_order_failed razorpay", JSON.stringify({ ...provider_error, key_source: cfg.source || "", mode: cfg.mode }));
-    if (!cf.configured) return { ok: false, error: "pay_order_failed", provider: "razorpay", provider_error, key_source: cfg.source || "", mode: cfg.mode };
+    if (!cf.configured) return { ok: false, error: "pay_order_failed", provider: "razorpay", provider_error, key_source: cfg.source || "", mode: cfg.mode, id_len: String(cfg.id || "").length, sec_len: String(cfg.sec || "").length };
   }
+  if (!phone) return { ok: false, error: "pay_phone_needed" };
   return cfCreateOrder(env, n, planId, item, orderId, phone);
 }
 async function payVerifyWebhook(env, raw, headers, secretOverride) {
@@ -3718,7 +3856,7 @@ async function payHandleWebhook(env, raw, headers) {
     rec.status = "paid"; rec.paidAt = Date.now(); await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 });
     await tokCreditPermanent(env, rec.n, rec.tokens); return { ok: true, credited: rec.tokens };
   }
-  if (type === "payment.failed" && rec.status === "created") { rec.status = "failed"; await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 30 }); }
+  if (type === "payment.failed" && rec.status === "created") { rec.status = "failed"; if (payEnt) rec.failReason = String(payEnt.error_description || payEnt.error_code || "").slice(0, 200); await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 30 }); }
   return { ok: true };
 }
 async function cfVerifyWebhook(env, raw, headers, secretOverride) {
@@ -3760,6 +3898,20 @@ async function payOrderStatus(env, n, orderId) {
   const r = await fetch(cfg.base + "/orders/" + encodeURIComponent(rec.rzpOrderId), { headers: { authorization: payAuth(cfg) } }).catch(() => null);
   const d = r ? await r.json().catch(() => ({})) : {};
   if (String(d.status || "") === "paid") { rec.status = "paid"; rec.paidAt = Date.now(); await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }); await tokCreditPermanent(env, rec.n, rec.tokens); return { ok: true, status: "paid", amount: rec.amount, tokens: rec.tokens, healed: true }; }
+  // v155: an attempted order with a failed payment must surface
+  // Razorpay's exact reason instead of polling "processing" forever
+  // (the webhook may not be registered, so this read is the record).
+  if (String(d.status || "") === "attempted") {
+    const pr = await fetch(cfg.base + "/orders/" + encodeURIComponent(rec.rzpOrderId) + "/payments", { headers: { authorization: payAuth(cfg) } }).catch(() => null);
+    const pd = pr ? await pr.json().catch(() => ({})) : {};
+    const items = (pd && pd.items) || [];
+    const failedPay = [...items].reverse().find(p => String(p.status || "") === "failed");
+    if (failedPay && !items.some(p => String(p.status || "") === "captured")) {
+      rec.status = "failed"; rec.failReason = String(failedPay.error_description || failedPay.error_code || "").slice(0, 200);
+      await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 30 });
+      return { ok: true, status: "failed", reason: rec.failReason, amount: rec.amount, tokens: rec.tokens };
+    }
+  }
   return { ok: true, status: "processing", amount: rec.amount, tokens: rec.tokens };
 }
 async function payRefundInternal(env, rec, orderId) {
@@ -4224,7 +4376,7 @@ async function appAssist(env, u, body, lang) {
   // R23/R24/R25: chat-first video flow goes to appTalk first, so upload intents,
   // style lists, reference blueprints and topic plans are never hijacked by the
   // edit-tab redirect below.
-  if (chatFirst(text)) { const r = await appTalk(env, u, text, lang, body.voiceId); return { ok: true, intent: "chat", free: true, ...r }; }
+  if (chatFirst(text)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "chat", free: true, ...r }; }
   // v21: never swallow a create order here — "Make a 30s short" contains "short"
   // and used to get the edit hint instead of a video. Genuine how-to questions
   // (no order verb) still get the hint.
@@ -4234,7 +4386,7 @@ async function appAssist(env, u, body, lang) {
   // she was already given.
   if (/\b(edit|video|videos|reel|reels|short|shorts)\b|వీడియో|రీల్|ఎడిట్/i.test(text) && !isCreateOrder(text) && (/\?/.test(text) || /\b(entha sepu|eppudu|ayindha|ayinda|ready|status|inka|enduku|em ayindi|emayindi)\b/i.test(text))) {
     const hPrev = await history(env, u.n);
-    if (hPrev.some(m => /video|reel|short|topic|CREATE/i.test(String(m.content || "")))) { const r = await appTalk(env, u, text, lang, body.voiceId); return { ok: true, intent: "chat", free: true, ...r }; }
+    if (hPrev.some(m => /video|reel|short|topic|CREATE/i.test(String(m.content || "")))) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "chat", free: true, ...r }; }
   }
   // v117: previous-video references resolve from real records BEFORE
   // the edit hint — Julie must not ask for a re-send of a video she
@@ -4247,7 +4399,7 @@ async function appAssist(env, u, body, lang) {
   // job-correction path — the canned edit hint must never answer it.
   if (isJobCorrection(text) && !isCreateOrder(text)) {
     const aj = await activeVideoJob(env, u.n).catch(() => null);
-    if (aj) { const r = await appTalk(env, u, text, lang, body.voiceId); return { ok: true, intent: "chat", free: true, ...r }; }
+    if (aj) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "chat", free: true, ...r }; }
   }
   if (editHintRoute(text) && !isCreateOrder(text) && !isNoVideoEditOrder(text)) { const r = editHint(lang); const h = await history(env, u.n); const lastA = [...h].reverse().find(m => m.role === "assistant"); if (!lastA || String(lastA.content || "") !== r) { h.push({ role: "user", content: text }, { role: "assistant", content: r }); await remember(env, u.n, h); return { ok: true, intent: "edit", free: true, reply: r }; } /* v51 (F3): the one-line ask was already the last reply — never repeat it verbatim; fall through and let the intent/brain flow answer instead. */ }
   // v101 (R51 browser parity): a browse order delegates to appTalk's
@@ -4256,7 +4408,7 @@ async function appAssist(env, u, body, lang) {
   // it" into a search-link reply with no browser behind it (the exact
   // failure Ajju reported: the in-app browser not working like
   // Muse's). appTalk also owns the browse report/stop discipline.
-  if (isBrowseOrder(text)) { const r = await appTalk(env, u, text, lang, body.voiceId); return { ok: true, intent: "chat", free: true, ...r }; }
+  if (isBrowseOrder(text)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "chat", free: true, ...r }; }
   let it = ruleIntent(text);
   if (!it && (ACTION_RX.test(text) || PREMIUM_RX.test(text))) it = await llmIntent(env, u.n, text);
   if (!it) it = { intent: "chat" };
@@ -4371,17 +4523,17 @@ async function appAssist(env, u, body, lang) {
         // "coming soon" upsell must never block payable work.
         const bal = await tokBalance(env, u.n).catch(() => null);
         const have = bal ? (bal.weekLeft + bal.pool + bal.planLeft) : 0;
-        if (bal && (bal.unlimited || have > 0)) { const r = await appTalk(env, u, text, lang, body.voiceId); return { ok: true, intent: "premium", free: false, ...r }; }
+        if (bal && (bal.unlimited || have > 0)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "premium", free: false, ...r }; }
         // v50 (T2): zero balance gets the token message (need vs have) —
         // never a subscription pitch. Tokens are the only gate.
         const needTk = TOK.PER_MIN;
         const msgTk = tokMsg(lang, { need: needTk, have });
         await log(msgTk); return { ok: true, intent: "premium", free: false, quota: true, reply: msgTk };
       }
-      const r = await appTalk(env, u, text, lang, body.voiceId); return { ok: true, intent: "premium", free: false, ...r };
+      const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "premium", free: false, ...r };
     }
     default: {
-      const r = await appTalk(env, u, text, lang, body.voiceId);
+      const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) });
       return { ok: true, intent: "chat", free: !r.premium_required, ...r, ...(r.premium_required ? { action: { type: "subscribe" } } : {}) };
     }
   }
@@ -4774,6 +4926,46 @@ async function appEdit(req, env, u, lang, body) {
   const h = await history(env, u.n); h.push({ role: "user", content: `[app] video edit: ${EDIT_KINDS[kind].en}, ${lng}, ${len}${notes ? ", " + notes : ""}` }, { role: "assistant", content: en ? `Video ${num} — edit started. I'll tell you here when it's ready.` : `Video ${num} — edit start chesa. Ready ayyaka ikkada cheptha.` }); await remember(env, u.n, h);
   const bal2 = await tokBalance(env, u.n);
   return appJson(req, { ok: true, started: true, job, edits_left: bal2.videosWeek, tok: bal2, wa });
+}
+// v158 My activity: stable lecture id from its board content, so the
+// lecture list (from chat-history visuals) and its render job agree.
+function lecIdOf(v) { const s = JSON.stringify({ t: String((v && v.title) || ""), c: ((v && v.cards) || []).map(c => [String((c && c.head) || ""), String((c && c.line) || "")]) }); let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return "lec" + h.toString(36); }
+async function appLectureRender(req, env, u, lang, body) {
+  const en = lang === "en";
+  const lec = String((body || {}).lec || "").replace(/[^a-z0-9]/gi, "").slice(0, 40);
+  const v = (body || {}).lecture || {};
+  const clean = arr => (Array.isArray(arr) ? arr.filter(c => c && (c.line || c.head)).map(c => ({ head: String(c.head || "").slice(0, 80), line: String(c.line || "").slice(0, 300) })) : []);
+  const cards = clean(v.cards).slice(0, 12), details = clean(v.details).slice(0, 8);
+  if (!lec || !cards.length) return appJson(req, { ok: false, error: en ? "Lecture not found." : "Lecture dorakaledhu." }, 400);
+  const title = String(v.title || "Lecture").slice(0, 80);
+  // v168: render ratio = user-asked ratio (body or stored on the
+  // lecture), else the phone rotation the app reported.
+  const ratio = ((body || {}).ratio === "16:9" || (body || {}).ratio === "9:16") ? body.ratio : (v.ratio === "16:9" || v.ratio === "9:16") ? v.ratio : "16:9";
+  // v169 (Ajju 2026-12-05): the lecture video is made on request
+  // with the caption style + position the user picked and
+  // topic-matched BGM when asked; the room itself has no captions.
+  const captionStyle = ["karaoke", "boldpop", "minimal", "marker", "typewriter"].includes(String((body || {}).captionStyle || "")) ? String(body.captionStyle) : "karaoke";
+  const captionPos = ["bottom", "top", "center"].includes(String((body || {}).captionPos || "")) ? String(body.captionPos) : "bottom";
+  const bgm = !!(body || {}).bgm;
+  // already made / already making — never charge twice for the
+  // same lecture with the same picked options
+  const prev = (await histList(env, u.n, 20)).find(e => e.kind === "lecture" && e.lec === lec && (e.ratio || "16:9") === ratio && (e.captionStyle || "karaoke") === captionStyle && (e.captionPos || "bottom") === captionPos && !!e.bgm === bgm);
+  if (prev && prev.has_result && !(prev.doneAt && Date.now() - prev.doneAt > 259200000)) return appJson(req, { ok: true, ready: true, job: prev.job });
+  if (prev && ["editing", "running", "queued"].includes(prev.state)) return appJson(req, { ok: true, making: true, job: prev.job });
+  const cost = videoCost(1);
+  const tk = await tokSpend(env, u.n, cost); if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
+  if (!env.GH_TOKEN || !env.GH_REPO) { await tokRefund(env, u.n, tk, cost); return appJson(req, { ok: false, error: en ? "The video machine isn't set up." : "Video machine setup ledu." }, 503); }
+  const job = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+  const lng = lang === "en" ? "English" : (lang === "hi" || lang === "hi-Latn") ? "Hindi" : "Telugu";
+  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "lecture", lecture: { title, model: String(v.model || v.style || "").slice(0, 40), ratio, captionStyle, captionPos, bgm, cards, details }, lang: lng, to: u.n, app: true, wa: false }), { expirationTtl: 86400 });
+  await env.KV.put(`jobown:${job}`, u.n, { expirationTtl: 86400 * 3 });
+  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job } }) }).catch(() => null);
+  if (!r || r.status !== 204) { await tokRefund(env, u.n, tk, cost); await env.KV.delete(`job:${job}`); return appJson(req, { ok: false, error: en ? "The video machine didn't start. Your tokens were returned — try again in a few minutes." : "Video machine start avvaledu. Tokens venakki ichesa — konchem sepu tarvatha try cheyyi." }, 502); }
+  await recordSpend(env, job, u.n, tk, cost);
+  const num = await histNext(env, u.n);
+  await histPut(env, u.n, { n: num, job, lec, title, topic: title, kind: "lecture", ratio, captionStyle, captionPos, bgm, lang: lng, length: "", at: Date.now(), state: "editing", name: "lecture", has_result: false, yt: null, ig: null });
+  _vidCache.delete(u.n);
+  return appJson(req, { ok: true, making: true, job, num });
 }
 async function appResult(req, env, u, url) {
   const job = String(url.searchParams.get("job") || "").replace(/[^a-z0-9]/g, "");
