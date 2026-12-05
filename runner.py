@@ -211,7 +211,21 @@ def _lec_wrap(draw, text, font, max_w, max_lines):
     return lines
 
 
-def _lec_frame(path, title, step, idx, total, narration, ratio="16:9"):
+def _lec_bgm_mood(title, steps):
+    """v169: topic-matched BGM — Julie analyses the topic mood and
+    picks the bed (serious/sad slow minor pad, happy/motivation
+    warm major, science/tech calm neutral). Returns (freqs, vol)."""
+    text = (str(title or "") + " " + " ".join(str(s.get("line") or "") for s in steps)).lower()
+    if re.search(r"sad|lonely|pain|death|fear|anxiety|depress|badha|ontari", text):
+        return (110.0, 164.8, 220.0), 0.05
+    if re.search(r"happy|success|motivation|win|energy|gelupu|santosham", text):
+        return (261.6, 329.6, 392.0), 0.06
+    if re.search(r"money|business|scam|danger|shock|mosam", text):
+        return (98.0, 146.8, 196.0), 0.055
+    return (196.0, 246.9, 293.7), 0.05
+
+
+def _lec_frame(path, title, step, idx, total, narration, ratio="16:9", cap_style="karaoke", cap_pos="bottom"):
     from PIL import Image, ImageDraw
     # v168: both ratios render — 16:9 YouTube long (1280x720) and
     # 9:16 reel (720x1280). Font sizes key off the short side so
@@ -238,11 +252,49 @@ def _lec_frame(path, title, step, idx, total, narration, ratio="16:9"):
     y += int(14 * s)
     for ln in _lec_wrap(d, step.get("line") or "", _lec_font(int(38 * s)), W - int(168 * s), 6):
         d.text((tx, y), ln, font=_lec_font(int(38 * s)), fill=(55, 65, 81)); y += int(50 * s)
-    d.rectangle([0, H - cap_h, W, H], fill=(0, 0, 0))
-    cap = _lec_wrap(d, narration, _lec_font(int(30 * s), True), W - int(120 * s), 3)
-    cy = H - cap_h + max(int(8 * s), (cap_h - len(cap) * int(38 * s)) // 2)
+    # v169: captions only in the VIDEO, in the style + position
+    # the user picked (karaoke / boldpop / minimal / marker /
+    # typewriter; bottom / top / center).
+    cap_font = _lec_font(int(30 * s), True)
+    cap = _lec_wrap(d, narration, cap_font, W - int(120 * s), 3)
+    cap_box_h = max(cap_h, len(cap) * int(38 * s) + int(24 * s))
+    if cap_pos == "top":
+        cap_y0 = int(120 * s)
+    elif cap_pos == "center":
+        cap_y0 = (H - cap_box_h) // 2
+    else:
+        cap_y0 = H - cap_box_h
+    if cap_style == "minimal":
+        pass  # clean text, no bar
+    elif cap_style == "marker":
+        d.rectangle([0, cap_y0, W, cap_y0 + cap_box_h], fill=(250, 204, 21))
+    else:
+        d.rectangle([0, cap_y0, W, cap_y0 + cap_box_h], fill=(0, 0, 0))
+    cy = cap_y0 + max(int(8 * s), (cap_box_h - len(cap) * int(38 * s)) // 2)
     for ln in cap:
-        d.text(((W - d.textlength(ln, font=_lec_font(int(30 * s), True))) / 2, cy), ln, font=_lec_font(int(30 * s), True), fill=(255, 255, 255)); cy += int(38 * s)
+        if cap_style == "typewriter":
+            d.text((m, cy), ln, font=cap_font, fill=(255, 255, 255))
+        elif cap_style == "marker":
+            d.text(((W - d.textlength(ln, font=cap_font)) / 2, cy), ln, font=cap_font, fill=(17, 24, 39))
+        elif cap_style == "minimal":
+            d.text(((W - d.textlength(ln, font=cap_font)) / 2, cy), ln, font=cap_font, fill=(17, 24, 39))
+        elif cap_style == "boldpop":
+            tx2 = (W - d.textlength(ln.upper(), font=_lec_font(int(36 * s), True))) / 2
+            d.text((tx2, cy), ln.upper(), font=_lec_font(int(36 * s), True), fill=(255, 255, 255), stroke_width=max(2, int(3 * s)), stroke_fill=(0, 0, 0))
+        else:  # karaoke: current words highlighted yellow
+            words = ln.split()
+            hi_n = min(3, len(words))
+            total_w = d.textlength(ln, font=cap_font)
+            x = (W - total_w) / 2
+            for wi, w in enumerate(words):
+                ww = d.textlength(w + (" " if wi < len(words) - 1 else ""), font=cap_font)
+                if wi < hi_n:
+                    d.rectangle([x - 3, cy - 2, x + ww + 1, cy + int(36 * s)], fill=(250, 204, 21))
+                    d.text((x, cy), w, font=cap_font, fill=(17, 24, 39))
+                else:
+                    d.text((x, cy), w, font=cap_font, fill=(255, 255, 255))
+                x += ww
+        cy += int(38 * s)
     img.save(path)
 
 
@@ -281,7 +333,7 @@ async def lecture_job(j):
         head, line = str(step.get("head") or "").strip(), str(step.get("line") or "").strip()
         narration = (f"{head}. {line}" if head and line else (head or line))[:500]
         frame = os.path.join(wd, f"f{i}.png"); audio = os.path.join(wd, f"a{i}.mp3"); seg = os.path.join(wd, f"s{i}.mp4")
-        _lec_frame(frame, title, step, i, len(steps), narration, ratio=str(lec.get("ratio") or "16:9"))
+        _lec_frame(frame, title, step, i, len(steps), narration, ratio=str(lec.get("ratio") or "16:9"), cap_style=str(lec.get("captionStyle") or "karaoke"), cap_pos=str(lec.get("captionPos") or "bottom"))
         voice = "hi-IN-SwaraNeural" if re.search(r"[\u0900-\u097F]", narration) else "te-IN-ShrutiNeural" if re.search(r"[\u0C00-\u0C7F]", narration) else "hi-IN-SwaraNeural" if lang == "Hindi" else "en-US-AvaMultilingualNeural"
         try:
             await _doc.tts(narration, voice, "calm", audio)
@@ -300,6 +352,22 @@ async def lecture_job(j):
     r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", "-movflags", "+faststart", out], capture_output=True, text=True)
     if r.returncode != 0:
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", out], check=True)
+    # v169: topic-matched BGM when the user asked for it — a soft
+    # synthesized pad under the voice (amix normalize=0 so the
+    # voice level never ramps).
+    if lec.get("bgm"):
+        freqs, vol = _lec_bgm_mood(title, steps)
+        dur = _lec_dur(out)
+        bgm_out = os.path.join(wd, "lecture_bgm.mp4")
+        inputs = []
+        for f in freqs:
+            inputs += ["-f", "lavfi", "-i", f"sine=frequency={f}:sample_rate=44100"]
+        fc = "".join(f"[{k + 1}:a]" for k in range(len(freqs))) + f"amix=inputs={len(freqs)}:duration=first:normalize=0,volume={vol}[bg];[0:a][bg]amix=inputs=2:duration=first:normalize=0[aout]"
+        rb = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", out] + inputs + ["-filter_complex", fc, "-map", "0:v", "-map", "[aout]", "-t", f"{dur:.2f}", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", bgm_out], capture_output=True, text=True)
+        if rb.returncode == 0 and os.path.exists(bgm_out):
+            out = bgm_out
+        else:
+            print("lecture bgm failed", rb.returncode)
     up = fit_size(out, 23)
     note = "Lecture video ready — captions tho download cheyochu."
     if voice_failed:

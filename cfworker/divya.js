@@ -8070,8 +8070,15 @@ async function appLectureRender(req, env, u, lang, body) {
   // v168: render ratio = user-asked ratio (body or stored on the
   // lecture), else the phone rotation the app reported.
   const ratio = ((body || {}).ratio === "16:9" || (body || {}).ratio === "9:16") ? body.ratio : (v.ratio === "16:9" || v.ratio === "9:16") ? v.ratio : "16:9";
-  // already made / already making — never charge twice for one lecture
-  const prev = (await histList(env, u.n, 20)).find(e => e.kind === "lecture" && e.lec === lec && (e.ratio || "16:9") === ratio);
+  // v169 (Ajju 2026-12-05): the lecture video is made on request
+  // with the caption style + position the user picked and
+  // topic-matched BGM when asked; the room itself has no captions.
+  const captionStyle = ["karaoke", "boldpop", "minimal", "marker", "typewriter"].includes(String((body || {}).captionStyle || "")) ? String(body.captionStyle) : "karaoke";
+  const captionPos = ["bottom", "top", "center"].includes(String((body || {}).captionPos || "")) ? String(body.captionPos) : "bottom";
+  const bgm = !!(body || {}).bgm;
+  // already made / already making — never charge twice for the
+  // same lecture with the same picked options
+  const prev = (await histList(env, u.n, 20)).find(e => e.kind === "lecture" && e.lec === lec && (e.ratio || "16:9") === ratio && (e.captionStyle || "karaoke") === captionStyle && (e.captionPos || "bottom") === captionPos && !!e.bgm === bgm);
   if (prev && prev.has_result && !(prev.doneAt && Date.now() - prev.doneAt > 259200000)) return appJson(req, { ok: true, ready: true, job: prev.job });
   if (prev && ["editing", "running", "queued"].includes(prev.state)) return appJson(req, { ok: true, making: true, job: prev.job });
   const cost = videoCost(1);
@@ -8079,13 +8086,13 @@ async function appLectureRender(req, env, u, lang, body) {
   if (!env.GH_TOKEN || !env.GH_REPO) { await tokRefund(env, u.n, tk, cost); return appJson(req, { ok: false, error: en ? "The video machine isn't set up." : "Video machine setup ledu." }, 503); }
   const job = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
   const lng = lang === "en" ? "English" : (lang === "hi" || lang === "hi-Latn") ? "Hindi" : "Telugu";
-  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "lecture", lecture: { title, model: String(v.model || v.style || "").slice(0, 40), ratio, cards, details }, lang: lng, to: u.n, app: true, wa: false }), { expirationTtl: 86400 });
+  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "lecture", lecture: { title, model: String(v.model || v.style || "").slice(0, 40), ratio, captionStyle, captionPos, bgm, cards, details }, lang: lng, to: u.n, app: true, wa: false }), { expirationTtl: 86400 });
   await env.KV.put(`jobown:${job}`, u.n, { expirationTtl: 86400 * 3 });
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job } }) }).catch(() => null);
   if (!r || r.status !== 204) { await tokRefund(env, u.n, tk, cost); await env.KV.delete(`job:${job}`); return appJson(req, { ok: false, error: en ? "The video machine didn't start. Your tokens were returned — try again in a few minutes." : "Video machine start avvaledu. Tokens venakki ichesa — konchem sepu tarvatha try cheyyi." }, 502); }
   await recordSpend(env, job, u.n, tk, cost);
   const num = await histNext(env, u.n);
-  await histPut(env, u.n, { n: num, job, lec, title, topic: title, kind: "lecture", ratio, lang: lng, length: "", at: Date.now(), state: "editing", name: "lecture", has_result: false, yt: null, ig: null });
+  await histPut(env, u.n, { n: num, job, lec, title, topic: title, kind: "lecture", ratio, captionStyle, captionPos, bgm, lang: lng, length: "", at: Date.now(), state: "editing", name: "lecture", has_result: false, yt: null, ig: null });
   _vidCache.delete(u.n);
   return appJson(req, { ok: true, making: true, job, num });
 }

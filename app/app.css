@@ -1582,3 +1582,95 @@ body[data-screen="chat"] #s-chat:has(.msg) .msgs{padding-top:calc(52px + var(--s
    never inherit it; labels are visible the moment a step shows. */
 .lecture-room .b-svg>g>.sk-step,.lecture-preview .lecture-svg>g>.sk-step{animation:none;stroke-dasharray:none;stroke-dashoffset:0;fill-opacity:1}
 .lecture-room .b-svg .sk-step text,.lecture-preview .lecture-svg .sk-step text{fill-opacity:1;animation:none}
+/* v169: shapes, characters and visuals animate while the step
+   is explained — motion matches the meaning (rise, fall, flow,
+   spin, grow, pulse, bounce, wave, sway). Small movements only,
+   on the drawing group, never on labels. */
+.sk-anim{transform-box:fill-box;transform-origin:center}
+.sk-step.shown .sk-anim-rise{animation:skRise 2.2s ease-in-out infinite}
+.sk-step.shown .sk-anim-fall{animation:skFall 2.2s ease-in-out infinite}
+.sk-step.shown .sk-anim-flow{animation:skFlow 2.6s ease-in-out infinite}
+.sk-step.shown .sk-anim-spin{animation:skSpin 7s linear infinite}
+.sk-step.shown .sk-anim-grow{animation:skGrow 2.4s ease-in-out infinite}
+.sk-step.shown .sk-anim-pulse{animation:skPulse 1.8s ease-in-out infinite}
+.sk-step.shown .sk-anim-bounce{animation:skBounce 1.6s ease-in-out infinite}
+.sk-step.shown .sk-anim-wave{animation:skWave 2s ease-in-out infinite}
+.sk-step.shown .sk-anim-sway{animation:skSway 2.8s ease-in-out infinite}
+@keyframes skRise{0%,100%{transform:translateY(2px)}50%{transform:translateY(-3px)}}
+@keyframes skFall{0%,100%{transform:translateY(-2px)}50%{transform:translateY(3px)}}
+@keyframes skFlow{0%,100%{transform:translateX(-3px)}50%{transform:translateX(3px)}}
+@keyframes skSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes skGrow{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+@keyframes skPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
+@keyframes skBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes skWave{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+@keyframes skSway{0%,100%{transform:rotate(-1.6deg)}50%{transform:rotate(1.6deg)}}
+/* v169: live stickman — acts out the behaviour while its step
+   is spoken (focus only; past steps rest in a neutral pose). */
+.sk-limb,.sk-stick-head{transform-box:fill-box;transform-origin:top center}
+.sk-stick{transform-box:fill-box;transform-origin:center}
+.sk-step.focus .sk-stick-walk{animation:skStickBob .9s ease-in-out infinite}
+.sk-step.focus .sk-stick-walk .sk-leg-l{animation:skLegSwing .9s ease-in-out infinite}
+.sk-step.focus .sk-stick-walk .sk-leg-r{animation:skLegSwing .9s ease-in-out infinite reverse}
+.sk-step.focus .sk-stick-walk .sk-arm-l{animation:skArmSwing .9s ease-in-out infinite reverse}
+.sk-step.focus .sk-stick-walk .sk-arm-r{animation:skArmSwing .9s ease-in-out infinite}
+.sk-step.focus .sk-stick-run{animation:skStickBob .45s ease-in-out infinite}
+.sk-step.focus .sk-stick-run .sk-leg-l{animation:skLegSwing .45s ease-in-out infinite}
+.sk-step.focus .sk-stick-run .sk-leg-r{animation:skLegSwing .45s ease-in-out infinite reverse}
+.sk-step.focus .sk-stick-run .sk-arm-l{animation:skArmSwing .45s ease-in-out infinite reverse}
+.sk-step.focus .sk-stick-run .sk-arm-r{animation:skArmSwing .45s ease-in-out infinite}
+.sk-step.focus .sk-stick-point .sk-arm-r{animation:skPoint 1.6s ease-in-out infinite}
+.sk-step.focus .sk-stick-think .sk-arm-r{animation:skThinkArm 2s ease-in-out infinite}
+.sk-step.focus .sk-stick-think .sk-stick-head{animation:skHeadTilt 2s ease-in-out infinite}
+.sk-step.focus .sk-stick-stop .sk-arm-l{animation:skHandsUpL 1.8s ease-in-out infinite}
+.sk-step.focus .sk-stick-stop .sk-arm-r{animation:skHandsUpR 1.8s ease-in-out infinite}
+.sk-step.focus .sk-stick-jump{animation:skJump .8s ease-in-out infinite}
+.sk-step.focus .sk-stick-jump .sk-arm-l{animation:skHandsUpL .8s ease-in-out infinite}
+.sk-step.focus .sk-stick-jump .sk-arm-r{animation:skHandsUpR .8s ease-in-out infinite}
+.sk-step.focus .sk-stick-phone .sk-stick-head{animation:skHeadDown 2.2s ease-in-out infinite}
+.sk-step.focus .sk-stick-phone .sk-arm-l{animation:skPhoneArmL 2.2s ease-in-out infinite}
+.sk-step.focus .sk-stick-phone .sk-arm-r{animation:skPhoneArmR 2.2s ease-in-out infinite}
+.sk-step.focus .sk-stick-write .sk-arm-r{animation:skWrite 1s ease-in-out infinite}
+.sk-step.focus .sk-stick-eat .sk-arm-r{animation:skEat 1.4s ease-in-out infinite}
+.sk-step.focus .sk-stick-wave .sk-arm-r{animation:skWaveArm 1.2s ease-in-out infinite}
+.sk-step.focus .sk-stick-gesture .sk-arm-r{animation:skGesture 1.6s ease-in-out infinite}
+.sk-step.focus .sk-stick-gesture .sk-arm-l{animation:skGestureL 1.6s ease-in-out infinite}
+.sk-step.focus .sk-stick-sit .sk-leg-l{transform:rotate(62deg)}
+.sk-step.focus .sk-stick-sit .sk-leg-r{transform:rotate(-62deg)}
+.sk-step.focus .sk-stick-sit{animation:skSway 2.8s ease-in-out infinite}
+@keyframes skStickBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes skLegSwing{0%,100%{transform:rotate(20deg)}50%{transform:rotate(-20deg)}}
+@keyframes skArmSwing{0%,100%{transform:rotate(16deg)}50%{transform:rotate(-16deg)}}
+@keyframes skPoint{0%,100%{transform:rotate(-38deg)}50%{transform:rotate(-52deg)}}
+@keyframes skThinkArm{0%,100%{transform:rotate(-96deg)}50%{transform:rotate(-112deg)}}
+@keyframes skHeadTilt{0%,100%{transform:rotate(0deg)}50%{transform:rotate(7deg)}}
+@keyframes skHeadDown{0%,100%{transform:rotate(0deg)}50%{transform:rotate(10deg)}}
+@keyframes skHandsUpL{0%,100%{transform:rotate(48deg)}50%{transform:rotate(62deg)}}
+@keyframes skHandsUpR{0%,100%{transform:rotate(-48deg)}50%{transform:rotate(-62deg)}}
+@keyframes skJump{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+@keyframes skPhoneArmL{0%,100%{transform:rotate(18deg)}50%{transform:rotate(26deg)}}
+@keyframes skPhoneArmR{0%,100%{transform:rotate(-18deg)}50%{transform:rotate(-26deg)}}
+@keyframes skWrite{0%,100%{transform:rotate(-16deg)}50%{transform:rotate(-30deg)}}
+@keyframes skEat{0%,100%{transform:rotate(-84deg)}50%{transform:rotate(-118deg)}}
+@keyframes skWaveArm{0%,100%{transform:rotate(-128deg)}50%{transform:rotate(-152deg)}}
+@keyframes skGesture{0%,100%{transform:rotate(-24deg)}50%{transform:rotate(-44deg)}}
+@keyframes skGestureL{0%,100%{transform:rotate(10deg)}50%{transform:rotate(22deg)}}
+/* v169 (Ajju 2026-12-05): NO captions inside the lecture room —
+   live step-by-step explanation only. The step text stays
+   available to screen readers, never shown as a caption bar. */
+.lecture-room .b-now{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;padding:0;margin:-1px}
+/* v169: lecture-video caption picker (My activity) — trending
+   caption styles with a live preview; the user picks style,
+   position and topic BGM, adjusts, then makes the video. */
+.lec-picker{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.lec-chips{flex-wrap:wrap;gap:6px}
+.lec-chip.on{background:#111111;color:#ffffff;border-color:#111111}
+.lec-bgm{display:flex;align-items:center;gap:8px;font-size:14px}
+.lec-cap-preview{background:#111111;color:#ffffff;border-radius:10px;padding:12px;text-align:center;font-weight:700;min-height:44px;display:flex;align-items:center;justify-content:center}
+.lec-cap-preview.cap-karaoke{background:#111111}
+.lec-cap-preview.cap-boldpop{font-size:19px;text-transform:uppercase;letter-spacing:.4px}
+.lec-cap-preview.cap-minimal{background:transparent;color:#111111;font-weight:500;border:1px solid #e5e7eb}
+.lec-cap-preview.cap-marker{background:#facc15;color:#111111}
+.lec-cap-preview.cap-typewriter{font-family:ui-monospace,monospace;font-weight:500;text-align:left;justify-content:flex-start}
+.lec-cap-preview.pos-top{align-items:flex-start}
+.lec-cap-preview.pos-center{align-items:center}
