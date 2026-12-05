@@ -183,8 +183,13 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("sketchnote formats wired", ["flowchart", "timeline", "pyramid", "venn", "coordinate", "diagram", "drawing", "map", "scene"].every(f => app.includes(`"${f}"`)) && app.includes("skFormatFor"));
   T("black marker sketchnote style", app.includes("sk-title") && css.includes(".sk-title") && app.includes('stroke="#111111" stroke-width="3"'));
   T("human teacher narration wired", app.includes("Chudu...") && app.includes("Ippudu ikkada chudu...") && app.includes("boardNarrationText(step, index, total)") && app.includes("m-pointer") && app.includes("requestAnimationFrame(move)"));
-  T("plain white full-screen whiteboard", css.includes(".lecture-room{background:#FFFFFF") && css.includes(".lecture-room .board{position:absolute;inset:0") && css.includes(".lecture-room .b-scene{flex:1 1 auto;min-height:0;background:#FFFFFF;border:0") && app.includes('viewBox="0 0 320 460"'));
+  T("plain white full-screen whiteboard", css.includes(".lecture-room{background:#FFFFFF") && css.includes(".lecture-room .board{position:absolute;inset:0") && css.includes(".lecture-room .b-scene{flex:1 1 auto;min-height:0;background:#FFFFFF;border:0") && app.includes('viewBox="0 0 360 660"'));
   T("small progressive steps board", app.includes("skExpandSteps") && app.includes("skGeometryCheck") && app.includes("sk-step") && css.includes(".sk-step.shown") && !app.includes('viewBox="0 0 320 560"'));
+  T("v162 mistake gates wired", app.includes("skGateCheck") && app.includes("skCleanSteps") && app.includes("link-dangling") && app.includes("link-order") && app.includes("crowded") && app.includes("step-count"));
+  T("v162 labels match spoken line", app.includes("hw.every(w => lw.includes(w))") && app.includes("boardVisKind(line"));
+  T("v162 full-screen readable board", app.includes("SK_SX") && app.includes("SK_SY") && app.includes('font-size="22"') && css.includes("aspect-ratio:360/660"));
+  T("v162 no label-breaking icon filter", !app.includes("skmono") && app.includes("sk-badge") && css.includes(".sk-badgenum"));
+  T("v162 steps hidden until spoken", css.includes(".sk-step{opacity:0") && app.includes("s <= idx"));
   T("no graph grid paper pattern", !app.includes('stroke="#E7D8B8"') && !app.includes('fill="#FFF7E6"'));
   T("user-driven live ask wired", app.includes("b-askinput") && app.includes("b-askbtn") && app.includes("boardLiveAsk") && app.includes("boardLiveModel") && app.includes("liveChanged") && css.includes(".b-ask"));
   T("live user draws wired", app.includes("liveExtras") && app.includes("liveExtra: true") && app.includes("skExpandSteps"));

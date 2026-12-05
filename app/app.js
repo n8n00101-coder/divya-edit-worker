@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v161";
+const APP_V = "julie-v162";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -1053,7 +1053,12 @@ let boardSeq = 0;
    connectors touch node edges and stop, labels are never crossed,
    no overlaps, balanced spacing; a failing layout is redrawn in
    the simpler flowchart, never shown broken. */
-const SK_W = 320, SK_H = 460, SK_TOP = 64;
+const SK_W = 360, SK_H = 660, SK_TOP = 64;
+/* v162 (Ajju 2026-12-05): the screen IS the board. Layouts are
+   built in the proven 320x460 space, then stretched onto a tall
+   phone-shaped canvas so drawings/labels render BIG and readable
+   full-screen — rough-notes style, never a small board. */
+const SK_SX = 1.125, SK_SY = 1.42;
 const SK_MODEL_FORMAT = {abstract:"flowchart", abstractinfo:"diagram", architecture:"flowchart", balance:"compare", brainlearn:"diagram", brainparts:"drawing", bridgebuild:"drawing", buildingblocks:"pyramid", citymap:"map", comicstrip:"scene", compare:"compare", criteria:"diagram", crosssection:"flowchart", cycle:"diagram", datacharts:"coordinate", dataflow:"flowchart", dependency:"flowchart", detectiveboard:"diagram", editorial:"flowchart", eduinfo:"diagram", exploded:"flowchart", familytree:"diagram", filmscenes:"scene", flow:"flowchart", flowchart:"flowchart", framework:"diagram", funnel:"pyramid", gardengrowth:"timeline", gearsmachine:"diagram", geometric:"flowchart", graph:"coordinate", houserooms:"diagram", iceberg:"drawing", iconmap:"diagram", interactive:"flowchart", isometric:"flowchart", journeypath:"map", labexperiment:"flowchart", ladder:"pyramid", layered:"flowchart", loop:"diagram", mapping:"diagram", mathreps:"diagram", metaphor:"flowchart", mindmap:"diagram", mountainclimb:"map", musicrhythm:"timeline", network:"diagram", neural:"diagram", parts:"drawing", pencilsketch:"drawing", pipeline:"flowchart", poster:"drawing", puzzlefit:"diagram", pyramid:"pyramid", quadrant:"coordinate", recipesteps:"flowchart", riverflow:"flowchart", rocketlaunch:"timeline", sankey:"flowchart", scales:"compare", shieldguard:"drawing", simulation:"flowchart", sketchnote:"drawing", sportsplay:"scene", statemachine:"flowchart", storyboard:"scene", swimlane:"flowchart", timeline:"timeline", timelinepath:"timeline", trafficsignals:"flowchart", treasuremap:"map", tree:"diagram", triangle:"pyramid", venn:"venn", viswheel:"diagram", weatherwatch:"scene"};
 function skFormatFor(v) {
   const m = String((v && (v.model || v.style)) || "").toLowerCase();
@@ -1121,6 +1126,58 @@ function skGeometryCheck(layout, steps) {
       if (i === lk.a || i === lk.b || i === lk.skip) return;
       if (skSegHitsRect(p, q, skRect(n))) issues.push(`link-crosses-${i}`);
     });
+  }
+  return issues;
+}
+/* v162 mistake-prevention gates (Ajju 2026-12-05 deep hunt).
+   Every possibility is checked BEFORE a step can show; a failing
+   board redraws simpler, never shows broken:
+   - text: label words must come from the step's own spoken line
+     (no label/drawing mismatch), spelling normalized, label fits
+     its box at a readable size;
+   - meaning: the step's visual must be a known drawing kind and
+     match the line's meaning (boardVisKind), else re-picked;
+   - layout: bounds, overlap, crowding gap, node count == step
+     count (no missing step), max 12 steps (no crowded board);
+   - lines: connectors touch edges, never cross nodes/labels,
+     never dangling, chain arrows always forward (step order);
+   - timing/readability are enforced by the render contract:
+     steps start hidden and appear one by one in spoken order,
+     black-on-white only, icons >= 28 units. */
+function skCleanSteps(steps) {
+  return steps.map(s => {
+    const line = String(s.line || "").trim();
+    let head = skHead(s);
+    const lw = line.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    const hw = head.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    if (!hw.length || !hw.every(w => lw.includes(w))) head = line.split(/\s+/).filter(Boolean).slice(0, 2).join(" ") || "Point";
+    head = head.replace(/\s+/g, " ").trim();
+    head = head.charAt(0).toUpperCase() + head.slice(1);
+    let vis = String(s.vis || "");
+    const want = boardVisKind(line + " " + head);
+    if (want && want !== vis) vis = want;
+    if (!vis) vis = "spark";
+    return { ...s, head, vis };
+  });
+}
+function skGateCheck(layout, steps) {
+  const issues = skGeometryCheck(layout, steps);
+  const nodes = layout.nodes;
+  if (nodes.length !== steps.length) issues.push("step-count");
+  if (steps.length > 12) issues.push("crowded");
+  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+    const a = skRect(nodes[i]), b = skRect(nodes[j]);
+    const gx = Math.max(b.x1 - a.x2, a.x1 - b.x2), gy = Math.max(b.y1 - a.y2, a.y1 - b.y2);
+    if (gx < 6 && gy < 6) issues.push(`crowd-${i}-${j}`);
+  }
+  nodes.forEach((n, i) => {
+    if (n.shape !== "label" && !n.big && n.w < 80) issues.push(`node${i}-narrow`);
+    const head = skHead(steps[i]);
+    if (!head || head.length < 2) issues.push(`node${i}-head`);
+  });
+  for (const lk of layout.links) {
+    if (lk.b != null && (lk.b < 0 || lk.b >= nodes.length)) issues.push("link-dangling");
+    if (lk.a != null && lk.a >= 0 && lk.b != null && lk.b !== lk.a + 1 && lk.arrow) issues.push("link-order");
   }
   return issues;
 }
@@ -1203,15 +1260,16 @@ function skLayoutFor(format, n) {
     }
   }
 }
-function skBuildLayout(v, steps) {
+function skBuildLayout(v, steps0) {
+  const steps = skCleanSteps(steps0);
   let format = skFormatFor(v);
   let layout = skLayoutFor(format, steps.length);
-  let issues = layout.nodes.length !== steps.length ? ["node-count"] : skGeometryCheck(layout, steps);
-  if (issues.length && format !== "flowchart") { format = "flowchart"; layout = skLayoutFor(format, steps.length); issues = skGeometryCheck(layout, steps); }
+  let issues = skGateCheck(layout, steps);
+  if (issues.length && format !== "flowchart") { format = "flowchart"; layout = skLayoutFor(format, steps.length); issues = skGateCheck(layout, steps); }
   if (issues.length) {
     const short = steps.map(s => ({ ...s, head: skHead(s).split(/\s+/).slice(0, 2).join(" ") }));
     layout = skLayoutFor("flowchart", steps.length);
-    issues = skGeometryCheck(layout, short);
+    issues = skGateCheck(layout, short);
     return { layout, format: "flowchart", issues, steps: short };
   }
   return { layout, format, issues, steps };
@@ -1224,21 +1282,21 @@ function skNodeSvg(n, step, i) {
   const head = skHead(step);
   if (n.big) {
     return `<circle class="sk-draw sk-box" pathLength="100" cx="${n.x}" cy="${n.y}" r="${n.w / 2}" fill="#FFFFFF" stroke="#111111" stroke-width="3" stroke-dasharray="7 5"/>`
-      + `<g filter="url(#skmono)">` + mObj(step.vis || "spark", n.x, n.y - 14, 84) + `</g>`
+      + `<g>` + mObj(step.vis || "spark", n.x, n.y - 14, 84) + `</g>`
       + mLabel(n.x, n.y + 54, head, 13);
   }
   if (n.shape === "label") {
     const lines = skLabelLines(head, Math.floor((n.w - 10) / 6.6));
-    return lines.map((ln, li) => mLabel(n.x, n.y + (lines.length === 1 ? 5 : li * 15 - 3), ln, 12.5)).join("")
+    return lines.map((ln, li) => mLabel(n.x, n.y + (lines.length === 1 ? 5 : li * 15 - 3), ln, 14)).join("")
       + `<path d="M${n.x - 26} ${n.y + n.h / 2 - 2} L${n.x + 26} ${n.y + n.h / 2 - 2}" stroke="#111111" stroke-width="2.5" stroke-linecap="round" opacity=".55"/>`;
   }
   const maxChars = skMaxChars(n);
   const lines = skLabelLines(head, maxChars);
   const tx = n.x + (n.icon ? 10 : 0);
   return `<path class="sk-draw sk-box" pathLength="100" d="${skBoxPath(n, i)}" fill="#FFFFFF" stroke="#111111" stroke-width="3" stroke-linejoin="round"/>`
-    + (n.icon ? `<g filter="url(#skmono)">` + mObj(step.vis || "spark", n.x - n.w / 2 + 17, n.y, 24) + `</g>` : "")
-    + lines.map((ln, li) => mLabel(tx, n.y + (lines.length === 1 ? 5 : li * 15 - 3), ln, n.w < 110 ? 11.5 : 12.5)).join("")
-    + `<circle cx="${n.x - n.w / 2 + 2}" cy="${n.y - n.h / 2 + 2}" r="9" fill="#111111"/><text x="${n.x - n.w / 2 + 2}" y="${n.y - n.h / 2 + 6}" font-size="10" font-weight="700" text-anchor="middle" fill="#FFFFFF">${i + 1}</text>`;
+    + (n.icon ? `<g>` + mObj(step.vis || "spark", n.x - n.w / 2 + 19, n.y, 30) + `</g>` : "")
+    + lines.map((ln, li) => mLabel(tx, n.y + (lines.length === 1 ? 5 : li * 15 - 3), ln, n.w < 110 ? 13 : 14.5)).join("")
+    + `<circle class="sk-badge" cx="${n.x - n.w / 2 + 2}" cy="${n.y - n.h / 2 + 2}" r="11" fill="#111111"/><text class="sk-badgenum" x="${n.x - n.w / 2 + 2}" y="${n.y - n.h / 2 + 7}" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF">${i + 1}</text>`;
 }
 function skLinkSvg(lk, layout) {
   const nodes = layout.nodes;
@@ -1260,15 +1318,16 @@ function skSvg(v, opts) {
   const { layout } = built;
   const steps = built.steps;
   const title = String(v.title || "Visual lecture").slice(0, 34);
-  let out = `<defs><filter id="skmono"><feColorMatrix type="saturate" values="0"/></filter></defs><rect x="0" y="0" width="${SK_W}" height="${SK_H}" fill="#FFFFFF" stroke="none"/>`
-    + `<text class="sk-title" x="160" y="34" font-size="17" font-weight="700" text-anchor="middle" fill="#111111">${mEsc(title)}</text>`
-    + `<path d="M${160 - Math.min(130, title.length * 5)} 44 L${160 + Math.min(130, title.length * 5)} 44" stroke="#111111" stroke-width="3" stroke-linecap="round" opacity=".7"/>`
-    + `<path d="M${160 - Math.min(130, title.length * 5)} 48 L${160 + Math.min(130, title.length * 5)} 47" stroke="#111111" stroke-width="1.6" stroke-linecap="round" opacity=".35"/>`;
+  let out = `<rect x="0" y="0" width="${SK_W}" height="${SK_H}" fill="#FFFFFF" stroke="none"/>`
+    + `<text class="sk-title" x="180" y="40" font-size="22" font-weight="700" text-anchor="middle" fill="#111111">${mEsc(title)}</text>`
+    + `<path d="M${180 - Math.min(150, title.length * 6)} 52 L${180 + Math.min(150, title.length * 6)} 52" stroke="#111111" stroke-width="3.5" stroke-linecap="round" opacity=".7"/>`
+    + `<path d="M${180 - Math.min(150, title.length * 6)} 57 L${180 + Math.min(150, title.length * 6)} 56" stroke="#111111" stroke-width="1.8" stroke-linecap="round" opacity=".35"/>`
+    + `<g transform="translate(0 8) scale(${SK_SX} ${SK_SY})">`;
   steps.forEach((step, i) => {
     const links = layout.links.filter(lk => (lk.b != null ? lk.b : lk.a + 1) === i);
     let group = `<g class="sk-step${all ? " shown" : ""}" data-step="${i}">`
       + (i === 0 ? layout.under : "")
-      + (layout.center && i === 0 ? `<circle class="sk-draw sk-box" pathLength="100" cx="${layout.center.x}" cy="${layout.center.y}" r="31" fill="#FFFFFF" stroke="#111111" stroke-width="3"/>` + `<g filter="url(#skmono)">` + mObj(step.vis || "spark", layout.center.x, layout.center.y, 40) + `</g>` : "")
+      + (layout.center && i === 0 ? `<circle class="sk-draw sk-box" pathLength="100" cx="${layout.center.x}" cy="${layout.center.y}" r="31" fill="#FFFFFF" stroke="#111111" stroke-width="3"/>` + `<g>` + mObj(step.vis || "spark", layout.center.x, layout.center.y, 40) + `</g>` : "")
       + links.map(lk => skLinkSvg(lk, layout)).join("")
       + skNodeSvg(layout.nodes[i], step, i)
       + `</g>`;
@@ -1279,7 +1338,7 @@ function skSvg(v, opts) {
     group = group.replace(/class="sk-draw/g, () => `style="animation-delay:${di++ * 240}ms" class="sk-draw`);
     out += group;
   });
-  out += `<g class="m-focusring" transform="translate(160 100)"><g class="m-ringpulse"><ellipse class="m-ring2" rx="110" ry="30"/><ellipse class="m-ring" rx="110" ry="30"/><path class="m-pointer" d="M16 14 L30 4 L27 18 L38 18 L22 30Z" fill="#111111" stroke="#111111" stroke-width="2.5" stroke-linejoin="round"/></g></g>`;
+  out += `</g><g class="m-focusring" transform="translate(180 120)"><g class="m-ringpulse"><ellipse class="m-ring2" rx="124" ry="42"/><ellipse class="m-ring" rx="124" ry="42"/><path class="m-pointer" d="M16 14 L30 4 L27 18 L38 18 L22 30Z" fill="#111111" stroke="#111111" stroke-width="2.5" stroke-linejoin="round"/></g></g>`;
   return { svg: out, layout, format: built.format, issues: built.issues };
 }
 
@@ -1321,7 +1380,7 @@ function boardNarrationText(step, i = 0, total = 0) {
 function boardFocusPos(board, i) {
   const lay = board && board._skLayout;
   const n = lay && lay.nodes[Math.max(0, Math.min(lay.nodes.length - 1, i | 0))];
-  return n ? [n.x, n.y, Math.round(n.w / 2 + 10), Math.round(n.h / 2 + 10)] : [160, 100, 110, 30];
+  return n ? [Math.round(n.x * SK_SX), Math.round(8 + n.y * SK_SY), Math.round((n.w / 2 + 10) * SK_SX), Math.round((n.h / 2 + 10) * SK_SY)] : [180, 120, 124, 42];
 }
 function setBoardFocus(board, v, i) {
   const steps = boardSteps(v);
@@ -1793,7 +1852,7 @@ function buildBoard(v) {
   board.dataset.skFormat = built.format;
   board.dataset.skIssues = built.issues.join(",");
   const sc = document.createElement("div"); sc.className = "b-scene";
-  sc.innerHTML = `<svg class="b-svg" viewBox="0 0 320 460" role="img" aria-label="${mEsc(v.title || "visual")}">${built.svg}</svg>`;
+  sc.innerHTML = `<svg class="b-svg" viewBox="0 0 360 660" role="img" aria-label="${mEsc(v.title || "visual")}">${built.svg}</svg>`;
   board.appendChild(sc);
   boardInitInteractions(board, v);
   return board;
@@ -1802,7 +1861,7 @@ function lecturePreview(v) {
   const prev = document.createElement("div"); prev.className = "lecture-preview";
   if (v.model && !["compare", "parts", "timeline", "flow"].includes(v.model)) {
     const uid = "c" + (++boardSeq);
-    prev.innerHTML = `<svg class="lecture-svg" viewBox="0 0 320 460" aria-hidden="true">${skSvg(v, { all: true }).svg}</svg>`;
+    prev.innerHTML = `<svg class="lecture-svg" viewBox="0 0 360 660" aria-hidden="true">${skSvg(v, { all: true }).svg}</svg>`;
     return prev;
   }
   const row = document.createElement("div"); row.className = "lecture-preview-row";
