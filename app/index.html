@@ -343,21 +343,10 @@
             <div class="btns" id="kaggleBtns" hidden><button class="act-btn alt" id="kaggleTestBtn" data-t="test"></button><button class="act-btn alt" id="kaggleDelBtn" data-t="remove"></button></div>
             <p class="muted small" data-t="kaggleOwn"></p>
           </div>
-          <!-- v127: secure password card — the user's own provider
-               password is entered ONLY here, sealed server-side,
-               never shown back and never accepted in chat. Julie
-               consumes it automatically at sign-in. -->
-          <div class="card" id="passCard">
-            <p><b data-t="passTitle"></b></p>
-            <p class="muted small" data-t="passSub"></p>
-            <p class="small" id="passState"></p>
-            <label class="fld"><span data-t="passProvL"></span><select class="keyfield" id="passProv"></select></label>
-            <label class="fld"><span data-t="passEmailL"></span><input class="keyfield" id="passEmail" type="email" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-            <label class="fld"><span data-t="passL"></span><input class="keyfield" id="passPw" type="password" autocomplete="off" spellcheck="false" data-tp="passPh"></label>
-            <button class="btn primary" id="passBtn" data-t="passSave"></button>
-            <p class="muted small" id="passMsg" aria-live="polite"></p>
-            <div class="btns" id="passBtns" hidden><button class="act-btn alt" id="passDelBtn" data-t="passDel"></button></div>
-          </div>
+          <!-- v152: no standing secure password card in Setup/Settings.
+               Muse process: the secure card appears in chat only when
+               a sign-in actually needs it (renderSetupBox), then Julie
+               finishes alone. Sealed storage behavior is unchanged. -->
           <div class="card note small" id="autoLogCard" hidden>
             <p><b data-t="autoLogT"></b></p>
             <ul id="autoLog"></ul>

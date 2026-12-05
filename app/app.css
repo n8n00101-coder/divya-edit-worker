@@ -1466,3 +1466,16 @@ button.pill{min-height:38px}
 .tok-total .tt-num{font-size:19px}
 .surf-h{font-size:14.5px}
 .sheet{padding:16px 16px calc(16px + var(--sab));gap:12px;border-radius:18px 18px 0 0}
+
+/* v152 Muse process as-is: floating chrome never covers content.
+   The v151 .pad shorthand reset the top inset, so page titles slid
+   under the floating header circles; restore explicit top/bottom
+   safe padding on every scrolling screen, and keep the in-chat
+   secure card compact like Muse's situational cards. */
+.screen .scroll{padding-top:calc(58px + var(--sat));padding-bottom:calc(88px + var(--sab));scroll-padding-top:calc(58px + var(--sat));scroll-padding-bottom:calc(88px + var(--sab))}
+.screen .pad{padding-top:calc(58px + var(--sat));padding-bottom:calc(104px + var(--sab))}
+#s-chat{padding-top:calc(58px + var(--sat))}
+.tabbar{margin:0}
+.secure-pass-card{margin-top:10px;padding:12px}
+.secure-pass-card .fld{margin-top:8px}
+.secure-pass-card .keyfield{min-height:40px}

@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v151";
+const APP_V = "julie-v152";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -429,7 +429,7 @@ function route() {
   if (name === "home") loadStatus();
   if (name === "profile") { renderProfile(); loadPlan(); loadConnect(); }
   if (name === "memory") loadMemory();
-  if (name === "setup") { loadModel(); loadKeys(); loadKaggle(); loadPasscard(); loadConnect(); loadSetupState(); loadServers(); }
+  if (name === "setup") { loadModel(); loadKeys(); loadKaggle(); loadConnect(); loadSetupState(); loadServers(); }
   if (name === "history") loadVideos();
   if (name === "plan" || name === "home") loadPlan();
   if (name === "admin") enterAdmin();
@@ -2055,7 +2055,7 @@ function renderAutoLog() {
     return `<li class="muted small">${esc(when)} — ${esc(who + (e.action || ""))}${e.why ? " — " + esc(e.why) : ""} (${esc(e.result || "")})</li>`;
   }).join("");
 }
-let setupPoll = null, setupBoxEl = null, lastPauseSig = "";
+let setupPoll = null, setupBoxEl = null, lastPauseSig = "", lastSetupStatus = null;
 /* v39: the one-tap button works ONLY with the permission box ticked
    (the live test proved it started without consent). The button stays
    disabled until ticked; tapping it unticked (or via any other entry
@@ -2154,6 +2154,7 @@ function renderBrowseBox(d, br) {
   scrollDown();
 }
 function renderSetupBox(d) {
+  lastSetupStatus = d;
   const steps = Array.isArray(d.steps) ? d.steps : null;
   const cur = d.current;
   // v101: a browse job owns the box while no setup job is active.
@@ -2243,6 +2244,14 @@ function renderSetupBox(d) {
   // (setup/continue); the runner then finishes the step alone and the
   // session lands in the user's sealed browser profile for every
   // later run.
+  // v152 (Muse process, as-is): the secure password card is NOT a
+  // standing Settings section. It appears in this chat card only
+  // when a sign-in pause actually needs a saved login, and only
+  // until one is sealed for that provider; then Julie resumes alone.
+  const secureProv = String((pausedStep && (pausedStep.provider || pausedStep.id)) || (cur && cur.provider) || "chain").toLowerCase();
+  const needsSecureCard = !!pausedStep && pauseKind === "signin";
+  if (needsSecureCard && passState === null) loadPasscard().then(() => { if (lastSetupStatus === d) renderSetupBox(d); });
+  if (needsSecureCard && passState && !passSavedFor(secureProv)) html += securePassCardHtml(secureProv);
   const tcOn = !!(d.action && d.action.tc);
   if (tcOn) {
     html += `<div class="tc-panel"><b>${esc(t("tcTitle"))}</b><div class="muted small">${esc(t("tcHint"))}</div>` +
@@ -2265,7 +2274,6 @@ function renderSetupBox(d) {
   }
   html += `<div class="act">` +
     `<button class="pill" data-a="live">${esc(t("liveBtn"))}</button>` +
-    (actionUrl ? `<button class="pill" data-a="open">${esc(t("setupOpen"))}</button>` : "") +
     (pausedStep ? `<button class="pill" data-a="done">${esc(t("setupDidIt"))}</button>` : "") +
     (cur && cur.state === "paused" && !pausedStep ? `<button class="pill" data-a="continue">${esc(t("setupContinue"))}</button>` : "") +
     ((failed || stalled) ? `<button class="pill" data-a="retry">${esc(t("setupRetry"))}</button>` : "") +
@@ -2285,6 +2293,7 @@ function renderSetupBox(d) {
     : (cur && cur.state === "paused" ? '[data-a="continue"]' : (failed || stalled) ? '[data-a="retry"]' : null);
   const pb = pbSel ? setupBoxEl.querySelector(pbSel) : null;
   if (pb) pb.classList.add("primary-act");
+  bindSecurePassCard(setupBoxEl);
   if (stalled) {
     const note = document.createElement("div");
     note.textContent = t("setupStalledSub");
@@ -2292,8 +2301,6 @@ function renderSetupBox(d) {
   }
   const retryBtn = setupBoxEl.querySelector('[data-a="retry"]');
   if (retryBtn) retryBtn.onclick = () => startOneTapSetup();
-  const open = setupBoxEl.querySelector('[data-a="open"]');
-  if (open) open.onclick = () => openLive(false); // v68: the browser opens INSIDE Julie now, Muse-style — not an external tab
   const liveBtn = setupBoxEl.querySelector('[data-a="live"]');
   if (liveBtn) liveBtn.onclick = () => openLive(false);
   const didIt = setupBoxEl.querySelector('[data-a="done"]');
@@ -3080,37 +3087,61 @@ async function saveKaggle() {
   } else if (msg) msg.textContent = d.error || t("netErr");
 }
 $("#kaggleBtn") && ($("#kaggleBtn").onclick = () => saveKaggle());
-// v127: secure password card — save state only is ever shown; the
-// password field is cleared on save and the value never comes back.
+// v152: secure password entry follows Muse's process as-is — no
+// standing card in Setup/Settings. The card is rendered inside the
+// chat setup box only for a sign-in pause that needs it; the value
+// is sealed server-side, cleared here on save, and never shown back.
 const PASS_PROVIDERS = ["kaggle", "groq", "openrouter", "gemini", "cloudflare", "cohere", "together", "sambanova", "fireworks", "cerebras", "nvidia", "mistral", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "jina", "pexels"];
-let passState = null;
-function renderPasscard() {
-  const sel = $("#passProv"); if (!sel) return;
-  if (!sel.options.length) {
-    const mk = (v, label) => { const o = document.createElement("option"); o.value = v; o.textContent = label; sel.appendChild(o); };
-    mk("chain", t("passChain"));
-    for (const id of PASS_PROVIDERS) mk(id, id.charAt(0).toUpperCase() + id.slice(1));
-  }
-  const st = $("#passState"), btns = $("#passBtns");
-  const saved = passState ? ((passState.logins || []).map(l => l.provider).concat(passState.chainSaved ? ["chain"] : [])) : [];
-  if (st) st.textContent = saved.length ? t("passSaved") + " — " + saved.join(", ") : t("passNone");
-  if (btns) btns.hidden = !saved.length;
+let passState = null, passStateLoading = null, securePassKeep = { provider: "", email: "", pw: "" };
+function passSavedFor(provider) {
+  const p = String(provider || "chain").toLowerCase();
+  if (!passState) return false;
+  if (p === "chain") return !!passState.chainSaved;
+  return (passState.logins || []).some(l => String(l.provider || "").toLowerCase() === p);
 }
-async function loadPasscard() {
-  try { const d = await api("setup/passcard"); passState = d && d.ok ? d : null; } catch { passState = null; }
-  renderPasscard();
+async function loadPasscard(force) {
+  if (passState && !force) return passState;
+  if (passStateLoading) return passStateLoading;
+  passStateLoading = (async () => {
+    try { const d = await api("setup/passcard"); passState = d && d.ok ? d : { ok: true, chainSaved: false, logins: [] }; }
+    catch { passState = { ok: true, chainSaved: false, logins: [] }; }
+    passStateLoading = null;
+    return passState;
+  })();
+  return passStateLoading;
 }
-async function savePasscard() {
-  const sel = $("#passProv"), pwEl = $("#passPw"), emEl = $("#passEmail"), msg = $("#passMsg");
-  const pw = pwEl ? pwEl.value : "";
-  if (!pw) { pwEl && pwEl.focus(); return; }
-  const d = await api("setup/passcard", { method: "POST", json: { provider: sel ? sel.value : "chain", email: emEl ? emEl.value.trim() : "", password: pw } }).catch(() => ({}));
-  if (pwEl) pwEl.value = "";
-  if (d.ok) { if (msg) msg.textContent = t("passMsgOk"); toast(t("passMsgOk"), true); loadPasscard(); }
-  else if (msg) msg.textContent = d.error || t("netErr");
+function securePassCardHtml(provider) {
+  const p = securePassKeep.provider || (PASS_PROVIDERS.includes(provider) ? provider : "chain");
+  const opts = [`<option value="chain"${p === "chain" ? " selected" : ""}>${esc(t("passChain"))}</option>`]
+    .concat(PASS_PROVIDERS.map(id => `<option value="${id}"${id === p ? " selected" : ""}>${esc(id.charAt(0).toUpperCase() + id.slice(1))}</option>`)).join("");
+  return `<div class="card note secure-pass-card" data-secure-pass><b>${esc(t("passTitle"))}</b><div class="muted small">${esc(t("passSub"))}</div>` +
+    `<label class="fld"><span>${esc(t("passProvL"))}</span><select class="keyfield" data-pass-prov>${opts}</select></label>` +
+    `<label class="fld"><span>${esc(t("passEmailL"))}</span><input class="keyfield" data-pass-email type="email" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(securePassKeep.email)}"></label>` +
+    `<label class="fld"><span>${esc(t("passL"))}</span><input class="keyfield" data-pass-pw type="password" autocomplete="off" spellcheck="false" placeholder="${esc(t("passPh"))}" value="${esc(securePassKeep.pw)}"></label>` +
+    `<div class="act"><button class="pill primary-act" data-pass-save>${esc(t("passSave"))}</button></div><p class="muted small" data-pass-msg aria-live="polite"></p></div>`;
 }
-$("#passBtn") && ($("#passBtn").onclick = () => savePasscard());
-$("#passDelBtn") && ($("#passDelBtn").onclick = async () => { const sel = $("#passProv"); const d = await api("setup/passcard/delete", { method: "POST", json: { provider: sel ? sel.value : "chain" } }).catch(() => ({})); if (d.ok) loadPasscard(); else toast(d.error || t("netErr")); });
+function bindSecurePassCard(root) {
+  const card = root && root.querySelector("[data-secure-pass]"); if (!card) return;
+  const sel0 = card.querySelector("[data-pass-prov]"), pw0 = card.querySelector("[data-pass-pw]"), em0 = card.querySelector("[data-pass-email]");
+  if (sel0) sel0.onchange = () => { securePassKeep.provider = sel0.value; };
+  if (em0) em0.oninput = () => { securePassKeep.email = em0.value; };
+  if (pw0) pw0.oninput = () => { securePassKeep.pw = pw0.value; };
+  const btn = card.querySelector("[data-pass-save]"); if (!btn) return;
+  btn.onclick = async () => {
+    const sel = card.querySelector("[data-pass-prov]"), pwEl = card.querySelector("[data-pass-pw]"), emEl = card.querySelector("[data-pass-email]"), msg = card.querySelector("[data-pass-msg]");
+    const pw = pwEl ? pwEl.value : "";
+    if (!pw) { pwEl && pwEl.focus(); return; }
+    const d = await api("setup/passcard", { method: "POST", json: { provider: sel ? sel.value : "chain", email: emEl ? emEl.value.trim() : "", password: pw } }).catch(() => ({}));
+    if (pwEl) pwEl.value = ""; securePassKeep.pw = "";
+    if (d.ok) {
+      if (msg) msg.textContent = t("passMsgOk");
+      toast(t("passMsgOk"), true);
+      await loadPasscard(true);
+      await api("setup/continue", { method: "POST", json: {} }).catch(() => {});
+      pollSetup();
+    } else if (msg) msg.textContent = d.error || t("netErr");
+  };
+}
 
 $("#kaggleTestBtn") && ($("#kaggleTestBtn").onclick = async () => { const d = await api("keys/test", { method: "POST", json: { provider: "kaggle" } }).catch(() => ({})); toast(d.ok ? t("kaggleConnected", d.who || "Kaggle") : (d.error || t("netErr")), true); loadKaggle(); loadKeys(); });
 $("#kaggleDelBtn") && ($("#kaggleDelBtn").onclick = async () => { await api("keys/delete", { method: "POST", json: { provider: "kaggle" } }).catch(() => {}); const m = $("#kaggleMsg"); if (m) m.textContent = ""; loadKaggle(); loadKeys(); });

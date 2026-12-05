@@ -186,5 +186,23 @@ function check(name, cond, extra = "") {
   check("R12 refusal netted", !/can(?:'|’)t help/i.test(res.reply || "") && /andubatulo ledhu/.test(res.reply || ""), (res.reply || "").slice(0, 240));
 }
 
+// R13 — APP (2026-12-05 screenshot): "Enni keys unnay ipduu" reads
+// the live key records once, in Romanized Telugu — never the brain's
+// duplicated English "I don't have the current count".
+{
+  const w = makeWorld(); brainImpl = async () => "Sorry, I don't have the current count of keys.Sorry, I don't have the current count of keys.";
+  await w.kv.put(`ukey:${USER}:groq`, JSON.stringify({ ok: true, at: 1, source: "divya" }));
+  await w.kv.put(`ukey:${USER}:gemini`, JSON.stringify({ ok: true, at: 1, source: "divya" }));
+  const res = await appChat(w, "Enni keys unnay ipduu");
+  check("R13 keys count from records", /2 working API keys unnay/.test(res.reply || "") && !/Sorry|don't have/.test(res.reply || ""), (res.reply || "").slice(0, 200));
+}
+// R14 — APP: a brain reply with the same sentence twice collapses to
+// one sentence (one message -> one reply).
+{
+  const w = makeWorld(); brainImpl = async () => "Space lo 8 planets unnayi. Space lo 8 planets unnayi.";
+  const res = await appChat(w, "Space gurinchi okka line cheppu");
+  check("R14 duplicate sentence collapsed", (res.reply || "") === "Space lo 8 planets unnayi.", (res.reply || "").slice(0, 200));
+}
+
 console.log(`\nreplytest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -1222,6 +1222,7 @@ async function handle(env, m) {
     // set up -> one truthful line; chain running -> progress; setup
     // actually needed -> the allow is asked in THIS chat and the
     // grant starts the chain from here (waAllowFlow above).
+    if (isKeysCountQuestion(text)) { const a2 = await keysCountReply(env, user, "te", text); const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
     if (isSetupQuestion(text)) { const coll = {}; const a2 = await waSetupRespond(env, user, coll); const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); if (coll.card) { try { await wa(env, user, coll.card); } catch {} } return say(env, user, a2); }
     // v102: a HOW / process question is answered structurally with the
     // real process, in the user's language mix — it never reaches the
@@ -1937,7 +1938,7 @@ async function setupAwaitingReply(env, u, text, lang) {
     if (isSetupQuestion(t) || waStatusKind(t) || /^(enti|endhi|ela|enduku|eppudu|ekkada|evaru|em|emi)\b/i.test(t) || /\b(em\s*ayindhi|ayindha|undha|avuthundha|chesthundha)\b/i.test(t)) return null;
     const r = await setupDeliverUserInput(env, u.n, t);
     if (r.ok) return en ? `Got it — entering it for ${provName} and continuing.` : `Theeskunna — ${provName} lo enter chesi continue chesthunna.`;
-    if (r.error === "passcard") return en ? `A password never goes through chat — save it on the secure password card in Setup and I'll use it automatically.` : `Password chat dwara eppudu velladhu — Setup lo secure password card lo save cheyyi, nene automatic ga vadutha.`;
+    if (r.error === "passcard") return en ? `A password never goes through chat — when a sign-in needs it, the secure card appears in chat; save it there and I'll finish the rest myself.` : `Password chat dwara eppudu velladhu — sign-in kavalsinappudu secure card chat lone vasthundhi; akkada save cheyyi, migilina pani nene chestha.`;
     if (r.error === "bad-value") return en ? `That doesn't look right for the ${aw.field || "detail"} — send it once more, exactly as it should be entered.` : `Adhi sarigga ledu — ${aw.field || "detail"} malli okkasari correct ga pampu.`;
     return null;
   }
@@ -1973,7 +1974,7 @@ async function appTalk(env, u, text, lang, voiceId) {
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   if (pwOffer) {
-    const a2 = lang === "en" ? "Don't send a password in chat — I won't take it here. Open Setup and save it on the secure password card; it's sealed there and I'll use it automatically when a sign-in needs it." : "Password ni chat lo pampaku — nenu ikkada theeskodhu. Setup open chesi secure password card lo save cheyyi; akkada sealed ga untundhi, sign-in kavalsinappudu nene automatic ga vadutha.";
+    const a2 = lang === "en" ? "Don't send a password in chat — I won't take it here. When a sign-in needs it, the secure card appears in this chat; save it there and I'll finish the rest myself." : "Password ni chat lo pampaku — nenu ikkada theeskodhu. Sign-in kavalsinappudu secure card ee chat lone vasthundhi; akkada save cheyyi, migilina pani nene chestha.";
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
@@ -2231,6 +2232,12 @@ async function appTalk(env, u, text, lang, voiceId) {
     h.push({ role: "assistant", content: sk }); await remember(env, u.n, h);
     return { reply: sk, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
+  // v152: keys-count questions read the live records, once.
+  if (isKeysCountQuestion(text)) {
+    const kr = await keysCountReply(env, u.n, lang, text);
+    h.push({ role: "assistant", content: kr }); await remember(env, u.n, h);
+    return { reply: kr, video_started: false, premium_required: false, brain: u.via || "shared" };
+  }
   // v38 (R48): API-key / provider / "AI down" questions never reach the
   // model — answer with the R48 one-allow Setup flow instead.
   if (isSetupQuestion(text)) {
@@ -2436,7 +2443,7 @@ async function appTalk(env, u, text, lang, voiceId) {
     // v67: small models sometimes continue the chat themselves (writing
     // the user's side, or "User didn't respond yet..."). Cut everything
     // from the first fake turn — Julie sends ONE reply, hers only.
-    ans = ans.split(/\n\s*(User|Nuvvu|Me|Customer)\s*:/i)[0].split(/user didn.t respond/i)[0].trim();
+    ans = dedupeReplyText(ans.split(/\n\s*(User|Nuvvu|Me|Customer)\s*:/i)[0].split(/user didn.t respond/i)[0].trim());
     if (!mm && (forceCreate || newOrder || isNoVideoEditOrder(text))) { mm = [null, cleanText]; { const tp2 = extractTopic(cleanText) || topicFromBrief(mm && mm[1]); ans = lang === "en" ? `Starting now${tp2 ? ` — ${tp2}` : ""}. I'll make everything A to Z myself: script, visuals, voice, captions, edit.` : `Sare${tp2 ? `, ${tp2} video` : ""} start chesa — script, visuals, voice, captions, edit, motham nene A to Z chestha. Ready ayyaka ikkade pampistha.`; } }
     // R46 guard: if the reply still asks the user to attach/upload/send a video
     // and the user did not offer one, force a create instead — the rule holds
@@ -2552,6 +2559,7 @@ async function appTalk(env, u, text, lang, voiceId) {
   // connection inventing the Setup grant path is swapped for the
   // truth sheet — post-generation, on the reply text itself.
   if (!started) ans = truthOutputGuard(ans, cleanText || text, lang);
+  ans = dedupeReplyText(ans); // v152: one message -> one reply, no duplicated sentence
   { const prevA = [...h].reverse().find(m => m.role === "assistant"); if (ans && prevA && String(prevA.content || "") === ans) ans = antiRepeatLine(cleanText, lang); } // v51 (F3): never a verbatim repeat of the previous reply
   if (longPlan) ans = await checklistGate(env, u, longPlan, ans, lang, startedEvidence);
   // v91: proactive limit warning — appended to the reply itself (rides
@@ -4752,6 +4760,47 @@ function isSetupQuestion(text) {
   const t = String(text || "");
   if (isCreateOrder(t) || isNoVideoEditOrder(t)) return false; // a video order is still a video order
   return SETUP_Q_RX.test(t);
+}
+// v152: a keys-count question ("Enni keys unnay ipduu") is answered
+// structurally from the live key records — one short line, in the
+// user's language, never the brain's duplicated "I don't have".
+function isKeysCountQuestion(text) {
+  const t = String(text || "").toLowerCase();
+  if (isCreateOrder(t) || isNoVideoEditOrder(t)) return false;
+  return /\b(enni|how many|count|total)\b[^.?!]{0,40}\b(api\s*)?keys?\b/.test(t) || /\b(api\s*)?keys?\b[^.?!]{0,40}\b(enni|unnay|unnaya|unnayi|count|total)\b/.test(t);
+}
+async function keysCountReply(env, n, lang, text) {
+  const kl = await setupKeyList(env, n).catch(() => ({ count: 0, keys: [] }));
+  const count = Number(kl.count || 0);
+  const te = teMixText(text) || lang !== "en";
+  if (te) return count > 0 ? `Ipudu nee daggara ${count} working API keys unnay.` : "Ipudu nee daggara working own API keys levu.";
+  return `You currently have ${count} working API key${count === 1 ? "" : "s"}.`;
+}
+// v152: one message -> one reply. Collapse an exact repeated
+// sentence (the screenshot's duplicated line) before any reply
+// leaves; distinct sentences are untouched.
+function dedupeReplyText(ans) {
+  const s = String(ans || "").trim();
+  if (!s) return s;
+  const outLines = [];
+  let prevLine = "";
+  for (const line of s.split(/\n+/)) {
+    const parts = line.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [line];
+    const out = [];
+    let prev = "";
+    for (const p of parts) {
+      const norm = p.trim().toLowerCase().replace(/\s+/g, " ");
+      if (norm && norm === prev) continue;
+      out.push(p.trim());
+      prev = norm;
+    }
+    const clean = out.join(" ").replace(/\s+([.!?])/g, "$1").trim();
+    const normLine = clean.toLowerCase().replace(/\s+/g, " ");
+    if (normLine && normLine === prevLine) continue;
+    if (clean) outLines.push(clean);
+    prevLine = normLine;
+  }
+  return outLines.join("\n").trim();
 }
 function setupGuideReply(lang) {
   // v99 (WA discipline): this text is the brain-total-failure fallback

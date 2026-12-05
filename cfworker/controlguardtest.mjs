@@ -75,5 +75,8 @@ ck("sw update path present", JS.includes('updateViaCache: "none"') && JS.include
 ck("deploy.sh uses safe helper", DEPLOY_SH.includes("deploy_worker.py") && DEPLOY_SH.includes("deploy-divya") && !DEPLOY_SH.includes('"keep_bindings"'));
 ck("deploy helper sends STATE+AI", DEPLOY_PY.includes('"name": "STATE"') && DEPLOY_PY.includes('"type": "durable_object_namespace"') && DEPLOY_PY.includes('"name": "AI"'));
 ck("muse light default", HTML.includes('data-theme="light"') && JS.includes("museLightV149") && CSS.includes("MUSE-EXACT PATTERN"));
+ck("no standing secure card in settings", !HTML.includes('id="passCard"') && JS.includes("data-secure-pass") && JS.includes("needsSecureCard"));
+ck("one browser open action", !JS.includes('data-a="open"') && JS.includes('data-a="live"'));
+ck("floating chrome safe padding", CSS.includes("v152 Muse process as-is") && CSS.includes(".screen .pad{padding-top:calc(58px + var(--sat))"));
 console.log(`controlguardtest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
