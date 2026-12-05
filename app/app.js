@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v165";
+const APP_V = "julie-v166";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -1103,26 +1103,57 @@ function skSegHitsRect(p, q, r) {
   const clip = (a, b) => { if (Math.abs(a) < 1e-9) return b >= 0; const t = b / a; if (a < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; } return true; };
   return clip(-dx, p.x - x1) && clip(dx, x2 - p.x) && clip(-dy, p.y - y1) && clip(dy, y2 - p.y) && t1 > t0;
 }
-function skIconSpace(n, head) {
-  const L = Math.max(1, ...String(head || "").split(/\s+/).map(w => w.length));
-  return n.icon && L < 13 ? (n.ds ? n.ds + 20 : 26) : 12;
-}
+/* v166 (Ajju 2026-12-05): normal human whiteboard. Every step is
+   a simple drawing with its hand-lettered label UNDER the drawing
+   — no text inside boxes, no frames. The label gets the full unit
+   width; sizes shrink only so the longest word fits with clear
+   space around it. */
 function skLabelSize(n, head) {
-  const base = n.fs || (n.w < 110 ? 10.5 : 11);
+  const base = n.fs || 12.5;
   const L = Math.max(1, ...String(head || "").split(/\s+/).map(w => w.length));
-  const avail = n.w - skIconSpace(n, head);
-  return Math.max(8.5, Math.min(base, avail / (L * .56)));
+  const avail = Math.max(30, n.w - 18);
+  return Math.max(10, Math.min(base, avail / (L * .56)));
 }
 function skMaxChars(n, head) {
-  const size = head ? skLabelSize(n, head) : (n.fs || (n.w < 110 ? 10.5 : 11));
-  return Math.max(4, Math.floor((n.w - skIconSpace(n, head)) / (size * .56) + 1e-4));
+  const size = head ? skLabelSize(n, head) : (n.fs || 12.5);
+  return Math.max(4, Math.floor(Math.max(30, n.w - 18) / (size * .56) + 1e-4));
+}
+function skDrawingRect(n) {
+  const ds = n.ds || 52;
+  const cy = n.y - (n.big ? 14 : 26);
+  return { x1: n.x - ds / 2, y1: cy - ds / 2, x2: n.x + ds / 2, y2: cy + ds / 2, cx: n.x, cy, ds };
+}
+function skLabelRect(n, step) {
+  const head = skHead(step);
+  const size = skLabelSize(n, head);
+  const lines = skLabelLines(head, skMaxChars(n, head));
+  const w = Math.min(n.w - 12, Math.max(...lines.map(l => l.length)) * size * .58 + 10);
+  const h = lines.length * (size + 3) + 6;
+  const top = n.shape === "label" ? n.y - h / 2 : skDrawingRect(n).y2 + 7;
+  return { x1: n.x - w / 2, y1: top, x2: n.x + w / 2, y2: top + h, lines, size };
+}
+function skLinkSegments(lk, layout) {
+  const nodes = layout.nodes;
+  if (lk.poly) {
+    const segs = [];
+    for (let i = 1; i < lk.poly.length; i++) segs.push([{ x: lk.poly[i - 1][0], y: lk.poly[i - 1][1] }, { x: lk.poly[i][0], y: lk.poly[i][1] }]);
+    return segs;
+  }
+  const from = lk.a === -1 ? layout.center : nodes[lk.a];
+  const p = lk.pts ? { x: lk.pts[0], y: lk.pts[1] } : skEdgePoint(from, nodes[lk.b]);
+  const q = lk.pts ? { x: lk.pts[2], y: lk.pts[3] } : skEdgePoint(nodes[lk.b], from);
+  return [[p, q]];
 }
 function skGeometryCheck(layout, steps) {
   const issues = [];
   const nodes = layout.nodes;
+  const BW = layout.w || 320, BH = layout.h || 460;
+  const labelRects = nodes.map((n, i) => skLabelRect(n, steps[i]));
   nodes.forEach((n, i) => {
-    const r = skRect(n);
-    if (r.x1 < 8 || r.x2 > SK_W - 8 || r.y1 < SK_TOP - 6 || r.y2 > SK_H - 8) issues.push(`node${i}-bounds`);
+    const r = skRect(n), lr = labelRects[i], dr = skDrawingRect(n);
+    if (r.x1 < 8 || r.x2 > BW - 8 || r.y1 < SK_TOP - 6 || r.y2 > BH - 8) issues.push(`node${i}-bounds`);
+    if (lr.x1 < r.x1 + 4 || lr.x2 > r.x2 - 4 || lr.y2 > r.y2 - 3) issues.push(`node${i}-label-space`);
+    if (n.shape !== "label" && lr.y1 - dr.y2 < 6) issues.push(`node${i}-label-touch`);
     const maxChars = skMaxChars(n, skHead(steps[i]));
     for (const ln of skLabelLines(skHead(steps[i]), maxChars)) if (ln.length > maxChars) issues.push(`node${i}-label`);
   });
@@ -1131,14 +1162,19 @@ function skGeometryCheck(layout, steps) {
     if (a.x1 - g < b.x2 && b.x1 - g < a.x2 && a.y1 - g < b.y2 && b.y1 - g < a.y2) issues.push(`overlap-${i}-${j}`);
   }
   for (const lk of layout.links) {
-    const from = lk.a === -1 ? layout.center : nodes[lk.a];
-    const p = lk.pts ? { x: lk.pts[0], y: lk.pts[1] } : skEdgePoint(from, nodes[lk.b]);
-    const q = lk.pts ? { x: lk.pts[2], y: lk.pts[3] } : skEdgePoint(nodes[lk.b], from);
-    if (Math.hypot(q.x - p.x, q.y - p.y) < 6) issues.push("link-short");
-    nodes.forEach((n, i) => {
-      if (i === lk.a || i === lk.b || i === lk.skip) return;
-      if (skSegHitsRect(p, q, skRect(n))) issues.push(`link-crosses-${i}`);
-    });
+    const segs = skLinkSegments(lk, layout);
+    const total = segs.reduce((s, [p, q]) => s + Math.hypot(q.x - p.x, q.y - p.y), 0);
+    if (total < 6) issues.push("link-short");
+    for (const [p, q] of segs) {
+      nodes.forEach((n, i) => {
+        /* v166 hard gate: no line may touch or cross any word's
+           bounding area — endpoints included. */
+        const lr = labelRects[i];
+        if (skSegHitsRect(p, q, { x1: lr.x1 - 4, y1: lr.y1 - 4, x2: lr.x2 + 4, y2: lr.y2 + 4 })) issues.push(`line-on-word-${i}`);
+        if (i === lk.a || i === lk.b || i === lk.skip) return;
+        if (skSegHitsRect(p, q, skRect(n))) issues.push(`link-crosses-${i}`);
+      });
+    }
   }
   return issues;
 }
@@ -1197,56 +1233,39 @@ function skGateCheck(layout, steps) {
 function skLayoutFor(format, n, steps) {
   const N = (x, y, w, h, extra) => Object.assign({ x, y, w, h, icon: true, shape: "box" }, extra || {});
   const chain = () => Array.from({ length: Math.max(0, n - 1) }, (_, i) => ({ a: i, b: i + 1, arrow: true }));
-  /* v165 (Ajju 2026-12-05): free-form sketchnote, not a computer
-     grid. A big hero drawing for the first idea, key ideas larger,
-     supporting notes smaller; steps placed organically in flowing
-     rows with varied widths, indents and sizes — grouped by the
-     spoken order, never same-size boxes in columns. Sizes come
-     from each step's own head so drawings dominate and labels fit.
-     All mistake gates still run on these rects before showing. */
-  if (n > 12) {
-    const headOf = i => steps ? skHead(steps[i]) : "Point";
-    const sizeOf = i => {
-      const head = headOf(i), key = i % 6 === 5;
-      let w = Math.round(Math.max(80, Math.min(104, 56 + head.length * 2.0 + skJ(i * 7 + 3, 3))));
-      if (key) w = Math.min(112, w + 10);
-      const cpl = Math.max(6, Math.floor((w - 36) / 5.2));
-      const lines = skLabelLines(head, cpl).length;
-      return { w, h: (lines > 1 ? 24 : 19) + (key ? 5 : 0), key, fs: key ? 12 : (lines > 1 ? 10.3 : 10), ds: key ? 28 : (lines > 1 ? 23 : 19) };
-    };
-    const pack = (hCut, rowGap) => {
-      const nodes = [N(160 + Math.round(skJ(3, 2)), 86, 206, 38, { fs: 13, ds: 40, hero: true })];
-      /* group steps into flowing rows, then lay each row out in
-         alternating direction so the spoken-order arrows always
-         connect neighbours and never cross another drawing */
-      const rows = [];
-      let row = [], rowW = 0;
-      for (let i = 1; i < n; i++) {
-        const s = sizeOf(i), h = Math.max(16, s.h - hCut);
-        if (row.length && rowW + 8 + s.w > 302) { rows.push(row); row = []; rowW = 0; }
-        row.push({ i, s, h }); rowW += (row.length > 1 ? 8 : 0) + s.w;
+  /* v166 (Ajju 2026-12-05): normal human whiteboard, like the
+     Verbal-to-Visual reference. Sparse board with much white
+     space: the first step is the center topic drawing, the rest
+     branch below it two to a row in spoken order. Each unit is a
+     simple drawing with its label under it — no boxes, no unusual
+     shapes. The board is tall; the view pans to the current step
+     so only a few large drawings show at a time, while the final
+     board keeps clear grouped areas. Connector routes run through
+     the center gap at drawing height, never near any label. */
+  if (n >= 1) {
+    const nodes = [], links = [];
+    const ROW = 170, TOP = 160;
+    nodes[0] = N(160, TOP, 168, 118, { fs: 14, ds: 60, hero: true });
+    for (let i = 1; i < n; i++) {
+      const row = Math.floor((i - 1) / 2), col = (i - 1) % 2;
+      nodes[i] = N(col ? 238 : 82, TOP + (row + 1) * ROW, 140, 110, { fs: 13, ds: 52 });
+    }
+    const dc = i => { const d = skDrawingRect(nodes[i]); return [d.cx, d.cy]; };
+    for (let i = 1; i < n; i++) {
+      const [ax, ay] = dc(i - 1), [bx, by] = dc(i);
+      const ar = skDrawingRect(nodes[i - 1]).ds / 2 + 3, br = skDrawingRect(nodes[i]).ds / 2 + 3;
+      let poly;
+      if (Math.abs(ay - by) < 2) {
+        poly = [[ax + Math.sign(bx - ax) * ar, ay], [bx - Math.sign(bx - ax) * br, by]];
+      } else if (i === 1) {
+        poly = [[ax - ar, ay], [bx, ay], [bx, by - br]];
+      } else {
+        poly = [[ax - ar, ay], [160, ay], [160, by - br - 14], [bx, by - br - 14], [bx, by - br]];
       }
-      if (row.length) rows.push(row);
-      let y = 86 + 19 + rowGap;
-      rows.forEach((r, ri) => {
-        const rowH = Math.max(...r.map(e => e.h));
-        const indent = Math.round(Math.abs(skJ(ri * 3 + 1, 7)));
-        if (ri % 2 === 0) {
-          let x = 9 + indent;
-          for (const e of r) { nodes[e.i] = N(Math.round(x + e.s.w / 2 + skJ(e.i * 7 + 1, .6)), Math.round(y + e.h / 2 + skJ(e.i * 11 + 2, .6)), e.s.w, e.h, { fs: e.s.fs, ds: e.s.ds, key: e.s.key }); x += e.s.w + 8; }
-        } else {
-          let x = 311 - indent;
-          for (const e of r) { x -= e.s.w; nodes[e.i] = N(Math.round(x + e.s.w / 2 + skJ(e.i * 7 + 1, .6)), Math.round(y + e.h / 2 + skJ(e.i * 11 + 2, .6)), e.s.w, e.h, { fs: e.s.fs, ds: e.s.ds, key: e.s.key }); x -= 8; }
-        }
-        y += rowH + rowGap;
-      });
-      return { nodes, end: y - rowGap };
-    };
-    let packed = pack(0, 8.5);
-    if (packed.end > 450) packed = pack(2, 7.5);
-    if (packed.end > 450) packed = pack(4, 7.5);
-    if (packed.end > 450) packed = pack(6, 7.5);
-    return { nodes: packed.nodes, links: chain(), under: "" };
+      links.push({ a: i - 1, b: i, arrow: true, poly });
+    }
+    const h = TOP + Math.ceil((n - 1) / 2) * ROW + 80;
+    return { nodes, links, under: "", w: 320, h };
   }
   switch (format) {
     case "timeline": {
@@ -1358,11 +1377,6 @@ function skWobEllipse(cx, cy, rx, ry, seed) {
   /* hand circles rarely close perfectly — slight overshoot */
   return d + ` L${(Number(mid(p[11], p[0])[0]) + skJ(seed + 41, 1.8)).toFixed(1)} ${(Number(mid(p[11], p[0])[1]) + skJ(seed + 43, 1.8)).toFixed(1)}`;
 }
-function skBoxPath(n, i) {
-  const r = skRect(n), s = i * 13 + 3;
-  const c = [[r.x1 + 7, r.y1 + skJ(s, 2.2)], [n.x + skJ(s + 1, 3), r.y1 + skJ(s + 2, 2.4)], [r.x2 - 7, r.y1 + skJ(s + 3, 2.2)], [r.x2 + skJ(s + 4, 1.8), r.y1 + 7], [r.x2 + skJ(s + 12, 2.2), n.y + skJ(s + 5, 3)], [r.x2 + skJ(s + 13, 1.8), r.y2 - 7], [r.x2 - 7, r.y2 + skJ(s + 6, 2.2)], [n.x + skJ(s + 7, 3), r.y2 + skJ(s + 8, 2.4)], [r.x1 + 7, r.y2 + skJ(s + 9, 2.2)], [r.x1 + skJ(s + 14, 1.8), r.y2 - 7], [r.x1 + skJ(s + 10, 2.2), n.y + skJ(s + 11, 3)], [r.x1 + skJ(s + 15, 1.8), r.y1 + 7]];
-  return `M${c[0][0].toFixed(1)} ${c[0][1].toFixed(1)}` + c.slice(1).map(q => ` L${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join("") + ` L${(c[0][0] + skJ(s + 20, 1.2)).toFixed(1)} ${(c[0][1] + skJ(s + 21, 1.2)).toFixed(1)}`;
-}
 const SK_DOODLE = {
   sun: '<circle cx="50" cy="50" r="19"/><path d="M50 12 L52 24 M50 76 L48 88 M12 50 L24 52 M76 48 L88 50 M24 24 L32 33 M76 24 L68 33 M24 76 L33 68 M76 76 L67 67"/><circle cx="43" cy="47" r="2.4" fill="#000000"/><circle cx="57" cy="47" r="2.4" fill="#000000"/><path d="M42 58 Q50 64 58 57"/>',
   leaf: '<path d="M78 18 C42 22 22 44 25 78 C58 76 78 54 78 18Z"/><path d="M30 72 C44 52 58 38 72 26"/>',
@@ -1439,13 +1453,13 @@ const SK_DOODLE = {
 function skDoodle(kind, x, y, s) {
   const d = SK_DOODLE[kind] || SK_DOODLE.spark;
   const rot = skJ(x * 3 + y, 4).toFixed(1);
-  return `<g transform="translate(${x} ${y}) rotate(${rot}) translate(${(-s / 2).toFixed(1)} ${(-s / 2).toFixed(1)}) scale(${(s / 100).toFixed(3)})" fill="none" stroke="#000000" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
+  return `<g transform="translate(${x} ${y}) rotate(${rot}) translate(${(-s / 2).toFixed(1)} ${(-s / 2).toFixed(1)}) scale(${(s / 100).toFixed(3)})" fill="none" stroke="#000000" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
 }
 /* v164 realism: hand lettering — each word sits on its own
    slightly wobbling baseline at a slightly different size,
    like a person actually wrote it. */
 function skText(x, y, t, size, seed, anchor) {
-  const rot = skJ(seed || 1, 1.9).toFixed(2);
+  const rot = skJ(seed || 1, .6).toFixed(2);
   const words = String(t || "").split(/\s+/).filter(Boolean);
   if (words.length < 2 || (anchor && anchor !== "middle")) return `<text x="${x}" y="${y}" font-size="${size}" font-weight="600" text-anchor="${anchor || "middle"}" fill="#000000" transform="rotate(${rot} ${x} ${y})">${mEsc(t)}</text>`;
   let prevJ = 0;
@@ -1457,98 +1471,35 @@ function skText(x, y, t, size, seed, anchor) {
   }).join("");
   return `<text x="${x}" y="${y}" font-size="${size}" font-weight="600" text-anchor="middle" fill="#000000" transform="rotate(${rot} ${x} ${y})">${spans}</text>`;
 }
-function skBadge(n, i) {
-  const bx = n.x - n.w / 2 + 3, by = n.y - n.h / 2 + 3;
-  return `<path class="sk-badge" d="${skWobEllipse(bx, by, 6.8, 6.2, i * 17 + 5)}" fill="#FFFFFF" stroke="#000000" stroke-width="1.35" stroke-linecap="round"/><text class="sk-badgenum" x="${bx}" y="${by + 3}" font-size="8" font-weight="700" text-anchor="middle" fill="#000000">${i + 1}</text>`;
-}
-/* v165: hand frames like real sketchnotes — clouds and star
-   bursts around key ideas, not one uniform computer box. */
-function skCloudPath(n, i) {
-  const r = skRect(n), s = i * 17 + 5;
-  const bumps = 4, bw = (r.x2 - r.x1 - 12) / bumps;
-  let d = `M${(r.x1 + 6).toFixed(1)} ${(n.y + 2).toFixed(1)}`;
-  for (let b = 0; b < bumps; b++) d += ` Q${(r.x1 + 6 + bw * (b + .5) + skJ(s + b, 1.5)).toFixed(1)} ${(r.y1 - 2 + skJ(s + b * 3, 1.2)).toFixed(1)} ${(r.x1 + 6 + bw * (b + 1)).toFixed(1)} ${(n.y - 1 + skJ(s + b * 5, 1.4)).toFixed(1)}`;
-  d += ` Q${(r.x2 + 1).toFixed(1)} ${(n.y + 3).toFixed(1)} ${(r.x2 - 5).toFixed(1)} ${(r.y2 - 3).toFixed(1)}`;
-  d += ` Q${(n.x + skJ(s + 9, 3)).toFixed(1)} ${(r.y2 + 1.5).toFixed(1)} ${(r.x1 + 5).toFixed(1)} ${(r.y2 - 3).toFixed(1)}`;
-  d += ` Q${(r.x1 - 1).toFixed(1)} ${(n.y + 2).toFixed(1)} ${(r.x1 + 6).toFixed(1)} ${(n.y + 2).toFixed(1)}`;
-  return d;
-}
-function skBurstPath(n, i) {
-  const pts = [], spikes = 11;
-  for (let k = 0; k < spikes * 2; k++) {
-    const a = k * Math.PI / spikes + skJ(i * 7 + k, .05);
-    const outer = k % 2 === 0;
-    const rx = (n.w / 2 + (outer ? 3 : .5)), ry = (n.h / 2 + (outer ? 2.5 : .5));
-    pts.push(`${(n.x + rx * Math.cos(a)).toFixed(1)} ${(n.y + ry * Math.sin(a)).toFixed(1)}`);
-  }
-  return `M${pts[0]} L${pts.slice(1).join(" L")} Z`;
-}
+/* v166: one simple drawing, label written under it. No frames,
+   no badges, no decorative shapes — a normal person explaining
+   on a whiteboard. The drawing strokes carry class sk-draw so
+   they draw live while the step is spoken. */
 function skNodeSvg(n, step, i) {
-  const head = skHead(step);
-  const wob = 1.45 + (i % 3) * .2;
-  if (n.hero) {
-    const ds = n.ds || 36;
-    const iconCx = n.x - n.w / 2 + ds / 2 + 13;
-    const tx = (iconCx + ds / 2 + n.x + n.w / 2) / 2;
-    return `<path class="sk-draw sk-box" pathLength="100" d="${skBoxPath(n, i)}" fill="#FFFFFF" stroke="#000000" stroke-width="${wob}" stroke-linejoin="round" stroke-linecap="round"/>`
-      + skDoodle(step.vis || "spark", iconCx, n.y, ds)
-      + skText(tx, n.y + 4.5, head, 13, i * 7 + 1)
-      + `<path d="${skWobLine(tx - 34, n.y + n.h / 2 - 5, tx + 34, n.y + n.h / 2 - 6, i * 13 + 4)}" stroke="#000000" stroke-width="1.35" stroke-linecap="round"/>`
-      + skBadge(n, i);
-  }
-  if (n.big) {
-    return `<path class="sk-draw sk-box" pathLength="100" d="${skWobEllipse(n.x, n.y, n.w / 2, n.h / 2, i * 19 + 2)}" fill="#FFFFFF" stroke="#000000" stroke-width="${wob}" stroke-linecap="round"/>`
-      + skDoodle(step.vis || "spark", n.x, n.y - 10, 48)
-      + skText(n.x, n.y + 36, head, 11, i * 7 + 1);
-  }
-  if (n.shape === "label") {
-    const lines = skLabelLines(head, Math.floor((n.w - 8) / 5.4));
-    const uw = Math.min(n.w - 14, Math.max(...lines.map(l => l.length)) * 5.6 + 8);
-    return lines.map((ln, li) => skText(n.x, n.y + (lines.length === 1 ? 4 : li * 12 - 3), ln, 11, i * 7 + li)).join("")
-      + `<path d="${skWobLine(n.x - uw / 2, n.y + n.h / 2 - 3, n.x + uw / 2, n.y + n.h / 2 - 4, i * 11 + 4)}" stroke="#000000" stroke-width="1.45" stroke-linecap="round"/>`;
-  }
-  const maxChars = skMaxChars(n, head);
-  const lines = skLabelLines(head, maxChars);
-  const size = skLabelSize(n, head);
-  const longWord = Math.max(1, ...head.split(/\s+/).map(w => w.length));
-  const showIcon = n.icon && longWord < 13;
-  const ds = n.ds || 17;
-  const iconCx = n.x - n.w / 2 + ds / 2 + 11;
-  const tx = showIcon ? (iconCx + ds / 2 + n.x + n.w / 2) / 2 : n.x;
-  /* v165: each idea drawn differently — key ideas get a star
-     burst, others rotate box / circled word / cloud / underline */
-  const style = n.key ? 4 : i % 4;
-  let frame = "";
-  if (style === 0) frame = `<path class="sk-draw sk-box" pathLength="100" d="${skBoxPath(n, i)}" fill="#FFFFFF" stroke="#000000" stroke-width="${wob}" stroke-linejoin="round" stroke-linecap="round"/>`;
-  else if (style === 1) frame = `<path class="sk-draw sk-box" pathLength="100" d="${skWobEllipse(n.x, n.y, n.w / 2 - 1, n.h / 2 - 1, i * 19 + 6)}" fill="#FFFFFF" stroke="#000000" stroke-width="${wob}" stroke-linecap="round"/>`;
-  else if (style === 2) frame = `<path class="sk-draw sk-box" pathLength="100" d="${skCloudPath(n, i)}" fill="#FFFFFF" stroke="#000000" stroke-width="${wob}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  else if (style === 4) frame = `<path class="sk-draw sk-box" pathLength="100" d="${skBurstPath(n, i)}" fill="#FFFFFF" stroke="#000000" stroke-width="${wob}" stroke-linecap="round" stroke-linejoin="round"/><path d="${skWobLine(tx - 26, n.y + n.h / 2 - 4, tx + 26, n.y + n.h / 2 - 5, i * 13 + 6)}" stroke="#000000" stroke-width="1.3" stroke-linecap="round"/>`;
-  else frame = `<path class="sk-draw sk-box" pathLength="100" d="${skWobLine(n.x - n.w / 2 + 8, n.y + n.h / 2 - 3, n.x + n.w / 2 - 8, n.y + n.h / 2 - 4, i * 13 + 8)}" fill="none" stroke="#000000" stroke-width="${wob}" stroke-linecap="round"/>`;
-  const mark = (!n.key && i % 4 === 2) ? skDoodle("star", n.x + n.w / 2 - 1, n.y + n.h / 2 - 1, 10) : "";
-  return frame
-    + (showIcon ? skDoodle(step.vis || "spark", iconCx, n.y, ds) : "")
-    + lines.map((ln, li) => skText(tx, n.y + (lines.length === 1 ? 3.5 : li * 10 - 2), ln, size, i * 7 + li)).join("")
-    + mark
-    + skBadge(n, i);
+  const lr = skLabelRect(n, step);
+  const lines = lr.lines, size = lr.size;
+  const label = lines.map((ln, li) => skText(n.x, lr.y1 + size + 2 + li * (size + 3), ln, size, i * 7 + li)).join("");
+  if (n.shape === "label") return label;
+  const dr = skDrawingRect(n);
+  const draw = skDoodle(step.vis || "spark", dr.cx, dr.cy, dr.ds).replace("<g ", '<g class="sk-draw" pathLength="100" ');
+  /* speech bubble beside the drawing where a person speaks/asks */
+  const talk = ["person", "behavior", "emotion", "speech", "thought"].includes(step.vis || "") || /\b(say|says|ask|asks|talk|question|cheppu|adugu)\b/i.test(String(step.line || ""));
+  const bubble = talk && step.vis !== "speech" ? skDoodle("speech", dr.cx + dr.ds / 2 + 13, dr.cy - 16, 19) : "";
+  return draw + bubble + label;
 }
 function skLinkSvg(lk, layout) {
-  const nodes = layout.nodes;
-  const from = lk.a === -1 ? layout.center : nodes[lk.a];
-  const p = lk.pts ? { x: lk.pts[0], y: lk.pts[1] } : skEdgePoint(from, nodes[lk.b]);
-  const q = lk.pts ? { x: lk.pts[2], y: lk.pts[3] } : skEdgePoint(nodes[lk.b], from);
+  const segs = skLinkSegments(lk, layout);
   const dot = lk.dot ? `<path d="${skWobEllipse(lk.dot[0], lk.dot[1], 4, 3.6, (lk.b || 0) * 7 + 2)}" fill="#000000" stroke="#000000" stroke-width="1.1"/>` : "";
-  const seed = ((lk.a || 0) + 3) * 13 + (lk.b || 0) * 7;
-  /* v165: curving hand arrows — the path bows sideways like a
-     marker sweep, alternating sides, never a mechanical straight */
-  const ldx = q.x - p.x, ldy = q.y - p.y, llen = Math.hypot(ldx, ldy) || 1;
-  const bulge = Math.max(5, Math.min(15, llen * .2)) * ((lk.b || 0) % 2 ? 1 : -1);
-  const mx = (p.x + q.x) / 2 + (-ldy / llen) * bulge + skJ(seed, 2), my = (p.y + q.y) / 2 + (ldx / llen) * bulge + skJ(seed + 5, 2);
+  const pts = lk.poly ? lk.poly : [[segs[0][0].x, segs[0][0].y], [segs[0][1].x, segs[0][1].y]];
+  const d = pts.map((q, qi) => `${qi ? "L" : "M"}${Number(q[0]).toFixed(1)} ${Number(q[1]).toFixed(1)}`).join(" ");
   let head = "";
-  if (lk.arrow) {
-    const a = Math.atan2(q.y - my, q.x - mx), s1 = 9.5, s2 = 7.5;
-    head = `<path d="M${(q.x - s1 * Math.cos(a - .5)).toFixed(1)} ${(q.y - s1 * Math.sin(a - .5)).toFixed(1)} L${q.x.toFixed(1)} ${q.y.toFixed(1)} L${(q.x - s2 * Math.cos(a + .42)).toFixed(1)} ${(q.y - s2 * Math.sin(a + .42)).toFixed(1)}" stroke="#000000" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if (lk.arrow && pts.length > 1) {
+    const q = { x: pts[pts.length - 1][0], y: pts[pts.length - 1][1] };
+    const prev = { x: pts[pts.length - 2][0], y: pts[pts.length - 2][1] };
+    const a = Math.atan2(q.y - prev.y, q.x - prev.x), s1 = 8.5, s2 = 7;
+    head = `<path d="M${(q.x - s1 * Math.cos(a - .5)).toFixed(1)} ${(q.y - s1 * Math.sin(a - .5)).toFixed(1)} L${q.x.toFixed(1)} ${q.y.toFixed(1)} L${(q.x - s2 * Math.cos(a + .42)).toFixed(1)} ${(q.y - s2 * Math.sin(a + .42)).toFixed(1)}" stroke="#000000" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
   }
-  return dot + `<path class="sk-draw" pathLength="100" d="M${p.x.toFixed(1)} ${p.y.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${q.x.toFixed(1)} ${q.y.toFixed(1)}" stroke="#000000" stroke-width="${lk.dash ? 1.3 : 1.6}" fill="none" stroke-linecap="round"${lk.dash ? ` stroke-dasharray="5 5"` : ""}/>` + head;
+  return dot + `<path class="sk-draw" pathLength="100" d="${d}" stroke="#000000" stroke-width="${lk.dash ? 1.1 : 1.3}" fill="none" stroke-linecap="round" stroke-linejoin="round"${lk.dash ? ` stroke-dasharray="5 5"` : ""}/>` + head;
 }
 function skSvg(v, opts) {
   const all = !!(opts && opts.all);
@@ -1557,15 +1508,13 @@ function skSvg(v, opts) {
   const { layout } = built;
   const steps = built.steps;
   const title = String(v.title || "Visual lecture").slice(0, 34);
-  /* v165: big hand-lettered caps title with star marks — clear
-     hierarchy over the small supporting notes below */
+  /* v166: big hand-lettered title at the top, plain — no marks,
+     no underline, nothing near the words. */
   const titleUp = title.toUpperCase();
-  const tSize = Math.max(15, Math.min(26, Math.floor(330 / (titleUp.length * .62))));
-  const tw = titleUp.length * tSize * .62;
-  let out = `<rect x="0" y="0" width="${SK_W}" height="${SK_H}" fill="#FFFFFF" stroke="none"/>`
-    + `<text class="sk-title" x="180" y="42" font-size="${tSize}" font-weight="700" letter-spacing="1" text-anchor="middle" fill="#000000" transform="rotate(-.6 180 42)">${mEsc(titleUp)}</text>`
-    + skDoodle("star", 180 - tw / 2 - 17, 34, 15) + skDoodle("star", 180 + tw / 2 + 17, 34, 15)
-    + `<path d="${skWobLine(180 - Math.min(160, tw / 2 + 6), 54, 180 + Math.min(160, tw / 2 + 6), 53, 77)}" stroke="#000000" stroke-width="1.8" stroke-linecap="round"/>`
+  const tSize = Math.max(20, Math.min(34, Math.floor(330 / (titleUp.length * .62))));
+  const boardH = Math.round(8 + (layout.h || 460) * SK_SY);
+  let out = `<rect x="0" y="0" width="${SK_W}" height="${boardH}" fill="#FFFFFF" stroke="none"/>`
+    + `<text class="sk-title" x="180" y="60" font-size="${tSize}" font-weight="700" letter-spacing="1" text-anchor="middle" fill="#000000" transform="rotate(-.5 180 60)">${mEsc(titleUp)}</text>`
     + `<g transform="translate(0 8) scale(${SK_SX} ${SK_SY})">`;
   steps.forEach((step, i) => {
     const links = layout.links.filter(lk => (lk.b != null ? lk.b : lk.a + 1) === i);
@@ -1583,7 +1532,7 @@ function skSvg(v, opts) {
     out += group;
   });
   out += `</g><g class="m-focusring" transform="translate(180 120)"><g class="m-ringpulse"><ellipse class="m-ring2" rx="124" ry="42"/><ellipse class="m-ring" rx="124" ry="42"/><path class="m-pointer" d="M16 14 L30 4 L27 18 L38 18 L22 30Z" fill="#000000" stroke="#000000" stroke-width="2" stroke-linejoin="round"/></g></g>`;
-  return { svg: out, layout, format: built.format, issues: built.issues };
+  return { svg: out, layout, format: built.format, issues: built.issues, boardH };
 }
 
 function boardSteps(v) {
@@ -1679,6 +1628,29 @@ function setBoardFocus(board, v, i) {
         if (k < 1) requestAnimationFrame(move);
       };
       requestAnimationFrame(move);
+    }
+  }
+  /* v166: pan the board view to the current step's area so only
+     a few large drawings show at a time. */
+  const svg = board.querySelector(".b-svg");
+  const boardH = board._skBoardH || SK_H;
+  if (svg && boardH > SK_H) {
+    const p = boardFocusPos(board, idx);
+    const target = Math.max(0, Math.min(boardH - SK_H, p[1] - SK_H * .62));
+    const fromY = st.panY || 0;
+    st.panY = target;
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || fromY === target) svg.setAttribute("viewBox", `0 ${target} ${SK_W} ${SK_H}`);
+    else {
+      const t0 = performance.now();
+      const pan = nowMs => {
+        if (st.panY !== target) return;
+        const k = Math.min(1, (nowMs - t0) / 520);
+        const e = 1 - Math.pow(1 - k, 3);
+        svg.setAttribute("viewBox", `0 ${Math.round(fromY + (target - fromY) * e)} ${SK_W} ${SK_H}`);
+        if (k < 1) requestAnimationFrame(pan);
+      };
+      requestAnimationFrame(pan);
     }
   }
   const now = board.querySelector(".b-now");
@@ -2110,6 +2082,7 @@ function buildBoard(v) {
   boardChrome(board, v.title || "");
   const built = skSvg(v, {});
   board._skLayout = built.layout;
+  board._skBoardH = built.boardH || SK_H;
   board.dataset.skFormat = built.format;
   board.dataset.skIssues = built.issues.join(",");
   const sc = document.createElement("div"); sc.className = "b-scene";
