@@ -177,17 +177,17 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("highlight sync wired", app.includes("setBoardFocus") && app.includes("m-focusring") && app.includes("data-step"));
   T("voice-over sync wired", app.includes("boardPlayVoice") && app.includes("boardPlayHouse") && app.includes("boardSpeakKokoro") && app.includes("boardSpeakSystem"));
   T("doubt option wired", app.includes("b-doubtbtn") && app.includes("boardDoubt") && app.includes("Doubt:"));
-  const scene = app.slice(app.indexOf("function mScene"), app.indexOf("function boardSteps"));
-  const sceneCases = [...scene.matchAll(/case "([a-z0-9]+)"/g)].map(m => m[1]);
+  const sceneCases = [...app.match(/SK_MODEL_FORMAT = \{([^}]*)\}/)[1].matchAll(/([a-z0-9]+):/g)].map(m => m[1]);
   T("visual style catalog count", new Set(sceneCases).size >= 70, String(new Set(sceneCases).size));
   T("new style families drawn", ["framework", "mathreps", "viswheel", "brainparts", "brainlearn", "eduinfo", "criteria", "mapping", "mindmap", "iconmap", "sketchnote", "abstractinfo", "datacharts", "poster", "pencilsketch", "timelinepath", "cycle", "pyramid", "venn", "quadrant", "funnel", "ladder", "journeypath", "comicstrip", "recipesteps", "gardengrowth", "buildingblocks", "gearsmachine", "riverflow", "mountainclimb", "rocketlaunch", "detectiveboard", "labexperiment", "citymap", "familytree", "scales", "trafficsignals", "treasuremap", "houserooms", "bridgebuild", "puzzlefit", "shieldguard", "weatherwatch", "sportsplay", "musicrhythm", "filmscenes"].every(m => sceneCases.includes(m)));
-  T("pencil rough style wired", app.includes('case "pencilsketch"') && app.includes("m-pencil") && app.includes("paper-") && css.includes(".m-pencil"));
+  T("sketchnote formats wired", ["flowchart", "timeline", "pyramid", "venn", "coordinate", "diagram", "drawing", "map", "scene"].every(f => app.includes(`"${f}"`)) && app.includes("skFormatFor"));
+  T("black marker sketchnote style", app.includes("sk-title") && css.includes(".sk-title") && app.includes('stroke="#111111" stroke-width="3"'));
   T("human teacher narration wired", app.includes("Chudu...") && app.includes("Ippudu ikkada chudu...") && app.includes("boardNarrationText(step, index, total)") && app.includes("m-pointer") && app.includes("requestAnimationFrame(move)"));
-  T("plain white full-screen whiteboard", css.includes(".lecture-room{background:#FFFFFF") && css.includes(".lecture-room .board{position:absolute;inset:0") && css.includes(".lecture-room .b-scene{flex:1 1 auto;min-height:0;background:#FFFFFF;border:0") && app.includes('width="320" height="560" fill="#FFFFFF" stroke="none"'));
-  T("deep tall board whole-screen", app.includes('viewBox="0 0 320 560"') && app.includes("mDeepExtras") && app.includes("Example chudu") && app.includes("translate(0 110) scale(1 1.35)"));
+  T("plain white full-screen whiteboard", css.includes(".lecture-room{background:#FFFFFF") && css.includes(".lecture-room .board{position:absolute;inset:0") && css.includes(".lecture-room .b-scene{flex:1 1 auto;min-height:0;background:#FFFFFF;border:0") && app.includes('viewBox="0 0 320 460"'));
+  T("small progressive steps board", app.includes("skExpandSteps") && app.includes("skGeometryCheck") && app.includes("sk-step") && css.includes(".sk-step.shown") && !app.includes('viewBox="0 0 320 560"'));
   T("no graph grid paper pattern", !app.includes('stroke="#E7D8B8"') && !app.includes('fill="#FFF7E6"'));
   T("user-driven live ask wired", app.includes("b-askinput") && app.includes("b-askbtn") && app.includes("boardLiveAsk") && app.includes("boardLiveModel") && app.includes("liveChanged") && css.includes(".b-ask"));
-  T("live user draws wired", app.includes("mUserDraws") && app.includes("liveExtras") && app.includes("m-userdraw"));
+  T("live user draws wired", app.includes("liveExtras") && app.includes("liveExtra: true") && app.includes("skExpandSteps"));
 }
 { // 11) mid-lecture style ask routes to the asked style (worker)
   const w = makeWorld();

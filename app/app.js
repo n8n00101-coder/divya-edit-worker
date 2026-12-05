@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v160";
+const APP_V = "julie-v161";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -1045,152 +1045,268 @@ function mEsc(x) { return String(x || "").replace(/&/g, "&amp;").replace(/</g, "
 function mLabel(x, y, t, size, anchor) { return `<text x="${x}" y="${y}" font-size="${size || 13}" font-weight="700" text-anchor="${anchor || "middle"}" fill="currentColor">${mEsc(t)}</text>`; }
 function mObj(kind, x, y, z) { return `<g transform="translate(${x - z / 2} ${y - z / 2}) scale(${z / 100})">${visObject(kind, 100).replace(/<svg[^>]*>|<\/svg>/g, "")}</g>`; }
 let boardSeq = 0;
-function mDefs(u) {
-  return `<defs><linearGradient id="sky-${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E0F2FE"/><stop offset=".55" stop-color="#FEF3C7"/><stop offset="1" stop-color="#DCFCE7"/></linearGradient><linearGradient id="water-${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#0369A1"/></linearGradient><linearGradient id="ice-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".55" stop-color="#BAE6FD"/><stop offset="1" stop-color="#38BDF8"/></linearGradient><linearGradient id="gold-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset="1" stop-color="#F59E0B"/></linearGradient><linearGradient id="green-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#86EFAC"/><stop offset="1" stop-color="#16A34A"/></linearGradient><linearGradient id="blue-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#93C5FD"/><stop offset="1" stop-color="#2563EB"/></linearGradient><linearGradient id="pink-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FBCFE8"/><stop offset="1" stop-color="#EC4899"/></linearGradient><linearGradient id="purple-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#DDD6FE"/><stop offset="1" stop-color="#7C3AED"/></linearGradient><radialGradient id="glow-${u}"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".85"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient><pattern id="paper-${u}" width="26" height="26" patternUnits="userSpaceOnUse"><rect width="26" height="26" fill="#FFFFFF" stroke="none"/></pattern><pattern id="hatch-${u}" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(24)"><path d="M0 4 L9 4" stroke="#64748B" stroke-width="1.6" opacity=".45"/></pattern><filter id="soft-${u}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#17324f" flood-opacity=".22"/></filter></defs>`;
+/* v161 sketchnote lecture board (Ajju 2026-12-05): white board,
+   SMALL steps — one idea per step, drawn progressively. Visual
+   formats from the Verbal-to-Visual family (flowchart, timeline,
+   pyramid, Venn, coordinate system, diagram, drawing, map, scene)
+   chosen by topic. Geometry gate runs before anything is shown:
+   connectors touch node edges and stop, labels are never crossed,
+   no overlaps, balanced spacing; a failing layout is redrawn in
+   the simpler flowchart, never shown broken. */
+const SK_W = 320, SK_H = 460, SK_TOP = 64;
+const SK_MODEL_FORMAT = {abstract:"flowchart", abstractinfo:"diagram", architecture:"flowchart", balance:"compare", brainlearn:"diagram", brainparts:"drawing", bridgebuild:"drawing", buildingblocks:"pyramid", citymap:"map", comicstrip:"scene", compare:"compare", criteria:"diagram", crosssection:"flowchart", cycle:"diagram", datacharts:"coordinate", dataflow:"flowchart", dependency:"flowchart", detectiveboard:"diagram", editorial:"flowchart", eduinfo:"diagram", exploded:"flowchart", familytree:"diagram", filmscenes:"scene", flow:"flowchart", flowchart:"flowchart", framework:"diagram", funnel:"pyramid", gardengrowth:"timeline", gearsmachine:"diagram", geometric:"flowchart", graph:"coordinate", houserooms:"diagram", iceberg:"drawing", iconmap:"diagram", interactive:"flowchart", isometric:"flowchart", journeypath:"map", labexperiment:"flowchart", ladder:"pyramid", layered:"flowchart", loop:"diagram", mapping:"diagram", mathreps:"diagram", metaphor:"flowchart", mindmap:"diagram", mountainclimb:"map", musicrhythm:"timeline", network:"diagram", neural:"diagram", parts:"drawing", pencilsketch:"drawing", pipeline:"flowchart", poster:"drawing", puzzlefit:"diagram", pyramid:"pyramid", quadrant:"coordinate", recipesteps:"flowchart", riverflow:"flowchart", rocketlaunch:"timeline", sankey:"flowchart", scales:"compare", shieldguard:"drawing", simulation:"flowchart", sketchnote:"drawing", sportsplay:"scene", statemachine:"flowchart", storyboard:"scene", swimlane:"flowchart", timeline:"timeline", timelinepath:"timeline", trafficsignals:"flowchart", treasuremap:"map", tree:"diagram", triangle:"pyramid", venn:"venn", viswheel:"diagram", weatherwatch:"scene"};
+function skFormatFor(v) {
+  const m = String((v && (v.model || v.style)) || "").toLowerCase();
+  if (SK_MODEL_FORMAT[m]) return SK_MODEL_FORMAT[m];
+  if (v && v.style === "compare") return "compare";
+  if (v && v.style === "parts") return "drawing";
+  if (v && v.style === "timeline") return "timeline";
+  return "flowchart";
 }
-function mBackdrop(u) {
-  return `<rect x="0" y="0" width="320" height="560" fill="#FFFFFF" stroke="none"/>`;
+function skHead(step) {
+  const h = String((step && step.head) || "").trim();
+  if (h) return h;
+  return String((step && step.line) || "Point").trim().split(/\s+/).slice(0, 2).join(" ");
 }
-/* v140 deep board: extra black-pencil drawings spread over the
-   whole tall board — title sketch on top, example strip below —
-   so the full screen is used, like a teacher filling a whiteboard. */
-function mDeepExtras(v) {
-  const cards = v.cards || [];
-  const extras = v.liveExtras || [];
-  const stripCards = extras.length ? [...cards.slice(0, 3), ...extras.map(e => ({ head: e.head, vis: e.vis }))].slice(0, 6) : cards.slice(0, 6);
-  const title = mEsc(String(v.title || "").slice(0, 28));
-  const n = Math.max(1, stripCards.length);
-  const strip = Array.from({ length: n }, (_, i) => {
-    const x = n === 1 ? 160 : 36 + i * (248 / (n - 1));
-    return mObj((stripCards[i] && stripCards[i].vis) || "spark", x, 492, 44) + mLabel(x, 530, (stripCards[i] && stripCards[i].head) || "", 10);
-  }).join("");
-  return `<g stroke="#111111" fill="none" stroke-linecap="round" stroke-linejoin="round">`
-    + `<text x="160" y="46" font-size="21" font-weight="800" text-anchor="middle" fill="#111111" stroke="none">${title}</text>`
-    + `<path class="m-draw" d="M52 58 C120 52 200 62 268 56" stroke-width="3"/>`
-    + `<path class="m-draw" d="M18 84 C26 76 34 84 42 76 M278 84 C286 76 294 84 302 76" stroke-width="2.5"/>`
-    + `<path class="m-draw" d="M24 452 C110 444 210 458 296 450" stroke-width="2.5"/>`
-    + `<text x="160" y="470" font-size="12" font-weight="700" text-anchor="middle" fill="#111111" stroke="none">Example chudu</text>`
-    + strip
-    + `<path class="m-draw" d="M14 130 C20 240 12 340 18 430 M306 130 C300 240 308 340 302 430" stroke-width="2" opacity=".55"/>`
-    + `</g>`;
+function skLabelLines(text, maxChars) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  const lines = []; let cur = "";
+  for (const w of words) {
+    if (!cur) { cur = w; continue; }
+    if ((cur + " " + w).length <= maxChars) cur += " " + w;
+    else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > 2) { lines[1] = lines.slice(1).join(" "); lines.length = 2; }
+  return lines.length ? lines : [""];
 }
-/* v141 user-driven live draws: objects the user asked for during
-   the lecture are drawn live on the board (black pencil only). */
-function mUserDraws(v) {
-  const extras = v.liveExtras || [];
-  if (!extras.length) return "";
-  const e = extras[extras.length - 1];
-  return `<g class="m-userdraw" stroke="#111111" fill="none" stroke-linecap="round" stroke-linejoin="round">`
-    + `<circle class="m-draw" cx="160" cy="408" r="46" stroke-width="2.5" stroke-dasharray="7 5"/>`
-    + mObj(e.vis || "spark", 160, 408, 64)
-    + `<path class="m-draw" d="M160 362 C158 348 162 340 160 330" stroke-width="2.5"/>`
-    + mLabel(238, 412, e.head || "", 12)
-    + `</g>`;
+function skRect(n) { return { x1: n.x - n.w / 2, y1: n.y - n.h / 2, x2: n.x + n.w / 2, y2: n.y + n.h / 2 }; }
+function skEdgePoint(from, to) {
+  const dx = to.x - from.x, dy = to.y - from.y;
+  if (!dx && !dy) return { x: from.x, y: from.y };
+  if (from.shape === "circle") {
+    const r = from.w / 2, len = Math.hypot(dx, dy) || 1;
+    return { x: from.x + dx / len * r, y: from.y + dy / len * r };
+  }
+  const t = Math.min(dx ? (from.w / 2) / Math.abs(dx) : Infinity, dy ? (from.h / 2) / Math.abs(dy) : Infinity);
+  return { x: from.x + dx * t, y: from.y + dy * t };
 }
-function mPill(x, y, t, w) {
-  const ww = w || Math.max(54, Math.min(150, String(t || "").length * 8 + 22));
-  return `<rect x="${x - ww / 2}" y="${y - 15}" width="${ww}" height="24" rx="12" fill="#FFFFFF" stroke="none" opacity=".92"/>${mLabel(x, y + 2, t, 12)}`;
+function skSegHitsRect(p, q, r) {
+  const x1 = r.x1 + 1, x2 = r.x2 - 1, y1 = r.y1 + 1, y2 = r.y2 - 1;
+  let t0 = 0, t1 = 1;
+  const dx = q.x - p.x, dy = q.y - p.y;
+  const clip = (a, b) => { if (Math.abs(a) < 1e-9) return b >= 0; const t = b / a; if (a < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; } return true; };
+  return clip(-dx, p.x - x1) && clip(dx, x2 - p.x) && clip(-dy, p.y - y1) && clip(dy, y2 - p.y) && t1 > t0;
 }
-function mScene(model, cards, uid) {
-  const u = uid || "u";
-  const G = n => `url(#${n}-${u})`;
-  const H = i => (cards[i] && cards[i].head) || "";
-  const V = i => (cards[i] && cards[i].vis) || "spark";
-  const A = 'class="m-flowdash" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"';
-  const C = ["#38BDF8", "#F59E0B", "#22C55E", "#EC4899", "#7C3AED", "#F97316"];
-  const node = (i, x, y, z = 44, dy = 34) => mObj(V(i), x, y, z) + mPill(x, y + dy, H(i) || "Point", 82);
-  const nodes = (pts, z = 44, dy = 34) => pts.map((p, i) => node(i, p[0], p[1], z, dy)).join("");
-  const arrow = (d, c = "#334155", w = 4) => `<path class="m-draw" d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
-  const plabel = (x, y, t, w = 92) => `<path d="M${x - w / 2} ${y + 8} C${x - w / 4} ${y + 5} ${x + w / 4} ${y + 11} ${x + w / 2} ${y + 8}" stroke="#475569" stroke-width="2" fill="none" opacity=".65"/>${mLabel(x, y, t, 12)}`;
-  const hatch = (x, y, w, n = 5) => Array.from({ length: n }, (_, i) => `<path d="M${x} ${y + i * 7} L${x + w} ${y + 10 + i * 7}" stroke="#64748B" stroke-width="2" opacity=".42"/>`).join("");
-  const paper = inner => `<rect x="0" y="0" width="320" height="240" fill="url(#paper-${u})" stroke="none"/><g class="m-pencil" stroke="#334155" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">${inner}</g>`;
-
-  switch (model) {
-    case "iceberg": return `<circle cx="272" cy="34" r="22" fill="${G("gold")}"/><g opacity=".96"><ellipse cx="52" cy="38" rx="26" ry="12" fill="#FFFFFF" stroke="none"/><ellipse cx="76" cy="32" rx="20" ry="14" fill="#FFFFFF" stroke="none"/><ellipse cx="238" cy="64" rx="24" ry="10" fill="#FFFFFF" stroke="none"/></g><rect x="0" y="92" width="320" height="148" fill="${G("water")}"/><path d="M0 96 C34 84 62 104 96 94 C130 84 158 104 192 94 C226 84 254 104 288 94 C302 90 312 94 320 96 L320 112 C286 102 258 120 224 110 C190 100 162 120 128 110 C94 100 66 120 32 110 C18 106 8 108 0 112Z" fill="#7DD3FC" opacity=".85"/><g class="m-bob" filter="url(#soft-${u})"><path d="M118 96 L160 28 L204 96 L194 154 L160 204 L126 154Z" fill="${G("ice")}" stroke="#0284C7" stroke-width="3"/><path d="M160 28 L182 96 L160 204 L142 96Z" fill="#E0F2FE" opacity=".82"/><path d="M126 154 L194 154 M142 96 L160 28 L182 96" stroke="#0284C7" stroke-width="2.5" fill="none" opacity=".65"/><path d="M118 96 L204 96" stroke="#0369A1" stroke-width="3"/></g><g fill="#E0F2FE"><circle cx="58" cy="142" r="5"/><circle cx="76" cy="168" r="4"/><circle cx="252" cy="150" r="5"/><circle cx="238" cy="178" r="3"/></g>${mObj("fish", 66, 190, 46)}${mObj("fish", 258, 196, 38)}${mPill(160, 22, H(0) || "Visible", 86)}${mPill(160, 224, H(1) || "Hidden", 86)}`;
-    case "triangle": return `<path d="M160 18 L282 218 L38 218Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M160 18 L201 84 L119 84Z" fill="#F6B73C"/><path d="M119 84 L201 84 L242 151 L78 151Z" fill="#57B96A"/><path d="M78 151 L242 151 L282 218 L38 218Z" fill="#6FA3E8"/>${mLabel(160, 74, H(0), 13)}${mLabel(160, 126, H(1), 13)}${mLabel(160, 192, H(2), 13)}`;
-    case "loop": return `<g class="m-spin"><circle cx="160" cy="118" r="78" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="10 8" opacity=".55"/></g>${[0,1,2,3].map(i => { const a = -Math.PI/2 + i*Math.PI/2, x = 160 + 78*Math.cos(a), y = 118 + 78*Math.sin(a); return mObj(V(i), x, y, 52) + mLabel(x, y + 42, H(i), 12); }).join("")}<path d="M226 54 L242 46 L240 64" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
-    case "neural": { const L = [[70,60],[70,120],[70,180],[160,90],[160,150],[250,120]]; const E = [[0,3],[0,4],[1,3],[1,4],[2,3],[2,4],[3,5],[4,5]]; return E.map(e => `<line x1="${L[e[0]][0]}" y1="${L[e[0]][1]}" x2="${L[e[1]][0]}" y2="${L[e[1]][1]}" stroke="currentColor" stroke-width="2" opacity=".5"/>`).join("") + L.map((p,i) => `<circle class="m-pulse" style="animation-delay:${i*.25}s" cx="${p[0]}" cy="${p[1]}" r="15" fill="#F2A7BB" stroke="#D97B93" stroke-width="3"/>`).join("") + mLabel(70, 222, H(0), 12) + mLabel(250, 222, H(1), 12); }
-    case "balance": return `<ellipse cx="160" cy="206" rx="118" ry="14" fill="#17324f" opacity=".16"/><g class="m-beam" filter="url(#soft-${u})"><line x1="54" y1="66" x2="266" y2="66" stroke="#334155" stroke-width="7" stroke-linecap="round"/><circle cx="160" cy="66" r="10" fill="${G("gold")}"/><path d="M54 66 L30 112 L78 112Z" fill="none" stroke="#334155" stroke-width="3"/><path d="M266 66 L242 112 L290 112Z" fill="none" stroke="#334155" stroke-width="3"/><path d="M20 112 L88 112 L78 132 L30 132Z" fill="${G("gold")}"/><path d="M232 112 L300 112 L290 132 L242 132Z" fill="${G("green")}"/></g><path d="M160 62 L136 164 L184 164Z" fill="#334155"/><path d="M160 62 L160 164" stroke="#64748B" stroke-width="4"/><rect x="112" y="164" width="96" height="14" rx="7" fill="#1E293B"/>${mObj(V(0) === "spark" ? "weight" : V(0), 54, 96, 44)}${mObj(V(1) === "spark" ? "number" : V(1), 266, 96, 44)}<circle cx="160" cy="116" r="19" fill="#FFFFFF" opacity=".94"/><path d="M148 110 L172 110 M148 122 L172 122" stroke="#16A34A" stroke-width="5" stroke-linecap="round"/>${mPill(54, 164, H(0) || "Left", 76)}${mPill(266, 164, H(1) || "Right", 76)}${mPill(160, 214, H(2) || "Equal", 86)}`;
-    case "graph": return `<line x1="44" y1="20" x2="44" y2="200" stroke="currentColor" stroke-width="3"/><line x1="44" y1="200" x2="300" y2="200" stroke="currentColor" stroke-width="3"/><path class="m-draw" d="M52 180 L120 140 L180 150 L248 70 L292 44" stroke="#E0524D" stroke-width="5" fill="none" stroke-linecap="round"/><g fill="#6FA3E8"><rect class="m-grow" x="70" y="150" width="26" height="50"/><rect class="m-grow" style="animation-delay:.3s" x="130" y="120" width="26" height="80"/><rect class="m-grow" style="animation-delay:.6s" x="190" y="86" width="26" height="114"/><rect class="m-grow" style="animation-delay:.9s" x="250" y="52" width="26" height="148"/></g>${mLabel(170, 228, H(0), 13)}`;
-    case "geometric": return `<path class="m-draw" d="M60 190 L160 40 L260 190Z" stroke="#6FA3E8" stroke-width="5" fill="#6FA3E8" fill-opacity=".18"/><path d="M160 40 A60 60 0 0 1 196 92" stroke="#E0524D" stroke-width="4" fill="none"/><circle cx="160" cy="150" r="34" fill="none" stroke="#57B96A" stroke-width="4"/>${mLabel(160, 108, H(0), 13)}${mLabel(160, 222, H(1), 13)}`;
-    case "tree": return `<line x1="160" y1="30" x2="160" y2="70" stroke="currentColor" stroke-width="3"/><path class="m-draw" d="M160 70 L84 120 M160 70 L236 120 M84 120 L52 172 M84 120 L118 172 M236 120 L204 172 M236 120 L270 172" stroke="currentColor" stroke-width="3" fill="none"/>${[[160,30],[84,120],[236,120],[52,176],[118,176],[204,176],[270,176]].map((p,i) => `<circle class="m-pulse" style="animation-delay:${i*.2}s" cx="${p[0]}" cy="${p[1]}" r="13" fill="#57B96A"/>`).join("")}${mLabel(160, 224, H(0), 13)}`;
-    case "pipeline": return `<ellipse cx="160" cy="194" rx="132" ry="14" fill="#17324f" opacity=".16"/><path d="M30 116 L290 116" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" opacity=".65"/><g filter="url(#soft-${u})"><rect x="12" y="78" width="82" height="76" rx="18" fill="${G("blue")}"/><rect x="119" y="68" width="82" height="96" rx="20" fill="${G("gold")}"/><rect x="226" y="78" width="82" height="76" rx="18" fill="${G("green")}"/></g><path d="M94 116 L119 116 M201 116 L226 116" stroke="#334155" stroke-width="5" stroke-linecap="round"/><path d="M108 108 L120 116 L108 124 M216 108 L228 116 L216 124" stroke="#334155" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle r="7" fill="#EF4444"><animateMotion dur="2.2s" repeatCount="indefinite" path="M28 116 L292 116"/></circle><circle r="5" fill="#FFFFFF"><animateMotion dur="2.2s" begin=".7s" repeatCount="indefinite" path="M28 116 L292 116"/></circle>${mObj(V(0) === "spark" ? "data" : V(0), 53, 116, 52)}${mObj("gear", 160, 116, 58)}${mObj(V(2) === "spark" ? "result" : V(2), 267, 116, 52)}${mPill(53, 178, H(0) || "Input", 78)}${mPill(160, 188, H(1) || "Process", 92)}${mPill(267, 178, H(2) || "Output", 86)}`;
-    case "flowchart": return `<rect x="110" y="14" width="100" height="40" rx="20" fill="#6FA3E8"/><path d="M160 54 L160 76" ${A}/><path d="M160 76 L212 108 L160 140 L108 108Z" fill="#F6B73C"/><path d="M108 108 L52 108 L52 150 M212 108 L268 108 L268 150" ${A}/><rect x="12" y="150" width="80" height="40" rx="10" fill="#57B96A"/><rect x="228" y="150" width="80" height="40" rx="10" fill="#E0524D"/>${mLabel(160, 39, H(0) || "Start", 12)}${mLabel(160, 112, "?", 16)}${mLabel(52, 174, H(1) || "Yes", 12)}${mLabel(268, 174, H(2) || "No", 12)}`;
-    case "architecture": return [0,1,2].map(i => `<rect class="m-grow" style="animation-delay:${i*.3}s" x="${40+i*14}" y="${170-i*54}" width="${240-i*28}" height="44" rx="10" fill="${["#6FA3E8","#57B96A","#F6B73C"][i]}"/>` + mLabel(160, 198-i*54, H(i), 13)).join("");
-    case "dataflow": return `<circle cx="64" cy="116" r="34" fill="#6FA3E8"/><circle cx="256" cy="116" r="34" fill="#57B96A"/><rect x="126" y="88" width="68" height="56" rx="10" fill="#F6B73C"/><path d="M98 116 L126 116 M194 116 L222 116" stroke="currentColor" stroke-width="4"/><circle r="6" fill="#E0524D"><animateMotion dur="2s" repeatCount="indefinite" path="M64 116 L256 116"/></circle>${mLabel(64, 170, H(0), 12)}${mLabel(160, 170, H(1), 12)}${mLabel(256, 170, H(2), 12)}`;
-    case "swimlane": return [0,1,2].map(i => `<rect x="10" y="${26+i*66}" width="300" height="52" rx="10" fill="${["#6FA3E8","#57B96A","#F6B73C"][i]}" opacity=".3"/>` + mLabel(52, 58+i*66, H(i), 12, "middle") + `<circle r="8" fill="#E0524D"><animateMotion dur="${2+i*.7}s" repeatCount="indefinite" path="M96 ${52+i*66} L296 ${52+i*66}"/></circle>`).join("");
-    case "statemachine": return `<circle class="m-pulse" cx="70" cy="116" r="34" fill="#6FA3E8"/><circle class="m-pulse" style="animation-delay:.8s" cx="250" cy="116" r="34" fill="#57B96A"/><path d="M104 100 C150 66 180 66 216 100" ${A}/><path d="M216 132 C180 166 150 166 104 132" ${A}/>${mLabel(70, 121, H(0) || "State 1", 12)}${mLabel(250, 121, H(1) || "State 2", 12)}`;
-    case "dependency": return `<circle cx="160" cy="44" r="24" fill="#F6B73C"/>${[60,160,260].map((x,i) => `<line x1="160" y1="68" x2="${x}" y2="150" stroke="currentColor" stroke-width="3"/><circle class="m-pulse" style="animation-delay:${i*.3}s" cx="${x}" cy="172" r="22" fill="#6FA3E8"/>` + mLabel(x, 216, H(i), 11)).join("")}${mLabel(160, 49, H(0), 11)}`;
-    case "sankey": return `<rect x="20" y="70" width="26" height="100" fill="#6FA3E8"/><path class="m-flowdash" d="M46 84 C140 70 200 60 274 52 L274 78 C200 88 140 100 46 108Z" fill="#57B96A" opacity=".75"/><path class="m-flowdash" d="M46 118 C140 122 200 132 274 138 L274 158 C200 150 140 142 46 140Z" fill="#F6B73C" opacity=".8"/><rect x="274" y="44" width="26" height="42" fill="#57B96A"/><rect x="274" y="132" width="26" height="34" fill="#F6B73C"/>${mLabel(33, 196, H(0), 11)}${mLabel(287, 196, H(1), 11)}`;
-    case "network": { const P = [[160,116],[60,50],[260,50],[60,186],[260,186],[160,30]]; return P.slice(1).map(p => `<line x1="160" y1="116" x2="${p[0]}" y2="${p[1]}" stroke="currentColor" stroke-width="2" opacity=".55"/>`).join("") + P.map((p,i) => `<circle class="m-pulse" style="animation-delay:${i*.2}s" cx="${p[0]}" cy="${p[1]}" r="${i?15:21}" fill="${i?"#6FA3E8":"#F6B73C"}"/>`).join("") + mLabel(160, 228, H(0), 13); }
-    case "exploded": return [0,1,2].map(i => `<g class="m-sep" style="animation-delay:${i*.25}s"><rect x="${50+i*10}" y="${150-i*52}" width="${220-i*20}" height="34" rx="8" fill="${["#6FA3E8","#57B96A","#F6B73C"][i]}"/></g>` + mLabel(160, 172-i*52, H(i), 12)).join("");
-    case "crosssection": return `<path d="M30 210 A130 130 0 0 1 290 210Z" fill="#8D6E63"/><path d="M58 210 A102 102 0 0 1 262 210Z" fill="#E07830"/><path d="M88 210 A72 72 0 0 1 232 210Z" fill="#F6B73C"/><circle cx="160" cy="196" r="22" fill="#E0524D"/>${mLabel(160, 92, H(0), 12)}${mLabel(160, 140, H(1), 12)}${mLabel(160, 200, H(2), 11)}`;
-    case "isometric": { const cube = (x,y,c) => `<path d="M${x} ${y} L${x+34} ${y-18} L${x+68} ${y} L${x+34} ${y+18}Z" fill="${c}"/><path d="M${x} ${y} L${x+34} ${y+18} L${x+34} ${y+54} L${x} ${y+36}Z" fill="${c}" opacity=".72"/><path d="M${x+68} ${y} L${x+34} ${y+18} L${x+34} ${y+54} L${x+68} ${y+36}Z" fill="${c}" opacity=".5"/>`; return cube(60,120,"#6FA3E8") + cube(150,120,"#57B96A") + cube(105,62,"#F6B73C") + mLabel(160, 222, H(0), 13); }
-    case "simulation": return `<line x1="20" y1="196" x2="300" y2="196" stroke="currentColor" stroke-width="4"/><path d="M30 190 C90 90 150 190 210 90 C240 40 280 90 296 190" stroke="currentColor" stroke-width="2" stroke-dasharray="6 6" fill="none" opacity=".5"/><circle r="15" fill="#E0524D"><animateMotion dur="2.6s" repeatCount="indefinite" path="M30 182 C90 82 150 182 210 82 C240 32 280 82 296 182"/></circle>${mLabel(160, 228, H(0), 13)}`;
-    case "storyboard": return [0,1,2].map(i => `<rect x="${12+i*104}" y="52" width="96" height="110" rx="10" fill="none" stroke="currentColor" stroke-width="3"/>` + mObj(V(i), 60+i*104, 102, 62) + mLabel(60+i*104, 184, H(i), 11)).join("") + `<path d="M108 107 L116 107 M212 107 L220 107" stroke="currentColor" stroke-width="4"/>`;
-    case "layered": return [0,1,2].map(i => `<rect class="m-grow" style="animation-delay:${i*.3}s" x="${46+i*18}" y="${150-i*46}" width="228" height="52" rx="10" fill="${["#6FA3E8","#57B96A","#F6B73C"][i]}" opacity=".82"/>` + mLabel(160, 182-i*46, H(i), 12)).join("");
-    case "metaphor": return `<g class="m-spin"><circle cx="160" cy="116" r="76" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 8" opacity=".5"/>${[0,1,2].map(i => { const a = i*2.1, x = 160+76*Math.cos(a), y = 116+76*Math.sin(a); return mObj(V(i+1), x, y, 40); }).join("")}</g>${mObj(V(0), 160, 116, 88)}${mLabel(160, 224, H(0), 13)}`;
-    case "abstract": return `<circle class="m-pulse" cx="100" cy="90" r="42" fill="#6FA3E8"/><path d="M190 150 L250 50 L292 150Z" fill="#F07830"/><rect class="m-grow" x="60" y="160" width="200" height="26" rx="13" fill="#57B96A"/>${mLabel(160, 222, H(0), 13)}`;
-    case "editorial": return [0,1,2].map(i => mObj(V(i), 52, 56+i*56, 44) + `<rect class="m-grow" style="animation-delay:${i*.3}s" x="86" y="${42+i*56}" width="${180-i*42}" height="26" rx="13" fill="${["#E0524D","#F6B73C","#57B96A"][i]}"/>` + mLabel(86, 92+i*56, H(i), 11, "start")).join("");
-    case "interactive": return cards.slice(0,4).map((c,i) => `<g class="m-step${i===0?" on":""}" data-i="${i}">${mObj(c.vis, 48+i*76, 100, 56)}${mLabel(48+i*76, 152, c.head, 11)}</g>`).join("") + `<path d="M84 100 L96 100 M160 100 L172 100 M236 100 L248 100" stroke="currentColor" stroke-width="4"/>${mLabel(160, 200, "Tap cheyu", 13)}`;
-    case "framework": return [0,1,2].map(i => `<g filter="url(#soft-${u})"><rect x="${8+i*104}" y="48" width="96" height="150" rx="16" fill="${G(["blue","gold","pink"][i])}"/></g>` + mPill(56+i*104, 72, H(i) || ["What?","How?","Why?"][i], 82) + mObj(V(i), 56+i*104, 126, 58)).join("") + `<path d="M104 122 L112 122 M208 122 L216 122" stroke="#334155" stroke-width="5" stroke-linecap="round"/><path d="M106 114 L114 122 L106 130 M210 114 L218 122 L210 130" stroke="#334155" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>${mPill(160, 222, H(3) || "Remember", 110)}`;
-    case "mathreps": { const P = [[160,36],[252,92],[216,190],[104,190],[68,92]]; const L = ["Visual","Physical","Symbolic","Contextual","Verbal"]; const I = ["eye","blocks","number","house","speech"]; return P.map((p,i) => `<line x1="160" y1="120" x2="${p[0]}" y2="${p[1]}" stroke="#7C3AED" stroke-width="3" opacity=".55"/>`).join("") + `<path d="M160 36 L252 92 L216 190 L104 190 L68 92Z" fill="none" stroke="#7C3AED" stroke-width="3" stroke-dasharray="7 6" opacity=".6"/><circle cx="160" cy="120" r="36" fill="${G("purple")}"/>${mLabel(160, 126, H(5) || "Math", 14)}` + P.map((p,i) => mObj(V(i) === "spark" ? I[i] : V(i), p[0], p[1], 46) + mPill(p[0], p[1] + 36, H(i) || L[i], 86)).join(""); }
-    case "viswheel": { const P = [[160,24],[262,62],[262,128],[262,196],[160,216],[58,196],[58,128],[58,62]]; const L = ["Visuals","Typography","Color","Composition","Symbols","Charts","Layout","Context"]; return P.map(p => `<line x1="160" y1="120" x2="${p[0]}" y2="${p[1]}" stroke="#0D9488" stroke-width="3"/>`).join("") + `<circle cx="160" cy="120" r="38" fill="#CCFBF1" stroke="#0D9488" stroke-width="4"/>${mLabel(160, 114, "Visual", 13)}${mLabel(160, 132, "Talk", 13)}` + P.map((p,i) => `<rect x="${p[0]-42}" y="${p[1]-14}" width="84" height="28" rx="8" fill="#0D9488"/>` + `<text x="${p[0]}" y="${p[1]+5}" font-size="11" font-weight="800" text-anchor="middle" fill="#FFFFFF">${mEsc(H(i) || L[i])}</text>`).join(""); }
-    case "poster": return `<rect x="24" y="16" width="272" height="208" rx="18" fill="#0F2A4A"/><g stroke="#FACC15" stroke-width="4" stroke-linecap="round"><path d="M160 132 L62 58"/><path d="M160 132 L112 44"/><path d="M160 132 L208 44"/><path d="M160 132 L258 58"/></g>${mObj("phone", 58, 52, 42)}${mObj("speech", 112, 40, 42)}${mObj("chart", 208, 40, 42)}${mObj("eye", 262, 52, 42)}<circle cx="160" cy="142" r="34" fill="#FDBA74"/><path d="M128 132 C132 106 188 106 192 132 C178 118 142 118 128 132Z" fill="#7C2D12"/><circle cx="148" cy="142" r="4" fill="#1F2937"/><circle cx="172" cy="142" r="4" fill="#1F2937"/><path d="M148 158 C154 164 166 164 172 158" stroke="#7C2D12" stroke-width="4" fill="none" stroke-linecap="round"/><rect x="58" y="186" width="204" height="28" rx="8" fill="#FACC15"/>${mLabel(160, 205, H(0) || "SEE · THINK · LEARN", 14)}`;
-    case "brainparts": return `<path d="M96 216 L96 128 C96 62 142 24 196 24 C246 24 276 62 272 108 L286 132 L272 140 C276 164 262 184 238 190 L238 216Z" fill="none" stroke="#475569" stroke-width="5" stroke-linejoin="round"/><ellipse cx="160" cy="92" rx="42" ry="34" fill="#F87171"/><ellipse cx="216" cy="82" rx="36" ry="30" fill="#60A5FA"/><ellipse cx="190" cy="128" rx="44" ry="28" fill="#34D399"/><ellipse cx="242" cy="122" rx="26" ry="24" fill="#FACC15"/><ellipse cx="226" cy="164" rx="24" ry="16" fill="#C4B5FD"/><g stroke="#64748B" stroke-width="3"><path d="M128 78 L64 54"/><path d="M224 66 L262 40"/><path d="M246 116 L292 104"/><path d="M226 164 L282 176"/><path d="M150 126 L66 150"/></g>${mPill(52, 48, H(0) || "Frontal", 86)}${mPill(268, 34, H(1) || "Parietal", 86)}${mPill(270, 104, H(2) || "Occipital", 92)}${mPill(268, 184, H(3) || "Cerebellum", 96)}${mPill(54, 158, H(4) || "Temporal", 92)}`;
-    case "brainlearn": { const P = [[58,54],[262,54],[48,126],[272,126],[76,198],[244,198]]; const L = ["Understand","Focus","Remember","Think","Share","Create"]; return P.map((p,i) => `<path d="M160 118 C${(160+p[0])/2} ${p[1]}, ${p[0]} ${p[1]}, ${p[0]} ${p[1]}" stroke="${["#38BDF8","#F59E0B","#22C55E","#EC4899","#7C3AED","#F97316"][i]}" stroke-width="6" fill="none" stroke-linecap="round" opacity=".75"/>`).join("") + mObj("brain", 160, 118, 112) + P.map((p,i) => mPill(p[0], p[1], H(i) || L[i], 92)).join(""); }
-    case "eduinfo": return `<rect x="18" y="14" width="284" height="212" rx="14" fill="#FFFFFF"/><g stroke="#BFDBFE" stroke-width="2"><path d="M18 52 L302 52 M18 88 L302 88 M18 124 L302 124 M18 160 L302 160 M18 196 L302 196"/></g><path d="M116 196 L116 126 C116 76 146 42 184 42 C220 42 244 72 240 108 L252 124 L240 130 C244 152 232 168 214 172 L214 196Z" fill="none" stroke="#475569" stroke-width="4"/>${mObj("brain", 178, 104, 78)}<g stroke="#2563EB" stroke-width="3"><path d="M140 70 L66 44"/><path d="M214 66 L262 40"/><path d="M228 116 L282 112"/><path d="M140 140 L66 164"/><path d="M178 150 L178 196"/></g>${mPill(56, 40, H(0) || "Learn", 76)}${mPill(270, 36, H(1) || "Idea", 76)}${mPill(282, 112, H(2) || "Create", 80)}${mPill(56, 172, H(3) || "Search", 80)}${mPill(178, 212, H(4) || "Plan", 76)}${mObj("pencil", 44, 206, 42)}${mObj("book", 282, 196, 42)}`;
-    case "criteria": return `<rect x="10" y="98" width="72" height="44" rx="12" fill="${G("purple")}"/>${mLabel(46, 126, H(0) || "Check", 13)}` + [0,1,2].map(i => `<path d="M82 120 C116 ${52+i*68}, 124 ${52+i*68}, 148 ${52+i*68}" stroke="#7C3AED" stroke-width="3" fill="none"/><rect x="148" y="${30+i*68}" width="92" height="44" rx="10" fill="${G(["blue","gold","green"][i])}"/>` + mLabel(194, 57+i*68, H(i+1) || ["Clear","Correct","Useful"][i], 12) + `<path d="M240 ${52+i*68} L262 ${52+i*68}" stroke="#334155" stroke-width="3"/>` + mObj("check", 282, 52+i*68, 36)).join("");
-    case "mapping": return [0,1,2,3].map(i => `<circle cx="70" cy="${48+i*48}" r="13" fill="#22C55E"/><circle cx="250" cy="${48+i*48}" r="13" fill="#38BDF8"/>`).join("") + [[0,0],[0,1],[1,1],[1,2],[2,0],[2,3],[3,2],[3,3]].map(e => `<line x1="83" y1="${48+e[0]*48}" x2="237" y2="${48+e[1]*48}" stroke="#64748B" stroke-width="2" opacity=".65"/>`).join("") + mObj("gear", 160, 120, 52) + mPill(70, 222, H(0) || "Words", 84) + mPill(250, 222, H(1) || "Images", 84) + mPill(160, 24, H(2) || "Map", 76);
-    case "mindmap": { const P = [[58,52],[262,52],[48,132],[272,132],[84,202],[236,202]].slice(0, Math.max(1, Math.min(6, cards.length - 1))); return P.map((p,i) => `<path d="M160 120 C${(160+p[0])/2} ${p[1]}, ${p[0]} ${p[1]}, ${p[0]} ${p[1]}" stroke="${["#38BDF8","#F59E0B","#22C55E","#EC4899","#7C3AED","#F97316"][i]}" stroke-width="5" fill="none" stroke-linecap="round"/>`).join("") + `<ellipse cx="160" cy="120" rx="58" ry="34" fill="${G("purple")}"/>${mLabel(160, 126, H(0) || "Idea", 14)}` + P.map((p,i) => mObj(V(i+1), p[0], p[1], 40) + mPill(p[0], p[1] + 32, H(i+1) || "Point", 82)).join(""); }
-    case "iconmap": { const P = [[160,38],[238,76],[238,164],[160,202],[82,164],[82,76]]; return `<circle cx="160" cy="120" r="86" fill="none" stroke="#38BDF8" stroke-width="3" stroke-dasharray="7 6"/>` + mObj("brain", 160, 120, 82) + P.map((p,i) => mObj(V(i), p[0], p[1], 44) + mPill(p[0], p[1] + 34, H(i) || "Icon", 78)).join(""); }
-    case "sketchnote": return `<path d="M54 18 L266 18 L278 44 L42 44Z" fill="#FDE68A"/><path d="M54 18 L42 44 L58 40 M266 18 L278 44 L262 40" stroke="#F59E0B" stroke-width="3" fill="none"/>${mLabel(160, 38, H(0) || "Summary", 15)}${mObj("behavior", 160, 128, 86)}${mObj("thought", 232, 82, 52)}${mObj("gear", 58, 92, 46)}${mObj("target", 262, 154, 46)}${mObj("book", 62, 178, 48)}<path d="M88 104 C116 96 128 108 140 118 M190 118 C214 124 228 136 240 146 M92 164 C116 154 132 148 144 140" stroke="#EF4444" stroke-width="3" fill="none" stroke-dasharray="5 4"/>${mPill(160, 214, H(1) || "Remember", 104)}`;
-    case "abstractinfo": return `<circle cx="110" cy="104" r="72" fill="${G("blue")}" opacity=".55"/><circle cx="206" cy="96" r="62" fill="${G("pink")}" opacity=".5"/><circle cx="160" cy="158" r="58" fill="${G("gold")}" opacity=".5"/><g stroke="#334155" stroke-width="2" opacity=".55"><path d="M58 58 L160 120 L262 58 M58 190 L160 120 L262 190 M160 34 L160 120"/></g>` + [[58,58],[262,58],[58,190],[262,190],[160,34]].map((p,i) => `<circle cx="${p[0]}" cy="${p[1]}" r="10" fill="#FFFFFF" stroke="#334155" stroke-width="3"/>` + mPill(p[0], p[1] + 26, H(i) || "Info", 76)).join("") + mObj("spark", 160, 120, 58);
-    case "datacharts": return `<rect x="14" y="18" width="292" height="204" rx="16" fill="#FFFFFF"/><rect x="28" y="34" width="128" height="86" rx="10" fill="#EFF6FF"/><g fill="#38BDF8"><rect class="m-grow" x="44" y="84" width="18" height="28"/><rect class="m-grow" style="animation-delay:.25s" x="72" y="64" width="18" height="48" fill="#22C55E"/><rect class="m-grow" style="animation-delay:.5s" x="100" y="48" width="18" height="64" fill="#F59E0B"/></g><path d="M34 112 L150 112" stroke="#64748B" stroke-width="3"/><circle cx="226" cy="76" r="34" fill="#FDE68A"/><path d="M226 76 L226 42 A34 34 0 0 1 256 92Z" fill="#38BDF8"/><path d="M226 76 L256 92 A34 34 0 0 1 204 104Z" fill="#EC4899"/><rect x="28" y="136" width="264" height="62" rx="10" fill="#ECFDF5"/><path class="m-draw" d="M40 184 L96 160 L150 170 L210 142 L282 150" stroke="#16A34A" stroke-width="5" fill="none" stroke-linecap="round"/>${mPill(92, 132, H(0) || "Bars", 76)}${mPill(226, 132, H(1) || "Parts", 76)}${mPill(160, 214, H(2) || "Trend", 84)}`;
-
-    case "pencilsketch": return paper(`${plabel(160, 38, H(0) || "Chudu", 150)}<circle class="m-draw" cx="160" cy="126" r="58" fill="#FFFFFF" opacity=".55"/><circle cx="160" cy="126" r="58" stroke-dasharray="7 6" opacity=".55"/>${hatch(112, 158, 96, 5)}${mObj(V(1), 160, 126, 82)}<path class="m-draw" d="M104 96 C76 82 62 70 52 58 M216 96 C244 82 258 70 268 58 M104 158 C78 172 64 184 54 196 M216 158 C242 172 256 184 266 196" stroke="#475569"/>${mObj(V(2), 52, 58, 42)}${plabel(52, 92, H(2) || "Point", 76)}${mObj(V(3), 268, 58, 42)}${plabel(268, 92, H(3) || "Point", 76)}${mObj(V(4), 54, 196, 42)}${plabel(54, 226, H(4) || "Point", 76)}${mObj(V(5), 266, 196, 42)}${plabel(266, 226, H(5) || "Point", 76)}${plabel(160, 218, H(1) || "Gurthu pettuko", 150)}<path d="M34 214 C54 206 72 214 92 206" stroke="#64748B" opacity=".5"/><path d="M226 34 l3 8 8 1 -6 5 2 8 -7-5 -7 5 2-8 -6-5 8-1Z" fill="#FDE68A" stroke="#B45309"/>`);
-    case "timelinepath": return `${arrow("M24 150 C78 104 116 168 160 140 C204 112 238 150 296 92", "#2563EB", 5)}${nodes([[42,150],[104,104],[160,140],[216,92],[278,128]], 42, 34)}${mObj("clock", 160, 54, 54)}${mPill(160, 214, H(5) || "Time", 92)}`;
-    case "cycle": return `<circle class="m-spin" cx="160" cy="118" r="80" fill="none" stroke="#0EA5E9" stroke-width="4" stroke-dasharray="12 8" opacity=".65"/>${arrow("M228 58 C246 70 252 86 250 102", "#EF4444", 5)}${nodes([[160,42],[238,118],[160,196],[82,118]], 50, 36)}${mObj(V(4), 160, 118, 58)}`;
-    case "pyramid": return [0,1,2,3].map(i => `<path d="M${160-34-i*28} ${196-i*42} L${160+34+i*28} ${196-i*42} L${160+18+i*20} ${154-i*42} L${160-18-i*20} ${154-i*42}Z" fill="${C[i]}" opacity=".88"/>` + mLabel(160, 184-i*42, H(3-i) || ["Base","Next","Strong","Top"][i], 12)).join("") + `${mObj("star", 160, 34, 42)}`;
-    case "venn": return `<circle cx="118" cy="112" r="66" fill="#38BDF8" opacity=".55"/><circle cx="202" cy="112" r="66" fill="#F59E0B" opacity=".55"/><circle cx="160" cy="158" r="62" fill="#22C55E" opacity=".45"/>${mObj(V(0), 104, 104, 46)}${mObj(V(1), 216, 104, 46)}${mObj(V(2), 160, 160, 46)}${mPill(160, 120, H(3) || "Common", 92)}${mPill(160, 222, H(4) || "Same point", 104)}`;
-    case "quadrant": return `<rect x="36" y="28" width="248" height="176" rx="16" fill="#FFFFFF" opacity=".72"/><path d="M160 28 L160 204 M36 116 L284 116" stroke="#334155" stroke-width="4"/>${nodes([[84,72],[236,72],[84,168],[236,168]], 46, 34)}${mObj("target", 160, 116, 42)}`;
-    case "funnel": return `<path d="M54 34 L266 34 L190 118 L190 190 L130 190 L130 118Z" fill="#BAE6FD" stroke="#0284C7" stroke-width="4"/><path d="M74 66 L246 66 M102 96 L218 96" stroke="#0284C7" stroke-width="3" opacity=".55"/>${nodes([[160,48],[160,96],[160,140],[160,190]], 38, 28)}<circle r="6" fill="#EF4444"><animateMotion dur="2.2s" repeatCount="indefinite" path="M160 38 L160 196"/></circle>`;
-    case "ladder": return `<path d="M118 214 L142 30 M202 214 L178 30" stroke="#B45309" stroke-width="8" stroke-linecap="round"/><path d="M130 176 L190 176 M136 136 L184 136 M142 96 L178 96 M148 56 L172 56" stroke="#F59E0B" stroke-width="7" stroke-linecap="round"/>${mObj("behavior", 160, 104, 62)}${nodes([[160,196],[160,156],[160,116],[160,76],[160,40]], 34, 24)}`;
-    case "journeypath": return `${arrow("M28 198 C76 150 104 188 150 142 C196 96 224 128 292 54", "#16A34A", 6)}${nodes([[42,190],[104,140],[160,160],[216,96],[278,58]], 42, 34)}${mObj("map", 160, 54, 52)}`;
-    case "comicstrip": return [0,1,2].map(i => `<rect x="${12+i*104}" y="52" width="96" height="118" rx="12" fill="#FFFFFF" stroke="#334155" stroke-width="4"/>` + mObj(V(i), 60+i*104, 104, 58) + `<path d="M${38+i*104} 142 L${82+i*104} 142 L${74+i*104} 156 L${64+i*104} 146 L${46+i*104} 146Z" fill="#DBEAFE"/>` + mLabel(60+i*104, 190, H(i) || "Scene", 11)).join("") + `${mPill(160, 222, H(3) || "Story", 92)}`;
-    case "recipesteps": return `<path d="M36 150 L284 150" stroke="#92400E" stroke-width="6" stroke-linecap="round"/>${nodes([[56,82],[128,82],[200,82]], 48, 34)}${arrow("M78 118 C120 142 180 142 244 128", "#EF4444", 4)}<ellipse cx="160" cy="170" rx="72" ry="24" fill="#FDE68A" stroke="#B45309" stroke-width="4"/>${mObj(V(3), 160, 158, 52)}${mPill(160, 214, H(3) || "Ready", 92)}`;
-    case "gardengrowth": return `<path d="M14 202 C70 188 116 210 160 198 C204 186 250 208 306 194 L306 240 L14 240Z" fill="#92400E" opacity=".78"/>${mObj("sun", 272, 42, 54)}${mObj("rain", 52, 58, 50)}${nodes([[52,184],[118,160],[184,128],[252,96]], 50, 34)}${arrow("M70 176 C112 150 176 128 238 104", "#16A34A", 4)}`;
-    case "buildingblocks": return `${nodes([[160,190],[104,150],[216,150],[160,104],[160,58]], 52, 30)}<path d="M58 214 L262 214" stroke="#334155" stroke-width="5" stroke-linecap="round"/>${mObj("blocks", 160, 128, 70)}`;
-    case "gearsmachine": return `<g class="m-spin">${mObj("gear", 86, 118, 82)}</g><g class="m-spin" style="animation-direction:reverse">${mObj("gear", 160, 92, 70)}</g><g class="m-spin">${mObj("gear", 234, 118, 82)}</g>${arrow("M112 160 C150 184 190 184 226 160", "#334155", 4)}${mPill(86, 184, H(0) || "Part", 82)}${mPill(160, 158, H(1) || "Work", 82)}${mPill(234, 184, H(2) || "Result", 82)}${mObj("star", 160, 210, 38)}`;
-    case "riverflow": return `<path d="M20 54 C86 74 104 112 160 128 C216 144 238 176 300 204 L300 240 L20 240Z" fill="#38BDF8" opacity=".72"/><path class="m-flowdash" d="M28 70 C92 90 116 120 164 136 C212 152 240 178 292 202" stroke="#FFFFFF" stroke-width="5" fill="none" stroke-linecap="round"/>${nodes([[42,58],[104,104],[160,128],[216,160],[278,196]], 40, 30)}${mObj("fish", 238, 118, 46)}`;
-    case "mountainclimb": return `<path d="M12 216 L118 54 L176 132 L224 76 L308 216Z" fill="#64748B"/><path d="M118 54 L142 88 L118 98 L98 84Z" fill="#F8FAFC"/><path d="M224 76 L242 100 L224 106 L210 94Z" fill="#F8FAFC"/>${arrow("M48 196 C86 166 104 178 140 132 C176 88 216 104 268 52", "#FACC15", 5)}${nodes([[48,196],[104,156],[160,124],[216,88],[268,52]], 36, 26)}`;
-    case "rocketlaunch": return `<path d="M160 22 C184 52 188 96 176 138 L144 138 C132 96 136 52 160 22Z" fill="#E2E8F0" stroke="#64748B" stroke-width="4"/><circle cx="160" cy="76" r="16" fill="#38BDF8"/><path d="M144 118 L112 160 L144 150 M176 118 L208 160 L176 150" fill="#EF4444"/><path d="M146 150 C154 176 166 176 174 150 C182 184 138 184 146 150Z" fill="#F59E0B"/>${nodes([[160,196],[160,150],[160,104],[160,58]], 34, 24)}${mObj("star", 248, 58, 42)}${mObj("moon", 62, 52, 42)}`;
-    case "detectiveboard": return `<rect x="14" y="24" width="292" height="192" rx="14" fill="#FEF3C7" stroke="#92400E" stroke-width="4"/>${nodes([[64,72],[160,58],[256,72],[104,150],[216,150]], 42, 30)}<path d="M64 72 L160 58 L256 72 L216 150 L104 150 L64 72 M160 58 L160 150" stroke="#EF4444" stroke-width="3" fill="none" stroke-dasharray="6 5"/>${mObj("eye", 160, 204, 42)}`;
-    case "labexperiment": return `<path d="M70 92 L70 160 C70 184 118 184 118 160 L118 92" fill="#BAE6FD" stroke="#0284C7" stroke-width="4"/><path d="M188 62 L188 150 C188 172 236 172 236 150 L236 62" fill="#FBCFE8" stroke="#DB2777" stroke-width="4"/><g fill="#FFFFFF"><circle class="m-pulse" cx="88" cy="140" r="7"/><circle class="m-pulse" style="animation-delay:.4s" cx="102" cy="122" r="5"/><circle class="m-pulse" style="animation-delay:.8s" cx="212" cy="132" r="6"/></g>${nodes([[64,150],[140,104],[216,150]], 42, 34)}${mObj("chart", 160, 204, 46)}`;
-    case "citymap": return `<rect x="18" y="24" width="284" height="192" rx="14" fill="#ECFDF5"/><path d="M18 92 L302 92 M18 160 L302 160 M104 24 L104 216 M216 24 L216 216" stroke="#94A3B8" stroke-width="10" opacity=".55"/>${arrow("M42 196 C92 150 132 170 176 112 C210 68 248 76 282 42", "#EF4444", 5)}${nodes([[56,64],[160,64],[264,64],[56,164],[160,164],[264,164]], 38, 28)}`;
-    case "familytree": return `<path d="M160 48 L104 104 M160 48 L216 104 M104 104 L64 176 M104 104 L160 176 M216 104 L160 176 M216 104 L256 176" stroke="#92400E" stroke-width="5" fill="none" stroke-linecap="round"/>${nodes([[160,48],[104,104],[216,104],[64,176],[160,176],[256,176]], 42, 30)}${mObj("tree", 160, 126, 58)}`;
-    case "scales": return `<path d="M160 34 L160 176 M70 64 L250 64" stroke="#475569" stroke-width="7" stroke-linecap="round"/><path d="M70 64 L42 112 L98 112Z" fill="none" stroke="#475569" stroke-width="3"/><path d="M250 64 L222 112 L278 112Z" fill="none" stroke="#475569" stroke-width="3"/><path d="M34 112 L106 112 L96 134 L44 134Z" fill="${G("green")}"/><path d="M214 112 L286 112 L276 134 L224 134Z" fill="${G("pink")}"/>${mObj("check", 70, 104, 42)}${mObj("question", 250, 104, 42)}${mPill(70, 164, H(0) || "Good", 82)}${mPill(250, 164, H(1) || "Think", 82)}${mPill(160, 210, H(2) || "Choose", 92)}`;
-    case "trafficsignals": return `<rect x="126" y="22" width="68" height="150" rx="18" fill="#1F2937"/><circle class="m-pulse" cx="160" cy="54" r="17" fill="#EF4444"/><circle cx="160" cy="96" r="17" fill="#FACC15"/><circle cx="160" cy="138" r="17" fill="#22C55E"/><path d="M18 202 L302 202" stroke="#334155" stroke-width="6" stroke-linecap="round"/>${mObj("car", 70, 184, 54)}${mPill(70, 84, H(0) || "Stop", 76)}${mPill(160, 196, H(1) || "Wait", 76)}${mPill(250, 84, H(2) || "Go", 76)}`;
-    case "treasuremap": return `<rect x="16" y="24" width="288" height="192" rx="18" fill="#FEF3C7" stroke="#B45309" stroke-width="4"/><path class="m-draw" d="M42 190 C86 140 124 176 164 128 C204 80 238 104 274 58" stroke="#B45309" stroke-width="4" fill="none" stroke-dasharray="8 7"/><path d="M262 46 L286 70 M286 46 L262 70" stroke="#EF4444" stroke-width="6" stroke-linecap="round"/>${nodes([[48,190],[104,140],[160,150],[216,96],[272,64]], 38, 28)}${mObj("map", 160, 52, 46)}`;
-    case "houserooms": return `<path d="M54 96 L160 28 L266 96" stroke="#B45309" stroke-width="9" fill="none" stroke-linecap="round"/><rect x="70" y="92" width="180" height="124" rx="10" fill="#FFF7ED" stroke="#92400E" stroke-width="4"/><path d="M160 92 L160 216 M70 154 L250 154" stroke="#92400E" stroke-width="4"/>${nodes([[114,122],[206,122],[114,186],[206,186]], 40, 28)}${mObj("house", 160, 62, 44)}`;
-    case "bridgebuild": return `<path d="M8 196 C54 178 92 206 138 194 C184 182 224 206 312 188 L312 240 L8 240Z" fill="#38BDF8" opacity=".75"/><path d="M24 150 C96 96 224 96 296 150" stroke="#92400E" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M24 150 L296 150 M84 124 L84 188 M160 108 L160 188 M236 124 L236 188" stroke="#64748B" stroke-width="5"/>${nodes([[48,150],[118,104],[190,104],[262,150]], 38, 28)}${mObj("bridge", 160, 70, 52)}`;
-    case "puzzlefit": return [[84,84],[160,84],[236,84],[84,168],[160,168],[236,168]].map((p,i) => `<rect x="${p[0]-34}" y="${p[1]-30}" width="68" height="60" rx="14" fill="${C[i]}" opacity="${i===4?".95":".78"}"/><circle cx="${p[0]}" cy="${p[1]-30}" r="10" fill="${C[i]}"/>` + mObj(V(i), p[0], p[1], 38) + mPill(p[0], p[1]+42, H(i) || "Piece", 76)).join("") + `${mObj("spark", 160, 168, 34)}`;
-    case "shieldguard": return `${mObj("shield", 160, 120, 118)}${nodes([[56,64],[264,64],[56,190],[264,190]], 42, 30)}<path d="M82 82 L122 104 M238 82 L198 104 M82 172 L122 140 M238 172 L198 140" stroke="#EF4444" stroke-width="4" stroke-linecap="round"/><path d="M116 98 L128 110 M204 98 L192 110" stroke="#EF4444" stroke-width="4"/>${mPill(160, 214, H(4) || "Safe", 92)}`;
-    case "weatherwatch": return `${mObj("sun", 64, 70, 58)}${mObj("cloud", 160, 62, 62)}${mObj("rain", 256, 70, 58)}${arrow("M42 150 C92 126 128 158 176 132 C216 110 248 132 292 116", "#38BDF8", 5)}${nodes([[64,150],[160,160],[256,150]], 40, 30)}${mPill(160, 214, H(3) || "Weather", 96)}`;
-    case "sportsplay": return `<rect x="18" y="34" width="284" height="172" rx="18" fill="#22C55E" opacity=".55"/><path d="M160 34 L160 206 M18 120 L302 120" stroke="#FFFFFF" stroke-width="4" opacity=".8"/><circle cx="160" cy="120" r="34" fill="none" stroke="#FFFFFF" stroke-width="4"/>${arrow("M52 160 C104 112 150 150 196 104 C222 78 244 84 268 62", "#FACC15", 5)}${nodes([[52,160],[118,104],[184,140],[252,84]], 40, 30)}<circle r="9" fill="#FFFFFF" stroke="#334155" stroke-width="3"><animateMotion dur="2.4s" repeatCount="indefinite" path="M52 160 C104 112 150 150 196 104 C222 78 244 84 268 62"/></circle>`;
-    case "musicrhythm": return `<g stroke="#64748B" stroke-width="3"><path d="M22 78 L298 78 M22 98 L298 98 M22 118 L298 118 M22 138 L298 138 M22 158 L298 158"/></g>${nodes([[52,120],[118,96],[184,128],[252,88]], 42, 32)}<path d="M52 120 L52 78 M118 96 L118 58 M184 128 L184 84 M252 88 L252 50" stroke="#334155" stroke-width="4"/><path d="M52 78 C70 66 96 66 118 58 M184 84 C204 70 230 64 252 50" stroke="#EC4899" stroke-width="5" fill="none"/>${mPill(160, 202, H(4) || "Beat", 84)}`;
-    case "filmscenes": return `<rect x="12" y="46" width="296" height="132" rx="14" fill="#1F2937"/><g fill="#F8FAFC"><rect x="24" y="58" width="18" height="12"/><rect x="24" y="154" width="18" height="12"/><rect x="278" y="58" width="18" height="12"/><rect x="278" y="154" width="18" height="12"/></g>${[0,1,2].map(i => `<rect x="${52+i*76}" y="64" width="64" height="96" rx="8" fill="#FFFFFF"/>` + mObj(V(i), 84+i*76, 104, 48) + mLabel(84+i*76, 148, H(i) || "Scene", 10)).join("")}${mPill(160, 206, H(3) || "Film", 84)}`;
-    default: return "";
+function skMaxChars(n) { return Math.max(4, Math.floor((n.w - (n.icon ? 36 : 14)) / (n.w < 110 ? 5.8 : 6.6))); }
+function skGeometryCheck(layout, steps) {
+  const issues = [];
+  const nodes = layout.nodes;
+  nodes.forEach((n, i) => {
+    const r = skRect(n);
+    if (r.x1 < 8 || r.x2 > SK_W - 8 || r.y1 < SK_TOP - 6 || r.y2 > SK_H - 8) issues.push(`node${i}-bounds`);
+    const maxChars = skMaxChars(n);
+    for (const ln of skLabelLines(skHead(steps[i]), maxChars)) if (ln.length > maxChars) issues.push(`node${i}-label`);
+  });
+  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+    const a = skRect(nodes[i]), b = skRect(nodes[j]), g = 3;
+    if (a.x1 - g < b.x2 && b.x1 - g < a.x2 && a.y1 - g < b.y2 && b.y1 - g < a.y2) issues.push(`overlap-${i}-${j}`);
+  }
+  for (const lk of layout.links) {
+    const from = lk.a === -1 ? layout.center : nodes[lk.a];
+    const p = lk.pts ? { x: lk.pts[0], y: lk.pts[1] } : skEdgePoint(from, nodes[lk.b]);
+    const q = lk.pts ? { x: lk.pts[2], y: lk.pts[3] } : skEdgePoint(nodes[lk.b], from);
+    if (Math.hypot(q.x - p.x, q.y - p.y) < 6) issues.push("link-short");
+    nodes.forEach((n, i) => {
+      if (i === lk.a || i === lk.b || i === lk.skip) return;
+      if (skSegHitsRect(p, q, skRect(n))) issues.push(`link-crosses-${i}`);
+    });
+  }
+  return issues;
+}
+function skLayoutFor(format, n) {
+  const N = (x, y, w, h, extra) => Object.assign({ x, y, w, h, icon: true, shape: "box" }, extra || {});
+  const chain = () => Array.from({ length: Math.max(0, n - 1) }, (_, i) => ({ a: i, b: i + 1, arrow: true }));
+  switch (format) {
+    case "timeline": {
+      const xs = n === 1 ? [160] : Array.from({ length: n }, (_, i) => 52 + i * (216 / (n - 1)));
+      const LV = [132, 316, 188, 372];
+      const nodes = xs.map((x, i) => N(x, LV[i % 4], 84, 40));
+      const links = xs.map((x, i) => ({ pts: [x, 252, x, LV[i % 4] + (LV[i % 4] < 252 ? 20 : -20)], b: i, arrow: false }));
+      return { nodes, links, under: `<path class="sk-draw" pathLength="100" d="M22 252 L292 252" stroke="#111111" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M282 244 L296 252 L282 260" stroke="#111111" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` + xs.map(x => `<circle cx="${x}" cy="252" r="4" fill="#111111"/>`).join("") };
+    }
+    case "pyramid": {
+      const gap = n <= 5 ? 52 : 46;
+      const nodes = Array.from({ length: n }, (_, i) => { const w = n === 1 ? 200 : 104 + i * (156 / (n - 1)); return N(160, 100 + i * gap, Math.round(w), 38, { icon: w >= 150 }); });
+      return { nodes, links: [], under: "" };
+    }
+    case "venn": {
+      const P = n <= 2 ? [[82, 222], [238, 222]] : n === 3 ? [[72, 196], [248, 196], [160, 232]] : [[70, 168], [250, 168], [160, 200], [160, 344], [76, 296], [244, 296], [160, 116], [160, 404]];
+      const nodes = P.slice(0, n).map(p => N(p[0], p[1], 80, 32, { icon: false, shape: "label" }));
+      const under = `<circle class="sk-draw" pathLength="100" cx="122" cy="222" r="86" fill="none" stroke="#111111" stroke-width="3"/><circle class="sk-draw" pathLength="100" cx="198" cy="222" r="86" fill="none" stroke="#111111" stroke-width="3"/>` + (n > 3 ? `<circle class="sk-draw" pathLength="100" cx="160" cy="296" r="80" fill="none" stroke="#111111" stroke-width="3"/>` : "");
+      return { nodes, links: [], under };
+    }
+    case "coordinate": {
+      const nodes = [], links = [];
+      for (let i = 0; i < n; i++) {
+        const px = n === 1 ? 170 : 92 + i * (188 / (n - 1));
+        const py = n === 1 ? 250 : 348 - i * (196 / (n - 1));
+        const lab = N(Math.max(64, Math.min(266, px - 30)), py - 32, 88, 34, { icon: false, shape: "label" });
+        nodes.push(lab);
+        const e = skEdgePoint(lab, { x: px, y: py });
+        links.push({ pts: [px, py, px, 392], skip: i, dash: true }, { pts: [px, py, 52, py], skip: i, dash: true }, { pts: [px, py, e.x, e.y], b: i, dot: [px, py] });
+      }
+      return { nodes, links, under: `<path class="sk-draw" pathLength="100" d="M52 392 L296 392 M52 392 L52 96" stroke="#111111" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M286 384 L298 392 L286 400 M44 106 L52 94 L60 106" stroke="#111111" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` };
+    }
+    case "diagram": {
+      const nodes = Array.from({ length: n }, (_, i) => { const a = -Math.PI / 2 + i * (2 * Math.PI / Math.max(1, n)); return N(Math.round(160 + 100 * Math.cos(a)), Math.round(258 + 130 * Math.sin(a)), 104, 32); });
+      const center = { x: 160, y: 258, w: 62, h: 62, shape: "circle", icon: false };
+      return { nodes, links: nodes.map((_, i) => ({ a: -1, b: i, arrow: false })), center, under: "" };
+    }
+    case "drawing": {
+      const P = [[78, 322], [242, 322], [78, 404], [242, 404]];
+      const nodes = [N(160, 166, 150, 150, { icon: false, shape: "circle", big: true })].concat(P.slice(0, Math.max(0, n - 1)).map(p => N(p[0], p[1], 120, 40)));
+      return { nodes, links: nodes.slice(1).map((_, i) => ({ a: i < 2 ? 0 : i - 1, b: i + 1, arrow: false })), under: "" };
+    }
+    case "scene": {
+      const P = [[84, 322], [236, 322], [84, 392], [236, 392]];
+      const nodes = [N(160, 160, 150, 140, { icon: false, shape: "circle", big: true })].concat(P.slice(0, Math.max(0, n - 1)).map(p => N(p[0], p[1], 140, 40)));
+      const links = nodes.slice(1).map((_, i) => ({ a: i < 2 ? 0 : i - 1, b: i + 1, arrow: false }));
+      return { nodes, links, under: "" };
+    }
+    case "map": {
+      const P = [[54, 398], [130, 336], [78, 272], [170, 224], [250, 170], [272, 104]];
+      const m = Math.min(n, P.length);
+      const nodes = P.slice(0, m).map(p => N(Math.max(66, Math.min(254, p[0] + (p[0] < 160 ? 70 : -70))), p[1] + 4, 116, 38));
+      const links = [];
+      for (let i = 1; i < m; i++) links.push({ pts: [P[i - 1][0], P[i - 1][1], P[i][0], P[i][1]], a: i - 1, b: i, arrow: true, path: true });
+      P.slice(0, m).forEach((p, i) => links.push({ pts: [p[0], p[1], nodes[i].x + (p[0] < 160 ? -58 : 58), nodes[i].y], b: i, dot: p }));
+      return { nodes, links, under: "" };
+    }
+    case "compare": {
+      const half = Math.ceil(n / 2);
+      const nodes = Array.from({ length: n }, (_, i) => N(i < half ? 84 : 236, 112 + (i % half) * 60, 140, 44));
+      return { nodes, links: [], under: `<path d="M160 88 L160 428" stroke="#111111" stroke-width="2.5" stroke-dasharray="6 6" opacity=".5"/><circle cx="160" cy="258" r="17" fill="#FFFFFF" stroke="#111111" stroke-width="3"/>${mLabel(160, 263, "vs", 13)}` };
+    }
+    default: {
+      if (n > 8) {
+        const rows = Math.ceil(n / 2);
+        const nodes = Array.from({ length: n }, (_, i) => N(i < rows ? 84 : 236, 100 + (i % rows) * 58, 140, 42));
+        const links = chain().filter(lk => lk.b !== rows);
+        const yb = nodes[rows - 1].y, yt = nodes[rows].y;
+        links.push({ pts: [154, yb, 160, yb], b: rows }, { pts: [160, yb, 160, yt], b: rows }, { pts: [160, yt, 166, yt], b: rows, arrow: true });
+        return { nodes, links, under: "" };
+      }
+      const h = n <= 5 ? 46 : 38, gap = n <= 5 ? 66 : 44;
+      const nodes = Array.from({ length: n }, (_, i) => N(160, 92 + i * gap, 206, h));
+      return { nodes, links: chain(), under: "" };
+    }
   }
 }
-/* v136 lecture room: chat shows a compact lecture card; tapping it
-   opens the full-screen lecture room where the sketchnote board
-   draws live, the voice-over narrates each step, and the exact
-   part being explained stays highlighted in sync. */
+function skBuildLayout(v, steps) {
+  let format = skFormatFor(v);
+  let layout = skLayoutFor(format, steps.length);
+  let issues = layout.nodes.length !== steps.length ? ["node-count"] : skGeometryCheck(layout, steps);
+  if (issues.length && format !== "flowchart") { format = "flowchart"; layout = skLayoutFor(format, steps.length); issues = skGeometryCheck(layout, steps); }
+  if (issues.length) {
+    const short = steps.map(s => ({ ...s, head: skHead(s).split(/\s+/).slice(0, 2).join(" ") }));
+    layout = skLayoutFor("flowchart", steps.length);
+    issues = skGeometryCheck(layout, short);
+    return { layout, format: "flowchart", issues, steps: short };
+  }
+  return { layout, format, issues, steps };
+}
+function skBoxPath(n, i) {
+  const r = skRect(n), j = (i % 3) - 1, k = ((i + 1) % 3) - 1;
+  return `M${r.x1 + 8} ${r.y1 + j} L${r.x2 - 8} ${r.y1 + k} Q${r.x2} ${r.y1} ${r.x2 + j} ${r.y1 + 8} L${r.x2 + k} ${r.y2 - 8} Q${r.x2} ${r.y2} ${r.x2 - 8} ${r.y2 + j} L${r.x1 + 8} ${r.y2 + k} Q${r.x1} ${r.y2} ${r.x1 + j} ${r.y2 - 8} L${r.x1 + k} ${r.y1 + 8} Q${r.x1} ${r.y1} ${r.x1 + 8} ${r.y1 + j} Z`;
+}
+function skNodeSvg(n, step, i) {
+  const head = skHead(step);
+  if (n.big) {
+    return `<circle class="sk-draw sk-box" pathLength="100" cx="${n.x}" cy="${n.y}" r="${n.w / 2}" fill="#FFFFFF" stroke="#111111" stroke-width="3" stroke-dasharray="7 5"/>`
+      + `<g filter="url(#skmono)">` + mObj(step.vis || "spark", n.x, n.y - 14, 84) + `</g>`
+      + mLabel(n.x, n.y + 54, head, 13);
+  }
+  if (n.shape === "label") {
+    const lines = skLabelLines(head, Math.floor((n.w - 10) / 6.6));
+    return lines.map((ln, li) => mLabel(n.x, n.y + (lines.length === 1 ? 5 : li * 15 - 3), ln, 12.5)).join("")
+      + `<path d="M${n.x - 26} ${n.y + n.h / 2 - 2} L${n.x + 26} ${n.y + n.h / 2 - 2}" stroke="#111111" stroke-width="2.5" stroke-linecap="round" opacity=".55"/>`;
+  }
+  const maxChars = skMaxChars(n);
+  const lines = skLabelLines(head, maxChars);
+  const tx = n.x + (n.icon ? 10 : 0);
+  return `<path class="sk-draw sk-box" pathLength="100" d="${skBoxPath(n, i)}" fill="#FFFFFF" stroke="#111111" stroke-width="3" stroke-linejoin="round"/>`
+    + (n.icon ? `<g filter="url(#skmono)">` + mObj(step.vis || "spark", n.x - n.w / 2 + 17, n.y, 24) + `</g>` : "")
+    + lines.map((ln, li) => mLabel(tx, n.y + (lines.length === 1 ? 5 : li * 15 - 3), ln, n.w < 110 ? 11.5 : 12.5)).join("")
+    + `<circle cx="${n.x - n.w / 2 + 2}" cy="${n.y - n.h / 2 + 2}" r="9" fill="#111111"/><text x="${n.x - n.w / 2 + 2}" y="${n.y - n.h / 2 + 6}" font-size="10" font-weight="700" text-anchor="middle" fill="#FFFFFF">${i + 1}</text>`;
+}
+function skLinkSvg(lk, layout) {
+  const nodes = layout.nodes;
+  const from = lk.a === -1 ? layout.center : nodes[lk.a];
+  const p = lk.pts ? { x: lk.pts[0], y: lk.pts[1] } : skEdgePoint(from, nodes[lk.b]);
+  const q = lk.pts ? { x: lk.pts[2], y: lk.pts[3] } : skEdgePoint(nodes[lk.b], from);
+  const dot = lk.dot ? `<circle cx="${lk.dot[0]}" cy="${lk.dot[1]}" r="4.5" fill="#111111"/>` : "";
+  let head = "";
+  if (lk.arrow) {
+    const a = Math.atan2(q.y - p.y, q.x - p.x), s = 8;
+    head = `<path d="M${q.x - s * Math.cos(a - .45)} ${q.y - s * Math.sin(a - .45)} L${q.x} ${q.y} L${q.x - s * Math.cos(a + .45)} ${q.y - s * Math.sin(a + .45)}" stroke="#111111" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+  return dot + `<path class="sk-draw" pathLength="100" d="M${p.x} ${p.y} L${q.x} ${q.y}" stroke="#111111" stroke-width="3" fill="none" stroke-linecap="round"${lk.dash ? ` stroke-dasharray="5 5" opacity=".6"` : ""}/>` + head;
+}
+function skSvg(v, opts) {
+  const all = !!(opts && opts.all);
+  const steps0 = boardSteps(v);
+  const built = skBuildLayout(v, steps0);
+  const { layout } = built;
+  const steps = built.steps;
+  const title = String(v.title || "Visual lecture").slice(0, 34);
+  let out = `<defs><filter id="skmono"><feColorMatrix type="saturate" values="0"/></filter></defs><rect x="0" y="0" width="${SK_W}" height="${SK_H}" fill="#FFFFFF" stroke="none"/>`
+    + `<text class="sk-title" x="160" y="34" font-size="17" font-weight="700" text-anchor="middle" fill="#111111">${mEsc(title)}</text>`
+    + `<path d="M${160 - Math.min(130, title.length * 5)} 44 L${160 + Math.min(130, title.length * 5)} 44" stroke="#111111" stroke-width="3" stroke-linecap="round" opacity=".7"/>`
+    + `<path d="M${160 - Math.min(130, title.length * 5)} 48 L${160 + Math.min(130, title.length * 5)} 47" stroke="#111111" stroke-width="1.6" stroke-linecap="round" opacity=".35"/>`;
+  steps.forEach((step, i) => {
+    const links = layout.links.filter(lk => (lk.b != null ? lk.b : lk.a + 1) === i);
+    let group = `<g class="sk-step${all ? " shown" : ""}" data-step="${i}">`
+      + (i === 0 ? layout.under : "")
+      + (layout.center && i === 0 ? `<circle class="sk-draw sk-box" pathLength="100" cx="${layout.center.x}" cy="${layout.center.y}" r="31" fill="#FFFFFF" stroke="#111111" stroke-width="3"/>` + `<g filter="url(#skmono)">` + mObj(step.vis || "spark", layout.center.x, layout.center.y, 40) + `</g>` : "")
+      + links.map(lk => skLinkSvg(lk, layout)).join("")
+      + skNodeSvg(layout.nodes[i], step, i)
+      + `</g>`;
+    /* v161 live drawing: strokes inside the current step draw one
+       by one (link first, then the box) while its line is spoken;
+       later steps stay hidden until reached. */
+    let di = 0;
+    group = group.replace(/class="sk-draw/g, () => `style="animation-delay:${di++ * 240}ms" class="sk-draw`);
+    out += group;
+  });
+  out += `<g class="m-focusring" transform="translate(160 100)"><g class="m-ringpulse"><ellipse class="m-ring2" rx="110" ry="30"/><ellipse class="m-ring" rx="110" ry="30"/><path class="m-pointer" d="M16 14 L30 4 L27 18 L38 18 L22 30Z" fill="#111111" stroke="#111111" stroke-width="2.5" stroke-linejoin="round"/></g></g>`;
+  return { svg: out, layout, format: built.format, issues: built.issues };
+}
+
 function boardSteps(v) {
   const cards = (v && v.cards || []).filter(c => c && (c.line || c.head));
   const details = (v && v.details || []).filter(c => c && (c.line || c.head));
-  return cards.concat(details.map(d => ({ ...d, detail: true })));
+  return skExpandSteps(cards.concat(details.map(d => ({ ...d, detail: true }))));
+}
+/* v161: however big the topic, break it into MORE small steps —
+   a long spoken line becomes two small visual steps, never one
+   bigger crowded step. Julie picks each sub-step's visual from
+   its own words. */
+function skExpandSteps(steps) {
+  const out = [];
+  for (const s of steps) {
+    const words = String(s.line || "").trim().split(/\s+/).filter(Boolean);
+    if (words.length > 8 && out.length < 11) {
+      let cut = Math.floor(words.length / 2);
+      for (let i = cut; i < words.length - 2; i++) if (/,$/.test(words[i]) || /^(and|mariyu|inka|then|tarvatha)$/i.test(words[i])) { cut = i + (/,$/.test(words[i]) ? 1 : 0); break; }
+      const a = words.slice(0, cut).join(" ").replace(/,$/, "");
+      const b = words.slice(cut).join(" ").replace(/^(and|mariyu|inka|then|tarvatha)\s+/i, "");
+      out.push({ ...s, line: a });
+      out.push({ ...s, line: b, vis: boardVisKind(b) || s.vis, sub: true });
+    } else out.push(s);
+    if (out.length >= 12) break;
+  }
+  return out.slice(0, 12);
 }
 function boardNarrationText(step, i = 0, total = 0) {
   const head = String(step.head || "").trim();
@@ -1202,72 +1318,10 @@ function boardNarrationText(step, i = 0, total = 0) {
   if (total && i === total - 1) return te ? `Anthe... ${core}. Gurthu pettuko.` : `So remember this... ${core}.`;
   return te ? `Ippudu ikkada chudu... ${core}.` : `Now watch this part... ${core}.`;
 }
-function boardFocusPos(model, i) {
-  const P = {
-    iceberg: [[160, 58, 62, 46], [160, 150, 62, 54], [160, 192, 46, 32], [104, 126, 42, 32], [216, 126, 42, 32]],
-    balance: [[54, 98, 46, 38], [266, 98, 46, 38], [160, 116, 34, 32], [54, 98, 46, 38], [266, 98, 46, 38]],
-    pipeline: [[53, 116, 50, 46], [160, 116, 50, 54], [267, 116, 50, 46], [160, 116, 124, 22], [267, 116, 50, 46]],
-    loop: [[160, 40, 38, 34], [238, 118, 38, 34], [160, 196, 38, 34], [82, 118, 38, 34]],
-    triangle: [[160, 58, 52, 36], [160, 120, 66, 38], [160, 190, 82, 38]],
-    neural: [[70, 120, 42, 86], [250, 120, 42, 42]],
-    graph: [[170, 120, 120, 90]],
-    tree: [[160, 40, 34, 30], [84, 120, 34, 30], [236, 120, 34, 30]],
-    flowchart: [[160, 34, 58, 28], [52, 170, 48, 30], [268, 170, 48, 30]],
-    dataflow: [[64, 116, 44, 44], [160, 116, 46, 40], [256, 116, 44, 44]],
-    network: [[160, 116, 36, 36], [60, 50, 28, 28], [260, 50, 28, 28], [60, 186, 28, 28], [260, 186, 28, 28]],
-    storyboard: [[60, 102, 54, 62], [164, 102, 54, 62], [268, 102, 54, 62]],
-    interactive: [[48, 100, 38, 38], [124, 100, 38, 38], [200, 100, 38, 38], [276, 100, 38, 38]],
-    framework: [[56, 122, 52, 78], [160, 122, 52, 78], [264, 122, 52, 78], [160, 222, 58, 20]],
-    mathreps: [[160, 36, 46, 34], [252, 92, 46, 34], [216, 190, 46, 34], [104, 190, 46, 34], [68, 92, 46, 34], [160, 120, 44, 44]],
-    viswheel: [[160, 24, 48, 22], [262, 62, 48, 22], [262, 128, 48, 22], [262, 196, 48, 22], [160, 216, 48, 22], [58, 196, 48, 22], [58, 128, 48, 22], [58, 62, 48, 22]],
-    poster: [[160, 120, 130, 104], [58, 52, 34, 34], [208, 40, 34, 34], [160, 200, 110, 24]],
-    brainparts: [[52, 48, 48, 24], [268, 34, 48, 24], [282, 104, 52, 24], [282, 184, 52, 24], [54, 158, 48, 24], [186, 112, 74, 62]],
-    brainlearn: [[58, 54, 50, 24], [262, 54, 50, 24], [48, 126, 50, 24], [272, 126, 50, 24], [76, 198, 50, 24], [244, 198, 50, 24], [160, 118, 62, 62]],
-    eduinfo: [[56, 40, 44, 24], [270, 36, 44, 24], [282, 112, 44, 24], [56, 172, 44, 24], [178, 212, 44, 24], [178, 104, 58, 58]],
-    criteria: [[46, 120, 42, 28], [194, 52, 52, 28], [194, 120, 52, 28], [194, 188, 52, 28], [282, 120, 30, 30]],
-    mapping: [[70, 120, 34, 86], [250, 120, 34, 86], [160, 120, 40, 40], [160, 24, 44, 22]],
-    mindmap: [[160, 120, 62, 40], [58, 52, 44, 34], [262, 52, 44, 34], [48, 132, 44, 34], [272, 132, 44, 34], [84, 202, 44, 34], [236, 202, 44, 34]],
-    iconmap: [[160, 38, 42, 34], [238, 76, 42, 34], [238, 164, 42, 34], [160, 202, 42, 34], [82, 164, 42, 34], [82, 76, 42, 34], [160, 120, 50, 50]],
-    sketchnote: [[160, 32, 112, 24], [160, 128, 52, 52], [58, 92, 34, 34], [262, 154, 34, 34], [62, 178, 34, 34], [160, 214, 58, 22]],
-    abstractinfo: [[58, 58, 42, 30], [262, 58, 42, 30], [58, 190, 42, 30], [262, 190, 42, 30], [160, 34, 42, 30], [160, 120, 44, 44]],
-    datacharts: [[92, 76, 68, 48], [226, 76, 42, 42], [160, 168, 132, 36], [160, 214, 48, 22]],
-    pencilsketch: [[160, 38, 76, 24], [160, 126, 62, 62], [52, 58, 42, 34], [268, 58, 42, 34], [54, 196, 42, 34], [266, 196, 42, 34], [266, 196, 42, 34], [54, 196, 42, 34]],
-    timelinepath: [[42, 150, 42, 34], [104, 104, 42, 34], [160, 140, 42, 34], [216, 92, 42, 34], [278, 128, 42, 34], [160, 214, 48, 22]],
-    cycle: [[160, 42, 42, 34], [238, 118, 42, 34], [160, 196, 42, 34], [82, 118, 42, 34], [160, 118, 44, 44]],
-    pyramid: [[160, 52, 42, 30], [160, 104, 56, 32], [160, 156, 70, 32], [160, 204, 84, 30]],
-    venn: [[104, 104, 48, 42], [216, 104, 48, 42], [160, 160, 48, 42], [160, 120, 42, 34], [160, 222, 52, 22]],
-    quadrant: [[84, 72, 48, 38], [236, 72, 48, 38], [84, 168, 48, 38], [236, 168, 48, 38], [160, 120, 36, 36]],
-    funnel: [[160, 48, 52, 28], [160, 96, 44, 28], [160, 140, 36, 28], [160, 190, 36, 28]],
-    ladder: [[160, 196, 42, 28], [160, 156, 42, 28], [160, 116, 42, 28], [160, 76, 42, 28], [160, 40, 42, 28]],
-    journeypath: [[42, 190, 42, 34], [104, 140, 42, 34], [160, 160, 42, 34], [216, 96, 42, 34], [278, 58, 42, 34]],
-    comicstrip: [[56, 104, 48, 58], [160, 104, 48, 58], [264, 104, 48, 58], [160, 222, 48, 22]],
-    recipesteps: [[56, 82, 44, 38], [128, 82, 44, 38], [200, 82, 44, 38], [160, 170, 58, 34], [160, 214, 48, 22]],
-    gardengrowth: [[52, 184, 44, 38], [118, 160, 44, 38], [184, 128, 44, 38], [252, 96, 44, 38], [160, 214, 48, 22]],
-    buildingblocks: [[160, 190, 48, 34], [104, 150, 44, 34], [216, 150, 44, 34], [160, 104, 44, 34], [160, 58, 44, 34]],
-    gearsmachine: [[86, 118, 46, 46], [160, 92, 42, 42], [234, 118, 46, 46], [160, 210, 34, 30]],
-    riverflow: [[42, 58, 40, 32], [104, 104, 40, 32], [160, 128, 40, 32], [216, 160, 40, 32], [278, 196, 40, 32]],
-    mountainclimb: [[48, 196, 38, 30], [104, 156, 38, 30], [160, 124, 38, 30], [216, 88, 38, 30], [268, 52, 38, 30]],
-    rocketlaunch: [[160, 196, 38, 28], [160, 150, 38, 28], [160, 104, 38, 28], [160, 58, 38, 28], [248, 58, 34, 30]],
-    detectiveboard: [[64, 72, 42, 34], [160, 58, 42, 34], [256, 72, 42, 34], [104, 150, 42, 34], [216, 150, 42, 34], [160, 204, 38, 30]],
-    labexperiment: [[64, 150, 42, 38], [140, 104, 42, 38], [216, 150, 42, 38], [160, 204, 40, 32]],
-    citymap: [[56, 64, 42, 34], [160, 64, 42, 34], [264, 64, 42, 34], [56, 164, 42, 34], [160, 164, 42, 34], [264, 164, 42, 34]],
-    familytree: [[160, 48, 42, 34], [104, 104, 42, 34], [216, 104, 42, 34], [64, 176, 42, 34], [160, 176, 42, 34], [256, 176, 42, 34]],
-    scales: [[70, 104, 44, 38], [250, 104, 44, 38], [160, 150, 44, 38], [160, 210, 48, 22]],
-    trafficsignals: [[70, 84, 42, 34], [160, 96, 36, 58], [250, 84, 42, 34], [160, 196, 42, 28]],
-    treasuremap: [[48, 190, 40, 32], [104, 140, 40, 32], [160, 150, 40, 32], [216, 96, 40, 32], [272, 64, 40, 32]],
-    houserooms: [[114, 122, 44, 34], [206, 122, 44, 34], [114, 186, 44, 34], [206, 186, 44, 34], [160, 62, 38, 30]],
-    bridgebuild: [[48, 150, 40, 32], [118, 104, 40, 32], [190, 104, 40, 32], [262, 150, 40, 32], [160, 70, 42, 34]],
-    puzzlefit: [[84, 84, 42, 36], [160, 84, 42, 36], [236, 84, 42, 36], [84, 168, 42, 36], [160, 168, 42, 36], [236, 168, 42, 36]],
-    shieldguard: [[160, 120, 58, 58], [56, 64, 42, 34], [264, 64, 42, 34], [56, 190, 42, 34], [264, 190, 42, 34]],
-    weatherwatch: [[64, 70, 44, 38], [160, 62, 44, 38], [256, 70, 44, 38], [160, 160, 44, 34], [160, 214, 48, 22]],
-    sportsplay: [[52, 160, 42, 34], [118, 104, 42, 34], [184, 140, 42, 34], [252, 84, 42, 34], [160, 204, 48, 22]],
-    musicrhythm: [[52, 120, 42, 36], [118, 96, 42, 36], [184, 128, 42, 36], [252, 88, 42, 36], [160, 202, 44, 24]],
-    filmscenes: [[84, 104, 40, 52], [160, 104, 40, 52], [236, 104, 40, 52], [160, 206, 44, 22]]
-  };
-  const a = P[model] || [];
-  const p = a[i] || a[a.length - 1] || [52 + (i % 3) * 108, 70 + Math.floor(i / 3) * 92, 48, 40];
-  /* v140 tall board: scene group sits at translate(0 110) scale(1 1.35) */
-  return [p[0], Math.round(110 + p[1] * 1.35), p[2], Math.round(p[3] * 1.35)];
+function boardFocusPos(board, i) {
+  const lay = board && board._skLayout;
+  const n = lay && lay.nodes[Math.max(0, Math.min(lay.nodes.length - 1, i | 0))];
+  return n ? [n.x, n.y, Math.round(n.w / 2 + 10), Math.round(n.h / 2 + 10)] : [160, 100, 110, 30];
 }
 function setBoardFocus(board, v, i) {
   const steps = boardSteps(v);
@@ -1287,7 +1341,7 @@ function setBoardFocus(board, v, i) {
   board.querySelectorAll(".m-step").forEach(el => el.classList.toggle("on", (+el.dataset.i || 0) === idx));
   const ring = board.querySelector(".m-focusring");
   if (ring) {
-    const p = steps[idx].liveExtra ? [160, 408, 54, 42] : boardFocusPos(v.model || v.style || "", idx);
+    const p = boardFocusPos(board, idx);
     const from = st.focusPos || p;
     st.focusPos = p;
     ring.querySelectorAll("ellipse").forEach(e => { e.setAttribute("rx", p[2]); e.setAttribute("ry", p[3]); });
@@ -1730,84 +1784,17 @@ function boardDetails(board, v) {
   });
   box.appendChild(grid); board.appendChild(box);
 }
-function buildModelBoard(v) {
-  const board = document.createElement("div"); board.className = "board";
-  board._v = v;
-  boardChrome(board, v.title || "");
-  const uid = "b" + (++boardSeq);
-  const sc = document.createElement("div"); sc.className = "b-scene";
-  sc.innerHTML = `<svg class="b-svg" viewBox="0 0 320 560" role="img" aria-label="${mEsc(v.title || "visual")}">${mDefs(uid)}${mBackdrop(uid)}${mDeepExtras(v)}<g transform="translate(0 110) scale(1 1.35)">${mScene(v.model, v.cards || [], uid)}</g>${mUserDraws(v)}<g class="m-focusring" transform="translate(160 194)"><g class="m-ringpulse"><ellipse class="m-ring2" rx="58" ry="44"/><ellipse class="m-ring" rx="58" ry="44"/><path class="m-pointer" d="M16 14 L30 4 L27 18 L38 18 L22 30Z" fill="#111111" stroke="#111111" stroke-width="2" stroke-linejoin="round"/></g></g></svg>`;
-  board.appendChild(sc);
-  const labs = document.createElement("div"); labs.className = "b-partlabels";
-  (v.cards || []).forEach((c, i) => {
-    const r = document.createElement("div"); r.className = "b-part"; r.style.setProperty("--i", i); r.dataset.step = i;
-    const num = document.createElement("span"); num.className = "b-num"; num.textContent = i + 1; r.appendChild(num);
-    r.insertAdjacentHTML("beforeend", visObject(c.vis || "spark", 34));
-    const t = document.createElement("span"); t.textContent = (c.head ? c.head + " — " : "") + c.line; r.appendChild(t);
-    labs.appendChild(r);
-  });
-  board.appendChild(labs);
-  boardDetails(board, v);
-  boardInitInteractions(board, v);
-  return board;
-}
 function buildBoard(v) {
-  if (v.model && !["compare", "parts", "timeline", "flow"].includes(v.model)) return buildModelBoard(v);
   const board = document.createElement("div"); board.className = "board";
   board._v = v;
   boardChrome(board, v.title || "");
-  const cards = v.cards || [];
-  const cell = (c, i, big) => {
-    const d = document.createElement("div"); d.className = "b-cell"; d.style.setProperty("--i", i); d.dataset.step = i;
-    const num = document.createElement("span"); num.className = "b-num"; num.textContent = i + 1; d.appendChild(num);
-    d.insertAdjacentHTML("beforeend", visObject(c.vis || "spark", big ? 104 : 76));
-    if (c.head) { const h = document.createElement("div"); h.className = "b-label"; h.textContent = c.head; d.appendChild(h); }
-    if (c.line) { const l = document.createElement("div"); l.className = "b-line"; l.textContent = c.line; d.appendChild(l); }
-    return d;
-  };
-  if (v.style === "compare" && cards.length >= 2) {
-    const grid = document.createElement("div"); grid.className = "b-compare";
-    const half = Math.ceil(cards.length / 2);
-    [cards.slice(0, half), cards.slice(half)].forEach((col, ci) => {
-      const cEl = document.createElement("div"); cEl.className = "b-col"; cEl.style.setProperty("--i", ci);
-      const hero = document.createElement("div"); hero.className = "b-hero"; hero.dataset.step = ci * half; hero.innerHTML = visObject(col[0].vis || "spark", 96);
-      const hl = document.createElement("div"); hl.className = "b-label b-hero-label"; hl.textContent = col[0].head || ""; hero.appendChild(hl); cEl.appendChild(hero);
-      col.forEach((c, idx) => {
-        const r = document.createElement("div"); r.className = "b-trait"; r.dataset.step = ci * half + idx;
-        const num = document.createElement("span"); num.className = "b-num"; num.textContent = ci * half + idx + 1; r.appendChild(num);
-        r.insertAdjacentHTML("beforeend", visObject(c.vis || "spark", 30));
-        const t = document.createElement("span"); t.textContent = c.line; r.appendChild(t); cEl.appendChild(r);
-      });
-      grid.appendChild(cEl);
-    });
-    board.appendChild(grid);
-  } else if (v.style === "parts" && cards.length >= 2) {
-    const stage = document.createElement("div"); stage.className = "b-parts";
-    const center = document.createElement("div"); center.className = "b-center"; center.innerHTML = visObject(/plant|mokka|tree|chettu/i.test(v.title || "") ? "plant" : (cards[0].vis || "plant"), 150); stage.appendChild(center);
-    const labs = document.createElement("div"); labs.className = "b-partlabels";
-    cards.forEach((c, i) => {
-      const r = document.createElement("div"); r.className = "b-part"; r.style.setProperty("--i", i); r.dataset.step = i;
-      const num = document.createElement("span"); num.className = "b-num"; num.textContent = i + 1; r.appendChild(num);
-      r.insertAdjacentHTML("beforeend", visObject(c.vis || "spark", 34));
-      const t = document.createElement("span"); t.textContent = (c.head ? c.head + " — " : "") + c.line; r.appendChild(t);
-      labs.appendChild(r);
-    });
-    stage.appendChild(labs); board.appendChild(stage);
-  } else if (v.style === "timeline") {
-    const tl = document.createElement("div"); tl.className = "b-timeline";
-    cards.forEach((c, i) => { if (i) tl.insertAdjacentHTML("beforeend", boardArrow(i)); tl.appendChild(cell(c, i)); });
-    board.appendChild(tl);
-  } else {
-    if ((v.flow || []).length >= 2) {
-      const ribbon = document.createElement("div"); ribbon.className = "b-ribbon";
-      v.flow.forEach((f, i) => { if (i) ribbon.insertAdjacentHTML("beforeend", boardArrow(i)); const chip = document.createElement("span"); chip.className = "b-chip"; chip.dataset.chip = f; chip.textContent = f; ribbon.appendChild(chip); });
-      board.appendChild(ribbon);
-    }
-    const flow = document.createElement("div"); flow.className = "b-flow";
-    cards.forEach((c, i) => { if (i) flow.insertAdjacentHTML("beforeend", boardArrow(i)); flow.appendChild(cell(c, i)); });
-    board.appendChild(flow);
-  }
-  boardDetails(board, v);
+  const built = skSvg(v, {});
+  board._skLayout = built.layout;
+  board.dataset.skFormat = built.format;
+  board.dataset.skIssues = built.issues.join(",");
+  const sc = document.createElement("div"); sc.className = "b-scene";
+  sc.innerHTML = `<svg class="b-svg" viewBox="0 0 320 460" role="img" aria-label="${mEsc(v.title || "visual")}">${built.svg}</svg>`;
+  board.appendChild(sc);
   boardInitInteractions(board, v);
   return board;
 }
@@ -1815,7 +1802,7 @@ function lecturePreview(v) {
   const prev = document.createElement("div"); prev.className = "lecture-preview";
   if (v.model && !["compare", "parts", "timeline", "flow"].includes(v.model)) {
     const uid = "c" + (++boardSeq);
-    prev.innerHTML = `<svg class="lecture-svg" viewBox="0 0 320 240" aria-hidden="true">${mDefs(uid)}${mBackdrop(uid)}${mScene(v.model, v.cards || [], uid)}</svg>`;
+    prev.innerHTML = `<svg class="lecture-svg" viewBox="0 0 320 460" aria-hidden="true">${skSvg(v, { all: true }).svg}</svg>`;
     return prev;
   }
   const row = document.createElement("div"); row.className = "lecture-preview-row";

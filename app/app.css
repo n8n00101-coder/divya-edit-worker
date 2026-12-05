@@ -1561,3 +1561,15 @@ body[data-screen="chat"] #s-chat:has(.msg) .msgs{padding-top:calc(52px + var(--s
 .login .net-banner .btn.secondary{margin:6px 0 0;align-self:flex-start;min-height:32px;padding:0 14px;font-size:12.5px;border-radius:999px}
 .login .code-input{height:52px;font-size:20px}
 .hist-item .row .btn{flex:1 1 0}
+
+/* v161 sketchnote board: small steps appear one by one on white */
+.sk-step{opacity:0;transition:opacity .3s ease}
+.sk-step.shown{opacity:1}
+.board .sk-step[data-step]:not(.shown){opacity:0;filter:none}
+.sk-step.focus .sk-box{stroke:#B45309}
+.sk-step.focus .sk-draw{stroke-dasharray:100;animation:skdraw .55s ease}
+@keyframes skdraw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+.lecture-svg{height:auto;aspect-ratio:320/460}
+.sk-title{font-family:"Segoe Print","Comic Sans MS",ui-rounded,system-ui,sans-serif}
+.sk-box{stroke-linecap:round}
+.lecture-svg .m-focusring{display:none}
