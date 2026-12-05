@@ -1485,7 +1485,7 @@ const GSCOPE = { youtube: "openid email https://www.googleapis.com/auth/youtube.
 // shows "Google hasn't verified this app" + a 100-user lifetime cap until
 // Google approves sensitive-scope verification. Adding it forces ALL Google
 // connects to re-consent (old tokens cannot mint cloud-platform tokens).
-const MSCOPE = { instagram: "instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement,business_management", facebook: "pages_show_list,pages_manage_posts,pages_read_engagement" };
+const MSCOPE = { instagram: "instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_messages,pages_messaging,pages_show_list,pages_read_engagement,business_management", facebook: "pages_show_list,pages_manage_posts,pages_read_engagement" };
 
 async function connectMenu(env, user) {
   const st = await Promise.all(Object.keys(PROVIDERS).map(async k => (await env.KV.get(`tok:${user}:${k}`)) ? "✅" : ""));
@@ -3402,6 +3402,140 @@ async function doPostInstagramInner(env, n, o, en = false) {
     return { token: t.access_token, ig };
   }
 
+
+// ===== v180 Instagram DM automation (official routes only) =====
+// Rules: a keyword comment on the user's OWN post/reel prepares a
+// DM from an approved template (sent as an official private reply
+// to that comment); welcome/FAQ rules reply inside existing DM
+// threads. Sends go ONLY through Meta's Graph messaging API on the
+// user's connected Instagram professional account + linked Page.
+// No password bots, no scraping, no unsolicited bulk DMs: every
+// entry is triggered by a real comment or an existing thread, is
+// deduped by source id, and passes the permission broker + audit.
+// Until the messaging permissions are granted (reconnect step),
+// entries queue as honest drafts. Checks are batched with a
+// minimum interval; a Graph rate limit stops the batch and sets a
+// cooldown (never frequent polling).
+const DM_CHECK_MIN_MS = 120000, DM_COOL_MS = 1800000, DM_MAX_NEW = 20;
+function dmMatch(rule, text) {
+  if (!rule || rule.enabled === false) return false;
+  const t = String(text || "").toLowerCase();
+  if (rule.type === "welcome") return true;
+  const kw = String(rule.keyword || "").trim().toLowerCase();
+  if (!kw) return false;
+  return t.includes(kw);
+}
+function dmRender(template, vars) {
+  return String(template || "").replace(/\{(name|keyword|text)\}/g, (m, k) => String((vars && vars[k]) || "")).slice(0, 1000);
+}
+async function dmCfg(env, n) {
+  const c = JSON.parse((await env.KV.get(`dmcfg:${n}`)) || "null");
+  return c && typeof c === "object" ? { enabled: !!c.enabled, rules: Array.isArray(c.rules) ? c.rules : [], queue: Array.isArray(c.queue) ? c.queue : [], seen: c.seen && typeof c.seen === "object" ? c.seen : {} } : { enabled: false, rules: [], queue: [], seen: {} };
+}
+async function dmSave(env, n, cfg) {
+  cfg.queue = (cfg.queue || []).slice(-100);
+  const seenKeys = Object.keys(cfg.seen || {});
+  if (seenKeys.length > 500) for (const k of seenKeys.slice(0, seenKeys.length - 500)) delete cfg.seen[k];
+  await env.KV.put(`dmcfg:${n}`, JSON.stringify(cfg), { expirationTtl: 86400 * 365 });
+}
+function dmRateLimited(j, status) {
+  const code = j && j.error && j.error.code;
+  return status === 429 || [4, 17, 32, 613, 80001].includes(code);
+}
+async function dmGraph(path, opts = {}) {
+  const r = await fetch("https://graph.facebook.com/v21.0/" + path, opts).catch(() => null);
+  if (!r) return { ok: false, error: "network" };
+  const j = await r.json().catch(() => ({}));
+  if (dmRateLimited(j, r.status)) return { ok: false, rateLimited: true, error: (j.error && j.error.message) || "rate limited" };
+  if (!r.ok || j.error) return { ok: false, error: (j.error && j.error.message) || ("HTTP " + r.status) };
+  return { ok: true, j };
+}
+async function igDmAccount(env, n) {
+  const t = JSON.parse((await env.KV.get(`tok:${n}:instagram`)) || "null");
+  if (!t || !t.access_token) return null;
+  const pg = await dmGraph(`me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&access_token=${encodeURIComponent(t.access_token)}`);
+  if (pg.rateLimited) return { rateLimited: true };
+  if (!pg.ok) return null;
+  const page = (pg.j.data || []).find(p => p.instagram_business_account && p.instagram_business_account.id);
+  if (!page) return null;
+  const perm = await dmGraph(`me/permissions?access_token=${encodeURIComponent(t.access_token)}`);
+  const granted = new Set(((perm.j && perm.j.data) || []).filter(p => p.status === "granted").map(p => p.permission));
+  return { pageId: page.id, pageToken: page.access_token || t.access_token, ig: page.instagram_business_account.id, username: page.instagram_business_account.username || "", messagingReady: granted.has("instagram_manage_messages") && granted.has("pages_messaging") };
+}
+async function dmSend(env, n, cfg, entry, opts = {}) {
+  const acct = await igDmAccount(env, n).catch(() => null);
+  if (acct && acct.rateLimited) { await env.KV.put(`dmcool:${n}`, "1", { expirationTtl: DM_COOL_MS / 1000 }); entry.state = "queued"; entry.error = "rate_limited"; return { ok: false, error: "rate_limited" }; }
+  if (!acct || !acct.messagingReady) { entry.state = "draft"; entry.error = "connect"; return { ok: false, error: "connect" }; }
+  const rule = cfg.rules.find(r => r.id === entry.ruleId);
+  const autoAllowed = !!(rule && rule.autoSend && rule.enabled !== false);
+  const pg = await permCheck(env, n, "message_send", { microStep: !!opts.tap, oneTime: autoAllowed && !!opts.auto, lang: opts.lang || "te", target: "Instagram DM @" + (entry.fromUsername || ""), action: "send an Instagram DM reply" });
+  if (!pg.allowed) { await permAudit(env, n, { cls: "message_send", target: "Instagram DM @" + (entry.fromUsername || ""), basis: pg.basis, result: "denied" }); entry.state = "awaiting_approval"; return { ok: false, error: "needs_allow", ask: pg.ask }; }
+  const recipient = entry.commentId ? { comment_id: entry.commentId } : { id: entry.fromId };
+  const r = await dmGraph(`${acct.pageId}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ recipient, message: { text: entry.text }, messaging_type: "RESPONSE", access_token: acct.pageToken }) });
+  if (r.rateLimited) { await env.KV.put(`dmcool:${n}`, "1", { expirationTtl: DM_COOL_MS / 1000 }); entry.state = "queued"; entry.error = "rate_limited"; await permAudit(env, n, { cls: "message_send", target: "Instagram DM @" + (entry.fromUsername || ""), basis: pg.basis, result: "failed" }); return { ok: false, error: "rate_limited" }; }
+  if (!r.ok) { entry.state = "failed"; entry.error = String(r.error || "send failed").slice(0, 160); await permAudit(env, n, { cls: "message_send", target: "Instagram DM @" + (entry.fromUsername || ""), basis: pg.basis, result: "failed" }); return { ok: false, error: entry.error }; }
+  entry.state = "sent"; entry.sentAt = Date.now(); entry.error = "";
+  await permAudit(env, n, { cls: "message_send", target: "Instagram DM @" + (entry.fromUsername || ""), basis: pg.basis, result: "done" });
+  return { ok: true };
+}
+async function dmCheck(env, n, lang) {
+  const cfg = await dmCfg(env, n);
+  if (!cfg.enabled) return { ok: true, disabled: true, added: 0, cfg };
+  if (await env.KV.get(`dmcool:${n}`)) return { ok: true, rateLimited: true, added: 0, cfg };
+  const last = parseInt((await env.KV.get(`dmcheck:${n}`)) || "0", 10) || 0;
+  if (Date.now() - last < DM_CHECK_MIN_MS) return { ok: true, tooSoon: true, added: 0, cfg };
+  await env.KV.put(`dmcheck:${n}`, String(Date.now()), { expirationTtl: 86400 });
+  const acct = await igDmAccount(env, n).catch(() => null);
+  if (acct && acct.rateLimited) { await env.KV.put(`dmcool:${n}`, "1", { expirationTtl: DM_COOL_MS / 1000 }); return { ok: true, rateLimited: true, added: 0, cfg }; }
+  if (!acct) return { ok: true, connected: false, added: 0, cfg };
+  let added = 0;
+  const push = async e => { if (added >= DM_MAX_NEW) return; cfg.queue.push(e); added++; const rule = cfg.rules.find(r => r.id === e.ruleId); if (rule && rule.autoSend && acct.messagingReady) await dmSend(env, n, cfg, e, { auto: true, lang }); else if (!acct.messagingReady) e.state = "draft"; };
+  const kwRules = cfg.rules.filter(r => r.type === "keyword" && r.enabled !== false);
+  if (kwRules.length) {
+    const media = await dmGraph(`${acct.ig}/media?fields=id&limit=10&access_token=${encodeURIComponent(acct.pageToken)}`);
+    if (media.rateLimited) { await env.KV.put(`dmcool:${n}`, "1", { expirationTtl: DM_COOL_MS / 1000 }); await dmSave(env, n, cfg); return { ok: true, rateLimited: true, added, cfg }; }
+    for (const m of (media.j && media.j.data) || []) {
+      if (added >= DM_MAX_NEW) break;
+      const cm = await dmGraph(`${m.id}/comments?fields=id,text,username,from&limit=50&access_token=${encodeURIComponent(acct.pageToken)}`);
+      if (cm.rateLimited) { await env.KV.put(`dmcool:${n}`, "1", { expirationTtl: DM_COOL_MS / 1000 }); await dmSave(env, n, cfg); return { ok: true, rateLimited: true, added, cfg }; }
+      for (const c of (cm.j && cm.j.data) || []) {
+        if (!c.id || cfg.seen["c:" + c.id]) continue;
+        const rule = kwRules.find(r => dmMatch(r, c.text));
+        if (!rule) continue;
+        cfg.seen["c:" + c.id] = 1;
+        const fromId = (c.from && c.from.id) || "", fromUsername = c.username || (c.from && c.from.username) || "";
+        await push({ id: crypto.randomUUID().replace(/-/g, "").slice(0, 12), ruleId: rule.id, kind: "comment", commentId: c.id, mediaId: m.id, fromId, fromUsername, trigger: String(c.text || "").slice(0, 200), text: dmRender(rule.template, { name: fromUsername, keyword: rule.keyword, text: c.text }), state: "awaiting_approval", at: Date.now() });
+      }
+    }
+  }
+  const threadRules = cfg.rules.filter(r => (r.type === "faq" || r.type === "welcome") && r.enabled !== false);
+  if (threadRules.length && added < DM_MAX_NEW) {
+    const conv = await dmGraph(`${acct.pageId}/conversations?platform=instagram&fields=id&limit=10&access_token=${encodeURIComponent(acct.pageToken)}`);
+    if (conv.rateLimited) { await env.KV.put(`dmcool:${n}`, "1", { expirationTtl: DM_COOL_MS / 1000 }); await dmSave(env, n, cfg); return { ok: true, rateLimited: true, added, cfg }; }
+    for (const cv of (conv.j && conv.j.data) || []) {
+      if (added >= DM_MAX_NEW) break;
+      const ms = await dmGraph(`${cv.id}/messages?fields=id,message,from&limit=5&access_token=${encodeURIComponent(acct.pageToken)}`);
+      if (ms.rateLimited) { await env.KV.put(`dmcool:${n}`, "1", { expirationTtl: DM_COOL_MS / 1000 }); await dmSave(env, n, cfg); return { ok: true, rateLimited: true, added, cfg }; }
+      const msgs = (ms.j && ms.j.data) || [];
+      for (const msg of msgs) {
+        if (!msg.id || cfg.seen["m:" + msg.id]) continue;
+        const fromId = (msg.from && msg.from.id) || "";
+        if (!fromId || fromId === acct.ig) continue;
+        const rule = threadRules.find(r => r.type === "faq" ? dmMatch(r, msg.message) : (r.type === "welcome" && !cfg.seen["w:" + cv.id]));
+        if (!rule) continue;
+        cfg.seen["m:" + msg.id] = 1; if (rule.type === "welcome") cfg.seen["w:" + cv.id] = 1;
+        const fromUsername = (msg.from && msg.from.username) || "";
+        await push({ id: crypto.randomUUID().replace(/-/g, "").slice(0, 12), ruleId: rule.id, kind: "thread", threadId: cv.id, fromId, fromUsername, trigger: String(msg.message || "").slice(0, 200), text: dmRender(rule.template, { name: fromUsername, keyword: rule.keyword, text: msg.message }), state: "awaiting_approval", at: Date.now() });
+      }
+    }
+  }
+  await dmSave(env, n, cfg);
+  return { ok: true, added, cfg };
+}
+function dmPublic(cfg, acct, cooled) {
+  return { enabled: !!cfg.enabled, connected: !!acct, messagingReady: !!(acct && acct.messagingReady), username: acct ? acct.username : "", rateLimited: !!cooled, rules: cfg.rules, queue: cfg.queue.slice(-50).reverse() };
+}
+// ===== v180 Instagram DM automation — end =====
 async function appApi(req, env, url, ctx) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: appCors(req) });
   const p = url.pathname.slice(5);
@@ -4001,6 +4135,26 @@ async function appApi(req, env, url, ctx) {
     if (!r.ok) return appJson(req, { ok: false, error: r.reason === "no-mail-yet" ? "verification mail kanipinchaledu." : "Gmail read avvaledu." }, r.reason === "no-mail-yet" ? 404 : 502);
     return appJson(req, { ok: true, found: true, from: r.from || "", subject: r.subject || "" });
   }
+  if (p === "dm/state" && req.method === "GET") { const cfg = await dmCfg(env, u.n); const acct = await igDmAccount(env, u.n).catch(() => null); return appJson(req, { ok: true, ...dmPublic(cfg, acct, !!(await env.KV.get(`dmcool:${u.n}`))) }); }
+  if (p === "dm/toggle" && req.method === "POST") { const cfg = await dmCfg(env, u.n); cfg.enabled = !!body.enabled; await dmSave(env, u.n, cfg); return appJson(req, { ok: true, enabled: cfg.enabled }); }
+  if (p === "dm/rules" && req.method === "POST") {
+    const cfg = await dmCfg(env, u.n);
+    const type = ["keyword", "welcome", "faq"].includes(body.type) ? body.type : "keyword";
+    const rule = { id: String(body.id || crypto.randomUUID().replace(/-/g, "").slice(0, 12)), name: String(body.name || "Rule").slice(0, 60), type, keyword: String(body.keyword || "").slice(0, 80), template: String(body.template || "").slice(0, 1000), autoSend: !!body.autoSend, enabled: body.enabled !== false };
+    if (!rule.template || (type !== "welcome" && !rule.keyword)) return appJson(req, { ok: false, error: lang === "en" ? "A template (and a keyword) is needed." : "Template (keyword kuda) kavali." }, 400);
+    const ix = cfg.rules.findIndex(r => r.id === rule.id); if (ix >= 0) cfg.rules[ix] = rule; else cfg.rules.push(rule);
+    await dmSave(env, u.n, cfg); return appJson(req, { ok: true, rules: cfg.rules });
+  }
+  if (p === "dm/rules/delete" && req.method === "POST") { const cfg = await dmCfg(env, u.n); cfg.rules = cfg.rules.filter(r => r.id !== String(body.id || "")); await dmSave(env, u.n, cfg); return appJson(req, { ok: true, rules: cfg.rules }); }
+  if (p === "dm/check" && req.method === "POST") { const r = await dmCheck(env, u.n, lang); const acct = await igDmAccount(env, u.n).catch(() => null); return appJson(req, { ok: true, added: r.added || 0, disabled: !!r.disabled, tooSoon: !!r.tooSoon, ...dmPublic(r.cfg, acct, !!r.rateLimited) }); }
+  if (p === "dm/approve" && req.method === "POST") {
+    const cfg = await dmCfg(env, u.n); const e = cfg.queue.find(x => x.id === String(body.id || ""));
+    if (!e) return appJson(req, { ok: false, error: "not found" }, 404);
+    if (typeof body.text === "string" && body.text.trim()) e.text = body.text.slice(0, 1000);
+    const r = await dmSend(env, u.n, cfg, e, { tap: true, lang }); await dmSave(env, u.n, cfg);
+    return appJson(req, { ok: r.ok, error: r.error || "", entry: e }, r.ok ? 200 : 400);
+  }
+  if (p === "dm/discard" && req.method === "POST") { const cfg = await dmCfg(env, u.n); cfg.queue = cfg.queue.filter(x => x.id !== String(body.id || "")); await dmSave(env, u.n, cfg); return appJson(req, { ok: true }); }
   if (p === "post/instagram" && req.method === "POST") {
     if (!body.confirm) return appJson(req, { ok: false, needs_confirm: true, error: lang === "en" ? "Confirm to post this reel to your Instagram account." : "Ee reel ni nee Instagram lo post cheyala? Confirm cheyyi." }, 400);
     const r = await doPostInstagram(env, u.n, body, lang === "en");
