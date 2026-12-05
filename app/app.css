@@ -1698,3 +1698,9 @@ body[data-screen="chat"] #s-chat:has(.msg) .msgs{padding-top:calc(52px + var(--s
 .lec-cap-preview.cap-typewriter{font-family:ui-monospace,monospace;font-weight:500;text-align:left;justify-content:flex-start}
 .lec-cap-preview.pos-top{align-items:flex-start}
 .lec-cap-preview.pos-center{align-items:center}
+
+/* v177 voice live-talk: stop control + always-visible text input */
+.v-stop{align-self:center;margin:2px 0 10px;min-width:120px}
+.v-text-form{display:flex;gap:8px;margin:0 0 14px}
+.v-text-form input{flex:1;min-width:0;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--text);font-size:16px}
+.v-text-send{flex:none}

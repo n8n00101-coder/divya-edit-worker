@@ -262,6 +262,11 @@
           <p class="v-heard" id="vHeard" aria-live="polite"></p>
           <p class="v-reply" id="vReply" aria-live="polite"></p>
           <div class="v-actions" id="vActions"></div>
+          <button type="button" class="btn secondary v-stop" id="vStopBtn" hidden data-t="vStop"></button>
+          <form id="vTextForm" class="v-text-form">
+            <input id="vTextInput" type="text" data-tp="vTypePh" autocomplete="off">
+            <button type="submit" class="btn v-text-send" data-t="vSend"></button>
+          </form>
           <div class="list">
             <div class="row"><label for="wakeToggle"><span>Hey Julie · <span lang="te">హే జూలీ</span></span><br><span class="muted small" data-t="wakeSub"></span></label>
               <span class="switch"><input type="checkbox" id="wakeToggle" role="switch"><span aria-hidden="true"></span></span></div>

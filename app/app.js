@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v176";
+const APP_V = "julie-v177";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -62,7 +62,7 @@ const T = {
     emptyTitle: "Julie", emptySub: "Chat cheyyi, matladu, leda pani cheppu.", s1: "YouTube open cheyyi", s2: "Ippudu time entha?", s3: "Nuvvu em cheyagalavu?",
     length: "Length",
     jobRun: "Edit jarugutondi", jobRunSub: "Konchem time paduthundi. Ready ayyaka ikkade pampistha.", jobDone: "Edit ready ✓", jobDoneSub: "Chat lo chudu.", jobFail: "Edit fail ayyindi", jobFailSub: "Malli try cheyyi.", started: "Video start chesa! Ready ayyaka ikkade pampistha.", jobReadyAgo: a => `${a} kindata ready ayyindhi`, jobStartedAgo: a => `${a} kindata start ayyindhi`, jobFailedAgo: a => `${a} kindata fail ayyindhi`,
-    tapToTalk: "Tap chesi matladu", vIdle: "Tap chesi matladu", vWake: "\"Hey Julie\" kosam vintunna…", vListen: "Vintunna… cheppu", vThink: "Alochistunna…", vSpeak: "Cheptunna…", vNoSR: "Ee browser lo always-listening ledu. Orb ni press chesi pattukoni matladu.",
+    tapToTalk: "Tap chesi matladu", vIdle: "Tap chesi matladu", vWake: "\"Hey Julie\" kosam vintunna…", vListen: "Vintunna… cheppu", vThink: "Alochistunna…", vSpeak: "Cheptunna…", vNoSR: "Ee phone browser lo voice recognition ledu. Kinda type chesi pampu — nenu answer istha.", vStop: "Aapu", vErrNet: "Voice ki internet kavali — network check chesi malli try cheyyi.", vErrNoSpeech: "Vinaledu. Orb tap chesi malli cheppu, leda kinda type cheyyi.", vErrMic: "Mic pani cheyyatledu. Browser settings lo mic permission ivvu.", vErrLang: "Ee language lo voice recognition ee phone lo ledu. Kinda type cheyyi.", vErrGeneric: "Voice start avvaledu. Malli tap cheyyi, leda kinda type cheyyi.", vTypePh: "Julie ki type cheyyi…", vSend: "Pampu",
     wakeSub: "App screen meeda open unnantha sepu vintundi", freeTitle: "Free:", freeList: "5 lakh free tokens a week, calls, WhatsApp message, apps/sites open, songs, reminders, time, weather, chinna questions.", proTitle: "Pro:", proList: "unlimited shorts, multi-step agent pani, long research, account automation.",
     voiceHonest: "Julie app open ga, screen meeda unnappude vintundi (web app background lo vinadu). Call/WhatsApp silent ga pampadu: dialer leda WhatsApp ni anni fill chesi open chestundi, nuvvu Call/Send nokkali. Voice recognition browser service (Chrome lo Google) dwara jarugutundi.",
     callBtn: n => `Call ${n}`, waBtn: "WhatsApp open cheyyi", openBtn: n => `${n} open cheyyi`, playBtn: "YouTube lo vinu", openedTab: n => `${n} open chesa — kottha tab lo`, openedApp: n => `${n} open chesa`, openYTApp: "YouTube app open chesa ✓", ytNoApp: "YouTube app phone lo ledu — browser lo open chesa.", ytOpening: "YouTube app open chesthunna…", waApp: "WhatsApp app open chesa ✓", waNoApp: "WhatsApp app phone lo ledu — browser lo open chesa.", waOpening: "WhatsApp app open chesthunna…", updBanner: v => `Kotha version ${v} vachindi — Refresh cheyyi.`, updRefresh: "Refresh cheyyi", updCheck: "App update check cheyyi", updLatest: "App latest version lo undi ✓", bubbleT: "Chat bubble (anni apps meedha)", bubbleSub: "Julie bubble vere apps meedha kuda kanipisthundi", bubbleNeedApp: "Bubble ki Julie Android app (APK) kavali — browser lo radhu", bubbleNeedPerm: "Settings lo 'Display over other apps' allow cheyyi", bubbleOn: "Bubble on ayyindi ✓", bubbleOff: "Bubble off chesa", phoneT: "Phone control", phoneSub: "Chat tho phone apps ni control cheyyi", phoneNeedApp: "Phone control ki Julie Android app (APK) kavali", phoneNeedAccess: "Settings → Accessibility lo Julie ni on cheyyi, tarvatha malli cheppu", phoneDone: "Phone lo chesa ✓", phoneFail: "Phone lo cheyyalekapoya — screen meedha adhi kanipinchaledhu", phoneSetBtn: "Accessibility settings open cheyyi", phoneOn: "Phone control ready ✓", openBlocked: "Browser open cheyanivvaledu — kindha link tap cheyyi", openOff: "Auto-open off lo undi — kindha link tap cheyyi", calBtn: "Google Calendar lo add cheyyi", subBtn: "Plans chudu", pickContact: "Contacts nunchi select", typeNumber: "Number type cheyyi",
@@ -118,7 +118,7 @@ const T = {
     emptyTitle: "Julie", emptySub: "Chat, talk, or give me a task.", s1: "Open YouTube", s2: "What time is it?", s3: "What can you do?",
     length: "Length",
     jobRun: "Editing your video", jobRunSub: "This takes a few minutes. I'll send it here when ready.", jobDone: "Edit ready ✓", jobDoneSub: "Watch it in chat.", jobFail: "Edit failed", jobFailSub: "Try again.", started: "Video started! I'll send it right here when ready.", jobReadyAgo: a => `ready ${a} ago`, jobStartedAgo: a => `started ${a} ago`, jobFailedAgo: a => `failed ${a} ago`,
-    tapToTalk: "Tap to talk", vIdle: "Tap to talk", vWake: "Listening for \"Hey Julie\"…", vListen: "Listening… go ahead", vThink: "Thinking…", vSpeak: "Speaking…", vNoSR: "Always-listening isn't supported in this browser. Press and hold the orb to talk.",
+    tapToTalk: "Tap to talk", vIdle: "Tap to talk", vWake: "Listening for \"Hey Julie\"…", vListen: "Listening… go ahead", vThink: "Thinking…", vSpeak: "Speaking…", vNoSR: "Voice recognition isn't supported in this browser. Type below instead — I'll still answer.", vStop: "Stop", vErrNet: "Voice needs internet — check your network and try again.", vErrNoSpeech: "I didn't hear that. Tap the orb and try again, or type below.", vErrMic: "The microphone isn't working. Allow mic access in browser settings.", vErrLang: "Voice recognition for this language isn't on this phone. Type below instead.", vErrGeneric: "Voice couldn't start. Tap again, or type below.", vTypePh: "Type to Julie…", vSend: "Send",
     wakeSub: "Listens only while the app is open on screen", freeTitle: "Free:", freeList: "5 lakh free tokens a week, calls, WhatsApp messages, open apps/sites, songs, reminders, time, weather, short questions.", proTitle: "Pro:", proList: "unlimited shorts, multi-step agent tasks, long research, account automation.",
     voiceHonest: "Julie listens only while the app is open on screen (a web app can't listen in the background). It can't call or send WhatsApp silently: it opens the dialer or WhatsApp with everything filled in, and you tap Call or Send. Speech recognition runs through the browser's service (Google in Chrome).",
     callBtn: n => `Call ${n}`, waBtn: "Open WhatsApp", openBtn: n => `Open ${n}`, playBtn: "Listen on YouTube", openedTab: n => `Opened ${n} in a new tab`, openedApp: n => `Opened ${n}`, openYTApp: "Opened the YouTube app ✓", ytNoApp: "YouTube app isn't on this phone — opened in the browser instead.", ytOpening: "Opening the YouTube app…", waApp: "Opened the WhatsApp app ✓", waNoApp: "WhatsApp app isn't on this phone — opened in the browser instead.", waOpening: "Opening the WhatsApp app…", updBanner: v => `New version ${v} is out — refresh to get it.`, updRefresh: "Refresh", updCheck: "Check for app updates", updLatest: "App is on the latest version ✓", bubbleT: "Chat bubble (over other apps)", bubbleSub: "Julie's bubble stays visible over other apps", bubbleNeedApp: "The bubble needs the Julie Android app (APK) — it can't work in a browser", bubbleNeedPerm: "Allow 'Display over other apps' in Settings", bubbleOn: "Bubble is on ✓", bubbleOff: "Bubble turned off", phoneT: "Phone control", phoneSub: "Control your phone's apps by chat", phoneNeedApp: "Phone control needs the Julie Android app (APK)", phoneNeedAccess: "Turn Julie on in Settings → Accessibility, then ask again", phoneDone: "Done on your phone ✓", phoneFail: "Couldn't do it on the phone — it wasn't visible on screen", phoneSetBtn: "Open Accessibility settings", phoneOn: "Phone control ready ✓", openBlocked: "Browser blocked it — tap the link below", openOff: "Auto-open is off — tap the link below", calBtn: "Add to Google Calendar", subBtn: "See plans", pickContact: "Pick from contacts", typeNumber: "Type number",
@@ -165,7 +165,7 @@ const T = {
     screen: n => `${n} स्क्रीन`,
     heySub: "टैप करके बोलें: कॉल, WhatsApp, खोलें, गाने, रिमाइंडर",
     noJob: "कोई एडिट नहीं है", noJobSub: "चैट में टॉपिक बताओ — Julie वीडियो बना देगी।", online: "ऑनलाइन", thinking: "टाइप कर रही है…", listening: "सुन रही हूँ…", releaseToSend: "छोड़ने पर भेजा जाएगा", typeMsg: "मैसेज…", bubblePh: "Julie se baat karo…", holdMic: "माइक दबाकर रखें, बोलें, फिर छोड़ें।", holdToTalk: "दबाकर रखें और बोलें, या मैसेज भेजें", attachImage: "इमेज / वीडियो भेजें", emptyTitle: "Julie", emptySub: "चैट करें, बोलें, या काम बताएँ।", s1: "YouTube खोलें", s2: "अभी समय क्या है?", s3: "तुम क्या-क्या कर सकती हो?",
-    length: "लंबाई", jobRun: "एडिट हो रहा है", jobRunSub: "थोड़ा समय लगेगा। तैयार होने पर यहीं भेजूँगी।", jobDone: "एडिट तैयार ✓", jobDoneSub: "Chat में देखें।", jobFail: "एडिट फ़ेल हो गया", jobFailSub: "फिर कोशिश करें।", started: "वीडियो शुरू कर दिया! तैयार होने पर यहीं भेजूँगी।", jobReadyAgo: a => `${a} pehle ready hua`, jobStartedAgo: a => `${a} pehle shuru hua`, jobFailedAgo: a => `${a} pehle fail hua`, tapToTalk: "टैप करके बोलें", vIdle: "टैप करके बोलें", vWake: "\"Hey Julie\" के लिए सुन रही हूँ…", vListen: "सुन रही हूँ… बोलिए", vThink: "सोच रही हूँ…", vSpeak: "बोल रही हूँ…", vNoSR: "इस ब्राउज़र में हमेशा-सुनना नहीं है। बोलने के लिए ऑर्ब को दबाकर रखें।", wakeSub: "सिर्फ़ जब ऐप स्क्रीन पर खुला हो, तब सुनती है",
+    length: "लंबाई", jobRun: "एडिट हो रहा है", jobRunSub: "थोड़ा समय लगेगा। तैयार होने पर यहीं भेजूँगी।", jobDone: "एडिट तैयार ✓", jobDoneSub: "Chat में देखें।", jobFail: "एडिट फ़ेल हो गया", jobFailSub: "फिर कोशिश करें।", started: "वीडियो शुरू कर दिया! तैयार होने पर यहीं भेजूँगी।", jobReadyAgo: a => `${a} pehle ready hua`, jobStartedAgo: a => `${a} pehle shuru hua`, jobFailedAgo: a => `${a} pehle fail hua`, tapToTalk: "टैप करके बोलें", vIdle: "टैप करके बोलें", vWake: "\"Hey Julie\" के लिए सुन रही हूँ…", vListen: "सुन रही हूँ… बोलिए", vThink: "सोच रही हूँ…", vSpeak: "बोल रही हूँ…", vNoSR: "इस ब्राउज़र में वॉइस पहचान नहीं है। नीचे टाइप करके भेजें — मैं जवाब दूँगी।", vStop: "रोकें", vErrNet: "वॉइस के लिए इंटरनेट चाहिए — नेटवर्क देखकर फिर कोशिश करें।", vErrNoSpeech: "सुनाई नहीं दिया। ऑर्ब टैप करके फिर बोलें, या नीचे टाइप करें।", vErrMic: "माइक काम नहीं कर रहा। ब्राउज़र सेटिंग्स में माइक अनुमति दें।", vErrLang: "इस भाषा की वॉइस पहचान इस फ़ोन में नहीं है। नीचे टाइप करें।", vErrGeneric: "वॉइस शुरू नहीं हुई। फिर टैप करें, या नीचे टाइप करें।", vTypePh: "Julie को टाइप करें…", vSend: "भेजें", wakeSub: "सिर्फ़ जब ऐप स्क्रीन पर खुला हो, तब सुनती है",
     freeTitle: "फ्री:", freeList: "हफ़्ते में 5 शॉर्ट्स (फ्री), कॉल, WhatsApp मैसेज, ऐप्स/साइट खोलना, गाने, रिमाइंडर, समय, मौसम, छोटे सवाल।", proTitle: "प्रो:", proList: "अनलिमिटेड शॉर्ट्स, मल्टी-स्टेप एजेंट काम, लंबी रिसर्च, अकाउंट ऑटोमेशन।",
     voiceHonest: "Julie सिर्फ़ जब ऐप खुला हो और स्क्रीन पर हो, तब सुनती है (वेब ऐप बैकग्राउंड में नहीं सुनता)। कॉल/WhatsApp चुपचाप नहीं भेज सकती: डायलर या WhatsApp सब कुछ भरकर खोलती है, आप Call/Send दबाते हैं। वॉइस पहचान ब्राउज़र की सर्विस (Chrome में Google) से होती है।",
     callBtn: n => `कॉल करें ${n}`, waBtn: "WhatsApp खोलें", openBtn: n => `${n} खोलें`, playBtn: "YouTube पर सुनें", openedTab: n => `${n} naye tab mein khola`, openedApp: n => `${n} khola`, openYTApp: "YouTube ऐप खुल गया ✓", ytNoApp: "YouTube ऐप फ़ोन में नहीं है — ब्राउज़र में खोला।", ytOpening: "YouTube ऐप खोल रही हूँ…", waApp: "WhatsApp ऐप खुल गया ✓", waNoApp: "WhatsApp ऐप फ़ोन में नहीं है — ब्राउज़र में खोला।", waOpening: "WhatsApp ऐप खोल रही हूँ…", updBanner: v => `नया वर्शन ${v} आ गया — रिफ्रेश करें।`, updRefresh: "रिफ्रेश करें", updCheck: "ऐप अपडेट चेक करें", updLatest: "ऐप लेटेस्ट वर्शन पर है ✓", bubbleT: "Chat bubble (दूसरे apps के ऊपर)", bubbleSub: "Julie का bubble दूसरे apps के ऊपर भी दिखेगा", bubbleNeedApp: "Bubble के लिए Julie Android app (APK) चाहिए — browser में नहीं होगा", bubbleNeedPerm: "Settings में 'Display over other apps' allow करें", bubbleOn: "Bubble on हो गया ✓", bubbleOff: "Bubble off किया", phoneT: "Phone control", phoneSub: "Chat से phone apps control करें", phoneNeedApp: "Phone control के लिए Julie Android app (APK) चाहिए", phoneNeedAccess: "Settings → Accessibility में Julie on करें, फिर पूछें", phoneDone: "Phone पर किया ✓", phoneFail: "Phone पर नहीं हुआ — screen पर नहीं दिखा", phoneSetBtn: "Accessibility settings खोलें", phoneOn: "Phone control ready ✓", openBlocked: "Browser ne roka — neeche link dabao", openOff: "Auto-open band hai — neeche link dabao", calBtn: "Google Calendar में जोड़ें", subBtn: "प्लान देखें", pickContact: "कॉन्टैक्ट से चुनें", typeNumber: "नंबर टाइप करें", noNumber: n => `${n} का नंबर मेरे पास नहीं है। "${n} सेव करें 98xxxxxxxx" कहें, या कॉन्टैक्ट से चुनें।`, askNumber: n => `${n} का फ़ोन नंबर?`, saved: (n, x) => `${n} का नंबर सेव कर लिया (+${x})। यह सिर्फ़ इसी फ़ोन में रहेगा।`, remFire: t => `रिमाइंडर: ${t}`, notifTitle: "Julie रिमाइंडर",
@@ -209,7 +209,7 @@ const T = {
     screen: n => `${n} screen`,
     heySub: "Tap karke bolo: call, WhatsApp, open, gaane, reminders",
     noJob: "Koi edit nahi hai", noJobSub: "Chat me topic batao — Julie video bana degi.", online: "Online", thinking: "Typing…", listening: "Sun rahi hoon…", releaseToSend: "Chhodne par bheja jayega", typeMsg: "Message…", bubblePh: "Julie se baat karo…", holdMic: "Mic dabakar rakho, bolo, phir chhodo.", holdToTalk: "Dabakar rakho aur bolo, ya message bhejo", attachImage: "Image / video bhejo", emptyTitle: "Julie", emptySub: "Chat karo, bolo, ya kaam batao.", s1: "YouTube kholo", s2: "Abhi time kya hai?", s3: "Tum kya-kya kar sakti ho?",
-    length: "Length", jobRun: "Edit ho raha hai", jobRunSub: "Thoda time lagega. Ready hone par yahin bhejungi.", jobDone: "Edit ready ✓", jobDoneSub: "Chat me dekho.", jobFail: "Edit fail ho gaya", jobFailSub: "Phir try karo.", started: "Video shuru kar diya! Ready hone par yahin bhejungi.", jobReadyAgo: a => `${a} pehle ready hua`, jobStartedAgo: a => `${a} pehle shuru hua`, jobFailedAgo: a => `${a} pehle fail hua`, tapToTalk: "Tap karke bolo", vIdle: "Tap karke bolo", vWake: "\"Hey Julie\" ke liye sun rahi hoon…", vListen: "Sun rahi hoon… bolo", vThink: "Soch rahi hoon…", vSpeak: "Bol rahi hoon…", vNoSR: "Is browser me always-listening nahi hai. Bolne ke liye orb ko dabakar rakho.", wakeSub: "Sirf jab app screen par khula ho, tab sunti hai",
+    length: "Length", jobRun: "Edit ho raha hai", jobRunSub: "Thoda time lagega. Ready hone par yahin bhejungi.", jobDone: "Edit ready ✓", jobDoneSub: "Chat me dekho.", jobFail: "Edit fail ho gaya", jobFailSub: "Phir try karo.", started: "Video shuru kar diya! Ready hone par yahin bhejungi.", jobReadyAgo: a => `${a} pehle ready hua`, jobStartedAgo: a => `${a} pehle shuru hua`, jobFailedAgo: a => `${a} pehle fail hua`, tapToTalk: "Tap karke bolo", vIdle: "Tap karke bolo", vWake: "\"Hey Julie\" ke liye sun rahi hoon…", vListen: "Sun rahi hoon… bolo", vThink: "Soch rahi hoon…", vSpeak: "Bol rahi hoon…", vNoSR: "Is browser me voice recognition nahi hai. Neeche type karke bhejo — main jawab dungi.", vStop: "Roko", vErrNet: "Voice ke liye internet chahiye — network check karke phir try karo.", vErrNoSpeech: "Sunai nahi diya. Orb tap karke phir bolo, ya neeche type karo.", vErrMic: "Mic kaam nahi kar raha. Browser settings me mic permission do.", vErrLang: "Is language ki voice recognition is phone me nahi hai. Neeche type karo.", vErrGeneric: "Voice start nahi hui. Phir tap karo, ya neeche type karo.", vTypePh: "Julie ko type karo…", vSend: "Bhejo", wakeSub: "Sirf jab app screen par khula ho, tab sunti hai",
     freeTitle: "Free:", freeList: "Hafte me 5 lakh free tokens, calls, WhatsApp message, apps/sites open, gaane, reminders, time, weather, chhote sawaal.", proTitle: "Pro:", proList: "unlimited shorts, multi-step agent kaam, long research, account automation.",
     voiceHonest: "Julie sirf jab app khula ho aur screen par ho, tab sunti hai (web app background me nahi sunta). Call/WhatsApp chupchaap nahi bhej sakti: dialer ya WhatsApp sab kuch bharkar kholti hai, aap Call/Send dabate hain. Voice pehchan browser ki service (Chrome me Google) se hoti hai.",
     callBtn: n => `Call karo ${n}`, waBtn: "WhatsApp kholo", openBtn: n => `${n} kholo`, playBtn: "YouTube par suno", openedTab: n => `${n} naye tab mein khola`, openedApp: n => `${n} khola`, openYTApp: "YouTube app khul gaya ✓", ytNoApp: "YouTube app phone mein nahi hai — browser mein khola.", ytOpening: "YouTube app khol rahi hoon…", waApp: "WhatsApp app khul gaya ✓", waNoApp: "WhatsApp app phone mein nahi hai — browser mein khola.", waOpening: "WhatsApp app khol rahi hoon…", updBanner: v => `Naya version ${v} aa gaya — refresh karo.`, updRefresh: "Refresh karo", updCheck: "App update check karo", updLatest: "App latest version par hai ✓", bubbleT: "Chat bubble (dusre apps ke upar)", bubbleSub: "Julie ka bubble dusre apps ke upar bhi dikhega", bubbleNeedApp: "Bubble ke liye Julie Android app (APK) chahiye — browser me nahi hoga", bubbleNeedPerm: "Settings me 'Display over other apps' allow karo", bubbleOn: "Bubble on ho gaya ✓", bubbleOff: "Bubble off kiya", phoneT: "Phone control", phoneSub: "Chat se phone apps control karo", phoneNeedApp: "Phone control ke liye Julie Android app (APK) chahiye", phoneNeedAccess: "Settings → Accessibility me Julie on karo, phir poochho", phoneDone: "Phone par kiya ✓", phoneFail: "Phone par nahi hua — screen par nahi dikha", phoneSetBtn: "Accessibility settings kholo", phoneOn: "Phone control ready ✓", openBlocked: "Browser ne roka — neeche link dabao", openOff: "Auto-open band hai — neeche link dabao", calBtn: "Google Calendar me jodo", subBtn: "Plans dekho", pickContact: "Contacts se chuno", typeNumber: "Number type karo", noNumber: n => `${n} ka number mere paas nahi hai. "${n} save karo 98xxxxxxxx" kaho, ya contacts se chuno.`, askNumber: n => `${n} ka phone number?`, saved: (n, x) => `${n} ka number save kar liya (+${x}). Ye sirf isi phone me rahega.`, remFire: t => `Reminder: ${t}`, notifTitle: "Julie reminder",
@@ -491,6 +491,85 @@ const go = name => { location.hash = "#/" + name; };
 
 /* ---------- speech locale: SR + TTS language for the current app language ---------- */
 const srLang = () => S.lang === "hi" || S.lang === "hi-Latn" ? "hi-IN" : S.lang === "en" ? "en-IN" : "te-IN";
+/* VOICEFIX-BEGIN (v177): live-talk language + error helpers (pure, rig-tested).
+   Root cause of "voice not working": Romanized Telugu replies were spoken
+   with an English voice (only Telugu SCRIPT was detected), recognition
+   errors other than mic-denied were swallowed, and live replies waited on
+   the async house-voice job whose Audio.play() Android blocks after the
+   tap's activation window. Live talk now speaks on-device immediately. */
+const TE_WORDS = new Set("cheyyi cheyu cheppu ivvu undhi undi ledhu ledu naaku neeku nenu nuvvu meeru avthundi avuthundi chestha chesthunna sare avunu kaadhu kadhu enti enduku ela ikkada akkada ippudu tarvatha tarwatha kuda ante kaani kani kosam gurinchi ayyindi ayindi vachindi vastundi pothundi chudu vintunna matladu pampu adugu telusu thelusu ardham baaga chaala chala konchem malli inkenti vellu undha leda avvaledu avvaledhu cheyyandi ivvandi chudandi".split(" "));
+const TE_STRONG = new Set("cheyyi cheppu undhi ledhu naaku avthundi sare avunu avvaledu avvaledhu vintunna".split(" "));
+const HI_WORDS = new Set("hai nahi karo kya mujhe tum aap chahiye raha rahi hoga bolo suno dekho kaise kahan kab kyun mera bahut thoda phir abhi theek accha samajh batao karna hota hoti sakte sakta karta karti".split(" "));
+function detectReplyLang(text, appLang) {
+  const t = String(text || "");
+  if (/[\u0C00-\u0C7F]/.test(t)) return "te";
+  if (/[\u0900-\u097F]/.test(t)) return "hi";
+  const words = t.toLowerCase().match(/[a-z]+/g) || [];
+  let te = 0, hi = 0;
+  for (const w of words) { if (TE_WORDS.has(w)) te += TE_STRONG.has(w) ? 2 : 1; if (HI_WORDS.has(w)) hi += 1; }
+  if (te >= 2 && te >= hi) return "te";
+  if (hi >= 2 && hi > te) return "hi";
+  if (words.length <= 2) return appLang === "hi" || appLang === "hi-Latn" ? "hi" : appLang === "te" ? "te" : "en";
+  return "en";
+}
+function ttsWantFor(lang) {
+  return lang === "te" ? ["te-IN", "hi-IN", "en-IN", "en-US"] : lang === "hi" ? ["hi-IN", "en-IN", "en-US"] : ["en-IN", "en-GB", "en-US", "hi-IN"];
+}
+function srErrorKey(err) {
+  switch (String(err || "")) {
+    case "not-allowed": case "service-not-allowed": return "micDenied";
+    case "network": return "vErrNet";
+    case "no-speech": return "vErrNoSpeech";
+    case "audio-capture": return "vErrMic";
+    case "language-not-supported": return "vErrLang";
+    case "aborted": return null; // our own stop — never an error to show
+    default: return "vErrGeneric";
+  }
+}
+function extractTranscript(results, from) {
+  let fin = "", interim = "";
+  for (let i = from || 0; i < (results ? results.length : 0); i++) {
+    const r = results[i], txt = r && r[0] ? String(r[0].transcript || "") : "";
+    if (r && r.isFinal) fin += txt; else interim = txt;
+  }
+  return { final: fin.trim(), interim: interim.trim() };
+}
+function chunkSpeech(text, max) {
+  const limit = max || 180, parts = String(text || "").split(/(?<=[.!?।\n])\s+/).filter(x => x.trim());
+  const out = []; let cur = "";
+  for (const p of parts) {
+    if (p.length > limit) { if (cur) { out.push(cur); cur = ""; } for (let i = 0; i < p.length; i += limit) out.push(p.slice(i, i + limit)); continue; }
+    if ((cur + " " + p).trim().length > limit) { out.push(cur); cur = p; } else cur = (cur + " " + p).trim();
+  }
+  if (cur) out.push(cur);
+  return out.length ? out : [String(text || "")];
+}
+/* On-device spoken reply for live talk: immediate, free, language-matched.
+   Falls back down the want-list (te-IN -> hi-IN -> en-IN) so a reply is
+   spoken by the closest voice instead of failing when te-IN is missing. */
+async function speakSystem(clean, pick) {
+  if (!("speechSynthesis" in window)) { speak.last = { engine: "none", label: "" }; announceVoiceFail("voiceNoVoice"); return false; }
+  const list = await waitVoices();
+  if (!list.length) { speak.last = { engine: "none", label: "" }; announceVoiceFail("voiceNoVoice"); return false; }
+  const want = ttsWantFor(detectReplyLang(clean, S.lang));
+  let v = pickSystemVoice(list, pick, want);
+  if (!v) v = list.find(x => String(x.lang || "").replace("_", "-").split("-")[0] === want[0].split("-")[0]) || list[0];
+  speak.last = { engine: "system", label: v.name + " (" + v.lang + ")" };
+  if (speechSynthesis.speaking || speechSynthesis.pending) { try { speechSynthesis.cancel(); } catch {} await new Promise(r => setTimeout(r, 120)); }
+  for (const chunk of chunkSpeech(clean)) {
+    const ok = await new Promise(resolve => {
+      const u = new SpeechSynthesisUtterance(chunk);
+      u.voice = v; u.lang = v.lang; u.rate = (pick && pick.rate) || 1; u.pitch = (pick && pick.pitch) || 1;
+      let done = false; const fin = o => { if (!done) { done = true; resolve(o); } };
+      u.onend = () => fin(true); u.onerror = () => fin(false);
+      setTimeout(() => fin(false), Math.min(60000, 4000 + chunk.length * 150));
+      try { speechSynthesis.speak(u); } catch { fin(false); }
+    });
+    if (!ok) return false;
+  }
+  return true;
+}
+/* VOICEFIX-END */
 /* ---------- voices: 20 free voices (10 female + 10 male) ----------
    Per gender: 2 child, 4 teen, 2 adult (30-60), 2 elder (60+). NO robots
    (removed 2026-11-09, Ajju — replaced with 4 extra teen voices).
@@ -711,6 +790,12 @@ function speak(text, ov, opts) {
     const fin = ok => res(!!ok);
     const clean = String(text || "").replace(/https?:\/\/\S+/g, "").replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, "").replace(/[✓•…]/g, " ").trim(); if (!clean) return fin(true);
     const pick = ov || voiceById(S.voiceId);
+    // v177: LIVE talk (voice assistant, voice-first chat) speaks on-device
+    // at once. The house route below is an async job (poll up to 5 min,
+    // then Audio.play() outside the tap's activation window — Android
+    // blocks it), so live replies never actually sounded. House/Kokoro
+    // stay for previews and async voice-overs (lecture board path).
+    if (!(opts && opts.preview)) { const okL = await speakSystem(clean, pick); return fin(okL); }
     // v49: HOUSE voice (the default) — the locked GitHub voice-engine voice
     // (Chatterbox clone, voice/settings.json, zero changes). Live synthesis
     // goes through the Worker engine route ONLY; if that route is down the
@@ -726,7 +811,7 @@ function speak(text, ov, opts) {
         // line — NEVER a silent swap to Kokoro or the phone voice.
         const r = await api("voice/speak", { method: "POST", json: { text: clean, voice: "house" } });
         if (r && r.ok && r.job) {
-          try { setVState(t("voiceMaking")); } catch {}
+          try { setVState("making"); } catch {}
           const deadline = Date.now() + 300000;
           while (Date.now() < deadline) {
             await new Promise(r2 => setTimeout(r2, 4000));
@@ -767,14 +852,13 @@ function speak(text, ov, opts) {
     // Fallback: system TTS — only if a real voice exists. Never speak into the void.
     if (!("speechSynthesis" in window)) { setLast("none"); announceVoiceFail("voiceNoVoice"); return fin(false); }
     const list = await waitVoices();
-    const isTe = /[\u0C00-\u0C7F]/.test(clean), isHi = /[\u0900-\u097F]/.test(clean);
-    const want = isTe ? ["te-IN"] : isHi ? ["hi-IN"] : (S.lang === "hi" || S.lang === "hi-Latn") ? ["hi-IN", "en-IN"] : ["en-IN", "hi-IN", "en-GB", "en-US"];
+    const want = ttsWantFor(detectReplyLang(clean, S.lang)); // v177: Romanized Telugu counts as Telugu
     if (!list.length) { setLast("none"); announceVoiceFail("voiceNoVoice"); return fin(false); }
     const u = new SpeechSynthesisUtterance(clean);
     // v172: shared gender-correct picker — a boy name never lands on
     // a known girl voice (the old "google = female" regex did that).
-    const v = pickSystemVoice(list, pick, want);
-    if (!v) { setLast("none"); announceVoiceFail("voiceNoVoice"); return fin(false); }
+    let v = pickSystemVoice(list, pick, want);
+    if (!v) v = list[0]; // v177: closest available voice beats silence
     u.voice = v; u.lang = v.lang; setLast("system", v.name + " (" + v.lang + ")");
     u.rate = pick.rate; u.pitch = pick.pitch;
     let done = false; const done1 = ok => { if (!done) { done = true; fin(ok); } };
@@ -824,7 +908,7 @@ voiceListEl() && voiceListEl().addEventListener("click", async e => {
     // timeout fell back to the single phone voice mid-download. If the phone
     // voice still plays, the toast names it instead of pretending it is the
     // selected voice.
-    const ok = await speak(t("voiceSample"), voiceById(play.dataset.play), { waitMs: 120000 });
+    const ok = await speak(t("voiceSample"), voiceById(play.dataset.play), { waitMs: 120000, preview: true });
     play.textContent = label; play.disabled = false;
     const last = speak.last || {};
     if (!ok) toast(t(last.engine === "none" ? "voiceNoVoice" : "voiceLoadFail"), true);
@@ -837,7 +921,7 @@ voiceListEl() && voiceListEl().addEventListener("click", async e => {
     if (voiceById(S.voiceId).engine === "house") { const okH = await playHouseSample(); if (!okH) announceVoiceFail("voiceHouseDown"); return; }
     const okSv = await playVoiceSample(S.voiceId);
     if (okSv) { speak.last = { engine: "sample", label: voiceById(S.voiceId).name }; return; }
-    const ok = await speak(t("voiceSample"), undefined, { waitMs: 120000 });
+    const ok = await speak(t("voiceSample"), undefined, { waitMs: 120000, preview: true });
     const last = speak.last || {};
     if (!ok) toast(t(last.engine === "none" ? "voiceNoVoice" : "voiceLoadFail"), true);
     else if (last.engine === "system") toast(t("voicePlayedSystem", last.label || ""), true);
@@ -4072,7 +4156,9 @@ async function startRec(btn, target) {
   recTimer = setInterval(() => { const s = Math.floor((Date.now() - recStart) / 1000); $("#recTime").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; if (s >= 120) stopRec(btn); }, 250);
 }
 function stopRec(btn) { clearInterval(recTimer); btn.classList.remove("recording"); $("#recBar").hidden = true; $("#recTime").textContent = "0:00"; if (rec && rec.state !== "inactive") rec.stop(); }
+let lastRecStopAt = 0;
 async function onRecStop() {
+  lastRecStopAt = Date.now();
   stream?.getTracks().forEach(x => x.stop());
   const dur = Date.now() - recStart;
   if (dur < 600) { toast(t("holdMic"), true); if (recTarget !== "chat") setVState(vaIdleState()); return; }
@@ -4092,7 +4178,7 @@ async function onRecStop() {
   } else {
     setVState("think");
     try { const d = await api("voice", { method: "POST", form: fd }); busy = false; if (d.heard) await vaShow(d.heard, d); else { $("#vReply").textContent = d.error || t("netErr"); speak(d.error || t("netErr")); setVState(vaIdleState()); } }
-    catch (e) { busy = false; setVState(vaIdleState()); }
+    catch (e) { busy = false; $("#vReply").textContent = t("netErr"); setVState(vaIdleState()); } // v177: was a silent dead-end
   }
 }
 function holdable(btn, target, isSendable) {
@@ -4111,20 +4197,34 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 /* v53: primary wake name is Julie; Divya variants kept as legacy aliases so
    long-time users saying "hey divya" still wake her. */
 const WAKE = /\b(?:hey|hi|hay|he|ok|okay|ఓకే|హే|హాయ్)[\s,]*(?:julie|juliee|joolie|juli|జూలీ|divya|diviya|divyaa|dhivya|divia|దివ్య|దివ్యా)\b|(?:హే|హాయ్)\s*(?:జూలీ|దివ్యా?)/i;
-const VA = { on: false, state: "idle", r: null, cmdTimer: 0, once: false, followUp: false };
+const VA = { on: false, state: "idle", r: null, cmdTimer: 0, once: false, followUp: false, interim: "", errShown: false, errStreak: 0, cmdSeq: 0, userStopped: false };
 function setVState(s) {
   VA.state = s; const o = $("#orb"); if (o) o.dataset.state = s;
-  const txt = { idle: SR ? t("vIdle") : t("vNoSR"), wake: t("vWake"), listen: t("vListen"), think: t("vThink"), speak: t("vSpeak") }[s] || "";
+  const txt = { idle: SR ? t("vIdle") : t("vNoSR"), wake: t("vWake"), listen: t("vListen"), think: t("vThink"), speak: t("vSpeak"), making: t("voiceMaking") }[s] || "";
   $("#vState").textContent = txt; const wd = $("#wakeDot"); if (wd) wd.hidden = !(VA.on && s === "wake");
+  const sb = $("#vStopBtn"); if (sb) sb.hidden = !(s === "listen" || s === "think" || s === "speak" || s === "making"); // v177: stop control while live
 }
 const vaIdleState = () => VA.on ? "wake" : "idle";
 function vaKill() { if (VA.r) { VA.r.onend = null; VA.r.onresult = null; VA.r.onerror = null; try { VA.r.abort(); } catch {} VA.r = null; } clearTimeout(VA.cmdTimer); }
+/* v177: every voice failure is shown in plain words on the voice screen —
+   the old code swallowed all recognition errors except mic-denied, so a
+   tap that failed looked like a dead app. Fatal = mic permission: wake
+   listening stops too. */
+function vaFail(key, fatal) {
+  VA.errShown = true; vaKill();
+  $("#vReply").textContent = t(key);
+  if (fatal) { VA.on = false; store.set("wake", false); const wt = $("#wakeToggle"); if (wt) wt.checked = false; setVState("idle"); }
+  else if (VA.on) vaListen("wake"); // error stays on screen; wake listening really resumes
+  else setVState("idle");
+}
 function vaListen(mode) {
   if (!SR || document.hidden || $("#main").hidden) return;
-  vaKill(); const r = new SR(); VA.r = r;
-  r.lang = srLang(); r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+  vaKill(); const r = new SR(); VA.r = r; VA.interim = ""; VA.errShown = false;
+  // v177: tap-to-talk is single-shot (continuous=true ends instantly on
+  // many Android Chromes and looped silently); wake mode stays continuous.
+  r.lang = srLang(); r.continuous = mode === "wake"; r.interimResults = true; r.maxAlternatives = 1;
   setVState(mode);
-  if (mode === "listen") VA.cmdTimer = setTimeout(() => { if (VA.state === "listen") { vaKill(); VA.followUp = false; if (VA.on) vaListen("wake"); else setVState("idle"); } }, VA.followUp ? 7000 : 9000);
+  if (mode === "listen") VA.cmdTimer = setTimeout(() => { if (VA.state === "listen") { vaKill(); VA.followUp = false; if (VA.interim.length > 1) return vaCommand(VA.interim); $("#vReply").textContent = t("vErrNoSpeech"); if (VA.on) vaListen("wake"); else setVState("idle"); } }, VA.followUp ? 7000 : 9000);
   r.onresult = e => {
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const res = e.results[i], txt = res[0].transcript.trim();
@@ -4133,35 +4233,65 @@ function vaListen(mode) {
         if (m) { const after = txt.slice(m.index + m[0].length).replace(/^[\s,.!]+/, ""); chime(); if (res.isFinal && after.length > 1) return vaCommand(after); setVState("listen"); clearTimeout(VA.cmdTimer); VA.cmdTimer = setTimeout(() => { if (VA.state === "listen") setVState("wake"); }, 8000); $("#vHeard").textContent = after; }
       } else if (VA.state === "listen") {
         const clean = txt.replace(WAKE, "").replace(/^[\s,.!]+/, "");
+        VA.interim = clean; VA.errStreak = 0;
         $("#vHeard").textContent = clean;
         if (res.isFinal && clean.length > 1) return vaCommand(clean);
       }
     }
   };
-  r.onerror = e => { if (e.error === "not-allowed" || e.error === "service-not-allowed") { VA.on = false; store.set("wake", false); $("#wakeToggle").checked = false; setVState("idle"); toast(t("micDenied"), true); } };
-  r.onend = () => { if (VA.r !== r) return; VA.r = null; if (document.hidden) return; if (VA.state === "wake" && VA.on) setTimeout(() => VA.on && VA.state === "wake" && !VA.r && vaListen("wake"), 300); else if (VA.state === "listen") setTimeout(() => VA.state === "listen" && !VA.r && vaListen("listen"), 200); };
-  try { r.start(); } catch {}
+  r.onerror = e => {
+    const key = srErrorKey(e.error); if (!key) return; // aborted = our own stop
+    if (mode === "listen") return vaFail(key, key === "micDenied");
+    VA.errStreak++; // wake mode: retry quietly twice, then say why and stop
+    if (key === "micDenied" || VA.errStreak >= 3) vaFail(key, true);
+  };
+  r.onend = () => {
+    if (VA.r !== r) return; VA.r = null; if (document.hidden) return;
+    if (VA.state === "wake" && VA.on) { if (VA.errStreak < 3) setTimeout(() => VA.on && VA.state === "wake" && !VA.r && vaListen("wake"), 300); return; }
+    if (VA.state === "listen") { // single-shot ended: submit interim, else say so plainly
+      if (VA.interim.length > 1) return vaCommand(VA.interim);
+      if (!VA.errShown) vaFail("vErrNoSpeech");
+    }
+  };
+  try { r.start(); } catch { vaFail("vErrGeneric", mode === "wake"); }
 }
 async function vaCommand(text) {
-  vaKill(); VA.followUp = false; setVState("think"); $("#vHeard").textContent = "“" + text + "”"; $("#vReply").textContent = ""; $("#vActions").innerHTML = "";
+  vaKill(); VA.followUp = false; VA.userStopped = false; const seq = ++VA.cmdSeq;
+  setVState("think"); $("#vHeard").textContent = "“" + text + "”"; $("#vReply").textContent = ""; $("#vActions").innerHTML = "";
   if (cur !== "voice") go("voice");
-  try { const d = await assist(text); await vaShow(text, d); }
-  catch (e) { $("#vReply").textContent = t("netErr"); await speak(t("netErr")); vaAfter(); }
+  try { const d = await assist(text); if (seq !== VA.cmdSeq) return; await vaShow(text, d); } // Stop during think cancels the pending reply
+  catch (e) { if (seq !== VA.cmdSeq) return; $("#vReply").textContent = t("netErr"); await speak(t("netErr")); vaAfter(); }
 }
 async function vaShow(heard, d) {
+  if (VA.userStopped) { VA.userStopped = false; return; } // stopped while thinking — do not speak over the stop
   $("#vHeard").textContent = "“" + heard + "”";
   const p = await runAction(d.action, true); const reply = (d.reply || d.error || t("netErr")) + (p.say ? " " + p.say : "");
   $("#vReply").textContent = reply; $("#vActions").innerHTML = ""; renderButtons($("#vActions"), p.buttons);
   if (d.video_started) toast(t("started"));
   setVState("speak"); await speak(reply); vaAfter();
 }
-function vaAfter() { if (document.hidden) { setVState(vaIdleState()); return; } if (S.vf && SR) { VA.followUp = true; chime(); vaListen("listen"); } else if (VA.on) vaListen("wake"); else setVState("idle"); }
-function vaOnce() { if (!SR) { toast(t("vNoSR"), true); return; } speechSynthesis?.cancel(); chime(); $("#vReply").textContent = ""; $("#vHeard").textContent = ""; $("#vActions").innerHTML = ""; vaListen("listen"); }
-function vaStart() { if (!SR) { setVState("idle"); return; } VA.on = true; store.set("wake", true); $("#wakeToggle").checked = true; if (VA.state !== "listen" && VA.state !== "think" && VA.state !== "speak") vaListen("wake"); }
+function vaAfter() { if (VA.userStopped) { VA.userStopped = false; return; } if (document.hidden) { setVState(vaIdleState()); return; } if (S.vf && SR) { VA.followUp = true; chime(); vaListen("listen"); } else if (VA.on) vaListen("wake"); else setVState("idle"); }
+function vaOnce() {
+  if (!SR) { $("#vReply").textContent = t("vNoSR"); toastPlain(t("vNoSR")); const ti = $("#vTextInput"); if (ti) ti.focus(); return; } // v177: clear fallback + text input, never a silent tap
+  VA.userStopped = false; speechSynthesis?.cancel(); chime(); $("#vReply").textContent = ""; $("#vHeard").textContent = ""; $("#vActions").innerHTML = ""; vaListen("listen");
+}
+function vaStopTalk() { // v177: stop control — ends listening and speaking at once
+  VA.cmdSeq++; VA.userStopped = true; vaKill(); VA.followUp = false; VA.interim = "";
+  try { speechSynthesis?.cancel(); } catch {}
+  if (sampleAudio) { try { sampleAudio.pause(); } catch {} }
+  setVState(vaIdleState()); if (VA.on) vaListen("wake");
+}
+function vaStart() { if (!SR) { $("#vReply").textContent = t("vNoSR"); toastPlain(t("vNoSR")); setVState("idle"); return; } VA.errStreak = 0; VA.on = true; store.set("wake", true); $("#wakeToggle").checked = true; if (VA.state !== "listen" && VA.state !== "think" && VA.state !== "speak") vaListen("wake"); }
 function vaStop() { VA.on = false; store.set("wake", false); $("#wakeToggle").checked = false; vaKill(); setVState("idle"); }
 function vaPause() { vaKill(); }
 $("#wakeToggle").onchange = e => e.target.checked ? vaStart() : vaStop();
-$("#orbBtn").addEventListener("click", () => { if (!SR) return; if (VA.state === "listen") { vaKill(); setVState(vaIdleState()); if (VA.on) vaListen("wake"); } else vaOnce(); });
+$("#orbBtn").addEventListener("click", () => {
+  if (Date.now() - lastRecStopAt < 800) return; // the click after a hold-record release is not a new tap
+  if (VA.state === "listen" || VA.state === "speak" || VA.state === "think" || VA.state === "making") return vaStopTalk();
+  vaOnce(); // v177: no-SR tap now explains itself (was: silent return)
+});
+$("#vStopBtn") && ($("#vStopBtn").onclick = () => vaStopTalk());
+$("#vTextForm") && ($("#vTextForm").onsubmit = e => { e.preventDefault(); const ti = $("#vTextInput"); const text = (ti.value || "").trim(); if (!text) return; ti.value = ""; vaCommand(text); });
 holdable($("#orbBtn"), "voice", false);
 $("#avatarBtn").onclick = () => go("profile");
 document.addEventListener("visibilitychange", () => {

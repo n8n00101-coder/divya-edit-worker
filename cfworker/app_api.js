@@ -489,10 +489,11 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // so the reply can only ever say "started" when a job record + a
   // successful dispatch both exist.
   if (isBrowseOrder(text)) {
-    const r = await startBrowseJob(env, u.n, cleanText, browseStartUrl(text)).catch(() => ({ ok: false, error: "dispatch" }));
+    const r = await startBrowseJob(env, u.n, cleanText, browseStartUrl(text), { microStep: true, lang }).catch(() => ({ ok: false, error: "dispatch" }));
     let a2;
     if (r.ok) a2 = lang === "en" ? `🌐 Browsing started — I'm working on it in my browser${browseStartUrl(text) ? ` (${browseStartUrl(text)})` : ""}. You can watch it live here, take control, or stop it anytime. I'll report here when it's done.` : `🌐 Browse start chesa — naa browser lo pani chesthunna${browseStartUrl(text) ? ` (${browseStartUrl(text)})` : ""}. Ikkade live ga chudachu, eppudaina take control / stop cheyachu. Ayyaka ikkade cheptha.`;
     else if (r.error === "busy") a2 = lang === "en" ? `🌐 A browse is already running (${r.note || r.state || "working"}). Stop it first if you want a different one.` : `🌐 Oka browse already nadusthundhi (${r.note || r.state || "working"}). Vere dhi kavali ante mundhu dhaanini aapeyyi.`;
+    else if (r.error === "needs_allow") a2 = (r.ask && r.ask.prompt) || (lang === "en" ? "Allow needed to start browsing." : "Browse start cheyyadaniki Allow kavali.");
     else a2 = lang === "en" ? "🌐 The browse machine couldn't start just now. Try again in a bit." : "🌐 Browse machine ippudu start avvaledu. Konchem aagi malli try cheyyi.";
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared", browse_started: !!r.ok, browse_job: r.job || null };
@@ -1046,12 +1047,12 @@ async function runUpload(env, u, pend, lang) {
   const out = [];
   let allOk = true;
   if (pend.targets.includes("yt")) {
-    const r = await doPostYoutube(env, u.n, { job: pend.job, title: pend.copy.yt_title, description: pend.copy.yt_description, tags: pend.copy.yt_tags.join(","), privacy: pend.privacy, account: pend.ytAcct });
+    const r = await doPostYoutube(env, u.n, { job: pend.job, title: pend.copy.yt_title, description: pend.copy.yt_description, tags: pend.copy.yt_tags.join(","), privacy: pend.privacy, account: pend.ytAcct, _permMicro: true }); // P1: the owner confirm is the micro-step
     if (!r.ok) allOk = false;
     out.push(r.ok ? `YouTube ✓ ${r.url}` : `YouTube ✗ ${r.error || ""}`);
   }
   if (pend.targets.includes("ig")) {
-    const r = await doPostInstagram(env, u.n, { job: pend.job, caption: pend.copy.ig_caption + (pend.copy.ig_hashtags.length ? "\n" + pend.copy.ig_hashtags.join(" ") : "") });
+    const r = await doPostInstagram(env, u.n, { job: pend.job, caption: pend.copy.ig_caption + (pend.copy.ig_hashtags.length ? "\n" + pend.copy.ig_hashtags.join(" ") : ""), _permMicro: true }); // P1: same chat-confirm micro-step
     if (!r.ok && !r.pending) allOk = false;
     out.push(r.ok ? `Instagram ✓ ${r.url}` : r.pending ? `Instagram: processing (container ${r.container}) — konchem sepu tarvatha status check chestha.` : `Instagram ✗ ${r.error || ""}`);
   }
@@ -1142,9 +1143,10 @@ async function appApi(req, env, url, ctx) {
   if (p === "servers/provision" && req.method === "POST") return appJson(req, await serversProvision(env, u, body, lang));
   if (p === "logout" && req.method === "POST") { await env.KV.delete(`sess:${(req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim()}`); return appJson(req, { ok: true }); }
   if (p === "me") { const a = u.acct; try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, owner: u.owner, admin: await isAdminLinked(env, u), premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "" } : null }); }
+  if (p === "audit" && req.method === "GET") return appJson(req, { ok: true, entries: await permAuditList(env, u.n, url.searchParams.get("limit") || 50) }); // P1: the user's own permission/audit record, newest first
   if (p.startsWith("account/") && req.method === "POST") return acctPrivate(req, env, u, p, body);
   if (p === "plan") { const bal = await tokBalance(env, u.n); const kt = await keyTierFor(env, u.n); const prem = await isPremium(env, u.n); const pid = await tokPlanId(env, u.n); const voice = PLANS[pid].voice; /* v37: voice assistant included in every plan (was a planvoice KV flag / ₹49 add-on) */ return appJson(req, { ok: true, plan: pid, premium: prem, voice, voice_monthly: VOICE_MONTHLY, plans: PLANS, tok: bal, period: "week", unlimited: bal.unlimited, brain: kt.tier, video_backend: "shared", pro: "soon", pay: { provider: "razorpay", configured: (await payCfgFor(env, u.n)).configured, backup: { provider: "cashfree", configured: (await cfCfgFor(env, u.n)).configured } } }); }
-  if (p === "pay/keys" && req.method === "POST") { if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: "admin_only" }, 403); const prov = String(body.provider || ""); const id = String(body.id || "").replace(/\s+/g, ""), sec = String(body.secret || "").replace(/\s+/g, ""), wh = String(body.webhookSecret || "").replace(/\s+/g, ""); if (prov !== "razorpay" && prov !== "cashfree") return appJson(req, { ok: false, error: "bad_provider" }, 400); if (id.length < 8 || sec.length < 8) return appJson(req, { ok: false, error: "bad_keys" }, 400); /* v148 (re-applied audit fix, lost in v147 deploy): a Razorpay secret is exactly 24 chars — a 23-char paste once sealed silently and every order failed Authentication. Reject incomplete pairs visibly; never seal a broken pair. */ if (prov === "razorpay" && (!/^rzp_(live|test)_/.test(id) || sec.length !== 24)) return appJson(req, { ok: false, error: "bad_keys", detail: "razorpay_pair_incomplete" }, 400); if (prov === "cashfree" && /^rzp_/.test(id)) return appJson(req, { ok: false, error: "bad_keys", detail: "wrong_provider_id" }, 400); const keepWh = wh || ((await payKeysGet(env, prov)) || {}).wh || ""; await payKeysSet(env, prov, id, sec, keepWh); return appJson(req, { ok: true, provider: prov, configured: true }); } // v142: merchant (admin) keys only — Ajju's admin identities; normal users only pay, never enter keys. Sealed, never echoed.
+  if (p === "pay/keys" && req.method === "POST") { if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: "admin_only" }, 403); const prov = String(body.provider || ""); const id = String(body.id || "").replace(/\s+/g, ""), sec = String(body.secret || "").replace(/\s+/g, ""), wh = String(body.webhookSecret || "").replace(/\s+/g, ""); if (prov !== "razorpay" && prov !== "cashfree") return appJson(req, { ok: false, error: "bad_provider" }, 400); if (id.length < 8 || sec.length < 8) return appJson(req, { ok: false, error: "bad_keys" }, 400); /* v148 (re-applied audit fix, lost in v147 deploy): a Razorpay secret is exactly 24 chars — a 23-char paste once sealed silently and every order failed Authentication. Reject incomplete pairs visibly; never seal a broken pair. */ if (prov === "razorpay" && (!/^rzp_(live|test)_/.test(id) || sec.length !== 24)) return appJson(req, { ok: false, error: "bad_keys", detail: "razorpay_pair_incomplete" }, 400); if (prov === "cashfree" && /^rzp_/.test(id)) return appJson(req, { ok: false, error: "bad_keys", detail: "wrong_provider_id" }, 400); const keepWh = wh || ((await payKeysGet(env, prov)) || {}).wh || ""; const pg = await permCheck(env, u.n, "payment", { microStep: true, lang, target: prov + " merchant keys", action: "save " + prov + " merchant payment keys" }); if (!pg.allowed) { await permAudit(env, u.n, { cls: "payment", target: prov + " merchant keys", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: pg.ask.prompt }, 403); } await payKeysSet(env, prov, id, sec, keepWh); await permAudit(env, u.n, { cls: "payment", target: prov + " merchant keys", basis: pg.basis, result: "done" }); return appJson(req, { ok: true, provider: prov, configured: true }); } // v142: merchant (admin) keys only — Ajju's admin identities; normal users only pay, never enter keys. Sealed, never echoed.
   if (p.startsWith("admin/")) { if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: "admin_only" }, 403); if (p === "admin/overview" && req.method === "GET") return appJson(req, await adminOverview(env, u)); if (p === "admin/selfprops" && req.method === "GET") { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); return appJson(req, { ok: true, issues: issues.slice(-50), proposals: props.slice(-50) }); } if (p === "admin/selfprop/decide" && req.method === "POST") { const id = String(body.id || ""); const approve = !!body.approve; const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); const prop = props.find(x => x.id === id); if (!prop) return appJson(req, { ok: false, error: "not_found" }, 404); prop.status = approve ? "approved" : "rejected"; prop.decidedAt = Date.now(); prop.decidedBy = u.n; await env.KV.put("selfprops:all", JSON.stringify(props)); if (approve) { const fixes = JSON.parse((await env.KV.get("selffix:queue")) || "[]"); fixes.push({ id: prop.id, summary: prop.summary, at: Date.now(), status: "queued" }); await env.KV.put("selffix:queue", JSON.stringify(fixes.slice(-100))); const rules = JSON.parse((await env.KV.get(`ulearn:${u.n}`)) || "[]"); const rule = `Admin-approved improvement: ${prop.summary.slice(0, 200)}`; if (!rules.includes(rule)) { rules.push(rule); await env.KV.put(`ulearn:${u.n}`, JSON.stringify(rules.slice(-40))); } if (prop.issue) { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const iss = issues.find(x => x.id === prop.issue); if (iss) { iss.status = "fix-approved"; await env.KV.put("uissues:all", JSON.stringify(issues)); } } } return appJson(req, { ok: true, id, status: prop.status }); } if (p === "admin/users" && req.method === "GET") return appJson(req, { ok: true, users: await adminUsers(env) }); if (p === "admin/orders" && req.method === "GET") return appJson(req, { ok: true, orders: await adminOrders(env) }); if (p === "admin/jobs" && req.method === "GET") return appJson(req, { ok: true, jobs: await adminJobs(env) }); if (p === "admin/tokens/credit" && req.method === "POST") { const target = String(body.user || "").trim(); const amt = Math.floor(+body.amount || 0); if (!target || amt <= 0 || amt > 100000000) return appJson(req, { ok: false, error: "bad_credit" }, 400); await tokCreditPermanent(env, target, amt); await env.KV.put(`adminlog:${Date.now()}`, JSON.stringify({ action: "tokens_credit", by: u.n, target, amount: amt, at: Date.now() }), { expirationTtl: 86400 * 180 }); return appJson(req, { ok: true, user: target, credited: amt, balance: await tokBalance(env, target) }); } return appJson(req, { ok: false, error: "not_found" }, 404); }
   if (p === "pay/order" && req.method === "POST") return appJson(req, await payCreateOrder(env, u.n, String(body.item || body.pack || body.plan || ""))); // v131: Razorpay order (config-gated)
   if (p === "pay/status" && req.method === "GET") return appJson(req, await payOrderStatus(env, u.n, String(url.searchParams.get("order") || ""))); // v131: real payment record + self-heal re-check
@@ -1595,6 +1597,117 @@ async function postBytes(env, job, videoUrl) {
   if (videoUrl) { const r = await fetch(String(videoUrl)).catch(() => null); if (r && r.ok) return r.arrayBuffer(); }
   return null;
 }
+// ===== P1 permission broker + audit (OpenMausBot pattern, v177) =====
+// One central check for every risky action class. The broker REUSES
+// the existing one-Allow consent records — it never adds a second ask
+// where a consent already covers the action (no-irritation rule):
+//   standing  = setupalways grant / setupconsent scope / a live setup
+//               chain (every chain-creation path is an Allow edge, and
+//               one Allow covers the whole run) / permgrant record.
+//   one-time  = a fresh consent flag on this very request
+//               (body.consent / body.confirm).
+//   micro-step= the user just did the explicit step themselves
+//               (typed the order, tapped the button, submitted the
+//               form) — callers pass microStep:true for that edge.
+// A user Stop (setupstop) outranks every standing basis for setup
+// classes. Denial returns ONE Allow ask naming the exact action.
+// Every wired action appends ONE audit entry to JulieState (through
+// the env.KV facade): {time, cls, target, basis, result}. Entries are
+// per-entry keys (audit:<user>:<time>-<rand>) — append-only, never
+// overwritten. Targets are redacted at write time: no keys,
+// passwords, OTPs or full phone numbers/emails ever land in an entry.
+const PERM_CLASSES = {
+  browser: { action: "work in the browser" },
+  agent: { action: "run an agent job" },
+  message_send: { action: "send a message" },
+  upload_post: { action: "post a video" },
+  key_setup: { action: "create accounts + API keys" },
+  server_setup: { action: "set up a server" },
+  payment: { action: "change payment settings" },
+};
+let _permSeq = 0; // same-millisecond audits keep insertion order in their keys
+function permRedactTarget(s) {
+  let t = String(s || "").replace(/\s+/g, " ").trim().slice(0, 200);
+  t = t.replace(/https?:\/\/[^\s"']+/gi, m => { try { const u = new URL(m); return u.origin + u.pathname.slice(0, 40); } catch { return "[link]"; } });
+  t = t.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, m => "***@" + m.split("@")[1]);
+  t = t.replace(/\b(rzp_(live|test)_[A-Za-z0-9]+|sk-or-v1-[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]+|gsk_[A-Za-z0-9]+|AIza[A-Za-z0-9_-]+|hf_[A-Za-z0-9]+|Bearer\s+\S+)/g, "***");
+  t = t.replace(/\b[A-Za-z0-9_-]{24,}\b/g, "***");
+  t = t.replace(/\+?\d[\d\s-]{6,}\d/g, m => { const d = m.replace(/\D/g, ""); return d.length >= 7 ? "***" + d.slice(-2) : m; });
+  t = t.replace(/\b\d{4,8}\b/g, "***");
+  return t.slice(0, 120);
+}
+function permScopeCovers(cls, scope) {
+  const toks = String(scope || "").split("+");
+  if (cls === "key_setup") return toks.includes("keys") || toks.includes("accounts");
+  if (cls === "server_setup") return toks.includes("server");
+  return false;
+}
+async function permStanding(env, user, cls) {
+  try {
+    const setupCls = cls === "key_setup" || cls === "server_setup";
+    const keys = [`permgrant:${user}`];
+    if (setupCls) keys.push(`setupstop:${user}`, `setupconsent:${user}`, `setupchain:${user}`, `setupalways:${user}`);
+    // One batched read where the store supports it: the broker sits on
+    // the setup-advance path, so its check must stay a single hop.
+    let vals = {};
+    if (typeof env.KV.mget === "function") vals = await env.KV.mget(keys);
+    else for (const k of keys) vals[k] = await env.KV.get(k);
+    if (setupCls && vals[`setupstop:${user}`]) return false;
+    const grant = parseRec(vals[`permgrant:${user}`]);
+    if (grant && Array.isArray(grant.classes) && grant.classes.includes(cls)) return true;
+    if (setupCls) {
+      const consent = parseRec(vals[`setupconsent:${user}`]);
+      if (consent && permScopeCovers(cls, consent.scope)) return true;
+      if (parseRec(vals[`setupchain:${user}`])) return true;
+      if (vals[`setupalways:${user}`]) return true;
+      if (typeof waAlwaysGrant === "function") { const g = await waAlwaysGrant(env, user).catch(() => null); if (g) return true; }
+    }
+  } catch {}
+  return false;
+}
+function permAskLine(action, target, lang) {
+  const tgt = target ? ` (${target})` : "";
+  return lang === "en"
+    ? `Allow needed: ${action}${tgt}. Say "allow" or tap Allow — one Allow covers this, I won't ask again for the same work.`
+    : `Allow kavali: ${action}${tgt}. 'allow' ani cheppu leda Allow nokku — okka Allow tho chestha, ade pani ki malli adaganu.`;
+}
+async function permCheck(env, user, cls, opts = {}) {
+  const meta = PERM_CLASSES[cls];
+  const target = permRedactTarget(opts.target || "");
+  const action = String(opts.action || (meta ? meta.action : cls)).slice(0, 160);
+  if (!meta) return { allowed: false, basis: "none", needsAllow: true, reason: "unknown_class", ask: { cls, action, target, prompt: permAskLine(action, target, opts.lang) } };
+  if (opts.microStep) return { allowed: true, basis: "micro-step", needsAllow: false, ask: null };
+  if (opts.oneTime) return { allowed: true, basis: "one-time", needsAllow: false, ask: null };
+  if (await permStanding(env, user, cls)) return { allowed: true, basis: "standing", needsAllow: false, ask: null };
+  return { allowed: false, basis: "none", needsAllow: true, reason: "needs_allow", ask: { cls, action, target, prompt: permAskLine(action, target, opts.lang) } };
+}
+async function permAudit(env, user, entry) {
+  try {
+    const e = { time: Date.now(), cls: String(entry.cls || ""), target: permRedactTarget(entry.target || ""), basis: ["standing", "one-time", "micro-step", "none"].includes(entry.basis) ? entry.basis : "none", result: String(entry.result || "").slice(0, 24) };
+    let suffix = String(++_permSeq).padStart(4, "0");
+    try { suffix += [...crypto.getRandomValues(new Uint8Array(2))].map(b => b.toString(16).padStart(2, "0")).join(""); } catch { suffix += Math.random().toString(16).slice(2, 6); }
+    await env.KV.put(`audit:${user}:${String(e.time).padStart(13, "0")}-${suffix}`, JSON.stringify(e));
+    return e;
+  } catch { return null; }
+}
+async function permAuditList(env, user, limit = 50) {
+  const lim = Math.max(1, Math.min(100, Math.floor(+limit) || 50));
+  try {
+    const r = await env.KV.list({ prefix: `audit:${user}:`, limit: 1000 });
+    const keys = (r.keys || []).map(k => k.name).sort();
+    const out = [];
+    for (const k of keys.slice(-lim).reverse()) { const e = parseRec(await env.KV.get(k)); if (e) out.push(e); }
+    return out;
+  } catch { return []; }
+}
+async function permRecordGrant(env, user, classes) {
+  const cur = parseRec(await env.KV.get(`permgrant:${user}`)) || { classes: [] };
+  const set = new Set([...(cur.classes || []), ...(classes || []).filter(c => PERM_CLASSES[c])]);
+  await env.KV.put(`permgrant:${user}`, JSON.stringify({ at: Date.now(), classes: [...set] }), { expirationTtl: 86400 * 30 });
+  return [...set];
+}
+// ===== P1 permission broker — end =====
+
 // v135 post options: Julie sets platform special options herself.
 // Pure normalizers (test-extracted). Unsupported options are NAMED,
 // never silently dropped: {option, reason, path}.
@@ -1645,6 +1758,15 @@ function igPostOpts(o = {}) {
   return { body, commentsOff, translation, applied, unsupported };
 }
 async function doPostYoutube(env, n, o, en = false) {
+  // P1 broker: posting needs a basis — the app endpoint's confirm tap
+  // or the chat flow's "cheyu" (both ride o as confirm/_permMicro).
+  const pg = await permCheck(env, n, "upload_post", { microStep: !!(o && (o.confirm === true || o._permMicro === true)), oneTime: !!(o && o._permOneTime === true), lang: en ? "en" : "te", target: "YouTube: " + String((o && o.title) || "video"), action: en ? "post this video to your YouTube channel" : "ee video ni nee YouTube channel lo post cheyyadam" });
+  if (!pg.allowed) { await permAudit(env, n, { cls: "upload_post", target: "YouTube: " + String((o && o.title) || "video"), basis: pg.basis, result: "denied" }); return { ok: false, kind: "needs_allow", needsAllow: true, code: 400, error: pg.ask.prompt }; }
+  const r = await doPostYoutubeInner(env, n, o, en);
+  await permAudit(env, n, { cls: "upload_post", target: "YouTube: " + String((o && o.title) || "video"), basis: pg.basis, result: r && r.ok ? (r.pending ? "started" : "done") : "failed" });
+  return r;
+}
+async function doPostYoutubeInner(env, n, o, en = false) {
   // o: {job, video_url, title, description, tags, privacy, publishAt, account}
   // v97: o.account (id | email | channel substring) picks WHICH connected
   // Google account's channel receives the upload; omitted = default.
@@ -1693,6 +1815,14 @@ async function doPostYoutube(env, n, o, en = false) {
   return res;
 }
 async function doPostInstagram(env, n, o, en = false) {
+  // P1 broker: same basis rule as YouTube (confirm tap / chat "cheyu").
+  const pg = await permCheck(env, n, "upload_post", { microStep: !!(o && (o.confirm === true || o._permMicro === true)), oneTime: !!(o && o._permOneTime === true), lang: en ? "en" : "te", target: "Instagram reel", action: en ? "post this reel to your Instagram account" : "ee reel ni nee Instagram lo post cheyyadam" });
+  if (!pg.allowed) { await permAudit(env, n, { cls: "upload_post", target: "Instagram reel", basis: pg.basis, result: "denied" }); return { ok: false, kind: "needs_allow", needsAllow: true, code: 400, error: pg.ask.prompt }; }
+  const r = await doPostInstagramInner(env, n, o, en);
+  await permAudit(env, n, { cls: "upload_post", target: "Instagram reel", basis: pg.basis, result: r && r.ok ? (r.pending ? "started" : "done") : "failed" });
+  return r;
+}
+async function doPostInstagramInner(env, n, o, en = false) {
   // o: {job, video_url, caption}
   const ig = await igAccount(env, n);
   if (!ig) return { ok: false, code: 400, error: en ? "Instagram is not connected (needs a linked Facebook Page)." : "Instagram connect avvaledu (Facebook Page link kavali)." };
@@ -2507,7 +2637,9 @@ async function repoSiteFiles(url) {
   throw new Error("repo files thisukolekapoyanu — repo public dha, link correct dha choodu");
 }
 // Shared by the endpoint and chat: returns {ok:true, site} or throws.
-async function runSiteDeploy(env, n, name, fileSet) {
+async function runSiteDeploy(env, n, name, fileSet, opts = {}) {
+  const pg = await permCheck(env, n, "server_setup", { microStep: !!opts.microStep, oneTime: !!opts.oneTime, target: "site: " + name, action: "deploy site " + name + " to your Cloudflare account" });
+  if (!pg.allowed) { await permAudit(env, n, { cls: "server_setup", target: "site: " + name, basis: pg.basis, result: "denied" }); const e = new Error(pg.ask.prompt); e.needsAllow = true; throw e; }
   const key = await openKey(env, n, "cloudflare");
   if (!key) { const e = new Error("cloudflare-key-missing"); e.missing = "cloudflare"; throw e; }
   const rec = await deployRec(env, n);
@@ -2518,6 +2650,7 @@ async function runSiteDeploy(env, n, name, fileSet) {
   if (ix >= 0) { site.bindings = rec.sites[ix].bindings || {}; rec.sites[ix] = site; } else rec.sites.push(site);
   rec.sites = rec.sites.slice(-25);
   await saveDeployRec(env, n, rec);
+  await permAudit(env, n, { cls: "server_setup", target: site.url || ("site: " + name), basis: pg.basis, result: "done" });
   return site;
 }
 function deployMissingLine(lang) {
@@ -2548,7 +2681,7 @@ async function appDeploy(req, env, u, p, body, lang) {
         if (!bytes) return appJson(req, { ok: false, error: en ? "Zip not found — send the zip data or a staged file id." : "Zip dorakaledu — zip data leda file id ivvu." }, 400);
         entries = await unzipFiles(bytes);
       } else return appJson(req, { ok: false, error: en ? "Source must be a zip or a repo link." : "Source zip leda repo link ayi undali." }, 400);
-      const site = await runSiteDeploy(env, u.n, name, siteFileSet(entries));
+      const site = await runSiteDeploy(env, u.n, name, siteFileSet(entries), { microStep: true });
       return appJson(req, { ok: true, url: site.url, deploymentUrl: site.deploymentUrl, status: site.status, deploymentId: site.deploymentId, files: site.files });
     } catch (e) {
       if (e && e.missing) return appJson(req, { ok: false, missing: e.missing, error: deployMissingLine(lang) }, 400);
@@ -2570,6 +2703,7 @@ async function appDeploy(req, env, u, p, body, lang) {
         db = { name, id: String(c.result.uuid), state: "created", at: Date.now() };
         rec.databases.push(db); rec.databases = rec.databases.slice(-25);
         await saveDeployRec(env, u.n, rec);
+        await permAudit(env, u.n, { cls: "server_setup", target: "database " + name, basis: "micro-step", result: "done" });
       }
       const lst = await cfCall(key, "GET", `/accounts/${acct}/d1/database?name=${encodeURIComponent(name)}`);
       const listed = !!(lst.ok && Array.isArray(lst.result) && lst.result.some(d => d.name === name));
@@ -2604,6 +2738,7 @@ async function appDeploy(req, env, u, p, body, lang) {
     site.bindings = site.bindings || {};
     site.bindings[db.name] = { binding, databaseId: db.id, state, at: Date.now() };
     await saveDeployRec(env, u.n, rec);
+    await permAudit(env, u.n, { cls: "server_setup", target: siteName + " binding " + binding, basis: "micro-step", result: "done" });
     return appJson(req, { ok: true, state, binding, database_name: db.name, database_id: db.id, note });
   }
   return appJson(req, { ok: false, error: "not found" }, 404);
@@ -2628,7 +2763,7 @@ async function deployChatReply(env, u, text, lang) {
     try {
       const { entries, repoName } = await repoSiteFiles(urlM[0]);
       const name = sanitizeProjectName(repoName) || "my-site";
-      const site = await runSiteDeploy(env, u.n, name, siteFileSet(entries));
+      const site = await runSiteDeploy(env, u.n, name, siteFileSet(entries), { microStep: true });
       return en
         ? `Deployed ✓ — your site is ${site.status === "live" ? "live" : "deployed"}: ${site.url} (${site.files} files, on your own Cloudflare account). Say "connect a database" when you want data in it.`
         : `Deploy ayyindhi ✓ — nee site ${site.status === "live" ? "live" : "deploy"} ayyindhi: ${site.url} (${site.files} files, nee own Cloudflare account lone). Data kavali ante "database connect cheyu" ani cheppu.`;
@@ -4361,17 +4496,21 @@ async function appKeys(req, env, u, p, body, lang) {
     if (!r || !r.ok || !j.key) return appJson(req, { ok: false, error: en ? "OpenRouter didn't give a key. Try connecting again." : "OpenRouter key ivvaledu. Malli connect cheyyi." }, 400);
     const res = await KEYPROV.openrouter.test(j.key);
     await env.KV.put("dbg:orx", JSON.stringify({ at: new Date().toISOString(), fields: Object.keys(j), prefix: String(j.key).slice(0, 9), len: String(j.key).length, test: res.status, msg: res.msg || "" }), { expirationTtl: 86400 * 2 });
+    const pg = await permCheck(env, u.n, "key_setup", { microStep: true, lang, target: "OpenRouter key", action: "save your OpenRouter API key" }); if (!pg.allowed) { await permAudit(env, u.n, { cls: "key_setup", target: "OpenRouter key", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: pg.ask.prompt }, 403); }
     await storeKey(env, u.n, "openrouter", j.key, res.ok ? { ...res, source: "manual" } : { who: "OpenRouter", source: "manual" });
+    await permAudit(env, u.n, { cls: "key_setup", target: "OpenRouter key", basis: pg.basis, result: "done" });
     return appJson(req, { ok: true, provider: "openrouter", who: res.who || "OpenRouter" });
   }
   if (!KEYPROV[prov]) return appJson(req, { ok: false, error: "unknown provider" }, 400);
   if (p === "keys/save") {
-    if (body.consent !== true) return appJson(req, { ok: false, error: en ? "Please allow first." : "Mundu permission ivvu." }, 400);
+    const pg = await permCheck(env, u.n, "key_setup", { oneTime: body.consent === true, lang, target: prov + " key", action: "save your " + prov + " API key" });
+    if (!pg.allowed) { await permAudit(env, u.n, { cls: "key_setup", target: prov + " key", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: en ? "Please allow first." : "Mundu permission ivvu." }, 400); }
     const key = String(body.key || "").trim();
     if (key.length < 16 || key.length > 400 || /\s/.test(key)) return appJson(req, { ok: false, error: en ? "That doesn't look like a key." : "Idi key laaga ledu." }, 400);
     const res = await KEYPROV[prov].test(key).catch(() => ({ ok: false, status: 0 }));
     if (!res.ok) return appJson(req, { ok: false, error: en ? `Key test failed (${res.status || "network"}). Check and paste again.` : `Key test fail ayyindi (${res.status || "network"}). Check chesi malli paste cheyyi.` }, 400);
     await storeKey(env, u.n, prov, key, { ...res, source: "manual" });
+    await permAudit(env, u.n, { cls: "key_setup", target: prov + " key", basis: pg.basis, result: "done" });
     return appJson(req, { ok: true, provider: prov, who: res.who });
   }
   if (p === "keys/test") {
@@ -4581,7 +4720,10 @@ async function appAssist(env, u, body, lang) {
       // Julie sends from her OWN connected WhatsApp number via the
       // Cloud API; the user does nothing. The wa.me prefill survives
       // ONLY as a labeled fallback when the send itself fails.
+      const pg = await permCheck(env, u.n, "message_send", { microStep: true, lang, target: num, action: en ? "send a WhatsApp message to +" + num : "+" + num + " ki WhatsApp message pampadam" });
+      if (!pg.allowed) { await permAudit(env, u.n, { cls: "message_send", target: num, basis: pg.basis, result: "denied" }); return done(pg.ask.prompt, { type: "whatsapp", sent: false, name, number: num, text: msg }); }
       const sent = await waSendText(env, num, msg);
+      await permAudit(env, u.n, { cls: "message_send", target: num, basis: pg.basis, result: sent.ok ? "done" : "failed" });
       if (sent.ok) return done(en ? `WhatsApp message sent ✓ — from Julie's number to ${name || "+" + num}: "${msg}"` : `WhatsApp message pampina ✓ — Julie number nunchi ${name || "+" + num} ki: "${msg}"`, { type: "whatsapp", sent: true, id: sent.id || "", name, number: num, text: msg });
       const reason = sent.error || "WhatsApp connect avvaledu";
       if (wa) return done(en ? `I couldn't send it from Julie's number — ${reason}. Fallback: tap the link and send it yourself (the message is filled in):\n${waUrl}` : `Julie number nunchi pampaledhu — ${reason}. Fallback: ee link nokki nuvve send cheyyi (message ready ga untundhi):\n${waUrl}`, { type: "whatsapp", sent: false, fallback: true, name, number: num, text: msg });
@@ -5016,7 +5158,7 @@ async function appAgentCreate(req, env, u, lang, body) {
   if (prev && ["queued", "running"].includes(prev.state)) return appJson(req, { ok: false, busy: true, job: prev.job, error: en ? "An agent job is already running. The next one can start after it finishes." : "Okka agent job already nadusthundhi. Adi ayyaka next di start avuthundi." }, 409);
   const cost = TOK.COST.agent;
   const tk = await tokSpend(env, u.n, cost); if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
-  const r = await startAgentJob(env, u.n, task, { evidence, instructions: String(body.instructions || "").slice(0, 4000), files }).catch(() => ({ ok: false, error: "dispatch" }));
+  const r = await startAgentJob(env, u.n, task, { evidence, instructions: String(body.instructions || "").slice(0, 4000), files, permMicro: true, lang }).catch(() => ({ ok: false, error: "dispatch" }));
   if (!r.ok) {
     await tokRefund(env, u.n, tk, cost);
     if (r.error === "busy") return appJson(req, { ok: false, busy: true, job: r.job, error: en ? "An agent job is already running." : "Okka agent job already nadusthundhi." }, 409);
@@ -5392,8 +5534,13 @@ async function browseDispatch(env, job) {
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/browse.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job } }) }).catch(() => null);
   return !!r && r.status === 204;
 }
-async function startBrowseJob(env, n, task, startUrl) {
+async function startBrowseJob(env, n, task, startUrl, opts = {}) {
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: "machine" };
+  // P1 broker: a browse start needs a basis — both live callers are
+  // explicit user orders (chat browse order / app browse tap) and pass
+  // microStep; any other caller without a basis is refused here.
+  const pg = await permCheck(env, n, "browser", { microStep: !!opts.microStep, oneTime: !!opts.oneTime, lang: opts.lang, target: startUrl || task, action: opts.lang === "en" ? "open the browser and work on this task" : "browser open chesi ee pani cheyyadam" });
+  if (!pg.allowed) { await permAudit(env, n, { cls: "browser", target: startUrl || task, basis: pg.basis, result: "denied" }); return { ok: false, error: "needs_allow", needsAllow: true, ask: pg.ask }; }
   const prev = await browseJobFor(env, n);
   if (prev && ["queued", "running", "paused"].includes(prev.state)) return { ok: false, error: "busy", job: prev.job, state: prev.state, note: prev.note || "" };
   const job = setupJobId();
@@ -5403,8 +5550,10 @@ async function startBrowseJob(env, n, task, startUrl) {
   if (!ok) {
     rec.state = "failed"; rec.note = "Browse machine start avvaledu (dispatch fail)."; rec.upd = Date.now();
     await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
+    await permAudit(env, n, { cls: "browser", target: startUrl || task, basis: pg.basis, result: "failed" });
     return { ok: false, error: "dispatch", job };
   }
+  await permAudit(env, n, { cls: "browser", target: startUrl || task, basis: pg.basis, result: "started" });
   await env.KV.put(`browsecur:${n}`, JSON.stringify({ job, at: Date.now() }), { expirationTtl: 86400 * 2 });
   return { ok: true, job };
 }
@@ -5483,6 +5632,10 @@ function agentFilesClean(files) {
 }
 async function startAgentJob(env, n, task, opts = {}) {
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: "machine" };
+  // P1 broker: agent jobs write files / run compute — same basis rule
+  // as browse (explicit user order = micro-step).
+  const pg = await permCheck(env, n, "agent", { microStep: !!opts.permMicro, oneTime: !!opts.oneTime, lang: opts.lang, target: task, action: opts.lang === "en" ? "run an agent job on this task" : "ee pani meedha agent job run cheyyadam" });
+  if (!pg.allowed) { await permAudit(env, n, { cls: "agent", target: task, basis: pg.basis, result: "denied" }); return { ok: false, error: "needs_allow", needsAllow: true, ask: pg.ask }; }
   const prev = await agentJobFor(env, n);
   if (prev && ["queued", "running"].includes(prev.state)) return { ok: false, error: "busy", job: prev.job, state: prev.state, note: prev.note || "" };
   const job = setupJobId();
@@ -5496,8 +5649,10 @@ async function startAgentJob(env, n, task, opts = {}) {
   if (!ok) {
     rec.state = "failed"; rec.note = "Agent machine start avvaledu (dispatch fail)."; rec.upd = Date.now();
     await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
+    await permAudit(env, n, { cls: "agent", target: task, basis: pg.basis, result: "failed" });
     return { ok: false, error: "dispatch", job };
   }
+  await permAudit(env, n, { cls: "agent", target: task, basis: pg.basis, result: "started" });
   return { ok: true, job };
 }
 // The agent job's public status — built from the job RECORD alone
@@ -5566,7 +5721,7 @@ async function chatStartAgentJob(env, n, task, lang) {
   const cost = TOK.COST.agent;
   const tk = await tokSpend(env, n, cost);
   if (!tk.ok) return { ok: false, error: "quota", msg: tokMsg(lang, tk) };
-  const r = await startAgentJob(env, n, String(task || "").slice(0, 600), {}).catch(() => ({ ok: false, error: "dispatch" }));
+  const r = await startAgentJob(env, n, String(task || "").slice(0, 600), { permMicro: true, lang }).catch(() => ({ ok: false, error: "dispatch" }));
   if (!r.ok) {
     await tokRefund(env, n, tk, cost);
     if (r.error === "busy") return { ok: false, error: "busy", job: r.job };
@@ -6628,6 +6783,7 @@ async function serversRegister(env, n, body) {
     if (servers.length >= 3) return { ok: false, error: "pool full — 4 servers (1 main + 3 backup) already unnayi" };
     servers.push({ id: "backup" + (servers.length + 2), name: "Backup server " + (servers.length + 2), base, accountId: String((body && body.account_id) || "").slice(0, 80), at: Date.now() });
     await env.KV.put(`servers:${n}`, JSON.stringify({ servers }));
+    await permAudit(env, n, { cls: "server_setup", target: base, basis: "micro-step", result: "done" });
   }
   return { ok: true, servers };
 }
@@ -6637,7 +6793,8 @@ async function serversProvision(env, u, body, lang) {
   // scope includes "server" is honored here — no second Allow popup.
   const standing = parseRec(await env.KV.get(`setupconsent:${u.n}`));
   const standingOk = !!(standing && /server/.test(String(standing.scope || "")));
-  if ((!body || body.consent !== true) && !standingOk) return { ok: false, error: en ? "Your one Allow is needed first." : "Mundu nee okka Allow kavali." };
+  const pg = await permCheck(env, u.n, "server_setup", { oneTime: !!(body && body.consent === true), lang: en ? "en" : "te", target: "backup server", action: en ? "provision a backup server on your Cloudflare account" : "nee Cloudflare account lo backup server provision cheyyadam" });
+  if (!pg.allowed) { await permAudit(env, u.n, { cls: "server_setup", target: "backup server", basis: pg.basis, result: "denied" }); return { ok: false, needsAllow: true, error: en ? "Your one Allow is needed first." : "Mundu nee okka Allow kavali." }; }
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
   const cur = await serversList(env, u.n);
   if (cur.servers.length >= 3) return { ok: false, error: en ? "Pool full — 4 servers already." : "Pool full — 4 servers already unnayi." };
@@ -6661,6 +6818,7 @@ async function serversProvision(env, u, body, lang) {
   const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email, pass: storedPassS || setupPass(), at: Date.now(), browser: "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && (u.acct.phone || u.acct.pphone)) || "", startId: null, serverOnly: true, noAccountCreate: true, seed };
   await env.KV.put(`setupchain:${u.n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
   const next = await setupStartNext(env, u.n);
+  await permAudit(env, u.n, { cls: "server_setup", target: "backup server", basis: pg.basis, result: next.ok ? "started" : "failed" });
   if (!next.ok) return next;
   return { ok: true, job: next.job, provider: next.provider };
 }
@@ -6671,8 +6829,8 @@ async function appSetupUser(req, env, u, p, body, lang) {
     // uses startBrowseJob directly; this endpoint serves the app UI).
     const task = String(body.task || "").trim().slice(0, 600);
     if (!task) return { ok: false, error: en ? "Tell me what to do in the browser." : "Browser lo em cheyyalo cheppu." };
-    const r = await startBrowseJob(env, u.n, task, String(body.url || "").slice(0, 500)).catch(() => ({ ok: false, error: "dispatch" }));
-    if (!r.ok) return { ok: false, error: r.error === "busy" ? (en ? "A browse is already running." : "Oka browse already nadusthundhi.") : (en ? "The browse machine couldn't start." : "Browse machine start avvaledu."), busy: r.error === "busy" };
+    const r = await startBrowseJob(env, u.n, task, String(body.url || "").slice(0, 500), { microStep: true, lang }).catch(() => ({ ok: false, error: "dispatch" }));
+    if (!r.ok) return { ok: false, needsAllow: r.error === "needs_allow", error: r.error === "needs_allow" ? ((r.ask && r.ask.prompt) || (en ? "Allow needed to start browsing." : "Browse start cheyyadaniki Allow kavali.")) : r.error === "busy" ? (en ? "A browse is already running." : "Oka browse already nadusthundhi.") : (en ? "The browse machine couldn't start." : "Browse machine start avvaledu."), busy: r.error === "busy" };
     return { ok: true, job: r.job };
   }
   if (p === "setup/keys") { const kl = await setupKeyList(env, u.n); return { ok: true, count: kl.count, keys: kl.keys }; }
@@ -6834,6 +6992,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
       if (prov === "chain") await env.KV.put(`upass:${u.n}`, JSON.stringify({ ct: await sealKey(env, u.n, "setup", pw) }), { expirationTtl: 86400 * 365 });
       else await sealSavedLogin(env, u.n, prov, em, pw);
     } catch { return { ok: false, error: en ? "Couldn't save it — try once more." : "Save avvaledu — malli try cheyyi." }; }
+    await permAudit(env, u.n, { cls: "key_setup", target: prov + " password card", basis: "micro-step", result: "done" });
     return { ok: true, provider: prov, saved: true };
   }
   if (p === "setup/passcard/delete" && req.method === "POST") {
@@ -7126,6 +7285,16 @@ async function setupStartNext(env, n) {
   await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
   chain.current = job;
   await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+  // P1 broker: dispatching the next provider (browser signup / key
+  // creation / server leg) needs a basis. A live chain is the Allow
+  // edge's artifact (setup/start tap, WA grant, provision consent —
+  // one Allow covers the whole run), so standing passes; a user Stop
+  // outranks it. The gate sits after the job/chain record writes and
+  // before any dispatch: denial removes the just-created job record
+  // and clears current, leaving the chain ready for a fresh Allow.
+  const permCls = chain.serverOnly ? "server_setup" : "key_setup";
+  const pg = await permCheck(env, n, permCls, { target: setupProvName(nextId), action: "create a " + setupProvName(nextId) + " account + API key" });
+  if (!pg.allowed) { await env.KV.delete(`setupjob:${job}`); chain.current = null; await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); await permAudit(env, n, { cls: permCls, target: setupProvName(nextId), basis: pg.basis, result: "denied" }); return { ok: false, needsAllow: true, error: pg.ask.prompt }; }
   // v40: Gemini is provisioned SERVER-SIDE here — the runner's flow_google
   // is a dead end (no Google session in the headless runner), so NO GitHub
   // dispatch for gemini. On success the key is sealed in the KV slot and
@@ -7160,6 +7329,7 @@ async function setupStartNext(env, n) {
     }
     await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
     await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+    await permAudit(env, n, { cls: permCls, target: setupProvName(nextId), basis: pg.basis, result: rec.state === "done" ? "done" : "failed" });
     return setupStartNext(env, n); // advance to the next provider
   }
   const ok = await setupDispatch(env, job, nextId, rec.browser);
@@ -7177,8 +7347,10 @@ async function setupStartNext(env, n) {
     chain.failReason[nextId] = "dispatch failed";
     chain.current = null;
     await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+    await permAudit(env, n, { cls: permCls, target: setupProvName(nextId), basis: pg.basis, result: "failed" });
     return setupStartNext(env, n);
   }
+  await permAudit(env, n, { cls: permCls, target: setupProvName(nextId), basis: pg.basis, result: "started" });
   return { ok: true, job, provider: nextId };
 }
 async function appVoiceRunner(req, env, p, url, body) {
