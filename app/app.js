@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v173";
+const APP_V = "julie-v174";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -1729,7 +1729,46 @@ const SK_GLYPH = {
   "&": [5.8, [[[4.5, 9.8], [2, 6.4], [1.1, 4.6], [1.6, 2.2], [3.1, 1], [4.2, 2], [3.4, 4.2], [1.3, 7], [.7, 8.8], [2, 9.9], [3.8, 8.6], [5.1, 6.4]]]],
 };
 function skGlyphAdv(ch) { const g = SK_GLYPH[ch]; return g ? g[0] : 6.2; }
-function skTextUnits(t) { return [...String(t || "").toUpperCase()].reduce((a, ch) => a + skGlyphAdv(ch), 0) / 10; }
+/* v174 (Ajju 2026-12-05): letters must never touch. Measured
+   on his Verbal to Visual references, the ink-to-ink gap
+   between neighbouring letters is about 0.14 of the letter
+   height. Every glyph pair keeps at least that gap (stroke
+   width and hand drift included); the layout gate re-spaces
+   wider until the gap holds. */
+const SK_REF_GAP = 1.4; /* glyph units (10 = letter height) */
+function skGlyphInk(ch) {
+  const g = SK_GLYPH[ch];
+  if (!g || !g[1].length) return null;
+  let mn = 99, mx = -99;
+  g[1].forEach(s => s.forEach(p => { if (p[0] < mn) mn = p[0]; if (p[0] > mx) mx = p[0]; }));
+  return [mn, mx];
+}
+function skGlyphLayout(up, size) {
+  const u = (size || 17) / 10;
+  const strokeU = Math.max(1.05, (size || 17) * .125) / u;
+  let extra = 0, offsets = [], total = 0;
+  for (let pass = 0; pass < 4; pass++) {
+    offsets = []; let cursor = 0, prevRight = null, ok = true;
+    [...up].forEach(ch => {
+      const ink = skGlyphInk(ch);
+      if (!ink) { offsets.push(cursor); cursor += skGlyphAdv(ch); prevRight = cursor; return; }
+      let left = cursor + ink[0];
+      if (prevRight !== null && left - prevRight < SK_REF_GAP + strokeU + extra) {
+        cursor += (SK_REF_GAP + strokeU + extra) - (left - prevRight);
+        left = cursor + ink[0];
+      }
+      if (prevRight !== null && left - prevRight < SK_REF_GAP + strokeU) ok = false;
+      offsets.push(cursor);
+      prevRight = cursor + ink[1];
+      cursor += skGlyphAdv(ch);
+    });
+    total = (prevRight === null ? cursor : prevRight + .6);
+    if (ok) break;
+    extra += .4; /* gate failed: re-space wider and retry */
+  }
+  return { offsets, total };
+}
+function skTextUnits(t) { return skGlyphLayout(String(t || "").toUpperCase(), 17).total / 10; }
 function skGlyphStroke(pts, cx, y, u, seed, w, delay) {
   /* v171: one smooth marker stroke per letter stroke — the
      reference letters are continuous hand lines, not faceted
@@ -1752,16 +1791,18 @@ function skGlyphStroke(pts, cx, y, u, seed, w, delay) {
 function skGlyphText(x, y, t, size, seed, anchor, cls) {
   const up = String(t || "").toUpperCase();
   const u = size / 10;
-  const total = skTextUnits(up) * size;
-  let cursor = (anchor || "middle") === "middle" ? x - total / 2 : x;
+  const lay = skGlyphLayout(up, size);
+  const total = lay.total * u;
+  const startX = (anchor || "middle") === "middle" ? x - total / 2 : x;
   const sd = seed || 1;
   let out = "";
   [...up].forEach((ch, ci) => {
     const g = SK_GLYPH[ch];
     const adv = skGlyphAdv(ch) * u;
+    const cursor = startX + lay.offsets[ci] * u;
     if (!g) { /* non-Latin fallback: keep the character readable */
       out += `<text x="${(cursor + adv / 2).toFixed(1)}" y="${y}" font-size="${size}" font-weight="600" text-anchor="middle" fill="#000000">${mEsc(ch)}</text>`;
-      cursor += adv; return;
+      return;
     }
     const vs = 1 + skJ(sd + ci * 3, .03);
     const rot = skJ(sd + ci * 11, .9) * Math.PI / 180;
@@ -1773,7 +1814,6 @@ function skGlyphText(x, y, t, size, seed, anchor, cls) {
       const pts = stroke.map(([gx, gy]) => rotP(cursor + gx * u, y - (10 - gy) * u * vs + shift * u));
       out += skGlyphStroke(pts.map(p => [(p[0] - cursor) / u, 10 - (y - p[1]) / u]), cursor, y, u, sd + ci * 31 + si * 7, w, ci * 55 + si * 25);
     });
-    cursor += adv;
   });
   return `<g class="sk-glyph-text${cls ? " " + cls : ""}" role="img" aria-label="${mEsc(String(t || ""))}">${out}</g>`;
 }
