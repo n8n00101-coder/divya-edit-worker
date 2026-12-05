@@ -1560,3 +1560,5 @@ body[data-screen="chat"] #s-chat:has(.msg) .msgs{padding-top:calc(52px + var(--s
 .login .net-banner b{font-size:12.5px}
 .login .net-banner .btn.secondary{margin:6px 0 0;align-self:flex-start;min-height:32px;padding:0 14px;font-size:12.5px;border-radius:999px}
 .login .code-input{height:52px;font-size:20px}
+
+.hist-item .row .btn{flex:1 1 0}
