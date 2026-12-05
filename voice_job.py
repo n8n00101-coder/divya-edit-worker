@@ -44,6 +44,9 @@ def main():
         fail(f"job fetch {r.status_code}")
     spec = r.json()
     text = str(spec.get("text") or "").strip()
+    settings = spec.get("settings") or {}
+    if settings:
+        print("lecture speaking settings:", settings, flush=True)
     lang = str(spec.get("lang") or "en")
     if lang not in ("en", "te", "hi"):
         lang = "en"
@@ -59,6 +62,15 @@ def main():
     if proc.returncode != 0 or not os.path.exists(out):
         print(proc.stderr[-3000:], flush=True)
         fail(f"engine exit {proc.returncode}")
+    # v172 (Ajju 2026-12-05): clean human voice only — the finished
+    # audio must pass the robotic-noise gate (clipping, pause noise,
+    # hum) before it can ship; a failure is reported honestly and
+    # the app falls back, never a noisy voice.
+    from voicegate import clean_voice_gate
+    ok_gate, metrics = clean_voice_gate(out)
+    print("clean voice gate:", ok_gate, metrics, flush=True)
+    if not ok_gate:
+        fail("clean_voice_gate")
     with open(out, "rb") as fh:
         b64 = base64.b64encode(fh.read()).decode()
     print(f"posting {len(b64)} b64 chars", flush=True)

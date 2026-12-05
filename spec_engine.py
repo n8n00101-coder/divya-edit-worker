@@ -232,13 +232,22 @@ def extract_deterministic(text):
                 req["gender"] = gender
             out.append(req)
         else:
-            m = re.search(r"\b(female|male)\s+voice\b|\bvoice\s*:\s*(female|male)\b", low)
+            m = re.search(r"\b(female|male|girl|boy)\s+voice\b|\bvoice\s*:\s*(female|male|girl|boy)\b|\bvoice[-\s]*over\s+gender\s*:\s*(female|male)\b", low)
             if m:
-                grab("voice", m.group(1) or m.group(2), m)
+                _g = m.group(1) or m.group(2) or m.group(3)
+                grab("voice", {"girl": "female", "boy": "male"}.get(_g, _g), m)
             else:
-                m = re.search(r"\b([a-z]+)\s+voice\b", low)
-                if m and m.group(1) not in _VOICE_STOPWORDS:
-                    grab("voice", m.group(1), m)
+                # v172: app catalog voice names route by gender — a
+                # boy name (Arjun, Rahul, ...) uses a male voice, a
+                # girl name uses a female voice, never the reverse.
+                m = re.search(r"\b(chinni|bunny|anu|meera|isha|tara|priya|lakshmi|ammamma|bamma|julie|chintu|bunty|arjun|rahul|vikram|kabir|ravi|kiran|tatayya|pedda nanna)\s+voice\b", low)
+                if m:
+                    _female = {"chinni", "bunny", "anu", "meera", "isha", "tara", "priya", "lakshmi", "ammamma", "bamma", "julie"}
+                    grab("voice", "female" if m.group(1) in _female else "male", m)
+                else:
+                    m = re.search(r"\b([a-z]+)\s+voice\b", low)
+                    if m and m.group(1) not in _VOICE_STOPWORDS:
+                        grab("voice", m.group(1), m)
 
     # chapters: "8 chapters", "8-9 chapters"
     m = re.search(r"\b(\d+)\s*(?:-\s*\d+\s*)?chapters?\b", low)
@@ -537,8 +546,8 @@ def resolve_render_config(spec, kind="short"):
         if code:
             lang_voice = (code, r.get("gender") or (parsed[1] if parsed else None))
             continue
-        if v.lower() in ("male", "female"):
-            gender_ask = v.lower()
+        if v.lower() in ("male", "female", "boy", "girl"):
+            gender_ask = {"boy": "male", "girl": "female"}.get(v.lower(), v.lower())
             continue
         # Wave 4ax: genre/format words the extractor sometimes
         # files as a voice ("documentary explainer") are not a

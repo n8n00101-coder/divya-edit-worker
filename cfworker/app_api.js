@@ -815,8 +815,8 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     else { const um2 = JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"); if (um2 && um2.voice) brief += ` Voice-over gender: ${um2.voice}.`; if (um2 && um2.lang) brief += ` Voice language: ${um2.lang}.`; }
     // R34: the video voice-over uses the user's picked app voice gender
     // (the runner only reads male/female from the brief/plan).
-    const vg = /^m-/.test(String(voiceId || "")) ? "male" : /^f-/.test(String(voiceId || "")) ? "female" : "";
-    if (vg) brief += ` Voice-over gender: ${vg}.`;
+    const vg = String(voiceId || "") === "house-julie" ? "female" : /^m-/.test(String(voiceId || "")) ? "male" : /^f-/.test(String(voiceId || "")) ? "female" : "";
+    if (vg && !/voice-over gender:/i.test(brief) && !/\b(female|male|boy|girl|aada|maga)\s+voice\b/i.test(brief)) brief += ` Voice-over gender: ${vg}.`;
     // v119: standing instructions/corrections from the FULL chat
     // history apply to every new job — an early correction is
     // honored even many messages later. Explicit brief details win.
@@ -1283,18 +1283,26 @@ async function appApi(req, env, url, ctx) {
     // (voice/settings.json as-is) and posts the mp3 back; the app polls
     // voice/status and plays voice/audio. Dispatch failure refunds the
     // spend and answers the honest 501 — never a substituted voice.
-    const text = String(body.text || "").trim().slice(0, 600);
+    let text = String(body.text || "").trim().slice(0, 600);
     if (!text) return appJson(req, { ok: false, error: "empty" }, 400);
-    const tk = await tokSpend(env, u.n, TOK.COST.voice);
-    if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
     const vlang = /[\u0C00-\u0C7F]/.test(text) ? "te" : /[\u0900-\u097F]/.test(text) ? "hi" : /[\u0B80-\u0BFF]/.test(text) ? "ta" : "en";
     // v169: Divi speaks Telugu, English and Hindi; a language it
     // does not support fails honestly so the app falls back to
     // the phone voice in that language — never a wrong-language
-    // Divi read.
+    // Divi read. v172: this check runs BEFORE the token spend, so
+    // an unsupported language never charges the user.
     if (vlang === "ta") return appJson(req, { ok: false, error: "divi_lang_unsupported", detail: "Divi voice does not speak Tamil yet." }, 501);
+    // v172 (Ajju 2026-12-05): lecture voice carries the Divi sample
+    // speaking settings — phrase pause 340 ms, sentence pause
+    // 520 ms, step pause 650 ms, emphasis on key phrases, clean
+    // human voice (the runner gates the audio for robotic noise).
+    const lecture = String(body.style || "") === "lecture";
+    const settings = lecture ? { phrasePauseMs: 340, sentencePauseMs: 520, stepPauseMs: 650, rate: 0.97, emphasisRate: 0.94, emphasisPitch: 1.02, cleanVoiceGate: true } : null;
+    if (lecture) text = text.replace(/\.{3,}/g, ".").replace(/\s+/g, " ").replace(/\s+([.,!?])/g, "$1").trim().replace(/([^.!?])$/, "$1.").slice(0, 600);
+    const tk = await tokSpend(env, u.n, TOK.COST.voice);
+    if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
     const vid = "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    await env.KV.put(`vjob:${vid}`, JSON.stringify({ id: vid, user: u.n, text, lang: vlang, state: "queued", at: Date.now() }), { expirationTtl: 3600 });
+    await env.KV.put(`vjob:${vid}`, JSON.stringify({ id: vid, user: u.n, text, lang: vlang, state: "queued", at: Date.now(), ...(settings ? { style: "lecture", settings } : {}) }), { expirationTtl: 3600 });
     const disp = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/voice.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job: vid } }) }).catch(() => null);
     if (!disp || !disp.ok) {
       await tokRefund(env, u.n, tk, TOK.COST.voice);
@@ -3508,8 +3516,10 @@ function parseJobSpec(text, base = {}) {
   if (/divi/i.test(t)) parsed.voiceTool = "Divi";
   const vm = t.match(/(?:voice\s*-?\s*over|voice)[^.]{0,60}?\b(telguu|telugu|hindi|english)\b/i) || t.match(/\b(telguu|telugu|hindi|english)\b[^.]{0,40}?\b(?:voice\s*-?\s*over|voice)\b/i);
   if (vm) parsed.voiceLang = specLangName(vm[1]);
-  if (/female|aada/i.test(t) && /voice|sound/i.test(t)) parsed.voiceGender = "female";
-  else if (/male|maga/i.test(t) && /voice|sound/i.test(t)) parsed.voiceGender = "male";
+  if (/\b(female|girl|aada)\b/i.test(t) && /voice|sound/i.test(t)) parsed.voiceGender = "female";
+  else if (/\b(male|boy|maga)\b/i.test(t) && /voice|sound/i.test(t)) parsed.voiceGender = "male";
+  else if (/voice|sound/i.test(t) && /\b(chinni|bunny|anu|meera|isha|tara|priya|lakshmi|ammamma|bamma|julie)\b/i.test(t)) parsed.voiceGender = "female";
+  else if (/voice|sound/i.test(t) && /\b(chintu|bunty|arjun|rahul|vikram|kabir|ravi|kiran|tatayya|pedda nanna)\b/i.test(t)) parsed.voiceGender = "male";
   const tm = t.match(/(?:words?|text|captions?|subtitles?|chupinchadam|chupistham|screen)[^.]{0,60}?\b(telguu|telugu|hindi|english)\b/i) || t.match(/\b(telguu|telugu|hindi|english)\b[^.]{0,40}?\b(?:words?|text|captions?|subtitles?|chupinchadam|chupistham)\b/i);
   if (tm) parsed.textLang = specLangName(tm[1]);
   const colorMap = { pasupu: "yellow", telupu: "white", erupu: "red", aakupacha: "green", neelam: "blue", nallapu: "black" };
@@ -5032,9 +5042,13 @@ async function appLectureRender(req, env, u, lang, body) {
   const captionStyle = ["karaoke", "boldpop", "minimal", "marker", "typewriter"].includes(String((body || {}).captionStyle || "")) ? String(body.captionStyle) : "karaoke";
   const captionPos = ["bottom", "top", "center"].includes(String((body || {}).captionPos || "")) ? String(body.captionPos) : "bottom";
   const bgm = !!(body || {}).bgm;
+  // v172: the lecture video voice matches the selected voice's
+  // gender — house Julie is female, m- catalog voices are male.
+  const voiceId = String((body || {}).voiceId || "house-julie");
+  const voiceGender = voiceId === "house-julie" ? "female" : /^m-/.test(voiceId) ? "male" : /^f-/.test(voiceId) ? "female" : "female";
   // already made / already making — never charge twice for the
   // same lecture with the same picked options
-  const prev = (await histList(env, u.n, 20)).find(e => e.kind === "lecture" && e.lec === lec && (e.ratio || "16:9") === ratio && (e.captionStyle || "karaoke") === captionStyle && (e.captionPos || "bottom") === captionPos && !!e.bgm === bgm);
+  const prev = (await histList(env, u.n, 20)).find(e => e.kind === "lecture" && e.lec === lec && (e.ratio || "16:9") === ratio && (e.captionStyle || "karaoke") === captionStyle && (e.captionPos || "bottom") === captionPos && !!e.bgm === bgm && (e.voiceGender || "female") === voiceGender);
   if (prev && prev.has_result && !(prev.doneAt && Date.now() - prev.doneAt > 259200000)) return appJson(req, { ok: true, ready: true, job: prev.job });
   if (prev && ["editing", "running", "queued"].includes(prev.state)) return appJson(req, { ok: true, making: true, job: prev.job });
   const cost = videoCost(1);
@@ -5042,13 +5056,13 @@ async function appLectureRender(req, env, u, lang, body) {
   if (!env.GH_TOKEN || !env.GH_REPO) { await tokRefund(env, u.n, tk, cost); return appJson(req, { ok: false, error: en ? "The video machine isn't set up." : "Video machine setup ledu." }, 503); }
   const job = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
   const lng = lang === "en" ? "English" : (lang === "hi" || lang === "hi-Latn") ? "Hindi" : (lang === "ta" || lang === "ta-Latn") ? "Tamil" : "Telugu";
-  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "lecture", lecture: { title, model: String(v.model || v.style || "").slice(0, 40), ratio, captionStyle, captionPos, bgm, cards, details }, lang: lng, to: u.n, app: true, wa: false }), { expirationTtl: 86400 });
+  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "lecture", lecture: { title, model: String(v.model || v.style || "").slice(0, 40), ratio, captionStyle, captionPos, bgm, voiceGender, cards, details }, lang: lng, to: u.n, app: true, wa: false }), { expirationTtl: 86400 });
   await env.KV.put(`jobown:${job}`, u.n, { expirationTtl: 86400 * 3 });
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job } }) }).catch(() => null);
   if (!r || r.status !== 204) { await tokRefund(env, u.n, tk, cost); await env.KV.delete(`job:${job}`); return appJson(req, { ok: false, error: en ? "The video machine didn't start. Your tokens were returned — try again in a few minutes." : "Video machine start avvaledu. Tokens venakki ichesa — konchem sepu tarvatha try cheyyi." }, 502); }
   await recordSpend(env, job, u.n, tk, cost);
   const num = await histNext(env, u.n);
-  await histPut(env, u.n, { n: num, job, lec, title, topic: title, kind: "lecture", ratio, captionStyle, captionPos, bgm, lang: lng, length: "", at: Date.now(), state: "editing", name: "lecture", has_result: false, yt: null, ig: null });
+  await histPut(env, u.n, { n: num, job, lec, title, topic: title, kind: "lecture", ratio, captionStyle, captionPos, bgm, voiceGender, lang: lng, length: "", at: Date.now(), state: "editing", name: "lecture", has_result: false, yt: null, ig: null });
   _vidCache.delete(u.n);
   return appJson(req, { ok: true, making: true, job, num });
 }
