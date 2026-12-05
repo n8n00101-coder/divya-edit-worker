@@ -486,6 +486,14 @@ need("files stage via file/stage", app.includes('xhrUpload("file/stage"'));
 const cssText = read("app.css");
 need("add menu floats without panel background", cssText.includes(".add-menu{position:absolute") && cssText.includes("background:transparent;border:0;box-shadow:none"));
 
+/* ---- 12. Instagram DM automation (v180) ---- */
+need("dm box in connect screen", html.includes('id="dmBox"'));
+need("dm state loaded", app.includes('api("dm/state")'));
+need("dm connect step uses instagram connect", app.includes('connectLink("instagram")'));
+need("dm approve wired", app.includes('api("dm/approve"'));
+need("dm check wired", app.includes('api("dm/check"'));
+need("dm toggle wired", app.includes('api("dm/toggle"'));
+
 /* ---------------- Report ---------------- */
 console.log(`Julie app smoke test — ${appDir}`);
 console.log(`version ${counts.version} | routes ${counts.routes}/${counts.sections} sections | controls ${counts.controlsWired}/${counts.controls} wired | JS id refs ${counts.jsIdRefsOk}/${counts.jsIdRefs} resolved | i18n ${counts.i18nKeys} keys x ${counts.languages} | HTML keys ${counts.htmlKeys} | t() keys ${counts.tLiteralKeys} | assets ${counts.assets} checked | html ids ${counts.htmlIds}`);
