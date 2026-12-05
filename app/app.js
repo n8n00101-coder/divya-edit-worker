@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v163";
+const APP_V = "julie-v164";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -1103,14 +1103,24 @@ function skSegHitsRect(p, q, r) {
   const clip = (a, b) => { if (Math.abs(a) < 1e-9) return b >= 0; const t = b / a; if (a < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; } return true; };
   return clip(-dx, p.x - x1) && clip(dx, x2 - p.x) && clip(-dy, p.y - y1) && clip(dy, y2 - p.y) && t1 > t0;
 }
-function skMaxChars(n) { return Math.max(4, Math.floor((n.w - (n.icon ? 30 : 12)) / (n.w < 110 ? 5.0 : 5.6))); }
+function skLabelSize(n, head) {
+  const base = n.w < 110 ? 10.5 : 11;
+  const L = Math.max(1, ...String(head || "").split(/\s+/).map(w => w.length));
+  const avail = n.w - (n.icon && L < 13 ? 26 : 12);
+  return Math.max(8.5, Math.min(base, avail / (L * .52)));
+}
+function skMaxChars(n, head) {
+  const size = head ? skLabelSize(n, head) : (n.w < 110 ? 10.5 : 11);
+  const L = head ? Math.max(1, ...String(head).split(/\s+/).map(w => w.length)) : 0;
+  return Math.max(4, Math.floor((n.w - (n.icon && L < 13 ? 26 : 12)) / (size * .52) + 1e-4));
+}
 function skGeometryCheck(layout, steps) {
   const issues = [];
   const nodes = layout.nodes;
   nodes.forEach((n, i) => {
     const r = skRect(n);
     if (r.x1 < 8 || r.x2 > SK_W - 8 || r.y1 < SK_TOP - 6 || r.y2 > SK_H - 8) issues.push(`node${i}-bounds`);
-    const maxChars = skMaxChars(n);
+    const maxChars = skMaxChars(n, skHead(steps[i]));
     for (const ln of skLabelLines(skHead(steps[i]), maxChars)) if (ln.length > maxChars) issues.push(`node${i}-label`);
   });
   for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
@@ -1164,7 +1174,7 @@ function skGateCheck(layout, steps) {
   const issues = skGeometryCheck(layout, steps);
   const nodes = layout.nodes;
   if (nodes.length !== steps.length) issues.push("step-count");
-  if (steps.length > 12) issues.push("crowded");
+  if (steps.length > 36) issues.push("crowded");
   for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
     const a = skRect(nodes[i]), b = skRect(nodes[j]);
     const gx = Math.max(b.x1 - a.x2, a.x1 - b.x2), gy = Math.max(b.y1 - a.y2, a.y1 - b.y2);
@@ -1184,23 +1194,36 @@ function skGateCheck(layout, steps) {
 function skLayoutFor(format, n) {
   const N = (x, y, w, h, extra) => Object.assign({ x, y, w, h, icon: true, shape: "box" }, extra || {});
   const chain = () => Array.from({ length: Math.max(0, n - 1) }, (_, i) => ({ a: i, b: i + 1, arrow: true }));
+  /* v164 (Ajju 2026-12-05): 30+ tiny steps — dense sketchnote
+     snake: 3 columns of small rough notes, arrows snake down the
+     board in spoken order, everything still gated. */
+  if (n > 12) {
+    const cols = [56, 160, 264], rows = Math.ceil(n / 3);
+    const pitch = rows <= 1 ? 0 : Math.min(34, (432 - 96) / (rows - 1));
+    const nodes = Array.from({ length: n }, (_, i) => {
+      const r = Math.floor(i / 3), c = r % 2 ? 2 - (i % 3) : i % 3;
+      /* natural irregular spacing — small hand jitter, gates still pass */
+      return N(Math.round(cols[c] + skJ(i * 7 + 1, 1.5)), Math.round(96 + r * pitch + skJ(i * 11 + 2, 1.2)), 92 + Math.round(skJ(i * 13 + 3, 2)), 22);
+    });
+    return { nodes, links: chain(), under: "" };
+  }
   switch (format) {
     case "timeline": {
       const xs = n === 1 ? [160] : Array.from({ length: n }, (_, i) => 52 + i * (216 / (n - 1)));
       const LV = [132, 316, 188, 372];
-      const nodes = xs.map((x, i) => N(x, LV[i % 4], 78, 34));
+      const nodes = xs.map((x, i) => N(x, LV[i % 4], 72, 30));
       const links = xs.map((x, i) => ({ pts: [x, 252, x, LV[i % 4] + (LV[i % 4] < 252 ? 20 : -20)], b: i, arrow: false }));
-      return { nodes, links, under: `<path class="sk-draw" pathLength="100" d="M22 253 Q157 249 292 252" stroke="#111111" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M282 244 L296 252 L283 261" stroke="#111111" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` + xs.map((x, xi) => `<path d="${skWobEllipse(x, 252, 4, 3.6, xi * 7 + 3)}" fill="#111111" stroke="#111111" stroke-width="1.4"/>`).join("") };
+      return { nodes, links, under: `<path class="sk-draw" pathLength="100" d="M22 253 Q157 249 292 252" stroke="#111111" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M282 244 L296 252 L283 261" stroke="#111111" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` + xs.map((x, xi) => `<path d="${skWobEllipse(x, 252, 4, 3.6, xi * 7 + 3)}" fill="#111111" stroke="#111111" stroke-width="1.1"/>`).join("") };
     }
     case "pyramid": {
       const gap = n <= 5 ? 52 : 46;
-      const nodes = Array.from({ length: n }, (_, i) => { const w = n === 1 ? 180 : 96 + i * (140 / (n - 1)); return N(160, 100 + i * gap, Math.round(w), 32, { icon: w >= 140 }); });
+      const nodes = Array.from({ length: n }, (_, i) => { const w = n === 1 ? 180 : 96 + i * (140 / (n - 1)); return N(160, 100 + i * gap, Math.round(w), 28, { icon: w >= 140 }); });
       return { nodes, links: [], under: "" };
     }
     case "venn": {
       const P = n <= 2 ? [[82, 222], [238, 222]] : n === 3 ? [[72, 196], [248, 196], [160, 232]] : [[70, 168], [250, 168], [160, 200], [160, 344], [76, 296], [244, 296], [160, 116], [160, 404]];
-      const nodes = P.slice(0, n).map(p => N(p[0], p[1], 80, 32, { icon: false, shape: "label" }));
-      const under = `<path class="sk-draw" pathLength="100" d="${skWobEllipse(122, 222, 86, 84, 31)}" fill="none" stroke="#111111" stroke-width="2.6" stroke-linecap="round"/><path class="sk-draw" pathLength="100" d="${skWobEllipse(198, 222, 85, 86, 47)}" fill="none" stroke="#111111" stroke-width="2.6" stroke-linecap="round"/>` + (n > 3 ? `<path class="sk-draw" pathLength="100" d="${skWobEllipse(160, 296, 80, 78, 59)}" fill="none" stroke="#111111" stroke-width="2.6" stroke-linecap="round"/>` : "");
+      const nodes = P.slice(0, n).map(p => N(p[0], p[1], 74, 28, { icon: false, shape: "label" }));
+      const under = `<path class="sk-draw" pathLength="100" d="${skWobEllipse(122, 222, 86, 84, 31)}" fill="none" stroke="#111111" stroke-width="2" stroke-linecap="round"/><path class="sk-draw" pathLength="100" d="${skWobEllipse(198, 222, 85, 86, 47)}" fill="none" stroke="#111111" stroke-width="2" stroke-linecap="round"/>` + (n > 3 ? `<path class="sk-draw" pathLength="100" d="${skWobEllipse(160, 296, 80, 78, 59)}" fill="none" stroke="#111111" stroke-width="2" stroke-linecap="round"/>` : "");
       return { nodes, links: [], under };
     }
     case "coordinate": {
@@ -1213,28 +1236,28 @@ function skLayoutFor(format, n) {
         const e = skEdgePoint(lab, { x: px, y: py });
         links.push({ pts: [px, py, px, 392], skip: i, dash: true }, { pts: [px, py, 52, py], skip: i, dash: true }, { pts: [px, py, e.x, e.y], b: i, dot: [px, py] });
       }
-      return { nodes, links, under: `<path class="sk-draw" pathLength="100" d="M52 393 Q174 390 296 392 M53 392 Q50 244 52 96" stroke="#111111" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M286 384 L298 392 L287 401 M44 106 L52 94 L61 105" stroke="#111111" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` };
+      return { nodes, links, under: `<path class="sk-draw" pathLength="100" d="M52 393 Q174 390 296 392 M53 392 Q50 244 52 96" stroke="#111111" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M286 384 L298 392 L287 401 M44 106 L52 94 L61 105" stroke="#111111" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` };
     }
     case "diagram": {
-      const nodes = Array.from({ length: n }, (_, i) => { const a = -Math.PI / 2 + i * (2 * Math.PI / Math.max(1, n)); return N(Math.round(160 + 100 * Math.cos(a)), Math.round(258 + 130 * Math.sin(a)), 92, 28); });
+      const nodes = Array.from({ length: n }, (_, i) => { const a = -Math.PI / 2 + i * (2 * Math.PI / Math.max(1, n)); return N(Math.round(160 + 100 * Math.cos(a)), Math.round(258 + 130 * Math.sin(a)), 84, 26); });
       const center = { x: 160, y: 258, w: 62, h: 62, shape: "circle", icon: false };
       return { nodes, links: nodes.map((_, i) => ({ a: -1, b: i, arrow: false })), center, under: "" };
     }
     case "drawing": {
       const P = [[78, 322], [242, 322], [78, 404], [242, 404]];
-      const nodes = [N(160, 166, 128, 128, { icon: false, shape: "circle", big: true })].concat(P.slice(0, Math.max(0, n - 1)).map(p => N(p[0], p[1], 108, 34)));
+      const nodes = [N(160, 166, 112, 112, { icon: false, shape: "circle", big: true })].concat(P.slice(0, Math.max(0, n - 1)).map(p => N(p[0], p[1], 100, 30)));
       return { nodes, links: nodes.slice(1).map((_, i) => ({ a: i < 2 ? 0 : i - 1, b: i + 1, arrow: false })), under: "" };
     }
     case "scene": {
       const P = [[84, 322], [236, 322], [84, 392], [236, 392]];
-      const nodes = [N(160, 160, 128, 120, { icon: false, shape: "circle", big: true })].concat(P.slice(0, Math.max(0, n - 1)).map(p => N(p[0], p[1], 122, 34)));
+      const nodes = [N(160, 160, 112, 106, { icon: false, shape: "circle", big: true })].concat(P.slice(0, Math.max(0, n - 1)).map(p => N(p[0], p[1], 110, 30)));
       const links = nodes.slice(1).map((_, i) => ({ a: i < 2 ? 0 : i - 1, b: i + 1, arrow: false }));
       return { nodes, links, under: "" };
     }
     case "map": {
       const P = [[54, 398], [130, 336], [78, 272], [170, 224], [250, 170], [272, 104]];
       const m = Math.min(n, P.length);
-      const nodes = P.slice(0, m).map(p => N(Math.max(62, Math.min(258, p[0] + (p[0] < 160 ? 66 : -66))), p[1] + 4, 104, 32));
+      const nodes = P.slice(0, m).map(p => N(Math.max(62, Math.min(258, p[0] + (p[0] < 160 ? 66 : -66))), p[1] + 4, 96, 28));
       const links = [];
       for (let i = 1; i < m; i++) links.push({ pts: [P[i - 1][0], P[i - 1][1], P[i][0], P[i][1]], a: i - 1, b: i, arrow: true, path: true });
       P.slice(0, m).forEach((p, i) => links.push({ pts: [p[0], p[1], nodes[i].x + (p[0] < 160 ? -58 : 58), nodes[i].y], b: i, dot: p }));
@@ -1242,20 +1265,20 @@ function skLayoutFor(format, n) {
     }
     case "compare": {
       const half = Math.ceil(n / 2);
-      const nodes = Array.from({ length: n }, (_, i) => N(i < half ? 84 : 236, 112 + (i % half) * 56, 124, 36));
-      return { nodes, links: [], under: `<path d="M160 88 Q157 258 161 428" stroke="#111111" stroke-width="2.2" stroke-dasharray="6 6" opacity=".5" fill="none"/><path d="${skWobEllipse(160, 258, 16, 15, 83)}" fill="#FFFFFF" stroke="#111111" stroke-width="2.4" stroke-linecap="round"/>${skText(160, 262, "vs", 12, 91)}` };
+      const nodes = Array.from({ length: n }, (_, i) => N(i < half ? 84 : 236, 112 + (i % half) * 56, 112, 32));
+      return { nodes, links: [], under: `<path d="M160 88 Q157 258 161 428" stroke="#111111" stroke-width="1.7" stroke-dasharray="6 6" opacity=".5" fill="none"/><path d="${skWobEllipse(160, 258, 16, 15, 83)}" fill="#FFFFFF" stroke="#111111" stroke-width="1.9" stroke-linecap="round"/>${skText(160, 262, "vs", 11, 91)}` };
     }
     default: {
       if (n > 8) {
         const rows = Math.ceil(n / 2);
-        const nodes = Array.from({ length: n }, (_, i) => N(i < rows ? 84 : 236, 100 + (i % rows) * 54, 124, 34));
+        const nodes = Array.from({ length: n }, (_, i) => N(i < rows ? 84 : 236, 100 + (i % rows) * 54, 112, 30));
         const links = chain().filter(lk => lk.b !== rows);
         const yb = nodes[rows - 1].y, yt = nodes[rows].y;
         links.push({ pts: [154, yb, 160, yb], b: rows }, { pts: [160, yb, 160, yt], b: rows }, { pts: [160, yt, 166, yt], b: rows, arrow: true });
         return { nodes, links, under: "" };
       }
-      const h = n <= 5 ? 36 : 32, gap = n <= 5 ? 60 : 42;
-      const nodes = Array.from({ length: n }, (_, i) => N(160, 92 + i * gap, 168, h));
+      const h = n <= 5 ? 32 : 28, gap = n <= 5 ? 60 : 42;
+      const nodes = Array.from({ length: n }, (_, i) => N(160, 92 + i * gap, 150, h));
       return { nodes, links: chain(), under: "" };
     }
   }
@@ -1282,20 +1305,21 @@ function skBuildLayout(v, steps0) {
    the same node rects before anything shows. */
 function skJ(seed, amt) { const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453; return ((x - Math.floor(x)) - .5) * 2 * (amt || 1.6); }
 function skWobLine(x1, y1, x2, y2, seed) {
-  const mx = (x1 + x2) / 2 + skJ(seed, 2.2), my = (y1 + y2) / 2 + skJ(seed + 7, 2.2);
+  const mx = (x1 + x2) / 2 + skJ(seed, 3.4), my = (y1 + y2) / 2 + skJ(seed + 7, 3.4);
   return `M${x1.toFixed(1)} ${y1.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
 }
 function skWobEllipse(cx, cy, rx, ry, seed) {
   const p = [];
-  for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; p.push([cx + rx * Math.cos(a) + skJ(seed + k * 3, 1.6), cy + ry * Math.sin(a) + skJ(seed + k * 5, 1.6)]); }
+  for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; p.push([cx + rx * Math.cos(a) + skJ(seed + k * 3, 1.9), cy + ry * Math.sin(a) + skJ(seed + k * 5, 1.9)]); }
   const mid = (a, b) => [((a[0] + b[0]) / 2).toFixed(1), ((a[1] + b[1]) / 2).toFixed(1)];
-  let d = `M${mid(p[7], p[0])[0]} ${mid(p[7], p[0])[1]}`;
-  for (let k = 0; k < 8; k++) { const m = mid(p[k], p[(k + 1) % 8]); d += ` Q${p[k][0].toFixed(1)} ${p[k][1].toFixed(1)} ${m[0]} ${m[1]}`; }
-  return d + " Z";
+  let d = `M${mid(p[11], p[0])[0]} ${mid(p[11], p[0])[1]}`;
+  for (let k = 0; k < 12; k++) { const m = mid(p[k], p[(k + 1) % 12]); d += ` Q${p[k][0].toFixed(1)} ${p[k][1].toFixed(1)} ${m[0]} ${m[1]}`; }
+  /* hand circles rarely close perfectly — slight overshoot */
+  return d + ` L${(Number(mid(p[11], p[0])[0]) + skJ(seed + 41, 1.8)).toFixed(1)} ${(Number(mid(p[11], p[0])[1]) + skJ(seed + 43, 1.8)).toFixed(1)}`;
 }
 function skBoxPath(n, i) {
   const r = skRect(n), s = i * 13 + 3;
-  const c = [[r.x1 + 7, r.y1 + skJ(s, 1.4)], [n.x + skJ(s + 1, 2), r.y1 + skJ(s + 2, 1.6)], [r.x2 - 7, r.y1 + skJ(s + 3, 1.4)], [r.x2 + skJ(s + 4, 1.2), r.y1 + 7], [r.x2 + skJ(s + 12, 1.4), n.y + skJ(s + 5, 2)], [r.x2 + skJ(s + 13, 1.2), r.y2 - 7], [r.x2 - 7, r.y2 + skJ(s + 6, 1.4)], [n.x + skJ(s + 7, 2), r.y2 + skJ(s + 8, 1.6)], [r.x1 + 7, r.y2 + skJ(s + 9, 1.4)], [r.x1 + skJ(s + 14, 1.2), r.y2 - 7], [r.x1 + skJ(s + 10, 1.4), n.y + skJ(s + 11, 2)], [r.x1 + skJ(s + 15, 1.2), r.y1 + 7]];
+  const c = [[r.x1 + 7, r.y1 + skJ(s, 2.2)], [n.x + skJ(s + 1, 3), r.y1 + skJ(s + 2, 2.4)], [r.x2 - 7, r.y1 + skJ(s + 3, 2.2)], [r.x2 + skJ(s + 4, 1.8), r.y1 + 7], [r.x2 + skJ(s + 12, 2.2), n.y + skJ(s + 5, 3)], [r.x2 + skJ(s + 13, 1.8), r.y2 - 7], [r.x2 - 7, r.y2 + skJ(s + 6, 2.2)], [n.x + skJ(s + 7, 3), r.y2 + skJ(s + 8, 2.4)], [r.x1 + 7, r.y2 + skJ(s + 9, 2.2)], [r.x1 + skJ(s + 14, 1.8), r.y2 - 7], [r.x1 + skJ(s + 10, 2.2), n.y + skJ(s + 11, 3)], [r.x1 + skJ(s + 15, 1.8), r.y1 + 7]];
   return `M${c[0][0].toFixed(1)} ${c[0][1].toFixed(1)}` + c.slice(1).map(q => ` L${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join("") + ` L${(c[0][0] + skJ(s + 20, 1.2)).toFixed(1)} ${(c[0][1] + skJ(s + 21, 1.2)).toFixed(1)}`;
 }
 const SK_DOODLE = {
@@ -1373,43 +1397,58 @@ const SK_DOODLE = {
 };
 function skDoodle(kind, x, y, s) {
   const d = SK_DOODLE[kind] || SK_DOODLE.spark;
-  return `<g transform="translate(${(x - s / 2).toFixed(1)} ${(y - s / 2).toFixed(1)}) scale(${(s / 100).toFixed(3)})" fill="none" stroke="#111111" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
+  const rot = skJ(x * 3 + y, 4).toFixed(1);
+  return `<g transform="translate(${x} ${y}) rotate(${rot}) translate(${(-s / 2).toFixed(1)} ${(-s / 2).toFixed(1)}) scale(${(s / 100).toFixed(3)})" fill="none" stroke="#111111" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
 }
+/* v164 realism: hand lettering — each word sits on its own
+   slightly wobbling baseline at a slightly different size,
+   like a person actually wrote it. */
 function skText(x, y, t, size, seed, anchor) {
-  const rot = skJ(seed || 1, 1.1).toFixed(2);
-  return `<text x="${x}" y="${y}" font-size="${size}" font-weight="600" text-anchor="${anchor || "middle"}" fill="#111111" transform="rotate(${rot} ${x} ${y})">${mEsc(t)}</text>`;
+  const rot = skJ(seed || 1, 1.9).toFixed(2);
+  const words = String(t || "").split(/\s+/).filter(Boolean);
+  if (words.length < 2 || (anchor && anchor !== "middle")) return `<text x="${x}" y="${y}" font-size="${size}" font-weight="600" text-anchor="${anchor || "middle"}" fill="#111111" transform="rotate(${rot} ${x} ${y})">${mEsc(t)}</text>`;
+  let prevJ = 0;
+  const spans = words.map((w, wi) => {
+    const fs = (size * (1 + skJ((seed || 1) + wi * 3, .07))).toFixed(1);
+    const j = skJ((seed || 1) + wi * 5, .8);
+    const dy = (j - prevJ).toFixed(2); prevJ = j;
+    return `<tspan dy="${dy}" font-size="${fs}">${mEsc(w)}${wi < words.length - 1 ? " " : ""}</tspan>`;
+  }).join("");
+  return `<text x="${x}" y="${y}" font-size="${size}" font-weight="600" text-anchor="middle" fill="#111111" transform="rotate(${rot} ${x} ${y})">${spans}</text>`;
 }
 function skBadge(n, i) {
   const bx = n.x - n.w / 2 + 3, by = n.y - n.h / 2 + 3;
-  return `<path class="sk-badge" d="${skWobEllipse(bx, by, 8, 7.4, i * 17 + 5)}" fill="#FFFFFF" stroke="#111111" stroke-width="2.2" stroke-linecap="round"/><text class="sk-badgenum" x="${bx}" y="${by + 3.6}" font-size="9.5" font-weight="700" text-anchor="middle" fill="#111111">${i + 1}</text>`;
+  return `<path class="sk-badge" d="${skWobEllipse(bx, by, 6.8, 6.2, i * 17 + 5)}" fill="#FFFFFF" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/><text class="sk-badgenum" x="${bx}" y="${by + 3}" font-size="8" font-weight="700" text-anchor="middle" fill="#111111">${i + 1}</text>`;
 }
 function skNodeSvg(n, step, i) {
   const head = skHead(step);
-  const wob = 2.3 + (i % 3) * .35;
+  const wob = 1.7 + (i % 3) * .25;
   if (n.big) {
     return `<path class="sk-draw sk-box" pathLength="100" d="${skWobEllipse(n.x, n.y, n.w / 2, n.h / 2, i * 19 + 2)}" fill="#FFFFFF" stroke="#111111" stroke-width="${wob}" stroke-linecap="round"/>`
-      + `<path d="${skWobEllipse(n.x + 1.5, n.y - 1, n.w / 2 - 3, n.h / 2 - 3, i * 23 + 9)}" fill="none" stroke="#111111" stroke-width="1.4" opacity=".35" stroke-linecap="round"/>`
-      + skDoodle(step.vis || "spark", n.x, n.y - 12, 56)
-      + skText(n.x, n.y + 42, head, 12, i * 7 + 1);
+      + `<path d="${skWobEllipse(n.x + 1.5, n.y - 1, n.w / 2 - 3, n.h / 2 - 3, i * 23 + 9)}" fill="none" stroke="#111111" stroke-width="1.1" opacity=".35" stroke-linecap="round"/>`
+      + skDoodle(step.vis || "spark", n.x, n.y - 10, 48)
+      + skText(n.x, n.y + 36, head, 11, i * 7 + 1);
   }
   if (n.shape === "label") {
     const lines = skLabelLines(head, Math.floor((n.w - 8) / 5.4));
     const uw = Math.min(n.w - 14, Math.max(...lines.map(l => l.length)) * 5.6 + 8);
-    return lines.map((ln, li) => skText(n.x, n.y + (lines.length === 1 ? 4 : li * 13 - 3), ln, 12, i * 7 + li)).join("")
-      + `<path d="${skWobLine(n.x - uw / 2, n.y + n.h / 2 - 3, n.x + uw / 2, n.y + n.h / 2 - 4, i * 11 + 4)}" stroke="#111111" stroke-width="2.2" stroke-linecap="round" opacity=".6"/>`;
+    return lines.map((ln, li) => skText(n.x, n.y + (lines.length === 1 ? 4 : li * 12 - 3), ln, 11, i * 7 + li)).join("")
+      + `<path d="${skWobLine(n.x - uw / 2, n.y + n.h / 2 - 3, n.x + uw / 2, n.y + n.h / 2 - 4, i * 11 + 4)}" stroke="#111111" stroke-width="1.7" stroke-linecap="round" opacity=".6"/>`;
   }
-  const maxChars = skMaxChars(n);
+  const maxChars = skMaxChars(n, head);
   const lines = skLabelLines(head, maxChars);
-  const size = n.w < 110 ? 11.5 : 12;
-  const tx = n.x + (n.icon ? 9 : 0);
-  const style = i % 3;
+  const size = skLabelSize(n, head);
+  const longWord = Math.max(1, ...head.split(/\s+/).map(w => w.length));
+  const showIcon = n.icon && longWord < 13;
+  const tx = n.x + (showIcon ? 10 : 0);
+  const style = (n.h < 26 && lines.length > 1) ? 0 : i % 3;
   let frame = "";
-  if (style === 0) frame = `<path class="sk-draw sk-box" pathLength="100" d="${skBoxPath(n, i)}" fill="#FFFFFF" stroke="#111111" stroke-width="${wob}" stroke-linejoin="round" stroke-linecap="round"/><path d="${skBoxPath({ ...n, w: n.w - 4, h: n.h - 4 }, i + 31)}" fill="none" stroke="#111111" stroke-width="1.2" opacity=".3" stroke-linecap="round"/>`;
-  else if (style === 1) frame = `<path class="sk-draw sk-box" pathLength="100" d="${skWobEllipse(n.x, n.y, n.w / 2 - 1, n.h / 2 - 1, i * 19 + 6)}" fill="#FFFFFF" stroke="#111111" stroke-width="${wob}" stroke-linecap="round"/>`;
-  else frame = `<path class="sk-draw sk-box" pathLength="100" d="${skWobLine(n.x - n.w / 2 + 8, n.y + n.h / 2 - 3, n.x + n.w / 2 - 8, n.y + n.h / 2 - 4, i * 13 + 8)}" fill="none" stroke="#111111" stroke-width="${wob}" stroke-linecap="round"/><path d="${skWobLine(n.x - n.w / 2 + 14, n.y + n.h / 2 + 1, n.x + n.w / 2 - 16, n.y + n.h / 2, i * 13 + 9)}" stroke="#111111" stroke-width="1.3" opacity=".35" stroke-linecap="round"/>`;
+  if (style === 0) frame = `<path class="sk-draw sk-box" pathLength="100" d="${skBoxPath(n, i)}" fill="#FFFFFF" stroke="#111111" stroke-width="${wob}" stroke-linejoin="round" stroke-linecap="round"/><path d="${skBoxPath({ ...n, w: n.w - 4, h: n.h - 4 }, i + 31)}" fill="none" stroke="#111111" stroke-width="1" opacity=".3" stroke-linecap="round"/><path d="${skWobLine(n.x - n.w / 4, n.y - n.h / 2 + skJ(i * 3, 1), n.x + n.w / 5, n.y - n.h / 2 + skJ(i * 3 + 1, 1), i * 17 + 4)}" stroke="#111111" stroke-width="${(wob + .7).toFixed(2)}" opacity=".28" stroke-linecap="round" fill="none"/>`;
+  else if (style === 1) frame = `<path class="sk-draw sk-box" pathLength="100" d="${skWobEllipse(n.x, n.y, n.w / 2 - 1, n.h / 2 - 1, i * 19 + 6)}" fill="#FFFFFF" stroke="#111111" stroke-width="${wob}" stroke-linecap="round"/><path d="${skWobEllipse(n.x + 1, n.y - .5, n.w / 2 - 3, n.h / 2 - 2.5, i * 19 + 24)}" fill="none" stroke="#111111" stroke-width="1" opacity=".3" stroke-linecap="round"/>`;
+  else frame = `<path class="sk-draw sk-box" pathLength="100" d="${skWobLine(n.x - n.w / 2 + 8, n.y + n.h / 2 - 3, n.x + n.w / 2 - 8, n.y + n.h / 2 - 4, i * 13 + 8)}" fill="none" stroke="#111111" stroke-width="${wob}" stroke-linecap="round"/><path d="${skWobLine(n.x - n.w / 2 + 14, n.y + n.h / 2 + 1, n.x + n.w / 2 - 16, n.y + n.h / 2, i * 13 + 9)}" stroke="#111111" stroke-width="1.1" opacity=".35" stroke-linecap="round"/>`;
   return frame
-    + (n.icon ? skDoodle(step.vis || "spark", n.x - n.w / 2 + (style === 1 ? 21 : 16), n.y, style === 1 ? 19 : 21) : "")
-    + lines.map((ln, li) => skText(tx, n.y + (lines.length === 1 ? 4 : li * 13 - 3), ln, size, i * 7 + li)).join("")
+    + (showIcon ? skDoodle(step.vis || "spark", n.x - n.w / 2 + (style === 1 ? 18 : 13), n.y, style === 1 ? 15 : 17) : "")
+    + lines.map((ln, li) => skText(tx, n.y + (lines.length === 1 ? 3.5 : li * 11 - 2), ln, size, i * 7 + li)).join("")
     + skBadge(n, i);
 }
 function skLinkSvg(lk, layout) {
@@ -1417,15 +1456,16 @@ function skLinkSvg(lk, layout) {
   const from = lk.a === -1 ? layout.center : nodes[lk.a];
   const p = lk.pts ? { x: lk.pts[0], y: lk.pts[1] } : skEdgePoint(from, nodes[lk.b]);
   const q = lk.pts ? { x: lk.pts[2], y: lk.pts[3] } : skEdgePoint(nodes[lk.b], from);
-  const dot = lk.dot ? `<path d="${skWobEllipse(lk.dot[0], lk.dot[1], 4, 3.6, (lk.b || 0) * 7 + 2)}" fill="#111111" stroke="#111111" stroke-width="1.6"/>` : "";
+  const dot = lk.dot ? `<path d="${skWobEllipse(lk.dot[0], lk.dot[1], 4, 3.6, (lk.b || 0) * 7 + 2)}" fill="#111111" stroke="#111111" stroke-width="1.3"/>` : "";
   const seed = ((lk.a || 0) + 3) * 13 + (lk.b || 0) * 7;
   const mx = (p.x + q.x) / 2 + skJ(seed, 3), my = (p.y + q.y) / 2 + skJ(seed + 5, 3);
   let head = "";
   if (lk.arrow) {
     const a = Math.atan2(q.y - my, q.x - mx), s1 = 8.5, s2 = 7;
-    head = `<path d="M${(q.x - s1 * Math.cos(a - .5)).toFixed(1)} ${(q.y - s1 * Math.sin(a - .5)).toFixed(1)} L${q.x.toFixed(1)} ${q.y.toFixed(1)} L${(q.x - s2 * Math.cos(a + .42)).toFixed(1)} ${(q.y - s2 * Math.sin(a + .42)).toFixed(1)}" stroke="#111111" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    head = `<path d="M${(q.x - s1 * Math.cos(a - .5)).toFixed(1)} ${(q.y - s1 * Math.sin(a - .5)).toFixed(1)} L${q.x.toFixed(1)} ${q.y.toFixed(1)} L${(q.x - s2 * Math.cos(a + .42)).toFixed(1)} ${(q.y - s2 * Math.sin(a + .42)).toFixed(1)}" stroke="#111111" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
   }
-  return dot + `<path class="sk-draw" pathLength="100" d="M${p.x.toFixed(1)} ${p.y.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${q.x.toFixed(1)} ${q.y.toFixed(1)}" stroke="#111111" stroke-width="${lk.dash ? 2 : 2.6}" fill="none" stroke-linecap="round"${lk.dash ? ` stroke-dasharray="5 5" opacity=".6"` : ""}/>` + head;
+  const swell = lk.dash ? "" : `<path d="M${(p.x + (mx - p.x) * .55).toFixed(1)} ${(p.y + (my - p.y) * .55).toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${(mx + (q.x - mx) * .45).toFixed(1)} ${(my + (q.y - my) * .45).toFixed(1)}" stroke="#111111" stroke-width="2.7" opacity=".3" fill="none" stroke-linecap="round"/>`;
+  return dot + `<path class="sk-draw" pathLength="100" d="M${p.x.toFixed(1)} ${p.y.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${q.x.toFixed(1)} ${q.y.toFixed(1)}" stroke="#111111" stroke-width="${lk.dash ? 1.5 : 1.9}" fill="none" stroke-linecap="round"${lk.dash ? ` stroke-dasharray="5 5" opacity=".6"` : ""}/>` + swell + head;
 }
 function skSvg(v, opts) {
   const all = !!(opts && opts.all);
@@ -1435,15 +1475,15 @@ function skSvg(v, opts) {
   const steps = built.steps;
   const title = String(v.title || "Visual lecture").slice(0, 34);
   let out = `<rect x="0" y="0" width="${SK_W}" height="${SK_H}" fill="#FFFFFF" stroke="none"/>`
-    + `<text class="sk-title" x="180" y="40" font-size="22" font-weight="700" text-anchor="middle" fill="#111111">${mEsc(title)}</text>`
-    + `<path d="${skWobLine(180 - Math.min(150, title.length * 6), 52, 180 + Math.min(150, title.length * 6), 51, 77)}" stroke="#111111" stroke-width="3" stroke-linecap="round" opacity=".7"/>`
-    + `<path d="${skWobLine(180 - Math.min(140, title.length * 5.6), 57, 180 + Math.min(140, title.length * 5.6), 56, 78)}" stroke="#111111" stroke-width="1.6" stroke-linecap="round" opacity=".35"/>`
+    + `<text class="sk-title" x="180" y="40" font-size="22" font-weight="700" text-anchor="middle" fill="#111111" transform="rotate(-.6 180 40)">${mEsc(title)}</text>`
+    + `<path d="${skWobLine(180 - Math.min(150, title.length * 6), 52, 180 + Math.min(150, title.length * 6), 51, 77)}" stroke="#111111" stroke-width="2.2" stroke-linecap="round" opacity=".7"/>`
+    + `<path d="${skWobLine(180 - Math.min(140, title.length * 5.6), 57, 180 + Math.min(140, title.length * 5.6), 56, 78)}" stroke="#111111" stroke-width="1.2" stroke-linecap="round" opacity=".35"/>`
     + `<g transform="translate(0 8) scale(${SK_SX} ${SK_SY})">`;
   steps.forEach((step, i) => {
     const links = layout.links.filter(lk => (lk.b != null ? lk.b : lk.a + 1) === i);
     let group = `<g class="sk-step${all ? " shown" : ""}" data-step="${i}">`
       + (i === 0 ? layout.under : "")
-      + (layout.center && i === 0 ? `<path class="sk-draw sk-box" pathLength="100" d="${skWobEllipse(layout.center.x, layout.center.y, 30, 29, 44)}" fill="#FFFFFF" stroke="#111111" stroke-width="2.6" stroke-linecap="round"/>` + skDoodle(step.vis || "spark", layout.center.x, layout.center.y, 34) : "")
+      + (layout.center && i === 0 ? `<path class="sk-draw sk-box" pathLength="100" d="${skWobEllipse(layout.center.x, layout.center.y, 30, 29, 44)}" fill="#FFFFFF" stroke="#111111" stroke-width="2" stroke-linecap="round"/>` + skDoodle(step.vis || "spark", layout.center.x, layout.center.y, 28) : "")
       + links.map(lk => skLinkSvg(lk, layout)).join("")
       + skNodeSvg(layout.nodes[i], step, i)
       + `</g>`;
@@ -1463,25 +1503,42 @@ function boardSteps(v) {
   const details = (v && v.details || []).filter(c => c && (c.line || c.head));
   return skExpandSteps(cards.concat(details.map(d => ({ ...d, detail: true }))));
 }
-/* v161: however big the topic, break it into MORE small steps —
-   a long spoken line becomes two small visual steps, never one
-   bigger crowded step. Julie picks each sub-step's visual from
-   its own words. */
+/* v164 (Ajju 2026-12-05): every explanation uses AT LEAST 30
+   small visual steps. Lines split at commas/conjunctions first,
+   then the longest step keeps splitting in half until 30 tiny
+   steps exist (cap 36 so the dense board stays clear). Each
+   sub-step's visual is picked from its own words; the label
+   gate still forces label words to come from the spoken line. */
 function skExpandSteps(steps) {
-  const out = [];
-  for (const s of steps) {
-    const words = String(s.line || "").trim().split(/\s+/).filter(Boolean);
-    if (words.length > 8 && out.length < 11) {
-      let cut = Math.floor(words.length / 2);
-      for (let i = cut; i < words.length - 2; i++) if (/,$/.test(words[i]) || /^(and|mariyu|inka|then|tarvatha)$/i.test(words[i])) { cut = i + (/,$/.test(words[i]) ? 1 : 0); break; }
-      const a = words.slice(0, cut).join(" ").replace(/,$/, "");
-      const b = words.slice(cut).join(" ").replace(/^(and|mariyu|inka|then|tarvatha)\s+/i, "");
-      out.push({ ...s, line: a });
-      out.push({ ...s, line: b, vis: boardVisKind(b) || s.vis, sub: true });
-    } else out.push(s);
-    if (out.length >= 12) break;
+  const MIN = 30, MAX = 36;
+  const wordsOf = s => String(s.line || "").trim().split(/\s+/).filter(Boolean);
+  let out = steps.filter(s => wordsOf(s).length).map(s => ({ ...s }));
+  const splitAt = (s, minSide) => {
+    const words = wordsOf(s);
+    if (words.length < minSide * 2) return null;
+    let cut = Math.floor(words.length / 2);
+    let best = -1;
+    for (let i = minSide; i <= words.length - minSide; i++) {
+      if (/,$/.test(words[i - 1]) || /^(and|mariyu|inka|then|tarvatha)$/i.test(words[i])) { best = i; if (i >= cut) break; }
+    }
+    if (best > 0) cut = best;
+    const a = words.slice(0, cut).join(" ").replace(/,$/, "");
+    const b = words.slice(cut).join(" ").replace(/^(and|mariyu|inka|then|tarvatha)\s+/i, "");
+    if (!a || !b) return null;
+    return [{ ...s, line: a }, { ...s, line: b, head: "", vis: boardVisKind(b) || s.vis, sub: true }];
+  };
+  for (const minSide of [2, 1]) {
+    while (out.length < MIN && out.length < MAX) {
+      let bi = -1, bw = 0;
+      out.forEach((s, i) => { const w = wordsOf(s).length; if (w >= minSide * 2 && w > bw) { bw = w; bi = i; } });
+      if (bi < 0) break;
+      const pair = splitAt(out[bi], minSide);
+      if (!pair) break;
+      out.splice(bi, 1, pair[0], pair[1]);
+    }
+    if (out.length >= MIN) break;
   }
-  return out.slice(0, 12);
+  return out.slice(0, MAX);
 }
 function boardNarrationText(step, i = 0, total = 0) {
   const head = String(step.head || "").trim();
@@ -1798,7 +1855,7 @@ function boardDoubt(board) {
 }
 function boardVisKind(text) {
   const s = String(text || "").toLowerCase();
-  const M = [["sun", /sun|surya|sunlight|velugu/], ["leaf", /leaf|aaku/], ["water", /water|neeru|river|sea/], ["cloud", /cloud|megha/], ["rain", /rain|varsham/], ["food", /food|aaharam|apple|fruit/], ["air", /oxygen|air|gaali|wind/], ["cat", /\bcat\b|pilli/], ["dog", /\bdog\b|kukka/], ["fire", /fire|flame|burn/], ["earth", /earth|bhoomi|world/], ["moon", /moon|chandrudu/], ["star", /star|nakshatram/], ["heart", /heart|love/], ["brain", /brain|medadu|mind/], ["book", /book|pustakam|read|study/], ["clock", /clock|time|samayam/], ["flower", /flower|puvvu/], ["stem", /stem|kandam/], ["root", /root|verlu/], ["seed", /seed|vithanam/], ["sprout", /sprout|molaka/], ["fish", /fish|chepa/], ["tree", /tree|chettu/], ["house", /house|home|illu/], ["car", /car|vehicle/], ["phone", /phone|mobile/], ["computer", /computer|app|software/], ["robot", /robot/], ["eye", /eye|chudu/], ["chart", /chart|graph/], ["target", /target|goal/], ["gear", /gear|machine/], ["battery", /battery|energy|power/], ["shield", /shield|safe|protect/], ["key", /\bkey\b/], ["lock", /lock/], ["map", /map|route|path/], ["bridge", /bridge/], ["ladder", /ladder/], ["pyramid", /pyramid/], ["mountain", /mountain|konda/], ["bird", /bird|pakshi/], ["snow", /snow|ice/], ["idea", /idea/], ["question", /question|doubt/], ["check", /check|correct/], ["number", /number|count/], ["scale", /scale|balance|taraju/], ["magnet", /magnet/], ["plant", /plant|mokka/], ["vapour", /vapour|vapor|steam/], ["iceberg", /iceberg/], ["thought", /thought|alochana/], ["emotion", /emotion|feeling/], ["behavior", /behavior|behaviour/], ["cue", /cue|signal/], ["reward", /reward|prize/], ["data", /data|input/], ["result", /result|output|answer/], ["weight", /weight|heavy/], ["blocks", /blocks/], ["speech", /speech|words/], ["pencil", /pencil/]];
+  const M = [["sun", /sun|surya|sunlight|velugu/], ["leaf", /leaf|aaku/], ["water", /water|neeru|river|sea/], ["cloud", /cloud|megha/], ["rain", /rain|varsham/], ["food", /food|aaharam|apple|fruit/], ["air", /oxygen|air|gaali|wind/], ["cat", /\bcat\b|pilli/], ["dog", /\bdog\b|kukka/], ["fire", /fire|flame|burn/], ["earth", /earth|bhoomi|world/], ["moon", /moon|chandrudu/], ["star", /star|nakshatram/], ["heart", /heart|love/], ["brain", /brain|medadu|mind/], ["book", /book|pustakam|read|study/], ["clock", /clock|time|samayam/], ["flower", /flower|puvvu/], ["stem", /stem|kandam/], ["root", /root|verlu/], ["seed", /seed|vithanam/], ["sprout", /sprout|molaka/], ["fish", /fish|chepa/], ["tree", /tree|chettu/], ["house", /house|home|illu/], ["car", /\bcar\b|vehicle/], ["phone", /phone|mobile/], ["computer", /computer|app|software/], ["robot", /robot/], ["eye", /eye|chudu/], ["chart", /chart|graph/], ["target", /target|goal/], ["gear", /gear|machine/], ["battery", /battery|energy|power/], ["shield", /shield|safe|protect/], ["key", /\bkey\b/], ["lock", /lock/], ["map", /map|route|path/], ["bridge", /bridge/], ["ladder", /ladder/], ["pyramid", /pyramid/], ["mountain", /mountain|konda/], ["bird", /bird|pakshi/], ["snow", /snow|ice/], ["idea", /idea/], ["question", /question|doubt/], ["check", /check|correct/], ["number", /number|count/], ["scale", /scale|balance|taraju/], ["magnet", /magnet/], ["plant", /plant|mokka/], ["vapour", /vapour|vapor|steam/], ["iceberg", /iceberg/], ["thought", /thought|alochana/], ["emotion", /emotion|feeling/], ["behavior", /behavior|behaviour/], ["cue", /cue|signal/], ["reward", /reward|prize/], ["data", /data|input/], ["result", /result|output|answer/], ["weight", /weight|heavy/], ["blocks", /blocks/], ["speech", /speech|words/], ["pencil", /pencil/]];
   for (const [k, r] of M) if (r.test(s)) return k;
   return "";
 }

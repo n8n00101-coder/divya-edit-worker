@@ -1571,6 +1571,7 @@ body[data-screen="chat"] #s-chat:has(.msg) .msgs{padding-top:calc(52px + var(--s
 @keyframes skdraw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
 .lecture-svg{height:auto;aspect-ratio:360/660}
 .sk-title{font-family:"Segoe Print","Comic Sans MS",ui-rounded,system-ui,sans-serif}
+.lecture-svg .sk-step text{font-family:"Segoe Print","Comic Sans MS",ui-rounded,system-ui,sans-serif}
 .sk-box{stroke-linecap:round}
 .lecture-svg .m-focusring{display:none}
 .lecture-room .b-svg .sk-badge,.lecture-preview .lecture-svg .sk-badge{fill:#FFFFFF;stroke:#111111}
