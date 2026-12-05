@@ -314,6 +314,35 @@ def _lec_progress(pct, note):
         print("lecture progress post failed", type(e).__name__)
 
 
+def _lec_narration(step, i, total):
+    """v172: lecturer narration text from the Divi sample settings —
+    connector, head as its own sentence, line as comma phrases
+    (never a pause inside a number), closing reminder last."""
+    head = re.sub(r"\s+", " ", str(step.get("head") or "")).strip().rstrip(".")
+    line = re.sub(r"\s+", " ", str(step.get("line") or "")).strip().rstrip(".")
+    te = bool(re.search(r"undhi|chesthundhi|avthundhi|chudu|gurthu|artham", line + " " + head, re.I))
+    if step.get("detail"):
+        lead = "Inka okka point" if te else "One more point"
+    elif i == 0:
+        lead = "Chudu" if te else "Look here"
+    elif i == total - 1:
+        lead = "Anthe" if te else "So remember this"
+    else:
+        lead = "Ippudu ikkada chudu" if te else "Now watch this part"
+    phrases = []
+    if line:
+        protected = re.sub(r"(\d),(\d)", r"\1\u0001\2", line)
+        phrases = [p.strip().replace("\u0001", ",") for p in re.split(r"\s*[,;:]\s*|\s+-\s+", protected) if p.strip()]
+    parts = [lead + ","]
+    if head:
+        parts.append(head + ".")
+    if phrases:
+        parts.append(", ".join(phrases) + ".")
+    if i == total - 1 and te:
+        parts.append("Gurthu pettuko.")
+    return " ".join(parts)[:500]
+
+
 async def lecture_job(j):
     import subprocess
     lec = j.get("lecture") or {}
@@ -330,8 +359,7 @@ async def lecture_job(j):
     for i, step in enumerate(steps):
         raise_if_cancelled()
         _lec_progress(5 + 85 * i / len(steps), f"Lecture video rendering step {i + 1}/{len(steps)}")
-        head, line = str(step.get("head") or "").strip(), str(step.get("line") or "").strip()
-        narration = (f"{head}. {line}" if head and line else (head or line))[:500]
+        narration = _lec_narration(step, i, len(steps))
         frame = os.path.join(wd, f"f{i}.png"); audio = os.path.join(wd, f"a{i}.mp3"); seg = os.path.join(wd, f"s{i}.mp4")
         _lec_frame(frame, title, step, i, len(steps), narration, ratio=str(lec.get("ratio") or "16:9"), cap_style=str(lec.get("captionStyle") or "karaoke"), cap_pos=str(lec.get("captionPos") or "bottom"))
         # v169 (Ajju 2026-12-05): lecture voice-over runs on the
@@ -341,13 +369,26 @@ async def lecture_job(j):
         # TTS voice in the narration's own language, counted in
         # the delivery note — never silent.
         dlang = "te" if re.search(r"[\u0C00-\u0C7F]", narration) else "hi" if re.search(r"[\u0900-\u097F]", narration) else "ta" if re.search(r"[\u0B80-\u0BFF]", narration) else "hi" if lang == "Hindi" else "ta" if lang == "Tamil" else "te" if lang == "Telugu" else "en"
-        voice = {"hi": "hi-IN-SwaraNeural", "te": "te-IN-ShrutiNeural", "ta": "ta-IN-PallaviNeural"}.get(dlang, "en-US-AvaMultilingualNeural")
+        # v172: the voice gender matches the selected person — the
+        # Divi house voice is female, so a male pick uses the male
+        # TTS voice with the same lecturer narration settings.
+        vgender = str(lec.get("voiceGender") or "female").lower()
+        _voices = {("te", "male"): "te-IN-MohanNeural", ("te", "female"): "te-IN-ShrutiNeural",
+                   ("hi", "male"): "hi-IN-MadhurNeural", ("hi", "female"): "hi-IN-SwaraNeural",
+                   ("ta", "male"): "ta-IN-ValluvarNeural", ("ta", "female"): "ta-IN-PallaviNeural",
+                   ("en", "male"): "en-US-AndrewMultilingualNeural", ("en", "female"): "en-US-AvaMultilingualNeural"}
+        voice = _voices.get((dlang, vgender), _voices[(dlang, "female")])
+        from voicegate import clean_voice_gate
         divi_ok = False
-        if dlang in ("en", "te", "hi"):
+        if dlang in ("en", "te", "hi") and vgender != "male":
             engine_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "engine")
             try:
                 proc = subprocess.run([sys.executable, "engine.py", "--text", narration, "--lang", dlang, "--out", audio], cwd=engine_dir, capture_output=True, text=True, timeout=900)
                 divi_ok = proc.returncode == 0 and os.path.exists(audio) and os.path.getsize(audio) > 1000
+                if divi_ok:
+                    gate_ok, gate_metrics = clean_voice_gate(audio)
+                    print("lecture clean voice gate step", i, gate_ok, gate_metrics)
+                    divi_ok = gate_ok
                 if not divi_ok:
                     print("lecture divi failed step", i, proc.returncode)
             except Exception as e:
@@ -357,6 +398,10 @@ async def lecture_job(j):
         try:
             if not divi_ok:
                 await _doc.tts(narration, voice, "calm", audio)
+                gate_ok, gate_metrics = clean_voice_gate(audio)
+                print("lecture fallback clean voice gate step", i, gate_ok, gate_metrics)
+                if not gate_ok:
+                    raise RuntimeError("clean_voice_gate")
         except Exception as e:
             print("lecture tts failed step", i, type(e).__name__)
             dur = min(12.0, max(3.5, len(narration.split()) / 2.4))

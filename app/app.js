@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v171";
+const APP_V = "julie-v172";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -524,6 +524,68 @@ const VOICES = [
   { id: "m-elder-pedda", engine: "kokoro", kokoro: "bm_lewis", kokoroHi: "hm_psi", name: "Pedda Nanna", gender: "M", age: "elder", pitch: 0.8, rate: 0.9, kokoroPitch: 0.92 },
 ];
 const voiceById = id => VOICES.find(v => v.id === id) || VOICES.find(v => v.id === "house-julie");
+/* v172 (Ajju 2026-12-05): a boy's name/person must never get a girl
+   voice (and vice versa). The old system fallback treated every
+   "Google" voice as female, so on Google-voice phones a male pick
+   fell back to the whole language pool and could land on a female
+   voice; the lecture fallback ignored gender entirely. One shared
+   picker now classifies system voices by explicit gender tokens and
+   known voice names only — "Google" alone is unknown, never female.
+   Pool order: known same-gender, then unknown; a known opposite-
+   gender voice is never used while any same/unknown voice exists. */
+const SYS_FEMALE_NAMES = ["heera", "veena", "neerja", "swara", "kalpana", "zira", "samantha", "aria", "jenny", "ava", "shruti", "pallavi", "ananya", "priya", "kavya", "aditi", "sara", "sarah", "emma", "zira"];
+const SYS_MALE_NAMES = ["ravi", "prabhat", "madhur", "mohan", "christopher", "eric", "guy", "david", "daniel", "alex", "fred", "rishi", "andrew", "brian", "valluvar", "george", "ryan", "thomas"];
+function systemVoiceGender(name) {
+  const n = " " + String(name || "").toLowerCase().replace(/[^a-z]+/g, " ").trim() + " ";
+  if (/\b(female|woman|girl)\b/.test(n)) return "F";
+  if (/\b(male|man|boy)\b/.test(n)) return "M";
+  if (n.includes(" google us english ")) return "F"; // Chrome's default US voice is female; bare "Google" stays unknown
+  if (SYS_FEMALE_NAMES.some(x => n.includes(" " + x + " "))) return "F";
+  if (SYS_MALE_NAMES.some(x => n.includes(" " + x + " "))) return "M";
+  return "";
+}
+function pickSystemVoice(list, pick, want) {
+  const gender = pick && pick.gender === "M" ? "M" : "F";
+  const norm = v => String(v.lang || "").replace("_", "-");
+  const spread = pool => {
+    const group = VOICES.filter(v => v.gender === gender);
+    const gi = Math.max(0, group.findIndex(v => pick && v.id === pick.id));
+    return pool[gi % pool.length];
+  };
+  for (const l of want) {
+    const c = list.filter(x => norm(x) === l);
+    if (!c.length) continue;
+    const same = c.filter(x => systemVoiceGender(x.name) === gender);
+    if (same.length) return spread(same);
+    const unknown = c.filter(x => !systemVoiceGender(x.name));
+    if (unknown.length) return spread(unknown);
+  }
+  for (const l of want) {
+    const base = l.split("-")[0];
+    const c = list.filter(x => norm(x).split("-")[0] === base);
+    if (!c.length) continue;
+    const same = c.filter(x => systemVoiceGender(x.name) === gender);
+    if (same.length) return spread(same);
+    const unknown = c.filter(x => !systemVoiceGender(x.name));
+    if (unknown.length) return spread(unknown);
+  }
+  return null;
+}
+/* v172: lecture speaking settings measured from Ajju's Divi sample
+   (59.6 s): speech bursts ~1.0 s, phrase pauses median 0.34 s,
+   sentence pauses ~0.52 s, step pauses ~0.65 s, clean pauses
+   (interior RMS about -57 dB, peak -1.8 dB — no robotic noise).
+   The phone fallback speaks phrase by phrase with these pauses;
+   the Divi route gets the same plan as punctuation (head sentence,
+   comma phrases, closing sentence). Emphasis = key word/number
+   phrases spoken a touch slower with a small pitch lift — never
+   extreme pitch, which sounds robotic. */
+const LECTURE_VOICE_SETTINGS = { phrasePauseMs: 340, sentencePauseMs: 520, stepPauseMs: 650, rate: 0.97, emphasisRate: 0.94, emphasisPitch: 1.02 };
+function lecturerPick(pick) {
+  const p = pick || voiceById(S.voiceId);
+  const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  return { ...p, rate: clamp((p.rate || 1) * LECTURE_VOICE_SETTINGS.rate, 0.82, 1.05), pitch: clamp(p.pitch || 1, 0.85, 1.15), kokoroPitch: clamp(p.kokoroPitch || 1, 0.9, 1.1) };
+}
 const ageLabel = a => t({ child: "vChild", teen: "vTeen", adult: "vAdult", elder: "vElder" }[a]);
 function showVoiceName() { $$(".voiceName").forEach(e => e.textContent = voiceById(S.voiceId).name); }
 /* Picker status line: Kokoro load state, so a silent voice is never a mystery. */
@@ -709,22 +771,11 @@ function speak(text, ov, opts) {
     const want = isTe ? ["te-IN"] : isHi ? ["hi-IN"] : (S.lang === "hi" || S.lang === "hi-Latn") ? ["hi-IN", "en-IN"] : ["en-IN", "hi-IN", "en-GB", "en-US"];
     if (!list.length) { setLast("none"); announceVoiceFail("voiceNoVoice"); return fin(false); }
     const u = new SpeechSynthesisUtterance(clean);
-    const fem = /female|heera|veena|neerja|swara|kalpana|zira|samantha|google/i;
-    // v37: the old fallback picked the FIRST voice of the gender for all 10
-    // catalog voices of that gender — every female sample sounded identical,
-    // and on phones with a single en-IN voice, literally one voice for all 20.
-    // Spread catalog voices across the real system voices (same gender first)
-    // so fallback samples still differ, and keep each voice's own pitch/rate.
-    let v = null;
-    for (const l of want) {
-      const c = list.filter(x => x.lang.replace("_", "-") === l);
-      if (!c.length) continue;
-      const same = c.filter(x => pick.gender === "F" ? fem.test(x.name) : !fem.test(x.name));
-      const pool = same.length ? same : c;
-      v = pool[Math.max(0, VOICES.findIndex(x => x.id === pick.id)) % pool.length];
-      break;
-    }
-    if (v) { u.voice = v; u.lang = v.lang; setLast("system", v.name + " (" + v.lang + ")"); } else { u.lang = isTe ? "te-IN" : isHi ? "hi-IN" : srLang(); setLast("system", "system"); }
+    // v172: shared gender-correct picker — a boy name never lands on
+    // a known girl voice (the old "google = female" regex did that).
+    const v = pickSystemVoice(list, pick, want);
+    if (!v) { setLast("none"); announceVoiceFail("voiceNoVoice"); return fin(false); }
+    u.voice = v; u.lang = v.lang; setLast("system", v.name + " (" + v.lang + ")");
     u.rate = pick.rate; u.pitch = pick.pitch;
     let done = false; const done1 = ok => { if (!done) { done = true; fin(ok); } };
     u.onend = () => done1(true); u.onerror = () => done1(false);
@@ -1947,15 +1998,64 @@ function skExpandSteps(steps, mode) {
   }
   return out.slice(0, MAX);
 }
-function boardNarrationText(step, i = 0, total = 0) {
-  const head = String(step.head || "").trim();
+/* v172 (Ajju 2026-12-05): lecturer narration plan from the Divi
+   sample — short spoken phrases (~1 s bursts), a breath pause
+   between phrases, a longer pause after the head and between
+   steps, emphasis on the key word/number phrase, and NO pause
+   inside a number or a name. The phone fallback speaks the plan
+   phrase by phrase; the Divi route receives the same plan as
+   punctuation (head as its own sentence, phrases comma-joined). */
+function boardNarrationPhrases(line, head) {
+  let s = String(line || "").replace(/\s+/g, " ").trim().replace(/[.]+$/, "");
+  if (!s) return [];
+  s = s.replace(/(\d),(\d)/g, "$1\u0001$2"); // never pause inside a number
+  let parts = s.split(/\s*[,;:]\s*|\s+-\s+/).map(x => x.trim()).filter(Boolean);
+  const splitLong = arr => {
+    const out = [];
+    for (const p of arr) {
+      const words = p.split(/\s+/);
+      if (words.length <= 7) { out.push(p); continue; }
+      let cut = -1;
+      for (let k = 2; k < words.length - 1; k++) {
+        if (/^(mariyu|inka|tarvatha|and|then|because|kaani|but|so)$/i.test(words[k])) { cut = k; break; }
+      }
+      if (cut < 0) { out.push(p); continue; }
+      out.push(words.slice(0, cut).join(" "));
+      out.push(...splitLong([words.slice(cut).join(" ").replace(/^(mariyu|and)\s+/i, "")]));
+    }
+    return out;
+  };
+  parts = splitLong(parts).map(p => p.replace(/\u0001/g, ","));
+  const headWords = String(head || "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2);
+  return parts.map(p => ({ text: p, emphasis: /\d/.test(p) || headWords.some(w => p.toLowerCase().includes(w)) }));
+}
+function boardNarrationPlan(step, i = 0, total = 0) {
+  const head = String(step.head || "").replace(/\s+/g, " ").trim().replace(/[.]+$/, "");
   const line = String(step.line || "").trim();
   const te = /undhi|chesthundhi|avthundhi|chudu|telusukovali|gurthu|artham|kotha|daily|main points/i.test(line + " " + head) || (typeof S !== "undefined" && String(S.lang || "").startsWith("te"));
-  const core = head ? `${head}... ${line}` : line;
-  if (step.detail) return te ? `Inka okka point... ${core}.` : `One more point... ${core}.`;
-  if (i === 0) return te ? `Chudu... ${core}.` : `Look here... ${core}.`;
-  if (total && i === total - 1) return te ? `Anthe... ${core}. Gurthu pettuko.` : `So remember this... ${core}.`;
-  return te ? `Ippudu ikkada chudu... ${core}.` : `Now watch this part... ${core}.`;
+  const plan = [];
+  const add = (text, pauseAfterMs, emphasis) => { if (text) plan.push({ text, pauseAfterMs, emphasis: !!emphasis }); };
+  if (step.detail) add(te ? "Inka okka point" : "One more point", LECTURE_VOICE_SETTINGS.phrasePauseMs, false);
+  else if (i === 0) add(te ? "Chudu" : "Look here", LECTURE_VOICE_SETTINGS.phrasePauseMs, false);
+  else if (total && i === total - 1) add(te ? "Anthe" : "So remember this", LECTURE_VOICE_SETTINGS.phrasePauseMs, false);
+  else add(te ? "Ippudu ikkada chudu" : "Now watch this part", LECTURE_VOICE_SETTINGS.phrasePauseMs, false);
+  if (head) add(head, LECTURE_VOICE_SETTINGS.sentencePauseMs, true);
+  const phrases = boardNarrationPhrases(line, head);
+  phrases.forEach((p, k) => add(p.text, k === phrases.length - 1 ? LECTURE_VOICE_SETTINGS.stepPauseMs : LECTURE_VOICE_SETTINGS.phrasePauseMs, p.emphasis));
+  if (total && i === total - 1 && te) add("Gurthu pettuko", LECTURE_VOICE_SETTINGS.stepPauseMs, true);
+  return plan;
+}
+function boardNarrationText(step, i = 0, total = 0) {
+  const plan = boardNarrationPlan(step, i, total);
+  if (!plan.length) return "";
+  const head = String(step.head || "").replace(/\s+/g, " ").trim().replace(/[.]+$/, "");
+  const out = [];
+  plan.forEach((p, k) => {
+    const isHead = head && p.text === head;
+    const last = k === plan.length - 1;
+    out.push(p.text + (isHead || last || p.pauseAfterMs >= LECTURE_VOICE_SETTINGS.sentencePauseMs ? "." : ","));
+  });
+  return out.join(" ").replace(/,\s*([A-Z])/g, ", $1");
 }
 function boardFocusPos(board, i) {
   const lay = board && board._skLayout;
@@ -2099,9 +2199,9 @@ async function boardSpeakSystem(board, text, token, pick) {
     const u = new SpeechSynthesisUtterance(text);
     const isTe = /[\u0C00-\u0C7F]/.test(text), isHi = /[\u0900-\u097F]/.test(text);
     const want = isTe ? ["te-IN"] : isHi ? ["hi-IN"] : (S.lang === "hi" || S.lang === "hi-Latn") ? ["hi-IN", "en-IN"] : ["en-IN", "hi-IN", "en-GB", "en-US"];
-    let v = null;
-    for (const l of want) { v = list.find(x => x.lang.replace("_", "-") === l); if (v) break; }
-    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = isTe ? "te-IN" : isHi ? "hi-IN" : srLang();
+    const v = pickSystemVoice(list, pick, want); // v172: gender-correct, never first-voice
+    if (!v) { announceVoiceFail("voiceNoVoice"); resolve(false); return; }
+    u.voice = v; u.lang = v.lang;
     u.rate = pick.rate || 1; u.pitch = pick.pitch || 1;
     let done = false; const fin = ok => { if (!done) { done = true; resolve(!!ok && st.token === token); } };
     u.onend = () => fin(true); u.onerror = () => fin(false);
@@ -2141,13 +2241,31 @@ async function boardSpeakKokoro(board, text, token, pick) {
   });
 }
 async function boardSpeakStep(board, step, token, pick, index = 0, total = 0) {
-  const text = boardNarrationText(step, index, total);
-  const pick2 = { ...pick, rate: Math.max(.82, Math.min(1.08, (pick.rate || 1) * (index === 0 ? .96 : 1))), pitch: (pick.pitch || 1) * (index % 2 ? 1.02 : .99), kokoroPitch: (pick.kokoroPitch || 1) * (index % 2 ? 1.01 : .99) };
-  if (pick.engine === "kokoro" && typeof kokoroSpeak === "function") {
-    try { return await boardSpeakKokoro(board, text, token, pick2); }
-    catch { announceVoiceFail("voiceLoadFail"); }
+  const st = boardState(board);
+  const plan = boardNarrationPlan(step, index, total);
+  if (!plan.length) return true;
+  const base = lecturerPick(pick);
+  for (let k = 0; k < plan.length; k++) {
+    if (st.token !== token || !st.playing) return false;
+    if (!(await boardWaitPaused(board, token))) return false;
+    const p = plan[k];
+    const pick2 = p.emphasis
+      ? { ...base, rate: Math.max(.82, base.rate * (LECTURE_VOICE_SETTINGS.emphasisRate / LECTURE_VOICE_SETTINGS.rate)), pitch: Math.min(1.15, base.pitch * LECTURE_VOICE_SETTINGS.emphasisPitch), kokoroPitch: Math.min(1.1, base.kokoroPitch * 1.01) }
+      : base;
+    let ok = false;
+    if (pick.engine === "kokoro" && typeof kokoroSpeak === "function") {
+      try { ok = await boardSpeakKokoro(board, p.text, token, pick2); }
+      catch { announceVoiceFail("voiceLoadFail"); ok = await boardSpeakSystem(board, p.text, token, pick2); }
+    } else {
+      ok = await boardSpeakSystem(board, p.text, token, pick2);
+    }
+    if (!ok) return false;
+    if (k < plan.length - 1 && p.pauseAfterMs > 0) {
+      await new Promise(r => setTimeout(r, p.pauseAfterMs));
+      if (!(await boardWaitPaused(board, token))) return false;
+    }
   }
-  return boardSpeakSystem(board, text, token, pick2);
+  return true;
 }
 function boardHouseChunks(steps, start) {
   const chunks = []; let cur = [], len = 0;
@@ -2165,7 +2283,7 @@ async function boardHouseAudio(board, chunk, token) {
   if (st.houseCache[key]) return st.houseCache[key];
   const status = board.querySelector(".b-vstatus"); if (status) status.textContent = "Voice thayaru avthundhi…";
   const text = chunk.map(c => c.tx).join(" ");
-  const r = await api("voice/speak", { method: "POST", json: { text, voice: "house" } }).catch(() => null);
+  const r = await api("voice/speak", { method: "POST", json: { text, voice: "house", style: "lecture", settings: LECTURE_VOICE_SETTINGS } }).catch(() => null);
   if (!r || !r.ok || !r.job) throw new Error("house");
   const deadline = Date.now() + 300000;
   while (Date.now() < deadline) {
@@ -2225,7 +2343,7 @@ async function boardPlayHouse(board, v, token) {
       announceVoiceFail("voiceDiviFallback");
       const status = board.querySelector(".b-vstatus"); if (status) status.textContent = t("voiceDiviFallback");
       st.manual = true; st.index = chunk[0].i;
-      const okF = await boardPlaySteps(board, v, token, { engine: "system", rate: 1, pitch: 1 });
+      const okF = await boardPlaySteps(board, v, token, { ...lecturerPick(voiceById(S.voiceId)), engine: "system" });
       if (!okF && st.token === token && st.playing) announceVoiceFail("voiceVisualOnly");
       return okF;
     }
@@ -2246,7 +2364,7 @@ async function boardPlaySteps(board, v, token, pick) {
     const ok = await boardSpeakStep(board, steps[i], token, pick, i, steps.length);
     if (st.token !== token || !st.playing) return false;
     if (!ok) return false;
-    await new Promise(r => setTimeout(r, i === 0 ? 260 : i === steps.length - 1 ? 320 : 190));
+    await new Promise(r => setTimeout(r, LECTURE_VOICE_SETTINGS.stepPauseMs));
   }
   return true;
 }
@@ -3580,7 +3698,7 @@ async function makeLectureVideo(L, opts) {
        (and topic-matched BGM when asked) — the room itself
        stays caption-free, live explanation only. */
     const o = opts || {};
-    const r = await api("lecture/render", { method: "POST", json: { lec: L.id, lecture: L.visual, ratio, captionStyle: o.captionStyle || "karaoke", captionPos: o.captionPos || "bottom", bgm: !!o.bgm } });
+    const r = await api("lecture/render", { method: "POST", json: { lec: L.id, lecture: L.visual, ratio, captionStyle: o.captionStyle || "karaoke", captionPos: o.captionPos || "bottom", bgm: !!o.bgm, voiceId: S.voiceId } });
     if (r && r.ok) { loadVideos(); return; }
     lecAutoDl.delete(L.id);
     announce((r && r.error) || t("lecFail"));
