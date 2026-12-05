@@ -1484,3 +1484,18 @@ button.pill{min-height:38px}
    (Ajju screenshot: message lines hid behind the composer). */
 #s-chat .msgs{padding-bottom:calc(178px + var(--sab));scroll-padding-bottom:calc(178px + var(--sab))}
 body.kb-open #s-chat .msgs{padding-bottom:calc(96px + var(--sab));scroll-padding-bottom:calc(96px + var(--sab))}
+
+/* v154 (Ajju screenshots): floating chrome gets reserved zones so
+   scrolled content can never slide under the header circles or the
+   tab bar, and the composer/tab bar hide while the drawer is open
+   (the composer floated OVER the open drawer). */
+#screens{margin-top:calc(52px + var(--sat));margin-bottom:calc(62px + var(--sab))}
+.screen .scroll{padding-top:12px;padding-bottom:24px;scroll-padding-top:12px;scroll-padding-bottom:24px}
+.screen .pad{padding-top:12px;padding-bottom:24px}
+#s-chat{padding-top:0}
+.chat-hero{padding-top:8px}
+#s-chat:has(.msg) .chat-hero{padding-top:4px}
+.composer-wrap{bottom:calc(8px + var(--sab))}
+#s-chat .msgs{padding-bottom:calc(120px + var(--sab));scroll-padding-bottom:calc(120px + var(--sab))}
+body.kb-open .composer-wrap{bottom:calc(6px + var(--sab))}
+body.drawer-open .composer-wrap,body.drawer-open .tabbar{display:none}

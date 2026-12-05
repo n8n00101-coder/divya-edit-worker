@@ -82,5 +82,18 @@ ck("chat clears composer+tabbar", CSS.includes("#s-chat .msgs{padding-bottom:cal
 ck("paused setup has no hero banner", !JS.includes('if (pausedStep) setLive("setup", boxTitle)'));
 ck("edit replaces bubble in place", JS.includes("bEl.dataset.text = text") && JS.includes("edited: true"));
 ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card tap cheyu") && WORKER.includes("shownModels") && WORKER.includes("nextModel"));
+/* v154 guards (Ajju screenshots): drawer hides floating chrome,
+   Plan payment state never contradicts itself, failed payments clear */
+{
+  ck("drawer-open body class toggled", JS.includes('classList.add("drawer-open")') && JS.includes('classList.remove("drawer-open")'));
+  ck("drawer-open hides composer+tabbar", /body\.drawer-open \.composer-wrap,body\.drawer-open \.tabbar\{display:none\}/.test(CSS));
+  ck("chrome zones reserved", /#screens\{margin-top:calc\(52px/.test(CSS) && /#screens\{[^}]*margin-bottom:calc\(62px/.test(CSS));
+  ck("payNoneTxt wired", HTML.includes('id="payNoneTxt"') && JS.includes('$("#payNoneTxt")'));
+  ck("no stale KYC setup note", !JS.includes("must first set up a payment provider") && !JS.includes("KYC setup cheyyali") && !JS.includes("KYC setup karna hoga") && !JS.includes("KYC setup करना होगा"));
+  ck("payBuy tracks failed outcome", JS.includes('outcome = "failed"') && JS.includes('t("payCancelled")'));
+  ck("payAddBtn hidden when configured", JS.includes("addBtn.hidden = on"));
+  ck("connData guarded", JS.includes("connData = d.providers || []"));
+  ck("empty-field save feedback", JS.includes('t("needField")'));
+}
 console.log(`controlguardtest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
