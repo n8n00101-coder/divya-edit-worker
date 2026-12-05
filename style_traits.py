@@ -86,18 +86,64 @@ def measure_lufs(video_path):
 def _caption_box_pads(a):
     """Measure (padtop, padbot, padleft, padright) of the
     highlighted caption word inside its yellow box on one
-    frame array (RGB float). Glyph = dark components inside
-    the box that do not touch the box border (rounded-corner
-    background touches the border and is excluded)."""
+    frame array (RGB float). The caption box is isolated as
+    ONE connected yellow component in the caption band —
+    the old whole-zone yellow bbox also spanned card chips /
+    keyword yellows above the captions, inflating the box
+    and reporting a false 43px imbalance (pilot 7ea22c19).
+    Glyph = dark components inside the box that do not touch
+    the box border (rounded-corner background touches the
+    border and is excluded)."""
     import numpy as np
     h, w = a.shape[:2]
-    zone = a[int(0.72 * h):int(0.92 * h)]
+    zy0 = int(0.72 * h)
+    zone = a[zy0:int(0.92 * h)]
     r, g, b = zone[:, :, 0], zone[:, :, 1], zone[:, :, 2]
     yellow = (r > 190) & (g > 140) & (g < 240) & (b < 100)
     if int(yellow.sum()) < 40:
         return None
-    ys, xs = np.where(yellow)
-    y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
+    # Label yellow components (4-connectivity BFS, small zone)
+    # and keep the caption-box candidate: centroid in the
+    # caption band (>= 78% of frame height), box-like size.
+    lab = np.zeros(yellow.shape, dtype=int)
+    comps = []
+    cur = 0
+    hh, ww = yellow.shape
+    for sy in range(hh):
+        for sx in range(ww):
+            if yellow[sy, sx] and lab[sy, sx] == 0:
+                cur += 1
+                stack = [(sy, sx)]
+                lab[sy, sx] = cur
+                pts = []
+                while stack:
+                    cy, cx = stack.pop()
+                    pts.append((cy, cx))
+                    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        ny, nx = cy + dy, cx + dx
+                        if 0 <= ny < hh and 0 <= nx < ww \
+                                and yellow[ny, nx] \
+                                and lab[ny, nx] == 0:
+                            lab[ny, nx] = cur
+                            stack.append((ny, nx))
+                ys_c = [p[0] for p in pts]
+                xs_c = [p[1] for p in pts]
+                comps.append((len(pts), min(ys_c), max(ys_c),
+                              min(xs_c), max(xs_c),
+                              sum(ys_c) / len(ys_c)))
+    cand = None
+    for area, cy0, cy1, cx0, cx1, cym in comps:
+        if area < 40:
+            continue
+        if (zy0 + cym) < 0.78 * h:
+            continue
+        if (cy1 - cy0 + 1) > 0.07 * h or (cx1 - cx0 + 1) < 12:
+            continue
+        if cand is None or area > cand[0]:
+            cand = (area, cy0, cy1, cx0, cx1)
+    if cand is None:
+        return None
+    _, y0, y1, x0, x1 = cand
     sub = zone[y0:y1 + 1, x0:x1 + 1]
     dark = (sub[:, :, 0] < 80) & (sub[:, :, 1] < 80) \
         & (sub[:, :, 2] < 80)
@@ -270,7 +316,10 @@ def verify_traits(video_path, profile=None, plan_info=None, tmp=None):
         if m:
             cap_meas.append(m)
     if cap_meas:
-        diffs_c = [abs(m[0] - m[1]) for m in cap_meas]
+        # Centered means BOTH axes: vertical and horizontal
+        # pad imbalance (Ajju: word centered in the box).
+        diffs_c = [max(abs(m[0] - m[1]), abs(m[2] - m[3]))
+                   for m in cap_meas]
         mins_c = [min(m) for m in cap_meas]
         med_d = sorted(diffs_c)[len(diffs_c) // 2]
         med_m = sorted(mins_c)[len(mins_c) // 2]

@@ -342,6 +342,39 @@ def _draw_beat(d, beat, p, t, card=None):
                 + (-i * 1.1 if _up else i * 1.1)
             pts.append((x, y))
         d.line(pts, fill=YEL if _up else RED, width=5)
+    elif kind == "icon_scene":
+        # Big icon scene: the icon owns the card's upper half,
+        # keyword sits under it (distinct from statement's
+        # icon+keyword pair and kinetic_text's type-only beat).
+        _gb = int(9 * math.sin(t * 2.6))
+        _pulse_rings(d, cx, cy0 + int(ch * 0.24), t, anchor)
+        _icon(d, data.get("icon", "person"), cx,
+              cy0 + int(ch * 0.24) + _gb + slide,
+              int(120 * (0.7 + 0.3 * pop)), YEL)
+        _draw_wrapped_c(
+            d, cx, mid_y + int(ch * 0.10) + slide,
+            str(data.get("keyword", "")),
+            int(92 * (0.85 + 0.15 * pop)), WHI,
+            max_w=cw - 120, max_lines=2, glow=(70, 70, 70))
+    elif kind == "kinetic_text":
+        # Kinetic keyword: words land staggered with the voice
+        # progress, alternating white/yellow, no icon.
+        _words_kw = str(data.get("keyword", "")).split() or ["POINT"]
+        _shown = max(1, int(len(_words_kw)
+                            * min(1.0, 0.25 + p)))
+        _y = mid_y - 120 + slide
+        for _wi, _w in enumerate(_words_kw[:_shown]):
+            _text_c(d, cx, _y + _wi * 118, _w,
+                    _font(int(104 * (0.85 + 0.15 * pop))),
+                    YEL if _wi % 2 else WHI,
+                    glow=(90, 70, 0) if _wi % 2 else (60, 60, 60))
+        _uw = int((cw - 300) * min(1.0, max(0.0, p)))
+        if _uw > 4:
+            d.rounded_rectangle(
+                [cx - _uw // 2, _y + len(_words_kw[:_shown]) * 118 + 16,
+                 cx + _uw // 2,
+                 _y + len(_words_kw[:_shown]) * 118 + 26],
+                radius=5, fill=YEL)
     else:  # statement (default; also absorbs legacy burst)
         # Icon + keyword bob together (large-area motion so a
         # held statement beat never reads frozen).
@@ -638,8 +671,12 @@ def _synth_audio(voice_wav, beats, dur, tmp, mood="neutral"):
     # the old alternating 1.8/0.4 pumping. Ducking under the
     # voice is the sidechain's job, at a gentle ratio.
     _tt = np.arange(n) / sr
-    _arc = 0.35 + 1.25 * np.sin(
+    _arc = 0.5 + 1.05 * np.sin(
         np.pi * np.minimum(1.0, _tt / max(1.0, dur))) ** 1.1
+    # Tail floor: the bed must stay audible through the
+    # endcard (R11 silence at 40.0s, pilot 7ea22c19).
+    _tail = _tt > max(0.0, dur - 1.5)
+    _arc = np.where(_tail, np.maximum(_arc, 0.8), _arc)
     pad = pad * _arc * 1.3
     for _bi, _b in enumerate(beats):
         _a = int(float(_b.get("start", 0)) * sr)
@@ -653,9 +690,45 @@ def _synth_audio(voice_wav, beats, dur, tmp, mood="neutral"):
                 -_seg * 3.5)
     pad_p = _write("pad.wav", pad)
     sfx_p = _write("sfx.wav", sfx)
+    # Narration phrasing (MQ-LRA): TTS voice is flat, so the
+    # mix measured LRA 2.9-3.5 LU against the 4 LU floor even
+    # with a music arc. Gentle per-beat voice gains (emphasis
+    # beats lift, plain beats settle, 80 ms ramps) give the
+    # narration a natural dynamic range without pumping.
+    voice_p = voice_wav
+    try:
+        _vr = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", voice_wav, "-f",
+             "f32le", "-ac", "1", "-ar", str(sr), "-"],
+            capture_output=True, timeout=300)
+        if _vr.returncode == 0 and _vr.stdout:
+            _va = np.frombuffer(_vr.stdout, dtype="<f4").astype(
+                "float64")
+            _gain = np.ones(len(_va))
+            for _bi, _b in enumerate(beats):
+                _a = int(float(_b.get("start", 0)) * sr)
+                _e = min(len(_va),
+                         int(float(_b.get("end", dur)) * sr))
+                if _e <= _a:
+                    continue
+                _k = str(_b.get("kind") or "")
+                _g = 1.20 if _k in ("question", "counter",
+                                    "ring", "year", "compare") \
+                    else 0.92
+                if _bi == 0:
+                    _g *= 0.95
+                if _bi == len(beats) - 1:
+                    _g *= 1.10
+                _gain[_a:_e] = _g
+            _ramp = max(1, int(0.08 * sr))
+            _gain = np.convolve(
+                _gain, np.ones(_ramp) / _ramp, mode="same")
+            voice_p = _write("voice_dyn.wav", _va * _gain)
+    except Exception:
+        voice_p = voice_wav
     mix = os.path.join(tmp, "mix.wav")
     subprocess.run(
-        ["ffmpeg", "-y", "-loglevel", "error", "-i", voice_wav,
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", voice_p,
          "-i", pad_p, "-i", sfx_p, "-filter_complex",
          "[1:a][0:a]sidechaincompress=threshold=0.03:ratio=4:"
          "attack=20:release=250[duck];"
