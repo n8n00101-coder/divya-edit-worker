@@ -237,7 +237,7 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   const skCode = `const mEsc=s=>String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");\n`
     + app.slice(app.indexOf("const SK_W ="), app.indexOf("/* v172 (Ajju 2026-12-05): lecturer narration plan"))
     + "\n" + app.slice(app.indexOf("function boardVisKind"), app.indexOf("function boardLiveModel"))
-    + "\nreturn { SK_STYLE_CATALOG, SK_POSE_LIBRARY, skStyleForStep, skStepForm, skNodeSvg, skSvg, skStickIdentity, skPictogramCounts, skLectureIdentities };";
+    + "\nreturn { SK_STYLE_CATALOG, SK_STYLE_LOOK, SK_POSE_LIBRARY, skStyleForStep, skStepForm, skNodeSvg, skSvg, skStickIdentity, skPictogramCounts, skLectureIdentities };";
   const SK = new Function(skCode)();
   const codes = Object.keys(SK.SK_STYLE_CATALOG);
   T("style catalog A-X complete", codes.length === 24 && "ABCDEFGHIJKLMNOPQRSTUVWX".split("").every(c => codes.includes(c)), codes.join(""));
@@ -267,7 +267,11 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("stick identity marks", SK.skStickIdentity({ head: "Mother", line: "Mother wipes her eyes" }) === "mother" && SK.skStickIdentity({ head: "Girl", line: "Girl asks mother" }) === "girl" && SK.skStickIdentity({ head: "King", line: "King sits" }) === "king" && SK.skStickIdentity({ head: "Researcher", line: "Researcher studies" }) === "researcher");
   T("stick pose library", ["stand", "head-down", "chest-out", "shrug", "point", "wipe-eyes", "kneel", "walk", "arms-crossed", "hug", "look-at-viewer", "think"].every(p => SK.SK_POSE_LIBRARY[p]));
   T("lecture identity consistent", SK.skLectureIdentities([{ head: "Mother", line: "Mother smiles" }, { head: "She", line: "She adjusts" }])[1] === "mother");
-  T("board black marker only", !/#F2B60E|#CD3E40|#78C8FF/i.test(photoBoard.svg + waterBoard.svg));
+  T("board styles carry distinct guide looks", photoBoard.svg.includes("sk-stage") && photoBoard.svg.includes("#14141F") && photoBoard.svg.includes("#EFF6FF") && waterBoard.svg.includes("#2E86DE"));
+  T("board sketchnote stays black marker", !/#F2B60E|#CD3E40|#78C8FF|#26262F|#14141F/i.test(nodeSvg({ head: "Recap", line: "Remember the main points together", arc: "recap" }, 2)));
+  const lookBgs = new Set(Object.values(SK.SK_STYLE_LOOK).map(l => l.bg + l.ink + l.accent));
+  T("style looks all distinct palettes", lookBgs.size >= 20, String(lookBgs.size));
+  T("every style renders its stage", "ABCDEFGHIJKLMNOPQRSTUVWX".split("").every(c => nodeSvg({ head: "Point", line: "A clear point to explain", styleCode: c }, 1).includes(`data-style="${c}"`) && nodeSvg({ head: "Point", line: "A clear point to explain", styleCode: c }, 1).includes("sk-stage")));
   T("live sync anticipation + beat", app.includes("SK_ANTICIPATION_MS = 200") && app.includes("boardStartStepBeats") && app.includes("boardPulseStep") && css.includes("skStickBreathe") && css.includes("prefers-reduced-motion:reduce){.sk-stick"));
 }
 console.log(`\nvisualtest: ${pass} passed, ${fail} failed`);

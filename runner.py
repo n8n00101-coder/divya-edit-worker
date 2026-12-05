@@ -233,20 +233,24 @@ def _lec_frame(path, title, step, idx, total, narration, ratio="16:9", cap_style
     W, H = (720, 1280) if ratio == "9:16" else (1280, 720)
     s = min(W, H) / 720.0
     m = int(48 * s)
+    # v176: lecture-video frames carry the step's catalog style
+    # accent so styles read differently in video too.
+    _accents = {"A": (242, 182, 14), "B": (0, 0, 0), "C": (62, 124, 177), "D": (232, 131, 58), "E": (142, 108, 200), "F": (46, 134, 222), "G": (217, 164, 65), "H": (47, 163, 124), "I": (205, 62, 64), "J": (232, 131, 58), "K": (46, 127, 184), "L": (205, 62, 64), "M": (242, 182, 14), "N": (91, 141, 184), "O": (46, 134, 222), "P": (242, 182, 14), "Q": (34, 160, 107), "R": (242, 182, 14), "S": (201, 139, 75), "T": (205, 62, 64), "U": (217, 79, 48), "V": (184, 134, 11), "W": (195, 161, 72), "X": (120, 200, 255)}
+    accent = _accents.get(str(step.get("styleCode") or "").upper(), (37, 99, 235))
     img = Image.new("RGB", (W, H), (248, 250, 252))
     d = ImageDraw.Draw(img)
-    d.rectangle([0, 0, W, int(10 * s)], fill=(37, 99, 235))
+    d.rectangle([0, 0, W, int(10 * s)], fill=accent)
     d.text((m, int(34 * s)), str(title or "Lecture")[:60], font=_lec_font(int(32 * s), True), fill=(17, 24, 39))
     cnt = f"{idx + 1}/{total}"
-    d.text((W - m - d.textlength(cnt, font=_lec_font(int(28 * s), True)), int(36 * s)), cnt, font=_lec_font(int(28 * s), True), fill=(37, 99, 235))
+    d.text((W - m - d.textlength(cnt, font=_lec_font(int(28 * s), True)), int(36 * s)), cnt, font=_lec_font(int(28 * s), True), fill=accent)
     d.rounded_rectangle([m, int(96 * s), W - m, int(112 * s)], radius=int(8 * s), fill=(219, 234, 254))
-    d.rounded_rectangle([m, int(96 * s), m + int((W - 2 * m) * (idx + 1) / max(total, 1)), int(112 * s)], radius=int(8 * s), fill=(37, 99, 235))
+    d.rounded_rectangle([m, int(96 * s), m + int((W - 2 * m) * (idx + 1) / max(total, 1)), int(112 * s)], radius=int(8 * s), fill=accent)
     cap_h = int(120 * s)
-    d.rounded_rectangle([m, int(150 * s), W - m, H - cap_h - int(40 * s)], radius=int(24 * s), fill=(255, 255, 255), outline=(191, 219, 254), width=max(2, int(3 * s)))
+    d.rounded_rectangle([m, int(150 * s), W - m, H - cap_h - int(40 * s)], radius=int(24 * s), fill=(255, 255, 255), outline=accent, width=max(2, int(3 * s)))
     y = int(196 * s)
     tx = int(84 * s)
     if step.get("detail"):
-        d.text((tx, y - int(34 * s)), "DETAIL", font=_lec_font(int(20 * s), True), fill=(37, 99, 235))
+        d.text((tx, y - int(34 * s)), "DETAIL", font=_lec_font(int(20 * s), True), fill=accent)
     for ln in _lec_wrap(d, step.get("head") or "", _lec_font(int(52 * s), True), W - int(168 * s), 3):
         d.text((tx, y), ln, font=_lec_font(int(52 * s), True), fill=(17, 24, 39)); y += int(64 * s)
     y += int(14 * s)

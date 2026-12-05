@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v175";
+const APP_V = "julie-v176";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -1824,7 +1824,7 @@ function skText(x, y, t, size, seed, anchor) {
 }
 function skTitleUnits(t) {
   const SMALL = new Set(["A", "AN", "THE", "IS", "OF", "TO", "IN", "ON", "AND", "OR", "FOR"]);
-  return String(t || "").toUpperCase().split(/\s+/).filter(Boolean).reduce((a, w) => a + skTextUnits(w) * (SMALL.has(w) ? .74 : 1.14) + .3, 0);
+  return String(t || "").toUpperCase().split(/\s+/).filter(Boolean).reduce((a, w) => a + skTextUnits(w) * (SMALL.has(w) ? .74 : 1.14) + .55, 0);
 }
 function skTitleText(x, y, t, size, seed) {
   /* v171: reference titles rank words by importance — small
@@ -1833,11 +1833,11 @@ function skTitleText(x, y, t, size, seed) {
   const SMALL = new Set(["A", "AN", "THE", "IS", "OF", "TO", "IN", "ON", "AND", "OR", "FOR"]);
   const words = String(t || "").toUpperCase().split(/\s+/).filter(Boolean);
   const widths = words.map(w => skTextUnits(w) * size * (SMALL.has(w) ? .74 : 1.14));
-  const total = widths.reduce((a, b) => a + b, 0) + Math.max(0, words.length - 1) * size * .3;
+  const total = widths.reduce((a, b) => a + b, 0) + Math.max(0, words.length - 1) * size * .55;
   let cursor = x - total / 2, out = "";
   words.forEach((w, wi) => {
     out += skGlyphText(cursor, y, w, size * (SMALL.has(w) ? .74 : 1.14), (seed || 1) + wi * 97, "start", "sk-title");
-    cursor += widths[wi] + size * .3;
+    cursor += widths[wi] + size * .55;
   });
   return out;
 }
@@ -1859,9 +1859,13 @@ function skTitleText(x, y, t, size, seed) {
    write, eat, wave, gesture), synced to the spoken step: the
    action runs only while its step is the focused/spoken one. */
 /* v173 style-guide lecture board: the 24-style catalog (guide
-   section 4) mapped onto Julie's white board. Ajju's board rule
-   wins over the guide palette: every mark below is pure black
-   thin marker on white, original drawings only. */
+   section 4) mapped onto Julie's white board, original
+   drawings only. v176 (Ajju 2026-12-05): every style must look
+   different at one glance — the pure black thin-marker rule
+   belongs to the board styles (B sketchnote, C whiteboard);
+   the other styles keep their guide-defined looks (dark glass
+   card, coloured branches, pastel pipeline, gold title frame,
+   torn paper, split tints...) via SK_STYLE_LOOK stages. */
 const SK_STYLE_CATALOG = {
   A: { code: "A", name: "Glass stick-man card", ideas: ["person action", "feeling", "story", "social psychology", "viewer question"], form: "stickman", doodle: "person", renderer: "stickman-scene" },
   B: { code: "B", name: "Sketchnote / visual-thinking page", ideas: ["summary", "recap", "big picture", "how-to", "many parts"], form: "drawing", doodle: "scene", renderer: "sketchnote" },
@@ -2137,24 +2141,126 @@ function skConcreteSvg(fm, step, dr, scale, dx, dy) {
   return skDoodle(fm.vis, cx, cy, size);
 }
 function skKineticSize(keyword, ds) { return Math.max(11, Math.min(ds * .42, (ds - 14) / Math.max(1, skTextUnits(keyword)))); }
+/* v176: one distinct look per style. bg = stage ground, ink =
+   drawing stroke colour, accent = filled marks, frame = stage
+   border colour. B and C stay pure black marker on white. */
+const SK_STYLE_LOOK = {
+  A: { bg: "#26262F", ink: "#FFFFFF", accent: "#F2B60E", frame: "#8A8A96" },
+  B: { bg: "#FFFFFF", ink: "#000000", accent: "#000000", frame: "#000000" },
+  C: { bg: "#F2F7FA", ink: "#000000", accent: "#3E7CB1", frame: "#B9CDD9" },
+  D: { bg: "#FFF7E8", ink: "#274156", accent: "#E8833A", frame: "#E8C9A0" },
+  E: { bg: "#FBF7FF", ink: "#3B2E5A", accent: "#8E6CC8", frame: "#D9CBF2" },
+  F: { bg: "#EFF6FF", ink: "#1D4E7E", accent: "#2E86DE", frame: "#B9D4F2" },
+  G: { bg: "#F6E7C6", ink: "#5A4632", accent: "#B97F1E", frame: "#D9B96A" },
+  H: { bg: "#F4FBF7", ink: "#1E5B4A", accent: "#2FA37C", frame: "#BFE6D6" },
+  I: { bg: "#FFFFFF", ink: "#22304A", accent: "#CD3E40", frame: "#D5DCE8" },
+  J: { bg: "#FFF6F0", ink: "#5A3421", accent: "#E8833A", frame: "#F0D3B8" },
+  K: { bg: "#EAF4FB", ink: "#17456B", accent: "#78C8FF", frame: "#BCD9EE" },
+  L: { bg: "#FFFFFF", ink: "#141414", accent: "#CD3E40", frame: "#141414" },
+  M: { bg: "#FFFDF4", ink: "#333333", accent: "#F2B60E", frame: "#E5D9A8" },
+  N: { bg: "#F6F8FB", ink: "#2C3E55", accent: "#5B8DB8", frame: "#C9D6E4" },
+  O: { bg: "#F7FBFF", ink: "#1D4E7E", accent: "#2E86DE", frame: "#C4DDF5" },
+  P: { bg: "#FFFBEB", ink: "#6B5410", accent: "#F2B60E", frame: "#EBD98F" },
+  Q: { bg: "#F2FBF7", ink: "#14532D", accent: "#22A06B", frame: "#BFE6D2" },
+  R: { bg: "#FFFFFF", ink: "#14141F", accent: "#F2B60E", frame: "#14141F" },
+  S: { bg: "#F3E9D2", ink: "#4A3825", accent: "#C98B4B", frame: "#D8C39A" },
+  T: { bg: "#FFFFFF", ink: "#222222", accent: "#CD3E40", frame: "#BBBBBB" },
+  U: { bg: "#EFF7EC", ink: "#2F5233", accent: "#D94F30", frame: "#BFD8B8" },
+  V: { bg: "#FFF6E0", ink: "#3A2E14", accent: "#B8860B", frame: "#E3C878" },
+  W: { bg: "#14141F", ink: "#F2EEE6", accent: "#C3A148", frame: "#C3A148" },
+  X: { bg: "#FFF1E8", ink: "#3A2A20", accent: "#78C8FF", frame: "#F2C9A8" }
+};
+function skRecolor(svg, look) {
+  if (!look || (look.ink === "#000000" && look.accent === "#000000")) return svg;
+  return String(svg)
+    .replace(/class="sk-draw"/g, 'class="sk-draw sk-col"')
+    .replace(/class="sk-letter-draw"/g, 'class="sk-letter-draw sk-col"')
+    .replace(/class="([^"]*)"([^>]*?)fill="#000000"/g, 'class="$1 sk-colf"$2fill="#000000"');
+}
+function skStageGroup(dr, inner) {
+  return `<g class="sk-stage" transform="translate(${dr.x1.toFixed(1)} ${dr.y1.toFixed(1)}) scale(${(dr.ds / 100).toFixed(3)})">${inner}</g>`;
+}
+function skStageRect(x, y, w, h, rx, fill, stroke, sw, op) {
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" style="fill:${fill};stroke:${stroke};stroke-width:${sw || 1.6}${op ? `;opacity:${op}` : ""}"/>`;
+}
+function skStageCircle(cx, cy, r, fill, stroke, sw, op) {
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" style="fill:${fill};stroke:${stroke};stroke-width:${sw || 1.6}${op ? `;opacity:${op}` : ""}"/>`;
+}
+function skStagePath(d, stroke, sw, fill, dash) {
+  return `<path d="${d}" style="fill:${fill || "none"};stroke:${stroke};stroke-width:${sw || 2};stroke-linecap:round;stroke-linejoin:round${dash ? `;stroke-dasharray:${dash}` : ""}"/>`;
+}
+function skStyleStage(fm, dr, i) {
+  const look = SK_STYLE_LOOK[fm.style] || SK_STYLE_LOOK.B;
+  const seed = Math.round(dr.cx * 3 + dr.cy * 7 + (i || 0) * 31 + fm.style.charCodeAt(0));
+  const bg = skStageRect(1, 1, 98, 98, 6, look.bg, look.frame, 1.4);
+  switch (fm.style) {
+    case "A": return skStageGroup(dr, bg + skStageRect(6, 6, 88, 88, 8, "none", "#3A3A46", 1) + skStageCircle(12, 12, 3, look.accent, "none") + skStageRect(18, 10.5, 24, 3, 1.5, "#9A9AA5", "none"));
+    case "B": return skStageGroup(dr, bg + skHandEls(skFrameD(4, 4, 96, 96, 4), seed, 2.2) + skStageRect(26, 7, 48, 9, 2, "#FFFFFF", "#000000", 1.8) + skStagePath("M12 11 L13.4 14.6 L17 14.8 L14.2 16.9 L15 20.4 L12 18.4 L9 20.4 L9.8 16.9 L7 14.8 L10.6 14.6 Z", "#000000", 1, "#000000") + skStagePath("M88 11 L89.4 14.6 L93 14.8 L90.2 16.9 L91 20.4 L88 18.4 L85 20.4 L85.8 16.9 L83 14.8 L86.6 14.6 Z", "#000000", 1, "#000000"));
+    case "C": return skStageGroup(dr, bg + skStagePath("M6 28 L94 28 M6 48 L94 48 M6 68 L94 68 M6 88 L94 88", "#C7DCEA", 1) + `<g transform="rotate(-24 82 82)"><rect x="78" y="58" width="7" height="27" rx="2" style="fill:#2B2B2B;stroke:#2B2B2B"/><path d="M78 85 L81.5 93 L85 85 Z" style="fill:#2B2B2B"/></g>` + `<ellipse cx="87" cy="90" rx="10" ry="6.5" style="fill:#F2C9A8;stroke:#B98A5E;stroke-width:1.4"/>`);
+    case "D": return skStageGroup(dr, bg + skStageRect(4, 62, 26, 20, 5, "#FDE8D7", look.frame, 1.6) + skStageRect(37, 62, 26, 20, 5, "#D7EBFD", look.frame, 1.6) + skStageRect(70, 62, 26, 20, 5, "#DDF3E4", look.frame, 1.6) + skStagePath("M30 72 L37 72 M63 72 L70 72 M34 68 L37.5 72 L34 76 M67 68 L70.5 72 L67 76", look.accent, 2.2) + skStageCircle(17, 72, 3, look.accent, "none") + skStageCircle(50, 72, 3, look.accent, "none") + skStageCircle(83, 72, 3, look.accent, "none"));
+    case "E": {
+      const cols = ["#CD3E40", "#2E86DE", "#2FA37C", "#8E6CC8"], ends = [[16, 18], [84, 18], [16, 82], [84, 82]];
+      let out = bg;
+      ends.forEach((e, k) => { out += skStagePath(`M50 50 Q${(50 + e[0]) / 2 + (k % 2 ? 6 : -6)} ${(50 + e[1]) / 2} ${e[0]} ${e[1]}`, cols[k], 3) + skStageCircle(e[0], e[1], 5, cols[k], "none"); });
+      return skStageGroup(dr, out + skStageCircle(50, 50, 12, "#F2B60E", look.ink, 1.8));
+    }
+    case "F": return skStageGroup(dr, bg + skStageRect(30, 6, 40, 20, 4, "#DCEBFA", look.ink, 1.8) + skStagePath("M50 34 L66 46 L50 58 L34 46 Z", look.ink, 1.8, "#FFF3D6") + skStageRect(30, 66, 40, 20, 4, "#DDF3E4", look.ink, 1.8) + skStagePath("M50 26 L50 34 M50 58 L50 66 M47 62 L50 66 L53 62", look.accent, 2.2));
+    case "G": return skStageGroup(dr, bg + skStageRect(6, 53, 88, 3, 1.5, look.accent, "none") + skStageCircle(16, 54.5, 4, look.ink, "none") + skStageCircle(38, 54.5, 4, look.accent, "none") + skStageCircle(62, 54.5, 4, look.ink, "none") + skStageCircle(84, 54.5, 4, look.accent, "none") + skStageRect(8, 34, 16, 10, 3, "#FFF3D6", look.frame, 1.4) + skStageRect(30, 62, 16, 10, 3, "#FFF3D6", look.frame, 1.4) + skStageRect(54, 34, 16, 10, 3, "#FFF3D6", look.frame, 1.4) + skStageRect(76, 62, 16, 10, 3, "#FFF3D6", look.frame, 1.4));
+    case "H": return skStageGroup(dr, bg + skStageCircle(38, 50, 26, "#2FA37C", look.ink, 1.8, .3) + skStageCircle(62, 50, 26, "#F2B60E", look.ink, 1.8, .38));
+    case "I": return skStageGroup(dr, bg + skStagePath("M20 8 L20 92 M40 8 L40 92 M60 8 L60 92 M80 8 L80 92 M8 20 L92 20 M8 40 L92 40 M8 60 L92 60 M8 80 L92 80", "#D5DCE8", 1) + skStagePath("M12 88 L12 12 M12 88 L90 88", look.ink, 2) + skStagePath("M16 78 L38 60 L60 42 L84 18", look.accent, 3.2) + skStageCircle(16, 78, 3, look.accent, "none") + skStageCircle(38, 60, 3, look.accent, "none") + skStageCircle(60, 42, 3, look.accent, "none") + skStageCircle(84, 18, 3, look.accent, "none"));
+    case "J": {
+      const fills = ["#CD3E40", "#E8833A", "#F2B60E", "#2FA37C"], ws = [30, 48, 66, 84];
+      let out = bg;
+      ws.forEach((w, k) => { const y1 = 14 + k * 18, y2 = y1 + 16; out += skStagePath(`M${50 - w / 2 + 4} ${y1} L${50 + w / 2 - 4} ${y1} L${50 + w / 2} ${y2} L${50 - w / 2} ${y2} Z`, "#FFFFFF", 1.5, fills[k]); });
+      return skStageGroup(dr, out);
+    }
+    case "K": {
+      if (fm.variant === "iceberg") return skStageGroup(dr, skStageRect(1, 1, 98, 44, 6, "#DFF2FF", "none") + skStageRect(1, 45, 98, 54, 6, "#2E7FB8", "none") + skStagePath("M32 45 L44 22 L58 30 L68 45 L60 78 L42 84 L34 62 Z", "#9CC8E8", 1.8, "#FFFFFF") + skStagePath("M6 45 L94 45", "#FFFFFF", 1.6));
+      if (fm.variant === "seedtree") return skStageGroup(dr, bg + skStageRect(1, 80, 98, 19, 6, "#CDE7C5", "none"));
+      if (fm.variant === "mirror") return skStageGroup(dr, skStageRect(1, 1, 98, 98, 6, "#EAF6FF", look.frame, 1.4));
+      if (fm.variant === "chain") return skStageGroup(dr, skStageRect(1, 1, 98, 98, 6, "#F1F1F4", look.frame, 1.4));
+      if (fm.variant === "scale") return skStageGroup(dr, skStageRect(1, 1, 98, 98, 6, "#FFF7E8", look.frame, 1.4));
+      return skStageGroup(dr, bg);
+    }
+    case "L": {
+      let dots = "";
+      for (let x = 8; x <= 92; x += 12) for (let y = 8; y <= 92; y += 12) dots += skStageCircle(x, y, 1.5, "#E3E3E3", "none");
+      return skStageGroup(dr, bg + dots + skStageRect(4, 16, 92, 68, 3, "#FFFFFF", "none"));
+    }
+    case "M": return skStageGroup(dr, bg + skStageRect(26, 4, 48, 10, 3, look.accent, "none") + skStageRect(5, 18, 42, 30, 4, "#FDE8D7", "none") + skStageRect(53, 14, 42, 26, 4, "#D7EBFD", "none") + skStageRect(8, 54, 38, 32, 4, "#DDF3E4", "none") + skStageRect(54, 48, 42, 38, 4, "#FDE3E3", "none"));
+    case "N": return skStageGroup(dr, bg + skStageRect(6, 38, 24, 24, 4, "#D7EBFD", look.ink, 1.8) + skStageRect(38, 38, 24, 24, 4, "#DDF3E4", look.ink, 1.8) + skStageRect(70, 38, 24, 24, 4, "#FDE8D7", look.ink, 1.8) + skStagePath("M30 50 L38 50 M62 50 L70 50 M35 46 L39 50 L35 54 M67 46 L71 50 L67 54", look.accent, 2.2) + skStageCircle(18, 50, 3, look.ink, "none") + skStageCircle(50, 50, 6, "none", look.ink, 1.8) + skStagePath("M76 50 L80 55 L88 44", "#2FA37C", 2.6));
+    case "O": return skStageGroup(dr, bg + skStagePath("M50 20 A30 30 0 0 1 80 50", "#2E86DE", 13) + skStagePath("M80 50 A30 30 0 0 1 50 80", "#2FA37C", 13) + skStagePath("M50 80 A30 30 0 0 1 20 50", "#F2B60E", 13) + skStagePath("M20 50 A30 30 0 0 1 50 20", "#CD3E40", 13) + skStagePath("M74 42 L82 52 L72 54 Z", "#2E86DE", 1, "#2E86DE") + skStageCircle(50, 50, 9, "#FFFFFF", look.ink, 1.8));
+    case "P": return skStageGroup(dr, bg + skStageRect(8, 84, 84, 2, 1, look.frame, "none"));
+    case "Q": return skStageGroup(dr, bg + skStagePath("M10 90 L90 90 M20 86 L20 90 M35 86 L35 90 M50 86 L50 90 M65 86 L65 90 M80 86 L80 90", look.frame, 1.4));
+    case "R": return skStageGroup(dr, bg + skStageRect(8, 36, 84, 26, 4, look.accent, "none", 0, .9));
+    case "S": return skStageGroup(dr, skStagePath("M16 18 L34 13 L52 18 L70 13 L86 20 L82 38 L88 55 L82 72 L86 84 L66 79 L48 86 L30 80 L14 85 L18 66 L12 50 L18 34 Z", look.frame, 1.8, look.bg) + `<g transform="rotate(-18 22 14)"><rect x="12" y="9" width="20" height="9" style="fill:#F2D492;opacity:.85"/></g>` + `<g transform="rotate(16 80 14)"><rect x="70" y="9" width="20" height="9" style="fill:#F2D492;opacity:.85"/></g>` + skStageRect(24, 24, 52, 52, 2, "#FFFFFF", look.frame, 1.4));
+    case "T": return skStageGroup(dr, skStageRect(1, 1, 49, 98, 6, "#FDE3E3", "none") + skStageRect(50, 1, 49, 98, 6, "#D7EBFD", "none") + skStageRect(49.2, 1, 1.6, 98, 0, look.ink, "none") + skStageCircle(50, 50, 10, "#FFFFFF", look.ink, 1.8) + skGlyphText(50, 54, "VS", 10, seed + 5));
+    case "U": return skStageGroup(dr, bg + skStagePath("M12 82 C30 60 24 44 44 40 C64 36 58 22 80 16", look.ink, 2.6, "none", "5 4") + skStageCircle(12, 82, 3.4, look.accent, "none") + skStageCircle(44, 40, 3.4, look.accent, "none") + skStageCircle(80, 16, 3.4, look.accent, "none") + skStagePath("M80 16 L80 4", look.ink, 2) + skStagePath("M80 4 L90 7 L80 10 Z", look.accent, 1, look.accent));
+    case "V": return skStageGroup(dr, skStageRect(8, 8, 84, 84, 5, look.bg, look.frame, 1.8) + skStagePath("M74 8 L92 26 L74 26 Z", look.frame, 1.4, "#F2DFA8") + skStageRect(18, 20, 34, 3, 1.5, look.accent, "none"));
+    case "W": return skStageGroup(dr, bg + skStageRect(9, 9, 82, 82, 3, "none", look.frame, 1.2) + skStageRect(1, 1, 8, 8, 0, look.accent, "none") + skStageRect(91, 1, 8, 8, 0, look.accent, "none") + skStageRect(1, 91, 8, 8, 0, look.accent, "none") + skStageRect(91, 91, 8, 8, 0, look.accent, "none"));
+    case "X": return skStageGroup(dr, skStageCircle(50, 50, 47, "#FFE3D3", look.frame, 1.4));
+    default: return skStageGroup(dr, bg);
+  }
+}
 function skStyleSvg(fm, step, dr, i) {
   const seed = Math.round(dr.cx * 3 + dr.cy * 7 + (i || 0) * 31 + fm.style.charCodeAt(0));
   switch (fm.style) {
-    case "A": return skLocalGroup(dr, skHandEls(skFrameD(9, 10, 91, 90, 10), seed, 2.4)) + skStickman(step, dr.cx, dr.cy + 2, dr.ds * .72, { pose: fm.pose, identity: fm.identity });
+    case "A": return skStickman(step, dr.cx, dr.cy + 2, dr.ds * .72, { pose: fm.pose, identity: fm.identity });
     case "C": return skConcreteSvg(fm, step, dr, .92) + `<g class="sk-marker-tip" style="--sk-tip-x:${(dr.ds - 20).toFixed(1)}px;--sk-tip-y:${(dr.ds * .42).toFixed(1)}px"><path class="sk-draw" pathLength="100" d="M${(dr.x1 + 7).toFixed(1)} ${(dr.y1 + 9).toFixed(1)} L${(dr.x1 + 14).toFixed(1)} ${(dr.y1 + 3).toFixed(1)}" fill="none" stroke="#000000" stroke-width="2.4" stroke-linecap="round"/><circle cx="${(dr.x1 + 7).toFixed(1)}" cy="${(dr.y1 + 9).toFixed(1)}" r="2.6" fill="#000000"/></g>`;
-    case "D": return skConcreteSvg(fm, step, dr, .84, 0, -.05) + skLocalGroup(dr, skHandEls("M24 87 L42 87 M58 87 L76 87 M40 83 L45 87 L40 91 M74 83 L79 87 L74 91", seed, 2.2) + skHandCircle(20, 87, 2.6, 2.6, seed + 3, true) + skHandCircle(50, 87, 2.6, 2.6, seed + 5, true) + skHandCircle(82, 87, 2.6, 2.6, seed + 7, true));
-    case "E": return skDoodle("mindmap", dr.cx, dr.cy, dr.ds * .96) + (fm.vis !== "mindmap" ? skConcreteSvg(fm, step, dr, .34) : "");
-    case "F": return fm.vis === "scene" ? skDoodle("flowchart", dr.cx, dr.cy, dr.ds * .96) : skConcreteSvg(fm, step, dr, .96);
-    case "G": return skDoodle("timeline", dr.cx, dr.cy, dr.ds * .96) + (fm.vis !== "timeline" ? skConcreteSvg(fm, step, dr, .3, .22, -.22) : "");
+    case "D": return skConcreteSvg(fm, step, dr, .5, 0, -.16);
+    case "E": return fm.vis === "mindmap" ? skDoodle("spark", dr.cx, dr.cy, dr.ds * .3) : skConcreteSvg(fm, step, dr, .3);
+    case "F": return skConcreteSvg(fm, step, dr, .32, 0, -.26);
+    case "G": return fm.vis !== "timeline" ? skConcreteSvg(fm, step, dr, .3, .22, -.22) : "";
     case "H": return skDoodle("venn", dr.cx, dr.cy, dr.ds * .96) + (fm.vis !== "venn" ? skConcreteSvg(fm, step, dr, .3) : "");
-    case "I": return skDoodle("coordinate", dr.cx, dr.cy, dr.ds * .96) + (fm.vis !== "coordinate" ? skConcreteSvg(fm, step, dr, .3, .18, -.18) : "");
-    case "J": return skDoodle("pyramid", dr.cx, dr.cy, dr.ds * .96);
+    case "I": return "";
+    case "J": return "";
     case "K": {
       if (fm.variant === "scale") return skLocalGroup(dr, skHandEls("M24 34 L76 26 M50 30 L50 72 M24 34 L14 54 L34 54 Z M76 26 L66 46 L86 46 Z M36 82 L64 82 L56 72 L44 72 Z", seed, 2.5));
       if (fm.variant === "chain") return skLocalGroup(dr, skHandCircle(21, 50, 10, 7, seed + 3, false) + skHandCircle(35, 50, 10, 7, seed + 5, false) + skHandCircle(65, 50, 10, 7, seed + 7, false) + skHandCircle(79, 50, 10, 7, seed + 9, false) + skHandEls("M47 37 L53 45 L47 53 L53 61", seed + 11, 2.5));
       if (fm.variant === "mirror") return skLocalGroup(dr, skHandCircle(50, 42, 24, 30, seed + 3, false) + skHandEls("M50 72 L50 84 M36 86 L64 86", seed + 5, 2.5) + skStickFace(/sad|tears/.test(skStepText(step)) ? "sad" : "viewer", 50, 42, fm.identity, seed, false));
       if (fm.variant === "seedtree") return skDoodle("seed", dr.cx - dr.ds * .22, dr.cy + dr.ds * .08, dr.ds * .42) + skLocalGroup(dr, skHandEls("M38 58 C46 49 54 49 62 58 M58 52 L63 58 L56 60", seed, 2.4)) + skDoodle("tree", dr.cx + dr.ds * .2, dr.cy - dr.ds * .02, dr.ds * .52);
-      return skDoodle(fm.variant === "bridge" ? "bridge" : fm.variant === "mountain" ? "mountain" : "iceberg", dr.cx, dr.cy, dr.ds * .96);
+      if (fm.variant === "iceberg") return "";
+      return skDoodle(fm.variant === "bridge" ? "bridge" : "mountain", dr.cx, dr.cy, dr.ds * .96);
     }
     case "L": {
       const count = /before|after|then|dialogue|story/.test(skStepText(step)) ? 3 : 2;
@@ -2166,7 +2272,8 @@ function skStyleSvg(fm, step, dr, i) {
       return out;
     }
     case "M": return skLocalGroup(dr, skHandEls(skFrameD(14, 11, 86, 29, 4) + " " + skFrameD(56, 39, 85, 63, 4) + " M20 78 L44 78 M24 78 L24 68 M34 78 L34 62 M44 78 L44 70 M44 50 L56 50 M70 63 L52 72", seed, 2.4) + skHandCircle(30, 50, 13, 13, seed + 3, false)) + skConcreteSvg(fm, step, dr, .32, -.2, 0);
-    case "N": return skLocalGroup(dr, skHandEls(skFrameD(8, 38, 32, 62, 4) + " " + skFrameD(38, 38, 62, 62, 4) + " " + skFrameD(68, 38, 92, 62, 4) + " M32 50 L38 50 M62 50 L68 50 M35 46 L39 50 L35 54 M65 46 L69 50 L65 54 M74 50 L79 56 L88 44", seed, 2.4) + skHandCircle(50, 50, 7, 7, seed + 3, false) + skHandCircle(20, 50, 3, 3, seed + 5, true));
+    case "N": return "";
+    case "O": return skConcreteSvg(fm, step, dr, .26);
     case "P": {
       const c = fm.counts || { total: 10, filled: 5 }; let out = "";
       const spacing = c.total === 1 ? 80 : 80 / (c.total - 1), hw = Math.min(4, spacing * .34), hr = Math.min(3.1, spacing * .3);
@@ -2184,9 +2291,9 @@ function skStyleSvg(fm, step, dr, i) {
     case "R": { const kw = fm.keyword || "POINT"; const size = skKineticSize(kw, dr.ds); const w = skTextUnits(kw) * size; return skGlyphText(dr.cx, dr.cy + size * .36, kw, size, seed) + `<path class="sk-draw" pathLength="100" d="${skHandD(`M${(dr.cx - w / 2).toFixed(1)} ${(dr.cy + size * .58).toFixed(1)} L${(dr.cx + w / 2).toFixed(1)} ${(dr.cy + size * .58).toFixed(1)}`, seed + 3, 1.1)}" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round"/>`; }
     case "S": return skLocalGroup(dr, skHandEls("M16 18 L34 13 L52 18 L70 13 L86 20 L82 38 L88 55 L82 72 L86 84 L66 79 L48 86 L30 80 L14 85 L18 66 L12 50 L18 34 Z M24 16 L34 24 M76 16 L66 24", seed, 2.4)) + skConcreteSvg(fm, step, dr, .52);
     case "T": return skDoodle("compare", dr.cx, dr.cy, dr.ds * .96);
-    case "U": return skDoodle("journey", dr.cx, dr.cy, dr.ds * .96) + (/\b(girl|boy|woman|man|person|she|he)\b/.test(skStepText(step)) ? skStickman(step, dr.cx - dr.ds * .28, dr.cy + dr.ds * .27, dr.ds * .3, { pose: "walk", identity: fm.identity }) : "");
-    case "V": { const txt = fm.evidence || fm.keyword || "STUDY"; const size = Math.max(11, Math.min(dr.ds * .34, (dr.ds * .58) / Math.max(1, skTextUnits(txt)))); const src = /journal/.test(skStepText(step)) ? "JOURNAL" : /research/.test(skStepText(step)) ? "RESEARCH" : /study/.test(skStepText(step)) ? "STUDY" : "SOURCE"; return skLocalGroup(dr, skHandEls(skFrameD(14, 14, 86, 86, 5) + " M74 14 L86 26 L74 26 Z M30 80 L70 80", seed, 2.4)) + skGlyphText(dr.cx, dr.cy + 2, txt, size, seed + 5) + skGlyphText(dr.cx, dr.cy + dr.ds * .24, src, 9, seed + 9); }
-    case "W": return skLocalGroup(dr, skHandEls(skFrameD(7, 7, 93, 93, 8) + " " + skFrameD(14, 14, 86, 86, 6) + " M7 7 L15 7 L15 15 L7 15 Z M85 7 L93 7 L93 15 L85 15 Z M7 85 L15 85 L15 93 L7 93 Z M85 85 L93 85 L93 93 L85 93 Z", seed, 2.3)) + skConcreteSvg(fm, step, dr, .58);
+    case "U": return /\b(girl|boy|woman|man|person|she|he)\b/.test(skStepText(step)) ? skStickman(step, dr.cx - dr.ds * .28, dr.cy + dr.ds * .27, dr.ds * .3, { pose: "walk", identity: fm.identity }) : "";
+    case "V": { const txt = fm.evidence || fm.keyword || "STUDY"; const size = Math.max(11, Math.min(dr.ds * .34, (dr.ds * .58) / Math.max(1, skTextUnits(txt)))); const src = /journal/.test(skStepText(step)) ? "JOURNAL" : /research/.test(skStepText(step)) ? "RESEARCH" : /study/.test(skStepText(step)) ? "STUDY" : "SOURCE"; return skGlyphText(dr.cx, dr.cy + 2, txt, size, seed + 5) + skGlyphText(dr.cx, dr.cy + dr.ds * .24, src, 9, seed + 9); }
+    case "W": return skConcreteSvg(fm, step, dr, .58);
     case "X": return skCloseupSvg(step, dr, fm);
     default: return skConcreteSvg(fm, step, dr, .96);
   }
@@ -2236,8 +2343,9 @@ function skNodeSvg(n, step, i, total) {
   const dr = skDrawingRect(n);
   const fm = skStepForm(step, i, total);
   const vis = fm.vis;
-  const inner = skStyleSvg(fm, step, dr, i);
-  const draw = `<g class="sk-anim sk-anim-${fm.anim}" data-form="${fm.form}" data-style="${fm.style}">${inner}</g>`;
+  const look = SK_STYLE_LOOK[fm.style] || SK_STYLE_LOOK.B;
+  const inner = skStyleStage(fm, dr, i) + skRecolor(skStyleSvg(fm, step, dr, i), look);
+  const draw = `<g class="sk-anim sk-anim-${fm.anim}" data-form="${fm.form}" data-style="${fm.style}" style="--sk-ink:${look.ink};--sk-accent:${look.accent}">${inner}</g>`;
   /* speech bubble beside the drawing where a person speaks/asks */
   const talk = ["person", "behavior", "emotion", "speech", "thought", "portrait"].includes(vis) || /\b(say|says|ask|asks|talk|question|cheppu|adugu)\b/i.test(String(step.line || ""));
   const bubble = talk && vis !== "speech" && !["L", "M", "N", "P", "Q", "R", "V", "W"].includes(fm.style) ? skDoodle("speech", dr.cx + dr.ds / 2 + 13, dr.cy - 16, 19) : "";
