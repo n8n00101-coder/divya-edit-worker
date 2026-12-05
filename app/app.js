@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v170";
+const APP_V = "julie-v171";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -1086,7 +1086,12 @@ function skFormatFor(v) {
 function skHead(step) {
   const h = String((step && step.head) || "").trim();
   if (h) return h;
-  return String((step && step.line) || "Point").trim().split(/\s+/).slice(0, 2).join(" ");
+  /* v171: a label must read as a meaning, never a fragment —
+     skip joining words and take the first content words. */
+  const STOP = new Set(["the", "a", "an", "is", "are", "of", "to", "in", "on", "and", "or", "it", "its"]);
+  const words = String((step && step.line) || "Point").trim().split(/\s+/).filter(Boolean);
+  const content = words.filter(w => !STOP.has(w.toLowerCase().replace(/[^a-z]/gi, "")));
+  return (content.length ? content : words).slice(0, 2).join(" ");
 }
 function skLabelLines(text, maxChars) {
   const words = String(text || "").trim().split(/\s+/).filter(Boolean);
@@ -1124,12 +1129,8 @@ function skSegHitsRect(p, q, r) {
    width; sizes shrink only so the longest word fits with clear
    space around it. */
 function skLineWidth(t, size) {
-  /* mirrors skText: first word a touch bigger (1.1x, or 1.06x
-     when the line is a single word) */
-  const up = String(t || "").toUpperCase();
-  const sp = up.indexOf(" ");
-  if (sp === -1) return skTextUnits(up) * size * 1.06;
-  return skTextUnits(up.slice(0, sp)) * size * 1.1 + skTextUnits(up.slice(sp)) * size;
+  /* v171: mirrors skText — every label word the same size */
+  return skTextUnits(String(t || "").toUpperCase()) * size;
 }
 function skLabelSize(n, head) {
   const base = n.fs || 12.5;
@@ -1137,7 +1138,7 @@ function skLabelSize(n, head) {
   const avail = Math.max(30, n.w - 18);
   /* v170: size from the real drawn glyph width of the widest
      word so labels fit with clear space around every word. */
-  const widest = Math.max(.5, ...words.map((w, wi) => skTextUnits(w) * (words.length === 1 ? 1.06 : wi === 0 ? 1.1 : 1)));
+  const widest = Math.max(.5, ...words.map(w => skTextUnits(w)));
   return Math.max(10, Math.min(base, avail / widest));
 }
 function skMaxChars(n, head) {
@@ -1225,13 +1226,13 @@ function skCleanSteps(steps) {
     let head = skHead(s);
     const lw = line.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
     const hw = head.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-    if (!hw.length || !hw.every(w => lw.includes(w))) head = line.split(/\s+/).filter(Boolean).slice(0, 2).join(" ") || "Point";
+    if (!hw.length || !hw.every(w => lw.includes(w))) head = skHead({ line }) || "Point";
     head = head.replace(/\s+/g, " ").trim();
     head = head.charAt(0).toUpperCase() + head.slice(1);
     let vis = String(s.vis || "");
     const want = boardVisKind(line + " " + head);
     if (want && want !== vis) vis = want;
-    if (!vis) vis = "spark";
+    if (!vis) vis = /\b(he|she|they|person|people|man|woman|student|teacher|lecturer)\b/.test(line.toLowerCase()) ? "person" : "scene";
     return { ...s, head, vis };
   });
 }
@@ -1249,6 +1250,14 @@ function skGateCheck(layout, steps) {
     if (n.shape !== "label" && !n.big && n.w < 72) issues.push(`node${i}-narrow`);
     const head = skHead(steps[i]);
     if (!head || head.length < 2) issues.push(`node${i}-head`);
+    /* v171 meaning-accuracy gate (Ajju 2026-12-05): the drawing
+       must express its step in one look. When the step's words
+       name a concrete visual, the chosen drawing must be that
+       visual; a generic spark never stands in for a meaning. */
+    const want = boardVisKind(`${steps[i].line || ""} ${head}`);
+    const chosen = skStepForm(steps[i]).vis;
+    if (want && chosen !== want && chosen !== "cycle" && !(chosen === "chart" && /\d|percent/.test(String(steps[i].line || "")))) issues.push(`meaning-${i}`);
+    if (!want && chosen === "spark") issues.push(`meaning-${i}`);
   });
   for (const lk of layout.links) {
     if (lk.b != null && (lk.b < 0 || lk.b >= nodes.length)) issues.push("link-dangling");
@@ -1272,11 +1281,11 @@ function skLayoutFor(format, n, steps) {
     const nodes = [], links = [];
     /* v168: bigger drawings and labels so the visible area reads
        clearly on a phone without zooming (ds 52 -> 72, fs 13 -> 17). */
-    const ROW = 196, TOP = 168;
-    nodes[0] = N(160, TOP, 190, 146, { fs: 18, ds: 80, hero: true });
+    const ROW = 214, TOP = 168;
+    nodes[0] = N(160, TOP, 190, 164, { fs: 18, ds: 88, hero: true });
     for (let i = 1; i < n; i++) {
       const row = Math.floor((i - 1) / 2), col = (i - 1) % 2;
-      nodes[i] = N(col ? 236 : 84, TOP + (row + 1) * ROW, 144, 134, { fs: 17, ds: 72 });
+      nodes[i] = N(col ? 236 : 84, TOP + (row + 1) * ROW, 144, 152, { fs: 17, ds: 80 });
     }
     const dc = i => { const d = skDrawingRect(nodes[i]); return [d.cx, d.cy]; };
     for (let i = 1; i < n; i++) {
@@ -1293,7 +1302,7 @@ function skLayoutFor(format, n, steps) {
       }
       links.push({ a: i - 1, b: i, arrow: true, poly });
     }
-    const h = TOP + Math.ceil((n - 1) / 2) * ROW + 80;
+    const h = TOP + Math.ceil((n - 1) / 2) * ROW + 112;
     return { nodes, links, under: "", w: 320, h };
   }
   switch (format) {
@@ -1432,8 +1441,10 @@ function skHandSubpaths(d) {
 function skHandJitter(sub, seed, amt) {
   const pts = sub.pts.map((p, pi) => {
     const end = pi === 0 || pi === sub.pts.length - 1;
-    const a = end ? amt * .35 : amt;
-    return [p[0] + skJ(seed + pi * 3, a), p[1] + skJ(seed + pi * 5 + 1, a)];
+    const a = end ? amt * .3 : amt * .55;
+    /* low-frequency wobble: neighbouring points drift together,
+       like a hand moving, not per-point zigzag noise */
+    return [p[0] + Math.sin(seed * .37 + pi * .9) * a, p[1] + Math.cos(seed * .53 + pi * .8) * a];
   });
   if (pts.length > 2) {
     const n = pts.length;
@@ -1443,18 +1454,28 @@ function skHandJitter(sub, seed, amt) {
   }
   return pts;
 }
+function skSmoothD(pts) {
+  /* v171: reference marker strokes are smooth continuous lines,
+     not faceted polylines — Catmull-Rom through the points. */
+  if (pts.length < 3) return pts.map((p, pi) => `${pi ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ");
+  let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ` C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
 function skHandD(d, seed, amt) {
-  return skHandSubpaths(d).map((sub, si) => skHandJitter(sub, seed + si * 17, amt || 1.4).map((p, pi) => `${pi ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ")).join(" ");
+  return skHandSubpaths(d).map((sub, si) => skSmoothD(skHandJitter(sub, seed + si * 17, amt || 1.4))).join(" ");
 }
 function skHandEls(d, seed, w, dash) {
   let out = "";
   skHandSubpaths(d).forEach((sub, si) => {
     const pts = skHandJitter(sub, seed + si * 17, 1.6);
     if (pts.length < 2) return;
-    const seg = (list, width) => `<path class="sk-draw" pathLength="100" d="${list.map((p, pi) => `${pi ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ")}" fill="none" stroke="#000000" stroke-width="${width.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
-    if (dash || pts.length < 5) { out += seg(pts, w); return; }
-    const n = pts.length, a = Math.max(2, Math.round(n * .28)), b = Math.min(n - 2, Math.round(n * .72));
-    out += seg(pts.slice(0, a + 1), w * .72) + seg(pts.slice(a, b + 1), w * 1.14) + seg(pts.slice(b), w * .8);
+    out += `<path class="sk-draw" pathLength="100" d="${skSmoothD(pts)}" fill="none" stroke="#000000" stroke-width="${w.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
   });
   return out;
 }
@@ -1466,8 +1487,7 @@ function skHandCircle(cx, cy, rx, ry, seed, filled) {
   }
   const start = skJ(seed, 2.4), sweep = 5.5 + Math.abs(skJ(seed + 9, .45));
   for (let k = 0; k <= 16; k++) { const a = start + sweep * k / 16; pts.push([cx + rx * (1 + skJ(seed + k * 3, .07)) * Math.cos(a) + skJ(seed + k * 7, .8), cy + ry * (1 + skJ(seed + k * 5, .07)) * Math.sin(a) + skJ(seed + k * 11, .8)]); }
-  const seg = (list, width) => `<path class="sk-draw" pathLength="100" d="${list.map((p, pi) => `${pi ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ")}" fill="none" stroke="#000000" stroke-width="${width.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  return seg(pts.slice(0, 6), 2.0) + seg(pts.slice(5, 12), 3.2) + seg(pts.slice(11), 2.25);
+  return `<path class="sk-draw" pathLength="100" d="${skSmoothD(pts)}" fill="none" stroke="#000000" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`;
 }
 function skHandify(inner, seed) {
   let out = String(inner).replace(/<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"([^>]*)\/>/g, (m, cx, cy, r, attrs) => skHandCircle(Number(cx), Number(cy), Number(r), Number(r), seed + Number(cx), /fill="#000000"/.test(attrs)));
@@ -1485,7 +1505,7 @@ const SK_DOODLE = {
   stem: '<path d="M50 92 L49 22"/><path d="M50 46 C39 46 33 38 32 30 C42 31 48 38 50 46Z"/><path d="M50 36 C61 36 67 28 68 20 C58 21 52 28 50 36Z"/>',
   tree: '<path d="M50 90 L50 58"/><path d="M50 14 C66 14 76 28 72 42 C84 50 80 68 64 70 L38 70 C22 68 18 50 29 41 C26 26 36 14 50 14Z"/><circle cx="42" cy="38" r="3"/><circle cx="61" cy="48" r="3"/>',
   flower: '<circle cx="50" cy="26" r="11"/><circle cx="29" cy="44" r="11"/><circle cx="71" cy="44" r="11"/><circle cx="39" cy="64" r="11"/><circle cx="61" cy="64" r="11"/><circle cx="50" cy="47" r="8"/><path d="M50 74 L50 93"/>',
-  water: '<path d="M8 62 C20 52 32 74 44 62 C56 52 68 74 80 62 C86 57 90 59 94 62"/><path d="M8 80 C20 71 32 90 44 80 C56 71 68 90 80 80"/><path d="M50 10 C60 24 66 32 66 42 C66 52 59 58 50 58 C41 58 34 52 34 42 C34 32 40 24 50 10Z"/>',
+  water: '<path d="M50 8 C61 23 68 32 68 43 C68 54 60 61 50 61 C40 61 32 54 32 43 C32 32 39 23 50 8Z"/><path d="M8 74 C20 65 32 83 44 74 C56 65 68 83 80 74 C86 70 90 71 94 74"/><path d="M8 89 C20 81 32 97 44 89 C56 81 68 97 80 89"/>',
   cloud: '<path d="M26 68 C14 66 12 50 24 45 C26 31 44 25 54 33 C68 27 84 38 82 52 C90 60 82 70 70 69 L30 69Z"/>',
   rain: '<path d="M26 44 C14 42 13 27 25 23 C28 11 44 7 53 14 C66 9 80 18 78 31 C86 38 79 46 68 45 L30 45Z"/><path d="M30 58 L26 72 M50 59 L46 73 M70 58 L66 72"/><path d="M14 88 C26 81 38 93 50 87 C62 81 74 93 86 87"/>',
   vapour: '<path d="M32 78 C27 64 38 56 32 42 C29 32 34 26 32 17 M54 80 C49 66 60 58 54 44 C51 34 56 28 54 19 M73 78 C68 64 79 56 73 42"/><path d="M14 90 C26 82 38 95 50 89 C62 82 74 95 86 89"/>',
@@ -1552,7 +1572,7 @@ const SK_DOODLE = {
   venn: '<circle cx="38" cy="50" r="24"/><circle cx="62" cy="50" r="24"/>',
   timeline: '<path d="M10 58 L88 58"/><path d="M80 50 L90 58 L80 66"/><path d="M24 58 L24 44 M44 58 L44 44 M64 58 L64 44"/><circle cx="24" cy="38" r="5"/><circle cx="44" cy="38" r="5"/><circle cx="64" cy="38" r="5"/>',
   coordinate: '<path d="M50 12 L50 88 M12 50 L88 50"/><path d="M50 12 L43 22 M50 12 L57 22 M88 50 L78 43 M88 50 L78 57"/><path d="M24 76 C38 70 44 44 58 34 C66 28 72 26 80 25"/>',
-  cycle: '<path d="M50 14 C70 14 84 30 84 50"/><path d="M84 50 L74 44 M84 50 L76 60"/><path d="M84 50 C84 72 68 86 50 86"/><path d="M50 86 L58 76 M50 86 L42 76"/><path d="M50 86 C30 86 16 70 16 50"/><path d="M16 50 L26 56 M16 50 L24 40"/><path d="M16 50 C16 28 32 14 50 14"/><circle cx="50" cy="50" r="7"/>',
+  cycle: '<path d="M50 13 C71 13 85 29 85 48"/><path d="M85 48 L72 41 M85 48 L74 59"/><path d="M50 87 C29 87 15 71 15 52"/><path d="M15 52 L28 59 M15 52 L26 41"/>',
   compare: '<path d="M50 14 L50 86"/><path d="M22 30 L40 30 L40 62 L22 62Z"/><path d="M60 42 L78 42 L78 62 L60 62Z"/><path d="M16 74 L84 74"/>',
   journey: '<path d="M14 82 C30 60 38 70 50 50 C62 30 72 36 84 20" stroke-dasharray="6 5"/><circle cx="14" cy="82" r="5"/><path d="M84 20 C78 12 90 10 90 19 C90 27 84 33 84 33 C84 33 78 27 78 19"/>',
   framework: '<path d="M14 24 L42 24 L42 50 L14 50Z"/><path d="M58 24 L86 24 L86 50 L58 50Z"/><path d="M36 62 L64 62 L64 86 L36 86Z"/><path d="M42 37 L58 37 M50 50 L50 62"/>',
@@ -1577,79 +1597,77 @@ function skDoodle(kind, x, y, s) {
    cap height 10 units, baseline y=10; entry = [advance, strokes]
    where each stroke is a list of [x,y] points. */
 const SK_GLYPH = {
-  A: [6.4, [[[.4, 10], [3.2, .2], [6, 10]], [[1.6, 6.8], [4.9, 6.5]]]],
-  B: [5.8, [[[1, .2], [1, 10]], [[1, .4], [3.6, .4], [5, 1.6], [4.9, 3.4], [3.4, 4.6], [1, 4.6]], [[1, 4.6], [3.8, 4.6], [5.3, 6.2], [5.1, 8.4], [3.6, 10], [1, 10]]]],
-  C: [5.8, [[[5.3, 2], [3.8, .5], [1.9, 1.2], [.9, 3.4], [.9, 6.6], [2, 9], [3.9, 9.8], [5.4, 8.2]]]],
-  D: [6, [[[1, .2], [1, 10]], [[1, .3], [3.2, .3], [5.2, 2.2], [5.4, 5.2], [5, 8.2], [3.2, 10], [1, 10]]]],
-  E: [5.2, [[[4.8, .3], [1, .3], [1, 10], [5, 10]], [[1, 5], [4, 5]]]],
-  F: [5, [[[4.8, .3], [1, .3], [1, 10]], [[1, 4.9], [3.9, 4.9]]]],
-  G: [6, [[[5.4, 2.2], [4, .5], [2, 1.2], [1, 3.6], [1, 6.8], [2.2, 9.2], [4.2, 9.8], [5.5, 8.6], [5.5, 6.2], [3.6, 6]]]],
-  H: [6.2, [[[1, .2], [1, 10]], [[5.2, .2], [5.2, 10]], [[1, 5], [5.2, 5]]]],
-  I: [3, [[[1.5, .3], [1.5, 10]], [[.5, .3], [2.5, .3]], [[.5, 10], [2.5, 10]]]],
-  J: [4.6, [[[4.2, .3], [4.2, 7.6], [3.2, 9.6], [1.6, 9.8], [.7, 8.6]]]],
-  K: [6, [[[1, .2], [1, 10]], [[5.2, .3], [1.4, 5.2]], [[2.2, 4.2], [5.4, 10]]]],
-  L: [5, [[[1, .2], [1, 10], [4.9, 10]]]],
-  M: [7.6, [[[.6, 10], [.6, .3], [3.8, 5.4], [7, .3], [7, 10]]]],
-  N: [6.4, [[[.8, 10], [.8, .3], [5.6, 9.6], [5.6, .3]]]],
-  O: [6.2, [[[3.4, .3], [5.2, 1.2], [5.8, 3.4], [5.6, 6.4], [4.6, 8.8], [3, 9.9], [1.4, 8.9], [.6, 6.2], [.7, 3.2], [1.8, 1.1], [3.3, .4]]]],
-  P: [5.8, [[[1, 10], [1, .3]], [[1, .3], [3.8, .3], [5.1, 1.8], [4.9, 3.8], [3.6, 5], [1, 5]]]],
-  Q: [6.4, [[[3.4, .3], [5.2, 1.2], [5.8, 3.4], [5.6, 6.4], [4.6, 8.8], [3, 9.9], [1.4, 8.9], [.6, 6.2], [.7, 3.2], [1.8, 1.1], [3.3, .4]], [[3.6, 7.6], [6, 10.6]]]],
-  R: [6, [[[1, 10], [1, .3]], [[1, .3], [3.8, .3], [5.1, 1.8], [4.9, 3.8], [3.6, 5], [1, 5]], [[3.2, 5], [5.4, 10]]]],
-  S: [5.6, [[[5, 1.8], [3.6, .4], [1.8, .9], [1.2, 2.8], [2.2, 4.6], [4.2, 5.8], [5, 7.4], [4.2, 9.3], [2.4, 9.9], [.8, 8.6]]]],
-  T: [5.8, [[[.4, .4], [5.4, .4]], [[2.9, .4], [2.9, 10]]]],
-  U: [6.2, [[[.9, .3], [.9, 6.8], [1.8, 9.2], [3.1, 9.9], [4.5, 9.2], [5.3, 6.8], [5.3, .3]]]],
-  V: [6.2, [[[.4, .3], [3.1, 10], [5.8, .3]]]],
-  W: [8, [[[.3, .3], [1.9, 10], [3.9, 3.2], [5.9, 10], [7.7, .3]]]],
-  X: [6, [[[.6, .3], [5.4, 10]], [[5.4, .3], [.6, 10]]]],
-  Y: [6, [[[.5, .3], [3, 4.6], [5.5, .3]], [[3, 4.6], [3, 10]]]],
-  Z: [5.8, [[[.6, .4], [5.2, .4], [.8, 9.8], [5.4, 9.8]]]],
-  "0": [5.6, [[[3.1, .3], [4.7, 1.2], [5.2, 3.6], [5, 6.6], [4, 9], [2.7, 9.9], [1.3, 8.8], [.7, 6], [.8, 3.2], [1.8, 1.1], [3.1, .4]]]],
-  "1": [3.6, [[[1.2, 2.2], [2.4, .4], [2.4, 10]], [[1.2, 10], [3.4, 10]]]],
-  "2": [5.4, [[[.9, 2.4], [2.2, .6], [4.2, .8], [4.9, 2.8], [3.6, 5.4], [.9, 9.8], [5, 9.8]]]],
-  "3": [5.4, [[[1, 1.2], [3.2, .4], [4.8, 1.8], [4.4, 3.8], [2.8, 4.9], [4.6, 5.6], [5, 7.8], [3.8, 9.8], [1.6, 9.7], [.8, 8.6]]]],
-  "4": [5.8, [[[3.8, 10], [3.8, .3], [.7, 7.2], [5.4, 7.2]]]],
-  "5": [5.4, [[[4.8, .4], [1.2, .4], [1, 4.4], [3.4, 4], [5, 5.6], [4.8, 8.2], [3, 9.9], [1, 9.4], [.7, 8.2]]]],
-  "6": [5.6, [[[4.6, 1.6], [2.6, .6], [1.2, 2.6], [.8, 6.2], [1.6, 9], [3.2, 9.9], [4.9, 8.8], [5, 6.4], [3.6, 5], [1.6, 5.6], [.9, 7]]]],
-  "7": [5.2, [[[.7, .4], [5, .4], [2.8, 10]]]],
-  "8": [5.6, [[[2.8, 4.9], [1.4, 3.6], [1.6, 1.4], [3, .4], [4.4, 1.3], [4.3, 3.4], [2.8, 4.9], [1.2, 6.4], [1.5, 8.8], [3, 9.9], [4.5, 8.9], [4.6, 6.5], [2.8, 4.9]]]],
-  "9": [5.6, [[[1.2, 8.4], [3.2, 9.6], [4.7, 7.6], [5, 3.8], [4.2, 1.2], [2.6, .4], [1, 1.4], [1, 3.8], [2.4, 5.2], [4.4, 4.6], [5, 3.2]]]],
-  " ": [3.2, []],
-  ".": [2.2, [[[1.1, 9.5], [1.15, 9.9]]]],
-  ",": [2.4, [[[1.5, 8.4], [1, 10.9]]]],
-  "'": [2, [[[1.2, .4], [.9, 2.4]]]],
-  "-": [3.6, [[[.4, 5.2], [3.2, 5]]]],
-  "+": [4.6, [[[2.3, 2.4], [2.3, 7.6]], [[.6, 5], [4, 5]]]],
-  "/": [3.8, [[[3.2, .4], [.6, 10]]]],
-  "(": [3, [[[2.4, .4], [1.2, 2.6], [1, 5.2], [1.2, 7.8], [2.4, 9.8]]]],
-  ")": [3, [[[.6, .4], [1.8, 2.6], [2, 5.2], [1.8, 7.8], [.6, 9.8]]]],
-  ":": [2.2, [[[1.1, 3.4], [1.15, 3.8]], [[1.1, 8.2], [1.15, 8.6]]]],
-  "!": [2.2, [[[1.1, .4], [1.1, 6.6]], [[1.1, 9.5], [1.15, 9.9]]]],
-  "?": [5, [[[1, 2.2], [2.2, .6], [4.2, .8], [4.8, 2.8], [3.4, 4.6], [2.6, 6]], [[2.6, 9.4], [2.65, 9.8]]]],
-  "%": [8.4, [[[2.2, .6], [3.4, 1.2], [3.3, 2.8], [2.1, 3.4], [1.1, 2.6], [1.2, 1.2], [2.2, .7]], [[6.8, .4], [1.6, 9.8]], [[6.2, 6.6], [7.4, 7.2], [7.3, 8.8], [6.1, 9.4], [5.1, 8.6], [5.2, 7.2], [6.2, 6.7]]]],
-  "&": [6.4, [[[5, 9.8], [2.2, 6.4], [1.2, 4.6], [1.8, 2.2], [3.4, 1], [4.6, 2], [3.8, 4.2], [1.4, 7], [.8, 8.8], [2.2, 9.9], [4.2, 8.6], [5.6, 6.4]]]],
+  A: [5.6, [[[.3, 10], [2.8, .3], [5.3, 10]], [[1.5, 6.9], [4.1, 6.7]]]],
+  B: [5.2, [[[1, .3], [.9, 10]], [[.9, .5], [3.2, .4], [4.4, 1.5], [4.3, 3.2], [3, 4.4], [.9, 4.5]], [[.9, 4.5], [3.4, 4.5], [4.7, 6], [4.5, 8.3], [3.2, 9.9], [.9, 10]]]],
+  C: [5.2, [[[4.7, 2], [3.6, .6], [2, 1], [1, 3.2], [1, 6.6], [2, 9], [3.7, 9.8], [4.8, 8.4]]]],
+  D: [5.4, [[[1, .3], [.9, 10]], [[.9, .4], [3, .4], [4.7, 2], [4.9, 5], [4.5, 8], [3, 9.9], [.9, 10]]]],
+  E: [4.8, [[[4.4, .4], [1, .4], [.9, 10], [4.5, 10]], [[.9, 5], [3.5, 4.9]]]],
+  F: [4.6, [[[4.4, .4], [1, .4], [.9, 10]], [[.9, 4.9], [3.4, 4.9]]]],
+  G: [5.4, [[[4.9, 2.1], [3.8, .6], [2, 1.1], [1, 3.4], [1, 6.7], [2.1, 9.1], [3.9, 9.8], [5, 8.7], [5, 6.2], [3.3, 6.1]]]],
+  H: [5.6, [[[1, .3], [.9, 10]], [[4.7, .3], [4.6, 10]], [[.9, 5.1], [4.6, 5]]]],
+  I: [2.6, [[[1.3, .4], [1.3, 9.9]], [[.5, .4], [2.1, .4]], [[.5, 9.9], [2.1, 9.9]]]],
+  J: [4.2, [[[3.8, .4], [3.8, 7.4], [3, 9.5], [1.6, 9.9], [.7, 8.8]]]],
+  K: [5.4, [[[1, .3], [.9, 10]], [[4.6, .4], [1.2, 5]], [[2, 4.1], [4.9, 10]]]],
+  L: [4.6, [[[1, .3], [.9, 9.6], [1.3, 10], [4.3, 9.9]]]],
+  M: [6.8, [[[.5, 10], [.6, .4], [3.4, 5], [6.2, .4], [6.3, 10]]]],
+  N: [5.8, [[[.7, 10], [.8, .4], [5, 9.5], [5.1, .4]]]],
+  O: [5.6, [[[2.9, .3], [4.4, 1], [5, 3.2], [4.9, 6.4], [4, 8.8], [2.7, 9.9], [1.3, 8.8], [.6, 6.2], [.7, 3.2], [1.6, 1.1], [2.9, .4]]]],
+  P: [5.2, [[[1, 10], [.9, .3]], [[.9, .4], [3.4, .3], [4.6, 1.7], [4.4, 3.7], [3.2, 4.9], [.9, 4.9]]]],
+  Q: [5.8, [[[2.9, .3], [4.4, 1], [5, 3.2], [4.9, 6.4], [4, 8.8], [2.7, 9.9], [1.3, 8.8], [.6, 6.2], [.7, 3.2], [1.6, 1.1], [2.9, .4]], [[3.3, 7.4], [5.4, 10.4]]]],
+  R: [5.4, [[[1, 10], [.9, .3]], [[.9, .4], [3.4, .3], [4.6, 1.7], [4.4, 3.7], [3.2, 4.9], [.9, 4.9]], [[3, 4.9], [5, 10]]]],
+  S: [5, [[[4.4, 1.9], [3.3, .5], [1.7, .9], [1.1, 2.7], [2, 4.5], [3.8, 5.7], [4.5, 7.3], [3.8, 9.2], [2.2, 9.9], [.7, 8.7]]]],
+  T: [5.2, [[[.3, .5], [4.9, .4]], [[2.6, .4], [2.6, 10]]]],
+  U: [5.6, [[[.8, .3], [.8, 6.6], [1.6, 9.1], [2.8, 9.9], [4, 9.1], [4.8, 6.6], [4.8, .3]]]],
+  V: [5.6, [[[.3, .3], [2.8, 10], [5.3, .3]]]],
+  W: [7.4, [[[.2, .3], [1.7, 10], [3.6, 3.4], [5.5, 10], [7.2, .3]]]],
+  X: [5.4, [[[.5, .3], [4.9, 10]], [[4.9, .3], [.5, 10]]]],
+  Y: [5.4, [[[.4, .3], [2.7, 4.5], [5, .3]], [[2.7, 4.5], [2.7, 10]]]],
+  Z: [5.2, [[[.5, .5], [4.7, .4], [.7, 9.7], [4.9, 9.8]]]],
+  "0": [5, [[[2.7, .3], [4.1, 1.1], [4.6, 3.4], [4.4, 6.5], [3.5, 8.9], [2.3, 9.9], [1.1, 8.7], [.6, 6], [.7, 3.2], [1.5, 1.1], [2.7, .4]]]],
+  "1": [3.2, [[[1, 2.3], [2.1, .4], [2.1, 10]], [[1, 10], [3, 10]]]],
+  "2": [4.9, [[[.8, 2.4], [2, .6], [3.8, .8], [4.4, 2.7], [3.2, 5.3], [.8, 9.8], [4.6, 9.8]]]],
+  "3": [4.9, [[[.9, 1.3], [2.9, .4], [4.3, 1.7], [3.9, 3.7], [2.5, 4.8], [4.1, 5.5], [4.5, 7.7], [3.4, 9.7], [1.4, 9.6], [.7, 8.6]]]],
+  "4": [5.2, [[[3.4, 10], [3.4, .3], [.6, 7.1], [4.9, 7.1]]]],
+  "5": [4.9, [[[4.3, .4], [1.1, .4], [.9, 4.3], [3, 3.9], [4.5, 5.5], [4.3, 8.1], [2.7, 9.8], [.9, 9.3], [.6, 8.2]]]],
+  "6": [5, [[[4.1, 1.6], [2.3, .6], [1.1, 2.5], [.7, 6.1], [1.4, 8.9], [2.9, 9.9], [4.4, 8.7], [4.5, 6.3], [3.2, 4.9], [1.4, 5.5], [.8, 7]]]],
+  "7": [4.7, [[[.6, .4], [4.5, .4], [2.5, 10]]]],
+  "8": [5, [[[2.5, 4.9], [1.2, 3.6], [1.4, 1.4], [2.7, .4], [4, 1.3], [3.9, 3.4], [2.5, 4.9], [1.1, 6.4], [1.3, 8.7], [2.7, 9.9], [4.1, 8.8], [4.2, 6.5], [2.5, 4.9]]]],
+  "9": [5, [[[1, 8.4], [2.9, 9.5], [4.2, 7.5], [4.5, 3.8], [3.8, 1.2], [2.3, .4], [.9, 1.4], [.9, 3.7], [2.1, 5.1], [4, 4.5], [4.5, 3.2]]]],
+  " ": [3, []],
+  ".": [2, [[[1, 9.5], [1.05, 9.9]]]],
+  ",": [2.2, [[[1.3, 8.4], [.9, 10.9]]]],
+  "'": [1.9, [[[1.1, .4], [.8, 2.4]]]],
+  "-": [3.3, [[[.3, 5.2], [3, 5]]]],
+  "+": [4.2, [[[2.1, 2.4], [2.1, 7.6]], [[.5, 5], [3.7, 5]]]],
+  "/": [3.4, [[[2.9, .4], [.5, 10]]]],
+  "(": [2.7, [[[2.2, .4], [1.1, 2.6], [.9, 5.2], [1.1, 7.8], [2.2, 9.8]]]],
+  ")": [2.7, [[[.5, .4], [1.6, 2.6], [1.8, 5.2], [1.6, 7.8], [.5, 9.8]]]],
+  ":": [2, [[[1, 3.4], [1.05, 3.8]], [[1, 8.2], [1.05, 8.6]]]],
+  "!": [2, [[[1, .4], [1, 6.6]], [[1, 9.5], [1.05, 9.9]]]],
+  "?": [4.6, [[[.9, 2.2], [2, .6], [3.8, .8], [4.3, 2.7], [3, 4.5], [2.3, 6]], [[2.3, 9.4], [2.35, 9.8]]]],
+  "%": [7.6, [[[2, .6], [3.1, 1.2], [3, 2.7], [1.9, 3.3], [1, 2.5], [1.1, 1.2], [2, .7]], [[6.2, .4], [1.4, 9.8]], [[5.6, 6.6], [6.7, 7.2], [6.6, 8.7], [5.5, 9.3], [4.6, 8.5], [4.7, 7.2], [5.6, 6.7]]]],
+  "&": [5.8, [[[4.5, 9.8], [2, 6.4], [1.1, 4.6], [1.6, 2.2], [3.1, 1], [4.2, 2], [3.4, 4.2], [1.3, 7], [.7, 8.8], [2, 9.9], [3.8, 8.6], [5.1, 6.4]]]],
 };
 function skGlyphAdv(ch) { const g = SK_GLYPH[ch]; return g ? g[0] : 6.2; }
 function skTextUnits(t) { return [...String(t || "").toUpperCase()].reduce((a, ch) => a + skGlyphAdv(ch), 0) / 10; }
 function skGlyphStroke(pts, cx, y, u, seed, w, delay) {
-  /* subdivide long segments, jitter each point a little, then
-     draw with tapered marker width (thin ends, fuller middle) */
+  /* v171: one smooth marker stroke per letter stroke — the
+     reference letters are continuous hand lines, not faceted
+     segments. Subdivide, drift smoothly, draw as one curve. */
   const raw = [];
   for (let i = 0; i < pts.length; i++) {
     if (i) {
       const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
-      const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 2.2));
+      const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 2.6));
       for (let s = 1; s < n; s++) raw.push([ax + (bx - ax) * s / n, ay + (by - ay) * s / n]);
     }
     raw.push(pts[i]);
   }
-  const P = raw.map(([gx, gy], pi) => [cx + (gx + skJ(seed + pi * 3, .3)) * u, y - (10 - gy + skJ(seed + pi * 5 + 1, .3)) * u]);
+  const P = raw.map(([gx, gy], pi) => [cx + (gx + Math.sin(seed * .41 + pi * .85) * .1) * u, y - (10 - gy + Math.cos(seed * .57 + pi * .75) * .1) * u]);
   if (P.length < 2) return "";
   const len = P.reduce((a, p, i) => i ? a + Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : a, 0);
   if (len < u * .8) { const [mx, my] = P[Math.floor(P.length / 2)]; return `<circle class="sk-letter-draw" style="animation-delay:${delay}ms" cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="${(w * .55).toFixed(2)}" fill="#000000"/>`; }
-  const seg = (list, width) => `<path class="sk-letter-draw" style="animation-delay:${delay}ms" pathLength="100" d="${list.map((p, pi) => `${pi ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ")}" fill="none" stroke="#000000" stroke-width="${width.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  if (P.length < 5) return seg(P, w);
-  const n = P.length, a = Math.max(2, Math.round(n * .3)), b = Math.min(n - 2, Math.round(n * .72));
-  return seg(P.slice(0, a + 1), w * .78) + seg(P.slice(a, b + 1), w * 1.12) + seg(P.slice(b), w * .85);
+  return `<path class="sk-letter-draw" style="animation-delay:${delay}ms" pathLength="100" d="${skSmoothD(P)}" fill="none" stroke="#000000" stroke-width="${w.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`;
 }
 function skGlyphText(x, y, t, size, seed, anchor, cls) {
   const up = String(t || "").toUpperCase();
@@ -1665,10 +1683,10 @@ function skGlyphText(x, y, t, size, seed, anchor, cls) {
       out += `<text x="${(cursor + adv / 2).toFixed(1)}" y="${y}" font-size="${size}" font-weight="600" text-anchor="middle" fill="#000000">${mEsc(ch)}</text>`;
       cursor += adv; return;
     }
-    const vs = 1 + skJ(sd + ci * 3, .05);
-    const rot = skJ(sd + ci * 11, 1.6) * Math.PI / 180;
-    const shift = skJ(sd + ci * 5, .3);
-    const w = Math.max(1.05, size * .115) * (1 + skJ(sd + ci * 13, .08));
+    const vs = 1 + skJ(sd + ci * 3, .03);
+    const rot = skJ(sd + ci * 11, .9) * Math.PI / 180;
+    const shift = skJ(sd + ci * 5, .18);
+    const w = Math.max(1.05, size * .125) * (1 + skJ(sd + ci * 13, .05));
     const ccx = cursor + adv / 2, ccy = y - 5 * u;
     const rotP = (px, py) => { const dx = px - ccx, dy = py - ccy; return [ccx + dx * Math.cos(rot) - dy * Math.sin(rot), ccy + dx * Math.sin(rot) + dy * Math.cos(rot)]; };
     g[1].forEach((stroke, si) => {
@@ -1680,14 +1698,28 @@ function skGlyphText(x, y, t, size, seed, anchor, cls) {
   return `<g class="sk-glyph-text${cls ? " " + cls : ""}" role="img" aria-label="${mEsc(String(t || ""))}">${out}</g>`;
 }
 function skText(x, y, t, size, seed, anchor) {
-  /* v170: letters drawn as marker strokes (see SK_GLYPH) — the
-     key (first) word a touch bigger, like a lecturer's board. */
-  const up = String(t || "").toUpperCase();
-  const sp = up.indexOf(" ");
-  if (sp === -1) return skGlyphText(x, y, up, size * 1.06, seed, anchor);
-  const w1 = skTextUnits(up.slice(0, sp)) * size * 1.1, w2 = skTextUnits(up.slice(sp)) * size;
-  const x1 = (anchor || "middle") === "middle" ? x - (w1 + w2) / 2 : x;
-  return skGlyphText(x1, y, up.slice(0, sp), size * 1.1, seed, "start") + skGlyphText(x1 + w1, y, up.slice(sp), size, (seed || 1) + 400, "start");
+  /* v171: reference labels keep every word the same size; the
+     hierarchy lives in the title, not inside a label. */
+  return skGlyphText(x, y, String(t || "").toUpperCase(), size, seed, anchor);
+}
+function skTitleUnits(t) {
+  const SMALL = new Set(["A", "AN", "THE", "IS", "OF", "TO", "IN", "ON", "AND", "OR", "FOR"]);
+  return String(t || "").toUpperCase().split(/\s+/).filter(Boolean).reduce((a, w) => a + skTextUnits(w) * (SMALL.has(w) ? .74 : 1.14) + .3, 0);
+}
+function skTitleText(x, y, t, size, seed) {
+  /* v171: reference titles rank words by importance — small
+     joining words sit smaller, the topic words carry the title
+     (WHAT IS / VISUAL THINKING). Baseline stays shared. */
+  const SMALL = new Set(["A", "AN", "THE", "IS", "OF", "TO", "IN", "ON", "AND", "OR", "FOR"]);
+  const words = String(t || "").toUpperCase().split(/\s+/).filter(Boolean);
+  const widths = words.map(w => skTextUnits(w) * size * (SMALL.has(w) ? .74 : 1.14));
+  const total = widths.reduce((a, b) => a + b, 0) + Math.max(0, words.length - 1) * size * .3;
+  let cursor = x - total / 2, out = "";
+  words.forEach((w, wi) => {
+    out += skGlyphText(cursor, y, w, size * (SMALL.has(w) ? .74 : 1.14), (seed || 1) + wi * 97, "start", "sk-title");
+    cursor += widths[wi] + size * .3;
+  });
+  return out;
 }
 /* v166: one simple drawing, label written under it. No frames,
    no badges, no decorative shapes — a normal person explaining
@@ -1751,7 +1783,7 @@ function skStepForm(step) {
     ["scene", "scene", "sway", /scene|village|mountain scene|place scene/],
   ];
   for (const [form, vis, anim, r] of F) if (r.test(s)) return { form, vis, anim };
-  const vis = step.vis || boardVisKind(s) || "spark";
+  const vis = boardVisKind(s) || step.vis || "person";
   const A = { sun: "rise", vapour: "rise", rain: "fall", snow: "fall", water: "flow", river: "flow", gear: "spin", cycle: "spin", plant: "grow", sprout: "grow", tree: "grow", seed: "grow", person: "bounce", behavior: "bounce", emotion: "bounce", heart: "pulse", idea: "pulse", thought: "pulse", star: "pulse", spark: "pulse", bird: "wave", fish: "wave", fire: "pulse", clock: "spin", chart: "grow", battery: "pulse" };
   return { form: "drawing", vis, anim: A[vis] || "sway" };
 }
@@ -1800,10 +1832,10 @@ function skSvg(v, opts) {
   const titleUp = title.toUpperCase();
   /* v170: title letters drawn as marker strokes (SK_GLYPH) —
      size from the real drawn width so it never runs off. */
-  const tSize = Math.max(20, Math.min(34, Math.floor(330 / Math.max(1, skTextUnits(titleUp)))));
+  const tSize = Math.max(18, Math.min(32, Math.floor(330 / Math.max(1, skTitleUnits(titleUp)))));
   const boardH = Math.round(8 + (layout.h || 460) * SK_SY);
   let out = `<rect x="0" y="0" width="${SK_W}" height="${boardH}" fill="#FFFFFF" stroke="none"/>`
-    + skGlyphText(180, 60, titleUp, tSize, 500, "middle", "sk-title")
+    + skTitleText(180, 60, titleUp, tSize, 500)
     + `<g transform="translate(0 8) scale(${SK_SX} ${SK_SY})">`;
   /* v167: layout under-drawings (axes, venn circles) get the
      same hand-drawn jitter as every other mark. */
@@ -1851,8 +1883,22 @@ function skExpandSteps(steps) {
       if (/,$/.test(words[i - 1]) || /^(and|mariyu|inka|then|tarvatha)$/i.test(words[i])) { best = i; if (i >= cut) break; }
     }
     if (best > 0) cut = best;
-    const a = words.slice(0, cut).join(" ").replace(/,$/, "");
-    const b = words.slice(cut).join(" ").replace(/^(and|mariyu|inka|then|tarvatha)\s+/i, "");
+    /* v171: never split off a meaningless fragment — each side
+       must keep at least one content word, so no step is ever
+       just "the" or "is" with a drawing that cannot express it.
+       Try cuts nearest the middle until both sides mean. */
+    const STOPW = new Set(["the", "a", "an", "is", "are", "of", "to", "in", "on", "and", "or", "it", "its"]);
+    const hasContent = t => t.split(/\s+/).some(w => !STOPW.has(w.toLowerCase().replace(/[^a-z]/gi, "")));
+    const cuts = [];
+    for (let i = minSide; i <= words.length - minSide; i++) cuts.push(i);
+    cuts.sort((x, y) => Math.abs(x - cut) - Math.abs(y - cut));
+    let a = "", b = "";
+    for (const c of cuts) {
+      a = words.slice(0, c).join(" ").replace(/,$/, "");
+      b = words.slice(c).join(" ").replace(/^(and|mariyu|inka|then|tarvatha)\s+/i, "");
+      if (a && b && hasContent(a) && hasContent(b)) { cut = c; break; }
+      a = ""; b = "";
+    }
     if (!a || !b) return null;
     return [{ ...s, line: a }, { ...s, line: b, head: "", vis: boardVisKind(b) || s.vis, sub: true }];
   };
@@ -2237,7 +2283,7 @@ function boardDoubt(board) {
 }
 function boardVisKind(text) {
   const s = String(text || "").toLowerCase();
-  const M = [["sun", /sun|surya|sunlight|velugu/], ["leaf", /leaf|aaku/], ["water", /water|neeru|river|sea/], ["cloud", /cloud|megha/], ["rain", /rain|varsham/], ["food", /food|aaharam|apple|fruit/], ["air", /oxygen|air|gaali|wind/], ["cat", /\bcat\b|pilli/], ["dog", /\bdog\b|kukka/], ["fire", /fire|flame|burn/], ["earth", /earth|bhoomi|world/], ["moon", /moon|chandrudu/], ["star", /star|nakshatram/], ["heart", /heart|love/], ["brain", /brain|medadu|mind/], ["book", /book|pustakam|read|study/], ["clock", /clock|time|samayam/], ["flower", /flower|puvvu/], ["stem", /stem|kandam/], ["root", /root|verlu/], ["seed", /seed|vithanam/], ["sprout", /sprout|molaka/], ["fish", /fish|chepa/], ["tree", /tree|chettu/], ["house", /house|home|illu/], ["car", /\bcar\b|vehicle/], ["phone", /phone|mobile/], ["computer", /computer|app|software/], ["robot", /robot/], ["eye", /eye|chudu/], ["chart", /chart|graph/], ["target", /target|goal/], ["gear", /gear|machine/], ["battery", /battery|energy|power/], ["shield", /shield|safe|protect/], ["key", /\bkey\b/], ["lock", /lock/], ["map", /map|route|path/], ["bridge", /bridge/], ["ladder", /ladder/], ["pyramid", /pyramid/], ["mountain", /mountain|konda/], ["bird", /bird|pakshi/], ["snow", /snow|ice/], ["idea", /idea/], ["question", /question|doubt/], ["check", /check|correct/], ["number", /number|count/], ["scale", /scale|balance|taraju/], ["magnet", /magnet/], ["plant", /plant|mokka/], ["vapour", /vapour|vapor|steam/], ["iceberg", /iceberg/], ["thought", /thought|alochana/], ["emotion", /emotion|feeling/], ["behavior", /behavior|behaviour/], ["cue", /cue|signal/], ["reward", /reward|prize/], ["data", /data|input/], ["result", /result|output|answer/], ["weight", /weight|heavy/], ["blocks", /blocks/], ["speech", /speech|words/], ["pencil", /pencil/]];
+  const M = [["cycle", /cycle|repeat|again|tirigi|malli malli/], ["sun", /sun|surya|sunlight|velugu|light falls/], ["leaf", /leaf|aaku|green part|greenness/], ["sprout", /grow|grows|growing|peruguthundhi|molaka/], ["earth", /surface|earth surface/], ["sun", /morning|every day|daily/], ["water", /water|neeru|river|sea/], ["cloud", /cloud|megha/], ["rain", /rain|varsham/], ["food", /food|aaharam|apple|fruit/], ["air", /oxygen|air|gaali|wind/], ["cat", /\bcat\b|pilli/], ["dog", /\bdog\b|kukka/], ["fire", /fire|flame|burn/], ["earth", /earth|bhoomi|world/], ["moon", /moon|chandrudu/], ["star", /star|nakshatram/], ["heart", /heart|love/], ["brain", /brain|medadu|mind/], ["book", /book|pustakam|read|study/], ["clock", /clock|time|samayam/], ["flower", /flower|puvvu/], ["stem", /stem|kandam/], ["root", /root|verlu/], ["seed", /seed|vithanam/], ["sprout", /sprout|molaka/], ["fish", /fish|chepa/], ["tree", /tree|chettu/], ["house", /house|home|illu/], ["car", /\bcar\b|vehicle/], ["phone", /phone|mobile/], ["computer", /computer|app|software/], ["robot", /robot/], ["eye", /eye|chudu/], ["chart", /chart|graph/], ["target", /target|goal/], ["gear", /gear|machine/], ["battery", /battery|energy|power/], ["shield", /shield|safe|protect/], ["key", /\bkey\b/], ["lock", /lock/], ["map", /map|route|path/], ["bridge", /bridge/], ["ladder", /ladder/], ["pyramid", /pyramid/], ["mountain", /mountain|konda/], ["bird", /bird|pakshi/], ["snow", /snow|ice/], ["idea", /idea/], ["question", /question|doubt/], ["check", /check|correct/], ["number", /number|count/], ["scale", /scale|balance|taraju/], ["magnet", /magnet/], ["plant", /plant|mokka/], ["vapour", /vapour|vapor|steam/], ["iceberg", /iceberg/], ["thought", /thought|alochana/], ["emotion", /emotion|feeling/], ["behavior", /behavior|behaviour/], ["cue", /cue|signal/], ["reward", /reward|prize/], ["data", /data|input/], ["result", /result|output|answer/], ["weight", /weight|heavy/], ["blocks", /blocks/], ["speech", /speech|words/], ["pencil", /pencil/]];
   for (const [k, r] of M) if (r.test(s)) return k;
   return "";
 }
