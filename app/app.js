@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v154";
+const APP_V = "julie-v155";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -545,10 +545,20 @@ function waitVoices(ms = 2000) {
 /* Toast that never speaks (speak() uses it for its own failures — a speaking
    toast there would recurse forever). */
 function toastPlain(msg) { const e = $("#toast"); e.textContent = msg; e.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("show"), 4000); }
+// v155 (Ajju screenshot): a voice failure inside chat is a normal
+// in-chat message in the chat's own language — never an English
+// popup covering the conversation.
+function chatVoiceText(key) {
+  const users = $$("#msgs .msg.user");
+  const last = users.length ? String(users[users.length - 1].dataset.text || "") : "";
+  const te = /\b(cheyu|cheyyi|ivvu|ayindha|naaku|undhi|ledhu|avvaledhu|cheppu)\b/i.test(last);
+  return te && I18N.te && I18N.te[key] ? I18N.te[key] : t(key);
+}
 let _voiceFailToastAt = 0;
 function announceVoiceFail(key) {
   const now = Date.now(); if (now - _voiceFailToastAt < 30000) return; _voiceFailToastAt = now;
-  toastPlain(t(key)); const st = $("#voiceStatus"); if (st) st.textContent = t(key);
+  if (cur === "chat") bubble("bot", chatVoiceText(key)); else toastPlain(t(key));
+  const st = $("#voiceStatus"); if (st) st.textContent = t(key);
 }
 /* v37: what actually played last — { engine: "kokoro" | "system" | "none", label }.
    The voice picker reads speak.last so a sample never pretends to be the
@@ -699,7 +709,7 @@ voiceListEl() && voiceListEl().addEventListener("click", async e => {
       const okH = await playHouseSample();
       play.textContent = label; play.disabled = false;
       speak.last = { engine: okH ? "house" : "none", label: "" };
-      if (!okH) toast(t("voiceHouseDown"), true);
+      if (!okH) announceVoiceFail("voiceHouseDown");
       return;
     }
     // v50 (V3a): the bundled TRUE-voice sample plays first — instant, no
@@ -723,7 +733,7 @@ voiceListEl() && voiceListEl().addEventListener("click", async e => {
   const sel = e.target.closest("[data-vid]");
   if (sel) {
     S.voiceId = sel.dataset.vid; store.set("voiceId", S.voiceId); showVoiceName(); renderVoiceList();
-    if (voiceById(S.voiceId).engine === "house") { const okH = await playHouseSample(); if (!okH) toast(t("voiceHouseDown"), true); return; }
+    if (voiceById(S.voiceId).engine === "house") { const okH = await playHouseSample(); if (!okH) announceVoiceFail("voiceHouseDown"); return; }
     const okSv = await playVoiceSample(S.voiceId);
     if (okSv) { speak.last = { engine: "sample", label: voiceById(S.voiceId).name }; return; }
     const ok = await speak(t("voiceSample"), undefined, { waitMs: 120000 });
@@ -879,7 +889,7 @@ function schedule() {
 /* ---------- chat ---------- */
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const linkify = s => esc(s).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
-function scrollDown() { const m = $("#msgs"); requestAnimationFrame(() => m.scrollTop = m.scrollHeight); }
+function scrollDown() { const m = $("#msgs"); requestAnimationFrame(() => { m.scrollTop = m.scrollHeight; requestAnimationFrame(() => { m.scrollTop = m.scrollHeight; }); }); }
 /* v50 (X2): setup status lines enter the chat feed ONCE per state change.
    The signature is persisted, so re-entering chat (which restarts polling)
    never re-posts "Setup is done" again — Ajju saw it 4x in a row. A new run
@@ -1961,7 +1971,10 @@ let busy = false;
    "Queued" tag, no dimming, no queue UI; the batching is invisible. */
 const sendQueue = [];
 let queueTimer = null;
+let lastSentText = "", lastSentAt = 0;
+function isDupSend(text) { const now = Date.now(); if (text && text === lastSentText && now - lastSentAt < 4000) return true; lastSentText = text; lastSentAt = now; return false; }
 function queueMessage(text) {
+  if (isDupSend(text)) return; // v155: a double-tap never sends twice
   const rt = replyTo; replyTo = null; hideReplyBar();
   const bEl = bubble("user", text);
   if (rt) { const q = document.createElement("span"); q.className = "quote-in"; q.textContent = (rt.who === "user" ? "You: " : "Julie: ") + rt.text.slice(0, 140); bEl.prepend(q); }
@@ -1971,7 +1984,7 @@ function queueMessage(text) {
 }
 async function drainQueue() {
   if (busy || !sendQueue.length) return;
-  const batch = sendQueue.splice(0).join("\n");
+  const batch = sendQueue.splice(0).filter((x, i, a) => x !== a[i - 1]).join("\n");
   await send(batch, { batched: true });
 }
 async function send(text, opts) {
@@ -1979,6 +1992,7 @@ async function send(text, opts) {
   if (!text && !pendingVideo) return;
   if (!text && pendingVideo) text = t("attachVideoMsg");
   if (busy && !(opts && opts.batched)) { queueMessage(text); return; }
+  if (!(opts && opts.batched) && isDupSend(text)) return; // v155: duplicate-send guard
   busy = true; const rt = replyTo; replyTo = null; hideReplyBar(); const pv = pendingVideo; const editEl = editingEl; let bEl; if (editEl && !pv) { bEl = editEl; bEl.dataset.text = text; const sp = bEl.querySelector(".msg-text"); if (sp) sp.innerHTML = linkify(text); } else bEl = bubble("user", text, pv ? { vid: pv } : {}); // v153: an edit REPLACES the original message, never adds a second copy if (rt) { const q = document.createElement("span"); q.className = "quote-in"; q.textContent = (rt.who === "user" ? "You: " : "Julie: ") + rt.text.slice(0, 140); bEl.prepend(q); } $("#input").value = ""; autoGrow(); updateBtn(); typing(true);
   // v153: the replaced bubble carries the edited mark once.
   if (editEl) { if (!editEl.querySelector(".edited-tag")) { const tg = document.createElement("span"); tg.className = "edited-tag"; tg.textContent = " · edited"; editEl.appendChild(tg); } editingEl = null; }
@@ -2155,6 +2169,18 @@ function renderBrowseBox(d, br) {
 }
 function renderSetupBox(d) {
   lastSetupStatus = d;
+  // v155 (Ajju screenshot): a merely-running setup collapses to one
+  // line in chat — the full card with the black browser box sat in
+  // the middle of an unrelated video conversation. The full card
+  // shows only when a step is paused for the user's one tap.
+  const steps0 = Array.isArray(d.steps) ? d.steps : [];
+  const paused0 = steps0.some(s => String(s.state || "").toLowerCase() === "paused") || (d.current && String(d.current.state || "").toLowerCase() === "paused");
+  const browseActive0 = d.browse && d.browse.active;
+  if (!paused0 && !browseActive0 && d.state !== "done" && d.state !== "failed") {
+    if (!setupBoxEl || !document.body.contains(setupBoxEl)) { $("#msgs .empty")?.remove(); setupBoxEl = document.createElement("div"); setupBoxEl.className = "msg bot setup-box"; $("#msgs").appendChild(setupBoxEl); }
+    setupBoxEl.innerHTML = `<span class="muted small">${esc(t("setupRunning"))} ${esc(t("setupFeedLine"))}</span>`;
+    return;
+  }
   const steps = Array.isArray(d.steps) ? d.steps : null;
   const cur = d.current;
   // v101: a browse job owns the box while no setup job is active.
@@ -3499,7 +3525,7 @@ function rzpSdk() { if (window.Razorpay) return Promise.resolve(); if (!rzpSdkP)
 let cfSdkP = null;
 function cfSdk() { if (window.Cashfree) return Promise.resolve(); if (!cfSdkP) cfSdkP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://sdk.cashfree.com/js/v3/cashfree.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); return cfSdkP; }
 let payBusy = false;
-async function payBuy(item) { if (payBusy) return; payBusy = true; const st = $("#payStatus"); const say = m => { if (st) st.textContent = m; if (S.vf) speak(m); }; const btns = $$("#payPacks .pay-pack, #planList .plan-buy"); btns.forEach(b => b.disabled = true); try { say(t("payProcessing")); const d = await api("pay/order", { method: "POST", json: { item } }).catch(() => ({})); if (!d.ok || (!d.razorpayOrderId && !d.paymentSessionId)) { say(d.error === "pay_not_connected" ? t("payNotReady") : d.error === "pay_phone_needed" ? t("payPhoneNeeded") : t("netErr")); return; } /* v154: track the checkout outcome — a Razorpay payment.failed or a dismissed modal must clear to a truthful failed/cancelled state at once; the old code polled a still-"created" order for 60s, leaving "Payment processing…" stuck with buttons disabled (Ajju screenshot) */ let outcome = "closed"; if (d.provider === "cashfree") { await cfSdk(); const cf = window.Cashfree({ mode: d.cfMode === "sandbox" ? "sandbox" : "production" }); const r = await cf.checkout({ paymentSessionId: d.paymentSessionId, redirectTarget: "_modal" }).catch(() => null); outcome = r && r.paymentDetails ? "paid" : "closed"; } else { await rzpSdk(); await new Promise(res => { const rzp = new window.Razorpay({ key: d.keyId, amount: d.amountPaise, currency: "INR", order_id: d.razorpayOrderId, name: "Julie", config: { display: { blocks: { upi: { name: "Pay via UPI", instruments: [{ method: "upi" }] } }, sequence: ["block.upi", "card", "netbanking", "wallet"], preferences: { show_default_blocks: true } } }, handler: () => { outcome = "paid"; res(); }, modal: { ondismiss: () => res() } }); rzp.on("payment.failed", () => { outcome = "failed"; res(); }); rzp.open(); }); } const tries = outcome === "paid" ? 20 : outcome === "failed" ? 1 : 3; for (let i = 0; i < tries; i++) { const s = await api("pay/status?order=" + encodeURIComponent(d.orderId)).catch(() => ({})); if (s.ok && s.status === "paid") { say(t("paySuccess")); loadPlan(); return; } if (s.ok && (s.status === "failed" || s.status === "expired")) { say(t("payFailed")); return; } if (outcome === "paid") say(t("payProcessing")); if (i < tries - 1) await new Promise(r => setTimeout(r, 2000)); } if (outcome === "paid") { say(t("payDone")); loadPlan(); return; } say(outcome === "failed" ? t("payFailed") : t("payCancelled")); } catch { say(t("netErr")); } finally { payBusy = false; btns.forEach(b => b.disabled = false); } }
+async function payBuy(item) { if (payBusy) return; payBusy = true; const st = $("#payStatus"); const say = m => { if (st) st.textContent = m; if (S.vf) speak(m); }; const btns = $$("#payPacks .pay-pack, #planList .plan-buy"); btns.forEach(b => b.disabled = true); try { say(t("payProcessing")); const d = await api("pay/order", { method: "POST", json: { item } }).catch(() => ({})); if (!d.ok || (!d.razorpayOrderId && !d.paymentSessionId)) { say(d.error === "pay_not_connected" ? t("payNotReady") : d.error === "pay_phone_needed" ? t("payPhoneNeeded") : t("netErr")); return; } /* v154: track the checkout outcome — a Razorpay payment.failed or a dismissed modal must clear to a truthful failed/cancelled state at once; the old code polled a still-"created" order for 60s, leaving "Payment processing…" stuck with buttons disabled (Ajju screenshot) */ let outcome = "closed"; if (d.provider === "cashfree") { await cfSdk(); const cf = window.Cashfree({ mode: d.cfMode === "sandbox" ? "sandbox" : "production" }); const r = await cf.checkout({ paymentSessionId: d.paymentSessionId, redirectTarget: "_modal" }).catch(() => null); outcome = r && r.paymentDetails ? "paid" : "closed"; } else { await rzpSdk(); await new Promise(res => { const rzp = new window.Razorpay({ key: d.keyId, amount: d.amountPaise, currency: "INR", order_id: d.razorpayOrderId, name: "Julie", config: { display: { blocks: { upi: { name: "Pay via UPI", instruments: [{ method: "upi" }] } }, sequence: ["block.upi", "card", "netbanking", "wallet"], preferences: { show_default_blocks: true } } }, handler: () => { outcome = "paid"; res(); }, modal: { ondismiss: () => res() } }); rzp.on("payment.failed", () => { outcome = "failed"; res(); }); rzp.open(); }); } const tries = outcome === "paid" ? 20 : outcome === "failed" ? 1 : 3; for (let i = 0; i < tries; i++) { const s = await api("pay/status?order=" + encodeURIComponent(d.orderId)).catch(() => ({})); if (s.ok && s.status === "paid") { say(t("paySuccess")); loadPlan(); return; } if (s.ok && (s.status === "failed" || s.status === "expired")) { say(t("payFailed") + (s.reason ? " " + s.reason : "")); return; } if (outcome === "paid") say(t("payProcessing")); if (i < tries - 1) await new Promise(r => setTimeout(r, 2000)); } if (outcome === "paid") { say(t("payDone")); loadPlan(); return; } say(outcome === "failed" ? t("payFailed") : t("payCancelled")); } catch { say(t("netErr")); } finally { payBusy = false; btns.forEach(b => b.disabled = false); } }
 $("#payAddBtn").onclick = () => { const st = $("#payStatus"); if (S.payOn) { $("#payPacks")?.scrollIntoView({ block: "nearest" }); if (st) st.textContent = t("payPickPack"); return; } if (st) st.textContent = t("payNotReady"); if (S.vf) speak(t("payNotReady")); };
 /* v134: payment-keys secure card — masked fields, sealed server-side,
    never echoed; fields cleared on save. */

@@ -226,5 +226,34 @@ function check(name, cond, extra = "") {
   check("R17 edit replaces turn", users.length === 1 && /chupinchu/.test(users[0]) && !/chulinchu/.test(users.join(" ")), JSON.stringify(users).slice(0, 200));
 }
 
+// R18 — APP (v155 screenshot): after a FAILED video, bare "Cheyu"
+// restarts THAT video — never the upload-waiting line.
+{
+  const w = makeWorld(); brainImpl = async () => "Sare.";
+  await w.kv.put(`hist:${USER}:3`, JSON.stringify({ n: 3, state: "failed", topic: "Oka pedha ocean lo pedha cruise ship velthunatu ai videos 10 sec ai chesi ivvu", job: "j3" }));
+  await w.kv.put(`histcount:${USER}`, "3");
+  const res = await appChat(w, "Cheyu");
+  check("R18 cheyu after failure restarts video", !/upload emi wait/.test(res.reply || "") && /malli start|start avvaledu|tokens/i.test(res.reply || ""), (res.reply || "").slice(0, 240));
+  check("R18 topic echo clean", !/\bO\.\s/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+}
+// R19 — APP (v155 screenshot): "1st video cheyu" on a failed video
+// never produces upload copy for a video that does not exist.
+{
+  const w = makeWorld(); brainImpl = async () => "YouTube + Instagram copy. Title: X. Hashtags: #AI. Upload cheyala?";
+  await w.kv.put(`hist:${USER}:1`, JSON.stringify({ n: 1, state: "failed", topic: "Oka pedha ocean cruise ship", job: "j1" }));
+  await w.kv.put(`histcount:${USER}`, "1");
+  const res = await appChat(w, "1st video cheyu");
+  check("R19 no upload copy for failed video", !/Hashtags:|Upload cheyala/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+}
+// R20 — APP (v155 screenshot): "Ah video ivvu naaku" answers in one
+// language (Telugu), never the mixed English opener.
+{
+  const w = makeWorld(); brainImpl = async () => "The 1st video never finished — its job failed.";
+  await w.kv.put(`hist:${USER}:1`, JSON.stringify({ n: 1, state: "failed", topic: "Oka pedha ocean cruise ship", job: "j1" }));
+  await w.kv.put(`histcount:${USER}`, "1");
+  const res = await appChat(w, "Ah video ivvu naaku");
+  check("R20 one language reply", !/never finished/.test(res.reply || "") && /finish avvaledhu|malli start|ready ayyindhi/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+}
+
 console.log(`\nreplytest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

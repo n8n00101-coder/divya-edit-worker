@@ -58,6 +58,12 @@ const hdrs = raw => new Headers({ "x-razorpay-signature": sign(raw) });
   const balR = (await F.tokBalance(env, "919999999999")).permanent;
   const rr = await F.payRefund(env, "919999999999", r.orderId); ck("refund success", rr.ok && rr.status === "refunded" && (await F.tokBalance(env, "919999999999")).permanent === balR - 2000000);
   const rr2 = await F.payRefund(env, "919999999999", r.orderId); ck("refund replay no double debit", rr2.duplicate === true && (await F.tokBalance(env, "919999999999")).permanent === balR - 2000000);
+  // v155: attempted order + failed payment surfaces Razorpay's reason
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ id: "order_mock4" }) });
+  const ra = await F.payCreateOrder(env, "919999999999", "pack190");
+  globalThis.fetch = async (url) => String(url).includes("/payments") ? { ok: true, json: async () => ({ items: [{ status: "failed", error_code: "BAD_REQUEST_ERROR", error_description: "Payment could not be processed" }] }) } : { ok: true, json: async () => ({ status: "attempted" }) };
+  const sta = await F.payOrderStatus(env, "919999999999", ra.orderId);
+  ck("attempted failure reason surfaced", sta.ok && sta.status === "failed" && /could not be processed/.test(sta.reason || "") && JSON.parse(env.KV.m.get("payorder:" + ra.orderId)).status === "failed");
 }
 // provider error surfaced by name (mocked Razorpay rejection)
 { const env = { KV: new KV(), RAZORPAY_KEY_ID: "rzp_test_mock", RAZORPAY_KEY_SECRET: "test_secret" };

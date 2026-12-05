@@ -95,5 +95,17 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
   ck("connData guarded", JS.includes("connData = d.providers || []"));
   ck("empty-field save feedback", JS.includes('t("needField")'));
 }
+/* v155 guards (Ajju screenshots): duplicate-send guard, voice
+   failure as in-chat message, compact running-setup line, chat
+   bottom padding clears composer fully */
+{
+  ck("duplicate-send guard", JS.includes("isDupSend") && JS.includes("duplicate-send guard"));
+  ck("voice fail in-chat not popup", JS.includes('bubble("bot", chatVoiceText(key))') && JS.includes("chatVoiceText"));
+  ck("running setup compact line", JS.includes("paused0") && JS.includes('t("setupFeedLine")'));
+  ck("chat bottom padding 150", CSS.includes("#s-chat .msgs{padding-bottom:calc(150px"));
+  ck("failed-video cheyu guard", WORKER.includes("failedVideoCtx") && WORKER.includes("no upload copy") === false && WORKER.includes("Upload cheyala|Hashtags:"));
+  ck("topic word-boundary cut", WORKER.includes("word boundary"));
+  ck("pay failure reason read", WORKER.includes("/payments") && WORKER.includes("failReason"));
+}
 console.log(`controlguardtest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

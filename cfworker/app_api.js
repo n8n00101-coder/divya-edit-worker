@@ -368,7 +368,19 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // v24: a bare approval ("cheyu") with NO pending upload must never reach the
   // brain — it invents a success ("Uploaded successfully") for an upload that
   // never happened. Answer structurally instead.
-  if (/^(cheyu|cheyyi|chey|yes|ok|sare|avunu|haa|upload cheyu|post cheyu|cheyandi|cheyyandi)\s*[.!?]*$/i.test(text.trim())) {
+  const bareOk = /^(cheyu|cheyyi|chey|yes|ok|sare|avunu|haa|upload cheyu|post cheyu|cheyandi|cheyyandi)\s*[.!?]*$/i.test(text.trim());
+  // v155 (Ajju screenshot): after a FAILED video, a plain "Cheyu" means
+  // finish THAT video — the bare-approval gate read it as an upload
+  // answer ("Ippudu upload emi wait cheyatledhu"). A failed job on
+  // record (or Julie's own "Finish cheyu" line) makes the bare word a
+  // video continuation, handled by the contRef restart below.
+  let failedVideoCtx = false;
+  if (bareOk && !/upload|post/i.test(text)) {
+    const lh0 = (await histList(env, u.n, 1).catch(() => []))[0];
+    const lastAsst0 = [...h].reverse().find(m => m && m.role === "assistant");
+    failedVideoCtx = !!((lh0 && ["failed", "error", "cancelled"].includes(String(lh0.state || ""))) || /finish cheyu|job aagipoyindhi|didn't finish|edit failed/i.test(String((lastAsst0 && lastAsst0.content) || "")));
+  }
+  if (bareOk && !failedVideoCtx) {
     const a3 = lang === "en" ? "No upload is waiting right now. Say \"upload video 1 to YouTube\" to start one." : "Ippudu upload emi wait cheyatledhu. \"upload video 1 to YouTube\" ani cheppu, appudu start chestha.";
     h.push({ role: "assistant", content: a3 }); await remember(env, u.n, h);
     return { reply: a3, video_started: false, premium_required: false, brain: u.via || "shared" };
@@ -587,11 +599,19 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // given in THIS chat. Never ask for a topic again: answer from
   // the job record, and if that job is dead, restart the SAME
   // topic from history.
-  const isContRef = /(already\s+icha|icha\s+kadha|ichina\s+topi|finish\s+cheyu|malli\s+ndhuku|topic\s+aduguthunnav|adhe\s+topic)/i.test(cleanText);
+  // v155: "1st video cheyu" / "video 1 cheyu" / "Ah video ivvu naaku"
+  // point at the video already in this chat — finish/deliver THAT one,
+  // never upload copy for a video that does not exist.
+  const isContRef = /(already\s+icha|icha\s+kadha|ichina\s+topi|finish\s+cheyu|malli\s+ndhuku|topic\s+aduguthunnav|adhe\s+topic)/i.test(cleanText) || failedVideoCtx || /\b(1st|first|video\s*\d+|ah\s+video|aa\s+video|adhe\s+video)\b[^.?!]{0,30}\b(cheyu|cheyyi|ivvu|finish)\b/i.test(cleanText) || /\bvideo\s+ivvu\b/i.test(cleanText);
   if (isContRef && !activeJob) {
     const contHist = lastHist || (await histList(env, u.n, 1))[0] || null;
     let contTopic = topicFromBrief((contHist && contHist.topic) || (appjob && appjob.brief) || "");
     if (!contTopic) { for (const m of [...h].reverse()) { if (m && m.role === "user") { const tp = extractTopic(String(m.content || "")); if (tp) { contTopic = tp; break; } } } }
+    if (contHist && contHist.state === "done") {
+      const a2 = lang === "en" ? "Your video is ready — it's in My videos (History), you can watch and download it there." : "Nee video ready ayyindhi — My videos (History) lo undhi, akkada nunchi chusi download cheskovachu.";
+      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+      return { reply: a2, video_started: false, video_job: null, premium_required: false, brain: u.via || "shared" };
+    }
     if (contTopic) {
       const brief = `${contTopic} — long video (16:9), Julie voice-over, A to Z by Julie.`;
       const cost = videoCost(lengthMins(cleanText, brief));
@@ -720,6 +740,16 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     // and the user did not offer one, force a create instead — the rule holds
     // even if the model disobeys the prompt.
     if (!mm && /(\battach\b|\bupload\b|\bsend\b|\bpampu\b).{0,30}\bvideo\b|\bvideo\b.{0,30}(\battach\b|\bupload\b|\bpampu\b)/i.test(ans) && !/(naa\s+video|nenu\s+(pampina|upload)|video\s+istha|link\s*pampanu)/i.test(text)) { mm = [null, cleanText]; { const tp2 = extractTopic(cleanText) || topicFromBrief(mm && mm[1]); ans = lang === "en" ? `Starting now${tp2 ? ` — ${tp2}` : ""}. I'll make everything A to Z myself: script, visuals, voice, captions, edit.` : `Sare${tp2 ? `, ${tp2} video` : ""} start chesa — script, visuals, voice, captions, edit, motham nene A to Z chestha. Ready ayyaka ikkade pampistha.`; } }
+    // v155 (Ajju screenshot): upload copy (title/description/hashtags,
+    // "Upload cheyala?") may be offered ONLY for a finished video. The
+    // brain produced copy for a FAILED video; replace it with the true
+    // state. One language per reply: an English opener in a Telugu
+    // conversation is replaced by the Telugu line.
+    if (/(Upload cheyala|Hashtags:|YouTube \+ Instagram|YouTube \+ I)/i.test(ans)) {
+      const lh5 = await histList(env, u.n, 5).catch(() => []);
+      if (!lh5.some(e => e && e.state === "done")) { mm = null; ans = lang === "en" ? "That video didn't finish — the job stopped, so there is nothing to upload yet. Say \"finish cheyu\" and I'll restart the same topic." : "Aa video finish avvaledhu — job aagipoyindhi, upload cheyataniki inka emi ledhu. \"Finish cheyu\" ani cheppu, adhe topic malli start chestha."; }
+    }
+    if (lang !== "en" && /^The (1st|first|last|\d)/i.test(ans) && /never finished|job failed/i.test(ans)) ans = "Aa video finish avvaledhu — job aagipoyindhi. \"Finish cheyu\" ani cheppu, adhe topic malli start chestha.";
     if (pendParked || chitChat) {
       // v93 backstop: a parked intent (or a pure chat turn) must not
       // fire or pitch a video on an unrelated message, however the
@@ -982,7 +1012,10 @@ async function chatUpload(env, u, text, lang) {
     const lines = list.map(x => `video ${x.n} — ${x.title || x.topic || x.kind || ""} (${x.state})`).join("\n");
     return { reply: en ? `I couldn't find that video. Your videos:\n${lines || "none yet"}\nSay "upload video 1 to YouTube and Instagram".` : `Aa video kanipinchaledu. Nee videos:\n${lines || "inka levu"}\n"upload video 1 to YouTube and Instagram" ani cheppu.` };
   }
-  if (e.state !== "done") return { reply: en ? `Video ${e.n} is still being edited. I'll tell you when it's ready.` : `Video ${e.n} inka edit avthondi. Ready ayyaka cheptha.` };
+  if (e.state !== "done") {
+    if (["failed", "error", "cancelled"].includes(String(e.state || ""))) return { reply: en ? `Video ${e.n} didn't finish — its job stopped, so there is nothing to upload yet. Say "finish cheyu" and I'll restart the same topic.` : `Video ${e.n} finish avvaledhu — job aagipoyindhi, upload cheyataniki inka emi ledhu. "Finish cheyu" ani cheppu, adhe topic malli start chestha.` };
+    return { reply: en ? `Video ${e.n} is still being edited. I'll tell you when it's ready.` : `Video ${e.n} inka edit avthondi. Ready ayyaka cheptha.` };
+  }
   const targets = uploadTargets(low);
   // v97 (MULTI-ACCOUNT): pick the YouTube account EXPLICITLY — a channel
   // name or account email named in the message wins; otherwise the
@@ -3403,7 +3436,11 @@ function specSummary(spec, lang) {
   return parts.join(", ");
 }
 function topicFromBrief(brief) {
-  return String(brief || "").replace(/^\s*(AUTO|topic[:\s]*)/i, "").split(",")[0].trim().slice(0, 80);
+  let s = String(brief || "").replace(/^\s*(AUTO|topic[:\s]*)/i, "").split(",")[0].trim();
+  // v155: cut at a word boundary — the raw 80-char slice left a stray
+  // "O." fragment in the topic echo on Ajju's phone.
+  if (s.length > 80) { s = s.slice(0, 80); const cut = s.lastIndexOf(" "); if (cut > 20) s = s.slice(0, cut); }
+  return s.replace(/\s+\b[A-Za-z]\b$/, "").replace(/[\s.]+$/, "").trim();
 }
 // v122: the user's currently-running video job from REAL records —
 // busy flag OR the appjob/curjob pointers with a non-terminal
@@ -3796,7 +3833,7 @@ async function payHandleWebhook(env, raw, headers) {
     rec.status = "paid"; rec.paidAt = Date.now(); await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 });
     await tokCreditPermanent(env, rec.n, rec.tokens); return { ok: true, credited: rec.tokens };
   }
-  if (type === "payment.failed" && rec.status === "created") { rec.status = "failed"; await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 30 }); }
+  if (type === "payment.failed" && rec.status === "created") { rec.status = "failed"; if (payEnt) rec.failReason = String(payEnt.error_description || payEnt.error_code || "").slice(0, 200); await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 30 }); }
   return { ok: true };
 }
 async function cfVerifyWebhook(env, raw, headers, secretOverride) {
@@ -3838,6 +3875,20 @@ async function payOrderStatus(env, n, orderId) {
   const r = await fetch(cfg.base + "/orders/" + encodeURIComponent(rec.rzpOrderId), { headers: { authorization: payAuth(cfg) } }).catch(() => null);
   const d = r ? await r.json().catch(() => ({})) : {};
   if (String(d.status || "") === "paid") { rec.status = "paid"; rec.paidAt = Date.now(); await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }); await tokCreditPermanent(env, rec.n, rec.tokens); return { ok: true, status: "paid", amount: rec.amount, tokens: rec.tokens, healed: true }; }
+  // v155: an attempted order with a failed payment must surface
+  // Razorpay's exact reason instead of polling "processing" forever
+  // (the webhook may not be registered, so this read is the record).
+  if (String(d.status || "") === "attempted") {
+    const pr = await fetch(cfg.base + "/orders/" + encodeURIComponent(rec.rzpOrderId) + "/payments", { headers: { authorization: payAuth(cfg) } }).catch(() => null);
+    const pd = pr ? await pr.json().catch(() => ({})) : {};
+    const items = (pd && pd.items) || [];
+    const failedPay = [...items].reverse().find(p => String(p.status || "") === "failed");
+    if (failedPay && !items.some(p => String(p.status || "") === "captured")) {
+      rec.status = "failed"; rec.failReason = String(failedPay.error_description || failedPay.error_code || "").slice(0, 200);
+      await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 30 });
+      return { ok: true, status: "failed", reason: rec.failReason, amount: rec.amount, tokens: rec.tokens };
+    }
+  }
   return { ok: true, status: "processing", amount: rec.amount, tokens: rec.tokens };
 }
 async function payRefundInternal(env, rec, orderId) {
