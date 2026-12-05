@@ -473,6 +473,19 @@ need("bubble resume re-checks on focus", app.includes('addEventListener("focus",
 need("bubble resume re-checks on pageshow", app.includes('addEventListener("pageshow", bubbleResumeCheck)'));
 need("bubble bridge error line wired", app.includes('t("bubbleBridgeErr")'));
 
+/* ---- 11. Composer add menu (v179) ---- */
+need("add menu has 5 entries", (html.match(/data-add=/g) || []).length === 5);
+for (const k of ["gallery", "videos", "images", "files", "plugins"]) need(`add menu entry ${k}`, html.includes(`data-add="${k}"`));
+need("picker filters per entry", app.includes('PICK_ACCEPT = { gallery: "image/*,video/*", videos: "video/*", images: "image/*", files: "" }'));
+need("attach toggles menu not picker directly", app.includes('$("#attach").onclick = () => { const m = $("#addMenu")'));
+need("plugin list loads from registry route", app.includes('api("plugins")'));
+need("plugin tap preselects for next message", app.includes("pendingPlugin = { id: p.id, label: p.label }"));
+need("plugin marker rides server text", app.includes("[[PLUGIN: ${pendingPlugin.id}]]"));
+need("file marker rides server text", app.includes("[[FILE: ${pendingFile.id}]]"));
+need("files stage via file/stage", app.includes('xhrUpload("file/stage"'));
+const cssText = read("app.css");
+need("add menu floats without panel background", cssText.includes(".add-menu{position:absolute") && cssText.includes("background:transparent;border:0;box-shadow:none"));
+
 /* ---------------- Report ---------------- */
 console.log(`Julie app smoke test — ${appDir}`);
 console.log(`version ${counts.version} | routes ${counts.routes}/${counts.sections} sections | controls ${counts.controlsWired}/${counts.controls} wired | JS id refs ${counts.jsIdRefsOk}/${counts.jsIdRefs} resolved | i18n ${counts.i18nKeys} keys x ${counts.languages} | HTML keys ${counts.htmlKeys} | t() keys ${counts.tLiteralKeys} | assets ${counts.assets} checked | html ids ${counts.htmlIds}`);
