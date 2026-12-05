@@ -33,7 +33,9 @@ ck("no acct not admin", F.isAdminUser({ n: "u_z", acct: null }) === false);
   const cfg = await F.payCfgFor(env, "919999999999");
   ck("merchant keys resolve for buyer", cfg.configured === true && cfg.id === "rzp_test_merchant");
   const envCfg = { ...env, RAZORPAY_KEY_ID: "rzp_env", RAZORPAY_KEY_SECRET: "env_secret" };
-  ck("env secrets win", (await F.payCfgFor(envCfg)).id === "rzp_env"); }
+  const cfgAdmin = await F.payCfgFor(envCfg); ck("admin sealed keys win over env", cfgAdmin.id === "rzp_test_merchant" && cfgAdmin.source === "admin");
+  const envOnly = { KV: new KV(), APP_KEK: KEK, OWNERS: "917993610173", RAZORPAY_KEY_ID: "rzp_env", RAZORPAY_KEY_SECRET: "env_secret" };
+  const cfgEnv = await F.payCfgFor(envOnly); ck("env fallback when no sealed keys", cfgEnv.id === "rzp_env" && cfgEnv.source === "env"); }
 // legacy per-buyer keys never resolve; legacy owner keys migrate
 { const env = { KV: new KV(), APP_KEK: KEK, OWNERS: "917993610173" };
   const seal = async (n, prov, o) => { const k = await crypto.subtle.importKey("raw", Buffer.alloc(32, 7), "AES-GCM", false, ["encrypt"]); const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(`${n}:pay_${prov}`) }, k, new TextEncoder().encode(JSON.stringify(o))); const b64 = x => Buffer.from(x).toString("base64"); await env.KV.put(`paykeys:${n}:${prov}`, JSON.stringify({ ct: b64(iv) + "." + b64(new Uint8Array(ct)) })); };
