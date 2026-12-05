@@ -1375,3 +1375,11 @@ body.lecture-open{overflow:hidden}
 .pad{padding:16px 16px 32px}
 .tok-bucket{padding:12px 0;gap:6px}
 .acct-row{min-height:56px}
+
+/* v147b screenshot fixes: token buckets stack full-width (were
+   squeezed side by side), payment row right labels never break
+   mid-word, scroll content clears the floating tab bar. */
+.tok-total{flex-direction:column;align-items:stretch;gap:0}
+.tok-bucket{width:100%}
+.row .r{overflow-wrap:normal;white-space:nowrap;flex:none}
+.pad{padding-bottom:124px}
