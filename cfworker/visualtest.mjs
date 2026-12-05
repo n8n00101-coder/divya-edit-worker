@@ -190,6 +190,9 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("v162 full-screen readable board", app.includes("SK_SX") && app.includes("SK_SY") && app.includes('font-size="22"') && css.includes("aspect-ratio:360/660"));
   T("v162 no label-breaking icon filter", !app.includes("skmono") && app.includes("sk-badge") && css.includes(".sk-badgenum"));
   T("v162 steps hidden until spoken", css.includes(".sk-step{opacity:0") && app.includes("s <= idx"));
+  T("v163 human rough doodles", app.includes("SK_DOODLE") && app.includes("skDoodle") && app.includes("skWobEllipse") && app.includes("skWobLine") && !app.includes('mObj(step.vis'));
+  T("v163 smaller denser elements", app.includes("168, h") && app.includes("style === 1 ? 19 : 21") && app.includes("font-size=\"9.5\""));
+  T("v163 handwritten varied labels", app.includes("function skText") && app.includes("rotate(${rot}") && app.includes("skBadge"));
   T("no graph grid paper pattern", !app.includes('stroke="#E7D8B8"') && !app.includes('fill="#FFF7E6"'));
   T("user-driven live ask wired", app.includes("b-askinput") && app.includes("b-askbtn") && app.includes("boardLiveAsk") && app.includes("boardLiveModel") && app.includes("liveChanged") && css.includes(".b-ask"));
   T("live user draws wired", app.includes("liveExtras") && app.includes("liveExtra: true") && app.includes("skExpandSteps"));

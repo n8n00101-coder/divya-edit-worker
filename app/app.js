@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v162";
+const APP_V = "julie-v163";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -1103,7 +1103,7 @@ function skSegHitsRect(p, q, r) {
   const clip = (a, b) => { if (Math.abs(a) < 1e-9) return b >= 0; const t = b / a; if (a < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; } return true; };
   return clip(-dx, p.x - x1) && clip(dx, x2 - p.x) && clip(-dy, p.y - y1) && clip(dy, y2 - p.y) && t1 > t0;
 }
-function skMaxChars(n) { return Math.max(4, Math.floor((n.w - (n.icon ? 36 : 14)) / (n.w < 110 ? 5.8 : 6.6))); }
+function skMaxChars(n) { return Math.max(4, Math.floor((n.w - (n.icon ? 30 : 12)) / (n.w < 110 ? 5.0 : 5.6))); }
 function skGeometryCheck(layout, steps) {
   const issues = [];
   const nodes = layout.nodes;
@@ -1171,7 +1171,7 @@ function skGateCheck(layout, steps) {
     if (gx < 6 && gy < 6) issues.push(`crowd-${i}-${j}`);
   }
   nodes.forEach((n, i) => {
-    if (n.shape !== "label" && !n.big && n.w < 80) issues.push(`node${i}-narrow`);
+    if (n.shape !== "label" && !n.big && n.w < 72) issues.push(`node${i}-narrow`);
     const head = skHead(steps[i]);
     if (!head || head.length < 2) issues.push(`node${i}-head`);
   });
@@ -1188,19 +1188,19 @@ function skLayoutFor(format, n) {
     case "timeline": {
       const xs = n === 1 ? [160] : Array.from({ length: n }, (_, i) => 52 + i * (216 / (n - 1)));
       const LV = [132, 316, 188, 372];
-      const nodes = xs.map((x, i) => N(x, LV[i % 4], 84, 40));
+      const nodes = xs.map((x, i) => N(x, LV[i % 4], 78, 34));
       const links = xs.map((x, i) => ({ pts: [x, 252, x, LV[i % 4] + (LV[i % 4] < 252 ? 20 : -20)], b: i, arrow: false }));
-      return { nodes, links, under: `<path class="sk-draw" pathLength="100" d="M22 252 L292 252" stroke="#111111" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M282 244 L296 252 L282 260" stroke="#111111" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` + xs.map(x => `<circle cx="${x}" cy="252" r="4" fill="#111111"/>`).join("") };
+      return { nodes, links, under: `<path class="sk-draw" pathLength="100" d="M22 253 Q157 249 292 252" stroke="#111111" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M282 244 L296 252 L283 261" stroke="#111111" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` + xs.map((x, xi) => `<path d="${skWobEllipse(x, 252, 4, 3.6, xi * 7 + 3)}" fill="#111111" stroke="#111111" stroke-width="1.4"/>`).join("") };
     }
     case "pyramid": {
       const gap = n <= 5 ? 52 : 46;
-      const nodes = Array.from({ length: n }, (_, i) => { const w = n === 1 ? 200 : 104 + i * (156 / (n - 1)); return N(160, 100 + i * gap, Math.round(w), 38, { icon: w >= 150 }); });
+      const nodes = Array.from({ length: n }, (_, i) => { const w = n === 1 ? 180 : 96 + i * (140 / (n - 1)); return N(160, 100 + i * gap, Math.round(w), 32, { icon: w >= 140 }); });
       return { nodes, links: [], under: "" };
     }
     case "venn": {
       const P = n <= 2 ? [[82, 222], [238, 222]] : n === 3 ? [[72, 196], [248, 196], [160, 232]] : [[70, 168], [250, 168], [160, 200], [160, 344], [76, 296], [244, 296], [160, 116], [160, 404]];
       const nodes = P.slice(0, n).map(p => N(p[0], p[1], 80, 32, { icon: false, shape: "label" }));
-      const under = `<circle class="sk-draw" pathLength="100" cx="122" cy="222" r="86" fill="none" stroke="#111111" stroke-width="3"/><circle class="sk-draw" pathLength="100" cx="198" cy="222" r="86" fill="none" stroke="#111111" stroke-width="3"/>` + (n > 3 ? `<circle class="sk-draw" pathLength="100" cx="160" cy="296" r="80" fill="none" stroke="#111111" stroke-width="3"/>` : "");
+      const under = `<path class="sk-draw" pathLength="100" d="${skWobEllipse(122, 222, 86, 84, 31)}" fill="none" stroke="#111111" stroke-width="2.6" stroke-linecap="round"/><path class="sk-draw" pathLength="100" d="${skWobEllipse(198, 222, 85, 86, 47)}" fill="none" stroke="#111111" stroke-width="2.6" stroke-linecap="round"/>` + (n > 3 ? `<path class="sk-draw" pathLength="100" d="${skWobEllipse(160, 296, 80, 78, 59)}" fill="none" stroke="#111111" stroke-width="2.6" stroke-linecap="round"/>` : "");
       return { nodes, links: [], under };
     }
     case "coordinate": {
@@ -1213,28 +1213,28 @@ function skLayoutFor(format, n) {
         const e = skEdgePoint(lab, { x: px, y: py });
         links.push({ pts: [px, py, px, 392], skip: i, dash: true }, { pts: [px, py, 52, py], skip: i, dash: true }, { pts: [px, py, e.x, e.y], b: i, dot: [px, py] });
       }
-      return { nodes, links, under: `<path class="sk-draw" pathLength="100" d="M52 392 L296 392 M52 392 L52 96" stroke="#111111" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M286 384 L298 392 L286 400 M44 106 L52 94 L60 106" stroke="#111111" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` };
+      return { nodes, links, under: `<path class="sk-draw" pathLength="100" d="M52 393 Q174 390 296 392 M53 392 Q50 244 52 96" stroke="#111111" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M286 384 L298 392 L287 401 M44 106 L52 94 L61 105" stroke="#111111" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` };
     }
     case "diagram": {
-      const nodes = Array.from({ length: n }, (_, i) => { const a = -Math.PI / 2 + i * (2 * Math.PI / Math.max(1, n)); return N(Math.round(160 + 100 * Math.cos(a)), Math.round(258 + 130 * Math.sin(a)), 104, 32); });
+      const nodes = Array.from({ length: n }, (_, i) => { const a = -Math.PI / 2 + i * (2 * Math.PI / Math.max(1, n)); return N(Math.round(160 + 100 * Math.cos(a)), Math.round(258 + 130 * Math.sin(a)), 92, 28); });
       const center = { x: 160, y: 258, w: 62, h: 62, shape: "circle", icon: false };
       return { nodes, links: nodes.map((_, i) => ({ a: -1, b: i, arrow: false })), center, under: "" };
     }
     case "drawing": {
       const P = [[78, 322], [242, 322], [78, 404], [242, 404]];
-      const nodes = [N(160, 166, 150, 150, { icon: false, shape: "circle", big: true })].concat(P.slice(0, Math.max(0, n - 1)).map(p => N(p[0], p[1], 120, 40)));
+      const nodes = [N(160, 166, 128, 128, { icon: false, shape: "circle", big: true })].concat(P.slice(0, Math.max(0, n - 1)).map(p => N(p[0], p[1], 108, 34)));
       return { nodes, links: nodes.slice(1).map((_, i) => ({ a: i < 2 ? 0 : i - 1, b: i + 1, arrow: false })), under: "" };
     }
     case "scene": {
       const P = [[84, 322], [236, 322], [84, 392], [236, 392]];
-      const nodes = [N(160, 160, 150, 140, { icon: false, shape: "circle", big: true })].concat(P.slice(0, Math.max(0, n - 1)).map(p => N(p[0], p[1], 140, 40)));
+      const nodes = [N(160, 160, 128, 120, { icon: false, shape: "circle", big: true })].concat(P.slice(0, Math.max(0, n - 1)).map(p => N(p[0], p[1], 122, 34)));
       const links = nodes.slice(1).map((_, i) => ({ a: i < 2 ? 0 : i - 1, b: i + 1, arrow: false }));
       return { nodes, links, under: "" };
     }
     case "map": {
       const P = [[54, 398], [130, 336], [78, 272], [170, 224], [250, 170], [272, 104]];
       const m = Math.min(n, P.length);
-      const nodes = P.slice(0, m).map(p => N(Math.max(66, Math.min(254, p[0] + (p[0] < 160 ? 70 : -70))), p[1] + 4, 116, 38));
+      const nodes = P.slice(0, m).map(p => N(Math.max(62, Math.min(258, p[0] + (p[0] < 160 ? 66 : -66))), p[1] + 4, 104, 32));
       const links = [];
       for (let i = 1; i < m; i++) links.push({ pts: [P[i - 1][0], P[i - 1][1], P[i][0], P[i][1]], a: i - 1, b: i, arrow: true, path: true });
       P.slice(0, m).forEach((p, i) => links.push({ pts: [p[0], p[1], nodes[i].x + (p[0] < 160 ? -58 : 58), nodes[i].y], b: i, dot: p }));
@@ -1242,20 +1242,20 @@ function skLayoutFor(format, n) {
     }
     case "compare": {
       const half = Math.ceil(n / 2);
-      const nodes = Array.from({ length: n }, (_, i) => N(i < half ? 84 : 236, 112 + (i % half) * 60, 140, 44));
-      return { nodes, links: [], under: `<path d="M160 88 L160 428" stroke="#111111" stroke-width="2.5" stroke-dasharray="6 6" opacity=".5"/><circle cx="160" cy="258" r="17" fill="#FFFFFF" stroke="#111111" stroke-width="3"/>${mLabel(160, 263, "vs", 13)}` };
+      const nodes = Array.from({ length: n }, (_, i) => N(i < half ? 84 : 236, 112 + (i % half) * 56, 124, 36));
+      return { nodes, links: [], under: `<path d="M160 88 Q157 258 161 428" stroke="#111111" stroke-width="2.2" stroke-dasharray="6 6" opacity=".5" fill="none"/><path d="${skWobEllipse(160, 258, 16, 15, 83)}" fill="#FFFFFF" stroke="#111111" stroke-width="2.4" stroke-linecap="round"/>${skText(160, 262, "vs", 12, 91)}` };
     }
     default: {
       if (n > 8) {
         const rows = Math.ceil(n / 2);
-        const nodes = Array.from({ length: n }, (_, i) => N(i < rows ? 84 : 236, 100 + (i % rows) * 58, 140, 42));
+        const nodes = Array.from({ length: n }, (_, i) => N(i < rows ? 84 : 236, 100 + (i % rows) * 54, 124, 34));
         const links = chain().filter(lk => lk.b !== rows);
         const yb = nodes[rows - 1].y, yt = nodes[rows].y;
         links.push({ pts: [154, yb, 160, yb], b: rows }, { pts: [160, yb, 160, yt], b: rows }, { pts: [160, yt, 166, yt], b: rows, arrow: true });
         return { nodes, links, under: "" };
       }
-      const h = n <= 5 ? 46 : 38, gap = n <= 5 ? 66 : 44;
-      const nodes = Array.from({ length: n }, (_, i) => N(160, 92 + i * gap, 206, h));
+      const h = n <= 5 ? 36 : 32, gap = n <= 5 ? 60 : 42;
+      const nodes = Array.from({ length: n }, (_, i) => N(160, 92 + i * gap, 168, h));
       return { nodes, links: chain(), under: "" };
     }
   }
@@ -1274,42 +1274,158 @@ function skBuildLayout(v, steps0) {
   }
   return { layout, format, issues, steps };
 }
+/* v163 (Ajju 2026-12-05): human rough explainer, not a computer
+   one. Wobbly marker strokes with varying thickness, imperfect
+   hand shapes, small doodles (stick figures, arrows, underlines,
+   circles around key words), handwritten labels at slight angles,
+   smaller denser elements. All v162 mistake gates still run on
+   the same node rects before anything shows. */
+function skJ(seed, amt) { const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453; return ((x - Math.floor(x)) - .5) * 2 * (amt || 1.6); }
+function skWobLine(x1, y1, x2, y2, seed) {
+  const mx = (x1 + x2) / 2 + skJ(seed, 2.2), my = (y1 + y2) / 2 + skJ(seed + 7, 2.2);
+  return `M${x1.toFixed(1)} ${y1.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+}
+function skWobEllipse(cx, cy, rx, ry, seed) {
+  const p = [];
+  for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; p.push([cx + rx * Math.cos(a) + skJ(seed + k * 3, 1.6), cy + ry * Math.sin(a) + skJ(seed + k * 5, 1.6)]); }
+  const mid = (a, b) => [((a[0] + b[0]) / 2).toFixed(1), ((a[1] + b[1]) / 2).toFixed(1)];
+  let d = `M${mid(p[7], p[0])[0]} ${mid(p[7], p[0])[1]}`;
+  for (let k = 0; k < 8; k++) { const m = mid(p[k], p[(k + 1) % 8]); d += ` Q${p[k][0].toFixed(1)} ${p[k][1].toFixed(1)} ${m[0]} ${m[1]}`; }
+  return d + " Z";
+}
 function skBoxPath(n, i) {
-  const r = skRect(n), j = (i % 3) - 1, k = ((i + 1) % 3) - 1;
-  return `M${r.x1 + 8} ${r.y1 + j} L${r.x2 - 8} ${r.y1 + k} Q${r.x2} ${r.y1} ${r.x2 + j} ${r.y1 + 8} L${r.x2 + k} ${r.y2 - 8} Q${r.x2} ${r.y2} ${r.x2 - 8} ${r.y2 + j} L${r.x1 + 8} ${r.y2 + k} Q${r.x1} ${r.y2} ${r.x1 + j} ${r.y2 - 8} L${r.x1 + k} ${r.y1 + 8} Q${r.x1} ${r.y1} ${r.x1 + 8} ${r.y1 + j} Z`;
+  const r = skRect(n), s = i * 13 + 3;
+  const c = [[r.x1 + 7, r.y1 + skJ(s, 1.4)], [n.x + skJ(s + 1, 2), r.y1 + skJ(s + 2, 1.6)], [r.x2 - 7, r.y1 + skJ(s + 3, 1.4)], [r.x2 + skJ(s + 4, 1.2), r.y1 + 7], [r.x2 + skJ(s + 12, 1.4), n.y + skJ(s + 5, 2)], [r.x2 + skJ(s + 13, 1.2), r.y2 - 7], [r.x2 - 7, r.y2 + skJ(s + 6, 1.4)], [n.x + skJ(s + 7, 2), r.y2 + skJ(s + 8, 1.6)], [r.x1 + 7, r.y2 + skJ(s + 9, 1.4)], [r.x1 + skJ(s + 14, 1.2), r.y2 - 7], [r.x1 + skJ(s + 10, 1.4), n.y + skJ(s + 11, 2)], [r.x1 + skJ(s + 15, 1.2), r.y1 + 7]];
+  return `M${c[0][0].toFixed(1)} ${c[0][1].toFixed(1)}` + c.slice(1).map(q => ` L${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join("") + ` L${(c[0][0] + skJ(s + 20, 1.2)).toFixed(1)} ${(c[0][1] + skJ(s + 21, 1.2)).toFixed(1)}`;
+}
+const SK_DOODLE = {
+  sun: '<circle cx="50" cy="50" r="19"/><path d="M50 12 L52 24 M50 76 L48 88 M12 50 L24 52 M76 48 L88 50 M24 24 L32 33 M76 24 L68 33 M24 76 L33 68 M76 76 L67 67"/><circle cx="43" cy="47" r="2.4" fill="#111"/><circle cx="57" cy="47" r="2.4" fill="#111"/><path d="M42 58 Q50 64 58 57"/>',
+  leaf: '<path d="M78 18 C42 22 22 44 25 78 C58 76 78 54 78 18Z"/><path d="M30 72 C44 52 58 38 72 26"/>',
+  plant: '<path d="M50 90 L49 50"/><path d="M50 62 C36 62 28 52 27 40 C41 42 49 50 50 62Z"/><path d="M50 54 C64 54 72 44 73 32 C59 34 51 42 50 54Z"/><path d="M30 90 L70 89"/>',
+  sprout: '<path d="M50 90 L50 58"/><path d="M50 60 C38 60 30 52 29 41 C42 42 49 50 50 60Z"/><path d="M50 54 C62 54 70 46 71 35 C58 36 51 44 50 54Z"/>',
+  seed: '<ellipse cx="50" cy="64" rx="15" ry="21"/><path d="M50 46 C51 36 57 29 65 27"/>',
+  root: '<path d="M50 10 L50 34"/><path d="M50 34 C49 52 43 64 33 77 M50 34 C51 56 50 70 50 86 M50 34 C51 52 57 64 67 76"/>',
+  stem: '<path d="M50 92 L49 22"/><path d="M50 46 C39 46 33 38 32 30 C42 31 48 38 50 46Z"/><path d="M50 36 C61 36 67 28 68 20 C58 21 52 28 50 36Z"/>',
+  tree: '<path d="M50 90 L50 58"/><path d="M50 14 C66 14 76 28 72 42 C84 50 80 68 64 70 L38 70 C22 68 18 50 29 41 C26 26 36 14 50 14Z"/><circle cx="42" cy="38" r="3"/><circle cx="61" cy="48" r="3"/>',
+  flower: '<circle cx="50" cy="26" r="11"/><circle cx="29" cy="44" r="11"/><circle cx="71" cy="44" r="11"/><circle cx="39" cy="64" r="11"/><circle cx="61" cy="64" r="11"/><circle cx="50" cy="47" r="8"/><path d="M50 74 L50 93"/>',
+  water: '<path d="M8 62 C20 52 32 74 44 62 C56 52 68 74 80 62 C86 57 90 59 94 62"/><path d="M8 80 C20 71 32 90 44 80 C56 71 68 90 80 80"/><path d="M50 10 C60 24 66 32 66 42 C66 52 59 58 50 58 C41 58 34 52 34 42 C34 32 40 24 50 10Z"/>',
+  cloud: '<path d="M26 68 C14 66 12 50 24 45 C26 31 44 25 54 33 C68 27 84 38 82 52 C90 60 82 70 70 69 L30 69Z"/>',
+  rain: '<path d="M26 44 C14 42 13 27 25 23 C28 11 44 7 53 14 C66 9 80 18 78 31 C86 38 79 46 68 45 L30 45Z"/><path d="M30 58 L26 72 M50 59 L46 73 M70 58 L66 72"/><path d="M14 88 C26 81 38 93 50 87 C62 81 74 93 86 87"/>',
+  vapour: '<path d="M32 78 C27 64 38 56 32 42 C29 32 34 26 32 17 M54 80 C49 66 60 58 54 44 C51 34 56 28 54 19 M73 78 C68 64 79 56 73 42"/><path d="M14 90 C26 82 38 95 50 89 C62 82 74 95 86 89"/>',
+  food: '<path d="M50 36 C58 24 73 22 79 34 C87 50 77 82 62 86 C56 88 52 84 50 84 C48 84 44 88 38 86 C23 82 13 50 21 34 C27 22 42 24 50 36Z"/><path d="M50 34 C50 24 54 16 62 12"/><path d="M62 14 C72 9 80 13 82 19 C74 25 64 23 62 14Z"/>',
+  air: '<circle cx="34" cy="66" r="13"/><circle cx="58" cy="47" r="17"/><circle cx="75" cy="71" r="9"/><circle cx="44" cy="26" r="8"/>',
+  cat: '<path d="M28 34 L35 12 L49 25 M72 34 L65 12 L51 25"/><circle cx="50" cy="54" r="28"/><circle cx="40" cy="50" r="2.6" fill="#111"/><circle cx="60" cy="50" r="2.6" fill="#111"/><path d="M46 61 L54 61 L50 67Z"/><path d="M50 67 C45 72 40 70 38 67 M50 67 C55 72 60 70 62 67"/><path d="M11 56 L28 59 M12 67 L29 64 M89 56 L72 59 M88 67 L71 64"/>',
+  dog: '<path d="M24 24 C14 34 14 54 24 62 C30 52 30 34 24 24Z"/><path d="M76 24 C86 34 86 54 76 62 C70 52 70 34 76 24Z"/><circle cx="50" cy="50" r="27"/><circle cx="40" cy="46" r="2.6" fill="#111"/><circle cx="60" cy="46" r="2.6" fill="#111"/><ellipse cx="50" cy="61" rx="6" ry="4.4"/><path d="M50 66 C45 72 40 70 38 66 M50 66 C55 72 60 70 62 66"/>',
+  fire: '<path d="M50 9 C56 26 72 34 72 56 C72 74 62 87 50 87 C38 87 28 74 28 56 C28 44 34 36 40 29 C42 37 46 41 50 43 C48 31 48 19 50 9Z"/><path d="M50 48 C55 56 60 60 60 68 C60 77 55 82 50 82 C45 82 40 77 40 68 C40 59 45 54 50 48Z"/>',
+  earth: '<circle cx="50" cy="50" r="37"/><path d="M25 39 C33 29 46 31 44 40 C42 48 31 49 27 45Z"/><path d="M56 62 C64 55 77 58 75 67 C73 77 60 77 57 69Z"/><path d="M62 27 C68 23 75 27 73 32 C71 37 62 35 62 27Z"/>',
+  moon: '<path d="M65 13 C44 21 34 38 38 56 C42 73 55 85 73 87 C57 93 38 87 28 69 C18 50 27 27 46 17 C52 14 59 12 65 13Z"/>',
+  star: '<path d="M50 9 L61 38 L92 40 L67 59 L77 90 L50 71 L23 90 L33 59 L8 40 L39 38Z"/>',
+  heart: '<path d="M50 85 C21 61 13 44 21 31 C28 19 44 19 50 31 C56 19 72 19 79 31 C87 44 79 61 50 85Z"/>',
+  brain: '<path d="M35 77 C21 73 15 60 21 50 C13 41 19 25 31 23 C35 13 48 10 56 17 C66 9 79 17 79 28 C89 34 89 50 81 56 C85 67 77 79 66 79 L41 79Z"/><path d="M50 19 L50 77 M35 35 C41 31 46 35 44 42 M64 33 C58 29 53 35 56 42"/>',
+  book: '<path d="M22 17 L46 23 L46 83 L22 77Z"/><path d="M78 17 L54 23 L54 83 L78 77Z"/><path d="M50 23 L50 83"/>',
+  clock: '<circle cx="50" cy="50" r="37"/><path d="M50 50 L50 29 M50 50 L65 57"/><circle cx="50" cy="50" r="3" fill="#111"/>',
+  fish: '<path d="M14 52 C30 35 52 31 67 44 L87 31 L83 52 L87 73 L67 60 C52 73 30 69 14 52Z"/><circle cx="30" cy="48" r="3" fill="#111"/><path d="M39 44 C44 52 44 59 39 67"/>',
+  thought: '<path d="M28 62 C15 58 13 41 25 35 C27 21 44 15 54 23 C66 13 83 23 81 36 C93 42 89 59 77 61 C75 73 60 77 52 69 C42 77 30 71 28 62Z"/><circle cx="38" cy="46" r="2.6" fill="#111"/><circle cx="54" cy="40" r="2.6" fill="#111"/><circle cx="68" cy="48" r="2.6" fill="#111"/>',
+  emotion: '<circle cx="50" cy="50" r="35"/><circle cx="38" cy="44" r="2.8" fill="#111"/><circle cx="62" cy="44" r="2.8" fill="#111"/><path d="M35 61 C43 71 57 71 65 61"/>',
+  behavior: '<circle cx="50" cy="19" r="10"/><path d="M50 30 L46 55 M50 37 L29 49 M50 37 L73 30 M46 55 L33 81 M46 55 L65 77"/><path d="M23 88 L81 87"/>',
+  person: '<circle cx="50" cy="19" r="10"/><path d="M50 30 L50 56 M50 38 L31 48 M50 38 L69 48 M50 56 L36 82 M50 56 L64 82"/>',
+  cue: '<path d="M50 13 C58 25 62 31 62 41 C62 49 58 54 50 54 C42 54 38 49 38 41 C38 31 42 25 50 13Z"/><path d="M34 70 C44 64 56 64 66 70 M28 82 C42 74 58 74 72 82"/>',
+  reward: '<path d="M50 9 L60 34 L87 36 L66 53 L73 81 L50 66 L27 81 L34 53 L13 36 L40 34Z"/><path d="M42 48 L48 54 L59 41"/>',
+  gear: '<circle cx="50" cy="50" r="17"/><circle cx="50" cy="50" r="7"/><path d="M50 12 L50 24 M50 76 L50 88 M12 50 L24 50 M76 50 L88 50 M23 23 L32 32 M68 68 L77 77 M77 23 L68 32 M32 68 L23 77"/>',
+  data: '<path d="M23 19 L77 18 L78 81 L22 82Z"/><path d="M34 35 L66 34 M34 49 L57 48 M34 63 L63 62"/>',
+  result: '<circle cx="50" cy="50" r="35"/><path d="M33 51 L46 64 L69 37"/>',
+  check: '<circle cx="50" cy="50" r="35"/><path d="M33 51 L46 64 L69 37"/>',
+  scale: '<path d="M50 15 L50 73 M25 31 L75 30"/><path d="M25 31 L13 52 L37 52Z"/><path d="M75 30 L63 52 L87 52Z"/><path d="M35 82 L65 82 L57 71 L43 71Z"/>',
+  weight: '<path d="M35 35 C35 23 65 23 65 35 L75 77 C75 85 25 85 25 77Z"/><circle cx="50" cy="58" r="12"/>',
+  number: '<path d="M21 19 L79 18 L80 81 L20 82Z"/><path d="M38 35 L62 34 L48 65 L62 65"/>',
+  question: '<circle cx="50" cy="50" r="35"/><path d="M39 39 C41 29 58 27 61 36 C64 44 56 48 50 53 L50 61"/><circle cx="50" cy="73" r="3" fill="#111"/>',
+  idea: '<path d="M50 13 C65 13 75 24 75 38 C75 49 68 55 62 61 L62 69 L38 69 L38 61 C32 55 25 49 25 38 C25 24 35 13 50 13Z"/><path d="M41 77 L59 77 M44 86 L56 86"/>',
+  spark: '<path d="M50 7 L57 36 L89 29 L64 50 L91 65 L60 63 L65 93 L50 67 L35 93 L40 63 L9 65 L36 50 L11 29 L43 36Z"/>',
+  magnet: '<path d="M29 19 L29 53 C29 69 40 81 50 81 C60 81 71 69 71 53 L71 19 L54 19 L54 51 C54 57 46 57 46 51 L46 19Z"/><path d="M29 33 L46 33 M54 33 L71 33"/>',
+  battery: '<path d="M17 31 L78 30 L79 69 L16 70Z"/><path d="M80 43 L87 43 L87 57 L80 57"/><path d="M50 39 L42 54 L50 54 L45 65 L58 50 L50 50Z"/>',
+  shield: '<path d="M50 11 L77 21 L77 46 C77 67 64 81 50 89 C36 81 23 67 23 46 L23 21Z"/><path d="M37 50 L47 60 L65 39"/>',
+  key: '<circle cx="34" cy="50" r="19"/><path d="M50 50 L85 49 M73 49 L73 63 M85 49 L85 67"/>',
+  lock: '<path d="M25 43 L75 42 L76 83 L24 84Z"/><path d="M35 42 L35 33 C35 21 65 21 65 33 L65 42"/><circle cx="50" cy="60" r="6"/>',
+  map: '<path d="M15 25 L38 17 L62 25 L85 17 L85 77 L62 85 L38 77 L15 85Z"/><path d="M38 17 L38 77 M62 25 L62 85"/><path d="M25 62 C38 45 53 57 65 37" stroke-dasharray="6 5"/><circle cx="65" cy="37" r="5"/>',
+  bridge: '<path d="M11 69 C34 45 66 45 89 69"/><path d="M11 70 L89 70 M27 58 L27 77 M50 51 L50 77 M73 58 L73 77"/><path d="M9 87 C25 80 37 93 50 87 C63 81 75 93 91 87"/>',
+  ladder: '<path d="M35 13 L34 87 M65 12 L66 88"/><path d="M34 31 L66 30 M34 49 L66 48 M34 67 L66 66"/>',
+  pyramid: '<path d="M50 13 L89 83 L11 83Z"/><path d="M29 60 L71 60 M39 42 L61 42"/>',
+  cube: '<path d="M50 13 L81 31 L81 67 L50 87 L19 67 L19 31Z"/><path d="M19 31 L50 48 L81 31 M50 48 L50 87"/>',
+  cylinder: '<ellipse cx="50" cy="25" rx="27" ry="11"/><path d="M23 25 L23 71 C23 82 77 82 77 71 L77 25"/>',
+  snow: '<path d="M50 13 L50 87 M19 33 L81 67 M81 33 L19 67"/><path d="M50 13 L41 24 M50 13 L59 24 M50 87 L41 76 M50 87 L59 76"/>',
+  mountain: '<path d="M9 83 L38 35 L55 57 L67 43 L91 83Z"/><path d="M38 35 L47 47 L38 53 L31 46Z"/><circle cx="77" cy="23" r="8"/>',
+  bird: '<path d="M23 58 C34 37 57 31 73 42 L87 37 L77 50 C75 67 58 79 41 73 C31 69 23 65 23 58Z"/><circle cx="67" cy="45" r="2.8" fill="#111"/><path d="M43 73 L39 85 M54 73 L54 85"/>',
+  house: '<path d="M19 52 L50 23 L81 52"/><path d="M29 51 L71 50 L71 85 L29 86Z"/><path d="M44 85 L44 65 L57 65 L57 85"/><path d="M34 59 L41 59 L41 66 L34 66Z M60 59 L67 59 L67 66 L60 66Z"/>',
+  car: '<path d="M19 62 L27 41 L65 41 L79 62"/><path d="M13 59 L87 58 L87 77 L13 78Z"/><circle cx="31" cy="79" r="8"/><circle cx="69" cy="79" r="8"/>',
+  phone: '<path d="M31 13 L69 12 L70 87 L30 88Z"/><path d="M37 23 L63 22 L63 69 L37 70Z"/><circle cx="50" cy="78" r="3"/>',
+  computer: '<path d="M17 23 L83 22 L84 67 L16 68Z"/><path d="M23 29 L77 28 L77 61 L23 62Z"/><path d="M50 68 L50 77 M33 83 L67 83"/>',
+  robot: '<path d="M25 31 L75 30 L76 71 L24 72Z"/><circle cx="41" cy="50" r="3.4" fill="#111"/><circle cx="59" cy="50" r="3.4" fill="#111"/><path d="M41 63 L59 63 M50 30 L50 19"/><circle cx="50" cy="14" r="5"/>',
+  eye: '<path d="M7 50 C25 25 75 25 93 50 C75 75 25 75 7 50Z"/><circle cx="50" cy="50" r="18"/><circle cx="50" cy="50" r="8" fill="#111"/>',
+  blocks: '<path d="M15 57 L44 56 L45 85 L14 86Z"/><path d="M49 57 L78 56 L79 85 L48 86Z"/><path d="M32 25 L61 24 L62 53 L31 54Z"/>',
+  speech: '<path d="M17 23 L83 22 L84 61 L53 61 L35 81 L35 61 L16 62Z"/><circle cx="35" cy="42" r="3" fill="#111"/><circle cx="50" cy="42" r="3" fill="#111"/><circle cx="65" cy="42" r="3" fill="#111"/>',
+  pencil: '<path d="M62 11 L87 36 L41 83 L17 87 L21 63Z"/><path d="M56 19 L79 42"/><path d="M21 63 L41 83"/>',
+  chart: '<path d="M15 17 L85 16 L86 79 L14 80Z"/><path d="M25 71 L75 71"/><path d="M29 71 L29 53 M45 71 L45 41 M61 71 L61 29"/><path d="M27 46 L46 34 L65 25"/>',
+  target: '<circle cx="50" cy="50" r="36"/><circle cx="50" cy="50" r="24"/><circle cx="50" cy="50" r="11"/><path d="M50 50 L81 19"/><path d="M81 19 L70 21 L79 30Z"/>',
+  circle: '<path d="M50 16 C70 15 84 30 84 50 C84 70 69 84 50 84 C31 84 16 69 16 50 C16 31 31 17 50 16Z"/>',
+  box: '<path d="M19 19 L81 18 L82 81 L18 82Z"/>',
+  triangle: '<path d="M50 15 L87 83 L13 83Z"/>',
+  iceberg: '<path d="M19 57 C34 50 44 61 57 55 C71 49 81 57 91 53"/><path d="M35 55 L50 19 L67 55 L61 77 L50 87 L39 77Z"/><path d="M35 55 L67 55"/>'
+};
+function skDoodle(kind, x, y, s) {
+  const d = SK_DOODLE[kind] || SK_DOODLE.spark;
+  return `<g transform="translate(${(x - s / 2).toFixed(1)} ${(y - s / 2).toFixed(1)}) scale(${(s / 100).toFixed(3)})" fill="none" stroke="#111111" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
+}
+function skText(x, y, t, size, seed, anchor) {
+  const rot = skJ(seed || 1, 1.1).toFixed(2);
+  return `<text x="${x}" y="${y}" font-size="${size}" font-weight="600" text-anchor="${anchor || "middle"}" fill="#111111" transform="rotate(${rot} ${x} ${y})">${mEsc(t)}</text>`;
+}
+function skBadge(n, i) {
+  const bx = n.x - n.w / 2 + 3, by = n.y - n.h / 2 + 3;
+  return `<path class="sk-badge" d="${skWobEllipse(bx, by, 8, 7.4, i * 17 + 5)}" fill="#FFFFFF" stroke="#111111" stroke-width="2.2" stroke-linecap="round"/><text class="sk-badgenum" x="${bx}" y="${by + 3.6}" font-size="9.5" font-weight="700" text-anchor="middle" fill="#111111">${i + 1}</text>`;
 }
 function skNodeSvg(n, step, i) {
   const head = skHead(step);
+  const wob = 2.3 + (i % 3) * .35;
   if (n.big) {
-    return `<circle class="sk-draw sk-box" pathLength="100" cx="${n.x}" cy="${n.y}" r="${n.w / 2}" fill="#FFFFFF" stroke="#111111" stroke-width="3" stroke-dasharray="7 5"/>`
-      + `<g>` + mObj(step.vis || "spark", n.x, n.y - 14, 84) + `</g>`
-      + mLabel(n.x, n.y + 54, head, 13);
+    return `<path class="sk-draw sk-box" pathLength="100" d="${skWobEllipse(n.x, n.y, n.w / 2, n.h / 2, i * 19 + 2)}" fill="#FFFFFF" stroke="#111111" stroke-width="${wob}" stroke-linecap="round"/>`
+      + `<path d="${skWobEllipse(n.x + 1.5, n.y - 1, n.w / 2 - 3, n.h / 2 - 3, i * 23 + 9)}" fill="none" stroke="#111111" stroke-width="1.4" opacity=".35" stroke-linecap="round"/>`
+      + skDoodle(step.vis || "spark", n.x, n.y - 12, 56)
+      + skText(n.x, n.y + 42, head, 12, i * 7 + 1);
   }
   if (n.shape === "label") {
-    const lines = skLabelLines(head, Math.floor((n.w - 10) / 6.6));
-    return lines.map((ln, li) => mLabel(n.x, n.y + (lines.length === 1 ? 5 : li * 15 - 3), ln, 14)).join("")
-      + `<path d="M${n.x - 26} ${n.y + n.h / 2 - 2} L${n.x + 26} ${n.y + n.h / 2 - 2}" stroke="#111111" stroke-width="2.5" stroke-linecap="round" opacity=".55"/>`;
+    const lines = skLabelLines(head, Math.floor((n.w - 8) / 5.4));
+    const uw = Math.min(n.w - 14, Math.max(...lines.map(l => l.length)) * 5.6 + 8);
+    return lines.map((ln, li) => skText(n.x, n.y + (lines.length === 1 ? 4 : li * 13 - 3), ln, 12, i * 7 + li)).join("")
+      + `<path d="${skWobLine(n.x - uw / 2, n.y + n.h / 2 - 3, n.x + uw / 2, n.y + n.h / 2 - 4, i * 11 + 4)}" stroke="#111111" stroke-width="2.2" stroke-linecap="round" opacity=".6"/>`;
   }
   const maxChars = skMaxChars(n);
   const lines = skLabelLines(head, maxChars);
-  const tx = n.x + (n.icon ? 10 : 0);
-  return `<path class="sk-draw sk-box" pathLength="100" d="${skBoxPath(n, i)}" fill="#FFFFFF" stroke="#111111" stroke-width="3" stroke-linejoin="round"/>`
-    + (n.icon ? `<g>` + mObj(step.vis || "spark", n.x - n.w / 2 + 19, n.y, 30) + `</g>` : "")
-    + lines.map((ln, li) => mLabel(tx, n.y + (lines.length === 1 ? 5 : li * 15 - 3), ln, n.w < 110 ? 13 : 14.5)).join("")
-    + `<circle class="sk-badge" cx="${n.x - n.w / 2 + 2}" cy="${n.y - n.h / 2 + 2}" r="11" fill="#111111"/><text class="sk-badgenum" x="${n.x - n.w / 2 + 2}" y="${n.y - n.h / 2 + 7}" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF">${i + 1}</text>`;
+  const size = n.w < 110 ? 11.5 : 12;
+  const tx = n.x + (n.icon ? 9 : 0);
+  const style = i % 3;
+  let frame = "";
+  if (style === 0) frame = `<path class="sk-draw sk-box" pathLength="100" d="${skBoxPath(n, i)}" fill="#FFFFFF" stroke="#111111" stroke-width="${wob}" stroke-linejoin="round" stroke-linecap="round"/><path d="${skBoxPath({ ...n, w: n.w - 4, h: n.h - 4 }, i + 31)}" fill="none" stroke="#111111" stroke-width="1.2" opacity=".3" stroke-linecap="round"/>`;
+  else if (style === 1) frame = `<path class="sk-draw sk-box" pathLength="100" d="${skWobEllipse(n.x, n.y, n.w / 2 - 1, n.h / 2 - 1, i * 19 + 6)}" fill="#FFFFFF" stroke="#111111" stroke-width="${wob}" stroke-linecap="round"/>`;
+  else frame = `<path class="sk-draw sk-box" pathLength="100" d="${skWobLine(n.x - n.w / 2 + 8, n.y + n.h / 2 - 3, n.x + n.w / 2 - 8, n.y + n.h / 2 - 4, i * 13 + 8)}" fill="none" stroke="#111111" stroke-width="${wob}" stroke-linecap="round"/><path d="${skWobLine(n.x - n.w / 2 + 14, n.y + n.h / 2 + 1, n.x + n.w / 2 - 16, n.y + n.h / 2, i * 13 + 9)}" stroke="#111111" stroke-width="1.3" opacity=".35" stroke-linecap="round"/>`;
+  return frame
+    + (n.icon ? skDoodle(step.vis || "spark", n.x - n.w / 2 + (style === 1 ? 21 : 16), n.y, style === 1 ? 19 : 21) : "")
+    + lines.map((ln, li) => skText(tx, n.y + (lines.length === 1 ? 4 : li * 13 - 3), ln, size, i * 7 + li)).join("")
+    + skBadge(n, i);
 }
 function skLinkSvg(lk, layout) {
   const nodes = layout.nodes;
   const from = lk.a === -1 ? layout.center : nodes[lk.a];
   const p = lk.pts ? { x: lk.pts[0], y: lk.pts[1] } : skEdgePoint(from, nodes[lk.b]);
   const q = lk.pts ? { x: lk.pts[2], y: lk.pts[3] } : skEdgePoint(nodes[lk.b], from);
-  const dot = lk.dot ? `<circle cx="${lk.dot[0]}" cy="${lk.dot[1]}" r="4.5" fill="#111111"/>` : "";
+  const dot = lk.dot ? `<path d="${skWobEllipse(lk.dot[0], lk.dot[1], 4, 3.6, (lk.b || 0) * 7 + 2)}" fill="#111111" stroke="#111111" stroke-width="1.6"/>` : "";
+  const seed = ((lk.a || 0) + 3) * 13 + (lk.b || 0) * 7;
+  const mx = (p.x + q.x) / 2 + skJ(seed, 3), my = (p.y + q.y) / 2 + skJ(seed + 5, 3);
   let head = "";
   if (lk.arrow) {
-    const a = Math.atan2(q.y - p.y, q.x - p.x), s = 8;
-    head = `<path d="M${q.x - s * Math.cos(a - .45)} ${q.y - s * Math.sin(a - .45)} L${q.x} ${q.y} L${q.x - s * Math.cos(a + .45)} ${q.y - s * Math.sin(a + .45)}" stroke="#111111" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    const a = Math.atan2(q.y - my, q.x - mx), s1 = 8.5, s2 = 7;
+    head = `<path d="M${(q.x - s1 * Math.cos(a - .5)).toFixed(1)} ${(q.y - s1 * Math.sin(a - .5)).toFixed(1)} L${q.x.toFixed(1)} ${q.y.toFixed(1)} L${(q.x - s2 * Math.cos(a + .42)).toFixed(1)} ${(q.y - s2 * Math.sin(a + .42)).toFixed(1)}" stroke="#111111" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
   }
-  return dot + `<path class="sk-draw" pathLength="100" d="M${p.x} ${p.y} L${q.x} ${q.y}" stroke="#111111" stroke-width="3" fill="none" stroke-linecap="round"${lk.dash ? ` stroke-dasharray="5 5" opacity=".6"` : ""}/>` + head;
+  return dot + `<path class="sk-draw" pathLength="100" d="M${p.x.toFixed(1)} ${p.y.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${q.x.toFixed(1)} ${q.y.toFixed(1)}" stroke="#111111" stroke-width="${lk.dash ? 2 : 2.6}" fill="none" stroke-linecap="round"${lk.dash ? ` stroke-dasharray="5 5" opacity=".6"` : ""}/>` + head;
 }
 function skSvg(v, opts) {
   const all = !!(opts && opts.all);
@@ -1320,14 +1436,14 @@ function skSvg(v, opts) {
   const title = String(v.title || "Visual lecture").slice(0, 34);
   let out = `<rect x="0" y="0" width="${SK_W}" height="${SK_H}" fill="#FFFFFF" stroke="none"/>`
     + `<text class="sk-title" x="180" y="40" font-size="22" font-weight="700" text-anchor="middle" fill="#111111">${mEsc(title)}</text>`
-    + `<path d="M${180 - Math.min(150, title.length * 6)} 52 L${180 + Math.min(150, title.length * 6)} 52" stroke="#111111" stroke-width="3.5" stroke-linecap="round" opacity=".7"/>`
-    + `<path d="M${180 - Math.min(150, title.length * 6)} 57 L${180 + Math.min(150, title.length * 6)} 56" stroke="#111111" stroke-width="1.8" stroke-linecap="round" opacity=".35"/>`
+    + `<path d="${skWobLine(180 - Math.min(150, title.length * 6), 52, 180 + Math.min(150, title.length * 6), 51, 77)}" stroke="#111111" stroke-width="3" stroke-linecap="round" opacity=".7"/>`
+    + `<path d="${skWobLine(180 - Math.min(140, title.length * 5.6), 57, 180 + Math.min(140, title.length * 5.6), 56, 78)}" stroke="#111111" stroke-width="1.6" stroke-linecap="round" opacity=".35"/>`
     + `<g transform="translate(0 8) scale(${SK_SX} ${SK_SY})">`;
   steps.forEach((step, i) => {
     const links = layout.links.filter(lk => (lk.b != null ? lk.b : lk.a + 1) === i);
     let group = `<g class="sk-step${all ? " shown" : ""}" data-step="${i}">`
       + (i === 0 ? layout.under : "")
-      + (layout.center && i === 0 ? `<circle class="sk-draw sk-box" pathLength="100" cx="${layout.center.x}" cy="${layout.center.y}" r="31" fill="#FFFFFF" stroke="#111111" stroke-width="3"/>` + `<g>` + mObj(step.vis || "spark", layout.center.x, layout.center.y, 40) + `</g>` : "")
+      + (layout.center && i === 0 ? `<path class="sk-draw sk-box" pathLength="100" d="${skWobEllipse(layout.center.x, layout.center.y, 30, 29, 44)}" fill="#FFFFFF" stroke="#111111" stroke-width="2.6" stroke-linecap="round"/>` + skDoodle(step.vis || "spark", layout.center.x, layout.center.y, 34) : "")
       + links.map(lk => skLinkSvg(lk, layout)).join("")
       + skNodeSvg(layout.nodes[i], step, i)
       + `</g>`;

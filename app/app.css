@@ -1573,8 +1573,8 @@ body[data-screen="chat"] #s-chat:has(.msg) .msgs{padding-top:calc(52px + var(--s
 .sk-title{font-family:"Segoe Print","Comic Sans MS",ui-rounded,system-ui,sans-serif}
 .sk-box{stroke-linecap:round}
 .lecture-svg .m-focusring{display:none}
-.lecture-room .b-svg .sk-badge,.lecture-preview .lecture-svg .sk-badge{fill:#111111;stroke:#111111}
-.lecture-room .b-svg .sk-badgenum,.lecture-preview .lecture-svg .sk-badgenum{fill:#FFFFFF}
+.lecture-room .b-svg .sk-badge,.lecture-preview .lecture-svg .sk-badge{fill:#FFFFFF;stroke:#111111}
+.lecture-room .b-svg .sk-badgenum,.lecture-preview .lecture-svg .sk-badgenum{fill:#111111}
 /* v162: the legacy drawIn animation animates fill-opacity on
    step groups, which hid labels/badges — sketchnote steps must
    never inherit it; labels are visible the moment a step shows. */
