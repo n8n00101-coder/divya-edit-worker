@@ -628,10 +628,25 @@ def _synth_audio(voice_wav, beats, dur, tmp, mood="neutral"):
                         "-i", "-", "-c:a", "pcm_s16le", p],
                        input=raw, check=True, timeout=120)
         return p
-    # Music level stays constant across beats (MUSIC-TOPIC):
-    # the old alternating 1.8/0.4 beat swell pumped the bed
-    # and read as no steady music. Ducking under the voice
-    # is the sidechain's job, at a gentle ratio.
+    # Music carries a designed arc (MUSIC-TOPIC + MQ-LRA):
+    # the bed swells gently across the film and accents each
+    # beat landing, so the mix breathes (LRA floor) without
+    # the old alternating 1.8/0.4 pumping. Ducking under the
+    # voice is the sidechain's job, at a gentle ratio.
+    _tt = np.arange(n) / sr
+    _arc = 0.55 + 0.75 * np.sin(
+        np.pi * np.minimum(1.0, _tt / max(1.0, dur))) ** 1.2
+    pad = pad * _arc
+    for _bi, _b in enumerate(beats):
+        _a = int(float(_b.get("start", 0)) * sr)
+        _e = int(float(_b.get("end", dur)) * sr)
+        # gentle per-beat phrasing (musical, not pumping)
+        pad[_a:_e] *= 1.2 if _bi % 2 == 0 else 0.85
+        _ln = int(0.9 * sr)
+        if 0 <= _a < n:
+            _seg = np.arange(min(_ln, n - _a)) / sr
+            pad[_a:_a + len(_seg)] *= 1.0 + 0.7 * np.exp(
+                -_seg * 3.5)
     pad_p = _write("pad.wav", pad)
     sfx_p = _write("sfx.wav", sfx)
     mix = os.path.join(tmp, "mix.wav")

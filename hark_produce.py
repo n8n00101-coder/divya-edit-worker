@@ -294,29 +294,115 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
             "start": round(start, 3), "end": round(end, 3),
             "anchor": round(anchor, 3),
             "sentence": si})
-    # Distinct-kind floor (TRAIT-VARIETY): with 6+ beats the
-    # film needs 4+ graphic kinds. Excess statement beats
-    # become keyword lists built from their own sentence —
-    # truthful variety, never fabricated stats.
-    if len(beats) >= 6 and len({b["kind"] for b in beats}) < 4:
-        _stmt_seen = 0
-        for b in beats:
-            if b["kind"] != "statement":
-                continue
-            _stmt_seen += 1
-            if _stmt_seen <= 2:
-                continue
-            _s = sentences[b["sentence"]] \
+    # Distinct-kind floor (TRAIT-VARIETY + PART3-TYPES): a
+    # 6+ beat short needs 6 visual types and no kind over
+    # the variety cap. Conversions stay truthful — each
+    # alternative kind is built only from content the
+    # sentence actually carries (list rows from its words,
+    # network on social words, compare on a real contrast
+    # word, question on question form, counter on a number).
+    def _alt_kind(s, want):
+        low = s.lower()
+        w = [x for x in re.findall(r"[A-Za-z']+", s)
+             if x.lower() not in _STOP]
+        if want == "list" and len(w) >= 3:
+            rows = [[_ICONS[i % len(_ICONS)], w[i].upper(),
+                     " ".join(w[i + 1:i + 3]).upper()]
+                    for i in range(min(3, len(w)))]
+            return "list", {"rows": rows, "label": _label(s)}
+        if want == "network" and any(
+                k in low for k in ("connect", "social", "people",
+                                   "friends", "network",
+                                   "together", "community",
+                                   "support", "brain", "others")):
+            return "network", {"label": _label(s)}
+        if want == "compare":
+            def _side(txt):
+                ww = [x for x in re.findall(r"[a-z']+", txt)
+                      if x not in _STOP]
+                return " ".join(ww[-2:]).upper() or "THIS"
+            m = re.search(r"\b(.+?)\s+(?:but|yet|while|however|"
+                          r"instead of|rather than|versus|vs\.?)"
+                          r"\s+(.+)", low)
+            if not m:
+                # "not X, it is Y" — a real negation contrast.
+                m = re.search(r"\bnot\s+(.+?)[,.]\s+(?:it is|"
+                              r"it's|this is)\s+(.+)", low)
+            if not m and ("cannot tell" in low
+                          or "different from" in low):
+                m = re.search(r"\b(?:tell|different)\s+(.+?)"
+                              r"\s+from\s+(.+)", low)
+            if m:
+                return "compare", {"a": _side(m.group(1)),
+                                   "b": _side(m.group(2)),
+                                   "line": _label(s)}
+        if want == "question" and ("?" in s or low.startswith(
+                ("why", "how", "what"))):
+            tail = " ".join(s.rstrip("?.!").split()[-3:]).upper()
+            return "question", {"text": tail + "?"}
+        if want == "counter" and _num(s) is not None:
+            return "counter", {"value": int(_num(s)),
+                               "suffix": "", "label": _label(s),
+                               "icon": "person"}
+        return None
+
+    if len(beats) >= 6:
+        from collections import Counter as _C
+        _target = min(6, len(beats))
+
+        def _sent(b):
+            return sentences[b["sentence"]] \
                 if b["sentence"] < len(sentences) else ""
-            _w = [w for w in re.findall(r"[A-Za-z']+", _s)
-                  if w.lower() not in _STOP]
-            if len(_w) >= 3:
-                _rows = [[_ICONS[i % len(_ICONS)], _w[i].upper(),
-                          " ".join(_w[i + 1:i + 3]).upper()]
-                         for i in range(min(3, len(_w)))]
-                b["kind"] = "list"
-                b["data"] = {"rows": _rows, "label": _label(_s)}
-            if len({x["kind"] for x in beats}) >= 4:
+
+        # Phase A: reach the distinct-kind floor by converting
+        # statement beats to truthful kinds not yet present.
+        for _ in range(len(beats)):
+            _hist = _C(x["kind"] for x in beats)
+            if len(_hist) >= _target:
+                break
+            _done = False
+            for b in reversed(beats):
+                if b["kind"] != "statement":
+                    continue
+                for _want in ("list", "network", "compare",
+                              "question", "counter"):
+                    if _want in _hist:
+                        continue
+                    _alt = _alt_kind(_sent(b), _want)
+                    if _alt:
+                        b["kind"], b["data"] = _alt
+                        _done = True
+                        break
+                if _done:
+                    break
+            if not _done:
+                break
+        # Phase B: no kind over the cap of 2 — convert excess
+        # beats to a truthful kind still under the cap.
+        for _ in range(len(beats) * 2):
+            _hist = _C(x["kind"] for x in beats)
+            _over = [k for k, c in _hist.items() if c > 2]
+            if not _over:
+                break
+            _done = False
+            for b in reversed(beats):
+                if b["kind"] not in _over:
+                    continue
+                for _want in ("list", "network", "compare",
+                              "question", "counter", "statement"):
+                    if _want == b["kind"] \
+                            or _hist.get(_want, 0) >= 2:
+                        continue
+                    _alt = _statement_data(_sent(b)) \
+                        if _want == "statement" \
+                        else _alt_kind(_sent(b), _want)
+                    if _alt:
+                        b["kind"], b["data"] = _alt
+                        _done = True
+                        break
+                if _done:
+                    break
+            if not _done:
                 break
     dur = beats[-1]["end"] if beats else 0.0
     return {"beats": beats, "duration_s": round(dur, 3),
