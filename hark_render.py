@@ -329,15 +329,19 @@ def _draw_beat(d, beat, p, t, card=None):
         return
     elif kind == "trend":
         pct = float(data.get("pct", 0))
+        _up = str(data.get("dir") or "down") == "up"
         if pct:
-            _text_c(d, cx, mid_y - 90, f"-{int(pct * ap)}%",
-                    _font(170), RED, glow=(90, 0, 0))
+            _text_c(d, cx, mid_y - 90,
+                    f"{'+' if _up else '-'}{int(pct * ap)}%",
+                    _font(170), YEL if _up else RED,
+                    glow=(90, 70, 0) if _up else (90, 0, 0))
         pts = []
         for i in range(41):
             x = cx - 320 + i * 16
-            y = mid_y + 120 + 26 * math.sin(i / 3.0) - i * 1.1
+            y = mid_y + 120 + 26 * math.sin(i / 3.0) \
+                + (-i * 1.1 if _up else i * 1.1)
             pts.append((x, y))
-        d.line(pts, fill=RED, width=5)
+        d.line(pts, fill=YEL if _up else RED, width=5)
     else:  # statement (default; also absorbs legacy burst)
         # Icon + keyword bob together (large-area motion so a
         # held statement beat never reads frozen).
@@ -634,18 +638,18 @@ def _synth_audio(voice_wav, beats, dur, tmp, mood="neutral"):
     # the old alternating 1.8/0.4 pumping. Ducking under the
     # voice is the sidechain's job, at a gentle ratio.
     _tt = np.arange(n) / sr
-    _arc = 0.55 + 0.75 * np.sin(
-        np.pi * np.minimum(1.0, _tt / max(1.0, dur))) ** 1.2
-    pad = pad * _arc
+    _arc = 0.35 + 1.25 * np.sin(
+        np.pi * np.minimum(1.0, _tt / max(1.0, dur))) ** 1.1
+    pad = pad * _arc * 1.3
     for _bi, _b in enumerate(beats):
         _a = int(float(_b.get("start", 0)) * sr)
         _e = int(float(_b.get("end", dur)) * sr)
         # gentle per-beat phrasing (musical, not pumping)
-        pad[_a:_e] *= 1.2 if _bi % 2 == 0 else 0.85
+        pad[_a:_e] *= 1.25 if _bi % 2 == 0 else 0.8
         _ln = int(0.9 * sr)
         if 0 <= _a < n:
             _seg = np.arange(min(_ln, n - _a)) / sr
-            pad[_a:_a + len(_seg)] *= 1.0 + 0.7 * np.exp(
+            pad[_a:_a + len(_seg)] *= 1.0 + 0.9 * np.exp(
                 -_seg * 3.5)
     pad_p = _write("pad.wav", pad)
     sfx_p = _write("sfx.wav", sfx)
