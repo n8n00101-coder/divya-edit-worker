@@ -6151,6 +6151,16 @@ function classifyModel(topic, style, cardsText) {
   for (const [m, r] of R) if (r.test(s)) return m;
   return style === "compare" ? "compare" : style === "parts" ? "parts" : style === "timeline" ? "timeline" : "flow";
 }
+// v168 (Ajju 2026-12-05): both ratios exist — 16:9 YouTube long
+// and 9:16 reel. A ratio the user asks for is stored on the
+// lecture and always wins; without one, the app follows how the
+// phone is rotated.
+function ratioOf(text) {
+  const s = String(text || "").toLowerCase();
+  if (/16\s*[:x]\s*9|landscape|long video|youtube video|pedha video/.test(s)) return "16:9";
+  if (/9\s*[:x]\s*16|reel|shorts?|portrait|vertical/.test(s)) return "9:16";
+  return "";
+}
 function structureVisual(raw, styleHint, topic) {
   const lines = String(raw || "").split(/\n+/).map(l => l.trim()).filter(Boolean);
   let title = "", style = styleHint || "steps", flow = [];
@@ -6199,6 +6209,8 @@ async function visualReply(env, u, text, styleHint, lang, hist) {
   const topicCtx = (hist || []).filter(m => m.role === "user" || m.role === "assistant").slice(-6).map(m => String(m.content || "").slice(0, 160)).join("\n"); const raw = await userBrain(env, u, [{ role: "system", content: sys + " THINK FIRST: output one PLAN line before TITLE — PLAN: <what the topic is, the layout you invent for it, the drawing elements, in that order>. Invent an original layout for THIS topic; never reuse a layout already shown in the conversation. SPELLING: Romanized Telugu spelling must be correct — write vachindi (never vaccadu/vacchadu), padindi (never padadu), peruguthundi (never perigincham), meeda (never meda), thintam (never thinna/naku tina), teesukuntundi, vithanam, molaka, verlu, kandam, aakulu, puvvu, phalam. Grammar must agree: a thing vachindi/padindi/peruguthundi. FACTS: steps must be in true real-world order with nothing invented (a seed: vithanam -> molaka -> verlu -> kandam -> aakulu -> puvvu -> phalam). If the user only asks for another style, keep the SAME topic from the conversation below and only change the style." }, { role: "user", content: (topicCtx ? "Conversation so far:\n" + topicCtx + "\n\nNew ask: " : "") + String(text).slice(0, 500) }], lang).catch(() => "");
   const v = structureVisual(raw, styleHint, text);
   if (!v) return null;
+  const askedRatio = ratioOf(text);
+  if (askedRatio) v.ratio = askedRatio;
   // v153 style brain: never repeat a shown style back-to-back; on an
   // "another style" ask, plan a fresh original layout for the topic.
   if (againAsk || shownModels.includes(v.model)) v.model = nextModel;
@@ -8055,8 +8067,11 @@ async function appLectureRender(req, env, u, lang, body) {
   const cards = clean(v.cards).slice(0, 12), details = clean(v.details).slice(0, 8);
   if (!lec || !cards.length) return appJson(req, { ok: false, error: en ? "Lecture not found." : "Lecture dorakaledhu." }, 400);
   const title = String(v.title || "Lecture").slice(0, 80);
+  // v168: render ratio = user-asked ratio (body or stored on the
+  // lecture), else the phone rotation the app reported.
+  const ratio = ((body || {}).ratio === "16:9" || (body || {}).ratio === "9:16") ? body.ratio : (v.ratio === "16:9" || v.ratio === "9:16") ? v.ratio : "16:9";
   // already made / already making — never charge twice for one lecture
-  const prev = (await histList(env, u.n, 20)).find(e => e.kind === "lecture" && e.lec === lec);
+  const prev = (await histList(env, u.n, 20)).find(e => e.kind === "lecture" && e.lec === lec && (e.ratio || "16:9") === ratio);
   if (prev && prev.has_result && !(prev.doneAt && Date.now() - prev.doneAt > 259200000)) return appJson(req, { ok: true, ready: true, job: prev.job });
   if (prev && ["editing", "running", "queued"].includes(prev.state)) return appJson(req, { ok: true, making: true, job: prev.job });
   const cost = videoCost(1);
@@ -8064,13 +8079,13 @@ async function appLectureRender(req, env, u, lang, body) {
   if (!env.GH_TOKEN || !env.GH_REPO) { await tokRefund(env, u.n, tk, cost); return appJson(req, { ok: false, error: en ? "The video machine isn't set up." : "Video machine setup ledu." }, 503); }
   const job = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
   const lng = lang === "en" ? "English" : (lang === "hi" || lang === "hi-Latn") ? "Hindi" : "Telugu";
-  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "lecture", lecture: { title, model: String(v.model || v.style || "").slice(0, 40), cards, details }, lang: lng, to: u.n, app: true, wa: false }), { expirationTtl: 86400 });
+  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "lecture", lecture: { title, model: String(v.model || v.style || "").slice(0, 40), ratio, cards, details }, lang: lng, to: u.n, app: true, wa: false }), { expirationTtl: 86400 });
   await env.KV.put(`jobown:${job}`, u.n, { expirationTtl: 86400 * 3 });
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job } }) }).catch(() => null);
   if (!r || r.status !== 204) { await tokRefund(env, u.n, tk, cost); await env.KV.delete(`job:${job}`); return appJson(req, { ok: false, error: en ? "The video machine didn't start. Your tokens were returned — try again in a few minutes." : "Video machine start avvaledu. Tokens venakki ichesa — konchem sepu tarvatha try cheyyi." }, 502); }
   await recordSpend(env, job, u.n, tk, cost);
   const num = await histNext(env, u.n);
-  await histPut(env, u.n, { n: num, job, lec, title, topic: title, kind: "lecture", lang: lng, length: "", at: Date.now(), state: "editing", name: "lecture", has_result: false, yt: null, ig: null });
+  await histPut(env, u.n, { n: num, job, lec, title, topic: title, kind: "lecture", ratio, lang: lng, length: "", at: Date.now(), state: "editing", name: "lecture", has_result: false, yt: null, ig: null });
   _vidCache.delete(u.n);
   return appJson(req, { ok: true, making: true, job, num });
 }

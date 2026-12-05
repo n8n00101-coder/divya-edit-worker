@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v167";
+const APP_V = "julie-v168";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -1053,12 +1053,27 @@ let boardSeq = 0;
    connectors touch node edges and stop, labels are never crossed,
    no overlaps, balanced spacing; a failing layout is redrawn in
    the simpler flowchart, never shown broken. */
-const SK_W = 360, SK_H = 660, SK_TOP = 64;
+const SK_W = 360, SK_H = 640, SK_TOP = 64;
 /* v162 (Ajju 2026-12-05): the screen IS the board. Layouts are
    built in the proven 320x460 space, then stretched onto a tall
    phone-shaped canvas so drawings/labels render BIG and readable
-   full-screen — rough-notes style, never a small board. */
-const SK_SX = 1.125, SK_SY = 1.42;
+   full-screen — rough-notes style, never a small board.
+   v168 (Ajju 2026-12-05): the stretch is now UNIFORM (SX == SY).
+   The old 1.42 vertical stretch squeezed every letter tall and
+   thin, which read unclear on his phone; uniform scale keeps
+   handwriting and strokes true, and the drawings/labels below
+   are bigger so each visible step reads without zooming. */
+const SK_SX = 1.125, SK_SY = 1.125;
+/* v168: both ratios exist — 9:16 reel window and 16:9 YouTube
+   long window over the same board. The ratio the user asked for
+   (board._skRatio) always wins; otherwise the window follows how
+   the phone is rotated (landscape -> 16:9, portrait -> 9:16). */
+function skViewH(board) {
+  const r = board && board._skRatio;
+  if (r === "16:9") return 202.5;
+  if (r === "9:16") return 640;
+  return (typeof window !== "undefined" && window.innerWidth > window.innerHeight) ? 202.5 : 640;
+}
 const SK_MODEL_FORMAT = {abstract:"flowchart", abstractinfo:"diagram", architecture:"flowchart", balance:"compare", brainlearn:"diagram", brainparts:"drawing", bridgebuild:"drawing", buildingblocks:"pyramid", citymap:"map", comicstrip:"scene", compare:"compare", criteria:"diagram", crosssection:"flowchart", cycle:"diagram", datacharts:"coordinate", dataflow:"flowchart", dependency:"flowchart", detectiveboard:"diagram", editorial:"flowchart", eduinfo:"diagram", exploded:"flowchart", familytree:"diagram", filmscenes:"scene", flow:"flowchart", flowchart:"flowchart", framework:"diagram", funnel:"pyramid", gardengrowth:"timeline", gearsmachine:"diagram", geometric:"flowchart", graph:"coordinate", houserooms:"diagram", iceberg:"drawing", iconmap:"diagram", interactive:"flowchart", isometric:"flowchart", journeypath:"map", labexperiment:"flowchart", ladder:"pyramid", layered:"flowchart", loop:"diagram", mapping:"diagram", mathreps:"diagram", metaphor:"flowchart", mindmap:"diagram", mountainclimb:"map", musicrhythm:"timeline", network:"diagram", neural:"diagram", parts:"drawing", pencilsketch:"drawing", pipeline:"flowchart", poster:"drawing", puzzlefit:"diagram", pyramid:"pyramid", quadrant:"coordinate", recipesteps:"flowchart", riverflow:"flowchart", rocketlaunch:"timeline", sankey:"flowchart", scales:"compare", shieldguard:"drawing", simulation:"flowchart", sketchnote:"drawing", sportsplay:"scene", statemachine:"flowchart", storyboard:"scene", swimlane:"flowchart", timeline:"timeline", timelinepath:"timeline", trafficsignals:"flowchart", treasuremap:"map", tree:"diagram", triangle:"pyramid", venn:"venn", viswheel:"diagram", weatherwatch:"scene"};
 function skFormatFor(v) {
   const m = String((v && (v.model || v.style)) || "").toLowerCase();
@@ -1244,11 +1259,13 @@ function skLayoutFor(format, n, steps) {
      the center gap at drawing height, never near any label. */
   if (n >= 1) {
     const nodes = [], links = [];
-    const ROW = 170, TOP = 160;
-    nodes[0] = N(160, TOP, 168, 118, { fs: 14, ds: 60, hero: true });
+    /* v168: bigger drawings and labels so the visible area reads
+       clearly on a phone without zooming (ds 52 -> 72, fs 13 -> 17). */
+    const ROW = 196, TOP = 168;
+    nodes[0] = N(160, TOP, 190, 146, { fs: 18, ds: 80, hero: true });
     for (let i = 1; i < n; i++) {
       const row = Math.floor((i - 1) / 2), col = (i - 1) % 2;
-      nodes[i] = N(col ? 238 : 82, TOP + (row + 1) * ROW, 140, 110, { fs: 13, ds: 52 });
+      nodes[i] = N(col ? 236 : 84, TOP + (row + 1) * ROW, 144, 134, { fs: 17, ds: 72 });
     }
     const dc = i => { const d = skDrawingRect(nodes[i]); return [d.cx, d.cy]; };
     for (let i = 1; i < n; i++) {
@@ -1257,10 +1274,11 @@ function skLayoutFor(format, n, steps) {
       let poly;
       if (Math.abs(ay - by) < 2) {
         poly = [[ax + Math.sign(bx - ax) * ar, ay], [bx - Math.sign(bx - ax) * br, by]];
-      } else if (i === 1) {
-        poly = [[ax - ar, ay], [bx, ay], [bx, by - br]];
       } else {
-        poly = [[ax - ar, ay], [160, ay], [160, by - br - 14], [bx, by - br - 14], [bx, by - br]];
+        /* v168: the hero-to-first-row link drops through the far
+           left gap (x=40), never through the hero label's area. */
+        const gapX = i === 1 ? 40 : 160;
+        poly = [[ax - ar, ay], [gapX, ay], [gapX, by - br - 14], [bx, by - br - 14], [bx, by - br]];
       }
       links.push({ a: i - 1, b: i, arrow: true, poly });
     }
@@ -1711,32 +1729,49 @@ function setBoardFocus(board, v, i) {
     }
   }
   /* v166: pan the board view to the current step's area so only
-     a few large drawings show at a time. */
+     a few large drawings show at a time.
+     v168: the window height follows the ratio (user-asked ratio,
+     else phone rotation) and the current step sits centered in
+     it, big enough to read without zooming. */
   const svg = board.querySelector(".b-svg");
   const boardH = board._skBoardH || SK_H;
-  if (svg && boardH > SK_H) {
+  const vh = skViewH(board);
+  if (svg && boardH > vh) {
     const p = boardFocusPos(board, idx);
-    const target = Math.max(0, Math.min(boardH - SK_H, p[1] - SK_H * .62));
+    const target = Math.max(0, Math.min(boardH - vh, p[1] - vh * .5));
     const fromY = st.panY || 0;
     st.panY = target;
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced || fromY === target) svg.setAttribute("viewBox", `0 ${target} ${SK_W} ${SK_H}`);
+    if (reduced || fromY === target) svg.setAttribute("viewBox", `0 ${target} ${SK_W} ${vh}`);
     else {
       const t0 = performance.now();
       const pan = nowMs => {
         if (st.panY !== target) return;
         const k = Math.min(1, (nowMs - t0) / 520);
         const e = 1 - Math.pow(1 - k, 3);
-        svg.setAttribute("viewBox", `0 ${Math.round(fromY + (target - fromY) * e)} ${SK_W} ${SK_H}`);
+        svg.setAttribute("viewBox", `0 ${Math.round(fromY + (target - fromY) * e)} ${SK_W} ${vh}`);
         if (k < 1) requestAnimationFrame(pan);
       };
       requestAnimationFrame(pan);
     }
+  } else if (svg) {
+    svg.setAttribute("viewBox", `0 0 ${SK_W} ${vh}`);
   }
   const now = board.querySelector(".b-now");
   if (now) now.textContent = `${idx + 1}/${steps.length} · ${steps[idx].head ? steps[idx].head + " — " : ""}${steps[idx].line || ""}`;
 }
 let activeBoard = null;
+/* v168: when the phone rotates, the board window auto-adjusts
+   (16:9 landscape / 9:16 portrait) unless the user asked for a
+   fixed ratio — skViewH already honors board._skRatio first. */
+if (typeof window !== "undefined" && window.addEventListener) {
+  let skRotT = null;
+  window.addEventListener("resize", () => {
+    if (!activeBoard || !activeBoard._v) return;
+    clearTimeout(skRotT);
+    skRotT = setTimeout(() => { if (activeBoard && activeBoard._v) setBoardFocus(activeBoard, activeBoard._v, boardState(activeBoard).index || 0); }, 160);
+  });
+}
 function boardState(board) {
   if (!board._bv) board._bv = { playing: false, paused: false, token: 0, index: 0, manual: false, finished: false, tour: null, timer: null, audio: null, ctx: null, src: null, mode: "", houseCache: {}, focusPos: null };
   return board._bv;
@@ -2163,10 +2198,13 @@ function buildBoard(v) {
   const built = skSvg(v, {});
   board._skLayout = built.layout;
   board._skBoardH = built.boardH || SK_H;
+  /* v168: a ratio the user asked for (16:9 long / 9:16 reel)
+     always wins; without one the window follows phone rotation. */
+  board._skRatio = (v && (v.ratio === "16:9" || v.ratio === "9:16")) ? v.ratio : "";
   board.dataset.skFormat = built.format;
   board.dataset.skIssues = built.issues.join(",");
   const sc = document.createElement("div"); sc.className = "b-scene";
-  sc.innerHTML = `<svg class="b-svg" viewBox="0 0 360 660" role="img" aria-label="${mEsc(v.title || "visual")}">${built.svg}</svg>`;
+  sc.innerHTML = `<svg class="b-svg" viewBox="0 0 360 ${skViewH(board)}" role="img" aria-label="${mEsc(v.title || "visual")}">${built.svg}</svg>`;
   board.appendChild(sc);
   boardInitInteractions(board, v);
   return board;
@@ -2175,7 +2213,7 @@ function lecturePreview(v) {
   const prev = document.createElement("div"); prev.className = "lecture-preview";
   if (v.model && !["compare", "parts", "timeline", "flow"].includes(v.model)) {
     const uid = "c" + (++boardSeq);
-    prev.innerHTML = `<svg class="lecture-svg" viewBox="0 0 360 660" aria-hidden="true">${skSvg(v, { all: true }).svg}</svg>`;
+    prev.innerHTML = `<svg class="lecture-svg" viewBox="0 0 360 640" aria-hidden="true">${skSvg(v, { all: true }).svg}</svg>`;
     return prev;
   }
   const row = document.createElement("div"); row.className = "lecture-preview-row";
@@ -3249,7 +3287,10 @@ async function makeLectureVideo(L) {
   if (!L || !L.visual) return;
   lecAutoDl.add(L.id);
   try {
-    const r = await api("lecture/render", { method: "POST", json: { lec: L.id, lecture: L.visual } });
+    /* v168: video ratio = the ratio the user asked for, else how
+       the phone is rotated right now (landscape 16:9, portrait 9:16). */
+    const ratio = (L.visual && (L.visual.ratio === "16:9" || L.visual.ratio === "9:16")) ? L.visual.ratio : (window.innerWidth > window.innerHeight ? "16:9" : "9:16");
+    const r = await api("lecture/render", { method: "POST", json: { lec: L.id, lecture: L.visual, ratio } });
     if (r && r.ok) { loadVideos(); return; }
     lecAutoDl.delete(L.id);
     announce((r && r.error) || t("lecFail"));

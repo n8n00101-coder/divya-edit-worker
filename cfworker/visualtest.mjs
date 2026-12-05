@@ -185,17 +185,19 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("v167 hand-drawn strokes", app.includes("skHandify") && app.includes("skHandEls") && app.includes("skHandCircle") && app.includes("no perfect straight lines") && app.includes("tapered ends"));
   T("v167 per-letter handwriting", app.includes("[...String(t || \"\")]") && app.includes("every letter gets its own size"));
   T("human teacher narration wired", app.includes("Chudu...") && app.includes("Ippudu ikkada chudu...") && app.includes("boardNarrationText(step, index, total)") && app.includes("m-pointer") && app.includes("requestAnimationFrame(move)"));
-  T("plain white full-screen whiteboard", css.includes(".lecture-room{background:#FFFFFF") && css.includes(".lecture-room .board{position:absolute;inset:0") && css.includes(".lecture-room .b-scene{flex:1 1 auto;min-height:0;background:#FFFFFF;border:0") && app.includes('viewBox="0 0 360 660"'));
+  T("plain white full-screen whiteboard", css.includes(".lecture-room{background:#FFFFFF") && css.includes(".lecture-room .board{position:absolute;inset:0") && css.includes(".lecture-room .b-scene{flex:1 1 auto;min-height:0;background:#FFFFFF;border:0") && app.includes('viewBox="0 0 360 640"'));
   T("small progressive steps board", app.includes("skExpandSteps") && app.includes("skGeometryCheck") && app.includes("sk-step") && css.includes(".sk-step.shown") && !app.includes('viewBox="0 0 320 560"'));
   T("v162 mistake gates wired", app.includes("skGateCheck") && app.includes("skCleanSteps") && app.includes("link-dangling") && app.includes("link-order") && app.includes("crowded") && app.includes("step-count"));
   T("v162 labels match spoken line", app.includes("hw.every(w => lw.includes(w))") && app.includes("boardVisKind(line"));
-  T("v162 full-screen readable board", app.includes("SK_SX") && app.includes("SK_SY") && app.includes("sk-title") && css.includes("aspect-ratio:360/660"));
+  T("v162 full-screen readable board", app.includes("SK_SX") && app.includes("SK_SY") && app.includes("sk-title") && css.includes("aspect-ratio:360/640"));
   T("v162 no label-breaking icon filter", !app.includes("skmono") && !app.includes("skBadge") && !app.includes("sk-badge"));
   T("v162 steps hidden until spoken", css.includes(".sk-step{opacity:0") && app.includes("s <= idx"));
   T("v166 plain drawing plus label under", app.includes("skDrawingRect") && app.includes("skLabelRect") && app.includes("label written under it") && !app.includes("skBoxPath") && !app.includes("skCloudPath") && !app.includes("skBurstPath"));
   T("v166 no line touches a word gate", app.includes("line-on-word-") && app.includes("label-touch") && app.includes("skLinkSegments"));
-  T("v166 sparse panned board areas", app.includes("const ROW = 170") && app.includes("board._skBoardH") && app.includes("st.panY") && app.includes("pan the board view"));
-  T("v166 larger drawings thinner marker", app.includes("ds: 52") && app.includes('stroke-width="2.8"') && app.includes('lk.dash ? 1.1 : 1.3'));
+  T("v166 sparse panned board areas", app.includes("const ROW = 196") && app.includes("board._skBoardH") && app.includes("st.panY") && app.includes("pan the board view"));
+  T("v166 larger drawings thinner marker", app.includes("ds: 72") && app.includes('stroke-width="2.8"') && app.includes('lk.dash ? 1.1 : 1.3'));
+  T("v168 clear uniform scale bigger labels", app.includes("const SK_SX = 1.125, SK_SY = 1.125") && app.includes("fs: 17") && app.includes("ds: 80") && app.includes("squeezed every letter tall"));
+  T("v168 both ratios user wins rotation follows", app.includes("function skViewH") && app.includes('r === "16:9") return 202.5') && app.includes('r === "9:16") return 640') && app.includes("board._skRatio") && app.includes("window.innerWidth > window.innerHeight") && app.includes("phone rotates, the board window auto-adjusts"));
   T("v166 big plain title speech bubbles", app.includes("Math.min(34") && app.includes("speech bubble beside the drawing") && !app.includes('skDoodle("star", 180'));
   T("v166 at least 30 steps kept", app.includes("const MIN = 30, MAX = 36") && app.includes("steps.length > 36"));
   T("no graph grid paper pattern", !app.includes('stroke="#E7D8B8"') && !app.includes('fill="#FFF7E6"'));
@@ -209,6 +211,12 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   const w2 = makeWorld();
   const d2 = await appChat(w2, "oka video cheyu trees style marchu");
   T("video style ask not hijacked", !d2.visual, JSON.stringify(d2).slice(0, 140));
+  const w3 = makeWorld();
+  const d3 = await appChat(w3, "photosynthesis 16:9 ratio lo explain cheyu");
+  T("v168 asked 16:9 ratio stored", d3.visual && d3.visual.ratio === "16:9", JSON.stringify(d3.visual || {}).slice(0, 140));
+  const w4 = makeWorld();
+  const d4 = await appChat(w4, "photosynthesis reel ratio lo explain cheyu");
+  T("v168 asked reel ratio stored", d4.visual && d4.visual.ratio === "9:16", JSON.stringify(d4.visual || {}).slice(0, 140));
 }
 console.log(`\nvisualtest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

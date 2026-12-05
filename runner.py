@@ -211,31 +211,38 @@ def _lec_wrap(draw, text, font, max_w, max_lines):
     return lines
 
 
-def _lec_frame(path, title, step, idx, total, narration):
+def _lec_frame(path, title, step, idx, total, narration, ratio="16:9"):
     from PIL import Image, ImageDraw
-    W, H = 1280, 720
+    # v168: both ratios render — 16:9 YouTube long (1280x720) and
+    # 9:16 reel (720x1280). Font sizes key off the short side so
+    # text stays equally readable in both.
+    W, H = (720, 1280) if ratio == "9:16" else (1280, 720)
+    s = min(W, H) / 720.0
+    m = int(48 * s)
     img = Image.new("RGB", (W, H), (248, 250, 252))
     d = ImageDraw.Draw(img)
-    d.rectangle([0, 0, W, 10], fill=(37, 99, 235))
-    d.text((48, 34), str(title or "Lecture")[:60], font=_lec_font(32, True), fill=(17, 24, 39))
+    d.rectangle([0, 0, W, int(10 * s)], fill=(37, 99, 235))
+    d.text((m, int(34 * s)), str(title or "Lecture")[:60], font=_lec_font(int(32 * s), True), fill=(17, 24, 39))
     cnt = f"{idx + 1}/{total}"
-    d.text((W - 48 - d.textlength(cnt, font=_lec_font(28, True)), 36), cnt, font=_lec_font(28, True), fill=(37, 99, 235))
-    d.rounded_rectangle([48, 96, W - 48, 112], radius=8, fill=(219, 234, 254))
-    d.rounded_rectangle([48, 96, 48 + int((W - 96) * (idx + 1) / max(total, 1)), 112], radius=8, fill=(37, 99, 235))
-    d.rounded_rectangle([48, 150, W - 48, 560], radius=24, fill=(255, 255, 255), outline=(191, 219, 254), width=3)
-    y = 196
+    d.text((W - m - d.textlength(cnt, font=_lec_font(int(28 * s), True)), int(36 * s)), cnt, font=_lec_font(int(28 * s), True), fill=(37, 99, 235))
+    d.rounded_rectangle([m, int(96 * s), W - m, int(112 * s)], radius=int(8 * s), fill=(219, 234, 254))
+    d.rounded_rectangle([m, int(96 * s), m + int((W - 2 * m) * (idx + 1) / max(total, 1)), int(112 * s)], radius=int(8 * s), fill=(37, 99, 235))
+    cap_h = int(120 * s)
+    d.rounded_rectangle([m, int(150 * s), W - m, H - cap_h - int(40 * s)], radius=int(24 * s), fill=(255, 255, 255), outline=(191, 219, 254), width=max(2, int(3 * s)))
+    y = int(196 * s)
+    tx = int(84 * s)
     if step.get("detail"):
-        d.text((84, y - 34), "DETAIL", font=_lec_font(20, True), fill=(37, 99, 235))
-    for ln in _lec_wrap(d, step.get("head") or "", _lec_font(52, True), W - 168, 2):
-        d.text((84, y), ln, font=_lec_font(52, True), fill=(17, 24, 39)); y += 64
-    y += 14
-    for ln in _lec_wrap(d, step.get("line") or "", _lec_font(38), W - 168, 4):
-        d.text((84, y), ln, font=_lec_font(38), fill=(55, 65, 81)); y += 50
-    d.rectangle([0, 600, W, H], fill=(0, 0, 0))
-    cap = _lec_wrap(d, narration, _lec_font(30, True), W - 120, 3)
-    cy = 600 + max(8, (120 - len(cap) * 38) // 2)
+        d.text((tx, y - int(34 * s)), "DETAIL", font=_lec_font(int(20 * s), True), fill=(37, 99, 235))
+    for ln in _lec_wrap(d, step.get("head") or "", _lec_font(int(52 * s), True), W - int(168 * s), 3):
+        d.text((tx, y), ln, font=_lec_font(int(52 * s), True), fill=(17, 24, 39)); y += int(64 * s)
+    y += int(14 * s)
+    for ln in _lec_wrap(d, step.get("line") or "", _lec_font(int(38 * s)), W - int(168 * s), 6):
+        d.text((tx, y), ln, font=_lec_font(int(38 * s)), fill=(55, 65, 81)); y += int(50 * s)
+    d.rectangle([0, H - cap_h, W, H], fill=(0, 0, 0))
+    cap = _lec_wrap(d, narration, _lec_font(int(30 * s), True), W - int(120 * s), 3)
+    cy = H - cap_h + max(int(8 * s), (cap_h - len(cap) * int(38 * s)) // 2)
     for ln in cap:
-        d.text(((W - d.textlength(ln, font=_lec_font(30, True))) / 2, cy), ln, font=_lec_font(30, True), fill=(255, 255, 255)); cy += 38
+        d.text(((W - d.textlength(ln, font=_lec_font(int(30 * s), True))) / 2, cy), ln, font=_lec_font(int(30 * s), True), fill=(255, 255, 255)); cy += int(38 * s)
     img.save(path)
 
 
@@ -274,7 +281,7 @@ async def lecture_job(j):
         head, line = str(step.get("head") or "").strip(), str(step.get("line") or "").strip()
         narration = (f"{head}. {line}" if head and line else (head or line))[:500]
         frame = os.path.join(wd, f"f{i}.png"); audio = os.path.join(wd, f"a{i}.mp3"); seg = os.path.join(wd, f"s{i}.mp4")
-        _lec_frame(frame, title, step, i, len(steps), narration)
+        _lec_frame(frame, title, step, i, len(steps), narration, ratio=str(lec.get("ratio") or "16:9"))
         voice = "hi-IN-SwaraNeural" if re.search(r"[\u0900-\u097F]", narration) else "te-IN-ShrutiNeural" if re.search(r"[\u0C00-\u0C7F]", narration) else "hi-IN-SwaraNeural" if lang == "Hindi" else "en-US-AvaMultilingualNeural"
         try:
             await _doc.tts(narration, voice, "calm", audio)
