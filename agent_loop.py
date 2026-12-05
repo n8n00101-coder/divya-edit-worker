@@ -767,25 +767,22 @@ def _voice_reword_hint(history):
     hist = list(history or [])
     for idx in range(len(hist) - 1, -1, -1):
         h = hist[idx]
-        if str(h.get("action") or "") != "divi_voice":
-            continue
+        action = str(h.get("action") or "")
         result = str(h.get("result") or "")
+        if action in ("edit_file", "file_write") and \
+                result.startswith("ok:"):
+            return None
+        if action != "divi_voice":
+            continue
         if result.startswith("FAILED:") and \
                 "failed on sentence" in result:
-            edited = any(
-                str(x.get("action") or "") in (
-                    "edit_file", "file_write")
-                and str(x.get("result") or "")
-                .startswith("ok:")
-                for x in hist[idx + 1:])
-            if edited:
-                return None
             return ("divi_voice FAILED on a named sentence: "
                     "reword that one sentence in the script "
                     "file with edit_file, run script_check, "
                     "then call divi_voice again. Do not call "
                     "divi_voice unchanged.")
-        return None
+        if result.startswith("ok:"):
+            return None
     return None
 
 
