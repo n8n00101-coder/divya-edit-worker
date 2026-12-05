@@ -466,6 +466,7 @@ function summarizeOverflow(overflow) {
 }
 async function history(env, user) { try { return JSON.parse((await env.KV.get(`h:${user}`)) || "[]").filter(x => !(x.role === "assistant" && /can[’']t (share|help)|cannot share/i.test(String(x.content)))); } catch { return []; } }
 async function remember(env, user, h) {
+  h = (h || []).map(m => m && typeof m.content === "string" ? { ...m, content: redactSecrets(m.content) } : m); // secrets never persist: redacted at the storage boundary, whatever path produced the entry
   // Tiered memory: recent 200 entries verbatim in h:, every
   // instruction/correction clause verbatim in the permanent ledger
   // (recordInstructions), durable facts in umem:, and older turns as
@@ -1086,7 +1087,12 @@ async function handle(env, m) {
       // v134: keys never travel in plain chat (WhatsApp included) —
       // not saved here; history redacted; secure card in the app.
       const a2 = "Aa key ni chat nunchi save cheyyaledhu — keys plain chat lo eppudu theesukomu. Julie app open chesi Model keys Setup -> Add Model secure card lo enter cheyu; payment keys admin maatrame. Ee chat history nunchi key ni theesesa.";
-      const hh = await history(env, user); hh.push({ role: "user", content: text.split(mk.key).join("••••••") }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2);
+      const hh = await history(env, user); hh.push({ role: "user", content: redactKeys(text) }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2);
+    }
+    const pwOfferWA = /(?:password|passwd|pwd|pass)\s*(?:is|:|=)\s*(\S+)/i.exec(text);
+    if (pwOfferWA) {
+      const a2 = "Password ni chat lo pampaku — nenu ikkada theeskodhu. Sign-in kavalsinappudu secure card app chat lone vasthundhi; akkada save cheyyi, migilina pani nene chestha.";
+      const hh = await history(env, user); hh.push({ role: "user", content: redactSecrets(text) }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2);
     }
     // v107: an answer to a waiting setup/browse ask (OTP code, a
     // missing identity field) is routed to the job — appTalk has done
@@ -1601,6 +1607,19 @@ function rlCheck(user, bucket, limit, windowMs) {
   if (_rl.size > 5000) { for (const [kk, vv] of _rl) if (now - vv.t0 >= windowMs) _rl.delete(kk); }
   return e.n <= limit ? { ok: true } : { ok: false, retry_s: Math.max(1, Math.ceil((e.t0 + windowMs - now) / 1000)) };
 }
+// Defensive wall (2026-12-05): security-relevant events are recorded
+// (account + IP + time + kind) and the admin is alerted on WhatsApp,
+// throttled to one alert per kind per hour. The block itself is the
+// existing 403/lockout/rate-limit that fired; this adds the log+alert
+// layers. KV writes happen only on security events, never per request.
+async function secEvent(env, kind, acct, ip, detail) {
+  try {
+    const at = Date.now();
+    await env.KV.put(`seclog:${at}:${Math.random().toString(36).slice(2, 8)}`, JSON.stringify({ kind: String(kind || "").slice(0, 40), acct: String(acct || "").slice(0, 60), ip: String(ip || "").slice(0, 45), at, detail: String(detail || "").slice(0, 120) }), { expirationTtl: 86400 * 30 });
+    const ak = `secalert:${String(kind || "sec").slice(0, 40)}`;
+    if (!(await env.KV.get(ak))) { await env.KV.put(ak, "1", { expirationTtl: 3600 }); if (typeof waSendText === "function") await waSendText(env, ADMIN_PHONES[0], `Julie security: ${kind} — account ${acct || "?"} IP ${ip || "?"} ${new Date(at).toISOString()}. Blocked and logged.`).catch(() => {}); }
+  } catch {}
+}
 const _readCache = new Map(); // key user|route -> {at, payload}
 function readCacheGet(user, route, ttlMs) { const e = _readCache.get(user + "|" + route); return e && Date.now() - e.at < ttlMs ? e.payload : null; }
 function readCacheSet(user, route, payload) { _readCache.set(user + "|" + route, { at: Date.now(), payload }); if (_readCache.size > 5000) _readCache.clear(); }
@@ -1966,7 +1985,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // is persisted (same discipline as model keys above), and Julie
   // points at the secure passcard in Setup instead.
   const pwOffer = !mk && /(?:password|passwd|pwd|pass)\s*(?:is|:|=)\s*(\S+)/i.exec(cleanText || text);
-  const histText = mk ? (cleanText || text).split(mk.key).join("••••••") : pwOffer ? (cleanText || text).split(pwOffer[1]).join("••••••") : (cleanText || text);
+  const histText = redactKeys(pwOffer ? (cleanText || text).split(pwOffer[1]).join("••••••") : (cleanText || text));
   const h = await history(env, u.n); if (opts && opts.edited) { const li = h.map(m => m.role).lastIndexOf("user"); if (li >= 0) h.splice(li); } h.push({ role: "user", content: histText }); // v153: an edited message REPLACES its turn, never duplicates it
   const longPlan = buildLongPlan(histText);
   if (mk) {
@@ -3327,6 +3346,7 @@ async function appApi(req, env, url, ctx) {
   if (p === "pay/webhook" && req.method === "POST") { const raw = await req.text().catch(() => ""); const r = await payHandleWebhook(env, raw, req.headers); return appJson(req, r, r.ok ? 200 : 400); } // v131: provider webhook (signature-authenticated, raw body)
   if (p === "pay/webhook/cashfree" && req.method === "POST") { const raw = await req.text().catch(() => ""); const r = await cfHandleWebhook(env, raw, req.headers); return appJson(req, r, r.ok ? 200 : 400); } // v133: Cashfree backup webhook (signature-authenticated, raw body)
   const body = req.method === "POST" && (req.headers.get("content-type") || "").includes("json") ? await req.json().catch(() => ({})) : {};
+  if (p.startsWith("auth/") || p.startsWith("login/")) { const rlIp = rlCheck("ip:" + (req.headers.get("cf-connecting-ip") || "0"), "auth", 30, 60000); if (!rlIp.ok) return appJson(req, { ok: false, busy: true, retry_s: rlIp.retry_s, error: "Too many tries — konchem aagi malli try cheyyi." }, 429); }
   if (p === "login/start" && req.method === "POST") {
     const en = body.lang === "en", n = appNum(body.number);
     if (!appAllowed(env, n).ok) return appJson(req, { ok: false, error: en ? "This number doesn't have access yet." : "Ee number ki access ledu." }, 403);
@@ -3380,8 +3400,8 @@ async function appApi(req, env, url, ctx) {
   if (p === "audit" && req.method === "GET") return appJson(req, { ok: true, entries: await permAuditList(env, u.n, url.searchParams.get("limit") || 50) }); // P1: the user's own permission/audit record, newest first
   if (p.startsWith("account/") && req.method === "POST") return acctPrivate(req, env, u, p, body);
   if (p === "plan") { const bal = await tokBalance(env, u.n); const kt = await keyTierFor(env, u.n); const prem = await isPremium(env, u.n); const pid = await tokPlanId(env, u.n); const voice = PLANS[pid].voice; /* v37: voice assistant included in every plan (was a planvoice KV flag / ₹49 add-on) */ return appJson(req, { ok: true, plan: pid, premium: prem, voice, voice_monthly: VOICE_MONTHLY, plans: PLANS, tok: bal, period: "week", unlimited: bal.unlimited, brain: kt.tier, video_backend: "shared", pro: "soon", pay: { provider: "razorpay", configured: (await payCfgFor(env, u.n)).configured, backup: { provider: "cashfree", configured: (await cfCfgFor(env, u.n)).configured } } }); }
-  if (p === "pay/keys" && req.method === "POST") { if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: "admin_only" }, 403); const prov = String(body.provider || ""); const id = String(body.id || "").replace(/\s+/g, ""), sec = String(body.secret || "").replace(/\s+/g, ""), wh = String(body.webhookSecret || "").replace(/\s+/g, ""); if (prov !== "razorpay" && prov !== "cashfree") return appJson(req, { ok: false, error: "bad_provider" }, 400); if (id.length < 8 || sec.length < 8) return appJson(req, { ok: false, error: "bad_keys" }, 400); /* v148 (re-applied audit fix, lost in v147 deploy): a Razorpay secret is exactly 24 chars — a 23-char paste once sealed silently and every order failed Authentication. Reject incomplete pairs visibly; never seal a broken pair. */ if (prov === "razorpay" && (!/^rzp_(live|test)_/.test(id) || sec.length !== 24)) return appJson(req, { ok: false, error: "bad_keys", detail: "razorpay_pair_incomplete" }, 400); if (prov === "cashfree" && /^rzp_/.test(id)) return appJson(req, { ok: false, error: "bad_keys", detail: "wrong_provider_id" }, 400); const keepWh = wh || ((await payKeysGet(env, prov)) || {}).wh || ""; const pg = await permCheck(env, u.n, "payment", { microStep: true, lang, target: prov + " merchant keys", action: "save " + prov + " merchant payment keys" }); if (!pg.allowed) { await permAudit(env, u.n, { cls: "payment", target: prov + " merchant keys", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: pg.ask.prompt }, 403); } await payKeysSet(env, prov, id, sec, keepWh); await permAudit(env, u.n, { cls: "payment", target: prov + " merchant keys", basis: pg.basis, result: "done" }); return appJson(req, { ok: true, provider: prov, configured: true }); } // v142: merchant (admin) keys only — Ajju's admin identities; normal users only pay, never enter keys. Sealed, never echoed.
-  if (p.startsWith("admin/")) { if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: "admin_only" }, 403); if (p === "admin/overview" && req.method === "GET") return appJson(req, await adminOverview(env, u)); if (p === "admin/selfprops" && req.method === "GET") { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); return appJson(req, { ok: true, issues: issues.slice(-50), proposals: props.slice(-50) }); } if (p === "admin/selfprop/decide" && req.method === "POST") { const id = String(body.id || ""); const approve = !!body.approve; const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); const prop = props.find(x => x.id === id); if (!prop) return appJson(req, { ok: false, error: "not_found" }, 404); prop.status = approve ? "approved" : "rejected"; prop.decidedAt = Date.now(); prop.decidedBy = u.n; await env.KV.put("selfprops:all", JSON.stringify(props)); if (approve) { const fixes = JSON.parse((await env.KV.get("selffix:queue")) || "[]"); fixes.push({ id: prop.id, summary: prop.summary, at: Date.now(), status: "queued" }); await env.KV.put("selffix:queue", JSON.stringify(fixes.slice(-100))); const rules = JSON.parse((await env.KV.get(`ulearn:${u.n}`)) || "[]"); const rule = `Admin-approved improvement: ${prop.summary.slice(0, 200)}`; if (!rules.includes(rule)) { rules.push(rule); await env.KV.put(`ulearn:${u.n}`, JSON.stringify(rules.slice(-40))); } if (prop.issue) { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const iss = issues.find(x => x.id === prop.issue); if (iss) { iss.status = "fix-approved"; await env.KV.put("uissues:all", JSON.stringify(issues)); } } } return appJson(req, { ok: true, id, status: prop.status }); } if (p === "admin/users" && req.method === "GET") return appJson(req, { ok: true, users: await adminUsers(env) }); if (p === "admin/orders" && req.method === "GET") return appJson(req, { ok: true, orders: await adminOrders(env) }); if (p === "admin/jobs" && req.method === "GET") return appJson(req, { ok: true, jobs: await adminJobs(env) }); if (p === "admin/tokens/credit" && req.method === "POST") { const target = String(body.user || "").trim(); const amt = Math.floor(+body.amount || 0); if (!target || amt <= 0 || amt > 100000000) return appJson(req, { ok: false, error: "bad_credit" }, 400); await tokCreditPermanent(env, target, amt); await env.KV.put(`adminlog:${Date.now()}`, JSON.stringify({ action: "tokens_credit", by: u.n, target, amount: amt, at: Date.now() }), { expirationTtl: 86400 * 180 }); return appJson(req, { ok: true, user: target, credited: amt, balance: await tokBalance(env, target) }); } return appJson(req, { ok: false, error: "not_found" }, 404); }
+  if (p === "pay/keys" && req.method === "POST") { if (!(await isAdminLinked(env, u))) { await secEvent(env, "admin_probe_paykeys", u.n, req.headers.get("cf-connecting-ip") || "", "pay/keys"); return appJson(req, { ok: false, error: "admin_only" }, 403); } const prov = String(body.provider || ""); const id = String(body.id || "").replace(/\s+/g, ""), sec = String(body.secret || "").replace(/\s+/g, ""), wh = String(body.webhookSecret || "").replace(/\s+/g, ""); if (prov !== "razorpay" && prov !== "cashfree") return appJson(req, { ok: false, error: "bad_provider" }, 400); if (id.length < 8 || sec.length < 8) return appJson(req, { ok: false, error: "bad_keys" }, 400); /* v148 (re-applied audit fix, lost in v147 deploy): a Razorpay secret is exactly 24 chars — a 23-char paste once sealed silently and every order failed Authentication. Reject incomplete pairs visibly; never seal a broken pair. */ if (prov === "razorpay" && (!/^rzp_(live|test)_/.test(id) || sec.length !== 24)) return appJson(req, { ok: false, error: "bad_keys", detail: "razorpay_pair_incomplete" }, 400); if (prov === "cashfree" && /^rzp_/.test(id)) return appJson(req, { ok: false, error: "bad_keys", detail: "wrong_provider_id" }, 400); const keepWh = wh || ((await payKeysGet(env, prov)) || {}).wh || ""; const pg = await permCheck(env, u.n, "payment", { microStep: true, lang, target: prov + " merchant keys", action: "save " + prov + " merchant payment keys" }); if (!pg.allowed) { await permAudit(env, u.n, { cls: "payment", target: prov + " merchant keys", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: pg.ask.prompt }, 403); } await payKeysSet(env, prov, id, sec, keepWh); await permAudit(env, u.n, { cls: "payment", target: prov + " merchant keys", basis: pg.basis, result: "done" }); return appJson(req, { ok: true, provider: prov, configured: true }); } // v142: merchant (admin) keys only — Ajju's admin identities; normal users only pay, never enter keys. Sealed, never echoed.
+  if (p.startsWith("admin/")) { if (!(await isAdminLinked(env, u))) { await secEvent(env, "admin_probe", u.n, req.headers.get("cf-connecting-ip") || "", p.slice(0, 60)); return appJson(req, { ok: false, error: "admin_only" }, 403); } if (p === "admin/overview" && req.method === "GET") return appJson(req, await adminOverview(env, u)); if (p === "admin/selfprops" && req.method === "GET") { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); return appJson(req, { ok: true, issues: issues.slice(-50), proposals: props.slice(-50) }); } if (p === "admin/selfprop/decide" && req.method === "POST") { const id = String(body.id || ""); const approve = !!body.approve; const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); const prop = props.find(x => x.id === id); if (!prop) return appJson(req, { ok: false, error: "not_found" }, 404); prop.status = approve ? "approved" : "rejected"; prop.decidedAt = Date.now(); prop.decidedBy = u.n; await env.KV.put("selfprops:all", JSON.stringify(props)); if (approve) { const fixes = JSON.parse((await env.KV.get("selffix:queue")) || "[]"); fixes.push({ id: prop.id, summary: prop.summary, at: Date.now(), status: "queued" }); await env.KV.put("selffix:queue", JSON.stringify(fixes.slice(-100))); const rules = JSON.parse((await env.KV.get(`ulearn:${u.n}`)) || "[]"); const rule = `Admin-approved improvement: ${prop.summary.slice(0, 200)}`; if (!rules.includes(rule)) { rules.push(rule); await env.KV.put(`ulearn:${u.n}`, JSON.stringify(rules.slice(-40))); } if (prop.issue) { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const iss = issues.find(x => x.id === prop.issue); if (iss) { iss.status = "fix-approved"; await env.KV.put("uissues:all", JSON.stringify(issues)); } } } return appJson(req, { ok: true, id, status: prop.status }); } if (p === "admin/users" && req.method === "GET") return appJson(req, { ok: true, users: await adminUsers(env) }); if (p === "admin/orders" && req.method === "GET") return appJson(req, { ok: true, orders: await adminOrders(env) }); if (p === "admin/jobs" && req.method === "GET") return appJson(req, { ok: true, jobs: await adminJobs(env) }); if (p === "admin/tokens/credit" && req.method === "POST") { const target = String(body.user || "").trim(); const amt = Math.floor(+body.amount || 0); if (!target || amt <= 0 || amt > 100000000) return appJson(req, { ok: false, error: "bad_credit" }, 400); await tokCreditPermanent(env, target, amt); await env.KV.put(`adminlog:${Date.now()}`, JSON.stringify({ action: "tokens_credit", by: u.n, target, amount: amt, at: Date.now() }), { expirationTtl: 86400 * 180 }); return appJson(req, { ok: true, user: target, credited: amt, balance: await tokBalance(env, target) }); } return appJson(req, { ok: false, error: "not_found" }, 404); }
   if (p === "pay/order" && req.method === "POST") return appJson(req, await payCreateOrder(env, u.n, String(body.item || body.pack || body.plan || ""))); // v131: Razorpay order (config-gated)
   if (p === "pay/status" && req.method === "GET") return appJson(req, await payOrderStatus(env, u.n, String(url.searchParams.get("order") || ""))); // v131: real payment record + self-heal re-check
   if (p === "pay/refund" && req.method === "POST") return appJson(req, await payRefund(env, u.n, String(body.order || ""))); // v131: owner refund of own paid order
@@ -4669,7 +4689,7 @@ async function appDeploy(req, env, u, p, body, lang) {
       return appJson(req, { ok: true, url: site.url, deploymentUrl: site.deploymentUrl, status: site.status, deploymentId: site.deploymentId, files: site.files });
     } catch (e) {
       if (e && e.missing) return appJson(req, { ok: false, missing: e.missing, error: deployMissingLine(lang) }, 400);
-      return appJson(req, { ok: false, error: en ? `Deploy failed: ${String(e.message || e).slice(0, 160)}` : `Deploy avvaledu: ${String(e.message || e).slice(0, 160)}` }, 502);
+      console.log("deploy error", String((e && e.message) || e).slice(0, 200)); return appJson(req, { ok: false, error: en ? "Deploy failed — try again in a little while." : "Deploy avvaledu — konchem aagi malli try cheyyi." }, 502);
     }
   }
   if (p === "deploy/database") {
@@ -4693,7 +4713,7 @@ async function appDeploy(req, env, u, p, body, lang) {
       const listed = !!(lst.ok && Array.isArray(lst.result) && lst.result.some(d => d.name === name));
       return appJson(req, { ok: true, database_name: db.name, database_id: db.id, state: "created", listed });
     } catch (e) {
-      return appJson(req, { ok: false, error: en ? `Database failed: ${String(e.message || e).slice(0, 160)}` : `Database avvaledu: ${String(e.message || e).slice(0, 160)}` }, 502);
+      console.log("database error", String((e && e.message) || e).slice(0, 200)); return appJson(req, { ok: false, error: en ? "Database setup failed — try again in a little while." : "Database setup avvaledu — konchem aagi malli try cheyyi." }, 502);
     }
   }
   if (p === "deploy/connect") {
@@ -4772,7 +4792,9 @@ async function deployChatReply(env, u, text, lang) {
 // chat is taken structurally — resolved, tested and saved right here —
 // and is NEVER sent to the model, echoed back, logged, or left in the
 // stored history (the caller redacts the history entry before writing).
-const CHAT_KEY_RX = /\b(gsk_[A-Za-z0-9]{20,}|sk-or-v1-[A-Za-z0-9\-_]{20,}|sk-ant-[A-Za-z0-9\-_]{20,}|AIza[A-Za-z0-9\-_]{20,}|hf_[A-Za-z0-9]{20,}|csk-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9\-_]{20,}|sk-(?:proj-)?[A-Za-z0-9\-_]{20,}|rzp_(?:live|test)_[A-Za-z0-9]{10,})\b/;
+const CHAT_KEY_RX = /\b(gsk_[A-Za-z0-9]{20,}|sk-or-v1-[A-Za-z0-9\-_]{20,}|sk-ant-[A-Za-z0-9\-_]{20,}|AIza[A-Za-z0-9\-_]{20,}|hf_[A-Za-z0-9]{20,}|csk-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9\-_]{20,}|sk-(?:proj-)?[A-Za-z0-9\-_]{20,}|rzp_(?:live|test)_[A-Za-z0-9]{10,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9\-]{10,})\b/;
+function redactKeys(text) { return String(text || "").replace(new RegExp(CHAT_KEY_RX.source, "g"), "••••••").replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, "••••••"); }
+function redactSecrets(text) { return redactKeys(text).replace(/((?:password|passwd|pwd|pass)\s*(?:is|:|=)\s*)\S+/gi, "$1••••••"); }
 function extractChatModelKey(text) {
   const s = String(text || "");
   const m = s.match(CHAT_KEY_RX);
@@ -7986,10 +8008,14 @@ function normPhone(s) { const n = appNum(s); return /^\d{11,15}$/.test(n) ? n : 
 // is configured in this Worker yet, so it reports no-channel and the code
 // is deleted again — an undeliverable code must never look sent.
 async function sendEmailCode(env, uid, email) {
+  if (await env.KV.get(`ecool:${uid}`)) return { ok: true, cooldown: true }; // a code sent <60s ago is still valid
+  const ehk = `ehr:${uid}`, ehc = parseInt((await env.KV.get(ehk)) || "0", 10);
+  if (ehc >= 5) return { ok: false, reason: "limit" };
+  await env.KV.put(`ecool:${uid}`, "1", { expirationTtl: 60 }); await env.KV.put(ehk, String(ehc + 1), { expirationTtl: 3600 });
   const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
   await env.KV.put(`eotp:${uid}`, JSON.stringify({ code, tries: 0, exp: Date.now() + 600000 }), { expirationTtl: 600 });
   const sent = await sendMailChannel(env, { to: email, subject: "Julie password reset code", text: `Your Julie password reset code is ${code}. It expires in 10 minutes. If you did not ask for this, ignore this email.` });
-  if (!sent || !sent.ok) { await env.KV.delete(`eotp:${uid}`); return { ok: false, reason: (sent && sent.reason) || "no-channel" }; }
+  if (!sent || !sent.ok) { await env.KV.delete(`eotp:${uid}`); await env.KV.delete(`ecool:${uid}`); return { ok: false, reason: (sent && sent.reason) || "no-channel" }; }
   return { ok: true };
 }
 // The ONE place an email provider gets wired in. v94 (F7): Resend first —
@@ -8118,7 +8144,7 @@ async function acctPublic(req, env, p, body) {
   if (p === "auth/login") {
     const ident = String(body.id || "").trim(), a = await acctFind(env, ident);
     const fk = `pwfail:${a ? a.uid : "x" + (normEmail(ident) || normPhone(ident) || "bad")}:${ip}`, f = await failGet(env, fk);
-    if (f.c >= 5) { const m = Math.max(1, Math.ceil((f.t0 + 900000 - Date.now()) / 60000)); return appJson(req, { ok: false, locked: true, retry_min: m, error: en ? `Too many wrong tries. Try again in ${m} min, or reset your password.` : `Chala sarlu tappu password. ${m} min tarvatha try cheyyi, leda password reset cheyyi.` }, 429); }
+    if (f.c >= 5) { await secEvent(env, "auth_lockout", a ? a.uid : "unknown", ip, "auth/login"); const m = Math.max(1, Math.ceil((f.t0 + 900000 - Date.now()) / 60000)); return appJson(req, { ok: false, locked: true, retry_min: m, error: en ? `Too many wrong tries. Try again in ${m} min, or reset your password.` : `Chala sarlu tappu password. ${m} min tarvatha try cheyyi, leda password reset cheyyi.` }, 429); }
     if (!a || !(await pwCheck(String(body.password || ""), a.pw))) { await failAdd(env, fk, f); return appJson(req, { ok: false, tries_left: Math.max(0, 5 - f.c), error: en ? "Wrong email/phone or password." : "Email/phone leda password tappu." }, 401); }
     await env.KV.delete(fk);
     const token = await newSession(env, a);
@@ -12229,7 +12255,14 @@ export default {
       return new Response("forbidden", { status: 403 });
     }
     if (url.pathname === "/webhook" && req.method === "POST") {
-      const body = await req.json().catch(() => ({}));
+      const rawBody = await req.text().catch(() => "");
+      if (env.WA_APP_SECRET) { // Meta signs webhooks with the app secret; verify when configured so forged posts cannot impersonate a sender
+        const sig = req.headers.get("x-hub-signature-256") || "";
+        let sigOk = false;
+        try { const k = await crypto.subtle.importKey("raw", te8(env.WA_APP_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); const mac = new Uint8Array(await crypto.subtle.sign("HMAC", k, te8(rawBody))); const hex = [...mac].map(b => b.toString(16).padStart(2, "0")).join(""); const want = "sha256=" + hex; if (sig.length === want.length) { let diff = 0; for (let i = 0; i < want.length; i++) diff |= sig.charCodeAt(i) ^ want.charCodeAt(i); sigOk = diff === 0; } } catch {}
+        if (!sigOk) { await secEvent(env, "webhook_bad_signature", "", req.headers.get("cf-connecting-ip") || "", "webhook"); return new Response("forbidden", { status: 403 }); }
+      }
+      const body = (() => { try { return JSON.parse(rawBody); } catch { return {}; } })();
       const msgs = (body.entry || []).flatMap(e => (e.changes || []).flatMap(c => c.value?.messages || []));
       const fields = (body.entry || []).flatMap(e => (e.changes || []).map(c => c.field + (c.value?.statuses ? ":status" : "") + (c.value?.messages ? ":msg" : "")));
       ctx.waitUntil(env.KV.put("dbg:last", JSON.stringify({ t: new Date().toISOString(), fields, from: msgs.map(m => (m.from || "").slice(-4)), type: msgs.map(m => m.type) }), { expirationTtl: 86400 * 2 }));
@@ -12468,7 +12501,7 @@ export default {
       const job = url.pathname.slice(3).replace(/[^a-z0-9]/g, "");
       const html = job ? await env.KV.get(`page:${job}`).catch(() => null) : null;
       if (!html) return new Response("not found", { status: 404 });
-      return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" } });
+      return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", "content-security-policy": "sandbox allow-scripts", "x-content-type-options": "nosniff" } }); // agent-published pages run in an opaque origin: their scripts cannot read the app origin storage/session
     }
     if (url.pathname.startsWith("/c/") || url.pathname.startsWith("/oauth/")) { const r = await oauthRoutes(env, url); if (r) return r; }
     if (url.pathname === "/privacy") return legalPage("privacy");
