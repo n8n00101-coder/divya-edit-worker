@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v152";
+const APP_V = "julie-v153";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -1921,11 +1921,11 @@ async function loadHistory() {
 }
 let coords = store.get("coords", null);
 function getCoords() { return new Promise(res => { if (!navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition(p => { coords = { lat: p.coords.latitude, lon: p.coords.longitude, at: Date.now() }; store.set("coords", coords); res(coords); }, () => res(null), { timeout: 8000, maximumAge: 3600000 }); }); }
-async function assist(text) {
+async function assist(text, edited) {
   const local = localCommand(text); if (local) return { ok: true, local: true, ...local };
   const c = coords && Date.now() - coords.at < 86400000 ? coords : null;
-  let d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, ...(c ? { lat: c.lat, lon: c.lon } : {}) } });
-  if (d.need === "location") { const g = await getCoords(); if (g) d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, lat: g.lat, lon: g.lon } }); }
+  let d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, ...(edited ? { edited: true } : {}), ...(c ? { lat: c.lat, lon: c.lon } : {}) } });
+  if (d.need === "location") { const g = await getCoords(); if (g) d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, ...(edited ? { edited: true } : {}), lat: g.lat, lon: g.lon } }); }
   return d;
 }
 /* R40: chat-first video — a video attached in chat rides with the message as
@@ -1979,15 +1979,15 @@ async function send(text, opts) {
   if (!text && !pendingVideo) return;
   if (!text && pendingVideo) text = t("attachVideoMsg");
   if (busy && !(opts && opts.batched)) { queueMessage(text); return; }
-  busy = true; const rt = replyTo; replyTo = null; hideReplyBar(); const pv = pendingVideo; const bEl = bubble("user", text, pv ? { vid: pv } : {}); if (rt) { const q = document.createElement("span"); q.className = "quote-in"; q.textContent = (rt.who === "user" ? "You: " : "Julie: ") + rt.text.slice(0, 140); bEl.prepend(q); } $("#input").value = ""; autoGrow(); updateBtn(); typing(true);
-  // v50 (M2): an Edit re-send marks the original message "edited".
-  if (editingEl) { const tg = document.createElement("span"); tg.className = "edited-tag"; tg.textContent = " · edited"; editingEl.appendChild(tg); editingEl = null; }
+  busy = true; const rt = replyTo; replyTo = null; hideReplyBar(); const pv = pendingVideo; const editEl = editingEl; let bEl; if (editEl && !pv) { bEl = editEl; bEl.dataset.text = text; const sp = bEl.querySelector(".msg-text"); if (sp) sp.innerHTML = linkify(text); } else bEl = bubble("user", text, pv ? { vid: pv } : {}); // v153: an edit REPLACES the original message, never adds a second copy if (rt) { const q = document.createElement("span"); q.className = "quote-in"; q.textContent = (rt.who === "user" ? "You: " : "Julie: ") + rt.text.slice(0, 140); bEl.prepend(q); } $("#input").value = ""; autoGrow(); updateBtn(); typing(true);
+  // v153: the replaced bubble carries the edited mark once.
+  if (editEl) { if (!editEl.querySelector(".edited-tag")) { const tg = document.createElement("span"); tg.className = "edited-tag"; tg.textContent = " · edited"; editEl.appendChild(tg); } editingEl = null; }
   let serverText = text;
   if (rt) serverText += `\n(Replying to ${rt.who === "user" ? "my own" : "Julie's"} earlier message: "${rt.text.slice(0, 200)}")`;
   if (pendingVideo) serverText += `\n[[EDITVIDEO: ${pendingVideo.job}]]`;
   pendingVideo = null; showChip();
   try {
-    const d = await assist(serverText);
+    const d = await assist(serverText, !!editEl);
     let reply = String(d.reply || "");
     reply = reply.replace(/\[\[TEMPLATES\]\]/g, "").trim();
     if (!d.ok && !reply) { typing(false); bubble("bot", d.error || t("netErr")); }
@@ -2196,7 +2196,7 @@ function renderSetupBox(d) {
   // for the mail (she opens the link herself) it says that and asks for
   // nothing. The hero line under the penguin carries the same one line.
   const boxTitle = pausedStep ? (pauseIsEmail ? t("setupHeroWaiting") : t("setupHeroPaused", pausedStep.name || pausedStep.id || "")) : title;
-  if (pausedStep) setLive("setup", boxTitle);
+  // v153: a paused setup shows ONLY as its in-chat card — never a permanent hero banner across screens.
   let html = `<b>${esc(boxTitle)}</b>`;
   if (steps) {
     // v88 (N2): ONE-LINE progress summary in chat — the full provider

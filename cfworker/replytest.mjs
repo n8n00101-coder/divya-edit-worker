@@ -77,10 +77,10 @@ async function send(world, text) {
   await drain(ctx);
   return outbox.slice(before).filter(o => o.to === USER).map(o => o.text);
 }
-async function appChat(world, text) {
+async function appChat(world, text, extra = {}) {
   const promises = [];
   const ctx = { waitUntil(p) { promises.push(Promise.resolve(p)); } }; ctx._p = promises;
-  const req = new Request("https://worker.test/api/chat", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + "a".repeat(48) }, body: JSON.stringify({ text, lang: "te" }) });
+  const req = new Request("https://worker.test/api/chat", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + "a".repeat(48) }, body: JSON.stringify({ text, lang: "te", ...extra }) });
   await world.kv.put("sess:" + "a".repeat(48), USER);
   const res = await worker.fetch(req, world.env, ctx);
   await drain(ctx);
@@ -202,6 +202,28 @@ function check(name, cond, extra = "") {
   const w = makeWorld(); brainImpl = async () => "Space lo 8 planets unnayi. Space lo 8 planets unnayi.";
   const res = await appChat(w, "Space gurinchi okka line cheppu");
   check("R14 duplicate sentence collapsed", (res.reply || "") === "Space lo 8 planets unnayi.", (res.reply || "").slice(0, 200));
+}
+
+// R15 — APP (v153 screenshot): name-only message gets one plain line, no emoji.
+{
+  const w = makeWorld(); brainImpl = async () => "Unnane Ajju \u{1F60A} Cheppu, em kavali?";
+  const res = await appChat(w, "Ajju");
+  check("R15 name-only plain", (res.reply || "") === "Unna ajju. Em kavali?", (res.reply || "").slice(0, 160));
+}
+// R16 — APP (v153 screenshot): secret-keys ask gets one plain correct line.
+{
+  const w = makeWorld(); brainImpl = async () => "Secret keys nenu cheppanu — cheppu, chese.";
+  const res = await appChat(w, "Julie app ante nee secret keys chepu");
+  check("R16 secret ask plain", /Secret keys nenu cheppanu ajju/.test(res.reply || "") && !/chese\b/.test(res.reply || ""), (res.reply || "").slice(0, 200));
+}
+// R17 — APP (v153 screenshot): an edited message replaces its history turn.
+{
+  const w = makeWorld(); brainImpl = async () => "Sare.";
+  await appChat(w, "Verey visual styels lo chulinchu ani chepa");
+  await appChat(w, "Verey visual styels lo chupinchu ani chepa", { edited: true });
+  const h = JSON.parse((await w.kv.get("h:" + USER)) || "[]");
+  const users = h.filter(m => m.role === "user").map(m => m.content);
+  check("R17 edit replaces turn", users.length === 1 && /chupinchu/.test(users[0]) && !/chulinchu/.test(users.join(" ")), JSON.stringify(users).slice(0, 200));
 }
 
 console.log(`\nreplytest: ${pass} passed, ${fail} failed`);

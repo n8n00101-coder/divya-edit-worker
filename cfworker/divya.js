@@ -107,6 +107,7 @@ async function liveModels(env, key) {
 // substitute an honest line; reasoning is never the fallback.
 function stripReasoning(s) {
   let t = String(s || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/<\/?think>/gi, "");
+  t = t.replace(/\p{Extended_Pictographic}/gu, "").replace(/cheppu,\s*chese\b/gi, "cheppu, chestha"); // v153: plain replies, no emoji, on every surface
   t = t.replace(/"([^"\n]{12,})"\1/g, "$1"); // inline duplicated draft: "X"X -> X
   const scaffoldLine = (L) => {
     const x = String(L || "").trim(); if (!x) return false;
@@ -1096,7 +1097,7 @@ async function handle(env, m) {
       if (awr) { const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: awr }); await remember(env, user, hh); return say(env, user, awr); } }
     // v134: visual pipeline on WhatsApp — same structurer, numbered
     // simple text twin (WhatsApp cannot render HTML cards).
-    { const vs = visualIntent(text); if (vs) { const vr = await visualReply(env, { n: user }, text, vs, "te").catch(() => null); if (vr) { const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: vr.text, visual: vr.visual }); await remember(env, user, hh); return say(env, user, vr.text); } } }
+    { const vs = visualIntent(text); if (vs) { const hh0 = await history(env, user); const vr = await visualReply(env, { n: user }, text, vs, "te", hh0).catch(() => null); if (vr) { const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: vr.histText || vr.text, visual: vr.visual }); await remember(env, user, hh); return say(env, user, vr.histText || vr.text); } } } // WA has no lecture card: numbered text twin
     // v107: the WA allow flow — Julie asked the allow in THIS chat;
     // the user's "sare" is the grant and the setup chain starts from
     // here (or the one missing fact, the email, is asked here too).
@@ -1817,9 +1818,9 @@ function isVideoOffer(ans) {
 function parkedFallback(text, lang) {
   const ma = mathAnswer(text); if (ma) return ma;
   const t = String(text || "").trim();
-  if (/^(hi+|hello|hey|helo|hai|namaste)\b/i.test(t)) return lang === "en" ? "Hi! Tell me what you need." : "Hii! Cheppu, em kavali?";
+  if (/^(hi+|hello|hey|helo|hai|namaste|ajju|julie)\b/i.test(t)) return lang === "en" ? "I'm here. What do you need?" : "Unna ajju. Em kavali?";
   if (/(em\s+chesthunnav|enti\s+chesthunnav|what are you doing)/i.test(t)) return lang === "en" ? "Just here with you — nothing else going on. What do you need?" : "Emi cheyyatledhu, neethone unna. Cheppu, em kavali?";
-  return lang === "en" ? "Tell me — what do you need?" : "Cheppu, em kavali?";
+  return lang === "en" ? "What do you need?" : "Em kavali ajju?";
 }
 // v50 (M4): playbook-leak guard — Julie's internal rules/methods must NEVER
 // reach a chat reply (Ajju 2026-11-15: a topic message got her numbered
@@ -1944,7 +1945,7 @@ async function setupAwaitingReply(env, u, text, lang) {
   }
   return null; // captcha: the resume signal is Take Control / Continue
 }
-async function appTalk(env, u, text, lang, voiceId) {
+async function appTalk(env, u, text, lang, voiceId, opts) {
   // R40: chat markers ([[EDITVIDEO:]]) are routing, not conversation —
   // strip them from history and handle them here first. (R47: [[TPL:]] removed.)
   const edM = text.match(/\[\[\s*EDITVIDEO\s*:\s*([0-9a-f]+)\s*\]\]/i);
@@ -1963,7 +1964,7 @@ async function appTalk(env, u, text, lang, voiceId) {
   // points at the secure passcard in Setup instead.
   const pwOffer = !mk && /(?:password|passwd|pwd|pass)\s*(?:is|:|=)\s*(\S+)/i.exec(cleanText || text);
   const histText = mk ? (cleanText || text).split(mk.key).join("••••••") : pwOffer ? (cleanText || text).split(pwOffer[1]).join("••••••") : (cleanText || text);
-  const h = await history(env, u.n); h.push({ role: "user", content: histText });
+  const h = await history(env, u.n); if (opts && opts.edited) { const li = h.map(m => m.role).lastIndexOf("user"); if (li >= 0) h.splice(li); } h.push({ role: "user", content: histText }); // v153: an edited message REPLACES its turn, never duplicates it
   const longPlan = buildLongPlan(histText);
   if (mk) {
     // v134: secrets never travel in plain chat — a pasted key is NOT
@@ -2002,6 +2003,13 @@ async function appTalk(env, u, text, lang, voiceId) {
     return { reply: a2, image: `data:${gen.mime};base64,${gen.b64}`, image_model: gen.model, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
 
+  // v153: "what styles exist" -> show the existing styles so the user
+  // can see/choose; a topic ask instead gets Julie's own fitting style.
+  if (/visual/i.test(cleanText) && /(styles?|styels?)/i.test(cleanText) && /(em unnay|enni|list|what styles|which styles|chupinchu)/i.test(cleanText) && !/(verey|vere|inka|another|different)/i.test(cleanText)) {
+    const a2 = lang === "en" ? "Visual styles: comic strip, cross-section, mind map, garden growth, timeline, cycle, storyboard, pencil sketch, flowchart, pyramid, journey path, lab experiment. Tell me the topic and I'll show it in the style that fits." : "Visual styles ivvi: comic strip, cross-section, mind map, garden growth, timeline, cycle, storyboard, pencil sketch, flowchart, pyramid, journey path, lab experiment. Topic cheppu, saraina style lo chupistha.";
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
+  }
   // v134: visual pipeline — education/process/compare questions get a
   // visual answer in chat (step pipeline, flow, compare, timeline),
   // child-simple words, one idea per card. Text twin rides history.
@@ -2009,8 +2017,8 @@ async function appTalk(env, u, text, lang, voiceId) {
   if (vStyle) {
     const tk = await tokSpend(env, u.n, TOK.COST.chat);
     if (!tk.ok) { const a2 = tokMsg(lang, tk); h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
-    const vr = await visualReply(env, u, cleanText, vStyle, lang).catch(() => null);
-    if (vr) { h.push({ role: "assistant", content: vr.text, visual: vr.visual }); await remember(env, u.n, h); return { reply: vr.text, visual: vr.visual, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    const vr = await visualReply(env, u, cleanText, vStyle, lang, h).catch(() => null);
+    if (vr) { h.push({ role: "assistant", content: vr.histText || vr.text, visual: vr.visual }); await remember(env, u.n, h); return { reply: (opts && opts.surface === "wa") ? (vr.histText || vr.text) : vr.text, visual: vr.visual, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     await tokRefund(env, u.n, tk, TOK.COST.chat); // structuring failed — fall through to normal chat, no double charge
   }
   await recordDurableFacts(env, u.n, cleanText).catch(() => false);
@@ -2210,7 +2218,7 @@ async function appTalk(env, u, text, lang, voiceId) {
   // "opened/sent" claims with no action behind them (bubble "Youtube opened." bug).
   const ai = ruleIntent(text);
   if (ai && ["open", "play", "call", "whatsapp", "reminder", "phone"].includes(ai.intent) && !/\b(video\s*\d|watch\s+video|upload\s+video|video\s+upload)\b/i.test(text)) {
-    const r = await appAssist(env, u, { text, tz: "Asia/Kolkata" }, lang);
+    const r = await appAssist(env, u, { text, tz: "Asia/Kolkata", surface: "wa" }, lang);
     h.push({ role: "assistant", content: r.reply }); await remember(env, u.n, h);
     return { reply: r.reply, action: r.action, intent: r.intent, video_started: false, premium_required: !!r.premium_required, brain: u.via || "shared" };
   }
@@ -2421,6 +2429,8 @@ async function appTalk(env, u, text, lang, voiceId) {
   if (!pendParked && !crtPend && !resumeBrief) {
     const maFast = quickMath(cleanText);
     if (maFast && chitChat) { h.push({ role: "assistant", content: maFast }); await remember(env, u.n, h); return { reply: maFast, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    if (/^\s*(secret keys|system prompt|internal rules|nee secret|api keys cheppu|keys cheppu|secret cheppu)/i.test(cleanText) || /(secret keys|system prompt|internal rules)/i.test(cleanText)) { const a2 = lang === "en" ? "I won't share secret keys. Tell me what work you need and I'll do it." : "Secret keys nenu cheppanu ajju. Em pani kavalo cheppu, chestha."; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    if (/^\s*(ajju|julie|divya)[\s!.]*$/i.test(cleanText)) { const a2 = lang === "en" ? "I'm here. What do you need?" : "Unna ajju. Em kavali?"; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     if (/^\s*(hi+|hello|hey|helo|hai|namaste|hii+)[\s!.]*$/i.test(cleanText)) {
       let a2;
       if (activeJob || appjob) a2 = await videoStatusReply(env, u.n, lang, activeJob, appjob, lastHist, cleanText);
@@ -2443,7 +2453,7 @@ async function appTalk(env, u, text, lang, voiceId) {
     // v67: small models sometimes continue the chat themselves (writing
     // the user's side, or "User didn't respond yet..."). Cut everything
     // from the first fake turn — Julie sends ONE reply, hers only.
-    ans = dedupeReplyText(ans.split(/\n\s*(User|Nuvvu|Me|Customer)\s*:/i)[0].split(/user didn.t respond/i)[0].trim());
+    ans = dedupeReplyText(ans.split(/\n\s*(User|Nuvvu|Me|Customer)\s*:/i)[0].split(/user didn.t respond/i)[0].trim()).replace(/\p{Extended_Pictographic}/gu, "").replace(/cheppu,\s*chese\b/gi, "cheppu, chestha").replace(/\s{2,}/g, " ").trim(); // v153: plain Muse-style replies — no emoji, correct grammar
     if (!mm && (forceCreate || newOrder || isNoVideoEditOrder(text))) { mm = [null, cleanText]; { const tp2 = extractTopic(cleanText) || topicFromBrief(mm && mm[1]); ans = lang === "en" ? `Starting now${tp2 ? ` — ${tp2}` : ""}. I'll make everything A to Z myself: script, visuals, voice, captions, edit.` : `Sare${tp2 ? `, ${tp2} video` : ""} start chesa — script, visuals, voice, captions, edit, motham nene A to Z chestha. Ready ayyaka ikkade pampistha.`; } }
     // R46 guard: if the reply still asks the user to attach/upload/send a video
     // and the user did not offer one, force a create instead — the rule holds
@@ -3423,7 +3433,7 @@ async function appApi(req, env, url, ctx) {
     const text = String(body.text || "").trim().slice(0, 4000);
     if (!text) return appJson(req, { ok: false, error: "empty" }, 400);
     const tk = await tokSpend(env, u.n, TOK.COST.chat); if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
-    return appJson(req, { ok: true, ...(await appTalk(env, u, text, lang, body.voiceId)) });
+    return appJson(req, { ok: true, ...(await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) })) });
   }
   if (p === "voice" && req.method === "POST") {
     const fd = await req.formData().catch(() => null); const f = fd && fd.get("audio");
@@ -4779,7 +4789,7 @@ async function keysCountReply(env, n, lang, text) {
 // v152: one message -> one reply. Collapse an exact repeated
 // sentence (the screenshot's duplicated line) before any reply
 // leaves; distinct sentences are untouched.
-function dedupeReplyText(ans) {
+function dedupeReplyText(ans) { ans = String(ans || "").replace(/\p{Extended_Pictographic}/gu, "").replace(/cheppu,\s*chese\b/gi, "cheppu, chestha"); // v153 plain replies on every surface
   const s = String(ans || "").trim();
   if (!s) return s;
   const outLines = [];
@@ -6062,13 +6072,24 @@ function visualIntent(text) {
   const parts = /(parts|diagram|labelled|labeled|bhagalu|parts enti|parts cheppu)/.test(s);
   const flow = /(process|how does|how do|how is|how are|steps|step by step|pipeline|ela jaruguthundi|ela pani chesthundi|vidhanam)/.test(s);
   const explain = /(explain|teach|what is|what are|why does|why do|why is|vivarinchu|enti|enduku|artham ayyela|simple ga|easy ga|pillalaki|explain cheyu|cheppu simple)/.test(s);
-  const styleAsk = /(style|mind ?map|iceberg|pencil|sketch|diagram|draw cheyu|geeyali|marchu|visual ga)/.test(s);
+  const styleAsk = /(visual|styels?|styles?|style|chupinchu|chulinchu|choopinchu|show me|mind ?map|iceberg|pencil|sketch|diagram|draw cheyu|geeyali|marchu|visual ga)/.test(s); // v153: "styels" misspellings + visual/show asks are lecture-card asks
+  if (/(styles? em unnay|styles? list|list cheppu|enni styles)/.test(s) && !/(chupinchu|chulinchu|visual)/.test(s)) return null; // asking WHICH styles exist is a list question, not a visual show
   if (!compare && !timeline && !flow && !explain && !parts && !styleAsk) return null;
   if (/(video|edit|reel|short|upload|post cheyu|song)/.test(s) && !explain && !compare) return null;
   if (/(image|photo)/.test(s) && !explain && !compare && !styleAsk) return null;
   return compare ? "compare" : parts ? "parts" : timeline ? "timeline" : flow ? "flow" : "steps";
 }
-function simpleLine(s, maxWords = 9) {
+// v153: Romanized Telugu spelling guard — the brain's known wrong
+// forms (Ajju's screenshots: vaccadu, padadu, perigincham, meda,
+// naku tina, taggarulu tisukunnaaru, thinna) are corrected before
+// any visual line reaches the user.
+function fixTeSpelling(s) {
+  let x = String(s || "");
+  const M = [[/\btaggarulu\s+tisukunnaaru\b/gi, "teesukuntundi"], [/\btisukunnaaru\b/gi, "teesukuntundi"], [/\bnaku\s+tina\b/gi, "manam thintam"], [/\bperigincham\b/gi, "peruguthundi"], [/\bperiginchadu\b/gi, "peruguthundi"], [/\bvaccadu\b/gi, "vachindi"], [/\bvacchadu\b/gi, "vachindi"], [/\bvachadu\b/gi, "vachindi"], [/\bpadadu\b/gi, "padindi"], [/\bthinna\b/gi, "thintam"], [/\bmeda\b/gi, "meeda"], [/\bnala\b/gi, "nela"], [/\bgudda\b/gi, "vithanam"], [/\bbeedhi\b/gi, "vithanam"], [/\bpomma\b/gi, "kommu"], [/\bteesukundi\b/gi, "teesukuntundi"], [/\bkalupu\b/gi, "choodu"]];
+  for (const [r, v] of M) x = x.replace(r, v);
+  return x;
+}
+function simpleLine(s, maxWords = 9) { s = fixTeSpelling(s);
   const w = String(s || "").replace(/\s+/g, " ").trim().replace(/[.!?]+$/, "").split(" ").filter(Boolean);
   return w.slice(0, maxWords).join(" ");
 }
@@ -6097,6 +6118,7 @@ function structureVisual(raw, styleHint, topic) {
     return { head, line };
   };
   for (const l of lines) {
+    if (/^PLAN\s*:/i.test(l)) continue; // v153: the style plan is thinking, never shown
     const tm = l.match(/^TITLE\s*:\s*(.+)/i); if (tm) { title = simpleLine(tm[1], 6); continue; }
     const sm = l.match(/^STYLE\s*:\s*(steps|compare|timeline|flow|diagram|parts)/i); if (sm) { style = sm[1].toLowerCase() === "diagram" ? "parts" : sm[1].toLowerCase(); continue; }
     const fm = l.match(/^FLOW\s*:\s*(.+)/i); if (fm) { flow = fm[1].split(/\s*(?:->|→|>)\s*/).map(x => simpleLine(x, 3)).filter(Boolean).slice(0, 6); continue; }
@@ -6124,12 +6146,20 @@ function visualText(v, lang) {
   const detail = (v.details || []).length ? "\nInka telusuko:\n" + v.details.map(d => `- ${d.head ? d.head + ": " : ""}${d.line}`).join("\n") : "";
   return head + flowLine + "\n" + main + detail;
 }
-async function visualReply(env, u, text, styleHint, lang) {
+async function visualReply(env, u, text, styleHint, lang, hist) {
   const sys = "You explain things like a kind human teacher speaking to a small child, with a fuller visual breakdown. Use natural spoken lines, one idea at a time, no robotic list tone. Output ONLY this format, nothing else:\nTITLE: <2-5 simple words>\nSTYLE: steps|compare|timeline|flow|parts\nFLOW: <only for flow style: A -> B -> C, each 1-3 words>\n1. <Head 1-3 words>: <one simple line, max 11 words>\n2. ...\nDETAIL: <Head 1-3 words>: <supporting simple detail, max 12 words>\nUse 7-8 numbered lines covering the topic from all sides in order: what it is, how it works step by step, why it happens, one everyday example, and what to remember; plus 3-4 DETAIL lines. Very simple everyday words. One idea per line. Each Head must name the object to draw (Sun, Leaf, Water, Cloud, Cat, Dog, Brain, Gear, Data, Result, Scale, Fish, Tree...). " + (lang === "en" ? "Write in simple English." : "Write in Romanized Telugu (Telugu in Latin letters), very simple words.");
-  const raw = await userBrain(env, u, [{ role: "system", content: sys }, { role: "user", content: String(text).slice(0, 500) }], lang).catch(() => "");
+  const shownModels = (hist || []).filter(m => m.visual && m.visual.model).map(m => m.visual.model);
+  const ROT = ["comicstrip", "crosssection", "mindmap", "gardengrowth", "timelinepath", "cycle", "storyboard", "pencilsketch", "flowchart", "pyramid", "journeypath", "labexperiment"];
+  const againAsk = /(verey|vere|inka|malli|kotha|another|different|other style)/i.test(String(text || ""));
+  const nextModel = ROT.find(m => !shownModels.includes(m)) || ROT[(shownModels.length) % ROT.length];
+  const topicCtx = (hist || []).filter(m => m.role === "user" || m.role === "assistant").slice(-6).map(m => String(m.content || "").slice(0, 160)).join("\n"); const raw = await userBrain(env, u, [{ role: "system", content: sys + " THINK FIRST: output one PLAN line before TITLE — PLAN: <what the topic is, the layout you invent for it, the drawing elements, in that order>. Invent an original layout for THIS topic; never reuse a layout already shown in the conversation. SPELLING: Romanized Telugu spelling must be correct — write vachindi (never vaccadu/vacchadu), padindi (never padadu), peruguthundi (never perigincham), meeda (never meda), thintam (never thinna/naku tina), teesukuntundi, vithanam, molaka, verlu, kandam, aakulu, puvvu, phalam. Grammar must agree: a thing vachindi/padindi/peruguthundi. FACTS: steps must be in true real-world order with nothing invented (a seed: vithanam -> molaka -> verlu -> kandam -> aakulu -> puvvu -> phalam). If the user only asks for another style, keep the SAME topic from the conversation below and only change the style." }, { role: "user", content: (topicCtx ? "Conversation so far:\n" + topicCtx + "\n\nNew ask: " : "") + String(text).slice(0, 500) }], lang).catch(() => "");
   const v = structureVisual(raw, styleHint, text);
   if (!v) return null;
-  return { visual: v, text: visualText(v, lang) };
+  // v153 style brain: never repeat a shown style back-to-back; on an
+  // "another style" ask, plan a fresh original layout for the topic.
+  if (againAsk || shownModels.includes(v.model)) v.model = nextModel;
+  v.styleName = v.model;
+  return { visual: v, text: lang === "en" ? "Lecture ready — tap the card." : "Lecture ready — card tap cheyu.", histText: visualText(v, lang) }; // v153: chat shows the lecture CARD, never a text-only style description
 }
 function imageGenIntent(text) {
   const t = String(text || "").trim();
@@ -7399,7 +7429,7 @@ async function appAssist(env, u, body, lang) {
   // R23/R24/R25: chat-first video flow goes to appTalk first, so upload intents,
   // style lists, reference blueprints and topic plans are never hijacked by the
   // edit-tab redirect below.
-  if (chatFirst(text)) { const r = await appTalk(env, u, text, lang, body.voiceId); return { ok: true, intent: "chat", free: true, ...r }; }
+  if (chatFirst(text)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "chat", free: true, ...r }; }
   // v21: never swallow a create order here — "Make a 30s short" contains "short"
   // and used to get the edit hint instead of a video. Genuine how-to questions
   // (no order verb) still get the hint.
@@ -7409,7 +7439,7 @@ async function appAssist(env, u, body, lang) {
   // she was already given.
   if (/\b(edit|video|videos|reel|reels|short|shorts)\b|వీడియో|రీల్|ఎడిట్/i.test(text) && !isCreateOrder(text) && (/\?/.test(text) || /\b(entha sepu|eppudu|ayindha|ayinda|ready|status|inka|enduku|em ayindi|emayindi)\b/i.test(text))) {
     const hPrev = await history(env, u.n);
-    if (hPrev.some(m => /video|reel|short|topic|CREATE/i.test(String(m.content || "")))) { const r = await appTalk(env, u, text, lang, body.voiceId); return { ok: true, intent: "chat", free: true, ...r }; }
+    if (hPrev.some(m => /video|reel|short|topic|CREATE/i.test(String(m.content || "")))) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "chat", free: true, ...r }; }
   }
   // v117: previous-video references resolve from real records BEFORE
   // the edit hint — Julie must not ask for a re-send of a video she
@@ -7422,7 +7452,7 @@ async function appAssist(env, u, body, lang) {
   // job-correction path — the canned edit hint must never answer it.
   if (isJobCorrection(text) && !isCreateOrder(text)) {
     const aj = await activeVideoJob(env, u.n).catch(() => null);
-    if (aj) { const r = await appTalk(env, u, text, lang, body.voiceId); return { ok: true, intent: "chat", free: true, ...r }; }
+    if (aj) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "chat", free: true, ...r }; }
   }
   if (editHintRoute(text) && !isCreateOrder(text) && !isNoVideoEditOrder(text)) { const r = editHint(lang); const h = await history(env, u.n); const lastA = [...h].reverse().find(m => m.role === "assistant"); if (!lastA || String(lastA.content || "") !== r) { h.push({ role: "user", content: text }, { role: "assistant", content: r }); await remember(env, u.n, h); return { ok: true, intent: "edit", free: true, reply: r }; } /* v51 (F3): the one-line ask was already the last reply — never repeat it verbatim; fall through and let the intent/brain flow answer instead. */ }
   // v101 (R51 browser parity): a browse order delegates to appTalk's
@@ -7431,7 +7461,7 @@ async function appAssist(env, u, body, lang) {
   // it" into a search-link reply with no browser behind it (the exact
   // failure Ajju reported: the in-app browser not working like
   // Muse's). appTalk also owns the browse report/stop discipline.
-  if (isBrowseOrder(text)) { const r = await appTalk(env, u, text, lang, body.voiceId); return { ok: true, intent: "chat", free: true, ...r }; }
+  if (isBrowseOrder(text)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "chat", free: true, ...r }; }
   let it = ruleIntent(text);
   if (!it && (ACTION_RX.test(text) || PREMIUM_RX.test(text))) it = await llmIntent(env, u.n, text);
   if (!it) it = { intent: "chat" };
@@ -7546,17 +7576,17 @@ async function appAssist(env, u, body, lang) {
         // "coming soon" upsell must never block payable work.
         const bal = await tokBalance(env, u.n).catch(() => null);
         const have = bal ? (bal.weekLeft + bal.pool + bal.planLeft) : 0;
-        if (bal && (bal.unlimited || have > 0)) { const r = await appTalk(env, u, text, lang, body.voiceId); return { ok: true, intent: "premium", free: false, ...r }; }
+        if (bal && (bal.unlimited || have > 0)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "premium", free: false, ...r }; }
         // v50 (T2): zero balance gets the token message (need vs have) —
         // never a subscription pitch. Tokens are the only gate.
         const needTk = TOK.PER_MIN;
         const msgTk = tokMsg(lang, { need: needTk, have });
         await log(msgTk); return { ok: true, intent: "premium", free: false, quota: true, reply: msgTk };
       }
-      const r = await appTalk(env, u, text, lang, body.voiceId); return { ok: true, intent: "premium", free: false, ...r };
+      const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "premium", free: false, ...r };
     }
     default: {
-      const r = await appTalk(env, u, text, lang, body.voiceId);
+      const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) });
       return { ok: true, intent: "chat", free: !r.premium_required, ...r, ...(r.premium_required ? { action: { type: "subscribe" } } : {}) };
     }
   }

@@ -1479,3 +1479,8 @@ button.pill{min-height:38px}
 .secure-pass-card{margin-top:10px;padding:12px}
 .secure-pass-card .fld{margin-top:8px}
 .secure-pass-card .keyfield{min-height:40px}
+
+/* v153: chat text clears the floating composer + tab bar fully
+   (Ajju screenshot: message lines hid behind the composer). */
+#s-chat .msgs{padding-bottom:calc(178px + var(--sab));scroll-padding-bottom:calc(178px + var(--sab))}
+body.kb-open #s-chat .msgs{padding-bottom:calc(96px + var(--sab));scroll-padding-bottom:calc(96px + var(--sab))}

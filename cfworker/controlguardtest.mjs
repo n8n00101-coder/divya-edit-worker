@@ -78,5 +78,9 @@ ck("muse light default", HTML.includes('data-theme="light"') && JS.includes("mus
 ck("no standing secure card in settings", !HTML.includes('id="passCard"') && JS.includes("data-secure-pass") && JS.includes("needsSecureCard"));
 ck("one browser open action", !JS.includes('data-a="open"') && JS.includes('data-a="live"'));
 ck("floating chrome safe padding", CSS.includes("v152 Muse process as-is") && CSS.includes(".screen .pad{padding-top:calc(58px + var(--sat))"));
+ck("chat clears composer+tabbar", CSS.includes("#s-chat .msgs{padding-bottom:calc(178px"));
+ck("paused setup has no hero banner", !JS.includes('if (pausedStep) setLive("setup", boxTitle)'));
+ck("edit replaces bubble in place", JS.includes("bEl.dataset.text = text") && JS.includes("edited: true"));
+ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card tap cheyu") && WORKER.includes("shownModels") && WORKER.includes("nextModel"));
 console.log(`controlguardtest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

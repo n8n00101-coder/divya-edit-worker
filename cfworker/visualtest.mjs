@@ -29,6 +29,7 @@ const BRAIN = async msgs => {
   const sys = (msgs.find(m => m.role === "system") || {}).content || "";
   const usr = (msgs.filter(m => m.role === "user").pop() || {}).content || "";
   if (/small child/.test(sys)) {
+    if (/styels/i.test(usr)) return "TITLE: Mokka Perugudala\nSTYLE: flow\nFLOW: Vithanam -> Molaka -> Puvvu -> Phalam\n1. Seed: vithanam nela meda padukunna\n2. Sprout: molaka paiki vachadu\n3. Flower: puvvu vaccadu\n4. Fruit: phalam padadu, naku tina\n5. Plant: mokka perigincham\nDETAIL: Water: verlu neellu taggarulu tisukunnaaru";
     if (/parts/i.test(usr)) return "TITLE: Plant Parts\nSTYLE: parts\n1. Leaf: aaku aaharam thayaru chesthundhi\n2. Stem: kandam mokka ni nilabeduthundhi\n3. Root: verlu neeru theesukuntayi\n4. Flower: puvvu vithanam isthundhi\n5. Seed: vithanam kotha mokka avthundhi\nDETAIL: Sunlight: aaku ki velugu chaala avasaram\nDETAIL: Water: verlu neeru paiki pampisthayi";
     if (/compare|difference/i.test(usr)) return "TITLE: Cat vs Dog\nSTYLE: compare\n1. Cat: small pet, meow sound chesthundi\n2. Cat: okkate aadukuntundhi\n3. Cat: clean ga untundhi\n4. Dog: loyal pet, bark chesthundi\n5. Dog: manushulatho aadukuntundhi\n6. Dog: guard ga untundhi\nDETAIL: Cat: raathri baaga chusthundhi\nDETAIL: Dog: smell power ekkuva untundhi";
     return "TITLE: Photosynthesis\nSTYLE: flow\nFLOW: Sunlight -> Leaf -> Food -> Oxygen\n1. Sunlight: aaku surya velugu theesukuntundhi\n2. Water: verlu neeru theesukuntayi\n3. Air: aaku gaali theesukuntundhi\n4. Food: aaku aaharam thayaru chesthundhi\n5. Oxygen: mokka gaali vaduluthundhi\n6. Plant: mokka pedhadhi ga peruguthundhi\nDETAIL: Leaf: aaku lo chinna kitchen laaga pani jaruguthundhi\nDETAIL: Root: verlu neeru aaku varaku pampisthayi";
@@ -81,10 +82,33 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("cards child-simple (<=11 words)", d.visual && d.visual.cards.every(c => c.line.split(" ").length <= 11));
   T("extended explanation cards", d.visual && d.visual.cards.length >= 5, JSON.stringify(d.visual && d.visual.cards));
   T("supporting details present", d.visual && (d.visual.details || []).length >= 2 && d.visual.details.every(c => c.line.split(" ").length <= 12), JSON.stringify(d.visual && d.visual.details));
-  T("reply text numbered twin", /1\./.test(d.reply || "") && /2\./.test(d.reply || "") && /Inka telusuko/.test(d.reply || ""));
+  T("reply is card line, not text twin", /Lecture ready/.test(d.reply || "") && !/1\./.test(d.reply || ""), (d.reply||"").slice(0,120));
   T("board payload v3", d.visual && d.visual.v === 3 && d.visual.board === true);
   T("board vis kinds drawn objects", d.visual && d.visual.cards.every(c => typeof c.vis === "string" && c.vis.length > 2) && d.visual.cards.some(c => c.vis === "sun") && d.visual.cards.some(c => c.vis === "air"), JSON.stringify(d.visual && d.visual.cards));
   T("no generic shape fallbacks", d.visual && d.visual.cards.concat(d.visual.details || []).every(c => !["circle", "box", "triangle"].includes(c.vis)), JSON.stringify(d.visual && d.visual.cards.concat(d.visual.details || [])));
+}
+{ // 1b) v153 screenshot: misspelled style ask -> lecture card, corrected spelling
+  const w = makeWorld();
+  await appChat(w, "photosynthesis explain cheyu simple ga");
+  const d = await appChat(w, "Verey visual styels lo chupinchu ani chepa");
+  T("styels ask returns visual card", !!(d.visual && d.visual.cards && d.visual.cards.length >= 3), JSON.stringify(d).slice(0, 200));
+  const all = (d.visual ? d.visual.cards.concat(d.visual.details || []).map(c => c.head + " " + c.line).join(" ") : "");
+  T("spelling corrected", !/vaccadu|vachadu|padadu|perigincham|\bmeda\b|naku tina|taggarulu|tisukunnaaru/.test(all) && /vachindi|padindi|peruguthundi|meeda/.test(all), all.slice(0, 240));
+}
+{ // 1c) v153 style brain: same topic, 3 style asks -> 3 different styles
+  const w = makeWorld();
+  const d1 = await appChat(w, "photosynthesis explain cheyu simple ga");
+  const d2 = await appChat(w, "Verey visual styels lo chupinchu ani chepa");
+  const d3 = await appChat(w, "Inka verey style lo chupinchu");
+  const models = [d1, d2, d3].map(d => d.visual && d.visual.model);
+  T("3 style asks -> 3 different styles", models.every(Boolean) && new Set(models).size === 3, JSON.stringify(models));
+}
+{ // 1d) v153: topic ask -> fitting style; styles ask -> existing styles list
+  const w = makeWorld();
+  const d = await appChat(w, "mokka ela peruguthundhi explain cheyu");
+  T("topic ask fitting style", !!(d.visual && ["gardengrowth", "flow", "cycle"].includes(d.visual.model)), JSON.stringify(d.visual || {}).slice(0, 160));
+  const d2 = await appChat(w, "Visual styles em unnay? List cheppu");
+  T("styles ask lists existing styles", /comic strip/.test(d2.reply || "") && /mind map/.test(d2.reply || "") && !d2.visual, (d2.reply || "").slice(0, 200));
 }
 { // 2) compare style
   const w = makeWorld();
