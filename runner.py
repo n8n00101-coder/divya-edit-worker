@@ -334,11 +334,30 @@ async def lecture_job(j):
         narration = (f"{head}. {line}" if head and line else (head or line))[:500]
         frame = os.path.join(wd, f"f{i}.png"); audio = os.path.join(wd, f"a{i}.mp3"); seg = os.path.join(wd, f"s{i}.mp4")
         _lec_frame(frame, title, step, i, len(steps), narration, ratio=str(lec.get("ratio") or "16:9"), cap_style=str(lec.get("captionStyle") or "karaoke"), cap_pos=str(lec.get("captionPos") or "bottom"))
-        voice = "hi-IN-SwaraNeural" if re.search(r"[\u0900-\u097F]", narration) else "te-IN-ShrutiNeural" if re.search(r"[\u0C00-\u0C7F]", narration) else "hi-IN-SwaraNeural" if lang == "Hindi" else "en-US-AvaMultilingualNeural"
-        try:
-            await _doc.tts(narration, voice, "calm", audio)
-        except Exception as e:
+        # v169 (Ajju 2026-12-05): lecture voice-over runs on the
+        # Divi tool voice (locked julie-ai-voice-engine CLI, same
+        # as voice_job.py) in Telugu, English and Hindi; Tamil and
+        # any Divi failure fall back honestly to the phone-style
+        # TTS voice in the narration's own language, counted in
+        # the delivery note — never silent.
+        dlang = "te" if re.search(r"[\u0C00-\u0C7F]", narration) else "hi" if re.search(r"[\u0900-\u097F]", narration) else "ta" if re.search(r"[\u0B80-\u0BFF]", narration) else "hi" if lang == "Hindi" else "ta" if lang == "Tamil" else "te" if lang == "Telugu" else "en"
+        voice = {"hi": "hi-IN-SwaraNeural", "te": "te-IN-ShrutiNeural", "ta": "ta-IN-PallaviNeural"}.get(dlang, "en-US-AvaMultilingualNeural")
+        divi_ok = False
+        if dlang in ("en", "te", "hi"):
+            engine_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "engine")
+            try:
+                proc = subprocess.run([sys.executable, "engine.py", "--text", narration, "--lang", dlang, "--out", audio], cwd=engine_dir, capture_output=True, text=True, timeout=900)
+                divi_ok = proc.returncode == 0 and os.path.exists(audio) and os.path.getsize(audio) > 1000
+                if not divi_ok:
+                    print("lecture divi failed step", i, proc.returncode)
+            except Exception as e:
+                print("lecture divi error step", i, type(e).__name__)
+        if not divi_ok:
             voice_failed += 1
+        try:
+            if not divi_ok:
+                await _doc.tts(narration, voice, "calm", audio)
+        except Exception as e:
             print("lecture tts failed step", i, type(e).__name__)
             dur = min(12.0, max(3.5, len(narration.split()) / 2.4))
             subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", f"{dur:.2f}", "-c:a", "libmp3lame", audio], check=True)
