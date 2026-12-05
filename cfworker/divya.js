@@ -354,6 +354,9 @@ function isStopIntent(text) {
   // after a start claim — it was missing, so Ajju's "Cheyaku" on
   // 2026-11-16 22:16 fell through to the brain and nothing cancelled.
   if (!/\b(stop|aapu|aapey|aapandi|cancel|bandh|vaddu|cheyaku|cheyyaku|cheyakandi)\b/.test(t)) return false;
+  // A named reminder stop ("water reminder aapu") is a reminder op,
+  // never a job stop — the recurring-reminder route owns it.
+  if (/\breminders?\b/.test(t)) return false;
   // "music aapu" names a production element — that is an AMENDMENT to
   // the running video, not a stop (unless the whole video is named:
   // "video aapu" / "anni aapu" stay stops).
@@ -366,7 +369,7 @@ function isStopIntent(text) {
 // job it falls through to the normal flow.
 function isBareStop(text) {
   const t = String(text || "").trim().toLowerCase();
-  return t.split(/\s+/).length <= 6 && /\b(stop|aapu|aapey|aapandi|cancel|bandh|cheyaku|cheyyaku)\b/.test(t) && !STOP_PROD_RX.test(t);
+  return t.split(/\s+/).length <= 6 && /\b(stop|aapu|aapey|aapandi|cancel|bandh|cheyaku|cheyyaku)\b/.test(t) && !STOP_PROD_RX.test(t) && !/\breminders?\b/.test(t);
 }
 async function cancelActiveJob(env, user) {
   let job = await runningJob(env, user);
@@ -1062,7 +1065,7 @@ async function handle(env, m) {
     // carry tap-links instead of false "Opening..." claims — the free-form brain must
     // never answer these (it invented "Youtube opened." with no action behind it).
     const ai = ruleIntent(text);
-    if (ai && ["open", "play", "call", "whatsapp", "reminder", "time", "weather"].includes(ai.intent) && !/\b(video\s*\d|watch\s+video|upload\s+video|video\s+upload)\b/i.test(text)) {
+    if (ai && ["open", "play", "call", "whatsapp", "reminder", "rreminder", "time", "weather"].includes(ai.intent) && !/\b(video\s*\d|watch\s+video|upload\s+video|video\s+upload)\b/i.test(text)) {
       const r = await appAssist(env, { n: user }, { text, tz: "Asia/Kolkata", via: "wa" }, "te");
       return say(env, user, r.reply || "");
     }
@@ -2252,7 +2255,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // appAssist path — never let the free-form brain answer them, or it invents
   // "opened/sent" claims with no action behind them (bubble "Youtube opened." bug).
   const ai = ruleIntent(text);
-  if (ai && ["open", "play", "call", "whatsapp", "reminder", "phone"].includes(ai.intent) && !/\b(video\s*\d|watch\s+video|upload\s+video|video\s+upload)\b/i.test(text)) {
+  if (ai && ["open", "play", "call", "whatsapp", "reminder", "rreminder", "phone"].includes(ai.intent) && !/\b(video\s*\d|watch\s+video|upload\s+video|video\s+upload)\b/i.test(text)) {
     const r = await appAssist(env, u, { text, tz: "Asia/Kolkata", surface: "wa" }, lang);
     h.push({ role: "assistant", content: r.reply }); await remember(env, u.n, h);
     return { reply: r.reply, action: r.action, intent: r.intent, video_started: false, premium_required: !!r.premium_required, brain: u.via || "shared" };
@@ -7676,10 +7679,203 @@ function waOpenSendIntent(text) {
   if (mM) message = mM[1].trim();
   return { intent: "whatsapp", number, message };
 }
+// ---- recurring reminder presets (2026-12-05): water / lunch / bills ----
+// Character-led presets set by chat ("water reminder pettu", "lunch ki
+// daily 1 ki remind cheyu", "bills ki month 5th remind cheyu" + English
+// equivalents), stored per user at rrem:<n>, fired by the existing */15
+// Worker cron sweep (rremSweep rides scheduled(); no new cron, no
+// per-minute scan). Each preset carries nextAt + lastSlot: the sweep
+// claims a slot by writing the advanced nextAt BEFORE delivering, so a
+// slot fires exactly once even across overlapping sweeps/restarts.
+// Delivery = a Julie mascot line in the user's stored language, pushed
+// to chat history and, for phone-number users, sent on WhatsApp too.
+const RREM_WAKE_START = 7 * 60, RREM_WAKE_END = 22 * 60; // 07:00-22:00 local
+const RREM_GRACE = { water: 30 * 60000, lunch: 3 * 3600000, bills: 48 * 3600000 };
+function rremTzParts(ms, tz) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+  return { y: +p.year, mo: +p.month, d: +p.day, h: +p.hour % 24, mi: +p.minute, s: +p.second };
+}
+function rremTzMs(y, mo, d, h, mi, tz) {
+  let guess = Date.UTC(y, mo - 1, d, h, mi, 0);
+  for (let i = 0; i < 2; i++) {
+    const p = rremTzParts(guess, tz);
+    guess += Date.UTC(y, mo - 1, d, h, mi, 0) - Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi, p.s);
+  }
+  return guess;
+}
+function rremAddDays(y, mo, d, n) { const t = new Date(Date.UTC(y, mo - 1, d + n)); return { y: t.getUTCFullYear(), mo: t.getUTCMonth() + 1, d: t.getUTCDate() }; }
+function rremNextWater(nowMs, everyMin, startMin, endMin, tz) {
+  const step = Math.max(15, Math.min(480, (everyMin | 0) || 60));
+  const p = rremTzParts(nowMs, tz);
+  const nowMin = p.h * 60 + p.mi;
+  for (let dayOff = 0; dayOff < 2; dayOff++) {
+    const date = rremAddDays(p.y, p.mo, p.d, dayOff);
+    for (let slot = startMin; slot < endMin; slot += step) {
+      if (dayOff === 0 && slot <= nowMin) continue;
+      const ms = rremTzMs(date.y, date.mo, date.d, Math.floor(slot / 60), slot % 60, tz);
+      if (ms > nowMs) return ms;
+    }
+  }
+  const date = rremAddDays(p.y, p.mo, p.d, 1);
+  return rremTzMs(date.y, date.mo, date.d, Math.floor(startMin / 60), startMin % 60, tz);
+}
+function rremNextDaily(nowMs, h, mi, tz) {
+  const p = rremTzParts(nowMs, tz);
+  let ms = rremTzMs(p.y, p.mo, p.d, h, mi, tz);
+  if (ms <= nowMs) { const t = rremAddDays(p.y, p.mo, p.d, 1); ms = rremTzMs(t.y, t.mo, t.d, h, mi, tz); }
+  return ms;
+}
+function rremDaysInMonth(y, mo) { return new Date(Date.UTC(y, mo, 0)).getUTCDate(); }
+function rremNextMonthly(nowMs, day, h, mi, tz) {
+  const p = rremTzParts(nowMs, tz);
+  const mk = (y, mo) => rremTzMs(y, mo, Math.min(day, rremDaysInMonth(y, mo)), h, mi, tz);
+  let ms = mk(p.y, p.mo);
+  if (ms <= nowMs) { const nm = p.mo === 12 ? { y: p.y + 1, mo: 1 } : { y: p.y, mo: p.mo + 1 }; ms = mk(nm.y, nm.mo); }
+  return ms;
+}
+function rremNextFor(pr, nowMs, tz) {
+  if (pr.kind === "water") return rremNextWater(nowMs, pr.everyMin, pr.startMin ?? RREM_WAKE_START, pr.endMin ?? RREM_WAKE_END, tz);
+  if (pr.kind === "lunch") return rremNextDaily(nowMs, pr.h ?? 13, pr.mi ?? 0, tz);
+  return rremNextMonthly(nowMs, pr.day || 1, pr.h ?? 9, pr.mi ?? 0, tz);
+}
+function rremPresetOf(t) {
+  if (/\b(water|neellu|neelu|hydrat\w*)\b|నీళ్ళు|నీరు/.test(t)) return "water";
+  if (/\b(lunch|bhojanam|madhyahnam)\b|లంచ్|భోజనం/.test(t)) return "lunch";
+  if (/\b(bills?|billu)\b|బిల్లు/.test(t)) return "bills";
+  return "";
+}
+function rremClock(h, mi, ap, lunchAdjust) {
+  h = (+h) % 24; mi = +(mi || 0);
+  if (ap === "pm" && h < 12) h += 12;
+  if (ap === "am" && h === 12) h = 0;
+  if (!ap && lunchAdjust && h < 7) h += 12; // lunch "1 ki" = 1 PM
+  return { h, mi };
+}
+function rremIntent(text) {
+  const t = normTe(text); let m;
+  const preset = rremPresetOf(t);
+  const stopWord = /\b(aapu|aapeyyi|aapey|stop|off|vaddu|bandh|cancel)\b|ఆపు/.test(t);
+  if (stopWord && preset && /\b(reminders?|gurthu)\b/.test(t)) return { intent: "rreminder", op: "stop", preset };
+  if (stopWord && !preset && /\breminders?\b/.test(t)) return { intent: "rreminder", op: "stop", preset: "all" };
+  if (/\b(my reminders|reminders list|naa reminders|reminders chupinchu)\b/.test(t)) return { intent: "rreminder", op: "list" };
+  if (!preset) return null;
+  const recur = /\b(every|daily|prathi|roju|monthly|month|hourly|okasari)\b/.test(t);
+  const phrase = /\b(reminders?|remind|gurthu)\b/.test(t) && /\b(pettu|petu|set|cheyu|kavali|start)\b/.test(t);
+  if (!recur && !phrase) return null; // one-shot shapes ("remind me in 10 minutes...", "remind me at 5pm...") stay one-shot
+  const out = { intent: "rreminder", op: "set", preset };
+  if (preset === "water") {
+    let everyMin = 60;
+    if ((m = t.match(/\b(?:every|prathi)\s+(\d+)\s*(min\w*|nimish\w*|hours?|ganta\w*|hrs?)/))) everyMin = +m[1] * (/^(h|g)/.test(m[2]) ? 60 : 1);
+    else if ((m = t.match(/(\d+)\s*(?:min\w*|nimish\w*)\s*ki\s*okasari/))) everyMin = +m[1];
+    else if ((m = t.match(/\b(\d+)\s*(?:min\w*|nimish\w*)\s*ki\b/))) everyMin = +m[1];
+    out.everyMin = Math.max(15, Math.min(480, everyMin));
+    out.startMin = RREM_WAKE_START; out.endMin = RREM_WAKE_END;
+    if ((m = t.match(/\bfrom\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s+to\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/)) || (m = t.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*nunchi\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*varaku/))) {
+      const a = rremClock(m[1], m[2], m[3], false); let b = rremClock(m[4], m[5], m[6], false);
+      if (!m[6] && b.h <= a.h) b = { h: b.h + 12, mi: b.mi };
+      const sMin = a.h * 60 + a.mi, eMin = b.h * 60 + b.mi;
+      if (sMin < eMin) { out.startMin = sMin; out.endMin = eMin; }
+    }
+  } else if (preset === "lunch") {
+    let c = { h: 13, mi: 0 };
+    if ((m = t.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/))) c = rremClock(m[1], m[2], m[3], false);
+    else if ((m = t.match(/\b(\d{1,2})(?::(\d{2}))?\s*ki\b/))) c = rremClock(m[1], m[2], "", true);
+    else if ((m = t.match(/\bat\s+(\d{1,2})(?::(\d{2}))?\b/))) c = rremClock(m[1], m[2], "", true);
+    out.h = c.h; out.mi = c.mi;
+  } else {
+    let day = 1;
+    if ((m = t.match(/\bmonth\s*(\d{1,2})(?:st|nd|rd|th)?\b/))) day = +m[1];
+    else if ((m = t.match(/\b(\d{1,2})(?:st|nd|rd|th)\b/))) day = +m[1];
+    else if ((m = t.match(/\bdate\s*(\d{1,2})\b/))) day = +m[1];
+    else if ((m = t.match(/\b(\d{1,2})\s*(?:ki|na|roju)\b/))) day = +m[1];
+    out.day = Math.max(1, Math.min(31, day));
+    let c = { h: 9, mi: 0 };
+    if ((m = t.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/))) c = rremClock(m[1], m[2], m[3], false);
+    else if ((m = t.match(/\b(\d{1,2})(?::(\d{2}))?\s*ki\b/)) && +m[1] !== out.day) c = rremClock(m[1], m[2], "", false);
+    out.h = c.h; out.mi = c.mi;
+  }
+  return out;
+}
+async function rremLoad(env, n) { try { const r = JSON.parse((await env.KV.get(`rrem:${n}`)) || "null"); return r && typeof r === "object" ? r : { presets: {} }; } catch { return { presets: {} }; } }
+async function rremSave(env, n, rec) {
+  if (!Object.keys(rec.presets || {}).length) { await env.KV.delete(`rrem:${n}`); return; }
+  await env.KV.put(`rrem:${n}`, JSON.stringify(rec));
+  try { if ((await env.KV.get("rrem:any")) !== "1") await env.KV.put("rrem:any", "1"); } catch {}
+}
+function rremText(kind, lang) {
+  const L = {
+    water: { en: "🐧 Julie reminder: drink a glass of water now — your body will thank you.", te: "🐧 Julie gurthu chesthondi: ippudu oka glass neellu taagu — body ki chala manchidi.", "hi-Latn": "🐧 Julie yaad dila rahi hai: abhi ek glass paani pi lo.", "ta-Latn": "🐧 Julie nyabagam paduthura: ippo oru glass thanni kudi.", hi: "🐧 जूली याद दिला रही है: अभी एक गिलास पानी पी लो।", ta: "🐧 ஜூலி நினைவூட்டுகிறாள்: இப்போது ஒரு கிளாஸ் தண்ணீர் குடி." },
+    lunch: { en: "🐧 Julie reminder: it's lunch time — eat well and take a small break.", te: "🐧 Julie gurthu chesthondi: lunch time ayyindi — baga tini, konchem rest teesuko.", "hi-Latn": "🐧 Julie yaad dila rahi hai: lunch ka time ho gaya — achhe se kha lo.", "ta-Latn": "🐧 Julie nyabagam paduthura: lunch neram aayiduchu — nalla saapidu.", hi: "🐧 जूली याद दिला रही है: लंच का समय हो गया — अच्छे से खा लो।", ta: "🐧 ஜூலி நினைவூட்டுகிறாள்: மதிய உணவு நேரம் — நன்றாக சாப்பிடு." },
+    bills: { en: "🐧 Julie reminder: bills day — check and pay today's bills before late fees.", te: "🐧 Julie gurthu chesthondi: ee roju bills day — late fee padakunda bills check chesi pay cheyu.", "hi-Latn": "🐧 Julie yaad dila rahi hai: aaj bills ka din hai — late fee se pehle bills check karke pay kar do.", "ta-Latn": "🐧 Julie nyabagam paduthura: indha naal bills naal — late fee varama bills check panni pay pannu.", hi: "🐧 जूली याद दिला रही है: आज बिल का दिन है — लेट फीस से पहले बिल देखकर भुगतान कर दो।", ta: "🐧 ஜூலி நினைவூட்டுகிறாள்: இன்று பில் நாள் — தாமத கட்டணம் வராமல் பில்களைச் சரிபார்த்து செலுத்து." },
+  };
+  const row = L[kind] || L.water;
+  return row[lang] || (lang === "en" ? row.en : row.te);
+}
+function rremFmtMin(min) { const h24 = Math.floor(min / 60), mi = min % 60, ap = h24 >= 12 ? "PM" : "AM", h = h24 % 12 || 12; return `${h}:${String(mi).padStart(2, "0")} ${ap}`; }
+function rremWhen(ms, tz) { return new Date(ms).toLocaleString("en-IN", { timeZone: tz, day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); }
+function rremSetText(kind, pr, lang, tz) {
+  const en = lang === "en", when = rremWhen(pr.nextAt, tz);
+  if (kind === "water") return en ? `Water reminder is on — every ${pr.everyMin} minutes between ${rremFmtMin(pr.startMin)} and ${rremFmtMin(pr.endMin)}. Next one at ${when}. Say "stop water reminder" to turn it off.` : `Water reminder pettanu — prathi ${pr.everyMin} nimishalaki, ${rremFmtMin(pr.startMin)} nunchi ${rremFmtMin(pr.endMin)} varaku. Next dhi ${when} ki vasthundi. Aapali ante "water reminder aapu" ani cheppu.`;
+  if (kind === "lunch") return en ? `Lunch reminder is on — daily at ${rremFmtMin(pr.h * 60 + pr.mi)}. Next one ${when}. Say "stop lunch reminder" to turn it off.` : `Lunch reminder pettanu — daily ${rremFmtMin(pr.h * 60 + pr.mi)} ki. Next dhi ${when} ki vasthundi. Aapali ante "lunch reminder aapu" ani cheppu.`;
+  return en ? `Bills reminder is on — every month on day ${pr.day} at ${rremFmtMin(pr.h * 60 + pr.mi)}. Next one ${when}. Say "stop bills reminder" to turn it off.` : `Bills reminder pettanu — prathi month ${pr.day} date ${rremFmtMin(pr.h * 60 + pr.mi)} ki. Next dhi ${when} ki vasthundi. Aapali ante "bills reminder aapu" ani cheppu.`;
+}
+function rremDescribe(kind, pr, lang, tz) {
+  const en = lang === "en";
+  if (kind === "water") return en ? `Water: every ${pr.everyMin} min, ${rremFmtMin(pr.startMin)}-${rremFmtMin(pr.endMin)} (next ${rremWhen(pr.nextAt, tz)})` : `Water: prathi ${pr.everyMin} nimishalaki, ${rremFmtMin(pr.startMin)}-${rremFmtMin(pr.endMin)} (next ${rremWhen(pr.nextAt, tz)})`;
+  if (kind === "lunch") return en ? `Lunch: daily ${rremFmtMin(pr.h * 60 + pr.mi)} (next ${rremWhen(pr.nextAt, tz)})` : `Lunch: daily ${rremFmtMin(pr.h * 60 + pr.mi)} (next ${rremWhen(pr.nextAt, tz)})`;
+  return en ? `Bills: monthly day ${pr.day}, ${rremFmtMin(pr.h * 60 + pr.mi)} (next ${rremWhen(pr.nextAt, tz)})` : `Bills: month ${pr.day} date, ${rremFmtMin(pr.h * 60 + pr.mi)} (next ${rremWhen(pr.nextAt, tz)})`;
+}
+async function rremSweep(env, nowMs) {
+  const now = nowMs || Date.now();
+  try {
+    if ((await env.KV.get("rrem:any")) === "0") return { scanned: 0, fired: 0 }; // quota: idle sweeps cost one read, no list scan
+    const list = await env.KV.list({ prefix: "rrem:" });
+    let anyActive = false, fired = 0;
+    for (const k of (list.keys || [])) {
+      if (k.name === "rrem:any") continue;
+      const n = k.name.slice(5);
+      try {
+        const rec = await rremLoad(env, n);
+        const presets = rec.presets || {};
+        const kinds = Object.keys(presets);
+        if (!kinds.length) continue;
+        anyActive = true;
+        const tz = rec.tz || "Asia/Kolkata";
+        const deliveries = [];
+        let changed = false;
+        for (const kind of kinds) {
+          const pr = presets[kind];
+          if (!pr) continue;
+          if (!pr.nextAt) { pr.nextAt = rremNextFor(pr, now, tz); changed = true; continue; }
+          if (pr.nextAt > now) continue;
+          const slot = pr.nextAt, late = now - slot;
+          pr.nextAt = rremNextFor(pr, now, tz);
+          changed = true;
+          if (pr.lastSlot === slot) continue; // this slot already fired
+          pr.lastSlot = slot;
+          if (late > (RREM_GRACE[kind] || 3600000)) continue; // stale slot: advance silently, no catch-up spam
+          deliveries.push(kind);
+        }
+        if (changed) await rremSave(env, n, rec); // claim first: advanced nextAt + lastSlot land before any send
+        for (const kind of deliveries) {
+          const text = rremText(kind, rec.lang || "te");
+          try { const h = await history(env, n); h.push({ role: "assistant", content: text }); await remember(env, n, h); } catch {}
+          if (/^\d{7,15}$/.test(String(n))) { try { await waSendText(env, String(n), text); } catch {} }
+          fired++;
+        }
+      } catch {}
+    }
+    if (!anyActive) { try { if ((await env.KV.get("rrem:any")) !== "0") await env.KV.put("rrem:any", "0"); } catch {} }
+    return { scanned: (list.keys || []).length, fired };
+  } catch { return { scanned: 0, fired: 0 }; }
+}
+
 function ruleIntent(text) {
   const t = text.trim().replace(/[.!?।]+$/, ""); let m;
   const waSend = waOpenSendIntent(t);
   if (waSend) return waSend;
+  const rr = rremIntent(t);
+  if (rr) return rr;
   if ((m = t.match(/^(?:please\s+)?(?:call|phone|dial|కాల్ చేయి|కాల్)\s+(.+)$/i)) || (m = t.match(/^(.+?)\s+(?:ki|ku|కి|కు)\s+(?:call|phone|కాల్)\s*(?:cheyyi|chey|chei|cheyu|చేయి|చెయ్యి)?$/i))) return { intent: "call", name: m[1].trim() };
   if ((m = t.match(/^(?:whats\s?app|wa|వాట్సాప్)\s+(?:to\s+)?(\+?[\d\s-]{7,}|\S+)\s+(?:that\s+|saying\s+)?(.+)$/i))) return { intent: "whatsapp", name: m[1].trim(), message: m[2].trim() };
   if ((m = t.match(/^(?:send\s+)?(?:a\s+)?(?:whats\s?app|message|msg|text)\s+(?:to\s+)(\S+)\s+(?:that\s+|saying\s+)?(.+)$/i))) return { intent: "whatsapp", name: m[1].trim(), message: m[2].trim() };
@@ -7935,6 +8131,35 @@ async function appAssist(env, u, body, lang) {
       const txt = String(it.target || "").slice(0, 200);
       if (wa) return done(en ? "Phone control works from the Julie app on your phone, not from WhatsApp." : "Phone control Julie app lone pani chesthundi, WhatsApp nunchi kadhu.", { type: "phone", op, text: txt });
       return done(en ? "Doing it on your phone…" : "Phone lo chesthunna…", { type: "phone", op, text: txt });
+    }
+    case "rreminder": {
+      const rec = await rremLoad(env, u.n);
+      rec.presets = rec.presets || {};
+      if (it.op === "list") {
+        const kinds = Object.keys(rec.presets);
+        if (!kinds.length) return done(en ? "No recurring reminders are on. Say 'water reminder' or 'lunch reminder daily at 1' to set one." : "Recurring reminders emi on lo levu. 'water reminder pettu' leda 'lunch ki daily 1 ki remind cheyu' ani cheppu, pettistha.", { type: "rreminder", op: "list" });
+        const lines = kinds.map(k2 => rremDescribe(k2, rec.presets[k2], lang, tz)).join("\n");
+        return done((en ? "Your recurring reminders:\n" : "Nee recurring reminders:\n") + lines, { type: "rreminder", op: "list" });
+      }
+      if (it.op === "stop") {
+        const had = it.preset === "all" ? Object.keys(rec.presets) : (rec.presets[it.preset] ? [it.preset] : []);
+        if (!had.length) return done(en ? "That reminder is already off." : "Aa reminder already off lone undhi.", { type: "rreminder", op: "stop", preset: it.preset, stopped: false });
+        for (const k2 of had) delete rec.presets[k2];
+        rec.tz = tz; rec.lang = lang;
+        await rremSave(env, u.n, rec);
+        const names = had.map(k2 => k2[0].toUpperCase() + k2.slice(1)).join(", ");
+        return done(en ? `${names} reminder is off.` : `${names} reminder aapesanu.`, { type: "rreminder", op: "stop", preset: it.preset, stopped: true });
+      }
+      const kind = it.preset;
+      const pr = kind === "water" ? { kind, everyMin: it.everyMin || 60, startMin: it.startMin ?? RREM_WAKE_START, endMin: it.endMin ?? RREM_WAKE_END }
+        : kind === "lunch" ? { kind, h: it.h ?? 13, mi: it.mi ?? 0 }
+        : { kind, day: it.day || 1, h: it.h ?? 9, mi: it.mi ?? 0 };
+      pr.nextAt = rremNextFor(pr, Date.now(), tz);
+      pr.lastSlot = 0;
+      rec.presets[kind] = pr;
+      rec.tz = tz; rec.lang = lang;
+      await rremSave(env, u.n, rec);
+      return done(rremSetText(kind, pr, lang, tz), { type: "rreminder", op: "set", preset: kind, nextAt: pr.nextAt });
     }
     case "reminder": {
       const at = it.minutes ? Date.now() + Math.min(+it.minutes, 10080) * 60000 : atToMs(it.at, tz);
@@ -12239,6 +12464,10 @@ export default {
     // Julie messages the admin on WhatsApp and changes nothing
     // without admin permission.
     ctx.waitUntil(selfImproveSweep(env).catch(() => {}));
+    // Recurring reminder presets (water/lunch/bills): fire due slots
+    // on this same */15 cron — rremSweep is marker-gated, so an idle
+    // sweep costs one read and never lists.
+    ctx.waitUntil(rremSweep(env, ev && ev.scheduledTime ? ev.scheduledTime : Date.now()).catch(() => {}));
   },
   async fetch(req, env, ctx) {
     env = wrapEnv(env);
