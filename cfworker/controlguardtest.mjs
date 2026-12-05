@@ -1,0 +1,79 @@
+// Control guard: dead buttons/options must fail the suite.
+// Static wiring + runtime-handler presence checks for the app shell,
+// dynamic templates, API routes, SW version sync, and safe deploys.
+import { readFileSync } from "fs";
+const HTML = readFileSync(new URL("../app/index.html", import.meta.url), "utf8");
+const JS = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
+const CSS = readFileSync(new URL("../app/app.css", import.meta.url), "utf8");
+const SW = readFileSync(new URL("../app/sw.js", import.meta.url), "utf8");
+const WORKER = readFileSync(new URL("./divya.js", import.meta.url), "utf8");
+const DEPLOY_SH = readFileSync(new URL("./deploy.sh", import.meta.url), "utf8");
+const DEPLOY_PY = readFileSync(new URL("../../custom-connectors/custom.cloudflare/bin/deploy_worker.py", import.meta.url), "utf8");
+let pass = 0, fail = 0;
+const ck = (name, cond, extra = "") => { if (cond) pass++; else { fail++; console.log("FAIL", name, extra); } };
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const idRef = id => new RegExp(`\\$\\("#${escRe(id)}"\\)|getElementById\\("${escRe(id)}"\\)|querySelector\\("#${escRe(id)}"\\)`).test(JS);
+
+// HTML buttons: id handler, delegated data handler, eye toggle,
+// segmented data-v handler, or submit inside a wired form.
+const forms = [...HTML.matchAll(/<form\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g)].map(m => ({ id: m[1], start: m.index, end: m.index + m[0].length }));
+const deadHtml = [];
+for (const m of HTML.matchAll(/<button\b([^>]*)>/g)) {
+  const attrs = m[1], idx = m.index;
+  const id = (attrs.match(/\bid="([^"]+)"/) || [])[1] || "";
+  const type = (attrs.match(/\btype="([^"]+)"/) || [])[1] || "submit";
+  const cls = (attrs.match(/\bclass="([^"]+)"/) || [])[1] || "";
+  const form = forms.find(f => idx > f.start && idx < f.end);
+  const wired = (id && idRef(id)) ||
+    (/\bdata-retry\b/.test(attrs) && JS.includes("[data-retry]")) ||
+    (/\bdata-back\b/.test(attrs) && JS.includes("[data-back]")) ||
+    (/\beye\b/.test(cls) && JS.includes('$$(".eye")')) ||
+    (/\bdata-v=/.test(attrs) && JS.includes("dataset.v") && JS.includes("#authTabs button") && JS.includes("#setLang button") && JS.includes("#setTheme button")) ||
+    (form && type === "submit" && JS.includes(`$("#${form.id}").onsubmit`));
+  if (!wired) deadHtml.push(id || attrs.trim().slice(0, 80));
+}
+ck("html buttons all wired", deadHtml.length === 0, deadHtml.join(", "));
+
+// Dynamic button templates: every rendered button needs a handler path.
+const deadDyn = [];
+for (const m of JS.matchAll(/<button\b([^>]*)>/g)) {
+  const attrs = m[1];
+  const id = (attrs.match(/\bid="([^"]+)"/) || [])[1] || "";
+  const cls = (attrs.match(/\bclass="([^"]+)"/) || [])[1] || "";
+  const datas = [...attrs.matchAll(/\bdata-([a-zA-Z0-9_${}-]+)/g)].map(x => x[1]);
+  let wired = false;
+  if (id && idRef(id)) wired = true;
+  if (cls.includes("chip") && JS.includes('querySelectorAll(".chip")')) wired = true;
+  if (attrs.includes("Cancel reply") && JS.includes('b.querySelector("button").onclick')) wired = true;
+  for (const c of ["mem-edit", "mem-forget", "mem-save", "mem-cancel"]) if (cls.includes(c) && JS.includes(`querySelector(".${c}")`)) wired = true;
+  if (cls.includes("plan-buy") && JS.includes("payBuy(b.dataset.plan)")) wired = true;
+  if (cls.includes("pay-pack") && JS.includes("payBuy(b.dataset.pack)")) wired = true;
+  for (const d of datas) {
+    if (d.includes("${scope}")) { if (JS.includes("tcWireKeys(box, \"tc\")") && JS.includes("tcWireKeys(v, \"lv\")")) wired = true; continue; }
+    const sel = `[data-${d}]`;
+    const camel = d.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+    if (JS.includes(sel) || JS.includes(`dataset.${camel}`) || JS.includes(`[data-${d}=`)) wired = true;
+  }
+  if (!wired) deadDyn.push(attrs.trim().slice(0, 100));
+}
+ck("dynamic buttons all wired", deadDyn.length === 0, deadDyn.join(" | "));
+ck("reply bar cancel wired", JS.includes('b.querySelector("button").onclick'));
+ck("lecture controls wired", JS.includes("back.addEventListener") && JS.includes("exit.addEventListener") && JS.includes("doubtBtn") && JS.includes("voiceBtn"));
+ck("paid plans have buy buttons", JS.includes('class="btn plan-buy"') && JS.includes("payBuy(b.dataset.plan)"));
+ck("connect failure retry wired", JS.includes("data-retry-connect") && JS.includes("loadConnect()"));
+ck("admin credit feedback wired", JS.includes("Tokens enter cheyu") && JS.includes("data-credit"));
+
+// API routes used by the app must exist in the Worker.
+const routes = [...new Set([...JS.matchAll(/api\("([^"?]+)/g)].map(m => m[1]))];
+const missingRoutes = routes.filter(r => !WORKER.includes(r));
+ck("app api routes exist in worker", missingRoutes.length === 0, missingRoutes.join(", "));
+
+// Version + deploy safety: APP_V must equal SW V; raw deploy.sh must
+// delegate to the binding-safe helper; helper must send STATE + AI.
+ck("app/sw version sync", (JS.match(/const APP_V = "([^"]+)"/)?.[1] || "") === (SW.match(/const V = "([^"]+)"/)?.[1] || "missing"));
+ck("sw update path present", JS.includes('updateViaCache: "none"') && JS.includes("controllerchange") && SW.includes("skipWaiting"));
+ck("deploy.sh uses safe helper", DEPLOY_SH.includes("deploy_worker.py") && DEPLOY_SH.includes("deploy-divya") && !DEPLOY_SH.includes('"keep_bindings"'));
+ck("deploy helper sends STATE+AI", DEPLOY_PY.includes('"name": "STATE"') && DEPLOY_PY.includes('"type": "durable_object_namespace"') && DEPLOY_PY.includes('"name": "AI"'));
+ck("muse light default", HTML.includes('data-theme="light"') && JS.includes("museLightV149") && CSS.includes("MUSE-EXACT PATTERN"));
+console.log(`controlguardtest: ${pass} pass, ${fail} fail`);
+process.exit(fail ? 1 : 0);

@@ -1,7 +1,7 @@
 #!/bin/sh
-# Deploy divya.js to Cloudflare keeping existing secrets/vars/KV bindings. Run with credentials provider cloudflare-divya.
-A=ba39b7fb8bae4e32999a8a77c8e04039
+# Deploy divya.js through the safe helper only.
+# The helper sends the STATE Durable Object + AI bindings on every
+# deploy; a raw script PUT with keep_bindings once dropped STATE.
+set -eu
 cd "$(dirname "$0")"
-curl -s -X PUT "https://api.cloudflare.com/client/v4/accounts/$A/workers/scripts/divya" \
-  -F 'metadata={"main_module":"divya.js","compatibility_date":"2024-11-01","keep_bindings":["secret_text","plain_text","kv_namespace"]};type=application/json' \
-  -F "divya.js=@divya.js;type=application/javascript+module" | python3 -c "import sys,json;r=json.load(sys.stdin);print('success',r['success'],r.get('errors'))"
+exec python3 "$HOME/workspace/custom-connectors/custom.cloudflare/bin/deploy_worker.py" deploy-divya --module "$PWD/divya.js"

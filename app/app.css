@@ -1384,3 +1384,15 @@ body.lecture-open{overflow:hidden}
 .tok-bucket{width:100%}
 .row .r{overflow-wrap:normal;white-space:nowrap;flex:none}
 .pad{padding-bottom:124px}
+
+/* v149 proactive audit: plan/admin/connect controls keep clear
+   spacing and 44px tap targets; names wrap instead of touching
+   prices or action pills. */
+.plan-card{gap:8px}
+.plan-card .pc-top{flex-wrap:wrap}
+.plan-card .pc-name{min-width:0;overflow-wrap:anywhere}
+.plan-card .pc-price{flex:none;white-space:nowrap}
+.plan-card .plan-buy{margin-top:12px;min-height:44px}
+#adminUsers .r{display:flex;gap:8px;align-items:center;justify-content:flex-end}
+#adminUsers input{min-height:44px}
+button.pill{min-height:44px}

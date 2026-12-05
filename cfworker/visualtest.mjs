@@ -114,12 +114,12 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
 }
 { // 6) payment keys: admin-only merchant keys (v142)
   const w = makeWorld();
-  const denied = await appApi(w, "pay/keys", { provider: "razorpay", id: "rzp_test_12345678", secret: "testsecret123456" });
+  const denied = await appApi(w, "pay/keys", { provider: "razorpay", id: "rzp_test_12345678", secret: "testsecret12345678901234" });
   T("normal user pay/keys admin_only", denied.ok !== true && denied.error === "admin_only", JSON.stringify(denied).slice(0, 120));
-  const r = await appApi(w, "pay/keys", { provider: "razorpay", id: "rzp_test_12345678", secret: "testsecret123456" }, "POST", "917993610173");
+  const r = await appApi(w, "pay/keys", { provider: "razorpay", id: "rzp_test_12345678", secret: "testsecret12345678901234" }, "POST", "917993610173");
   T("pay/keys ok (admin)", r.ok === true, JSON.stringify(r).slice(0, 120));
   const rec = await w.kv.get("paykeys:merchant:razorpay");
-  T("paykeys sealed merchant record exists", !!rec && !rec.includes("testsecret123456"));
+  T("paykeys sealed merchant record exists", !!rec && !rec.includes("testsecret12345678901234"));
   const plan = await appApi(w, "plan", null, "GET");
   T("plan pay configured via merchant keys", plan.pay && plan.pay.configured === true, JSON.stringify(plan.pay || {}));
   const bad = await appApi(w, "pay/keys", { provider: "razorpay", id: "x", secret: "y" }, "POST", "917993610173");
