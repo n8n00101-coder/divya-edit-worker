@@ -194,9 +194,9 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("v162 steps hidden until spoken", css.includes(".sk-step{opacity:0") && app.includes("s <= idx"));
   T("v166 plain drawing plus label under", app.includes("skDrawingRect") && app.includes("skLabelRect") && app.includes("label written under it") && !app.includes("skBoxPath") && !app.includes("skCloudPath") && !app.includes("skBurstPath"));
   T("v166 no line touches a word gate", app.includes("line-on-word-") && app.includes("label-touch") && app.includes("skLinkSegments"));
-  T("v166 sparse panned board areas", app.includes("mode === \"small\" ? 252") && app.includes("board._skBoardH") && app.includes("st.panY") && app.includes("pan the board view"));
-  T("v166 larger drawings thinner marker", app.includes("ds: DS") && app.includes('stroke-width="2.8"') && app.includes('lk.dash ? 1.1 : 1.3'));
-  T("v168 clear uniform scale bigger labels", app.includes("const SK_SX = 1.125, SK_SY = 1.125") && app.includes("fs: 17") && app.includes("ds: DS + 8") && app.includes("squeezed every letter tall"));
+  T("v178 dense rough page fills screen", app.includes("rough explainer = the whole screen") && app.includes("dense: true") && app.includes("sparse-board") && app.includes("board._skBoardH") && app.includes("st.panY") && app.includes("pan the board view"));
+  T("v166 larger drawings thinner marker", app.includes("ds: p.s.ds") && app.includes('stroke-width="2.8"') && app.includes('lk.dash ? 1.1 : 1.3'));
+  T("v168 clear uniform scale bigger labels", app.includes("const SK_SX = 1.125, SK_SY = 1.125") && app.includes("squeezed every letter tall") && app.includes("fs: p.s.fs"));
   T("v168 both ratios user wins rotation follows", app.includes("function skViewH") && app.includes('r === "16:9") return 202.5') && app.includes('r === "9:16") return 640') && app.includes("board._skRatio") && app.includes("window.innerWidth > window.innerHeight") && app.includes("phone rotates, the board window auto-adjusts"));
   T("v171 reference letterforms smooth marker strokes", app.includes("const SK_GLYPH") && app.includes("function skGlyphText") && app.includes("function skGlyphStroke") && app.includes("function skSmoothD") && app.includes("function skTitleText") && app.includes('"9": [5,') && app.includes("reference labels keep every word the same size") && !app.includes('rotate="${rt}"') && css.includes(".sk-letter-draw"));
   T("v171 meaning accuracy gate", app.includes("meaning-accuracy gate") && app.includes("meaning-${i}") && app.includes("boardVisKind(s) || step.vis"));
@@ -212,7 +212,7 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("v169 code-mix replies match user mix", SRC.includes('"te-mix"') && SRC.includes("same mixed style, matching the user's exact language mix"));
   T("v169 self-improve admin permission flow", SRC.includes("function selfImproveSweep") && SRC.includes("pending-admin") && SRC.includes("admin/selfprop/decide") && SRC.includes("917993610173") && SRC.includes("changes herself ONLY after admin permission") && app.includes("data-selfprop-approve"));
   T("v166 big plain title speech bubbles", app.includes("Math.min(32") && app.includes("speech bubble beside the drawing") && !app.includes('skDoodle("star", 180'));
-  T("v171 depth spacing modes", app.includes("function skDepthMode") && app.includes('mode === "deep" ? 30') && app.includes("elements must never touch") && app.includes("gap-${i}-${j}"));
+  T("v171 depth spacing modes", app.includes("function skDepthMode") && app.includes('mode === "deep" ? 36') && app.includes("elements must never touch") && app.includes("gap-${i}-${j}"));
   T("no graph grid paper pattern", !app.includes('stroke="#E7D8B8"') && !app.includes('fill="#FFF7E6"'));
   T("user-driven live ask wired", app.includes("b-askinput") && app.includes("b-askbtn") && app.includes("boardLiveAsk") && app.includes("boardLiveModel") && app.includes("liveChanged") && css.includes(".b-ask"));
   T("live user draws wired", app.includes("liveExtras") && app.includes("liveExtra: true") && app.includes("skExpandSteps"));
@@ -267,7 +267,7 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("stick identity marks", SK.skStickIdentity({ head: "Mother", line: "Mother wipes her eyes" }) === "mother" && SK.skStickIdentity({ head: "Girl", line: "Girl asks mother" }) === "girl" && SK.skStickIdentity({ head: "King", line: "King sits" }) === "king" && SK.skStickIdentity({ head: "Researcher", line: "Researcher studies" }) === "researcher");
   T("stick pose library", ["stand", "head-down", "chest-out", "shrug", "point", "wipe-eyes", "kneel", "walk", "arms-crossed", "hug", "look-at-viewer", "think"].every(p => SK.SK_POSE_LIBRARY[p]));
   T("lecture identity consistent", SK.skLectureIdentities([{ head: "Mother", line: "Mother smiles" }, { head: "She", line: "She adjusts" }])[1] === "mother");
-  T("board styles carry distinct guide looks", photoBoard.svg.includes("sk-stage") && photoBoard.svg.includes("#14141F") && photoBoard.svg.includes("#EFF6FF") && waterBoard.svg.includes("#2E86DE"));
+  T("v178 dense board plain black rough page", !photoBoard.svg.includes("sk-stage") && !/#EFF6FF|#2E86DE|#14141F/.test(photoBoard.svg + waterBoard.svg) && nodeSvg({ head: "Point", line: "A clear point to explain", styleCode: "W" }, 1).includes("#14141F"));
   T("board sketchnote stays black marker", !/#F2B60E|#CD3E40|#78C8FF|#26262F|#14141F/i.test(nodeSvg({ head: "Recap", line: "Remember the main points together", arc: "recap" }, 2)));
   const lookBgs = new Set(Object.values(SK.SK_STYLE_LOOK).map(l => l.bg + l.ink + l.accent));
   T("style looks all distinct palettes", lookBgs.size >= 20, String(lookBgs.size));

@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v177";
+const APP_V = "julie-v178";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -1156,6 +1156,23 @@ function skLabelLines(text, maxChars) {
   if (lines.length > 2) { lines[1] = lines.slice(1).join(" "); lines.length = 2; }
   return lines.length ? lines : [""];
 }
+/* v178: label lines break by real drawn glyph width, so a
+   two-word label stays on one line whenever its hand letters
+   truly fit — shorter notes, denser rough page. */
+function skLabelLinesByWidth(text, size, avail) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [""];
+  const wOf = t => skTextUnits(String(t).toUpperCase()) * size;
+  if (words.length === 1 || wOf(words.join(" ")) <= avail) return [words.join(" ")];
+  let best = null;
+  for (let k = 1; k < words.length; k++) {
+    const a = words.slice(0, k).join(" "), b = words.slice(k).join(" ");
+    const m = Math.max(wOf(a), wOf(b));
+    if (!best || m < best.m) best = { m, lines: [a, b] };
+  }
+  return best ? best.lines : [words.join(" ")];
+}
+function skLabelAvail(n) { return n.side ? Math.max(24, n.w - (n.ds || 26) - 20) : Math.max(24, n.w - 18); }
 function skRect(n) { return { x1: n.x - n.w / 2, y1: n.y - n.h / 2, x2: n.x + n.w / 2, y2: n.y + n.h / 2 }; }
 function skEdgePoint(from, to) {
   const dx = to.x - from.x, dy = to.y - from.y;
@@ -1190,7 +1207,7 @@ function skLabelSize(n, head) {
   /* v170: size from the real drawn glyph width of the widest
      word so labels fit with clear space around every word. */
   const widest = Math.max(.5, ...words.map(w => skTextUnits(w)));
-  return Math.max(10, Math.min(base, avail / widest));
+  return Math.max(9, Math.min(base, avail / widest));
 }
 function skMaxChars(n, head) {
   const size = head ? skLabelSize(n, head) : (n.fs || 12.5);
@@ -1198,16 +1215,26 @@ function skMaxChars(n, head) {
 }
 function skDrawingRect(n) {
   const ds = n.ds || 52;
-  const cy = n.y - (n.big ? 14 : 26);
+  /* v178: drawing + label form one centered block (drawing,
+     7 gap, label) so a note's rect is only as tall as its real
+     content — dense rough pages pack without wasted space. */
+  if (n.side) { const cx = n.x - n.w / 2 + 4 + ds / 2; return { x1: cx - ds / 2, y1: n.y - ds / 2, x2: cx + ds / 2, y2: n.y + ds / 2, cx, cy: n.y, ds }; }
+  const cy = n.lh != null ? n.y - (n.lh + 6.5) / 2 : n.y - (n.big ? 14 : 26);
   return { x1: n.x - ds / 2, y1: cy - ds / 2, x2: n.x + ds / 2, y2: cy + ds / 2, cx: n.x, cy, ds };
 }
 function skLabelRect(n, step) {
   const head = skHead(step);
   const size = skLabelSize(n, head);
-  const lines = skLabelLines(head, skMaxChars(n, head));
+  const lines = skLabelLinesByWidth(head, size, skLabelAvail(n));
+  const h = lines.length * (size + 2.5) + 4;
+  if (n.side && n.shape !== "label") {
+    const dr = skDrawingRect(n);
+    const w = Math.min(n.w - (n.ds || 26) - 14.5, Math.max(...lines.map(l => skLineWidth(l, size))) + 10);
+    const x1 = dr.x2 + 6.5;
+    return { x1, y1: dr.cy - h / 2, x2: x1 + w, y2: dr.cy + h / 2, lines, size };
+  }
   const w = Math.min(n.w - 12, Math.max(...lines.map(l => skLineWidth(l, size))) + 10);
-  const h = lines.length * (size + 3) + 6;
-  const top = n.shape === "label" ? n.y - h / 2 : skDrawingRect(n).y2 + 7;
+  const top = n.shape === "label" ? n.y - h / 2 : skDrawingRect(n).y2 + 6.5;
   return { x1: n.x - w / 2, y1: top, x2: n.x + w / 2, y2: top + h, lines, size };
 }
 function skLinkSegments(lk, layout) {
@@ -1229,11 +1256,15 @@ function skGeometryCheck(layout, steps) {
   const labelRects = nodes.map((n, i) => skLabelRect(n, steps[i]));
   nodes.forEach((n, i) => {
     const r = skRect(n), lr = labelRects[i], dr = skDrawingRect(n);
-    if (r.x1 < 8 || r.x2 > BW - 8 || r.y1 < SK_TOP - 6 || r.y2 > BH - 8) issues.push(`node${i}-bounds`);
+    if (r.x1 < 8 || r.x2 > BW - 8 || r.y1 < 8 || r.y2 > BH - 8) issues.push(`node${i}-bounds`);
+    /* v178: notes fill beside the woven title but never touch it */
+    if (layout.titleRect) { const tr = layout.titleRect; if (r.x1 - 4 < tr.x2 && tr.x1 - 4 < r.x2 && r.y1 - 4 < tr.y2 && tr.y1 - 4 < r.y2) issues.push(`node${i}-title-touch`); }
     if (lr.x1 < r.x1 + 4 || lr.x2 > r.x2 - 4 || lr.y2 > r.y2 - 3) issues.push(`node${i}-label-space`);
-    if (n.shape !== "label" && lr.y1 - dr.y2 < 6) issues.push(`node${i}-label-touch`);
-    const maxChars = skMaxChars(n, skHead(steps[i]));
-    for (const ln of skLabelLines(skHead(steps[i]), maxChars)) if (ln.length > maxChars) issues.push(`node${i}-label`);
+    if (n.shape !== "label" && Math.max(lr.x1 - dr.x2, dr.x1 - lr.x2, lr.y1 - dr.y2, dr.y1 - lr.y2) < 6) issues.push(`node${i}-label-touch`);
+    /* v178: a label line fits when its real drawn glyph width
+       fits the note — char-count alone rejects long words whose
+       hand letters are narrower than the model. */
+    for (const ln of skLabelLinesByWidth(skHead(steps[i]), skLabelSize(n, skHead(steps[i])), skLabelAvail(n))) if (skLineWidth(ln, skLabelSize(n, skHead(steps[i]))) > skLabelAvail(n) + 2) issues.push(`node${i}-label`);
   });
   for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
     const a = skRect(nodes[i]), b = skRect(nodes[j]), g = 3;
@@ -1302,15 +1333,24 @@ function skGateCheck(layout, steps) {
   const issues = skGeometryCheck(layout, steps);
   const nodes = layout.nodes;
   if (nodes.length !== steps.length) issues.push("step-count");
-  if (steps.length > 36) issues.push("crowded");
-  if (layout.mode === "small" && steps.length > 14) issues.push("crowded");
+  if (steps.length > 40) issues.push("crowded");
+  if (layout.mode === "small" && steps.length > 18) issues.push("crowded");
+  /* v178 density gate (Ajju 2026-12-05): a rough explainer
+     fills the whole screen like rough notes — the finished
+     page must not leave large empty areas. Element rects must
+     cover at least half the usable board. */
+  if (layout.dense && steps.length >= 6) {
+    const tA = layout.titleRect ? (layout.titleRect.x2 - layout.titleRect.x1) * (layout.titleRect.y2 - layout.titleRect.y1) : 0;
+    const cover = nodes.reduce((a, nd) => a + nd.w * nd.h, 0) / (304 * 542 - tA);
+    if (cover < .5) issues.push("sparse-board");
+  }
   for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
     const a = skRect(nodes[i]), b = skRect(nodes[j]);
     const gx = Math.max(b.x1 - a.x2, a.x1 - b.x2), gy = Math.max(b.y1 - a.y2, a.y1 - b.y2);
     if (gx < 6 && gy < 6) issues.push(`crowd-${i}-${j}`);
   }
   nodes.forEach((n, i) => {
-    if (n.shape !== "label" && !n.big && n.w < 72) issues.push(`node${i}-narrow`);
+    if (n.shape !== "label" && !n.big && n.w < (layout.dense ? 40 : 54)) issues.push(`node${i}-narrow`);
     const head = skHead(steps[i]);
     if (!head || head.length < 2) issues.push(`node${i}-head`);
     /* v171 meaning-accuracy gate (Ajju 2026-12-05): the drawing
@@ -1336,46 +1376,355 @@ function skGateCheck(layout, steps) {
   }
   return issues;
 }
-function skLayoutFor(format, n, steps, mode, gapBoost) {
+function skLayoutFor(format, n, steps, mode, gapBoost, titleRect) {
   const N = (x, y, w, h, extra) => Object.assign({ x, y, w, h, icon: true, shape: "box" }, extra || {});
   const chain = () => Array.from({ length: Math.max(0, n - 1) }, (_, i) => ({ a: i, b: i + 1, arrow: true }));
-  /* v166 (Ajju 2026-12-05): normal human whiteboard, like the
-     Verbal-to-Visual reference. Sparse board with much white
-     space: the first step is the center topic drawing, the rest
-     branch below it two to a row in spoken order. Each unit is a
-     simple drawing with its label under it — no boxes, no unusual
-     shapes. The board is tall; the view pans to the current step
-     so only a few large drawings show at a time, while the final
-     board keeps clear grouped areas. Connector routes run through
-     the center gap at drawing height, never near any label. */
+  /* v178 (Ajju 2026-12-05): rough explainer = the whole screen
+     explained with NO empty space, like rough notes. The board
+     is one filled rough page (graphic-recording style): steps
+     land in scattered clusters wherever they fall, sizes vary,
+     the title sits woven at the top with notes filling beside
+     it, curving connectors join cluster to cluster. No rows,
+     no grid, no columns, no proper structure — but connections
+     stay correct and every hard gate still holds (letters and
+     elements never touch, no line on a word). Placement is a
+     seeded packer: each step tries spots flush beside placed
+     notes, near the previous step (cluster flow) and in the
+     emptiest areas (fill), keeping a clear gap from every
+     placed element; sizes scale so the finished page is filled
+     — small topics get bigger drawings, deep topics more,
+     smaller ones. Connectors are routed on a fine grid around
+     every label and note, then shortcut into smooth curves. */
   if (n >= 1) {
-    const nodes = [], links = [];
-    /* v168: bigger drawings and labels so the visible area reads
-       clearly on a phone without zooming (ds 52 -> 72, fs 13 -> 17). */
-    const ROW = (mode === "small" ? 252 : mode === "deep" ? 192 : 214) + (gapBoost || 0), TOP = 168;
-    const DS = mode === "small" ? 84 : mode === "deep" ? 76 : 80;
-    nodes[0] = N(160, TOP, 190, 164, { fs: 18, ds: DS + 8, hero: true });
-    for (let i = 1; i < n; i++) {
-      const row = Math.floor((i - 1) / 2), col = (i - 1) % 2;
-      nodes[i] = N(col ? 236 : 84, TOP + (row + 1) * ROW, 144, 152, { fs: 17, ds: DS });
-    }
-    const dc = i => { const d = skDrawingRect(nodes[i]); return [d.cx, d.cy]; };
-    for (let i = 1; i < n; i++) {
-      const [ax, ay] = dc(i - 1), [bx, by] = dc(i);
-      const ar = skDrawingRect(nodes[i - 1]).ds / 2 + 3, br = skDrawingRect(nodes[i]).ds / 2 + 3;
-      let poly;
-      if (Math.abs(ay - by) < 2) {
-        poly = [[ax + Math.sign(bx - ax) * ar, ay], [bx - Math.sign(bx - ax) * br, by]];
-      } else {
-        /* v168: the hero-to-first-row link drops through the far
-           left gap (x=40), never through the hero label's area. */
-        const gapX = i === 1 ? 40 : 160;
-        poly = [[ax - ar, ay], [gapX, ay], [gapX, by - br - 14], [bx, by - br - 14], [bx, by - br]];
+    /* v178 (Ajju 2026-12-05): rough explainer = the whole screen
+       explained with NO empty space, like rough notes. Steps
+       wander in a human zigzag across the page — left, right,
+       down, back left — irregular like a lecturer's hand, never
+       neat rows or a computer grid. More, smaller steps fill
+       the screen; drawings vary in size; some labels sit beside
+       their drawing, some under it, as rough notes do. The
+       title is woven in at the top with notes filling around
+       it. Placement packs each next step near the previous one
+       (the zigzag flow) into verified free space, so elements
+       never touch and no line ever touches a word. Connectors
+       are smooth hand curves routed around every label. */
+    const BW = 320, BH = 560, X0 = 8, X1 = 312, Y0 = 10, Y1 = 552;
+    const packGap = 6.6, minGap = 6.6 + (gapBoost ? 1.6 : 0);
+    let seed = 2166136261;
+    const seedText = (steps || []).map(s => `${s.head || ""}${s.line || ""}`).join("|") + "#" + n;
+    for (let i = 0; i < seedText.length; i++) { seed ^= seedText.charCodeAt(i); seed = Math.imul(seed, 16777619); }
+    const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return ((seed >>> 0) % 10000) / 10000; };
+    const dsBase = n >= 36 ? 22 : n >= 24 ? 26 : n >= 18 ? 31 : 40;
+    const fsBase = n >= 36 ? 9 : n >= 24 ? 10 : 11;
+    const mult = [1.12, .88, 1.0, .82, 1.06, .94, 1.18, .9, .84, 1.02, .96, 1.08];
+    const sizeOf = (s, i) => {
+      const head = skHead(steps[i]);
+      const words = head.split(/\s+/).filter(Boolean);
+      const uOf = t => skTextUnits(String(t).toUpperCase());
+      const headU = uOf(words.join(" "));
+      let splitU = headU;
+      if (words.length > 1) { splitU = Infinity; for (let k = 1; k < words.length; k++) splitU = Math.min(splitU, Math.max(uOf(words.slice(0, k).join(" ")), uOf(words.slice(k).join(" ")))); }
+      let best = null;
+      for (const size of [...new Set([fsBase, 9])]) {
+        const lh1 = size + 7, lh2 = 2 * size + 9;
+        const cands = [
+          { side: false, w: Math.max(40, Math.ceil(headU * size + 19), Math.ceil(s.ds * 1.12)), lh: lh1 },
+          { side: true, w: Math.ceil(s.ds + 6.5 + headU * size + 18), lh: lh1 }
+        ];
+        if (words.length > 1) cands.push(
+          { side: false, w: Math.max(40, Math.ceil(splitU * size + 19), Math.ceil(s.ds * 1.12)), lh: lh2 },
+          { side: true, w: Math.ceil(s.ds + 6.5 + splitU * size + 18), lh: lh2 });
+        for (const c of cands) {
+          c.h = c.side ? Math.ceil(Math.max(s.ds, c.lh) + 7) : Math.ceil(s.ds + 6.5 + c.lh + 7);
+          c.size = size;
+          c.pitch = (c.w + packGap) * (c.h + packGap);
+          /* rough variety + packability: alternate label places
+             so narrow-tall and wide-short notes interlock */
+          const adj = c.pitch * (c.side ? (i % 2 === 1 ? .9 : 1.03) : (i % 2 === 0 ? .88 : 1.02));
+          if (!best || adj < best.adj) best = { ...c, adj };
+        }
       }
-      links.push({ a: i - 1, b: i, arrow: true, poly });
+      s.fs = best.size; s.w = best.w; s.h = best.h; s.lh = best.lh; s.side = best.side; s.ds = Math.round(s.ds);
+    };
+    const sizes = [];
+    for (let i = 0; i < n; i++) { const s = { ds: dsBase * mult[i % mult.length] * (.94 + rnd() * .12) }; sizeOf(s, i); sizes.push(s); }
+    const titleArea = titleRect ? (titleRect.x2 - titleRect.x1) * (titleRect.y2 - titleRect.y1) : 0;
+    const usable = (X1 - X0) * (Y1 - Y0) - titleArea;
+    const pitchSum = () => sizes.reduce((a, s) => a + (s.w + packGap) * (s.h + packGap), 0);
+    for (let k = 0; k < 60 && pitchSum() > usable * .84; k++) { let bi = -1, bp = 0; sizes.forEach((s, i) => { const p = (s.w + packGap) * (s.h + packGap); if (s.ds > 20 && p > bp) { bp = p; bi = i; } }); if (bi < 0) break; sizes[bi].ds = Math.max(20, sizes[bi].ds * .9); sizeOf(sizes[bi], bi); }
+    for (let k = 0; k < 20 && n <= 24 && pitchSum() < usable * (n < 18 ? .8 : .76); k++) sizes.forEach((s, i) => { s.ds = Math.min(96, s.ds * 1.07); sizeOf(s, i); });
+    const rectOf = (x, y, s) => ({ x1: x - s.w / 2, y1: y - s.h / 2, x2: x + s.w / 2, y2: y + s.h / 2 });
+    const gapTo = (r, q) => Math.max(q.x1 - r.x2, r.x1 - q.x2, q.y1 - r.y2, r.y1 - q.y2);
+    /* MaxRects free-space packing in inflated coords (each note
+       inflated by packGap, so packed notes keep a clear gap).
+       Steps place in spoken order, each near the previous one —
+       the human zigzag — with the flow direction flipping at
+       the page edges, down and back like a lecturer's hand. */
+    const BX = X0 - packGap / 2, BY = Y0 - packGap / 2, BWd = (X1 - X0) + packGap, BHd = (Y1 - Y0) + packGap;
+    let free = [{ x: BX, y: BY, w: BWd, h: BHd }];
+    const splitFree = p => {
+      const out = [];
+      for (const f of free) {
+        if (p.x >= f.x + f.w || p.x + p.w <= f.x || p.y >= f.y + f.h || p.y + p.h <= f.y) { out.push(f); continue; }
+        if (p.x > f.x) out.push({ x: f.x, y: f.y, w: p.x - f.x, h: f.h });
+        if (p.x + p.w < f.x + f.w) out.push({ x: p.x + p.w, y: f.y, w: f.x + f.w - (p.x + p.w), h: f.h });
+        if (p.y > f.y) out.push({ x: f.x, y: f.y, w: f.w, h: p.y - f.y });
+        if (p.y + p.h < f.y + f.h) out.push({ x: f.x, y: p.y + p.h, w: f.w, h: f.y + f.h - (p.y + p.h) });
+      }
+      free = out.filter((f, i) => f.w > 2 && f.h > 2 && !out.some((g, j) => j !== i && f.x >= g.x && f.y >= g.y && f.x + f.w <= g.x + g.w && f.y + f.h <= g.y + g.h));
+    };
+    if (titleRect) splitFree({ x: titleRect.x1 - packGap / 2, y: titleRect.y1 - packGap / 2, w: (titleRect.x2 - titleRect.x1) + packGap, h: (titleRect.y2 - titleRect.y1) + packGap });
+    const packWith = (orderList, usePrev, fitHeavy) => {
+      let freeL = [{ x: BX, y: BY, w: BWd, h: BHd }];
+      const splitL = p => {
+        const out = [];
+        for (const f of freeL) {
+          if (p.x >= f.x + f.w || p.x + p.w <= f.x || p.y >= f.y + f.h || p.y + p.h <= f.y) { out.push(f); continue; }
+          if (p.x > f.x) out.push({ x: f.x, y: f.y, w: p.x - f.x, h: f.h });
+          if (p.x + p.w < f.x + f.w) out.push({ x: p.x + p.w, y: f.y, w: f.x + f.w - (p.x + p.w), h: f.h });
+          if (p.y > f.y) out.push({ x: f.x, y: f.y, w: f.w, h: p.y - f.y });
+          if (p.y + p.h < f.y + f.h) out.push({ x: f.x, y: p.y + p.h, w: f.w, h: f.y + f.h - (p.y + p.h) });
+        }
+        freeL = out.filter((f, i) => f.w > 2 && f.h > 2 && !out.some((g, j) => j !== i && f.x >= g.x && f.y >= g.y && f.x + f.w <= g.x + g.w && f.y + f.h <= g.y + g.h));
+      };
+      if (titleRect) splitL({ x: titleRect.x1 - packGap / 2, y: titleRect.y1 - packGap / 2, w: (titleRect.x2 - titleRect.x1) + packGap, h: (titleRect.y2 - titleRect.y1) + packGap });
+      const out = new Array(n);
+      let fallback = false, dirL = 1;
+      for (const i of orderList) {
+        const s = { ...sizes[i] };
+        let spot = null;
+        for (let shrink = 0; shrink < 14 && !spot; shrink++) {
+          if (shrink) { s.ds = Math.max(20, Math.round(s.ds * .93)); sizeOf(s, i); }
+          const W = s.w + packGap, H = s.h + packGap;
+          const prev = usePrev && i > 0 ? out[i - 1] : null;
+          let bestScore = Infinity;
+          for (const f of freeL) {
+            if (f.w < W || f.h < H) continue;
+            for (const [px, py] of [[f.x, f.y], [f.x + f.w - W, f.y], [f.x, f.y + f.h - H], [f.x + f.w - W, f.y + f.h - H]]) {
+              const cx = px + packGap / 2 + s.w / 2, cy = py + packGap / 2 + s.h / 2;
+              const shortLeft = Math.min(f.w - W, f.h - H);
+              const waste = (f.w * f.h - W * H) / 1000;
+              let score = shortLeft * (usePrev ? (fitHeavy ? 2.4 : 1.5) : 3) + waste * (usePrev ? .12 : .08) + rnd() * (usePrev ? 6 : 3);
+              if (prev) {
+                score += Math.hypot(cx - prev.x, cy - prev.y) * (fitHeavy ? .3 : .5);
+                if ((cx - prev.x) * dirL < -24) score += 22;
+                if (cy < prev.y - 34) score += 12;
+              } else if (usePrev) score += cy * .3;
+              if (score < bestScore) { bestScore = score; spot = { px, py, cx, cy }; }
+            }
+          }
+        }
+        if (!spot) { fallback = true; const H = s.h + packGap; spot = { px: BX, py: BY + BHd - H, cx: X0 + s.w / 2, cy: Y1 - s.h / 2 }; }
+        splitL({ x: spot.px, y: spot.py, w: s.w + packGap, h: s.h + packGap });
+        out[i] = { s, x: spot.cx, y: spot.cy };
+        if (spot.cx > X1 - 72) dirL = -1; else if (spot.cx < X0 + 72) dirL = 1;
+      }
+      return { pts: out, fallback };
+    };
+    /* spoken-order zigzag packing first; size-sorted packing
+       only if the zigzag cannot fit every note */
+    let packed = packWith(sizes.map((s, i) => i), true, false);
+    if (packed.fallback) packed = packWith(sizes.map((s, i) => i), true, true);
+    if (packed.fallback) packed = packWith(sizes.map((s, i) => i).sort((a, b) => (sizes[b].w + packGap) * (sizes[b].h + packGap) - (sizes[a].w + packGap) * (sizes[a].h + packGap)), false, false);
+    const pts = packed.pts;
+    /* snake-flow optimisation: swap/relocate steps (only moves
+       that keep every gap) to shorten the spoken-order path —
+       consecutive steps end up neighbours in a wandering human
+       zigzag across the page, down and back, never a grid. */
+    const flowCost = () => { let c = pts[0].y * 6; for (let i = 1; i < n; i++) c += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y) + Math.max(0, pts[i - 1].y - pts[i].y) * .6; return c; };
+    const fitsAt = (idx, x, y) => {
+      const r = rectOf(x, y, pts[idx].s);
+      if (r.x1 < X0 || r.x2 > X1 || r.y1 < Y0 || r.y2 > Y1) return false;
+      if (titleRect && gapTo(r, titleRect) < minGap) return false;
+      return pts.every((q, j) => j === idx || gapTo(r, rectOf(q.x, q.y, q.s)) >= minGap);
+    };
+    let cost = flowCost();
+    for (let it = 0; it < 15000; it++) {
+      const i = 1 + Math.floor(rnd() * (n - 1));
+      if (rnd() < .55) {
+        const j = 1 + Math.floor(rnd() * (n - 1));
+        if (j === i) continue;
+        const a = pts[i], b = pts[j];
+        const ax = a.x, ay = a.y, bx = b.x, by = b.y;
+        a.x = bx; a.y = by; b.x = ax; b.y = ay;
+        if (fitsAt(i, a.x, a.y) && fitsAt(j, b.x, b.y)) {
+          const nc = flowCost();
+          if (nc < cost) cost = nc; else { a.x = ax; a.y = ay; b.x = bx; b.y = by; }
+        } else { a.x = ax; a.y = ay; b.x = bx; b.y = by; }
+      } else {
+        const p = pts[i], prev = pts[i - 1], next = pts[Math.min(n - 1, i + 1)];
+        const tx = rnd() < .5 ? (prev.x + next.x) / 2 + (rnd() - .5) * 44 : prev.x + (rnd() - .5) * 76;
+        const ty = rnd() < .5 ? (prev.y + next.y) / 2 + (rnd() - .5) * 44 : prev.y + 14 + rnd() * 34;
+        if (fitsAt(i, tx, ty)) {
+          const ox = p.x, oy = p.y; p.x = tx; p.y = ty;
+          const nc = flowCost();
+          if (nc < cost) cost = nc; else { p.x = ox; p.y = oy; }
+        }
+      }
     }
-    const h = TOP + Math.ceil((n - 1) / 2) * ROW + 112;
-    return { nodes, links, under: "", w: 320, h };
+    /* roughen: feasibility-preserving nudges — notes settle
+       unevenly like hand-placed rough notes, never touching. */
+    const ptFits = (idx, x, y) => {
+      const p = pts[idx], r = rectOf(x, y, p.s);
+      if (r.x1 < X0 || r.x2 > X1 || r.y1 < Y0 || r.y2 > Y1) return false;
+      if (titleRect && gapTo(r, titleRect) < minGap) return false;
+      return pts.every((q, j) => j === idx || gapTo(r, rectOf(q.x, q.y, q.s)) >= minGap);
+    };
+    const anchor = pts.map(p => ({ x: p.x, y: p.y }));
+    for (let it = 0; it < 5200; it++) {
+      const idx = Math.floor(rnd() * pts.length), p = pts[idx];
+      const tx = p.x + (rnd() - .5) * 30, ty = p.y + (rnd() - .5) * 30;
+      if (Math.hypot(tx - anchor[idx].x, ty - anchor[idx].y) <= 26 && ptFits(idx, tx, ty)) { p.x = tx; p.y = ty; }
+    }
+    /* cell-fill: no large blank patch survives — notes move
+       into empty board cells while the zigzag flow stays short */
+    for (let pass = 0; pass < 3; pass++) {
+      const cols = 10, rows = 18, cw = (X1 - X0) / cols, ch = (Y1 - Y0) / rows;
+      const filled = new Set();
+      pts.forEach(p => { const r = rectOf(p.x, p.y, p.s); for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) { const cx = X0 + (gx + .5) * cw, cy = Y0 + (gy + .5) * ch; if (cx > r.x1 - 4 && cx < r.x2 + 4 && cy > r.y1 - 4 && cy < r.y2 + 4) filled.add(gy * cols + gx); } });
+      let movedAny = false;
+      for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) {
+        if (filled.has(gy * cols + gx)) continue;
+        const cx = X0 + (gx + .5) * cw, cy = Y0 + (gy + .5) * ch;
+        const cands = pts.map((p, i) => [Math.hypot(p.x - cx, p.y - cy), i]).sort((a, b) => a[0] - b[0]).slice(0, 6);
+        for (const [, idx] of cands) {
+          if (idx === 0) continue;
+          const p = pts[idx], ox = p.x, oy = p.y, oc = flowCost();
+          const tx = Math.max(X0 + p.s.w / 2, Math.min(X1 - p.s.w / 2, cx + (rnd() - .5) * 8)), ty = Math.max(Y0 + p.s.h / 2, Math.min(Y1 - p.s.h / 2, cy + (rnd() - .5) * 8));
+          if (!ptFits(idx, tx, ty)) continue;
+          p.x = tx; p.y = ty;
+          if (flowCost() > oc + 20) { p.x = ox; p.y = oy; continue; }
+          movedAny = true; break;
+        }
+      }
+      if (!movedAny) break;
+    }
+    const nodes = pts.map((p, i) => N(Math.max(8 + p.s.w / 2, Math.min(312 - p.s.w / 2, Math.round(p.x))), Math.max(10 + p.s.h / 2, Math.min(552 - p.s.h / 2, Math.round(p.y))), p.s.w, p.s.h, { fs: p.s.fs, ds: p.s.ds, lh: p.s.lh, side: p.s.side, ...(i === 0 ? { hero: true } : {}) }));
+    /* repair pass: any note still touching another (or out of
+       bounds) is relocated to a verified free spot — the page
+       is never shown with touching elements. */
+    const nodeFits = (idx, x, y) => {
+      const nd = nodes[idx], r = rectOf(x, y, nd);
+      if (r.x1 < X0 || r.x2 > X1 || r.y1 < Y0 || r.y2 > Y1) return false;
+      if (titleRect && gapTo(r, titleRect) < minGap) return false;
+      return nodes.every((q, j) => j === idx || gapTo(r, rectOf(q.x, q.y, q)) >= minGap);
+    };
+    for (let round = 0; round < 90; round++) {
+      let bad = -1;
+      for (let j = 0; j < nodes.length && bad < 0; j++) if (!nodeFits(j, nodes[j].x, nodes[j].y)) bad = j;
+      if (bad < 0) break;
+      const nd = nodes[bad];
+      let moved = false;
+      for (let shrink = 0; shrink < 7 && !moved; shrink++) {
+        if (shrink) { nd.ds = Math.max(20, Math.round(nd.ds * .93)); nd.h = nd.side ? Math.ceil(Math.max(nd.ds, nd.lh) + 7) : Math.ceil(nd.ds + 6.5 + nd.lh + 7); }
+        let bestScore = Infinity, bestPos = null;
+        const tryPos = (x, y) => {
+          x = Math.round(x); y = Math.round(y);
+          if (!nodeFits(bad, x, y)) return;
+          const score = Math.hypot(x - nd.x, y - nd.y) + rnd() * 18;
+          if (score < bestScore) { bestScore = score; bestPos = { x, y }; }
+        };
+        for (const q of nodes) {
+          if (q === nd) continue;
+          const qr = rectOf(q.x, q.y, q);
+          tryPos(qr.x2 + minGap + nd.w / 2, q.y); tryPos(qr.x1 - minGap - nd.w / 2, q.y);
+          tryPos(q.x, qr.y2 + minGap + nd.h / 2); tryPos(q.x, qr.y1 - minGap - nd.h / 2);
+        }
+        for (let c = 0; c < 400; c++) tryPos(X0 + nd.w / 2 + rnd() * (X1 - X0 - nd.w), Y0 + nd.h / 2 + rnd() * (Y1 - Y0 - nd.h));
+        if (bestPos) { nd.x = bestPos.x; nd.y = bestPos.y; moved = true; }
+      }
+      if (!moved) break;
+    }
+    /* connectors routed on a fine grid around every label and
+       note, shortcut, then corner-cut into smooth hand curves —
+       a connector can never touch a word or cross another note. */
+    const labelRects = nodes.map((nd, i) => skLabelRect(nd, steps[i]));
+    const nodeRects = nodes.map(nd => skRect(nd));
+    const segBad = (p, q, a, b) => {
+      for (let i = 0; i < nodes.length; i++) {
+        const lr = labelRects[i];
+        if (skSegHitsRect(p, q, { x1: lr.x1 - 6, y1: lr.y1 - 6, x2: lr.x2 + 6, y2: lr.y2 + 6 })) return true;
+        if (i !== a && i !== b && skSegHitsRect(p, q, nodeRects[i])) return true;
+      }
+      if (titleRect && skSegHitsRect(p, q, titleRect)) return true;
+      return false;
+    };
+    const CELL = 4, GW = Math.ceil(BW / CELL), GH = Math.ceil(BH / CELL);
+    const cellBlocked = (gx, gy, a, b) => {
+      const cx = gx * CELL + CELL / 2, cy = gy * CELL + CELL / 2;
+      for (let i = 0; i < nodes.length; i++) {
+        const lr = labelRects[i];
+        if (cx > lr.x1 - 6 && cx < lr.x2 + 6 && cy > lr.y1 - 6 && cy < lr.y2 + 6) return true;
+        if (i !== a && i !== b) { const r = nodeRects[i]; if (cx > r.x1 - 1 && cx < r.x2 + 1 && cy > r.y1 - 1 && cy < r.y2 + 1) return true; }
+      }
+      if (titleRect && cx > titleRect.x1 - 1 && cx < titleRect.x2 + 1 && cy > titleRect.y1 - 1 && cy < titleRect.y2 + 1) return true;
+      return false;
+    };
+    const route = (a, b) => {
+      const ra = skDrawingRect(nodes[a]), rb = skDrawingRect(nodes[b]);
+      const edgePt = (r, t) => { const dx = t.cx - r.cx, dy = t.cy - r.cy; const tt = Math.min(dx ? (r.ds / 2) / Math.abs(dx) : Infinity, dy ? (r.ds / 2) / Math.abs(dy) : Infinity); return { cx: r.cx + dx * tt, cy: r.cy + dy * tt }; };
+      const da = edgePt(ra, rb), db = edgePt(rb, ra);
+      const findCell = pt => {
+        const gx0 = Math.max(0, Math.min(GW - 1, Math.floor(pt.cx / CELL))), gy0 = Math.max(0, Math.min(GH - 1, Math.floor(pt.cy / CELL)));
+        const cands = [];
+        for (let gy = Math.max(0, gy0 - 4); gy <= Math.min(GH - 1, gy0 + 4); gy++) for (let gx = Math.max(0, gx0 - 4); gx <= Math.min(GW - 1, gx0 + 4); gx++) cands.push([Math.hypot(gx * CELL + CELL / 2 - pt.cx, gy * CELL + CELL / 2 - pt.cy), gx, gy]);
+        cands.sort((x, y) => x[0] - y[0]);
+        for (const [, gx, gy] of cands) if (!cellBlocked(gx, gy, a, b) && !segBad({ x: pt.cx, y: pt.cy }, { x: gx * CELL + CELL / 2, y: gy * CELL + CELL / 2 }, a, b)) return [gx, gy];
+        return [gx0, gy0];
+      };
+      const [sx, sy] = findCell(da), [tx, ty] = findCell(db);
+      const open = [[0, sx, sy]], came = new Map(), gScore = new Map([[sy * GW + sx, 0]]);
+      const hOf = (x, y) => Math.hypot(x - tx, y - ty);
+      let found = false;
+      while (open.length) {
+        let bi = 0;
+        for (let k = 1; k < open.length; k++) if (open[k][0] < open[bi][0]) bi = k;
+        const [, cx, cy] = open.splice(bi, 1)[0];
+        if (cx === tx && cy === ty) { found = true; break; }
+        const g0 = gScore.get(cy * GW + cx) || 0;
+        for (const [ddx, ddy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          const nx = cx + ddx, ny = cy + ddy;
+          if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
+          if (!(nx === tx && ny === ty) && cellBlocked(nx, ny, a, b)) continue;
+          if (segBad({ x: cx * CELL + CELL / 2, y: cy * CELL + CELL / 2 }, { x: nx * CELL + CELL / 2, y: ny * CELL + CELL / 2 }, a, b)) continue;
+          const ng = g0 + (ddx && ddy ? 1.42 : 1), key = ny * GW + nx;
+          if (ng < (gScore.get(key) ?? Infinity)) { gScore.set(key, ng); came.set(key, cy * GW + cx); open.push([ng + hOf(nx, ny), nx, ny]); }
+        }
+      }
+      if (!found) return [[da.cx, da.cy], [db.cx, db.cy]];
+      const cells = [];
+      let key = ty * GW + tx;
+      while (key !== undefined) { cells.push([key % GW, Math.floor(key / GW)]); key = came.get(key); }
+      cells.reverse();
+      const rpts = [[da.cx, da.cy], [sx * CELL + CELL / 2, sy * CELL + CELL / 2], ...cells.slice(1, -1).map(c => [c[0] * CELL + CELL / 2, c[1] * CELL + CELL / 2]), [tx * CELL + CELL / 2, ty * CELL + CELL / 2], [db.cx, db.cy]];
+      const out = [rpts[0]];
+      let i = 0;
+      while (i < rpts.length - 1) {
+        let j = rpts.length - 1;
+        while (j > i + 1 && segBad({ x: rpts[i][0], y: rpts[i][1] }, { x: rpts[j][0], y: rpts[j][1] }, a, b)) j--;
+        out.push(rpts[j]); i = j;
+      }
+      /* Chaikin corner-cutting: the angular route becomes a
+         smooth hand curve; kept only while every segment still
+         clears every word and note. */
+      let smooth = out;
+      for (let pass = 0; pass < 2; pass++) {
+        const cut = [smooth[0]];
+        for (let k = 1; k < smooth.length; k++) {
+          const p = smooth[k - 1], q = smooth[k];
+          cut.push([p[0] * .75 + q[0] * .25, p[1] * .75 + q[1] * .25], [p[0] * .25 + q[0] * .75, p[1] * .25 + q[1] * .75]);
+        }
+        cut.push(smooth[smooth.length - 1]);
+        let ok = true;
+        for (let k = 1; k < cut.length && ok; k++) if (segBad({ x: cut[k - 1][0], y: cut[k - 1][1] }, { x: cut[k][0], y: cut[k][1] }, a, b)) ok = false;
+        if (!ok) break;
+        smooth = cut;
+      }
+      return smooth.map(p => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]);
+    };
+    const links = [];
+    for (let i = 1; i < n; i++) links.push({ a: i - 1, b: i, arrow: true, poly: route(i - 1, i) });
+    return { nodes, links, under: "", w: BW, h: BH, dense: true, titleRect: titleRect || null };
   }
   switch (format) {
     case "timeline": {
@@ -1456,20 +1805,27 @@ function skLayoutFor(format, n, steps, mode, gapBoost) {
 function skBuildLayout(v, steps0) {
   const steps = skCleanSteps(steps0);
   const mode = skDepthMode(v, steps0);
+  /* v178: the title is woven into the rough page — its rect (in
+     layout coords, mirroring skSvg's title size) is an obstacle
+     the packer fills around, never a reserved empty band. */
+  const titleUp = String((v && v.title) || "Visual lecture").slice(0, 34).toUpperCase();
+  const tSize = Math.max(18, Math.min(32, Math.floor(330 / Math.max(1, skTitleUnits(titleUp)))));
+  const tw = skTitleUnits(titleUp) * tSize;
+  const titleRect = { x1: (180 - tw / 2) / SK_SX - 8, y1: (60 - tSize - 8) / SK_SY - 4, x2: (180 + tw / 2) / SK_SX + 8, y2: (64 - 8) / SK_SY + 4 };
   let format = skFormatFor(v);
-  let layout = skLayoutFor(format, steps.length, steps, mode);
+  let layout = skLayoutFor(format, steps.length, steps, mode, 0, titleRect);
   layout.mode = mode;
   let issues = skGateCheck(layout, steps);
-  if (issues.length && format !== "flowchart") { format = "flowchart"; layout = skLayoutFor(format, steps.length, steps, mode); layout.mode = mode; issues = skGateCheck(layout, steps); }
+  if (issues.length && format !== "flowchart") { format = "flowchart"; layout = skLayoutFor(format, steps.length, steps, mode, 0, titleRect); layout.mode = mode; issues = skGateCheck(layout, steps); }
   /* v171: touching elements cause wrong understanding — on any
      gap failure, re-space wider first, then simplify labels. */
   if (issues.some(i => i.startsWith("gap-") || i.startsWith("crowd-") || i.startsWith("overlap-"))) {
-    layout = skLayoutFor("flowchart", steps.length, steps, mode, 36); layout.mode = mode;
+    layout = skLayoutFor("flowchart", steps.length, steps, mode, 36, titleRect); layout.mode = mode;
     issues = skGateCheck(layout, steps);
   }
   if (issues.length) {
     const short = steps.map(s => ({ ...s, head: skHead(s).split(/\s+/).slice(0, 2).join(" ") }));
-    layout = skLayoutFor("flowchart", steps.length, short, mode, 36); layout.mode = mode;
+    layout = skLayoutFor("flowchart", steps.length, short, mode, 36, titleRect); layout.mode = mode;
     issues = skGateCheck(layout, short);
     return { layout, format: "flowchart", issues, steps: short };
   }
@@ -1524,7 +1880,7 @@ function skHandJitter(sub, seed, amt) {
     const a = end ? amt * .3 : amt * .55;
     /* low-frequency wobble: neighbouring points drift together,
        like a hand moving, not per-point zigzag noise */
-    return [p[0] + Math.sin(seed * .37 + pi * .9) * a, p[1] + Math.cos(seed * .53 + pi * .8) * a];
+    return [p[0] + Math.sin(seed * .37 + pi * .3) * a, p[1] + Math.cos(seed * .53 + pi * .26) * a];
   });
   if (pts.length > 2) {
     const n = pts.length;
@@ -2338,34 +2694,46 @@ function skStepForm(step, i, total) {
 function skNodeSvg(n, step, i, total) {
   const lr = skLabelRect(n, step);
   const lines = lr.lines, size = lr.size;
-  const label = lines.map((ln, li) => skText(n.x, lr.y1 + size + 2 + li * (size + 3), ln, size, i * 7 + li)).join("");
+  const label = lines.map((ln, li) => skText((lr.x1 + lr.x2) / 2, lr.y1 + size + 2 + li * (size + 2.5), ln, size, i * 7 + li)).join("");
   if (n.shape === "label") return label;
   const dr = skDrawingRect(n);
   const fm = skStepForm(step, i, total);
   const vis = fm.vis;
   const look = SK_STYLE_LOOK[fm.style] || SK_STYLE_LOOK.B;
-  const inner = skStyleStage(fm, dr, i) + skRecolor(skStyleSvg(fm, step, dr, i), look);
-  const draw = `<g class="sk-anim sk-anim-${fm.anim}" data-form="${fm.form}" data-style="${fm.style}" style="--sk-ink:${look.ink};--sk-accent:${look.accent}">${inner}</g>`;
+  /* v178 dense rough page: drawings sit directly on the white
+     board in pure black marker — no stage cards or frames,
+     like a lecturer's rough notes. Form styles keep their
+     form drawing, drawn plain. */
+  let inner;
+  if (n.lh != null) {
+    if (["P", "Q", "R", "A", "X", "L", "V"].includes(fm.style)) inner = skStyleSvg(fm, step, dr, i);
+    else if (fm.style === "K") inner = fm.variant === "iceberg" ? skDoodle("iceberg", dr.cx, dr.cy, dr.ds * .96) : skStyleSvg(fm, step, dr, i);
+    else if (fm.style === "H") inner = skDoodle("venn", dr.cx, dr.cy, dr.ds * .96);
+    else if (fm.style === "T") inner = skDoodle("compare", dr.cx, dr.cy, dr.ds * .96);
+    else if (fm.style === "U") inner = skDoodle("journey", dr.cx, dr.cy, dr.ds * .96) + skStyleSvg(fm, step, dr, i);
+    else inner = skConcreteSvg({ ...fm, vis: fm.vis === "pipeline" ? "flowchart" : fm.vis }, step, dr, .96);
+  } else inner = skStyleStage(fm, dr, i) + skRecolor(skStyleSvg(fm, step, dr, i), look);
+  const draw = `<g class="sk-anim sk-anim-${fm.anim}" data-form="${fm.form}" data-style="${fm.style}" style="--sk-ink:${n.lh != null ? "#000000" : look.ink};--sk-accent:${n.lh != null ? "#000000" : look.accent}">${inner}</g>`;
   /* speech bubble beside the drawing where a person speaks/asks */
   const talk = ["person", "behavior", "emotion", "speech", "thought", "portrait"].includes(vis) || /\b(say|says|ask|asks|talk|question|cheppu|adugu)\b/i.test(String(step.line || ""));
-  const bubble = talk && vis !== "speech" && !["L", "M", "N", "P", "Q", "R", "V", "W"].includes(fm.style) ? skDoodle("speech", dr.cx + dr.ds / 2 + 13, dr.cy - 16, 19) : "";
+  const bubble = n.lh == null && talk && vis !== "speech" && !["L", "M", "N", "P", "Q", "R", "V", "W"].includes(fm.style) ? skDoodle("speech", dr.cx + dr.ds / 2 + 13, dr.cy - 16, 19) : "";
   return draw + bubble + label;
 }
 function skLinkSvg(lk, layout) {
   const segs = skLinkSegments(lk, layout);
   const dot = lk.dot ? `<path d="${skWobEllipse(lk.dot[0], lk.dot[1], 4, 3.6, (lk.b || 0) * 7 + 2)}" fill="#000000" stroke="#000000" stroke-width="1.1"/>` : "";
   const pts = lk.poly ? lk.poly : [[segs[0][0].x, segs[0][0].y], [segs[0][1].x, segs[0][1].y]];
-  const d = pts.map((q, qi) => `${qi ? "L" : "M"}${Number(q[0]).toFixed(1)} ${Number(q[1]).toFixed(1)}`).join(" ");
-  /* v167: hand-drawn link — jittered multi-point path, width
-     tapers at the ends; jitter <=1.4 keeps the v166 word gate. */
+  /* v178: smooth hand curve — the routed points already carry
+     the curve; drawn as one flowing marker stroke with a
+     gentle bow, never jittered zigzag. */
   const baseW = lk.dash ? 1.1 : 1.3;
-  const line = skHandEls(d, (lk.b || 0) * 31 + 7, baseW, lk.dash ? "5 5" : "");
+  const line = `<path class="sk-draw" pathLength="100" d="${skSmoothD(pts.map(q => [Number(q[0]), Number(q[1])]))}" fill="none" stroke="#000000" stroke-width="${baseW}" stroke-linecap="round" stroke-linejoin="round"${lk.dash ? ` stroke-dasharray="5 5"` : ""}/>`;
   let head = "";
   if (lk.arrow && pts.length > 1) {
     const q = { x: pts[pts.length - 1][0], y: pts[pts.length - 1][1] };
     const prev = { x: pts[pts.length - 2][0], y: pts[pts.length - 2][1] };
     const a = Math.atan2(q.y - prev.y, q.x - prev.x), s1 = 8.5 + skJ((lk.b || 0) * 7, 1.2), s2 = 7 + skJ((lk.b || 0) * 11, 1.2);
-    head = `<path class="sk-draw" pathLength="100" d="${skHandD(`M${(q.x - s1 * Math.cos(a - .5)).toFixed(1)} ${(q.y - s1 * Math.sin(a - .5)).toFixed(1)} L${q.x.toFixed(1)} ${q.y.toFixed(1)} L${(q.x - s2 * Math.cos(a + .42)).toFixed(1)} ${(q.y - s2 * Math.sin(a + .42)).toFixed(1)}`, (lk.b || 0) * 13 + 3, 1.1)}" stroke="#000000" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    head = `<path class="sk-draw" pathLength="100" d="${skSmoothD([[(q.x - s1 * Math.cos(a - .5)), (q.y - s1 * Math.sin(a - .5))], [q.x, q.y], [(q.x - s2 * Math.cos(a + .42)), (q.y - s2 * Math.sin(a + .42))]])}" stroke="#000000" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
   }
   return dot + line + head;
 }
@@ -2433,7 +2801,7 @@ function boardSteps(v) {
    sub-step's visual is picked from its own words; the label
    gate still forces label words to come from the spoken line. */
 function skExpandSteps(steps, mode) {
-  const MIN = mode === "deep" ? 30 : mode === "small" ? 8 : 18, MAX = mode === "deep" ? 36 : mode === "small" ? 14 : 30;
+  const MIN = mode === "deep" ? 36 : mode === "small" ? 10 : 24, MAX = mode === "deep" ? 40 : mode === "small" ? 16 : 32;
   const wordsOf = s => String(s.line || "").trim().split(/\s+/).filter(Boolean);
   let out = steps.filter(s => wordsOf(s).length).map(s => ({ ...s }));
   const splitAt = (s, minSide) => {
@@ -2932,7 +3300,7 @@ function boardDoubt(board) {
 }
 function boardVisKind(text) {
   const s = String(text || "").toLowerCase();
-  const M = [["cycle", /cycle|repeat|again|tirigi|malli malli/], ["sun", /sun|surya|sunlight|velugu|light falls/], ["leaf", /leaf|aaku|green part|greenness/], ["sprout", /grow|grows|growing|peruguthundhi|molaka/], ["earth", /surface|earth surface/], ["sun", /morning|every day|daily/], ["water", /water|neeru|river|sea/], ["cloud", /cloud|megha/], ["rain", /rain|varsham/], ["food", /food|aaharam|apple|fruit/], ["air", /oxygen|air|gaali|wind/], ["cat", /\bcat\b|pilli/], ["dog", /\bdog\b|kukka/], ["fire", /fire|flame|burn/], ["earth", /earth|bhoomi|world/], ["moon", /moon|chandrudu/], ["star", /star|nakshatram/], ["heart", /heart|love/], ["brain", /brain|medadu|mind/], ["book", /book|pustakam|read|study/], ["clock", /clock|time|samayam/], ["flower", /flower|puvvu/], ["stem", /stem|kandam/], ["root", /root|verlu/], ["seed", /seed|vithanam/], ["sprout", /sprout|molaka/], ["fish", /fish|chepa/], ["tree", /tree|chettu/], ["house", /house|home|illu/], ["car", /\bcar\b|vehicle/], ["phone", /phone|mobile/], ["computer", /computer|app|software/], ["robot", /robot/], ["eye", /eye|chudu/], ["chart", /chart|graph/], ["target", /target|goal/], ["gear", /gear|machine/], ["battery", /battery|energy|power/], ["shield", /shield|safe|protect/], ["key", /\bkey\b/], ["lock", /lock/], ["map", /map|route|path/], ["bridge", /bridge/], ["ladder", /ladder/], ["pyramid", /pyramid/], ["mountain", /mountain|konda/], ["bird", /bird|pakshi/], ["snow", /snow|ice/], ["idea", /idea/], ["question", /question|doubt/], ["check", /check|correct/], ["number", /number|count/], ["scale", /scale|balance|taraju/], ["magnet", /magnet/], ["plant", /plant|mokka/], ["vapour", /vapour|vapor|steam/], ["iceberg", /iceberg/], ["thought", /thought|alochana/], ["emotion", /emotion|feeling/], ["behavior", /behavior|behaviour/], ["cue", /cue|signal/], ["reward", /reward|prize/], ["data", /data|input/], ["result", /result|output|answer/], ["weight", /weight|heavy/], ["blocks", /blocks/], ["speech", /speech|words/], ["pencil", /pencil/]];
+  const M = [["cycle", /cycle|repeat|again|tirigi|malli malli/], ["sun", /sun|surya|sunlight|velugu|light falls/], ["leaf", /leaf|aaku|green part|greenness/], ["sprout", /grow|grows|growing|peruguthundhi|molaka/], ["earth", /surface|earth surface/], ["earth", /soil|ground|mannu/], ["circle", /\bholes?\b/], ["sun", /morning|every day|daily/], ["water", /water|neeru|river|sea/], ["cloud", /cloud|megha/], ["rain", /rain|varsham/], ["food", /food|aaharam|apple|fruit/], ["air", /oxygen|air|gaali|wind/], ["cat", /\bcat\b|pilli/], ["dog", /\bdog\b|kukka/], ["fire", /fire|flame|burn/], ["earth", /earth|bhoomi|world/], ["moon", /moon|chandrudu/], ["star", /\bstar\b|nakshatram/], ["heart", /heart|love/], ["brain", /brain|medadu|mind/], ["book", /book|pustakam|read|study/], ["clock", /clock|time|samayam/], ["flower", /flower|puvvu/], ["stem", /stem|kandam/], ["root", /root|verlu/], ["seed", /seed|vithanam/], ["sprout", /sprout|molaka/], ["fish", /fish|chepa/], ["tree", /tree|chettu/], ["house", /house|home|illu|kitchen/], ["car", /\bcar\b|vehicle/], ["phone", /phone|mobile/], ["computer", /computer|app|software/], ["robot", /robot/], ["eye", /eye|chudu/], ["chart", /chart|graph/], ["target", /target|goal/], ["gear", /gear|machine/], ["battery", /battery|energy|power/], ["shield", /shield|safe|protect/], ["key", /\bkey\b/], ["lock", /lock/], ["map", /map|route|path/], ["bridge", /bridge/], ["ladder", /ladder/], ["pyramid", /pyramid/], ["mountain", /mountain|konda/], ["bird", /bird|pakshi/], ["snow", /snow|ice/], ["idea", /idea/], ["question", /question|doubt/], ["check", /check|correct/], ["number", /number|count/], ["scale", /scale|balance|taraju/], ["magnet", /magnet/], ["plant", /plant|mokka/], ["vapour", /vapour|vapor|steam/], ["iceberg", /iceberg/], ["thought", /thought|alochana/], ["emotion", /emotion|feeling/], ["behavior", /behavior|behaviour/], ["cue", /cue|signal/], ["reward", /reward|prize/], ["data", /data|input/], ["result", /result|output|answer/], ["weight", /weight|heavy/], ["blocks", /blocks/], ["speech", /speech|words/], ["pencil", /pencil/]];
   for (const [k, r] of M) if (r.test(s)) return k;
   return "";
 }
