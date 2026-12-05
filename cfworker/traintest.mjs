@@ -130,7 +130,7 @@ const E2 = { id: "rig000000002", user: "Ayindha?", reply: "Ayindhi.", rule: RULE
   await appChat(w, "Julie status enti?");
   check("A6 live rule in APP prompt", brainText().includes("LEARNED REPLY RULES") && brainText().includes(RULE1));
   check("A6b still-staged rule absent", !brainText().includes(RULE2));
-  const reps = await send(w, "Julie status enti?");
+  const reps = await send(w, "Photosynthesis ante enti, okka line lo cheppu");
   check("A7 live rule in WA prompt + one reply", brainText().includes(RULE1) && reps.length === 1, JSON.stringify(reps).slice(0, 160));
   r = await api(w, "train/stage", "POST", { entries: [{ id: "rig000000009", rule: "Friend rule test, pettakudadhu." }] }, "b".repeat(48), FRIEND);
   check("A8 friend refused (403)", r.status === 403, "status " + r.status);

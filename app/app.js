@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v145";
+const APP_V = "julie-v147";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -39,7 +39,7 @@ const T = {
     loginSub: "Nee WhatsApp number ivvu. Code WhatsApp ki vasthundi.", loginSub2: "Nee personal AI. Login avvu leda kotha account create cheyyi.", loginWays: "Login vidhanam", tabLogin: "Login", tabSignup: "Sign up", tabWa: "WhatsApp",
     idLabel: "Email leda phone number", idPh: "Email leda phone number", pwLabel: "Password", newPwLabel: "Password (kanisam 8)", nameLabel: "Nee peru", emailLabel: "Email", phoneLabel: "Phone (WhatsApp) — optional", showPw: "Password chupinchu",
     logIn: "Login", forgot: "Password marchipoyava?", createAcct: "Account create cheyyi", suHint: "Phone WhatsApp code tho verify ayyaka matrame link avuthundi. Kotha accounts Free plan lo untayi.",
-    forgotT: "Password reset", forgotSub: "Nee email leda verified phone ivvu. Reset code nee verified WhatsApp ki vasthundi.", sendResetCode: "Reset code pampu", backLogin: "Login ki venakki", setPw: "Kotha password set cheyyi", rsSentTo: n => `${n} ki WhatsApp lo code pampa.`, rsSentEmail: n => `${n} ki email lo code pampa.`, fgNoChannel: "Ee account ki WhatsApp phone link avvaledu, email code kuda ippudu pampaledu. Google tho login ayyi Profile lo password marchu, leda Julie owner ni adugu.",
+    forgotT: "Password reset", forgotSub: "Nee email leda verified phone ivvu. Email ki email code, phone ki WhatsApp code vasthundi.", fgWaBtn: "WhatsApp code pampu", sendResetCode: "Reset code pampu", backLogin: "Login ki venakki", setPw: "Kotha password set cheyyi", rsSentTo: n => `${n} ki WhatsApp lo code pampa.`, rsSentEmail: n => `${n} ki email lo code pampa.`, fgNoChannel: "Ee account ki WhatsApp phone link avvaledu, email code kuda ippudu pampaledu. Google tho login ayyi Profile lo password marchu, leda Julie owner ni adugu.",
     verifyPhoneT: "Phone verify", pvSentTo: n => `${n} ki WhatsApp lo 6 ankela code pampa.`, later: "Tarvatha", needId: "Email leda phone ivvu.", needPw: "Password ivvu.", need10: "10 ankela number ivvu.", triesLeft: n => ` (${n} tries migilayi)`,
     netBlockedT: "Julie server ki connect avvaledu.", netBlocked: "Nee network (ISP) *.workers.dev ni block chestundochu. Mobile data ↔ Wi-Fi marchi chudu, leda Private DNS (1.1.1.1 / dns.google) on cheyyi.", offline: "Internet ledu. Connection chusi malli try cheyyi.", retry: "Malli try cheyyi",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verified`, phoneNone: "Phone link avvaledu. Link chesthe phone tho login + password reset vasthayi.", phonePend: n => `Phone ${n}: inka verify avvaledu.`, sendCode: "Code pampu", phoneLinked: "Phone link ayyindi ✓", delAcct: "Account delete cheyyi", delWarn: "Nee account, login, app chat history delete avuthayi. Password tho confirm cheyyi.", delConfirm: "Delete confirm", deleted: "Account delete ayyindi.", getCode: "Code pampu", verify: "Login", codeHint: "Code raakapothe WhatsApp lo Julie ki \"login\" ani pampu.", changeNum: "Number marchu", codeSentTo: n => `+${n} ki WhatsApp lo code pampa.`, waitCode: "Code already pampa. WhatsApp chudu.",
@@ -94,7 +94,7 @@ const T = {
     loginSub: "Enter your WhatsApp number. The code comes on WhatsApp.", loginSub2: "Your personal AI. Log in or create an account.", loginWays: "Ways to log in", tabLogin: "Log in", tabSignup: "Sign up", tabWa: "WhatsApp",
     idLabel: "Email or phone number", idPh: "Email or phone number", pwLabel: "Password", newPwLabel: "Password (8+ characters)", nameLabel: "Your name", emailLabel: "Email", phoneLabel: "Phone (WhatsApp) — optional", showPw: "Show password",
     logIn: "Log in", forgot: "Forgot password?", createAcct: "Create account", suHint: "Your phone links only after you verify it with a WhatsApp code. New accounts start on the Free plan.",
-    forgotT: "Reset password", forgotSub: "Enter your email or verified phone. The reset code goes to your verified WhatsApp.", sendResetCode: "Send reset code", backLogin: "Back to log in", setPw: "Set new password", rsSentTo: n => `Code sent on WhatsApp to ${n}.`, rsSentEmail: n => `Code sent by email to ${n}.`, fgNoChannel: "This account has no linked WhatsApp phone and an email code can't be sent right now. Log in with Google and change the password in Profile, or ask the Julie owner for help.",
+    forgotT: "Reset password", forgotSub: "Enter your email or verified phone. Email gets an email code; phone gets a WhatsApp code.", fgWaBtn: "Send WhatsApp code instead", sendResetCode: "Send reset code", backLogin: "Back to log in", setPw: "Set new password", rsSentTo: n => `Code sent on WhatsApp to ${n}.`, rsSentEmail: n => `Code sent by email to ${n}.`, fgNoChannel: "This account has no linked WhatsApp phone and an email code can't be sent right now. Log in with Google and change the password in Profile, or ask the Julie owner for help.",
     verifyPhoneT: "Verify phone", pvSentTo: n => `We sent a 6-digit code on WhatsApp to ${n}.`, later: "Later", needId: "Enter your email or phone.", needPw: "Enter your password.", need10: "Enter a 10-digit number.", triesLeft: n => ` (${n} tries left)`,
     netBlockedT: "Can't reach Julie's server.", netBlocked: "Your network (ISP) may be blocking *.workers.dev. Switch between mobile data and Wi-Fi, or turn on Private DNS (1.1.1.1 / dns.google).", offline: "You're offline. Check your connection and try again.", retry: "Try again",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verified`, phoneNone: "No phone linked. Link one to log in by phone and reset your password.", phonePend: n => `Phone ${n}: not verified yet.`, sendCode: "Send code", phoneLinked: "Phone linked ✓", delAcct: "Delete account", delWarn: "This deletes your account, login and app chat history. Confirm with your password.", delConfirm: "Confirm delete", deleted: "Account deleted.", getCode: "Send code", verify: "Log in", codeHint: "No code? Send \"login\" to Julie on WhatsApp.", changeNum: "Change number", codeSentTo: n => `Code sent on WhatsApp to +${n}.`, waitCode: "Code already sent. Check WhatsApp.",
@@ -146,7 +146,7 @@ const T = {
   },
   hi: {
     skip: "सामग्री पर जाएँ", numLabel: "WhatsApp नंबर", codeLabel: "6 अंकों का कोड", loginSub: "अपना WhatsApp नंबर डालें। कोड WhatsApp पर आएगा।", loginSub2: "आपकी निजी AI। लॉग इन करें या नया अकाउंट बनाएँ।", loginWays: "लॉग इन करने के तरीके", tabLogin: "लॉग इन", tabSignup: "साइन अप", tabWa: "WhatsApp कोड", idLabel: "ईमेल या फ़ोन नंबर", idPh: "ईमेल या फ़ोन नंबर", pwLabel: "पासवर्ड", newPwLabel: "पासवर्ड (कम से कम 8)", nameLabel: "आपका नाम", emailLabel: "ईमेल", phoneLabel: "फ़ोन (WhatsApp) — वैकल्पिक", showPw: "पासवर्ड दिखाएँ", logIn: "लॉग इन", forgot: "पासवर्ड भूल गए?", createAcct: "अकाउंट बनाएँ", suHint: "फ़ोन WhatsApp कोड से वेरीफ़ाई होने के बाद ही लिंक होगा। नए अकाउंट Free प्लान पर शुरू होते हैं।",
-    forgotT: "पासवर्ड रीसेट", forgotSub: "अपना ईमेल या वेरीफ़ाई किया हुआ फ़ोन डालें। रीसेट कोड आपके वेरीफ़ाई किए WhatsApp पर जाएगा।", sendResetCode: "रीसेट कोड भेजें", backLogin: "लॉग इन पर वापस", setPw: "नया पासवर्ड सेट करें", rsSentTo: n => `${n} पर WhatsApp में कोड भेजा।`, rsSentEmail: n => `${n} पर email में कोड भेजा।`, fgNoChannel: "इस account का WhatsApp phone link नहीं है और email code अभी नहीं भेज सकते। Google से login करके Profile में password बदलें, या Julie owner से मदद मांगें।",
+    forgotT: "पासवर्ड रीसेट", forgotSub: "अपना ईमेल या वेरीफ़ाई किया हुआ फ़ोन डालें। ईमेल पर email code, फ़ोन पर WhatsApp code आएगा।", fgWaBtn: "WhatsApp code भेजें", sendResetCode: "रीसेट कोड भेजें", backLogin: "लॉग इन पर वापस", setPw: "नया पासवर्ड सेट करें", rsSentTo: n => `${n} पर WhatsApp में कोड भेजा।`, rsSentEmail: n => `${n} पर email में कोड भेजा।`, fgNoChannel: "इस account का WhatsApp phone link नहीं है और email code अभी नहीं भेज सकते। Google से login करके Profile में password बदलें, या Julie owner से मदद मांगें।",
     verifyPhoneT: "फ़ोन वेरीफ़ाई करें", pvSentTo: n => `${n} पर WhatsApp में 6 अंकों का कोड भेजा।`, later: "बाद में", needId: "ईमेल या फ़ोन डालें।", needPw: "पासवर्ड डालें।", need10: "10 अंकों का नंबर डालें।", triesLeft: n => ` (${n} मौके बचे)`,
     netBlockedT: "Julie के सर्वर से कनेक्ट नहीं हो रहा।", netBlocked: "आपका नेटवर्क (ISP) *.workers.dev को ब्लॉक कर रहा हो सकता है। मोबाइल डेटा ↔ Wi-Fi बदलकर देखें, या Private DNS (1.1.1.1 / dns.google) चालू करें।", offline: "इंटरनेट नहीं है। कनेक्शन देखकर फिर कोशिश करें।", retry: "फिर कोशिश करें",
     account: "अकाउंट", phoneOk: n => `फ़ोन: ${n} ✓ वेरीफ़ाई हो गया`, phoneNone: "कोई फ़ोन लिंक नहीं है। लिंक करने पर फ़ोन से लॉग इन + पासवर्ड रीसेट मिलेगा।", phonePend: n => `फ़ोन ${n}: अभी वेरीफ़ाई नहीं हुआ।`, sendCode: "कोड भेजें", phoneLinked: "फ़ोन लिंक हो गया ✓", delAcct: "अकाउंट डिलीट करें", delWarn: "इससे आपका अकाउंट, लॉग इन, ऐप चैट हिस्ट्री डिलीट हो जाएगी। पासवर्ड से कन्फ़र्म करें।", delConfirm: "डिलीट कन्फ़र्म करें", deleted: "अकाउंट डिलीट हो गया।", getCode: "कोड भेजें", verify: "लॉग इन", codeHint: "कोड नहीं आया? WhatsApp पर Julie को \"login\" भेजें।", changeNum: "नंबर बदलें", codeSentTo: n => `+${n} पर WhatsApp में कोड भेजा।`, waitCode: "कोड पहले ही भेजा गया है। WhatsApp देखें।",
@@ -189,7 +189,7 @@ const T = {
   },
   "hi-Latn": {
     skip: "Content par jao", numLabel: "WhatsApp number", codeLabel: "6 digit ka code", loginSub: "Apna WhatsApp number dalo. Code WhatsApp par aayega.", loginSub2: "Aapki personal AI. Log in karo ya naya account banao.", loginWays: "Log in karne ke tareeke", tabLogin: "Log in", tabSignup: "Sign up", tabWa: "WhatsApp", idLabel: "Email ya phone number", idPh: "Email ya phone number", pwLabel: "Password", newPwLabel: "Password (kam se kam 8)", nameLabel: "Aapka naam", emailLabel: "Email", phoneLabel: "Phone (WhatsApp) — optional", showPw: "Password dikhao", logIn: "Log in", forgot: "Password bhool gaye?", createAcct: "Account banao", suHint: "Phone WhatsApp code se verify hone ke baad hi link hoga. Naye accounts Free plan par shuru hote hain.",
-    forgotT: "Password reset", forgotSub: "Apna email ya verified phone dalo. Reset code aapke verified WhatsApp par jayega.", sendResetCode: "Reset code bhejo", backLogin: "Log in par wapas", setPw: "Naya password set karo", rsSentTo: n => `${n} par WhatsApp me code bheja.`, rsSentEmail: n => `${n} par email me code bheja.`, fgNoChannel: "Is account ka WhatsApp phone link nahi hai aur email code abhi nahi bhej sakte. Google se login karke Profile me password badlo, ya Julie owner se madad mango.",
+    forgotT: "Password reset", forgotSub: "Apna email ya verified phone dalo. Email par email code, phone par WhatsApp code aayega.", fgWaBtn: "WhatsApp code bhejo", sendResetCode: "Reset code bhejo", backLogin: "Log in par wapas", setPw: "Naya password set karo", rsSentTo: n => `${n} par WhatsApp me code bheja.`, rsSentEmail: n => `${n} par email me code bheja.`, fgNoChannel: "Is account ka WhatsApp phone link nahi hai aur email code abhi nahi bhej sakte. Google se login karke Profile me password badlo, ya Julie owner se madad mango.",
     verifyPhoneT: "Phone verify karo", pvSentTo: n => `${n} par WhatsApp me 6 digit ka code bheja.`, later: "Baad me", needId: "Email ya phone dalo.", needPw: "Password dalo.", need10: "10 digit ka number dalo.", triesLeft: n => ` (${n} mauke bache)`,
     netBlockedT: "Julie ke server se connect nahi ho raha.", netBlocked: "Aapka network (ISP) *.workers.dev ko block kar raha ho sakta hai. Mobile data ↔ Wi-Fi badal kar dekho, ya Private DNS (1.1.1.1 / dns.google) on karo.", offline: "Internet nahi hai. Connection dekh kar phir try karo.", retry: "Phir try karo",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verify ho gaya`, phoneNone: "Koi phone link nahi hai. Link karne par phone se log in + password reset milega.", phonePend: n => `Phone ${n}: abhi verify nahi hua.`, sendCode: "Code bhejo", phoneLinked: "Phone link ho gaya ✓", delAcct: "Account delete karo", delWarn: "Isse aapka account, log in, app chat history delete ho jayegi. Password se confirm karo.", delConfirm: "Delete confirm karo", deleted: "Account delete ho gaya.", getCode: "Code bhejo", verify: "Log in", codeHint: "Code nahi aaya? WhatsApp par Julie ko \"login\" bhejo.", changeNum: "Number badlo", codeSentTo: n => `+${n} par WhatsApp me code bheja.`, waitCode: "Code pehle hi bheja gaya hai. WhatsApp dekho.",
@@ -337,7 +337,7 @@ $("#suForm").onsubmit = e => {
   const json = { name: $("#suName").value.trim(), email: $("#suEmail").value.trim(), phone: $("#suPhone").value.replace(/[^\d+]/g, ""), password: $("#suPass").value };
   authCall($("#suBtn"), "auth/signup", json, d => {
     $("#suPass").value = ""; setSession(d);
-    if (d.phone_status === "sent") { $("#pvSent").textContent = t("pvSentTo", "+" + d.account.phone_pending); showForm("pvForm", "pvCode"); return; }
+    if (d.phone_status === "sent" || d.phone_status === "cooldown") { $("#pvSent").textContent = t("pvSentTo", "+" + d.account.phone_pending); showForm("pvForm", "pvCode"); return; }
     enter(); if (d.phone_msg) setTimeout(() => sheet(d.phone_msg), 400);
   }).then(d => { if (d && !d.ok && d.field) $("#su" + d.field[0].toUpperCase() + d.field.slice(1))?.focus(); });
 };
@@ -346,22 +346,27 @@ $$("[data-back]").forEach(b => b.onclick = () => setTab("pw"));
 $("#fgForm").onsubmit = async e => {
   e.preventDefault(); const id = normId($("#fgId").value); const fe = $("#fgErr");
   if (!id) { if (fe) fe.textContent = t("needId"); $("#loginErr").textContent = t("needId"); return $("#fgId").focus(); }
-  const btn = $("#fgBtn"); btn.disabled = true; if (fe) fe.textContent = ""; $("#loginErr").textContent = "";
+  const btn = $("#fgBtn"); btn.disabled = true; if (fe) fe.textContent = ""; $("#loginErr").textContent = ""; $("#fgWaBtn").hidden = true;
   const fail = m => { if (fe) { fe.textContent = m; fe.scrollIntoView({ block: "nearest" }); } $("#loginErr").textContent = m; if (S.vf) speak(m); };
+  const openReset = d => { S.resetId = id; S.resetMode = d.channel === "email" ? "email" : "wa"; $("#rsSent").textContent = S.resetMode === "email" ? t("rsSentEmail", d.to || "") : t("rsSentTo", d.to || ""); showForm("rsForm", "rsCode"); };
   try {
     const d = await api("auth/forgot", { method: "POST", json: { id } });
-    if (d.ok) { S.resetId = id; S.resetMode = "wa"; $("#rsSent").textContent = t("rsSentTo", d.to || ""); showForm("rsForm", "rsCode"); return; }
-    if (d.no_phone) { /* v143: no WhatsApp route — try the email code route, never a dead end */
-      const d2 = await api("auth/forgot-email", { method: "POST", json: { id } });
-      if (d2.ok) { S.resetId = id; S.resetMode = "email"; $("#rsSent").textContent = t("rsSentEmail", d2.to || ""); showForm("rsForm", "rsCode"); return; }
-      fail(d2.no_channel ? t("fgNoChannel") : (d2.error || t("netErr"))); return;
-    }
-    fail(d.error || t("netErr"));
+    if (d.ok) { openReset(d); return; }
+    if (d.email_failed && d.wa_available) { fail(d.error || t("netErr")); $("#fgWaBtn").hidden = false; return; }
+    fail(d.no_channel ? t("fgNoChannel") : (d.error || t("netErr")));
   } catch (err) { fail(err.message === "net" ? t("netBlockedT") : t("netErr")); } finally { btn.disabled = false; }
+};
+$("#fgWaBtn").onclick = async () => {
+  const id = normId($("#fgId").value); const fe = $("#fgErr"); const btn = $("#fgWaBtn"); btn.disabled = true;
+  try {
+    const d = await api("auth/forgot", { method: "POST", json: { id, channel: "wa" } });
+    if (d.ok) { S.resetId = id; S.resetMode = "wa"; $("#rsSent").textContent = t("rsSentTo", d.to || ""); showForm("rsForm", "rsCode"); return; }
+    if (fe) fe.textContent = d.error || t("netErr");
+  } catch (err) { if (fe) fe.textContent = err.message === "net" ? t("netBlockedT") : t("netErr"); } finally { btn.disabled = false; }
 };
 $("#rsForm").onsubmit = e => {
   e.preventDefault();
-  authCall($("#rsBtn"), S.resetMode === "email" ? "auth/reset-email" : "auth/reset", { id: S.resetId, code: $("#rsCode").value, password: $("#rsPass").value }, d => { $("#rsPass").value = ""; $("#rsCode").value = ""; setSession(d); enter(); });
+  authCall($("#rsBtn"), S.resetMode === "email" ? "auth/reset-email" : "auth/reset", { id: S.resetId, channel: S.resetMode, code: $("#rsCode").value, password: $("#rsPass").value }, d => { $("#rsPass").value = ""; $("#rsCode").value = ""; setSession(d); enter(); });
 };
 $("#pvForm").onsubmit = e => {
   e.preventDefault();
