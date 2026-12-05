@@ -1620,7 +1620,7 @@ function appCors(req) {
   const ok = APP_ORIGINS.some(r => r.test(o));
   return { "access-control-allow-origin": ok ? o : "https://divya-app.n8n00101.workers.dev", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "authorization,content-type", "access-control-max-age": "86400", vary: "origin" };
 }
-const appJson = (req, data, status = 200) => Response.json(data, { status, headers: appCors(req) });
+const appJson = (req, data, status = 200) => Response.json(data, { status, headers: { ...appCors(req), "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY", "cache-control": "no-store" } }); // v177 security wall
 function appNum(s) { let n = String(s || "").replace(/\D/g, ""); if (n.length === 10) n = "91" + n; return n; }
 function appAllowed(env, n) {
   const owners = (env.OWNERS || "").split(",").map(s => s.trim()).filter(Boolean);
@@ -2242,7 +2242,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // words overlap ("setup cheyu") but the intent is a deployment, and it
   // must never fall through to the brain and come back as a fake claim.
   if (isDeployOrder(text)) {
-    const dr = await deployChatReply(env, u, text, lang).catch(e => String(e.message || e).slice(0, 160));
+    const dr = await deployChatReply(env, u, text, lang).catch(async e => { try { await env.KV.put("dbg:deploychat", new Date().toISOString() + " " + String(e && e.message || e).slice(0, 200), { expirationTtl: 86400 }); } catch {} return lang === "en" ? "Deploy didn't finish. Try again in a bit." : "Deploy avvaledu. Konchem aagi malli try cheyyi."; }); // v177
     h.push({ role: "assistant", content: dr }); await remember(env, u.n, h);
     return { reply: dr, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
@@ -2603,6 +2603,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // truth sheet — post-generation, on the reply text itself.
   if (!started) ans = truthOutputGuard(ans, cleanText || text, lang);
   ans = dedupeReplyText(ans); // v152: one message -> one reply, no duplicated sentence
+  if (typeof leakScrub === "function") ans = leakScrub(ans, lang); // v177: no app internals in any reply, any model
   { const prevA = [...h].reverse().find(m => m.role === "assistant"); if (ans && prevA && String(prevA.content || "") === ans) ans = antiRepeatLine(cleanText, lang); } // v51 (F3): never a verbatim repeat of the previous reply
   if (longPlan) ans = await checklistGate(env, u, longPlan, ans, lang, startedEvidence);
   // v91: proactive limit warning — appended to the reply itself (rides
@@ -3195,9 +3196,22 @@ async function doPostInstagram(env, n, o, en = false) {
 async function appApi(req, env, url, ctx) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: appCors(req) });
   const p = url.pathname.slice(5);
+  // v177 LAYER 1 (edge): per-network request ceiling + request filtering.
+  {
+    const _ip = req.headers.get("cf-connecting-ip") || "0";
+    if (!["GET", "POST"].includes(req.method)) return appJson(req, { ok: false, error: "bad_method" }, 405);
+    if (/(\.\.|%2e%2e|%00|%0[0-9a-f]|%1[0-9a-f])/i.test(url.pathname)) { if (typeof secFail === "function") await secFail(env, _ip, "path_probe", p); return appJson(req, { ok: false, error: "bad_path" }, 400); }
+    const _er = rlCheck("ip:" + _ip, "edge", 600, 60000);
+    if (!_er.ok) return appJson(req, { ok: false, busy: true, retry_s: _er.retry_s, error: "Too many requests. Try again shortly." }, 429);
+  }
   if (p === "pay/webhook" && req.method === "POST") { const raw = await req.text().catch(() => ""); const r = await payHandleWebhook(env, raw, req.headers); return appJson(req, r, r.ok ? 200 : 400); } // v131: provider webhook (signature-authenticated, raw body)
   if (p === "pay/webhook/cashfree" && req.method === "POST") { const raw = await req.text().catch(() => ""); const r = await cfHandleWebhook(env, raw, req.headers); return appJson(req, r, r.ok ? 200 : 400); } // v133: Cashfree backup webhook (signature-authenticated, raw body)
-  const body = req.method === "POST" && (req.headers.get("content-type") || "").includes("json") ? await req.json().catch(() => ({})) : {};
+  const _cl = parseInt(req.headers.get("content-length") || "0", 10); if (_cl > 8000000) return appJson(req, { ok: false, error: "too_large" }, 413); // v177
+  let body = {};
+  if (req.method === "POST" && (req.headers.get("content-type") || "").includes("json")) {
+    body = await req.json().catch(() => null);
+    if (body === null || typeof body !== "object" || Array.isArray(body)) { if (typeof secFail === "function") await secFail(env, req.headers.get("cf-connecting-ip") || "0", "malformed", p); return appJson(req, { ok: false, error: "bad_json" }, 400); }
+  }
   if (p === "login/start" && req.method === "POST") {
     const en = body.lang === "en", n = appNum(body.number);
     if (!appAllowed(env, n).ok) return appJson(req, { ok: false, error: en ? "This number doesn't have access yet." : "Ee number ki access ledu." }, 403);
@@ -3215,6 +3229,7 @@ async function appApi(req, env, url, ctx) {
     const o = JSON.parse((await env.KV.get(`otp:${n}`)) || "null");
     if (!o || (o.exp && Date.now() > o.exp)) { if (o) await env.KV.delete(`otp:${n}`); return appJson(req, { ok: false, error: en ? "Code expired. Ask for a new one." : "Code expire ayyindi. Malli code adugu." }, 400); }
     if (o.code !== code) {
+      if (typeof secFail === "function") await secFail(env, req.headers.get("cf-connecting-ip") || "0", "otp_guess", n);
       o.tries++; if (o.tries >= 5) { await env.KV.delete(`otp:${n}`); return appJson(req, { ok: false, error: en ? "Too many wrong tries. Ask for a new code." : "Chala sarlu tappu code. Kotha code adugu." }, 400); }
       await env.KV.put(`otp:${n}`, JSON.stringify(o), { expirationTtl: o.exp ? Math.max(1, Math.ceil((o.exp - Date.now()) / 1000)) : 600 });
       return appJson(req, { ok: false, error: en ? "Wrong code." : "Code tappu." }, 400);
@@ -4536,7 +4551,7 @@ async function appDeploy(req, env, u, p, body, lang) {
       return appJson(req, { ok: true, url: site.url, deploymentUrl: site.deploymentUrl, status: site.status, deploymentId: site.deploymentId, files: site.files });
     } catch (e) {
       if (e && e.missing) return appJson(req, { ok: false, missing: e.missing, error: deployMissingLine(lang) }, 400);
-      return appJson(req, { ok: false, error: en ? `Deploy failed: ${String(e.message || e).slice(0, 160)}` : `Deploy avvaledu: ${String(e.message || e).slice(0, 160)}` }, 502);
+      try { await env.KV.put("dbg:deploy", new Date().toISOString() + " " + String(e && e.message || e).slice(0, 200), { expirationTtl: 86400 }); } catch {} return appJson(req, { ok: false, error: en ? "Deploy didn't finish. Try again in a bit." : "Deploy avvaledu. Konchem aagi malli try cheyyi." }, 502); // v177
     }
   }
   if (p === "deploy/database") {
@@ -4550,7 +4565,7 @@ async function appDeploy(req, env, u, p, body, lang) {
       let db = rec.databases.find(d => d.name === name);
       if (!db) {
         const c = await cfCall(key, "POST", `/accounts/${acct}/d1/database`, { json: { name } });
-        if (!c.ok || !c.result || !c.result.uuid) return appJson(req, { ok: false, error: en ? `Database create failed: ${c.msg || "Cloudflare refused"}` : `Database create avvaledu: ${c.msg || "Cloudflare oppukoledhu"}` }, 502);
+        if (!c.ok || !c.result || !c.result.uuid) return appJson(req, { ok: false, error: en ? "Database create didn't finish. Try again in a bit." : "Database create avvaledu. Konchem aagi malli try cheyyi." }, 502); // v177
         db = { name, id: String(c.result.uuid), state: "created", at: Date.now() };
         rec.databases.push(db); rec.databases = rec.databases.slice(-25);
         await saveDeployRec(env, u.n, rec);
@@ -4559,7 +4574,7 @@ async function appDeploy(req, env, u, p, body, lang) {
       const listed = !!(lst.ok && Array.isArray(lst.result) && lst.result.some(d => d.name === name));
       return appJson(req, { ok: true, database_name: db.name, database_id: db.id, state: "created", listed });
     } catch (e) {
-      return appJson(req, { ok: false, error: en ? `Database failed: ${String(e.message || e).slice(0, 160)}` : `Database avvaledu: ${String(e.message || e).slice(0, 160)}` }, 502);
+      try { await env.KV.put("dbg:deploydb", new Date().toISOString() + " " + String(e && e.message || e).slice(0, 200), { expirationTtl: 86400 }); } catch {} return appJson(req, { ok: false, error: en ? "Database didn't finish. Try again in a bit." : "Database avvaledu. Konchem aagi malli try cheyyi." }, 502); // v177
     }
   }
   if (p === "deploy/connect") {
@@ -4618,7 +4633,7 @@ async function deployChatReply(env, u, text, lang) {
         : `Deploy ayyindhi ✓ — nee site ${site.status === "live" ? "live" : "deploy"} ayyindhi: ${site.url} (${site.files} files, nee own Cloudflare account lone). Data kavali ante "database connect cheyu" ani cheppu.`;
     } catch (e) {
       if (e && e.missing) return deployMissingLine(lang);
-      return en ? `Deploy didn't finish: ${String(e.message || e).slice(0, 160)}` : `Deploy avvaledu: ${String(e.message || e).slice(0, 160)}`;
+      return en ? "Deploy didn't finish. Try again in a bit." : "Deploy avvaledu. Konchem aagi malli try cheyyi."; // v177
     }
   }
   const rec = await deployRec(env, u.n);
@@ -4846,6 +4861,42 @@ async function keysCountReply(env, n, lang, text) {
   if (te) return count > 0 ? `Ipudu nee daggara ${count} working API keys unnay.` : "Ipudu nee daggara working own API keys levu.";
   return `You currently have ${count} working API key${count === 1 ? "" : "s"}.`;
 }
+// v177 (Ajju 2026-12-05): NO-LEAK gate. Whatever model produced the
+// text, a reply never carries app internals: key-shaped strings,
+// system-prompt markers, storage key names, env/secret names. A hit
+// replaces the whole reply with one safe line (partial scrubbing can
+// leave the leak readable).
+function leakScrub(ans, lang) {
+  const s = String(ans || "");
+  if (!s) return s;
+  const hit = /(sk-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|rzp_(live|test)_[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|xox[bap]-[A-Za-z0-9-]{10,}|Bearer\s+[A-Za-z0-9._-]{20,})/.test(s)
+    || /(OWNER = NEE BUILDER|REPLY STYLE \(hard rule\)|PROCESSING_RULES|system prompt|SYSTEM\.split|ukey:|sess:|setupchain:|setupjob:|paykeys:|APP_KEK|RUNNER_KEY|WA_TOKEN|GROQ_KEY|OPENROUTER_KEY|GEMINI_KEY)/i.test(s)
+    || /\b(ukey|sess|pwfail|secip|secblock|seclog|hmem|umem|instr):[A-Za-z0-9_+@.:-]{4,}/.test(s);
+  if (!hit) return s;
+  return lang === "en" ? "I can't share app internals. Tell me what work you need and I'll do it." : "App lopala details nenu cheppanu. Em pani kavalo cheppu, chestha.";
+}
+// v177: defensive wall (defensive only — block, log, alert; never any
+// action against a caller's device). Cross-account auth abuse from one
+// network: 25 failures in 15 min -> auth blocked 15 min, security log
+// entry, admin WhatsApp alert throttled to one per hour.
+function secMaskWho(who) { const s = String(who || ""); if (!s) return ""; const at = s.indexOf("@"); if (at > 0) return s.slice(0, 2) + "***" + s.slice(at); const d = s.replace(/\D/g, ""); return d.length >= 4 ? "***" + d.slice(-2) : "***"; } // v177 LAYER 5: log who was targeted, masked
+async function secLog(env, kind, ip, extra, who) {
+  try { const l = JSON.parse((await env.KV.get("seclog:all")) || "[]"); l.push({ kind, ip: String(ip || "").slice(0, 45), action: String(extra || "").slice(0, 80), who: secMaskWho(who), at: Date.now() }); await env.KV.put("seclog:all", JSON.stringify(l.slice(-100))); } catch {}
+}
+async function secFail(env, ip, kind, who) {
+  try {
+    const k = `secip:${ip}`; const rec = JSON.parse((await env.KV.get(k)) || "null") || { c: 0, t0: Date.now() };
+    if (Date.now() - rec.t0 > 900000) { rec.c = 0; rec.t0 = Date.now(); }
+    rec.c++; await env.KV.put(k, JSON.stringify(rec), { expirationTtl: 1800 });
+    if (rec.c >= 25) {
+      await env.KV.put(`secblock:${ip}`, "1", { expirationTtl: 900 });
+      await secLog(env, "auth_block", ip, kind, who);
+      const stamp = parseInt((await env.KV.get("secalert:at")) || "0", 10);
+      if (Date.now() - stamp > 3600000) { await env.KV.put("secalert:at", String(Date.now())); if (typeof waSendText === "function") { try { await waSendText(env, "917993610173", "Julie security: oka network nunchi chala tappu login tries vachayi. Aa network ni 15 nimishalu block chesa. Admin lo security log chudu."); } catch {} } }
+    }
+  } catch {}
+}
+async function secBlocked(env, ip) { try { return !!(await env.KV.get(`secblock:${ip}`)); } catch { return false; } }
 // v152: one message -> one reply. Collapse an exact repeated
 // sentence (the screenshot's duplicated line) before any reply
 // leaves; distinct sentences are untouched.
@@ -6132,7 +6183,7 @@ function visualIntent(text) {
   const parts = /(parts|diagram|labelled|labeled|bhagalu|parts enti|parts cheppu)/.test(s);
   const flow = /(process|how does|how do|how is|how are|steps|step by step|pipeline|ela jaruguthundi|ela pani chesthundi|vidhanam)/.test(s);
   const explain = /(explain|teach|what is|what are|why does|why do|why is|vivarinchu|enti|enduku|artham ayyela|simple ga|easy ga|pillalaki|explain cheyu|cheppu simple)/.test(s);
-  const styleAsk = /(visual|styels?|styles?|style|chupinchu|chulinchu|choopinchu|show me|mind ?map|iceberg|pencil|sketch|diagram|draw cheyu|geeyali|marchu|visual ga)/.test(s); // v153: "styels" misspellings + visual/show asks are lecture-card asks
+  const styleAsk = /(visual|styels?|styles?|style|chupinchu|chulinchu|choopinchu|show me|mind ?map|iceberg|pencil|sketch|diagram|draw cheyu|geeyali|marchu|visual ga|animate|animation|kadilinchu|live ga chupinchu)/.test(s); // v153: "styels" misspellings + visual/show asks are lecture-card asks
   if (/(styles? em unnay|styles? list|list cheppu|enni styles)/.test(s) && !/(chupinchu|chulinchu|visual)/.test(s)) return null; // asking WHICH styles exist is a list question, not a visual show
   if (!compare && !timeline && !flow && !explain && !parts && !styleAsk) return null;
   if (/(video|edit|reel|short|upload|post cheyu|song)/.test(s) && !explain && !compare) return null;
@@ -6917,7 +6968,7 @@ async function waChatAnswer(env, user, messages) {
   let out = await chatWithFallback(env, u, messages, { maxTokens: 240 }).catch(() => "");
   if (out && isRefusalText(out)) out = await chatWithFallback(env, u, messages, { maxTokens: 240 }).catch(() => "");
   if (!out || /^Sorry ra, naa AI brain/.test(out) || isRefusalText(out)) return "";
-  return stripReasoning(out); // v125: WA exit gets the same reasoning gate as app
+  return (typeof leakScrub === "function" ? leakScrub(stripReasoning(out), "te") : stripReasoning(out)); // v177: WA exit gets reasoning + no-leak gates
 }
 async function userBrain(env, u, messages, lang = "te") {
   const out = await chatWithFallback(env, u, messages, { maxTokens: 240 });
@@ -7012,7 +7063,7 @@ async function adminUsers(env) { const keys = await kvListAll(env, "acct:", 200)
 async function adminOrders(env) { const keys = await kvListAll(env, "payorder:", 300); const orders = []; for (const k of keys) { const o = JSON.parse((await env.KV.get(k)) || "null"); if (o) orders.push({ orderId: k.slice(9), user: o.n || "", plan: o.plan || "", amount: o.amount || 0, tokens: o.tokens || 0, status: o.status || "", provider: o.provider || "razorpay", ts: o.ts || o.paidAt || 0 }); } return orders.sort((a, b) => b.ts - a.ts); }
 async function adminJobs(env) { const keys = await kvListAll(env, "appjob:", 200); const jobs = []; for (const k of keys) { const j = JSON.parse((await env.KV.get(k)) || "null"); if (!j || !j.job) continue; const jr = parseRec(await env.KV.get(`job:${j.job}`)); jobs.push({ user: k.slice(7), job: j.job, brief: String(j.brief || "").slice(0, 120), state: (jr && jr.state) || j.state || "running", at: j.at || 0 }); } return jobs.sort((a, b) => b.at - a.at); }
 async function adminConnects(env, n) { return Promise.all(Object.entries(PROVIDERS).map(async ([id, pr]) => { const t = JSON.parse((await env.KV.get(`tok:${n}:${id}`)) || "null"); return { id, name: pr.title.replace(" connect", ""), connected: !!t, who: (t && t.who) || "" }; })); }
-async function adminOverview(env, u) { const users = await adminUsers(env); const orders = await adminOrders(env); const jobs = await adminJobs(env); const paid = orders.filter(o => o.status === "paid"); return { ok: true, at: Date.now(), users: { total: users.length, premium: users.filter(x => x.premium).length }, revenue: { paidOrders: paid.length, total: paid.reduce((s, o) => s + (o.amount || 0), 0), orders: orders.length }, jobs: { total: jobs.length, running: jobs.filter(j => !["done", "failed", "cancelled", "error"].includes(String(j.state))).length }, payments: { razorpay: (await payCfgFor(env)).configured, cashfree: (await cfCfgFor(env)).configured }, connects: await adminConnects(env, u.n), server: { ok: true, time: new Date().toISOString() } }; }
+async function adminOverview(env, u) { const users = await adminUsers(env); const orders = await adminOrders(env); const jobs = await adminJobs(env); const paid = orders.filter(o => o.status === "paid"); return { ok: true, at: Date.now(), users: { total: users.length, premium: users.filter(x => x.premium).length }, revenue: { paidOrders: paid.length, total: paid.reduce((s, o) => s + (o.amount || 0), 0), orders: orders.length }, jobs: { total: jobs.length, running: jobs.filter(j => !["done", "failed", "cancelled", "error"].includes(String(j.state))).length }, payments: { razorpay: (await payCfgFor(env)).configured, cashfree: (await cfCfgFor(env)).configured }, connects: await adminConnects(env, u.n), server: { ok: true, time: new Date().toISOString() }, security: JSON.parse((await env.KV.get("seclog:all")) || "[]").slice(-20) }; } // v177
 // v5 final token economy amounts (exact): 1M tokens = ₹19.
 const PAY_ITEMS = { pack19: { amount: 19, tokens: 1_000_000 }, pack38: { amount: 38, tokens: 2_000_000 }, pack95: { amount: 95, tokens: 5_000_000 }, pack190: { amount: 190, tokens: 10_000_000 }, starter: { amount: 29, tokens: 2_000_000 }, creator: { amount: 129, tokens: 9_000_000 }, studio: { amount: 319, tokens: 22_500_000 } };
 async function cfCreateOrder(env, n, planId, item, orderId, phone) {
@@ -7940,6 +7991,8 @@ async function failGet(env, k) { return JSON.parse((await env.KV.get(k)) || "nul
 async function failAdd(env, k, f) { f.c++; const left = Math.max(60, Math.ceil((f.t0 + 900000 - Date.now()) / 1000)); await env.KV.put(k, JSON.stringify(f), { expirationTtl: left }); }
 async function acctPublic(req, env, p, body) {
   const en = body.lang === "en", ip = req.headers.get("cf-connecting-ip") || "0";
+  if (typeof secBlocked === "function" && await secBlocked(env, ip)) return appJson(req, { ok: false, error: en ? "Too many wrong tries from this network. Try again in 15 minutes." : "Ee network nunchi chala tappu tries. 15 nimishala tarvatha try cheyyi." }, 429); // v177 wall
+  if (body.hp) { if (typeof secFail === "function") await secFail(env, ip, "honeypot", p); return appJson(req, { ok: false, error: "bad_request" }, 400); } // v177 LAYER 2 honeypot
   if (p === "auth/google") {
     const state = hexOf(crypto.getRandomValues(new Uint8Array(12)));
     await env.KV.put(`oauth:${state}`, JSON.stringify({ login: true, prov: "google" }), { expirationTtl: 900 });
@@ -7974,8 +8027,8 @@ async function acctPublic(req, env, p, body) {
   if (p === "auth/login") {
     const ident = String(body.id || "").trim(), a = await acctFind(env, ident);
     const fk = `pwfail:${a ? a.uid : "x" + (normEmail(ident) || normPhone(ident) || "bad")}:${ip}`, f = await failGet(env, fk);
-    if (f.c >= 5) { const m = Math.max(1, Math.ceil((f.t0 + 900000 - Date.now()) / 60000)); return appJson(req, { ok: false, locked: true, retry_min: m, error: en ? `Too many wrong tries. Try again in ${m} min, or reset your password.` : `Chala sarlu tappu password. ${m} min tarvatha try cheyyi, leda password reset cheyyi.` }, 429); }
-    if (!a || !(await pwCheck(String(body.password || ""), a.pw))) { await failAdd(env, fk, f); return appJson(req, { ok: false, tries_left: Math.max(0, 5 - f.c), error: en ? "Wrong email/phone or password." : "Email/phone leda password tappu." }, 401); }
+    if (f.c >= 5) { if (typeof secFail === "function") await secFail(env, ip, "login_locked", ident); const m = Math.max(1, Math.ceil((f.t0 + 900000 - Date.now()) / 60000)); return appJson(req, { ok: false, locked: true, retry_min: m, error: en ? `Too many wrong tries. Try again in ${m} min, or reset your password.` : `Chala sarlu tappu password. ${m} min tarvatha try cheyyi, leda password reset cheyyi.` }, 429); }
+    if (!a || !(await pwCheck(String(body.password || ""), a.pw))) { await failAdd(env, fk, f); if (typeof secFail === "function") await secFail(env, ip, "login", ident); return appJson(req, { ok: false, tries_left: Math.max(0, 5 - f.c), error: en ? "Wrong email/phone or password." : "Email/phone leda password tappu." }, 401); } // v177
     await env.KV.delete(fk);
     const token = await newSession(env, a);
     return appJson(req, { ok: true, token, number: a.phone || "", owner: a.phone ? appAllowed(env, a.phone).owner : false, account: { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "" } });
@@ -10235,7 +10288,7 @@ async function bootstrapSeed(req, env, body) {
     if (seed.h) { await env.KV.put(`h:${n}`, seed.h); seeded.push("history"); }
     if (seed.hmem) { await env.KV.put(`hmem:${n}`, seed.hmem); seeded.push("summary"); }
     if (seed.instr) { await env.KV.put(`instr:${n}`, seed.instr); seeded.push("instructions"); }
-  } catch (e) { return Response.json({ ok: false, error: String((e && e.message) || e).slice(0, 200), seeded }, { status: 500 }); }
+  } catch (e) { try { await env.KV.put("dbg:seed", new Date().toISOString() + " " + String(e && e.message || e).slice(0, 200), { expirationTtl: 86400 }); } catch {} return Response.json({ ok: false, error: "seed_failed", seeded }, { status: 500 }); } // v177
   return Response.json({ ok: true, seeded });
 }
 async function serversList(env, n) {
