@@ -1568,6 +1568,8 @@ body[data-screen="chat"] #s-chat:has(.msg) .msgs{padding-top:calc(52px + var(--s
 .board .sk-step[data-step]:not(.shown){opacity:0;filter:none}
 .sk-step.focus .sk-box{stroke:#000000}
 .sk-step.focus .sk-draw{stroke-dasharray:100;animation:skdraw .55s ease}
+.sk-step.focus .sk-letter-draw,.sk-title .sk-letter-draw{stroke-dasharray:100;animation:skdraw .22s ease both}
+.sk-step.focus circle.sk-letter-draw,.sk-title circle.sk-letter-draw{animation:fade .2s ease both}
 @keyframes skdraw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
 .lecture-svg{height:auto;aspect-ratio:360/640}
 .sk-title{font-family:"Segoe Print","Comic Sans MS",ui-rounded,system-ui,sans-serif}

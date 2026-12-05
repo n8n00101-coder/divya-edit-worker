@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v169";
+const APP_V = "julie-v170";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -1123,13 +1123,22 @@ function skSegHitsRect(p, q, r) {
    — no text inside boxes, no frames. The label gets the full unit
    width; sizes shrink only so the longest word fits with clear
    space around it. */
+function skLineWidth(t, size) {
+  /* mirrors skText: first word a touch bigger (1.1x, or 1.06x
+     when the line is a single word) */
+  const up = String(t || "").toUpperCase();
+  const sp = up.indexOf(" ");
+  if (sp === -1) return skTextUnits(up) * size * 1.06;
+  return skTextUnits(up.slice(0, sp)) * size * 1.1 + skTextUnits(up.slice(sp)) * size;
+}
 function skLabelSize(n, head) {
   const base = n.fs || 12.5;
-  const L = Math.max(1, ...String(head || "").split(/\s+/).map(w => w.length));
+  const words = String(head || "").split(/\s+/).filter(Boolean);
   const avail = Math.max(30, n.w - 18);
-  /* v169: hand-lettered capitals run wider — measure caps width
-     so labels still fit with clear space around every word. */
-  return Math.max(10, Math.min(base, avail / (L * .64)));
+  /* v170: size from the real drawn glyph width of the widest
+     word so labels fit with clear space around every word. */
+  const widest = Math.max(.5, ...words.map((w, wi) => skTextUnits(w) * (words.length === 1 ? 1.06 : wi === 0 ? 1.1 : 1)));
+  return Math.max(10, Math.min(base, avail / widest));
 }
 function skMaxChars(n, head) {
   const size = head ? skLabelSize(n, head) : (n.fs || 12.5);
@@ -1144,7 +1153,7 @@ function skLabelRect(n, step) {
   const head = skHead(step);
   const size = skLabelSize(n, head);
   const lines = skLabelLines(head, skMaxChars(n, head));
-  const w = Math.min(n.w - 12, Math.max(...lines.map(l => l.length)) * size * .68 + 10);
+  const w = Math.min(n.w - 12, Math.max(...lines.map(l => skLineWidth(l, size))) + 10);
   const h = lines.length * (size + 3) + 6;
   const top = n.shape === "label" ? n.y - h / 2 : skDrawingRect(n).y2 + 7;
   return { x1: n.x - w / 2, y1: top, x2: n.x + w / 2, y2: top + h, lines, size };
@@ -1559,32 +1568,126 @@ function skDoodle(kind, x, y, s) {
   const sx = (s / 100) * (1 + skJ(x + y * 3, .05)), sy = (s / 100) * (1 + skJ(x * 5 + y, .05));
   return `<g transform="translate(${x} ${y}) rotate(${rot}) translate(${(-s / 2).toFixed(1)} ${(-s / 2).toFixed(1)}) scale(${sx.toFixed(3)} ${sy.toFixed(3)})" fill="none" stroke="#000000" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${skHandify(d, Math.round(x * 3 + y * 7 + String(kind).length * 13))}</g>`;
 }
-/* v164 realism: hand lettering — each word sits on its own
-   slightly wobbling baseline at a slightly different size,
-   like a person actually wrote it. */
-function skText(x, y, t, size, seed, anchor) {
-  const rot = skJ(seed || 1, .6).toFixed(2);
-  /* v169 (Ajju 2026-12-05): words and numbers in the same
-     hand-lettered style as the references — marker capitals
-     with irregular letter heights, slight per-letter tilts and
-     uneven spacing, numbers handwritten the same way. The key
-     (first) word sits a touch bigger, like a lecturer's board.
-     No uniform computer text anywhere on the board. */
+/* v170 (Ajju 2026-12-05): board words are DRAWN, not typeset.
+   Wobbling a computer font is not hand-lettering — his verdict
+   on v169. Every letter and number is now built from marker
+   strokes: hand-shaped capitals in the Verbal to Visual style
+   (tall, slightly condensed, thick-thin strokes with tapered
+   ends), each letter drawn live stroke by stroke. Glyph space:
+   cap height 10 units, baseline y=10; entry = [advance, strokes]
+   where each stroke is a list of [x,y] points. */
+const SK_GLYPH = {
+  A: [6.4, [[[.4, 10], [3.2, .2], [6, 10]], [[1.6, 6.8], [4.9, 6.5]]]],
+  B: [5.8, [[[1, .2], [1, 10]], [[1, .4], [3.6, .4], [5, 1.6], [4.9, 3.4], [3.4, 4.6], [1, 4.6]], [[1, 4.6], [3.8, 4.6], [5.3, 6.2], [5.1, 8.4], [3.6, 10], [1, 10]]]],
+  C: [5.8, [[[5.3, 2], [3.8, .5], [1.9, 1.2], [.9, 3.4], [.9, 6.6], [2, 9], [3.9, 9.8], [5.4, 8.2]]]],
+  D: [6, [[[1, .2], [1, 10]], [[1, .3], [3.2, .3], [5.2, 2.2], [5.4, 5.2], [5, 8.2], [3.2, 10], [1, 10]]]],
+  E: [5.2, [[[4.8, .3], [1, .3], [1, 10], [5, 10]], [[1, 5], [4, 5]]]],
+  F: [5, [[[4.8, .3], [1, .3], [1, 10]], [[1, 4.9], [3.9, 4.9]]]],
+  G: [6, [[[5.4, 2.2], [4, .5], [2, 1.2], [1, 3.6], [1, 6.8], [2.2, 9.2], [4.2, 9.8], [5.5, 8.6], [5.5, 6.2], [3.6, 6]]]],
+  H: [6.2, [[[1, .2], [1, 10]], [[5.2, .2], [5.2, 10]], [[1, 5], [5.2, 5]]]],
+  I: [3, [[[1.5, .3], [1.5, 10]], [[.5, .3], [2.5, .3]], [[.5, 10], [2.5, 10]]]],
+  J: [4.6, [[[4.2, .3], [4.2, 7.6], [3.2, 9.6], [1.6, 9.8], [.7, 8.6]]]],
+  K: [6, [[[1, .2], [1, 10]], [[5.2, .3], [1.4, 5.2]], [[2.2, 4.2], [5.4, 10]]]],
+  L: [5, [[[1, .2], [1, 10], [4.9, 10]]]],
+  M: [7.6, [[[.6, 10], [.6, .3], [3.8, 5.4], [7, .3], [7, 10]]]],
+  N: [6.4, [[[.8, 10], [.8, .3], [5.6, 9.6], [5.6, .3]]]],
+  O: [6.2, [[[3.4, .3], [5.2, 1.2], [5.8, 3.4], [5.6, 6.4], [4.6, 8.8], [3, 9.9], [1.4, 8.9], [.6, 6.2], [.7, 3.2], [1.8, 1.1], [3.3, .4]]]],
+  P: [5.8, [[[1, 10], [1, .3]], [[1, .3], [3.8, .3], [5.1, 1.8], [4.9, 3.8], [3.6, 5], [1, 5]]]],
+  Q: [6.4, [[[3.4, .3], [5.2, 1.2], [5.8, 3.4], [5.6, 6.4], [4.6, 8.8], [3, 9.9], [1.4, 8.9], [.6, 6.2], [.7, 3.2], [1.8, 1.1], [3.3, .4]], [[3.6, 7.6], [6, 10.6]]]],
+  R: [6, [[[1, 10], [1, .3]], [[1, .3], [3.8, .3], [5.1, 1.8], [4.9, 3.8], [3.6, 5], [1, 5]], [[3.2, 5], [5.4, 10]]]],
+  S: [5.6, [[[5, 1.8], [3.6, .4], [1.8, .9], [1.2, 2.8], [2.2, 4.6], [4.2, 5.8], [5, 7.4], [4.2, 9.3], [2.4, 9.9], [.8, 8.6]]]],
+  T: [5.8, [[[.4, .4], [5.4, .4]], [[2.9, .4], [2.9, 10]]]],
+  U: [6.2, [[[.9, .3], [.9, 6.8], [1.8, 9.2], [3.1, 9.9], [4.5, 9.2], [5.3, 6.8], [5.3, .3]]]],
+  V: [6.2, [[[.4, .3], [3.1, 10], [5.8, .3]]]],
+  W: [8, [[[.3, .3], [1.9, 10], [3.9, 3.2], [5.9, 10], [7.7, .3]]]],
+  X: [6, [[[.6, .3], [5.4, 10]], [[5.4, .3], [.6, 10]]]],
+  Y: [6, [[[.5, .3], [3, 4.6], [5.5, .3]], [[3, 4.6], [3, 10]]]],
+  Z: [5.8, [[[.6, .4], [5.2, .4], [.8, 9.8], [5.4, 9.8]]]],
+  "0": [5.6, [[[3.1, .3], [4.7, 1.2], [5.2, 3.6], [5, 6.6], [4, 9], [2.7, 9.9], [1.3, 8.8], [.7, 6], [.8, 3.2], [1.8, 1.1], [3.1, .4]]]],
+  "1": [3.6, [[[1.2, 2.2], [2.4, .4], [2.4, 10]], [[1.2, 10], [3.4, 10]]]],
+  "2": [5.4, [[[.9, 2.4], [2.2, .6], [4.2, .8], [4.9, 2.8], [3.6, 5.4], [.9, 9.8], [5, 9.8]]]],
+  "3": [5.4, [[[1, 1.2], [3.2, .4], [4.8, 1.8], [4.4, 3.8], [2.8, 4.9], [4.6, 5.6], [5, 7.8], [3.8, 9.8], [1.6, 9.7], [.8, 8.6]]]],
+  "4": [5.8, [[[3.8, 10], [3.8, .3], [.7, 7.2], [5.4, 7.2]]]],
+  "5": [5.4, [[[4.8, .4], [1.2, .4], [1, 4.4], [3.4, 4], [5, 5.6], [4.8, 8.2], [3, 9.9], [1, 9.4], [.7, 8.2]]]],
+  "6": [5.6, [[[4.6, 1.6], [2.6, .6], [1.2, 2.6], [.8, 6.2], [1.6, 9], [3.2, 9.9], [4.9, 8.8], [5, 6.4], [3.6, 5], [1.6, 5.6], [.9, 7]]]],
+  "7": [5.2, [[[.7, .4], [5, .4], [2.8, 10]]]],
+  "8": [5.6, [[[2.8, 4.9], [1.4, 3.6], [1.6, 1.4], [3, .4], [4.4, 1.3], [4.3, 3.4], [2.8, 4.9], [1.2, 6.4], [1.5, 8.8], [3, 9.9], [4.5, 8.9], [4.6, 6.5], [2.8, 4.9]]]],
+  "9": [5.6, [[[1.2, 8.4], [3.2, 9.6], [4.7, 7.6], [5, 3.8], [4.2, 1.2], [2.6, .4], [1, 1.4], [1, 3.8], [2.4, 5.2], [4.4, 4.6], [5, 3.2]]]],
+  " ": [3.2, []],
+  ".": [2.2, [[[1.1, 9.5], [1.15, 9.9]]]],
+  ",": [2.4, [[[1.5, 8.4], [1, 10.9]]]],
+  "'": [2, [[[1.2, .4], [.9, 2.4]]]],
+  "-": [3.6, [[[.4, 5.2], [3.2, 5]]]],
+  "+": [4.6, [[[2.3, 2.4], [2.3, 7.6]], [[.6, 5], [4, 5]]]],
+  "/": [3.8, [[[3.2, .4], [.6, 10]]]],
+  "(": [3, [[[2.4, .4], [1.2, 2.6], [1, 5.2], [1.2, 7.8], [2.4, 9.8]]]],
+  ")": [3, [[[.6, .4], [1.8, 2.6], [2, 5.2], [1.8, 7.8], [.6, 9.8]]]],
+  ":": [2.2, [[[1.1, 3.4], [1.15, 3.8]], [[1.1, 8.2], [1.15, 8.6]]]],
+  "!": [2.2, [[[1.1, .4], [1.1, 6.6]], [[1.1, 9.5], [1.15, 9.9]]]],
+  "?": [5, [[[1, 2.2], [2.2, .6], [4.2, .8], [4.8, 2.8], [3.4, 4.6], [2.6, 6]], [[2.6, 9.4], [2.65, 9.8]]]],
+  "%": [8.4, [[[2.2, .6], [3.4, 1.2], [3.3, 2.8], [2.1, 3.4], [1.1, 2.6], [1.2, 1.2], [2.2, .7]], [[6.8, .4], [1.6, 9.8]], [[6.2, 6.6], [7.4, 7.2], [7.3, 8.8], [6.1, 9.4], [5.1, 8.6], [5.2, 7.2], [6.2, 6.7]]]],
+  "&": [6.4, [[[5, 9.8], [2.2, 6.4], [1.2, 4.6], [1.8, 2.2], [3.4, 1], [4.6, 2], [3.8, 4.2], [1.4, 7], [.8, 8.8], [2.2, 9.9], [4.2, 8.6], [5.6, 6.4]]]],
+};
+function skGlyphAdv(ch) { const g = SK_GLYPH[ch]; return g ? g[0] : 6.2; }
+function skTextUnits(t) { return [...String(t || "").toUpperCase()].reduce((a, ch) => a + skGlyphAdv(ch), 0) / 10; }
+function skGlyphStroke(pts, cx, y, u, seed, w, delay) {
+  /* subdivide long segments, jitter each point a little, then
+     draw with tapered marker width (thin ends, fuller middle) */
+  const raw = [];
+  for (let i = 0; i < pts.length; i++) {
+    if (i) {
+      const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
+      const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 2.2));
+      for (let s = 1; s < n; s++) raw.push([ax + (bx - ax) * s / n, ay + (by - ay) * s / n]);
+    }
+    raw.push(pts[i]);
+  }
+  const P = raw.map(([gx, gy], pi) => [cx + (gx + skJ(seed + pi * 3, .3)) * u, y - (10 - gy + skJ(seed + pi * 5 + 1, .3)) * u]);
+  if (P.length < 2) return "";
+  const len = P.reduce((a, p, i) => i ? a + Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : a, 0);
+  if (len < u * .8) { const [mx, my] = P[Math.floor(P.length / 2)]; return `<circle class="sk-letter-draw" style="animation-delay:${delay}ms" cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="${(w * .55).toFixed(2)}" fill="#000000"/>`; }
+  const seg = (list, width) => `<path class="sk-letter-draw" style="animation-delay:${delay}ms" pathLength="100" d="${list.map((p, pi) => `${pi ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ")}" fill="none" stroke="#000000" stroke-width="${width.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if (P.length < 5) return seg(P, w);
+  const n = P.length, a = Math.max(2, Math.round(n * .3)), b = Math.min(n - 2, Math.round(n * .72));
+  return seg(P.slice(0, a + 1), w * .78) + seg(P.slice(a, b + 1), w * 1.12) + seg(P.slice(b), w * .85);
+}
+function skGlyphText(x, y, t, size, seed, anchor, cls) {
   const up = String(t || "").toUpperCase();
-  const firstEnd = up.indexOf(" ");
-  let prevJ = 0, prevDx = 0;
-  const spans = [...up].map((ch, ci) => {
-    const digit = ch >= "0" && ch <= "9";
-    const key = firstEnd === -1 || ci < firstEnd;
-    const fs = (size * (key ? 1.1 : 1) * (1 + skJ((seed || 1) + ci * 3, digit ? .12 : .09))).toFixed(1);
-    const j = skJ((seed || 1) + ci * 5, .8);
-    const dy = (j - prevJ).toFixed(2); prevJ = j;
-    const dj = skJ((seed || 1) + ci * 7, .5);
-    const dx = (dj - prevDx).toFixed(2); prevDx = dj;
-    const rt = skJ((seed || 1) + ci * 11, digit ? 3 : 2.2).toFixed(2);
-    return `<tspan dx="${dx}" dy="${dy}" rotate="${rt}" font-size="${fs}">${mEsc(ch)}</tspan>`;
-  }).join("");
-  return `<text x="${x}" y="${y}" font-size="${size}" font-weight="600" text-anchor="${anchor || "middle"}" fill="#000000" transform="rotate(${rot} ${x} ${y})">${spans}</text>`;
+  const u = size / 10;
+  const total = skTextUnits(up) * size;
+  let cursor = (anchor || "middle") === "middle" ? x - total / 2 : x;
+  const sd = seed || 1;
+  let out = "";
+  [...up].forEach((ch, ci) => {
+    const g = SK_GLYPH[ch];
+    const adv = skGlyphAdv(ch) * u;
+    if (!g) { /* non-Latin fallback: keep the character readable */
+      out += `<text x="${(cursor + adv / 2).toFixed(1)}" y="${y}" font-size="${size}" font-weight="600" text-anchor="middle" fill="#000000">${mEsc(ch)}</text>`;
+      cursor += adv; return;
+    }
+    const vs = 1 + skJ(sd + ci * 3, .05);
+    const rot = skJ(sd + ci * 11, 1.6) * Math.PI / 180;
+    const shift = skJ(sd + ci * 5, .3);
+    const w = Math.max(1.05, size * .115) * (1 + skJ(sd + ci * 13, .08));
+    const ccx = cursor + adv / 2, ccy = y - 5 * u;
+    const rotP = (px, py) => { const dx = px - ccx, dy = py - ccy; return [ccx + dx * Math.cos(rot) - dy * Math.sin(rot), ccy + dx * Math.sin(rot) + dy * Math.cos(rot)]; };
+    g[1].forEach((stroke, si) => {
+      const pts = stroke.map(([gx, gy]) => rotP(cursor + gx * u, y - (10 - gy) * u * vs + shift * u));
+      out += skGlyphStroke(pts.map(p => [(p[0] - cursor) / u, 10 - (y - p[1]) / u]), cursor, y, u, sd + ci * 31 + si * 7, w, ci * 55 + si * 25);
+    });
+    cursor += adv;
+  });
+  return `<g class="sk-glyph-text${cls ? " " + cls : ""}" role="img" aria-label="${mEsc(String(t || ""))}">${out}</g>`;
+}
+function skText(x, y, t, size, seed, anchor) {
+  /* v170: letters drawn as marker strokes (see SK_GLYPH) — the
+     key (first) word a touch bigger, like a lecturer's board. */
+  const up = String(t || "").toUpperCase();
+  const sp = up.indexOf(" ");
+  if (sp === -1) return skGlyphText(x, y, up, size * 1.06, seed, anchor);
+  const w1 = skTextUnits(up.slice(0, sp)) * size * 1.1, w2 = skTextUnits(up.slice(sp)) * size;
+  const x1 = (anchor || "middle") === "middle" ? x - (w1 + w2) / 2 : x;
+  return skGlyphText(x1, y, up.slice(0, sp), size * 1.1, seed, "start") + skGlyphText(x1 + w1, y, up.slice(sp), size, (seed || 1) + 400, "start");
 }
 /* v166: one simple drawing, label written under it. No frames,
    no badges, no decorative shapes — a normal person explaining
@@ -1695,15 +1798,12 @@ function skSvg(v, opts) {
   /* v166: big hand-lettered title at the top, plain — no marks,
      no underline, nothing near the words. */
   const titleUp = title.toUpperCase();
-  /* v169: hand-lettered caps run wider — size the title for caps
-     width so it never runs off the board. */
-  const tSize = Math.max(20, Math.min(34, Math.floor(330 / (titleUp.length * .84))));
+  /* v170: title letters drawn as marker strokes (SK_GLYPH) —
+     size from the real drawn width so it never runs off. */
+  const tSize = Math.max(20, Math.min(34, Math.floor(330 / Math.max(1, skTextUnits(titleUp)))));
   const boardH = Math.round(8 + (layout.h || 460) * SK_SY);
-  let prevTJ = 0;
-  let prevTDx = 0;
-  const titleSpans = [...titleUp].map((ch, ci) => { const j = skJ(500 + ci * 5, 1.1); const dy = (j - prevTJ).toFixed(2); prevTJ = j; const dj = skJ(500 + ci * 7, .7); const dx = (dj - prevTDx).toFixed(2); prevTDx = dj; const rt = skJ(500 + ci * 11, 2.6).toFixed(2); return `<tspan dx="${dx}" dy="${dy}" rotate="${rt}" font-size="${(tSize * (1 + skJ(500 + ci * 3, .09))).toFixed(1)}">${mEsc(ch)}</tspan>`; }).join("");
   let out = `<rect x="0" y="0" width="${SK_W}" height="${boardH}" fill="#FFFFFF" stroke="none"/>`
-    + `<text class="sk-title" x="180" y="60" font-size="${tSize}" font-weight="700" letter-spacing="1" text-anchor="middle" fill="#000000" transform="rotate(-.5 180 60)">${titleSpans}</text>`
+    + skGlyphText(180, 60, titleUp, tSize, 500, "middle", "sk-title")
     + `<g transform="translate(0 8) scale(${SK_SX} ${SK_SY})">`;
   /* v167: layout under-drawings (axes, venn circles) get the
      same hand-drawn jitter as every other mark. */
