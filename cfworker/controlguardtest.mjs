@@ -129,5 +129,30 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
   ck("ring blur permanent colour", CSS.includes(".ring-perm{stroke:#b9d2ff;opacity:.65"));
   ck("dashboard quick actions + services", HTML.includes("dash-grid") && HTML.includes("Connects apps") && HTML.includes("Messages apps"));
 }
+/* v158 guards (Ajju 2026-12-05): full-screen chat with background-free
+   floating options, My activity with lecture downloads */
+{
+  ck("route sets body screen", JS.includes('document.body.dataset.screen = name'));
+  ck("chat full-screen no margins", CSS.includes('body[data-screen="chat"] #screens{margin-top:0;margin-bottom:0}'));
+  ck("chat header options no background", CSS.includes('body[data-screen="chat"] .appbar .icon-btn') && CSS.includes('background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important'));
+  ck("chat tabbar floats no background", CSS.includes('body[data-screen="chat"] .tabbar{position:fixed') && CSS.includes('body[data-screen="chat"] .tabbar a[aria-current=page]{background:transparent'));
+  ck("my activity labels", JS.includes('sHistory: "My activity"') && JS.includes('sHistory: "Naa activity"') && !JS.includes('sHistory: "My videos"') && !JS.includes('sHistory: "Naa videos"'));
+  ck("lecture activity wiring", JS.includes('data-lec-make') && JS.includes('data-lec-open') && JS.includes('api("lecture/render"') && JS.includes('openLectureRoom(L.visual'));
+  ck("worker lecture render endpoint", WORKER.includes('p === "lecture/render"') && WORKER.includes('appLectureRender') && WORKER.includes('_vp.lectures'));
+  const RUNNER = readFileSync(new URL("../runner.py", import.meta.url), "utf8");
+  ck("runner lecture mode", RUNNER.includes('j.get("mode") == "lecture"') && RUNNER.includes('async def lecture_job') && RUNNER.includes('captions tho download'));
+}
+/* v160 guards (Ajju 2026-12-05: login itself impossible during the
+   server limit — Julie must run on the user's phone): saved session
+   survives server-limit/unreachable states, last-known tokens on the
+   phone, calm reset line on login, offline shell survives a 5xx. */
+{
+  ck("401 keeps session during server limit", JS.includes("async function sessionDead()") && JS.includes("if (!(await sessionDead()))") && JS.includes("session stays on the phone"));
+  ck("upload 401 same session rule", JS.includes("if (await sessionDead()) { logout(true)"));
+  ck("last-known tokens on phone", JS.includes('tok: store.get("tok", null)') && JS.includes('store.set("tok", d.tok)') && JS.includes('store.del("tok")'));
+  ck("login calm reset line", JS.includes("function errText(e)") && JS.includes('e.message === "net" ? errText(e)'));
+  ck("boot enters app with saved session", JS.includes("if (S.token) { enter(); netCheck(); } else showLogin();"));
+  ck("offline shell survives 5xx page", SW.includes("page && r.status >= 500") && SW.includes("one missing asset never kills the offline shell"));
+}
 console.log(`controlguardtest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

@@ -178,6 +178,132 @@ async def edit_create_job(j, wa, note):
         print("wa send_media failed (post-result, non-fatal):", str(e)[:200])
 
 
+# v158 My activity: lecture-room download — render the drawn board steps
+# with voice-over and burned-in captions into one MP4, delivered through
+# the normal runner/result channel (My activity downloads it).
+def _lec_font(size, bold=False):
+    from PIL import ImageFont
+    names = (["DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf"] if bold else ["DejaVuSans.ttf", "LiberationSans-Regular.ttf"])
+    for base in ("/usr/share/fonts/truetype/dejavu/", "/usr/share/fonts/truetype/liberation/", "/usr/share/fonts/"):
+        for n in names:
+            try:
+                return ImageFont.truetype(base + n, size)
+            except Exception:
+                pass
+    return ImageFont.load_default()
+
+
+def _lec_wrap(draw, text, font, max_w, max_lines):
+    words = str(text or "").split()
+    lines, cur = [], ""
+    for w in words:
+        t = (cur + " " + w).strip()
+        if draw.textlength(t, font=font) <= max_w or not cur:
+            cur = t
+        else:
+            lines.append(cur); cur = w
+            if len(lines) >= max_lines:
+                break
+    if cur and len(lines) < max_lines:
+        lines.append(cur)
+    if lines and len(" ".join(lines).split()) < len(words):
+        lines[-1] = lines[-1].rstrip(" .") + "…"
+    return lines
+
+
+def _lec_frame(path, title, step, idx, total, narration):
+    from PIL import Image, ImageDraw
+    W, H = 1280, 720
+    img = Image.new("RGB", (W, H), (248, 250, 252))
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W, 10], fill=(37, 99, 235))
+    d.text((48, 34), str(title or "Lecture")[:60], font=_lec_font(32, True), fill=(17, 24, 39))
+    cnt = f"{idx + 1}/{total}"
+    d.text((W - 48 - d.textlength(cnt, font=_lec_font(28, True)), 36), cnt, font=_lec_font(28, True), fill=(37, 99, 235))
+    d.rounded_rectangle([48, 96, W - 48, 112], radius=8, fill=(219, 234, 254))
+    d.rounded_rectangle([48, 96, 48 + int((W - 96) * (idx + 1) / max(total, 1)), 112], radius=8, fill=(37, 99, 235))
+    d.rounded_rectangle([48, 150, W - 48, 560], radius=24, fill=(255, 255, 255), outline=(191, 219, 254), width=3)
+    y = 196
+    if step.get("detail"):
+        d.text((84, y - 34), "DETAIL", font=_lec_font(20, True), fill=(37, 99, 235))
+    for ln in _lec_wrap(d, step.get("head") or "", _lec_font(52, True), W - 168, 2):
+        d.text((84, y), ln, font=_lec_font(52, True), fill=(17, 24, 39)); y += 64
+    y += 14
+    for ln in _lec_wrap(d, step.get("line") or "", _lec_font(38), W - 168, 4):
+        d.text((84, y), ln, font=_lec_font(38), fill=(55, 65, 81)); y += 50
+    d.rectangle([0, 600, W, H], fill=(0, 0, 0))
+    cap = _lec_wrap(d, narration, _lec_font(30, True), W - 120, 3)
+    cy = 600 + max(8, (120 - len(cap) * 38) // 2)
+    for ln in cap:
+        d.text(((W - d.textlength(ln, font=_lec_font(30, True))) / 2, cy), ln, font=_lec_font(30, True), fill=(255, 255, 255)); cy += 38
+    img.save(path)
+
+
+def _lec_dur(path):
+    import subprocess, json as _j
+    try:
+        out = subprocess.run(["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", path], capture_output=True, text=True).stdout
+        return max(1.0, float(_j.loads(out)["format"]["duration"]))
+    except Exception:
+        return 4.0
+
+
+def _lec_progress(pct, note):
+    try:
+        httpx.post(f"{WORKER}/api/runner/state", params={"job": JOB}, json={"state": "running", "note": note[:300], "pct": max(1, min(99, int(pct)))}, headers={"x-runner-key": KEY}, timeout=20)
+    except Exception as e:
+        print("lecture progress post failed", type(e).__name__)
+
+
+async def lecture_job(j):
+    import subprocess
+    lec = j.get("lecture") or {}
+    steps = [dict(c) for c in (lec.get("cards") or [])] + [dict(c, detail=True) for c in (lec.get("details") or [])]
+    steps = [s for s in steps if s.get("line") or s.get("head")]
+    if not steps:
+        raise RuntimeError("Lecture steps levu — video cheyalenu.")
+    title = str(lec.get("title") or "Lecture")[:80]
+    lang = str(j.get("lang") or "Telugu")
+    wd = os.path.join(os.environ.get("DATA_DIR", "/tmp/divya"), f"lecture_{JOB}")
+    os.makedirs(wd, exist_ok=True)
+    import doc as _doc
+    segs, voice_failed = [], 0
+    for i, step in enumerate(steps):
+        raise_if_cancelled()
+        _lec_progress(5 + 85 * i / len(steps), f"Lecture video rendering step {i + 1}/{len(steps)}")
+        head, line = str(step.get("head") or "").strip(), str(step.get("line") or "").strip()
+        narration = (f"{head}. {line}" if head and line else (head or line))[:500]
+        frame = os.path.join(wd, f"f{i}.png"); audio = os.path.join(wd, f"a{i}.mp3"); seg = os.path.join(wd, f"s{i}.mp4")
+        _lec_frame(frame, title, step, i, len(steps), narration)
+        voice = "hi-IN-SwaraNeural" if re.search(r"[\u0900-\u097F]", narration) else "te-IN-ShrutiNeural" if re.search(r"[\u0C00-\u0C7F]", narration) else "hi-IN-SwaraNeural" if lang == "Hindi" else "en-US-AvaMultilingualNeural"
+        try:
+            await _doc.tts(narration, voice, "calm", audio)
+        except Exception as e:
+            voice_failed += 1
+            print("lecture tts failed step", i, type(e).__name__)
+            dur = min(12.0, max(3.5, len(narration.split()) / 2.4))
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", f"{dur:.2f}", "-c:a", "libmp3lame", audio], check=True)
+        dur = _lec_dur(audio)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-framerate", "1", "-i", frame, "-i", audio, "-t", f"{dur:.2f}", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30", "-c:a", "aac", "-b:a", "96k", "-shortest", seg], check=True)
+        segs.append(seg)
+    raise_if_cancelled()
+    lst = os.path.join(wd, "list.txt")
+    open(lst, "w").write("".join(f"file '{s}'\n" for s in segs))
+    out = os.path.join(wd, "lecture.mp4")
+    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", "-movflags", "+faststart", out], capture_output=True, text=True)
+    if r.returncode != 0:
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", out], check=True)
+    up = fit_size(out, 23)
+    note = "Lecture video ready — captions tho download cheyochu."
+    if voice_failed:
+        note += f" ({voice_failed} steps ki voice raaledhu, captions unnay.)"
+    rr = httpx.post(f"{WORKER}/api/runner/result", params={"job": JOB, "note": note[:290]}, content=open(up, "rb").read(), headers={"x-runner-key": KEY, "content-type": "video/mp4"}, timeout=300)
+    print("lecture result upload", rr.status_code)
+    if rr.status_code != 200:
+        raise RuntimeError(f"Lecture video upload fail ayyindi ({rr.status_code}).")
+    mark_result_delivered()
+
+
 async def voicebatch_job(j, wa, note):
     """v84: voice a whole script's lines on the compute providers —
     the owner's own Kaggle GPU and/or GitHub Actions runners (hybrid
@@ -430,6 +556,8 @@ async def _run_job(j):
         await wa.send_text(to, t)
 
     try:
+        if j.get("mode") == "lecture":
+            return await lecture_job(j)
         if j.get("mode") == "voicebatch":
             return await voicebatch_job(j, wa, note)
         if j.get("mode") == "videogen":

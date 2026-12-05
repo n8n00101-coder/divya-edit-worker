@@ -3551,6 +3551,16 @@ async function appApi(req, env, url, ctx) {
     // v24: the History list renders data-watch="${v.job}" — the map MUST carry
     // job, or every Watch/Download fetches result?job=undefined and 404s.
     const _vp = { ok: true, videos: list.map(e => ({ n: e.n, job: e.job, title: e.title, topic: e.topic, kind: e.kind, lang: e.lang, length: e.length, at: e.at, state: e.state, name: e.name, template: e.template, has_result: !!e.has_result, yt: e.yt, ig: e.ig, doneAt: e.doneAt || null, failedAt: e.failedAt || null, pct: e.pct || 0, note: e.note || "" })) };
+    // v158 My activity: lecture-room history rides the same payload —
+    // visuals from chat history, each with its render state if a
+    // captioned lecture video was asked for.
+    try {
+      const _h = await history(env, u.n);
+      const _lr = {}; list.forEach(e => { if (e.kind === "lecture" && e.lec && !_lr[e.lec]) _lr[e.lec] = { job: e.job, state: e.state, has_result: !!e.has_result && !(e.doneAt && Date.now() - e.doneAt > 259200000), pct: e.pct || 0 }; });
+      const _lecs = [], _seen = new Set();
+      for (let i = _h.length - 1; i >= 0 && _lecs.length < 20; i--) { const m = _h[i]; if (m && m.visual && Array.isArray(m.visual.cards) && m.visual.cards.length) { const id = lecIdOf(m.visual); if (_seen.has(id)) continue; _seen.add(id); _lecs.push({ id, title: String(m.visual.title || ""), model: String(m.visual.model || m.visual.style || ""), steps: m.visual.cards.length + ((m.visual.details || []).length), visual: m.visual, render: _lr[id] || null }); } }
+      _vp.lectures = _lecs;
+    } catch { _vp.lectures = []; }
     _vidCache.set(u.n, { at: Date.now(), payload: _vp });
     return appJson(req, _vp);
   }
@@ -3561,6 +3571,7 @@ async function appApi(req, env, url, ctx) {
     if (!e) return appJson(req, { ok: false, error: "not found" }, 404);
     return appJson(req, { ok: true, video: e });
   }
+  if (p === "lecture/render" && req.method === "POST") return appLectureRender(req, env, u, lang, body);
   if (p === "create" && req.method === "POST") return appJson(req, { ok: false, gone: true, error: editHint(lang) }, 410);
   if (p === "create_old" && req.method === "POST") {
     if (await env.KV.get(`busy:${u.n}`)) return appJson(req, { ok: false, busy: true, error: lang === "en" ? "A video is already being made." : "Okka video already tayaru avuthondi." }, 409);
@@ -8032,6 +8043,36 @@ async function appEdit(req, env, u, lang, body) {
   const h = await history(env, u.n); h.push({ role: "user", content: `[app] video edit: ${EDIT_KINDS[kind].en}, ${lng}, ${len}${notes ? ", " + notes : ""}` }, { role: "assistant", content: en ? `Video ${num} — edit started. I'll tell you here when it's ready.` : `Video ${num} — edit start chesa. Ready ayyaka ikkada cheptha.` }); await remember(env, u.n, h);
   const bal2 = await tokBalance(env, u.n);
   return appJson(req, { ok: true, started: true, job, edits_left: bal2.videosWeek, tok: bal2, wa });
+}
+// v158 My activity: stable lecture id from its board content, so the
+// lecture list (from chat-history visuals) and its render job agree.
+function lecIdOf(v) { const s = JSON.stringify({ t: String((v && v.title) || ""), c: ((v && v.cards) || []).map(c => [String((c && c.head) || ""), String((c && c.line) || "")]) }); let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return "lec" + h.toString(36); }
+async function appLectureRender(req, env, u, lang, body) {
+  const en = lang === "en";
+  const lec = String((body || {}).lec || "").replace(/[^a-z0-9]/gi, "").slice(0, 40);
+  const v = (body || {}).lecture || {};
+  const clean = arr => (Array.isArray(arr) ? arr.filter(c => c && (c.line || c.head)).map(c => ({ head: String(c.head || "").slice(0, 80), line: String(c.line || "").slice(0, 300) })) : []);
+  const cards = clean(v.cards).slice(0, 12), details = clean(v.details).slice(0, 8);
+  if (!lec || !cards.length) return appJson(req, { ok: false, error: en ? "Lecture not found." : "Lecture dorakaledhu." }, 400);
+  const title = String(v.title || "Lecture").slice(0, 80);
+  // already made / already making — never charge twice for one lecture
+  const prev = (await histList(env, u.n, 20)).find(e => e.kind === "lecture" && e.lec === lec);
+  if (prev && prev.has_result && !(prev.doneAt && Date.now() - prev.doneAt > 259200000)) return appJson(req, { ok: true, ready: true, job: prev.job });
+  if (prev && ["editing", "running", "queued"].includes(prev.state)) return appJson(req, { ok: true, making: true, job: prev.job });
+  const cost = videoCost(1);
+  const tk = await tokSpend(env, u.n, cost); if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
+  if (!env.GH_TOKEN || !env.GH_REPO) { await tokRefund(env, u.n, tk, cost); return appJson(req, { ok: false, error: en ? "The video machine isn't set up." : "Video machine setup ledu." }, 503); }
+  const job = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+  const lng = lang === "en" ? "English" : (lang === "hi" || lang === "hi-Latn") ? "Hindi" : "Telugu";
+  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "lecture", lecture: { title, model: String(v.model || v.style || "").slice(0, 40), cards, details }, lang: lng, to: u.n, app: true, wa: false }), { expirationTtl: 86400 });
+  await env.KV.put(`jobown:${job}`, u.n, { expirationTtl: 86400 * 3 });
+  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job } }) }).catch(() => null);
+  if (!r || r.status !== 204) { await tokRefund(env, u.n, tk, cost); await env.KV.delete(`job:${job}`); return appJson(req, { ok: false, error: en ? "The video machine didn't start. Your tokens were returned — try again in a few minutes." : "Video machine start avvaledu. Tokens venakki ichesa — konchem sepu tarvatha try cheyyi." }, 502); }
+  await recordSpend(env, job, u.n, tk, cost);
+  const num = await histNext(env, u.n);
+  await histPut(env, u.n, { n: num, job, lec, title, topic: title, kind: "lecture", lang: lng, length: "", at: Date.now(), state: "editing", name: "lecture", has_result: false, yt: null, ig: null });
+  _vidCache.delete(u.n);
+  return appJson(req, { ok: true, making: true, job, num });
 }
 async function appResult(req, env, u, url) {
   const job = String(url.searchParams.get("job") || "").replace(/[^a-z0-9]/g, "");
