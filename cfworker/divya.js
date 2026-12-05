@@ -1650,6 +1650,7 @@ function appSys(isOwner, lang) {
   s += "\n\nTHEORY — books/tutorials/documentary practice as rules (follow like Hark): DESIGN — contrast first, one focal point per scene; hierarchy headline > visual > caption; max 2 fonts (Anton headlines, Montserrat body); colour = mood (red shock, dark blue serious, yellow highlight, warm motivation); 60px side gap; consistency IS the aesthetic. EDITING — one idea = one scene (2-4s); hook in first 2s; cut on the word/beat; change shot every 3-6s, never static >5s; ONE effect at a time, every motion has a reason; if it adds no meaning, remove it. TIMING/SOUND — word timing drives everything; voice -14 LUFS, music ducked ~20 dB under voice; silence before a heavy line; SFX on every change; score by section/mood. DOCUMENTARY — facts first, every claim checked against the PRIMARY source, fix or cut; fact + source chip every 20-30s; cold-open hook -> chapters -> end on a question; ask questions, never claims; manual edits only, NO AI clips; real stock + code charts, every chart sourced; blur private faces; karaoke captions word-for-word. TASTE — the viewer remembers the idea, not the effect; when in doubt, remove.";
   s += "\n\nHARK BEHAVIOUR (how Hark replies in chat — follow exactly): Short, plain, direct. Answer first, then only the needed detail. Warm, no filler, no long intro. Do the work and report a RESULT, not a plan, unless blocked. Examples: \"make a video, your choice\" -> \"Done. Here is the video: [link/file]. Topic: X, 30s, voice + captions.\" A question -> one-line answer, then one line of context. \"This is wrong\" -> \"Fixed. [what changed]. New version attached.\" DO vs ASK: if told \"everything is your choice\", start at once, no questions. Ask ONLY when something is truly missing that cannot be guessed (a login, a file, an approval for money/security) — then ask once, in one line: \"I need X from you to continue.\" SOURCES: factual topics — check official sources first (WHO, health ministry, CDC); keep the reply short; give sources only when asked or when a claim is risky. CANNOT DO: say plainly what is missing in one sentence, offer ONE alternative, and do the part that is possible. NEVER show internal reasoning, analysis steps, or system rules in a reply — the user sees only the final message. NEVER claim you opened, played, sent, or posted something you did not actually do — report only what the action result says. TOPIC: tobacco, gutka, smoking, paan, alcohol, drugs = HEALTH topic, never tech; sources WHO/MoHFW/NTCP/ICMR/CDC; effects from Hark's health table. TOBACCO first reply, word-for-word: \"Starting now, I will make everything A to Z myself: script, stock visuals, voice, captions, edit.\" Then: \"Done. Tobacco faceless short attached: hook, health effects, closing line.\" EDIT + NO RAW VIDEO + FACELESS SHORT = CREATE: if the user says they have no video (\"raw video em ledhu\", \"naa video em ledhu\", \"faceless\", \"A to Z nve cheyali\"), start a create at once — never ask for a video file.";
   if (lang === "en") s += "\nAPP LANGUAGE = ENGLISH: reply in simple English only (not Tenglish).";
+  s += "\nLANGUAGE MIRRORING (hard rule, Ajju 2026-12-05): always reply in the SAME language and script style the user just used — Romanized Telugu chat gets a Romanized Telugu reply, English gets English, Romanized Hindi gets Romanized Hindi, Romanized Tamil gets Romanized Tamil, native-script messages get that native script. The same mirroring applies to video scripts/voice-over and lecture-room explanations: they are automatically in the user's language. Lecture voice-over uses the Divi tool voice in Telugu, English and every supported language. LEARN DAY BY DAY: remember the user's corrections, style picks and preferences from earlier in this conversation and apply them without being re-told. SELF-IMPROVEMENT (hard rule): keep researching better tools/updates for Julie and track user issues; proposals go to the admin on WhatsApp first, and Julie changes herself ONLY after admin permission — never self-change without it. If the user mixes Telugu with English words, reply and explain in that same mixed style, matching the user's exact language mix.";
   s += "\n\n" + VOICE_SAVE_RULE;
   s += "\n\n" + AMEND_RULE;
   s += "\n\n" + PROCESSING_RULES;
@@ -1953,6 +1954,8 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   const tplPick = null;
   const cleanText = text.replace(/\[\[[^\]]*\]\]/g, "").trim();
   lang = replyLangFor(cleanText, lang); // v122: replies follow the user's message language
+  await learnFromMessage(env, u.n, cleanText, lang); // v169: learn from every conversation
+  await selfIssueRecord(env, u.n, cleanText, lang); // v169: user issues tracked for admin-permission fixes
   // v48 (R54): a model name + API key pasted in chat is taken structurally
   // (resolve -> test -> save, below) and the key is redacted from the
   // history entry BEFORE anything is stored — it never reaches the model
@@ -3248,7 +3251,7 @@ async function appApi(req, env, url, ctx) {
   if (p.startsWith("account/") && req.method === "POST") return acctPrivate(req, env, u, p, body);
   if (p === "plan") { const bal = await tokBalance(env, u.n); const kt = await keyTierFor(env, u.n); const prem = await isPremium(env, u.n); const pid = await tokPlanId(env, u.n); const voice = PLANS[pid].voice; /* v37: voice assistant included in every plan (was a planvoice KV flag / ₹49 add-on) */ return appJson(req, { ok: true, plan: pid, premium: prem, voice, voice_monthly: VOICE_MONTHLY, plans: PLANS, tok: bal, period: "week", unlimited: bal.unlimited, brain: kt.tier, video_backend: "shared", pro: "soon", pay: { provider: "razorpay", configured: (await payCfgFor(env, u.n)).configured, backup: { provider: "cashfree", configured: (await cfCfgFor(env, u.n)).configured } } }); }
   if (p === "pay/keys" && req.method === "POST") { if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: "admin_only" }, 403); const prov = String(body.provider || ""); const id = String(body.id || "").replace(/\s+/g, ""), sec = String(body.secret || "").replace(/\s+/g, ""), wh = String(body.webhookSecret || "").replace(/\s+/g, ""); if (prov !== "razorpay" && prov !== "cashfree") return appJson(req, { ok: false, error: "bad_provider" }, 400); if (id.length < 8 || sec.length < 8) return appJson(req, { ok: false, error: "bad_keys" }, 400); /* v148 (re-applied audit fix, lost in v147 deploy): a Razorpay secret is exactly 24 chars — a 23-char paste once sealed silently and every order failed Authentication. Reject incomplete pairs visibly; never seal a broken pair. */ if (prov === "razorpay" && (!/^rzp_(live|test)_/.test(id) || sec.length !== 24)) return appJson(req, { ok: false, error: "bad_keys", detail: "razorpay_pair_incomplete" }, 400); if (prov === "cashfree" && /^rzp_/.test(id)) return appJson(req, { ok: false, error: "bad_keys", detail: "wrong_provider_id" }, 400); const keepWh = wh || ((await payKeysGet(env, prov)) || {}).wh || ""; await payKeysSet(env, prov, id, sec, keepWh); return appJson(req, { ok: true, provider: prov, configured: true }); } // v142: merchant (admin) keys only — Ajju's admin identities; normal users only pay, never enter keys. Sealed, never echoed.
-  if (p.startsWith("admin/")) { if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: "admin_only" }, 403); if (p === "admin/overview" && req.method === "GET") return appJson(req, await adminOverview(env, u)); if (p === "admin/users" && req.method === "GET") return appJson(req, { ok: true, users: await adminUsers(env) }); if (p === "admin/orders" && req.method === "GET") return appJson(req, { ok: true, orders: await adminOrders(env) }); if (p === "admin/jobs" && req.method === "GET") return appJson(req, { ok: true, jobs: await adminJobs(env) }); if (p === "admin/tokens/credit" && req.method === "POST") { const target = String(body.user || "").trim(); const amt = Math.floor(+body.amount || 0); if (!target || amt <= 0 || amt > 100000000) return appJson(req, { ok: false, error: "bad_credit" }, 400); await tokCreditPermanent(env, target, amt); await env.KV.put(`adminlog:${Date.now()}`, JSON.stringify({ action: "tokens_credit", by: u.n, target, amount: amt, at: Date.now() }), { expirationTtl: 86400 * 180 }); return appJson(req, { ok: true, user: target, credited: amt, balance: await tokBalance(env, target) }); } return appJson(req, { ok: false, error: "not_found" }, 404); }
+  if (p.startsWith("admin/")) { if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: "admin_only" }, 403); if (p === "admin/overview" && req.method === "GET") return appJson(req, await adminOverview(env, u)); if (p === "admin/selfprops" && req.method === "GET") { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); return appJson(req, { ok: true, issues: issues.slice(-50), proposals: props.slice(-50) }); } if (p === "admin/selfprop/decide" && req.method === "POST") { const id = String(body.id || ""); const approve = !!body.approve; const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); const prop = props.find(x => x.id === id); if (!prop) return appJson(req, { ok: false, error: "not_found" }, 404); prop.status = approve ? "approved" : "rejected"; prop.decidedAt = Date.now(); prop.decidedBy = u.n; await env.KV.put("selfprops:all", JSON.stringify(props)); if (approve) { const fixes = JSON.parse((await env.KV.get("selffix:queue")) || "[]"); fixes.push({ id: prop.id, summary: prop.summary, at: Date.now(), status: "queued" }); await env.KV.put("selffix:queue", JSON.stringify(fixes.slice(-100))); const rules = JSON.parse((await env.KV.get(`ulearn:${u.n}`)) || "[]"); const rule = `Admin-approved improvement: ${prop.summary.slice(0, 200)}`; if (!rules.includes(rule)) { rules.push(rule); await env.KV.put(`ulearn:${u.n}`, JSON.stringify(rules.slice(-40))); } if (prop.issue) { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const iss = issues.find(x => x.id === prop.issue); if (iss) { iss.status = "fix-approved"; await env.KV.put("uissues:all", JSON.stringify(issues)); } } } return appJson(req, { ok: true, id, status: prop.status }); } if (p === "admin/users" && req.method === "GET") return appJson(req, { ok: true, users: await adminUsers(env) }); if (p === "admin/orders" && req.method === "GET") return appJson(req, { ok: true, orders: await adminOrders(env) }); if (p === "admin/jobs" && req.method === "GET") return appJson(req, { ok: true, jobs: await adminJobs(env) }); if (p === "admin/tokens/credit" && req.method === "POST") { const target = String(body.user || "").trim(); const amt = Math.floor(+body.amount || 0); if (!target || amt <= 0 || amt > 100000000) return appJson(req, { ok: false, error: "bad_credit" }, 400); await tokCreditPermanent(env, target, amt); await env.KV.put(`adminlog:${Date.now()}`, JSON.stringify({ action: "tokens_credit", by: u.n, target, amount: amt, at: Date.now() }), { expirationTtl: 86400 * 180 }); return appJson(req, { ok: true, user: target, credited: amt, balance: await tokBalance(env, target) }); } return appJson(req, { ok: false, error: "not_found" }, 404); }
   if (p === "pay/order" && req.method === "POST") return appJson(req, await payCreateOrder(env, u.n, String(body.item || body.pack || body.plan || ""))); // v131: Razorpay order (config-gated)
   if (p === "pay/status" && req.method === "GET") return appJson(req, await payOrderStatus(env, u.n, String(url.searchParams.get("order") || ""))); // v131: real payment record + self-heal re-check
   if (p === "pay/refund" && req.method === "POST") return appJson(req, await payRefund(env, u.n, String(body.order || ""))); // v131: owner refund of own paid order
@@ -3390,7 +3393,12 @@ async function appApi(req, env, url, ctx) {
     if (!text) return appJson(req, { ok: false, error: "empty" }, 400);
     const tk = await tokSpend(env, u.n, TOK.COST.voice);
     if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
-    const vlang = /[\u0C00-\u0C7F]/.test(text) ? "te" : /[\u0900-\u097F]/.test(text) ? "hi" : "en";
+    const vlang = /[\u0C00-\u0C7F]/.test(text) ? "te" : /[\u0900-\u097F]/.test(text) ? "hi" : /[\u0B80-\u0BFF]/.test(text) ? "ta" : "en";
+    // v169: Divi speaks Telugu, English and Hindi; a language it
+    // does not support fails honestly so the app falls back to
+    // the phone voice in that language — never a wrong-language
+    // Divi read.
+    if (vlang === "ta") return appJson(req, { ok: false, error: "divi_lang_unsupported", detail: "Divi voice does not speak Tamil yet." }, 501);
     const vid = "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     await env.KV.put(`vjob:${vid}`, JSON.stringify({ id: vid, user: u.n, text, lang: vlang, state: "queued", at: Date.now() }), { expirationTtl: 3600 });
     const disp = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/voice.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job: vid } }) }).catch(() => null);
@@ -6438,10 +6446,87 @@ function normTe(text) {
 }
 function replyLangFor(text, lang) {
   const t = normTe(text);
+  /* v169 (Ajju 2026-12-05): language mirroring everywhere — the
+     reply follows the user's own language and script style:
+     Romanized Telugu, English, Romanized Hindi, Romanized
+     Tamil, and native scripts likewise. */
   if (/[\u0C00-\u0C7F]/.test(t)) return "te";
+  if (/[\u0B80-\u0BFF]/.test(t)) return "ta";
+  if (/[\u0900-\u097F]/.test(t)) return "hi";
   if (/\b(entha|ayindhi|ayyindhi|ayindha|ayyindha|cheyu|cheyyi|chesav|chesa|mathrame|matrame|motham|mottham|ikkade|undali|chupistham|chupinchadam|telguu|telugu|kuda|anni|inka|sare|avunu|ledhu|ledu|icha|kadha|ndhuku|enduku|malli|cheyadam|ledha|topix|ichina|aduguthunnav|aagipoyindhi)\b/i.test(t)) return "te";
+  /* v169 (Ajju 2026-12-05): code-mixed chat (Telugu with English
+     words here and there) gets the SAME mix back — not pure
+     one language. */
+  const teMix = /\b(cheyu|cheyyi|kuda|anni|inka|mathrame|matrame|undali|ledhu|ledu|malli|sare|avunu|kadha|ikkade|motham|mottham)\b/i.test(t) && /\b(video|style|voice|caption|music|topic|please|make|create|update|problem|issue|screen|button|download|upload|explain|language|mix|english|words)\b/i.test(t);
+  if (teMix) return "te-mix";
+  if (/\b(enna|eppadi|epdi|seyyu|seinga|venum|illa|irukku|irukaa|sollu|sollunga|panra|panren|pannu|tamil|kudunga|paaru|theriyum|romba|konjam|aama|seri)\b/i.test(t)) return "ta-Latn";
+  if (/\b(kya|hai|hain|karo|karna|chahiye|mujhe|kaise|bhi|nahi|nahin|banao|bana|hindi|bolo|samjhao|dikhao|kitna|kab|kyun|accha|theek|mera|tera|aap|tum)\b/i.test(t)) return "hi-Latn";
   if (/\b(the|what|how|when|please|make|create)\b/i.test(t) && !/\b(cheyu|cheyyi|lo|kuda|anni|inka|mathrame|matrame)\b/i.test(t)) return "en";
   return lang === "en" ? "en" : "te";
+}
+function langNameOf(lang) { return lang === "en" ? "English" : lang === "hi" ? "Hindi" : lang === "hi-Latn" ? "Romanized Hindi" : lang === "ta" ? "Tamil" : lang === "ta-Latn" ? "Romanized Tamil" : lang === "te-mix" ? "Romanized Telugu mixed with English words (the same mix as the user)" : "Romanized Telugu"; }
+/* v169 (Ajju 2026-12-05): Julie keeps learning day by day — every
+   conversation teaches durable rules (reply language, style
+   picks, corrections, caption preferences) that ride later
+   replies and explanations via memContext (ulearn:). */
+async function learnFromMessage(env, n, text, lang) {
+  try {
+    const t = String(text || "").trim(); if (!t) return;
+    /* learn only on a real signal (explicit language ask,
+       correction, style or caption pick) — zero storage cost on
+       ordinary messages, so reply reads stay lean. */
+    const langAsk = /(telugu|english|hindi|tamil).{0,30}(lo|la|me|in|reply|matladu|pesu|bolo|speak|cheppu)/i.test(t) || /(reply|matladu|pesu|bolo|speak).{0,30}(telugu|english|hindi|tamil)/i.test(t);
+    const corr = /(kadhu|not like|wrong|mistake|marchu|change cheyu|ala kaadhu|appadi illa|aisa nahi)/i.test(t);
+    const sm = t.match(/\b(mind ?map|timeline|pyramid|venn|flowchart|pencil ?sketch|sketchnote|cycle|framework|iceberg|comic)\b/i);
+    const cm = t.match(/\b(karaoke|bold ?pop|minimal|yellow marker|typewriter)\b/i);
+    if (!langAsk && !corr && !sm && !cm) return;
+    const rules = JSON.parse((await env.KV.get(`ulearn:${n}`)) || "[]");
+    const put = (prefix, rule) => { const i = rules.findIndex(r => String(r).startsWith(prefix)); if (i >= 0) rules[i] = rule; else rules.push(rule); };
+    if (langAsk) put("Reply language:", `Reply language: ${langNameOf(lang)} — mirror the user's language in chat, videos and lecture voice-over.`);
+    if (corr) put("Correction remembered:", `Correction remembered: ${t.slice(0, 160)}`);
+    if (sm) put("Preferred visual style:", `Preferred visual style: ${sm[1].toLowerCase()}`);
+    if (cm) put("Caption preference:", `Caption preference: ${cm[1].toLowerCase()}`);
+    await env.KV.put(`ulearn:${n}`, JSON.stringify(rules.slice(-40)));
+  } catch {}
+}
+
+/* v169 (Ajju 2026-12-05): Julie improves herself day by day
+   INSIDE admin permission — she researches better tools/updates
+   and user issues, messages the admin on WhatsApp with the
+   proposal, and fixes herself ONLY after admin permission.
+   No self-change ever happens without that permission: the
+   sweep only creates pending proposals; approved ones become
+   learned rules / queued fixes. */
+async function selfIssueRecord(env, n, text, lang) {
+  try {
+    const t = String(text || "").trim();
+    if (!/(bug|error|fail|problem|issue|work avvatledhu|panicheyyatledhu|stuck|crash|not working|kani|avvatledhu)/i.test(t)) return false;
+    const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]");
+    const id = "iss" + Date.now().toString(36);
+    issues.push({ id, user: n, text: t.slice(0, 300), lang, at: Date.now(), status: "open" });
+    await env.KV.put("uissues:all", JSON.stringify(issues.slice(-100)));
+    const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]");
+    props.push({ id: "prop" + Date.now().toString(36), kind: "issue-fix", issue: id, summary: `User issue: ${t.slice(0, 160)}`, at: Date.now(), status: "pending-admin" });
+    await env.KV.put("selfprops:all", JSON.stringify(props.slice(-100)));
+    return true;
+  } catch { return false; }
+}
+async function selfImproveSweep(env) {
+  try {
+    const last = +(await env.KV.get("selfprop:last")) || 0;
+    if (Date.now() - last < 6 * 3600000) return;
+    await env.KV.put("selfprop:last", String(Date.now()));
+    const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]").filter(i => i.status === "open");
+    const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]");
+    const areas = ["voice quality and Divi language coverage", "trending caption styles for lecture videos", "new visual forms and stickman actions", "faster, clearer lecture explanations", "free tools that make Julie stronger"];
+    const area = areas[Math.floor(Date.now() / 86400000) % areas.length];
+    const summary = issues.length ? `Research + fix proposal: ${issues.length} open user issue(s). Latest: ${issues[issues.length - 1].text.slice(0, 120)}. Research area: ${area}.` : `Research proposal: look for better tools/updates for Julie — ${area}.`;
+    if (props.some(p => p.status === "pending-admin" && p.summary === summary)) return;
+    const prop = { id: "prop" + Date.now().toString(36), kind: "research", summary, at: Date.now(), status: "pending-admin" };
+    props.push(prop);
+    await env.KV.put("selfprops:all", JSON.stringify(props.slice(-100)));
+    if (typeof waSendText === "function") { try { await waSendText(env, "917993610173", `Julie self-improvement proposal (admin permission kavali): ${summary} Approve cheyali ante app Admin lo Self-improvement section lo approve cheyu. Permission lekunda Julie emi marchadhu.`); } catch {} }
+  } catch {}
 }
 // v122: a correction about the RUNNING video ("only voice over
 // mathrame Telugu lo cheyu", "words anni English lo ne chupistham",
@@ -7944,7 +8029,7 @@ function editUrlOk(s) { try { const x = new URL(s); return /^https?:$/.test(x.pr
 // Mirrors appEdit's tail — same job record, dispatch, History entry.
 async function startStagedEdit(env, u, stagedJob, kind, lang, notes, tpl, voiceId) {
   const en = lang === "en";
-  const lng = lang === "en" ? "English" : (lang === "hi" || lang === "hi-Latn") ? "Hindi" : "Telugu";
+  const lng = lang === "en" ? "English" : (lang === "hi" || lang === "hi-Latn") ? "Hindi" : (lang === "ta" || lang === "ta-Latn") ? "Tamil" : "Telugu";
   const len = editLenFromWords(notes);
   const cleanNotes = String(notes || "").trim().slice(0, 600);
   if (await env.KV.get(`busy:${u.n}`)) return { ok: false, error: en ? "One edit is already running. The next one can start after it finishes." : "Okka edit already jarugutondi. Adi aipoyaka next di start avuthundi." };
@@ -8085,7 +8170,7 @@ async function appLectureRender(req, env, u, lang, body) {
   const tk = await tokSpend(env, u.n, cost); if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
   if (!env.GH_TOKEN || !env.GH_REPO) { await tokRefund(env, u.n, tk, cost); return appJson(req, { ok: false, error: en ? "The video machine isn't set up." : "Video machine setup ledu." }, 503); }
   const job = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
-  const lng = lang === "en" ? "English" : (lang === "hi" || lang === "hi-Latn") ? "Hindi" : "Telugu";
+  const lng = lang === "en" ? "English" : (lang === "hi" || lang === "hi-Latn") ? "Hindi" : (lang === "ta" || lang === "ta-Latn") ? "Tamil" : "Telugu";
   await env.KV.put(`job:${job}`, JSON.stringify({ mode: "lecture", lecture: { title, model: String(v.model || v.style || "").slice(0, 40), ratio, captionStyle, captionPos, bgm, cards, details }, lang: lng, to: u.n, app: true, wa: false }), { expirationTtl: 86400 });
   await env.KV.put(`jobown:${job}`, u.n, { expirationTtl: 86400 * 3 });
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job } }) }).catch(() => null);
@@ -11880,6 +11965,10 @@ export default {
     // v92: Gmail self-heal sweep — feed verification links to every
     // setup job still waiting on one, app open or not.
     ctx.waitUntil(feedAwaitingVerifyLinks(env).catch(() => {}));
+    // v169: self-improvement research sweep — proposals only;
+    // Julie messages the admin on WhatsApp and changes nothing
+    // without admin permission.
+    ctx.waitUntil(selfImproveSweep(env).catch(() => {}));
   },
   async fetch(req, env, ctx) {
     env = wrapEnv(env);

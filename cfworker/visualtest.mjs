@@ -204,6 +204,11 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("v169 Divi voice honest fallback", app.includes('announceVoiceFail("voiceDiviFallback")') && app.includes("voiceDiviFallback:") && app.includes("boardPlaySteps(board, v, token, { engine: \"system\""));
   T("v169 no captions inside lecture room", css.includes(".lecture-room .b-now{position:absolute;width:1px") && css.includes("NO captions inside the lecture room"));
   T("v169 caption picker on video request", app.includes("data-lec-picker") && app.includes("data-cap-style") && app.includes("data-cap-pos") && app.includes("data-lec-bgm") && app.includes("captionStyle: o.captionStyle") && css.includes(".lec-cap-preview.cap-karaoke"));
+  T("v169 language mirroring everywhere", SRC.includes("LANGUAGE MIRRORING (hard rule") && SRC.includes('"ta-Latn"') && SRC.includes('"hi-Latn"') && SRC.includes("Romanized Tamil gets Romanized Tamil") && SRC.includes('? "Tamil"'));
+  T("v169 Divi lecture voice all supported languages", SRC.includes("Lecture voice-over uses the Divi tool voice") && SRC.includes("divi_lang_unsupported"));
+  T("v169 learns day by day", SRC.includes("function learnFromMessage") && SRC.includes("Correction remembered:") && SRC.includes("Preferred visual style:") && SRC.includes("learnFromMessage(env, u.n, cleanText, lang)"));
+  T("v169 code-mix replies match user mix", SRC.includes('"te-mix"') && SRC.includes("same mixed style, matching the user's exact language mix"));
+  T("v169 self-improve admin permission flow", SRC.includes("function selfImproveSweep") && SRC.includes("pending-admin") && SRC.includes("admin/selfprop/decide") && SRC.includes("917993610173") && SRC.includes("changes herself ONLY after admin permission") && app.includes("data-selfprop-approve"));
   T("v166 big plain title speech bubbles", app.includes("Math.min(34") && app.includes("speech bubble beside the drawing") && !app.includes('skDoodle("star", 180'));
   T("v166 at least 30 steps kept", app.includes("const MIN = 30, MAX = 36") && app.includes("steps.length > 36"));
   T("no graph grid paper pattern", !app.includes('stroke="#E7D8B8"') && !app.includes('fill="#FFF7E6"'));
