@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v166";
+const APP_V = "julie-v167";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -1377,6 +1377,75 @@ function skWobEllipse(cx, cy, rx, ry, seed) {
   /* hand circles rarely close perfectly — slight overshoot */
   return d + ` L${(Number(mid(p[11], p[0])[0]) + skJ(seed + 41, 1.8)).toFixed(1)} ${(Number(mid(p[11], p[0])[1]) + skJ(seed + 43, 1.8)).toFixed(1)}`;
 }
+/* v167 (Ajju 2026-12-05): hand-drawn strokes. Clean perfect
+   geometry reads as computer-made, so every mark is re-drawn as
+   a jittered multi-point path: no perfect straight lines, no
+   perfect circles, stroke width varies along the mark with
+   tapered ends, slight overshoot at joins, circles left a
+   little open. Jitter stays small (<=1.6 units) so the v166
+   no-line-on-word gate margin still holds on the board. */
+function skHandSubpaths(d) {
+  const toks = String(d).match(/[MLCQZ]|-?\d*\.?\d+/g) || [];
+  const subs = [];
+  let cur = null, cmd = "", i = 0, px = 0, py = 0, sx = 0, sy = 0;
+  const num = () => Number(toks[i++]);
+  const push = (x, y) => { cur.pts.push([x, y]); px = x; py = y; };
+  while (i < toks.length) {
+    if (/[MLCQZ]/.test(toks[i])) { cmd = toks[i++]; if (cmd === "Z") { if (cur) { cur.closed = true; push(sx, sy); } continue; } }
+    if (cmd === "M") { sx = num(); sy = num(); cur = { pts: [[sx, sy]], closed: false }; subs.push(cur); px = sx; py = sy; cmd = "L"; }
+    else if (cmd === "L") { const x = num(), y = num(); const dist = Math.hypot(x - px, y - py), steps = Math.max(1, Math.round(dist / 15)); for (let s = 1; s <= steps; s++) push(px + (x - px) * s / steps, py + (y - py) * s / steps); }
+    else if (cmd === "C") { const x1 = num(), y1 = num(), x2 = num(), y2 = num(), x = num(), y = num(), ox = px, oy = py; for (let s = 1; s <= 8; s++) { const t = s / 8, u = 1 - t; push(u * u * u * ox + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x, u * u * u * oy + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y); } }
+    else if (cmd === "Q") { const x1 = num(), y1 = num(), x = num(), y = num(), ox = px, oy = py; for (let s = 1; s <= 6; s++) { const t = s / 6, u = 1 - t; push(u * u * ox + 2 * u * t * x1 + t * t * x, u * u * oy + 2 * u * t * y1 + t * t * y); } }
+    else break;
+  }
+  return subs;
+}
+function skHandJitter(sub, seed, amt) {
+  const pts = sub.pts.map((p, pi) => {
+    const end = pi === 0 || pi === sub.pts.length - 1;
+    const a = end ? amt * .35 : amt;
+    return [p[0] + skJ(seed + pi * 3, a), p[1] + skJ(seed + pi * 5 + 1, a)];
+  });
+  if (pts.length > 2) {
+    const n = pts.length;
+    const ext = (a, b, f) => [a[0] + (a[0] - b[0]) * f, a[1] + (a[1] - b[1]) * f];
+    if (sub.closed) pts.push(ext(pts[0], pts[1], .12)); /* overshoot past the join */
+    else { pts[0] = ext(pts[0], pts[1], .1); pts[n - 1] = ext(pts[n - 1], pts[n - 2], .14); }
+  }
+  return pts;
+}
+function skHandD(d, seed, amt) {
+  return skHandSubpaths(d).map((sub, si) => skHandJitter(sub, seed + si * 17, amt || 1.4).map((p, pi) => `${pi ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ")).join(" ");
+}
+function skHandEls(d, seed, w, dash) {
+  let out = "";
+  skHandSubpaths(d).forEach((sub, si) => {
+    const pts = skHandJitter(sub, seed + si * 17, 1.6);
+    if (pts.length < 2) return;
+    const seg = (list, width) => `<path class="sk-draw" pathLength="100" d="${list.map((p, pi) => `${pi ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ")}" fill="none" stroke="#000000" stroke-width="${width.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
+    if (dash || pts.length < 5) { out += seg(pts, w); return; }
+    const n = pts.length, a = Math.max(2, Math.round(n * .28)), b = Math.min(n - 2, Math.round(n * .72));
+    out += seg(pts.slice(0, a + 1), w * .72) + seg(pts.slice(a, b + 1), w * 1.14) + seg(pts.slice(b), w * .8);
+  });
+  return out;
+}
+function skHandCircle(cx, cy, rx, ry, seed, filled) {
+  const pts = [];
+  if (filled) {
+    for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5; pts.push([cx + rx * (1 + skJ(seed + k * 3, .12)) * Math.cos(a), cy + ry * (1 + skJ(seed + k * 5, .12)) * Math.sin(a)]); }
+    return `<path class="sk-draw" pathLength="100" d="${pts.map((p, pi) => `${pi ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ")} Z" fill="#000000" stroke="#000000" stroke-width="1"/>`;
+  }
+  const start = skJ(seed, 2.4), sweep = 5.5 + Math.abs(skJ(seed + 9, .45));
+  for (let k = 0; k <= 16; k++) { const a = start + sweep * k / 16; pts.push([cx + rx * (1 + skJ(seed + k * 3, .07)) * Math.cos(a) + skJ(seed + k * 7, .8), cy + ry * (1 + skJ(seed + k * 5, .07)) * Math.sin(a) + skJ(seed + k * 11, .8)]); }
+  const seg = (list, width) => `<path class="sk-draw" pathLength="100" d="${list.map((p, pi) => `${pi ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ")}" fill="none" stroke="#000000" stroke-width="${width.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  return seg(pts.slice(0, 6), 2.0) + seg(pts.slice(5, 12), 3.2) + seg(pts.slice(11), 2.25);
+}
+function skHandify(inner, seed) {
+  let out = String(inner).replace(/<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"([^>]*)\/>/g, (m, cx, cy, r, attrs) => skHandCircle(Number(cx), Number(cy), Number(r), Number(r), seed + Number(cx), /fill="#000000"/.test(attrs)));
+  out = out.replace(/<ellipse cx="([\d.]+)" cy="([\d.]+)" rx="([\d.]+)" ry="([\d.]+)"([^>]*)\/>/g, (m, cx, cy, rx, ry, attrs) => skHandCircle(Number(cx), Number(cy), Number(rx), Number(ry), seed + Number(cx) + 3, /fill="#000000"/.test(attrs)));
+  out = out.replace(/<path d="([^"]+)"([^>]*)\/>/g, (m, d, attrs) => { const dm = /stroke-dasharray="([^"]+)"/.exec(attrs); return skHandEls(d, seed + d.length, 2.8, dm ? dm[1] : ""); });
+  return out;
+}
 const SK_DOODLE = {
   sun: '<circle cx="50" cy="50" r="19"/><path d="M50 12 L52 24 M50 76 L48 88 M12 50 L24 52 M76 48 L88 50 M24 24 L32 33 M76 24 L68 33 M24 76 L33 68 M76 76 L67 67"/><circle cx="43" cy="47" r="2.4" fill="#000000"/><circle cx="57" cy="47" r="2.4" fill="#000000"/><path d="M42 58 Q50 64 58 57"/>',
   leaf: '<path d="M78 18 C42 22 22 44 25 78 C58 76 78 54 78 18Z"/><path d="M30 72 C44 52 58 38 72 26"/>',
@@ -1453,23 +1522,25 @@ const SK_DOODLE = {
 function skDoodle(kind, x, y, s) {
   const d = SK_DOODLE[kind] || SK_DOODLE.spark;
   const rot = skJ(x * 3 + y, 4).toFixed(1);
-  return `<g transform="translate(${x} ${y}) rotate(${rot}) translate(${(-s / 2).toFixed(1)} ${(-s / 2).toFixed(1)}) scale(${(s / 100).toFixed(3)})" fill="none" stroke="#000000" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
+  /* v167: imperfect hand proportions — slight non-uniform scale */
+  const sx = (s / 100) * (1 + skJ(x + y * 3, .05)), sy = (s / 100) * (1 + skJ(x * 5 + y, .05));
+  return `<g transform="translate(${x} ${y}) rotate(${rot}) translate(${(-s / 2).toFixed(1)} ${(-s / 2).toFixed(1)}) scale(${sx.toFixed(3)} ${sy.toFixed(3)})" fill="none" stroke="#000000" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${skHandify(d, Math.round(x * 3 + y * 7 + String(kind).length * 13))}</g>`;
 }
 /* v164 realism: hand lettering — each word sits on its own
    slightly wobbling baseline at a slightly different size,
    like a person actually wrote it. */
 function skText(x, y, t, size, seed, anchor) {
   const rot = skJ(seed || 1, .6).toFixed(2);
-  const words = String(t || "").split(/\s+/).filter(Boolean);
-  if (words.length < 2 || (anchor && anchor !== "middle")) return `<text x="${x}" y="${y}" font-size="${size}" font-weight="600" text-anchor="${anchor || "middle"}" fill="#000000" transform="rotate(${rot} ${x} ${y})">${mEsc(t)}</text>`;
+  /* v167: real handwriting — every letter gets its own size and
+     baseline wobble, no uniform text rendering. */
   let prevJ = 0;
-  const spans = words.map((w, wi) => {
-    const fs = (size * (1 + skJ((seed || 1) + wi * 3, .07))).toFixed(1);
-    const j = skJ((seed || 1) + wi * 5, .8);
+  const spans = [...String(t || "")].map((ch, ci) => {
+    const fs = (size * (1 + skJ((seed || 1) + ci * 3, .06))).toFixed(1);
+    const j = skJ((seed || 1) + ci * 5, .55);
     const dy = (j - prevJ).toFixed(2); prevJ = j;
-    return `<tspan dy="${dy}" font-size="${fs}">${mEsc(w)}${wi < words.length - 1 ? " " : ""}</tspan>`;
+    return `<tspan dy="${dy}" font-size="${fs}">${mEsc(ch)}</tspan>`;
   }).join("");
-  return `<text x="${x}" y="${y}" font-size="${size}" font-weight="600" text-anchor="middle" fill="#000000" transform="rotate(${rot} ${x} ${y})">${spans}</text>`;
+  return `<text x="${x}" y="${y}" font-size="${size}" font-weight="600" text-anchor="${anchor || "middle"}" fill="#000000" transform="rotate(${rot} ${x} ${y})">${spans}</text>`;
 }
 /* v166: one simple drawing, label written under it. No frames,
    no badges, no decorative shapes — a normal person explaining
@@ -1492,14 +1563,18 @@ function skLinkSvg(lk, layout) {
   const dot = lk.dot ? `<path d="${skWobEllipse(lk.dot[0], lk.dot[1], 4, 3.6, (lk.b || 0) * 7 + 2)}" fill="#000000" stroke="#000000" stroke-width="1.1"/>` : "";
   const pts = lk.poly ? lk.poly : [[segs[0][0].x, segs[0][0].y], [segs[0][1].x, segs[0][1].y]];
   const d = pts.map((q, qi) => `${qi ? "L" : "M"}${Number(q[0]).toFixed(1)} ${Number(q[1]).toFixed(1)}`).join(" ");
+  /* v167: hand-drawn link — jittered multi-point path, width
+     tapers at the ends; jitter <=1.4 keeps the v166 word gate. */
+  const baseW = lk.dash ? 1.1 : 1.3;
+  const line = skHandEls(d, (lk.b || 0) * 31 + 7, baseW, lk.dash ? "5 5" : "");
   let head = "";
   if (lk.arrow && pts.length > 1) {
     const q = { x: pts[pts.length - 1][0], y: pts[pts.length - 1][1] };
     const prev = { x: pts[pts.length - 2][0], y: pts[pts.length - 2][1] };
-    const a = Math.atan2(q.y - prev.y, q.x - prev.x), s1 = 8.5, s2 = 7;
-    head = `<path d="M${(q.x - s1 * Math.cos(a - .5)).toFixed(1)} ${(q.y - s1 * Math.sin(a - .5)).toFixed(1)} L${q.x.toFixed(1)} ${q.y.toFixed(1)} L${(q.x - s2 * Math.cos(a + .42)).toFixed(1)} ${(q.y - s2 * Math.sin(a + .42)).toFixed(1)}" stroke="#000000" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    const a = Math.atan2(q.y - prev.y, q.x - prev.x), s1 = 8.5 + skJ((lk.b || 0) * 7, 1.2), s2 = 7 + skJ((lk.b || 0) * 11, 1.2);
+    head = `<path class="sk-draw" pathLength="100" d="${skHandD(`M${(q.x - s1 * Math.cos(a - .5)).toFixed(1)} ${(q.y - s1 * Math.sin(a - .5)).toFixed(1)} L${q.x.toFixed(1)} ${q.y.toFixed(1)} L${(q.x - s2 * Math.cos(a + .42)).toFixed(1)} ${(q.y - s2 * Math.sin(a + .42)).toFixed(1)}`, (lk.b || 0) * 13 + 3, 1.1)}" stroke="#000000" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
   }
-  return dot + `<path class="sk-draw" pathLength="100" d="${d}" stroke="#000000" stroke-width="${lk.dash ? 1.1 : 1.3}" fill="none" stroke-linecap="round" stroke-linejoin="round"${lk.dash ? ` stroke-dasharray="5 5"` : ""}/>` + head;
+  return dot + line + head;
 }
 function skSvg(v, opts) {
   const all = !!(opts && opts.all);
@@ -1513,14 +1588,19 @@ function skSvg(v, opts) {
   const titleUp = title.toUpperCase();
   const tSize = Math.max(20, Math.min(34, Math.floor(330 / (titleUp.length * .62))));
   const boardH = Math.round(8 + (layout.h || 460) * SK_SY);
+  let prevTJ = 0;
+  const titleSpans = [...titleUp].map((ch, ci) => { const j = skJ(500 + ci * 5, .9); const dy = (j - prevTJ).toFixed(2); prevTJ = j; return `<tspan dy="${dy}" font-size="${(tSize * (1 + skJ(500 + ci * 3, .06))).toFixed(1)}">${mEsc(ch)}</tspan>`; }).join("");
   let out = `<rect x="0" y="0" width="${SK_W}" height="${boardH}" fill="#FFFFFF" stroke="none"/>`
-    + `<text class="sk-title" x="180" y="60" font-size="${tSize}" font-weight="700" letter-spacing="1" text-anchor="middle" fill="#000000" transform="rotate(-.5 180 60)">${mEsc(titleUp)}</text>`
+    + `<text class="sk-title" x="180" y="60" font-size="${tSize}" font-weight="700" letter-spacing="1" text-anchor="middle" fill="#000000" transform="rotate(-.5 180 60)">${titleSpans}</text>`
     + `<g transform="translate(0 8) scale(${SK_SX} ${SK_SY})">`;
+  /* v167: layout under-drawings (axes, venn circles) get the
+     same hand-drawn jitter as every other mark. */
+  const handUnder = String(layout.under || "").replace(/d="([^"]+)"/g, (m, d) => `d="${skHandD(d, d.length * 3 + 11, 1.3)}"`);
   steps.forEach((step, i) => {
     const links = layout.links.filter(lk => (lk.b != null ? lk.b : lk.a + 1) === i);
     let group = `<g class="sk-step${all ? " shown" : ""}" data-step="${i}">`
-      + (i === 0 ? layout.under : "")
-      + (layout.center && i === 0 ? `<path class="sk-draw sk-box" pathLength="100" d="${skWobEllipse(layout.center.x, layout.center.y, 30, 29, 44)}" fill="#FFFFFF" stroke="#000000" stroke-width="1.7" stroke-linecap="round"/>` + skDoodle(step.vis || "spark", layout.center.x, layout.center.y, 28) : "")
+      + (i === 0 ? handUnder : "")
+      + (layout.center && i === 0 ? `<path class="sk-draw sk-box" pathLength="100" d="${skHandD(skWobEllipse(layout.center.x, layout.center.y, 30, 29, 44), 97, 1.3)}" fill="#FFFFFF" stroke="#000000" stroke-width="1.7" stroke-linecap="round"/>` + skDoodle(step.vis || "spark", layout.center.x, layout.center.y, 28) : "")
       + links.map(lk => skLinkSvg(lk, layout)).join("")
       + skNodeSvg(layout.nodes[i], step, i)
       + `</g>`;
