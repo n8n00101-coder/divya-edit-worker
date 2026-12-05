@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v155";
+const APP_V = "julie-v156";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -44,6 +44,7 @@ const T = {
     forgotT: "Password reset", forgotSub: "Nee email leda verified phone ivvu. Email ki email code, phone ki WhatsApp code vasthundi.", fgWaBtn: "WhatsApp code pampu", sendResetCode: "Reset code pampu", backLogin: "Login ki venakki", setPw: "Kotha password set cheyyi", rsSentTo: n => `${n} ki WhatsApp lo code pampa.`, rsSentEmail: n => `${n} ki email lo code pampa.`, fgNoChannel: "Ee account ki WhatsApp phone link avvaledu, email code kuda ippudu pampaledu. Google tho login ayyi Profile lo password marchu, leda Julie owner ni adugu.",
     verifyPhoneT: "Phone verify", pvSentTo: n => `${n} ki WhatsApp lo 6 ankela code pampa.`, later: "Tarvatha", needId: "Email leda phone ivvu.", needPw: "Password ivvu.", need10: "10 ankela number ivvu.", triesLeft: n => ` (${n} tries migilayi)`,
     netBlockedT: "Julie server ki connect avvaledu.", netBlocked: "Nee network (ISP) *.workers.dev ni block chestundochu. Mobile data ↔ Wi-Fi marchi chudu, leda Private DNS (1.1.1.1 / dns.google) on cheyyi.", offline: "Internet ledu. Connection chusi malli try cheyyi.", retry: "Malli try cheyyi",
+    serverLimitT: "Julie server limit ayipoyindhi.", serverLimit: "Nee network problem kadhu — Julie server free limit ayipoyindhi. Repu morning 5:30 ki reset avthundhi, appudu malli work avthundhi.", serverErrT: "Julie server lo problem undhi.", serverErr: "Nee network problem kadhu — server nundi answer ravatledhu. Konchem aagi malli try cheyu.", tokLoading: "Tokens load avthunnayi…", tokUnavailable: "Tokens ippudu chupinchalenu — server answer ivvatledhu.", tokUnavailableLimit: "Server limit ayipoyindhi — tokens repu morning 5:30 ki malli kanipisthayi.",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verified`, phoneNone: "Phone link avvaledu. Link chesthe phone tho login + password reset vasthayi.", phonePend: n => `Phone ${n}: inka verify avvaledu.`, sendCode: "Code pampu", phoneLinked: "Phone link ayyindi ✓", delAcct: "Account delete cheyyi", delWarn: "Nee account, login, app chat history delete avuthayi. Password tho confirm cheyyi.", delConfirm: "Delete confirm", deleted: "Account delete ayyindi.", getCode: "Code pampu", verify: "Login", codeHint: "Code raakapothe WhatsApp lo Julie ki \"login\" ani pampu.", changeNum: "Number marchu", codeSentTo: n => `+${n} ki WhatsApp lo code pampa.`, waitCode: "Code already pampa. WhatsApp chudu.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Profile open cheyyi",
     editsLeftT: "Tokens", notVerified: "verify kaaledu", quotaSub: (left, l) => `Tokens balance — video ki ~1,00,000 tokens · Monday ki reset`, unlimited: "Unlimited", unlimitedSub: "Owner/friend — limit ledu",
@@ -99,6 +100,7 @@ const T = {
     forgotT: "Reset password", forgotSub: "Enter your email or verified phone. Email gets an email code; phone gets a WhatsApp code.", fgWaBtn: "Send WhatsApp code instead", sendResetCode: "Send reset code", backLogin: "Back to log in", setPw: "Set new password", rsSentTo: n => `Code sent on WhatsApp to ${n}.`, rsSentEmail: n => `Code sent by email to ${n}.`, fgNoChannel: "This account has no linked WhatsApp phone and an email code can't be sent right now. Log in with Google and change the password in Profile, or ask the Julie owner for help.",
     verifyPhoneT: "Verify phone", pvSentTo: n => `We sent a 6-digit code on WhatsApp to ${n}.`, later: "Later", needId: "Enter your email or phone.", needPw: "Enter your password.", need10: "Enter a 10-digit number.", triesLeft: n => ` (${n} tries left)`,
     netBlockedT: "Can't reach Julie's server.", netBlocked: "Your network (ISP) may be blocking *.workers.dev. Switch between mobile data and Wi-Fi, or turn on Private DNS (1.1.1.1 / dns.google).", offline: "You're offline. Check your connection and try again.", retry: "Try again",
+    serverLimitT: "Julie's server limit is reached.", serverLimit: "This is not your network — Julie's free server limit is used up. It resets at 5:30 AM IST, and Julie will work again then.", serverErrT: "Julie's server has a problem.", serverErr: "This is not your network — the server isn't answering. Wait a little and try again.", tokLoading: "Loading tokens…", tokUnavailable: "Tokens can't be shown right now — the server isn't answering.", tokUnavailableLimit: "Server limit reached — tokens will show again after 5:30 AM IST.",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verified`, phoneNone: "No phone linked. Link one to log in by phone and reset your password.", phonePend: n => `Phone ${n}: not verified yet.`, sendCode: "Send code", phoneLinked: "Phone linked ✓", delAcct: "Delete account", delWarn: "This deletes your account, login and app chat history. Confirm with your password.", delConfirm: "Confirm delete", deleted: "Account deleted.", getCode: "Send code", verify: "Log in", codeHint: "No code? Send \"login\" to Julie on WhatsApp.", changeNum: "Change number", codeSentTo: n => `Code sent on WhatsApp to +${n}.`, waitCode: "Code already sent. Check WhatsApp.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Open profile",
     editsLeftT: "Tokens", notVerified: "not verified", quotaSub: (left, l) => `Token balance — a video costs ~100,000 tokens · resets Monday`, unlimited: "Unlimited", unlimitedSub: "Owner/friend — no limit",
@@ -151,6 +153,7 @@ const T = {
     forgotT: "पासवर्ड रीसेट", forgotSub: "अपना ईमेल या वेरीफ़ाई किया हुआ फ़ोन डालें। ईमेल पर email code, फ़ोन पर WhatsApp code आएगा।", fgWaBtn: "WhatsApp code भेजें", sendResetCode: "रीसेट कोड भेजें", backLogin: "लॉग इन पर वापस", setPw: "नया पासवर्ड सेट करें", rsSentTo: n => `${n} पर WhatsApp में कोड भेजा।`, rsSentEmail: n => `${n} पर email में कोड भेजा।`, fgNoChannel: "इस account का WhatsApp phone link नहीं है और email code अभी नहीं भेज सकते। Google से login करके Profile में password बदलें, या Julie owner से मदद मांगें।",
     verifyPhoneT: "फ़ोन वेरीफ़ाई करें", pvSentTo: n => `${n} पर WhatsApp में 6 अंकों का कोड भेजा।`, later: "बाद में", needId: "ईमेल या फ़ोन डालें।", needPw: "पासवर्ड डालें।", need10: "10 अंकों का नंबर डालें।", triesLeft: n => ` (${n} मौके बचे)`,
     netBlockedT: "Julie के सर्वर से कनेक्ट नहीं हो रहा।", netBlocked: "आपका नेटवर्क (ISP) *.workers.dev को ब्लॉक कर रहा हो सकता है। मोबाइल डेटा ↔ Wi-Fi बदलकर देखें, या Private DNS (1.1.1.1 / dns.google) चालू करें।", offline: "इंटरनेट नहीं है। कनेक्शन देखकर फिर कोशिश करें।", retry: "फिर कोशिश करें",
+    serverLimitT: "Julie के सर्वर की limit खत्म हो गई।", serverLimit: "यह आपके नेटवर्क की समस्या नहीं है — Julie के free server की limit खत्म हो गई है। सुबह 5:30 बजे reset होगी, तब Julie फिर काम करेगी।", serverErrT: "Julie के सर्वर में समस्या है।", serverErr: "यह आपके नेटवर्क की समस्या नहीं है — server जवाब नहीं दे रहा। थोड़ी देर बाद फिर कोशिश करें।", tokLoading: "Tokens load हो रहे हैं…", tokUnavailable: "Tokens अभी नहीं दिखा सकते — server जवाब नहीं दे रहा।", tokUnavailableLimit: "Server limit खत्म — tokens सुबह 5:30 के बाद फिर दिखेंगे।",
     account: "अकाउंट", phoneOk: n => `फ़ोन: ${n} ✓ वेरीफ़ाई हो गया`, phoneNone: "कोई फ़ोन लिंक नहीं है। लिंक करने पर फ़ोन से लॉग इन + पासवर्ड रीसेट मिलेगा।", phonePend: n => `फ़ोन ${n}: अभी वेरीफ़ाई नहीं हुआ।`, sendCode: "कोड भेजें", phoneLinked: "फ़ोन लिंक हो गया ✓", delAcct: "अकाउंट डिलीट करें", delWarn: "इससे आपका अकाउंट, लॉग इन, ऐप चैट हिस्ट्री डिलीट हो जाएगी। पासवर्ड से कन्फ़र्म करें।", delConfirm: "डिलीट कन्फ़र्म करें", deleted: "अकाउंट डिलीट हो गया।", getCode: "कोड भेजें", verify: "लॉग इन", codeHint: "कोड नहीं आया? WhatsApp पर Julie को \"login\" भेजें।", changeNum: "नंबर बदलें", codeSentTo: n => `+${n} पर WhatsApp में कोड भेजा।`, waitCode: "कोड पहले ही भेजा गया है। WhatsApp देखें।",
      sProfile: "प्रोफ़ाइल", tHome: "होम", tVoice: "वॉइस", tChat: "चैट", tSetup: "सेटअप", tPlan: "प्लान", tabsLabel: "मुख्य टैब", openProfile: "प्रोफ़ाइल खोलें",
     editsLeftT: "टोकन", notVerified: "वेरीफ़ाई नहीं हुआ", quotaSub: (left, l) => `टोकन बैलेंस — एक वीडियो ~1,00,000 टोकन · सोमवार को रीसेट`, unlimited: "अनलिमिटेड", unlimitedSub: "ओनर/दोस्त — कोई लिमिट नहीं",
@@ -194,6 +197,7 @@ const T = {
     forgotT: "Password reset", forgotSub: "Apna email ya verified phone dalo. Email par email code, phone par WhatsApp code aayega.", fgWaBtn: "WhatsApp code bhejo", sendResetCode: "Reset code bhejo", backLogin: "Log in par wapas", setPw: "Naya password set karo", rsSentTo: n => `${n} par WhatsApp me code bheja.`, rsSentEmail: n => `${n} par email me code bheja.`, fgNoChannel: "Is account ka WhatsApp phone link nahi hai aur email code abhi nahi bhej sakte. Google se login karke Profile me password badlo, ya Julie owner se madad mango.",
     verifyPhoneT: "Phone verify karo", pvSentTo: n => `${n} par WhatsApp me 6 digit ka code bheja.`, later: "Baad me", needId: "Email ya phone dalo.", needPw: "Password dalo.", need10: "10 digit ka number dalo.", triesLeft: n => ` (${n} mauke bache)`,
     netBlockedT: "Julie ke server se connect nahi ho raha.", netBlocked: "Aapka network (ISP) *.workers.dev ko block kar raha ho sakta hai. Mobile data ↔ Wi-Fi badal kar dekho, ya Private DNS (1.1.1.1 / dns.google) on karo.", offline: "Internet nahi hai. Connection dekh kar phir try karo.", retry: "Phir try karo",
+    serverLimitT: "Julie ke server ki limit khatm ho gayi.", serverLimit: "Ye aapke network ki problem nahi hai — Julie ke free server ki limit khatm ho gayi hai. Subah 5:30 baje reset hogi, tab Julie phir kaam karegi.", serverErrT: "Julie ke server me problem hai.", serverErr: "Ye aapke network ki problem nahi hai — server jawab nahi de raha. Thodi der baad phir try karo.", tokLoading: "Tokens load ho rahe hain…", tokUnavailable: "Tokens abhi nahi dikha sakte — server jawab nahi de raha.", tokUnavailableLimit: "Server limit khatm — tokens subah 5:30 ke baad phir dikhenge.",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verify ho gaya`, phoneNone: "Koi phone link nahi hai. Link karne par phone se log in + password reset milega.", phonePend: n => `Phone ${n}: abhi verify nahi hua.`, sendCode: "Code bhejo", phoneLinked: "Phone link ho gaya ✓", delAcct: "Account delete karo", delWarn: "Isse aapka account, log in, app chat history delete ho jayegi. Password se confirm karo.", delConfirm: "Delete confirm karo", deleted: "Account delete ho gaya.", getCode: "Code bhejo", verify: "Log in", codeHint: "Code nahi aaya? WhatsApp par Julie ko \"login\" bhejo.", changeNum: "Number badlo", codeSentTo: n => `+${n} par WhatsApp me code bheja.`, waitCode: "Code pehle hi bheja gaya hai. WhatsApp dekho.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Profile kholo",
     editsLeftT: "Tokens", notVerified: "verify nahi hua", quotaSub: (left, l) => `Token balance — ek video ~1,00,000 tokens · Monday ko reset`, unlimited: "Unlimited", unlimitedSub: "Owner/friend — koi limit nahi",
@@ -248,6 +252,7 @@ function applyLang() {
   showVoiceName();
   if (voiceListEl() && !voiceListEl().hidden) renderVoiceList();
   updateLiveStatus(); // v53: header status line follows the language too
+  netState(netOkState, netKindState); // v156: banner title/text follow the language + real cause
 }
 function applyTheme() {
   document.documentElement.dataset.theme = S.theme;
@@ -274,9 +279,17 @@ async function apiFetch(path, opts) {
   try {
     const r = await apiPool.request(path, opts);
     API = r.base; netState(true); return r.response;
-  } catch (e) { netState(false); const err = new Error("net"); err.attempts = e.attempts || []; throw err; }
+  } catch (e) { netState(false, e.kind || "network"); const err = new Error("net"); err.attempts = e.attempts || []; err.kind = e.kind || "network"; throw err; }
 }
+/* v156 quota guard: repeated read-only GETs (status/me/prefs) are
+   cached 20s and any POST clears the cache — drawer opens and screen
+   switches used to re-read the same records and burn state requests. */
+const apiCache = new Map();
+const CACHEABLE_GET = /^(status|me|prefs)(\?|$)/;
 async function api(path, { method = "GET", json, form } = {}) {
+  const cacheKey = method === "GET" && CACHEABLE_GET.test(path) ? path + "|" + S.lang + "|" + activeServerId() : null;
+  if (cacheKey) { const hit = apiCache.get(cacheKey); if (hit && Date.now() - hit.at < 20000) return hit.data; }
+  if (method !== "GET") apiCache.clear();
   const h = {}; const tok = tokenForActive(); if (tok) h.authorization = "Bearer " + tok;
   let body; if (json) { h["content-type"] = "application/json"; body = JSON.stringify({ lang: S.lang, ...json }); } else if (form) body = form;
   const sep = path.includes("?") ? "&" : "?";
@@ -289,18 +302,36 @@ async function api(path, { method = "GET", json, form } = {}) {
     if (activeServerId() !== "primary") { saveTokenForActive(""); toast(t("serverLogin"), true); showLogin(); throw new Error("login"); }
     logout(true); throw new Error("login");
   }
-  return { status: r.status, ...d };
+  const out = { status: r.status, ...d };
+  if (cacheKey && out.ok) apiCache.set(cacheKey, { at: Date.now(), data: out });
+  return out;
 }
-/* network-blocked banner: shown when no API host answers */
-function netState(ok) {
-  $$(".net-banner").forEach(b => { b.hidden = ok; if (!ok) b.querySelector(".nb-text").textContent = navigator.onLine === false ? t("offline") : t("netBlocked"); });
+/* v156: the banner names the REAL cause. A server-side failure (500 /
+   1101 / quota-dead state store) must never blame the user's network —
+   Ajju's screenshot showed the ISP message while the free server quota
+   was exhausted. kind: "serverLimit" | "server" | "network". */
+let netOkState = true, netKindState = "network";
+function errTitle(e) { const k = (e && e.kind) || "network"; return k === "serverLimit" ? t("serverLimitT") : k === "server" ? t("serverErrT") : t("netBlockedT"); }
+function netState(ok, kind) {
+  netOkState = ok; if (kind) netKindState = kind;
+  $$(".net-banner").forEach(b => {
+    b.hidden = ok;
+    if (ok) return;
+    const title = navigator.onLine === false ? t("netBlockedT") : errTitle({ kind: netKindState });
+    const text = navigator.onLine === false ? t("offline") : netKindState === "serverLimit" ? t("serverLimit") : netKindState === "server" ? t("serverErr") : t("netBlocked");
+    const bt = b.querySelector("b"); if (bt) bt.textContent = title;
+    b.querySelector(".nb-text").textContent = text;
+  });
 }
 async function netCheck() {
   const st = apiPool.getState();
+  let kind = "network";
   for (const srv of st.servers) {
-    if (await apiPool.probe({ bases: srv.bases })) { netState(true); return true; }
+    const pd = await apiPool.probeDetail({ bases: srv.bases });
+    if (pd.ok) { netState(true); return true; }
+    if (pd.kind === "serverLimit") kind = "serverLimit"; else if (pd.kind === "server" && kind !== "serverLimit") kind = "server";
   }
-  netState(false); return false;
+  netState(false, kind); return false;
 }
 document.addEventListener("click", e => { if (e.target.closest("[data-retry]")) netCheck().then(ok => ok && toast("✓")); });
 window.addEventListener("online", () => netCheck());
@@ -326,7 +357,7 @@ function setSession(d) { if (activeServerId() === "primary") { S.token = d.token
 async function authCall(btn, path, json, onOk) {
   $("#loginErr").textContent = ""; btn.disabled = true;
   try { const d = await api(path, { method: "POST", json }); if (!d.ok) { const msg = (d.error || t("netErr")) + (d.tries_left > 0 && d.tries_left < 5 ? t("triesLeft", d.tries_left) : ""); $("#loginErr").textContent = msg; const fe = $("#fgErr"), re = $("#rsErr"); if (fe && !$("#fgForm").hidden) { fe.textContent = msg; fe.scrollIntoView({ block: "nearest" }); } if (re && !$("#rsForm").hidden) { re.textContent = msg; re.scrollIntoView({ block: "nearest" }); } if (S.vf) speak(msg); return d; } await onOk(d); return d; }
-  catch (e) { $("#loginErr").textContent = e.message === "net" ? t("netBlockedT") : t("netErr"); }
+  catch (e) { $("#loginErr").textContent = e.message === "net" ? errTitle(e) : t("netErr"); }
   finally { btn.disabled = false; }
 }
 $("#pwForm").onsubmit = e => {
@@ -356,7 +387,7 @@ $("#fgForm").onsubmit = async e => {
     if (d.ok) { openReset(d); return; }
     if (d.email_failed && d.wa_available) { fail(d.error || t("netErr")); $("#fgWaBtn").hidden = false; return; }
     fail(d.no_channel ? t("fgNoChannel") : (d.error || t("netErr")));
-  } catch (err) { fail(err.message === "net" ? t("netBlockedT") : t("netErr")); } finally { btn.disabled = false; }
+  } catch (err) { fail(err.message === "net" ? errTitle(err) : t("netErr")); } finally { btn.disabled = false; }
 };
 $("#fgWaBtn").onclick = async () => {
   const id = normId($("#fgId").value); const fe = $("#fgErr"); const btn = $("#fgWaBtn"); btn.disabled = true;
@@ -364,7 +395,7 @@ $("#fgWaBtn").onclick = async () => {
     const d = await api("auth/forgot", { method: "POST", json: { id, channel: "wa" } });
     if (d.ok) { S.resetId = id; S.resetMode = "wa"; $("#rsSent").textContent = t("rsSentTo", d.to || ""); showForm("rsForm", "rsCode"); return; }
     if (fe) fe.textContent = d.error || t("netErr");
-  } catch (err) { if (fe) fe.textContent = err.message === "net" ? t("netBlockedT") : t("netErr"); } finally { btn.disabled = false; }
+  } catch (err) { if (fe) fe.textContent = err.message === "net" ? errTitle(err) : t("netErr"); } finally { btn.disabled = false; }
 };
 $("#rsForm").onsubmit = e => {
   e.preventDefault();
@@ -385,7 +416,7 @@ $("#numForm").onsubmit = async e => {
     if (!d.ok) { $("#loginErr").textContent = d.error || t("netErr"); return; }
     S.pendingNum = "91" + n; $("#codeSent").textContent = d.sent === false ? t("waitCode") : t("codeSentTo", "91" + n);
     showForm("codeForm", "code");
-  } catch (e) { $("#loginErr").textContent = e.message === "net" ? t("netBlockedT") : t("netErr"); } finally { $("#numBtn").disabled = false; }
+  } catch (e) { $("#loginErr").textContent = e.message === "net" ? errTitle(e) : t("netErr"); } finally { $("#numBtn").disabled = false; }
 };
 $("#code").oninput = e => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); if (e.target.value.length === 6) $("#codeForm").requestSubmit(); };
 $("#codeForm").onsubmit = async e => {
@@ -394,7 +425,7 @@ $("#codeForm").onsubmit = async e => {
     const d = await api("login/verify", { method: "POST", json: { number: S.pendingNum, code: $("#code").value } });
     if (!d.ok) { $("#loginErr").textContent = d.error || t("netErr"); $("#code").value = ""; return; }
     S.acct = null; setSession(d); enter();
-  } catch (e) { $("#loginErr").textContent = e.message === "net" ? t("netBlockedT") : t("netErr"); } finally { $("#codeBtn").disabled = false; }
+  } catch (e) { $("#loginErr").textContent = e.message === "net" ? errTitle(e) : t("netErr"); } finally { $("#codeBtn").disabled = false; }
 };
 $("#changeNum").onclick = () => setTab("wa");
 function logout(silent) {
@@ -418,7 +449,7 @@ function route() {
   let name = (location.hash.match(/^#\/(\w+)/) || [])[1]; if (name === "create") name = "chat"; if (!ROUTES.includes(name)) name = "home"; /* v145: #/admin always opens the Admin screen; enterAdmin re-checks /me and either shows the keys card (admin) or a clear locked message — never a silent bounce home */
   const first = !cur; if (name === cur) return; cur = name;
   $$("#screens .screen").forEach(s => s.classList.toggle("active", s.id === "s-" + name));
-  { const bub = $("#bubble"); if (bub) bub.hidden = true; renderTabCount(); } /* v88 (N3): no floating mascot on ANY screen — the bubble container only appears when the Blind captcha guide opens its panel */
+  { syncBubble(); renderTabCount(); } /* v156: bubble button visible on main screens (not chat/login) */
   $$("#drawer a[data-r], #tabbar a[data-r]").forEach(a => a.dataset.r === name ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   name === "profile" ? $("#avatarBtn").setAttribute("aria-current", "page") : $("#avatarBtn").removeAttribute("aria-current");
   setTitle(name);
@@ -2031,21 +2062,26 @@ function showProgress(num, v) {
   scrollDown();
 }
 async function pollChatVideo(num, job) {
-  if (chatPoll) clearInterval(chatPoll);
-  let tries = 0, tickBusy = false;
+  if (chatPoll) clearTimeout(chatPoll);
+  let tries = 0, fails = 0, tickBusy = false, stopped = false;
+  const stop = () => { stopped = true; if (chatPoll) clearTimeout(chatPoll); chatPoll = null; };
   const tick = async () => {
-    if (tickBusy) return; tickBusy = true;
+    if (stopped || tickBusy) return; tickBusy = true;
     try { await tickBody(); } finally { tickBusy = false; }
+    // v156: exponential backoff on failures; hard stop after 5 server-side
+    // failures instead of polling a quota-dead server every 10s forever.
+    if (!stopped) chatPoll = setTimeout(tick, Math.min(10000 * Math.pow(2, fails), 300000));
   };
   const tickBody = async () => {
-    if (++tries > 90) { clearInterval(chatPoll); chatPoll = null; return; }
+    if (++tries > 90) { stop(); return; }
     let v = null;
-    try { const d = await api("videos"); v = (d.videos || []).find(x => x.job === job || x.n === num); } catch {}
+    try { const d = await api("videos"); v = (d.videos || []).find(x => x.job === job || x.n === num); fails = 0; }
+    catch (e) { fails++; if ((e.kind === "server" || e.kind === "serverLimit") && fails >= 5) stop(); return; }
     if (!v) return;
-    if (v.state === "failed") { clearInterval(chatPoll); chatPoll = null; videoBubbleFail(num); return; }
+    if (v.state === "failed") { stop(); videoBubbleFail(num); return; }
     if (v.state === "running" || v.state === "queued") { showProgress(num, v); return; }
     if (v.state === "done" && v.has_result) {
-      clearInterval(chatPoll); chatPoll = null; document.getElementById("prog-" + num)?.remove();
+      stop(); document.getElementById("prog-" + num)?.remove();
       try {
         const r = await apiFetch("result?job=" + job, { headers: { authorization: "Bearer " + S.token } });
         if (!r.ok) { videoBubbleFail(num); return; }
@@ -2054,7 +2090,6 @@ async function pollChatVideo(num, job) {
     }
   };
   tick();
-  chatPoll = setInterval(tick, 10000);
 }
 /* R48: one-tap setup + Muse-style background browser mini-box in chat. */
 /* v39 Phase 2: visible auto-provisioning log — what Julie did on its own
@@ -2550,11 +2585,16 @@ function bindLive(v) {
 }
 function applyLvMini() { const m = document.querySelector("[data-lv-mini]"); if (m) m.hidden = !S.lvMini; const cb = $("#setLvMini"); if (cb) cb.checked = !!S.lvMini; }
 async function pollSetup() {
-  if (setupPoll) clearInterval(setupPoll);
-  let tries = 0, tickBusy = false;
+  if (setupPoll) clearTimeout(setupPoll);
+  let tries = 0, fails = 0, tickBusy = false, stopped = false;
+  const startedAt = Date.now();
+  const stopSetupPoll = () => { stopped = true; if (setupPoll) clearTimeout(setupPoll); setupPoll = null; };
   const tick = async () => {
-    if (tickBusy) return; tickBusy = true;
+    if (stopped || tickBusy) return; tickBusy = true;
     try { await tickBody(); } finally { tickBusy = false; }
+    // v156: backoff on failures, hard stop after 5 server-side failures —
+    // polling a quota-dead server every 10s burns the free quota.
+    if (!stopped) setupPoll = setTimeout(tick, Math.min(10000 * Math.pow(2, fails), 300000));
   };
   const tickBody = async () => {
     // v39: the poll itself must never die silently. 30 min with no
@@ -2564,10 +2604,11 @@ async function pollSetup() {
     // Durable Object requests even after the v95 batching; halving the
     // poll rate halves that burn, and setup progress does not need
     // 5-second freshness. Cap stays 30 min (180 tries at 10s).
-    if (++tries > 180) { clearInterval(setupPoll); setupPoll = null; setupShowStalled(); return; } // 30 min
+    if (Date.now() - startedAt > 30 * 60000) { stopSetupPoll(); setupShowStalled(); return; } // 30 min
     let d = null;
-    try { d = await api("setup/status"); } catch {}
+    try { d = await api("setup/status"); } catch (e) { fails++; if ((e.kind === "server" || e.kind === "serverLimit") && fails >= 5) stopSetupPoll(); return; }
     if (!d || !d.ok) return;
+    fails = 0;
     if (Array.isArray(d.autoLog)) { lastAutoLog = d.autoLog; renderAutoLog(); }
     // v40: keep the Setup-screen Gmail card live while polling (it hides
     // itself once gmail.state turns "ok" or the run finishes).
@@ -2577,7 +2618,7 @@ async function pollSetup() {
     // v39: "stalled" is terminal too.
     const state = String(d.state || (d.finished && d.finished.state) || "").toLowerCase();
     if (!d.active && (state === "done" || state === "failed" || state === "stalled" || d.finished)) {
-      clearInterval(setupPoll); setupPoll = null; setLive("setup", "");
+      stopSetupPoll(); setLive("setup", "");
       if (state === "done") {
         // R48: done means the mini-box closes and chat is ready — one plain line.
         if (setupBoxEl && document.body.contains(setupBoxEl)) { setupBoxEl.remove(); setupBoxEl = null; }
@@ -2614,7 +2655,7 @@ async function pollSetup() {
     // Idle means: no box, no pill, stop polling. An active or
     // not-yet-reported browse still renders its card below.
     if (state === "not-started" && !d.active && !d.current && !(d.browse && (d.browse.active || !d.browse.reported))) {
-      clearInterval(setupPoll); setupPoll = null; setLive("setup", "");
+      stopSetupPoll(); setLive("setup", "");
       if (setupBoxEl && document.body.contains(setupBoxEl)) { setupBoxEl.remove(); setupBoxEl = null; }
       return;
     }
@@ -2622,7 +2663,7 @@ async function pollSetup() {
     // polling and show the stalled box (with Retry) instead of "running"
     // forever. Paused runs keep polling: they wait on the user's one tap.
     if (state === "stalled" || d.stalled) {
-      clearInterval(setupPoll); setupPoll = null;
+      stopSetupPoll();
       renderSetupBox(d);
       return;
     }
@@ -2631,13 +2672,12 @@ async function pollSetup() {
     // reports it on the next message via the Worker's record).
     if (d.browse && !d.browse.active && !d.browse.reported && ["done", "failed", "stopped"].includes(String(d.browse.state || "").toLowerCase()) && !(d.current && (d.current.state === "running" || d.current.state === "paused"))) {
       renderSetupBox(d);
-      clearInterval(setupPoll); setupPoll = null; setLive("setup", "");
+      stopSetupPoll(); setLive("setup", "");
       return;
     }
     if (d.active || d.steps || d.current || (d.browse && (d.browse.active || !d.browse.reported))) renderSetupBox(d);
   };
-  tick();
-  setupPoll = setInterval(tick, 10000); // v95 (DO-burn): 5s -> 10s, see cap note above
+  tick(); // v156: self-scheduling with backoff (was a flat 10s interval)
 }
 /* v39: app-side backstop when polling itself times out with no terminal
    state from the server — render the box as stalled with Retry, and say
@@ -2898,11 +2938,21 @@ function showQuota(left, limit, used) {
   const eq = $("#editQuota"); if (eq) eq.textContent = t("editsLine", left, limit ?? null);
   $("#profEdits").textContent = S.tok ? (S.tok.unlimited ? t("unlimited") : fmtTok(tot)) : (limit === null || limit === undefined ? t("unlimited") : `${left}/${limit}`);
 }
-let statusTimer;
+let statusTimer, statusFails = 0;
+function tokUnavailable() {
+  // v156: never a bare "—" with an empty bar — say why tokens can't show.
+  if (S.tok) return; // last known balance stays on screen
+  const num = $("#homeQuotaNum"), sub = $("#homeQuotaSub"), tf = $("#tokBarFill");
+  if (num) num.textContent = "—";
+  if (sub) sub.textContent = netKindState === "serverLimit" ? t("tokUnavailableLimit") : t("tokUnavailable");
+  if (tf) tf.style.width = "0%";
+}
 async function loadStatus() {
   clearTimeout(statusTimer);
+  if (!S.tok) { const sub = $("#homeQuotaSub"); if (sub && !sub.textContent) sub.textContent = t("tokLoading"); }
   try {
-    const d = await api("status"); if (!d.ok) return;
+    const d = await api("status"); if (!d.ok) { tokUnavailable(); return; }
+    statusFails = 0;
     if (d.tok) { S.tok = d.tok; showQuota(); }
   api("prefs").then(pr => { if (pr && pr.ok && pr.prefs && typeof pr.prefs.lvMini === "boolean" && pr.prefs.lvMini !== S.lvMini) { S.lvMini = pr.prefs.lvMini; store.set("lvMini", S.lvMini); applyLvMini(); } }).catch(() => {});
     const ago = ts => { const m = Math.max(0, Math.round((Date.now() - new Date(ts)) / 60000)); return m < 60 ? `${m} min` : `${Math.round(m / 60)} h`; };
@@ -2927,7 +2977,14 @@ async function loadStatus() {
       else { active = true; setJob("run", t("jobStartedAgo", ago(lv.at))); }
     } else setJob(null);
     if (cur === "home" && active) statusTimer = setTimeout(loadStatus, 10000);
-  } catch {}
+  } catch (e) {
+    // v156: back off on server failures and HARD-STOP after 5 — polling a
+    // quota-dead server every 10s is what burns the free quota.
+    tokUnavailable();
+    statusFails++;
+    const serverSide = e && (e.kind === "server" || e.kind === "serverLimit");
+    if (cur === "home" && !(serverSide && statusFails >= 5)) statusTimer = setTimeout(loadStatus, Math.min(10000 * Math.pow(2, statusFails), 300000));
+  }
 }
 /* ---------- profile ---------- */
 function initials() { const n = S.acct?.name || ""; return n ? n.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase() : ""; }
@@ -3466,7 +3523,7 @@ function renderAcct() {
 async function acctCall(btn, path, json, onOk) {
   $("#acctErr").textContent = ""; btn.disabled = true;
   try { const d = await api(path, { method: "POST", json }); if (!d.ok) { $("#acctErr").textContent = d.error || t("netErr"); if (S.vf) speak($("#acctErr").textContent); return; } await onOk(d); }
-  catch (e) { if (e.message !== "login") $("#acctErr").textContent = e.message === "net" ? t("netBlockedT") : t("netErr"); }
+  catch (e) { if (e.message !== "login") $("#acctErr").textContent = e.message === "net" ? errTitle(e) : t("netErr"); }
   finally { btn.disabled = false; }
 }
 $("#lpForm").onsubmit = e => { e.preventDefault(); acctCall($("#lpBtn"), "account/phone", { phone: $("#lpPhone").value.replace(/[^\d+]/g, "") }, d => { if (d.status === "linked") return; $("#phoneInfo").textContent = t("pvSentTo", d.to); $("#lvForm").hidden = false; $("#lvCode").focus(); }); };
@@ -3561,7 +3618,8 @@ function bubbleLog(who, text, buttons) {
   el.scrollTop = el.scrollHeight;
 }
 function bubbleOpen() { const b = $("#bubble"), p = $("#bubblePanel"); if (!b || !p) return; b.hidden = false; p.hidden = false; $("#bubbleText").focus(); }
-function bubbleClose() { const p = $("#bubblePanel"); if (p) p.hidden = true; const b = $("#bubble"); if (b) b.hidden = true; }
+function bubbleClose() { const p = $("#bubblePanel"); if (p) p.hidden = true; syncBubble(); } // v156: closing the panel keeps the bubble button visible
+function syncBubble() { const b = $("#bubble"); if (!b) return; const show = !$("#main").hidden && cur !== "chat"; b.hidden = !show; if (!show) { const p = $("#bubblePanel"); if (p) p.hidden = true; } }
 async function bubbleSend() {
   const inp = $("#bubbleText"); const text = inp.value.trim(); if (!text) return; inp.value = ""; bubbleLog("me", text);
   try {
@@ -3704,7 +3762,7 @@ $("#suVoiceBtn").onclick = () => blindSignup();
 
 /* ---------- boot ---------- */
 function enter() {
-  $("#login").hidden = true; $("#main").hidden = false; $("#bubble").hidden = true; /* v88 (N3): no floating mascot after login either */ $("#me").textContent = t("loggedIn", whoAmI()); $("#drawerMe").textContent = whoAmI(); renderAcct(); applyAdmin(); refreshMe();
+  $("#login").hidden = true; $("#main").hidden = false; $("#me").textContent = t("loggedIn", whoAmI()); $("#drawerMe").textContent = whoAmI(); renderAcct(); applyAdmin(); refreshMe();
   loadHistory(); loadConnect(); loadModel(); warmVoices(); schedule(); cur = "";
   route(); setTimeout(() => $("#screen-title").focus({ preventScroll: true }), 50);
   if (S.wake && SR) vaStart();

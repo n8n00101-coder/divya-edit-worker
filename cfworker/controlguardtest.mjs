@@ -107,5 +107,19 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
   ck("topic word-boundary cut", WORKER.includes("word boundary"));
   ck("pay failure reason read", WORKER.includes("/payments") && WORKER.includes("failReason"));
 }
+/* v156 guards (Ajju screenshot): truthful server-limit banner (never
+   blame the user's network for a server error), tokens unavailable
+   state, visible chat bubble, quota hard-stop + poller backoff */
+{
+  const POOL = readFileSync(new URL("../app/api_pool.js", import.meta.url), "utf8");
+  ck("server-limit banner text", JS.includes('t("serverLimit")') && JS.includes("serverLimitT") && JS.includes("5:30"));
+  ck("banner title follows kind", JS.includes("errTitle({ kind: netKindState })") && JS.includes('netState(false, e.kind'));
+  ck("tokens unavailable state", JS.includes("tokUnavailable") && JS.includes('t("tokUnavailableLimit")') && JS.includes('t("tokLoading")'));
+  ck("bubble button exists + sync", HTML.includes('id="bubbleBtn"') && JS.includes("syncBubble()") && JS.includes('cur !== "chat"'));
+  ck("bubble close keeps button", JS.includes("closing the panel keeps the bubble button visible"));
+  ck("pool hard stop on server failure", POOL.includes("HARD STOP") && POOL.includes("hardStop = true") && POOL.includes("probeDetail"));
+  ck("poller backoff + hard stop", JS.includes("hard stop after 5 server-side") && JS.includes("statusFails >= 5"));
+  ck("GET read cache", JS.includes("CACHEABLE_GET") && JS.includes("apiCache.clear()"));
+}
 console.log(`controlguardtest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

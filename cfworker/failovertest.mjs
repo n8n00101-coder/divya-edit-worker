@@ -114,6 +114,34 @@ const chatOk = name => url => url.includes("health") ? fakeResp(200, { ok: true,
   const okSet = w.pool.setServers([...SERVERS, { id: "x5", name: "X5", bases: ["https://s5.test/api"] }, { id: "dup", name: "Dup", bases: ["https://s1.test/api"] }]);
   check("A6 pool capped at 4", okSet && w.pool.getState().servers.length === 4);
 }
+{ // A7 (v156): quota-dead server -> kind serverLimit + HARD STOP (no refetch in cooldown)
+  let fetches = 0;
+  const quotaDead = url => { fetches++; return url.includes("health-state") ? fakeResp(503, { ok: false, state: false }) : fakeResp(500, { ok: false, error: "server error" }); };
+  const w = poolWorld({ "s1.test": quotaDead, "s2.test": quotaDead, "s3.test": quotaDead, "s4.test": quotaDead });
+  let err = null;
+  try { await w.pool.request("chat", { method: "POST" }); } catch (e) { err = e; }
+  check("A7 quota error kind is serverLimit", !!err && err.kind === "serverLimit", JSON.stringify(err && err.kind));
+  const afterFirst = fetches;
+  let err2 = null;
+  try { await w.pool.request("chat", { method: "POST" }); } catch (e) { err2 = e; }
+  check("A7 hard stop: zero fetches during cooldown", !!err2 && err2.hardStop === true && fetches === afterFirst, `fetches ${afterFirst}->${fetches}`);
+  const pd = await w.pool.probeDetail(SERVERS[0]);
+  check("A7 probeDetail names serverLimit", pd.ok === false && pd.kind === "serverLimit", JSON.stringify(pd));
+  const afterProbe = fetches;
+  await w.pool.probeDetail(SERVERS[0]);
+  check("A7 probe result cached (no extra fetch)", fetches === afterProbe, `fetches ${afterProbe}->${fetches}`);
+}
+{ // A8 (v156): unreachable everywhere -> kind network, no hard stop (may recover)
+  let fetches = 0;
+  const down = () => { fetches++; throw new Error("ECONNREFUSED"); };
+  const w = poolWorld({ "s1.test": down, "s2.test": down, "s3.test": down, "s4.test": down });
+  let err = null;
+  try { await w.pool.request("chat", { method: "POST" }); } catch (e) { err = e; }
+  check("A8 unreachable kind is network", !!err && err.kind === "network", JSON.stringify(err && err.kind));
+  const afterFirst = fetches;
+  try { await w.pool.request("chat", { method: "POST" }); } catch {}
+  check("A8 network failure still retries (no hard stop)", fetches > afterFirst, `fetches ${afterFirst}->${fetches}`);
+}
 
 /* ---------- B) worker ---------- */
 const SRC = readFileSync(new URL("./divya.js", import.meta.url), "utf8");

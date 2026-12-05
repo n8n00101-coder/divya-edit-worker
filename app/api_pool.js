@@ -54,6 +54,7 @@
     const probeMs = opts.probeMs || 300000; // primary re-check at most every 5 min while on a backup
     const cooldownBaseMs = opts.cooldownBaseMs || 30000;
     const cooldownCapMs = opts.cooldownCapMs || 600000;
+    const probeCacheMs = opts.probeCacheMs || 60000; // v156: probes touch the state store — cache them, never probe per call
     let servers = normServers(opts.servers);
     let activeIdx = 0;
     let lastProbe = 0;
@@ -72,11 +73,12 @@
       persist();
       onStatus({ type: i === 0 ? "return-primary" : "shift", from: from ? from.id : "", to: servers[i] ? servers[i].id : "", name: servers[i] ? servers[i].name : "", why: why || "" });
     }
-    function markFail(server, reason) {
+    function markFail(server, reason, kind) {
       const f = fail[server.id] || { count: 0, until: 0 };
       f.count += 1;
       f.until = now() + Math.min(cooldownBaseMs * Math.pow(2, f.count - 1), cooldownCapMs);
       f.reason = String(reason || "").slice(0, 80);
+      f.kind = kind || "network"; // v156: server/serverLimit vs network — drives truthful UI text + hard stop
       fail[server.id] = f;
       return f;
     }
@@ -87,27 +89,42 @@
       if (typeof AbortController !== "undefined" && !oo.signal) { c = new AbortController(); oo.signal = c.signal; tm = setTimeout(() => { try { c.abort(); } catch {} }, timeoutMs); }
       try { return await fetchImpl(url, oo); } finally { if (tm) clearTimeout(tm); }
     }
-    async function probe(server) {
+    const probeCache = {}; // serverId -> {at, res}
+    async function probeDetail(server, force) {
       // health-state touches the server's state store (one cheap read),
       // so a quota-dead primary is NOT "healthy" even though its plain
-      // /health stays green. Older servers without the route fall back
-      // to /health.
-      for (const p of ["health-state", "health"]) {
-        for (const base of server.bases) {
-          try {
-            const r = await fetchWithTimeout(base + "/" + p, { cache: "no-store" });
-            if (r && r.status < 500) {
-              if (p === "health-state") {
-                try { const d = await r.clone().json(); if (d && d.ok === true) return true; } catch {}
-                continue;
-              }
-              return !!r.ok;
-            }
-          } catch {}
-        }
+      // /health stays green. v156: classify WHY — a 503 from
+      // health-state means the state store itself is down (free quota
+      // exhausted) = "serverLimit"; other 5xx = "server"; no HTTP
+      // answer at all = "network". Cached 60s: a probe costs a state
+      // read, and probing on every call is part of how the quota died.
+      const hit = probeCache[server.id];
+      if (!force && hit && now() - hit.at < probeCacheMs) return hit.res;
+      let sawServer = false;
+      for (const base of server.bases) {
+        try {
+          const r = await fetchWithTimeout(base + "/health-state", { cache: "no-store" });
+          if (r && r.status === 503) { const res = { ok: false, kind: "serverLimit" }; probeCache[server.id] = { at: now(), res }; return res; }
+          if (r && r.status < 500) {
+            try { const d = await r.clone().json(); if (d && d.ok === true) { const res = { ok: true, kind: "ok" }; probeCache[server.id] = { at: now(), res }; return res; } } catch {}
+            continue;
+          }
+          if (r) sawServer = true;
+        } catch {}
       }
-      return false;
+      // Older servers without health-state fall back to /health.
+      for (const base of server.bases) {
+        try {
+          const r = await fetchWithTimeout(base + "/health", { cache: "no-store" });
+          if (r && r.ok) { const res = { ok: true, kind: "ok" }; probeCache[server.id] = { at: now(), res }; return res; }
+          if (r && r.status >= 500) sawServer = true;
+        } catch {}
+      }
+      const res = { ok: false, kind: sawServer ? "server" : "network" };
+      probeCache[server.id] = { at: now(), res };
+      return res;
     }
+    async function probe(server) { return (await probeDetail(server)).ok; }
     async function maybeReturnPrimary() {
       if (activeIdx === 0 || !servers.length) return;
       if (now() - lastProbe < probeMs) return;
@@ -118,22 +135,40 @@
       const idxs = servers.map((_, i) => i);
       const rotated = idxs.slice(activeIdx).concat(idxs.slice(0, activeIdx));
       const ready = rotated.filter(i => !(fail[servers[i].id] && fail[servers[i].id].until > now()));
-      return ready.length ? ready : rotated; // all cooling down: try anyway, in order
+      return { rotated, ready };
     }
     async function request(path, o) {
-      if (!servers.length) { const e = new Error("net"); e.attempts = []; throw e; }
+      if (!servers.length) { const e = new Error("net"); e.attempts = []; e.kind = "network"; throw e; }
       await maybeReturnPrimary();
       const startIdx = activeIdx;
       const attempts = [];
-      for (const i of buildOrder()) {
+      const { rotated, ready } = buildOrder();
+      if (!ready.length) {
+        // v156 HARD STOP: every server is in cooldown after a SERVER-side
+        // failure (500/1101/quota). Do not fetch again until cooldown
+        // ends — retrying a quota-dead server on every tap is what burns
+        // the free quota. Network-only failures may still retry.
+        const kinds = rotated.map(i => (fail[servers[i].id] || {}).kind || "");
+        if (kinds.some(k => k === "server" || k === "serverLimit")) {
+          const err = new Error("net");
+          err.attempts = [];
+          err.kind = kinds.includes("serverLimit") ? "serverLimit" : "server";
+          err.hardStop = true;
+          onStatus({ type: "all-down", attempts, kind: err.kind, hardStop: true });
+          throw err;
+        }
+      }
+      for (const i of (ready.length ? ready : rotated)) {
         const server = servers[i];
-        let serverReason = "";
+        let serverReason = "", serverKind = "network";
         for (const base of server.bases) {
           try {
             const r = await fetchWithTimeout(base + "/" + path, o);
-            if (isFailoverStatus(r.status) || (r.status >= 400 && await bodySays1101(r))) {
+            const is1101 = r.status >= 400 && await bodySays1101(r);
+            if (isFailoverStatus(r.status) || is1101) {
               serverReason = "http " + r.status;
-              attempts.push({ server: server.id, base, reason: serverReason });
+              serverKind = (is1101 || r.status === 503) ? "serverLimit" : "server";
+              attempts.push({ server: server.id, base, reason: serverReason, kind: serverKind });
               continue; // next door of the same server, then next server
             }
             markOk(server);
@@ -141,15 +176,21 @@
             return { response: r, server, base, shifted: i !== startIdx, attempts };
           } catch (e) {
             serverReason = "unreachable";
-            attempts.push({ server: server.id, base, reason: serverReason });
+            attempts.push({ server: server.id, base, reason: serverReason, kind: "network" });
           }
         }
-        markFail(server, serverReason);
-        onStatus({ type: "server-down", server: server.id, name: server.name, reason: serverReason });
+        markFail(server, serverReason, serverKind);
+        onStatus({ type: "server-down", server: server.id, name: server.name, reason: serverReason, kind: serverKind });
       }
       const err = new Error("net");
       err.attempts = attempts;
-      onStatus({ type: "all-down", attempts });
+      err.kind = attempts.some(a => a.kind === "serverLimit") ? "serverLimit" : attempts.some(a => a.kind === "server") ? "server" : "network";
+      if (err.kind === "server") {
+        // One cached probe tells a quota-dead state store (503) from a
+        // generic 500, so the UI can name the real cause.
+        try { const pd = await probeDetail(servers[0]); if (pd.kind === "serverLimit") err.kind = "serverLimit"; } catch {}
+      }
+      onStatus({ type: "all-down", attempts, kind: err.kind });
       throw err;
     }
     function setServers(list) {
@@ -167,10 +208,10 @@
         activeId: servers[activeIdx] ? servers[activeIdx].id : "",
         activeName: servers[activeIdx] ? servers[activeIdx].name : "",
         usingBackup: activeIdx > 0,
-        servers: servers.map((s, i) => ({ id: s.id, name: s.name, bases: s.bases.slice(), active: i === activeIdx, down: !!(fail[s.id] && fail[s.id].until > now()), reason: (fail[s.id] && fail[s.id].reason) || "" })),
+        servers: servers.map((s, i) => ({ id: s.id, name: s.name, bases: s.bases.slice(), active: i === activeIdx, down: !!(fail[s.id] && fail[s.id].until > now()), reason: (fail[s.id] && fail[s.id].reason) || "", kind: (fail[s.id] && fail[s.id].kind) || "" })),
       };
     }
-    return { request, probe, setServers, getState, _fail: fail };
+    return { request, probe, probeDetail, setServers, getState, _fail: fail };
   }
 
   root.createJulieApiPool = createJulieApiPool;
