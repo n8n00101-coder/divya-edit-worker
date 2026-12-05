@@ -1188,6 +1188,17 @@ function skGeometryCheck(layout, steps) {
     const a = skRect(nodes[i]), b = skRect(nodes[j]), g = 3;
     if (a.x1 - g < b.x2 && b.x1 - g < a.x2 && a.y1 - g < b.y2 && b.y1 - g < a.y2) issues.push(`overlap-${i}-${j}`);
   }
+  /* v171 hard rule: elements must never touch — a minimum clear
+     gap (6 units) between every drawing and label of different
+     steps; touching causes misunderstanding. */
+  const els = nodes.map((n, i) => ({ d: skDrawingRect(n), l: labelRects[i] }));
+  const gapOf = (a, b) => Math.max(b.x1 - a.x2, a.x1 - b.x2, b.y1 - a.y2, a.y1 - b.y2);
+  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+    if (gapOf(els[i].d, els[j].d) < 6) issues.push(`gap-${i}-${j}`);
+    if (gapOf(els[i].d, els[j].l) < 6) issues.push(`gap-${i}-${j}`);
+    if (gapOf(els[i].l, els[j].d) < 6) issues.push(`gap-${i}-${j}`);
+    if (gapOf(els[i].l, els[j].l) < 6) issues.push(`gap-${i}-${j}`);
+  }
   for (const lk of layout.links) {
     const segs = skLinkSegments(lk, layout);
     const total = segs.reduce((s, [p, q]) => s + Math.hypot(q.x - p.x, q.y - p.y), 0);
@@ -1197,7 +1208,7 @@ function skGeometryCheck(layout, steps) {
         /* v166 hard gate: no line may touch or cross any word's
            bounding area — endpoints included. */
         const lr = labelRects[i];
-        if (skSegHitsRect(p, q, { x1: lr.x1 - 4, y1: lr.y1 - 4, x2: lr.x2 + 4, y2: lr.y2 + 4 })) issues.push(`line-on-word-${i}`);
+        if (skSegHitsRect(p, q, { x1: lr.x1 - 6, y1: lr.y1 - 6, x2: lr.x2 + 6, y2: lr.y2 + 6 })) issues.push(`line-on-word-${i}`);
         if (i === lk.a || i === lk.b || i === lk.skip) return;
         if (skSegHitsRect(p, q, skRect(n))) issues.push(`link-crosses-${i}`);
       });
@@ -1241,6 +1252,7 @@ function skGateCheck(layout, steps) {
   const nodes = layout.nodes;
   if (nodes.length !== steps.length) issues.push("step-count");
   if (steps.length > 36) issues.push("crowded");
+  if (layout.mode === "small" && steps.length > 14) issues.push("crowded");
   for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
     const a = skRect(nodes[i]), b = skRect(nodes[j]);
     const gx = Math.max(b.x1 - a.x2, a.x1 - b.x2), gy = Math.max(b.y1 - a.y2, a.y1 - b.y2);
@@ -1265,7 +1277,7 @@ function skGateCheck(layout, steps) {
   }
   return issues;
 }
-function skLayoutFor(format, n, steps) {
+function skLayoutFor(format, n, steps, mode, gapBoost) {
   const N = (x, y, w, h, extra) => Object.assign({ x, y, w, h, icon: true, shape: "box" }, extra || {});
   const chain = () => Array.from({ length: Math.max(0, n - 1) }, (_, i) => ({ a: i, b: i + 1, arrow: true }));
   /* v166 (Ajju 2026-12-05): normal human whiteboard, like the
@@ -1281,11 +1293,12 @@ function skLayoutFor(format, n, steps) {
     const nodes = [], links = [];
     /* v168: bigger drawings and labels so the visible area reads
        clearly on a phone without zooming (ds 52 -> 72, fs 13 -> 17). */
-    const ROW = 214, TOP = 168;
-    nodes[0] = N(160, TOP, 190, 164, { fs: 18, ds: 88, hero: true });
+    const ROW = (mode === "small" ? 252 : mode === "deep" ? 192 : 214) + (gapBoost || 0), TOP = 168;
+    const DS = mode === "small" ? 84 : mode === "deep" ? 76 : 80;
+    nodes[0] = N(160, TOP, 190, 164, { fs: 18, ds: DS + 8, hero: true });
     for (let i = 1; i < n; i++) {
       const row = Math.floor((i - 1) / 2), col = (i - 1) % 2;
-      nodes[i] = N(col ? 236 : 84, TOP + (row + 1) * ROW, 144, 152, { fs: 17, ds: 80 });
+      nodes[i] = N(col ? 236 : 84, TOP + (row + 1) * ROW, 144, 152, { fs: 17, ds: DS });
     }
     const dc = i => { const d = skDrawingRect(nodes[i]); return [d.cx, d.cy]; };
     for (let i = 1; i < n; i++) {
@@ -1383,13 +1396,21 @@ function skLayoutFor(format, n, steps) {
 }
 function skBuildLayout(v, steps0) {
   const steps = skCleanSteps(steps0);
+  const mode = skDepthMode(v, steps0);
   let format = skFormatFor(v);
-  let layout = skLayoutFor(format, steps.length, steps);
+  let layout = skLayoutFor(format, steps.length, steps, mode);
+  layout.mode = mode;
   let issues = skGateCheck(layout, steps);
-  if (issues.length && format !== "flowchart") { format = "flowchart"; layout = skLayoutFor(format, steps.length, steps); issues = skGateCheck(layout, steps); }
+  if (issues.length && format !== "flowchart") { format = "flowchart"; layout = skLayoutFor(format, steps.length, steps, mode); layout.mode = mode; issues = skGateCheck(layout, steps); }
+  /* v171: touching elements cause wrong understanding — on any
+     gap failure, re-space wider first, then simplify labels. */
+  if (issues.some(i => i.startsWith("gap-") || i.startsWith("crowd-") || i.startsWith("overlap-"))) {
+    layout = skLayoutFor("flowchart", steps.length, steps, mode, 36); layout.mode = mode;
+    issues = skGateCheck(layout, steps);
+  }
   if (issues.length) {
     const short = steps.map(s => ({ ...s, head: skHead(s).split(/\s+/).slice(0, 2).join(" ") }));
-    layout = skLayoutFor("flowchart", steps.length, short);
+    layout = skLayoutFor("flowchart", steps.length, short, mode, 36); layout.mode = mode;
     issues = skGateCheck(layout, short);
     return { layout, format: "flowchart", issues, steps: short };
   }
@@ -1859,10 +1880,21 @@ function skSvg(v, opts) {
   return { svg: out, layout, format: built.format, issues: built.issues, boardH };
 }
 
+function skDepthMode(v, steps0) {
+  /* v171 (Ajju 2026-12-05): small topic -> wider gaps, simple,
+     fewer steps/visuals. Deep ask (understandable even to an
+     LKG student) -> more steps/parts/visuals/effects, tighter
+     spacing. Elements never touch in any mode (gap gate). */
+  const text = `${(v && v.title) || ""} ${(steps0 || []).map(s => `${s.head || ""} ${s.line || ""}`).join(" ")}`;
+  if ((v && (v.deep || v.depth === "deep")) || /deep|lkg|child|pillalu|simple ga|easy ga|artham ayyela/i.test(text)) return "deep";
+  const words = (steps0 || []).reduce((a, s) => a + String(s.line || "").split(/\s+/).filter(Boolean).length, 0);
+  return words <= 50 ? "small" : "normal";
+}
 function boardSteps(v) {
   const cards = (v && v.cards || []).filter(c => c && (c.line || c.head));
   const details = (v && v.details || []).filter(c => c && (c.line || c.head));
-  return skExpandSteps(cards.concat(details.map(d => ({ ...d, detail: true }))));
+  const all = cards.concat(details.map(d => ({ ...d, detail: true })));
+  return skExpandSteps(all, skDepthMode(v, all));
 }
 /* v164 (Ajju 2026-12-05): every explanation uses AT LEAST 30
    small visual steps. Lines split at commas/conjunctions first,
@@ -1870,8 +1902,8 @@ function boardSteps(v) {
    steps exist (cap 36 so the dense board stays clear). Each
    sub-step's visual is picked from its own words; the label
    gate still forces label words to come from the spoken line. */
-function skExpandSteps(steps) {
-  const MIN = 30, MAX = 36;
+function skExpandSteps(steps, mode) {
+  const MIN = mode === "deep" ? 30 : mode === "small" ? 8 : 18, MAX = mode === "deep" ? 36 : mode === "small" ? 14 : 30;
   const wordsOf = s => String(s.line || "").trim().split(/\s+/).filter(Boolean);
   let out = steps.filter(s => wordsOf(s).length).map(s => ({ ...s }));
   const splitAt = (s, minSide) => {

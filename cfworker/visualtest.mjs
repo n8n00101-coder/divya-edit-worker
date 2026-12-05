@@ -194,9 +194,9 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("v162 steps hidden until spoken", css.includes(".sk-step{opacity:0") && app.includes("s <= idx"));
   T("v166 plain drawing plus label under", app.includes("skDrawingRect") && app.includes("skLabelRect") && app.includes("label written under it") && !app.includes("skBoxPath") && !app.includes("skCloudPath") && !app.includes("skBurstPath"));
   T("v166 no line touches a word gate", app.includes("line-on-word-") && app.includes("label-touch") && app.includes("skLinkSegments"));
-  T("v166 sparse panned board areas", app.includes("const ROW = 214") && app.includes("board._skBoardH") && app.includes("st.panY") && app.includes("pan the board view"));
-  T("v166 larger drawings thinner marker", app.includes("ds: 80") && app.includes('stroke-width="2.8"') && app.includes('lk.dash ? 1.1 : 1.3'));
-  T("v168 clear uniform scale bigger labels", app.includes("const SK_SX = 1.125, SK_SY = 1.125") && app.includes("fs: 17") && app.includes("ds: 80") && app.includes("squeezed every letter tall"));
+  T("v166 sparse panned board areas", app.includes("mode === \"small\" ? 252") && app.includes("board._skBoardH") && app.includes("st.panY") && app.includes("pan the board view"));
+  T("v166 larger drawings thinner marker", app.includes("ds: DS") && app.includes('stroke-width="2.8"') && app.includes('lk.dash ? 1.1 : 1.3'));
+  T("v168 clear uniform scale bigger labels", app.includes("const SK_SX = 1.125, SK_SY = 1.125") && app.includes("fs: 17") && app.includes("ds: DS + 8") && app.includes("squeezed every letter tall"));
   T("v168 both ratios user wins rotation follows", app.includes("function skViewH") && app.includes('r === "16:9") return 202.5') && app.includes('r === "9:16") return 640') && app.includes("board._skRatio") && app.includes("window.innerWidth > window.innerHeight") && app.includes("phone rotates, the board window auto-adjusts"));
   T("v171 reference letterforms smooth marker strokes", app.includes("const SK_GLYPH") && app.includes("function skGlyphText") && app.includes("function skGlyphStroke") && app.includes("function skSmoothD") && app.includes("function skTitleText") && app.includes('"9": [5,') && app.includes("reference labels keep every word the same size") && !app.includes('rotate="${rt}"') && css.includes(".sk-letter-draw"));
   T("v171 meaning accuracy gate", app.includes("meaning-accuracy gate") && app.includes("meaning-${i}") && app.includes("boardVisKind(s) || step.vis"));
@@ -211,7 +211,7 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("v169 code-mix replies match user mix", SRC.includes('"te-mix"') && SRC.includes("same mixed style, matching the user's exact language mix"));
   T("v169 self-improve admin permission flow", SRC.includes("function selfImproveSweep") && SRC.includes("pending-admin") && SRC.includes("admin/selfprop/decide") && SRC.includes("917993610173") && SRC.includes("changes herself ONLY after admin permission") && app.includes("data-selfprop-approve"));
   T("v166 big plain title speech bubbles", app.includes("Math.min(32") && app.includes("speech bubble beside the drawing") && !app.includes('skDoodle("star", 180'));
-  T("v166 at least 30 steps kept", app.includes("const MIN = 30, MAX = 36") && app.includes("steps.length > 36"));
+  T("v171 depth spacing modes", app.includes("function skDepthMode") && app.includes('mode === "deep" ? 30') && app.includes("elements must never touch") && app.includes("gap-${i}-${j}"));
   T("no graph grid paper pattern", !app.includes('stroke="#E7D8B8"') && !app.includes('fill="#FFF7E6"'));
   T("user-driven live ask wired", app.includes("b-askinput") && app.includes("b-askbtn") && app.includes("boardLiveAsk") && app.includes("boardLiveModel") && app.includes("liveChanged") && css.includes(".b-ask"));
   T("live user draws wired", app.includes("liveExtras") && app.includes("liveExtra: true") && app.includes("skExpandSteps"));
