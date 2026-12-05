@@ -458,6 +458,21 @@ for (const m of app.matchAll(/"([\w./-]+\.(?:webp|png|jpe?g|mp3|mp4|wav|css|js|w
 }
 counts.assets = assetsChecked;
 
+/* ---- 10. Tap-action family (v178): WhatsApp send + bubble toggle ----
+   Ajju's 2026-12-06 bugs: WhatsApp typed but never sent; the bubble
+   toggle would not turn on. These checks pin the app-side wiring:
+   the WhatsApp action must ask the shell to send AND verify (never
+   claim sent on a wa.me open), and the bubble toggle must guard a
+   missing bridge honestly and re-check state on every resume path. */
+const need = (name, cond) => { if (!cond) fail("tap-actions", name); };
+need("whatsapp action calls shell send op", app.includes('phoneControl({ op: "send"'));
+need("whatsapp sent claim gated on verified result", app.includes('sr && sr.ok ? t("waSent")'));
+need("whatsapp honest not-sent line exists", app.includes('t("waReady")'));
+need("bubble toggle guards missing bridge methods", app.includes("!p.requestOverlayPermission"));
+need("bubble resume re-checks on focus", app.includes('addEventListener("focus", bubbleResumeCheck)'));
+need("bubble resume re-checks on pageshow", app.includes('addEventListener("pageshow", bubbleResumeCheck)'));
+need("bubble bridge error line wired", app.includes('t("bubbleBridgeErr")'));
+
 /* ---------------- Report ---------------- */
 console.log(`Julie app smoke test — ${appDir}`);
 console.log(`version ${counts.version} | routes ${counts.routes}/${counts.sections} sections | controls ${counts.controlsWired}/${counts.controls} wired | JS id refs ${counts.jsIdRefsOk}/${counts.jsIdRefs} resolved | i18n ${counts.i18nKeys} keys x ${counts.languages} | HTML keys ${counts.htmlKeys} | t() keys ${counts.tLiteralKeys} | assets ${counts.assets} checked | html ids ${counts.htmlIds}`);
