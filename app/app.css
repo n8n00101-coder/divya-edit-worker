@@ -1657,6 +1657,23 @@ body[data-screen="chat"] #s-chat:has(.msg) .msgs{padding-top:calc(52px + var(--s
 @keyframes skWaveArm{0%,100%{transform:rotate(-128deg)}50%{transform:rotate(-152deg)}}
 @keyframes skGesture{0%,100%{transform:rotate(-24deg)}50%{transform:rotate(-44deg)}}
 @keyframes skGestureL{0%,100%{transform:rotate(10deg)}50%{transform:rotate(22deg)}}
+/* v173 style-guide board: idle breathing, guide poses, marker
+   tip travel and the long-step visual beat. Black marker only. */
+.sk-stick{animation:skStickBreathe 3.2s ease-in-out infinite;transform-origin:center bottom}
+@keyframes skStickBreathe{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.02)}}
+.sk-step.focus .sk-pose-head-down .sk-arm-l,.sk-step.focus .sk-pose-head-down .sk-arm-r,.sk-step.focus .sk-pose-wipe-eyes .sk-arm-l,.sk-step.focus .sk-pose-wipe-eyes .sk-arm-r,.sk-step.focus .sk-pose-arms-crossed .sk-arm-l,.sk-step.focus .sk-pose-arms-crossed .sk-arm-r,.sk-step.focus .sk-pose-hug .sk-arm-l,.sk-step.focus .sk-pose-hug .sk-arm-r,.sk-step.focus .sk-pose-chest-out .sk-arm-l,.sk-step.focus .sk-pose-chest-out .sk-arm-r{animation:none}
+.sk-step.focus .sk-pose-head-down .sk-stick-head{animation:skHeadDown 2.2s ease-in-out infinite}
+.sk-step.focus .sk-pose-shrug .sk-arm-l{animation:skShrugL 1.8s ease-in-out infinite}
+.sk-step.focus .sk-pose-shrug .sk-arm-r{animation:skShrugR 1.8s ease-in-out infinite}
+.sk-step.focus .sk-pose-look-at-viewer .sk-stick-head{animation:skHeadTilt 2.4s ease-in-out infinite}
+@keyframes skShrugL{0%,100%{transform:rotate(8deg)}50%{transform:rotate(18deg)}}
+@keyframes skShrugR{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(-18deg)}}
+.sk-marker-tip{opacity:0}
+.sk-step.focus .sk-marker-tip{animation:skMarkerTip .55s ease both}
+@keyframes skMarkerTip{0%{transform:translate(0,0);opacity:1}55%{transform:translate(calc(var(--sk-tip-x) * .55),calc(var(--sk-tip-y) * .35));opacity:1}100%{transform:translate(var(--sk-tip-x),var(--sk-tip-y));opacity:0}}
+.sk-step.shown.beat .sk-anim{animation:skBeat .5s ease}
+@keyframes skBeat{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+@media (prefers-reduced-motion:reduce){.sk-stick,.sk-marker-tip,.sk-step.shown.beat .sk-anim{animation:none!important}}
 /* v169 (Ajju 2026-12-05): NO captions inside the lecture room —
    live step-by-step explanation only. The step text stays
    available to screen readers, never shown as a caption bar. */

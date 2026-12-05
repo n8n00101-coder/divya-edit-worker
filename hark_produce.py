@@ -214,9 +214,13 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
                  if str(s).strip()]
     words = list(words or [])
     sources = list(sources or [])
+    try:
+        import style_guide as _sg
+    except Exception:
+        _sg = None
     if not sentences or not words:
         return {"beats": [], "duration_s": 0.0,
-                "beats_per_10s": 0.0}
+                "beats_per_10s": 0.0, "beat_sheet": []}
     # Sentence word ranges proportional to script counts:
     # ASR word counts differ from script counts, and a
     # sequential allocation drops the voice tail (run 26:
@@ -298,11 +302,19 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
         if kind in ("counter", "ring", "trend"):
             probes += [str(int(float(data.get(
                 "value", data.get("pct", 0)) or 0)))]
+        kw_word = probes[0] if probes else ""
         for wi in range(a, b):
             if str(words[wi].get("w", "")).lower().strip(
                     ".,%") in probes:
                 anchor = float(words[wi]["s"])
+                kw_word = str(words[wi].get("w", "")).lower(
+                ).strip(".,%")
                 break
+        # Style-guide wiring (additive): matrix style code +
+        # keyword anticipation (motion starts 0.2s before the
+        # spoken keyword so it peaks on the word).
+        _style = _sg.select_style(sentences[si]) if _sg \
+            else "A"
         beats.append({
             "pill": _pill(sentences[si]), "kind": kind,
             "data": data,
@@ -310,7 +322,15 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
                        if sources else ""),
             "start": round(start, 3), "end": round(end, 3),
             "anchor": round(anchor, 3),
-            "sentence": si})
+            "sentence": si,
+            "style": _style,
+            "style_name": (_sg.STYLE_CATALOG[_style]["name"]
+                           if _sg else ""),
+            "keyword_word": kw_word,
+            "keyword_t": round(anchor, 3),
+            "anticipation_t": round(
+                max(0.0, anchor - 0.2), 3),
+            "anticipation_s": 0.2})
     # Distinct-kind floor (TRAIT-VARIETY + PART3-TYPES): a
     # 6+ beat short needs 6 visual types and no kind over
     # the variety cap. Conversions stay truthful — each
@@ -457,7 +477,10 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
     dur = beats[-1]["end"] if beats else 0.0
     return {"beats": beats, "duration_s": round(dur, 3),
             "beats_per_10s": round(len(beats) / dur * 10, 2)
-            if dur else 0.0}
+            if dur else 0.0,
+            "beat_sheet": (_sg.build_beat_sheet(
+                sentences, words, sources=sources)
+                if _sg else [])}
 
 
 def bg_montage(clips, duration_s, out_path, dim=-0.18,
@@ -688,9 +711,67 @@ def voice_coverage(script_text, words):
     return round(len(words or []) / script_words, 3)
 
 
+def _sheet_from_beats(beats):
+    """Fallback beat sheet from render beats (style-guide QC
+    input when the plan carries no built beat sheet)."""
+    sheet = []
+    for i, b in enumerate(beats or []):
+        start = float(b.get("start") or 0.0)
+        end = float(b.get("end") or start)
+        anchor = float(b.get("keyword_t",
+                             b.get("anchor", start)))
+        kw = str(b.get("keyword_word") or "")
+        inner = [{"t": round(float(b.get(
+            "anticipation_t", max(0.0, anchor - 0.2))), 3),
+            "do": f"{b.get('kind', 'graphic')} beat",
+            "keyword": kw, "peak_t": round(anchor, 3)}]
+        t = inner[0]["t"]
+        while end - t > 3.0:
+            t = round(t + 3.0, 3)
+            inner.append({"t": t, "do": "idle loop hold"})
+        sheet.append({
+            "line": int(b.get("sentence", i)) + 1,
+            "start": round(start, 3), "end": round(end, 3),
+            "voice": "",
+            "keywords": [{"word": kw, "t": round(anchor, 3)}]
+                        if kw else [],
+            "style": b.get("style") or "A",
+            "footage": "", "card": None, "beats": inner,
+            "caption_keyword": kw,
+            "visual": str(b.get("kind") or "graphic"),
+            "source": b.get("source", ""),
+            "arc_phase": None})
+    return sheet
+
+
+def _style_guide_qc(plan):
+    """Run the style-guide checklist; return (failures,
+    checks) in the hark_gates check shape."""
+    try:
+        import style_guide as _sg
+    except Exception:
+        return [], []
+    sheet = plan.get("beat_sheet") or _sheet_from_beats(
+        plan.get("beats") or [])
+    meta = {k: plan.get(k) for k in (
+        "language", "speech_speed", "footage_provider",
+        "arc", "arc_phases", "duration_s")
+        if plan.get(k) is not None}
+    failures = _sg.qc_checklist(sheet, meta)
+    checks = [{"rule": f["rule"], "status": "FAIL",
+               "detail": f["detail"], "scene": f.get("line")}
+              for f in failures]
+    if not checks:
+        checks = [{"rule": "STYLEGUIDE-QC", "status": "PASS",
+                   "detail": "style-guide checklist clean",
+                   "scene": None}]
+    return failures, checks
+
+
 def _gate_plan(plan, words, loudness, layouts):
     beats = plan.get("beats") or []
     dur = float(plan.get("duration_s") or 0)
+    sg_failures, sg_checks = _style_guide_qc(plan)
     return {
         "require_format": True,
         "top_title": {"lines": plan.get("title_lines") or [],
@@ -712,6 +793,9 @@ def _gate_plan(plan, words, loudness, layouts):
                     "source": b.get("source", "")}
                    for b in beats],
         "layout": layouts[0] if layouts else {},
+        "style_guide_qc": sg_failures,
+        "style_guide_fails": [f["rule"] for f in sg_failures],
+        "style_guide_checks": sg_checks,
     }
 
 
@@ -774,6 +858,7 @@ def produce_loop(title_lines, sentences, sources, words,
         plan = {"title_lines": list(title_lines or []),
                 "duration_s": bp["duration_s"],
                 "beats": bp["beats"],
+                "beat_sheet": bp.get("beat_sheet") or [],
                 "topic": " ".join(title_lines or []),
                 "music_mood": hark_render.music_mood_for(
                     " ".join((title_lines or [])
@@ -793,13 +878,28 @@ def produce_loop(title_lines, sentences, sources, words,
         gp = _gate_plan(plan, words, info.get("loudness"),
                         layouts)
         checks = hark_gates.check_format(gp)
+        checks = checks + (gp.get("style_guide_checks")
+                           or [])
         fails = [c for c in checks if c["status"] == "FAIL"]
         motion = _bg_motion(out_path)
         rec = {"iter": it, "fails": [c["rule"] for c in fails],
+               "style_guide_fails":
+                   gp.get("style_guide_fails") or [],
                "bg_motion": motion,
                "beats_per_10s": bp["beats_per_10s"],
                "loudness": info.get("loudness")}
         iterations.append(rec)
+        if rec["style_guide_fails"]:
+            # Plan-level QC: re-rendering cannot fix a beat
+            # sheet, so fail honestly with the named rules
+            # instead of burning iterations.
+            rec["fixes"] = ["style-guide QC: fix named "
+                            "failures in the beat sheet"]
+            return False, {"error": "style-guide QC failed: "
+                           + ", ".join(
+                               rec["style_guide_fails"]),
+                           "iterations": iterations,
+                           "checks": checks}
         fixes = []
         rules = " ".join(c["rule"] for c in fails).lower()
         if "density" in rules or "beat" in rules or \

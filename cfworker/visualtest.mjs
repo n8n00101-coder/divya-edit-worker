@@ -230,5 +230,44 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   const d4 = await appChat(w4, "photosynthesis reel ratio lo explain cheyu");
   T("v168 asked reel ratio stored", d4.visual && d4.visual.ratio === "9:16", JSON.stringify(d4.visual || {}).slice(0, 140));
 }
+{ // 12) v173 style-guide lecture board: catalog, matrix, harness
+  const app = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../app/app.css", import.meta.url), "utf8");
+  const skCode = `const mEsc=s=>String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");\n`
+    + app.slice(app.indexOf("const SK_W ="), app.indexOf("/* v172 (Ajju 2026-12-05): lecturer narration plan"))
+    + "\n" + app.slice(app.indexOf("function boardVisKind"), app.indexOf("function boardLiveModel"))
+    + "\nreturn { SK_STYLE_CATALOG, SK_POSE_LIBRARY, skStyleForStep, skStepForm, skNodeSvg, skSvg, skStickIdentity, skPictogramCounts, skLectureIdentities };";
+  const SK = new Function(skCode)();
+  const codes = Object.keys(SK.SK_STYLE_CATALOG);
+  T("style catalog A-X complete", codes.length === 24 && "ABCDEFGHIJKLMNOPQRSTUVWX".split("").every(c => codes.includes(c)), codes.join(""));
+  T("style catalog entries complete", codes.every(c => { const e = SK.SK_STYLE_CATALOG[c]; return e.code === c && e.name && e.ideas.length && e.form && e.doodle && e.renderer; }));
+  const styleOf = s => SK.skStyleForStep(s);
+  T("matrix person feeling A/X", ["A", "X"].includes(styleOf({ head: "Sad girl", line: "The girl feels sad and wipes her eyes" })));
+  T("matrix process F", styleOf({ head: "Process", line: "This process moves water from roots to leaves" }) === "F");
+  T("matrix number P", styleOf({ head: "Students", line: "7 of 10 students choose water" }) === "P");
+  T("matrix hidden cause K", styleOf({ head: "Hidden cause", line: "A hidden cause under the surface drives the habit" }) === "K");
+  T("matrix recap B/M", ["B", "M"].includes(styleOf({ head: "Recap", line: "Remember the main points together", arc: "recap" })));
+  T("matrix opening W", styleOf({ head: "Welcome", line: "Today we open the topic", arc: "opening" }) === "W");
+  T("matrix math fraction Q", styleOf({ head: "Fraction", line: "One half plus one quarter makes three quarters" }) === "Q");
+  T("matrix system N", styleOf({ head: "System", line: "Inside the system, input moves through modules to output" }) === "N");
+  const photo = { title: "Photosynthesis", style: "flow", cards: [{ head: "Sunlight", line: "aaku surya velugu theesukuntundhi" }, { head: "Water", line: "verlu neeru theesukuntayi" }, { head: "Air", line: "aaku gaali theesukuntundhi" }, { head: "Food", line: "aaku aaharam thayaru chesthundhi" }, { head: "Oxygen", line: "mokka gaali vaduluthundhi" }, { head: "Plant", line: "mokka pedhadhi ga peruguthundhi" }], details: [{ head: "Leaf", line: "aaku lo chinna kitchen laaga pani jaruguthundhi" }, { head: "Root", line: "verlu neeru aaku varaku pampisthayi" }] };
+  const water = { title: "Water Cycle", style: "flow", cards: [{ head: "Evaporation", line: "Sun heat turns water into vapour" }, { head: "Condensation", line: "Vapour cools and forms a cloud" }, { head: "Precipitation", line: "Water falls as rain to the earth" }, { head: "Collection", line: "Rain collects in rivers and seas" }, { head: "Cycle repeats", line: "The water cycle repeats again and again" }], details: [{ head: "Sun", line: "Sun heat starts the cycle" }, { head: "Cloud", line: "Clouds carry water in the air" }] };
+  const photoBoard = SK.skSvg(photo, {}), waterBoard = SK.skSvg(water, {});
+  T("board harness Photosynthesis issues []", photoBoard.issues.length === 0, photoBoard.issues.join(","));
+  T("board harness Water Cycle issues []", waterBoard.issues.length === 0, waterBoard.issues.join(","));
+  T("board steps carry catalog styles", /data-style="W"/.test(photoBoard.svg) && /data-style="O"/.test(waterBoard.svg));
+  const node = { x: 160, y: 168, w: 190, h: 164, fs: 18, ds: 88, icon: true, shape: "box" };
+  const nodeSvg = (s, i = 1) => SK.skNodeSvg(node, s, i, 5);
+  T("style P pictogram counts", SK.skPictogramCounts({ head: "Students", line: "7 of 10 students choose water" }).filled === 7 && nodeSvg({ head: "Students", line: "7 of 10 students choose water" }).includes('data-style="P"'));
+  T("style C marker tip", nodeSvg({ head: "Watch", line: "Watch the teacher draw the leaf" }).includes("sk-marker-tip"));
+  T("style W opening frame", nodeSvg({ head: "Sunlight", line: "Leaf takes sunlight" }, 0).includes('data-style="W"'));
+  T("style Q fraction renderer", nodeSvg({ head: "Fraction", line: "One half plus one quarter makes three quarters" }).includes('data-style="Q"'));
+  T("style V evidence renderer", nodeSvg({ head: "Study", line: "A study in 2024 found strong proof" }).includes('data-style="V"'));
+  T("stick identity marks", SK.skStickIdentity({ head: "Mother", line: "Mother wipes her eyes" }) === "mother" && SK.skStickIdentity({ head: "Girl", line: "Girl asks mother" }) === "girl" && SK.skStickIdentity({ head: "King", line: "King sits" }) === "king" && SK.skStickIdentity({ head: "Researcher", line: "Researcher studies" }) === "researcher");
+  T("stick pose library", ["stand", "head-down", "chest-out", "shrug", "point", "wipe-eyes", "kneel", "walk", "arms-crossed", "hug", "look-at-viewer", "think"].every(p => SK.SK_POSE_LIBRARY[p]));
+  T("lecture identity consistent", SK.skLectureIdentities([{ head: "Mother", line: "Mother smiles" }, { head: "She", line: "She adjusts" }])[1] === "mother");
+  T("board black marker only", !/#F2B60E|#CD3E40|#78C8FF/i.test(photoBoard.svg + waterBoard.svg));
+  T("live sync anticipation + beat", app.includes("SK_ANTICIPATION_MS = 200") && app.includes("boardStartStepBeats") && app.includes("boardPulseStep") && css.includes("skStickBreathe") && css.includes("prefers-reduced-motion:reduce){.sk-stick"));
+}
 console.log(`\nvisualtest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

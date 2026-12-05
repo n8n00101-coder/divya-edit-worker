@@ -6177,6 +6177,60 @@ function ratioOf(text) {
   if (/9\s*[:x]\s*16|reel|shorts?|portrait|vertical/.test(s)) return "9:16";
   return "";
 }
+// v173 (Hark style guide 2026-12-05): deterministic lecture-arc
+// tagging (guide section 2) + style selection (guide section 9).
+// The brain writes the lines; code assigns arc + styleCode so the
+// lecture room can draw each card in the fitting style.
+function arcForCard(head, line, i, total) {
+  const s = (String(head || "") + " " + String(line || "")).toLowerCase();
+  const n = total || 0;
+  if (/many people think|chala mandi anukuntaru|anukuntaru kani|actually|nijamga|myth|misconception/.test(s)) return "misconception";
+  if (/study|research|survey|according to|journal|nasa|unicef|world bank|data shows|reports/.test(s)) return "evidence";
+  if (/remember|gurthu|key points|summary/.test(s)) return "recap";
+  if (/what do you think|nee opinion|meeru em|inkem|what happens next|next time/.test(s) && (n === 0 || i >= n - 2)) return "open";
+  if (n > 0 && i === 1 && /\b(why|what|how|when|enduku|enti|ela|eppudu)\b/.test(s)) return "question";
+  if (n > 0 && i >= 1 && i <= 3 && /example|udaharana|laaga|kitchen|school|daily|roju/.test(s)) return "intuition";
+  if (n <= 0) return "build";
+  if (i === 0) return "hook";
+  if (i === n - 1) return "open";
+  if (i === n - 2) return "recap";
+  if (i === n - 3) return "evidence";
+  if (i === 1) return "question";
+  if (i === 2) return "intuition";
+  if (n >= 7 && i === n - 4) return "misconception";
+  return "build";
+}
+function styleCodeFor(head, line, arc) {
+  const s = (String(head || "") + " " + String(line || "")).toLowerCase();
+  const a = String(arc || "");
+  if (a === "evidence") return "V";
+  if (a === "recap") return /poster|many|branches|whole|big picture/.test(s) ? "M" : "B";
+  if (a === "misconception") return "T";
+  if (/\b(title|chapter|welcome|opening)\b/.test(s)) return "W";
+  if (/fraction|equation|maths?|ganitham|addition|subtraction|multiply|divide|ratio|number line|samikaranam/.test(s)) return "Q";
+  if (/iceberg|hidden|subconscious|invisible|kanipinchani|underwater|secret cause/.test(s)) return "K";
+  if (/pyramid|levels?|layers?|foundation|sthayi|metlu/.test(s)) return "J";
+  if (/repeat|repeats|cycle|loop|malli malli|again and again|tiruguthundi/.test(s)) return "O";
+  if (/system|pipeline|module|input|output|data flow|organ|machine inside|lopala system/.test(s)) return "N";
+  if (/overlap|common|shared|venn/.test(s)) return "H";
+  if (/\bvs\b|versus|compare|difference|teda|vyatyasam|double standard|myth/.test(s)) return "T";
+  if (/journey|prayanam|road|daari|walk/.test(s)) return "U";
+  if (/timeline|history|years?|samvatsar|kaalam|samayam|time|past|future|rojulu|nelalu/.test(s)) return "G";
+  if (/\d|%|percent|statistics|survey|out of/.test(s)) return "P";
+  if (/poster|big picture|whole picture|graphic poster/.test(s)) return "M";
+  if (/many reasons|many ideas|branches|sub ideas|mind ?map|chala karanalu|anni karanalu|related ideas/.test(s)) return "E";
+  if (/marks|models|meaning|vocabulary/.test(s)) return "D";
+  if (/step|steps|process|flow|first.*then|sequence|stages/.test(s)) return "F";
+  if (/quote|main message|punchline|remember this line|important line/.test(s)) return "R";
+  if (/what do you think|nee opinion|meeru em|your turn|neeku enti/.test(s)) return "X";
+  if (/tears|cry|cries|sad|feeling|feelings|emotion|bhayam|badha|kopam|santhosham|gundello/.test(s)) return "X";
+  if (/\b(girl|boy|mother|father|child|children|person|man|woman|amma|nanna|abbayi|ammayi|pillalu|manishi)\b/.test(s)) return "A";
+  if (a === "hook") return "W";
+  if (a === "question" || a === "open") return "X";
+  if (a === "intuition") return "A";
+  if (a === "build") return "F";
+  return "A";
+}
 function structureVisual(raw, styleHint, topic) {
   const lines = String(raw || "").split(/\n+/).map(l => l.trim()).filter(Boolean);
   let title = "", style = styleHint || "steps", flow = [];
@@ -6204,6 +6258,8 @@ function structureVisual(raw, styleHint, topic) {
     for (const snt of sents.slice(0, 6)) cards.push({ head: "", line: snt, vis: visKind("", snt, cards.length) });
   }
   if (cards.length < 2) return null;
+  cards.forEach((c, i) => { c.arc = arcForCard(c.head, c.line, i, cards.length); c.styleCode = styleCodeFor(c.head, c.line, c.arc); });
+  details.forEach((d) => { d.arc = arcForCard(d.head, d.line, 0, 0); d.styleCode = styleCodeFor(d.head, d.line, d.arc); });
   if (!title) title = simpleLine(topic, 6) || "Simple ga chudu";
   if (style === "flow" && flow.length < 2) flow = cards.map(c => simpleLine(c.head || c.line, 3)).slice(0, 6);
   const model = classifyModel(topic, style, cards.concat(details).map(c => c.head + " " + c.line).join(" "));
@@ -6217,7 +6273,7 @@ function visualText(v, lang) {
   return head + flowLine + "\n" + main + detail;
 }
 async function visualReply(env, u, text, styleHint, lang, hist) {
-  const sys = "You explain things like a kind human teacher speaking to a small child, with a fuller visual breakdown. Use natural spoken lines, one idea at a time, no robotic list tone. Output ONLY this format, nothing else:\nTITLE: <2-5 simple words>\nSTYLE: steps|compare|timeline|flow|parts\nFLOW: <only for flow style: A -> B -> C, each 1-3 words>\n1. <Head 1-3 words>: <one simple line, max 11 words>\n2. ...\nDETAIL: <Head 1-3 words>: <supporting simple detail, max 12 words>\nUse 7-8 numbered lines covering the topic from all sides in order: what it is, how it works step by step, why it happens, one everyday example, and what to remember; plus 3-4 DETAIL lines. Very simple everyday words. One idea per line. Each Head must name the object to draw (Sun, Leaf, Water, Cloud, Cat, Dog, Brain, Gear, Data, Result, Scale, Fish, Tree...). " + (lang === "en" ? "Write in simple English." : "Write in Romanized Telugu (Telugu in Latin letters), very simple words.");
+  const sys = "You explain things like a kind human teacher speaking to a small child, with a fuller visual breakdown. Use natural spoken lines, one idea at a time, no robotic list tone. Output ONLY this format, nothing else:\nTITLE: <2-5 simple words>\nSTYLE: steps|compare|timeline|flow|parts\nFLOW: <only for flow style: A -> B -> C, each 1-3 words>\n1. <Head 1-3 words>: <one simple line, max 11 words>\n2. ...\nDETAIL: <Head 1-3 words>: <supporting simple detail, max 12 words>\nUse 8 numbered lines following this lecture arc in order: 1 hook (a story, surprising fact or picture-this opening), 2 big question (the one question this lecture answers), 3 intuition (one everyday example the viewer already knows), 4 build step by step (add one idea at a time, first then so), 5 misconception (many people think X, actually... with the wrong idea corrected), 6 evidence (one real checkable fact or number with its source named in the line, never invented; keep the source inside the 11 words), 7 recap (the 3 key points in plain short words), 8 open question (leave the viewer thinking); plus 3-4 DETAIL lines. Very simple everyday words. One idea per line. Each Head must name the object to draw (Sun, Leaf, Water, Cloud, Cat, Dog, Brain, Gear, Data, Result, Scale, Fish, Tree...). " + (lang === "en" ? "Write in simple English." : "Write in Romanized Telugu (Telugu in Latin letters), very simple words.");
   const shownModels = (hist || []).filter(m => m.visual && m.visual.model).map(m => m.visual.model);
   const ROT = ["comicstrip", "crosssection", "mindmap", "gardengrowth", "timelinepath", "cycle", "storyboard", "pencilsketch", "flowchart", "pyramid", "journeypath", "labexperiment"];
   const againAsk = /(verey|vere|inka|malli|kotha|another|different|other style)/i.test(String(text || ""));

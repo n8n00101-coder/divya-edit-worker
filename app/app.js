@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v172";
+const APP_V = "julie-v173";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -1318,9 +1318,17 @@ function skGateCheck(layout, steps) {
        name a concrete visual, the chosen drawing must be that
        visual; a generic spark never stands in for a meaning. */
     const want = boardVisKind(`${steps[i].line || ""} ${head}`);
-    const chosen = skStepForm(steps[i]).vis;
-    if (want && chosen !== want && chosen !== "cycle" && !(chosen === "chart" && /\d|percent/.test(String(steps[i].line || "")))) issues.push(`meaning-${i}`);
+    const fm = skStepForm(steps[i], i, steps.length);
+    const chosen = fm.vis;
+    if (want && chosen !== want && chosen !== "cycle" && !skStyleMeaningOk(fm, steps[i], i, steps.length) && !(chosen === "chart" && /\d|percent/.test(String(steps[i].line || "")))) issues.push(`meaning-${i}`);
     if (!want && chosen === "spark") issues.push(`meaning-${i}`);
+    if (!SK_STYLE_CATALOG[fm.style]) issues.push(`style-${i}`);
+    if (fm.style === "P" && (!fm.counts || fm.counts.total < 4 || fm.counts.total > 10 || fm.counts.filled < 0 || fm.counts.filled > fm.counts.total)) issues.push(`pictogram-${i}`);
+    if (fm.style === "Q" && !["fraction", "numberline", "balance"].includes(fm.variant)) issues.push(`math-${i}`);
+    if (fm.style === "R" && (!fm.keyword || fm.keyword.length < 2 || skTextUnits(fm.keyword) * skKineticSize(fm.keyword, 72) > 76)) issues.push(`kinetic-${i}`);
+    if (fm.style === "V" && !fm.evidence) issues.push(`evidence-${i}`);
+    if (fm.style === "W" && !(i === 0 || /opening|title|chapter|intro/.test(skArcOf(steps[i])) || steps[i].opening)) issues.push(`title-${i}`);
+    if (["A", "X", "L"].includes(fm.style) && !SK_POSE_LIBRARY[fm.pose]) issues.push(`pose-${i}`);
   });
   for (const lk of layout.links) {
     if (lk.b != null && (lk.b < 0 || lk.b >= nodes.length)) issues.push("link-dangling");
@@ -1810,6 +1818,197 @@ function skTitleText(x, y, t, size, seed) {
    being explained (walk, point, think, stop, jump, phone,
    write, eat, wave, gesture), synced to the spoken step: the
    action runs only while its step is the focused/spoken one. */
+/* v173 style-guide lecture board: the 24-style catalog (guide
+   section 4) mapped onto Julie's white board. Ajju's board rule
+   wins over the guide palette: every mark below is pure black
+   thin marker on white, original drawings only. */
+const SK_STYLE_CATALOG = {
+  A: { code: "A", name: "Glass stick-man card", ideas: ["person action", "feeling", "story", "social psychology", "viewer question"], form: "stickman", doodle: "person", renderer: "stickman-scene" },
+  B: { code: "B", name: "Sketchnote / visual-thinking page", ideas: ["summary", "recap", "big picture", "how-to", "many parts"], form: "drawing", doodle: "scene", renderer: "sketchnote" },
+  C: { code: "C", name: "Whiteboard hand-drawing animation", ideas: ["lecture", "storytelling", "step-by-step explanation"], form: "whiteboard", doodle: "scene", renderer: "marker-tip" },
+  D: { code: "D", name: "Visual vocabulary marks row", ideas: ["stages", "learning path", "cause effect chain"], form: "flowchart", doodle: "flowchart", renderer: "marks-chain" },
+  E: { code: "E", name: "Mind map / radial map", ideas: ["many sub-ideas", "brainstorm", "reasons why"], form: "mindmap", doodle: "mindmap", renderer: "mindmap" },
+  F: { code: "F", name: "Flowchart / process", ideas: ["process", "decision", "algorithm", "what happens"], form: "flowchart", doodle: "flowchart", renderer: "flowchart" },
+  G: { code: "G", name: "Timeline", ideas: ["history", "life stages", "change over time"], form: "timeline", doodle: "timeline", renderer: "timeline" },
+  H: { code: "H", name: "Venn / overlap", ideas: ["shared part", "comparison", "sweet spot"], form: "venn", doodle: "venn", renderer: "venn" },
+  I: { code: "I", name: "2x2 matrix / coordinate system", ideas: ["trade-off", "classify", "priorities", "graph"], form: "coordinate", doodle: "coordinate", renderer: "coordinate" },
+  J: { code: "J", name: "Pyramid / hierarchy / layers", ideas: ["levels", "foundations", "priorities"], form: "pyramid", doodle: "pyramid", renderer: "pyramid" },
+  K: { code: "K", name: "Visual metaphor", ideas: ["hidden cause", "abstract idea", "emotional idea", "balance", "connection", "growth"], form: "metaphor", doodle: "iceberg", renderer: "metaphor" },
+  L: { code: "L", name: "Comic-strip scene / storyboard panels", ideas: ["story", "dialogue", "before after behaviour"], form: "comic", doodle: "person", renderer: "comic-panels" },
+  M: { code: "M", name: "Graphic recording / big wall poster", ideas: ["summary poster", "chapter overview", "recap zoom-out"], form: "poster", doodle: "scene", renderer: "poster-cluster" },
+  N: { code: "N", name: "Research architecture diagram", ideas: ["system inside", "technical system", "science study", "modules"], form: "pipeline", doodle: "pipeline", renderer: "pipeline" },
+  O: { code: "O", name: "Cycle / wheel infographic", ideas: ["repeating cycle", "habit loop", "water cycle", "parts of a whole"], form: "cycle", doodle: "cycle", renderer: "cycle" },
+  P: { code: "P", name: "Pictogram / data build-up", ideas: ["number", "statistic", "most people", "amount comparison"], form: "pictogram", doodle: "pictogram", renderer: "pictogram" },
+  Q: { code: "Q", name: "Concrete math / visual models", ideas: ["maths", "ratio", "money quantity", "fraction"], form: "math", doodle: "math", renderer: "concrete-math" },
+  R: { code: "R", name: "Kinetic typography + keyword captions", ideas: ["main message", "quote", "hook", "punchline"], form: "kinetic", doodle: "kinetic", renderer: "kinetic-type" },
+  S: { code: "S", name: "Paper cut-out / collage", ideas: ["personal story", "memory", "culture", "warm tone"], form: "collage", doodle: "scene", renderer: "torn-note" },
+  T: { code: "T", name: "Split screen / before-after", ideas: ["contrast", "double standard", "transformation", "myth fact"], form: "compare", doodle: "compare", renderer: "split" },
+  U: { code: "U", name: "Journey / map path", ideas: ["life journey", "steps to a goal", "migration", "progress"], form: "journey", doodle: "journey", renderer: "journey" },
+  V: { code: "V", name: "Evidence / study card", ideas: ["proof", "study", "source", "checked claim"], form: "evidence", doodle: "evidence", renderer: "evidence-card" },
+  W: { code: "W", name: "Title intro + chapter intro cards", ideas: ["video opening", "chapter opening"], form: "title", doodle: "scene", renderer: "title-frame" },
+  X: { code: "X", name: "Character close-up emotion beat", ideas: ["emotional turning point", "feeling close-up", "viewer question"], form: "closeup", doodle: "person", renderer: "character-closeup" }
+};
+function skStepText(step) { return `${(step && step.head) || ""} ${(step && step.line) || ""}`.toLowerCase(); }
+function skArcOf(step) { return String((step && (step.arc || step.phase)) || "").toLowerCase(); }
+function skMetaphorVariant(step) {
+  const s = skStepText(step);
+  if (/mirror|self.?image|look at (herself|himself|yourself)|reflection/.test(s)) return "mirror";
+  if (/chain|trapped|control|break free|free from|locked/.test(s)) return "chain";
+  if (/bridge|connect|gap between|two sides/.test(s)) return "bridge";
+  if (/seed|tree|grow|growth|root/.test(s)) return "seedtree";
+  if (/mountain|struggle|climb|hard path/.test(s)) return "mountain";
+  if (/balance|unfair|scale|weigh|equal|unequal/.test(s)) return "scale";
+  return "iceberg";
+}
+function skMathVariant(step) {
+  const s = skStepText(step);
+  if (/balance|equation|equals|equal to|taraju/.test(s)) return "balance";
+  if (/number line|count on|position|greater|smaller|less than|more than/.test(s)) return "numberline";
+  return "fraction";
+}
+function skPictogramCounts(step) {
+  const s = skStepText(step);
+  const clampTotal = b => Math.max(4, Math.min(10, Math.round(b) || 10));
+  let m = /(\d+)\s*(?:of|\/)\s*(\d+)/.exec(s);
+  if (m) { const a = Number(m[1]), b = Number(m[2]); if (b > 10) return { total: 10, filled: Math.max(0, Math.min(10, Math.round(a / b * 10))) }; const total = clampTotal(b); return { total, filled: Math.max(0, Math.min(total, a)) }; }
+  m = /(\d+(?:\.\d+)?)\s*(?:%|percent)/.exec(s);
+  if (m) return { total: 10, filled: Math.max(0, Math.min(10, Math.round(Number(m[1]) / 10))) };
+  if (/\bmost\b|majority|many people|most students/.test(s)) return { total: 10, filled: 7 };
+  if (/\bhalf\b/.test(s)) return { total: 10, filled: 5 };
+  if (/\bfew\b|very few/.test(s)) return { total: 10, filled: 3 };
+  const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  for (const w of Object.keys(words)) if (new RegExp(`\\b${w}\\b`).test(s)) return { total: 10, filled: words[w] };
+  m = /\b(\d+)\b/.exec(s);
+  if (m) return { total: 10, filled: Math.max(0, Math.min(10, Number(m[1]))) };
+  return { total: 10, filled: 5 };
+}
+function skKeywordForStep(step) {
+  if (step && step.keyword) return String(step.keyword).trim().split(/\s+/)[0].replace(/[^A-Za-z0-9%]/g, "") || "POINT";
+  const line = String((step && step.line) || "");
+  const caps = line.split(/\s+/).find(w => { const clean = w.replace(/[^A-Za-z]/g, ""); return clean.length >= 3 && clean === clean.toUpperCase(); });
+  if (caps) return caps.replace(/[^A-Za-z0-9%]/g, "");
+  const STOP = new Set(["the", "a", "an", "is", "are", "of", "to", "in", "on", "and", "or", "it", "its", "this", "that", "with", "from"]);
+  const words = `${(step && step.head) || ""} ${line}`.split(/[^A-Za-z0-9%]+/).filter(w => w.length > 2 && !STOP.has(w.toLowerCase()));
+  words.sort((a, b) => b.length - a.length);
+  return words[0] || "POINT";
+}
+function skEvidenceNumber(step) {
+  const s = `${(step && step.head) || ""} ${(step && step.line) || ""}`;
+  const m = /(\d+(?:\.\d+)?\s*(?:%|percent))|(\b\d{4}\b)|(\b\d+(?:\.\d+)?\b)/i.exec(s);
+  return m ? m[0].replace(/\s+/g, "") : "";
+}
+function skStyleForStep(step, ctx) {
+  const explicit = String((step && (step.styleCode || step.catalogStyle)) || "").toUpperCase();
+  if (SK_STYLE_CATALOG[explicit]) return explicit;
+  const s = skStepText(step), arc = skArcOf(step);
+  const index = ctx && Number.isFinite(ctx.index) ? ctx.index : (step && Number.isFinite(step.index) ? step.index : -1);
+  const total = ctx && Number.isFinite(ctx.total) ? ctx.total : (step && Number.isFinite(step.total) ? step.total : 0);
+  if ((step && step.opening) || /opening|title|chapter|intro/.test(arc) || index === 0 || /\bwelcome\b|chapter (one|two|three|1|2|3)/.test(s)) return "W";
+  if (/recap/.test(arc) || /\brecap\b|summary|main points|remember all|all together|whole picture|zoom out|poster/.test(s)) return /poster|whole picture|zoom out|final board/.test(s) || (total > 1 && index === total - 1) ? "M" : "B";
+  if (/evidence/.test(arc)) return /most|percent|%|\d+\s*of\s*\d+/.test(s) && !/study|research|journal|source/.test(s) ? "P" : "V";
+  if (/fraction|half|quarter|ratio|equation|equals|add|subtract|multiply|divide|number line|maths?|calculate|balance.*equation/.test(s)) return "Q";
+  if (/study|research|journal|source|evidence|proof|proves|authors/.test(s)) return "V";
+  if (/\d|percent|%|statistics|survey|most people|many people|few people|count of/.test(s)) return "P";
+  if (/hidden|invisible|under the surface|root cause|subconscious|iceberg|unseen|metaphor|mirror|self.?image|chain|trapped|bridge|unfair|balance|scale|seed.*tree|seed grows|growth metaphor|mountain.*struggle|struggle.*climb/.test(s)) return "K";
+  if (/system|inside.*works|module|pipeline|input.*output|machine works|organ works|architecture|data flow|research pipeline/.test(s)) return "N";
+  if (/cycle|repeat|again and again|round and round|loop/.test(s)) return "O";
+  if (/pyramid|levels|layers|foundation|hierarchy|priority|priorities/.test(s)) return "J";
+  if (/overlap|common|share|both have|sweet spot|venn/.test(s)) return "H";
+  if (/myth|misconception|many people think|actually/.test(s) || /check|misconception/.test(arc)) return "T";
+  if (/comic|panels|dialogue|story scene|same house|different lessons/.test(s)) return "L";
+  if (/compare|difference|versus|\bvs\b|contrast|double standard|before.*after|then.*now|transformation/.test(s)) return "T";
+  if (/graph|axis|quadrant|trade.?off|classify|matrix|increase.*decrease|decrease.*increase/.test(s)) return "I";
+  if (/mind ?map|brainstorm|many reasons|sub.?ideas|branches|related ideas|all the reasons/.test(s)) return "E";
+  if (/journey|migration|steps to a goal|road to|path to|progress path/.test(s)) return "U";
+  if (/timeline|history|years|year|life stages|over time|\bages\b|8 years|20 years/.test(s)) return "G";
+  if (/stages|sequence|learning path|cause.*effect|marks.*models|models.*meaning/.test(s)) return "D";
+  if (/watch|draw|teacher|whiteboard|lecture|storytelling/.test(s)) return "C";
+  if (/comic|panels|dialogue|story scene|same house|different lessons/.test(s)) return "L";
+  if (/memory|photo|photograph|culture|childhood|personal story/.test(s)) return "S";
+  if (/main message|quote|punchline|key line|never forget|hook line/.test(s)) return "R";
+  const person = /\b(girl|boy|woman|man|mother|father|student|teacher|person|people|she|he|her|him|they)\b|feels?|sad|angry|happy|afraid|ashamed|proud|cries|tears|adjusts?/.test(s);
+  if (person) return /cries|tears|wipe|head down|chest out|shrug|emotional|turning point|who taught us|what do you think|\?/.test(s) || /question|open/.test(arc) ? "X" : "A";
+  if (/process|decision|algorithm|flowchart|what happens|turns into|turns|forms|falls|collects|moves|makes|takes|gives|releases|step by step|first.*then|chesthundhi|theesukuntundhi|theesukuntayi|pampisthayi|vaduluthundhi|peruguthundhi|thayaru|jaruguthundhi/.test(s)) return "F";
+  if (/intuition/.test(arc)) return /like|example|kitchen|school|road/.test(s) ? "K" : "B";
+  if (/build/.test(arc)) return "C";
+  if (/hook/.test(arc)) return /\?|picture this/.test(s) ? "X" : "R";
+  return "B";
+}
+function skStyleMeta(step, ctx) {
+  const code = skStyleForStep(step, ctx);
+  return { code, variant: code === "K" ? skMetaphorVariant(step) : code === "Q" ? skMathVariant(step) : "", keyword: skKeywordForStep(step), counts: skPictogramCounts(step), evidence: skEvidenceNumber(step) };
+}
+function skStyleMeaningOk(fm, step, i, total) {
+  if (!fm || !SK_STYLE_CATALOG[fm.style]) return false;
+  const s = skStepText(step), arc = skArcOf(step);
+  if (fm.style === "W") return i === 0 || /opening|title|chapter|intro/.test(arc) || !!(step && step.opening);
+  if (fm.style === "P") return /\d|percent|%|most|many|few|statistics|survey/.test(s) || /evidence/.test(arc);
+  if (fm.style === "Q") return /fraction|half|quarter|ratio|equation|equals|add|subtract|multiply|divide|number line|maths?|calculate|balance/.test(s);
+  if (fm.style === "V") return /study|research|journal|source|evidence|proof|proves|authors|\d/.test(s) || /evidence/.test(arc);
+  if (fm.style === "N") return /system|module|pipeline|input|output|machine|organ|architecture|data/.test(s);
+  if (fm.style === "K") return /hidden|invisible|cause|metaphor|mirror|chain|bridge|balance|scale|seed|tree|mountain|unfair|control|like/.test(s) || /intuition/.test(arc);
+  if (["A", "X", "L"].includes(fm.style)) return /\b(girl|boy|woman|man|mother|father|student|teacher|person|people|she|he|her|him|they)\b|feel|sad|angry|happy|afraid|story|dialogue|\?/.test(s) || /hook|question/.test(arc);
+  if (fm.style === "R") return /main message|quote|punchline|key line|never forget|hook|picture this/.test(s) || /hook/.test(arc);
+  return skStyleForStep(step, { index: i, total }) === fm.style;
+}
+/* Guide section 5 stick-man system: one family, two-segment
+   limbs, identity marks instead of faces, emotion faces only
+   when the line needs feeling. Coordinates live in a 100x100
+   drawing box: head diameter 18, body 37, arm segments 14+14,
+   leg segments 18+16 (guide proportions scaled to the board). */
+const SK_STICK = { headR: 9, body: 37, armUpper: 14, armLower: 14, legUpper: 18, legLower: 16 };
+const SK_POSE_LIBRARY = {
+  stand: { action: "gesture", face: "none", points: { head: [50, 18], neck: [50, 27], shoulder: [50, 32], hip: [50, 64], elbowL: [37, 45], handL: [31, 59], elbowR: [63, 45], handR: [69, 59], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } },
+  "head-down": { action: "phone", face: "sad", points: { head: [46, 24], neck: [49, 33], shoulder: [50, 37], hip: [50, 64], elbowL: [40, 48], handL: [42, 61], elbowR: [60, 48], handR: [58, 61], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } },
+  "chest-out": { action: "jump", face: "smile", points: { head: [50, 16], neck: [50, 25], shoulder: [50, 30], hip: [50, 63], elbowL: [31, 42], handL: [43, 58], elbowR: [69, 42], handR: [57, 58], kneeL: [41, 80], footL: [34, 95], kneeR: [59, 80], footR: [66, 95] } },
+  shrug: { action: "stop", face: "sad", points: { head: [50, 19], neck: [50, 28], shoulder: [50, 32], hip: [50, 64], elbowL: [33, 39], handL: [27, 29], elbowR: [67, 39], handR: [73, 29], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } },
+  point: { action: "point", face: "none", points: { head: [50, 18], neck: [50, 27], shoulder: [50, 32], hip: [50, 64], elbowL: [37, 45], handL: [31, 59], elbowR: [64, 36], handR: [81, 30], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } },
+  "wipe-eyes": { action: "gesture", face: "tears", points: { head: [50, 20], neck: [50, 29], shoulder: [50, 34], hip: [50, 64], elbowL: [38, 43], handL: [44, 26], elbowR: [62, 43], handR: [56, 26], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } },
+  kneel: { action: "sit", face: "none", points: { head: [50, 24], neck: [50, 33], shoulder: [50, 37], hip: [50, 58], elbowL: [38, 49], handL: [34, 61], elbowR: [62, 49], handR: [66, 61], kneeL: [40, 79], footL: [33, 92], kneeR: [60, 79], footR: [67, 92] } },
+  walk: { action: "walk", face: "none", points: { head: [52, 18], neck: [51, 27], shoulder: [51, 32], hip: [50, 63], elbowL: [39, 44], handL: [32, 56], elbowR: [63, 45], handR: [70, 58], kneeL: [39, 78], footL: [28, 94], kneeR: [60, 77], footR: [72, 92] } },
+  "arms-crossed": { action: "stop", face: "angry", points: { head: [50, 18], neck: [50, 27], shoulder: [50, 32], hip: [50, 64], elbowL: [35, 48], handL: [59, 53], elbowR: [65, 48], handR: [41, 53], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } },
+  hug: { action: "gesture", face: "smile", points: { head: [50, 18], neck: [50, 27], shoulder: [50, 32], hip: [50, 64], elbowL: [34, 45], handL: [45, 54], elbowR: [66, 45], handR: [55, 54], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } },
+  "look-at-viewer": { action: "wave", face: "viewer", points: { head: [50, 18], neck: [50, 27], shoulder: [50, 32], hip: [50, 64], elbowL: [36, 44], handL: [29, 52], elbowR: [64, 44], handR: [71, 52], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } },
+  think: { action: "think", face: "think", points: { head: [50, 18], neck: [50, 27], shoulder: [50, 32], hip: [50, 64], elbowL: [38, 46], handL: [34, 59], elbowR: [63, 45], handR: [55, 28], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } }
+};
+function skStickPose(step) {
+  const s = skStepText(step);
+  if (/wipe|cries|crying|tears/.test(s)) return "wipe-eyes";
+  if (/shrug|what can we do|helpless|just how it is/.test(s)) return "shrug";
+  if (/chest out|proud|dominant|entitled|confident/.test(s)) return "chest-out";
+  if (/arms crossed|refuse|closed|doesn'?t listen|angry/.test(s)) return "arms-crossed";
+  if (/hug|comfort|holds her|holds him/.test(s)) return "hug";
+  if (/kneel|powerless|small child|8.?year|eight.?year/.test(s)) return "kneel";
+  if (/who taught us|what do you think|look at viewer|\?/.test(s)) return "look-at-viewer";
+  if (/think|realise|realize|wait.*why|decide|decision/.test(s)) return "think";
+  if (/point|notice|look|see|cue|signal/.test(s)) return "point";
+  if (/walk|journey|years later|goes|going/.test(s)) return "walk";
+  if (/sad|ashamed|afraid|head down|adjust|endure|enduring/.test(s)) return "head-down";
+  const act = skStickAction(step);
+  return { run: "walk", walk: "walk", jump: "chest-out", phone: "head-down", sit: "kneel", wave: "look-at-viewer", stop: "shrug", point: "point", think: "think" }[act] || "stand";
+}
+function skNamedIdentity(step) {
+  const s = skStepText(step);
+  const named = [["king", /\b(king|royal|prince)\b/], ["mother", /\b(mother|mom|amma|mummy)\b/], ["researcher", /\b(researcher|scientist|doctor|professor)\b/], ["girl", /\b(girl|daughter|sister|woman)\b/]];
+  let best = "", bestAt = Infinity;
+  for (const [id, r] of named) { const m = r.exec(s); if (m && m.index < bestAt) { best = id; bestAt = m.index; } }
+  return best;
+}
+function skStickIdentity(step) {
+  return skNamedIdentity(step) || (/\b(she|her)\b/.test(skStepText(step)) ? "girl" : "");
+}
+function skLectureIdentities(steps) {
+  let female = "", male = "";
+  return (steps || []).map(step => {
+    const s = skStepText(step), id = skNamedIdentity(step);
+    if (id === "mother" || id === "girl") female = id;
+    if (id === "king" || id === "researcher") male = id;
+    if (id) return id;
+    if (/\b(she|her)\b/.test(s)) return female || "girl";
+    if (/\b(he|him)\b/.test(s)) return male || "";
+    return "";
+  });
+}
 function skStickAction(step) {
   const s = `${step.head || ""} ${step.line || ""}`.toLowerCase();
   const A = [
@@ -1829,15 +2028,131 @@ function skStickAction(step) {
   for (const [a, r] of A) if (r.test(s)) return a;
   return "gesture";
 }
-function skStickman(step, cx, cy, ds) {
-  const act = skStickAction(step);
-  const body = `<g class="sk-stick sk-stick-${act}" data-action="${act}"><circle class="sk-stick-head" cx="50" cy="20" r="10"/><path d="M50 30 L50 56"/><path class="sk-limb sk-arm-l" d="M50 38 L36 50"/><path class="sk-limb sk-arm-r" d="M50 38 L64 50"/><path class="sk-limb sk-leg-l" d="M50 56 L40 82"/><path class="sk-limb sk-leg-r" d="M50 56 L60 82"/></g>`;
-  return `<g transform="translate(${(cx - ds / 2).toFixed(1)} ${(cy - ds / 2).toFixed(1)}) scale(${(ds / 100).toFixed(3)})" fill="none" stroke="#111111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${body}</g>`;
+function skLocalGroup(dr, inner) {
+  return `<g transform="translate(${(dr.cx - dr.ds / 2).toFixed(1)} ${(dr.cy - dr.ds / 2).toFixed(1)}) scale(${(dr.ds / 100).toFixed(3)})" fill="none" stroke="#000000" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${inner}</g>`;
 }
-function skStepForm(step) {
+function skFrameD(x1, y1, x2, y2, r) {
+  return `M${x1 + r} ${y1} L${x2 - r} ${y1} Q${x2} ${y1} ${x2} ${y1 + r} L${x2} ${y2 - r} Q${x2} ${y2} ${x2 - r} ${y2} L${x1 + r} ${y2} Q${x1} ${y2} ${x1} ${y2 - r} L${x1} ${y1 + r} Q${x1} ${y1} ${x1 + r} ${y1} Z`;
+}
+function skStickFace(face, hx, hy, identity, seed, big) {
+  if (face === "none" && identity !== "researcher") return "";
+  const u = big ? 2.6 : 1;
+  let out = "";
+  if (identity === "researcher") {
+    out += skHandCircle(hx - 3.4 * u, hy - 1 * u, 3.2 * u, 3.2 * u, seed + 21, false) + skHandCircle(hx + 3.4 * u, hy - 1 * u, 3.2 * u, 3.2 * u, seed + 23, false) + skHandEls(`M${hx - .6 * u} ${hy - 1 * u} L${hx + .6 * u} ${hy - 1 * u}`, seed + 25, 2.2);
+  }
+  out += skHandCircle(hx - 3 * u, hy - 1 * u, .9 * u, .9 * u, seed + 27, true) + skHandCircle(hx + 3 * u, hy - 1 * u, .9 * u, .9 * u, seed + 29, true);
+  if (face === "sad" || face === "tears") out += skHandEls(`M${hx - 3 * u} ${hy + 5 * u} Q${hx} ${hy + 2.6 * u} ${hx + 3 * u} ${hy + 5 * u}`, seed + 31, 2.2);
+  else if (face === "angry") out += skHandEls(`M${hx - 4 * u} ${hy - 4 * u} L${hx - 1.5 * u} ${hy - 2.6 * u} M${hx + 4 * u} ${hy - 4 * u} L${hx + 1.5 * u} ${hy - 2.6 * u} M${hx - 2.6 * u} ${hy + 4.6 * u} L${hx + 2.6 * u} ${hy + 4.6 * u} M${hx - 6 * u} ${hy - 11 * u} L${hx - 3 * u} ${hy - 14 * u} L${hx} ${hy - 11 * u} L${hx + 3 * u} ${hy - 14 * u} L${hx + 6 * u} ${hy - 11 * u}`, seed + 33, 2.2);
+  else if (face === "afraid") out += skHandEls(`M${hx - 4 * u} ${hy - 4.4 * u} Q${hx - 3 * u} ${hy - 5.4 * u} ${hx - 1.6 * u} ${hy - 4.4 * u} M${hx + 1.6 * u} ${hy - 4.4 * u} Q${hx + 3 * u} ${hy - 5.4 * u} ${hx + 4 * u} ${hy - 4.4 * u}`, seed + 35, 2.2) + skHandCircle(hx, hy + 4.4 * u, 1.5 * u, 1.8 * u, seed + 37, false);
+  else if (face !== "none") out += skHandEls(`M${hx - 3 * u} ${hy + 3.4 * u} Q${hx} ${hy + 5.8 * u} ${hx + 3 * u} ${hy + 3.4 * u}`, seed + 39, 2.2);
+  if (face === "tears") out += skHandEls(`M${hx - 6.4 * u} ${hy + 2 * u} C${hx - 7.4 * u} ${hy + 4 * u} ${hx - 7 * u} ${hy + 6 * u} ${hx - 6 * u} ${hy + 6.4 * u} C${hx - 5 * u} ${hy + 6 * u} ${hx - 5 * u} ${hy + 4 * u} ${hx - 6.4 * u} ${hy + 2 * u} M${hx + 6.4 * u} ${hy + 2 * u} C${hx + 5.4 * u} ${hy + 4 * u} ${hx + 5.8 * u} ${hy + 6 * u} ${hx + 6.8 * u} ${hy + 6.4 * u} C${hx + 7.8 * u} ${hy + 6 * u} ${hx + 7.8 * u} ${hy + 4 * u} ${hx + 6.4 * u} ${hy + 2 * u}`, seed + 41, 2);
+  return out;
+}
+function skStickIdentityMarks(identity, head, shoulder, hip, seed, big) {
+  const hx = head[0], hy = head[1], u = big ? 2.6 : 1;
+  let headMarks = "", bodyMarks = "";
+  if (identity === "girl") {
+    headMarks += skHandEls(`M${hx + 5 * u} ${hy - 7 * u} L${hx + 11 * u} ${hy - 10 * u} L${hx + 11 * u} ${hy - 4 * u} Z M${hx + 5 * u} ${hy - 7 * u} L${hx - 1 * u} ${hy - 10 * u} L${hx - 1 * u} ${hy - 4 * u} Z M${hx - 8 * u} ${hy - 3 * u} C${hx - 11 * u} ${hy + 7 * u} ${hx - 10 * u} ${hy + 17 * u} ${hx - 7 * u} ${hy + 25 * u}`, seed + 43, 2.2);
+  } else if (identity === "king") {
+    headMarks += skHandEls(`M${hx - 7 * u} ${hy - 7 * u} L${hx - 5 * u} ${hy - 13 * u} L${hx - 2 * u} ${hy - 8 * u} L${hx + 1 * u} ${hy - 14 * u} L${hx + 4 * u} ${hy - 8 * u} L${hx + 7 * u} ${hy - 13 * u} L${hx + 8 * u} ${hy - 7 * u} Z`, seed + 45, 2.2);
+  } else if (identity === "mother") {
+    const top = shoulder[1] + 5 * u, bottom = hip[1] - 5 * u;
+    bodyMarks += skHandEls(`M${hx - 6 * u} ${top} L${hx + 6 * u} ${top} L${hx + 8 * u} ${bottom} L${hx - 8 * u} ${bottom} Z M${hx - 7 * u} ${(top + bottom) / 2} L${hx + 7 * u} ${(top + bottom) / 2}`, seed + 47, 2.2);
+  }
+  return { headMarks, bodyMarks };
+}
+function skStickman(step, cx, cy, ds, opts) {
+  const poseName = (opts && opts.pose) || skStickPose(step);
+  const pose = SK_POSE_LIBRARY[poseName] || SK_POSE_LIBRARY.stand;
+  const act = pose.action || skStickAction(step);
+  const identity = (opts && opts.identity) || (step && step._skIdentity) || skStickIdentity(step);
+  const P = pose.points, seed = Math.round(cx * 3 + cy * 7 + ds + poseName.length * 11);
+  const seg = (a, b, c, sd) => skHandEls(`M${a[0]} ${a[1]} L${b[0]} ${b[1]} L${c[0]} ${c[1]}`, seed + sd, 2.6);
+  const marks = skStickIdentityMarks(identity, P.head, P.shoulder, P.hip, seed, false);
+  const head = `<g class="sk-stick-head">${skHandCircle(P.head[0], P.head[1], SK_STICK.headR, SK_STICK.headR, seed + 5, false)}${skStickFace(pose.face, P.head[0], P.head[1], identity, seed, false)}${marks.headMarks}</g>`;
+  const bubble = poseName === "think" ? skHandCircle(73, 15, 6, 5.4, seed + 51, false) + skHandCircle(63, 26, 2, 2, seed + 53, true) : "";
+  const body = `<g class="sk-stick sk-stick-${act} sk-pose-${poseName}" data-action="${act}" data-pose="${poseName}" data-identity="${identity}">${head}${skHandEls(`M${P.neck[0]} ${P.neck[1]} L${P.hip[0]} ${P.hip[1]}`, seed + 7, 2.6)}${marks.bodyMarks}<g class="sk-limb sk-arm-l">${seg(P.shoulder, P.elbowL, P.handL, 9)}</g><g class="sk-limb sk-arm-r">${seg(P.shoulder, P.elbowR, P.handR, 11)}</g><g class="sk-limb sk-leg-l">${seg(P.hip, P.kneeL, P.footL, 13)}</g><g class="sk-limb sk-leg-r">${seg(P.hip, P.kneeR, P.footR, 15)}</g>${bubble}</g>`;
+  return `<g transform="translate(${(cx - ds / 2).toFixed(1)} ${(cy - ds / 2).toFixed(1)}) scale(${(ds / 100).toFixed(3)})" fill="none" stroke="#000000" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${body}</g>`;
+}
+function skCloseupSvg(step, dr, fm) {
+  const s = skStepText(step), seed = Math.round(dr.cx * 3 + dr.cy * 7 + 77);
+  const pose = fm.pose || skStickPose(step);
+  const head = pose === "head-down" ? [50, 46] : pose === "chest-out" ? [50, 36] : [50, 40];
+  const face = /angry/.test(s) ? "angry" : /afraid|scared/.test(s) ? "afraid" : /cries|tears|wipe|sad/.test(s) ? "tears" : /happy|proud|smile/.test(s) ? "smile" : pose === "head-down" ? "sad" : "viewer";
+  const marks = skStickIdentityMarks(fm.identity, head, [50, 68], [50, 88], seed, true);
+  let arms = "";
+  if (pose === "shrug") arms = skHandEls("M28 78 L16 58 M72 78 L84 58", seed + 61, 2.6);
+  else if (pose === "wipe-eyes") arms = skHandEls("M30 80 L40 50 M70 80 L60 50", seed + 63, 2.6);
+  else if (pose === "arms-crossed") arms = skHandEls("M28 80 L64 67 M72 80 L36 67", seed + 65, 2.6);
+  else if (pose === "point") arms = skHandEls("M72 78 L88 62", seed + 67, 2.6);
+  else if (pose === "hug") arms = skHandEls("M28 80 C38 68 62 68 72 80", seed + 69, 2.6);
+  const shoulders = pose === "chest-out" ? "M16 90 C24 68 76 68 84 90" : pose === "head-down" ? "M28 90 C34 72 66 72 72 90" : "M22 90 C28 70 72 70 78 90";
+  return skLocalGroup(dr, `<g class="sk-stick sk-stick-${(SK_POSE_LIBRARY[pose] || {}).action || "gesture"} sk-pose-${pose}" data-action="${(SK_POSE_LIBRARY[pose] || {}).action || "gesture"}" data-pose="${pose}" data-identity="${fm.identity || ""}"><g class="sk-stick-head">${skHandCircle(head[0], head[1], 24, 24, seed + 5, false)}${skStickFace(face, head[0], head[1], fm.identity, seed, true)}${marks.headMarks}</g>${skHandEls(shoulders, seed + 7, 2.6)}${marks.bodyMarks}${arms}</g>`);
+}
+function skConcreteSvg(fm, step, dr, scale, dx, dy) {
+  const cx = dr.cx + (dx || 0) * dr.ds, cy = dr.cy + (dy || 0) * dr.ds, size = dr.ds * (scale || 1);
+  if (["person", "behavior", "emotion", "portrait"].includes(fm.vis)) return skStickman(step, cx, cy, size, { pose: fm.pose, identity: fm.identity });
+  return skDoodle(fm.vis, cx, cy, size);
+}
+function skKineticSize(keyword, ds) { return Math.max(11, Math.min(ds * .42, (ds - 14) / Math.max(1, skTextUnits(keyword)))); }
+function skStyleSvg(fm, step, dr, i) {
+  const seed = Math.round(dr.cx * 3 + dr.cy * 7 + (i || 0) * 31 + fm.style.charCodeAt(0));
+  switch (fm.style) {
+    case "A": return skLocalGroup(dr, skHandEls(skFrameD(9, 10, 91, 90, 10), seed, 2.4)) + skStickman(step, dr.cx, dr.cy + 2, dr.ds * .72, { pose: fm.pose, identity: fm.identity });
+    case "C": return skConcreteSvg(fm, step, dr, .92) + `<g class="sk-marker-tip" style="--sk-tip-x:${(dr.ds - 20).toFixed(1)}px;--sk-tip-y:${(dr.ds * .42).toFixed(1)}px"><path class="sk-draw" pathLength="100" d="M${(dr.x1 + 7).toFixed(1)} ${(dr.y1 + 9).toFixed(1)} L${(dr.x1 + 14).toFixed(1)} ${(dr.y1 + 3).toFixed(1)}" fill="none" stroke="#000000" stroke-width="2.4" stroke-linecap="round"/><circle cx="${(dr.x1 + 7).toFixed(1)}" cy="${(dr.y1 + 9).toFixed(1)}" r="2.6" fill="#000000"/></g>`;
+    case "D": return skConcreteSvg(fm, step, dr, .84, 0, -.05) + skLocalGroup(dr, skHandEls("M24 87 L42 87 M58 87 L76 87 M40 83 L45 87 L40 91 M74 83 L79 87 L74 91", seed, 2.2) + skHandCircle(20, 87, 2.6, 2.6, seed + 3, true) + skHandCircle(50, 87, 2.6, 2.6, seed + 5, true) + skHandCircle(82, 87, 2.6, 2.6, seed + 7, true));
+    case "E": return skDoodle("mindmap", dr.cx, dr.cy, dr.ds * .96) + (fm.vis !== "mindmap" ? skConcreteSvg(fm, step, dr, .34) : "");
+    case "F": return fm.vis === "scene" ? skDoodle("flowchart", dr.cx, dr.cy, dr.ds * .96) : skConcreteSvg(fm, step, dr, .96);
+    case "G": return skDoodle("timeline", dr.cx, dr.cy, dr.ds * .96) + (fm.vis !== "timeline" ? skConcreteSvg(fm, step, dr, .3, .22, -.22) : "");
+    case "H": return skDoodle("venn", dr.cx, dr.cy, dr.ds * .96) + (fm.vis !== "venn" ? skConcreteSvg(fm, step, dr, .3) : "");
+    case "I": return skDoodle("coordinate", dr.cx, dr.cy, dr.ds * .96) + (fm.vis !== "coordinate" ? skConcreteSvg(fm, step, dr, .3, .18, -.18) : "");
+    case "J": return skDoodle("pyramid", dr.cx, dr.cy, dr.ds * .96);
+    case "K": {
+      if (fm.variant === "scale") return skLocalGroup(dr, skHandEls("M24 34 L76 26 M50 30 L50 72 M24 34 L14 54 L34 54 Z M76 26 L66 46 L86 46 Z M36 82 L64 82 L56 72 L44 72 Z", seed, 2.5));
+      if (fm.variant === "chain") return skLocalGroup(dr, skHandCircle(21, 50, 10, 7, seed + 3, false) + skHandCircle(35, 50, 10, 7, seed + 5, false) + skHandCircle(65, 50, 10, 7, seed + 7, false) + skHandCircle(79, 50, 10, 7, seed + 9, false) + skHandEls("M47 37 L53 45 L47 53 L53 61", seed + 11, 2.5));
+      if (fm.variant === "mirror") return skLocalGroup(dr, skHandCircle(50, 42, 24, 30, seed + 3, false) + skHandEls("M50 72 L50 84 M36 86 L64 86", seed + 5, 2.5) + skStickFace(/sad|tears/.test(skStepText(step)) ? "sad" : "viewer", 50, 42, fm.identity, seed, false));
+      if (fm.variant === "seedtree") return skDoodle("seed", dr.cx - dr.ds * .22, dr.cy + dr.ds * .08, dr.ds * .42) + skLocalGroup(dr, skHandEls("M38 58 C46 49 54 49 62 58 M58 52 L63 58 L56 60", seed, 2.4)) + skDoodle("tree", dr.cx + dr.ds * .2, dr.cy - dr.ds * .02, dr.ds * .52);
+      return skDoodle(fm.variant === "bridge" ? "bridge" : fm.variant === "mountain" ? "mountain" : "iceberg", dr.cx, dr.cy, dr.ds * .96);
+    }
+    case "L": {
+      const count = /before|after|then|dialogue|story/.test(skStepText(step)) ? 3 : 2;
+      const panels = count === 3 ? [[7, 28], [36, 28], [65, 28]] : [[10, 38], [52, 38]];
+      const poses = ["stand", fm.pose || "point", /sad|adjust/.test(skStepText(step)) ? "head-down" : "chest-out"];
+      let out = skLocalGroup(dr, panels.map((p, pi) => skHandEls(skFrameD(p[0], 20, p[0] + p[1], 80, 4), seed + pi * 7, 2.4)).join(""));
+      panels.forEach((p, pi) => { out += skStickman(step, dr.x1 + dr.ds * (p[0] + p[1] / 2) / 100, dr.y1 + dr.ds * .5, dr.ds * (count === 3 ? .34 : .42), { pose: poses[pi], identity: fm.identity }); });
+      if (/\b(say|asks|talk|question)\b/.test(skStepText(step))) out += skDoodle("speech", dr.x1 + dr.ds * (panels[1][0] + panels[1][1] - 4) / 100, dr.y1 + dr.ds * .3, dr.ds * .18);
+      return out;
+    }
+    case "M": return skLocalGroup(dr, skHandEls(skFrameD(14, 11, 86, 29, 4) + " " + skFrameD(56, 39, 85, 63, 4) + " M20 78 L44 78 M24 78 L24 68 M34 78 L34 62 M44 78 L44 70 M44 50 L56 50 M70 63 L52 72", seed, 2.4) + skHandCircle(30, 50, 13, 13, seed + 3, false)) + skConcreteSvg(fm, step, dr, .32, -.2, 0);
+    case "N": return skLocalGroup(dr, skHandEls(skFrameD(8, 38, 32, 62, 4) + " " + skFrameD(38, 38, 62, 62, 4) + " " + skFrameD(68, 38, 92, 62, 4) + " M32 50 L38 50 M62 50 L68 50 M35 46 L39 50 L35 54 M65 46 L69 50 L65 54 M74 50 L79 56 L88 44", seed, 2.4) + skHandCircle(50, 50, 7, 7, seed + 3, false) + skHandCircle(20, 50, 3, 3, seed + 5, true));
+    case "P": {
+      const c = fm.counts || { total: 10, filled: 5 }; let out = "";
+      for (let k = 0; k < c.total; k++) { const x = c.total === 1 ? 50 : 10 + k * (80 / (c.total - 1)); const filled = k < c.filled; out += skHandCircle(x, 46, 3.1, 3.1, seed + k * 7, filled) + skHandEls(`M${x.toFixed(1)} 52 L${x.toFixed(1)} 66 M${x.toFixed(1)} 57 L${(x - 4).toFixed(1)} 63 M${x.toFixed(1)} 57 L${(x + 4).toFixed(1)} 63 M${x.toFixed(1)} 66 L${(x - 4).toFixed(1)} 80 M${x.toFixed(1)} 66 L${(x + 4).toFixed(1)} 80`, seed + k * 11, filled ? 3.4 : 2.1); }
+      return skLocalGroup(dr, out);
+    }
+    case "Q": {
+      if (fm.variant === "balance") return skDoodle("scale", dr.cx, dr.cy, dr.ds * .96);
+      if (fm.variant === "numberline") { const num = Number((/(\d+(?:\.\d+)?)/.exec(skStepText(step)) || [0, 5])[1]); const x = 14 + Math.max(0, Math.min(10, num)) * 7.2; return skLocalGroup(dr, skHandEls("M12 58 L88 58 M82 52 L90 58 L82 64 M20 52 L20 64 M36 52 L36 64 M52 52 L52 64 M68 52 L68 64 M84 52 L84 64", seed, 2.5) + skHandCircle(x, 58, 3.4, 3.4, seed + 3, true)); }
+      const s = skStepText(step); let num = 1, den = 2; const m = /(\d+)\s*\/\s*(\d+)/.exec(s); if (m) { num = Number(m[1]); den = Number(m[2]); } else if (/three quarters/.test(s)) { num = 3; den = 4; } else if (/quarter/.test(s)) { num = 1; den = 4; } else if (/third/.test(s)) { num = 1; den = 3; }
+      den = Math.max(2, Math.min(8, den)); num = Math.max(0, Math.min(den, num)); let out = "";
+      for (let k = 0; k < den; k++) { const x1 = 12 + k * (76 / den), x2 = 12 + (k + 1) * (76 / den); const d = skHandD(`M${x1.toFixed(1)} 38 L${x2.toFixed(1)} 38 L${x2.toFixed(1)} 62 L${x1.toFixed(1)} 62 Z`, seed + k * 7, 1); out += `<path class="sk-draw" pathLength="100" d="${d}" fill="${k < num ? "#000000" : "none"}" stroke="#000000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`; }
+      return skLocalGroup(dr, out);
+    }
+    case "R": { const kw = fm.keyword || "POINT"; const size = skKineticSize(kw, dr.ds); const w = skTextUnits(kw) * size; return skGlyphText(dr.cx, dr.cy + size * .36, kw, size, seed) + `<path class="sk-draw" pathLength="100" d="${skHandD(`M${(dr.cx - w / 2).toFixed(1)} ${(dr.cy + size * .58).toFixed(1)} L${(dr.cx + w / 2).toFixed(1)} ${(dr.cy + size * .58).toFixed(1)}`, seed + 3, 1.1)}" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round"/>`; }
+    case "S": return skLocalGroup(dr, skHandEls("M16 18 L34 13 L52 18 L70 13 L86 20 L82 38 L88 55 L82 72 L86 84 L66 79 L48 86 L30 80 L14 85 L18 66 L12 50 L18 34 Z M24 16 L34 24 M76 16 L66 24", seed, 2.4)) + skConcreteSvg(fm, step, dr, .52);
+    case "T": return skDoodle("compare", dr.cx, dr.cy, dr.ds * .96);
+    case "U": return skDoodle("journey", dr.cx, dr.cy, dr.ds * .96) + (/\b(girl|boy|woman|man|person|she|he)\b/.test(skStepText(step)) ? skStickman(step, dr.cx - dr.ds * .28, dr.cy + dr.ds * .27, dr.ds * .3, { pose: "walk", identity: fm.identity }) : "");
+    case "V": { const txt = fm.evidence || fm.keyword || "STUDY"; const size = Math.max(11, Math.min(dr.ds * .34, (dr.ds * .58) / Math.max(1, skTextUnits(txt)))); const src = /journal/.test(skStepText(step)) ? "JOURNAL" : /research/.test(skStepText(step)) ? "RESEARCH" : /study/.test(skStepText(step)) ? "STUDY" : "SOURCE"; return skLocalGroup(dr, skHandEls(skFrameD(14, 14, 86, 86, 5) + " M74 14 L86 26 L74 26 Z M30 80 L70 80", seed, 2.4)) + skGlyphText(dr.cx, dr.cy + 2, txt, size, seed + 5) + skGlyphText(dr.cx, dr.cy + dr.ds * .24, src, 9, seed + 9); }
+    case "W": return skLocalGroup(dr, skHandEls(skFrameD(7, 7, 93, 93, 8) + " " + skFrameD(14, 14, 86, 86, 6) + " M7 7 L15 7 L15 15 L7 15 Z M85 7 L93 7 L93 15 L85 15 Z M7 85 L15 85 L15 93 L7 93 Z M85 85 L93 85 L93 93 L85 93 Z", seed, 2.3)) + skConcreteSvg(fm, step, dr, .58);
+    case "X": return skCloseupSvg(step, dr, fm);
+    default: return skConcreteSvg(fm, step, dr, .96);
+  }
+}
+function skStepForm(step, i, total) {
   const s = `${step.head || ""} ${step.line || ""}`.toLowerCase();
-  /* behavioural / person steps: the stickman performs it */
-  if (/habit|behaviou?r|cue|routine|reward|temptation|avoid|decide|feel|angry|sad|happy|person|people|manishi|lecturer|teacher|scroll|study|alavaatu/.test(s)) return { form: "stickman", vis: "person", anim: "stick", action: skStickAction(step) };
+  const meta = skStyleMeta(step, { index: i, total });
+  const style = meta.code, cat = SK_STYLE_CATALOG[style];
   const F = [
     ["compare", "compare", "sway", /compare|difference|versus|\bvs\b|both sides|rendu|theda/],
     ["venn", "venn", "pulse", /overlap|common|share|both have|renditiki/],
@@ -1854,24 +2169,36 @@ function skStepForm(step) {
     ["portrait", "portrait", "bounce", /person|people|manishi|lecturer|teacher/],
     ["scene", "scene", "sway", /scene|village|mountain scene|place scene/],
   ];
-  for (const [form, vis, anim, r] of F) if (r.test(s)) return { form, vis, anim };
-  const vis = boardVisKind(s) || step.vis || "person";
+  const legacy = F.find(f => f[3].test(s));
+  const vis0 = boardVisKind(s) || step.vis || "person";
   const A = { sun: "rise", vapour: "rise", rain: "fall", snow: "fall", water: "flow", river: "flow", gear: "spin", cycle: "spin", plant: "grow", sprout: "grow", tree: "grow", seed: "grow", person: "bounce", behavior: "bounce", emotion: "bounce", heart: "pulse", idea: "pulse", thought: "pulse", star: "pulse", spark: "pulse", bird: "wave", fish: "wave", fire: "pulse", clock: "spin", chart: "grow", battery: "pulse" };
-  return { form: "drawing", vis, anim: A[vis] || "sway" };
+  let form = cat.form, vis = vis0, anim = (legacy && legacy[2]) || A[vis0] || "sway";
+  if (["A", "X", "L"].includes(style)) { vis = "person"; anim = "stick"; }
+  else if (style === "J") { vis = "pyramid"; anim = "grow"; }
+  else if (style === "K") { vis = meta.variant; anim = meta.variant === "seedtree" ? "grow" : "pulse"; }
+  else if (style === "N") { vis = "pipeline"; anim = "flow"; }
+  else if (style === "P") { vis = "pictogram"; anim = "grow"; }
+  else if (style === "Q") { vis = "math"; anim = "grow"; }
+  else if (style === "R") { vis = "kinetic"; anim = "pulse"; }
+  else if (style === "T") { vis = "compare"; anim = "sway"; }
+  else if (style === "V") { vis = "evidence"; anim = "pulse"; }
+  else if (["E", "G", "H", "I", "O", "U"].includes(style)) { if (vis0 === "person" || vis0 === "scene") vis = cat.doodle; }
+  else if (style === "F" || style === "D") anim = "flow";
+  return { form, vis, anim, action: skStickAction(step), style, styleName: cat.name, variant: meta.variant, keyword: meta.keyword, counts: meta.counts, evidence: meta.evidence, pose: skStickPose(step), identity: (step && step._skIdentity) || skStickIdentity(step) };
 }
-function skNodeSvg(n, step, i) {
+function skNodeSvg(n, step, i, total) {
   const lr = skLabelRect(n, step);
   const lines = lr.lines, size = lr.size;
   const label = lines.map((ln, li) => skText(n.x, lr.y1 + size + 2 + li * (size + 3), ln, size, i * 7 + li)).join("");
   if (n.shape === "label") return label;
   const dr = skDrawingRect(n);
-  const fm = skStepForm(step);
-  const vis = fm.form !== "drawing" ? fm.vis : (step.vis || fm.vis);
-  const inner = fm.form === "stickman" ? skStickman(step, dr.cx, dr.cy, dr.ds) : skDoodle(vis, dr.cx, dr.cy, dr.ds);
-  const draw = `<g class="sk-anim sk-anim-${fm.anim}" data-form="${fm.form}">` + inner.replace("<g ", '<g class="sk-draw" pathLength="100" ') + `</g>`;
+  const fm = skStepForm(step, i, total);
+  const vis = fm.vis;
+  const inner = skStyleSvg(fm, step, dr, i);
+  const draw = `<g class="sk-anim sk-anim-${fm.anim}" data-form="${fm.form}" data-style="${fm.style}">${inner}</g>`;
   /* speech bubble beside the drawing where a person speaks/asks */
   const talk = ["person", "behavior", "emotion", "speech", "thought", "portrait"].includes(vis) || /\b(say|says|ask|asks|talk|question|cheppu|adugu)\b/i.test(String(step.line || ""));
-  const bubble = talk && vis !== "speech" ? skDoodle("speech", dr.cx + dr.ds / 2 + 13, dr.cy - 16, 19) : "";
+  const bubble = talk && vis !== "speech" && !["L", "M", "N", "P", "Q", "R", "V", "W"].includes(fm.style) ? skDoodle("speech", dr.cx + dr.ds / 2 + 13, dr.cy - 16, 19) : "";
   return draw + bubble + label;
 }
 function skLinkSvg(lk, layout) {
@@ -1912,13 +2239,15 @@ function skSvg(v, opts) {
   /* v167: layout under-drawings (axes, venn circles) get the
      same hand-drawn jitter as every other mark. */
   const handUnder = String(layout.under || "").replace(/d="([^"]+)"/g, (m, d) => `d="${skHandD(d, d.length * 3 + 11, 1.3)}"`);
+  const identities = skLectureIdentities(steps);
   steps.forEach((step, i) => {
+    step._skIdentity = identities[i];
     const links = layout.links.filter(lk => (lk.b != null ? lk.b : lk.a + 1) === i);
     let group = `<g class="sk-step${all ? " shown" : ""}" data-step="${i}">`
       + (i === 0 ? handUnder : "")
       + (layout.center && i === 0 ? `<path class="sk-draw sk-box" pathLength="100" d="${skHandD(skWobEllipse(layout.center.x, layout.center.y, 30, 29, 44), 97, 1.3)}" fill="#FFFFFF" stroke="#000000" stroke-width="1.7" stroke-linecap="round"/>` + skDoodle(step.vis || "spark", layout.center.x, layout.center.y, 28) : "")
       + links.map(lk => skLinkSvg(lk, layout)).join("")
-      + skNodeSvg(layout.nodes[i], step, i)
+      + skNodeSvg(layout.nodes[i], step, i, steps.length)
       + `</g>`;
     /* v161 live drawing: strokes inside the current step draw one
        by one (link first, then the box) while its line is spoken;
@@ -2354,6 +2683,21 @@ async function boardPlayHouse(board, v, token) {
   }
   return true;
 }
+const SK_ANTICIPATION_MS = 200;
+function boardPulseStep(board, i) {
+  const el = board && board.querySelector(`[data-step="${i}"]`);
+  if (!el) return;
+  el.classList.add("beat");
+  setTimeout(() => { try { el.classList.remove("beat"); } catch {} }, 520);
+}
+function boardStartStepBeats(board, token, i) {
+  const st = boardState(board);
+  const timer = setInterval(() => {
+    if (st.token !== token || !st.playing) { clearInterval(timer); return; }
+    boardPulseStep(board, i);
+  }, 3600);
+  return timer;
+}
 async function boardPlaySteps(board, v, token, pick) {
   const st = boardState(board);
   const steps = boardSteps(v);
@@ -2361,10 +2705,15 @@ async function boardPlaySteps(board, v, token, pick) {
   for (let i = start; i < steps.length; i++) {
     if (st.token !== token || !st.playing) return false;
     st.index = i; setBoardFocus(board, v, i);
-    const ok = await boardSpeakStep(board, steps[i], token, pick, i, steps.length);
+    await new Promise(r => setTimeout(r, SK_ANTICIPATION_MS));
+    if (st.token !== token || !st.playing) return false;
+    const beatTimer = boardStartStepBeats(board, token, i);
+    let ok = false;
+    try { ok = await boardSpeakStep(board, steps[i], token, pick, i, steps.length); }
+    finally { clearInterval(beatTimer); }
     if (st.token !== token || !st.playing) return false;
     if (!ok) return false;
-    await new Promise(r => setTimeout(r, LECTURE_VOICE_SETTINGS.stepPauseMs));
+    if (i < steps.length - 1) await new Promise(r => setTimeout(r, Math.max(0, LECTURE_VOICE_SETTINGS.stepPauseMs - SK_ANTICIPATION_MS)));
   }
   return true;
 }
