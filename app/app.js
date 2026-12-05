@@ -21,11 +21,11 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v159";
+const APP_V = "julie-v160";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
-const S = { token: store.get("token", ""), number: store.get("number", ""), acct: store.get("acct", null), admin: store.get("admin", false), lang: store.get("lang", "en"), voice: store.get("voice", true), vf: store.get("vf", false), blind: store.get("blind", false), theme: store.get("theme", "light"), wake: store.get("wake", false), consent: store.get("consent", false), voiceId: store.get("voiceId", "house-julie"), lvMini: store.get("lvMini", false) };
+const S = { token: store.get("token", ""), tok: store.get("tok", null), number: store.get("number", ""), acct: store.get("acct", null), admin: store.get("admin", false), lang: store.get("lang", "en"), voice: store.get("voice", true), vf: store.get("vf", false), blind: store.get("blind", false), theme: store.get("theme", "light"), wake: store.get("wake", false), consent: store.get("consent", false), voiceId: store.get("voiceId", "house-julie"), lvMini: store.get("lvMini", false) };
 if (!store.get("museLightV149", false)) { S.theme = "light"; store.set("theme", "light"); store.set("museLightV149", true); } // v149: Ajju selected Muse Design 4 clean light — existing phones move to it once; Settings can change it after.
  // v106: default OFF — the live browser view carries Muse's elements only; the floating message box is an opt-in Julie extra (Settings), never part of the standard browser view
 let adminCheckState = S.admin ? "yes" : "unknown"; // v145: Admin screen explains itself instead of silently bouncing when admin is false/unchecked
@@ -233,7 +233,7 @@ const T = {
     language: "Language", voiceReplies: "Voice replies", voiceRepliesSub: "Mic me poochhne par Julie zor se jawab deti hai", voiceFirst: "Voice-first mode", voiceFirstSub: "Har result zor se bolti hai, jawab ke baad phir sunti hai (blind users ke liye)", blindMode: "Blind Mode", blindModeSub: "Sab kuch voice se — bade buttons, high contrast, captcha guide, voice signup", theme: "Theme", auto: "Auto", light: "Light", dark: "Dark", connected: "Connected accounts",
     inviteTitle: "Doston ko invite karo", inviteSub: "Ek dost ke join karne par dono ko 10 lakh tokens milte hain (10 shorts ya 1× 10 minute ka video). Pool tokens kabhi expire nahi hote.", copy: "Copy", redeem: "Redeem", inviteStatus: (i, e) => `${i} invites · ${e} tokens mile`, tokSub: (w, p, v, d) => `Is hafte ${fmtTok(w)} tokens bache · permanent ${fmtTok(p)} · ek video ~1,00,000 tokens · reset ${d}`, wkTokT: "Weekly tokens", permTokT: "Permanent tokens", permNever: "Permanent tokens kabhi expire nahi hote", voiceSignup: "Voice se sign up karo", voiceIncluded: "Voice assistant har plan me included hai", tokensL: "Tokens", quickActionsT: "Quick actions", tokTotalL: "Total tokens", setupHeroPaused: n => `Setup paused — ${n} ke liye aapka ek tap chahiye`, setupHeroWaiting: "Setup — verification mail ka wait hai; Julie khud kholegi", setupProgress: (a, b) => `${a}/${b} models ready hain`, inviterModelsNote: "Aapke own models abhi ready nahi hain — filhaal aapke inviter ke models se kaam chal raha hai. Aapki keys ready hote hi apne models par shift ho jayega.", capDone: "Captcha solve ho gaya ✓", capNo: "Theek hai, solve nahi kiya.", capAskShot: "Captcha ka screenshot bhejo, main padhkar jawab bataungi.", blindHello: "Blind Mode on. Sab kuch voice se bataungi.",
     netErr: "Network problem. Phir try karo.", micDenied: "Mic permission do (browser settings me).", noRec: "Is browser me voice record nahi hoti.", loggedIn: n => `${n} se log in`, orDone: "OpenRouter connect ho gaya ✓", orFail: "OpenRouter connect nahi hua.",
-    voicePick: "Voice (Julie ki awaaz)", voiceLoading: "Voices load ho rahi hain… (pehli baar ~90 MB download)", voiceMaking: "आवाज़ बन रही है…", lvMiniT: "Floating message box", lvMiniSub: "Live view पर छोटा message box — page छोड़े बिना Julie से बात करें", lvMiniPh: "Julie को message…", lvMiniSent: "Julie को भेजा ✓", voiceReady: "Voices ready ✓ (Kokoro)", voiceLoadFail: "Voices load nahi hui — internet check karke phir try karo. Abhi phone voice se bol rahi hoon.", voiceRetry: "Voices phir se load karo", voiceRetryNote: "Kokoro load nahi hua — abhi sirf phone ki system voice bajegi, isliye saari voices ek jaisi sunai deti hain.", voicePlayedSystem: l => `Ye Kokoro nahi tha — phone ki system voice (${l}) se baja. Kokoro load hone par selected voice sunai degi.`, voiceNoVoice: "Voice play nahi hui — Kokoro load nahi hua, phone me voice bhi nahi hai. Internet check karo.", voiceSample: "Main isi awaaz me bolungi.", voiceHouseNote: "Ye Julie ki apni awaaz hai — sample approved recording hi hai, jaisi hai waisi.", voiceHouseDown: "Julie ki awaaz abhi available nahi hai — bina bataye dusri awaaz nahi lagaungi.", vChild: "Bachche", vTeen: "Teenage", vAdult: "30–60", vElder: "60+ buzurg", vFemale: "Mahila", vMale: "Purush", gsAsk: "Kya main sab kuch setup karoon? Julie sab karti hai — accounts, API keys, server — aapko kuch nahi karna hai.", gsDeclined: "Theek hai, setup nahi kiya. Chat chalti rahegi — Setup screen se kabhi bhi shuru kar sakte hain.", gsStopped: "Theek hai, yahin ruk rahi hoon. Setup screen se jaari rakh sakte hain.", gsVerifyAsk: "Verification mail aa gaya hai — link Julie khud kholegi, baaki sab Julie kar degi.", sPost: "YouTube post", postIntro: "Edit kiya video YouTube par post karo. Title, description aur tags do — schedule bhi kar sakte ho.", postVideo: "Video (job id ya link)", postJobPh: "Job id ya video link", postTitle: "Title", postDesc: "Description", postTags: "Tags (comma se alag karo)", postTagsPh: "julie, ai, video", postPrivacy: "Privacy", postSchedule: "Schedule (optional)", postThumb: "Thumbnail (optional)", postBtn: "YouTube par post karo", postDone: "Post ho gaya ✓", postViews: "Views", postLikes: "Likes", postComments: "Comments", postNeedVideo: "Video job id ya link do.", sHistory: "Mere videos", gHistory: "Mere videos", histIntro: "Edit kiye videos — video 1, video 2 number se. Upload ke liye chat me 'upload video 1' kaho.", histEmpty: "Abhi koi video nahi hai. Chat me video attach karo.", histWatch: "Dekho / Download", histUpload: "Upload karo", histDone: "Ready", histFail: "Fail ho gaya", histEditing: "Edit ho raha hai",
+    voicePick: "Voice (Julie ki awaaz)", voiceLoading: "Voices load ho rahi hain… (pehli baar ~90 MB download)", voiceMaking: "आवाज़ बन रही है…", lvMiniT: "Floating message box", lvMiniSub: "Live view पर छोटा message box — page छोड़े बिना Julie से बात करें", lvMiniPh: "Julie को message…", lvMiniSent: "Julie को भेजा ✓", voiceReady: "Voices ready ✓ (Kokoro)", voiceLoadFail: "Voices load nahi hui — internet check karke phir try karo. Abhi phone voice se bol rahi hoon.", voiceRetry: "Voices phir se load karo", voiceRetryNote: "Kokoro load nahi hua — abhi sirf phone ki system voice bajegi, isliye saari voices ek jaisi sunai deti hain.", voicePlayedSystem: l => `Ye Kokoro nahi tha — phone ki system voice (${l}) se baja. Kokoro load hone par selected voice sunai degi.`, voiceNoVoice: "Voice play nahi hui — Kokoro load nahi hua, phone me voice bhi nahi hai. Internet check karo.", voiceSample: "Main isi awaaz me bolungi.", voiceHouseNote: "Ye Julie ki apni awaaz hai — sample approved recording hi hai, jaisi hai waisi.", voiceHouseDown: "Julie ki awaaz abhi available nahi hai — bina bataye dusri awaaz nahi lagaungi.", vChild: "Bachche", vTeen: "Teenage", vAdult: "30–60", vElder: "60+ buzurg", vFemale: "Mahila", vMale: "Purush", gsAsk: "Kya main sab kuch setup karoon? Julie sab karti hai — accounts, API keys, server — aapko kuch nahi karna hai.", gsDeclined: "Theek hai, setup nahi kiya. Chat chalti rahegi — Setup screen se kabhi bhi shuru kar sakte hain.", gsStopped: "Theek hai, yahin ruk rahi hoon. Setup screen se jaari rakh sakte hain.", gsVerifyAsk: "Verification mail aa gaya hai — link Julie khud kholegi, baaki sab Julie kar degi.", sPost: "YouTube post", postIntro: "Edit kiya video YouTube par post karo. Title, description aur tags do — schedule bhi kar sakte ho.", postVideo: "Video (job id ya link)", postJobPh: "Job id ya video link", postTitle: "Title", postDesc: "Description", postTags: "Tags (comma se alag karo)", postTagsPh: "julie, ai, video", postPrivacy: "Privacy", postSchedule: "Schedule (optional)", postThumb: "Thumbnail (optional)", postBtn: "YouTube par post karo", postDone: "Post ho gaya ✓", postViews: "Views", postLikes: "Likes", postComments: "Comments", postNeedVideo: "Video job id ya link do.", sHistory: "Meri activity", gHistory: "Meri activity", histIntro: "Aapke videos aur lecture rooms, sab ek jagah. Koi bhi video download karo; lecture room captions ke saath video ban kar download hoga.", histEmpty: "Abhi kuch nahi hai. Chat me video attach karo ya lecture maango.", histWatch: "Dekho / Download", histUpload: "Upload karo", histDone: "Ready", histFail: "Fail ho gaya", histEditing: "Edit ho raha hai", actSecVideos: "Videos", actSecLectures: "Lecture rooms", lecOpen: "Lecture kholo", lecDownload: "Captions ke saath video download", lecMaking: "Lecture video ban raha hai…", lecFail: "Lecture video fail ho gaya — phir try karo", lecSteps: n => `${n} steps`,
     setupOneTap: "One-tap setup shuru karo (ek baar ki permission)", setupConsent: "Ek baar ki permission se Julie sab kuch karti hai — accounts banana, API keys lena, captchas solve karna, server setup — sab Julie karti hai. Aapko kuch nahi karna hai.", setupHowT: "Setup kaise kaam karta hai?", setupHowDivyaT: "Julie karti hai: ", setupHowDivya: "accounts banana, API keys lena, captchas solve karna, aur Cloudflare server setup karna — sab Julie karti hai, aapki ek baar ki permission se.", setupHowYouT: "Aapse sirf ek baar: ", setupHowAfterT: "Uske baad: ", setupHowAfter: "Setup hone par Julie chat me bata degi — uske baad Julie aapke accounts se kaam karegi.", setupHowNote: "Julie sab kuch karti hai — aapki permission se. SMS code ke alawa, aapko kuch nahi karna hai — verification link Julie khud kholti hai.", setupStepNote: "Neeche har step ki state dikhti hai: Connected = key save ho gayi ✓ · Waiting on you = sirf SMS code, ya email link (Julie khud kholegi) chahiye · Not set = abhi nahi hua · Test failed = key kaam nahi kar rahi, phir try karo.", stepWaiting: "Intezaar hai — SMS code, ya email link (Julie kholegi)", stepYouDo: "Ye step Julie kar rahi hai — aapko kuch nahi karna hai.", setupNeedEmail: "Naye accounts ke liye email chahiye — Profile me email set karo.", setupOpen: "Browser me kholo", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "Setup ho gaya ✓", setupRunning: "Setup chal raha hai…", setupPaused: "Ruka hua hai — aapke ek tap ka intezaar hai.", setupFailed: "Setup fail ho gaya.", setupStalled: "Setup ruk gaya hai", setupStalledSub: "30 minute se koi progress nahi hai — setup machine ruk gayi lagti hai. Retry karke phir shuru karo.", setupStepStalled: "Ruk gaya hai — koi progress nahi", setupRetry: "Setup phir se chalao", setupAsk: "Kya main sab kuch setup karoon? Julie sab karti hai — accounts, API keys, server — aapko kuch nahi karna hai.", setupAllow: "Setup karo", setupDoneMsg: "Setup ho gaya ✓ — chat ab ready hai", setupFeedLine: "Poora setup status Setup screen par hai — chat me sirf ek line.", setupStepDone: "Ho gaya ✓", setupStepRunning: "Chal raha hai…", setupStepPaused: "Aapke ek tap ke liye ruka hai", setupStepFailed: "Fail ho gaya — baaki steps se jaari hai", setupPauseEmail: "Verification link aapke email par bheja gaya hai — use tap na karo. Julie khud link kholkar sign in karegi.", gmailConsentT: "Gmail permission chahiye", gmailConsentLine: "Julie ko ek baar Gmail padhne ki permission chahiye — allow karo, Julie khud verification mail padhkar setup continue karegi.", gmailAllowBtn: "Gmail allow karo", gmailWaitMail: "Verification mail ka wait kar raha hoon — mail aate hi Julie khud link open karegi.", lvMailNoToken: "Julie ke paas abhi aapki Gmail permission nahi hai — isliye woh verification link khud nahi le pa rahi hai. Setup screen par 'Gmail allow karo' ek baar tap karo — uske baad Julie khud link kholegi. (Runner wait kar raha hai.)", gmailReadErr: "Gmail padh nahi paya — dobara try kar raha hoon.", setupPauseSms: "Phone par aaye SMS code ko dalo — baaki sab Julie kar degi.", setupDidIt: "Maine kar diya ✓", setupPauseSignin: "Sign-in chahiye — 'Take control' se Julie ke browser me sign-in karo, phir 'Maine kar diya ✓' dabao.", setupPauseCaptcha: "Image challenge aaya hai — 'Take control' se woh ek step karo, phir continue karo.", autoLogT: "Julie ne khud kya setup kiya — auto log", openYT: "YouTube kholo", setupYouEmail: "Verification link aapke email par bheja gaya hai — use tap na karo. Julie khud link kholkar sign in karegi.", setupYouSms: "Phone par aaye SMS code ko ek baar dalo — baaki sab Julie kar degi.", capSolving: "Captcha aa gaya hai — Julie aapki permission se khud solve kar rahi hai.", capNeedTap: "Agar image challenge hai to ek tap karo, main solve kar dungi.", browseT: "🌐 Browser kaam", browseRunningT: "🌐 Browse chal raha hai…", browseDoneT: "🌐 Browse ho gaya ✓", browseFailT: "🌐 Browse poora nahi hua", browsePausedT: "🌐 Browse ruka hai — aapka ek step chahiye",
   },
 };
@@ -286,6 +286,22 @@ async function apiFetch(path, opts) {
    switches used to re-read the same records and burn state requests. */
 const apiCache = new Map();
 const CACHEABLE_GET = /^(status|me|prefs)(\?|$)/;
+/* v160 (Ajju 2026-12-05: "login cheyadaniki kuda raadha, naa ph lo run
+   cheyinchhu"): a 401 ends the saved session ONLY when the server's
+   state store is healthy. During a server-limit / unreachable state
+   the phone keeps its session, stays in the app with the last known
+   state, and the banner names the real cause — never a kick back to
+   the login screen. */
+async function sessionDead() {
+  try {
+    const st = apiPool.getState();
+    const srv = st.servers.find(x => x.id === activeServerId()) || st.servers[0];
+    if (!srv) return true;
+    const pd = await apiPool.probeDetail(srv);
+    if (!pd.ok) { netState(false, pd.kind); return false; }
+  } catch { return false; }
+  return true;
+}
 async function api(path, { method = "GET", json, form } = {}) {
   const cacheKey = method === "GET" && CACHEABLE_GET.test(path) ? path + "|" + S.lang + "|" + activeServerId() : null;
   if (cacheKey) { const hit = apiCache.get(cacheKey); if (hit && Date.now() - hit.at < 20000) return hit.data; }
@@ -296,6 +312,7 @@ async function api(path, { method = "GET", json, form } = {}) {
   const r = await apiFetch(path + (method === "GET" ? `${sep}lang=${S.lang}` : ""), { method, headers: h, body });
   const d = await r.json().catch(() => ({ ok: false, error: "bad response" }));
   if (r.status === 401 && !/^(login\/verify|auth\/|account\/(password|delete))/.test(path)) {
+    if (!(await sessionDead())) { const err = new Error("net"); err.kind = netKindState; throw err; } // v160: server limit/unreachable — session stays on the phone
     // A backup server has its own state: its 401 means "log in on THIS
     // server", never "your primary session died". Keep the primary
     // session; ask for a backup login instead of logging out.
@@ -312,6 +329,7 @@ async function api(path, { method = "GET", json, form } = {}) {
    was exhausted. kind: "serverLimit" | "server" | "network". */
 let netOkState = true, netKindState = "network";
 function errTitle(e) { const k = (e && e.kind) || "network"; return k === "serverLimit" ? t("serverLimitT") : k === "server" ? t("serverErrT") : t("netBlockedT"); }
+function errText(e) { const k = (e && e.kind) || "network"; return k === "serverLimit" ? t("serverLimit") : k === "server" ? t("serverErr") : t("netErr"); } // v160: one calm line with the reset time during a server limit
 function netState(ok, kind) {
   netOkState = ok; if (kind) netKindState = kind;
   $$(".net-banner").forEach(b => {
@@ -357,7 +375,7 @@ function setSession(d) { if (activeServerId() === "primary") { S.token = d.token
 async function authCall(btn, path, json, onOk) {
   $("#loginErr").textContent = ""; btn.disabled = true;
   try { const d = await api(path, { method: "POST", json }); if (!d.ok) { const msg = (d.error || t("netErr")) + (d.tries_left > 0 && d.tries_left < 5 ? t("triesLeft", d.tries_left) : ""); $("#loginErr").textContent = msg; const fe = $("#fgErr"), re = $("#rsErr"); if (fe && !$("#fgForm").hidden) { fe.textContent = msg; fe.scrollIntoView({ block: "nearest" }); } if (re && !$("#rsForm").hidden) { re.textContent = msg; re.scrollIntoView({ block: "nearest" }); } if (S.vf) speak(msg); return d; } await onOk(d); return d; }
-  catch (e) { $("#loginErr").textContent = e.message === "net" ? errTitle(e) : t("netErr"); }
+  catch (e) { $("#loginErr").textContent = e.message === "net" ? errText(e) : t("netErr"); }
   finally { btn.disabled = false; }
 }
 $("#pwForm").onsubmit = e => {
@@ -416,7 +434,7 @@ $("#numForm").onsubmit = async e => {
     if (!d.ok) { $("#loginErr").textContent = d.error || t("netErr"); return; }
     S.pendingNum = "91" + n; $("#codeSent").textContent = d.sent === false ? t("waitCode") : t("codeSentTo", "91" + n);
     showForm("codeForm", "code");
-  } catch (e) { $("#loginErr").textContent = e.message === "net" ? errTitle(e) : t("netErr"); } finally { $("#numBtn").disabled = false; }
+  } catch (e) { $("#loginErr").textContent = e.message === "net" ? errText(e) : t("netErr"); } finally { $("#numBtn").disabled = false; }
 };
 $("#code").oninput = e => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); if (e.target.value.length === 6) $("#codeForm").requestSubmit(); };
 $("#codeForm").onsubmit = async e => {
@@ -425,12 +443,12 @@ $("#codeForm").onsubmit = async e => {
     const d = await api("login/verify", { method: "POST", json: { number: S.pendingNum, code: $("#code").value } });
     if (!d.ok) { $("#loginErr").textContent = d.error || t("netErr"); $("#code").value = ""; return; }
     S.acct = null; setSession(d); enter();
-  } catch (e) { $("#loginErr").textContent = e.message === "net" ? errTitle(e) : t("netErr"); } finally { $("#codeBtn").disabled = false; }
+  } catch (e) { $("#loginErr").textContent = e.message === "net" ? errText(e) : t("netErr"); } finally { $("#codeBtn").disabled = false; }
 };
 $("#changeNum").onclick = () => setTab("wa");
 function logout(silent) {
   if (!silent && S.token) api("logout", { method: "POST", json: {} }).catch(() => {});
-  S.token = ""; S.number = ""; S.acct = null; S.admin = false; store.del("token"); store.del("number"); store.del("acct"); store.del("admin"); store.del("chat"); $("#msgs").innerHTML = ""; closeDrawer(); showLogin();
+  S.token = ""; S.number = ""; S.acct = null; S.admin = false; store.del("token"); store.del("number"); store.del("acct"); store.del("admin"); store.del("tok"); store.del("chat"); $("#msgs").innerHTML = ""; closeDrawer(); showLogin();
 }
 
 /* ---------- drawer + routing ---------- */
@@ -448,6 +466,7 @@ function route() {
   if ($("#main").hidden) return;
   let name = (location.hash.match(/^#\/(\w+)/) || [])[1]; if (name === "create") name = "chat"; if (!ROUTES.includes(name)) name = "home"; /* v145: #/admin always opens the Admin screen; enterAdmin re-checks /me and either shows the keys card (admin) or a clear locked message — never a silent bounce home */
   const first = !cur; if (name === cur) return; cur = name;
+  document.body.dataset.screen = name; /* v158: chat gets full-screen floating chrome (no background behind options) */
   $$("#screens .screen").forEach(s => s.classList.toggle("active", s.id === "s-" + name));
   { syncBubble(); renderTabCount(); } /* v156: bubble button visible on main screens (not chat/login) */
   $$("#drawer a[data-r], #tabbar a[data-r]").forEach(a => a.dataset.r === name ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
@@ -2037,7 +2056,7 @@ async function send(text, opts) {
     reply = reply.replace(/\[\[TEMPLATES\]\]/g, "").trim();
     if (!d.ok && !reply) { typing(false); bubble("bot", d.error || t("netErr")); }
     else { const p = await runAction(d.action, true); typing(false); bubble("bot", reply + (p.say ? "\n" + p.say : ""), { buttons: p.buttons, ...(d.image ? { img: d.image } : {}), ...(d.visual ? { visual: d.visual } : {}) }); if (S.vf && d.visual) speak((d.visual.title || "Visual lecture") + " lecture ready. Card tap cheyu."); else if (S.vf) speak(reply + (p.say ? " " + p.say : "")); if (d.video_started) { toast(t("started")); if (d.video_num != null && d.video_job) pollChatVideo(d.video_num, d.video_job); } if (d.browse_started) pollSetup(); }
-  } catch (e) { typing(false); if (e.message !== "login") { bubble("sys", t("netErr")); checkSetupPrompt(true); /* R48 item 5: chat failed + setup still needed -> offer setup again, not a dead-end */ } }
+  } catch (e) { typing(false); if (e.message !== "login") { bubble("sys", e.message === "net" ? errText(e) : t("netErr")); checkSetupPrompt(true); /* R48 item 5: chat failed + setup still needed -> offer setup again, not a dead-end */ } }
   busy = false; saveChat();
   if (sendQueue.length) drainQueue(); // v50 (M3): batched follow-up turn
 }
@@ -2862,14 +2881,30 @@ async function watchJob(job) {
     const url = URL.createObjectURL(await r.blob()); const a = document.createElement("a"); a.href = url; a.download = `julie-edit-${job}.mp4`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch { toast(t("netErr"), true); }
 }
+/* v158 My activity: lecture rooms sit beside videos; Download makes a
+   captioned MP4 on demand (server render), progress shown honestly. */
+let actLectures = [], actPollT = null;
+const lecAutoDl = new Set();
+async function makeLectureVideo(L) {
+  if (!L || !L.visual) return;
+  lecAutoDl.add(L.id);
+  try {
+    const r = await api("lecture/render", { method: "POST", json: { lec: L.id, lecture: L.visual } });
+    if (r && r.ok) { loadVideos(); return; }
+    lecAutoDl.delete(L.id);
+    announce((r && r.error) || t("lecFail"));
+  } catch { lecAutoDl.delete(L.id); announce(t("lecFail")); }
+}
 async function loadVideos() {
   const el = $("#histList"); if (!el) return;
   try {
     const d = await api("videos");
     if (!d.ok) return;
-    const list = d.videos || [];
-    $("#histEmpty").hidden = list.length > 0;
-    el.innerHTML = list.map(v => {
+    const list = (d.videos || []).filter(v => v.kind !== "lecture"); /* v158: lecture renders live under their lecture card, not as video N */
+    const lecs = d.lectures || [];
+    actLectures = lecs;
+    $("#histEmpty").hidden = (list.length + lecs.length) > 0;
+    const vidHtml = list.map(v => {
       const st = v.state === "done" ? t("histDone") : v.state === "failed" ? t("histFail") : t("histEditing");
       const posted = [v.yt ? "YouTube ✓" : "", v.ig ? "Instagram ✓" : ""].filter(Boolean).join(" · ");
       const date = v.at ? new Date(v.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "";
@@ -2879,8 +2914,31 @@ async function loadVideos() {
         <div class="row">${v.has_result ? `<button class="btn secondary" data-watch="${v.job}">${t("histWatch")}</button>` : ""}<button class="btn" data-up="${v.n}">${t("histUpload")}</button></div>
         ${v.yt ? `<div class="muted small"><a href="${v.yt.url}" target="_blank" rel="noopener">${v.yt.url}</a></div>` : ""}${v.ig ? `<div class="muted small"><a href="${v.ig.url}" target="_blank" rel="noopener">${v.ig.url}</a></div>` : ""}</div>`;
     }).join("");
+    const lecHtml = lecs.map((L, i) => {
+      const r = L.render || null;
+      const making = r && (r.state === "editing" || r.state === "running" || r.state === "queued");
+      const meta = [esc(L.model || ""), t("lecSteps", L.steps || 0)].filter(x => x).join(" · ");
+      let dl;
+      if (r && r.has_result) dl = `<button class="btn secondary" data-lec-dl="${esc(r.job)}">${t("lecDownload")}</button>`;
+      else if (making) dl = `<button class="btn secondary" data-lec-make="${i}" disabled>${t("lecMaking")}${r.pct ? " " + r.pct + "%" : ""}</button>`;
+      else if (r && r.state === "failed") dl = `<button class="btn secondary" data-lec-make="${i}">${t("lecFail")}</button>`;
+      else dl = `<button class="btn secondary" data-lec-make="${i}">${t("lecDownload")}</button>`;
+      return `<div class="card hist-item"><div class="hist-num">lecture</div><b>${esc(L.title || "")}</b>
+        <div class="muted small">${meta}</div>
+        <div class="row"><button class="btn" data-lec-open="${i}">${t("lecOpen")}</button>${dl}</div></div>`;
+    }).join("");
+    el.innerHTML = (list.length ? `<h3 class="surf-h">${t("actSecVideos")}</h3>` + vidHtml : "") + (lecs.length ? `<h3 class="surf-h">${t("actSecLectures")}</h3>` + lecHtml : "");
     el.querySelectorAll("[data-watch]").forEach(b => b.onclick = () => watchJob(b.dataset.watch));
     el.querySelectorAll("[data-up]").forEach(b => b.onclick = () => { go("chat"); setTimeout(() => send(`upload video ${b.dataset.up} to YouTube and Instagram`), 300); });
+    el.querySelectorAll("[data-lec-open]").forEach(b => b.onclick = () => { const L = actLectures[+b.dataset.lecOpen]; if (L && L.visual) openLectureRoom(L.visual, null); });
+    el.querySelectorAll("[data-lec-dl]").forEach(b => b.onclick = () => watchJob(b.dataset.lecDl));
+    el.querySelectorAll("[data-lec-make]").forEach(b => b.onclick = () => makeLectureVideo(actLectures[+b.dataset.lecMake]));
+    /* v158: while a lecture video is being made, refresh honestly every 8s;
+       when one the user just asked for lands, download it once. */
+    clearTimeout(actPollT);
+    const stillMaking = lecs.some(L => L.render && ["editing", "running", "queued"].includes(L.render.state));
+    lecs.forEach(L => { if (L.render && L.render.has_result && lecAutoDl.delete(L.id)) watchJob(L.render.job); });
+    if (stillMaking && cur === "history") actPollT = setTimeout(loadVideos, 8000);
   } catch {}
 }
 
@@ -2888,7 +2946,7 @@ function xhrUpload(path, form, onProg) {
   return new Promise((res, rej) => {
     const x = new XMLHttpRequest(); x.open("POST", API + "/" + path); x.setRequestHeader("authorization", "Bearer " + S.token);
     x.upload.onprogress = e => e.lengthComputable && onProg(Math.round(e.loaded / e.total * 100));
-    x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} if (x.status === 401) { logout(true); return rej(new Error("login")); } res({ status: x.status, ...d }); };
+    x.onload = async () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} if (x.status === 401) { if (await sessionDead()) { logout(true); return rej(new Error("login")); } const err = new Error("net"); err.kind = netKindState; return rej(err); } res({ status: x.status, ...d }); };
     x.onerror = () => { netState(false); rej(new Error("net")); }; x.send(form);
   });
 }
@@ -2966,7 +3024,7 @@ async function loadStatus() {
   try {
     const d = await api("status"); if (!d.ok) { tokUnavailable(); return; }
     statusFails = 0;
-    if (d.tok) { S.tok = d.tok; showQuota(); }
+    if (d.tok) { S.tok = d.tok; store.set("tok", d.tok); showQuota(); }
   api("prefs").then(pr => { if (pr && pr.ok && pr.prefs && typeof pr.prefs.lvMini === "boolean" && pr.prefs.lvMini !== S.lvMini) { S.lvMini = pr.prefs.lvMini; store.set("lvMini", S.lvMini); applyLvMini(); } }).catch(() => {});
     const ago = ts => { const m = Math.max(0, Math.round((Date.now() - new Date(ts)) / 60000)); return m < 60 ? `${m} min` : `${Math.round(m / 60)} h`; };
     // v39 (D2+D8): the Home card claims "Edit ready" ONLY from this user's
@@ -3503,7 +3561,7 @@ async function loadMemory() {
   });
 }
 
-async function loadPlan() { try { const d = await api("plan"); if (d.ok) { S.plan = d.plan; S.tok = d.tok || null; const wkEl = $("#tokWeekly"); if (wkEl) wkEl.textContent = d.tok ? fmtTok(d.tok.weekLeft || 0) : "–"; const pmEl = $("#tokPerm"); if (pmEl) pmEl.textContent = d.tok ? fmtTok(d.tok.permanent ?? d.tok.pool ?? 0) : "–"; const wb = $("#tokWeeklyBar"); if (wb) { const wt = d.tok ? (d.tok.week || d.tok.weekly?.total || 500000) : 0; wb.style.width = (wt > 0 ? Math.max(2, Math.min(100, Math.round(((d.tok.weekLeft || 0) / wt) * 100))) : 0) + "%"; } const pb = $("#tokPermBar"); if (pb) { const pm = d.tok ? (d.tok.permanent ?? d.tok.pool ?? 0) : 0; const dn = pm + (d.tok ? (d.tok.weekLeft || 0) : 0); pb.style.width = (dn > 0 ? Math.max(pm > 0 ? 2 : 0, Math.min(100, Math.round((pm / dn) * 100))) : 0) + "%"; } const wsEl = $("#tokWeeklySub"); if (wsEl) wsEl.textContent = d.tok ? t("tokSub", d.tok.weekLeft || 0, d.tok.permanent ?? d.tok.pool ?? 0, d.tok.videosWeek || 0, d.tok.weekEnds || "") : ""; $("#planNow").textContent = t("planNow", d.plan, d.tok ? (d.tok.weekLeft || 0) + (d.tok.pool || 0) + (d.tok.planLeft || 0) : 0); showQuota(); renderPlans(d); renderPay(d); loadReferral(); if (cur === "profile") renderProfile(); } } catch {} }
+async function loadPlan() { try { const d = await api("plan"); if (d.ok) { S.plan = d.plan; S.tok = d.tok || null; if (d.tok) store.set("tok", d.tok); const wkEl = $("#tokWeekly"); if (wkEl) wkEl.textContent = d.tok ? fmtTok(d.tok.weekLeft || 0) : "–"; const pmEl = $("#tokPerm"); if (pmEl) pmEl.textContent = d.tok ? fmtTok(d.tok.permanent ?? d.tok.pool ?? 0) : "–"; const wb = $("#tokWeeklyBar"); if (wb) { const wt = d.tok ? (d.tok.week || d.tok.weekly?.total || 500000) : 0; wb.style.width = (wt > 0 ? Math.max(2, Math.min(100, Math.round(((d.tok.weekLeft || 0) / wt) * 100))) : 0) + "%"; } const pb = $("#tokPermBar"); if (pb) { const pm = d.tok ? (d.tok.permanent ?? d.tok.pool ?? 0) : 0; const dn = pm + (d.tok ? (d.tok.weekLeft || 0) : 0); pb.style.width = (dn > 0 ? Math.max(pm > 0 ? 2 : 0, Math.min(100, Math.round((pm / dn) * 100))) : 0) + "%"; } const wsEl = $("#tokWeeklySub"); if (wsEl) wsEl.textContent = d.tok ? t("tokSub", d.tok.weekLeft || 0, d.tok.permanent ?? d.tok.pool ?? 0, d.tok.videosWeek || 0, d.tok.weekEnds || "") : ""; $("#planNow").textContent = t("planNow", d.plan, d.tok ? (d.tok.weekLeft || 0) + (d.tok.pool || 0) + (d.tok.planLeft || 0) : 0); showQuota(); renderPlans(d); renderPay(d); loadReferral(); if (cur === "profile") renderProfile(); } } catch {} }
 async function loadReferral() { try { const d = await api("referral/me"); if (d.ok) { $("#refCode").textContent = d.code; $("#refStatus").textContent = t("inviteStatus", d.invites, d.earned); } } catch {} }
 /* v37: voice assistant is INCLUDED in every plan (Ajju) — the separate
    Rs.49/mo add-on line is gone. Each plan card shows the included line from
@@ -3775,7 +3833,7 @@ $("#suVoiceBtn").onclick = () => blindSignup();
 
 /* ---------- boot ---------- */
 function enter() {
-  $("#login").hidden = true; $("#main").hidden = false; $("#me").textContent = t("loggedIn", whoAmI()); $("#drawerMe").textContent = whoAmI(); renderAcct(); applyAdmin(); refreshMe();
+  $("#login").hidden = true; $("#main").hidden = false; $("#me").textContent = t("loggedIn", whoAmI()); $("#drawerMe").textContent = whoAmI(); renderAcct(); applyAdmin(); if (S.tok) showQuota(); refreshMe();
   loadHistory(); loadConnect(); loadModel(); warmVoices(); schedule(); cur = "";
   route(); setTimeout(() => $("#screen-title").focus({ preventScroll: true }), 50);
   if (S.wake && SR) vaStart();
