@@ -121,5 +121,13 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
   ck("poller backoff + hard stop", JS.includes("hard stop after 5 server-side") && JS.includes("statusFails >= 5"));
   ck("GET read cache", JS.includes("CACHEABLE_GET") && JS.includes("apiCache.clear()"));
 }
+/* v157 guards (Ajju picked v2 Design 2 + ring idea): dashboard Home,
+   two-segment token ring, weekly depletes before permanent */
+{
+  ck("dashboard token ring", HTML.includes('id="tokRingWeek"') && HTML.includes('id="tokRingPerm"') && HTML.includes('id="tokWeekCount"') && HTML.includes('id="tokPermCount"'));
+  ck("ring weekly-first order", JS.includes("weekly (clear colour) depletes first") && JS.includes("rp.style.strokeDashoffset = `${-wArc}`"));
+  ck("ring blur permanent colour", CSS.includes(".ring-perm{stroke:#b9d2ff;opacity:.65"));
+  ck("dashboard quick actions + services", HTML.includes("dash-grid") && HTML.includes("Connects apps") && HTML.includes("Messages apps"));
+}
 console.log(`controlguardtest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

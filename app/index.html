@@ -170,12 +170,31 @@
       <!-- HOME -->
       <section id="s-home" class="screen" data-title="sHome">
         <div class="scroll pad">
-          <button class="hey" id="heyBtn">
-            <span class="hey-orb" aria-hidden="true"><img src="mascot.webp" alt=""></span>
-            <span class="hey-txt"><b>Julie</b><span class="muted small" data-t="heySub"></span></span>
-          </button>
-          <a class="card quota" id="homeQuota" href="#/plan"><span class="q-num" id="homeQuotaNum">–</span><span class="q-txt"><b data-t="editsLeftT"></b><span class="muted small" id="homeQuotaSub"></span><span class="tok-bar" aria-hidden="true"><i id="tokBarFill"></i></span></span><span class="q-go" aria-hidden="true">›</span></a>
-          <ul class="grid" data-tl="quickActions">
+          <!-- v157 dashboard (Ajju picked v2 Design 2): token ring card first. -->
+          <div class="card dash-tok" id="homeQuota">
+            <div class="ring-wrap" role="img" aria-label="Tokens">
+              <svg class="tok-ring" viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="ring-track" cx="60" cy="60" r="52"></circle>
+                <circle class="ring-perm" id="tokRingPerm" cx="60" cy="60" r="52"></circle>
+                <circle class="ring-week" id="tokRingWeek" cx="60" cy="60" r="52"></circle>
+              </svg>
+              <div class="ring-center"><b id="homeQuotaNum">–</b><span class="muted small" data-t="tokensL"></span></div>
+            </div>
+            <div class="dash-tok-side">
+              <span class="muted small" data-t="wkTokT"></span>
+              <b id="tokWeekCount">–</b>
+              <span class="muted small" data-t="permTokT"></span>
+              <b id="tokPermCount">–</b>
+              <a class="dash-plan" href="#/plan" data-t="gPlan"></a>
+            </div>
+          </div>
+          <p class="muted small dash-sub" id="homeQuotaSub"></p>
+          <div class="card job" id="homeJob" aria-live="polite">
+            <div class="job-row"><span class="pulse idle" id="homeJobDot" aria-hidden="true"></span><div><b id="homeJobTitle" data-t="noJob"></b><div class="muted small" id="homeJobSub" data-t="noJobSub"></div></div></div>
+            <div class="live-bar" id="liveBar" hidden><i id="liveBarFill"></i></div>
+          </div>
+          <h3 class="surf-h" data-t="quickActionsT"></h3>
+          <ul class="grid dash-grid" data-tl="quickActions">
             <li><a href="#/chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg><span data-t="gChat"></span></a></li>
             <li><a href="#/history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4"/></svg><span data-t="gHistory"></span></a></li>
             <li><a href="#/voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h2M6 8v8M10 5v14M14 8v8M18 10v4M22 12h0"/></svg><span data-t="gVoice"></span></a></li>
@@ -186,9 +205,9 @@
             <!-- v37: Setup goes LAST in the quick-action grid. -->
             <li><a href="#/setup"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><span data-t="gSetup"></span></a></li>
           </ul>
-          <div class="card job" id="homeJob" aria-live="polite">
-            <div class="job-row"><span class="pulse idle" id="homeJobDot" aria-hidden="true"></span><div><b id="homeJobTitle" data-t="noJob"></b><div class="muted small" id="homeJobSub" data-t="noJobSub"></div></div></div>
-            <div class="live-bar" id="liveBar" hidden><i id="liveBarFill"></i></div>
+          <div class="card dash-services">
+            <a class="dash-row" href="#/connect"><span>Connects apps</span><span class="q-go" aria-hidden="true">›</span></a>
+            <a class="dash-row" href="#/connect"><span>Messages apps</span><span class="q-go" aria-hidden="true">›</span></a>
           </div>
         </div>
       </section>
