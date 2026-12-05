@@ -1576,6 +1576,11 @@ body[data-screen="chat"] #s-chat:has(.msg) .msgs{padding-top:calc(52px + var(--s
 .lecture-svg .sk-step text{font-family:"Segoe Print","Comic Sans MS",ui-rounded,system-ui,sans-serif}
 .sk-box{stroke-linecap:round}
 .lecture-room .b-svg .sk-box,.lecture-preview .lecture-svg .sk-box{fill:#FFFFFF}
+/* v176: per-style looks — coloured drawing strokes/fills read
+   their style palette from the step group variables; stage
+   grounds carry inline styles. B/C keep pure black marker. */
+.lecture-room .b-svg .sk-col,.lecture-preview .lecture-svg .sk-col{stroke:var(--sk-ink,#000000)}
+.lecture-room .b-svg .sk-colf,.lecture-preview .lecture-svg .sk-colf{fill:var(--sk-accent,#000000)}
 .lecture-svg .m-focusring{display:none}
 .lecture-room .b-svg .sk-badge,.lecture-preview .lecture-svg .sk-badge{fill:#FFFFFF;stroke:#000000}
 .lecture-room .b-svg .sk-badgenum,.lecture-preview .lecture-svg .sk-badgenum{fill:#000000}
