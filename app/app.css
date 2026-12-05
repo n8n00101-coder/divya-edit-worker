@@ -1311,7 +1311,7 @@ body.lecture-open{overflow:hidden}
 .lecture-room .b-svg{width:100%;height:100%;max-width:none;border-radius:0;background:#FFFFFF}
 .lecture-room .b-partlabels,.lecture-room .b-details{display:none}
 .lecture-room .b-controls{position:absolute;left:12px;right:12px;bottom:14px;z-index:6;margin:0;justify-content:flex-start}
-.lecture-room .b-vstatus{background:rgba(255,255,255,.84);padding:7px 9px;border-radius:999px;color:#334155}
+.lecture-room .b-vstatus{background:rgba(255,255,255,.84);padding:7px 9px;border-radius:999px;color:#000000}
 .lecture-room .b-now{position:absolute;left:14px;right:14px;bottom:60px;z-index:5;background:transparent;color:#111111;box-shadow:none;border-radius:0;padding:0;margin:0;text-align:center;font-size:15px;min-height:0}
 .lecture-room .b-flow,.lecture-room .b-compare,.lecture-room .b-parts,.lecture-room .b-timeline{flex:1 1 auto;min-height:0;overflow:auto;align-content:center}
 .lecture-room .b-cell,.lecture-room .b-part,.lecture-room .b-detail,.lecture-room .b-hero,.lecture-room .b-trait{background:transparent;border:0;box-shadow:none;border-radius:0}
@@ -1324,18 +1324,18 @@ body.lecture-open{overflow:hidden}
    black pencil/marker only on plain white — board drawings,
    labels, arrows and highlights black/graphite only, no colour
    fills; highlight = black ring/pointer; controls monochrome). */
-.lecture-room .b-scene{color:#111111}
-.lecture-room .b-svg path,.lecture-room .b-svg circle,.lecture-room .b-svg rect,.lecture-room .b-svg ellipse,.lecture-room .b-svg line,.lecture-room .b-svg polygon,.lecture-room .b-svg polyline,.lecture-preview .lecture-svg path,.lecture-preview .lecture-svg circle,.lecture-preview .lecture-svg rect,.lecture-preview .lecture-svg ellipse,.lecture-preview .lecture-svg line,.lecture-preview .lecture-svg polygon,.lecture-preview .lecture-svg polyline{fill:none;stroke:#111111;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;filter:none}
+.lecture-room .b-scene{color:#000000}
+.lecture-room .b-svg path,.lecture-room .b-svg circle,.lecture-room .b-svg rect,.lecture-room .b-svg ellipse,.lecture-room .b-svg line,.lecture-room .b-svg polygon,.lecture-room .b-svg polyline,.lecture-preview .lecture-svg path,.lecture-preview .lecture-svg circle,.lecture-preview .lecture-svg rect,.lecture-preview .lecture-svg ellipse,.lecture-preview .lecture-svg line,.lecture-preview .lecture-svg polygon,.lecture-preview .lecture-svg polyline{fill:none;stroke:#000000;stroke-linecap:round;stroke-linejoin:round;filter:none}
 .lecture-room .b-svg [stroke="none"],.lecture-preview .lecture-svg [stroke="none"]{stroke:none}
 .lecture-room .b-svg rect[width="320"],.lecture-preview .lecture-svg rect[width="320"]{stroke:none}
 .lecture-room .b-svg ellipse[fill="#17324f"],.lecture-preview .lecture-svg ellipse[fill="#17324f"]{display:none}
-.lecture-room .b-svg text,.lecture-preview .lecture-svg text{fill:#111111;stroke:none;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive;letter-spacing:.2px}
-.lecture-room .m-ring{fill:none;stroke:#111111;stroke-width:3.5;stroke-dasharray:7 5}
-.lecture-room .m-ring2{fill:none;stroke:#111111;stroke-width:9;opacity:.16}
-.lecture-room .m-pointer{fill:#111111;stroke:#111111;filter:none}
-.lecture-room .b-svg path.m-pointer{fill:#111111}
+.lecture-room .b-svg text,.lecture-preview .lecture-svg text{fill:#000000;stroke:none;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive;letter-spacing:.2px}
+.lecture-room .m-ring{fill:none;stroke:#000000;stroke-width:2.6;stroke-dasharray:7 5}
+.lecture-room .m-ring2{display:none}
+.lecture-room .m-pointer{fill:#000000;stroke:#000000;filter:none}
+.lecture-room .b-svg path.m-pointer{fill:#000000}
 .lecture-room .b-voicebtn,.lecture-room .b-doubtbtn{background:#FFFFFF;color:#111111;border:1.5px solid #111111;box-shadow:none}
-.lecture-room .b-vstatus{color:#333333}
+.lecture-room .b-vstatus{color:#000000}
 .lecture-room .board{padding-bottom:118px}
 .lecture-room .b-now{bottom:112px}
 .lecture-room .b-ask{position:absolute;left:12px;right:12px;bottom:58px;z-index:6;display:flex;gap:8px;align-items:center}
@@ -1566,16 +1566,17 @@ body[data-screen="chat"] #s-chat:has(.msg) .msgs{padding-top:calc(52px + var(--s
 .sk-step{opacity:0;transition:opacity .3s ease}
 .sk-step.shown{opacity:1}
 .board .sk-step[data-step]:not(.shown){opacity:0;filter:none}
-.sk-step.focus .sk-box{stroke:#B45309}
+.sk-step.focus .sk-box{stroke:#000000}
 .sk-step.focus .sk-draw{stroke-dasharray:100;animation:skdraw .55s ease}
 @keyframes skdraw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
 .lecture-svg{height:auto;aspect-ratio:360/660}
 .sk-title{font-family:"Segoe Print","Comic Sans MS",ui-rounded,system-ui,sans-serif}
 .lecture-svg .sk-step text{font-family:"Segoe Print","Comic Sans MS",ui-rounded,system-ui,sans-serif}
 .sk-box{stroke-linecap:round}
+.lecture-room .b-svg .sk-box,.lecture-preview .lecture-svg .sk-box{fill:#FFFFFF}
 .lecture-svg .m-focusring{display:none}
-.lecture-room .b-svg .sk-badge,.lecture-preview .lecture-svg .sk-badge{fill:#FFFFFF;stroke:#111111}
-.lecture-room .b-svg .sk-badgenum,.lecture-preview .lecture-svg .sk-badgenum{fill:#111111}
+.lecture-room .b-svg .sk-badge,.lecture-preview .lecture-svg .sk-badge{fill:#FFFFFF;stroke:#000000}
+.lecture-room .b-svg .sk-badgenum,.lecture-preview .lecture-svg .sk-badgenum{fill:#000000}
 /* v162: the legacy drawIn animation animates fill-opacity on
    step groups, which hid labels/badges — sketchnote steps must
    never inherit it; labels are visible the moment a step shows. */
