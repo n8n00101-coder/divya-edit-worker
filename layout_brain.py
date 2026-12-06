@@ -21,8 +21,8 @@ box; alignment gates fail any zone drifting beyond tolerance.
 REF_ZONES = {
     "title": (0.04, 0.060, 0.96, 0.165),
     "card": (0.049, 0.235, 0.949, 0.773),
-    "captions": (0.04, 0.800, 0.96, 0.855),
-    "footer": (0.20, 0.890, 0.80, 0.920),
+    "captions": (0.04, 0.829, 0.96, 0.884),
+    "footer": (0.20, 0.901, 0.80, 0.931),
 }
 ALIGN_TOL = 0.02  # +-2% of frame dimension
 
@@ -47,9 +47,9 @@ EFFECT_RULES = {
 # Caption candidate zones, ranked: default under the card,
 # then tighter under the card, then above the footer band.
 CAPTION_CANDIDATES = [
-    (0.04, 0.800, 0.96, 0.855),
-    (0.04, 0.760, 0.96, 0.810),
-    (0.04, 0.845, 0.96, 0.890),
+    (0.04, 0.829, 0.96, 0.884),
+    (0.04, 0.789, 0.96, 0.844),
+    (0.04, 0.749, 0.96, 0.804),
 ]
 
 

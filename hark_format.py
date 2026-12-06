@@ -18,8 +18,8 @@ footage-assembly plan can never pass as a Hark-format film.
 ZONES = {
     "title": {"y": [60, 300], "lines": 2, "persistent": True},
     "card": {"x": [70, 1010], "y": [340, 1250]},
-    "captions": {"y": [1420, 1510], "karaoke_highlight": True},
-    "footer": {"y": [1580, 1630], "text": "WHO TAUGHT US"},
+    "captions": {"y": [1592, 1708], "karaoke_highlight": True},
+    "footer": {"y": [1730, 1788], "text": "WHO TAUGHT US"},
 }
 GRAPHIC_KINDS = ["question", "ring", "counter", "year",
                  "network", "list", "compare", "quote", "trend",

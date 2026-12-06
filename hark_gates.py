@@ -100,7 +100,14 @@ def _numbers(text):
 def check_number_match(scenes):
     checks = []
     for i, scene in enumerate(scenes or []):
-        overlay = scene.get("overlay") or scene.get("on_screen") or ""
+        parts = [str(scene.get("overlay") or ""),
+                 str(scene.get("on_screen") or "")]
+        _d = scene.get("data") or {}
+        if isinstance(_d, dict):
+            for _k in ("display", "value", "pct", "year"):
+                if _d.get(_k) is not None and _d.get(_k) != "":
+                    parts.append(str(_d.get(_k)))
+        overlay = " ".join(parts)
         shown = _numbers(overlay)
         if not shown:
             continue
