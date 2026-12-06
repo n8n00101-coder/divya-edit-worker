@@ -13,6 +13,7 @@ import json, math, os, random, re, subprocess, sys
 
 W, H, FPS = 1080, 1920, 24
 YEL = (255, 196, 0); RED = (255, 59, 48); WHI = (255, 255, 255)
+GRN = (52, 199, 89)
 BLK = (10, 10, 10); GRY = (150, 150, 150)
 
 
@@ -222,9 +223,11 @@ def _draw_beat(d, beat, p, t, card=None):
     anchor = float(beat.get("anchor", beat.get("start", 0)))
     start = float(beat.get("start", 0))
     # animation progress: begins at the anchor word, completes
-    # in ~0.9 s, then holds (voice-synced, D11)
-    ap = _ease(min(1.0, max(0.0, (t - anchor) / 0.9))) \
-        if t >= anchor else _ease(min(1.0, (t - start) / 0.3)) * 0.15
+    # in ~0.45 s, then holds (voice-synced, D11). Numbers are
+    # never drawn before their anchor word (Tab: no stray
+    # "0%"/partial number before the voice says it).
+    ap = _ease(min(1.0, max(0.0, (t - anchor) / 0.45))) \
+        if t >= anchor else 0.0
     bob = int(6 * math.sin(t * 2.2))
     label = str(data.get("label", ""))
     # Entrance pop: graphics scale in with overshoot over the
@@ -247,24 +250,39 @@ def _draw_beat(d, beat, p, t, card=None):
                  mid_y + 160], radius=5, fill=YEL)
     elif kind == "ring":
         pct = float(data.get("pct", 0))
-        col = RED if data.get("color") == "red" else YEL
+        col = RED if data.get("color") == "red" else (
+            GRN if data.get("color") == "green" else YEL)
         r = int(min(cw, ch) * 0.21)
         _ring(d, cx, mid_y, r, pct / 100.0 * ap, col)
-        _text_c(d, cx, mid_y - 62, f"{int(pct * ap)}%",
-                _font(128), col, glow=(100, 60, 0))
+        if ap > 0:
+            # The number lands exact on its spoken word: the
+            # arc animates, the digits never pass through a
+            # wrong intermediate value (25% for spoken 26%).
+            _text_c(d, cx, mid_y - 62,
+                    f"{int(pct) if pct == int(pct) else pct}%",
+                    _font(128), col, glow=(100, 60, 0))
         _icon(d, data.get("icon", "sad"), cx, cy0 + int(ch * 0.14),
               40, WHI)
     elif kind == "counter":
         val = float(data.get("value", 0))
         n = int(val * ap)
+        col = RED if data.get("color") == "red" else (
+            GRN if data.get("color") == "green" else YEL)
         _pulse_rings(d, cx, cy0 + int(ch * 0.15), t, anchor)
         _icon(d, data.get("icon", "people"), cx,
               cy0 + int(ch * 0.15) + bob + slide,
-              int(64 * (0.7 + 0.3 * pop)), YEL)
-        _text_c(d, cx, mid_y - 80 + slide,
-                f"{n:,}{data.get('suffix', '')}",
-                _font(int(170 * (0.85 + 0.15 * pop))), YEL,
-                glow=(120, 80, 0))
+              int(64 * (0.7 + 0.3 * pop)), col)
+        if ap > 0:
+            # Digits land exact on the spoken word (no count
+            # through wrong intermediates, no bare 0 flash);
+            # motion comes from the pop scale + pulse rings.
+            n = int(val) if val == int(val) else val
+            _txt = f"{n:,}{data.get('suffix', '')}"
+            _text_c(d, cx, mid_y - 80 + slide, _txt,
+                    _fit_font(d, _txt,
+                              int(170 * (0.85 + 0.15 * pop)),
+                              max_w=cw - 120), col,
+                    glow=(120, 80, 0))
     elif kind == "year":
         _icon(d, data.get("icon", "doc"), cx,
               cy0 + int(ch * 0.15), 54, WHI)
@@ -301,13 +319,17 @@ def _draw_beat(d, beat, p, t, card=None):
             d.ellipse([cx0 + 70, y, cx0 + 160, y + 90], fill=col)
             _icon(d, row[0] if row else "person", cx0 + 115,
                   y + 45, 26, BLK)
-            d.text((cx0 + 190, y + 2),
-                   str(row[1] if len(row) > 1 else ""),
-                   font=_font(66),
+            _r1 = str(row[1] if len(row) > 1 else "")
+            d.text((cx0 + 190, y + 2), _r1,
+                   font=_fit_font(d, _r1, 66,
+                                  max_w=cw - 260),
                    fill=WHI if on else (110, 110, 110))
             if len(row) > 2 and row[2]:
-                d.text((cx0 + 190, y + 76), str(row[2]),
-                       font=_font(40), fill=col)
+                _r2 = str(row[2])
+                d.text((cx0 + 190, y + 76), _r2,
+                       font=_fit_font(d, _r2, 40,
+                                      max_w=cw - 260),
+                       fill=col)
     elif kind == "compare":
         _draw_wrapped_c(d, cx - int(cw * 0.25), mid_y - 60,
                         str(data.get("a", "")), 76, GRY,
@@ -330,18 +352,18 @@ def _draw_beat(d, beat, p, t, card=None):
     elif kind == "trend":
         pct = float(data.get("pct", 0))
         _up = str(data.get("dir") or "down") == "up"
-        if pct:
+        if pct and ap > 0:
             _text_c(d, cx, mid_y - 90,
-                    f"{'+' if _up else '-'}{int(pct * ap)}%",
-                    _font(170), YEL if _up else RED,
-                    glow=(90, 70, 0) if _up else (90, 0, 0))
+                    f"{'+' if _up else '-'}{int(pct)}%",
+                    _font(170), GRN if _up else RED,
+                    glow=(30, 90, 30) if _up else (90, 0, 0))
         pts = []
         for i in range(41):
             x = cx - 320 + i * 16
             y = mid_y + 120 + 26 * math.sin(i / 3.0) \
                 + (-i * 1.1 if _up else i * 1.1)
             pts.append((x, y))
-        d.line(pts, fill=YEL if _up else RED, width=5)
+        d.line(pts, fill=GRN if _up else RED, width=5)
     elif kind == "icon_scene":
         # Big icon scene: the icon owns the card's upper half,
         # keyword sits under it (distinct from statement's
@@ -365,7 +387,9 @@ def _draw_beat(d, beat, p, t, card=None):
         _y = mid_y - 120 + slide
         for _wi, _w in enumerate(_words_kw[:_shown]):
             _text_c(d, cx, _y + _wi * 118, _w,
-                    _font(int(104 * (0.85 + 0.15 * pop))),
+                    _fit_font(d, _w,
+                              int(104 * (0.85 + 0.15 * pop)),
+                              max_w=cw - 120),
                     YEL if _wi % 2 else WHI,
                     glow=(90, 70, 0) if _wi % 2 else (60, 60, 60))
         _uw = int((cw - 300) * min(1.0, max(0.0, p)))
@@ -436,7 +460,7 @@ def _caption_lines(words):
                 w.get("sent") != words[cur[0]].get("sent"):
             lines.append(cur); cur = []
         cur.append(i)
-        if len(cur) >= 5 or str(w.get("w", "")).endswith(
+        if len(cur) >= 6 or str(w.get("w", "")).endswith(
                 (".", "?", "!", ",")):
             lines.append(cur); cur = []
     if cur:
@@ -498,9 +522,12 @@ def _draw_caption(d, words, lines, t, zone):
         x += widths[k]
 
 
-def _extract_bg(clips, dur, tmp):
-    """Extract dimmed moving-bg frames at FPS from clips (looped
-    to duration). Returns list of frame paths."""
+def _extract_bg(clips, dur, tmp, style=None):
+    """Extract moving-bg frames at FPS from clips (looped to
+    duration). Documentary keeps clear brightness with a crisp
+    grade and no blur; other styles dim lightly for card
+    contrast. (The old -0.28 + blur double-darkened footage
+    already dimmed by the montage.)"""
     frames = []
     need = int(dur * FPS)
     idx = 0
@@ -510,12 +537,14 @@ def _extract_bg(clips, dur, tmp):
     while len(frames) < need:
         clip = src[idx % len(src)]; idx += 1
         pat = os.path.join(tmp, f"bg{idx}_%05d.jpg")
+        eq = ("brightness=-0.06:contrast=1.06:saturation=1.05"
+              if style == "documentary"
+              else "brightness=-0.18:saturation=0.85")
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-i", clip,
              "-vf", f"fps={FPS},scale=1080:1920:"
                     "force_original_aspect_ratio=increase,"
-                    "crop=1080:1920,eq=brightness=-0.28:"
-                    "saturation=0.75,gblur=sigma=1.2",
+                    f"crop=1080:1920,eq={eq}",
              "-q:v", "4", pat], check=True, timeout=300)
         got = sorted(f for f in os.listdir(tmp)
                      if f.startswith(f"bg{idx}_"))
@@ -828,6 +857,52 @@ def _synth_audio(voice_wav, beats, dur, tmp, mood="neutral"):
     return out, {"integrated_lufs": lufs, "true_peak_dbtp": tp}
 
 
+def _code_bg(t):
+    """Footage-free animated background: deep gradient, drifting
+    glow blobs reaching the side strips, rising particles.
+    Motion is large-area so no frame reads static."""
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (W, H), (10, 12, 24))
+    d = ImageDraw.Draw(im, "RGBA")
+    for i in range(24):
+        y = int(H * i / 24)
+        d.rectangle([0, y, W, y + H // 24 + 1],
+                    fill=(10 + i, 12 + i, 24 + 2 * i, 255))
+    for k, (ph, r, col) in enumerate((
+            (0.0, 420, (70, 90, 180, 46)),
+            (2.1, 330, (255, 170, 60, 34)),
+            (4.2, 260, (80, 200, 160, 28)))):
+        gx = W / 2 + (W * 0.42) * math.sin(t * 0.35 + ph)
+        gy = H * 0.42 + (H * 0.16) * math.cos(t * 0.27 + ph)
+        d.ellipse([gx - r, gy - r, gx + r, gy + r], fill=col)
+    rng = random.Random(23)
+    for _ in range(46):
+        sx = rng.uniform(0, W)
+        sy = (rng.uniform(0, H) + t * rng.uniform(22, 46)) % H
+        sr = rng.uniform(1.5, 3.5)
+        d.ellipse([sx - sr, sy - sr, sx + sr, sy + sr],
+                  fill=(255, 220, 150, 120))
+    return im
+
+
+def _grade(im, style, t):
+    """Documentary: clear brightness, filmic warm grade, light
+    vignette only. Other styles: clean, untouched."""
+    if style != "documentary":
+        return im
+    from PIL import Image, ImageDraw, ImageEnhance
+    im = ImageEnhance.Brightness(im).enhance(1.08)
+    im = ImageEnhance.Color(im).enhance(1.06)
+    ov = Image.new("RGB", (W, H), (28, 18, 8))
+    im = Image.blend(im, ov, 0.06)
+    d = ImageDraw.Draw(im, "RGBA")
+    for i in range(26):
+        a = int(3 + i * 1.4)
+        d.rectangle([i * 4, i * 4, W - i * 4, H - i * 4],
+                    outline=(0, 0, 0, a), width=4)
+    return im
+
+
 def render_film(plan, words, voice_wav, bg_clips, out_path):
     """Render the film. Returns (ok, info dict)."""
     import layout_brain
@@ -842,7 +917,8 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
     tmp = out_path + ".tmp"
     os.makedirs(tmp, exist_ok=True)
     try:
-        bg_frames = _extract_bg(bg_clips, dur, tmp)
+        bg_frames = _extract_bg(bg_clips, dur, tmp,
+                                style=plan.get("style"))
         # subject-aware layout per beat from bg first frames
         layouts = []
         for bi, b in enumerate(beats):
@@ -853,7 +929,9 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
                 f2 = bg_frames[min(len(bg_frames) - 1, fi + FPS)]
                 subjects, _ = layout_brain.detect_subjects(
                     bg_frames[fi], f2)
-            layouts.append(layout_brain.plan_layout(subjects))
+            layouts.append(layout_brain.plan_layout(
+                subjects,
+                profile="tab" if plan.get("style") else None))
         lines = _caption_lines(words)
         title = plan.get("title_lines") or []
         rng = random.Random(11)
@@ -874,7 +952,8 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
                 im = Image.open(bg_frames[min(f, len(bg_frames)
                                               - 1)]).convert("RGB")
             else:
-                im = Image.new("RGB", (W, H), (12, 12, 20))
+                im = _code_bg(t)
+            im = _grade(im, str(plan.get("style") or ""), t)
             d = ImageDraw.Draw(im, "RGBA")
             for (sx, sy, sr_, ph) in sparks:
                 yy = (sy + t * 16) % H
@@ -888,16 +967,16 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
             s0 = float(b.get("start", 0)); e0 = float(b.get("end", dur))
             p = (t - s0) / max(0.01, e0 - s0)
             zones = layouts[bi]["zones"]
-            # title (persistent, fixed zone)
+            # title (persistent, fixed zone): auto-fit to the
+            # box width, wrapping on word boundaries — a word
+            # never clips at the frame edge (Tab title bug).
             ty = int(zones["title"][1] * H)
-            if len(title) > 0:
-                _text_c(d, W // 2, ty, str(title[0]),
-                        _fit_font(d, str(title[0]), 94, max_w=W - 70),
-                        WHI, glow=(80, 80, 80))
-            if len(title) > 1:
-                _text_c(d, W // 2, ty + 108, str(title[1]),
-                        _fit_font(d, str(title[1]), 94, max_w=W - 70),
-                        RED, glow=(90, 0, 0))
+            for _ti, _tl in enumerate(title[:2]):
+                ty = _draw_wrapped_c(
+                    d, W // 2, ty, str(_tl), 94,
+                    WHI if _ti == 0 else RED, max_w=W - 90,
+                    glow=(80, 80, 80) if _ti == 0 else (90, 0, 0),
+                    max_lines=2) + 6
             # glass card with beat-entry ease
             cx0, cy0 = int(zones["card"][0] * W), int(
                 zones["card"][1] * H)
@@ -912,17 +991,29 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
             # visible fill + top accent so the center graphic
             # reads as content, not empty background (the Dec 4
             # A1 empty-frame failure class).
-            cd.rounded_rectangle([cx0, cy0, cx1, cy1], radius=36,
-                                 fill=(26, 30, 48, int(215 * ea)),
-                                 outline=(220, 220, 220,
-                                          int(170 * ea)), width=3)
-            cd.rounded_rectangle([cx0 + 40, cy0 + 12, cx1 - 40,
-                                  cy0 + 24], radius=6,
-                                 fill=(255, 196, 0, int(200 * ea)))
+            import tab_styles as _ts_r
+            _style_r = _ts_r.normalize_style(plan.get("style")) \
+                if plan.get("style") else None
+            _alpha = 215
+            if _style_r:
+                _alpha = _ts_r.STYLES[_style_r]["card_alpha"]
+            if b.get("scene_mode") in ("scene", "kinetic"):
+                _alpha = 0
+            if _alpha:
+                cd.rounded_rectangle(
+                    [cx0, cy0, cx1, cy1], radius=36,
+                    fill=(26, 30, 48, int(_alpha * ea)),
+                    outline=(220, 220, 220, int(170 * ea)),
+                    width=3)
+                cd.rounded_rectangle(
+                    [cx0 + 40, cy0 + 12, cx1 - 40, cy0 + 24],
+                    radius=6,
+                    fill=(255, 196, 0, int(200 * ea)))
             d = ImageDraw.Draw(im, "RGBA")
             pill = str(b.get("pill", ""))
             if pill:
-                pf = _font(34)
+                pf = _fit_font(d, pill, 34,
+                               max_w=(cx1 - cx0) - 140)
                 bb = d.textbbox((0, 0), pill, font=pf)
                 pw = bb[2] - bb[0]
                 # Hark pill straddles the card's top-left corner
@@ -957,16 +1048,24 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
             _draw_beat(d, b, p, t, card=(cx0, cy0, cx1, cy1))
             src = str(b.get("source", ""))
             if src:
-                # Hark source microtext sits below the card
-                _text_c(d, W // 2, cy1 + 14, src, _font(24),
+                # Source microtext below the card, fitted to
+                # the card width (never clipped).
+                _text_c(d, W // 2, cy1 + 14, src,
+                        _fit_font(d, src, 24, max_w=W - 120),
                         (170, 170, 170))
             _draw_caption(d, words, lines, t, zones["captions"])
             _text_c(d, W // 2, int(zones["footer"][1] * H),
-                    "W H O   T A U G H T   U S", _font(34),
+                    "WHO TAUGHT US",
+                    _fit_font(d, "WHO TAUGHT US", 34,
+                              max_w=700),
                     (200, 200, 200))
             if t >= dur - 1.2:
-                d.rectangle([0, 0, W, H], fill=(5, 5, 8, 255))
-                _text_c(d, W // 2, 860, "WHO TAUGHT US", _font(96),
+                # Endcard dims the film instead of cutting to
+                # a blank black frame (Tab blank-frame rule).
+                d.rectangle([0, 0, W, H], fill=(5, 5, 8, 205))
+                _text_c(d, W // 2, 860, "WHO TAUGHT US",
+                        _fit_font(d, "WHO TAUGHT US", 96,
+                                  max_w=W - 120),
                         WHI, glow=(60, 60, 60))
             proc.stdin.write(im.tobytes())
         proc.stdin.close(); proc.wait()

@@ -701,6 +701,14 @@ def register_produce_tools(reg, root):
     return hark_produce.register_produce_tools(reg, root)
 
 
+def register_tab_tools(reg, root):
+    """Register Tab style tools (tab_style_plan, tab_frame_qc):
+    4 selectable editing styles + rendered-frame delivery QC.
+    Implementation: tab_styles.py."""
+    import tab_styles
+    return tab_styles.register_tab_tools(reg, root)
+
+
 def register_editing_tools(reg):
     """Register edit_beat_plan: beat cuts, punch-in keyframes, SFX
     accents and emphasis captions from word timings — the editing
