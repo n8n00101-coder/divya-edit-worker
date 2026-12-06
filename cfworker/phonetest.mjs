@@ -73,7 +73,7 @@ check("volume down", r.action && r.action.op === "volume_down", JSON.stringify(r
 r = await post("valume penchu");
 check("volume up misspelled", r.action && r.action.op === "volume_up", JSON.stringify(r.action));
 r = await post("Yutueb open chwsi latest telugu news movies lo ekuva videos unna trlugu move play cheyu");
-check("typo youtube intent", r.action && r.action.type === "play" && /Telugu movie most viewed/.test(r.action.query || ""), JSON.stringify(r.action));
+check("typo youtube intent", r.action && r.action.type === "phone" && r.action.op === "yt_play" && /Telugu movie most viewed/.test(r.action.text || ""), JSON.stringify(r.action));
 r = await post("instagram lo ajju.test ki hi pampu");
 check("insta dm flow", r.action && r.action.type === "phone" && r.action.op === "insta_dm" && /ajju.test/.test(r.action.text || "") && /hi/.test(r.action.text || ""), JSON.stringify(r.action));
 r = await post("instagram lo reel upload cheyu");
@@ -97,6 +97,10 @@ check("channel open -> phone yt_channel", r.action && r.action.type === "phone" 
 check("channel open: no false limitation/English status", !/pani cheyyadhu/i.test(r.reply || "") && !/Doing it on your phone/i.test(r.reply || "") && !/Browser blocked/i.test(r.reply || ""), (r.reply || "").slice(0, 200));
 r = await post("YouTube open cheyu");
 check("open youtube -> phone app", r.action && r.action.type === "phone" && r.action.op === "open_app" && /youtube/i.test(r.action.text || ""), JSON.stringify(r.action));
+r = await post("Open youtube and play sye move in telugu");
+check("open youtube and play sye move -> phone yt_play target", r.action && r.action.type === "phone" && r.action.op === "yt_play" && /sye movie telugu/.test(r.action.text || "") && !/youtube and play/.test(r.action.text || ""), JSON.stringify(r).slice(0, 400));
+check("sye movie: no browser fallback", !/Browser blocked/i.test(r.reply || "") && !/google\.com\/search/i.test(r.reply || "") && !/Open google\.com/i.test(r.reply || ""), (r.reply || "").slice(0, 200));
+check("sye movie reply grammar", /play chesthunna/.test(r.reply || "") && !/chestunnanu/.test(r.reply || ""), (r.reply || "").slice(0, 200));
 
 console.log(`phonetest: ${pass}/${pass + fail}`);
 process.exit(fail ? 1 : 0);

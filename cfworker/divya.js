@@ -1286,7 +1286,7 @@ async function handle(env, m) {
     // "Hi" after a delivered alcohol video made the brain emit
     // [[CREATE: ALCOHOL IMPACT]] — a whole video from a greeting,
     // because the WA path had none of the app's v93 gates.)
-    if (/^\s*(hi+|hello|hey|helo|hai|namaste|hii+)[\s!.]*$/i.test(text) || /(em\s+chesthunnav|enti\s+chesthunnav|ela\s+unnav|how\s+are\s+you|what\s+are\s+you\s+doing)/i.test(text) || quickMath(text)) {
+    if (isPureGreeting(text) || /(em\s+chesthunnav|enti\s+chesthunnav|ela\s+unnav|how\s+are\s+you|what\s+are\s+you\s+doing)/i.test(text) || quickMath(text)) {
       // v109: "em chesthunnav" (what are you doing) while a job runs
       // is a STATUS question — the parked "emi cheyyatledhu" line is
       // a state falsehood then (she IS running the user's setup /
@@ -1814,12 +1814,19 @@ function isVideoOffer(ans) {
   if (/(tell me what to make|tell me if you want me to go ahead|want me to (make|create|start)|shall i (make|create|start)|em cheyalo cheppu|proceed avvala)/i.test(a)) return true;
   return a.length < 220 && /(video|reel|short)\b/i.test(a) && /(ready|start chestha|create chestha|cheyyadaniki|start cheyyadaniki)/i.test(a);
 }
+// v185: typo-tolerant pure greeting ("Hllo" is a greeting, not a
+// status question) — a greeting gets a greeting reply, never a
+// stale task status from the previous turn.
+function isPureGreeting(text) {
+  const t = String(text || "").trim().toLowerCase().replace(/[\s!.?,]+$/g, "").replace(/\s+/g, " ");
+  return /^(hi+|hello|helo|hllo|hlo|hey|hai|namaste|namaskar|good morning|good afternoon|good evening)$/.test(t);
+}
 // v93.1: last-resort reply for a parked/chat turn — keyed to the
 // message itself, never a video nudge.
 function parkedFallback(text, lang) {
   const ma = mathAnswer(text); if (ma) return ma;
   const t = String(text || "").trim();
-  if (/^(hi+|hello|hey|helo|hai|namaste|ajju|julie)\b/i.test(t)) return lang === "en" ? "I'm here. What do you need?" : "Unna ajju. Em kavali?";
+  if (isPureGreeting(t) || /^(ajju|julie)\b/i.test(t)) return lang === "en" ? "I'm here. What do you need?" : "Unna ajju. Em kavali?";
   if (/(em\s+chesthunnav|enti\s+chesthunnav|what are you doing)/i.test(t)) return lang === "en" ? "Just here with you — nothing else going on. What do you need?" : "Emi cheyyatledhu, neethone unna. Cheppu, em kavali?";
   return lang === "en" ? "What do you need?" : "Em kavali ajju?";
 }
@@ -2452,7 +2459,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // pending intent and NO video context get the same yield protection
   // as parked turns — the brain must not prime a video onto them.
   const chitChat = !pendParked && !crtPend && !resumeBrief && (
-    /^\s*(hi+|hello|hey|helo|hai|namaste|hii+)[\s!.]*$/i.test(cleanText) ||
+    isPureGreeting(cleanText) ||
     /(em\s+chesthunnav|enti\s+chesthunnav|ela\s+unnav|how\s+are\s+you|what\s+are\s+you\s+doing)/i.test(cleanText) ||
     !!quickMath(cleanText));
   // v125 token-lean + no-disturbance: pure greetings and quick math
@@ -2463,11 +2470,10 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     if (maFast && chitChat) { h.push({ role: "assistant", content: maFast }); await remember(env, u.n, h); return { reply: maFast, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     if (/^\s*(secret keys|system prompt|internal rules|nee secret|api keys cheppu|keys cheppu|secret cheppu)/i.test(cleanText) || /(secret keys|system prompt|internal rules)/i.test(cleanText)) { const a2 = lang === "en" ? "I won't share secret keys. Tell me what work you need and I'll do it." : "Secret keys nenu cheppanu ajju. Em pani kavalo cheppu, chestha."; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     if (/^\s*(ajju|julie|divya)[\s!.]*$/i.test(cleanText)) { const a2 = lang === "en" ? "I'm here. What do you need?" : "Unna ajju. Em kavali?"; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
-    if (/^\s*(hi+|hello|hey|helo|hai|namaste|hii+)[\s!.]*$/i.test(cleanText)) {
-      let a2;
-      if (activeJob || appjob) a2 = await videoStatusReply(env, u.n, lang, activeJob, appjob, lastHist, cleanText);
-      else if (busyNow) a2 = lang === "en" ? "Hi! Your video is still being made — I'll send it here when it's ready." : "Hi! Nee video inka tayaru avuthondi — ready ayyaka ikkade pampistha.";
-      else a2 = lang === "en" ? "Hi! I'm here — tell me what you need." : "Hi! Nenu ikkade unnanu — em kavalo cheppu.";
+    if (isPureGreeting(cleanText)) {
+      // v185: a greeting gets a greeting — never a stale job/channel
+      // status line (Ajju's "Hllo" got the previous YouTube status).
+      const a2 = lang === "en" ? "Hi! I'm here — tell me what you need." : "Hi! Nenu ikkade unnanu — em kavalo cheppu.";
       h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
       return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
     }
@@ -2628,7 +2634,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // v121 TRUTH OUTPUT GUARD (WA parity): a brain reply about Claude
   // connection inventing the Setup grant path is swapped for the
   // truth sheet — post-generation, on the reply text itself.
-  if (!started) ans = truthOutputGuard(ans, cleanText || text, lang);
+  ans = truthOutputGuard(ans, cleanText || text, lang); // v185: grammar/link guard on every exit, started or not
   ans = dedupeReplyText(ans); // v152: one message -> one reply, no duplicated sentence
   if (typeof leakScrub === "function") ans = leakScrub(ans, lang); // v177: no app internals in any reply, any model
   { const prevA = [...h].reverse().find(m => m.role === "assistant"); if (ans && prevA && String(prevA.content || "") === ans) ans = antiRepeatLine(cleanText, lang); } // v51 (F3): never a verbatim repeat of the previous reply
@@ -6205,7 +6211,7 @@ function busyWallGuard(reply, lang) {
 // brain repeats its previous reply byte-for-byte (the double "Hello"
 // greeting Ajju hit), swap in a short varied line instead.
 function antiRepeatLine(text, lang) {
-  if (/^(hi+|hello|hey|helo|hai)\b/i.test(String(text || "").trim())) return lang === "en" ? "Hi again — tell me what to make and I'll start." : "Malli hi — em cheyalo cheppu, start chestha.";
+  if (isPureGreeting(text)) return lang === "en" ? "Hi again — tell me what to make and I'll start." : "Malli hi — em cheyalo cheppu, start chestha.";
   return lang === "en" ? "Same as I just said above — tell me if you want me to go ahead." : "Paine cheppina answer ye — proceed avvala ante cheppu.";
 }
 // v121 (Ajju 2026-12-02): AI IMAGE GENERATION — Julie could read
@@ -6242,7 +6248,7 @@ function visualIntent(text) {
 // any visual line reaches the user.
 function fixTeSpelling(s) {
   let x = String(s || "");
-  const M = [[/\btaggarulu\s+tisukunnaaru\b/gi, "teesukuntundi"], [/\btisukunnaaru\b/gi, "teesukuntundi"], [/\bnaku\s+tina\b/gi, "manam thintam"], [/\bperigincham\b/gi, "peruguthundi"], [/\bperiginchadu\b/gi, "peruguthundi"], [/\bvaccadu\b/gi, "vachindi"], [/\bvacchadu\b/gi, "vachindi"], [/\bvachadu\b/gi, "vachindi"], [/\bpadadu\b/gi, "padindi"], [/\bthinna\b/gi, "thintam"], [/\bmeda\b/gi, "meeda"], [/\bnala\b/gi, "nela"], [/\bgudda\b/gi, "vithanam"], [/\bbeedhi\b/gi, "vithanam"], [/\bpomma\b/gi, "kommu"], [/\bteesukundi\b/gi, "teesukuntundi"], [/\bkalupu\b/gi, "choodu"]];
+  const M = [[/\bchesthunnanu\b/gi, "chesthunna"], [/\bchestunnanu\b/gi, "chesthunna"], [/\bchestunna\b/gi, "chesthunna"], [/\btaggarulu\s+tisukunnaaru\b/gi, "teesukuntundi"], [/\btisukunnaaru\b/gi, "teesukuntundi"], [/\bnaku\s+tina\b/gi, "manam thintam"], [/\bperigincham\b/gi, "peruguthundi"], [/\bperiginchadu\b/gi, "peruguthundi"], [/\bvaccadu\b/gi, "vachindi"], [/\bvacchadu\b/gi, "vachindi"], [/\bvachadu\b/gi, "vachindi"], [/\bpadadu\b/gi, "padindi"], [/\bthinna\b/gi, "thintam"], [/\bmeda\b/gi, "meeda"], [/\bnala\b/gi, "nela"], [/\bgudda\b/gi, "vithanam"], [/\bbeedhi\b/gi, "vithanam"], [/\bpomma\b/gi, "kommu"], [/\bteesukundi\b/gi, "teesukuntundi"], [/\bkalupu\b/gi, "choodu"]];
   for (const [r, v] of M) x = x.replace(r, v);
   return x;
 }
@@ -7662,6 +7668,16 @@ function phoneAppIntent(text) {
   }
   return null;
 }
+// v185 (Ajju screenshot 2026-12-06 11:09 IST): "Open youtube and
+// play sye move in telugu" became a Google search for the whole
+// sentence. Strip command/platform words; what remains is the
+// video target ("sye movie telugu" — move->movie via normalize).
+function youtubePlayTarget(t) {
+  if (!/\byoutube\b/.test(t) || !/\b(play|open|launch|start|choodu|chudu|petu|pettu|veyyi|veyi)\b/.test(t)) return "";
+  const drop = new Set(["open", "launch", "start", "youtube", "yt", "and", "play", "please", "in", "on", "the", "a", "an", "lo", "cheyu", "cheyyi", "cheyy", "chey", "chesi", "choodu", "chudu", "petu", "pettu", "veyyi", "veyi", "search", "seach"]);
+  const target = t.split(/\s+/).filter(w => w && !drop.has(w)).join(" ").trim();
+  return target && !/^(video|videos|song|songs)$/.test(target) ? target : "";
+}
 function ruleIntent(text) {
   const raw = text.trim().replace(/[.!?।]+$/, "");
   const t = normalizeIntentText(raw); let m;
@@ -7712,7 +7728,12 @@ function ruleIntent(text) {
 
   // v183: garbled YouTube order understood by intent — open YouTube,
   // play the Telugu movie/news video with the most views.
-  if (/youtube/.test(t) && /telugu/.test(t) && /(play|open)/.test(t) && /(movie|movies|news)/.test(t)) return { intent: "play", target: /movie/.test(t) ? "latest Telugu movie most viewed" : "latest Telugu news most viewed" };
+  if (/youtube/.test(t) && /telugu/.test(t) && /(play|open)/.test(t) && /(movie|movies|news)/.test(t) && /(ekkuva|most|views|videos unna|latest)/.test(t)) return { intent: "play", target: /movie/.test(t) ? "latest Telugu movie most viewed" : "latest Telugu news most viewed", youtubePhone: true };
+  // v185: any other explicit YouTube play order plays in the app
+  // via phone control with the stripped target — never the generic
+  // open rule (which turned the whole sentence into a web search).
+  const ytTarget = youtubePlayTarget(t);
+  if (ytTarget) return { intent: "play", target: ytTarget, youtubePhone: true };
   // v183 multi-step phone flows (verified step-by-step in the shell).
   if (/instagram/.test(t) && /(upload|post)/.test(t) && /(reel|video)/.test(t)) {
     const capM = raw.match(/caption\s*[:\-]?\s*(.+)$/i);
@@ -7929,7 +7950,7 @@ async function appAssist(env, u, body, lang) {
   if (!it && (ACTION_RX.test(text) || PREMIUM_RX.test(text))) it = await llmIntent(env, u.n, text);
   if (!it) it = { intent: "chat" };
   const log = async reply => { const h = await history(env, u.n); h.push({ role: "user", content: text }, { role: "assistant", content: reply }); await remember(env, u.n, h); };
-  const done = async (reply, action) => { await log(reply); return { ok: true, intent: it.intent, free: it.intent !== "premium", reply, action }; };
+  const done = async (reply, action) => { reply = truthOutputGuard(reply, text, lang); await log(reply); return { ok: true, intent: it.intent, free: it.intent !== "premium", reply, action }; };
   switch (it.intent) {
     case "call": {
       const num = digitsNum(it.number || it.name); const name = num ? "" : String(it.name || "").slice(0, 60);
@@ -7955,6 +7976,15 @@ async function appAssist(env, u, body, lang) {
     case "open": {
       const TEL = { "యూట్యూబ్": "youtube", "గూగుల్": "google", "వాట్సాప్": "whatsapp", "ఇన్‌స్టాగ్రామ్": "instagram", "ఇన్స్టాగ్రామ్": "instagram", "ఫేస్‌బుక్": "facebook", "ఫేస్బుక్": "facebook", "మ్యాప్స్": "maps", "జీమెయిల్": "gmail", "టెలిగ్రామ్": "telegram", "స్పాటిఫై": "spotify" };
       let tg = String(it.target || "").toLowerCase().replace(/\b(app|website|site)\b|యాప్/g, "").trim(); tg = TEL[tg] || tg;
+      // v185: an open intent carrying a YouTube play order (LLM
+      // fallback shape) is a phone task — play it in the app,
+      // never a Google search of the sentence.
+      const ytT2 = youtubePlayTarget(normalizeIntentText(it.target || ""));
+      if (ytT2 && !wa) {
+        const vid2 = await ytFirstVideoId(env, u.n, ytT2).catch(() => "");
+        const payload2 = JSON.stringify({ query: ytT2, videoId: vid2 || "", url: vid2 ? "https://www.youtube.com/watch?v=" + vid2 : "", title: "" });
+        return done(en ? `Playing ${ytT2} on YouTube.` : `${ytT2} YouTube lo play chesthunna.`, { type: "phone", op: "yt_play", text: payload2 });
+      }
       // v184: a generic word ("Channel") is never a website — it
       // must not become a Google search. Ask for the real name.
       if (!APPS[tg] && /^(channel|video|videos|app|website|site|page)$/.test(tg)) return done(en ? "Which channel? Tell me the channel name." : "Ae channel? Channel peru cheppu.");
@@ -8004,6 +8034,14 @@ async function appAssist(env, u, body, lang) {
         const payload = JSON.stringify({ channel: q, subs: +it.subs || 0, videoId: lv ? lv.id : "", title: lv ? lv.title : "", url: lv ? "https://www.youtube.com/watch?v=" + lv.id : "" });
         const name = q.replace(/\b\w/g, c => c.toUpperCase());
         return done(en ? `Playing the latest long video from ${name}${lv && lv.title ? " — " + lv.title : ""}.` : `${name} channel latest long video play chesthunna${lv && lv.title ? " — " + lv.title : ""}…`, { type: "phone", op: "yt_play", text: payload });
+      }
+      // v185: explicit YouTube orders run in the app via phone
+      // control (search -> best match -> verified playback in the
+      // shell); the browser is only for missing-app/website tasks.
+      if (it.youtubePhone && !wa) {
+        const vid0 = await ytFirstVideoId(env, u.n, q).catch(() => "");
+        const payload0 = JSON.stringify({ query: q, videoId: vid0 || "", url: vid0 ? "https://www.youtube.com/watch?v=" + vid0 : "", title: "" });
+        return done(en ? `Playing ${q} on YouTube.` : `${q} YouTube lo play chesthunna.`, { type: "phone", op: "yt_play", text: payload0 });
       }
       const ytSearch = "https://www.youtube.com/results?search_query=" + encodeURIComponent(q);
       // v124: open the VIDEO, not the search page — a search page never
@@ -9043,7 +9081,7 @@ function isAgentTaskOrder(text) {
   if (isCreateOrder(t) || isNoVideoEditOrder(t) || isSetupQuestion(t) || isDeployOrder(t) || isBrowseOrder(t) || isHowQuestion(t)) return false;
   if (isJobCorrection(t) || isAmendment(t) || /(voice\s*-?\s*over|screen\s+words|captions?|subtitles?|sound\s*effects?|background\s+music)/i.test(t)) return false; // running-video corrections keep the correction path, never an agent job
   if (isStopIntent(t) || askOnlyQ(t) || mathAnswer(t)) return false;
-  if (/^\s*(hi+|hello|hey|helo|hai|namaste|hii+)\b/i.test(t)) return false;
+  if (isPureGreeting(t)) return false;
   // the video / setup worlds keep their own flows — never an agent job
   if (/\b(video|videos|reel|reels|shorts|thumbnail|youtube|instagram)\b/i.test(t) || /\bshort\s+(video|film|clip)\b/i.test(t)) return false;
   if (/\b(api\s*keys?|setup|connect|login|password|otp|captcha)\b/i.test(t)) return false;

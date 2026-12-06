@@ -276,16 +276,16 @@ function check(name, cond, extra = "") {
   check("R22 romanized telugu reply", !/Starting now|I'll make everything/.test(res.reply || ""), (res.reply || "").slice(0, 240));
 }
 
-// R23 — APP (v183, Ajju screenshot 2026-12-06): "Hiii" has no language
-// signal of its own — in a Romanized Telugu conversation with a job
-// on record, the status reply stays Telugu even when the app
-// language setting is English.
+// R23 — APP (v183/v185, Ajju screenshots 2026-12-06): "Hiii" has no
+// language signal of its own — in a Romanized Telugu conversation it
+// gets a Telugu greeting, never a stale job-status line, even when
+// the app language setting is English and a job is on record.
 {
   const w = makeWorld(); brainImpl = async () => "Sare.";
   await w.kv.put(`h:${USER}`, JSON.stringify([{ role: "user", content: "Oka pedha ocean lo cruise ship video chesi ivvu" }, { role: "assistant", content: "Sare, start chesa." }]));
   await w.kv.put(`appjob:${USER}`, JSON.stringify({ at: Date.now(), brief: "Oka pedha ocean cruise ship", job: "j9", num: 1 }));
   const res = await appChat(w, "Hiii", { lang: "en" });
-  check("R23 greeting follows conversation language", /record lo undhi|tayaru avuthondi/.test(res.reply || "") && !/Your video job is on record|hasn't updated/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+  check("R23 greeting follows conversation language", /Hi! Nenu ikkade unnanu/.test(res.reply || "") && !/record lo undhi|tayaru avuthondi|Your video job is on record|hasn't updated/.test(res.reply || ""), (res.reply || "").slice(0, 240));
 }
 // R24 — APP (v183): a brain reply carrying the English job-status
 // line is replaced by the deterministic Telugu status reply.
@@ -302,6 +302,24 @@ function check(name, cond, extra = "") {
   await w.kv.put(`appjob:${USER}`, JSON.stringify({ at: Date.now(), brief: "Oka pedha ocean cruise ship", job: "j9", num: 1 }));
   const res = await appChat(w, "Fast ga ivvu video", { lang: "en" });
   check("R25 fast ga ivvu telugu status", !/Your video job is on record|I'll send it here/.test(res.reply || "") && /record lo undhi|tayaru avuthondi|malli start|start chesa/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+}
+
+// R26 — APP (v185, Ajju screenshot 2026-12-06 11:09 IST): the typo
+// greeting "Hllo" gets a greeting reply — never the stale YouTube
+// channel status line from the previous task (context bleed).
+{
+  const w = makeWorld(); brainImpl = async () => "YouTube lo Who Taught Us channel open chesthunna, latest long video play chestunnanu.";
+  await w.kv.put(`h:${USER}`, JSON.stringify([{ role: "user", content: "Youtube lo who taught us channel open cheyy" }, { role: "assistant", content: "Channel open chesthunna." }]));
+  await w.kv.put(`appjob:${USER}`, JSON.stringify({ at: Date.now(), brief: "Who Taught Us channel", job: "j9", num: 1 }));
+  const res = await appChat(w, "Hllo", { lang: "en" });
+  check("R26 Hllo greeting not stale status", /Hi!|Unna ajju/.test(res.reply || "") && !/Who Taught Us|latest long video|chestunnanu/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+}
+// R27 — APP (v185): the output guard rewrites "chestunnanu" on brain
+// replies too, not only deterministic lines.
+{
+  const w = makeWorld(); brainImpl = async () => "Sare, video play chestunnanu.";
+  const res = await appChat(w, "Space gurinchi cheppu");
+  check("R27 chestunnanu rewritten", /play chesthunna/.test(res.reply || "") && !/chestunnanu/.test(res.reply || ""), (res.reply || "").slice(0, 240));
 }
 
 console.log(`\nreplytest: ${pass} passed, ${fail} failed`);
