@@ -84,6 +84,10 @@ TOOL_META = {
     "verify_csv_subset": {"caps": ["verify"], "cost": "fast",
                           "use": "prove an output CSV is the source subset",
                           "avoid": "—"},
+    "html_app_check": {"caps": ["verify"], "cost": "medium",
+                       "use": "run a workspace HTML app's script and "
+                              "prove required ids/globals work",
+                       "avoid": "—"},
     "fetch_url": {"caps": ["verify-web"], "cost": "medium",
                   "use": "verify a published page by reading it back",
                   "avoid": "not a research crawler"},
@@ -383,7 +387,11 @@ CAPABILITY_KEYWORDS = [
     ("verify", ["verify", "check the file", "must contain"]),
     ("verify-web", ["fetch the page", "verify the page",
                     "published page", "check the url"]),
-    ("publish", ["publish", "web app", "web page", "landing page"]),
+    ("publish", ["publish", "web app", "web page", "landing page",
+                 "build an app", "build a web app", "create an app",
+                 "make an app", "build an application",
+                 "web application", "html app", "index.html",
+                 "tracker app", "app with", "working app"]),
     ("run", ["run the tests", "run tests", "execute", "run the script"]),
     ("file-write", ["write a file", "create a file", "save the file",
                     "edit the file", "update the file"]),
@@ -409,6 +417,12 @@ CAPABILITY_DEPENDENCIES = {
     "tesseract-motion": ["script", "voice", "file-read",
                          "file-write", "verify", "layout",
                          "taste-gates"],
+    # App building (2026-12-06 supervised app loop, run 1): an
+    # app task classified "publish" alone left Julie with only
+    # publish_app — no file_write to build the page, no verify
+    # to test it. A page cannot be published before it is
+    # written, read back and checked.
+    "publish": ["file-read", "file-write", "verify"],
 }
 
 

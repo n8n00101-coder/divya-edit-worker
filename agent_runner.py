@@ -202,6 +202,7 @@ def build_tools(root, job=None):
     tools_registry.register_director_tools(reg, job)
     tools_registry.register_fetch_tool(reg)
     tools_registry.register_publish_tool(reg, root)
+    tools_registry.register_app_tools(reg, root)
     return reg.as_tools()
 
 

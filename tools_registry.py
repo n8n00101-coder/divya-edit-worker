@@ -728,6 +728,15 @@ def register_style_tools(reg, root):
 
 # --------------------------------------------------------- voice tools
 
+def register_app_tools(reg, root):
+    """Register html_app_check: run a workspace HTML app's script
+    in Node with DOM stubs and prove required ids/globals — the
+    test instrument app-building jobs verify with. Read-only.
+    Implementation: app_tools.py."""
+    import app_tools
+    return app_tools.register_app_tools(reg, root)
+
+
 def register_voice_tools(reg, root):
     """Register the voice tools (voice_clone_speak / voice_presets /
     transcribe / dub_video / narrate_longform / voice_gallery),

@@ -1,0 +1,143 @@
+"""Julie app tools: html_app_check — the test instrument for
+app-building jobs (supervised app loop, 2026-12-06).
+
+Julie could write an HTML file but had no way to RUN it: run_command
+stays behind a real Allow in production, and verify_file_contains
+only proves strings exist, not that the app's script runs or that
+its logic API exists. This tool is the missing instrument: it loads
+a workspace HTML file, runs its inline script in Node with
+window/document/localStorage stubs, and reports — by code, not by
+the brain's claim — whether the script ran without error, whether
+required element ids are present, and whether required window
+globals (e.g. an app's logic API) are exposed.
+
+Read-only: the app file is never modified. Node missing or a script
+error is a FAILED step with the exact reason, never a silent pass.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+
+import workspace_tools
+
+_NODE_RUNNER = r"""
+import fs from 'fs';
+import vm from 'vm';
+const [htmlPath, specPath] = process.argv.slice(2);
+const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
+const html = fs.readFileSync(htmlPath, 'utf8');
+const out = { ids: {}, globals: {}, scriptError: '', scriptBlocks: 0 };
+for (const id of spec.required_ids || []) {
+  out.ids[id] = html.includes('id="' + id + '"') || html.includes("id='" + id + "'");
+}
+const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
+out.scriptBlocks = scripts.length;
+const store = {};
+const localStorage = {
+  getItem: k => (k in store ? store[k] : null),
+  setItem: (k, v) => { store[k] = String(v); },
+  removeItem: k => { delete store[k]; },
+};
+function makeEl() {
+  return { children: [], style: {}, dataset: {}, value: '', textContent: '',
+    innerHTML: '', classList: { add(){}, remove(){}, toggle(){}, contains(){ return false; } },
+    addEventListener(){}, appendChild(c){ this.children.push(c); return c; },
+    removeChild(){}, setAttribute(){}, getAttribute(){ return null; },
+    querySelector(){ return makeEl(); }, querySelectorAll(){ return []; } };
+}
+const els = {};
+const documentStub = {
+  getElementById: id => (els[id] ||= makeEl()),
+  querySelector: () => makeEl(), querySelectorAll: () => [],
+  createElement: () => makeEl(), addEventListener(){}, body: makeEl(),
+};
+const windowStub = { localStorage, document: documentStub, console };
+windowStub.window = windowStub;
+const sandbox = { window: windowStub, document: documentStub, localStorage,
+  console, Date, Math, JSON, Number, String, Array, Object, parseFloat, parseInt, isNaN };
+sandbox.globalThis = sandbox;
+vm.createContext(sandbox);
+try {
+  for (const s of scripts) vm.runInContext(s, sandbox, { timeout: 5000 });
+} catch (e) { out.scriptError = String(e && e.message || e).slice(0, 300); }
+for (const g of spec.required_globals || []) {
+  const v = sandbox.window[g] !== undefined ? sandbox.window[g] : sandbox[g];
+  out.globals[g] = v !== undefined;
+}
+console.log(JSON.stringify(out));
+"""
+
+
+def _html_app_check(root, args):
+    path = str(args.get("path") or "index.html")
+    target = workspace_tools._confined(os.path.realpath(root), path)
+    if target is None or target == os.path.realpath(root):
+        return False, f"refused: {path!r} escapes the workspace"
+    if not os.path.isfile(target):
+        return False, f"html_app_check: {path} does not exist yet"
+    node = shutil.which("node")
+    if not node:
+        return False, ("html_app_check unavailable: node is not "
+                       "installed on this runner")
+    spec = {
+        "required_ids": [str(x) for x in (args.get("required_ids") or [])],
+        "required_globals": [str(x) for x in
+                             (args.get("required_globals") or [])],
+    }
+    with tempfile.TemporaryDirectory() as td:
+        runner = os.path.join(td, "check.mjs")
+        specf = os.path.join(td, "spec.json")
+        with open(runner, "w", encoding="utf-8") as f:
+            f.write(_NODE_RUNNER)
+        with open(specf, "w", encoding="utf-8") as f:
+            json.dump(spec, f)
+        try:
+            r = subprocess.run([node, runner, target, specf],
+                               capture_output=True, text=True, timeout=30)
+        except Exception as e:
+            return False, f"html_app_check failed to run: {str(e)[:160]}"
+    if r.returncode != 0:
+        return False, (f"html_app_check runner error: "
+                       f"{(r.stderr or r.stdout)[:300]}")
+    try:
+        out = json.loads((r.stdout or "").strip().splitlines()[-1])
+    except Exception:
+        return False, f"html_app_check: unparsable runner output {(r.stdout or '')[:200]}"
+    fails = []
+    if out.get("scriptBlocks", 0) == 0:
+        fails.append("no inline <script> block found")
+    if out.get("scriptError"):
+        fails.append(f"script error: {out['scriptError']}")
+    for i, ok in (out.get("ids") or {}).items():
+        if not ok:
+            fails.append(f"missing element id {i!r}")
+    for g, ok in (out.get("globals") or {}).items():
+        if not ok:
+            fails.append(f"window.{g} is not exposed by the script")
+    summary = (f"script blocks={out.get('scriptBlocks')}, "
+               f"ids={out.get('ids')}, globals={out.get('globals')}")
+    if fails:
+        return False, "html_app_check FAIL: " + "; ".join(fails) + f" ({summary})"
+    return True, f"html_app_check PASS: script runs clean ({summary})"
+
+
+def register_app_tools(reg, root):
+    def _check(args):
+        return _html_app_check(root, args)
+
+    reg.register(
+        "html_app_check",
+        "Test a workspace HTML app by running its script: proves the "
+        "script runs without error and required ids/globals exist. "
+        "Args: {path, required_ids?, required_globals?}. Read-only.",
+        {"path": {"type": "string", "required": False,
+                  "desc": "workspace HTML file (default index.html)"},
+         "required_ids": {"type": "array", "required": False,
+                          "desc": "element ids that must exist"},
+         "required_globals": {"type": "array", "required": False,
+                              "desc": "window globals the script must expose"}},
+        _check, mutating=False, needs_allow=False, timeout=60)
+    return reg

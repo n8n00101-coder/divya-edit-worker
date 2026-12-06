@@ -223,6 +223,16 @@ try:
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
+# App-build routing (supervised app loop run 1, 2026-12-06): an app
+# task must select the tools to WRITE and TEST the app, not only
+# publish_app.
+sel = tool_routing.select_tools(
+    "Build a complete working web app: a Shop Expense Tracker, "
+    "as ONE self-contained file index.html")
+for need in ("file_write", "file_append", "edit_file", "file_read",
+             "verify_file_contains", "html_app_check", "publish_app"):
+    check(need in sel["tools"], f"app task selects {need}", str(sel)[:200])
+
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                         "agent_runner.py"), encoding="utf-8").read()
 for fn in ("register_routing_tool", "register_brand_tools",
