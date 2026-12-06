@@ -89,6 +89,12 @@ check("website task -> browser", (r.action && r.action.type === "open") || r.bro
 r = await post("Youtube lo who taught us anedhi channel lo latest long video play cheyu");
 check("channel latest long -> phone yt_play", r.action && r.action.type === "phone" && r.action.op === "yt_play" && /who taught us/.test(r.action.text || "") && !/anedhi/.test(r.action.text || ""), JSON.stringify(r).slice(0, 300));
 check("channel latest: no refusal/fake link", !/can.t play/i.test(r.reply || "") && !/latest_long_video_id/.test(r.reply || "") && /play chesthunna/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+r = await post("Who taught us Channel seach cheyu 7 subscriber unna channel open chesi andhulo latest long video play cheyu");
+check("7-subscriber channel -> phone yt_play subs=7", r.action && r.action.type === "phone" && r.action.op === "yt_play" && /who taught us/.test(r.action.text || "") && /"subs":7/.test(r.action.text || "") && !/Browser blocked/i.test(r.reply || "") && !/google\.com\/search/.test(r.reply || ""), JSON.stringify(r).slice(0, 400));
+check("7-subscriber reply grammar", /play chesthunna/.test(r.reply || "") && !/chesthunnanu/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+r = await post("Youtube lo who taught us channel open cheyy");
+check("channel open -> phone yt_channel", r.action && r.action.type === "phone" && r.action.op === "yt_channel" && /who taught us/.test(r.action.text || ""), JSON.stringify(r).slice(0, 400));
+check("channel open: no false limitation/English status", !/pani cheyyadhu/i.test(r.reply || "") && !/Doing it on your phone/i.test(r.reply || "") && !/Browser blocked/i.test(r.reply || ""), (r.reply || "").slice(0, 200));
 r = await post("YouTube open cheyu");
 check("open youtube -> phone app", r.action && r.action.type === "phone" && r.action.op === "open_app" && /youtube/i.test(r.action.text || ""), JSON.stringify(r.action));
 

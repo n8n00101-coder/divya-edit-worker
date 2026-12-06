@@ -1877,4 +1877,4 @@ body.chat-only #s-chat .msgs{padding-top:12px!important;padding-bottom:calc(84px
 body.chat-only .composer-wrap{bottom:calc(8px + var(--sab))!important}
 /* v183: in-app bubble panel resize grip (bottom-right corner) */
 .bubble-panel{position:relative}
-.bubble-resize{position:absolute;right:2px;bottom:2px;width:22px;height:22px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 55%,var(--muted2) 55%,var(--muted2) 62%,transparent 62%,transparent 72%,var(--muted2) 72%,var(--muted2) 79%,transparent 79%);border-radius:0 0 14px 0}
+.bubble-resize{position:absolute;right:2px;bottom:2px;width:40px;height:40px;z-index:5;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 55%,var(--muted2) 55%,var(--muted2) 62%,transparent 62%,transparent 72%,var(--muted2) 72%,var(--muted2) 79%,transparent 79%);border-radius:0 0 14px 0}

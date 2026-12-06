@@ -5108,6 +5108,13 @@ function truthOutputGuard(ans, text, lang) {
   // v183 (Ajju screenshot): never emit an invented YouTube link — a
   // watch URL whose id is not a real 11-char video id is removed.
   if (ans) ans = String(ans).replace(/https?:\/\/(?:www\.)?youtube\.com\/watch\?v=([A-Za-z0-9_-]+)/g, (m0, id) => /^[A-Za-z0-9_-]{11}$/.test(id) ? m0 : "");
+  // v184 (Ajju 2026-12-06): correct Romanized Telugu — "chesthunnanu"
+  // is wrong; Julie says "chesthunna".
+  if (ans) ans = String(ans).replace(/\bchesthunnanu\b/gi, "chesthunna").replace(/\bchestunnanu\b/gi, "chesthunna").replace(/\bchestunna\b/gi, "chesthunna");
+  // v184: phone control works from the bubble over any page — the
+  // false "phone control won't work from this page" limitation
+  // never reaches the user.
+  if (ans) ans = String(ans).replace(/[^.!?\n]*(phone control ee page nunchi pani cheyyadhu|phone control[^.!?\n]*(won'?t work|doesn'?t work|can'?t work|not work) from this page)[^.!?\n]*[.!?]?/gi, "").replace(/\n{3,}/g, "\n\n").trim();
   return ans;
 }
 // v120 (2026-11-19 WA screenshot): a BARE negation ("Ledha", "Kaadhu",
@@ -7651,7 +7658,7 @@ function phoneAppIntent(text) {
   const m = t.match(/(?:ph lo|phone lo)\s+([a-z0-9]+(?: [a-z0-9]+)?)\s+app\s+open/) || t.match(/(?:ph lo|phone lo)\s+([a-z0-9]+)\s+open/);
   if (m) { const name = m[1].trim(); return { intent: "phone", op: "open_app", target: APPS[name] || name.replace(/\b\w/g, c => c.toUpperCase()) }; }
   for (const tok of Object.keys(APPS)) {
-    if (new RegExp(`\\b${tok}\\b`).test(t) && /\b(open|launch|start)\b/.test(t) && !/\b(video|song|play|search|message|upload|reel)\b/.test(t)) return { intent: "phone", op: "open_app", target: APPS[tok] };
+    if (new RegExp(`\\b${tok}\\b`).test(t) && /\b(open|launch|start)\b/.test(t) && !/\b(video|song|play|search|message|upload|reel|channel)\b/.test(t)) return { intent: "phone", op: "open_app", target: APPS[tok] };
   }
   return null;
 }
@@ -7664,6 +7671,29 @@ function ruleIntent(text) {
   if ((m = t.match(/^(?:please\s+)?(?:call|phone|dial|కాల్ చేయి|కాల్)\s+(.+)$/i)) || (m = t.match(/^(.+?)\s+(?:ki|ku|కి|కు)\s+(?:call|phone|కాల్)\s*(?:cheyyi|chey|chei|cheyu|చేయి|చెయ్యి)?$/i))) return { intent: "call", name: m[1].trim() };
   if ((m = t.match(/^(?:whats\s?app|wa|వాట్సాప్)\s+(?:to\s+)?(\+?[\d\s-]{7,}|\S+)\s+(?:that\s+|saying\s+)?(.+)$/i))) return { intent: "whatsapp", name: m[1].trim(), message: m[2].trim() };
   if ((m = t.match(/^(?:send\s+)?(?:a\s+)?(?:whats\s?app|message|msg|text)\s+(?:to\s+)(\S+)\s+(?:that\s+|saying\s+)?(.+)$/i))) return { intent: "whatsapp", name: m[1].trim(), message: m[2].trim() };
+  // v184 (Ajju 2026-12-06 10:18 IST): channel tasks run in the
+  // YouTube app via phone control. The "youtube" word is optional:
+  // "Who taught us Channel seach cheyu 7 subscriber unna channel
+  // open chesi andhulo latest long video play cheyu" fell through
+  // to a Google search for "Channel". "anedhi" is Telugu filler
+  // ("the one called"), never part of the channel name; a stated
+  // subscriber count picks between same-name channels.
+  if (/channel/.test(t) && /latest/.test(t) && /play/.test(t)) {
+    const subsM = t.match(/(\d+)\s*(?:subscriber|subscribers|subs)/);
+    const cm = t.match(/youtube lo (.+?) channel/) || t.match(/^(.+?) channel\b/);
+    let channel = cm ? cm[1] : "";
+    channel = channel.replace(/\b(anedhi|ane|anna|seach|search|cheyu|cheyyi|cheyy|open|chesi|andhulo|latest|long|video|play)\b/g, " ").replace(/\d+\s*(subscriber|subscribers|subs)?/g, " ").replace(/\s+/g, " ").trim();
+    if (channel) return { intent: "play", target: channel, channelLatestLong: true, subs: subsM ? +subsM[1] : 0 };
+  }
+  // v184: "Youtube lo who taught us channel open cheyy" opens the
+  // channel in the YouTube app — never a browser search, never a
+  // false "phone control won't work from this page" line.
+  if (/channel/.test(t) && /\b(open|choodu|chudu)\b/.test(t)) {
+    const cm = t.match(/youtube lo (.+?) channel/) || t.match(/^(.+?) channel\b/);
+    let channel = cm ? cm[1] : "";
+    channel = channel.replace(/\b(anedhi|ane|anna|seach|search|cheyu|cheyyi|cheyy|open|chesi|andhulo)\b/g, " ").replace(/\s+/g, " ").trim();
+    if (channel) return { intent: "phone", op: "yt_channel", target: JSON.stringify({ channel }) };
+  }
   if ((m = t.match(/(?:play|open|choodu|chudu|petu|pettu|veyyi|veyi)\s+(?:the\s+)?latest\s+video\s+(?:of|from)\s+(.+)/i)) || (m = t.match(/^(.+?)\s+(?:channel\s+)?(?:latest|kotha)\s+video\s*(?:play|open)?\s*(?:cheyyi|chey|cheyu|petu|pettu|veyyi)?$/i))) return { intent: "playLatest", target: m[1].trim() };
   // v124 phone control (shell accessibility): tap/type/scroll/back/home/screen.
   if (/^(?:back|venakki|venakku)(?:\s+(?:vellu|cheyu|cheyyi|po))?$/i.test(t) || /^back\s+(?:cheyu|cheyyi|vellu)$/i.test(t)) return { intent: "phone", op: "back" };
@@ -7679,15 +7709,7 @@ function ruleIntent(text) {
   if (/(?:volume|valume|volum|sound|shabdam|వాల్యూమ్).*(?:decrease|thagginchu|thaggali|down|takkuva|తగ్గించు)|(?:decrease|thagginchu|thaggali).*(?:volume|valume|sound|shabdam)|volume\s*down/i.test(t)) return { intent: "phone", op: "volume_down", target: volSteps };
   if ((m = t.match(/^(?:tap|click|nokku)\s+(.+)$/i)) || (m = t.match(/^(.+?)\s+(?:nokku|click\s*cheyu|tap\s*cheyu)$/i))) return { intent: "phone", op: "tap_text", target: m[1].trim() };
   if ((m = t.match(/^(?:type|rayi|raayi)\s+(.+)$/i)) || (m = t.match(/^(.+?)\s+(?:type\s*cheyu|rayi|raayi)$/i))) return { intent: "phone", op: "type", target: m[1].trim() };
-  // v183 (Ajju 2026-12-06): "Youtube lo who taught us anedhi channel
-  // lo latest long video play cheyu" — "anedhi" is Telugu filler
-  // ("the one called"), never part of the channel name.
-  if (/youtube/.test(t) && /channel/.test(t) && /latest/.test(t) && /play/.test(t)) {
-    const cm = t.match(/youtube lo (.+?) channel/) || t.match(/(.+?) channel lo latest/);
-    let channel = cm ? cm[1] : "";
-    channel = channel.replace(/\b(anedhi|ane|anna|anedhi|anedhi)\b/g, " ").replace(/\s+/g, " ").trim();
-    if (channel) return { intent: "play", target: channel, channelLatestLong: true };
-  }
+
   // v183: garbled YouTube order understood by intent — open YouTube,
   // play the Telugu movie/news video with the most views.
   if (/youtube/.test(t) && /telugu/.test(t) && /(play|open)/.test(t) && /(movie|movies|news)/.test(t)) return { intent: "play", target: /movie/.test(t) ? "latest Telugu movie most viewed" : "latest Telugu news most viewed" };
@@ -7752,13 +7774,37 @@ async function ytTokenShared(env, n) {
 // the caller then falls back to the honest search link.
 /* v183: a channel's latest LONG video from a REAL YouTube result —
    never an invented id. Returns {id,title} or null. */
-async function ytLatestLongVideo(env, n, channel) {
+async function ytLatestLongVideo(env, n, channel, subs) {
   const normC = x => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const durSec = d => { const m = String(d || "").match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/); return m ? (+(m[1] || 0)) * 3600 + (+(m[2] || 0)) * 60 + (+(m[3] || 0)) : 0; };
   try {
     const t = await ytTokenShared(env, n).catch(() => null);
     if (t && t.access_token) {
-      const s = await (await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet,id&type=video&order=date&videoDuration=long&maxResults=10&q=" + encodeURIComponent(channel), { headers: { Authorization: "Bearer " + t.access_token } })).json().catch(() => ({}));
-      const items = (s.items || []).filter(i => i.id && i.id.videoId);
+      const H = { Authorization: "Bearer " + t.access_token };
+      // v184: pick the channel by exact name AND the subscriber
+      // count the user stated ("7 subscriber unna channel") —
+      // same-name channels must not win by search order alone.
+      const cs = await (await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=channel&maxResults=10&q=" + encodeURIComponent(channel), { headers: H })).json().catch(() => ({}));
+      const cids = (cs.items || []).map(i => i.id && i.id.channelId).filter(Boolean);
+      if (cids.length) {
+        const cd = await (await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics,contentDetails&id=" + cids.join(","), { headers: H })).json().catch(() => ({}));
+        const chans = (cd.items || []).map(c => ({ id: c.id, title: (c.snippet && c.snippet.title) || "", subs: +(c.statistics && c.statistics.subscriberCount || 0), uploads: c.contentDetails && c.contentDetails.relatedPlaylists && c.contentDetails.relatedPlaylists.uploads })).filter(c => c.uploads);
+        const exact = chans.filter(c => normC(c.title) === normC(channel));
+        const pool = exact.length ? exact : chans;
+        const pickCh = (subs > 0 ? pool.find(c => c.subs === subs) : null) || pool[0];
+        if (pickCh) {
+          const pl = await (await fetch("https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=10&playlistId=" + pickCh.uploads, { headers: H })).json().catch(() => ({}));
+          const vids = (pl.items || []).map(i => ({ id: i.snippet && i.snippet.resourceId && i.snippet.resourceId.videoId, title: String((i.snippet && i.snippet.title) || "") })).filter(v => v.id);
+          if (vids.length) {
+            const vd = await (await fetch("https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=" + vids.map(v => v.id).join(","), { headers: H })).json().catch(() => ({}));
+            const durs = {}; for (const v of (vd.items || [])) durs[v.id] = durSec(v.contentDetails && v.contentDetails.duration);
+            const long = vids.find(v => (durs[v.id] || 0) > 60) || vids[0];
+            return { id: long.id, title: long.title };
+          }
+        }
+      }
+      const s2 = await (await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet,id&type=video&order=date&videoDuration=long&maxResults=10&q=" + encodeURIComponent(channel), { headers: H })).json().catch(() => ({}));
+      const items = (s2.items || []).filter(i => i.id && i.id.videoId);
       const pick = items.find(i => normC(i.snippet && i.snippet.channelTitle) === normC(channel)) || items[0];
       if (pick) return { id: pick.id.videoId, title: String((pick.snippet && pick.snippet.title) || "") };
     }
@@ -7889,7 +7935,7 @@ async function appAssist(env, u, body, lang) {
       const num = digitsNum(it.number || it.name); const name = num ? "" : String(it.name || "").slice(0, 60);
       if (wa && num) return done(en ? `Call ${name || "+" + num}: tap the link, the dialer opens.\ntel:+${num}` : `${name || "+" + num} ki call cheyadaniki ee link nokku, dialer open avuthundi.\ntel:+${num}`, { type: "call", name, number: num });
       if (wa) return done(en ? `I don't have a number for ${name}.` : `${name} number naa daggara ledu.`, { type: "call", name, number: num });
-      return done(en ? `Opening the dialer${name ? " for " + name : ""}. Tap call to connect.` : `Dialer open chestunna${name ? ", " + name : ""}. Call nokkithe connect avuthundi.`, { type: "call", name, number: num });
+      return done(en ? `Opening the dialer${name ? " for " + name : ""}. Tap call to connect.` : `Dialer open chesthunna${name ? ", " + name : ""}. Call nokkithe connect avuthundi.`, { type: "call", name, number: num });
     }
     case "whatsapp": {
       const num = digitsNum(it.number || it.name); const name = num ? "" : String(it.name || "").slice(0, 60); const msg = String(it.message || "").slice(0, 1000);
@@ -7909,6 +7955,9 @@ async function appAssist(env, u, body, lang) {
     case "open": {
       const TEL = { "యూట్యూబ్": "youtube", "గూగుల్": "google", "వాట్సాప్": "whatsapp", "ఇన్‌స్టాగ్రామ్": "instagram", "ఇన్స్టాగ్రామ్": "instagram", "ఫేస్‌బుక్": "facebook", "ఫేస్బుక్": "facebook", "మ్యాప్స్": "maps", "జీమెయిల్": "gmail", "టెలిగ్రామ్": "telegram", "స్పాటిఫై": "spotify" };
       let tg = String(it.target || "").toLowerCase().replace(/\b(app|website|site)\b|యాప్/g, "").trim(); tg = TEL[tg] || tg;
+      // v184: a generic word ("Channel") is never a website — it
+      // must not become a Google search. Ask for the real name.
+      if (!APPS[tg] && /^(channel|video|videos|app|website|site|page)$/.test(tg)) return done(en ? "Which channel? Tell me the channel name." : "Ae channel? Channel peru cheppu.");
       let url = APPS[tg] || (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(tg) ? "https://" + tg : "");
       if (!url) url = "https://www.google.com/search?q=" + encodeURIComponent(it.target || tg);
       const label = (APPS[tg] ? tg : (it.target || tg)).replace(/^\w/, c => c.toUpperCase());
@@ -7917,9 +7966,16 @@ async function appAssist(env, u, body, lang) {
     }
     case "playLatest": {
       const ch = String(it.target || "").slice(0, 80);
+      // v184: app-first — the phone plays it in the YouTube app;
+      // the search-page fallback is WhatsApp-only (no phone there).
+      if (!wa) {
+        const lv = await ytLatestLongVideo(env, u.n, ch, +it.subs || 0).catch(() => null);
+        const payload = JSON.stringify({ channel: ch, subs: +it.subs || 0, videoId: lv ? lv.id : "", title: lv ? lv.title : "", url: lv ? "https://www.youtube.com/watch?v=" + lv.id : "" });
+        return done(en ? `Playing the latest long video from ${ch}${lv && lv.title ? " — " + lv.title : ""}.` : `${ch} channel latest long video play chesthunna${lv && lv.title ? " — " + lv.title : ""}…`, { type: "phone", op: "yt_play", text: payload });
+      }
       const fallback = async () => {
         const url = "https://www.youtube.com/results?search_query=" + encodeURIComponent(ch + " latest video");
-        return done(en ? `Opening YouTube search for the latest video from ${ch}.` : `${ch} latest video kosam YouTube search open chestunna.`, { type: "play", query: ch, url });
+        return done(en ? `Opening YouTube search for the latest video from ${ch}.` : `${ch} latest video kosam YouTube search open chesthunna.`, { type: "play", query: ch, url });
       };
       const t2 = await ytTokenShared(env, u.n).catch(() => null);
       if (!t2) return fallback();
@@ -7936,7 +7992,7 @@ async function appAssist(env, u, body, lang) {
         const vid = sn && sn.resourceId && sn.resourceId.videoId;
         if (!vid) return fallback();
         const url = "https://www.youtube.com/watch?v=" + vid;
-        return done(en ? `Playing the latest video from ${sn.channelTitle || ch}: "${sn.title}".` : `${sn.channelTitle || ch} latest video play chestunna: "${sn.title}".`, { type: "play", query: ch, url });
+        return done(en ? `Playing the latest video from ${sn.channelTitle || ch}: "${sn.title}".` : `${sn.channelTitle || ch} latest video play chesthunna: "${sn.title}".`, { type: "play", query: ch, url });
       } catch { return fallback(); }
     }
     case "play": {
@@ -7944,8 +8000,8 @@ async function appAssist(env, u, body, lang) {
       // v183: channel latest-long — phone plays it in the YouTube app
       // and verifies playback; the reply names the REAL video title.
       if (it.channelLatestLong && !wa) {
-        const lv = await ytLatestLongVideo(env, u.n, q).catch(() => null);
-        const payload = JSON.stringify({ channel: q, videoId: lv ? lv.id : "", title: lv ? lv.title : "", url: lv ? "https://www.youtube.com/watch?v=" + lv.id : "" });
+        const lv = await ytLatestLongVideo(env, u.n, q, +it.subs || 0).catch(() => null);
+        const payload = JSON.stringify({ channel: q, subs: +it.subs || 0, videoId: lv ? lv.id : "", title: lv ? lv.title : "", url: lv ? "https://www.youtube.com/watch?v=" + lv.id : "" });
         const name = q.replace(/\b\w/g, c => c.toUpperCase());
         return done(en ? `Playing the latest long video from ${name}${lv && lv.title ? " — " + lv.title : ""}.` : `${name} channel latest long video play chesthunna${lv && lv.title ? " — " + lv.title : ""}…`, { type: "phone", op: "yt_play", text: payload });
       }
@@ -7956,11 +8012,11 @@ async function appAssist(env, u, body, lang) {
       const vid = await ytFirstVideoId(env, u.n, q).catch(() => "");
       if (vid) {
         const url = "https://www.youtube.com/watch?v=" + vid;
-        if (wa) return done(en ? `Playing ${q} on YouTube — tap the link if it doesn't open.\n${url}` : `${q} YouTube lo play chestunna — open avvakapothe link nokku.\n${url}`, { type: "play", query: q, url, videoId: vid });
-        return done(en ? `Playing ${q} on YouTube.` : `${q} YouTube lo play chestunna.`, { type: "play", query: q, url, videoId: vid });
+        if (wa) return done(en ? `Playing ${q} on YouTube — tap the link if it doesn't open.\n${url}` : `${q} YouTube lo play chesthunna — open avvakapothe link nokku.\n${url}`, { type: "play", query: q, url, videoId: vid });
+        return done(en ? `Playing ${q} on YouTube.` : `${q} YouTube lo play chesthunna.`, { type: "play", query: q, url, videoId: vid });
       }
       if (wa) return done(en ? `YouTube search for ${q}: tap the link.\n${ytSearch}` : `${q} kosam YouTube search link: ${ytSearch}\nLink nokku, first result play cheyyi.`, { type: "play", query: q, url: ytSearch });
-      return done(en ? `Opening YouTube for ${q}. Autoplay depends on YouTube; if it doesn't start, tap the first result.` : `${q} kosam YouTube open chestunna. Auto play YouTube meeda depend avuthundi; start avvakapothe first result nokku.`, { type: "play", query: q, url: ytSearch });
+      return done(en ? `Opening YouTube for ${q}. Autoplay depends on YouTube; if it doesn't start, tap the first result.` : `${q} kosam YouTube open chesthunna. Auto play YouTube meeda depend avuthundi; start avvakapothe first result nokku.`, { type: "play", query: q, url: ytSearch });
     }
     case "phone": {
       // v124: the shell's accessibility service performs it; the app

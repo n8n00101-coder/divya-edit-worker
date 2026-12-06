@@ -72,7 +72,7 @@ let r = await post(makeWorld(true), "play telugu song");
 check("api: action is play", r.action && r.action.type === "play", JSON.stringify(r.action));
 check("api: watch url", r.action && r.action.url === "https://www.youtube.com/watch?v=dQw4w9WgXcQ", JSON.stringify(r.action));
 check("api: videoId carried", r.action && r.action.videoId === "dQw4w9WgXcQ");
-check("api: reply claims playing", /play chestunna/i.test(r.reply || ""), r.reply);
+check("api: reply claims playing", /play chesthunna/i.test(r.reply || ""), r.reply);
 
 // 2. HTML route (no token) resolves a watch URL.
 MODE = "html";
@@ -83,7 +83,7 @@ check("html: watch url", r.action && r.action.url === "https://www.youtube.com/w
 MODE = "none";
 r = await post(makeWorld(false), "play telugu song");
 check("fallback: search url", r.action && /results\?search_query=/.test(r.action.url || ""), JSON.stringify(r.action));
-check("fallback: no false playing claim", !/play chestunna/i.test(r.reply || ""), r.reply);
+check("fallback: no false playing claim", !/play chesthunna/i.test(r.reply || ""), r.reply);
 
 console.log(`ytplaytest: ${pass}/${pass + fail}`);
 process.exit(fail ? 1 : 0);
