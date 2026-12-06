@@ -72,8 +72,13 @@ def _num_spec(text):
     words = re.findall(r"[a-z]+", s.lower())
     total = 0
     seen = False
+    _mult = {"hundred": 100, "thousand": 1000, "lakh": 100000,
+             "million": 1000000, "crore": 10000000}
     for w in words:
-        if w in _NUM_WORDS:
+        if w in _mult:
+            total = (total or 1) * _mult[w]
+            seen = True
+        elif w in _NUM_WORDS:
             total += _NUM_WORDS[w]
             seen = True
         elif seen:
@@ -144,7 +149,7 @@ def _kind_data(sentence, idx, used, diversify=False):
             col = "red" if any(k in low for k in
                                ("risk", "death", "die", "higher", "cancer",
                                 "rape", "crime", "accident", "crash", "kill")) \
-                else "yellow"
+                else "green"
             icon = "sad" if col == "red" else "person"
             return "ring", {"pct": int(pct_val) if pct_val == int(pct_val) else pct_val,
                             "label": _label(s), "color": col,
