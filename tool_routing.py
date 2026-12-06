@@ -117,6 +117,22 @@ TOOL_META = {
     "video_word_transcript": {"caps": ["transcription"], "cost": "slow",
                               "use": "word timings, caption cues, pause cuts",
                               "avoid": "never invent a transcript on FAILED"},
+    "video_rough_cut": {"caps": ["rough-cut"], "cost": "slow",
+                        "use": "free local dialogue rough cut: "
+                               "pauses, fillers, bad restarts, "
+                               "repeated takes -> MP4 + EDL + SRT",
+                        "avoid": "review the EDL before delivery; "
+                                 "a rough cut is not a taste edit"},
+    "dialogue_take_graph": {"caps": ["rough-cut"],
+                            "cost": "slow",
+                            "use": "sentence/take graph: restart "
+                                   "and retake edges, take scores",
+                            "avoid": "the graph proposes; the "
+                                     "brain decides with reasons"},
+    "roughcut_qc": {"caps": ["rough-cut", "audio-qc"], "cost": "slow",
+                    "use": "QC a rough cut against its EDL: "
+                           "silence, duration, kept words heard",
+                    "avoid": "a FAIL means rework, never ship"},
     "brand_profile_get": {"caps": ["brand"], "cost": "fast",
                           "use": "read a channel brand profile + gaps",
                           "avoid": "—"},
@@ -328,6 +344,11 @@ CAPABILITY_KEYWORDS = [
     ("transcription", ["transcript", "transcribe", "captions",
                        "caption", "subtitles", "subtitle",
                        "word timestamps", "pause cuts"]),
+    ("rough-cut", ["rough cut", "rough-cut", "remove silences",
+                   "remove pauses", "cut the pauses",
+                   "remove fillers", "bad takes", "repeated takes",
+                   "dialogue cleanup", "clean up the dialogue",
+                   "autoedit", "auto edit"]),
     ("scene-analysis", ["scene", "scenes", "shot", "shots",
                         "footage", "b-roll", "broll", "cut points",
                         "shot boundaries"]),

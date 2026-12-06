@@ -623,8 +623,10 @@ def register_video_tools(reg, root):
     job workspace. Heavy dependencies load lazily inside the
     handlers; a missing dependency is a FAILED step, not a crash.
     The real implementation lives in video_tools.py."""
+    import roughcut
     import video_tools
-    return video_tools.register_video_tools(reg, root)
+    video_tools.register_video_tools(reg, root)
+    return roughcut.register_roughcut_tools(reg, root)
 
 
 # --------------------------------------------------------- hark gates
