@@ -80,8 +80,9 @@ async function send(world, text) {
 async function appChat(world, text, extra = {}) {
   const promises = [];
   const ctx = { waitUntil(p) { promises.push(Promise.resolve(p)); } }; ctx._p = promises;
-  const req = new Request("https://worker.test/api/chat", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + "a".repeat(48) }, body: JSON.stringify({ text, lang: "te", ...extra }) });
-  await world.kv.put("sess:" + "a".repeat(48), USER);
+  const asUser = extra.__user || USER; const tok = asUser === USER ? "a".repeat(48) : "b".repeat(48);
+  const req = new Request("https://worker.test/api/chat", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + tok }, body: JSON.stringify({ text, lang: "te", ...extra }) });
+  await world.kv.put("sess:" + tok, asUser);
   const res = await worker.fetch(req, world.env, ctx);
   await drain(ctx);
   return res.json().catch(() => ({}));
@@ -355,6 +356,49 @@ function check(name, cond, extra = "") {
   const rec = JSON.parse((await w.kv.get("setupjob:b187")) || "{}");
   check("R30 status ask reports browse sanitized", /Browse ayipoyindhi/.test(res.reply || "") && /Result clear ga raaledhu/.test(res.reply || "") && !/cannot open|running inside a web browser/.test(res.reply || ""), (res.reply || "").slice(0, 240));
   check("R30 browse marked reported once", rec.reported === true, JSON.stringify(rec).slice(0, 160));
+}
+
+// R31 — APP (v190, Ajju screenshot 2026-12-06 12:47 IST): "Ndhuku
+// fail ayindhi" answers the REAL recorded failure reason (the
+// runner's topic-lock gate note on the History record), never the
+// bare "job aagipoyindhi" line.
+{
+  const w = makeWorld(); brainImpl = async () => "Sare.";
+  await w.kv.put(`histcount:${USER}`, "5");
+  await w.kv.put(`hist:${USER}:5`, JSON.stringify({ n: 5, job: "j5", title: "16 century padava", topic: "16 century lo oka padava tho chaala mandhi ocean lo veltthunatu ai", state: "failed", failedAt: Date.now(), at: Date.now(), note: "Video create fail ayyindi: TASTE DIRECTOR GATE: delivery blocked — review rework: TOPIC LOCK: scenes on-topic 0/7" }));
+  const res = await appChat(w, "Ndhuku fail ayindhi");
+  check("R31 why-fail answers recorded reason", /quality check aapesindhi/.test(res.reply || "") && !/job aagipoyindhi\. "Finish cheyu"/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+}
+// R32 — APP (v190): "Emaindhi ayindha" on the same failed record
+// also carries the recorded reason.
+{
+  const w = makeWorld(); brainImpl = async () => "Sare.";
+  await w.kv.put(`histcount:${USER}`, "5");
+  await w.kv.put(`hist:${USER}:5`, JSON.stringify({ n: 5, job: "j5", title: "16 century padava", topic: "16 century lo oka padava tho chaala mandhi ocean lo veltthunatu ai", state: "failed", failedAt: Date.now(), at: Date.now(), note: "Video create fail ayyindi: TASTE DIRECTOR GATE: delivery blocked — review rework: TOPIC LOCK: scenes on-topic 0/7" }));
+  const res = await appChat(w, "Emaindhi ayindha");
+  check("R32 status ask carries reason", /finish avvaledhu/.test(res.reply || "") && /quality check aapesindhi/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+}
+// R33 — APP (v190): an explicit AI-video order with no Kaggle key
+// gets one clear in-chat step and the order parks — no generic
+// failure, no documentary substitute.
+{
+  const w = makeWorld(); brainImpl = async () => "Sare, video start chesa.";
+  const U2 = "918888888888"; w.env.OWNERS = USER + "," + U2;
+  const res = await appChat(w, "16 century lo oka padava tho chaala mandhi ocean lo veltthunatu ai video create chesi chupinchu", { __user: U2 });
+  const pend = JSON.parse((await w.kv.get(`vgpend:${U2}`)) || "null");
+  check("R33 ai video parks with one kaggle step", /Kaggle connect cheyyi/.test(res.reply || "") && !!pend && /padava/.test(pend.prompt || ""), (res.reply || "").slice(0, 240));
+}
+// R34 — APP (v190): once the Kaggle key lands, the parked AI-video
+// order auto-starts on the next chat turn.
+{
+  const w = makeWorld(); brainImpl = async () => "Sare.";
+  const U2 = "918888888888"; w.env.OWNERS = USER + "," + U2;
+  await w.kv.put(`vgpend:${U2}`, JSON.stringify({ prompt: "16 century padava ocean", at: Date.now() }));
+  await w.kv.put(`ukey:${U2}:kaggle`, JSON.stringify({ ok: true }));
+  await w.kv.put(`histcount:${U2}`, "5");
+  const res = await appChat(w, "Video ayindha", { __user: U2 });
+  const e6 = JSON.parse((await w.kv.get(`hist:${U2}:6`)) || "null");
+  check("R34 parked ai video auto-starts", /AI video ippudu start chesa/.test(res.reply || "") && e6 && e6.src === "videogen", (res.reply || "").slice(0, 240) + " " + JSON.stringify(e6).slice(0, 120));
 }
 
 console.log(`\nreplytest: ${pass} passed, ${fail} failed`);

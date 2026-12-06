@@ -178,5 +178,14 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
   ck("chat design message + send sizes", CSS.includes("#s-chat .msg{font-size:13.5px") && CSS.includes("aspect-ratio:1") && CSS.includes('body[data-screen="chat"] .composer #chatSend{background:#16181d!important'));
   ck("worker stale-job gate + admin identity", WORKER.includes("isJobStatusAsk(cleanText || text)") && WORKER.includes("adminIdentityReply(env, u, cleanText || text, lang)") && WORKER.includes("stripFalseMobileAppLimit"));
 }
+/* v191 guards (Ajju 2026-12-06 12:54 IST): Take Control manual
+   clicks must register — the app-set tc flag survives runner
+   heartbeats, and the runner/job drain delivers the full queue */
+{
+  ck("tc flag survives runner heartbeats", WORKER.includes('rec.tc = !!body.tc || (rec.tc === true && (rec.pauseReason === "signin" || rec.pauseReason === "captcha"))'));
+  ck("runner/job delivers full tc queue", WORKER.includes("tcInputs = q.slice(0, 120)") && !WORKER.includes("tcInputs = q.slice(0, 30)"));
+  ck("live view tap sends click", JS.includes('tcSend({ type: "click", x: p.x, y: p.y })') && JS.includes("img.onclick = e => { if (!liveCtl) return;"));
+  ck("hand-back resumes job", JS.includes('await api("setup/continue", { method: "POST", json: {} })'));
+}
 console.log(`controlguardtest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

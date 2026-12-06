@@ -1952,3 +1952,8 @@ body[data-screen="chat"] .tabbar a svg{width:20px;height:20px}
 .sk-step.focus .mech-hl{stroke:#FFD166;stroke-width:3.4}
 .sk-step.focus .mech-spark{stroke:#FFD166}
 @media (prefers-reduced-motion:reduce){.mech-piston,.mech-crank,.mech-wheel,.mech-spark,.mech-chain,.mech-flow{animation:none}}
+
+/* v190: the floating header (circles + penguin + live progress)
+   reserves its full height — the first chat card (setup banner)
+   starts below it, never under the penguin or progress text. */
+#s-chat .msgs{padding-top:calc(140px + var(--sat))!important;scroll-padding-top:calc(140px + var(--sat))}

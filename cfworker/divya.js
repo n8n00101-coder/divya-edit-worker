@@ -1217,7 +1217,7 @@ async function handle(env, m) {
         if (!igPrompt) { const a2 = "Em image cheyali? Subject cheppu, chestha."; hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
         const tk = await tokSpend(env, user, TOK.COST.image);
         if (!tk.ok) { const a2 = tokMsg("te", tk); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
-        const gen = await generateImage(env, igPrompt);
+        const gen = await generateImageChecked(env, igPrompt);
         if (!gen.ok) { await tokRefund(env, user, tk, TOK.COST.image); const a2 = imageGenFailLine("te"); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
         const sent = await waSendImage(env, user, gen.b64, `Nee image ready — ${igPrompt}.`);
         hh.push({ role: "user", content: text }, { role: "assistant", content: sent.ok ? `[image] ${igPrompt}` : imageGenFailLine("te") }); await remember(env, user, hh);
@@ -2103,7 +2103,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     }
     const tk = await tokSpend(env, u.n, TOK.COST.image);
     if (!tk.ok) { const a2 = tokMsg(lang, tk); h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
-    const gen = await generateImage(env, igPrompt);
+    const gen = await generateImageChecked(env, igPrompt);
     if (!gen.ok) { await tokRefund(env, u.n, tk, TOK.COST.image); const a2 = imageGenFailLine(lang); h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     const a2 = lang === "en" ? `Here's your image — ${igPrompt}.` : `Nee image ready — ${igPrompt}.`;
     h.push({ role: "assistant", content: `[image] ${igPrompt}` }); await remember(env, u.n, h);
@@ -2440,6 +2440,43 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // ledger) that the live path somehow missed is replayed onto the
   // running job before answering — history is never forgotten.
   if (activeJob) { try { const doneTexts = new Set(((activeJob.appjob && activeJob.appjob.corrections) || []).map(c => c.text)); for (const e of await instrLedger(env, u.n)) { if (e.at >= (activeJob.at || 0) && !doneTexts.has(e.t) && isJobCorrection(e.t)) { await applyJobCorrection(env, u.n, activeJob, e.t); activeJob = await activeVideoJob(env, u.n).catch(() => activeJob); } } } catch {} }
+  // v190 (Ajju screenshot 2026-12-06): an explicit "ai video" order
+  // goes to the AI-video route (free model pool on the user's own
+  // Kaggle GPU) — never silently to the documentary create. No
+  // Kaggle key on record = one clear in-chat step and the order
+  // parks; it auto-starts when the key lands (keys/kaggle save or
+  // the next chat turn), never a generic failure.
+  const vgPend = JSON.parse((await env.KV.get(`vgpend:${u.n}`)) || "null");
+  if (vgPend && vgPend.prompt && !activeJob && (await env.KV.get(`ukey:${u.n}:kaggle`).catch(() => null))) {
+    await env.KV.delete(`vgpend:${u.n}`);
+    const tkV = await tokSpend(env, u.n, TOK.COST.video_create);
+    if (tkV.ok) {
+      const vg = await startVideogen(env, u.n, vgPend.prompt, null).catch(() => null);
+      if (vg) { await recordSpend(env, vg.job, u.n, tkV, TOK.COST.video_create); const a2 = lang === "en" ? `Kaggle is connected — your AI video started now. I'll send it here when it's ready.` : `Kaggle connect ayindhi — nee AI video ippudu start chesa. Ready ayyaka ikkade pampistha.`; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: true, video_job: vg.job, video_num: vg.num, premium_required: false, brain: u.via || "shared" }; }
+      await tokRefund(env, u.n, tkV, TOK.COST.video_create);
+    }
+  }
+  if (!activeJob && /\bai\s*video\b/i.test(cleanText) && (isCreateOrder(cleanText) || /\b(chupinchu|create|generate|make|cheyu|cheyyi)\b/i.test(cleanText)) && !askOnlyQ(cleanText)) {
+    const prompt = (extractTopic(cleanText) || cleanText).slice(0, 300);
+    const krec = await env.KV.get(`ukey:${u.n}:kaggle`).catch(() => null);
+    let a2;
+    if (!krec) {
+      await env.KV.put(`vgpend:${u.n}`, JSON.stringify({ prompt, at: Date.now() }), { expirationTtl: 86400 * 7 });
+      a2 = lang === "en" ? "AI video renders on your own free Kaggle GPU — one step: connect Kaggle in Setup. The moment it's connected, I'll start this video myself." : "AI video nee free Kaggle GPU meedhane render avthundhi — okka step: Setup lo Kaggle connect cheyyi. Connect ayinappudu ee video nene start chestha.";
+      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+      return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
+    }
+    const tkV = await tokSpend(env, u.n, TOK.COST.video_create);
+    if (!tkV.ok) a2 = tokMsg(lang, tkV);
+    else {
+      const vg = await startVideogen(env, u.n, prompt, null).catch(() => null);
+      if (vg) { await recordSpend(env, vg.job, u.n, tkV, TOK.COST.video_create); a2 = lang === "en" ? `AI video ${vg.num} started — it renders on your Kaggle GPU. I'll send it here when it's ready.` : `AI video ${vg.num} start chesa — nee Kaggle GPU meedha render avthundhi. Ready ayyaka ikkade pampistha.`; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: true, video_job: vg.job, video_num: vg.num, premium_required: false, brain: u.via || "shared" }; }
+      await tokRefund(env, u.n, tkV, TOK.COST.video_create);
+      a2 = lang === "en" ? "The video machine didn't start just now. Your tokens were returned — try again in a few minutes." : "Video machine ippudu start avvaledu. Tokens venakki ichesa — konchem sepu tarvatha try cheyyi.";
+    }
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
+  }
   // v117: word boundaries — bare "ready" matched inside "already"
   // ("already oka video send chesa" was misread as a status question).
   // v122: "Entha ayindhi" / "Entha percent complete chesav" are
@@ -2465,6 +2502,14 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     if (!contTopic) { for (const m of [...h].reverse()) { if (m && m.role === "user") { const tp = extractTopic(String(m.content || "")); if (tp) { contTopic = tp; break; } } } }
     if (contHist && contHist.state === "done") {
       const a2 = lang === "en" ? "Your video is ready — it's in My videos (History), you can watch and download it there." : "Nee video ready ayyindhi — My videos (History) lo undhi, akkada nunchi chusi download cheskovachu.";
+      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+      return { reply: a2, video_started: false, video_job: null, premium_required: false, brain: u.via || "shared" };
+    }
+    // v190: a restart fixes the cause first. A failure whose cause
+    // is a missing connection (Kaggle/provider) cannot be fixed by
+    // restarting — surface the one step instead of looping.
+    if (contHist && /kaggle|provider ledu|connect cheyyi/i.test(String(contHist.note || ""))) {
+      const a2 = lang === "en" ? `That video stopped because ${failReasonLine(contHist.note, true)} — one step: connect it in Setup, then say "finish cheyu" and I'll restart the same topic.` : `Aa video aagindhi endukante ${failReasonLine(contHist.note, false)} — okka step: Setup lo connect cheyyi, tarvatha "finish cheyu" ani cheppu, adhe topic malli start chestha.`;
       h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
       return { reply: a2, video_started: false, video_job: null, premium_required: false, brain: u.via || "shared" };
     }
@@ -6963,6 +7008,68 @@ function imageGenIntent(text) {
     .replace(/\b(cheyu|cheyyi|cheyandi|cheyyandi|chesi|ivvu|pampu|kavali|naaku|naku|oka|okati|an|a|the|one|of|for me|me)\b/gi, " ")
     .replace(/\s+/g, " ").trim().replace(/^[:\-,. ]+|[:\-,. ]+$/g, "");
 }
+// v190 (Ajju screenshot 2026-12-06): an image order keeps EVERY
+// scene element from the request — subject, setting, era, action.
+// The prompt is built in English from all extracted elements
+// (Romanized Telugu subjects mapped), the generated image is
+// vision-checked for each element, and a missing element fixes
+// the prompt and regenerates instead of delivering the wrong
+// picture (family portrait with no boat/ocean was the bug).
+const IMG_ELEMENTS = [
+  ["family", /\b(family|kutumbam|kutumbham)\b/i, "a family (parents and children together)"],
+  ["boat", /\b(boat|ship|padava|padavalu|nauka|sailboat)\b/i, "a wooden boat"],
+  ["ocean", /\b(ocean|sea|samudram|samudra)\b/i, "the open ocean"],
+  ["travel", /\b(travel|traveling|travelling|journey|voyage|sailing|veltthunatu|velthunatu|veltthunnatu|velthunnatu|yatra)\b/i, "traveling"],
+  ["people", /\b(people|mandhi|mandi|janam|sailors?|crew)\b/i, "people"],
+  ["children", /\b(children|kids|pillalu)\b/i, "children"],
+  ["house", /\b(house|home|illu|inti)\b/i, "a house"],
+  ["village", /\b(village|ooru|gramam)\b/i, "a village"],
+  ["city", /\b(city|town|pattanam|nagaram)\b/i, "a city"],
+  ["tree", /\b(tree|trees|chettu|chettlu)\b/i, "trees"],
+  ["rain", /\b(rain|varsham|vana)\b/i, "rain"],
+  ["sunset", /\b(sunset|sunrise|suryastam)\b/i, "sunset light"],
+  ["king", /\b(king|raju|queen|rani)\b/i, "a king"],
+  ["war", /\b(war|battle|yuddham)\b/i, "a battle"],
+  ["century16", /\b(16(th)?\s*century|century\s*16|16\s*shatabdam)\b/i, "16th century era (period clothing and ship)"],
+];
+function imageSceneElements(text) {
+  const t = String(text || "");
+  return IMG_ELEMENTS.filter(([, rx]) => rx.test(t)).map(([key, , en]) => ({ key, en }));
+}
+function buildImagePrompt(raw, elements, missing) {
+  if (!elements.length) return String(raw || "");
+  const list = elements.map(e => e.en).join(", ");
+  let p = `Wide scene photograph-style image showing ALL of these together: ${list}. Every listed element must be clearly visible in one scene. Subject request: ${String(raw || "").slice(0, 300)}`;
+  if (missing && missing.length) p += ` IMPORTANT: the previous image missed ${missing.join(", ")} — show ${missing.join(", ")} prominently in the centre of the scene.`;
+  return p;
+}
+async function verifyImageElements(env, b64, elements) {
+  if (!elements.length) return { ok: true, missing: [] };
+  if (!env.AI) return { ok: false, missing: elements.map(e => e.key), unverified: true };
+  try {
+    const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    const ask = `Look at this image. For each element answer on its own line exactly as "key: YES" or "key: NO". Elements: ${elements.map(e => e.key).join(", ")}.`;
+    const r = await env.AI.run("@cf/meta/llama-3.2-11b-vision-instruct", { image: Array.from(bytes), prompt: ask, max_tokens: 200 });
+    const ans = String((r && (r.response || r.description)) || "");
+    if (!ans) return { ok: false, missing: elements.map(e => e.key), unverified: true };
+    const missing = elements.filter(e => !new RegExp(`${e.key}\\s*:\\s*yes`, "i").test(ans)).map(e => e.key);
+    return { ok: missing.length === 0, missing };
+  } catch { return { ok: false, missing: elements.map(e => e.key), unverified: true }; }
+}
+async function generateImageChecked(env, rawPrompt) {
+  const elements = imageSceneElements(rawPrompt);
+  let missing = [];
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const gen = await generateImage(env, buildImagePrompt(rawPrompt, elements, missing));
+    if (!gen.ok) return gen;
+    if (!elements.length) return gen;
+    const v = await verifyImageElements(env, gen.b64, elements);
+    if (v.ok) return { ...gen, elements: elements.map(e => e.key), attempts: attempt + 1 };
+    missing = v.missing;
+    if (v.unverified && attempt === 2) return { ok: false, error: "image elements unverified" };
+  }
+  return { ok: false, error: "image missing elements: " + missing.join(",") };
+}
 async function generateImage(env, prompt) {
   if (!env.AI) return { ok: false, error: "ai binding missing" };
   try {
@@ -7368,6 +7475,22 @@ async function applyJobCorrection(env, n, activeJob, text) {
   if (/(eppudu|always|prathi\s*sari|every\s*time|next\s+videos?)/i.test(text)) await env.KV.put(`nextpref:${n}`, JSON.stringify({ gender: spec.voiceGender || "", langName: spec.voiceLang || "", at: Date.now() }), { expirationTtl: 86400 }).catch(() => {});
   return spec;
 }
+// v190 (Ajju screenshot 2026-12-06): a failed video answers with
+// the REAL recorded reason in plain words — the runner's note on
+// the History record, mapped to the user's language. Never the
+// bare "job aagipoyindhi" when a cause is on record.
+function failReasonLine(note, en) {
+  const t = String(note || "");
+  if (/topic lock|taste director/i.test(t)) return en ? "the quality check stopped it because the script didn't match the topic" : "script topic ki sarigga match avvaledu ani quality check aapesindhi";
+  if (/kaggle/i.test(t)) return en ? "Kaggle is not connected yet" : "Kaggle inka connect avvaledu";
+  if (/dispatch fail|machine start avvaledu/i.test(t)) return en ? "the video machine didn't start" : "video machine start avvaledu";
+  if (/madhyalo aagipoyindhi|response raledhu/i.test(t)) return en ? "the video machine stopped midway and didn't respond" : "video machine madhyalo aagipoyindhi, response raledhu";
+  if (/voice compute|voice okka line/i.test(t)) return en ? "the voice step couldn't finish" : "voice step complete avvaledu";
+  const clean = t.replace(/^(video create|edit|job) fail ayyindi:\s*/i, "").replace(/\s+/g, " ").trim().slice(0, 120);
+  // A stage note ("voice rendering") is not a failure reason.
+  if (!clean || /^(voice rendering|rendering|queued|working|editing|running|queue lo undhi|render avuthondi)\b/i.test(clean)) return en ? "the job stopped" : "job aagipoyindhi";
+  return clean;
+}
 // v122: status from the job record — stage + elapsed + corrected
 // spec; a percent ONLY when the record holds one (never invented).
 async function videoStatusReply(env, n, lang, activeJob, appjob, lastHist, qText) {
@@ -7395,7 +7518,7 @@ async function videoStatusReply(env, n, lang, activeJob, appjob, lastHist, qText
   // a job or topic exists in this chat's records.
   const lastTopic = topicFromBrief((last && last.topic) || (appjob && appjob.brief) || "");
   if (last && last.state === "done") return en ? "Your last video is ready — it's in My videos (History), you can watch and download it there." : "Nee last video ready ayyindhi — My videos (History) lo undhi, akkada nunchi chusi download cheskovachu.";
-  if (last && ["failed", "error", "cancelled"].includes(String(last.state || ""))) return en ? `Your ${lastTopic || "last"} video didn't finish — the job stopped. Say "finish cheyu" and I'll restart the same topic.` : `Nee ${lastTopic || "last"} video finish avvaledhu — job aagipoyindhi. "Finish cheyu" ani cheppu, adhe topic malli start chestha.`;
+  if (last && ["failed", "error", "cancelled"].includes(String(last.state || ""))) { const why = failReasonLine(last.note, en); return en ? `Your ${lastTopic || "last"} video didn't finish — ${why}. Say "finish cheyu" and I'll fix the cause and restart the same topic.` : `Nee ${lastTopic || "last"} video finish avvaledhu — ${why}. "Finish cheyu" ani cheppu, cause fix chesi adhe topic malli start chestha.`; }
   if (last) return en ? `Your video job is on record${lastTopic ? ` — ${lastTopic}` : ""}. I'll send it here when it's ready.` : `Nee video job record lo undhi${lastTopic ? ` — ${lastTopic}` : ""}. Ready ayyaka ikkade pampistha.`;
   if (appjob && appjob.job) return en ? `Your video job is on record${lastTopic ? ` — ${lastTopic}` : ""}. Its progress hasn't updated in my records yet; I'll send it here when it's ready.` : `Nee video job record lo undhi${lastTopic ? ` — ${lastTopic}` : ""}. Record lo progress inka update avvaledhu; ready ayyaka ikkade pampistha.`;
   return en ? "No video is running right now. Tell me a topic and I'll start one." : "Ippudu em video run avvatledhu. Topic cheppu, start chestha.";
@@ -8138,7 +8261,18 @@ async function appKeys(req, env, u, p, body, lang) {
     if (!res.ok) return appJson(req, { ok: false, error: en ? `Kaggle didn't accept these credentials (${res.status || "network"}). Check the token and paste again.` : `Kaggle ee credentials accept cheyyaledhu (${res.status || "network"}). Token check chesi malli paste cheyyi.` }, 400);
     await storeKey(env, u.n, "kaggle", plain, { ...res, source: "manual" });
     await permAudit(env, u.n, { cls: "key_setup", target: "Kaggle key", basis: pg.basis, result: "done" });
-    return appJson(req, { ok: true, provider: "kaggle", who: res.who });
+    // v190: a parked AI-video order auto-starts the moment Kaggle
+    // connects — the user never has to ask twice.
+    let vgStarted = false;
+    try {
+      const pend = JSON.parse((await env.KV.get(`vgpend:${u.n}`)) || "null");
+      if (pend && pend.prompt) {
+        await env.KV.delete(`vgpend:${u.n}`);
+        const tkV = await tokSpend(env, u.n, TOK.COST.video_create);
+        if (tkV.ok) { const vg = await startVideogen(env, u.n, pend.prompt, null).catch(() => null); if (vg) { await recordSpend(env, vg.job, u.n, tkV, TOK.COST.video_create); vgStarted = true; } else await tokRefund(env, u.n, tkV, TOK.COST.video_create); }
+      }
+    } catch {}
+    return appJson(req, { ok: true, provider: "kaggle", who: res.who, ...(vgStarted ? { video_started: true } : {}) });
   }
   if (!KEYPROV[prov]) return appJson(req, { ok: false, error: "unknown provider" }, 400);
   if (p === "keys/save") {
@@ -9768,7 +9902,7 @@ async function appRunner(req, env, p, url, body) {
     if (state === "running") { const ref = st?.num ? { n, num: st.num } : await histNumForJob(env, job); if (ref) { const e2 = await histGet(env, ref.n, ref.num); if (e2 && e2.state !== "done" && e2.state !== "failed") { e2.state = "running"; e2.note = String(body.note || "").slice(0, 300); e2.upd = Date.now(); /* v74: last-evidence stamp the stuck rescue reads */ if (pct != null && pct >= (e2.pct || 0)) e2.pct = pct; await histPut(env, ref.n, e2); } } }
     if (state !== "running") { await env.KV.delete(`busy:${n}`); await env.KV.delete(`upl:${job}`); }
     if (state === "failed" && !delivered && st && st.job === job && !st.refunded) { const qk = `vmon:${n}:${istMonth()}`; const c = parseInt((await env.KV.get(qk)) || "0", 10); if (c > 0) await env.KV.put(qk, String(c - 1), { expirationTtl: 86400 * 40 }); await save({ state, note: String(body.note || "").slice(0, 300), refunded: true }); } // a failed edit doesn't use up a free edit
-    if (state === "failed" && !delivered) { const ref = st?.num ? { n, num: st.num } : await histNumForJob(env, job); if (ref) { const e2 = await histGet(env, ref.n, ref.num); if (e2 && !e2.has_result && !e2.doneAt) { e2.state = "failed"; e2.failedAt = Date.now(); /* v39 (D8): label the age honestly */ await histPut(env, ref.n, e2); } } }
+    if (state === "failed" && !delivered) { const ref = st?.num ? { n, num: st.num } : await histNumForJob(env, job); if (ref) { const e2 = await histGet(env, ref.n, ref.num); if (e2 && !e2.has_result && !e2.doneAt) { e2.state = "failed"; e2.failedAt = Date.now(); /* v39 (D8): label the age honestly */ e2.note = String(body.note || e2.note || "").slice(0, 300); /* v190: the runner's failure reason lands on the History record — status replies read it back instead of a generic line */ await histPut(env, ref.n, e2); } } }
     // v73: a runner-REPORTED failure refunds the recorded spend too —
     // before v73 only dispatch failures were refunded, so a create
     // whose runner died mid-flight kept the user's tokens even when
@@ -12982,7 +13116,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     // the app since the last poll, then clear the queue — read-and-clear,
     // so each input is delivered exactly once.
     let tcInputs = [];
-    try { const q = JSON.parse((await env.KV.get(`tcinput:${job}`)) || "[]"); if (Array.isArray(q) && q.length) { tcInputs = q.slice(0, 30); await env.KV.delete(`tcinput:${job}`); } } catch {}
+    try { const q = JSON.parse((await env.KV.get(`tcinput:${job}`)) || "[]"); if (Array.isArray(q) && q.length) { tcInputs = q.slice(0, 120); /* v191: deliver the whole queue (cap 120) — slicing 30 then deleting the key silently dropped streamed-typing bursts past 30 */ await env.KV.delete(`tcinput:${job}`); } } catch {}
     // v40 (R19): paused on email verification — feed the magic link
     // server-side from the user's Gmail (never through the agent's
     // redacted tool layer). Best-effort; never breaks the runner's poll.
@@ -13076,7 +13210,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     // Gemini Google sign-in). Store the reason as-is — never coerce a
     // captcha/signin pause into an email pause (that would tell the user
     // to tap an email link that does not exist).
-    if (state === "paused") { const fromStatus = String(body.status || "").startsWith("paused-") ? String(body.status).slice("paused-".length) : ""; const pr = String(body.reason || fromStatus || rec.pauseReason || "email").trim().toLowerCase(); rec.pauseReason = ["email", "sms", "captcha", "signin", "field"].includes(pr) ? pr : "email"; if (!body.note) rec.note = setupPauseLine(rec.pauseReason, "te"); if (prevState !== "paused") rec.pausedAt = Date.now(); /* v40: job.upd at pause, for the mail recency guard */ rec.tc = !!body.tc; /* v48: Take Control live-view active for this pause */ if (body.verifyWait) rec.verifyWait = true; /* v92: this pause began as an email verification — the Gmail feed + cron sweep keep working even if the pause later flips to a Take Control sign-in */ if ((rec.verifyWait || rec.pauseReason === "email") && (prevState !== "paused" || prevPr !== rec.pauseReason || (!prevVw && rec.verifyWait))) { try { await env.KV.put("verify:awaiting", "1"); } catch {} } /* v95 (DO-burn): arm the cron sweep's skip-marker on the TRANSITION into an email wait only — never on every heartbeat, or the marker put itself would burn the budget it saves */ }
+    if (state === "paused") { const fromStatus = String(body.status || "").startsWith("paused-") ? String(body.status).slice("paused-".length) : ""; const pr = String(body.reason || fromStatus || rec.pauseReason || "email").trim().toLowerCase(); rec.pauseReason = ["email", "sms", "captcha", "signin", "field"].includes(pr) ? pr : "email"; if (!body.note) rec.note = setupPauseLine(rec.pauseReason, "te"); if (prevState !== "paused") rec.pausedAt = Date.now(); /* v40: job.upd at pause, for the mail recency guard */ rec.tc = !!body.tc || (rec.tc === true && (rec.pauseReason === "signin" || rec.pauseReason === "captcha")); /* v191 (Ajju: Take Control clicks dead): a runner heartbeat posts the pause WITHOUT tc (pause_for_signin's LAST_PROGRESS has tc=false), which cleared the tc flag the app's setup/pause had set — check_stop then fell back to its 30s cadence and the user's taps sat unapplied. The app's Take Control flag now survives runner posts for the whole signin/captcha pause; setup/continue and running/terminal posts still clear it */ if (body.verifyWait) rec.verifyWait = true; /* v92: this pause began as an email verification — the Gmail feed + cron sweep keep working even if the pause later flips to a Take Control sign-in */ if ((rec.verifyWait || rec.pauseReason === "email") && (prevState !== "paused" || prevPr !== rec.pauseReason || (!prevVw && rec.verifyWait))) { try { await env.KV.put("verify:awaiting", "1"); } catch {} } /* v95 (DO-burn): arm the cron sweep's skip-marker on the TRANSITION into an email wait only — never on every heartbeat, or the marker put itself would burn the budget it saves */ }
     else if (state === "running") { rec.pauseReason = ""; rec.tc = false; rec.verifyWait = false; delete rec.pausedAt; }
     // v103: the structured in-chat ask (account creation — see
     // ACCOUNT_CREATION.md). The runner posts `awaiting` on the pause

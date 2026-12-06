@@ -436,6 +436,22 @@ def get_job():
     if not j or not j.get("provider"):
         print(f"SETUP FAIL: no job record for {JOB} (provider missing)", flush=True)
         raise SystemExit(1)
+    # v191 (Ajju 2026-12-06: "Take Control manual clicks work avvatledu"):
+    # the Worker's runner/job endpoint is read-and-clear, so EVERY
+    # get_job() drains the user's queued taps/typing. Wait loops that
+    # never pumped (wait_for_fed_link, the verify-email re-reads) threw
+    # those inputs away. Pump HERE, at the drain point: inputs are
+    # applied to the live page the moment they arrive, whichever loop
+    # fetched the job. tcInputs is cleared after applying so callers
+    # that also pump never double-apply; _tcApplied tells check_stop
+    # the user is driving. With no live page yet, inputs stay queued
+    # on the returned dict for the caller.
+    if j.get("tc"):
+        LAST_PROGRESS["tc"] = True  # heartbeats must keep the tc flag the app set
+    _inputs = j.get("tcInputs") or []
+    if _inputs and _CUR.get("page") is not None:
+        j["_tcApplied"] = tc_pump(_CUR["page"], j)
+        j["tcInputs"] = []
     return j
 
 
@@ -621,7 +637,7 @@ def check_stop():
             # apply them to the live page and stream fast frames on a
             # 0.8s cadence. A plain pause keeps the v95 30s heartbeat
             # cadence exactly as before.
-            applied = tc_pump(_CUR.get("page"), j)
+            applied = (j.get("_tcApplied") or 0) + tc_pump(_CUR.get("page"), j)
             driving = bool(j.get("tc")) or applied > 0
             if driving and _CUR.get("page") is not None:
                 tc_post_frame(_CUR["page"], fast=True)

@@ -55,6 +55,18 @@ def main():
         "mistakes that kill a short video hook")
     check("topic lock drifted script fails",
           rep2["checked"] and not rep2["ok"], rep2["detail"])
+    # v190 (video 5, 2026-12-06): a Romanized Telugu ordered topic
+    # binds English scenes about the same subject (padava=boat,
+    # mandhi=people, veltthunatu=journey) — 0/7 was the bug.
+    rep3 = tl.script_topic_report(
+        "16TH CENTURY OCEAN VOYAGE",
+        ["In the 16th century, a wooden ship crossed the ocean.",
+         "Sailors lived on the boat for months.",
+         "The crew faced storms on the open sea."],
+        "16 century lo oka padava tho chaala mandhi ocean lo "
+        "veltthunatu ai")
+    check("topic lock romanized telugu topic passes",
+          rep3["ok"], rep3["detail"])
 
     # --- deep-fix regressions (2026-12-04 mistake log) ---
     check("ordered_topic spec list form",
