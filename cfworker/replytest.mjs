@@ -255,5 +255,26 @@ function check(name, cond, extra = "") {
   check("R20 one language reply", !/never finished/.test(res.reply || "") && /finish avvaledhu|malli start|ready ayyindhi/.test(res.reply || ""), (res.reply || "").slice(0, 240));
 }
 
+
+// R21 — APP (v181, Ajju screenshot 2026-12-06): the failed job is NOT
+// the latest hist entry (a duplicate start sits above it) — bare
+// "Cheyu" must still restart the failed video, never upload copy.
+{
+  const w = makeWorld(); brainImpl = async () => "Sare.";
+  await w.kv.put(`hist:${USER}:3`, JSON.stringify({ n: 3, state: "running", topic: "Oka pedha ocean cruise ship", job: "j3" }));
+  await w.kv.put(`hist:${USER}:2`, JSON.stringify({ n: 2, state: "failed", topic: "Oka pedha ocean cruise ship", job: "j2" }));
+  await w.kv.put(`histcount:${USER}`, "3");
+  const res = await appChat(w, "Cheyu");
+  check("R21 cheyu restarts when failed is not latest", !/upload emi wait/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+}
+// R22 — APP (v181, Ajju screenshot 2026-12-06): a Romanized Telugu
+// create ask full of English nouns still replies in Romanized
+// Telugu, never the English "Starting now" line.
+{
+  const w = makeWorld(); brainImpl = async () => "Sare, start chesa.";
+  const res = await appChat(w, "Oka pedha ocean lo pedha cruise ship velthunatu ai videos 10 sec ai video chesi ivvu");
+  check("R22 romanized telugu reply", !/Starting now|I'll make everything/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+}
+
 console.log(`\nreplytest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

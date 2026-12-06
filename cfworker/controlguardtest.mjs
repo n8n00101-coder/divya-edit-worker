@@ -59,7 +59,7 @@ for (const m of JS.matchAll(/<button\b([^>]*)>/g)) {
 ck("dynamic buttons all wired", deadDyn.length === 0, deadDyn.join(" | "));
 ck("reply bar cancel wired", JS.includes('b.querySelector("button").onclick'));
 ck("lecture controls wired", JS.includes("back.addEventListener") && JS.includes("exit.addEventListener") && JS.includes("doubtBtn") && JS.includes("voiceBtn"));
-ck("paid plans have buy buttons", JS.includes('class="btn plan-buy"') && JS.includes("payBuy(b.dataset.plan)"));
+ck("paid plans have buy buttons", JS.includes('class="d-btn plan-buy"') && JS.includes("payBuy(b.dataset.plan)"));
 ck("connect failure retry wired", JS.includes("data-retry-connect") && JS.includes("loadConnect()"));
 ck("admin credit feedback wired", JS.includes("Tokens enter cheyu") && JS.includes("data-credit"));
 
@@ -125,8 +125,8 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
    two-segment token ring, weekly depletes before permanent */
 {
   ck("dashboard token ring", HTML.includes('id="tokRingWeek"') && HTML.includes('id="tokRingPerm"') && HTML.includes('id="tokWeekCount"') && HTML.includes('id="tokPermCount"'));
-  ck("ring weekly-first order", JS.includes("weekly (clear colour) depletes first") && JS.includes("rp.style.strokeDashoffset = `${-wArc}`"));
-  ck("ring blur permanent colour", CSS.includes(".ring-perm{stroke:#b9d2ff;opacity:.65"));
+  ck("ring weekly-first order", JS.includes("Weekly still depletes first") && JS.includes("rp.style.strokeDashoffset = `${-wArc}`"));
+  ck("ring colours v181 perm blue week sky", CSS.includes(".ring-perm{stroke:#2563eb") && CSS.includes(".ring-week{stroke:#a8c8f5"));
   ck("dashboard quick actions + services", HTML.includes("dash-grid") && HTML.includes("Connects apps") && HTML.includes("Messages apps"));
 }
 /* v158 guards (Ajju 2026-12-05): full-screen chat with background-free

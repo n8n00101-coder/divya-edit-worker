@@ -2110,9 +2110,13 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // video continuation, handled by the contRef restart below.
   let failedVideoCtx = false;
   if (bareOk && !/upload|post/i.test(text)) {
-    const lh0 = (await histList(env, u.n, 1).catch(() => []))[0];
-    const lastAsst0 = [...h].reverse().find(m => m && m.role === "assistant");
-    failedVideoCtx = !!((lh0 && ["failed", "error", "cancelled"].includes(String(lh0.state || ""))) || /finish cheyu|job aagipoyindhi|didn't finish|edit failed/i.test(String((lastAsst0 && lastAsst0.content) || "")));
+    // v181 (Ajju screenshot 2026-12-06): the failed job is not always
+    // the LATEST hist entry (a duplicate start can sit above it) and
+    // Julie's failed line is not always the last assistant turn —
+    // check the recent records, not just the newest one.
+    const lh5 = await histList(env, u.n, 5).catch(() => []);
+    const asstTxt = [...h].reverse().filter(m => m && m.role === "assistant").slice(0, 3).map(m => String(m.content || "")).join(" ");
+    failedVideoCtx = !!(lh5.some(e => e && ["failed", "error", "cancelled"].includes(String(e.state || ""))) || /finish cheyu|job aagipoyindhi|didn't finish|edit failed|state:\s*failed/i.test(asstTxt));
   }
   if (bareOk && !failedVideoCtx) {
     const a3 = lang === "en" ? "No upload is waiting right now. Say \"upload video 1 to YouTube\" to start one." : "Ippudu upload emi wait cheyatledhu. \"upload video 1 to YouTube\" ani cheppu, appudu start chestha.";
@@ -2539,6 +2543,20 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // never asks the user to recite a phrase to get work done.
   let premium_required = false; let startedEvidence = "";
   let tk = null, cost = 0;
+  // v181 (Ajju screenshot 2026-12-06): the same ask sent twice started
+  // TWO jobs for one topic. If a job for this same topic is already
+  // rendering, never start a duplicate — say it is already on.
+  if (go && busyNow && appjob && appjob.brief) {
+    const prevTp = topicFromBrief(appjob.brief).toLowerCase();
+    const newTp = (extractTopic(cleanText) || topicFromBrief(mm && mm[1]) || "").toLowerCase();
+    const words = s => new Set(s.split(/[^a-z0-9]+/).filter(w => w.length > 2));
+    const pw = words(prevTp), nw = words(newTp);
+    const overlap = [...nw].filter(w => pw.has(w)).length;
+    if (nw.size && overlap >= Math.max(2, Math.ceil(nw.size * 0.6))) {
+      ans = lang === "en" ? "That same video is already rendering — I'll send it here when it's ready. No second copy started." : "Adhe video already render avuthondi — ready ayyaka ikkade pampistha. Rendo copy start cheyyaledhu.";
+      go = false;
+    }
+  }
   if (go) { cost = videoCost(lengthMins(cleanText, mm && mm[1])); tk = await tokSpend(env, u.n, cost); if (!tk.ok) { ans = tokMsg(lang, tk); go = false; } }
   if (go) {
     let brief = (mm[1] || "AUTO").trim() || "AUTO";
@@ -6568,7 +6586,7 @@ function replyLangFor(text, lang) {
   if (/[\u0C00-\u0C7F]/.test(t)) return "te";
   if (/[\u0B80-\u0BFF]/.test(t)) return "ta";
   if (/[\u0900-\u097F]/.test(t)) return "hi";
-  if (/\b(entha|ayindhi|ayyindhi|ayindha|ayyindha|cheyu|cheyyi|chesav|chesa|mathrame|matrame|motham|mottham|ikkade|undali|chupistham|chupinchadam|telguu|telugu|kuda|anni|inka|sare|avunu|ledhu|ledu|icha|kadha|ndhuku|enduku|malli|cheyadam|ledha|topix|ichina|aduguthunnav|aagipoyindhi)\b/i.test(t)) return "te";
+  if (/\b(entha|ayindhi|ayyindhi|ayindha|ayyindha|cheyu|cheyyi|chesav|chesa|mathrame|matrame|motham|mottham|ikkade|undali|chupistham|chupinchadam|telguu|telugu|kuda|anni|inka|sare|avunu|ledhu|ledu|icha|kadha|ndhuku|enduku|malli|cheyadam|ledha|topix|ichina|aduguthunnav|aagipoyindhi|oka|pedha|pedda|chesi|ivvu|velthunatu|velthunna|velthundhi|undhi|unnayi|kavali|cheppu|chudu|pettu|theesuko|tharvatha|tarvatha|ippudu|emiti|enti|ela|ekkada|evaru|naaku|naku|neeku|meeru|memu|vallu|adhi|idhi|aa|ee)\b/i.test(t)) return "te";
   /* v169 (Ajju 2026-12-05): code-mixed chat (Telugu with English
      words here and there) gets the SAME mix back — not pure
      one language. */

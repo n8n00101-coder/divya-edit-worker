@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v180";
+const APP_V = "julie-v181";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -55,7 +55,7 @@ const T = {
     openMenu: "Menu open cheyyi", closeMenu: "Menu close cheyyi", menu: "Main menu", heyDivya: "Hey Julie — matladu", quickActions: "Shortcuts",
     sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Accounts connect", sSetup: "Server & API setup", sPlan: "Subscription", sAdmin: "Admin", sDownload: "App download", sMemory: "Memory", sSettings: "Settings", logout: "Logout",
     gChat: "Chat", gVoice: "Voice", gConnect: "Connect", gSetup: "Server setup", gPlan: "Plan", gDownload: "Download", gSettings: "Settings",
-    screen: n => `${n} screen`,
+    planDesignSub: "Tokens · weekly first, tarvatha permanent", packsT: "Token packs", plansT: "Plans", buyT: "Buy", weeklyResetT: "Weekly reset Monday", connectDesignSub: "Accounts connect chesthe Julie pani chesthundhi", settingsDesignSub: "App · account · privacy", setupDesignSub: "Models · servers · keys", voiceDesignSub: "Matladu, Julie pani chesthundhi", appT: "App", voiceSettingsT: "Voice settings", recentT: "Recent", modelsT: "Models", serversT: "Servers", modelsReadyT: "Models ready", tapTalkT: "Tap chesi matladu", voiceCmdsSub: "Call · WhatsApp · open · songs · reminders", connectAfterT: "Connect ayina tarvatha", connectAfterDesc: "Julie upload, mail, messages anni chat lone chesthundhi. Passwords eppudu chat lo adagadhu.", readyT: "ready", liveT: "Live", backupServerT: "Backup server", setupChipT: "Setup", chatModelsT: "Chat models", videoModelsT: "Video models", doneT: "Done", screen: n => `${n} screen`,
     heySub: "Tap chesi matladu: call, WhatsApp, open, songs, reminders",
     noJob: "Edit emi ledu", noJobSub: "Chat lo topic cheppu — Julie video create chesthundi.",
     online: "Online", thinking: "Typing…", listening: "Vintunna…", releaseToSend: "Vadilithe pamputha", typeMsg: "Message…", bubblePh: "Julie tho matladu…", holdMic: "Mic ni press chesi pattuko, matladu, vadilai.", holdToTalk: "Press chesi pattukoni matladu, leda message pampu", attachImage: "Image / video pampu",
@@ -111,7 +111,7 @@ const T = {
     openMenu: "Open menu", closeMenu: "Close menu", menu: "Main menu", heyDivya: "Hey Julie — talk", quickActions: "Shortcuts",
     sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Connect accounts", sSetup: "Server & API setup", sPlan: "Subscription", sAdmin: "Admin", sDownload: "Download app", sMemory: "Memory", sSettings: "Settings", logout: "Log out",
     gChat: "Chat", gVoice: "Voice", gConnect: "Connect", gSetup: "Server setup", gPlan: "Plan", gDownload: "Download", gSettings: "Settings",
-    screen: n => `${n} screen`,
+    planDesignSub: "Tokens · weekly first, then permanent", packsT: "Token packs", plansT: "Plans", buyT: "Buy", weeklyResetT: "Weekly reset Monday", connectDesignSub: "Connect accounts and Julie does the work", settingsDesignSub: "App · account · privacy", setupDesignSub: "Models · servers · keys", voiceDesignSub: "Speak, Julie does the work", appT: "App", voiceSettingsT: "Voice settings", recentT: "Recent", modelsT: "Models", serversT: "Servers", modelsReadyT: "Models ready", tapTalkT: "Tap and speak", voiceCmdsSub: "Call · WhatsApp · open · songs · reminders", connectAfterT: "After connecting", connectAfterDesc: "Julie uploads, mail and messages — all from chat. Passwords are never asked in chat.", readyT: "ready", liveT: "Live", backupServerT: "Backup server", setupChipT: "Setup", chatModelsT: "Chat models", videoModelsT: "Video models", doneT: "Done", screen: n => `${n} screen`,
     heySub: "Tap and speak: call, WhatsApp, open, songs, reminders",
     noJob: "No edit yet", noJobSub: "Tell me a topic in chat — Julie creates the video.",
     online: "Online", thinking: "Typing…", listening: "Listening…", releaseToSend: "Release to send", typeMsg: "Message…", bubblePh: "Chat with Julie…", holdMic: "Press and hold the mic, speak, then let go.", holdToTalk: "Press and hold to talk, or send message", attachImage: "Send image or video",
@@ -162,7 +162,7 @@ const T = {
     jobQueued: "एडिट कतार में है", jobRunSub2: "थोड़ा समय लगेगा। तैयार होने पर डाउनलोड यहीं मिलेगा।", jobDoneSub2: "डाउनलोड करें (3 दिन तक रहेगा)।", jobFailSub2: "यह एडिट आपके फ्री काउंट में नहीं गिना गया। लिंक/फ़ाइल देखकर फिर कोशिश करें।",
     email: "ईमेल", phone: "फ़ोन", planL: "प्लान", planFree: "फ्री", planPrem: "प्रीमियम (ओनर/दोस्त)", waLogin: "WhatsApp लॉग इन", f0: "हफ़्ते में 5 लाख टोकन (फ्री)",
     openMenu: "मेनू खोलें", closeMenu: "मेनू बंद करें", menu: "मुख्य मेनू", heyDivya: "हे Julie — बोलिए", quickActions: "शॉर्टकट", sHome: "होम", sChat: "चैट", sVoice: "वॉइस असिस्टेंट", sConnect: "अकाउंट कनेक्ट", sSetup: "सर्वर और API सेटअप", sPlan: "सब्सक्रिप्शन", sAdmin: "Admin", planAdminKeys: "Payment keys जोड़ें (Admin)", adminLockedT: "Admin access", adminChecking: "Admin access check हो रहा है…", adminLockedMsg: a => `इस account को admin access नहीं है${a ? " (" + a + ")" : ""}. Admin account से login करें.`, adminCheckFail: "Admin access check नहीं हुआ. Connection देखकर फिर try करें.", adminRecheck: "फिर check करें", sDownload: "ऐप डाउनलोड", sMemory: "मेमोरी", sSettings: "सेटिंग्स", logout: "लॉग आउट", gChat: "चैट", gVoice: "वॉइस", gConnect: "कनेक्ट", gSetup: "सर्वर सेटअप", gPlan: "प्लान", gDownload: "डाउनलोड", gSettings: "सेटिंग्स",
-    screen: n => `${n} स्क्रीन`,
+    planDesignSub: "टोकन · पहले weekly, फिर permanent", packsT: "Token packs", plansT: "Plans", buyT: "Buy", weeklyResetT: "Weekly reset Monday", connectDesignSub: "Accounts connect करने पर Julie काम करती है", settingsDesignSub: "App · account · privacy", setupDesignSub: "Models · servers · keys", voiceDesignSub: "बोलिए, Julie काम करती है", appT: "App", voiceSettingsT: "Voice settings", recentT: "Recent", modelsT: "Models", serversT: "Servers", modelsReadyT: "Models ready", tapTalkT: "Tap करके बोलिए", voiceCmdsSub: "Call · WhatsApp · open · songs · reminders", connectAfterT: "Connect होने के बाद", connectAfterDesc: "Julie upload, mail, messages सब chat से करती है। Passwords chat में कभी नहीं मांगे जाते।", readyT: "ready", liveT: "Live", backupServerT: "Backup server", setupChipT: "Setup", chatModelsT: "Chat models", videoModelsT: "Video models", doneT: "Done", screen: n => `${n} स्क्रीन`,
     heySub: "टैप करके बोलें: कॉल, WhatsApp, खोलें, गाने, रिमाइंडर",
     noJob: "कोई एडिट नहीं है", noJobSub: "चैट में टॉपिक बताओ — Julie वीडियो बना देगी।", online: "ऑनलाइन", thinking: "टाइप कर रही है…", listening: "सुन रही हूँ…", releaseToSend: "छोड़ने पर भेजा जाएगा", typeMsg: "मैसेज…", bubblePh: "Julie se baat karo…", holdMic: "माइक दबाकर रखें, बोलें, फिर छोड़ें।", holdToTalk: "दबाकर रखें और बोलें, या मैसेज भेजें", attachImage: "इमेज / वीडियो भेजें", emptyTitle: "Julie", emptySub: "चैट करें, बोलें, या काम बताएँ।", s1: "YouTube खोलें", s2: "अभी समय क्या है?", s3: "तुम क्या-क्या कर सकती हो?",
     length: "लंबाई", jobRun: "एडिट हो रहा है", jobRunSub: "थोड़ा समय लगेगा। तैयार होने पर यहीं भेजूँगी।", jobDone: "एडिट तैयार ✓", jobDoneSub: "Chat में देखें।", jobFail: "एडिट फ़ेल हो गया", jobFailSub: "फिर कोशिश करें।", started: "वीडियो शुरू कर दिया! तैयार होने पर यहीं भेजूँगी।", jobReadyAgo: a => `${a} pehle ready hua`, jobStartedAgo: a => `${a} pehle shuru hua`, jobFailedAgo: a => `${a} pehle fail hua`, tapToTalk: "टैप करके बोलें", vIdle: "टैप करके बोलें", vWake: "\"Hey Julie\" के लिए सुन रही हूँ…", vListen: "सुन रही हूँ… बोलिए", vThink: "सोच रही हूँ…", vSpeak: "बोल रही हूँ…", vNoSR: "इस ब्राउज़र में हमेशा-सुनना नहीं है। बोलने के लिए ऑर्ब को दबाकर रखें।", wakeSub: "सिर्फ़ जब ऐप स्क्रीन पर खुला हो, तब सुनती है",
@@ -206,7 +206,7 @@ const T = {
     jobQueued: "Edit queue me hai", jobRunSub2: "Thoda time lagega. Ready hone par download yahin milega.", jobDoneSub2: "Download karo (3 din tak rahega).", jobFailSub2: "Ye edit aapke free count me nahi gina gaya. Link/file dekh kar phir try karo.",
     email: "Email", phone: "Phone", planL: "Plan", planFree: "Free", planPrem: "Premium (owner/friend)", waLogin: "WhatsApp log in", f0: "Hafte me 5 lakh tokens (free)",
     openMenu: "Menu kholo", closeMenu: "Menu band karo", menu: "Main menu", heyDivya: "Hey Julie — bolo", quickActions: "Shortcuts", sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Accounts connect", sSetup: "Server & API setup", sPlan: "Subscription", sAdmin: "Admin", planAdminKeys: "Payment keys add karo (Admin)", adminLockedT: "Admin access", adminChecking: "Admin access check ho raha hai…", adminLockedMsg: a => `Is account ko admin access nahi hai${a ? " (" + a + ")" : ""}. Admin account se login karo.`, adminCheckFail: "Admin access check nahi hua. Connection dekhkar phir try karo.", adminRecheck: "Phir check karo", sDownload: "App download", sMemory: "Memory", sSettings: "Settings", logout: "Log out", gChat: "Chat", gVoice: "Voice", gConnect: "Connect", gSetup: "Server setup", gPlan: "Plan", gDownload: "Download", gSettings: "Settings",
-    screen: n => `${n} screen`,
+    planDesignSub: "Tokens · weekly first, phir permanent", packsT: "Token packs", plansT: "Plans", buyT: "Buy", weeklyResetT: "Weekly reset Monday", connectDesignSub: "Accounts connect karne par Julie kaam karti hai", settingsDesignSub: "App · account · privacy", setupDesignSub: "Models · servers · keys", voiceDesignSub: "Bolo, Julie kaam karti hai", appT: "App", voiceSettingsT: "Voice settings", recentT: "Recent", modelsT: "Models", serversT: "Servers", modelsReadyT: "Models ready", tapTalkT: "Tap karke bolo", voiceCmdsSub: "Call · WhatsApp · open · songs · reminders", connectAfterT: "Connect hone ke baad", connectAfterDesc: "Julie upload, mail, messages sab chat se karti hai. Passwords chat me kabhi nahi mange jate.", readyT: "ready", liveT: "Live", backupServerT: "Backup server", setupChipT: "Setup", chatModelsT: "Chat models", videoModelsT: "Video models", doneT: "Done", screen: n => `${n} screen`,
     heySub: "Tap karke bolo: call, WhatsApp, open, gaane, reminders",
     noJob: "Koi edit nahi hai", noJobSub: "Chat me topic batao — Julie video bana degi.", online: "Online", thinking: "Typing…", listening: "Sun rahi hoon…", releaseToSend: "Chhodne par bheja jayega", typeMsg: "Message…", bubblePh: "Julie se baat karo…", holdMic: "Mic dabakar rakho, bolo, phir chhodo.", holdToTalk: "Dabakar rakho aur bolo, ya message bhejo", attachImage: "Image / video bhejo", emptyTitle: "Julie", emptySub: "Chat karo, bolo, ya kaam batao.", s1: "YouTube kholo", s2: "Abhi time kya hai?", s3: "Tum kya-kya kar sakti ho?",
     length: "Length", jobRun: "Edit ho raha hai", jobRunSub: "Thoda time lagega. Ready hone par yahin bhejungi.", jobDone: "Edit ready ✓", jobDoneSub: "Chat me dekho.", jobFail: "Edit fail ho gaya", jobFailSub: "Phir try karo.", started: "Video shuru kar diya! Ready hone par yahin bhejungi.", jobReadyAgo: a => `${a} pehle ready hua`, jobStartedAgo: a => `${a} pehle shuru hua`, jobFailedAgo: a => `${a} pehle fail hua`, tapToTalk: "Tap karke bolo", vIdle: "Tap karke bolo", vWake: "\"Hey Julie\" ke liye sun rahi hoon…", vListen: "Sun rahi hoon… bolo", vThink: "Soch rahi hoon…", vSpeak: "Bol rahi hoon…", vNoSR: "Is browser me always-listening nahi hai. Bolne ke liye orb ko dabakar rakho.", wakeSub: "Sirf jab app screen par khula ho, tab sunti hai",
@@ -4520,6 +4520,7 @@ async function vaCommand(text) {
 }
 async function vaShow(heard, d) {
   $("#vHeard").textContent = "“" + heard + "”";
+  { const wrap = $("#voiceRecentWrap"), rl = $("#voiceRecentList"); if (wrap && rl && heard) { wrap.hidden = false; const row = document.createElement("div"); row.className = "row"; row.innerHTML = `<div class="prov"><div class="pi" aria-hidden="true">▶</div><div class="pt"><b></b><span class="muted small"></span></div></div><span class="pill ok"></span>`; row.querySelector("b").textContent = "“" + heard + "”"; row.querySelector(".muted").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); row.querySelector(".pill").textContent = t("doneT"); rl.prepend(row); while (rl.children.length > 3) rl.lastChild.remove(); } }
   const p = await runAction(d.action, true); const reply = (d.reply || d.error || t("netErr")) + (p.say ? " " + p.say : "");
   $("#vReply").textContent = reply; $("#vActions").innerHTML = ""; renderButtons($("#vActions"), p.buttons);
   if (d.video_started) toast(t("started"));
@@ -4709,8 +4710,8 @@ function showQuota(left, limit, used) {
   const tot = S.tok ? (S.tok.weekLeft || 0) + perm : null;
   $("#homeQuotaNum").textContent = S.tok ? (S.tok.unlimited ? "∞" : fmtTok(tot)) : (limit === null || limit === undefined ? "∞" : left);
   $("#homeQuotaSub").textContent = S.tok ? t("tokSub", S.tok.weekLeft, S.tok.permanent ?? S.tok.pool ?? 0, S.tok.videosWeek, S.tok.weekEnds) : (limit === null || limit === undefined ? t("unlimitedSub") : t("quotaSub", left, limit));
-  // v157 ring: weekly (clear colour) depletes first; permanent (blur colour)
-  // depletes only after weekly reaches zero — same order as tokSpend.
+  // v181 ring colours (Ajju 2026-12-06): permanent = solid blue,
+  // weekly = pale sky blue. Weekly still depletes first (tokSpend order).
   const C = 326.73, rw = $("#tokRingWeek"), rp = $("#tokRingPerm");
   if (rw && rp) {
     const wt = S.tok ? (S.tok.week || S.tok.weekly?.total || 500000) : 0;
@@ -4718,8 +4719,12 @@ function showQuota(left, limit, used) {
     const wArc = S.tok ? (S.tok.unlimited ? C : (cap > 0 ? Math.max(0, Math.min(C, ((S.tok.weekLeft || 0) / cap) * C)) : 0)) : 0;
     const pArc = S.tok && !S.tok.unlimited && cap > 0 ? Math.max(0, Math.min(C - wArc, (perm / cap) * C)) : 0;
     rw.style.strokeDasharray = `${wArc} ${C - wArc}`; rw.style.strokeDashoffset = "0"; rw.style.opacity = wArc > 0.5 ? "1" : "0";
-    rp.style.strokeDasharray = `${pArc} ${C - pArc}`; rp.style.strokeDashoffset = `${-wArc}`; rp.style.opacity = pArc > 0.5 ? ".65" : "0";
+    rp.style.strokeDasharray = `${pArc} ${C - pArc}`; rp.style.strokeDashoffset = `${-wArc}`; rp.style.opacity = pArc > 0.5 ? "1" : "0";
   }
+  const prw = $("#planRingWeek"), prp = $("#planRingPerm");
+  if (prw && prp && rw && rp) { prw.style.strokeDasharray = rw.style.strokeDasharray; prw.style.strokeDashoffset = "0"; prw.style.opacity = rw.style.opacity; prp.style.strokeDasharray = rp.style.strokeDasharray; prp.style.strokeDashoffset = rp.style.strokeDashoffset; prp.style.opacity = rp.style.opacity; }
+  const pt = $("#planTokTotal"); if (pt) pt.textContent = S.tok ? (S.tok.unlimited ? "∞" : fmtTok(tot) + " " + t("tokensL")) : "–";
+  const ps2 = $("#planTokSplit"); if (ps2) ps2.textContent = S.tok ? `${t("wkTokT")} ${fmtTok(S.tok.weekLeft || 0)} · ${t("permTokT")} ${fmtTok(perm)}` : "";
   const wc = $("#tokWeekCount"); if (wc) wc.textContent = S.tok ? `${fmtTok(S.tok.weekLeft || 0)} / ${fmtTok(S.tok.week || S.tok.weekly?.total || 500000)}` : "–";
   const pc = $("#tokPermCount"); if (pc) pc.textContent = S.tok ? fmtTok(perm) : "–";
   const eq = $("#editQuota"); if (eq) eq.textContent = t("editsLine", left, limit ?? null);
@@ -4732,7 +4737,7 @@ function tokUnavailable() {
   const num = $("#homeQuotaNum"), sub = $("#homeQuotaSub");
   if (num) num.textContent = "—";
   if (sub) sub.textContent = netKindState === "serverLimit" ? t("tokUnavailableLimit") : t("tokUnavailable");
-  ["#tokRingWeek", "#tokRingPerm"].forEach(s => { const e = $(s); if (e) e.style.strokeDasharray = "0 326.73"; });
+  ["#tokRingWeek", "#tokRingPerm", "#planRingWeek", "#planRingPerm"].forEach(s => { const e = $(s); if (e) e.style.strokeDasharray = "0 326.73"; });
   ["#tokWeekCount", "#tokPermCount"].forEach(s => { const e = $(s); if (e) e.textContent = "–"; });
 }
 async function loadStatus() {
@@ -4776,7 +4781,7 @@ async function loadStatus() {
 }
 /* ---------- profile ---------- */
 function initials() { const n = S.acct?.name || ""; return n ? n.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase() : ""; }
-function renderAvatar() { const i = initials(); ["#avatarTop", "#avatarBig"].forEach(sel => { const el = $(sel); if (i) el.textContent = i; else if (!el.querySelector("svg")) el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>'; }); $("#avatarBtn").setAttribute("aria-label", t("openProfile") + (S.acct?.name ? ": " + S.acct.name : "")); }
+function renderAvatar() { const i = initials(); ["#avatarTop", "#avatarBig", "#setAv"].forEach(sel => { const el = $(sel); if (!el) return; if (i) el.textContent = i; else if (sel !== "#setAv" && !el.querySelector("svg")) el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>'; else if (sel === "#setAv") el.textContent = "J"; }); const sn = $("#setName"); if (sn) sn.textContent = S.acct?.name || "Julie"; const sw2 = $("#setWho"); if (sw2) sw2.textContent = S.acct?.email || (S.number ? "+" + S.number : ""); $("#avatarBtn").setAttribute("aria-label", t("openProfile") + (S.acct?.name ? ": " + S.acct.name : "")); }
 function renderProfile() {
   renderAvatar(); const a = S.acct;
   $("#profName").textContent = a?.name || (S.number ? "+" + S.number : "Julie");
@@ -5044,6 +5049,12 @@ function renderKeys() {
     list.appendChild(row);
   });
   if (none) none.hidden = rows.length > 0;
+  const working = rows.filter(r => r.ok).length, total = rows.length || working;
+  const rc = $("#setupReadyCount"); if (rc) rc.textContent = total ? `${working} / ${total}` : "–";
+  const rb = $("#setupReadyBar"); if (rb) rb.style.width = (total ? Math.round((working / total) * 100) : 0) + "%";
+  const cc = $("#setupChatChip"); if (cc) { cc.textContent = total ? `${working} ${t("readyT")}` : "–"; cc.className = "pill " + (working ? "ok" : "wait"); }
+  const vc = $("#setupVideoChip"); if (vc) { const kon = !!(kaggleState && kaggleState.set); vc.textContent = kon ? "Kaggle ✓" : t("setupChipT"); vc.className = "pill " + (kon ? "ok" : "wait"); }
+  const voc = $("#setupVoiceChip"); if (voc) { voc.textContent = voiceById(S.voiceId).name; voc.className = "pill ok"; }
 }
 $("#consent").onchange = e => { S.consent = e.target.checked; store.set("consent", S.consent); syncOneTapBtn(); };
 function needConsent(then) { if (S.consent) return true; sheet(t("needConsent"), [{ label: t("allow"), primary: true, fn: () => { S.consent = true; store.set("consent", true); $("#consent").checked = true; then && then(); } }, { label: t("cancel") }]); return false; }
@@ -5161,7 +5172,7 @@ function maybeAskBackup(backupCount) {
 function renderServerPool() {
   const list = $("#serverPoolList"); if (!list) return;
   const st = apiPool.getState();
-  list.innerHTML = st.servers.map(x => `<div class="row"><div><b>${esc(x.name)}</b><div class="muted small">${x.active ? t("serverActive") : x.down ? t("serverDown") : ""}</div></div></div>`).join("");
+  list.innerHTML = st.servers.map(x => `<div class="row"><div class="prov"><div class="pi" aria-hidden="true">▦</div><div class="pt"><b>${esc(x.name)}</b><span class="muted small">${x.active ? t("serverActive") : x.down ? t("serverDown") : ""}</span></div></div>${x.active ? `<span class="pill ok">${esc(t("liveT"))}</span>` : ""}</div>`).join("");
   const none = $("#serverPoolNone"); if (none) none.hidden = st.servers.length > 1;
   const btn = $("#serverSetupBtn"); if (btn) btn.disabled = st.servers.length >= 6;
 }
@@ -5302,13 +5313,13 @@ async function loadMemory() {
   });
 }
 
-async function loadPlan() { try { const d = await api("plan"); if (d.ok) { S.plan = d.plan; S.tok = d.tok || null; if (d.tok) store.set("tok", d.tok); const wkEl = $("#tokWeekly"); if (wkEl) wkEl.textContent = d.tok ? fmtTok(d.tok.weekLeft || 0) : "–"; const pmEl = $("#tokPerm"); if (pmEl) pmEl.textContent = d.tok ? fmtTok(d.tok.permanent ?? d.tok.pool ?? 0) : "–"; const wb = $("#tokWeeklyBar"); if (wb) { const wt = d.tok ? (d.tok.week || d.tok.weekly?.total || 500000) : 0; wb.style.width = (wt > 0 ? Math.max(2, Math.min(100, Math.round(((d.tok.weekLeft || 0) / wt) * 100))) : 0) + "%"; } const pb = $("#tokPermBar"); if (pb) { const pm = d.tok ? (d.tok.permanent ?? d.tok.pool ?? 0) : 0; const dn = pm + (d.tok ? (d.tok.weekLeft || 0) : 0); pb.style.width = (dn > 0 ? Math.max(pm > 0 ? 2 : 0, Math.min(100, Math.round((pm / dn) * 100))) : 0) + "%"; } const wsEl = $("#tokWeeklySub"); if (wsEl) wsEl.textContent = d.tok ? t("tokSub", d.tok.weekLeft || 0, d.tok.permanent ?? d.tok.pool ?? 0, d.tok.videosWeek || 0, d.tok.weekEnds || "") : ""; $("#planNow").textContent = t("planNow", d.plan, d.tok ? (d.tok.weekLeft || 0) + (d.tok.pool || 0) + (d.tok.planLeft || 0) : 0); showQuota(); renderPlans(d); renderPay(d); loadReferral(); if (cur === "profile") renderProfile(); } } catch {} }
+async function loadPlan() { if (!payBusy) { const ps = $("#payStatus"); if (ps) ps.textContent = ""; } try { const d = await api("plan"); if (d.ok) { S.plan = d.plan; S.tok = d.tok || null; if (d.tok) store.set("tok", d.tok); const wkEl = $("#tokWeekly"); if (wkEl) wkEl.textContent = d.tok ? fmtTok(d.tok.weekLeft || 0) : "–"; const pmEl = $("#tokPerm"); if (pmEl) pmEl.textContent = d.tok ? fmtTok(d.tok.permanent ?? d.tok.pool ?? 0) : "–"; const wb = $("#tokWeeklyBar"); if (wb) { const wt = d.tok ? (d.tok.week || d.tok.weekly?.total || 500000) : 0; wb.style.width = (wt > 0 ? Math.max(2, Math.min(100, Math.round(((d.tok.weekLeft || 0) / wt) * 100))) : 0) + "%"; } const pb = $("#tokPermBar"); if (pb) { const pm = d.tok ? (d.tok.permanent ?? d.tok.pool ?? 0) : 0; const dn = pm + (d.tok ? (d.tok.weekLeft || 0) : 0); pb.style.width = (dn > 0 ? Math.max(pm > 0 ? 2 : 0, Math.min(100, Math.round((pm / dn) * 100))) : 0) + "%"; } const wsEl = $("#tokWeeklySub"); if (wsEl) wsEl.textContent = t("weeklyResetT"); $("#planNow").textContent = t("planNow", d.plan, d.tok ? (d.tok.weekLeft || 0) + (d.tok.pool || 0) + (d.tok.planLeft || 0) : 0); showQuota(); renderPlans(d); renderPay(d); loadReferral(); if (cur === "profile") renderProfile(); } } catch {} }
 async function loadReferral() { try { const d = await api("referral/me"); if (d.ok) { $("#refCode").textContent = d.code; $("#refStatus").textContent = t("inviteStatus", d.invites, d.earned); } } catch {} }
 /* v37: voice assistant is INCLUDED in every plan (Ajju) — the separate
    Rs.49/mo add-on line is gone. Each plan card shows the included line from
    the plan's own voice flag (Worker sets voice:true on every plan); a plan
    that explicitly excludes voice shows no line rather than an add-on. */
-function renderPlans(d) { const el = $("#planList"); if (!el || !d.plans) return; const entries = Object.entries(d.plans); const payOn = !!(d.pay && d.pay.configured); el.innerHTML = entries.map(([id, p]) => { const free = id === "free" || !(+p.monthly > 0); const grantTxt = free && !(+p.grant > 0) ? t("f0") : `${fmtTok(p.grant)} tokens / ${free ? "week" : "month"}`; /* v106: the free grant resets WEEKLY (the token card says "left this week · resets Sunday") — the plan card calling it "/ month" contradicted the rest of the app */ const priceTxt = +p.monthly > 0 ? `₹${p.monthly}/mo` : "Free"; const cur = id === d.plan; /* v148: paid plan cards carry a real Buy button wired to payBuy (cards were inert divs — tapping ₹29 Starter did nothing). Current plan shows the pill; unconfigured payments show the honest not-connected note instead of a dead button. */ const act = cur ? `<span class="pill ok">✓ ${esc(t("currentPlan"))}</span>` : free ? "" : payOn ? `<button class="btn plan-buy" data-plan="${esc(id)}">₹${+p.monthly} · ${esc(p.name)}</button>` : `<span class="muted small">${esc(t("payNotConnected"))}</span>`; return `<div class="plan-card${cur ? " current" : ""}"><div class="pc-top"><span class="pc-name">${esc(p.name)}</span><span class="pc-price">${esc(priceTxt)}</span></div><div class="pc-grant">${esc(grantTxt)}</div>${act}</div>`; }).join("") + (entries.some(([, p]) => p.voice !== false) ? `<p class="muted small plan-voice-note">✓ ${esc(t("voiceIncluded"))}</p>` : ""); el.querySelectorAll(".plan-buy").forEach(b => b.onclick = () => payBuy(b.dataset.plan)); }
+function renderPlans(d) { const el = $("#planList"); if (!el || !d.plans) return; const entries = Object.entries(d.plans); const payOn = !!(d.pay && d.pay.configured); el.innerHTML = entries.map(([id, p]) => { const free = id === "free" || !(+p.monthly > 0); const grantTxt = free && !(+p.grant > 0) ? t("f0") : `${fmtTok(p.grant)} tokens / ${free ? "week" : "month"}`; /* v106: the free grant resets WEEKLY (the token card says "left this week · resets Sunday") — the plan card calling it "/ month" contradicted the rest of the app */ const priceTxt = +p.monthly > 0 ? `₹${p.monthly}` : "Free"; const cur = id === d.plan; /* v148: paid plan rows carry a real Buy button wired to payBuy. Current plan shows the pill; unconfigured payments show the honest not-connected note instead of a dead button. */ const act = cur ? `<span class="pill ok">✓ ${esc(t("currentPlan"))}</span>` : free ? "" : payOn ? `<button class="d-btn plan-buy" data-plan="${esc(id)}">${esc(t("buyT"))}</button>` : `<span class="muted small">${esc(t("payNotConnected"))}</span>`; return `<div class="plan-row${cur ? " current" : ""}"><div class="grow"><div class="d-name">${esc(p.name)}</div><div class="d-desc">${esc(grantTxt)}</div></div><b class="plan-price">${esc(priceTxt)}</b>${act}</div>`; }).join("") + (entries.some(([, p]) => p.voice !== false) ? `<p class="muted small plan-voice-note">✓ ${esc(t("voiceIncluded"))}</p>` : ""); el.querySelectorAll(".plan-buy").forEach(b => b.onclick = () => payBuy(b.dataset.plan)); }
 
 /* ---------- download / install ---------- */
 let deferred = null; const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
@@ -5377,7 +5388,8 @@ async function loadAdmin() { if (!S.admin) return; const st = $("#adminStatus");
 /* ---------- settings ---------- */
 $$("#setLang button").forEach(b => b.onclick = () => { S.lang = b.dataset.v; store.set("lang", S.lang); applyLang(); loadConnect(); if (VA.r) vaListen(VA.state); });
 $$("#setTheme button").forEach(b => b.onclick = () => { S.theme = b.dataset.v; store.set("theme", S.theme); applyTheme(); });
-$("#setVoice").onchange = e => { S.voice = e.target.checked; store.set("voice", S.voice); };
+$("#setVoice").onchange = e => { S.voice = e.target.checked; store.set("voice", S.voice); const vt = $("#voiceRepliesToggle"); if (vt) vt.checked = S.voice; };
+$("#voiceRepliesToggle") && ($("#voiceRepliesToggle").onchange = e => { S.voice = e.target.checked; store.set("voice", S.voice); $("#setVoice").checked = S.voice; });
 $("#setVF").onchange = e => { S.vf = e.target.checked; store.set("vf", S.vf); if (S.vf) { S.voice = true; store.set("voice", true); $("#setVoice").checked = true; speak(t("voiceFirst") + " on"); } };
 $("#setLvMini").onchange = e => { S.lvMini = e.target.checked; store.set("lvMini", S.lvMini); applyLvMini(); api("prefs", { method: "POST", json: { lvMini: S.lvMini } }).catch(() => {}); };
 $("#setBlind").onchange = e => { S.blind = e.target.checked; store.set("blind", S.blind); applyBlind(); };
@@ -5388,7 +5400,7 @@ $("#refRedeemBtn").onclick = async () => { const code = $("#refInput").value.tri
    details are NEVER collected in Julie; entry happens only on
    Razorpay's hosted secure page. No keys = honest not-connected. */
 const PAY_PACKS = [["pack19", 19, 1000000], ["pack38", 38, 2000000], ["pack95", 95, 5000000], ["pack190", 190, 10000000]];
-function renderPay(d) { const el = $("#payPacks"); if (!el) return; const on = !!(d && d.pay && d.pay.configured); S.payOn = on; const stEl = $("#payStateTxt"); if (stEl) stEl.textContent = on ? "Razorpay ✓" : t("payNotConnected"); const noneEl = $("#payNoneTxt"); if (noneEl) noneEl.textContent = on ? t("payReady") : t("payNone"); const addBtn = $("#payAddBtn"); if (addBtn) addBtn.hidden = on; /* v154: when Razorpay is connected the pack buttons ARE the payment action — a separate "Add payment method" button that only scrolls read as a dead button (Ajju screenshot) */ el.innerHTML = on ? PAY_PACKS.map(([id, amt, tok]) => `<button class="btn pay-pack" data-pack="${id}">₹${amt} · ${fmtTok(tok)} tokens</button>`).join("") : ""; el.querySelectorAll(".pay-pack").forEach(b => b.onclick = () => payBuy(b.dataset.pack)); }
+function renderPay(d) { const el = $("#payPacks"); if (!el) return; const on = !!(d && d.pay && d.pay.configured); S.payOn = on; const stEl = $("#payStateTxt"); if (stEl) { stEl.textContent = on ? t("connectedP") : t("payNotConnected"); stEl.className = "pill " + (on ? "ok" : "wait"); } const noneEl = $("#payNoneTxt"); if (noneEl) noneEl.textContent = on ? "UPI · Cards · Netbanking" : t("payNone"); const addBtn = $("#payAddBtn"); if (addBtn) addBtn.hidden = on; /* v154: when Razorpay is connected the pack buttons ARE the payment action — a separate "Add payment method" button that only scrolls read as a dead button (Ajju screenshot) */ el.innerHTML = on ? PAY_PACKS.map(([id, amt, tok]) => `<div class="pay-pack-box"><div class="pp-price">₹${amt}</div><div class="pp-tok">${fmtTok(tok)} tokens</div><button class="d-btn solid pay-pack" data-pack="${id}">${esc(t("buyT"))}</button></div>`).join("") : ""; el.querySelectorAll(".pay-pack").forEach(b => b.onclick = () => payBuy(b.dataset.pack)); }
 let rzpSdkP = null;
 function rzpSdk() { if (window.Razorpay) return Promise.resolve(); if (!rzpSdkP) rzpSdkP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://checkout.razorpay.com/v1/checkout.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); return rzpSdkP; }
 let cfSdkP = null;
@@ -5594,7 +5606,7 @@ if (connBack) {
   history.replaceState(null, "", BASE + "#/chat");
   setTimeout(() => { toast("✓ " + connBack + " connect ayyindi"); loadConnect().catch(() => {}); if (S.token) pollSetup(); }, 600);
 }
-applyTheme(); applyLang(); $("#setVoice").checked = S.voice; $("#setVF").checked = S.vf; $("#setBlind").checked = S.blind; applyBlind(); applyLvMini(); /* v54: sync the Floating-message-box switch + box from S at boot like every other toggle — it was omitted, so the switch showed the hardcoded HTML state while the feature was off */ $("#wakeToggle").checked = S.wake && !!SR; $("#wakeToggle").disabled = !SR; updateBtn(); setJob(null); setVState("idle");
+applyTheme(); applyLang(); $("#setVoice").checked = S.voice; { const vt = $("#voiceRepliesToggle"); if (vt) vt.checked = S.voice; } $("#setVF").checked = S.vf; $("#setBlind").checked = S.blind; applyBlind(); applyLvMini(); /* v54: sync the Floating-message-box switch + box from S at boot like every other toggle — it was omitted, so the switch showed the hardcoded HTML state while the feature was off */ $("#wakeToggle").checked = S.wake && !!SR; $("#wakeToggle").disabled = !SR; updateBtn(); setJob(null); setVState("idle");
 if (S.token) { enter(); netCheck(); } else showLogin();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => r.update().catch(() => {})).catch(() => {});
 /* ---------- app updates: a stale cached shell bit twice (black screen; missing
