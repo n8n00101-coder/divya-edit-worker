@@ -493,7 +493,20 @@ def compose_visual(scene, name=None, topic=""):
             return None, ""
         return {"brand": brand.upper()[:14], "sub": ""}, brand
     if name == "question":
-        pack = (value or label)[:12].upper()
+        # Deterministic beats stamp the exact rendered text
+        # (det_text); judge that, word-safe. The old [:12]
+        # char cut shipped "EVER WONDERE" — a mid-word
+        # truncation sharing no keyword with its line
+        # (pilot 7ea22c19 FIDELITY).
+        det_text = str(scene.get("det_text") or "").strip()
+        if det_text:
+            pack = det_text.upper()
+            return {"pack_text": pack}, pack
+        src = vo_latin or label or value
+        words = [w.upper() for w in
+                 re.findall(r"[A-Za-z']+", src)
+                 if w.lower() not in _FIDELITY_STOP]
+        pack = " ".join(words[:3])
         if not pack:
             return None, ""
         return {"pack_text": pack}, pack

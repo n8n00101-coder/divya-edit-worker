@@ -117,6 +117,22 @@ TOOL_META = {
     "video_word_transcript": {"caps": ["transcription"], "cost": "slow",
                               "use": "word timings, caption cues, pause cuts",
                               "avoid": "never invent a transcript on FAILED"},
+    "video_rough_cut": {"caps": ["rough-cut"], "cost": "slow",
+                        "use": "free local dialogue rough cut: "
+                               "pauses, fillers, bad restarts, "
+                               "repeated takes -> MP4 + EDL + SRT",
+                        "avoid": "review the EDL before delivery; "
+                                 "a rough cut is not a taste edit"},
+    "dialogue_take_graph": {"caps": ["rough-cut"],
+                            "cost": "slow",
+                            "use": "sentence/take graph: restart "
+                                   "and retake edges, take scores",
+                            "avoid": "the graph proposes; the "
+                                     "brain decides with reasons"},
+    "roughcut_qc": {"caps": ["rough-cut", "audio-qc"], "cost": "slow",
+                    "use": "QC a rough cut against its EDL: "
+                           "silence, duration, kept words heard",
+                    "avoid": "a FAIL means rework, never ship"},
     "brand_profile_get": {"caps": ["brand"], "cost": "fast",
                           "use": "read a channel brand profile + gaps",
                           "avoid": "—"},
@@ -196,6 +212,34 @@ TOOL_META = {
                    "use": "Divi house-voice wav + word timings "
                           "from script text",
                    "avoid": "no substitute voice, ever"},
+    "voice_clone_speak": {"caps": ["voice"], "cost": "slow",
+                   "use": "clone-speak from a consented reference "
+                          "sample (English proven)",
+                   "avoid": "no consent, no clone; te/hi cloning "
+                            "is unproven and refused"},
+    "voice_presets": {"caps": ["voice"], "cost": "fast",
+                   "use": "list house + Kokoro preset voices; "
+                          "design rate/pitch variants",
+                   "avoid": "design is preset+parameters, never "
+                            "a new trained voice"},
+    "voice_gallery": {"caps": ["voice"], "cost": "fast",
+                   "use": "every available voice with its licence",
+                   "avoid": "user refs are clone-usable only with "
+                            "recorded consent"},
+    "transcribe": {"caps": ["transcription"], "cost": "medium",
+                   "use": "speech-to-text with segments/words/cues "
+                          "(local faster-whisper)",
+                   "avoid": "held honestly when ASR is absent — "
+                            "never invent a transcript"},
+    "dub_video": {"caps": ["voice"], "cost": "slow",
+                   "use": "dub a video: extract, transcribe, "
+                          "synth brain-supplied translation, mux",
+                   "avoid": "never invents translation; clone "
+                            "dubbing needs consent"},
+    "narrate_longform": {"caps": ["voice"], "cost": "slow",
+                   "use": "audiobook/story narration with "
+                          "chapter manifest",
+                   "avoid": "a held chunk stops the job, named"},
     "hark_produce_file": {"caps": ["hark-format",
                                    "taste-gates"],
                           "cost": "slow",
@@ -289,7 +333,9 @@ CAPABILITY_KEYWORDS = [
                 "safe area", "grid zones"]),
     ("voice", ["divi", "tts", "dub", "generate voice",
                "voice generation", "house voice",
-               "narration voice"]),
+               "narration voice", "voice clone", "clone voice",
+               "clone my voice", "audiobook", "narrate",
+               "voice presets", "voice gallery"]),
     ("chapters", ["chapter", "chapters"]),
     ("retention", ["retention", "drop-off", "dropoff", "audience drop"]),
     ("research", ["research", "niche", "outlier", "viral",
@@ -298,6 +344,11 @@ CAPABILITY_KEYWORDS = [
     ("transcription", ["transcript", "transcribe", "captions",
                        "caption", "subtitles", "subtitle",
                        "word timestamps", "pause cuts"]),
+    ("rough-cut", ["rough cut", "rough-cut", "remove silences",
+                   "remove pauses", "cut the pauses",
+                   "remove fillers", "bad takes", "repeated takes",
+                   "dialogue cleanup", "clean up the dialogue",
+                   "autoedit", "auto edit"]),
     ("scene-analysis", ["scene", "scenes", "shot", "shots",
                         "footage", "b-roll", "broll", "cut points",
                         "shot boundaries"]),

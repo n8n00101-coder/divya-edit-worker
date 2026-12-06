@@ -10,7 +10,7 @@ const a = SRC.indexOf("const TOK = {"), b = SRC.indexOf("// v73:", a);
 if (a < 0 || b < 0 || !SRC.includes("adminOverview")) { console.log("admintest: segment not found"); process.exit(1); }
 const seg = SRC.slice(a, b);
 const grab = (start, end) => { const i = SRC.indexOf(start); const j = SRC.indexOf(end, i); return SRC.slice(i, j); };
-const helpers = "const b64 = x => Buffer.from(x).toString(\"base64\");\n" + grab("const te8 =", "async function openKey") + grab("function appNum", "function appAllowed") + grab("const ADMIN_PHONES", "function appSys");
+const helpers = "const b64 = x => Buffer.from(x).toString(\"base64\");\n" + grab("const te8 =", "async function openKey") + grab("function appNum", "function appAllowed") + grab("const ADMIN_PHONES", "function appSys") + grab("const acctGet =", "const normEmail");
 const istMonth = () => { const d = new Date(Date.now() + 19800000); return d.toISOString().slice(0, 7); };
 const appAllowed = () => ({ ok: false, owner: false });
 const parseRec = s => { try { return JSON.parse(s); } catch { return null; } };
@@ -85,7 +85,7 @@ ck("no acct not admin", F.isAdminUser({ n: "u_z", acct: null }) === false);
   env.KV.get = async k => { if (k.startsWith("link:") || k.startsWith("em:")) throw new Error("kv hiccup"); return baseGet(k); };
   ck("markk owner seed survives KV throws", await F.isAdminLinked(env, { n: "u_1ae98fe781f28d88292377bc", acct: { uid: "1ae98fe781f28d88292377bc", email: "markk34200@gmail.com", phone: "" } }) === true); }
 // source gates: server admin_only + UI surface separation
-ck("pay/keys admin gate", SRC.includes('p === "pay/keys"') && SRC.includes("if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: \"admin_only\" }, 403)"));
+ck("pay/keys admin gate", SRC.includes('p === "pay/keys"') && SRC.includes('if (!(await isAdminLinked(env, u))) { await secEvent(env, "admin_probe_paykeys"') && SRC.includes('error: "admin_only" }, 403)')); // 2026-12-05: gate now logs the probe (secEvent) before the same 403
 ck("admin routes gate", SRC.includes('p.startsWith("admin/")'));
 ck("plan screen has no key fields", !HTML.slice(HTML.indexOf('id="s-plan"'), HTML.indexOf('id="s-admin"')).includes("payKeysId"));
 ck("keys only in admin screen", HTML.slice(HTML.indexOf('id="s-admin"')).includes("payKeysId"));

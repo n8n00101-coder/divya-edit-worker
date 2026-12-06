@@ -39,6 +39,10 @@ globalThis.fetch = async (url, opts = {}) => {
     if (MODE === "api") return Response.json({ items: [{ id: { videoId: "dQw4w9WgXcQ" } }] });
     return Response.json({ items: [] });
   }
+  if (u.includes("youtubei/v1/search")) {
+    if (MODE === "innertube") return Response.json({ contents: [{ videoRenderer: { videoId: "innertube01" } }] });
+    return Response.json({});
+  }
   if (u.includes("youtube.com/results")) {
     if (MODE === "html") return new Response('<html>{"videoId":"abcDEF12345"}</html>', { status: 200 });
     return new Response("<html>no results</html>", { status: 200 });
@@ -78,6 +82,11 @@ check("api: reply claims playing", /play chesthunna/i.test(r.reply || ""), r.rep
 MODE = "html";
 r = await post(makeWorld(false), "play telugu song");
 check("html: watch url", r.action && r.action.url === "https://www.youtube.com/watch?v=abcDEF12345", JSON.stringify(r.action));
+
+// 2b. Innertube route (no token): videoRenderer id resolves a watch URL.
+MODE = "innertube";
+r = await post(makeWorld(false), "play telugu song");
+check("innertube: watch url", r.action && r.action.url === "https://www.youtube.com/watch?v=innertube01", JSON.stringify(r.action));
 
 // 3. Fallback: honest search link, no playing claim.
 MODE = "none";

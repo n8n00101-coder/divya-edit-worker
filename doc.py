@@ -756,6 +756,23 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
         # Wave 4t/4v: capped/weak brains truncate or echo the
         # long PLAN template — taste jobs get a compact prompt
         # instead of the full template.
+        _topic_line = ""
+        try:
+            import topic_lock as _tl_prompt
+            _ord_prompt = _tl_prompt.ordered_topic(brief, spec=spec)
+            _anchors_prompt = sorted(
+                _tl_prompt.content_words(_ord_prompt))
+            if _ord_prompt and _anchors_prompt:
+                _topic_line = (
+                    f" The ordered topic is '{_ord_prompt}'. The "
+                    "title must include one of these topic words: "
+                    + ", ".join(_anchors_prompt)
+                    + ". At least 5 of the 9 scenes must naturally "
+                    "use one of those topic words, and every scene "
+                    "must be about that exact topic — no generic "
+                    "filler about other subjects.")
+        except Exception:
+            _topic_line = ""
         _plan_msgs[1]["content"] = (
             "Write a 75-second documentary explainer plan for "
             "this brief: " + (brief or "AUTO") + "\n"
@@ -768,9 +785,12 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
             "no prose outside the JSON. Vary the beats truthfully: "
             "open with a hook question, include one sentence with "
             "a real number or percent, one research/study "
-            "sentence, and one sentence about people or "
-            "connection — every number must be real for the "
-            "topic, never invented.")
+            "sentence, one sentence about people or "
+            "connection, one contrast sentence using but/yet, "
+            "and one sentence listing three concrete signs or "
+            "effects separated by commas — every number must be "
+            "real for the topic, never invented."
+            + _topic_line)
     p = None
     for _plan_try in range(3):
         raw = chat(_plan_msgs)
@@ -4253,35 +4273,55 @@ def _det_render(p, wd, starts, total, brief):
     # the real beats, not library-visual leftovers.
     first_kind = {}
     scene_kinds = {}
+    scene_beats = {}
     for b in bp["beats"]:
         si = int(b.get("sentence") or 0)
         first_kind.setdefault(si, str(b.get("kind") or "network"))
         scene_kinds.setdefault(si, []).append(str(b.get("kind") or "network"))
+        scene_beats.setdefault(si, []).append(b)
     _prev_kind = ""
     _used_scene_kinds = {}
     for i, s in enumerate(p.get("scenes") or []):
         kinds = scene_kinds.get(i) or [first_kind.get(i, "network")]
-        # Least-used kind among this scene's beats, so scene
-        # graphic types spread across the film (TASTE-VARIETY:
-        # no kind fills >25% of beats; pilot 47306802424).
-        # Global cap 2 per kind; a scene whose beats are all
-        # capped takes the film's least-used beat kind (pilot
-        # 47332610252: network 3/8).
+        # Least-used kind among THIS scene's beats only. The
+        # old pool-wide fallback assigned kinds the scene's
+        # sentence never carried (a 'question' visual on a
+        # non-question line -> FIDELITY fail; list scenes
+        # past the variety cap, pilot 7ea22c19). Variety is
+        # beat_plan's job (distinct floor + cap there).
         kind = min(kinds, key=lambda k: _used_scene_kinds.get(k, 0))
-        _pool_all = sorted({k for ks in scene_kinds.values()
-                            for k in ks})
-        import taste_pack as _tp_cap
-        _cap_scene = _tp_cap.variety_allowed(
-            len(p.get("scenes") or []), len(_pool_all))
-        if _used_scene_kinds.get(kind, 0) >= _cap_scene:
-            kind = min(_pool_all,
-                       key=lambda k: _used_scene_kinds.get(k, 0))
         _used_scene_kinds[kind] = _used_scene_kinds.get(kind, 0) + 1
         _prev_kind = kind
         s["visual"] = kind
         s["graphic_type"] = kind
         s["det_beat"] = True
         s.pop("lib_visual", None)
+        # Stamp the rendered beat's own record onto the scene
+        # so compliance judges the film that ships: label =
+        # the beat pill (R6 measures it), value = the beat's
+        # real number (R4), det_text = the beat's composed
+        # on-screen text (FIDELITY).
+        _cb = next((b for b in scene_beats.get(i) or []
+                    if str(b.get("kind") or "") == kind),
+                   (scene_beats.get(i) or [{}])[0])
+        _cd = _cb.get("data") or {}
+        s["label"] = str(_cb.get("pill") or s.get("label") or "")
+        if kind == "counter":
+            s["value"] = str(_cd.get("value") or "")
+        elif kind == "ring":
+            s["value"] = str(_cd.get("pct") or "")
+        elif kind == "year":
+            s["value"] = str(_cd.get("year") or "")
+        else:
+            s["value"] = ""
+        _dt = []
+        for _k in ("text", "keyword", "a", "b", "line", "label",
+                   "name", "year", "sub"):
+            if _cd.get(_k):
+                _dt.append(str(_cd[_k]))
+        for _row in (_cd.get("rows") or []):
+            _dt += [str(x) for x in _row[1:]]
+        s["det_text"] = " ".join(_dt)[:160]
     # PART3-CHANGE: consecutive scenes must differ in 3+ of
     # (bg, kind, layout, transition, sfx, camera). Rotate
     # transition/sfx/camera/bg deterministically so no two

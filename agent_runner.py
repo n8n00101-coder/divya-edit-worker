@@ -193,6 +193,7 @@ def build_tools(root, job=None):
     tools_registry.register_render_tools(reg, root)
     tools_registry.register_produce_tools(reg, root)
     tools_registry.register_editing_tools(reg)
+    tools_registry.register_voice_tools(reg, root)
     tools_registry.register_plan_tool(reg, job)
     # DIRECTOR LAYER: the plan/check/review tools (bound to the
     # same job dict the loop gates on), the fetch_url verify

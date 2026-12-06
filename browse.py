@@ -114,7 +114,15 @@ SNAPSHOT_JS = r"""() => {
                name: (el.getAttribute('name') || '').slice(0, 40) });
   }
   const text = ((document.body && document.body.innerText) || '').replace(/\n{3,}/g, '\n\n').slice(0, 4500);
-  return { url: location.href, title: document.title || '', text, elements: els };
+  // Playback truth for play/watch tasks: a watch PAGE is not proof of
+  // playback — headless autoplay policy leaves the video paused at
+  // 0:00 until a real tap lands. The brain and the done-gate read
+  // this state, never the URL alone.
+  const v = document.querySelector('video');
+  const video = v ? { found: true, paused: !!v.paused, ended: !!v.ended,
+                      currentTime: Math.round((v.currentTime || 0) * 10) / 10,
+                      readyState: v.readyState || 0 } : { found: false };
+  return { url: location.href, title: document.title || '', text, elements: els, video };
 }"""
 
 
@@ -178,11 +186,70 @@ def do_click(page, i):
         err = str(e)[:140]
     page.wait_for_timeout(900)
     after = dom_stamp(page)
+    # A click that lands on a watch page: the player mounts AFTER the
+    # SPA navigation — wait for the <video> element so the next
+    # snapshot reads the real player, not the masthead skeleton
+    # (the search->tap->nothing-plays failure: the brain planned
+    # against a half-loaded watch page with no play control).
+    try:
+        if "/watch" in page.url:
+            page.wait_for_selector("video", timeout=8000)
+    except Exception:
+        pass
     if not err:
         return True, "clicked"
     if after != before:
         return True, "clicked (page changed)"
     return False, f"click failed: {err}"
+
+
+def video_state(page):
+    try:
+        return page.evaluate("""() => {
+          const v = document.querySelector('video');
+          if (!v) return { found: false };
+          return { found: true, paused: !!v.paused, ended: !!v.ended,
+                   currentTime: v.currentTime || 0, readyState: v.readyState || 0 };
+        }""")
+    except Exception:
+        return {"found": False}
+
+
+def ensure_playing(page):
+    """Make a paused <video> actually play, then PROVE it: success
+    only when currentTime advances. A real Playwright click is a
+    trusted user gesture, so it satisfies autoplay policy where a
+    bare page load does not. Returns (ok, detail)."""
+    st = video_state(page)
+    if not st.get("found"):
+        return False, "no video element on the page"
+    if not st.get("paused") and not st.get("ended"):
+        return True, f"already playing (t={st.get('currentTime', 0):.1f}s)"
+    clicked = ""
+    # The large centre play button first (the control a tap lands
+    # on); the bare <video> toggles play/pause, so it is last.
+    for sel in (".ytp-large-play-button", ".ytp-play-button", "button[aria-label^='Play']", "video"):
+        try:
+            loc = page.locator(sel).first
+            if loc.count() == 0:
+                continue
+            loc.click(timeout=5000)
+            clicked = sel
+            break
+        except Exception:
+            continue
+    if not clicked:
+        return False, "no play control could be clicked"
+    # Verify over a real buffering window: unpaused alone is not
+    # playback — currentTime must advance.
+    t1 = video_state(page)
+    t2 = t1
+    for _ in range(6):
+        page.wait_for_timeout(2000)
+        t2 = video_state(page)
+        if t2.get("found") and not t2.get("paused") and t2.get("currentTime", 0) > t1.get("currentTime", 0):
+            return True, f"playback verified via {clicked} (t={t1.get('currentTime', 0):.1f}s -> {t2.get('currentTime', 0):.1f}s)"
+    return False, f"clicked {clicked} but playback did not start (paused={t2.get('paused')}, t={t2.get('currentTime', 0):.1f}s, readyState={t2.get('readyState')})"
 
 
 def do_type(page, i, text, submit):
@@ -284,6 +351,12 @@ def run_browse(page, job):
     steps = 0
     last_stamp = ""
     stale = 0
+    # Play/watch tasks: done requires VERIFIED playback (video time
+    # advancing), never a watch page alone. The runner enforces it —
+    # the brain cannot claim "playing" over a paused player.
+    play_intent = bool(re.search(r"(?i)\b(play|watch|listen)\b|vinu|vinandi|chudu.*video|video.*(play|chudu|vinu)", goal))
+    play_attempts = 0
+    play_evidence = ""
     while steps < MAX_STEPS:
         if time.time() - t0 > DEADLINE_S:
             return "failed", f"Time limit ayipoyindhi ({steps} steps tarvatha). Last page: {page.url}"
@@ -396,6 +469,22 @@ def run_browse(page, job):
             if not answer:
                 history.append({"action": "done", "result": "rejected: empty answer — an answer must state what the page showed"})
                 continue
+            if play_intent:
+                vst = video_state(page)
+                if vst.get("found") and (vst.get("paused") or vst.get("ended")):
+                    if play_attempts < 3:
+                        play_attempts += 1
+                        okp, detp = ensure_playing(page)
+                        history.append({"action": "ensure-playing", "result": ("ok: " if okp else "FAILED: ") + detp})
+                        if okp:
+                            play_evidence = detp
+                            return "done", (answer + f" [playback: {detp}]")[:1800]
+                        continue
+                    return "failed", f"Video page open ayyindhi kaani playback start avvaledu ({play_attempts} tries). Last page: {page.url}"
+                if vst.get("found") and not play_evidence:
+                    play_evidence = f"video playing (t={vst.get('currentTime', 0):.1f}s)"
+                if play_evidence:
+                    answer = answer + f" [playback: {play_evidence}]"
             return "done", answer[:1800]
         if kind == "fail":
             return "failed", str(action.get("reason") or "Task complete avvaledu.")[:600]
@@ -487,6 +576,18 @@ def run_browse(page, job):
             ok, result = False, f"{kind} error: {str(e)[:160]}"
         history.append({"action": kind, "arg": str(action.get("url") or action.get("text") or action.get("value") or action.get("i") or "")[:80],
                         "result": ("ok: " if ok else "FAILED: ") + result})
+        # Play task + a paused video on screen: tap play NOW and
+        # verify, so the next snapshot the brain reads shows the
+        # true playing state instead of a paused watch page it
+        # might mistake for success.
+        if play_intent and ok and kind in ("click", "goto"):
+            vst = video_state(page)
+            if vst.get("found") and (vst.get("paused") or vst.get("ended")) and play_attempts < 3:
+                play_attempts += 1
+                okp, detp = ensure_playing(page)
+                history.append({"action": "ensure-playing", "result": ("ok: " if okp else "FAILED: ") + detp})
+                if okp:
+                    play_evidence = detp
         S.progress("running", f"step-{steps}", label + ("" if ok else f" — {result}"), page.url)
     return "failed", f"Step limit ayipoyindhi ({MAX_STEPS} steps) — task inka complete avvaledu. Last page: {page.url}"
 

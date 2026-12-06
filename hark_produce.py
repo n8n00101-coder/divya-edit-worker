@@ -104,7 +104,8 @@ def _kind_data(sentence, idx, used, diversify=False):
         _body = [w.upper() for w in _qw
                  if w.lower() not in ("why", "how", "what")][:3]
         _txt = " ".join(([ _head] if _head else []) + _body)
-        return "question", {"text": (_txt or "WHY") + "?"}
+        return "question", {"text": (_txt or "WHY") + "?",
+                            "label": _label(s)}
     m = re.search(r"\b(19|20)\d{2}\b", s)
     if m:
         rest = s[m.end():].strip(" ,")
@@ -281,12 +282,13 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
         kind, data = _kind_data(sentences[si], i, used,
                                 diversify=diversify)
         # Widget kinds (question / counter / list) repeat at
-        # most once per film; a repeat falls back to a truthful
-        # statement beat built from the sentence itself. The old
-        # rotation fabricated burst 100% / trend / quote data
-        # (deep mistake log D2/D6) and is gone.
+        # most twice per film (the TASTE-VARIETY cap); a third
+        # repeat falls back to a truthful statement beat built
+        # from the sentence itself. The old rotation fabricated
+        # burst 100% / trend / quote data (deep mistake log
+        # D2/D6) and is gone.
         if kind in ("question", "counter", "list") and \
-                used.count(kind) >= 1:
+                used.count(kind) >= 2:
             kind, data = _statement_data(sentences[si])
         used.append(kind)
         # Anchor: the spoken moment the beat's key content lands
@@ -384,7 +386,8 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
             body = [x.upper() for x in qw
                     if x.lower() not in ("why", "how", "what")][:3]
             txt = " ".join(([head] if head else []) + body)
-            return "question", {"text": (txt or "WHY") + "?"}
+            return "question", {"text": (txt or "WHY") + "?",
+                                "label": _label(s)}
         if want == "counter":
             if _num(s) is not None:
                 return "counter", {"value": int(_num(s)),
@@ -400,17 +403,15 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
                                        "suffix": "",
                                        "label": _label(s),
                                        "icon": "person"}
-        if want == "trend":
-            _up = ("grow", "rise", "increase", "more",
-                   "stronger", "faster", "better", "higher",
-                   "build", "improve", "heal")
-            _dn = ("fall", "drop", "decrease", "less",
-                   "weaker", "slower", "worse", "lower",
-                   "fade", "decline", "hurt")
-            if any(k in low for k in _up):
-                return "trend", {"dir": "up", "label": _label(s)}
-            if any(k in low for k in _dn):
-                return "trend", {"dir": "down", "label": _label(s)}
+        if want in ("icon_scene", "kinetic_text"):
+            # Whitelist statement variants (pilot 7ea22c19:
+            # 'trend' is not in the hark_doc_short whitelist).
+            # Both are built from the sentence's own keyword +
+            # label; the renderer draws them as genuinely
+            # different graphics (big icon scene vs staggered
+            # kinetic keyword), so the variety is real.
+            _k, _d = _statement_data(s)
+            return want, _d
         return None
 
     if len(beats) >= 6:
@@ -432,7 +433,8 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
                 if b["kind"] != "statement":
                     continue
                 for _want in ("list", "network", "compare",
-                              "question", "counter", "trend"):
+                              "question", "counter", "icon_scene",
+                              "kinetic_text"):
                     if _want in _hist:
                         continue
                     _alt = _alt_kind(_sent(b), _want)
@@ -456,8 +458,8 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
                 if b["kind"] not in _over:
                     continue
                 for _want in ("list", "network", "compare",
-                              "question", "counter", "trend",
-                              "statement"):
+                              "question", "counter", "icon_scene",
+                              "kinetic_text", "statement"):
                     if _want == b["kind"] \
                             or _hist.get(_want, 0) >= 2:
                         continue
