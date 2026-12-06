@@ -129,6 +129,33 @@ function parseAgentAction(out) {
     return repaired.replace(/\\(?![\\"/bfnrtu])/g, "\\\\");
   };
   let found = null;
+  // Salvage pass (app loop run 7): a reply truncated inside a
+  // large string arg still carries a usable action — close the
+  // open string/braces and parse the partial call.
+  for (let i = text.lastIndexOf("{"); i >= 0 && !found; i = text.lastIndexOf("{", i - 1)) {
+    const s = text.slice(i);
+    let depth = 0, inStr = false, esc = false;
+    for (const c of s) {
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === "\\") esc = true;
+        else if (c === '"') inStr = false;
+        continue;
+      }
+      if (c === '"') inStr = true;
+      else if (c === "{") depth++;
+      else if (c === "}") depth--;
+    }
+    if (depth <= 0 && !inStr) continue;
+    const cand = s + (inStr ? '"' : "") + "}".repeat(Math.max(depth, 0));
+    for (const c2 of [cand, repair(cand)]) {
+      try {
+        const a = JSON.parse(c2);
+        if (a && ["tool", "done", "fail"].includes(a.action)) { found = a; break; }
+      } catch {}
+    }
+  }
+  if (found) return found;
   for (let i = text.indexOf("{"); i >= 0; i = text.indexOf("{", i + 1)) {
     // Balanced-object slice from i (strings/escapes honoured).
     let depth = 0, inStr = false, end = -1;
