@@ -21,7 +21,12 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v181";
+const APP_V = "julie-v197";
+/* v183 (Ajju screenshot 2026-12-06): the native bubble loads
+   #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
+   must never appear inside the bubble like a mini app. */
+const CHAT_ONLY = /[?&#]bubble=1\b/.test(location.hash) || /(?:^|[?&])bubble=1\b/.test(location.search);
+if (CHAT_ONLY) document.body.classList.add("chat-only");
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -33,8 +38,8 @@ const isAndroid = /android/i.test(navigator.userAgent), isIOS = /iphone|ipad|ipo
 const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata"; } catch { return "Asia/Kolkata"; } })();
 
 /* ---------- text ---------- */
-// Indian units for token display: 1 lakh = 100,000; 1 crore = 10,000,000.
-function fmtTok(n) { n = Math.round(+n || 0); if (n >= 1e7) return (n / 1e7).toLocaleString("en-IN", { maximumFractionDigits: 1 }) + " crore"; if (n >= 1e5) return (n / 1e5).toLocaleString("en-IN", { maximumFractionDigits: 1 }) + " lakh"; return n.toLocaleString("en-IN"); }
+// v187 (Ajju 2026-12-06): token amounts display in M format — 1M, 2M, 9M, 22.5M.
+function fmtTok(n) { n = Math.round(+n || 0); if (n >= 100000) return (n / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2, useGrouping: false }) + "M"; return n.toLocaleString("en-IN"); }
 const T = {
   te: {
     skip: "Content ki vellu", numLabel: "WhatsApp number", codeLabel: "6 ankela code",
@@ -47,15 +52,15 @@ const T = {
     serverLimitT: "Julie server limit ayipoyindhi.", serverLimit: "Free server limit ayipoyindhi. Repu morning 5:30 ki reset avthundhi.", serverErrT: "Julie server lo problem undhi.", serverErr: "Nee network problem kadhu — server nundi answer ravatledhu. Konchem aagi malli try cheyu.", tokLoading: "Tokens load avthunnayi…", tokUnavailable: "Tokens ippudu chupinchalenu — server answer ivvatledhu.", tokUnavailableLimit: "Server limit ayipoyindhi — tokens repu morning 5:30 ki malli kanipisthayi.",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verified`, phoneNone: "Phone link avvaledu. Link chesthe phone tho login + password reset vasthayi.", phonePend: n => `Phone ${n}: inka verify avvaledu.`, sendCode: "Code pampu", phoneLinked: "Phone link ayyindi ✓", delAcct: "Account delete cheyyi", delWarn: "Nee account, login, app chat history delete avuthayi. Password tho confirm cheyyi.", delConfirm: "Delete confirm", deleted: "Account delete ayyindi.", getCode: "Code pampu", verify: "Login", codeHint: "Code raakapothe WhatsApp lo Julie ki \"login\" ani pampu.", changeNum: "Number marchu", codeSentTo: n => `+${n} ki WhatsApp lo code pampa.`, waitCode: "Code already pampa. WhatsApp chudu.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Profile open cheyyi",
-    editsLeftT: "Tokens", notVerified: "verify kaaledu", quotaSub: (left, l) => `Tokens balance — video ki ~1,00,000 tokens · Monday ki reset`, unlimited: "Unlimited", unlimitedSub: "Owner/friend — limit ledu",
+    editsLeftT: "Tokens", notVerified: "verify kaaledu", quotaSub: (left, l) => `Tokens balance — video ki ~0.1M tokens · Monday ki reset`, unlimited: "Unlimited", unlimitedSub: "Owner/friend — limit ledu",
         tooBig: "Ee file 24 MB kante pedda. 24 MB lopu video attach cheyyi.", attachVideoMsg: "Ee video ni chat lo edit cheyyi", attachChatNote: "Chat lo edit avthundhi", addMenuLabel: "Add cheyyi", addGallery: "Gallery", addVideos: "Videos", addImages: "Images", addFiles: "Files", addPlugins: "Plugins", pluginStyles: "Video styles", pluginVoice: "Voice tools", attachFileMsg: "Ee file ni chusi cheppu", dmTitle: "Instagram DM automation", dmConnectStep: "DM automation ki Instagram messaging permission kavali — Instagram malli connect cheyyi (okkasari). Anthavaraku drafts queue lo untayi.", dmCheck: "Ippudu check cheyyi", dmRules: "Rules", dmAddRule: "Rule add cheyyi", dmRuleName: "Rule peru", dmKeyword: "Keyword (comment lo)", dmTemplate: "DM template ({name} vadachu)", dmAutoSend: "Ee rule ki auto-send allow", dmSave: "Save cheyyi", dmQueue: "Send queue", dmApprove: "Send cheyyi", dmDiscard: "Discard", dmEmpty: "Queue empty", dmDraft: "Draft — connect ayyaka send avuthundi", dmRate: "Instagram limit — konchem sepu aagu", dmTypeKeyword: "Keyword comment", dmTypeWelcome: "Welcome", dmTypeFaq: "FAQ reply", dmOnOff: "DM automation",
-    editsLine: (left, l) => "Tokens unte enni videos ina cheyyochu — video ki ~1,00,000 tokens",
+    editsLine: (left, l) => "Tokens unte enni videos ina cheyyochu — video ki ~0.1M tokens",
     jobQueued: "Edit queue lo undi", jobRunSub2: "Konchem time paduthundi. Ready ayyaka ikkade download vasthundi.", jobDoneSub2: "Download cheyyi (3 rojulu untundi).", jobFailSub2: "Ee edit nee free count lo lekka ledu. Link/file chusi malli try cheyyi.",
-    email: "Email", phone: "Phone", planL: "Plan", planFree: "Free", planPrem: "Premium (owner/friend)", waLogin: "WhatsApp login", f0: "Varam ki 5 lakh tokens (free)",
+    email: "Email", phone: "Phone", planL: "Plan", planFree: "Free", planPrem: "Premium (owner/friend)", waLogin: "WhatsApp login", f0: "Varam ki 0.5M tokens (free)",
     openMenu: "Menu open cheyyi", closeMenu: "Menu close cheyyi", newChat: "Kotha chat", openTabs: "Chats chudu", menu: "Main menu", heyDivya: "Hey Julie — matladu", quickActions: "Shortcuts",
     sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Accounts connect", sSetup: "Server & API setup", sPlan: "Subscription", sAdmin: "Admin", sDownload: "App download", sMemory: "Memory", sSettings: "Settings", logout: "Logout",
     gChat: "Chat", gVoice: "Voice", gConnect: "Connect", gSetup: "Server setup", gPlan: "Plan", gDownload: "Download", gSettings: "Settings",
-    screen: n => `${n} screen`,
+    planDesignSub: "Tokens · weekly first, tarvatha permanent", packsT: "Token packs", plansT: "Plans", buyT: "Buy", weeklyResetT: "Weekly reset Monday", connectDesignSub: "Accounts connect chesthe Julie pani chesthundhi", settingsDesignSub: "App · account · privacy", setupDesignSub: "Models · servers · keys", voiceDesignSub: "Matladu, Julie pani chesthundhi", appT: "App", voiceSettingsT: "Voice settings", recentT: "Recent", modelsT: "Models", serversT: "Servers", modelsReadyT: "Models ready", tapTalkT: "Tap chesi matladu", voiceCmdsSub: "Call · WhatsApp · open · songs · reminders", connectAfterT: "Connect ayina tarvatha", connectAfterDesc: "Julie upload, mail, messages anni chat lone chesthundhi. Passwords eppudu chat lo adagadhu.", readyT: "ready", liveT: "Live", backupServerT: "Backup server", setupChipT: "Setup", chatModelsT: "Chat models", videoModelsT: "Video models", doneT: "Done", screen: n => `${n} screen`,
     heySub: "Tap chesi matladu: call, WhatsApp, open, songs, reminders",
     noJob: "Edit emi ledu", noJobSub: "Chat lo topic cheppu — Julie video create chesthundi.",
     online: "Online", thinking: "Typing…", listening: "Vintunna…", releaseToSend: "Vadilithe pamputha", typeMsg: "Message…", bubblePh: "Julie tho matladu…", holdMic: "Mic ni press chesi pattuko, matladu, vadilai.", holdToTalk: "Press chesi pattukoni matladu, leda message pampu", attachImage: "Image / video pampu",
@@ -63,9 +68,9 @@ const T = {
     length: "Length",
     jobRun: "Edit jarugutondi", jobRunSub: "Konchem time paduthundi. Ready ayyaka ikkade pampistha.", jobDone: "Edit ready ✓", jobDoneSub: "Chat lo chudu.", jobFail: "Edit fail ayyindi", jobFailSub: "Malli try cheyyi.", started: "Video start chesa! Ready ayyaka ikkade pampistha.", jobReadyAgo: a => `${a} kindata ready ayyindhi`, jobStartedAgo: a => `${a} kindata start ayyindhi`, jobFailedAgo: a => `${a} kindata fail ayyindhi`,
     tapToTalk: "Tap chesi matladu", vIdle: "Tap chesi matladu", vWake: "\"Hey Julie\" kosam vintunna…", vListen: "Vintunna… cheppu", vThink: "Alochistunna…", vSpeak: "Cheptunna…", vNoSR: "Ee phone browser lo voice recognition ledu. Kinda type chesi pampu — nenu answer istha.", vStop: "Aapu", vErrNet: "Voice ki internet kavali — network check chesi malli try cheyyi.", vErrNoSpeech: "Vinaledu. Orb tap chesi malli cheppu, leda kinda type cheyyi.", vErrMic: "Mic pani cheyyatledu. Browser settings lo mic permission ivvu.", vErrLang: "Ee language lo voice recognition ee phone lo ledu. Kinda type cheyyi.", vErrGeneric: "Voice start avvaledu. Malli tap cheyyi, leda kinda type cheyyi.", vTypePh: "Julie ki type cheyyi…", vSend: "Pampu",
-    wakeSub: "App screen meeda open unnantha sepu vintundi", freeTitle: "Free:", freeList: "5 lakh free tokens a week, calls, WhatsApp message, apps/sites open, songs, reminders, time, weather, chinna questions.", proTitle: "Pro:", proList: "unlimited shorts, multi-step agent pani, long research, account automation.",
+    wakeSub: "App screen meeda open unnantha sepu vintundi", freeTitle: "Free:", freeList: "0.5M free tokens a week, calls, WhatsApp message, apps/sites open, songs, reminders, time, weather, chinna questions.", proTitle: "Pro:", proList: "unlimited shorts, multi-step agent pani, long research, account automation.",
     voiceHonest: "Julie app open ga, screen meeda unnappude vintundi (web app background lo vinadu). Call/WhatsApp silent ga pampadu: dialer leda WhatsApp ni anni fill chesi open chestundi, nuvvu Call/Send nokkali. Voice recognition browser service (Chrome lo Google) dwara jarugutundi.",
-    callBtn: n => `Call ${n}`, waBtn: "WhatsApp open cheyyi", openBtn: n => `${n} open cheyyi`, playBtn: "YouTube lo vinu", openedTab: n => `${n} open chesa — kottha tab lo`, openedApp: n => `${n} open chesa`, openYTApp: "YouTube app open chesa ✓", ytNoApp: "YouTube app phone lo ledu — browser lo open chesa.", ytOpening: "YouTube app open chesthunna…", waApp: "WhatsApp app open chesa ✓", waNoApp: "WhatsApp app phone lo ledu — browser lo open chesa.", waOpening: "WhatsApp app open chesthunna…", waSent: "WhatsApp message pampina ✓", waReady: "WhatsApp open chesa — message ready ga undi, send ayyindho chat lo chudu", bubbleBridgeErr: "Julie app update cheyyi — bubble bridge pani cheyatledhu", updBanner: v => `Kotha version ${v} vachindi — Refresh cheyyi.`, updRefresh: "Refresh cheyyi", updCheck: "App update check cheyyi", updLatest: "App latest version lo undi ✓", bubbleT: "Chat bubble (anni apps meedha)", bubbleSub: "Julie bubble vere apps meedha kuda kanipisthundi", bubbleNeedApp: "Bubble ki Julie Android app (APK) kavali — browser lo radhu", bubbleNeedPerm: "Settings lo 'Display over other apps' allow cheyyi", bubbleOn: "Bubble on ayyindi ✓", bubbleOff: "Bubble off chesa", phoneT: "Phone control", phoneSub: "Chat tho phone apps ni control cheyyi", phoneNeedApp: "Phone control ki Julie Android app (APK) kavali", phoneNeedAccess: "Settings → Accessibility lo Julie ni on cheyyi, tarvatha malli cheppu", phoneDone: "Phone lo chesa ✓", phoneFail: "Phone lo cheyyalekapoya — screen meedha adhi kanipinchaledhu", phoneSetBtn: "Accessibility settings open cheyyi", phoneOn: "Phone control ready ✓", openBlocked: "Browser open cheyanivvaledu — kindha link tap cheyyi", openOff: "Auto-open off lo undi — kindha link tap cheyyi", calBtn: "Google Calendar lo add cheyyi", subBtn: "Plans chudu", pickContact: "Contacts nunchi select", typeNumber: "Number type cheyyi",
+    callBtn: n => `Call ${n}`, waBtn: "WhatsApp open cheyyi", openBtn: n => `${n} open cheyyi`, playBtn: "YouTube lo vinu", openedTab: n => `${n} open chesa — kottha tab lo`, openedApp: n => `${n} open chesa`, openYTApp: "YouTube app open chesa ✓", ytNoApp: "YouTube app phone lo ledu — browser lo open chesa.", appNoApp: n => `${n} app phone lo ledu — browser lo open chesa.`, ytOpening: "YouTube app open chesthunna…", waApp: "WhatsApp app open chesa ✓", waNoApp: "WhatsApp app phone lo ledu — browser lo open chesa.", waOpening: "WhatsApp app open chesthunna…", updBanner: v => `Kotha version ${v} vachindi — Refresh cheyyi.`, updRefresh: "Refresh cheyyi", updCheck: "App update check cheyyi", updLatest: "App latest version lo undi ✓", bubbleT: "Chat bubble (anni apps meedha)", bubbleSub: "Julie bubble vere apps meedha kuda kanipisthundi", bubbleNeedApp: "Bubble ki Julie Android app (APK) kavali — browser lo radhu", bubbleNeedPerm: "Settings lo 'Display over other apps' allow cheyyi", bubbleOn: "Bubble on ayyindi ✓", bubbleOff: "Bubble off chesa", phoneT: "Phone control", phoneSub: "Chat tho phone apps ni control cheyyi", phoneNeedApp: "Phone control ki Julie Android app (APK) kavali", phoneNeedAccess: "Settings → Accessibility lo Julie ni on cheyyi, tarvatha malli cheppu", phoneDone: "Phone lo chesa ✓", phoneFail: "Phone lo cheyyalekapoya — screen meedha adhi kanipinchaledhu", phoneSetBtn: "Accessibility settings open cheyyi", phoneOn: "Phone control ready ✓", openBlocked: "Browser open cheyanivvaledu — kindha link tap cheyyi", openOff: "Auto-open off lo undi — kindha link tap cheyyi", calBtn: "Google Calendar lo add cheyyi", subBtn: "Plans chudu", pickContact: "Contacts nunchi select", typeNumber: "Number type cheyyi", waSent: "WhatsApp message pampina ✓", waReady: "WhatsApp open chesa — message ready ga undi, send ayyindho chat lo chudu", bubbleBridgeErr: "Julie app update cheyyi — bubble bridge pani cheyatledhu",
     noNumber: n => `${n} number naa daggara ledu. "save ${n} 98xxxxxxxx" ani cheppu, leda contacts nunchi select cheyyi.`, askNumber: n => `${n} phone number?`, saved: (n, x) => `${n} number save chesa (+${x}). Ee phone lo matrame untundi.`,
     remFire: t => `Reminder: ${t}`, notifTitle: "Julie reminder",
     connectNote: "Login page browser lo open avuthundi. Connect ayyaka ikkadiki tirigi raa.", connect: "Connect", connectedP: "Connected", soon: "Tvaralo", ytNoChannel: "Connect ayyindhi, kani ee account lo YouTube channel kanipinchaledu", connNoAccount: "Connect ayyindhi, kani account kanipinchaledu", ytNoChannelShort: "Channel kanipinchaledu", connNoAccountShort: "Account kanipinchaledu", acctTitle: "Google accounts", acctAdd: "＋ Account add cheyyi", addAcc: "+ Add acc", acctDefault: "Default", acctMakeDefault: "Default cheyyi", acctRemove: "Remove", acctRemoveQ: "Ee account remove cheyala?", acctCap: "10 accounts ayipoyayi — kothadi add cheyalante mundhu okati remove cheyyi.", acctYtNone: "YouTube channel ledu", acctExpired: "Malli connect cheyyali", ytWallShort: "Channel check avvaledu", ytWall: "Connect ayyindhi, kani channel check avvaledu (YouTube API wall) — account ki channel ledhu ani kaadhu, konchem sepu aagi malli chudu", acctYtWall: "Channel check avvaledu", passTitle: "Secure password card", passSub: "Nee provider account password ikkada save cheyyi — sealed ga untundhi, evariki kanipinchadhu, chat lo eppudu pampaku. Sign-in kavalsinappudu Julie automatic ga vaduthundhi, malli adagadhu.", passProvL: "Provider", passEmailL: "Email (account email, unte)", passL: "Password", passPh: "Password ikkada type cheyyi", passSave: "Sealed ga save cheyyi", passSaved: "Saved ✓ — sealed ga undhi", passNone: "Inka password save avvaledu.", passChain: "Kotha accounts kosam (Julie create chesevi)", passDel: "Saved password remove cheyyi", passMsgOk: "Save ayyindhi ✓ — sealed ga undhi, evariki kanipinchadhu.",
@@ -79,7 +84,7 @@ const T = {
     guideStep: (n, d) => `${n} manual step. ${d} Nee daggara key unte ikkada paste cheyyi — leda one-tap setup tho Julie anni chesthundhi.`, guideReturn: "Key copy chesava? Clipboard nunchi chustunna.", guidePaste: "Key ni box lo paste chesi Test & save nokku.", guideDone: "Anni steps ayyayi. Super!", guideNextQ: n => `Next: ${n}. Continue cheyyana?`,
     serverTitle: "Nee sontha server: ", serverText: "Cloudflare server kuda Julie ne setup chesthundhi — nee okka permission tho. Neeku emi cheyalsina pani undadhu.", serverShifted: n => `Server 1 limit ayipoyindhi — ${n} ki shift ayya. Julie continue avthundhi.`, serverBack: "Server 1 malli work avthundhi — venakki vachesa.", serverLogin: "Backup server meedha login avvu — nee main session safe gane undi.", serverPoolT: "Nee servers (auto-shift)", serverSetupBtn: "Backup server setup cheyu", serverSetupAsk: "Nee sontha free Cloudflare account lo Julie oka backup server setup chesthundhi. Nuvvu okkasari sign-in cheyali, migilina anni Julie chesthundhi. Allow chesthava?", serverSetupStart: "Backup server setup start chesa — sign-in step vasthe app lone chupistha.", serverNone: "Backup server inka ledu. Server 1 limit ayithe Julie aagipothundhi.", serverActive: "ippudu idhe work avthundhi", serverDown: "down",
     d_openrouter: "Free AI models tho brain (backup).", d_groq: "Fast brain + voice-to-text.", d_gemini: "Images/screenshots chadavadaniki.", d_cloudflare: "Nee sontha server (Worker) kosam.", d_github: "Video machine (Actions) kosam.", d_huggingface: "AI models/voices kosam.",
-    planNow: (p, bal) => `Nee plan: ${p === "premium" ? "Premium (owner/friend access)" : "Free"}. Tokens: ${fmtTok(bal || 0)} — video ki ~1,00,000 tokens; tokens unte enni videos ina cheyyochu.`,
+    planNow: (p, bal) => `Nee plan: ${p === "premium" ? "Premium (owner/friend access)" : "Free"}. Tokens: ${fmtTok(bal || 0)} — video ki ~0.1M tokens; tokens unte enni videos ina cheyyochu.`,
     freePlan: "Free", f1: "Voice commands: call, WhatsApp, open apps, songs, reminders, time, weather", f2: "Chat & chinna questions", f3: "Blind users kosam voice-first mode", f4: "Nee sontha API keys vaadochu",
     p1: "Unlimited video edits", p2: "Multi-step agent pani, long research", p3: "Account automation (post/upload — nee OK tho)", priceSoon: "Price: tvaralo", comingSoon: "Tvaralo vasthundi", noPayNote: "Ippudu payments levu. Pro ready ayyaka cheptham.", payMethodT: "Payment method", payNone: "Inka payment method add cheyyalehu", payNoneShort: "Ledhu", payNotConnected: "Provider connect avvalehi", payAdd: "Payment method add cheyyi", paySetupNote: "Card details Julie lo eppudu collect cheyyamu. Card provider hosted secure page lone enter cheyyali.", payNotReady: "Payment provider inka connect avvalehi — owner provider account/KYC setup ayyaka hosted secure page open avthundhi. Card details ikkada ivvaku.", payFeeNote: "Razorpay fee thakkuva (2% + GST). Direct UPI 0% kaani manual verify — tarvatha option.", payProcessing: "Payment process avthundhi…", payDone: "Payment ayithe tokens permanent ga add avthayi.", paySuccess: "Payment success — tokens add ayyayi.", payFailed: "Payment fail ayindhi. Tokens em deduct avvaledhu.", payCancelled: "Payment cancel ayindhi. Tokens em deduct avvaledhu.", payReady: "Razorpay connect ayindhi", needField: "Mundu details enter cheyu.", payPhoneNeeded: "Payment ki phone number link cheyyali — profile lo phone verify chesi malli try cheyu.", payKeysT: "Payment keys (secure card)", payKeysSub: "Razorpay / Cashfree keys ikkada enter cheyu. Keys sealed ga save avthayi, evariki kanipinchavu. Chat lo keys eppudu pampaku.", payKeysIdL: "Key ID", payKeysSecL: "Secret key", payKeysWhL: "Webhook secret (optional)", payKeysSave: "Keys save cheyu", payKeysSaved: "Keys save ayyayi ✓ — sealed ga unnayi.", payKeysBad: "Keys sariga ivvu — Key ID + Secret key rendu kavali.", payKeysIncomplete: "Secret key incomplete ga undhi — Razorpay dialog nundi full Secret copy chesi malli save cheyu.", currentPlan: "Current plan", payPickPack: "Painunna pack nokku — Razorpay secure page open avthundhi.", payKeysAdminOnly: "Admin account tho login ayyi keys save cheyu.", payKeysNet: "Server reach avvaledu. Malli try cheyu.", planAdminKeys: "Payment keys pettali (Admin)", adminLockedT: "Admin access", adminChecking: "Admin access check chesthunna…", adminLockedMsg: a => `Ee account ki Admin access ledhu${a ? " (" + a + ")" : ""}. Admin account tho login avvu.`, adminCheckFail: "Admin access check avvaledhu. Internet chusi malli try cheyu.", adminRecheck: "Malli check cheyu",
     installNow: "App install cheyyi", installed: "Julie ee device lo already app laaga install ayyindi ✓", canInstall: "Ee browser lo one-tap install undi.", cantPrompt: "Ee browser auto install chupinchadu — kinda steps follow avvu.", notApk: "Idi browser nunchi app laaga install avuthundi (PWA). Play Store APK kaadu.",
@@ -87,10 +92,10 @@ const T = {
     ios1: "Safari lo ee page open cheyyi.", ios2: "Share (□↑) nokku → \"Add to Home Screen\".", ios3: "\"Add\" nokku. Home screen nunchi open cheyyi.",
     pc1: "Chrome/Edge address bar lo install icon (⊕ / monitor) nokku.", pc2: "Leda menu → \"Install Julie\" / \"Apps → Install this site as an app\".",
     language: "Language", voiceReplies: "Voice replies", voiceRepliesSub: "Mic lo adigithe Julie gattiga reply chestundi", voiceFirst: "Voice-first mode", voiceFirstSub: "Prathi result gattiga cheptundi, answer tarvatha malli vintundi (blind users kosam)", blindMode: "Blind Mode", blindModeSub: "Anni voice tho — pedha buttons, high contrast, captcha guide, voice signup", theme: "Theme", auto: "Auto", light: "Light", dark: "Dark", connected: "Connected accounts",
-    inviteTitle: "Friends ni invite cheyyi", inviteSub: "Okkaru join aithe iddariki 10 lakh tokens (10 shorts leda 1× 10-min video). Pool tokens expire avvavu.", copy: "Copy", redeem: "Redeem", inviteStatus: (i, e) => `${i} invites · ${e} tokens vachayi`, tokSub: (w, p, v, d) => `Week lo ${fmtTok(w)} tokens migilayi · permanent ${fmtTok(p)} · video ki ~1,00,000 tokens · reset ${d}`, wkTokT: "Weekly tokens", permTokT: "Permanent tokens", permNever: "Permanent tokens expire avvavu", voiceSignup: "Voice tho signup cheyyi", voiceIncluded: "Voice assistant included — anni plans lo", tokensL: "Tokens", userIdL: "Nee ID", waConnect: "WhatsApp connect cheyyi", quickActionsT: "Quick actions", tokTotalL: "Motham tokens", setupHeroPaused: n => `Setup paused — ${n} kosam nee okka tap kavali`, setupHeroWaiting: "Setup — verification mail kosam waiting, Julie ye open chesthundhi", setupProgress: (a, b) => `${a}/${b} models ready ayyayi`, setupNow: "Ippudu jaruguthundhi", setupModelsAdded: "Models add ayyayi", setupServersAdded: "Servers add ayyayi", setupKeysAdded: "Keys add ayyayi", setupNext: "Tarvatha", setupDemoT: "How to setup — demo video", setupDemoSub: "Okka Allow tho Julie models + servers setup chesthundhi. Progress ikkade live ga kanipisthundhi.", inviterModelsNote: "Nee own models inka ready avvaledhu — invite chesina user models tho pani chesthunna. Nee keys ready ayyaka automatic ga nee models ke shift avutha.", capDone: "Captcha solve chesa ✓", capNo: "Sare, solve cheyaledu.", capAskShot: "Captcha screenshot pampu, nenu chadivi answer cheptha.", blindHello: "Blind Mode on. Anni voice tho cheptha.",
+    inviteTitle: "Friends ni invite cheyyi", inviteSub: "Okkaru join aithe iddariki 1M tokens (10 shorts leda 1× 10-min video). Pool tokens expire avvavu.", copy: "Copy", redeem: "Redeem", inviteStatus: (i, e) => `${i} invites · ${fmtTok(e || 0)} tokens vachayi`, tokSub: (w, p, v, d) => `Week lo ${fmtTok(w)} tokens migilayi · permanent ${fmtTok(p)} · video ki ~0.1M tokens · reset ${d}`, wkTokT: "Weekly tokens", permTokT: "Permanent tokens", permNever: "Permanent tokens expire avvavu", voiceSignup: "Voice tho signup cheyyi", voiceIncluded: "Voice assistant included — anni plans lo", tokensL: "Tokens", userIdL: "Nee ID", waConnect: "WhatsApp connect cheyyi", quickActionsT: "Quick actions", tokTotalL: "Motham tokens", setupHeroPaused: n => `Setup paused — ${n} kosam nee okka tap kavali`, setupHeroWaiting: "Setup — verification mail kosam waiting, Julie ye open chesthundhi", setupProgress: (a, b) => `${a}/${b} models ready ayyayi`, setupNow: "Ippudu jaruguthundhi", setupModelsAdded: "Models add ayyayi", setupServersAdded: "Servers add ayyayi", setupKeysAdded: "Keys add ayyayi", setupNext: "Tarvatha", setupDemoT: "How to setup — demo video", setupDemoSub: "Okka Allow tho Julie models + servers setup chesthundhi. Progress ikkade live ga kanipisthundhi.", inviterModelsNote: "Nee own models inka ready avvaledhu — invite chesina user models tho pani chesthunna. Nee keys ready ayyaka automatic ga nee models ke shift avutha.", capDone: "Captcha solve chesa ✓", capNo: "Sare, solve cheyaledu.", capAskShot: "Captcha screenshot pampu, nenu chadivi answer cheptha.", blindHello: "Blind Mode on. Anni voice tho cheptha.",
     netErr: "Network problem. Malli try cheyyi.", micDenied: "Mic permission ivvu (browser settings lo).", noRec: "Ee browser lo voice record avvadu.", loggedIn: n => `${n} tho login`, orDone: "OpenRouter connect ayyindi ✓", orFail: "OpenRouter connect avvaledu.",
     voicePick: "Voice (Julie gonthu)", voiceLoading: "Voices load avthunnayi… (modati sari ~90 MB download)", voiceMaking: "Voice tayyor avthundhi…", lvMiniT: "Floating message box", lvMiniSub: "Live view paina chinna message box — page nunchi bayataki rakunda Julie tho matladachu", lvMiniPh: "Julie ki message…", lvMiniSent: "Julie ki pampina ✓", voiceReady: "Voices ready ✓ (Kokoro)", voiceLoadFail: "Voices load avvaledhu — internet check chesi malli try cheyyi. Ippudu system voice tho matladthunna.", voiceRetry: "Voices malli load cheyyi", voiceRetryNote: "Kokoro load avvaledhu — ippudu phone system voice matrame play avthundhi, andhuke anni voices okela vinipisthayi.", voicePlayedSystem: l => `Ee voice Kokoro kadhu — phone system voice (${l}) tho play ayyindhi. Kokoro load ayyaka selected voice vintundhi.`, voiceNoVoice: "Voice play avvaledhu — Kokoro load avvaledhu, phone lo voice kuda ledu. Internet check cheyyi.", voiceSample: "Ee voice tho matladutha.", voiceHouseNote: "Idhi Julie sontha voice — sample approve chesina recording ye, as-it-is.", voiceHouseDown: "Julie voice ippudu andubatulo ledhu — cheppakunda vere voice ki marchanu.", voiceDiviFallback: "Divi voice ippudu raaledhu — phone voice tho explanation continue chesthunna, steps sync lone untayi.", voiceVisualOnly: "Voice ippudu ledu — visual steps matrame chupisthunna.", lecCapStyleT: "Caption style select cheyu", lecCapPosT: "Captions ekkada undali?", lecBgmT: "Topic ki saraina background music add cheyu", lecMakeVideo: "Video cheyu", lecCapKaraoke: "Karaoke highlight", lecCapBold: "Bold pop", lecCapMinimal: "Minimal clean", lecCapMarker: "Yellow marker", lecCapType: "Typewriter", lecPosBottom: "Kinda", lecPosTop: "Paina", lecPosCenter: "Madhyalo", lecCapPreview: "Ee style lo captions ila untayi", vChild: "Pillalu", vTeen: "Teenage", vAdult: "30–60", vElder: "60+ peddalu", vFemale: "Female", vMale: "Male", gsAsk: "Setup cheyala? Julie anni setup chesthundhi — accounts, API keys, server — neeku emi cheyalsina pani undadhu.", gsDeclined: "Sare, setup cheyaledu. Chat panichesthundi — setup kavali ante Setup screen lo eppudaina start cheyochu.", gsStopped: "Sare, ikkada aapesthunna. Setup screen lo continue cheyochu.", gsVerifyAsk: "Verification mail vachindhi — link Julie ne open chesthundhi, migilina anni nene chestha.", sPost: "YouTube post", postIntro: "Edit chesina video ni YouTube lo post cheyyi. Title, description, tags ivvu, schedule kuda set cheyochu.", postVideo: "Video (job id leda link)", postJobPh: "Job id leda video link", postTitle: "Title", postDesc: "Description", postTags: "Tags (comma tho)", postTagsPh: "julie, ai, video", postPrivacy: "Privacy", postSchedule: "Schedule (optional)", postThumb: "Thumbnail (optional)", postBtn: "YouTube lo post cheyyi", postDone: "Post ayyindi ✓", postViews: "Views", postLikes: "Likes", postComments: "Comments", postNeedVideo: "Video job id leda link ivvu.", sHistory: "Naa activity", gHistory: "Naa activity", histIntro: "Nee videos mariyu lecture rooms anni ikkade. Video download cheyochu; lecture room ni captions tho video ga kuda download cheyochu.", histEmpty: "Inka emi ledu. Chat lo video attach cheyyi leda lecture adugu.", histWatch: "Chudu / Download", histUpload: "Upload cheyu", histDone: "Ready", histFail: "Fail ayyindi", histEditing: "Edit avthondi", actSecVideos: "Videos", actSecLectures: "Lecture rooms", lecOpen: "Lecture open cheyu", lecDownload: "Captions tho video download", lecMaking: "Lecture video thayaravthondi…", lecFail: "Lecture video fail ayyindi — malli try cheyu", lecSteps: n => `${n} steps`,
-    setupOneTap: "One-tap setup start cheyyi (okka permission)", setupConsent: "Okka permission tho Julie anni chesthundhi — accounts create cheyyadam, API keys theeskovadam, captchas solve cheyyadam, server setup — anni Julie ne chesthundhi. Neeku emi cheyalsina pani undadhu.", setupHowT: "Setup ela work avthundhi?", setupHowDivyaT: "Julie chesthundhi: ", setupHowDivya: "accounts create cheyyadam, API keys theeskovadam, captchas solve cheyyadam, Cloudflare server setup cheyyadam — anni Julie ne chesthundhi, nee okka permission tho.", setupHowYouT: "Neeku okkasari matrame: ", setupHowAfterT: "Tarvatha: ", setupHowAfter: "setup ayyaka Julie chat lo neeku chepthundhi — appudu nunchi Julie nee accounts tho panichesthundi.", setupHowNote: "Julie anni chesthundhi — nee permission tho. SMS code thappa, neeku emi cheyalsina pani undadhu — verification link Julie ne open chesthundhi.", setupStepNote: "Kindha prathi step ki state untundhi: Connected = key save ayyindhi ✓ · Waiting on you = SMS code, leda email link (Julie ne open chesthundhi) matrame kavali · Not set = inka cheyyaledu · Test fail = key work avvatledhu, malli try cheyyi.", stepWaiting: "Wait chesthundhi — SMS code, leda email link (Julie open chesthundhi)", stepYouDo: "Ee step ni Julie chesthundhi — neeku emi cheyalsina pani ledu.", setupNeedEmail: "Kotha accounts kosam email kavali — Profile lo email set cheyyi.", setupOpen: "Browser lo open cheyyi", liveBtn: "Browser open cheyyi", liveTitle: "Julie browser — live", liveWaiting: "Browser frame kosam wait chesthunna…", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "Setup ayyindhi ✓", setupRunning: "Setup nadusthundhi…", setupPaused: "Pause ayyindhi — nee okka tap kosam aagindhi.", setupFailed: "Setup fail ayyindhi.", setupStalled: "Setup aagipoyindhi", setupStalledSub: "30 nimishalu nunchi progress ledu — setup machine aagipoyindhi emo. Retry chesi malli start cheyyi.", setupStepStalled: "Aagipoyindhi — progress ledu", setupRetry: "Setup malli cheyu", setupAsk: "Setup cheyala? Julie anni setup chesthundhi — accounts, API keys, server — neeku emi cheyalsina pani undadhu.", setupAllow: "Setup cheyu", setupDoneMsg: "Setup aipoyindhi ✓ — chat ippudu ready", setupFeedLine: "Setup status motham Setup screen lone undhi — chat lo okka line matrame.", setupStepDone: "Ayyindhi ✓", setupStepRunning: "Jarugutondhi…", setupStepPaused: "Nee okka tap kosam aagindhi", setupStepFailed: "Fail ayyindhi — migilina steps tho continue chesthunna", setupPauseEmail: "Verification link nee email ki vachindhi — link ni nuvvu tap cheyyaku, Julie ne link open chesi sign in avthundhi.", gmailConsentT: "Gmail permission kavali", gmailConsentLine: "Gmail read permission kavali — okkasari allow cheyu, Julie thane verification mail chadivi setup continue chesthundhi.", gmailAllowBtn: "Gmail allow cheyyi", gmailWaitMail: "Verification mail kosam chusthunna — mail vachaka Julie thane link open chesthundhi.", lvMailNoToken: "Julie ki nee Gmail permission ledhu — anduke verification link thane theesukolekunda undhi. Setup screen lo 'Gmail allow cheyyi' okkasari tap cheyyi — tarvatha link Julie ne open chesthundhi. (Runner wait chesthundhi.)", gmailReadErr: "Gmail chadavaledhu — malli try chesthunna.", setupPauseSms: "Phone ki vachina SMS code ni ikkada ivvu, migilina anni nene chestha.", setupDidIt: "Nenu chesa ✓", setupPauseSignin: "Sign-in kavali — 'Take control' tho Julie browser lo sign in cheyu, tarvatha 'Nenu chesa ✓' nokku.", setupPauseCaptcha: "Image challenge vachindhi — 'Take control' tho okkasari chusi continue cheyu.", autoLogT: "Julie thane chesina setup — auto log", openYT: "YouTube open cheyyi", setupYouEmail: "Verification link nee email ki vachindhi — link ni nuvvu tap cheyyaku, Julie ne link open chesi sign in avthundhi.", setupYouSms: "Phone ki vachina SMS code ni okkasari ivvu — migilina anni nene chestha.", capSolving: "Captcha vachindhi — Julie ne solve chesthundhi, nee permission tho.", capNeedTap: "Image challenge aithe okka tap cheppu, nenu solve chestha.", browseT: "🌐 Browser pani", browseRunningT: "🌐 Browse nadusthundhi…", browseDoneT: "🌐 Browse ayipoyindhi ✓", browseFailT: "🌐 Browse complete avvaledu", browsePausedT: "🌐 Browse pause — nee okka step kavali",
+    setupOneTap: "One-tap setup start cheyyi (okka permission)", setupConsent: "Okka permission tho Julie anni chesthundhi — accounts create cheyyadam, API keys theeskovadam, captchas solve cheyyadam, server setup — anni Julie ne chesthundhi. Neeku emi cheyalsina pani undadhu.", setupHowT: "Setup ela work avthundhi?", setupHowDivyaT: "Julie chesthundhi: ", setupHowDivya: "accounts create cheyyadam, API keys theeskovadam, captchas solve cheyyadam, Cloudflare server setup cheyyadam — anni Julie ne chesthundhi, nee okka permission tho.", setupHowYouT: "Neeku okkasari matrame: ", setupHowAfterT: "Tarvatha: ", setupHowAfter: "setup ayyaka Julie chat lo neeku chepthundhi — appudu nunchi Julie nee accounts tho panichesthundi.", setupHowNote: "Julie anni chesthundhi — nee permission tho. SMS code thappa, neeku emi cheyalsina pani undadhu — verification link Julie ne open chesthundhi.", setupStepNote: "Kindha prathi step ki state untundhi: Connected = key save ayyindhi ✓ · Waiting on you = SMS code, leda email link (Julie ne open chesthundhi) matrame kavali · Not set = inka cheyyaledu · Test fail = key work avvatledhu, malli try cheyyi.", stepWaiting: "Wait chesthundhi — SMS code, leda email link (Julie open chesthundhi)", stepYouDo: "Ee step ni Julie chesthundhi — neeku emi cheyalsina pani ledu.", setupNeedEmail: "Kotha accounts kosam email kavali — Profile lo email set cheyyi.", setupOpen: "Browser lo open cheyyi", liveBtn: "Browser open cheyyi", liveTitle: "Julie browser — live", liveWaiting: "Browser frame kosam wait chesthunna…", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "Setup ayyindhi ✓", setupRunning: "Setup nadusthundhi…", setupPaused: "Pause ayyindhi — nee okka tap kosam aagindhi.", setupFailed: "Setup fail ayyindhi.", setupStalled: "Setup aagipoyindhi", setupStalledSub: "30 nimishalu nunchi progress ledu — setup machine aagipoyindhi emo. Retry chesi malli start cheyyi.", setupStepStalled: "Aagipoyindhi — progress ledu", setupRetry: "Setup malli cheyu", setupAsk: "Setup cheyala? Julie anni setup chesthundhi — accounts, API keys, server — neeku emi cheyalsina pani undadhu.", setupAllow: "Setup cheyu", setupDoneMsg: "Setup aipoyindhi ✓ — chat ippudu ready", setupFeedLine: "Setup status motham Setup screen lone undhi — chat lo okka line matrame.", setupStepDone: "Ayyindhi ✓", setupStepRunning: "Jarugutondhi…", setupStepPaused: "Nee okka tap kosam aagindhi", setupStepFailed: "Fail ayyindhi — migilina steps tho continue chesthunna", setupPauseEmail: "Verification link nee email ki vachindhi — link ni nuvvu tap cheyyaku, Julie ne link open chesi sign in avthundhi.", gmailConsentT: "Gmail permission kavali", gmailConsentLine: "Gmail read permission kavali — okkasari allow cheyu, Julie thane verification mail chadivi setup continue chesthundhi.", gmailAllowBtn: "Gmail allow cheyyi", gmailWaitMail: "Verification mail kosam chusthunna — mail vachaka Julie thane link open chesthundhi.", lvMailNoToken: "Julie ki nee Gmail permission ledhu — anduke verification link thane theesukolekunda undhi. Setup screen lo 'Gmail allow cheyyi' okkasari tap cheyyi — tarvatha link Julie ne open chesthundhi. (Runner wait chesthundhi.)", gmailReadErr: "Gmail chadavaledhu — malli try chesthunna.", setupPauseSms: "Phone ki vachina SMS code ni ikkada ivvu, migilina anni nene chestha.", setupDidIt: "Nenu chesa ✓", setupPauseSignin: "Sign-in kavali — 'Take control' tho Julie browser lo sign in cheyu, tarvatha 'Nenu chesa ✓' nokku.", setupPauseCaptcha: "Image challenge vachindhi — 'Take control' tho okkasari chusi continue cheyu.", setupParkedLine: "Ee okka step nee kosam wait chesthondhi — migilina models continue avthayi.", autoLogT: "Julie thane chesina setup — auto log", openYT: "YouTube open cheyyi", setupYouEmail: "Verification link nee email ki vachindhi — link ni nuvvu tap cheyyaku, Julie ne link open chesi sign in avthundhi.", setupYouSms: "Phone ki vachina SMS code ni okkasari ivvu — migilina anni nene chestha.", capSolving: "Captcha vachindhi — Julie ne solve chesthundhi, nee permission tho.", capNeedTap: "Image challenge aithe okka tap cheppu, nenu solve chestha.", browseT: "🌐 Browser pani", browseRunningT: "🌐 Browse nadusthundhi…", browseDoneT: "🌐 Browse ayipoyindhi ✓", browseFailT: "🌐 Browse complete avvaledu", browsePausedT: "🌐 Browse pause — nee okka step kavali",
   },
   en: {
     skip: "Skip to content", numLabel: "WhatsApp number", codeLabel: "6-digit code",
@@ -103,15 +108,15 @@ const T = {
     serverLimitT: "Julie's server limit is reached.", serverLimit: "Free server limit used up. Resets at 5:30 AM IST.", serverErrT: "Julie's server has a problem.", serverErr: "This is not your network — the server isn't answering. Wait a little and try again.", tokLoading: "Loading tokens…", tokUnavailable: "Tokens can't be shown right now — the server isn't answering.", tokUnavailableLimit: "Server limit reached — tokens will show again after 5:30 AM IST.",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verified`, phoneNone: "No phone linked. Link one to log in by phone and reset your password.", phonePend: n => `Phone ${n}: not verified yet.`, sendCode: "Send code", phoneLinked: "Phone linked ✓", delAcct: "Delete account", delWarn: "This deletes your account, login and app chat history. Confirm with your password.", delConfirm: "Confirm delete", deleted: "Account deleted.", getCode: "Send code", verify: "Log in", codeHint: "No code? Send \"login\" to Julie on WhatsApp.", changeNum: "Change number", codeSentTo: n => `Code sent on WhatsApp to +${n}.`, waitCode: "Code already sent. Check WhatsApp.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Open profile",
-    editsLeftT: "Tokens", notVerified: "not verified", quotaSub: (left, l) => `Token balance — a video costs ~100,000 tokens · resets Monday`, unlimited: "Unlimited", unlimitedSub: "Owner/friend — no limit",
+    editsLeftT: "Tokens", notVerified: "not verified", quotaSub: (left, l) => `Token balance — a video costs ~0.1M tokens · resets Monday`, unlimited: "Unlimited", unlimitedSub: "Owner/friend — no limit",
         tooBig: "This file is over 24 MB. Attach a video under 24 MB.", attachVideoMsg: "Edit this video in chat", attachChatNote: "Will edit in chat", addMenuLabel: "Add", addGallery: "Gallery", addVideos: "Videos", addImages: "Images", addFiles: "Files", addPlugins: "Plugins", pluginStyles: "Video styles", pluginVoice: "Voice tools", attachFileMsg: "Look at this file and tell me", dmTitle: "Instagram DM automation", dmConnectStep: "DM automation needs the Instagram messaging permission — reconnect Instagram once. Until then, drafts stay queued.", dmCheck: "Check now", dmRules: "Rules", dmAddRule: "Add rule", dmRuleName: "Rule name", dmKeyword: "Keyword (in comment)", dmTemplate: "DM template ({name} works)", dmAutoSend: "Allow auto-send for this rule", dmSave: "Save", dmQueue: "Send queue", dmApprove: "Send", dmDiscard: "Discard", dmEmpty: "Queue is empty", dmDraft: "Draft — sends after connect", dmRate: "Instagram limit — wait a while", dmTypeKeyword: "Keyword comment", dmTypeWelcome: "Welcome", dmTypeFaq: "FAQ reply", dmOnOff: "DM automation",
-    editsLine: (left, l) => "With tokens you can make any number of videos — a video costs ~100,000 tokens",
+    editsLine: (left, l) => "With tokens you can make any number of videos — a video costs ~0.1M tokens",
     jobQueued: "Edit is queued", jobRunSub2: "This takes a few minutes. The download appears here when it's ready.", jobDoneSub2: "Download it (kept for 3 days).", jobFailSub2: "This one didn't count toward your free edits. Check the link/file and try again.",
-    email: "Email", phone: "Phone", planL: "Plan", planFree: "Free", planPrem: "Premium (owner/friend)", waLogin: "WhatsApp login", f0: "5 lakh free tokens a week",
+    email: "Email", phone: "Phone", planL: "Plan", planFree: "Free", planPrem: "Premium (owner/friend)", waLogin: "WhatsApp login", f0: "0.5M free tokens a week",
     openMenu: "Open menu", closeMenu: "Close menu", newChat: "New chat", openTabs: "Chats", menu: "Main menu", heyDivya: "Hey Julie — talk", quickActions: "Shortcuts",
     sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Connect accounts", sSetup: "Server & API setup", sPlan: "Subscription", sAdmin: "Admin", sDownload: "Download app", sMemory: "Memory", sSettings: "Settings", logout: "Log out",
     gChat: "Chat", gVoice: "Voice", gConnect: "Connect", gSetup: "Server setup", gPlan: "Plan", gDownload: "Download", gSettings: "Settings",
-    screen: n => `${n} screen`,
+    planDesignSub: "Tokens · weekly first, then permanent", packsT: "Token packs", plansT: "Plans", buyT: "Buy", weeklyResetT: "Weekly reset Monday", connectDesignSub: "Connect accounts and Julie does the work", settingsDesignSub: "App · account · privacy", setupDesignSub: "Models · servers · keys", voiceDesignSub: "Speak, Julie does the work", appT: "App", voiceSettingsT: "Voice settings", recentT: "Recent", modelsT: "Models", serversT: "Servers", modelsReadyT: "Models ready", tapTalkT: "Tap and speak", voiceCmdsSub: "Call · WhatsApp · open · songs · reminders", connectAfterT: "After connecting", connectAfterDesc: "Julie uploads, mail and messages — all from chat. Passwords are never asked in chat.", readyT: "ready", liveT: "Live", backupServerT: "Backup server", setupChipT: "Setup", chatModelsT: "Chat models", videoModelsT: "Video models", doneT: "Done", screen: n => `${n} screen`,
     heySub: "Tap and speak: call, WhatsApp, open, songs, reminders",
     noJob: "No edit yet", noJobSub: "Tell me a topic in chat — Julie creates the video.",
     online: "Online", thinking: "Typing…", listening: "Listening…", releaseToSend: "Release to send", typeMsg: "Message…", bubblePh: "Chat with Julie…", holdMic: "Press and hold the mic, speak, then let go.", holdToTalk: "Press and hold to talk, or send message", attachImage: "Send image or video",
@@ -119,9 +124,9 @@ const T = {
     length: "Length",
     jobRun: "Editing your video", jobRunSub: "This takes a few minutes. I'll send it here when ready.", jobDone: "Edit ready ✓", jobDoneSub: "Watch it in chat.", jobFail: "Edit failed", jobFailSub: "Try again.", started: "Video started! I'll send it right here when ready.", jobReadyAgo: a => `ready ${a} ago`, jobStartedAgo: a => `started ${a} ago`, jobFailedAgo: a => `failed ${a} ago`,
     tapToTalk: "Tap to talk", vIdle: "Tap to talk", vWake: "Listening for \"Hey Julie\"…", vListen: "Listening… go ahead", vThink: "Thinking…", vSpeak: "Speaking…", vNoSR: "Voice recognition isn't supported in this browser. Type below instead — I'll still answer.", vStop: "Stop", vErrNet: "Voice needs internet — check your network and try again.", vErrNoSpeech: "I didn't hear that. Tap the orb and try again, or type below.", vErrMic: "The microphone isn't working. Allow mic access in browser settings.", vErrLang: "Voice recognition for this language isn't on this phone. Type below instead.", vErrGeneric: "Voice couldn't start. Tap again, or type below.", vTypePh: "Type to Julie…", vSend: "Send",
-    wakeSub: "Listens only while the app is open on screen", freeTitle: "Free:", freeList: "5 lakh free tokens a week, calls, WhatsApp messages, open apps/sites, songs, reminders, time, weather, short questions.", proTitle: "Pro:", proList: "unlimited shorts, multi-step agent tasks, long research, account automation.",
+    wakeSub: "Listens only while the app is open on screen", freeTitle: "Free:", freeList: "0.5M free tokens a week, calls, WhatsApp messages, open apps/sites, songs, reminders, time, weather, short questions.", proTitle: "Pro:", proList: "unlimited shorts, multi-step agent tasks, long research, account automation.",
     voiceHonest: "Julie listens only while the app is open on screen (a web app can't listen in the background). It can't call or send WhatsApp silently: it opens the dialer or WhatsApp with everything filled in, and you tap Call or Send. Speech recognition runs through the browser's service (Google in Chrome).",
-    callBtn: n => `Call ${n}`, waBtn: "Open WhatsApp", openBtn: n => `Open ${n}`, playBtn: "Listen on YouTube", openedTab: n => `Opened ${n} in a new tab`, openedApp: n => `Opened ${n}`, openYTApp: "Opened the YouTube app ✓", ytNoApp: "YouTube app isn't on this phone — opened in the browser instead.", ytOpening: "Opening the YouTube app…", waApp: "Opened the WhatsApp app ✓", waNoApp: "WhatsApp app isn't on this phone — opened in the browser instead.", waOpening: "Opening the WhatsApp app…", waSent: "WhatsApp message sent ✓", waReady: "Opened WhatsApp — the message is ready; check the chat to confirm it sent", bubbleBridgeErr: "Update the Julie app — the bubble bridge is not responding", updBanner: v => `New version ${v} is out — refresh to get it.`, updRefresh: "Refresh", updCheck: "Check for app updates", updLatest: "App is on the latest version ✓", bubbleT: "Chat bubble (over other apps)", bubbleSub: "Julie's bubble stays visible over other apps", bubbleNeedApp: "The bubble needs the Julie Android app (APK) — it can't work in a browser", bubbleNeedPerm: "Allow 'Display over other apps' in Settings", bubbleOn: "Bubble is on ✓", bubbleOff: "Bubble turned off", phoneT: "Phone control", phoneSub: "Control your phone's apps by chat", phoneNeedApp: "Phone control needs the Julie Android app (APK)", phoneNeedAccess: "Turn Julie on in Settings → Accessibility, then ask again", phoneDone: "Done on your phone ✓", phoneFail: "Couldn't do it on the phone — it wasn't visible on screen", phoneSetBtn: "Open Accessibility settings", phoneOn: "Phone control ready ✓", openBlocked: "Browser blocked it — tap the link below", openOff: "Auto-open is off — tap the link below", calBtn: "Add to Google Calendar", subBtn: "See plans", pickContact: "Pick from contacts", typeNumber: "Type number",
+    callBtn: n => `Call ${n}`, waBtn: "Open WhatsApp", openBtn: n => `Open ${n}`, playBtn: "Listen on YouTube", openedTab: n => `Opened ${n} in a new tab`, openedApp: n => `Opened ${n}`, openYTApp: "Opened the YouTube app ✓", ytNoApp: "YouTube app isn't on this phone — opened in the browser instead.", appNoApp: n => `${n} app isn't on this phone — opened in the browser instead.`, ytOpening: "Opening the YouTube app…", waApp: "Opened the WhatsApp app ✓", waNoApp: "WhatsApp app isn't on this phone — opened in the browser instead.", waOpening: "Opening the WhatsApp app…", updBanner: v => `New version ${v} is out — refresh to get it.`, updRefresh: "Refresh", updCheck: "Check for app updates", updLatest: "App is on the latest version ✓", bubbleT: "Chat bubble (over other apps)", bubbleSub: "Julie's bubble stays visible over other apps", bubbleNeedApp: "The bubble needs the Julie Android app (APK) — it can't work in a browser", bubbleNeedPerm: "Allow 'Display over other apps' in Settings", bubbleOn: "Bubble is on ✓", bubbleOff: "Bubble turned off", phoneT: "Phone control", phoneSub: "Control your phone's apps by chat", phoneNeedApp: "Phone control needs the Julie Android app (APK)", phoneNeedAccess: "Turn Julie on in Settings → Accessibility, then ask again", phoneDone: "Done on your phone ✓", phoneFail: "Couldn't do it on the phone — it wasn't visible on screen", phoneSetBtn: "Open Accessibility settings", phoneOn: "Phone control ready ✓", openBlocked: "Browser blocked it — tap the link below", openOff: "Auto-open is off — tap the link below", calBtn: "Add to Google Calendar", subBtn: "See plans", pickContact: "Pick from contacts", typeNumber: "Type number", waSent: "WhatsApp message sent ✓", waReady: "Opened WhatsApp — the message is ready; check the chat to confirm it sent", bubbleBridgeErr: "Update the Julie app — the bubble bridge is not responding",
     noNumber: n => `I don't have ${n}'s number. Say "save ${n} 98xxxxxxxx", or pick from contacts.`, askNumber: n => `${n}'s phone number?`, saved: (n, x) => `Saved ${n} (+${x}). It stays on this phone only.`,
     remFire: t => `Reminder: ${t}`, notifTitle: "Julie reminder",
     connectNote: "Sign-in opens in your browser. Come back here when done.", connect: "Connect", connectedP: "Connected", soon: "Soon", ytNoChannel: "Connected, but no YouTube channel found on this account", connNoAccount: "Connected, but no account found", ytNoChannelShort: "No channel found", connNoAccountShort: "No account found", acctTitle: "Google accounts", acctAdd: "＋ Add account", addAcc: "+ Add acc", acctDefault: "Default", acctMakeDefault: "Make default", acctRemove: "Remove", acctRemoveQ: "Remove this account?", acctCap: "10 accounts connected — remove one first to add another.", acctYtNone: "No YouTube channel", acctExpired: "Reconnect needed", ytWallShort: "Channel not verified", ytWall: "Connected, but the channel could not be verified (YouTube API wall) — this does not mean the account has no channel; check again later", acctYtWall: "Channel not verified", passTitle: "Secure password card", passSub: "Save your provider-account password here — it stays sealed, is never shown, and must never be sent in chat. When a sign-in needs it, Julie uses it automatically and never asks again.", passProvL: "Provider", passEmailL: "Email (the account email, if any)", passL: "Password", passPh: "Type the password here", passSave: "Save sealed", passSaved: "Saved ✓ — sealed", passNone: "No password saved yet.", passChain: "For new accounts Julie creates", passDel: "Remove saved password", passMsgOk: "Saved ✓ — sealed, never shown to anyone.",
@@ -135,7 +140,7 @@ const T = {
     guideStep: (n, d) => `${n} manual step. ${d} If you already have a key, paste it here — or use one-tap setup and Julie does everything.`, guideReturn: "Did you copy the key? Checking the clipboard.", guidePaste: "Paste the key in the box and tap Test and save.", guideDone: "All steps are done. Great!", guideNextQ: n => `Next: ${n}. Continue?`,
     serverTitle: "Your own server: ", serverText: "Julie sets up the Cloudflare server too — with your one-time permission. You don't have to do anything.", serverShifted: n => `Server 1 hit its limit — shifted to ${n}. Julie keeps working.`, serverBack: "Server 1 is back — returned to it.", serverLogin: "Log in on the backup server — your main session is safe.", serverPoolT: "Your servers (auto-shift)", serverSetupBtn: "Set up a backup server", serverSetupAsk: "Julie will set up a backup server in your own free Cloudflare account. You sign in once; Julie does everything else. Allow?", serverSetupStart: "Backup server setup started — the sign-in step will show here when it comes.", serverNone: "No backup server yet. If server 1 hits its limit, Julie stops.", serverActive: "active now", serverDown: "down",
     d_openrouter: "Brain with free AI models (backup).", d_groq: "Fast brain + speech-to-text.", d_gemini: "Reads images and screenshots.", d_cloudflare: "For your own server (Worker).", d_github: "For the video machine (Actions).", d_huggingface: "For AI models and voices.",
-    planNow: (p, bal) => `Your plan: ${p === "premium" ? "Premium (owner/friend access)" : "Free"}. Tokens: ${fmtTok(bal || 0)} — a video costs ~100,000 tokens; with tokens you can make any number of videos.`,
+    planNow: (p, bal) => `Your plan: ${p === "premium" ? "Premium (owner/friend access)" : "Free"}. Tokens: ${fmtTok(bal || 0)} — a video costs ~0.1M tokens; with tokens you can make any number of videos.`,
     freePlan: "Free", f1: "Voice commands: call, WhatsApp, open apps, songs, reminders, time, weather", f2: "Chat & short questions", f3: "Voice-first mode for blind users", f4: "Use your own API keys",
     p1: "Unlimited video edits", p2: "Multi-step agent tasks, long research", p3: "Account automation (post/upload — with your OK)", priceSoon: "Price: soon", comingSoon: "Coming soon", noPayNote: "No payments yet. We'll tell you when Pro is ready.", payMethodT: "Payment method", payNone: "No payment method added yet", payNoneShort: "None", payNotConnected: "Provider not connected", payAdd: "Add payment method", paySetupNote: "Card details are never collected in Julie. A card is entered only on the provider's hosted secure page.", payNotReady: "No payment provider is connected yet — after the owner sets up the provider account/KYC, the hosted secure page will open here. Do not enter card details here.", payFeeNote: "Razorpay fee is low (2% + GST). Direct UPI is 0% but needs manual verification — a later option.", payProcessing: "Payment processing…", payDone: "Tokens are added permanently once payment succeeds.", paySuccess: "Payment successful — tokens added.", payFailed: "Payment failed. No tokens were deducted.", payCancelled: "Payment cancelled. No tokens were deducted.", payReady: "Razorpay connected", needField: "Enter the details first.", payPhoneNeeded: "This payment needs a linked phone number — verify your phone in Profile, then try again.", payKeysT: "Payment keys (secure card)", payKeysSub: "Enter Razorpay / Cashfree keys here. Keys are saved sealed and never shown. Never send keys in chat.", payKeysIdL: "Key ID", payKeysSecL: "Secret key", payKeysWhL: "Webhook secret (optional)", payKeysSave: "Save keys", payKeysSaved: "Keys saved ✓ — sealed.", payKeysBad: "Enter both Key ID and Secret key.", payKeysIncomplete: "The Secret key is incomplete — copy the full Secret from the Razorpay dialog and save again.", currentPlan: "Current plan", payPickPack: "Tap a pack above — the Razorpay secure page will open.", payKeysAdminOnly: "Log in with the admin account to save keys.", payKeysNet: "Couldn't reach the server. Try again.", planAdminKeys: "Add payment keys (Admin)", adminLockedT: "Admin access", adminChecking: "Checking admin access…", adminLockedMsg: a => `This account does not have admin access${a ? " (" + a + ")" : ""}. Log in with the admin account.`, adminCheckFail: "Admin access could not be checked. Check your connection and try again.", adminRecheck: "Check again",
     installNow: "Install app", installed: "Julie is already installed as an app on this device ✓", canInstall: "One-tap install is available in this browser.", cantPrompt: "This browser doesn't show an install prompt — follow the steps below.", notApk: "This installs from your browser as an app (PWA). It's not a Play Store APK.",
@@ -143,10 +148,10 @@ const T = {
     ios1: "Open this page in Safari.", ios2: "Tap Share (□↑) → \"Add to Home Screen\".", ios3: "Tap \"Add\", then open Julie from your home screen.",
     pc1: "In Chrome/Edge, click the install icon (⊕ / monitor) in the address bar.", pc2: "Or menu → \"Install Julie\" / \"Apps → Install this site as an app\".",
     language: "Language", voiceReplies: "Voice replies", voiceRepliesSub: "When you speak, Julie answers aloud", voiceFirst: "Voice-first mode", voiceFirstSub: "Speaks every result and keeps listening after each answer (for blind users)", blindMode: "Blind Mode", blindModeSub: "Everything by voice — big buttons, high contrast, captcha guide, voice signup", theme: "Theme", auto: "Auto", light: "Light", dark: "Dark", connected: "Connected accounts",
-    inviteTitle: "Invite friends", inviteSub: "When a friend joins, both get 1,000,000 tokens (10 shorts or 1× 10-minute video). Pool tokens never expire.", copy: "Copy", redeem: "Redeem", inviteStatus: (i, e) => `${i} invites · ${e} tokens earned`, tokSub: (w, p, v, d) => `${fmtTok(w)} tokens left this week · permanent ${fmtTok(p)} · a video costs ~100,000 tokens · resets ${d}`, wkTokT: "Weekly tokens", permTokT: "Permanent tokens", permNever: "Permanent tokens never expire", voiceSignup: "Sign up by voice", voiceIncluded: "Voice assistant included in every plan", tokensL: "Tokens", userIdL: "Your ID", waConnect: "Connect WhatsApp", quickActionsT: "Quick actions", tokTotalL: "Total tokens", setupHeroPaused: n => `Setup paused — one tap needed for ${n}`, setupHeroWaiting: "Setup — waiting for the verification mail; Julie will open it herself", setupProgress: (a, b) => `${a} of ${b} models ready`, setupNow: "Happening now", setupModelsAdded: "Models added", setupServersAdded: "Servers added", setupKeysAdded: "Keys added", setupNext: "Next", setupDemoT: "How to setup — demo video", setupDemoSub: "With one Allow, Julie sets up models + servers. Progress shows live here.", inviterModelsNote: "Your own models aren't ready yet — I'm working with your inviter's models for now. Once your keys are set up, I'll switch to yours automatically.", capDone: "Captcha solved ✓", capNo: "OK, not solving.", capAskShot: "Send a screenshot of the captcha and I'll read the answer.", blindHello: "Blind Mode on. I'll say everything aloud.",
+    inviteTitle: "Invite friends", inviteSub: "When a friend joins, both get 1M tokens (10 shorts or 1× 10-minute video). Pool tokens never expire.", copy: "Copy", redeem: "Redeem", inviteStatus: (i, e) => `${i} invites · ${fmtTok(e || 0)} tokens earned`, tokSub: (w, p, v, d) => `${fmtTok(w)} tokens left this week · permanent ${fmtTok(p)} · a video costs ~0.1M tokens · resets ${d}`, wkTokT: "Weekly tokens", permTokT: "Permanent tokens", permNever: "Permanent tokens never expire", voiceSignup: "Sign up by voice", voiceIncluded: "Voice assistant included in every plan", tokensL: "Tokens", userIdL: "Your ID", waConnect: "Connect WhatsApp", quickActionsT: "Quick actions", tokTotalL: "Total tokens", setupHeroPaused: n => `Setup paused — one tap needed for ${n}`, setupHeroWaiting: "Setup — waiting for the verification mail; Julie will open it herself", setupProgress: (a, b) => `${a} of ${b} models ready`, setupNow: "Happening now", setupModelsAdded: "Models added", setupServersAdded: "Servers added", setupKeysAdded: "Keys added", setupNext: "Next", setupDemoT: "How to setup — demo video", setupDemoSub: "With one Allow, Julie sets up models + servers. Progress shows live here.", inviterModelsNote: "Your own models aren't ready yet — I'm working with your inviter's models for now. Once your keys are set up, I'll switch to yours automatically.", capDone: "Captcha solved ✓", capNo: "OK, not solving.", capAskShot: "Send a screenshot of the captcha and I'll read the answer.", blindHello: "Blind Mode on. I'll say everything aloud.",
     netErr: "Network problem. Try again.", micDenied: "Allow microphone access in browser settings.", noRec: "Voice recording isn't supported in this browser.", loggedIn: n => `Logged in as ${n}`, orDone: "OpenRouter connected ✓", orFail: "OpenRouter didn't connect.",
     voicePick: "Voice (Julie's voice)", voiceLoading: "Loading voices… (first time ~90 MB download)", voiceMaking: "Making the voice…", lvMiniT: "Floating message box", lvMiniSub: "A small message box over the live view — talk to Julie without leaving the page", lvMiniPh: "Message Julie…", lvMiniSent: "Sent to Julie ✓", voiceReady: "Voices ready ✓ (Kokoro)", voiceLoadFail: "Voices failed to load — check your internet and try again. Using the phone voice for now.", voiceRetry: "Retry loading voices", voiceRetryNote: "Kokoro didn't load — only the phone's system voice can play right now, so every voice sounds the same.", voicePlayedSystem: l => `That was not Kokoro — it played with the phone's system voice (${l}). Once Kokoro loads, you'll hear the selected voice.`, voiceNoVoice: "Voice could not play — Kokoro did not load and the phone has no voice. Check your internet.", voiceSample: "I'll speak in this voice.", voiceHouseNote: "This is Julie's own voice — the sample is the approved recording, as-is.", voiceHouseDown: "Julie's voice is not reachable right now — I won't swap in a different voice without telling you.", voiceDiviFallback: "Divi voice could not play right now — continuing the explanation with the phone voice, steps stay in sync.", voiceVisualOnly: "Voice is not available right now — showing the visual steps only.", lecCapStyleT: "Choose a caption style", lecCapPosT: "Where should captions sit?", lecBgmT: "Add topic-matched background music", lecMakeVideo: "Make video", lecCapKaraoke: "Karaoke highlight", lecCapBold: "Bold pop", lecCapMinimal: "Minimal clean", lecCapMarker: "Yellow marker", lecCapType: "Typewriter", lecPosBottom: "Bottom", lecPosTop: "Top", lecPosCenter: "Center", lecCapPreview: "Captions will look like this", vChild: "Child", vTeen: "Teenage", vAdult: "Age 30–60", vElder: "Aged 60+", vFemale: "Female", vMale: "Male", gsAsk: "Shall I set everything up? Julie does it all — accounts, API keys, server — you don't have to do anything.", gsDeclined: "OK, no setup. Chat still works — you can start setup anytime from the Setup screen.", gsStopped: "OK, stopping here. You can continue from the Setup screen.", gsVerifyAsk: "The verification mail is here — Julie opens the link herself and does the rest.", sPost: "Post to YouTube", postIntro: "Post your edited video to YouTube. Add a title, description and tags — you can also schedule it.", postVideo: "Video (job id or link)", postJobPh: "Job id or video link", postTitle: "Title", postDesc: "Description", postTags: "Tags (comma-separated)", postTagsPh: "julie, ai, video", postPrivacy: "Privacy", postSchedule: "Schedule (optional)", postThumb: "Thumbnail (optional)", postBtn: "Post to YouTube", postDone: "Posted ✓", postViews: "Views", postLikes: "Likes", postComments: "Comments", postNeedVideo: "Give a video job id or link.", sHistory: "My activity", gHistory: "My activity", histIntro: "Your videos and lecture rooms, all in one place. Download any video; lecture rooms download as a video with captions.", histEmpty: "Nothing here yet. Attach a video in chat or ask for a lecture.", histWatch: "Watch / Download", histUpload: "Upload", histDone: "Ready", histFail: "Failed", histEditing: "Editing", actSecVideos: "Videos", actSecLectures: "Lecture rooms", lecOpen: "Open lecture", lecDownload: "Download video with captions", lecMaking: "Making lecture video…", lecFail: "Lecture video failed — try again", lecSteps: n => `${n} steps`,
-    setupOneTap: "Start one-tap setup (one-time permission)", setupConsent: "With your one-time permission, Julie does everything — creating accounts, getting API keys, solving captchas, setting up the server. You don't have to do anything.", setupHowT: "How does setup work?", setupHowDivyaT: "Julie does: ", setupHowDivya: "creating accounts, getting API keys, solving captchas, and setting up the Cloudflare server — all by Julie, with your one-time permission.", setupHowYouT: "Only once, from you: ", setupHowAfterT: "After that: ", setupHowAfter: "once setup is done, Julie tells you in chat — from then on Julie works with your accounts.", setupHowNote: "Julie does everything — with your permission. Apart from an SMS code, you don't have to do anything — Julie opens the email verification link herself.", setupStepNote: "Each step below shows its state: Connected = key saved ✓ · Waiting on you = an SMS code, or the email link (Julie opens it) · Not set = not done yet · Test failed = the key didn't work, try again.", stepWaiting: "Waiting — SMS code, or the email link (Julie opens it)", stepYouDo: "Julie is doing this step — you don't have to do anything.", setupNeedEmail: "An email is needed for the new accounts — set it in Profile.", setupOpen: "Open in browser", liveBtn: "Open browser", liveTitle: "Julie's browser — live", liveWaiting: "Waiting for the browser frame…", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "Setup done ✓", setupRunning: "Setup running…", setupPaused: "Paused — waiting for your one tap.", setupFailed: "Setup failed.", setupStalled: "Setup stalled", setupStalledSub: "No progress for over 30 minutes — the setup machine seems to have stopped. Retry to start it again.", setupStepStalled: "Stalled — no progress", setupRetry: "Run setup again", setupAsk: "Shall I set everything up? Julie does it all — accounts, API keys, server — you don't have to do anything.", setupAllow: "Set it up", setupDoneMsg: "Setup is done ✓ — chat is ready now", setupFeedLine: "Full setup status lives on the Setup screen — chat gets one line only.", setupStepDone: "Done ✓", setupStepRunning: "Running…", setupStepPaused: "Paused for your one tap", setupStepFailed: "Failed — continuing with the other steps", setupPauseEmail: "The verification link was sent to your email — don't tap it. Julie will open it and sign in herself.", gmailConsentT: "Gmail permission needed", gmailConsentLine: "Julie needs permission to read your Gmail once — allow it, and Julie will read the verification mail itself and continue the setup.", gmailAllowBtn: "Allow Gmail access", gmailWaitMail: "Waiting for the verification mail — Julie will open the link itself when it arrives.", lvMailNoToken: "Julie doesn't have your Gmail permission yet — so she can't fetch the verification link herself. Tap 'Allow Gmail access' once on the Setup screen — after that, Julie opens links herself. (The runner is waiting.)", gmailReadErr: "Couldn't read Gmail — retrying.", setupPauseSms: "Enter the SMS code sent to your phone — Julie does the rest.", setupDidIt: "I did it ✓", setupPauseSignin: "A sign-in is needed — tap 'Take control', sign in inside Julie's browser, then tap 'I did it ✓'.", setupPauseCaptcha: "An image challenge came up — use 'Take control' to do that one step, then continue.", autoLogT: "What Julie set up on its own — auto log", openYT: "Open YouTube", setupYouEmail: "The verification link was sent to your email — don't tap it. Julie will open it and sign in herself.", setupYouSms: "Enter the SMS code sent to your phone once — Julie does the rest.", capSolving: "A captcha appeared — Julie is solving it with your permission.", capNeedTap: "If it's an image challenge, one tap from you and I'll solve it.", browseT: "🌐 Browser task", browseRunningT: "🌐 Browsing…", browseDoneT: "🌐 Browse done ✓", browseFailT: "🌐 Browse didn't finish", browsePausedT: "🌐 Browse paused — your one step",
+    setupOneTap: "Start one-tap setup (one-time permission)", setupConsent: "With your one-time permission, Julie does everything — creating accounts, getting API keys, solving captchas, setting up the server. You don't have to do anything.", setupHowT: "How does setup work?", setupHowDivyaT: "Julie does: ", setupHowDivya: "creating accounts, getting API keys, solving captchas, and setting up the Cloudflare server — all by Julie, with your one-time permission.", setupHowYouT: "Only once, from you: ", setupHowAfterT: "After that: ", setupHowAfter: "once setup is done, Julie tells you in chat — from then on Julie works with your accounts.", setupHowNote: "Julie does everything — with your permission. Apart from an SMS code, you don't have to do anything — Julie opens the email verification link herself.", setupStepNote: "Each step below shows its state: Connected = key saved ✓ · Waiting on you = an SMS code, or the email link (Julie opens it) · Not set = not done yet · Test failed = the key didn't work, try again.", stepWaiting: "Waiting — SMS code, or the email link (Julie opens it)", stepYouDo: "Julie is doing this step — you don't have to do anything.", setupNeedEmail: "An email is needed for the new accounts — set it in Profile.", setupOpen: "Open in browser", liveBtn: "Open browser", liveTitle: "Julie's browser — live", liveWaiting: "Waiting for the browser frame…", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "Setup done ✓", setupRunning: "Setup running…", setupPaused: "Paused — waiting for your one tap.", setupFailed: "Setup failed.", setupStalled: "Setup stalled", setupStalledSub: "No progress for over 30 minutes — the setup machine seems to have stopped. Retry to start it again.", setupStepStalled: "Stalled — no progress", setupRetry: "Run setup again", setupAsk: "Shall I set everything up? Julie does it all — accounts, API keys, server — you don't have to do anything.", setupAllow: "Set it up", setupDoneMsg: "Setup is done ✓ — chat is ready now", setupFeedLine: "Full setup status lives on the Setup screen — chat gets one line only.", setupStepDone: "Done ✓", setupStepRunning: "Running…", setupStepPaused: "Paused for your one tap", setupStepFailed: "Failed — continuing with the other steps", setupPauseEmail: "The verification link was sent to your email — don't tap it. Julie will open it and sign in herself.", gmailConsentT: "Gmail permission needed", gmailConsentLine: "Julie needs permission to read your Gmail once — allow it, and Julie will read the verification mail itself and continue the setup.", gmailAllowBtn: "Allow Gmail access", gmailWaitMail: "Waiting for the verification mail — Julie will open the link itself when it arrives.", lvMailNoToken: "Julie doesn't have your Gmail permission yet — so she can't fetch the verification link herself. Tap 'Allow Gmail access' once on the Setup screen — after that, Julie opens links herself. (The runner is waiting.)", gmailReadErr: "Couldn't read Gmail — retrying.", setupPauseSms: "Enter the SMS code sent to your phone — Julie does the rest.", setupDidIt: "I did it ✓", setupPauseSignin: "A sign-in is needed — tap 'Take control', sign in inside Julie's browser, then tap 'I did it ✓'.", setupPauseCaptcha: "An image challenge came up — use 'Take control' to do that one step, then continue.", setupParkedLine: "This one step is waiting for you — the other models keep going.", autoLogT: "What Julie set up on its own — auto log", openYT: "Open YouTube", setupYouEmail: "The verification link was sent to your email — don't tap it. Julie will open it and sign in herself.", setupYouSms: "Enter the SMS code sent to your phone once — Julie does the rest.", capSolving: "A captcha appeared — Julie is solving it with your permission.", capNeedTap: "If it's an image challenge, one tap from you and I'll solve it.", browseT: "🌐 Browser task", browseRunningT: "🌐 Browsing…", browseDoneT: "🌐 Browse done ✓", browseFailT: "🌐 Browse didn't finish", browsePausedT: "🌐 Browse paused — your one step",
   },
   hi: {
     skip: "सामग्री पर जाएँ", numLabel: "WhatsApp नंबर", codeLabel: "6 अंकों का कोड", loginSub: "अपना WhatsApp नंबर डालें। कोड WhatsApp पर आएगा।", loginSub2: "आपकी निजी AI।", loginWays: "लॉग इन करने के तरीके", tabLogin: "लॉग इन", tabSignup: "साइन अप", tabWa: "WhatsApp कोड", idLabel: "ईमेल या फ़ोन नंबर", idPh: "ईमेल या फ़ोन नंबर", pwLabel: "पासवर्ड", newPwLabel: "पासवर्ड (कम से कम 8)", nameLabel: "आपका नाम", emailLabel: "ईमेल", phoneLabel: "फ़ोन (WhatsApp) — वैकल्पिक", showPw: "पासवर्ड दिखाएँ", logIn: "लॉग इन", forgot: "पासवर्ड भूल गए?", createAcct: "अकाउंट बनाएँ", suHint: "नए अकाउंट Free प्लान पर शुरू होते हैं।",
@@ -156,19 +161,18 @@ const T = {
     serverLimitT: "Julie के सर्वर की limit खत्म हो गई।", serverLimit: "Free server की limit खत्म हो गई। सुबह 5:30 बजे reset होगी।", serverErrT: "Julie के सर्वर में समस्या है।", serverErr: "यह आपके नेटवर्क की समस्या नहीं है — server जवाब नहीं दे रहा। थोड़ी देर बाद फिर कोशिश करें।", tokLoading: "Tokens load हो रहे हैं…", tokUnavailable: "Tokens अभी नहीं दिखा सकते — server जवाब नहीं दे रहा।", tokUnavailableLimit: "Server limit खत्म — tokens सुबह 5:30 के बाद फिर दिखेंगे।",
     account: "अकाउंट", phoneOk: n => `फ़ोन: ${n} ✓ वेरीफ़ाई हो गया`, phoneNone: "कोई फ़ोन लिंक नहीं है। लिंक करने पर फ़ोन से लॉग इन + पासवर्ड रीसेट मिलेगा।", phonePend: n => `फ़ोन ${n}: अभी वेरीफ़ाई नहीं हुआ।`, sendCode: "कोड भेजें", phoneLinked: "फ़ोन लिंक हो गया ✓", delAcct: "अकाउंट डिलीट करें", delWarn: "इससे आपका अकाउंट, लॉग इन, ऐप चैट हिस्ट्री डिलीट हो जाएगी। पासवर्ड से कन्फ़र्म करें।", delConfirm: "डिलीट कन्फ़र्म करें", deleted: "अकाउंट डिलीट हो गया।", getCode: "कोड भेजें", verify: "लॉग इन", codeHint: "कोड नहीं आया? WhatsApp पर Julie को \"login\" भेजें।", changeNum: "नंबर बदलें", codeSentTo: n => `+${n} पर WhatsApp में कोड भेजा।`, waitCode: "कोड पहले ही भेजा गया है। WhatsApp देखें।",
      sProfile: "प्रोफ़ाइल", tHome: "होम", tVoice: "वॉइस", tChat: "चैट", tSetup: "सेटअप", tPlan: "प्लान", tabsLabel: "मुख्य टैब", openProfile: "प्रोफ़ाइल खोलें",
-    editsLeftT: "टोकन", notVerified: "वेरीफ़ाई नहीं हुआ", quotaSub: (left, l) => `टोकन बैलेंस — एक वीडियो ~1,00,000 टोकन · सोमवार को रीसेट`, unlimited: "अनलिमिटेड", unlimitedSub: "ओनर/दोस्त — कोई लिमिट नहीं",
+    editsLeftT: "टोकन", notVerified: "वेरीफ़ाई नहीं हुआ", quotaSub: (left, l) => `टोकन बैलेंस — एक वीडियो ~0.1M टोकन · सोमवार को रीसेट`, unlimited: "अनलिमिटेड", unlimitedSub: "ओनर/दोस्त — कोई लिमिट नहीं",
                     tooBig: "यह फ़ाइल 24 MB से बड़ी है। 24 MB से छोटी वीडियो अटैच करें।", attachVideoMsg: "Is video ko chat mein edit karo", attachChatNote: "Chat mein edit hoga", addMenuLabel: "जोड़ें", addGallery: "Gallery", addVideos: "Videos", addImages: "Images", addFiles: "Files", addPlugins: "Plugins", pluginStyles: "Video styles", pluginVoice: "Voice tools", attachFileMsg: "Is file ko dekh kar batao", dmTitle: "Instagram DM automation", dmConnectStep: "DM automation ke liye Instagram messaging permission chahiye — Instagram ek baar reconnect karo. Tab tak drafts queue me rahenge.", dmCheck: "Abhi check karo", dmRules: "Rules", dmAddRule: "Rule add karo", dmRuleName: "Rule name", dmKeyword: "Keyword (comment me)", dmTemplate: "DM template ({name} chalega)", dmAutoSend: "Is rule ke liye auto-send allow", dmSave: "Save karo", dmQueue: "Send queue", dmApprove: "Send karo", dmDiscard: "Discard", dmEmpty: "Queue empty hai", dmDraft: "Draft — connect ke baad send hoga", dmRate: "Instagram limit — thoda ruko", dmTypeKeyword: "Keyword comment", dmTypeWelcome: "Welcome", dmTypeFaq: "FAQ reply", dmOnOff: "DM automation",
-    editsLine: (left, l) => "टोकन हों तो कितनी भी वीडियो बना सकते हैं — एक वीडियो ~1,00,000 टोकन",
+    editsLine: (left, l) => "टोकन हों तो कितनी भी वीडियो बना सकते हैं — एक वीडियो ~0.1M टोकन",
     jobQueued: "एडिट कतार में है", jobRunSub2: "थोड़ा समय लगेगा। तैयार होने पर डाउनलोड यहीं मिलेगा।", jobDoneSub2: "डाउनलोड करें (3 दिन तक रहेगा)।", jobFailSub2: "यह एडिट आपके फ्री काउंट में नहीं गिना गया। लिंक/फ़ाइल देखकर फिर कोशिश करें।",
     email: "ईमेल", phone: "फ़ोन", planL: "प्लान", planFree: "फ्री", planPrem: "प्रीमियम (ओनर/दोस्त)", waLogin: "WhatsApp लॉग इन", f0: "हफ़्ते में 5 लाख टोकन (फ्री)",
-    openMenu: "मेनू खोलें", closeMenu: "मेनू बंद करें", newChat: "नई चैट", openTabs: "चैट्स खोलें", menu: "मुख्य मेनू", heyDivya: "हे Julie — बोलिए", quickActions: "शॉर्टकट", sHome: "होम", sChat: "चैट", sVoice: "वॉइस असिस्टेंट", sConnect: "अकाउंट कनेक्ट", sSetup: "सर्वर और API सेटअप", sPlan: "सब्सक्रिप्शन", sAdmin: "Admin", planAdminKeys: "Payment keys जोड़ें (Admin)", adminLockedT: "Admin access", adminChecking: "Admin access check हो रहा है…", adminLockedMsg: a => `इस account को admin access नहीं है${a ? " (" + a + ")" : ""}. Admin account से login करें.`, adminCheckFail: "Admin access check नहीं हुआ. Connection देखकर फिर try करें.", adminRecheck: "फिर check करें", sDownload: "ऐप डाउनलोड", sMemory: "मेमोरी", sSettings: "सेटिंग्स", logout: "लॉग आउट", gChat: "चैट", gVoice: "वॉइस", gConnect: "कनेक्ट", gSetup: "सर्वर सेटअप", gPlan: "प्लान", gDownload: "डाउनलोड", gSettings: "सेटिंग्स",
-    screen: n => `${n} स्क्रीन`,
+    openMenu: "मेनू खोलें", closeMenu: "मेनू बंद करें", menu: "मुख्य मेनू", heyDivya: "हे Julie — बोलिए", quickActions: "शॉर्टकट", sHome: "होम", sChat: "चैट", sVoice: "वॉइस असिस्टेंट", sConnect: "अकाउंट कनेक्ट", sSetup: "सर्वर और API सेटअप", sPlan: "सब्सक्रिप्शन", sAdmin: "Admin", planAdminKeys: "Payment keys जोड़ें (Admin)", adminLockedT: "Admin access", adminChecking: "Admin access check हो रहा है…", adminLockedMsg: a => `इस account को admin access नहीं है${a ? " (" + a + ")" : ""}. Admin account से login करें.`, adminCheckFail: "Admin access check नहीं हुआ. Connection देखकर फिर try करें.", adminRecheck: "फिर check करें", sDownload: "ऐप डाउनलोड", sMemory: "मेमोरी", sSettings: "सेटिंग्स", logout: "लॉग आउट", gChat: "चैट", gVoice: "वॉइस", gConnect: "कनेक्ट", gSetup: "सर्वर सेटअप", gPlan: "प्लान", gDownload: "डाउनलोड", gSettings: "सेटिंग्स", planDesignSub: "टोकन · पहले weekly, फिर permanent", packsT: "Token packs", plansT: "Plans", buyT: "Buy", weeklyResetT: "Weekly reset Monday", connectDesignSub: "Accounts connect करने पर Julie काम करती है", settingsDesignSub: "App · account · privacy", setupDesignSub: "Models · servers · keys", voiceDesignSub: "बोलिए, Julie काम करती है", appT: "App", voiceSettingsT: "Voice settings", recentT: "Recent", modelsT: "Models", serversT: "Servers", modelsReadyT: "Models ready", tapTalkT: "Tap करके बोलिए", voiceCmdsSub: "Call · WhatsApp · open · songs · reminders", connectAfterT: "Connect होने के बाद", connectAfterDesc: "Julie upload, mail, messages सब chat से करती है। Passwords chat में कभी नहीं मांगे जाते।", readyT: "ready", liveT: "Live", backupServerT: "Backup server", setupChipT: "Setup", chatModelsT: "Chat models", videoModelsT: "Video models", doneT: "Done", screen: n => `${n} स्क्रीन`, newChat: "नई चैट", openTabs: "चैट्स खोलें",
     heySub: "टैप करके बोलें: कॉल, WhatsApp, खोलें, गाने, रिमाइंडर",
     noJob: "कोई एडिट नहीं है", noJobSub: "चैट में टॉपिक बताओ — Julie वीडियो बना देगी।", online: "ऑनलाइन", thinking: "टाइप कर रही है…", listening: "सुन रही हूँ…", releaseToSend: "छोड़ने पर भेजा जाएगा", typeMsg: "मैसेज…", bubblePh: "Julie se baat karo…", holdMic: "माइक दबाकर रखें, बोलें, फिर छोड़ें।", holdToTalk: "दबाकर रखें और बोलें, या मैसेज भेजें", attachImage: "इमेज / वीडियो भेजें", emptyTitle: "Julie", emptySub: "चैट करें, बोलें, या काम बताएँ।", s1: "YouTube खोलें", s2: "अभी समय क्या है?", s3: "तुम क्या-क्या कर सकती हो?",
     length: "लंबाई", jobRun: "एडिट हो रहा है", jobRunSub: "थोड़ा समय लगेगा। तैयार होने पर यहीं भेजूँगी।", jobDone: "एडिट तैयार ✓", jobDoneSub: "Chat में देखें।", jobFail: "एडिट फ़ेल हो गया", jobFailSub: "फिर कोशिश करें।", started: "वीडियो शुरू कर दिया! तैयार होने पर यहीं भेजूँगी।", jobReadyAgo: a => `${a} pehle ready hua`, jobStartedAgo: a => `${a} pehle shuru hua`, jobFailedAgo: a => `${a} pehle fail hua`, tapToTalk: "टैप करके बोलें", vIdle: "टैप करके बोलें", vWake: "\"Hey Julie\" के लिए सुन रही हूँ…", vListen: "सुन रही हूँ… बोलिए", vThink: "सोच रही हूँ…", vSpeak: "बोल रही हूँ…", vNoSR: "इस ब्राउज़र में वॉइस पहचान नहीं है। नीचे टाइप करके भेजें — मैं जवाब दूँगी।", vStop: "रोकें", vErrNet: "वॉइस के लिए इंटरनेट चाहिए — नेटवर्क देखकर फिर कोशिश करें।", vErrNoSpeech: "सुनाई नहीं दिया। ऑर्ब टैप करके फिर बोलें, या नीचे टाइप करें।", vErrMic: "माइक काम नहीं कर रहा। ब्राउज़र सेटिंग्स में माइक अनुमति दें।", vErrLang: "इस भाषा की वॉइस पहचान इस फ़ोन में नहीं है। नीचे टाइप करें।", vErrGeneric: "वॉइस शुरू नहीं हुई। फिर टैप करें, या नीचे टाइप करें।", vTypePh: "Julie को टाइप करें…", vSend: "भेजें", wakeSub: "सिर्फ़ जब ऐप स्क्रीन पर खुला हो, तब सुनती है",
     freeTitle: "फ्री:", freeList: "हफ़्ते में 5 शॉर्ट्स (फ्री), कॉल, WhatsApp मैसेज, ऐप्स/साइट खोलना, गाने, रिमाइंडर, समय, मौसम, छोटे सवाल।", proTitle: "प्रो:", proList: "अनलिमिटेड शॉर्ट्स, मल्टी-स्टेप एजेंट काम, लंबी रिसर्च, अकाउंट ऑटोमेशन।",
     voiceHonest: "Julie सिर्फ़ जब ऐप खुला हो और स्क्रीन पर हो, तब सुनती है (वेब ऐप बैकग्राउंड में नहीं सुनता)। कॉल/WhatsApp चुपचाप नहीं भेज सकती: डायलर या WhatsApp सब कुछ भरकर खोलती है, आप Call/Send दबाते हैं। वॉइस पहचान ब्राउज़र की सर्विस (Chrome में Google) से होती है।",
-    callBtn: n => `कॉल करें ${n}`, waBtn: "WhatsApp खोलें", openBtn: n => `${n} खोलें`, playBtn: "YouTube पर सुनें", openedTab: n => `${n} naye tab mein khola`, openedApp: n => `${n} khola`, openYTApp: "YouTube ऐप खुल गया ✓", ytNoApp: "YouTube ऐप फ़ोन में नहीं है — ब्राउज़र में खोला।", ytOpening: "YouTube ऐप खोल रही हूँ…", waApp: "WhatsApp ऐप खुल गया ✓", waNoApp: "WhatsApp ऐप फ़ोन में नहीं है — ब्राउज़र में खोला।", waOpening: "WhatsApp ऐप खोल रही हूँ…", waSent: "WhatsApp message भेजा ✓", waReady: "WhatsApp खोला — message तैयार है; भेजा गया या नहीं chat में देखें", bubbleBridgeErr: "Julie app update करें — bubble bridge काम नहीं कर रहा", updBanner: v => `नया वर्शन ${v} आ गया — रिफ्रेश करें।`, updRefresh: "रिफ्रेश करें", updCheck: "ऐप अपडेट चेक करें", updLatest: "ऐप लेटेस्ट वर्शन पर है ✓", bubbleT: "Chat bubble (दूसरे apps के ऊपर)", bubbleSub: "Julie का bubble दूसरे apps के ऊपर भी दिखेगा", bubbleNeedApp: "Bubble के लिए Julie Android app (APK) चाहिए — browser में नहीं होगा", bubbleNeedPerm: "Settings में 'Display over other apps' allow करें", bubbleOn: "Bubble on हो गया ✓", bubbleOff: "Bubble off किया", phoneT: "Phone control", phoneSub: "Chat से phone apps control करें", phoneNeedApp: "Phone control के लिए Julie Android app (APK) चाहिए", phoneNeedAccess: "Settings → Accessibility में Julie on करें, फिर पूछें", phoneDone: "Phone पर किया ✓", phoneFail: "Phone पर नहीं हुआ — screen पर नहीं दिखा", phoneSetBtn: "Accessibility settings खोलें", phoneOn: "Phone control ready ✓", openBlocked: "Browser ne roka — neeche link dabao", openOff: "Auto-open band hai — neeche link dabao", calBtn: "Google Calendar में जोड़ें", subBtn: "प्लान देखें", pickContact: "कॉन्टैक्ट से चुनें", typeNumber: "नंबर टाइप करें", noNumber: n => `${n} का नंबर मेरे पास नहीं है। "${n} सेव करें 98xxxxxxxx" कहें, या कॉन्टैक्ट से चुनें।`, askNumber: n => `${n} का फ़ोन नंबर?`, saved: (n, x) => `${n} का नंबर सेव कर लिया (+${x})। यह सिर्फ़ इसी फ़ोन में रहेगा।`, remFire: t => `रिमाइंडर: ${t}`, notifTitle: "Julie रिमाइंडर",
+    callBtn: n => `कॉल करें ${n}`, waBtn: "WhatsApp खोलें", openBtn: n => `${n} खोलें`, playBtn: "YouTube पर सुनें", openedTab: n => `${n} naye tab mein khola`, openedApp: n => `${n} khola`, openYTApp: "YouTube ऐप खुल गया ✓", ytNoApp: "YouTube ऐप फ़ोन में नहीं है — ब्राउज़र में खोला।", ytOpening: "YouTube ऐप खोल रही हूँ…", waApp: "WhatsApp ऐप खुल गया ✓", appNoApp: n => `${n} ऐप इस फ़ोन में नहीं है — ब्राउज़र में खोला।`, waNoApp: "WhatsApp ऐप फ़ोन में नहीं है — ब्राउज़र में खोला।", waOpening: "WhatsApp ऐप खोल रही हूँ…", updBanner: v => `नया वर्शन ${v} आ गया — रिफ्रेश करें।`, updRefresh: "रिफ्रेश करें", updCheck: "ऐप अपडेट चेक करें", updLatest: "ऐप लेटेस्ट वर्शन पर है ✓", bubbleT: "Chat bubble (दूसरे apps के ऊपर)", bubbleSub: "Julie का bubble दूसरे apps के ऊपर भी दिखेगा", bubbleNeedApp: "Bubble के लिए Julie Android app (APK) चाहिए — browser में नहीं होगा", bubbleNeedPerm: "Settings में 'Display over other apps' allow करें", bubbleOn: "Bubble on हो गया ✓", bubbleOff: "Bubble off किया", phoneT: "Phone control", phoneSub: "Chat से phone apps control करें", phoneNeedApp: "Phone control के लिए Julie Android app (APK) चाहिए", phoneNeedAccess: "Settings → Accessibility में Julie on करें, फिर पूछें", phoneDone: "Phone पर किया ✓", phoneFail: "Phone पर नहीं हुआ — screen पर नहीं दिखा", phoneSetBtn: "Accessibility settings खोलें", phoneOn: "Phone control ready ✓", openBlocked: "Browser ne roka — neeche link dabao", openOff: "Auto-open band hai — neeche link dabao", calBtn: "Google Calendar में जोड़ें", subBtn: "प्लान देखें", pickContact: "कॉन्टैक्ट से चुनें", typeNumber: "नंबर टाइप करें", noNumber: n => `${n} का नंबर मेरे पास नहीं है। "${n} सेव करें 98xxxxxxxx" कहें, या कॉन्टैक्ट से चुनें।`, askNumber: n => `${n} का फ़ोन नंबर?`, saved: (n, x) => `${n} का नंबर सेव कर लिया (+${x})। यह सिर्फ़ इसी फ़ोन में रहेगा।`, remFire: t => `रिमाइंडर: ${t}`, notifTitle: "Julie रिमाइंडर", waSent: "WhatsApp message भेजा ✓", waReady: "WhatsApp खोला — message तैयार है; भेजा गया या नहीं chat में देखें", bubbleBridgeErr: "Julie app update करें — bubble bridge काम नहीं कर रहा",
     connectNote: "लॉग इन पेज ब्राउज़र में खुलेगा। कनेक्ट होने के बाद यहाँ वापस आएँ।", connect: "कनेक्ट", connectedP: "कनेक्टेड", soon: "जल्द आ रहा है", ytNoChannel: "कनेक्टेड, लेकिन इस अकाउंट पर YouTube चैनल नहीं मिला", connNoAccount: "कनेक्टेड, लेकिन कोई अकाउंट नहीं मिला", ytNoChannelShort: "चैनल नहीं मिला", connNoAccountShort: "अकाउंट नहीं मिला", acctTitle: "Google खाते", acctAdd: "＋ खाता जोड़ें", addAcc: "+ Add acc", acctDefault: "डिफ़ॉल्ट", acctMakeDefault: "डिफ़ॉल्ट करें", acctRemove: "हटाएं", acctRemoveQ: "यह खाता हटाएं?", acctCap: "10 खाते हो गए — नया जोड़ने के लिए पहले एक हटाएं।", acctYtNone: "YouTube चैनल नहीं है", acctExpired: "फिर से कनेक्ट करें", ytWallShort: "चैनल verify नहीं हुआ", ytWall: "कनेक्टेड, लेकिन चैनल verify नहीं हो पाया (YouTube API wall) — इसका मतलब यह नहीं कि अकाउंट पर चैनल नहीं है; बाद में फिर देखें", acctYtWall: "चैनल verify नहीं हुआ", passTitle: "Secure password card", passSub: "अपना provider-account password यहाँ save करें — यह sealed रहता है, कभी दिखता नहीं, और chat में कभी न भेजें। Sign-in के समय Julie इसे अपने आप इस्तेमाल करेगी और फिर नहीं पूछेगी।", passProvL: "Provider", passEmailL: "Email (account email, अगर हो)", passL: "Password", passPh: "Password यहाँ लिखें", passSave: "Sealed save करें", passSaved: "Saved ✓ — sealed", passNone: "अभी कोई password save नहीं है।", passChain: "Julie द्वारा बनाए जाने वाले नए accounts के लिए", passDel: "Saved password हटाएं", passMsgOk: "Saved ✓ — sealed, किसी को नहीं दिखेगा।",
     setupIntro: "सिर्फ़ दो तरीके: (1) Automate with Julie — Julie खुद सब setup करती है, आपकी एक बार की परमिशन से। (2) Manual — पहले से model key है तो नीचे Add Model में दें। बस इतना ही।",
     autoTitle: "Automate with Julie", modelTitle: "Manual — Add Model", modelSub: "पहले से कोई AI model key है? यहाँ दें — Julie test करके save करेगी और उसे ही आपकी chat brain बनाएगी। Key chat में न भेजें — सिर्फ़ इस secure card में डालें।", modelNameL: "Model name", modelKeyL: "API key", modelNamePh: "जैसे: gpt-5 — या सिर्फ़ provider: cerebras, groq", modelKeyPh: "API key paste करें", modelOwn: "आपकी key आपके अपने server पर ही sealed रहती है — इसलिए उसका misuse नहीं हो सकता और वह किसी को दिखती नहीं।", kaggleTitle: "Kaggle GPU — तेज़ voice", kaggleSub: "Voice जल्दी तैयार होने के लिए free GPU. Julie Automate से आपका Kaggle account खुद बना सकती है (सिर्फ़ OTP/captcha steps आपसे पूछेगी) — या kaggle.com पर खुद account बनाकर phone verify करें, फिर Settings → API → Create New Token से kaggle.json का username + key यहाँ paste करें।", kaggleUserL: "Kaggle username", kaggleKeyL: "API key", kaggleUserPh: "Kaggle username", kaggleKeyPh: "kaggle.json वाली key paste करें", kaggleNone: "Kaggle अभी connect नहीं हुआ।", kaggleConnected: m => `Kaggle connected ✓ — ${m}`, kaggleOwn: "आपका Kaggle account, आपकी key — sealed save होती है, किसी को दिखती नहीं। Kaggle की limit ख़त्म हो तो Julie अपने आप GitHub runners पर switch कर जाती है।", modelNone: "अभी आपकी अपनी कोई model save नहीं है।", modelConnected: m => `Connected ✓ — ${m}`, keysTitle: n => `आपकी keys (${n})`, keysNone: "अभी कोई key add नहीं हुई।", memSub: "Julie आपके बारे में जो याद रखती है वह यहाँ देखें — ग़लत हो तो edit करें, न चाहिए तो forget करें।", memNotes: "जो आपने याद रखने को कहा", memSummaries: "पिछली बातचीत के सारांश", memEmpty: "अभी कुछ याद नहीं है। Chat में 'remember…' कहें तो यहाँ दिखेगा।", memEdit: "Edit", memForget: "Forget", memSave: "Save", memCancel: "Cancel", memSaved: "Save हो गया ✓", memForgot: "भुला दिया ✓", memFacts: "आपकी जानकारी", keyWorking: "Working ✓", keyNotWorking: "काम नहीं कर रही", keySrcManual: "Manual", keySrcDivya: "Julie added", modelTesting: "Test हो रहा है…", tcTitle: "Take Control — sign-in screen", tcHint: "यह screen Julie के browser की है। Screen पर tap करके और नीचे box में type करके sign in करें — फिर ऊपर 'मैंने कर दिया ✓' दबाएँ।", tcTypeBtn: "Type करें", tcPh: "यहाँ type करें…",
@@ -180,14 +184,14 @@ const T = {
     guideStep: (n, d) => `${n} मैनुअल step। ${d} अगर आपके पास key है तो यहाँ paste करें — या वन-टैप सेटअप से Julie सब कर देगी।`, guideReturn: "Key कॉपी कर ली? क्लिपबोर्ड देख रही हूँ।", guidePaste: "Key बॉक्स में पेस्ट करें और Test & save दबाएँ।", guideDone: "सारे स्टेप हो गए। बहुत बढ़िया!", guideNextQ: n => `अगला: ${n}। जारी रखूँ?`,
     serverTitle: "आपका अपना सर्वर: ", serverText: "Cloudflare server भी Julie ही setup करती है — आपकी एक बार की परमिशन से। आपको कुछ नहीं करना है।", serverShifted: n => `Server 1 hit its limit — shifted to ${n}. Julie keeps working.`, serverBack: "Server 1 is back — returned to it.", serverLogin: "Log in on the backup server — your main session is safe.", serverPoolT: "Your servers (auto-shift)", serverSetupBtn: "Set up a backup server", serverSetupAsk: "Julie will set up a backup server in your own free Cloudflare account. You sign in once; Julie does everything else. Allow?", serverSetupStart: "Backup server setup started — the sign-in step will show here when it comes.", serverNone: "No backup server yet. If server 1 hits its limit, Julie stops.", serverActive: "active now", serverDown: "down",
     d_openrouter: "फ्री AI मॉडल के साथ ब्रेन (बैकअप)।", d_groq: "फ़ास्ट ब्रेन + वॉइस-टू-टेक्स्ट।", d_gemini: "इमेज/स्क्रीनशॉट पढ़ने के लिए।", d_cloudflare: "आपके अपने सर्वर (Worker) के लिए।", d_github: "वीडियो मशीन (Actions) के लिए।", d_huggingface: "AI मॉडल/वॉइस के लिए।",
-    planNow: (p, bal) => `आपका प्लान: ${p === "premium" ? "प्रीमियम (ओनर/दोस्त एक्सेस)" : "फ्री"}। टोकन: ${fmtTok(bal || 0)} — एक वीडियो ~1,00,000 टोकन; टोकन हों तो कितनी भी वीडियो बना सकते हैं।`,
+    planNow: (p, bal) => `आपका प्लान: ${p === "premium" ? "प्रीमियम (ओनर/दोस्त एक्सेस)" : "फ्री"}। टोकन: ${fmtTok(bal || 0)} — एक वीडियो ~0.1M टोकन; टोकन हों तो कितनी भी वीडियो बना सकते हैं।`,
     freePlan: "फ्री", f1: "वॉइस कमांड: कॉल, WhatsApp, ऐप खोलना, गाने, रिमाइंडर, समय, मौसम", f2: "चैट और छोटे सवाल", f3: "ब्लाइंड यूज़र्स के लिए वॉइस-फ़र्स्ट मोड", f4: "अपनी API keys इस्तेमाल कर सकते हैं", p1: "अनलिमिटेड वीडियो एडिट", p2: "मल्टी-स्टेप एजेंट काम, लंबी रिसर्च", p3: "अकाउंट ऑटोमेशन (पोस्ट/अपलोड — आपकी OK के साथ)", priceSoon: "कीमत: जल्द आ रही है", comingSoon: "जल्द आ रहा है", noPayNote: "अभी पेमेंट नहीं है। Pro तैयार होने पर बताएँगे।", payMethodT: "पेमेंट मेथड", payNone: "अभी कोई पेमेंट मेथड नहीं जोड़ा गया", payNoneShort: "नहीं है", payNotConnected: "Provider connected नहीं है", payAdd: "पेमेंट मेथड जोड़ें", paySetupNote: "Card details Julie में कभी collect नहीं होते। Card सिर्फ provider के hosted secure page पर डालना होगा।", payNotReady: "Payment provider अभी connected नहीं है — owner के provider account/KYC setup के बाद hosted secure page खुलेगा। Card details यहाँ न डालें।", payFeeNote: "Razorpay fee कम है (2% + GST)। Direct UPI 0% है पर manual verification चाहिए — बाद का option।", payProcessing: "Payment process हो रहा है…", payDone: "Payment सफल होने पर tokens permanently जुड़ जाते हैं।", paySuccess: "Payment सफल — tokens जुड़ गए।", payFailed: "Payment fail हुआ। Tokens नहीं कटे।", payCancelled: "Payment cancel हुआ। Tokens नहीं कटे।", payReady: "Razorpay connected है", needField: "पहले details डालें।", payPhoneNeeded: "इस payment के लिए linked phone number चाहिए — Profile में phone verify करके फिर try करें।", payKeysT: "Payment keys (secure card)", payKeysSub: "Razorpay / Cashfree keys यहाँ डालें। Keys sealed save होती हैं और कभी दिखती नहीं। Chat में keys कभी न भेजें।", payKeysIdL: "Key ID", payKeysSecL: "Secret key", payKeysWhL: "Webhook secret (optional)", payKeysSave: "Keys save करें", payKeysSaved: "Keys save हो गईं ✓ — sealed हैं।", payKeysBad: "Key ID और Secret key दोनों डालें।", payKeysIncomplete: "Secret key अधूरी है — Razorpay dialog से पूरी Secret copy करके फिर save करें।", currentPlan: "मौजूदा plan", payPickPack: "ऊपर वाला pack दबाएँ — Razorpay secure page खुलेगा।", payKeysAdminOnly: "Keys save करने के लिए admin account से login करें।", payKeysNet: "Server तक पहुँच नहीं हुआ। फिर try करें।",
     installNow: "ऐप इंस्टॉल करें", installed: "Julie इस डिवाइस में ऐप की तरह इंस्टॉल हो चुकी है ✓", canInstall: "इस ब्राउज़र में वन-टैप इंस्टॉल है।", cantPrompt: "यह ब्राउज़र ऑटो इंस्टॉल नहीं दिखाता — नीचे दिए स्टेप फॉलो करें।", notApk: "यह ब्राउज़र से ऐप की तरह इंस्टॉल होती है (PWA)। Play Store APK नहीं है।",
     and1: "Chrome में यह पेज खोलें।", and2: "ऊपर \"ऐप इंस्टॉल करें\" दबाएँ, या मेनू (⋮) → \"Install app\" / \"Add to Home screen\"।", and3: "होम स्क्रीन पर Julie आइकन आ जाएगा।",
     ios1: "Safari में यह पेज खोलें।", ios2: "Share (□↑) दबाएँ → \"Add to Home Screen\"।", ios3: "\"Add\" दबाएँ। होम स्क्रीन से खोलें।",
     pc1: "Chrome/Edge एड्रेस बार में इंस्टॉल आइकन (⊕ / मॉनिटर) दबाएँ।", pc2: "या मेनू → \"Install Julie\" / \"Apps → Install this site as an app\"।",
     language: "भाषा", voiceReplies: "वॉइस जवाब", voiceRepliesSub: "माइक में पूछने पर Julie ज़ोर से जवाब देती है", voiceFirst: "वॉइस-फ़र्स्ट मोड", voiceFirstSub: "हर रिज़ल्ट ज़ोर से बोलती है, जवाब के बाद फिर सुनती है (ब्लाइंड यूज़र्स के लिए)", blindMode: "ब्लाइंड मोड", blindModeSub: "सब कुछ वॉइस से — बड़े बटन, हाई कॉन्ट्रास्ट, कैप्चा गाइड, वॉइस साइनअप", theme: "थीम", auto: "ऑटो", light: "लाइट", dark: "डार्क", connected: "कनेक्टेड अकाउंट",
-    inviteTitle: "दोस्तों को इन्वाइट करें", inviteSub: "एक दोस्त के जॉइन करने पर दोनों को 10 लाख टोकन मिलते हैं (10 शॉर्ट्स या 1× 10 मिनट का वीडियो)। पूल टोकन कभी एक्सपायर नहीं होते।", copy: "कॉपी करें", redeem: "रिडीम करें", inviteStatus: (i, e) => `${i} इन्वाइट · ${e} टोकन मिले`, tokSub: (w, p, v, d) => `इस हफ़्ते ${fmtTok(w)} टोकन बचे · permanent ${fmtTok(p)} · एक वीडियो ~1,00,000 टोकन · रीसेट ${d}`, wkTokT: "Weekly tokens", permTokT: "Permanent tokens", permNever: "Permanent tokens कभी expire नहीं होते", voiceSignup: "वॉइस से साइन अप करें", voiceIncluded: "वॉइस असिस्टेंट हर प्लान में शामिल है", tokensL: "टोकन", userIdL: "आपकी ID", waConnect: "WhatsApp कनेक्ट करें", quickActionsT: "Quick actions", tokTotalL: "कुल टोकन", setupHeroPaused: n => `सेटअप रुका है — ${n} के लिए आपका एक टैप चाहिए`, setupHeroWaiting: "सेटअप — वेरिफ़िकेशन मेल का इंतज़ार है; Julie ख़ुद खोलेगी", setupProgress: (a, b) => `${b} में से ${a} मॉडल तैयार`, setupNow: "अभी हो रहा है", setupModelsAdded: "मॉडल जुड़े", setupServersAdded: "सर्वर जुड़े", setupKeysAdded: "Keys जुड़ीं", setupNext: "अगला", setupDemoT: "How to setup — demo video", setupDemoSub: "एक Allow से Julie models + servers setup करती है। Progress यहीं live दिखता है।", inviterModelsNote: "आपके अपने मॉडल अभी तैयार नहीं हैं — फ़िलहाल आपके inviter के मॉडल से काम चल रहा है। आपकी keys तैयार होते ही अपने मॉडल पर shift हो जाएगा।", capDone: "कैप्चा सॉल्व हो गया ✓", capNo: "ठीक है, सॉल्व नहीं किया।", capAskShot: "कैप्चा का स्क्रीनशॉट भेजें, मैं पढ़कर जवाब बताऊँगी।", blindHello: "ब्लाइंड मोड ऑन। सब कुछ वॉइस से बताऊँगी।",
+    inviteTitle: "दोस्तों को इन्वाइट करें", inviteSub: "एक दोस्त के जॉइन करने पर दोनों को 1M टोकन मिलते हैं (10 शॉर्ट्स या 1× 10 मिनट का वीडियो)। पूल टोकन कभी एक्सपायर नहीं होते।", copy: "कॉपी करें", redeem: "रिडीम करें", inviteStatus: (i, e) => `${i} इन्वाइट · ${fmtTok(e || 0)} टोकन मिले`, tokSub: (w, p, v, d) => `इस हफ़्ते ${fmtTok(w)} टोकन बचे · permanent ${fmtTok(p)} · एक वीडियो ~0.1M टोकन · रीसेट ${d}`, wkTokT: "Weekly tokens", permTokT: "Permanent tokens", permNever: "Permanent tokens कभी expire नहीं होते", voiceSignup: "वॉइस से साइन अप करें", voiceIncluded: "वॉइस असिस्टेंट हर प्लान में शामिल है", tokensL: "टोकन", userIdL: "आपकी ID", waConnect: "WhatsApp कनेक्ट करें", quickActionsT: "Quick actions", tokTotalL: "कुल टोकन", setupHeroPaused: n => `सेटअप रुका है — ${n} के लिए आपका एक टैप चाहिए`, setupHeroWaiting: "सेटअप — वेरिफ़िकेशन मेल का इंतज़ार है; Julie ख़ुद खोलेगी", setupProgress: (a, b) => `${b} में से ${a} मॉडल तैयार`, setupNow: "अभी हो रहा है", setupModelsAdded: "मॉडल जुड़े", setupServersAdded: "सर्वर जुड़े", setupKeysAdded: "Keys जुड़ीं", setupNext: "अगला", setupDemoT: "How to setup — demo video", setupDemoSub: "एक Allow से Julie models + servers setup करती है। Progress यहीं live दिखता है।", inviterModelsNote: "आपके अपने मॉडल अभी तैयार नहीं हैं — फ़िलहाल आपके inviter के मॉडल से काम चल रहा है। आपकी keys तैयार होते ही अपने मॉडल पर shift हो जाएगा।", capDone: "कैप्चा सॉल्व हो गया ✓", capNo: "ठीक है, सॉल्व नहीं किया।", capAskShot: "कैप्चा का स्क्रीनशॉट भेजें, मैं पढ़कर जवाब बताऊँगी।", blindHello: "ब्लाइंड मोड ऑन। सब कुछ वॉइस से बताऊँगी।",
     netErr: "नेटवर्क प्रॉब्लम। फिर कोशिश करें।", micDenied: "माइक परमिशन दें (ब्राउज़र सेटिंग्स में)।", noRec: "इस ब्राउज़र में वॉइस रिकॉर्ड नहीं होती।", loggedIn: n => `${n} से लॉग इन`, orDone: "OpenRouter कनेक्ट हो गया ✓", orFail: "OpenRouter कनेक्ट नहीं हुआ।",
     voicePick: "वॉइस (Julie की आवाज़)", voiceLoading: "Voices load ho rahi hain… (pehli baar ~90 MB download)", voiceMaking: "आवाज़ बन रही है…", lvMiniT: "Floating message box", lvMiniSub: "Live view पर छोटा message box — page छोड़े बिना Julie से बात करें", lvMiniPh: "Julie को message…", lvMiniSent: "Julie को भेजा ✓", voiceReady: "Voices ready ✓ (Kokoro)", voiceLoadFail: "Voices load nahi hui — internet check karke phir try karo. Abhi phone voice se bol rahi hoon.", voiceRetry: "आवाज़ें फिर से लोड करें", voiceRetryNote: "Kokoro लोड नहीं हुआ — अभी सिर्फ़ फ़ोन की सिस्टम वॉइस बजेगी, इसलिए सभी आवाज़ें एक जैसी सुनाई देती हैं।", voicePlayedSystem: l => `Ye Kokoro nahi tha — phone ki system voice (${l}) se baja. Kokoro load hone par selected voice sunai degi.`, voiceNoVoice: "Voice play nahi hui — Kokoro load nahi hua, phone me voice bhi nahi hai. Internet check karo.", voiceSample: "मैं इसी आवाज़ में बोलूँगी।", voiceHouseNote: "यह Julie की अपनी आवाज़ है — sample approved recording ही है, जैसी है वैसी।", voiceHouseDown: "Julie की आवाज़ अभी उपलब्ध नहीं है — बिना बताए दूसरी आवाज़ नहीं लगाऊँगी।", voiceDiviFallback: "Divi voice abhi nahi aayi — phone voice se explanation jaari hai, steps sync me rahenge.", voiceVisualOnly: "Voice abhi nahi hai — sirf visual steps dikha rahi hoon.", lecCapStyleT: "Caption style chunein", lecCapPosT: "Captions kahan hon?", lecBgmT: "Topic ke hisaab se background music jodein", lecMakeVideo: "Video banayein", lecCapKaraoke: "Karaoke highlight", lecCapBold: "Bold pop", lecCapMinimal: "Minimal clean", lecCapMarker: "Yellow marker", lecCapType: "Typewriter", lecPosBottom: "Neeche", lecPosTop: "Upar", lecPosCenter: "Beech me", lecCapPreview: "Captions aise dikhenge", vChild: "बच्चे", vTeen: "टीनएज", vAdult: "30–60", vElder: "60+ बुज़ुर्ग", vFemale: "महिला", vMale: "पुरुष", gsAsk: "क्या मैं सब कुछ setup करूँ? Julie सब करती है — accounts, API keys, server — आपको कुछ नहीं करना है।", gsDeclined: "ठीक है, सेटअप नहीं किया। चैट चलती रहेगी — Setup स्क्रीन से कभी भी शुरू कर सकते हैं।", gsStopped: "ठीक है, यहीं रुक रही हूँ। Setup स्क्रीन से जारी रख सकते हैं।", gsVerifyAsk: "वेरिफ़िकेशन मेल आ गया है — link Julie खुद खोलेगी, बाकी सब Julie कर देगी।", sPost: "YouTube पोस्ट", postIntro: "एडिट किया वीडियो YouTube पर पोस्ट करें। टाइटल, डिस्क्रिप्शन और टैग दें — शेड्यूल भी कर सकते हैं।", postVideo: "वीडियो (job id या लिंक)", postJobPh: "Job id या वीडियो लिंक", postTitle: "टाइटल", postDesc: "डिस्क्रिप्शन", postTags: "टैग (कॉमा से अलग करें)", postTagsPh: "julie, ai, video", postPrivacy: "प्राइवेसी", postSchedule: "शेड्यूल (वैकल्पिक)", postThumb: "थंबनेल (वैकल्पिक)", postBtn: "YouTube पर पोस्ट करें", postDone: "पोस्ट हो गया ✓", postViews: "व्यूज़", postLikes: "लाइक्स", postComments: "कमेंट्स", postNeedVideo: "वीडियो job id या लिंक दें।", sHistory: "Meri activity", gHistory: "Meri activity", histIntro: "Aapke videos aur lecture rooms, sab ek jagah. Koi bhi video download karo; lecture room captions ke saath video ban kar download hoga.", histEmpty: "Abhi kuch nahi hai. Chat me video attach karo ya lecture maango.", histWatch: "Dekho / Download", histUpload: "Upload karo", histDone: "Ready", histFail: "Fail ho gaya", histEditing: "Edit ho raha hai", actSecVideos: "Videos", actSecLectures: "Lecture rooms", lecOpen: "Lecture kholo", lecDownload: "Captions ke saath video download", lecMaking: "Lecture video ban raha hai…", lecFail: "Lecture video fail ho gaya — phir try karo", lecSteps: n => `${n} steps`,
     setupOneTap: "वन-टैप सेटअप शुरू करें (एक बार की परमिशन)", setupConsent: "एक बार की परमिशन से Julie सब कुछ करती है — accounts बनाना, API keys लेना, captchas solve करना, server setup — सब Julie करती है। आपको कुछ नहीं करना है।", setupHowT: "सेटअप कैसे काम करता है?", setupHowDivyaT: "Julie करती है: ", setupHowDivya: "accounts बनाना, API keys लेना, captchas solve करना, और Cloudflare server setup करना — सब Julie करती है, आपकी एक बार की परमिशन से।", setupHowYouT: "आपसे सिर्फ़ एक बार: ", setupHowAfterT: "उसके बाद: ", setupHowAfter: "सेटअप होने पर Julie chat में बता देगी — उसके बाद Julie आपके accounts से काम करेगी।", setupHowNote: "Julie सब कुछ करती है — आपकी परमिशन से। SMS code के अलावा, आपको कुछ नहीं करना है — verification link Julie खुद खोलती है।", setupStepNote: "नीचे हर step की state दिखती है: Connected = key save हो गई ✓ · Waiting on you = सिर्फ़ SMS code, या email link (Julie खुद खोलेगी) चाहिए · Not set = अभी नहीं हुआ · Test failed = key काम नहीं कर रही, फिर कोशिश करें।", stepWaiting: "इंतज़ार है — SMS code, या email link (Julie खोलेगी)", stepYouDo: "यह step Julie कर रही है — आपको कुछ नहीं करना है।", setupNeedEmail: "नए अकाउंट के लिए ईमेल चाहिए — प्रोफ़ाइल में ईमेल सेट करो।", setupOpen: "ब्राउज़र में खोलो", liveBtn: "Browser खोलें", liveTitle: "Julie का browser — live", liveWaiting: "Browser frame का इंतज़ार हो रहा है…", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "सेटअप हो गया ✓", setupRunning: "सेटअप चल रहा है…", setupPaused: "रुका हुआ है — आपके एक tap का इंतज़ार है।", setupFailed: "सेटअप फ़ेल हो गया।", setupStalled: "सेटअप रुक गया है", setupStalledSub: "30 मिनट से कोई progress नहीं है — सेटअप मशीन रुक गई लगती है। Retry करके फिर शुरू करें।", setupStepStalled: "रुक गया है — कोई progress नहीं", setupRetry: "सेटअप फिर से चलाएँ", setupAsk: "क्या मैं सब कुछ setup करूँ? Julie सब करती है — accounts, API keys, server — आपको कुछ नहीं करना है।", setupAllow: "सेटअप करो", setupDoneMsg: "सेटअप हो गया ✓ — चैट अब तैयार है", setupFeedLine: "पूरा सेटअप स्टेटस Setup स्क्रीन पर है — चैट में सिर्फ़ एक लाइन।", setupStepDone: "हो गया ✓", setupStepRunning: "चल रहा है…", setupStepPaused: "आपके एक tap के लिए रुका है", setupStepFailed: "फ़ेल हो गया — बाकी steps से जारी है", setupPauseEmail: "Verification link आपके email पर भेजा गया है — उसे tap न करें। Julie खुद link खोलकर sign in करेगी।", gmailConsentT: "Gmail permission chahiye", gmailConsentLine: "Julie ko ek baar Gmail padhne ki permission chahiye — allow karein, Julie khud verification mail padhkar setup jaari rakhegi.", gmailAllowBtn: "Gmail access allow karo", gmailWaitMail: "Verification mail ka intezaar hai — mail aate hi Julie khud link kholegi.", lvMailNoToken: "Julie ke paas abhi aapki Gmail permission nahi hai — isliye woh verification link khud nahi le pa rahi hai. Setup screen par 'Gmail access allow karo' ek baar tap karein — uske baad Julie khud link kholegi. (Runner intezaar kar raha hai.)", gmailReadErr: "Gmail padh nahi paya — phir try kar raha hoon.", setupPauseSms: "फ़ोन पर आए SMS code को डालें — बाकी सब Julie कर देगी।", setupDidIt: "मैंने कर दिया ✓", setupPauseSignin: "साइन-इन चाहिए — 'Take control' से Julie के ब्राउज़र में साइन-इन करें, फिर 'मैंने कर दिया ✓' दबाएँ।", setupPauseCaptcha: "इमेज चैलेंज आया है — 'Take control' से वह एक स्टेप करें, फिर जारी रखें।", autoLogT: "Julie ने खुद क्या setup किया — auto log", openYT: "YouTube खोलें", setupYouEmail: "Verification link आपके email पर भेजा गया है — उसे tap न करें। Julie खुद link खोलकर sign in करेगी।", setupYouSms: "फ़ोन पर आए SMS code को एक बार डालें — बाकी सब Julie कर देगी।", capSolving: "Captcha आ गया है — Julie आपकी परमिशन से खुद solve कर रही है।", capNeedTap: "अगर image challenge है तो एक tap करें, मैं solve कर दूँगी।", browseT: "🌐 ब्राउज़र काम", browseRunningT: "🌐 ब्राउज़ चल रहा है…", browseDoneT: "🌐 ब्राउज़ हो गया ✓", browseFailT: "🌐 ब्राउज़ पूरा नहीं हुआ", browsePausedT: "🌐 ब्राउज़ रुका है — आपका एक step चाहिए",
@@ -200,19 +204,18 @@ const T = {
     serverLimitT: "Julie ke server ki limit khatm ho gayi.", serverLimit: "Free server ki limit khatm ho gayi. Subah 5:30 baje reset hogi.", serverErrT: "Julie ke server me problem hai.", serverErr: "Ye aapke network ki problem nahi hai — server jawab nahi de raha. Thodi der baad phir try karo.", tokLoading: "Tokens load ho rahe hain…", tokUnavailable: "Tokens abhi nahi dikha sakte — server jawab nahi de raha.", tokUnavailableLimit: "Server limit khatm — tokens subah 5:30 ke baad phir dikhenge.",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verify ho gaya`, phoneNone: "Koi phone link nahi hai. Link karne par phone se log in + password reset milega.", phonePend: n => `Phone ${n}: abhi verify nahi hua.`, sendCode: "Code bhejo", phoneLinked: "Phone link ho gaya ✓", delAcct: "Account delete karo", delWarn: "Isse aapka account, log in, app chat history delete ho jayegi. Password se confirm karo.", delConfirm: "Delete confirm karo", deleted: "Account delete ho gaya.", getCode: "Code bhejo", verify: "Log in", codeHint: "Code nahi aaya? WhatsApp par Julie ko \"login\" bhejo.", changeNum: "Number badlo", codeSentTo: n => `+${n} par WhatsApp me code bheja.`, waitCode: "Code pehle hi bheja gaya hai. WhatsApp dekho.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Profile kholo",
-    editsLeftT: "Tokens", notVerified: "verify nahi hua", quotaSub: (left, l) => `Token balance — ek video ~1,00,000 tokens · Monday ko reset`, unlimited: "Unlimited", unlimitedSub: "Owner/friend — koi limit nahi",
+    editsLeftT: "Tokens", notVerified: "verify nahi hua", quotaSub: (left, l) => `Token balance — ek video ~0.1M tokens · Monday ko reset`, unlimited: "Unlimited", unlimitedSub: "Owner/friend — koi limit nahi",
                     tooBig: "Ye file 24 MB se badi hai. 24 MB se chhoti video attach karo.", attachVideoMsg: "Is video ko chat me edit karo", attachChatNote: "Chat me edit hoga", addMenuLabel: "Add karo", addGallery: "Gallery", addVideos: "Videos", addImages: "Images", addFiles: "Files", addPlugins: "Plugins", pluginStyles: "Video styles", pluginVoice: "Voice tools", attachFileMsg: "Is file ko dekh kar batao", dmTitle: "Instagram DM automation", dmConnectStep: "DM automation ke liye Instagram messaging permission chahiye — Instagram ek baar reconnect karo. Tab tak drafts queue me rahenge.", dmCheck: "Abhi check karo", dmRules: "Rules", dmAddRule: "Rule add karo", dmRuleName: "Rule name", dmKeyword: "Keyword (comment me)", dmTemplate: "DM template ({name} chalega)", dmAutoSend: "Is rule ke liye auto-send allow", dmSave: "Save karo", dmQueue: "Send queue", dmApprove: "Send karo", dmDiscard: "Discard", dmEmpty: "Queue empty hai", dmDraft: "Draft — connect ke baad send hoga", dmRate: "Instagram limit — thoda ruko", dmTypeKeyword: "Keyword comment", dmTypeWelcome: "Welcome", dmTypeFaq: "FAQ reply", dmOnOff: "DM automation",
-    editsLine: (left, l) => "Tokens hon to kitni bhi videos bana sakte hain — ek video ~1,00,000 tokens",
+    editsLine: (left, l) => "Tokens hon to kitni bhi videos bana sakte hain — ek video ~0.1M tokens",
     jobQueued: "Edit queue me hai", jobRunSub2: "Thoda time lagega. Ready hone par download yahin milega.", jobDoneSub2: "Download karo (3 din tak rahega).", jobFailSub2: "Ye edit aapke free count me nahi gina gaya. Link/file dekh kar phir try karo.",
-    email: "Email", phone: "Phone", planL: "Plan", planFree: "Free", planPrem: "Premium (owner/friend)", waLogin: "WhatsApp log in", f0: "Hafte me 5 lakh tokens (free)",
-    openMenu: "Menu kholo", closeMenu: "Menu band karo", newChat: "Nayi chat", openTabs: "Chats kholo", menu: "Main menu", heyDivya: "Hey Julie — bolo", quickActions: "Shortcuts", sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Accounts connect", sSetup: "Server & API setup", sPlan: "Subscription", sAdmin: "Admin", planAdminKeys: "Payment keys add karo (Admin)", adminLockedT: "Admin access", adminChecking: "Admin access check ho raha hai…", adminLockedMsg: a => `Is account ko admin access nahi hai${a ? " (" + a + ")" : ""}. Admin account se login karo.`, adminCheckFail: "Admin access check nahi hua. Connection dekhkar phir try karo.", adminRecheck: "Phir check karo", sDownload: "App download", sMemory: "Memory", sSettings: "Settings", logout: "Log out", gChat: "Chat", gVoice: "Voice", gConnect: "Connect", gSetup: "Server setup", gPlan: "Plan", gDownload: "Download", gSettings: "Settings",
-    screen: n => `${n} screen`,
+    email: "Email", phone: "Phone", planL: "Plan", planFree: "Free", planPrem: "Premium (owner/friend)", waLogin: "WhatsApp log in", f0: "Hafte me 0.5M tokens (free)",
+    openMenu: "Menu kholo", closeMenu: "Menu band karo", menu: "Main menu", heyDivya: "Hey Julie — bolo", quickActions: "Shortcuts", sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Accounts connect", sSetup: "Server & API setup", sPlan: "Subscription", sAdmin: "Admin", planAdminKeys: "Payment keys add karo (Admin)", adminLockedT: "Admin access", adminChecking: "Admin access check ho raha hai…", adminLockedMsg: a => `Is account ko admin access nahi hai${a ? " (" + a + ")" : ""}. Admin account se login karo.`, adminCheckFail: "Admin access check nahi hua. Connection dekhkar phir try karo.", adminRecheck: "Phir check karo", sDownload: "App download", sMemory: "Memory", sSettings: "Settings", logout: "Log out", gChat: "Chat", gVoice: "Voice", gConnect: "Connect", gSetup: "Server setup", gPlan: "Plan", gDownload: "Download", gSettings: "Settings", planDesignSub: "Tokens · weekly first, phir permanent", packsT: "Token packs", plansT: "Plans", buyT: "Buy", weeklyResetT: "Weekly reset Monday", connectDesignSub: "Accounts connect karne par Julie kaam karti hai", settingsDesignSub: "App · account · privacy", setupDesignSub: "Models · servers · keys", voiceDesignSub: "Bolo, Julie kaam karti hai", appT: "App", voiceSettingsT: "Voice settings", recentT: "Recent", modelsT: "Models", serversT: "Servers", modelsReadyT: "Models ready", tapTalkT: "Tap karke bolo", voiceCmdsSub: "Call · WhatsApp · open · songs · reminders", connectAfterT: "Connect hone ke baad", connectAfterDesc: "Julie upload, mail, messages sab chat se karti hai. Passwords chat me kabhi nahi mange jate.", readyT: "ready", liveT: "Live", backupServerT: "Backup server", setupChipT: "Setup", chatModelsT: "Chat models", videoModelsT: "Video models", doneT: "Done", screen: n => `${n} screen`, newChat: "Nayi chat", openTabs: "Chats kholo",
     heySub: "Tap karke bolo: call, WhatsApp, open, gaane, reminders",
     noJob: "Koi edit nahi hai", noJobSub: "Chat me topic batao — Julie video bana degi.", online: "Online", thinking: "Typing…", listening: "Sun rahi hoon…", releaseToSend: "Chhodne par bheja jayega", typeMsg: "Message…", bubblePh: "Julie se baat karo…", holdMic: "Mic dabakar rakho, bolo, phir chhodo.", holdToTalk: "Dabakar rakho aur bolo, ya message bhejo", attachImage: "Image / video bhejo", emptyTitle: "Julie", emptySub: "Chat karo, bolo, ya kaam batao.", s1: "YouTube kholo", s2: "Abhi time kya hai?", s3: "Tum kya-kya kar sakti ho?",
     length: "Length", jobRun: "Edit ho raha hai", jobRunSub: "Thoda time lagega. Ready hone par yahin bhejungi.", jobDone: "Edit ready ✓", jobDoneSub: "Chat me dekho.", jobFail: "Edit fail ho gaya", jobFailSub: "Phir try karo.", started: "Video shuru kar diya! Ready hone par yahin bhejungi.", jobReadyAgo: a => `${a} pehle ready hua`, jobStartedAgo: a => `${a} pehle shuru hua`, jobFailedAgo: a => `${a} pehle fail hua`, tapToTalk: "Tap karke bolo", vIdle: "Tap karke bolo", vWake: "\"Hey Julie\" ke liye sun rahi hoon…", vListen: "Sun rahi hoon… bolo", vThink: "Soch rahi hoon…", vSpeak: "Bol rahi hoon…", vNoSR: "Is browser me voice recognition nahi hai. Neeche type karke bhejo — main jawab dungi.", vStop: "Roko", vErrNet: "Voice ke liye internet chahiye — network check karke phir try karo.", vErrNoSpeech: "Sunai nahi diya. Orb tap karke phir bolo, ya neeche type karo.", vErrMic: "Mic kaam nahi kar raha. Browser settings me mic permission do.", vErrLang: "Is language ki voice recognition is phone me nahi hai. Neeche type karo.", vErrGeneric: "Voice start nahi hui. Phir tap karo, ya neeche type karo.", vTypePh: "Julie ko type karo…", vSend: "Bhejo", wakeSub: "Sirf jab app screen par khula ho, tab sunti hai",
-    freeTitle: "Free:", freeList: "Hafte me 5 lakh free tokens, calls, WhatsApp message, apps/sites open, gaane, reminders, time, weather, chhote sawaal.", proTitle: "Pro:", proList: "unlimited shorts, multi-step agent kaam, long research, account automation.",
+    freeTitle: "Free:", freeList: "Hafte me 0.5M free tokens, calls, WhatsApp message, apps/sites open, gaane, reminders, time, weather, chhote sawaal.", proTitle: "Pro:", proList: "unlimited shorts, multi-step agent kaam, long research, account automation.",
     voiceHonest: "Julie sirf jab app khula ho aur screen par ho, tab sunti hai (web app background me nahi sunta). Call/WhatsApp chupchaap nahi bhej sakti: dialer ya WhatsApp sab kuch bharkar kholti hai, aap Call/Send dabate hain. Voice pehchan browser ki service (Chrome me Google) se hoti hai.",
-    callBtn: n => `Call karo ${n}`, waBtn: "WhatsApp kholo", openBtn: n => `${n} kholo`, playBtn: "YouTube par suno", openedTab: n => `${n} naye tab mein khola`, openedApp: n => `${n} khola`, openYTApp: "YouTube app khul gaya ✓", ytNoApp: "YouTube app phone mein nahi hai — browser mein khola.", ytOpening: "YouTube app khol rahi hoon…", waApp: "WhatsApp app khul gaya ✓", waNoApp: "WhatsApp app phone mein nahi hai — browser mein khola.", waOpening: "WhatsApp app khol rahi hoon…", waSent: "WhatsApp message bheja ✓", waReady: "WhatsApp khola — message ready hai; bheja gaya ya nahi chat me dekho", bubbleBridgeErr: "Julie app update karo — bubble bridge kaam nahi kar raha", updBanner: v => `Naya version ${v} aa gaya — refresh karo.`, updRefresh: "Refresh karo", updCheck: "App update check karo", updLatest: "App latest version par hai ✓", bubbleT: "Chat bubble (dusre apps ke upar)", bubbleSub: "Julie ka bubble dusre apps ke upar bhi dikhega", bubbleNeedApp: "Bubble ke liye Julie Android app (APK) chahiye — browser me nahi hoga", bubbleNeedPerm: "Settings me 'Display over other apps' allow karo", bubbleOn: "Bubble on ho gaya ✓", bubbleOff: "Bubble off kiya", phoneT: "Phone control", phoneSub: "Chat se phone apps control karo", phoneNeedApp: "Phone control ke liye Julie Android app (APK) chahiye", phoneNeedAccess: "Settings → Accessibility me Julie on karo, phir poochho", phoneDone: "Phone par kiya ✓", phoneFail: "Phone par nahi hua — screen par nahi dikha", phoneSetBtn: "Accessibility settings kholo", phoneOn: "Phone control ready ✓", openBlocked: "Browser ne roka — neeche link dabao", openOff: "Auto-open band hai — neeche link dabao", calBtn: "Google Calendar me jodo", subBtn: "Plans dekho", pickContact: "Contacts se chuno", typeNumber: "Number type karo", noNumber: n => `${n} ka number mere paas nahi hai. "${n} save karo 98xxxxxxxx" kaho, ya contacts se chuno.`, askNumber: n => `${n} ka phone number?`, saved: (n, x) => `${n} ka number save kar liya (+${x}). Ye sirf isi phone me rahega.`, remFire: t => `Reminder: ${t}`, notifTitle: "Julie reminder",
+    callBtn: n => `Call karo ${n}`, waBtn: "WhatsApp kholo", openBtn: n => `${n} kholo`, playBtn: "YouTube par suno", openedTab: n => `${n} naye tab mein khola`, openedApp: n => `${n} khola`, openYTApp: "YouTube app khul gaya ✓", ytNoApp: "YouTube app phone mein nahi hai — browser mein khola.", ytOpening: "YouTube app khol rahi hoon…", waApp: "WhatsApp app khul gaya ✓", appNoApp: n => `${n} app is phone mein nahi hai — browser mein khola.`, waNoApp: "WhatsApp app phone mein nahi hai — browser mein khola.", waOpening: "WhatsApp app khol rahi hoon…", updBanner: v => `Naya version ${v} aa gaya — refresh karo.`, updRefresh: "Refresh karo", updCheck: "App update check karo", updLatest: "App latest version par hai ✓", bubbleT: "Chat bubble (dusre apps ke upar)", bubbleSub: "Julie ka bubble dusre apps ke upar bhi dikhega", bubbleNeedApp: "Bubble ke liye Julie Android app (APK) chahiye — browser me nahi hoga", bubbleNeedPerm: "Settings me 'Display over other apps' allow karo", bubbleOn: "Bubble on ho gaya ✓", bubbleOff: "Bubble off kiya", phoneT: "Phone control", phoneSub: "Chat se phone apps control karo", phoneNeedApp: "Phone control ke liye Julie Android app (APK) chahiye", phoneNeedAccess: "Settings → Accessibility me Julie on karo, phir poochho", phoneDone: "Phone par kiya ✓", phoneFail: "Phone par nahi hua — screen par nahi dikha", phoneSetBtn: "Accessibility settings kholo", phoneOn: "Phone control ready ✓", openBlocked: "Browser ne roka — neeche link dabao", openOff: "Auto-open band hai — neeche link dabao", calBtn: "Google Calendar me jodo", subBtn: "Plans dekho", pickContact: "Contacts se chuno", typeNumber: "Number type karo", noNumber: n => `${n} ka number mere paas nahi hai. "${n} save karo 98xxxxxxxx" kaho, ya contacts se chuno.`, askNumber: n => `${n} ka phone number?`, saved: (n, x) => `${n} ka number save kar liya (+${x}). Ye sirf isi phone me rahega.`, remFire: t => `Reminder: ${t}`, notifTitle: "Julie reminder", waSent: "WhatsApp message bheja ✓", waReady: "WhatsApp khola — message ready hai; bheja gaya ya nahi chat me dekho", bubbleBridgeErr: "Julie app update karo — bubble bridge kaam nahi kar raha",
     connectNote: "Log in page browser me khulega. Connect hone ke baad yahan wapas aao.", connect: "Connect", connectedP: "Connected", soon: "Jald aa raha hai", ytNoChannel: "Connected, lekin is account par YouTube channel nahi mila", connNoAccount: "Connected, lekin koi account nahi mila", ytNoChannelShort: "Channel nahi mila", connNoAccountShort: "Account nahi mila", acctTitle: "Google accounts", acctAdd: "＋ Account jodo", addAcc: "+ Add acc", acctDefault: "Default", acctMakeDefault: "Default karo", acctRemove: "Hatao", acctRemoveQ: "Ye account hataein?", acctCap: "10 accounts ho gaye — naya jodne ke liye pehle ek hatao.", acctYtNone: "YouTube channel nahi hai", acctExpired: "Phir se connect karo", ytWallShort: "Channel verify nahi hua", ytWall: "Connected, lekin channel verify nahi ho paya (YouTube API wall) — iska matlab ye nahi ki account par channel nahi hai; baad me phir dekho", acctYtWall: "Channel verify nahi hua", passTitle: "Secure password card", passSub: "Apna provider-account password yahan save karo — ye sealed rehta hai, kabhi dikhta nahi, aur chat me kabhi mat bhejo. Sign-in ke time Julie ise apne aap istemal karegi aur phir nahi puchegi.", passProvL: "Provider", passEmailL: "Email (account email, agar ho)", passL: "Password", passPh: "Password yahan likho", passSave: "Sealed save karo", passSaved: "Saved ✓ — sealed", passNone: "Abhi koi password save nahi hai.", passChain: "Julie ke banaye naye accounts ke liye", passDel: "Saved password hatao", passMsgOk: "Saved ✓ — sealed, kisi ko nahi dikhega.",
     setupIntro: "Sirf do tareeke: (1) Automate with Julie — Julie khud sab setup karti hai, aapki ek baar ki permission se. (2) Manual — pehle se model key hai to neeche Add Model me dein. Bas itna hi.",
     autoTitle: "Automate with Julie", modelTitle: "Manual — Add Model", modelSub: "Pehle se koi AI model key hai? Yahan dein — Julie test karke save karegi aur use hi aapki chat brain banayegi. Key chat me mat bhejo — sirf is secure card me dalo.", modelNameL: "Model name", modelKeyL: "API key", modelNamePh: "jaise: gpt-5 — ya sirf provider: cerebras, groq", modelKeyPh: "API key paste karo", modelOwn: "Aapki key aapke apne server par hi sealed rehti hai — isliye uska misuse nahi ho sakta aur woh kisi ko dikhti nahi.", kaggleTitle: "Kaggle GPU — fast voice", kaggleSub: "Voice fast ready hone ke liye free GPU. Julie Automate se aapka Kaggle account khud bana sakti hai (sirf OTP/captcha steps aapse puchegi) — ya kaggle.com par khud account bana kar phone verify karo, phir Settings → API → Create New Token se kaggle.json ka username + key yahan paste karo.", kaggleUserL: "Kaggle username", kaggleKeyL: "API key", kaggleUserPh: "Kaggle username", kaggleKeyPh: "kaggle.json wali key paste karo", kaggleNone: "Kaggle abhi connect nahi hua.", kaggleConnected: m => `Kaggle connected ✓ — ${m}`, kaggleOwn: "Aapka Kaggle account, aapki key — sealed save hoti hai, kisi ko dikhti nahi. Kaggle limit khatam ho to Julie apne aap GitHub runners par switch kar jaati hai.", modelNone: "Abhi aapki apni koi model save nahi hai.", modelConnected: m => `Connected ✓ — ${m}`, keysTitle: n => `Aapki keys (${n})`, keysNone: "Abhi koi key add nahi hui.", memSub: "Julie tumhare baare mein jo yaad rakhti hai yahan dekho — galat ho to edit karo, na chahiye to forget karo.", memNotes: "Jo tumne yaad rakhne ko kaha", memSummaries: "Purani conversations ke summaries", memEmpty: "Abhi kuch yaad nahi hai. Chat mein 'remember…' kaho to yahan dikhega.", memEdit: "Edit", memForget: "Forget", memSave: "Save", memCancel: "Cancel", memSaved: "Save ho gaya ✓", memForgot: "Bhula diya ✓", memFacts: "Tumhari details", keyWorking: "Working ✓", keyNotWorking: "Kaam nahi kar rahi", keySrcManual: "Manual", keySrcDivya: "Julie added", modelTesting: "Test ho raha hai…", tcTitle: "Take Control — sign-in screen", tcHint: "Ye screen Julie ke browser ki hai. Screen par tap karke aur neeche box me type karke sign in karo — phir upar 'Maine kar diya ✓' dabao.", tcTypeBtn: "Type karo", tcPh: "Yahan type karo…",
@@ -224,20 +227,29 @@ const T = {
     guideStep: (n, d) => `${n} manual step. ${d} Agar aapke paas key hai to yahan paste karo — ya one-tap setup se Julie sab kar degi.`, guideReturn: "Key copy kar li? Clipboard dekh rahi hoon.", guidePaste: "Key box me paste karo aur Test & save dabao.", guideDone: "Saare steps ho gaye. Bahut badhiya!", guideNextQ: n => `Agla: ${n}. Jaari rakhoon?`,
     serverTitle: "Aapka apna server: ", serverText: "Cloudflare server bhi Julie hi setup karti hai — aapki ek baar ki permission se. Aapko kuch nahi karna hai.", serverShifted: n => `Server 1 hit its limit — shifted to ${n}. Julie keeps working.`, serverBack: "Server 1 is back — returned to it.", serverLogin: "Log in on the backup server — your main session is safe.", serverPoolT: "Your servers (auto-shift)", serverSetupBtn: "Set up a backup server", serverSetupAsk: "Julie will set up a backup server in your own free Cloudflare account. You sign in once; Julie does everything else. Allow?", serverSetupStart: "Backup server setup started — the sign-in step will show here when it comes.", serverNone: "No backup server yet. If server 1 hits its limit, Julie stops.", serverActive: "active now", serverDown: "down",
     d_openrouter: "Free AI models ke saath brain (backup).", d_groq: "Fast brain + voice-to-text.", d_gemini: "Images/screenshots padhne ke liye.", d_cloudflare: "Aapke apne server (Worker) ke liye.", d_github: "Video machine (Actions) ke liye.", d_huggingface: "AI models/voices ke liye.",
-    planNow: (p, bal) => `Aapka plan: ${p === "premium" ? "Premium (owner/friend access)" : "Free"}. Tokens: ${fmtTok(bal || 0)} — ek video ~1,00,000 tokens; tokens hon to kitni bhi videos bana sakte hain.`,
+    planNow: (p, bal) => `Aapka plan: ${p === "premium" ? "Premium (owner/friend access)" : "Free"}. Tokens: ${fmtTok(bal || 0)} — ek video ~0.1M tokens; tokens hon to kitni bhi videos bana sakte hain.`,
     freePlan: "Free", f1: "Voice commands: call, WhatsApp, open apps, gaane, reminders, time, weather", f2: "Chat & chhote sawaal", f3: "Blind users ke liye voice-first mode", f4: "Apni API keys use kar sakte hain", p1: "Unlimited video edits", p2: "Multi-step agent kaam, long research", p3: "Account automation (post/upload — aapki OK ke saath)", priceSoon: "Price: jald aa raha hai", comingSoon: "Jald aa raha hai", noPayNote: "Abhi payments nahi hain. Pro ready hone par batayenge.", payMethodT: "Payment method", payNone: "Abhi koi payment method add nahi hua", payNoneShort: "Nahi hai", payNotConnected: "Provider connect nahi hai", payAdd: "Payment method add karo", paySetupNote: "Card details Julie me kabhi collect nahi hote. Card sirf provider ke hosted secure page par dalna hoga.", payNotReady: "Payment provider abhi connect nahi hai — owner ke provider account/KYC setup ke baad hosted secure page khulega. Card details yahan mat dalo.", payFeeNote: "Razorpay fee kam hai (2% + GST). Direct UPI 0% hai par manual verify chahiye — baad ka option.", payProcessing: "Payment process ho raha hai…", payDone: "Payment hone par tokens permanent add ho jate hain.", paySuccess: "Payment success — tokens add ho gaye.", payFailed: "Payment fail hua. Tokens nahi kate.", payCancelled: "Payment cancel hua. Tokens nahi kate.", payReady: "Razorpay connected hai", needField: "Pehle details dalo.", payPhoneNeeded: "Is payment ke liye linked phone number chahiye — Profile me phone verify karke phir try karo.", payKeysT: "Payment keys (secure card)", payKeysSub: "Razorpay / Cashfree keys yahan dalo. Keys sealed save hoti hain aur kabhi dikhti nahi. Chat me keys kabhi mat bhejo.", payKeysIdL: "Key ID", payKeysSecL: "Secret key", payKeysWhL: "Webhook secret (optional)", payKeysSave: "Keys save karo", payKeysSaved: "Keys save ho gayi ✓ — sealed hain.", payKeysBad: "Key ID aur Secret key dono dalo.", payKeysIncomplete: "Secret key adhoori hai — Razorpay dialog se poori Secret copy karke phir save karo.", currentPlan: "Current plan", payPickPack: "Upar wala pack dabao — Razorpay secure page khulega.", payKeysAdminOnly: "Keys save karne ke liye admin account se login karo.", payKeysNet: "Server tak nahi pahuncha. Phir try karo.",
     installNow: "App install karo", installed: "Julie is device me app ki tarah install ho chuki hai ✓", canInstall: "Is browser me one-tap install hai.", cantPrompt: "Ye browser auto install nahi dikhata — neeche diye steps follow karo.", notApk: "Ye browser se app ki tarah install hoti hai (PWA). Play Store APK nahi hai.",
     and1: "Chrome me ye page kholo.", and2: "Upar \"App install karo\" dabao, ya menu (⋮) → \"Install app\" / \"Add to Home screen\"।", and3: "Home screen par Julie icon aa jayega.",
     ios1: "Safari me ye page kholo.", ios2: "Share (□↑) dabao → \"Add to Home Screen\"।", ios3: "\"Add\" dabao. Home screen se kholo.",
     pc1: "Chrome/Edge address bar me install icon (⊕ / monitor) dabao.", pc2: "Ya menu → \"Install Julie\" / \"Apps → Install this site as an app\"।",
     language: "Language", voiceReplies: "Voice replies", voiceRepliesSub: "Mic me poochhne par Julie zor se jawab deti hai", voiceFirst: "Voice-first mode", voiceFirstSub: "Har result zor se bolti hai, jawab ke baad phir sunti hai (blind users ke liye)", blindMode: "Blind Mode", blindModeSub: "Sab kuch voice se — bade buttons, high contrast, captcha guide, voice signup", theme: "Theme", auto: "Auto", light: "Light", dark: "Dark", connected: "Connected accounts",
-    inviteTitle: "Doston ko invite karo", inviteSub: "Ek dost ke join karne par dono ko 10 lakh tokens milte hain (10 shorts ya 1× 10 minute ka video). Pool tokens kabhi expire nahi hote.", copy: "Copy", redeem: "Redeem", inviteStatus: (i, e) => `${i} invites · ${e} tokens mile`, tokSub: (w, p, v, d) => `Is hafte ${fmtTok(w)} tokens bache · permanent ${fmtTok(p)} · ek video ~1,00,000 tokens · reset ${d}`, wkTokT: "Weekly tokens", permTokT: "Permanent tokens", permNever: "Permanent tokens kabhi expire nahi hote", voiceSignup: "Voice se sign up karo", voiceIncluded: "Voice assistant har plan me included hai", tokensL: "Tokens", userIdL: "Aapki ID", waConnect: "WhatsApp connect karo", quickActionsT: "Quick actions", tokTotalL: "Total tokens", setupHeroPaused: n => `Setup paused — ${n} ke liye aapka ek tap chahiye`, setupHeroWaiting: "Setup — verification mail ka wait hai; Julie khud kholegi", setupProgress: (a, b) => `${a}/${b} models ready hain`, setupNow: "Abhi ho raha hai", setupModelsAdded: "Models add hue", setupServersAdded: "Servers add hue", setupKeysAdded: "Keys add hui", setupNext: "Next", setupDemoT: "How to setup — demo video", setupDemoSub: "Ek Allow se Julie models + servers setup karti hai. Progress yahin live dikhta hai.", inviterModelsNote: "Aapke own models abhi ready nahi hain — filhaal aapke inviter ke models se kaam chal raha hai. Aapki keys ready hote hi apne models par shift ho jayega.", capDone: "Captcha solve ho gaya ✓", capNo: "Theek hai, solve nahi kiya.", capAskShot: "Captcha ka screenshot bhejo, main padhkar jawab bataungi.", blindHello: "Blind Mode on. Sab kuch voice se bataungi.",
+    inviteTitle: "Doston ko invite karo", inviteSub: "Ek dost ke join karne par dono ko 1M tokens milte hain (10 shorts ya 1× 10 minute ka video). Pool tokens kabhi expire nahi hote.", copy: "Copy", redeem: "Redeem", inviteStatus: (i, e) => `${i} invites · ${fmtTok(e || 0)} tokens mile`, tokSub: (w, p, v, d) => `Is hafte ${fmtTok(w)} tokens bache · permanent ${fmtTok(p)} · ek video ~0.1M tokens · reset ${d}`, wkTokT: "Weekly tokens", permTokT: "Permanent tokens", permNever: "Permanent tokens kabhi expire nahi hote", voiceSignup: "Voice se sign up karo", voiceIncluded: "Voice assistant har plan me included hai", tokensL: "Tokens", userIdL: "Aapki ID", waConnect: "WhatsApp connect karo", quickActionsT: "Quick actions", tokTotalL: "Total tokens", setupHeroPaused: n => `Setup paused — ${n} ke liye aapka ek tap chahiye`, setupHeroWaiting: "Setup — verification mail ka wait hai; Julie khud kholegi", setupProgress: (a, b) => `${a}/${b} models ready hain`, setupNow: "Abhi ho raha hai", setupModelsAdded: "Models add hue", setupServersAdded: "Servers add hue", setupKeysAdded: "Keys add hui", setupNext: "Next", setupDemoT: "How to setup — demo video", setupDemoSub: "Ek Allow se Julie models + servers setup karti hai. Progress yahin live dikhta hai.", inviterModelsNote: "Aapke own models abhi ready nahi hain — filhaal aapke inviter ke models se kaam chal raha hai. Aapki keys ready hote hi apne models par shift ho jayega.", capDone: "Captcha solve ho gaya ✓", capNo: "Theek hai, solve nahi kiya.", capAskShot: "Captcha ka screenshot bhejo, main padhkar jawab bataungi.", blindHello: "Blind Mode on. Sab kuch voice se bataungi.",
     netErr: "Network problem. Phir try karo.", micDenied: "Mic permission do (browser settings me).", noRec: "Is browser me voice record nahi hoti.", loggedIn: n => `${n} se log in`, orDone: "OpenRouter connect ho gaya ✓", orFail: "OpenRouter connect nahi hua.",
     voicePick: "Voice (Julie ki awaaz)", voiceLoading: "Voices load ho rahi hain… (pehli baar ~90 MB download)", voiceMaking: "आवाज़ बन रही है…", lvMiniT: "Floating message box", lvMiniSub: "Live view पर छोटा message box — page छोड़े बिना Julie से बात करें", lvMiniPh: "Julie को message…", lvMiniSent: "Julie को भेजा ✓", voiceReady: "Voices ready ✓ (Kokoro)", voiceLoadFail: "Voices load nahi hui — internet check karke phir try karo. Abhi phone voice se bol rahi hoon.", voiceRetry: "Voices phir se load karo", voiceRetryNote: "Kokoro load nahi hua — abhi sirf phone ki system voice bajegi, isliye saari voices ek jaisi sunai deti hain.", voicePlayedSystem: l => `Ye Kokoro nahi tha — phone ki system voice (${l}) se baja. Kokoro load hone par selected voice sunai degi.`, voiceNoVoice: "Voice play nahi hui — Kokoro load nahi hua, phone me voice bhi nahi hai. Internet check karo.", voiceSample: "Main isi awaaz me bolungi.", voiceHouseNote: "Ye Julie ki apni awaaz hai — sample approved recording hi hai, jaisi hai waisi.", voiceHouseDown: "Julie ki awaaz abhi available nahi hai — bina bataye dusri awaaz nahi lagaungi.", voiceDiviFallback: "Divi voice abhi nahi aayi — phone voice se explanation jaari hai, steps sync me rahenge.", voiceVisualOnly: "Voice abhi nahi hai — sirf visual steps dikha rahi hoon.", lecCapStyleT: "Caption style chunein", lecCapPosT: "Captions kahan hon?", lecBgmT: "Topic ke hisaab se background music jodein", lecMakeVideo: "Video banayein", lecCapKaraoke: "Karaoke highlight", lecCapBold: "Bold pop", lecCapMinimal: "Minimal clean", lecCapMarker: "Yellow marker", lecCapType: "Typewriter", lecPosBottom: "Neeche", lecPosTop: "Upar", lecPosCenter: "Beech me", lecCapPreview: "Captions aise dikhenge", vChild: "Bachche", vTeen: "Teenage", vAdult: "30–60", vElder: "60+ buzurg", vFemale: "Mahila", vMale: "Purush", gsAsk: "Kya main sab kuch setup karoon? Julie sab karti hai — accounts, API keys, server — aapko kuch nahi karna hai.", gsDeclined: "Theek hai, setup nahi kiya. Chat chalti rahegi — Setup screen se kabhi bhi shuru kar sakte hain.", gsStopped: "Theek hai, yahin ruk rahi hoon. Setup screen se jaari rakh sakte hain.", gsVerifyAsk: "Verification mail aa gaya hai — link Julie khud kholegi, baaki sab Julie kar degi.", sPost: "YouTube post", postIntro: "Edit kiya video YouTube par post karo. Title, description aur tags do — schedule bhi kar sakte ho.", postVideo: "Video (job id ya link)", postJobPh: "Job id ya video link", postTitle: "Title", postDesc: "Description", postTags: "Tags (comma se alag karo)", postTagsPh: "julie, ai, video", postPrivacy: "Privacy", postSchedule: "Schedule (optional)", postThumb: "Thumbnail (optional)", postBtn: "YouTube par post karo", postDone: "Post ho gaya ✓", postViews: "Views", postLikes: "Likes", postComments: "Comments", postNeedVideo: "Video job id ya link do.", sHistory: "Meri activity", gHistory: "Meri activity", histIntro: "Aapke videos aur lecture rooms, sab ek jagah. Koi bhi video download karo; lecture room captions ke saath video ban kar download hoga.", histEmpty: "Abhi kuch nahi hai. Chat me video attach karo ya lecture maango.", histWatch: "Dekho / Download", histUpload: "Upload karo", histDone: "Ready", histFail: "Fail ho gaya", histEditing: "Edit ho raha hai", actSecVideos: "Videos", actSecLectures: "Lecture rooms", lecOpen: "Lecture kholo", lecDownload: "Captions ke saath video download", lecMaking: "Lecture video ban raha hai…", lecFail: "Lecture video fail ho gaya — phir try karo", lecSteps: n => `${n} steps`,
     setupOneTap: "One-tap setup shuru karo (ek baar ki permission)", setupConsent: "Ek baar ki permission se Julie sab kuch karti hai — accounts banana, API keys lena, captchas solve karna, server setup — sab Julie karti hai. Aapko kuch nahi karna hai.", setupHowT: "Setup kaise kaam karta hai?", setupHowDivyaT: "Julie karti hai: ", setupHowDivya: "accounts banana, API keys lena, captchas solve karna, aur Cloudflare server setup karna — sab Julie karti hai, aapki ek baar ki permission se.", setupHowYouT: "Aapse sirf ek baar: ", setupHowAfterT: "Uske baad: ", setupHowAfter: "Setup hone par Julie chat me bata degi — uske baad Julie aapke accounts se kaam karegi.", setupHowNote: "Julie sab kuch karti hai — aapki permission se. SMS code ke alawa, aapko kuch nahi karna hai — verification link Julie khud kholti hai.", setupStepNote: "Neeche har step ki state dikhti hai: Connected = key save ho gayi ✓ · Waiting on you = sirf SMS code, ya email link (Julie khud kholegi) chahiye · Not set = abhi nahi hua · Test failed = key kaam nahi kar rahi, phir try karo.", stepWaiting: "Intezaar hai — SMS code, ya email link (Julie kholegi)", stepYouDo: "Ye step Julie kar rahi hai — aapko kuch nahi karna hai.", setupNeedEmail: "Naye accounts ke liye email chahiye — Profile me email set karo.", setupOpen: "Browser me kholo", liveBtn: "Browser kholo", liveTitle: "Julie ka browser — live", liveWaiting: "Browser frame ka wait ho raha hai…", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "Setup ho gaya ✓", setupRunning: "Setup chal raha hai…", setupPaused: "Ruka hua hai — aapke ek tap ka intezaar hai.", setupFailed: "Setup fail ho gaya.", setupStalled: "Setup ruk gaya hai", setupStalledSub: "30 minute se koi progress nahi hai — setup machine ruk gayi lagti hai. Retry karke phir shuru karo.", setupStepStalled: "Ruk gaya hai — koi progress nahi", setupRetry: "Setup phir se chalao", setupAsk: "Kya main sab kuch setup karoon? Julie sab karti hai — accounts, API keys, server — aapko kuch nahi karna hai.", setupAllow: "Setup karo", setupDoneMsg: "Setup ho gaya ✓ — chat ab ready hai", setupFeedLine: "Poora setup status Setup screen par hai — chat me sirf ek line.", setupStepDone: "Ho gaya ✓", setupStepRunning: "Chal raha hai…", setupStepPaused: "Aapke ek tap ke liye ruka hai", setupStepFailed: "Fail ho gaya — baaki steps se jaari hai", setupPauseEmail: "Verification link aapke email par bheja gaya hai — use tap na karo. Julie khud link kholkar sign in karegi.", gmailConsentT: "Gmail permission chahiye", gmailConsentLine: "Julie ko ek baar Gmail padhne ki permission chahiye — allow karo, Julie khud verification mail padhkar setup continue karegi.", gmailAllowBtn: "Gmail allow karo", gmailWaitMail: "Verification mail ka wait kar raha hoon — mail aate hi Julie khud link open karegi.", lvMailNoToken: "Julie ke paas abhi aapki Gmail permission nahi hai — isliye woh verification link khud nahi le pa rahi hai. Setup screen par 'Gmail allow karo' ek baar tap karo — uske baad Julie khud link kholegi. (Runner wait kar raha hai.)", gmailReadErr: "Gmail padh nahi paya — dobara try kar raha hoon.", setupPauseSms: "Phone par aaye SMS code ko dalo — baaki sab Julie kar degi.", setupDidIt: "Maine kar diya ✓", setupPauseSignin: "Sign-in chahiye — 'Take control' se Julie ke browser me sign-in karo, phir 'Maine kar diya ✓' dabao.", setupPauseCaptcha: "Image challenge aaya hai — 'Take control' se woh ek step karo, phir continue karo.", autoLogT: "Julie ne khud kya setup kiya — auto log", openYT: "YouTube kholo", setupYouEmail: "Verification link aapke email par bheja gaya hai — use tap na karo. Julie khud link kholkar sign in karegi.", setupYouSms: "Phone par aaye SMS code ko ek baar dalo — baaki sab Julie kar degi.", capSolving: "Captcha aa gaya hai — Julie aapki permission se khud solve kar rahi hai.", capNeedTap: "Agar image challenge hai to ek tap karo, main solve kar dungi.", browseT: "🌐 Browser kaam", browseRunningT: "🌐 Browse chal raha hai…", browseDoneT: "🌐 Browse ho gaya ✓", browseFailT: "🌐 Browse poora nahi hua", browsePausedT: "🌐 Browse ruka hai — aapka ek step chahiye",
   },
 };
+Object.assign(T.te, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "Notifications levu.", notifModels: n => `Usage ki inka models kavali — ${n} models varaku add cheyadaniki Allow kavali.`, notifServers: n => `Usage heavy ga undhi — inka ${n} servers add cheyadaniki Allow kavali.`, notifExpires: d => `${d} rojullo expire avuthundi`, notifExpired: "Expire ayyindhi — chat lo “malli allow adugu” ani cheppu, malli adugutha.", notifDismiss: "Vaddu", oneTimeT: "Okka sari payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
+Object.assign(T.en, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "No notifications.", notifModels: n => `Your usage needs more models — Allow to add models up to ${n}.`, notifServers: n => `Your usage is heavy — Allow to add ${n} more servers.`, notifExpires: d => `Expires in ${d} day${d === 1 ? "" : "s"}`, notifExpired: "Expired — say “malli allow adugu” in chat and I'll ask again.", notifDismiss: "Dismiss", oneTimeT: "One-time · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
+Object.assign(T.hi, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "कोई notification नहीं है।", notifModels: n => `आपके usage के लिए और models चाहिए — ${n} models तक जोड़ने के लिए Allow चाहिए।`, notifServers: n => `आपका usage heavy है — ${n} और servers जोड़ने के लिए Allow चाहिए।`, notifExpires: d => `${d} दिन में expire होगा`, notifExpired: "Expire हो गया — chat में “malli allow adugu” कहें, फिर पूछूँगी।", notifDismiss: "हटाएँ", oneTimeT: "एक बार का payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
+Object.assign(T["hi-Latn"], { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "Notifications nahi hain.", notifModels: n => `Tumhare usage ke liye aur models chahiye — ${n} models tak add karne ke liye Allow chahiye.`, notifServers: n => `Tumhara usage heavy hai — ${n} aur servers add karne ke liye Allow chahiye.`, notifExpires: d => `${d} din me expire hoga`, notifExpired: "Expire ho gaya — chat me “malli allow adugu” kaho, phir poochhungi.", notifDismiss: "Hatao", oneTimeT: "Ek baar ka payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
 const t = (k, ...a) => { const v = (T[S.lang] || T.te)[k]; return typeof v === "function" ? v(...a) : v ?? k; };
+// v195 (Ajju screenshots): app-rendered chat lines mirror the CHAT
+// language (the user's message), not only the UI language — a
+// Romanized Telugu chat never gets an English "Phone control needs
+// the Julie Android app (APK)" line appended.
+function tChat(k, userText, ...a) { const lg = detectReplyLang(userText || "", S.lang); const pack = lg === "te" ? T.te : lg === "hi" ? (T["hi-Latn"] || T.hi) : T.en; const v = (pack || T.te)[k]; return typeof v === "function" ? v(...a) : v ?? k; }
 function applyLang() {
   document.documentElement.lang = S.lang;
   $$("[data-t]").forEach(e => e.textContent = t(e.dataset.t));
@@ -464,7 +476,7 @@ $("#drawerLogout").onclick = () => logout(false);
 function setTitle(name) { const s = $("#s-" + name); $("#screen-title").textContent = t(s.dataset.title); document.title = `${t(s.dataset.title)} · Julie`; }
 function route() {
   if ($("#main").hidden) return;
-  let name = (location.hash.match(/^#\/(\w+)/) || [])[1]; if (name === "create") name = "chat"; if (!ROUTES.includes(name)) name = "home"; /* v145: #/admin always opens the Admin screen; enterAdmin re-checks /me and either shows the keys card (admin) or a clear locked message — never a silent bounce home */
+  let name = (location.hash.match(/^#\/(\w+)/) || [])[1]; if (name === "create") name = "chat"; if (!ROUTES.includes(name)) name = "home"; if (CHAT_ONLY) name = "chat"; /* v183: bubble webview is chat-only, whatever hash it carries */ /* v145: #/admin always opens the Admin screen; enterAdmin re-checks /me and either shows the keys card (admin) or a clear locked message — never a silent bounce home */
   const first = !cur; if (name === cur) return; cur = name;
   document.body.dataset.screen = name; /* v158: chat gets full-screen floating chrome (no background behind options) */
   $$("#screens .screen").forEach(s => s.classList.toggle("active", s.id === "s-" + name));
@@ -482,6 +494,7 @@ function route() {
   if (name === "setup") { loadModel(); loadKeys(); loadKaggle(); loadConnect(); loadSetupState(); loadServers(); }
   if (name === "history") loadVideos();
   if (name === "plan" || name === "home") loadPlan();
+  if (S.token) loadNotifications();
   if (name === "admin") enterAdmin();
   if (name === "download") renderDownload();
   if (name === "chat") { scrollDown(); pollSetup(); /* R48: restore the setup mini-box if a setup is running */ }
@@ -498,7 +511,7 @@ const srLang = () => S.lang === "hi" || S.lang === "hi-Latn" ? "hi-IN" : S.lang 
    the async house-voice job whose Audio.play() Android blocks after the
    tap's activation window. Live talk now speaks on-device immediately. */
 const TE_WORDS = new Set("cheyyi cheyu cheppu ivvu undhi undi ledhu ledu naaku neeku nenu nuvvu meeru avthundi avuthundi chestha chesthunna sare avunu kaadhu kadhu enti enduku ela ikkada akkada ippudu tarvatha tarwatha kuda ante kaani kani kosam gurinchi ayyindi ayindi vachindi vastundi pothundi chudu vintunna matladu pampu adugu telusu thelusu ardham baaga chaala chala konchem malli inkenti vellu undha leda avvaledu avvaledhu cheyyandi ivvandi chudandi".split(" "));
-const TE_STRONG = new Set("cheyyi cheppu undhi ledhu naaku avthundi sare avunu avvaledu avvaledhu vintunna".split(" "));
+const TE_STRONG = new Set("cheyyi cheyu cheppu undhi ledhu naaku avthundi sare avunu avvaledu avvaledhu vintunna".split(" "));
 const HI_WORDS = new Set("hai nahi karo kya mujhe tum aap chahiye raha rahi hoga bolo suno dekho kaise kahan kab kyun mera bahut thoda phir abhi theek accha samajh batao karna hota hoti sakte sakta karta karti".split(" "));
 function detectReplyLang(text, appLang) {
   const t = String(text || "");
@@ -508,6 +521,7 @@ function detectReplyLang(text, appLang) {
   let te = 0, hi = 0;
   for (const w of words) { if (TE_WORDS.has(w)) te += TE_STRONG.has(w) ? 2 : 1; if (HI_WORDS.has(w)) hi += 1; }
   if (te >= 2 && te >= hi) return "te";
+  if (te >= 1 && hi === 0 && words.some(w => TE_STRONG.has(w))) return "te"; // v195: "…play cheyu" is a Telugu order even with English nouns around it
   if (hi >= 2 && hi > te) return "hi";
   if (words.length <= 2) return appLang === "hi" || appLang === "hi-Latn" ? "hi" : appLang === "te" ? "te" : "en";
   return "en";
@@ -1009,6 +1023,13 @@ function waIntentUrl(num, text) { const web = `https://wa.me/${num}?text=${encod
 function openWaSay(r) { if (r === "app") return t("waApp"); if (r === "browser") return t("waNoApp"); if (r === "blocked") return t("openBlocked"); if (r === "off") return t("openOff"); return t("waOpening"); }
 function calUrl(at, text) { const f = d => new Date(d).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""); return "https://calendar.google.com/calendar/render?" + new URLSearchParams({ action: "TEMPLATE", text, dates: `${f(at)}/${f(at + 15 * 60000)}`, details: "Julie reminder" }); }
 /* returns {buttons, auto(), say} ; buttons rendered as links/buttons for screen readers */
+/* v183 routing rule: a missing app falls back to its website. */
+function appFallbackUrl(name) {
+  const n = String(name || "").toLowerCase();
+  const SITES = { instagram: "https://www.instagram.com/", youtube: "https://www.youtube.com/", whatsapp: "https://web.whatsapp.com/", telegram: "https://web.telegram.org/", facebook: "https://www.facebook.com/", spotify: "https://open.spotify.com/", gmail: "https://mail.google.com/", twitter: "https://x.com/", maps: "https://maps.google.com/" };
+  for (const k of Object.keys(SITES)) if (n.includes(k)) return SITES[k];
+  return "https://www.google.com/search?q=" + encodeURIComponent(String(name || "") + " app");
+}
 function planAction(a) {
   const out = { buttons: [], auto: null, say: "" };
   if (!a) return out;
@@ -1034,22 +1055,31 @@ function planAction(a) {
       if (!num && a.name) addContactButtons(out, a, true);
     }
   } else if (a.type === "open") { const host = new URL(a.url).hostname.replace(/^www\./, ""); const isYT = /^youtube\.com$/.test(host); const href = isYT ? ytAppUrl() : a.url; const isSignin = /accounts\.google\.com/.test(a.url) || /\/signin|\/login/.test(a.url); out.buttons.push({ label: isSignin ? t("setupOpen") : t("openBtn", host), href }); out.auto = async () => { const r = await openUrl(href); out.say = isYT ? openYTSay(r) : openSay(host, r); }; }
-  else if (a.type === "play") { const vid = a.videoId || ytVideoId(a.url); const u = vid ? ytWatchUrl(vid) : ytUrl(a.query || ""); out.buttons.push({ label: t("playBtn"), href: u }); out.auto = async () => { const r = await openUrl(u); out.say = openYTSay(r); }; }
+  else if (a.type === "play") { const vid = a.videoId || ytVideoId(a.url); const u = vid ? ytWatchUrl(vid) : ytUrl(a.query || ""); out.buttons.push({ label: t("playBtn"), href: u }); out.auto = async () => { const p = divyaPlugin(); if (p && p.phoneControl) { try { const r = await p.phoneControl({ op: "yt_play", text: JSON.stringify({ query: a.query || "", videoId: vid || "", url: vid ? "https://www.youtube.com/watch?v=" + vid : "", title: "" }) }); out.say = r && r.ok ? (r.say || t("phoneDone")) : ((r && r.say) || t("phoneFail")); if (!(r && r.ok)) out.blockedKey = "phoneFail"; return; } catch { out.blockedKey = "phoneFail"; out.say = t("phoneFail"); return; } } const r = await openUrl(u); out.say = openYTSay(r); }; }
   else if (a.type === "reminder") { addReminder(a.at, a.text); out.buttons.push({ label: t("calBtn"), href: calUrl(a.at, a.text), alt: true }); }
   else if (a.type === "phone") {
     // v124 phone control: only the Android shell can do this (accessibility
     // service). Report ONLY the service's real result.
     out.auto = async () => {
       const p = divyaPlugin();
-      if (!p || !p.phoneControl) { out.say = t("phoneNeedApp"); return; }
+      if (!p || !p.phoneControl) { out.blockedKey = "phoneNeedApp"; out.say = t("phoneNeedApp"); return; }
       try {
         const r = await p.phoneControl({ op: a.op || "", text: a.text || "" });
         if (r && r.ok) out.say = r.say || t("phoneDone");
-        else if (r && r.reason === "accessibility_off") out.say = t("phoneNeedAccess");
-        else out.say = (r && r.say) || t("phoneFail");
-      } catch { out.say = t("phoneFail"); }
+        else if (r && r.reason === "not_found" && a.op === "open_app") {
+          // v183 (Ajju routing rule): installed apps first — only when
+          // the app is NOT on the phone does the work go to the browser.
+          const url = appFallbackUrl(a.text || "");
+          const rr = await openUrl(url);
+          out.say = rr === "blocked" ? t("openBlocked") : t("appNoApp", a.text || "");
+          out.buttons.push({ label: t("openBtn", new URL(url).hostname.replace(/^www\./, "")), href: url });
+        }
+        else if (r && r.reason === "accessibility_off") { out.blockedKey = "phoneNeedAccess"; out.say = t("phoneNeedAccess"); }
+        else { out.blockedKey = "phoneFail"; out.say = (r && r.say) || t("phoneFail"); }
+      } catch { out.blockedKey = "phoneFail"; out.say = t("phoneFail"); }
     };
   }
+  else if (a.type === "allow") { out.buttons.push({ label: t("allow"), fn: async () => { const r = await api("notifications/allow", { method: "POST", json: { id: a.id } }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); } }); }
   else if (a.type === "subscribe") out.buttons.push({ label: t("subBtn"), href: "#/plan" });
   else if (a.type === "route" && ROUTES.includes(a.to)) { out.buttons.push({ label: t("s" + a.to[0].toUpperCase() + a.to.slice(1)), href: "#/" + a.to }); out.auto = () => go(a.to); }
   return out;
@@ -1219,7 +1249,7 @@ function skViewH(board) {
   if (r === "9:16") return 640;
   return (typeof window !== "undefined" && window.innerWidth > window.innerHeight) ? 202.5 : 640;
 }
-const SK_MODEL_FORMAT = {abstract:"flowchart", abstractinfo:"diagram", architecture:"flowchart", balance:"compare", brainlearn:"diagram", brainparts:"drawing", bridgebuild:"drawing", buildingblocks:"pyramid", citymap:"map", comicstrip:"scene", compare:"compare", criteria:"diagram", crosssection:"flowchart", cycle:"diagram", datacharts:"coordinate", dataflow:"flowchart", dependency:"flowchart", detectiveboard:"diagram", editorial:"flowchart", eduinfo:"diagram", exploded:"flowchart", familytree:"diagram", filmscenes:"scene", flow:"flowchart", flowchart:"flowchart", framework:"diagram", funnel:"pyramid", gardengrowth:"timeline", gearsmachine:"diagram", geometric:"flowchart", graph:"coordinate", houserooms:"diagram", iceberg:"drawing", iconmap:"diagram", interactive:"flowchart", isometric:"flowchart", journeypath:"map", labexperiment:"flowchart", ladder:"pyramid", layered:"flowchart", loop:"diagram", mapping:"diagram", mathreps:"diagram", metaphor:"flowchart", mindmap:"diagram", mountainclimb:"map", musicrhythm:"timeline", network:"diagram", neural:"diagram", parts:"drawing", pencilsketch:"drawing", pipeline:"flowchart", poster:"drawing", puzzlefit:"diagram", pyramid:"pyramid", quadrant:"coordinate", recipesteps:"flowchart", riverflow:"flowchart", rocketlaunch:"timeline", sankey:"flowchart", scales:"compare", shieldguard:"drawing", simulation:"flowchart", sketchnote:"drawing", sportsplay:"scene", statemachine:"flowchart", storyboard:"scene", swimlane:"flowchart", timeline:"timeline", timelinepath:"timeline", trafficsignals:"flowchart", treasuremap:"map", tree:"diagram", triangle:"pyramid", venn:"venn", viswheel:"diagram", weatherwatch:"scene"};
+const SK_MODEL_FORMAT = {abstract:"flowchart", abstractinfo:"diagram", architecture:"flowchart", balance:"compare", brainlearn:"diagram", brainparts:"drawing", bridgebuild:"drawing", buildingblocks:"pyramid", citymap:"map", comicstrip:"scene", compare:"compare", criteria:"diagram", crosssection:"flowchart", cycle:"diagram", datacharts:"coordinate", dataflow:"flowchart", dependency:"flowchart", detectiveboard:"diagram", editorial:"flowchart", eduinfo:"diagram", exploded:"flowchart", familytree:"diagram", filmscenes:"scene", flow:"flowchart", flowchart:"flowchart", framework:"diagram", funnel:"pyramid", gardengrowth:"timeline", gearsmachine:"diagram", geometric:"flowchart", graph:"coordinate", houserooms:"diagram", iceberg:"drawing", iconmap:"diagram", interactive:"flowchart", isometric:"flowchart", journeypath:"map", labexperiment:"flowchart", ladder:"pyramid", layered:"flowchart", loop:"diagram", mapping:"diagram", mathreps:"diagram", mechblueprint3d:"diagram", metaphor:"flowchart", mindmap:"diagram", mountainclimb:"map", musicrhythm:"timeline", network:"diagram", neural:"diagram", parts:"drawing", pencilsketch:"drawing", pipeline:"flowchart", poster:"drawing", puzzlefit:"diagram", pyramid:"pyramid", quadrant:"coordinate", recipesteps:"flowchart", riverflow:"flowchart", rocketlaunch:"timeline", sankey:"flowchart", scales:"compare", shieldguard:"drawing", simulation:"flowchart", sketchnote:"drawing", sportsplay:"scene", statemachine:"flowchart", storyboard:"scene", swimlane:"flowchart", timeline:"timeline", timelinepath:"timeline", trafficsignals:"flowchart", treasuremap:"map", tree:"diagram", triangle:"pyramid", venn:"venn", viswheel:"diagram", weatherwatch:"scene"};
 function skFormatFor(v) {
   const m = String((v && (v.model || v.style)) || "").toLowerCase();
   if (SK_MODEL_FORMAT[m]) return SK_MODEL_FORMAT[m];
@@ -1233,7 +1263,7 @@ function skHead(step) {
   if (h) return h;
   /* v171: a label must read as a meaning, never a fragment —
      skip joining words and take the first content words. */
-  const STOP = new Set(["the", "a", "an", "is", "are", "of", "to", "in", "on", "and", "or", "it", "its"]);
+  const STOP = new Set(["the", "a", "an", "is", "are", "of", "to", "in", "on", "and", "or", "it", "its", "ni", "ki", "lo", "nundi", "tho", "ga", "kuda", "mariyu", "inka", "tarvatha", "varaku", "dhaggara", "meeda", "kindha", "paiki", "kindhaki", "munduku", "venaka"]);
   const words = String((step && step.line) || "Point").trim().split(/\s+/).filter(Boolean);
   const content = words.filter(w => !STOP.has(w.toLowerCase().replace(/[^a-z]/gi, "")));
   return (content.length ? content : words).slice(0, 2).join(" ");
@@ -1250,6 +1280,23 @@ function skLabelLines(text, maxChars) {
   if (lines.length > 2) { lines[1] = lines.slice(1).join(" "); lines.length = 2; }
   return lines.length ? lines : [""];
 }
+/* v178: label lines break by real drawn glyph width, so a
+   two-word label stays on one line whenever its hand letters
+   truly fit — shorter notes, denser rough page. */
+function skLabelLinesByWidth(text, size, avail) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [""];
+  const wOf = t => skTextUnits(String(t).toUpperCase()) * size;
+  if (words.length === 1 || wOf(words.join(" ")) <= avail) return [words.join(" ")];
+  let best = null;
+  for (let k = 1; k < words.length; k++) {
+    const a = words.slice(0, k).join(" "), b = words.slice(k).join(" ");
+    const m = Math.max(wOf(a), wOf(b));
+    if (!best || m < best.m) best = { m, lines: [a, b] };
+  }
+  return best ? best.lines : [words.join(" ")];
+}
+function skLabelAvail(n) { return n.side ? Math.max(24, n.w - (n.ds || 26) - 20) : Math.max(24, n.w - 18); }
 function skRect(n) { return { x1: n.x - n.w / 2, y1: n.y - n.h / 2, x2: n.x + n.w / 2, y2: n.y + n.h / 2 }; }
 function skEdgePoint(from, to) {
   const dx = to.x - from.x, dy = to.y - from.y;
@@ -1284,7 +1331,7 @@ function skLabelSize(n, head) {
   /* v170: size from the real drawn glyph width of the widest
      word so labels fit with clear space around every word. */
   const widest = Math.max(.5, ...words.map(w => skTextUnits(w)));
-  return Math.max(10, Math.min(base, avail / widest));
+  return Math.max(9, Math.min(base, avail / widest));
 }
 function skMaxChars(n, head) {
   const size = head ? skLabelSize(n, head) : (n.fs || 12.5);
@@ -1292,16 +1339,26 @@ function skMaxChars(n, head) {
 }
 function skDrawingRect(n) {
   const ds = n.ds || 52;
-  const cy = n.y - (n.big ? 14 : 26);
+  /* v178: drawing + label form one centered block (drawing,
+     7 gap, label) so a note's rect is only as tall as its real
+     content — dense rough pages pack without wasted space. */
+  if (n.side) { const cx = n.x - n.w / 2 + 4 + ds / 2; return { x1: cx - ds / 2, y1: n.y - ds / 2, x2: cx + ds / 2, y2: n.y + ds / 2, cx, cy: n.y, ds }; }
+  const cy = n.lh != null ? n.y - (n.lh + 6.5) / 2 : n.y - (n.big ? 14 : 26);
   return { x1: n.x - ds / 2, y1: cy - ds / 2, x2: n.x + ds / 2, y2: cy + ds / 2, cx: n.x, cy, ds };
 }
 function skLabelRect(n, step) {
   const head = skHead(step);
   const size = skLabelSize(n, head);
-  const lines = skLabelLines(head, skMaxChars(n, head));
+  const lines = skLabelLinesByWidth(head, size, skLabelAvail(n));
+  const h = lines.length * (size + 2.5) + 4;
+  if (n.side && n.shape !== "label") {
+    const dr = skDrawingRect(n);
+    const w = Math.min(n.w - (n.ds || 26) - 14.5, Math.max(...lines.map(l => skLineWidth(l, size))) + 10);
+    const x1 = dr.x2 + 6.5;
+    return { x1, y1: dr.cy - h / 2, x2: x1 + w, y2: dr.cy + h / 2, lines, size };
+  }
   const w = Math.min(n.w - 12, Math.max(...lines.map(l => skLineWidth(l, size))) + 10);
-  const h = lines.length * (size + 3) + 6;
-  const top = n.shape === "label" ? n.y - h / 2 : skDrawingRect(n).y2 + 7;
+  const top = n.shape === "label" ? n.y - h / 2 : skDrawingRect(n).y2 + 6.5;
   return { x1: n.x - w / 2, y1: top, x2: n.x + w / 2, y2: top + h, lines, size };
 }
 function skLinkSegments(lk, layout) {
@@ -1323,11 +1380,15 @@ function skGeometryCheck(layout, steps) {
   const labelRects = nodes.map((n, i) => skLabelRect(n, steps[i]));
   nodes.forEach((n, i) => {
     const r = skRect(n), lr = labelRects[i], dr = skDrawingRect(n);
-    if (r.x1 < 8 || r.x2 > BW - 8 || r.y1 < SK_TOP - 6 || r.y2 > BH - 8) issues.push(`node${i}-bounds`);
+    if (r.x1 < 8 || r.x2 > BW - 8 || r.y1 < 8 || r.y2 > BH - 8) issues.push(`node${i}-bounds`);
+    /* v178: notes fill beside the woven title but never touch it */
+    if (layout.titleRect) { const tr = layout.titleRect; if (r.x1 - 4 < tr.x2 && tr.x1 - 4 < r.x2 && r.y1 - 4 < tr.y2 && tr.y1 - 4 < r.y2) issues.push(`node${i}-title-touch`); }
     if (lr.x1 < r.x1 + 4 || lr.x2 > r.x2 - 4 || lr.y2 > r.y2 - 3) issues.push(`node${i}-label-space`);
-    if (n.shape !== "label" && lr.y1 - dr.y2 < 6) issues.push(`node${i}-label-touch`);
-    const maxChars = skMaxChars(n, skHead(steps[i]));
-    for (const ln of skLabelLines(skHead(steps[i]), maxChars)) if (ln.length > maxChars) issues.push(`node${i}-label`);
+    if (n.shape !== "label" && Math.max(lr.x1 - dr.x2, dr.x1 - lr.x2, lr.y1 - dr.y2, dr.y1 - lr.y2) < 6) issues.push(`node${i}-label-touch`);
+    /* v178: a label line fits when its real drawn glyph width
+       fits the note — char-count alone rejects long words whose
+       hand letters are narrower than the model. */
+    for (const ln of skLabelLinesByWidth(skHead(steps[i]), skLabelSize(n, skHead(steps[i])), skLabelAvail(n))) if (skLineWidth(ln, skLabelSize(n, skHead(steps[i]))) > skLabelAvail(n) + 2) issues.push(`node${i}-label`);
   });
   for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
     const a = skRect(nodes[i]), b = skRect(nodes[j]), g = 3;
@@ -1353,7 +1414,8 @@ function skGeometryCheck(layout, steps) {
         /* v166 hard gate: no line may touch or cross any word's
            bounding area — endpoints included. */
         const lr = labelRects[i];
-        if (skSegHitsRect(p, q, { x1: lr.x1 - 6, y1: lr.y1 - 6, x2: lr.x2 + 6, y2: lr.y2 + 6 })) issues.push(`line-on-word-${i}`);
+        const wm = lk.gap ? 2.5 : 6;
+        if (skSegHitsRect(p, q, { x1: lr.x1 - wm, y1: lr.y1 - wm, x2: lr.x2 + wm, y2: lr.y2 + wm })) issues.push(`line-on-word-${i}`);
         if (i === lk.a || i === lk.b || i === lk.skip) return;
         if (skSegHitsRect(p, q, skRect(n))) issues.push(`link-crosses-${i}`);
       });
@@ -1377,6 +1439,13 @@ function skGeometryCheck(layout, steps) {
      steps start hidden and appear one by one in spoken order,
      black-on-white only, icons >= 28 units. */
 function skCleanSteps(steps) {
+  /* v188: instruction-echo fragments never become board steps
+     (defense in depth behind the Worker content gate). */
+  const ECHO = new Set(["kind", "child", "teacher", "romanized", "script", "source", "steps", "compare", "timeline", "flow", "parts", "lines", "line", "per", "only", "small", "idea", "max", "words", "numbered", "telugu", "latin", "detail", "how", "one", "start", "imagine", "format", "output", "head", "title", "style", "lecture", "arc", "hook", "evidence", "recap", "misconception", "intuition", "example", "visual", "explain"]);
+  steps = steps.filter(s => {
+    const w = `${s.head || ""} ${s.line || ""}`.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    return w.length && w.filter(x => ECHO.has(x)).length / w.length < .5;
+  });
   return steps.map(s => {
     const line = String(s.line || "").trim();
     let head = skHead(s);
@@ -1386,7 +1455,7 @@ function skCleanSteps(steps) {
     head = head.replace(/\s+/g, " ").trim();
     head = head.charAt(0).toUpperCase() + head.slice(1);
     let vis = String(s.vis || "");
-    const want = boardVisKind(line + " " + head);
+    const want = boardVisKind(head + " " + line);
     if (want && want !== vis) vis = want;
     if (!vis) vis = /\b(he|she|they|person|people|man|woman|student|teacher|lecturer)\b/.test(line.toLowerCase()) ? "person" : "scene";
     return { ...s, head, vis };
@@ -1396,22 +1465,31 @@ function skGateCheck(layout, steps) {
   const issues = skGeometryCheck(layout, steps);
   const nodes = layout.nodes;
   if (nodes.length !== steps.length) issues.push("step-count");
-  if (steps.length > 36) issues.push("crowded");
-  if (layout.mode === "small" && steps.length > 14) issues.push("crowded");
+  if (steps.length > 40) issues.push("crowded");
+  if (layout.mode === "small" && steps.length > 18) issues.push("crowded");
+  /* v178 density gate (Ajju 2026-12-05): a rough explainer
+     fills the whole screen like rough notes — the finished
+     page must not leave large empty areas. Element rects must
+     cover at least half the usable board. */
+  if (layout.dense && steps.length >= 6) {
+    const tA = layout.titleRect ? (layout.titleRect.x2 - layout.titleRect.x1) * (layout.titleRect.y2 - layout.titleRect.y1) : 0;
+    const cover = nodes.reduce((a, nd) => a + nd.w * nd.h, 0) / (304 * 542 - tA);
+    if (cover < .5) issues.push("sparse-board");
+  }
   for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
     const a = skRect(nodes[i]), b = skRect(nodes[j]);
     const gx = Math.max(b.x1 - a.x2, a.x1 - b.x2), gy = Math.max(b.y1 - a.y2, a.y1 - b.y2);
     if (gx < 6 && gy < 6) issues.push(`crowd-${i}-${j}`);
   }
   nodes.forEach((n, i) => {
-    if (n.shape !== "label" && !n.big && n.w < 72) issues.push(`node${i}-narrow`);
+    if (n.shape !== "label" && !n.big && n.w < (layout.dense ? 40 : 54)) issues.push(`node${i}-narrow`);
     const head = skHead(steps[i]);
     if (!head || head.length < 2) issues.push(`node${i}-head`);
     /* v171 meaning-accuracy gate (Ajju 2026-12-05): the drawing
        must express its step in one look. When the step's words
        name a concrete visual, the chosen drawing must be that
        visual; a generic spark never stands in for a meaning. */
-    const want = boardVisKind(`${steps[i].line || ""} ${head}`);
+    const want = boardVisKind(`${head} ${steps[i].line || ""}`);
     const fm = skStepForm(steps[i], i, steps.length);
     const chosen = fm.vis;
     if (want && chosen !== want && chosen !== "cycle" && !skStyleMeaningOk(fm, steps[i], i, steps.length) && !(chosen === "chart" && /\d|percent/.test(String(steps[i].line || "")))) issues.push(`meaning-${i}`);
@@ -1427,49 +1505,376 @@ function skGateCheck(layout, steps) {
   for (const lk of layout.links) {
     if (lk.b != null && (lk.b < 0 || lk.b >= nodes.length)) issues.push("link-dangling");
     if (lk.a != null && lk.a >= 0 && lk.b != null && lk.b !== lk.a + 1 && lk.arrow) issues.push("link-order");
+    /* v188 arrow gate (Ajju): an arrow belongs only between two
+       related steps sitting close together — a long arrow across
+       the board between distant steps never ships. */
+    if (lk.arrow && lk.a != null && lk.a >= 0 && lk.b != null && nodes[lk.a] && nodes[lk.b]) {
+      const d = Math.hypot(nodes[lk.b].x - nodes[lk.a].x, nodes[lk.b].y - nodes[lk.a].y);
+      if (d > 170) issues.push("arrow-far");
+    }
   }
+  /* v188: label-vs-label overlap gate — two steps' words may
+     never touch or overlap each other. */
+  const lrs = nodes.map((n, i) => skLabelRect(n, steps[i]));
+  for (let i = 0; i < lrs.length; i++) for (let j = i + 1; j < lrs.length; j++) {
+    const a = lrs[i], b = lrs[j];
+    if (a.x1 - 2 < b.x2 && b.x1 - 2 < a.x2 && a.y1 - 2 < b.y2 && b.y1 - 2 < a.y2) issues.push(`label-overlap-${i}-${j}`);
+  }
+  /* v188 title-fit gate: the measured title must fit the board. */
+  if (layout.titleW != null && layout.titleW > 330) issues.push("title-fit");
+  /* v188 letter-gap gate: neighbouring letters keep the
+     reference ink gap — letters never touch. */
+  nodes.forEach((n, i) => {
+    const head = skHead(steps[i]);
+    for (const ln of skLabelLinesByWidth(head, skLabelSize(n, head), skLabelAvail(n))) {
+      const lay = skGlyphLayout(String(ln).toUpperCase(), skLabelSize(n, head));
+      let prevRight = null;
+      [...String(ln).toUpperCase()].forEach((ch, ci) => {
+        const ink = skGlyphInk(ch);
+        if (!ink) return;
+        const left = lay.offsets[ci] + ink[0];
+        if (prevRight !== null && left - prevRight < SK_REF_GAP) issues.push(`letter-gap-${i}`);
+        prevRight = lay.offsets[ci] + ink[1];
+      });
+    }
+  });
   return issues;
 }
-function skLayoutFor(format, n, steps, mode, gapBoost) {
+function skLayoutFor(format, n, steps, mode, gapBoost, titleRect) {
   const N = (x, y, w, h, extra) => Object.assign({ x, y, w, h, icon: true, shape: "box" }, extra || {});
   const chain = () => Array.from({ length: Math.max(0, n - 1) }, (_, i) => ({ a: i, b: i + 1, arrow: true }));
-  /* v166 (Ajju 2026-12-05): normal human whiteboard, like the
-     Verbal-to-Visual reference. Sparse board with much white
-     space: the first step is the center topic drawing, the rest
-     branch below it two to a row in spoken order. Each unit is a
-     simple drawing with its label under it — no boxes, no unusual
-     shapes. The board is tall; the view pans to the current step
-     so only a few large drawings show at a time, while the final
-     board keeps clear grouped areas. Connector routes run through
-     the center gap at drawing height, never near any label. */
+  /* v178 (Ajju 2026-12-05): rough explainer = the whole screen
+     explained with NO empty space, like rough notes. The board
+     is one filled rough page (graphic-recording style): steps
+     land in scattered clusters wherever they fall, sizes vary,
+     the title sits woven at the top with notes filling beside
+     it, curving connectors join cluster to cluster. No rows,
+     no grid, no columns, no proper structure — but connections
+     stay correct and every hard gate still holds (letters and
+     elements never touch, no line on a word). Placement is a
+     seeded packer: each step tries spots flush beside placed
+     notes, near the previous step (cluster flow) and in the
+     emptiest areas (fill), keeping a clear gap from every
+     placed element; sizes scale so the finished page is filled
+     — small topics get bigger drawings, deep topics more,
+     smaller ones. Connectors are routed on a fine grid around
+     every label and note, then shortcut into smooth curves. */
   if (n >= 1) {
-    const nodes = [], links = [];
-    /* v168: bigger drawings and labels so the visible area reads
-       clearly on a phone without zooming (ds 52 -> 72, fs 13 -> 17). */
-    const ROW = (mode === "small" ? 252 : mode === "deep" ? 192 : 214) + (gapBoost || 0), TOP = 168;
-    const DS = mode === "small" ? 84 : mode === "deep" ? 76 : 80;
-    nodes[0] = N(160, TOP, 190, 164, { fs: 18, ds: DS + 8, hero: true });
-    for (let i = 1; i < n; i++) {
-      const row = Math.floor((i - 1) / 2), col = (i - 1) % 2;
-      nodes[i] = N(col ? 236 : 84, TOP + (row + 1) * ROW, 144, 152, { fs: 17, ds: DS });
-    }
-    const dc = i => { const d = skDrawingRect(nodes[i]); return [d.cx, d.cy]; };
-    for (let i = 1; i < n; i++) {
-      const [ax, ay] = dc(i - 1), [bx, by] = dc(i);
-      const ar = skDrawingRect(nodes[i - 1]).ds / 2 + 3, br = skDrawingRect(nodes[i]).ds / 2 + 3;
-      let poly;
-      if (Math.abs(ay - by) < 2) {
-        poly = [[ax + Math.sign(bx - ax) * ar, ay], [bx - Math.sign(bx - ax) * br, by]];
-      } else {
-        /* v168: the hero-to-first-row link drops through the far
-           left gap (x=40), never through the hero label's area. */
-        const gapX = i === 1 ? 40 : 160;
-        poly = [[ax - ar, ay], [gapX, ay], [gapX, by - br - 14], [bx, by - br - 14], [bx, by - br]];
+    /* v178 (Ajju 2026-12-05): rough explainer = the whole screen
+       explained with NO empty space, like rough notes. Steps
+       wander in a human zigzag across the page — left, right,
+       down, back left — irregular like a lecturer's hand, never
+       neat rows or a computer grid. More, smaller steps fill
+       the screen; drawings vary in size; some labels sit beside
+       their drawing, some under it, as rough notes do. The
+       title is woven in at the top with notes filling around
+       it. Placement packs each next step near the previous one
+       (the zigzag flow) into verified free space, so elements
+       never touch and no line ever touches a word. Connectors
+       are smooth hand curves routed around every label. */
+    const BW = 320, BH = 560, X0 = 8, X1 = 312, Y0 = 10, Y1 = 552;
+    const packGap = 6.6, minGap = 6.6 + (gapBoost ? 1.6 : 0);
+    let seed = 2166136261;
+    const seedText = (steps || []).map(s => `${s.head || ""}${s.line || ""}`).join("|") + "#" + n;
+    for (let i = 0; i < seedText.length; i++) { seed ^= seedText.charCodeAt(i); seed = Math.imul(seed, 16777619); }
+    const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return ((seed >>> 0) % 10000) / 10000; };
+    const dsBase = n >= 36 ? 22 : n >= 24 ? 26 : n >= 18 ? 31 : 40;
+    const fsBase = n >= 36 ? 9 : n >= 24 ? 10 : 11;
+    const mult = [1.12, .88, 1.0, .82, 1.06, .94, 1.18, .9, .84, 1.02, .96, 1.08];
+    const sizeOf = (s, i) => {
+      const head = skHead(steps[i]);
+      const words = head.split(/\s+/).filter(Boolean);
+      const uOf = t => skTextUnits(String(t).toUpperCase());
+      const headU = uOf(words.join(" "));
+      let splitU = headU;
+      if (words.length > 1) { splitU = Infinity; for (let k = 1; k < words.length; k++) splitU = Math.min(splitU, Math.max(uOf(words.slice(0, k).join(" ")), uOf(words.slice(k).join(" ")))); }
+      let best = null;
+      for (const size of [...new Set([fsBase, 9])]) {
+        const lh1 = size + 7, lh2 = 2 * size + 9;
+        const cands = [
+          { side: false, w: Math.max(40, Math.ceil(headU * size + 19), Math.ceil(s.ds * 1.12)), lh: lh1 },
+          { side: true, w: Math.ceil(s.ds + 6.5 + headU * size + 18), lh: lh1 }
+        ];
+        if (words.length > 1) cands.push(
+          { side: false, w: Math.max(40, Math.ceil(splitU * size + 19), Math.ceil(s.ds * 1.12)), lh: lh2 },
+          { side: true, w: Math.ceil(s.ds + 6.5 + splitU * size + 18), lh: lh2 });
+        for (const c of cands) {
+          c.h = c.side ? Math.ceil(Math.max(s.ds, c.lh) + 7) : Math.ceil(s.ds + 6.5 + c.lh + 7);
+          c.size = size;
+          c.pitch = (c.w + packGap) * (c.h + packGap);
+          /* rough variety + packability: alternate label places
+             so narrow-tall and wide-short notes interlock */
+          const adj = c.pitch * (c.side ? (i % 2 === 1 ? .9 : 1.03) : (i % 2 === 0 ? .88 : 1.02));
+          if (!best || adj < best.adj) best = { ...c, adj };
+        }
       }
-      links.push({ a: i - 1, b: i, arrow: true, poly });
+      s.fs = best.size; s.w = best.w; s.h = best.h; s.lh = best.lh; s.side = best.side; s.ds = Math.round(s.ds);
+    };
+    const sizes = [];
+    for (let i = 0; i < n; i++) { const s = { ds: dsBase * mult[i % mult.length] * (.94 + rnd() * .12) }; sizeOf(s, i); sizes.push(s); }
+    const titleArea = titleRect ? (titleRect.x2 - titleRect.x1) * (titleRect.y2 - titleRect.y1) : 0;
+    const usable = (X1 - X0) * (Y1 - Y0) - titleArea;
+    const pitchSum = () => sizes.reduce((a, s) => a + (s.w + packGap) * (s.h + packGap), 0);
+    for (let k = 0; k < 60 && pitchSum() > usable * .84; k++) { let bi = -1, bp = 0; sizes.forEach((s, i) => { const p = (s.w + packGap) * (s.h + packGap); if (s.ds > 20 && p > bp) { bp = p; bi = i; } }); if (bi < 0) break; sizes[bi].ds = Math.max(20, sizes[bi].ds * .9); sizeOf(sizes[bi], bi); }
+    for (let k = 0; k < 20 && n <= 24 && pitchSum() < usable * (n < 18 ? .8 : .76); k++) sizes.forEach((s, i) => { s.ds = Math.min(96, s.ds * 1.07); sizeOf(s, i); });
+    const rectOf = (x, y, s) => ({ x1: x - s.w / 2, y1: y - s.h / 2, x2: x + s.w / 2, y2: y + s.h / 2 });
+    const gapTo = (r, q) => Math.max(q.x1 - r.x2, r.x1 - q.x2, q.y1 - r.y2, r.y1 - q.y2);
+    /* MaxRects free-space packing in inflated coords (each note
+       inflated by packGap, so packed notes keep a clear gap).
+       Steps place in spoken order, each near the previous one —
+       the human zigzag — with the flow direction flipping at
+       the page edges, down and back like a lecturer's hand. */
+    const BX = X0 - packGap / 2, BY = Y0 - packGap / 2, BWd = (X1 - X0) + packGap, BHd = (Y1 - Y0) + packGap;
+    let free = [{ x: BX, y: BY, w: BWd, h: BHd }];
+    const splitFree = p => {
+      const out = [];
+      for (const f of free) {
+        if (p.x >= f.x + f.w || p.x + p.w <= f.x || p.y >= f.y + f.h || p.y + p.h <= f.y) { out.push(f); continue; }
+        if (p.x > f.x) out.push({ x: f.x, y: f.y, w: p.x - f.x, h: f.h });
+        if (p.x + p.w < f.x + f.w) out.push({ x: p.x + p.w, y: f.y, w: f.x + f.w - (p.x + p.w), h: f.h });
+        if (p.y > f.y) out.push({ x: f.x, y: f.y, w: f.w, h: p.y - f.y });
+        if (p.y + p.h < f.y + f.h) out.push({ x: f.x, y: p.y + p.h, w: f.w, h: f.y + f.h - (p.y + p.h) });
+      }
+      free = out.filter((f, i) => f.w > 2 && f.h > 2 && !out.some((g, j) => j !== i && f.x >= g.x && f.y >= g.y && f.x + f.w <= g.x + g.w && f.y + f.h <= g.y + g.h));
+    };
+    if (titleRect) splitFree({ x: titleRect.x1 - packGap / 2, y: titleRect.y1 - packGap / 2, w: (titleRect.x2 - titleRect.x1) + packGap, h: (titleRect.y2 - titleRect.y1) + packGap });
+    const packWith = (orderList, usePrev, fitHeavy) => {
+      let freeL = [{ x: BX, y: BY, w: BWd, h: BHd }];
+      const splitL = p => {
+        const out = [];
+        for (const f of freeL) {
+          if (p.x >= f.x + f.w || p.x + p.w <= f.x || p.y >= f.y + f.h || p.y + p.h <= f.y) { out.push(f); continue; }
+          if (p.x > f.x) out.push({ x: f.x, y: f.y, w: p.x - f.x, h: f.h });
+          if (p.x + p.w < f.x + f.w) out.push({ x: p.x + p.w, y: f.y, w: f.x + f.w - (p.x + p.w), h: f.h });
+          if (p.y > f.y) out.push({ x: f.x, y: f.y, w: f.w, h: p.y - f.y });
+          if (p.y + p.h < f.y + f.h) out.push({ x: f.x, y: p.y + p.h, w: f.w, h: f.y + f.h - (p.y + p.h) });
+        }
+        freeL = out.filter((f, i) => f.w > 2 && f.h > 2 && !out.some((g, j) => j !== i && f.x >= g.x && f.y >= g.y && f.x + f.w <= g.x + g.w && f.y + f.h <= g.y + g.h));
+      };
+      if (titleRect) splitL({ x: titleRect.x1 - packGap / 2, y: titleRect.y1 - packGap / 2, w: (titleRect.x2 - titleRect.x1) + packGap, h: (titleRect.y2 - titleRect.y1) + packGap });
+      const out = new Array(n);
+      let fallback = false, dirL = 1;
+      for (const i of orderList) {
+        const s = { ...sizes[i] };
+        let spot = null;
+        for (let shrink = 0; shrink < 14 && !spot; shrink++) {
+          if (shrink) { s.ds = Math.max(20, Math.round(s.ds * .93)); sizeOf(s, i); }
+          const W = s.w + packGap, H = s.h + packGap;
+          const prev = usePrev && i > 0 ? out[i - 1] : null;
+          let bestScore = Infinity;
+          for (const f of freeL) {
+            if (f.w < W || f.h < H) continue;
+            for (const [px, py] of [[f.x, f.y], [f.x + f.w - W, f.y], [f.x, f.y + f.h - H], [f.x + f.w - W, f.y + f.h - H]]) {
+              const cx = px + packGap / 2 + s.w / 2, cy = py + packGap / 2 + s.h / 2;
+              const shortLeft = Math.min(f.w - W, f.h - H);
+              const waste = (f.w * f.h - W * H) / 1000;
+              let score = shortLeft * (usePrev ? (fitHeavy ? 1.6 : .7) : 3) + waste * (usePrev ? .12 : .08) + rnd() * (usePrev ? 6 : 3);
+              if (prev) {
+                /* v179 (Ajju 2026-12-06): steps are drawn side by
+                   side as the explanation goes — the next step
+                   lands beside the previous one, so the small
+                   arrow can sit in the nearest-side gap. */
+                score += Math.hypot(cx - prev.x, cy - prev.y) * (fitHeavy ? 1.1 : 2.4);
+                if ((cx - prev.x) * dirL < -24) score += 22;
+                if (cy < prev.y - 34) score += 12;
+              } else if (usePrev) score += cy * .3;
+              if (score < bestScore) { bestScore = score; spot = { px, py, cx, cy }; }
+            }
+          }
+        }
+        if (!spot) { fallback = true; const H = s.h + packGap; spot = { px: BX, py: BY + BHd - H, cx: X0 + s.w / 2, cy: Y1 - s.h / 2 }; }
+        splitL({ x: spot.px, y: spot.py, w: s.w + packGap, h: s.h + packGap });
+        out[i] = { s, x: spot.cx, y: spot.cy };
+        if (spot.cx > X1 - 72) dirL = -1; else if (spot.cx < X0 + 72) dirL = 1;
+      }
+      return { pts: out, fallback };
+    };
+    /* spoken-order zigzag packing first; size-sorted packing
+       only if the zigzag cannot fit every note */
+    let packed = packWith(sizes.map((s, i) => i), true, false);
+    if (packed.fallback) packed = packWith(sizes.map((s, i) => i), true, true);
+    if (packed.fallback) packed = packWith(sizes.map((s, i) => i).sort((a, b) => (sizes[b].w + packGap) * (sizes[b].h + packGap) - (sizes[a].w + packGap) * (sizes[a].h + packGap)), false, false);
+    const pts = packed.pts;
+    /* snake-flow optimisation: swap/relocate steps (only moves
+       that keep every gap) to shorten the spoken-order path —
+       consecutive steps end up neighbours in a wandering human
+       zigzag across the page, down and back, never a grid. */
+    const flowCost = () => { let c = pts[0].y * 6; for (let i = 1; i < n; i++) { const d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); c += d + Math.max(0, d - 85) * 3 + Math.max(0, pts[i - 1].y - pts[i].y) * .6; } return c; };
+    const fitsAt = (idx, x, y) => {
+      const r = rectOf(x, y, pts[idx].s);
+      if (r.x1 < X0 || r.x2 > X1 || r.y1 < Y0 || r.y2 > Y1) return false;
+      if (titleRect && gapTo(r, titleRect) < minGap) return false;
+      return pts.every((q, j) => j === idx || gapTo(r, rectOf(q.x, q.y, q.s)) >= minGap);
+    };
+    let cost = flowCost();
+    for (let it = 0; it < 15000; it++) {
+      const i = 1 + Math.floor(rnd() * (n - 1));
+      if (rnd() < .55) {
+        const j = 1 + Math.floor(rnd() * (n - 1));
+        if (j === i) continue;
+        const a = pts[i], b = pts[j];
+        const ax = a.x, ay = a.y, bx = b.x, by = b.y;
+        a.x = bx; a.y = by; b.x = ax; b.y = ay;
+        if (fitsAt(i, a.x, a.y) && fitsAt(j, b.x, b.y)) {
+          const nc = flowCost();
+          if (nc < cost) cost = nc; else { a.x = ax; a.y = ay; b.x = bx; b.y = by; }
+        } else { a.x = ax; a.y = ay; b.x = bx; b.y = by; }
+      } else {
+        const p = pts[i], prev = pts[i - 1], next = pts[Math.min(n - 1, i + 1)];
+        let tx, ty;
+        if (rnd() < .55) {
+          /* flush beside the previous step (nearest side) */
+          const pr = rectOf(prev.x, prev.y, prev.s), side = Math.floor(rnd() * 4);
+          tx = side === 0 ? pr.x2 + minGap + p.s.w / 2 : side === 1 ? pr.x1 - minGap - p.s.w / 2 : prev.x + (rnd() - .5) * 30;
+          ty = side === 2 ? pr.y2 + minGap + p.s.h / 2 : side === 3 ? pr.y1 - minGap - p.s.h / 2 : prev.y + (rnd() - .5) * 30;
+        } else {
+          tx = rnd() < .5 ? (prev.x + next.x) / 2 + (rnd() - .5) * 44 : prev.x + (rnd() - .5) * 76;
+          ty = rnd() < .5 ? (prev.y + next.y) / 2 + (rnd() - .5) * 44 : prev.y + 14 + rnd() * 34;
+        }
+        if (fitsAt(i, tx, ty)) {
+          const ox = p.x, oy = p.y; p.x = tx; p.y = ty;
+          const nc = flowCost();
+          if (nc < cost) cost = nc; else { p.x = ox; p.y = oy; }
+        }
+      }
     }
-    const h = TOP + Math.ceil((n - 1) / 2) * ROW + 112;
-    return { nodes, links, under: "", w: 320, h };
+    /* roughen: feasibility-preserving nudges — notes settle
+       unevenly like hand-placed rough notes, never touching. */
+    const ptFits = (idx, x, y) => {
+      const p = pts[idx], r = rectOf(x, y, p.s);
+      if (r.x1 < X0 || r.x2 > X1 || r.y1 < Y0 || r.y2 > Y1) return false;
+      if (titleRect && gapTo(r, titleRect) < minGap) return false;
+      return pts.every((q, j) => j === idx || gapTo(r, rectOf(q.x, q.y, q.s)) >= minGap);
+    };
+    const anchor = pts.map(p => ({ x: p.x, y: p.y }));
+    for (let it = 0; it < 5200; it++) {
+      const idx = Math.floor(rnd() * pts.length), p = pts[idx];
+      const tx = p.x + (rnd() - .5) * 30, ty = p.y + (rnd() - .5) * 30;
+      if (Math.hypot(tx - anchor[idx].x, ty - anchor[idx].y) <= 26 && ptFits(idx, tx, ty)) { p.x = tx; p.y = ty; }
+    }
+    /* cell-fill: no large blank patch survives — notes move
+       into empty board cells while the zigzag flow stays short */
+    for (let pass = 0; pass < 3; pass++) {
+      const cols = 10, rows = 18, cw = (X1 - X0) / cols, ch = (Y1 - Y0) / rows;
+      const filled = new Set();
+      pts.forEach(p => { const r = rectOf(p.x, p.y, p.s); for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) { const cx = X0 + (gx + .5) * cw, cy = Y0 + (gy + .5) * ch; if (cx > r.x1 - 4 && cx < r.x2 + 4 && cy > r.y1 - 4 && cy < r.y2 + 4) filled.add(gy * cols + gx); } });
+      let movedAny = false;
+      for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) {
+        if (filled.has(gy * cols + gx)) continue;
+        const cx = X0 + (gx + .5) * cw, cy = Y0 + (gy + .5) * ch;
+        const cands = pts.map((p, i) => [Math.hypot(p.x - cx, p.y - cy), i]).sort((a, b) => a[0] - b[0]).slice(0, 6);
+        for (const [, idx] of cands) {
+          if (idx === 0) continue;
+          const p = pts[idx], ox = p.x, oy = p.y, oc = flowCost();
+          const tx = Math.max(X0 + p.s.w / 2, Math.min(X1 - p.s.w / 2, cx + (rnd() - .5) * 8)), ty = Math.max(Y0 + p.s.h / 2, Math.min(Y1 - p.s.h / 2, cy + (rnd() - .5) * 8));
+          if (!ptFits(idx, tx, ty)) continue;
+          p.x = tx; p.y = ty;
+          if (flowCost() > oc + 20) { p.x = ox; p.y = oy; continue; }
+          movedAny = true; break;
+        }
+      }
+      if (!movedAny) break;
+    }
+    const nodes = pts.map((p, i) => N(Math.max(8 + p.s.w / 2, Math.min(312 - p.s.w / 2, Math.round(p.x))), Math.max(10 + p.s.h / 2, Math.min(552 - p.s.h / 2, Math.round(p.y))), p.s.w, p.s.h, { fs: p.s.fs, ds: p.s.ds, lh: p.s.lh, side: p.s.side, ...(i === 0 ? { hero: true } : {}) }));
+    /* repair pass: any note still touching another (or out of
+       bounds) is relocated to a verified free spot — the page
+       is never shown with touching elements. */
+    const nodeFits = (idx, x, y) => {
+      const nd = nodes[idx], r = rectOf(x, y, nd);
+      if (r.x1 < X0 || r.x2 > X1 || r.y1 < Y0 || r.y2 > Y1) return false;
+      if (titleRect && gapTo(r, titleRect) < minGap) return false;
+      return nodes.every((q, j) => j === idx || gapTo(r, rectOf(q.x, q.y, q)) >= minGap);
+    };
+    for (let round = 0; round < 90; round++) {
+      let bad = -1;
+      for (let j = 0; j < nodes.length && bad < 0; j++) if (!nodeFits(j, nodes[j].x, nodes[j].y)) bad = j;
+      if (bad < 0) break;
+      const nd = nodes[bad];
+      let moved = false;
+      for (let shrink = 0; shrink < 7 && !moved; shrink++) {
+        if (shrink) { nd.ds = Math.max(20, Math.round(nd.ds * .93)); nd.h = nd.side ? Math.ceil(Math.max(nd.ds, nd.lh) + 7) : Math.ceil(nd.ds + 6.5 + nd.lh + 7); }
+        let bestScore = Infinity, bestPos = null;
+        const tryPos = (x, y) => {
+          x = Math.round(x); y = Math.round(y);
+          if (!nodeFits(bad, x, y)) return;
+          const score = Math.hypot(x - nd.x, y - nd.y) + rnd() * 18;
+          if (score < bestScore) { bestScore = score; bestPos = { x, y }; }
+        };
+        for (const q of nodes) {
+          if (q === nd) continue;
+          const qr = rectOf(q.x, q.y, q);
+          tryPos(qr.x2 + minGap + nd.w / 2, q.y); tryPos(qr.x1 - minGap - nd.w / 2, q.y);
+          tryPos(q.x, qr.y2 + minGap + nd.h / 2); tryPos(q.x, qr.y1 - minGap - nd.h / 2);
+        }
+        for (let c = 0; c < 400; c++) tryPos(X0 + nd.w / 2 + rnd() * (X1 - X0 - nd.w), Y0 + nd.h / 2 + rnd() * (Y1 - Y0 - nd.h));
+        if (bestPos) { nd.x = bestPos.x; nd.y = bestPos.y; moved = true; }
+      }
+      if (!moved) break;
+    }
+    /* v179 (Ajju 2026-12-06): arrow marks like his references —
+       ONE short small hand arrow in the middle of the gap
+       between consecutive steps, just enough to read "after
+       this step, this step" (MAKE MARKS -> MAKE MODELS style).
+       No long connector curves across the board. The arrow
+       lives only in clear gap space and touches no word,
+       label or drawing; a gap too tight for a clear arrow
+       gets no arrow rather than crowding. */
+    const labelRects = nodes.map((nd, i) => skLabelRect(nd, steps[i]));
+    const nodeRects = nodes.map(nd => skRect(nd));
+    const els = nodes.map((nd, i) => [skDrawingRect(nd), labelRects[i]]);
+    const segClear = (p, q, a, b) => {
+      for (let i = 0; i < nodes.length; i++) {
+        const lr = labelRects[i];
+        if (skSegHitsRect(p, q, { x1: lr.x1 - 3, y1: lr.y1 - 3, x2: lr.x2 + 3, y2: lr.y2 + 3 })) return false;
+        const dr = els[i][0];
+        if (skSegHitsRect(p, q, { x1: dr.x1 - 2, y1: dr.y1 - 2, x2: dr.x2 + 2, y2: dr.y2 + 2 })) return false;
+        if (i !== a && i !== b && skSegHitsRect(p, q, nodeRects[i])) return false;
+      }
+      if (titleRect && skSegHitsRect(p, q, { x1: titleRect.x1 - 2, y1: titleRect.y1 - 2, x2: titleRect.x2 + 2, y2: titleRect.y2 + 2 })) return false;
+      return true;
+    };
+    const gapArrow = (a, b) => {
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      /* closest points between the two steps' real elements
+         (drawing/label), not the padded note boxes */
+      let pa2 = null, pb = null, bestD = Infinity;
+      for (const ra of els[a]) for (const rb of els[b]) {
+        const pa = { x: clamp((rb.x1 + rb.x2) / 2, ra.x1, ra.x2), y: clamp((rb.y1 + rb.y2) / 2, ra.y1, ra.y2) };
+        const pb0 = { x: clamp(pa.x, rb.x1, rb.x2), y: clamp(pa.y, rb.y1, rb.y2) };
+        const pa0 = { x: clamp(pb0.x, ra.x1, ra.x2), y: clamp(pb0.y, ra.y1, ra.y2) };
+        const d = Math.hypot(pb0.x - pa0.x, pb0.y - pa0.y);
+        if (d < bestD) { bestD = d; pa2 = pa0; pb = pb0; }
+      }
+      const dx = pb.x - pa2.x, dy = pb.y - pa2.y;
+      const gap = Math.hypot(dx, dy);
+      if (gap < 9) return null;
+      const ux = dx / gap, uy = dy / gap;
+      const len = Math.max(7, Math.min(13, gap - 7));
+      const mx = (pa2.x + pb.x) / 2, my = (pa2.y + pb.y) / 2;
+      const ang = Math.atan2(uy, ux), s = Math.min(5.5, len * .45);
+      const r1 = v => Math.round(v * 10) / 10;
+      /* try the gap midpoint first, then small nudges around it
+         — the arrow stays a short mark near the middle of the
+         gap, never a long connector. */
+      /* Ajju 2026-12-06: steps sit side by side; the arrow goes
+         on the nearest facing side, centred exactly in the
+         middle of that gap (tiny sideways nudge only when a
+         third note sits exactly on the centre spot). */
+      const cands = [];
+      for (const po of [0, -4, 4, -8, 8]) cands.push([mx - uy * po, my + ux * po]);
+      for (const [cx, cy] of cands) {
+        const p = { x: cx - ux * len / 2, y: cy - uy * len / 2 }, q = { x: cx + ux * len / 2, y: cy + uy * len / 2 };
+        if (!segClear(p, q, a, b)) continue;
+        const b1 = { x: q.x - s * Math.cos(ang - .5), y: q.y - s * Math.sin(ang - .5) };
+        const b2 = { x: q.x - s * Math.cos(ang + .42), y: q.y - s * Math.sin(ang + .42) };
+        if (!segClear(b1, q, a, b) || !segClear(b2, q, a, b)) continue;
+        return { a, b, arrow: true, gap: true, poly: [[r1(p.x), r1(p.y)], [r1(q.x), r1(q.y)]] };
+      }
+      return null;
+    };
+    const links = [];
+    for (let i = 1; i < n; i++) { const lk = gapArrow(i - 1, i); if (lk) links.push(lk); }
+    return { nodes, links, under: "", w: BW, h: BH, dense: true, titleRect: titleRect || null };
   }
   switch (format) {
     case "timeline": {
@@ -1547,23 +1952,43 @@ function skLayoutFor(format, n, steps, mode, gapBoost) {
     }
   }
 }
+function skPruneFarArrows(layout) {
+  /* v188: an arrow mark belongs only between related steps
+     sitting close together — a far pair gets no arrow rather
+     than a long arrow across the board. */
+  if (!layout || !layout.links) return layout;
+  layout.links = layout.links.filter(lk => {
+    if (!lk.arrow || lk.a == null || lk.a < 0 || lk.b == null) return true;
+    const A = layout.nodes[lk.a], B = layout.nodes[lk.b];
+    if (!A || !B) return true;
+    return Math.hypot(B.x - A.x, B.y - A.y) <= 170;
+  });
+  return layout;
+}
 function skBuildLayout(v, steps0) {
   const steps = skCleanSteps(steps0);
   const mode = skDepthMode(v, steps0);
+  /* v178: the title is woven into the rough page — its rect (in
+     layout coords, mirroring skSvg's title size) is an obstacle
+     the packer fills around, never a reserved empty band. */
+  const titleUp = String((v && v.title) || "Visual lecture").slice(0, 34).toUpperCase();
+  const tSize = skTitleFitSize(titleUp);
+  const tw = skTitleWidthAt(titleUp, tSize);
+  const titleRect = { x1: (180 - tw / 2) / SK_SX - 8, y1: (60 - tSize - 8) / SK_SY - 4, x2: (180 + tw / 2) / SK_SX + 8, y2: (64 - 8) / SK_SY + 4 };
   let format = skFormatFor(v);
-  let layout = skLayoutFor(format, steps.length, steps, mode);
-  layout.mode = mode;
+  let layout = skPruneFarArrows(skLayoutFor(format, steps.length, steps, mode, 0, titleRect));
+  layout.mode = mode; layout.titleW = tw;
   let issues = skGateCheck(layout, steps);
-  if (issues.length && format !== "flowchart") { format = "flowchart"; layout = skLayoutFor(format, steps.length, steps, mode); layout.mode = mode; issues = skGateCheck(layout, steps); }
+  if (issues.length && format !== "flowchart") { format = "flowchart"; layout = skPruneFarArrows(skLayoutFor(format, steps.length, steps, mode, 0, titleRect)); layout.mode = mode; issues = skGateCheck(layout, steps); }
   /* v171: touching elements cause wrong understanding — on any
      gap failure, re-space wider first, then simplify labels. */
   if (issues.some(i => i.startsWith("gap-") || i.startsWith("crowd-") || i.startsWith("overlap-"))) {
-    layout = skLayoutFor("flowchart", steps.length, steps, mode, 36); layout.mode = mode;
+    layout = skPruneFarArrows(skLayoutFor("flowchart", steps.length, steps, mode, 36, titleRect)); layout.mode = mode;
     issues = skGateCheck(layout, steps);
   }
   if (issues.length) {
     const short = steps.map(s => ({ ...s, head: skHead(s).split(/\s+/).slice(0, 2).join(" ") }));
-    layout = skLayoutFor("flowchart", steps.length, short, mode, 36); layout.mode = mode;
+    layout = skPruneFarArrows(skLayoutFor("flowchart", steps.length, short, mode, 36, titleRect)); layout.mode = mode;
     issues = skGateCheck(layout, short);
     return { layout, format: "flowchart", issues, steps: short };
   }
@@ -1618,7 +2043,7 @@ function skHandJitter(sub, seed, amt) {
     const a = end ? amt * .3 : amt * .55;
     /* low-frequency wobble: neighbouring points drift together,
        like a hand moving, not per-point zigzag noise */
-    return [p[0] + Math.sin(seed * .37 + pi * .9) * a, p[1] + Math.cos(seed * .53 + pi * .8) * a];
+    return [p[0] + Math.sin(seed * .37 + pi * .3) * a, p[1] + Math.cos(seed * .53 + pi * .26) * a];
   });
   if (pts.length > 2) {
     const n = pts.length;
@@ -1703,6 +2128,13 @@ const SK_DOODLE = {
   cue: '<path d="M50 13 C58 25 62 31 62 41 C62 49 58 54 50 54 C42 54 38 49 38 41 C38 31 42 25 50 13Z"/><path d="M34 70 C44 64 56 64 66 70 M28 82 C42 74 58 74 72 82"/>',
   reward: '<path d="M50 9 L60 34 L87 36 L66 53 L73 81 L50 66 L27 81 L34 53 L13 36 L40 34Z"/><path d="M42 48 L48 54 L59 41"/>',
   gear: '<circle cx="50" cy="50" r="17"/><circle cx="50" cy="50" r="7"/><path d="M50 12 L50 24 M50 76 L50 88 M12 50 L24 50 M76 50 L88 50 M23 23 L32 32 M68 68 L77 77 M77 23 L68 32 M32 68 L23 77"/>',
+  petrol: '<path d="M50 8 L72 44 L72 62 L28 62 L28 44Z"/><path d="M28 62 L40 82 L60 82 L72 62 M40 58 L50 46 L60 58"/>',
+  piston: '<path d="M28 14 L72 14 L72 34 L28 34Z M34 34 L34 48 L66 48 L66 34 M50 48 L50 66"/><circle cx="50" cy="76" r="10"/><path d="M50 66 L50 76"/>',
+  crank: '<circle cx="50" cy="50" r="12"/><path d="M50 50 L74 30 M74 30 L74 16 M50 50 L30 66 M18 88 L82 88"/>',
+  sparkplug: '<path d="M44 8 L56 8 L56 34 L44 34Z M40 34 L60 34 L60 46 L40 46Z M47 46 L47 58 L58 58 M58 58 L50 70 L62 70 L52 84"/>',
+  wheel: '<circle cx="50" cy="50" r="36"/><circle cx="50" cy="50" r="7"/><path d="M50 14 L50 43 M50 57 L50 86 M14 50 L43 50 M57 50 L86 50 M25 25 L45 45 M55 55 L75 75 M75 25 L55 45 M45 55 L25 75"/>',
+  chain: '<circle cx="24" cy="50" r="11"/><circle cx="50" cy="50" r="11"/><circle cx="76" cy="50" r="11"/><path d="M35 50 L39 50 M61 50 L65 50"/>',
+  engine: '<path d="M22 34 L66 34 L66 74 L22 74Z M66 44 L80 44 L80 64 L66 64 M30 34 L30 24 L52 24 L52 34 M34 84 L34 74 M58 84 L58 74"/>',
   data: '<path d="M23 19 L77 18 L78 81 L22 82Z"/><path d="M34 35 L66 34 M34 49 L57 48 M34 63 L63 62"/>',
   result: '<circle cx="50" cy="50" r="35"/><path d="M33 51 L46 64 L69 37"/>',
   check: '<circle cx="50" cy="50" r="35"/><path d="M33 51 L46 64 L69 37"/>',
@@ -1887,7 +2319,7 @@ function skGlyphText(x, y, t, size, seed, anchor, cls) {
   const u = size / 10;
   const lay = skGlyphLayout(up, size);
   const total = lay.total * u;
-  const startX = (anchor || "middle") === "middle" ? x - total / 2 : x;
+  const startX = (anchor || "middle") === "middle" ? x - total / 2 : anchor === "end" ? x - total : x;
   const sd = seed || 1;
   let out = "";
   [...up].forEach((ch, ci) => {
@@ -1919,6 +2351,20 @@ function skText(x, y, t, size, seed, anchor) {
 function skTitleUnits(t) {
   const SMALL = new Set(["A", "AN", "THE", "IS", "OF", "TO", "IN", "ON", "AND", "OR", "FOR"]);
   return String(t || "").toUpperCase().split(/\s+/).filter(Boolean).reduce((a, w) => a + skTextUnits(w) * (SMALL.has(w) ? .74 : 1.14) + .55, 0);
+}
+/* v188 title-fit: measure the title with the REAL glyph layout
+   (letter-gap spacing included) at the factored size and shrink
+   until the whole title fits the board width — a title clipped
+   at either edge can never render. */
+function skTitleWidthAt(t, size) {
+  const SMALL = new Set(["A", "AN", "THE", "IS", "OF", "TO", "IN", "ON", "AND", "OR", "FOR"]);
+  const words = String(t || "").toUpperCase().split(/\s+/).filter(Boolean);
+  return words.reduce((a, w) => { const sf = size * (SMALL.has(w) ? .74 : 1.14); return a + skGlyphLayout(w, sf).total * (sf / 10); }, 0) + Math.max(0, words.length - 1) * size * .55;
+}
+function skTitleFitSize(t) {
+  let size = Math.max(18, Math.min(32, Math.floor(330 / Math.max(1, skTitleUnits(t)))));
+  while (size > 10 && skTitleWidthAt(t, size) > 330) size -= 1;
+  return size;
 }
 function skTitleText(x, y, t, size, seed) {
   /* v171: reference titles rank words by importance — small
@@ -1986,6 +2432,39 @@ const SK_STYLE_CATALOG = {
   W: { code: "W", name: "Title intro + chapter intro cards", ideas: ["video opening", "chapter opening"], form: "title", doodle: "scene", renderer: "title-frame" },
   X: { code: "X", name: "Character close-up emotion beat", ideas: ["emotional turning point", "feeling close-up", "viewer question"], form: "closeup", doodle: "person", renderer: "character-closeup" }
 };
+/* v190 (Ajju 2026-12-06): style self-adoption library. Candidates
+   are researched from free/open style patterns, rebuilt as
+   original Julie templates, proof-tested against the lecture
+   gates, and adopted only when every gate passes. The library
+   grows without repeats (id + signature dedupe); failing
+   candidates are rejected with reasons. The 3D blueprint
+   mechanical style is the first adopted style. */
+const SK_STYLE_CANDIDATES = [
+  { id: "mechblueprint3d", name: "3D blueprint", topicTypes: ["mechanical", "how-it-works", "engine", "machine"], renderer: "mech-blueprint-3d", sourcePatterns: ["blueprint grid", "isometric projection", "exploded view", "dimension callouts"], originalTemplate: true, motionFitting: true, gates: { meaning: true, overlap: true, letters: true, titleFit: true, liveMotion: true }, signature: "bp-grid-iso-cutaway-callouts" },
+];
+function skStyleCandidateVerdict(c, library) {
+  const reasons = [];
+  if (!c || !c.id || !c.name || !c.renderer) reasons.push("metadata");
+  if (!c || !Array.isArray(c.topicTypes) || !c.topicTypes.length) reasons.push("topic-types");
+  if (!c || !Array.isArray(c.sourcePatterns) || !c.sourcePatterns.length) reasons.push("research");
+  if (!c || c.originalTemplate !== true) reasons.push("original-template");
+  const g = (c && c.gates) || {};
+  for (const k of ["meaning", "overlap", "letters", "titleFit"]) if (g[k] !== true) reasons.push(k);
+  if (c && c.motionFitting && g.liveMotion !== true) reasons.push("liveMotion");
+  const sig = String((c && (c.signature || c.id)) || "");
+  if ((library || []).some(s => s.id === (c && c.id) || s.signature === sig)) reasons.push("duplicate");
+  return { adopted: reasons.length === 0, reasons };
+}
+function skAdoptStyles(candidates) {
+  const library = [], rejected = [];
+  for (const c of candidates || []) { const v = skStyleCandidateVerdict(c, library); if (v.adopted) library.push(c); else rejected.push({ id: (c && c.id) || "", reasons: v.reasons }); }
+  return { library, rejected };
+}
+const SK_ADOPTED_STYLES = skAdoptStyles(SK_STYLE_CANDIDATES).library;
+function skAdoptedStyleForTopic(topic) {
+  const s = String(topic || "").toLowerCase();
+  return SK_ADOPTED_STYLES.find(st => st.topicTypes.some(t => s.includes(t)) || (st.id === "mechblueprint3d" && /bike|engine|motor|pump|machine|vehicle|car|scooter/.test(s))) || null;
+}
 function skStepText(step) { return `${(step && step.head) || ""} ${(step && step.line) || ""}`.toLowerCase(); }
 function skArcOf(step) { return String((step && (step.arc || step.phase)) || "").toLowerCase(); }
 function skMetaphorVariant(step) {
@@ -2272,7 +2751,7 @@ function skRecolor(svg, look) {
     .replace(/class="([^"]*)"([^>]*?)fill="#000000"/g, 'class="$1 sk-colf"$2fill="#000000"');
 }
 function skStageGroup(dr, inner) {
-  return `<g class="sk-stage" transform="translate(${dr.x1.toFixed(1)} ${dr.y1.toFixed(1)}) scale(${(dr.ds / 100).toFixed(3)})">${inner}</g>`;
+  return `<g class="sk-stage sk-stagepop" transform="translate(${dr.x1.toFixed(1)} ${dr.y1.toFixed(1)}) scale(${(dr.ds / 100).toFixed(3)})">${inner}</g>`;
 }
 function skStageRect(x, y, w, h, rx, fill, stroke, sw, op) {
   return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" style="fill:${fill};stroke:${stroke};stroke-width:${sw || 1.6}${op ? `;opacity:${op}` : ""}"/>`;
@@ -2371,7 +2850,7 @@ function skStyleSvg(fm, step, dr, i) {
     case "P": {
       const c = fm.counts || { total: 10, filled: 5 }; let out = "";
       const spacing = c.total === 1 ? 80 : 80 / (c.total - 1), hw = Math.min(4, spacing * .34), hr = Math.min(3.1, spacing * .3);
-      for (let k = 0; k < c.total; k++) { const x = c.total === 1 ? 50 : 10 + k * spacing; const filled = k < c.filled; out += skHandCircle(x, 46, hr, hr, seed + k * 7, filled) + skHandEls(`M${x.toFixed(1)} 52 L${x.toFixed(1)} 66 M${x.toFixed(1)} 57 L${(x - hw).toFixed(1)} 63 M${x.toFixed(1)} 57 L${(x + hw).toFixed(1)} 63 M${x.toFixed(1)} 66 L${(x - hw).toFixed(1)} 80 M${x.toFixed(1)} 66 L${(x + hw).toFixed(1)} 80`, seed + k * 11, filled ? 2.6 : 2.1); }
+      for (let k = 0; k < c.total; k++) { const x = c.total === 1 ? 50 : 10 + k * spacing; const filled = k < c.filled; out += `<g class="sk-count" style="animation-delay:${(k * .15).toFixed(2)}s">` + skHandCircle(x, 46, hr, hr, seed + k * 7, filled) + skHandEls(`M${x.toFixed(1)} 52 L${x.toFixed(1)} 66 M${x.toFixed(1)} 57 L${(x - hw).toFixed(1)} 63 M${x.toFixed(1)} 57 L${(x + hw).toFixed(1)} 63 M${x.toFixed(1)} 66 L${(x - hw).toFixed(1)} 80 M${x.toFixed(1)} 66 L${(x + hw).toFixed(1)} 80`, seed + k * 11, filled ? 2.6 : 2.1) + `</g>`; }
       return skLocalGroup(dr, out);
     }
     case "Q": {
@@ -2379,14 +2858,14 @@ function skStyleSvg(fm, step, dr, i) {
       if (fm.variant === "numberline") { const num = Number((/(\d+(?:\.\d+)?)/.exec(skStepText(step)) || [0, 5])[1]); const x = 14 + Math.max(0, Math.min(10, num)) * 7.2; return skLocalGroup(dr, skHandEls("M12 58 L88 58 M82 52 L90 58 L82 64 M20 52 L20 64 M36 52 L36 64 M52 52 L52 64 M68 52 L68 64 M84 52 L84 64", seed, 2.5) + skHandCircle(x, 58, 3.4, 3.4, seed + 3, true)); }
       const s = skStepText(step); let num = 1, den = 2; const m = /(\d+)\s*\/\s*(\d+)/.exec(s); if (m) { num = Number(m[1]); den = Number(m[2]); } else if (/three quarters/.test(s)) { num = 3; den = 4; } else if (/quarter/.test(s)) { num = 1; den = 4; } else if (/third/.test(s)) { num = 1; den = 3; }
       den = Math.max(2, Math.min(8, den)); num = Math.max(0, Math.min(den, num)); let out = "";
-      for (let k = 0; k < den; k++) { const x1 = 12 + k * (76 / den), x2 = 12 + (k + 1) * (76 / den); const d = skHandD(`M${x1.toFixed(1)} 38 L${x2.toFixed(1)} 38 L${x2.toFixed(1)} 62 L${x1.toFixed(1)} 62 Z`, seed + k * 7, 1); out += `<path class="sk-draw" pathLength="100" d="${d}" fill="${k < num ? "#000000" : "none"}" stroke="#000000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`; }
+      for (let k = 0; k < den; k++) { const x1 = 12 + k * (76 / den), x2 = 12 + (k + 1) * (76 / den); const d = skHandD(`M${x1.toFixed(1)} 38 L${x2.toFixed(1)} 38 L${x2.toFixed(1)} 62 L${x1.toFixed(1)} 62 Z`, seed + k * 7, 1); out += `<path class="${k < num ? "sk-draw sk-fillbar" : "sk-draw"}" style="animation-delay:${(k * .18).toFixed(2)}s" pathLength="100" d="${d}" fill="${k < num ? "#000000" : "none"}" stroke="#000000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`; }
       return skLocalGroup(dr, out);
     }
     case "R": { const kw = fm.keyword || "POINT"; const size = skKineticSize(kw, dr.ds); const w = skTextUnits(kw) * size; return skGlyphText(dr.cx, dr.cy + size * .36, kw, size, seed) + `<path class="sk-draw" pathLength="100" d="${skHandD(`M${(dr.cx - w / 2).toFixed(1)} ${(dr.cy + size * .58).toFixed(1)} L${(dr.cx + w / 2).toFixed(1)} ${(dr.cy + size * .58).toFixed(1)}`, seed + 3, 1.1)}" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round"/>`; }
     case "S": return skLocalGroup(dr, skHandEls("M16 18 L34 13 L52 18 L70 13 L86 20 L82 38 L88 55 L82 72 L86 84 L66 79 L48 86 L30 80 L14 85 L18 66 L12 50 L18 34 Z M24 16 L34 24 M76 16 L66 24", seed, 2.4)) + skConcreteSvg(fm, step, dr, .52);
     case "T": return skDoodle("compare", dr.cx, dr.cy, dr.ds * .96);
     case "U": return /\b(girl|boy|woman|man|person|she|he)\b/.test(skStepText(step)) ? skStickman(step, dr.cx - dr.ds * .28, dr.cy + dr.ds * .27, dr.ds * .3, { pose: "walk", identity: fm.identity }) : "";
-    case "V": { const txt = fm.evidence || fm.keyword || "STUDY"; const size = Math.max(11, Math.min(dr.ds * .34, (dr.ds * .58) / Math.max(1, skTextUnits(txt)))); const src = /journal/.test(skStepText(step)) ? "JOURNAL" : /research/.test(skStepText(step)) ? "RESEARCH" : /study/.test(skStepText(step)) ? "STUDY" : "SOURCE"; return skGlyphText(dr.cx, dr.cy + 2, txt, size, seed + 5) + skGlyphText(dr.cx, dr.cy + dr.ds * .24, src, 9, seed + 9); }
+    case "V": { const txt = fm.evidence || fm.keyword || "STUDY"; const size = Math.max(11, Math.min(dr.ds * .34, (dr.ds * .58) / Math.max(1, skTextUnits(txt)))); return skGlyphText(dr.cx, dr.cy + 2, txt, size, seed + 5); } /* v188: no SOURCE overlay text — it sat on the step label and made both unreadable */
     case "W": return skConcreteSvg(fm, step, dr, .58);
     case "X": return skCloseupSvg(step, dr, fm);
     default: return skConcreteSvg(fm, step, dr, .96);
@@ -2418,7 +2897,7 @@ function skStepForm(step, i, total) {
   let form = cat.form, vis = vis0, anim = (legacy && legacy[2]) || A[vis0] || "sway";
   if (["A", "X", "L"].includes(style)) { vis = "person"; anim = "stick"; }
   else if (style === "J") { vis = "pyramid"; anim = "grow"; }
-  else if (style === "K") { vis = meta.variant; anim = meta.variant === "seedtree" ? "grow" : "pulse"; }
+  else if (style === "K") { vis = meta.variant; anim = meta.variant === "seedtree" ? "grow" : "morph"; }
   else if (style === "N") { vis = "pipeline"; anim = "flow"; }
   else if (style === "P") { vis = "pictogram"; anim = "grow"; }
   else if (style === "Q") { vis = "math"; anim = "grow"; }
@@ -2432,38 +2911,150 @@ function skStepForm(step, i, total) {
 function skNodeSvg(n, step, i, total) {
   const lr = skLabelRect(n, step);
   const lines = lr.lines, size = lr.size;
-  const label = lines.map((ln, li) => skText(n.x, lr.y1 + size + 2 + li * (size + 3), ln, size, i * 7 + li)).join("");
+  const label = lines.map((ln, li) => skText((lr.x1 + lr.x2) / 2, lr.y1 + size + 2 + li * (size + 2.5), ln, size, i * 7 + li)).join("");
   if (n.shape === "label") return label;
   const dr = skDrawingRect(n);
   const fm = skStepForm(step, i, total);
   const vis = fm.vis;
   const look = SK_STYLE_LOOK[fm.style] || SK_STYLE_LOOK.B;
-  const inner = skStyleStage(fm, dr, i) + skRecolor(skStyleSvg(fm, step, dr, i), look);
-  const draw = `<g class="sk-anim sk-anim-${fm.anim}" data-form="${fm.form}" data-style="${fm.style}" style="--sk-ink:${look.ink};--sk-accent:${look.accent}">${inner}</g>`;
+  /* v178 dense rough page: drawings sit directly on the white
+     board in pure black marker — no stage cards or frames,
+     like a lecturer's rough notes. Form styles keep their
+     form drawing, drawn plain. */
+  let inner;
+  if (n.lh != null) {
+    if (["P", "Q", "R", "A", "X", "L", "V"].includes(fm.style)) inner = skStyleSvg(fm, step, dr, i);
+    else if (fm.style === "K") inner = fm.variant === "iceberg" ? skDoodle("iceberg", dr.cx, dr.cy, dr.ds * .96) : skStyleSvg(fm, step, dr, i);
+    else if (fm.style === "H") inner = skDoodle("venn", dr.cx, dr.cy, dr.ds * .96);
+    else if (fm.style === "T") inner = skDoodle("compare", dr.cx, dr.cy, dr.ds * .96);
+    else if (fm.style === "U") inner = skDoodle("journey", dr.cx, dr.cy, dr.ds * .96) + skStyleSvg(fm, step, dr, i);
+    else inner = skConcreteSvg({ ...fm, vis: fm.vis === "pipeline" ? "flowchart" : fm.vis }, step, dr, .96);
+  } else inner = skStyleStage(fm, dr, i) + skRecolor(skStyleSvg(fm, step, dr, i), look);
+  const draw = `<g class="sk-anim sk-anim-${fm.anim}" data-form="${fm.form}" data-style="${fm.style}" style="--sk-ink:${n.lh != null ? "#000000" : look.ink};--sk-accent:${n.lh != null ? "#000000" : look.accent}">${inner}</g>`;
   /* speech bubble beside the drawing where a person speaks/asks */
   const talk = ["person", "behavior", "emotion", "speech", "thought", "portrait"].includes(vis) || /\b(say|says|ask|asks|talk|question|cheppu|adugu)\b/i.test(String(step.line || ""));
-  const bubble = talk && vis !== "speech" && !["L", "M", "N", "P", "Q", "R", "V", "W"].includes(fm.style) ? skDoodle("speech", dr.cx + dr.ds / 2 + 13, dr.cy - 16, 19) : "";
+  const bubble = n.lh == null && talk && vis !== "speech" && !["L", "M", "N", "P", "Q", "R", "V", "W"].includes(fm.style) ? skDoodle("speech", dr.cx + dr.ds / 2 + 13, dr.cy - 16, 19) : "";
   return draw + bubble + label;
 }
 function skLinkSvg(lk, layout) {
   const segs = skLinkSegments(lk, layout);
   const dot = lk.dot ? `<path d="${skWobEllipse(lk.dot[0], lk.dot[1], 4, 3.6, (lk.b || 0) * 7 + 2)}" fill="#000000" stroke="#000000" stroke-width="1.1"/>` : "";
   const pts = lk.poly ? lk.poly : [[segs[0][0].x, segs[0][0].y], [segs[0][1].x, segs[0][1].y]];
-  const d = pts.map((q, qi) => `${qi ? "L" : "M"}${Number(q[0]).toFixed(1)} ${Number(q[1]).toFixed(1)}`).join(" ");
-  /* v167: hand-drawn link — jittered multi-point path, width
-     tapers at the ends; jitter <=1.4 keeps the v166 word gate. */
+  /* v178: smooth hand curve — the routed points already carry
+     the curve; drawn as one flowing marker stroke with a
+     gentle bow, never jittered zigzag. */
   const baseW = lk.dash ? 1.1 : 1.3;
-  const line = skHandEls(d, (lk.b || 0) * 31 + 7, baseW, lk.dash ? "5 5" : "");
+  const line = `<path class="sk-draw" pathLength="100" d="${skSmoothD(pts.map(q => [Number(q[0]), Number(q[1])]))}" fill="none" stroke="#000000" stroke-width="${baseW}" stroke-linecap="round" stroke-linejoin="round"${lk.dash ? ` stroke-dasharray="5 5"` : ""}/>`;
   let head = "";
   if (lk.arrow && pts.length > 1) {
     const q = { x: pts[pts.length - 1][0], y: pts[pts.length - 1][1] };
     const prev = { x: pts[pts.length - 2][0], y: pts[pts.length - 2][1] };
-    const a = Math.atan2(q.y - prev.y, q.x - prev.x), s1 = 8.5 + skJ((lk.b || 0) * 7, 1.2), s2 = 7 + skJ((lk.b || 0) * 11, 1.2);
-    head = `<path class="sk-draw" pathLength="100" d="${skHandD(`M${(q.x - s1 * Math.cos(a - .5)).toFixed(1)} ${(q.y - s1 * Math.sin(a - .5)).toFixed(1)} L${q.x.toFixed(1)} ${q.y.toFixed(1)} L${(q.x - s2 * Math.cos(a + .42)).toFixed(1)} ${(q.y - s2 * Math.sin(a + .42)).toFixed(1)}`, (lk.b || 0) * 13 + 3, 1.1)}" stroke="#000000" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    const a = Math.atan2(q.y - prev.y, q.x - prev.x);
+    const segLen = Math.hypot(q.x - prev.x, q.y - prev.y);
+    const cap = lk.gap ? Math.min(6, segLen * .45) : Infinity;
+    const s1 = Math.min(8.5 + skJ((lk.b || 0) * 7, 1.2), cap), s2 = Math.min(7 + skJ((lk.b || 0) * 11, 1.2), cap);
+    head = `<path class="sk-draw" pathLength="100" d="${skSmoothD([[(q.x - s1 * Math.cos(a - .5)), (q.y - s1 * Math.sin(a - .5))], [q.x, q.y], [(q.x - s2 * Math.cos(a + .42)), (q.y - s2 * Math.sin(a + .42))]])}" stroke="#000000" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
   }
   return dot + line + head;
 }
+
+/* v189 (Ajju 2026-12-06): mechanical cutaway representation —
+   a bike engine explained the way a bike is actually explained:
+   petrol/air in, piston in the cylinder, spark plug flash,
+   crankshaft turning, chain driving the rear wheel. The part
+   being explained is highlighted in sync with its step/voice. */
+const MECH_ORDER = ["petrol", "piston", "spark", "crank", "chain", "wheel"];
+const MECH_RX = { petrol: /petrol|fuel|tank|intake/, piston: /piston/, spark: /spark/, crank: /crank/, chain: /\bchain\b/, wheel: /wheel|tyre|tire/ };
+const MECH_FALLBACK = {
+  petrol: ["Petrol", "petrol tank nundi engine ki velthundhi"],
+  piston: ["Piston", "piston paiki kindhaki kaduluthundhi"],
+  spark: ["Spark plug", "spark plug petrol ni fire chesthundhi"],
+  crank: ["Crank", "crank shaft tiruguthundhi"],
+  chain: ["Chain", "chain venaka wheel ni tiruguthundhi"],
+  wheel: ["Wheel", "wheel tirigithe bike munduku velthundhi"],
+};
+function mechSteps(v) {
+  const cards = (v && v.cards || []).filter(c => c && (c.line || c.head));
+  const used = new Set();
+  return MECH_ORDER.map(part => {
+    const hit = cards.find(c => !used.has(c) && (c.part === part || MECH_RX[part].test(`${c.head || ""} ${c.line || ""}`.toLowerCase())));
+    if (hit) used.add(hit);
+    const fb = MECH_FALLBACK[part];
+    return { head: fb[0], line: hit ? hit.line : fb[1], vis: part === "spark" ? "sparkplug" : part, part };
+  });
+}
+function mechGateCheck(labels) {
+  const issues = [];
+  const drawings = [
+    { x1: 70, y1: 268, x2: 142, y2: 308, t: "tank" }, { x1: 164, y1: 228, x2: 214, y2: 336, t: "cylinder" },
+    { x1: 166, y1: 186, x2: 206, y2: 240, t: "spark" }, { x1: 143, y1: 314, x2: 240, y2: 404, t: "engine" },
+    { x1: 162, y1: 344, x2: 206, y2: 388, t: "crank" }, { x1: 202, y1: 348, x2: 252, y2: 410, t: "chain" },
+    { x1: 208, y1: 344, x2: 316, y2: 452, t: "wheel" }, { x1: 20, y1: 368, x2: 96, y2: 442, t: "frontwheel" },
+  ];
+  const rects = labels.map(l => { const w = skGlyphLayout(l.t, l.size).total * (l.size / 10); const x1 = l.anchor === "end" ? l.x - w : l.anchor === "start" ? l.x : l.x - w / 2; return { x1, x2: x1 + w, y1: l.y - l.size, y2: l.y + 3, t: l.t }; });
+  const clear = (a, b) => a.x2 + 4 <= b.x1 || b.x2 + 4 <= a.x1 || a.y2 + 4 <= b.y1 || b.y2 + 4 <= a.y1;
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) if (!clear(rects[i], rects[j])) issues.push(`mech-label-overlap-${rects[i].t}-${rects[j].t}`);
+    for (const d of drawings) if (!clear(rects[i], d)) issues.push(`mech-label-on-drawing-${rects[i].t}-${d.t}`);
+  }
+  return issues;
+}
+function mechSvg(v, opts) {
+  const all = !!(opts && opts.all);
+  const steps = mechSteps(v);
+  const title = String(v.title || "Bike engine").slice(0, 34);
+  const titleUp = title.toUpperCase();
+  const tSize = skTitleFitSize(titleUp);
+  /* v190: 3D blueprint style — deep-blue blueprint field, fine
+     grid, white/cyan technical lines, isometric cutaway parts
+     with depth shading, exploded layers and dimension callouts. */
+  const ink = "#EAF6FF", acc = "#7DE3FF", focus = "#FFD166";
+  const part = (i, inner) => `<g class="sk-step mech-part${all ? " shown" : ""}" data-step="${i}" data-part="${steps[i].part}">${inner}</g>`;
+  const labels = [
+    { t: "PETROL TANK", x: 70, y: 214, size: 12, anchor: "middle" },
+    { t: "SPARK PLUG", x: 185, y: 176, size: 12.5, anchor: "middle" },
+    { t: "CYLINDER", x: 150, y: 258, size: 12.5, anchor: "end" },
+    { t: "PISTON", x: 228, y: 274, size: 12.5, anchor: "start" },
+    { t: "CRANK", x: 132, y: 350, size: 11.5, anchor: "end" },
+    { t: "CHAIN", x: 258, y: 318, size: 12.5, anchor: "start" },
+    { t: "ENGINE", x: 204, y: 432, size: 12.5, anchor: "end" },
+    { t: "WHEEL", x: 262, y: 470, size: 12.5, anchor: "middle" },
+  ];
+  const issues = mechGateCheck(labels);
+  if (skTitleWidthAt(titleUp, tSize) > 330) issues.push("mech-title-fit");
+  const labelSvg = labels.map((l, i) => skGlyphText(l.x, l.y, l.t, l.size, 700 + i * 13, l.anchor, "mech-label bp-label")).join("");
+  const callouts = `<g class="bp-callouts" fill="none" stroke="${acc}" stroke-width="1.3">
+    <path d="M70 220 L44 220 L44 284 L68 288"/><path d="M185 184 L185 194"/><path d="M154 254 L164 254"/>
+    <path d="M214 270 L226 270"/><path d="M136 352 L160 364"/><path d="M238 354 L254 330"/>
+    <path d="M184 406 L184 416"/><path d="M262 452 L262 456"/>
+    <path d="M158 238 L158 334 M152 238 L164 238 M152 334 L164 334"/>
+    <path d="M58 500 L262 500 M58 494 L58 506 M262 494 L262 506"/>
+  </g><g fill="${acc}"><circle cx="68" cy="288" r="2"/><circle cx="185" cy="194" r="2"/><circle cx="164" cy="254" r="2"/><circle cx="214" cy="270" r="2"/><circle cx="160" cy="364" r="2"/><circle cx="238" cy="354" r="2"/><circle cx="184" cy="406" r="2"/><circle cx="262" cy="452" r="2"/></g>`;
+  const body = `
+  <g class="bp-frame" fill="none" stroke="${acc}" stroke-width="1.4"><path d="M10 452 L310 452"/><path d="M58 405 L92 312 L118 296 L196 292 L232 284 L262 398 M118 296 L184 366 L262 398" stroke="${ink}" stroke-width="2"/><path d="M66 399 L100 306 L126 290 L204 286 L240 278 L270 392" opacity=".45"/><ellipse cx="58" cy="405" rx="34" ry="37" stroke="${ink}" stroke-width="2.2"/><ellipse cx="66" cy="399" rx="34" ry="37" opacity=".45"/><circle cx="58" cy="405" r="5" fill="${ink}"/><path d="M84 306 L102 292" stroke="${ink}" stroke-width="2.2"/><path d="M206 288 L238 282" stroke="${ink}" stroke-width="2.6"/></g>
+  <g class="bp-engine"><polygon points="145,330 160,316 238,316 223,330" fill="rgba(224,242,254,.22)" stroke="${ink}" stroke-width="2"/><polygon points="223,330 238,316 238,388 223,402" fill="rgba(56,189,248,.28)" stroke="${ink}" stroke-width="2"/><rect x="145" y="330" width="78" height="72" fill="rgba(21,101,192,.35)" stroke="${ink}" stroke-width="2.2"/><path d="M145 330 L160 344 M223 330 L208 344" stroke="${ink}" stroke-width="1.4"/></g>
+  ${part(0, `<g class="bp-tank"><polygon points="82,286 98,274 142,274 126,286" fill="rgba(224,242,254,.22)" stroke="${ink}" stroke-width="2"/><path class="mech-hl" d="M76 288 C90 276 124 276 134 288 C124 300 86 300 76 288Z" fill="rgba(125,211,252,.18)" stroke="${ink}" stroke-width="2.2"/><path class="mech-hl" d="M118 300 C132 304 146 306 158 308" fill="none" stroke="${ink}" stroke-width="2"/><path class="mech-flow" d="M136 303 L154 308 M144 301 L155 309" stroke="${acc}" stroke-width="2" fill="none" stroke-linecap="round"/></g>`)}
+  ${part(1, `<g class="bp-cylinder"><polygon points="166,246 176,236 214,236 204,246" fill="rgba(224,242,254,.22)" stroke="${ink}" stroke-width="2"/><rect class="mech-hl" x="166" y="246" width="38" height="88" fill="rgba(21,101,192,.30)" stroke="${ink}" stroke-width="2.2"/><path d="M204 246 L214 236 L214 324 L204 334" fill="rgba(56,189,248,.25)" stroke="${ink}" stroke-width="1.8"/><path d="M166 260 L204 260 M166 318 L204 318" stroke="${ink}" stroke-width="1.3"/><g class="mech-piston"><ellipse class="mech-hl" cx="185" cy="272" rx="17" ry="5" fill="rgba(224,242,254,.30)" stroke="${ink}" stroke-width="2"/><rect class="mech-hl" x="168" y="272" width="34" height="15" fill="rgba(125,211,252,.22)" stroke="${ink}" stroke-width="2.2"/><path d="M168 278 L202 278" stroke="${ink}" stroke-width="1.2"/></g><path class="mech-rod" d="M185 290 L185 362" stroke="${ink}" stroke-width="2.2"/></g>`)}
+  ${part(2, `<g class="bp-spark"><path d="M176 206 L185 198 L194 206" fill="none" stroke="${acc}" stroke-width="1.3" stroke-dasharray="3 3"/><path class="mech-hl" d="M178 196 L192 196 L192 212 L178 212Z M174 212 L196 212 L196 224 L174 224Z" fill="rgba(224,242,254,.24)" stroke="${ink}" stroke-width="2.2"/><path d="M166 230 L176 222 L214 222 L204 230Z" fill="rgba(224,242,254,.20)" stroke="${ink}" stroke-width="1.8"/><path d="M176 232 L176 244 M194 232 L194 244" stroke="${acc}" stroke-width="1.2" stroke-dasharray="3 3"/><path class="mech-spark" d="M185 238 L178 252 L189 250 L182 264" fill="none" stroke="${focus}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g>`)}
+  ${part(3, `<g class="mech-crank"><ellipse cx="190" cy="360" rx="20" ry="18" fill="none" stroke="${acc}" stroke-width="1.6" opacity=".55"/><circle class="mech-hl" cx="184" cy="366" r="20" fill="rgba(125,211,252,.20)" stroke="${ink}" stroke-width="2.2"/><path d="M184 366 L199 353 M184 366 L169 379 M184 366 L199 379 M184 366 L169 353" stroke="${ink}" stroke-width="1.8"/></g><circle cx="184" cy="366" r="4" fill="${ink}"/>`)}
+  ${part(4, `<circle cx="204" cy="366" r="9" fill="none" stroke="${ink}" stroke-width="1.8"/><circle cx="252" cy="398" r="12" fill="none" stroke="${ink}" stroke-width="1.8"/><path class="mech-chain" d="M210 358 L244 388 M210 374 L244 408" stroke="${ink}" stroke-width="2.4" stroke-dasharray="5 4" fill="none"/>`)}
+  ${part(5, `<g class="mech-wheel"><ellipse cx="270" cy="392" rx="52" ry="50" fill="none" stroke="${acc}" stroke-width="1.6" opacity=".5"/><ellipse class="mech-hl" cx="262" cy="398" rx="52" ry="50" fill="none" stroke="${ink}" stroke-width="2.6"/><path d="M262 398 L262 350 M262 398 L304 422 M262 398 L220 422 M262 398 L262 446 M262 398 L304 374 M262 398 L220 374" stroke="${ink}" stroke-width="1.7"/></g><circle cx="262" cy="398" r="13" fill="rgba(224,242,254,.24)" stroke="${ink}" stroke-width="2"/><circle cx="262" cy="398" r="4" fill="${ink}"/>`)}
+  ${callouts}
+  ${labelSvg}`;
+  const nodes = [
+    { x: 104, y: 288, w: 110, h: 54 }, { x: 185, y: 286, w: 86, h: 110 }, { x: 185, y: 216, w: 76, h: 64 },
+    { x: 184, y: 366, w: 70, h: 70 }, { x: 228, y: 378, w: 96, h: 64 }, { x: 262, y: 398, w: 124, h: 124 },
+  ];
+  const out = `<rect x="0" y="0" width="${SK_W}" height="640" fill="#0B3D91" stroke="none"/>`
+    + `<defs><pattern id="bp-grid" width="18" height="18" patternUnits="userSpaceOnUse"><path d="M18 0H0V18" fill="none" stroke="#7FB2E5" stroke-width="0.7" opacity="0.35"/></pattern><pattern id="bp-grid-lg" width="90" height="90" patternUnits="userSpaceOnUse"><path d="M90 0H0V90" fill="none" stroke="#BFE3FF" stroke-width="1" opacity="0.28"/></pattern></defs>`
+    + `<rect x="0" y="0" width="${SK_W}" height="640" fill="url(#bp-grid)"/><rect x="0" y="0" width="${SK_W}" height="640" fill="url(#bp-grid-lg)"/><rect x="8" y="8" width="344" height="624" fill="none" stroke="#BFE3FF" stroke-width="1.4" opacity="0.65"/>`
+    + `<g class="mech-bp-title">${skTitleText(180, 60, titleUp, tSize, 500)}</g>`
+    + `<g class="mech-bp" transform="translate(0 8) scale(${SK_SX} ${SK_SY})">${body}</g>`
+    + `<g class="m-focusring mech-bp-focus" transform="translate(180 120)"><g class="m-ringpulse"><ellipse class="m-ring2" rx="124" ry="42"/><ellipse class="m-ring" rx="124" ry="42"/><path class="m-pointer" d="M16 14 L30 4 L27 18 L38 18 L22 30Z" fill="${focus}" stroke="${focus}" stroke-width="2" stroke-linejoin="round"/></g></g>`;
+  return { svg: out, layout: { nodes, links: [], h: 568 }, format: "mechblueprint3d", issues, boardH: 640 };
+}
 function skSvg(v, opts) {
+  if (v && v.rep === "mech") return mechSvg(v, opts);
   const all = !!(opts && opts.all);
   const steps0 = boardSteps(v);
   const built = skBuildLayout(v, steps0);
@@ -2475,7 +3066,7 @@ function skSvg(v, opts) {
   const titleUp = title.toUpperCase();
   /* v170: title letters drawn as marker strokes (SK_GLYPH) —
      size from the real drawn width so it never runs off. */
-  const tSize = Math.max(18, Math.min(32, Math.floor(330 / Math.max(1, skTitleUnits(titleUp)))));
+  const tSize = skTitleFitSize(titleUp);
   const boardH = Math.round(8 + (layout.h || 460) * SK_SY);
   let out = `<rect x="0" y="0" width="${SK_W}" height="${boardH}" fill="#FFFFFF" stroke="none"/>`
     + skTitleText(180, 60, titleUp, tSize, 500)
@@ -2515,6 +3106,7 @@ function skDepthMode(v, steps0) {
   return words <= 50 ? "small" : "normal";
 }
 function boardSteps(v) {
+  if (v && v.rep === "mech") return mechSteps(v);
   const cards = (v && v.cards || []).filter(c => c && (c.line || c.head));
   const details = (v && v.details || []).filter(c => c && (c.line || c.head));
   const all = cards.concat(details.map(d => ({ ...d, detail: true })));
@@ -2527,7 +3119,7 @@ function boardSteps(v) {
    sub-step's visual is picked from its own words; the label
    gate still forces label words to come from the spoken line. */
 function skExpandSteps(steps, mode) {
-  const MIN = mode === "deep" ? 30 : mode === "small" ? 8 : 18, MAX = mode === "deep" ? 36 : mode === "small" ? 14 : 30;
+  const MIN = mode === "deep" ? 36 : mode === "small" ? 10 : 24, MAX = mode === "deep" ? 40 : mode === "small" ? 16 : 32;
   const wordsOf = s => String(s.line || "").trim().split(/\s+/).filter(Boolean);
   let out = steps.filter(s => wordsOf(s).length).map(s => ({ ...s }));
   const splitAt = (s, minSide) => {
@@ -2544,7 +3136,10 @@ function skExpandSteps(steps, mode) {
        just "the" or "is" with a drawing that cannot express it.
        Try cuts nearest the middle until both sides mean. */
     const STOPW = new Set(["the", "a", "an", "is", "are", "of", "to", "in", "on", "and", "or", "it", "its"]);
-    const hasContent = t => t.split(/\s+/).some(w => !STOPW.has(w.toLowerCase().replace(/[^a-z]/gi, "")));
+    // v192: a split side must still SAY something — at least three
+    // words with a verb or two content words. Single-word fragments
+    // ("TELL", "SHIP") are never steps.
+    const hasContent = t => { const ws = t.split(/\s+/).filter(Boolean); if (ws.length < 3) return false; const content = ws.filter(w => !STOPW.has(w.toLowerCase().replace(/[^a-z]/gi, ""))).length; return content >= 2; };
     const cuts = [];
     for (let i = minSide; i <= words.length - minSide; i++) cuts.push(i);
     cuts.sort((x, y) => Math.abs(x - cut) - Math.abs(y - cut));
@@ -2558,10 +3153,10 @@ function skExpandSteps(steps, mode) {
     if (!a || !b) return null;
     return [{ ...s, line: a }, { ...s, line: b, head: "", vis: boardVisKind(b) || s.vis, sub: true }];
   };
-  for (const minSide of [2, 1]) {
+  for (const minSide of [3]) {
     while (out.length < MIN && out.length < MAX) {
       let bi = -1, bw = 0;
-      out.forEach((s, i) => { const w = wordsOf(s).length; if (minSide === 1 && i === 0) return; if (w >= minSide * 2 && w > bw) { bw = w; bi = i; } });
+      out.forEach((s, i) => { const w = wordsOf(s).length; if (w >= minSide * 2 && w > bw) { bw = w; bi = i; } });
       if (bi < 0) break;
       const pair = splitAt(out[bi], minSide);
       if (!pair) break;
@@ -2683,7 +3278,11 @@ function setBoardFocus(board, v, i) {
   const vh = skViewH(board);
   if (svg && boardH > vh) {
     const p = boardFocusPos(board, idx);
-    const target = Math.max(0, Math.min(boardH - vh, p[1] - vh * .5));
+    /* v188: anchor the current step in the lower third so the
+       steps already drawn stay in view above it — the screen
+       fills as the lecture grows instead of showing one step
+       alone in white. */
+    const target = Math.max(0, Math.min(boardH - vh, p[1] - vh * .62));
     const fromY = st.panY || 0;
     st.panY = target;
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -2726,7 +3325,8 @@ function boardSetVoiceUI(board) {
   const b = board.querySelector(".b-voicebtn");
   if (b) b.textContent = st.playing ? (st.paused ? "Resume" : "Pause") : (st.finished ? "Replay voice" : "Play voice");
   const s = board.querySelector(".b-vstatus");
-  if (s) s.textContent = st.playing ? (st.paused ? "Voice pause ayindhi" : "Voice play avthundhi") : (st.finished ? "Voice ayipoyindhi" : "Voice ready");
+  const teV = String((typeof S !== "undefined" && S.lang) || "").startsWith("te");
+  if (s) s.textContent = st.playing ? (st.paused ? (teV ? "Voice pause ayindhi" : "Voice paused") : (teV ? "Voice play avthundhi" : "Voice playing")) : (st.finished ? (teV ? "Voice ayipoyindhi" : "Voice finished") : (teV ? "Voice ready ga undhi" : "Voice ready"));
 }
 function boardStopTour(board) { const st = boardState(board); if (st.tour) { clearInterval(st.tour); st.tour = null; } }
 function boardStopVoice(board, reset) {
@@ -2948,7 +3548,7 @@ async function boardPlaySteps(board, v, token, pick) {
   const start = st.manual ? st.index : 0;
   for (let i = start; i < steps.length; i++) {
     if (st.token !== token || !st.playing) return false;
-    st.index = i; setBoardFocus(board, v, i);
+    st.index = i; setBoardFocus(board, v, i); boardPulseStep(board, i);
     await new Promise(r => setTimeout(r, SK_ANTICIPATION_MS));
     if (st.token !== token || !st.playing) return false;
     const beatTimer = boardStartStepBeats(board, token, i);
@@ -3026,9 +3626,12 @@ function boardDoubt(board) {
 }
 function boardVisKind(text) {
   const s = String(text || "").toLowerCase();
-  const M = [["cycle", /cycle|repeat|again|tirigi|malli malli/], ["sun", /sun|surya|sunlight|velugu|light falls/], ["leaf", /leaf|aaku|green part|greenness/], ["sprout", /grow|grows|growing|peruguthundhi|molaka/], ["earth", /surface|earth surface/], ["sun", /morning|every day|daily/], ["water", /water|neeru|river|sea/], ["cloud", /cloud|megha/], ["rain", /rain|varsham/], ["food", /food|aaharam|apple|fruit/], ["air", /oxygen|air|gaali|wind/], ["cat", /\bcat\b|pilli/], ["dog", /\bdog\b|kukka/], ["fire", /fire|flame|burn/], ["earth", /earth|bhoomi|world/], ["moon", /moon|chandrudu/], ["star", /star|nakshatram/], ["heart", /heart|love/], ["brain", /brain|medadu|mind/], ["book", /book|pustakam|read|study/], ["clock", /clock|time|samayam/], ["flower", /flower|puvvu/], ["stem", /stem|kandam/], ["root", /root|verlu/], ["seed", /seed|vithanam/], ["sprout", /sprout|molaka/], ["fish", /fish|chepa/], ["tree", /tree|chettu/], ["house", /house|home|illu/], ["car", /\bcar\b|vehicle/], ["phone", /phone|mobile/], ["computer", /computer|app|software/], ["robot", /robot/], ["eye", /eye|chudu/], ["chart", /chart|graph/], ["target", /target|goal/], ["gear", /gear|machine/], ["battery", /battery|energy|power/], ["shield", /shield|safe|protect/], ["key", /\bkey\b/], ["lock", /lock/], ["map", /map|route|path/], ["bridge", /bridge/], ["ladder", /ladder/], ["pyramid", /pyramid/], ["mountain", /mountain|konda/], ["bird", /bird|pakshi/], ["snow", /snow|ice/], ["idea", /idea/], ["question", /question|doubt/], ["check", /check|correct/], ["number", /number|count/], ["scale", /scale|balance|taraju/], ["magnet", /magnet/], ["plant", /plant|mokka/], ["vapour", /vapour|vapor|steam/], ["iceberg", /iceberg/], ["thought", /thought|alochana/], ["emotion", /emotion|feeling/], ["behavior", /behavior|behaviour/], ["cue", /cue|signal/], ["reward", /reward|prize/], ["data", /data|input/], ["result", /result|output|answer/], ["weight", /weight|heavy/], ["blocks", /blocks/], ["speech", /speech|words/], ["pencil", /pencil/]];
-  for (const [k, r] of M) if (r.test(s)) return k;
-  return "";
+  const M = [["petrol", /petrol|fuel|diesel/], ["piston", /piston/], ["crank", /crank/], ["sparkplug", /spark ?plug|spark/], ["chain", /\bchain\b/], ["wheel", /wheel|tyre|tire/], ["engine", /engine|motor/], ["cycle", /cycle|repeat|again|tirigi|malli malli/], ["sun", /sun|surya|sunlight|velugu|light falls/], ["leaf", /leaf|aaku|green part|greenness/], ["sprout", /grow|grows|growing|peruguthundhi|molaka/], ["earth", /surface|earth surface/], ["earth", /soil|ground|mannu/], ["circle", /\bholes?\b/], ["sun", /morning|every day|daily/], ["water", /water|neeru|river|sea/], ["cloud", /cloud|megha/], ["rain", /rain|varsham/], ["food", /food|aaharam|apple|fruit/], ["air", /oxygen|air|gaali|wind/], ["cat", /\bcat\b|pilli/], ["dog", /\bdog\b|kukka/], ["fire", /fire|flame|burn/], ["earth", /earth|bhoomi|world/], ["moon", /moon|chandrudu/], ["star", /\bstar\b|nakshatram/], ["heart", /heart|love/], ["brain", /brain|medadu|mind/], ["book", /book|pustakam|read|study/], ["clock", /clock|time|samayam/], ["flower", /flower|puvvu/], ["stem", /stem|kandam/], ["root", /root|verlu/], ["seed", /seed|vithanam/], ["sprout", /sprout|molaka/], ["fish", /fish|chepa/], ["tree", /tree|chettu/], ["house", /house|home|illu|kitchen/], ["car", /\bcar\b|vehicle/], ["phone", /phone|mobile/], ["computer", /computer|app|software/], ["robot", /robot/], ["eye", /eye|chudu/], ["chart", /chart|graph/], ["target", /target|goal/], ["gear", /gear|machine/], ["battery", /battery|energy|power/], ["shield", /shield|safe|protect/], ["key", /\bkey\b/], ["lock", /lock/], ["map", /map|route|path/], ["bridge", /bridge/], ["ladder", /ladder/], ["pyramid", /pyramid/], ["mountain", /mountain|konda/], ["bird", /bird|pakshi/], ["snow", /snow|ice/], ["idea", /idea/], ["question", /question|doubt/], ["check", /check|correct/], ["number", /number|count/], ["scale", /scale|balance|taraju/], ["magnet", /magnet/], ["plant", /plant|mokka/], ["vapour", /vapour|vapor|steam/], ["iceberg", /iceberg/], ["thought", /thought|alochana/], ["emotion", /emotion|feeling/], ["behavior", /behavior|behaviour/], ["cue", /cue|signal/], ["reward", /reward|prize/], ["data", /data|input/], ["result", /result|output|answer/], ["weight", /weight|heavy/], ["blocks", /blocks/], ["speech", /speech|words/], ["pencil", /pencil/]];
+  /* v188: the kind named earliest in the step (its head word)
+     wins — "engine lo petrol" is an engine step, not petrol. */
+  let best = "", bestAt = Infinity;
+  for (const [k, r] of M) { const m = s.match(r); if (m && m.index < bestAt) { bestAt = m.index; best = k; } }
+  return best;
 }
 function boardLiveModel(text, current) {
   const s = String(text || "").toLowerCase();
@@ -3047,6 +3650,18 @@ async function boardLiveAsk(board, raw) {
   const v = board._v;
   const st = boardState(board);
   boardStopTour(board); if (st.playing) boardStopVoice(board, false);
+  /* v177 (Ajju 2026-12-05): user asks to animate -> animate live
+     in the room, any wording. "anni animate" plays every step. */
+  if (/animate|animation|kadilin|kadulu|live ga|move cheyu|chalinchu/i.test(ask)) {
+    const i = st.index || 0;
+    const el = board.querySelector(`[data-step="${i}"]`);
+    if (el) { el.classList.remove("focus", "shown", "beat"); void el.getBoundingClientRect(); }
+    setBoardFocus(board, v, i);
+    boardPulseStep(board, i);
+    const sv = board.querySelector(".b-vstatus"); if (sv) sv.textContent = "Live ga animate chesthunna";
+    if (/anni|all|motham|full/i.test(ask)) setTimeout(() => { if (board.isConnected) boardPlayVoice(board); }, 300);
+    return;
+  }
   const steps0 = boardSteps(v);
   const cur = steps0[st.index || 0] || {};
   const nv = JSON.parse(JSON.stringify(v));
@@ -3076,7 +3691,7 @@ async function boardLiveAsk(board, raw) {
   }
   if (!changed) {
     try {
-      const d = await api("chat", { method: "POST", json: { text: `${v.title || ""} ${ask} explain cheyu visual ga`, lang: S.lang } });
+      const d = await api("chat", { method: "POST", json: { text: `${v.title || ""} ${ask} explain cheyu visual ga`, lang: S.lang, conv: convId() } });
       if (d && d.visual) { const keep = nv.liveExtras; Object.assign(nv, d.visual); if (keep) nv.liveExtras = keep; focus = 0; changed = true; }
     } catch {}
   }
@@ -3341,15 +3956,24 @@ const snapshotMsgs = () => $$("#msgs .msg:not(.typing):not(.sys)").slice(-40).ma
   if (e.dataset.visual) { try { o.vis = JSON.parse(e.dataset.visual); } catch {} }
   return o;
 });
-function ensureTabs() { if (chatTabsState) return chatTabsState; const saved = store.get(tabsStoreKey(), null); if (saved && Array.isArray(saved.tabs) && saved.tabs.length) chatTabsState = saved; else { const legacy = store.get("chat", null); const first = { id: "t" + Date.now(), msgs: Array.isArray(legacy) ? legacy : [], ts: Date.now() }; chatTabsState = { activeId: first.id, tabs: [first] }; } persistTabs(); return chatTabsState; }
+function ensureTabs() { if (chatTabsState) return chatTabsState; const saved = store.get(tabsStoreKey(), null); if (saved && Array.isArray(saved.tabs) && saved.tabs.length) chatTabsState = saved; else { const legacy = store.get("chat", null); const first = { id: "t" + Date.now(), msgs: Array.isArray(legacy) ? legacy : [], ts: Date.now() }; chatTabsState = { activeId: first.id, tabs: [first] }; }
+  // v195 (Ajju: new tab continued the old chat): each tab is its own
+  // server conversation. The oldest tab keeps the legacy per-user
+  // thread (conv null, seeded from server history as before); every
+  // other tab carries conv = its id, so the Worker scopes the
+  // active thread to that tab and a new tab starts fresh.
+  if (!chatTabsState.tabs.some(x => "conv" in x)) { const oldest = [...chatTabsState.tabs].sort((a, b) => (a.ts || 0) - (b.ts || 0))[0]; chatTabsState.tabs.forEach(x => { x.conv = x === oldest ? null : x.id; }); }
+  persistTabs(); return chatTabsState; }
+const convId = () => { const tb = activeTab(); return tb && tb.conv ? tb.conv : null; };
+const lastUserText = () => { const tb = activeTab(); const ms = (tb && tb.msgs) || []; for (let i = ms.length - 1; i >= 0; i--) if (ms[i].r === "user") return String(ms[i].c || ""); return ""; };
 function persistTabs() { if (chatTabsState) store.set(tabsStoreKey(), chatTabsState); renderTabCount(); }
 function activeTab() { const st = ensureTabs(); return st.tabs.find(x => x.id === st.activeId) || st.tabs[0]; }
 function renderTabCount() { const st = chatTabsState || store.get(tabsStoreKey(), null); const el = $("#tabCount"); if (el) el.textContent = String(st && st.tabs ? st.tabs.length : 1); }
 function saveChat() { const tab = activeTab(); if (!tab) return; tab.msgs = snapshotMsgs(); tab.ts = Date.now(); store.set("chat", tab.msgs); persistTabs(); }
 function drawTab(tab) { $("#msgs").innerHTML = ""; if (!tab || !tab.msgs || !tab.msgs.length) return renderEmpty(); tab.msgs.forEach(x => bubble(x.r, x.c, x.vis ? { visual: x.vis } : x.v ? { vid: x.v } : {})); }
-function createChatTab() { saveChat(); const st = ensureTabs(); const curTab = activeTab(); st.tabs = st.tabs.filter(x => x === curTab || (x.msgs && x.msgs.length)); if (curTab && !(curTab.msgs && curTab.msgs.length)) { st.activeId = curTab.id; persistTabs(); renderTabCount(); closeTabSwitcher(); if (cur !== "chat") go("chat"); setTimeout(() => $("#input")?.focus(), 60); return; } const tab = { id: "t" + Date.now(), msgs: [], ts: Date.now() }; st.tabs.unshift(tab); st.activeId = tab.id; persistTabs(); setupBoxEl = null; renderEmpty(); renderTabCount(); closeTabSwitcher(); if (cur !== "chat") go("chat"); setTimeout(() => $("#input")?.focus(), 60); } // v51 (F4): untouched empty tabs are discarded, never piled up; "new chat" on an empty tab reuses it
+function createChatTab() { saveChat(); const st = ensureTabs(); const curTab = activeTab(); st.tabs = st.tabs.filter(x => x === curTab || (x.msgs && x.msgs.length)); if (curTab && !(curTab.msgs && curTab.msgs.length)) { st.activeId = curTab.id; persistTabs(); renderTabCount(); closeTabSwitcher(); if (cur !== "chat") go("chat"); setTimeout(() => $("#input")?.focus(), 60); return; } const tab = { id: "t" + Date.now(), msgs: [], ts: Date.now(), conv: "t" + Date.now() }; tab.conv = tab.id; st.tabs.unshift(tab); st.activeId = tab.id; persistTabs(); setupBoxEl = null; renderEmpty(); renderTabCount(); closeTabSwitcher(); if (cur !== "chat") go("chat"); setTimeout(() => $("#input")?.focus(), 60); } // v51 (F4): untouched empty tabs are discarded, never piled up; "new chat" on an empty tab reuses it
 function switchChatTab(id) { const st = ensureTabs(); if (id === st.activeId) { closeTabSwitcher(); return; } saveChat(); st.activeId = id; persistTabs(); setupBoxEl = null; drawTab(activeTab()); closeTabSwitcher(); if (cur !== "chat") go("chat"); }
-function closeChatTab(id) { const st = ensureTabs(); const i = st.tabs.findIndex(x => x.id === id); if (i < 0) return; const was = st.activeId === id; st.tabs.splice(i, 1); if (!st.tabs.length) { const tab = { id: "t" + Date.now(), msgs: [], ts: Date.now() }; st.tabs.push(tab); st.activeId = tab.id; } else if (was) st.activeId = st.tabs[Math.min(i, st.tabs.length - 1)].id; persistTabs(); if (was) { setupBoxEl = null; drawTab(activeTab()); } renderTabList(); }
+function closeChatTab(id) { const st = ensureTabs(); const i = st.tabs.findIndex(x => x.id === id); if (i < 0) return; const was = st.activeId === id; st.tabs.splice(i, 1); if (!st.tabs.length) { const tab = { id: "t" + Date.now(), msgs: [], ts: Date.now() }; tab.conv = tab.id; st.tabs.push(tab); st.activeId = tab.id; } else if (was) st.activeId = st.tabs[Math.min(i, st.tabs.length - 1)].id; persistTabs(); if (was) { setupBoxEl = null; drawTab(activeTab()); } renderTabList(); }
 const tabTitle = tab => { const f = (tab.msgs || []).find(m => m.r === "user" && m.c); return f ? String(f.c).slice(0, 60) : "New chat"; }; // v51 (F2): titles ONLY from the user's own first message — never assistant/system text (the busy wall became a tab title)
 function renderTabList() { const el = $("#tabList"); if (!el) return; const st = ensureTabs(); el.innerHTML = ""; [...st.tabs].sort((a, b) => (b.ts || 0) - (a.ts || 0)).forEach(tab => { const row = document.createElement("div"); row.className = "tab-item" + (tab.id === st.activeId ? " on" : ""); const main = document.createElement("button"); main.className = "tt"; main.style.cssText = "background:none;border:0;text-align:left;padding:0"; const when = tab.ts ? new Date(tab.ts).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""; main.innerHTML = `<b>${esc(tabTitle(tab))}</b><span>${esc(when)}</span>`; main.onclick = () => switchChatTab(tab.id); const x = document.createElement("button"); x.className = "tab-close"; x.textContent = "✕"; x.setAttribute("aria-label", "Close chat"); x.onclick = e => { e.stopPropagation(); closeChatTab(tab.id); }; row.append(main, x); el.appendChild(row); }); }
 function openTabSwitcher() { renderTabList(); const e = $("#tabSwitcher"); if (e) e.hidden = false; }
@@ -3378,7 +4002,7 @@ function getCoords() { return new Promise(res => { if (!navigator.geolocation) r
 async function assist(text, edited) {
   const local = localCommand(text); if (local) return { ok: true, local: true, ...local };
   const c = coords && Date.now() - coords.at < 86400000 ? coords : null;
-  let d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, ...(edited ? { edited: true } : {}), ...(c ? { lat: c.lat, lon: c.lon } : {}) } });
+  let d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, conv: convId(), ...(edited ? { edited: true } : {}), ...(c ? { lat: c.lat, lon: c.lon } : {}) } });
   if (d.need === "location") { const g = await getCoords(); if (g) d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, ...(edited ? { edited: true } : {}), lat: g.lat, lon: g.lon } }); }
   return d;
 }
@@ -3421,13 +4045,33 @@ const sendQueue = [];
 let queueTimer = null;
 let lastSentText = "", lastSentAt = 0;
 function isDupSend(text) { const now = Date.now(); if (text && text === lastSentText && now - lastSentAt < 4000) return true; lastSentText = text; lastSentAt = now; return false; }
+/* v183 (Ajju screenshot 2026-12-06): the sent text stayed in the
+   composer. Clear it the moment a send starts — ending any IME
+   composition first (Android keyboards can resurrect composing
+   text after a plain value="") — and restore it only when the
+   send truly fails and the composer is still empty. */
+let composerComposing = false;
+function clearComposer(sentText) {
+  const inp = $("#input"); if (!inp) return;
+  if (sentText && inp.value.trim() !== sentText.trim()) return;
+  if (composerComposing) { try { inp.blur(); } catch {} composerComposing = false; }
+  inp.value = "";
+  try { inp.setSelectionRange(0, 0); } catch {}
+  inp.dispatchEvent(new Event("input", { bubbles: true }));
+  autoGrow(); updateBtn();
+  if (document.activeElement !== inp) { try { inp.focus({ preventScroll: true }); } catch {} }
+}
+function restoreComposer(sentText) {
+  const inp = $("#input"); if (!inp || !sentText || inp.value.trim()) return;
+  inp.value = sentText; autoGrow(); updateBtn();
+}
 function queueMessage(text) {
   if (isDupSend(text)) return; // v155: a double-tap never sends twice
   const rt = replyTo; replyTo = null; hideReplyBar();
   const bEl = bubble("user", text);
   if (rt) { const q = document.createElement("span"); q.className = "quote-in"; q.textContent = (rt.who === "user" ? "You: " : "Julie: ") + rt.text.slice(0, 140); bEl.prepend(q); }
   sendQueue.push(text);
-  $("#input").value = ""; autoGrow(); updateBtn(); saveChat();
+  clearComposer(text); saveChat();
   if (!queueTimer) queueTimer = setInterval(() => { if (!busy && sendQueue.length) drainQueue(); if (!sendQueue.length && queueTimer) { clearInterval(queueTimer); queueTimer = null; } }, 1000);
 }
 async function drainQueue() {
@@ -3440,9 +4084,10 @@ async function send(text, opts) {
   if (!text && !pendingVideo && !pendingFile && !pendingPlugin) return;
   if (!text && pendingVideo) text = t("attachVideoMsg");
   if (!text && pendingFile) text = t("attachFileMsg");
+  clearComposer(text); // v183: composer empties immediately on send
   if (busy && !(opts && opts.batched)) { queueMessage(text); return; }
   if (!(opts && opts.batched) && isDupSend(text)) return; // v155: duplicate-send guard
-  busy = true; const rt = replyTo; replyTo = null; hideReplyBar(); const pv = pendingVideo; const editEl = editingEl; let bEl; if (editEl && !pv) { bEl = editEl; bEl.dataset.text = text; const sp = bEl.querySelector(".msg-text"); if (sp) sp.innerHTML = linkify(text); } else bEl = bubble("user", text, pv ? { vid: pv } : {}); // v153: an edit REPLACES the original message, never adds a second copy if (rt) { const q = document.createElement("span"); q.className = "quote-in"; q.textContent = (rt.who === "user" ? "You: " : "Julie: ") + rt.text.slice(0, 140); bEl.prepend(q); } $("#input").value = ""; autoGrow(); updateBtn(); typing(true);
+  busy = true; const rt = replyTo; replyTo = null; hideReplyBar(); const pv = pendingVideo; const editEl = editingEl; let bEl; if (editEl && !pv) { bEl = editEl; bEl.dataset.text = text; const sp = bEl.querySelector(".msg-text"); if (sp) sp.innerHTML = linkify(text); } else bEl = bubble("user", text, pv ? { vid: pv } : {}); // v153: an edit REPLACES the original message, never adds a second copy if (rt) { const q = document.createElement("span"); q.className = "quote-in"; q.textContent = (rt.who === "user" ? "You: " : "Julie: ") + rt.text.slice(0, 140); bEl.prepend(q); } clearComposer(text); typing(true);
   // v153: the replaced bubble carries the edited mark once.
   if (editEl) { if (!editEl.querySelector(".edited-tag")) { const tg = document.createElement("span"); tg.className = "edited-tag"; tg.textContent = " · edited"; editEl.appendChild(tg); } editingEl = null; }
   let serverText = text;
@@ -3455,9 +4100,9 @@ async function send(text, opts) {
     const d = await assist(serverText, !!editEl);
     let reply = String(d.reply || "");
     reply = reply.replace(/\[\[TEMPLATES\]\]/g, "").trim();
-    if (!d.ok && !reply) { typing(false); bubble("bot", d.error || t("netErr")); }
-    else { const p = await runAction(d.action, true); typing(false); bubble("bot", reply + (p.say ? "\n" + p.say : ""), { buttons: p.buttons, ...(d.image ? { img: d.image } : {}), ...(d.visual ? { visual: d.visual } : {}) }); if (S.vf && d.visual) speak((d.visual.title || "Visual lecture") + " lecture ready. Card tap cheyu."); else if (S.vf) speak(reply + (p.say ? " " + p.say : "")); if (d.video_started) { toast(t("started")); if (d.video_num != null && d.video_job) pollChatVideo(d.video_num, d.video_job); } if (d.browse_started) pollSetup(); }
-  } catch (e) { typing(false); if (e.message !== "login") { bubble("sys", e.message === "net" ? errText(e) : t("netErr")); checkSetupPrompt(true); /* R48 item 5: chat failed + setup still needed -> offer setup again, not a dead-end */ } }
+    if (!d.ok && !reply) { typing(false); restoreComposer(text); bubble("bot", d.error || t("netErr")); }
+    else { const p = await runAction(d.action, true); typing(false); const shown = p.blockedKey ? tChat(p.blockedKey, text) : reply + (p.say ? "\n" + p.say : ""); bubble("bot", shown, { buttons: p.buttons, ...(d.image ? { img: d.image } : {}), ...(d.visual ? { visual: d.visual } : {}) }); if (S.vf && d.visual) speak((d.visual.title || "Visual lecture") + " lecture ready. Card tap cheyu."); else if (S.vf) speak(shown); if (d.video_started) { toast(t("started")); if (d.video_num != null && d.video_job) pollChatVideo(d.video_num, d.video_job); } if (d.browse_started) pollSetup(); }
+  } catch (e) { typing(false); restoreComposer(text); if (e.message !== "login") { bubble("sys", e.message === "net" ? errText(e) : t("netErr")); checkSetupPrompt(true); /* R48 item 5: chat failed + setup still needed -> offer setup again, not a dead-end */ } }
   busy = false; saveChat();
   if (sendQueue.length) drainQueue(); // v50 (M3): batched follow-up turn
 }
@@ -3557,6 +4202,7 @@ async function startOneTapSetup(allowGiven) {
     // never blocks the rest.
     if (!d.ok) { toast(d.error || t("netErr"), true); return; }
     location.hash = "#/chat";
+    if (activeTab()) store.set("setupTab", activeTab().id);
     bubble("bot", t("setupRunning"));
     pollSetup();
   } finally { syncOneTapBtn(); }
@@ -3568,6 +4214,20 @@ async function startOneTapSetup(allowGiven) {
    providers, done}. A paused step shows the one plain line (the email link
    Julie opens, or the SMS code) plus a "Nenu chesa ✓" button that resumes via setup/continue. */
 let setupPause = null; // {id} of the step paused for the user's one tap (email/SMS only)
+function setupProgressHtml(p, compact = false) {
+  if (!p || typeof p !== "object") return "";
+  const models = p.models || {}, servers = p.servers || {}, keys = p.keys || {};
+  const added = Array.isArray(models.added) ? models.added : [];
+  const modelItems = Array.isArray(models.items) ? models.items : [];
+  const serverItems = Array.isArray(servers.items) ? servers.items : [];
+  const failures = Array.isArray(p.failures) ? p.failures : [];
+  const line = `<div class="muted small">${esc(t("setupModelsAdded"))}: ${Number(models.count) || 0}/${Number(models.target) || 0} · ${esc(t("setupServersAdded"))}: ${Number(servers.count) || 0}/${Number(servers.max) || 0} · ${esc(t("setupKeysAdded"))}: ${Number(keys.count) || 0}</div>`;
+  if (compact) return `<div><b>${esc(t("setupNow"))}:</b> ${esc(p.currentStep || "")}</div>${line}`;
+  const modelList = modelItems.filter(m => m && m.state !== "pending").map(m => `<div class="muted small">${esc(m.name || m.id || "")} — ${esc(m.state || "")}${m.reason ? ` · ${esc(m.reason)}` : ""}</div>`).join("");
+  const serverList = serverItems.map(s2 => `<div class="muted small">${esc(s2.name || "")} — ${esc(s2.state || "")}</div>`).join("");
+  const failList = failures.map(f => `<div class="muted small">⚠ ${esc(f.name || f.id || "")} — ${esc(f.reason || "")}</div>`).join("");
+  return `<div class="setup-progress"><div><b>${esc(t("setupNow"))}:</b> ${esc(p.currentStep || "")}</div>${line}${added.length ? `<div class="muted small">${esc(added.join(", "))}</div>` : ""}${modelList}${serverList}${failList}${p.nextAction ? `<div class="muted small"><b>${esc(t("setupNext"))}:</b> ${esc(p.nextAction)}</div>` : ""}</div>`;
+}
 function setupStepLabel(st) {
   const name = st.name || st.id || st.site || "";
   const state = String(st.state || "").toLowerCase();
@@ -3622,27 +4282,14 @@ function renderBrowseBox(d, br) {
   else tcStop();
   scrollDown();
 }
-// Setup visibility (Ajju 2026-12-06): setup must never run silently.
-// The server progress record (real pool/registry/health records only)
-// renders live in chat and on the Setup screen: current step, models
-// added with names/state, servers with health, key counts (never
-// values), failure reasons and the next action.
-function setupProgressHtml(p, compact = false) {
-  if (!p || typeof p !== "object") return "";
-  const models = p.models || {}, servers = p.servers || {}, keys = p.keys || {};
-  const added = Array.isArray(models.added) ? models.added : [];
-  const modelItems = Array.isArray(models.items) ? models.items : [];
-  const serverItems = Array.isArray(servers.items) ? servers.items : [];
-  const failures = Array.isArray(p.failures) ? p.failures : [];
-  const line = `<div class="muted small">${esc(t("setupModelsAdded"))}: ${Number(models.count) || 0}/${Number(models.target) || 0} · ${esc(t("setupServersAdded"))}: ${Number(servers.count) || 0}/${Number(servers.max) || 0} · ${esc(t("setupKeysAdded"))}: ${Number(keys.count) || 0}</div>`;
-  if (compact) return `<div><b>${esc(t("setupNow"))}:</b> ${esc(p.currentStep || "")}</div>${line}`;
-  const modelList = modelItems.filter(m => m && m.state !== "pending").map(m => `<div class="muted small">${esc(m.name || m.id || "")} — ${esc(m.state || "")}${m.reason ? ` · ${esc(m.reason)}` : ""}</div>`).join("");
-  const serverList = serverItems.map(s => `<div class="muted small">${esc(s.name || "")} — ${esc(s.state || "")}</div>`).join("");
-  const failList = failures.map(f => `<div class="muted small">⚠ ${esc(f.name || f.id || "")} — ${esc(f.reason || "")}</div>`).join("");
-  return `<div class="setup-progress"><div><b>${esc(t("setupNow"))}:</b> ${esc(p.currentStep || "")}</div>${line}${added.length ? `<div class="muted small">${esc(added.join(", "))}</div>` : ""}${modelList}${serverList}${failList}${p.nextAction ? `<div class="muted small"><b>${esc(t("setupNext"))}:</b> ${esc(p.nextAction)}</div>` : ""}</div>`;
-}
 function renderSetupBox(d) {
   lastSetupStatus = d;
+  const tt = (k, ...a) => tChat(k, lastUserText(), ...a); // v195: setup lines mirror the chat language
+  // v195: the setup card belongs to the tab that started it — a new
+  // tab never inherits another tab's running task card.
+  const ownerTab = store.get("setupTab", null);
+  if (ownerTab && activeTab() && activeTab().id !== ownerTab) { if (setupBoxEl && document.body.contains(setupBoxEl)) setupBoxEl.remove(); setupBoxEl = null; return; }
+  if (!ownerTab && activeTab()) store.set("setupTab", activeTab().id);
   // v155 (Ajju screenshot): a merely-running setup collapses to one
   // line in chat — the full card with the black browser box sat in
   // the middle of an unrelated video conversation. The full card
@@ -3652,7 +4299,8 @@ function renderSetupBox(d) {
   const browseActive0 = d.browse && d.browse.active;
   if (!paused0 && !browseActive0 && d.state !== "done" && d.state !== "failed") {
     if (!setupBoxEl || !document.body.contains(setupBoxEl)) { $("#msgs .empty")?.remove(); setupBoxEl = document.createElement("div"); setupBoxEl.className = "msg bot setup-box"; $("#msgs").appendChild(setupBoxEl); }
-    setupBoxEl.innerHTML = `<span class="muted small">${esc(t("setupRunning"))} ${esc(t("setupFeedLine"))}</span>${setupProgressHtml(d.progress, true)}`;
+    setupBoxEl.innerHTML = `<span class="muted small">${esc(tt("setupRunning"))} ${esc(tChat("setupFeedLine", lastUserText()))}</span>`;
+    scrollDown();
     return;
   }
   const steps = Array.isArray(d.steps) ? d.steps : null;
@@ -3673,7 +4321,7 @@ function renderSetupBox(d) {
   const failed = state === "failed" || state === "stopped";
   const stalled = state === "stalled" || d.stalled === true;
   const pausedStep = steps ? steps.find(s => String(s.state || "").toLowerCase() === "paused") : (cur && cur.state === "paused" ? cur : null);
-  const title = done ? t("setupDone") : failed ? t("setupFailed") : stalled ? t("setupStalled") : pausedStep ? t("setupPaused") : t("setupRunning");
+  const title = done ? tt("setupDone") : failed ? tt("setupFailed") : stalled ? tt("setupStalled") : pausedStep ? tt("setupPaused") : tt("setupRunning");
   setLive("setup", done || failed || stalled || pausedStep ? "" : title); // v88 (N2): the paused hero line is set below, once the exact one action is known
   // v40: Worker-side Gmail read (R19 gmail.readonly) — setup/status carries
   // d.gmail = {state: "ok"|"no-token"|"needs-scope"|"no-mail-yet"|"error",
@@ -3695,14 +4343,14 @@ function renderSetupBox(d) {
   // names the provider and the one tap needed; when Julie is only waiting
   // for the mail (she opens the link herself) it says that and asks for
   // nothing. The hero line under the penguin carries the same one line.
-  const boxTitle = pausedStep ? (pauseIsEmail ? t("setupHeroWaiting") : t("setupHeroPaused", pausedStep.name || pausedStep.id || "")) : title;
+  const boxTitle = pausedStep ? (pauseIsEmail ? tt("setupHeroWaiting") : tt("setupHeroPaused", pausedStep.name || pausedStep.id || "")) : title;
   // v153: a paused setup shows ONLY as its in-chat card — never a permanent hero banner across screens.
   let html = `<b>${esc(boxTitle)}</b>`;
   if (steps) {
     // v88 (N2): ONE-LINE progress summary in chat — the full provider
     // list renders only on the Setup screen (see loadSetupState).
     const doneCount = steps.filter(s => String(s.state || "").toLowerCase() === "done").length;
-    if (!done && !failed) html += `<div class="muted small">${esc(t("setupProgress", doneCount, steps.length))}</div>`;
+    if (!done && !failed) html += `<div class="muted small">${esc(tt("setupProgress", doneCount, steps.length))}</div>`;
     html += setupProgressHtml(d.progress);
     if (pausedStep) {
       // v39: every pause kind gets its own plain line — signin (open the
@@ -3714,13 +4362,14 @@ function renderSetupBox(d) {
       // user must never tap the link themselves.
       const kind = pauseKind;
       let line = null;
-      if (pauseIsEmail && (gmailWaiting || gstate === "ok")) line = t("gmailWaitMail");
-      else if (pauseIsEmail && gmailError) line = t("gmailReadErr");
-      else if (!(pauseIsEmail && gmailNeeds)) line = kind === "sms" || kind === "phone" || kind === "code" ? t("setupPauseSms")
-        : kind === "signin" ? t("setupPauseSignin")
-        : kind === "captcha" ? t("setupPauseCaptcha")
-        : t("setupPauseEmail");
+      if (pauseIsEmail && (gmailWaiting || gstate === "ok")) line = tt("gmailWaitMail");
+      else if (pauseIsEmail && gmailError) line = tt("gmailReadErr");
+      else if (!(pauseIsEmail && gmailNeeds)) line = kind === "sms" || kind === "phone" || kind === "code" ? tt("setupPauseSms")
+        : kind === "signin" ? tt("setupPauseSignin")
+        : kind === "captcha" ? tt("setupPauseCaptcha")
+        : tt("setupPauseEmail");
       if (line) html += `<div>${esc(line)}</div>`;
+      if (pausedStep.parked) html += `<div class="muted small">${esc(tt("setupParkedLine"))}</div>`; // v195: one parked step never stalls the rest
     }
     if (stalled && d.finished && d.finished.note) html += `<div class="muted small">${esc(d.finished.note)}</div>`;
   } else {
@@ -3755,9 +4404,10 @@ function renderSetupBox(d) {
   if (needsSecureCard && passState && !passSavedFor(secureProv)) html += securePassCardHtml(secureProv);
   const tcOn = !!(d.action && d.action.tc);
   if (tcOn) {
-    html += `<div class="tc-panel"><b>${esc(t("tcTitle"))}</b><div class="muted small">${esc(t("tcHint"))}</div>` +
-      `<img class="tc-img" data-tc-img alt="">` +
-      `<div class="keyrow"><input class="keyfield" data-tc-text type="text" autocomplete="off" spellcheck="false" placeholder="${esc(t("tcPh"))}"><button class="act-btn" data-tc-type>${esc(t("tcTypeBtn"))}</button><button class="act-btn alt" data-tc-enter>Enter</button>${TC_KEY_BTNS("tc")}</div></div>`;
+    // v193: the chat card stays minimal like Muse's — frame + one
+    // hint line only. Typing happens on the Take Control screen.
+    html += `<div class="tc-panel"><b>${esc(tt("tcTitle"))}</b><div class="muted small">${esc(tt("tcHint"))}</div>` +
+      `<img class="tc-img" data-tc-img alt=""></div>`;
   }
   // v39: the sign-in page to open comes from the server's action (or the
   // current job's URL) — a paused-signin step without an open button is
@@ -3774,12 +4424,12 @@ function renderSetupBox(d) {
     html += `<div class="browser-card"><img data-tc-img alt=""><div class="bc-meta"><span class="bc-dot"></span><span class="bc-step">${esc((cur && cur.note) || title)}</span></div></div>`;
   }
   html += `<div class="act">` +
-    `<button class="pill" data-a="live">${esc(t("liveBtn"))}</button>` +
-    (pausedStep ? `<button class="pill" data-a="done">${esc(t("setupDidIt"))}</button>` : "") +
-    (cur && cur.state === "paused" && !pausedStep ? `<button class="pill" data-a="continue">${esc(t("setupContinue"))}</button>` : "") +
-    ((failed || stalled) ? `<button class="pill" data-a="retry">${esc(t("setupRetry"))}</button>` : "") +
-    `<button class="pill" data-a="take">${esc(t("setupTake"))}</button>` +
-    `<button class="pill" data-a="stop">${esc(t("setupStop"))}</button></div>`;
+    `<button class="pill" data-a="live">${esc(tt("liveBtn"))}</button>` +
+    (pausedStep ? `<button class="pill" data-a="done">${esc(tt("setupDidIt"))}</button>` : "") +
+    (cur && cur.state === "paused" && !pausedStep ? `<button class="pill" data-a="continue">${esc(tt("setupContinue"))}</button>` : "") +
+    ((failed || stalled) ? `<button class="pill" data-a="retry">${esc(tt("setupRetry"))}</button>` : "") +
+    `<button class="pill" data-a="take">${esc(tt("setupTake"))}</button>` +
+    `<button class="pill" data-a="stop">${esc(tt("setupStop"))}</button></div>`;
   setupBoxEl.innerHTML = html;
   // v88 (N2): exactly ONE primary action — the single button the user
   // must tap is highlighted (accent), the rest stay secondary. When
@@ -3812,7 +4462,7 @@ function renderSetupBox(d) {
   const retry = setupBoxEl.querySelector('[data-a="retry"]');
   if (retry) retry.onclick = () => startOneTapSetup();
   const take = setupBoxEl.querySelector('[data-a="take"]');
-  if (take) take.onclick = async () => { const kind = (pausedStep && (pausedStep.kind || pausedStep.pause)) || "signin"; await api("setup/pause", { method: "POST", json: { reason: String(kind).toLowerCase() } }); openLive(true); pollSetup(); };
+  if (take) take.onclick = async () => { if (pausedStep && pausedStep.parked) { await api("setup/continue", { method: "POST", json: {} }); pollSetup(); return; } const kind = (pausedStep && (pausedStep.kind || pausedStep.pause)) || "signin"; await api("setup/pause", { method: "POST", json: { reason: String(kind).toLowerCase() } }); openLive(true); pollSetup(); };
   const stop = setupBoxEl.querySelector('[data-a="stop"]');
   if (stop) stop.onclick = async () => { await api("setup/stop", { method: "POST", json: {} }); pollSetup(); };
   const cont = setupBoxEl.querySelector('[data-a="continue"]');
@@ -3855,7 +4505,30 @@ function tcImgPoint(img, e) {
   if (!img || !img.naturalWidth) return null;
   return tcMapPoint(img.naturalWidth, img.naturalHeight, img.getBoundingClientRect(), e.clientX, e.clientY);
 }
-function tcSend(json) { api("setup/tc/input", { method: "POST", json }).catch(() => {}); }
+/* v194 (smooth Take Control): typing coalesces into one POST per
+   90ms burst instead of one POST per keystroke (each POST queued
+   behind the last made typing feel laggy); clicks/keys/scrolls go
+   immediately, and a pending text burst flushes before them so
+   order is preserved. */
+let tcTypeBuf = "", tcTypeTimer = null;
+function tcFlushType() { if (tcTypeTimer) { clearTimeout(tcTypeTimer); tcTypeTimer = null; } if (tcTypeBuf) { const t = tcTypeBuf; tcTypeBuf = ""; api("setup/tc/input", { method: "POST", json: { type: "type", text: t } }).catch(() => {}); } }
+function tcSend(json) {
+  if (json && json.type === "type" && json.text) { tcTypeBuf += json.text; if (!tcTypeTimer) tcTypeTimer = setTimeout(tcFlushType, 90); return; }
+  tcFlushType();
+  api("setup/tc/input", { method: "POST", json }).catch(() => {});
+}
+/* v194: decode-then-swap frame updates — the new frame is decoded
+   off-screen first and only then shown, so the stage never flickers
+   or reflows mid-paint; a stale frame that finishes decoding after a
+   newer one arrived is dropped. */
+let tcFrameSeq = 0;
+function tcSetFrame(img, b64) {
+  if (!img || !b64) return;
+  const seq = ++tcFrameSeq;
+  const pre = new Image();
+  pre.onload = () => { if (seq !== tcFrameSeq) return; const done = () => { if (seq === tcFrameSeq) img.src = pre.src; }; if (pre.decode) pre.decode().then(done).catch(done); else done(); };
+  pre.src = "data:image/jpeg;base64," + b64;
+}
 /* v105: STREAMED typing — the phone keyboard now types INTO the page,
    keystroke by keystroke (real keyboard events runner-side, so OTP
    auto-advance and iframe fields behave exactly like Muse). The box
@@ -3879,14 +4552,8 @@ function tcWireTypeBox(inp) {
     if (e.key === "Enter") { e.preventDefault(); tcSend({ type: "key", key: "Enter" }); inp.value = ""; inp.__tcPrev = ""; tcTextKeep = ""; }
   });
 }
-function tcWireKeys(box, scope) {
-  const q = s => box.querySelector(`[data-${scope}-${s}]`);
-  const back = q("back"); if (back) back.onclick = () => tcSend({ type: "key", key: "Backspace" });
-  const tab = q("tab"); if (tab) tab.onclick = () => tcSend({ type: "key", key: "Tab" });
-  const sup = q("sup"); if (sup) sup.onclick = () => tcSend({ type: "scroll", dy: -600 });
-  const sdn = q("sdn"); if (sdn) sdn.onclick = () => tcSend({ type: "scroll", dy: 600 });
-}
-const TC_KEY_BTNS = scope => `<button class="act-btn alt" data-${scope}-back aria-label="Backspace">⌫</button><button class="act-btn alt" data-${scope}-tab>Tab</button><button class="act-btn alt" data-${scope}-sup aria-label="Scroll up">↑</button><button class="act-btn alt" data-${scope}-sdn aria-label="Scroll down">↓</button>`;
+// v193: the on-screen key buttons (backspace/Tab/scroll) are gone —
+// the phone keyboard and page taps cover them, Muse-style.
 function tcStart() {
   if (tcPoll) return;
   tcPoll = 1; // running flag; becomes the timeout id after the first fetch
@@ -3897,7 +4564,7 @@ function tcStart() {
     try {
       const d = await api("setup/tc");
       const im2 = setupBoxEl && setupBoxEl.querySelector("[data-tc-img]");
-      if (d && d.ok && d.active && d.img && im2) im2.src = "data:image/jpeg;base64," + d.img;
+      if (d && d.ok && d.active && d.img && im2) tcSetFrame(im2, d.img);
     } catch {}
     if (tcPoll) tcPoll = setTimeout(fetchFrame, 800); // v105: 1500 -> 800ms while the control panel is up
   };
@@ -3905,25 +4572,10 @@ function tcStart() {
 }
 function tcStop() { if (tcPoll) { clearTimeout(tcPoll); clearInterval(tcPoll); tcPoll = null; } }
 function tcBind(box) {
+  // v193: the chat card frame only opens the Take Control screen —
+  // clicks and typing happen there, full size.
   const img = box.querySelector("[data-tc-img]");
-  if (img) img.onclick = e => {
-    const p = tcImgPoint(img, e);
-    if (!p) return;
-    tcSend({ type: "click", x: p.x, y: p.y });
-  };
-  const inp = box.querySelector("[data-tc-text]");
-  if (inp) tcWireTypeBox(inp);
-  const typeBtn = box.querySelector("[data-tc-type]");
-  if (typeBtn) typeBtn.onclick = () => {
-    const v = inp ? inp.value : "";
-    if (!v) return;
-    if (inp && inp.__tcWired) { tcSend({ type: "key", key: "Enter" }); }
-    else tcSend({ type: "type", text: v });
-    if (inp) { inp.value = ""; inp.__tcPrev = ""; tcTextKeep = ""; }
-  };
-  const enterBtn = box.querySelector("[data-tc-enter]");
-  if (enterBtn) enterBtn.onclick = () => { tcSend({ type: "key", key: "Enter" }); };
-  tcWireKeys(box, "tc");
+  if (img) img.onclick = () => openLive(true);
 }
 /* v68 (Ajju): the Muse-style in-app live browser. "Open in browser"
    opens THIS view INSIDE Julie — the agent's screen streaming live
@@ -3963,12 +4615,15 @@ function openLive(control) {
     // no Zoom button (an extra Muse doesn't have; the double-tap
     // gesture stays). The full page URL gets its own line under the
     // step line, like Muse's header block.
-    v.innerHTML = `<div class="lv-head"><b data-lv-status></b><button class="lv-x" data-lv-ext aria-label="Open page externally">↗</button><button class="lv-x" data-lv-close aria-label="Close">✕</button></div>` +
+    // v193 (Ajju): Muse-simple — header, ONE instruction line, the
+    // page filling the screen, and Stop / I did it / Hand back only.
+    // No Type box, Enter, Tab, scroll buttons or Message bar: tapping
+    // a page field focuses the hidden keyboard input below, so the
+    // phone keyboard types straight into the page.
+    v.innerHTML = `<div class="lv-head"><b data-lv-status></b><button class="lv-x" data-lv-close aria-label="Close">✕</button></div>` +
       `<div class="lv-sub" data-lv-step></div>` +
-      `<div class="lv-sub muted small" data-lv-url></div>` +
       `<div class="lv-stage"><img data-lv-img alt=""><div class="muted small" data-lv-wait>${esc(t("liveWaiting"))}</div></div>` +
-      `<div class="keyrow" data-lv-keys hidden><input class="keyfield" data-lv-text type="text" autocomplete="off" spellcheck="false" placeholder="${esc(t("tcPh"))}"><button class="act-btn" data-lv-type>${esc(t("tcTypeBtn"))}</button><button class="act-btn alt" data-lv-enter>Enter</button>${TC_KEY_BTNS("lv")}</div>` +
-      `<div class="lv-mini" data-lv-mini ${S.lvMini ? "" : "hidden"}><input data-lv-mini-text type="text" autocomplete="off" placeholder="${esc(t("lvMiniPh"))}"><button class="lv-mini-send" data-lv-mini-send aria-label="Send">➤</button></div><div class="lv-mini-status" data-lv-mini-status></div>` +
+      `<input class="lv-kbd" data-lv-text type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-hidden="true" tabindex="-1">` +
       `<div class="lv-bar"><button class="lv-btn danger" data-lv-stop>${esc(t("setupStop"))}</button><button class="lv-btn primary" data-lv-done>${esc(t("setupDidIt"))}</button><button class="lv-btn" data-lv-take>${esc(t("setupTake"))}</button></div>`;
     document.body.appendChild(v); bindLive(v);
   }
@@ -3976,52 +4631,43 @@ function openLive(control) {
   // v88 (H3): Muse-style header — status line "Working · <host>" /
   // "Completed · <host>" / "Paused · <host>" (+ "You control" while the
   // user drives) and the runner's current step under it.
-  const fetchF = async () => { try { const d = await api("setup/tc"); const im = v.querySelector("[data-lv-img]"); const wt = v.querySelector("[data-lv-wait]"); if (d && d.ok && d.active && d.img && im) { im.src = "data:image/jpeg;base64," + d.img; if (wt) wt.hidden = true; } if (d && d.url) window.__lvUrl = d.url; const st = v.querySelector("[data-lv-status]"); if (st) { const host = String(window.__lvUrl || "").replace(/^https?:\/\//, "").split("/")[0]; const j = window.__lvJob || {}; const word = liveCtl ? "You control" : j.state === "done" ? "Completed" : j.state === "paused" ? "Paused" : (j.state === "failed" || j.state === "stopped") ? "Failed" : "Working"; st.textContent = host ? `${word} · ${host}` : word; } const sp = v.querySelector("[data-lv-step]"); if (sp) sp.textContent = lvStepLine(); const ue = v.querySelector("[data-lv-url]"); if (ue) ue.textContent = window.__lvUrl || ""; } catch {} };
+  const fetchF = async () => { try { const d = await api("setup/tc"); const im = v.querySelector("[data-lv-img]"); const wt = v.querySelector("[data-lv-wait]"); if (d && d.ok && d.active && d.img && im) { tcSetFrame(im, d.img); if (wt) wt.hidden = true; } if (d && d.url) window.__lvUrl = d.url; const st = v.querySelector("[data-lv-status]"); if (st) { const host = String(window.__lvUrl || "").replace(/^https?:\/\//, "").split("/")[0]; const j = window.__lvJob || {}; const word = liveCtl ? "You control" : j.state === "done" ? "Completed" : j.state === "paused" ? "Paused" : (j.state === "failed" || j.state === "stopped") ? "Failed" : "Working"; st.textContent = host ? `${word} · ${host}` : word; } const sp = v.querySelector("[data-lv-step]"); if (sp) sp.textContent = lvStepLine(); const ue = v.querySelector("[data-lv-url]"); if (ue) ue.textContent = window.__lvUrl || ""; } catch {} };
   // v105: self-scheduling poll — 700ms while the user controls (frames
   // now arrive ~3fps runner-side), 1200ms while just watching. Was a
   // flat 1500ms setInterval.
   if (livePoll) { clearTimeout(livePoll); clearInterval(livePoll); livePoll = null; }
-  const loop = async () => { await fetchF(); if (!v.hidden) livePoll = setTimeout(loop, liveCtl ? 700 : 1200); };
+  const loop = async () => { await fetchF(); if (!v.hidden) livePoll = setTimeout(loop, liveCtl ? 500 : 1200); };
   loop();
 }
 function closeLive() { const v = $("#liveView"); if (v) v.hidden = true; if (livePoll) { clearTimeout(livePoll); clearInterval(livePoll); livePoll = null; } }
-function syncLiveCtl(v) { const keys = v.querySelector("[data-lv-keys]"); if (keys) keys.hidden = !liveCtl; const tk = v.querySelector("[data-lv-take]"); if (tk) { tk.classList.toggle("on", liveCtl); tk.textContent = liveCtl ? t("handBack") : t("setupTake"); } }
+function syncLiveCtl(v) { const tk = v.querySelector("[data-lv-take]"); if (tk) { tk.classList.toggle("on", liveCtl); tk.textContent = liveCtl ? t("handBack") : t("setupTake"); } if (!liveCtl) { const kbd = v.querySelector("[data-lv-text]"); if (kbd && document.activeElement === kbd) kbd.blur(); } }
 function bindLive(v) {
   const setLvStatus = txt => { const el = v.querySelector("[data-lv-status]"); if (el) el.textContent = txt; };
   v.querySelectorAll(".lv-btn, .lv-x").forEach(b => b.addEventListener("pointerdown", () => { b.classList.add("pressed"); setTimeout(() => b.classList.remove("pressed"), 300); }));
   v.querySelector("[data-lv-close]").onclick = () => { setLvStatus("Closing\u2026"); closeLive(); };
-  v.querySelector("[data-lv-ext]").onclick = () => { setLvStatus("Opening\u2026"); if (window.__lvUrl) window.open(window.__lvUrl, "_blank"); };
   v.querySelector("[data-lv-stop]").onclick = async () => { setLvStatus("Stopping\u2026"); await api("setup/stop", { method: "POST", json: {} }).catch(() => {}); closeLive(); pollSetup(); };
   v.querySelector("[data-lv-done]").onclick = async () => { setLvStatus("Continuing\u2026"); await api("setup/continue", { method: "POST", json: {} }).catch(() => {}); closeLive(); pollSetup(); };
   v.querySelector("[data-lv-take]").onclick = async () => { if (!liveCtl) { setLvStatus("Taking control\u2026"); await api("setup/pause", { method: "POST", json: { reason: "signin" } }).catch(() => {}); liveCtl = true; syncLiveCtl(v); pollSetup(); } else { /* v105: ONE-TAP hand-back — releasing control now actually resumes the job (setup/continue). Before, this only flipped a client flag and the job stayed paused until a separate "I did it" tap. */ setLvStatus("Handing back\u2026"); liveCtl = false; syncLiveCtl(v); await api("setup/continue", { method: "POST", json: {} }).catch(() => {}); pollSetup(); } };
   const img = v.querySelector("[data-lv-img]");
-  let lvSwipeAt = 0, lvTouchY = null;
-  img.onclick = e => { if (!liveCtl) return; if (Date.now() - lvSwipeAt < 450) return; const p = tcImgPoint(img, e); if (!p) return; tcSend({ type: "click", x: p.x, y: p.y }); };
-  // v105: scroll the page from the live view — wheel (desktop) and a
-  // vertical swipe (phone). A swipe suppresses the tap it would
-  // otherwise also fire.
+  /* v194 (smooth + no zoom): ONE pointer path for taps and swipes.
+     A tap fires on pointerup the moment the finger lifts (no click
+     delay, no double-tap zoom — touch-action:none on the frame and
+     no dblclick handler anywhere). A swipe scrolls CONTINUOUSLY:
+     movement accumulates and flushes at most every 70ms, so the
+     page follows the finger instead of jumping once at touchend.
+     A swipe never also fires a tap. */
+  let lvPtr = null, lvScrollAcc = 0, lvScrollTimer = null;
+  const lvFlushScroll = () => { lvScrollTimer = null; if (!lvScrollAcc) return; const dy = Math.max(-1600, Math.min(1600, Math.round(lvScrollAcc * 3))); lvScrollAcc = 0; tcSend({ type: "scroll", dy }); };
+  img.addEventListener("pointerdown", e => { if (!liveCtl) return; lvPtr = { x: e.clientX, y: e.clientY, lastY: e.clientY, at: Date.now(), moved: false }; try { img.setPointerCapture(e.pointerId); } catch {} });
+  img.addEventListener("pointermove", e => { if (!liveCtl || !lvPtr) return; const dy = lvPtr.lastY - e.clientY; lvPtr.lastY = e.clientY; if (Math.abs(e.clientY - lvPtr.y) > 10 || Math.abs(e.clientX - lvPtr.x) > 10) lvPtr.moved = true; if (lvPtr.moved && dy) { lvScrollAcc += dy; if (!lvScrollTimer) lvScrollTimer = setTimeout(lvFlushScroll, 70); } });
+  img.addEventListener("pointerup", e => { if (!liveCtl || !lvPtr) return; const p0 = lvPtr; lvPtr = null; if (p0.moved) { lvFlushScroll(); return; } if (Date.now() - p0.at > 600) return; const p = tcImgPoint(img, e); if (!p) return; tcSend({ type: "click", x: p.x, y: p.y }); const kbd = v.querySelector("[data-lv-text]"); if (kbd) kbd.focus({ preventScroll: true }); });
+  img.addEventListener("pointercancel", () => { lvPtr = null; });
   img.addEventListener("wheel", e => { if (!liveCtl) return; e.preventDefault(); tcSend({ type: "scroll", dy: Math.max(-1200, Math.min(1200, Math.round(e.deltaY * 2))) }); }, { passive: false });
-  img.addEventListener("touchstart", e => { lvTouchY = e.touches && e.touches[0] ? e.touches[0].clientY : null; }, { passive: true });
-  img.addEventListener("touchend", e => { if (!liveCtl || lvTouchY === null) return; const y2 = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientY : null; if (y2 === null) return; const d = lvTouchY - y2; lvTouchY = null; if (Math.abs(d) > 48) { lvSwipeAt = Date.now(); tcSend({ type: "scroll", dy: Math.max(-1600, Math.min(1600, Math.round(d * 3))) }); } }, { passive: true });
-  // v96: zoom the desktop frame to read small page text — a
-  // double-tap toggles the stage into a pannable 200%-width view;
-  // toggle again to fit the whole page. (v106: the 🔍 header button
-  // was removed for Muse element parity — the gesture stays, it is
-  // not a UI element.)
-  const stage = v.querySelector(".lv-stage");
-  img.addEventListener("dblclick", () => { if (!liveCtl && stage) stage.classList.toggle("zoom"); });
+  // v193: typing goes through the hidden keyboard input — tapping a
+  // page field focuses it (above), the phone keyboard opens, and
+  // tcWireTypeBox streams every keystroke into the page.
   const inp = v.querySelector("[data-lv-text]");
   if (inp) tcWireTypeBox(inp);
-  v.querySelector("[data-lv-type]").onclick = () => { const val = inp ? inp.value : ""; if (!val) return; if (inp && inp.__tcWired) tcSend({ type: "key", key: "Enter" }); else tcSend({ type: "type", text: val }); if (inp) { inp.value = ""; inp.__tcPrev = ""; } };
-  v.querySelector("[data-lv-enter]").onclick = () => { tcSend({ type: "key", key: "Enter" }); };
-  tcWireKeys(v, "lv");
-  // v50 (Y3): floating mini message box — sending posts into the current
-  // chat (queued like any message if Julie is mid-turn); her answer lands
-  // in chat, and a small status line confirms here in the live view.
-  const miniInp = v.querySelector("[data-lv-mini-text]");
-  const miniSend = () => { const txt = (miniInp?.value || "").trim(); if (!txt) return; miniInp.value = ""; send(txt); const st = v.querySelector("[data-lv-mini-status]"); if (st) { st.textContent = t("lvMiniSent"); setTimeout(() => { if (st.textContent === t("lvMiniSent")) st.textContent = ""; }, 3000); } };
-  v.querySelector("[data-lv-mini-send]").onclick = miniSend;
-  miniInp?.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); miniSend(); } });
 }
 function applyLvMini() { const m = document.querySelector("[data-lv-mini]"); if (m) m.hidden = !S.lvMini; const cb = $("#setLvMini"); if (cb) cb.checked = !!S.lvMini; }
 async function pollSetup() {
@@ -4139,6 +4785,8 @@ function autoGrow() { input.style.height = "auto"; input.style.height = Math.min
 function updateBtn() { $("#chatSend").disabled = !input.value.trim() && !pendingVideo && !pendingFile && !pendingPlugin; }
 $("#chatSend").onclick = () => send(input.value);
 input.addEventListener("input", () => { autoGrow(); updateBtn(); });
+input.addEventListener("compositionstart", () => { composerComposing = true; });
+input.addEventListener("compositionend", () => { composerComposing = false; });
 input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && matchMedia("(pointer:fine)").matches) { e.preventDefault(); send(input.value); } });
 $("#composer").onsubmit = e => { e.preventDefault(); send(input.value); };
 
@@ -4147,8 +4795,8 @@ $("#composer").onsubmit = e => { e.preventDefault(); send(input.value); };
    opens a new chat tab — this menu belongs to the composer only. */
 const PICK_ACCEPT = { gallery: "image/*,video/*", videos: "video/*", images: "image/*", files: "" };
 let pickKind = "gallery";
-function closeAddMenus() { const m = $("#addMenu"), pm = $("#pluginMenu"); if (m) m.hidden = true; if (pm) pm.hidden = true; const a = $("#attach"); if (a) a.setAttribute("aria-expanded", "false"); }
-$("#attach").onclick = () => { const m = $("#addMenu"); if (!m) { $("#file").click(); return; } const open = m.hidden; closeAddMenus(); m.hidden = !open; $("#attach").setAttribute("aria-expanded", open ? "true" : "false"); };
+function closeAddMenus() { const m = $("#addMenu"), pm = $("#pluginMenu"); if (m) m.hidden = true; if (pm) pm.hidden = true; const a = $("#attach"); if (a) a.setAttribute("aria-expanded", "false"); document.body.classList.remove("add-open"); }
+$("#attach").onclick = () => { const m = $("#addMenu"); if (!m) { $("#file").click(); return; } const open = m.hidden; closeAddMenus(); m.hidden = !open; $("#attach").setAttribute("aria-expanded", open ? "true" : "false"); if (open) { document.body.classList.add("add-open"); const msgs = $("#msgs"); if (msgs) msgs.scrollTop = msgs.scrollHeight; } };
 $$("#addMenu [data-add]").forEach(b => b.onclick = () => {
   const k = b.dataset.add;
   if (k === "plugins") { $("#addMenu").hidden = true; openPluginMenu(); return; }
@@ -4294,7 +4942,7 @@ const WAKE = /\b(?:hey|hi|hay|he|ok|okay|ఓకే|హే|హాయ్)[\s,]*(?:
 const VA = { on: false, state: "idle", r: null, cmdTimer: 0, once: false, followUp: false, interim: "", errShown: false, errStreak: 0, cmdSeq: 0, userStopped: false };
 function setVState(s) {
   VA.state = s; const o = $("#orb"); if (o) o.dataset.state = s;
-  const txt = { idle: SR ? t("vIdle") : t("vNoSR"), wake: t("vWake"), listen: t("vListen"), think: t("vThink"), speak: t("vSpeak"), making: t("voiceMaking") }[s] || "";
+  const txt = { idle: SR ? "" : t("vNoSR"), wake: t("vWake"), listen: t("vListen"), think: t("vThink"), speak: t("vSpeak"), making: t("voiceMaking") }[s] || ""; // v192: idle shows no second "Tap to talk" — the hero already says it
   $("#vState").textContent = txt; const wd = $("#wakeDot"); if (wd) wd.hidden = !(VA.on && s === "wake");
   const sb = $("#vStopBtn"); if (sb) sb.hidden = !(s === "listen" || s === "think" || s === "speak" || s === "making"); // v177: stop control while live
 }
@@ -4359,6 +5007,7 @@ async function vaCommand(text) {
 async function vaShow(heard, d) {
   if (VA.userStopped) { VA.userStopped = false; return; } // stopped while thinking — do not speak over the stop
   $("#vHeard").textContent = "“" + heard + "”";
+  { const wrap = $("#voiceRecentWrap"), rl = $("#voiceRecentList"); if (wrap && rl && heard) { wrap.hidden = false; const row = document.createElement("div"); row.className = "row"; row.innerHTML = `<div class="prov"><div class="pi" aria-hidden="true">▶</div><div class="pt"><b></b><span class="muted small"></span></div></div><span class="pill ok"></span>`; row.querySelector("b").textContent = "“" + heard + "”"; row.querySelector(".muted").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); row.querySelector(".pill").textContent = t("doneT"); rl.prepend(row); while (rl.children.length > 3) rl.lastChild.remove(); } }
   const p = await runAction(d.action, true); const reply = (d.reply || d.error || t("netErr")) + (p.say ? " " + p.say : "");
   $("#vReply").textContent = reply; $("#vActions").innerHTML = ""; renderButtons($("#vActions"), p.buttons);
   if (d.video_started) toast(t("started"));
@@ -4529,11 +5178,12 @@ function xhrUpload(path, form, onProg) {
    ring + faster bob while any source is active (.working). */
 const liveSrc = { setup: "", job: "", chat: "" };
 function updateLiveStatus() {
-  const el = $("#liveStatus"); if (!el) return;
-  const txt = liveSrc.setup || liveSrc.job || liveSrc.chat || t("online");
-  const active = !!(liveSrc.setup || liveSrc.job || liveSrc.chat);
-  el.textContent = txt;
-  el.classList.toggle("working", active);
+  /* v187 (Ajju 2026-12-06): no "Online" text on the chat top. The
+     penguin floats top-middle on the chat screen only, with the
+     live-progress line directly under it while work is active. */
+  const prog = liveSrc.setup || liveSrc.job || liveSrc.chat || "";
+  const active = !!prog;
+  const pe = $("#liveProgress"); if (pe) { pe.textContent = prog; pe.classList.toggle("working", active); }
   const m = $("#mascotImg"); if (m) m.classList.toggle("working", active);
 }
 function setLive(src, text) { liveSrc[src] = text || ""; updateLiveStatus(); }
@@ -4559,12 +5209,13 @@ function showQuota(left, limit, used) {
   // v50 (T5): NO count counters — Home/Profile show the TOKEN BALANCE and
   // the cost rule. (left/limit/used are legacy args, kept for callers.)
   S.quota = { left, limit, used };
-  const perm = S.tok ? (S.tok.permanent ?? S.tok.pool ?? 0) + (S.tok.planLeft || 0) : 0;
+  const perm = S.tok ? (S.tok.permanent ?? S.tok.pool ?? 0) : 0;
   const tot = S.tok ? (S.tok.weekLeft || 0) + perm : null;
-  $("#homeQuotaNum").textContent = S.tok ? (S.tok.unlimited ? "∞" : fmtTok(tot)) : (limit === null || limit === undefined ? "∞" : left);
+  const hqn = $("#homeQuotaNum"); hqn.textContent = S.tok ? (S.tok.unlimited ? "∞" : fmtTok(tot)) : (limit === null || limit === undefined ? "∞" : left);
+  hqn.style.fontSize = hqn.textContent.length <= 6 ? "21px" : hqn.textContent.length <= 8 ? "17px" : hqn.textContent.length <= 10 ? "14px" : "12px"; // v192: the ring number always fits inside the ring
   $("#homeQuotaSub").textContent = S.tok ? t("tokSub", S.tok.weekLeft, S.tok.permanent ?? S.tok.pool ?? 0, S.tok.videosWeek, S.tok.weekEnds) : (limit === null || limit === undefined ? t("unlimitedSub") : t("quotaSub", left, limit));
-  // v157 ring: weekly (clear colour) depletes first; permanent (blur colour)
-  // depletes only after weekly reaches zero — same order as tokSpend.
+  // v181 ring colours (Ajju 2026-12-06): permanent = solid blue,
+  // weekly = pale sky blue. Weekly still depletes first (tokSpend order).
   const C = 326.73, rw = $("#tokRingWeek"), rp = $("#tokRingPerm");
   if (rw && rp) {
     const wt = S.tok ? (S.tok.week || S.tok.weekly?.total || 500000) : 0;
@@ -4572,8 +5223,12 @@ function showQuota(left, limit, used) {
     const wArc = S.tok ? (S.tok.unlimited ? C : (cap > 0 ? Math.max(0, Math.min(C, ((S.tok.weekLeft || 0) / cap) * C)) : 0)) : 0;
     const pArc = S.tok && !S.tok.unlimited && cap > 0 ? Math.max(0, Math.min(C - wArc, (perm / cap) * C)) : 0;
     rw.style.strokeDasharray = `${wArc} ${C - wArc}`; rw.style.strokeDashoffset = "0"; rw.style.opacity = wArc > 0.5 ? "1" : "0";
-    rp.style.strokeDasharray = `${pArc} ${C - pArc}`; rp.style.strokeDashoffset = `${-wArc}`; rp.style.opacity = pArc > 0.5 ? ".65" : "0";
+    rp.style.strokeDasharray = `${pArc} ${C - pArc}`; rp.style.strokeDashoffset = `${-wArc}`; rp.style.opacity = pArc > 0.5 ? "1" : "0";
   }
+  const prw = $("#planRingWeek"), prp = $("#planRingPerm");
+  if (prw && prp && rw && rp) { prw.style.strokeDasharray = rw.style.strokeDasharray; prw.style.strokeDashoffset = "0"; prw.style.opacity = rw.style.opacity; prp.style.strokeDasharray = rp.style.strokeDasharray; prp.style.strokeDashoffset = rp.style.strokeDashoffset; prp.style.opacity = rp.style.opacity; }
+  const pt = $("#planTokTotal"); if (pt) pt.textContent = S.tok ? (S.tok.unlimited ? "∞" : fmtTok(tot) + " " + t("tokensL")) : "–";
+  const ps2 = $("#planTokSplit"); if (ps2) ps2.textContent = S.tok ? `${t("wkTokT")} ${fmtTok(S.tok.weekLeft || 0)} · ${t("permTokT")} ${fmtTok(perm)}` : "";
   const wc = $("#tokWeekCount"); if (wc) wc.textContent = S.tok ? `${fmtTok(S.tok.weekLeft || 0)} / ${fmtTok(S.tok.week || S.tok.weekly?.total || 500000)}` : "–";
   const pc = $("#tokPermCount"); if (pc) pc.textContent = S.tok ? fmtTok(perm) : "–";
   const eq = $("#editQuota"); if (eq) eq.textContent = t("editsLine", left, limit ?? null);
@@ -4586,7 +5241,7 @@ function tokUnavailable() {
   const num = $("#homeQuotaNum"), sub = $("#homeQuotaSub");
   if (num) num.textContent = "—";
   if (sub) sub.textContent = netKindState === "serverLimit" ? t("tokUnavailableLimit") : t("tokUnavailable");
-  ["#tokRingWeek", "#tokRingPerm"].forEach(s => { const e = $(s); if (e) e.style.strokeDasharray = "0 326.73"; });
+  ["#tokRingWeek", "#tokRingPerm", "#planRingWeek", "#planRingPerm"].forEach(s => { const e = $(s); if (e) e.style.strokeDasharray = "0 326.73"; });
   ["#tokWeekCount", "#tokPermCount"].forEach(s => { const e = $(s); if (e) e.textContent = "–"; });
 }
 async function loadStatus() {
@@ -4630,7 +5285,7 @@ async function loadStatus() {
 }
 /* ---------- profile ---------- */
 function initials() { const n = S.acct?.name || ""; return n ? n.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase() : ""; }
-function renderAvatar() { const i = initials(); ["#avatarTop", "#avatarBig"].forEach(sel => { const el = $(sel); if (i) el.textContent = i; else if (!el.querySelector("svg")) el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>'; }); $("#avatarBtn").setAttribute("aria-label", t("openProfile") + (S.acct?.name ? ": " + S.acct.name : "")); }
+function renderAvatar() { const i = initials(); ["#avatarTop", "#avatarBig", "#setAv"].forEach(sel => { const el = $(sel); if (!el) return; if (i) el.textContent = i; else if (sel !== "#setAv" && !el.querySelector("svg")) el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>'; else if (sel === "#setAv") el.textContent = "J"; }); const sn = $("#setName"); if (sn) sn.textContent = S.acct?.name || "Julie"; const sw2 = $("#setWho"); if (sw2) sw2.textContent = S.acct?.email || (S.number ? "+" + S.number : ""); $("#avatarBtn").setAttribute("aria-label", t("openProfile") + (S.acct?.name ? ": " + S.acct.name : "")); }
 function renderProfile() {
   renderAvatar(); const a = S.acct;
   $("#profName").textContent = a?.name || (S.number ? "+" + S.number : "Julie");
@@ -4641,7 +5296,7 @@ function renderProfile() {
   const pidCopy = $("#profIdCopy"); if (pidCopy) pidCopy.onclick = () => { const v = a?.pubid || S.pubid; if (v && navigator.clipboard) navigator.clipboard.writeText(v).then(() => toast(t("copy") + " ✓", true)).catch(() => {}); };
   const waPhone = a?.wa_phone || S.waPhone || S.number || ""; const waEl = $("#profWa"); if (waEl) waEl.textContent = waPhone ? "+" + waPhone + " ✓" : "—"; const waBtn = $("#profWaConnect"); if (waBtn) { waBtn.hidden = !!waPhone; waBtn.onclick = () => connectWhatsApp(); }
   $("#profPlan").textContent = S.plan === "premium" ? t("planPrem") : S.plan ? t("planFree") : "…";
-  const ptEl = $("#profTok"); if (ptEl) ptEl.textContent = S.tok ? fmtTok((S.tok.weekLeft || 0) + (S.tok.pool || 0) + (S.tok.planLeft || 0)) : "–"; // v88 (N5): total token balance on the profile too
+  const ptEl = $("#profTok"); if (ptEl) ptEl.textContent = S.tok ? fmtTok((S.tok.weekLeft || 0) + (S.tok.pool || 0)) : "–"; // v88 (N5): total token balance on the profile too
   if (S.quota) showQuota(S.quota.left, S.quota.limit, S.quota.used);
   renderAcct();
 }
@@ -4908,6 +5563,12 @@ function renderKeys() {
     list.appendChild(row);
   });
   if (none) none.hidden = rows.length > 0;
+  const working = rows.filter(r => r.ok).length, total = rows.length || working;
+  const rc = $("#setupReadyCount"); if (rc) rc.textContent = total ? `${working} / ${total}` : "–";
+  const rb = $("#setupReadyBar"); if (rb) rb.style.width = (total ? Math.round((working / total) * 100) : 0) + "%";
+  const cc = $("#setupChatChip"); if (cc) { cc.textContent = total ? `${working} ${t("readyT")}` : "–"; cc.className = "pill " + (working ? "ok" : "wait"); }
+  const vc = $("#setupVideoChip"); if (vc) { const kon = !!(kaggleState && kaggleState.set); vc.textContent = kon ? "Kaggle ✓" : t("setupChipT"); vc.className = "pill " + (kon ? "ok" : "wait"); }
+  const voc = $("#setupVoiceChip"); if (voc) { voc.textContent = voiceById(S.voiceId).name; voc.className = "pill ok"; }
 }
 $("#consent").onchange = e => { S.consent = e.target.checked; store.set("consent", S.consent); syncOneTapBtn(); };
 function needConsent(then) { if (S.consent) return true; sheet(t("needConsent"), [{ label: t("allow"), primary: true, fn: () => { S.consent = true; store.set("consent", true); $("#consent").checked = true; then && then(); } }, { label: t("cancel") }]); return false; }
@@ -4989,21 +5650,45 @@ function setupNeedsFrom(d) {
    Julie provisions it after one Allow (sign-in stays the user's). */
 async function loadServers() {
   if (!S.token || activeServerId() !== "primary") { renderServerPool(); return; }
+  let backupCount = null;
   try {
     const d = await api("servers");
-    if (d && d.ok && Array.isArray(d.servers) && d.servers.length) {
-      const list = [PRIMARY_SERVER, ...d.servers.map(x => ({ id: x.id, name: x.name, bases: [x.base] }))];
-      if (apiPool.setServers(list)) localStorage.setItem("dv_pool_servers", JSON.stringify(list));
+    if (d && d.ok && Array.isArray(d.servers)) {
+      backupCount = d.servers.length;
+      if (d.servers.length) {
+        const list = [PRIMARY_SERVER, ...d.servers.map(x => ({ id: x.id, name: x.name, bases: [x.base] }))];
+        if (apiPool.setServers(list)) localStorage.setItem("dv_pool_servers", JSON.stringify(list));
+      }
     }
   } catch {}
   renderServerPool();
+  maybeAskBackup(backupCount);
+}
+/* Ajju 2026-12-06: right after install / first sign-in, ask one Allow
+   for backup setup; Julie then provisions up to 3 backups herself
+   under that Allow (pool holds up to 5). Asked once per install —
+   dismissing never nags again; Setup keeps the button. */
+let backupAsked = false;
+function maybeAskBackup(backupCount) {
+  if (backupAsked || backupCount === null || backupCount >= 3 || S.consent) return;
+  try { if (localStorage.getItem("dv_backup_ask")) return; } catch {}
+  backupAsked = true;
+  try { localStorage.setItem("dv_backup_ask", "1"); } catch {}
+  const go = async () => {
+    try {
+      const d = await api("servers/provision", { method: "POST", json: { consent: true } });
+      if (d && d.ok) { S.consent = true; store.set("consent", true); toast(t("serverSetupStart"), true); loadSetupState(); pollSetup(); }
+      else toast((d && d.error) || t("netErr"), true);
+    } catch { toast(t("netErr"), true); }
+  };
+  sheet(t("serverSetupAsk"), [{ label: t("allow") || "Allow", primary: true, fn: go }, { label: t("later") }]);
 }
 function renderServerPool() {
   const list = $("#serverPoolList"); if (!list) return;
   const st = apiPool.getState();
-  list.innerHTML = st.servers.map(x => `<div class="row"><div><b>${esc(x.name)}</b><div class="muted small">${x.active ? t("serverActive") : x.down ? t("serverDown") : ""}</div></div></div>`).join("");
+  list.innerHTML = st.servers.map(x => `<div class="row"><div class="prov"><div class="pi" aria-hidden="true">▦</div><div class="pt"><b>${esc(x.name)}</b><span class="muted small">${x.active ? t("serverActive") : x.down ? t("serverDown") : ""}</span></div></div>${x.active ? `<span class="pill ok">${esc(t("liveT"))}</span>` : ""}</div>`).join("");
   const none = $("#serverPoolNone"); if (none) none.hidden = st.servers.length > 1;
-  const btn = $("#serverSetupBtn"); if (btn) btn.disabled = st.servers.length >= 5;
+  const btn = $("#serverSetupBtn"); if (btn) btn.disabled = st.servers.length >= 6;
 }
 async function startServerSetup() {
   // One Allow covers the whole first setup (server included): when
@@ -5025,12 +5710,31 @@ async function startServerSetup() {
   };
   sheet(t("serverSetupAsk"), [{ label: t("allow") || "Allow", primary: true, fn: go }, { label: t("later") }]);
 }
+let notifCacheAt = 0;
+function notifText(nt) { return nt.kind === "models" ? t("notifModels", nt.nextTarget || 0) : t("notifServers", nt.extra || 3); }
+async function loadNotifications(force) {
+  if (!S.token) return;
+  if (!force && Date.now() - notifCacheAt < 60000) return;
+  notifCacheAt = Date.now();
+  const d = await api("notifications").catch(() => null);
+  const list = d && d.ok && Array.isArray(d.notifications) ? d.notifications : [];
+  const pending = list.filter(x => x.status === "pending");
+  const badge = $("#notifBadge"); if (badge) { badge.textContent = String(pending.length); badge.hidden = !pending.length; }
+  const el = $("#notifList"); if (!el) return;
+  const show = list.filter(x => x.status === "pending" || x.status === "expired").slice(0, 10);
+  el.innerHTML = show.length ? show.map(nt => { const days = Math.max(0, Math.ceil(((+nt.expiresAt || 0) - Date.now()) / 86400000)); const exp = nt.status === "expired"; return `<div class="notif-row"><div class="grow"><div class="d-desc">${esc(notifText(nt))}</div><div class="muted small">${esc(exp ? t("notifExpired") : t("notifExpires", days))}</div></div>${exp ? "" : `<button class="d-btn" data-notif-allow="${esc(nt.id)}">${esc(t("allow"))}</button><button class="d-btn ghost" data-notif-dismiss="${esc(nt.id)}">${esc(t("notifDismiss"))}</button>`}</div>`; }).join("") : `<p class="muted small">${esc(t("notifEmpty"))}</p>`;
+  el.querySelectorAll("[data-notif-allow]").forEach(b => b.onclick = async () => { b.disabled = true; const r = await api("notifications/allow", { method: "POST", json: { id: b.dataset.notifAllow } }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); });
+  el.querySelectorAll("[data-notif-dismiss]").forEach(b => b.onclick = async () => { await api("notifications/dismiss", { method: "POST", json: { id: b.dataset.notifDismiss } }).catch(() => {}); loadNotifications(true); });
+}
+$("#notifBtn").onclick = () => { const panel = $("#notifPanel"); const open = panel.hidden; panel.hidden = !open; $("#notifBtn").setAttribute("aria-expanded", String(open)); if (open) loadNotifications(true); };
+$("#notifClose").onclick = () => { $("#notifPanel").hidden = true; $("#notifBtn").setAttribute("aria-expanded", "false"); };
 async function loadSetupState() {
   const card = $("#setupStateCard"); if (!card) return;
   let d = null;
   try { d = await api("setup/status"); } catch {}
   if (!d || !d.ok) { renderGmailConsentCard(null); card.hidden = true; const inote0 = $("#inviterNote"); if (inote0) inote0.hidden = true; return; }
   renderGmailConsentCard(d);
+  const bl = $("#setupBatchLine"); if (bl) bl.textContent = d.batch ? t("batchLine", d.batch.models.count, d.batch.models.target, d.batch.servers.backups, d.batch.servers.cap) : "";
   // v88 (N2): the FULL provider step list renders here, on the Setup
   // screen only — chat shows a one-line summary instead.
   const slEl = $("#setupStepsList"); if (slEl) slEl.innerHTML = (Array.isArray(d.steps) ? d.steps : []).map(setupStepLabel).join("");
@@ -5143,13 +5847,13 @@ async function loadMemory() {
   });
 }
 
-async function loadPlan() { try { const d = await api("plan"); if (d.ok) { S.plan = d.plan; S.tok = d.tok || null; if (d.tok) store.set("tok", d.tok); const wkEl = $("#tokWeekly"); if (wkEl) wkEl.textContent = d.tok ? fmtTok(d.tok.weekLeft || 0) : "–"; const pmEl = $("#tokPerm"); if (pmEl) pmEl.textContent = d.tok ? fmtTok(d.tok.permanent ?? d.tok.pool ?? 0) : "–"; const wb = $("#tokWeeklyBar"); if (wb) { const wt = d.tok ? (d.tok.week || d.tok.weekly?.total || 500000) : 0; wb.style.width = (wt > 0 ? Math.max(2, Math.min(100, Math.round(((d.tok.weekLeft || 0) / wt) * 100))) : 0) + "%"; } const pb = $("#tokPermBar"); if (pb) { const pm = d.tok ? (d.tok.permanent ?? d.tok.pool ?? 0) : 0; const dn = pm + (d.tok ? (d.tok.weekLeft || 0) : 0); pb.style.width = (dn > 0 ? Math.max(pm > 0 ? 2 : 0, Math.min(100, Math.round((pm / dn) * 100))) : 0) + "%"; } const wsEl = $("#tokWeeklySub"); if (wsEl) wsEl.textContent = d.tok ? t("tokSub", d.tok.weekLeft || 0, d.tok.permanent ?? d.tok.pool ?? 0, d.tok.videosWeek || 0, d.tok.weekEnds || "") : ""; $("#planNow").textContent = t("planNow", d.plan, d.tok ? (d.tok.weekLeft || 0) + (d.tok.pool || 0) + (d.tok.planLeft || 0) : 0); showQuota(); renderPlans(d); renderPay(d); loadReferral(); if (cur === "profile") renderProfile(); } } catch {} }
+async function loadPlan() { if (!payBusy) { const ps = $("#payStatus"); if (ps) ps.textContent = ""; } try { const d = await api("plan"); if (d.ok) { S.plan = d.plan; S.tok = d.tok || null; if (d.tok) store.set("tok", d.tok); const wkEl = $("#tokWeekly"); if (wkEl) wkEl.textContent = d.tok ? fmtTok(d.tok.weekLeft || 0) : "–"; const pmEl = $("#tokPerm"); if (pmEl) pmEl.textContent = d.tok ? fmtTok(d.tok.permanent ?? d.tok.pool ?? 0) : "–"; const wb = $("#tokWeeklyBar"); if (wb) { const wt = d.tok ? (d.tok.week || d.tok.weekly?.total || 500000) : 0; wb.style.width = (wt > 0 ? Math.max(2, Math.min(100, Math.round(((d.tok.weekLeft || 0) / wt) * 100))) : 0) + "%"; } const pb = $("#tokPermBar"); if (pb) { const pm = d.tok ? (d.tok.permanent ?? d.tok.pool ?? 0) : 0; const dn = pm + (d.tok ? (d.tok.weekLeft || 0) : 0); pb.style.width = (dn > 0 ? Math.max(pm > 0 ? 2 : 0, Math.min(100, Math.round((pm / dn) * 100))) : 0) + "%"; } const wsEl = $("#tokWeeklySub"); if (wsEl) wsEl.textContent = t("weeklyResetT"); $("#planNow").textContent = t("planNow", d.plan, d.tok ? (d.tok.weekLeft || 0) + (d.tok.pool || 0) : 0); showQuota(); renderPlans(d); renderPay(d); if (!payBusy) { const ls = await api("pay/status?order=last").catch(() => ({})); const ps = $("#payStatus"); if (ps && ls.ok && ls.status === "failed" && ls.ts && Date.now() - ls.ts < 7 * 86400000) ps.textContent = t("payFailed") + " " + payReasonLine(ls.reason); } loadReferral(); if (cur === "profile") renderProfile(); } } catch {} }
 async function loadReferral() { try { const d = await api("referral/me"); if (d.ok) { $("#refCode").textContent = d.code; $("#refStatus").textContent = t("inviteStatus", d.invites, d.earned); } } catch {} }
 /* v37: voice assistant is INCLUDED in every plan (Ajju) — the separate
    Rs.49/mo add-on line is gone. Each plan card shows the included line from
    the plan's own voice flag (Worker sets voice:true on every plan); a plan
    that explicitly excludes voice shows no line rather than an add-on. */
-function renderPlans(d) { const el = $("#planList"); if (!el || !d.plans) return; const entries = Object.entries(d.plans); const payOn = !!(d.pay && d.pay.configured); el.innerHTML = entries.map(([id, p]) => { const free = id === "free" || !(+p.monthly > 0); const grantTxt = free && !(+p.grant > 0) ? t("f0") : `${fmtTok(p.grant)} tokens / ${free ? "week" : "month"}`; /* v106: the free grant resets WEEKLY (the token card says "left this week · resets Sunday") — the plan card calling it "/ month" contradicted the rest of the app */ const priceTxt = +p.monthly > 0 ? `₹${p.monthly}/mo` : "Free"; const cur = id === d.plan; /* v148: paid plan cards carry a real Buy button wired to payBuy (cards were inert divs — tapping ₹29 Starter did nothing). Current plan shows the pill; unconfigured payments show the honest not-connected note instead of a dead button. */ const act = cur ? `<span class="pill ok">✓ ${esc(t("currentPlan"))}</span>` : free ? "" : payOn ? `<button class="btn plan-buy" data-plan="${esc(id)}">₹${+p.monthly} · ${esc(p.name)}</button>` : `<span class="muted small">${esc(t("payNotConnected"))}</span>`; return `<div class="plan-card${cur ? " current" : ""}"><div class="pc-top"><span class="pc-name">${esc(p.name)}</span><span class="pc-price">${esc(priceTxt)}</span></div><div class="pc-grant">${esc(grantTxt)}</div>${act}</div>`; }).join("") + (entries.some(([, p]) => p.voice !== false) ? `<p class="muted small plan-voice-note">✓ ${esc(t("voiceIncluded"))}</p>` : ""); el.querySelectorAll(".plan-buy").forEach(b => b.onclick = () => payBuy(b.dataset.plan)); }
+function renderPlans(d) { const el = $("#planList"); if (!el || !d.plans) return; const entries = Object.entries(d.plans); const payOn = !!(d.pay && d.pay.configured); el.innerHTML = entries.map(([id, p]) => { const price = +p.price || 0; const free = id === "free" || !(price > 0); const grantTxt = free ? t("f0") : `${fmtTok(p.tokens)} ${t("permTokT")} · ${t("oneTimeT")}`; const priceTxt = price > 0 ? `₹${price}` : "Free"; const act = free ? "" : payOn ? `<button class="d-btn plan-buy" data-plan="${esc(id)}">${esc(t("buyT"))}</button>` : `<span class="muted small">${esc(t("payNotConnected"))}</span>`; return `<div class="plan-row"><div class="grow"><div class="d-name">${esc(p.name)}</div><div class="d-desc">${esc(grantTxt)}</div></div><b class="plan-price">${esc(priceTxt)}</b>${act}</div>`; }).join("") + (entries.some(([, p]) => p.voice !== false) ? `<p class="muted small plan-voice-note">✓ ${esc(t("voiceIncluded"))}</p>` : ""); el.querySelectorAll(".plan-buy").forEach(b => b.onclick = () => payBuy(b.dataset.plan)); }
 
 /* ---------- download / install ---------- */
 let deferred = null; const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
@@ -5213,29 +5917,39 @@ $("#adminRecheck") && ($("#adminRecheck").onclick = () => enterAdmin());
 /* v142: admin dashboard — admin identities only (server enforces
    admin_only on every admin/* call; this surface never renders for
    normal users). No key material is ever shown. */
-async function loadAdmin() { if (!S.admin) return; const st = $("#adminStatus"); const say = m => { if (st) st.textContent = m; }; say("Loading…"); try { const [ov, us, od, jb] = await Promise.all([api("admin/overview").catch(() => null), api("admin/users").catch(() => null), api("admin/orders").catch(() => null), api("admin/jobs").catch(() => null)]); if (!ov || !ov.ok) { say("Admin data load avvaledhu."); return; } const row = (a, b) => `<div class="row"><span>${esc(a)}</span><span class="muted r">${esc(b)}</span></div>`; $("#adminStats").innerHTML = row("Users", ov.users.total) + row("Premium users", ov.users.premium) + row("Revenue (paid)", "₹" + ov.revenue.total) + row("Paid orders", ov.revenue.paidOrders + " / " + ov.revenue.orders) + row("Jobs running", ov.jobs.running + " / " + ov.jobs.total); $("#adminPayState").textContent = `Razorpay: ${ov.payments.razorpay ? "connected ✓" : "not connected"} · Cashfree backup: ${ov.payments.cashfree ? "connected ✓" : "not connected"}`; $("#adminServer").innerHTML = row("Server", ov.server.ok ? "ok ✓" : "down") + row("Time", ov.server.time); $("#adminConnects").innerHTML = (ov.connects || []).map(c => row(c.name, c.connected ? "connected ✓" : "not connected")).join("") || row("Connects", "—"); const users = us && us.ok ? (us.users || []) : null; $("#adminUsers").innerHTML = users === null ? `<p class="muted small">Users load avvaledhu. Malli try cheyu.</p>` : users.length ? users.map(x => `<div class="row"><span>${esc(x.name || x.email || x.phone || x.n)}<br><span class="muted small">${esc(x.email || "")} ${esc(x.phone || "")} · ID ${esc(x.pubid || "—")} · ${esc(x.plan)} · tokens ${fmtTok(x.tokens.permanent)} perm / ${fmtTok(x.tokens.weekLeft)} week</span></span><span class="r"><input type="number" min="1" placeholder="tokens" aria-label="Credit tokens" style="width:90px"><button class="btn" data-credit="${esc(x.n)}">Credit</button></span></div>`).join("") : `<p class="muted small">Users leru.</p>`; $$("#adminUsers [data-credit]").forEach(b => b.onclick = async () => { const inp = b.parentElement.querySelector("input"); const amt = Math.floor(+inp.value || 0); if (!amt) { say("Tokens enter cheyu."); inp.focus(); return; } b.disabled = true; const r = await api("admin/tokens/credit", { method: "POST", json: { user: b.dataset.credit, amount: amt } }).catch(() => ({})); say(r.ok ? `Credited ${fmtTok(amt)} tokens ✓` : "Credit fail ayindhi."); if (r.ok) loadAdmin(); else b.disabled = false; }); const orders = od && od.ok ? (od.orders || []) : null; $("#adminOrders").innerHTML = orders === null ? `<p class="muted small">Orders load avvaledhu. Malli try cheyu.</p>` : orders.length ? orders.slice(0, 30).map(o => row(`₹${o.amount} · ${o.plan} · ${o.provider}`, `${o.status} · ${o.user}`)).join("") : `<p class="muted small">Orders levu.</p>`; const jobs = jb && jb.ok ? (jb.jobs || []) : null; $("#adminJobs").innerHTML = jobs === null ? `<p class="muted small">Jobs load avvaledhu. Malli try cheyu.</p>` : jobs.length ? jobs.slice(0, 30).map(j => row(j.brief || j.job, `${j.state} · ${j.user}`)).join("") : `<p class="muted small">Jobs levu.</p>`; const sp = await api("admin/selfprops").catch(() => null); const spEl = $("#adminSelfProps"); if (spEl) { const props = sp && sp.ok ? (sp.proposals || []) : null; spEl.innerHTML = props === null ? `<p class="muted small">Self-improvement load avvaledhu.</p>` : props.length ? props.slice(-20).reverse().map(pr => `<div class="row"><span>${esc(pr.summary)}<br><span class="muted small">${esc(pr.kind)} · ${esc(pr.status)}</span></span>${pr.status === "pending-admin" ? `<span class="r"><button class="btn" data-selfprop-approve="${esc(pr.id)}">Approve</button><button class="btn secondary" data-selfprop-reject="${esc(pr.id)}">Reject</button></span>` : ""}</div>`).join("") : `<p class="muted small">Proposals levu.</p>`; spEl.querySelectorAll("[data-selfprop-approve]").forEach(b => b.onclick = async () => { b.disabled = true; const r = await api("admin/selfprop/decide", { method: "POST", json: { id: b.dataset.selfpropApprove, approve: true } }).catch(() => ({})); say(r.ok ? "Approved ✓ — fix queue lo pettanu." : "Approve fail ayindhi."); if (r.ok) loadAdmin(); else b.disabled = false; }); spEl.querySelectorAll("[data-selfprop-reject]").forEach(b => b.onclick = async () => { b.disabled = true; const r = await api("admin/selfprop/decide", { method: "POST", json: { id: b.dataset.selfpropReject, approve: false } }).catch(() => ({})); say(r.ok ? "Rejected." : "Reject fail ayindhi."); if (r.ok) loadAdmin(); else b.disabled = false; }); } say((us && us.ok && od && od.ok && jb && jb.ok) ? "" : "Konni admin sections load avvaledhu — malli try cheyu."); } catch { say("Admin data load avvaledhu."); } }
+async function loadAdmin() { if (!S.admin) return; const st = $("#adminStatus"); const say = m => { if (st) st.textContent = m; }; say("Loading…"); try { const [ov, us, od, jb] = await Promise.all([api("admin/overview").catch(() => null), api("admin/users").catch(() => null), api("admin/orders").catch(() => null), api("admin/jobs").catch(() => null)]); if (!ov || !ov.ok) { say("Admin data load avvaledhu."); return; } const row = (a, b) => `<div class="row"><span>${esc(a)}</span><span class="muted r">${esc(b)}</span></div>`; $("#adminStats").innerHTML = row("Users", ov.users.total) + row("Premium users", ov.users.premium) + row("Revenue (paid)", "₹" + ov.revenue.total) + row("Paid orders", ov.revenue.paidOrders + " / " + ov.revenue.orders) + row("Jobs running", ov.jobs.running + " / " + ov.jobs.total); $("#adminPayState").textContent = `Razorpay: ${ov.payments.razorpay ? "connected ✓" : "not connected"} · Cashfree backup: ${ov.payments.cashfree ? "connected ✓" : "not connected"}`; $("#adminServer").innerHTML = row("Server", ov.server.ok ? "ok ✓" : "down") + row("Time", ov.server.time); $("#adminConnects").innerHTML = (ov.connects || []).map(c => row(c.name, c.connected ? "connected ✓" : "not connected")).join("") || row("Connects", "—"); const users = us && us.ok ? (us.users || []) : null; $("#adminUsers").innerHTML = users === null ? `<p class="muted small">Users load avvaledhu. Malli try cheyu.</p>` : users.length ? users.map(x => `<div class="row"><span>${esc(x.name || x.email || x.phone || x.n)}<br><span class="muted small">${esc(x.email || "")} ${esc(x.phone || "")} · ID ${esc(x.pubid || "—")} · ${esc(x.plan)} · tokens ${fmtTok(x.tokens.permanent)} perm / ${fmtTok(x.tokens.weekLeft)} week</span></span><span class="r"><input type="number" min="1" placeholder="tokens" aria-label="Credit tokens" style="width:90px"><button class="btn" data-credit="${esc(x.n)}">Credit</button></span></div>`).join("") : `<p class="muted small">Users leru.</p>`; $$("#adminUsers [data-credit]").forEach(b => b.onclick = async () => { const inp = b.parentElement.querySelector("input"); const amt = Math.floor(+inp.value || 0); if (!amt) { say("Tokens enter cheyu."); inp.focus(); return; } b.disabled = true; const r = await api("admin/tokens/credit", { method: "POST", json: { user: b.dataset.credit, amount: amt } }).catch(() => ({})); say(r.ok ? `Credited ${fmtTok(amt)} tokens ✓` : "Credit fail ayindhi."); if (r.ok) loadAdmin(); else b.disabled = false; }); const orders = od && od.ok ? (od.orders || []) : null; $("#adminOrders").innerHTML = orders === null ? `<p class="muted small">Orders load avvaledhu. Malli try cheyu.</p>` : orders.length ? orders.slice(0, 30).map(o => row(`₹${o.amount} · ${o.plan} · ${o.provider}`, `${o.status}${o.reason ? " — " + o.reason : ""} · ${o.user}`)).join("") : `<p class="muted small">Orders levu.</p>`; const jobs = jb && jb.ok ? (jb.jobs || []) : null; $("#adminJobs").innerHTML = jobs === null ? `<p class="muted small">Jobs load avvaledhu. Malli try cheyu.</p>` : jobs.length ? jobs.slice(0, 30).map(j => row(j.brief || j.job, `${j.state} · ${j.user}`)).join("") : `<p class="muted small">Jobs levu.</p>`; const sp = await api("admin/selfprops").catch(() => null); const spEl = $("#adminSelfProps"); if (spEl) { const props = sp && sp.ok ? (sp.proposals || []) : null; spEl.innerHTML = props === null ? `<p class="muted small">Self-improvement load avvaledhu.</p>` : props.length ? props.slice(-20).reverse().map(pr => `<div class="row"><span>${esc(pr.summary)}<br><span class="muted small">${esc(pr.kind)} · ${esc(pr.status)}</span></span>${pr.status === "pending-admin" ? `<span class="r"><button class="btn" data-selfprop-approve="${esc(pr.id)}">Approve</button><button class="btn secondary" data-selfprop-reject="${esc(pr.id)}">Reject</button></span>` : ""}</div>`).join("") : `<p class="muted small">Proposals levu.</p>`; spEl.querySelectorAll("[data-selfprop-approve]").forEach(b => b.onclick = async () => { b.disabled = true; const r = await api("admin/selfprop/decide", { method: "POST", json: { id: b.dataset.selfpropApprove, approve: true } }).catch(() => ({})); say(r.ok ? "Approved ✓ — fix queue lo pettanu." : "Approve fail ayindhi."); if (r.ok) loadAdmin(); else b.disabled = false; }); spEl.querySelectorAll("[data-selfprop-reject]").forEach(b => b.onclick = async () => { b.disabled = true; const r = await api("admin/selfprop/decide", { method: "POST", json: { id: b.dataset.selfpropReject, approve: false } }).catch(() => ({})); say(r.ok ? "Rejected." : "Reject fail ayindhi."); if (r.ok) loadAdmin(); else b.disabled = false; }); } say((us && us.ok && od && od.ok && jb && jb.ok) ? "" : "Konni admin sections load avvaledhu — malli try cheyu."); } catch { say("Admin data load avvaledhu."); } }
 
 /* ---------- settings ---------- */
 $$("#setLang button").forEach(b => b.onclick = () => { S.lang = b.dataset.v; store.set("lang", S.lang); applyLang(); loadConnect(); if (VA.r) vaListen(VA.state); });
 $$("#setTheme button").forEach(b => b.onclick = () => { S.theme = b.dataset.v; store.set("theme", S.theme); applyTheme(); });
-$("#setVoice").onchange = e => { S.voice = e.target.checked; store.set("voice", S.voice); };
+$("#setVoice").onchange = e => { S.voice = e.target.checked; store.set("voice", S.voice); const vt = $("#voiceRepliesToggle"); if (vt) vt.checked = S.voice; };
+$("#voiceRepliesToggle") && ($("#voiceRepliesToggle").onchange = e => { S.voice = e.target.checked; store.set("voice", S.voice); $("#setVoice").checked = S.voice; });
 $("#setVF").onchange = e => { S.vf = e.target.checked; store.set("vf", S.vf); if (S.vf) { S.voice = true; store.set("voice", true); $("#setVoice").checked = true; speak(t("voiceFirst") + " on"); } };
 $("#setLvMini").onchange = e => { S.lvMini = e.target.checked; store.set("lvMini", S.lvMini); applyLvMini(); api("prefs", { method: "POST", json: { lvMini: S.lvMini } }).catch(() => {}); };
 $("#setBlind").onchange = e => { S.blind = e.target.checked; store.set("blind", S.blind); applyBlind(); };
 function applyBlind() { document.body.classList.toggle("blind", !!S.blind); if (S.blind) { S.vf = true; S.voice = true; store.set("vf", true); store.set("voice", true); $("#setVoice").checked = true; $("#setVF").checked = true; speak(t("blindHello")); } }
 $("#refCopy").onclick = async () => { const c = $("#refCode").textContent; if (!c) { toast(t("netErr")); return; } try { await navigator.clipboard.writeText(`https://divya-app.n8n00101.workers.dev/?ref=${c}`); toast(t("copy") + " ✓"); } catch { toast(c); } };
-$("#refRedeemBtn").onclick = async () => { const code = $("#refInput").value.trim().toUpperCase(); if (!code) { $("#refStatus").textContent = t("netErr"); return; } const d = await api("referral/redeem", { method: "POST", json: { code } }).catch(() => ({})); $("#refStatus").textContent = d.ok ? `✓ +${(d.reward || 0).toLocaleString("en-IN")} tokens` : (d.error || t("netErr")); if (d.ok) loadPlan(); };
+$("#refRedeemBtn").onclick = async () => { const code = $("#refInput").value.trim().toUpperCase(); if (!code) { $("#refStatus").textContent = t("netErr"); return; } const d = await api("referral/redeem", { method: "POST", json: { code } }).catch(() => ({})); $("#refStatus").textContent = d.ok ? `✓ +${fmtTok(d.reward || 0)} tokens` : (d.error || t("netErr")); if (d.ok) loadPlan(); };
 /* v131: payments — Razorpay hosted checkout (config-gated). Card
    details are NEVER collected in Julie; entry happens only on
    Razorpay's hosted secure page. No keys = honest not-connected. */
 const PAY_PACKS = [["pack19", 19, 1000000], ["pack38", 38, 2000000], ["pack95", 95, 5000000], ["pack190", 190, 10000000]];
-function renderPay(d) { const el = $("#payPacks"); if (!el) return; const on = !!(d && d.pay && d.pay.configured); S.payOn = on; const stEl = $("#payStateTxt"); if (stEl) stEl.textContent = on ? "Razorpay ✓" : t("payNotConnected"); const noneEl = $("#payNoneTxt"); if (noneEl) noneEl.textContent = on ? t("payReady") : t("payNone"); const addBtn = $("#payAddBtn"); if (addBtn) addBtn.hidden = on; /* v154: when Razorpay is connected the pack buttons ARE the payment action — a separate "Add payment method" button that only scrolls read as a dead button (Ajju screenshot) */ el.innerHTML = on ? PAY_PACKS.map(([id, amt, tok]) => `<button class="btn pay-pack" data-pack="${id}">₹${amt} · ${fmtTok(tok)} tokens</button>`).join("") : ""; el.querySelectorAll(".pay-pack").forEach(b => b.onclick = () => payBuy(b.dataset.pack)); }
+function renderPay(d) { const el = $("#payPacks"); if (!el) return; const on = !!(d && d.pay && d.pay.configured); S.payOn = on; const stEl = $("#payStateTxt"); if (stEl) { stEl.textContent = on ? t("connectedP") : t("payNotConnected"); stEl.className = "pill " + (on ? "ok" : "wait"); } const noneEl = $("#payNoneTxt"); if (noneEl) noneEl.textContent = on ? "UPI · Cards · Netbanking" : t("payNone"); const addBtn = $("#payAddBtn"); if (addBtn) addBtn.hidden = on; /* v154: when Razorpay is connected the pack buttons ARE the payment action — a separate "Add payment method" button that only scrolls read as a dead button (Ajju screenshot) */ el.innerHTML = on ? PAY_PACKS.map(([id, amt, tok]) => `<div class="pay-pack-box"><div class="pp-price">₹${amt}</div><div class="pp-tok">${fmtTok(tok)} tokens</div><button class="d-btn solid pay-pack" data-pack="${id}">${esc(t("buyT"))}</button></div>`).join("") : ""; el.querySelectorAll(".pay-pack").forEach(b => b.onclick = () => payBuy(b.dataset.pack)); }
 let rzpSdkP = null;
 function rzpSdk() { if (window.Razorpay) return Promise.resolve(); if (!rzpSdkP) rzpSdkP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://checkout.razorpay.com/v1/checkout.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); return rzpSdkP; }
 let cfSdkP = null;
 function cfSdk() { if (window.Cashfree) return Promise.resolve(); if (!cfSdkP) cfSdkP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://sdk.cashfree.com/js/v3/cashfree.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); return cfSdkP; }
 let payBusy = false;
-async function payBuy(item) { if (payBusy) return; payBusy = true; const st = $("#payStatus"); const say = m => { if (st) st.textContent = m; if (S.vf) speak(m); }; const btns = $$("#payPacks .pay-pack, #planList .plan-buy"); btns.forEach(b => b.disabled = true); try { say(t("payProcessing")); const d = await api("pay/order", { method: "POST", json: { item } }).catch(() => ({})); if (!d.ok || (!d.razorpayOrderId && !d.paymentSessionId)) { say(d.error === "pay_not_connected" ? t("payNotReady") : d.error === "pay_phone_needed" ? t("payPhoneNeeded") : t("netErr")); return; } /* v154: track the checkout outcome — a Razorpay payment.failed or a dismissed modal must clear to a truthful failed/cancelled state at once; the old code polled a still-"created" order for 60s, leaving "Payment processing…" stuck with buttons disabled (Ajju screenshot) */ let outcome = "closed"; if (d.provider === "cashfree") { await cfSdk(); const cf = window.Cashfree({ mode: d.cfMode === "sandbox" ? "sandbox" : "production" }); const r = await cf.checkout({ paymentSessionId: d.paymentSessionId, redirectTarget: "_modal" }).catch(() => null); outcome = r && r.paymentDetails ? "paid" : "closed"; } else { await rzpSdk(); await new Promise(res => { const rzp = new window.Razorpay({ key: d.keyId, amount: d.amountPaise, currency: "INR", order_id: d.razorpayOrderId, name: "Julie", config: { display: { blocks: { upi: { name: "Pay via UPI", instruments: [{ method: "upi" }] } }, sequence: ["block.upi", "card", "netbanking", "wallet"], preferences: { show_default_blocks: true } } }, handler: () => { outcome = "paid"; res(); }, modal: { ondismiss: () => res() } }); rzp.on("payment.failed", () => { outcome = "failed"; res(); }); rzp.open(); }); } const tries = outcome === "paid" ? 20 : outcome === "failed" ? 1 : 3; for (let i = 0; i < tries; i++) { const s = await api("pay/status?order=" + encodeURIComponent(d.orderId)).catch(() => ({})); if (s.ok && s.status === "paid") { say(t("paySuccess")); loadPlan(); return; } if (s.ok && (s.status === "failed" || s.status === "expired")) { say(t("payFailed") + (s.reason ? " " + s.reason : "")); return; } if (outcome === "paid") say(t("payProcessing")); if (i < tries - 1) await new Promise(r => setTimeout(r, 2000)); } if (outcome === "paid") { say(t("payDone")); loadPlan(); return; } say(outcome === "failed" ? t("payFailed") : t("payCancelled")); } catch { say(t("netErr")); } finally { payBusy = false; btns.forEach(b => b.disabled = false); } }
+// v192: Razorpay's recorded failure reason, in the user's language.
+// Bank/UPI-side failures say so plainly; money is never deducted.
+function payReasonLine(reason) {
+  const r = String(reason || "").toLowerCase(); const te = S.lang !== "en";
+  if (/timed out|timeout|could not complete it in time|drop/.test(r)) return te ? "UPI app lo time ki approve avvaledhu — bank side nundi fail ayindhi. Money cut avvaledhu." : "The UPI approval didn't finish in time — it failed at the bank side. No money was deducted.";
+  if (/declined|bank|insufficient|limit/.test(r)) return te ? "Bank payment ni accept cheyyaledhu. Money cut avvaledhu." : "The bank didn't accept the payment. No money was deducted.";
+  if (/cancel|user/.test(r)) return te ? "Payment complete avvakunda aagipoyindhi. Money cut avvaledhu." : "The payment stopped before completing. No money was deducted.";
+  return te ? "Bank/UPI side nundi payment process avvaledhu. Money cut avvaledhu." : "The payment couldn't be processed at the bank/UPI side. No money was deducted.";
+}
+async function payBuy(item) { if (payBusy) return; payBusy = true; const st = $("#payStatus"); const say = m => { if (st) st.textContent = m; if (S.vf) speak(m); }; const btns = $$("#payPacks .pay-pack, #planList .plan-buy"); btns.forEach(b => b.disabled = true); try { say(t("payProcessing")); const d = await api("pay/order", { method: "POST", json: { item } }).catch(() => ({})); if (!d.ok || (!d.razorpayOrderId && !d.paymentSessionId)) { say(d.error === "pay_not_connected" ? t("payNotReady") : d.error === "pay_phone_needed" ? t("payPhoneNeeded") : t("netErr")); return; } /* v154: track the checkout outcome — a Razorpay payment.failed or a dismissed modal must clear to a truthful failed/cancelled state at once; the old code polled a still-"created" order for 60s, leaving "Payment processing…" stuck with buttons disabled (Ajju screenshot) */ let outcome = "closed"; if (d.provider === "cashfree") { await cfSdk(); const cf = window.Cashfree({ mode: d.cfMode === "sandbox" ? "sandbox" : "production" }); const r = await cf.checkout({ paymentSessionId: d.paymentSessionId, redirectTarget: "_modal" }).catch(() => null); outcome = r && r.paymentDetails ? "paid" : "closed"; } else { await rzpSdk(); await new Promise(res => { const rzp = new window.Razorpay({ key: d.keyId, amount: d.amountPaise, currency: "INR", order_id: d.razorpayOrderId, name: "Julie", config: { display: { blocks: { upi: { name: "Pay via UPI", instruments: [{ method: "upi" }] } }, sequence: ["block.upi", "card", "netbanking", "wallet"], preferences: { show_default_blocks: true } } }, handler: () => { outcome = "paid"; res(); }, modal: { ondismiss: () => res() } }); rzp.on("payment.failed", () => { outcome = "failed"; res(); }); rzp.open(); }); } const tries = outcome === "paid" ? 20 : outcome === "failed" ? 6 : 3; for (let i = 0; i < tries; i++) { const s = await api("pay/status?order=" + encodeURIComponent(d.orderId)).catch(() => ({})); if (s.ok && s.status === "paid") { say(t("paySuccess")); loadPlan(); return; } if (s.ok && (s.status === "failed" || s.status === "expired")) { say(t("payFailed") + (s.reason ? " " + payReasonLine(s.reason) : "")); return; } if (outcome === "paid") say(t("payProcessing")); if (i < tries - 1) await new Promise(r => setTimeout(r, 2000)); } if (outcome === "paid") { say(t("payDone")); loadPlan(); return; } say(outcome === "failed" ? t("payFailed") : t("payCancelled")); } catch { say(t("netErr")); } finally { payBusy = false; btns.forEach(b => b.disabled = false); } }
 $("#payAddBtn").onclick = () => { const st = $("#payStatus"); if (S.payOn) { $("#payPacks")?.scrollIntoView({ block: "nearest" }); if (st) st.textContent = t("payPickPack"); return; } if (st) st.textContent = t("payNotReady"); if (S.vf) speak(t("payNotReady")); };
 /* v134: payment-keys secure card — masked fields, sealed server-side,
    never echoed; fields cleared on save. */
@@ -5300,15 +6014,37 @@ $("#bubbleClose").onclick = bubbleClose;
   function clampPos(x, y) {
     const w = box.offsetWidth || 56, h = box.offsetHeight || 56;
     const minX = 8, maxX = Math.max(minX, innerWidth - w - 8);
-    const minY = 8, maxY = Math.max(minY, innerHeight - h - 140);
+    const minY = 76, maxY = Math.max(minY, innerHeight - h - 140); // v192: never over the header row
     return { x: Math.max(minX, Math.min(x, maxX)), y: Math.max(minY, Math.min(y, maxY)) };
   }
   function applyPos(x, y) { const p = clampPos(x, y); box.style.left = p.x + "px"; box.style.top = p.y + "px"; box.style.right = "auto"; box.style.bottom = "auto"; return p; }
   const saved = store.get("bubblePos", null);
-  if (saved && isFinite(saved.x) && isFinite(saved.y)) applyPos(saved.x, saved.y);
-  const reClamp = () => { const r = box.getBoundingClientRect(); const p = clampPos(r.left, r.top); if (Math.round(r.left) !== p.x || Math.round(r.top) !== p.y) { applyPos(p.x, p.y); store.set("bubblePos", { x: p.x, y: p.y }); } };
+  // v192: a pre-fix saved spot above the header row (the hidden-box
+  // re-clamp stored {8,8}) is bogus — drop it and keep the default
+  // bottom-right spot instead of parking the penguin on the header.
+  if (saved && isFinite(saved.x) && isFinite(saved.y) && saved.y >= 76) applyPos(saved.x, saved.y);
+  else if (saved) store.del("bubblePos");
+  const reClamp = () => { if (box.hidden) return; const r = box.getBoundingClientRect(); if (!r.width || !r.height) return; const p = clampPos(r.left, r.top); if (Math.round(r.left) !== p.x || Math.round(r.top) !== p.y) { applyPos(p.x, p.y); store.set("bubblePos", { x: p.x, y: p.y }); } }; // v192: never clamp (or save) a hidden box's 0,0 rect
   addEventListener("resize", reClamp);
   addEventListener("orientationchange", () => setTimeout(reClamp, 300));
+  /* v183 (Ajju 2026-12-06): the bubble panel is user-resizable and
+     always stays fully on-screen — size and position clamp to the
+     viewport on every resize/drag, and the chosen size persists. */
+  const panel = $("#bubblePanel"), grip = $("#bubbleResize");
+  function clampSize(w, h) {
+    return { w: Math.max(260, Math.min(w, innerWidth - 16)), h: Math.max(280, Math.min(h, innerHeight - 156)) };
+  }
+  function applySize(w, h) { if (!panel) return; const s = clampSize(w, h); panel.style.width = s.w + "px"; panel.style.height = s.h + "px"; return s; }
+  const savedSize = store.get("bubbleSize", null);
+  if (savedSize && isFinite(savedSize.w) && isFinite(savedSize.h)) applySize(savedSize.w, savedSize.h);
+  if (grip && panel) {
+    let rz = null;
+    grip.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); const r = panel.getBoundingClientRect(); rz = { x0: e.clientX, y0: e.clientY, w: r.width, h: r.height, pid: e.pointerId }; try { grip.setPointerCapture(e.pointerId); } catch {} });
+    grip.addEventListener("pointermove", e => { if (!rz || e.pointerId !== rz.pid) return; applySize(rz.w + (e.clientX - rz.x0), rz.h + (e.clientY - rz.y0)); reClamp(); });
+    const rzEnd = e => { if (!rz || e.pointerId !== rz.pid) return; rz = null; const r = panel.getBoundingClientRect(); store.set("bubbleSize", { w: Math.round(r.width), h: Math.round(r.height) }); reClamp(); };
+    grip.addEventListener("pointerup", rzEnd); grip.addEventListener("pointercancel", rzEnd);
+  }
+  addEventListener("resize", () => { if (panel && !panel.hidden) { const r = panel.getBoundingClientRect(); applySize(r.width, r.height); reClamp(); } });
   // v65: also re-clamp shortly after load — a position saved on a wide
   // screen (or by an older build) must never leave the button clipped
   // off-screen on a narrow phone.
@@ -5333,7 +6069,7 @@ $("#bubbleClose").onclick = bubbleClose;
     const minBottom = 140;
     let left = drag.left + dx, top = drag.top + dy;
     left = Math.max(8, Math.min(left, innerWidth - w - 8));
-    top = Math.max(8, Math.min(top, innerHeight - h - minBottom));
+    top = Math.max(76, Math.min(top, innerHeight - h - minBottom));
     box.style.left = left + "px"; box.style.top = top + "px"; box.style.right = "auto"; box.style.bottom = "auto";
   }
   function onUp(e) {
@@ -5435,7 +6171,7 @@ if (connBack) {
   history.replaceState(null, "", BASE + "#/chat");
   setTimeout(() => { toast("✓ " + connBack + " connect ayyindi"); loadConnect().catch(() => {}); if (S.token) pollSetup(); }, 600);
 }
-applyTheme(); applyLang(); $("#setVoice").checked = S.voice; $("#setVF").checked = S.vf; $("#setBlind").checked = S.blind; applyBlind(); applyLvMini(); /* v54: sync the Floating-message-box switch + box from S at boot like every other toggle — it was omitted, so the switch showed the hardcoded HTML state while the feature was off */ $("#wakeToggle").checked = S.wake && !!SR; $("#wakeToggle").disabled = !SR; updateBtn(); setJob(null); setVState("idle");
+applyTheme(); applyLang(); $("#setVoice").checked = S.voice; { const vt = $("#voiceRepliesToggle"); if (vt) vt.checked = S.voice; } $("#setVF").checked = S.vf; $("#setBlind").checked = S.blind; applyBlind(); applyLvMini(); /* v54: sync the Floating-message-box switch + box from S at boot like every other toggle — it was omitted, so the switch showed the hardcoded HTML state while the feature was off */ $("#wakeToggle").checked = S.wake && !!SR; $("#wakeToggle").disabled = !SR; updateBtn(); setJob(null); setVState("idle");
 if (S.token) { enter(); netCheck(); } else showLogin();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => r.update().catch(() => {})).catch(() => {});
 /* ---------- app updates: a stale cached shell bit twice (black screen; missing

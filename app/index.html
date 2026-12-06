@@ -2,7 +2,7 @@
 <html lang="te" data-theme="light">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>Julie</title>
 <meta name="theme-color" content="#212121" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
@@ -142,8 +142,13 @@
       <button class="tab-chip" id="tabCountBtn" data-tl="openTabs" aria-label="Chats"><span id="tabCount">1</span></button>
       <span class="spacer" aria-hidden="true" style="flex:1"></span>
       <h1 id="screen-title" class="sr-only" tabindex="-1"></h1>
+      <button class="icon-btn notif-btn" id="notifBtn" data-tl="openNotifs" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="notif-badge" id="notifBadge" hidden>0</span></button>
       <button class="avatar-btn" id="avatarBtn" data-tl="openProfile"><span class="avatar" id="avatarTop" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span></button>
     </header>
+    <div class="notif-panel" id="notifPanel" hidden>
+      <div class="notif-head"><b data-t="notifT"></b><button class="icon-btn" id="notifClose" data-tl="cancel" aria-label="Close">✕</button></div>
+      <div id="notifList"></div>
+    </div>
 
     <div class="drawer-bg" id="drawerBg" hidden></div>
     <nav id="drawer" class="drawer" data-tl="menu" inert>
@@ -181,9 +186,9 @@
               <div class="ring-center"><b id="homeQuotaNum">–</b><span class="muted small" data-t="tokensL"></span></div>
             </div>
             <div class="dash-tok-side">
-              <span class="muted small" data-t="wkTokT"></span>
+              <span class="muted small"><i class="tok-dot tok-dot-week"></i><span data-t="wkTokT"></span></span>
               <b id="tokWeekCount">–</b>
-              <span class="muted small" data-t="permTokT"></span>
+              <span class="muted small"><i class="tok-dot tok-dot-perm"></i><span data-t="permTokT"></span></span>
               <b id="tokPermCount">–</b>
               <a class="dash-plan" href="#/plan" data-t="gPlan"></a>
             </div>
@@ -216,7 +221,7 @@
       <section id="s-chat" class="screen" data-title="sChat">
         <div class="chat-hero" id="chatHero">
           <img class="mascot" id="mascotImg" src="mascot-live.webp" alt="">
-          <span class="brand-status" id="liveStatus" aria-live="polite">Online</span>
+          <p class="chat-live"><span class="live-progress" id="liveProgress" aria-live="polite"></span></p>
         </div>
         <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
         <div class="composer-wrap">
@@ -262,14 +267,30 @@
       <!-- VOICE -->
       <section id="s-voice" class="screen" data-title="sVoice">
         <div class="scroll pad voice">
-          <button class="orb-btn" id="orbBtn" data-tl="tapToTalk">
-            <span class="orb" id="orb" data-state="idle" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
-          </button>
+          <h1 class="d-title" data-t="gVoice"></h1>
+          <p class="d-sub" data-t="voiceDesignSub"></p>
+          <div class="card voice-hero">
+            <button class="orb-btn" id="orbBtn" data-tl="tapToTalk">
+              <span class="orb" id="orb" data-state="idle" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg><i></i><i></i><i></i><b></b></span>
+            </button>
+            <div class="d-name center" data-t="tapTalkT"></div>
+            <div class="d-desc center" data-t="voiceCmdsSub"></div>
+            <div class="wave" aria-hidden="true"><i style="height:8px"></i><i style="height:14px"></i><i style="height:20px"></i><i style="height:12px"></i><i style="height:24px"></i><i style="height:16px"></i><i style="height:9px"></i><i style="height:18px"></i><i style="height:22px"></i><i style="height:11px"></i><i style="height:15px"></i><i style="height:7px"></i></div>
+          </div>
           <p class="v-state" id="vState" aria-live="assertive"></p>
           <span id="wakeDot" class="wake-dot" hidden aria-hidden="true"></span>
           <p class="v-heard" id="vHeard" aria-live="polite"></p>
           <p class="v-reply" id="vReply" aria-live="polite"></p>
           <div class="v-actions" id="vActions"></div>
+          <div id="voiceRecentWrap" hidden>
+            <h3 class="d-h" data-t="recentT"></h3>
+            <div class="list d-list" id="voiceRecentList"></div>
+          </div>
+          <h3 class="d-h" data-t="voiceSettingsT"></h3>
+          <div class="list d-list">
+            <div class="row"><label for="voiceRepliesToggle"><span data-t="voiceReplies"></span><br><span class="muted small" data-t="voiceRepliesSub"></span></label>
+              <span class="switch"><input type="checkbox" id="voiceRepliesToggle" role="switch"><span aria-hidden="true"></span></span></div>
+          </div>
           <button type="button" class="btn secondary v-stop" id="vStopBtn" hidden data-t="vStop"></button>
           <form id="vTextForm" class="v-text-form">
             <input id="vTextInput" type="text" data-tp="vTypePh" autocomplete="off">
@@ -290,12 +311,24 @@
 
       <!-- CONNECT -->
       <section id="s-connect" class="screen" data-title="sConnect">
-        <div class="scroll pad"><h3 class="surf-h">Connects apps</h3><div id="provList" class="list"></div><p id="ytNote" class="muted small" hidden></p><h3 class="surf-h">Messages apps</h3><div id="msgApps" class="list"></div><h3 class="surf-h" data-t="dmTitle"></h3><div id="dmBox" class="list"></div><p class="muted small center" data-t="connectNote"></p></div>
+        <div class="scroll pad"><h1 class="d-title" data-t="gConnect"></h1><p class="d-sub" data-t="connectDesignSub"></p><h3 class="d-h">Connects apps</h3><div id="provList" class="list d-list"></div><p id="ytNote" class="muted small" hidden></p><h3 class="d-h">Messages apps</h3><div id="msgApps" class="list d-list"></div><h3 class="d-h" data-t="dmTitle"></h3><div id="dmBox" class="list d-list"></div><div class="card"><div class="d-name" data-t="connectAfterT"></div><p class="d-desc" data-t="connectAfterDesc"></p></div><p class="muted small center" data-t="connectNote"></p></div>
       </section>
 
       <!-- SETUP -->
       <section id="s-setup" class="screen" data-title="sSetup">
         <div class="scroll pad">
+          <h1 class="d-title" data-t="tSetup"></h1>
+          <p class="d-sub" data-t="setupDesignSub"></p>
+          <div class="card setup-summary">
+            <div class="ss-top"><div><div class="d-name" data-t="modelsReadyT"></div><div class="d-desc">Chat · video · voice</div><div class="d-desc" id="setupBatchLine"></div></div><b id="setupReadyCount">–</b></div>
+            <div class="d-bar"><i id="setupReadyBar" style="width:0%"></i></div>
+          </div>
+          <h3 class="d-h" data-t="modelsT"></h3>
+          <div class="list d-list">
+            <div class="row"><div class="prov"><div class="pi" aria-hidden="true">◈</div><div class="pt"><b data-t="chatModelsT"></b><span class="muted small">Groq · OpenRouter · Gemini</span></div></div><span class="pill ok" id="setupChatChip">–</span></div>
+            <div class="row"><div class="prov"><div class="pi" aria-hidden="true">▶</div><div class="pt"><b data-t="videoModelsT"></b><span class="muted small">Wan 2.2 + 4</span></div></div><span class="pill wait" id="setupVideoChip">–</span></div>
+            <div class="row"><div class="prov"><div class="pi" aria-hidden="true">🎙</div><div class="pt"><b data-t="gVoice"></b><span class="muted small"><span class="voiceName"></span></span></div></div><span class="pill ok" id="setupVoiceChip">–</span></div>
+          </div>
           <!-- v39 (D4): live setup-run state. The page used to show only the
                6 key rows, so a run that died hours ago still looked like it
                was "running" in chat. Filled by loadSetupState(). -->
@@ -327,14 +360,23 @@
             <p class="muted small" data-t="setupDemoSub"></p>
             <video id="setupDemoVideo" controls preload="metadata" playsinline src="setup-demo.mp4" style="width:100%;border-radius:12px;margin-top:6px;background:#000"></video>
           </div>
-          <p class="muted" data-t="setupIntro"></p>
-          <h3 data-t="autoTitle"></h3>
-          <button class="btn primary" id="oneTapBtn" data-t="setupOneTap" disabled></button>
-          <p class="muted small" data-t="setupConsent"></p>
-          <div class="list">
-            <div class="row"><div><b data-t="googleRow"></b><div class="muted small" id="gWho" data-t="googleSub"></div></div><button class="pill go" id="gBtn" data-t="continueGoogle"></button></div>
+          <h3 class="d-h" data-t="serversT"></h3>
+          <div class="card servers-card">
+            <p class="sr-only"><b data-t="serverTitle"></b> <span data-t="serverPoolT"></span></p>
+            <div class="list d-list flat" id="serverPoolList"></div>
+            <div class="row"><div class="prov"><div class="pi" aria-hidden="true">▦</div><div class="pt"><b data-t="backupServerT"></b><span class="muted small" data-t="serverText"></span></div></div><button class="d-btn" id="serverSetupBtn" data-t="serverSetupBtn"></button></div>
+            <p class="muted small" id="serverPoolNone" data-t="serverNone" hidden></p>
           </div>
-          <label class="consent"><input type="checkbox" id="consent"><span data-t="consent"></span></label>
+          <p class="muted small" data-t="setupIntro"></p>
+          <div class="card allow-card">
+            <div class="d-name" data-t="autoTitle"></div>
+            <p class="d-desc" data-t="setupConsent"></p>
+            <div class="list d-list flat">
+              <div class="row"><div><b data-t="googleRow"></b><div class="muted small" id="gWho" data-t="googleSub"></div></div><button class="pill go" id="gBtn" data-t="continueGoogle"></button></div>
+            </div>
+            <label class="consent"><input type="checkbox" id="consent"><span data-t="consent"></span></label>
+            <div style="margin-top:10px"><button class="btn primary" id="oneTapBtn" data-t="setupOneTap" disabled></button></div>
+          </div>
           <!-- v48 (R54): Manual — Add Model. ONLY two fields: model name +
                API key -> Test and Save. No provider/model lists anywhere.
                The old per-provider key cards + voice guide were removed:
@@ -389,13 +431,6 @@
             <p><b data-t="autoLogT"></b></p>
             <ul id="autoLog"></ul>
           </div>
-          <div class="card note small">
-            <p><b data-t="serverTitle"></b> <span data-t="serverText"></span></p>
-            <p><b data-t="serverPoolT"></b></p>
-            <div class="list" id="serverPoolList"></div>
-            <p class="muted small" id="serverPoolNone" data-t="serverNone" hidden></p>
-            <button class="btn primary" id="serverSetupBtn" data-t="serverSetupBtn"></button>
-          </div>
           <!-- v51 (R55): your keys — how many are working, and how each
                one connected (Manual = you gave it, Divya added = the
                automate setup created it). Key values are never shown. -->
@@ -410,33 +445,38 @@
       <!-- PLAN -->
       <section id="s-plan" class="screen" data-title="sPlan">
         <div class="scroll pad">
-          <p class="muted" id="planNow"></p>
-          <!-- v88 (N5): ONE unified token total for the account (weekly
-               remaining + bonus pool + plan grant), filled by loadPlan(). -->
-          <div class="card tok-total">
-            <div class="tok-bucket"><span class="tt-label" data-t="wkTokT"></span><b class="tt-num" id="tokWeekly">–</b><span class="tok-bar" aria-hidden="true"><i id="tokWeeklyBar"></i></span><span class="muted small" id="tokWeeklySub"></span></div>
-            <div class="tok-bucket"><span class="tt-label" data-t="permTokT"></span><b class="tt-num" id="tokPerm">–</b><span class="tok-bar" aria-hidden="true"><i id="tokPermBar"></i></span><span class="muted small" data-t="permNever"></span></div>
+          <h1 class="d-title" data-t="gPlan"></h1>
+          <p class="d-sub" data-t="planDesignSub"></p>
+          <p class="sr-only" id="planNow"></p>
+          <div class="card plan-summary">
+            <svg class="tok-ring plan-ring" viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="ring-track" cx="60" cy="60" r="52"></circle>
+              <circle class="ring-perm" id="planRingPerm" cx="60" cy="60" r="52"></circle>
+              <circle class="ring-week" id="planRingWeek" cx="60" cy="60" r="52"></circle>
+            </svg>
+            <div class="ps-side">
+              <b id="planTokTotal">–</b>
+              <span id="planTokSplit"></span>
+              <span id="tokWeeklySub" data-t="weeklyResetT"></span>
+              <span class="sr-only"><b id="tokWeekly">–</b><b id="tokPerm">–</b><i id="tokWeeklyBar"></i><i id="tokPermBar"></i></span>
+            </div>
           </div>
+          <h3 class="d-h" data-t="packsT"></h3>
+          <div id="payPacks"></div>
+          <p class="muted small" id="payStatus" aria-live="polite"></p>
+          <h3 class="d-h" data-t="plansT"></h3>
+          <div class="card plan-rows" id="planList"></div>
           <div class="card plan">
             <h2 data-t="freePlan"></h2>
             <ul class="ticks"><li data-t="f0"></li><li data-t="f1"></li><li data-t="f2"></li><li data-t="f3"></li><li data-t="f4"></li></ul>
           </div>
-          <div class="card" id="planList"></div>
+          <h3 class="d-h" data-t="payMethodT"></h3>
           <div class="card" id="payCard">
-            <h2 data-t="payMethodT"></h2>
-            <div class="list"><div class="row"><span id="payNoneTxt" data-t="payNone"></span><span class="muted r" id="payStateTxt" data-t="payNotConnected"></span></div></div>
-            <div class="list" id="payMethods">
-              <div class="row"><span>UPI</span><span class="muted r">Razorpay</span></div>
-              <div class="row"><span>Cards (Visa / MasterCard / RuPay)</span><span class="muted r">Razorpay</span></div>
-              <div class="row"><span>Netbanking</span><span class="muted r">Razorpay</span></div>
-              <div class="row"><span>Wallets</span><span class="muted r">Razorpay</span></div>
-            </div>
+            <div class="row pay-method-row"><div class="prov"><div class="pi" aria-hidden="true">₹</div><div class="pt"><b>Razorpay</b><span class="muted small" id="payNoneTxt" data-t="payNone"></span></div></div><span class="pill ok" id="payStateTxt" data-t="payNotConnected"></span></div>
             <p class="muted small" data-t="paySetupNote"></p>
-            <div id="payPacks"></div>
             <p class="muted small" data-t="payFeeNote"></p>
             <button class="btn" id="payAddBtn" data-t="payAdd"></button>
             <a class="btn primary" id="planAdminKeys" href="#/admin" data-t="planAdminKeys" hidden></a>
-            <p class="muted small" id="payStatus" aria-live="polite"></p>
           </div>
           <div class="card" id="refCard">
             <h2 data-t="inviteTitle"></h2>
@@ -556,26 +596,38 @@
       <!-- SETTINGS -->
       <section id="s-settings" class="screen" data-title="sSettings">
         <div class="scroll pad">
-          <div class="list">
+          <h1 class="d-title" data-t="sSettings"></h1>
+          <p class="d-sub" data-t="settingsDesignSub"></p>
+          <a class="card set-profile" href="#/profile"><span class="set-av" id="setAv">J</span><span class="grow"><b id="setName">Julie</b><span class="d-desc" id="setWho"></span></span><span class="muted" aria-hidden="true">›</span></a>
+          <h3 class="d-h" data-t="appT"></h3>
+          <div class="list d-list">
+            <div class="row"><span id="lblTheme" data-t="theme"></span>
+              <div class="seg small" id="setTheme" role="radiogroup" aria-labelledby="lblTheme"><button data-v="auto" data-t="auto"></button><button data-v="light" data-t="light"></button><button data-v="dark" data-t="dark"></button></div></div>
             <div class="row fld-seg"><span id="lblSetLang" data-t="language"></span>
               <div class="seg small" id="setLang" role="radiogroup" aria-labelledby="lblSetLang"><button data-v="te">Telugu</button><button data-v="en">English</button><button data-v="hi">हिन्दी</button><button data-v="hi-Latn">Hinglish</button></div></div>
+            <div class="row"><label for="setBubble"><span data-t="bubbleT"></span><br><span class="muted small" id="bubbleSub" data-t="bubbleSub"></span></label>
+              <span class="switch"><input type="checkbox" id="setBubble" role="switch"><span aria-hidden="true"></span></span></div>
+            <button class="row link" id="updRow"><span data-t="updCheck"></span><span class="muted r">›</span></button>
+          </div>
+          <h3 class="d-h" data-t="voiceSettingsT"></h3>
+          <div class="list d-list">
             <div class="row"><label for="setVoice"><span data-t="voiceReplies"></span><br><span class="muted small" data-t="voiceRepliesSub"></span></label>
               <span class="switch"><input type="checkbox" id="setVoice" role="switch"><span aria-hidden="true"></span></span></div>
             <div class="row"><label for="setVF"><span data-t="voiceFirst"></span><br><span class="muted small" data-t="voiceFirstSub"></span></label>
               <span class="switch"><input type="checkbox" id="setVF" role="switch"><span aria-hidden="true"></span></span></div>
             <div class="row"><label for="setLvMini"><span data-t="lvMiniT"></span><br><span class="muted small" data-t="lvMiniSub"></span></label>
               <span class="switch"><input type="checkbox" id="setLvMini" role="switch"><span aria-hidden="true"></span></span></div>
-            <div class="row"><label for="setBubble"><span data-t="bubbleT"></span><br><span class="muted small" id="bubbleSub" data-t="bubbleSub"></span></label>
-              <span class="switch"><input type="checkbox" id="setBubble" role="switch"><span aria-hidden="true"></span></span></div>
+            <button class="row link" id="voiceRow"><span data-t="voicePick"></span><span class="muted r"><span class="voiceName"></span> ›</span></button>
+            <div id="voiceList" class="card stack" hidden></div>
+          </div>
+          <h3 class="d-h" data-t="account"></h3>
+          <div class="list d-list">
             <button class="row link" id="phoneRow"><span><span data-t="phoneT"></span><br><span class="muted small" id="phoneSub" data-t="phoneSub"></span></span><span class="muted r">›</span></button>
             <div class="row"><label for="setBlind"><span data-t="blindMode"></span><br><span class="muted small" data-t="blindModeSub"></span></label>
               <span class="switch"><input type="checkbox" id="setBlind" role="switch"><span aria-hidden="true"></span></span></div>
-            <button class="row link" id="voiceRow"><span data-t="voicePick"></span><span class="muted r"><span class="voiceName"></span> ›</span></button>
-            <div id="voiceList" class="card stack" hidden></div>
-            <button class="row link" id="updRow"><span data-t="updCheck"></span><span class="muted r">›</span></button>
-            <div class="row"><span id="lblTheme" data-t="theme"></span>
-              <div class="seg small" id="setTheme" role="radiogroup" aria-labelledby="lblTheme"><button data-v="auto" data-t="auto"></button><button data-v="light" data-t="light"></button><button data-v="dark" data-t="dark"></button></div></div>
             <a class="row link" href="#/connect"><span data-t="connected"></span><span class="muted"><span id="connCount"></span> ›</span></a>
+            <a class="row link" href="#/memory"><span><span data-t="sMemory"></span><br><span class="muted small" data-t="memSub"></span></span><span class="muted r">›</span></a>
+            <a class="row link" href="#/download"><span data-t="gDownload"></span><span class="muted r">›</span></a>
             <button class="row link danger" id="logout"><span data-t="logout"></span></button>
             <button class="row link danger" id="delDataBtn"><span data-t="delData"></span></button>
           </div>
@@ -601,6 +653,7 @@
       <div class="bubble-head"><b>Julie</b><button id="bubbleClose" aria-label="Close">✕</button></div>
       <div id="bubbleLog" class="bubble-log" aria-live="polite"></div>
       <div class="bubble-input"><input id="bubbleText" type="text" data-tp="bubblePh" aria-label="Message Julie"><button id="bubbleSend" class="btn primary">➤</button></div>
+      <div class="bubble-resize" id="bubbleResize" aria-hidden="true"></div>
     </div>
     <!-- v156: the chat bubble button is back (Ajju: bubble kanipinchatledhu).
          Small, above the tab bar, draggable; tap opens the mini-chat panel.
