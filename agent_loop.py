@@ -1484,9 +1484,19 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                     "director_plan or tool_select again."
                     + suggest)
         else:
-            parts.append("All plan steps checked: verify "
-                         "the deliverable and call "
-                         "director_review.")
+            if _app_check_passed(history):
+                parts.append(
+                    "All plan steps checked and "
+                    "html_app_check PASSED. Call "
+                    "director_review NOW with verdict "
+                    "'deliver' and a judgement citing the "
+                    "html_app_check PASS, then finish with "
+                    "done. Do not read files or job_state "
+                    "again.")
+            else:
+                parts.append("All plan steps checked: verify "
+                             "the deliverable and call "
+                             "director_review.")
         if selected_tools:
             parts.append(
                 "tool_select SUCCEEDED; available tools: "
