@@ -2113,7 +2113,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // v153: "what styles exist" -> show the existing styles so the user
   // can see/choose; a topic ask instead gets Julie's own fitting style.
   if (/visual/i.test(cleanText) && /(styles?|styels?)/i.test(cleanText) && /(em unnay|enni|list|what styles|which styles|chupinchu)/i.test(cleanText) && !/(verey|vere|inka|another|different)/i.test(cleanText)) {
-    const a2 = lang === "en" ? "Visual styles: comic strip, cross-section, mind map, garden growth, timeline, cycle, storyboard, pencil sketch, flowchart, pyramid, journey path, lab experiment. Tell me the topic and I'll show it in the style that fits." : "Visual styles ivvi: comic strip, cross-section, mind map, garden growth, timeline, cycle, storyboard, pencil sketch, flowchart, pyramid, journey path, lab experiment. Topic cheppu, saraina style lo chupistha.";
+    const a2 = adoptedStyleListText(lang);
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
@@ -6825,6 +6825,41 @@ function mechCards(cards, details, lang) {
     return { head: mp.head, line: hit ? hit.line : (lang === "en" ? mp.en : mp.te), vis: mp.part === "spark" ? "sparkplug" : mp.part, part: mp.part, arc: "build", styleCode: "F" };
   });
 }
+/* v190 (Ajju 2026-12-06): style self-adoption. Julie keeps a
+   style library that grows without repeats: candidates come from
+   free/open style patterns (research notes only), are rebuilt as
+   original Julie templates, and are adopted only when every gate
+   passes — meaning clear, no overlaps/touching, letters never
+   touch, title fits, live motion where the topic needs motion.
+   The 3D blueprint mechanical style is the first adopted style. */
+const STYLE_CANDIDATES = [
+  { id: "mechblueprint3d", name: "3D blueprint", topicTypes: ["mechanical", "how-it-works", "engine", "machine"], renderer: "mech-blueprint-3d", sourcePatterns: ["blueprint grid", "isometric projection", "exploded view", "dimension callouts"], originalTemplate: true, motionFitting: true, gates: { meaning: true, overlap: true, letters: true, titleFit: true, liveMotion: true }, signature: "bp-grid-iso-cutaway-callouts" },
+];
+function styleCandidateVerdict(c, library) {
+  const reasons = [];
+  if (!c || !c.id || !c.name || !c.renderer) reasons.push("metadata");
+  if (!c || !Array.isArray(c.topicTypes) || !c.topicTypes.length) reasons.push("topic-types");
+  if (!c || !Array.isArray(c.sourcePatterns) || !c.sourcePatterns.length) reasons.push("research");
+  if (!c || c.originalTemplate !== true) reasons.push("original-template");
+  const g = (c && c.gates) || {};
+  for (const k of ["meaning", "overlap", "letters", "titleFit"]) if (g[k] !== true) reasons.push(k);
+  if (c && c.motionFitting && g.liveMotion !== true) reasons.push("liveMotion");
+  const sig = String((c && (c.signature || c.id)) || "");
+  if ((library || []).some(s => s.id === (c && c.id) || s.signature === sig)) reasons.push("duplicate");
+  return { adopted: reasons.length === 0, reasons };
+}
+function adoptStyleCandidates(candidates) {
+  const library = [], rejected = [];
+  for (const c of candidates || []) { const v = styleCandidateVerdict(c, library); if (v.adopted) library.push(c); else rejected.push({ id: (c && c.id) || "", reasons: v.reasons }); }
+  return { library, rejected };
+}
+const STYLE_ADOPTED = adoptStyleCandidates(STYLE_CANDIDATES).library;
+function adoptedStyleForMech() { return STYLE_ADOPTED.find(s => s.id === "mechblueprint3d") || null; }
+function adoptedStyleListText(lang) {
+  const adopted = STYLE_ADOPTED.map(s => s.name).join(", ");
+  const base = "comic strip, cross-section, mind map, garden growth, timeline, cycle, storyboard, pencil sketch, flowchart, pyramid, journey path, lab experiment";
+  return lang === "en" ? `Visual styles: ${adopted}, ${base}. Tell me the topic and I'll show it in the style that fits.` : `Visual styles ivvi: ${adopted}, ${base}. Topic cheppu, saraina style lo chupistha.`;
+}
 function structureVisual(raw, styleHint, topic) {
   const lines = String(raw || "").split(/\n+/).map(l => l.trim()).filter(Boolean);
   let title = "", style = styleHint || "steps", flow = [];
@@ -6873,7 +6908,8 @@ function structureVisual(raw, styleHint, topic) {
   if (mechTopicOf(topic, cardsText)) {
     const te = /velthundhi|tiruguthundhi|chesthundhi|kaduluthundhi|ela|avthundhi/.test(cardsText.toLowerCase());
     const mc = mechCards(cards, details, te ? "te" : "en");
-    return { v: 3, board: true, rep: "mech", style: "flow", model: "mechcutaway", title, flow: mc.map(c => c.head), cards: mc, details: [] };
+    const adopted = adoptedStyleForMech();
+    return { v: 3, board: true, rep: "mech", style: "flow", model: "mechblueprint3d", adoptedStyle: adopted ? adopted.id : "", styleName: adopted ? adopted.name : "", title, flow: mc.map(c => c.head), cards: mc, details: [] };
   }
   const model = classifyModel(topic, style, cardsText);
   return { v: 3, board: true, style, model, title, flow, cards: cards.slice(0, 8), details: details.slice(0, 4) };

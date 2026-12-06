@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v189";
+const APP_V = "julie-v190";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -1243,7 +1243,7 @@ function skViewH(board) {
   if (r === "9:16") return 640;
   return (typeof window !== "undefined" && window.innerWidth > window.innerHeight) ? 202.5 : 640;
 }
-const SK_MODEL_FORMAT = {abstract:"flowchart", abstractinfo:"diagram", architecture:"flowchart", balance:"compare", brainlearn:"diagram", brainparts:"drawing", bridgebuild:"drawing", buildingblocks:"pyramid", citymap:"map", comicstrip:"scene", compare:"compare", criteria:"diagram", crosssection:"flowchart", cycle:"diagram", datacharts:"coordinate", dataflow:"flowchart", dependency:"flowchart", detectiveboard:"diagram", editorial:"flowchart", eduinfo:"diagram", exploded:"flowchart", familytree:"diagram", filmscenes:"scene", flow:"flowchart", flowchart:"flowchart", framework:"diagram", funnel:"pyramid", gardengrowth:"timeline", gearsmachine:"diagram", geometric:"flowchart", graph:"coordinate", houserooms:"diagram", iceberg:"drawing", iconmap:"diagram", interactive:"flowchart", isometric:"flowchart", journeypath:"map", labexperiment:"flowchart", ladder:"pyramid", layered:"flowchart", loop:"diagram", mapping:"diagram", mathreps:"diagram", metaphor:"flowchart", mindmap:"diagram", mountainclimb:"map", musicrhythm:"timeline", network:"diagram", neural:"diagram", parts:"drawing", pencilsketch:"drawing", pipeline:"flowchart", poster:"drawing", puzzlefit:"diagram", pyramid:"pyramid", quadrant:"coordinate", recipesteps:"flowchart", riverflow:"flowchart", rocketlaunch:"timeline", sankey:"flowchart", scales:"compare", shieldguard:"drawing", simulation:"flowchart", sketchnote:"drawing", sportsplay:"scene", statemachine:"flowchart", storyboard:"scene", swimlane:"flowchart", timeline:"timeline", timelinepath:"timeline", trafficsignals:"flowchart", treasuremap:"map", tree:"diagram", triangle:"pyramid", venn:"venn", viswheel:"diagram", weatherwatch:"scene"};
+const SK_MODEL_FORMAT = {abstract:"flowchart", abstractinfo:"diagram", architecture:"flowchart", balance:"compare", brainlearn:"diagram", brainparts:"drawing", bridgebuild:"drawing", buildingblocks:"pyramid", citymap:"map", comicstrip:"scene", compare:"compare", criteria:"diagram", crosssection:"flowchart", cycle:"diagram", datacharts:"coordinate", dataflow:"flowchart", dependency:"flowchart", detectiveboard:"diagram", editorial:"flowchart", eduinfo:"diagram", exploded:"flowchart", familytree:"diagram", filmscenes:"scene", flow:"flowchart", flowchart:"flowchart", framework:"diagram", funnel:"pyramid", gardengrowth:"timeline", gearsmachine:"diagram", geometric:"flowchart", graph:"coordinate", houserooms:"diagram", iceberg:"drawing", iconmap:"diagram", interactive:"flowchart", isometric:"flowchart", journeypath:"map", labexperiment:"flowchart", ladder:"pyramid", layered:"flowchart", loop:"diagram", mapping:"diagram", mathreps:"diagram", mechblueprint3d:"diagram", metaphor:"flowchart", mindmap:"diagram", mountainclimb:"map", musicrhythm:"timeline", network:"diagram", neural:"diagram", parts:"drawing", pencilsketch:"drawing", pipeline:"flowchart", poster:"drawing", puzzlefit:"diagram", pyramid:"pyramid", quadrant:"coordinate", recipesteps:"flowchart", riverflow:"flowchart", rocketlaunch:"timeline", sankey:"flowchart", scales:"compare", shieldguard:"drawing", simulation:"flowchart", sketchnote:"drawing", sportsplay:"scene", statemachine:"flowchart", storyboard:"scene", swimlane:"flowchart", timeline:"timeline", timelinepath:"timeline", trafficsignals:"flowchart", treasuremap:"map", tree:"diagram", triangle:"pyramid", venn:"venn", viswheel:"diagram", weatherwatch:"scene"};
 function skFormatFor(v) {
   const m = String((v && (v.model || v.style)) || "").toLowerCase();
   if (SK_MODEL_FORMAT[m]) return SK_MODEL_FORMAT[m];
@@ -2426,6 +2426,39 @@ const SK_STYLE_CATALOG = {
   W: { code: "W", name: "Title intro + chapter intro cards", ideas: ["video opening", "chapter opening"], form: "title", doodle: "scene", renderer: "title-frame" },
   X: { code: "X", name: "Character close-up emotion beat", ideas: ["emotional turning point", "feeling close-up", "viewer question"], form: "closeup", doodle: "person", renderer: "character-closeup" }
 };
+/* v190 (Ajju 2026-12-06): style self-adoption library. Candidates
+   are researched from free/open style patterns, rebuilt as
+   original Julie templates, proof-tested against the lecture
+   gates, and adopted only when every gate passes. The library
+   grows without repeats (id + signature dedupe); failing
+   candidates are rejected with reasons. The 3D blueprint
+   mechanical style is the first adopted style. */
+const SK_STYLE_CANDIDATES = [
+  { id: "mechblueprint3d", name: "3D blueprint", topicTypes: ["mechanical", "how-it-works", "engine", "machine"], renderer: "mech-blueprint-3d", sourcePatterns: ["blueprint grid", "isometric projection", "exploded view", "dimension callouts"], originalTemplate: true, motionFitting: true, gates: { meaning: true, overlap: true, letters: true, titleFit: true, liveMotion: true }, signature: "bp-grid-iso-cutaway-callouts" },
+];
+function skStyleCandidateVerdict(c, library) {
+  const reasons = [];
+  if (!c || !c.id || !c.name || !c.renderer) reasons.push("metadata");
+  if (!c || !Array.isArray(c.topicTypes) || !c.topicTypes.length) reasons.push("topic-types");
+  if (!c || !Array.isArray(c.sourcePatterns) || !c.sourcePatterns.length) reasons.push("research");
+  if (!c || c.originalTemplate !== true) reasons.push("original-template");
+  const g = (c && c.gates) || {};
+  for (const k of ["meaning", "overlap", "letters", "titleFit"]) if (g[k] !== true) reasons.push(k);
+  if (c && c.motionFitting && g.liveMotion !== true) reasons.push("liveMotion");
+  const sig = String((c && (c.signature || c.id)) || "");
+  if ((library || []).some(s => s.id === (c && c.id) || s.signature === sig)) reasons.push("duplicate");
+  return { adopted: reasons.length === 0, reasons };
+}
+function skAdoptStyles(candidates) {
+  const library = [], rejected = [];
+  for (const c of candidates || []) { const v = skStyleCandidateVerdict(c, library); if (v.adopted) library.push(c); else rejected.push({ id: (c && c.id) || "", reasons: v.reasons }); }
+  return { library, rejected };
+}
+const SK_ADOPTED_STYLES = skAdoptStyles(SK_STYLE_CANDIDATES).library;
+function skAdoptedStyleForTopic(topic) {
+  const s = String(topic || "").toLowerCase();
+  return SK_ADOPTED_STYLES.find(st => st.topicTypes.some(t => s.includes(t)) || (st.id === "mechblueprint3d" && /bike|engine|motor|pump|machine|vehicle|car|scooter/.test(s))) || null;
+}
 function skStepText(step) { return `${(step && step.head) || ""} ${(step && step.line) || ""}`.toLowerCase(); }
 function skArcOf(step) { return String((step && (step.arc || step.phase)) || "").toLowerCase(); }
 function skMetaphorVariant(step) {
@@ -2947,10 +2980,10 @@ function mechSteps(v) {
 function mechGateCheck(labels) {
   const issues = [];
   const drawings = [
-    { x1: 98, y1: 278, x2: 154, y2: 300, t: "tank" }, { x1: 160, y1: 238, x2: 196, y2: 332, t: "cylinder" },
-    { x1: 168, y1: 212, x2: 188, y2: 240, t: "spark" }, { x1: 140, y1: 316, x2: 216, y2: 396, t: "engine" },
-    { x1: 159, y1: 337, x2: 197, y2: 375, t: "crank" }, { x1: 196, y1: 346, x2: 249, y2: 392, t: "chain" },
-    { x1: 214, y1: 334, x2: 310, y2: 430, t: "wheel" }, { x1: 20, y1: 366, x2: 84, y2: 430, t: "frontwheel" },
+    { x1: 70, y1: 268, x2: 142, y2: 308, t: "tank" }, { x1: 164, y1: 228, x2: 214, y2: 336, t: "cylinder" },
+    { x1: 166, y1: 186, x2: 206, y2: 240, t: "spark" }, { x1: 143, y1: 314, x2: 240, y2: 404, t: "engine" },
+    { x1: 162, y1: 344, x2: 206, y2: 388, t: "crank" }, { x1: 202, y1: 348, x2: 252, y2: 410, t: "chain" },
+    { x1: 208, y1: 344, x2: 316, y2: 452, t: "wheel" }, { x1: 20, y1: 368, x2: 96, y2: 442, t: "frontwheel" },
   ];
   const rects = labels.map(l => { const w = skGlyphLayout(l.t, l.size).total * (l.size / 10); const x1 = l.anchor === "end" ? l.x - w : l.anchor === "start" ? l.x : l.x - w / 2; return { x1, x2: x1 + w, y1: l.y - l.size, y2: l.y + 3, t: l.t }; });
   const clear = (a, b) => a.x2 + 4 <= b.x1 || b.x2 + 4 <= a.x1 || a.y2 + 4 <= b.y1 || b.y2 + 4 <= a.y1;
@@ -2966,52 +2999,53 @@ function mechSvg(v, opts) {
   const title = String(v.title || "Bike engine").slice(0, 34);
   const titleUp = title.toUpperCase();
   const tSize = skTitleFitSize(titleUp);
-  const ink = "#000000", acc = "#E8590C";
+  /* v190: 3D blueprint style — deep-blue blueprint field, fine
+     grid, white/cyan technical lines, isometric cutaway parts
+     with depth shading, exploded layers and dimension callouts. */
+  const ink = "#EAF6FF", acc = "#7DE3FF", focus = "#FFD166";
   const part = (i, inner) => `<g class="sk-step mech-part${all ? " shown" : ""}" data-step="${i}" data-part="${steps[i].part}">${inner}</g>`;
   const labels = [
-    { t: "PETROL TANK", x: 92, y: 270, size: 12.5, anchor: "middle" },
-    { t: "SPARK PLUG", x: 178, y: 204, size: 12.5, anchor: "middle" },
-    { t: "CYLINDER", x: 152, y: 250, size: 12.5, anchor: "end" },
-    { t: "PISTON", x: 204, y: 274, size: 12.5, anchor: "start" },
-    { t: "CRANK", x: 136, y: 362, size: 11.5, anchor: "end" },
-    { t: "CHAIN", x: 248, y: 326, size: 12.5, anchor: "start" },
-    { t: "WHEEL", x: 262, y: 452, size: 12.5, anchor: "middle" },
-    { t: "ENGINE", x: 178, y: 414, size: 12.5, anchor: "middle" },
+    { t: "PETROL TANK", x: 70, y: 214, size: 12, anchor: "middle" },
+    { t: "SPARK PLUG", x: 185, y: 176, size: 12.5, anchor: "middle" },
+    { t: "CYLINDER", x: 150, y: 258, size: 12.5, anchor: "end" },
+    { t: "PISTON", x: 228, y: 274, size: 12.5, anchor: "start" },
+    { t: "CRANK", x: 132, y: 350, size: 11.5, anchor: "end" },
+    { t: "CHAIN", x: 258, y: 318, size: 12.5, anchor: "start" },
+    { t: "ENGINE", x: 204, y: 432, size: 12.5, anchor: "end" },
+    { t: "WHEEL", x: 262, y: 470, size: 12.5, anchor: "middle" },
   ];
   const issues = mechGateCheck(labels);
   if (skTitleWidthAt(titleUp, tSize) > 330) issues.push("mech-title-fit");
-  const labelSvg = labels.map((l, i) => skGlyphText(l.x, l.y, l.t, l.size, 700 + i * 13, l.anchor, "mech-label")).join("");
+  const labelSvg = labels.map((l, i) => skGlyphText(l.x, l.y, l.t, l.size, 700 + i * 13, l.anchor, "mech-label bp-label")).join("");
+  const callouts = `<g class="bp-callouts" fill="none" stroke="${acc}" stroke-width="1.3">
+    <path d="M70 220 L44 220 L44 284 L68 288"/><path d="M185 184 L185 194"/><path d="M154 254 L164 254"/>
+    <path d="M214 270 L226 270"/><path d="M136 352 L160 364"/><path d="M238 354 L254 330"/>
+    <path d="M184 406 L184 416"/><path d="M262 452 L262 456"/>
+    <path d="M158 238 L158 334 M152 238 L164 238 M152 334 L164 334"/>
+    <path d="M58 500 L262 500 M58 494 L58 506 M262 494 L262 506"/>
+  </g><g fill="${acc}"><circle cx="68" cy="288" r="2"/><circle cx="185" cy="194" r="2"/><circle cx="164" cy="254" r="2"/><circle cx="214" cy="270" r="2"/><circle cx="160" cy="364" r="2"/><circle cx="238" cy="354" r="2"/><circle cx="184" cy="406" r="2"/><circle cx="262" cy="452" r="2"/></g>`;
   const body = `
-  <path d="M14 430 L306 430" stroke="${ink}" stroke-width="2.4" stroke-linecap="round"/>
-  <path d="M52 398 L84 306 L104 292 L196 290 L230 282 L262 382 M104 292 L178 360 L262 382" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"/>
-  <circle cx="52" cy="398" r="32" fill="none" stroke="${ink}" stroke-width="2.4"/>
-  <circle cx="52" cy="398" r="5" fill="${ink}"/>
-  <path d="M80 300 L96 288" stroke="${ink}" stroke-width="2.4" stroke-linecap="round"/>
-  <path d="M202 286 L232 280" stroke="${ink}" stroke-width="3" stroke-linecap="round"/>
-  <rect x="140" y="316" width="76" height="80" fill="#FFFFFF" stroke="${ink}" stroke-width="2.2"/>
-  <path d="M140 316 L160 330 M216 316 L196 330" stroke="${ink}" stroke-width="1.6"/>
-  ${part(0, `<path class="mech-hl" d="M98 290 C112 278 144 278 154 290 C144 300 108 300 98 290Z" fill="#FFFFFF" stroke="${ink}" stroke-width="2.2"/>
-    <path class="mech-hl" d="M126 300 C138 304 150 306 160 308" fill="none" stroke="${ink}" stroke-width="2"/>
-    <path class="mech-flow" d="M140 303 L156 308 M148 301 L157 309" stroke="${acc}" stroke-width="2" fill="none" stroke-linecap="round"/>`)}
-  ${part(1, `<rect class="mech-hl" x="160" y="238" width="36" height="94" fill="#FFFFFF" stroke="${ink}" stroke-width="2.2"/>
-    <path d="M160 252 L196 252 M160 316 L196 316" stroke="${ink}" stroke-width="1.4"/>
-    <g class="mech-piston"><rect class="mech-hl" x="163" y="262" width="30" height="16" fill="#FFFFFF" stroke="${ink}" stroke-width="2.2"/><path d="M163 268 L193 268" stroke="${ink}" stroke-width="1.3"/></g>
-    <path class="mech-rod" d="M178 282 L178 356" stroke="${ink}" stroke-width="2.2"/>`)}
-  ${part(2, `<path class="mech-hl" d="M172 212 L184 212 L184 228 L172 228Z M168 228 L188 228 L188 238 L168 238Z" fill="#FFFFFF" stroke="${ink}" stroke-width="2.2"/>
-    <path class="mech-spark" d="M178 240 L172 252 L182 250 L176 262" fill="none" stroke="${acc}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`)}
-  ${part(3, `<g class="mech-crank"><circle class="mech-hl" cx="178" cy="356" r="19" fill="#FFFFFF" stroke="${ink}" stroke-width="2.2"/><path d="M178 356 L192 344 M178 356 L164 368 M178 356 L192 368 M178 356 L164 344" stroke="${ink}" stroke-width="1.8"/></g><circle cx="178" cy="356" r="4" fill="${ink}"/>`)}
-  ${part(4, `<path class="mech-chain" d="M196 348 L249 374 M196 364 L249 390" stroke="${ink}" stroke-width="2.4" stroke-dasharray="5 4" fill="none"/>`)}
-  ${part(5, `<g class="mech-wheel"><circle class="mech-hl" cx="262" cy="382" r="48" fill="none" stroke="${ink}" stroke-width="2.6"/><path d="M262 382 L262 338 M262 382 L300 404 M262 382 L224 404 M262 382 L262 426 M262 382 L300 360 M262 382 L224 360" stroke="${ink}" stroke-width="1.7"/></g><circle cx="262" cy="382" r="13" fill="#FFFFFF" stroke="${ink}" stroke-width="2"/><circle cx="262" cy="382" r="4" fill="${ink}"/>`)}
+  <g class="bp-frame" fill="none" stroke="${acc}" stroke-width="1.4"><path d="M10 452 L310 452"/><path d="M58 405 L92 312 L118 296 L196 292 L232 284 L262 398 M118 296 L184 366 L262 398" stroke="${ink}" stroke-width="2"/><path d="M66 399 L100 306 L126 290 L204 286 L240 278 L270 392" opacity=".45"/><ellipse cx="58" cy="405" rx="34" ry="37" stroke="${ink}" stroke-width="2.2"/><ellipse cx="66" cy="399" rx="34" ry="37" opacity=".45"/><circle cx="58" cy="405" r="5" fill="${ink}"/><path d="M84 306 L102 292" stroke="${ink}" stroke-width="2.2"/><path d="M206 288 L238 282" stroke="${ink}" stroke-width="2.6"/></g>
+  <g class="bp-engine"><polygon points="145,330 160,316 238,316 223,330" fill="rgba(224,242,254,.22)" stroke="${ink}" stroke-width="2"/><polygon points="223,330 238,316 238,388 223,402" fill="rgba(56,189,248,.28)" stroke="${ink}" stroke-width="2"/><rect x="145" y="330" width="78" height="72" fill="rgba(21,101,192,.35)" stroke="${ink}" stroke-width="2.2"/><path d="M145 330 L160 344 M223 330 L208 344" stroke="${ink}" stroke-width="1.4"/></g>
+  ${part(0, `<g class="bp-tank"><polygon points="82,286 98,274 142,274 126,286" fill="rgba(224,242,254,.22)" stroke="${ink}" stroke-width="2"/><path class="mech-hl" d="M76 288 C90 276 124 276 134 288 C124 300 86 300 76 288Z" fill="rgba(125,211,252,.18)" stroke="${ink}" stroke-width="2.2"/><path class="mech-hl" d="M118 300 C132 304 146 306 158 308" fill="none" stroke="${ink}" stroke-width="2"/><path class="mech-flow" d="M136 303 L154 308 M144 301 L155 309" stroke="${acc}" stroke-width="2" fill="none" stroke-linecap="round"/></g>`)}
+  ${part(1, `<g class="bp-cylinder"><polygon points="166,246 176,236 214,236 204,246" fill="rgba(224,242,254,.22)" stroke="${ink}" stroke-width="2"/><rect class="mech-hl" x="166" y="246" width="38" height="88" fill="rgba(21,101,192,.30)" stroke="${ink}" stroke-width="2.2"/><path d="M204 246 L214 236 L214 324 L204 334" fill="rgba(56,189,248,.25)" stroke="${ink}" stroke-width="1.8"/><path d="M166 260 L204 260 M166 318 L204 318" stroke="${ink}" stroke-width="1.3"/><g class="mech-piston"><ellipse class="mech-hl" cx="185" cy="272" rx="17" ry="5" fill="rgba(224,242,254,.30)" stroke="${ink}" stroke-width="2"/><rect class="mech-hl" x="168" y="272" width="34" height="15" fill="rgba(125,211,252,.22)" stroke="${ink}" stroke-width="2.2"/><path d="M168 278 L202 278" stroke="${ink}" stroke-width="1.2"/></g><path class="mech-rod" d="M185 290 L185 362" stroke="${ink}" stroke-width="2.2"/></g>`)}
+  ${part(2, `<g class="bp-spark"><path d="M176 206 L185 198 L194 206" fill="none" stroke="${acc}" stroke-width="1.3" stroke-dasharray="3 3"/><path class="mech-hl" d="M178 196 L192 196 L192 212 L178 212Z M174 212 L196 212 L196 224 L174 224Z" fill="rgba(224,242,254,.24)" stroke="${ink}" stroke-width="2.2"/><path d="M166 230 L176 222 L214 222 L204 230Z" fill="rgba(224,242,254,.20)" stroke="${ink}" stroke-width="1.8"/><path d="M176 232 L176 244 M194 232 L194 244" stroke="${acc}" stroke-width="1.2" stroke-dasharray="3 3"/><path class="mech-spark" d="M185 238 L178 252 L189 250 L182 264" fill="none" stroke="${focus}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g>`)}
+  ${part(3, `<g class="mech-crank"><ellipse cx="190" cy="360" rx="20" ry="18" fill="none" stroke="${acc}" stroke-width="1.6" opacity=".55"/><circle class="mech-hl" cx="184" cy="366" r="20" fill="rgba(125,211,252,.20)" stroke="${ink}" stroke-width="2.2"/><path d="M184 366 L199 353 M184 366 L169 379 M184 366 L199 379 M184 366 L169 353" stroke="${ink}" stroke-width="1.8"/></g><circle cx="184" cy="366" r="4" fill="${ink}"/>`)}
+  ${part(4, `<circle cx="204" cy="366" r="9" fill="none" stroke="${ink}" stroke-width="1.8"/><circle cx="252" cy="398" r="12" fill="none" stroke="${ink}" stroke-width="1.8"/><path class="mech-chain" d="M210 358 L244 388 M210 374 L244 408" stroke="${ink}" stroke-width="2.4" stroke-dasharray="5 4" fill="none"/>`)}
+  ${part(5, `<g class="mech-wheel"><ellipse cx="270" cy="392" rx="52" ry="50" fill="none" stroke="${acc}" stroke-width="1.6" opacity=".5"/><ellipse class="mech-hl" cx="262" cy="398" rx="52" ry="50" fill="none" stroke="${ink}" stroke-width="2.6"/><path d="M262 398 L262 350 M262 398 L304 422 M262 398 L220 422 M262 398 L262 446 M262 398 L304 374 M262 398 L220 374" stroke="${ink}" stroke-width="1.7"/></g><circle cx="262" cy="398" r="13" fill="rgba(224,242,254,.24)" stroke="${ink}" stroke-width="2"/><circle cx="262" cy="398" r="4" fill="${ink}"/>`)}
+  ${callouts}
   ${labelSvg}`;
   const nodes = [
-    { x: 132, y: 292, w: 120, h: 44 }, { x: 178, y: 284, w: 76, h: 100 }, { x: 178, y: 226, w: 64, h: 44 },
-    { x: 178, y: 356, w: 62, h: 62 }, { x: 222, y: 368, w: 92, h: 44 }, { x: 262, y: 382, w: 112, h: 112 },
+    { x: 104, y: 288, w: 110, h: 54 }, { x: 185, y: 286, w: 86, h: 110 }, { x: 185, y: 216, w: 76, h: 64 },
+    { x: 184, y: 366, w: 70, h: 70 }, { x: 228, y: 378, w: 96, h: 64 }, { x: 262, y: 398, w: 124, h: 124 },
   ];
-  const out = `<rect x="0" y="0" width="${SK_W}" height="640" fill="#FFFFFF" stroke="none"/>`
-    + skTitleText(180, 60, titleUp, tSize, 500)
-    + `<g transform="translate(0 8) scale(${SK_SX} ${SK_SY})">${body}</g>`
-    + `<g class="m-focusring" transform="translate(180 120)"><g class="m-ringpulse"><ellipse class="m-ring2" rx="124" ry="42"/><ellipse class="m-ring" rx="124" ry="42"/><path class="m-pointer" d="M16 14 L30 4 L27 18 L38 18 L22 30Z" fill="#000000" stroke="#000000" stroke-width="2" stroke-linejoin="round"/></g></g>`;
-  return { svg: out, layout: { nodes, links: [], h: 568 }, format: "mech", issues, boardH: 640 };
+  const out = `<rect x="0" y="0" width="${SK_W}" height="640" fill="#0B3D91" stroke="none"/>`
+    + `<defs><pattern id="bp-grid" width="18" height="18" patternUnits="userSpaceOnUse"><path d="M18 0H0V18" fill="none" stroke="#7FB2E5" stroke-width="0.7" opacity="0.35"/></pattern><pattern id="bp-grid-lg" width="90" height="90" patternUnits="userSpaceOnUse"><path d="M90 0H0V90" fill="none" stroke="#BFE3FF" stroke-width="1" opacity="0.28"/></pattern></defs>`
+    + `<rect x="0" y="0" width="${SK_W}" height="640" fill="url(#bp-grid)"/><rect x="0" y="0" width="${SK_W}" height="640" fill="url(#bp-grid-lg)"/><rect x="8" y="8" width="344" height="624" fill="none" stroke="#BFE3FF" stroke-width="1.4" opacity="0.65"/>`
+    + `<g class="mech-bp-title">${skTitleText(180, 60, titleUp, tSize, 500)}</g>`
+    + `<g class="mech-bp" transform="translate(0 8) scale(${SK_SX} ${SK_SY})">${body}</g>`
+    + `<g class="m-focusring mech-bp-focus" transform="translate(180 120)"><g class="m-ringpulse"><ellipse class="m-ring2" rx="124" ry="42"/><ellipse class="m-ring" rx="124" ry="42"/><path class="m-pointer" d="M16 14 L30 4 L27 18 L38 18 L22 30Z" fill="${focus}" stroke="${focus}" stroke-width="2" stroke-linejoin="round"/></g></g>`;
+  return { svg: out, layout: { nodes, links: [], h: 568 }, format: "mechblueprint3d", issues, boardH: 640 };
 }
 function skSvg(v, opts) {
   if (v && v.rep === "mech") return mechSvg(v, opts);

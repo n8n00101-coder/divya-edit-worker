@@ -112,7 +112,7 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   const d = await appChat(w, "mokka ela peruguthundhi explain cheyu");
   T("topic ask fitting style", !!(d.visual && ["gardengrowth", "flow", "cycle"].includes(d.visual.model)), JSON.stringify(d.visual || {}).slice(0, 160));
   const d2 = await appChat(w, "Visual styles em unnay? List cheppu");
-  T("styles ask lists existing styles", /comic strip/.test(d2.reply || "") && /mind map/.test(d2.reply || "") && !d2.visual, (d2.reply || "").slice(0, 200));
+  T("styles ask lists existing styles", /comic strip/.test(d2.reply || "") && /mind map/.test(d2.reply || "") && /3D blueprint/.test(d2.reply || "") && !d2.visual, (d2.reply || "").slice(0, 200));
 }
 { // 2) compare style
   const w = makeWorld();
@@ -181,7 +181,7 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   /* v189: bike-engine topic selects the mechanical cutaway
      representation, parts named in working order. */
   const parts = d.visual ? d.visual.cards.map(c => c.part) : [];
-  T("bike selects mechanical representation", !!(d.visual && d.visual.rep === "mech" && d.visual.model === "mechcutaway"), JSON.stringify(d.visual || {}).slice(0, 200));
+  T("bike selects mechanical representation", !!(d.visual && d.visual.rep === "mech" && d.visual.model === "mechblueprint3d" && d.visual.adoptedStyle === "mechblueprint3d"), JSON.stringify(d.visual || {}).slice(0, 200));
   T("bike parts in working order", JSON.stringify(parts) === JSON.stringify(["petrol", "piston", "spark", "crank", "chain", "wheel"]), parts.join(","));
 }
 { // 10) lecture card + lecture room wiring in the app
@@ -254,11 +254,19 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   const skCode = `const mEsc=s=>String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");\n`
     + app.slice(app.indexOf("const SK_W ="), app.indexOf("/* v172 (Ajju 2026-12-05): lecturer narration plan"))
     + "\n" + app.slice(app.indexOf("function boardVisKind"), app.indexOf("function boardLiveModel"))
-    + "\nreturn { SK_STYLE_CATALOG, SK_STYLE_LOOK, SK_POSE_LIBRARY, skStyleForStep, skStepForm, skNodeSvg, skSvg, skStickIdentity, skPictogramCounts, skLectureIdentities };";
+    + "\nreturn { SK_STYLE_CATALOG, SK_STYLE_LOOK, SK_POSE_LIBRARY, SK_ADOPTED_STYLES, skStyleCandidateVerdict, skAdoptStyles, skAdoptedStyleForTopic, skStyleForStep, skStepForm, skNodeSvg, skSvg, skStickIdentity, skPictogramCounts, skLectureIdentities };";
   const SK = new Function(skCode)();
   const codes = Object.keys(SK.SK_STYLE_CATALOG);
   T("style catalog A-X complete", codes.length === 24 && "ABCDEFGHIJKLMNOPQRSTUVWX".split("").every(c => codes.includes(c)), codes.join(""));
   T("style catalog entries complete", codes.every(c => { const e = SK.SK_STYLE_CATALOG[c]; return e.code === c && e.name && e.ideas.length && e.form && e.doodle && e.renderer; }));
+  T("style self-adoption adopts blueprint", SK.SK_ADOPTED_STYLES.length === 1 && SK.SK_ADOPTED_STYLES[0].id === "mechblueprint3d" && SK.skAdoptedStyleForTopic("bike engine ela run avthundhi").id === "mechblueprint3d");
+  const bp = SK.SK_ADOPTED_STYLES[0];
+  T("style self-adoption rejects duplicate", SK.skStyleCandidateVerdict(bp, SK.SK_ADOPTED_STYLES).adopted === false && SK.skStyleCandidateVerdict(bp, SK.SK_ADOPTED_STYLES).reasons.includes("duplicate"));
+  T("style self-adoption rejects copied art", SK.skStyleCandidateVerdict({ ...bp, id: "copycat", signature: "copycat", originalTemplate: false }, []).reasons.includes("original-template"));
+  T("style self-adoption rejects failing gate", SK.skStyleCandidateVerdict({ ...bp, id: "badgate", signature: "badgate", gates: { ...bp.gates, overlap: false } }, []).reasons.includes("overlap"));
+  const bikeBp = SK.skSvg({ title: "Bike Ela Run Avthundhi", rep: "mech", model: "mechblueprint3d", cards: ["petrol", "piston", "spark", "crank", "chain", "wheel"].map(p => ({ head: p, line: p, part: p })) }, { all: true });
+  T("blueprint bike gates []", bikeBp.issues.length === 0, bikeBp.issues.join(","));
+  T("blueprint bike style markers", bikeBp.format === "mechblueprint3d" && bikeBp.svg.includes("bp-grid") && bikeBp.svg.includes("#0B3D91") && bikeBp.svg.includes("bp-callouts") && bikeBp.svg.includes("mech-piston") && bikeBp.svg.includes("mech-wheel"));
   const styleOf = s => SK.skStyleForStep(s);
   T("matrix person feeling A/X", ["A", "X"].includes(styleOf({ head: "Sad girl", line: "The girl feels sad and wipes her eyes" })));
   T("matrix process F", styleOf({ head: "Process", line: "This process moves water from roots to leaves" }) === "F");

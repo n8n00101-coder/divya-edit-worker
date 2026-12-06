@@ -1929,6 +1929,14 @@ body[data-screen="chat"] .tabbar a{width:38px!important;height:38px!important;mi
 body[data-screen="chat"] .tabbar a[aria-current=page]{background:#16181d!important;color:#fff!important}
 body[data-screen="chat"] .tabbar a svg{width:20px;height:20px}
 
+/* v190 3D blueprint mechanical style: blueprint field is drawn in
+   the SVG; glyph strokes turn blueprint-white, focus is yellow. */
+.mech-bp-title .sk-letter-draw,.bp-label .sk-letter-draw{stroke:#EAF6FF}
+.mech-bp-title circle.sk-letter-draw,.bp-label circle.sk-letter-draw{fill:#EAF6FF}
+.m-focusring.mech-bp-focus .m-ring{stroke:#7DE3FF}
+.m-focusring.mech-bp-focus .m-ring2{stroke:#FFD166;opacity:.35}
+.sk-step.focus .mech-hl{stroke:#FFD166;stroke-width:3.4}
+.sk-step.focus .mech-spark{stroke:#FFD166}
 /* v189 mechanical cutaway: live working motion + focus highlight */
 .mech-piston{animation:mechPiston 1.15s ease-in-out infinite}
 @keyframes mechPiston{0%,100%{transform:translateY(-9px)}50%{transform:translateY(17px)}}
@@ -1941,6 +1949,6 @@ body[data-screen="chat"] .tabbar a svg{width:20px;height:20px}
 @keyframes mechChain{to{stroke-dashoffset:-9}}
 .mech-flow{animation:mechFlow 1.15s ease-in-out infinite}
 @keyframes mechFlow{0%,100%{opacity:.25}50%{opacity:1}}
-.sk-step.focus .mech-hl{stroke:#E8590C;stroke-width:3.4}
-.sk-step.focus .mech-spark{stroke:#E8590C}
+.sk-step.focus .mech-hl{stroke:#FFD166;stroke-width:3.4}
+.sk-step.focus .mech-spark{stroke:#FFD166}
 @media (prefers-reduced-motion:reduce){.mech-piston,.mech-crank,.mech-wheel,.mech-spark,.mech-chain,.mech-flow{animation:none}}
