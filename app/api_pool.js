@@ -23,7 +23,7 @@
     const out = [];
     const seenBase = new Set();
     for (const s of Array.isArray(list) ? list : []) {
-      if (!s || out.length >= 4) continue;
+      if (!s || out.length >= 6) continue; // primary + up to 5 backups (Ajju 2026-12-06)
       const bases = [];
       for (const b of Array.isArray(s.bases) ? s.bases : [s.base]) {
         const nb = normBase(b);

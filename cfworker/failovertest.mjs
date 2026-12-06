@@ -109,10 +109,10 @@ const chatOk = name => url => url.includes("health") ? fakeResp(200, { ok: true,
   check("A5 attempts cover 4 servers", !!err && err.attempts.length === 4, JSON.stringify(err && err.attempts));
   check("A5 all-down event fired", w.events.some(e => e.type === "all-down"));
 }
-{ // A6: pool cap 4 + dedupe
+{ // A6: pool cap 6 (primary + 5 backups, Ajju 2026-12-06) + dedupe
   const w = poolWorld({});
-  const okSet = w.pool.setServers([...SERVERS, { id: "x5", name: "X5", bases: ["https://s5.test/api"] }, { id: "dup", name: "Dup", bases: ["https://s1.test/api"] }]);
-  check("A6 pool capped at 4", okSet && w.pool.getState().servers.length === 4);
+  const okSet = w.pool.setServers([...SERVERS, { id: "x5", name: "X5", bases: ["https://s5.test/api"] }, { id: "x6", name: "X6", bases: ["https://s6.test/api"] }, { id: "x7", name: "X7", bases: ["https://s7.test/api"] }, { id: "dup", name: "Dup", bases: ["https://s1.test/api"] }]);
+  check("A6 pool capped at 6", okSet && w.pool.getState().servers.length === 6);
 }
 { // A7 (v156): quota-dead server -> kind serverLimit + HARD STOP (no refetch in cooldown)
   let fetches = 0;

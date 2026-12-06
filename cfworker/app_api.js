@@ -5838,7 +5838,7 @@ async function onboardAdvance(env, n) {
   ob.legs.video = kag ? "done" : "pending";
   const servers = await serversList(env, n).catch(() => ({ servers: [] }));
   ob.servers = servers.servers.length;
-  ob.legs.servers = servers.servers.length >= 2 ? "done" : (servers.servers.length === 1 ? "partial" : "pending");
+  ob.legs.servers = servers.servers.length >= 3 ? "done" : (servers.servers.length >= 1 ? "partial" : "pending"); // Ajju 2026-12-06: 3 backup servers target under the one Allow
   if (ob.legs.chat === "done" && ob.legs.video === "done" && ob.legs.servers === "done") { ob.stage = "done"; await onboardPut(env, n, ob); return; }
   ob.stage = "running";
   await onboardPut(env, n, ob);
@@ -6662,7 +6662,7 @@ async function bootstrapSeed(req, env, body) {
 async function serversList(env, n) {
   const rec = parseRec(await env.KV.get(`servers:${n}`)) || {};
   const servers = Array.isArray(rec.servers) ? rec.servers : [];
-  return { ok: true, servers, max: 3 };
+  return { ok: true, servers, max: 5 };
 }
 function serverBaseOk(base) {
   base = String(base || "").trim().replace(/\/+$/, "");
@@ -6682,7 +6682,7 @@ async function serversRegister(env, n, body) {
   const rec = parseRec(await env.KV.get(`servers:${n}`)) || {};
   const servers = Array.isArray(rec.servers) ? rec.servers : [];
   if (!servers.some(x => x.base === base)) {
-    if (servers.length >= 3) return { ok: false, error: "pool full — 4 servers (1 main + 3 backup) already unnayi" };
+    if (servers.length >= 5) return { ok: false, error: "pool full — 6 servers (1 main + 5 backup) already unnayi" };
     servers.push({ id: "backup" + (servers.length + 2), name: "Backup server " + (servers.length + 2), base, accountId: String((body && body.account_id) || "").slice(0, 80), at: Date.now() });
     await env.KV.put(`servers:${n}`, JSON.stringify({ servers }));
   }
@@ -6697,7 +6697,7 @@ async function serversProvision(env, u, body, lang) {
   if ((!body || body.consent !== true) && !standingOk) return { ok: false, error: en ? "Your one Allow is needed first." : "Mundu nee okka Allow kavali." };
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
   const cur = await serversList(env, u.n);
-  if (cur.servers.length >= 3) return { ok: false, error: en ? "Pool full — 4 servers already." : "Pool full — 4 servers already unnayi." };
+  if (cur.servers.length >= 5) return { ok: false, error: en ? "Pool full — 6 servers already." : "Pool full — 6 servers already unnayi." };
   const prev = parseRec(await env.KV.get(`setupchain:${u.n}`));
   if (prev) { const stalled = await setupWatchdog(env, u.n, prev).catch(() => null); if (!stalled) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true }; }
   const email = String((u.acct && u.acct.email) || "").trim().slice(0, 120);

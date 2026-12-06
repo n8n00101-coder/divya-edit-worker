@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v179";
+const APP_V = "julie-v180";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -5125,21 +5125,45 @@ function setupNeedsFrom(d) {
    Julie provisions it after one Allow (sign-in stays the user's). */
 async function loadServers() {
   if (!S.token || activeServerId() !== "primary") { renderServerPool(); return; }
+  let backupCount = null;
   try {
     const d = await api("servers");
-    if (d && d.ok && Array.isArray(d.servers) && d.servers.length) {
-      const list = [PRIMARY_SERVER, ...d.servers.map(x => ({ id: x.id, name: x.name, bases: [x.base] }))];
-      if (apiPool.setServers(list)) localStorage.setItem("dv_pool_servers", JSON.stringify(list));
+    if (d && d.ok && Array.isArray(d.servers)) {
+      backupCount = d.servers.length;
+      if (d.servers.length) {
+        const list = [PRIMARY_SERVER, ...d.servers.map(x => ({ id: x.id, name: x.name, bases: [x.base] }))];
+        if (apiPool.setServers(list)) localStorage.setItem("dv_pool_servers", JSON.stringify(list));
+      }
     }
   } catch {}
   renderServerPool();
+  maybeAskBackup(backupCount);
+}
+/* Ajju 2026-12-06: right after install / first sign-in, ask one Allow
+   for backup setup; Julie then provisions up to 3 backups herself
+   under that Allow (pool holds up to 5). Asked once per install —
+   dismissing never nags again; Setup keeps the button. */
+let backupAsked = false;
+function maybeAskBackup(backupCount) {
+  if (backupAsked || backupCount === null || backupCount >= 3 || S.consent) return;
+  try { if (localStorage.getItem("dv_backup_ask")) return; } catch {}
+  backupAsked = true;
+  try { localStorage.setItem("dv_backup_ask", "1"); } catch {}
+  const go = async () => {
+    try {
+      const d = await api("servers/provision", { method: "POST", json: { consent: true } });
+      if (d && d.ok) { S.consent = true; store.set("consent", true); toast(t("serverSetupStart"), true); loadSetupState(); pollSetup(); }
+      else toast((d && d.error) || t("netErr"), true);
+    } catch { toast(t("netErr"), true); }
+  };
+  sheet(t("serverSetupAsk"), [{ label: t("allow") || "Allow", primary: true, fn: go }, { label: t("later") }]);
 }
 function renderServerPool() {
   const list = $("#serverPoolList"); if (!list) return;
   const st = apiPool.getState();
   list.innerHTML = st.servers.map(x => `<div class="row"><div><b>${esc(x.name)}</b><div class="muted small">${x.active ? t("serverActive") : x.down ? t("serverDown") : ""}</div></div></div>`).join("");
   const none = $("#serverPoolNone"); if (none) none.hidden = st.servers.length > 1;
-  const btn = $("#serverSetupBtn"); if (btn) btn.disabled = st.servers.length >= 4;
+  const btn = $("#serverSetupBtn"); if (btn) btn.disabled = st.servers.length >= 6;
 }
 async function startServerSetup() {
   // One Allow covers the whole first setup (server included): when

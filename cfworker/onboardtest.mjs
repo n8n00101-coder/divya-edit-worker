@@ -100,16 +100,23 @@ check("backup 1 registered", !!sv1 && sv1.servers.length === 1, JSON.stringify(s
 const chainS2 = rec(`setupchain:${N}`);
 check("backup 2 dispatched under same Allow", !!chainS2 && chainS2.providers.includes("cloudflare") && rec(uid).humanSteps.allow === 1, JSON.stringify(chainS2 && chainS2.providers));
 
-// 8) Backup 2 registers -> onboarding done.
+// 8) Backup 2 registers -> backup 3 dispatched (Ajju 2026-12-06: 3 backups).
 const jobS2 = rec(`setupjob:${chainS2.current}`);
 await runner(`/api/setup/runner/result?job=${jobS2.job}`, { provider: "cloudflare", status: "done", server_url: "https://divya.testacct2.workers.dev/api", account_id: "acct2" });
 await Promise.all(ctx.ps.splice(0));
-const obF = rec(uid);
-check("onboarding done: chat+video+servers", !!obF && obF.stage === "done" && obF.legs.servers === "done" && obF.servers >= 2, JSON.stringify(obF));
+const chainS3 = rec(`setupchain:${N}`);
+check("backup 3 dispatched under same Allow", !!chainS3 && chainS3.providers.includes("cloudflare") && rec(uid).humanSteps.allow === 1, JSON.stringify(chainS3 && chainS3.providers));
 
-// 9) Status reports the counts honestly.
+// 9) Backup 3 registers -> onboarding done.
+const jobS3 = rec(`setupjob:${chainS3.current}`);
+await runner(`/api/setup/runner/result?job=${jobS3.job}`, { provider: "cloudflare", status: "done", server_url: "https://divya.testacct3.workers.dev/api", account_id: "acct3" });
+await Promise.all(ctx.ps.splice(0));
+const obF = rec(uid);
+check("onboarding done: chat+video+servers", !!obF && obF.stage === "done" && obF.legs.servers === "done" && obF.servers >= 3, JSON.stringify(obF));
+
+// 10) Status reports the counts honestly.
 r = await call("GET", "/api/setup/status");
-check("status chatModels>=10 + servers>=2", r.json && r.json.chatModels && r.json.chatModels.count >= 10 && r.json.servers >= 2, JSON.stringify(r.json && { cm: r.json.chatModels, sv: r.json.servers }));
+check("status chatModels>=10 + servers>=3", r.json && r.json.chatModels && r.json.chatModels.count >= 10 && r.json.servers >= 3, JSON.stringify(r.json && { cm: r.json.chatModels, sv: r.json.servers }));
 
 console.log(`\nonboardtest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
