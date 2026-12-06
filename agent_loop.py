@@ -813,6 +813,17 @@ def _app_fix_hint(history):
             marker = "broken code: "
             if marker in result:
                 broken = result.split(marker, 1)[1][:160]
+            if "no inline <script>" in result \
+                    or "script blocks=0" in result:
+                # Missing-script failure (app loop run 11): the
+                # fix is appending the script, not searching.
+                return ("html_app_check FAILED: the app file "
+                        "has NO script yet. Call file_append "
+                        "NOW to add the <script> part defining "
+                        "window.ExpenseApp with the task's API, "
+                        "then re-run html_app_check. Do not "
+                        "search_text again — there is no broken "
+                        "code to find.")
             hint = ("html_app_check FAILED: fix the app before "
                     "checking again. search_text the broken code, "
                     "edit_file the correction (string concatenation, "
@@ -1797,7 +1808,7 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                 "REFUSED (app-check guard): the app file "
                 "exists and html_app_check has not passed "
                 "since the last edit. Call html_app_check "
-                "NOW, or search_text/edit_file/file_write "
+                "NOW, or file_append/edit_file/file_write "
                 "to fix the app. Reads and bookkeeping "
                 "wait until the check passes.")
         # Repeat guard (supervised runs 15-17): identical
