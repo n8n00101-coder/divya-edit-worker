@@ -1493,6 +1493,17 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
         if action is None:
             return "failed", "Brain nunchi response raaledhu (agentstep unreachable) — step plan cheyyalekapoya."
         kind = str(action.get("action") or "").lower()
+        # Action-shape normalization (app loop run 8): free
+        # brains sometimes emit the tool name AS the action
+        # ({"action":"job_state","arg":{}}). When the action
+        # names an offered tool, treat it as that tool call.
+        if kind not in ("tool", "done", "fail") and kind in by_name:
+            _args = action.get("args")
+            if not isinstance(_args, dict):
+                _args = action.get("arg")
+            action = {"action": "tool", "tool": kind,
+                      "args": _args if isinstance(_args, dict) else {}}
+            kind = "tool"
         steps += 1
         if kind == "done":
             answer = str(action.get("answer") or "").strip()

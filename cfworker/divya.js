@@ -151,7 +151,7 @@ function parseAgentAction(out) {
     for (const c2 of [cand, repair(cand)]) {
       try {
         const a = JSON.parse(c2);
-        if (a && ["tool", "done", "fail"].includes(a.action)) { found = a; break; }
+        if (a && typeof a.action === "string" && a.action) { found = a; break; }
       } catch {}
     }
   }
@@ -171,7 +171,7 @@ function parseAgentAction(out) {
     for (const cand of [s, repair(s)]) {
       try {
         const a = JSON.parse(cand);
-        if (a && ["tool", "done", "fail"].includes(a.action)) found = a;
+        if (a && typeof a.action === "string" && a.action) found = a;
         break;
       } catch {}
     }
