@@ -745,7 +745,12 @@ def default_tools():
 def _arg_summary(action):
     args = action.get("args")
     if isinstance(args, dict):
-        return json.dumps(args, ensure_ascii=False)[:200]
+        # sort_keys: the repeat/failed-signature guards key on this
+        # summary — the same call with keys emitted in a different
+        # order is the same call (app loop run 2: html_app_check
+        # repeats slipped the guards on key order alone).
+        return json.dumps(args, ensure_ascii=False,
+                          sort_keys=True)[:200]
     return str(action.get("arg") or "")[:200]
 
 

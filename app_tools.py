@@ -60,9 +60,30 @@ const sandbox = { window: windowStub, document: documentStub, localStorage,
   console, Date, Math, JSON, Number, String, Array, Object, parseFloat, parseInt, isNaN };
 sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
-try {
-  for (const s of scripts) vm.runInContext(s, sandbox, { timeout: 5000 });
-} catch (e) { out.scriptError = String(e && e.message || e).slice(0, 300); }
+// Compile each script first so a syntax error reports WHERE it
+// broke (line/col + excerpt) — a bare "Invalid or unexpected
+// token" gives the brain nothing to fix (app loop run 2).
+for (let i = 0; i < scripts.length; i++) {
+  try { new vm.Script(scripts[i], { filename: 'app-script-' + i + '.js' }); }
+  catch (e) {
+    const stack = String(e && e.stack || '');
+    const m = stack.match(new RegExp('app-script-' + i + '\\\\.js:(\\\\d+):(\\\\d+)'));
+    const line = m ? parseInt(m[1]) : 1;
+    const col = m ? parseInt(m[2]) : 1;
+    const lines = scripts[i].split('\n');
+    const text = lines[line - 1] || '';
+    const start = Math.max(0, col - 80);
+    out.scriptError = 'script ' + i + ' line ' + line + ' col ' + col +
+      ': ' + String(e && e.message || e).slice(0, 120) +
+      ' near: ' + text.slice(start, col + 80);
+    break;
+  }
+}
+if (!out.scriptError) {
+  try {
+    for (const s of scripts) vm.runInContext(s, sandbox, { timeout: 5000 });
+  } catch (e) { out.scriptError = String(e && e.message || e).slice(0, 300); }
+}
 for (const g of spec.required_globals || []) {
   const v = sandbox.window[g] !== undefined ? sandbox.window[g] : sandbox[g];
   out.globals[g] = v !== undefined;
@@ -120,7 +141,11 @@ def _html_app_check(root, args):
     summary = (f"script blocks={out.get('scriptBlocks')}, "
                f"ids={out.get('ids')}, globals={out.get('globals')}")
     if fails:
-        return False, "html_app_check FAIL: " + "; ".join(fails) + f" ({summary})"
+        return False, ("html_app_check FAIL: " + "; ".join(fails) +
+                       f" ({summary}). Fix: file_read the file, "
+                       "correct the broken code with edit_file, "
+                       "then re-run html_app_check — re-running "
+                       "it unchanged cannot pass.")
     return True, f"html_app_check PASS: script runs clean ({summary})"
 
 

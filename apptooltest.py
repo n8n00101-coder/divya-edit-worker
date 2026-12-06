@@ -58,6 +58,13 @@ try:
     check(ok is False and "boom" in res,
           "script error fails with the real error", res)
 
+    with open(os.path.join(tmp, "syntax.html"), "w") as f:
+        f.write("<html><body><script>var x = ;\n</script></body></html>")
+    ok, res = tools["html_app_check"]["run"]({"path": "syntax.html"})
+    check(ok is False and "line 1" in res and "var x" in res
+          and "edit_file" in res,
+          "syntax error reports location, excerpt and fix step", res)
+
     ok, res = tools["html_app_check"]["run"]({"path": "../escape.html"})
     check(ok is False and "escapes" in res,
           "path escape refused", res)
