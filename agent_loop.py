@@ -1792,8 +1792,7 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
         if gate_refusal is None and _app_check_due(history) \
                 and name in ("file_read", "job_state",
                              "file_list", "list_files",
-                             "get_history", "tool_select",
-                             "director_plan"):
+                             "tool_select", "director_plan"):
             gate_refusal = (
                 "REFUSED (app-check guard): the app file "
                 "exists and html_app_check has not passed "
