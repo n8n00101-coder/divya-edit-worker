@@ -63,19 +63,36 @@ vm.createContext(sandbox);
 // Compile each script first so a syntax error reports WHERE it
 // broke (line/col + excerpt) — a bare "Invalid or unexpected
 // token" gives the brain nothing to fix (app loop run 2).
+function locateBreak(code) {
+  // Smallest cumulative prefix that fails to compile for a reason
+  // other than "unexpected end of input" — the segment holding
+  // the break. Works on one-line scripts where stack carets are
+  // useless (app loop run 2: col always reported as 1).
+  const units = code.includes('\n') ? code.split('\n') : code.split(';');
+  const joiner = code.includes('\n') ? '\n' : ';';
+  let prefix = '';
+  for (const u of units) {
+    prefix += (prefix ? joiner : '') + u;
+    try { new vm.Script(prefix); }
+    catch (e) {
+      const msg = String(e && e.message || e);
+      if (!msg.includes('Unexpected end of input')) {
+        return u.trim().slice(0, 180);
+      }
+    }
+  }
+  return '';
+}
 for (let i = 0; i < scripts.length; i++) {
   try { new vm.Script(scripts[i], { filename: 'app-script-' + i + '.js' }); }
   catch (e) {
     const stack = String(e && e.stack || '');
-    const m = stack.match(new RegExp('app-script-' + i + '\\\\.js:(\\\\d+):(\\\\d+)'));
+    const m = stack.match(new RegExp('app-script-' + i + '\\\\.js:(\\\\d+)'));
     const line = m ? parseInt(m[1]) : 1;
-    const col = m ? parseInt(m[2]) : 1;
-    const lines = scripts[i].split('\n');
-    const text = lines[line - 1] || '';
-    const start = Math.max(0, col - 80);
-    out.scriptError = 'script ' + i + ' line ' + line + ' col ' + col +
+    const seg = locateBreak(scripts[i]);
+    out.scriptError = 'script ' + i + ' line ' + line +
       ': ' + String(e && e.message || e).slice(0, 120) +
-      ' near: ' + text.slice(start, col + 80);
+      (seg ? ' broken code: ' + seg : '');
     break;
   }
 }

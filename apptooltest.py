@@ -65,6 +65,13 @@ try:
           and "edit_file" in res,
           "syntax error reports location, excerpt and fix step", res)
 
+    with open(os.path.join(tmp, "oneline.html"), "w") as f:
+        f.write("<html><body><script>var a=1;el.textContent=₹${a};var b=2;"
+                "</script></body></html>")
+    ok, res = tools["html_app_check"]["run"]({"path": "oneline.html"})
+    check(ok is False and "broken code" in res and "textContent" in res,
+          "one-line script break is located by segment", res)
+
     ok, res = tools["html_app_check"]["run"]({"path": "../escape.html"})
     check(ok is False and "escapes" in res,
           "path escape refused", res)
