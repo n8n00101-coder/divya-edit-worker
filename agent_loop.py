@@ -858,6 +858,24 @@ def _app_check_due(history):
     return mutated
 
 
+def _app_check_passed(history):
+    """True when the latest html_app_check passed and no file
+    mutation has happened since (app loop run 12: after PASS
+    the brain circled reads/searches instead of recording
+    director checks)."""
+    hist = list(history or [])
+    for idx in range(len(hist) - 1, -1, -1):
+        h = hist[idx]
+        action = str(h.get("action") or "")
+        result = str(h.get("result") or "")
+        if action in ("edit_file", "file_write", "file_append") \
+                and result.startswith("ok:"):
+            return False
+        if action == "html_app_check":
+            return result.startswith("ok:")
+    return False
+
+
 def _selected_from_result(result, tools):
     """Tools named in a tool_select result (full, untruncated
     result text — the recorded copy is capped)."""
@@ -1389,6 +1407,19 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
             if observation:
                 parts.append(str(observation))
             return " ".join(parts)
+        if _app_check_passed(history):
+            nxt0 = _next_step()
+            if nxt0:
+                i0, s0 = nxt0
+                parts = [f"html_app_check PASSED. Record "
+                         f"director_check for plan step {i0} "
+                         f"({s0.get('title', '')}) NOW with "
+                         "verdict pass and evidence citing the "
+                         "html_app_check PASS. Do not read or "
+                         "search the file again."]
+                if observation:
+                    parts.append(str(observation))
+                return " ".join(parts)
         reword = _voice_reword_hint(history)
         if reword:
             parts = [reword]
