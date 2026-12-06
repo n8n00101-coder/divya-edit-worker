@@ -825,6 +825,27 @@ def _app_fix_hint(history):
     return None
 
 
+def _app_check_due(history):
+    """True when an .html file was written/appended/edited and
+    no html_app_check has passed since the last mutation (app
+    loop run 9: the brain appended parts, then circled reads
+    for 100+ steps without ever checking the app)."""
+    hist = list(history or [])
+    mutated = False
+    for idx in range(len(hist) - 1, -1, -1):
+        h = hist[idx]
+        action = str(h.get("action") or "")
+        result = str(h.get("result") or "")
+        arg = str(h.get("arg") or "")
+        if action == "html_app_check" and result.startswith("ok:"):
+            return False
+        if action in ("edit_file", "file_write", "file_append") \
+                and result.startswith("ok:") and ".html" in arg:
+            mutated = True
+            break
+    return mutated
+
+
 def _selected_from_result(result, tools):
     """Tools named in a tool_select result (full, untruncated
     result text — the recorded copy is capped)."""
@@ -1348,6 +1369,14 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
             if observation:
                 parts.append(str(observation))
             return " ".join(parts)
+        if _app_check_due(history):
+            parts = ["An .html app file exists and html_app_check "
+                     "has not passed since the last edit. Call "
+                     "html_app_check NOW on the app file; fix what "
+                     "it names before more reads or appends."]
+            if observation:
+                parts.append(str(observation))
+            return " ".join(parts)
         reword = _voice_reword_hint(history)
         if reword:
             parts = [reword]
@@ -1754,6 +1783,23 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                 "since. search_text the broken code, edit_file "
                 "the correction, then call html_app_check "
                 "again.")
+        # App-check-due guard (app loop run 9): an .html app
+        # exists, html_app_check has not passed since the last
+        # edit, and the brain keeps reading bookkeeping instead
+        # of checking/fixing. Refuse read/bookkeeping calls;
+        # html_app_check, search_text, and mutations stay open.
+        if gate_refusal is None and _app_check_due(history) \
+                and name in ("file_read", "job_state",
+                             "file_list", "list_files",
+                             "get_history", "tool_select",
+                             "director_plan"):
+            gate_refusal = (
+                "REFUSED (app-check guard): the app file "
+                "exists and html_app_check has not passed "
+                "since the last edit. Call html_app_check "
+                "NOW, or search_text/edit_file/file_write "
+                "to fix the app. Reads and bookkeeping "
+                "wait until the check passes.")
         # Repeat guard (supervised runs 15-17): identical
         # read-only calls with no intervening change burn the
         # step budget (file_list/script_check loops). Refuse
