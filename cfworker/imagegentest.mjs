@@ -63,7 +63,7 @@ function makeWorld() {
   const env = {
     KV: kv, OWNERS: USER, FRIENDS: "", GROQ_KEY: "gk-test", WA_TOKEN: "wa-test", PHONE_ID: "1555000111",
     GH_TOKEN: "gh-test", APP_KEK: Buffer.alloc(32, 7).toString("base64"), FORWARD_SECRET: "",
-    AI: { async run(model, input) { aiCalls.push({ model, prompt: input && input.prompt }); if (aiMode === "fail") throw new Error("ai down"); if (/vision/.test(model)) { visionCalls++; const els = String((input && input.prompt) || "").split("Elements:")[1] || ""; const keys = els.split(",").map(s => s.trim().replace(/\.$/, "")).filter(Boolean); return { response: keys.map(k => `${k}: ${visionMissingFirst === k && visionCalls === 1 ? "NO" : "YES"}`).join("\n") }; } if (aiMode === "empty") return {}; return { image: JPEG_B64 }; } },
+    AI: { async run(model, input) { aiCalls.push({ model, prompt: input && input.prompt }); if (aiMode === "fail") throw new Error("ai down"); if (/vision/.test(model)) { visionCalls++; const els = String((input && input.prompt) || "").split("Elements:")[1] || ""; const keys = els.split(",").map(s => s.trim().replace(/\.$/, "")).filter(Boolean); return { response: keys.map(k => `${k}: ${visionMissingFirst === k && visionCalls === 1 ? "NO" : "YES"}`).join("\n") }; } if (aiMode === "empty") return {}; if (aiMode === "emptyOnce" && aiCalls.filter(c => /flux/.test(c.model)).length === 1) return {}; return { image: JPEG_B64 }; } },
   };
   outbox = []; aiCalls = [];
   return { kv, env };
@@ -204,6 +204,27 @@ function check(name, cond, extra = "") {
   ]));
   const res2 = await appChat(w2, "Chupinchu");
   check("I13 chupinchu delivers image", typeof res2.image === "string" && res2.image.length > 1000 && !res2.visual, JSON.stringify(res2).slice(0, 200));
+}
+
+// I14 — APP (v193, Ajju screenshot 2026-12-06 13:33 IST): his exact
+// order failed, then "Ipude cheyu" — the retry must make the image,
+// never the false "no image ability" refusal.
+{
+  aiMode = "ok"; const w = makeWorld();
+  await w.kv.put("h:" + USER, JSON.stringify([
+    { role: "user", content: "Ai image create cheyu, 16 century lo pedha ocean lo padava lo oka family velthunatu undali image ai tho create cheyu" },
+    { role: "assistant", content: "Ee image ippudu cheyalekapoya — image machine nunchi picture raledhu. Nee tokens venakki ichesa; konchem aagi malli try cheyyi." },
+  ]));
+  const res = await appChat(w, "Ipude cheyu");
+  check("I14 ipude cheyu makes image", typeof res.image === "string" && res.image.length > 1000 && !res.visual, JSON.stringify(res).slice(0, 200));
+  check("I14 no false refusal", !/ability ledu|image generator lo paste|code cheyada agent/.test(res.reply || ""), (res.reply || "").slice(0, 160));
+}
+// I15 — APP (v193): one transient empty machine return retries and
+// delivers instead of failing the user.
+{
+  aiMode = "emptyOnce"; const w = makeWorld();
+  const res = await appChat(w, "oka sunset image cheyu");
+  check("I15 transient retry delivers", typeof res.image === "string" && res.image.length > 1000 && aiCalls.filter(c => /flux/.test(c.model)).length === 2, JSON.stringify(res).slice(0, 200) + " calls=" + aiCalls.length);
 }
 
 console.log(`\nimagegentest: ${pass} passed, ${fail} failed`);

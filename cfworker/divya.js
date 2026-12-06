@@ -2456,7 +2456,12 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
       await tokRefund(env, u.n, tkV, TOK.COST.video_create);
     }
   }
-  if (!activeJob && /\bai\s*video\b/i.test(cleanText) && (isCreateOrder(cleanText) || /\b(chupinchu|create|generate|make|cheyu|cheyyi)\b/i.test(cleanText)) && !askOnlyQ(cleanText)) {
+  // v193 (Ajju: "ai videos kuda cheytledhu"): the AI-video order
+  // detection missed plurals ("ai videos") and "ai tho video"
+  // phrasing, so those orders never reached this route.
+  const aiVideoOrder = (/\bai\s*videos?\b/i.test(cleanText) || (/\bvideos?\b/i.test(cleanText) && /\bai\b/i.test(cleanText) && /(tho|model|generate)/i.test(cleanText)))
+    && (isCreateOrder(cleanText) || /\b(chupinchu|create|generate|make|cheyu|cheyyi)\b/i.test(cleanText)) && !askOnlyQ(cleanText);
+  if (!activeJob && aiVideoOrder) {
     const prompt = (extractTopic(cleanText) || cleanText).slice(0, 300);
     const krec = await env.KV.get(`ukey:${u.n}:kaggle`).catch(() => null);
     let a2;
@@ -2482,6 +2487,17 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // v122: "Entha ayindhi" / "Entha percent complete chesav" are
   // status questions too (ayindhi/entha/percent were missing, so
   // the brain answered with a generic repeat).
+  // v193: "ai videos kuda cheytledhu" (AI videos also aren't being
+  // made) gets the real recorded state — parked order, Kaggle step,
+  // or running job — never a generic line.
+  if (!activeJob && /\bai\s*videos?\b/i.test(cleanText) && /(cheytledhu|cheyatledhu|cheyaledhu|avvatledhu|not.*mak|kuda)/i.test(cleanText)) {
+    const krec2 = await env.KV.get(`ukey:${u.n}:kaggle`).catch(() => null);
+    const a2 = vgPend && vgPend.prompt
+      ? (krec2 ? (lang === "en" ? "Your AI video order is saved and Kaggle is connected — it starts on your next message." : "Nee AI video order save ayindhi, Kaggle connect ayindhi — nee next message tho start chestha.") : (lang === "en" ? "Your AI video order is saved — it waits for one step: connect Kaggle in Setup. The moment it's connected, I'll start it myself." : "Nee AI video order save ayindhi — okka step kosam wait chesthundhi: Setup lo Kaggle connect cheyyi. Connect ayinappudu nene start chestha."))
+      : (krec2 ? (lang === "en" ? "No AI video order is running right now — tell me the scene and I'll start one." : "Ippudu AI video order emi run avvatledhu — scene cheppu, start chestha.") : (lang === "en" ? "AI videos render on your free Kaggle GPU — connect Kaggle in Setup once, then give me the scene and I'll make it." : "AI videos nee free Kaggle GPU meedha render avthayi — Setup lo Kaggle okkasari connect cheyyi, tarvatha scene cheppu, chestha."));
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
+  }
   const isStatusQ = /(\b(ayindha|ayyindha|ayindhi|ayyindhi|ready|status|progress|complete|completed|percent)\b|entha\s*(ayindhi|ayyindhi|percent|complete|chesav|sepu|dooram)|ekkada\s*varaku|inka\s*(entha|emi)|ayipoyindha|vachindha|done\s*ah|em\s*ayindi|emayindi)/i.test(cleanText) && !isCreateOrder(cleanText) && !isJobCorrection(cleanText);
   // v73: a status question first rescues any stuck job, so the answer
   // below can never call a dead job "still being made".
@@ -5616,6 +5632,11 @@ function truthOutputGuard(ans, text, lang) {
   // "[image: ...]" is never a delivered image. Strip it; a reply
   // left claiming an image with nothing behind it becomes one
   // honest line instead of a fake delivery.
+  // v193 (Ajju screenshot 2026-12-06): Julie CAN create images —
+  // a brain reply claiming no image ability, or pushing the user
+  // to an external generator, never reaches the user.
+  if (ans && /(image create cheyada ability ledu|image create cheyalenu|image cheyada ability ledu|can'?t create images|cannot create images|no image (generation )?ability|image generator lo paste|paste chesi create chesukunnaa|code cheyada agent matrame)/i.test(String(ans)))
+    return lang === "en" ? "I can create images — tell me the subject and I'll make it now." : "Nenu image create cheyagalanu — subject cheppu, ippude chestha.";
   if (ans && /\[image[:\]]/i.test(String(ans))) {
     ans = String(ans).replace(/\[image:[^\]]*\]/gi, "").replace(/\[image\]/gi, "").replace(/\n{3,}/g, "\n\n").trim();
     if (!ans || /(image ready|nee image ready|image create chesanu|image ready ga)/i.test(ans)) return lang === "en" ? "That image isn't ready yet — tell me the subject once more and I'll make it." : "Aa image inka ready kaaledhu — subject okkasari cheppu, chestha.";
@@ -7065,6 +7086,10 @@ function imageFollowupIntent(text, hist) {
   // "Image chesava" / "Chupinchu" / scene re-stated with create
   if (/\b(image|photo|picture|bomma)\b/i.test(t) && /(chesava|chesaava|ayindha|ready|chupinchu|choopinchu|ivvu|pampu)/i.test(t)) return subject;
   if (/^\s*(chupinchu|choopinchu|chulinchu|show|ivvu|pampu)\s*[.!?]*\s*$/i.test(t)) return subject;
+  // v193 (Ajju screenshot 2026-12-06): after an image failure, a
+  // bare "Ipude cheyu" is a retry of THAT image — never the brain
+  // (which falsely claimed Julie has no image ability).
+  if (/^\s*(ipude|ippude|now|malli|again|please)?\s*(cheyu|cheyyi|chesi\s*ivvu|do\s*it|make\s*it|create|generate|try\s*cheyu|malli\s*try\s*cheyu)\s*[.!?]*\s*$/i.test(t)) return subject;
   if (/\b(create|cheyu|cheyyi|chesi)\b/i.test(t) && imageSceneElements(t).length >= 1) return t;
   return null;
 }
@@ -7121,7 +7146,9 @@ async function generateImageChecked(env, rawPrompt) {
   let missing = [];
   for (let attempt = 0; attempt < 3; attempt++) {
     const gen = await generateImage(env, buildImagePrompt(rawPrompt, elements, missing));
-    if (!gen.ok) return gen;
+    // v193: a transient machine failure retries instead of failing
+    // the user on the first empty return.
+    if (!gen.ok) { if (attempt < 2) continue; return gen; }
     if (!elements.length) return gen;
     const v = await verifyImageElements(env, gen.b64, elements);
     if (v.ok) return { ...gen, elements: elements.map(e => e.key), attempts: attempt + 1 };
@@ -10941,7 +10968,15 @@ async function maybeAutoCheck(env, n, email, force) {
     return { checked: true, action: "stopped-by-user" };
   }
   const chain = parseRec(await env.KV.get(`setupchain:${n}`));
-  if (chain) return { checked: true, action: "already-running" };
+  if (chain) {
+    // v193 (Ajju: Allow tapped, models not adding): the cron path
+    // used to return here without ever advancing an over-budget
+    // pause — with the app closed, one captcha pause stalled the
+    // whole chain forever. Advance it first, then report running.
+    await setupPauseSkip(env, n, chain).catch(() => null);
+    const chainNow = parseRec(await env.KV.get(`setupchain:${n}`));
+    if (chainNow) return { checked: true, action: "already-running" };
+  }
   // v103 guard: the auto-provision chain runs in profile mode — never
   // start it over an active browse job (same sealed profile).
   const bjActive = await browseJobFor(env, n).catch(() => null);
@@ -10958,7 +10993,9 @@ async function maybeAutoCheck(env, n, email, force) {
     return usage.usagePct >= 50 ? `${base} — usage ${usage.usagePct}% of weekly allowance, keys saripovu` : base;
   };
   const batch = await batchAnalysis(env, n, usage).catch(() => null);
-  let candidates = [...usage.missing, ...usage.invalid].filter(id => !failedRecently(id));
+  // v193: a fresh Allow (force) retries recently-failed providers —
+  // the 24h cooldown only holds back the silent cron path.
+  let candidates = [...usage.missing, ...usage.invalid].filter(id => force || !failedRecently(id));
   if (batch) { // v181: never provision past the granted model batch without a fresh Allow
     let projected = batch.models.count; const capped = [];
     for (const id of candidates) { if (projected >= batch.models.target) break; capped.push(id); projected += MODEL_WEIGHTS[id] || 1; }

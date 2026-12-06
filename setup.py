@@ -536,15 +536,16 @@ def capture_profile(ctx):
 
 def profile_context_kwargs():
     """The user's own browser configuration for the profile browser:
-    a DESKTOP viewport (v96 — Ajju 2026-11-16, Groq screenshot: "ila
-    mobile laga undhi, PC computer laga ledhu" — the live view must
-    look like Muse's browser: a full PC page, cursor travelling,
-    sites rendering their DESKTOP layouts. This REVERSES the v88 H1
-    phone viewport), their locale and timezone, and their saved
-    session when one exists."""
+    a PHONE viewport (v193 — Ajju 2026-12-06: the Take Control screen
+    must look like Muse's browser, the page filling the phone screen
+    at full size, not a desktop page shrunk to a strip between black
+    bands. This REVERSES the v96 desktop viewport), their locale and
+    timezone, and their saved session when one exists."""
     kw = {
-        "viewport": {"width": 1280, "height": 800},
-        "device_scale_factor": 1,
+        "viewport": {"width": 412, "height": 915},
+        "device_scale_factor": 2,
+        "is_mobile": True,
+        "has_touch": True,
         "locale": "en-IN",
         "timezone_id": "Asia/Kolkata",
         "color_scheme": "light",
@@ -561,7 +562,7 @@ def open_context(browser):
     if PROFILE_MODE:
         ctx = browser.new_context(**profile_context_kwargs())
     else:
-        ctx = browser.new_context(viewport={"width": 1280, "height": 800})  # v96: desktop, same as profile mode
+        ctx = browser.new_context(viewport={"width": 412, "height": 915}, device_scale_factor=2, is_mobile=True, has_touch=True)  # v193: phone, same as profile mode
     try:
         ctx.add_init_script(CURSOR_JS)  # v68: visible agent cursor in the live view
     except Exception:

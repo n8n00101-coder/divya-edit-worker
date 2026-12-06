@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v192";
+const APP_V = "julie-v193";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -4365,9 +4365,10 @@ function renderSetupBox(d) {
   if (needsSecureCard && passState && !passSavedFor(secureProv)) html += securePassCardHtml(secureProv);
   const tcOn = !!(d.action && d.action.tc);
   if (tcOn) {
+    // v193: the chat card stays minimal like Muse's — frame + one
+    // hint line only. Typing happens on the Take Control screen.
     html += `<div class="tc-panel"><b>${esc(t("tcTitle"))}</b><div class="muted small">${esc(t("tcHint"))}</div>` +
-      `<img class="tc-img" data-tc-img alt="">` +
-      `<div class="keyrow"><input class="keyfield" data-tc-text type="text" autocomplete="off" spellcheck="false" placeholder="${esc(t("tcPh"))}"><button class="act-btn" data-tc-type>${esc(t("tcTypeBtn"))}</button><button class="act-btn alt" data-tc-enter>Enter</button>${TC_KEY_BTNS("tc")}</div></div>`;
+      `<img class="tc-img" data-tc-img alt=""></div>`;
   }
   // v39: the sign-in page to open comes from the server's action (or the
   // current job's URL) — a paused-signin step without an open button is
@@ -4489,14 +4490,8 @@ function tcWireTypeBox(inp) {
     if (e.key === "Enter") { e.preventDefault(); tcSend({ type: "key", key: "Enter" }); inp.value = ""; inp.__tcPrev = ""; tcTextKeep = ""; }
   });
 }
-function tcWireKeys(box, scope) {
-  const q = s => box.querySelector(`[data-${scope}-${s}]`);
-  const back = q("back"); if (back) back.onclick = () => tcSend({ type: "key", key: "Backspace" });
-  const tab = q("tab"); if (tab) tab.onclick = () => tcSend({ type: "key", key: "Tab" });
-  const sup = q("sup"); if (sup) sup.onclick = () => tcSend({ type: "scroll", dy: -600 });
-  const sdn = q("sdn"); if (sdn) sdn.onclick = () => tcSend({ type: "scroll", dy: 600 });
-}
-const TC_KEY_BTNS = scope => `<button class="act-btn alt" data-${scope}-back aria-label="Backspace">⌫</button><button class="act-btn alt" data-${scope}-tab>Tab</button><button class="act-btn alt" data-${scope}-sup aria-label="Scroll up">↑</button><button class="act-btn alt" data-${scope}-sdn aria-label="Scroll down">↓</button>`;
+// v193: the on-screen key buttons (backspace/Tab/scroll) are gone —
+// the phone keyboard and page taps cover them, Muse-style.
 function tcStart() {
   if (tcPoll) return;
   tcPoll = 1; // running flag; becomes the timeout id after the first fetch
@@ -4515,25 +4510,10 @@ function tcStart() {
 }
 function tcStop() { if (tcPoll) { clearTimeout(tcPoll); clearInterval(tcPoll); tcPoll = null; } }
 function tcBind(box) {
+  // v193: the chat card frame only opens the Take Control screen —
+  // clicks and typing happen there, full size.
   const img = box.querySelector("[data-tc-img]");
-  if (img) img.onclick = e => {
-    const p = tcImgPoint(img, e);
-    if (!p) return;
-    tcSend({ type: "click", x: p.x, y: p.y });
-  };
-  const inp = box.querySelector("[data-tc-text]");
-  if (inp) tcWireTypeBox(inp);
-  const typeBtn = box.querySelector("[data-tc-type]");
-  if (typeBtn) typeBtn.onclick = () => {
-    const v = inp ? inp.value : "";
-    if (!v) return;
-    if (inp && inp.__tcWired) { tcSend({ type: "key", key: "Enter" }); }
-    else tcSend({ type: "type", text: v });
-    if (inp) { inp.value = ""; inp.__tcPrev = ""; tcTextKeep = ""; }
-  };
-  const enterBtn = box.querySelector("[data-tc-enter]");
-  if (enterBtn) enterBtn.onclick = () => { tcSend({ type: "key", key: "Enter" }); };
-  tcWireKeys(box, "tc");
+  if (img) img.onclick = () => openLive(true);
 }
 /* v68 (Ajju): the Muse-style in-app live browser. "Open in browser"
    opens THIS view INSIDE Julie — the agent's screen streaming live
@@ -4573,12 +4553,15 @@ function openLive(control) {
     // no Zoom button (an extra Muse doesn't have; the double-tap
     // gesture stays). The full page URL gets its own line under the
     // step line, like Muse's header block.
-    v.innerHTML = `<div class="lv-head"><b data-lv-status></b><button class="lv-x" data-lv-ext aria-label="Open page externally">↗</button><button class="lv-x" data-lv-close aria-label="Close">✕</button></div>` +
+    // v193 (Ajju): Muse-simple — header, ONE instruction line, the
+    // page filling the screen, and Stop / I did it / Hand back only.
+    // No Type box, Enter, Tab, scroll buttons or Message bar: tapping
+    // a page field focuses the hidden keyboard input below, so the
+    // phone keyboard types straight into the page.
+    v.innerHTML = `<div class="lv-head"><b data-lv-status></b><button class="lv-x" data-lv-close aria-label="Close">✕</button></div>` +
       `<div class="lv-sub" data-lv-step></div>` +
-      `<div class="lv-sub muted small" data-lv-url></div>` +
       `<div class="lv-stage"><img data-lv-img alt=""><div class="muted small" data-lv-wait>${esc(t("liveWaiting"))}</div></div>` +
-      `<div class="keyrow" data-lv-keys hidden><input class="keyfield" data-lv-text type="text" autocomplete="off" spellcheck="false" placeholder="${esc(t("tcPh"))}"><button class="act-btn" data-lv-type>${esc(t("tcTypeBtn"))}</button><button class="act-btn alt" data-lv-enter>Enter</button>${TC_KEY_BTNS("lv")}</div>` +
-      `<div class="lv-mini" data-lv-mini ${S.lvMini ? "" : "hidden"}><input data-lv-mini-text type="text" autocomplete="off" placeholder="${esc(t("lvMiniPh"))}"><button class="lv-mini-send" data-lv-mini-send aria-label="Send">➤</button></div><div class="lv-mini-status" data-lv-mini-status></div>` +
+      `<input class="lv-kbd" data-lv-text type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-hidden="true" tabindex="-1">` +
       `<div class="lv-bar"><button class="lv-btn danger" data-lv-stop>${esc(t("setupStop"))}</button><button class="lv-btn primary" data-lv-done>${esc(t("setupDidIt"))}</button><button class="lv-btn" data-lv-take>${esc(t("setupTake"))}</button></div>`;
     document.body.appendChild(v); bindLive(v);
   }
@@ -4595,18 +4578,17 @@ function openLive(control) {
   loop();
 }
 function closeLive() { const v = $("#liveView"); if (v) v.hidden = true; if (livePoll) { clearTimeout(livePoll); clearInterval(livePoll); livePoll = null; } }
-function syncLiveCtl(v) { const keys = v.querySelector("[data-lv-keys]"); if (keys) keys.hidden = !liveCtl; const tk = v.querySelector("[data-lv-take]"); if (tk) { tk.classList.toggle("on", liveCtl); tk.textContent = liveCtl ? t("handBack") : t("setupTake"); } }
+function syncLiveCtl(v) { const tk = v.querySelector("[data-lv-take]"); if (tk) { tk.classList.toggle("on", liveCtl); tk.textContent = liveCtl ? t("handBack") : t("setupTake"); } if (!liveCtl) { const kbd = v.querySelector("[data-lv-text]"); if (kbd && document.activeElement === kbd) kbd.blur(); } }
 function bindLive(v) {
   const setLvStatus = txt => { const el = v.querySelector("[data-lv-status]"); if (el) el.textContent = txt; };
   v.querySelectorAll(".lv-btn, .lv-x").forEach(b => b.addEventListener("pointerdown", () => { b.classList.add("pressed"); setTimeout(() => b.classList.remove("pressed"), 300); }));
   v.querySelector("[data-lv-close]").onclick = () => { setLvStatus("Closing\u2026"); closeLive(); };
-  v.querySelector("[data-lv-ext]").onclick = () => { setLvStatus("Opening\u2026"); if (window.__lvUrl) window.open(window.__lvUrl, "_blank"); };
   v.querySelector("[data-lv-stop]").onclick = async () => { setLvStatus("Stopping\u2026"); await api("setup/stop", { method: "POST", json: {} }).catch(() => {}); closeLive(); pollSetup(); };
   v.querySelector("[data-lv-done]").onclick = async () => { setLvStatus("Continuing\u2026"); await api("setup/continue", { method: "POST", json: {} }).catch(() => {}); closeLive(); pollSetup(); };
   v.querySelector("[data-lv-take]").onclick = async () => { if (!liveCtl) { setLvStatus("Taking control\u2026"); await api("setup/pause", { method: "POST", json: { reason: "signin" } }).catch(() => {}); liveCtl = true; syncLiveCtl(v); pollSetup(); } else { /* v105: ONE-TAP hand-back — releasing control now actually resumes the job (setup/continue). Before, this only flipped a client flag and the job stayed paused until a separate "I did it" tap. */ setLvStatus("Handing back\u2026"); liveCtl = false; syncLiveCtl(v); await api("setup/continue", { method: "POST", json: {} }).catch(() => {}); pollSetup(); } };
   const img = v.querySelector("[data-lv-img]");
   let lvSwipeAt = 0, lvTouchY = null;
-  img.onclick = e => { if (!liveCtl) return; if (Date.now() - lvSwipeAt < 450) return; const p = tcImgPoint(img, e); if (!p) return; tcSend({ type: "click", x: p.x, y: p.y }); };
+  img.onclick = e => { if (!liveCtl) return; if (Date.now() - lvSwipeAt < 450) return; const p = tcImgPoint(img, e); if (!p) return; tcSend({ type: "click", x: p.x, y: p.y }); const kbd = v.querySelector("[data-lv-text]"); if (kbd) kbd.focus({ preventScroll: true }); };
   // v105: scroll the page from the live view — wheel (desktop) and a
   // vertical swipe (phone). A swipe suppresses the tap it would
   // otherwise also fire.
@@ -4620,18 +4602,11 @@ function bindLive(v) {
   // not a UI element.)
   const stage = v.querySelector(".lv-stage");
   img.addEventListener("dblclick", () => { if (!liveCtl && stage) stage.classList.toggle("zoom"); });
+  // v193: typing goes through the hidden keyboard input — tapping a
+  // page field focuses it (above), the phone keyboard opens, and
+  // tcWireTypeBox streams every keystroke into the page.
   const inp = v.querySelector("[data-lv-text]");
   if (inp) tcWireTypeBox(inp);
-  v.querySelector("[data-lv-type]").onclick = () => { const val = inp ? inp.value : ""; if (!val) return; if (inp && inp.__tcWired) tcSend({ type: "key", key: "Enter" }); else tcSend({ type: "type", text: val }); if (inp) { inp.value = ""; inp.__tcPrev = ""; } };
-  v.querySelector("[data-lv-enter]").onclick = () => { tcSend({ type: "key", key: "Enter" }); };
-  tcWireKeys(v, "lv");
-  // v50 (Y3): floating mini message box — sending posts into the current
-  // chat (queued like any message if Julie is mid-turn); her answer lands
-  // in chat, and a small status line confirms here in the live view.
-  const miniInp = v.querySelector("[data-lv-mini-text]");
-  const miniSend = () => { const txt = (miniInp?.value || "").trim(); if (!txt) return; miniInp.value = ""; send(txt); const st = v.querySelector("[data-lv-mini-status]"); if (st) { st.textContent = t("lvMiniSent"); setTimeout(() => { if (st.textContent === t("lvMiniSent")) st.textContent = ""; }, 3000); } };
-  v.querySelector("[data-lv-mini-send]").onclick = miniSend;
-  miniInp?.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); miniSend(); } });
 }
 function applyLvMini() { const m = document.querySelector("[data-lv-mini]"); if (m) m.hidden = !S.lvMini; const cb = $("#setLvMini"); if (cb) cb.checked = !!S.lvMini; }
 async function pollSetup() {

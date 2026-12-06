@@ -195,7 +195,10 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
   ck("image followup routing", WORKER.includes("imageFollowupIntent(cleanText, h)") && WORKER.includes("imageFollowupIntent(text, hh0)") && WORKER.includes("imageSubjectFromHistory"));
   ck("no image placeholder stands in", WORKER.includes('replace(/\\[image:[^\\]]*\\]/gi, "")') && WORKER.includes("Aa image inka ready kaaledhu"));
   ck("fragment board gate", WORKER.includes("lectureFragmentCard") && WORKER.includes("fragCards.length / cards.length >= .5") && JS.includes("minSide of [3]"));
-  ck("chat scroll starts below header", CSS.includes("#s-chat{padding-top:calc(72px + var(--sat))!important}") && CSS.includes("body.add-open #s-chat .msgs{padding-bottom:calc(420px"));
+  // v193: no reserved strip (it painted the white band) — the
+  // scroll box fills the screen, messages pass under the floating
+  // header, and the 140px list inset keeps the first message clear.
+  ck("chat scroll starts below header", CSS.includes("#s-chat{padding-top:0!important}") && CSS.includes("#s-chat .msgs{padding-top:calc(140px + var(--sat))!important") && CSS.includes("body.add-open #s-chat .msgs{padding-bottom:calc(420px"));
   ck("home scroll clears tab bar", CSS.includes(".scroll{padding-bottom:calc(124px + var(--sab))}") && CSS.includes(".dash-grid a{flex:1;min-height:84px}"));
   ck("voice single label + form outside list", JS.includes('idle: SR ? "" : t("vNoSR")') && HTML.indexOf('id="vTextForm"') > HTML.indexOf('id="vStopBtn"') && CSS.includes(".v-state:empty{display:none}"));
   ck("ring number fits", JS.includes("hqn.style.fontSize") && CSS.includes(".ring-center b{max-width:96px"));

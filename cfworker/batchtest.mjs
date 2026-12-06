@@ -107,5 +107,13 @@ ck("plans one-time permanent shape", F.PLANS.starter.price === 29 && F.PLANS.sta
 ck("worker no monthly plan field", !/monthly:|voice_monthly|period: "week"/.test(SRC));
 ck("app no /month plan text", !/tokens \/|\/ month|p\.monthly|p\.grant/.test(APP));
 ck("app plan permanent text", /oneTimeT/.test(APP) && /permTokT/.test(APP));
+// ---- v193: Allow -> models actually add ----
+// The cron path must advance an over-budget pause instead of
+// returning "already-running" forever, and a fresh Allow (force)
+// retries recently-failed providers past the 24h cooldown.
+ck("v193 pause advance on auto path", /setupPauseSkip\(env, n, chain\)\.catch/.test(SRC) && /chainNow/.test(SRC));
+ck("v193 force retries failed providers", /filter\(id => force \|\| !failedRecently\(id\)\)/.test(SRC));
+ck("v193 ai-video plural + ai-tho detection", /ai\\s\*videos\?/.test(SRC) && /aiVideoOrder/.test(SRC));
+ck("v193 ai-video complaint honest state", /ai videos kuda cheytledhu/.test(SRC));
 console.log(`batchtest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

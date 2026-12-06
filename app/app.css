@@ -496,6 +496,9 @@ input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=
 .lv-stage.zoom{overflow:auto;display:block}
 .lv-stage.zoom img{width:200%;max-width:none;height:auto;max-height:none}
 .lv-bar{background:#171717;border-top-color:#3A3A3A}
+/* v193: hidden keyboard input — focusable so the phone keyboard opens
+   on a page tap, but never visible as a control. */
+.lv-kbd{position:absolute;left:0;bottom:0;width:2px;height:2px;opacity:.01;border:0;padding:0;font-size:16px;background:transparent;color:transparent;caret-color:transparent}
 .lv-btn{background:#303030;color:#FFFFFF}
 .lv-btn.primary{background:#FFFFFF;color:#0D0D0D}
 .lv-btn.pressed{transform:scale(.96);opacity:.8}
@@ -1963,9 +1966,14 @@ body[data-screen="chat"] .tabbar a svg{width:20px;height:20px}
    row so a scrolled message can never slide under the penguin
    or the header circles; the composer add-menu reserves its
    space in the message list; home scroll clears the tab bar. */
-#s-chat{padding-top:calc(72px + var(--sat))!important}
+/* v193: NO reserved strip above the chat — the 72px screen padding
+   painted the white band Ajju keeps seeing. The scroll box fills
+   the screen and messages pass UNDER the floating header circles
+   and penguin, Muse-style; the 140px list inset keeps the first
+   message clear of the header at rest. */
+#s-chat{padding-top:0!important}
 #s-chat .chat-hero{top:calc(10px + var(--sat))!important}
-#s-chat .msgs{padding-top:10px!important;scroll-padding-top:10px}
+#s-chat .msgs{padding-top:calc(140px + var(--sat))!important;scroll-padding-top:calc(140px + var(--sat))}
 body.add-open #s-chat .msgs{padding-bottom:calc(420px + var(--sab))!important;scroll-padding-bottom:calc(420px + var(--sab))}
 .scroll{padding-bottom:calc(124px + var(--sab))}
 .dash-grid li{display:flex}
