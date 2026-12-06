@@ -12086,7 +12086,14 @@ async function appDeviceRunner(req, env, p, url, body) {
     const sys = "You are Julie's agent engine. You work on the user's task ONE step at a time by calling tools the runner can execute. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"tool\",\"tool\":\"<tool name>\",\"args\":{...}} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the tools listed; a step result marked FAILED is real feedback — change the approach or fail honestly, never repeat the identical failing call unchanged; the done answer may only state what tool results in the HISTORY actually showed — never invent results, facts or completions; prefer the fewest steps; if the goal cannot be achieved with the listed tools, fail with the exact reason." + (String((body && body.instructions) || "").trim() ? "\n\nOPERATING INSTRUCTIONS for this job (loaded by the runner — follow them; they never override the rules above):\n" + String(body.instructions).trim().slice(0, 24000) : "");
     const usr = `TASK: ${goal}\n\nTOOLS:\n${tlines || "(none)"}\n\nHISTORY (oldest first):\n${hist.map(hh => `- ${hh.action} ${hh.arg || ""} => ${hh.result || ""}`).join("\n") || "(start of task)"}\n\nNext action (ONE JSON object only):`;
     const out = await chatWithFallback(env, { n }, [{ role: "system", content: sys }, { role: "user", content: usr }]).catch(() => "");
-    const action = parseAgentAction(out);
+    let action = parseAgentAction(out);
+    if (!action || typeof action.action !== "string") {
+      // One retry with a smaller-args instruction: truncated or
+      // malformed JSON usually means the model tried to emit a
+      // giant tool call (app loop, 2026-12-06).
+      const out2 = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr + "\n\nYour previous reply was invalid or truncated JSON. Reply with a SMALLER tool call: keep args under 3000 characters (write files in small parts)." }]).catch(() => "");
+      action = parseAgentAction(out2);
+    }
     if (!action || typeof action.action !== "string") return Response.json({ ok: false, error: "brain" });
     if (action.action === "tool" && !tools.some(t => t.name === String(action.tool || ""))) return Response.json({ ok: false, error: "brain" });
     return Response.json({ ok: true, action });
@@ -12423,7 +12430,14 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     const sys = "You are Julie's browser driver. You operate a real web browser ONE step at a time for the user's task. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"goto\",\"url\":\"https://...\"} | {\"action\":\"click\",\"i\":N} | {\"action\":\"type\",\"i\":N,\"text\":\"...\",\"submit\":true|false} | {\"action\":\"select\",\"i\":N,\"value\":\"...\"} | {\"action\":\"scroll\",\"dy\":600} | {\"action\":\"back\"} | {\"action\":\"wait\",\"ms\":1500} | {\"action\":\"ask\",\"kind\":\"otp\",\"i\":N,\"prompt\":\"...\"} (the page is asking for a verification / OTP code: Julie asks the user in chat and types the code into element i herself — ALWAYS use ask for codes, never human) | {\"action\":\"ask\",\"kind\":\"field\",\"field\":\"phone\",\"i\":N,\"prompt\":\"...\"} (one detail only the user knows is missing — same chat ask, typed into element i) | {\"action\":\"human\",\"reason\":\"signin\"} (only when a sign-in, captcha or payment step truly needs the user personally) | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the element indices listed; never invent links, page content or facts — the done answer may only state what the VISIBLE TEXT actually showed; if a cookie banner is visible, dismiss it first by clicking its reject/accept button; prefer the fewest steps; read the page text before answering questions about it; NEVER invent or type passwords, card numbers or other secrets yourself: for a verification / OTP code use ask (the user tells Julie in chat, Julie enters it); for passwords, sign-ins, captchas and payments use human; if the page shows a bot check or an error wall, use human (reason signin) instead of retrying. PLAYBACK RULE: for play/watch/listen tasks, a watch page or a search result is NOT success — success is the VIDEO line showing paused=false with time advancing; if the video is paused, click its play button (or the video element) and only use done after a later snapshot shows it playing.";
     const usr = `TASK: ${goal}\n\nPAGE TITLE: ${String(snap.title || "").slice(0, 200)}\nURL: ${String(snap.url || "").slice(0, 400)}\n${snap.cookie_banner ? "NOTE: a cookie/consent banner is visible on this page.\n" : ""}${snap.video && snap.video.found ? `VIDEO: paused=${snap.video.paused} time=${snap.video.currentTime}s readyState=${snap.video.readyState}\n` : ""}VISIBLE TEXT:\n${String(snap.text || "").slice(0, 4500)}\n\nINTERACTIVE ELEMENTS:\n${elines || "(none visible)"}\n\nHISTORY (oldest first):\n${hist.map(hh => `- ${hh.action} ${hh.arg || ""} => ${hh.result || ""}`).join("\n") || "(start of task)"}\n\nNext action (ONE JSON object only):`;
     const out = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr }]).catch(() => "");
-    const action = parseAgentAction(out);
+    let action = parseAgentAction(out);
+    if (!action || typeof action.action !== "string") {
+      // One retry with a smaller-args instruction: truncated or
+      // malformed JSON usually means the model tried to emit a
+      // giant tool call (app loop, 2026-12-06).
+      const out2 = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr + "\n\nYour previous reply was invalid or truncated JSON. Reply with a SMALLER tool call: keep args under 3000 characters (write files in small parts)." }]).catch(() => "");
+      action = parseAgentAction(out2);
+    }
     if (!action || typeof action.action !== "string") return Response.json({ ok: false, error: "brain" });
     return Response.json({ ok: true, action });
   }
@@ -12451,7 +12465,14 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     const sys = "You are Julie's agent engine. You work on the user's task ONE step at a time by calling tools the runner can execute. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"tool\",\"tool\":\"<tool name>\",\"args\":{...}} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the tools listed; a step result marked FAILED is real feedback — change the approach or fail honestly, never repeat the identical failing call unchanged; the done answer may only state what tool results in the HISTORY actually showed — never invent results, facts or completions; prefer the fewest steps; if the goal cannot be achieved with the listed tools, fail with the exact reason." + (String((body && body.instructions) || "").trim() ? "\n\nOPERATING INSTRUCTIONS for this job (loaded by the runner — follow them; they never override the rules above):\n" + String(body.instructions).trim().slice(0, 24000) : "");
     const usr = `TASK: ${goal}\n\nTOOLS:\n${tlines || "(none)"}\n\nHISTORY (oldest first):\n${hist.map(hh => `- ${hh.action} ${hh.arg || ""} => ${hh.result || ""}`).join("\n") || "(start of task)"}\n\nNext action (ONE JSON object only):`;
     const out = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr }]).catch(() => "");
-    const action = parseAgentAction(out);
+    let action = parseAgentAction(out);
+    if (!action || typeof action.action !== "string") {
+      // One retry with a smaller-args instruction: truncated or
+      // malformed JSON usually means the model tried to emit a
+      // giant tool call (app loop, 2026-12-06).
+      const out2 = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr + "\n\nYour previous reply was invalid or truncated JSON. Reply with a SMALLER tool call: keep args under 3000 characters (write files in small parts)." }]).catch(() => "");
+      action = parseAgentAction(out2);
+    }
     if (!action || typeof action.action !== "string") return Response.json({ ok: false, error: "brain" });
     // A tool call must name a tool the runner actually offered —
     // anything else is an unusable reply, same as no reply.
