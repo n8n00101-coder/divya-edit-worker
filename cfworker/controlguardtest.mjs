@@ -184,7 +184,7 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
 {
   ck("tc flag survives runner heartbeats", WORKER.includes('rec.tc = !!body.tc || (rec.tc === true && (rec.pauseReason === "signin" || rec.pauseReason === "captcha"))'));
   ck("runner/job delivers full tc queue", WORKER.includes("tcInputs = q.slice(0, 120)") && !WORKER.includes("tcInputs = q.slice(0, 30)"));
-  ck("live view tap sends click", JS.includes('tcSend({ type: "click", x: p.x, y: p.y })') && JS.includes("img.onclick = e => { if (!liveCtl) return;"));
+  ck("live view tap sends click", JS.includes('tcSend({ type: "click", x: p.x, y: p.y })') && JS.includes('img.addEventListener("pointerup"'));
   ck("hand-back resumes job", JS.includes('await api("setup/continue", { method: "POST", json: {} })'));
 }
 /* v192 guards (Ajju screenshots 2026-12-06 12:58-13:15 IST):
@@ -204,6 +204,16 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
   ck("ring number fits", JS.includes("hqn.style.fontSize") && CSS.includes(".ring-center b{max-width:96px"));
   ck("bubble never over header", JS.includes("const minY = 76") && JS.includes("top = Math.max(76") && JS.includes("if (box.hidden) return") && JS.includes("saved.y >= 76"));
   ck("payment failure reason surfaces", WORKER.includes("reason: rec.failReason") && JS.includes("payReasonLine(s.reason)") && JS.includes("outcome === \"failed\" ? 6") && JS.includes("pay/status?order=last") && WORKER.includes('orderId === "last"'));
+}
+/* v194 guards (Ajju 2026-12-06 13:47 IST): no unwanted zoom, smooth
+   Take Control, captcha-blocked signup resubmits after the pause */
+{
+  const SETUP = readFileSync(new URL("../setup.py", import.meta.url), "utf8");
+  ck("no zoom anywhere", !JS.includes('addEventListener("dblclick"') && !CSS.includes(".lv-stage.zoom") && HTML.includes("maximum-scale=1") && CSS.includes("html{touch-action:manipulation}") && CSS.includes(".lv-stage img{touch-action:none"));
+  ck("inputs never auto-zoom", CSS.includes(".step .keyrow input,.tc-panel .keyrow input,.lv-mini input,.bubble-input input{font-size:16px}"));
+  ck("smooth frame swap + typing", JS.includes("function tcSetFrame") && JS.includes("pre.decode()") && JS.includes("tcTypeBuf") && JS.includes("lvFlushScroll"));
+  ck("turnstile detected + tc pause", SETUP.includes("challenges.cloudflare.com") && SETUP.includes('progress("paused", "captcha", CAPTCHA_PAUSE_MSG, page.url, tc=True)'));
+  ck("captcha resubmit", SETUP.includes("def _resubmit_after_captcha") && (SETUP.match(/_resubmit_after_captcha\(page\)/g) || []).length >= 2);
 }
 console.log(`controlguardtest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

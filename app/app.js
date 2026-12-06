@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v193";
+const APP_V = "julie-v194";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -4466,7 +4466,30 @@ function tcImgPoint(img, e) {
   if (!img || !img.naturalWidth) return null;
   return tcMapPoint(img.naturalWidth, img.naturalHeight, img.getBoundingClientRect(), e.clientX, e.clientY);
 }
-function tcSend(json) { api("setup/tc/input", { method: "POST", json }).catch(() => {}); }
+/* v194 (smooth Take Control): typing coalesces into one POST per
+   90ms burst instead of one POST per keystroke (each POST queued
+   behind the last made typing feel laggy); clicks/keys/scrolls go
+   immediately, and a pending text burst flushes before them so
+   order is preserved. */
+let tcTypeBuf = "", tcTypeTimer = null;
+function tcFlushType() { if (tcTypeTimer) { clearTimeout(tcTypeTimer); tcTypeTimer = null; } if (tcTypeBuf) { const t = tcTypeBuf; tcTypeBuf = ""; api("setup/tc/input", { method: "POST", json: { type: "type", text: t } }).catch(() => {}); } }
+function tcSend(json) {
+  if (json && json.type === "type" && json.text) { tcTypeBuf += json.text; if (!tcTypeTimer) tcTypeTimer = setTimeout(tcFlushType, 90); return; }
+  tcFlushType();
+  api("setup/tc/input", { method: "POST", json }).catch(() => {});
+}
+/* v194: decode-then-swap frame updates — the new frame is decoded
+   off-screen first and only then shown, so the stage never flickers
+   or reflows mid-paint; a stale frame that finishes decoding after a
+   newer one arrived is dropped. */
+let tcFrameSeq = 0;
+function tcSetFrame(img, b64) {
+  if (!img || !b64) return;
+  const seq = ++tcFrameSeq;
+  const pre = new Image();
+  pre.onload = () => { if (seq !== tcFrameSeq) return; const done = () => { if (seq === tcFrameSeq) img.src = pre.src; }; if (pre.decode) pre.decode().then(done).catch(done); else done(); };
+  pre.src = "data:image/jpeg;base64," + b64;
+}
 /* v105: STREAMED typing — the phone keyboard now types INTO the page,
    keystroke by keystroke (real keyboard events runner-side, so OTP
    auto-advance and iframe fields behave exactly like Muse). The box
@@ -4502,7 +4525,7 @@ function tcStart() {
     try {
       const d = await api("setup/tc");
       const im2 = setupBoxEl && setupBoxEl.querySelector("[data-tc-img]");
-      if (d && d.ok && d.active && d.img && im2) im2.src = "data:image/jpeg;base64," + d.img;
+      if (d && d.ok && d.active && d.img && im2) tcSetFrame(im2, d.img);
     } catch {}
     if (tcPoll) tcPoll = setTimeout(fetchFrame, 800); // v105: 1500 -> 800ms while the control panel is up
   };
@@ -4569,12 +4592,12 @@ function openLive(control) {
   // v88 (H3): Muse-style header — status line "Working · <host>" /
   // "Completed · <host>" / "Paused · <host>" (+ "You control" while the
   // user drives) and the runner's current step under it.
-  const fetchF = async () => { try { const d = await api("setup/tc"); const im = v.querySelector("[data-lv-img]"); const wt = v.querySelector("[data-lv-wait]"); if (d && d.ok && d.active && d.img && im) { im.src = "data:image/jpeg;base64," + d.img; if (wt) wt.hidden = true; } if (d && d.url) window.__lvUrl = d.url; const st = v.querySelector("[data-lv-status]"); if (st) { const host = String(window.__lvUrl || "").replace(/^https?:\/\//, "").split("/")[0]; const j = window.__lvJob || {}; const word = liveCtl ? "You control" : j.state === "done" ? "Completed" : j.state === "paused" ? "Paused" : (j.state === "failed" || j.state === "stopped") ? "Failed" : "Working"; st.textContent = host ? `${word} · ${host}` : word; } const sp = v.querySelector("[data-lv-step]"); if (sp) sp.textContent = lvStepLine(); const ue = v.querySelector("[data-lv-url]"); if (ue) ue.textContent = window.__lvUrl || ""; } catch {} };
+  const fetchF = async () => { try { const d = await api("setup/tc"); const im = v.querySelector("[data-lv-img]"); const wt = v.querySelector("[data-lv-wait]"); if (d && d.ok && d.active && d.img && im) { tcSetFrame(im, d.img); if (wt) wt.hidden = true; } if (d && d.url) window.__lvUrl = d.url; const st = v.querySelector("[data-lv-status]"); if (st) { const host = String(window.__lvUrl || "").replace(/^https?:\/\//, "").split("/")[0]; const j = window.__lvJob || {}; const word = liveCtl ? "You control" : j.state === "done" ? "Completed" : j.state === "paused" ? "Paused" : (j.state === "failed" || j.state === "stopped") ? "Failed" : "Working"; st.textContent = host ? `${word} · ${host}` : word; } const sp = v.querySelector("[data-lv-step]"); if (sp) sp.textContent = lvStepLine(); const ue = v.querySelector("[data-lv-url]"); if (ue) ue.textContent = window.__lvUrl || ""; } catch {} };
   // v105: self-scheduling poll — 700ms while the user controls (frames
   // now arrive ~3fps runner-side), 1200ms while just watching. Was a
   // flat 1500ms setInterval.
   if (livePoll) { clearTimeout(livePoll); clearInterval(livePoll); livePoll = null; }
-  const loop = async () => { await fetchF(); if (!v.hidden) livePoll = setTimeout(loop, liveCtl ? 700 : 1200); };
+  const loop = async () => { await fetchF(); if (!v.hidden) livePoll = setTimeout(loop, liveCtl ? 500 : 1200); };
   loop();
 }
 function closeLive() { const v = $("#liveView"); if (v) v.hidden = true; if (livePoll) { clearTimeout(livePoll); clearInterval(livePoll); livePoll = null; } }
@@ -4587,21 +4610,20 @@ function bindLive(v) {
   v.querySelector("[data-lv-done]").onclick = async () => { setLvStatus("Continuing\u2026"); await api("setup/continue", { method: "POST", json: {} }).catch(() => {}); closeLive(); pollSetup(); };
   v.querySelector("[data-lv-take]").onclick = async () => { if (!liveCtl) { setLvStatus("Taking control\u2026"); await api("setup/pause", { method: "POST", json: { reason: "signin" } }).catch(() => {}); liveCtl = true; syncLiveCtl(v); pollSetup(); } else { /* v105: ONE-TAP hand-back — releasing control now actually resumes the job (setup/continue). Before, this only flipped a client flag and the job stayed paused until a separate "I did it" tap. */ setLvStatus("Handing back\u2026"); liveCtl = false; syncLiveCtl(v); await api("setup/continue", { method: "POST", json: {} }).catch(() => {}); pollSetup(); } };
   const img = v.querySelector("[data-lv-img]");
-  let lvSwipeAt = 0, lvTouchY = null;
-  img.onclick = e => { if (!liveCtl) return; if (Date.now() - lvSwipeAt < 450) return; const p = tcImgPoint(img, e); if (!p) return; tcSend({ type: "click", x: p.x, y: p.y }); const kbd = v.querySelector("[data-lv-text]"); if (kbd) kbd.focus({ preventScroll: true }); };
-  // v105: scroll the page from the live view — wheel (desktop) and a
-  // vertical swipe (phone). A swipe suppresses the tap it would
-  // otherwise also fire.
+  /* v194 (smooth + no zoom): ONE pointer path for taps and swipes.
+     A tap fires on pointerup the moment the finger lifts (no click
+     delay, no double-tap zoom — touch-action:none on the frame and
+     no dblclick handler anywhere). A swipe scrolls CONTINUOUSLY:
+     movement accumulates and flushes at most every 70ms, so the
+     page follows the finger instead of jumping once at touchend.
+     A swipe never also fires a tap. */
+  let lvPtr = null, lvScrollAcc = 0, lvScrollTimer = null;
+  const lvFlushScroll = () => { lvScrollTimer = null; if (!lvScrollAcc) return; const dy = Math.max(-1600, Math.min(1600, Math.round(lvScrollAcc * 3))); lvScrollAcc = 0; tcSend({ type: "scroll", dy }); };
+  img.addEventListener("pointerdown", e => { if (!liveCtl) return; lvPtr = { x: e.clientX, y: e.clientY, lastY: e.clientY, at: Date.now(), moved: false }; try { img.setPointerCapture(e.pointerId); } catch {} });
+  img.addEventListener("pointermove", e => { if (!liveCtl || !lvPtr) return; const dy = lvPtr.lastY - e.clientY; lvPtr.lastY = e.clientY; if (Math.abs(e.clientY - lvPtr.y) > 10 || Math.abs(e.clientX - lvPtr.x) > 10) lvPtr.moved = true; if (lvPtr.moved && dy) { lvScrollAcc += dy; if (!lvScrollTimer) lvScrollTimer = setTimeout(lvFlushScroll, 70); } });
+  img.addEventListener("pointerup", e => { if (!liveCtl || !lvPtr) return; const p0 = lvPtr; lvPtr = null; if (p0.moved) { lvFlushScroll(); return; } if (Date.now() - p0.at > 600) return; const p = tcImgPoint(img, e); if (!p) return; tcSend({ type: "click", x: p.x, y: p.y }); const kbd = v.querySelector("[data-lv-text]"); if (kbd) kbd.focus({ preventScroll: true }); });
+  img.addEventListener("pointercancel", () => { lvPtr = null; });
   img.addEventListener("wheel", e => { if (!liveCtl) return; e.preventDefault(); tcSend({ type: "scroll", dy: Math.max(-1200, Math.min(1200, Math.round(e.deltaY * 2))) }); }, { passive: false });
-  img.addEventListener("touchstart", e => { lvTouchY = e.touches && e.touches[0] ? e.touches[0].clientY : null; }, { passive: true });
-  img.addEventListener("touchend", e => { if (!liveCtl || lvTouchY === null) return; const y2 = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientY : null; if (y2 === null) return; const d = lvTouchY - y2; lvTouchY = null; if (Math.abs(d) > 48) { lvSwipeAt = Date.now(); tcSend({ type: "scroll", dy: Math.max(-1600, Math.min(1600, Math.round(d * 3))) }); } }, { passive: true });
-  // v96: zoom the desktop frame to read small page text — a
-  // double-tap toggles the stage into a pannable 200%-width view;
-  // toggle again to fit the whole page. (v106: the 🔍 header button
-  // was removed for Muse element parity — the gesture stays, it is
-  // not a UI element.)
-  const stage = v.querySelector(".lv-stage");
-  img.addEventListener("dblclick", () => { if (!liveCtl && stage) stage.classList.toggle("zoom"); });
   // v193: typing goes through the hidden keyboard input — tapping a
   // page field focuses it (above), the phone keyboard opens, and
   // tcWireTypeBox streams every keystroke into the page.

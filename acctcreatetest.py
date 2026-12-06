@@ -316,6 +316,31 @@ res = setup.flow_kaggle(page, dict(job2), dict(setup.FLOWS["kaggle"]))
 check(res["status"] == "failed" and res["extra"].get("wall") == "identity-missing:name",
       "identity: unanswered identity ask fails labelled identity-missing:name")
 
+# v194 regression (Ajju: Allow ichina acc create avvatledhu): a
+# captcha-blocked submit must be re-clicked after the Take Control
+# pause — the form still showing means no account exists yet.
+class _PwLoc:
+    def __init__(self, page): self._p = page
+    @property
+    def first(self): return self
+    def count(self): return 1
+    def is_visible(self): return self._p.pw_visible
+class _ResubmitPage:
+    def __init__(self): self.pw_visible = True; self.submits = 0
+    def locator(self, sel): return _PwLoc(self)
+    def wait_for_timeout(self, ms): pass
+_rp = _ResubmitPage()
+_real_submit, _real_cap, _real_stop = setup.click_submit, setup.maybe_captcha, setup.check_stop
+setup.click_submit = lambda page: (setattr(page, "submits", page.submits + 1), setattr(page, "pw_visible", False))
+setup.maybe_captcha = lambda page: True
+setup.check_stop = lambda: False
+setup._resubmit_after_captcha(_rp)
+check(_rp.submits == 1, "v194: captcha-blocked signup resubmits once after the pause")
+_rp2 = _ResubmitPage(); _rp2.pw_visible = False
+setup._resubmit_after_captcha(_rp2)
+check(_rp2.submits == 0, "v194: navigated-away page (account created) is never resubmitted")
+setup.click_submit, setup.maybe_captcha, setup.check_stop = _real_submit, _real_cap, _real_stop
+
 print()
 if FAILS:
     print(f"acctcreatetest: {len(FAILS)} FAIL"); sys.exit(1)

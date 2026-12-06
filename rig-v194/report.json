@@ -1,0 +1,175 @@
+{
+  "checks": [
+    {
+      "name": "frame fills stage width",
+      "ok": true,
+      "extra": "412/412"
+    },
+    {
+      "name": "frame fills stage height (no black bands)",
+      "ok": true,
+      "extra": "744/744"
+    },
+    {
+      "name": "no clutter controls",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "header has only close",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "bottom bar is Stop / I did it / Hand back",
+      "ok": true,
+      "extra": "Stop task | I did it ✓ | Hand back"
+    },
+    {
+      "name": "status is You control · serper.dev",
+      "ok": true,
+      "extra": "You control · serper.dev"
+    },
+    {
+      "name": "page tap focuses hidden keyboard",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "click sent to runner",
+      "ok": true,
+      "extra": "[{},{\"lang\":\"en\",\"type\":\"click\",\"x\":412,\"y\":768}]"
+    },
+    {
+      "name": "typing streams to runner",
+      "ok": true,
+      "extra": "[{},{\"lang\":\"en\",\"type\":\"click\",\"x\":412,\"y\":768},{},{\"lang\":\"en\",\"type\":\"type\",\"text\":\"Ajju\"}]"
+    },
+    {
+      "name": "double-tap does not zoom",
+      "ok": true,
+      "extra": "412,744 -> 412,744 zoom=false"
+    },
+    {
+      "name": "viewport locks scale",
+      "ok": true,
+      "extra": "width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
+    },
+    {
+      "name": "frame takes no browser gestures",
+      "ok": true,
+      "extra": "none"
+    },
+    {
+      "name": "swipe streams scroll inputs",
+      "ok": true,
+      "extra": "scrolls=6"
+    },
+    {
+      "name": "frame box stable across swaps",
+      "ok": true,
+      "extra": "412,744 -> 412,744"
+    },
+    {
+      "name": "no reserved white strip on chat",
+      "ok": true,
+      "extra": "0px"
+    },
+    {
+      "name": "header bar transparent",
+      "ok": true,
+      "extra": "rgba(0, 0, 0, 0)"
+    },
+    {
+      "name": "hero transparent",
+      "ok": true,
+      "extra": "rgba(0, 0, 0, 0)"
+    },
+    {
+      "name": "chat card minimal (frame only)",
+      "ok": true,
+      "extra": "{\"screenPadTop\":\"0px\",\"barBg\":\"rgba(0, 0, 0, 0)\",\"heroBg\":\"rgba(0, 0, 0, 0)\",\"msgsPadTop\":\"140px\",\"panelClutter\":false,\"panelImg\":true}"
+    }
+  ],
+  "geo": {
+    "imgW": 412,
+    "imgH": 744,
+    "stageW": 412,
+    "stageH": 744,
+    "status": "You control · serper.dev",
+    "step": "Image captcha — Take Control tho nuvve okka step cheyyi, tarvatha Continue nokku.",
+    "clutter": false,
+    "bar": [
+      "Stop task",
+      "I did it ✓",
+      "Hand back"
+    ],
+    "headBtns": 1
+  },
+  "tcInputs": [
+    {},
+    {
+      "lang": "en",
+      "type": "click",
+      "x": 412,
+      "y": 768
+    },
+    {},
+    {
+      "lang": "en",
+      "type": "type",
+      "text": "Ajju"
+    },
+    {},
+    {
+      "lang": "en",
+      "type": "click",
+      "x": 412,
+      "y": 768
+    },
+    {},
+    {
+      "lang": "en",
+      "type": "click",
+      "x": 412,
+      "y": 768
+    },
+    {},
+    {
+      "lang": "en",
+      "type": "scroll",
+      "dy": 120
+    },
+    {},
+    {
+      "lang": "en",
+      "type": "scroll",
+      "dy": 120
+    },
+    {},
+    {
+      "lang": "en",
+      "type": "scroll",
+      "dy": 120
+    },
+    {},
+    {
+      "lang": "en",
+      "type": "scroll",
+      "dy": 120
+    },
+    {},
+    {
+      "lang": "en",
+      "type": "scroll",
+      "dy": 120
+    },
+    {},
+    {
+      "lang": "en",
+      "type": "scroll",
+      "dy": 120
+    }
+  ],
+  "exceptions": []
+}

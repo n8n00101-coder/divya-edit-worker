@@ -906,7 +906,12 @@ def maybe_captcha(page):
     when a captcha iframe is actually VISIBLE, or challenge text shows."""
     try:
         vis = False
-        for sel in ("iframe[src*='recaptcha']", "iframe[src*='hcaptcha']", "iframe[title*='captcha' i]"):
+        # v194: Cloudflare Turnstile (Serper's "Verify you are human")
+        # lives in a challenges.cloudflare.com iframe whose title
+        # never says "captcha" — include it, or the pause never fires
+        # and the blocked submit surfaces as a generic signup failure.
+        for sel in ("iframe[src*='recaptcha']", "iframe[src*='hcaptcha']", "iframe[title*='captcha' i]",
+                    "iframe[src*='challenges.cloudflare.com']", ".cf-turnstile iframe"):
             try:
                 loc = page.locator(sel)
                 for i in range(min(loc.count(), 4)):
@@ -926,7 +931,11 @@ def maybe_captcha(page):
             return True
         # C-03: a visible captcha pauses for Take Control. No solve
         # attempt of any kind precedes this pause.
-        progress("paused", "captcha", CAPTCHA_PAUSE_MSG, page.url)
+        # v194: tc=True on the captcha pause itself — without it the
+        # runner's wait loop only pumped the user's taps on its slow
+        # cadence and frames went stale, so the checkbox tap felt
+        # dead. The pause IS a Take Control pause from the first post.
+        progress("paused", "captcha", CAPTCHA_PAUSE_MSG, page.url, tc=True)
         if wait_pause():
             return False
         return True
@@ -934,6 +943,30 @@ def maybe_captcha(page):
         raise  # v104: a pause-budget expiry must reach run_flow, never be swallowed
     except Exception:
         return True
+
+
+def _resubmit_after_captcha(page):
+    """v194 (Ajju: Allow ichina acc create avvatledhu): a captcha-gated
+    submit (Cloudflare Turnstile on Serper's signup) is BLOCKED until
+    the user completes the challenge in Take Control. The flow
+    clicked submit BEFORE the captcha pause and never again after
+    the resume — so the account was never created even though the
+    user did their one step. After a captcha pause, if the signup
+    form is still showing, submit it now. Bounded to two captcha
+    rounds; a navigated-away page (verify wall / dashboard) has no
+    visible password field and returns at once."""
+    for _ in range(2):
+        try:
+            pw = page.locator("input[type='password']").first
+            if not (pw.count() and pw.is_visible()):
+                return
+        except Exception:
+            return
+        click_submit(page)
+        page.wait_for_timeout(4000)
+        maybe_captcha(page)
+        if check_stop():
+            return
 
 
 def maybe_sms(page, job):
@@ -2306,13 +2339,24 @@ def _fill_identity_fields(page, job):
     username derived from the account email."""
     try:
         user = re.sub(r"[^a-z0-9_]", "", (job.get("email") or "julie").split("@")[0].lower()) or "julie"
+        # v194: sign up as the USER (job.userName from the account
+        # record), split for First/Last fields — Serper's placeholders
+        # are literally "First"/"Last", which the old "first name"
+        # selectors never matched, so the name stayed empty and the
+        # submit failed validation. "Julie" only when no name exists.
+        full = str(job.get("userName") or "").strip()
+        parts = full.split()
+        first = parts[0] if parts else "Julie"
+        last = parts[-1] if len(parts) > 1 else first
         for sels, val in (
             (["input[name*='fullname' i]", "input[name*='full_name' i]", "input[name='name']",
-              "input[placeholder*='full name' i]", "input[autocomplete='name']"], "Julie"),
+              "input[placeholder*='full name' i]", "input[autocomplete='name']"], full or "Julie"),
             (["input[name*='firstname' i]", "input[name*='first_name' i]",
-              "input[placeholder*='first name' i]", "input[autocomplete='given-name']"], "Julie"),
+              "input[placeholder*='first name' i]", "input[placeholder='First' i]",
+              "input[autocomplete='given-name']"], first),
             (["input[name*='lastname' i]", "input[name*='last_name' i]",
-              "input[placeholder*='last name' i]", "input[autocomplete='family-name']"], "Julie"),
+              "input[placeholder*='last name' i]", "input[placeholder='Last' i]",
+              "input[autocomplete='family-name']"], last),
             (["input[name*='company' i]", "input[name*='organization' i]",
               "input[placeholder*='company' i]"], "Julie"),
             (["input[name*='username' i]", "input[placeholder*='username' i]"], user),
@@ -2455,6 +2499,14 @@ def flow_email_signup(page, job, cfg):
                 tick_consent(page)
                 click_submit(page)
                 page.wait_for_timeout(4000)
+                # v194: same captcha-blocked submit as the
+                # email-password branch — pause, then resubmit.
+                maybe_captcha(page)
+                if check_stop():
+                    return _stopped()
+                _resubmit_after_captcha(page)
+                if check_stop():
+                    return _stopped()
         # mode2 == "unknown": no auth form any more — proceed to key creation.
     elif mode == "email-password":
         _fill_identity_fields(page, job)
@@ -2466,6 +2518,11 @@ def flow_email_signup(page, job, cfg):
         click_submit(page)
         page.wait_for_timeout(4000)
         maybe_captcha(page)
+        if check_stop():
+            return _stopped()
+        # v194: the submit above was captcha-blocked — after the
+        # user's Take Control step, submit again or no account exists.
+        _resubmit_after_captcha(page)
         if check_stop():
             return _stopped()
     # else mode == "unknown": the auth form vanished (already signed in,
