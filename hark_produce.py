@@ -768,7 +768,8 @@ def _style_guide_qc(plan):
     return failures, checks
 
 
-def _gate_plan(plan, words, loudness, layouts):
+def _gate_plan(plan, words, loudness, layouts,
+               footage_free=False):
     beats = plan.get("beats") or []
     dur = float(plan.get("duration_s") or 0)
     sg_failures, sg_checks = _style_guide_qc(plan)
@@ -782,7 +783,7 @@ def _gate_plan(plan, words, loudness, layouts):
         "footer": "WHO TAUGHT US",
         "narration_wpm":
             round(len(words) / dur * 60, 1) if dur else 0.0,
-        "bg_type": "footage",
+        "bg_type": "animated" if footage_free else "footage",
         "transitions": ["crossfade", "slide", "scale"],
         "edit_moves": {"cuts": len(beats),
                        "punch_ins": max(1, len(beats) // 3),
@@ -839,9 +840,12 @@ def _remaster(path):
 
 
 def produce_loop(title_lines, sentences, sources, words,
-                 voice_wav, bg_clips, out_path, max_iter=5):
+                 voice_wav, bg_clips, out_path, max_iter=5,
+                 footage_free=False):
     """Render -> gates -> named fixes -> re-render. Returns
-    (ok, info) with the iteration record."""
+    (ok, info) with the iteration record. footage_free=True
+    renders over the code-drawn animated background (Ajju
+    2026-12-06: styles must work without footages)."""
     import hark_gates
     import hark_render
     apparatus = _apparatus_error(" ".join(sentences or []))
@@ -850,6 +854,7 @@ def produce_loop(title_lines, sentences, sources, words,
     iterations = []
     max_beat = 4.5
     zoom = 1.10
+    drift = 1.0
     diversify = False
     for it in range(1, max_iter + 1):
         bp = beat_plan(sentences, words, sources,
@@ -859,24 +864,29 @@ def produce_loop(title_lines, sentences, sources, words,
                 "duration_s": bp["duration_s"],
                 "beats": bp["beats"],
                 "beat_sheet": bp.get("beat_sheet") or [],
+                "bg_drift": drift,
                 "topic": " ".join(title_lines or []),
                 "music_mood": hark_render.music_mood_for(
                     " ".join((title_lines or [])
                              + list(sentences or [])))}
-        bg_path = out_path + ".bg.mp4"
-        ok, info = bg_montage(bg_clips, bp["duration_s"],
-                              bg_path, zoom_end=zoom)
-        if not ok:
-            return False, {"error": info.get("error"),
-                           "iterations": iterations}
+        if footage_free:
+            bg_list = []
+        else:
+            bg_path = out_path + ".bg.mp4"
+            ok, info = bg_montage(bg_clips, bp["duration_s"],
+                                  bg_path, zoom_end=zoom)
+            if not ok:
+                return False, {"error": info.get("error"),
+                               "iterations": iterations}
+            bg_list = [bg_path]
         ok, info = hark_render.render_film(
-            plan, words, voice_wav, [bg_path], out_path)
+            plan, words, voice_wav, bg_list, out_path)
         if not ok:
             return False, {"error": info.get("error"),
                            "iterations": iterations}
         layouts = info.get("layouts") or []
         gp = _gate_plan(plan, words, info.get("loudness"),
-                        layouts)
+                        layouts, footage_free=footage_free)
         checks = hark_gates.check_format(gp)
         checks = checks + (gp.get("style_guide_checks")
                            or [])
@@ -924,8 +934,13 @@ def produce_loop(title_lines, sentences, sources, words,
                               "checks": checks,
                               "bg_motion": motion}
         if motion < 1.5:
-            zoom = min(1.25, zoom + 0.05)
-            fixes.append("stronger bg zoom (motion)")
+            if footage_free:
+                drift = min(2.5, drift + 0.5)
+                fixes.append("stronger animated bg drift "
+                             "(motion)")
+            else:
+                zoom = min(1.25, zoom + 0.05)
+                fixes.append("stronger bg zoom (motion)")
         rec["fixes"] = fixes
         if not fails and motion >= 1.5:
             return True, {"out": out_path,
@@ -1019,10 +1034,15 @@ def register_produce_tools(reg, root):
                            f"(coverage {coverage}) of the "
                            "script — rerun divi_voice to "
                            "completion before producing"}
+        ff = bool(args.get("footage_free"))
+        if not ff and not clips:
+            return False, {"error": "bg_clips required unless "
+                                    "footage_free=true"}
         return produce_loop(args.get("title_lines") or [],
                             sentences,
                             args.get("sources") or [],
-                            words, voice, clips, out)
+                            words, voice, clips, out,
+                            footage_free=ff)
 
     def _produce(args):
         voice = _conf(args, "voice_wav", True)
@@ -1035,11 +1055,16 @@ def register_produce_tools(reg, root):
                                     "outside workspace"}
         if not out:
             return False, {"error": "out outside workspace"}
+        ff = bool(args.get("footage_free"))
+        if not ff and not clips:
+            return False, {"error": "bg_clips required unless "
+                                    "footage_free=true"}
         return produce_loop(args.get("title_lines") or [],
                             args.get("sentences") or [],
                             args.get("sources") or [],
                             args.get("words") or [],
-                            voice, clips, out)
+                            voice, clips, out,
+                            footage_free=ff)
 
     reg.register(
         "hark_beat_plan",
@@ -1097,8 +1122,13 @@ def register_produce_tools(reg, root):
                    "desc": "[{w,s,e}] word timings"},
          "voice_wav": {"type": "string", "required": True,
                        "desc": "voice wav path"},
-         "bg_clips": {"type": "array", "required": True,
-                      "desc": "background clip paths"},
+         "bg_clips": {"type": "array", "required": False,
+                      "desc": "background clip paths "
+                              "(omit when footage_free)"},
+         "footage_free": {"type": "boolean",
+                          "required": False,
+                          "desc": "true = code-drawn animated "
+                                  "background, zero footage"},
          "out": {"type": "string", "required": True,
                  "desc": "output mp4 path"}},
         _produce, mutating=True, needs_allow=False,
@@ -1117,8 +1147,13 @@ def register_produce_tools(reg, root):
                      "desc": "source microtext per sentence"},
          "voice_wav": {"type": "string", "required": True,
                        "desc": "voice wav path"},
-         "bg_clips": {"type": "array", "required": True,
-                      "desc": "background clip paths"},
+         "bg_clips": {"type": "array", "required": False,
+                      "desc": "background clip paths "
+                              "(omit when footage_free)"},
+         "footage_free": {"type": "boolean",
+                          "required": False,
+                          "desc": "true = code-drawn animated "
+                                  "background, zero footage"},
          "out": {"type": "string", "required": True,
                  "desc": "output mp4 path"}},
         _produce_file, mutating=True, needs_allow=False,

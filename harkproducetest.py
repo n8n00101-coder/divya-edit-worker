@@ -189,5 +189,45 @@ ok, info = hp.produce_loop(
 chk("produce loop 3-sentence completes",
     "iterations" in info, info)
 
+# Accuracy rules (Ajju 2026-12-06): caption hold + single number
+import hark_render as hr
+_w = [{"w": "one", "s": 0.0, "e": 0.3},
+      {"w": "two", "s": 1.0, "e": 1.3}]
+chk("caption holds through gap", hr._active_word(_w, 0.7) == 0,
+    hr._active_word(_w, 0.7))
+chk("caption advances on start", hr._active_word(_w, 1.05) == 1)
+chk("strip digits", hr._strip_numbers("risk 26% higher") ==
+    "risk higher", hr._strip_numbers("risk 26% higher"))
+chk("strip spelled", "twenty" not in
+    hr._strip_numbers("twenty six percent higher risk"))
+import hark_gates as hg
+_gp = hp._gate_plan({"title_lines": ["A", "B"],
+                     "duration_s": 30,
+                     "beats": bp["beats"]}, WORDS, None, [],
+                    footage_free=True)
+chk("gate plan animated bg", _gp["bg_type"] == "animated")
+_dc = hg.check_depth(_gp)
+chk("depth bgmotion animated passes", any(
+    c["rule"] == "HARK-DEPTH-BGMOTION" and
+    c["status"] == "PASS" for c in _dc), _dc)
+
+# Footage-free produce loop smoke (zero bg clips)
+out_ff = "/tmp/hp_produce_ff.mp4"
+ok, info = hp.produce_loop(
+    ["WHY LONELINESS", "HURTS LIKE PAIN"],
+    ["Why does loneliness hurt like real pain?",
+     "Because your brain treats rejection like an injury.",
+     "In 2023, one in four adults worldwide said they felt "
+     "lonely."], ["Eisenberger 2003"] * 3, w3,
+    os.path.join(v4, "vo_divi.wav"), [], out_ff,
+    footage_free=True)
+chk("footage-free produce completes", "iterations" in info,
+    info)
+chk("footage-free renders file", os.path.isfile(out_ff))
+print("ff produce ok:", ok, "iters:",
+      [i.get("fails") for i in info.get("iterations") or []],
+      "motion:", [i.get("bg_motion")
+                  for i in info.get("iterations") or []])
+
 print(f"\nharkproducetest: {PASS} pass, {FAIL} fail")
 sys.exit(1 if FAIL else 0)

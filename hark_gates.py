@@ -325,9 +325,9 @@ def check_depth(plan):
     scenes = plan.get("scenes") or plan.get("beats") or []
     bg = str(plan.get("bg_type") or "")
     checks.append(_check(
-        "HARK-DEPTH-BGMOTION", bg == "footage",
-        f"background type {bg or 'undeclared'} (Hark: moving "
-        "footage; stills fail)"))
+        "HARK-DEPTH-BGMOTION", bg in ("footage", "animated"),
+        f"background type {bg or 'undeclared'} (moving "
+        "footage or code-drawn animated bg; stills fail)"))
     kinds = [str(s.get("graphic") or s.get("kind") or "")
              for s in scenes]
     kinds = [k for k in kinds if k and k != "graphic"]
