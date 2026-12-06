@@ -1379,6 +1379,30 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                     "result. Do not call "
                     f"{named_done[0]} again.")
             else:
+                # Verb->tool nudge (app loop run 3): plan steps
+                # that say "write/build" without naming a tool
+                # left the brain circling bookkeeping tools. When
+                # no file mutation has succeeded yet and the step
+                # is a writing step, name file_write concretely.
+                suggest = ""
+                if named:
+                    suggest = f" Call {named[0]} now."
+                elif any(w in step_text.lower() for w in
+                         ("write", "build", "create", "make")):
+                    avail = {t["name"] for t in
+                             (selected_tools or tools)}
+                    mutated = any(
+                        str(h.get("action") or "") in
+                        ("file_write", "file_append", "edit_file")
+                        and str(h.get("result") or "")
+                        .startswith("ok:") for h in history)
+                    if "file_write" in avail and not mutated:
+                        suggest = (" Call file_write now to "
+                                   "create the file this step "
+                                   "needs.")
+                    elif "file_append" in avail:
+                        suggest = (" Call file_append now to "
+                                   "add the next part.")
                 parts.append(
                     f"Next unfinished plan step: {i} "
                     f"({s.get('title', '')}). Acceptance: "
@@ -1386,8 +1410,7 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                     "the tool that satisfies this step, "
                     "then director_check it. Do not call "
                     "director_plan or tool_select again."
-                    + (f" Call {named[0]} now." if named
-                       else ""))
+                    + suggest)
         else:
             parts.append("All plan steps checked: verify "
                          "the deliverable and call "
