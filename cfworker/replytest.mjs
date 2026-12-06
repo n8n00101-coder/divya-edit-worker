@@ -322,5 +322,40 @@ function check(name, cond, extra = "") {
   check("R27 chestunnanu rewritten", /play chesthunna/.test(res.reply || "") && !/chestunnanu/.test(res.reply || ""), (res.reply || "").slice(0, 240));
 }
 
+// R28 — APP (v187, Ajju screenshot 2026-12-06 11:42 IST): a stale
+// finished browse job must never answer a new message. "Hi nvu
+// admin va" from an admin-linked account gets the admin-identity
+// answer, and the browse record stays unreported.
+{
+  const w = makeWorld(); brainImpl = async () => "Browse ayipoyindhi";
+  await w.kv.put(`link:${USER}`, JSON.stringify(["917993610173"]));
+  await w.kv.put(`browsecur:${USER}`, JSON.stringify({ job: "b187", at: Date.now() }));
+  await w.kv.put("setupjob:b187", JSON.stringify({ job: "b187", provider: "browse", state: "done", reported: false, task: "Browser lo kaadhu, open in youtube app", answer: "I am running inside a web browser and cannot open the mobile YouTube app directly." }));
+  const res = await appChat(w, "Hi nvu admin va");
+  const rec = JSON.parse((await w.kv.get("setupjob:b187")) || "{}");
+  check("R28 admin identity beats stale browse", /Avunu ajju, ee account admin/.test(res.reply || "") && !/Browse ayipoyindhi|cannot open|running inside a web browser/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+  check("R28 stale browse stays unreported", rec.reported === false, JSON.stringify(rec).slice(0, 160));
+}
+// R29 — APP (v187): the same admin question from a non-admin account
+// gets a plain no, never the stale browse result.
+{
+  const w = makeWorld(); brainImpl = async () => "Browse ayipoyindhi";
+  await w.kv.put(`browsecur:${USER}`, JSON.stringify({ job: "b187", at: Date.now() }));
+  await w.kv.put("setupjob:b187", JSON.stringify({ job: "b187", provider: "browse", state: "done", reported: false, task: "Browser lo kaadhu, open in youtube app", answer: "I am running inside a web browser and cannot open the mobile YouTube app directly." }));
+  const res = await appChat(w, "Hi nvu admin va");
+  check("R29 non-admin plain no", /Kaadhu, ee account admin kaadhu/.test(res.reply || "") && !/Browse ayipoyindhi|cannot open|running inside a web browser/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+}
+// R30 — APP (v187): a real browse status ask reports the finished
+// browse once, with the false mobile-app limitation stripped.
+{
+  const w = makeWorld(); brainImpl = async () => "Sare.";
+  await w.kv.put(`browsecur:${USER}`, JSON.stringify({ job: "b187", at: Date.now() }));
+  await w.kv.put("setupjob:b187", JSON.stringify({ job: "b187", provider: "browse", state: "done", reported: false, task: "Browser lo kaadhu, open in youtube app", answer: "I am running inside a web browser and cannot open the mobile YouTube app directly." }));
+  const res = await appChat(w, "Browse ayindha");
+  const rec = JSON.parse((await w.kv.get("setupjob:b187")) || "{}");
+  check("R30 status ask reports browse sanitized", /Browse ayipoyindhi/.test(res.reply || "") && /Result clear ga raaledhu/.test(res.reply || "") && !/cannot open|running inside a web browser/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+  check("R30 browse marked reported once", rec.reported === true, JSON.stringify(rec).slice(0, 160));
+}
+
 console.log(`\nreplytest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

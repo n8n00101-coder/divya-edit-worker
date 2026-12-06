@@ -2090,6 +2090,8 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   if (awReply) { h.push({ role: "assistant", content: awReply }); await remember(env, u.n, h); return { reply: awReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
   const acReply = await appAdminCredit(env, u, cleanText || text, lang).catch(() => null); // v185: admin chat token credit by public ID
   if (acReply) { h.push({ role: "assistant", content: acReply }); await remember(env, u.n, h); return { reply: acReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+  const aiReply = await adminIdentityReply(env, u, cleanText || text, lang).catch(() => null); // v187: admin identity from the signed-in account, before any job reporting
+  if (aiReply) { h.push({ role: "assistant", content: aiReply }); await remember(env, u.n, h); return { reply: aiReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
   // v121: an image order makes a real image here — never the brain
   // (which would claim one) and never the video path.
   const igPrompt = imageGenIntent(cleanText);
@@ -2273,12 +2275,13 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // bare stop while one runs stops it structurally (same discipline
   // as v99 on WhatsApp). Both run before every conversational flow.
   const bJob = await browseJobFor(env, u.n).catch(() => null);
-  if (bJob && ["done", "failed", "stopped"].includes(bJob.state) && !bJob.reported) {
+  if (bJob && ["done", "failed", "stopped"].includes(bJob.state) && !bJob.reported && isJobStatusAsk(cleanText || text)) {
     bJob.reported = true; bJob.upd = Date.now();
     try { await env.KV.put(`setupjob:${bJob.job}`, JSON.stringify(bJob), { expirationTtl: 86400 * 2 }); } catch {}
     let a2;
     const bTask = bJob.task ? `“${String(bJob.task).slice(0, 80)}”` : "";
-    if (bJob.state === "done") a2 = lang === "en" ? `🌐 Browse done — ${bTask || "your task"}\n${bJob.answer || ""}` : `🌐 Browse ayipoyindhi — ${bTask || "nee task"}\n${bJob.answer || ""}`;
+    const bAnswer = bJob.answer ? cleanJobAnswer(bJob.answer, lang) : "";
+    if (bJob.state === "done") a2 = lang === "en" ? `🌐 Browse done — ${bTask || "your task"}\n${bAnswer}` : `🌐 Browse ayipoyindhi — ${bTask || "nee task"}\n${bAnswer}`;
     else if (bJob.state === "stopped") a2 = lang === "en" ? "🌐 Browse stopped." : "🌐 Browse aapesanu.";
     else a2 = lang === "en" ? `🌐 Browse didn't finish — ${bJob.note || "it failed at the machine."}` : `🌐 Browse complete avvaledu — ${bJob.note || "machine daggara fail ayyindhi."}`;
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
@@ -2301,7 +2304,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // claimed only when a refund write landed or the durable spend
   // record already shows it).
   const aJob = await agentJobFor(env, u.n).catch(() => null);
-  if (aJob && ["done", "failed", "stopped", "unverified"].includes(aJob.state) && !aJob.chatToldAgent) {
+  if (aJob && ["done", "failed", "stopped", "unverified"].includes(aJob.state) && !aJob.chatToldAgent && isJobStatusAsk(cleanText || text)) {
     let refunded = false;
     if (aJob.state === "failed" || aJob.state === "unverified") {
       try { refunded = await refundJobSpend(env, aJob.job, u.n); if (!refunded) { const sp = parseRec(await env.KV.get(`spend:${aJob.job}`)); refunded = !!(sp && sp.refunded); } } catch {}
@@ -5503,8 +5506,57 @@ function claudeGrantInvented(ans) {
   if (/\badd\s+one\b/i.test(a) && /\b(setup|platform|service)\b/i.test(a)) return true;
   return false;
 }
+// v187 (Ajju screenshot 2026-12-06 11:42 IST): a finished browse or
+// agent job is reported in chat only when the new message actually
+// asks about that job. An unrelated new message keeps its own intent;
+// the terminal record stays unreported for the status surface and for
+// a later real status ask.
+function isJobStatusAsk(text) {
+  const t = String(text || "").toLowerCase();
+  if (isCreateOrder(t) || isNoVideoEditOrder(t) || isBrowseOrder(t) || isStopIntent(t)) return false;
+  const jobWord = /\b(browse|agent|job|task|pani|work)\b/.test(t);
+  const statusWord = /\b(status|result|ayindha|ayyindha|ayipoyindha|done|complete|ready|em ayindi|emayindi|ekkada varaku)\b/.test(t);
+  return (jobWord && statusWord) || /\b(status|result)\b/.test(t);
+}
+// v187: phone control opens phone apps through the shell. A stored
+// runner/model sentence claiming Julie is only a web browser and
+// cannot open a mobile app is false and must never reach the user.
+function stripFalseMobileAppLimit(ans) {
+  const s = String(ans || "");
+  if (!s) return s;
+  const bad = /(running inside a web browser|inside a web browser and cannot|web browser and cannot|cannot open (the )?(mobile )?(youtube )?app|can'?t open (the )?(mobile )?(youtube )?app|unable to open (the )?(mobile )?(youtube )?app|cannot open (the )?(mobile )?apps|can'?t open (the )?(mobile )?apps|youtube app[^.!?\n]*(open cheyyalenu|cheyyalenu)|browser nunchi[^.!?\n]*app[^.!?\n]*open cheyyalenu)/i;
+  const parts = s.split(/(\n+|(?<=[.!?])\s+)/);
+  const kept = [];
+  for (const part of parts) {
+    if (/^\s*$/.test(part) || /^\n+$/.test(part)) { kept.push(part); continue; }
+    if (bad.test(part)) continue;
+    kept.push(part);
+  }
+  return kept.join("").replace(/\n{3,}/g, "\n\n").replace(/[ \t]{2,}/g, " ").trim();
+}
+function cleanJobAnswer(ans, lang) {
+  const cleaned = stripFalseMobileAppLimit(ans);
+  if (cleaned) return cleaned;
+  return lang === "en" ? "The result wasn't clear." : "Result clear ga raaledhu.";
+}
+// v187: "nvu admin va" is answered from the signed-in account record,
+// never by a stale job result and never by the brain.
+function isAdminIdentityQuestion(text) {
+  const t = String(text || "").toLowerCase();
+  if (!/\badmin\b/.test(t)) return false;
+  if (/\b(add|credit|overview|users|orders|jobs|health|details|balance|tokens)\b/.test(t)) return false;
+  return /\b(nvu|nuvvu|nuv|nenu|are you|am i|ee account|naa account|this account|my account)\b/.test(t) && /(va|aa|na|\?|are you|am i)/.test(t);
+}
+async function adminIdentityReply(env, u, text, lang) {
+  if (!isAdminIdentityQuestion(text)) return null;
+  const admin = await isAdminLinked(env, u).catch(() => false);
+  const te = teMixText(text) || lang !== "en";
+  if (admin) return te ? "Avunu ajju, ee account admin. Admin ga ID ki tokens add cheyochu, users/orders/jobs/server health chudochu." : "Yes — this account is an admin account. As admin you can add tokens to an ID and check users, orders, jobs, and server health.";
+  return te ? "Kaadhu, ee account admin kaadhu." : "No — this account is not an admin account.";
+}
 function truthOutputGuard(ans, text, lang) {
   if (ans && isClaudeConnTopic(text) && claudeGrantInvented(ans)) return selfKnowledgeReply(text, lang);
+  if (ans) ans = stripFalseMobileAppLimit(ans);
   // v183 (Ajju screenshot): never emit an invented YouTube link — a
   // watch URL whose id is not a real 11-char video id is removed.
   if (ans) ans = String(ans).replace(/https?:\/\/(?:www\.)?youtube\.com\/watch\?v=([A-Za-z0-9_-]+)/g, (m0, id) => /^[A-Za-z0-9_-]{11}$/.test(id) ? m0 : "");
@@ -9854,7 +9906,7 @@ async function browseJobFor(env, n) {
 }
 function browsePublic(j) {
   if (!j) return null;
-  return { job: j.job, active: ["queued", "running", "paused"].includes(j.state), state: j.state, step: j.step || "", note: j.note || "", url: j.url || "", task: String(j.task || "").slice(0, 140), answer: j.answer || "", pauseReason: j.pauseReason || "", tc: !!j.tc, reported: !!j.reported, at: j.at || 0, upd: j.upd || 0 };
+  return { job: j.job, active: ["queued", "running", "paused"].includes(j.state), state: j.state, step: j.step || "", note: j.note || "", url: j.url || "", task: String(j.task || "").slice(0, 140), answer: stripFalseMobileAppLimit(j.answer || ""), pauseReason: j.pauseReason || "", tc: !!j.tc, reported: !!j.reported, at: j.at || 0, upd: j.upd || 0 };
 }
 // ===== Agent jobs (engine integration): the E1–E9 general agent
 // engine (agent_loop.py + tools_registry.py) reaches production =====
@@ -9963,7 +10015,7 @@ function agentPublic(j) {
   let inflight = 0;
   for (const n of startedN) if (!doneN.has(n)) inflight++;
   const ev = Array.isArray(j.evidence) ? j.evidence : [];
-  return { job: j.job, active: ["queued", "running"].includes(j.state), state: j.state, step: j.step || "", note: j.note || "", task: String(j.task || "").slice(0, 140), answer: j.answer || "", steps: { recorded: steps.length, completed, ok, failed: completed - ok, inflight, last: last ? { n: last.n || 0, tool: last.tool || "", ok: !!last.ok, result: String(last.result || "").slice(0, 200) } : null }, evidence: { declared: ev.length, requirements: ev.map(r => ({ tool: String((r && r.tool) || ""), ...(r && r.contains ? { contains: String(r.contains).slice(0, 80) } : {}), verify: !!(r && r.args) })) }, at: j.at || 0, upd: j.upd || 0 };
+  return { job: j.job, active: ["queued", "running"].includes(j.state), state: j.state, step: j.step || "", note: j.note || "", task: String(j.task || "").slice(0, 140), answer: stripFalseMobileAppLimit(j.answer || ""), steps: { recorded: steps.length, completed, ok, failed: completed - ok, inflight, last: last ? { n: last.n || 0, tool: last.tool || "", ok: !!last.ok, result: String(last.result || "").slice(0, 200) } : null }, evidence: { declared: ev.length, requirements: ev.map(r => ({ tool: String((r && r.tool) || ""), ...(r && r.contains ? { contains: String(r.contains).slice(0, 80) } : {}), verify: !!(r && r.args) })) }, at: j.at || 0, upd: j.upd || 0 };
 }
 // ===== Chat/WhatsApp routing to agent jobs (final integration
 // slice): a general do-it task asked in conversation becomes a REAL
@@ -10026,7 +10078,7 @@ function agentOutcomeLine(j, lang, refunded) {
   const en = lang === "en";
   const task = j.task ? `“${String(j.task).slice(0, 80)}”` : "";
   const refundLine = refunded ? (en ? " Your tokens were returned." : " Tokens venakki ichesa.") : "";
-  if (j.state === "done") return en ? `🤖 Agent job done — ${task || "your task"}${j.answer ? `\n${String(j.answer).slice(0, 1200)}` : ""}` : `🤖 Agent job ayipoyindhi — ${task || "nee task"}${j.answer ? `\n${String(j.answer).slice(0, 1200)}` : ""}`;
+  if (j.state === "done") return en ? `🤖 Agent job done — ${task || "your task"}${j.answer ? `\n${cleanJobAnswer(j.answer, lang).slice(0, 1200)}` : ""}` : `🤖 Agent job ayipoyindhi — ${task || "nee task"}${j.answer ? `\n${cleanJobAnswer(j.answer, lang).slice(0, 1200)}` : ""}`;
   if (j.state === "unverified") return en ? `🤖 Agent job UNVERIFIED — it claimed done but the evidence didn't check out${j.note ? ` (${String(j.note).slice(0, 160)})` : ""}.${refundLine}` : `🤖 Agent job UNVERIFIED — done ani claim chesindhi kaani evidence saripoledu${j.note ? ` (${String(j.note).slice(0, 160)})` : ""}.${refundLine}`;
   if (j.state === "stopped") return en ? "🤖 Agent job stopped." : "🤖 Agent job stop ayyindhi.";
   return en ? `🤖 Agent job didn't finish — ${j.note || "it failed at the machine."}${refundLine}` : `🤖 Agent job complete avvaledu — ${j.note || "machine daggara fail ayyindhi."}${refundLine}`;
@@ -13096,9 +13148,9 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     if (body.account_id) { rec.accountId = String(body.account_id).slice(0, 80); }
     if (rec.provider === "cloudflare" && status === "done" && body.server_url) { rec.serverUrl = String(body.server_url).slice(0, 200); try { await serversRegister(env, rec.user, { base: rec.serverUrl, account_id: body.account_id || "" }); } catch {} try { await onboardAdvance(env, rec.user); } catch {} } // host failover: a provisioned backup joins the user pool automatically; onboarding then queues the next backup under the same Allow
     if (body.error) rec.note = String(body.error).slice(0, 300);
-    if (rec.provider === "browse" && body.answer) rec.answer = String(body.answer).slice(0, 2000); // v101: the browse result — stored on the job, reported by appTalk + setup/status
+    if (rec.provider === "browse" && body.answer) rec.answer = stripFalseMobileAppLimit(body.answer).slice(0, 2000); // v101/v187: the browse result — stored sanitized, reported by appTalk + setup/status
     if (rec.provider === "browse") rec.state = status; // v101: the result post is authoritative for a browse job's terminal state (its progress post says the same; belt and braces)
-    if (rec.provider === "agent" && body.answer) rec.answer = String(body.answer).slice(0, 2000); // engine integration: the agent result — stored on the job, reported by setup/status + status
+    if (rec.provider === "agent" && body.answer) rec.answer = stripFalseMobileAppLimit(body.answer).slice(0, 2000); // engine integration/v187: the agent result — stored sanitized, reported by setup/status + status
     if (rec.provider === "agent") rec.state = status; // engine integration: the result post is authoritative for an agent job's terminal state (the browse rule)
     // Engine integration: an agent outcome reaches the owner's
     // WhatsApp too (one job, two windows — the v111 browse rule),
@@ -13114,7 +13166,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     let browseTell111 = null;
     if (rec.provider === "browse" && !rec.waToldBrowse && /^\d{7,15}$/.test(String(rec.user || ""))) {
       rec.waToldBrowse = true;
-      browseTell111 = status === "done" ? `✓ Browse ayipoyindhi${rec.answer ? ` — ${String(rec.answer).slice(0, 700)}` : ""}` : status === "stopped" ? "Browse stop ayyindhi." : `✗ Browse fail ayyindhi${rec.note ? ` — ${String(rec.note).slice(0, 200)}` : ""}`;
+      browseTell111 = status === "done" ? `✓ Browse ayipoyindhi${rec.answer ? ` — ${cleanJobAnswer(rec.answer, "te").slice(0, 700)}` : ""}` : status === "stopped" ? "Browse stop ayyindhi." : `✗ Browse fail ayyindhi${rec.note ? ` — ${String(rec.note).slice(0, 200)}` : ""}`;
     }
     rec.upd = Date.now();
     await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });

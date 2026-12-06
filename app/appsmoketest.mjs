@@ -236,6 +236,14 @@ function scanT(text, start) {
 const tStart = app.indexOf("const T = {");
 if (tStart < 0) { console.error("rig error: const T not found in app.js"); process.exit(2); }
 const { langs } = scanT(app, app.indexOf("{", tStart));
+// v187: keys added later via Object.assign(T.<lang>, {...}) are real
+// runtime keys too — the rig must count them, not report them missing.
+for (const m of app.matchAll(/Object\.assign\(T(?:\.([A-Za-z_$][\w$]*)|\["([^"]+)"\]),\s*\{([\s\S]*?)\}\)/g)) {
+  const name = m[1] || m[2]; const L = langs.get(name); if (!L) continue;
+  for (const km of m[3].matchAll(/([A-Za-z_$][\w$]*)\s*:/g)) {
+    if (!L.values.has(km[1])) { L.keys.push(km[1]); L.values.set(km[1], null); }
+  }
+}
 const langNames = [...langs.keys()];
 counts.languages = langNames.join(",");
 const union = new Set(); for (const L of langs.values()) for (const k of L.keys) union.add(k);

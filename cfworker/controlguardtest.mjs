@@ -136,8 +136,8 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
 {
   ck("route sets body screen", JS.includes('document.body.dataset.screen = name'));
   ck("chat full-screen no margins", CSS.includes('body[data-screen="chat"] #screens{margin-top:0;margin-bottom:0}'));
-  ck("chat header options no background", CSS.includes('body[data-screen="chat"] .appbar .icon-btn') && CSS.includes('background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important'));
-  ck("chat tabbar floats no background", CSS.includes('body[data-screen="chat"] .tabbar{position:fixed') && CSS.includes('body[data-screen="chat"] .tabbar a[aria-current=page]{background:transparent'));
+  ck("chat header options design circles", CSS.includes('body[data-screen="chat"] .appbar .icon-btn') && CSS.includes('background:rgba(255,255,255,.92)!important'));
+  ck("chat tabbar design pill", CSS.includes('body[data-screen="chat"] .tabbar{position:fixed!important') && CSS.includes('body[data-screen="chat"] .tabbar a[aria-current=page]{background:#16181d!important'));
   ck("my activity labels", JS.includes('sHistory: "My activity"') && JS.includes('sHistory: "Naa activity"') && !JS.includes('sHistory: "My videos"') && !JS.includes('sHistory: "Naa videos"'));
   ck("lecture activity wiring", JS.includes('data-lec-make') && JS.includes('data-lec-open') && JS.includes('api("lecture/render"') && JS.includes('openLectureRoom(L.visual'));
   ck("worker lecture render endpoint", WORKER.includes('p === "lecture/render"') && WORKER.includes('appLectureRender') && WORKER.includes('_vp.lectures'));
@@ -162,11 +162,21 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
 {
   ck("bubble chat-only mode", JS.includes("CHAT_ONLY") && CSS.includes("body.chat-only .appbar") && CSS.includes("body.chat-only #s-chat .chat-hero{display:none!important}"));
   ck("penguin hero no chat title", HTML.includes('id="liveProgress"') && !HTML.includes('<h1 class="d-title" data-t="sChat">') && CSS.includes("#s-chat .chat-hero .mascot{display:block!important"));
-  ck("chat spacing reserves penguin+composer", CSS.includes("padding-top:calc(104px + var(--sat))") && CSS.includes("padding-bottom:calc(154px + var(--sab))"));
+  ck("chat spacing reserves penguin+composer", CSS.includes("padding-top:calc(88px + var(--sat))") && CSS.includes("padding-bottom:calc(154px + var(--sab))"));
   ck("composer clears on send", JS.includes("function clearComposer") && JS.includes("clearComposer(text); // v183") && JS.includes("compositionstart"));
   ck("composer restores only on true failure", JS.includes("function restoreComposer") && JS.includes("restoreComposer(text); bubble(\"bot\""));
   ck("volume phone actions", WORKER.includes('op: "volume_up"') && WORKER.includes('op: "volume_down"'));
   ck("bubble panel resize grip", HTML.includes('id="bubbleResize"') && JS.includes("bubbleSize") && CSS.includes(".bubble-resize"));
+}
+/* v187 guards (Ajju 2026-12-06 11:42-11:46 IST): selected Chat
+   design as-is, M-format token amounts, no Online text, penguin +
+   live progress on the chat screen only */
+{
+  ck("token amounts M format", JS.includes("(n / 1e6)") && JS.includes('useGrouping: false') && JS.includes('+ "M"') && !/lakh|crore/.test(JS));
+  ck("no Online text on chat top", !HTML.includes('id="liveStatus"') && !JS.includes('el.textContent = t("online")') && CSS.includes("#s-chat .chat-live .brand-status{display:none!important}"));
+  ck("penguin chat screen only", CSS.includes('body:not([data-screen="chat"]) #s-chat .chat-hero{display:none!important}') && HTML.includes('id="liveProgress"'));
+  ck("chat design message + send sizes", CSS.includes("#s-chat .msg{font-size:13.5px") && CSS.includes("aspect-ratio:1") && CSS.includes('body[data-screen="chat"] .composer #chatSend{background:#16181d!important'));
+  ck("worker stale-job gate + admin identity", WORKER.includes("isJobStatusAsk(cleanText || text)") && WORKER.includes("adminIdentityReply(env, u, cleanText || text, lang)") && WORKER.includes("stripFalseMobileAppLimit"));
 }
 console.log(`controlguardtest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

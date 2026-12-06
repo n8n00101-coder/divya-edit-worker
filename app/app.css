@@ -1899,3 +1899,31 @@ body.chat-only .composer-wrap{bottom:calc(8px + var(--sab))!important}
 .plugin-list{display:flex;flex-direction:column;gap:2px}
 .plugin-head{font-size:12px;font-weight:700;color:var(--muted);padding:8px 10px 2px}
 .plugin-list .add-item{min-height:40px;padding-left:12px;font-size:14px}
+
+/* v187 (Ajju 2026-12-06 11:42-11:46 IST): chat screen matches the
+   selected Chat design as-is — 36px circular floating top controls,
+   black avatar circle, design message size, white composer pill with
+   a 34px black circular send, floating tab pill with the black
+   active circle. Containers stay transparent (no white bands). The
+   penguin floats top-middle on the chat screen only; no "Online"
+   text shows — only the live-progress line under the penguin. */
+body[data-screen="chat"] .appbar{padding:calc(14px + var(--sat)) 14px 0!important;gap:8px}
+body[data-screen="chat"] .appbar .icon-btn,body[data-screen="chat"] .appbar .tab-chip,body[data-screen="chat"] .appbar .avatar-btn{width:36px!important;height:36px!important;flex:0 0 36px!important;border-radius:50%!important;background:rgba(255,255,255,.92)!important;border:0!important;box-shadow:0 1px 4px rgba(0,0,0,.08)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body[data-screen="chat"] .appbar .icon-btn svg,body[data-screen="chat"] .appbar .avatar-btn svg{width:19px;height:19px}
+body[data-screen="chat"] .appbar .avatar{width:36px;height:36px;background:#16181d;color:#fff;border-radius:50%}
+body[data-screen="chat"] .appbar .avatar svg{stroke:#fff}
+body:not([data-screen="chat"]) #s-chat .chat-hero{display:none!important}
+#s-chat .chat-live .brand-status{display:none!important}
+#s-chat .msgs{padding-top:calc(88px + var(--sat))!important;scroll-padding-top:calc(88px + var(--sat))}
+#s-chat .msg{font-size:13.5px;line-height:1.55}
+#s-chat .msg.me{max-width:78%;padding:10px 13px;border-radius:18px 18px 4px 18px;background:#ececf0}
+body[data-screen="chat"] .composer-wrap{bottom:calc(72px + var(--sab))!important;padding:0 14px!important}
+body[data-screen="chat"] .composer{min-height:46px;padding:6px!important;gap:3px;border-radius:999px;background:#fff;border:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.05)}
+body[data-screen="chat"] .composer textarea{font-size:13.5px;line-height:1.35;padding:8px 4px}
+body[data-screen="chat"] .composer .icon-btn,body[data-screen="chat"] .composer .send-btn{width:34px!important;height:34px!important;min-height:34px!important;flex:0 0 34px!important;aspect-ratio:1;border-radius:50%!important;align-self:center}
+body[data-screen="chat"] .composer #chatSend{background:#16181d!important;color:#fff!important}
+body[data-screen="chat"] .composer #chatSend:disabled{background:#ececf0!important;color:var(--muted2)!important;opacity:1}
+body[data-screen="chat"] .tabbar{position:fixed!important;left:14px!important;right:14px!important;bottom:calc(16px + var(--sab))!important;margin:0!important;padding:8px 6px!important;background:rgba(255,255,255,.96)!important;border:1px solid #ececf0!important;border-radius:999px!important;box-shadow:0 4px 18px rgba(0,0,0,.07)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;z-index:5}
+body[data-screen="chat"] .tabbar a{width:38px!important;height:38px!important;min-height:38px!important;justify-self:center;border-radius:50%!important;background:transparent}
+body[data-screen="chat"] .tabbar a[aria-current=page]{background:#16181d!important;color:#fff!important}
+body[data-screen="chat"] .tabbar a svg{width:20px;height:20px}
