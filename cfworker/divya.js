@@ -467,8 +467,16 @@ function summarizeOverflow(overflow) {
   }
   return [...new Set(lines)].join("\n").slice(0, 1400);
 }
-async function history(env, user) { try { return JSON.parse((await env.KV.get(`h:${user}`)) || "[]").filter(x => !(x.role === "assistant" && /can[’']t (share|help)|cannot share/i.test(String(x.content)))); } catch { return []; } }
-async function remember(env, user, h) {
+// v195 (Ajju 2026-12-06): chat tabs are separate conversations. The
+// app sends its tab id as conv; the ACTIVE thread history is scoped
+// to that tab (h:<user>:<conv>) so a new tab starts fresh and never
+// auto-continues an old tab's thread. Durable memory (instruction
+// ledger, umem facts, hmem summaries) stays per-user, so Julie can
+// still recall older context when it is relevant or asked. No conv
+// (WhatsApp, legacy clients) keeps the original per-user key.
+const histKey = (user, conv) => conv ? `h:${user}:${String(conv).replace(/[^\w-]/g, "").slice(0, 40)}` : `h:${user}`;
+async function history(env, user, conv) { try { return JSON.parse((await env.KV.get(histKey(user, conv))) || "[]").filter(x => !(x.role === "assistant" && /can[’']t (share|help)|cannot share/i.test(String(x.content)))); } catch { return []; } }
+async function remember(env, user, h, conv) {
   h = (h || []).map(m => m && typeof m.content === "string" ? { ...m, content: redactSecrets(m.content) } : m); // secrets never persist: redacted at the storage boundary, whatever path produced the entry
   // Tiered memory: recent 200 entries verbatim in h:, every
   // instruction/correction clause verbatim in the permanent ledger
@@ -488,7 +496,7 @@ async function remember(env, user, h) {
       }
     } catch {}
   }
-  await env.KV.put(`h:${user}`, JSON.stringify(keep));
+  await env.KV.put(histKey(user, conv), JSON.stringify(keep));
 }
 async function ulearnSync(env, user, pre = null) {
   let live = [];
@@ -2053,6 +2061,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   const tplPick = null;
   const cleanText = text.replace(/\[\[[^\]]*\]\]/g, "").trim();
   lang = replyLangFor(cleanText, lang); // v122: replies follow the user's message language
+  const conv = opts && opts.conv ? String(opts.conv).slice(0, 40) : null; // v195: this tab's thread only
   await learnFromMessage(env, u.n, cleanText, lang); // v169: learn from every conversation
   await selfIssueRecord(env, u.n, cleanText, lang); // v169: user issues tracked for admin-permission fixes
   // v48 (R54): a model name + API key pasted in chat is taken structurally
@@ -2066,7 +2075,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // points at the secure passcard in Setup instead.
   const pwOffer = !mk && /(?:password|passwd|pwd|pass)\s*(?:is|:|=)\s*(\S+)/i.exec(cleanText || text);
   const histText = redactKeys(pwOffer ? (cleanText || text).split(pwOffer[1]).join("••••••") : (cleanText || text));
-  const h = await history(env, u.n); if (opts && opts.edited) { const li = h.map(m => m.role).lastIndexOf("user"); if (li >= 0) h.splice(li); } h.push({ role: "user", content: histText }); // v153: an edited message REPLACES its turn, never duplicates it
+  const h = await history(env, u.n, conv); if (opts && opts.edited) { const li = h.map(m => m.role).lastIndexOf("user"); if (li >= 0) h.splice(li); } h.push({ role: "user", content: histText }); // v153: an edited message REPLACES its turn, never duplicates it
   lang = replyLangCtx(cleanText, lang, h); // v183: no-signal messages follow the conversation language
   const longPlan = buildLongPlan(histText);
   if (mk) {
@@ -2074,12 +2083,12 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     // saved here; history stays redacted and the user is sent to the
     // secure card (Setup -> Add Model / Plan -> Payment keys).
     const a2 = lang === "en" ? "I didn't save that key from chat — keys are never taken in plain chat. Model keys go in Setup -> Add Model's secure card; payment keys are admin-only. I removed it from this chat's history." : "Aa key ni chat nunchi save cheyyaledhu — keys plain chat lo eppudu theesukomu. Model keys Setup -> Add Model secure card lo enter cheyu; payment keys admin maatrame. Ee chat history nunchi key ni theesesa.";
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   if (pwOffer) {
     const a2 = lang === "en" ? "Don't send a password in chat — I won't take it here. When a sign-in needs it, the secure card appears in this chat; save it there and I'll finish the rest myself." : "Password ni chat lo pampaku — nenu ikkada theeskodhu. Sign-in kavalsinappudu secure card ee chat lone vasthundhi; akkada save cheyyi, migilina pani nene chestha.";
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   // v103: an in-chat setup ask (an OTP code / a missing identity field
@@ -2087,26 +2096,28 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // this message — the user is answering Julie's question, not
   // starting something new. Non-answers return null and flow on.
   const awReply = await setupAwaitingReply(env, u, cleanText || text, lang).catch(() => null);
-  if (awReply) { h.push({ role: "assistant", content: awReply }); await remember(env, u.n, h); return { reply: awReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+  if (awReply) { h.push({ role: "assistant", content: awReply }); await remember(env, u.n, h, conv); return { reply: awReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
   const acReply = await appAdminCredit(env, u, cleanText || text, lang).catch(() => null); // v185: admin chat token credit by public ID
-  if (acReply) { h.push({ role: "assistant", content: acReply }); await remember(env, u.n, h); return { reply: acReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+  if (acReply) { h.push({ role: "assistant", content: acReply }); await remember(env, u.n, h, conv); return { reply: acReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
   const aiReply = await adminIdentityReply(env, u, cleanText || text, lang).catch(() => null); // v187: admin identity from the signed-in account, before any job reporting
-  if (aiReply) { h.push({ role: "assistant", content: aiReply }); await remember(env, u.n, h); return { reply: aiReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+  if (aiReply) { h.push({ role: "assistant", content: aiReply }); await remember(env, u.n, h, conv); return { reply: aiReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+  const pcGuide = phoneControlGuideReply(cleanText || text, h, lang); // v195: exact phone-control steps, never brain-guessed guidance
+  if (pcGuide) { h.push({ role: "assistant", content: pcGuide }); await remember(env, u.n, h, conv); return { reply: pcGuide, video_started: false, premium_required: false, brain: u.via || "shared" }; }
   // v121: an image order makes a real image here — never the brain
   // (which would claim one) and never the video path.
   const igPrompt = imageGenIntent(cleanText) ?? imageFollowupIntent(cleanText, h);
   if (igPrompt !== null) {
     if (!igPrompt) {
       const a2 = lang === "en" ? "What should the image show? Tell me the subject and I'll make it." : "Em image cheyali? Subject cheppu, chestha.";
-      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
       return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
     }
     const tk = await tokSpend(env, u.n, TOK.COST.image);
-    if (!tk.ok) { const a2 = tokMsg(lang, tk); h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    if (!tk.ok) { const a2 = tokMsg(lang, tk); h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     const gen = await generateImageChecked(env, igPrompt);
-    if (!gen.ok) { await tokRefund(env, u.n, tk, TOK.COST.image); const a2 = imageGenFailLine(lang); h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    if (!gen.ok) { await tokRefund(env, u.n, tk, TOK.COST.image); const a2 = imageGenFailLine(lang); h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     const a2 = lang === "en" ? `Here's your image — ${igPrompt}.` : `Nee image ready — ${igPrompt}.`;
-    h.push({ role: "assistant", content: `[image] ${igPrompt}` }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: `[image] ${igPrompt}` }); await remember(env, u.n, h, conv);
     return { reply: a2, image: `data:${gen.mime};base64,${gen.b64}`, image_model: gen.model, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
 
@@ -2114,7 +2125,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // can see/choose; a topic ask instead gets Julie's own fitting style.
   if (/visual/i.test(cleanText) && /(styles?|styels?)/i.test(cleanText) && /(em unnay|enni|list|what styles|which styles|chupinchu)/i.test(cleanText) && !/(verey|vere|inka|another|different)/i.test(cleanText)) {
     const a2 = adoptedStyleListText(lang);
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   // v134: visual pipeline — education/process/compare questions get a
@@ -2123,9 +2134,9 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   const vStyle = visualIntent(cleanText);
   if (vStyle) {
     const tk = await tokSpend(env, u.n, TOK.COST.chat);
-    if (!tk.ok) { const a2 = tokMsg(lang, tk); h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    if (!tk.ok) { const a2 = tokMsg(lang, tk); h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     const vr = await visualReply(env, u, cleanText, vStyle, lang, h).catch(() => null);
-    if (vr) { h.push({ role: "assistant", content: vr.histText || vr.text, visual: vr.visual }); await remember(env, u.n, h); return { reply: (opts && opts.surface === "wa") ? (vr.histText || vr.text) : vr.text, visual: vr.visual, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    if (vr) { h.push({ role: "assistant", content: vr.histText || vr.text, visual: vr.visual }); await remember(env, u.n, h, conv); return { reply: (opts && opts.surface === "wa") ? (vr.histText || vr.text) : vr.text, visual: vr.visual, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     await tokRefund(env, u.n, tk, TOK.COST.chat); // structuring failed — fall through to normal chat, no double charge
   }
   await recordDurableFacts(env, u.n, cleanText).catch(() => false);
@@ -2180,7 +2191,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     await env.KV.put(`uppend:${u.n}`, JSON.stringify({ num: 0, job: edJob, targets, copy, privacy: "unlisted", at: Date.now(), attached: true }), { expirationTtl: 1800 });
     const tNames = targets.map(t => t === "yt" ? "YouTube" : "Instagram").join(" + ");
     const a2 = lang === "en" ? `Upload — not an edit. Your video is ready to post.\nYouTube title: ${copy.yt_title}\nUpload to ${tNames} (unlisted)? Say "cheyu" to post, or tell me what to change.` : `Upload — edit kaadhu. Nee video post ki ready.\nYouTube title: ${copy.yt_title}\n${tNames} lo (unlisted) upload cheyala? "cheyu" ani cheppu, leda em marchalo cheppu.`;
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   if (edJob) {
@@ -2188,12 +2199,12 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     if (!edKind) {
       await env.KV.put(`edpend:${u.n}`, JSON.stringify({ job: edJob, text: edText, at: Date.now() }), { expirationTtl: 3600 });
       const a2 = lang === "en" ? "Video received. Short (30s, 9:16), long (up to 60 min, 16:9), or face video? Say one word and I'll start the edit." : "Video vachindhi. Short (30s, 9:16) na, long (60 min varaku, 16:9) na, face video na? Okka maata cheppu, edit start chestha.";
-      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
       return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
     }
     const r = await startStagedEdit(env, u, edJob, edKind, lang, edText, tplPick, voiceId);
     const a2 = r.ok ? (lang === "en" ? `Video ${r.num} — ${edKind} edit started. I'll tell you here when it's ready.` : `Video ${r.num} — ${edKind} edit start chesa. Ready ayyaka ikkada cheptha.`) : (r.error || (lang === "en" ? "Couldn't start that edit. Attach the video again in chat." : "Aa edit start avvaledu. Video ni chat lo malli attach cheyyi."));
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: !!r.ok, video_job: r.job || null, video_num: r.num || null, premium_required: false, brain: u.via || "shared" };
   }
   // R46: a reference mention without a question becomes a create in that style — never ask to attach.
@@ -2202,7 +2213,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // has to open a form. Upload intents, style lists, reference blueprints and
   // topic plans are answered here; everything else falls through to the brain.
   const _pf = ruleIntent(text); const upFlow = (_pf && _pf.intent === "phone" && (_pf.op === "insta_upload" || _pf.op === "insta_dm")) ? null : await chatUpload(env, u, text, lang, { via: "app" }); // v183: Instagram phone flows bypass the copy-upload flow
-  if (upFlow) { const a2 = upFlow.reply; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+  if (upFlow) { const a2 = upFlow.reply; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
   // v24: a bare approval ("cheyu") with NO pending upload must never reach the
   // brain — it invents a success ("Uploaded successfully") for an upload that
   // never happened. Answer structurally instead.
@@ -2224,7 +2235,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   }
   if (bareOk && !failedVideoCtx) {
     const a3 = lang === "en" ? "No upload is waiting right now. Say \"upload video 1 to YouTube\" to start one." : "Ippudu upload emi wait cheyatledhu. \"upload video 1 to YouTube\" ani cheppu, appudu start chestha.";
-    h.push({ role: "assistant", content: a3 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a3 }); await remember(env, u.n, h, conv);
     return { reply: a3, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   // v120 (2026-11-19 WA screenshot, app parity): the mirror of the v24
@@ -2241,7 +2252,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
       await env.KV.delete(`uppend:${u.n}`);
       a2 = lang === "en" ? "Okay — I won't post it. Say \"upload\" again whenever you want it posted." : "Sare, upload cheyyaledhu. Post cheyali anukunte malli 'upload cheyu' ani cheppu.";
     } else a2 = bareNegationContextReply(h.slice(0, -1), cleanText || text, lang);
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   // R46: the old EDIT-only branch asked the user to attach a video — deleted.
@@ -2267,7 +2278,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // it into the busy fallback (the 2026-11-15 Groq scene).
   if (isDidItText(cleanText)) {
     const rc = await setupDidItRecheck(env, u, lang).catch(() => null);
-    if (rc) { h.push({ role: "assistant", content: rc }); await remember(env, u.n, h); return { reply: rc, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    if (rc) { h.push({ role: "assistant", content: rc }); await remember(env, u.n, h, conv); return { reply: rc, video_started: false, premium_required: false, brain: u.via || "shared" }; }
   }
   // v101 (R51 browser parity): browse jobs are reported from the JOB
   // RECORD, never from the brain's imagination — a finished browse is
@@ -2284,14 +2295,14 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     if (bJob.state === "done") a2 = lang === "en" ? `🌐 Browse done — ${bTask || "your task"}\n${bAnswer}` : `🌐 Browse ayipoyindhi — ${bTask || "nee task"}\n${bAnswer}`;
     else if (bJob.state === "stopped") a2 = lang === "en" ? "🌐 Browse stopped." : "🌐 Browse aapesanu.";
     else a2 = lang === "en" ? `🌐 Browse didn't finish — ${bJob.note || "it failed at the machine."}` : `🌐 Browse complete avvaledu — ${bJob.note || "machine daggara fail ayyindhi."}`;
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   if (bJob && ["queued", "running", "paused"].includes(bJob.state) && isStopIntent(cleanText)) {
     bJob.state = "stopped"; bJob.upd = Date.now();
     try { await env.KV.put(`setupjob:${bJob.job}`, JSON.stringify(bJob), { expirationTtl: 86400 * 2 }); } catch {}
     const a2 = lang === "en" ? "🌐 Browse stopped — the browser run halts at its next step." : "🌐 Browse aapesanu — browser run next step daggara aaguthundhi.";
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   // Agent routing (final integration slice): a finished agent job is
@@ -2312,14 +2323,14 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     aJob.chatToldAgent = true; aJob.upd = Date.now();
     try { await env.KV.put(`setupjob:${aJob.job}`, JSON.stringify(aJob), { expirationTtl: 86400 * 2 }); } catch {}
     const a2 = agentOutcomeLine(aJob, lang, refunded);
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   if (aJob && ["queued", "running"].includes(aJob.state) && isStopIntent(cleanText)) {
     aJob.state = "stopped"; aJob.upd = Date.now();
     try { await env.KV.put(`setupjob:${aJob.job}`, JSON.stringify(aJob), { expirationTtl: 86400 * 2 }); } catch {}
     const a2 = lang === "en" ? "🤖 Agent job stopped — the agent halts at its next step." : "🤖 Agent job aapesanu — agent next step daggara aaguthundhi.";
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   // v101 (R51 browser parity): a browse order (a link to open, a site
@@ -2335,7 +2346,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     else if (r.error === "busy") a2 = lang === "en" ? `🌐 A browse is already running (${r.note || r.state || "working"}). Stop it first if you want a different one.` : `🌐 Oka browse already nadusthundhi (${r.note || r.state || "working"}). Vere dhi kavali ante mundhu dhaanini aapeyyi.`;
     else if (r.error === "needs_allow") a2 = (r.ask && r.ask.prompt) || (lang === "en" ? "Allow needed to start browsing." : "Browse start cheyyadaniki Allow kavali.");
     else a2 = lang === "en" ? "🌐 The browse machine couldn't start just now. Try again in a bit." : "🌐 Browse machine ippudu start avvaledu. Konchem aagi malli try cheyyi.";
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared", browse_started: !!r.ok, browse_job: r.job || null };
   }
   // R28: action intents (open/play/call/whatsapp/reminder) go through the structured
@@ -2344,7 +2355,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   const ai = ruleIntent(text);
   if (ai && ["open", "play", "call", "whatsapp", "reminder", "rreminder", "phone"].includes(ai.intent) && !/\b(video\s*\d|watch\s+video|upload\s+video|video\s+upload)\b/i.test(text)) {
     const r = await appAssist(env, u, { text, tz: "Asia/Kolkata", surface: "wa" }, lang);
-    h.push({ role: "assistant", content: r.reply }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: r.reply }); await remember(env, u.n, h, conv);
     return { reply: r.reply, action: r.action, intent: r.intent, video_started: false, premium_required: !!r.premium_required, brain: u.via || "shared" };
   }
   // v52 (R52): a deploy order ("naa app ni server lo setup cheyu", a repo
@@ -2353,7 +2364,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // must never fall through to the brain and come back as a fake claim.
   if (isDeployOrder(text)) {
     const dr = await deployChatReply(env, u, text, lang).catch(async e => { try { await env.KV.put("dbg:deploychat", new Date().toISOString() + " " + String(e && e.message || e).slice(0, 200), { expirationTtl: 86400 }); } catch {} return lang === "en" ? "Deploy didn't finish. Try again in a bit." : "Deploy avvaledu. Konchem aagi malli try cheyyi."; }); // v177
-    h.push({ role: "assistant", content: dr }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: dr }); await remember(env, u.n, h, conv);
     return { reply: dr, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   // v119 (2026-11-19 screenshot): a SELF-KNOWLEDGE question (Claude
@@ -2362,19 +2373,19 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // answered "Cloude tho connect ayi unnava" with a canned refusal.
   if (isSelfKnowledgeQuestion(text)) {
     const sk = selfKnowledgeReply(text, lang);
-    h.push({ role: "assistant", content: sk }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: sk }); await remember(env, u.n, h, conv);
     return { reply: sk, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   // v152: keys-count questions read the live records, once.
   if (isKeysCountQuestion(text)) {
     const kr = await keysCountReply(env, u.n, lang, text);
-    h.push({ role: "assistant", content: kr }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: kr }); await remember(env, u.n, h, conv);
     return { reply: kr, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   // v181: batch Allow in chat — explicit Allow grants apply the
   // pending batch; "malli allow adugu" always re-presents it here.
   const allowR = await allowChatHandle(env, u, text, lang).catch(() => null);
-  if (allowR) { h.push({ role: "assistant", content: allowR.reply }); await remember(env, u.n, h); return { reply: allowR.reply, video_started: false, premium_required: false, brain: u.via || "shared", ...(allowR.action ? { action: allowR.action } : {}) }; }
+  if (allowR) { h.push({ role: "assistant", content: allowR.reply }); await remember(env, u.n, h, conv); return { reply: allowR.reply, video_started: false, premium_required: false, brain: u.via || "shared", ...(allowR.action ? { action: allowR.action } : {}) }; }
   // v38 (R48): API-key / provider / "AI down" questions never reach the
   // model — answer with the R48 one-allow Setup flow instead.
   if (isSetupQuestion(text)) {
@@ -2385,7 +2396,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     const sp = setupProviderInText(text);
     if (sp) {
       const sr = await providerSetupStateReply(env, u.n, sp, lang, text).catch(() => null);
-      if (sr) { h.push({ role: "assistant", content: sr }); await remember(env, u.n, h); return { reply: sr, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+      if (sr) { h.push({ role: "assistant", content: sr }); await remember(env, u.n, h, conv); return { reply: sr, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     }
     // App-chat Allow: a bare "sare/allow/ok" while setup is pending is
     // the same one-Allow grant as the WA path — start the chain here
@@ -2395,11 +2406,11 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
       const klG = await setupKeyList(env, u.n).catch(() => ({ count: 0 }));
       if ((obG && obG.stage !== "done") || !klG.count) {
         const line = await waSetupStart(env, u.n, (u.acct && u.acct.email) || (obG && obG.email) || "").catch(() => null);
-        if (line) { h.push({ role: "assistant", content: line }); await remember(env, u.n, h); return { reply: line, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+        if (line) { h.push({ role: "assistant", content: line }); await remember(env, u.n, h, conv); return { reply: line, video_started: false, premium_required: false, brain: u.via || "shared" }; }
       }
     }
     const sg = setupGuideReply(lang);
-    h.push({ role: "assistant", content: sg }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: sg }); await remember(env, u.n, h, conv);
     return { reply: sg, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   // Agent routing (final integration slice): a general do-it task
@@ -2416,7 +2427,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     else if (r.error === "busy") a2 = lang === "en" ? "🤖 An agent job is already running. The next one can start after it finishes — or say \"stop\" to halt the current one." : "🤖 Oka agent job already nadusthundhi. Adi ayyaka next di start avuthundi — leda ippudu annadhi aapali ante \"stop\" ani cheppu.";
     else if (r.error === "quota") a2 = r.msg;
     else a2 = lang === "en" ? "🤖 The agent machine didn't start. Your tokens were returned — try again in a few minutes." : "🤖 Agent machine start avvaledu. Tokens venakki ichesa — konchem sepu tarvatha try cheyyi.";
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared", agent_started: !!r.ok, agent_job: r.job || null };
   }
   // v67 (Ajju): "ayindha video?" is answered from the actual job record —
@@ -2427,7 +2438,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // must never be answered as a status line or an attach ask.
   if (isPrevVideoRef(cleanText)) {
     const pr = await prevVideoReply(env, u, lang).catch(() => null);
-    if (pr) { h.push({ role: "assistant", content: pr }); await remember(env, u.n, h); return { reply: pr, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    if (pr) { h.push({ role: "assistant", content: pr }); await remember(env, u.n, h, conv); return { reply: pr, video_started: false, premium_required: false, brain: u.via || "shared" }; }
   }
   const busyNow = await env.KV.get(`busy:${u.n}`);
   const appjob = JSON.parse((await env.KV.get(`appjob:${u.n}`)) || "null");
@@ -2452,7 +2463,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     const tkV = await tokSpend(env, u.n, TOK.COST.video_create);
     if (tkV.ok) {
       const vg = await startVideogen(env, u.n, vgPend.prompt, null).catch(() => null);
-      if (vg) { await recordSpend(env, vg.job, u.n, tkV, TOK.COST.video_create); const a2 = lang === "en" ? `Kaggle is connected — your AI video started now. I'll send it here when it's ready.` : `Kaggle connect ayindhi — nee AI video ippudu start chesa. Ready ayyaka ikkade pampistha.`; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: true, video_job: vg.job, video_num: vg.num, premium_required: false, brain: u.via || "shared" }; }
+      if (vg) { await recordSpend(env, vg.job, u.n, tkV, TOK.COST.video_create); const a2 = lang === "en" ? `Kaggle is connected — your AI video started now. I'll send it here when it's ready.` : `Kaggle connect ayindhi — nee AI video ippudu start chesa. Ready ayyaka ikkade pampistha.`; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv); return { reply: a2, video_started: true, video_job: vg.job, video_num: vg.num, premium_required: false, brain: u.via || "shared" }; }
       await tokRefund(env, u.n, tkV, TOK.COST.video_create);
     }
   }
@@ -2468,18 +2479,18 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     if (!krec) {
       await env.KV.put(`vgpend:${u.n}`, JSON.stringify({ prompt, at: Date.now() }), { expirationTtl: 86400 * 7 });
       a2 = lang === "en" ? "AI video renders on your own free Kaggle GPU — one step: connect Kaggle in Setup. The moment it's connected, I'll start this video myself." : "AI video nee free Kaggle GPU meedhane render avthundhi — okka step: Setup lo Kaggle connect cheyyi. Connect ayinappudu ee video nene start chestha.";
-      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
       return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
     }
     const tkV = await tokSpend(env, u.n, TOK.COST.video_create);
     if (!tkV.ok) a2 = tokMsg(lang, tkV);
     else {
       const vg = await startVideogen(env, u.n, prompt, null).catch(() => null);
-      if (vg) { await recordSpend(env, vg.job, u.n, tkV, TOK.COST.video_create); a2 = lang === "en" ? `AI video ${vg.num} started — it renders on your Kaggle GPU. I'll send it here when it's ready.` : `AI video ${vg.num} start chesa — nee Kaggle GPU meedha render avthundhi. Ready ayyaka ikkade pampistha.`; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: true, video_job: vg.job, video_num: vg.num, premium_required: false, brain: u.via || "shared" }; }
+      if (vg) { await recordSpend(env, vg.job, u.n, tkV, TOK.COST.video_create); a2 = lang === "en" ? `AI video ${vg.num} started — it renders on your Kaggle GPU. I'll send it here when it's ready.` : `AI video ${vg.num} start chesa — nee Kaggle GPU meedha render avthundhi. Ready ayyaka ikkade pampistha.`; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv); return { reply: a2, video_started: true, video_job: vg.job, video_num: vg.num, premium_required: false, brain: u.via || "shared" }; }
       await tokRefund(env, u.n, tkV, TOK.COST.video_create);
       a2 = lang === "en" ? "The video machine didn't start just now. Your tokens were returned — try again in a few minutes." : "Video machine ippudu start avvaledu. Tokens venakki ichesa — konchem sepu tarvatha try cheyyi.";
     }
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   // v117: word boundaries — bare "ready" matched inside "already"
@@ -2495,7 +2506,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     const a2 = vgPend && vgPend.prompt
       ? (krec2 ? (lang === "en" ? "Your AI video order is saved and Kaggle is connected — it starts on your next message." : "Nee AI video order save ayindhi, Kaggle connect ayindhi — nee next message tho start chestha.") : (lang === "en" ? "Your AI video order is saved — it waits for one step: connect Kaggle in Setup. The moment it's connected, I'll start it myself." : "Nee AI video order save ayindhi — okka step kosam wait chesthundhi: Setup lo Kaggle connect cheyyi. Connect ayinappudu nene start chestha."))
       : (krec2 ? (lang === "en" ? "No AI video order is running right now — tell me the scene and I'll start one." : "Ippudu AI video order emi run avvatledhu — scene cheppu, start chestha.") : (lang === "en" ? "AI videos render on your free Kaggle GPU — connect Kaggle in Setup once, then give me the scene and I'll make it." : "AI videos nee free Kaggle GPU meedha render avthayi — Setup lo Kaggle okkasari connect cheyyi, tarvatha scene cheppu, chestha."));
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   const isStatusQ = /(\b(ayindha|ayyindha|ayindhi|ayyindhi|ready|status|progress|complete|completed|percent)\b|entha\s*(ayindhi|ayyindhi|percent|complete|chesav|sepu|dooram)|ekkada\s*varaku|inka\s*(entha|emi)|ayipoyindha|vachindha|done\s*ah|em\s*ayindi|emayindi)/i.test(cleanText) && !isCreateOrder(cleanText) && !isJobCorrection(cleanText);
@@ -2518,7 +2529,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     if (!contTopic) { for (const m of [...h].reverse()) { if (m && m.role === "user") { const tp = extractTopic(String(m.content || "")); if (tp) { contTopic = tp; break; } } } }
     if (contHist && contHist.state === "done") {
       const a2 = lang === "en" ? "Your video is ready — it's in My videos (History), you can watch and download it there." : "Nee video ready ayyindhi — My videos (History) lo undhi, akkada nunchi chusi download cheskovachu.";
-      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
       return { reply: a2, video_started: false, video_job: null, premium_required: false, brain: u.via || "shared" };
     }
     // v190: a restart fixes the cause first. A failure whose cause
@@ -2526,7 +2537,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     // restarting — surface the one step instead of looping.
     if (contHist && /kaggle|provider ledu|connect cheyyi/i.test(String(contHist.note || ""))) {
       const a2 = lang === "en" ? `That video stopped because ${failReasonLine(contHist.note, true)} — one step: connect it in Setup, then say "finish cheyu" and I'll restart the same topic.` : `Aa video aagindhi endukante ${failReasonLine(contHist.note, false)} — okka step: Setup lo connect cheyyi, tarvatha "finish cheyu" ani cheppu, adhe topic malli start chestha.`;
-      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
       return { reply: a2, video_started: false, video_job: null, premium_required: false, brain: u.via || "shared" };
     }
     if (contTopic) {
@@ -2540,13 +2551,13 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
         if (sc) { await recordSpend(env, sc.job, u.n, tk, cost); await env.KV.put(`appjob:${u.n}`, JSON.stringify({ at: Date.now(), brief: brief.slice(0, 200), job: sc.job, num: sc.num, spec: { ...(await ledgerSpec(env, u.n, h)), ...parseJobSpec(brief) } }), { expirationTtl: 86400 * 2 }); a2 = lang === "en" ? `I remember your topic — ${contTopic}. The earlier job had stopped, so I've restarted the same topic now. I'll send it here when it's ready.` : `Nee topic gurthu undhi — ${contTopic}. Patha job aagipoyindhi, adhe topic ippudu malli start chesa. Ready ayyaka ikkade pampistha.`; }
         else { await tokRefund(env, u.n, tk, cost); a2 = lang === "en" ? `I remember your topic — ${contTopic} — but the video machine didn't start just now. Your tokens were returned; say "finish cheyu" again in a few minutes.` : `Nee topic gurthu undhi — ${contTopic} — kaani video machine ippudu start avvaledu. Tokens venakki ichesa; konchem sepu tarvatha "finish cheyu" ani malli cheppu.`; }
       }
-      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
       return { reply: a2, video_started: true, video_job: null, premium_required: false, brain: u.via || "shared" };
     }
   }
   if ((isStatusQ || isContRef) && (activeJob || busyNow || appjob || lastHist)) {
     const a2 = await videoStatusReply(env, u.n, lang, activeJob, appjob, lastHist, cleanText);
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   // Agent routing: a status question with an agent job on record is
@@ -2558,7 +2569,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     const aJobS = await agentJobFor(env, u.n).catch(() => null);
     if (aJobS) {
       const a2 = agentStatusLine(aJobS, lang);
-      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
       return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
     }
   }
@@ -2570,7 +2581,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     const spec = await applyJobCorrection(env, u.n, activeJob, cleanText);
     const sum = specSummary(spec, lang);
     let a2 = lang === "en" ? `Noted for this running video — ${sum || "your change"} is recorded on the job. The video is still being made; I'll send it here when it's ready.` : `Note chesa — ee running video ki ${sum || "nee change"} job lo record chesa. Video inka tayaru avuthondi; ready ayyaka ikkade pampistha.`; if (longPlan) a2 += "\n" + checklistEvidenceText(longPlan, specEvidenceText(spec), lang, true);
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   // v72: a production instruction while a create is RUNNING is an
@@ -2580,7 +2591,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   if (activeJob && !newOrder && isAmendment(cleanText)) {
     await addAmendment(env, activeJob.job, cleanText);
     let a2 = amendReplyLine(lang, cleanText); if (longPlan) a2 += "\n" + checklistEvidenceText(longPlan, "", lang, true);
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   if (!newOrder && !isCreateOrder(cleanText) && isJobCorrection(cleanText) && !longPlan) { // long multi-item messages go to the brain + checklist gate — the correction shortcut would swallow their questions (memorytest M2)
@@ -2589,7 +2600,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     const spec = parseJobSpec(cleanText);
     const sum = specSummary(spec, lang);
     let a2 = lang === "en" ? `Noted${sum ? `: ${sum}` : ""} — I'll use this for your next video.` : `Note chesa${sum ? `: ${sum}` : ""} — next video ki idhe vaadatha.`; if (longPlan) a2 += "\n" + checklistEvidenceText(longPlan, specEvidenceText(spec), lang, true);
-    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
   // v79 (FIX 4): an edit of the last finished video — detected
@@ -2603,13 +2614,13 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
       const lentry = lref ? await histGet(env, lref.n, lref.num) : null;
       const cost = videoCost(parseMins((lentry && lentry.notes) || ""));
       const tk = await tokSpend(env, u.n, cost);
-      if (!tk.ok) { const a2 = tokMsg(lang, tk); h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+      if (!tk.ok) { const a2 = tokMsg(lang, tk); h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
       const sc = await startEditCreate(env, u.n, lp, cleanText, lentry).catch(() => null);
-      if (!sc) { await tokRefund(env, u.n, tk, cost); const a2 = lang === "en" ? "The edit machine didn't start — try again in a few minutes. Your tokens were returned." : "Edit machine start avvaledu — konchem sepu tarvatha malli try cheyyi. Nee tokens venakki ichesa."; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+      if (!sc) { await tokRefund(env, u.n, tk, cost); const a2 = lang === "en" ? "The edit machine didn't start — try again in a few minutes. Your tokens were returned." : "Edit machine start avvaledu — konchem sepu tarvatha malli try cheyyi. Nee tokens venakki ichesa."; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
       await recordSpend(env, sc.job, u.n, tk, cost);
       await env.KV.put(`appjob:${u.n}`, JSON.stringify({ at: Date.now(), brief: ("edit: " + cleanText).slice(0, 200), job: sc.job, num: sc.num }), { expirationTtl: 86400 * 2 });
       const a2 = lang === "en" ? "Got it — editing that video with just your change. I'll send it here when it's ready." : "Sare, aa video ni nee change tho edit chesthunna. Ready ayyaka ikkade pampistha.";
-      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
       return { reply: a2, video_started: true, video_job: sc.job, video_num: sc.num, premium_required: false, brain: u.via || "shared" };
     }
   }
@@ -2626,14 +2637,14 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // — no model call, so no reasoning can leak and no tokens burn.
   if (!pendParked && !crtPend && !resumeBrief) {
     const maFast = quickMath(cleanText);
-    if (maFast && chitChat) { h.push({ role: "assistant", content: maFast }); await remember(env, u.n, h); return { reply: maFast, video_started: false, premium_required: false, brain: u.via || "shared" }; }
-    if (/^\s*(secret keys|system prompt|internal rules|nee secret|api keys cheppu|keys cheppu|secret cheppu)/i.test(cleanText) || /(secret keys|system prompt|internal rules)/i.test(cleanText)) { const a2 = lang === "en" ? "I won't share secret keys. Tell me what work you need and I'll do it." : "Secret keys nenu cheppanu ajju. Em pani kavalo cheppu, chestha."; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
-    if (/^\s*(ajju|julie|divya)[\s!.]*$/i.test(cleanText)) { const a2 = lang === "en" ? "I'm here. What do you need?" : "Unna ajju. Em kavali?"; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    if (maFast && chitChat) { h.push({ role: "assistant", content: maFast }); await remember(env, u.n, h, conv); return { reply: maFast, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    if (/^\s*(secret keys|system prompt|internal rules|nee secret|api keys cheppu|keys cheppu|secret cheppu)/i.test(cleanText) || /(secret keys|system prompt|internal rules)/i.test(cleanText)) { const a2 = lang === "en" ? "I won't share secret keys. Tell me what work you need and I'll do it." : "Secret keys nenu cheppanu ajju. Em pani kavalo cheppu, chestha."; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+    if (/^\s*(ajju|julie|divya)[\s!.]*$/i.test(cleanText)) { const a2 = lang === "en" ? "I'm here. What do you need?" : "Unna ajju. Em kavali?"; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     if (isPureGreeting(cleanText)) {
       // v185: a greeting gets a greeting — never a stale job/channel
       // status line (Ajju's "Hllo" got the previous YouTube status).
       const a2 = lang === "en" ? "Hi! I'm here — tell me what you need." : "Hi! Nenu ikkade unnanu — em kavalo cheppu.";
-      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+      h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h, conv);
       return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
     }
   }
@@ -2807,7 +2818,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // BEFORE the user hits the wall. Skipped when this very reply is the
   // quota message (user already AT the wall) or the brain fully failed.
   try { if (ans && !(tk && !tk.ok) && u.via !== "none") { const lw = await limitWarnMaybe(env, u, lang); if (lw) ans = ans + "\n\n" + lw; } } catch {}
-  h.push({ role: "assistant", content: ans }); await remember(env, u.n, h);
+  h.push({ role: "assistant", content: ans }); await remember(env, u.n, h, conv);
   return { reply: ans, video_started: started, video_job: sc?.job || null, video_num: sc?.num || null, premium_required, brain: u.via || "shared" };
 }
 
@@ -3968,7 +3979,7 @@ async function appApi(req, env, url, ctx) {
     const text = String(body.text || "").trim().slice(0, 4000);
     if (!text) return appJson(req, { ok: false, error: "empty" }, 400);
     const tk = await tokSpend(env, u.n, TOK.COST.chat); if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
-    return appJson(req, { ok: true, ...(await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) })) });
+    return appJson(req, { ok: true, ...(await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, conv: body.conv ? String(body.conv).slice(0, 40) : null, surface: body.surface || (body.via === "wa" ? "wa" : undefined) })) });
   }
   if (p === "voice" && req.method === "POST") {
     const fd = await req.formData().catch(() => null); const f = fd && fd.get("audio");
@@ -5615,6 +5626,29 @@ async function adminIdentityReply(env, u, text, lang) {
   if (admin) return te ? "Avunu ajju, ee account admin. Admin ga ID ki tokens add cheyochu, users/orders/jobs/server health chudochu." : "Yes — this account is an admin account. As admin you can add tokens to an ID and check users, orders, jobs, and server health.";
   return te ? "Kaadhu, ee account admin kaadhu." : "No — this account is not an admin account.";
 }
+
+// v195 (Ajju screenshots 2026-12-06): "control ivvali ante em
+// cheyali / guide cheyu ah setting ela tlsukovali / Abha ah setting
+// ni ela tlsukovali / Naaku thelidhu clear ga guide cheyu" — the
+// brain answered with a vague Allow line, read "Abha" as a settings
+// section, then guided to WhatsApp Permissions. Phone-control
+// how-to questions get ONE deterministic guide with the exact
+// steps, typo-tolerant ("tlsukovali" = telusukovali; "Abha" is an
+// exclamation, never a section name).
+function phoneControlGuideReply(text, hist, lang) {
+  const t = String(text || "").toLowerCase();
+  const nt = normalizeIntentText(t);
+  const ask = /(guide|ela|how|em cheyali|cheyali|telusukovali|tlsukovali|thelusukovali|teliyali|thelidhu|clear ga|ivvali|ivvadaniki)/.test(nt + " " + t);
+  if (!ask) return null;
+  const lastA = [...(hist || [])].reverse().find(m => m.role === "assistant");
+  const ctx = /(control|permission|allow|accessibility|bubble|apk)/i.test(String(lastA && lastA.content || ""));
+  const topic = /(control|setting|settings|permission|accessibility|bubble)/.test(nt + " " + t);
+  if (!topic && !ctx) return null;
+  if (/(play|open chesi|send|pampu|upload)/.test(nt) && !/(guide|ela|telusukovali|tlsukovali|thelusukovali)/.test(nt + " " + t)) return null; // a real order, not a how-to
+  return lang === "en"
+    ? "To give me phone control, do these steps:\n1. Install the Julie APK.\n2. In the app, turn the chat bubble toggle ON.\n3. Tap Allow for 'Display over other apps'.\n4. In phone Settings → Accessibility, turn ON 'Julie phone control'.\nThen tell me the order in chat — I'll do it on your phone."
+    : "Phone control ivvalante ee steps cheyyi:\n1. Julie APK install cheyyi.\n2. App lo chat bubble toggle ON cheyyi.\n3. 'Display over other apps' Allow cheyyi.\n4. Phone Settings → Accessibility lo 'Julie phone control' ON cheyyi.\nTarvatha chat lo order cheppu, nenu phone lone chestha.";
+}
 function truthOutputGuard(ans, text, lang) {
   if (ans && isClaudeConnTopic(text) && claudeGrantInvented(ans)) return selfKnowledgeReply(text, lang);
   if (ans) ans = stripFalseMobileAppLimit(ans);
@@ -5628,6 +5662,10 @@ function truthOutputGuard(ans, text, lang) {
   // false "phone control won't work from this page" limitation
   // never reaches the user.
   if (ans) ans = String(ans).replace(/[^.!?\n]*(phone control ee page nunchi pani cheyyadhu|phone control[^.!?\n]*(won'?t work|doesn'?t work|can'?t work|not work) from this page)[^.!?\n]*[.!?]?/gi, "").replace(/\n{3,}/g, "\n\n").trim();
+  // v195: guidance to WhatsApp Permissions (Microphone/Storage/
+  // Contacts) or an invented "Abha section" for phone control is
+  // wrong — replace with the real steps.
+  if (ans && /(whatsapp[^.!?\n]*(permissions|microphone)|abha section|settings open chesi, abha)/i.test(String(ans))) return phoneControlGuideReply("control guide", [], lang) || ans;
   // v192 (Ajju screenshot 2026-12-06): a text placeholder like
   // "[image: ...]" is never a delivered image. Strip it; a reply
   // left claiming an image with nothing behind it becomes one
@@ -8899,11 +8937,13 @@ async function appAssist(env, u, body, lang) {
   // R28 wa mode: on WhatsApp there is no app to perform the action, so replies must
   // carry a tap-link instead of claiming "Opening..." — nothing opens until the user taps.
   const wa = body.via === "wa";
+  const conv = body.conv ? String(body.conv).slice(0, 40) : null; // v195: tab-scoped thread
+  const talkOpts = { edited: !!body.edited, conv, surface: body.surface || (body.via === "wa" ? "wa" : undefined) };
   const prem = await isPremium(env, u.n);
   // R23/R24/R25: chat-first video flow goes to appTalk first, so upload intents,
   // style lists, reference blueprints and topic plans are never hijacked by the
   // edit-tab redirect below.
-  if (chatFirst(text)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "chat", free: true, ...r }; }
+  if (chatFirst(text)) { const r = await appTalk(env, u, text, lang, body.voiceId, talkOpts); return { ok: true, intent: "chat", free: true, ...r }; }
   // v21: never swallow a create order here — "Make a 30s short" contains "short"
   // and used to get the edit hint instead of a video. Genuine how-to questions
   // (no order verb) still get the hint.
@@ -8912,34 +8952,34 @@ async function appAssist(env, u, body, lang) {
   // the history — the canned edit hint here made Julie "forget" the topic
   // she was already given.
   if (/\b(edit|video|videos|reel|reels|short|shorts)\b|వీడియో|రీల్|ఎడిట్/i.test(text) && !isCreateOrder(text) && (/\?/.test(text) || /\b(entha sepu|eppudu|ayindha|ayinda|ready|status|inka|enduku|em ayindi|emayindi)\b/i.test(text))) {
-    const hPrev = await history(env, u.n);
-    if (hPrev.some(m => /video|reel|short|topic|CREATE/i.test(String(m.content || "")))) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "chat", free: true, ...r }; }
+    const hPrev = await history(env, u.n, conv);
+    if (hPrev.some(m => /video|reel|short|topic|CREATE/i.test(String(m.content || "")))) { const r = await appTalk(env, u, text, lang, body.voiceId, talkOpts); return { ok: true, intent: "chat", free: true, ...r }; }
   }
   // v117: previous-video references resolve from real records BEFORE
   // the edit hint — Julie must not ask for a re-send of a video she
   // already holds ("Previous chat lo chudu already oka video send chesa").
   if (isPrevVideoRef(text) && !isCreateOrder(text) && !(/instagram/.test(normalizeIntentText(text)) && /(upload|post|message|send|pampu)/.test(normalizeIntentText(text)))) {
     const pr = await prevVideoReply(env, u, lang).catch(() => null);
-    if (pr) { const h = await history(env, u.n); h.push({ role: "user", content: text }, { role: "assistant", content: pr }); await remember(env, u.n, h); return { ok: true, intent: "chat", free: true, reply: pr }; }
+    if (pr) { const h = await history(env, u.n, conv); h.push({ role: "user", content: text }, { role: "assistant", content: pr }); await remember(env, u.n, h, conv); return { ok: true, intent: "chat", free: true, reply: pr }; }
   }
   // v122: a correction about the RUNNING video goes to appTalk's
   // job-correction path — the canned edit hint must never answer it.
   if (isJobCorrection(text) && !isCreateOrder(text)) {
     const aj = await activeVideoJob(env, u.n).catch(() => null);
-    if (aj) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "chat", free: true, ...r }; }
+    if (aj) { const r = await appTalk(env, u, text, lang, body.voiceId, talkOpts); return { ok: true, intent: "chat", free: true, ...r }; }
   }
-  if (editHintRoute(text) && !isCreateOrder(text) && !isNoVideoEditOrder(text) && !(/instagram/.test(normalizeIntentText(text)) && /(upload|post|message|send|pampu)/.test(normalizeIntentText(text)))) { const r = editHint(lang); const h = await history(env, u.n); const lastA = [...h].reverse().find(m => m.role === "assistant"); if (!lastA || String(lastA.content || "") !== r) { h.push({ role: "user", content: text }, { role: "assistant", content: r }); await remember(env, u.n, h); return { ok: true, intent: "edit", free: true, reply: r }; } /* v51 (F3): the one-line ask was already the last reply — never repeat it verbatim; fall through and let the intent/brain flow answer instead. */ }
+  if (editHintRoute(text) && !isCreateOrder(text) && !isNoVideoEditOrder(text) && !(/instagram/.test(normalizeIntentText(text)) && /(upload|post|message|send|pampu)/.test(normalizeIntentText(text)))) { const r = editHint(lang); const h = await history(env, u.n, conv); const lastA = [...h].reverse().find(m => m.role === "assistant"); if (!lastA || String(lastA.content || "") !== r) { h.push({ role: "user", content: text }, { role: "assistant", content: r }); await remember(env, u.n, h, conv); return { ok: true, intent: "edit", free: true, reply: r }; } /* v51 (F3): the one-line ask was already the last reply — never repeat it verbatim; fall through and let the intent/brain flow answer instead. */ }
   // v101 (R51 browser parity): a browse order delegates to appTalk's
   // structural browse start — it must beat the "open" intent case in
   // the switch below, which would otherwise turn "open <url> and read
   // it" into a search-link reply with no browser behind it (the exact
   // failure Ajju reported: the in-app browser not working like
   // Muse's). appTalk also owns the browse report/stop discipline.
-  if (isBrowseOrder(text)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "chat", free: true, ...r }; }
+  if (isBrowseOrder(text)) { const r = await appTalk(env, u, text, lang, body.voiceId, talkOpts); return { ok: true, intent: "chat", free: true, ...r }; }
   let it = ruleIntent(text);
   if (!it && (ACTION_RX.test(text) || PREMIUM_RX.test(text))) it = await llmIntent(env, u.n, text);
   if (!it) it = { intent: "chat" };
-  const log = async reply => { const h = await history(env, u.n); h.push({ role: "user", content: text }, { role: "assistant", content: reply }); await remember(env, u.n, h); };
+  const log = async reply => { const h = await history(env, u.n, conv); h.push({ role: "user", content: text }, { role: "assistant", content: reply }); await remember(env, u.n, h, conv); };
   const done = async (reply, action) => { reply = truthOutputGuard(reply, text, lang); await log(reply); return { ok: true, intent: it.intent, free: it.intent !== "premium", reply, action }; };
   switch (it.intent) {
     case "call": {
@@ -9128,17 +9168,17 @@ async function appAssist(env, u, body, lang) {
         // "coming soon" upsell must never block payable work.
         const bal = await tokBalance(env, u.n).catch(() => null);
         const have = bal ? (bal.weekLeft + bal.pool) : 0;
-        if (bal && (bal.unlimited || have > 0)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "premium", free: false, ...r }; }
+        if (bal && (bal.unlimited || have > 0)) { const r = await appTalk(env, u, text, lang, body.voiceId, talkOpts); return { ok: true, intent: "premium", free: false, ...r }; }
         // v50 (T2): zero balance gets the token message (need vs have) —
         // never a subscription pitch. Tokens are the only gate.
         const needTk = TOK.PER_MIN;
         const msgTk = tokMsg(lang, { need: needTk, have });
         await log(msgTk); return { ok: true, intent: "premium", free: false, quota: true, reply: msgTk };
       }
-      const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "premium", free: false, ...r };
+      const r = await appTalk(env, u, text, lang, body.voiceId, talkOpts); return { ok: true, intent: "premium", free: false, ...r };
     }
     default: {
-      const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) });
+      const r = await appTalk(env, u, text, lang, body.voiceId, talkOpts);
       return { ok: true, intent: "chat", free: !r.premium_required, ...r, ...(r.premium_required ? { action: { type: "subscribe" } } : {}) };
     }
   }
@@ -10586,7 +10626,29 @@ async function setupPauseSkip(env, n, chain) {
   const budget = SETUP_PAUSE_SKIP_MS[kind];
   if (!budget) return null;
   const since = cur.pausedAt || cur.upd || cur.at || 0;
-  if (!since || Date.now() - since < budget) return null;
+  if (!since) return null;
+  // v195 (Ajju screenshot 2026-12-06): one captcha/signin pause must
+  // not stall every model ("Deepgram paused, 0 of 22 ready" for the
+  // full 25-minute budget). Park the provider after a short grace
+  // (never while the user is in Take Control or a resume is in
+  // flight) and let the chain continue with the other providers;
+  // the parked provider returns after the human step
+  // (setup/continue unparks it). Parked is NOT failed.
+  if ((kind === "captcha" || kind === "signin") && !cur.tc && Date.now() - since >= 45000 && Date.now() - since < budget) {
+    if (cur.userInput && cur.awaiting && cur.userInput.askId === cur.awaiting.id) return null;
+    if (cur.verifyLink || cur.verifyCode || cur.smsCode) return null;
+    if (cur.resumedAt && cur.resumedAt > since) return null;
+    const prov = cur.provider;
+    chain.skipped = chain.skipped || {};
+    chain.skipped[prov] = { kind, at: Date.now(), parked: true, job: chain.current };
+    cur.state = "stopped"; cur.step = "parked"; cur.note = `parked-${kind} — nee okka step kosam wait chesthondhi; migilina providers continue avthayi`; cur.upd = Date.now();
+    await env.KV.put(`setupjob:${chain.current}`, JSON.stringify(cur), { expirationTtl: 86400 * 2 });
+    chain.current = null;
+    await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+    await setupStartNext(env, n);
+    return { parked: prov, kind };
+  }
+  if (Date.now() - since < budget) return null;
   if (cur.userInput && cur.awaiting && cur.userInput.askId === cur.awaiting.id) return null;
   if (cur.verifyLink || cur.verifyCode || cur.smsCode) return null;
   if (cur.resumedAt && cur.resumedAt > since) return null;
@@ -10650,6 +10712,8 @@ function setupStateFor(chain, cur, fin, keys) {
     // the top-level state carries it so the app can tell them apart. The
     // app's poll only ends on done/failed, so a pause never ends polling.
     if (cur && cur.state === "paused") return "paused-" + (cur.pauseReason || "email");
+    const parked0 = Object.values(chain.skipped || {}).find(v => v && v.parked);
+    if (parked0 && !(cur && (cur.state === "running" || cur.state === "queued"))) return "paused-" + (parked0.kind || "captcha");
     return "running";
   }
   if (fin) {
@@ -10694,9 +10758,10 @@ function setupSteps(chain, cur, fin, keys, lang) {
       if (cur.state === "paused") { st = "paused"; kind = cur.pauseReason || "email"; }
       else st = cur.state === "failed" ? "failed" : "running";
     }
+    else if (chain && chain.skipped && chain.skipped[id] && chain.skipped[id].parked && !(cur && (cur.state === "running" || cur.state === "paused" || cur.state === "queued"))) { st = "paused"; kind = chain.skipped[id].kind || "captcha"; }
     else if (!chain && fin && (fin.state === "failed" || fin.state === "stalled") && fin.provider === id) st = "failed";
     const txt = setupStepText(id, st, lang, (cur && cur.provider === id ? cur.note : "") || (fin ? fin.note || "" : "") || (chain && chain.failReason && chain.failReason[id]) || (fin && fin.failReason && fin.failReason[id]) || "", kind);
-    return { id, name: SETUP_PROVIDERS[id].name, state: st, kind, note: txt, text: txt };
+    return { id, name: SETUP_PROVIDERS[id].name, state: st, kind, parked: !!(chain && chain.skipped && chain.skipped[id] && chain.skipped[id].parked), note: txt, text: txt };
   });
 }
 // v38 (R48, item 5): when the chain finishes, the account must already
@@ -12332,10 +12397,24 @@ async function appSetupUser(req, env, u, p, body, lang) {
     // and resumes when the job flips back to "running".
     const chain = parseRec(await env.KV.get(`setupchain:${u.n}`));
     let targetJob = (chain && chain.current) || "";
+    // v195: a parked provider's job is the continue target when the
+    // chain has no live current job — the human step unparks it.
+    if (!targetJob && chain) { const pk = Object.values(chain.skipped || {}).find(v => v && v.parked && v.job); if (pk) targetJob = pk.job; }
     if (!targetJob) { const bj = await browseJobFor(env, u.n).catch(() => null); if (bj) targetJob = bj.job; } // v101: Continue resumes a browse pause the same way
     if (!targetJob) return { ok: false, error: "no job" };
     const j = parseRec(await env.KV.get(`setupjob:${targetJob}`));
     if (!j) return { ok: false, error: "no job" };
+    if (j.state === "stopped" && j.step === "parked" && chain) {
+      // v195 unpark: the provider re-runs fresh (its captcha/signin
+      // pause will surface live for the user's step). If another
+      // provider is mid-run, the unparked one simply becomes
+      // eligible and the advance picks it up next.
+      if (chain.skipped) delete chain.skipped[j.provider];
+      await env.KV.put(`setupchain:${u.n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+      const curLive = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`)) : null;
+      if (!(curLive && ["queued", "running", "paused"].includes(curLive.state))) await setupStartNext(env, u.n);
+      return { ok: true, unparked: j.provider };
+    }
     j.state = "running"; j.note = ""; j.pauseReason = ""; j.tc = false; /* v105: hand-back clears the control flag */ j.resumedAt = Date.now(); j.upd = Date.now();
     delete j.pausedAt; // v40: pause over, recency guard resets for the next pause
     // v39 C7: the resume can carry what the runner needs to finish the
@@ -12539,7 +12618,13 @@ async function setupStartNext(env, n) {
   // v24: record the outcome before deleting the chain — otherwise the app has
   // nothing to show when the setup ends (the mini-box just vanished).
   // v38 merge fix: if NO provider produced a key, the run failed (not done).
-  if (!nextId) { const fin = await setupFinalize(env, n, chain.done); const anyKey = fin.keys && Object.keys(fin.keys).length > 0; const finRec = { state: anyKey ? "done" : "failed", done: chain.done, failed: chain.failed, skipped: chain.skipped || null, at: Date.now(), geminiVerify: chain.geminiNeedsVerify || null, failReason: chain.failReason || null, ...fin };
+  if (!nextId) {
+    // v195: parked providers still owe their human step — the chain
+    // stays alive and setup/status surfaces the paused step; it
+    // finalizes only after setup/continue unparks and re-runs them.
+    const parkedIds = Object.entries(chain.skipped || {}).filter(([, v]) => v && v.parked).map(([k]) => k);
+    if (parkedIds.length) return { ok: true, parked: parkedIds };
+    const fin = await setupFinalize(env, n, chain.done); const anyKey = fin.keys && Object.keys(fin.keys).length > 0; const finRec = { state: anyKey ? "done" : "failed", done: chain.done, failed: chain.failed, skipped: chain.skipped || null, at: Date.now(), geminiVerify: chain.geminiNeedsVerify || null, failReason: chain.failReason || null, ...fin };
     // v114: journal FIRST (durable second copy, 30-day TTL), then the
     // finalize record VERIFIED — written, read back, and rewritten
     // once on any mismatch, so a lost write is caught HERE instead

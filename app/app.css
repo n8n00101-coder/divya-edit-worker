@@ -1987,3 +1987,14 @@ body.add-open #s-chat .msgs{padding-bottom:calc(420px + var(--sab))!important;sc
 .ring-center b{max-width:96px;text-align:center}
 .v-state:empty{display:none}
 .v-text-form{margin-top:12px}
+
+/* v195 (Ajju screenshots 2026-12-06): no text or card is covered.
+   The chat scroll box is clipped BELOW the floating header row +
+   penguin + live progress (transparent reserve — no white band),
+   so scrolled messages can never slide under the header circles;
+   the bottom inset clears composer + tab bar so the setup card
+   and last message are fully visible. */
+#s-chat{padding-top:calc(96px + var(--sat))!important}
+#s-chat .msgs{padding-top:8px!important;scroll-padding-top:8px;padding-bottom:calc(172px + var(--sab))!important;scroll-padding-bottom:calc(172px + var(--sab))}
+body.chat-only #s-chat{padding-top:0!important}
+body.chat-only #s-chat .msgs{padding-top:12px!important}

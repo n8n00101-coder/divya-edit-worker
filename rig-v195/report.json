@@ -1,0 +1,97 @@
+{
+  "checks": [
+    {
+      "name": "scroll box starts below header zone",
+      "ok": true,
+      "extra": "{\"msgsTop\":96,\"firstTop\":104,\"barBottom\":50,\"msgsPadTop\":\"8px\"}"
+    },
+    {
+      "name": "first message not under header",
+      "ok": true,
+      "extra": "104 >= 96"
+    },
+    {
+      "name": "setup card rendered",
+      "ok": true,
+      "extra": "{\"found\":true,\"cardBottom\":695,\"cardTop\":111,\"composerTop\":795,\"tabTop\":843,\"text\":\"Setup paused — one tap needed for Deepgram2 of 3 models readyAn image challenge came up — use 'Take control' to do t"
+    },
+    {
+      "name": "setup card fully above composer",
+      "ok": true,
+      "extra": "695 <= 795"
+    },
+    {
+      "name": "parked card says others continue",
+      "ok": true,
+      "extra": "Setup paused — one tap needed for Deepgram2 of 3 models readyAn image challenge came up — use 'Take control' to do that one step, then continue.This one step is waiting for you — the other models keep going.Take Control — sign-in screenThis screen is Julie's browser. Tap the screen and type in the box below to sign in — then tap 'I did it ✓' above.Open browserI did it ✓Take controlStop task"
+    },
+    {
+      "name": "real blocker shown, no playing claim",
+      "ok": true,
+      "extra": "{\"blocker\":true,\"falseClaim\":false,\"convSent\":null}"
+    },
+    {
+      "name": "assist body carried conv field",
+      "ok": true,
+      "extra": "[null,null]"
+    },
+    {
+      "name": "new tab added",
+      "ok": true,
+      "extra": "1 -> 2"
+    },
+    {
+      "name": "new tab fresh (no old thread)",
+      "ok": true,
+      "extra": "{\"tabs\":2,\"hasOld\":false,\"empty\":true}"
+    },
+    {
+      "name": "new tab sends its own conv",
+      "ok": true,
+      "extra": "[null,null,null,\"t1796546906647\"]"
+    }
+  ],
+  "top": {
+    "msgsTop": 96,
+    "firstTop": 104,
+    "barBottom": 50,
+    "msgsPadTop": "8px"
+  },
+  "card": {
+    "found": true,
+    "cardBottom": 695,
+    "cardTop": 111,
+    "composerTop": 795,
+    "tabTop": 843,
+    "text": "Setup paused — one tap needed for Deepgram2 of 3 models readyAn image challenge came up — use 'Take control' to do that one step, then continue.This one step is waiting for you — the other models keep going.Take Control — sign-in screenThis screen is Julie's browser. Tap the screen and type in the box below to sign in — then tap 'I did it ✓' above.Open browserI did it ✓Take controlStop task"
+  },
+  "phone": {
+    "blocker": true,
+    "falseClaim": false,
+    "convSent": null
+  },
+  "fresh": {
+    "tabs": 2,
+    "hasOld": false,
+    "empty": true
+  },
+  "assistBodies": [
+    {},
+    {
+      "lang": "en",
+      "text": "Youtube open chesi latest telugu folk song play cheyu",
+      "tz": "UTC",
+      "voiceId": "house-julie",
+      "conv": null
+    },
+    {},
+    {
+      "lang": "en",
+      "text": "Hi",
+      "tz": "UTC",
+      "voiceId": "house-julie",
+      "conv": "t1796546906647"
+    }
+  ],
+  "exceptions": []
+}

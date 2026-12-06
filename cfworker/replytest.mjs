@@ -401,5 +401,53 @@ function check(name, cond, extra = "") {
   check("R34 parked ai video auto-starts", /AI video ippudu start chesa/.test(res.reply || "") && e6 && e6.src === "videogen", (res.reply || "").slice(0, 240) + " " + JSON.stringify(e6).slice(0, 120));
 }
 
+// R35 — APP (v195, Ajju 2026-12-06): a NEW chat tab is a fresh
+// conversation — the old tab's thread never auto-continues in it.
+{
+  const w = makeWorld(); w.env.OWNERS = USER + ",919888888888"; brainImpl = async () => "Sare, gurthu pettukunna.";
+  await appChat(w, "Naa secret word zebra123 gurthu pettuko", { conv: "tAAA", __user: "919888888888" });
+  const hA = JSON.parse((await w.kv.get("h:919888888888:tAAA")) || "[]");
+  check("R35 tab A history scoped", hA.some(m => /zebra123/.test(String(m.content || ""))), JSON.stringify(hA).slice(0, 160));
+  brainImpl = async () => "Hi! Nenu ikkade unnanu.";
+  const res = await appChat(w, "Hi", { conv: "tBBB", __user: "919888888888" });
+  const brainText = (lastBrainMsgs || []).map(m => String(m.content || "")).join("\n");
+  check("R35 new tab fresh thread", !/zebra123/.test(brainText) && !/zebra123/.test(res.reply || ""), brainText.slice(0, 200));
+  const hB = JSON.parse((await w.kv.get("h:919888888888:tBBB")) || "[]");
+  check("R35 tab B own history only", hB.length > 0 && !hB.some(m => /zebra123/.test(String(m.content || ""))), JSON.stringify(hB).slice(0, 160));
+}
+// R36 — APP (v195, Ajju screenshots): phone-control how-to questions
+// get the exact steps — never vague Allow lines, never WhatsApp
+// Permissions, "Abha" is an exclamation, "tlsukovali" is understood.
+{
+  const w = makeWorld(); w.env.OWNERS = USER + ",919777777777"; brainImpl = async () => 'Settings open chesi, "Apps" → "WhatsApp" → "Permissions" ki vellandi. "Microphone", "Storage", "Contacts" anni "Allow" lo set cheyyi.';
+  for (const q of ["Ante em cheyali nenu neeku control ivvali ante", "Guide cheyu ah setting ela tlsukovali", "Abha ah setting ni ela tlsukovali", "Naaku thelidhu clear ga guide cheyu"]) {
+    const res = await appChat(w, q, { conv: "tGuide", __user: "919777777777" });
+    check("R36 guide exact steps: " + q.slice(0, 24), /Display over other apps/.test(res.reply || "") && /Julie phone control/.test(res.reply || "") && !/WhatsApp|Microphone|Abha section/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+  }
+}
+// R37 — APP (v195): the image false-refusal text never reaches the user.
+{
+  const w = makeWorld(); brainImpl = async () => "Naa dhaggara image create cheyada ability ledu — nenu code cheyada agent matrame. Nee kosam detailed prompt rastha, adhe image generator lo paste chesi create chesukunnaa.";
+  const res = await appChat(w, "Ipude cheyu", { conv: "tImg" });
+  check("R37 no image false refusal", !/ability ledu|paste chesi|code cheyada agent/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+}
+// R38 — APP (v195): one captcha pause parks its provider and the
+// chain continues with the other providers instead of stalling.
+{
+  const w = makeWorld();
+  const chain = { providers: ["deepgram", "groq"], done: [], failed: [], current: "jobP1", email: "a@b.c", at: Date.now() };
+  await w.kv.put(`setupchain:${USER}`, JSON.stringify(chain));
+  await w.kv.put("setupjob:jobP1", JSON.stringify({ job: "jobP1", user: USER, provider: "deepgram", state: "paused", pauseReason: "captcha", pausedAt: Date.now() - 60000, upd: Date.now() - 60000, at: Date.now() - 120000 }));
+  const promises = []; const ctx = { waitUntil(p) { promises.push(Promise.resolve(p)); } }; ctx._p = promises;
+  await w.kv.put("sess:" + "a".repeat(48), USER);
+  const req = new Request("https://worker.test/api/setup/status", { method: "GET", headers: { authorization: "Bearer " + "a".repeat(48) } });
+  const res = await worker.fetch(req, w.env, ctx); await drain(ctx);
+  const d = await res.json().catch(() => ({}));
+  const chain2 = JSON.parse((await w.kv.get(`setupchain:${USER}`)) || "null");
+  check("R38 captcha provider parked", !!(chain2 && chain2.skipped && chain2.skipped.deepgram && chain2.skipped.deepgram.parked), JSON.stringify(chain2).slice(0, 200));
+  check("R38 chain advanced past park", !!(chain2 && chain2.current && chain2.current !== "jobP1") || (d.steps || []).some(x => x.id === "groq" && x.state === "running"), JSON.stringify(chain2).slice(0, 200));
+  check("R38 parked not failed", !(chain2 && (chain2.failed || []).includes("deepgram")), JSON.stringify(chain2).slice(0, 200));
+}
+
 console.log(`\nreplytest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

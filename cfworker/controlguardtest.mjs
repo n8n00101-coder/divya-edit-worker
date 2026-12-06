@@ -215,5 +215,14 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
   ck("turnstile detected + tc pause", SETUP.includes("challenges.cloudflare.com") && SETUP.includes('progress("paused", "captcha", CAPTCHA_PAUSE_MSG, page.url, tc=True)'));
   ck("captcha resubmit", SETUP.includes("def _resubmit_after_captcha") && (SETUP.match(/_resubmit_after_captcha\(page\)/g) || []).length >= 2);
 }
+/* v195 guards (Ajju screenshots 2026-12-06): tab isolation, no
+   covered text/cards, truthful phone blockers, setup card tab */
+{
+  ck("tab conv sent to worker", JS.includes("conv: convId()") && JS.includes("x.conv = x === oldest ? null : x.id"));
+  ck("chat box clipped below header", CSS.includes("#s-chat{padding-top:calc(96px + var(--sat))!important}") && CSS.includes("padding-bottom:calc(172px + var(--sab))!important"));
+  ck("phone blocker in chat language", JS.includes("function tChat(") && JS.includes("p.blockedKey ? tChat(p.blockedKey, text)"));
+  ck("setup card owns its tab", JS.includes('store.get("setupTab", null)') && JS.includes('store.set("setupTab", activeTab().id)'));
+  ck("setup lines mirror chat language", JS.includes("const tt = (k, ...a) => tChat(k, lastUserText(), ...a)"));
+}
 console.log(`controlguardtest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

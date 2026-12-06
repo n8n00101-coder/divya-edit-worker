@@ -115,5 +115,10 @@ ck("v193 pause advance on auto path", /setupPauseSkip\(env, n, chain\)\.catch/.t
 ck("v193 force retries failed providers", /filter\(id => force \|\| !failedRecently\(id\)\)/.test(SRC));
 ck("v193 ai-video plural + ai-tho detection", /ai\\s\*videos\?/.test(SRC) && /aiVideoOrder/.test(SRC));
 ck("v193 ai-video complaint honest state", /ai videos kuda cheytledhu/.test(SRC));
+// ---- v195: captcha park, tab isolation, phone guide ----
+ck("v195 captcha park not stall", /parked: true, job: chain\.current/.test(SRC) && /v195 unpark/.test(SRC) && /parkedIds\.length/.test(SRC));
+ck("v195 tab-scoped history", /histKey = \(user, conv\)/.test(SRC) && /conv: convId\(\)/.test(APP));
+ck("v195 phone guide exact steps", /phoneControlGuideReply/.test(SRC) && /Display over other apps/.test(SRC));
+ck("v195 phone blocker replaces claim", /blockedKey/.test(APP) && /tChat\(p\.blockedKey, text\)/.test(APP));
 console.log(`batchtest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
