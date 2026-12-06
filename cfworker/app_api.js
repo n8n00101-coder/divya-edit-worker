@@ -15,6 +15,19 @@ function rlCheck(user, bucket, limit, windowMs) {
   if (_rl.size > 5000) { for (const [kk, vv] of _rl) if (now - vv.t0 >= windowMs) _rl.delete(kk); }
   return e.n <= limit ? { ok: true } : { ok: false, retry_s: Math.max(1, Math.ceil((e.t0 + windowMs - now) / 1000)) };
 }
+// Defensive wall (2026-12-05): security-relevant events are recorded
+// (account + IP + time + kind) and the admin is alerted on WhatsApp,
+// throttled to one alert per kind per hour. The block itself is the
+// existing 403/lockout/rate-limit that fired; this adds the log+alert
+// layers. KV writes happen only on security events, never per request.
+async function secEvent(env, kind, acct, ip, detail) {
+  try {
+    const at = Date.now();
+    await env.KV.put(`seclog:${at}:${Math.random().toString(36).slice(2, 8)}`, JSON.stringify({ kind: String(kind || "").slice(0, 40), acct: String(acct || "").slice(0, 60), ip: String(ip || "").slice(0, 45), at, detail: String(detail || "").slice(0, 120) }), { expirationTtl: 86400 * 30 });
+    const ak = `secalert:${String(kind || "sec").slice(0, 40)}`;
+    if (!(await env.KV.get(ak))) { await env.KV.put(ak, "1", { expirationTtl: 3600 }); if (typeof waSendText === "function") await waSendText(env, ADMIN_PHONES[0], `Julie security: ${kind} — account ${acct || "?"} IP ${ip || "?"} ${new Date(at).toISOString()}. Blocked and logged.`).catch(() => {}); }
+  } catch {}
+}
 const _readCache = new Map(); // key user|route -> {at, payload}
 function readCacheGet(user, route, ttlMs) { const e = _readCache.get(user + "|" + route); return e && Date.now() - e.at < ttlMs ? e.payload : null; }
 function readCacheSet(user, route, payload) { _readCache.set(user + "|" + route, { at: Date.now(), payload }); if (_readCache.size > 5000) _readCache.clear(); }
@@ -220,10 +233,64 @@ async function playbookGuard(env, ans, lang) {
   }
   return ans;
 }
+
+// ===== v179 composer add menu: plugin registry + file staging =====
+// The composer [+] menu (Gallery/Videos/Images/Files/Plugins) rides
+// two markers: [[PLUGIN: id]] (a plugin the user picked from the
+// menu — style A-X from the lecture style catalog, or a voice tool)
+// and [[FILE: id]] (a file staged via /api/file/stage). Markers are
+// routing, never conversation: appTalk strips them and turns them
+// into brain directives. Risky actions behind a plugin still pass
+// the permission broker at their own gates.
+const PLUGIN_STYLES = { A: "Glass stick-man card", B: "Sketchnote / visual-thinking page", C: "Whiteboard hand-drawing animation", D: "Visual vocabulary marks row", E: "Mind map / radial map", F: "Flowchart / process", G: "Timeline", H: "Venn / overlap", I: "2x2 matrix / coordinate system", J: "Pyramid / hierarchy / layers", K: "Visual metaphor", L: "Comic-strip scene / storyboard panels", M: "Graphic recording / big wall poster", N: "Research architecture diagram", O: "Cycle / wheel infographic", P: "Pictogram / data build-up", Q: "Concrete math / visual models", R: "Kinetic typography + keyword captions", S: "Paper cut-out / collage", T: "Split screen / before-after", U: "Journey / map path", V: "Evidence / study card", W: "Title intro + chapter intro cards", X: "Character close-up emotion beat" };
+const PLUGIN_TOOLS = { transcribe: "Transcribe", dub_video: "Dub video", narrate_longform: "Narrate", voice_clone_speak: "Voice clone", voice_presets: "Voice presets", voice_gallery: "Voice gallery" };
+function pluginRegistry() {
+  return [
+    ...Object.entries(PLUGIN_STYLES).map(([code, name]) => ({ id: "style:" + code, label: name, group: "styles" })),
+    ...Object.entries(PLUGIN_TOOLS).map(([id, label]) => ({ id: "tool:" + id, label, group: "voice" })),
+  ];
+}
+function parseAddMarkers(text) {
+  const pm = String(text || "").match(/\[\[\s*PLUGIN\s*:\s*(style:[A-X]|tool:[a-z_]+)\s*\]\]/i);
+  const fm = String(text || "").match(/\[\[\s*FILE\s*:\s*([0-9a-f]{8,32})\s*\]\]/i);
+  let plugin = null;
+  if (pm) {
+    const id = pm[1].toLowerCase().startsWith("style:") ? "style:" + pm[1].slice(6).toUpperCase() : pm[1].toLowerCase();
+    if (id.startsWith("style:") && PLUGIN_STYLES[id.slice(6)]) plugin = { id, label: PLUGIN_STYLES[id.slice(6)], kind: "style" };
+    else if (id.startsWith("tool:") && PLUGIN_TOOLS[id.slice(5)]) plugin = { id, label: PLUGIN_TOOLS[id.slice(5)], kind: "tool" };
+  }
+  return { plugin, fileId: fm ? fm[1].toLowerCase() : "" };
+}
+function pluginDirective(plugin) {
+  if (!plugin) return "";
+  return plugin.kind === "style"
+    ? `PLUGIN SELECTED BY USER (composer add menu): visual style ${plugin.id.slice(6)} — ${plugin.label}. Use this style for the visual/video work in this request.`
+    : `PLUGIN SELECTED BY USER (composer add menu): tool ${plugin.id.slice(5)} — ${plugin.label}. Use this tool for the work in this request.`;
+}
+const FILE_STAGE_MAX = 16 * 1048576;
+async function appFileStage(req, env, u, lang) {
+  const en = lang === "en";
+  const fd = await req.formData().catch(() => null);
+  const f = fd ? fd.get("file") : null;
+  if (!f || typeof f === "string") return appJson(req, { ok: false, error: en ? "Attach a file first." : "Mundhu file attach cheyyi." }, 400);
+  if (f.size > FILE_STAGE_MAX) return appJson(req, { ok: false, too_big: true, error: en ? "Files can be up to 16 MB." : "Files 16 MB varake." }, 413);
+  const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  const name = String(f.name || "file").slice(0, 120), type = String(f.type || "application/octet-stream").slice(0, 80);
+  const bytes = await f.arrayBuffer();
+  await env.KV.put(`upl:${id}`, bytes, { expirationTtl: 86400 * 3 });
+  let excerpt = "";
+  if (/^text\//.test(type) || /\.(txt|md|csv|json|srt|vtt|log)$/i.test(name)) {
+    try { excerpt = new TextDecoder().decode(bytes.slice(0, 8192)).replace(/\s+/g, " ").trim().slice(0, 4000); } catch {}
+  }
+  await env.KV.put(`filemeta:${id}`, JSON.stringify({ owner: u.n, name, type, size: f.size, at: Date.now(), excerpt }), { expirationTtl: 86400 * 3 });
+  return appJson(req, { ok: true, staged: id, name, type, size: f.size });
+}
+// ===== v179 composer add menu — end =====
 async function appTalk(env, u, text, lang, voiceId, opts) {
   // R40: chat markers ([[EDITVIDEO:]]) are routing, not conversation —
   // strip them from history and handle them here first. (R47: [[TPL:]] removed.)
   const edM = text.match(/\[\[\s*EDITVIDEO\s*:\s*([0-9a-f]+)\s*\]\]/i);
+  const addMk = parseAddMarkers(text);
   const tplM = null; // R47: templates removed — Julie chooses the aesthetic itself, the user never picks one.
   const tplPick = null;
   const cleanText = text.replace(/\[\[[^\]]*\]\]/g, "").trim();
@@ -241,7 +308,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // at the secure passcard in Setup instead. (divya.js carries the
   // reply branch; this source keeps the redaction in sync.)
   const pwOffer = !mk && /(?:password|passwd|pwd|pass)\s*(?:is|:|=)\s*(\S+)/i.exec(cleanText || text);
-  const histText = mk ? (cleanText || text).split(mk.key).join("••••••") : pwOffer ? (cleanText || text).split(pwOffer[1]).join("••••••") : (cleanText || text);
+  const histText = redactKeys(pwOffer ? (cleanText || text).split(pwOffer[1]).join("••••••") : (cleanText || text));
   const h = await history(env, u.n); if (opts && opts.edited) { const li = h.map(m => m.role).lastIndexOf("user"); if (li >= 0) h.splice(li); } h.push({ role: "user", content: histText }); // v153: an edited message REPLACES its turn, never duplicates it
   lang = replyLangCtx(cleanText, lang, h); // v183: no-signal messages follow the conversation language
   const longPlan = buildLongPlan(histText);
@@ -260,6 +327,8 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   }
   // v121: an image order makes a real image here — never the brain
   // (which would claim one) and never the video path.
+  const acReply = await appAdminCredit(env, u, cleanText || text, lang).catch(() => null); // v185: admin chat token credit by public ID
+  if (acReply) { h.push({ role: "assistant", content: acReply }); await remember(env, u.n, h); return { reply: acReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
   const igPrompt = imageGenIntent(cleanText);
   if (igPrompt !== null) {
     if (!igPrompt) {
@@ -494,10 +563,11 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // so the reply can only ever say "started" when a job record + a
   // successful dispatch both exist.
   if (isBrowseOrder(text)) {
-    const r = await startBrowseJob(env, u.n, cleanText, browseStartUrl(text)).catch(() => ({ ok: false, error: "dispatch" }));
+    const r = await startBrowseJob(env, u.n, cleanText, browseStartUrl(text), { microStep: true, lang }).catch(() => ({ ok: false, error: "dispatch" }));
     let a2;
     if (r.ok) a2 = lang === "en" ? `🌐 Browsing started — I'm working on it in my browser${browseStartUrl(text) ? ` (${browseStartUrl(text)})` : ""}. You can watch it live here, take control, or stop it anytime. I'll report here when it's done.` : `🌐 Browse start chesa — naa browser lo pani chesthunna${browseStartUrl(text) ? ` (${browseStartUrl(text)})` : ""}. Ikkade live ga chudachu, eppudaina take control / stop cheyachu. Ayyaka ikkade cheptha.`;
     else if (r.error === "busy") a2 = lang === "en" ? `🌐 A browse is already running (${r.note || r.state || "working"}). Stop it first if you want a different one.` : `🌐 Oka browse already nadusthundhi (${r.note || r.state || "working"}). Vere dhi kavali ante mundhu dhaanini aapeyyi.`;
+    else if (r.error === "needs_allow") a2 = (r.ask && r.ask.prompt) || (lang === "en" ? "Allow needed to start browsing." : "Browse start cheyyadaniki Allow kavali.");
     else a2 = lang === "en" ? "🌐 The browse machine couldn't start just now. Try again in a bit." : "🌐 Browse machine ippudu start avvaledu. Konchem aagi malli try cheyyi.";
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared", browse_started: !!r.ok, browse_job: r.job || null };
@@ -506,7 +576,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // appAssist path — never let the free-form brain answer them, or it invents
   // "opened/sent" claims with no action behind them (bubble "Youtube opened." bug).
   const ai = ruleIntent(text);
-  if (ai && ["open", "play", "call", "whatsapp", "reminder", "phone"].includes(ai.intent) && !/\b(video\s*\d|watch\s+video|upload\s+video|video\s+upload)\b/i.test(text)) {
+  if (ai && ["open", "play", "call", "whatsapp", "reminder", "rreminder", "phone"].includes(ai.intent) && !/\b(video\s*\d|watch\s+video|upload\s+video|video\s+upload)\b/i.test(text)) {
     const r = await appAssist(env, u, { text, tz: "Asia/Kolkata", surface: "wa" }, lang);
     h.push({ role: "assistant", content: r.reply }); await remember(env, u.n, h);
     return { reply: r.reply, action: r.action, intent: r.intent, video_started: false, premium_required: !!r.premium_required, brain: u.via || "shared" };
@@ -737,6 +807,8 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   else {
     const videoish = newOrder || isCreateOrder(cleanText) || isNoVideoEditOrder(cleanText) || isJobCorrection(cleanText) || activeJob || busyNow || pendParked || crtPend || resumeBrief || /(video|reel|short|edit|upload|voice|caption|documentary)/i.test(cleanText);
     const brainMsgs = [{ role: "system", content: videoish ? appSys(u.owner, lang) : (LEAN_SYS + "\n\n" + PROCESSING_RULES + REPLY_SYSTEM) }, ...(await memContext(env, u.n, cleanText))]; if (longPlan) brainMsgs.push(checklistContext(longPlan));
+    if (addMk.plugin) brainMsgs.push({ role: "system", content: pluginDirective(addMk.plugin) });
+    if (addMk.fileId) { const fm = JSON.parse((await env.KV.get(`filemeta:${addMk.fileId}`)) || "null"); if (fm && fm.owner === u.n) brainMsgs.push({ role: "system", content: `ATTACHED FILE (composer add menu): ${fm.name} (${fm.type}, ${fm.size} bytes), staged id ${addMk.fileId}.${fm.excerpt ? " File text excerpt: " + fm.excerpt : " Binary file — contents were not read; do not claim to have read it."}` }); }
     if (pendParked) brainMsgs.push({ role: "system", content: "PARKED VIDEO QUESTION (v93): earlier you asked the user a short/long question for a video and they have NOT answered it — that question is parked, not cancelled, and will resume when they answer it. Their NEW message is unrelated to it. Answer the NEW message itself, normally and briefly: a greeting gets a greeting, a math question gets the number, small talk gets small talk. Do NOT mention the video, do NOT ask short/long again, do NOT start or offer a video in this reply." });
     else if (chitChat) brainMsgs.push({ role: "system", content: "CHAT MESSAGE (v93): the user is greeting you, making small talk, or asking a quick question — no video has been mentioned in this conversation. Answer THIS message itself, briefly and warmly, in the user's language style (work out math exactly and give the number). Do NOT mention videos, do NOT offer to make one, do NOT say you are ready to create — just chat normally." });
     brainMsgs.push(...leanWindow(h));
@@ -850,6 +922,8 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     const ledSpec = await ledgerSpec(env, u.n, h); brief = applyLedgerSpecToBrief(brief, ledSpec); if (longPlan) brief += " User checklist (every item must be honored): " + longPlan.items.join(" | ");
     const bpRaw = await env.KV.get(`bp:${u.n}`);
     if (bpRaw) { try { brief += " Style blueprint: " + blueprintLine(JSON.parse(bpRaw)) + "."; await env.KV.delete(`bp:${u.n}`); } catch {} }
+    if (addMk.plugin) brief += " " + pluginDirective(addMk.plugin);
+    if (addMk.fileId) brief += ` Attached file staged as upl:${addMk.fileId} — use it as source material for this job.`;
     // v77: a store failure inside the start (e.g. the History write)
     // throws now that puts verify — treat it as a failed start, so
     // the spend lands in the same refund branch as a dispatch fail
@@ -1074,12 +1148,12 @@ async function runUpload(env, u, pend, lang) {
   const out = [];
   let allOk = true;
   if (pend.targets.includes("yt")) {
-    const r = await doPostYoutube(env, u.n, { job: pend.job, title: pend.copy.yt_title, description: pend.copy.yt_description, tags: pend.copy.yt_tags.join(","), privacy: pend.privacy, account: pend.ytAcct });
+    const r = await doPostYoutube(env, u.n, { job: pend.job, title: pend.copy.yt_title, description: pend.copy.yt_description, tags: pend.copy.yt_tags.join(","), privacy: pend.privacy, account: pend.ytAcct, _permMicro: true }); // P1: the owner confirm is the micro-step
     if (!r.ok) allOk = false;
     out.push(r.ok ? `YouTube ✓ ${r.url}` : `YouTube ✗ ${r.error || ""}`);
   }
   if (pend.targets.includes("ig")) {
-    const r = await doPostInstagram(env, u.n, { job: pend.job, caption: pend.copy.ig_caption + (pend.copy.ig_hashtags.length ? "\n" + pend.copy.ig_hashtags.join(" ") : "") });
+    const r = await doPostInstagram(env, u.n, { job: pend.job, caption: pend.copy.ig_caption + (pend.copy.ig_hashtags.length ? "\n" + pend.copy.ig_hashtags.join(" ") : ""), _permMicro: true }); // P1: same chat-confirm micro-step
     if (!r.ok && !r.pending) allOk = false;
     out.push(r.ok ? `Instagram ✓ ${r.url}` : r.pending ? `Instagram: processing (container ${r.container}) — konchem sepu tarvatha status check chestha.` : `Instagram ✗ ${r.error || ""}`);
   }
@@ -1113,6 +1187,7 @@ function chatFirst(text) {
   // chat-first routing it back to appTalk loops forever.
   const _ri = ruleIntent(text); if (_ri && ["play", "phone", "open"].includes(_ri.intent)) return false;
   if (/\[\[\s*EDITVIDEO:/.test(text)) return true;
+  if (/\[\[\s*(PLUGIN|FILE):/.test(text)) return true;
   if (/(upload|post)\s+(video\s*)?\d+/.test(t)) return true;
   if (/video\s*\d+\s*(ni\s*)?(youtube|instagram|insta|both|renditlo)/.test(t)) return true;
   if ((/\b(video|reel|short)\b.{0,80}(cheyu|cheyyi|chey|make|create|gurinchi|about)/i.test(text) || /\b(make|create|cheyu|cheyyi|chey)\b.{0,80}\b(video|reel|short)\b/i.test(text)) && !/(upload|post)/i.test(t)) return true;
@@ -1120,6 +1195,140 @@ function chatFirst(text) {
   if (/(styles|templates)/i.test(t) && /(chupinchu|choopinchu|show|list|cheppu|chudu)/i.test(t)) return true;
   return false;
 }
+
+// ===== v180 Instagram DM automation (official routes only) =====
+// Rules: a keyword comment on the user's OWN post/reel prepares a
+// DM from an approved template (sent as an official private reply
+// to that comment); welcome/FAQ rules reply inside existing DM
+// threads. Sends go ONLY through Meta's Graph messaging API on the
+// user's connected Instagram professional account + linked Page.
+// No password bots, no scraping, no unsolicited bulk DMs: every
+// entry is triggered by a real comment or an existing thread, is
+// deduped by source id, and passes the permission broker + audit.
+// Until the messaging permissions are granted (reconnect step),
+// entries queue as honest drafts. Checks are batched with a
+// minimum interval; a Graph rate limit stops the batch and sets a
+// cooldown (never frequent polling).
+const DM_CHECK_MIN_MS = 120000, DM_COOL_MS = 1800000, DM_MAX_NEW = 20;
+function dmMatch(rule, text) {
+  if (!rule || rule.enabled === false) return false;
+  const t = String(text || "").toLowerCase();
+  if (rule.type === "welcome") return true;
+  const kw = String(rule.keyword || "").trim().toLowerCase();
+  if (!kw) return false;
+  return t.includes(kw);
+}
+function dmRender(template, vars) {
+  return String(template || "").replace(/\{(name|keyword|text)\}/g, (m, k) => String((vars && vars[k]) || "")).slice(0, 1000);
+}
+async function dmCfg(env, n) {
+  const c = JSON.parse((await env.KV.get(`dmcfg:${n}`)) || "null");
+  return c && typeof c === "object" ? { enabled: !!c.enabled, rules: Array.isArray(c.rules) ? c.rules : [], queue: Array.isArray(c.queue) ? c.queue : [], seen: c.seen && typeof c.seen === "object" ? c.seen : {} } : { enabled: false, rules: [], queue: [], seen: {} };
+}
+async function dmSave(env, n, cfg) {
+  cfg.queue = (cfg.queue || []).slice(-100);
+  const seenKeys = Object.keys(cfg.seen || {});
+  if (seenKeys.length > 500) for (const k of seenKeys.slice(0, seenKeys.length - 500)) delete cfg.seen[k];
+  await env.KV.put(`dmcfg:${n}`, JSON.stringify(cfg), { expirationTtl: 86400 * 365 });
+}
+function dmRateLimited(j, status) {
+  const code = j && j.error && j.error.code;
+  return status === 429 || [4, 17, 32, 613, 80001].includes(code);
+}
+async function dmGraph(path, opts = {}) {
+  const r = await fetch("https://graph.facebook.com/v21.0/" + path, opts).catch(() => null);
+  if (!r) return { ok: false, error: "network" };
+  const j = await r.json().catch(() => ({}));
+  if (dmRateLimited(j, r.status)) return { ok: false, rateLimited: true, error: (j.error && j.error.message) || "rate limited" };
+  if (!r.ok || j.error) return { ok: false, error: (j.error && j.error.message) || ("HTTP " + r.status) };
+  return { ok: true, j };
+}
+async function igDmAccount(env, n) {
+  const t = JSON.parse((await env.KV.get(`tok:${n}:instagram`)) || "null");
+  if (!t || !t.access_token) return null;
+  const pg = await dmGraph(`me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&access_token=${encodeURIComponent(t.access_token)}`);
+  if (pg.rateLimited) return { rateLimited: true };
+  if (!pg.ok) return null;
+  const page = (pg.j.data || []).find(p => p.instagram_business_account && p.instagram_business_account.id);
+  if (!page) return null;
+  const perm = await dmGraph(`me/permissions?access_token=${encodeURIComponent(t.access_token)}`);
+  const granted = new Set(((perm.j && perm.j.data) || []).filter(p => p.status === "granted").map(p => p.permission));
+  return { pageId: page.id, pageToken: page.access_token || t.access_token, ig: page.instagram_business_account.id, username: page.instagram_business_account.username || "", messagingReady: granted.has("instagram_manage_messages") && granted.has("pages_messaging") };
+}
+async function dmSend(env, n, cfg, entry, opts = {}) {
+  const acct = await igDmAccount(env, n).catch(() => null);
+  if (acct && acct.rateLimited) { await env.KV.put(`dmcool:${n}`, "1", { expirationTtl: DM_COOL_MS / 1000 }); entry.state = "queued"; entry.error = "rate_limited"; return { ok: false, error: "rate_limited" }; }
+  if (!acct || !acct.messagingReady) { entry.state = "draft"; entry.error = "connect"; return { ok: false, error: "connect" }; }
+  const rule = cfg.rules.find(r => r.id === entry.ruleId);
+  const autoAllowed = !!(rule && rule.autoSend && rule.enabled !== false);
+  const pg = await permCheck(env, n, "message_send", { microStep: !!opts.tap, oneTime: autoAllowed && !!opts.auto, lang: opts.lang || "te", target: "Instagram DM @" + (entry.fromUsername || ""), action: "send an Instagram DM reply" });
+  if (!pg.allowed) { await permAudit(env, n, { cls: "message_send", target: "Instagram DM @" + (entry.fromUsername || ""), basis: pg.basis, result: "denied" }); entry.state = "awaiting_approval"; return { ok: false, error: "needs_allow", ask: pg.ask }; }
+  const recipient = entry.commentId ? { comment_id: entry.commentId } : { id: entry.fromId };
+  const r = await dmGraph(`${acct.pageId}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ recipient, message: { text: entry.text }, messaging_type: "RESPONSE", access_token: acct.pageToken }) });
+  if (r.rateLimited) { await env.KV.put(`dmcool:${n}`, "1", { expirationTtl: DM_COOL_MS / 1000 }); entry.state = "queued"; entry.error = "rate_limited"; await permAudit(env, n, { cls: "message_send", target: "Instagram DM @" + (entry.fromUsername || ""), basis: pg.basis, result: "failed" }); return { ok: false, error: "rate_limited" }; }
+  if (!r.ok) { entry.state = "failed"; entry.error = String(r.error || "send failed").slice(0, 160); await permAudit(env, n, { cls: "message_send", target: "Instagram DM @" + (entry.fromUsername || ""), basis: pg.basis, result: "failed" }); return { ok: false, error: entry.error }; }
+  entry.state = "sent"; entry.sentAt = Date.now(); entry.error = "";
+  await permAudit(env, n, { cls: "message_send", target: "Instagram DM @" + (entry.fromUsername || ""), basis: pg.basis, result: "done" });
+  return { ok: true };
+}
+async function dmCheck(env, n, lang) {
+  const cfg = await dmCfg(env, n);
+  if (!cfg.enabled) return { ok: true, disabled: true, added: 0, cfg };
+  if (await env.KV.get(`dmcool:${n}`)) return { ok: true, rateLimited: true, added: 0, cfg };
+  const last = parseInt((await env.KV.get(`dmcheck:${n}`)) || "0", 10) || 0;
+  if (Date.now() - last < DM_CHECK_MIN_MS) return { ok: true, tooSoon: true, added: 0, cfg };
+  await env.KV.put(`dmcheck:${n}`, String(Date.now()), { expirationTtl: 86400 });
+  const acct = await igDmAccount(env, n).catch(() => null);
+  if (acct && acct.rateLimited) { await env.KV.put(`dmcool:${n}`, "1", { expirationTtl: DM_COOL_MS / 1000 }); return { ok: true, rateLimited: true, added: 0, cfg }; }
+  if (!acct) return { ok: true, connected: false, added: 0, cfg };
+  let added = 0;
+  const push = async e => { if (added >= DM_MAX_NEW) return; cfg.queue.push(e); added++; const rule = cfg.rules.find(r => r.id === e.ruleId); if (rule && rule.autoSend && acct.messagingReady) await dmSend(env, n, cfg, e, { auto: true, lang }); else if (!acct.messagingReady) e.state = "draft"; };
+  const kwRules = cfg.rules.filter(r => r.type === "keyword" && r.enabled !== false);
+  if (kwRules.length) {
+    const media = await dmGraph(`${acct.ig}/media?fields=id&limit=10&access_token=${encodeURIComponent(acct.pageToken)}`);
+    if (media.rateLimited) { await env.KV.put(`dmcool:${n}`, "1", { expirationTtl: DM_COOL_MS / 1000 }); await dmSave(env, n, cfg); return { ok: true, rateLimited: true, added, cfg }; }
+    for (const m of (media.j && media.j.data) || []) {
+      if (added >= DM_MAX_NEW) break;
+      const cm = await dmGraph(`${m.id}/comments?fields=id,text,username,from&limit=50&access_token=${encodeURIComponent(acct.pageToken)}`);
+      if (cm.rateLimited) { await env.KV.put(`dmcool:${n}`, "1", { expirationTtl: DM_COOL_MS / 1000 }); await dmSave(env, n, cfg); return { ok: true, rateLimited: true, added, cfg }; }
+      for (const c of (cm.j && cm.j.data) || []) {
+        if (!c.id || cfg.seen["c:" + c.id]) continue;
+        const rule = kwRules.find(r => dmMatch(r, c.text));
+        if (!rule) continue;
+        cfg.seen["c:" + c.id] = 1;
+        const fromId = (c.from && c.from.id) || "", fromUsername = c.username || (c.from && c.from.username) || "";
+        await push({ id: crypto.randomUUID().replace(/-/g, "").slice(0, 12), ruleId: rule.id, kind: "comment", commentId: c.id, mediaId: m.id, fromId, fromUsername, trigger: String(c.text || "").slice(0, 200), text: dmRender(rule.template, { name: fromUsername, keyword: rule.keyword, text: c.text }), state: "awaiting_approval", at: Date.now() });
+      }
+    }
+  }
+  const threadRules = cfg.rules.filter(r => (r.type === "faq" || r.type === "welcome") && r.enabled !== false);
+  if (threadRules.length && added < DM_MAX_NEW) {
+    const conv = await dmGraph(`${acct.pageId}/conversations?platform=instagram&fields=id&limit=10&access_token=${encodeURIComponent(acct.pageToken)}`);
+    if (conv.rateLimited) { await env.KV.put(`dmcool:${n}`, "1", { expirationTtl: DM_COOL_MS / 1000 }); await dmSave(env, n, cfg); return { ok: true, rateLimited: true, added, cfg }; }
+    for (const cv of (conv.j && conv.j.data) || []) {
+      if (added >= DM_MAX_NEW) break;
+      const ms = await dmGraph(`${cv.id}/messages?fields=id,message,from&limit=5&access_token=${encodeURIComponent(acct.pageToken)}`);
+      if (ms.rateLimited) { await env.KV.put(`dmcool:${n}`, "1", { expirationTtl: DM_COOL_MS / 1000 }); await dmSave(env, n, cfg); return { ok: true, rateLimited: true, added, cfg }; }
+      const msgs = (ms.j && ms.j.data) || [];
+      for (const msg of msgs) {
+        if (!msg.id || cfg.seen["m:" + msg.id]) continue;
+        const fromId = (msg.from && msg.from.id) || "";
+        if (!fromId || fromId === acct.ig) continue;
+        const rule = threadRules.find(r => r.type === "faq" ? dmMatch(r, msg.message) : (r.type === "welcome" && !cfg.seen["w:" + cv.id]));
+        if (!rule) continue;
+        cfg.seen["m:" + msg.id] = 1; if (rule.type === "welcome") cfg.seen["w:" + cv.id] = 1;
+        const fromUsername = (msg.from && msg.from.username) || "";
+        await push({ id: crypto.randomUUID().replace(/-/g, "").slice(0, 12), ruleId: rule.id, kind: "thread", threadId: cv.id, fromId, fromUsername, trigger: String(msg.message || "").slice(0, 200), text: dmRender(rule.template, { name: fromUsername, keyword: rule.keyword, text: msg.message }), state: "awaiting_approval", at: Date.now() });
+      }
+    }
+  }
+  await dmSave(env, n, cfg);
+  return { ok: true, added, cfg };
+}
+function dmPublic(cfg, acct, cooled) {
+  return { enabled: !!cfg.enabled, connected: !!acct, messagingReady: !!(acct && acct.messagingReady), username: acct ? acct.username : "", rateLimited: !!cooled, rules: cfg.rules, queue: cfg.queue.slice(-50).reverse() };
+}
+// ===== v180 Instagram DM automation — end =====
 async function appApi(req, env, url, ctx) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: appCors(req) });
   const p = url.pathname.slice(5);
@@ -1143,6 +1352,7 @@ async function appApi(req, env, url, ctx) {
     body = await req.json().catch(() => null);
     if (body === null || typeof body !== "object" || Array.isArray(body)) { if (typeof secFail === "function") await secFail(env, req.headers.get("cf-connecting-ip") || "0", "malformed", p); return appJson(req, { ok: false, error: "bad_json" }, 400); }
   }
+  if (p.startsWith("auth/") || p.startsWith("login/")) { const rlIp = rlCheck("ip:" + (req.headers.get("cf-connecting-ip") || "0"), "auth", 30, 60000); if (!rlIp.ok) return appJson(req, { ok: false, busy: true, retry_s: rlIp.retry_s, error: "Too many tries — konchem aagi malli try cheyyi." }, 429); }
   if (p === "login/start" && req.method === "POST") {
     const en = body.lang === "en", n = appNum(body.number);
     if (!appAllowed(env, n).ok) return appJson(req, { ok: false, error: en ? "This number doesn't have access yet." : "Ee number ki access ledu." }, 403);
@@ -1168,7 +1378,7 @@ async function appApi(req, env, url, ctx) {
     await env.KV.delete(`otp:${n}`);
     const t = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, "0")).join("");
     await env.KV.put(`sess:${t}`, n, { expirationTtl: 86400 * 30 });
-    return appJson(req, { ok: true, token: t, number: n, owner: appAllowed(env, n).owner });
+    return appJson(req, { ok: true, token: t, number: n, owner: appAllowed(env, n).owner, pubid: await pubIdForIdentity(env, { n }) });
   }
   if (p === "health") return appJson(req, { ok: true });
   if (p === "health-state") { try { await env.KV.get("health:probe"); return appJson(req, { ok: true, state: true }); } catch { return appJson(req, { ok: false, state: false }, 503); } } // failover probe: touches the state store, so a quota-dead server is not "healthy"
@@ -1196,11 +1406,13 @@ async function appApi(req, env, url, ctx) {
   if (p === "servers/register" && req.method === "POST") return appJson(req, await serversRegister(env, u.n, body));
   if (p === "servers/provision" && req.method === "POST") return appJson(req, await serversProvision(env, u, body, lang));
   if (p === "logout" && req.method === "POST") { await env.KV.delete(`sess:${(req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim()}`); return appJson(req, { ok: true }); }
-  if (p === "me") { const a = u.acct; try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, owner: u.owner, admin: await isAdminLinked(env, u), premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "" } : null }); }
+  if (p === "me") { const a = u.acct; const pubid = await pubIdForIdentity(env, u); const waPhone = await waLinkedPhoneForUser(env, u); try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, wa_phone: waPhone, pubid, owner: u.owner, admin: await isAdminLinked(env, u), premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "", pubid, wa_phone: waPhone } : null }); }
+  if (p === "connect/whatsapp/code" && req.method === "POST") { const r = await waConnectCodeCreate(env, u); return appJson(req, r, r.ok ? 200 : 400); }
+  if (p === "audit" && req.method === "GET") return appJson(req, { ok: true, entries: await permAuditList(env, u.n, url.searchParams.get("limit") || 50) }); // P1: the user's own permission/audit record, newest first
   if (p.startsWith("account/") && req.method === "POST") return acctPrivate(req, env, u, p, body);
   if (p === "plan") { const bal = await tokBalance(env, u.n); const kt = await keyTierFor(env, u.n); const prem = await isPremium(env, u.n); const pid = await tokPlanId(env, u.n); const voice = PLANS[pid].voice; /* v37: voice assistant included in every plan (was a planvoice KV flag / ₹49 add-on) */ return appJson(req, { ok: true, plan: pid, premium: prem, voice, plans: PLANS, tok: bal, unlimited: bal.unlimited, brain: kt.tier, video_backend: "shared", pro: "soon", pay: { provider: "razorpay", configured: (await payCfgFor(env, u.n)).configured, backup: { provider: "cashfree", configured: (await cfCfgFor(env, u.n)).configured } } }); }
-  if (p === "pay/keys" && req.method === "POST") { if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: "admin_only" }, 403); const prov = String(body.provider || ""); const id = String(body.id || "").replace(/\s+/g, ""), sec = String(body.secret || "").replace(/\s+/g, ""), wh = String(body.webhookSecret || "").replace(/\s+/g, ""); if (prov !== "razorpay" && prov !== "cashfree") return appJson(req, { ok: false, error: "bad_provider" }, 400); if (id.length < 8 || sec.length < 8) return appJson(req, { ok: false, error: "bad_keys" }, 400); /* v148 (re-applied audit fix, lost in v147 deploy): a Razorpay secret is exactly 24 chars — a 23-char paste once sealed silently and every order failed Authentication. Reject incomplete pairs visibly; never seal a broken pair. */ if (prov === "razorpay" && (!/^rzp_(live|test)_/.test(id) || sec.length !== 24)) return appJson(req, { ok: false, error: "bad_keys", detail: "razorpay_pair_incomplete" }, 400); if (prov === "cashfree" && /^rzp_/.test(id)) return appJson(req, { ok: false, error: "bad_keys", detail: "wrong_provider_id" }, 400); const keepWh = wh || ((await payKeysGet(env, prov)) || {}).wh || ""; await payKeysSet(env, prov, id, sec, keepWh); return appJson(req, { ok: true, provider: prov, configured: true }); } // v142: merchant (admin) keys only — Ajju's admin identities; normal users only pay, never enter keys. Sealed, never echoed.
-  if (p.startsWith("admin/")) { if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: "admin_only" }, 403); if (p === "admin/overview" && req.method === "GET") return appJson(req, await adminOverview(env, u)); if (p === "admin/selfprops" && req.method === "GET") { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); return appJson(req, { ok: true, issues: issues.slice(-50), proposals: props.slice(-50) }); } if (p === "admin/selfprop/decide" && req.method === "POST") { const id = String(body.id || ""); const approve = !!body.approve; const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); const prop = props.find(x => x.id === id); if (!prop) return appJson(req, { ok: false, error: "not_found" }, 404); prop.status = approve ? "approved" : "rejected"; prop.decidedAt = Date.now(); prop.decidedBy = u.n; await env.KV.put("selfprops:all", JSON.stringify(props)); if (approve) { const fixes = JSON.parse((await env.KV.get("selffix:queue")) || "[]"); fixes.push({ id: prop.id, summary: prop.summary, at: Date.now(), status: "queued" }); await env.KV.put("selffix:queue", JSON.stringify(fixes.slice(-100))); const rules = JSON.parse((await env.KV.get(`ulearn:${u.n}`)) || "[]"); const rule = `Admin-approved improvement: ${prop.summary.slice(0, 200)}`; if (!rules.includes(rule)) { rules.push(rule); await env.KV.put(`ulearn:${u.n}`, JSON.stringify(rules.slice(-40))); } if (prop.issue) { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const iss = issues.find(x => x.id === prop.issue); if (iss) { iss.status = "fix-approved"; await env.KV.put("uissues:all", JSON.stringify(issues)); } } } return appJson(req, { ok: true, id, status: prop.status }); } if (p === "admin/users" && req.method === "GET") return appJson(req, { ok: true, users: await adminUsers(env) }); if (p === "admin/orders" && req.method === "GET") return appJson(req, { ok: true, orders: await adminOrders(env) }); if (p === "admin/jobs" && req.method === "GET") return appJson(req, { ok: true, jobs: await adminJobs(env) }); if (p === "admin/tokens/credit" && req.method === "POST") { const target = String(body.user || "").trim(); const amt = Math.floor(+body.amount || 0); if (!target || amt <= 0 || amt > 100000000) return appJson(req, { ok: false, error: "bad_credit" }, 400); await tokCreditPermanent(env, target, amt); await env.KV.put(`adminlog:${Date.now()}`, JSON.stringify({ action: "tokens_credit", by: u.n, target, amount: amt, at: Date.now() }), { expirationTtl: 86400 * 180 }); return appJson(req, { ok: true, user: target, credited: amt, balance: await tokBalance(env, target) }); } return appJson(req, { ok: false, error: "not_found" }, 404); }
+  if (p === "pay/keys" && req.method === "POST") { if (!(await isAdminLinked(env, u))) { await secEvent(env, "admin_probe_paykeys", u.n, req.headers.get("cf-connecting-ip") || "", "pay/keys"); return appJson(req, { ok: false, error: "admin_only" }, 403); } const prov = String(body.provider || ""); const id = String(body.id || "").replace(/\s+/g, ""), sec = String(body.secret || "").replace(/\s+/g, ""), wh = String(body.webhookSecret || "").replace(/\s+/g, ""); if (prov !== "razorpay" && prov !== "cashfree") return appJson(req, { ok: false, error: "bad_provider" }, 400); if (id.length < 8 || sec.length < 8) return appJson(req, { ok: false, error: "bad_keys" }, 400); /* v148 (re-applied audit fix, lost in v147 deploy): a Razorpay secret is exactly 24 chars — a 23-char paste once sealed silently and every order failed Authentication. Reject incomplete pairs visibly; never seal a broken pair. */ if (prov === "razorpay" && (!/^rzp_(live|test)_/.test(id) || sec.length !== 24)) return appJson(req, { ok: false, error: "bad_keys", detail: "razorpay_pair_incomplete" }, 400); if (prov === "cashfree" && /^rzp_/.test(id)) return appJson(req, { ok: false, error: "bad_keys", detail: "wrong_provider_id" }, 400); const keepWh = wh || ((await payKeysGet(env, prov)) || {}).wh || ""; const pg = await permCheck(env, u.n, "payment", { microStep: true, lang, target: prov + " merchant keys", action: "save " + prov + " merchant payment keys" }); if (!pg.allowed) { await permAudit(env, u.n, { cls: "payment", target: prov + " merchant keys", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: pg.ask.prompt }, 403); } await payKeysSet(env, prov, id, sec, keepWh); await permAudit(env, u.n, { cls: "payment", target: prov + " merchant keys", basis: pg.basis, result: "done" }); return appJson(req, { ok: true, provider: prov, configured: true }); } // v142: merchant (admin) keys only — Ajju's admin identities; normal users only pay, never enter keys. Sealed, never echoed.
+  if (p.startsWith("admin/")) { if (!(await isAdminLinked(env, u))) { await secEvent(env, "admin_probe", u.n, req.headers.get("cf-connecting-ip") || "", p.slice(0, 60)); return appJson(req, { ok: false, error: "admin_only" }, 403); } if (p === "admin/overview" && req.method === "GET") return appJson(req, await adminOverview(env, u)); if (p === "admin/selfprops" && req.method === "GET") { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); return appJson(req, { ok: true, issues: issues.slice(-50), proposals: props.slice(-50) }); } if (p === "admin/selfprop/decide" && req.method === "POST") { const id = String(body.id || ""); const approve = !!body.approve; const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); const prop = props.find(x => x.id === id); if (!prop) return appJson(req, { ok: false, error: "not_found" }, 404); prop.status = approve ? "approved" : "rejected"; prop.decidedAt = Date.now(); prop.decidedBy = u.n; await env.KV.put("selfprops:all", JSON.stringify(props)); if (approve) { const fixes = JSON.parse((await env.KV.get("selffix:queue")) || "[]"); fixes.push({ id: prop.id, summary: prop.summary, at: Date.now(), status: "queued" }); await env.KV.put("selffix:queue", JSON.stringify(fixes.slice(-100))); const rules = JSON.parse((await env.KV.get(`ulearn:${u.n}`)) || "[]"); const rule = `Admin-approved improvement: ${prop.summary.slice(0, 200)}`; if (!rules.includes(rule)) { rules.push(rule); await env.KV.put(`ulearn:${u.n}`, JSON.stringify(rules.slice(-40))); } if (prop.issue) { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const iss = issues.find(x => x.id === prop.issue); if (iss) { iss.status = "fix-approved"; await env.KV.put("uissues:all", JSON.stringify(issues)); } } } return appJson(req, { ok: true, id, status: prop.status }); } if (p === "admin/users" && req.method === "GET") return appJson(req, { ok: true, users: await adminUsers(env) }); if (p === "admin/orders" && req.method === "GET") return appJson(req, { ok: true, orders: await adminOrders(env) }); if (p === "admin/jobs" && req.method === "GET") return appJson(req, { ok: true, jobs: await adminJobs(env) }); if (p === "admin/tokens/credit" && req.method === "POST") { const target = String(body.user || "").trim(); const amt = Math.floor(+body.amount || 0); if (!target || amt <= 0 || amt > 1000000000000) return appJson(req, { ok: false, error: "bad_credit" }, 400); let creditTo = target, pubid = ""; if (PUBID_RE.test(target)) { creditTo = await pubIdResolve(env, target); if (!creditTo) return appJson(req, { ok: false, error: "id_not_found" }, 404); pubid = target; } await tokCreditPermanent(env, creditTo, amt); await env.KV.put(`adminlog:${Date.now()}`, JSON.stringify({ action: "tokens_credit", by: u.n, target: creditTo, ...(pubid ? { pubid } : {}), amount: amt, at: Date.now() }), { expirationTtl: 86400 * 180 }); return appJson(req, { ok: true, user: creditTo, ...(pubid ? { pubid } : {}), credited: amt, balance: await tokBalance(env, creditTo) }); } return appJson(req, { ok: false, error: "not_found" }, 404); }
   if (p === "pay/order" && req.method === "POST") return appJson(req, await payCreateOrder(env, u.n, String(body.item || body.pack || body.plan || ""))); // v131: Razorpay order (config-gated)
   if (p === "pay/status" && req.method === "GET") return appJson(req, await payOrderStatus(env, u.n, String(url.searchParams.get("order") || ""))); // v131: real payment record + self-heal re-check
   if (p === "pay/refund" && req.method === "POST") return appJson(req, await payRefund(env, u.n, String(body.order || ""))); // v131: owner refund of own paid order
@@ -1464,6 +1676,8 @@ async function appApi(req, env, url, ctx) {
     const h = await history(env, u.n); h.push({ role: "user", content: `[screenshot] ${q}` }, { role: "assistant", content: ans }); await remember(env, u.n, h);
     return appJson(req, { ok: true, vision: true, via, reply: ans });
   }
+  if (p === "plugins" && req.method === "GET") return appJson(req, { ok: true, plugins: pluginRegistry() });
+  if (p === "file/stage" && req.method === "POST") return appFileStage(req, env, u, lang);
   if (p === "edit" && req.method === "POST") return appEdit(req, env, u, lang, body);
   if (p === "agent" && req.method === "POST") return appAgentCreate(req, env, u, lang, body);
   if (p === "result") return appResult(req, env, u, url);
@@ -1563,7 +1777,7 @@ async function appApi(req, env, url, ctx) {
     // renders one row per account + Add/Remove/Default controls.
     const gidx = await gAccts(env, u.n);
     const accounts = gidx.list.map(a => ({ id: a.id, email: a.email, ytChannel: a.ytChannel, ytNoChannel: a.ytNoChannel, ytWall: a.ytWall || "", gmail: a.gmail, yt: a.yt, state: a.state, def: a.id === gidx.def })); // v127: ytWall names the probe wall (apiwall/quota/error) — the throttled re-probe itself lives in divya.js (ytRecheckChannel)
-    return appJson(req, { ok: true, providers: list, accounts, acctCap: GACCT_CAP, acctDef: gidx.def });
+    return appJson(req, { ok: true, providers: list, accounts, acctCap: GACCT_CAP, acctDef: gidx.def, waPhone: await waLinkedPhoneForUser(env, u), pubid: await pubIdForIdentity(env, u) });
   }
   if (p === "connect/link" && req.method === "POST") {
     const prov = String(body.provider || "");
@@ -1650,6 +1864,117 @@ async function postBytes(env, job, videoUrl) {
   if (videoUrl) { const r = await fetch(String(videoUrl)).catch(() => null); if (r && r.ok) return r.arrayBuffer(); }
   return null;
 }
+// ===== P1 permission broker + audit (OpenMausBot pattern, v177) =====
+// One central check for every risky action class. The broker REUSES
+// the existing one-Allow consent records — it never adds a second ask
+// where a consent already covers the action (no-irritation rule):
+//   standing  = setupalways grant / setupconsent scope / a live setup
+//               chain (every chain-creation path is an Allow edge, and
+//               one Allow covers the whole run) / permgrant record.
+//   one-time  = a fresh consent flag on this very request
+//               (body.consent / body.confirm).
+//   micro-step= the user just did the explicit step themselves
+//               (typed the order, tapped the button, submitted the
+//               form) — callers pass microStep:true for that edge.
+// A user Stop (setupstop) outranks every standing basis for setup
+// classes. Denial returns ONE Allow ask naming the exact action.
+// Every wired action appends ONE audit entry to JulieState (through
+// the env.KV facade): {time, cls, target, basis, result}. Entries are
+// per-entry keys (audit:<user>:<time>-<rand>) — append-only, never
+// overwritten. Targets are redacted at write time: no keys,
+// passwords, OTPs or full phone numbers/emails ever land in an entry.
+const PERM_CLASSES = {
+  browser: { action: "work in the browser" },
+  agent: { action: "run an agent job" },
+  message_send: { action: "send a message" },
+  upload_post: { action: "post a video" },
+  key_setup: { action: "create accounts + API keys" },
+  server_setup: { action: "set up a server" },
+  payment: { action: "change payment settings" },
+};
+let _permSeq = 0; // same-millisecond audits keep insertion order in their keys
+function permRedactTarget(s) {
+  let t = String(s || "").replace(/\s+/g, " ").trim().slice(0, 200);
+  t = t.replace(/https?:\/\/[^\s"']+/gi, m => { try { const u = new URL(m); return u.origin + u.pathname.slice(0, 40); } catch { return "[link]"; } });
+  t = t.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, m => "***@" + m.split("@")[1]);
+  t = t.replace(/\b(rzp_(live|test)_[A-Za-z0-9]+|sk-or-v1-[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]+|gsk_[A-Za-z0-9]+|AIza[A-Za-z0-9_-]+|hf_[A-Za-z0-9]+|Bearer\s+\S+)/g, "***");
+  t = t.replace(/\b[A-Za-z0-9_-]{24,}\b/g, "***");
+  t = t.replace(/\+?\d[\d\s-]{6,}\d/g, m => { const d = m.replace(/\D/g, ""); return d.length >= 7 ? "***" + d.slice(-2) : m; });
+  t = t.replace(/\b\d{4,8}\b/g, "***");
+  return t.slice(0, 120);
+}
+function permScopeCovers(cls, scope) {
+  const toks = String(scope || "").split("+");
+  if (cls === "key_setup") return toks.includes("keys") || toks.includes("accounts");
+  if (cls === "server_setup") return toks.includes("server");
+  return false;
+}
+async function permStanding(env, user, cls) {
+  try {
+    const setupCls = cls === "key_setup" || cls === "server_setup";
+    const keys = [`permgrant:${user}`];
+    if (setupCls) keys.push(`setupstop:${user}`, `setupconsent:${user}`, `setupchain:${user}`, `setupalways:${user}`);
+    // One batched read where the store supports it: the broker sits on
+    // the setup-advance path, so its check must stay a single hop.
+    let vals = {};
+    if (typeof env.KV.mget === "function") vals = await env.KV.mget(keys);
+    else for (const k of keys) vals[k] = await env.KV.get(k);
+    if (setupCls && vals[`setupstop:${user}`]) return false;
+    const grant = parseRec(vals[`permgrant:${user}`]);
+    if (grant && Array.isArray(grant.classes) && grant.classes.includes(cls)) return true;
+    if (setupCls) {
+      const consent = parseRec(vals[`setupconsent:${user}`]);
+      if (consent && permScopeCovers(cls, consent.scope)) return true;
+      if (parseRec(vals[`setupchain:${user}`])) return true;
+      if (vals[`setupalways:${user}`]) return true;
+      if (typeof waAlwaysGrant === "function") { const g = await waAlwaysGrant(env, user).catch(() => null); if (g) return true; }
+    }
+  } catch {}
+  return false;
+}
+function permAskLine(action, target, lang) {
+  const tgt = target ? ` (${target})` : "";
+  return lang === "en"
+    ? `Allow needed: ${action}${tgt}. Say "allow" or tap Allow — one Allow covers this, I won't ask again for the same work.`
+    : `Allow kavali: ${action}${tgt}. 'allow' ani cheppu leda Allow nokku — okka Allow tho chestha, ade pani ki malli adaganu.`;
+}
+async function permCheck(env, user, cls, opts = {}) {
+  const meta = PERM_CLASSES[cls];
+  const target = permRedactTarget(opts.target || "");
+  const action = String(opts.action || (meta ? meta.action : cls)).slice(0, 160);
+  if (!meta) return { allowed: false, basis: "none", needsAllow: true, reason: "unknown_class", ask: { cls, action, target, prompt: permAskLine(action, target, opts.lang) } };
+  if (opts.microStep) return { allowed: true, basis: "micro-step", needsAllow: false, ask: null };
+  if (opts.oneTime) return { allowed: true, basis: "one-time", needsAllow: false, ask: null };
+  if (await permStanding(env, user, cls)) return { allowed: true, basis: "standing", needsAllow: false, ask: null };
+  return { allowed: false, basis: "none", needsAllow: true, reason: "needs_allow", ask: { cls, action, target, prompt: permAskLine(action, target, opts.lang) } };
+}
+async function permAudit(env, user, entry) {
+  try {
+    const e = { time: Date.now(), cls: String(entry.cls || ""), target: permRedactTarget(entry.target || ""), basis: ["standing", "one-time", "micro-step", "none"].includes(entry.basis) ? entry.basis : "none", result: String(entry.result || "").slice(0, 24) };
+    let suffix = String(++_permSeq).padStart(4, "0");
+    try { suffix += [...crypto.getRandomValues(new Uint8Array(2))].map(b => b.toString(16).padStart(2, "0")).join(""); } catch { suffix += Math.random().toString(16).slice(2, 6); }
+    await env.KV.put(`audit:${user}:${String(e.time).padStart(13, "0")}-${suffix}`, JSON.stringify(e));
+    return e;
+  } catch { return null; }
+}
+async function permAuditList(env, user, limit = 50) {
+  const lim = Math.max(1, Math.min(100, Math.floor(+limit) || 50));
+  try {
+    const r = await env.KV.list({ prefix: `audit:${user}:`, limit: 1000 });
+    const keys = (r.keys || []).map(k => k.name).sort();
+    const out = [];
+    for (const k of keys.slice(-lim).reverse()) { const e = parseRec(await env.KV.get(k)); if (e) out.push(e); }
+    return out;
+  } catch { return []; }
+}
+async function permRecordGrant(env, user, classes) {
+  const cur = parseRec(await env.KV.get(`permgrant:${user}`)) || { classes: [] };
+  const set = new Set([...(cur.classes || []), ...(classes || []).filter(c => PERM_CLASSES[c])]);
+  await env.KV.put(`permgrant:${user}`, JSON.stringify({ at: Date.now(), classes: [...set] }), { expirationTtl: 86400 * 30 });
+  return [...set];
+}
+// ===== P1 permission broker — end =====
+
 // v135 post options: Julie sets platform special options herself.
 // Pure normalizers (test-extracted). Unsupported options are NAMED,
 // never silently dropped: {option, reason, path}.
@@ -1700,6 +2025,15 @@ function igPostOpts(o = {}) {
   return { body, commentsOff, translation, applied, unsupported };
 }
 async function doPostYoutube(env, n, o, en = false) {
+  // P1 broker: posting needs a basis — the app endpoint's confirm tap
+  // or the chat flow's "cheyu" (both ride o as confirm/_permMicro).
+  const pg = await permCheck(env, n, "upload_post", { microStep: !!(o && (o.confirm === true || o._permMicro === true)), oneTime: !!(o && o._permOneTime === true), lang: en ? "en" : "te", target: "YouTube: " + String((o && o.title) || "video"), action: en ? "post this video to your YouTube channel" : "ee video ni nee YouTube channel lo post cheyyadam" });
+  if (!pg.allowed) { await permAudit(env, n, { cls: "upload_post", target: "YouTube: " + String((o && o.title) || "video"), basis: pg.basis, result: "denied" }); return { ok: false, kind: "needs_allow", needsAllow: true, code: 400, error: pg.ask.prompt }; }
+  const r = await doPostYoutubeInner(env, n, o, en);
+  await permAudit(env, n, { cls: "upload_post", target: "YouTube: " + String((o && o.title) || "video"), basis: pg.basis, result: r && r.ok ? (r.pending ? "started" : "done") : "failed" });
+  return r;
+}
+async function doPostYoutubeInner(env, n, o, en = false) {
   // o: {job, video_url, title, description, tags, privacy, publishAt, account}
   // v97: o.account (id | email | channel substring) picks WHICH connected
   // Google account's channel receives the upload; omitted = default.
@@ -1748,6 +2082,14 @@ async function doPostYoutube(env, n, o, en = false) {
   return res;
 }
 async function doPostInstagram(env, n, o, en = false) {
+  // P1 broker: same basis rule as YouTube (confirm tap / chat "cheyu").
+  const pg = await permCheck(env, n, "upload_post", { microStep: !!(o && (o.confirm === true || o._permMicro === true)), oneTime: !!(o && o._permOneTime === true), lang: en ? "en" : "te", target: "Instagram reel", action: en ? "post this reel to your Instagram account" : "ee reel ni nee Instagram lo post cheyyadam" });
+  if (!pg.allowed) { await permAudit(env, n, { cls: "upload_post", target: "Instagram reel", basis: pg.basis, result: "denied" }); return { ok: false, kind: "needs_allow", needsAllow: true, code: 400, error: pg.ask.prompt }; }
+  const r = await doPostInstagramInner(env, n, o, en);
+  await permAudit(env, n, { cls: "upload_post", target: "Instagram reel", basis: pg.basis, result: r && r.ok ? (r.pending ? "started" : "done") : "failed" });
+  return r;
+}
+async function doPostInstagramInner(env, n, o, en = false) {
   // o: {job, video_url, caption}
   const ig = await igAccount(env, n);
   if (!ig) return { ok: false, code: 400, error: en ? "Instagram is not connected (needs a linked Facebook Page)." : "Instagram connect avvaledu (Facebook Page link kavali)." };
@@ -1867,6 +2209,26 @@ async function doPostInstagram(env, n, o, en = false) {
     if (!r.ok) return appJson(req, { ok: false, error: r.reason === "no-mail-yet" ? "verification mail kanipinchaledu." : "Gmail read avvaledu." }, r.reason === "no-mail-yet" ? 404 : 502);
     return appJson(req, { ok: true, found: true, from: r.from || "", subject: r.subject || "" });
   }
+  if (p === "dm/state" && req.method === "GET") { const cfg = await dmCfg(env, u.n); const acct = await igDmAccount(env, u.n).catch(() => null); return appJson(req, { ok: true, ...dmPublic(cfg, acct, !!(await env.KV.get(`dmcool:${u.n}`))) }); }
+  if (p === "dm/toggle" && req.method === "POST") { const cfg = await dmCfg(env, u.n); cfg.enabled = !!body.enabled; await dmSave(env, u.n, cfg); return appJson(req, { ok: true, enabled: cfg.enabled }); }
+  if (p === "dm/rules" && req.method === "POST") {
+    const cfg = await dmCfg(env, u.n);
+    const type = ["keyword", "welcome", "faq"].includes(body.type) ? body.type : "keyword";
+    const rule = { id: String(body.id || crypto.randomUUID().replace(/-/g, "").slice(0, 12)), name: String(body.name || "Rule").slice(0, 60), type, keyword: String(body.keyword || "").slice(0, 80), template: String(body.template || "").slice(0, 1000), autoSend: !!body.autoSend, enabled: body.enabled !== false };
+    if (!rule.template || (type !== "welcome" && !rule.keyword)) return appJson(req, { ok: false, error: lang === "en" ? "A template (and a keyword) is needed." : "Template (keyword kuda) kavali." }, 400);
+    const ix = cfg.rules.findIndex(r => r.id === rule.id); if (ix >= 0) cfg.rules[ix] = rule; else cfg.rules.push(rule);
+    await dmSave(env, u.n, cfg); return appJson(req, { ok: true, rules: cfg.rules });
+  }
+  if (p === "dm/rules/delete" && req.method === "POST") { const cfg = await dmCfg(env, u.n); cfg.rules = cfg.rules.filter(r => r.id !== String(body.id || "")); await dmSave(env, u.n, cfg); return appJson(req, { ok: true, rules: cfg.rules }); }
+  if (p === "dm/check" && req.method === "POST") { const r = await dmCheck(env, u.n, lang); const acct = await igDmAccount(env, u.n).catch(() => null); return appJson(req, { ok: true, added: r.added || 0, disabled: !!r.disabled, tooSoon: !!r.tooSoon, ...dmPublic(r.cfg, acct, !!r.rateLimited) }); }
+  if (p === "dm/approve" && req.method === "POST") {
+    const cfg = await dmCfg(env, u.n); const e = cfg.queue.find(x => x.id === String(body.id || ""));
+    if (!e) return appJson(req, { ok: false, error: "not found" }, 404);
+    if (typeof body.text === "string" && body.text.trim()) e.text = body.text.slice(0, 1000);
+    const r = await dmSend(env, u.n, cfg, e, { tap: true, lang }); await dmSave(env, u.n, cfg);
+    return appJson(req, { ok: r.ok, error: r.error || "", entry: e }, r.ok ? 200 : 400);
+  }
+  if (p === "dm/discard" && req.method === "POST") { const cfg = await dmCfg(env, u.n); cfg.queue = cfg.queue.filter(x => x.id !== String(body.id || "")); await dmSave(env, u.n, cfg); return appJson(req, { ok: true }); }
   if (p === "post/instagram" && req.method === "POST") {
     if (!body.confirm) return appJson(req, { ok: false, needs_confirm: true, error: lang === "en" ? "Confirm to post this reel to your Instagram account." : "Ee reel ni nee Instagram lo post cheyala? Confirm cheyyi." }, 400);
     const r = await doPostInstagram(env, u.n, body, lang === "en");
@@ -2562,7 +2924,9 @@ async function repoSiteFiles(url) {
   throw new Error("repo files thisukolekapoyanu — repo public dha, link correct dha choodu");
 }
 // Shared by the endpoint and chat: returns {ok:true, site} or throws.
-async function runSiteDeploy(env, n, name, fileSet) {
+async function runSiteDeploy(env, n, name, fileSet, opts = {}) {
+  const pg = await permCheck(env, n, "server_setup", { microStep: !!opts.microStep, oneTime: !!opts.oneTime, target: "site: " + name, action: "deploy site " + name + " to your Cloudflare account" });
+  if (!pg.allowed) { await permAudit(env, n, { cls: "server_setup", target: "site: " + name, basis: pg.basis, result: "denied" }); const e = new Error(pg.ask.prompt); e.needsAllow = true; throw e; }
   const key = await openKey(env, n, "cloudflare");
   if (!key) { const e = new Error("cloudflare-key-missing"); e.missing = "cloudflare"; throw e; }
   const rec = await deployRec(env, n);
@@ -2573,6 +2937,7 @@ async function runSiteDeploy(env, n, name, fileSet) {
   if (ix >= 0) { site.bindings = rec.sites[ix].bindings || {}; rec.sites[ix] = site; } else rec.sites.push(site);
   rec.sites = rec.sites.slice(-25);
   await saveDeployRec(env, n, rec);
+  await permAudit(env, n, { cls: "server_setup", target: site.url || ("site: " + name), basis: pg.basis, result: "done" });
   return site;
 }
 function deployMissingLine(lang) {
@@ -2603,7 +2968,7 @@ async function appDeploy(req, env, u, p, body, lang) {
         if (!bytes) return appJson(req, { ok: false, error: en ? "Zip not found — send the zip data or a staged file id." : "Zip dorakaledu — zip data leda file id ivvu." }, 400);
         entries = await unzipFiles(bytes);
       } else return appJson(req, { ok: false, error: en ? "Source must be a zip or a repo link." : "Source zip leda repo link ayi undali." }, 400);
-      const site = await runSiteDeploy(env, u.n, name, siteFileSet(entries));
+      const site = await runSiteDeploy(env, u.n, name, siteFileSet(entries), { microStep: true });
       return appJson(req, { ok: true, url: site.url, deploymentUrl: site.deploymentUrl, status: site.status, deploymentId: site.deploymentId, files: site.files });
     } catch (e) {
       if (e && e.missing) return appJson(req, { ok: false, missing: e.missing, error: deployMissingLine(lang) }, 400);
@@ -2625,6 +2990,7 @@ async function appDeploy(req, env, u, p, body, lang) {
         db = { name, id: String(c.result.uuid), state: "created", at: Date.now() };
         rec.databases.push(db); rec.databases = rec.databases.slice(-25);
         await saveDeployRec(env, u.n, rec);
+        await permAudit(env, u.n, { cls: "server_setup", target: "database " + name, basis: "micro-step", result: "done" });
       }
       const lst = await cfCall(key, "GET", `/accounts/${acct}/d1/database?name=${encodeURIComponent(name)}`);
       const listed = !!(lst.ok && Array.isArray(lst.result) && lst.result.some(d => d.name === name));
@@ -2659,6 +3025,7 @@ async function appDeploy(req, env, u, p, body, lang) {
     site.bindings = site.bindings || {};
     site.bindings[db.name] = { binding, databaseId: db.id, state, at: Date.now() };
     await saveDeployRec(env, u.n, rec);
+    await permAudit(env, u.n, { cls: "server_setup", target: siteName + " binding " + binding, basis: "micro-step", result: "done" });
     return appJson(req, { ok: true, state, binding, database_name: db.name, database_id: db.id, note });
   }
   return appJson(req, { ok: false, error: "not found" }, 404);
@@ -2683,7 +3050,7 @@ async function deployChatReply(env, u, text, lang) {
     try {
       const { entries, repoName } = await repoSiteFiles(urlM[0]);
       const name = sanitizeProjectName(repoName) || "my-site";
-      const site = await runSiteDeploy(env, u.n, name, siteFileSet(entries));
+      const site = await runSiteDeploy(env, u.n, name, siteFileSet(entries), { microStep: true });
       return en
         ? `Deployed ✓ — your site is ${site.status === "live" ? "live" : "deployed"}: ${site.url} (${site.files} files, on your own Cloudflare account). Say "connect a database" when you want data in it.`
         : `Deploy ayyindhi ✓ — nee site ${site.status === "live" ? "live" : "deploy"} ayyindhi: ${site.url} (${site.files} files, nee own Cloudflare account lone). Data kavali ante "database connect cheyu" ani cheppu.`;
@@ -2708,7 +3075,9 @@ async function deployChatReply(env, u, text, lang) {
 // chat is taken structurally — resolved, tested and saved right here —
 // and is NEVER sent to the model, echoed back, logged, or left in the
 // stored history (the caller redacts the history entry before writing).
-const CHAT_KEY_RX = /\b(gsk_[A-Za-z0-9]{20,}|sk-or-v1-[A-Za-z0-9\-_]{20,}|sk-ant-[A-Za-z0-9\-_]{20,}|AIza[A-Za-z0-9\-_]{20,}|hf_[A-Za-z0-9]{20,}|csk-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9\-_]{20,}|sk-(?:proj-)?[A-Za-z0-9\-_]{20,}|rzp_(?:live|test)_[A-Za-z0-9]{10,})\b/;
+const CHAT_KEY_RX = /\b(gsk_[A-Za-z0-9]{20,}|sk-or-v1-[A-Za-z0-9\-_]{20,}|sk-ant-[A-Za-z0-9\-_]{20,}|AIza[A-Za-z0-9\-_]{20,}|hf_[A-Za-z0-9]{20,}|csk-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9\-_]{20,}|sk-(?:proj-)?[A-Za-z0-9\-_]{20,}|rzp_(?:live|test)_[A-Za-z0-9]{10,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9\-]{10,})\b/;
+function redactKeys(text) { return String(text || "").replace(new RegExp(CHAT_KEY_RX.source, "g"), "••••••").replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, "••••••"); }
+function redactSecrets(text) { return redactKeys(text).replace(/((?:password|passwd|pwd|pass)\s*(?:is|:|=)\s*)\S+/gi, "$1••••••"); }
 function extractChatModelKey(text) {
   const s = String(text || "");
   const m = s.match(CHAT_KEY_RX);
@@ -3580,7 +3949,7 @@ function langSignal(text) {
   if (/[\u0C00-\u0C7F]/.test(t)) return "te";
   if (/[\u0B80-\u0BFF]/.test(t)) return "ta";
   if (/[\u0900-\u097F]/.test(t)) return "hi";
-  if (/\b(entha|ayindhi|ayyindhi|ayindha|ayyindha|cheyu|cheyyi|chesav|chesa|mathrame|matrame|motham|mottham|ikkade|undali|chupistham|chupinchadam|telguu|telugu|kuda|anni|inka|sare|avunu|ledhu|ledu|icha|kadha|ndhuku|enduku|malli|cheyadam|ledha|topix|ichina|aduguthunnav|aagipoyindhi|oka|pedha|pedda|chesi|ivvu|velthunatu|velthunna|velthundhi|undhi|unnayi|kavali|cheppu|chudu|pettu|theesuko|tharvatha|tarvatha|ippudu|emiti|enti|ela|ekkada|evaru|naaku|naku|neeku|meeru|memu|vallu|adhi|idhi|aa|ee)\b/i.test(t)) return "te";
+  if (/\b(entha|ayindhi|ayyindhi|ayindha|ayyindha|cheyu|cheyyi|chesav|chesa|mathrame|matrame|motham|mottham|ikkade|undali|chupistham|chupinchadam|telguu|telugu|kuda|anni|inka|sare|avunu|ledhu|ledu|icha|kadha|ndhuku|enduku|malli|cheyadam|ledha|topix|ichina|aduguthunnav|aagipoyindhi|oka|pedha|pedda|chesi|ivvu|velthunatu|velthunna|velthundhi|undhi|unnayi|kavali|cheppu|chudu|pettu|aapu|aapesanu|aapandi|theesuko|tharvatha|tarvatha|ippudu|emiti|enti|ela|ekkada|evaru|naaku|naku|neeku|meeru|memu|vallu|adhi|idhi|aa|ee)\b/i.test(t)) return "te";
   /* v169 (Ajju 2026-12-05): code-mixed chat (Telugu with English
      words here and there) gets the SAME mix back — not pure
      one language. */
@@ -3588,7 +3957,7 @@ function langSignal(text) {
   if (teMix) return "te-mix";
   if (/\b(enna|eppadi|epdi|seyyu|seinga|venum|illa|irukku|irukaa|sollu|sollunga|panra|panren|pannu|tamil|kudunga|paaru|theriyum|romba|konjam|aama|seri)\b/i.test(t)) return "ta-Latn";
   if (/\b(kya|hai|hain|karo|karna|chahiye|mujhe|kaise|bhi|nahi|nahin|banao|bana|hindi|bolo|samjhao|dikhao|kitna|kab|kyun|accha|theek|mera|tera|aap|tum)\b/i.test(t)) return "hi-Latn";
-  if (/\b(the|what|how|when|please|make|create)\b/i.test(t) && !/\b(cheyu|cheyyi|lo|kuda|anni|inka|mathrame|matrame)\b/i.test(t)) return "en";
+  if (/\b(the|what|how|when|please|make|create|stop|start|reminder|reminders|open|play|show|list|set|turn|off|delete|remove|add|send|check)\b/i.test(t) && !/\b(cheyu|cheyyi|lo|kuda|anni|inka|mathrame|matrame)\b/i.test(t)) return "en"; // v185: plain English orders signal English
   return null;
 }
 function replyLangFor(text, lang) { return langSignal(text) || (lang === "en" ? "en" : "te"); }
@@ -4054,7 +4423,7 @@ async function cfCfgFor(env) { const s = await payKeysGet(env, "cashfree"); if (
 // v142: admin dashboard data (admin identities only; never returns
 // key material — provider state is configured booleans only).
 async function kvListAll(env, prefix, cap = 500) { const out = []; let cursor; do { const r = await env.KV.list({ prefix, cursor }); for (const k of (r.keys || [])) { out.push(k.name); if (out.length >= cap) return out; } cursor = r.list_complete ? undefined : r.cursor; } while (cursor); return out; }
-async function adminUsers(env) { const keys = await kvListAll(env, "acct:", 200); const users = []; for (const k of keys) { const a = JSON.parse((await env.KV.get(k)) || "null"); if (!a) continue; const n = a.phone || `u_${a.uid}`; const bal = await tokBalance(env, n); users.push({ n, uid: a.uid, name: a.name || "", email: a.email || "", phone: a.phone || "", plan: await tokPlanId(env, n), premium: await isPremium(env, n), tokens: { weekLeft: bal.weekLeft, permanent: bal.permanent }, created: a.created || 0 }); } return users.sort((x, y) => (y.created || 0) - (x.created || 0)); }
+async function adminUsers(env) { const keys = await kvListAll(env, "acct:", 200); const users = []; for (const k of keys) { const a = JSON.parse((await env.KV.get(k)) || "null"); if (!a) continue; const n = a.phone || `u_${a.uid}`; const bal = await tokBalance(env, n); users.push({ n, uid: a.uid, pubid: await pubIdAllot(env, a), name: a.name || "", email: a.email || "", phone: a.phone || "", plan: await tokPlanId(env, n), premium: await isPremium(env, n), tokens: { weekLeft: bal.weekLeft, permanent: bal.permanent, planLeft: bal.planLeft }, created: a.created || 0 }); } return users.sort((x, y) => (y.created || 0) - (x.created || 0)); }
 async function adminOrders(env) { const keys = await kvListAll(env, "payorder:", 300); const orders = []; for (const k of keys) { const o = JSON.parse((await env.KV.get(k)) || "null"); if (o) orders.push({ orderId: k.slice(9), user: o.n || "", plan: o.plan || "", amount: o.amount || 0, tokens: o.tokens || 0, status: o.status || "", provider: o.provider || "razorpay", ts: o.ts || o.paidAt || 0 }); } return orders.sort((a, b) => b.ts - a.ts); }
 async function adminJobs(env) { const keys = await kvListAll(env, "appjob:", 200); const jobs = []; for (const k of keys) { const j = JSON.parse((await env.KV.get(k)) || "null"); if (!j || !j.job) continue; const jr = parseRec(await env.KV.get(`job:${j.job}`)); jobs.push({ user: k.slice(7), job: j.job, brief: String(j.brief || "").slice(0, 120), state: (jr && jr.state) || j.state || "running", at: j.at || 0 }); } return jobs.sort((a, b) => b.at - a.at); }
 async function adminConnects(env, n) { return Promise.all(Object.entries(PROVIDERS).map(async ([id, pr]) => { const t = JSON.parse((await env.KV.get(`tok:${n}:${id}`)) || "null"); return { id, name: pr.title.replace(" connect", ""), connected: !!t, who: (t && t.who) || "" }; })); }
@@ -4480,17 +4849,21 @@ async function appKeys(req, env, u, p, body, lang) {
     if (!r || !r.ok || !j.key) return appJson(req, { ok: false, error: en ? "OpenRouter didn't give a key. Try connecting again." : "OpenRouter key ivvaledu. Malli connect cheyyi." }, 400);
     const res = await KEYPROV.openrouter.test(j.key);
     await env.KV.put("dbg:orx", JSON.stringify({ at: new Date().toISOString(), fields: Object.keys(j), prefix: String(j.key).slice(0, 9), len: String(j.key).length, test: res.status, msg: res.msg || "" }), { expirationTtl: 86400 * 2 });
+    const pg = await permCheck(env, u.n, "key_setup", { microStep: true, lang, target: "OpenRouter key", action: "save your OpenRouter API key" }); if (!pg.allowed) { await permAudit(env, u.n, { cls: "key_setup", target: "OpenRouter key", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: pg.ask.prompt }, 403); }
     await storeKey(env, u.n, "openrouter", j.key, res.ok ? { ...res, source: "manual" } : { who: "OpenRouter", source: "manual" });
+    await permAudit(env, u.n, { cls: "key_setup", target: "OpenRouter key", basis: pg.basis, result: "done" });
     return appJson(req, { ok: true, provider: "openrouter", who: res.who || "OpenRouter" });
   }
   if (!KEYPROV[prov]) return appJson(req, { ok: false, error: "unknown provider" }, 400);
   if (p === "keys/save") {
-    if (body.consent !== true) return appJson(req, { ok: false, error: en ? "Please allow first." : "Mundu permission ivvu." }, 400);
+    const pg = await permCheck(env, u.n, "key_setup", { oneTime: body.consent === true, lang, target: prov + " key", action: "save your " + prov + " API key" });
+    if (!pg.allowed) { await permAudit(env, u.n, { cls: "key_setup", target: prov + " key", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: en ? "Please allow first." : "Mundu permission ivvu." }, 400); }
     const key = String(body.key || "").trim();
     if (key.length < 16 || key.length > 400 || /\s/.test(key)) return appJson(req, { ok: false, error: en ? "That doesn't look like a key." : "Idi key laaga ledu." }, 400);
     const res = await KEYPROV[prov].test(key).catch(() => ({ ok: false, status: 0 }));
     if (!res.ok) return appJson(req, { ok: false, error: en ? `Key test failed (${res.status || "network"}). Check and paste again.` : `Key test fail ayyindi (${res.status || "network"}). Check chesi malli paste cheyyi.` }, 400);
     await storeKey(env, u.n, prov, key, { ...res, source: "manual" });
+    await permAudit(env, u.n, { cls: "key_setup", target: prov + " key", basis: pg.basis, result: "done" });
     return appJson(req, { ok: true, provider: prov, who: res.who });
   }
   if (p === "keys/test") {
@@ -4567,12 +4940,205 @@ function phoneAppIntent(text) {
   }
   return null;
 }
+// ---- recurring reminder presets (2026-12-05): water / lunch / bills ----
+// Character-led presets set by chat ("water reminder pettu", "lunch ki
+// daily 1 ki remind cheyu", "bills ki month 5th remind cheyu" + English
+// equivalents), stored per user at rrem:<n>, fired by the existing */15
+// Worker cron sweep (rremSweep rides scheduled(); no new cron, no
+// per-minute scan). Each preset carries nextAt + lastSlot: the sweep
+// claims a slot by writing the advanced nextAt BEFORE delivering, so a
+// slot fires exactly once even across overlapping sweeps/restarts.
+// Delivery = a Julie mascot line in the user's stored language, pushed
+// to chat history and, for phone-number users, sent on WhatsApp too.
+const RREM_WAKE_START = 7 * 60, RREM_WAKE_END = 22 * 60; // 07:00-22:00 local
+const RREM_GRACE = { water: 30 * 60000, lunch: 3 * 3600000, bills: 48 * 3600000 };
+function rremTzParts(ms, tz) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+  return { y: +p.year, mo: +p.month, d: +p.day, h: +p.hour % 24, mi: +p.minute, s: +p.second };
+}
+function rremTzMs(y, mo, d, h, mi, tz) {
+  let guess = Date.UTC(y, mo - 1, d, h, mi, 0);
+  for (let i = 0; i < 2; i++) {
+    const p = rremTzParts(guess, tz);
+    guess += Date.UTC(y, mo - 1, d, h, mi, 0) - Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi, p.s);
+  }
+  return guess;
+}
+function rremAddDays(y, mo, d, n) { const t = new Date(Date.UTC(y, mo - 1, d + n)); return { y: t.getUTCFullYear(), mo: t.getUTCMonth() + 1, d: t.getUTCDate() }; }
+function rremNextWater(nowMs, everyMin, startMin, endMin, tz) {
+  const step = Math.max(15, Math.min(480, (everyMin | 0) || 60));
+  const p = rremTzParts(nowMs, tz);
+  const nowMin = p.h * 60 + p.mi;
+  for (let dayOff = 0; dayOff < 2; dayOff++) {
+    const date = rremAddDays(p.y, p.mo, p.d, dayOff);
+    for (let slot = startMin; slot < endMin; slot += step) {
+      if (dayOff === 0 && slot <= nowMin) continue;
+      const ms = rremTzMs(date.y, date.mo, date.d, Math.floor(slot / 60), slot % 60, tz);
+      if (ms > nowMs) return ms;
+    }
+  }
+  const date = rremAddDays(p.y, p.mo, p.d, 1);
+  return rremTzMs(date.y, date.mo, date.d, Math.floor(startMin / 60), startMin % 60, tz);
+}
+function rremNextDaily(nowMs, h, mi, tz) {
+  const p = rremTzParts(nowMs, tz);
+  let ms = rremTzMs(p.y, p.mo, p.d, h, mi, tz);
+  if (ms <= nowMs) { const t = rremAddDays(p.y, p.mo, p.d, 1); ms = rremTzMs(t.y, t.mo, t.d, h, mi, tz); }
+  return ms;
+}
+function rremDaysInMonth(y, mo) { return new Date(Date.UTC(y, mo, 0)).getUTCDate(); }
+function rremNextMonthly(nowMs, day, h, mi, tz) {
+  const p = rremTzParts(nowMs, tz);
+  const mk = (y, mo) => rremTzMs(y, mo, Math.min(day, rremDaysInMonth(y, mo)), h, mi, tz);
+  let ms = mk(p.y, p.mo);
+  if (ms <= nowMs) { const nm = p.mo === 12 ? { y: p.y + 1, mo: 1 } : { y: p.y, mo: p.mo + 1 }; ms = mk(nm.y, nm.mo); }
+  return ms;
+}
+function rremNextFor(pr, nowMs, tz) {
+  if (pr.kind === "water") return rremNextWater(nowMs, pr.everyMin, pr.startMin ?? RREM_WAKE_START, pr.endMin ?? RREM_WAKE_END, tz);
+  if (pr.kind === "lunch") return rremNextDaily(nowMs, pr.h ?? 13, pr.mi ?? 0, tz);
+  return rremNextMonthly(nowMs, pr.day || 1, pr.h ?? 9, pr.mi ?? 0, tz);
+}
+function rremPresetOf(t) {
+  if (/\b(water|neellu|neelu|hydrat\w*)\b|నీళ్ళు|నీరు/.test(t)) return "water";
+  if (/\b(lunch|bhojanam|madhyahnam)\b|లంచ్|భోజనం/.test(t)) return "lunch";
+  if (/\b(bills?|billu)\b|బిల్లు/.test(t)) return "bills";
+  return "";
+}
+function rremClock(h, mi, ap, lunchAdjust) {
+  h = (+h) % 24; mi = +(mi || 0);
+  if (ap === "pm" && h < 12) h += 12;
+  if (ap === "am" && h === 12) h = 0;
+  if (!ap && lunchAdjust && h < 7) h += 12; // lunch "1 ki" = 1 PM
+  return { h, mi };
+}
+function rremIntent(text) {
+  const t = normTe(text); let m;
+  const preset = rremPresetOf(t);
+  const stopWord = /\b(aapu|aapeyyi|aapey|stop|off|vaddu|bandh|cancel)\b|ఆపు/.test(t);
+  if (stopWord && preset && /\b(reminders?|gurthu)\b/.test(t)) return { intent: "rreminder", op: "stop", preset };
+  if (stopWord && !preset && /\breminders?\b/.test(t)) return { intent: "rreminder", op: "stop", preset: "all" };
+  if (/\b(my reminders|reminders list|naa reminders|reminders chupinchu)\b/.test(t)) return { intent: "rreminder", op: "list" };
+  if (!preset) return null;
+  const recur = /\b(every|daily|prathi|roju|monthly|month|hourly|okasari)\b/.test(t);
+  const phrase = /\b(reminders?|remind|gurthu)\b/.test(t) && /\b(pettu|petu|set|cheyu|kavali|start)\b/.test(t);
+  if (!recur && !phrase) return null; // one-shot shapes ("remind me in 10 minutes...", "remind me at 5pm...") stay one-shot
+  const out = { intent: "rreminder", op: "set", preset };
+  if (preset === "water") {
+    let everyMin = 60;
+    if ((m = t.match(/\b(?:every|prathi)\s+(\d+)\s*(min\w*|nimish\w*|hours?|ganta\w*|hrs?)/))) everyMin = +m[1] * (/^(h|g)/.test(m[2]) ? 60 : 1);
+    else if ((m = t.match(/(\d+)\s*(?:min\w*|nimish\w*)\s*ki\s*okasari/))) everyMin = +m[1];
+    else if ((m = t.match(/\b(\d+)\s*(?:min\w*|nimish\w*)\s*ki\b/))) everyMin = +m[1];
+    out.everyMin = Math.max(15, Math.min(480, everyMin));
+    out.startMin = RREM_WAKE_START; out.endMin = RREM_WAKE_END;
+    if ((m = t.match(/\bfrom\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s+to\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/)) || (m = t.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*nunchi\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*varaku/))) {
+      const a = rremClock(m[1], m[2], m[3], false); let b = rremClock(m[4], m[5], m[6], false);
+      if (!m[6] && b.h <= a.h) b = { h: b.h + 12, mi: b.mi };
+      const sMin = a.h * 60 + a.mi, eMin = b.h * 60 + b.mi;
+      if (sMin < eMin) { out.startMin = sMin; out.endMin = eMin; }
+    }
+  } else if (preset === "lunch") {
+    let c = { h: 13, mi: 0 };
+    if ((m = t.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/))) c = rremClock(m[1], m[2], m[3], false);
+    else if ((m = t.match(/\b(\d{1,2})(?::(\d{2}))?\s*ki\b/))) c = rremClock(m[1], m[2], "", true);
+    else if ((m = t.match(/\bat\s+(\d{1,2})(?::(\d{2}))?\b/))) c = rremClock(m[1], m[2], "", true);
+    out.h = c.h; out.mi = c.mi;
+  } else {
+    let day = 1;
+    if ((m = t.match(/\bmonth\s*(\d{1,2})(?:st|nd|rd|th)?\b/))) day = +m[1];
+    else if ((m = t.match(/\b(\d{1,2})(?:st|nd|rd|th)\b/))) day = +m[1];
+    else if ((m = t.match(/\bdate\s*(\d{1,2})\b/))) day = +m[1];
+    else if ((m = t.match(/\b(\d{1,2})\s*(?:ki|na|roju)\b/))) day = +m[1];
+    out.day = Math.max(1, Math.min(31, day));
+    let c = { h: 9, mi: 0 };
+    if ((m = t.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/))) c = rremClock(m[1], m[2], m[3], false);
+    else if ((m = t.match(/\b(\d{1,2})(?::(\d{2}))?\s*ki\b/)) && +m[1] !== out.day) c = rremClock(m[1], m[2], "", false);
+    out.h = c.h; out.mi = c.mi;
+  }
+  return out;
+}
+async function rremLoad(env, n) { try { const r = JSON.parse((await env.KV.get(`rrem:${n}`)) || "null"); return r && typeof r === "object" ? r : { presets: {} }; } catch { return { presets: {} }; } }
+async function rremSave(env, n, rec) {
+  if (!Object.keys(rec.presets || {}).length) { await env.KV.delete(`rrem:${n}`); return; }
+  await env.KV.put(`rrem:${n}`, JSON.stringify(rec));
+  try { if ((await env.KV.get("rrem:any")) !== "1") await env.KV.put("rrem:any", "1"); } catch {}
+}
+function rremText(kind, lang) {
+  const L = {
+    water: { en: "🐧 Julie reminder: drink a glass of water now — your body will thank you.", te: "🐧 Julie gurthu chesthondi: ippudu oka glass neellu taagu — body ki chala manchidi.", "hi-Latn": "🐧 Julie yaad dila rahi hai: abhi ek glass paani pi lo.", "ta-Latn": "🐧 Julie nyabagam paduthura: ippo oru glass thanni kudi.", hi: "🐧 जूली याद दिला रही है: अभी एक गिलास पानी पी लो।", ta: "🐧 ஜூலி நினைவூட்டுகிறாள்: இப்போது ஒரு கிளாஸ் தண்ணீர் குடி." },
+    lunch: { en: "🐧 Julie reminder: it's lunch time — eat well and take a small break.", te: "🐧 Julie gurthu chesthondi: lunch time ayyindi — baga tini, konchem rest teesuko.", "hi-Latn": "🐧 Julie yaad dila rahi hai: lunch ka time ho gaya — achhe se kha lo.", "ta-Latn": "🐧 Julie nyabagam paduthura: lunch neram aayiduchu — nalla saapidu.", hi: "🐧 जूली याद दिला रही है: लंच का समय हो गया — अच्छे से खा लो।", ta: "🐧 ஜூலி நினைவூட்டுகிறாள்: மதிய உணவு நேரம் — நன்றாக சாப்பிடு." },
+    bills: { en: "🐧 Julie reminder: bills day — check and pay today's bills before late fees.", te: "🐧 Julie gurthu chesthondi: ee roju bills day — late fee padakunda bills check chesi pay cheyu.", "hi-Latn": "🐧 Julie yaad dila rahi hai: aaj bills ka din hai — late fee se pehle bills check karke pay kar do.", "ta-Latn": "🐧 Julie nyabagam paduthura: indha naal bills naal — late fee varama bills check panni pay pannu.", hi: "🐧 जूली याद दिला रही है: आज बिल का दिन है — लेट फीस से पहले बिल देखकर भुगतान कर दो।", ta: "🐧 ஜூலி நினைவூட்டுகிறாள்: இன்று பில் நாள் — தாமத கட்டணம் வராமல் பில்களைச் சரிபார்த்து செலுத்து." },
+  };
+  const row = L[kind] || L.water;
+  return row[lang] || (lang === "en" ? row.en : row.te);
+}
+function rremFmtMin(min) { const h24 = Math.floor(min / 60), mi = min % 60, ap = h24 >= 12 ? "PM" : "AM", h = h24 % 12 || 12; return `${h}:${String(mi).padStart(2, "0")} ${ap}`; }
+function rremWhen(ms, tz) { return new Date(ms).toLocaleString("en-IN", { timeZone: tz, day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); }
+function rremSetText(kind, pr, lang, tz) {
+  const en = lang === "en", when = rremWhen(pr.nextAt, tz);
+  if (kind === "water") return en ? `Water reminder is on — every ${pr.everyMin} minutes between ${rremFmtMin(pr.startMin)} and ${rremFmtMin(pr.endMin)}. Next one at ${when}. Say "stop water reminder" to turn it off.` : `Water reminder pettanu — prathi ${pr.everyMin} nimishalaki, ${rremFmtMin(pr.startMin)} nunchi ${rremFmtMin(pr.endMin)} varaku. Next dhi ${when} ki vasthundi. Aapali ante "water reminder aapu" ani cheppu.`;
+  if (kind === "lunch") return en ? `Lunch reminder is on — daily at ${rremFmtMin(pr.h * 60 + pr.mi)}. Next one ${when}. Say "stop lunch reminder" to turn it off.` : `Lunch reminder pettanu — daily ${rremFmtMin(pr.h * 60 + pr.mi)} ki. Next dhi ${when} ki vasthundi. Aapali ante "lunch reminder aapu" ani cheppu.`;
+  return en ? `Bills reminder is on — every month on day ${pr.day} at ${rremFmtMin(pr.h * 60 + pr.mi)}. Next one ${when}. Say "stop bills reminder" to turn it off.` : `Bills reminder pettanu — prathi month ${pr.day} date ${rremFmtMin(pr.h * 60 + pr.mi)} ki. Next dhi ${when} ki vasthundi. Aapali ante "bills reminder aapu" ani cheppu.`;
+}
+function rremDescribe(kind, pr, lang, tz) {
+  const en = lang === "en";
+  if (kind === "water") return en ? `Water: every ${pr.everyMin} min, ${rremFmtMin(pr.startMin)}-${rremFmtMin(pr.endMin)} (next ${rremWhen(pr.nextAt, tz)})` : `Water: prathi ${pr.everyMin} nimishalaki, ${rremFmtMin(pr.startMin)}-${rremFmtMin(pr.endMin)} (next ${rremWhen(pr.nextAt, tz)})`;
+  if (kind === "lunch") return en ? `Lunch: daily ${rremFmtMin(pr.h * 60 + pr.mi)} (next ${rremWhen(pr.nextAt, tz)})` : `Lunch: daily ${rremFmtMin(pr.h * 60 + pr.mi)} (next ${rremWhen(pr.nextAt, tz)})`;
+  return en ? `Bills: monthly day ${pr.day}, ${rremFmtMin(pr.h * 60 + pr.mi)} (next ${rremWhen(pr.nextAt, tz)})` : `Bills: month ${pr.day} date, ${rremFmtMin(pr.h * 60 + pr.mi)} (next ${rremWhen(pr.nextAt, tz)})`;
+}
+async function rremSweep(env, nowMs) {
+  const now = nowMs || Date.now();
+  try {
+    if ((await env.KV.get("rrem:any")) === "0") return { scanned: 0, fired: 0 }; // quota: idle sweeps cost one read, no list scan
+    const list = await env.KV.list({ prefix: "rrem:" });
+    let anyActive = false, fired = 0;
+    for (const k of (list.keys || [])) {
+      if (k.name === "rrem:any") continue;
+      const n = k.name.slice(5);
+      try {
+        const rec = await rremLoad(env, n);
+        const presets = rec.presets || {};
+        const kinds = Object.keys(presets);
+        if (!kinds.length) continue;
+        anyActive = true;
+        const tz = rec.tz || "Asia/Kolkata";
+        const deliveries = [];
+        let changed = false;
+        for (const kind of kinds) {
+          const pr = presets[kind];
+          if (!pr) continue;
+          if (!pr.nextAt) { pr.nextAt = rremNextFor(pr, now, tz); changed = true; continue; }
+          if (pr.nextAt > now) continue;
+          const slot = pr.nextAt, late = now - slot;
+          pr.nextAt = rremNextFor(pr, now, tz);
+          changed = true;
+          if (pr.lastSlot === slot) continue; // this slot already fired
+          pr.lastSlot = slot;
+          if (late > (RREM_GRACE[kind] || 3600000)) continue; // stale slot: advance silently, no catch-up spam
+          deliveries.push(kind);
+        }
+        if (changed) await rremSave(env, n, rec); // claim first: advanced nextAt + lastSlot land before any send
+        for (const kind of deliveries) {
+          const text = rremText(kind, rec.lang || "te");
+          try { const h = await history(env, n); h.push({ role: "assistant", content: text }); await remember(env, n, h); } catch {}
+          if (/^\d{7,15}$/.test(String(n))) { try { await waSendText(env, String(n), text); } catch {} }
+          fired++;
+        }
+      } catch {}
+    }
+    if (!anyActive) { try { if ((await env.KV.get("rrem:any")) !== "0") await env.KV.put("rrem:any", "0"); } catch {} }
+    return { scanned: (list.keys || []).length, fired };
+  } catch { return { scanned: 0, fired: 0 }; }
+}
+
 function ruleIntent(text) {
   const raw = text.trim().replace(/[.!?।]+$/, "");
   const t = normalizeIntentText(raw); let m;
   const waSend = waOpenSendIntent(raw);
   const appOpen = phoneAppIntent(raw); if (appOpen) return appOpen;
   if (waSend) return waSend;
+  const rr = rremIntent(t);
+  if (rr) return rr;
   if ((m = t.match(/^(?:please\s+)?(?:call|phone|dial|కాల్ చేయి|కాల్)\s+(.+)$/i)) || (m = t.match(/^(.+?)\s+(?:ki|ku|కి|కు)\s+(?:call|phone|కాల్)\s*(?:cheyyi|chey|chei|cheyu|చేయి|చెయ్యి)?$/i))) return { intent: "call", name: m[1].trim() };
   if ((m = t.match(/^(?:whats\s?app|wa|వాట్సాప్)\s+(?:to\s+)?(\+?[\d\s-]{7,}|\S+)\s+(?:that\s+|saying\s+)?(.+)$/i))) return { intent: "whatsapp", name: m[1].trim(), message: m[2].trim() };
   if ((m = t.match(/^(?:send\s+)?(?:a\s+)?(?:whats\s?app|message|msg|text)\s+(?:to\s+)(\S+)\s+(?:that\s+|saying\s+)?(.+)$/i))) return { intent: "whatsapp", name: m[1].trim(), message: m[2].trim() };
@@ -4726,15 +5292,21 @@ async function ytFirstVideoId(env, n, q) {
       if (vid) return vid;
     }
   } catch {}
-  try {
-    // Route 2: YouTube's own innertube search (same call the web player
-    // makes; no key needed) — the results HTML is consent-walled for
-    // datacenter fetches, this JSON route is not.
-    const r = await fetch("https://www.youtube.com/youtubei/v1/search", { method: "POST", headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36" }, body: JSON.stringify({ context: { client: { clientName: "WEB", clientVersion: "2.20240101.00.00", hl: "en", gl: "IN" } }, query: q }) });
-    const j = await r.json().catch(() => ({}));
-    const vid = JSON.stringify(j).match(/"videoId":"([A-Za-z0-9_-]{11})"/);
-    if (vid) return vid[1];
-  } catch {}
+  // Route 2: YouTube's own innertube search (same call the player
+  // makes; no key needed) — the results HTML is consent-walled for
+  // datacenter fetches, this JSON route is not. WEB first, then the
+  // ANDROID client (the WEB route intermittently returns an empty
+  // shelf from datacenter egress — the search-page fallback that
+  // followed played nothing). Parse prefers a real videoRenderer
+  // result over the first raw videoId (ads/shelves carry ids too).
+  const pickVid = j => { const s = JSON.stringify(j); const m = s.match(/"videoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})"/) || s.match(/"videoId":"([A-Za-z0-9_-]{11})"/); return m ? m[1] : ""; };
+  for (const client of [{ clientName: "WEB", clientVersion: "2.20240101.00.00" }, { clientName: "ANDROID", clientVersion: "19.09.37", androidSdkVersion: 30 }]) {
+    try {
+      const r = await fetch("https://www.youtube.com/youtubei/v1/search", { method: "POST", headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36" }, body: JSON.stringify({ context: { client: { ...client, hl: "en", gl: "IN" } }, query: q }) });
+      const vid = pickVid(await r.json().catch(() => ({})));
+      if (vid) return vid;
+    } catch {}
+  }
   try {
     const html = await (await fetch("https://www.youtube.com/results?search_query=" + encodeURIComponent(q), { headers: { "user-agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36", "accept-language": "en-IN,en;q=0.9" } })).text();
     const m = html.match(/"videoId":"([A-Za-z0-9_-]{11})"/);
@@ -4823,7 +5395,10 @@ async function appAssist(env, u, body, lang) {
       // Julie sends from her OWN connected WhatsApp number via the
       // Cloud API; the user does nothing. The wa.me prefill survives
       // ONLY as a labeled fallback when the send itself fails.
+      const pg = await permCheck(env, u.n, "message_send", { microStep: true, lang, target: num, action: en ? "send a WhatsApp message to +" + num : "+" + num + " ki WhatsApp message pampadam" });
+      if (!pg.allowed) { await permAudit(env, u.n, { cls: "message_send", target: num, basis: pg.basis, result: "denied" }); return done(pg.ask.prompt, { type: "whatsapp", sent: false, name, number: num, text: msg }); }
       const sent = await waSendText(env, num, msg);
+      await permAudit(env, u.n, { cls: "message_send", target: num, basis: pg.basis, result: sent.ok ? "done" : "failed" });
       if (sent.ok) return done(en ? `WhatsApp message sent ✓ — from Julie's number to ${name || "+" + num}: "${msg}"` : `WhatsApp message pampina ✓ — Julie number nunchi ${name || "+" + num} ki: "${msg}"`, { type: "whatsapp", sent: true, id: sent.id || "", name, number: num, text: msg });
       const reason = sent.error || "WhatsApp connect avvaledu";
       if (wa) return done(en ? `I couldn't send it from Julie's number — ${reason}. Fallback: tap the link and send it yourself (the message is filled in):\n${waUrl}` : `Julie number nunchi pampaledhu — ${reason}. Fallback: ee link nokki nuvve send cheyyi (message ready ga untundhi):\n${waUrl}`, { type: "whatsapp", sent: false, fallback: true, name, number: num, text: msg });
@@ -4914,6 +5489,35 @@ async function appAssist(env, u, body, lang) {
       if (wa) return done(en ? "Phone control works from the Julie app on your phone, not from WhatsApp." : "Phone control Julie app lone pani chesthundi, WhatsApp nunchi kadhu.", { type: "phone", op, text: txt });
       return done(en ? "Doing it on your phone…" : "Phone lo chesthunna…", { type: "phone", op, text: txt });
     }
+    case "rreminder": {
+      const rec = await rremLoad(env, u.n);
+      rec.presets = rec.presets || {};
+      if (it.op === "list") {
+        const kinds = Object.keys(rec.presets);
+        if (!kinds.length) return done(en ? "No recurring reminders are on. Say 'water reminder' or 'lunch reminder daily at 1' to set one." : "Recurring reminders emi on lo levu. 'water reminder pettu' leda 'lunch ki daily 1 ki remind cheyu' ani cheppu, pettistha.", { type: "rreminder", op: "list" });
+        const lines = kinds.map(k2 => rremDescribe(k2, rec.presets[k2], lang, tz)).join("\n");
+        return done((en ? "Your recurring reminders:\n" : "Nee recurring reminders:\n") + lines, { type: "rreminder", op: "list" });
+      }
+      if (it.op === "stop") {
+        const had = it.preset === "all" ? Object.keys(rec.presets) : (rec.presets[it.preset] ? [it.preset] : []);
+        if (!had.length) return done(en ? "That reminder is already off." : "Aa reminder already off lone undhi.", { type: "rreminder", op: "stop", preset: it.preset, stopped: false });
+        for (const k2 of had) delete rec.presets[k2];
+        rec.tz = tz; rec.lang = lang;
+        await rremSave(env, u.n, rec);
+        const names = had.map(k2 => k2[0].toUpperCase() + k2.slice(1)).join(", ");
+        return done(en ? `${names} reminder is off.` : `${names} reminder aapesanu.`, { type: "rreminder", op: "stop", preset: it.preset, stopped: true });
+      }
+      const kind = it.preset;
+      const pr = kind === "water" ? { kind, everyMin: it.everyMin || 60, startMin: it.startMin ?? RREM_WAKE_START, endMin: it.endMin ?? RREM_WAKE_END }
+        : kind === "lunch" ? { kind, h: it.h ?? 13, mi: it.mi ?? 0 }
+        : { kind, day: it.day || 1, h: it.h ?? 9, mi: it.mi ?? 0 };
+      pr.nextAt = rremNextFor(pr, Date.now(), tz);
+      pr.lastSlot = 0;
+      rec.presets[kind] = pr;
+      rec.tz = tz; rec.lang = lang;
+      await rremSave(env, u.n, rec);
+      return done(rremSetText(kind, pr, lang, tz), { type: "rreminder", op: "set", preset: kind, nextAt: pr.nextAt });
+    }
     case "reminder": {
       const at = it.minutes ? Date.now() + Math.min(+it.minutes, 10080) * 60000 : atToMs(it.at, tz);
       if (!at) return done(en ? "When should I remind you? Say e.g. 'remind me in 10 minutes to drink water'." : "Eppudu gurthu cheyyali? Udaharanaki 'remind me in 10 minutes to drink water' ani cheppu.");
@@ -4979,6 +5583,253 @@ async function pwCheck(pw, stored) {
 }
 const acctGet = async (env, uid) => uid ? JSON.parse((await env.KV.get(`acct:${uid}`)) || "null") : null;
 const acctPut = (env, a) => env.KV.put(`acct:${a.uid}`, JSON.stringify(a));
+// ---- 10-digit public User ID (Ajju 2026-12-06) ----
+// Every logged-in user gets one unique 10-digit numeric ID, visible in
+// their Profile. A friend shares the ID, Ajju credits tokens to it from
+// WhatsApp admin. It is an identifier for admin credit, never a login
+// secret: exposed only to the owner (me/profile) and admins.
+// KV: acct.pubid; pubid:<10digits> -> uid (or phone for phone-only
+// identities); pubidfor:<phone> -> <10digits> (phone-only identities).
+const PUBID_RE = /^[1-9]\d{9}$/;
+const pubIdDraw = () => String(1000000000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000000000));
+async function pubIdAllot(env, a) {
+  if (!a || !a.uid) return "";
+  if (a.pubid && PUBID_RE.test(a.pubid)) { const cur = await env.KV.get(`pubid:${a.pubid}`); if (cur !== a.uid) await env.KV.put(`pubid:${a.pubid}`, a.uid); return a.pubid; }
+  for (let i = 0; i < 12; i++) { const id = pubIdDraw(); const taken = await env.KV.get(`pubid:${id}`); if (taken && taken !== a.uid) continue; a.pubid = id; await env.KV.put(`pubid:${id}`, a.uid); await acctPut(env, a); return id; }
+  return "";
+}
+async function pubIdForIdentity(env, u) {
+  if (u && u.acct) return pubIdAllot(env, u.acct);
+  const n = String((u && u.n) || ""); if (!n) return "";
+  const uid = await env.KV.get(`ph:${n}`); if (uid) { const a = await acctGet(env, uid); if (a) return pubIdAllot(env, a); }
+  const ex = await env.KV.get(`pubidfor:${n}`);
+  if (ex && PUBID_RE.test(ex)) { const cur = await env.KV.get(`pubid:${ex}`); if (cur !== n) await env.KV.put(`pubid:${ex}`, n); return ex; }
+  for (let i = 0; i < 12; i++) { const id = pubIdDraw(); const taken = await env.KV.get(`pubid:${id}`); if (taken && taken !== n) continue; await env.KV.put(`pubid:${id}`, n); await env.KV.put(`pubidfor:${n}`, id); return id; }
+  return "";
+}
+async function pubIdResolve(env, id) {
+  if (!PUBID_RE.test(String(id || ""))) return null;
+  const v = await env.KV.get(`pubid:${id}`); if (!v) return null;
+  if (/^\d{11,15}$/.test(v)) return v; // phone-only identity: the phone IS the token identity
+  const a = await acctGet(env, v); if (!a) return null;
+  return a.phone || `u_${a.uid}`;
+}
+async function pubIdUserDetails(env, id) {
+  const target = await pubIdResolve(env, id); if (!target) return null;
+  const v = await env.KV.get(`pubid:${id}`); let a = null;
+  if (v && !/^\d{11,15}$/.test(v)) a = await acctGet(env, v);
+  const bal = await tokBalance(env, target);
+  return { target, name: (a && a.name) || "", email: (a && a.email) || "", phone: (a && a.phone) || (/^\d{11,15}$/.test(target) ? target : ""), pubid: id, plan: await tokPlanId(env, target), premium: await isPremium(env, target), weekLeft: bal.weekLeft, permanent: bal.permanent, created: (a && a.created) || 0 };
+}
+// ---- WhatsApp self-control connect (Ajju 2026-12-06) ----
+// App Profile/Connects mints a short-lived code; the user sends it from
+// WhatsApp (wa.me prefill) and the sender phone links to that account.
+// KV: wacode:<CODE> -> {uid, pubid, exp}; wacodefor:<uid> -> CODE;
+// walink:<phone> -> uid; walinkfor:<uid> -> phone. A verified acct.phone
+// (ph:<phone> -> uid) and a phone-only pubid identity also count as
+// linked. Self replies are user-initiated and short; sensitive actions
+// (payments, keys, password, deletion) stay in-app, never WhatsApp.
+const WA_CONNECT_TTL_MS = 600000;
+const WA_CONNECT_INSTRUCTION = "WhatsApp connect cheyyadaniki Julie app Profile lo Connect WhatsApp tap cheyu. Code tho message pampu.";
+const waConnectCodeDraw = () => { const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const bytes = crypto.getRandomValues(new Uint8Array(8)); return "JULIE-" + [...bytes].map(b => alphabet[b % alphabet.length]).join(""); };
+function waConnectCodeFromText(text) { const up = String(text || "").toUpperCase(); const m = up.match(/JULIE-([A-Z0-9]{4,12})/); if (m) return `JULIE-${m[1]}`; const m2 = up.match(/JULIE\s+([A-Z0-9]{8})\b/); return m2 && m2[1] !== "CONNECT" ? `JULIE-${m2[1]}` : ""; }
+async function waPublicNumber(env) {
+  const direct = appNum(env.WA_NUMBER || env.JULIE_WA_NUMBER || "");
+  if (/^\d{10,15}$/.test(direct)) return direct;
+  const cached = await env.KV.get("wa:display_number");
+  if (cached && /^\d{10,15}$/.test(cached)) return cached;
+  if (!env.WA_TOKEN || !env.PHONE_ID) return "";
+  try { const r = await fetch(`https://graph.facebook.com/v21.0/${env.PHONE_ID}?fields=display_phone_number`, { headers: { Authorization: `Bearer ${env.WA_TOKEN}` } }); if (!r.ok) return ""; const d = await r.json().catch(() => ({})); const num = appNum(d.display_phone_number || ""); if (/^\d{10,15}$/.test(num)) { await env.KV.put("wa:display_number", num, { expirationTtl: 86400 * 30 }); return num; } } catch {}
+  return "";
+}
+async function waLinkedPhoneForUser(env, u) {
+  if (u && u.acct) return (await env.KV.get(`walinkfor:${u.acct.uid}`)) || u.acct.phone || "";
+  const n = String((u && u.n) || ""); return /^\d{11,15}$/.test(n) ? n : "";
+}
+async function waConnectCodeCreate(env, u) {
+  if (!u || !u.acct || !u.acct.uid) return { ok: false, error: "account_login_kavali" };
+  const pubid = await pubIdAllot(env, u.acct);
+  const old = await env.KV.get(`wacodefor:${u.acct.uid}`); if (old) await env.KV.delete(`wacode:${old}`);
+  let code = ""; for (let i = 0; i < 8; i++) { const c = waConnectCodeDraw(); if (!(await env.KV.get(`wacode:${c}`))) { code = c; break; } }
+  if (!code) return { ok: false, error: "code_create_fail" };
+  const exp = Date.now() + WA_CONNECT_TTL_MS;
+  await env.KV.put(`wacode:${code}`, JSON.stringify({ uid: u.acct.uid, pubid, exp }), { expirationTtl: 600 });
+  await env.KV.put(`wacodefor:${u.acct.uid}`, code, { expirationTtl: 600 });
+  const number = await waPublicNumber(env);
+  const text = `Julie connect code: ${code}`;
+  return { ok: true, code, pubid, expiresIn: 600, waNumber: number, waLink: number ? `https://wa.me/${number}?text=${encodeURIComponent(text)}` : "", text };
+}
+async function waLinkedIdentity(env, phoneRaw) {
+  const phone = appNum(phoneRaw); if (!/^\d{11,15}$/.test(phone)) return null;
+  let uid = await env.KV.get(`walink:${phone}`); if (!uid) uid = await env.KV.get(`ph:${phone}`);
+  if (uid) { const a = await acctGet(env, uid); if (!a) return null; const pubid = await pubIdAllot(env, a); return { phone, uid: a.uid, acct: a, pubid, n: a.phone || `u_${a.uid}` }; }
+  const ex = await env.KV.get(`pubidfor:${phone}`);
+  if (ex && PUBID_RE.test(ex)) return { phone, uid: "", acct: null, pubid: ex, n: phone };
+  return null;
+}
+async function waConnectCommand(env, user, rawText) {
+  const code = waConnectCodeFromText(rawText); if (!code) return null;
+  const phone = appNum(user); if (!/^\d{11,15}$/.test(phone)) return "Code sarigga ledu. Julie app Profile lo kotha code create cheyu.";
+  const rec = JSON.parse((await env.KV.get(`wacode:${code}`)) || "null");
+  if (!rec) return "Code sarigga ledu. Julie app Profile lo kotha code create cheyu.";
+  if (rec.exp && Date.now() > rec.exp) { await env.KV.delete(`wacode:${code}`); if (rec.uid) await env.KV.delete(`wacodefor:${rec.uid}`); return "Code expire ayyindi. Julie app Profile lo kotha code create cheyu."; }
+  const a = await acctGet(env, rec.uid); if (!a) { await env.KV.delete(`wacode:${code}`); return "Account kanipinchaledhu. Julie app lo login ayyi kotha code create cheyu."; }
+  const existingUid = (await env.KV.get(`walink:${phone}`)) || (await env.KV.get(`ph:${phone}`));
+  if (existingUid && existingUid !== a.uid) return "Ee WhatsApp number vere Julie account ki link ayyi undi. Aa account nunchi unlink cheyyali.";
+  const oldPhone = await env.KV.get(`walinkfor:${a.uid}`); if (oldPhone && oldPhone !== phone) await env.KV.delete(`walink:${oldPhone}`);
+  await env.KV.put(`walink:${phone}`, a.uid); await env.KV.put(`walinkfor:${a.uid}`, phone);
+  await env.KV.delete(`wacode:${code}`); await env.KV.delete(`wacodefor:${a.uid}`);
+  const pubid = rec.pubid || await pubIdAllot(env, a);
+  return `✅ WhatsApp connect ayyindi. Nee Julie ID: ${pubid}. Ippudu 'na balance', 'na plan', 'na jobs', 'na id' ani adagachu.`;
+}
+function waSelfIntent(t) {
+  if (/(payment|pay|keys?|password|delete|merchant|secret)/.test(t)) return "sensitive";
+  if (/\b(help|commands)\b/.test(t)) return "help";
+  if (/\b(id|user id|julie id)\b/.test(t)) return "id";
+  if (/\b(plan|premium|subscription)\b/.test(t)) return "plan";
+  if (/\b(jobs?|status)\b/.test(t)) return "jobs";
+  if (/\b(balance|tokens?)\b/.test(t)) return "balance";
+  if (/whatsapp connect|connect whatsapp|account connect/.test(t)) return "connect";
+  return "";
+}
+async function waSelfCommand(env, user, rawText) {
+  const t = String(rawText || "").toLowerCase();
+  const intent = waSelfIntent(t);
+  const linked = await waLinkedIdentity(env, user);
+  if (!intent) { if (/^\s*\/?connect\s*$/.test(t) && !linked) return WA_CONNECT_INSTRUCTION; return null; }
+  if (!linked) { if (/^\s*tokens?\s*$/.test(t)) return null; return WA_CONNECT_INSTRUCTION; }
+  if (intent === "sensitive") return "Idi Julie app lone cheyyali, WhatsApp lo kadhu.";
+  const idm = t.match(/\b([1-9]\d{9})\b/);
+  if (idm && idm[1] !== linked.pubid) return "Vere user details WhatsApp lo chupinchanu.";
+  if (intent === "connect") return `WhatsApp already connect ayyi undi. Nee Julie ID: ${linked.pubid}.`;
+  if (intent === "help") return "Nee account kosam: 'na balance', 'na plan', 'na jobs', 'na id'. Payment/keys/password app lone.";
+  if (intent === "id") return `Nee Julie ID: ${linked.pubid}.`;
+  if (intent === "plan") { const plan = await tokPlanId(env, linked.n); const prem = await isPremium(env, linked.n); return `Nee plan: ${plan}${prem ? " (premium)" : ""}.`; }
+  if (intent === "jobs") { const jobs = (await adminJobs(env)).filter(j => j.user === linked.n); if (!jobs.length) return "Nee jobs levu."; const j = jobs[0]; return `Nee job: ${j.brief || "video"} — ${j.state}.`; }
+  const bal = await tokBalance(env, linked.n);
+  return `Nee tokens: week ${waFmtTok(bal.weekLeft)} · permanent ${waFmtTok(bal.permanent)} · plan ${waFmtTok(bal.planLeft)}.`;
+}
+// WhatsApp admin surface (Ajju 2026-12-06): admin identity only. Natural
+// Romanized Telugu asks; short replies; secret values never sent — key
+// status is set/not-set booleans only, key entry stays in the dashboard.
+function pubIdParseWaCredit(text) {
+  const t = String(text || "").toLowerCase();
+  if (!/token/.test(t) || !/(add|credit|ivvu|pampu)/.test(t) && !/^\s*tokens?\s+\d/.test(t)) return null; // v185: a balance question naming an ID must never read as a credit
+  const m = t.match(/\b([1-9]\d{9})\b/); if (!m) return null;
+  const rest = t.replace(m[0], " ");
+  const am = rest.match(/(\d[\d,]*(?:\.\d+)?)\s*(crores?|lakhs?|cr|l)?/);
+  if (!am) return { id: m[1], amount: 0 };
+  let amt = parseFloat(am[1].replace(/,/g, ""));
+  const unit = am[2] || "";
+  if (/^cr/.test(unit)) amt *= 10000000; else if (/^l/.test(unit)) amt *= 100000;
+  amt = Math.round(amt);
+  return { id: m[1], amount: Number.isFinite(amt) && amt <= 1000000000000 ? amt : 0 }; // v185: sane ceiling, 10000 crore = 100000000000 parses exactly
+}
+const waFmtTok = n => Number(n || 0).toLocaleString("en-IN");
+async function waAdminCommand(env, user, rawText) {
+  if (!ADMIN_PHONES.includes(appNum(user))) return null; // admin WhatsApp identity only
+  const t = String(rawText || "").toLowerCase();
+  // token credit by public ID (exact stated amount; admin-only, audited)
+  const pc = pubIdParseWaCredit(rawText);
+  if (pc) {
+    if (!pc.amount || pc.amount <= 0) return "Amount sarigga cheppu — ex: 1234567890 ki 5000 tokens add cheyu.";
+    const target = await pubIdResolve(env, pc.id);
+    if (!target) return `ID ${pc.id} kanipinchaledhu — tokens add cheyyaledhu.`;
+    await tokCreditPermanent(env, target, pc.amount);
+    await env.KV.put(`adminlog:${Date.now()}`, JSON.stringify({ action: "tokens_credit", by: user, target, pubid: pc.id, amount: pc.amount, via: "whatsapp", at: Date.now() }), { expirationTtl: 86400 * 180 });
+    const bal = await tokBalance(env, target);
+    return `✅ ID ${pc.id} ki ${waFmtTok(pc.amount)} tokens add chesa. Ippudu permanent balance: ${waFmtTok(bal.permanent)}.`;
+  }
+  if (/\b(video|reel|short|create|make)\b/.test(t)) return null; // normal orders stay normal
+  // user lookup by public ID / email / phone
+  const idm = t.match(/\b([1-9]\d{9})\b/);
+  const emm = t.match(/[^\s@]+@[^\s@]+\.[a-z]{2,}/);
+  if ((idm || emm) && /(details|balance|info|user|id|chupinchu|cheppu|evaru)/.test(t)) {
+    let d = null;
+    if (idm) d = await pubIdUserDetails(env, idm[1]);
+    else { const a = await acctFind(env, emm[0]); if (a) d = await pubIdUserDetails(env, await pubIdAllot(env, a)); }
+    if (!d) return "Aa user kanipinchaledhu.";
+    const created = d.created ? new Date(d.created).toISOString().slice(0, 10) : "-";
+    return `User: ${d.name || "-"}\nID: ${d.pubid}\nPlan: ${d.plan}${d.premium ? " (premium)" : ""}\nTokens: week ${waFmtTok(d.weekLeft)} · permanent ${waFmtTok(d.permanent)}\nJoined: ${created}`;
+  }
+  if (/about julie/.test(t) || /julie gurinchi/.test(t) || /julie anni/.test(t) || /anni cheppu/.test(t)) {
+    const ov = await adminOverview(env, { n: user });
+    const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]");
+    const openIssues = issues.filter(x => x && x.status !== "fixed" && x.status !== "closed").length;
+    const secKeys = await kvListAll(env, "seclog:", 200);
+    const sec24 = secKeys.filter(k => { const at = parseInt(k.split(":")[1] || "0", 10); return at > Date.now() - 86400000; }).length;
+    return `Julie gurinchi:\nUsers: ${ov.users.total} (premium ${ov.users.premium})\nOrders: ${ov.revenue.orders} (paid ${ov.revenue.paidOrders}, ₹${waFmtTok(ov.revenue.total)})\nJobs: ${ov.jobs.running} running / ${ov.jobs.total} total\nOpen issues: ${openIssues} · Security events (24h): ${sec24}\nPayments: Razorpay ${ov.payments.razorpay ? "set ✓" : "not set"} · Cashfree ${ov.payments.cashfree ? "set ✓" : "not set"}\nServer: ok ✓`;
+  }
+  if (/(entha|enni) mandhi/.test(t) || /how many users/.test(t) || /users? (entha|enni|count|total)/.test(t)) {
+    const users = await adminUsers(env);
+    const now = Date.now();
+    const new7 = users.filter(x => x.created > now - 7 * 86400000).length;
+    const new30 = users.filter(x => x.created > now - 30 * 86400000).length;
+    let r = `Julie app users total: ${users.length} accounts (premium ${users.filter(x => x.premium).length}).\nKotha users: last 7 days ${new7} · last 30 days ${new30}.`;
+    if (/(active|daily|ippudu use|present)/.test(t)) r += `\nDaily active count data ledu — login activity track cheyyatledu, total accounts matrame telusu.`;
+    return r;
+  }
+  if (/(enni|entha) rakalu/.test(t) || /\brakalu\b/.test(t) || /\b(types|categories)\b/.test(t)) {
+    const users = await adminUsers(env);
+    const accts = []; for (const k of await kvListAll(env, "acct:", 200)) { const a = JSON.parse((await env.KV.get(k)) || "null"); if (a) accts.push(a); }
+    const planCounts = {}; for (const x of users) planCounts[x.plan] = (planCounts[x.plan] || 0) + 1;
+    const planLine = Object.entries(planCounts).map(([p, c]) => `${p} ${c}`).join(" · ") || "-";
+    const jobs = await adminJobs(env); const jobCounts = {}; for (const j of jobs) jobCounts[j.state] = (jobCounts[j.state] || 0) + 1;
+    const jobLine = Object.entries(jobCounts).map(([s, c]) => `${s} ${c}`).join(" · ") || "levu";
+    const conn = await adminConnects(env, user);
+    return `Rakalu:\nUsers: free ${users.filter(x => !x.premium).length} · premium ${users.filter(x => x.premium).length}\nLogin: email ${accts.length} · phone verified ${accts.filter(a => a.phone).length} · Google ${accts.filter(a => a.google).length}\nPlans: ${planLine}\nTokens: weekly total ${waFmtTok(users.reduce((s, x) => s + (x.tokens.weekLeft || 0), 0))} · permanent total ${waFmtTok(users.reduce((s, x) => s + (x.tokens.permanent || 0), 0))}\nJobs: ${jobLine}\nConnects (neevi): ${conn.filter(c => c.connected).length} connected / ${conn.length} total`;
+  }
+  if (/\b(overview|status|summary)\b/.test(t) || /^\s*admin\s*$/.test(t)) {
+    const ov = await adminOverview(env, { n: user });
+    const users = await adminUsers(env);
+    const permTotal = users.reduce((s, x) => s + (x.tokens.permanent || 0), 0);
+    const conn = (ov.connects || []).filter(c => c.connected).map(c => c.name).join(", ") || "levu";
+    return `Admin overview:\nUsers: ${ov.users.total} (premium ${ov.users.premium})\nPermanent tokens total: ${waFmtTok(permTotal)}\nOrders: ${ov.revenue.orders} (paid ${ov.revenue.paidOrders}, ₹${waFmtTok(ov.revenue.total)})\nJobs: ${ov.jobs.running} running / ${ov.jobs.total} total\nPayments: Razorpay ${ov.payments.razorpay ? "set ✓" : "not set"} · Cashfree ${ov.payments.cashfree ? "set ✓" : "not set"}\nConnects: ${conn}\nServer: ok ✓`;
+  }
+  if (/\busers?\b/.test(t)) {
+    const users = await adminUsers(env);
+    const lines = users.slice(0, 5).map(x => `${x.name || x.email || x.n} · ID ${x.pubid || "-"} · permanent ${waFmtTok(x.tokens.permanent)}`);
+    return `Users total: ${users.length}\n` + (lines.join("\n") || "Users leru.");
+  }
+  if (/\borders?\b/.test(t) || /\brevenue\b/.test(t)) {
+    const orders = await adminOrders(env); const paid = orders.filter(o => o.status === "paid");
+    const lines = orders.slice(0, 5).map(o => `₹${waFmtTok(o.amount)} · ${o.plan} · ${o.status} · ${o.provider}`);
+    return `Orders: ${orders.length} (paid ${paid.length}, ₹${waFmtTok(paid.reduce((s, o) => s + (o.amount || 0), 0))})\n` + (lines.join("\n") || "Orders levu.");
+  }
+  if (/\bjobs?\b/.test(t)) {
+    const jobs = await adminJobs(env); const running = jobs.filter(j => !["done", "failed", "cancelled", "error"].includes(String(j.state))).length;
+    const lines = jobs.slice(0, 5).map(j => `${j.brief || j.job} · ${j.state}`);
+    return `Jobs: ${running} running / ${jobs.length} total\n` + (lines.join("\n") || "Jobs levu.");
+  }
+  if (/\bkeys?\b/.test(t) && /(status|set|undha|unda|check|configured)/.test(t)) {
+    return `Payment keys: Razorpay ${(await payCfgFor(env)).configured ? "set ✓" : "not set"} · Cashfree ${(await cfCfgFor(env)).configured ? "set ✓" : "not set"}. Key values WhatsApp lo pampanu — dashboard lone set cheyyali.`;
+  }
+  if (/\bhealth\b/.test(t) || /\bserver\b/.test(t)) {
+    let stateOk = true; try { await env.KV.get("health:probe"); } catch { stateOk = false; }
+    const conn = (await adminConnects(env, user)).filter(c => c.connected).map(c => c.name).join(", ") || "levu";
+    return `Server: ${stateOk ? "ok ✓" : "state problem"} · ${new Date().toISOString()}\nPayments: Razorpay ${(await payCfgFor(env)).configured ? "set ✓" : "not set"} · Cashfree ${(await cfCfgFor(env)).configured ? "set ✓" : "not set"}\nConnects: ${conn}`;
+  }
+  return null;
+}
+
+
+// v185 (Ajju 2026-12-06): in-app admin chat token credit — the admin
+// identity in app chat saying "<id> ki <amount> tokens add cheyu"
+// credits that public ID through the same audited path as WhatsApp
+// admin; anyone else is refused plainly. Returns a reply or null.
+async function appAdminCredit(env, u, text, lang) {
+  const pc = pubIdParseWaCredit(text);
+  if (!pc) return null;
+  if (!(await isAdminLinked(env, u))) return lang === "en" ? "Only the admin can add tokens to an ID." : "ID ki tokens add cheyyadam admin maatrame cheyyagalaru.";
+  if (!pc.amount || pc.amount <= 0) return lang === "en" ? "Tell me the amount clearly — e.g. 1234567890 ki 5000 tokens add cheyu." : "Amount sarigga cheppu — ex: 1234567890 ki 5000 tokens add cheyu.";
+  const target = await pubIdResolve(env, pc.id);
+  if (!target) return lang === "en" ? `ID ${pc.id} not found — no tokens added.` : `ID ${pc.id} kanipinchaledhu — tokens add cheyyaledhu.`;
+  await tokCreditPermanent(env, target, pc.amount);
+  await env.KV.put(`adminlog:${Date.now()}`, JSON.stringify({ action: "tokens_credit", by: u.n, target, pubid: pc.id, amount: pc.amount, via: "appchat", at: Date.now() }), { expirationTtl: 86400 * 180 });
+  const bal = await tokBalance(env, target);
+  return lang === "en" ? `✅ Added ${waFmtTok(pc.amount)} tokens to ID ${pc.id}. Permanent balance now: ${waFmtTok(bal.permanent)}.` : `✅ ID ${pc.id} ki ${waFmtTok(pc.amount)} tokens add chesa. Ippudu permanent balance: ${waFmtTok(bal.permanent)}.`;
+}
+
 const normEmail = s => { const e = String(s || "").trim().toLowerCase(); return /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/.test(e) ? e : ""; };
 function normPhone(s) { const n = appNum(s); return /^\d{11,15}$/.test(n) ? n : ""; }
 // v87 F7: email code sender. Stores the code FIRST (eotp:<uid>, same shape
@@ -4986,10 +5837,14 @@ function normPhone(s) { const n = appNum(s); return /^\d{11,15}$/.test(n) ? n : 
 // is configured in this Worker yet, so it reports no-channel and the code
 // is deleted again — an undeliverable code must never look sent.
 async function sendEmailCode(env, uid, email) {
+  if (await env.KV.get(`ecool:${uid}`)) return { ok: true, cooldown: true }; // a code sent <60s ago is still valid
+  const ehk = `ehr:${uid}`, ehc = parseInt((await env.KV.get(ehk)) || "0", 10);
+  if (ehc >= 5) return { ok: false, reason: "limit" };
+  await env.KV.put(`ecool:${uid}`, "1", { expirationTtl: 60 }); await env.KV.put(ehk, String(ehc + 1), { expirationTtl: 3600 });
   const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
   await env.KV.put(`eotp:${uid}`, JSON.stringify({ code, tries: 0, exp: Date.now() + 600000 }), { expirationTtl: 600 });
   const sent = await sendMailChannel(env, { to: email, subject: "Julie password reset code", text: `Your Julie password reset code is ${code}. It expires in 10 minutes. If you did not ask for this, ignore this email.` });
-  if (!sent || !sent.ok) { await env.KV.delete(`eotp:${uid}`); return { ok: false, reason: (sent && sent.reason) || "no-channel" }; }
+  if (!sent || !sent.ok) { await env.KV.delete(`eotp:${uid}`); await env.KV.delete(`ecool:${uid}`); return { ok: false, reason: (sent && sent.reason) || "no-channel" }; }
   return { ok: true };
 }
 // The ONE place an email provider gets wired in. v94 (F7): Resend first —
@@ -5106,7 +5961,7 @@ async function acctPublic(req, env, p, body) {
     if (await env.KV.get(`em:${email}`)) return appJson(req, { ok: false, field: "email", error: en ? "This email already has an account. Log in instead." : "Ee email tho account already undi. Login cheyyi." }, 409);
     await env.KV.put(sk, String(sc + 1), { expirationTtl: 3600 });
     const a = { uid: hexOf(crypto.getRandomValues(new Uint8Array(12))), name, email, phone: "", pphone: phone, pw: await pwMake(String(body.password)), pwv: 1, created: Date.now() };
-    await acctPut(env, a); await env.KV.put(`em:${email}`, a.uid);
+    await acctPut(env, a); await env.KV.put(`em:${email}`, a.uid); await pubIdAllot(env, a);
     const token = await newSession(env, a);
     let phone_status = "none", phone_msg = "";
     if (phone) {
@@ -5114,7 +5969,7 @@ async function acctPublic(req, env, p, body) {
       else { const r = await sendPhoneCode(env, a.uid, phone, "verify", en); phone_status = r.status; phone_msg = r.error || ""; }
     }
     try { await env.KV.put(`onboard:u_${a.uid}`, JSON.stringify({ stage: "allow", email, legs: { chat: "pending", video: "pending", servers: "pending" }, humanSteps: { allow: 0, otp: 0, signin: 0, captcha: 0 }, at: Date.now() })); } catch {}
-    return appJson(req, { ok: true, token, number: "", owner: false, account: { name, email, phone: "", phone_pending: phone }, phone_status, phone_msg, onboarding: { needed: true } });
+    return appJson(req, { ok: true, token, number: "", owner: false, account: { name, email, phone: "", phone_pending: phone, pubid: a.pubid || "" }, phone_status, phone_msg, onboarding: { needed: true } });
   }
   if (p === "auth/login") {
     const ident = String(body.id || "").trim(), a = await acctFind(env, ident);
@@ -5122,8 +5977,9 @@ async function acctPublic(req, env, p, body) {
     if (f.c >= 5) { if (typeof secFail === "function") await secFail(env, ip, "login_locked", ident); const m = Math.max(1, Math.ceil((f.t0 + 900000 - Date.now()) / 60000)); return appJson(req, { ok: false, locked: true, retry_min: m, error: en ? `Too many wrong tries. Try again in ${m} min, or reset your password.` : `Chala sarlu tappu password. ${m} min tarvatha try cheyyi, leda password reset cheyyi.` }, 429); }
     if (!a || !(await pwCheck(String(body.password || ""), a.pw))) { await failAdd(env, fk, f); if (typeof secFail === "function") await secFail(env, ip, "login", ident); return appJson(req, { ok: false, tries_left: Math.max(0, 5 - f.c), error: en ? "Wrong email/phone or password." : "Email/phone leda password tappu." }, 401); } // v177: cross-account abuse counter
     await env.KV.delete(fk);
+    await pubIdAllot(env, a);
     const token = await newSession(env, a);
-    return appJson(req, { ok: true, token, number: a.phone || "", owner: a.phone ? appAllowed(env, a.phone).owner : false, account: { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "" } });
+    return appJson(req, { ok: true, token, number: a.phone || "", owner: a.phone ? appAllowed(env, a.phone).owner : false, account: { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "", pubid: a.pubid || "" } });
   }
   if (p === "auth/forgot") {
     // Identity-based routing (Ajju 2026-12-05): an email identity gets an
@@ -5179,9 +6035,9 @@ async function acctPublic(req, env, p, body) {
     if (c.phone && !(await acctResetPhones(env, a)).includes(c.phone)) return appJson(req, { ok: false, error: en ? "Wrong code." : "Code tappu." }, 400);
     a.pw = await pwMake(String(body.password)); a.pwv = (a.pwv || 1) + 1; // old sessions stop working
     if (c.phone && c.phone !== a.phone) { const other = await env.KV.get(`ph:${c.phone}`); if (!other || other === a.uid) { a.phone = c.phone; await env.KV.put(`ph:${c.phone}`, a.uid); } }
-    a.pphone = ""; await acctPut(env, a);
+    a.pphone = ""; await acctPut(env, a); await pubIdAllot(env, a);
     await env.KV.delete(`pwfail:${a.uid}:${req.headers.get("cf-connecting-ip") || "0"}`);
-    return appJson(req, { ok: true, token: await newSession(env, a), number: a.phone || c.phone || "", owner: a.phone ? appAllowed(env, a.phone).owner : false, account: { name: a.name, email: a.email, phone: a.phone || "", phone_pending: "" } });
+    return appJson(req, { ok: true, token: await newSession(env, a), number: a.phone || c.phone || "", owner: a.phone ? appAllowed(env, a.phone).owner : false, account: { name: a.name, email: a.email, phone: a.phone || "", phone_pending: "", pubid: a.pubid || "" } });
   }
   return appJson(req, { ok: false, error: "not found" }, 404);
 }
@@ -5218,6 +6074,9 @@ async function acctPrivate(req, env, u, p, body) {
     const id = `u_${a.uid}`;
     const keys = [`acct:${a.uid}`, `em:${a.email}`, `pv:${a.uid}`, `pwr:${a.uid}`, `sess:${u.tok}`, `h:${id}`, `appjob:${id}`, `tier:${id}`];
     if (a.phone && (await env.KV.get(`ph:${a.phone}`)) === a.uid) keys.push(`ph:${a.phone}`);
+    if (a.pubid) keys.push(`pubid:${a.pubid}`); if (a.phone) keys.push(`pubidfor:${a.phone}`);
+    const waPhone = await env.KV.get(`walinkfor:${a.uid}`); if (waPhone) keys.push(`walink:${waPhone}`); keys.push(`walinkfor:${a.uid}`);
+    const waCode = await env.KV.get(`wacodefor:${a.uid}`); if (waCode) keys.push(`wacode:${waCode}`); keys.push(`wacodefor:${a.uid}`);
     for (const pr of Object.keys(KEYPROV)) keys.push(`ukey:${id}:${pr}`);
     await Promise.all(keys.map(k => env.KV.delete(k)));
     return appJson(req, { ok: true, deleted: true }); // WhatsApp history of a linked phone (h:<number>) is kept: it belongs to the WhatsApp chat
@@ -5289,7 +6148,7 @@ async function appAgentCreate(req, env, u, lang, body) {
   if (prev && ["queued", "running"].includes(prev.state)) return appJson(req, { ok: false, busy: true, job: prev.job, error: en ? "An agent job is already running. The next one can start after it finishes." : "Okka agent job already nadusthundhi. Adi ayyaka next di start avuthundi." }, 409);
   const cost = TOK.COST.agent;
   const tk = await tokSpend(env, u.n, cost); if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
-  const r = await startAgentJob(env, u.n, task, { evidence, instructions: String(body.instructions || "").slice(0, 4000), files }).catch(() => ({ ok: false, error: "dispatch" }));
+  const r = await startAgentJob(env, u.n, task, { evidence, instructions: String(body.instructions || "").slice(0, 4000), files, permMicro: true, lang }).catch(() => ({ ok: false, error: "dispatch" }));
   if (!r.ok) {
     await tokRefund(env, u.n, tk, cost);
     if (r.error === "busy") return appJson(req, { ok: false, busy: true, job: r.job, error: en ? "An agent job is already running." : "Okka agent job already nadusthundhi." }, 409);
@@ -5665,8 +6524,13 @@ async function browseDispatch(env, job) {
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/browse.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job } }) }).catch(() => null);
   return !!r && r.status === 204;
 }
-async function startBrowseJob(env, n, task, startUrl) {
+async function startBrowseJob(env, n, task, startUrl, opts = {}) {
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: "machine" };
+  // P1 broker: a browse start needs a basis — both live callers are
+  // explicit user orders (chat browse order / app browse tap) and pass
+  // microStep; any other caller without a basis is refused here.
+  const pg = await permCheck(env, n, "browser", { microStep: !!opts.microStep, oneTime: !!opts.oneTime, lang: opts.lang, target: startUrl || task, action: opts.lang === "en" ? "open the browser and work on this task" : "browser open chesi ee pani cheyyadam" });
+  if (!pg.allowed) { await permAudit(env, n, { cls: "browser", target: startUrl || task, basis: pg.basis, result: "denied" }); return { ok: false, error: "needs_allow", needsAllow: true, ask: pg.ask }; }
   const prev = await browseJobFor(env, n);
   if (prev && ["queued", "running", "paused"].includes(prev.state)) return { ok: false, error: "busy", job: prev.job, state: prev.state, note: prev.note || "" };
   const job = setupJobId();
@@ -5676,8 +6540,10 @@ async function startBrowseJob(env, n, task, startUrl) {
   if (!ok) {
     rec.state = "failed"; rec.note = "Browse machine start avvaledu (dispatch fail)."; rec.upd = Date.now();
     await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
+    await permAudit(env, n, { cls: "browser", target: startUrl || task, basis: pg.basis, result: "failed" });
     return { ok: false, error: "dispatch", job };
   }
+  await permAudit(env, n, { cls: "browser", target: startUrl || task, basis: pg.basis, result: "started" });
   await env.KV.put(`browsecur:${n}`, JSON.stringify({ job, at: Date.now() }), { expirationTtl: 86400 * 2 });
   return { ok: true, job };
 }
@@ -5756,6 +6622,10 @@ function agentFilesClean(files) {
 }
 async function startAgentJob(env, n, task, opts = {}) {
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: "machine" };
+  // P1 broker: agent jobs write files / run compute — same basis rule
+  // as browse (explicit user order = micro-step).
+  const pg = await permCheck(env, n, "agent", { microStep: !!opts.permMicro, oneTime: !!opts.oneTime, lang: opts.lang, target: task, action: opts.lang === "en" ? "run an agent job on this task" : "ee pani meedha agent job run cheyyadam" });
+  if (!pg.allowed) { await permAudit(env, n, { cls: "agent", target: task, basis: pg.basis, result: "denied" }); return { ok: false, error: "needs_allow", needsAllow: true, ask: pg.ask }; }
   const prev = await agentJobFor(env, n);
   if (prev && ["queued", "running"].includes(prev.state)) return { ok: false, error: "busy", job: prev.job, state: prev.state, note: prev.note || "" };
   const job = setupJobId();
@@ -5769,8 +6639,10 @@ async function startAgentJob(env, n, task, opts = {}) {
   if (!ok) {
     rec.state = "failed"; rec.note = "Agent machine start avvaledu (dispatch fail)."; rec.upd = Date.now();
     await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
+    await permAudit(env, n, { cls: "agent", target: task, basis: pg.basis, result: "failed" });
     return { ok: false, error: "dispatch", job };
   }
+  await permAudit(env, n, { cls: "agent", target: task, basis: pg.basis, result: "started" });
   return { ok: true, job };
 }
 // The agent job's public status — built from the job RECORD alone
@@ -5839,7 +6711,7 @@ async function chatStartAgentJob(env, n, task, lang) {
   const cost = TOK.COST.agent;
   const tk = await tokSpend(env, n, cost);
   if (!tk.ok) return { ok: false, error: "quota", msg: tokMsg(lang, tk) };
-  const r = await startAgentJob(env, n, String(task || "").slice(0, 600), {}).catch(() => ({ ok: false, error: "dispatch" }));
+  const r = await startAgentJob(env, n, String(task || "").slice(0, 600), { permMicro: true, lang }).catch(() => ({ ok: false, error: "dispatch" }));
   if (!r.ok) {
     await tokRefund(env, n, tk, cost);
     if (r.error === "busy") return { ok: false, error: "busy", job: r.job };
@@ -7023,6 +7895,7 @@ async function serversRegister(env, n, body) {
     const capNow = await serverCapGet(env, n); if (servers.length >= capNow) return { ok: false, error: `pool full — ${capNow} backups already unnayi; inka kavali ante Allow adugutha` };
     servers.push({ id: "backup" + (servers.length + 2), name: "Backup server " + (servers.length + 2), base, accountId: String((body && body.account_id) || "").slice(0, 80), at: Date.now() });
     await env.KV.put(`servers:${n}`, JSON.stringify({ servers }));
+    await permAudit(env, n, { cls: "server_setup", target: base, basis: "micro-step", result: "done" });
   }
   return { ok: true, servers };
 }
@@ -7032,7 +7905,8 @@ async function serversProvision(env, u, body, lang) {
   // scope includes "server" is honored here — no second Allow popup.
   const standing = parseRec(await env.KV.get(`setupconsent:${u.n}`));
   const standingOk = !!(standing && /server/.test(String(standing.scope || "")));
-  if ((!body || body.consent !== true) && !standingOk) return { ok: false, error: en ? "Your one Allow is needed first." : "Mundu nee okka Allow kavali." };
+  const pg = await permCheck(env, u.n, "server_setup", { oneTime: !!(body && body.consent === true), lang: en ? "en" : "te", target: "backup server", action: en ? "provision a backup server on your Cloudflare account" : "nee Cloudflare account lo backup server provision cheyyadam" });
+  if (!pg.allowed) { await permAudit(env, u.n, { cls: "server_setup", target: "backup server", basis: pg.basis, result: "denied" }); return { ok: false, needsAllow: true, error: en ? "Your one Allow is needed first." : "Mundu nee okka Allow kavali." }; }
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
   const cur = await serversList(env, u.n);
   if (cur.servers.length >= cur.max) return { ok: false, error: en ? `Pool full — ${cur.max} backups already. More need a fresh Allow.` : `Pool full — ${cur.max} backups already unnayi. Inka kavali ante kotha Allow kavali.` };
@@ -7056,6 +7930,7 @@ async function serversProvision(env, u, body, lang) {
   const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email, pass: storedPassS || setupPass(), at: Date.now(), browser: "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && (u.acct.phone || u.acct.pphone)) || "", startId: null, serverOnly: true, noAccountCreate: true, seed };
   await env.KV.put(`setupchain:${u.n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
   const next = await setupStartNext(env, u.n);
+  await permAudit(env, u.n, { cls: "server_setup", target: "backup server", basis: pg.basis, result: next.ok ? "started" : "failed" });
   if (!next.ok) return next;
   return { ok: true, job: next.job, provider: next.provider };
 }
@@ -7066,8 +7941,8 @@ async function appSetupUser(req, env, u, p, body, lang) {
     // uses startBrowseJob directly; this endpoint serves the app UI).
     const task = String(body.task || "").trim().slice(0, 600);
     if (!task) return { ok: false, error: en ? "Tell me what to do in the browser." : "Browser lo em cheyyalo cheppu." };
-    const r = await startBrowseJob(env, u.n, task, String(body.url || "").slice(0, 500)).catch(() => ({ ok: false, error: "dispatch" }));
-    if (!r.ok) return { ok: false, error: r.error === "busy" ? (en ? "A browse is already running." : "Oka browse already nadusthundhi.") : (en ? "The browse machine couldn't start." : "Browse machine start avvaledu."), busy: r.error === "busy" };
+    const r = await startBrowseJob(env, u.n, task, String(body.url || "").slice(0, 500), { microStep: true, lang }).catch(() => ({ ok: false, error: "dispatch" }));
+    if (!r.ok) return { ok: false, needsAllow: r.error === "needs_allow", error: r.error === "needs_allow" ? ((r.ask && r.ask.prompt) || (en ? "Allow needed to start browsing." : "Browse start cheyyadaniki Allow kavali.")) : r.error === "busy" ? (en ? "A browse is already running." : "Oka browse already nadusthundhi.") : (en ? "The browse machine couldn't start." : "Browse machine start avvaledu."), busy: r.error === "busy" };
     return { ok: true, job: r.job };
   }
   if (p === "setup/keys") { const kl = await setupKeyList(env, u.n); return { ok: true, count: kl.count, keys: kl.keys }; }
@@ -7229,6 +8104,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
       if (prov === "chain") await env.KV.put(`upass:${u.n}`, JSON.stringify({ ct: await sealKey(env, u.n, "setup", pw) }), { expirationTtl: 86400 * 365 });
       else await sealSavedLogin(env, u.n, prov, em, pw);
     } catch { return { ok: false, error: en ? "Couldn't save it — try once more." : "Save avvaledu — malli try cheyyi." }; }
+    await permAudit(env, u.n, { cls: "key_setup", target: prov + " password card", basis: "micro-step", result: "done" });
     return { ok: true, provider: prov, saved: true };
   }
   if (p === "setup/passcard/delete" && req.method === "POST") {
@@ -7521,6 +8397,16 @@ async function setupStartNext(env, n) {
   await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
   chain.current = job;
   await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+  // P1 broker: dispatching the next provider (browser signup / key
+  // creation / server leg) needs a basis. A live chain is the Allow
+  // edge's artifact (setup/start tap, WA grant, provision consent —
+  // one Allow covers the whole run), so standing passes; a user Stop
+  // outranks it. The gate sits after the job/chain record writes and
+  // before any dispatch: denial removes the just-created job record
+  // and clears current, leaving the chain ready for a fresh Allow.
+  const permCls = chain.serverOnly ? "server_setup" : "key_setup";
+  const pg = await permCheck(env, n, permCls, { target: setupProvName(nextId), action: "create a " + setupProvName(nextId) + " account + API key" });
+  if (!pg.allowed) { await env.KV.delete(`setupjob:${job}`); chain.current = null; await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); await permAudit(env, n, { cls: permCls, target: setupProvName(nextId), basis: pg.basis, result: "denied" }); return { ok: false, needsAllow: true, error: pg.ask.prompt }; }
   // v40: Gemini is provisioned SERVER-SIDE here — the runner's flow_google
   // is a dead end (no Google session in the headless runner), so NO GitHub
   // dispatch for gemini. On success the key is sealed in the KV slot and
@@ -7555,6 +8441,7 @@ async function setupStartNext(env, n) {
     }
     await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
     await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+    await permAudit(env, n, { cls: permCls, target: setupProvName(nextId), basis: pg.basis, result: rec.state === "done" ? "done" : "failed" });
     return setupStartNext(env, n); // advance to the next provider
   }
   const ok = await setupDispatch(env, job, nextId, rec.browser);
@@ -7572,8 +8459,10 @@ async function setupStartNext(env, n) {
     chain.failReason[nextId] = "dispatch failed";
     chain.current = null;
     await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+    await permAudit(env, n, { cls: permCls, target: setupProvName(nextId), basis: pg.basis, result: "failed" });
     return setupStartNext(env, n);
   }
+  await permAudit(env, n, { cls: permCls, target: setupProvName(nextId), basis: pg.basis, result: "started" });
   return { ok: true, job, provider: nextId };
 }
 async function appVoiceRunner(req, env, p, url, body) {
@@ -7727,8 +8616,8 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     const goal = String((body && body.goal) || rec.task || "").slice(0, 600);
     const hist = Array.isArray(body && body.history) ? body.history.slice(-8) : [];
     const elines = (Array.isArray(snap.elements) ? snap.elements : []).map(e => `${e.i}: <${e.tag}${e.type ? " type=" + e.type : ""}> ${String(e.label || "").slice(0, 80)}${e.href ? " -> " + String(e.href).slice(0, 120) : ""}`).join("\n");
-    const sys = "You are Julie's browser driver. You operate a real web browser ONE step at a time for the user's task. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"goto\",\"url\":\"https://...\"} | {\"action\":\"click\",\"i\":N} | {\"action\":\"type\",\"i\":N,\"text\":\"...\",\"submit\":true|false} | {\"action\":\"select\",\"i\":N,\"value\":\"...\"} | {\"action\":\"scroll\",\"dy\":600} | {\"action\":\"back\"} | {\"action\":\"wait\",\"ms\":1500} | {\"action\":\"ask\",\"kind\":\"otp\",\"i\":N,\"prompt\":\"...\"} (the page is asking for a verification / OTP code: Julie asks the user in chat and types the code into element i herself — ALWAYS use ask for codes, never human) | {\"action\":\"ask\",\"kind\":\"field\",\"field\":\"phone\",\"i\":N,\"prompt\":\"...\"} (one detail only the user knows is missing — same chat ask, typed into element i) | {\"action\":\"human\",\"reason\":\"signin\"} (only when a sign-in, captcha or payment step truly needs the user personally) | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the element indices listed; never invent links, page content or facts — the done answer may only state what the VISIBLE TEXT actually showed; if a cookie banner is visible, dismiss it first by clicking its reject/accept button; prefer the fewest steps; read the page text before answering questions about it; NEVER invent or type passwords, card numbers or other secrets yourself: for a verification / OTP code use ask (the user tells Julie in chat, Julie enters it); for passwords, sign-ins, captchas and payments use human; if the page shows a bot check or an error wall, use human (reason signin) instead of retrying.";
-    const usr = `TASK: ${goal}\n\nPAGE TITLE: ${String(snap.title || "").slice(0, 200)}\nURL: ${String(snap.url || "").slice(0, 400)}\n${snap.cookie_banner ? "NOTE: a cookie/consent banner is visible on this page.\n" : ""}VISIBLE TEXT:\n${String(snap.text || "").slice(0, 4500)}\n\nINTERACTIVE ELEMENTS:\n${elines || "(none visible)"}\n\nHISTORY (oldest first):\n${hist.map(hh => `- ${hh.action} ${hh.arg || ""} => ${hh.result || ""}`).join("\n") || "(start of task)"}\n\nNext action (ONE JSON object only):`;
+    const sys = "You are Julie's browser driver. You operate a real web browser ONE step at a time for the user's task. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"goto\",\"url\":\"https://...\"} | {\"action\":\"click\",\"i\":N} | {\"action\":\"type\",\"i\":N,\"text\":\"...\",\"submit\":true|false} | {\"action\":\"select\",\"i\":N,\"value\":\"...\"} | {\"action\":\"scroll\",\"dy\":600} | {\"action\":\"back\"} | {\"action\":\"wait\",\"ms\":1500} | {\"action\":\"ask\",\"kind\":\"otp\",\"i\":N,\"prompt\":\"...\"} (the page is asking for a verification / OTP code: Julie asks the user in chat and types the code into element i herself — ALWAYS use ask for codes, never human) | {\"action\":\"ask\",\"kind\":\"field\",\"field\":\"phone\",\"i\":N,\"prompt\":\"...\"} (one detail only the user knows is missing — same chat ask, typed into element i) | {\"action\":\"human\",\"reason\":\"signin\"} (only when a sign-in, captcha or payment step truly needs the user personally) | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the element indices listed; never invent links, page content or facts — the done answer may only state what the VISIBLE TEXT actually showed; if a cookie banner is visible, dismiss it first by clicking its reject/accept button; prefer the fewest steps; read the page text before answering questions about it; NEVER invent or type passwords, card numbers or other secrets yourself: for a verification / OTP code use ask (the user tells Julie in chat, Julie enters it); for passwords, sign-ins, captchas and payments use human; if the page shows a bot check or an error wall, use human (reason signin) instead of retrying. PLAYBACK RULE: for play/watch/listen tasks, a watch page or a search result is NOT success — success is the VIDEO line showing paused=false with time advancing; if the video is paused, click its play button (or the video element) and only use done after a later snapshot shows it playing.";
+    const usr = `TASK: ${goal}\n\nPAGE TITLE: ${String(snap.title || "").slice(0, 200)}\nURL: ${String(snap.url || "").slice(0, 400)}\n${snap.cookie_banner ? "NOTE: a cookie/consent banner is visible on this page.\n" : ""}${snap.video && snap.video.found ? `VIDEO: paused=${snap.video.paused} time=${snap.video.currentTime}s readyState=${snap.video.readyState}\n` : ""}VISIBLE TEXT:\n${String(snap.text || "").slice(0, 4500)}\n\nINTERACTIVE ELEMENTS:\n${elines || "(none visible)"}\n\nHISTORY (oldest first):\n${hist.map(hh => `- ${hh.action} ${hh.arg || ""} => ${hh.result || ""}`).join("\n") || "(start of task)"}\n\nNext action (ONE JSON object only):`;
     const out = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr }]).catch(() => "");
     const m = out && out.match(/\{[\s\S]*\}/);
     let action = null;

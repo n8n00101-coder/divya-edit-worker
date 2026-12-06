@@ -227,8 +227,16 @@
         <div class="composer-wrap">
           <div id="attachChip" class="attach-chip" hidden><span id="attachChipTxt"></span><button type="button" id="attachChipX" aria-label="Remove">×</button></div>
           <div id="recBar" class="rec-bar" hidden><span class="dot" aria-hidden="true"></span><span id="recTime">0:00</span><span class="muted small" data-t="releaseToSend"></span></div>
+          <div id="addMenu" class="add-menu" hidden role="menu">
+            <button type="button" class="add-item" data-add="gallery"><span class="add-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M3 17l5-4 4 3 3-2 6 4"/></svg></span><span data-t="addGallery"></span></button>
+            <button type="button" class="add-item" data-add="videos"><span class="add-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg></span><span data-t="addVideos"></span></button>
+            <button type="button" class="add-item" data-add="images"><span class="add-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3.2"/></svg></span><span data-t="addImages"></span></button>
+            <button type="button" class="add-item" data-add="files"><span class="add-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg></span><span data-t="addFiles"></span></button>
+            <button type="button" class="add-item" data-add="plugins"><span class="add-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 3v6M15 3v6M6 9h12v3a6 6 0 0 1-12 0zM12 18v3"/></svg></span><span data-t="addPlugins"></span></button>
+          </div>
+          <div id="pluginMenu" class="add-menu plugin-menu" hidden role="menu"><div id="pluginList" class="plugin-list"></div></div>
           <form id="composer" class="composer">
-            <button type="button" class="icon-btn" id="attach" data-tl="attachImage">
+            <button type="button" class="icon-btn" id="attach" data-tl="addMenuLabel" aria-haspopup="menu" aria-expanded="false">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
             </button>
             <input type="file" id="file" accept="image/*,video/*" hidden>
@@ -282,6 +290,12 @@
           <div class="list d-list">
             <div class="row"><label for="voiceRepliesToggle"><span data-t="voiceReplies"></span><br><span class="muted small" data-t="voiceRepliesSub"></span></label>
               <span class="switch"><input type="checkbox" id="voiceRepliesToggle" role="switch"><span aria-hidden="true"></span></span></div>
+          <button type="button" class="btn secondary v-stop" id="vStopBtn" hidden data-t="vStop"></button>
+          <form id="vTextForm" class="v-text-form">
+            <input id="vTextInput" type="text" data-tp="vTypePh" autocomplete="off">
+            <button type="submit" class="btn v-text-send" data-t="vSend"></button>
+          </form>
+          <div class="list">
             <div class="row"><label for="wakeToggle"><span>Hey Julie · <span lang="te">హే జూలీ</span></span><br><span class="muted small" data-t="wakeSub"></span></label>
               <span class="switch"><input type="checkbox" id="wakeToggle" role="switch"><span aria-hidden="true"></span></span></div>
             <a class="row link" href="#/settings"><span data-t="voicePick"></span><span class="muted r"><span class="voiceName"></span> ›</span></a>
@@ -296,7 +310,7 @@
 
       <!-- CONNECT -->
       <section id="s-connect" class="screen" data-title="sConnect">
-        <div class="scroll pad"><h1 class="d-title" data-t="gConnect"></h1><p class="d-sub" data-t="connectDesignSub"></p><h3 class="d-h">Connects apps</h3><div id="provList" class="list d-list"></div><p id="ytNote" class="muted small" hidden></p><h3 class="d-h">Messages apps</h3><div id="msgApps" class="list d-list"></div><div class="card"><div class="d-name" data-t="connectAfterT"></div><p class="d-desc" data-t="connectAfterDesc"></p></div><p class="muted small center" data-t="connectNote"></p></div>
+        <div class="scroll pad"><h1 class="d-title" data-t="gConnect"></h1><p class="d-sub" data-t="connectDesignSub"></p><h3 class="d-h">Connects apps</h3><div id="provList" class="list d-list"></div><p id="ytNote" class="muted small" hidden></p><h3 class="d-h">Messages apps</h3><div id="msgApps" class="list d-list"></div><h3 class="d-h" data-t="dmTitle"></h3><div id="dmBox" class="list d-list"></div><div class="card"><div class="d-name" data-t="connectAfterT"></div><p class="d-desc" data-t="connectAfterDesc"></p></div><p class="muted small center" data-t="connectNote"></p></div>
       </section>
 
       <!-- SETUP -->
@@ -524,6 +538,8 @@
           <div class="list">
             <div class="row"><span data-t="email"></span><span class="muted r" id="profEmail"></span></div>
             <div class="row"><span data-t="phone"></span><span class="muted r" id="profPhone"></span></div>
+            <div class="row"><span data-t="userIdL"></span><span class="muted r"><span id="profId"></span> <button class="mini-link" id="profIdCopy" data-t="copy"></button></span></div>
+            <div class="row"><span>WhatsApp</span><span class="muted r"><span id="profWa"></span> <button class="mini-link" id="profWaConnect" data-t="waConnect"></button></span></div>
             <a class="row link" href="#/plan"><span data-t="planL"></span><span class="muted r"><span id="profPlan"></span> ›</span></a>
             <a class="row link" href="#/plan"><span data-t="tokensL"></span><span class="muted r"><span id="profEdits"></span> ›</span></a>
             <a class="row link" href="#/plan"><span data-t="payMethodT"></span><span class="muted r"><span data-t="payNoneShort"></span> ›</span></a>

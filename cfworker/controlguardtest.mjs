@@ -27,6 +27,7 @@ for (const m of HTML.matchAll(/<button\b([^>]*)>/g)) {
   const wired = (id && idRef(id)) ||
     (/\bdata-retry\b/.test(attrs) && JS.includes("[data-retry]")) ||
     (/\bdata-back\b/.test(attrs) && JS.includes("[data-back]")) ||
+    (/\bdata-add=/.test(attrs) && JS.includes("#addMenu [data-add]")) ||
     (/\beye\b/.test(cls) && JS.includes('$$(".eye")')) ||
     (/\bdata-v=/.test(attrs) && JS.includes("dataset.v") && JS.includes("#authTabs button") && JS.includes("#setLang button") && JS.includes("#setTheme button")) ||
     (form && type === "submit" && JS.includes(`$("#${form.id}").onsubmit`));
@@ -48,6 +49,7 @@ for (const m of JS.matchAll(/<button\b([^>]*)>/g)) {
   for (const c of ["mem-edit", "mem-forget", "mem-save", "mem-cancel"]) if (cls.includes(c) && JS.includes(`querySelector(".${c}")`)) wired = true;
   if (cls.includes("plan-buy") && JS.includes("payBuy(b.dataset.plan)")) wired = true;
   if (cls.includes("pay-pack") && JS.includes("payBuy(b.dataset.pack)")) wired = true;
+  if (cls.includes("add-item") && JS.includes("#addMenu [data-add]")) wired = true;
   for (const d of datas) {
     if (d.includes("${scope}")) { if (JS.includes("tcWireKeys(box, \"tc\")") && JS.includes("tcWireKeys(v, \"lv\")")) wired = true; continue; }
     const sel = `[data-${d}]`;
