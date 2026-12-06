@@ -337,6 +337,7 @@
             <p class="muted small" id="setupStateSub"></p>
             <!-- v88 (N2): the FULL provider step list lives HERE, on the
                  Setup screen only — chat shows a one-line summary. -->
+            <div id="setupProgressBox"></div>
             <div id="setupStepsList"></div>
             <button class="btn secondary" id="setupRetryBtn" data-t="setupRetry" hidden></button>
           </div>
@@ -353,6 +354,11 @@
             <p><b id="gmailConsentTitle"></b></p>
             <p class="muted small" id="gmailConsentSub"></p>
             <button class="btn secondary" id="gmailConsentBtn"></button>
+          </div>
+          <div class="card note" id="setupDemoCard">
+            <p><b data-t="setupDemoT"></b></p>
+            <p class="muted small" data-t="setupDemoSub"></p>
+            <video id="setupDemoVideo" controls preload="metadata" playsinline src="setup-demo.mp4" style="width:100%;border-radius:12px;margin-top:6px;background:#000"></video>
           </div>
           <h3 class="d-h" data-t="serversT"></h3>
           <div class="card servers-card">

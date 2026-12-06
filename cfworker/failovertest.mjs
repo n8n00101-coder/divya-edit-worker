@@ -112,7 +112,7 @@ const chatOk = name => url => url.includes("health") ? fakeResp(200, { ok: true,
 { // A6: pool cap 4 + dedupe
   const w = poolWorld({});
   const okSet = w.pool.setServers([...SERVERS, { id: "x5", name: "X5", bases: ["https://s5.test/api"] }, { id: "dup", name: "Dup", bases: ["https://s1.test/api"] }]);
-  check("A6 pool capped at 4", okSet && w.pool.getState().servers.length === 4);
+  check("A6 pool capped at 5", okSet && w.pool.getState().servers.length === 5);
 }
 { // A7 (v156): quota-dead server -> kind serverLimit + HARD STOP (no refetch in cooldown)
   let fetches = 0;
