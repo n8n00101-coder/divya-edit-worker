@@ -67,7 +67,7 @@ const KEK = Buffer.alloc(32, 7).toString("base64");
   ck("pubids unique", ids.size === 5); }
 
 // me/profile exposure wiring (source-level, rig style)
-ck("me exposes pubid", SRC.includes('const pubid = await pubIdForIdentity(env, u);') && SRC.includes('phone_pending: a.pphone || "", pubid }'));
+ck("me exposes pubid", SRC.includes('const pubid = await pubIdForIdentity(env, u);') && SRC.includes('phone_pending: a.pphone || "", pubid, wa_phone: waPhone }'));
 ck("profile renders ID", APP.includes('$("#profId")') && HTML.includes('id="profId"'));
 ck("admin list shows ID", APP.includes('ID ${esc(x.pubid'));
 
