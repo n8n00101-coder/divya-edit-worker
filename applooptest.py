@@ -77,4 +77,54 @@ check(len(calls) == 1,
       "app-fix guard refused the unedited re-check",
       f"check ran {len(calls)} times")
 
+# Classify-first gate: with a plan recorded, a production tool
+# before tool_select is refused; tool_select itself runs.
+job = {"director": {"plan": {"vision": "v" * 20,
+                             "steps": [{"title": "Write the file",
+                                        "acceptance": "file exists"}],
+                             "risks": []},
+                    "checks": [], "reviews": []}}
+ran = []
+
+
+def fake_select(args):
+    ran.append("tool_select")
+    return True, "{'tools': ['file_write']}"
+
+
+def fake_write(args):
+    ran.append("file_write")
+    return True, "wrote"
+
+
+tools2 = [
+    {"name": "tool_select", "desc": "s", "run": fake_select,
+     "mutating": False, "needs_allow": False, "schema": {}},
+    {"name": "file_write", "desc": "w", "run": fake_write,
+     "mutating": True, "needs_allow": False, "schema": {}},
+]
+seq2 = [
+    {"action": "tool", "tool": "file_write", "args": {}},
+    {"action": "tool", "tool": "tool_select", "args": {}},
+    {"action": "tool", "tool": "file_write", "args": {}},
+    {"action": "done", "answer": "done"},
+]
+state2 = {"i": 0}
+
+
+def brain2(goal, history, tools_, observation=None, instructions=None):
+    a = seq2[min(state2["i"], len(seq2) - 1)]
+    state2["i"] += 1
+    return a
+
+
+seed = [{"action": "job_state", "result": "ok: state"}] * 6
+agent_loop.run_loop(
+    "build", tools2, brain=brain2, record=lambda e: None,
+    stop=lambda: False, max_steps=10, allow=True, director=True,
+    job=job, seed_history=seed)
+check(ran == ["tool_select", "file_write"],
+      "classify-first gate: write refused before select, runs after",
+      str(ran))
+
 print(f"\nALL {PASS} CHECKS PASS")

@@ -1656,6 +1656,39 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                 "finished deliverable and what 'good' looks like for "
                 "THIS task; every step carries a concrete acceptance "
                 "check you will verify afterwards with director_check.")
+        # Classify-first gate (app loop run 6): after the plan,
+        # the brain circled bookkeeping tools and never classified
+        # or executed. The procedure is plan -> tool_select ->
+        # execute. Enforce it once circling is evident (several
+        # steps with neither a classification nor a successful
+        # mutation): until tool_select succeeds, only
+        # classification and record reads run. A brain that
+        # executes promptly is never gated.
+        _circling = (
+            len(history) >= 6
+            and not any(
+                str(h.get("result") or "").startswith("ok:")
+                and str(h.get("action") or "") in
+                ("file_write", "file_append", "edit_file",
+                 "filter_csv", "publish_app")
+                for h in history))
+        if gate_refusal is None and director \
+                and _director_plan(job) \
+                and _circling \
+                and not selected_tools \
+                and not any(
+                    str(h.get("action") or "") == "tool_select"
+                    and str(h.get("result") or "").startswith("ok:")
+                    for h in history) \
+                and any(t["name"] == "tool_select" for t in tools) \
+                and name not in ("tool_select", "job_state",
+                                 "get_history", "director_check",
+                                 "set_plan"):
+            gate_refusal = (
+                "REFUSED (classify-first gate): the plan exists "
+                "but tool_select has not run yet. Call tool_select "
+                "NOW with the task text; it returns the minimal "
+                "tool set for this job, then execute plan step 1.")
         # TRAINING GUARDS (2026-11-30 supervised runs): re-planning
         # and re-classifying instead of executing burned whole
         # step budgets (runs 2-4). Mechanics, not brain memory:
