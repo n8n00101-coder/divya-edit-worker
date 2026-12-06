@@ -243,6 +243,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   const pwOffer = !mk && /(?:password|passwd|pwd|pass)\s*(?:is|:|=)\s*(\S+)/i.exec(cleanText || text);
   const histText = mk ? (cleanText || text).split(mk.key).join("••••••") : pwOffer ? (cleanText || text).split(pwOffer[1]).join("••••••") : (cleanText || text);
   const h = await history(env, u.n); if (opts && opts.edited) { const li = h.map(m => m.role).lastIndexOf("user"); if (li >= 0) h.splice(li); } h.push({ role: "user", content: histText }); // v153: an edited message REPLACES its turn, never duplicates it
+  lang = replyLangCtx(cleanText, lang, h); // v183: no-signal messages follow the conversation language
   const longPlan = buildLongPlan(histText);
   if (mk) {
     // v134: secrets never travel in plain chat — a pasted key is NOT
@@ -366,7 +367,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // R23/R24/R25: chat-first video flow — handled before the brain so the user never
   // has to open a form. Upload intents, style lists, reference blueprints and
   // topic plans are answered here; everything else falls through to the brain.
-  const upFlow = await chatUpload(env, u, text, lang);
+  const _pf = ruleIntent(text); const upFlow = (_pf && _pf.intent === "phone" && (_pf.op === "insta_upload" || _pf.op === "insta_dm")) ? null : await chatUpload(env, u, text, lang); // v183: Instagram phone flows bypass the copy-upload flow
   if (upFlow) { const a2 = upFlow.reply; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
   // v24: a bare approval ("cheyu") with NO pending upload must never reach the
   // brain — it invents a success ("Uploaded successfully") for an upload that
@@ -761,6 +762,10 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
       if (!lh5.some(e => e && e.state === "done")) { mm = null; ans = lang === "en" ? "That video didn't finish — the job stopped, so there is nothing to upload yet. Say \"finish cheyu\" and I'll restart the same topic." : "Aa video finish avvaledhu — job aagipoyindhi, upload cheyataniki inka emi ledhu. \"Finish cheyu\" ani cheppu, adhe topic malli start chestha."; }
     }
     if (lang !== "en" && /^The (1st|first|last|\d)/i.test(ans) && /never finished|job failed/i.test(ans)) ans = "Aa video finish avvaledhu — job aagipoyindhi. \"Finish cheyu\" ani cheppu, adhe topic malli start chestha.";
+    // v183 (Ajju screenshot 2026-12-06): an English job-status line
+    // in a non-English conversation is replaced by the deterministic
+    // status reply in the user's language — one clean reply per ask.
+    if (lang !== "en" && /(Your video job is on record|Its state hasn.t updated|never finished|job failed|didn.t finish|I.ll send it here when it.s ready)/i.test(ans)) { mm = null; const lhS = lastHist || (await histList(env, u.n, 1).catch(() => []))[0] || null; ans = (activeJob || appjob || lhS) ? await videoStatusReply(env, u.n, lang, activeJob, appjob, lhS, cleanText) : "Aa video finish avvaledhu — job aagipoyindhi. \"Finish cheyu\" ani cheppu, adhe topic malli start chestha."; }
     if (pendParked || chitChat) {
       // v93 backstop: a parked intent (or a pure chat turn) must not
       // fire or pitch a video on an unrelated message, however the
@@ -1098,9 +1103,15 @@ function blueprintLine(bp) {
 // the edit-tab redirect in appAssist.
 function chatFirst(text) {
   const t = text.toLowerCase();
+  // v183: Instagram phone flows (DM / reel upload) are phone-control
+  // actions, never chat-first video creation.
+  if (/instagram/.test(normalizeIntentText(text)) && /(upload|post|message|send|pampu)/.test(normalizeIntentText(text))) return false;
   // v87 F3: "play latest video of <channel>" is an assist action, never a
   // video-create order — keep it out of the chat-first create hijack.
-  if (/(latest|kotha)\s+video/.test(t) && /(play|open|petu|pettu|veyyi|cheyyi|chey)/.test(t)) return false;
+  if (/(latest|kotha)\b.{0,24}\bvideo/.test(t) && /(play|open|petu|pettu|veyyi|cheyyi|chey)/.test(t)) return false;
+  // v183: a structured play/phone/open intent is an assist action —
+  // chat-first routing it back to appTalk loops forever.
+  const _ri = ruleIntent(text); if (_ri && ["play", "phone", "open"].includes(_ri.intent)) return false;
   if (/\[\[\s*EDITVIDEO:/.test(text)) return true;
   if (/(upload|post)\s+(video\s*)?\d+/.test(t)) return true;
   if (/video\s*\d+\s*(ni\s*)?(youtube|instagram|insta|both|renditlo)/.test(t)) return true;
@@ -3080,6 +3091,9 @@ function claudeGrantInvented(ans) {
 }
 function truthOutputGuard(ans, text, lang) {
   if (ans && isClaudeConnTopic(text) && claudeGrantInvented(ans)) return selfKnowledgeReply(text, lang);
+  // v183 (Ajju screenshot): never emit an invented YouTube link — a
+  // watch URL whose id is not a real 11-char video id is removed.
+  if (ans) ans = String(ans).replace(/https?:\/\/(?:www\.)?youtube\.com\/watch\?v=([A-Za-z0-9_-]+)/g, (m0, id) => /^[A-Za-z0-9_-]{11}$/.test(id) ? m0 : "");
   return ans;
 }
 // v120 (2026-11-19 WA screenshot): a BARE negation ("Ledha", "Kaadhu",
@@ -3550,7 +3564,7 @@ function normTe(text) {
   t = t.replace(/\b(vadhilesi|vadilesi)\b/g, "vadilesi");
   return t;
 }
-function replyLangFor(text, lang) {
+function langSignal(text) {
   const t = normTe(text);
   /* v169 (Ajju 2026-12-05): language mirroring everywhere — the
      reply follows the user's own language and script style:
@@ -3568,7 +3582,18 @@ function replyLangFor(text, lang) {
   if (/\b(enna|eppadi|epdi|seyyu|seinga|venum|illa|irukku|irukaa|sollu|sollunga|panra|panren|pannu|tamil|kudunga|paaru|theriyum|romba|konjam|aama|seri)\b/i.test(t)) return "ta-Latn";
   if (/\b(kya|hai|hain|karo|karna|chahiye|mujhe|kaise|bhi|nahi|nahin|banao|bana|hindi|bolo|samjhao|dikhao|kitna|kab|kyun|accha|theek|mera|tera|aap|tum)\b/i.test(t)) return "hi-Latn";
   if (/\b(the|what|how|when|please|make|create)\b/i.test(t) && !/\b(cheyu|cheyyi|lo|kuda|anni|inka|mathrame|matrame)\b/i.test(t)) return "en";
-  return lang === "en" ? "en" : "te";
+  return null;
+}
+function replyLangFor(text, lang) { return langSignal(text) || (lang === "en" ? "en" : "te"); }
+/* v183 (Ajju screenshot 2026-12-06): a message with no language
+   signal of its own ("Hiii") follows the CONVERSATION's language,
+   not the app setting — an English status line answered a
+   Romanized Telugu chat because the greeting fell back to the
+   app's English setting. */
+function replyLangCtx(text, lang, hist) {
+  const s = langSignal(text); if (s) return s;
+  for (const m of [...(hist || [])].reverse()) { if (m && m.role === "user") { const ps = langSignal(String(m.content || "")); if (ps) return ps; } }
+  return replyLangFor(text, lang);
 }
 function langNameOf(lang) { return lang === "en" ? "English" : lang === "hi" ? "Hindi" : lang === "hi-Latn" ? "Romanized Hindi" : lang === "ta" ? "Tamil" : lang === "ta-Latn" ? "Romanized Tamil" : lang === "te-mix" ? "Romanized Telugu mixed with English words (the same mix as the user)" : "Romanized Telugu"; }
 /* v169 (Ajju 2026-12-05): Julie keeps learning day by day — every
@@ -3756,7 +3781,8 @@ async function videoStatusReply(env, n, lang, activeJob, appjob, lastHist, qText
     const stage = (hist && hist.note && String(hist.note).trim()) ? String(hist.note).trim().slice(0, 60) : (hist && hist.state === "queued" ? (en ? "queued" : "queue lo undhi") : (en ? "rendering" : "render avuthondi"));
     const sum = specSummary(activeJob.spec, lang);
     const asksPct = /percent|%/i.test(qText || "");
-    let a2 = en ? `Your video is still being made${topic ? ` — ${topic}` : ""}. Stage: ${stage}. Started ${mins} min ago.` : `Nee video inka tayaru avuthondi${topic ? ` — ${topic}` : ""}. Stage: ${stage}. Start ayyi ${mins} min ayindhi.`;
+    const stageTe = String(stage).replace(/rendering/i, "render avuthondi").replace(/queued/i, "queue lo undhi").replace(/working/i, "nadusthundhi");
+    let a2 = en ? `Your video is still being made${topic ? ` — ${topic}` : ""}. Stage: ${stage}. Started ${mins} min ago.` : `Nee video inka tayaru avuthondi${topic ? ` — ${topic}` : ""}. Ippudu: ${stageTe}. Start ayyi ${mins} min ayindhi.`;
     if (pct != null && (pct > 0 || asksPct)) a2 += en ? ` Recorded progress: ${pct}%.` : ` Record lo progress: ${pct}%.`;
     else if (asksPct) a2 += en ? " The job record has no percent yet, so I won't invent one." : " Record lo percent inka ledu, nenu invent cheyyanu.";
     if (sum) a2 += en ? ` Current spec: ${sum}.` : ` Ippati spec: ${sum}.`;
@@ -3769,9 +3795,9 @@ async function videoStatusReply(env, n, lang, activeJob, appjob, lastHist, qText
   // a job or topic exists in this chat's records.
   const lastTopic = topicFromBrief((last && last.topic) || (appjob && appjob.brief) || "");
   if (last && last.state === "done") return en ? "Your last video is ready — it's in My videos (History), you can watch and download it there." : "Nee last video ready ayyindhi — My videos (History) lo undhi, akkada nunchi chusi download cheskovachu.";
-  if (last && ["failed", "error", "cancelled"].includes(String(last.state || ""))) return en ? `Your ${lastTopic || "last"} video didn't finish — the job stopped (state: ${last.state}). Say "finish cheyu" and I'll restart the same topic.` : `Nee ${lastTopic || "last"} video finish avvaledhu — job aagipoyindhi (state: ${last.state}). "Finish cheyu" ani cheppu, adhe topic malli start chestha.`;
-  if (last) return en ? `Your video job is on record${lastTopic ? ` — ${lastTopic}` : ""} (state: ${last.state || "working"}). I'll send it here when it's ready.` : `Nee video job record lo undhi${lastTopic ? ` — ${lastTopic}` : ""} (state: ${last.state || "working"}). Ready ayyaka ikkade pampistha.`;
-  if (appjob && appjob.job) return en ? `Your video job is on record${lastTopic ? ` — ${lastTopic}` : ""}. Its state hasn't updated in my records yet; I'll send it here when it's ready.` : `Nee video job record lo undhi${lastTopic ? ` — ${lastTopic}` : ""}. Record lo state inka update avvaledhu; ready ayyaka ikkade pampistha.`;
+  if (last && ["failed", "error", "cancelled"].includes(String(last.state || ""))) return en ? `Your ${lastTopic || "last"} video didn't finish — the job stopped. Say "finish cheyu" and I'll restart the same topic.` : `Nee ${lastTopic || "last"} video finish avvaledhu — job aagipoyindhi. "Finish cheyu" ani cheppu, adhe topic malli start chestha.`;
+  if (last) return en ? `Your video job is on record${lastTopic ? ` — ${lastTopic}` : ""}. I'll send it here when it's ready.` : `Nee video job record lo undhi${lastTopic ? ` — ${lastTopic}` : ""}. Ready ayyaka ikkade pampistha.`;
+  if (appjob && appjob.job) return en ? `Your video job is on record${lastTopic ? ` — ${lastTopic}` : ""}. Its progress hasn't updated in my records yet; I'll send it here when it's ready.` : `Nee video job record lo undhi${lastTopic ? ` — ${lastTopic}` : ""}. Record lo progress inka update avvaledhu; ready ayyaka ikkade pampistha.`;
   return en ? "No video is running right now. Tell me a topic and I'll start one." : "Ippudu em video run avvatledhu. Topic cheppu, start chestha.";
 }
 // v117: the user points at a video already in this conversation —
@@ -4480,7 +4506,7 @@ async function isPremium(env, n) {
 // v50 (T2): premiumMsg deleted — no subscription wall exists on any path.
 const APPS = { youtube: "https://www.youtube.com", instagram: "https://www.instagram.com", whatsapp: "https://web.whatsapp.com", gmail: "https://mail.google.com", maps: "https://maps.google.com", "google maps": "https://maps.google.com", google: "https://www.google.com", facebook: "https://www.facebook.com", telegram: "https://web.telegram.org", spotify: "https://open.spotify.com", twitter: "https://x.com", x: "https://x.com", linkedin: "https://www.linkedin.com", amazon: "https://www.amazon.in", flipkart: "https://www.flipkart.com", chatgpt: "https://chatgpt.com", calendar: "https://calendar.google.com", drive: "https://drive.google.com", netflix: "https://www.netflix.com", hotstar: "https://www.hotstar.com", swiggy: "https://www.swiggy.com", zomato: "https://www.zomato.com", paytm: "https://paytm.com", phonepe: "https://www.phonepe.com" };
 const PREMIUM_RX = /\b(video|reel|short|edit|create|make a|research|report|automat|post (to|on)|upload|schedule posts?|agent|book|order|buy|apply|scrape|monitor|track)\b|వీడియో|రీల్/i;
-const ACTION_RX = /\b(play|song|pata|paata|call|phone|dial|whats\s?app|wa|message|msg|text|open|launch|remind|reminder|alarm|timer|weather|temperature|vaathavaranam|vatavaranam|time|samayam|tym|baje)\b|కాల్|ఫోన్|వాట్సాప్|ఓపెన్|గుర్తు|వాతావరణం|టైం|సమయం/i;
+const ACTION_RX = /\b(play|song|pata|paata|call|phone|dial|whats\s?app|wa|message|msg|text|open|launch|remind|reminder|alarm|timer|weather|temperature|vaathavaranam|vatavaranam|time|samayam|tym|baje|volume|valume|sound|shabdam|scroll|tap|click|nokku)\b|కాల్|ఫోన్|వాట్సాప్|ఓపెన్|గుర్తు|వాతావరణం|టైం|సమయం|వాల్యూమ్/i;
 function digitsNum(s) { const d = String(s || "").replace(/[^\d+]/g, ""); const n = d.replace(/^\+/, ""); if (n.length < 7) return ""; return n.length === 10 ? "91" + n : n; }
 function waOpenSendIntent(text) {
   // v50 (X3): "open whatsapp [business] … <number> … type msg that '…'" is a
@@ -4500,9 +4526,45 @@ function waOpenSendIntent(text) {
   if (mM) message = mM[1].trim();
   return { intent: "whatsapp", number, message };
 }
+/* v183 (Ajju 2026-12-06): typo-tolerant intent — spelling-variant
+   normalization + fuzzy keyword correction, so a garbled order
+   ("Yutueb open chwsi ... trlugu move play cheyu") is understood
+   by intent, Muse-style, instead of failing on spelling. */
+function levDist(a, b) {
+  const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i++) { const cur = [i]; for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; }
+  return prev[n];
+}
+function normalizeIntentText(text) {
+  const MAP = { yutueb: "youtube", youtueb: "youtube", ytube: "youtube", yutube: "youtube", chwsi: "chesi", chesi: "chesi", chese: "chesi", trlugu: "telugu", telgu: "telugu", move: "movie", movi: "movie", ekuva: "ekkuva", instgram: "instagram", instagrm: "instagram", insta: "instagram", uplod: "upload", translatoin: "translation", valume: "volume", volum: "volume" };
+  const KEYS = ["youtube", "instagram", "whatsapp", "latest", "telugu", "movie", "movies", "news", "views", "video", "videos", "upload", "reel", "search", "message", "translation", "volume", "increase", "decrease", "play", "open", "send"];
+  return String(text || "").toLowerCase().replace(/[^a-z0-9@._\s]/gi, " ").split(/\s+/).filter(Boolean).map(tok => {
+    if (MAP[tok]) return MAP[tok];
+    if (tok.length >= 5 && !KEYS.includes(tok)) { let best = "", bd = 3; for (const k of KEYS) { const d = levDist(tok, k); if (d < bd) { bd = d; best = k; } } if (best && bd <= (tok.length >= 7 ? 2 : 1)) return best; }
+    return tok;
+  }).join(" ");
+}
+/* v183 (Ajju 2026-12-06 routing bug): "ph lo instagram app open
+   cheyu" opened a Google search in the browser. A phone app-open
+   order launches the INSTALLED app via phone control — never a
+   browser/search fallback. A correction ("Browser lo kaadhu")
+   overrides the previous route and runs the corrected intent. */
+function phoneAppIntent(text) {
+  const t = normalizeIntentText(text);
+  const APPS = { instagram: "Instagram", youtube: "YouTube", whatsapp: "WhatsApp", telegram: "Telegram", facebook: "Facebook", spotify: "Spotify", gmail: "Gmail", chrome: "Chrome", camera: "Camera", settings: "Settings", gallery: "Gallery", photos: "Photos", calculator: "Calculator", clock: "Clock", maps: "Maps", twitter: "Twitter" };
+  const m = t.match(/(?:ph lo|phone lo)\s+([a-z0-9]+(?: [a-z0-9]+)?)\s+app\s+open/) || t.match(/(?:ph lo|phone lo)\s+([a-z0-9]+)\s+open/);
+  if (m) { const name = m[1].trim(); return { intent: "phone", op: "open_app", target: APPS[name] || name.replace(/\b\w/g, c => c.toUpperCase()) }; }
+  for (const tok of Object.keys(APPS)) {
+    if (new RegExp(`\\b${tok}\\b`).test(t) && /\b(open|launch|start)\b/.test(t) && !/\b(video|song|play|search|message|upload|reel)\b/.test(t)) return { intent: "phone", op: "open_app", target: APPS[tok] };
+  }
+  return null;
+}
 function ruleIntent(text) {
-  const t = text.trim().replace(/[.!?।]+$/, ""); let m;
-  const waSend = waOpenSendIntent(t);
+  const raw = text.trim().replace(/[.!?।]+$/, "");
+  const t = normalizeIntentText(raw); let m;
+  const waSend = waOpenSendIntent(raw);
+  const appOpen = phoneAppIntent(raw); if (appOpen) return appOpen;
   if (waSend) return waSend;
   if ((m = t.match(/^(?:please\s+)?(?:call|phone|dial|కాల్ చేయి|కాల్)\s+(.+)$/i)) || (m = t.match(/^(.+?)\s+(?:ki|ku|కి|కు)\s+(?:call|phone|కాల్)\s*(?:cheyyi|chey|chei|cheyu|చేయి|చెయ్యి)?$/i))) return { intent: "call", name: m[1].trim() };
   if ((m = t.match(/^(?:whats\s?app|wa|వాట్సాప్)\s+(?:to\s+)?(\+?[\d\s-]{7,}|\S+)\s+(?:that\s+|saying\s+)?(.+)$/i))) return { intent: "whatsapp", name: m[1].trim(), message: m[2].trim() };
@@ -4514,8 +4576,39 @@ function ruleIntent(text) {
   if (/(?:paiki|up)\s*scroll|scroll\s*(?:paiki|up)/i.test(t)) return { intent: "phone", op: "scroll_up" };
   if (/(?:kindhaki|kindaki|down)\s*scroll|scroll\s*(?:cheyu|cheyyi|down|kindhaki|kindaki)/i.test(t) || /^scroll$/i.test(t)) return { intent: "phone", op: "scroll_down" };
   if (/(?:screen\s*lo\s*em\s*undi|ae\s*app\s*lo\s*unna|ippudu\s*em\s*kanipisthundi|screen\s*chudu|screen\s*cheppu)/i.test(t)) return { intent: "phone", op: "screen" };
+  // v183 (Ajju 2026-12-06): "volume increase cheyu" did nothing — volume
+  // is a verified phone action (shell reads the level back before/after).
+  const volStepsM = t.match(/(\d+)\s*(steps|times|sarlu)/i);
+  const volSteps = volStepsM ? String(Math.min(5, Math.max(1, +volStepsM[1]))) : "1";
+  if (/(?:volume|valume|volum|sound|shabdam|వాల్యూమ్).*(?:increase|penchu|penchali|up|ekkuva|perugu|పెంచు)|(?:increase|penchu|penchali).*(?:volume|valume|sound|shabdam)|volume\s*up/i.test(t)) return { intent: "phone", op: "volume_up", target: volSteps };
+  if (/(?:volume|valume|volum|sound|shabdam|వాల్యూమ్).*(?:decrease|thagginchu|thaggali|down|takkuva|తగ్గించు)|(?:decrease|thagginchu|thaggali).*(?:volume|valume|sound|shabdam)|volume\s*down/i.test(t)) return { intent: "phone", op: "volume_down", target: volSteps };
   if ((m = t.match(/^(?:tap|click|nokku)\s+(.+)$/i)) || (m = t.match(/^(.+?)\s+(?:nokku|click\s*cheyu|tap\s*cheyu)$/i))) return { intent: "phone", op: "tap_text", target: m[1].trim() };
   if ((m = t.match(/^(?:type|rayi|raayi)\s+(.+)$/i)) || (m = t.match(/^(.+?)\s+(?:type\s*cheyu|rayi|raayi)$/i))) return { intent: "phone", op: "type", target: m[1].trim() };
+  // v183 (Ajju 2026-12-06): "Youtube lo who taught us anedhi channel
+  // lo latest long video play cheyu" — "anedhi" is Telugu filler
+  // ("the one called"), never part of the channel name.
+  if (/youtube/.test(t) && /channel/.test(t) && /latest/.test(t) && /play/.test(t)) {
+    const cm = t.match(/youtube lo (.+?) channel/) || t.match(/(.+?) channel lo latest/);
+    let channel = cm ? cm[1] : "";
+    channel = channel.replace(/\b(anedhi|ane|anna|anedhi|anedhi)\b/g, " ").replace(/\s+/g, " ").trim();
+    if (channel) return { intent: "play", target: channel, channelLatestLong: true };
+  }
+  // v183: garbled YouTube order understood by intent — open YouTube,
+  // play the Telugu movie/news video with the most views.
+  if (/youtube/.test(t) && /telugu/.test(t) && /(play|open)/.test(t) && /(movie|movies|news)/.test(t)) return { intent: "play", target: /movie/.test(t) ? "latest Telugu movie most viewed" : "latest Telugu news most viewed" };
+  // v183 multi-step phone flows (verified step-by-step in the shell).
+  if (/instagram/.test(t) && /(upload|post)/.test(t) && /(reel|video)/.test(t)) {
+    const capM = raw.match(/caption\s*[:\-]?\s*(.+)$/i);
+    return { intent: "phone", op: "insta_upload", target: JSON.stringify({ caption: capM ? capM[1].trim().slice(0, 300) : "" }) };
+  }
+  if (/instagram/.test(t) && /(message|msg|send|pampu|hi)/.test(t)) {
+    const am = t.match(/(?:@)?([a-z0-9._]{2,30})\s+(?:ki|ku|to)\s+(.+)$/) || t.match(/(?:search|find)\s+(?:@)?([a-z0-9._]{2,30})/);
+    if (am) {
+      let msg = (am[2] || "").replace(/\b(send|pampu|message|msg|cheyu|cheyyi)\b/g, " ").replace(/\s+/g, " ").trim();
+      if (!msg && /\bhi\b/.test(t)) msg = "hi";
+      if (msg) return { intent: "phone", op: "insta_dm", target: JSON.stringify({ account: am[1].replace(/^@/, ""), message: msg.slice(0, 300) }) };
+    }
+  }
   if ((m = t.match(/^(?:please\s+)?play\s+(?:the\s+)?(.+?)(?:\s+(?:song|songs|music|video))?(?:\s+on youtube)?$/i)) || (m = t.match(/^(.+?)\s+(?:song|pata|paata|పాట)\s*(?:play|petu|pettu|vinipinchu|ప్లే)\s*(?:cheyyi|chey|చేయి)?$/i))) return { intent: "play", target: m[1].trim() };
   if ((m = t.match(/^(?:open|launch|ఓపెన్ చేయి|ఓపెన్)\s+(.+)$/i)) || (m = t.match(/^(.+?)\s+(?:open|ఓపెన్)\s*(?:cheyyi|chey|cheyu|చేయి)?$/i))) return { intent: "open", target: m[1].trim() };
   if ((m = t.match(/^remind me (?:in|after)\s+(\d+)\s*(min|minute|minutes|mins|hour|hours|hr|hrs)\s+(?:to\s+)?(.+)$/i))) return { intent: "reminder", minutes: +m[1] * (/^h/i.test(m[2]) ? 60 : 1), message: m[3] };
@@ -4527,8 +4620,9 @@ function ruleIntent(text) {
 }
 async function llmIntent(env, n, text) {
   const key = (await openKey(env, n, "groq")) || (env.GROQ_KEY || "").split(",")[0].trim();
-  const sys = `Classify a voice-assistant command (English, Telugu, or romanized Telugu/Tenglish). Return ONLY JSON: {"intent":"call|whatsapp|open|play|reminder|weather|time|premium|chat","name":"","number":"","message":"","target":"","minutes":0,"at":"","city":""}.
+  const sys = `Classify a voice-assistant command (English, Telugu, or romanized Telugu/Tenglish). Return ONLY JSON: {"intent":"call|whatsapp|open|play|reminder|weather|time|phone|premium|chat","name":"","number":"","message":"","target":"","op":"","minutes":0,"at":"","city":""}.
 call = phone someone. whatsapp = send a WhatsApp message (message = the text to send, in the user's words). open = open an app or website (target). play = play a song or music (target = song name). reminder = remind later (minutes from now, or at "HH:MM"/"5pm"). weather (city if said). time = current time.
+phone = act on the phone itself: tap/type/scroll/back/home/volume (op = tap_text|type|scroll_down|scroll_up|back|home|volume_up|volume_down|screen, target = element text or typed text).
 premium = bigger agent work: making/editing videos or reels, multi-step agent tasks, long research or reports, posting/uploading to social accounts, account automation, bookings or purchases.
 chat = anything else (short questions, small talk).`;
   for (const model of ["openai/gpt-oss-20b", "llama-3.1-8b-instant", "llama-3.3-70b-versatile"]) {
@@ -4561,6 +4655,22 @@ async function ytTokenShared(env, n) {
 // Route 1: YouTube Data API search with the shared token. Route 2: the
 // public results page HTML (first videoId). Returns "" when neither works —
 // the caller then falls back to the honest search link.
+/* v183: a channel's latest LONG video from a REAL YouTube result —
+   never an invented id. Returns {id,title} or null. */
+async function ytLatestLongVideo(env, n, channel) {
+  const normC = x => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  try {
+    const t = await ytTokenShared(env, n).catch(() => null);
+    if (t && t.access_token) {
+      const s = await (await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet,id&type=video&order=date&videoDuration=long&maxResults=10&q=" + encodeURIComponent(channel), { headers: { Authorization: "Bearer " + t.access_token } })).json().catch(() => ({}));
+      const items = (s.items || []).filter(i => i.id && i.id.videoId);
+      const pick = items.find(i => normC(i.snippet && i.snippet.channelTitle) === normC(channel)) || items[0];
+      if (pick) return { id: pick.id.videoId, title: String((pick.snippet && pick.snippet.title) || "") };
+    }
+  } catch {}
+  const vid = await ytFirstVideoId(env, n, channel + " latest long video").catch(() => "");
+  return vid ? { id: vid, title: "" } : null;
+}
 async function ytFirstVideoId(env, n, q) {
   try {
     const t = await ytTokenShared(env, n).catch(() => null);
@@ -4628,7 +4738,7 @@ async function appAssist(env, u, body, lang) {
   // v117: previous-video references resolve from real records BEFORE
   // the edit hint — Julie must not ask for a re-send of a video she
   // already holds ("Previous chat lo chudu already oka video send chesa").
-  if (isPrevVideoRef(text) && !isCreateOrder(text)) {
+  if (isPrevVideoRef(text) && !isCreateOrder(text) && !(/instagram/.test(normalizeIntentText(text)) && /(upload|post|message|send|pampu)/.test(normalizeIntentText(text)))) {
     const pr = await prevVideoReply(env, u, lang).catch(() => null);
     if (pr) { const h = await history(env, u.n); h.push({ role: "user", content: text }, { role: "assistant", content: pr }); await remember(env, u.n, h); return { ok: true, intent: "chat", free: true, reply: pr }; }
   }
@@ -4638,7 +4748,7 @@ async function appAssist(env, u, body, lang) {
     const aj = await activeVideoJob(env, u.n).catch(() => null);
     if (aj) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "chat", free: true, ...r }; }
   }
-  if (editHintRoute(text) && !isCreateOrder(text) && !isNoVideoEditOrder(text)) { const r = editHint(lang); const h = await history(env, u.n); const lastA = [...h].reverse().find(m => m.role === "assistant"); if (!lastA || String(lastA.content || "") !== r) { h.push({ role: "user", content: text }, { role: "assistant", content: r }); await remember(env, u.n, h); return { ok: true, intent: "edit", free: true, reply: r }; } /* v51 (F3): the one-line ask was already the last reply — never repeat it verbatim; fall through and let the intent/brain flow answer instead. */ }
+  if (editHintRoute(text) && !isCreateOrder(text) && !isNoVideoEditOrder(text) && !(/instagram/.test(normalizeIntentText(text)) && /(upload|post|message|send|pampu)/.test(normalizeIntentText(text)))) { const r = editHint(lang); const h = await history(env, u.n); const lastA = [...h].reverse().find(m => m.role === "assistant"); if (!lastA || String(lastA.content || "") !== r) { h.push({ role: "user", content: text }, { role: "assistant", content: r }); await remember(env, u.n, h); return { ok: true, intent: "edit", free: true, reply: r }; } /* v51 (F3): the one-line ask was already the last reply — never repeat it verbatim; fall through and let the intent/brain flow answer instead. */ }
   // v101 (R51 browser parity): a browse order delegates to appTalk's
   // structural browse start — it must beat the "open" intent case in
   // the switch below, which would otherwise turn "open <url> and read
@@ -4708,6 +4818,14 @@ async function appAssist(env, u, body, lang) {
     }
     case "play": {
       const q = String(it.target || "").slice(0, 120);
+      // v183: channel latest-long — phone plays it in the YouTube app
+      // and verifies playback; the reply names the REAL video title.
+      if (it.channelLatestLong && !wa) {
+        const lv = await ytLatestLongVideo(env, u.n, q).catch(() => null);
+        const payload = JSON.stringify({ channel: q, videoId: lv ? lv.id : "", title: lv ? lv.title : "", url: lv ? "https://www.youtube.com/watch?v=" + lv.id : "" });
+        const name = q.replace(/\b\w/g, c => c.toUpperCase());
+        return done(en ? `Playing the latest long video from ${name}${lv && lv.title ? " — " + lv.title : ""}.` : `${name} channel latest long video play chesthunna${lv && lv.title ? " — " + lv.title : ""}…`, { type: "phone", op: "yt_play", text: payload });
+      }
       const ytSearch = "https://www.youtube.com/results?search_query=" + encodeURIComponent(q);
       // v124: open the VIDEO, not the search page — a search page never
       // plays anything (Ajju: "youtube open chesthundhi kaani video play
@@ -4725,7 +4843,18 @@ async function appAssist(env, u, body, lang) {
       // v124: the shell's accessibility service performs it; the app
       // reports the REAL result — this reply only says it is being done.
       const op = String(it.op || "");
-      const txt = String(it.target || "").slice(0, 200);
+      let txt = String(it.target || "").slice(0, 500);
+      // v183: an Instagram reel upload analyses the reel/topic FIRST —
+      // no finished reel on record means an honest stop, never a blind upload.
+      if (op === "insta_upload" && !wa) {
+        let cap = ""; try { cap = String(JSON.parse(txt || "{}").caption || ""); } catch {}
+        const hist = await histList(env, u.n, 10).catch(() => []);
+        const doneVid = hist.find(hx => hx && hx.state === "done" && hx.topic);
+        if (!doneVid) return done(en ? "No finished reel is ready yet — make the reel first, then I'll upload it." : "Ready ayina reel inka ledu — mundhu reel tayaru cheyu, tarvatha upload chestha.", { type: "phone", op: "", text: "" });
+        const topic = topicFromBrief(doneVid.topic);
+        txt = JSON.stringify({ caption: cap || topic, topic, translation: true });
+        return done(en ? `Reel analysed — ${topic}. Uploading it on Instagram…` : `Reel analyse chesa — ${topic}. Instagram lo upload chesthunna…`, { type: "phone", op, text: txt });
+      }
       if (wa) return done(en ? "Phone control works from the Julie app on your phone, not from WhatsApp." : "Phone control Julie app lone pani chesthundi, WhatsApp nunchi kadhu.", { type: "phone", op, text: txt });
       return done(en ? "Doing it on your phone…" : "Phone lo chesthunna…", { type: "phone", op, text: txt });
     }
@@ -5737,11 +5866,14 @@ async function ccRoute(env, user, raw) {
 }
 function isBrowseOrder(text) {
   const t = String(text || "");
+  // v183: phone app-open orders and "Browser lo kaadhu" corrections
+  // are phone control, never a browse job.
+  if (phoneAppIntent(t) || /browser\s+lo\s+kaadhu|browser\s+kaadhu/i.test(t)) return false;
   if (isCreateOrder(t) || isDeployOrder(t) || isSetupQuestion(t)) return false;
   const urlM = t.match(/https?:\/\/[^\s)]+/i);
   const domainM = t.match(/\b(?:[a-z0-9-]+\.)+(?:com|org|net|io|in|co|dev|ai|app|gov|edu)\b/i);
   const browseVerb = /\b(browse|visit|open|check|look|search|find|read|fetch)\b/i.test(t) || /(chudu|velli|veli|site|page|link)/i.test(t);
-  if (urlM) return t.trim() === urlM[0] || /(em|what|find|search|open|read|check|tell|cheppu|chudu|price|details|information|info|summary|extract|theesko|undhi|unnayi|ledu)/i.test(t);
+  if (urlM) return t.trim() === urlM[0] || /(em|what|find|search|open|read|check|tell|cheppu|chudu|chusi|nerchuko|learn|scan|analyse|analyze|price|details|information|info|summary|extract|theesko|undhi|unnayi|ledu)/i.test(t);
   if (domainM && browseVerb) return true;
   if (/\b(website|web ?page|site|browser)\b/i.test(t) && browseVerb) return true;
   return false;

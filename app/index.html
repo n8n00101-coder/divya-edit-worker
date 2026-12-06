@@ -220,9 +220,8 @@
       <!-- CHAT -->
       <section id="s-chat" class="screen" data-title="sChat">
         <div class="chat-hero" id="chatHero">
-          <img class="mascot sr-only" id="mascotImg" src="mascot-live.webp" alt="">
-          <h1 class="d-title" data-t="sChat"></h1>
-          <p class="d-sub chat-sub">Julie · <span class="brand-status" id="liveStatus" aria-live="polite">Online</span></p>
+          <img class="mascot" id="mascotImg" src="mascot-live.webp" alt="">
+          <p class="chat-live"><span class="brand-status" id="liveStatus" aria-live="polite">Online</span><span class="live-progress" id="liveProgress" aria-live="polite"></span></p>
         </div>
         <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
         <div class="composer-wrap">
@@ -631,6 +630,7 @@
       <div class="bubble-head"><b>Julie</b><button id="bubbleClose" aria-label="Close">✕</button></div>
       <div id="bubbleLog" class="bubble-log" aria-live="polite"></div>
       <div class="bubble-input"><input id="bubbleText" type="text" data-tp="bubblePh" aria-label="Message Julie"><button id="bubbleSend" class="btn primary">➤</button></div>
+      <div class="bubble-resize" id="bubbleResize" aria-hidden="true"></div>
     </div>
     <!-- v156: the chat bubble button is back (Ajju: bubble kanipinchatledhu).
          Small, above the tab bar, draggable; tap opens the mini-chat panel.

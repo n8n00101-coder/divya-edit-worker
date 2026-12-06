@@ -276,5 +276,33 @@ function check(name, cond, extra = "") {
   check("R22 romanized telugu reply", !/Starting now|I'll make everything/.test(res.reply || ""), (res.reply || "").slice(0, 240));
 }
 
+// R23 — APP (v183, Ajju screenshot 2026-12-06): "Hiii" has no language
+// signal of its own — in a Romanized Telugu conversation with a job
+// on record, the status reply stays Telugu even when the app
+// language setting is English.
+{
+  const w = makeWorld(); brainImpl = async () => "Sare.";
+  await w.kv.put(`h:${USER}`, JSON.stringify([{ role: "user", content: "Oka pedha ocean lo cruise ship video chesi ivvu" }, { role: "assistant", content: "Sare, start chesa." }]));
+  await w.kv.put(`appjob:${USER}`, JSON.stringify({ at: Date.now(), brief: "Oka pedha ocean cruise ship", job: "j9", num: 1 }));
+  const res = await appChat(w, "Hiii", { lang: "en" });
+  check("R23 greeting follows conversation language", /record lo undhi|tayaru avuthondi/.test(res.reply || "") && !/Your video job is on record|hasn't updated/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+}
+// R24 — APP (v183): a brain reply carrying the English job-status
+// line is replaced by the deterministic Telugu status reply.
+{
+  const w = makeWorld(); brainImpl = async () => "Your video job is on record — cruise ship. Its state hasn't updated in my records yet; I'll send it here when it's ready.";
+  await w.kv.put(`appjob:${USER}`, JSON.stringify({ at: Date.now(), brief: "Oka pedha ocean cruise ship", job: "j9", num: 1 }));
+  const res = await appChat(w, "Cruise ship video sangathi enti", { lang: "en" });
+  check("R24 english status line replaced", !/Your video job is on record|hasn't updated|state:/.test(res.reply || "") && /record lo undhi|finish avvaledhu/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+}
+// R25 — APP (v183): "Fast ga ivvu video" answers in Romanized
+// Telugu, never the English on-record line.
+{
+  const w = makeWorld(); brainImpl = async () => "Your video job is on record — cruise ship. I'll send it here when it's ready.";
+  await w.kv.put(`appjob:${USER}`, JSON.stringify({ at: Date.now(), brief: "Oka pedha ocean cruise ship", job: "j9", num: 1 }));
+  const res = await appChat(w, "Fast ga ivvu video", { lang: "en" });
+  check("R25 fast ga ivvu telugu status", !/Your video job is on record|I'll send it here/.test(res.reply || "") && /record lo undhi|tayaru avuthondi|malli start|start chesa/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+}
+
 console.log(`\nreplytest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

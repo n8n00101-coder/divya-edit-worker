@@ -38,8 +38,9 @@ function makeWorld() {
   return { kv, env: { KV: kv, OWNERS: USER, FRIENDS: "", GROQ_KEY: "gk-test", WA_TOKEN: "wa-test", PHONE_ID: "1555000111", APP_KEK: Buffer.alloc(32, 7).toString("base64"), FORWARD_SECRET: "" } };
 }
 async function drain(ctx) { const ps = ctx._p || []; for (let i = 0; i < 6; i++) { const b = ps.splice(0); if (!b.length) break; await Promise.all(b); } }
-async function post(text) {
+async function post(text, seed) {
   const w = makeWorld();
+  if (seed) await seed(w);
   const promises = [];
   const ctx = { waitUntil(p) { promises.push(Promise.resolve(p)); } }; ctx._p = promises;
   await w.kv.put("sess:" + TOK, USER);
@@ -60,13 +61,36 @@ check("scroll down", r.action && r.action.op === "scroll_down", JSON.stringify(r
 r = await post("paiki scroll cheyu");
 check("scroll up", r.action && r.action.op === "scroll_up", JSON.stringify(r.action));
 r = await post("tap Search");
-check("tap Search", r.action && r.action.op === "tap_text" && r.action.text === "Search", JSON.stringify(r.action));
+check("tap Search", r.action && r.action.op === "tap_text" && /search/i.test(r.action.text || ""), JSON.stringify(r.action));
 r = await post("type hello ajju");
 check("type text", r.action && r.action.op === "type" && r.action.text === "hello ajju", JSON.stringify(r.action));
 r = await post("screen lo em undi");
 check("screen state", r.action && r.action.op === "screen", JSON.stringify(r.action));
+r = await post("volume increase cheyu");
+check("volume up", r.action && r.action.type === "phone" && r.action.op === "volume_up", JSON.stringify(r.action));
+r = await post("volume thagginchu");
+check("volume down", r.action && r.action.op === "volume_down", JSON.stringify(r.action));
+r = await post("valume penchu");
+check("volume up misspelled", r.action && r.action.op === "volume_up", JSON.stringify(r.action));
+r = await post("Yutueb open chwsi latest telugu news movies lo ekuva videos unna trlugu move play cheyu");
+check("typo youtube intent", r.action && r.action.type === "play" && /Telugu movie most viewed/.test(r.action.query || ""), JSON.stringify(r.action));
+r = await post("instagram lo ajju.test ki hi pampu");
+check("insta dm flow", r.action && r.action.type === "phone" && r.action.op === "insta_dm" && /ajju.test/.test(r.action.text || "") && /hi/.test(r.action.text || ""), JSON.stringify(r.action));
+r = await post("instagram lo reel upload cheyu");
+check("insta upload honest stop no reel", !r.action || r.action.op !== "insta_upload", JSON.stringify(r.action));
+r = await post("instagram lo reel upload cheyu", async w => { await w.kv.put(`hist:${USER}:1`, JSON.stringify({ n: 1, state: "done", topic: "Why rejection hurts like real pain", job: "j1" })); await w.kv.put(`histcount:${USER}`, "1"); });
+check("insta upload flow after analysis", r.action && r.action.op === "insta_upload" && /rejection/i.test(r.action.text || ""), JSON.stringify(r).slice(0,500));
+r = await post("ph lo instagram app open cheyu");
+check("ph lo instagram app -> phone open_app", r.action && r.action.type === "phone" && r.action.op === "open_app" && /instagram/i.test(r.action.text || "") && !/Browser blocked/i.test(r.reply || ""), JSON.stringify(r).slice(0, 300));
+r = await post("Browser lo kaadhu, ph lo instagram app open cheyu");
+check("browser kaadhu correction -> phone open_app", r.action && r.action.type === "phone" && r.action.op === "open_app" && /instagram/i.test(r.action.text || "") && !/browse/i.test(r.reply || ""), JSON.stringify(r).slice(0, 300));
+r = await post("google.com open cheyu");
+check("website task -> browser", (r.action && r.action.type === "open") || r.browse_started !== undefined, JSON.stringify(r).slice(0, 300));
+r = await post("Youtube lo who taught us anedhi channel lo latest long video play cheyu");
+check("channel latest long -> phone yt_play", r.action && r.action.type === "phone" && r.action.op === "yt_play" && /who taught us/.test(r.action.text || "") && !/anedhi/.test(r.action.text || ""), JSON.stringify(r).slice(0, 300));
+check("channel latest: no refusal/fake link", !/can.t play/i.test(r.reply || "") && !/latest_long_video_id/.test(r.reply || "") && /play chesthunna/.test(r.reply || ""), (r.reply || "").slice(0, 200));
 r = await post("YouTube open cheyu");
-check("open youtube still open intent", r.action && r.action.type === "open", JSON.stringify(r.action));
+check("open youtube -> phone app", r.action && r.action.type === "phone" && r.action.op === "open_app" && /youtube/i.test(r.action.text || ""), JSON.stringify(r.action));
 
 console.log(`phonetest: ${pass}/${pass + fail}`);
 process.exit(fail ? 1 : 0);

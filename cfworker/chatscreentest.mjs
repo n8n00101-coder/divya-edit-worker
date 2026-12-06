@@ -161,7 +161,7 @@ const appjobOf = async (w) => JSON.parse((await w.kv.get(`appjob:${USER}`)) || "
   const w = makeWorld(); await seedRunning(w);
   const r = await post(w, "/api/chat", "Entha ayindhi", "en");
   check("S1 Telugu status", /tayaru avuthondi/.test(r.reply || ""), (r.reply || "").slice(0, 200));
-  check("S1 stage from record", /voice rendering/.test(r.reply || ""), (r.reply || "").slice(0, 200));
+  check("S1 stage from record", /voice render avuthondi|voice rendering/.test(r.reply || ""), (r.reply || "").slice(0, 200));
   check("S1 elapsed from record", /5 min/.test(r.reply || ""), (r.reply || "").slice(0, 200));
   check("S1 not English canned", !/Your video is still/.test(r.reply || ""), (r.reply || "").slice(0, 200));
 }

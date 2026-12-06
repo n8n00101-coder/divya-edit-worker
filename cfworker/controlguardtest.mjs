@@ -154,5 +154,17 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
   ck("boot enters app with saved session", JS.includes("if (S.token) { enter(); netCheck(); } else showLogin();"));
   ck("offline shell survives 5xx page", SW.includes("page && r.status >= 500") && SW.includes("one missing asset never kills the offline shell"));
 }
+/* v183 guards (Ajju screenshots 2026-12-06): bubble chat-only,
+   penguin top-middle with online + live progress (no white block,
+   no Chat title), composer clears on send, volume phone actions */
+{
+  ck("bubble chat-only mode", JS.includes("CHAT_ONLY") && CSS.includes("body.chat-only .appbar") && CSS.includes("body.chat-only #s-chat .chat-hero{display:none!important}"));
+  ck("penguin hero no chat title", HTML.includes('id="liveProgress"') && !HTML.includes('<h1 class="d-title" data-t="sChat">') && CSS.includes("#s-chat .chat-hero .mascot{display:block!important"));
+  ck("chat spacing reserves penguin+composer", CSS.includes("padding-top:calc(104px + var(--sat))") && CSS.includes("padding-bottom:calc(154px + var(--sab))"));
+  ck("composer clears on send", JS.includes("function clearComposer") && JS.includes("clearComposer(text); // v183") && JS.includes("compositionstart"));
+  ck("composer restores only on true failure", JS.includes("function restoreComposer") && JS.includes("restoreComposer(text); bubble(\"bot\""));
+  ck("volume phone actions", WORKER.includes('op: "volume_up"') && WORKER.includes('op: "volume_down"'));
+  ck("bubble panel resize grip", HTML.includes('id="bubbleResize"') && JS.includes("bubbleSize") && CSS.includes(".bubble-resize"));
+}
 console.log(`controlguardtest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

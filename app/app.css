@@ -1853,3 +1853,28 @@ body,#app{background:var(--bg)}
 .notif-row{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
 .notif-row .grow{flex:1;min-width:0}
 .d-btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+
+/* v183 (Ajju screenshots 2026-12-06): chat screen = floating penguin
+   top-middle (Muse style) with online + live progress directly
+   under it, NO white block, NO "Chat" title. Messages reserve top
+   and bottom space so nothing is clipped or covered by the floating
+   penguin, composer, or tab options. */
+#s-chat{padding-top:0!important}
+#s-chat .chat-hero,#s-chat:has(.msg) .chat-hero{position:absolute!important;top:calc(6px + var(--sat))!important;left:50%!important;right:auto!important;transform:translateX(-50%);z-index:6;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:0!important;background:transparent!important;box-shadow:none!important;text-align:center}
+#s-chat .chat-hero .mascot{display:block!important;width:44px;height:44px;object-fit:contain}
+#s-chat .chat-live{margin:0;font-size:11.5px;line-height:1.3;color:var(--muted);white-space:nowrap;background:transparent!important;display:flex;flex-direction:column;align-items:center;gap:1px}
+#s-chat .live-progress:empty{display:none}
+#s-chat .chat-live .brand-status{display:inline!important;font-size:11.5px;background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
+#s-chat .live-progress.working{color:var(--text);font-weight:600}
+#s-chat .msgs{padding-top:calc(104px + var(--sat))!important;padding-bottom:calc(154px + var(--sab))!important;scroll-padding-top:calc(104px + var(--sat));scroll-padding-bottom:calc(154px + var(--sab))}
+body.kb-open #s-chat .msgs{padding-bottom:calc(96px + var(--sab))!important;scroll-padding-bottom:calc(96px + var(--sab))}
+/* v183 bubble chat-only mode (#/chat?bubble=1): messages + composer
+   only — no app header, tab bar, drawer, title, or hero. */
+body.chat-only .appbar,body.chat-only .tabbar,body.chat-only .drawer,body.chat-only .drawer-bg,body.chat-only .notif-panel,body.chat-only #bubble,body.chat-only .net-banner,body.chat-only #s-chat .chat-hero{display:none!important}
+body.chat-only #screens{margin:0!important}
+body.chat-only #s-chat{padding-top:0!important}
+body.chat-only #s-chat .msgs{padding-top:12px!important;padding-bottom:calc(84px + var(--sab))!important;scroll-padding-top:12px;scroll-padding-bottom:calc(84px + var(--sab))}
+body.chat-only .composer-wrap{bottom:calc(8px + var(--sab))!important}
+/* v183: in-app bubble panel resize grip (bottom-right corner) */
+.bubble-panel{position:relative}
+.bubble-resize{position:absolute;right:2px;bottom:2px;width:22px;height:22px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 55%,var(--muted2) 55%,var(--muted2) 62%,transparent 62%,transparent 72%,var(--muted2) 72%,var(--muted2) 79%,transparent 79%);border-radius:0 0 14px 0}
