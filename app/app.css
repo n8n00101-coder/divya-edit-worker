@@ -1957,3 +1957,19 @@ body[data-screen="chat"] .tabbar a svg{width:20px;height:20px}
    reserves its full height — the first chat card (setup banner)
    starts below it, never under the penguin or progress text. */
 #s-chat .msgs{padding-top:calc(140px + var(--sat))!important;scroll-padding-top:calc(140px + var(--sat))}
+
+/* v192 (Ajju screenshots 2026-12-06): nothing sits under the
+   floating chrome. The chat scroll box starts BELOW the header
+   row so a scrolled message can never slide under the penguin
+   or the header circles; the composer add-menu reserves its
+   space in the message list; home scroll clears the tab bar. */
+#s-chat{padding-top:calc(72px + var(--sat))!important}
+#s-chat .chat-hero{top:calc(10px + var(--sat))!important}
+#s-chat .msgs{padding-top:10px!important;scroll-padding-top:10px}
+body.add-open #s-chat .msgs{padding-bottom:calc(420px + var(--sab))!important;scroll-padding-bottom:calc(420px + var(--sab))}
+.scroll{padding-bottom:calc(124px + var(--sab))}
+.dash-grid li{display:flex}
+.dash-grid a{flex:1;min-height:84px}
+.ring-center b{max-width:96px;text-align:center}
+.v-state:empty{display:none}
+.v-text-form{margin-top:12px}

@@ -11,7 +11,7 @@ const seg = SRC.slice(a, b);
 const istMonth = () => { const d = new Date(Date.now() + 19800000); return d.toISOString().slice(0, 7); };
 const appAllowed = () => ({ ok: false });
 const F = new Function("istMonth", "appAllowed", seg + "\nreturn { payCfg, payCreateOrder, payVerifyWebhook, payHandleWebhook, payOrderStatus, payRefund, tokBalance };")(istMonth, appAllowed);
-class KV { constructor() { this.m = new Map(); } async get(k) { return this.m.has(k) ? this.m.get(k) : null; } async put(k, v) { this.m.set(k, String(v)); } async delete(k) { this.m.delete(k); } }
+class KV { constructor() { this.m = new Map(); } async get(k) { return this.m.has(k) ? this.m.get(k) : null; } async put(k, v) { this.m.set(k, String(v)); } async delete(k) { this.m.delete(k); } async list({ prefix = "" } = {}) { return { keys: [...this.m.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })), list_complete: true }; } }
 let pass = 0, fail = 0; const ck = (name, cond) => { if (cond) pass++; else { fail++; console.log("FAIL", name); } };
 const sign = raw => createHmac("sha256", "whsec").update(raw).digest("hex");
 const hdrs = raw => new Headers({ "x-razorpay-signature": sign(raw) });
@@ -64,6 +64,12 @@ const hdrs = raw => new Headers({ "x-razorpay-signature": sign(raw) });
   globalThis.fetch = async (url) => String(url).includes("/payments") ? { ok: true, json: async () => ({ items: [{ status: "failed", error_code: "BAD_REQUEST_ERROR", error_description: "Payment could not be processed" }] }) } : { ok: true, json: async () => ({ status: "attempted" }) };
   const sta = await F.payOrderStatus(env, "919999999999", ra.orderId);
   ck("attempted failure reason surfaced", sta.ok && sta.status === "failed" && /could not be processed/.test(sta.reason || "") && JSON.parse(env.KV.m.get("payorder:" + ra.orderId)).status === "failed");
+  // v192: the recorded reason survives on later reads and order=last
+  // (the Plan screen's read) returns it for the user's own record
+  const stAgain = await F.payOrderStatus(env, "919999999999", ra.orderId);
+  ck("recorded failure reason kept", stAgain.ok && stAgain.status === "failed" && /could not be processed/.test(stAgain.reason || ""));
+  const stLast = await F.payOrderStatus(env, "919999999999", "last");
+  ck("last failure reason surfaced", stLast.ok && stLast.status === "failed" && stLast.orderId === ra.orderId && /could not be processed/.test(stLast.reason || ""));
 }
 // provider error surfaced by name (mocked Razorpay rejection)
 { const env = { KV: new KV(), RAZORPAY_KEY_ID: "rzp_test_mock", RAZORPAY_KEY_SECRET: "test_secret" };

@@ -1211,9 +1211,9 @@ async function handle(env, m) {
     // v121: an image order on WhatsApp makes a real image and sends
     // it as an image (waSendImage) — one reply, the picture itself.
     // A failed generation or a failed send is one honest text line.
-    { const igPrompt = imageGenIntent(text);
+    { const hh0 = await history(env, user); const igPrompt = imageGenIntent(text) ?? imageFollowupIntent(text, hh0);
       if (igPrompt !== null) {
-        const hh = await history(env, user);
+        const hh = hh0;
         if (!igPrompt) { const a2 = "Em image cheyali? Subject cheppu, chestha."; hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
         const tk = await tokSpend(env, user, TOK.COST.image);
         if (!tk.ok) { const a2 = tokMsg("te", tk); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
@@ -2094,7 +2094,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   if (aiReply) { h.push({ role: "assistant", content: aiReply }); await remember(env, u.n, h); return { reply: aiReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
   // v121: an image order makes a real image here — never the brain
   // (which would claim one) and never the video path.
-  const igPrompt = imageGenIntent(cleanText);
+  const igPrompt = imageGenIntent(cleanText) ?? imageFollowupIntent(cleanText, h);
   if (igPrompt !== null) {
     if (!igPrompt) {
       const a2 = lang === "en" ? "What should the image show? Tell me the subject and I'll make it." : "Em image cheyali? Subject cheppu, chestha.";
@@ -5612,6 +5612,14 @@ function truthOutputGuard(ans, text, lang) {
   // false "phone control won't work from this page" limitation
   // never reaches the user.
   if (ans) ans = String(ans).replace(/[^.!?\n]*(phone control ee page nunchi pani cheyyadhu|phone control[^.!?\n]*(won'?t work|doesn'?t work|can'?t work|not work) from this page)[^.!?\n]*[.!?]?/gi, "").replace(/\n{3,}/g, "\n\n").trim();
+  // v192 (Ajju screenshot 2026-12-06): a text placeholder like
+  // "[image: ...]" is never a delivered image. Strip it; a reply
+  // left claiming an image with nothing behind it becomes one
+  // honest line instead of a fake delivery.
+  if (ans && /\[image[:\]]/i.test(String(ans))) {
+    ans = String(ans).replace(/\[image:[^\]]*\]/gi, "").replace(/\[image\]/gi, "").replace(/\n{3,}/g, "\n\n").trim();
+    if (!ans || /(image ready|nee image ready|image create chesanu|image ready ga)/i.test(ans)) return lang === "en" ? "That image isn't ready yet — tell me the subject once more and I'll make it." : "Aa image inka ready kaaledhu — subject okkasari cheppu, chestha.";
+  }
   return ans;
 }
 // v120 (2026-11-19 WA screenshot): a BARE negation ("Ledha", "Kaadhu",
@@ -6832,7 +6840,22 @@ function styleCodeFor(head, line, arc) {
    A card whose words are mostly instruction vocabulary is not
    topic content and never reaches the board; a lecture with too
    few real topic cards is rejected so the caller can retry. */
-const LECTURE_ECHO_WORDS = new Set(["kind", "child", "teacher", "romanized", "script", "source", "steps", "compare", "timeline", "flow", "parts", "lines", "line", "per", "only", "small", "idea", "max", "words", "numbered", "telugu", "latin", "detail", "how", "one", "start", "imagine", "format", "output", "head", "title", "style", "lecture", "arc", "hook", "evidence", "recap", "misconception", "intuition", "example", "visual", "explain"]);
+const LECTURE_ECHO_WORDS = new Set(["kind", "child", "teacher", "romanized", "script", "source", "steps", "compare", "timeline", "flow", "parts", "lines", "line", "per", "only", "small", "idea", "max", "words", "numbered", "telugu", "latin", "detail", "how", "one", "start", "imagine", "format", "output", "head", "title", "style", "lecture", "arc", "hook", "evidence", "recap", "misconception", "intuition", "example", "visual", "explain", "prompt", "create", "guide", "tell", "show", "shows", "picture", "image", "your", "bright", "gentle", "clear", "simple", "look", "under", "over", "fluffy", "floating", "curling", "around", "draw", "drawing", "card", "board"]);
+// v192 (Ajju screenshot 2026-12-06): a fragment card says nothing —
+// too few words, no verb, or the same word repeated ("TELL TELL",
+// "SHIP SHIP"). Fragment boards never ship for any topic.
+const LECTURE_VERB_RX = /\b(is|are|was|were|has|have|goes|go|makes|make|turns|turn|shows|show|gives|give|comes|come|grows|grow|moves|move|sits|sit|stands|stand|runs|run|flows|flow|shines|shine|looks|look|feels|feel|becomes|become|helps|help|keeps|keep|needs|need|works|work|lives|live|eats|eat|plays|play|undhi|untundhi|avthundhi|chesthundhi|velthundhi|vasthundhi|tiruguthundhi|kanipisthundhi|peruguthundhi|thagguthundhi|istundhi|paduthundhi|nadusthundhi|untaru|chestharu|veltharu|kanipistharu)\b|(undhi|thundhi|tharu|stharu|stundhi|thundi|undi|indi|andi|tayi|thayi|adu|unna|yindhi|indhi|kunna|chadu|gadu)$/i;
+function lectureFragmentCard(c) {
+  const line = String((c && c.line) || "").trim();
+  const w = line.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  if (w.length < 2) return true;
+  if (w.length <= 4 && !LECTURE_VERB_RX.test(line)) return true; // a short line with a real verb ("puvvu vaccadu") still says something
+  const all = w.filter(x => x.length >= 3); // repeats inside the line itself ("tell tell"); the head word echoing in its line is normal
+  const seen = new Set(); let dup = false;
+  for (const x of all) { if (seen.has(x)) { dup = true; break; } seen.add(x); }
+  if (dup && w.length <= 5) return true;
+  return false;
+}
 function lectureEchoRatio(text) {
   const w = String(text || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   if (!w.length) return 1;
@@ -6935,8 +6958,11 @@ function structureVisual(raw, styleHint, topic) {
      require enough real cards and at least two that actually talk
      about the topic. A board of fragments must never ship. */
   const echoHit = cards.some(c => lectureEchoRatio(`${c.head} ${c.line}`) >= .5) || details.some(d => lectureEchoRatio(`${d.head} ${d.line}`) >= .5);
-  const realCards = cards.filter(c => lectureEchoRatio(`${c.head} ${c.line}`) < .5);
-  const realDetails = details.filter(d => lectureEchoRatio(`${d.head} ${d.line}`) < .5);
+  const fragCards = cards.filter(c => lectureFragmentCard(c));
+  const fragHit = fragCards.length > 0;
+  if (cards.length && fragCards.length / cards.length >= .5) return null; // a board of fragments never ships
+  const realCards = cards.filter(c => lectureEchoRatio(`${c.head} ${c.line}`) < .5 && !lectureFragmentCard(c));
+  const realDetails = details.filter(d => lectureEchoRatio(`${d.head} ${d.line}`) < .5 && !lectureFragmentCard(d));
   cards.length = 0; cards.push(...realCards);
   details.length = 0; details.push(...realDetails);
   const tw = lectureTopicWords(topic);
@@ -7007,6 +7033,40 @@ function imageGenIntent(text) {
     .replace(/bommalu|bomma/gi, " ")
     .replace(/\b(cheyu|cheyyi|cheyandi|cheyyandi|chesi|ivvu|pampu|kavali|naaku|naku|oka|okati|an|a|the|one|of|for me|me)\b/gi, " ")
     .replace(/\s+/g, " ").trim().replace(/^[:\-,. ]+|[:\-,. ]+$/g, "");
+}
+// v192 (Ajju screenshots 2026-12-06): image orders often arrive
+// without the word "image" — a correction ("Ai Image create ani
+// chepa, explain cheyamani chepaledhu"), a check ("Image
+// chesava"), a bare "Chupinchu", or a scene re-stated with
+// "create cheyu". With an image subject already in the recent
+// history these are image orders for THAT subject, never lecture
+// asks. A delivered image in history (assistant "[image] ...")
+// after the ask closes the thread; anything else re-opens it.
+function imageSubjectFromHistory(hist) {
+  const hh = Array.isArray(hist) ? hist : [];
+  let subject = "";
+  for (let i = hh.length - 1; i >= 0 && i >= hh.length - 12; i--) {
+    const m = hh[i] || {};
+    const c = String(m.content || "");
+    if (m.role === "assistant" && /^\[image\]\s*/i.test(c)) return ""; // already delivered
+    if (m.role === "assistant") { const pm = c.match(/\[image:\s*([^\]]+)\]/i); if (pm) subject = subject || pm[1].trim(); }
+    if (m.role === "user") { const p = imageGenIntent(c); if (p) return p; if (/\b(image|photo|picture|bomma)\b/i.test(c) && /(create|cheyu|cheyyi|chesi|ivvu|kavali|generate|make)/i.test(c)) subject = subject || c; }
+  }
+  return subject;
+}
+function imageFollowupIntent(text, hist) {
+  const t = String(text || "").trim();
+  if (!t) return null;
+  if (/\b(video|videos|reel|reels|short|shorts)\b/i.test(t)) return null;
+  const subject = imageSubjectFromHistory(hist);
+  // correction: "I said create an AI image, I did not say explain"
+  if (/\bimage\b/i.test(t) && /(create|explain\s*cheyamani|explain\s*cheyamanj|explain.*chepaledhu|explain.*kaadhu|explain.*kadhu)/i.test(t)) return subject || imageGenIntent(t.replace(/explain[^.,]*/gi, " ")) || t;
+  if (!subject) return null;
+  // "Image chesava" / "Chupinchu" / scene re-stated with create
+  if (/\b(image|photo|picture|bomma)\b/i.test(t) && /(chesava|chesaava|ayindha|ready|chupinchu|choopinchu|ivvu|pampu)/i.test(t)) return subject;
+  if (/^\s*(chupinchu|choopinchu|chulinchu|show|ivvu|pampu)\s*[.!?]*\s*$/i.test(t)) return subject;
+  if (/\b(create|cheyu|cheyyi|chesi)\b/i.test(t) && imageSceneElements(t).length >= 1) return t;
+  return null;
 }
 // v190 (Ajju screenshot 2026-12-06): an image order keeps EVERY
 // scene element from the request — subject, setting, era, action.
@@ -7809,7 +7869,7 @@ async function cfCfgFor(env) { const s = await payKeysGet(env, "cashfree"); if (
 // key material — provider state is configured booleans only).
 async function kvListAll(env, prefix, cap = 500) { const out = []; let cursor; do { const r = await env.KV.list({ prefix, cursor }); for (const k of (r.keys || [])) { out.push(k.name); if (out.length >= cap) return out; } cursor = r.list_complete ? undefined : r.cursor; } while (cursor); return out; }
 async function adminUsers(env) { const keys = await kvListAll(env, "acct:", 200); const users = []; for (const k of keys) { const a = JSON.parse((await env.KV.get(k)) || "null"); if (!a) continue; const n = a.phone || `u_${a.uid}`; const bal = await tokBalance(env, n); users.push({ n, uid: a.uid, pubid: await pubIdAllot(env, a), name: a.name || "", email: a.email || "", phone: a.phone || "", plan: await tokPlanId(env, n), premium: await isPremium(env, n), tokens: { weekLeft: bal.weekLeft, permanent: bal.permanent, planLeft: bal.planLeft }, created: a.created || 0 }); } return users.sort((x, y) => (y.created || 0) - (x.created || 0)); }
-async function adminOrders(env) { const keys = await kvListAll(env, "payorder:", 300); const orders = []; for (const k of keys) { const o = JSON.parse((await env.KV.get(k)) || "null"); if (o) orders.push({ orderId: k.slice(9), user: o.n || "", plan: o.plan || "", amount: o.amount || 0, tokens: o.tokens || 0, status: o.status || "", provider: o.provider || "razorpay", ts: o.ts || o.paidAt || 0 }); } return orders.sort((a, b) => b.ts - a.ts); }
+async function adminOrders(env) { const keys = await kvListAll(env, "payorder:", 300); const orders = []; for (const k of keys) { const o = JSON.parse((await env.KV.get(k)) || "null"); if (o) orders.push({ orderId: k.slice(9), user: o.n || "", plan: o.plan || "", amount: o.amount || 0, tokens: o.tokens || 0, status: o.status || "", reason: o.failReason || "", provider: o.provider || "razorpay", ts: o.ts || o.paidAt || 0 }); } return orders.sort((a, b) => b.ts - a.ts); }
 async function adminJobs(env) { const keys = await kvListAll(env, "appjob:", 200); const jobs = []; for (const k of keys) { const j = JSON.parse((await env.KV.get(k)) || "null"); if (!j || !j.job) continue; const jr = parseRec(await env.KV.get(`job:${j.job}`)); jobs.push({ user: k.slice(7), job: j.job, brief: String(j.brief || "").slice(0, 120), state: (jr && jr.state) || j.state || "running", at: j.at || 0 }); } return jobs.sort((a, b) => b.at - a.at); }
 async function adminConnects(env, n) { return Promise.all(Object.entries(PROVIDERS).map(async ([id, pr]) => { const t = JSON.parse((await env.KV.get(`tok:${n}:${id}`)) || "null"); return { id, name: pr.title.replace(" connect", ""), connected: !!t, who: (t && t.who) || "" }; })); }
 async function adminOverview(env, u) { const users = await adminUsers(env); const orders = await adminOrders(env); const jobs = await adminJobs(env); const paid = orders.filter(o => o.status === "paid"); return { ok: true, at: Date.now(), users: { total: users.length, premium: users.filter(x => x.premium).length }, revenue: { paidOrders: paid.length, total: paid.reduce((s, o) => s + (o.amount || 0), 0), orders: orders.length }, jobs: { total: jobs.length, running: jobs.filter(j => !["done", "failed", "cancelled", "error"].includes(String(j.state))).length }, payments: { razorpay: (await payCfgFor(env)).configured, cashfree: (await cfCfgFor(env)).configured }, connects: await adminConnects(env, u.n), server: { ok: true, time: new Date().toISOString() }, security: JSON.parse((await env.KV.get("seclog:all")) || "[]").slice(-20) }; } // v177
@@ -7918,8 +7978,19 @@ async function payDebitPermanent(env, n, amt) { const a = Math.max(0, Math.floor
 // Order state machine + self-heal: a created order is re-checked
 // against Razorpay; paid credits once.
 async function payOrderStatus(env, n, orderId) {
+  // v192: order=last reads the user's own latest payment record, so
+  // the Plan screen can surface a recorded failure reason after the
+  // checkout modal is gone (Ajju's ₹19 failure showed only Razorpay's
+  // generic line and Julie never repeated the recorded reason).
+  if (!orderId || orderId === "last") {
+    const keys = await kvListAll(env, "payorder:", 300);
+    let best = null, bestId = "";
+    for (const k of keys) { const o = JSON.parse((await env.KV.get(k)) || "null"); if (o && o.n === n && (!best || (o.ts || o.paidAt || 0) > (best.ts || best.paidAt || 0))) { best = o; bestId = k.slice(9); } }
+    if (!best) return { ok: true, status: "none" };
+    orderId = bestId;
+  }
   const rec = JSON.parse((await env.KV.get(`payorder:${orderId}`)) || "null"); if (!rec || rec.n !== n) return { ok: false, error: "pay_order_not_found" };
-  if (rec.status !== "created") return { ok: true, status: rec.status, amount: rec.amount, tokens: rec.tokens };
+  if (rec.status !== "created") return { ok: true, status: rec.status, reason: rec.failReason || "", amount: rec.amount, tokens: rec.tokens, orderId, ts: rec.ts || rec.paidAt || 0 }; // v192: a webhook-recorded failure keeps its exact reason
   if (rec.provider === "cashfree") { const cf = await cfCfgFor(env, rec.n); if (!cf.configured) return { ok: true, status: "processing" }; const r = await fetch(cf.base + "/orders/" + encodeURIComponent(orderId), { headers: cfHeaders(cf) }).catch(() => null); const d = r ? await r.json().catch(() => ({})) : {}; if (String(d.order_status || "") === "PAID") { rec.status = "paid"; rec.paidAt = Date.now(); await env.KV.put(`payorder:${orderId}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }); await tokCreditPermanent(env, rec.n, rec.tokens); return { ok: true, status: "paid", amount: rec.amount, tokens: rec.tokens, healed: true }; } return { ok: true, status: "processing", amount: rec.amount, tokens: rec.tokens }; }
   const cfg = await payCfgFor(env, rec.n); if (!cfg.configured || !rec.rzpOrderId) return { ok: true, status: "processing" };
   const r = await fetch(cfg.base + "/orders/" + encodeURIComponent(rec.rzpOrderId), { headers: { authorization: payAuth(cfg) } }).catch(() => null);

@@ -173,5 +173,38 @@ function check(name, cond, extra = "") {
   visionMissingFirst = "";
 }
 
+// I12 — APP (v192, Ajju screenshots 2026-12-06 13:15 IST): the
+// correction "Ai Image create ani chepa, explain cheyamani
+// chepaledhu" after an undelivered image ask produces an IMAGE,
+// never a lecture card and never a "[image: ...]" placeholder.
+{
+  aiMode = "ok"; const w = makeWorld();
+  await w.kv.put("h:" + USER, JSON.stringify([
+    { role: "user", content: "16 century lo padava lo velthu untaru oka family ai image create cheyu" },
+    { role: "assistant", content: "[image: 16th - century padava—pedha ocean lo veltunna oka family]" },
+  ]));
+  const res = await appChat(w, "Ai Image create ani chepa, explain cheyamani chepaledhu");
+  check("I12 correction makes image", typeof res.image === "string" && res.image.length > 1000 && !res.visual, JSON.stringify(res).slice(0, 200));
+  check("I12 no placeholder reply", !/\[image:/.test(res.reply || ""), (res.reply || "").slice(0, 160));
+}
+// I13 — APP (v192): "Image chesava" then "Chupinchu" after an
+// undelivered ask deliver the image for the asked subject.
+{
+  aiMode = "ok"; const w = makeWorld();
+  await w.kv.put("h:" + USER, JSON.stringify([
+    { role: "user", content: "oka family padava lo ocean lo ai image create cheyu" },
+    { role: "assistant", content: "Image ready ga create chesanu, ikkada chupistunna." },
+  ]));
+  const res = await appChat(w, "Image chesava");
+  check("I13 chesava delivers image", typeof res.image === "string" && res.image.length > 1000 && !res.visual, JSON.stringify(res).slice(0, 200));
+  const w2 = makeWorld();
+  await w2.kv.put("h:" + USER, JSON.stringify([
+    { role: "user", content: "oka family padava lo ocean lo ai image create cheyu" },
+    { role: "assistant", content: "Image ready ga create chesanu, ikkada chupistunna." },
+  ]));
+  const res2 = await appChat(w2, "Chupinchu");
+  check("I13 chupinchu delivers image", typeof res2.image === "string" && res2.image.length > 1000 && !res2.visual, JSON.stringify(res2).slice(0, 200));
+}
+
 console.log(`\nimagegentest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

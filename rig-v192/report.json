@@ -1,0 +1,269 @@
+{
+ "results": {
+  "chat viewport is 412px": {
+   "pass": true,
+   "detail": "{\"first\":{\"x\":99.609375,\"y\":82,\"w\":296.390625,\"h\":61.84375,\"right\":396,\"bottom\":143.84375},\"appbar\":{\"x\":0,\"y\":0,\"w\":412,\"h\":50,\"right\":412,\"bottom\":50},\"hero\":{\"x\":184,\"y\":6,\"w\":44,\"h\":46,\"right\":228,\"bottom\":52},\"msgs\":{\"x\":0,\"y\":72,\"w\":412,\"h\":794.78125,\"right\":412,\"bottom\":866.78125},\"firstVsAppbar\":false,\"firstVsHero\":false,\"vw\":412,\"vh\":915}"
+  },
+  "chat first message below header": {
+   "pass": true,
+   "detail": "{\"first\":{\"x\":99.609375,\"y\":82,\"w\":296.390625,\"h\":61.84375,\"right\":396,\"bottom\":143.84375},\"appbar\":{\"x\":0,\"y\":0,\"w\":412,\"h\":50,\"right\":412,\"bottom\":50},\"hero\":{\"x\":184,\"y\":6,\"w\":44,\"h\":46,\"right\":228,\"bottom\":52},\"msgs\":{\"x\":0,\"y\":72,\"w\":412,\"h\":794.78125,\"right\":412,\"bottom\":866.78125},\"firstVsAppbar\":false,\"firstVsHero\":false,\"vw\":412,\"vh\":915}"
+  },
+  "chat add-menu opens with reserved space": {
+   "pass": true,
+   "detail": "{\"addOpen\":true,\"menuHidden\":false,\"card\":{\"x\":18,\"y\":111.71875,\"w\":353.1875,\"h\":294.0625,\"right\":371.1875,\"bottom\":405.78125},\"open\":{\"x\":29,\"y\":360.640625,\"w\":110.65625,\"h\":34.140625,\"right\":139.65625,\"bottom\":394.78125},\"menu\":{\"x\":12,\"y\":540.78125,\"w\":118.296875,\"h\":244,\"right\":130.296875,\"bottom\":784.78125},\"cardVsMenu\":false,\"openHit\":true,\"menuText\":\"Gallery Videos Images Files Plugins\"}"
+  },
+  "lecture card clear of add-menu": {
+   "pass": true,
+   "detail": "{\"addOpen\":true,\"menuHidden\":false,\"card\":{\"x\":18,\"y\":111.71875,\"w\":353.1875,\"h\":294.0625,\"right\":371.1875,\"bottom\":405.78125},\"open\":{\"x\":29,\"y\":360.640625,\"w\":110.65625,\"h\":34.140625,\"right\":139.65625,\"bottom\":394.78125},\"menu\":{\"x\":12,\"y\":540.78125,\"w\":118.296875,\"h\":244,\"right\":130.296875,\"bottom\":784.78125},\"cardVsMenu\":false,\"openHit\":true,\"menuText\":\"Gallery Videos Images Files Plugins\"}"
+  },
+  "voice has no penguin hero": {
+   "pass": true,
+   "detail": "{\"heroDisplay\":\"none\",\"mascotVisible\":false,\"bubble\":{\"x\":356,\"y\":795,\"w\":44,\"h\":44,\"right\":400,\"bottom\":839},\"tapAndSpeak\":1,\"tapToTalk\":0,\"vStateText\":\"\",\"vStateDisplay\":\"none\",\"form\":{\"x\":14,\"y\":476,\"w\":384,\"h\":50,\"right\":398,\"bottom\":526},\"formParentIsList\":false,\"formVsList\":false,\"formVsTabbar\":false,\"vh\":915}"
+  },
+  "voice bubble clear of header": {
+   "pass": true,
+   "detail": "{\"x\":356,\"y\":795,\"w\":44,\"h\":44,\"right\":400,\"bottom\":839}"
+  },
+  "voice single tap label": {
+   "pass": true,
+   "detail": "{\"heroDisplay\":\"none\",\"mascotVisible\":false,\"bubble\":{\"x\":356,\"y\":795,\"w\":44,\"h\":44,\"right\":400,\"bottom\":839},\"tapAndSpeak\":1,\"tapToTalk\":0,\"vStateText\":\"\",\"vStateDisplay\":\"none\",\"form\":{\"x\":14,\"y\":476,\"w\":384,\"h\":50,\"right\":398,\"bottom\":526},\"formParentIsList\":false,\"formVsList\":false,\"formVsTabbar\":false,\"vh\":915}"
+  },
+  "voice text row fully visible": {
+   "pass": true,
+   "detail": "{\"heroDisplay\":\"none\",\"mascotVisible\":false,\"bubble\":{\"x\":356,\"y\":795,\"w\":44,\"h\":44,\"right\":400,\"bottom\":839},\"tapAndSpeak\":1,\"tapToTalk\":0,\"vStateText\":\"\",\"vStateDisplay\":\"none\",\"form\":{\"x\":14,\"y\":476,\"w\":384,\"h\":50,\"right\":398,\"bottom\":526},\"formParentIsList\":false,\"formVsList\":false,\"formVsTabbar\":false,\"vh\":915}"
+  },
+  "home ring number fits": {
+   "pass": true,
+   "detail": "{\"text\":\"100000.28M\",\"fontSize\":\"14px\",\"num\":{\"x\":56.4375,\"y\":125.25,\"w\":77.125,\"h\":21,\"right\":133.5625,\"bottom\":146.25},\"wrap\":{\"x\":29,\"y\":80,\"w\":132,\"h\":132,\"right\":161,\"bottom\":212},\"inside\":true,\"fits\":true}"
+  },
+  "home quick actions clear of tab bar": {
+   "pass": true,
+   "detail": "{\"tabbar\":{\"x\":12,\"y\":861,\"w\":388,\"h\":46,\"right\":400,\"bottom\":907},\"actions\":[{\"x\":14,\"y\":400.5,\"w\":121.328125,\"h\":84,\"right\":135.328125,\"bottom\":484.5},{\"x\":145.328125,\"y\":400.5,\"w\":121.328125,\"h\":84,\"right\":266.65625,\"bottom\":484.5},{\"x\":276.65625,\"y\":400.5,\"w\":121.34375,\"h\":84,\"right\":398,\"bottom\":484.5},{\"x\":14,\"y\":494.5,\"w\":121.328125,\"h\":84,\"right\":135.328125,\"bottom\":578.5},{\"x\":145.328125,"
+  },
+  "home Messages apps row visible above tab bar": {
+   "pass": true,
+   "detail": "{\"tabbar\":{\"x\":12,\"y\":861,\"w\":388,\"h\":46,\"right\":400,\"bottom\":907},\"actions\":[{\"x\":14,\"y\":400.5,\"w\":121.328125,\"h\":84,\"right\":135.328125,\"bottom\":484.5},{\"x\":145.328125,\"y\":400.5,\"w\":121.328125,\"h\":84,\"right\":266.65625,\"bottom\":484.5},{\"x\":276.65625,\"y\":400.5,\"w\":121.34375,\"h\":84,\"right\":398,\"bottom\":484.5},{\"x\":14,\"y\":494.5,\"w\":121.328125,\"h\":84,\"right\":135.328125,\"bottom\":578.5},{\"x\":145.328125,"
+  },
+  "no page exceptions": {
+   "pass": true,
+   "detail": ""
+  }
+ },
+ "chatTop": {
+  "first": {
+   "x": 99.609375,
+   "y": 82,
+   "w": 296.390625,
+   "h": 61.84375,
+   "right": 396,
+   "bottom": 143.84375
+  },
+  "appbar": {
+   "x": 0,
+   "y": 0,
+   "w": 412,
+   "h": 50,
+   "right": 412,
+   "bottom": 50
+  },
+  "hero": {
+   "x": 184,
+   "y": 6,
+   "w": 44,
+   "h": 46,
+   "right": 228,
+   "bottom": 52
+  },
+  "msgs": {
+   "x": 0,
+   "y": 72,
+   "w": 412,
+   "h": 794.78125,
+   "right": 412,
+   "bottom": 866.78125
+  },
+  "firstVsAppbar": false,
+  "firstVsHero": false,
+  "vw": 412,
+  "vh": 915
+ },
+ "chatMenu": {
+  "addOpen": true,
+  "menuHidden": false,
+  "card": {
+   "x": 18,
+   "y": 111.71875,
+   "w": 353.1875,
+   "h": 294.0625,
+   "right": 371.1875,
+   "bottom": 405.78125
+  },
+  "open": {
+   "x": 29,
+   "y": 360.640625,
+   "w": 110.65625,
+   "h": 34.140625,
+   "right": 139.65625,
+   "bottom": 394.78125
+  },
+  "menu": {
+   "x": 12,
+   "y": 540.78125,
+   "w": 118.296875,
+   "h": 244,
+   "right": 130.296875,
+   "bottom": 784.78125
+  },
+  "cardVsMenu": false,
+  "openHit": true,
+  "menuText": "Gallery Videos Images Files Plugins"
+ },
+ "voice": {
+  "heroDisplay": "none",
+  "mascotVisible": false,
+  "bubble": {
+   "x": 356,
+   "y": 795,
+   "w": 44,
+   "h": 44,
+   "right": 400,
+   "bottom": 839
+  },
+  "tapAndSpeak": 1,
+  "tapToTalk": 0,
+  "vStateText": "",
+  "vStateDisplay": "none",
+  "form": {
+   "x": 14,
+   "y": 476,
+   "w": 384,
+   "h": 50,
+   "right": 398,
+   "bottom": 526
+  },
+  "formParentIsList": false,
+  "formVsList": false,
+  "formVsTabbar": false,
+  "vh": 915
+ },
+ "homeTop": {
+  "text": "100000.28M",
+  "fontSize": "14px",
+  "num": {
+   "x": 56.4375,
+   "y": 125.25,
+   "w": 77.125,
+   "h": 21,
+   "right": 133.5625,
+   "bottom": 146.25
+  },
+  "wrap": {
+   "x": 29,
+   "y": 80,
+   "w": 132,
+   "h": 132,
+   "right": 161,
+   "bottom": 212
+  },
+  "inside": true,
+  "fits": true
+ },
+ "homeBottom": {
+  "tabbar": {
+   "x": 12,
+   "y": 861,
+   "w": 388,
+   "h": 46,
+   "right": 400,
+   "bottom": 907
+  },
+  "actions": [
+   {
+    "x": 14,
+    "y": 400.5,
+    "w": 121.328125,
+    "h": 84,
+    "right": 135.328125,
+    "bottom": 484.5
+   },
+   {
+    "x": 145.328125,
+    "y": 400.5,
+    "w": 121.328125,
+    "h": 84,
+    "right": 266.65625,
+    "bottom": 484.5
+   },
+   {
+    "x": 276.65625,
+    "y": 400.5,
+    "w": 121.34375,
+    "h": 84,
+    "right": 398,
+    "bottom": 484.5
+   },
+   {
+    "x": 14,
+    "y": 494.5,
+    "w": 121.328125,
+    "h": 84,
+    "right": 135.328125,
+    "bottom": 578.5
+   },
+   {
+    "x": 145.328125,
+    "y": 494.5,
+    "w": 121.328125,
+    "h": 84,
+    "right": 266.65625,
+    "bottom": 578.5
+   },
+   {
+    "x": 276.65625,
+    "y": 494.5,
+    "w": 121.34375,
+    "h": 84,
+    "right": 398,
+    "bottom": 578.5
+   },
+   {
+    "x": 14,
+    "y": 588.5,
+    "w": 121.328125,
+    "h": 84,
+    "right": 135.328125,
+    "bottom": 672.5
+   },
+   {
+    "x": 145.328125,
+    "y": 588.5,
+    "w": 121.328125,
+    "h": 84,
+    "right": 266.65625,
+    "bottom": 672.5
+   }
+  ],
+  "rows": [
+   {
+    "x": 29,
+    "y": 701.5,
+    "w": 354,
+    "h": 48.5,
+    "right": 383,
+    "bottom": 750
+   },
+   {
+    "x": 29,
+    "y": 750,
+    "w": 354,
+    "h": 49.5,
+    "right": 383,
+    "bottom": 799.5
+   }
+  ],
+  "anyActionVsTabbar": false,
+  "msgVsTabbar": false,
+  "msgVisible": true
+ },
+ "exceptions": []
+}

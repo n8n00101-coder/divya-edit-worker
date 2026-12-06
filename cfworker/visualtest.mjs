@@ -36,6 +36,10 @@ const BRAIN = async msgs => {
       if (/STRICT/.test(sys)) return "TITLE: Bike Ela Run Avthundhi\nSTYLE: flow\nFLOW: Petrol -> Engine -> Piston -> Chain -> Wheel\n1. Petrol: bike petrol tank nundi engine ki velthundhi\n2. Engine: engine lo petrol fire avthundhi\n3. Piston: piston paiki kindhaki kaduluthundhi\n4. Crank: crank shaft tiruguthundhi\n5. Chain: chain venaka wheel ni tiruguthundhi\n6. Wheel: wheel tirigithe bike munduku velthundhi\nDETAIL: Spark: spark plug petrol ni fire chesthundhi\nDETAIL: Gear: gear speed ni marchuthundhi";
       return "TITLE: Bike\nSTYLE: steps\n1. Kind: kind teacher small child\n2. Source: source lines per idea\n3. Steps: steps compare timeline flow parts\n4. Romanized: romanized script telugu latin";
     }
+    if (/ocean/i.test(usr)) {
+      if (/STRICT/.test(sys)) return "TITLE: Ocean Family\nSTYLE: flow\nFLOW: Boat -> Ocean -> Family -> Journey\n1. Boat: pedha padava ocean lo velthundhi\n2. Family: family padava lo prayanam chesthundhi\n3. Ocean: ocean neellu padava chuttu untayi\n4. Wind: gaali padava ni munduku thosthundhi\n5. Sun: suryudu aakasham lo veluguthunnadu\n6. Journey: prayanam ooriki cheruthundhi\nDETAIL: Waves: alalu padava ni kaduputhayi\nDETAIL: Sky: aakasham clear ga undhi";
+      return "TITLE: AI Image Guide\nSTYLE: steps\n1. Prompt: prompt simple\n2. Sun: sun ship wave sky idea\n3. Create: create ai create\n4. Tell: tell tell\n5. Ship: ship ship\n6. Under: under wave under";
+    }
     return "TITLE: Photosynthesis\nSTYLE: flow\nFLOW: Sunlight -> Leaf -> Food -> Oxygen\n1. Sunlight: aaku surya velugu theesukuntundhi\n2. Water: verlu neeru theesukuntayi\n3. Air: aaku gaali theesukuntundhi\n4. Food: aaku aaharam thayaru chesthundhi\n5. Oxygen: mokka gaali vaduluthundhi\n6. Plant: mokka pedhadhi ga peruguthundhi\nDETAIL: Leaf: aaku lo chinna kitchen laaga pani jaruguthundhi\nDETAIL: Root: verlu neeru aaku varaku pampisthayi";
   }
   return "Sare, artham ayindhi.";
@@ -183,6 +187,12 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   const parts = d.visual ? d.visual.cards.map(c => c.part) : [];
   T("bike selects mechanical representation", !!(d.visual && d.visual.rep === "mech" && d.visual.model === "mechblueprint3d" && d.visual.adoptedStyle === "mechblueprint3d"), JSON.stringify(d.visual || {}).slice(0, 200));
   T("bike parts in working order", JSON.stringify(parts) === JSON.stringify(["petrol", "piston", "spark", "crank", "chain", "wheel"]), parts.join(","));
+}
+{ // 9c) v192 fragment gate: "AI IMAGE GUIDE" fragments never ship; retry yields real ocean content
+  const w = makeWorld();
+  const d = await appChat(w, "ocean family explain cheyu");
+  const all = d.visual ? d.visual.cards.concat(d.visual.details || []).map(c => c.head + " " + c.line).join(" ").toLowerCase() : "";
+  T("fragment board rejected, real content ships", !!(d.visual && d.visual.cards.length >= 4 && /padava/.test(all) && !/prompt simple|tell tell|ship ship|under wave/.test(all)), JSON.stringify(d.visual || {}).slice(0, 220));
 }
 { // 10) lecture card + lecture room wiring in the app
   const app = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");

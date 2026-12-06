@@ -187,5 +187,20 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
   ck("live view tap sends click", JS.includes('tcSend({ type: "click", x: p.x, y: p.y })') && JS.includes("img.onclick = e => { if (!liveCtl) return;"));
   ck("hand-back resumes job", JS.includes('await api("setup/continue", { method: "POST", json: {} })'));
 }
+/* v192 guards (Ajju screenshots 2026-12-06 12:58-13:15 IST):
+   image-create asks never become lectures, fragment boards never
+   ship, nothing sits under header/composer/tab bar, one voice
+   label, ring number fits, payment failure reason surfaces */
+{
+  ck("image followup routing", WORKER.includes("imageFollowupIntent(cleanText, h)") && WORKER.includes("imageFollowupIntent(text, hh0)") && WORKER.includes("imageSubjectFromHistory"));
+  ck("no image placeholder stands in", WORKER.includes('replace(/\\[image:[^\\]]*\\]/gi, "")') && WORKER.includes("Aa image inka ready kaaledhu"));
+  ck("fragment board gate", WORKER.includes("lectureFragmentCard") && WORKER.includes("fragCards.length / cards.length >= .5") && JS.includes("minSide of [3]"));
+  ck("chat scroll starts below header", CSS.includes("#s-chat{padding-top:calc(72px + var(--sat))!important}") && CSS.includes("body.add-open #s-chat .msgs{padding-bottom:calc(420px"));
+  ck("home scroll clears tab bar", CSS.includes(".scroll{padding-bottom:calc(124px + var(--sab))}") && CSS.includes(".dash-grid a{flex:1;min-height:84px}"));
+  ck("voice single label + form outside list", JS.includes('idle: SR ? "" : t("vNoSR")') && HTML.indexOf('id="vTextForm"') > HTML.indexOf('id="vStopBtn"') && CSS.includes(".v-state:empty{display:none}"));
+  ck("ring number fits", JS.includes("hqn.style.fontSize") && CSS.includes(".ring-center b{max-width:96px"));
+  ck("bubble never over header", JS.includes("const minY = 76") && JS.includes("top = Math.max(76") && JS.includes("if (box.hidden) return") && JS.includes("saved.y >= 76"));
+  ck("payment failure reason surfaces", WORKER.includes("reason: rec.failReason") && JS.includes("payReasonLine(s.reason)") && JS.includes("outcome === \"failed\" ? 6") && JS.includes("pay/status?order=last") && WORKER.includes('orderId === "last"'));
+}
 console.log(`controlguardtest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
