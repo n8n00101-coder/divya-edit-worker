@@ -178,6 +178,11 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   const all = d.visual ? d.visual.cards.concat(d.visual.details || []).map(c => c.head + " " + c.line).join(" ").toLowerCase() : "";
   T("bike lecture real content", !!(d.visual && d.visual.cards.length >= 4 && /piston/.test(all) && /chain/.test(all)), JSON.stringify(d.visual || {}).slice(0, 200));
   T("bike lecture no echo fragments", !/kind teacher|romanized script|source lines|steps compare/.test(all), all.slice(0, 200));
+  /* v189: bike-engine topic selects the mechanical cutaway
+     representation, parts named in working order. */
+  const parts = d.visual ? d.visual.cards.map(c => c.part) : [];
+  T("bike selects mechanical representation", !!(d.visual && d.visual.rep === "mech" && d.visual.model === "mechcutaway"), JSON.stringify(d.visual || {}).slice(0, 200));
+  T("bike parts in working order", JSON.stringify(parts) === JSON.stringify(["petrol", "piston", "spark", "crank", "chain", "wheel"]), parts.join(","));
 }
 { // 10) lecture card + lecture room wiring in the app
   const app = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");

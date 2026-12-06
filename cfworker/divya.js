@@ -6796,6 +6796,35 @@ function lectureEchoRatio(text) {
 function lectureTopicWords(topic) {
   return String(topic || "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !LECTURE_ECHO_WORDS.has(w) && !["cheyu", "chupinchu", "ela", "enti", "gurinchi", "please"].includes(w));
 }
+
+/* v189 (Ajju 2026-12-06): mechanical / how-it-works topics
+   (bike engine, motor, pump, machine, vehicle working) get a
+   mechanical cutaway representation, not the generic sketchnote
+   board. Steps name the real parts in working order. */
+const MECH_PARTS = [
+  { part: "petrol", rx: /petrol|fuel|diesel|tank|intake|air in/, head: "Petrol", te: "petrol tank nundi engine ki velthundhi", en: "petrol goes from the tank into the engine" },
+  { part: "piston", rx: /piston/, head: "Piston", te: "piston paiki kindhaki kaduluthundhi", en: "the piston moves up and down" },
+  { part: "spark", rx: /spark/, head: "Spark plug", te: "spark plug petrol ni fire chesthundhi", en: "the spark plug fires the petrol" },
+  { part: "crank", rx: /crank/, head: "Crank", te: "crank shaft tiruguthundhi", en: "the crankshaft turns round" },
+  { part: "chain", rx: /\bchain\b/, head: "Chain", te: "chain venaka wheel ni tiruguthundhi", en: "the chain turns the back wheel" },
+  { part: "wheel", rx: /wheel|tyre|tire/, head: "Wheel", te: "wheel tirigithe bike munduku velthundhi", en: "the wheel turns and the bike moves" },
+];
+function mechTopicOf(topic, cardsText) {
+  const t = String(topic || "").toLowerCase();
+  const s = (t + " " + String(cardsText || "")).toLowerCase();
+  const machine = /\b(bike|motorcycle|engine|motor|pump|machine|vehicle|car|scooter)\b/.test(t);
+  const howWork = /ela|how|run|work|pani|tirug|kadul|engine|parts|lopala/.test(t) || /\b(piston|crank|spark plug|engine)\b/.test(String(cardsText || "").toLowerCase());
+  return machine && howWork;
+}
+function mechCards(cards, details, lang) {
+  const pool = cards.concat(details || []);
+  const used = new Set();
+  return MECH_PARTS.map(mp => {
+    const hit = pool.find(c => !used.has(c) && mp.rx.test(`${c.head} ${c.line}`.toLowerCase()));
+    if (hit) used.add(hit);
+    return { head: mp.head, line: hit ? hit.line : (lang === "en" ? mp.en : mp.te), vis: mp.part === "spark" ? "sparkplug" : mp.part, part: mp.part, arc: "build", styleCode: "F" };
+  });
+}
 function structureVisual(raw, styleHint, topic) {
   const lines = String(raw || "").split(/\n+/).map(l => l.trim()).filter(Boolean);
   let title = "", style = styleHint || "steps", flow = [];
@@ -6837,7 +6866,16 @@ function structureVisual(raw, styleHint, topic) {
   details.forEach((d) => { d.arc = arcForCard(d.head, d.line, 0, 0); d.styleCode = styleCodeFor(d.head, d.line, d.arc); });
   if (!title) title = simpleLine(topic, 6) || "Simple ga chudu";
   if (style === "flow" && flow.length < 2) flow = cards.map(c => simpleLine(c.head || c.line, 3)).slice(0, 6);
-  const model = classifyModel(topic, style, cards.concat(details).map(c => c.head + " " + c.line).join(" "));
+  const cardsText = cards.concat(details).map(c => c.head + " " + c.line).join(" ");
+  /* v189: mechanical topics ship the cutaway representation with
+     parts in working order (brain lines kept where they name the
+     part; canonical part lines fill gaps). */
+  if (mechTopicOf(topic, cardsText)) {
+    const te = /velthundhi|tiruguthundhi|chesthundhi|kaduluthundhi|ela|avthundhi/.test(cardsText.toLowerCase());
+    const mc = mechCards(cards, details, te ? "te" : "en");
+    return { v: 3, board: true, rep: "mech", style: "flow", model: "mechcutaway", title, flow: mc.map(c => c.head), cards: mc, details: [] };
+  }
+  const model = classifyModel(topic, style, cardsText);
   return { v: 3, board: true, style, model, title, flow, cards: cards.slice(0, 8), details: details.slice(0, 4) };
 }
 function visualText(v, lang) {
@@ -6867,7 +6905,7 @@ async function visualReply(env, u, text, styleHint, lang, hist) {
   if (askedRatio) v.ratio = askedRatio;
   // v153 style brain: never repeat a shown style back-to-back; on an
   // "another style" ask, plan a fresh original layout for the topic.
-  if (againAsk || shownModels.includes(v.model)) v.model = nextModel;
+  if (v.rep !== "mech" && (againAsk || shownModels.includes(v.model))) v.model = nextModel;
   v.styleName = v.model;
   return { visual: v, text: lang === "en" ? "Lecture ready — tap the card." : "Lecture ready — card tap cheyu.", histText: visualText(v, lang) }; // v153: chat shows the lecture CARD, never a text-only style description
 }

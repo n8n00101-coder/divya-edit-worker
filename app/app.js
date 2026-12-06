@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v188";
+const APP_V = "julie-v189";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -2313,7 +2313,7 @@ function skGlyphText(x, y, t, size, seed, anchor, cls) {
   const u = size / 10;
   const lay = skGlyphLayout(up, size);
   const total = lay.total * u;
-  const startX = (anchor || "middle") === "middle" ? x - total / 2 : x;
+  const startX = (anchor || "middle") === "middle" ? x - total / 2 : anchor === "end" ? x - total : x;
   const sd = seed || 1;
   let out = "";
   [...up].forEach((ch, ci) => {
@@ -2918,7 +2918,103 @@ function skLinkSvg(lk, layout) {
   }
   return dot + line + head;
 }
+
+/* v189 (Ajju 2026-12-06): mechanical cutaway representation —
+   a bike engine explained the way a bike is actually explained:
+   petrol/air in, piston in the cylinder, spark plug flash,
+   crankshaft turning, chain driving the rear wheel. The part
+   being explained is highlighted in sync with its step/voice. */
+const MECH_ORDER = ["petrol", "piston", "spark", "crank", "chain", "wheel"];
+const MECH_RX = { petrol: /petrol|fuel|tank|intake/, piston: /piston/, spark: /spark/, crank: /crank/, chain: /\bchain\b/, wheel: /wheel|tyre|tire/ };
+const MECH_FALLBACK = {
+  petrol: ["Petrol", "petrol tank nundi engine ki velthundhi"],
+  piston: ["Piston", "piston paiki kindhaki kaduluthundhi"],
+  spark: ["Spark plug", "spark plug petrol ni fire chesthundhi"],
+  crank: ["Crank", "crank shaft tiruguthundhi"],
+  chain: ["Chain", "chain venaka wheel ni tiruguthundhi"],
+  wheel: ["Wheel", "wheel tirigithe bike munduku velthundhi"],
+};
+function mechSteps(v) {
+  const cards = (v && v.cards || []).filter(c => c && (c.line || c.head));
+  const used = new Set();
+  return MECH_ORDER.map(part => {
+    const hit = cards.find(c => !used.has(c) && (c.part === part || MECH_RX[part].test(`${c.head || ""} ${c.line || ""}`.toLowerCase())));
+    if (hit) used.add(hit);
+    const fb = MECH_FALLBACK[part];
+    return { head: fb[0], line: hit ? hit.line : fb[1], vis: part === "spark" ? "sparkplug" : part, part };
+  });
+}
+function mechGateCheck(labels) {
+  const issues = [];
+  const drawings = [
+    { x1: 98, y1: 278, x2: 154, y2: 300, t: "tank" }, { x1: 160, y1: 238, x2: 196, y2: 332, t: "cylinder" },
+    { x1: 168, y1: 212, x2: 188, y2: 240, t: "spark" }, { x1: 140, y1: 316, x2: 216, y2: 396, t: "engine" },
+    { x1: 159, y1: 337, x2: 197, y2: 375, t: "crank" }, { x1: 196, y1: 346, x2: 249, y2: 392, t: "chain" },
+    { x1: 214, y1: 334, x2: 310, y2: 430, t: "wheel" }, { x1: 20, y1: 366, x2: 84, y2: 430, t: "frontwheel" },
+  ];
+  const rects = labels.map(l => { const w = skGlyphLayout(l.t, l.size).total * (l.size / 10); const x1 = l.anchor === "end" ? l.x - w : l.anchor === "start" ? l.x : l.x - w / 2; return { x1, x2: x1 + w, y1: l.y - l.size, y2: l.y + 3, t: l.t }; });
+  const clear = (a, b) => a.x2 + 4 <= b.x1 || b.x2 + 4 <= a.x1 || a.y2 + 4 <= b.y1 || b.y2 + 4 <= a.y1;
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) if (!clear(rects[i], rects[j])) issues.push(`mech-label-overlap-${rects[i].t}-${rects[j].t}`);
+    for (const d of drawings) if (!clear(rects[i], d)) issues.push(`mech-label-on-drawing-${rects[i].t}-${d.t}`);
+  }
+  return issues;
+}
+function mechSvg(v, opts) {
+  const all = !!(opts && opts.all);
+  const steps = mechSteps(v);
+  const title = String(v.title || "Bike engine").slice(0, 34);
+  const titleUp = title.toUpperCase();
+  const tSize = skTitleFitSize(titleUp);
+  const ink = "#000000", acc = "#E8590C";
+  const part = (i, inner) => `<g class="sk-step mech-part${all ? " shown" : ""}" data-step="${i}" data-part="${steps[i].part}">${inner}</g>`;
+  const labels = [
+    { t: "PETROL TANK", x: 92, y: 270, size: 12.5, anchor: "middle" },
+    { t: "SPARK PLUG", x: 178, y: 204, size: 12.5, anchor: "middle" },
+    { t: "CYLINDER", x: 152, y: 250, size: 12.5, anchor: "end" },
+    { t: "PISTON", x: 204, y: 274, size: 12.5, anchor: "start" },
+    { t: "CRANK", x: 136, y: 362, size: 11.5, anchor: "end" },
+    { t: "CHAIN", x: 248, y: 326, size: 12.5, anchor: "start" },
+    { t: "WHEEL", x: 262, y: 452, size: 12.5, anchor: "middle" },
+    { t: "ENGINE", x: 178, y: 414, size: 12.5, anchor: "middle" },
+  ];
+  const issues = mechGateCheck(labels);
+  if (skTitleWidthAt(titleUp, tSize) > 330) issues.push("mech-title-fit");
+  const labelSvg = labels.map((l, i) => skGlyphText(l.x, l.y, l.t, l.size, 700 + i * 13, l.anchor, "mech-label")).join("");
+  const body = `
+  <path d="M14 430 L306 430" stroke="${ink}" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M52 398 L84 306 L104 292 L196 290 L230 282 L262 382 M104 292 L178 360 L262 382" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"/>
+  <circle cx="52" cy="398" r="32" fill="none" stroke="${ink}" stroke-width="2.4"/>
+  <circle cx="52" cy="398" r="5" fill="${ink}"/>
+  <path d="M80 300 L96 288" stroke="${ink}" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M202 286 L232 280" stroke="${ink}" stroke-width="3" stroke-linecap="round"/>
+  <rect x="140" y="316" width="76" height="80" fill="#FFFFFF" stroke="${ink}" stroke-width="2.2"/>
+  <path d="M140 316 L160 330 M216 316 L196 330" stroke="${ink}" stroke-width="1.6"/>
+  ${part(0, `<path class="mech-hl" d="M98 290 C112 278 144 278 154 290 C144 300 108 300 98 290Z" fill="#FFFFFF" stroke="${ink}" stroke-width="2.2"/>
+    <path class="mech-hl" d="M126 300 C138 304 150 306 160 308" fill="none" stroke="${ink}" stroke-width="2"/>
+    <path class="mech-flow" d="M140 303 L156 308 M148 301 L157 309" stroke="${acc}" stroke-width="2" fill="none" stroke-linecap="round"/>`)}
+  ${part(1, `<rect class="mech-hl" x="160" y="238" width="36" height="94" fill="#FFFFFF" stroke="${ink}" stroke-width="2.2"/>
+    <path d="M160 252 L196 252 M160 316 L196 316" stroke="${ink}" stroke-width="1.4"/>
+    <g class="mech-piston"><rect class="mech-hl" x="163" y="262" width="30" height="16" fill="#FFFFFF" stroke="${ink}" stroke-width="2.2"/><path d="M163 268 L193 268" stroke="${ink}" stroke-width="1.3"/></g>
+    <path class="mech-rod" d="M178 282 L178 356" stroke="${ink}" stroke-width="2.2"/>`)}
+  ${part(2, `<path class="mech-hl" d="M172 212 L184 212 L184 228 L172 228Z M168 228 L188 228 L188 238 L168 238Z" fill="#FFFFFF" stroke="${ink}" stroke-width="2.2"/>
+    <path class="mech-spark" d="M178 240 L172 252 L182 250 L176 262" fill="none" stroke="${acc}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`)}
+  ${part(3, `<g class="mech-crank"><circle class="mech-hl" cx="178" cy="356" r="19" fill="#FFFFFF" stroke="${ink}" stroke-width="2.2"/><path d="M178 356 L192 344 M178 356 L164 368 M178 356 L192 368 M178 356 L164 344" stroke="${ink}" stroke-width="1.8"/></g><circle cx="178" cy="356" r="4" fill="${ink}"/>`)}
+  ${part(4, `<path class="mech-chain" d="M196 348 L249 374 M196 364 L249 390" stroke="${ink}" stroke-width="2.4" stroke-dasharray="5 4" fill="none"/>`)}
+  ${part(5, `<g class="mech-wheel"><circle class="mech-hl" cx="262" cy="382" r="48" fill="none" stroke="${ink}" stroke-width="2.6"/><path d="M262 382 L262 338 M262 382 L300 404 M262 382 L224 404 M262 382 L262 426 M262 382 L300 360 M262 382 L224 360" stroke="${ink}" stroke-width="1.7"/></g><circle cx="262" cy="382" r="13" fill="#FFFFFF" stroke="${ink}" stroke-width="2"/><circle cx="262" cy="382" r="4" fill="${ink}"/>`)}
+  ${labelSvg}`;
+  const nodes = [
+    { x: 132, y: 292, w: 120, h: 44 }, { x: 178, y: 284, w: 76, h: 100 }, { x: 178, y: 226, w: 64, h: 44 },
+    { x: 178, y: 356, w: 62, h: 62 }, { x: 222, y: 368, w: 92, h: 44 }, { x: 262, y: 382, w: 112, h: 112 },
+  ];
+  const out = `<rect x="0" y="0" width="${SK_W}" height="640" fill="#FFFFFF" stroke="none"/>`
+    + skTitleText(180, 60, titleUp, tSize, 500)
+    + `<g transform="translate(0 8) scale(${SK_SX} ${SK_SY})">${body}</g>`
+    + `<g class="m-focusring" transform="translate(180 120)"><g class="m-ringpulse"><ellipse class="m-ring2" rx="124" ry="42"/><ellipse class="m-ring" rx="124" ry="42"/><path class="m-pointer" d="M16 14 L30 4 L27 18 L38 18 L22 30Z" fill="#000000" stroke="#000000" stroke-width="2" stroke-linejoin="round"/></g></g>`;
+  return { svg: out, layout: { nodes, links: [], h: 568 }, format: "mech", issues, boardH: 640 };
+}
 function skSvg(v, opts) {
+  if (v && v.rep === "mech") return mechSvg(v, opts);
   const all = !!(opts && opts.all);
   const steps0 = boardSteps(v);
   const built = skBuildLayout(v, steps0);
@@ -2970,6 +3066,7 @@ function skDepthMode(v, steps0) {
   return words <= 50 ? "small" : "normal";
 }
 function boardSteps(v) {
+  if (v && v.rep === "mech") return mechSteps(v);
   const cards = (v && v.cards || []).filter(c => c && (c.line || c.head));
   const details = (v && v.details || []).filter(c => c && (c.line || c.head));
   const all = cards.concat(details.map(d => ({ ...d, detail: true })));

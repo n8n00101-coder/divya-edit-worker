@@ -1928,3 +1928,19 @@ body[data-screen="chat"] .tabbar{position:fixed!important;left:14px!important;ri
 body[data-screen="chat"] .tabbar a{width:38px!important;height:38px!important;min-height:38px!important;justify-self:center;border-radius:50%!important;background:transparent}
 body[data-screen="chat"] .tabbar a[aria-current=page]{background:#16181d!important;color:#fff!important}
 body[data-screen="chat"] .tabbar a svg{width:20px;height:20px}
+
+/* v189 mechanical cutaway: live working motion + focus highlight */
+.mech-piston{animation:mechPiston 1.15s ease-in-out infinite}
+@keyframes mechPiston{0%,100%{transform:translateY(-9px)}50%{transform:translateY(17px)}}
+.mech-crank{transform-box:fill-box;transform-origin:center;animation:mechSpin 1.15s linear infinite}
+.mech-wheel{transform-box:fill-box;transform-origin:center;animation:mechSpin 2.3s linear infinite}
+@keyframes mechSpin{to{transform:rotate(360deg)}}
+.mech-spark{animation:mechSpark 1.15s steps(1) infinite}
+@keyframes mechSpark{0%,55%{opacity:0}60%,78%{opacity:1}82%,100%{opacity:0}}
+.mech-chain{animation:mechChain .5s linear infinite}
+@keyframes mechChain{to{stroke-dashoffset:-9}}
+.mech-flow{animation:mechFlow 1.15s ease-in-out infinite}
+@keyframes mechFlow{0%,100%{opacity:.25}50%{opacity:1}}
+.sk-step.focus .mech-hl{stroke:#E8590C;stroke-width:3.4}
+.sk-step.focus .mech-spark{stroke:#E8590C}
+@media (prefers-reduced-motion:reduce){.mech-piston,.mech-crank,.mech-wheel,.mech-spark,.mech-chain,.mech-flow{animation:none}}
