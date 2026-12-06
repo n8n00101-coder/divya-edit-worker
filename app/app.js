@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v187";
+const APP_V = "julie-v188";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -1257,7 +1257,7 @@ function skHead(step) {
   if (h) return h;
   /* v171: a label must read as a meaning, never a fragment —
      skip joining words and take the first content words. */
-  const STOP = new Set(["the", "a", "an", "is", "are", "of", "to", "in", "on", "and", "or", "it", "its"]);
+  const STOP = new Set(["the", "a", "an", "is", "are", "of", "to", "in", "on", "and", "or", "it", "its", "ni", "ki", "lo", "nundi", "tho", "ga", "kuda", "mariyu", "inka", "tarvatha", "varaku", "dhaggara", "meeda", "kindha", "paiki", "kindhaki", "munduku", "venaka"]);
   const words = String((step && step.line) || "Point").trim().split(/\s+/).filter(Boolean);
   const content = words.filter(w => !STOP.has(w.toLowerCase().replace(/[^a-z]/gi, "")));
   return (content.length ? content : words).slice(0, 2).join(" ");
@@ -1433,6 +1433,13 @@ function skGeometryCheck(layout, steps) {
      steps start hidden and appear one by one in spoken order,
      black-on-white only, icons >= 28 units. */
 function skCleanSteps(steps) {
+  /* v188: instruction-echo fragments never become board steps
+     (defense in depth behind the Worker content gate). */
+  const ECHO = new Set(["kind", "child", "teacher", "romanized", "script", "source", "steps", "compare", "timeline", "flow", "parts", "lines", "line", "per", "only", "small", "idea", "max", "words", "numbered", "telugu", "latin", "detail", "how", "one", "start", "imagine", "format", "output", "head", "title", "style", "lecture", "arc", "hook", "evidence", "recap", "misconception", "intuition", "example", "visual", "explain"]);
+  steps = steps.filter(s => {
+    const w = `${s.head || ""} ${s.line || ""}`.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    return w.length && w.filter(x => ECHO.has(x)).length / w.length < .5;
+  });
   return steps.map(s => {
     const line = String(s.line || "").trim();
     let head = skHead(s);
@@ -1442,7 +1449,7 @@ function skCleanSteps(steps) {
     head = head.replace(/\s+/g, " ").trim();
     head = head.charAt(0).toUpperCase() + head.slice(1);
     let vis = String(s.vis || "");
-    const want = boardVisKind(line + " " + head);
+    const want = boardVisKind(head + " " + line);
     if (want && want !== vis) vis = want;
     if (!vis) vis = /\b(he|she|they|person|people|man|woman|student|teacher|lecturer)\b/.test(line.toLowerCase()) ? "person" : "scene";
     return { ...s, head, vis };
@@ -1476,7 +1483,7 @@ function skGateCheck(layout, steps) {
        must express its step in one look. When the step's words
        name a concrete visual, the chosen drawing must be that
        visual; a generic spark never stands in for a meaning. */
-    const want = boardVisKind(`${steps[i].line || ""} ${head}`);
+    const want = boardVisKind(`${head} ${steps[i].line || ""}`);
     const fm = skStepForm(steps[i], i, steps.length);
     const chosen = fm.vis;
     if (want && chosen !== want && chosen !== "cycle" && !skStyleMeaningOk(fm, steps[i], i, steps.length) && !(chosen === "chart" && /\d|percent/.test(String(steps[i].line || "")))) issues.push(`meaning-${i}`);
@@ -1492,7 +1499,39 @@ function skGateCheck(layout, steps) {
   for (const lk of layout.links) {
     if (lk.b != null && (lk.b < 0 || lk.b >= nodes.length)) issues.push("link-dangling");
     if (lk.a != null && lk.a >= 0 && lk.b != null && lk.b !== lk.a + 1 && lk.arrow) issues.push("link-order");
+    /* v188 arrow gate (Ajju): an arrow belongs only between two
+       related steps sitting close together — a long arrow across
+       the board between distant steps never ships. */
+    if (lk.arrow && lk.a != null && lk.a >= 0 && lk.b != null && nodes[lk.a] && nodes[lk.b]) {
+      const d = Math.hypot(nodes[lk.b].x - nodes[lk.a].x, nodes[lk.b].y - nodes[lk.a].y);
+      if (d > 170) issues.push("arrow-far");
+    }
   }
+  /* v188: label-vs-label overlap gate — two steps' words may
+     never touch or overlap each other. */
+  const lrs = nodes.map((n, i) => skLabelRect(n, steps[i]));
+  for (let i = 0; i < lrs.length; i++) for (let j = i + 1; j < lrs.length; j++) {
+    const a = lrs[i], b = lrs[j];
+    if (a.x1 - 2 < b.x2 && b.x1 - 2 < a.x2 && a.y1 - 2 < b.y2 && b.y1 - 2 < a.y2) issues.push(`label-overlap-${i}-${j}`);
+  }
+  /* v188 title-fit gate: the measured title must fit the board. */
+  if (layout.titleW != null && layout.titleW > 330) issues.push("title-fit");
+  /* v188 letter-gap gate: neighbouring letters keep the
+     reference ink gap — letters never touch. */
+  nodes.forEach((n, i) => {
+    const head = skHead(steps[i]);
+    for (const ln of skLabelLinesByWidth(head, skLabelSize(n, head), skLabelAvail(n))) {
+      const lay = skGlyphLayout(String(ln).toUpperCase(), skLabelSize(n, head));
+      let prevRight = null;
+      [...String(ln).toUpperCase()].forEach((ch, ci) => {
+        const ink = skGlyphInk(ch);
+        if (!ink) return;
+        const left = lay.offsets[ci] + ink[0];
+        if (prevRight !== null && left - prevRight < SK_REF_GAP) issues.push(`letter-gap-${i}`);
+        prevRight = lay.offsets[ci] + ink[1];
+      });
+    }
+  });
   return issues;
 }
 function skLayoutFor(format, n, steps, mode, gapBoost, titleRect) {
@@ -1907,6 +1946,19 @@ function skLayoutFor(format, n, steps, mode, gapBoost, titleRect) {
     }
   }
 }
+function skPruneFarArrows(layout) {
+  /* v188: an arrow mark belongs only between related steps
+     sitting close together — a far pair gets no arrow rather
+     than a long arrow across the board. */
+  if (!layout || !layout.links) return layout;
+  layout.links = layout.links.filter(lk => {
+    if (!lk.arrow || lk.a == null || lk.a < 0 || lk.b == null) return true;
+    const A = layout.nodes[lk.a], B = layout.nodes[lk.b];
+    if (!A || !B) return true;
+    return Math.hypot(B.x - A.x, B.y - A.y) <= 170;
+  });
+  return layout;
+}
 function skBuildLayout(v, steps0) {
   const steps = skCleanSteps(steps0);
   const mode = skDepthMode(v, steps0);
@@ -1914,23 +1966,23 @@ function skBuildLayout(v, steps0) {
      layout coords, mirroring skSvg's title size) is an obstacle
      the packer fills around, never a reserved empty band. */
   const titleUp = String((v && v.title) || "Visual lecture").slice(0, 34).toUpperCase();
-  const tSize = Math.max(18, Math.min(32, Math.floor(330 / Math.max(1, skTitleUnits(titleUp)))));
-  const tw = skTitleUnits(titleUp) * tSize;
+  const tSize = skTitleFitSize(titleUp);
+  const tw = skTitleWidthAt(titleUp, tSize);
   const titleRect = { x1: (180 - tw / 2) / SK_SX - 8, y1: (60 - tSize - 8) / SK_SY - 4, x2: (180 + tw / 2) / SK_SX + 8, y2: (64 - 8) / SK_SY + 4 };
   let format = skFormatFor(v);
-  let layout = skLayoutFor(format, steps.length, steps, mode, 0, titleRect);
-  layout.mode = mode;
+  let layout = skPruneFarArrows(skLayoutFor(format, steps.length, steps, mode, 0, titleRect));
+  layout.mode = mode; layout.titleW = tw;
   let issues = skGateCheck(layout, steps);
-  if (issues.length && format !== "flowchart") { format = "flowchart"; layout = skLayoutFor(format, steps.length, steps, mode, 0, titleRect); layout.mode = mode; issues = skGateCheck(layout, steps); }
+  if (issues.length && format !== "flowchart") { format = "flowchart"; layout = skPruneFarArrows(skLayoutFor(format, steps.length, steps, mode, 0, titleRect)); layout.mode = mode; issues = skGateCheck(layout, steps); }
   /* v171: touching elements cause wrong understanding — on any
      gap failure, re-space wider first, then simplify labels. */
   if (issues.some(i => i.startsWith("gap-") || i.startsWith("crowd-") || i.startsWith("overlap-"))) {
-    layout = skLayoutFor("flowchart", steps.length, steps, mode, 36, titleRect); layout.mode = mode;
+    layout = skPruneFarArrows(skLayoutFor("flowchart", steps.length, steps, mode, 36, titleRect)); layout.mode = mode;
     issues = skGateCheck(layout, steps);
   }
   if (issues.length) {
     const short = steps.map(s => ({ ...s, head: skHead(s).split(/\s+/).slice(0, 2).join(" ") }));
-    layout = skLayoutFor("flowchart", steps.length, short, mode, 36, titleRect); layout.mode = mode;
+    layout = skPruneFarArrows(skLayoutFor("flowchart", steps.length, short, mode, 36, titleRect)); layout.mode = mode;
     issues = skGateCheck(layout, short);
     return { layout, format: "flowchart", issues, steps: short };
   }
@@ -2070,6 +2122,13 @@ const SK_DOODLE = {
   cue: '<path d="M50 13 C58 25 62 31 62 41 C62 49 58 54 50 54 C42 54 38 49 38 41 C38 31 42 25 50 13Z"/><path d="M34 70 C44 64 56 64 66 70 M28 82 C42 74 58 74 72 82"/>',
   reward: '<path d="M50 9 L60 34 L87 36 L66 53 L73 81 L50 66 L27 81 L34 53 L13 36 L40 34Z"/><path d="M42 48 L48 54 L59 41"/>',
   gear: '<circle cx="50" cy="50" r="17"/><circle cx="50" cy="50" r="7"/><path d="M50 12 L50 24 M50 76 L50 88 M12 50 L24 50 M76 50 L88 50 M23 23 L32 32 M68 68 L77 77 M77 23 L68 32 M32 68 L23 77"/>',
+  petrol: '<path d="M50 8 L72 44 L72 62 L28 62 L28 44Z"/><path d="M28 62 L40 82 L60 82 L72 62 M40 58 L50 46 L60 58"/>',
+  piston: '<path d="M28 14 L72 14 L72 34 L28 34Z M34 34 L34 48 L66 48 L66 34 M50 48 L50 66"/><circle cx="50" cy="76" r="10"/><path d="M50 66 L50 76"/>',
+  crank: '<circle cx="50" cy="50" r="12"/><path d="M50 50 L74 30 M74 30 L74 16 M50 50 L30 66 M18 88 L82 88"/>',
+  sparkplug: '<path d="M44 8 L56 8 L56 34 L44 34Z M40 34 L60 34 L60 46 L40 46Z M47 46 L47 58 L58 58 M58 58 L50 70 L62 70 L52 84"/>',
+  wheel: '<circle cx="50" cy="50" r="36"/><circle cx="50" cy="50" r="7"/><path d="M50 14 L50 43 M50 57 L50 86 M14 50 L43 50 M57 50 L86 50 M25 25 L45 45 M55 55 L75 75 M75 25 L55 45 M45 55 L25 75"/>',
+  chain: '<circle cx="24" cy="50" r="11"/><circle cx="50" cy="50" r="11"/><circle cx="76" cy="50" r="11"/><path d="M35 50 L39 50 M61 50 L65 50"/>',
+  engine: '<path d="M22 34 L66 34 L66 74 L22 74Z M66 44 L80 44 L80 64 L66 64 M30 34 L30 24 L52 24 L52 34 M34 84 L34 74 M58 84 L58 74"/>',
   data: '<path d="M23 19 L77 18 L78 81 L22 82Z"/><path d="M34 35 L66 34 M34 49 L57 48 M34 63 L63 62"/>',
   result: '<circle cx="50" cy="50" r="35"/><path d="M33 51 L46 64 L69 37"/>',
   check: '<circle cx="50" cy="50" r="35"/><path d="M33 51 L46 64 L69 37"/>',
@@ -2286,6 +2345,20 @@ function skText(x, y, t, size, seed, anchor) {
 function skTitleUnits(t) {
   const SMALL = new Set(["A", "AN", "THE", "IS", "OF", "TO", "IN", "ON", "AND", "OR", "FOR"]);
   return String(t || "").toUpperCase().split(/\s+/).filter(Boolean).reduce((a, w) => a + skTextUnits(w) * (SMALL.has(w) ? .74 : 1.14) + .55, 0);
+}
+/* v188 title-fit: measure the title with the REAL glyph layout
+   (letter-gap spacing included) at the factored size and shrink
+   until the whole title fits the board width — a title clipped
+   at either edge can never render. */
+function skTitleWidthAt(t, size) {
+  const SMALL = new Set(["A", "AN", "THE", "IS", "OF", "TO", "IN", "ON", "AND", "OR", "FOR"]);
+  const words = String(t || "").toUpperCase().split(/\s+/).filter(Boolean);
+  return words.reduce((a, w) => { const sf = size * (SMALL.has(w) ? .74 : 1.14); return a + skGlyphLayout(w, sf).total * (sf / 10); }, 0) + Math.max(0, words.length - 1) * size * .55;
+}
+function skTitleFitSize(t) {
+  let size = Math.max(18, Math.min(32, Math.floor(330 / Math.max(1, skTitleUnits(t)))));
+  while (size > 10 && skTitleWidthAt(t, size) > 330) size -= 1;
+  return size;
 }
 function skTitleText(x, y, t, size, seed) {
   /* v171: reference titles rank words by importance — small
@@ -2753,7 +2826,7 @@ function skStyleSvg(fm, step, dr, i) {
     case "S": return skLocalGroup(dr, skHandEls("M16 18 L34 13 L52 18 L70 13 L86 20 L82 38 L88 55 L82 72 L86 84 L66 79 L48 86 L30 80 L14 85 L18 66 L12 50 L18 34 Z M24 16 L34 24 M76 16 L66 24", seed, 2.4)) + skConcreteSvg(fm, step, dr, .52);
     case "T": return skDoodle("compare", dr.cx, dr.cy, dr.ds * .96);
     case "U": return /\b(girl|boy|woman|man|person|she|he)\b/.test(skStepText(step)) ? skStickman(step, dr.cx - dr.ds * .28, dr.cy + dr.ds * .27, dr.ds * .3, { pose: "walk", identity: fm.identity }) : "";
-    case "V": { const txt = fm.evidence || fm.keyword || "STUDY"; const size = Math.max(11, Math.min(dr.ds * .34, (dr.ds * .58) / Math.max(1, skTextUnits(txt)))); const src = /journal/.test(skStepText(step)) ? "JOURNAL" : /research/.test(skStepText(step)) ? "RESEARCH" : /study/.test(skStepText(step)) ? "STUDY" : "SOURCE"; return skGlyphText(dr.cx, dr.cy + 2, txt, size, seed + 5) + skGlyphText(dr.cx, dr.cy + dr.ds * .24, src, 9, seed + 9); }
+    case "V": { const txt = fm.evidence || fm.keyword || "STUDY"; const size = Math.max(11, Math.min(dr.ds * .34, (dr.ds * .58) / Math.max(1, skTextUnits(txt)))); return skGlyphText(dr.cx, dr.cy + 2, txt, size, seed + 5); } /* v188: no SOURCE overlay text — it sat on the step label and made both unreadable */
     case "W": return skConcreteSvg(fm, step, dr, .58);
     case "X": return skCloseupSvg(step, dr, fm);
     default: return skConcreteSvg(fm, step, dr, .96);
@@ -2857,7 +2930,7 @@ function skSvg(v, opts) {
   const titleUp = title.toUpperCase();
   /* v170: title letters drawn as marker strokes (SK_GLYPH) —
      size from the real drawn width so it never runs off. */
-  const tSize = Math.max(18, Math.min(32, Math.floor(330 / Math.max(1, skTitleUnits(titleUp)))));
+  const tSize = skTitleFitSize(titleUp);
   const boardH = Math.round(8 + (layout.h || 460) * SK_SY);
   let out = `<rect x="0" y="0" width="${SK_W}" height="${boardH}" fill="#FFFFFF" stroke="none"/>`
     + skTitleText(180, 60, titleUp, tSize, 500)
@@ -3065,7 +3138,11 @@ function setBoardFocus(board, v, i) {
   const vh = skViewH(board);
   if (svg && boardH > vh) {
     const p = boardFocusPos(board, idx);
-    const target = Math.max(0, Math.min(boardH - vh, p[1] - vh * .5));
+    /* v188: anchor the current step in the lower third so the
+       steps already drawn stay in view above it — the screen
+       fills as the lecture grows instead of showing one step
+       alone in white. */
+    const target = Math.max(0, Math.min(boardH - vh, p[1] - vh * .62));
     const fromY = st.panY || 0;
     st.panY = target;
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -3108,7 +3185,8 @@ function boardSetVoiceUI(board) {
   const b = board.querySelector(".b-voicebtn");
   if (b) b.textContent = st.playing ? (st.paused ? "Resume" : "Pause") : (st.finished ? "Replay voice" : "Play voice");
   const s = board.querySelector(".b-vstatus");
-  if (s) s.textContent = st.playing ? (st.paused ? "Voice pause ayindhi" : "Voice play avthundhi") : (st.finished ? "Voice ayipoyindhi" : "Voice ready");
+  const teV = String((typeof S !== "undefined" && S.lang) || "").startsWith("te");
+  if (s) s.textContent = st.playing ? (st.paused ? (teV ? "Voice pause ayindhi" : "Voice paused") : (teV ? "Voice play avthundhi" : "Voice playing")) : (st.finished ? (teV ? "Voice ayipoyindhi" : "Voice finished") : (teV ? "Voice ready ga undhi" : "Voice ready"));
 }
 function boardStopTour(board) { const st = boardState(board); if (st.tour) { clearInterval(st.tour); st.tour = null; } }
 function boardStopVoice(board, reset) {
@@ -3408,9 +3486,12 @@ function boardDoubt(board) {
 }
 function boardVisKind(text) {
   const s = String(text || "").toLowerCase();
-  const M = [["cycle", /cycle|repeat|again|tirigi|malli malli/], ["sun", /sun|surya|sunlight|velugu|light falls/], ["leaf", /leaf|aaku|green part|greenness/], ["sprout", /grow|grows|growing|peruguthundhi|molaka/], ["earth", /surface|earth surface/], ["earth", /soil|ground|mannu/], ["circle", /\bholes?\b/], ["sun", /morning|every day|daily/], ["water", /water|neeru|river|sea/], ["cloud", /cloud|megha/], ["rain", /rain|varsham/], ["food", /food|aaharam|apple|fruit/], ["air", /oxygen|air|gaali|wind/], ["cat", /\bcat\b|pilli/], ["dog", /\bdog\b|kukka/], ["fire", /fire|flame|burn/], ["earth", /earth|bhoomi|world/], ["moon", /moon|chandrudu/], ["star", /\bstar\b|nakshatram/], ["heart", /heart|love/], ["brain", /brain|medadu|mind/], ["book", /book|pustakam|read|study/], ["clock", /clock|time|samayam/], ["flower", /flower|puvvu/], ["stem", /stem|kandam/], ["root", /root|verlu/], ["seed", /seed|vithanam/], ["sprout", /sprout|molaka/], ["fish", /fish|chepa/], ["tree", /tree|chettu/], ["house", /house|home|illu|kitchen/], ["car", /\bcar\b|vehicle/], ["phone", /phone|mobile/], ["computer", /computer|app|software/], ["robot", /robot/], ["eye", /eye|chudu/], ["chart", /chart|graph/], ["target", /target|goal/], ["gear", /gear|machine/], ["battery", /battery|energy|power/], ["shield", /shield|safe|protect/], ["key", /\bkey\b/], ["lock", /lock/], ["map", /map|route|path/], ["bridge", /bridge/], ["ladder", /ladder/], ["pyramid", /pyramid/], ["mountain", /mountain|konda/], ["bird", /bird|pakshi/], ["snow", /snow|ice/], ["idea", /idea/], ["question", /question|doubt/], ["check", /check|correct/], ["number", /number|count/], ["scale", /scale|balance|taraju/], ["magnet", /magnet/], ["plant", /plant|mokka/], ["vapour", /vapour|vapor|steam/], ["iceberg", /iceberg/], ["thought", /thought|alochana/], ["emotion", /emotion|feeling/], ["behavior", /behavior|behaviour/], ["cue", /cue|signal/], ["reward", /reward|prize/], ["data", /data|input/], ["result", /result|output|answer/], ["weight", /weight|heavy/], ["blocks", /blocks/], ["speech", /speech|words/], ["pencil", /pencil/]];
-  for (const [k, r] of M) if (r.test(s)) return k;
-  return "";
+  const M = [["petrol", /petrol|fuel|diesel/], ["piston", /piston/], ["crank", /crank/], ["sparkplug", /spark ?plug|spark/], ["chain", /\bchain\b/], ["wheel", /wheel|tyre|tire/], ["engine", /engine|motor/], ["cycle", /cycle|repeat|again|tirigi|malli malli/], ["sun", /sun|surya|sunlight|velugu|light falls/], ["leaf", /leaf|aaku|green part|greenness/], ["sprout", /grow|grows|growing|peruguthundhi|molaka/], ["earth", /surface|earth surface/], ["earth", /soil|ground|mannu/], ["circle", /\bholes?\b/], ["sun", /morning|every day|daily/], ["water", /water|neeru|river|sea/], ["cloud", /cloud|megha/], ["rain", /rain|varsham/], ["food", /food|aaharam|apple|fruit/], ["air", /oxygen|air|gaali|wind/], ["cat", /\bcat\b|pilli/], ["dog", /\bdog\b|kukka/], ["fire", /fire|flame|burn/], ["earth", /earth|bhoomi|world/], ["moon", /moon|chandrudu/], ["star", /\bstar\b|nakshatram/], ["heart", /heart|love/], ["brain", /brain|medadu|mind/], ["book", /book|pustakam|read|study/], ["clock", /clock|time|samayam/], ["flower", /flower|puvvu/], ["stem", /stem|kandam/], ["root", /root|verlu/], ["seed", /seed|vithanam/], ["sprout", /sprout|molaka/], ["fish", /fish|chepa/], ["tree", /tree|chettu/], ["house", /house|home|illu|kitchen/], ["car", /\bcar\b|vehicle/], ["phone", /phone|mobile/], ["computer", /computer|app|software/], ["robot", /robot/], ["eye", /eye|chudu/], ["chart", /chart|graph/], ["target", /target|goal/], ["gear", /gear|machine/], ["battery", /battery|energy|power/], ["shield", /shield|safe|protect/], ["key", /\bkey\b/], ["lock", /lock/], ["map", /map|route|path/], ["bridge", /bridge/], ["ladder", /ladder/], ["pyramid", /pyramid/], ["mountain", /mountain|konda/], ["bird", /bird|pakshi/], ["snow", /snow|ice/], ["idea", /idea/], ["question", /question|doubt/], ["check", /check|correct/], ["number", /number|count/], ["scale", /scale|balance|taraju/], ["magnet", /magnet/], ["plant", /plant|mokka/], ["vapour", /vapour|vapor|steam/], ["iceberg", /iceberg/], ["thought", /thought|alochana/], ["emotion", /emotion|feeling/], ["behavior", /behavior|behaviour/], ["cue", /cue|signal/], ["reward", /reward|prize/], ["data", /data|input/], ["result", /result|output|answer/], ["weight", /weight|heavy/], ["blocks", /blocks/], ["speech", /speech|words/], ["pencil", /pencil/]];
+  /* v188: the kind named earliest in the step (its head word)
+     wins — "engine lo petrol" is an engine step, not petrol. */
+  let best = "", bestAt = Infinity;
+  for (const [k, r] of M) { const m = s.match(r); if (m && m.index < bestAt) { bestAt = m.index; best = k; } }
+  return best;
 }
 function boardLiveModel(text, current) {
   const s = String(text || "").toLowerCase();

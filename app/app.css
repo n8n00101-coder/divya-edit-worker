@@ -722,7 +722,7 @@ body.kb-open .tabbar{display:none}
 .scroll{padding-top:calc(72px + var(--sat));padding-bottom:calc(92px + var(--sab))}
 /* chat: hero floats over the message list (display-only, never blocks taps) */
 #s-chat .chat-hero{position:absolute;top:calc(70px + var(--sat));left:0;right:0;z-index:6;pointer-events:none}
-.msgs{padding-top:calc(160px + var(--sat));padding-bottom:calc(168px + var(--sab))}
+.msgs{padding-top:calc(196px + var(--sat));padding-bottom:calc(190px + var(--sab))} /* v188: clear the floating penguin header + composer so no message or card button sits under them */
 /* chat composer floats above the tab bar */
 .composer-wrap{position:absolute;left:0;right:0;bottom:calc(88px + var(--sab));z-index:70;padding:6px 12px 2px}
 /* bottom tab bar floats over every screen */
@@ -1261,7 +1261,8 @@ html[data-theme=dark]{
 .lecture-preview-item{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:900;color:#17324f;max-width:72px;text-align:center}
 .lecture-preview-item .b-obj{width:54px;height:54px}
 .lecture-card-body{display:flex;flex-direction:column;gap:3px}
-.lecture-card-title{font-size:18px;font-weight:900;line-height:1.15}
+.lecture-card-title{font-size:18px;font-weight:900;line-height:1.15;overflow-wrap:anywhere}
+.lecture-card{scroll-margin-bottom:200px;scroll-margin-top:200px}
 .lecture-card-sub{font-size:13px;font-weight:700;color:#475569}
 .lecture-open{align-self:flex-start;margin-top:5px;background:linear-gradient(135deg,#2563EB,#0EA5E9);color:#fff;border-radius:999px;padding:7px 12px;font-size:13px;font-weight:900;box-shadow:0 7px 16px rgba(37,99,235,.22)}
 body.lecture-open{overflow:hidden}
@@ -1703,7 +1704,7 @@ body[data-screen="chat"] #s-chat:has(.msg) .msgs{padding-top:calc(52px + var(--s
 .lec-cap-preview.pos-center{align-items:center}
 /* v177 live motion (Hark motion vocabulary): dim others, count-up,
    fill, morph, pop-in stage, stick idle breathing, flow dash */
-.board.has-focus .sk-step.shown:not(.focus){opacity:.5}
+.board.has-focus .sk-step.shown:not(.focus){opacity:1} /* v188: board ink stays pure black — no dimming to gray */
 .sk-step.focus .sk-count{transform-box:fill-box;transform-origin:center;animation:skCount .3s ease both}
 @keyframes skCount{from{opacity:0;transform:scale(.2)}to{opacity:1;transform:scale(1)}}
 .sk-step.focus .sk-fillbar{transform-box:fill-box;transform-origin:left center;animation:skFill .7s ease both}
