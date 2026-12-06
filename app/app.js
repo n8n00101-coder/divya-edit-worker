@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v181";
+const APP_V = "julie-v182";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -237,6 +237,10 @@ const T = {
     setupOneTap: "One-tap setup shuru karo (ek baar ki permission)", setupConsent: "Ek baar ki permission se Julie sab kuch karti hai — accounts banana, API keys lena, captchas solve karna, server setup — sab Julie karti hai. Aapko kuch nahi karna hai.", setupHowT: "Setup kaise kaam karta hai?", setupHowDivyaT: "Julie karti hai: ", setupHowDivya: "accounts banana, API keys lena, captchas solve karna, aur Cloudflare server setup karna — sab Julie karti hai, aapki ek baar ki permission se.", setupHowYouT: "Aapse sirf ek baar: ", setupHowAfterT: "Uske baad: ", setupHowAfter: "Setup hone par Julie chat me bata degi — uske baad Julie aapke accounts se kaam karegi.", setupHowNote: "Julie sab kuch karti hai — aapki permission se. SMS code ke alawa, aapko kuch nahi karna hai — verification link Julie khud kholti hai.", setupStepNote: "Neeche har step ki state dikhti hai: Connected = key save ho gayi ✓ · Waiting on you = sirf SMS code, ya email link (Julie khud kholegi) chahiye · Not set = abhi nahi hua · Test failed = key kaam nahi kar rahi, phir try karo.", stepWaiting: "Intezaar hai — SMS code, ya email link (Julie kholegi)", stepYouDo: "Ye step Julie kar rahi hai — aapko kuch nahi karna hai.", setupNeedEmail: "Naye accounts ke liye email chahiye — Profile me email set karo.", setupOpen: "Browser me kholo", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "Setup ho gaya ✓", setupRunning: "Setup chal raha hai…", setupPaused: "Ruka hua hai — aapke ek tap ka intezaar hai.", setupFailed: "Setup fail ho gaya.", setupStalled: "Setup ruk gaya hai", setupStalledSub: "30 minute se koi progress nahi hai — setup machine ruk gayi lagti hai. Retry karke phir shuru karo.", setupStepStalled: "Ruk gaya hai — koi progress nahi", setupRetry: "Setup phir se chalao", setupAsk: "Kya main sab kuch setup karoon? Julie sab karti hai — accounts, API keys, server — aapko kuch nahi karna hai.", setupAllow: "Setup karo", setupDoneMsg: "Setup ho gaya ✓ — chat ab ready hai", setupFeedLine: "Poora setup status Setup screen par hai — chat me sirf ek line.", setupStepDone: "Ho gaya ✓", setupStepRunning: "Chal raha hai…", setupStepPaused: "Aapke ek tap ke liye ruka hai", setupStepFailed: "Fail ho gaya — baaki steps se jaari hai", setupPauseEmail: "Verification link aapke email par bheja gaya hai — use tap na karo. Julie khud link kholkar sign in karegi.", gmailConsentT: "Gmail permission chahiye", gmailConsentLine: "Julie ko ek baar Gmail padhne ki permission chahiye — allow karo, Julie khud verification mail padhkar setup continue karegi.", gmailAllowBtn: "Gmail allow karo", gmailWaitMail: "Verification mail ka wait kar raha hoon — mail aate hi Julie khud link open karegi.", lvMailNoToken: "Julie ke paas abhi aapki Gmail permission nahi hai — isliye woh verification link khud nahi le pa rahi hai. Setup screen par 'Gmail allow karo' ek baar tap karo — uske baad Julie khud link kholegi. (Runner wait kar raha hai.)", gmailReadErr: "Gmail padh nahi paya — dobara try kar raha hoon.", setupPauseSms: "Phone par aaye SMS code ko dalo — baaki sab Julie kar degi.", setupDidIt: "Maine kar diya ✓", setupPauseSignin: "Sign-in chahiye — 'Take control' se Julie ke browser me sign-in karo, phir 'Maine kar diya ✓' dabao.", setupPauseCaptcha: "Image challenge aaya hai — 'Take control' se woh ek step karo, phir continue karo.", autoLogT: "Julie ne khud kya setup kiya — auto log", openYT: "YouTube kholo", setupYouEmail: "Verification link aapke email par bheja gaya hai — use tap na karo. Julie khud link kholkar sign in karegi.", setupYouSms: "Phone par aaye SMS code ko ek baar dalo — baaki sab Julie kar degi.", capSolving: "Captcha aa gaya hai — Julie aapki permission se khud solve kar rahi hai.", capNeedTap: "Agar image challenge hai to ek tap karo, main solve kar dungi.", browseT: "🌐 Browser kaam", browseRunningT: "🌐 Browse chal raha hai…", browseDoneT: "🌐 Browse ho gaya ✓", browseFailT: "🌐 Browse poora nahi hua", browsePausedT: "🌐 Browse ruka hai — aapka ek step chahiye",
   },
 };
+Object.assign(T.te, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "Notifications levu.", notifModels: n => `Usage ki inka models kavali — ${n} models varaku add cheyadaniki Allow kavali.`, notifServers: n => `Usage heavy ga undhi — inka ${n} servers add cheyadaniki Allow kavali.`, notifExpires: d => `${d} rojullo expire avuthundi`, notifExpired: "Expire ayyindhi — chat lo “malli allow adugu” ani cheppu, malli adugutha.", notifDismiss: "Vaddu", oneTimeT: "Okka sari payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
+Object.assign(T.en, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "No notifications.", notifModels: n => `Your usage needs more models — Allow to add models up to ${n}.`, notifServers: n => `Your usage is heavy — Allow to add ${n} more servers.`, notifExpires: d => `Expires in ${d} day${d === 1 ? "" : "s"}`, notifExpired: "Expired — say “malli allow adugu” in chat and I'll ask again.", notifDismiss: "Dismiss", oneTimeT: "One-time · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
+Object.assign(T.hi, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "कोई notification नहीं है।", notifModels: n => `आपके usage के लिए और models चाहिए — ${n} models तक जोड़ने के लिए Allow चाहिए।`, notifServers: n => `आपका usage heavy है — ${n} और servers जोड़ने के लिए Allow चाहिए।`, notifExpires: d => `${d} दिन में expire होगा`, notifExpired: "Expire हो गया — chat में “malli allow adugu” कहें, फिर पूछूँगी।", notifDismiss: "हटाएँ", oneTimeT: "एक बार का payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
+Object.assign(T["hi-Latn"], { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "Notifications nahi hain.", notifModels: n => `Tumhare usage ke liye aur models chahiye — ${n} models tak add karne ke liye Allow chahiye.`, notifServers: n => `Tumhara usage heavy hai — ${n} aur servers add karne ke liye Allow chahiye.`, notifExpires: d => `${d} din me expire hoga`, notifExpired: "Expire ho gaya — chat me “malli allow adugu” kaho, phir poochhungi.", notifDismiss: "Hatao", oneTimeT: "Ek baar ka payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
 const t = (k, ...a) => { const v = (T[S.lang] || T.te)[k]; return typeof v === "function" ? v(...a) : v ?? k; };
 function applyLang() {
   document.documentElement.lang = S.lang;
@@ -482,6 +486,7 @@ function route() {
   if (name === "setup") { loadModel(); loadKeys(); loadKaggle(); loadConnect(); loadSetupState(); loadServers(); }
   if (name === "history") loadVideos();
   if (name === "plan" || name === "home") loadPlan();
+  if (S.token) loadNotifications();
   if (name === "admin") enterAdmin();
   if (name === "download") renderDownload();
   if (name === "chat") { scrollDown(); pollSetup(); /* R48: restore the setup mini-box if a setup is running */ }
@@ -956,6 +961,7 @@ function planAction(a) {
       } catch { out.say = t("phoneFail"); }
     };
   }
+  else if (a.type === "allow") { out.buttons.push({ label: t("allow"), fn: async () => { const r = await api("notifications/allow", { method: "POST", json: { id: a.id } }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); } }); }
   else if (a.type === "subscribe") out.buttons.push({ label: t("subBtn"), href: "#/plan" });
   else if (a.type === "route" && ROUTES.includes(a.to)) { out.buttons.push({ label: t("s" + a.to[0].toUpperCase() + a.to.slice(1)), href: "#/" + a.to }); out.auto = () => go(a.to); }
   return out;
@@ -4706,7 +4712,7 @@ function showQuota(left, limit, used) {
   // v50 (T5): NO count counters — Home/Profile show the TOKEN BALANCE and
   // the cost rule. (left/limit/used are legacy args, kept for callers.)
   S.quota = { left, limit, used };
-  const perm = S.tok ? (S.tok.permanent ?? S.tok.pool ?? 0) + (S.tok.planLeft || 0) : 0;
+  const perm = S.tok ? (S.tok.permanent ?? S.tok.pool ?? 0) : 0;
   const tot = S.tok ? (S.tok.weekLeft || 0) + perm : null;
   $("#homeQuotaNum").textContent = S.tok ? (S.tok.unlimited ? "∞" : fmtTok(tot)) : (limit === null || limit === undefined ? "∞" : left);
   $("#homeQuotaSub").textContent = S.tok ? t("tokSub", S.tok.weekLeft, S.tok.permanent ?? S.tok.pool ?? 0, S.tok.videosWeek, S.tok.weekEnds) : (limit === null || limit === undefined ? t("unlimitedSub") : t("quotaSub", left, limit));
@@ -4789,7 +4795,7 @@ function renderProfile() {
   $("#profEmail").textContent = a?.email || "—";
   $("#profPhone").textContent = S.number ? "+" + S.number + " ✓" : a?.phone_pending ? "+" + a.phone_pending + " (" + t("notVerified") + ")" : "—";
   $("#profPlan").textContent = S.plan === "premium" ? t("planPrem") : S.plan ? t("planFree") : "…";
-  const ptEl = $("#profTok"); if (ptEl) ptEl.textContent = S.tok ? fmtTok((S.tok.weekLeft || 0) + (S.tok.pool || 0) + (S.tok.planLeft || 0)) : "–"; // v88 (N5): total token balance on the profile too
+  const ptEl = $("#profTok"); if (ptEl) ptEl.textContent = S.tok ? fmtTok((S.tok.weekLeft || 0) + (S.tok.pool || 0)) : "–"; // v88 (N5): total token balance on the profile too
   if (S.quota) showQuota(S.quota.left, S.quota.limit, S.quota.used);
   renderAcct();
 }
@@ -5196,12 +5202,31 @@ async function startServerSetup() {
   };
   sheet(t("serverSetupAsk"), [{ label: t("allow") || "Allow", primary: true, fn: go }, { label: t("later") }]);
 }
+let notifCacheAt = 0;
+function notifText(nt) { return nt.kind === "models" ? t("notifModels", nt.nextTarget || 0) : t("notifServers", nt.extra || 3); }
+async function loadNotifications(force) {
+  if (!S.token) return;
+  if (!force && Date.now() - notifCacheAt < 60000) return;
+  notifCacheAt = Date.now();
+  const d = await api("notifications").catch(() => null);
+  const list = d && d.ok && Array.isArray(d.notifications) ? d.notifications : [];
+  const pending = list.filter(x => x.status === "pending");
+  const badge = $("#notifBadge"); if (badge) { badge.textContent = String(pending.length); badge.hidden = !pending.length; }
+  const el = $("#notifList"); if (!el) return;
+  const show = list.filter(x => x.status === "pending" || x.status === "expired").slice(0, 10);
+  el.innerHTML = show.length ? show.map(nt => { const days = Math.max(0, Math.ceil(((+nt.expiresAt || 0) - Date.now()) / 86400000)); const exp = nt.status === "expired"; return `<div class="notif-row"><div class="grow"><div class="d-desc">${esc(notifText(nt))}</div><div class="muted small">${esc(exp ? t("notifExpired") : t("notifExpires", days))}</div></div>${exp ? "" : `<button class="d-btn" data-notif-allow="${esc(nt.id)}">${esc(t("allow"))}</button><button class="d-btn ghost" data-notif-dismiss="${esc(nt.id)}">${esc(t("notifDismiss"))}</button>`}</div>`; }).join("") : `<p class="muted small">${esc(t("notifEmpty"))}</p>`;
+  el.querySelectorAll("[data-notif-allow]").forEach(b => b.onclick = async () => { b.disabled = true; const r = await api("notifications/allow", { method: "POST", json: { id: b.dataset.notifAllow } }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); });
+  el.querySelectorAll("[data-notif-dismiss]").forEach(b => b.onclick = async () => { await api("notifications/dismiss", { method: "POST", json: { id: b.dataset.notifDismiss } }).catch(() => {}); loadNotifications(true); });
+}
+$("#notifBtn").onclick = () => { const panel = $("#notifPanel"); const open = panel.hidden; panel.hidden = !open; $("#notifBtn").setAttribute("aria-expanded", String(open)); if (open) loadNotifications(true); };
+$("#notifClose").onclick = () => { $("#notifPanel").hidden = true; $("#notifBtn").setAttribute("aria-expanded", "false"); };
 async function loadSetupState() {
   const card = $("#setupStateCard"); if (!card) return;
   let d = null;
   try { d = await api("setup/status"); } catch {}
   if (!d || !d.ok) { renderGmailConsentCard(null); card.hidden = true; const inote0 = $("#inviterNote"); if (inote0) inote0.hidden = true; return; }
   renderGmailConsentCard(d);
+  const bl = $("#setupBatchLine"); if (bl) bl.textContent = d.batch ? t("batchLine", d.batch.models.count, d.batch.models.target, d.batch.servers.backups, d.batch.servers.cap) : "";
   // v88 (N2): the FULL provider step list renders here, on the Setup
   // screen only — chat shows a one-line summary instead.
   const slEl = $("#setupStepsList"); if (slEl) slEl.innerHTML = (Array.isArray(d.steps) ? d.steps : []).map(setupStepLabel).join("");
@@ -5313,13 +5338,13 @@ async function loadMemory() {
   });
 }
 
-async function loadPlan() { if (!payBusy) { const ps = $("#payStatus"); if (ps) ps.textContent = ""; } try { const d = await api("plan"); if (d.ok) { S.plan = d.plan; S.tok = d.tok || null; if (d.tok) store.set("tok", d.tok); const wkEl = $("#tokWeekly"); if (wkEl) wkEl.textContent = d.tok ? fmtTok(d.tok.weekLeft || 0) : "–"; const pmEl = $("#tokPerm"); if (pmEl) pmEl.textContent = d.tok ? fmtTok(d.tok.permanent ?? d.tok.pool ?? 0) : "–"; const wb = $("#tokWeeklyBar"); if (wb) { const wt = d.tok ? (d.tok.week || d.tok.weekly?.total || 500000) : 0; wb.style.width = (wt > 0 ? Math.max(2, Math.min(100, Math.round(((d.tok.weekLeft || 0) / wt) * 100))) : 0) + "%"; } const pb = $("#tokPermBar"); if (pb) { const pm = d.tok ? (d.tok.permanent ?? d.tok.pool ?? 0) : 0; const dn = pm + (d.tok ? (d.tok.weekLeft || 0) : 0); pb.style.width = (dn > 0 ? Math.max(pm > 0 ? 2 : 0, Math.min(100, Math.round((pm / dn) * 100))) : 0) + "%"; } const wsEl = $("#tokWeeklySub"); if (wsEl) wsEl.textContent = t("weeklyResetT"); $("#planNow").textContent = t("planNow", d.plan, d.tok ? (d.tok.weekLeft || 0) + (d.tok.pool || 0) + (d.tok.planLeft || 0) : 0); showQuota(); renderPlans(d); renderPay(d); loadReferral(); if (cur === "profile") renderProfile(); } } catch {} }
+async function loadPlan() { if (!payBusy) { const ps = $("#payStatus"); if (ps) ps.textContent = ""; } try { const d = await api("plan"); if (d.ok) { S.plan = d.plan; S.tok = d.tok || null; if (d.tok) store.set("tok", d.tok); const wkEl = $("#tokWeekly"); if (wkEl) wkEl.textContent = d.tok ? fmtTok(d.tok.weekLeft || 0) : "–"; const pmEl = $("#tokPerm"); if (pmEl) pmEl.textContent = d.tok ? fmtTok(d.tok.permanent ?? d.tok.pool ?? 0) : "–"; const wb = $("#tokWeeklyBar"); if (wb) { const wt = d.tok ? (d.tok.week || d.tok.weekly?.total || 500000) : 0; wb.style.width = (wt > 0 ? Math.max(2, Math.min(100, Math.round(((d.tok.weekLeft || 0) / wt) * 100))) : 0) + "%"; } const pb = $("#tokPermBar"); if (pb) { const pm = d.tok ? (d.tok.permanent ?? d.tok.pool ?? 0) : 0; const dn = pm + (d.tok ? (d.tok.weekLeft || 0) : 0); pb.style.width = (dn > 0 ? Math.max(pm > 0 ? 2 : 0, Math.min(100, Math.round((pm / dn) * 100))) : 0) + "%"; } const wsEl = $("#tokWeeklySub"); if (wsEl) wsEl.textContent = t("weeklyResetT"); $("#planNow").textContent = t("planNow", d.plan, d.tok ? (d.tok.weekLeft || 0) + (d.tok.pool || 0) : 0); showQuota(); renderPlans(d); renderPay(d); loadReferral(); if (cur === "profile") renderProfile(); } } catch {} }
 async function loadReferral() { try { const d = await api("referral/me"); if (d.ok) { $("#refCode").textContent = d.code; $("#refStatus").textContent = t("inviteStatus", d.invites, d.earned); } } catch {} }
 /* v37: voice assistant is INCLUDED in every plan (Ajju) — the separate
    Rs.49/mo add-on line is gone. Each plan card shows the included line from
    the plan's own voice flag (Worker sets voice:true on every plan); a plan
    that explicitly excludes voice shows no line rather than an add-on. */
-function renderPlans(d) { const el = $("#planList"); if (!el || !d.plans) return; const entries = Object.entries(d.plans); const payOn = !!(d.pay && d.pay.configured); el.innerHTML = entries.map(([id, p]) => { const free = id === "free" || !(+p.monthly > 0); const grantTxt = free && !(+p.grant > 0) ? t("f0") : `${fmtTok(p.grant)} tokens / ${free ? "week" : "month"}`; /* v106: the free grant resets WEEKLY (the token card says "left this week · resets Sunday") — the plan card calling it "/ month" contradicted the rest of the app */ const priceTxt = +p.monthly > 0 ? `₹${p.monthly}` : "Free"; const cur = id === d.plan; /* v148: paid plan rows carry a real Buy button wired to payBuy. Current plan shows the pill; unconfigured payments show the honest not-connected note instead of a dead button. */ const act = cur ? `<span class="pill ok">✓ ${esc(t("currentPlan"))}</span>` : free ? "" : payOn ? `<button class="d-btn plan-buy" data-plan="${esc(id)}">${esc(t("buyT"))}</button>` : `<span class="muted small">${esc(t("payNotConnected"))}</span>`; return `<div class="plan-row${cur ? " current" : ""}"><div class="grow"><div class="d-name">${esc(p.name)}</div><div class="d-desc">${esc(grantTxt)}</div></div><b class="plan-price">${esc(priceTxt)}</b>${act}</div>`; }).join("") + (entries.some(([, p]) => p.voice !== false) ? `<p class="muted small plan-voice-note">✓ ${esc(t("voiceIncluded"))}</p>` : ""); el.querySelectorAll(".plan-buy").forEach(b => b.onclick = () => payBuy(b.dataset.plan)); }
+function renderPlans(d) { const el = $("#planList"); if (!el || !d.plans) return; const entries = Object.entries(d.plans); const payOn = !!(d.pay && d.pay.configured); el.innerHTML = entries.map(([id, p]) => { const price = +p.price || 0; const free = id === "free" || !(price > 0); const grantTxt = free ? t("f0") : `${fmtTok(p.tokens)} ${t("permTokT")} · ${t("oneTimeT")}`; const priceTxt = price > 0 ? `₹${price}` : "Free"; const act = free ? "" : payOn ? `<button class="d-btn plan-buy" data-plan="${esc(id)}">${esc(t("buyT"))}</button>` : `<span class="muted small">${esc(t("payNotConnected"))}</span>`; return `<div class="plan-row"><div class="grow"><div class="d-name">${esc(p.name)}</div><div class="d-desc">${esc(grantTxt)}</div></div><b class="plan-price">${esc(priceTxt)}</b>${act}</div>`; }).join("") + (entries.some(([, p]) => p.voice !== false) ? `<p class="muted small plan-voice-note">✓ ${esc(t("voiceIncluded"))}</p>` : ""); el.querySelectorAll(".plan-buy").forEach(b => b.onclick = () => payBuy(b.dataset.plan)); }
 
 /* ---------- download / install ---------- */
 let deferred = null; const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;

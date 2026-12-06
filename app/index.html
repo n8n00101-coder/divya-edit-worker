@@ -142,8 +142,13 @@
       <button class="tab-chip" id="tabCountBtn" data-tl="openTabs" aria-label="Chats"><span id="tabCount">1</span></button>
       <span class="spacer" aria-hidden="true" style="flex:1"></span>
       <h1 id="screen-title" class="sr-only" tabindex="-1"></h1>
+      <button class="icon-btn notif-btn" id="notifBtn" data-tl="openNotifs" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="notif-badge" id="notifBadge" hidden>0</span></button>
       <button class="avatar-btn" id="avatarBtn" data-tl="openProfile"><span class="avatar" id="avatarTop" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span></button>
     </header>
+    <div class="notif-panel" id="notifPanel" hidden>
+      <div class="notif-head"><b data-t="notifT"></b><button class="icon-btn" id="notifClose" data-tl="cancel" aria-label="Close">✕</button></div>
+      <div id="notifList"></div>
+    </div>
 
     <div class="drawer-bg" id="drawerBg" hidden></div>
     <nav id="drawer" class="drawer" data-tl="menu" inert>
@@ -301,7 +306,7 @@
           <h1 class="d-title" data-t="tSetup"></h1>
           <p class="d-sub" data-t="setupDesignSub"></p>
           <div class="card setup-summary">
-            <div class="ss-top"><div><div class="d-name" data-t="modelsReadyT"></div><div class="d-desc">Chat · video · voice</div></div><b id="setupReadyCount">–</b></div>
+            <div class="ss-top"><div><div class="d-name" data-t="modelsReadyT"></div><div class="d-desc">Chat · video · voice</div><div class="d-desc" id="setupBatchLine"></div></div><b id="setupReadyCount">–</b></div>
             <div class="d-bar"><i id="setupReadyBar" style="width:0%"></i></div>
           </div>
           <h3 class="d-h" data-t="modelsT"></h3>

@@ -1,5 +1,5 @@
 // First-account auto-provisioning battery: fresh signup -> ONE Allow ->
-// chat keys (>=10 models) + Kaggle video leg + server leg under the
+// chat keys (>=22 models) + Kaggle video leg + server leg under the
 // same Allow, saved login consumed with no re-ask. Fake KV + stubbed
 // fetch only. Run: node onboardtest.mjs
 import { readFileSync, writeFileSync } from "fs";
@@ -83,7 +83,7 @@ for (let i = 0; i < 40; i++) {
 }
 await Promise.all(ctx.ps.splice(0));
 const ob1 = rec(uid);
-check("chat leg done (>=10 models)", ob1 && ob1.legs.chat === "done" && ob1.chatModels >= 10, JSON.stringify(ob1));
+check("chat leg done (>=22 models)", ob1 && ob1.legs.chat === "done" && ob1.chatModels >= 10, JSON.stringify(ob1));
 check("video leg done (kaggle key sealed)", ob1 && ob1.legs.video === "done", JSON.stringify(ob1 && ob1.legs));
 
 // 6) Server leg dispatched under the SAME Allow (no second consent ask).
@@ -107,16 +107,28 @@ await Promise.all(ctx.ps.splice(0));
 const chainS3 = rec(`setupchain:${N}`);
 check("backup 3 dispatched under same Allow", !!chainS3 && chainS3.providers.includes("cloudflare") && rec(uid).humanSteps.allow === 1, JSON.stringify(chainS3 && chainS3.providers));
 
-// 9) Backup 3 registers -> onboarding done.
+// 9) Backup 3 registers -> backup 4 dispatched (first batch: up to 5).
 const jobS3 = rec(`setupjob:${chainS3.current}`);
 await runner(`/api/setup/runner/result?job=${jobS3.job}`, { provider: "cloudflare", status: "done", server_url: "https://divya.testacct3.workers.dev/api", account_id: "acct3" });
 await Promise.all(ctx.ps.splice(0));
-const obF = rec(uid);
-check("onboarding done: chat+video+servers", !!obF && obF.stage === "done" && obF.legs.servers === "done" && obF.servers >= 3, JSON.stringify(obF));
+const chainS4 = rec(`setupchain:${N}`);
+check("backup 4 dispatched under same Allow", !!chainS4 && chainS4.providers.includes("cloudflare") && rec(uid).humanSteps.allow === 1, JSON.stringify(chainS4 && chainS4.providers));
 
-// 10) Status reports the counts honestly.
+// 10) Backup 4 registers -> backup 5 dispatched; backup 5 -> onboarding done.
+const jobS4 = rec(`setupjob:${chainS4.current}`);
+await runner(`/api/setup/runner/result?job=${jobS4.job}`, { provider: "cloudflare", status: "done", server_url: "https://divya.testacct4.workers.dev/api", account_id: "acct4" });
+await Promise.all(ctx.ps.splice(0));
+const chainS5 = rec(`setupchain:${N}`);
+check("backup 5 dispatched under same Allow", !!chainS5 && chainS5.providers.includes("cloudflare") && rec(uid).humanSteps.allow === 1, JSON.stringify(chainS5 && chainS5.providers));
+const jobS5 = rec(`setupjob:${chainS5.current}`);
+await runner(`/api/setup/runner/result?job=${jobS5.job}`, { provider: "cloudflare", status: "done", server_url: "https://divya.testacct5.workers.dev/api", account_id: "acct5" });
+await Promise.all(ctx.ps.splice(0));
+const obF = rec(uid);
+check("onboarding done: chat+video+servers", !!obF && obF.stage === "done" && obF.legs.servers === "done" && obF.servers >= 5, JSON.stringify(obF));
+
+// 11) Status reports the counts honestly.
 r = await call("GET", "/api/setup/status");
-check("status chatModels>=10 + servers>=3", r.json && r.json.chatModels && r.json.chatModels.count >= 10 && r.json.servers >= 3, JSON.stringify(r.json && { cm: r.json.chatModels, sv: r.json.servers }));
+check("status chatModels>=22 + servers>=5", r.json && r.json.chatModels && r.json.chatModels.count >= 22 && r.json.servers >= 5, JSON.stringify(r.json && { cm: r.json.chatModels, sv: r.json.servers }));
 
 console.log(`\nonboardtest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

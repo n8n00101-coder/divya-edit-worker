@@ -532,6 +532,10 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     h.push({ role: "assistant", content: kr }); await remember(env, u.n, h);
     return { reply: kr, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
+  // v181: batch Allow in chat — explicit Allow grants apply the
+  // pending batch; "malli allow adugu" always re-presents it here.
+  const allowR = await allowChatHandle(env, u, text, lang).catch(() => null);
+  if (allowR) { h.push({ role: "assistant", content: allowR.reply }); await remember(env, u.n, h); return { reply: allowR.reply, video_started: false, premium_required: false, brain: u.via || "shared", ...(allowR.action ? { action: allowR.action } : {}) }; }
   // v38 (R48): API-key / provider / "AI down" questions never reach the
   // model — answer with the R48 one-allow Setup flow instead.
   if (isSetupQuestion(text)) {
@@ -1175,12 +1179,15 @@ async function appApi(req, env, url, ctx) {
     if (heavy && req.method === "POST") { const hg = await heavyGate(env); if (!hg.ok) return appJson(req, { ok: false, busy: true, retry_s: hg.retry_s, error: lang === "en" ? "Julie is busy with many jobs right now — your job was not started and no tokens were cut. Try again in a minute." : "Julie ippudu chala panulatho busy ga undhi — nee pani start avvaledu, tokens emi cut avvaledu. Oka nimisham tarvatha malli try cheyyi." }, 429); }
   }
   if (p === "servers" && req.method === "GET") return appJson(req, await serversList(env, u.n));
+  if (p === "notifications" && req.method === "GET") { await batchAnalysis(env, u.n, await lightweightUsage(env, u.n)).catch(() => null); const list = await notifsGet(env, u.n); return appJson(req, { ok: true, notifications: list, pending: list.filter(x => x.status === "pending").length }); }
+  if (p === "notifications/allow" && req.method === "POST") { const list = await notifsGet(env, u.n); const nt = list.find(x => x.id === String(body.id || "")); if (!nt) return appJson(req, { ok: false, error: "not_found" }, 404); const r = await allowApply(env, u, nt, lang); return appJson(req, r, r.ok ? 200 : 410); }
+  if (p === "notifications/dismiss" && req.method === "POST") { const list = await notifsGet(env, u.n); const nt = list.find(x => x.id === String(body.id || "")); if (nt && nt.status === "pending") { nt.status = "dismissed"; await notifsPut(env, u.n, list); } return appJson(req, { ok: true }); }
   if (p === "servers/register" && req.method === "POST") return appJson(req, await serversRegister(env, u.n, body));
   if (p === "servers/provision" && req.method === "POST") return appJson(req, await serversProvision(env, u, body, lang));
   if (p === "logout" && req.method === "POST") { await env.KV.delete(`sess:${(req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim()}`); return appJson(req, { ok: true }); }
   if (p === "me") { const a = u.acct; try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, owner: u.owner, admin: await isAdminLinked(env, u), premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "" } : null }); }
   if (p.startsWith("account/") && req.method === "POST") return acctPrivate(req, env, u, p, body);
-  if (p === "plan") { const bal = await tokBalance(env, u.n); const kt = await keyTierFor(env, u.n); const prem = await isPremium(env, u.n); const pid = await tokPlanId(env, u.n); const voice = PLANS[pid].voice; /* v37: voice assistant included in every plan (was a planvoice KV flag / ₹49 add-on) */ return appJson(req, { ok: true, plan: pid, premium: prem, voice, voice_monthly: VOICE_MONTHLY, plans: PLANS, tok: bal, period: "week", unlimited: bal.unlimited, brain: kt.tier, video_backend: "shared", pro: "soon", pay: { provider: "razorpay", configured: (await payCfgFor(env, u.n)).configured, backup: { provider: "cashfree", configured: (await cfCfgFor(env, u.n)).configured } } }); }
+  if (p === "plan") { const bal = await tokBalance(env, u.n); const kt = await keyTierFor(env, u.n); const prem = await isPremium(env, u.n); const pid = await tokPlanId(env, u.n); const voice = PLANS[pid].voice; /* v37: voice assistant included in every plan (was a planvoice KV flag / ₹49 add-on) */ return appJson(req, { ok: true, plan: pid, premium: prem, voice, plans: PLANS, tok: bal, unlimited: bal.unlimited, brain: kt.tier, video_backend: "shared", pro: "soon", pay: { provider: "razorpay", configured: (await payCfgFor(env, u.n)).configured, backup: { provider: "cashfree", configured: (await cfCfgFor(env, u.n)).configured } } }); }
   if (p === "pay/keys" && req.method === "POST") { if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: "admin_only" }, 403); const prov = String(body.provider || ""); const id = String(body.id || "").replace(/\s+/g, ""), sec = String(body.secret || "").replace(/\s+/g, ""), wh = String(body.webhookSecret || "").replace(/\s+/g, ""); if (prov !== "razorpay" && prov !== "cashfree") return appJson(req, { ok: false, error: "bad_provider" }, 400); if (id.length < 8 || sec.length < 8) return appJson(req, { ok: false, error: "bad_keys" }, 400); /* v148 (re-applied audit fix, lost in v147 deploy): a Razorpay secret is exactly 24 chars — a 23-char paste once sealed silently and every order failed Authentication. Reject incomplete pairs visibly; never seal a broken pair. */ if (prov === "razorpay" && (!/^rzp_(live|test)_/.test(id) || sec.length !== 24)) return appJson(req, { ok: false, error: "bad_keys", detail: "razorpay_pair_incomplete" }, 400); if (prov === "cashfree" && /^rzp_/.test(id)) return appJson(req, { ok: false, error: "bad_keys", detail: "wrong_provider_id" }, 400); const keepWh = wh || ((await payKeysGet(env, prov)) || {}).wh || ""; await payKeysSet(env, prov, id, sec, keepWh); return appJson(req, { ok: true, provider: prov, configured: true }); } // v142: merchant (admin) keys only — Ajju's admin identities; normal users only pay, never enter keys. Sealed, never echoed.
   if (p.startsWith("admin/")) { if (!(await isAdminLinked(env, u))) return appJson(req, { ok: false, error: "admin_only" }, 403); if (p === "admin/overview" && req.method === "GET") return appJson(req, await adminOverview(env, u)); if (p === "admin/selfprops" && req.method === "GET") { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); return appJson(req, { ok: true, issues: issues.slice(-50), proposals: props.slice(-50) }); } if (p === "admin/selfprop/decide" && req.method === "POST") { const id = String(body.id || ""); const approve = !!body.approve; const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); const prop = props.find(x => x.id === id); if (!prop) return appJson(req, { ok: false, error: "not_found" }, 404); prop.status = approve ? "approved" : "rejected"; prop.decidedAt = Date.now(); prop.decidedBy = u.n; await env.KV.put("selfprops:all", JSON.stringify(props)); if (approve) { const fixes = JSON.parse((await env.KV.get("selffix:queue")) || "[]"); fixes.push({ id: prop.id, summary: prop.summary, at: Date.now(), status: "queued" }); await env.KV.put("selffix:queue", JSON.stringify(fixes.slice(-100))); const rules = JSON.parse((await env.KV.get(`ulearn:${u.n}`)) || "[]"); const rule = `Admin-approved improvement: ${prop.summary.slice(0, 200)}`; if (!rules.includes(rule)) { rules.push(rule); await env.KV.put(`ulearn:${u.n}`, JSON.stringify(rules.slice(-40))); } if (prop.issue) { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const iss = issues.find(x => x.id === prop.issue); if (iss) { iss.status = "fix-approved"; await env.KV.put("uissues:all", JSON.stringify(issues)); } } } return appJson(req, { ok: true, id, status: prop.status }); } if (p === "admin/users" && req.method === "GET") return appJson(req, { ok: true, users: await adminUsers(env) }); if (p === "admin/orders" && req.method === "GET") return appJson(req, { ok: true, orders: await adminOrders(env) }); if (p === "admin/jobs" && req.method === "GET") return appJson(req, { ok: true, jobs: await adminJobs(env) }); if (p === "admin/tokens/credit" && req.method === "POST") { const target = String(body.user || "").trim(); const amt = Math.floor(+body.amount || 0); if (!target || amt <= 0 || amt > 100000000) return appJson(req, { ok: false, error: "bad_credit" }, 400); await tokCreditPermanent(env, target, amt); await env.KV.put(`adminlog:${Date.now()}`, JSON.stringify({ action: "tokens_credit", by: u.n, target, amount: amt, at: Date.now() }), { expirationTtl: 86400 * 180 }); return appJson(req, { ok: true, user: target, credited: amt, balance: await tokBalance(env, target) }); } return appJson(req, { ok: false, error: "not_found" }, 404); }
   if (p === "pay/order" && req.method === "POST") return appJson(req, await payCreateOrder(env, u.n, String(body.item || body.pack || body.plan || ""))); // v131: Razorpay order (config-gated)
@@ -2744,7 +2751,7 @@ async function chatModelCount(env, n) {
   let count = 0; const providers = [];
   for (const id of Object.keys(per)) { const rec = parseRec(await env.KV.get(`ukey:${n}:${id}`)); if (rec && rec.ok) { count += per[id]; providers.push(id); } }
   for (const id of Object.keys(CHAT_POOL)) { const rec = parseRec(await env.KV.get(`ukey:${n}:${id}`)); if (rec && rec.ok) { count += CHAT_POOL[id].models.length; providers.push(id); } }
-  return { count, providers, target: 10 };
+  return { count, providers, target: MODEL_FIRST_BATCH };
 }
 async function orChat(env, key, messages, opts = {}) {
   let free = JSON.parse((await env.KV.get("or:free")) || "null");
@@ -3928,13 +3935,13 @@ async function userBrain(env, u, messages, lang = "te") {
 }
 // Free plan: FREE_EDITS (default 10) video edits per calendar month (IST). Owner + friend numbers: unlimited.
 const istMonth = () => new Date(Date.now() + 19800000).toISOString().slice(0, 7);
-// ---- Julie token system (Muse-style): weekly free + bonus pool + plan grants ----
+// ---- Julie token system (Muse-style): weekly free + permanent tokens ----
 // Rate: 100,000 tokens per minute of video. Weekly free 500,000 (5 lakh, IST week, Monday reset) — used first.
-// Bonus pool (referral etc.) never expires — used after weekly. Plan grants (monthly) last.
+// Permanent tokens (packs, plans, referral) never expire — they decrease only when used, and stay for years if unused.
 // Owners + friends: unlimited. Referral: 1,000,000 both sides, 48h window, never expires.
 // Costs: chat 5,000 · assist 10,000 · agent job 10,000 · voice 25,000/min · image 50,000 · video 100,000/min (short = 100K, 10-min = 1M).
 // Rupee rate: 1M tokens = ₹19 (100K = ₹1.9 ≈ ₹2). Packs: ₹19→1M, ₹38→2M, ₹95→5M, ₹190→10M (one-time, never expire).
-// Plans (25% below pack value): Starter ₹29, Creator ₹129, Studio ₹319 — voice assistant included in every plan (v37, was +₹49/mo add-on).
+// Plans are ONE-TIME permanent-token purchases (no period, no renewal): Starter ₹29, Creator ₹129, Studio ₹319 — voice assistant included in every plan.
 const TOK = {
   WEEKLY_FREE: 500_000, PRO_WEEKLY: 2_500_000, REF_REWARD: 1_000_000,
   COST: { chat: 5000, assist: 10000, agent: 10000, voice: 25000, image: 50000, video_edit: 100000, video_create: 100000 },
@@ -3954,27 +3961,36 @@ const parseMins = s => { const m = String(s || "").match(/(\d+)\s*(?:min|mins|mi
 const specDurationS = t => { const s = String(t || "").toLowerCase(); let m = s.match(/\b(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)\b/); if (m) return Math.round(parseFloat(m[1])); m = s.match(/\b(\d+(?:\.\d+)?)\s*(?:minutes?|mins?|mints)\b/); return m ? Math.round(parseFloat(m[1]) * 60) : null; };
 const lengthMins = (userText, briefText) => { const s = specDurationS(userText); return s ? Math.max(1, Math.ceil(s / 60)) : parseMins(briefText); };
 const PLANS = {
-  free:    { name: "Free",    monthly: 0,   grant: 0,           voice: true },
-  starter: { name: "Starter", monthly: 29,  grant: 2_000_000,   voice: true },
-  creator: { name: "Creator", monthly: 129, grant: 9_000_000,   voice: true },
-  studio:  { name: "Studio",  monthly: 319, grant: 22_500_000,  voice: true },
+  free:    { name: "Free",    price: 0,   tokens: 0,           permanent: true, voice: true },
+  starter: { name: "Starter", price: 29,  tokens: 2_000_000,   permanent: true, voice: true },
+  creator: { name: "Creator", price: 129, tokens: 9_000_000,   permanent: true, voice: true },
+  studio:  { name: "Studio",  price: 319, tokens: 22_500_000,  permanent: true, voice: true },
 };
-const VOICE_MONTHLY = 49; // LEGACY (v37): voice is now included in every plan — kept only so older app builds reading voice_monthly don't break; never show it as an add-on.
 const istWeek = () => { const d = new Date(Date.now() + 19800000); const day = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - day); return d.toISOString().slice(0, 10); }; // Monday (IST)
 const istWeekEnd = () => { const d = new Date(istWeek() + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 7); return d.toISOString().slice(0, 10); };
 async function tokNum(env, k, def = 0) { try { return Math.max(0, parseInt((await env.KV.get(k)) || String(def), 10) || 0); } catch { return def; } }
+async function tokPermanentBalance(env, n) {
+  let pool = await tokNum(env, `tokp:${n}`);
+  try { // one-time migration: any legacy plan-bucket tokens become permanent (never expire)
+    if (!(await env.KV.get(`tokplanmig:${n}`)) && typeof env.KV.list === "function") {
+      let legacy = 0; const keys = []; let cursor;
+      do { const r = await env.KV.list({ prefix: `tokplan:${n}:`, cursor }); for (const k of (r.keys || [])) { keys.push(k.name); legacy += await tokNum(env, k.name); } cursor = r.list_complete ? undefined : r.cursor; } while (cursor);
+      if (legacy > 0) { pool += legacy; await env.KV.put(`tokp:${n}`, String(pool)); for (const k of keys) await env.KV.delete(k); }
+      await env.KV.put(`tokplanmig:${n}`, "1");
+    }
+  } catch {}
+  return pool;
+}
 async function tokBalance(env, n) {
   const wk = istWeek();
   const spent = await tokNum(env, `tokw:${n}:${wk}`);
   const weekLeft = Math.max(0, TOK.WEEKLY_FREE - spent);
-  const pool = await tokNum(env, `tokp:${n}`);
-  const planLeft = await tokNum(env, `tokplan:${n}:${istMonth()}`);
+  const pool = await tokPermanentBalance(env, n);
   const unlimited = appAllowed(env, n).ok;
-  // v129: two Muse-style balances — weekly (resets weekly) and
-  // permanent (never expires; earned/purchased tokens land here).
-  // Storage unchanged (honest migration): weekly = tokw week spend,
-  // permanent = the existing tokp pool at its real value (0 if none).
-  return { week: TOK.WEEKLY_FREE, weekLeft, weekSpent: spent, weekEnds: istWeekEnd(), pool, permanent: pool, weekly: { left: weekLeft, total: TOK.WEEKLY_FREE, spent, ends: istWeekEnd() }, planLeft, unlimited, videosWeek: Math.floor(weekLeft / TOK.PER_MIN) };
+  // Two balances — weekly free (resets weekly) and permanent (never
+  // expires; purchased/earned tokens land here and decrease only
+  // when used).
+  return { week: TOK.WEEKLY_FREE, weekLeft, weekSpent: spent, weekEnds: istWeekEnd(), pool, permanent: pool, weekly: { left: weekLeft, total: TOK.WEEKLY_FREE, spent, ends: istWeekEnd() }, unlimited, videosWeek: Math.floor(weekLeft / TOK.PER_MIN) };
 }
 // v129: credit permanent tokens (referral rewards already land here;
 // a real provider checkout webhook must call this — no provider
@@ -4005,7 +4021,7 @@ async function cfCfgFor(env) { const s = await payKeysGet(env, "cashfree"); if (
 // v142: admin dashboard data (admin identities only; never returns
 // key material — provider state is configured booleans only).
 async function kvListAll(env, prefix, cap = 500) { const out = []; let cursor; do { const r = await env.KV.list({ prefix, cursor }); for (const k of (r.keys || [])) { out.push(k.name); if (out.length >= cap) return out; } cursor = r.list_complete ? undefined : r.cursor; } while (cursor); return out; }
-async function adminUsers(env) { const keys = await kvListAll(env, "acct:", 200); const users = []; for (const k of keys) { const a = JSON.parse((await env.KV.get(k)) || "null"); if (!a) continue; const n = a.phone || `u_${a.uid}`; const bal = await tokBalance(env, n); users.push({ n, uid: a.uid, name: a.name || "", email: a.email || "", phone: a.phone || "", plan: await tokPlanId(env, n), premium: await isPremium(env, n), tokens: { weekLeft: bal.weekLeft, permanent: bal.permanent, planLeft: bal.planLeft }, created: a.created || 0 }); } return users.sort((x, y) => (y.created || 0) - (x.created || 0)); }
+async function adminUsers(env) { const keys = await kvListAll(env, "acct:", 200); const users = []; for (const k of keys) { const a = JSON.parse((await env.KV.get(k)) || "null"); if (!a) continue; const n = a.phone || `u_${a.uid}`; const bal = await tokBalance(env, n); users.push({ n, uid: a.uid, name: a.name || "", email: a.email || "", phone: a.phone || "", plan: await tokPlanId(env, n), premium: await isPremium(env, n), tokens: { weekLeft: bal.weekLeft, permanent: bal.permanent }, created: a.created || 0 }); } return users.sort((x, y) => (y.created || 0) - (x.created || 0)); }
 async function adminOrders(env) { const keys = await kvListAll(env, "payorder:", 300); const orders = []; for (const k of keys) { const o = JSON.parse((await env.KV.get(k)) || "null"); if (o) orders.push({ orderId: k.slice(9), user: o.n || "", plan: o.plan || "", amount: o.amount || 0, tokens: o.tokens || 0, status: o.status || "", provider: o.provider || "razorpay", ts: o.ts || o.paidAt || 0 }); } return orders.sort((a, b) => b.ts - a.ts); }
 async function adminJobs(env) { const keys = await kvListAll(env, "appjob:", 200); const jobs = []; for (const k of keys) { const j = JSON.parse((await env.KV.get(k)) || "null"); if (!j || !j.job) continue; const jr = parseRec(await env.KV.get(`job:${j.job}`)); jobs.push({ user: k.slice(7), job: j.job, brief: String(j.brief || "").slice(0, 120), state: (jr && jr.state) || j.state || "running", at: j.at || 0 }); } return jobs.sort((a, b) => b.at - a.at); }
 async function adminConnects(env, n) { return Promise.all(Object.entries(PROVIDERS).map(async ([id, pr]) => { const t = JSON.parse((await env.KV.get(`tok:${n}:${id}`)) || "null"); return { id, name: pr.title.replace(" connect", ""), connected: !!t, who: (t && t.who) || "" }; })); }
@@ -4161,23 +4177,20 @@ async function tokSpend(env, n, cost) {
   if (appAllowed(env, n).ok) return { ok: true, via: "unlimited" };
   try {
     const bal = await tokBalance(env, n);
-    // v129: weekly tokens are ALWAYS spent first, then permanent
-    // (pool), then plan — even when a later bucket alone could cover
-    // the cost. The unified split below enforces that order.
+    // Weekly tokens are ALWAYS spent first, then permanent — even
+    // when the permanent bucket alone could cover the cost.
     // v71: no single bucket covers the cost, but the COMBINED balance may.
     // (Live bug 2026-11-13: weekLeft 475K + pool 1M refused a 1.4M video
     // while the refusal message itself quoted the combined 1,475,000.)
-    // Draw in the standing order — weekly first, then pool, then plan —
+    // Draw in the standing order — weekly first, then permanent —
     // and record the exact split so tokRefund restores the same buckets.
-    const total = bal.weekLeft + bal.pool + bal.planLeft;
+    const total = bal.weekLeft + bal.pool;
     if (total < cost) return { ok: false, need: cost, have: total, bal };
     let rem = cost;
     const split = { weekly: Math.min(bal.weekLeft, rem) }; rem -= split.weekly;
     split.pool = Math.min(bal.pool, rem); rem -= split.pool;
-    split.plan = Math.min(bal.planLeft, rem); rem -= split.plan;
     if (split.weekly) await env.KV.put(`tokw:${n}:${istWeek()}`, String(bal.weekSpent + split.weekly), { expirationTtl: 86400 * 8 });
     if (split.pool) await env.KV.put(`tokp:${n}`, String(bal.pool - split.pool));
-    if (split.plan) await env.KV.put(`tokplan:${n}:${istMonth()}`, String(bal.planLeft - split.plan), { expirationTtl: 86400 * 40 });
     return { ok: true, via: "split", split, left: total - cost };
   } catch (e) { try { await env.KV.put("dbg:tok", new Date().toISOString() + " " + String(e).slice(0, 200), { expirationTtl: 86400 }); } catch {}
     // v74: a storage error must never silently grant PAID work — video-
@@ -4205,12 +4218,12 @@ async function tokRefund(env, n, r, cost) {
       if (!r.split || !(r.split.weekly || r.split.pool || r.split.plan)) return false;
       if (r.split.weekly) await env.KV.put(`tokw:${n}:${istWeek()}`, String(Math.max(0, (await tokNum(env, `tokw:${n}:${istWeek()}`)) - r.split.weekly)), { expirationTtl: 86400 * 8 });
       if (r.split.pool) await env.KV.put(`tokp:${n}`, String((await tokNum(env, `tokp:${n}`)) + r.split.pool));
-      if (r.split.plan) await env.KV.put(`tokplan:${n}:${istMonth()}`, String((await tokNum(env, `tokplan:${n}:${istMonth()}`)) + r.split.plan), { expirationTtl: 86400 * 40 });
+      if (r.split.plan) await env.KV.put(`tokp:${n}`, String((await tokNum(env, `tokp:${n}`)) + r.split.plan)); // legacy plan leg refunds as permanent
       return true;
     }
     if (r.via === "weekly") await env.KV.put(`tokw:${n}:${istWeek()}`, String(Math.max(0, (await tokNum(env, `tokw:${n}:${istWeek()}`)) - cost)), { expirationTtl: 86400 * 8 });
     else if (r.via === "pool") await env.KV.put(`tokp:${n}`, String((await tokNum(env, `tokp:${n}`)) + cost));
-    else if (r.via === "plan") await env.KV.put(`tokplan:${n}:${istMonth()}`, String((await tokNum(env, `tokplan:${n}:${istMonth()}`)) + cost), { expirationTtl: 86400 * 40 });
+    else if (r.via === "plan") await env.KV.put(`tokp:${n}`, String((await tokNum(env, `tokp:${n}`)) + cost)); // legacy plan spend refunds as permanent
     else return false;
     return true;
   } catch { return false; }
@@ -4746,7 +4759,7 @@ async function appAssist(env, u, body, lang) {
         // the work proceeds and appTalk charges the true cost — a
         // "coming soon" upsell must never block payable work.
         const bal = await tokBalance(env, u.n).catch(() => null);
-        const have = bal ? (bal.weekLeft + bal.pool + bal.planLeft) : 0;
+        const have = bal ? (bal.weekLeft + bal.pool) : 0;
         if (bal && (bal.unlimited || have > 0)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "premium", free: false, ...r }; }
         // v50 (T2): zero balance gets the token message (need vs have) —
         // never a subscription pitch. Tokens are the only gate.
@@ -5850,13 +5863,13 @@ async function onboardAdvance(env, n) {
   const ob = await onboardGet(env, n); if (!ob || ob.stage === "done") return;
   const cm = await chatModelCount(env, n).catch(() => ({ count: 0 }));
   ob.legs = ob.legs || {};
-  ob.legs.chat = cm.count >= 10 ? "done" : (cm.count > 0 ? "partial" : "pending");
+  ob.legs.chat = cm.count >= MODEL_FIRST_BATCH ? "done" : (cm.count > 0 ? "partial" : "pending");
   ob.chatModels = cm.count;
   const kag = await env.KV.get(`ukey:${n}:kaggle`).catch(() => null);
   ob.legs.video = kag ? "done" : "pending";
   const servers = await serversList(env, n).catch(() => ({ servers: [] }));
   ob.servers = servers.servers.length;
-  ob.legs.servers = servers.servers.length >= 3 ? "done" : (servers.servers.length >= 1 ? "partial" : "pending"); // Ajju 2026-12-06: 3 backup servers target under the one Allow
+  const srvCap = await serverCapGet(env, n); ob.serversCap = srvCap; ob.legs.servers = servers.servers.length >= srvCap ? "done" : (servers.servers.length >= 1 ? "partial" : "pending"); // v181: first Allow sets up to 5 backups; extra batches ask Allow again
   if (ob.legs.chat === "done" && ob.legs.video === "done" && ob.legs.servers === "done") { ob.stage = "done"; await onboardPut(env, n, ob); return; }
   ob.stage = "running";
   await onboardPut(env, n, ob);
@@ -5956,6 +5969,119 @@ async function usageAnalysis(env, n, health) {
     unlimited: !!(bal && bal.unlimited), missing, invalid, limited,
     enough: missing.length === 0 && invalid.length === 0 };
 }
+
+// ===== v181 batches + Allow notifications (Ajju 2026-12-06) =====
+// Models: unlimited manual adds; the FIRST Allow auto-adds up to 22
+// models. After 22 Julie analyses real usage; only when more models
+// are needed does she ask Allow again (notification + chat) and add
+// the next 10 (32, 42, ...). Servers: the first Allow sets up to 5
+// backups; heavy usage past that asks Allow for 3-5 more. Every Allow
+// request is a notification that expires after 3 days; the user's
+// chat ask ("malli allow adugu") always re-arms it.
+const MODEL_FIRST_BATCH = 22, MODEL_BATCH_STEP = 10, SERVER_FIRST_CAP = 5, ALLOW_NOTIF_TTL_MS = 3 * 86400000;
+const MODEL_WEIGHTS = { groq: 7, openrouter: 6, gemini: 2, cohere: 2, together: 2, sambanova: 2, fireworks: 1, cerebras: 2, nvidia: 1, mistral: 2, ai21: 1 };
+function modelNeedAnalysis(x) {
+  const count = +x.count || 0, target = +x.target || MODEL_FIRST_BATCH;
+  if (count < target) return { needed: false, provision: true, reason: "batch-space", nextTarget: target };
+  const heavy = (+x.usagePct || 0) >= 70 || (+x.limited || 0) >= 2 || (+x.invalid || 0) >= 1 || (+x.videosWeek || 0) >= 5;
+  return { needed: heavy, provision: false, reason: heavy ? "heavy-usage" : "enough", nextTarget: target + MODEL_BATCH_STEP };
+}
+function serverNeedAnalysis(x) {
+  const backups = +x.backups || 0, cap = +x.cap || SERVER_FIRST_CAP;
+  if (backups < cap) return { needed: false, provision: true, extra: 0, reason: "batch-space" };
+  const heavy = (+x.usagePct || 0) >= 70 || (+x.videosWeek || 0) >= 5;
+  const extra = !heavy ? 0 : ((+x.usagePct || 0) >= 90 || (+x.videosWeek || 0) >= 10 ? 5 : (+x.usagePct || 0) >= 80 ? 4 : 3);
+  return { needed: heavy, provision: false, extra, reason: heavy ? "heavy-usage" : "enough" };
+}
+function allowNotifExpired(nt, now) { return !nt || nt.status !== "pending" || (now || Date.now()) > (+nt.expiresAt || 0); }
+async function modelTargetGet(env, n) { const rec = parseRec(await env.KV.get(`modelbatch:${n}`)); const target = rec && +rec.target >= MODEL_FIRST_BATCH ? +rec.target : MODEL_FIRST_BATCH; return { target, batches: rec && +rec.batches ? +rec.batches : 1 }; }
+async function modelTargetSet(env, n, target) { const cur = await modelTargetGet(env, n); await env.KV.put(`modelbatch:${n}`, JSON.stringify({ target, batches: cur.batches + 1, at: Date.now() })); return target; }
+async function serverCapGet(env, n) { const rec = parseRec(await env.KV.get(`servercap:${n}`)); return rec && +rec.cap >= SERVER_FIRST_CAP ? +rec.cap : SERVER_FIRST_CAP; }
+async function serverCapSet(env, n, cap) { await env.KV.put(`servercap:${n}`, JSON.stringify({ cap, at: Date.now() })); return cap; }
+async function notifsGet(env, n) {
+  let list = []; try { list = JSON.parse((await env.KV.get(`notifs:${n}`)) || "[]"); } catch {}
+  if (!Array.isArray(list)) list = [];
+  const now = Date.now(); let changed = false;
+  for (const nt of list) if (nt.status === "pending" && now > (+nt.expiresAt || 0)) { nt.status = "expired"; changed = true; }
+  if (changed) { try { await env.KV.put(`notifs:${n}`, JSON.stringify(list.slice(0, 20))); } catch {} }
+  return list;
+}
+async function notifsPut(env, n, list) { try { await env.KV.put(`notifs:${n}`, JSON.stringify(list.slice(0, 20))); } catch {} }
+async function allowNotifCreate(env, n, kind, data, force) {
+  const list = await notifsGet(env, n);
+  const pending = list.find(x => x.kind === kind && x.status === "pending");
+  if (pending && !force) return pending;
+  if (force) for (const x of list) if (x.kind === kind && x.status === "pending") x.status = "dismissed"; // re-arm replaces, never duplicates
+  const now = Date.now();
+  const nt = { id: "al" + now.toString(36) + Math.floor(Math.random() * 1e4).toString(36), kind, status: "pending", createdAt: now, expiresAt: now + ALLOW_NOTIF_TTL_MS, ...data };
+  list.unshift(nt); await notifsPut(env, n, list);
+  return nt;
+}
+async function lightweightUsage(env, n) {
+  const bal = await tokBalance(env, n).catch(() => null);
+  const health = {};
+  for (const id of AUTO_PROVIDERS) { const rec = parseRec(await env.KV.get(`ukey:${n}:${id}`).catch(() => null)); health[id] = { status: !rec ? "missing" : rec.ok ? "ok" : "invalid" }; }
+  const week = bal ? bal.week : TOK.WEEKLY_FREE;
+  return { weekSpent: bal ? bal.weekSpent : 0, weekLeft: bal ? bal.weekLeft : 0, videosWeek: bal ? bal.videosWeek : 0, usagePct: week > 0 ? Math.round(((bal ? bal.weekSpent : 0) / week) * 100) : 0, missing: AUTO_PROVIDERS.filter(id => health[id].status === "missing"), invalid: AUTO_PROVIDERS.filter(id => health[id].status === "invalid"), limited: [], enough: false };
+}
+async function batchAnalysis(env, n, usage) {
+  const cm = await chatModelCount(env, n).catch(() => ({ count: 0 }));
+  const mt = await modelTargetGet(env, n);
+  const mNeed = modelNeedAnalysis({ count: cm.count, target: mt.target, usagePct: usage.usagePct, limited: usage.limited.length, invalid: usage.invalid.length, videosWeek: usage.videosWeek });
+  const srv = await serversList(env, n).catch(() => ({ servers: [], max: SERVER_FIRST_CAP }));
+  const sNeed = serverNeedAnalysis({ backups: srv.servers.length, cap: srv.max, usagePct: usage.usagePct, videosWeek: usage.videosWeek });
+  if (mNeed.needed) await allowNotifCreate(env, n, "models", { count: cm.count, target: mt.target, nextTarget: mNeed.nextTarget, usagePct: usage.usagePct });
+  if (sNeed.needed) await allowNotifCreate(env, n, "servers", { backups: srv.servers.length, cap: srv.max, extra: sNeed.extra, usagePct: usage.usagePct });
+  return { models: { count: cm.count, target: mt.target, ...mNeed }, servers: { backups: srv.servers.length, cap: srv.max, ...sNeed } };
+}
+async function allowApply(env, u, nt, lang) {
+  const en = lang === "en";
+  if (!nt || allowNotifExpired(nt)) return { ok: false, error: "expired" };
+  const list = await notifsGet(env, u.n);
+  const rec = list.find(x => x.id === nt.id);
+  if (!rec || rec.status !== "pending") return { ok: false, error: "expired" };
+  rec.status = "allowed"; rec.allowedAt = Date.now(); await notifsPut(env, u.n, list);
+  if (rec.kind === "models") {
+    const target = await modelTargetSet(env, u.n, +rec.nextTarget || (await modelTargetGet(env, u.n)).target + MODEL_BATCH_STEP);
+    const r = await maybeAutoCheck(env, u.n, (u.acct && u.acct.email) || "", true).catch(() => null);
+    return { ok: true, kind: "models", target, started: !!(r && r.action === "provisioning"), reply: en ? `Allow received — adding models up to ${target} now.` : `Allow vachindhi — ipudu ${target} models varaku add chesthunna.` };
+  }
+  const cap = await serverCapSet(env, u.n, (await serverCapGet(env, u.n)) + Math.min(5, Math.max(3, +rec.extra || 3)));
+  const r = await serversProvision(env, u, { consent: true }, lang).catch(() => null);
+  return { ok: true, kind: "servers", cap, started: !!(r && r.ok), reply: en ? `Allow received — adding ${rec.extra || 3} more servers (pool up to ${cap} backups).` : `Allow vachindhi — inka ${rec.extra || 3} servers add chesthunna (pool ${cap} backups varaku).` };
+}
+async function allowChatHandle(env, u, text, lang) {
+  const t = String(text || "").trim();
+  const en = lang === "en";
+  const rearm = /(malli|mali|again|inkosari|marla)[^.!?]{0,40}(allow|adugu|ask)|allow[^.!?]{0,30}(adugu|ask|malli|again)/i.test(t);
+  const grant = /\b(allow chestha|allow chesthanu|allow isthunna|allow ivvu|permission isthunna|permission ivvu|ok allow|sare allow|allow)\b/i.test(t);
+  if (!rearm && !grant) return null;
+  const kindHint = /server/i.test(t) ? "servers" : /model/i.test(t) ? "models" : "";
+  const list = await notifsGet(env, u.n);
+  let nt = list.find(x => x.status === "pending" && (!kindHint || x.kind === kindHint)) || null;
+  if (rearm) {
+    // The user's chat ask always re-arms the Allow — even when the
+    // notification expired or was dismissed, present it again now.
+    const old = nt || list.find(x => (!kindHint || x.kind === kindHint) && (x.status === "expired" || x.status === "dismissed"));
+    if (old) nt = await allowNotifCreate(env, u.n, old.kind, { count: old.count, target: old.target, nextTarget: old.nextTarget, backups: old.backups, cap: old.cap, extra: old.extra, usagePct: old.usagePct, rearmed: true }, true);
+    else {
+      const usage = await usageAnalysis(env, u.n, await keyHealthCheck(env, u.n).catch(() => ({})).catch(() => ({ usagePct: 0, limited: [], invalid: [], videosWeek: 0 }))).catch(() => ({ usagePct: 0, limited: [], invalid: [], videosWeek: 0 }));
+      const b = await batchAnalysis(env, u.n, usage).catch(() => null);
+      nt = (await notifsGet(env, u.n)).find(x => x.status === "pending" && (!kindHint || x.kind === kindHint)) || null;
+      if (!nt) return { reply: en ? "Right now no extra Allow is needed — your models and servers are enough for your usage. When more are needed, I'll ask here and in notifications." : "Ippudu extra Allow avasaram ledu — nee usage ki models, servers saripothunnayi. Inka kavalsinappudu ikkada, notifications lo adugutha." };
+    }
+    const what = nt.kind === "models" ? (en ? `add models up to ${nt.nextTarget}` : `${nt.nextTarget} models varaku add cheyadaniki`) : (en ? `add ${nt.extra || 3} more servers` : `inka ${nt.extra || 3} servers add cheyadaniki`);
+    return { reply: en ? `Asking again, as you said — Allow to ${what}? Tap Allow, or just say "allow" here.` : `Nuvvu cheppinatte malli aduguthunna — ${what} Allow chesthava? Allow nokku, leda ikkada "allow" ani cheppu.`, action: { type: "allow", id: nt.id, kind: nt.kind } };
+  }
+  if (!nt) {
+    const old = list.find(x => (!kindHint || x.kind === kindHint) && (x.status === "expired" || x.status === "dismissed"));
+    if (old) nt = await allowNotifCreate(env, u.n, old.kind, { count: old.count, target: old.target, nextTarget: old.nextTarget, backups: old.backups, cap: old.cap, extra: old.extra, usagePct: old.usagePct, rearmed: true }, true);
+  }
+  if (!nt) return null; // no batch Allow pending — the setup Allow flow owns bare "allow"
+  const r = await allowApply(env, u, nt, lang);
+  return { reply: r.ok ? r.reply : (en ? "That Allow expired — say \"malli allow adugu\" and I'll ask again right here." : "Aa Allow expire ayyindhi — \"malli allow adugu\" ani cheppu, ikkade malli adugutha.") };
+}
+
 async function autoLogRead(env, n) {
   try { return JSON.parse((await env.KV.get(`setupauto:${n}`)) || "[]"); } catch { return []; }
 }
@@ -5995,7 +6121,13 @@ async function maybeAutoCheck(env, n, email, force) {
     const base = health[id].status === "missing" ? `${SETUP_PROVIDERS[id].name} key ledu` : `${SETUP_PROVIDERS[id].name} key pani cheyyatledhu (invalid)`;
     return usage.usagePct >= 50 ? `${base} — usage ${usage.usagePct}% of weekly allowance, keys saripovu` : base;
   };
-  const candidates = [...usage.missing, ...usage.invalid].filter(id => !failedRecently(id));
+  const batch = await batchAnalysis(env, n, usage).catch(() => null);
+  let candidates = [...usage.missing, ...usage.invalid].filter(id => !failedRecently(id));
+  if (batch) { // v181: never provision past the granted model batch without a fresh Allow
+    let projected = batch.models.count; const capped = [];
+    for (const id of candidates) { if (projected >= batch.models.target) break; capped.push(id); projected += MODEL_WEIGHTS[id] || 1; }
+    candidates = capped;
+  }
   // Video leg: a missing Kaggle key is provisioned/repaired under the
   // same Allow while onboarding is incomplete.
   if (obA && obA.stage !== "done" && !(await env.KV.get(`ukey:${n}:kaggle`).catch(() => null)) && !failedRecently("kaggle")) candidates.push("kaggle");
@@ -6008,7 +6140,7 @@ async function maybeAutoCheck(env, n, email, force) {
     if (usage.usagePct >= 90 && usage.enough) {
       await autoLogAppend(env, n, { provider: "", action: "checked", why: `usage ${usage.usagePct}% of weekly allowance — anni free providers already set up, inka free keys levu`, result: "maxed" });
     }
-    return { checked: true, action: "none", health, usage, skippedCool };
+    return { checked: true, action: (batch && (batch.models.needed || batch.servers.needed)) ? "allow-asked" : "none", health, usage, skippedCool, batch };
   }
   const em = String(email || consent.email || "").trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
@@ -6680,7 +6812,7 @@ async function bootstrapSeed(req, env, body) {
 async function serversList(env, n) {
   const rec = parseRec(await env.KV.get(`servers:${n}`)) || {};
   const servers = Array.isArray(rec.servers) ? rec.servers : [];
-  return { ok: true, servers, max: 5 };
+  return { ok: true, servers, max: await serverCapGet(env, n) };
 }
 function serverBaseOk(base) {
   base = String(base || "").trim().replace(/\/+$/, "");
@@ -6700,7 +6832,7 @@ async function serversRegister(env, n, body) {
   const rec = parseRec(await env.KV.get(`servers:${n}`)) || {};
   const servers = Array.isArray(rec.servers) ? rec.servers : [];
   if (!servers.some(x => x.base === base)) {
-    if (servers.length >= 5) return { ok: false, error: "pool full — 6 servers (1 main + 5 backup) already unnayi" };
+    const capNow = await serverCapGet(env, n); if (servers.length >= capNow) return { ok: false, error: `pool full — ${capNow} backups already unnayi; inka kavali ante Allow adugutha` };
     servers.push({ id: "backup" + (servers.length + 2), name: "Backup server " + (servers.length + 2), base, accountId: String((body && body.account_id) || "").slice(0, 80), at: Date.now() });
     await env.KV.put(`servers:${n}`, JSON.stringify({ servers }));
   }
@@ -6715,7 +6847,7 @@ async function serversProvision(env, u, body, lang) {
   if ((!body || body.consent !== true) && !standingOk) return { ok: false, error: en ? "Your one Allow is needed first." : "Mundu nee okka Allow kavali." };
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
   const cur = await serversList(env, u.n);
-  if (cur.servers.length >= 5) return { ok: false, error: en ? "Pool full — 6 servers already." : "Pool full — 6 servers already unnayi." };
+  if (cur.servers.length >= cur.max) return { ok: false, error: en ? `Pool full — ${cur.max} backups already. More need a fresh Allow.` : `Pool full — ${cur.max} backups already unnayi. Inka kavali ante kotha Allow kavali.` };
   const prev = parseRec(await env.KV.get(`setupchain:${u.n}`));
   if (prev) { const stalled = await setupWatchdog(env, u.n, prev).catch(() => null); if (!stalled) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true }; }
   const email = String((u.acct && u.acct.email) || "").trim().slice(0, 120);
@@ -6801,7 +6933,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
       try { auto = await maybeAutoCheck(env, u.n, (u.acct && u.acct.email) || "", false); } catch {}
       try { await scoutSweep(env, false); } catch {} // v91: model scout piggyback (24h global throttle inside)
       const autoLog = await autoLogRead(env, u.n);
-      return { ok: true, active: !!(browse && browse.active), consent: !!consent, finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), gmail: await gmailStateFor(env, u.n, null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent };
+      return { ok: true, active: !!(browse && browse.active), consent: !!consent, finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), gmail: await gmailStateFor(env, u.n, null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, batch: (auto && auto.batch) || await batchAnalysis(env, u.n, await lightweightUsage(env, u.n)).catch(() => null), autoLog: autoLog.slice(0, 10), browse, agent };
     }
     let cur = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`)) : null;
     // v40 (R19): paused on email verification — try feeding the magic link
