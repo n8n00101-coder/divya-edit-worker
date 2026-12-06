@@ -111,25 +111,45 @@ async function liveModels(env, key) {
 // the whole step. Repair the common defects and retry once;
 // still unparsable = no action (honest brain failure).
 function parseAgentAction(out) {
-  const m = String(out || "").match(/\{[\s\S]*\}/);
-  if (!m) return null;
-  try { return JSON.parse(m[0]); } catch {}
-  try {
-    // Repair: escape literal control chars inside strings, then
-    // double any backslash that is not a valid JSON escape.
+  const text = String(out || "");
+  // Free models emit reasoning prose containing example JSON
+  // before the real action: scan every "{" start and keep the
+  // LAST object that parses as an action.
+  const repair = (s) => {
     let repaired = "", inStr = false;
-    for (let i = 0; i < m[0].length; i++) {
-      const c = m[0][i];
-      if (inStr && c === "\\") { repaired += c + (m[0][i + 1] || ""); i++; continue; }
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (inStr && c === "\\") { repaired += c + (s[i + 1] || ""); i++; continue; }
       if (c === '"') inStr = !inStr;
       if (inStr && c === "\n") { repaired += "\\n"; continue; }
       if (inStr && c === "\r") { repaired += "\\r"; continue; }
       if (inStr && c === "\t") { repaired += "\\t"; continue; }
       repaired += c;
     }
-    repaired = repaired.replace(/\\(?![\\"/bfnrtu])/g, "\\\\");
-    return JSON.parse(repaired);
-  } catch { return null; }
+    return repaired.replace(/\\(?![\\"/bfnrtu])/g, "\\\\");
+  };
+  let found = null;
+  for (let i = text.indexOf("{"); i >= 0; i = text.indexOf("{", i + 1)) {
+    // Balanced-object slice from i (strings/escapes honoured).
+    let depth = 0, inStr = false, end = -1;
+    for (let j = i; j < text.length; j++) {
+      const c = text[j];
+      if (inStr && c === "\\") { j++; continue; }
+      if (c === '"') inStr = !inStr;
+      if (!inStr && c === "{") depth++;
+      if (!inStr && c === "}") { depth--; if (depth === 0) { end = j; break; } }
+    }
+    if (end < 0) continue;
+    const s = text.slice(i, end + 1);
+    for (const cand of [s, repair(s)]) {
+      try {
+        const a = JSON.parse(cand);
+        if (a && ["tool", "done", "fail"].includes(a.action)) found = a;
+        break;
+      } catch {}
+    }
+  }
+  return found;
 }
 
 function stripReasoning(s) {
