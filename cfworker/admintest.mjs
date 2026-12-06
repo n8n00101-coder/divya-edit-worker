@@ -10,7 +10,7 @@ const a = SRC.indexOf("const TOK = {"), b = SRC.indexOf("// v73:", a);
 if (a < 0 || b < 0 || !SRC.includes("adminOverview")) { console.log("admintest: segment not found"); process.exit(1); }
 const seg = SRC.slice(a, b);
 const grab = (start, end) => { const i = SRC.indexOf(start); const j = SRC.indexOf(end, i); return SRC.slice(i, j); };
-const helpers = "const b64 = x => Buffer.from(x).toString(\"base64\");\n" + grab("const te8 =", "async function openKey") + grab("function appNum", "function appAllowed") + grab("const ADMIN_PHONES", "function appSys");
+const helpers = "const b64 = x => Buffer.from(x).toString(\"base64\");\n" + grab("const te8 =", "async function openKey") + grab("function appNum", "function appAllowed") + grab("const ADMIN_PHONES", "function appSys") + grab("const acctGet =", "const normEmail");
 const istMonth = () => { const d = new Date(Date.now() + 19800000); return d.toISOString().slice(0, 7); };
 const appAllowed = () => ({ ok: false, owner: false });
 const parseRec = s => { try { return JSON.parse(s); } catch { return null; } };

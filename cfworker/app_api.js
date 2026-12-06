@@ -1324,7 +1324,7 @@ async function appApi(req, env, url, ctx) {
     await env.KV.delete(`otp:${n}`);
     const t = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, "0")).join("");
     await env.KV.put(`sess:${t}`, n, { expirationTtl: 86400 * 30 });
-    return appJson(req, { ok: true, token: t, number: n, owner: appAllowed(env, n).owner });
+    return appJson(req, { ok: true, token: t, number: n, owner: appAllowed(env, n).owner, pubid: await pubIdForIdentity(env, { n }) });
   }
   if (p === "health") return appJson(req, { ok: true });
   if (p === "health-state") { try { await env.KV.get("health:probe"); return appJson(req, { ok: true, state: true }); } catch { return appJson(req, { ok: false, state: false }, 503); } } // failover probe: touches the state store, so a quota-dead server is not "healthy"
@@ -1349,12 +1349,12 @@ async function appApi(req, env, url, ctx) {
   if (p === "servers/register" && req.method === "POST") return appJson(req, await serversRegister(env, u.n, body));
   if (p === "servers/provision" && req.method === "POST") return appJson(req, await serversProvision(env, u, body, lang));
   if (p === "logout" && req.method === "POST") { await env.KV.delete(`sess:${(req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim()}`); return appJson(req, { ok: true }); }
-  if (p === "me") { const a = u.acct; try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, owner: u.owner, admin: await isAdminLinked(env, u), premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "" } : null }); }
+  if (p === "me") { const a = u.acct; const pubid = await pubIdForIdentity(env, u); try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, pubid, owner: u.owner, admin: await isAdminLinked(env, u), premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "", pubid } : null }); }
   if (p === "audit" && req.method === "GET") return appJson(req, { ok: true, entries: await permAuditList(env, u.n, url.searchParams.get("limit") || 50) }); // P1: the user's own permission/audit record, newest first
   if (p.startsWith("account/") && req.method === "POST") return acctPrivate(req, env, u, p, body);
   if (p === "plan") { const bal = await tokBalance(env, u.n); const kt = await keyTierFor(env, u.n); const prem = await isPremium(env, u.n); const pid = await tokPlanId(env, u.n); const voice = PLANS[pid].voice; /* v37: voice assistant included in every plan (was a planvoice KV flag / ₹49 add-on) */ return appJson(req, { ok: true, plan: pid, premium: prem, voice, voice_monthly: VOICE_MONTHLY, plans: PLANS, tok: bal, period: "week", unlimited: bal.unlimited, brain: kt.tier, video_backend: "shared", pro: "soon", pay: { provider: "razorpay", configured: (await payCfgFor(env, u.n)).configured, backup: { provider: "cashfree", configured: (await cfCfgFor(env, u.n)).configured } } }); }
   if (p === "pay/keys" && req.method === "POST") { if (!(await isAdminLinked(env, u))) { await secEvent(env, "admin_probe_paykeys", u.n, req.headers.get("cf-connecting-ip") || "", "pay/keys"); return appJson(req, { ok: false, error: "admin_only" }, 403); } const prov = String(body.provider || ""); const id = String(body.id || "").replace(/\s+/g, ""), sec = String(body.secret || "").replace(/\s+/g, ""), wh = String(body.webhookSecret || "").replace(/\s+/g, ""); if (prov !== "razorpay" && prov !== "cashfree") return appJson(req, { ok: false, error: "bad_provider" }, 400); if (id.length < 8 || sec.length < 8) return appJson(req, { ok: false, error: "bad_keys" }, 400); /* v148 (re-applied audit fix, lost in v147 deploy): a Razorpay secret is exactly 24 chars — a 23-char paste once sealed silently and every order failed Authentication. Reject incomplete pairs visibly; never seal a broken pair. */ if (prov === "razorpay" && (!/^rzp_(live|test)_/.test(id) || sec.length !== 24)) return appJson(req, { ok: false, error: "bad_keys", detail: "razorpay_pair_incomplete" }, 400); if (prov === "cashfree" && /^rzp_/.test(id)) return appJson(req, { ok: false, error: "bad_keys", detail: "wrong_provider_id" }, 400); const keepWh = wh || ((await payKeysGet(env, prov)) || {}).wh || ""; const pg = await permCheck(env, u.n, "payment", { microStep: true, lang, target: prov + " merchant keys", action: "save " + prov + " merchant payment keys" }); if (!pg.allowed) { await permAudit(env, u.n, { cls: "payment", target: prov + " merchant keys", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: pg.ask.prompt }, 403); } await payKeysSet(env, prov, id, sec, keepWh); await permAudit(env, u.n, { cls: "payment", target: prov + " merchant keys", basis: pg.basis, result: "done" }); return appJson(req, { ok: true, provider: prov, configured: true }); } // v142: merchant (admin) keys only — Ajju's admin identities; normal users only pay, never enter keys. Sealed, never echoed.
-  if (p.startsWith("admin/")) { if (!(await isAdminLinked(env, u))) { await secEvent(env, "admin_probe", u.n, req.headers.get("cf-connecting-ip") || "", p.slice(0, 60)); return appJson(req, { ok: false, error: "admin_only" }, 403); } if (p === "admin/overview" && req.method === "GET") return appJson(req, await adminOverview(env, u)); if (p === "admin/selfprops" && req.method === "GET") { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); return appJson(req, { ok: true, issues: issues.slice(-50), proposals: props.slice(-50) }); } if (p === "admin/selfprop/decide" && req.method === "POST") { const id = String(body.id || ""); const approve = !!body.approve; const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); const prop = props.find(x => x.id === id); if (!prop) return appJson(req, { ok: false, error: "not_found" }, 404); prop.status = approve ? "approved" : "rejected"; prop.decidedAt = Date.now(); prop.decidedBy = u.n; await env.KV.put("selfprops:all", JSON.stringify(props)); if (approve) { const fixes = JSON.parse((await env.KV.get("selffix:queue")) || "[]"); fixes.push({ id: prop.id, summary: prop.summary, at: Date.now(), status: "queued" }); await env.KV.put("selffix:queue", JSON.stringify(fixes.slice(-100))); const rules = JSON.parse((await env.KV.get(`ulearn:${u.n}`)) || "[]"); const rule = `Admin-approved improvement: ${prop.summary.slice(0, 200)}`; if (!rules.includes(rule)) { rules.push(rule); await env.KV.put(`ulearn:${u.n}`, JSON.stringify(rules.slice(-40))); } if (prop.issue) { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const iss = issues.find(x => x.id === prop.issue); if (iss) { iss.status = "fix-approved"; await env.KV.put("uissues:all", JSON.stringify(issues)); } } } return appJson(req, { ok: true, id, status: prop.status }); } if (p === "admin/users" && req.method === "GET") return appJson(req, { ok: true, users: await adminUsers(env) }); if (p === "admin/orders" && req.method === "GET") return appJson(req, { ok: true, orders: await adminOrders(env) }); if (p === "admin/jobs" && req.method === "GET") return appJson(req, { ok: true, jobs: await adminJobs(env) }); if (p === "admin/tokens/credit" && req.method === "POST") { const target = String(body.user || "").trim(); const amt = Math.floor(+body.amount || 0); if (!target || amt <= 0 || amt > 100000000) return appJson(req, { ok: false, error: "bad_credit" }, 400); await tokCreditPermanent(env, target, amt); await env.KV.put(`adminlog:${Date.now()}`, JSON.stringify({ action: "tokens_credit", by: u.n, target, amount: amt, at: Date.now() }), { expirationTtl: 86400 * 180 }); return appJson(req, { ok: true, user: target, credited: amt, balance: await tokBalance(env, target) }); } return appJson(req, { ok: false, error: "not_found" }, 404); }
+  if (p.startsWith("admin/")) { if (!(await isAdminLinked(env, u))) { await secEvent(env, "admin_probe", u.n, req.headers.get("cf-connecting-ip") || "", p.slice(0, 60)); return appJson(req, { ok: false, error: "admin_only" }, 403); } if (p === "admin/overview" && req.method === "GET") return appJson(req, await adminOverview(env, u)); if (p === "admin/selfprops" && req.method === "GET") { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); return appJson(req, { ok: true, issues: issues.slice(-50), proposals: props.slice(-50) }); } if (p === "admin/selfprop/decide" && req.method === "POST") { const id = String(body.id || ""); const approve = !!body.approve; const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); const prop = props.find(x => x.id === id); if (!prop) return appJson(req, { ok: false, error: "not_found" }, 404); prop.status = approve ? "approved" : "rejected"; prop.decidedAt = Date.now(); prop.decidedBy = u.n; await env.KV.put("selfprops:all", JSON.stringify(props)); if (approve) { const fixes = JSON.parse((await env.KV.get("selffix:queue")) || "[]"); fixes.push({ id: prop.id, summary: prop.summary, at: Date.now(), status: "queued" }); await env.KV.put("selffix:queue", JSON.stringify(fixes.slice(-100))); const rules = JSON.parse((await env.KV.get(`ulearn:${u.n}`)) || "[]"); const rule = `Admin-approved improvement: ${prop.summary.slice(0, 200)}`; if (!rules.includes(rule)) { rules.push(rule); await env.KV.put(`ulearn:${u.n}`, JSON.stringify(rules.slice(-40))); } if (prop.issue) { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const iss = issues.find(x => x.id === prop.issue); if (iss) { iss.status = "fix-approved"; await env.KV.put("uissues:all", JSON.stringify(issues)); } } } return appJson(req, { ok: true, id, status: prop.status }); } if (p === "admin/users" && req.method === "GET") return appJson(req, { ok: true, users: await adminUsers(env) }); if (p === "admin/orders" && req.method === "GET") return appJson(req, { ok: true, orders: await adminOrders(env) }); if (p === "admin/jobs" && req.method === "GET") return appJson(req, { ok: true, jobs: await adminJobs(env) }); if (p === "admin/tokens/credit" && req.method === "POST") { const target = String(body.user || "").trim(); const amt = Math.floor(+body.amount || 0); if (!target || amt <= 0 || amt > 100000000) return appJson(req, { ok: false, error: "bad_credit" }, 400); let creditTo = target, pubid = ""; if (PUBID_RE.test(target)) { creditTo = await pubIdResolve(env, target); if (!creditTo) return appJson(req, { ok: false, error: "id_not_found" }, 404); pubid = target; } await tokCreditPermanent(env, creditTo, amt); await env.KV.put(`adminlog:${Date.now()}`, JSON.stringify({ action: "tokens_credit", by: u.n, target: creditTo, ...(pubid ? { pubid } : {}), amount: amt, at: Date.now() }), { expirationTtl: 86400 * 180 }); return appJson(req, { ok: true, user: creditTo, ...(pubid ? { pubid } : {}), credited: amt, balance: await tokBalance(env, creditTo) }); } return appJson(req, { ok: false, error: "not_found" }, 404); }
   if (p === "pay/order" && req.method === "POST") return appJson(req, await payCreateOrder(env, u.n, String(body.item || body.pack || body.plan || ""))); // v131: Razorpay order (config-gated)
   if (p === "pay/status" && req.method === "GET") return appJson(req, await payOrderStatus(env, u.n, String(url.searchParams.get("order") || ""))); // v131: real payment record + self-heal re-check
   if (p === "pay/refund" && req.method === "POST") return appJson(req, await payRefund(env, u.n, String(body.order || ""))); // v131: owner refund of own paid order
@@ -4298,7 +4298,7 @@ async function cfCfgFor(env) { const s = await payKeysGet(env, "cashfree"); if (
 // v142: admin dashboard data (admin identities only; never returns
 // key material — provider state is configured booleans only).
 async function kvListAll(env, prefix, cap = 500) { const out = []; let cursor; do { const r = await env.KV.list({ prefix, cursor }); for (const k of (r.keys || [])) { out.push(k.name); if (out.length >= cap) return out; } cursor = r.list_complete ? undefined : r.cursor; } while (cursor); return out; }
-async function adminUsers(env) { const keys = await kvListAll(env, "acct:", 200); const users = []; for (const k of keys) { const a = JSON.parse((await env.KV.get(k)) || "null"); if (!a) continue; const n = a.phone || `u_${a.uid}`; const bal = await tokBalance(env, n); users.push({ n, uid: a.uid, name: a.name || "", email: a.email || "", phone: a.phone || "", plan: await tokPlanId(env, n), premium: await isPremium(env, n), tokens: { weekLeft: bal.weekLeft, permanent: bal.permanent, planLeft: bal.planLeft }, created: a.created || 0 }); } return users.sort((x, y) => (y.created || 0) - (x.created || 0)); }
+async function adminUsers(env) { const keys = await kvListAll(env, "acct:", 200); const users = []; for (const k of keys) { const a = JSON.parse((await env.KV.get(k)) || "null"); if (!a) continue; const n = a.phone || `u_${a.uid}`; const bal = await tokBalance(env, n); users.push({ n, uid: a.uid, pubid: await pubIdAllot(env, a), name: a.name || "", email: a.email || "", phone: a.phone || "", plan: await tokPlanId(env, n), premium: await isPremium(env, n), tokens: { weekLeft: bal.weekLeft, permanent: bal.permanent, planLeft: bal.planLeft }, created: a.created || 0 }); } return users.sort((x, y) => (y.created || 0) - (x.created || 0)); }
 async function adminOrders(env) { const keys = await kvListAll(env, "payorder:", 300); const orders = []; for (const k of keys) { const o = JSON.parse((await env.KV.get(k)) || "null"); if (o) orders.push({ orderId: k.slice(9), user: o.n || "", plan: o.plan || "", amount: o.amount || 0, tokens: o.tokens || 0, status: o.status || "", provider: o.provider || "razorpay", ts: o.ts || o.paidAt || 0 }); } return orders.sort((a, b) => b.ts - a.ts); }
 async function adminJobs(env) { const keys = await kvListAll(env, "appjob:", 200); const jobs = []; for (const k of keys) { const j = JSON.parse((await env.KV.get(k)) || "null"); if (!j || !j.job) continue; const jr = parseRec(await env.KV.get(`job:${j.job}`)); jobs.push({ user: k.slice(7), job: j.job, brief: String(j.brief || "").slice(0, 120), state: (jr && jr.state) || j.state || "running", at: j.at || 0 }); } return jobs.sort((a, b) => b.at - a.at); }
 async function adminConnects(env, n) { return Promise.all(Object.entries(PROVIDERS).map(async ([id, pr]) => { const t = JSON.parse((await env.KV.get(`tok:${n}:${id}`)) || "null"); return { id, name: pr.title.replace(" connect", ""), connected: !!t, who: (t && t.who) || "" }; })); }
@@ -5309,6 +5309,147 @@ async function pwCheck(pw, stored) {
 }
 const acctGet = async (env, uid) => uid ? JSON.parse((await env.KV.get(`acct:${uid}`)) || "null") : null;
 const acctPut = (env, a) => env.KV.put(`acct:${a.uid}`, JSON.stringify(a));
+// ---- 10-digit public User ID (Ajju 2026-12-06) ----
+// Every logged-in user gets one unique 10-digit numeric ID, visible in
+// their Profile. A friend shares the ID, Ajju credits tokens to it from
+// WhatsApp admin. It is an identifier for admin credit, never a login
+// secret: exposed only to the owner (me/profile) and admins.
+// KV: acct.pubid; pubid:<10digits> -> uid (or phone for phone-only
+// identities); pubidfor:<phone> -> <10digits> (phone-only identities).
+const PUBID_RE = /^[1-9]\d{9}$/;
+const pubIdDraw = () => String(1000000000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000000000));
+async function pubIdAllot(env, a) {
+  if (!a || !a.uid) return "";
+  if (a.pubid && PUBID_RE.test(a.pubid)) { const cur = await env.KV.get(`pubid:${a.pubid}`); if (cur !== a.uid) await env.KV.put(`pubid:${a.pubid}`, a.uid); return a.pubid; }
+  for (let i = 0; i < 12; i++) { const id = pubIdDraw(); const taken = await env.KV.get(`pubid:${id}`); if (taken && taken !== a.uid) continue; a.pubid = id; await env.KV.put(`pubid:${id}`, a.uid); await acctPut(env, a); return id; }
+  return "";
+}
+async function pubIdForIdentity(env, u) {
+  if (u && u.acct) return pubIdAllot(env, u.acct);
+  const n = String((u && u.n) || ""); if (!n) return "";
+  const uid = await env.KV.get(`ph:${n}`); if (uid) { const a = await acctGet(env, uid); if (a) return pubIdAllot(env, a); }
+  const ex = await env.KV.get(`pubidfor:${n}`);
+  if (ex && PUBID_RE.test(ex)) { const cur = await env.KV.get(`pubid:${ex}`); if (cur !== n) await env.KV.put(`pubid:${ex}`, n); return ex; }
+  for (let i = 0; i < 12; i++) { const id = pubIdDraw(); const taken = await env.KV.get(`pubid:${id}`); if (taken && taken !== n) continue; await env.KV.put(`pubid:${id}`, n); await env.KV.put(`pubidfor:${n}`, id); return id; }
+  return "";
+}
+async function pubIdResolve(env, id) {
+  if (!PUBID_RE.test(String(id || ""))) return null;
+  const v = await env.KV.get(`pubid:${id}`); if (!v) return null;
+  if (/^\d{11,15}$/.test(v)) return v; // phone-only identity: the phone IS the token identity
+  const a = await acctGet(env, v); if (!a) return null;
+  return a.phone || `u_${a.uid}`;
+}
+async function pubIdUserDetails(env, id) {
+  const target = await pubIdResolve(env, id); if (!target) return null;
+  const v = await env.KV.get(`pubid:${id}`); let a = null;
+  if (v && !/^\d{11,15}$/.test(v)) a = await acctGet(env, v);
+  const bal = await tokBalance(env, target);
+  return { target, name: (a && a.name) || "", email: (a && a.email) || "", phone: (a && a.phone) || (/^\d{11,15}$/.test(target) ? target : ""), pubid: id, plan: await tokPlanId(env, target), premium: await isPremium(env, target), weekLeft: bal.weekLeft, permanent: bal.permanent, created: (a && a.created) || 0 };
+}
+// WhatsApp admin surface (Ajju 2026-12-06): admin identity only. Natural
+// Romanized Telugu asks; short replies; secret values never sent — key
+// status is set/not-set booleans only, key entry stays in the dashboard.
+function pubIdParseWaCredit(text) {
+  const t = String(text || "").toLowerCase();
+  if (!/token/.test(t)) return null;
+  const m = t.match(/\b([1-9]\d{9})\b/); if (!m) return null;
+  const rest = t.replace(m[0], " ");
+  const am = rest.match(/(\d[\d,]*(?:\.\d+)?)\s*(crores?|lakhs?|cr|l)?/);
+  if (!am) return { id: m[1], amount: 0 };
+  let amt = parseFloat(am[1].replace(/,/g, ""));
+  const unit = am[2] || "";
+  if (/^cr/.test(unit)) amt *= 10000000; else if (/^l/.test(unit)) amt *= 100000;
+  amt = Math.round(amt);
+  return { id: m[1], amount: Number.isFinite(amt) ? amt : 0 };
+}
+const waFmtTok = n => Number(n || 0).toLocaleString("en-IN");
+async function waAdminCommand(env, user, rawText) {
+  if (!ADMIN_PHONES.includes(appNum(user))) return null; // admin WhatsApp identity only
+  const t = String(rawText || "").toLowerCase();
+  // token credit by public ID (exact stated amount; admin-only, audited)
+  const pc = pubIdParseWaCredit(rawText);
+  if (pc) {
+    if (!pc.amount || pc.amount <= 0) return "Amount sarigga cheppu — ex: 1234567890 ki 5000 tokens add cheyu.";
+    const target = await pubIdResolve(env, pc.id);
+    if (!target) return `ID ${pc.id} kanipinchaledhu — tokens add cheyyaledhu.`;
+    await tokCreditPermanent(env, target, pc.amount);
+    await env.KV.put(`adminlog:${Date.now()}`, JSON.stringify({ action: "tokens_credit", by: user, target, pubid: pc.id, amount: pc.amount, via: "whatsapp", at: Date.now() }), { expirationTtl: 86400 * 180 });
+    const bal = await tokBalance(env, target);
+    return `✅ ID ${pc.id} ki ${waFmtTok(pc.amount)} tokens add chesa. Ippudu permanent balance: ${waFmtTok(bal.permanent)}.`;
+  }
+  if (/\b(video|reel|short|create|make)\b/.test(t)) return null; // normal orders stay normal
+  // user lookup by public ID / email / phone
+  const idm = t.match(/\b([1-9]\d{9})\b/);
+  const emm = t.match(/[^\s@]+@[^\s@]+\.[a-z]{2,}/);
+  if ((idm || emm) && /(details|balance|info|user|id|chupinchu|cheppu|evaru)/.test(t)) {
+    let d = null;
+    if (idm) d = await pubIdUserDetails(env, idm[1]);
+    else { const a = await acctFind(env, emm[0]); if (a) d = await pubIdUserDetails(env, await pubIdAllot(env, a)); }
+    if (!d) return "Aa user kanipinchaledhu.";
+    const created = d.created ? new Date(d.created).toISOString().slice(0, 10) : "-";
+    return `User: ${d.name || "-"}\nID: ${d.pubid}\nPlan: ${d.plan}${d.premium ? " (premium)" : ""}\nTokens: week ${waFmtTok(d.weekLeft)} · permanent ${waFmtTok(d.permanent)}\nJoined: ${created}`;
+  }
+  if (/about julie/.test(t) || /julie gurinchi/.test(t) || /julie anni/.test(t) || /anni cheppu/.test(t)) {
+    const ov = await adminOverview(env, { n: user });
+    const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]");
+    const openIssues = issues.filter(x => x && x.status !== "fixed" && x.status !== "closed").length;
+    const secKeys = await kvListAll(env, "seclog:", 200);
+    const sec24 = secKeys.filter(k => { const at = parseInt(k.split(":")[1] || "0", 10); return at > Date.now() - 86400000; }).length;
+    return `Julie gurinchi:\nUsers: ${ov.users.total} (premium ${ov.users.premium})\nOrders: ${ov.revenue.orders} (paid ${ov.revenue.paidOrders}, ₹${waFmtTok(ov.revenue.total)})\nJobs: ${ov.jobs.running} running / ${ov.jobs.total} total\nOpen issues: ${openIssues} · Security events (24h): ${sec24}\nPayments: Razorpay ${ov.payments.razorpay ? "set ✓" : "not set"} · Cashfree ${ov.payments.cashfree ? "set ✓" : "not set"}\nServer: ok ✓`;
+  }
+  if (/(entha|enni) mandhi/.test(t) || /how many users/.test(t) || /users? (entha|enni|count|total)/.test(t)) {
+    const users = await adminUsers(env);
+    const now = Date.now();
+    const new7 = users.filter(x => x.created > now - 7 * 86400000).length;
+    const new30 = users.filter(x => x.created > now - 30 * 86400000).length;
+    let r = `Julie app users total: ${users.length} accounts (premium ${users.filter(x => x.premium).length}).\nKotha users: last 7 days ${new7} · last 30 days ${new30}.`;
+    if (/(active|daily|ippudu use|present)/.test(t)) r += `\nDaily active count data ledu — login activity track cheyyatledu, total accounts matrame telusu.`;
+    return r;
+  }
+  if (/(enni|entha) rakalu/.test(t) || /\brakalu\b/.test(t) || /\b(types|categories)\b/.test(t)) {
+    const users = await adminUsers(env);
+    const accts = []; for (const k of await kvListAll(env, "acct:", 200)) { const a = JSON.parse((await env.KV.get(k)) || "null"); if (a) accts.push(a); }
+    const planCounts = {}; for (const x of users) planCounts[x.plan] = (planCounts[x.plan] || 0) + 1;
+    const planLine = Object.entries(planCounts).map(([p, c]) => `${p} ${c}`).join(" · ") || "-";
+    const jobs = await adminJobs(env); const jobCounts = {}; for (const j of jobs) jobCounts[j.state] = (jobCounts[j.state] || 0) + 1;
+    const jobLine = Object.entries(jobCounts).map(([s, c]) => `${s} ${c}`).join(" · ") || "levu";
+    const conn = await adminConnects(env, user);
+    return `Rakalu:\nUsers: free ${users.filter(x => !x.premium).length} · premium ${users.filter(x => x.premium).length}\nLogin: email ${accts.length} · phone verified ${accts.filter(a => a.phone).length} · Google ${accts.filter(a => a.google).length}\nPlans: ${planLine}\nTokens: weekly total ${waFmtTok(users.reduce((s, x) => s + (x.tokens.weekLeft || 0), 0))} · permanent total ${waFmtTok(users.reduce((s, x) => s + (x.tokens.permanent || 0), 0))}\nJobs: ${jobLine}\nConnects (neevi): ${conn.filter(c => c.connected).length} connected / ${conn.length} total`;
+  }
+  if (/\b(overview|status|summary)\b/.test(t) || /^\s*admin\s*$/.test(t)) {
+    const ov = await adminOverview(env, { n: user });
+    const users = await adminUsers(env);
+    const permTotal = users.reduce((s, x) => s + (x.tokens.permanent || 0), 0);
+    const conn = (ov.connects || []).filter(c => c.connected).map(c => c.name).join(", ") || "levu";
+    return `Admin overview:\nUsers: ${ov.users.total} (premium ${ov.users.premium})\nPermanent tokens total: ${waFmtTok(permTotal)}\nOrders: ${ov.revenue.orders} (paid ${ov.revenue.paidOrders}, ₹${waFmtTok(ov.revenue.total)})\nJobs: ${ov.jobs.running} running / ${ov.jobs.total} total\nPayments: Razorpay ${ov.payments.razorpay ? "set ✓" : "not set"} · Cashfree ${ov.payments.cashfree ? "set ✓" : "not set"}\nConnects: ${conn}\nServer: ok ✓`;
+  }
+  if (/\busers?\b/.test(t)) {
+    const users = await adminUsers(env);
+    const lines = users.slice(0, 5).map(x => `${x.name || x.email || x.n} · ID ${x.pubid || "-"} · permanent ${waFmtTok(x.tokens.permanent)}`);
+    return `Users total: ${users.length}\n` + (lines.join("\n") || "Users leru.");
+  }
+  if (/\borders?\b/.test(t) || /\brevenue\b/.test(t)) {
+    const orders = await adminOrders(env); const paid = orders.filter(o => o.status === "paid");
+    const lines = orders.slice(0, 5).map(o => `₹${waFmtTok(o.amount)} · ${o.plan} · ${o.status} · ${o.provider}`);
+    return `Orders: ${orders.length} (paid ${paid.length}, ₹${waFmtTok(paid.reduce((s, o) => s + (o.amount || 0), 0))})\n` + (lines.join("\n") || "Orders levu.");
+  }
+  if (/\bjobs?\b/.test(t)) {
+    const jobs = await adminJobs(env); const running = jobs.filter(j => !["done", "failed", "cancelled", "error"].includes(String(j.state))).length;
+    const lines = jobs.slice(0, 5).map(j => `${j.brief || j.job} · ${j.state}`);
+    return `Jobs: ${running} running / ${jobs.length} total\n` + (lines.join("\n") || "Jobs levu.");
+  }
+  if (/\bkeys?\b/.test(t) && /(status|set|undha|unda|check|configured)/.test(t)) {
+    return `Payment keys: Razorpay ${(await payCfgFor(env)).configured ? "set ✓" : "not set"} · Cashfree ${(await cfCfgFor(env)).configured ? "set ✓" : "not set"}. Key values WhatsApp lo pampanu — dashboard lone set cheyyali.`;
+  }
+  if (/\bhealth\b/.test(t) || /\bserver\b/.test(t)) {
+    let stateOk = true; try { await env.KV.get("health:probe"); } catch { stateOk = false; }
+    const conn = (await adminConnects(env, user)).filter(c => c.connected).map(c => c.name).join(", ") || "levu";
+    return `Server: ${stateOk ? "ok ✓" : "state problem"} · ${new Date().toISOString()}\nPayments: Razorpay ${(await payCfgFor(env)).configured ? "set ✓" : "not set"} · Cashfree ${(await cfCfgFor(env)).configured ? "set ✓" : "not set"}\nConnects: ${conn}`;
+  }
+  return null;
+}
+
 const normEmail = s => { const e = String(s || "").trim().toLowerCase(); return /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/.test(e) ? e : ""; };
 function normPhone(s) { const n = appNum(s); return /^\d{11,15}$/.test(n) ? n : ""; }
 // v87 F7: email code sender. Stores the code FIRST (eotp:<uid>, same shape
@@ -5438,7 +5579,7 @@ async function acctPublic(req, env, p, body) {
     if (await env.KV.get(`em:${email}`)) return appJson(req, { ok: false, field: "email", error: en ? "This email already has an account. Log in instead." : "Ee email tho account already undi. Login cheyyi." }, 409);
     await env.KV.put(sk, String(sc + 1), { expirationTtl: 3600 });
     const a = { uid: hexOf(crypto.getRandomValues(new Uint8Array(12))), name, email, phone: "", pphone: phone, pw: await pwMake(String(body.password)), pwv: 1, created: Date.now() };
-    await acctPut(env, a); await env.KV.put(`em:${email}`, a.uid);
+    await acctPut(env, a); await env.KV.put(`em:${email}`, a.uid); await pubIdAllot(env, a);
     const token = await newSession(env, a);
     let phone_status = "none", phone_msg = "";
     if (phone) {
@@ -5446,7 +5587,7 @@ async function acctPublic(req, env, p, body) {
       else { const r = await sendPhoneCode(env, a.uid, phone, "verify", en); phone_status = r.status; phone_msg = r.error || ""; }
     }
     try { await env.KV.put(`onboard:u_${a.uid}`, JSON.stringify({ stage: "allow", email, legs: { chat: "pending", video: "pending", servers: "pending" }, humanSteps: { allow: 0, otp: 0, signin: 0, captcha: 0 }, at: Date.now() })); } catch {}
-    return appJson(req, { ok: true, token, number: "", owner: false, account: { name, email, phone: "", phone_pending: phone }, phone_status, phone_msg, onboarding: { needed: true } });
+    return appJson(req, { ok: true, token, number: "", owner: false, account: { name, email, phone: "", phone_pending: phone, pubid: a.pubid || "" }, phone_status, phone_msg, onboarding: { needed: true } });
   }
   if (p === "auth/login") {
     const ident = String(body.id || "").trim(), a = await acctFind(env, ident);
@@ -5454,8 +5595,9 @@ async function acctPublic(req, env, p, body) {
     if (f.c >= 5) { await secEvent(env, "auth_lockout", a ? a.uid : "unknown", ip, "auth/login"); const m = Math.max(1, Math.ceil((f.t0 + 900000 - Date.now()) / 60000)); return appJson(req, { ok: false, locked: true, retry_min: m, error: en ? `Too many wrong tries. Try again in ${m} min, or reset your password.` : `Chala sarlu tappu password. ${m} min tarvatha try cheyyi, leda password reset cheyyi.` }, 429); }
     if (!a || !(await pwCheck(String(body.password || ""), a.pw))) { await failAdd(env, fk, f); return appJson(req, { ok: false, tries_left: Math.max(0, 5 - f.c), error: en ? "Wrong email/phone or password." : "Email/phone leda password tappu." }, 401); }
     await env.KV.delete(fk);
+    await pubIdAllot(env, a);
     const token = await newSession(env, a);
-    return appJson(req, { ok: true, token, number: a.phone || "", owner: a.phone ? appAllowed(env, a.phone).owner : false, account: { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "" } });
+    return appJson(req, { ok: true, token, number: a.phone || "", owner: a.phone ? appAllowed(env, a.phone).owner : false, account: { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "", pubid: a.pubid || "" } });
   }
   if (p === "auth/forgot") {
     // Identity-based routing (Ajju 2026-12-05): an email identity gets an
@@ -5511,9 +5653,9 @@ async function acctPublic(req, env, p, body) {
     if (c.phone && !(await acctResetPhones(env, a)).includes(c.phone)) return appJson(req, { ok: false, error: en ? "Wrong code." : "Code tappu." }, 400);
     a.pw = await pwMake(String(body.password)); a.pwv = (a.pwv || 1) + 1; // old sessions stop working
     if (c.phone && c.phone !== a.phone) { const other = await env.KV.get(`ph:${c.phone}`); if (!other || other === a.uid) { a.phone = c.phone; await env.KV.put(`ph:${c.phone}`, a.uid); } }
-    a.pphone = ""; await acctPut(env, a);
+    a.pphone = ""; await acctPut(env, a); await pubIdAllot(env, a);
     await env.KV.delete(`pwfail:${a.uid}:${req.headers.get("cf-connecting-ip") || "0"}`);
-    return appJson(req, { ok: true, token: await newSession(env, a), number: a.phone || c.phone || "", owner: a.phone ? appAllowed(env, a.phone).owner : false, account: { name: a.name, email: a.email, phone: a.phone || "", phone_pending: "" } });
+    return appJson(req, { ok: true, token: await newSession(env, a), number: a.phone || c.phone || "", owner: a.phone ? appAllowed(env, a.phone).owner : false, account: { name: a.name, email: a.email, phone: a.phone || "", phone_pending: "", pubid: a.pubid || "" } });
   }
   return appJson(req, { ok: false, error: "not found" }, 404);
 }
@@ -5550,6 +5692,7 @@ async function acctPrivate(req, env, u, p, body) {
     const id = `u_${a.uid}`;
     const keys = [`acct:${a.uid}`, `em:${a.email}`, `pv:${a.uid}`, `pwr:${a.uid}`, `sess:${u.tok}`, `h:${id}`, `appjob:${id}`, `tier:${id}`];
     if (a.phone && (await env.KV.get(`ph:${a.phone}`)) === a.uid) keys.push(`ph:${a.phone}`);
+    if (a.pubid) keys.push(`pubid:${a.pubid}`); if (a.phone) keys.push(`pubidfor:${a.phone}`);
     for (const pr of Object.keys(KEYPROV)) keys.push(`ukey:${id}:${pr}`);
     await Promise.all(keys.map(k => env.KV.delete(k)));
     return appJson(req, { ok: true, deleted: true }); // WhatsApp history of a linked phone (h:<number>) is kept: it belongs to the WhatsApp chat
