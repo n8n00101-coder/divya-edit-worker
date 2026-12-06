@@ -791,6 +791,40 @@ def _voice_reword_hint(history):
     return None
 
 
+def _app_fix_hint(history):
+    """After an html_app_check failure, the next move is fixing
+    the named broken code — not calling html_app_check again
+    (app loop run 2: checks at steps 25/28/31/38/50/56/58/74/75/83
+    with no edit between). Returns the fix instruction while the
+    last app check FAILED and no file mutation has succeeded
+    since."""
+    hist = list(history or [])
+    for idx in range(len(hist) - 1, -1, -1):
+        h = hist[idx]
+        action = str(h.get("action") or "")
+        result = str(h.get("result") or "")
+        if action in ("edit_file", "file_write", "file_append") \
+                and result.startswith("ok:"):
+            return None
+        if action != "html_app_check":
+            continue
+        if result.startswith("FAILED:"):
+            broken = ""
+            marker = "broken code: "
+            if marker in result:
+                broken = result.split(marker, 1)[1][:160]
+            hint = ("html_app_check FAILED: fix the app before "
+                    "checking again. search_text the broken code, "
+                    "edit_file the correction (string concatenation, "
+                    "no backticks), then re-run html_app_check.")
+            if broken:
+                hint += f" Broken code: {broken}"
+            return hint
+        if result.startswith("ok:"):
+            return None
+    return None
+
+
 def _selected_from_result(result, tools):
     """Tools named in a tool_select result (full, untruncated
     result text — the recorded copy is capped)."""
@@ -1308,6 +1342,12 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
     def _loop_observation():
         if not director:
             return observation
+        appfix = _app_fix_hint(history)
+        if appfix:
+            parts = [appfix]
+            if observation:
+                parts.append(str(observation))
+            return " ".join(parts)
         reword = _voice_reword_hint(history)
         if reword:
             parts = [reword]
@@ -1636,6 +1676,17 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                 "on a named sentence. Reword that sentence "
                 "with edit_file, run script_check, then "
                 "call divi_voice again.")
+        # App-fix guard (app loop run 2): after an
+        # html_app_check failure, re-checking before any file
+        # mutation is refused — the fix comes first.
+        if gate_refusal is None and name == "html_app_check" \
+                and _app_fix_hint(history):
+            gate_refusal = (
+                "REFUSED (app-fix guard): html_app_check "
+                "already FAILED and no file has been edited "
+                "since. search_text the broken code, edit_file "
+                "the correction, then call html_app_check "
+                "again.")
         # Repeat guard (supervised runs 15-17): identical
         # read-only calls with no intervening change burn the
         # step budget (file_list/script_check loops). Refuse
