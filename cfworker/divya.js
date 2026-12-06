@@ -8478,7 +8478,7 @@ async function appAssist(env, u, body, lang) {
         const vid = sn && sn.resourceId && sn.resourceId.videoId;
         if (!vid) return fallback();
         const url = "https://www.youtube.com/watch?v=" + vid;
-        return done(en ? `Playing the latest video from ${sn.channelTitle || ch}: "${sn.title}".` : `${sn.channelTitle || ch} latest video play chestunna: "${sn.title}".`, { type: "play", query: ch, url });
+        return done(en ? `Opening the latest video from ${sn.channelTitle || ch} in the YouTube app: "${sn.title}".` : `${sn.channelTitle || ch} latest video YouTube app lo open chestunna: "${sn.title}".`, { type: "play", query: ch, url });
       } catch { return fallback(); }
     }
     case "play": {
@@ -8490,8 +8490,8 @@ async function appAssist(env, u, body, lang) {
       const vid = await ytFirstVideoId(env, u.n, q).catch(() => "");
       if (vid) {
         const url = "https://www.youtube.com/watch?v=" + vid;
-        if (wa) return done(en ? `Playing ${q} on YouTube — tap the link if it doesn't open.\n${url}` : `${q} YouTube lo play chestunna — open avvakapothe link nokku.\n${url}`, { type: "play", query: q, url, videoId: vid });
-        return done(en ? `Playing ${q} on YouTube.` : `${q} YouTube lo play chestunna.`, { type: "play", query: q, url, videoId: vid });
+        if (wa) return done(en ? `Opening ${q} in the YouTube app — tap the link if it doesn't open.\n${url}` : `${q} YouTube app lo open chestunna — open avvakapothe link nokku.\n${url}`, { type: "play", query: q, url, videoId: vid });
+        return done(en ? `Opening ${q} in the YouTube app.` : `${q} YouTube app lo open chestunna.`, { type: "play", query: q, url, videoId: vid });
       }
       if (wa) return done(en ? `YouTube search for ${q}: tap the link.\n${ytSearch}` : `${q} kosam YouTube search link: ${ytSearch}\nLink nokku, first result play cheyyi.`, { type: "play", query: q, url: ytSearch });
       return done(en ? `Opening YouTube for ${q}. Autoplay depends on YouTube; if it doesn't start, tap the first result.` : `${q} kosam YouTube open chestunna. Auto play YouTube meeda depend avuthundi; start avvakapothe first result nokku.`, { type: "play", query: q, url: ytSearch });

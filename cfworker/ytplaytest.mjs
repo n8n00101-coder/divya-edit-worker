@@ -76,7 +76,7 @@ let r = await post(makeWorld(true), "play telugu song");
 check("api: action is play", r.action && r.action.type === "play", JSON.stringify(r.action));
 check("api: watch url", r.action && r.action.url === "https://www.youtube.com/watch?v=dQw4w9WgXcQ", JSON.stringify(r.action));
 check("api: videoId carried", r.action && r.action.videoId === "dQw4w9WgXcQ");
-check("api: reply claims playing", /play chestunna/i.test(r.reply || ""), r.reply);
+check("api: reply says opening in app (phone outcome reported by app)", /YouTube app lo open chestunna/i.test(r.reply || ""), r.reply);
 
 // 2. HTML route (no token) resolves a watch URL.
 MODE = "html";
