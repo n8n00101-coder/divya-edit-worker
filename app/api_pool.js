@@ -1,5 +1,5 @@
 "use strict";
-/* Julie host failover — ordered pool of up to 4 server endpoints.
+/* Julie host failover — ordered pool of up to 5 server endpoints.
    Ajju's order (2026-12-03): when the main server's limit ends, Julie
    must auto-shift to a backup server and keep working, across at least
    4 servers, returning to the primary when it is healthy again.
@@ -23,7 +23,7 @@
     const out = [];
     const seenBase = new Set();
     for (const s of Array.isArray(list) ? list : []) {
-      if (!s || out.length >= 4) continue;
+      if (!s || out.length >= 5) continue;
       const bases = [];
       for (const b of Array.isArray(s.bases) ? s.bases : [s.base]) {
         const nb = normBase(b);
