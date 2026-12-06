@@ -72,6 +72,12 @@ def _confined(root_real, path_arg):
     else None (the caller refuses). An absolute path_arg is honoured
     only when it too resolves inside the root."""
     p = str(path_arg or "")
+    # M38 (2026-12-06): a brain wrote "~/workspace/.../script.txt"
+    # and confinement silently created a literal "~" directory
+    # inside the workspace. Home-style paths are refused so the
+    # brain retries with a plain workspace-relative name.
+    if p == "~" or p.startswith("~/") or "/~/" in p:
+        return None
     cand = p if os.path.isabs(p) else os.path.join(root_real, p)
     real = os.path.realpath(cand)
     if real == root_real:
@@ -83,7 +89,8 @@ def _confined(root_real, path_arg):
 
 def _refused(path_arg):
     return False, (f"REFUSED: path {path_arg!r} escapes the job "
-                   f"workspace — file tools only work inside it")
+                   f"workspace — file tools only work inside it; "
+                   f"use a plain relative name like 'script.txt'")
 
 
 def register_workspace_tools(reg, root, job_record=None):
