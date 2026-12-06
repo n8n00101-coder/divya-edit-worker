@@ -402,7 +402,7 @@ body.blind .tabbar a{font-size:15px}
 
 /* v48 (Take Control): live runner-browser panel in the chat mini-box */
 .tc-panel{margin-top:8px}
-.tc-img{width:100%;border:1px solid var(--line);border-radius:10px;display:block;background:#000;min-height:120px;margin-top:6px}
+.tc-img{width:100%;border:1px solid var(--line);border-radius:10px;display:block;background:#000;aspect-ratio:412/915;object-fit:cover;object-position:top;margin-top:6px}
 .tc-panel .keyrow{display:flex;gap:8px;margin-top:8px}
 .tc-panel .keyrow input{flex:1;min-width:0;font-size:15px;padding:10px 12px}
 #modelCard .field{display:block;margin-top:10px}
@@ -490,12 +490,21 @@ input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=
    draws a 1px outline box for the empty replaced element (box-on-box over
    the black stage). Hide it until a real frame sets src. */
 .lv-stage img:not([src]){display:none}
-/* v96: zoomed live view — the desktop frame (1280x800) at 200% width,
-   pannable, for reading small page text on a phone. Toggled by the
-   header 🔍 button or a double-tap on the frame. */
-.lv-stage.zoom{overflow:auto;display:block}
-.lv-stage.zoom img{width:200%;max-width:none;height:auto;max-height:none}
+/* v194 (Ajju: "urke zoom ndhuku avthundhi"): NO zoom anywhere — the
+   v96 double-tap 200% zoom is gone (the runner frame is phone-size
+   412x915 now, nothing needs magnifying), double-tap zoom is off
+   app-wide, and the frame takes no browser gestures at all (taps and
+   swipes are handled by the app itself). */
+html{touch-action:manipulation}
+.lv-stage img{touch-action:none;user-select:none;-webkit-user-select:none}
+/* v194: phone browsers auto-zoom the whole page when a focused input
+   renders under 16px — every text input stays at 16px+ so focus
+   never zooms the app. */
+.step .keyrow input,.tc-panel .keyrow input,.lv-mini input,.bubble-input input{font-size:16px}
 .lv-bar{background:#171717;border-top-color:#3A3A3A}
+/* v193: hidden keyboard input — focusable so the phone keyboard opens
+   on a page tap, but never visible as a control. */
+.lv-kbd{position:absolute;left:0;bottom:0;width:2px;height:2px;opacity:.01;border:0;padding:0;font-size:16px;background:transparent;color:transparent;caret-color:transparent}
 .lv-btn{background:#303030;color:#FFFFFF}
 .lv-btn.primary{background:#FFFFFF;color:#0D0D0D}
 .lv-btn.pressed{transform:scale(.96);opacity:.8}
@@ -722,7 +731,7 @@ body.kb-open .tabbar{display:none}
 .scroll{padding-top:calc(72px + var(--sat));padding-bottom:calc(92px + var(--sab))}
 /* chat: hero floats over the message list (display-only, never blocks taps) */
 #s-chat .chat-hero{position:absolute;top:calc(70px + var(--sat));left:0;right:0;z-index:6;pointer-events:none}
-.msgs{padding-top:calc(160px + var(--sat));padding-bottom:calc(168px + var(--sab))}
+.msgs{padding-top:calc(196px + var(--sat));padding-bottom:calc(190px + var(--sab))} /* v188: clear the floating penguin header + composer so no message or card button sits under them */
 /* chat composer floats above the tab bar */
 .composer-wrap{position:absolute;left:0;right:0;bottom:calc(88px + var(--sab));z-index:70;padding:6px 12px 2px}
 /* bottom tab bar floats over every screen */
@@ -1261,7 +1270,8 @@ html[data-theme=dark]{
 .lecture-preview-item{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:900;color:#17324f;max-width:72px;text-align:center}
 .lecture-preview-item .b-obj{width:54px;height:54px}
 .lecture-card-body{display:flex;flex-direction:column;gap:3px}
-.lecture-card-title{font-size:18px;font-weight:900;line-height:1.15}
+.lecture-card-title{font-size:18px;font-weight:900;line-height:1.15;overflow-wrap:anywhere}
+.lecture-card{scroll-margin-bottom:200px;scroll-margin-top:200px}
 .lecture-card-sub{font-size:13px;font-weight:700;color:#475569}
 .lecture-open{align-self:flex-start;margin-top:5px;background:linear-gradient(135deg,#2563EB,#0EA5E9);color:#fff;border-radius:999px;padding:7px 12px;font-size:13px;font-weight:900;box-shadow:0 7px 16px rgba(37,99,235,.22)}
 body.lecture-open{overflow:hidden}
@@ -1506,8 +1516,11 @@ body.drawer-open .composer-wrap,body.drawer-open .tabbar{display:none}
 .tok-ring{width:132px;height:132px;transform:rotate(-90deg)}
 .tok-ring circle{fill:none;stroke-width:11;stroke-linecap:round}
 .ring-track{stroke:var(--surface2)}
-.ring-week{stroke:#2563eb;transition:stroke-dasharray .5s ease}
-.ring-perm{stroke:#b9d2ff;opacity:.65;transition:stroke-dasharray .5s ease,stroke-dashoffset .5s ease}
+.ring-week{stroke:#a8c8f5;transition:stroke-dasharray .5s ease}
+.ring-perm{stroke:#2563eb;transition:stroke-dasharray .5s ease,stroke-dashoffset .5s ease}
+.tok-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:baseline}
+.tok-dot-week{background:#a8c8f5}
+.tok-dot-perm{background:#2563eb}
 .ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
 .ring-center b{font-size:21px;font-weight:800;letter-spacing:-.5px}
 .dash-tok-side{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -1698,6 +1711,183 @@ body[data-screen="chat"] #s-chat:has(.msg) .msgs{padding-top:calc(52px + var(--s
 .lec-cap-preview.cap-typewriter{font-family:ui-monospace,monospace;font-weight:500;text-align:left;justify-content:flex-start}
 .lec-cap-preview.pos-top{align-items:flex-start}
 .lec-cap-preview.pos-center{align-items:center}
+/* v177 live motion (Hark motion vocabulary): dim others, count-up,
+   fill, morph, pop-in stage, stick idle breathing, flow dash */
+.board.has-focus .sk-step.shown:not(.focus){opacity:1} /* v188: board ink stays pure black — no dimming to gray */
+.sk-step.focus .sk-count{transform-box:fill-box;transform-origin:center;animation:skCount .3s ease both}
+@keyframes skCount{from{opacity:0;transform:scale(.2)}to{opacity:1;transform:scale(1)}}
+.sk-step.focus .sk-fillbar{transform-box:fill-box;transform-origin:left center;animation:skFill .7s ease both}
+@keyframes skFill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.sk-step.shown .sk-anim-morph{animation:skMorph 2.6s ease-in-out infinite}
+@keyframes skMorph{0%,100%{transform:scale(1) rotate(0deg)}50%{transform:scale(1.07) rotate(1.5deg)}}
+.sk-step.focus .sk-stagepop{transform-box:fill-box;transform-origin:center;animation:skPop .3s ease both}
+@keyframes skPop{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
+.sk-step.shown .sk-stick{transform-box:fill-box;transform-origin:center;animation:skBreathe 3.2s ease-in-out infinite}
+@keyframes skBreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
+.sk-step.focus .sk-draw{animation:skdraw .55s ease both}
+@media (prefers-reduced-motion:reduce){.sk-count,.sk-fillbar,.sk-anim-morph,.sk-stagepop,.sk-stick{animation:none!important}}
+
+/* v181 (Ajju screenshot 2026-12-06): NO white bands top/bottom —
+   header options and bottom tab options float OVER the content
+   with no background (Muse method). The v154 reserved-zone margins
+   made white strips; content now scrolls under the floating
+   options, with start padding so the first card (token ring) is
+   never clipped under the header. */
+#screens{margin-top:0;margin-bottom:0}
+.screen .scroll{padding-top:calc(58px + var(--sat));padding-bottom:calc(88px + var(--sab));scroll-padding-top:calc(58px + var(--sat));scroll-padding-bottom:calc(88px + var(--sab))}
+.screen .pad{padding-top:calc(58px + var(--sat));padding-bottom:calc(88px + var(--sab))}
+.tabbar{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.appbar{background:transparent!important;border-bottom:0!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+
+/* v181 Plan screen (Ajju screenshot 2026-12-06): packs are clear
+   bordered option boxes with a visible Buy button, mature sizing. */
+#payPacks{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.pay-pack-box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.pp-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.pp-price{font-size:17px;font-weight:800}
+.pp-tok{font-size:13px;color:var(--muted);white-space:nowrap}
+.pay-pack-box .pay-pack{flex:none;width:100%;height:38px;min-height:38px;aspect-ratio:auto;border-radius:999px;background:var(--text);color:var(--bg);font-weight:700;font-size:14px;border:0;cursor:pointer}
+.pay-pack-box .pay-pack:disabled{opacity:.5}
+.plan-card .plan-buy{height:38px;min-height:38px;aspect-ratio:auto;width:auto;border-radius:999px;background:var(--text);color:var(--bg);font-weight:700;font-size:14px;border:0;cursor:pointer;padding:0 20px}
+
+/* v181 selected screen designs (Ajju 2026-12-06 "As it is pettu"):
+   the shown Plan/Chat/Connect/Settings/Setup/Voice designs applied
+   as-is — soft grey page, white bordered cards, small blue-tint
+   pills, green status chips, Muse small sizes. Standing rules kept:
+   header/tab options float with NO background band, chat stays
+   full-screen, token ring permanent solid blue / weekly pale sky. */
+:root{--bg:#f7f7f8;--surface:#ffffff;--surface2:#eef0f4;--panel:#ffffff;--input:#ffffff;--text:#16181d;--muted:#7a7f8a;--muted2:#9aa0ab;--line:#ececf0;--me:#ececf0;--bot:#f7f7f8;--shadow:none}
+html[data-theme=dark]{--shadow:none}
+body,#app{background:var(--bg)}
+.card,.list{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:none}
+.card{padding:14px;margin-bottom:12px}
+.list{margin-bottom:12px}
+.list.flat{border:0;margin:0}
+.row{min-height:56px;padding:11px 14px;gap:11px;border-bottom:1px solid #f0f0f3}
+.row:last-child{border-bottom:0}
+.d-title{font-size:19px;font-weight:650;letter-spacing:-.2px;margin:2px 0 4px}
+.d-sub{font-size:12.5px;color:var(--muted);margin:0 0 14px}
+.d-h,.surf-h{font-size:13px;font-weight:650;color:var(--text);margin:16px 2px 8px}
+.d-h:first-child,.surf-h:first-child{margin-top:0}
+.d-name{font-size:14px;font-weight:600}
+.d-desc{font-size:11.5px;color:var(--muted);margin-top:1px}
+.grow{flex:1;min-width:0}
+.d-btn{font-size:12.5px;font-weight:600;color:#2f5fd0;background:#eef2fb;border-radius:999px;padding:7px 13px;flex:none;border:0;cursor:pointer;min-height:34px}
+.d-btn.solid{background:#16181d;color:#fff}
+.d-btn:disabled{opacity:.5}
+.pill.go{background:#eef2fb;color:#2f5fd0;min-height:34px;padding:0 13px;font-size:12.5px}
+.pill.ok{background:#e7f5ec;color:#1c7a3d;min-height:26px;padding:0 9px;font-size:11px;font-weight:600}
+.pill.wait{background:#fdf3e0;color:#9a6a12;min-height:26px;padding:0 9px;font-size:11px;font-weight:600}
+.prov .pi{width:34px;height:34px;border-radius:10px;background:#eef2fb;color:#2f5fd0;font-size:15px}
+.prov .pt b{font-size:14px;font-weight:600}
+.prov .pt span{font-size:11.5px}
+.switch{width:40px;height:23px}
+.switch span{background:#d8dbe2;border:0}
+.switch span:after{width:18px;height:18px;left:3px;top:2.5px;background:#fff;box-shadow:none}
+.switch input:checked+span{background:#16181d}
+.switch input:checked+span:after{transform:translateX(16px)}
+.btn.primary{background:#16181d;color:#fff;border-radius:999px;min-height:38px;font-size:13.5px;padding:0 18px}
+.d-bar{height:5px;background:#eef0f4;border-radius:99px;overflow:hidden;margin-top:10px}
+.d-bar i{display:block;height:100%;background:#2f5fd0;border-radius:99px;transition:width .4s}
+/* floating chrome: no background bands (container), options float */
+.appbar,.tabbar{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.tabbar a{background:transparent}
+.tabbar a[aria-current=page]{background:#16181d;color:#fff;border-radius:50%}
+/* chat: full-screen, design bubbles/cards/composer */
+#s-chat{background:var(--bg)}
+.chat-hero{align-items:flex-start;text-align:left;padding:calc(58px + var(--sat)) 16px 2px;gap:0;background:transparent}
+.chat-hero .d-sub{margin-bottom:6px}
+.msgs{padding:8px 16px 8px;gap:8px}
+.msg{font-size:14px;line-height:1.5}
+.msg.me{background:#ececf0;border-radius:18px 18px 4px 18px;padding:10px 13px}
+.msg.bot{background:transparent;border:0;padding:4px 2px}
+.composer{background:#fff;border:1px solid var(--line);border-radius:999px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.setup-box,.lec-card,.job-card{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:none}
+/* plan */
+.plan-summary{display:flex;gap:14px;align-items:center}
+.plan-ring{width:86px;height:86px;flex:none}
+.ps-side{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ps-side b{font-size:15px}
+.ps-side span{font-size:12px;color:var(--muted)}
+#payPacks{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:0}
+.pay-pack-box{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;align-items:flex-start;gap:0}
+.pp-price{font-size:17px;font-weight:700}
+.pp-tok{font-size:12px;color:var(--muted);margin:2px 0 10px}
+.plan-rows{padding:6px 14px}
+.plan-row{display:flex;align-items:center;gap:11px;padding:11px 2px;border-bottom:1px solid #f0f0f3}
+.plan-row:last-child{border-bottom:0}
+.plan-price{font-size:15px;font-weight:700;flex:none}
+.plan-voice-note{margin:8px 2px 4px}
+.pay-method-row{padding:2px}
+/* settings */
+.set-profile{display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit}
+.set-av{width:40px;height:40px;border-radius:50%;background:#16181d;color:#fff;font-weight:600;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none}
+.set-profile .grow{display:flex;flex-direction:column}
+.row.danger,.row.link.danger{color:#c0392b}
+/* setup */
+.setup-summary .ss-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.setup-summary .ss-top b{font-size:16px}
+.allow-card .list{margin-top:8px}
+/* voice */
+.voice-hero{text-align:center;padding:26px 14px}
+.voice-hero .orb-btn{margin:0 auto 14px;display:block}
+.voice-hero .orb{width:92px;height:92px;border-radius:50%;background:#16181d;color:#fff;display:flex;align-items:center;justify-content:center;margin:0 auto}
+.voice-hero .orb svg{width:34px;height:34px;stroke:#fff}
+.voice-hero .orb i,.voice-hero .orb b{display:none}
+.voice-hero .orb[data-state="listen"]{background:#2f5fd0}
+.wave{display:flex;gap:3px;justify-content:center;align-items:flex-end;height:26px;margin-top:16px}
+.wave i{width:3px;background:#2f5fd0;border-radius:2px}
+.voice-hero:has(.orb[data-state="listen"]) .wave i{animation:waveB .8s ease-in-out infinite alternate}
+.voice-hero:has(.orb[data-state="listen"]) .wave i:nth-child(2n){animation-delay:.15s}
+.voice-hero:has(.orb[data-state="listen"]) .wave i:nth-child(3n){animation-delay:.3s}
+@keyframes waveB{from{transform:scaleY(.5)}to{transform:scaleY(1.15)}}
+@media (prefers-reduced-motion:reduce){.wave i{animation:none!important}}
+/* v181 design proof fixes: pack Buy is the small design pill, plans
+   rows sit in the white design card, chat title/sub always visible
+   above the full-screen message area. */
+.pay-pack-box .pay-pack{width:auto;height:auto;min-height:34px;padding:7px 13px}
+#planList{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:6px 14px;display:block;overflow:hidden}
+#s-chat .chat-hero,#s-chat:has(.msg) .chat-hero{position:static!important;padding:calc(58px + var(--sat)) 16px 2px!important}
+.chat-hero .brand-status{display:inline!important}
+/* v181 design: segmented controls at Muse small sizes */
+.seg{border-radius:999px;background:#eef0f4;padding:3px}
+.seg button{min-height:30px;padding:5px 10px;font-size:12.5px;border-radius:999px}
+.seg button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+
+/* v182: Allow notifications — bell left of profile, panel below header */
+.notif-btn{position:relative}
+.notif-badge{position:absolute;top:1px;right:1px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:#d92d20;color:#fff;font-size:9.5px;font-weight:700;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.notif-panel{position:fixed;top:calc(52px + var(--sat));right:10px;width:min(340px,calc(100vw - 20px));max-height:60vh;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.18);z-index:40;padding:12px}
+.notif-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.notif-head b{font-size:14px}
+.notif-row{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.notif-row .grow{flex:1;min-width:0}
+.d-btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+
+/* v183 (Ajju screenshots 2026-12-06): chat screen = floating penguin
+   top-middle (Muse style) with online + live progress directly
+   under it, NO white block, NO "Chat" title. Messages reserve top
+   and bottom space so nothing is clipped or covered by the floating
+   penguin, composer, or tab options. */
+#s-chat{padding-top:0!important}
+#s-chat .chat-hero,#s-chat:has(.msg) .chat-hero{position:absolute!important;top:calc(6px + var(--sat))!important;left:50%!important;right:auto!important;transform:translateX(-50%);z-index:6;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:0!important;background:transparent!important;box-shadow:none!important;text-align:center}
+#s-chat .chat-hero .mascot{display:block!important;width:44px;height:44px;object-fit:contain}
+#s-chat .chat-live{margin:0;font-size:11.5px;line-height:1.3;color:var(--muted);white-space:nowrap;background:transparent!important;display:flex;flex-direction:column;align-items:center;gap:1px}
+#s-chat .live-progress:empty{display:none}
+#s-chat .chat-live .brand-status{display:inline!important;font-size:11.5px;background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
+#s-chat .live-progress.working{color:var(--text);font-weight:600}
+#s-chat .msgs{padding-top:calc(104px + var(--sat))!important;padding-bottom:calc(154px + var(--sab))!important;scroll-padding-top:calc(104px + var(--sat));scroll-padding-bottom:calc(154px + var(--sab))}
+body.kb-open #s-chat .msgs{padding-bottom:calc(96px + var(--sab))!important;scroll-padding-bottom:calc(96px + var(--sab))}
+/* v183 bubble chat-only mode (#/chat?bubble=1): messages + composer
+   only — no app header, tab bar, drawer, title, or hero. */
+body.chat-only .appbar,body.chat-only .tabbar,body.chat-only .drawer,body.chat-only .drawer-bg,body.chat-only .notif-panel,body.chat-only #bubble,body.chat-only .net-banner,body.chat-only #s-chat .chat-hero{display:none!important}
+body.chat-only #screens{margin:0!important}
+body.chat-only #s-chat{padding-top:0!important}
+body.chat-only #s-chat .msgs{padding-top:12px!important;padding-bottom:calc(84px + var(--sab))!important;scroll-padding-top:12px;scroll-padding-bottom:calc(84px + var(--sab))}
+body.chat-only .composer-wrap{bottom:calc(8px + var(--sab))!important}
+/* v183: in-app bubble panel resize grip (bottom-right corner) */
+.bubble-panel{position:relative}
+.bubble-resize{position:absolute;right:2px;bottom:2px;width:40px;height:40px;z-index:5;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 55%,var(--muted2) 55%,var(--muted2) 62%,transparent 62%,transparent 72%,var(--muted2) 72%,var(--muted2) 79%,transparent 79%);border-radius:0 0 14px 0}
 
 /* v177 voice live-talk: stop control + always-visible text input */
 .v-stop{align-self:center;margin:2px 0 10px;min-width:120px}
@@ -1719,3 +1909,92 @@ body[data-screen="chat"] #s-chat:has(.msg) .msgs{padding-top:calc(52px + var(--s
 .plugin-list{display:flex;flex-direction:column;gap:2px}
 .plugin-head{font-size:12px;font-weight:700;color:var(--muted);padding:8px 10px 2px}
 .plugin-list .add-item{min-height:40px;padding-left:12px;font-size:14px}
+
+/* v187 (Ajju 2026-12-06 11:42-11:46 IST): chat screen matches the
+   selected Chat design as-is — 36px circular floating top controls,
+   black avatar circle, design message size, white composer pill with
+   a 34px black circular send, floating tab pill with the black
+   active circle. Containers stay transparent (no white bands). The
+   penguin floats top-middle on the chat screen only; no "Online"
+   text shows — only the live-progress line under the penguin. */
+body[data-screen="chat"] .appbar{padding:calc(14px + var(--sat)) 14px 0!important;gap:8px}
+body[data-screen="chat"] .appbar .icon-btn,body[data-screen="chat"] .appbar .tab-chip,body[data-screen="chat"] .appbar .avatar-btn{width:36px!important;height:36px!important;flex:0 0 36px!important;border-radius:50%!important;background:rgba(255,255,255,.92)!important;border:0!important;box-shadow:0 1px 4px rgba(0,0,0,.08)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body[data-screen="chat"] .appbar .icon-btn svg,body[data-screen="chat"] .appbar .avatar-btn svg{width:19px;height:19px}
+body[data-screen="chat"] .appbar .avatar{width:36px;height:36px;background:#16181d;color:#fff;border-radius:50%}
+body[data-screen="chat"] .appbar .avatar svg{stroke:#fff}
+body:not([data-screen="chat"]) #s-chat .chat-hero{display:none!important}
+#s-chat .chat-live .brand-status{display:none!important}
+#s-chat .msgs{padding-top:calc(88px + var(--sat))!important;scroll-padding-top:calc(88px + var(--sat))}
+#s-chat .msg{font-size:13.5px;line-height:1.55}
+#s-chat .msg.me{max-width:78%;padding:10px 13px;border-radius:18px 18px 4px 18px;background:#ececf0}
+body[data-screen="chat"] .composer-wrap{bottom:calc(72px + var(--sab))!important;padding:0 14px!important}
+body[data-screen="chat"] .composer{min-height:46px;padding:6px!important;gap:3px;border-radius:999px;background:#fff;border:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.05)}
+body[data-screen="chat"] .composer textarea{font-size:13.5px;line-height:1.35;padding:8px 4px}
+body[data-screen="chat"] .composer .icon-btn,body[data-screen="chat"] .composer .send-btn{width:34px!important;height:34px!important;min-height:34px!important;flex:0 0 34px!important;aspect-ratio:1;border-radius:50%!important;align-self:center}
+body[data-screen="chat"] .composer #chatSend{background:#16181d!important;color:#fff!important}
+body[data-screen="chat"] .composer #chatSend:disabled{background:#ececf0!important;color:var(--muted2)!important;opacity:1}
+body[data-screen="chat"] .tabbar{position:fixed!important;left:14px!important;right:14px!important;bottom:calc(16px + var(--sab))!important;margin:0!important;padding:8px 6px!important;background:rgba(255,255,255,.96)!important;border:1px solid #ececf0!important;border-radius:999px!important;box-shadow:0 4px 18px rgba(0,0,0,.07)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;z-index:5}
+body[data-screen="chat"] .tabbar a{width:38px!important;height:38px!important;min-height:38px!important;justify-self:center;border-radius:50%!important;background:transparent}
+body[data-screen="chat"] .tabbar a[aria-current=page]{background:#16181d!important;color:#fff!important}
+body[data-screen="chat"] .tabbar a svg{width:20px;height:20px}
+
+/* v190 3D blueprint mechanical style: blueprint field is drawn in
+   the SVG; glyph strokes turn blueprint-white, focus is yellow. */
+.mech-bp-title .sk-letter-draw,.bp-label .sk-letter-draw{stroke:#EAF6FF}
+.mech-bp-title circle.sk-letter-draw,.bp-label circle.sk-letter-draw{fill:#EAF6FF}
+.m-focusring.mech-bp-focus .m-ring{stroke:#7DE3FF}
+.m-focusring.mech-bp-focus .m-ring2{stroke:#FFD166;opacity:.35}
+.sk-step.focus .mech-hl{stroke:#FFD166;stroke-width:3.4}
+.sk-step.focus .mech-spark{stroke:#FFD166}
+/* v189 mechanical cutaway: live working motion + focus highlight */
+.mech-piston{animation:mechPiston 1.15s ease-in-out infinite}
+@keyframes mechPiston{0%,100%{transform:translateY(-9px)}50%{transform:translateY(17px)}}
+.mech-crank{transform-box:fill-box;transform-origin:center;animation:mechSpin 1.15s linear infinite}
+.mech-wheel{transform-box:fill-box;transform-origin:center;animation:mechSpin 2.3s linear infinite}
+@keyframes mechSpin{to{transform:rotate(360deg)}}
+.mech-spark{animation:mechSpark 1.15s steps(1) infinite}
+@keyframes mechSpark{0%,55%{opacity:0}60%,78%{opacity:1}82%,100%{opacity:0}}
+.mech-chain{animation:mechChain .5s linear infinite}
+@keyframes mechChain{to{stroke-dashoffset:-9}}
+.mech-flow{animation:mechFlow 1.15s ease-in-out infinite}
+@keyframes mechFlow{0%,100%{opacity:.25}50%{opacity:1}}
+.sk-step.focus .mech-hl{stroke:#FFD166;stroke-width:3.4}
+.sk-step.focus .mech-spark{stroke:#FFD166}
+@media (prefers-reduced-motion:reduce){.mech-piston,.mech-crank,.mech-wheel,.mech-spark,.mech-chain,.mech-flow{animation:none}}
+
+/* v190: the floating header (circles + penguin + live progress)
+   reserves its full height — the first chat card (setup banner)
+   starts below it, never under the penguin or progress text. */
+#s-chat .msgs{padding-top:calc(140px + var(--sat))!important;scroll-padding-top:calc(140px + var(--sat))}
+
+/* v192 (Ajju screenshots 2026-12-06): nothing sits under the
+   floating chrome. The chat scroll box starts BELOW the header
+   row so a scrolled message can never slide under the penguin
+   or the header circles; the composer add-menu reserves its
+   space in the message list; home scroll clears the tab bar. */
+/* v193: NO reserved strip above the chat — the 72px screen padding
+   painted the white band Ajju keeps seeing. The scroll box fills
+   the screen and messages pass UNDER the floating header circles
+   and penguin, Muse-style; the 140px list inset keeps the first
+   message clear of the header at rest. */
+#s-chat{padding-top:0!important}
+#s-chat .chat-hero{top:calc(10px + var(--sat))!important}
+#s-chat .msgs{padding-top:calc(140px + var(--sat))!important;scroll-padding-top:calc(140px + var(--sat))}
+body.add-open #s-chat .msgs{padding-bottom:calc(420px + var(--sab))!important;scroll-padding-bottom:calc(420px + var(--sab))}
+.scroll{padding-bottom:calc(124px + var(--sab))}
+.dash-grid li{display:flex}
+.dash-grid a{flex:1;min-height:84px}
+.ring-center b{max-width:96px;text-align:center}
+.v-state:empty{display:none}
+.v-text-form{margin-top:12px}
+
+/* v195 (Ajju screenshots 2026-12-06): no text or card is covered.
+   The chat scroll box is clipped BELOW the floating header row +
+   penguin + live progress (transparent reserve — no white band),
+   so scrolled messages can never slide under the header circles;
+   the bottom inset clears composer + tab bar so the setup card
+   and last message are fully visible. */
+#s-chat{padding-top:calc(96px + var(--sat))!important}
+#s-chat .msgs{padding-top:8px!important;scroll-padding-top:8px;padding-bottom:calc(172px + var(--sab))!important;scroll-padding-bottom:calc(172px + var(--sab))}
+body.chat-only #s-chat{padding-top:0!important}
+body.chat-only #s-chat .msgs{padding-top:12px!important}

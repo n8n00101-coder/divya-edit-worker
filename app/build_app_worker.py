@@ -21,7 +21,7 @@ export default { async fetch(req){
   if(!p) return new Response("Not found", {status:404});
   const h = {"content-type":F[p].t, "x-content-type-options":"nosniff", "referrer-policy":"strict-origin-when-cross-origin",
     "permissions-policy":"microphone=(self), camera=()",
-    "cache-control": (p==="/sw.js"||p==="/"||p.endsWith(".html")||p.endsWith(".webmanifest")) ? "no-cache" : "public, max-age=3600"};
+    "cache-control": (p==="/sw.js"||p==="/"||p.endsWith(".html")||p.endsWith(".webmanifest")||p.endsWith(".js")||p.endsWith(".css")) ? "no-cache" : "public, max-age=3600"}; // 2026-12-06: app.js/css were max-age=3600 — phones kept old screens after updates; code assets now revalidate every load
   if(p==="/sw.js") h["service-worker-allowed"]="/";
   return new Response(bytes(p), {headers:h});
 }};
