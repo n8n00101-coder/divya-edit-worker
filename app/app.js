@@ -21,7 +21,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v178";
+const APP_V = "julie-v179";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
@@ -1290,7 +1290,8 @@ function skGeometryCheck(layout, steps) {
         /* v166 hard gate: no line may touch or cross any word's
            bounding area — endpoints included. */
         const lr = labelRects[i];
-        if (skSegHitsRect(p, q, { x1: lr.x1 - 6, y1: lr.y1 - 6, x2: lr.x2 + 6, y2: lr.y2 + 6 })) issues.push(`line-on-word-${i}`);
+        const wm = lk.gap ? 2.5 : 6;
+        if (skSegHitsRect(p, q, { x1: lr.x1 - wm, y1: lr.y1 - wm, x2: lr.x2 + wm, y2: lr.y2 + wm })) issues.push(`line-on-word-${i}`);
         if (i === lk.a || i === lk.b || i === lk.skip) return;
         if (skSegHitsRect(p, q, skRect(n))) issues.push(`link-crosses-${i}`);
       });
@@ -1504,9 +1505,13 @@ function skLayoutFor(format, n, steps, mode, gapBoost, titleRect) {
               const cx = px + packGap / 2 + s.w / 2, cy = py + packGap / 2 + s.h / 2;
               const shortLeft = Math.min(f.w - W, f.h - H);
               const waste = (f.w * f.h - W * H) / 1000;
-              let score = shortLeft * (usePrev ? (fitHeavy ? 2.4 : 1.5) : 3) + waste * (usePrev ? .12 : .08) + rnd() * (usePrev ? 6 : 3);
+              let score = shortLeft * (usePrev ? (fitHeavy ? 1.6 : .7) : 3) + waste * (usePrev ? .12 : .08) + rnd() * (usePrev ? 6 : 3);
               if (prev) {
-                score += Math.hypot(cx - prev.x, cy - prev.y) * (fitHeavy ? .3 : .5);
+                /* v179 (Ajju 2026-12-06): steps are drawn side by
+                   side as the explanation goes — the next step
+                   lands beside the previous one, so the small
+                   arrow can sit in the nearest-side gap. */
+                score += Math.hypot(cx - prev.x, cy - prev.y) * (fitHeavy ? 1.1 : 2.4);
                 if ((cx - prev.x) * dirL < -24) score += 22;
                 if (cy < prev.y - 34) score += 12;
               } else if (usePrev) score += cy * .3;
@@ -1531,7 +1536,7 @@ function skLayoutFor(format, n, steps, mode, gapBoost, titleRect) {
        that keep every gap) to shorten the spoken-order path —
        consecutive steps end up neighbours in a wandering human
        zigzag across the page, down and back, never a grid. */
-    const flowCost = () => { let c = pts[0].y * 6; for (let i = 1; i < n; i++) c += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y) + Math.max(0, pts[i - 1].y - pts[i].y) * .6; return c; };
+    const flowCost = () => { let c = pts[0].y * 6; for (let i = 1; i < n; i++) { const d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); c += d + Math.max(0, d - 85) * 3 + Math.max(0, pts[i - 1].y - pts[i].y) * .6; } return c; };
     const fitsAt = (idx, x, y) => {
       const r = rectOf(x, y, pts[idx].s);
       if (r.x1 < X0 || r.x2 > X1 || r.y1 < Y0 || r.y2 > Y1) return false;
@@ -1553,8 +1558,16 @@ function skLayoutFor(format, n, steps, mode, gapBoost, titleRect) {
         } else { a.x = ax; a.y = ay; b.x = bx; b.y = by; }
       } else {
         const p = pts[i], prev = pts[i - 1], next = pts[Math.min(n - 1, i + 1)];
-        const tx = rnd() < .5 ? (prev.x + next.x) / 2 + (rnd() - .5) * 44 : prev.x + (rnd() - .5) * 76;
-        const ty = rnd() < .5 ? (prev.y + next.y) / 2 + (rnd() - .5) * 44 : prev.y + 14 + rnd() * 34;
+        let tx, ty;
+        if (rnd() < .55) {
+          /* flush beside the previous step (nearest side) */
+          const pr = rectOf(prev.x, prev.y, prev.s), side = Math.floor(rnd() * 4);
+          tx = side === 0 ? pr.x2 + minGap + p.s.w / 2 : side === 1 ? pr.x1 - minGap - p.s.w / 2 : prev.x + (rnd() - .5) * 30;
+          ty = side === 2 ? pr.y2 + minGap + p.s.h / 2 : side === 3 ? pr.y1 - minGap - p.s.h / 2 : prev.y + (rnd() - .5) * 30;
+        } else {
+          tx = rnd() < .5 ? (prev.x + next.x) / 2 + (rnd() - .5) * 44 : prev.x + (rnd() - .5) * 76;
+          ty = rnd() < .5 ? (prev.y + next.y) / 2 + (rnd() - .5) * 44 : prev.y + 14 + rnd() * 34;
+        }
         if (fitsAt(i, tx, ty)) {
           const ox = p.x, oy = p.y; p.x = tx; p.y = ty;
           const nc = flowCost();
@@ -1635,95 +1648,69 @@ function skLayoutFor(format, n, steps, mode, gapBoost, titleRect) {
       }
       if (!moved) break;
     }
-    /* connectors routed on a fine grid around every label and
-       note, shortcut, then corner-cut into smooth hand curves —
-       a connector can never touch a word or cross another note. */
+    /* v179 (Ajju 2026-12-06): arrow marks like his references —
+       ONE short small hand arrow in the middle of the gap
+       between consecutive steps, just enough to read "after
+       this step, this step" (MAKE MARKS -> MAKE MODELS style).
+       No long connector curves across the board. The arrow
+       lives only in clear gap space and touches no word,
+       label or drawing; a gap too tight for a clear arrow
+       gets no arrow rather than crowding. */
     const labelRects = nodes.map((nd, i) => skLabelRect(nd, steps[i]));
     const nodeRects = nodes.map(nd => skRect(nd));
-    const segBad = (p, q, a, b) => {
+    const els = nodes.map((nd, i) => [skDrawingRect(nd), labelRects[i]]);
+    const segClear = (p, q, a, b) => {
       for (let i = 0; i < nodes.length; i++) {
         const lr = labelRects[i];
-        if (skSegHitsRect(p, q, { x1: lr.x1 - 6, y1: lr.y1 - 6, x2: lr.x2 + 6, y2: lr.y2 + 6 })) return true;
-        if (i !== a && i !== b && skSegHitsRect(p, q, nodeRects[i])) return true;
+        if (skSegHitsRect(p, q, { x1: lr.x1 - 3, y1: lr.y1 - 3, x2: lr.x2 + 3, y2: lr.y2 + 3 })) return false;
+        const dr = els[i][0];
+        if (skSegHitsRect(p, q, { x1: dr.x1 - 2, y1: dr.y1 - 2, x2: dr.x2 + 2, y2: dr.y2 + 2 })) return false;
+        if (i !== a && i !== b && skSegHitsRect(p, q, nodeRects[i])) return false;
       }
-      if (titleRect && skSegHitsRect(p, q, titleRect)) return true;
-      return false;
+      if (titleRect && skSegHitsRect(p, q, { x1: titleRect.x1 - 2, y1: titleRect.y1 - 2, x2: titleRect.x2 + 2, y2: titleRect.y2 + 2 })) return false;
+      return true;
     };
-    const CELL = 4, GW = Math.ceil(BW / CELL), GH = Math.ceil(BH / CELL);
-    const cellBlocked = (gx, gy, a, b) => {
-      const cx = gx * CELL + CELL / 2, cy = gy * CELL + CELL / 2;
-      for (let i = 0; i < nodes.length; i++) {
-        const lr = labelRects[i];
-        if (cx > lr.x1 - 6 && cx < lr.x2 + 6 && cy > lr.y1 - 6 && cy < lr.y2 + 6) return true;
-        if (i !== a && i !== b) { const r = nodeRects[i]; if (cx > r.x1 - 1 && cx < r.x2 + 1 && cy > r.y1 - 1 && cy < r.y2 + 1) return true; }
+    const gapArrow = (a, b) => {
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      /* closest points between the two steps' real elements
+         (drawing/label), not the padded note boxes */
+      let pa2 = null, pb = null, bestD = Infinity;
+      for (const ra of els[a]) for (const rb of els[b]) {
+        const pa = { x: clamp((rb.x1 + rb.x2) / 2, ra.x1, ra.x2), y: clamp((rb.y1 + rb.y2) / 2, ra.y1, ra.y2) };
+        const pb0 = { x: clamp(pa.x, rb.x1, rb.x2), y: clamp(pa.y, rb.y1, rb.y2) };
+        const pa0 = { x: clamp(pb0.x, ra.x1, ra.x2), y: clamp(pb0.y, ra.y1, ra.y2) };
+        const d = Math.hypot(pb0.x - pa0.x, pb0.y - pa0.y);
+        if (d < bestD) { bestD = d; pa2 = pa0; pb = pb0; }
       }
-      if (titleRect && cx > titleRect.x1 - 1 && cx < titleRect.x2 + 1 && cy > titleRect.y1 - 1 && cy < titleRect.y2 + 1) return true;
-      return false;
-    };
-    const route = (a, b) => {
-      const ra = skDrawingRect(nodes[a]), rb = skDrawingRect(nodes[b]);
-      const edgePt = (r, t) => { const dx = t.cx - r.cx, dy = t.cy - r.cy; const tt = Math.min(dx ? (r.ds / 2) / Math.abs(dx) : Infinity, dy ? (r.ds / 2) / Math.abs(dy) : Infinity); return { cx: r.cx + dx * tt, cy: r.cy + dy * tt }; };
-      const da = edgePt(ra, rb), db = edgePt(rb, ra);
-      const findCell = pt => {
-        const gx0 = Math.max(0, Math.min(GW - 1, Math.floor(pt.cx / CELL))), gy0 = Math.max(0, Math.min(GH - 1, Math.floor(pt.cy / CELL)));
-        const cands = [];
-        for (let gy = Math.max(0, gy0 - 4); gy <= Math.min(GH - 1, gy0 + 4); gy++) for (let gx = Math.max(0, gx0 - 4); gx <= Math.min(GW - 1, gx0 + 4); gx++) cands.push([Math.hypot(gx * CELL + CELL / 2 - pt.cx, gy * CELL + CELL / 2 - pt.cy), gx, gy]);
-        cands.sort((x, y) => x[0] - y[0]);
-        for (const [, gx, gy] of cands) if (!cellBlocked(gx, gy, a, b) && !segBad({ x: pt.cx, y: pt.cy }, { x: gx * CELL + CELL / 2, y: gy * CELL + CELL / 2 }, a, b)) return [gx, gy];
-        return [gx0, gy0];
-      };
-      const [sx, sy] = findCell(da), [tx, ty] = findCell(db);
-      const open = [[0, sx, sy]], came = new Map(), gScore = new Map([[sy * GW + sx, 0]]);
-      const hOf = (x, y) => Math.hypot(x - tx, y - ty);
-      let found = false;
-      while (open.length) {
-        let bi = 0;
-        for (let k = 1; k < open.length; k++) if (open[k][0] < open[bi][0]) bi = k;
-        const [, cx, cy] = open.splice(bi, 1)[0];
-        if (cx === tx && cy === ty) { found = true; break; }
-        const g0 = gScore.get(cy * GW + cx) || 0;
-        for (const [ddx, ddy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-          const nx = cx + ddx, ny = cy + ddy;
-          if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
-          if (!(nx === tx && ny === ty) && cellBlocked(nx, ny, a, b)) continue;
-          if (segBad({ x: cx * CELL + CELL / 2, y: cy * CELL + CELL / 2 }, { x: nx * CELL + CELL / 2, y: ny * CELL + CELL / 2 }, a, b)) continue;
-          const ng = g0 + (ddx && ddy ? 1.42 : 1), key = ny * GW + nx;
-          if (ng < (gScore.get(key) ?? Infinity)) { gScore.set(key, ng); came.set(key, cy * GW + cx); open.push([ng + hOf(nx, ny), nx, ny]); }
-        }
+      const dx = pb.x - pa2.x, dy = pb.y - pa2.y;
+      const gap = Math.hypot(dx, dy);
+      if (gap < 9) return null;
+      const ux = dx / gap, uy = dy / gap;
+      const len = Math.max(7, Math.min(13, gap - 7));
+      const mx = (pa2.x + pb.x) / 2, my = (pa2.y + pb.y) / 2;
+      const ang = Math.atan2(uy, ux), s = Math.min(5.5, len * .45);
+      const r1 = v => Math.round(v * 10) / 10;
+      /* try the gap midpoint first, then small nudges around it
+         — the arrow stays a short mark near the middle of the
+         gap, never a long connector. */
+      /* Ajju 2026-12-06: steps sit side by side; the arrow goes
+         on the nearest facing side, centred exactly in the
+         middle of that gap (tiny sideways nudge only when a
+         third note sits exactly on the centre spot). */
+      const cands = [];
+      for (const po of [0, -4, 4, -8, 8]) cands.push([mx - uy * po, my + ux * po]);
+      for (const [cx, cy] of cands) {
+        const p = { x: cx - ux * len / 2, y: cy - uy * len / 2 }, q = { x: cx + ux * len / 2, y: cy + uy * len / 2 };
+        if (!segClear(p, q, a, b)) continue;
+        const b1 = { x: q.x - s * Math.cos(ang - .5), y: q.y - s * Math.sin(ang - .5) };
+        const b2 = { x: q.x - s * Math.cos(ang + .42), y: q.y - s * Math.sin(ang + .42) };
+        if (!segClear(b1, q, a, b) || !segClear(b2, q, a, b)) continue;
+        return { a, b, arrow: true, gap: true, poly: [[r1(p.x), r1(p.y)], [r1(q.x), r1(q.y)]] };
       }
-      if (!found) return [[da.cx, da.cy], [db.cx, db.cy]];
-      const cells = [];
-      let key = ty * GW + tx;
-      while (key !== undefined) { cells.push([key % GW, Math.floor(key / GW)]); key = came.get(key); }
-      cells.reverse();
-      const rpts = [[da.cx, da.cy], [sx * CELL + CELL / 2, sy * CELL + CELL / 2], ...cells.slice(1, -1).map(c => [c[0] * CELL + CELL / 2, c[1] * CELL + CELL / 2]), [tx * CELL + CELL / 2, ty * CELL + CELL / 2], [db.cx, db.cy]];
-      const out = [rpts[0]];
-      let i = 0;
-      while (i < rpts.length - 1) {
-        let j = rpts.length - 1;
-        while (j > i + 1 && segBad({ x: rpts[i][0], y: rpts[i][1] }, { x: rpts[j][0], y: rpts[j][1] }, a, b)) j--;
-        out.push(rpts[j]); i = j;
-      }
-      /* Chaikin corner-cutting: the angular route becomes a
-         smooth hand curve; kept only while every segment still
-         clears every word and note. */
-      let smooth = out;
-      for (let pass = 0; pass < 2; pass++) {
-        const cut = [smooth[0]];
-        for (let k = 1; k < smooth.length; k++) {
-          const p = smooth[k - 1], q = smooth[k];
-          cut.push([p[0] * .75 + q[0] * .25, p[1] * .75 + q[1] * .25], [p[0] * .25 + q[0] * .75, p[1] * .25 + q[1] * .75]);
-        }
-        cut.push(smooth[smooth.length - 1]);
-        let ok = true;
-        for (let k = 1; k < cut.length && ok; k++) if (segBad({ x: cut[k - 1][0], y: cut[k - 1][1] }, { x: cut[k][0], y: cut[k][1] }, a, b)) ok = false;
-        if (!ok) break;
-        smooth = cut;
-      }
-      return smooth.map(p => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]);
+      return null;
     };
     const links = [];
-    for (let i = 1; i < n; i++) links.push({ a: i - 1, b: i, arrow: true, poly: route(i - 1, i) });
+    for (let i = 1; i < n; i++) { const lk = gapArrow(i - 1, i); if (lk) links.push(lk); }
     return { nodes, links, under: "", w: BW, h: BH, dense: true, titleRect: titleRect || null };
   }
   switch (format) {
@@ -2732,7 +2719,10 @@ function skLinkSvg(lk, layout) {
   if (lk.arrow && pts.length > 1) {
     const q = { x: pts[pts.length - 1][0], y: pts[pts.length - 1][1] };
     const prev = { x: pts[pts.length - 2][0], y: pts[pts.length - 2][1] };
-    const a = Math.atan2(q.y - prev.y, q.x - prev.x), s1 = 8.5 + skJ((lk.b || 0) * 7, 1.2), s2 = 7 + skJ((lk.b || 0) * 11, 1.2);
+    const a = Math.atan2(q.y - prev.y, q.x - prev.x);
+    const segLen = Math.hypot(q.x - prev.x, q.y - prev.y);
+    const cap = lk.gap ? Math.min(6, segLen * .45) : Infinity;
+    const s1 = Math.min(8.5 + skJ((lk.b || 0) * 7, 1.2), cap), s2 = Math.min(7 + skJ((lk.b || 0) * 11, 1.2), cap);
     head = `<path class="sk-draw" pathLength="100" d="${skSmoothD([[(q.x - s1 * Math.cos(a - .5)), (q.y - s1 * Math.sin(a - .5))], [q.x, q.y], [(q.x - s2 * Math.cos(a + .42)), (q.y - s2 * Math.sin(a + .42))]])}" stroke="#000000" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
   }
   return dot + line + head;
