@@ -170,6 +170,24 @@ TOOL_META = {
                         "cost": "fast",
                         "use": "Hark editing gates before delivery",
                         "avoid": "a FAIL blocks delivery as success"},
+    "tab_gate_check": {"caps": ["taste-gates", "audio-qc"],
+                       "cost": "fast",
+                       "use": "Tab delivery gates: numbers, "
+                              "title fit, pacing, captions, "
+                              "off-topic graphics",
+                       "avoid": "a FAIL blocks delivery"},
+    "tab_style_plan": {"caps": ["hark-format", "editing-moves"],
+                       "cost": "fast",
+                       "use": "Tab style plan: documentary / "
+                              "motion graphics / kinetic / "
+                              "hybrid beats",
+                       "avoid": "needs a real script"},
+    "tab_frame_qc": {"caps": ["taste-gates"],
+                     "cost": "medium",
+                     "use": "extract 12-16 frames from final "
+                            "MP4: blank/black/variety check + "
+                            "contact sheet",
+                     "avoid": "run only on the final MP4"},
     "hark_format_plan": {"caps": ["hark-format"], "cost": "fast",
                          "use": "Hark graphic-beat format plan: top "
                                 "title, graphic beats, karaoke, "

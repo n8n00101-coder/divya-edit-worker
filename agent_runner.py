@@ -192,6 +192,7 @@ def build_tools(root, job=None):
     tools_registry.register_layout_tools(reg, root)
     tools_registry.register_render_tools(reg, root)
     tools_registry.register_produce_tools(reg, root)
+    tools_registry.register_tab_tools(reg, root)
     tools_registry.register_editing_tools(reg)
     tools_registry.register_voice_tools(reg, root)
     tools_registry.register_plan_tool(reg, job)

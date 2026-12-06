@@ -43,16 +43,22 @@ _ICONS = ["doc", "person", "sad", "clock"]
 
 
 def _num(text):
-    """First number in text (digits or number words), or None."""
-    m = re.search(r"\b(\d+(?:\.\d+)?)\b", text)
+    """First number in text (digits or number words), or None.
+    Comma-grouped digits stay ONE number ('12,000' -> 12000,
+    never 12 — Tab bug 2026-12-06); number words compose with
+    thousand/million multipliers."""
+    m = re.search(r"\b(\d{1,3}(?:,\d{3})+(?:\.\d+)?"
+                  r"|\d+(?:\.\d+)?)\b", text)
     if m:
-        v = float(m.group(1))
+        v = float(m.group(1).replace(",", ""))
         return int(v) if v == int(v) else v
     words = re.findall(r"[a-z]+", text.lower())
     total = 0
     seen = False
     for w in words:
-        if w in _NUM_WORDS:
+        if w in ("thousand", "million") and seen:
+            total *= 1000 if w == "thousand" else 1000000
+        elif w in _NUM_WORDS:
             total += _NUM_WORDS[w]
             seen = True
         elif seen:
@@ -114,13 +120,22 @@ def _kind_data(sentence, idx, used, diversify=False):
                         "icon": "doc"}
     if "percent" in low or "%" in s:
         n = _num(s)
-        col = "red" if any(k in low for k in
-                           ("risk", "death", "die", "higher")) \
-            else "yellow"
-        icon = "sad" if col == "red" else "person"
-        return "ring", {"pct": int(n or 0),
-                        "label": _label(s), "color": col,
-                        "icon": icon}
+        # Never default to zero (Tab bug): a percent line with
+        # no spoken number is a statement, not a 0% ring.
+        if n is not None:
+            negative = any(k in low for k in
+                           ("risk", "death", "die", "higher",
+                            "worse", "pain", "hurt", "danger"))
+            positive = any(k in low for k in
+                           ("better", "improve", "grow",
+                            "growth", "recover", "heal",
+                            "stronger", "gain"))
+            col = "red" if negative else (
+                "green" if positive else "yellow")
+            icon = "sad" if col == "red" else "person"
+            return "ring", {"pct": int(n),
+                            "label": _label(s), "color": col,
+                            "icon": icon}
     if "not about" in low and "about" in low.split("not about")[1]:
         a = s.split("about", 1)[1].strip().split()[0].upper()
         b = s.rstrip(".").split()[-1].upper()
@@ -136,8 +151,17 @@ def _kind_data(sentence, idx, used, diversify=False):
                         "label": _label(s)}
     n = _num(s)
     if n is not None:
+        negative = any(k in low for k in
+                       ("risk", "death", "die", "higher",
+                        "worse", "pain", "hurt", "danger"))
+        positive = any(k in low for k in
+                       ("better", "improve", "grow", "growth",
+                        "recover", "heal", "stronger", "gain"))
+        col = "red" if negative else (
+            "green" if positive else "yellow")
         return "counter", {"value": int(n), "suffix": "",
-                           "label": _label(s), "icon": "person"}
+                           "label": _label(s), "icon": "person",
+                           "color": col}
     # Content-true kinds only (deep mistake log D1/D2/D4/D6):
     # a stat graphic needs a real stat, a VS needs a real
     # contrast, a quote needs a real attribution. The old blind
@@ -204,8 +228,8 @@ def _statement_data(sentence):
                          "icon": icon}
 
 
-def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
-              min_beat_s=1.6, diversify=False):
+def beat_plan(sentences, words, sources=None, max_beat_s=3.5,
+              min_beat_s=1.6, diversify=False, style="hybrid"):
     """Sentences + [{w,s,e}] word timings -> render beats.
     Beats align to word boundaries; long sentences split near
     their midpoint word; short beats merge with the previous.
@@ -281,6 +305,21 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
             if i + 1 < len(raw) else float(words[b - 1]["e"]) + 0.8
         kind, data = _kind_data(sentences[si], i, used,
                                 diversify=diversify)
+        # Tab style presentation mapping (content stays
+        # truthful; only the visual form changes).
+        import tab_styles as _ts
+        _tab_style = _ts.normalize_style(style)
+        if _tab_style == "kinetic_typography" and kind not in (
+                "counter", "ring", "trend", "year"):
+            kind, data = "kinetic_text", _statement_data(
+                sentences[si])[1]
+        elif _tab_style == "documentary" and kind in (
+                "ring", "trend"):
+            kind, data = "counter", {
+                "value": data.get("pct", 0), "suffix": "%",
+                "label": data.get("label", ""),
+                "icon": data.get("icon", "doc"),
+                "color": data.get("color", "")}
         # Widget kinds (question / counter / list) repeat at
         # most twice per film (the TASTE-VARIETY cap); a third
         # repeat falls back to a truthful statement beat built
@@ -300,8 +339,15 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
             if data.get(key):
                 probes += str(data[key]).lower().split()
         if kind in ("counter", "ring", "trend"):
-            probes += [str(int(float(data.get(
-                "value", data.get("pct", 0)) or 0)))]
+            _v = int(float(data.get(
+                "value", data.get("pct", 0)) or 0))
+            probes += [str(_v), f"{_v:,}"]
+            # Spoken number words anchor the landing too
+            # ("twenty six percent" -> anchor on "twenty").
+            probes += [w for w in re.findall(
+                r"[a-z]+", sentences[si].lower())
+                if w in _NUM_WORDS
+                or w in ("thousand", "million")]
         kw_word = probes[0] if probes else ""
         for wi in range(a, b):
             if str(words[wi].get("w", "")).lower().strip(
@@ -315,9 +361,20 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
         # spoken keyword so it peaks on the word).
         _style = _sg.select_style(sentences[si]) if _sg \
             else "A"
+        _mode = _ts.STYLES[_tab_style]["scene_mode"]
+        if _mode == "alternate":
+            _mode = "card" if i % 2 == 0 else "scene"
+        _changes = []
+        _ct = start + 3.5
+        while _ct < end - 0.05:
+            _changes.append(round(_ct, 3))
+            _ct += 3.5
         beats.append({
             "pill": _pill(sentences[si]), "kind": kind,
             "data": data,
+            "vo": sentences[si],
+            "scene_mode": _mode,
+            "change_times": _changes,
             "source": (sources[si % len(sources)]
                        if sources else ""),
             "start": round(start, 3), "end": round(end, 3),
@@ -772,8 +829,46 @@ def _gate_plan(plan, words, loudness, layouts):
     beats = plan.get("beats") or []
     dur = float(plan.get("duration_s") or 0)
     sg_failures, sg_checks = _style_guide_qc(plan)
+    import tab_styles as _ts
+    style = _ts.normalize_style(plan.get("style"))
+    scenes = []
+    for b in beats:
+        data = b.get("data") or {}
+        scenes.append({
+            "kind": "graphic", "graphic": b.get("kind"),
+            "data": data, "vo": b.get("vo", ""),
+            "overlay": _ts._overlay_text(b.get("kind"), data),
+            "duration": round(float(b.get("end", 0))
+                              - float(b.get("start", 0)), 3),
+            "start": b.get("start", 0), "end": b.get("end", 0),
+            "source": b.get("source", ""),
+            "change_times": b.get("change_times") or [],
+            "scene_mode": b.get("scene_mode"),
+        })
+    cap_lines, cur = [], []
+    for w in words or []:
+        cur.append(str(w.get("w", "")))
+        if len(cur) >= 6 or cur[-1].endswith((".", "?", "!")):
+            cap_lines.append(" ".join(cur))
+            cur = []
+    if cur:
+        cap_lines.append(" ".join(cur))
     return {
         "require_format": True,
+        "require_tab": True,
+        "style": style,
+        "tab_style": style,
+        "title_lines": plan.get("title_lines") or [],
+        "full_title": " ".join(plan.get("title_lines") or []),
+        "duration_s": dur,
+        "caption_zone": list(_ts.TAB_ZONES["captions"]),
+        "caption_max_words": 6,
+        "caption_lines": cap_lines,
+        "zones": {k: list(v) for k, v in _ts.TAB_ZONES.items()},
+        "grade": _ts.STYLES[style]["grade"],
+        "vignette": _ts.STYLES[style]["vignette"],
+        "music_ducked": True,
+        "hook": (beats[0].get("vo", "") if beats else ""),
         "top_title": {"lines": plan.get("title_lines") or [],
                       "persistent": True},
         "graphic_beats_per_10s":
@@ -782,16 +877,14 @@ def _gate_plan(plan, words, loudness, layouts):
         "footer": "WHO TAUGHT US",
         "narration_wpm":
             round(len(words) / dur * 60, 1) if dur else 0.0,
-        "bg_type": "footage",
-        "transitions": ["crossfade", "slide", "scale"],
+        "bg_type": plan.get("bg_type") or "footage",
+        "bg_clips": plan.get("bg_clips") or [],
+        "transitions": ["cut", "zoom", "dissolve"],
         "edit_moves": {"cuts": len(beats),
                        "punch_ins": max(1, len(beats) // 3),
                        "sfx": len(beats)},
         "loudness": loudness,
-        "scenes": [{"kind": "graphic",
-                    "graphic": b.get("kind"),
-                    "source": b.get("source", "")}
-                   for b in beats],
+        "scenes": scenes,
         "layout": layouts[0] if layouts else {},
         "style_guide_qc": sg_failures,
         "style_guide_fails": [f["rule"] for f in sg_failures],
@@ -805,8 +898,15 @@ def _bg_motion(path):
     try:
         from PIL import Image
         import numpy as np
-        tmp = path + ".frames"
+        # Own scratch dir, cleared first: a stale ".frames"
+        # dir from another tool mixed frame sizes and the
+        # broadcast exception silently read as motion 0.0,
+        # burning all 5 produce iterations (tab re-render).
+        tmp = path + ".bgmotion"
         os.makedirs(tmp, exist_ok=True)
+        for _f in os.listdir(tmp):
+            if _f.endswith(".png"):
+                os.remove(os.path.join(tmp, _f))
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-i", path,
              "-vf", "fps=1,scale=108:192", "-frames:v", "20",
@@ -839,7 +939,8 @@ def _remaster(path):
 
 
 def produce_loop(title_lines, sentences, sources, words,
-                 voice_wav, bg_clips, out_path, max_iter=5):
+                 voice_wav, bg_clips, out_path, max_iter=5,
+                 style="hybrid"):
     """Render -> gates -> named fixes -> re-render. Returns
     (ok, info) with the iteration record."""
     import hark_gates
@@ -848,29 +949,44 @@ def produce_loop(title_lines, sentences, sources, words,
     if apparatus:
         return False, {"error": apparatus, "iterations": []}
     iterations = []
-    max_beat = 4.5
+    max_beat = 3.5
     zoom = 1.10
     diversify = False
+    import tab_styles as _ts
+    style = _ts.normalize_style(style)
+    bg_clips = [c for c in (bg_clips or []) if os.path.isfile(c)]
+    if style == "documentary" and not bg_clips:
+        return False, {"error": "documentary style needs real "
+                                "footage clips; none given",
+                       "iterations": iterations}
     for it in range(1, max_iter + 1):
         bp = beat_plan(sentences, words, sources,
                        max_beat_s=max_beat,
-                       diversify=diversify)
+                       diversify=diversify, style=style)
         plan = {"title_lines": list(title_lines or []),
                 "duration_s": bp["duration_s"],
                 "beats": bp["beats"],
+                "style": style,
+                "bg_type": "footage" if bg_clips else "code",
+                "bg_clips": bg_clips,
                 "beat_sheet": bp.get("beat_sheet") or [],
                 "topic": " ".join(title_lines or []),
                 "music_mood": hark_render.music_mood_for(
                     " ".join((title_lines or [])
                              + list(sentences or [])))}
-        bg_path = out_path + ".bg.mp4"
-        ok, info = bg_montage(bg_clips, bp["duration_s"],
-                              bg_path, zoom_end=zoom)
-        if not ok:
-            return False, {"error": info.get("error"),
-                           "iterations": iterations}
+        render_clips = []
+        if bg_clips:
+            bg_path = out_path + ".bg.mp4"
+            ok, info = bg_montage(
+                bg_clips, bp["duration_s"], bg_path,
+                dim=0.0 if style == "documentary" else -0.18,
+                zoom_end=zoom)
+            if not ok:
+                return False, {"error": info.get("error"),
+                               "iterations": iterations}
+            render_clips = [bg_path]
         ok, info = hark_render.render_film(
-            plan, words, voice_wav, [bg_path], out_path)
+            plan, words, voice_wav, render_clips, out_path)
         if not ok:
             return False, {"error": info.get("error"),
                            "iterations": iterations}
@@ -878,6 +994,7 @@ def produce_loop(title_lines, sentences, sources, words,
         gp = _gate_plan(plan, words, info.get("loudness"),
                         layouts)
         checks = hark_gates.check_format(gp)
+        checks = checks + hark_gates.tab_checks(gp)
         checks = checks + (gp.get("style_guide_checks")
                            or [])
         fails = [c for c in checks if c["status"] == "FAIL"]
@@ -903,9 +1020,16 @@ def produce_loop(title_lines, sentences, sources, words,
         fixes = []
         rules = " ".join(c["rule"] for c in fails).lower()
         if "density" in rules or "beat" in rules or \
-                bp["beats_per_10s"] < 2.5:
+                "pacing" in rules or bp["beats_per_10s"] < 2.5:
             max_beat = max(2.2, max_beat - 0.8)
-            fixes.append("split beats (density)")
+            fixes.append("split beats (density/pacing)")
+        if "number" in rules:
+            fixes.append("rebuild beats with comma-safe "
+                         "number parsing")
+        if "offtopic" in rules:
+            diversify = True
+            fixes.append("rebuild beats without banned "
+                         "graphics")
         if "variety" in rules:
             diversify = True
             fixes.append("diversify graphic kinds (variety)")
@@ -956,7 +1080,9 @@ def register_produce_tools(reg, root):
     def _beat(args):
         return True, beat_plan(args.get("sentences") or [],
                                args.get("words") or [],
-                               args.get("sources") or [])
+                               args.get("sources") or [],
+                               style=args.get("style")
+                               or "hybrid")
 
     def _montage(args):
         out = _conf(args, "out")
@@ -1022,7 +1148,9 @@ def register_produce_tools(reg, root):
         return produce_loop(args.get("title_lines") or [],
                             sentences,
                             args.get("sources") or [],
-                            words, voice, clips, out)
+                            words, voice, clips, out,
+                            style=args.get("style")
+                            or "hybrid")
 
     def _produce(args):
         voice = _conf(args, "voice_wav", True)
@@ -1039,7 +1167,9 @@ def register_produce_tools(reg, root):
                             args.get("sentences") or [],
                             args.get("sources") or [],
                             args.get("words") or [],
-                            voice, clips, out)
+                            voice, clips, out,
+                            style=args.get("style")
+                            or "hybrid")
 
     reg.register(
         "hark_beat_plan",
@@ -1051,7 +1181,11 @@ def register_produce_tools(reg, root):
          "words": {"type": "array", "required": True,
                    "desc": "[{w,s,e}] word timings"},
          "sources": {"type": "array", "required": False,
-                     "desc": "source microtext per sentence"}},
+                     "desc": "source microtext per sentence"},
+         "style": {"type": "string", "required": False,
+                   "desc": "Tab style: documentary|"
+                           "motion_graphics|"
+                           "kinetic_typography|hybrid"}},
         _beat, mutating=False, needs_allow=False, timeout=30)
     reg.register(
         "hark_bg_montage",
@@ -1100,7 +1234,9 @@ def register_produce_tools(reg, root):
          "bg_clips": {"type": "array", "required": True,
                       "desc": "background clip paths"},
          "out": {"type": "string", "required": True,
-                 "desc": "output mp4 path"}},
+                 "desc": "output mp4 path"},
+         "style": {"type": "string", "required": False,
+                   "desc": "Tab style (default hybrid)"}},
         _produce, mutating=True, needs_allow=False,
         timeout=1800)
     reg.register(
@@ -1120,7 +1256,9 @@ def register_produce_tools(reg, root):
          "bg_clips": {"type": "array", "required": True,
                       "desc": "background clip paths"},
          "out": {"type": "string", "required": True,
-                 "desc": "output mp4 path"}},
+                 "desc": "output mp4 path"},
+         "style": {"type": "string", "required": False,
+                   "desc": "Tab style (default hybrid)"}},
         _produce_file, mutating=True, needs_allow=False,
         timeout=1800)
     return reg
