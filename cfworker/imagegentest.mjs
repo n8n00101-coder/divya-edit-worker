@@ -36,7 +36,7 @@ class KVStub {
   async mget(keys) { const o = {}; for (const k of keys) o[k] = this.m.has(k) ? this.m.get(k) : null; return o; }
 }
 
-let outbox = [], brainImpl = async () => "Sare.", aiMode = "ok", aiCalls = [];
+let outbox = [], brainImpl = async () => "Sare.", aiMode = "ok", aiCalls = [], visionCalls = 0, visionMissingFirst = "";
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url);
   if (u.includes("graph.facebook.com")) {
@@ -63,7 +63,7 @@ function makeWorld() {
   const env = {
     KV: kv, OWNERS: USER, FRIENDS: "", GROQ_KEY: "gk-test", WA_TOKEN: "wa-test", PHONE_ID: "1555000111",
     GH_TOKEN: "gh-test", APP_KEK: Buffer.alloc(32, 7).toString("base64"), FORWARD_SECRET: "",
-    AI: { async run(model, input) { aiCalls.push({ model, prompt: input && input.prompt }); if (aiMode === "fail") throw new Error("ai down"); if (aiMode === "empty") return {}; return { image: JPEG_B64 }; } },
+    AI: { async run(model, input) { aiCalls.push({ model, prompt: input && input.prompt }); if (aiMode === "fail") throw new Error("ai down"); if (/vision/.test(model)) { visionCalls++; const els = String((input && input.prompt) || "").split("Elements:")[1] || ""; const keys = els.split(",").map(s => s.trim().replace(/\.$/, "")).filter(Boolean); return { response: keys.map(k => `${k}: ${visionMissingFirst === k && visionCalls === 1 ? "NO" : "YES"}`).join("\n") }; } if (aiMode === "empty") return {}; return { image: JPEG_B64 }; } },
   };
   outbox = []; aiCalls = [];
   return { kv, env };
@@ -101,7 +101,7 @@ function check(name, cond, extra = "") {
   const res = await appChat(w, "oka sunset image cheyu");
   check("I1 image returned", typeof res.image === "string" && res.image.startsWith("data:image/jpeg;base64,") && res.image.length > 1000, JSON.stringify(res).slice(0, 200));
   check("I1 ready line", /image ready/.test(res.reply || ""), (res.reply || "").slice(0, 120));
-  check("I1 flux model + prompt", aiCalls.length === 1 && /flux-1-schnell/.test(aiCalls[0].model) && /sunset/.test(aiCalls[0].prompt || ""), JSON.stringify(aiCalls));
+  check("I1 flux model + prompt", aiCalls.filter(c => /flux-1-schnell/.test(c.model)).length === 1 && /sunset/.test(aiCalls[0].prompt || ""), JSON.stringify(aiCalls));
 }
 // I2 — APP: English draw order
 {
@@ -159,6 +159,18 @@ function check(name, cond, extra = "") {
   aiMode = "ok"; const w = makeWorld(); brainImpl = async () => "Naa favourite pista green colour.";
   const r = await send(w, "Julie neeku favourite colour enti?");
   check("I10 WA chat passthrough", r.length === 1 && /pista green/.test(r[0].text || "") && aiCalls.length === 0, JSON.stringify(r).slice(0, 200));
+}
+
+// I11 — APP (v190, Ajju screenshot 2026-12-06 12:53 IST): family +
+// boat + ocean + 16th century must ALL ride the prompt; a first
+// image missing the boat is regenerated, never delivered.
+{
+  aiMode = "ok"; visionCalls = 0; visionMissingFirst = "boat"; const w = makeWorld();
+  const res = await appChat(w, "16 century lo oka family padava lo ocean lo travel chesthunatu ai image create cheyu");
+  const flux = aiCalls.filter(c => /flux-1-schnell/.test(c.model));
+  check("I11 prompt keeps every element", flux.length >= 1 && /family/.test(flux[0].prompt || "") && /boat/.test(flux[0].prompt || "") && /ocean/.test(flux[0].prompt || "") && /16th century/.test(flux[0].prompt || ""), JSON.stringify(flux.map(c => c.prompt)).slice(0, 300));
+  check("I11 missing boat regenerated", flux.length === 2 && /missed boat/.test(flux[1].prompt || "") && typeof res.image === "string" && res.image.length > 1000, JSON.stringify(flux.map(c => c.prompt)).slice(0, 300));
+  visionMissingFirst = "";
 }
 
 console.log(`\nimagegentest: ${pass} passed, ${fail} failed`);

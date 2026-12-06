@@ -44,6 +44,7 @@ class FakePage:
         self.url = "https://example.test/"
         self._shot = shot
         self.waits = []
+    def is_closed(self): return False  # W7: _tc_live_page liveness check
     def screenshot(self, type=None, quality=None):
         self.log.append(("shot", quality))
         return self._shot
@@ -77,6 +78,37 @@ check("tc_pump on an empty queue is a no-op (park semantics)",
       and S.tc_pump(None, {"tcInputs": [{"type": "click", "x": 1, "y": 1}]}) == 0)
 check("wait loops pump what they drain (def + check_stop + await call sites)",
       open("setup.py").read().count("tc_pump(") >= 3)
+
+# ---- (1b) v191: get_job itself pumps — NO wait loop can lose a tap --
+# Ajju 2026-12-06: manual Take Control clicks did nothing. The drain
+# point (get_job) now applies queued inputs to the live page itself,
+# so loops that never pumped (wait_for_fed_link, verify re-reads)
+# cannot discard them, and the tc flag the app set survives into
+# LAST_PROGRESS so heartbeats stop clearing it server-side.
+class FakeGetResp:
+    status_code = 200
+    text = ""
+    def __init__(self, job): self._job = job
+    def json(self): return {"job": self._job}
+page4 = FakePage()
+S._CUR["page"] = page4
+S.LAST_PROGRESS["tc"] = False
+S.httpx.get = lambda url, **kw: FakeGetResp({
+    "provider": "together", "state": "paused", "tc": True,
+    "tcInputs": [{"type": "click", "x": 640, "y": 400},
+                 {"type": "type", "text": "a"}]})
+j4 = S.get_job()
+check("v191 get_job applies drained clicks at the drain point",
+      ("click", 640.0, 400.0) in page4.log and ("type", "a", 25) in page4.log,
+      str(page4.log))
+check("v191 get_job clears tcInputs after applying (no double-apply)",
+      j4.get("tcInputs") == [] and j4.get("_tcApplied") == 2, str(j4))
+check("v191 get_job keeps the app-set tc flag for heartbeats",
+      S.LAST_PROGRESS.get("tc") is True)
+S._CUR["page"] = None
+j5 = S.get_job()
+check("v191 get_job with no live page keeps inputs for the caller",
+      len(j5.get("tcInputs") or []) == 2 and "_tcApplied" not in j5, str(j5))
 
 # ---- (3) frame cadence logic ----------------------------------------
 posts = []

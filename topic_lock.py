@@ -47,6 +47,12 @@ _STOP = {
     "too", "very",
     "story", "untold", "hidden", "truth", "really", "nobody",
     "tells", "explained", "inside", "full",
+    # Romanized Telugu filler (2026-12-06 video 5: the ordered topic
+    # "16 century lo oka padava tho chaala mandhi ocean lo
+    # veltthunatu ai" left "chaala" as a subject anchor no scene
+    # could ever match).
+    "chaala", "chala", "oka", "tho", "undhi", "undi", "unnayi",
+    "kuda", "kani", "ante", "gurinchi", "kosam", "cheyu", "cheyyi",
 }
 
 # Subject synonyms: the same documentary subject under its common
@@ -55,6 +61,21 @@ _SYNONYMS = {
     "car": "vehicle", "cars": "vehicle", "automobile": "vehicle",
     "automobiles": "vehicle", "vehicles": "vehicle",
     "ev": "electric vehicle", "evs": "electric vehicle",
+    # Romanized Telugu subjects <-> their English scene words
+    # (2026-12-06 video 5: scenes about a ship, sailors and the sea
+    # scored 0/7 against anchors {padava, mandhi, veltthunatu}).
+    "padava": "boat", "padavalu": "boat", "nauka": "boat",
+    "ship": "boat", "ships": "boat", "sailboat": "boat",
+    "samudram": "ocean", "samudra": "ocean", "sea": "ocean",
+    "seas": "ocean",
+    "mandhi": "people", "mandi": "people", "janam": "people",
+    "sailor": "people", "sailors": "people", "crew": "people",
+    "veltthunatu": "journey", "velthunatu": "journey",
+    "veltthunnatu": "journey", "velthunnatu": "journey",
+    "yatra": "journey", "sail": "journey", "sailing": "journey",
+    "voyage": "journey", "travel": "journey",
+    "travelling": "journey", "traveling": "journey",
+    "shatabdam": "century",
 }
 
 
