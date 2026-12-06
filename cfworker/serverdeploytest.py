@@ -112,6 +112,14 @@ fake4 = FakeHttpx(); setup.httpx = fake4
 check("secret set", setup.cf_set_secret("tok", "acc1", "RUNNER_KEY", "rk") is True)
 check("empty secret skipped", setup.cf_set_secret("tok", "acc1", "RUNNER_KEY", "") is False)
 
+# saved-token deploy+seed helper (zero-human-step path): deploys with an
+# existing token, sets runner secrets, posts the seed, returns done.
+fake5 = FakeHttpx(); setup.httpx = fake5
+res = setup._cf_deploy_and_seed({"seed": {"runnerKey": "rk", "appKek": "kek", "user": "u1"}}, "tok", "acc1", [])
+check("saved-token deploy done", res.get("status") == "done" and (res.get("extra") or {}).get("server_url") == "https://divya.useracct.workers.dev/api", str(res)[:300])
+check("saved-token seed posted", (res.get("extra") or {}).get("seeded") is True and any(c[1].endswith("/bootstrap/seed") for c in fake5.calls))
+check("saved-token secrets set", sum(1 for c in fake5.calls if "/secrets" in c[1]) == 2)
+
 # sign-in-only branch exists and never signs up (static proof)
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "setup.py"), encoding="utf-8").read()
 i = src.index('if job.get("noAccountCreate"):')

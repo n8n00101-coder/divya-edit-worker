@@ -134,7 +134,7 @@ PROFILES = {
                         "placement": "below_card", "big_stat": True},
         "graphics_whitelist": ("question", "ring", "counter", "year",
                                "list", "compare", "quote", "network",
-                               "trend", "burst", "icon_scene",
+                               "statement", "icon_scene",
                                "source_card", "data_chart",
                                "kinetic_text"),
         "diagram_kinds": ("growth", "checks", "arrow"),
@@ -824,6 +824,17 @@ def label_is_internal(label):
     return len(lab) > 44 or len(lab.split()) > 6
 
 
+def variety_allowed(n_scenes, distinct):
+    """Max beats one graphic kind may fill: 25% when 4+ kinds
+    are in play; with fewer kinds the balanced 3-kind share
+    (a 3-kind film cannot beat 3/9, but a 1-kind film still
+    fails)."""
+    import math as _math
+    if distinct >= 4:
+        return max(2, int(0.25 * n_scenes))
+    return max(2, _math.ceil(n_scenes / 3))
+
+
 def graphic_type(scene):
     scene = scene or {}
     gt = str(scene.get("graphic_type") or "").strip().lower()
@@ -987,14 +998,19 @@ def profile_checks(plan, profile):
         from collections import Counter
         # Footage is the sheet default, not a graphic — the variety
         # cap governs GRAPHIC types only (a film that is mostly
-        # footage is correct, not repetitive).
+        # footage is correct, not repetitive). The 25% cap binds
+        # when 4+ kinds are in play; with fewer kinds the cap is
+        # the balanced share (a 3-kind film cannot beat 3/9 —
+        # pilot 7f10cfb0; distinct-kind floor is TRAIT-VARIETY's
+        # job, not double-punished here).
         hist = Counter(graphic_type(s) for s in scenes
                        if graphic_type(s) != "footage")
+        _allowed_v = variety_allowed(len(scenes), len(hist))
         for kind, count in hist.items():
-            if count >= 3 and count / len(scenes) > 0.25:
+            if count > _allowed_v:
                 checks.append(_check(
                     "TASTE-VARIETY", False,
-                    f"graphic type '{kind}' fills {count}/{len(scenes)} beats (>25%)"))
+                    f"graphic type '{kind}' fills {count}/{len(scenes)} beats (cap {_allowed_v})"))
     if scenes and any("has_footage" in s for s in scenes):
         share = sum(1 for s in scenes if s.get("has_footage")) / len(scenes)
         checks.append(_check(

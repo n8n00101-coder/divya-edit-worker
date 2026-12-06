@@ -22,7 +22,7 @@ const code = [rx,
   extract("isStopIntent"), extract("isBareStop"), extract("isCreateOrder"),
   extract("isNoVideoEditOrder"), extract("isNewTopicOrder"), extract("isHowQuestion"),
   extract("howProcessReply"), extract("setupGuideReply"), extract("brainDownReply"),
-  extract("isRefusalText"), extract("waChatAnswer"),
+  extract("isRefusalText"), extract("stripReasoning"), extract("waChatAnswer"),
   "return { isStopIntent, isBareStop, isCreateOrder, isNoVideoEditOrder, isNewTopicOrder, isHowQuestion, howProcessReply, setupGuideReply, brainDownReply, isRefusalText, waChatAnswer };"
 ].join("\n");
 const F = new Function("chatWithFallback", code)(chatWithFallback);

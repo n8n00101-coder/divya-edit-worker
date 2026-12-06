@@ -716,3 +716,17 @@ def register_style_tools(reg, root):
     workspace). Implementation: style_tools.py."""
     import style_tools
     return style_tools.register_style_tools(reg, root)
+
+
+# --------------------------------------------------------- voice tools
+
+def register_voice_tools(reg, root):
+    """Register the voice tools (voice_clone_speak / voice_presets /
+    transcribe / dub_video / narrate_longform / voice_gallery),
+    confined to the job workspace. Cloning is consent-gated in
+    code (consent 'own' | 'owner_permission') on top of the
+    mutating tools' Allow gate; language support is labelled per
+    engine and unproven languages are refused, never faked.
+    Implementation: voice_tools.py."""
+    import voice_tools
+    return voice_tools.register_voice_tools(reg, root)

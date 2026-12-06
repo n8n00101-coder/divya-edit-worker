@@ -2688,7 +2688,37 @@ def _cf_deploy_and_seed(job, token, account_id, missing):
     """Deploy the user's Worker with an existing token + seed the
     backup. Shared by the browser token path and the saved-token
     API-only path. Returns the flow result."""
-    return _cf_deploy_and_seed(job, token, account_id, _cf_missing)
+    script = read_worker_script()
+    if not script:
+        return _fail("Worker deploy cheyyalekapoyanu: cfworker/divya.js repo lo dorakaledu — token save ayyindhi.", key=token, extra={"account_id": account_id})
+    dep_ok, dep_err, server_url = cf_deploy_worker(token, account_id, script)
+    if not dep_ok:
+        # Token is good and stored — only the deploy failed, so a later
+        # run can deploy without re-creating the account or token.
+        return _fail(f"Cloudflare Worker deploy avvaledu: {dep_err} — token save ayyindhi.", key=token, extra={"account_id": account_id, "token_missing_perms": missing})
+    # Host failover seed: give the backup its runner/KEK secrets, then
+    # seed account + session + brain keys + chat memory so chat
+    # continues on the backup with the same login. A seed failure does
+    # not un-deploy the server — it is named in the result, and the
+    # app asks for a backup login instead (honest fallback).
+    extra = {"account_id": account_id, "token_missing_perms": missing, "server_url": server_url}
+    seed = job.get("seed") or {}
+    if seed and server_url:
+        progress("running", "seed", "Backup server ki nee account + chat seed chesthunna.", "")
+        seeded = False
+        try:
+            cf_set_secret(token, account_id, "RUNNER_KEY", seed.get("runnerKey") or "")
+            cf_set_secret(token, account_id, "APP_KEK", seed.get("appKek") or "")
+            rs = httpx.post(server_url + "/bootstrap/seed",
+                            headers={"x-runner-key": seed.get("runnerKey") or ""},
+                            json={"seed": seed}, timeout=30)
+            seeded = rs.status_code == 200 and (rs.json() or {}).get("ok") is True
+            if not seeded:
+                extra["seed_error"] = f"seed HTTP {rs.status_code}"
+        except Exception as e:
+            extra["seed_error"] = f"seed failed: {e}"[:200]
+        extra["seeded"] = seeded
+    return _ok(key=token, extra=extra)
 
 
 def flow_cloudflare(page, job, cfg):
@@ -2838,37 +2868,7 @@ def flow_cloudflare(page, job, cfg):
     account_id = cf_get_account_id(token)
     if not account_id:
         return _fail("Cloudflare account id dorakaledu — token save ayyindhi, deploy malli try cheyyali.", key=token)
-    script = read_worker_script()
-    if not script:
-        return _fail("Worker deploy cheyyalekapoyanu: cfworker/divya.js repo lo dorakaledu — token save ayyindhi.", key=token, extra={"account_id": account_id})
-    dep_ok, dep_err, server_url = cf_deploy_worker(token, account_id, script)
-    if not dep_ok:
-        # Token is good and stored — only the deploy failed, so a later
-        # run can deploy without re-creating the account or token.
-        return _fail(f"Cloudflare Worker deploy avvaledu: {dep_err} — token save ayyindhi.", key=token, extra={"account_id": account_id, "token_missing_perms": _cf_missing})
-    # Host failover seed: give the backup its runner/KEK secrets, then
-    # seed account + session + brain keys + chat memory so chat
-    # continues on the backup with the same login. A seed failure does
-    # not un-deploy the server — it is named in the result, and the
-    # app asks for a backup login instead (honest fallback).
-    extra = {"account_id": account_id, "token_missing_perms": _cf_missing, "server_url": server_url}
-    seed = job.get("seed") or {}
-    if seed and server_url:
-        progress("running", "seed", "Backup server ki nee account + chat seed chesthunna.", "")
-        seeded = False
-        try:
-            cf_set_secret(token, account_id, "RUNNER_KEY", seed.get("runnerKey") or "")
-            cf_set_secret(token, account_id, "APP_KEK", seed.get("appKek") or "")
-            rs = httpx.post(server_url + "/bootstrap/seed",
-                            headers={"x-runner-key": seed.get("runnerKey") or ""},
-                            json={"seed": seed}, timeout=30)
-            seeded = rs.status_code == 200 and (rs.json() or {}).get("ok") is True
-            if not seeded:
-                extra["seed_error"] = f"seed HTTP {rs.status_code}"
-        except Exception as e:
-            extra["seed_error"] = f"seed failed: {e}"[:200]
-        extra["seeded"] = seeded
-    return _ok(key=token, extra=extra)
+    return _cf_deploy_and_seed(job, token, account_id, _cf_missing)
 
 
 # ---------- v70: Pexels (the user's OWN stock-footage key) ----------

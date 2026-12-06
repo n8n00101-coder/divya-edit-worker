@@ -21,11 +21,14 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v122";
+const APP_V = "julie-v180";
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
-const S = { token: store.get("token", ""), number: store.get("number", ""), acct: store.get("acct", null), lang: store.get("lang", "en"), voice: store.get("voice", true), vf: store.get("vf", false), blind: store.get("blind", false), theme: store.get("theme", "auto"), wake: store.get("wake", false), consent: store.get("consent", false), voiceId: store.get("voiceId", "house-julie"), lvMini: store.get("lvMini", false) }; // v106: default OFF — the live browser view carries Muse's elements only; the floating message box is an opt-in Julie extra (Settings), never part of the standard browser view
+const S = { token: store.get("token", ""), tok: store.get("tok", null), number: store.get("number", ""), acct: store.get("acct", null), admin: store.get("admin", false), lang: store.get("lang", "en"), voice: store.get("voice", true), vf: store.get("vf", false), blind: store.get("blind", false), theme: store.get("theme", "light"), wake: store.get("wake", false), consent: store.get("consent", false), voiceId: store.get("voiceId", "house-julie"), lvMini: store.get("lvMini", false) };
+if (!store.get("museLightV149", false)) { S.theme = "light"; store.set("theme", "light"); store.set("museLightV149", true); } // v149: Ajju selected Muse Design 4 clean light — existing phones move to it once; Settings can change it after.
+ // v106: default OFF — the live browser view carries Muse's elements only; the floating message box is an opt-in Julie extra (Settings), never part of the standard browser view
+let adminCheckState = S.admin ? "yes" : "unknown"; // v145: Admin screen explains itself instead of silently bouncing when admin is false/unchecked
 const isAndroid = /android/i.test(navigator.userAgent), isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata"; } catch { return "Asia/Kolkata"; } })();
 
@@ -35,39 +38,40 @@ function fmtTok(n) { n = Math.round(+n || 0); if (n >= 1e7) return (n / 1e7).toL
 const T = {
   te: {
     skip: "Content ki vellu", numLabel: "WhatsApp number", codeLabel: "6 ankela code",
-    loginSub: "Nee WhatsApp number ivvu. Code WhatsApp ki vasthundi.", loginSub2: "Nee personal AI. Login avvu leda kotha account create cheyyi.", loginWays: "Login vidhanam", tabLogin: "Login", tabSignup: "Sign up", tabWa: "WhatsApp",
+    loginSub: "Nee WhatsApp number ivvu. Code WhatsApp ki vasthundi.", loginSub2: "Nee personal AI.", loginWays: "Login vidhanam", tabLogin: "Login", tabSignup: "Sign up", tabWa: "WhatsApp",
     idLabel: "Email leda phone number", idPh: "Email leda phone number", pwLabel: "Password", newPwLabel: "Password (kanisam 8)", nameLabel: "Nee peru", emailLabel: "Email", phoneLabel: "Phone (WhatsApp) — optional", showPw: "Password chupinchu",
-    logIn: "Login", forgot: "Password marchipoyava?", createAcct: "Account create cheyyi", suHint: "Phone WhatsApp code tho verify ayyaka matrame link avuthundi. Kotha accounts Free plan lo untayi.",
-    forgotT: "Password reset", forgotSub: "Nee email leda verified phone ivvu. Reset code nee verified WhatsApp ki vasthundi.", sendResetCode: "Reset code pampu", backLogin: "Login ki venakki", setPw: "Kotha password set cheyyi", rsSentTo: n => `${n} ki WhatsApp lo code pampa.`,
+    logIn: "Login", forgot: "Password marchipoyava?", createAcct: "Account create cheyyi", suHint: "Kotha accounts Free plan lo start avthayi.",
+    forgotT: "Password reset", forgotSub: "Nee email leda verified phone ivvu. Email ki email code, phone ki WhatsApp code vasthundi.", fgWaBtn: "WhatsApp code pampu", sendResetCode: "Reset code pampu", backLogin: "Login ki venakki", setPw: "Kotha password set cheyyi", rsSentTo: n => `${n} ki WhatsApp lo code pampa.`, rsSentEmail: n => `${n} ki email lo code pampa.`, fgNoChannel: "Ee account ki WhatsApp phone link avvaledu, email code kuda ippudu pampaledu. Google tho login ayyi Profile lo password marchu, leda Julie owner ni adugu.",
     verifyPhoneT: "Phone verify", pvSentTo: n => `${n} ki WhatsApp lo 6 ankela code pampa.`, later: "Tarvatha", needId: "Email leda phone ivvu.", needPw: "Password ivvu.", need10: "10 ankela number ivvu.", triesLeft: n => ` (${n} tries migilayi)`,
     netBlockedT: "Julie server ki connect avvaledu.", netBlocked: "Nee network (ISP) *.workers.dev ni block chestundochu. Mobile data ↔ Wi-Fi marchi chudu, leda Private DNS (1.1.1.1 / dns.google) on cheyyi.", offline: "Internet ledu. Connection chusi malli try cheyyi.", retry: "Malli try cheyyi",
+    serverLimitT: "Julie server limit ayipoyindhi.", serverLimit: "Free server limit ayipoyindhi. Repu morning 5:30 ki reset avthundhi.", serverErrT: "Julie server lo problem undhi.", serverErr: "Nee network problem kadhu — server nundi answer ravatledhu. Konchem aagi malli try cheyu.", tokLoading: "Tokens load avthunnayi…", tokUnavailable: "Tokens ippudu chupinchalenu — server answer ivvatledhu.", tokUnavailableLimit: "Server limit ayipoyindhi — tokens repu morning 5:30 ki malli kanipisthayi.",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verified`, phoneNone: "Phone link avvaledu. Link chesthe phone tho login + password reset vasthayi.", phonePend: n => `Phone ${n}: inka verify avvaledu.`, sendCode: "Code pampu", phoneLinked: "Phone link ayyindi ✓", delAcct: "Account delete cheyyi", delWarn: "Nee account, login, app chat history delete avuthayi. Password tho confirm cheyyi.", delConfirm: "Delete confirm", deleted: "Account delete ayyindi.", getCode: "Code pampu", verify: "Login", codeHint: "Code raakapothe WhatsApp lo Julie ki \"login\" ani pampu.", changeNum: "Number marchu", codeSentTo: n => `+${n} ki WhatsApp lo code pampa.`, waitCode: "Code already pampa. WhatsApp chudu.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Profile open cheyyi",
     editsLeftT: "Tokens", notVerified: "verify kaaledu", quotaSub: (left, l) => `Tokens balance — video ki ~1,00,000 tokens · Monday ki reset`, unlimited: "Unlimited", unlimitedSub: "Owner/friend — limit ledu",
-        tooBig: "Ee file 24 MB kante pedda. 24 MB lopu video attach cheyyi.", attachVideoMsg: "Ee video ni chat lo edit cheyyi", attachChatNote: "Chat lo edit avthundhi",
+        tooBig: "Ee file 24 MB kante pedda. 24 MB lopu video attach cheyyi.", attachVideoMsg: "Ee video ni chat lo edit cheyyi", attachChatNote: "Chat lo edit avthundhi", addMenuLabel: "Add cheyyi", addGallery: "Gallery", addVideos: "Videos", addImages: "Images", addFiles: "Files", addPlugins: "Plugins", pluginStyles: "Video styles", pluginVoice: "Voice tools", attachFileMsg: "Ee file ni chusi cheppu", dmTitle: "Instagram DM automation", dmConnectStep: "DM automation ki Instagram messaging permission kavali — Instagram malli connect cheyyi (okkasari). Anthavaraku drafts queue lo untayi.", dmCheck: "Ippudu check cheyyi", dmRules: "Rules", dmAddRule: "Rule add cheyyi", dmRuleName: "Rule peru", dmKeyword: "Keyword (comment lo)", dmTemplate: "DM template ({name} vadachu)", dmAutoSend: "Ee rule ki auto-send allow", dmSave: "Save cheyyi", dmQueue: "Send queue", dmApprove: "Send cheyyi", dmDiscard: "Discard", dmEmpty: "Queue empty", dmDraft: "Draft — connect ayyaka send avuthundi", dmRate: "Instagram limit — konchem sepu aagu", dmTypeKeyword: "Keyword comment", dmTypeWelcome: "Welcome", dmTypeFaq: "FAQ reply", dmOnOff: "DM automation",
     editsLine: (left, l) => "Tokens unte enni videos ina cheyyochu — video ki ~1,00,000 tokens",
     jobQueued: "Edit queue lo undi", jobRunSub2: "Konchem time paduthundi. Ready ayyaka ikkade download vasthundi.", jobDoneSub2: "Download cheyyi (3 rojulu untundi).", jobFailSub2: "Ee edit nee free count lo lekka ledu. Link/file chusi malli try cheyyi.",
     email: "Email", phone: "Phone", planL: "Plan", planFree: "Free", planPrem: "Premium (owner/friend)", waLogin: "WhatsApp login", f0: "Varam ki 5 lakh tokens (free)",
-    openMenu: "Menu open cheyyi", closeMenu: "Menu close cheyyi", menu: "Main menu", heyDivya: "Hey Julie — matladu", quickActions: "Shortcuts",
-    sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Accounts connect", sSetup: "Server & API setup", sPlan: "Subscription", sDownload: "App download", sMemory: "Memory", sSettings: "Settings", logout: "Logout",
+    openMenu: "Menu open cheyyi", closeMenu: "Menu close cheyyi", newChat: "Kotha chat", openTabs: "Chats chudu", menu: "Main menu", heyDivya: "Hey Julie — matladu", quickActions: "Shortcuts",
+    sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Accounts connect", sSetup: "Server & API setup", sPlan: "Subscription", sAdmin: "Admin", sDownload: "App download", sMemory: "Memory", sSettings: "Settings", logout: "Logout",
     gChat: "Chat", gVoice: "Voice", gConnect: "Connect", gSetup: "Server setup", gPlan: "Plan", gDownload: "Download", gSettings: "Settings",
     screen: n => `${n} screen`,
-    hello: h => h < 12 ? "నమస్కారం, good morning" : h < 17 ? "నమస్కారం, good afternoon" : "నమస్కారం, good evening", greetSub: "Ee roju em cheddam?", heySub: "Tap chesi matladu: call, WhatsApp, open, songs, reminders",
+    heySub: "Tap chesi matladu: call, WhatsApp, open, songs, reminders",
     noJob: "Edit emi ledu", noJobSub: "Chat lo topic cheppu — Julie video create chesthundi.",
     online: "Online", thinking: "Typing…", listening: "Vintunna…", releaseToSend: "Vadilithe pamputha", typeMsg: "Message…", bubblePh: "Julie tho matladu…", holdMic: "Mic ni press chesi pattuko, matladu, vadilai.", holdToTalk: "Press chesi pattukoni matladu, leda message pampu", attachImage: "Image / video pampu",
-    emptyTitle: "Hi, nenu Julie", emptySub: "Chat cheyyi, matladu, leda pani cheppu.", s1: "YouTube open cheyyi", s2: "Ippudu time entha?", s3: "Nuvvu em cheyagalavu?",
+    emptyTitle: "Julie", emptySub: "Chat cheyyi, matladu, leda pani cheppu.", s1: "YouTube open cheyyi", s2: "Ippudu time entha?", s3: "Nuvvu em cheyagalavu?",
     length: "Length",
     jobRun: "Edit jarugutondi", jobRunSub: "Konchem time paduthundi. Ready ayyaka ikkade pampistha.", jobDone: "Edit ready ✓", jobDoneSub: "Chat lo chudu.", jobFail: "Edit fail ayyindi", jobFailSub: "Malli try cheyyi.", started: "Video start chesa! Ready ayyaka ikkade pampistha.", jobReadyAgo: a => `${a} kindata ready ayyindhi`, jobStartedAgo: a => `${a} kindata start ayyindhi`, jobFailedAgo: a => `${a} kindata fail ayyindhi`,
-    tapToTalk: "Tap chesi matladu", vIdle: "Tap chesi matladu", vWake: "\"Hey Julie\" kosam vintunna…", vListen: "Vintunna… cheppu", vThink: "Alochistunna…", vSpeak: "Cheptunna…", vNoSR: "Ee browser lo always-listening ledu. Orb ni press chesi pattukoni matladu.",
+    tapToTalk: "Tap chesi matladu", vIdle: "Tap chesi matladu", vWake: "\"Hey Julie\" kosam vintunna…", vListen: "Vintunna… cheppu", vThink: "Alochistunna…", vSpeak: "Cheptunna…", vNoSR: "Ee phone browser lo voice recognition ledu. Kinda type chesi pampu — nenu answer istha.", vStop: "Aapu", vErrNet: "Voice ki internet kavali — network check chesi malli try cheyyi.", vErrNoSpeech: "Vinaledu. Orb tap chesi malli cheppu, leda kinda type cheyyi.", vErrMic: "Mic pani cheyyatledu. Browser settings lo mic permission ivvu.", vErrLang: "Ee language lo voice recognition ee phone lo ledu. Kinda type cheyyi.", vErrGeneric: "Voice start avvaledu. Malli tap cheyyi, leda kinda type cheyyi.", vTypePh: "Julie ki type cheyyi…", vSend: "Pampu",
     wakeSub: "App screen meeda open unnantha sepu vintundi", freeTitle: "Free:", freeList: "5 lakh free tokens a week, calls, WhatsApp message, apps/sites open, songs, reminders, time, weather, chinna questions.", proTitle: "Pro:", proList: "unlimited shorts, multi-step agent pani, long research, account automation.",
     voiceHonest: "Julie app open ga, screen meeda unnappude vintundi (web app background lo vinadu). Call/WhatsApp silent ga pampadu: dialer leda WhatsApp ni anni fill chesi open chestundi, nuvvu Call/Send nokkali. Voice recognition browser service (Chrome lo Google) dwara jarugutundi.",
-    callBtn: n => `Call ${n}`, waBtn: "WhatsApp open cheyyi", openBtn: n => `${n} open cheyyi`, playBtn: "YouTube lo vinu", openedTab: n => `${n} open chesa — kottha tab lo`, openedApp: n => `${n} open chesa`, openYTApp: "YouTube app open chesa ✓", ytNoApp: "YouTube app phone lo ledu — browser lo open chesa.", ytOpening: "YouTube app open chesthunna…", waApp: "WhatsApp app open chesa ✓", waNoApp: "WhatsApp app phone lo ledu — browser lo open chesa.", waOpening: "WhatsApp app open chesthunna…", updBanner: v => `Kotha version ${v} vachindi — Refresh cheyyi.`, updRefresh: "Refresh cheyyi", updCheck: "App update check cheyyi", updLatest: "App latest version lo undi ✓", bubbleT: "Chat bubble (anni apps meedha)", bubbleSub: "Julie bubble vere apps meedha kuda kanipisthundi", bubbleNeedApp: "Bubble ki Julie Android app (APK) kavali — browser lo radhu", bubbleNeedPerm: "Settings lo 'Display over other apps' allow cheyyi", bubbleOn: "Bubble on ayyindi ✓", bubbleOff: "Bubble off chesa", phoneT: "Phone control", phoneSub: "Chat tho phone apps ni control cheyyi", phoneNeedApp: "Phone control ki Julie Android app (APK) kavali", phoneNeedAccess: "Settings → Accessibility lo Julie ni on cheyyi, tarvatha malli cheppu", phoneDone: "Phone lo chesa ✓", phoneFail: "Phone lo cheyyalekapoya — screen meedha adhi kanipinchaledhu", phoneSetBtn: "Accessibility settings open cheyyi", phoneOn: "Phone control ready ✓", openBlocked: "Browser open cheyanivvaledu — kindha link tap cheyyi", openOff: "Auto-open off lo undi — kindha link tap cheyyi", calBtn: "Google Calendar lo add cheyyi", subBtn: "Plans chudu", pickContact: "Contacts nunchi select", typeNumber: "Number type cheyyi",
+    callBtn: n => `Call ${n}`, waBtn: "WhatsApp open cheyyi", openBtn: n => `${n} open cheyyi`, playBtn: "YouTube lo vinu", openedTab: n => `${n} open chesa — kottha tab lo`, openedApp: n => `${n} open chesa`, openYTApp: "YouTube app open chesa ✓", ytNoApp: "YouTube app phone lo ledu — browser lo open chesa.", ytOpening: "YouTube app open chesthunna…", waApp: "WhatsApp app open chesa ✓", waNoApp: "WhatsApp app phone lo ledu — browser lo open chesa.", waOpening: "WhatsApp app open chesthunna…", waSent: "WhatsApp message pampina ✓", waReady: "WhatsApp open chesa — message ready ga undi, send ayyindho chat lo chudu", bubbleBridgeErr: "Julie app update cheyyi — bubble bridge pani cheyatledhu", updBanner: v => `Kotha version ${v} vachindi — Refresh cheyyi.`, updRefresh: "Refresh cheyyi", updCheck: "App update check cheyyi", updLatest: "App latest version lo undi ✓", bubbleT: "Chat bubble (anni apps meedha)", bubbleSub: "Julie bubble vere apps meedha kuda kanipisthundi", bubbleNeedApp: "Bubble ki Julie Android app (APK) kavali — browser lo radhu", bubbleNeedPerm: "Settings lo 'Display over other apps' allow cheyyi", bubbleOn: "Bubble on ayyindi ✓", bubbleOff: "Bubble off chesa", phoneT: "Phone control", phoneSub: "Chat tho phone apps ni control cheyyi", phoneNeedApp: "Phone control ki Julie Android app (APK) kavali", phoneNeedAccess: "Settings → Accessibility lo Julie ni on cheyyi, tarvatha malli cheppu", phoneDone: "Phone lo chesa ✓", phoneFail: "Phone lo cheyyalekapoya — screen meedha adhi kanipinchaledhu", phoneSetBtn: "Accessibility settings open cheyyi", phoneOn: "Phone control ready ✓", openBlocked: "Browser open cheyanivvaledu — kindha link tap cheyyi", openOff: "Auto-open off lo undi — kindha link tap cheyyi", calBtn: "Google Calendar lo add cheyyi", subBtn: "Plans chudu", pickContact: "Contacts nunchi select", typeNumber: "Number type cheyyi",
     noNumber: n => `${n} number naa daggara ledu. "save ${n} 98xxxxxxxx" ani cheppu, leda contacts nunchi select cheyyi.`, askNumber: n => `${n} phone number?`, saved: (n, x) => `${n} number save chesa (+${x}). Ee phone lo matrame untundi.`,
     remFire: t => `Reminder: ${t}`, notifTitle: "Julie reminder",
-    connectNote: "Login page browser lo open avuthundi. Connect ayyaka ikkadiki tirigi raa.", connect: "Connect", connectedP: "Connected", soon: "Tvaralo", ytNoChannel: "Connect ayyindhi, kani ee account lo YouTube channel kanipinchaledu", connNoAccount: "Connect ayyindhi, kani account kanipinchaledu", ytNoChannelShort: "Channel kanipinchaledu", connNoAccountShort: "Account kanipinchaledu", acctTitle: "Google accounts", acctAdd: "＋ Account add cheyyi", acctDefault: "Default", acctMakeDefault: "Default cheyyi", acctRemove: "Remove", acctRemoveQ: "Ee account remove cheyala?", acctCap: "10 accounts ayipoyayi — kothadi add cheyalante mundhu okati remove cheyyi.", acctYtNone: "YouTube channel ledu", acctExpired: "Malli connect cheyyali", ytWallShort: "Channel check avvaledu", ytWall: "Connect ayyindhi, kani channel check avvaledu (YouTube API wall) — account ki channel ledhu ani kaadhu, konchem sepu aagi malli chudu", acctYtWall: "Channel check avvaledu", passTitle: "Secure password card", passSub: "Nee provider account password ikkada save cheyyi — sealed ga untundhi, evariki kanipinchadhu, chat lo eppudu pampaku. Sign-in kavalsinappudu Julie automatic ga vaduthundhi, malli adagadhu.", passProvL: "Provider", passEmailL: "Email (account email, unte)", passL: "Password", passPh: "Password ikkada type cheyyi", passSave: "Sealed ga save cheyyi", passSaved: "Saved ✓ — sealed ga undhi", passNone: "Inka password save avvaledu.", passChain: "Kotha accounts kosam (Julie create chesevi)", passDel: "Saved password remove cheyyi", passMsgOk: "Save ayyindhi ✓ — sealed ga undhi, evariki kanipinchadhu.",
+    connectNote: "Login page browser lo open avuthundi. Connect ayyaka ikkadiki tirigi raa.", connect: "Connect", connectedP: "Connected", soon: "Tvaralo", ytNoChannel: "Connect ayyindhi, kani ee account lo YouTube channel kanipinchaledu", connNoAccount: "Connect ayyindhi, kani account kanipinchaledu", ytNoChannelShort: "Channel kanipinchaledu", connNoAccountShort: "Account kanipinchaledu", acctTitle: "Google accounts", acctAdd: "＋ Account add cheyyi", addAcc: "+ Add acc", acctDefault: "Default", acctMakeDefault: "Default cheyyi", acctRemove: "Remove", acctRemoveQ: "Ee account remove cheyala?", acctCap: "10 accounts ayipoyayi — kothadi add cheyalante mundhu okati remove cheyyi.", acctYtNone: "YouTube channel ledu", acctExpired: "Malli connect cheyyali", ytWallShort: "Channel check avvaledu", ytWall: "Connect ayyindhi, kani channel check avvaledu (YouTube API wall) — account ki channel ledhu ani kaadhu, konchem sepu aagi malli chudu", acctYtWall: "Channel check avvaledu", passTitle: "Secure password card", passSub: "Nee provider account password ikkada save cheyyi — sealed ga untundhi, evariki kanipinchadhu, chat lo eppudu pampaku. Sign-in kavalsinappudu Julie automatic ga vaduthundhi, malli adagadhu.", passProvL: "Provider", passEmailL: "Email (account email, unte)", passL: "Password", passPh: "Password ikkada type cheyyi", passSave: "Sealed ga save cheyyi", passSaved: "Saved ✓ — sealed ga undhi", passNone: "Inka password save avvaledu.", passChain: "Kotha accounts kosam (Julie create chesevi)", passDel: "Saved password remove cheyyi", passMsgOk: "Save ayyindhi ✓ — sealed ga undhi, evariki kanipinchadhu.",
     setupIntro: "Rendu veellu matrame: (1) Automate with Julie — Julie ne anni setup chesthundhi, nee okka permission tho. (2) Manual — nee daggara already oka model key unte, kindha Add Model lo ivvu. Anthe.",
-    autoTitle: "Automate with Julie", modelTitle: "Manual — Add Model", modelSub: "Nee daggara already oka AI model key unte ikkada ivvu — Julie test chesi save chesthundhi, tarvatha chat ki ade brain avuthundhi. Chat lo model name + key pampina kuda Julie thane save chesthundhi.", modelNameL: "Model name", modelKeyL: "API key", modelNamePh: "udaa: gpt-5 — lekapothe provider peru: cerebras, groq", modelKeyPh: "API key paste cheyyi", modelOwn: "Nee key nee own server lone sealed ga untundhi — andukani adi misuse avvadhu, evariki kanipinchadhu.", kaggleTitle: "Kaggle GPU — fast voice", kaggleSub: "Voice fast ga avadaniki free GPU. Julie ne Automate tho nee Kaggle account create cheyyagaladhu (OTP/captcha steps maatrame neeku aduguthundhi) — leda nuvve kaggle.com lo account create chesi phone verify chesi, Settings → API → Create New Token nunchi kaggle.json username + key ikkada paste cheyyi.", kaggleUserL: "Kaggle username", kaggleKeyL: "API key", kaggleUserPh: "Kaggle username", kaggleKeyPh: "kaggle.json lo unna key paste cheyyi", kaggleNone: "Kaggle inka connect avvaledu.", kaggleConnected: m => `Kaggle connected ✓ — ${m}`, kaggleOwn: "Nee Kaggle account, nee key — sealed ga save avthundhi, evariki kanipinchadhu. Kaggle limit ayithe Julie automatic ga GitHub runners ki switch avthundhi.", modelNone: "Inka nee own model save avvaledu.", modelConnected: m => `Connected ✓ — ${m}`, keysTitle: n => `Nee keys (${n})`, keysNone: "Inka keys emi add avvaledu.", memSub: "Julie nee gurinchi em gurthu pettukundho ikkada chudachu — tappu unte edit chey, avasaram lekunte forget chey.", memNotes: "Nuvvu gurthu pettukomanna vi", memSummaries: "Paatha conversations summaries", memEmpty: "Inka memory emi ledu. Chat lo 'gurthu pettuko…' ani chepthe ikkada kanipisthundhi.", memEdit: "Edit", memForget: "Forget", memSave: "Save", memCancel: "Cancel", memSaved: "Save ayyindi ✓", memForgot: "Marchipoyindi ✓", memFacts: "Nee details", keyWorking: "Working ✓", keyNotWorking: "Pani cheyatledu", keySrcManual: "Manual", keySrcDivya: "Julie added", modelTesting: "Test chesthunna…", tcTitle: "Take Control — sign-in screen", tcHint: "Ee screen Julie browser dhi. Screen meeda tap chesi, kindha box lo type chesi sign in cheyu — ayyaka paina 'Nenu chesa ✓' nokku.", tcTypeBtn: "Type cheyyi", tcPh: "Ikkada type cheyyi…",
-    googleRow: "Continue with Google", googleSub: "Nee email ni setup ki vaadutham", continueGoogle: "Continue", orLoginPw: "Leda password tho login cheyyi",
+    autoTitle: "Automate with Julie", modelTitle: "Manual — Add Model", modelSub: "Nee daggara already oka AI model key unte ikkada ivvu — Julie test chesi save chesthundhi, tarvatha chat ki ade brain avuthundhi. Key ni chat lo pampaku — ikkada secure card lone ivvu.", modelNameL: "Model name", modelKeyL: "API key", modelNamePh: "udaa: gpt-5 — lekapothe provider peru: cerebras, groq", modelKeyPh: "API key paste cheyyi", modelOwn: "Nee key nee own server lone sealed ga untundhi — andukani adi misuse avvadhu, evariki kanipinchadhu.", kaggleTitle: "Kaggle GPU — fast voice", kaggleSub: "Voice fast ga avadaniki free GPU. Julie ne Automate tho nee Kaggle account create cheyyagaladhu (OTP/captcha steps maatrame neeku aduguthundhi) — leda nuvve kaggle.com lo account create chesi phone verify chesi, Settings → API → Create New Token nunchi kaggle.json username + key ikkada paste cheyyi.", kaggleUserL: "Kaggle username", kaggleKeyL: "API key", kaggleUserPh: "Kaggle username", kaggleKeyPh: "kaggle.json lo unna key paste cheyyi", kaggleNone: "Kaggle inka connect avvaledu.", kaggleConnected: m => `Kaggle connected ✓ — ${m}`, kaggleOwn: "Nee Kaggle account, nee key — sealed ga save avthundhi, evariki kanipinchadhu. Kaggle limit ayithe Julie automatic ga GitHub runners ki switch avthundhi.", modelNone: "Inka nee own model save avvaledu.", modelConnected: m => `Connected ✓ — ${m}`, keysTitle: n => `Nee keys (${n})`, keysNone: "Inka keys emi add avvaledu.", memSub: "Julie nee gurinchi em gurthu pettukundho ikkada chudachu — tappu unte edit chey, avasaram lekunte forget chey.", memNotes: "Nuvvu gurthu pettukomanna vi", memSummaries: "Paatha conversations summaries", memEmpty: "Inka memory emi ledu. Chat lo 'gurthu pettuko…' ani chepthe ikkada kanipisthundhi.", memEdit: "Edit", memForget: "Forget", memSave: "Save", memCancel: "Cancel", memSaved: "Save ayyindi ✓", memForgot: "Marchipoyindi ✓", memFacts: "Nee details", keyWorking: "Working ✓", keyNotWorking: "Pani cheyatledu", keySrcManual: "Manual", keySrcDivya: "Julie added", modelTesting: "Test chesthunna…", tcTitle: "Take Control — sign-in screen", tcHint: "Ee screen Julie browser dhi. Screen meeda tap chesi, kindha box lo type chesi sign in cheyu — ayyaka paina 'Nenu chesa ✓' nokku.", tcTypeBtn: "Type cheyyi", tcPh: "Ikkada type cheyyi…",
+    googleRow: "Continue with Google", googleSub: "Nee email ni setup ki vaadutham", continueGoogle: "Continue", orLoginPw: "leda",
     consent: "Naa keys ni Julie encrypt chesi save chesi, naa requests kosam matrame vaadadaniki permission istunna.", guideBtn: "🔊 Voice tho manual setup",
     needConsent: "Julie thane cheyyanivva? Anni steps thane chesthundhi — code adigithe matrame nuvvu type chesthav.", allow: "Allow", cancel: "Cancel", save: "Save", next: "Next step", done: "Ayyindi", delData: "Naa data delete cheyyi", delDataConfirm: "Nee account, chats, tokens — anni delete avthayi. Ee action ni venakki theeyalem. Confirm cheyala?", delDataDone: "Nee data delete chesam.", templateLabel: "Style template",
     stepNot: "Inka ledu", stepOk: w => `Connected${w ? " · " + w : ""}`, stepFail: "Test fail", oneTap: "One-tap connect", openCreate: "Open & key create", pasteKey: "Key ikkada paste cheyyi", paste: "Paste", testSave: "Test & save", test: "Test", remove: "Remove", oauthSoon: "OAuth login tvaralo; ippudu token paste cheyyi.",
@@ -77,52 +81,53 @@ const T = {
     d_openrouter: "Free AI models tho brain (backup).", d_groq: "Fast brain + voice-to-text.", d_gemini: "Images/screenshots chadavadaniki.", d_cloudflare: "Nee sontha server (Worker) kosam.", d_github: "Video machine (Actions) kosam.", d_huggingface: "AI models/voices kosam.",
     planNow: (p, bal) => `Nee plan: ${p === "premium" ? "Premium (owner/friend access)" : "Free"}. Tokens: ${fmtTok(bal || 0)} — video ki ~1,00,000 tokens; tokens unte enni videos ina cheyyochu.`,
     freePlan: "Free", f1: "Voice commands: call, WhatsApp, open apps, songs, reminders, time, weather", f2: "Chat & chinna questions", f3: "Blind users kosam voice-first mode", f4: "Nee sontha API keys vaadochu",
-    p1: "Unlimited video edits", p2: "Multi-step agent pani, long research", p3: "Account automation (post/upload — nee OK tho)", priceSoon: "Price: tvaralo", comingSoon: "Tvaralo vasthundi", noPayNote: "Ippudu payments levu. Pro ready ayyaka cheptham.",
+    p1: "Unlimited video edits", p2: "Multi-step agent pani, long research", p3: "Account automation (post/upload — nee OK tho)", priceSoon: "Price: tvaralo", comingSoon: "Tvaralo vasthundi", noPayNote: "Ippudu payments levu. Pro ready ayyaka cheptham.", payMethodT: "Payment method", payNone: "Inka payment method add cheyyalehu", payNoneShort: "Ledhu", payNotConnected: "Provider connect avvalehi", payAdd: "Payment method add cheyyi", paySetupNote: "Card details Julie lo eppudu collect cheyyamu. Card provider hosted secure page lone enter cheyyali.", payNotReady: "Payment provider inka connect avvalehi — owner provider account/KYC setup ayyaka hosted secure page open avthundhi. Card details ikkada ivvaku.", payFeeNote: "Razorpay fee thakkuva (2% + GST). Direct UPI 0% kaani manual verify — tarvatha option.", payProcessing: "Payment process avthundhi…", payDone: "Payment ayithe tokens permanent ga add avthayi.", paySuccess: "Payment success — tokens add ayyayi.", payFailed: "Payment fail ayindhi. Tokens em deduct avvaledhu.", payCancelled: "Payment cancel ayindhi. Tokens em deduct avvaledhu.", payReady: "Razorpay connect ayindhi", needField: "Mundu details enter cheyu.", payPhoneNeeded: "Payment ki phone number link cheyyali — profile lo phone verify chesi malli try cheyu.", payKeysT: "Payment keys (secure card)", payKeysSub: "Razorpay / Cashfree keys ikkada enter cheyu. Keys sealed ga save avthayi, evariki kanipinchavu. Chat lo keys eppudu pampaku.", payKeysIdL: "Key ID", payKeysSecL: "Secret key", payKeysWhL: "Webhook secret (optional)", payKeysSave: "Keys save cheyu", payKeysSaved: "Keys save ayyayi ✓ — sealed ga unnayi.", payKeysBad: "Keys sariga ivvu — Key ID + Secret key rendu kavali.", payKeysIncomplete: "Secret key incomplete ga undhi — Razorpay dialog nundi full Secret copy chesi malli save cheyu.", currentPlan: "Current plan", payPickPack: "Painunna pack nokku — Razorpay secure page open avthundhi.", payKeysAdminOnly: "Admin account tho login ayyi keys save cheyu.", payKeysNet: "Server reach avvaledu. Malli try cheyu.", planAdminKeys: "Payment keys pettali (Admin)", adminLockedT: "Admin access", adminChecking: "Admin access check chesthunna…", adminLockedMsg: a => `Ee account ki Admin access ledhu${a ? " (" + a + ")" : ""}. Admin account tho login avvu.`, adminCheckFail: "Admin access check avvaledhu. Internet chusi malli try cheyu.", adminRecheck: "Malli check cheyu",
     installNow: "App install cheyyi", installed: "Julie ee device lo already app laaga install ayyindi ✓", canInstall: "Ee browser lo one-tap install undi.", cantPrompt: "Ee browser auto install chupinchadu — kinda steps follow avvu.", notApk: "Idi browser nunchi app laaga install avuthundi (PWA). Play Store APK kaadu.",
     and1: "Chrome lo ee page open cheyyi.", and2: "Paina \"App install cheyyi\" nokku, leda menu (⋮) → \"Install app\" / \"Add to Home screen\".", and3: "Home screen lo Julie icon vasthundi.",
     ios1: "Safari lo ee page open cheyyi.", ios2: "Share (□↑) nokku → \"Add to Home Screen\".", ios3: "\"Add\" nokku. Home screen nunchi open cheyyi.",
     pc1: "Chrome/Edge address bar lo install icon (⊕ / monitor) nokku.", pc2: "Leda menu → \"Install Julie\" / \"Apps → Install this site as an app\".",
     language: "Language", voiceReplies: "Voice replies", voiceRepliesSub: "Mic lo adigithe Julie gattiga reply chestundi", voiceFirst: "Voice-first mode", voiceFirstSub: "Prathi result gattiga cheptundi, answer tarvatha malli vintundi (blind users kosam)", blindMode: "Blind Mode", blindModeSub: "Anni voice tho — pedha buttons, high contrast, captcha guide, voice signup", theme: "Theme", auto: "Auto", light: "Light", dark: "Dark", connected: "Connected accounts",
-    inviteTitle: "Friends ni invite cheyyi", inviteSub: "Okkaru join aithe iddariki 10 lakh tokens (10 shorts leda 1× 10-min video). Pool tokens expire avvavu.", copy: "Copy", redeem: "Redeem", inviteStatus: (i, e) => `${i} invites · ${e} tokens vachayi`, tokSub: (w, p, v, d) => `Week lo ${fmtTok(w)} tokens migilayi · pool ${fmtTok(p)} · video ki ~1,00,000 tokens · reset ${d}`, voiceSignup: "Voice tho signup cheyyi", voiceIncluded: "Voice assistant included — anni plans lo", tokensL: "Tokens", tokTotalL: "Motham tokens", setupHeroPaused: n => `Setup paused — ${n} kosam nee okka tap kavali`, setupHeroWaiting: "Setup — verification mail kosam waiting, Julie ye open chesthundhi", setupProgress: (a, b) => `${a}/${b} models ready ayyayi`, inviterModelsNote: "Nee own models inka ready avvaledhu — invite chesina user models tho pani chesthunna. Nee keys ready ayyaka automatic ga nee models ke shift avutha.", capDone: "Captcha solve chesa ✓", capNo: "Sare, solve cheyaledu.", capAskShot: "Captcha screenshot pampu, nenu chadivi answer cheptha.", blindHello: "Blind Mode on. Anni voice tho cheptha. Em cheyyali?",
+    inviteTitle: "Friends ni invite cheyyi", inviteSub: "Okkaru join aithe iddariki 10 lakh tokens (10 shorts leda 1× 10-min video). Pool tokens expire avvavu.", copy: "Copy", redeem: "Redeem", inviteStatus: (i, e) => `${i} invites · ${e} tokens vachayi`, tokSub: (w, p, v, d) => `Week lo ${fmtTok(w)} tokens migilayi · permanent ${fmtTok(p)} · video ki ~1,00,000 tokens · reset ${d}`, wkTokT: "Weekly tokens", permTokT: "Permanent tokens", permNever: "Permanent tokens expire avvavu", voiceSignup: "Voice tho signup cheyyi", voiceIncluded: "Voice assistant included — anni plans lo", tokensL: "Tokens", quickActionsT: "Quick actions", tokTotalL: "Motham tokens", setupHeroPaused: n => `Setup paused — ${n} kosam nee okka tap kavali`, setupHeroWaiting: "Setup — verification mail kosam waiting, Julie ye open chesthundhi", setupProgress: (a, b) => `${a}/${b} models ready ayyayi`, inviterModelsNote: "Nee own models inka ready avvaledhu — invite chesina user models tho pani chesthunna. Nee keys ready ayyaka automatic ga nee models ke shift avutha.", capDone: "Captcha solve chesa ✓", capNo: "Sare, solve cheyaledu.", capAskShot: "Captcha screenshot pampu, nenu chadivi answer cheptha.", blindHello: "Blind Mode on. Anni voice tho cheptha.",
     netErr: "Network problem. Malli try cheyyi.", micDenied: "Mic permission ivvu (browser settings lo).", noRec: "Ee browser lo voice record avvadu.", loggedIn: n => `${n} tho login`, orDone: "OpenRouter connect ayyindi ✓", orFail: "OpenRouter connect avvaledu.",
-    voicePick: "Voice (Julie gonthu)", voiceLoading: "Voices load avthunnayi… (modati sari ~90 MB download)", voiceMaking: "Voice tayyor avthundhi…", lvMiniT: "Floating message box", lvMiniSub: "Live view paina chinna message box — page nunchi bayataki rakunda Julie tho matladachu", lvMiniPh: "Julie ki message…", lvMiniSent: "Julie ki pampina ✓", voiceReady: "Voices ready ✓ (Kokoro)", voiceLoadFail: "Voices load avvaledhu — internet check chesi malli try cheyyi. Ippudu system voice tho matladthunna.", voiceRetry: "Voices malli load cheyyi", voiceRetryNote: "Kokoro load avvaledhu — ippudu phone system voice matrame play avthundhi, andhuke anni voices okela vinipisthayi.", voicePlayedSystem: l => `Ee voice Kokoro kadhu — phone system voice (${l}) tho play ayyindhi. Kokoro load ayyaka selected voice vintundhi.`, voiceNoVoice: "Voice play avvaledhu — Kokoro load avvaledhu, phone lo voice kuda ledu. Internet check cheyyi.", voiceSample: "Hi, nenu Julie. Ee voice tho matladutha.", voiceHouseNote: "Idhi Julie sontha voice — sample approve chesina recording ye, as-it-is.", voiceHouseDown: "Julie voice ippudu andubatulo ledhu — cheppakunda vere voice ki marchanu.", vChild: "Pillalu", vTeen: "Teenage", vAdult: "30–60", vElder: "60+ peddalu", vFemale: "Female", vMale: "Male", gsAsk: "Setup cheyala? Julie anni setup chesthundhi — accounts, API keys, server — neeku emi cheyalsina pani undadhu.", gsDeclined: "Sare, setup cheyaledu. Chat panichesthundi — setup kavali ante Setup screen lo eppudaina start cheyochu.", gsStopped: "Sare, ikkada aapesthunna. Setup screen lo continue cheyochu.", gsVerifyAsk: "Verification mail vachindhi — link Julie ne open chesthundhi, migilina anni nene chestha.", sPost: "YouTube post", postIntro: "Edit chesina video ni YouTube lo post cheyyi. Title, description, tags ivvu, schedule kuda set cheyochu.", postVideo: "Video (job id leda link)", postJobPh: "Job id leda video link", postTitle: "Title", postDesc: "Description", postTags: "Tags (comma tho)", postTagsPh: "julie, ai, video", postPrivacy: "Privacy", postSchedule: "Schedule (optional)", postThumb: "Thumbnail (optional)", postBtn: "YouTube lo post cheyyi", postDone: "Post ayyindi ✓", postViews: "Views", postLikes: "Likes", postComments: "Comments", postNeedVideo: "Video job id leda link ivvu.", sHistory: "Naa videos", gHistory: "Naa videos", histIntro: "Edit ayina videos — video 1, video 2 ani numbers. Upload cheyataniki chat lo 'upload video 1' ani cheppu.", histEmpty: "Inka videos levu. Chat lo video attach cheyyi.", histWatch: "Chudu / Download", histUpload: "Upload cheyu", histDone: "Ready", histFail: "Fail ayyindi", histEditing: "Edit avthondi",
+    voicePick: "Voice (Julie gonthu)", voiceLoading: "Voices load avthunnayi… (modati sari ~90 MB download)", voiceMaking: "Voice tayyor avthundhi…", lvMiniT: "Floating message box", lvMiniSub: "Live view paina chinna message box — page nunchi bayataki rakunda Julie tho matladachu", lvMiniPh: "Julie ki message…", lvMiniSent: "Julie ki pampina ✓", voiceReady: "Voices ready ✓ (Kokoro)", voiceLoadFail: "Voices load avvaledhu — internet check chesi malli try cheyyi. Ippudu system voice tho matladthunna.", voiceRetry: "Voices malli load cheyyi", voiceRetryNote: "Kokoro load avvaledhu — ippudu phone system voice matrame play avthundhi, andhuke anni voices okela vinipisthayi.", voicePlayedSystem: l => `Ee voice Kokoro kadhu — phone system voice (${l}) tho play ayyindhi. Kokoro load ayyaka selected voice vintundhi.`, voiceNoVoice: "Voice play avvaledhu — Kokoro load avvaledhu, phone lo voice kuda ledu. Internet check cheyyi.", voiceSample: "Ee voice tho matladutha.", voiceHouseNote: "Idhi Julie sontha voice — sample approve chesina recording ye, as-it-is.", voiceHouseDown: "Julie voice ippudu andubatulo ledhu — cheppakunda vere voice ki marchanu.", voiceDiviFallback: "Divi voice ippudu raaledhu — phone voice tho explanation continue chesthunna, steps sync lone untayi.", voiceVisualOnly: "Voice ippudu ledu — visual steps matrame chupisthunna.", lecCapStyleT: "Caption style select cheyu", lecCapPosT: "Captions ekkada undali?", lecBgmT: "Topic ki saraina background music add cheyu", lecMakeVideo: "Video cheyu", lecCapKaraoke: "Karaoke highlight", lecCapBold: "Bold pop", lecCapMinimal: "Minimal clean", lecCapMarker: "Yellow marker", lecCapType: "Typewriter", lecPosBottom: "Kinda", lecPosTop: "Paina", lecPosCenter: "Madhyalo", lecCapPreview: "Ee style lo captions ila untayi", vChild: "Pillalu", vTeen: "Teenage", vAdult: "30–60", vElder: "60+ peddalu", vFemale: "Female", vMale: "Male", gsAsk: "Setup cheyala? Julie anni setup chesthundhi — accounts, API keys, server — neeku emi cheyalsina pani undadhu.", gsDeclined: "Sare, setup cheyaledu. Chat panichesthundi — setup kavali ante Setup screen lo eppudaina start cheyochu.", gsStopped: "Sare, ikkada aapesthunna. Setup screen lo continue cheyochu.", gsVerifyAsk: "Verification mail vachindhi — link Julie ne open chesthundhi, migilina anni nene chestha.", sPost: "YouTube post", postIntro: "Edit chesina video ni YouTube lo post cheyyi. Title, description, tags ivvu, schedule kuda set cheyochu.", postVideo: "Video (job id leda link)", postJobPh: "Job id leda video link", postTitle: "Title", postDesc: "Description", postTags: "Tags (comma tho)", postTagsPh: "julie, ai, video", postPrivacy: "Privacy", postSchedule: "Schedule (optional)", postThumb: "Thumbnail (optional)", postBtn: "YouTube lo post cheyyi", postDone: "Post ayyindi ✓", postViews: "Views", postLikes: "Likes", postComments: "Comments", postNeedVideo: "Video job id leda link ivvu.", sHistory: "Naa activity", gHistory: "Naa activity", histIntro: "Nee videos mariyu lecture rooms anni ikkade. Video download cheyochu; lecture room ni captions tho video ga kuda download cheyochu.", histEmpty: "Inka emi ledu. Chat lo video attach cheyyi leda lecture adugu.", histWatch: "Chudu / Download", histUpload: "Upload cheyu", histDone: "Ready", histFail: "Fail ayyindi", histEditing: "Edit avthondi", actSecVideos: "Videos", actSecLectures: "Lecture rooms", lecOpen: "Lecture open cheyu", lecDownload: "Captions tho video download", lecMaking: "Lecture video thayaravthondi…", lecFail: "Lecture video fail ayyindi — malli try cheyu", lecSteps: n => `${n} steps`,
     setupOneTap: "One-tap setup start cheyyi (okka permission)", setupConsent: "Okka permission tho Julie anni chesthundhi — accounts create cheyyadam, API keys theeskovadam, captchas solve cheyyadam, server setup — anni Julie ne chesthundhi. Neeku emi cheyalsina pani undadhu.", setupHowT: "Setup ela work avthundhi?", setupHowDivyaT: "Julie chesthundhi: ", setupHowDivya: "accounts create cheyyadam, API keys theeskovadam, captchas solve cheyyadam, Cloudflare server setup cheyyadam — anni Julie ne chesthundhi, nee okka permission tho.", setupHowYouT: "Neeku okkasari matrame: ", setupHowAfterT: "Tarvatha: ", setupHowAfter: "setup ayyaka Julie chat lo neeku chepthundhi — appudu nunchi Julie nee accounts tho panichesthundi.", setupHowNote: "Julie anni chesthundhi — nee permission tho. SMS code thappa, neeku emi cheyalsina pani undadhu — verification link Julie ne open chesthundhi.", setupStepNote: "Kindha prathi step ki state untundhi: Connected = key save ayyindhi ✓ · Waiting on you = SMS code, leda email link (Julie ne open chesthundhi) matrame kavali · Not set = inka cheyyaledu · Test fail = key work avvatledhu, malli try cheyyi.", stepWaiting: "Wait chesthundhi — SMS code, leda email link (Julie open chesthundhi)", stepYouDo: "Ee step ni Julie chesthundhi — neeku emi cheyalsina pani ledu.", setupNeedEmail: "Kotha accounts kosam email kavali — Profile lo email set cheyyi.", setupOpen: "Browser lo open cheyyi", liveBtn: "Browser open cheyyi", liveTitle: "Julie browser — live", liveWaiting: "Browser frame kosam wait chesthunna…", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "Setup ayyindhi ✓", setupRunning: "Setup nadusthundhi…", setupPaused: "Pause ayyindhi — nee okka tap kosam aagindhi.", setupFailed: "Setup fail ayyindhi.", setupStalled: "Setup aagipoyindhi", setupStalledSub: "30 nimishalu nunchi progress ledu — setup machine aagipoyindhi emo. Retry chesi malli start cheyyi.", setupStepStalled: "Aagipoyindhi — progress ledu", setupRetry: "Setup malli cheyu", setupAsk: "Setup cheyala? Julie anni setup chesthundhi — accounts, API keys, server — neeku emi cheyalsina pani undadhu.", setupAllow: "Setup cheyu", setupDoneMsg: "Setup aipoyindhi ✓ — chat ippudu ready", setupFeedLine: "Setup status motham Setup screen lone undhi — chat lo okka line matrame.", setupStepDone: "Ayyindhi ✓", setupStepRunning: "Jarugutondhi…", setupStepPaused: "Nee okka tap kosam aagindhi", setupStepFailed: "Fail ayyindhi — migilina steps tho continue chesthunna", setupPauseEmail: "Verification link nee email ki vachindhi — link ni nuvvu tap cheyyaku, Julie ne link open chesi sign in avthundhi.", gmailConsentT: "Gmail permission kavali", gmailConsentLine: "Gmail read permission kavali — okkasari allow cheyu, Julie thane verification mail chadivi setup continue chesthundhi.", gmailAllowBtn: "Gmail allow cheyyi", gmailWaitMail: "Verification mail kosam chusthunna — mail vachaka Julie thane link open chesthundhi.", lvMailNoToken: "Julie ki nee Gmail permission ledhu — anduke verification link thane theesukolekunda undhi. Setup screen lo 'Gmail allow cheyyi' okkasari tap cheyyi — tarvatha link Julie ne open chesthundhi. (Runner wait chesthundhi.)", gmailReadErr: "Gmail chadavaledhu — malli try chesthunna.", setupPauseSms: "Phone ki vachina SMS code ni ikkada ivvu, migilina anni nene chestha.", setupDidIt: "Nenu chesa ✓", setupPauseSignin: "Sign-in kavali — 'Take control' tho Julie browser lo sign in cheyu, tarvatha 'Nenu chesa ✓' nokku.", setupPauseCaptcha: "Image challenge vachindhi — 'Take control' tho okkasari chusi continue cheyu.", autoLogT: "Julie thane chesina setup — auto log", openYT: "YouTube open cheyyi", setupYouEmail: "Verification link nee email ki vachindhi — link ni nuvvu tap cheyyaku, Julie ne link open chesi sign in avthundhi.", setupYouSms: "Phone ki vachina SMS code ni okkasari ivvu — migilina anni nene chestha.", capSolving: "Captcha vachindhi — Julie ne solve chesthundhi, nee permission tho.", capNeedTap: "Image challenge aithe okka tap cheppu, nenu solve chestha.", browseT: "🌐 Browser pani", browseRunningT: "🌐 Browse nadusthundhi…", browseDoneT: "🌐 Browse ayipoyindhi ✓", browseFailT: "🌐 Browse complete avvaledu", browsePausedT: "🌐 Browse pause — nee okka step kavali",
   },
   en: {
     skip: "Skip to content", numLabel: "WhatsApp number", codeLabel: "6-digit code",
-    loginSub: "Enter your WhatsApp number. The code comes on WhatsApp.", loginSub2: "Your personal AI. Log in or create an account.", loginWays: "Ways to log in", tabLogin: "Log in", tabSignup: "Sign up", tabWa: "WhatsApp",
+    loginSub: "Enter your WhatsApp number. The code comes on WhatsApp.", loginSub2: "Your personal AI.", loginWays: "Ways to log in", tabLogin: "Log in", tabSignup: "Sign up", tabWa: "WhatsApp",
     idLabel: "Email or phone number", idPh: "Email or phone number", pwLabel: "Password", newPwLabel: "Password (8+ characters)", nameLabel: "Your name", emailLabel: "Email", phoneLabel: "Phone (WhatsApp) — optional", showPw: "Show password",
-    logIn: "Log in", forgot: "Forgot password?", createAcct: "Create account", suHint: "Your phone links only after you verify it with a WhatsApp code. New accounts start on the Free plan.",
-    forgotT: "Reset password", forgotSub: "Enter your email or verified phone. The reset code goes to your verified WhatsApp.", sendResetCode: "Send reset code", backLogin: "Back to log in", setPw: "Set new password", rsSentTo: n => `Code sent on WhatsApp to ${n}.`,
+    logIn: "Log in", forgot: "Forgot password?", createAcct: "Create account", suHint: "New accounts start on the Free plan.",
+    forgotT: "Reset password", forgotSub: "Enter your email or verified phone. Email gets an email code; phone gets a WhatsApp code.", fgWaBtn: "Send WhatsApp code instead", sendResetCode: "Send reset code", backLogin: "Back to log in", setPw: "Set new password", rsSentTo: n => `Code sent on WhatsApp to ${n}.`, rsSentEmail: n => `Code sent by email to ${n}.`, fgNoChannel: "This account has no linked WhatsApp phone and an email code can't be sent right now. Log in with Google and change the password in Profile, or ask the Julie owner for help.",
     verifyPhoneT: "Verify phone", pvSentTo: n => `We sent a 6-digit code on WhatsApp to ${n}.`, later: "Later", needId: "Enter your email or phone.", needPw: "Enter your password.", need10: "Enter a 10-digit number.", triesLeft: n => ` (${n} tries left)`,
     netBlockedT: "Can't reach Julie's server.", netBlocked: "Your network (ISP) may be blocking *.workers.dev. Switch between mobile data and Wi-Fi, or turn on Private DNS (1.1.1.1 / dns.google).", offline: "You're offline. Check your connection and try again.", retry: "Try again",
+    serverLimitT: "Julie's server limit is reached.", serverLimit: "Free server limit used up. Resets at 5:30 AM IST.", serverErrT: "Julie's server has a problem.", serverErr: "This is not your network — the server isn't answering. Wait a little and try again.", tokLoading: "Loading tokens…", tokUnavailable: "Tokens can't be shown right now — the server isn't answering.", tokUnavailableLimit: "Server limit reached — tokens will show again after 5:30 AM IST.",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verified`, phoneNone: "No phone linked. Link one to log in by phone and reset your password.", phonePend: n => `Phone ${n}: not verified yet.`, sendCode: "Send code", phoneLinked: "Phone linked ✓", delAcct: "Delete account", delWarn: "This deletes your account, login and app chat history. Confirm with your password.", delConfirm: "Confirm delete", deleted: "Account deleted.", getCode: "Send code", verify: "Log in", codeHint: "No code? Send \"login\" to Julie on WhatsApp.", changeNum: "Change number", codeSentTo: n => `Code sent on WhatsApp to +${n}.`, waitCode: "Code already sent. Check WhatsApp.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Open profile",
     editsLeftT: "Tokens", notVerified: "not verified", quotaSub: (left, l) => `Token balance — a video costs ~100,000 tokens · resets Monday`, unlimited: "Unlimited", unlimitedSub: "Owner/friend — no limit",
-        tooBig: "This file is over 24 MB. Attach a video under 24 MB.", attachVideoMsg: "Edit this video in chat", attachChatNote: "Will edit in chat",
+        tooBig: "This file is over 24 MB. Attach a video under 24 MB.", attachVideoMsg: "Edit this video in chat", attachChatNote: "Will edit in chat", addMenuLabel: "Add", addGallery: "Gallery", addVideos: "Videos", addImages: "Images", addFiles: "Files", addPlugins: "Plugins", pluginStyles: "Video styles", pluginVoice: "Voice tools", attachFileMsg: "Look at this file and tell me", dmTitle: "Instagram DM automation", dmConnectStep: "DM automation needs the Instagram messaging permission — reconnect Instagram once. Until then, drafts stay queued.", dmCheck: "Check now", dmRules: "Rules", dmAddRule: "Add rule", dmRuleName: "Rule name", dmKeyword: "Keyword (in comment)", dmTemplate: "DM template ({name} works)", dmAutoSend: "Allow auto-send for this rule", dmSave: "Save", dmQueue: "Send queue", dmApprove: "Send", dmDiscard: "Discard", dmEmpty: "Queue is empty", dmDraft: "Draft — sends after connect", dmRate: "Instagram limit — wait a while", dmTypeKeyword: "Keyword comment", dmTypeWelcome: "Welcome", dmTypeFaq: "FAQ reply", dmOnOff: "DM automation",
     editsLine: (left, l) => "With tokens you can make any number of videos — a video costs ~100,000 tokens",
     jobQueued: "Edit is queued", jobRunSub2: "This takes a few minutes. The download appears here when it's ready.", jobDoneSub2: "Download it (kept for 3 days).", jobFailSub2: "This one didn't count toward your free edits. Check the link/file and try again.",
     email: "Email", phone: "Phone", planL: "Plan", planFree: "Free", planPrem: "Premium (owner/friend)", waLogin: "WhatsApp login", f0: "5 lakh free tokens a week",
-    openMenu: "Open menu", closeMenu: "Close menu", menu: "Main menu", heyDivya: "Hey Julie — talk", quickActions: "Shortcuts",
-    sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Connect accounts", sSetup: "Server & API setup", sPlan: "Subscription", sDownload: "Download app", sMemory: "Memory", sSettings: "Settings", logout: "Log out",
+    openMenu: "Open menu", closeMenu: "Close menu", newChat: "New chat", openTabs: "Chats", menu: "Main menu", heyDivya: "Hey Julie — talk", quickActions: "Shortcuts",
+    sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Connect accounts", sSetup: "Server & API setup", sPlan: "Subscription", sAdmin: "Admin", sDownload: "Download app", sMemory: "Memory", sSettings: "Settings", logout: "Log out",
     gChat: "Chat", gVoice: "Voice", gConnect: "Connect", gSetup: "Server setup", gPlan: "Plan", gDownload: "Download", gSettings: "Settings",
     screen: n => `${n} screen`,
-    hello: h => h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening", greetSub: "What shall we do today?", heySub: "Tap and speak: call, WhatsApp, open, songs, reminders",
+    heySub: "Tap and speak: call, WhatsApp, open, songs, reminders",
     noJob: "No edit yet", noJobSub: "Tell me a topic in chat — Julie creates the video.",
     online: "Online", thinking: "Typing…", listening: "Listening…", releaseToSend: "Release to send", typeMsg: "Message…", bubblePh: "Chat with Julie…", holdMic: "Press and hold the mic, speak, then let go.", holdToTalk: "Press and hold to talk, or send message", attachImage: "Send image or video",
-    emptyTitle: "Hi, I'm Julie", emptySub: "Chat, talk, or give me a task.", s1: "Open YouTube", s2: "What time is it?", s3: "What can you do?",
+    emptyTitle: "Julie", emptySub: "Chat, talk, or give me a task.", s1: "Open YouTube", s2: "What time is it?", s3: "What can you do?",
     length: "Length",
     jobRun: "Editing your video", jobRunSub: "This takes a few minutes. I'll send it here when ready.", jobDone: "Edit ready ✓", jobDoneSub: "Watch it in chat.", jobFail: "Edit failed", jobFailSub: "Try again.", started: "Video started! I'll send it right here when ready.", jobReadyAgo: a => `ready ${a} ago`, jobStartedAgo: a => `started ${a} ago`, jobFailedAgo: a => `failed ${a} ago`,
-    tapToTalk: "Tap to talk", vIdle: "Tap to talk", vWake: "Listening for \"Hey Julie\"…", vListen: "Listening… go ahead", vThink: "Thinking…", vSpeak: "Speaking…", vNoSR: "Always-listening isn't supported in this browser. Press and hold the orb to talk.",
+    tapToTalk: "Tap to talk", vIdle: "Tap to talk", vWake: "Listening for \"Hey Julie\"…", vListen: "Listening… go ahead", vThink: "Thinking…", vSpeak: "Speaking…", vNoSR: "Voice recognition isn't supported in this browser. Type below instead — I'll still answer.", vStop: "Stop", vErrNet: "Voice needs internet — check your network and try again.", vErrNoSpeech: "I didn't hear that. Tap the orb and try again, or type below.", vErrMic: "The microphone isn't working. Allow mic access in browser settings.", vErrLang: "Voice recognition for this language isn't on this phone. Type below instead.", vErrGeneric: "Voice couldn't start. Tap again, or type below.", vTypePh: "Type to Julie…", vSend: "Send",
     wakeSub: "Listens only while the app is open on screen", freeTitle: "Free:", freeList: "5 lakh free tokens a week, calls, WhatsApp messages, open apps/sites, songs, reminders, time, weather, short questions.", proTitle: "Pro:", proList: "unlimited shorts, multi-step agent tasks, long research, account automation.",
     voiceHonest: "Julie listens only while the app is open on screen (a web app can't listen in the background). It can't call or send WhatsApp silently: it opens the dialer or WhatsApp with everything filled in, and you tap Call or Send. Speech recognition runs through the browser's service (Google in Chrome).",
-    callBtn: n => `Call ${n}`, waBtn: "Open WhatsApp", openBtn: n => `Open ${n}`, playBtn: "Listen on YouTube", openedTab: n => `Opened ${n} in a new tab`, openedApp: n => `Opened ${n}`, openYTApp: "Opened the YouTube app ✓", ytNoApp: "YouTube app isn't on this phone — opened in the browser instead.", ytOpening: "Opening the YouTube app…", waApp: "Opened the WhatsApp app ✓", waNoApp: "WhatsApp app isn't on this phone — opened in the browser instead.", waOpening: "Opening the WhatsApp app…", updBanner: v => `New version ${v} is out — refresh to get it.`, updRefresh: "Refresh", updCheck: "Check for app updates", updLatest: "App is on the latest version ✓", bubbleT: "Chat bubble (over other apps)", bubbleSub: "Julie's bubble stays visible over other apps", bubbleNeedApp: "The bubble needs the Julie Android app (APK) — it can't work in a browser", bubbleNeedPerm: "Allow 'Display over other apps' in Settings", bubbleOn: "Bubble is on ✓", bubbleOff: "Bubble turned off", phoneT: "Phone control", phoneSub: "Control your phone's apps by chat", phoneNeedApp: "Phone control needs the Julie Android app (APK)", phoneNeedAccess: "Turn Julie on in Settings → Accessibility, then ask again", phoneDone: "Done on your phone ✓", phoneFail: "Couldn't do it on the phone — it wasn't visible on screen", phoneSetBtn: "Open Accessibility settings", phoneOn: "Phone control ready ✓", openBlocked: "Browser blocked it — tap the link below", openOff: "Auto-open is off — tap the link below", calBtn: "Add to Google Calendar", subBtn: "See plans", pickContact: "Pick from contacts", typeNumber: "Type number",
+    callBtn: n => `Call ${n}`, waBtn: "Open WhatsApp", openBtn: n => `Open ${n}`, playBtn: "Listen on YouTube", openedTab: n => `Opened ${n} in a new tab`, openedApp: n => `Opened ${n}`, openYTApp: "Opened the YouTube app ✓", ytNoApp: "YouTube app isn't on this phone — opened in the browser instead.", ytOpening: "Opening the YouTube app…", waApp: "Opened the WhatsApp app ✓", waNoApp: "WhatsApp app isn't on this phone — opened in the browser instead.", waOpening: "Opening the WhatsApp app…", waSent: "WhatsApp message sent ✓", waReady: "Opened WhatsApp — the message is ready; check the chat to confirm it sent", bubbleBridgeErr: "Update the Julie app — the bubble bridge is not responding", updBanner: v => `New version ${v} is out — refresh to get it.`, updRefresh: "Refresh", updCheck: "Check for app updates", updLatest: "App is on the latest version ✓", bubbleT: "Chat bubble (over other apps)", bubbleSub: "Julie's bubble stays visible over other apps", bubbleNeedApp: "The bubble needs the Julie Android app (APK) — it can't work in a browser", bubbleNeedPerm: "Allow 'Display over other apps' in Settings", bubbleOn: "Bubble is on ✓", bubbleOff: "Bubble turned off", phoneT: "Phone control", phoneSub: "Control your phone's apps by chat", phoneNeedApp: "Phone control needs the Julie Android app (APK)", phoneNeedAccess: "Turn Julie on in Settings → Accessibility, then ask again", phoneDone: "Done on your phone ✓", phoneFail: "Couldn't do it on the phone — it wasn't visible on screen", phoneSetBtn: "Open Accessibility settings", phoneOn: "Phone control ready ✓", openBlocked: "Browser blocked it — tap the link below", openOff: "Auto-open is off — tap the link below", calBtn: "Add to Google Calendar", subBtn: "See plans", pickContact: "Pick from contacts", typeNumber: "Type number",
     noNumber: n => `I don't have ${n}'s number. Say "save ${n} 98xxxxxxxx", or pick from contacts.`, askNumber: n => `${n}'s phone number?`, saved: (n, x) => `Saved ${n} (+${x}). It stays on this phone only.`,
     remFire: t => `Reminder: ${t}`, notifTitle: "Julie reminder",
-    connectNote: "Sign-in opens in your browser. Come back here when done.", connect: "Connect", connectedP: "Connected", soon: "Soon", ytNoChannel: "Connected, but no YouTube channel found on this account", connNoAccount: "Connected, but no account found", ytNoChannelShort: "No channel found", connNoAccountShort: "No account found", acctTitle: "Google accounts", acctAdd: "＋ Add account", acctDefault: "Default", acctMakeDefault: "Make default", acctRemove: "Remove", acctRemoveQ: "Remove this account?", acctCap: "10 accounts connected — remove one first to add another.", acctYtNone: "No YouTube channel", acctExpired: "Reconnect needed", ytWallShort: "Channel not verified", ytWall: "Connected, but the channel could not be verified (YouTube API wall) — this does not mean the account has no channel; check again later", acctYtWall: "Channel not verified", passTitle: "Secure password card", passSub: "Save your provider-account password here — it stays sealed, is never shown, and must never be sent in chat. When a sign-in needs it, Julie uses it automatically and never asks again.", passProvL: "Provider", passEmailL: "Email (the account email, if any)", passL: "Password", passPh: "Type the password here", passSave: "Save sealed", passSaved: "Saved ✓ — sealed", passNone: "No password saved yet.", passChain: "For new accounts Julie creates", passDel: "Remove saved password", passMsgOk: "Saved ✓ — sealed, never shown to anyone.",
+    connectNote: "Sign-in opens in your browser. Come back here when done.", connect: "Connect", connectedP: "Connected", soon: "Soon", ytNoChannel: "Connected, but no YouTube channel found on this account", connNoAccount: "Connected, but no account found", ytNoChannelShort: "No channel found", connNoAccountShort: "No account found", acctTitle: "Google accounts", acctAdd: "＋ Add account", addAcc: "+ Add acc", acctDefault: "Default", acctMakeDefault: "Make default", acctRemove: "Remove", acctRemoveQ: "Remove this account?", acctCap: "10 accounts connected — remove one first to add another.", acctYtNone: "No YouTube channel", acctExpired: "Reconnect needed", ytWallShort: "Channel not verified", ytWall: "Connected, but the channel could not be verified (YouTube API wall) — this does not mean the account has no channel; check again later", acctYtWall: "Channel not verified", passTitle: "Secure password card", passSub: "Save your provider-account password here — it stays sealed, is never shown, and must never be sent in chat. When a sign-in needs it, Julie uses it automatically and never asks again.", passProvL: "Provider", passEmailL: "Email (the account email, if any)", passL: "Password", passPh: "Type the password here", passSave: "Save sealed", passSaved: "Saved ✓ — sealed", passNone: "No password saved yet.", passChain: "For new accounts Julie creates", passDel: "Remove saved password", passMsgOk: "Saved ✓ — sealed, never shown to anyone.",
     setupIntro: "Just two ways: (1) Automate with Julie — Julie sets up everything itself, with your one-time permission. (2) Manual — already have a model key? Add it below. That's all.",
-    autoTitle: "Automate with Julie", modelTitle: "Manual — Add Model", modelSub: "Already have an AI model key? Give it here — Julie tests it, saves it, and uses it as your chat brain. You can also just send the model name + key in chat and Julie saves it.", modelNameL: "Model name", modelKeyL: "API key", modelNamePh: "e.g. gpt-5 — or just a provider: cerebras, groq", modelKeyPh: "Paste the API key", modelOwn: "Your key stays sealed on your own server — that's why it can't be misused or seen by anyone.", kaggleTitle: "Kaggle GPU — fast voice", kaggleSub: "A free GPU so voice finishes fast. Julie can create your Kaggle account for you from Automate (she'll only ask you for OTP/captcha steps) — or create it yourself at kaggle.com, verify your phone, then paste the username + key from Settings → API → Create New Token (kaggle.json) here.", kaggleUserL: "Kaggle username", kaggleKeyL: "API key", kaggleUserPh: "Kaggle username", kaggleKeyPh: "Paste the key from kaggle.json", kaggleNone: "Kaggle is not connected yet.", kaggleConnected: m => `Kaggle connected ✓ — ${m}`, kaggleOwn: "Your Kaggle account, your key — saved sealed, never shown to anyone. If Kaggle hits its limit, Julie switches to GitHub runners automatically.", modelNone: "No model of your own saved yet.", modelConnected: m => `Connected ✓ — ${m}`, keysTitle: n => `Your keys (${n})`, keysNone: "No keys added yet.", memSub: "Everything Julie remembers about you — edit anything that is wrong, forget anything you do not want kept.", memNotes: "Things you asked Julie to remember", memSummaries: "Summaries of earlier conversations", memEmpty: "Nothing remembered yet. Say 'remember…' in chat and it will appear here.", memEdit: "Edit", memForget: "Forget", memSave: "Save", memCancel: "Cancel", memSaved: "Saved ✓", memForgot: "Forgotten ✓", memFacts: "Your details", keyWorking: "Working ✓", keyNotWorking: "Not working", keySrcManual: "Manual", keySrcDivya: "Julie added", modelTesting: "Testing…", tcTitle: "Take Control — sign-in screen", tcHint: "This screen is Julie's browser. Tap the screen and type in the box below to sign in — then tap 'I did it ✓' above.", tcTypeBtn: "Type", tcPh: "Type here…",
-    googleRow: "Continue with Google", googleSub: "Uses your email for setup", continueGoogle: "Continue", orLoginPw: "Or log in with a password",
+    autoTitle: "Automate with Julie", modelTitle: "Manual — Add Model", modelSub: "Already have an AI model key? Give it here — Julie tests it, saves it, and uses it as your chat brain. Never send a key in chat — enter it only in this secure card.", modelNameL: "Model name", modelKeyL: "API key", modelNamePh: "e.g. gpt-5 — or just a provider: cerebras, groq", modelKeyPh: "Paste the API key", modelOwn: "Your key stays sealed on your own server — that's why it can't be misused or seen by anyone.", kaggleTitle: "Kaggle GPU — fast voice", kaggleSub: "A free GPU so voice finishes fast. Julie can create your Kaggle account for you from Automate (she'll only ask you for OTP/captcha steps) — or create it yourself at kaggle.com, verify your phone, then paste the username + key from Settings → API → Create New Token (kaggle.json) here.", kaggleUserL: "Kaggle username", kaggleKeyL: "API key", kaggleUserPh: "Kaggle username", kaggleKeyPh: "Paste the key from kaggle.json", kaggleNone: "Kaggle is not connected yet.", kaggleConnected: m => `Kaggle connected ✓ — ${m}`, kaggleOwn: "Your Kaggle account, your key — saved sealed, never shown to anyone. If Kaggle hits its limit, Julie switches to GitHub runners automatically.", modelNone: "No model of your own saved yet.", modelConnected: m => `Connected ✓ — ${m}`, keysTitle: n => `Your keys (${n})`, keysNone: "No keys added yet.", memSub: "Everything Julie remembers about you — edit anything that is wrong, forget anything you do not want kept.", memNotes: "Things you asked Julie to remember", memSummaries: "Summaries of earlier conversations", memEmpty: "Nothing remembered yet. Say 'remember…' in chat and it will appear here.", memEdit: "Edit", memForget: "Forget", memSave: "Save", memCancel: "Cancel", memSaved: "Saved ✓", memForgot: "Forgotten ✓", memFacts: "Your details", keyWorking: "Working ✓", keyNotWorking: "Not working", keySrcManual: "Manual", keySrcDivya: "Julie added", modelTesting: "Testing…", tcTitle: "Take Control — sign-in screen", tcHint: "This screen is Julie's browser. Tap the screen and type in the box below to sign in — then tap 'I did it ✓' above.", tcTypeBtn: "Type", tcPh: "Type here…",
+    googleRow: "Continue with Google", googleSub: "Uses your email for setup", continueGoogle: "Continue", orLoginPw: "or",
     consent: "I give Julie permission to save my keys encrypted and use them only for my requests.", guideBtn: "🔊 Manual setup by voice",
     needConsent: "Allow Julie to do this herself? She handles every step — you only ever type a code if one is asked.", allow: "Allow", cancel: "Cancel", save: "Save", next: "Next step", done: "Done", delData: "Delete my data", delDataConfirm: "Your account, chats and tokens will all be deleted. This can't be undone. Confirm?", delDataDone: "Your data has been deleted.", templateLabel: "Style template",
     stepNot: "Not set", stepOk: w => `Connected${w ? " · " + w : ""}`, stepFail: "Test failed", oneTap: "One-tap connect", openCreate: "Open & create key", pasteKey: "Paste key here", paste: "Paste", testSave: "Test & save", test: "Test", remove: "Remove", oauthSoon: "OAuth sign-in coming soon; paste a token for now.",
@@ -132,41 +137,42 @@ const T = {
     d_openrouter: "Brain with free AI models (backup).", d_groq: "Fast brain + speech-to-text.", d_gemini: "Reads images and screenshots.", d_cloudflare: "For your own server (Worker).", d_github: "For the video machine (Actions).", d_huggingface: "For AI models and voices.",
     planNow: (p, bal) => `Your plan: ${p === "premium" ? "Premium (owner/friend access)" : "Free"}. Tokens: ${fmtTok(bal || 0)} — a video costs ~100,000 tokens; with tokens you can make any number of videos.`,
     freePlan: "Free", f1: "Voice commands: call, WhatsApp, open apps, songs, reminders, time, weather", f2: "Chat & short questions", f3: "Voice-first mode for blind users", f4: "Use your own API keys",
-    p1: "Unlimited video edits", p2: "Multi-step agent tasks, long research", p3: "Account automation (post/upload — with your OK)", priceSoon: "Price: soon", comingSoon: "Coming soon", noPayNote: "No payments yet. We'll tell you when Pro is ready.",
+    p1: "Unlimited video edits", p2: "Multi-step agent tasks, long research", p3: "Account automation (post/upload — with your OK)", priceSoon: "Price: soon", comingSoon: "Coming soon", noPayNote: "No payments yet. We'll tell you when Pro is ready.", payMethodT: "Payment method", payNone: "No payment method added yet", payNoneShort: "None", payNotConnected: "Provider not connected", payAdd: "Add payment method", paySetupNote: "Card details are never collected in Julie. A card is entered only on the provider's hosted secure page.", payNotReady: "No payment provider is connected yet — after the owner sets up the provider account/KYC, the hosted secure page will open here. Do not enter card details here.", payFeeNote: "Razorpay fee is low (2% + GST). Direct UPI is 0% but needs manual verification — a later option.", payProcessing: "Payment processing…", payDone: "Tokens are added permanently once payment succeeds.", paySuccess: "Payment successful — tokens added.", payFailed: "Payment failed. No tokens were deducted.", payCancelled: "Payment cancelled. No tokens were deducted.", payReady: "Razorpay connected", needField: "Enter the details first.", payPhoneNeeded: "This payment needs a linked phone number — verify your phone in Profile, then try again.", payKeysT: "Payment keys (secure card)", payKeysSub: "Enter Razorpay / Cashfree keys here. Keys are saved sealed and never shown. Never send keys in chat.", payKeysIdL: "Key ID", payKeysSecL: "Secret key", payKeysWhL: "Webhook secret (optional)", payKeysSave: "Save keys", payKeysSaved: "Keys saved ✓ — sealed.", payKeysBad: "Enter both Key ID and Secret key.", payKeysIncomplete: "The Secret key is incomplete — copy the full Secret from the Razorpay dialog and save again.", currentPlan: "Current plan", payPickPack: "Tap a pack above — the Razorpay secure page will open.", payKeysAdminOnly: "Log in with the admin account to save keys.", payKeysNet: "Couldn't reach the server. Try again.", planAdminKeys: "Add payment keys (Admin)", adminLockedT: "Admin access", adminChecking: "Checking admin access…", adminLockedMsg: a => `This account does not have admin access${a ? " (" + a + ")" : ""}. Log in with the admin account.`, adminCheckFail: "Admin access could not be checked. Check your connection and try again.", adminRecheck: "Check again",
     installNow: "Install app", installed: "Julie is already installed as an app on this device ✓", canInstall: "One-tap install is available in this browser.", cantPrompt: "This browser doesn't show an install prompt — follow the steps below.", notApk: "This installs from your browser as an app (PWA). It's not a Play Store APK.",
     and1: "Open this page in Chrome.", and2: "Tap \"Install app\" above, or menu (⋮) → \"Install app\" / \"Add to Home screen\".", and3: "The Julie icon appears on your home screen.",
     ios1: "Open this page in Safari.", ios2: "Tap Share (□↑) → \"Add to Home Screen\".", ios3: "Tap \"Add\", then open Julie from your home screen.",
     pc1: "In Chrome/Edge, click the install icon (⊕ / monitor) in the address bar.", pc2: "Or menu → \"Install Julie\" / \"Apps → Install this site as an app\".",
     language: "Language", voiceReplies: "Voice replies", voiceRepliesSub: "When you speak, Julie answers aloud", voiceFirst: "Voice-first mode", voiceFirstSub: "Speaks every result and keeps listening after each answer (for blind users)", blindMode: "Blind Mode", blindModeSub: "Everything by voice — big buttons, high contrast, captcha guide, voice signup", theme: "Theme", auto: "Auto", light: "Light", dark: "Dark", connected: "Connected accounts",
-    inviteTitle: "Invite friends", inviteSub: "When a friend joins, both get 1,000,000 tokens (10 shorts or 1× 10-minute video). Pool tokens never expire.", copy: "Copy", redeem: "Redeem", inviteStatus: (i, e) => `${i} invites · ${e} tokens earned`, tokSub: (w, p, v, d) => `${fmtTok(w)} tokens left this week · pool ${fmtTok(p)} · a video costs ~100,000 tokens · resets ${d}`, voiceSignup: "Sign up by voice", voiceIncluded: "Voice assistant included in every plan", tokensL: "Tokens", tokTotalL: "Total tokens", setupHeroPaused: n => `Setup paused — one tap needed for ${n}`, setupHeroWaiting: "Setup — waiting for the verification mail; Julie will open it herself", setupProgress: (a, b) => `${a} of ${b} models ready`, inviterModelsNote: "Your own models aren't ready yet — I'm working with your inviter's models for now. Once your keys are set up, I'll switch to yours automatically.", capDone: "Captcha solved ✓", capNo: "OK, not solving.", capAskShot: "Send a screenshot of the captcha and I'll read the answer.", blindHello: "Blind Mode on. I'll say everything aloud. What shall we do?",
+    inviteTitle: "Invite friends", inviteSub: "When a friend joins, both get 1,000,000 tokens (10 shorts or 1× 10-minute video). Pool tokens never expire.", copy: "Copy", redeem: "Redeem", inviteStatus: (i, e) => `${i} invites · ${e} tokens earned`, tokSub: (w, p, v, d) => `${fmtTok(w)} tokens left this week · permanent ${fmtTok(p)} · a video costs ~100,000 tokens · resets ${d}`, wkTokT: "Weekly tokens", permTokT: "Permanent tokens", permNever: "Permanent tokens never expire", voiceSignup: "Sign up by voice", voiceIncluded: "Voice assistant included in every plan", tokensL: "Tokens", quickActionsT: "Quick actions", tokTotalL: "Total tokens", setupHeroPaused: n => `Setup paused — one tap needed for ${n}`, setupHeroWaiting: "Setup — waiting for the verification mail; Julie will open it herself", setupProgress: (a, b) => `${a} of ${b} models ready`, inviterModelsNote: "Your own models aren't ready yet — I'm working with your inviter's models for now. Once your keys are set up, I'll switch to yours automatically.", capDone: "Captcha solved ✓", capNo: "OK, not solving.", capAskShot: "Send a screenshot of the captcha and I'll read the answer.", blindHello: "Blind Mode on. I'll say everything aloud.",
     netErr: "Network problem. Try again.", micDenied: "Allow microphone access in browser settings.", noRec: "Voice recording isn't supported in this browser.", loggedIn: n => `Logged in as ${n}`, orDone: "OpenRouter connected ✓", orFail: "OpenRouter didn't connect.",
-    voicePick: "Voice (Julie's voice)", voiceLoading: "Loading voices… (first time ~90 MB download)", voiceMaking: "Making the voice…", lvMiniT: "Floating message box", lvMiniSub: "A small message box over the live view — talk to Julie without leaving the page", lvMiniPh: "Message Julie…", lvMiniSent: "Sent to Julie ✓", voiceReady: "Voices ready ✓ (Kokoro)", voiceLoadFail: "Voices failed to load — check your internet and try again. Using the phone voice for now.", voiceRetry: "Retry loading voices", voiceRetryNote: "Kokoro didn't load — only the phone's system voice can play right now, so every voice sounds the same.", voicePlayedSystem: l => `That was not Kokoro — it played with the phone's system voice (${l}). Once Kokoro loads, you'll hear the selected voice.`, voiceNoVoice: "Voice could not play — Kokoro did not load and the phone has no voice. Check your internet.", voiceSample: "Hi, I'm Julie. I'll speak in this voice.", voiceHouseNote: "This is Julie's own voice — the sample is the approved recording, as-is.", voiceHouseDown: "Julie's voice is not reachable right now — I won't swap in a different voice without telling you.", vChild: "Child", vTeen: "Teenage", vAdult: "Age 30–60", vElder: "Aged 60+", vFemale: "Female", vMale: "Male", gsAsk: "Shall I set everything up? Julie does it all — accounts, API keys, server — you don't have to do anything.", gsDeclined: "OK, no setup. Chat still works — you can start setup anytime from the Setup screen.", gsStopped: "OK, stopping here. You can continue from the Setup screen.", gsVerifyAsk: "The verification mail is here — Julie opens the link herself and does the rest.", sPost: "Post to YouTube", postIntro: "Post your edited video to YouTube. Add a title, description and tags — you can also schedule it.", postVideo: "Video (job id or link)", postJobPh: "Job id or video link", postTitle: "Title", postDesc: "Description", postTags: "Tags (comma-separated)", postTagsPh: "julie, ai, video", postPrivacy: "Privacy", postSchedule: "Schedule (optional)", postThumb: "Thumbnail (optional)", postBtn: "Post to YouTube", postDone: "Posted ✓", postViews: "Views", postLikes: "Likes", postComments: "Comments", postNeedVideo: "Give a video job id or link.", sHistory: "My videos", gHistory: "My videos", histIntro: "Edited videos — numbered video 1, video 2. To upload, say 'upload video 1' in chat.", histEmpty: "No videos yet. Attach a video in chat.", histWatch: "Watch / Download", histUpload: "Upload", histDone: "Ready", histFail: "Failed", histEditing: "Editing",
+    voicePick: "Voice (Julie's voice)", voiceLoading: "Loading voices… (first time ~90 MB download)", voiceMaking: "Making the voice…", lvMiniT: "Floating message box", lvMiniSub: "A small message box over the live view — talk to Julie without leaving the page", lvMiniPh: "Message Julie…", lvMiniSent: "Sent to Julie ✓", voiceReady: "Voices ready ✓ (Kokoro)", voiceLoadFail: "Voices failed to load — check your internet and try again. Using the phone voice for now.", voiceRetry: "Retry loading voices", voiceRetryNote: "Kokoro didn't load — only the phone's system voice can play right now, so every voice sounds the same.", voicePlayedSystem: l => `That was not Kokoro — it played with the phone's system voice (${l}). Once Kokoro loads, you'll hear the selected voice.`, voiceNoVoice: "Voice could not play — Kokoro did not load and the phone has no voice. Check your internet.", voiceSample: "I'll speak in this voice.", voiceHouseNote: "This is Julie's own voice — the sample is the approved recording, as-is.", voiceHouseDown: "Julie's voice is not reachable right now — I won't swap in a different voice without telling you.", voiceDiviFallback: "Divi voice could not play right now — continuing the explanation with the phone voice, steps stay in sync.", voiceVisualOnly: "Voice is not available right now — showing the visual steps only.", lecCapStyleT: "Choose a caption style", lecCapPosT: "Where should captions sit?", lecBgmT: "Add topic-matched background music", lecMakeVideo: "Make video", lecCapKaraoke: "Karaoke highlight", lecCapBold: "Bold pop", lecCapMinimal: "Minimal clean", lecCapMarker: "Yellow marker", lecCapType: "Typewriter", lecPosBottom: "Bottom", lecPosTop: "Top", lecPosCenter: "Center", lecCapPreview: "Captions will look like this", vChild: "Child", vTeen: "Teenage", vAdult: "Age 30–60", vElder: "Aged 60+", vFemale: "Female", vMale: "Male", gsAsk: "Shall I set everything up? Julie does it all — accounts, API keys, server — you don't have to do anything.", gsDeclined: "OK, no setup. Chat still works — you can start setup anytime from the Setup screen.", gsStopped: "OK, stopping here. You can continue from the Setup screen.", gsVerifyAsk: "The verification mail is here — Julie opens the link herself and does the rest.", sPost: "Post to YouTube", postIntro: "Post your edited video to YouTube. Add a title, description and tags — you can also schedule it.", postVideo: "Video (job id or link)", postJobPh: "Job id or video link", postTitle: "Title", postDesc: "Description", postTags: "Tags (comma-separated)", postTagsPh: "julie, ai, video", postPrivacy: "Privacy", postSchedule: "Schedule (optional)", postThumb: "Thumbnail (optional)", postBtn: "Post to YouTube", postDone: "Posted ✓", postViews: "Views", postLikes: "Likes", postComments: "Comments", postNeedVideo: "Give a video job id or link.", sHistory: "My activity", gHistory: "My activity", histIntro: "Your videos and lecture rooms, all in one place. Download any video; lecture rooms download as a video with captions.", histEmpty: "Nothing here yet. Attach a video in chat or ask for a lecture.", histWatch: "Watch / Download", histUpload: "Upload", histDone: "Ready", histFail: "Failed", histEditing: "Editing", actSecVideos: "Videos", actSecLectures: "Lecture rooms", lecOpen: "Open lecture", lecDownload: "Download video with captions", lecMaking: "Making lecture video…", lecFail: "Lecture video failed — try again", lecSteps: n => `${n} steps`,
     setupOneTap: "Start one-tap setup (one-time permission)", setupConsent: "With your one-time permission, Julie does everything — creating accounts, getting API keys, solving captchas, setting up the server. You don't have to do anything.", setupHowT: "How does setup work?", setupHowDivyaT: "Julie does: ", setupHowDivya: "creating accounts, getting API keys, solving captchas, and setting up the Cloudflare server — all by Julie, with your one-time permission.", setupHowYouT: "Only once, from you: ", setupHowAfterT: "After that: ", setupHowAfter: "once setup is done, Julie tells you in chat — from then on Julie works with your accounts.", setupHowNote: "Julie does everything — with your permission. Apart from an SMS code, you don't have to do anything — Julie opens the email verification link herself.", setupStepNote: "Each step below shows its state: Connected = key saved ✓ · Waiting on you = an SMS code, or the email link (Julie opens it) · Not set = not done yet · Test failed = the key didn't work, try again.", stepWaiting: "Waiting — SMS code, or the email link (Julie opens it)", stepYouDo: "Julie is doing this step — you don't have to do anything.", setupNeedEmail: "An email is needed for the new accounts — set it in Profile.", setupOpen: "Open in browser", liveBtn: "Open browser", liveTitle: "Julie's browser — live", liveWaiting: "Waiting for the browser frame…", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "Setup done ✓", setupRunning: "Setup running…", setupPaused: "Paused — waiting for your one tap.", setupFailed: "Setup failed.", setupStalled: "Setup stalled", setupStalledSub: "No progress for over 30 minutes — the setup machine seems to have stopped. Retry to start it again.", setupStepStalled: "Stalled — no progress", setupRetry: "Run setup again", setupAsk: "Shall I set everything up? Julie does it all — accounts, API keys, server — you don't have to do anything.", setupAllow: "Set it up", setupDoneMsg: "Setup is done ✓ — chat is ready now", setupFeedLine: "Full setup status lives on the Setup screen — chat gets one line only.", setupStepDone: "Done ✓", setupStepRunning: "Running…", setupStepPaused: "Paused for your one tap", setupStepFailed: "Failed — continuing with the other steps", setupPauseEmail: "The verification link was sent to your email — don't tap it. Julie will open it and sign in herself.", gmailConsentT: "Gmail permission needed", gmailConsentLine: "Julie needs permission to read your Gmail once — allow it, and Julie will read the verification mail itself and continue the setup.", gmailAllowBtn: "Allow Gmail access", gmailWaitMail: "Waiting for the verification mail — Julie will open the link itself when it arrives.", lvMailNoToken: "Julie doesn't have your Gmail permission yet — so she can't fetch the verification link herself. Tap 'Allow Gmail access' once on the Setup screen — after that, Julie opens links herself. (The runner is waiting.)", gmailReadErr: "Couldn't read Gmail — retrying.", setupPauseSms: "Enter the SMS code sent to your phone — Julie does the rest.", setupDidIt: "I did it ✓", setupPauseSignin: "A sign-in is needed — tap 'Take control', sign in inside Julie's browser, then tap 'I did it ✓'.", setupPauseCaptcha: "An image challenge came up — use 'Take control' to do that one step, then continue.", autoLogT: "What Julie set up on its own — auto log", openYT: "Open YouTube", setupYouEmail: "The verification link was sent to your email — don't tap it. Julie will open it and sign in herself.", setupYouSms: "Enter the SMS code sent to your phone once — Julie does the rest.", capSolving: "A captcha appeared — Julie is solving it with your permission.", capNeedTap: "If it's an image challenge, one tap from you and I'll solve it.", browseT: "🌐 Browser task", browseRunningT: "🌐 Browsing…", browseDoneT: "🌐 Browse done ✓", browseFailT: "🌐 Browse didn't finish", browsePausedT: "🌐 Browse paused — your one step",
   },
   hi: {
-    skip: "सामग्री पर जाएँ", numLabel: "WhatsApp नंबर", codeLabel: "6 अंकों का कोड", loginSub: "अपना WhatsApp नंबर डालें। कोड WhatsApp पर आएगा।", loginSub2: "आपकी निजी AI। लॉग इन करें या नया अकाउंट बनाएँ।", loginWays: "लॉग इन करने के तरीके", tabLogin: "लॉग इन", tabSignup: "साइन अप", tabWa: "WhatsApp कोड", idLabel: "ईमेल या फ़ोन नंबर", idPh: "ईमेल या फ़ोन नंबर", pwLabel: "पासवर्ड", newPwLabel: "पासवर्ड (कम से कम 8)", nameLabel: "आपका नाम", emailLabel: "ईमेल", phoneLabel: "फ़ोन (WhatsApp) — वैकल्पिक", showPw: "पासवर्ड दिखाएँ", logIn: "लॉग इन", forgot: "पासवर्ड भूल गए?", createAcct: "अकाउंट बनाएँ", suHint: "फ़ोन WhatsApp कोड से वेरीफ़ाई होने के बाद ही लिंक होगा। नए अकाउंट Free प्लान पर शुरू होते हैं।",
-    forgotT: "पासवर्ड रीसेट", forgotSub: "अपना ईमेल या वेरीफ़ाई किया हुआ फ़ोन डालें। रीसेट कोड आपके वेरीफ़ाई किए WhatsApp पर जाएगा।", sendResetCode: "रीसेट कोड भेजें", backLogin: "लॉग इन पर वापस", setPw: "नया पासवर्ड सेट करें", rsSentTo: n => `${n} पर WhatsApp में कोड भेजा।`,
+    skip: "सामग्री पर जाएँ", numLabel: "WhatsApp नंबर", codeLabel: "6 अंकों का कोड", loginSub: "अपना WhatsApp नंबर डालें। कोड WhatsApp पर आएगा।", loginSub2: "आपकी निजी AI।", loginWays: "लॉग इन करने के तरीके", tabLogin: "लॉग इन", tabSignup: "साइन अप", tabWa: "WhatsApp कोड", idLabel: "ईमेल या फ़ोन नंबर", idPh: "ईमेल या फ़ोन नंबर", pwLabel: "पासवर्ड", newPwLabel: "पासवर्ड (कम से कम 8)", nameLabel: "आपका नाम", emailLabel: "ईमेल", phoneLabel: "फ़ोन (WhatsApp) — वैकल्पिक", showPw: "पासवर्ड दिखाएँ", logIn: "लॉग इन", forgot: "पासवर्ड भूल गए?", createAcct: "अकाउंट बनाएँ", suHint: "नए अकाउंट Free प्लान पर शुरू होते हैं।",
+    forgotT: "पासवर्ड रीसेट", forgotSub: "अपना ईमेल या वेरीफ़ाई किया हुआ फ़ोन डालें। ईमेल पर email code, फ़ोन पर WhatsApp code आएगा।", fgWaBtn: "WhatsApp code भेजें", sendResetCode: "रीसेट कोड भेजें", backLogin: "लॉग इन पर वापस", setPw: "नया पासवर्ड सेट करें", rsSentTo: n => `${n} पर WhatsApp में कोड भेजा।`, rsSentEmail: n => `${n} पर email में कोड भेजा।`, fgNoChannel: "इस account का WhatsApp phone link नहीं है और email code अभी नहीं भेज सकते। Google से login करके Profile में password बदलें, या Julie owner से मदद मांगें।",
     verifyPhoneT: "फ़ोन वेरीफ़ाई करें", pvSentTo: n => `${n} पर WhatsApp में 6 अंकों का कोड भेजा।`, later: "बाद में", needId: "ईमेल या फ़ोन डालें।", needPw: "पासवर्ड डालें।", need10: "10 अंकों का नंबर डालें।", triesLeft: n => ` (${n} मौके बचे)`,
     netBlockedT: "Julie के सर्वर से कनेक्ट नहीं हो रहा।", netBlocked: "आपका नेटवर्क (ISP) *.workers.dev को ब्लॉक कर रहा हो सकता है। मोबाइल डेटा ↔ Wi-Fi बदलकर देखें, या Private DNS (1.1.1.1 / dns.google) चालू करें।", offline: "इंटरनेट नहीं है। कनेक्शन देखकर फिर कोशिश करें।", retry: "फिर कोशिश करें",
+    serverLimitT: "Julie के सर्वर की limit खत्म हो गई।", serverLimit: "Free server की limit खत्म हो गई। सुबह 5:30 बजे reset होगी।", serverErrT: "Julie के सर्वर में समस्या है।", serverErr: "यह आपके नेटवर्क की समस्या नहीं है — server जवाब नहीं दे रहा। थोड़ी देर बाद फिर कोशिश करें।", tokLoading: "Tokens load हो रहे हैं…", tokUnavailable: "Tokens अभी नहीं दिखा सकते — server जवाब नहीं दे रहा।", tokUnavailableLimit: "Server limit खत्म — tokens सुबह 5:30 के बाद फिर दिखेंगे।",
     account: "अकाउंट", phoneOk: n => `फ़ोन: ${n} ✓ वेरीफ़ाई हो गया`, phoneNone: "कोई फ़ोन लिंक नहीं है। लिंक करने पर फ़ोन से लॉग इन + पासवर्ड रीसेट मिलेगा।", phonePend: n => `फ़ोन ${n}: अभी वेरीफ़ाई नहीं हुआ।`, sendCode: "कोड भेजें", phoneLinked: "फ़ोन लिंक हो गया ✓", delAcct: "अकाउंट डिलीट करें", delWarn: "इससे आपका अकाउंट, लॉग इन, ऐप चैट हिस्ट्री डिलीट हो जाएगी। पासवर्ड से कन्फ़र्म करें।", delConfirm: "डिलीट कन्फ़र्म करें", deleted: "अकाउंट डिलीट हो गया।", getCode: "कोड भेजें", verify: "लॉग इन", codeHint: "कोड नहीं आया? WhatsApp पर Julie को \"login\" भेजें।", changeNum: "नंबर बदलें", codeSentTo: n => `+${n} पर WhatsApp में कोड भेजा।`, waitCode: "कोड पहले ही भेजा गया है। WhatsApp देखें।",
      sProfile: "प्रोफ़ाइल", tHome: "होम", tVoice: "वॉइस", tChat: "चैट", tSetup: "सेटअप", tPlan: "प्लान", tabsLabel: "मुख्य टैब", openProfile: "प्रोफ़ाइल खोलें",
     editsLeftT: "टोकन", notVerified: "वेरीफ़ाई नहीं हुआ", quotaSub: (left, l) => `टोकन बैलेंस — एक वीडियो ~1,00,000 टोकन · सोमवार को रीसेट`, unlimited: "अनलिमिटेड", unlimitedSub: "ओनर/दोस्त — कोई लिमिट नहीं",
-                    tooBig: "यह फ़ाइल 24 MB से बड़ी है। 24 MB से छोटी वीडियो अटैच करें।", attachVideoMsg: "Is video ko chat mein edit karo", attachChatNote: "Chat mein edit hoga",
+                    tooBig: "यह फ़ाइल 24 MB से बड़ी है। 24 MB से छोटी वीडियो अटैच करें।", attachVideoMsg: "Is video ko chat mein edit karo", attachChatNote: "Chat mein edit hoga", addMenuLabel: "जोड़ें", addGallery: "Gallery", addVideos: "Videos", addImages: "Images", addFiles: "Files", addPlugins: "Plugins", pluginStyles: "Video styles", pluginVoice: "Voice tools", attachFileMsg: "Is file ko dekh kar batao", dmTitle: "Instagram DM automation", dmConnectStep: "DM automation ke liye Instagram messaging permission chahiye — Instagram ek baar reconnect karo. Tab tak drafts queue me rahenge.", dmCheck: "Abhi check karo", dmRules: "Rules", dmAddRule: "Rule add karo", dmRuleName: "Rule name", dmKeyword: "Keyword (comment me)", dmTemplate: "DM template ({name} chalega)", dmAutoSend: "Is rule ke liye auto-send allow", dmSave: "Save karo", dmQueue: "Send queue", dmApprove: "Send karo", dmDiscard: "Discard", dmEmpty: "Queue empty hai", dmDraft: "Draft — connect ke baad send hoga", dmRate: "Instagram limit — thoda ruko", dmTypeKeyword: "Keyword comment", dmTypeWelcome: "Welcome", dmTypeFaq: "FAQ reply", dmOnOff: "DM automation",
     editsLine: (left, l) => "टोकन हों तो कितनी भी वीडियो बना सकते हैं — एक वीडियो ~1,00,000 टोकन",
     jobQueued: "एडिट कतार में है", jobRunSub2: "थोड़ा समय लगेगा। तैयार होने पर डाउनलोड यहीं मिलेगा।", jobDoneSub2: "डाउनलोड करें (3 दिन तक रहेगा)।", jobFailSub2: "यह एडिट आपके फ्री काउंट में नहीं गिना गया। लिंक/फ़ाइल देखकर फिर कोशिश करें।",
     email: "ईमेल", phone: "फ़ोन", planL: "प्लान", planFree: "फ्री", planPrem: "प्रीमियम (ओनर/दोस्त)", waLogin: "WhatsApp लॉग इन", f0: "हफ़्ते में 5 लाख टोकन (फ्री)",
-    openMenu: "मेनू खोलें", closeMenu: "मेनू बंद करें", menu: "मुख्य मेनू", heyDivya: "हे Julie — बोलिए", quickActions: "शॉर्टकट", sHome: "होम", sChat: "चैट", sVoice: "वॉइस असिस्टेंट", sConnect: "अकाउंट कनेक्ट", sSetup: "सर्वर और API सेटअप", sPlan: "सब्सक्रिप्शन", sDownload: "ऐप डाउनलोड", sMemory: "मेमोरी", sSettings: "सेटिंग्स", logout: "लॉग आउट", gChat: "चैट", gVoice: "वॉइस", gConnect: "कनेक्ट", gSetup: "सर्वर सेटअप", gPlan: "प्लान", gDownload: "डाउनलोड", gSettings: "सेटिंग्स",
+    openMenu: "मेनू खोलें", closeMenu: "मेनू बंद करें", newChat: "नई चैट", openTabs: "चैट्स खोलें", menu: "मुख्य मेनू", heyDivya: "हे Julie — बोलिए", quickActions: "शॉर्टकट", sHome: "होम", sChat: "चैट", sVoice: "वॉइस असिस्टेंट", sConnect: "अकाउंट कनेक्ट", sSetup: "सर्वर और API सेटअप", sPlan: "सब्सक्रिप्शन", sAdmin: "Admin", planAdminKeys: "Payment keys जोड़ें (Admin)", adminLockedT: "Admin access", adminChecking: "Admin access check हो रहा है…", adminLockedMsg: a => `इस account को admin access नहीं है${a ? " (" + a + ")" : ""}. Admin account से login करें.`, adminCheckFail: "Admin access check नहीं हुआ. Connection देखकर फिर try करें.", adminRecheck: "फिर check करें", sDownload: "ऐप डाउनलोड", sMemory: "मेमोरी", sSettings: "सेटिंग्स", logout: "लॉग आउट", gChat: "चैट", gVoice: "वॉइस", gConnect: "कनेक्ट", gSetup: "सर्वर सेटअप", gPlan: "प्लान", gDownload: "डाउनलोड", gSettings: "सेटिंग्स",
     screen: n => `${n} स्क्रीन`,
-    hello: h => h < 12 ? "नमस्ते, good morning" : h < 17 ? "नमस्ते, good afternoon" : "नमस्ते, good evening", greetSub: "आज क्या करें?", heySub: "टैप करके बोलें: कॉल, WhatsApp, खोलें, गाने, रिमाइंडर",
-    noJob: "कोई एडिट नहीं है", noJobSub: "चैट में टॉपिक बताओ — Julie वीडियो बना देगी।", online: "ऑनलाइन", thinking: "टाइप कर रही है…", listening: "सुन रही हूँ…", releaseToSend: "छोड़ने पर भेजा जाएगा", typeMsg: "मैसेज…", bubblePh: "Julie se baat karo…", holdMic: "माइक दबाकर रखें, बोलें, फिर छोड़ें।", holdToTalk: "दबाकर रखें और बोलें, या मैसेज भेजें", attachImage: "इमेज / वीडियो भेजें", emptyTitle: "नमस्ते, मैं Julie हूँ", emptySub: "चैट करें, बोलें, या काम बताएँ।", s1: "YouTube खोलें", s2: "अभी समय क्या है?", s3: "तुम क्या-क्या कर सकती हो?",
-    length: "लंबाई", jobRun: "एडिट हो रहा है", jobRunSub: "थोड़ा समय लगेगा। तैयार होने पर यहीं भेजूँगी।", jobDone: "एडिट तैयार ✓", jobDoneSub: "Chat में देखें।", jobFail: "एडिट फ़ेल हो गया", jobFailSub: "फिर कोशिश करें।", started: "वीडियो शुरू कर दिया! तैयार होने पर यहीं भेजूँगी।", jobReadyAgo: a => `${a} pehle ready hua`, jobStartedAgo: a => `${a} pehle shuru hua`, jobFailedAgo: a => `${a} pehle fail hua`, tapToTalk: "टैप करके बोलें", vIdle: "टैप करके बोलें", vWake: "\"Hey Julie\" के लिए सुन रही हूँ…", vListen: "सुन रही हूँ… बोलिए", vThink: "सोच रही हूँ…", vSpeak: "बोल रही हूँ…", vNoSR: "इस ब्राउज़र में हमेशा-सुनना नहीं है। बोलने के लिए ऑर्ब को दबाकर रखें।", wakeSub: "सिर्फ़ जब ऐप स्क्रीन पर खुला हो, तब सुनती है",
+    heySub: "टैप करके बोलें: कॉल, WhatsApp, खोलें, गाने, रिमाइंडर",
+    noJob: "कोई एडिट नहीं है", noJobSub: "चैट में टॉपिक बताओ — Julie वीडियो बना देगी।", online: "ऑनलाइन", thinking: "टाइप कर रही है…", listening: "सुन रही हूँ…", releaseToSend: "छोड़ने पर भेजा जाएगा", typeMsg: "मैसेज…", bubblePh: "Julie se baat karo…", holdMic: "माइक दबाकर रखें, बोलें, फिर छोड़ें।", holdToTalk: "दबाकर रखें और बोलें, या मैसेज भेजें", attachImage: "इमेज / वीडियो भेजें", emptyTitle: "Julie", emptySub: "चैट करें, बोलें, या काम बताएँ।", s1: "YouTube खोलें", s2: "अभी समय क्या है?", s3: "तुम क्या-क्या कर सकती हो?",
+    length: "लंबाई", jobRun: "एडिट हो रहा है", jobRunSub: "थोड़ा समय लगेगा। तैयार होने पर यहीं भेजूँगी।", jobDone: "एडिट तैयार ✓", jobDoneSub: "Chat में देखें।", jobFail: "एडिट फ़ेल हो गया", jobFailSub: "फिर कोशिश करें।", started: "वीडियो शुरू कर दिया! तैयार होने पर यहीं भेजूँगी।", jobReadyAgo: a => `${a} pehle ready hua`, jobStartedAgo: a => `${a} pehle shuru hua`, jobFailedAgo: a => `${a} pehle fail hua`, tapToTalk: "टैप करके बोलें", vIdle: "टैप करके बोलें", vWake: "\"Hey Julie\" के लिए सुन रही हूँ…", vListen: "सुन रही हूँ… बोलिए", vThink: "सोच रही हूँ…", vSpeak: "बोल रही हूँ…", vNoSR: "इस ब्राउज़र में वॉइस पहचान नहीं है। नीचे टाइप करके भेजें — मैं जवाब दूँगी।", vStop: "रोकें", vErrNet: "वॉइस के लिए इंटरनेट चाहिए — नेटवर्क देखकर फिर कोशिश करें।", vErrNoSpeech: "सुनाई नहीं दिया। ऑर्ब टैप करके फिर बोलें, या नीचे टाइप करें।", vErrMic: "माइक काम नहीं कर रहा। ब्राउज़र सेटिंग्स में माइक अनुमति दें।", vErrLang: "इस भाषा की वॉइस पहचान इस फ़ोन में नहीं है। नीचे टाइप करें।", vErrGeneric: "वॉइस शुरू नहीं हुई। फिर टैप करें, या नीचे टाइप करें।", vTypePh: "Julie को टाइप करें…", vSend: "भेजें", wakeSub: "सिर्फ़ जब ऐप स्क्रीन पर खुला हो, तब सुनती है",
     freeTitle: "फ्री:", freeList: "हफ़्ते में 5 शॉर्ट्स (फ्री), कॉल, WhatsApp मैसेज, ऐप्स/साइट खोलना, गाने, रिमाइंडर, समय, मौसम, छोटे सवाल।", proTitle: "प्रो:", proList: "अनलिमिटेड शॉर्ट्स, मल्टी-स्टेप एजेंट काम, लंबी रिसर्च, अकाउंट ऑटोमेशन।",
     voiceHonest: "Julie सिर्फ़ जब ऐप खुला हो और स्क्रीन पर हो, तब सुनती है (वेब ऐप बैकग्राउंड में नहीं सुनता)। कॉल/WhatsApp चुपचाप नहीं भेज सकती: डायलर या WhatsApp सब कुछ भरकर खोलती है, आप Call/Send दबाते हैं। वॉइस पहचान ब्राउज़र की सर्विस (Chrome में Google) से होती है।",
-    callBtn: n => `कॉल करें ${n}`, waBtn: "WhatsApp खोलें", openBtn: n => `${n} खोलें`, playBtn: "YouTube पर सुनें", openedTab: n => `${n} naye tab mein khola`, openedApp: n => `${n} khola`, openYTApp: "YouTube ऐप खुल गया ✓", ytNoApp: "YouTube ऐप फ़ोन में नहीं है — ब्राउज़र में खोला।", ytOpening: "YouTube ऐप खोल रही हूँ…", waApp: "WhatsApp ऐप खुल गया ✓", waNoApp: "WhatsApp ऐप फ़ोन में नहीं है — ब्राउज़र में खोला।", waOpening: "WhatsApp ऐप खोल रही हूँ…", updBanner: v => `नया वर्शन ${v} आ गया — रिफ्रेश करें।`, updRefresh: "रिफ्रेश करें", updCheck: "ऐप अपडेट चेक करें", updLatest: "ऐप लेटेस्ट वर्शन पर है ✓", bubbleT: "Chat bubble (दूसरे apps के ऊपर)", bubbleSub: "Julie का bubble दूसरे apps के ऊपर भी दिखेगा", bubbleNeedApp: "Bubble के लिए Julie Android app (APK) चाहिए — browser में नहीं होगा", bubbleNeedPerm: "Settings में 'Display over other apps' allow करें", bubbleOn: "Bubble on हो गया ✓", bubbleOff: "Bubble off किया", phoneT: "Phone control", phoneSub: "Chat से phone apps control करें", phoneNeedApp: "Phone control के लिए Julie Android app (APK) चाहिए", phoneNeedAccess: "Settings → Accessibility में Julie on करें, फिर पूछें", phoneDone: "Phone पर किया ✓", phoneFail: "Phone पर नहीं हुआ — screen पर नहीं दिखा", phoneSetBtn: "Accessibility settings खोलें", phoneOn: "Phone control ready ✓", openBlocked: "Browser ne roka — neeche link dabao", openOff: "Auto-open band hai — neeche link dabao", calBtn: "Google Calendar में जोड़ें", subBtn: "प्लान देखें", pickContact: "कॉन्टैक्ट से चुनें", typeNumber: "नंबर टाइप करें", noNumber: n => `${n} का नंबर मेरे पास नहीं है। "${n} सेव करें 98xxxxxxxx" कहें, या कॉन्टैक्ट से चुनें।`, askNumber: n => `${n} का फ़ोन नंबर?`, saved: (n, x) => `${n} का नंबर सेव कर लिया (+${x})। यह सिर्फ़ इसी फ़ोन में रहेगा।`, remFire: t => `रिमाइंडर: ${t}`, notifTitle: "Julie रिमाइंडर",
-    connectNote: "लॉग इन पेज ब्राउज़र में खुलेगा। कनेक्ट होने के बाद यहाँ वापस आएँ।", connect: "कनेक्ट", connectedP: "कनेक्टेड", soon: "जल्द आ रहा है", ytNoChannel: "कनेक्टेड, लेकिन इस अकाउंट पर YouTube चैनल नहीं मिला", connNoAccount: "कनेक्टेड, लेकिन कोई अकाउंट नहीं मिला", ytNoChannelShort: "चैनल नहीं मिला", connNoAccountShort: "अकाउंट नहीं मिला", acctTitle: "Google खाते", acctAdd: "＋ खाता जोड़ें", acctDefault: "डिफ़ॉल्ट", acctMakeDefault: "डिफ़ॉल्ट करें", acctRemove: "हटाएं", acctRemoveQ: "यह खाता हटाएं?", acctCap: "10 खाते हो गए — नया जोड़ने के लिए पहले एक हटाएं।", acctYtNone: "YouTube चैनल नहीं है", acctExpired: "फिर से कनेक्ट करें", ytWallShort: "चैनल verify नहीं हुआ", ytWall: "कनेक्टेड, लेकिन चैनल verify नहीं हो पाया (YouTube API wall) — इसका मतलब यह नहीं कि अकाउंट पर चैनल नहीं है; बाद में फिर देखें", acctYtWall: "चैनल verify नहीं हुआ", passTitle: "Secure password card", passSub: "अपना provider-account password यहाँ save करें — यह sealed रहता है, कभी दिखता नहीं, और chat में कभी न भेजें। Sign-in के समय Julie इसे अपने आप इस्तेमाल करेगी और फिर नहीं पूछेगी।", passProvL: "Provider", passEmailL: "Email (account email, अगर हो)", passL: "Password", passPh: "Password यहाँ लिखें", passSave: "Sealed save करें", passSaved: "Saved ✓ — sealed", passNone: "अभी कोई password save नहीं है।", passChain: "Julie द्वारा बनाए जाने वाले नए accounts के लिए", passDel: "Saved password हटाएं", passMsgOk: "Saved ✓ — sealed, किसी को नहीं दिखेगा।",
+    callBtn: n => `कॉल करें ${n}`, waBtn: "WhatsApp खोलें", openBtn: n => `${n} खोलें`, playBtn: "YouTube पर सुनें", openedTab: n => `${n} naye tab mein khola`, openedApp: n => `${n} khola`, openYTApp: "YouTube ऐप खुल गया ✓", ytNoApp: "YouTube ऐप फ़ोन में नहीं है — ब्राउज़र में खोला।", ytOpening: "YouTube ऐप खोल रही हूँ…", waApp: "WhatsApp ऐप खुल गया ✓", waNoApp: "WhatsApp ऐप फ़ोन में नहीं है — ब्राउज़र में खोला।", waOpening: "WhatsApp ऐप खोल रही हूँ…", waSent: "WhatsApp message भेजा ✓", waReady: "WhatsApp खोला — message तैयार है; भेजा गया या नहीं chat में देखें", bubbleBridgeErr: "Julie app update करें — bubble bridge काम नहीं कर रहा", updBanner: v => `नया वर्शन ${v} आ गया — रिफ्रेश करें।`, updRefresh: "रिफ्रेश करें", updCheck: "ऐप अपडेट चेक करें", updLatest: "ऐप लेटेस्ट वर्शन पर है ✓", bubbleT: "Chat bubble (दूसरे apps के ऊपर)", bubbleSub: "Julie का bubble दूसरे apps के ऊपर भी दिखेगा", bubbleNeedApp: "Bubble के लिए Julie Android app (APK) चाहिए — browser में नहीं होगा", bubbleNeedPerm: "Settings में 'Display over other apps' allow करें", bubbleOn: "Bubble on हो गया ✓", bubbleOff: "Bubble off किया", phoneT: "Phone control", phoneSub: "Chat से phone apps control करें", phoneNeedApp: "Phone control के लिए Julie Android app (APK) चाहिए", phoneNeedAccess: "Settings → Accessibility में Julie on करें, फिर पूछें", phoneDone: "Phone पर किया ✓", phoneFail: "Phone पर नहीं हुआ — screen पर नहीं दिखा", phoneSetBtn: "Accessibility settings खोलें", phoneOn: "Phone control ready ✓", openBlocked: "Browser ne roka — neeche link dabao", openOff: "Auto-open band hai — neeche link dabao", calBtn: "Google Calendar में जोड़ें", subBtn: "प्लान देखें", pickContact: "कॉन्टैक्ट से चुनें", typeNumber: "नंबर टाइप करें", noNumber: n => `${n} का नंबर मेरे पास नहीं है। "${n} सेव करें 98xxxxxxxx" कहें, या कॉन्टैक्ट से चुनें।`, askNumber: n => `${n} का फ़ोन नंबर?`, saved: (n, x) => `${n} का नंबर सेव कर लिया (+${x})। यह सिर्फ़ इसी फ़ोन में रहेगा।`, remFire: t => `रिमाइंडर: ${t}`, notifTitle: "Julie रिमाइंडर",
+    connectNote: "लॉग इन पेज ब्राउज़र में खुलेगा। कनेक्ट होने के बाद यहाँ वापस आएँ।", connect: "कनेक्ट", connectedP: "कनेक्टेड", soon: "जल्द आ रहा है", ytNoChannel: "कनेक्टेड, लेकिन इस अकाउंट पर YouTube चैनल नहीं मिला", connNoAccount: "कनेक्टेड, लेकिन कोई अकाउंट नहीं मिला", ytNoChannelShort: "चैनल नहीं मिला", connNoAccountShort: "अकाउंट नहीं मिला", acctTitle: "Google खाते", acctAdd: "＋ खाता जोड़ें", addAcc: "+ Add acc", acctDefault: "डिफ़ॉल्ट", acctMakeDefault: "डिफ़ॉल्ट करें", acctRemove: "हटाएं", acctRemoveQ: "यह खाता हटाएं?", acctCap: "10 खाते हो गए — नया जोड़ने के लिए पहले एक हटाएं।", acctYtNone: "YouTube चैनल नहीं है", acctExpired: "फिर से कनेक्ट करें", ytWallShort: "चैनल verify नहीं हुआ", ytWall: "कनेक्टेड, लेकिन चैनल verify नहीं हो पाया (YouTube API wall) — इसका मतलब यह नहीं कि अकाउंट पर चैनल नहीं है; बाद में फिर देखें", acctYtWall: "चैनल verify नहीं हुआ", passTitle: "Secure password card", passSub: "अपना provider-account password यहाँ save करें — यह sealed रहता है, कभी दिखता नहीं, और chat में कभी न भेजें। Sign-in के समय Julie इसे अपने आप इस्तेमाल करेगी और फिर नहीं पूछेगी।", passProvL: "Provider", passEmailL: "Email (account email, अगर हो)", passL: "Password", passPh: "Password यहाँ लिखें", passSave: "Sealed save करें", passSaved: "Saved ✓ — sealed", passNone: "अभी कोई password save नहीं है।", passChain: "Julie द्वारा बनाए जाने वाले नए accounts के लिए", passDel: "Saved password हटाएं", passMsgOk: "Saved ✓ — sealed, किसी को नहीं दिखेगा।",
     setupIntro: "सिर्फ़ दो तरीके: (1) Automate with Julie — Julie खुद सब setup करती है, आपकी एक बार की परमिशन से। (2) Manual — पहले से model key है तो नीचे Add Model में दें। बस इतना ही।",
-    autoTitle: "Automate with Julie", modelTitle: "Manual — Add Model", modelSub: "पहले से कोई AI model key है? यहाँ दें — Julie test करके save करेगी और उसे ही आपकी chat brain बनाएगी। Chat में model name + key भेजने पर भी Julie खुद save कर लेगी।", modelNameL: "Model name", modelKeyL: "API key", modelNamePh: "जैसे: gpt-5 — या सिर्फ़ provider: cerebras, groq", modelKeyPh: "API key paste करें", modelOwn: "आपकी key आपके अपने server पर ही sealed रहती है — इसलिए उसका misuse नहीं हो सकता और वह किसी को दिखती नहीं।", kaggleTitle: "Kaggle GPU — तेज़ voice", kaggleSub: "Voice जल्दी तैयार होने के लिए free GPU. Julie Automate से आपका Kaggle account खुद बना सकती है (सिर्फ़ OTP/captcha steps आपसे पूछेगी) — या kaggle.com पर खुद account बनाकर phone verify करें, फिर Settings → API → Create New Token से kaggle.json का username + key यहाँ paste करें।", kaggleUserL: "Kaggle username", kaggleKeyL: "API key", kaggleUserPh: "Kaggle username", kaggleKeyPh: "kaggle.json वाली key paste करें", kaggleNone: "Kaggle अभी connect नहीं हुआ।", kaggleConnected: m => `Kaggle connected ✓ — ${m}`, kaggleOwn: "आपका Kaggle account, आपकी key — sealed save होती है, किसी को दिखती नहीं। Kaggle की limit ख़त्म हो तो Julie अपने आप GitHub runners पर switch कर जाती है।", modelNone: "अभी आपकी अपनी कोई model save नहीं है।", modelConnected: m => `Connected ✓ — ${m}`, keysTitle: n => `आपकी keys (${n})`, keysNone: "अभी कोई key add नहीं हुई।", memSub: "Julie आपके बारे में जो याद रखती है वह यहाँ देखें — ग़लत हो तो edit करें, न चाहिए तो forget करें।", memNotes: "जो आपने याद रखने को कहा", memSummaries: "पिछली बातचीत के सारांश", memEmpty: "अभी कुछ याद नहीं है। Chat में 'remember…' कहें तो यहाँ दिखेगा।", memEdit: "Edit", memForget: "Forget", memSave: "Save", memCancel: "Cancel", memSaved: "Save हो गया ✓", memForgot: "भुला दिया ✓", memFacts: "आपकी जानकारी", keyWorking: "Working ✓", keyNotWorking: "काम नहीं कर रही", keySrcManual: "Manual", keySrcDivya: "Julie added", modelTesting: "Test हो रहा है…", tcTitle: "Take Control — sign-in screen", tcHint: "यह screen Julie के browser की है। Screen पर tap करके और नीचे box में type करके sign in करें — फिर ऊपर 'मैंने कर दिया ✓' दबाएँ।", tcTypeBtn: "Type करें", tcPh: "यहाँ type करें…",
-    googleRow: "Continue with Google", googleSub: "आपका ईमेल सेटअप के लिए इस्तेमाल होगा", continueGoogle: "जारी रखें", orLoginPw: "या पासवर्ड से लॉग इन करें",
+    autoTitle: "Automate with Julie", modelTitle: "Manual — Add Model", modelSub: "पहले से कोई AI model key है? यहाँ दें — Julie test करके save करेगी और उसे ही आपकी chat brain बनाएगी। Key chat में न भेजें — सिर्फ़ इस secure card में डालें।", modelNameL: "Model name", modelKeyL: "API key", modelNamePh: "जैसे: gpt-5 — या सिर्फ़ provider: cerebras, groq", modelKeyPh: "API key paste करें", modelOwn: "आपकी key आपके अपने server पर ही sealed रहती है — इसलिए उसका misuse नहीं हो सकता और वह किसी को दिखती नहीं।", kaggleTitle: "Kaggle GPU — तेज़ voice", kaggleSub: "Voice जल्दी तैयार होने के लिए free GPU. Julie Automate से आपका Kaggle account खुद बना सकती है (सिर्फ़ OTP/captcha steps आपसे पूछेगी) — या kaggle.com पर खुद account बनाकर phone verify करें, फिर Settings → API → Create New Token से kaggle.json का username + key यहाँ paste करें।", kaggleUserL: "Kaggle username", kaggleKeyL: "API key", kaggleUserPh: "Kaggle username", kaggleKeyPh: "kaggle.json वाली key paste करें", kaggleNone: "Kaggle अभी connect नहीं हुआ।", kaggleConnected: m => `Kaggle connected ✓ — ${m}`, kaggleOwn: "आपका Kaggle account, आपकी key — sealed save होती है, किसी को दिखती नहीं। Kaggle की limit ख़त्म हो तो Julie अपने आप GitHub runners पर switch कर जाती है।", modelNone: "अभी आपकी अपनी कोई model save नहीं है।", modelConnected: m => `Connected ✓ — ${m}`, keysTitle: n => `आपकी keys (${n})`, keysNone: "अभी कोई key add नहीं हुई।", memSub: "Julie आपके बारे में जो याद रखती है वह यहाँ देखें — ग़लत हो तो edit करें, न चाहिए तो forget करें।", memNotes: "जो आपने याद रखने को कहा", memSummaries: "पिछली बातचीत के सारांश", memEmpty: "अभी कुछ याद नहीं है। Chat में 'remember…' कहें तो यहाँ दिखेगा।", memEdit: "Edit", memForget: "Forget", memSave: "Save", memCancel: "Cancel", memSaved: "Save हो गया ✓", memForgot: "भुला दिया ✓", memFacts: "आपकी जानकारी", keyWorking: "Working ✓", keyNotWorking: "काम नहीं कर रही", keySrcManual: "Manual", keySrcDivya: "Julie added", modelTesting: "Test हो रहा है…", tcTitle: "Take Control — sign-in screen", tcHint: "यह screen Julie के browser की है। Screen पर tap करके और नीचे box में type करके sign in करें — फिर ऊपर 'मैंने कर दिया ✓' दबाएँ।", tcTypeBtn: "Type करें", tcPh: "यहाँ type करें…",
+    googleRow: "Continue with Google", googleSub: "आपका ईमेल सेटअप के लिए इस्तेमाल होगा", continueGoogle: "जारी रखें", orLoginPw: "या",
     consent: "मैं Julie को अपनी keys एन्क्रिप्ट करके सेव करने और सिर्फ़ मेरी रिक्वेस्ट के लिए इस्तेमाल करने की परमिशन देता/देती हूँ।",
     guideBtn: "🔊 वॉइस से मैनुअल सेटअप", needConsent: "Julie को ख़ुद करने दें? वह हर step ख़ुद करेगी — code पूछा जाए तभी आप type करेंगे।", allow: "अलाउ करें", cancel: "कैंसिल", save: "सेव करें", next: "अगला स्टेप", done: "हो गया", delData: "मेरा डेटा डिलीट करें", delDataConfirm: "आपका अकाउंट, चैट, टोकन — सब डिलीट हो जाएगा। यह वापस नहीं होगा। कन्फ़र्म करें?", delDataDone: "आपका डेटा डिलीट कर दिया गया।", templateLabel: "स्टाइल टेम्पलेट",
     stepNot: "अभी सेट नहीं है", stepOk: w => `कनेक्टेड${w ? " · " + w : ""}`, stepFail: "टेस्ट फ़ेल", oneTap: "वन-टैप कनेक्ट", openCreate: "खोलें और key बनाएँ", pasteKey: "Key यहाँ पेस्ट करें", paste: "पेस्ट करें", testSave: "टेस्ट और सेव करें", test: "टेस्ट", remove: "हटाएँ", oauthSoon: "OAuth लॉग इन जल्द आ रहा है; अभी टोकन पेस्ट करें।",
@@ -175,41 +181,42 @@ const T = {
     serverTitle: "आपका अपना सर्वर: ", serverText: "Cloudflare server भी Julie ही setup करती है — आपकी एक बार की परमिशन से। आपको कुछ नहीं करना है।", serverShifted: n => `Server 1 hit its limit — shifted to ${n}. Julie keeps working.`, serverBack: "Server 1 is back — returned to it.", serverLogin: "Log in on the backup server — your main session is safe.", serverPoolT: "Your servers (auto-shift)", serverSetupBtn: "Set up a backup server", serverSetupAsk: "Julie will set up a backup server in your own free Cloudflare account. You sign in once; Julie does everything else. Allow?", serverSetupStart: "Backup server setup started — the sign-in step will show here when it comes.", serverNone: "No backup server yet. If server 1 hits its limit, Julie stops.", serverActive: "active now", serverDown: "down",
     d_openrouter: "फ्री AI मॉडल के साथ ब्रेन (बैकअप)।", d_groq: "फ़ास्ट ब्रेन + वॉइस-टू-टेक्स्ट।", d_gemini: "इमेज/स्क्रीनशॉट पढ़ने के लिए।", d_cloudflare: "आपके अपने सर्वर (Worker) के लिए।", d_github: "वीडियो मशीन (Actions) के लिए।", d_huggingface: "AI मॉडल/वॉइस के लिए।",
     planNow: (p, bal) => `आपका प्लान: ${p === "premium" ? "प्रीमियम (ओनर/दोस्त एक्सेस)" : "फ्री"}। टोकन: ${fmtTok(bal || 0)} — एक वीडियो ~1,00,000 टोकन; टोकन हों तो कितनी भी वीडियो बना सकते हैं।`,
-    freePlan: "फ्री", f1: "वॉइस कमांड: कॉल, WhatsApp, ऐप खोलना, गाने, रिमाइंडर, समय, मौसम", f2: "चैट और छोटे सवाल", f3: "ब्लाइंड यूज़र्स के लिए वॉइस-फ़र्स्ट मोड", f4: "अपनी API keys इस्तेमाल कर सकते हैं", p1: "अनलिमिटेड वीडियो एडिट", p2: "मल्टी-स्टेप एजेंट काम, लंबी रिसर्च", p3: "अकाउंट ऑटोमेशन (पोस्ट/अपलोड — आपकी OK के साथ)", priceSoon: "कीमत: जल्द आ रही है", comingSoon: "जल्द आ रहा है", noPayNote: "अभी पेमेंट नहीं है। Pro तैयार होने पर बताएँगे।",
+    freePlan: "फ्री", f1: "वॉइस कमांड: कॉल, WhatsApp, ऐप खोलना, गाने, रिमाइंडर, समय, मौसम", f2: "चैट और छोटे सवाल", f3: "ब्लाइंड यूज़र्स के लिए वॉइस-फ़र्स्ट मोड", f4: "अपनी API keys इस्तेमाल कर सकते हैं", p1: "अनलिमिटेड वीडियो एडिट", p2: "मल्टी-स्टेप एजेंट काम, लंबी रिसर्च", p3: "अकाउंट ऑटोमेशन (पोस्ट/अपलोड — आपकी OK के साथ)", priceSoon: "कीमत: जल्द आ रही है", comingSoon: "जल्द आ रहा है", noPayNote: "अभी पेमेंट नहीं है। Pro तैयार होने पर बताएँगे।", payMethodT: "पेमेंट मेथड", payNone: "अभी कोई पेमेंट मेथड नहीं जोड़ा गया", payNoneShort: "नहीं है", payNotConnected: "Provider connected नहीं है", payAdd: "पेमेंट मेथड जोड़ें", paySetupNote: "Card details Julie में कभी collect नहीं होते। Card सिर्फ provider के hosted secure page पर डालना होगा।", payNotReady: "Payment provider अभी connected नहीं है — owner के provider account/KYC setup के बाद hosted secure page खुलेगा। Card details यहाँ न डालें।", payFeeNote: "Razorpay fee कम है (2% + GST)। Direct UPI 0% है पर manual verification चाहिए — बाद का option।", payProcessing: "Payment process हो रहा है…", payDone: "Payment सफल होने पर tokens permanently जुड़ जाते हैं।", paySuccess: "Payment सफल — tokens जुड़ गए।", payFailed: "Payment fail हुआ। Tokens नहीं कटे।", payCancelled: "Payment cancel हुआ। Tokens नहीं कटे।", payReady: "Razorpay connected है", needField: "पहले details डालें।", payPhoneNeeded: "इस payment के लिए linked phone number चाहिए — Profile में phone verify करके फिर try करें।", payKeysT: "Payment keys (secure card)", payKeysSub: "Razorpay / Cashfree keys यहाँ डालें। Keys sealed save होती हैं और कभी दिखती नहीं। Chat में keys कभी न भेजें।", payKeysIdL: "Key ID", payKeysSecL: "Secret key", payKeysWhL: "Webhook secret (optional)", payKeysSave: "Keys save करें", payKeysSaved: "Keys save हो गईं ✓ — sealed हैं।", payKeysBad: "Key ID और Secret key दोनों डालें।", payKeysIncomplete: "Secret key अधूरी है — Razorpay dialog से पूरी Secret copy करके फिर save करें।", currentPlan: "मौजूदा plan", payPickPack: "ऊपर वाला pack दबाएँ — Razorpay secure page खुलेगा।", payKeysAdminOnly: "Keys save करने के लिए admin account से login करें।", payKeysNet: "Server तक पहुँच नहीं हुआ। फिर try करें।",
     installNow: "ऐप इंस्टॉल करें", installed: "Julie इस डिवाइस में ऐप की तरह इंस्टॉल हो चुकी है ✓", canInstall: "इस ब्राउज़र में वन-टैप इंस्टॉल है।", cantPrompt: "यह ब्राउज़र ऑटो इंस्टॉल नहीं दिखाता — नीचे दिए स्टेप फॉलो करें।", notApk: "यह ब्राउज़र से ऐप की तरह इंस्टॉल होती है (PWA)। Play Store APK नहीं है।",
     and1: "Chrome में यह पेज खोलें।", and2: "ऊपर \"ऐप इंस्टॉल करें\" दबाएँ, या मेनू (⋮) → \"Install app\" / \"Add to Home screen\"।", and3: "होम स्क्रीन पर Julie आइकन आ जाएगा।",
     ios1: "Safari में यह पेज खोलें।", ios2: "Share (□↑) दबाएँ → \"Add to Home Screen\"।", ios3: "\"Add\" दबाएँ। होम स्क्रीन से खोलें।",
     pc1: "Chrome/Edge एड्रेस बार में इंस्टॉल आइकन (⊕ / मॉनिटर) दबाएँ।", pc2: "या मेनू → \"Install Julie\" / \"Apps → Install this site as an app\"।",
     language: "भाषा", voiceReplies: "वॉइस जवाब", voiceRepliesSub: "माइक में पूछने पर Julie ज़ोर से जवाब देती है", voiceFirst: "वॉइस-फ़र्स्ट मोड", voiceFirstSub: "हर रिज़ल्ट ज़ोर से बोलती है, जवाब के बाद फिर सुनती है (ब्लाइंड यूज़र्स के लिए)", blindMode: "ब्लाइंड मोड", blindModeSub: "सब कुछ वॉइस से — बड़े बटन, हाई कॉन्ट्रास्ट, कैप्चा गाइड, वॉइस साइनअप", theme: "थीम", auto: "ऑटो", light: "लाइट", dark: "डार्क", connected: "कनेक्टेड अकाउंट",
-    inviteTitle: "दोस्तों को इन्वाइट करें", inviteSub: "एक दोस्त के जॉइन करने पर दोनों को 10 लाख टोकन मिलते हैं (10 शॉर्ट्स या 1× 10 मिनट का वीडियो)। पूल टोकन कभी एक्सपायर नहीं होते।", copy: "कॉपी करें", redeem: "रिडीम करें", inviteStatus: (i, e) => `${i} इन्वाइट · ${e} टोकन मिले`, tokSub: (w, p, v, d) => `इस हफ़्ते ${fmtTok(w)} टोकन बचे · पूल ${fmtTok(p)} · एक वीडियो ~1,00,000 टोकन · रीसेट ${d}`, voiceSignup: "वॉइस से साइन अप करें", voiceIncluded: "वॉइस असिस्टेंट हर प्लान में शामिल है", tokensL: "टोकन", tokTotalL: "कुल टोकन", setupHeroPaused: n => `सेटअप रुका है — ${n} के लिए आपका एक टैप चाहिए`, setupHeroWaiting: "सेटअप — वेरिफ़िकेशन मेल का इंतज़ार है; Julie ख़ुद खोलेगी", setupProgress: (a, b) => `${b} में से ${a} मॉडल तैयार`, inviterModelsNote: "आपके अपने मॉडल अभी तैयार नहीं हैं — फ़िलहाल आपके inviter के मॉडल से काम चल रहा है। आपकी keys तैयार होते ही अपने मॉडल पर shift हो जाएगा।", capDone: "कैप्चा सॉल्व हो गया ✓", capNo: "ठीक है, सॉल्व नहीं किया।", capAskShot: "कैप्चा का स्क्रीनशॉट भेजें, मैं पढ़कर जवाब बताऊँगी।", blindHello: "ब्लाइंड मोड ऑन। सब कुछ वॉइस से बताऊँगी। क्या करना है?",
+    inviteTitle: "दोस्तों को इन्वाइट करें", inviteSub: "एक दोस्त के जॉइन करने पर दोनों को 10 लाख टोकन मिलते हैं (10 शॉर्ट्स या 1× 10 मिनट का वीडियो)। पूल टोकन कभी एक्सपायर नहीं होते।", copy: "कॉपी करें", redeem: "रिडीम करें", inviteStatus: (i, e) => `${i} इन्वाइट · ${e} टोकन मिले`, tokSub: (w, p, v, d) => `इस हफ़्ते ${fmtTok(w)} टोकन बचे · permanent ${fmtTok(p)} · एक वीडियो ~1,00,000 टोकन · रीसेट ${d}`, wkTokT: "Weekly tokens", permTokT: "Permanent tokens", permNever: "Permanent tokens कभी expire नहीं होते", voiceSignup: "वॉइस से साइन अप करें", voiceIncluded: "वॉइस असिस्टेंट हर प्लान में शामिल है", tokensL: "टोकन", quickActionsT: "Quick actions", tokTotalL: "कुल टोकन", setupHeroPaused: n => `सेटअप रुका है — ${n} के लिए आपका एक टैप चाहिए`, setupHeroWaiting: "सेटअप — वेरिफ़िकेशन मेल का इंतज़ार है; Julie ख़ुद खोलेगी", setupProgress: (a, b) => `${b} में से ${a} मॉडल तैयार`, inviterModelsNote: "आपके अपने मॉडल अभी तैयार नहीं हैं — फ़िलहाल आपके inviter के मॉडल से काम चल रहा है। आपकी keys तैयार होते ही अपने मॉडल पर shift हो जाएगा।", capDone: "कैप्चा सॉल्व हो गया ✓", capNo: "ठीक है, सॉल्व नहीं किया।", capAskShot: "कैप्चा का स्क्रीनशॉट भेजें, मैं पढ़कर जवाब बताऊँगी।", blindHello: "ब्लाइंड मोड ऑन। सब कुछ वॉइस से बताऊँगी।",
     netErr: "नेटवर्क प्रॉब्लम। फिर कोशिश करें।", micDenied: "माइक परमिशन दें (ब्राउज़र सेटिंग्स में)।", noRec: "इस ब्राउज़र में वॉइस रिकॉर्ड नहीं होती।", loggedIn: n => `${n} से लॉग इन`, orDone: "OpenRouter कनेक्ट हो गया ✓", orFail: "OpenRouter कनेक्ट नहीं हुआ।",
-    voicePick: "वॉइस (Julie की आवाज़)", voiceLoading: "Voices load ho rahi hain… (pehli baar ~90 MB download)", voiceMaking: "आवाज़ बन रही है…", lvMiniT: "Floating message box", lvMiniSub: "Live view पर छोटा message box — page छोड़े बिना Julie से बात करें", lvMiniPh: "Julie को message…", lvMiniSent: "Julie को भेजा ✓", voiceReady: "Voices ready ✓ (Kokoro)", voiceLoadFail: "Voices load nahi hui — internet check karke phir try karo. Abhi phone voice se bol rahi hoon.", voiceRetry: "आवाज़ें फिर से लोड करें", voiceRetryNote: "Kokoro लोड नहीं हुआ — अभी सिर्फ़ फ़ोन की सिस्टम वॉइस बजेगी, इसलिए सभी आवाज़ें एक जैसी सुनाई देती हैं।", voicePlayedSystem: l => `Ye Kokoro nahi tha — phone ki system voice (${l}) se baja. Kokoro load hone par selected voice sunai degi.`, voiceNoVoice: "Voice play nahi hui — Kokoro load nahi hua, phone me voice bhi nahi hai. Internet check karo.", voiceSample: "नमस्ते, मैं Julie हूँ। मैं इसी आवाज़ में बोलूँगी।", voiceHouseNote: "यह Julie की अपनी आवाज़ है — sample approved recording ही है, जैसी है वैसी।", voiceHouseDown: "Julie की आवाज़ अभी उपलब्ध नहीं है — बिना बताए दूसरी आवाज़ नहीं लगाऊँगी।", vChild: "बच्चे", vTeen: "टीनएज", vAdult: "30–60", vElder: "60+ बुज़ुर्ग", vFemale: "महिला", vMale: "पुरुष", gsAsk: "क्या मैं सब कुछ setup करूँ? Julie सब करती है — accounts, API keys, server — आपको कुछ नहीं करना है।", gsDeclined: "ठीक है, सेटअप नहीं किया। चैट चलती रहेगी — Setup स्क्रीन से कभी भी शुरू कर सकते हैं।", gsStopped: "ठीक है, यहीं रुक रही हूँ। Setup स्क्रीन से जारी रख सकते हैं।", gsVerifyAsk: "वेरिफ़िकेशन मेल आ गया है — link Julie खुद खोलेगी, बाकी सब Julie कर देगी।", sPost: "YouTube पोस्ट", postIntro: "एडिट किया वीडियो YouTube पर पोस्ट करें। टाइटल, डिस्क्रिप्शन और टैग दें — शेड्यूल भी कर सकते हैं।", postVideo: "वीडियो (job id या लिंक)", postJobPh: "Job id या वीडियो लिंक", postTitle: "टाइटल", postDesc: "डिस्क्रिप्शन", postTags: "टैग (कॉमा से अलग करें)", postTagsPh: "julie, ai, video", postPrivacy: "प्राइवेसी", postSchedule: "शेड्यूल (वैकल्पिक)", postThumb: "थंबनेल (वैकल्पिक)", postBtn: "YouTube पर पोस्ट करें", postDone: "पोस्ट हो गया ✓", postViews: "व्यूज़", postLikes: "लाइक्स", postComments: "कमेंट्स", postNeedVideo: "वीडियो job id या लिंक दें।", sHistory: "Mere videos", gHistory: "Mere videos", histIntro: "Edit kiye videos — video 1, video 2 number se. Upload ke liye chat me 'upload video 1' kaho.", histEmpty: "Abhi koi video nahi hai. Chat me video attach karo.", histWatch: "Dekho / Download", histUpload: "Upload karo", histDone: "Ready", histFail: "Fail ho gaya", histEditing: "Edit ho raha hai",
-    setupOneTap: "वन-टैप सेटअप शुरू करें (एक बार की परमिशन)", setupConsent: "एक बार की परमिशन से Julie सब कुछ करती है — accounts बनाना, API keys लेना, captchas solve करना, server setup — सब Julie करती है। आपको कुछ नहीं करना है।", setupHowT: "सेटअप कैसे काम करता है?", setupHowDivyaT: "Julie करती है: ", setupHowDivya: "accounts बनाना, API keys लेना, captchas solve करना, और Cloudflare server setup करना — सब Julie करती है, आपकी एक बार की परमिशन से।", setupHowYouT: "आपसे सिर्फ़ एक बार: ", setupHowAfterT: "उसके बाद: ", setupHowAfter: "सेटअप होने पर Julie chat में बता देगी — उसके बाद Julie आपके accounts से काम करेगी।", setupHowNote: "Julie सब कुछ करती है — आपकी परमिशन से। SMS code के अलावा, आपको कुछ नहीं करना है — verification link Julie खुद खोलती है।", setupStepNote: "नीचे हर step की state दिखती है: Connected = key save हो गई ✓ · Waiting on you = सिर्फ़ SMS code, या email link (Julie खुद खोलेगी) चाहिए · Not set = अभी नहीं हुआ · Test failed = key काम नहीं कर रही, फिर कोशिश करें।", stepWaiting: "इंतज़ार है — SMS code, या email link (Julie खोलेगी)", stepYouDo: "यह step Julie कर रही है — आपको कुछ नहीं करना है।", setupNeedEmail: "नए अकाउंट के लिए ईमेल चाहिए — प्रोफ़ाइल में ईमेल सेट करो।", setupOpen: "ब्राउज़र में खोलो", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "सेटअप हो गया ✓", setupRunning: "सेटअप चल रहा है…", setupPaused: "रुका हुआ है — आपके एक tap का इंतज़ार है।", setupFailed: "सेटअप फ़ेल हो गया।", setupStalled: "सेटअप रुक गया है", setupStalledSub: "30 मिनट से कोई progress नहीं है — सेटअप मशीन रुक गई लगती है। Retry करके फिर शुरू करें।", setupStepStalled: "रुक गया है — कोई progress नहीं", setupRetry: "सेटअप फिर से चलाएँ", setupAsk: "क्या मैं सब कुछ setup करूँ? Julie सब करती है — accounts, API keys, server — आपको कुछ नहीं करना है।", setupAllow: "सेटअप करो", setupDoneMsg: "सेटअप हो गया ✓ — चैट अब तैयार है", setupFeedLine: "पूरा सेटअप स्टेटस Setup स्क्रीन पर है — चैट में सिर्फ़ एक लाइन।", setupStepDone: "हो गया ✓", setupStepRunning: "चल रहा है…", setupStepPaused: "आपके एक tap के लिए रुका है", setupStepFailed: "फ़ेल हो गया — बाकी steps से जारी है", setupPauseEmail: "Verification link आपके email पर भेजा गया है — उसे tap न करें। Julie खुद link खोलकर sign in करेगी।", gmailConsentT: "Gmail permission chahiye", gmailConsentLine: "Julie ko ek baar Gmail padhne ki permission chahiye — allow karein, Julie khud verification mail padhkar setup jaari rakhegi.", gmailAllowBtn: "Gmail access allow karo", gmailWaitMail: "Verification mail ka intezaar hai — mail aate hi Julie khud link kholegi.", lvMailNoToken: "Julie ke paas abhi aapki Gmail permission nahi hai — isliye woh verification link khud nahi le pa rahi hai. Setup screen par 'Gmail access allow karo' ek baar tap karein — uske baad Julie khud link kholegi. (Runner intezaar kar raha hai.)", gmailReadErr: "Gmail padh nahi paya — phir try kar raha hoon.", setupPauseSms: "फ़ोन पर आए SMS code को डालें — बाकी सब Julie कर देगी।", setupDidIt: "मैंने कर दिया ✓", setupPauseSignin: "साइन-इन चाहिए — 'Take control' से Julie के ब्राउज़र में साइन-इन करें, फिर 'मैंने कर दिया ✓' दबाएँ।", setupPauseCaptcha: "इमेज चैलेंज आया है — 'Take control' से वह एक स्टेप करें, फिर जारी रखें।", autoLogT: "Julie ने खुद क्या setup किया — auto log", openYT: "YouTube खोलें", setupYouEmail: "Verification link आपके email पर भेजा गया है — उसे tap न करें। Julie खुद link खोलकर sign in करेगी।", setupYouSms: "फ़ोन पर आए SMS code को एक बार डालें — बाकी सब Julie कर देगी।", capSolving: "Captcha आ गया है — Julie आपकी परमिशन से खुद solve कर रही है।", capNeedTap: "अगर image challenge है तो एक tap करें, मैं solve कर दूँगी।", browseT: "🌐 ब्राउज़र काम", browseRunningT: "🌐 ब्राउज़ चल रहा है…", browseDoneT: "🌐 ब्राउज़ हो गया ✓", browseFailT: "🌐 ब्राउज़ पूरा नहीं हुआ", browsePausedT: "🌐 ब्राउज़ रुका है — आपका एक step चाहिए",
+    voicePick: "वॉइस (Julie की आवाज़)", voiceLoading: "Voices load ho rahi hain… (pehli baar ~90 MB download)", voiceMaking: "आवाज़ बन रही है…", lvMiniT: "Floating message box", lvMiniSub: "Live view पर छोटा message box — page छोड़े बिना Julie से बात करें", lvMiniPh: "Julie को message…", lvMiniSent: "Julie को भेजा ✓", voiceReady: "Voices ready ✓ (Kokoro)", voiceLoadFail: "Voices load nahi hui — internet check karke phir try karo. Abhi phone voice se bol rahi hoon.", voiceRetry: "आवाज़ें फिर से लोड करें", voiceRetryNote: "Kokoro लोड नहीं हुआ — अभी सिर्फ़ फ़ोन की सिस्टम वॉइस बजेगी, इसलिए सभी आवाज़ें एक जैसी सुनाई देती हैं।", voicePlayedSystem: l => `Ye Kokoro nahi tha — phone ki system voice (${l}) se baja. Kokoro load hone par selected voice sunai degi.`, voiceNoVoice: "Voice play nahi hui — Kokoro load nahi hua, phone me voice bhi nahi hai. Internet check karo.", voiceSample: "मैं इसी आवाज़ में बोलूँगी।", voiceHouseNote: "यह Julie की अपनी आवाज़ है — sample approved recording ही है, जैसी है वैसी।", voiceHouseDown: "Julie की आवाज़ अभी उपलब्ध नहीं है — बिना बताए दूसरी आवाज़ नहीं लगाऊँगी।", voiceDiviFallback: "Divi voice abhi nahi aayi — phone voice se explanation jaari hai, steps sync me rahenge.", voiceVisualOnly: "Voice abhi nahi hai — sirf visual steps dikha rahi hoon.", lecCapStyleT: "Caption style chunein", lecCapPosT: "Captions kahan hon?", lecBgmT: "Topic ke hisaab se background music jodein", lecMakeVideo: "Video banayein", lecCapKaraoke: "Karaoke highlight", lecCapBold: "Bold pop", lecCapMinimal: "Minimal clean", lecCapMarker: "Yellow marker", lecCapType: "Typewriter", lecPosBottom: "Neeche", lecPosTop: "Upar", lecPosCenter: "Beech me", lecCapPreview: "Captions aise dikhenge", vChild: "बच्चे", vTeen: "टीनएज", vAdult: "30–60", vElder: "60+ बुज़ुर्ग", vFemale: "महिला", vMale: "पुरुष", gsAsk: "क्या मैं सब कुछ setup करूँ? Julie सब करती है — accounts, API keys, server — आपको कुछ नहीं करना है।", gsDeclined: "ठीक है, सेटअप नहीं किया। चैट चलती रहेगी — Setup स्क्रीन से कभी भी शुरू कर सकते हैं।", gsStopped: "ठीक है, यहीं रुक रही हूँ। Setup स्क्रीन से जारी रख सकते हैं।", gsVerifyAsk: "वेरिफ़िकेशन मेल आ गया है — link Julie खुद खोलेगी, बाकी सब Julie कर देगी।", sPost: "YouTube पोस्ट", postIntro: "एडिट किया वीडियो YouTube पर पोस्ट करें। टाइटल, डिस्क्रिप्शन और टैग दें — शेड्यूल भी कर सकते हैं।", postVideo: "वीडियो (job id या लिंक)", postJobPh: "Job id या वीडियो लिंक", postTitle: "टाइटल", postDesc: "डिस्क्रिप्शन", postTags: "टैग (कॉमा से अलग करें)", postTagsPh: "julie, ai, video", postPrivacy: "प्राइवेसी", postSchedule: "शेड्यूल (वैकल्पिक)", postThumb: "थंबनेल (वैकल्पिक)", postBtn: "YouTube पर पोस्ट करें", postDone: "पोस्ट हो गया ✓", postViews: "व्यूज़", postLikes: "लाइक्स", postComments: "कमेंट्स", postNeedVideo: "वीडियो job id या लिंक दें।", sHistory: "Meri activity", gHistory: "Meri activity", histIntro: "Aapke videos aur lecture rooms, sab ek jagah. Koi bhi video download karo; lecture room captions ke saath video ban kar download hoga.", histEmpty: "Abhi kuch nahi hai. Chat me video attach karo ya lecture maango.", histWatch: "Dekho / Download", histUpload: "Upload karo", histDone: "Ready", histFail: "Fail ho gaya", histEditing: "Edit ho raha hai", actSecVideos: "Videos", actSecLectures: "Lecture rooms", lecOpen: "Lecture kholo", lecDownload: "Captions ke saath video download", lecMaking: "Lecture video ban raha hai…", lecFail: "Lecture video fail ho gaya — phir try karo", lecSteps: n => `${n} steps`,
+    setupOneTap: "वन-टैप सेटअप शुरू करें (एक बार की परमिशन)", setupConsent: "एक बार की परमिशन से Julie सब कुछ करती है — accounts बनाना, API keys लेना, captchas solve करना, server setup — सब Julie करती है। आपको कुछ नहीं करना है।", setupHowT: "सेटअप कैसे काम करता है?", setupHowDivyaT: "Julie करती है: ", setupHowDivya: "accounts बनाना, API keys लेना, captchas solve करना, और Cloudflare server setup करना — सब Julie करती है, आपकी एक बार की परमिशन से।", setupHowYouT: "आपसे सिर्फ़ एक बार: ", setupHowAfterT: "उसके बाद: ", setupHowAfter: "सेटअप होने पर Julie chat में बता देगी — उसके बाद Julie आपके accounts से काम करेगी।", setupHowNote: "Julie सब कुछ करती है — आपकी परमिशन से। SMS code के अलावा, आपको कुछ नहीं करना है — verification link Julie खुद खोलती है।", setupStepNote: "नीचे हर step की state दिखती है: Connected = key save हो गई ✓ · Waiting on you = सिर्फ़ SMS code, या email link (Julie खुद खोलेगी) चाहिए · Not set = अभी नहीं हुआ · Test failed = key काम नहीं कर रही, फिर कोशिश करें।", stepWaiting: "इंतज़ार है — SMS code, या email link (Julie खोलेगी)", stepYouDo: "यह step Julie कर रही है — आपको कुछ नहीं करना है।", setupNeedEmail: "नए अकाउंट के लिए ईमेल चाहिए — प्रोफ़ाइल में ईमेल सेट करो।", setupOpen: "ब्राउज़र में खोलो", liveBtn: "Browser खोलें", liveTitle: "Julie का browser — live", liveWaiting: "Browser frame का इंतज़ार हो रहा है…", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "सेटअप हो गया ✓", setupRunning: "सेटअप चल रहा है…", setupPaused: "रुका हुआ है — आपके एक tap का इंतज़ार है।", setupFailed: "सेटअप फ़ेल हो गया।", setupStalled: "सेटअप रुक गया है", setupStalledSub: "30 मिनट से कोई progress नहीं है — सेटअप मशीन रुक गई लगती है। Retry करके फिर शुरू करें।", setupStepStalled: "रुक गया है — कोई progress नहीं", setupRetry: "सेटअप फिर से चलाएँ", setupAsk: "क्या मैं सब कुछ setup करूँ? Julie सब करती है — accounts, API keys, server — आपको कुछ नहीं करना है।", setupAllow: "सेटअप करो", setupDoneMsg: "सेटअप हो गया ✓ — चैट अब तैयार है", setupFeedLine: "पूरा सेटअप स्टेटस Setup स्क्रीन पर है — चैट में सिर्फ़ एक लाइन।", setupStepDone: "हो गया ✓", setupStepRunning: "चल रहा है…", setupStepPaused: "आपके एक tap के लिए रुका है", setupStepFailed: "फ़ेल हो गया — बाकी steps से जारी है", setupPauseEmail: "Verification link आपके email पर भेजा गया है — उसे tap न करें। Julie खुद link खोलकर sign in करेगी।", gmailConsentT: "Gmail permission chahiye", gmailConsentLine: "Julie ko ek baar Gmail padhne ki permission chahiye — allow karein, Julie khud verification mail padhkar setup jaari rakhegi.", gmailAllowBtn: "Gmail access allow karo", gmailWaitMail: "Verification mail ka intezaar hai — mail aate hi Julie khud link kholegi.", lvMailNoToken: "Julie ke paas abhi aapki Gmail permission nahi hai — isliye woh verification link khud nahi le pa rahi hai. Setup screen par 'Gmail access allow karo' ek baar tap karein — uske baad Julie khud link kholegi. (Runner intezaar kar raha hai.)", gmailReadErr: "Gmail padh nahi paya — phir try kar raha hoon.", setupPauseSms: "फ़ोन पर आए SMS code को डालें — बाकी सब Julie कर देगी।", setupDidIt: "मैंने कर दिया ✓", setupPauseSignin: "साइन-इन चाहिए — 'Take control' से Julie के ब्राउज़र में साइन-इन करें, फिर 'मैंने कर दिया ✓' दबाएँ।", setupPauseCaptcha: "इमेज चैलेंज आया है — 'Take control' से वह एक स्टेप करें, फिर जारी रखें।", autoLogT: "Julie ने खुद क्या setup किया — auto log", openYT: "YouTube खोलें", setupYouEmail: "Verification link आपके email पर भेजा गया है — उसे tap न करें। Julie खुद link खोलकर sign in करेगी।", setupYouSms: "फ़ोन पर आए SMS code को एक बार डालें — बाकी सब Julie कर देगी।", capSolving: "Captcha आ गया है — Julie आपकी परमिशन से खुद solve कर रही है।", capNeedTap: "अगर image challenge है तो एक tap करें, मैं solve कर दूँगी।", browseT: "🌐 ब्राउज़र काम", browseRunningT: "🌐 ब्राउज़ चल रहा है…", browseDoneT: "🌐 ब्राउज़ हो गया ✓", browseFailT: "🌐 ब्राउज़ पूरा नहीं हुआ", browsePausedT: "🌐 ब्राउज़ रुका है — आपका एक step चाहिए",
   },
   "hi-Latn": {
-    skip: "Content par jao", numLabel: "WhatsApp number", codeLabel: "6 digit ka code", loginSub: "Apna WhatsApp number dalo. Code WhatsApp par aayega.", loginSub2: "Aapki personal AI. Log in karo ya naya account banao.", loginWays: "Log in karne ke tareeke", tabLogin: "Log in", tabSignup: "Sign up", tabWa: "WhatsApp", idLabel: "Email ya phone number", idPh: "Email ya phone number", pwLabel: "Password", newPwLabel: "Password (kam se kam 8)", nameLabel: "Aapka naam", emailLabel: "Email", phoneLabel: "Phone (WhatsApp) — optional", showPw: "Password dikhao", logIn: "Log in", forgot: "Password bhool gaye?", createAcct: "Account banao", suHint: "Phone WhatsApp code se verify hone ke baad hi link hoga. Naye accounts Free plan par shuru hote hain.",
-    forgotT: "Password reset", forgotSub: "Apna email ya verified phone dalo. Reset code aapke verified WhatsApp par jayega.", sendResetCode: "Reset code bhejo", backLogin: "Log in par wapas", setPw: "Naya password set karo", rsSentTo: n => `${n} par WhatsApp me code bheja.`,
+    skip: "Content par jao", numLabel: "WhatsApp number", codeLabel: "6 digit ka code", loginSub: "Apna WhatsApp number dalo. Code WhatsApp par aayega.", loginSub2: "Aapki personal AI.", loginWays: "Log in karne ke tareeke", tabLogin: "Log in", tabSignup: "Sign up", tabWa: "WhatsApp", idLabel: "Email ya phone number", idPh: "Email ya phone number", pwLabel: "Password", newPwLabel: "Password (kam se kam 8)", nameLabel: "Aapka naam", emailLabel: "Email", phoneLabel: "Phone (WhatsApp) — optional", showPw: "Password dikhao", logIn: "Log in", forgot: "Password bhool gaye?", createAcct: "Account banao", suHint: "Naye accounts Free plan par shuru hote hain.",
+    forgotT: "Password reset", forgotSub: "Apna email ya verified phone dalo. Email par email code, phone par WhatsApp code aayega.", fgWaBtn: "WhatsApp code bhejo", sendResetCode: "Reset code bhejo", backLogin: "Log in par wapas", setPw: "Naya password set karo", rsSentTo: n => `${n} par WhatsApp me code bheja.`, rsSentEmail: n => `${n} par email me code bheja.`, fgNoChannel: "Is account ka WhatsApp phone link nahi hai aur email code abhi nahi bhej sakte. Google se login karke Profile me password badlo, ya Julie owner se madad mango.",
     verifyPhoneT: "Phone verify karo", pvSentTo: n => `${n} par WhatsApp me 6 digit ka code bheja.`, later: "Baad me", needId: "Email ya phone dalo.", needPw: "Password dalo.", need10: "10 digit ka number dalo.", triesLeft: n => ` (${n} mauke bache)`,
     netBlockedT: "Julie ke server se connect nahi ho raha.", netBlocked: "Aapka network (ISP) *.workers.dev ko block kar raha ho sakta hai. Mobile data ↔ Wi-Fi badal kar dekho, ya Private DNS (1.1.1.1 / dns.google) on karo.", offline: "Internet nahi hai. Connection dekh kar phir try karo.", retry: "Phir try karo",
+    serverLimitT: "Julie ke server ki limit khatm ho gayi.", serverLimit: "Free server ki limit khatm ho gayi. Subah 5:30 baje reset hogi.", serverErrT: "Julie ke server me problem hai.", serverErr: "Ye aapke network ki problem nahi hai — server jawab nahi de raha. Thodi der baad phir try karo.", tokLoading: "Tokens load ho rahe hain…", tokUnavailable: "Tokens abhi nahi dikha sakte — server jawab nahi de raha.", tokUnavailableLimit: "Server limit khatm — tokens subah 5:30 ke baad phir dikhenge.",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verify ho gaya`, phoneNone: "Koi phone link nahi hai. Link karne par phone se log in + password reset milega.", phonePend: n => `Phone ${n}: abhi verify nahi hua.`, sendCode: "Code bhejo", phoneLinked: "Phone link ho gaya ✓", delAcct: "Account delete karo", delWarn: "Isse aapka account, log in, app chat history delete ho jayegi. Password se confirm karo.", delConfirm: "Delete confirm karo", deleted: "Account delete ho gaya.", getCode: "Code bhejo", verify: "Log in", codeHint: "Code nahi aaya? WhatsApp par Julie ko \"login\" bhejo.", changeNum: "Number badlo", codeSentTo: n => `+${n} par WhatsApp me code bheja.`, waitCode: "Code pehle hi bheja gaya hai. WhatsApp dekho.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Profile kholo",
     editsLeftT: "Tokens", notVerified: "verify nahi hua", quotaSub: (left, l) => `Token balance — ek video ~1,00,000 tokens · Monday ko reset`, unlimited: "Unlimited", unlimitedSub: "Owner/friend — koi limit nahi",
-                    tooBig: "Ye file 24 MB se badi hai. 24 MB se chhoti video attach karo.", attachVideoMsg: "Is video ko chat me edit karo", attachChatNote: "Chat me edit hoga",
+                    tooBig: "Ye file 24 MB se badi hai. 24 MB se chhoti video attach karo.", attachVideoMsg: "Is video ko chat me edit karo", attachChatNote: "Chat me edit hoga", addMenuLabel: "Add karo", addGallery: "Gallery", addVideos: "Videos", addImages: "Images", addFiles: "Files", addPlugins: "Plugins", pluginStyles: "Video styles", pluginVoice: "Voice tools", attachFileMsg: "Is file ko dekh kar batao", dmTitle: "Instagram DM automation", dmConnectStep: "DM automation ke liye Instagram messaging permission chahiye — Instagram ek baar reconnect karo. Tab tak drafts queue me rahenge.", dmCheck: "Abhi check karo", dmRules: "Rules", dmAddRule: "Rule add karo", dmRuleName: "Rule name", dmKeyword: "Keyword (comment me)", dmTemplate: "DM template ({name} chalega)", dmAutoSend: "Is rule ke liye auto-send allow", dmSave: "Save karo", dmQueue: "Send queue", dmApprove: "Send karo", dmDiscard: "Discard", dmEmpty: "Queue empty hai", dmDraft: "Draft — connect ke baad send hoga", dmRate: "Instagram limit — thoda ruko", dmTypeKeyword: "Keyword comment", dmTypeWelcome: "Welcome", dmTypeFaq: "FAQ reply", dmOnOff: "DM automation",
     editsLine: (left, l) => "Tokens hon to kitni bhi videos bana sakte hain — ek video ~1,00,000 tokens",
     jobQueued: "Edit queue me hai", jobRunSub2: "Thoda time lagega. Ready hone par download yahin milega.", jobDoneSub2: "Download karo (3 din tak rahega).", jobFailSub2: "Ye edit aapke free count me nahi gina gaya. Link/file dekh kar phir try karo.",
     email: "Email", phone: "Phone", planL: "Plan", planFree: "Free", planPrem: "Premium (owner/friend)", waLogin: "WhatsApp log in", f0: "Hafte me 5 lakh tokens (free)",
-    openMenu: "Menu kholo", closeMenu: "Menu band karo", menu: "Main menu", heyDivya: "Hey Julie — bolo", quickActions: "Shortcuts", sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Accounts connect", sSetup: "Server & API setup", sPlan: "Subscription", sDownload: "App download", sMemory: "Memory", sSettings: "Settings", logout: "Log out", gChat: "Chat", gVoice: "Voice", gConnect: "Connect", gSetup: "Server setup", gPlan: "Plan", gDownload: "Download", gSettings: "Settings",
+    openMenu: "Menu kholo", closeMenu: "Menu band karo", newChat: "Nayi chat", openTabs: "Chats kholo", menu: "Main menu", heyDivya: "Hey Julie — bolo", quickActions: "Shortcuts", sHome: "Home", sChat: "Chat", sVoice: "Voice assistant", sConnect: "Accounts connect", sSetup: "Server & API setup", sPlan: "Subscription", sAdmin: "Admin", planAdminKeys: "Payment keys add karo (Admin)", adminLockedT: "Admin access", adminChecking: "Admin access check ho raha hai…", adminLockedMsg: a => `Is account ko admin access nahi hai${a ? " (" + a + ")" : ""}. Admin account se login karo.`, adminCheckFail: "Admin access check nahi hua. Connection dekhkar phir try karo.", adminRecheck: "Phir check karo", sDownload: "App download", sMemory: "Memory", sSettings: "Settings", logout: "Log out", gChat: "Chat", gVoice: "Voice", gConnect: "Connect", gSetup: "Server setup", gPlan: "Plan", gDownload: "Download", gSettings: "Settings",
     screen: n => `${n} screen`,
-    hello: h => h < 12 ? "Namaste, good morning" : h < 17 ? "Namaste, good afternoon" : "Namaste, good evening", greetSub: "Aaj kya karein?", heySub: "Tap karke bolo: call, WhatsApp, open, gaane, reminders",
-    noJob: "Koi edit nahi hai", noJobSub: "Chat me topic batao — Julie video bana degi.", online: "Online", thinking: "Typing…", listening: "Sun rahi hoon…", releaseToSend: "Chhodne par bheja jayega", typeMsg: "Message…", bubblePh: "Julie se baat karo…", holdMic: "Mic dabakar rakho, bolo, phir chhodo.", holdToTalk: "Dabakar rakho aur bolo, ya message bhejo", attachImage: "Image / video bhejo", emptyTitle: "Namaste, main Julie hoon", emptySub: "Chat karo, bolo, ya kaam batao.", s1: "YouTube kholo", s2: "Abhi time kya hai?", s3: "Tum kya-kya kar sakti ho?",
-    length: "Length", jobRun: "Edit ho raha hai", jobRunSub: "Thoda time lagega. Ready hone par yahin bhejungi.", jobDone: "Edit ready ✓", jobDoneSub: "Chat me dekho.", jobFail: "Edit fail ho gaya", jobFailSub: "Phir try karo.", started: "Video shuru kar diya! Ready hone par yahin bhejungi.", jobReadyAgo: a => `${a} pehle ready hua`, jobStartedAgo: a => `${a} pehle shuru hua`, jobFailedAgo: a => `${a} pehle fail hua`, tapToTalk: "Tap karke bolo", vIdle: "Tap karke bolo", vWake: "\"Hey Julie\" ke liye sun rahi hoon…", vListen: "Sun rahi hoon… bolo", vThink: "Soch rahi hoon…", vSpeak: "Bol rahi hoon…", vNoSR: "Is browser me always-listening nahi hai. Bolne ke liye orb ko dabakar rakho.", wakeSub: "Sirf jab app screen par khula ho, tab sunti hai",
+    heySub: "Tap karke bolo: call, WhatsApp, open, gaane, reminders",
+    noJob: "Koi edit nahi hai", noJobSub: "Chat me topic batao — Julie video bana degi.", online: "Online", thinking: "Typing…", listening: "Sun rahi hoon…", releaseToSend: "Chhodne par bheja jayega", typeMsg: "Message…", bubblePh: "Julie se baat karo…", holdMic: "Mic dabakar rakho, bolo, phir chhodo.", holdToTalk: "Dabakar rakho aur bolo, ya message bhejo", attachImage: "Image / video bhejo", emptyTitle: "Julie", emptySub: "Chat karo, bolo, ya kaam batao.", s1: "YouTube kholo", s2: "Abhi time kya hai?", s3: "Tum kya-kya kar sakti ho?",
+    length: "Length", jobRun: "Edit ho raha hai", jobRunSub: "Thoda time lagega. Ready hone par yahin bhejungi.", jobDone: "Edit ready ✓", jobDoneSub: "Chat me dekho.", jobFail: "Edit fail ho gaya", jobFailSub: "Phir try karo.", started: "Video shuru kar diya! Ready hone par yahin bhejungi.", jobReadyAgo: a => `${a} pehle ready hua`, jobStartedAgo: a => `${a} pehle shuru hua`, jobFailedAgo: a => `${a} pehle fail hua`, tapToTalk: "Tap karke bolo", vIdle: "Tap karke bolo", vWake: "\"Hey Julie\" ke liye sun rahi hoon…", vListen: "Sun rahi hoon… bolo", vThink: "Soch rahi hoon…", vSpeak: "Bol rahi hoon…", vNoSR: "Is browser me voice recognition nahi hai. Neeche type karke bhejo — main jawab dungi.", vStop: "Roko", vErrNet: "Voice ke liye internet chahiye — network check karke phir try karo.", vErrNoSpeech: "Sunai nahi diya. Orb tap karke phir bolo, ya neeche type karo.", vErrMic: "Mic kaam nahi kar raha. Browser settings me mic permission do.", vErrLang: "Is language ki voice recognition is phone me nahi hai. Neeche type karo.", vErrGeneric: "Voice start nahi hui. Phir tap karo, ya neeche type karo.", vTypePh: "Julie ko type karo…", vSend: "Bhejo", wakeSub: "Sirf jab app screen par khula ho, tab sunti hai",
     freeTitle: "Free:", freeList: "Hafte me 5 lakh free tokens, calls, WhatsApp message, apps/sites open, gaane, reminders, time, weather, chhote sawaal.", proTitle: "Pro:", proList: "unlimited shorts, multi-step agent kaam, long research, account automation.",
     voiceHonest: "Julie sirf jab app khula ho aur screen par ho, tab sunti hai (web app background me nahi sunta). Call/WhatsApp chupchaap nahi bhej sakti: dialer ya WhatsApp sab kuch bharkar kholti hai, aap Call/Send dabate hain. Voice pehchan browser ki service (Chrome me Google) se hoti hai.",
-    callBtn: n => `Call karo ${n}`, waBtn: "WhatsApp kholo", openBtn: n => `${n} kholo`, playBtn: "YouTube par suno", openedTab: n => `${n} naye tab mein khola`, openedApp: n => `${n} khola`, openYTApp: "YouTube app khul gaya ✓", ytNoApp: "YouTube app phone mein nahi hai — browser mein khola.", ytOpening: "YouTube app khol rahi hoon…", waApp: "WhatsApp app khul gaya ✓", waNoApp: "WhatsApp app phone mein nahi hai — browser mein khola.", waOpening: "WhatsApp app khol rahi hoon…", updBanner: v => `Naya version ${v} aa gaya — refresh karo.`, updRefresh: "Refresh karo", updCheck: "App update check karo", updLatest: "App latest version par hai ✓", bubbleT: "Chat bubble (dusre apps ke upar)", bubbleSub: "Julie ka bubble dusre apps ke upar bhi dikhega", bubbleNeedApp: "Bubble ke liye Julie Android app (APK) chahiye — browser me nahi hoga", bubbleNeedPerm: "Settings me 'Display over other apps' allow karo", bubbleOn: "Bubble on ho gaya ✓", bubbleOff: "Bubble off kiya", phoneT: "Phone control", phoneSub: "Chat se phone apps control karo", phoneNeedApp: "Phone control ke liye Julie Android app (APK) chahiye", phoneNeedAccess: "Settings → Accessibility me Julie on karo, phir poochho", phoneDone: "Phone par kiya ✓", phoneFail: "Phone par nahi hua — screen par nahi dikha", phoneSetBtn: "Accessibility settings kholo", phoneOn: "Phone control ready ✓", openBlocked: "Browser ne roka — neeche link dabao", openOff: "Auto-open band hai — neeche link dabao", calBtn: "Google Calendar me jodo", subBtn: "Plans dekho", pickContact: "Contacts se chuno", typeNumber: "Number type karo", noNumber: n => `${n} ka number mere paas nahi hai. "${n} save karo 98xxxxxxxx" kaho, ya contacts se chuno.`, askNumber: n => `${n} ka phone number?`, saved: (n, x) => `${n} ka number save kar liya (+${x}). Ye sirf isi phone me rahega.`, remFire: t => `Reminder: ${t}`, notifTitle: "Julie reminder",
-    connectNote: "Log in page browser me khulega. Connect hone ke baad yahan wapas aao.", connect: "Connect", connectedP: "Connected", soon: "Jald aa raha hai", ytNoChannel: "Connected, lekin is account par YouTube channel nahi mila", connNoAccount: "Connected, lekin koi account nahi mila", ytNoChannelShort: "Channel nahi mila", connNoAccountShort: "Account nahi mila", acctTitle: "Google accounts", acctAdd: "＋ Account jodo", acctDefault: "Default", acctMakeDefault: "Default karo", acctRemove: "Hatao", acctRemoveQ: "Ye account hataein?", acctCap: "10 accounts ho gaye — naya jodne ke liye pehle ek hatao.", acctYtNone: "YouTube channel nahi hai", acctExpired: "Phir se connect karo", ytWallShort: "Channel verify nahi hua", ytWall: "Connected, lekin channel verify nahi ho paya (YouTube API wall) — iska matlab ye nahi ki account par channel nahi hai; baad me phir dekho", acctYtWall: "Channel verify nahi hua", passTitle: "Secure password card", passSub: "Apna provider-account password yahan save karo — ye sealed rehta hai, kabhi dikhta nahi, aur chat me kabhi mat bhejo. Sign-in ke time Julie ise apne aap istemal karegi aur phir nahi puchegi.", passProvL: "Provider", passEmailL: "Email (account email, agar ho)", passL: "Password", passPh: "Password yahan likho", passSave: "Sealed save karo", passSaved: "Saved ✓ — sealed", passNone: "Abhi koi password save nahi hai.", passChain: "Julie ke banaye naye accounts ke liye", passDel: "Saved password hatao", passMsgOk: "Saved ✓ — sealed, kisi ko nahi dikhega.",
+    callBtn: n => `Call karo ${n}`, waBtn: "WhatsApp kholo", openBtn: n => `${n} kholo`, playBtn: "YouTube par suno", openedTab: n => `${n} naye tab mein khola`, openedApp: n => `${n} khola`, openYTApp: "YouTube app khul gaya ✓", ytNoApp: "YouTube app phone mein nahi hai — browser mein khola.", ytOpening: "YouTube app khol rahi hoon…", waApp: "WhatsApp app khul gaya ✓", waNoApp: "WhatsApp app phone mein nahi hai — browser mein khola.", waOpening: "WhatsApp app khol rahi hoon…", waSent: "WhatsApp message bheja ✓", waReady: "WhatsApp khola — message ready hai; bheja gaya ya nahi chat me dekho", bubbleBridgeErr: "Julie app update karo — bubble bridge kaam nahi kar raha", updBanner: v => `Naya version ${v} aa gaya — refresh karo.`, updRefresh: "Refresh karo", updCheck: "App update check karo", updLatest: "App latest version par hai ✓", bubbleT: "Chat bubble (dusre apps ke upar)", bubbleSub: "Julie ka bubble dusre apps ke upar bhi dikhega", bubbleNeedApp: "Bubble ke liye Julie Android app (APK) chahiye — browser me nahi hoga", bubbleNeedPerm: "Settings me 'Display over other apps' allow karo", bubbleOn: "Bubble on ho gaya ✓", bubbleOff: "Bubble off kiya", phoneT: "Phone control", phoneSub: "Chat se phone apps control karo", phoneNeedApp: "Phone control ke liye Julie Android app (APK) chahiye", phoneNeedAccess: "Settings → Accessibility me Julie on karo, phir poochho", phoneDone: "Phone par kiya ✓", phoneFail: "Phone par nahi hua — screen par nahi dikha", phoneSetBtn: "Accessibility settings kholo", phoneOn: "Phone control ready ✓", openBlocked: "Browser ne roka — neeche link dabao", openOff: "Auto-open band hai — neeche link dabao", calBtn: "Google Calendar me jodo", subBtn: "Plans dekho", pickContact: "Contacts se chuno", typeNumber: "Number type karo", noNumber: n => `${n} ka number mere paas nahi hai. "${n} save karo 98xxxxxxxx" kaho, ya contacts se chuno.`, askNumber: n => `${n} ka phone number?`, saved: (n, x) => `${n} ka number save kar liya (+${x}). Ye sirf isi phone me rahega.`, remFire: t => `Reminder: ${t}`, notifTitle: "Julie reminder",
+    connectNote: "Log in page browser me khulega. Connect hone ke baad yahan wapas aao.", connect: "Connect", connectedP: "Connected", soon: "Jald aa raha hai", ytNoChannel: "Connected, lekin is account par YouTube channel nahi mila", connNoAccount: "Connected, lekin koi account nahi mila", ytNoChannelShort: "Channel nahi mila", connNoAccountShort: "Account nahi mila", acctTitle: "Google accounts", acctAdd: "＋ Account jodo", addAcc: "+ Add acc", acctDefault: "Default", acctMakeDefault: "Default karo", acctRemove: "Hatao", acctRemoveQ: "Ye account hataein?", acctCap: "10 accounts ho gaye — naya jodne ke liye pehle ek hatao.", acctYtNone: "YouTube channel nahi hai", acctExpired: "Phir se connect karo", ytWallShort: "Channel verify nahi hua", ytWall: "Connected, lekin channel verify nahi ho paya (YouTube API wall) — iska matlab ye nahi ki account par channel nahi hai; baad me phir dekho", acctYtWall: "Channel verify nahi hua", passTitle: "Secure password card", passSub: "Apna provider-account password yahan save karo — ye sealed rehta hai, kabhi dikhta nahi, aur chat me kabhi mat bhejo. Sign-in ke time Julie ise apne aap istemal karegi aur phir nahi puchegi.", passProvL: "Provider", passEmailL: "Email (account email, agar ho)", passL: "Password", passPh: "Password yahan likho", passSave: "Sealed save karo", passSaved: "Saved ✓ — sealed", passNone: "Abhi koi password save nahi hai.", passChain: "Julie ke banaye naye accounts ke liye", passDel: "Saved password hatao", passMsgOk: "Saved ✓ — sealed, kisi ko nahi dikhega.",
     setupIntro: "Sirf do tareeke: (1) Automate with Julie — Julie khud sab setup karti hai, aapki ek baar ki permission se. (2) Manual — pehle se model key hai to neeche Add Model me dein. Bas itna hi.",
-    autoTitle: "Automate with Julie", modelTitle: "Manual — Add Model", modelSub: "Pehle se koi AI model key hai? Yahan dein — Julie test karke save karegi aur use hi aapki chat brain banayegi. Chat me model name + key bhejne par bhi Julie khud save kar legi.", modelNameL: "Model name", modelKeyL: "API key", modelNamePh: "jaise: gpt-5 — ya sirf provider: cerebras, groq", modelKeyPh: "API key paste karo", modelOwn: "Aapki key aapke apne server par hi sealed rehti hai — isliye uska misuse nahi ho sakta aur woh kisi ko dikhti nahi.", kaggleTitle: "Kaggle GPU — fast voice", kaggleSub: "Voice fast ready hone ke liye free GPU. Julie Automate se aapka Kaggle account khud bana sakti hai (sirf OTP/captcha steps aapse puchegi) — ya kaggle.com par khud account bana kar phone verify karo, phir Settings → API → Create New Token se kaggle.json ka username + key yahan paste karo.", kaggleUserL: "Kaggle username", kaggleKeyL: "API key", kaggleUserPh: "Kaggle username", kaggleKeyPh: "kaggle.json wali key paste karo", kaggleNone: "Kaggle abhi connect nahi hua.", kaggleConnected: m => `Kaggle connected ✓ — ${m}`, kaggleOwn: "Aapka Kaggle account, aapki key — sealed save hoti hai, kisi ko dikhti nahi. Kaggle limit khatam ho to Julie apne aap GitHub runners par switch kar jaati hai.", modelNone: "Abhi aapki apni koi model save nahi hai.", modelConnected: m => `Connected ✓ — ${m}`, keysTitle: n => `Aapki keys (${n})`, keysNone: "Abhi koi key add nahi hui.", memSub: "Julie tumhare baare mein jo yaad rakhti hai yahan dekho — galat ho to edit karo, na chahiye to forget karo.", memNotes: "Jo tumne yaad rakhne ko kaha", memSummaries: "Purani conversations ke summaries", memEmpty: "Abhi kuch yaad nahi hai. Chat mein 'remember…' kaho to yahan dikhega.", memEdit: "Edit", memForget: "Forget", memSave: "Save", memCancel: "Cancel", memSaved: "Save ho gaya ✓", memForgot: "Bhula diya ✓", memFacts: "Tumhari details", keyWorking: "Working ✓", keyNotWorking: "Kaam nahi kar rahi", keySrcManual: "Manual", keySrcDivya: "Julie added", modelTesting: "Test ho raha hai…", tcTitle: "Take Control — sign-in screen", tcHint: "Ye screen Julie ke browser ki hai. Screen par tap karke aur neeche box me type karke sign in karo — phir upar 'Maine kar diya ✓' dabao.", tcTypeBtn: "Type karo", tcPh: "Yahan type karo…",
-    googleRow: "Continue with Google", googleSub: "Aapka email setup ke liye use hoga", continueGoogle: "Continue", orLoginPw: "Ya password se log in karo",
+    autoTitle: "Automate with Julie", modelTitle: "Manual — Add Model", modelSub: "Pehle se koi AI model key hai? Yahan dein — Julie test karke save karegi aur use hi aapki chat brain banayegi. Key chat me mat bhejo — sirf is secure card me dalo.", modelNameL: "Model name", modelKeyL: "API key", modelNamePh: "jaise: gpt-5 — ya sirf provider: cerebras, groq", modelKeyPh: "API key paste karo", modelOwn: "Aapki key aapke apne server par hi sealed rehti hai — isliye uska misuse nahi ho sakta aur woh kisi ko dikhti nahi.", kaggleTitle: "Kaggle GPU — fast voice", kaggleSub: "Voice fast ready hone ke liye free GPU. Julie Automate se aapka Kaggle account khud bana sakti hai (sirf OTP/captcha steps aapse puchegi) — ya kaggle.com par khud account bana kar phone verify karo, phir Settings → API → Create New Token se kaggle.json ka username + key yahan paste karo.", kaggleUserL: "Kaggle username", kaggleKeyL: "API key", kaggleUserPh: "Kaggle username", kaggleKeyPh: "kaggle.json wali key paste karo", kaggleNone: "Kaggle abhi connect nahi hua.", kaggleConnected: m => `Kaggle connected ✓ — ${m}`, kaggleOwn: "Aapka Kaggle account, aapki key — sealed save hoti hai, kisi ko dikhti nahi. Kaggle limit khatam ho to Julie apne aap GitHub runners par switch kar jaati hai.", modelNone: "Abhi aapki apni koi model save nahi hai.", modelConnected: m => `Connected ✓ — ${m}`, keysTitle: n => `Aapki keys (${n})`, keysNone: "Abhi koi key add nahi hui.", memSub: "Julie tumhare baare mein jo yaad rakhti hai yahan dekho — galat ho to edit karo, na chahiye to forget karo.", memNotes: "Jo tumne yaad rakhne ko kaha", memSummaries: "Purani conversations ke summaries", memEmpty: "Abhi kuch yaad nahi hai. Chat mein 'remember…' kaho to yahan dikhega.", memEdit: "Edit", memForget: "Forget", memSave: "Save", memCancel: "Cancel", memSaved: "Save ho gaya ✓", memForgot: "Bhula diya ✓", memFacts: "Tumhari details", keyWorking: "Working ✓", keyNotWorking: "Kaam nahi kar rahi", keySrcManual: "Manual", keySrcDivya: "Julie added", modelTesting: "Test ho raha hai…", tcTitle: "Take Control — sign-in screen", tcHint: "Ye screen Julie ke browser ki hai. Screen par tap karke aur neeche box me type karke sign in karo — phir upar 'Maine kar diya ✓' dabao.", tcTypeBtn: "Type karo", tcPh: "Yahan type karo…",
+    googleRow: "Continue with Google", googleSub: "Aapka email setup ke liye use hoga", continueGoogle: "Continue", orLoginPw: "ya",
     consent: "Main Julie ko apni keys encrypt karke save karne aur sirf meri requests ke liye use karne ki permission deta/deti hoon.",
     guideBtn: "🔊 Voice se manual setup", needConsent: "Julie ko khud karne do? Woh har step khud karegi — code poochha jaye tabhi aap type karoge.", allow: "Allow", cancel: "Cancel", save: "Save", next: "Next step", done: "Ho gaya", delData: "Mera data delete karo", delDataConfirm: "Aapka account, chats, tokens — sab delete ho jayega. Ye wapas nahi hoga. Confirm karo?", delDataDone: "Aapka data delete kar diya gaya.", templateLabel: "Style template",
     stepNot: "Abhi set nahi hai", stepOk: w => `Connected${w ? " · " + w : ""}`, stepFail: "Test fail", oneTap: "One-tap connect", openCreate: "Kholo aur key banao", pasteKey: "Key yahan paste karo", paste: "Paste", testSave: "Test & save", test: "Test", remove: "Remove", oauthSoon: "OAuth log in jald aa raha hai; abhi token paste karo.",
@@ -218,16 +225,16 @@ const T = {
     serverTitle: "Aapka apna server: ", serverText: "Cloudflare server bhi Julie hi setup karti hai — aapki ek baar ki permission se. Aapko kuch nahi karna hai.", serverShifted: n => `Server 1 hit its limit — shifted to ${n}. Julie keeps working.`, serverBack: "Server 1 is back — returned to it.", serverLogin: "Log in on the backup server — your main session is safe.", serverPoolT: "Your servers (auto-shift)", serverSetupBtn: "Set up a backup server", serverSetupAsk: "Julie will set up a backup server in your own free Cloudflare account. You sign in once; Julie does everything else. Allow?", serverSetupStart: "Backup server setup started — the sign-in step will show here when it comes.", serverNone: "No backup server yet. If server 1 hits its limit, Julie stops.", serverActive: "active now", serverDown: "down",
     d_openrouter: "Free AI models ke saath brain (backup).", d_groq: "Fast brain + voice-to-text.", d_gemini: "Images/screenshots padhne ke liye.", d_cloudflare: "Aapke apne server (Worker) ke liye.", d_github: "Video machine (Actions) ke liye.", d_huggingface: "AI models/voices ke liye.",
     planNow: (p, bal) => `Aapka plan: ${p === "premium" ? "Premium (owner/friend access)" : "Free"}. Tokens: ${fmtTok(bal || 0)} — ek video ~1,00,000 tokens; tokens hon to kitni bhi videos bana sakte hain.`,
-    freePlan: "Free", f1: "Voice commands: call, WhatsApp, open apps, gaane, reminders, time, weather", f2: "Chat & chhote sawaal", f3: "Blind users ke liye voice-first mode", f4: "Apni API keys use kar sakte hain", p1: "Unlimited video edits", p2: "Multi-step agent kaam, long research", p3: "Account automation (post/upload — aapki OK ke saath)", priceSoon: "Price: jald aa raha hai", comingSoon: "Jald aa raha hai", noPayNote: "Abhi payments nahi hain. Pro ready hone par batayenge.",
+    freePlan: "Free", f1: "Voice commands: call, WhatsApp, open apps, gaane, reminders, time, weather", f2: "Chat & chhote sawaal", f3: "Blind users ke liye voice-first mode", f4: "Apni API keys use kar sakte hain", p1: "Unlimited video edits", p2: "Multi-step agent kaam, long research", p3: "Account automation (post/upload — aapki OK ke saath)", priceSoon: "Price: jald aa raha hai", comingSoon: "Jald aa raha hai", noPayNote: "Abhi payments nahi hain. Pro ready hone par batayenge.", payMethodT: "Payment method", payNone: "Abhi koi payment method add nahi hua", payNoneShort: "Nahi hai", payNotConnected: "Provider connect nahi hai", payAdd: "Payment method add karo", paySetupNote: "Card details Julie me kabhi collect nahi hote. Card sirf provider ke hosted secure page par dalna hoga.", payNotReady: "Payment provider abhi connect nahi hai — owner ke provider account/KYC setup ke baad hosted secure page khulega. Card details yahan mat dalo.", payFeeNote: "Razorpay fee kam hai (2% + GST). Direct UPI 0% hai par manual verify chahiye — baad ka option.", payProcessing: "Payment process ho raha hai…", payDone: "Payment hone par tokens permanent add ho jate hain.", paySuccess: "Payment success — tokens add ho gaye.", payFailed: "Payment fail hua. Tokens nahi kate.", payCancelled: "Payment cancel hua. Tokens nahi kate.", payReady: "Razorpay connected hai", needField: "Pehle details dalo.", payPhoneNeeded: "Is payment ke liye linked phone number chahiye — Profile me phone verify karke phir try karo.", payKeysT: "Payment keys (secure card)", payKeysSub: "Razorpay / Cashfree keys yahan dalo. Keys sealed save hoti hain aur kabhi dikhti nahi. Chat me keys kabhi mat bhejo.", payKeysIdL: "Key ID", payKeysSecL: "Secret key", payKeysWhL: "Webhook secret (optional)", payKeysSave: "Keys save karo", payKeysSaved: "Keys save ho gayi ✓ — sealed hain.", payKeysBad: "Key ID aur Secret key dono dalo.", payKeysIncomplete: "Secret key adhoori hai — Razorpay dialog se poori Secret copy karke phir save karo.", currentPlan: "Current plan", payPickPack: "Upar wala pack dabao — Razorpay secure page khulega.", payKeysAdminOnly: "Keys save karne ke liye admin account se login karo.", payKeysNet: "Server tak nahi pahuncha. Phir try karo.",
     installNow: "App install karo", installed: "Julie is device me app ki tarah install ho chuki hai ✓", canInstall: "Is browser me one-tap install hai.", cantPrompt: "Ye browser auto install nahi dikhata — neeche diye steps follow karo.", notApk: "Ye browser se app ki tarah install hoti hai (PWA). Play Store APK nahi hai.",
     and1: "Chrome me ye page kholo.", and2: "Upar \"App install karo\" dabao, ya menu (⋮) → \"Install app\" / \"Add to Home screen\"।", and3: "Home screen par Julie icon aa jayega.",
     ios1: "Safari me ye page kholo.", ios2: "Share (□↑) dabao → \"Add to Home Screen\"।", ios3: "\"Add\" dabao. Home screen se kholo.",
     pc1: "Chrome/Edge address bar me install icon (⊕ / monitor) dabao.", pc2: "Ya menu → \"Install Julie\" / \"Apps → Install this site as an app\"।",
     language: "Language", voiceReplies: "Voice replies", voiceRepliesSub: "Mic me poochhne par Julie zor se jawab deti hai", voiceFirst: "Voice-first mode", voiceFirstSub: "Har result zor se bolti hai, jawab ke baad phir sunti hai (blind users ke liye)", blindMode: "Blind Mode", blindModeSub: "Sab kuch voice se — bade buttons, high contrast, captcha guide, voice signup", theme: "Theme", auto: "Auto", light: "Light", dark: "Dark", connected: "Connected accounts",
-    inviteTitle: "Doston ko invite karo", inviteSub: "Ek dost ke join karne par dono ko 10 lakh tokens milte hain (10 shorts ya 1× 10 minute ka video). Pool tokens kabhi expire nahi hote.", copy: "Copy", redeem: "Redeem", inviteStatus: (i, e) => `${i} invites · ${e} tokens mile`, tokSub: (w, p, v, d) => `Is hafte ${fmtTok(w)} tokens bache · pool ${fmtTok(p)} · ek video ~1,00,000 tokens · reset ${d}`, voiceSignup: "Voice se sign up karo", voiceIncluded: "Voice assistant har plan me included hai", tokensL: "Tokens", tokTotalL: "Total tokens", setupHeroPaused: n => `Setup paused — ${n} ke liye aapka ek tap chahiye`, setupHeroWaiting: "Setup — verification mail ka wait hai; Julie khud kholegi", setupProgress: (a, b) => `${a}/${b} models ready hain`, inviterModelsNote: "Aapke own models abhi ready nahi hain — filhaal aapke inviter ke models se kaam chal raha hai. Aapki keys ready hote hi apne models par shift ho jayega.", capDone: "Captcha solve ho gaya ✓", capNo: "Theek hai, solve nahi kiya.", capAskShot: "Captcha ka screenshot bhejo, main padhkar jawab bataungi.", blindHello: "Blind Mode on. Sab kuch voice se bataungi. Kya karna hai?",
+    inviteTitle: "Doston ko invite karo", inviteSub: "Ek dost ke join karne par dono ko 10 lakh tokens milte hain (10 shorts ya 1× 10 minute ka video). Pool tokens kabhi expire nahi hote.", copy: "Copy", redeem: "Redeem", inviteStatus: (i, e) => `${i} invites · ${e} tokens mile`, tokSub: (w, p, v, d) => `Is hafte ${fmtTok(w)} tokens bache · permanent ${fmtTok(p)} · ek video ~1,00,000 tokens · reset ${d}`, wkTokT: "Weekly tokens", permTokT: "Permanent tokens", permNever: "Permanent tokens kabhi expire nahi hote", voiceSignup: "Voice se sign up karo", voiceIncluded: "Voice assistant har plan me included hai", tokensL: "Tokens", quickActionsT: "Quick actions", tokTotalL: "Total tokens", setupHeroPaused: n => `Setup paused — ${n} ke liye aapka ek tap chahiye`, setupHeroWaiting: "Setup — verification mail ka wait hai; Julie khud kholegi", setupProgress: (a, b) => `${a}/${b} models ready hain`, inviterModelsNote: "Aapke own models abhi ready nahi hain — filhaal aapke inviter ke models se kaam chal raha hai. Aapki keys ready hote hi apne models par shift ho jayega.", capDone: "Captcha solve ho gaya ✓", capNo: "Theek hai, solve nahi kiya.", capAskShot: "Captcha ka screenshot bhejo, main padhkar jawab bataungi.", blindHello: "Blind Mode on. Sab kuch voice se bataungi.",
     netErr: "Network problem. Phir try karo.", micDenied: "Mic permission do (browser settings me).", noRec: "Is browser me voice record nahi hoti.", loggedIn: n => `${n} se log in`, orDone: "OpenRouter connect ho gaya ✓", orFail: "OpenRouter connect nahi hua.",
-    voicePick: "Voice (Julie ki awaaz)", voiceLoading: "Voices load ho rahi hain… (pehli baar ~90 MB download)", voiceMaking: "आवाज़ बन रही है…", lvMiniT: "Floating message box", lvMiniSub: "Live view पर छोटा message box — page छोड़े बिना Julie से बात करें", lvMiniPh: "Julie को message…", lvMiniSent: "Julie को भेजा ✓", voiceReady: "Voices ready ✓ (Kokoro)", voiceLoadFail: "Voices load nahi hui — internet check karke phir try karo. Abhi phone voice se bol rahi hoon.", voiceRetry: "Voices phir se load karo", voiceRetryNote: "Kokoro load nahi hua — abhi sirf phone ki system voice bajegi, isliye saari voices ek jaisi sunai deti hain.", voicePlayedSystem: l => `Ye Kokoro nahi tha — phone ki system voice (${l}) se baja. Kokoro load hone par selected voice sunai degi.`, voiceNoVoice: "Voice play nahi hui — Kokoro load nahi hua, phone me voice bhi nahi hai. Internet check karo.", voiceSample: "Namaste, main Julie hoon. Main isi awaaz me bolungi.", voiceHouseNote: "Ye Julie ki apni awaaz hai — sample approved recording hi hai, jaisi hai waisi.", voiceHouseDown: "Julie ki awaaz abhi available nahi hai — bina bataye dusri awaaz nahi lagaungi.", vChild: "Bachche", vTeen: "Teenage", vAdult: "30–60", vElder: "60+ buzurg", vFemale: "Mahila", vMale: "Purush", gsAsk: "Kya main sab kuch setup karoon? Julie sab karti hai — accounts, API keys, server — aapko kuch nahi karna hai.", gsDeclined: "Theek hai, setup nahi kiya. Chat chalti rahegi — Setup screen se kabhi bhi shuru kar sakte hain.", gsStopped: "Theek hai, yahin ruk rahi hoon. Setup screen se jaari rakh sakte hain.", gsVerifyAsk: "Verification mail aa gaya hai — link Julie khud kholegi, baaki sab Julie kar degi.", sPost: "YouTube post", postIntro: "Edit kiya video YouTube par post karo. Title, description aur tags do — schedule bhi kar sakte ho.", postVideo: "Video (job id ya link)", postJobPh: "Job id ya video link", postTitle: "Title", postDesc: "Description", postTags: "Tags (comma se alag karo)", postTagsPh: "julie, ai, video", postPrivacy: "Privacy", postSchedule: "Schedule (optional)", postThumb: "Thumbnail (optional)", postBtn: "YouTube par post karo", postDone: "Post ho gaya ✓", postViews: "Views", postLikes: "Likes", postComments: "Comments", postNeedVideo: "Video job id ya link do.", sHistory: "Mere videos", gHistory: "Mere videos", histIntro: "Edit kiye videos — video 1, video 2 number se. Upload ke liye chat me 'upload video 1' kaho.", histEmpty: "Abhi koi video nahi hai. Chat me video attach karo.", histWatch: "Dekho / Download", histUpload: "Upload karo", histDone: "Ready", histFail: "Fail ho gaya", histEditing: "Edit ho raha hai",
-    setupOneTap: "One-tap setup shuru karo (ek baar ki permission)", setupConsent: "Ek baar ki permission se Julie sab kuch karti hai — accounts banana, API keys lena, captchas solve karna, server setup — sab Julie karti hai. Aapko kuch nahi karna hai.", setupHowT: "Setup kaise kaam karta hai?", setupHowDivyaT: "Julie karti hai: ", setupHowDivya: "accounts banana, API keys lena, captchas solve karna, aur Cloudflare server setup karna — sab Julie karti hai, aapki ek baar ki permission se.", setupHowYouT: "Aapse sirf ek baar: ", setupHowAfterT: "Uske baad: ", setupHowAfter: "Setup hone par Julie chat me bata degi — uske baad Julie aapke accounts se kaam karegi.", setupHowNote: "Julie sab kuch karti hai — aapki permission se. SMS code ke alawa, aapko kuch nahi karna hai — verification link Julie khud kholti hai.", setupStepNote: "Neeche har step ki state dikhti hai: Connected = key save ho gayi ✓ · Waiting on you = sirf SMS code, ya email link (Julie khud kholegi) chahiye · Not set = abhi nahi hua · Test failed = key kaam nahi kar rahi, phir try karo.", stepWaiting: "Intezaar hai — SMS code, ya email link (Julie kholegi)", stepYouDo: "Ye step Julie kar rahi hai — aapko kuch nahi karna hai.", setupNeedEmail: "Naye accounts ke liye email chahiye — Profile me email set karo.", setupOpen: "Browser me kholo", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "Setup ho gaya ✓", setupRunning: "Setup chal raha hai…", setupPaused: "Ruka hua hai — aapke ek tap ka intezaar hai.", setupFailed: "Setup fail ho gaya.", setupStalled: "Setup ruk gaya hai", setupStalledSub: "30 minute se koi progress nahi hai — setup machine ruk gayi lagti hai. Retry karke phir shuru karo.", setupStepStalled: "Ruk gaya hai — koi progress nahi", setupRetry: "Setup phir se chalao", setupAsk: "Kya main sab kuch setup karoon? Julie sab karti hai — accounts, API keys, server — aapko kuch nahi karna hai.", setupAllow: "Setup karo", setupDoneMsg: "Setup ho gaya ✓ — chat ab ready hai", setupFeedLine: "Poora setup status Setup screen par hai — chat me sirf ek line.", setupStepDone: "Ho gaya ✓", setupStepRunning: "Chal raha hai…", setupStepPaused: "Aapke ek tap ke liye ruka hai", setupStepFailed: "Fail ho gaya — baaki steps se jaari hai", setupPauseEmail: "Verification link aapke email par bheja gaya hai — use tap na karo. Julie khud link kholkar sign in karegi.", gmailConsentT: "Gmail permission chahiye", gmailConsentLine: "Julie ko ek baar Gmail padhne ki permission chahiye — allow karo, Julie khud verification mail padhkar setup continue karegi.", gmailAllowBtn: "Gmail allow karo", gmailWaitMail: "Verification mail ka wait kar raha hoon — mail aate hi Julie khud link open karegi.", lvMailNoToken: "Julie ke paas abhi aapki Gmail permission nahi hai — isliye woh verification link khud nahi le pa rahi hai. Setup screen par 'Gmail allow karo' ek baar tap karo — uske baad Julie khud link kholegi. (Runner wait kar raha hai.)", gmailReadErr: "Gmail padh nahi paya — dobara try kar raha hoon.", setupPauseSms: "Phone par aaye SMS code ko dalo — baaki sab Julie kar degi.", setupDidIt: "Maine kar diya ✓", setupPauseSignin: "Sign-in chahiye — 'Take control' se Julie ke browser me sign-in karo, phir 'Maine kar diya ✓' dabao.", setupPauseCaptcha: "Image challenge aaya hai — 'Take control' se woh ek step karo, phir continue karo.", autoLogT: "Julie ne khud kya setup kiya — auto log", openYT: "YouTube kholo", setupYouEmail: "Verification link aapke email par bheja gaya hai — use tap na karo. Julie khud link kholkar sign in karegi.", setupYouSms: "Phone par aaye SMS code ko ek baar dalo — baaki sab Julie kar degi.", capSolving: "Captcha aa gaya hai — Julie aapki permission se khud solve kar rahi hai.", capNeedTap: "Agar image challenge hai to ek tap karo, main solve kar dungi.", browseT: "🌐 Browser kaam", browseRunningT: "🌐 Browse chal raha hai…", browseDoneT: "🌐 Browse ho gaya ✓", browseFailT: "🌐 Browse poora nahi hua", browsePausedT: "🌐 Browse ruka hai — aapka ek step chahiye",
+    voicePick: "Voice (Julie ki awaaz)", voiceLoading: "Voices load ho rahi hain… (pehli baar ~90 MB download)", voiceMaking: "आवाज़ बन रही है…", lvMiniT: "Floating message box", lvMiniSub: "Live view पर छोटा message box — page छोड़े बिना Julie से बात करें", lvMiniPh: "Julie को message…", lvMiniSent: "Julie को भेजा ✓", voiceReady: "Voices ready ✓ (Kokoro)", voiceLoadFail: "Voices load nahi hui — internet check karke phir try karo. Abhi phone voice se bol rahi hoon.", voiceRetry: "Voices phir se load karo", voiceRetryNote: "Kokoro load nahi hua — abhi sirf phone ki system voice bajegi, isliye saari voices ek jaisi sunai deti hain.", voicePlayedSystem: l => `Ye Kokoro nahi tha — phone ki system voice (${l}) se baja. Kokoro load hone par selected voice sunai degi.`, voiceNoVoice: "Voice play nahi hui — Kokoro load nahi hua, phone me voice bhi nahi hai. Internet check karo.", voiceSample: "Main isi awaaz me bolungi.", voiceHouseNote: "Ye Julie ki apni awaaz hai — sample approved recording hi hai, jaisi hai waisi.", voiceHouseDown: "Julie ki awaaz abhi available nahi hai — bina bataye dusri awaaz nahi lagaungi.", voiceDiviFallback: "Divi voice abhi nahi aayi — phone voice se explanation jaari hai, steps sync me rahenge.", voiceVisualOnly: "Voice abhi nahi hai — sirf visual steps dikha rahi hoon.", lecCapStyleT: "Caption style chunein", lecCapPosT: "Captions kahan hon?", lecBgmT: "Topic ke hisaab se background music jodein", lecMakeVideo: "Video banayein", lecCapKaraoke: "Karaoke highlight", lecCapBold: "Bold pop", lecCapMinimal: "Minimal clean", lecCapMarker: "Yellow marker", lecCapType: "Typewriter", lecPosBottom: "Neeche", lecPosTop: "Upar", lecPosCenter: "Beech me", lecCapPreview: "Captions aise dikhenge", vChild: "Bachche", vTeen: "Teenage", vAdult: "30–60", vElder: "60+ buzurg", vFemale: "Mahila", vMale: "Purush", gsAsk: "Kya main sab kuch setup karoon? Julie sab karti hai — accounts, API keys, server — aapko kuch nahi karna hai.", gsDeclined: "Theek hai, setup nahi kiya. Chat chalti rahegi — Setup screen se kabhi bhi shuru kar sakte hain.", gsStopped: "Theek hai, yahin ruk rahi hoon. Setup screen se jaari rakh sakte hain.", gsVerifyAsk: "Verification mail aa gaya hai — link Julie khud kholegi, baaki sab Julie kar degi.", sPost: "YouTube post", postIntro: "Edit kiya video YouTube par post karo. Title, description aur tags do — schedule bhi kar sakte ho.", postVideo: "Video (job id ya link)", postJobPh: "Job id ya video link", postTitle: "Title", postDesc: "Description", postTags: "Tags (comma se alag karo)", postTagsPh: "julie, ai, video", postPrivacy: "Privacy", postSchedule: "Schedule (optional)", postThumb: "Thumbnail (optional)", postBtn: "YouTube par post karo", postDone: "Post ho gaya ✓", postViews: "Views", postLikes: "Likes", postComments: "Comments", postNeedVideo: "Video job id ya link do.", sHistory: "Meri activity", gHistory: "Meri activity", histIntro: "Aapke videos aur lecture rooms, sab ek jagah. Koi bhi video download karo; lecture room captions ke saath video ban kar download hoga.", histEmpty: "Abhi kuch nahi hai. Chat me video attach karo ya lecture maango.", histWatch: "Dekho / Download", histUpload: "Upload karo", histDone: "Ready", histFail: "Fail ho gaya", histEditing: "Edit ho raha hai", actSecVideos: "Videos", actSecLectures: "Lecture rooms", lecOpen: "Lecture kholo", lecDownload: "Captions ke saath video download", lecMaking: "Lecture video ban raha hai…", lecFail: "Lecture video fail ho gaya — phir try karo", lecSteps: n => `${n} steps`,
+    setupOneTap: "One-tap setup shuru karo (ek baar ki permission)", setupConsent: "Ek baar ki permission se Julie sab kuch karti hai — accounts banana, API keys lena, captchas solve karna, server setup — sab Julie karti hai. Aapko kuch nahi karna hai.", setupHowT: "Setup kaise kaam karta hai?", setupHowDivyaT: "Julie karti hai: ", setupHowDivya: "accounts banana, API keys lena, captchas solve karna, aur Cloudflare server setup karna — sab Julie karti hai, aapki ek baar ki permission se.", setupHowYouT: "Aapse sirf ek baar: ", setupHowAfterT: "Uske baad: ", setupHowAfter: "Setup hone par Julie chat me bata degi — uske baad Julie aapke accounts se kaam karegi.", setupHowNote: "Julie sab kuch karti hai — aapki permission se. SMS code ke alawa, aapko kuch nahi karna hai — verification link Julie khud kholti hai.", setupStepNote: "Neeche har step ki state dikhti hai: Connected = key save ho gayi ✓ · Waiting on you = sirf SMS code, ya email link (Julie khud kholegi) chahiye · Not set = abhi nahi hua · Test failed = key kaam nahi kar rahi, phir try karo.", stepWaiting: "Intezaar hai — SMS code, ya email link (Julie kholegi)", stepYouDo: "Ye step Julie kar rahi hai — aapko kuch nahi karna hai.", setupNeedEmail: "Naye accounts ke liye email chahiye — Profile me email set karo.", setupOpen: "Browser me kholo", liveBtn: "Browser kholo", liveTitle: "Julie ka browser — live", liveWaiting: "Browser frame ka wait ho raha hai…", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "Setup ho gaya ✓", setupRunning: "Setup chal raha hai…", setupPaused: "Ruka hua hai — aapke ek tap ka intezaar hai.", setupFailed: "Setup fail ho gaya.", setupStalled: "Setup ruk gaya hai", setupStalledSub: "30 minute se koi progress nahi hai — setup machine ruk gayi lagti hai. Retry karke phir shuru karo.", setupStepStalled: "Ruk gaya hai — koi progress nahi", setupRetry: "Setup phir se chalao", setupAsk: "Kya main sab kuch setup karoon? Julie sab karti hai — accounts, API keys, server — aapko kuch nahi karna hai.", setupAllow: "Setup karo", setupDoneMsg: "Setup ho gaya ✓ — chat ab ready hai", setupFeedLine: "Poora setup status Setup screen par hai — chat me sirf ek line.", setupStepDone: "Ho gaya ✓", setupStepRunning: "Chal raha hai…", setupStepPaused: "Aapke ek tap ke liye ruka hai", setupStepFailed: "Fail ho gaya — baaki steps se jaari hai", setupPauseEmail: "Verification link aapke email par bheja gaya hai — use tap na karo. Julie khud link kholkar sign in karegi.", gmailConsentT: "Gmail permission chahiye", gmailConsentLine: "Julie ko ek baar Gmail padhne ki permission chahiye — allow karo, Julie khud verification mail padhkar setup continue karegi.", gmailAllowBtn: "Gmail allow karo", gmailWaitMail: "Verification mail ka wait kar raha hoon — mail aate hi Julie khud link open karegi.", lvMailNoToken: "Julie ke paas abhi aapki Gmail permission nahi hai — isliye woh verification link khud nahi le pa rahi hai. Setup screen par 'Gmail allow karo' ek baar tap karo — uske baad Julie khud link kholegi. (Runner wait kar raha hai.)", gmailReadErr: "Gmail padh nahi paya — dobara try kar raha hoon.", setupPauseSms: "Phone par aaye SMS code ko dalo — baaki sab Julie kar degi.", setupDidIt: "Maine kar diya ✓", setupPauseSignin: "Sign-in chahiye — 'Take control' se Julie ke browser me sign-in karo, phir 'Maine kar diya ✓' dabao.", setupPauseCaptcha: "Image challenge aaya hai — 'Take control' se woh ek step karo, phir continue karo.", autoLogT: "Julie ne khud kya setup kiya — auto log", openYT: "YouTube kholo", setupYouEmail: "Verification link aapke email par bheja gaya hai — use tap na karo. Julie khud link kholkar sign in karegi.", setupYouSms: "Phone par aaye SMS code ko ek baar dalo — baaki sab Julie kar degi.", capSolving: "Captcha aa gaya hai — Julie aapki permission se khud solve kar rahi hai.", capNeedTap: "Agar image challenge hai to ek tap karo, main solve kar dungi.", browseT: "🌐 Browser kaam", browseRunningT: "🌐 Browse chal raha hai…", browseDoneT: "🌐 Browse ho gaya ✓", browseFailT: "🌐 Browse poora nahi hua", browsePausedT: "🌐 Browse ruka hai — aapka ek step chahiye",
   },
 };
 const t = (k, ...a) => { const v = (T[S.lang] || T.te)[k]; return typeof v === "function" ? v(...a) : v ?? k; };
@@ -239,13 +246,13 @@ function applyLang() {
   $$("#setLang button").forEach(b => { b.classList.toggle("on", b.dataset.v === S.lang); b.setAttribute("aria-checked", b.dataset.v === S.lang); });
   if ($("#msgs .empty")) renderEmpty();
   if (S.token) { $("#me").textContent = t("loggedIn", whoAmI()); $("#drawerMe").textContent = whoAmI(); renderAcct(); renderAvatar(); if (cur === "profile") renderProfile(); if (S.quota) showQuota(S.quota.left, S.quota.limit, S.quota.used); }
-  $("#greet").textContent = t("hello", new Date().getHours());
   if (cur) setTitle(cur);
   setVState(VA.state || "idle");
   renderModel();
   showVoiceName();
   if (voiceListEl() && !voiceListEl().hidden) renderVoiceList();
   updateLiveStatus(); // v53: header status line follows the language too
+  netState(netOkState, netKindState); // v156: banner title/text follow the language + real cause
 }
 function applyTheme() {
   document.documentElement.dataset.theme = S.theme;
@@ -272,33 +279,77 @@ async function apiFetch(path, opts) {
   try {
     const r = await apiPool.request(path, opts);
     API = r.base; netState(true); return r.response;
-  } catch (e) { netState(false); const err = new Error("net"); err.attempts = e.attempts || []; throw err; }
+  } catch (e) { netState(false, e.kind || "network"); const err = new Error("net"); err.attempts = e.attempts || []; err.kind = e.kind || "network"; throw err; }
+}
+/* v156 quota guard: repeated read-only GETs (status/me/prefs) are
+   cached 20s and any POST clears the cache — drawer opens and screen
+   switches used to re-read the same records and burn state requests. */
+const apiCache = new Map();
+const CACHEABLE_GET = /^(status|me|prefs)(\?|$)/;
+/* v160 (Ajju 2026-12-05: "login cheyadaniki kuda raadha, naa ph lo run
+   cheyinchhu"): a 401 ends the saved session ONLY when the server's
+   state store is healthy. During a server-limit / unreachable state
+   the phone keeps its session, stays in the app with the last known
+   state, and the banner names the real cause — never a kick back to
+   the login screen. */
+async function sessionDead() {
+  try {
+    const st = apiPool.getState();
+    const srv = st.servers.find(x => x.id === activeServerId()) || st.servers[0];
+    if (!srv) return true;
+    const pd = await apiPool.probeDetail(srv);
+    if (!pd.ok) { netState(false, pd.kind); return false; }
+  } catch { return false; }
+  return true;
 }
 async function api(path, { method = "GET", json, form } = {}) {
+  const cacheKey = method === "GET" && CACHEABLE_GET.test(path) ? path + "|" + S.lang + "|" + activeServerId() : null;
+  if (cacheKey) { const hit = apiCache.get(cacheKey); if (hit && Date.now() - hit.at < 20000) return hit.data; }
+  if (method !== "GET") apiCache.clear();
   const h = {}; const tok = tokenForActive(); if (tok) h.authorization = "Bearer " + tok;
   let body; if (json) { h["content-type"] = "application/json"; body = JSON.stringify({ lang: S.lang, ...json }); } else if (form) body = form;
   const sep = path.includes("?") ? "&" : "?";
   const r = await apiFetch(path + (method === "GET" ? `${sep}lang=${S.lang}` : ""), { method, headers: h, body });
   const d = await r.json().catch(() => ({ ok: false, error: "bad response" }));
   if (r.status === 401 && !/^(login\/verify|auth\/|account\/(password|delete))/.test(path)) {
+    if (!(await sessionDead())) { const err = new Error("net"); err.kind = netKindState; throw err; } // v160: server limit/unreachable — session stays on the phone
     // A backup server has its own state: its 401 means "log in on THIS
     // server", never "your primary session died". Keep the primary
     // session; ask for a backup login instead of logging out.
     if (activeServerId() !== "primary") { saveTokenForActive(""); toast(t("serverLogin"), true); showLogin(); throw new Error("login"); }
     logout(true); throw new Error("login");
   }
-  return { status: r.status, ...d };
+  const out = { status: r.status, ...d };
+  if (cacheKey && out.ok) apiCache.set(cacheKey, { at: Date.now(), data: out });
+  return out;
 }
-/* network-blocked banner: shown when no API host answers */
-function netState(ok) {
-  $$(".net-banner").forEach(b => { b.hidden = ok; if (!ok) b.querySelector(".nb-text").textContent = navigator.onLine === false ? t("offline") : t("netBlocked"); });
+/* v156: the banner names the REAL cause. A server-side failure (500 /
+   1101 / quota-dead state store) must never blame the user's network —
+   Ajju's screenshot showed the ISP message while the free server quota
+   was exhausted. kind: "serverLimit" | "server" | "network". */
+let netOkState = true, netKindState = "network";
+function errTitle(e) { const k = (e && e.kind) || "network"; return k === "serverLimit" ? t("serverLimitT") : k === "server" ? t("serverErrT") : t("netBlockedT"); }
+function errText(e) { const k = (e && e.kind) || "network"; return k === "serverLimit" ? t("serverLimit") : k === "server" ? t("serverErr") : t("netErr"); } // v160: one calm line with the reset time during a server limit
+function netState(ok, kind) {
+  netOkState = ok; if (kind) netKindState = kind;
+  $$(".net-banner").forEach(b => {
+    b.hidden = ok;
+    if (ok) return;
+    const title = navigator.onLine === false ? t("netBlockedT") : errTitle({ kind: netKindState });
+    const text = navigator.onLine === false ? t("offline") : netKindState === "serverLimit" ? t("serverLimit") : netKindState === "server" ? t("serverErr") : t("netBlocked");
+    const bt = b.querySelector("b"); if (bt) bt.textContent = title;
+    b.querySelector(".nb-text").textContent = text;
+  });
 }
 async function netCheck() {
   const st = apiPool.getState();
+  let kind = "network";
   for (const srv of st.servers) {
-    if (await apiPool.probe({ bases: srv.bases })) { netState(true); return true; }
+    const pd = await apiPool.probeDetail({ bases: srv.bases });
+    if (pd.ok) { netState(true); return true; }
+    if (pd.kind === "serverLimit") kind = "serverLimit"; else if (pd.kind === "server" && kind !== "serverLimit") kind = "server";
   }
-  netState(false); return false;
+  netState(false, kind); return false;
 }
 document.addEventListener("click", e => { if (e.target.closest("[data-retry]")) netCheck().then(ok => ok && toast("✓")); });
 window.addEventListener("online", () => netCheck());
@@ -311,20 +362,20 @@ function showForm(id, focus) {
   const tab = { pwForm: "pw", suForm: "su", numForm: "wa", codeForm: "wa" }[id];
   $("#authTabs").hidden = !tab;
   $$("#authTabs button").forEach(b => { const on = b.dataset.v === tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; });
-  if (focus) setTimeout(() => $("#" + focus)?.focus(), 200);
+  if (focus) setTimeout(() => { const ae = document.activeElement; if (ae && ae.id !== focus && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return; $("#" + focus)?.focus(); }, 200); /* v143: never steal focus from a field the user already tapped (signup email typing landed in the name box) */
 }
 function setTab(v, focus = true) { authTab = v; store.set("authTab", v); showForm({ pw: "pwForm", su: "suForm", wa: "numForm" }[v], focus ? { pw: "pwId", su: "suName", wa: "num" }[v] : null); }
 $$("#authTabs button").forEach(b => b.onclick = () => setTab(b.dataset.v));
 $("#authTabs").addEventListener("keydown", e => { if (!/Arrow(Left|Right)/.test(e.key)) return; const v = ["pw", "su", "wa"], i = v.indexOf(authTab); setTab(v[(i + (e.key === "ArrowRight" ? 1 : 2)) % 3], false); $("#tab-" + authTab).focus(); });
 $$(".eye").forEach(b => b.onclick = () => { const i = b.parentElement.querySelector("input"); const show = i.type === "password"; i.type = show ? "text" : "password"; b.setAttribute("aria-pressed", show); });
-function showLogin() { $("#main").hidden = true; $("#login").hidden = false; $("#bubble").hidden = true; $("#bubblePanel").hidden = true; setTab(authTab, false); vaStop(); setTimeout(() => $({ pw: "#pwId", su: "#suName", wa: "#num" }[authTab]).focus(), 300); netCheck(); }
+function showLogin() { $("#main").hidden = true; $("#login").hidden = false; $("#bubble").hidden = true; $("#bubblePanel").hidden = true; setTab(authTab, false); vaStop(); setTimeout(() => { const ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return; $({ pw: "#pwId", su: "#suName", wa: "#num" }[authTab]).focus(); }, 300); netCheck(); }
 const whoAmI = () => S.number ? "+" + S.number : (S.acct?.email || "");
 const normId = v => { v = v.trim(); return v.includes("@") ? v.toLowerCase() : v.replace(/[^\d+]/g, ""); };
-function setSession(d) { if (activeServerId() === "primary") { S.token = d.token; store.set("token", S.token); } else saveTokenForActive(d.token); S.number = d.number || S.number || ""; S.acct = d.account || S.acct || null; store.set("number", S.number); store.set("acct", S.acct); loadServers(); }
+function setSession(d) { if (activeServerId() === "primary") { S.token = d.token; store.set("token", S.token); } else saveTokenForActive(d.token); S.number = d.number || S.number || ""; S.acct = d.account || S.acct || null; S.admin = false; adminCheckState = "unknown"; store.set("number", S.number); store.set("acct", S.acct); store.set("admin", false); applyAdmin(); loadServers(); }
 async function authCall(btn, path, json, onOk) {
   $("#loginErr").textContent = ""; btn.disabled = true;
-  try { const d = await api(path, { method: "POST", json }); if (!d.ok) { $("#loginErr").textContent = (d.error || t("netErr")) + (d.tries_left > 0 && d.tries_left < 5 ? t("triesLeft", d.tries_left) : ""); if (S.vf) speak($("#loginErr").textContent); return d; } await onOk(d); return d; }
-  catch (e) { $("#loginErr").textContent = e.message === "net" ? t("netBlockedT") : t("netErr"); }
+  try { const d = await api(path, { method: "POST", json }); if (!d.ok) { const msg = (d.error || t("netErr")) + (d.tries_left > 0 && d.tries_left < 5 ? t("triesLeft", d.tries_left) : ""); $("#loginErr").textContent = msg; const fe = $("#fgErr"), re = $("#rsErr"); if (fe && !$("#fgForm").hidden) { fe.textContent = msg; fe.scrollIntoView({ block: "nearest" }); } if (re && !$("#rsForm").hidden) { re.textContent = msg; re.scrollIntoView({ block: "nearest" }); } if (S.vf) speak(msg); return d; } await onOk(d); return d; }
+  catch (e) { $("#loginErr").textContent = e.message === "net" ? errText(e) : t("netErr"); }
   finally { btn.disabled = false; }
 }
 $("#pwForm").onsubmit = e => {
@@ -337,19 +388,36 @@ $("#suForm").onsubmit = e => {
   const json = { name: $("#suName").value.trim(), email: $("#suEmail").value.trim(), phone: $("#suPhone").value.replace(/[^\d+]/g, ""), password: $("#suPass").value };
   authCall($("#suBtn"), "auth/signup", json, d => {
     $("#suPass").value = ""; setSession(d);
-    if (d.phone_status === "sent") { $("#pvSent").textContent = t("pvSentTo", "+" + d.account.phone_pending); showForm("pvForm", "pvCode"); return; }
+    if (d.phone_status === "sent" || d.phone_status === "cooldown") { $("#pvSent").textContent = t("pvSentTo", "+" + d.account.phone_pending); showForm("pvForm", "pvCode"); return; }
     enter(); if (d.phone_msg) setTimeout(() => sheet(d.phone_msg), 400);
   }).then(d => { if (d && !d.ok && d.field) $("#su" + d.field[0].toUpperCase() + d.field.slice(1))?.focus(); });
 };
 $("#forgotBtn").onclick = () => { $("#fgId").value = $("#pwId").value; showForm("fgForm", "fgId"); };
 $$("[data-back]").forEach(b => b.onclick = () => setTab("pw"));
-$("#fgForm").onsubmit = e => {
-  e.preventDefault(); const id = normId($("#fgId").value); if (!id) { $("#loginErr").textContent = t("needId"); return; }
-  authCall($("#fgBtn"), "auth/forgot", { id }, d => { S.resetId = id; $("#rsSent").textContent = t("rsSentTo", d.to || ""); showForm("rsForm", "rsCode"); });
+$("#fgForm").onsubmit = async e => {
+  e.preventDefault(); const id = normId($("#fgId").value); const fe = $("#fgErr");
+  if (!id) { if (fe) fe.textContent = t("needId"); $("#loginErr").textContent = t("needId"); return $("#fgId").focus(); }
+  const btn = $("#fgBtn"); btn.disabled = true; if (fe) fe.textContent = ""; $("#loginErr").textContent = ""; $("#fgWaBtn").hidden = true;
+  const fail = m => { if (fe) { fe.textContent = m; fe.scrollIntoView({ block: "nearest" }); } $("#loginErr").textContent = m; if (S.vf) speak(m); };
+  const openReset = d => { S.resetId = id; S.resetMode = d.channel === "email" ? "email" : "wa"; $("#rsSent").textContent = S.resetMode === "email" ? t("rsSentEmail", d.to || "") : t("rsSentTo", d.to || ""); showForm("rsForm", "rsCode"); };
+  try {
+    const d = await api("auth/forgot", { method: "POST", json: { id } });
+    if (d.ok) { openReset(d); return; }
+    if (d.email_failed && d.wa_available) { fail(d.error || t("netErr")); $("#fgWaBtn").hidden = false; return; }
+    fail(d.no_channel ? t("fgNoChannel") : (d.error || t("netErr")));
+  } catch (err) { fail(err.message === "net" ? errTitle(err) : t("netErr")); } finally { btn.disabled = false; }
+};
+$("#fgWaBtn").onclick = async () => {
+  const id = normId($("#fgId").value); const fe = $("#fgErr"); const btn = $("#fgWaBtn"); btn.disabled = true;
+  try {
+    const d = await api("auth/forgot", { method: "POST", json: { id, channel: "wa" } });
+    if (d.ok) { S.resetId = id; S.resetMode = "wa"; $("#rsSent").textContent = t("rsSentTo", d.to || ""); showForm("rsForm", "rsCode"); return; }
+    if (fe) fe.textContent = d.error || t("netErr");
+  } catch (err) { if (fe) fe.textContent = err.message === "net" ? errTitle(err) : t("netErr"); } finally { btn.disabled = false; }
 };
 $("#rsForm").onsubmit = e => {
   e.preventDefault();
-  authCall($("#rsBtn"), "auth/reset", { id: S.resetId, code: $("#rsCode").value, password: $("#rsPass").value }, d => { $("#rsPass").value = ""; $("#rsCode").value = ""; setSession(d); enter(); });
+  authCall($("#rsBtn"), S.resetMode === "email" ? "auth/reset-email" : "auth/reset", { id: S.resetId, channel: S.resetMode, code: $("#rsCode").value, password: $("#rsPass").value }, d => { $("#rsPass").value = ""; $("#rsCode").value = ""; setSession(d); enter(); });
 };
 $("#pvForm").onsubmit = e => {
   e.preventDefault();
@@ -366,7 +434,7 @@ $("#numForm").onsubmit = async e => {
     if (!d.ok) { $("#loginErr").textContent = d.error || t("netErr"); return; }
     S.pendingNum = "91" + n; $("#codeSent").textContent = d.sent === false ? t("waitCode") : t("codeSentTo", "91" + n);
     showForm("codeForm", "code");
-  } catch (e) { $("#loginErr").textContent = e.message === "net" ? t("netBlockedT") : t("netErr"); } finally { $("#numBtn").disabled = false; }
+  } catch (e) { $("#loginErr").textContent = e.message === "net" ? errText(e) : t("netErr"); } finally { $("#numBtn").disabled = false; }
 };
 $("#code").oninput = e => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); if (e.target.value.length === 6) $("#codeForm").requestSubmit(); };
 $("#codeForm").onsubmit = async e => {
@@ -375,19 +443,19 @@ $("#codeForm").onsubmit = async e => {
     const d = await api("login/verify", { method: "POST", json: { number: S.pendingNum, code: $("#code").value } });
     if (!d.ok) { $("#loginErr").textContent = d.error || t("netErr"); $("#code").value = ""; return; }
     S.acct = null; setSession(d); enter();
-  } catch (e) { $("#loginErr").textContent = e.message === "net" ? t("netBlockedT") : t("netErr"); } finally { $("#codeBtn").disabled = false; }
+  } catch (e) { $("#loginErr").textContent = e.message === "net" ? errText(e) : t("netErr"); } finally { $("#codeBtn").disabled = false; }
 };
 $("#changeNum").onclick = () => setTab("wa");
 function logout(silent) {
   if (!silent && S.token) api("logout", { method: "POST", json: {} }).catch(() => {});
-  S.token = ""; S.number = ""; S.acct = null; store.del("token"); store.del("number"); store.del("acct"); store.del("chat"); $("#msgs").innerHTML = ""; closeDrawer(); showLogin();
+  S.token = ""; S.number = ""; S.acct = null; S.admin = false; store.del("token"); store.del("number"); store.del("acct"); store.del("admin"); store.del("tok"); store.del("chat"); $("#msgs").innerHTML = ""; closeDrawer(); showLogin();
 }
 
 /* ---------- drawer + routing ---------- */
-const ROUTES = ["home", "chat", "voice", "connect", "setup", "plan", "download", "settings", "profile", "history", "memory"];
+const ROUTES = ["home", "chat", "voice", "connect", "setup", "plan", "download", "settings", "profile", "history", "memory", "admin"];
 let cur = "";
-function openDrawer() { $("#drawer").classList.add("open"); $("#drawer").inert = false; $("#drawerBg").hidden = false; $("#menuBtn").setAttribute("aria-expanded", "true"); $("#menuBtn").setAttribute("aria-label", t("closeMenu")); setTimeout(() => $("#drawer a[aria-current=page]")?.focus() || $("#drawer a")?.focus(), 60); }
-function closeDrawer(focusBack) { $("#drawer").classList.remove("open"); $("#drawer").inert = true; $("#drawerBg").hidden = true; $("#menuBtn").setAttribute("aria-expanded", "false"); $("#menuBtn").setAttribute("aria-label", t("openMenu")); if (focusBack) $("#menuBtn").focus(); }
+function openDrawer() { $("#drawer").classList.add("open"); $("#drawer").inert = false; $("#drawerBg").hidden = false; document.body.classList.add("drawer-open"); $("#menuBtn").setAttribute("aria-expanded", "true"); $("#menuBtn").setAttribute("aria-label", t("closeMenu")); refreshMe(); setTimeout(() => $("#drawer a[aria-current=page]")?.focus() || $("#drawer a")?.focus(), 60); }
+function closeDrawer(focusBack) { $("#drawer").classList.remove("open"); $("#drawer").inert = true; $("#drawerBg").hidden = true; document.body.classList.remove("drawer-open"); $("#menuBtn").setAttribute("aria-expanded", "false"); $("#menuBtn").setAttribute("aria-label", t("openMenu")); if (focusBack) $("#menuBtn").focus(); }
 $("#menuBtn").onclick = () => $("#drawer").classList.contains("open") ? closeDrawer(true) : openDrawer();
 $("#drawerBg").onclick = () => closeDrawer(true);
 document.addEventListener("keydown", e => { if (e.key === "Escape") { if (!$("#sheet").hidden) $("#sheet").hidden = true; else if ($("#drawer").classList.contains("open")) closeDrawer(true); } });
@@ -396,10 +464,11 @@ $("#drawerLogout").onclick = () => logout(false);
 function setTitle(name) { const s = $("#s-" + name); $("#screen-title").textContent = t(s.dataset.title); document.title = `${t(s.dataset.title)} · Julie`; }
 function route() {
   if ($("#main").hidden) return;
-  let name = (location.hash.match(/^#\/(\w+)/) || [])[1]; if (name === "create") name = "chat"; if (!ROUTES.includes(name)) name = "home";
+  let name = (location.hash.match(/^#\/(\w+)/) || [])[1]; if (name === "create") name = "chat"; if (!ROUTES.includes(name)) name = "home"; /* v145: #/admin always opens the Admin screen; enterAdmin re-checks /me and either shows the keys card (admin) or a clear locked message — never a silent bounce home */
   const first = !cur; if (name === cur) return; cur = name;
+  document.body.dataset.screen = name; /* v158: chat gets full-screen floating chrome (no background behind options) */
   $$("#screens .screen").forEach(s => s.classList.toggle("active", s.id === "s-" + name));
-  { const bub = $("#bubble"); if (bub) bub.hidden = true; renderTabCount(); } /* v88 (N3): no floating mascot on ANY screen — the bubble container only appears when the Blind captcha guide opens its panel */
+  { syncBubble(); renderTabCount(); } /* v156: bubble button visible on main screens (not chat/login) */
   $$("#drawer a[data-r], #tabbar a[data-r]").forEach(a => a.dataset.r === name ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   name === "profile" ? $("#avatarBtn").setAttribute("aria-current", "page") : $("#avatarBtn").removeAttribute("aria-current");
   setTitle(name);
@@ -410,9 +479,10 @@ function route() {
   if (name === "home") loadStatus();
   if (name === "profile") { renderProfile(); loadPlan(); loadConnect(); }
   if (name === "memory") loadMemory();
-  if (name === "setup") { loadModel(); loadKeys(); loadKaggle(); loadPasscard(); loadConnect(); loadSetupState(); loadServers(); }
+  if (name === "setup") { loadModel(); loadKeys(); loadKaggle(); loadConnect(); loadSetupState(); loadServers(); }
   if (name === "history") loadVideos();
   if (name === "plan" || name === "home") loadPlan();
+  if (name === "admin") enterAdmin();
   if (name === "download") renderDownload();
   if (name === "chat") { scrollDown(); pollSetup(); /* R48: restore the setup mini-box if a setup is running */ }
 }
@@ -421,6 +491,85 @@ const go = name => { location.hash = "#/" + name; };
 
 /* ---------- speech locale: SR + TTS language for the current app language ---------- */
 const srLang = () => S.lang === "hi" || S.lang === "hi-Latn" ? "hi-IN" : S.lang === "en" ? "en-IN" : "te-IN";
+/* VOICEFIX-BEGIN (v177): live-talk language + error helpers (pure, rig-tested).
+   Root cause of "voice not working": Romanized Telugu replies were spoken
+   with an English voice (only Telugu SCRIPT was detected), recognition
+   errors other than mic-denied were swallowed, and live replies waited on
+   the async house-voice job whose Audio.play() Android blocks after the
+   tap's activation window. Live talk now speaks on-device immediately. */
+const TE_WORDS = new Set("cheyyi cheyu cheppu ivvu undhi undi ledhu ledu naaku neeku nenu nuvvu meeru avthundi avuthundi chestha chesthunna sare avunu kaadhu kadhu enti enduku ela ikkada akkada ippudu tarvatha tarwatha kuda ante kaani kani kosam gurinchi ayyindi ayindi vachindi vastundi pothundi chudu vintunna matladu pampu adugu telusu thelusu ardham baaga chaala chala konchem malli inkenti vellu undha leda avvaledu avvaledhu cheyyandi ivvandi chudandi".split(" "));
+const TE_STRONG = new Set("cheyyi cheppu undhi ledhu naaku avthundi sare avunu avvaledu avvaledhu vintunna".split(" "));
+const HI_WORDS = new Set("hai nahi karo kya mujhe tum aap chahiye raha rahi hoga bolo suno dekho kaise kahan kab kyun mera bahut thoda phir abhi theek accha samajh batao karna hota hoti sakte sakta karta karti".split(" "));
+function detectReplyLang(text, appLang) {
+  const t = String(text || "");
+  if (/[\u0C00-\u0C7F]/.test(t)) return "te";
+  if (/[\u0900-\u097F]/.test(t)) return "hi";
+  const words = t.toLowerCase().match(/[a-z]+/g) || [];
+  let te = 0, hi = 0;
+  for (const w of words) { if (TE_WORDS.has(w)) te += TE_STRONG.has(w) ? 2 : 1; if (HI_WORDS.has(w)) hi += 1; }
+  if (te >= 2 && te >= hi) return "te";
+  if (hi >= 2 && hi > te) return "hi";
+  if (words.length <= 2) return appLang === "hi" || appLang === "hi-Latn" ? "hi" : appLang === "te" ? "te" : "en";
+  return "en";
+}
+function ttsWantFor(lang) {
+  return lang === "te" ? ["te-IN", "hi-IN", "en-IN", "en-US"] : lang === "hi" ? ["hi-IN", "en-IN", "en-US"] : ["en-IN", "en-GB", "en-US", "hi-IN"];
+}
+function srErrorKey(err) {
+  switch (String(err || "")) {
+    case "not-allowed": case "service-not-allowed": return "micDenied";
+    case "network": return "vErrNet";
+    case "no-speech": return "vErrNoSpeech";
+    case "audio-capture": return "vErrMic";
+    case "language-not-supported": return "vErrLang";
+    case "aborted": return null; // our own stop — never an error to show
+    default: return "vErrGeneric";
+  }
+}
+function extractTranscript(results, from) {
+  let fin = "", interim = "";
+  for (let i = from || 0; i < (results ? results.length : 0); i++) {
+    const r = results[i], txt = r && r[0] ? String(r[0].transcript || "") : "";
+    if (r && r.isFinal) fin += txt; else interim = txt;
+  }
+  return { final: fin.trim(), interim: interim.trim() };
+}
+function chunkSpeech(text, max) {
+  const limit = max || 180, parts = String(text || "").split(/(?<=[.!?।\n])\s+/).filter(x => x.trim());
+  const out = []; let cur = "";
+  for (const p of parts) {
+    if (p.length > limit) { if (cur) { out.push(cur); cur = ""; } for (let i = 0; i < p.length; i += limit) out.push(p.slice(i, i + limit)); continue; }
+    if ((cur + " " + p).trim().length > limit) { out.push(cur); cur = p; } else cur = (cur + " " + p).trim();
+  }
+  if (cur) out.push(cur);
+  return out.length ? out : [String(text || "")];
+}
+/* On-device spoken reply for live talk: immediate, free, language-matched.
+   Falls back down the want-list (te-IN -> hi-IN -> en-IN) so a reply is
+   spoken by the closest voice instead of failing when te-IN is missing. */
+async function speakSystem(clean, pick) {
+  if (!("speechSynthesis" in window)) { speak.last = { engine: "none", label: "" }; announceVoiceFail("voiceNoVoice"); return false; }
+  const list = await waitVoices();
+  if (!list.length) { speak.last = { engine: "none", label: "" }; announceVoiceFail("voiceNoVoice"); return false; }
+  const want = ttsWantFor(detectReplyLang(clean, S.lang));
+  let v = pickSystemVoice(list, pick, want);
+  if (!v) v = list.find(x => String(x.lang || "").replace("_", "-").split("-")[0] === want[0].split("-")[0]) || list[0];
+  speak.last = { engine: "system", label: v.name + " (" + v.lang + ")" };
+  if (speechSynthesis.speaking || speechSynthesis.pending) { try { speechSynthesis.cancel(); } catch {} await new Promise(r => setTimeout(r, 120)); }
+  for (const chunk of chunkSpeech(clean)) {
+    const ok = await new Promise(resolve => {
+      const u = new SpeechSynthesisUtterance(chunk);
+      u.voice = v; u.lang = v.lang; u.rate = (pick && pick.rate) || 1; u.pitch = (pick && pick.pitch) || 1;
+      let done = false; const fin = o => { if (!done) { done = true; resolve(o); } };
+      u.onend = () => fin(true); u.onerror = () => fin(false);
+      setTimeout(() => fin(false), Math.min(60000, 4000 + chunk.length * 150));
+      try { speechSynthesis.speak(u); } catch { fin(false); }
+    });
+    if (!ok) return false;
+  }
+  return true;
+}
+/* VOICEFIX-END */
 /* ---------- voices: 20 free voices (10 female + 10 male) ----------
    Per gender: 2 child, 4 teen, 2 adult (30-60), 2 elder (60+). NO robots
    (removed 2026-11-09, Ajju — replaced with 4 extra teen voices).
@@ -454,6 +603,68 @@ const VOICES = [
   { id: "m-elder-pedda", engine: "kokoro", kokoro: "bm_lewis", kokoroHi: "hm_psi", name: "Pedda Nanna", gender: "M", age: "elder", pitch: 0.8, rate: 0.9, kokoroPitch: 0.92 },
 ];
 const voiceById = id => VOICES.find(v => v.id === id) || VOICES.find(v => v.id === "house-julie");
+/* v172 (Ajju 2026-12-05): a boy's name/person must never get a girl
+   voice (and vice versa). The old system fallback treated every
+   "Google" voice as female, so on Google-voice phones a male pick
+   fell back to the whole language pool and could land on a female
+   voice; the lecture fallback ignored gender entirely. One shared
+   picker now classifies system voices by explicit gender tokens and
+   known voice names only — "Google" alone is unknown, never female.
+   Pool order: known same-gender, then unknown; a known opposite-
+   gender voice is never used while any same/unknown voice exists. */
+const SYS_FEMALE_NAMES = ["heera", "veena", "neerja", "swara", "kalpana", "zira", "samantha", "aria", "jenny", "ava", "shruti", "pallavi", "ananya", "priya", "kavya", "aditi", "sara", "sarah", "emma", "zira"];
+const SYS_MALE_NAMES = ["ravi", "prabhat", "madhur", "mohan", "christopher", "eric", "guy", "david", "daniel", "alex", "fred", "rishi", "andrew", "brian", "valluvar", "george", "ryan", "thomas"];
+function systemVoiceGender(name) {
+  const n = " " + String(name || "").toLowerCase().replace(/[^a-z]+/g, " ").trim() + " ";
+  if (/\b(female|woman|girl)\b/.test(n)) return "F";
+  if (/\b(male|man|boy)\b/.test(n)) return "M";
+  if (n.includes(" google us english ")) return "F"; // Chrome's default US voice is female; bare "Google" stays unknown
+  if (SYS_FEMALE_NAMES.some(x => n.includes(" " + x + " "))) return "F";
+  if (SYS_MALE_NAMES.some(x => n.includes(" " + x + " "))) return "M";
+  return "";
+}
+function pickSystemVoice(list, pick, want) {
+  const gender = pick && pick.gender === "M" ? "M" : "F";
+  const norm = v => String(v.lang || "").replace("_", "-");
+  const spread = pool => {
+    const group = VOICES.filter(v => v.gender === gender);
+    const gi = Math.max(0, group.findIndex(v => pick && v.id === pick.id));
+    return pool[gi % pool.length];
+  };
+  for (const l of want) {
+    const c = list.filter(x => norm(x) === l);
+    if (!c.length) continue;
+    const same = c.filter(x => systemVoiceGender(x.name) === gender);
+    if (same.length) return spread(same);
+    const unknown = c.filter(x => !systemVoiceGender(x.name));
+    if (unknown.length) return spread(unknown);
+  }
+  for (const l of want) {
+    const base = l.split("-")[0];
+    const c = list.filter(x => norm(x).split("-")[0] === base);
+    if (!c.length) continue;
+    const same = c.filter(x => systemVoiceGender(x.name) === gender);
+    if (same.length) return spread(same);
+    const unknown = c.filter(x => !systemVoiceGender(x.name));
+    if (unknown.length) return spread(unknown);
+  }
+  return null;
+}
+/* v172: lecture speaking settings measured from Ajju's Divi sample
+   (59.6 s): speech bursts ~1.0 s, phrase pauses median 0.34 s,
+   sentence pauses ~0.52 s, step pauses ~0.65 s, clean pauses
+   (interior RMS about -57 dB, peak -1.8 dB — no robotic noise).
+   The phone fallback speaks phrase by phrase with these pauses;
+   the Divi route gets the same plan as punctuation (head sentence,
+   comma phrases, closing sentence). Emphasis = key word/number
+   phrases spoken a touch slower with a small pitch lift — never
+   extreme pitch, which sounds robotic. */
+const LECTURE_VOICE_SETTINGS = { phrasePauseMs: 340, sentencePauseMs: 520, stepPauseMs: 650, rate: 0.97, emphasisRate: 0.94, emphasisPitch: 1.02 };
+function lecturerPick(pick) {
+  const p = pick || voiceById(S.voiceId);
+  const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  return { ...p, rate: clamp((p.rate || 1) * LECTURE_VOICE_SETTINGS.rate, 0.82, 1.05), pitch: clamp(p.pitch || 1, 0.85, 1.15), kokoroPitch: clamp(p.kokoroPitch || 1, 0.9, 1.1) };
+}
 const ageLabel = a => t({ child: "vChild", teen: "vTeen", adult: "vAdult", elder: "vElder" }[a]);
 function showVoiceName() { $$(".voiceName").forEach(e => e.textContent = voiceById(S.voiceId).name); }
 /* Picker status line: Kokoro load state, so a silent voice is never a mystery. */
@@ -525,10 +736,20 @@ function waitVoices(ms = 2000) {
 /* Toast that never speaks (speak() uses it for its own failures — a speaking
    toast there would recurse forever). */
 function toastPlain(msg) { const e = $("#toast"); e.textContent = msg; e.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("show"), 4000); }
+// v155 (Ajju screenshot): a voice failure inside chat is a normal
+// in-chat message in the chat's own language — never an English
+// popup covering the conversation.
+function chatVoiceText(key) {
+  const users = $$("#msgs .msg.user");
+  const last = users.length ? String(users[users.length - 1].dataset.text || "") : "";
+  const te = /\b(cheyu|cheyyi|ivvu|ayindha|naaku|undhi|ledhu|avvaledhu|cheppu)\b/i.test(last);
+  return te && I18N.te && I18N.te[key] ? I18N.te[key] : t(key);
+}
 let _voiceFailToastAt = 0;
 function announceVoiceFail(key) {
   const now = Date.now(); if (now - _voiceFailToastAt < 30000) return; _voiceFailToastAt = now;
-  toastPlain(t(key)); const st = $("#voiceStatus"); if (st) st.textContent = t(key);
+  if (cur === "chat") bubble("bot", chatVoiceText(key)); else toastPlain(t(key));
+  const st = $("#voiceStatus"); if (st) st.textContent = t(key);
 }
 /* v37: what actually played last — { engine: "kokoro" | "system" | "none", label }.
    The voice picker reads speak.last so a sample never pretends to be the
@@ -569,6 +790,12 @@ function speak(text, ov, opts) {
     const fin = ok => res(!!ok);
     const clean = String(text || "").replace(/https?:\/\/\S+/g, "").replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, "").replace(/[✓•…]/g, " ").trim(); if (!clean) return fin(true);
     const pick = ov || voiceById(S.voiceId);
+    // v177: LIVE talk (voice assistant, voice-first chat) speaks on-device
+    // at once. The house route below is an async job (poll up to 5 min,
+    // then Audio.play() outside the tap's activation window — Android
+    // blocks it), so live replies never actually sounded. House/Kokoro
+    // stay for previews and async voice-overs (lecture board path).
+    if (!(opts && opts.preview)) { const okL = await speakSystem(clean, pick); return fin(okL); }
     // v49: HOUSE voice (the default) — the locked GitHub voice-engine voice
     // (Chatterbox clone, voice/settings.json, zero changes). Live synthesis
     // goes through the Worker engine route ONLY; if that route is down the
@@ -584,7 +811,7 @@ function speak(text, ov, opts) {
         // line — NEVER a silent swap to Kokoro or the phone voice.
         const r = await api("voice/speak", { method: "POST", json: { text: clean, voice: "house" } });
         if (r && r.ok && r.job) {
-          try { setVState(t("voiceMaking")); } catch {}
+          try { setVState("making"); } catch {}
           const deadline = Date.now() + 300000;
           while (Date.now() < deadline) {
             await new Promise(r2 => setTimeout(r2, 4000));
@@ -625,26 +852,14 @@ function speak(text, ov, opts) {
     // Fallback: system TTS — only if a real voice exists. Never speak into the void.
     if (!("speechSynthesis" in window)) { setLast("none"); announceVoiceFail("voiceNoVoice"); return fin(false); }
     const list = await waitVoices();
-    const isTe = /[\u0C00-\u0C7F]/.test(clean), isHi = /[\u0900-\u097F]/.test(clean);
-    const want = isTe ? ["te-IN"] : isHi ? ["hi-IN"] : (S.lang === "hi" || S.lang === "hi-Latn") ? ["hi-IN", "en-IN"] : ["en-IN", "hi-IN", "en-GB", "en-US"];
+    const want = ttsWantFor(detectReplyLang(clean, S.lang)); // v177: Romanized Telugu counts as Telugu
     if (!list.length) { setLast("none"); announceVoiceFail("voiceNoVoice"); return fin(false); }
     const u = new SpeechSynthesisUtterance(clean);
-    const fem = /female|heera|veena|neerja|swara|kalpana|zira|samantha|google/i;
-    // v37: the old fallback picked the FIRST voice of the gender for all 10
-    // catalog voices of that gender — every female sample sounded identical,
-    // and on phones with a single en-IN voice, literally one voice for all 20.
-    // Spread catalog voices across the real system voices (same gender first)
-    // so fallback samples still differ, and keep each voice's own pitch/rate.
-    let v = null;
-    for (const l of want) {
-      const c = list.filter(x => x.lang.replace("_", "-") === l);
-      if (!c.length) continue;
-      const same = c.filter(x => pick.gender === "F" ? fem.test(x.name) : !fem.test(x.name));
-      const pool = same.length ? same : c;
-      v = pool[Math.max(0, VOICES.findIndex(x => x.id === pick.id)) % pool.length];
-      break;
-    }
-    if (v) { u.voice = v; u.lang = v.lang; setLast("system", v.name + " (" + v.lang + ")"); } else { u.lang = isTe ? "te-IN" : isHi ? "hi-IN" : srLang(); setLast("system", "system"); }
+    // v172: shared gender-correct picker — a boy name never lands on
+    // a known girl voice (the old "google = female" regex did that).
+    let v = pickSystemVoice(list, pick, want);
+    if (!v) v = list[0]; // v177: closest available voice beats silence
+    u.voice = v; u.lang = v.lang; setLast("system", v.name + " (" + v.lang + ")");
     u.rate = pick.rate; u.pitch = pick.pitch;
     let done = false; const done1 = ok => { if (!done) { done = true; fin(ok); } };
     u.onend = () => done1(true); u.onerror = () => done1(false);
@@ -679,7 +894,7 @@ voiceListEl() && voiceListEl().addEventListener("click", async e => {
       const okH = await playHouseSample();
       play.textContent = label; play.disabled = false;
       speak.last = { engine: okH ? "house" : "none", label: "" };
-      if (!okH) toast(t("voiceHouseDown"), true);
+      if (!okH) announceVoiceFail("voiceHouseDown");
       return;
     }
     // v50 (V3a): the bundled TRUE-voice sample plays first — instant, no
@@ -693,7 +908,7 @@ voiceListEl() && voiceListEl().addEventListener("click", async e => {
     // timeout fell back to the single phone voice mid-download. If the phone
     // voice still plays, the toast names it instead of pretending it is the
     // selected voice.
-    const ok = await speak(t("voiceSample"), voiceById(play.dataset.play), { waitMs: 120000 });
+    const ok = await speak(t("voiceSample"), voiceById(play.dataset.play), { waitMs: 120000, preview: true });
     play.textContent = label; play.disabled = false;
     const last = speak.last || {};
     if (!ok) toast(t(last.engine === "none" ? "voiceNoVoice" : "voiceLoadFail"), true);
@@ -703,10 +918,10 @@ voiceListEl() && voiceListEl().addEventListener("click", async e => {
   const sel = e.target.closest("[data-vid]");
   if (sel) {
     S.voiceId = sel.dataset.vid; store.set("voiceId", S.voiceId); showVoiceName(); renderVoiceList();
-    if (voiceById(S.voiceId).engine === "house") { const okH = await playHouseSample(); if (!okH) toast(t("voiceHouseDown"), true); return; }
+    if (voiceById(S.voiceId).engine === "house") { const okH = await playHouseSample(); if (!okH) announceVoiceFail("voiceHouseDown"); return; }
     const okSv = await playVoiceSample(S.voiceId);
     if (okSv) { speak.last = { engine: "sample", label: voiceById(S.voiceId).name }; return; }
-    const ok = await speak(t("voiceSample"), undefined, { waitMs: 120000 });
+    const ok = await speak(t("voiceSample"), undefined, { waitMs: 120000, preview: true });
     const last = speak.last || {};
     if (!ok) toast(t(last.engine === "none" ? "voiceNoVoice" : "voiceLoadFail"), true);
     else if (last.engine === "system") toast(t("voicePlayedSystem", last.label || ""), true);
@@ -805,7 +1020,17 @@ function planAction(a) {
     if (a.sent) { /* v88 (H5): already sent from Julie's own number — the reply text is the confirmation; NO wa.me button, NO auto-open. */ }
     else {
       const num = a.number || findContact(a.name); const url = num ? waIntentUrl(num, a.text) : `https://wa.me/?text=${encodeURIComponent(a.text || "")}`;
-      out.buttons.push({ label: t("waBtn"), href: url }); out.auto = async () => { const r = await openUrl(url); out.say = num ? openWaSay(r) : openSay("WhatsApp", r); };
+      out.buttons.push({ label: t("waBtn"), href: url }); out.auto = async () => { const r = await openUrl(url); out.say = num ? openWaSay(r) : openSay("WhatsApp", r);
+        // v178: a wa.me open only TYPES the message — it never sends.
+        // With the shell present, ask its accessibility service to tap
+        // Send and VERIFY (composer cleared / new bubble); claim sent
+        // only on that verified result, otherwise say so honestly.
+        const p = divyaPlugin();
+        if (num && a.text && p && p.phoneControl) {
+          try { await new Promise(res => setTimeout(res, 1500)); const sr = await p.phoneControl({ op: "send", text: "" }); out.say = sr && sr.ok ? t("waSent") : t("waReady"); }
+          catch { out.say = t("waReady"); }
+        } else if (num && a.text) out.say = t("waReady");
+      };
       if (!num && a.name) addContactButtons(out, a, true);
     }
   } else if (a.type === "open") { const host = new URL(a.url).hostname.replace(/^www\./, ""); const isYT = /^youtube\.com$/.test(host); const href = isYT ? ytAppUrl() : a.url; const isSignin = /accounts\.google\.com/.test(a.url) || /\/signin|\/login/.test(a.url); out.buttons.push({ label: isSignin ? t("setupOpen") : t("openBtn", host), href }); out.auto = async () => { const r = await openUrl(href); out.say = isYT ? openYTSay(r) : openSay(host, r); }; }
@@ -859,7 +1084,7 @@ function schedule() {
 /* ---------- chat ---------- */
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const linkify = s => esc(s).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
-function scrollDown() { const m = $("#msgs"); requestAnimationFrame(() => m.scrollTop = m.scrollHeight); }
+function scrollDown() { const m = $("#msgs"); requestAnimationFrame(() => { m.scrollTop = m.scrollHeight; requestAnimationFrame(() => { m.scrollTop = m.scrollHeight; }); }); }
 /* v50 (X2): setup status lines enter the chat feed ONCE per state change.
    The signature is persisted, so re-entering chat (which restarts polling)
    never re-posts "Setup is done" again — Ajju saw it 4x in a row. A new run
@@ -871,6 +1096,2148 @@ function feedSetupOnce(sig, text) {
   try { localStorage.setItem(key, sig); } catch {}
   bubble("bot", text); saveChat();
   return true;
+}
+
+/* v135: BOARD visuals (Ajju 2026-12-04: "chat screen ne board laga
+   cheskoni, motham real represent cheyali — not only words, not
+   only numbers"). Explain/process/compare answers render a board
+   in the chat: real drawn SVG objects build up step by step with
+   arrows; words shrink to short labels under the drawings. */
+function visObject(kind, size) {
+  const z = size || 76;
+  const O = {
+    sun: '<circle cx="50" cy="50" r="31" fill="#FDE68A" opacity=".55"/><circle cx="50" cy="50" r="22" fill="#FACC15"/><circle cx="42" cy="42" r="7" fill="#FEF3C7"/><g stroke="#F59E0B" stroke-width="5" stroke-linecap="round"><line x1="50" y1="6" x2="50" y2="20"/><line x1="50" y1="80" x2="50" y2="94"/><line x1="6" y1="50" x2="20" y2="50"/><line x1="80" y1="50" x2="94" y2="50"/><line x1="18" y1="18" x2="29" y2="29"/><line x1="71" y1="71" x2="82" y2="82"/><line x1="82" y1="18" x2="71" y2="29"/><line x1="29" y1="71" x2="18" y2="82"/></g>',
+    leaf: '<path d="M80 16 C40 20 20 44 23 80 C59 78 80 56 80 16Z" fill="#22C55E"/><path d="M80 16 C58 28 40 48 28 74 C54 70 74 50 80 16Z" fill="#4ADE80"/><path d="M28 74 C42 54 58 38 74 24" stroke="#166534" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M42 58 L34 58 M54 46 L45 45 M64 34 L56 33" stroke="#BBF7D0" stroke-width="3" stroke-linecap="round"/>',
+    plant: '<path d="M50 92 L50 48" stroke="#2E7D32" stroke-width="6" stroke-linecap="round"/><path d="M50 62 C34 62 26 50 26 38 C40 40 48 48 50 62Z" fill="#3FA34D"/><path d="M50 54 C66 54 74 42 74 30 C60 32 52 40 50 54Z" fill="#57B96A"/><path d="M30 92 L70 92" stroke="#8D6E63" stroke-width="6" stroke-linecap="round"/>',
+    water: '<path d="M6 64 C18 52 30 76 42 64 C54 52 66 76 78 64 C84 58 90 60 94 64 L94 90 L6 90Z" fill="#0284C7"/><path d="M6 58 C18 48 30 66 42 58 C54 48 66 66 78 58 C84 53 90 55 94 58 L94 70 C82 62 70 76 58 68 C46 60 34 76 22 68 C16 64 10 64 6 68Z" fill="#38BDF8"/><path d="M50 8 C62 24 68 33 68 44 C68 55 60 62 50 62 C40 62 32 55 32 44 C32 33 38 24 50 8Z" fill="#7DD3FC"/><circle cx="43" cy="42" r="5" fill="#E0F2FE"/>',
+    cloud: '<ellipse cx="38" cy="62" rx="22" ry="15" fill="#B9CBD8"/><ellipse cx="62" cy="54" rx="24" ry="19" fill="#CFE0EA"/><ellipse cx="78" cy="64" rx="16" ry="12" fill="#B9CBD8"/><rect x="20" y="60" width="72" height="14" rx="7" fill="#CFE0EA"/>',
+    rain: '<ellipse cx="50" cy="34" rx="30" ry="18" fill="#B9CBD8"/><g stroke="#3E9BE0" stroke-width="5" stroke-linecap="round"><line x1="30" y1="60" x2="26" y2="74"/><line x1="50" y1="62" x2="46" y2="76"/><line x1="70" y1="60" x2="66" y2="74"/></g><path d="M14 88 C26 80 38 94 50 88 C62 82 74 94 86 88" stroke="#3E9BE0" stroke-width="5" fill="none" stroke-linecap="round"/>',
+    vapour: '<g stroke="#7FB6D9" stroke-width="5" fill="none" stroke-linecap="round"><path d="M32 78 C26 64 38 56 32 42 C28 32 34 26 32 16"/><path d="M54 80 C48 66 60 58 54 44 C50 34 56 28 54 18"/><path d="M74 78 C68 64 80 56 74 42"/></g><path d="M14 90 C26 82 38 96 50 90 C62 84 74 96 86 90" stroke="#3E9BE0" stroke-width="5" fill="none" stroke-linecap="round"/>',
+    food: '<path d="M50 34 C58 22 72 20 78 32 C86 48 76 82 62 86 C56 88 52 84 50 84 C48 84 44 88 38 86 C24 82 14 48 22 32 C28 20 42 22 50 34Z" fill="#E0524D"/><path d="M50 32 C50 22 54 14 62 10" stroke="#6D4C41" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M62 12 C72 8 80 12 82 18 C74 24 64 22 62 12Z" fill="#3FA34D"/>',
+    air: '<g fill="none" stroke="#6EC1E4" stroke-width="4"><circle cx="34" cy="66" r="13"/><circle cx="58" cy="48" r="17"/><circle cx="74" cy="72" r="9"/><circle cx="44" cy="26" r="8"/></g><g fill="#BFE6F7"><circle cx="30" cy="62" r="4"/><circle cx="53" cy="43" r="5"/></g>',
+    cat: '<path d="M27 32 L34 10 L49 24Z" fill="#F59E0B"/><path d="M73 32 L66 10 L51 24Z" fill="#F59E0B"/><path d="M31 27 L36 17 L44 24Z" fill="#FDE68A"/><path d="M69 27 L64 17 L56 24Z" fill="#FDE68A"/><circle cx="50" cy="53" r="29" fill="#FBBF24"/><path d="M38 30 L42 40 M50 27 L50 38 M62 30 L58 40" stroke="#D97706" stroke-width="4" stroke-linecap="round"/><circle cx="40" cy="50" r="4" fill="#1F2937"/><circle cx="60" cy="50" r="4" fill="#1F2937"/><path d="M46 61 L54 61 L50 67Z" fill="#EC4899"/><path d="M50 67 C45 72 40 70 38 67 M50 67 C55 72 60 70 62 67" stroke="#92400E" stroke-width="3" fill="none" stroke-linecap="round"/><g stroke="#92400E" stroke-width="3" stroke-linecap="round"><line x1="10" y1="56" x2="28" y2="59"/><line x1="12" y1="67" x2="29" y2="64"/><line x1="90" y1="56" x2="72" y2="59"/><line x1="88" y1="67" x2="71" y2="64"/></g>',
+    dog: '<ellipse cx="23" cy="43" rx="12" ry="24" fill="#92400E"/><ellipse cx="77" cy="43" rx="12" ry="24" fill="#92400E"/><circle cx="50" cy="49" r="28" fill="#D97706"/><ellipse cx="50" cy="65" rx="16" ry="12" fill="#FDE68A"/><circle cx="40" cy="45" r="4" fill="#1F2937"/><circle cx="60" cy="45" r="4" fill="#1F2937"/><ellipse cx="50" cy="61" rx="6" ry="4.5" fill="#1F2937"/><path d="M50 66 L50 70 M50 70 C44 75 40 73 38 70 M50 70 C56 75 60 73 62 70" stroke="#1F2937" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M46 72 C46 80 54 80 54 72Z" fill="#EC4899"/>',
+    fire: '<path d="M50 8 C56 26 72 34 72 56 C72 74 62 88 50 88 C38 88 28 74 28 56 C28 44 34 36 40 28 C42 36 46 40 50 42 C48 30 48 18 50 8Z" fill="#F07830"/><path d="M50 44 C56 54 62 58 62 68 C62 78 56 84 50 84 C44 84 38 78 38 68 C38 58 44 52 50 44Z" fill="#F6B73C"/>',
+    earth: '<circle cx="50" cy="50" r="38" fill="#3E9BE0"/><path d="M24 38 C32 28 46 30 44 40 C42 48 30 50 26 46Z" fill="#3FA34D"/><path d="M56 62 C64 54 78 58 76 68 C74 78 60 78 56 70Z" fill="#3FA34D"/><path d="M62 26 C68 22 76 26 74 32 C72 38 62 36 62 26Z" fill="#57B96A"/>',
+    moon: '<path d="M66 12 C44 20 34 38 38 56 C42 74 56 86 74 88 C58 94 38 88 28 70 C18 50 26 26 46 16 C52 13 60 11 66 12Z" fill="#F2C94C"/>',
+    star: '<path d="M50 8 L62 38 L94 40 L68 60 L78 92 L50 72 L22 92 L32 60 L6 40 L38 38Z" fill="#F6B73C"/>',
+    heart: '<path d="M50 86 C20 62 12 44 20 30 C27 18 44 18 50 30 C56 18 73 18 80 30 C88 44 80 62 50 86Z" fill="#E0524D"/>',
+    brain: '<path d="M34 78 C20 74 14 60 20 50 C12 40 18 24 30 22 C34 12 48 8 56 16 C66 8 80 16 80 28 C90 34 90 50 82 56 C86 68 78 80 66 80 L40 80Z" fill="#F2A7BB"/><path d="M50 18 L50 78 M34 34 C40 30 46 34 44 42 M64 32 C58 28 52 34 56 42" stroke="#D97B93" stroke-width="4" fill="none" stroke-linecap="round"/>',
+    book: '<path d="M22 16 L46 22 L46 84 L22 78Z" fill="#4A7FD4"/><path d="M78 16 L54 22 L54 84 L78 78Z" fill="#6FA3E8"/><path d="M50 22 L50 84" stroke="#2F5AA6" stroke-width="4"/>',
+    clock: '<circle cx="50" cy="50" r="38" fill="#F4F6F8" stroke="#39424E" stroke-width="5"/><path d="M50 50 L50 28 M50 50 L66 58" stroke="#39424E" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="50" r="4" fill="#39424E"/>',
+    flower: '<g fill="#E88CA0"><circle cx="50" cy="26" r="13"/><circle cx="28" cy="44" r="13"/><circle cx="72" cy="44" r="13"/><circle cx="38" cy="66" r="13"/><circle cx="62" cy="66" r="13"/></g><circle cx="50" cy="48" r="11" fill="#F6B73C"/><path d="M50 74 L50 94" stroke="#2E7D32" stroke-width="5" stroke-linecap="round"/>',
+    stem: '<path d="M50 94 L50 20" stroke="#2E7D32" stroke-width="8" stroke-linecap="round"/><path d="M50 44 C38 44 32 36 32 28 C42 30 48 36 50 44Z" fill="#3FA34D"/><path d="M50 34 C62 34 68 26 68 18 C58 20 52 26 50 34Z" fill="#57B96A"/>',
+    root: '<path d="M50 8 L50 34" stroke="#2E7D32" stroke-width="7" stroke-linecap="round"/><g stroke="#8D6E63" stroke-width="5" fill="none" stroke-linecap="round"><path d="M50 34 C50 52 44 64 34 76"/><path d="M50 34 C50 56 50 70 50 86"/><path d="M50 34 C50 52 56 64 66 76"/><path d="M42 58 C36 62 30 62 24 58 M58 58 C64 62 70 62 76 58"/></g>',
+    seed: '<ellipse cx="50" cy="62" rx="16" ry="22" fill="#8D6E63"/><path d="M50 44 C50 34 56 28 64 26" stroke="#3FA34D" stroke-width="5" fill="none" stroke-linecap="round"/>',
+    sprout: '<path d="M50 90 L50 56" stroke="#2E7D32" stroke-width="6" stroke-linecap="round"/><path d="M50 58 C36 58 28 48 28 36 C42 38 50 46 50 58Z" fill="#3FA34D"/><path d="M50 52 C64 52 72 42 72 30 C58 32 50 40 50 52Z" fill="#57B96A"/>',
+    iceberg: '<path d="M18 58 C34 50 44 62 58 56 C72 50 82 58 92 54 L92 88 L18 88Z" fill="#7DD3FC"/><path d="M34 56 L50 18 L68 56 L62 78 L50 88 L38 78Z" fill="#E0F2FE" stroke="#38BDF8" stroke-width="3"/><path d="M50 18 L58 56 L50 88 L42 56Z" fill="#BAE6FD"/><path d="M34 56 L68 56" stroke="#0284C7" stroke-width="3"/><circle cx="28" cy="72" r="3" fill="#E0F2FE"/><circle cx="76" cy="76" r="4" fill="#E0F2FE"/>',
+    fish: '<path d="M14 52 C30 34 52 30 68 44 L88 30 L84 52 L88 74 L68 60 C52 74 30 70 14 52Z" fill="#38BDF8"/><path d="M38 44 C44 52 44 60 38 68" stroke="#0369A1" stroke-width="4" fill="none"/><circle cx="30" cy="48" r="4" fill="#0F172A"/><path d="M54 42 C60 38 66 40 68 44 C62 48 56 48 54 42Z" fill="#FDE68A"/>',
+    thought: '<path d="M28 62 C14 58 12 40 24 34 C26 20 44 14 54 22 C66 12 84 22 82 36 C94 42 90 60 78 62 C76 74 60 78 52 70 C42 78 30 72 28 62Z" fill="#E0E7FF" stroke="#818CF8" stroke-width="3"/><circle cx="38" cy="46" r="4" fill="#6366F1"/><circle cx="54" cy="40" r="5" fill="#EC4899"/><circle cx="68" cy="48" r="4" fill="#22C55E"/>',
+    emotion: '<circle cx="50" cy="50" r="36" fill="#FDE68A"/><circle cx="38" cy="44" r="4" fill="#92400E"/><circle cx="62" cy="44" r="4" fill="#92400E"/><path d="M34 62 C42 72 58 72 66 62" stroke="#92400E" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="28" cy="58" r="6" fill="#FDA4AF" opacity=".8"/><circle cx="72" cy="58" r="6" fill="#FDA4AF" opacity=".8"/>',
+    behavior: '<circle cx="50" cy="20" r="10" fill="#FDBA74"/><path d="M50 32 L46 56 M50 38 L28 50 M50 38 L74 30 M46 56 L32 82 M46 56 L66 78" stroke="#2563EB" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 88 L82 88" stroke="#22C55E" stroke-width="5" stroke-linecap="round"/>',
+    cue: '<path d="M50 12 C58 24 62 30 62 40 C62 48 58 54 50 54 C42 54 38 48 38 40 C38 30 42 24 50 12Z" fill="#FACC15"/><path d="M34 70 C44 64 56 64 66 70 M28 82 C42 74 58 74 72 82" stroke="#38BDF8" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M50 54 L50 64" stroke="#92400E" stroke-width="5" stroke-linecap="round"/>',
+    reward: '<path d="M50 8 L60 34 L88 36 L66 54 L74 82 L50 66 L26 82 L34 54 L12 36 L40 34Z" fill="#FACC15" stroke="#F59E0B" stroke-width="3"/><circle cx="50" cy="48" r="12" fill="#FDE68A"/><path d="M44 48 L49 53 L58 42" stroke="#B45309" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    gear: '<path d="M50 12 L56 24 L68 18 L72 31 L86 32 L82 45 L94 52 L84 60 L90 72 L77 76 L76 90 L63 84 L54 94 L46 83 L33 88 L31 75 L18 74 L24 62 L12 54 L23 46 L18 33 L31 31 L34 18 L45 25Z" fill="#94A3B8"/><circle cx="50" cy="52" r="17" fill="#E2E8F0"/><circle cx="50" cy="52" r="8" fill="#64748B"/>',
+    data: '<rect x="22" y="18" width="56" height="64" rx="10" fill="#DBEAFE"/><path d="M34 34 L66 34 M34 48 L58 48 M34 62 L64 62" stroke="#2563EB" stroke-width="5" stroke-linecap="round"/><circle cx="70" cy="70" r="12" fill="#22C55E"/><path d="M64 70 L69 75 L78 64" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    result: '<rect x="18" y="24" width="64" height="52" rx="12" fill="#DCFCE7"/><path d="M32 52 L45 65 L70 38" stroke="#16A34A" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 86 L70 86" stroke="#86EFAC" stroke-width="5" stroke-linecap="round"/>',
+    scale: '<path d="M50 14 L50 74 M24 30 L76 30" stroke="#475569" stroke-width="6" stroke-linecap="round"/><path d="M24 30 L12 52 L36 52Z" fill="#FDE68A"/><path d="M76 30 L64 52 L88 52Z" fill="#BBF7D0"/><path d="M8 52 L40 52 L34 62 L14 62Z" fill="#F59E0B"/><path d="M60 52 L92 52 L86 62 L66 62Z" fill="#22C55E"/><path d="M34 82 L66 82 L58 70 L42 70Z" fill="#334155"/>',
+    weight: '<path d="M34 34 C34 22 66 22 66 34 L76 78 C76 86 24 86 24 78Z" fill="#64748B"/><circle cx="50" cy="58" r="13" fill="#E2E8F0"/><path d="M43 58 L57 58" stroke="#475569" stroke-width="4" stroke-linecap="round"/>',
+    number: '<rect x="20" y="18" width="60" height="64" rx="14" fill="#EDE9FE"/><path d="M38 34 L62 34 L48 66 L62 66" stroke="#7C3AED" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    check: '<circle cx="50" cy="50" r="36" fill="#22C55E"/><path d="M32 52 L45 65 L70 36" stroke="#fff" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    question: '<circle cx="50" cy="50" r="36" fill="#FDE68A"/><path d="M38 38 C40 28 58 26 62 36 C65 44 56 48 50 54 L50 62" stroke="#92400E" stroke-width="7" fill="none" stroke-linecap="round"/><circle cx="50" cy="74" r="5" fill="#92400E"/>',
+    idea: '<path d="M50 12 C66 12 76 24 76 38 C76 50 68 56 62 62 L62 70 L38 70 L38 62 C32 56 24 50 24 38 C24 24 34 12 50 12Z" fill="#FDE68A"/><path d="M40 78 L60 78 M43 88 L57 88" stroke="#64748B" stroke-width="5" stroke-linecap="round"/><path d="M42 42 C46 34 54 34 58 42" stroke="#F59E0B" stroke-width="4" fill="none" stroke-linecap="round"/>',
+    spark: '<path d="M50 6 L58 36 L90 28 L64 50 L92 66 L60 64 L66 94 L50 68 L34 94 L40 64 L8 66 L36 50 L10 28 L42 36Z" fill="#FACC15"/><circle cx="50" cy="50" r="10" fill="#FEF3C7"/>',
+    magnet: '<path d="M28 18 L28 54 C28 70 40 82 50 82 C60 82 72 70 72 54 L72 18 L54 18 L54 52 C54 58 46 58 46 52 L46 18Z" fill="#EF4444"/><rect x="28" y="18" width="18" height="14" fill="#E2E8F0"/><rect x="54" y="18" width="18" height="14" fill="#E2E8F0"/>',
+    battery: '<rect x="16" y="30" width="62" height="40" rx="10" fill="#E2E8F0"/><rect x="80" y="42" width="8" height="16" rx="3" fill="#94A3B8"/><rect x="23" y="37" width="38" height="26" rx="6" fill="#22C55E"/><path d="M50 40 L42 54 L50 54 L45 66 L58 50 L50 50Z" fill="#FDE68A"/>',
+    shield: '<path d="M50 10 L78 20 L78 46 C78 68 64 82 50 90 C36 82 22 68 22 46 L22 20Z" fill="#38BDF8"/><path d="M36 50 L47 61 L66 38" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    key: '<circle cx="34" cy="50" r="20" fill="none" stroke="#F59E0B" stroke-width="8"/><path d="M50 50 L86 50 M74 50 L74 64 M86 50 L86 68" stroke="#F59E0B" stroke-width="8" stroke-linecap="round"/>',
+    lock: '<rect x="24" y="42" width="52" height="42" rx="10" fill="#64748B"/><path d="M34 42 L34 32 C34 20 66 20 66 32 L66 42" stroke="#475569" stroke-width="7" fill="none"/><circle cx="50" cy="60" r="7" fill="#E2E8F0"/><path d="M50 66 L50 74" stroke="#E2E8F0" stroke-width="5" stroke-linecap="round"/>',
+    map: '<path d="M14 24 L38 16 L62 24 L86 16 L86 78 L62 86 L38 78 L14 86Z" fill="#FEF3C7"/><path d="M38 16 L38 78 M62 24 L62 86" stroke="#D97706" stroke-width="3"/><path d="M24 62 C38 44 54 58 66 36" stroke="#EF4444" stroke-width="4" fill="none" stroke-dasharray="6 5"/><circle cx="66" cy="36" r="6" fill="#EF4444"/>',
+    bridge: '<path d="M10 70 C34 44 66 44 90 70" stroke="#8D6E63" stroke-width="7" fill="none"/><path d="M10 70 L90 70 M26 58 L26 78 M50 50 L50 78 M74 58 L74 78" stroke="#64748B" stroke-width="5"/><path d="M8 88 C24 80 36 94 50 88 C64 82 76 94 92 88" stroke="#38BDF8" stroke-width="5" fill="none"/>',
+    ladder: '<path d="M34 12 L34 88 M66 12 L66 88" stroke="#B45309" stroke-width="7" stroke-linecap="round"/><path d="M34 30 L66 30 M34 48 L66 48 M34 66 L66 66" stroke="#F59E0B" stroke-width="6" stroke-linecap="round"/>',
+    pyramid: '<path d="M50 12 L90 84 L10 84Z" fill="#FBBF24"/><path d="M50 12 L90 84 L50 84Z" fill="#F59E0B"/><path d="M28 60 L72 60 M38 42 L62 42" stroke="#92400E" stroke-width="3" opacity=".45"/>',
+    cube: '<path d="M50 12 L82 30 L82 68 L50 88 L18 68 L18 30Z" fill="#93C5FD"/><path d="M18 30 L50 48 L82 30 M50 48 L50 88" stroke="#2563EB" stroke-width="4" fill="none"/><path d="M50 12 L82 30 L50 48 L18 30Z" fill="#DBEAFE"/>',
+    cylinder: '<ellipse cx="50" cy="24" rx="28" ry="12" fill="#BAE6FD"/><path d="M22 24 L22 72 C22 84 78 84 78 72 L78 24" fill="#38BDF8"/><ellipse cx="50" cy="72" rx="28" ry="12" fill="#0284C7"/>',
+    snow: '<g stroke="#38BDF8" stroke-width="5" stroke-linecap="round"><path d="M50 12 L50 88 M18 32 L82 68 M82 32 L18 68"/><path d="M50 12 L40 24 M50 12 L60 24 M50 88 L40 76 M50 88 L60 76"/></g><circle cx="50" cy="50" r="7" fill="#E0F2FE"/>',
+    mountain: '<path d="M8 84 L38 34 L56 58 L68 42 L92 84Z" fill="#64748B"/><path d="M38 34 L48 48 L38 54 L30 46Z" fill="#F8FAFC"/><path d="M68 42 L76 52 L68 56 L62 50Z" fill="#F8FAFC"/><circle cx="78" cy="22" r="9" fill="#FACC15"/>',
+    bird: '<path d="M22 58 C34 36 58 30 74 42 L88 36 L78 50 C76 68 58 80 40 74 C30 70 22 66 22 58Z" fill="#38BDF8"/><path d="M38 56 C48 48 60 50 66 58 C56 64 44 64 38 56Z" fill="#BAE6FD"/><circle cx="68" cy="44" r="4" fill="#0F172A"/><path d="M42 74 L38 86 M54 74 L54 86" stroke="#F59E0B" stroke-width="4" stroke-linecap="round"/>',
+    tree: '<path d="M50 88 L50 56" stroke="#92400E" stroke-width="9" stroke-linecap="round"/><circle cx="50" cy="38" r="26" fill="#22C55E"/><circle cx="32" cy="48" r="18" fill="#16A34A"/><circle cx="68" cy="48" r="18" fill="#4ADE80"/><circle cx="42" cy="34" r="4" fill="#EF4444"/><circle cx="62" cy="42" r="4" fill="#EF4444"/>',
+    house: '<path d="M18 52 L50 22 L82 52" stroke="#B45309" stroke-width="8" fill="none" stroke-linecap="round"/><rect x="28" y="50" width="44" height="36" rx="6" fill="#FEF3C7"/><rect x="44" y="64" width="14" height="22" rx="4" fill="#92400E"/><rect x="32" y="58" width="10" height="10" fill="#38BDF8"/><rect x="60" y="58" width="10" height="10" fill="#38BDF8"/>',
+    car: '<path d="M18 62 L26 40 L66 40 L80 62Z" fill="#38BDF8"/><rect x="12" y="58" width="76" height="20" rx="8" fill="#2563EB"/><circle cx="30" cy="80" r="9" fill="#1E293B"/><circle cx="70" cy="80" r="9" fill="#1E293B"/><rect x="34" y="45" width="12" height="10" fill="#E0F2FE"/><rect x="50" y="45" width="12" height="10" fill="#E0F2FE"/>',
+    phone: '<rect x="30" y="12" width="40" height="76" rx="10" fill="#1E293B"/><rect x="36" y="22" width="28" height="48" rx="5" fill="#BAE6FD"/><circle cx="50" cy="79" r="4" fill="#E2E8F0"/>',
+    computer: '<rect x="16" y="22" width="68" height="46" rx="8" fill="#1E293B"/><rect x="22" y="28" width="56" height="34" rx="5" fill="#BAE6FD"/><path d="M50 68 L50 78 M32 84 L68 84" stroke="#475569" stroke-width="6" stroke-linecap="round"/>',
+    robot: '<rect x="24" y="30" width="52" height="42" rx="12" fill="#CBD5E1"/><circle cx="40" cy="50" r="5" fill="#0284C7"/><circle cx="60" cy="50" r="5" fill="#0284C7"/><path d="M40 64 L60 64" stroke="#475569" stroke-width="4" stroke-linecap="round"/><path d="M50 30 L50 18" stroke="#64748B" stroke-width="5"/><circle cx="50" cy="14" r="6" fill="#FACC15"/><rect x="34" y="76" width="32" height="12" rx="6" fill="#94A3B8"/>',
+    eye: '<path d="M6 50 C24 24 76 24 94 50 C76 76 24 76 6 50Z" fill="#FFFFFF"/><circle cx="50" cy="50" r="20" fill="#2563EB"/><circle cx="50" cy="50" r="10" fill="#0F172A"/><circle cx="56" cy="43" r="4" fill="#FFFFFF"/><path d="M20 28 L14 18 M50 22 L50 10 M80 28 L86 18" stroke="#0EA5E9" stroke-width="5" stroke-linecap="round"/>',
+    blocks: '<rect x="14" y="56" width="30" height="30" rx="6" fill="#38BDF8"/><rect x="48" y="56" width="30" height="30" rx="6" fill="#F59E0B"/><rect x="31" y="24" width="30" height="30" rx="6" fill="#EC4899"/><circle cx="29" cy="71" r="5" fill="#FFFFFF"/><circle cx="63" cy="71" r="5" fill="#FFFFFF"/><circle cx="46" cy="39" r="5" fill="#FFFFFF"/>',
+    speech: '<path d="M16 22 L84 22 L84 62 L52 62 L34 82 L34 62 L16 62Z" fill="#DBEAFE"/><circle cx="34" cy="42" r="5" fill="#2563EB"/><circle cx="50" cy="42" r="5" fill="#EC4899"/><circle cx="66" cy="42" r="5" fill="#22C55E"/>',
+    pencil: '<path d="M62 10 L88 36 L40 84 L16 88 L20 64Z" fill="#FACC15"/><path d="M56 18 L80 42" stroke="#F97316" stroke-width="6"/><path d="M20 64 L40 84 L16 88Z" fill="#FDBA74"/><path d="M16 88 L24 76" stroke="#1F2937" stroke-width="5" stroke-linecap="round"/>',
+    chart: '<rect x="14" y="16" width="72" height="64" rx="10" fill="#FFFFFF"/><path d="M24 72 L76 72" stroke="#64748B" stroke-width="4" stroke-linecap="round"/><rect x="28" y="52" width="10" height="20" fill="#38BDF8"/><rect x="44" y="40" width="10" height="32" fill="#22C55E"/><rect x="60" y="28" width="10" height="44" fill="#F59E0B"/><path d="M26 46 L46 34 L66 24" stroke="#EF4444" stroke-width="4" fill="none" stroke-linecap="round"/>',
+    target: '<circle cx="50" cy="50" r="38" fill="#FFFFFF"/><circle cx="50" cy="50" r="29" fill="#EF4444"/><circle cx="50" cy="50" r="19" fill="#FFFFFF"/><circle cx="50" cy="50" r="9" fill="#F59E0B"/><path d="M50 50 L82 18" stroke="#2563EB" stroke-width="5" stroke-linecap="round"/><path d="M82 18 L70 20 L80 30Z" fill="#38BDF8"/>',
+    circle: '<circle cx="50" cy="50" r="34" fill="#6FA3E8"/>',
+    box: '<rect x="18" y="18" width="64" height="64" rx="12" fill="#57B96A"/>',
+    triangle: '<path d="M50 14 L88 84 L12 84Z" fill="#F07830"/>'
+  };
+  return `<svg class="b-obj" viewBox="0 0 100 100" width="${z}" height="${z}" aria-hidden="true"><ellipse cx="50" cy="93" rx="30" ry="5" fill="#17324f" opacity=".16"/>${O[kind] || O.spark}</svg>`;
+}
+function boardArrow(i) { return `<svg class="b-arrow" style="--i:${i}" viewBox="0 0 40 20" aria-hidden="true"><path d="M2 10 L30 10 M22 3 L32 10 L22 17" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`; }
+/* v135 Visual Explanation Engine: topic-type visual models drawn
+   live with SVG code — iceberg, triangle, loop, neural, balance,
+   graph, geometric, tree, pipeline, flowchart, architecture,
+   dataflow, swimlane, statemachine, dependency, sankey, network,
+   exploded, crosssection, isometric, simulation, storyboard,
+   layered, metaphor, abstract, interactive, editorial. */
+function mEsc(x) { return String(x || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); } // also used inside aria-label attributes: quotes must not break out
+function mLabel(x, y, t, size, anchor) { return `<text x="${x}" y="${y}" font-size="${size || 13}" font-weight="700" text-anchor="${anchor || "middle"}" fill="currentColor">${mEsc(t)}</text>`; }
+function mObj(kind, x, y, z) { return `<g transform="translate(${x - z / 2} ${y - z / 2}) scale(${z / 100})">${visObject(kind, 100).replace(/<svg[^>]*>|<\/svg>/g, "")}</g>`; }
+let boardSeq = 0;
+/* v161 sketchnote lecture board (Ajju 2026-12-05): white board,
+   SMALL steps — one idea per step, drawn progressively. Visual
+   formats from the Verbal-to-Visual family (flowchart, timeline,
+   pyramid, Venn, coordinate system, diagram, drawing, map, scene)
+   chosen by topic. Geometry gate runs before anything is shown:
+   connectors touch node edges and stop, labels are never crossed,
+   no overlaps, balanced spacing; a failing layout is redrawn in
+   the simpler flowchart, never shown broken. */
+const SK_W = 360, SK_H = 640, SK_TOP = 64;
+/* v162 (Ajju 2026-12-05): the screen IS the board. Layouts are
+   built in the proven 320x460 space, then stretched onto a tall
+   phone-shaped canvas so drawings/labels render BIG and readable
+   full-screen — rough-notes style, never a small board.
+   v168 (Ajju 2026-12-05): the stretch is now UNIFORM (SX == SY).
+   The old 1.42 vertical stretch squeezed every letter tall and
+   thin, which read unclear on his phone; uniform scale keeps
+   handwriting and strokes true, and the drawings/labels below
+   are bigger so each visible step reads without zooming. */
+const SK_SX = 1.125, SK_SY = 1.125;
+/* v168: both ratios exist — 9:16 reel window and 16:9 YouTube
+   long window over the same board. The ratio the user asked for
+   (board._skRatio) always wins; otherwise the window follows how
+   the phone is rotated (landscape -> 16:9, portrait -> 9:16). */
+function skViewH(board) {
+  const r = board && board._skRatio;
+  if (r === "16:9") return 202.5;
+  if (r === "9:16") return 640;
+  return (typeof window !== "undefined" && window.innerWidth > window.innerHeight) ? 202.5 : 640;
+}
+const SK_MODEL_FORMAT = {abstract:"flowchart", abstractinfo:"diagram", architecture:"flowchart", balance:"compare", brainlearn:"diagram", brainparts:"drawing", bridgebuild:"drawing", buildingblocks:"pyramid", citymap:"map", comicstrip:"scene", compare:"compare", criteria:"diagram", crosssection:"flowchart", cycle:"diagram", datacharts:"coordinate", dataflow:"flowchart", dependency:"flowchart", detectiveboard:"diagram", editorial:"flowchart", eduinfo:"diagram", exploded:"flowchart", familytree:"diagram", filmscenes:"scene", flow:"flowchart", flowchart:"flowchart", framework:"diagram", funnel:"pyramid", gardengrowth:"timeline", gearsmachine:"diagram", geometric:"flowchart", graph:"coordinate", houserooms:"diagram", iceberg:"drawing", iconmap:"diagram", interactive:"flowchart", isometric:"flowchart", journeypath:"map", labexperiment:"flowchart", ladder:"pyramid", layered:"flowchart", loop:"diagram", mapping:"diagram", mathreps:"diagram", metaphor:"flowchart", mindmap:"diagram", mountainclimb:"map", musicrhythm:"timeline", network:"diagram", neural:"diagram", parts:"drawing", pencilsketch:"drawing", pipeline:"flowchart", poster:"drawing", puzzlefit:"diagram", pyramid:"pyramid", quadrant:"coordinate", recipesteps:"flowchart", riverflow:"flowchart", rocketlaunch:"timeline", sankey:"flowchart", scales:"compare", shieldguard:"drawing", simulation:"flowchart", sketchnote:"drawing", sportsplay:"scene", statemachine:"flowchart", storyboard:"scene", swimlane:"flowchart", timeline:"timeline", timelinepath:"timeline", trafficsignals:"flowchart", treasuremap:"map", tree:"diagram", triangle:"pyramid", venn:"venn", viswheel:"diagram", weatherwatch:"scene"};
+function skFormatFor(v) {
+  const m = String((v && (v.model || v.style)) || "").toLowerCase();
+  if (SK_MODEL_FORMAT[m]) return SK_MODEL_FORMAT[m];
+  if (v && v.style === "compare") return "compare";
+  if (v && v.style === "parts") return "drawing";
+  if (v && v.style === "timeline") return "timeline";
+  return "flowchart";
+}
+function skHead(step) {
+  const h = String((step && step.head) || "").trim();
+  if (h) return h;
+  /* v171: a label must read as a meaning, never a fragment —
+     skip joining words and take the first content words. */
+  const STOP = new Set(["the", "a", "an", "is", "are", "of", "to", "in", "on", "and", "or", "it", "its"]);
+  const words = String((step && step.line) || "Point").trim().split(/\s+/).filter(Boolean);
+  const content = words.filter(w => !STOP.has(w.toLowerCase().replace(/[^a-z]/gi, "")));
+  return (content.length ? content : words).slice(0, 2).join(" ");
+}
+function skLabelLines(text, maxChars) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  const lines = []; let cur = "";
+  for (const w of words) {
+    if (!cur) { cur = w; continue; }
+    if ((cur + " " + w).length <= maxChars) cur += " " + w;
+    else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > 2) { lines[1] = lines.slice(1).join(" "); lines.length = 2; }
+  return lines.length ? lines : [""];
+}
+function skRect(n) { return { x1: n.x - n.w / 2, y1: n.y - n.h / 2, x2: n.x + n.w / 2, y2: n.y + n.h / 2 }; }
+function skEdgePoint(from, to) {
+  const dx = to.x - from.x, dy = to.y - from.y;
+  if (!dx && !dy) return { x: from.x, y: from.y };
+  if (from.shape === "circle") {
+    const r = from.w / 2, len = Math.hypot(dx, dy) || 1;
+    return { x: from.x + dx / len * r, y: from.y + dy / len * r };
+  }
+  const t = Math.min(dx ? (from.w / 2) / Math.abs(dx) : Infinity, dy ? (from.h / 2) / Math.abs(dy) : Infinity);
+  return { x: from.x + dx * t, y: from.y + dy * t };
+}
+function skSegHitsRect(p, q, r) {
+  const x1 = r.x1 + 1, x2 = r.x2 - 1, y1 = r.y1 + 1, y2 = r.y2 - 1;
+  let t0 = 0, t1 = 1;
+  const dx = q.x - p.x, dy = q.y - p.y;
+  const clip = (a, b) => { if (Math.abs(a) < 1e-9) return b >= 0; const t = b / a; if (a < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; } return true; };
+  return clip(-dx, p.x - x1) && clip(dx, x2 - p.x) && clip(-dy, p.y - y1) && clip(dy, y2 - p.y) && t1 > t0;
+}
+/* v166 (Ajju 2026-12-05): normal human whiteboard. Every step is
+   a simple drawing with its hand-lettered label UNDER the drawing
+   — no text inside boxes, no frames. The label gets the full unit
+   width; sizes shrink only so the longest word fits with clear
+   space around it. */
+function skLineWidth(t, size) {
+  /* v171: mirrors skText — every label word the same size */
+  return skTextUnits(String(t || "").toUpperCase()) * size;
+}
+function skLabelSize(n, head) {
+  const base = n.fs || 12.5;
+  const words = String(head || "").split(/\s+/).filter(Boolean);
+  const avail = Math.max(30, n.w - 18);
+  /* v170: size from the real drawn glyph width of the widest
+     word so labels fit with clear space around every word. */
+  const widest = Math.max(.5, ...words.map(w => skTextUnits(w)));
+  return Math.max(10, Math.min(base, avail / widest));
+}
+function skMaxChars(n, head) {
+  const size = head ? skLabelSize(n, head) : (n.fs || 12.5);
+  return Math.max(4, Math.floor(Math.max(30, n.w - 18) / (size * .64) + 1e-4));
+}
+function skDrawingRect(n) {
+  const ds = n.ds || 52;
+  const cy = n.y - (n.big ? 14 : 26);
+  return { x1: n.x - ds / 2, y1: cy - ds / 2, x2: n.x + ds / 2, y2: cy + ds / 2, cx: n.x, cy, ds };
+}
+function skLabelRect(n, step) {
+  const head = skHead(step);
+  const size = skLabelSize(n, head);
+  const lines = skLabelLines(head, skMaxChars(n, head));
+  const w = Math.min(n.w - 12, Math.max(...lines.map(l => skLineWidth(l, size))) + 10);
+  const h = lines.length * (size + 3) + 6;
+  const top = n.shape === "label" ? n.y - h / 2 : skDrawingRect(n).y2 + 7;
+  return { x1: n.x - w / 2, y1: top, x2: n.x + w / 2, y2: top + h, lines, size };
+}
+function skLinkSegments(lk, layout) {
+  const nodes = layout.nodes;
+  if (lk.poly) {
+    const segs = [];
+    for (let i = 1; i < lk.poly.length; i++) segs.push([{ x: lk.poly[i - 1][0], y: lk.poly[i - 1][1] }, { x: lk.poly[i][0], y: lk.poly[i][1] }]);
+    return segs;
+  }
+  const from = lk.a === -1 ? layout.center : nodes[lk.a];
+  const p = lk.pts ? { x: lk.pts[0], y: lk.pts[1] } : skEdgePoint(from, nodes[lk.b]);
+  const q = lk.pts ? { x: lk.pts[2], y: lk.pts[3] } : skEdgePoint(nodes[lk.b], from);
+  return [[p, q]];
+}
+function skGeometryCheck(layout, steps) {
+  const issues = [];
+  const nodes = layout.nodes;
+  const BW = layout.w || 320, BH = layout.h || 460;
+  const labelRects = nodes.map((n, i) => skLabelRect(n, steps[i]));
+  nodes.forEach((n, i) => {
+    const r = skRect(n), lr = labelRects[i], dr = skDrawingRect(n);
+    if (r.x1 < 8 || r.x2 > BW - 8 || r.y1 < SK_TOP - 6 || r.y2 > BH - 8) issues.push(`node${i}-bounds`);
+    if (lr.x1 < r.x1 + 4 || lr.x2 > r.x2 - 4 || lr.y2 > r.y2 - 3) issues.push(`node${i}-label-space`);
+    if (n.shape !== "label" && lr.y1 - dr.y2 < 6) issues.push(`node${i}-label-touch`);
+    const maxChars = skMaxChars(n, skHead(steps[i]));
+    for (const ln of skLabelLines(skHead(steps[i]), maxChars)) if (ln.length > maxChars) issues.push(`node${i}-label`);
+  });
+  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+    const a = skRect(nodes[i]), b = skRect(nodes[j]), g = 3;
+    if (a.x1 - g < b.x2 && b.x1 - g < a.x2 && a.y1 - g < b.y2 && b.y1 - g < a.y2) issues.push(`overlap-${i}-${j}`);
+  }
+  /* v171 hard rule: elements must never touch — a minimum clear
+     gap (6 units) between every drawing and label of different
+     steps; touching causes misunderstanding. */
+  const els = nodes.map((n, i) => ({ d: skDrawingRect(n), l: labelRects[i] }));
+  const gapOf = (a, b) => Math.max(b.x1 - a.x2, a.x1 - b.x2, b.y1 - a.y2, a.y1 - b.y2);
+  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+    if (gapOf(els[i].d, els[j].d) < 6) issues.push(`gap-${i}-${j}`);
+    if (gapOf(els[i].d, els[j].l) < 6) issues.push(`gap-${i}-${j}`);
+    if (gapOf(els[i].l, els[j].d) < 6) issues.push(`gap-${i}-${j}`);
+    if (gapOf(els[i].l, els[j].l) < 6) issues.push(`gap-${i}-${j}`);
+  }
+  for (const lk of layout.links) {
+    const segs = skLinkSegments(lk, layout);
+    const total = segs.reduce((s, [p, q]) => s + Math.hypot(q.x - p.x, q.y - p.y), 0);
+    if (total < 6) issues.push("link-short");
+    for (const [p, q] of segs) {
+      nodes.forEach((n, i) => {
+        /* v166 hard gate: no line may touch or cross any word's
+           bounding area — endpoints included. */
+        const lr = labelRects[i];
+        if (skSegHitsRect(p, q, { x1: lr.x1 - 6, y1: lr.y1 - 6, x2: lr.x2 + 6, y2: lr.y2 + 6 })) issues.push(`line-on-word-${i}`);
+        if (i === lk.a || i === lk.b || i === lk.skip) return;
+        if (skSegHitsRect(p, q, skRect(n))) issues.push(`link-crosses-${i}`);
+      });
+    }
+  }
+  return issues;
+}
+/* v162 mistake-prevention gates (Ajju 2026-12-05 deep hunt).
+   Every possibility is checked BEFORE a step can show; a failing
+   board redraws simpler, never shows broken:
+   - text: label words must come from the step's own spoken line
+     (no label/drawing mismatch), spelling normalized, label fits
+     its box at a readable size;
+   - meaning: the step's visual must be a known drawing kind and
+     match the line's meaning (boardVisKind), else re-picked;
+   - layout: bounds, overlap, crowding gap, node count == step
+     count (no missing step), max 12 steps (no crowded board);
+   - lines: connectors touch edges, never cross nodes/labels,
+     never dangling, chain arrows always forward (step order);
+   - timing/readability are enforced by the render contract:
+     steps start hidden and appear one by one in spoken order,
+     black-on-white only, icons >= 28 units. */
+function skCleanSteps(steps) {
+  return steps.map(s => {
+    const line = String(s.line || "").trim();
+    let head = skHead(s);
+    const lw = line.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    const hw = head.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    if (!hw.length || !hw.every(w => lw.includes(w))) head = skHead({ line }) || "Point";
+    head = head.replace(/\s+/g, " ").trim();
+    head = head.charAt(0).toUpperCase() + head.slice(1);
+    let vis = String(s.vis || "");
+    const want = boardVisKind(line + " " + head);
+    if (want && want !== vis) vis = want;
+    if (!vis) vis = /\b(he|she|they|person|people|man|woman|student|teacher|lecturer)\b/.test(line.toLowerCase()) ? "person" : "scene";
+    return { ...s, head, vis };
+  });
+}
+function skGateCheck(layout, steps) {
+  const issues = skGeometryCheck(layout, steps);
+  const nodes = layout.nodes;
+  if (nodes.length !== steps.length) issues.push("step-count");
+  if (steps.length > 36) issues.push("crowded");
+  if (layout.mode === "small" && steps.length > 14) issues.push("crowded");
+  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+    const a = skRect(nodes[i]), b = skRect(nodes[j]);
+    const gx = Math.max(b.x1 - a.x2, a.x1 - b.x2), gy = Math.max(b.y1 - a.y2, a.y1 - b.y2);
+    if (gx < 6 && gy < 6) issues.push(`crowd-${i}-${j}`);
+  }
+  nodes.forEach((n, i) => {
+    if (n.shape !== "label" && !n.big && n.w < 72) issues.push(`node${i}-narrow`);
+    const head = skHead(steps[i]);
+    if (!head || head.length < 2) issues.push(`node${i}-head`);
+    /* v171 meaning-accuracy gate (Ajju 2026-12-05): the drawing
+       must express its step in one look. When the step's words
+       name a concrete visual, the chosen drawing must be that
+       visual; a generic spark never stands in for a meaning. */
+    const want = boardVisKind(`${steps[i].line || ""} ${head}`);
+    const fm = skStepForm(steps[i], i, steps.length);
+    const chosen = fm.vis;
+    if (want && chosen !== want && chosen !== "cycle" && !skStyleMeaningOk(fm, steps[i], i, steps.length) && !(chosen === "chart" && /\d|percent/.test(String(steps[i].line || "")))) issues.push(`meaning-${i}`);
+    if (!want && chosen === "spark") issues.push(`meaning-${i}`);
+    if (!SK_STYLE_CATALOG[fm.style]) issues.push(`style-${i}`);
+    if (fm.style === "P" && (!fm.counts || fm.counts.total < 4 || fm.counts.total > 10 || fm.counts.filled < 0 || fm.counts.filled > fm.counts.total)) issues.push(`pictogram-${i}`);
+    if (fm.style === "Q" && !["fraction", "numberline", "balance"].includes(fm.variant)) issues.push(`math-${i}`);
+    if (fm.style === "R" && (!fm.keyword || fm.keyword.length < 2 || skTextUnits(fm.keyword) * skKineticSize(fm.keyword, 72) > 76)) issues.push(`kinetic-${i}`);
+    if (fm.style === "V" && !fm.evidence) issues.push(`evidence-${i}`);
+    if (fm.style === "W" && !(i === 0 || /opening|title|chapter|intro/.test(skArcOf(steps[i])) || steps[i].opening)) issues.push(`title-${i}`);
+    if (["A", "X", "L"].includes(fm.style) && !SK_POSE_LIBRARY[fm.pose]) issues.push(`pose-${i}`);
+  });
+  for (const lk of layout.links) {
+    if (lk.b != null && (lk.b < 0 || lk.b >= nodes.length)) issues.push("link-dangling");
+    if (lk.a != null && lk.a >= 0 && lk.b != null && lk.b !== lk.a + 1 && lk.arrow) issues.push("link-order");
+  }
+  return issues;
+}
+function skLayoutFor(format, n, steps, mode, gapBoost) {
+  const N = (x, y, w, h, extra) => Object.assign({ x, y, w, h, icon: true, shape: "box" }, extra || {});
+  const chain = () => Array.from({ length: Math.max(0, n - 1) }, (_, i) => ({ a: i, b: i + 1, arrow: true }));
+  /* v166 (Ajju 2026-12-05): normal human whiteboard, like the
+     Verbal-to-Visual reference. Sparse board with much white
+     space: the first step is the center topic drawing, the rest
+     branch below it two to a row in spoken order. Each unit is a
+     simple drawing with its label under it — no boxes, no unusual
+     shapes. The board is tall; the view pans to the current step
+     so only a few large drawings show at a time, while the final
+     board keeps clear grouped areas. Connector routes run through
+     the center gap at drawing height, never near any label. */
+  if (n >= 1) {
+    const nodes = [], links = [];
+    /* v168: bigger drawings and labels so the visible area reads
+       clearly on a phone without zooming (ds 52 -> 72, fs 13 -> 17). */
+    const ROW = (mode === "small" ? 252 : mode === "deep" ? 192 : 214) + (gapBoost || 0), TOP = 168;
+    const DS = mode === "small" ? 84 : mode === "deep" ? 76 : 80;
+    nodes[0] = N(160, TOP, 190, 164, { fs: 18, ds: DS + 8, hero: true });
+    for (let i = 1; i < n; i++) {
+      const row = Math.floor((i - 1) / 2), col = (i - 1) % 2;
+      nodes[i] = N(col ? 236 : 84, TOP + (row + 1) * ROW, 144, 152, { fs: 17, ds: DS });
+    }
+    const dc = i => { const d = skDrawingRect(nodes[i]); return [d.cx, d.cy]; };
+    for (let i = 1; i < n; i++) {
+      const [ax, ay] = dc(i - 1), [bx, by] = dc(i);
+      const ar = skDrawingRect(nodes[i - 1]).ds / 2 + 3, br = skDrawingRect(nodes[i]).ds / 2 + 3;
+      let poly;
+      if (Math.abs(ay - by) < 2) {
+        poly = [[ax + Math.sign(bx - ax) * ar, ay], [bx - Math.sign(bx - ax) * br, by]];
+      } else {
+        /* v168: the hero-to-first-row link drops through the far
+           left gap (x=40), never through the hero label's area. */
+        const gapX = i === 1 ? 40 : 160;
+        poly = [[ax - ar, ay], [gapX, ay], [gapX, by - br - 14], [bx, by - br - 14], [bx, by - br]];
+      }
+      links.push({ a: i - 1, b: i, arrow: true, poly });
+    }
+    const h = TOP + Math.ceil((n - 1) / 2) * ROW + 112;
+    return { nodes, links, under: "", w: 320, h };
+  }
+  switch (format) {
+    case "timeline": {
+      const xs = n === 1 ? [160] : Array.from({ length: n }, (_, i) => 52 + i * (216 / (n - 1)));
+      const LV = [132, 316, 188, 372];
+      const nodes = xs.map((x, i) => N(x, LV[i % 4], 72, 30));
+      const links = xs.map((x, i) => ({ pts: [x, 252, x, LV[i % 4] + (LV[i % 4] < 252 ? 20 : -20)], b: i, arrow: false }));
+      return { nodes, links, under: `<path class="sk-draw" pathLength="100" d="M22 253 Q157 249 292 252" stroke="#000000" stroke-width="1.7" fill="none" stroke-linecap="round"/><path d="M282 244 L296 252 L283 261" stroke="#000000" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` + xs.map((x, xi) => `<path d="${skWobEllipse(x, 252, 4, 3.6, xi * 7 + 3)}" fill="#000000" stroke="#000000" stroke-width="1"/>`).join("") };
+    }
+    case "pyramid": {
+      const gap = n <= 5 ? 52 : 46;
+      const nodes = Array.from({ length: n }, (_, i) => { const w = n === 1 ? 180 : 96 + i * (140 / (n - 1)); return N(160, 100 + i * gap, Math.round(w), 28, { icon: w >= 140 }); });
+      return { nodes, links: [], under: "" };
+    }
+    case "venn": {
+      const P = n <= 2 ? [[82, 222], [238, 222]] : n === 3 ? [[72, 196], [248, 196], [160, 232]] : [[70, 168], [250, 168], [160, 200], [160, 344], [76, 296], [244, 296], [160, 116], [160, 404]];
+      const nodes = P.slice(0, n).map(p => N(p[0], p[1], 74, 28, { icon: false, shape: "label" }));
+      const under = `<path class="sk-draw" pathLength="100" d="${skWobEllipse(122, 222, 86, 84, 31)}" fill="none" stroke="#000000" stroke-width="2" stroke-linecap="round"/><path class="sk-draw" pathLength="100" d="${skWobEllipse(198, 222, 85, 86, 47)}" fill="none" stroke="#000000" stroke-width="2" stroke-linecap="round"/>` + (n > 3 ? `<path class="sk-draw" pathLength="100" d="${skWobEllipse(160, 296, 80, 78, 59)}" fill="none" stroke="#000000" stroke-width="2" stroke-linecap="round"/>` : "");
+      return { nodes, links: [], under };
+    }
+    case "coordinate": {
+      const nodes = [], links = [];
+      for (let i = 0; i < n; i++) {
+        const px = n === 1 ? 170 : 92 + i * (188 / (n - 1));
+        const py = n === 1 ? 250 : 348 - i * (196 / (n - 1));
+        const lab = N(Math.max(64, Math.min(266, px - 30)), py - 32, 88, 34, { icon: false, shape: "label" });
+        nodes.push(lab);
+        const e = skEdgePoint(lab, { x: px, y: py });
+        links.push({ pts: [px, py, px, 392], skip: i, dash: true }, { pts: [px, py, 52, py], skip: i, dash: true }, { pts: [px, py, e.x, e.y], b: i, dot: [px, py] });
+      }
+      return { nodes, links, under: `<path class="sk-draw" pathLength="100" d="M52 393 Q174 390 296 392 M53 392 Q50 244 52 96" stroke="#000000" stroke-width="1.7" fill="none" stroke-linecap="round"/><path d="M286 384 L298 392 L287 401 M44 106 L52 94 L61 105" stroke="#000000" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` };
+    }
+    case "diagram": {
+      const nodes = Array.from({ length: n }, (_, i) => { const a = -Math.PI / 2 + i * (2 * Math.PI / Math.max(1, n)); return N(Math.round(160 + 100 * Math.cos(a)), Math.round(258 + 130 * Math.sin(a)), 84, 26); });
+      const center = { x: 160, y: 258, w: 62, h: 62, shape: "circle", icon: false };
+      return { nodes, links: nodes.map((_, i) => ({ a: -1, b: i, arrow: false })), center, under: "" };
+    }
+    case "drawing": {
+      const P = [[78, 322], [242, 322], [78, 404], [242, 404]];
+      const nodes = [N(160, 166, 112, 112, { icon: false, shape: "circle", big: true })].concat(P.slice(0, Math.max(0, n - 1)).map(p => N(p[0], p[1], 100, 30)));
+      return { nodes, links: nodes.slice(1).map((_, i) => ({ a: i < 2 ? 0 : i - 1, b: i + 1, arrow: false })), under: "" };
+    }
+    case "scene": {
+      const P = [[84, 322], [236, 322], [84, 392], [236, 392]];
+      const nodes = [N(160, 160, 112, 106, { icon: false, shape: "circle", big: true })].concat(P.slice(0, Math.max(0, n - 1)).map(p => N(p[0], p[1], 110, 30)));
+      const links = nodes.slice(1).map((_, i) => ({ a: i < 2 ? 0 : i - 1, b: i + 1, arrow: false }));
+      return { nodes, links, under: "" };
+    }
+    case "map": {
+      const P = [[54, 398], [130, 336], [78, 272], [170, 224], [250, 170], [272, 104]];
+      const m = Math.min(n, P.length);
+      const nodes = P.slice(0, m).map(p => N(Math.max(62, Math.min(258, p[0] + (p[0] < 160 ? 66 : -66))), p[1] + 4, 96, 28));
+      const links = [];
+      for (let i = 1; i < m; i++) links.push({ pts: [P[i - 1][0], P[i - 1][1], P[i][0], P[i][1]], a: i - 1, b: i, arrow: true, path: true });
+      P.slice(0, m).forEach((p, i) => links.push({ pts: [p[0], p[1], nodes[i].x + (p[0] < 160 ? -58 : 58), nodes[i].y], b: i, dot: p }));
+      return { nodes, links, under: "" };
+    }
+    case "compare": {
+      const half = Math.ceil(n / 2);
+      const nodes = Array.from({ length: n }, (_, i) => N(i < half ? 84 : 236, 112 + (i % half) * 56, 112, 32));
+      return { nodes, links: [], under: `<path d="M160 88 Q157 258 161 428" stroke="#000000" stroke-width="1.45" stroke-dasharray="6 6" fill="none"/><path d="${skWobEllipse(160, 258, 16, 15, 83)}" fill="#FFFFFF" stroke="#000000" stroke-width="1.6" stroke-linecap="round"/>${skText(160, 262, "vs", 11, 91)}` };
+    }
+    default: {
+      if (n > 8) {
+        const rows = Math.ceil(n / 2);
+        const nodes = Array.from({ length: n }, (_, i) => N(i < rows ? 84 : 236, 100 + (i % rows) * 54, 112, 30));
+        const links = chain().filter(lk => lk.b !== rows);
+        const yb = nodes[rows - 1].y, yt = nodes[rows].y;
+        links.push({ pts: [154, yb, 160, yb], b: rows }, { pts: [160, yb, 160, yt], b: rows }, { pts: [160, yt, 166, yt], b: rows, arrow: true });
+        return { nodes, links, under: "" };
+      }
+      const h = n <= 5 ? 32 : 28, gap = n <= 5 ? 60 : 42;
+      const nodes = Array.from({ length: n }, (_, i) => N(160, 92 + i * gap, 150, h));
+      return { nodes, links: chain(), under: "" };
+    }
+  }
+}
+function skBuildLayout(v, steps0) {
+  const steps = skCleanSteps(steps0);
+  const mode = skDepthMode(v, steps0);
+  let format = skFormatFor(v);
+  let layout = skLayoutFor(format, steps.length, steps, mode);
+  layout.mode = mode;
+  let issues = skGateCheck(layout, steps);
+  if (issues.length && format !== "flowchart") { format = "flowchart"; layout = skLayoutFor(format, steps.length, steps, mode); layout.mode = mode; issues = skGateCheck(layout, steps); }
+  /* v171: touching elements cause wrong understanding — on any
+     gap failure, re-space wider first, then simplify labels. */
+  if (issues.some(i => i.startsWith("gap-") || i.startsWith("crowd-") || i.startsWith("overlap-"))) {
+    layout = skLayoutFor("flowchart", steps.length, steps, mode, 36); layout.mode = mode;
+    issues = skGateCheck(layout, steps);
+  }
+  if (issues.length) {
+    const short = steps.map(s => ({ ...s, head: skHead(s).split(/\s+/).slice(0, 2).join(" ") }));
+    layout = skLayoutFor("flowchart", steps.length, short, mode, 36); layout.mode = mode;
+    issues = skGateCheck(layout, short);
+    return { layout, format: "flowchart", issues, steps: short };
+  }
+  return { layout, format, issues, steps };
+}
+/* v163 (Ajju 2026-12-05): human rough explainer, not a computer
+   one. Wobbly marker strokes with varying thickness, imperfect
+   hand shapes, small doodles (stick figures, arrows, underlines,
+   circles around key words), handwritten labels at slight angles,
+   smaller denser elements. All v162 mistake gates still run on
+   the same node rects before anything shows. */
+function skJ(seed, amt) { const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453; return ((x - Math.floor(x)) - .5) * 2 * (amt || 1.6); }
+function skWobLine(x1, y1, x2, y2, seed) {
+  const mx = (x1 + x2) / 2 + skJ(seed, 3.4), my = (y1 + y2) / 2 + skJ(seed + 7, 3.4);
+  return `M${x1.toFixed(1)} ${y1.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+}
+function skWobEllipse(cx, cy, rx, ry, seed) {
+  const p = [];
+  for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; p.push([cx + rx * Math.cos(a) + skJ(seed + k * 3, 1.9), cy + ry * Math.sin(a) + skJ(seed + k * 5, 1.9)]); }
+  const mid = (a, b) => [((a[0] + b[0]) / 2).toFixed(1), ((a[1] + b[1]) / 2).toFixed(1)];
+  let d = `M${mid(p[11], p[0])[0]} ${mid(p[11], p[0])[1]}`;
+  for (let k = 0; k < 12; k++) { const m = mid(p[k], p[(k + 1) % 12]); d += ` Q${p[k][0].toFixed(1)} ${p[k][1].toFixed(1)} ${m[0]} ${m[1]}`; }
+  /* hand circles rarely close perfectly — slight overshoot */
+  return d + ` L${(Number(mid(p[11], p[0])[0]) + skJ(seed + 41, 1.8)).toFixed(1)} ${(Number(mid(p[11], p[0])[1]) + skJ(seed + 43, 1.8)).toFixed(1)}`;
+}
+/* v167 (Ajju 2026-12-05): hand-drawn strokes. Clean perfect
+   geometry reads as computer-made, so every mark is re-drawn as
+   a jittered multi-point path: no perfect straight lines, no
+   perfect circles, stroke width varies along the mark with
+   tapered ends, slight overshoot at joins, circles left a
+   little open. Jitter stays small (<=1.6 units) so the v166
+   no-line-on-word gate margin still holds on the board. */
+function skHandSubpaths(d) {
+  const toks = String(d).match(/[MLCQZ]|-?\d*\.?\d+/g) || [];
+  const subs = [];
+  let cur = null, cmd = "", i = 0, px = 0, py = 0, sx = 0, sy = 0;
+  const num = () => Number(toks[i++]);
+  const push = (x, y) => { cur.pts.push([x, y]); px = x; py = y; };
+  while (i < toks.length) {
+    if (/[MLCQZ]/.test(toks[i])) { cmd = toks[i++]; if (cmd === "Z") { if (cur) { cur.closed = true; push(sx, sy); } continue; } }
+    if (cmd === "M") { sx = num(); sy = num(); cur = { pts: [[sx, sy]], closed: false }; subs.push(cur); px = sx; py = sy; cmd = "L"; }
+    else if (cmd === "L") { const x = num(), y = num(); const dist = Math.hypot(x - px, y - py), steps = Math.max(1, Math.round(dist / 15)); for (let s = 1; s <= steps; s++) push(px + (x - px) * s / steps, py + (y - py) * s / steps); }
+    else if (cmd === "C") { const x1 = num(), y1 = num(), x2 = num(), y2 = num(), x = num(), y = num(), ox = px, oy = py; for (let s = 1; s <= 8; s++) { const t = s / 8, u = 1 - t; push(u * u * u * ox + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x, u * u * u * oy + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y); } }
+    else if (cmd === "Q") { const x1 = num(), y1 = num(), x = num(), y = num(), ox = px, oy = py; for (let s = 1; s <= 6; s++) { const t = s / 6, u = 1 - t; push(u * u * ox + 2 * u * t * x1 + t * t * x, u * u * oy + 2 * u * t * y1 + t * t * y); } }
+    else break;
+  }
+  return subs;
+}
+function skHandJitter(sub, seed, amt) {
+  const pts = sub.pts.map((p, pi) => {
+    const end = pi === 0 || pi === sub.pts.length - 1;
+    const a = end ? amt * .3 : amt * .55;
+    /* low-frequency wobble: neighbouring points drift together,
+       like a hand moving, not per-point zigzag noise */
+    return [p[0] + Math.sin(seed * .37 + pi * .9) * a, p[1] + Math.cos(seed * .53 + pi * .8) * a];
+  });
+  if (pts.length > 2) {
+    const n = pts.length;
+    const ext = (a, b, f) => [a[0] + (a[0] - b[0]) * f, a[1] + (a[1] - b[1]) * f];
+    if (sub.closed) pts.push(ext(pts[0], pts[1], .12)); /* overshoot past the join */
+    else { pts[0] = ext(pts[0], pts[1], .1); pts[n - 1] = ext(pts[n - 1], pts[n - 2], .14); }
+  }
+  return pts;
+}
+function skSmoothD(pts) {
+  /* v171: reference marker strokes are smooth continuous lines,
+     not faceted polylines — Catmull-Rom through the points. */
+  if (pts.length < 3) return pts.map((p, pi) => `${pi ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ");
+  let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ` C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+function skHandD(d, seed, amt) {
+  return skHandSubpaths(d).map((sub, si) => skSmoothD(skHandJitter(sub, seed + si * 17, amt || 1.4))).join(" ");
+}
+function skHandEls(d, seed, w, dash) {
+  let out = "";
+  skHandSubpaths(d).forEach((sub, si) => {
+    const pts = skHandJitter(sub, seed + si * 17, 1.6);
+    if (pts.length < 2) return;
+    out += `<path class="sk-draw" pathLength="100" d="${skSmoothD(pts)}" fill="none" stroke="#000000" stroke-width="${w.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
+  });
+  return out;
+}
+function skHandCircle(cx, cy, rx, ry, seed, filled) {
+  const pts = [];
+  if (filled) {
+    for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5; pts.push([cx + rx * (1 + skJ(seed + k * 3, .12)) * Math.cos(a), cy + ry * (1 + skJ(seed + k * 5, .12)) * Math.sin(a)]); }
+    return `<path class="sk-draw" pathLength="100" d="${pts.map((p, pi) => `${pi ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ")} Z" fill="#000000" stroke="#000000" stroke-width="1"/>`;
+  }
+  const start = skJ(seed, 2.4), sweep = 5.5 + Math.abs(skJ(seed + 9, .45));
+  for (let k = 0; k <= 16; k++) { const a = start + sweep * k / 16; pts.push([cx + rx * (1 + skJ(seed + k * 3, .07)) * Math.cos(a) + skJ(seed + k * 7, .8), cy + ry * (1 + skJ(seed + k * 5, .07)) * Math.sin(a) + skJ(seed + k * 11, .8)]); }
+  return `<path class="sk-draw" pathLength="100" d="${skSmoothD(pts)}" fill="none" stroke="#000000" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+function skHandify(inner, seed) {
+  let out = String(inner).replace(/<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"([^>]*)\/>/g, (m, cx, cy, r, attrs) => skHandCircle(Number(cx), Number(cy), Number(r), Number(r), seed + Number(cx), /fill="#000000"/.test(attrs)));
+  out = out.replace(/<ellipse cx="([\d.]+)" cy="([\d.]+)" rx="([\d.]+)" ry="([\d.]+)"([^>]*)\/>/g, (m, cx, cy, rx, ry, attrs) => skHandCircle(Number(cx), Number(cy), Number(rx), Number(ry), seed + Number(cx) + 3, /fill="#000000"/.test(attrs)));
+  out = out.replace(/<path d="([^"]+)"([^>]*)\/>/g, (m, d, attrs) => { const dm = /stroke-dasharray="([^"]+)"/.exec(attrs); return skHandEls(d, seed + d.length, 2.8, dm ? dm[1] : ""); });
+  return out;
+}
+const SK_DOODLE = {
+  sun: '<circle cx="50" cy="50" r="19"/><path d="M50 12 L52 24 M50 76 L48 88 M12 50 L24 52 M76 48 L88 50 M24 24 L32 33 M76 24 L68 33 M24 76 L33 68 M76 76 L67 67"/><circle cx="43" cy="47" r="2.4" fill="#000000"/><circle cx="57" cy="47" r="2.4" fill="#000000"/><path d="M42 58 Q50 64 58 57"/>',
+  leaf: '<path d="M78 18 C42 22 22 44 25 78 C58 76 78 54 78 18Z"/><path d="M30 72 C44 52 58 38 72 26"/>',
+  plant: '<path d="M50 90 L49 50"/><path d="M50 62 C36 62 28 52 27 40 C41 42 49 50 50 62Z"/><path d="M50 54 C64 54 72 44 73 32 C59 34 51 42 50 54Z"/><path d="M30 90 L70 89"/>',
+  sprout: '<path d="M50 90 L50 58"/><path d="M50 60 C38 60 30 52 29 41 C42 42 49 50 50 60Z"/><path d="M50 54 C62 54 70 46 71 35 C58 36 51 44 50 54Z"/>',
+  seed: '<ellipse cx="50" cy="64" rx="15" ry="21"/><path d="M50 46 C51 36 57 29 65 27"/>',
+  root: '<path d="M50 10 L50 34"/><path d="M50 34 C49 52 43 64 33 77 M50 34 C51 56 50 70 50 86 M50 34 C51 52 57 64 67 76"/>',
+  stem: '<path d="M50 92 L49 22"/><path d="M50 46 C39 46 33 38 32 30 C42 31 48 38 50 46Z"/><path d="M50 36 C61 36 67 28 68 20 C58 21 52 28 50 36Z"/>',
+  tree: '<path d="M50 90 L50 58"/><path d="M50 14 C66 14 76 28 72 42 C84 50 80 68 64 70 L38 70 C22 68 18 50 29 41 C26 26 36 14 50 14Z"/><circle cx="42" cy="38" r="3"/><circle cx="61" cy="48" r="3"/>',
+  flower: '<circle cx="50" cy="26" r="11"/><circle cx="29" cy="44" r="11"/><circle cx="71" cy="44" r="11"/><circle cx="39" cy="64" r="11"/><circle cx="61" cy="64" r="11"/><circle cx="50" cy="47" r="8"/><path d="M50 74 L50 93"/>',
+  water: '<path d="M50 8 C61 23 68 32 68 43 C68 54 60 61 50 61 C40 61 32 54 32 43 C32 32 39 23 50 8Z"/><path d="M8 74 C20 65 32 83 44 74 C56 65 68 83 80 74 C86 70 90 71 94 74"/><path d="M8 89 C20 81 32 97 44 89 C56 81 68 97 80 89"/>',
+  cloud: '<path d="M26 68 C14 66 12 50 24 45 C26 31 44 25 54 33 C68 27 84 38 82 52 C90 60 82 70 70 69 L30 69Z"/>',
+  rain: '<path d="M26 44 C14 42 13 27 25 23 C28 11 44 7 53 14 C66 9 80 18 78 31 C86 38 79 46 68 45 L30 45Z"/><path d="M30 58 L26 72 M50 59 L46 73 M70 58 L66 72"/><path d="M14 88 C26 81 38 93 50 87 C62 81 74 93 86 87"/>',
+  vapour: '<path d="M32 78 C27 64 38 56 32 42 C29 32 34 26 32 17 M54 80 C49 66 60 58 54 44 C51 34 56 28 54 19 M73 78 C68 64 79 56 73 42"/><path d="M14 90 C26 82 38 95 50 89 C62 82 74 95 86 89"/>',
+  food: '<path d="M50 36 C58 24 73 22 79 34 C87 50 77 82 62 86 C56 88 52 84 50 84 C48 84 44 88 38 86 C23 82 13 50 21 34 C27 22 42 24 50 36Z"/><path d="M50 34 C50 24 54 16 62 12"/><path d="M62 14 C72 9 80 13 82 19 C74 25 64 23 62 14Z"/>',
+  air: '<circle cx="34" cy="66" r="13"/><circle cx="58" cy="47" r="17"/><circle cx="75" cy="71" r="9"/><circle cx="44" cy="26" r="8"/>',
+  cat: '<path d="M28 34 L35 12 L49 25 M72 34 L65 12 L51 25"/><circle cx="50" cy="54" r="28"/><circle cx="40" cy="50" r="2.6" fill="#000000"/><circle cx="60" cy="50" r="2.6" fill="#000000"/><path d="M46 61 L54 61 L50 67Z"/><path d="M50 67 C45 72 40 70 38 67 M50 67 C55 72 60 70 62 67"/><path d="M11 56 L28 59 M12 67 L29 64 M89 56 L72 59 M88 67 L71 64"/>',
+  dog: '<path d="M24 24 C14 34 14 54 24 62 C30 52 30 34 24 24Z"/><path d="M76 24 C86 34 86 54 76 62 C70 52 70 34 76 24Z"/><circle cx="50" cy="50" r="27"/><circle cx="40" cy="46" r="2.6" fill="#000000"/><circle cx="60" cy="46" r="2.6" fill="#000000"/><ellipse cx="50" cy="61" rx="6" ry="4.4"/><path d="M50 66 C45 72 40 70 38 66 M50 66 C55 72 60 70 62 66"/>',
+  fire: '<path d="M50 9 C56 26 72 34 72 56 C72 74 62 87 50 87 C38 87 28 74 28 56 C28 44 34 36 40 29 C42 37 46 41 50 43 C48 31 48 19 50 9Z"/><path d="M50 48 C55 56 60 60 60 68 C60 77 55 82 50 82 C45 82 40 77 40 68 C40 59 45 54 50 48Z"/>',
+  earth: '<circle cx="50" cy="50" r="37"/><path d="M25 39 C33 29 46 31 44 40 C42 48 31 49 27 45Z"/><path d="M56 62 C64 55 77 58 75 67 C73 77 60 77 57 69Z"/><path d="M62 27 C68 23 75 27 73 32 C71 37 62 35 62 27Z"/>',
+  moon: '<path d="M65 13 C44 21 34 38 38 56 C42 73 55 85 73 87 C57 93 38 87 28 69 C18 50 27 27 46 17 C52 14 59 12 65 13Z"/>',
+  star: '<path d="M50 9 L61 38 L92 40 L67 59 L77 90 L50 71 L23 90 L33 59 L8 40 L39 38Z"/>',
+  heart: '<path d="M50 85 C21 61 13 44 21 31 C28 19 44 19 50 31 C56 19 72 19 79 31 C87 44 79 61 50 85Z"/>',
+  brain: '<path d="M35 77 C21 73 15 60 21 50 C13 41 19 25 31 23 C35 13 48 10 56 17 C66 9 79 17 79 28 C89 34 89 50 81 56 C85 67 77 79 66 79 L41 79Z"/><path d="M50 19 L50 77 M35 35 C41 31 46 35 44 42 M64 33 C58 29 53 35 56 42"/>',
+  book: '<path d="M22 17 L46 23 L46 83 L22 77Z"/><path d="M78 17 L54 23 L54 83 L78 77Z"/><path d="M50 23 L50 83"/>',
+  clock: '<circle cx="50" cy="50" r="37"/><path d="M50 50 L50 29 M50 50 L65 57"/><circle cx="50" cy="50" r="3" fill="#000000"/>',
+  fish: '<path d="M14 52 C30 35 52 31 67 44 L87 31 L83 52 L87 73 L67 60 C52 73 30 69 14 52Z"/><circle cx="30" cy="48" r="3" fill="#000000"/><path d="M39 44 C44 52 44 59 39 67"/>',
+  thought: '<path d="M28 62 C15 58 13 41 25 35 C27 21 44 15 54 23 C66 13 83 23 81 36 C93 42 89 59 77 61 C75 73 60 77 52 69 C42 77 30 71 28 62Z"/><circle cx="38" cy="46" r="2.6" fill="#000000"/><circle cx="54" cy="40" r="2.6" fill="#000000"/><circle cx="68" cy="48" r="2.6" fill="#000000"/>',
+  emotion: '<circle cx="50" cy="50" r="35"/><circle cx="38" cy="44" r="2.8" fill="#000000"/><circle cx="62" cy="44" r="2.8" fill="#000000"/><path d="M35 61 C43 71 57 71 65 61"/>',
+  behavior: '<circle cx="50" cy="19" r="10"/><path d="M50 30 L46 55 M50 37 L29 49 M50 37 L73 30 M46 55 L33 81 M46 55 L65 77"/><path d="M23 88 L81 87"/>',
+  person: '<circle cx="50" cy="19" r="10"/><path d="M50 30 L50 56 M50 38 L31 48 M50 38 L69 48 M50 56 L36 82 M50 56 L64 82"/>',
+  cue: '<path d="M50 13 C58 25 62 31 62 41 C62 49 58 54 50 54 C42 54 38 49 38 41 C38 31 42 25 50 13Z"/><path d="M34 70 C44 64 56 64 66 70 M28 82 C42 74 58 74 72 82"/>',
+  reward: '<path d="M50 9 L60 34 L87 36 L66 53 L73 81 L50 66 L27 81 L34 53 L13 36 L40 34Z"/><path d="M42 48 L48 54 L59 41"/>',
+  gear: '<circle cx="50" cy="50" r="17"/><circle cx="50" cy="50" r="7"/><path d="M50 12 L50 24 M50 76 L50 88 M12 50 L24 50 M76 50 L88 50 M23 23 L32 32 M68 68 L77 77 M77 23 L68 32 M32 68 L23 77"/>',
+  data: '<path d="M23 19 L77 18 L78 81 L22 82Z"/><path d="M34 35 L66 34 M34 49 L57 48 M34 63 L63 62"/>',
+  result: '<circle cx="50" cy="50" r="35"/><path d="M33 51 L46 64 L69 37"/>',
+  check: '<circle cx="50" cy="50" r="35"/><path d="M33 51 L46 64 L69 37"/>',
+  scale: '<path d="M50 15 L50 73 M25 31 L75 30"/><path d="M25 31 L13 52 L37 52Z"/><path d="M75 30 L63 52 L87 52Z"/><path d="M35 82 L65 82 L57 71 L43 71Z"/>',
+  weight: '<path d="M35 35 C35 23 65 23 65 35 L75 77 C75 85 25 85 25 77Z"/><circle cx="50" cy="58" r="12"/>',
+  number: '<path d="M21 19 L79 18 L80 81 L20 82Z"/><path d="M38 35 L62 34 L48 65 L62 65"/>',
+  question: '<circle cx="50" cy="50" r="35"/><path d="M39 39 C41 29 58 27 61 36 C64 44 56 48 50 53 L50 61"/><circle cx="50" cy="73" r="3" fill="#000000"/>',
+  idea: '<path d="M50 13 C65 13 75 24 75 38 C75 49 68 55 62 61 L62 69 L38 69 L38 61 C32 55 25 49 25 38 C25 24 35 13 50 13Z"/><path d="M41 77 L59 77 M44 86 L56 86"/>',
+  spark: '<path d="M50 7 L57 36 L89 29 L64 50 L91 65 L60 63 L65 93 L50 67 L35 93 L40 63 L9 65 L36 50 L11 29 L43 36Z"/>',
+  magnet: '<path d="M29 19 L29 53 C29 69 40 81 50 81 C60 81 71 69 71 53 L71 19 L54 19 L54 51 C54 57 46 57 46 51 L46 19Z"/><path d="M29 33 L46 33 M54 33 L71 33"/>',
+  battery: '<path d="M17 31 L78 30 L79 69 L16 70Z"/><path d="M80 43 L87 43 L87 57 L80 57"/><path d="M50 39 L42 54 L50 54 L45 65 L58 50 L50 50Z"/>',
+  shield: '<path d="M50 11 L77 21 L77 46 C77 67 64 81 50 89 C36 81 23 67 23 46 L23 21Z"/><path d="M37 50 L47 60 L65 39"/>',
+  key: '<circle cx="34" cy="50" r="19"/><path d="M50 50 L85 49 M73 49 L73 63 M85 49 L85 67"/>',
+  lock: '<path d="M25 43 L75 42 L76 83 L24 84Z"/><path d="M35 42 L35 33 C35 21 65 21 65 33 L65 42"/><circle cx="50" cy="60" r="6"/>',
+  map: '<path d="M15 25 L38 17 L62 25 L85 17 L85 77 L62 85 L38 77 L15 85Z"/><path d="M38 17 L38 77 M62 25 L62 85"/><path d="M25 62 C38 45 53 57 65 37" stroke-dasharray="6 5"/><circle cx="65" cy="37" r="5"/>',
+  bridge: '<path d="M11 69 C34 45 66 45 89 69"/><path d="M11 70 L89 70 M27 58 L27 77 M50 51 L50 77 M73 58 L73 77"/><path d="M9 87 C25 80 37 93 50 87 C63 81 75 93 91 87"/>',
+  ladder: '<path d="M35 13 L34 87 M65 12 L66 88"/><path d="M34 31 L66 30 M34 49 L66 48 M34 67 L66 66"/>',
+  pyramid: '<path d="M50 13 L89 83 L11 83Z"/><path d="M29 60 L71 60 M39 42 L61 42"/>',
+  cube: '<path d="M50 13 L81 31 L81 67 L50 87 L19 67 L19 31Z"/><path d="M19 31 L50 48 L81 31 M50 48 L50 87"/>',
+  cylinder: '<ellipse cx="50" cy="25" rx="27" ry="11"/><path d="M23 25 L23 71 C23 82 77 82 77 71 L77 25"/>',
+  snow: '<path d="M50 13 L50 87 M19 33 L81 67 M81 33 L19 67"/><path d="M50 13 L41 24 M50 13 L59 24 M50 87 L41 76 M50 87 L59 76"/>',
+  mountain: '<path d="M9 83 L38 35 L55 57 L67 43 L91 83Z"/><path d="M38 35 L47 47 L38 53 L31 46Z"/><circle cx="77" cy="23" r="8"/>',
+  bird: '<path d="M23 58 C34 37 57 31 73 42 L87 37 L77 50 C75 67 58 79 41 73 C31 69 23 65 23 58Z"/><circle cx="67" cy="45" r="2.8" fill="#000000"/><path d="M43 73 L39 85 M54 73 L54 85"/>',
+  house: '<path d="M19 52 L50 23 L81 52"/><path d="M29 51 L71 50 L71 85 L29 86Z"/><path d="M44 85 L44 65 L57 65 L57 85"/><path d="M34 59 L41 59 L41 66 L34 66Z M60 59 L67 59 L67 66 L60 66Z"/>',
+  car: '<path d="M19 62 L27 41 L65 41 L79 62"/><path d="M13 59 L87 58 L87 77 L13 78Z"/><circle cx="31" cy="79" r="8"/><circle cx="69" cy="79" r="8"/>',
+  phone: '<path d="M31 13 L69 12 L70 87 L30 88Z"/><path d="M37 23 L63 22 L63 69 L37 70Z"/><circle cx="50" cy="78" r="3"/>',
+  computer: '<path d="M17 23 L83 22 L84 67 L16 68Z"/><path d="M23 29 L77 28 L77 61 L23 62Z"/><path d="M50 68 L50 77 M33 83 L67 83"/>',
+  robot: '<path d="M25 31 L75 30 L76 71 L24 72Z"/><circle cx="41" cy="50" r="3.4" fill="#000000"/><circle cx="59" cy="50" r="3.4" fill="#000000"/><path d="M41 63 L59 63 M50 30 L50 19"/><circle cx="50" cy="14" r="5"/>',
+  eye: '<path d="M7 50 C25 25 75 25 93 50 C75 75 25 75 7 50Z"/><circle cx="50" cy="50" r="18"/><circle cx="50" cy="50" r="8" fill="#000000"/>',
+  blocks: '<path d="M15 57 L44 56 L45 85 L14 86Z"/><path d="M49 57 L78 56 L79 85 L48 86Z"/><path d="M32 25 L61 24 L62 53 L31 54Z"/>',
+  speech: '<path d="M17 23 L83 22 L84 61 L53 61 L35 81 L35 61 L16 62Z"/><circle cx="35" cy="42" r="3" fill="#000000"/><circle cx="50" cy="42" r="3" fill="#000000"/><circle cx="65" cy="42" r="3" fill="#000000"/>',
+  pencil: '<path d="M62 11 L87 36 L41 83 L17 87 L21 63Z"/><path d="M56 19 L79 42"/><path d="M21 63 L41 83"/>',
+  chart: '<path d="M15 17 L85 16 L86 79 L14 80Z"/><path d="M25 71 L75 71"/><path d="M29 71 L29 53 M45 71 L45 41 M61 71 L61 29"/><path d="M27 46 L46 34 L65 25"/>',
+  target: '<circle cx="50" cy="50" r="36"/><circle cx="50" cy="50" r="24"/><circle cx="50" cy="50" r="11"/><path d="M50 50 L81 19"/><path d="M81 19 L70 21 L79 30Z"/>',
+  circle: '<path d="M50 16 C70 15 84 30 84 50 C84 70 69 84 50 84 C31 84 16 69 16 50 C16 31 31 17 50 16Z"/>',
+  box: '<path d="M19 19 L81 18 L82 81 L18 82Z"/>',
+  triangle: '<path d="M50 15 L87 83 L13 83Z"/>',
+  iceberg: '<path d="M19 57 C34 50 44 61 57 55 C71 49 81 57 91 53"/><path d="M35 55 L50 19 L67 55 L61 77 L50 87 L39 77Z"/><path d="M35 55 L67 55"/>',
+  /* v169: the full Make Models vocabulary — every visual form
+     from the references has a drawing Julie can pick. */
+  venn: '<circle cx="38" cy="50" r="24"/><circle cx="62" cy="50" r="24"/>',
+  timeline: '<path d="M10 58 L88 58"/><path d="M80 50 L90 58 L80 66"/><path d="M24 58 L24 44 M44 58 L44 44 M64 58 L64 44"/><circle cx="24" cy="38" r="5"/><circle cx="44" cy="38" r="5"/><circle cx="64" cy="38" r="5"/>',
+  coordinate: '<path d="M50 12 L50 88 M12 50 L88 50"/><path d="M50 12 L43 22 M50 12 L57 22 M88 50 L78 43 M88 50 L78 57"/><path d="M24 76 C38 70 44 44 58 34 C66 28 72 26 80 25"/>',
+  cycle: '<path d="M50 13 C71 13 85 29 85 48"/><path d="M85 48 L72 41 M85 48 L74 59"/><path d="M50 87 C29 87 15 71 15 52"/><path d="M15 52 L28 59 M15 52 L26 41"/>',
+  compare: '<path d="M50 14 L50 86"/><path d="M22 30 L40 30 L40 62 L22 62Z"/><path d="M60 42 L78 42 L78 62 L60 62Z"/><path d="M16 74 L84 74"/>',
+  journey: '<path d="M14 82 C30 60 38 70 50 50 C62 30 72 36 84 20" stroke-dasharray="6 5"/><circle cx="14" cy="82" r="5"/><path d="M84 20 C78 12 90 10 90 19 C90 27 84 33 84 33 C84 33 78 27 78 19"/>',
+  framework: '<path d="M14 24 L42 24 L42 50 L14 50Z"/><path d="M58 24 L86 24 L86 50 L58 50Z"/><path d="M36 62 L64 62 L64 86 L36 86Z"/><path d="M42 37 L58 37 M50 50 L50 62"/>',
+  mindmap: '<circle cx="50" cy="50" r="13"/><path d="M50 37 C46 26 38 20 28 18 M60 42 C70 36 78 34 86 36 M58 60 C66 68 72 72 80 74 M42 60 C34 68 28 72 20 74"/><circle cx="24" cy="17" r="6"/><circle cx="88" cy="36" r="6"/><circle cx="84" cy="76" r="6"/><circle cx="16" cy="76" r="6"/>',
+  scene: '<circle cx="76" cy="22" r="9"/><path d="M8 84 L36 44 L52 64 L64 50 L92 84Z"/><path d="M20 34 C26 28 34 30 36 36 C44 31 52 36 50 42"/>',
+  portrait: '<circle cx="50" cy="38" r="19"/><path d="M43 34 L43 35 M57 34 L57 35"/><path d="M43 46 C47 50 53 50 57 46"/><path d="M24 86 C28 68 72 68 76 86"/>',
+  flowchart: '<path d="M36 12 L64 12 L64 32 L36 32Z"/><path d="M50 32 L50 44"/><path d="M50 44 L66 58 L50 72 L34 58Z"/><path d="M50 72 L50 82"/>'
+};
+function skDoodle(kind, x, y, s) {
+  const d = SK_DOODLE[kind] || SK_DOODLE.spark;
+  const rot = skJ(x * 3 + y, 4).toFixed(1);
+  /* v167: imperfect hand proportions — slight non-uniform scale */
+  const sx = (s / 100) * (1 + skJ(x + y * 3, .05)), sy = (s / 100) * (1 + skJ(x * 5 + y, .05));
+  return `<g transform="translate(${x} ${y}) rotate(${rot}) translate(${(-s / 2).toFixed(1)} ${(-s / 2).toFixed(1)}) scale(${sx.toFixed(3)} ${sy.toFixed(3)})" fill="none" stroke="#000000" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${skHandify(d, Math.round(x * 3 + y * 7 + String(kind).length * 13))}</g>`;
+}
+/* v170 (Ajju 2026-12-05): board words are DRAWN, not typeset.
+   Wobbling a computer font is not hand-lettering — his verdict
+   on v169. Every letter and number is now built from marker
+   strokes: hand-shaped capitals in the Verbal to Visual style
+   (tall, slightly condensed, thick-thin strokes with tapered
+   ends), each letter drawn live stroke by stroke. Glyph space:
+   cap height 10 units, baseline y=10; entry = [advance, strokes]
+   where each stroke is a list of [x,y] points. */
+const SK_GLYPH = {
+  A: [5.6, [[[.3, 10], [2.8, .3], [5.3, 10]], [[1.5, 6.9], [4.1, 6.7]]]],
+  B: [5.2, [[[1, .3], [.9, 10]], [[.9, .5], [3.2, .4], [4.4, 1.5], [4.3, 3.2], [3, 4.4], [.9, 4.5]], [[.9, 4.5], [3.4, 4.5], [4.7, 6], [4.5, 8.3], [3.2, 9.9], [.9, 10]]]],
+  C: [5.2, [[[4.7, 2], [3.6, .6], [2, 1], [1, 3.2], [1, 6.6], [2, 9], [3.7, 9.8], [4.8, 8.4]]]],
+  D: [5.4, [[[1, .3], [.9, 10]], [[.9, .4], [3, .4], [4.7, 2], [4.9, 5], [4.5, 8], [3, 9.9], [.9, 10]]]],
+  E: [4.8, [[[4.4, .4], [1, .4], [.9, 10], [4.5, 10]], [[.9, 5], [3.5, 4.9]]]],
+  F: [4.6, [[[4.4, .4], [1, .4], [.9, 10]], [[.9, 4.9], [3.4, 4.9]]]],
+  G: [5.4, [[[4.9, 2.1], [3.8, .6], [2, 1.1], [1, 3.4], [1, 6.7], [2.1, 9.1], [3.9, 9.8], [5, 8.7], [5, 6.2], [3.3, 6.1]]]],
+  H: [5.6, [[[1, .3], [.9, 10]], [[4.7, .3], [4.6, 10]], [[.9, 5.1], [4.6, 5]]]],
+  I: [2.6, [[[1.3, .4], [1.3, 9.9]], [[.5, .4], [2.1, .4]], [[.5, 9.9], [2.1, 9.9]]]],
+  J: [4.2, [[[3.8, .4], [3.8, 7.4], [3, 9.5], [1.6, 9.9], [.7, 8.8]]]],
+  K: [5.4, [[[1, .3], [.9, 10]], [[4.6, .4], [1.2, 5]], [[2, 4.1], [4.9, 10]]]],
+  L: [4.6, [[[1, .3], [.9, 9.6], [1.3, 10], [4.3, 9.9]]]],
+  M: [6.8, [[[.5, 10], [.6, .4], [3.4, 5], [6.2, .4], [6.3, 10]]]],
+  N: [5.8, [[[.7, 10], [.8, .4], [5, 9.5], [5.1, .4]]]],
+  O: [5.6, [[[2.9, .3], [4.4, 1], [5, 3.2], [4.9, 6.4], [4, 8.8], [2.7, 9.9], [1.3, 8.8], [.6, 6.2], [.7, 3.2], [1.6, 1.1], [2.9, .4]]]],
+  P: [5.2, [[[1, 10], [.9, .3]], [[.9, .4], [3.4, .3], [4.6, 1.7], [4.4, 3.7], [3.2, 4.9], [.9, 4.9]]]],
+  Q: [5.8, [[[2.9, .3], [4.4, 1], [5, 3.2], [4.9, 6.4], [4, 8.8], [2.7, 9.9], [1.3, 8.8], [.6, 6.2], [.7, 3.2], [1.6, 1.1], [2.9, .4]], [[3.3, 7.4], [5.4, 10.4]]]],
+  R: [5.4, [[[1, 10], [.9, .3]], [[.9, .4], [3.4, .3], [4.6, 1.7], [4.4, 3.7], [3.2, 4.9], [.9, 4.9]], [[3, 4.9], [5, 10]]]],
+  S: [5, [[[4.4, 1.9], [3.3, .5], [1.7, .9], [1.1, 2.7], [2, 4.5], [3.8, 5.7], [4.5, 7.3], [3.8, 9.2], [2.2, 9.9], [.7, 8.7]]]],
+  T: [5.2, [[[.3, .5], [4.9, .4]], [[2.6, .4], [2.6, 10]]]],
+  U: [5.6, [[[.8, .3], [.8, 6.6], [1.6, 9.1], [2.8, 9.9], [4, 9.1], [4.8, 6.6], [4.8, .3]]]],
+  V: [5.6, [[[.3, .3], [2.8, 10], [5.3, .3]]]],
+  W: [7.4, [[[.2, .3], [1.7, 10], [3.6, 3.4], [5.5, 10], [7.2, .3]]]],
+  X: [5.4, [[[.5, .3], [4.9, 10]], [[4.9, .3], [.5, 10]]]],
+  Y: [5.4, [[[.4, .3], [2.7, 4.5], [5, .3]], [[2.7, 4.5], [2.7, 10]]]],
+  Z: [5.2, [[[.5, .5], [4.7, .4], [.7, 9.7], [4.9, 9.8]]]],
+  "0": [5, [[[2.7, .3], [4.1, 1.1], [4.6, 3.4], [4.4, 6.5], [3.5, 8.9], [2.3, 9.9], [1.1, 8.7], [.6, 6], [.7, 3.2], [1.5, 1.1], [2.7, .4]]]],
+  "1": [3.2, [[[1, 2.3], [2.1, .4], [2.1, 10]], [[1, 10], [3, 10]]]],
+  "2": [4.9, [[[.8, 2.4], [2, .6], [3.8, .8], [4.4, 2.7], [3.2, 5.3], [.8, 9.8], [4.6, 9.8]]]],
+  "3": [4.9, [[[.9, 1.3], [2.9, .4], [4.3, 1.7], [3.9, 3.7], [2.5, 4.8], [4.1, 5.5], [4.5, 7.7], [3.4, 9.7], [1.4, 9.6], [.7, 8.6]]]],
+  "4": [5.2, [[[3.4, 10], [3.4, .3], [.6, 7.1], [4.9, 7.1]]]],
+  "5": [4.9, [[[4.3, .4], [1.1, .4], [.9, 4.3], [3, 3.9], [4.5, 5.5], [4.3, 8.1], [2.7, 9.8], [.9, 9.3], [.6, 8.2]]]],
+  "6": [5, [[[4.1, 1.6], [2.3, .6], [1.1, 2.5], [.7, 6.1], [1.4, 8.9], [2.9, 9.9], [4.4, 8.7], [4.5, 6.3], [3.2, 4.9], [1.4, 5.5], [.8, 7]]]],
+  "7": [4.7, [[[.6, .4], [4.5, .4], [2.5, 10]]]],
+  "8": [5, [[[2.5, 4.9], [1.2, 3.6], [1.4, 1.4], [2.7, .4], [4, 1.3], [3.9, 3.4], [2.5, 4.9], [1.1, 6.4], [1.3, 8.7], [2.7, 9.9], [4.1, 8.8], [4.2, 6.5], [2.5, 4.9]]]],
+  "9": [5, [[[1, 8.4], [2.9, 9.5], [4.2, 7.5], [4.5, 3.8], [3.8, 1.2], [2.3, .4], [.9, 1.4], [.9, 3.7], [2.1, 5.1], [4, 4.5], [4.5, 3.2]]]],
+  " ": [3, []],
+  ".": [2, [[[1, 9.5], [1.05, 9.9]]]],
+  ",": [2.2, [[[1.3, 8.4], [.9, 10.9]]]],
+  "'": [1.9, [[[1.1, .4], [.8, 2.4]]]],
+  "-": [3.3, [[[.3, 5.2], [3, 5]]]],
+  "+": [4.2, [[[2.1, 2.4], [2.1, 7.6]], [[.5, 5], [3.7, 5]]]],
+  "/": [3.4, [[[2.9, .4], [.5, 10]]]],
+  "(": [2.7, [[[2.2, .4], [1.1, 2.6], [.9, 5.2], [1.1, 7.8], [2.2, 9.8]]]],
+  ")": [2.7, [[[.5, .4], [1.6, 2.6], [1.8, 5.2], [1.6, 7.8], [.5, 9.8]]]],
+  ":": [2, [[[1, 3.4], [1.05, 3.8]], [[1, 8.2], [1.05, 8.6]]]],
+  "!": [2, [[[1, .4], [1, 6.6]], [[1, 9.5], [1.05, 9.9]]]],
+  "?": [4.6, [[[.9, 2.2], [2, .6], [3.8, .8], [4.3, 2.7], [3, 4.5], [2.3, 6]], [[2.3, 9.4], [2.35, 9.8]]]],
+  "%": [7.6, [[[2, .6], [3.1, 1.2], [3, 2.7], [1.9, 3.3], [1, 2.5], [1.1, 1.2], [2, .7]], [[6.2, .4], [1.4, 9.8]], [[5.6, 6.6], [6.7, 7.2], [6.6, 8.7], [5.5, 9.3], [4.6, 8.5], [4.7, 7.2], [5.6, 6.7]]]],
+  "&": [5.8, [[[4.5, 9.8], [2, 6.4], [1.1, 4.6], [1.6, 2.2], [3.1, 1], [4.2, 2], [3.4, 4.2], [1.3, 7], [.7, 8.8], [2, 9.9], [3.8, 8.6], [5.1, 6.4]]]],
+};
+function skGlyphAdv(ch) { const g = SK_GLYPH[ch]; return g ? g[0] : 6.2; }
+/* v174 (Ajju 2026-12-05): letters must never touch. Measured
+   on his Verbal to Visual references, the ink-to-ink gap
+   between neighbouring letters is about 0.14 of the letter
+   height. Every glyph pair keeps at least that gap (stroke
+   width and hand drift included); the layout gate re-spaces
+   wider until the gap holds. */
+const SK_REF_GAP = 1.4; /* glyph units (10 = letter height) */
+function skGlyphInk(ch) {
+  const g = SK_GLYPH[ch];
+  if (!g || !g[1].length) return null;
+  let mn = 99, mx = -99;
+  g[1].forEach(s => s.forEach(p => { if (p[0] < mn) mn = p[0]; if (p[0] > mx) mx = p[0]; }));
+  return [mn, mx];
+}
+function skGlyphLayout(up, size) {
+  const u = (size || 17) / 10;
+  const strokeU = Math.max(1.05, (size || 17) * .125) / u;
+  let extra = 0, offsets = [], total = 0;
+  for (let pass = 0; pass < 4; pass++) {
+    offsets = []; let cursor = 0, prevRight = null, ok = true;
+    [...up].forEach(ch => {
+      const ink = skGlyphInk(ch);
+      if (!ink) { offsets.push(cursor); cursor += skGlyphAdv(ch); prevRight = cursor; return; }
+      let left = cursor + ink[0];
+      if (prevRight !== null && left - prevRight < SK_REF_GAP + strokeU + extra) {
+        cursor += (SK_REF_GAP + strokeU + extra) - (left - prevRight);
+        left = cursor + ink[0];
+      }
+      if (prevRight !== null && left - prevRight < SK_REF_GAP + strokeU) ok = false;
+      offsets.push(cursor);
+      prevRight = cursor + ink[1];
+      cursor += skGlyphAdv(ch);
+    });
+    total = (prevRight === null ? cursor : prevRight + .6);
+    if (ok) break;
+    extra += .4; /* gate failed: re-space wider and retry */
+  }
+  return { offsets, total };
+}
+function skTextUnits(t) { return skGlyphLayout(String(t || "").toUpperCase(), 17).total / 10; }
+function skGlyphStroke(pts, cx, y, u, seed, w, delay) {
+  /* v171: one smooth marker stroke per letter stroke — the
+     reference letters are continuous hand lines, not faceted
+     segments. Subdivide, drift smoothly, draw as one curve. */
+  const raw = [];
+  for (let i = 0; i < pts.length; i++) {
+    if (i) {
+      const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
+      const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 2.6));
+      for (let s = 1; s < n; s++) raw.push([ax + (bx - ax) * s / n, ay + (by - ay) * s / n]);
+    }
+    raw.push(pts[i]);
+  }
+  const P = raw.map(([gx, gy], pi) => [cx + (gx + Math.sin(seed * .41 + pi * .85) * .1) * u, y - (10 - gy + Math.cos(seed * .57 + pi * .75) * .1) * u]);
+  if (P.length < 2) return "";
+  const len = P.reduce((a, p, i) => i ? a + Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : a, 0);
+  if (len < u * .8) { const [mx, my] = P[Math.floor(P.length / 2)]; return `<circle class="sk-letter-draw" style="animation-delay:${delay}ms" cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="${(w * .55).toFixed(2)}" fill="#000000"/>`; }
+  return `<path class="sk-letter-draw" style="animation-delay:${delay}ms" pathLength="100" d="${skSmoothD(P)}" fill="none" stroke="#000000" stroke-width="${w.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+function skGlyphText(x, y, t, size, seed, anchor, cls) {
+  const up = String(t || "").toUpperCase();
+  const u = size / 10;
+  const lay = skGlyphLayout(up, size);
+  const total = lay.total * u;
+  const startX = (anchor || "middle") === "middle" ? x - total / 2 : x;
+  const sd = seed || 1;
+  let out = "";
+  [...up].forEach((ch, ci) => {
+    const g = SK_GLYPH[ch];
+    const adv = skGlyphAdv(ch) * u;
+    const cursor = startX + lay.offsets[ci] * u;
+    if (!g) { /* non-Latin fallback: keep the character readable */
+      out += `<text x="${(cursor + adv / 2).toFixed(1)}" y="${y}" font-size="${size}" font-weight="600" text-anchor="middle" fill="#000000">${mEsc(ch)}</text>`;
+      return;
+    }
+    const vs = 1 + skJ(sd + ci * 3, .03);
+    const rot = skJ(sd + ci * 11, .9) * Math.PI / 180;
+    const shift = skJ(sd + ci * 5, .18);
+    const w = Math.max(1.05, size * .125) * (1 + skJ(sd + ci * 13, .05));
+    const ccx = cursor + adv / 2, ccy = y - 5 * u;
+    const rotP = (px, py) => { const dx = px - ccx, dy = py - ccy; return [ccx + dx * Math.cos(rot) - dy * Math.sin(rot), ccy + dx * Math.sin(rot) + dy * Math.cos(rot)]; };
+    g[1].forEach((stroke, si) => {
+      const pts = stroke.map(([gx, gy]) => rotP(cursor + gx * u, y - (10 - gy) * u * vs + shift * u));
+      out += skGlyphStroke(pts.map(p => [(p[0] - cursor) / u, 10 - (y - p[1]) / u]), cursor, y, u, sd + ci * 31 + si * 7, w, ci * 55 + si * 25);
+    });
+  });
+  return `<g class="sk-glyph-text${cls ? " " + cls : ""}" role="img" aria-label="${mEsc(String(t || ""))}">${out}</g>`;
+}
+function skText(x, y, t, size, seed, anchor) {
+  /* v171: reference labels keep every word the same size; the
+     hierarchy lives in the title, not inside a label. */
+  return skGlyphText(x, y, String(t || "").toUpperCase(), size, seed, anchor);
+}
+function skTitleUnits(t) {
+  const SMALL = new Set(["A", "AN", "THE", "IS", "OF", "TO", "IN", "ON", "AND", "OR", "FOR"]);
+  return String(t || "").toUpperCase().split(/\s+/).filter(Boolean).reduce((a, w) => a + skTextUnits(w) * (SMALL.has(w) ? .74 : 1.14) + .55, 0);
+}
+function skTitleText(x, y, t, size, seed) {
+  /* v171: reference titles rank words by importance — small
+     joining words sit smaller, the topic words carry the title
+     (WHAT IS / VISUAL THINKING). Baseline stays shared. */
+  const SMALL = new Set(["A", "AN", "THE", "IS", "OF", "TO", "IN", "ON", "AND", "OR", "FOR"]);
+  const words = String(t || "").toUpperCase().split(/\s+/).filter(Boolean);
+  const widths = words.map(w => skTextUnits(w) * size * (SMALL.has(w) ? .74 : 1.14));
+  const total = widths.reduce((a, b) => a + b, 0) + Math.max(0, words.length - 1) * size * .55;
+  let cursor = x - total / 2, out = "";
+  words.forEach((w, wi) => {
+    out += skGlyphText(cursor, y, w, size * (SMALL.has(w) ? .74 : 1.14), (seed || 1) + wi * 97, "start", "sk-title");
+    cursor += widths[wi] + size * .55;
+  });
+  return out;
+}
+/* v166: one simple drawing, label written under it. No frames,
+   no badges, no decorative shapes — a normal person explaining
+   on a whiteboard. The drawing strokes carry class sk-draw so
+   they draw live while the step is spoken. */
+/* v169 (Ajju 2026-12-05): Julie analyses each step and picks the
+   visual form + animation that fit its meaning — the full Make
+   Models vocabulary (flowchart, timeline, Venn, pyramid,
+   coordinate system, map, portrait, visual metaphor, scene)
+   plus compare, cycle, journey, framework, mind map and
+   infographic forms. Every topic gets a visual explanation,
+   never text-only; shapes, characters and visuals animate
+   while the step is explained. */
+/* v169 (Ajju 2026-12-05): live stickman animation — for person
+   and behavioural steps the stickman ACTS OUT the behaviour
+   being explained (walk, point, think, stop, jump, phone,
+   write, eat, wave, gesture), synced to the spoken step: the
+   action runs only while its step is the focused/spoken one. */
+/* v173 style-guide lecture board: the 24-style catalog (guide
+   section 4) mapped onto Julie's white board, original
+   drawings only. v176 (Ajju 2026-12-05): every style must look
+   different at one glance — the pure black thin-marker rule
+   belongs to the board styles (B sketchnote, C whiteboard);
+   the other styles keep their guide-defined looks (dark glass
+   card, coloured branches, pastel pipeline, gold title frame,
+   torn paper, split tints...) via SK_STYLE_LOOK stages. */
+const SK_STYLE_CATALOG = {
+  A: { code: "A", name: "Glass stick-man card", ideas: ["person action", "feeling", "story", "social psychology", "viewer question"], form: "stickman", doodle: "person", renderer: "stickman-scene" },
+  B: { code: "B", name: "Sketchnote / visual-thinking page", ideas: ["summary", "recap", "big picture", "how-to", "many parts"], form: "drawing", doodle: "scene", renderer: "sketchnote" },
+  C: { code: "C", name: "Whiteboard hand-drawing animation", ideas: ["lecture", "storytelling", "step-by-step explanation"], form: "whiteboard", doodle: "scene", renderer: "marker-tip" },
+  D: { code: "D", name: "Visual vocabulary marks row", ideas: ["stages", "learning path", "cause effect chain"], form: "flowchart", doodle: "flowchart", renderer: "marks-chain" },
+  E: { code: "E", name: "Mind map / radial map", ideas: ["many sub-ideas", "brainstorm", "reasons why"], form: "mindmap", doodle: "mindmap", renderer: "mindmap" },
+  F: { code: "F", name: "Flowchart / process", ideas: ["process", "decision", "algorithm", "what happens"], form: "flowchart", doodle: "flowchart", renderer: "flowchart" },
+  G: { code: "G", name: "Timeline", ideas: ["history", "life stages", "change over time"], form: "timeline", doodle: "timeline", renderer: "timeline" },
+  H: { code: "H", name: "Venn / overlap", ideas: ["shared part", "comparison", "sweet spot"], form: "venn", doodle: "venn", renderer: "venn" },
+  I: { code: "I", name: "2x2 matrix / coordinate system", ideas: ["trade-off", "classify", "priorities", "graph"], form: "coordinate", doodle: "coordinate", renderer: "coordinate" },
+  J: { code: "J", name: "Pyramid / hierarchy / layers", ideas: ["levels", "foundations", "priorities"], form: "pyramid", doodle: "pyramid", renderer: "pyramid" },
+  K: { code: "K", name: "Visual metaphor", ideas: ["hidden cause", "abstract idea", "emotional idea", "balance", "connection", "growth"], form: "metaphor", doodle: "iceberg", renderer: "metaphor" },
+  L: { code: "L", name: "Comic-strip scene / storyboard panels", ideas: ["story", "dialogue", "before after behaviour"], form: "comic", doodle: "person", renderer: "comic-panels" },
+  M: { code: "M", name: "Graphic recording / big wall poster", ideas: ["summary poster", "chapter overview", "recap zoom-out"], form: "poster", doodle: "scene", renderer: "poster-cluster" },
+  N: { code: "N", name: "Research architecture diagram", ideas: ["system inside", "technical system", "science study", "modules"], form: "pipeline", doodle: "pipeline", renderer: "pipeline" },
+  O: { code: "O", name: "Cycle / wheel infographic", ideas: ["repeating cycle", "habit loop", "water cycle", "parts of a whole"], form: "cycle", doodle: "cycle", renderer: "cycle" },
+  P: { code: "P", name: "Pictogram / data build-up", ideas: ["number", "statistic", "most people", "amount comparison"], form: "pictogram", doodle: "pictogram", renderer: "pictogram" },
+  Q: { code: "Q", name: "Concrete math / visual models", ideas: ["maths", "ratio", "money quantity", "fraction"], form: "math", doodle: "math", renderer: "concrete-math" },
+  R: { code: "R", name: "Kinetic typography + keyword captions", ideas: ["main message", "quote", "hook", "punchline"], form: "kinetic", doodle: "kinetic", renderer: "kinetic-type" },
+  S: { code: "S", name: "Paper cut-out / collage", ideas: ["personal story", "memory", "culture", "warm tone"], form: "collage", doodle: "scene", renderer: "torn-note" },
+  T: { code: "T", name: "Split screen / before-after", ideas: ["contrast", "double standard", "transformation", "myth fact"], form: "compare", doodle: "compare", renderer: "split" },
+  U: { code: "U", name: "Journey / map path", ideas: ["life journey", "steps to a goal", "migration", "progress"], form: "journey", doodle: "journey", renderer: "journey" },
+  V: { code: "V", name: "Evidence / study card", ideas: ["proof", "study", "source", "checked claim"], form: "evidence", doodle: "evidence", renderer: "evidence-card" },
+  W: { code: "W", name: "Title intro + chapter intro cards", ideas: ["video opening", "chapter opening"], form: "title", doodle: "scene", renderer: "title-frame" },
+  X: { code: "X", name: "Character close-up emotion beat", ideas: ["emotional turning point", "feeling close-up", "viewer question"], form: "closeup", doodle: "person", renderer: "character-closeup" }
+};
+function skStepText(step) { return `${(step && step.head) || ""} ${(step && step.line) || ""}`.toLowerCase(); }
+function skArcOf(step) { return String((step && (step.arc || step.phase)) || "").toLowerCase(); }
+function skMetaphorVariant(step) {
+  const s = skStepText(step);
+  if (/mirror|self.?image|look at (herself|himself|yourself)|reflection/.test(s)) return "mirror";
+  if (/chain|trapped|control|break free|free from|locked/.test(s)) return "chain";
+  if (/bridge|connect|gap between|two sides/.test(s)) return "bridge";
+  if (/seed|tree|grow|growth|root/.test(s)) return "seedtree";
+  if (/mountain|struggle|climb|hard path/.test(s)) return "mountain";
+  if (/balance|unfair|scale|weigh|equal|unequal/.test(s)) return "scale";
+  return "iceberg";
+}
+function skMathVariant(step) {
+  const s = skStepText(step);
+  if (/balance|equation|equals|equal to|taraju/.test(s)) return "balance";
+  if (/number line|count on|position|greater|smaller|less than|more than/.test(s)) return "numberline";
+  return "fraction";
+}
+function skPictogramCounts(step) {
+  const s = skStepText(step);
+  const clampTotal = b => Math.max(4, Math.min(10, Math.round(b) || 10));
+  let m = /(\d+)\s*(?:of|\/)\s*(\d+)/.exec(s);
+  if (m) { const a = Number(m[1]), b = Number(m[2]); if (b > 10) return { total: 10, filled: Math.max(0, Math.min(10, Math.round(a / b * 10))) }; const total = clampTotal(b); return { total, filled: Math.max(0, Math.min(total, a)) }; }
+  m = /(\d+(?:\.\d+)?)\s*(?:%|percent)/.exec(s);
+  if (m) return { total: 10, filled: Math.max(0, Math.min(10, Math.round(Number(m[1]) / 10))) };
+  if (/\bmost\b|majority|many people|most students/.test(s)) return { total: 10, filled: 7 };
+  if (/\bhalf\b/.test(s)) return { total: 10, filled: 5 };
+  if (/\bfew\b|very few/.test(s)) return { total: 10, filled: 3 };
+  const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  for (const w of Object.keys(words)) if (new RegExp(`\\b${w}\\b`).test(s)) return { total: 10, filled: words[w] };
+  m = /\b(\d+)\b/.exec(s);
+  if (m) return { total: 10, filled: Math.max(0, Math.min(10, Number(m[1]))) };
+  return { total: 10, filled: 5 };
+}
+function skKeywordForStep(step) {
+  if (step && step.keyword) return String(step.keyword).trim().split(/\s+/)[0].replace(/[^A-Za-z0-9%]/g, "") || "POINT";
+  const line = String((step && step.line) || "");
+  const caps = line.split(/\s+/).find(w => { const clean = w.replace(/[^A-Za-z]/g, ""); return clean.length >= 3 && clean === clean.toUpperCase(); });
+  if (caps) return caps.replace(/[^A-Za-z0-9%]/g, "");
+  const STOP = new Set(["the", "a", "an", "is", "are", "of", "to", "in", "on", "and", "or", "it", "its", "this", "that", "with", "from"]);
+  const words = `${(step && step.head) || ""} ${line}`.split(/[^A-Za-z0-9%]+/).filter(w => w.length > 2 && !STOP.has(w.toLowerCase()));
+  words.sort((a, b) => b.length - a.length);
+  return words[0] || "POINT";
+}
+function skEvidenceNumber(step) {
+  const s = `${(step && step.head) || ""} ${(step && step.line) || ""}`;
+  const m = /(\d+(?:\.\d+)?\s*(?:%|percent))|(\b\d{4}\b)|(\b\d+(?:\.\d+)?\b)/i.exec(s);
+  return m ? m[0].replace(/\s+/g, "") : "";
+}
+function skStyleForStep(step, ctx) {
+  const explicit = String((step && (step.styleCode || step.catalogStyle)) || "").toUpperCase();
+  if (SK_STYLE_CATALOG[explicit]) return explicit;
+  const s = skStepText(step), arc = skArcOf(step);
+  const index = ctx && Number.isFinite(ctx.index) ? ctx.index : (step && Number.isFinite(step.index) ? step.index : -1);
+  const total = ctx && Number.isFinite(ctx.total) ? ctx.total : (step && Number.isFinite(step.total) ? step.total : 0);
+  if ((step && step.opening) || /opening|title|chapter|intro/.test(arc) || index === 0 || /\bwelcome\b|chapter (one|two|three|1|2|3)/.test(s)) return "W";
+  if (/recap/.test(arc) || /\brecap\b|summary|main points|remember all|all together|whole picture|zoom out|poster/.test(s)) return /poster|whole picture|zoom out|final board/.test(s) || (total > 1 && index === total - 1) ? "M" : "B";
+  if (/evidence/.test(arc)) return /most|percent|%|\d+\s*of\s*\d+/.test(s) && !/study|research|journal|source/.test(s) ? "P" : "V";
+  if (/fraction|half|quarter|ratio|equation|equals|add|subtract|multiply|divide|number line|maths?|calculate|balance.*equation/.test(s)) return "Q";
+  if (/study|research|journal|source|evidence|proof|proves|authors/.test(s)) return "V";
+  if (/\d|percent|%|statistics|survey|most people|many people|few people|count of/.test(s)) return "P";
+  if (/hidden|invisible|under the surface|root cause|subconscious|iceberg|unseen|metaphor|mirror|self.?image|chain|trapped|bridge|unfair|balance|scale|seed.*tree|seed grows|growth metaphor|mountain.*struggle|struggle.*climb/.test(s)) return "K";
+  if (/system|inside.*works|module|pipeline|input.*output|machine works|organ works|architecture|data flow|research pipeline/.test(s)) return "N";
+  if (/cycle|repeat|again and again|round and round|loop/.test(s)) return "O";
+  if (/pyramid|levels|layers|foundation|hierarchy|priority|priorities/.test(s)) return "J";
+  if (/overlap|common|share|both have|sweet spot|venn/.test(s)) return "H";
+  if (/myth|misconception|many people think|actually/.test(s) || /check|misconception/.test(arc)) return "T";
+  if (/comic|panels|dialogue|story scene|same house|different lessons/.test(s)) return "L";
+  if (/compare|difference|versus|\bvs\b|contrast|double standard|before.*after|then.*now|transformation/.test(s)) return "T";
+  if (/graph|axis|quadrant|trade.?off|classify|matrix|increase.*decrease|decrease.*increase/.test(s)) return "I";
+  if (/mind ?map|brainstorm|many reasons|sub.?ideas|branches|related ideas|all the reasons/.test(s)) return "E";
+  if (/journey|migration|steps to a goal|road to|path to|progress path/.test(s)) return "U";
+  if (/timeline|history|years|year|life stages|over time|\bages\b|8 years|20 years/.test(s)) return "G";
+  if (/stages|sequence|learning path|cause.*effect|marks.*models|models.*meaning/.test(s)) return "D";
+  if (/watch|draw|teacher|whiteboard|lecture|storytelling/.test(s)) return "C";
+  if (/comic|panels|dialogue|story scene|same house|different lessons/.test(s)) return "L";
+  if (/memory|photo|photograph|culture|childhood|personal story/.test(s)) return "S";
+  if (/main message|quote|punchline|key line|never forget|hook line/.test(s)) return "R";
+  const person = /\b(girl|boy|woman|man|mother|father|student|teacher|person|people|she|he|her|him|they)\b|feels?|sad|angry|happy|afraid|ashamed|proud|cries|tears|adjusts?/.test(s);
+  if (person) return /cries|tears|wipe|head down|chest out|shrug|emotional|turning point|who taught us|what do you think|\?/.test(s) || /question|open/.test(arc) ? "X" : "A";
+  if (/process|decision|algorithm|flowchart|what happens|turns into|turns|forms|falls|collects|moves|makes|takes|gives|releases|step by step|first.*then|chesthundhi|theesukuntundhi|theesukuntayi|pampisthayi|vaduluthundhi|peruguthundhi|thayaru|jaruguthundhi/.test(s)) return "F";
+  if (/intuition/.test(arc)) return /like|example|kitchen|school|road/.test(s) ? "K" : "B";
+  if (/build/.test(arc)) return "C";
+  if (/hook/.test(arc)) return /\?|picture this/.test(s) ? "X" : "R";
+  return "B";
+}
+function skStyleMeta(step, ctx) {
+  const code = skStyleForStep(step, ctx);
+  return { code, variant: code === "K" ? skMetaphorVariant(step) : code === "Q" ? skMathVariant(step) : "", keyword: skKeywordForStep(step), counts: skPictogramCounts(step), evidence: skEvidenceNumber(step) };
+}
+function skStyleMeaningOk(fm, step, i, total) {
+  if (!fm || !SK_STYLE_CATALOG[fm.style]) return false;
+  const s = skStepText(step), arc = skArcOf(step);
+  if (fm.style === "W") return i === 0 || /opening|title|chapter|intro/.test(arc) || !!(step && step.opening);
+  if (fm.style === "P") return /\d|percent|%|most|many|few|statistics|survey/.test(s) || /evidence/.test(arc);
+  if (fm.style === "Q") return /fraction|half|quarter|ratio|equation|equals|add|subtract|multiply|divide|number line|maths?|calculate|balance/.test(s);
+  if (fm.style === "V") return /study|research|journal|source|evidence|proof|proves|authors|\d/.test(s) || /evidence/.test(arc);
+  if (fm.style === "N") return /system|module|pipeline|input|output|machine|organ|architecture|data/.test(s);
+  if (fm.style === "K") return /hidden|invisible|cause|metaphor|mirror|chain|bridge|balance|scale|seed|tree|mountain|unfair|control|like/.test(s) || /intuition/.test(arc);
+  if (["A", "X", "L"].includes(fm.style)) return /\b(girl|boy|woman|man|mother|father|student|teacher|person|people|she|he|her|him|they)\b|feel|sad|angry|happy|afraid|story|dialogue|\?/.test(s) || /hook|question/.test(arc);
+  if (fm.style === "R") return /main message|quote|punchline|key line|never forget|hook|picture this/.test(s) || /hook/.test(arc);
+  return skStyleForStep(step, { index: i, total }) === fm.style;
+}
+/* Guide section 5 stick-man system: one family, two-segment
+   limbs, identity marks instead of faces, emotion faces only
+   when the line needs feeling. Coordinates live in a 100x100
+   drawing box: head diameter 18, body 37, arm segments 14+14,
+   leg segments 18+16 (guide proportions scaled to the board). */
+const SK_STICK = { headR: 9, body: 37, armUpper: 14, armLower: 14, legUpper: 18, legLower: 16 };
+const SK_POSE_LIBRARY = {
+  stand: { action: "gesture", face: "none", points: { head: [50, 18], neck: [50, 27], shoulder: [50, 32], hip: [50, 64], elbowL: [37, 45], handL: [31, 59], elbowR: [63, 45], handR: [69, 59], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } },
+  "head-down": { action: "phone", face: "sad", points: { head: [46, 24], neck: [49, 33], shoulder: [50, 37], hip: [50, 64], elbowL: [40, 48], handL: [42, 61], elbowR: [60, 48], handR: [58, 61], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } },
+  "chest-out": { action: "jump", face: "smile", points: { head: [50, 16], neck: [50, 25], shoulder: [50, 30], hip: [50, 63], elbowL: [31, 42], handL: [43, 58], elbowR: [69, 42], handR: [57, 58], kneeL: [41, 80], footL: [34, 95], kneeR: [59, 80], footR: [66, 95] } },
+  shrug: { action: "stop", face: "sad", points: { head: [50, 19], neck: [50, 28], shoulder: [50, 32], hip: [50, 64], elbowL: [33, 39], handL: [27, 29], elbowR: [67, 39], handR: [73, 29], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } },
+  point: { action: "point", face: "none", points: { head: [50, 18], neck: [50, 27], shoulder: [50, 32], hip: [50, 64], elbowL: [37, 45], handL: [31, 59], elbowR: [64, 36], handR: [81, 30], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } },
+  "wipe-eyes": { action: "gesture", face: "tears", points: { head: [50, 20], neck: [50, 29], shoulder: [50, 34], hip: [50, 64], elbowL: [38, 43], handL: [44, 26], elbowR: [62, 43], handR: [56, 26], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } },
+  kneel: { action: "sit", face: "none", points: { head: [50, 24], neck: [50, 33], shoulder: [50, 37], hip: [50, 58], elbowL: [38, 49], handL: [34, 61], elbowR: [62, 49], handR: [66, 61], kneeL: [40, 79], footL: [33, 92], kneeR: [60, 79], footR: [67, 92] } },
+  walk: { action: "walk", face: "none", points: { head: [52, 18], neck: [51, 27], shoulder: [51, 32], hip: [50, 63], elbowL: [39, 44], handL: [32, 56], elbowR: [63, 45], handR: [70, 58], kneeL: [39, 78], footL: [28, 94], kneeR: [60, 77], footR: [72, 92] } },
+  "arms-crossed": { action: "stop", face: "angry", points: { head: [50, 18], neck: [50, 27], shoulder: [50, 32], hip: [50, 64], elbowL: [35, 48], handL: [59, 53], elbowR: [65, 48], handR: [41, 53], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } },
+  hug: { action: "gesture", face: "smile", points: { head: [50, 18], neck: [50, 27], shoulder: [50, 32], hip: [50, 64], elbowL: [34, 45], handL: [45, 54], elbowR: [66, 45], handR: [55, 54], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } },
+  "look-at-viewer": { action: "wave", face: "viewer", points: { head: [50, 18], neck: [50, 27], shoulder: [50, 32], hip: [50, 64], elbowL: [36, 44], handL: [29, 52], elbowR: [64, 44], handR: [71, 52], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } },
+  think: { action: "think", face: "think", points: { head: [50, 18], neck: [50, 27], shoulder: [50, 32], hip: [50, 64], elbowL: [38, 46], handL: [34, 59], elbowR: [63, 45], handR: [55, 28], kneeL: [43, 80], footL: [37, 95], kneeR: [57, 80], footR: [63, 95] } }
+};
+function skStickPose(step) {
+  const s = skStepText(step);
+  if (/wipe|cries|crying|tears/.test(s)) return "wipe-eyes";
+  if (/shrug|what can we do|helpless|just how it is/.test(s)) return "shrug";
+  if (/chest out|proud|dominant|entitled|confident/.test(s)) return "chest-out";
+  if (/arms crossed|refuse|closed|doesn'?t listen|angry/.test(s)) return "arms-crossed";
+  if (/hug|comfort|holds her|holds him/.test(s)) return "hug";
+  if (/kneel|powerless|small child|8.?year|eight.?year/.test(s)) return "kneel";
+  if (/who taught us|what do you think|look at viewer|\?/.test(s)) return "look-at-viewer";
+  if (/think|realise|realize|wait.*why|decide|decision/.test(s)) return "think";
+  if (/point|notice|look|see|cue|signal/.test(s)) return "point";
+  if (/walk|journey|years later|goes|going/.test(s)) return "walk";
+  if (/sad|ashamed|afraid|head down|adjust|endure|enduring/.test(s)) return "head-down";
+  const act = skStickAction(step);
+  return { run: "walk", walk: "walk", jump: "chest-out", phone: "head-down", sit: "kneel", wave: "look-at-viewer", stop: "shrug", point: "point", think: "think" }[act] || "stand";
+}
+function skNamedIdentity(step) {
+  const s = skStepText(step);
+  const named = [["king", /\b(king|royal|prince)\b/], ["mother", /\b(mother|mom|amma|mummy)\b/], ["researcher", /\b(researcher|scientist|doctor|professor)\b/], ["girl", /\b(girl|daughter|sister|woman)\b/]];
+  let best = "", bestAt = Infinity;
+  for (const [id, r] of named) { const m = r.exec(s); if (m && m.index < bestAt) { best = id; bestAt = m.index; } }
+  return best;
+}
+function skStickIdentity(step) {
+  return skNamedIdentity(step) || (/\b(she|her)\b/.test(skStepText(step)) ? "girl" : "");
+}
+function skLectureIdentities(steps) {
+  let female = "", male = "";
+  return (steps || []).map(step => {
+    const s = skStepText(step), id = skNamedIdentity(step);
+    if (id === "mother" || id === "girl") female = id;
+    if (id === "king" || id === "researcher") male = id;
+    if (id) return id;
+    if (/\b(she|her)\b/.test(s)) return female || "girl";
+    if (/\b(he|him)\b/.test(s)) return male || "";
+    return "";
+  });
+}
+function skStickAction(step) {
+  const s = `${step.head || ""} ${step.line || ""}`.toLowerCase();
+  const A = [
+    ["run", /run|running|parugu/],
+    ["walk", /walk|goes|going|move|velth|nadusth|routine|repeat|again|malli/],
+    ["point", /notice|see|look|cue|signal|chudu|gamaninchu|spot/],
+    ["think", /think|decide|decision|alochana|nirnayam|choose/],
+    ["stop", /stop|avoid|resist|aapu|vaddu|control/],
+    ["jump", /reward|happy|success|win|santosham|gelupu/],
+    ["phone", /phone|scroll|mobile|screen/],
+    ["write", /write|study|read|homework|chaduvu|raayi/],
+    ["eat", /eat|drink|food|tinu|tagu/],
+    ["wave", /hello|greet|wave|hi\b/],
+    ["sit", /sit|rest|relax|kurcho/],
+    ["gesture", /say|talk|explain|cheppu|matladu|ask|adugu/],
+  ];
+  for (const [a, r] of A) if (r.test(s)) return a;
+  return "gesture";
+}
+function skLocalGroup(dr, inner) {
+  return `<g transform="translate(${(dr.cx - dr.ds / 2).toFixed(1)} ${(dr.cy - dr.ds / 2).toFixed(1)}) scale(${(dr.ds / 100).toFixed(3)})" fill="none" stroke="#000000" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${inner}</g>`;
+}
+function skFrameD(x1, y1, x2, y2, r) {
+  return `M${x1 + r} ${y1} L${x2 - r} ${y1} Q${x2} ${y1} ${x2} ${y1 + r} L${x2} ${y2 - r} Q${x2} ${y2} ${x2 - r} ${y2} L${x1 + r} ${y2} Q${x1} ${y2} ${x1} ${y2 - r} L${x1} ${y1 + r} Q${x1} ${y1} ${x1 + r} ${y1} Z`;
+}
+function skStickFace(face, hx, hy, identity, seed, big) {
+  if (face === "none" && identity !== "researcher") return "";
+  const u = big ? 2.6 : 1;
+  let out = "";
+  if (identity === "researcher") {
+    out += skHandCircle(hx - 3.4 * u, hy - 1 * u, 3.2 * u, 3.2 * u, seed + 21, false) + skHandCircle(hx + 3.4 * u, hy - 1 * u, 3.2 * u, 3.2 * u, seed + 23, false) + skHandEls(`M${hx - .6 * u} ${hy - 1 * u} L${hx + .6 * u} ${hy - 1 * u}`, seed + 25, 2.2);
+  }
+  out += skHandCircle(hx - 3 * u, hy - 1 * u, .9 * u, .9 * u, seed + 27, true) + skHandCircle(hx + 3 * u, hy - 1 * u, .9 * u, .9 * u, seed + 29, true);
+  if (face === "sad" || face === "tears") out += skHandEls(`M${hx - 3 * u} ${hy + 5 * u} Q${hx} ${hy + 2.6 * u} ${hx + 3 * u} ${hy + 5 * u}`, seed + 31, 2.2);
+  else if (face === "angry") out += skHandEls(`M${hx - 4 * u} ${hy - 4 * u} L${hx - 1.5 * u} ${hy - 2.6 * u} M${hx + 4 * u} ${hy - 4 * u} L${hx + 1.5 * u} ${hy - 2.6 * u} M${hx - 2.6 * u} ${hy + 4.6 * u} L${hx + 2.6 * u} ${hy + 4.6 * u} M${hx - 6 * u} ${hy - 11 * u} L${hx - 3 * u} ${hy - 14 * u} L${hx} ${hy - 11 * u} L${hx + 3 * u} ${hy - 14 * u} L${hx + 6 * u} ${hy - 11 * u}`, seed + 33, 2.2);
+  else if (face === "afraid") out += skHandEls(`M${hx - 4 * u} ${hy - 4.4 * u} Q${hx - 3 * u} ${hy - 5.4 * u} ${hx - 1.6 * u} ${hy - 4.4 * u} M${hx + 1.6 * u} ${hy - 4.4 * u} Q${hx + 3 * u} ${hy - 5.4 * u} ${hx + 4 * u} ${hy - 4.4 * u}`, seed + 35, 2.2) + skHandCircle(hx, hy + 4.4 * u, 1.5 * u, 1.8 * u, seed + 37, false);
+  else if (face !== "none") out += skHandEls(`M${hx - 3 * u} ${hy + 3.4 * u} Q${hx} ${hy + 5.8 * u} ${hx + 3 * u} ${hy + 3.4 * u}`, seed + 39, 2.2);
+  if (face === "tears") out += skHandEls(`M${hx - 6.4 * u} ${hy + 2 * u} C${hx - 7.4 * u} ${hy + 4 * u} ${hx - 7 * u} ${hy + 6 * u} ${hx - 6 * u} ${hy + 6.4 * u} C${hx - 5 * u} ${hy + 6 * u} ${hx - 5 * u} ${hy + 4 * u} ${hx - 6.4 * u} ${hy + 2 * u} M${hx + 6.4 * u} ${hy + 2 * u} C${hx + 5.4 * u} ${hy + 4 * u} ${hx + 5.8 * u} ${hy + 6 * u} ${hx + 6.8 * u} ${hy + 6.4 * u} C${hx + 7.8 * u} ${hy + 6 * u} ${hx + 7.8 * u} ${hy + 4 * u} ${hx + 6.4 * u} ${hy + 2 * u}`, seed + 41, 2);
+  return out;
+}
+function skStickIdentityMarks(identity, head, shoulder, hip, seed, big) {
+  const hx = head[0], hy = head[1], u = big ? 2.6 : 1;
+  let headMarks = "", bodyMarks = "";
+  if (identity === "girl") {
+    const hairMid = Math.min(hy + 17 * u, 76), hairEnd = Math.min(hy + 25 * u, 84);
+    headMarks += skHandEls(`M${hx + 5 * u} ${hy - 7 * u} L${hx + 11 * u} ${hy - 10 * u} L${hx + 11 * u} ${hy - 4 * u} Z M${hx + 5 * u} ${hy - 7 * u} L${hx - 1 * u} ${hy - 10 * u} L${hx - 1 * u} ${hy - 4 * u} Z M${hx - 8 * u} ${hy - 3 * u} C${hx - 11 * u} ${hy + 7 * u} ${hx - 10 * u} ${hairMid} ${hx - 7 * u} ${hairEnd}`, seed + 43, 2.2);
+  } else if (identity === "king") {
+    headMarks += skHandEls(`M${hx - 7 * u} ${hy - 7 * u} L${hx - 5 * u} ${hy - 13 * u} L${hx - 2 * u} ${hy - 8 * u} L${hx + 1 * u} ${hy - 14 * u} L${hx + 4 * u} ${hy - 8 * u} L${hx + 7 * u} ${hy - 13 * u} L${hx + 8 * u} ${hy - 7 * u} Z`, seed + 45, 2.2);
+  } else if (identity === "mother") {
+    const top = shoulder[1] + 5 * u, bottom = hip[1] - 5 * u;
+    bodyMarks += skHandEls(`M${hx - 6 * u} ${top} L${hx + 6 * u} ${top} L${hx + 8 * u} ${bottom} L${hx - 8 * u} ${bottom} Z M${hx - 7 * u} ${(top + bottom) / 2} L${hx + 7 * u} ${(top + bottom) / 2}`, seed + 47, 2.2);
+  }
+  return { headMarks, bodyMarks };
+}
+function skStickman(step, cx, cy, ds, opts) {
+  const poseName = (opts && opts.pose) || skStickPose(step);
+  const pose = SK_POSE_LIBRARY[poseName] || SK_POSE_LIBRARY.stand;
+  const act = pose.action || skStickAction(step);
+  const identity = (opts && opts.identity) || (step && step._skIdentity) || skStickIdentity(step);
+  const P = pose.points, seed = Math.round(cx * 3 + cy * 7 + ds + poseName.length * 11);
+  const seg = (a, b, c, sd) => skHandEls(`M${a[0]} ${a[1]} L${b[0]} ${b[1]} L${c[0]} ${c[1]}`, seed + sd, 2.6);
+  const marks = skStickIdentityMarks(identity, P.head, P.shoulder, P.hip, seed, false);
+  const head = `<g class="sk-stick-head">${skHandCircle(P.head[0], P.head[1], SK_STICK.headR, SK_STICK.headR, seed + 5, false)}${skStickFace(pose.face, P.head[0], P.head[1], identity, seed, false)}${marks.headMarks}</g>`;
+  const bubble = poseName === "think" ? skHandCircle(73, 15, 6, 5.4, seed + 51, false) + skHandCircle(63, 26, 2, 2, seed + 53, true) : "";
+  const body = `<g class="sk-stick sk-stick-${act} sk-pose-${poseName}" data-action="${act}" data-pose="${poseName}" data-identity="${identity}">${head}${skHandEls(`M${P.neck[0]} ${P.neck[1]} L${P.hip[0]} ${P.hip[1]}`, seed + 7, 2.6)}${marks.bodyMarks}<g class="sk-limb sk-arm-l">${seg(P.shoulder, P.elbowL, P.handL, 9)}</g><g class="sk-limb sk-arm-r">${seg(P.shoulder, P.elbowR, P.handR, 11)}</g><g class="sk-limb sk-leg-l">${seg(P.hip, P.kneeL, P.footL, 13)}</g><g class="sk-limb sk-leg-r">${seg(P.hip, P.kneeR, P.footR, 15)}</g>${bubble}</g>`;
+  return `<g transform="translate(${(cx - ds / 2).toFixed(1)} ${(cy - ds / 2).toFixed(1)}) scale(${(ds / 100).toFixed(3)})" fill="none" stroke="#000000" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${body}</g>`;
+}
+function skCloseupSvg(step, dr, fm) {
+  const s = skStepText(step), seed = Math.round(dr.cx * 3 + dr.cy * 7 + 77);
+  const pose = fm.pose || skStickPose(step);
+  const head = pose === "head-down" ? [50, 46] : pose === "chest-out" ? [50, 36] : [50, 40];
+  const face = /angry/.test(s) ? "angry" : /afraid|scared/.test(s) ? "afraid" : /cries|tears|wipe|sad/.test(s) ? "tears" : /happy|proud|smile/.test(s) ? "smile" : pose === "head-down" ? "sad" : "viewer";
+  const marks = skStickIdentityMarks(fm.identity, head, [50, 68], [50, 88], seed, true);
+  let arms = "";
+  if (pose === "shrug") arms = skHandEls("M28 78 L16 58 M72 78 L84 58", seed + 61, 2.6);
+  else if (pose === "wipe-eyes") arms = skHandEls("M30 80 L40 50 M70 80 L60 50", seed + 63, 2.6);
+  else if (pose === "arms-crossed") arms = skHandEls("M28 80 L64 67 M72 80 L36 67", seed + 65, 2.6);
+  else if (pose === "point") arms = skHandEls("M72 78 L88 62", seed + 67, 2.6);
+  else if (pose === "hug") arms = skHandEls("M28 80 C38 68 62 68 72 80", seed + 69, 2.6);
+  const shoulders = pose === "chest-out" ? "M16 90 C24 68 76 68 84 90" : pose === "head-down" ? "M28 90 C34 72 66 72 72 90" : "M22 90 C28 70 72 70 78 90";
+  return skLocalGroup(dr, `<g class="sk-stick sk-stick-${(SK_POSE_LIBRARY[pose] || {}).action || "gesture"} sk-pose-${pose}" data-action="${(SK_POSE_LIBRARY[pose] || {}).action || "gesture"}" data-pose="${pose}" data-identity="${fm.identity || ""}"><g class="sk-stick-head">${skHandCircle(head[0], head[1], 24, 24, seed + 5, false)}${skStickFace(face, head[0], head[1], fm.identity, seed, true)}${marks.headMarks}</g>${skHandEls(shoulders, seed + 7, 2.6)}${marks.bodyMarks}${arms}</g>`);
+}
+function skConcreteSvg(fm, step, dr, scale, dx, dy) {
+  const cx = dr.cx + (dx || 0) * dr.ds, cy = dr.cy + (dy || 0) * dr.ds, size = dr.ds * (scale || 1);
+  if (["person", "behavior", "emotion", "portrait"].includes(fm.vis)) return skStickman(step, cx, cy, size, { pose: fm.pose, identity: fm.identity });
+  return skDoodle(fm.vis, cx, cy, size);
+}
+function skKineticSize(keyword, ds) { return Math.max(11, Math.min(ds * .42, (ds - 14) / Math.max(1, skTextUnits(keyword)))); }
+/* v176: one distinct look per style. bg = stage ground, ink =
+   drawing stroke colour, accent = filled marks, frame = stage
+   border colour. B and C stay pure black marker on white. */
+const SK_STYLE_LOOK = {
+  A: { bg: "#26262F", ink: "#FFFFFF", accent: "#F2B60E", frame: "#8A8A96" },
+  B: { bg: "#FFFFFF", ink: "#000000", accent: "#000000", frame: "#000000" },
+  C: { bg: "#F2F7FA", ink: "#000000", accent: "#3E7CB1", frame: "#B9CDD9" },
+  D: { bg: "#FFF7E8", ink: "#274156", accent: "#E8833A", frame: "#E8C9A0" },
+  E: { bg: "#FBF7FF", ink: "#3B2E5A", accent: "#8E6CC8", frame: "#D9CBF2" },
+  F: { bg: "#EFF6FF", ink: "#1D4E7E", accent: "#2E86DE", frame: "#B9D4F2" },
+  G: { bg: "#F6E7C6", ink: "#5A4632", accent: "#B97F1E", frame: "#D9B96A" },
+  H: { bg: "#F4FBF7", ink: "#1E5B4A", accent: "#2FA37C", frame: "#BFE6D6" },
+  I: { bg: "#FFFFFF", ink: "#22304A", accent: "#CD3E40", frame: "#D5DCE8" },
+  J: { bg: "#FFF6F0", ink: "#5A3421", accent: "#E8833A", frame: "#F0D3B8" },
+  K: { bg: "#EAF4FB", ink: "#17456B", accent: "#78C8FF", frame: "#BCD9EE" },
+  L: { bg: "#FFFFFF", ink: "#141414", accent: "#CD3E40", frame: "#141414" },
+  M: { bg: "#FFFDF4", ink: "#333333", accent: "#F2B60E", frame: "#E5D9A8" },
+  N: { bg: "#F6F8FB", ink: "#2C3E55", accent: "#5B8DB8", frame: "#C9D6E4" },
+  O: { bg: "#F7FBFF", ink: "#1D4E7E", accent: "#2E86DE", frame: "#C4DDF5" },
+  P: { bg: "#FFFBEB", ink: "#6B5410", accent: "#F2B60E", frame: "#EBD98F" },
+  Q: { bg: "#F2FBF7", ink: "#14532D", accent: "#22A06B", frame: "#BFE6D2" },
+  R: { bg: "#FFFFFF", ink: "#14141F", accent: "#F2B60E", frame: "#14141F" },
+  S: { bg: "#F3E9D2", ink: "#4A3825", accent: "#C98B4B", frame: "#D8C39A" },
+  T: { bg: "#FFFFFF", ink: "#222222", accent: "#CD3E40", frame: "#BBBBBB" },
+  U: { bg: "#EFF7EC", ink: "#2F5233", accent: "#D94F30", frame: "#BFD8B8" },
+  V: { bg: "#FFF6E0", ink: "#3A2E14", accent: "#B8860B", frame: "#E3C878" },
+  W: { bg: "#14141F", ink: "#F2EEE6", accent: "#C3A148", frame: "#C3A148" },
+  X: { bg: "#FFF1E8", ink: "#3A2A20", accent: "#78C8FF", frame: "#F2C9A8" }
+};
+function skRecolor(svg, look) {
+  if (!look || (look.ink === "#000000" && look.accent === "#000000")) return svg;
+  return String(svg)
+    .replace(/class="sk-draw"/g, 'class="sk-draw sk-col"')
+    .replace(/class="sk-letter-draw"/g, 'class="sk-letter-draw sk-col"')
+    .replace(/class="([^"]*)"([^>]*?)fill="#000000"/g, 'class="$1 sk-colf"$2fill="#000000"');
+}
+function skStageGroup(dr, inner) {
+  return `<g class="sk-stage" transform="translate(${dr.x1.toFixed(1)} ${dr.y1.toFixed(1)}) scale(${(dr.ds / 100).toFixed(3)})">${inner}</g>`;
+}
+function skStageRect(x, y, w, h, rx, fill, stroke, sw, op) {
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" style="fill:${fill};stroke:${stroke};stroke-width:${sw || 1.6}${op ? `;opacity:${op}` : ""}"/>`;
+}
+function skStageCircle(cx, cy, r, fill, stroke, sw, op) {
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" style="fill:${fill};stroke:${stroke};stroke-width:${sw || 1.6}${op ? `;opacity:${op}` : ""}"/>`;
+}
+function skStagePath(d, stroke, sw, fill, dash) {
+  return `<path d="${d}" style="fill:${fill || "none"};stroke:${stroke};stroke-width:${sw || 2};stroke-linecap:round;stroke-linejoin:round${dash ? `;stroke-dasharray:${dash}` : ""}"/>`;
+}
+function skStyleStage(fm, dr, i) {
+  const look = SK_STYLE_LOOK[fm.style] || SK_STYLE_LOOK.B;
+  const seed = Math.round(dr.cx * 3 + dr.cy * 7 + (i || 0) * 31 + fm.style.charCodeAt(0));
+  const bg = skStageRect(1, 1, 98, 98, 6, look.bg, look.frame, 1.4);
+  switch (fm.style) {
+    case "A": return skStageGroup(dr, bg + skStageRect(6, 6, 88, 88, 8, "none", "#3A3A46", 1) + skStageCircle(12, 12, 3, look.accent, "none") + skStageRect(18, 10.5, 24, 3, 1.5, "#9A9AA5", "none"));
+    case "B": return skStageGroup(dr, bg + skHandEls(skFrameD(4, 4, 96, 96, 4), seed, 2.2) + skStageRect(26, 7, 48, 9, 2, "#FFFFFF", "#000000", 1.8) + skStagePath("M12 11 L13.4 14.6 L17 14.8 L14.2 16.9 L15 20.4 L12 18.4 L9 20.4 L9.8 16.9 L7 14.8 L10.6 14.6 Z", "#000000", 1, "#000000") + skStagePath("M88 11 L89.4 14.6 L93 14.8 L90.2 16.9 L91 20.4 L88 18.4 L85 20.4 L85.8 16.9 L83 14.8 L86.6 14.6 Z", "#000000", 1, "#000000"));
+    case "C": return skStageGroup(dr, bg + skStagePath("M6 28 L94 28 M6 48 L94 48 M6 68 L94 68 M6 88 L94 88", "#C7DCEA", 1) + `<g transform="rotate(-24 82 82)"><rect x="78" y="58" width="7" height="27" rx="2" style="fill:#2B2B2B;stroke:#2B2B2B"/><path d="M78 85 L81.5 93 L85 85 Z" style="fill:#2B2B2B"/></g>` + `<ellipse cx="87" cy="90" rx="10" ry="6.5" style="fill:#F2C9A8;stroke:#B98A5E;stroke-width:1.4"/>`);
+    case "D": return skStageGroup(dr, bg + skStageRect(4, 62, 26, 20, 5, "#FDE8D7", look.frame, 1.6) + skStageRect(37, 62, 26, 20, 5, "#D7EBFD", look.frame, 1.6) + skStageRect(70, 62, 26, 20, 5, "#DDF3E4", look.frame, 1.6) + skStagePath("M30 72 L37 72 M63 72 L70 72 M34 68 L37.5 72 L34 76 M67 68 L70.5 72 L67 76", look.accent, 2.2) + skStageCircle(17, 72, 3, look.accent, "none") + skStageCircle(50, 72, 3, look.accent, "none") + skStageCircle(83, 72, 3, look.accent, "none"));
+    case "E": {
+      const cols = ["#CD3E40", "#2E86DE", "#2FA37C", "#8E6CC8"], ends = [[16, 18], [84, 18], [16, 82], [84, 82]];
+      let out = bg;
+      ends.forEach((e, k) => { out += skStagePath(`M50 50 Q${(50 + e[0]) / 2 + (k % 2 ? 6 : -6)} ${(50 + e[1]) / 2} ${e[0]} ${e[1]}`, cols[k], 3) + skStageCircle(e[0], e[1], 5, cols[k], "none"); });
+      return skStageGroup(dr, out + skStageCircle(50, 50, 12, "#F2B60E", look.ink, 1.8));
+    }
+    case "F": return skStageGroup(dr, bg + skStageRect(30, 6, 40, 20, 4, "#DCEBFA", look.ink, 1.8) + skStagePath("M50 34 L66 46 L50 58 L34 46 Z", look.ink, 1.8, "#FFF3D6") + skStageRect(30, 66, 40, 20, 4, "#DDF3E4", look.ink, 1.8) + skStagePath("M50 26 L50 34 M50 58 L50 66 M47 62 L50 66 L53 62", look.accent, 2.2));
+    case "G": return skStageGroup(dr, bg + skStageRect(6, 53, 88, 3, 1.5, look.accent, "none") + skStageCircle(16, 54.5, 4, look.ink, "none") + skStageCircle(38, 54.5, 4, look.accent, "none") + skStageCircle(62, 54.5, 4, look.ink, "none") + skStageCircle(84, 54.5, 4, look.accent, "none") + skStageRect(8, 34, 16, 10, 3, "#FFF3D6", look.frame, 1.4) + skStageRect(30, 62, 16, 10, 3, "#FFF3D6", look.frame, 1.4) + skStageRect(54, 34, 16, 10, 3, "#FFF3D6", look.frame, 1.4) + skStageRect(76, 62, 16, 10, 3, "#FFF3D6", look.frame, 1.4));
+    case "H": return skStageGroup(dr, bg + skStageCircle(38, 50, 26, "#2FA37C", look.ink, 1.8, .3) + skStageCircle(62, 50, 26, "#F2B60E", look.ink, 1.8, .38));
+    case "I": return skStageGroup(dr, bg + skStagePath("M20 8 L20 92 M40 8 L40 92 M60 8 L60 92 M80 8 L80 92 M8 20 L92 20 M8 40 L92 40 M8 60 L92 60 M8 80 L92 80", "#D5DCE8", 1) + skStagePath("M12 88 L12 12 M12 88 L90 88", look.ink, 2) + skStagePath("M16 78 L38 60 L60 42 L84 18", look.accent, 3.2) + skStageCircle(16, 78, 3, look.accent, "none") + skStageCircle(38, 60, 3, look.accent, "none") + skStageCircle(60, 42, 3, look.accent, "none") + skStageCircle(84, 18, 3, look.accent, "none"));
+    case "J": {
+      const fills = ["#CD3E40", "#E8833A", "#F2B60E", "#2FA37C"], ws = [30, 48, 66, 84];
+      let out = bg;
+      ws.forEach((w, k) => { const y1 = 14 + k * 18, y2 = y1 + 16; out += skStagePath(`M${50 - w / 2 + 4} ${y1} L${50 + w / 2 - 4} ${y1} L${50 + w / 2} ${y2} L${50 - w / 2} ${y2} Z`, "#FFFFFF", 1.5, fills[k]); });
+      return skStageGroup(dr, out);
+    }
+    case "K": {
+      if (fm.variant === "iceberg") return skStageGroup(dr, skStageRect(1, 1, 98, 44, 6, "#DFF2FF", "none") + skStageRect(1, 45, 98, 54, 6, "#2E7FB8", "none") + skStagePath("M32 45 L44 22 L58 30 L68 45 L60 78 L42 84 L34 62 Z", "#9CC8E8", 1.8, "#FFFFFF") + skStagePath("M6 45 L94 45", "#FFFFFF", 1.6));
+      if (fm.variant === "seedtree") return skStageGroup(dr, bg + skStageRect(1, 80, 98, 19, 6, "#CDE7C5", "none"));
+      if (fm.variant === "mirror") return skStageGroup(dr, skStageRect(1, 1, 98, 98, 6, "#EAF6FF", look.frame, 1.4));
+      if (fm.variant === "chain") return skStageGroup(dr, skStageRect(1, 1, 98, 98, 6, "#F1F1F4", look.frame, 1.4));
+      if (fm.variant === "scale") return skStageGroup(dr, skStageRect(1, 1, 98, 98, 6, "#FFF7E8", look.frame, 1.4));
+      return skStageGroup(dr, bg);
+    }
+    case "L": {
+      let dots = "";
+      for (let x = 8; x <= 92; x += 12) for (let y = 8; y <= 92; y += 12) dots += skStageCircle(x, y, 1.5, "#E3E3E3", "none");
+      return skStageGroup(dr, bg + dots + skStageRect(4, 16, 92, 68, 3, "#FFFFFF", "none"));
+    }
+    case "M": return skStageGroup(dr, bg + skStageRect(26, 4, 48, 10, 3, look.accent, "none") + skStageRect(5, 18, 42, 30, 4, "#FDE8D7", "none") + skStageRect(53, 14, 42, 26, 4, "#D7EBFD", "none") + skStageRect(8, 54, 38, 32, 4, "#DDF3E4", "none") + skStageRect(54, 48, 42, 38, 4, "#FDE3E3", "none"));
+    case "N": return skStageGroup(dr, bg + skStageRect(6, 38, 24, 24, 4, "#D7EBFD", look.ink, 1.8) + skStageRect(38, 38, 24, 24, 4, "#DDF3E4", look.ink, 1.8) + skStageRect(70, 38, 24, 24, 4, "#FDE8D7", look.ink, 1.8) + skStagePath("M30 50 L38 50 M62 50 L70 50 M35 46 L39 50 L35 54 M67 46 L71 50 L67 54", look.accent, 2.2) + skStageCircle(18, 50, 3, look.ink, "none") + skStageCircle(50, 50, 6, "none", look.ink, 1.8) + skStagePath("M76 50 L80 55 L88 44", "#2FA37C", 2.6));
+    case "O": return skStageGroup(dr, bg + skStagePath("M50 20 A30 30 0 0 1 80 50", "#2E86DE", 13) + skStagePath("M80 50 A30 30 0 0 1 50 80", "#2FA37C", 13) + skStagePath("M50 80 A30 30 0 0 1 20 50", "#F2B60E", 13) + skStagePath("M20 50 A30 30 0 0 1 50 20", "#CD3E40", 13) + skStagePath("M74 42 L82 52 L72 54 Z", "#2E86DE", 1, "#2E86DE") + skStageCircle(50, 50, 9, "#FFFFFF", look.ink, 1.8));
+    case "P": return skStageGroup(dr, bg + skStageRect(8, 84, 84, 2, 1, look.frame, "none"));
+    case "Q": return skStageGroup(dr, bg + skStagePath("M10 90 L90 90 M20 86 L20 90 M35 86 L35 90 M50 86 L50 90 M65 86 L65 90 M80 86 L80 90", look.frame, 1.4));
+    case "R": return skStageGroup(dr, bg + skStageRect(8, 36, 84, 26, 4, look.accent, "none", 0, .9));
+    case "S": return skStageGroup(dr, skStagePath("M16 18 L34 13 L52 18 L70 13 L86 20 L82 38 L88 55 L82 72 L86 84 L66 79 L48 86 L30 80 L14 85 L18 66 L12 50 L18 34 Z", look.frame, 1.8, look.bg) + `<g transform="rotate(-18 22 14)"><rect x="12" y="9" width="20" height="9" style="fill:#F2D492;opacity:.85"/></g>` + `<g transform="rotate(16 80 14)"><rect x="70" y="9" width="20" height="9" style="fill:#F2D492;opacity:.85"/></g>` + skStageRect(24, 24, 52, 52, 2, "#FFFFFF", look.frame, 1.4));
+    case "T": return skStageGroup(dr, skStageRect(1, 1, 49, 98, 6, "#FDE3E3", "none") + skStageRect(50, 1, 49, 98, 6, "#D7EBFD", "none") + skStageRect(49.2, 1, 1.6, 98, 0, look.ink, "none") + skStageCircle(50, 50, 10, "#FFFFFF", look.ink, 1.8) + skGlyphText(50, 54, "VS", 10, seed + 5));
+    case "U": return skStageGroup(dr, bg + skStagePath("M12 82 C30 60 24 44 44 40 C64 36 58 22 80 16", look.ink, 2.6, "none", "5 4") + skStageCircle(12, 82, 3.4, look.accent, "none") + skStageCircle(44, 40, 3.4, look.accent, "none") + skStageCircle(80, 16, 3.4, look.accent, "none") + skStagePath("M80 16 L80 4", look.ink, 2) + skStagePath("M80 4 L90 7 L80 10 Z", look.accent, 1, look.accent));
+    case "V": return skStageGroup(dr, skStageRect(8, 8, 84, 84, 5, look.bg, look.frame, 1.8) + skStagePath("M74 8 L92 26 L74 26 Z", look.frame, 1.4, "#F2DFA8") + skStageRect(18, 20, 34, 3, 1.5, look.accent, "none"));
+    case "W": return skStageGroup(dr, bg + skStageRect(9, 9, 82, 82, 3, "none", look.frame, 1.2) + skStageRect(1, 1, 8, 8, 0, look.accent, "none") + skStageRect(91, 1, 8, 8, 0, look.accent, "none") + skStageRect(1, 91, 8, 8, 0, look.accent, "none") + skStageRect(91, 91, 8, 8, 0, look.accent, "none"));
+    case "X": return skStageGroup(dr, skStageCircle(50, 50, 47, "#FFE3D3", look.frame, 1.4));
+    default: return skStageGroup(dr, bg);
+  }
+}
+function skStyleSvg(fm, step, dr, i) {
+  const seed = Math.round(dr.cx * 3 + dr.cy * 7 + (i || 0) * 31 + fm.style.charCodeAt(0));
+  switch (fm.style) {
+    case "A": return skStickman(step, dr.cx, dr.cy + 2, dr.ds * .72, { pose: fm.pose, identity: fm.identity });
+    case "C": return skConcreteSvg(fm, step, dr, .92) + `<g class="sk-marker-tip" style="--sk-tip-x:${(dr.ds - 20).toFixed(1)}px;--sk-tip-y:${(dr.ds * .42).toFixed(1)}px"><path class="sk-draw" pathLength="100" d="M${(dr.x1 + 7).toFixed(1)} ${(dr.y1 + 9).toFixed(1)} L${(dr.x1 + 14).toFixed(1)} ${(dr.y1 + 3).toFixed(1)}" fill="none" stroke="#000000" stroke-width="2.4" stroke-linecap="round"/><circle cx="${(dr.x1 + 7).toFixed(1)}" cy="${(dr.y1 + 9).toFixed(1)}" r="2.6" fill="#000000"/></g>`;
+    case "D": return skConcreteSvg(fm, step, dr, .5, 0, -.16);
+    case "E": return fm.vis === "mindmap" ? skDoodle("spark", dr.cx, dr.cy, dr.ds * .3) : skConcreteSvg(fm, step, dr, .3);
+    case "F": return skConcreteSvg(fm, step, dr, .32, 0, -.26);
+    case "G": return fm.vis !== "timeline" ? skConcreteSvg(fm, step, dr, .3, .22, -.22) : "";
+    case "H": return skDoodle("venn", dr.cx, dr.cy, dr.ds * .96) + (fm.vis !== "venn" ? skConcreteSvg(fm, step, dr, .3) : "");
+    case "I": return "";
+    case "J": return "";
+    case "K": {
+      if (fm.variant === "scale") return skLocalGroup(dr, skHandEls("M24 34 L76 26 M50 30 L50 72 M24 34 L14 54 L34 54 Z M76 26 L66 46 L86 46 Z M36 82 L64 82 L56 72 L44 72 Z", seed, 2.5));
+      if (fm.variant === "chain") return skLocalGroup(dr, skHandCircle(21, 50, 10, 7, seed + 3, false) + skHandCircle(35, 50, 10, 7, seed + 5, false) + skHandCircle(65, 50, 10, 7, seed + 7, false) + skHandCircle(79, 50, 10, 7, seed + 9, false) + skHandEls("M47 37 L53 45 L47 53 L53 61", seed + 11, 2.5));
+      if (fm.variant === "mirror") return skLocalGroup(dr, skHandCircle(50, 42, 24, 30, seed + 3, false) + skHandEls("M50 72 L50 84 M36 86 L64 86", seed + 5, 2.5) + skStickFace(/sad|tears/.test(skStepText(step)) ? "sad" : "viewer", 50, 42, fm.identity, seed, false));
+      if (fm.variant === "seedtree") return skDoodle("seed", dr.cx - dr.ds * .22, dr.cy + dr.ds * .08, dr.ds * .42) + skLocalGroup(dr, skHandEls("M38 58 C46 49 54 49 62 58 M58 52 L63 58 L56 60", seed, 2.4)) + skDoodle("tree", dr.cx + dr.ds * .2, dr.cy - dr.ds * .02, dr.ds * .52);
+      if (fm.variant === "iceberg") return "";
+      return skDoodle(fm.variant === "bridge" ? "bridge" : "mountain", dr.cx, dr.cy, dr.ds * .96);
+    }
+    case "L": {
+      const count = /before|after|then|dialogue|story/.test(skStepText(step)) ? 3 : 2;
+      const panels = count === 3 ? [[7, 28], [36, 28], [65, 28]] : [[10, 38], [52, 38]];
+      const poses = ["stand", fm.pose || "point", /sad|adjust/.test(skStepText(step)) ? "head-down" : "chest-out"];
+      let out = skLocalGroup(dr, panels.map((p, pi) => skHandEls(skFrameD(p[0], 20, p[0] + p[1], 80, 4), seed + pi * 7, 2.4)).join(""));
+      panels.forEach((p, pi) => { out += skStickman(step, dr.x1 + dr.ds * (p[0] + p[1] / 2) / 100, dr.y1 + dr.ds * .5, dr.ds * (count === 3 ? .34 : .42), { pose: poses[pi], identity: fm.identity }); });
+      if (/\b(say|asks|talk|question)\b/.test(skStepText(step))) out += skDoodle("speech", dr.x1 + dr.ds * (panels[1][0] + panels[1][1] - 4) / 100, dr.y1 + dr.ds * .3, dr.ds * .18);
+      return out;
+    }
+    case "M": return skLocalGroup(dr, skHandEls(skFrameD(14, 11, 86, 29, 4) + " " + skFrameD(56, 39, 85, 63, 4) + " M20 78 L44 78 M24 78 L24 68 M34 78 L34 62 M44 78 L44 70 M44 50 L56 50 M70 63 L52 72", seed, 2.4) + skHandCircle(30, 50, 13, 13, seed + 3, false)) + skConcreteSvg(fm, step, dr, .32, -.2, 0);
+    case "N": return "";
+    case "O": return skConcreteSvg(fm, step, dr, .26);
+    case "P": {
+      const c = fm.counts || { total: 10, filled: 5 }; let out = "";
+      const spacing = c.total === 1 ? 80 : 80 / (c.total - 1), hw = Math.min(4, spacing * .34), hr = Math.min(3.1, spacing * .3);
+      for (let k = 0; k < c.total; k++) { const x = c.total === 1 ? 50 : 10 + k * spacing; const filled = k < c.filled; out += skHandCircle(x, 46, hr, hr, seed + k * 7, filled) + skHandEls(`M${x.toFixed(1)} 52 L${x.toFixed(1)} 66 M${x.toFixed(1)} 57 L${(x - hw).toFixed(1)} 63 M${x.toFixed(1)} 57 L${(x + hw).toFixed(1)} 63 M${x.toFixed(1)} 66 L${(x - hw).toFixed(1)} 80 M${x.toFixed(1)} 66 L${(x + hw).toFixed(1)} 80`, seed + k * 11, filled ? 2.6 : 2.1); }
+      return skLocalGroup(dr, out);
+    }
+    case "Q": {
+      if (fm.variant === "balance") return skDoodle("scale", dr.cx, dr.cy, dr.ds * .96);
+      if (fm.variant === "numberline") { const num = Number((/(\d+(?:\.\d+)?)/.exec(skStepText(step)) || [0, 5])[1]); const x = 14 + Math.max(0, Math.min(10, num)) * 7.2; return skLocalGroup(dr, skHandEls("M12 58 L88 58 M82 52 L90 58 L82 64 M20 52 L20 64 M36 52 L36 64 M52 52 L52 64 M68 52 L68 64 M84 52 L84 64", seed, 2.5) + skHandCircle(x, 58, 3.4, 3.4, seed + 3, true)); }
+      const s = skStepText(step); let num = 1, den = 2; const m = /(\d+)\s*\/\s*(\d+)/.exec(s); if (m) { num = Number(m[1]); den = Number(m[2]); } else if (/three quarters/.test(s)) { num = 3; den = 4; } else if (/quarter/.test(s)) { num = 1; den = 4; } else if (/third/.test(s)) { num = 1; den = 3; }
+      den = Math.max(2, Math.min(8, den)); num = Math.max(0, Math.min(den, num)); let out = "";
+      for (let k = 0; k < den; k++) { const x1 = 12 + k * (76 / den), x2 = 12 + (k + 1) * (76 / den); const d = skHandD(`M${x1.toFixed(1)} 38 L${x2.toFixed(1)} 38 L${x2.toFixed(1)} 62 L${x1.toFixed(1)} 62 Z`, seed + k * 7, 1); out += `<path class="sk-draw" pathLength="100" d="${d}" fill="${k < num ? "#000000" : "none"}" stroke="#000000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`; }
+      return skLocalGroup(dr, out);
+    }
+    case "R": { const kw = fm.keyword || "POINT"; const size = skKineticSize(kw, dr.ds); const w = skTextUnits(kw) * size; return skGlyphText(dr.cx, dr.cy + size * .36, kw, size, seed) + `<path class="sk-draw" pathLength="100" d="${skHandD(`M${(dr.cx - w / 2).toFixed(1)} ${(dr.cy + size * .58).toFixed(1)} L${(dr.cx + w / 2).toFixed(1)} ${(dr.cy + size * .58).toFixed(1)}`, seed + 3, 1.1)}" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round"/>`; }
+    case "S": return skLocalGroup(dr, skHandEls("M16 18 L34 13 L52 18 L70 13 L86 20 L82 38 L88 55 L82 72 L86 84 L66 79 L48 86 L30 80 L14 85 L18 66 L12 50 L18 34 Z M24 16 L34 24 M76 16 L66 24", seed, 2.4)) + skConcreteSvg(fm, step, dr, .52);
+    case "T": return skDoodle("compare", dr.cx, dr.cy, dr.ds * .96);
+    case "U": return /\b(girl|boy|woman|man|person|she|he)\b/.test(skStepText(step)) ? skStickman(step, dr.cx - dr.ds * .28, dr.cy + dr.ds * .27, dr.ds * .3, { pose: "walk", identity: fm.identity }) : "";
+    case "V": { const txt = fm.evidence || fm.keyword || "STUDY"; const size = Math.max(11, Math.min(dr.ds * .34, (dr.ds * .58) / Math.max(1, skTextUnits(txt)))); const src = /journal/.test(skStepText(step)) ? "JOURNAL" : /research/.test(skStepText(step)) ? "RESEARCH" : /study/.test(skStepText(step)) ? "STUDY" : "SOURCE"; return skGlyphText(dr.cx, dr.cy + 2, txt, size, seed + 5) + skGlyphText(dr.cx, dr.cy + dr.ds * .24, src, 9, seed + 9); }
+    case "W": return skConcreteSvg(fm, step, dr, .58);
+    case "X": return skCloseupSvg(step, dr, fm);
+    default: return skConcreteSvg(fm, step, dr, .96);
+  }
+}
+function skStepForm(step, i, total) {
+  const s = `${step.head || ""} ${step.line || ""}`.toLowerCase();
+  const meta = skStyleMeta(step, { index: i, total });
+  const style = meta.code, cat = SK_STYLE_CATALOG[style];
+  const F = [
+    ["compare", "compare", "sway", /compare|difference|versus|\bvs\b|both sides|rendu|theda/],
+    ["venn", "venn", "pulse", /overlap|common|share|both have|renditiki/],
+    ["cycle", "cycle", "spin", /cycle|repeat|again and again|round and round|malli malli|tiruguthundhi/],
+    ["timeline", "timeline", "flow", /timeline|history|year|first.*then|before.*after|kaalam|samvatsaram/],
+    ["pyramid", "pyramid", "grow", /pyramid|levels|layers|top to bottom|steps up/],
+    ["coordinate", "coordinate", "grow", /graph|increase|decrease|axis|peruguthundhi|thagguthundhi/],
+    ["journey", "journey", "flow", /journey|route|path|travel|prayanam|velladam/],
+    ["map", "map", "flow", /map|place|location|area|pradesam/],
+    ["framework", "framework", "pulse", /framework|what.*how.*why|parts of|system/],
+    ["mindmap", "mindmap", "pulse", /mind ?map|ideas|brainstorm|alochana/],
+    ["flowchart", "flowchart", "flow", /decision|if .* then|choose|flowchart/],
+    ["infographic", "chart", "grow", /\d+\s*%|percent|count|number|statistics|enni/],
+    ["portrait", "portrait", "bounce", /person|people|manishi|lecturer|teacher/],
+    ["scene", "scene", "sway", /scene|village|mountain scene|place scene/],
+  ];
+  const legacy = F.find(f => f[3].test(s));
+  const vis0 = boardVisKind(s) || step.vis || "person";
+  const A = { sun: "rise", vapour: "rise", rain: "fall", snow: "fall", water: "flow", river: "flow", gear: "spin", cycle: "spin", plant: "grow", sprout: "grow", tree: "grow", seed: "grow", person: "bounce", behavior: "bounce", emotion: "bounce", heart: "pulse", idea: "pulse", thought: "pulse", star: "pulse", spark: "pulse", bird: "wave", fish: "wave", fire: "pulse", clock: "spin", chart: "grow", battery: "pulse" };
+  let form = cat.form, vis = vis0, anim = (legacy && legacy[2]) || A[vis0] || "sway";
+  if (["A", "X", "L"].includes(style)) { vis = "person"; anim = "stick"; }
+  else if (style === "J") { vis = "pyramid"; anim = "grow"; }
+  else if (style === "K") { vis = meta.variant; anim = meta.variant === "seedtree" ? "grow" : "pulse"; }
+  else if (style === "N") { vis = "pipeline"; anim = "flow"; }
+  else if (style === "P") { vis = "pictogram"; anim = "grow"; }
+  else if (style === "Q") { vis = "math"; anim = "grow"; }
+  else if (style === "R") { vis = "kinetic"; anim = "pulse"; }
+  else if (style === "T") { vis = "compare"; anim = "sway"; }
+  else if (style === "V") { vis = "evidence"; anim = "pulse"; }
+  else if (["E", "G", "H", "I", "O", "U"].includes(style)) { if (vis0 === "person" || vis0 === "scene") vis = cat.doodle; }
+  else if (style === "F" || style === "D") anim = "flow";
+  return { form, vis, anim, action: skStickAction(step), style, styleName: cat.name, variant: meta.variant, keyword: meta.keyword, counts: meta.counts, evidence: meta.evidence, pose: skStickPose(step), identity: (step && step._skIdentity) || skStickIdentity(step) };
+}
+function skNodeSvg(n, step, i, total) {
+  const lr = skLabelRect(n, step);
+  const lines = lr.lines, size = lr.size;
+  const label = lines.map((ln, li) => skText(n.x, lr.y1 + size + 2 + li * (size + 3), ln, size, i * 7 + li)).join("");
+  if (n.shape === "label") return label;
+  const dr = skDrawingRect(n);
+  const fm = skStepForm(step, i, total);
+  const vis = fm.vis;
+  const look = SK_STYLE_LOOK[fm.style] || SK_STYLE_LOOK.B;
+  const inner = skStyleStage(fm, dr, i) + skRecolor(skStyleSvg(fm, step, dr, i), look);
+  const draw = `<g class="sk-anim sk-anim-${fm.anim}" data-form="${fm.form}" data-style="${fm.style}" style="--sk-ink:${look.ink};--sk-accent:${look.accent}">${inner}</g>`;
+  /* speech bubble beside the drawing where a person speaks/asks */
+  const talk = ["person", "behavior", "emotion", "speech", "thought", "portrait"].includes(vis) || /\b(say|says|ask|asks|talk|question|cheppu|adugu)\b/i.test(String(step.line || ""));
+  const bubble = talk && vis !== "speech" && !["L", "M", "N", "P", "Q", "R", "V", "W"].includes(fm.style) ? skDoodle("speech", dr.cx + dr.ds / 2 + 13, dr.cy - 16, 19) : "";
+  return draw + bubble + label;
+}
+function skLinkSvg(lk, layout) {
+  const segs = skLinkSegments(lk, layout);
+  const dot = lk.dot ? `<path d="${skWobEllipse(lk.dot[0], lk.dot[1], 4, 3.6, (lk.b || 0) * 7 + 2)}" fill="#000000" stroke="#000000" stroke-width="1.1"/>` : "";
+  const pts = lk.poly ? lk.poly : [[segs[0][0].x, segs[0][0].y], [segs[0][1].x, segs[0][1].y]];
+  const d = pts.map((q, qi) => `${qi ? "L" : "M"}${Number(q[0]).toFixed(1)} ${Number(q[1]).toFixed(1)}`).join(" ");
+  /* v167: hand-drawn link — jittered multi-point path, width
+     tapers at the ends; jitter <=1.4 keeps the v166 word gate. */
+  const baseW = lk.dash ? 1.1 : 1.3;
+  const line = skHandEls(d, (lk.b || 0) * 31 + 7, baseW, lk.dash ? "5 5" : "");
+  let head = "";
+  if (lk.arrow && pts.length > 1) {
+    const q = { x: pts[pts.length - 1][0], y: pts[pts.length - 1][1] };
+    const prev = { x: pts[pts.length - 2][0], y: pts[pts.length - 2][1] };
+    const a = Math.atan2(q.y - prev.y, q.x - prev.x), s1 = 8.5 + skJ((lk.b || 0) * 7, 1.2), s2 = 7 + skJ((lk.b || 0) * 11, 1.2);
+    head = `<path class="sk-draw" pathLength="100" d="${skHandD(`M${(q.x - s1 * Math.cos(a - .5)).toFixed(1)} ${(q.y - s1 * Math.sin(a - .5)).toFixed(1)} L${q.x.toFixed(1)} ${q.y.toFixed(1)} L${(q.x - s2 * Math.cos(a + .42)).toFixed(1)} ${(q.y - s2 * Math.sin(a + .42)).toFixed(1)}`, (lk.b || 0) * 13 + 3, 1.1)}" stroke="#000000" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+  return dot + line + head;
+}
+function skSvg(v, opts) {
+  const all = !!(opts && opts.all);
+  const steps0 = boardSteps(v);
+  const built = skBuildLayout(v, steps0);
+  const { layout } = built;
+  const steps = built.steps;
+  const title = String(v.title || "Visual lecture").slice(0, 34);
+  /* v166: big hand-lettered title at the top, plain — no marks,
+     no underline, nothing near the words. */
+  const titleUp = title.toUpperCase();
+  /* v170: title letters drawn as marker strokes (SK_GLYPH) —
+     size from the real drawn width so it never runs off. */
+  const tSize = Math.max(18, Math.min(32, Math.floor(330 / Math.max(1, skTitleUnits(titleUp)))));
+  const boardH = Math.round(8 + (layout.h || 460) * SK_SY);
+  let out = `<rect x="0" y="0" width="${SK_W}" height="${boardH}" fill="#FFFFFF" stroke="none"/>`
+    + skTitleText(180, 60, titleUp, tSize, 500)
+    + `<g transform="translate(0 8) scale(${SK_SX} ${SK_SY})">`;
+  /* v167: layout under-drawings (axes, venn circles) get the
+     same hand-drawn jitter as every other mark. */
+  const handUnder = String(layout.under || "").replace(/d="([^"]+)"/g, (m, d) => `d="${skHandD(d, d.length * 3 + 11, 1.3)}"`);
+  const identities = skLectureIdentities(steps);
+  steps.forEach((step, i) => {
+    step._skIdentity = identities[i];
+    const links = layout.links.filter(lk => (lk.b != null ? lk.b : lk.a + 1) === i);
+    let group = `<g class="sk-step${all ? " shown" : ""}" data-step="${i}">`
+      + (i === 0 ? handUnder : "")
+      + (layout.center && i === 0 ? `<path class="sk-draw sk-box" pathLength="100" d="${skHandD(skWobEllipse(layout.center.x, layout.center.y, 30, 29, 44), 97, 1.3)}" fill="#FFFFFF" stroke="#000000" stroke-width="1.7" stroke-linecap="round"/>` + skDoodle(step.vis || "spark", layout.center.x, layout.center.y, 28) : "")
+      + links.map(lk => skLinkSvg(lk, layout)).join("")
+      + skNodeSvg(layout.nodes[i], step, i, steps.length)
+      + `</g>`;
+    /* v161 live drawing: strokes inside the current step draw one
+       by one (link first, then the box) while its line is spoken;
+       later steps stay hidden until reached. */
+    let di = 0;
+    group = group.replace(/class="sk-draw/g, () => `style="animation-delay:${di++ * 240}ms" class="sk-draw`);
+    out += group;
+  });
+  out += `</g><g class="m-focusring" transform="translate(180 120)"><g class="m-ringpulse"><ellipse class="m-ring2" rx="124" ry="42"/><ellipse class="m-ring" rx="124" ry="42"/><path class="m-pointer" d="M16 14 L30 4 L27 18 L38 18 L22 30Z" fill="#000000" stroke="#000000" stroke-width="2" stroke-linejoin="round"/></g></g>`;
+  return { svg: out, layout, format: built.format, issues: built.issues, boardH };
+}
+
+function skDepthMode(v, steps0) {
+  /* v171 (Ajju 2026-12-05): small topic -> wider gaps, simple,
+     fewer steps/visuals. Deep ask (understandable even to an
+     LKG student) -> more steps/parts/visuals/effects, tighter
+     spacing. Elements never touch in any mode (gap gate). */
+  const text = `${(v && v.title) || ""} ${(steps0 || []).map(s => `${s.head || ""} ${s.line || ""}`).join(" ")}`;
+  if ((v && (v.deep || v.depth === "deep")) || /deep|lkg|child|pillalu|simple ga|easy ga|artham ayyela/i.test(text)) return "deep";
+  const words = (steps0 || []).reduce((a, s) => a + String(s.line || "").split(/\s+/).filter(Boolean).length, 0);
+  return words <= 50 ? "small" : "normal";
+}
+function boardSteps(v) {
+  const cards = (v && v.cards || []).filter(c => c && (c.line || c.head));
+  const details = (v && v.details || []).filter(c => c && (c.line || c.head));
+  const all = cards.concat(details.map(d => ({ ...d, detail: true })));
+  return skExpandSteps(all, skDepthMode(v, all));
+}
+/* v164 (Ajju 2026-12-05): every explanation uses AT LEAST 30
+   small visual steps. Lines split at commas/conjunctions first,
+   then the longest step keeps splitting in half until 30 tiny
+   steps exist (cap 36 so the dense board stays clear). Each
+   sub-step's visual is picked from its own words; the label
+   gate still forces label words to come from the spoken line. */
+function skExpandSteps(steps, mode) {
+  const MIN = mode === "deep" ? 30 : mode === "small" ? 8 : 18, MAX = mode === "deep" ? 36 : mode === "small" ? 14 : 30;
+  const wordsOf = s => String(s.line || "").trim().split(/\s+/).filter(Boolean);
+  let out = steps.filter(s => wordsOf(s).length).map(s => ({ ...s }));
+  const splitAt = (s, minSide) => {
+    const words = wordsOf(s);
+    if (words.length < minSide * 2) return null;
+    let cut = Math.floor(words.length / 2);
+    let best = -1;
+    for (let i = minSide; i <= words.length - minSide; i++) {
+      if (/,$/.test(words[i - 1]) || /^(and|mariyu|inka|then|tarvatha)$/i.test(words[i])) { best = i; if (i >= cut) break; }
+    }
+    if (best > 0) cut = best;
+    /* v171: never split off a meaningless fragment — each side
+       must keep at least one content word, so no step is ever
+       just "the" or "is" with a drawing that cannot express it.
+       Try cuts nearest the middle until both sides mean. */
+    const STOPW = new Set(["the", "a", "an", "is", "are", "of", "to", "in", "on", "and", "or", "it", "its"]);
+    const hasContent = t => t.split(/\s+/).some(w => !STOPW.has(w.toLowerCase().replace(/[^a-z]/gi, "")));
+    const cuts = [];
+    for (let i = minSide; i <= words.length - minSide; i++) cuts.push(i);
+    cuts.sort((x, y) => Math.abs(x - cut) - Math.abs(y - cut));
+    let a = "", b = "";
+    for (const c of cuts) {
+      a = words.slice(0, c).join(" ").replace(/,$/, "");
+      b = words.slice(c).join(" ").replace(/^(and|mariyu|inka|then|tarvatha)\s+/i, "");
+      if (a && b && hasContent(a) && hasContent(b)) { cut = c; break; }
+      a = ""; b = "";
+    }
+    if (!a || !b) return null;
+    return [{ ...s, line: a }, { ...s, line: b, head: "", vis: boardVisKind(b) || s.vis, sub: true }];
+  };
+  for (const minSide of [2, 1]) {
+    while (out.length < MIN && out.length < MAX) {
+      let bi = -1, bw = 0;
+      out.forEach((s, i) => { const w = wordsOf(s).length; if (minSide === 1 && i === 0) return; if (w >= minSide * 2 && w > bw) { bw = w; bi = i; } });
+      if (bi < 0) break;
+      const pair = splitAt(out[bi], minSide);
+      if (!pair) break;
+      out.splice(bi, 1, pair[0], pair[1]);
+    }
+    if (out.length >= MIN) break;
+  }
+  return out.slice(0, MAX);
+}
+/* v172 (Ajju 2026-12-05): lecturer narration plan from the Divi
+   sample — short spoken phrases (~1 s bursts), a breath pause
+   between phrases, a longer pause after the head and between
+   steps, emphasis on the key word/number phrase, and NO pause
+   inside a number or a name. The phone fallback speaks the plan
+   phrase by phrase; the Divi route receives the same plan as
+   punctuation (head as its own sentence, phrases comma-joined). */
+function boardNarrationPhrases(line, head) {
+  let s = String(line || "").replace(/\s+/g, " ").trim().replace(/[.]+$/, "");
+  if (!s) return [];
+  s = s.replace(/(\d),(\d)/g, "$1\u0001$2"); // never pause inside a number
+  let parts = s.split(/\s*[,;:]\s*|\s+-\s+/).map(x => x.trim()).filter(Boolean);
+  const splitLong = arr => {
+    const out = [];
+    for (const p of arr) {
+      const words = p.split(/\s+/);
+      if (words.length <= 7) { out.push(p); continue; }
+      let cut = -1;
+      for (let k = 2; k < words.length - 1; k++) {
+        if (/^(mariyu|inka|tarvatha|and|then|because|kaani|but|so)$/i.test(words[k])) { cut = k; break; }
+      }
+      if (cut < 0) { out.push(p); continue; }
+      out.push(words.slice(0, cut).join(" "));
+      out.push(...splitLong([words.slice(cut).join(" ").replace(/^(mariyu|and)\s+/i, "")]));
+    }
+    return out;
+  };
+  parts = splitLong(parts).map(p => p.replace(/\u0001/g, ","));
+  const headWords = String(head || "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2);
+  return parts.map(p => ({ text: p, emphasis: /\d/.test(p) || headWords.some(w => p.toLowerCase().includes(w)) }));
+}
+function boardNarrationPlan(step, i = 0, total = 0) {
+  const head = String(step.head || "").replace(/\s+/g, " ").trim().replace(/[.]+$/, "");
+  const line = String(step.line || "").trim();
+  const te = /undhi|chesthundhi|avthundhi|chudu|telusukovali|gurthu|artham|kotha|daily|main points/i.test(line + " " + head) || (typeof S !== "undefined" && String(S.lang || "").startsWith("te"));
+  const plan = [];
+  const add = (text, pauseAfterMs, emphasis) => { if (text) plan.push({ text, pauseAfterMs, emphasis: !!emphasis }); };
+  if (step.detail) add(te ? "Inka okka point" : "One more point", LECTURE_VOICE_SETTINGS.phrasePauseMs, false);
+  else if (i === 0) add(te ? "Chudu" : "Look here", LECTURE_VOICE_SETTINGS.phrasePauseMs, false);
+  else if (total && i === total - 1) add(te ? "Anthe" : "So remember this", LECTURE_VOICE_SETTINGS.phrasePauseMs, false);
+  else add(te ? "Ippudu ikkada chudu" : "Now watch this part", LECTURE_VOICE_SETTINGS.phrasePauseMs, false);
+  if (head) add(head, LECTURE_VOICE_SETTINGS.sentencePauseMs, true);
+  const phrases = boardNarrationPhrases(line, head);
+  phrases.forEach((p, k) => add(p.text, k === phrases.length - 1 ? LECTURE_VOICE_SETTINGS.stepPauseMs : LECTURE_VOICE_SETTINGS.phrasePauseMs, p.emphasis));
+  if (total && i === total - 1 && te) add("Gurthu pettuko", LECTURE_VOICE_SETTINGS.stepPauseMs, true);
+  return plan;
+}
+function boardNarrationText(step, i = 0, total = 0) {
+  const plan = boardNarrationPlan(step, i, total);
+  if (!plan.length) return "";
+  const head = String(step.head || "").replace(/\s+/g, " ").trim().replace(/[.]+$/, "");
+  const out = [];
+  plan.forEach((p, k) => {
+    const isHead = head && p.text === head;
+    const last = k === plan.length - 1;
+    out.push(p.text + (isHead || last || p.pauseAfterMs >= LECTURE_VOICE_SETTINGS.sentencePauseMs ? "." : ","));
+  });
+  return out.join(" ").replace(/,\s*([A-Z])/g, ", $1");
+}
+function boardFocusPos(board, i) {
+  const lay = board && board._skLayout;
+  const n = lay && lay.nodes[Math.max(0, Math.min(lay.nodes.length - 1, i | 0))];
+  return n ? [Math.round(n.x * SK_SX), Math.round(8 + n.y * SK_SY), Math.round((n.w / 2 + 10) * SK_SX), Math.round((n.h / 2 + 10) * SK_SY)] : [180, 120, 124, 42];
+}
+function setBoardFocus(board, v, i) {
+  const steps = boardSteps(v);
+  if (!steps.length) return;
+  const idx = Math.max(0, Math.min(steps.length - 1, i | 0));
+  const st = boardState(board); st.index = idx;
+  board.dataset.focusIndex = String(idx);
+  board.dataset.focusHead = steps[idx].head || "";
+  board.classList.add("has-focus");
+  board.querySelectorAll("[data-step]").forEach(el => {
+    const s = +el.dataset.step || 0;
+    el.classList.toggle("focus", s === idx);
+    el.classList.toggle("shown", s <= idx);
+  });
+  const head = String(steps[idx].head || "").toLowerCase();
+  board.querySelectorAll("[data-chip]").forEach(el => el.classList.toggle("focus", String(el.dataset.chip || "").toLowerCase() === head));
+  board.querySelectorAll(".m-step").forEach(el => el.classList.toggle("on", (+el.dataset.i || 0) === idx));
+  const ring = board.querySelector(".m-focusring");
+  if (ring) {
+    const p = boardFocusPos(board, idx);
+    const from = st.focusPos || p;
+    st.focusPos = p;
+    ring.querySelectorAll("ellipse").forEach(e => { e.setAttribute("rx", p[2]); e.setAttribute("ry", p[3]); });
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || (from[0] === p[0] && from[1] === p[1])) ring.setAttribute("transform", `translate(${p[0]} ${p[1]})`);
+    else {
+      const t0 = performance.now();
+      const move = now => {
+        if (st.focusPos !== p) return;
+        const k = Math.min(1, (now - t0) / 480);
+        const e = 1 - Math.pow(1 - k, 3);
+        const x = from[0] + (p[0] - from[0]) * e + Math.sin(k * Math.PI) * 4;
+        const y = from[1] + (p[1] - from[1]) * e - Math.sin(k * Math.PI) * 3;
+        ring.setAttribute("transform", `translate(${x} ${y})`);
+        if (k < 1) requestAnimationFrame(move);
+      };
+      requestAnimationFrame(move);
+    }
+  }
+  /* v166: pan the board view to the current step's area so only
+     a few large drawings show at a time.
+     v168: the window height follows the ratio (user-asked ratio,
+     else phone rotation) and the current step sits centered in
+     it, big enough to read without zooming. */
+  const svg = board.querySelector(".b-svg");
+  const boardH = board._skBoardH || SK_H;
+  const vh = skViewH(board);
+  if (svg && boardH > vh) {
+    const p = boardFocusPos(board, idx);
+    const target = Math.max(0, Math.min(boardH - vh, p[1] - vh * .5));
+    const fromY = st.panY || 0;
+    st.panY = target;
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || fromY === target) svg.setAttribute("viewBox", `0 ${target} ${SK_W} ${vh}`);
+    else {
+      const t0 = performance.now();
+      const pan = nowMs => {
+        if (st.panY !== target) return;
+        const k = Math.min(1, (nowMs - t0) / 520);
+        const e = 1 - Math.pow(1 - k, 3);
+        svg.setAttribute("viewBox", `0 ${Math.round(fromY + (target - fromY) * e)} ${SK_W} ${vh}`);
+        if (k < 1) requestAnimationFrame(pan);
+      };
+      requestAnimationFrame(pan);
+    }
+  } else if (svg) {
+    svg.setAttribute("viewBox", `0 0 ${SK_W} ${vh}`);
+  }
+  const now = board.querySelector(".b-now");
+  if (now) now.textContent = `${idx + 1}/${steps.length} · ${steps[idx].head ? steps[idx].head + " — " : ""}${steps[idx].line || ""}`;
+}
+let activeBoard = null;
+/* v168: when the phone rotates, the board window auto-adjusts
+   (16:9 landscape / 9:16 portrait) unless the user asked for a
+   fixed ratio — skViewH already honors board._skRatio first. */
+if (typeof window !== "undefined" && window.addEventListener) {
+  let skRotT = null;
+  window.addEventListener("resize", () => {
+    if (!activeBoard || !activeBoard._v) return;
+    clearTimeout(skRotT);
+    skRotT = setTimeout(() => { if (activeBoard && activeBoard._v) setBoardFocus(activeBoard, activeBoard._v, boardState(activeBoard).index || 0); }, 160);
+  });
+}
+function boardState(board) {
+  if (!board._bv) board._bv = { playing: false, paused: false, token: 0, index: 0, manual: false, finished: false, tour: null, timer: null, audio: null, ctx: null, src: null, mode: "", houseCache: {}, focusPos: null };
+  return board._bv;
+}
+function boardSetVoiceUI(board) {
+  const st = boardState(board);
+  const b = board.querySelector(".b-voicebtn");
+  if (b) b.textContent = st.playing ? (st.paused ? "Resume" : "Pause") : (st.finished ? "Replay voice" : "Play voice");
+  const s = board.querySelector(".b-vstatus");
+  if (s) s.textContent = st.playing ? (st.paused ? "Voice pause ayindhi" : "Voice play avthundhi") : (st.finished ? "Voice ayipoyindhi" : "Voice ready");
+}
+function boardStopTour(board) { const st = boardState(board); if (st.tour) { clearInterval(st.tour); st.tour = null; } }
+function boardStopVoice(board, reset) {
+  const st = boardState(board);
+  st.token++; st.playing = false; st.paused = false;
+  if (st.timer) { clearInterval(st.timer); st.timer = null; }
+  if (st.audio) { try { st.audio.pause(); if (reset) st.audio.currentTime = 0; } catch {} st.audio = null; }
+  if (st.src) { try { st.src.stop(); } catch {} st.src = null; }
+  if (st.ctx) { try { st.ctx.resume(); } catch {} }
+  if (st.mode === "system" && "speechSynthesis" in window) { try { speechSynthesis.cancel(); } catch {} }
+  st.mode = "";
+  if (reset) { st.finished = false; st.manual = false; st.index = 0; }
+  boardSetVoiceUI(board);
+}
+function boardPauseVoice(board) {
+  const st = boardState(board); if (!st.playing || st.paused) return;
+  st.paused = true;
+  if (st.audio) { try { st.audio.pause(); } catch {} }
+  if (st.ctx) { try { st.ctx.suspend(); } catch {} }
+  if (st.mode === "system" && "speechSynthesis" in window) { try { speechSynthesis.pause(); } catch {} }
+  boardSetVoiceUI(board);
+}
+function boardResumeVoice(board) {
+  const st = boardState(board); if (!st.playing || !st.paused) return;
+  st.paused = false;
+  if (st.audio) { try { st.audio.play().catch(() => {}); } catch {} }
+  if (st.ctx) { try { st.ctx.resume(); } catch {} }
+  if (st.mode === "system" && "speechSynthesis" in window) { try { speechSynthesis.resume(); } catch {} }
+  boardSetVoiceUI(board);
+}
+async function boardWaitPaused(board, token) {
+  const st = boardState(board);
+  while (st.token === token && st.playing && st.paused) await new Promise(r => setTimeout(r, 160));
+  return st.token === token && st.playing;
+}
+async function boardSpeakSystem(board, text, token, pick) {
+  const st = boardState(board); st.mode = "system";
+  if (!("speechSynthesis" in window)) { announceVoiceFail("voiceNoVoice"); return false; }
+  const list = await waitVoices();
+  if (!list.length) { announceVoiceFail("voiceNoVoice"); return false; }
+  if (!(await boardWaitPaused(board, token))) return false;
+  return await new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(text);
+    const isTe = /[\u0C00-\u0C7F]/.test(text), isHi = /[\u0900-\u097F]/.test(text);
+    const want = isTe ? ["te-IN"] : isHi ? ["hi-IN"] : (S.lang === "hi" || S.lang === "hi-Latn") ? ["hi-IN", "en-IN"] : ["en-IN", "hi-IN", "en-GB", "en-US"];
+    const v = pickSystemVoice(list, pick, want); // v172: gender-correct, never first-voice
+    if (!v) { announceVoiceFail("voiceNoVoice"); resolve(false); return; }
+    u.voice = v; u.lang = v.lang;
+    u.rate = pick.rate || 1; u.pitch = pick.pitch || 1;
+    let done = false; const fin = ok => { if (!done) { done = true; resolve(!!ok && st.token === token); } };
+    u.onend = () => fin(true); u.onerror = () => fin(false);
+    try { speechSynthesis.speak(u); } catch { fin(false); }
+  });
+}
+async function boardSpeakKokoro(board, text, token, pick) {
+  const st = boardState(board); st.mode = "kokoro";
+  const audio = await Promise.race([kokoroSpeak(text, pick), new Promise((_, rej) => setTimeout(() => rej(new Error("kokoro timeout")), 25000))]);
+  if (st.token !== token || !st.playing) return false;
+  if (!(await boardWaitPaused(board, token))) return false;
+  if (!audio || !audio.toBlob) throw new Error("kokoro no blob");
+  const blob = audio.toBlob();
+  const pitch = pick.kokoroPitch || 1;
+  const ctx = (typeof kokoroAudioCtx === "function") ? kokoroAudioCtx() : null;
+  if (ctx) {
+    try {
+      const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+      if (st.token !== token || !st.playing) return false;
+      if (!(await boardWaitPaused(board, token))) return false;
+      return await new Promise(resolve => {
+        const src = ctx.createBufferSource();
+        src.buffer = buf; src.playbackRate.value = pitch;
+        st.ctx = ctx; st.src = src;
+        src.onended = () => { st.src = null; resolve(st.token === token); };
+        src.connect(ctx.destination);
+        try { src.start(); } catch { resolve(false); }
+      });
+    } catch {}
+  }
+  const url = URL.createObjectURL(blob);
+  return await new Promise(resolve => {
+    const a = new Audio(url); st.audio = a;
+    a.onended = () => { URL.revokeObjectURL(url); st.audio = null; resolve(st.token === token); };
+    a.onerror = () => { URL.revokeObjectURL(url); st.audio = null; resolve(false); };
+    a.play().catch(() => { URL.revokeObjectURL(url); st.audio = null; resolve(false); });
+  });
+}
+async function boardSpeakStep(board, step, token, pick, index = 0, total = 0) {
+  const st = boardState(board);
+  const plan = boardNarrationPlan(step, index, total);
+  if (!plan.length) return true;
+  const base = lecturerPick(pick);
+  for (let k = 0; k < plan.length; k++) {
+    if (st.token !== token || !st.playing) return false;
+    if (!(await boardWaitPaused(board, token))) return false;
+    const p = plan[k];
+    const pick2 = p.emphasis
+      ? { ...base, rate: Math.max(.82, base.rate * (LECTURE_VOICE_SETTINGS.emphasisRate / LECTURE_VOICE_SETTINGS.rate)), pitch: Math.min(1.15, base.pitch * LECTURE_VOICE_SETTINGS.emphasisPitch), kokoroPitch: Math.min(1.1, base.kokoroPitch * 1.01) }
+      : base;
+    let ok = false;
+    if (pick.engine === "kokoro" && typeof kokoroSpeak === "function") {
+      try { ok = await boardSpeakKokoro(board, p.text, token, pick2); }
+      catch { announceVoiceFail("voiceLoadFail"); ok = await boardSpeakSystem(board, p.text, token, pick2); }
+    } else {
+      ok = await boardSpeakSystem(board, p.text, token, pick2);
+    }
+    if (!ok) return false;
+    if (k < plan.length - 1 && p.pauseAfterMs > 0) {
+      await new Promise(r => setTimeout(r, p.pauseAfterMs));
+      if (!(await boardWaitPaused(board, token))) return false;
+    }
+  }
+  return true;
+}
+function boardHouseChunks(steps, start) {
+  const chunks = []; let cur = [], len = 0;
+  for (let i = start; i < steps.length; i++) {
+    const tx = boardNarrationText(steps[i], i, steps.length);
+    if (cur.length && len + tx.length + 2 > 560) { chunks.push(cur); cur = []; len = 0; }
+    cur.push({ i, tx }); len += tx.length + 2;
+  }
+  if (cur.length) chunks.push(cur);
+  return chunks;
+}
+async function boardHouseAudio(board, chunk, token) {
+  const st = boardState(board);
+  const key = chunk[0].i + ":" + chunk.map(c => c.tx).join(" ").length;
+  if (st.houseCache[key]) return st.houseCache[key];
+  const status = board.querySelector(".b-vstatus"); if (status) status.textContent = "Voice thayaru avthundhi…";
+  const text = chunk.map(c => c.tx).join(" ");
+  const r = await api("voice/speak", { method: "POST", json: { text, voice: "house", style: "lecture", settings: LECTURE_VOICE_SETTINGS } }).catch(() => null);
+  if (!r || !r.ok || !r.job) throw new Error("house");
+  const deadline = Date.now() + 300000;
+  while (Date.now() < deadline) {
+    if (st.token !== token || !st.playing) return "";
+    await new Promise(r2 => setTimeout(r2, 4000));
+    const s = await api("voice/status?job=" + encodeURIComponent(r.job)).catch(() => null);
+    if (s && s.state === "done") {
+      const au = await api("voice/audio?job=" + encodeURIComponent(r.job)).catch(() => null);
+      if (au && au.audio) { const url = "data:audio/mpeg;base64," + au.audio; st.houseCache[key] = url; return url; }
+      break;
+    }
+    if (s && s.state === "failed") break;
+  }
+  throw new Error("house");
+}
+async function boardPlayHouseChunk(board, v, chunk, url, token) {
+  const st = boardState(board);
+  const weights = chunk.map(c => Math.max(8, c.tx.length + 8));
+  const total = weights.reduce((a, b) => a + b, 0);
+  const bounds = []; let acc = 0;
+  weights.forEach(w => { acc += w / total; bounds.push(acc); });
+  return await new Promise(resolve => {
+    const a = new Audio(url); st.audio = a;
+    let done = false;
+    const fin = ok => { if (done) return; done = true; if (st.timer) { clearInterval(st.timer); st.timer = null; } if (st.audio === a) st.audio = null; resolve(!!ok && st.token === token); };
+    const tick = () => {
+      if (st.token !== token || !st.playing) { fin(false); return; }
+      const d = a.duration && isFinite(a.duration) ? a.duration : 0;
+      if (!d) return;
+      const ratio = Math.min(.999, Math.max(0, a.currentTime / d));
+      let k = bounds.findIndex(b => ratio < b); if (k < 0) k = chunk.length - 1;
+      const gi = chunk[k].i;
+      if (st.index !== gi) { st.index = gi; setBoardFocus(board, v, gi); }
+    };
+    a.onended = () => fin(true); a.onerror = () => fin(false);
+    st.timer = setInterval(tick, 160);
+    a.play().catch(() => fin(false));
+  });
+}
+async function boardPlayHouse(board, v, token) {
+  const st = boardState(board); st.mode = "house";
+  const steps = boardSteps(v);
+  const start = st.manual ? st.index : 0;
+  const chunks = boardHouseChunks(steps, start);
+  for (const chunk of chunks) {
+    if (st.token !== token || !st.playing) return false;
+    st.index = chunk[0].i; setBoardFocus(board, v, chunk[0].i);
+    let url = "";
+    try { url = await boardHouseAudio(board, chunk, token); }
+    catch {
+      /* v169 (Ajju 2026-12-05): lecture voice runs on the Divi
+         tool voice; if that route fails, say so plainly in the
+         user's language and continue the explanation with the
+         phone voice in step sync — never a dead "not reachable"
+         state with no voice at all. */
+      speak.last = { engine: "house-down", label: "" };
+      announceVoiceFail("voiceDiviFallback");
+      const status = board.querySelector(".b-vstatus"); if (status) status.textContent = t("voiceDiviFallback");
+      st.manual = true; st.index = chunk[0].i;
+      const okF = await boardPlaySteps(board, v, token, { ...lecturerPick(voiceById(S.voiceId)), engine: "system" });
+      if (!okF && st.token === token && st.playing) announceVoiceFail("voiceVisualOnly");
+      return okF;
+    }
+    if (!url || st.token !== token || !st.playing) return false;
+    if (!(await boardWaitPaused(board, token))) return false;
+    const ok = await boardPlayHouseChunk(board, v, chunk, url, token);
+    if (!ok) return false;
+  }
+  return true;
+}
+const SK_ANTICIPATION_MS = 200;
+function boardPulseStep(board, i) {
+  const el = board && board.querySelector(`[data-step="${i}"]`);
+  if (!el) return;
+  el.classList.add("beat");
+  setTimeout(() => { try { el.classList.remove("beat"); } catch {} }, 520);
+}
+function boardStartStepBeats(board, token, i) {
+  const st = boardState(board);
+  const timer = setInterval(() => {
+    if (st.token !== token || !st.playing) { clearInterval(timer); return; }
+    boardPulseStep(board, i);
+  }, 3600);
+  return timer;
+}
+async function boardPlaySteps(board, v, token, pick) {
+  const st = boardState(board);
+  const steps = boardSteps(v);
+  const start = st.manual ? st.index : 0;
+  for (let i = start; i < steps.length; i++) {
+    if (st.token !== token || !st.playing) return false;
+    st.index = i; setBoardFocus(board, v, i);
+    await new Promise(r => setTimeout(r, SK_ANTICIPATION_MS));
+    if (st.token !== token || !st.playing) return false;
+    const beatTimer = boardStartStepBeats(board, token, i);
+    let ok = false;
+    try { ok = await boardSpeakStep(board, steps[i], token, pick, i, steps.length); }
+    finally { clearInterval(beatTimer); }
+    if (st.token !== token || !st.playing) return false;
+    if (!ok) return false;
+    if (i < steps.length - 1) await new Promise(r => setTimeout(r, Math.max(0, LECTURE_VOICE_SETTINGS.stepPauseMs - SK_ANTICIPATION_MS)));
+  }
+  return true;
+}
+async function boardPlayVoice(board) {
+  const v = board._v; if (!v) return;
+  const st = boardState(board);
+  if (st.playing) { st.paused ? boardResumeVoice(board) : boardPauseVoice(board); return; }
+  if (activeBoard && activeBoard !== board) { boardStopTour(activeBoard); boardStopVoice(activeBoard, true); }
+  activeBoard = board; boardStopTour(board);
+  st.playing = true; st.paused = false; st.finished = false;
+  const token = ++st.token;
+  boardSetVoiceUI(board);
+  const pick = voiceById(S.voiceId);
+  let ok = false;
+  try { ok = pick.engine === "house" ? await boardPlayHouse(board, v, token) : await boardPlaySteps(board, v, token, pick); } catch { ok = false; }
+  if (st.token === token) {
+    st.playing = false; st.paused = false; st.finished = !!ok; st.manual = false;
+    boardSetVoiceUI(board);
+    if (!ok && board.isConnected) boardStartTour(board);
+  }
+}
+function boardStartTour(board) {
+  const v = board._v; if (!v) return;
+  const st = boardState(board); if (st.playing) return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  boardStopTour(board);
+  const steps = boardSteps(v); if (steps.length < 2) return;
+  st.tour = setInterval(() => {
+    if (st.playing) { boardStopTour(board); return; }
+    const next = (st.index || 0) + 1;
+    if (next >= steps.length) { boardStopTour(board); return; }
+    st.manual = false; setBoardFocus(board, v, next);
+  }, 2400);
+}
+function boardLiveStart(board) {
+  if (!board || !board._v) return;
+  if (activeBoard && activeBoard !== board) { boardStopTour(activeBoard); boardStopVoice(activeBoard, true); }
+  activeBoard = board;
+  const st = boardState(board); st.index = 0; st.manual = false; st.finished = false;
+  setBoardFocus(board, board._v, 0);
+  setTimeout(() => { if (board.isConnected) boardPlayVoice(board); }, 350);
+}
+function boardDoubt(board) {
+  const v = board._v || {};
+  const st = boardState(board);
+  const steps = boardSteps(v);
+  const step = steps[st.index || 0] || {};
+  const head = step.head || "ee part";
+  const title = v.title || "ee topic";
+  boardStopTour(board); if (st.playing) boardStopVoice(board, false);
+  const askInput = board.querySelector(".b-askinput");
+  if (askInput) {
+    askInput.value = `Doubt: ${title} lo ${head} gurinchi artham kaaledhu, explain cheyu`;
+    askInput.focus();
+    try { askInput.setSelectionRange(askInput.value.length, askInput.value.length); } catch {}
+    return;
+  }
+  closeLectureRoom();
+  const input = $("#input");
+  if (input) {
+    input.value = `Doubt: ${title} lo ${head} gurinchi artham kaaledhu, explain cheyu`;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.focus();
+    try { input.setSelectionRange(input.value.length, input.value.length); } catch {}
+  }
+}
+function boardVisKind(text) {
+  const s = String(text || "").toLowerCase();
+  const M = [["cycle", /cycle|repeat|again|tirigi|malli malli/], ["sun", /sun|surya|sunlight|velugu|light falls/], ["leaf", /leaf|aaku|green part|greenness/], ["sprout", /grow|grows|growing|peruguthundhi|molaka/], ["earth", /surface|earth surface/], ["sun", /morning|every day|daily/], ["water", /water|neeru|river|sea/], ["cloud", /cloud|megha/], ["rain", /rain|varsham/], ["food", /food|aaharam|apple|fruit/], ["air", /oxygen|air|gaali|wind/], ["cat", /\bcat\b|pilli/], ["dog", /\bdog\b|kukka/], ["fire", /fire|flame|burn/], ["earth", /earth|bhoomi|world/], ["moon", /moon|chandrudu/], ["star", /star|nakshatram/], ["heart", /heart|love/], ["brain", /brain|medadu|mind/], ["book", /book|pustakam|read|study/], ["clock", /clock|time|samayam/], ["flower", /flower|puvvu/], ["stem", /stem|kandam/], ["root", /root|verlu/], ["seed", /seed|vithanam/], ["sprout", /sprout|molaka/], ["fish", /fish|chepa/], ["tree", /tree|chettu/], ["house", /house|home|illu/], ["car", /\bcar\b|vehicle/], ["phone", /phone|mobile/], ["computer", /computer|app|software/], ["robot", /robot/], ["eye", /eye|chudu/], ["chart", /chart|graph/], ["target", /target|goal/], ["gear", /gear|machine/], ["battery", /battery|energy|power/], ["shield", /shield|safe|protect/], ["key", /\bkey\b/], ["lock", /lock/], ["map", /map|route|path/], ["bridge", /bridge/], ["ladder", /ladder/], ["pyramid", /pyramid/], ["mountain", /mountain|konda/], ["bird", /bird|pakshi/], ["snow", /snow|ice/], ["idea", /idea/], ["question", /question|doubt/], ["check", /check|correct/], ["number", /number|count/], ["scale", /scale|balance|taraju/], ["magnet", /magnet/], ["plant", /plant|mokka/], ["vapour", /vapour|vapor|steam/], ["iceberg", /iceberg/], ["thought", /thought|alochana/], ["emotion", /emotion|feeling/], ["behavior", /behavior|behaviour/], ["cue", /cue|signal/], ["reward", /reward|prize/], ["data", /data|input/], ["result", /result|output|answer/], ["weight", /weight|heavy/], ["blocks", /blocks/], ["speech", /speech|words/], ["pencil", /pencil/]];
+  for (const [k, r] of M) if (r.test(s)) return k;
+  return "";
+}
+function boardLiveModel(text, current) {
+  const s = String(text || "").toLowerCase();
+  const R = [["pencilsketch", /pencil|rough|sketch|hand.?drawn/], ["mindmap", /mind ?map|brainstorm|ideas map/], ["timelinepath", /timeline|history|kaalam/], ["cycle", /cycle/], ["pyramid", /pyramid|levels/], ["venn", /venn|overlap|common/], ["quadrant", /quadrant|four boxes|matrix/], ["funnel", /funnel|shortlist/], ["ladder", /ladder|level up/], ["journeypath", /journey|route|prayanam/], ["comicstrip", /comic|panels/], ["recipesteps", /recipe|cooking/], ["gardengrowth", /garden|growth/], ["buildingblocks", /building blocks|foundation/], ["gearsmachine", /gears|engine/], ["riverflow", /river|stream/], ["mountainclimb", /mountain climb|climb/], ["rocketlaunch", /rocket|launch/], ["detectiveboard", /detective|clues|evidence|mystery/], ["labexperiment", /lab|experiment|test tube/], ["citymap", /city|streets/], ["familytree", /family tree|ancestors/], ["scales", /pros cons|weigh|advantages/], ["trafficsignals", /traffic|signal/], ["treasuremap", /treasure/], ["houserooms", /house rooms|rooms/], ["bridgebuild", /bridge/], ["puzzlefit", /puzzle|pieces/], ["shieldguard", /shield|safety|protect/], ["weatherwatch", /weather|climate/], ["sportsplay", /sports|team play|match/], ["musicrhythm", /music|rhythm|beat/], ["filmscenes", /film|movie|cinema|scenes/], ["framework", /framework|what.*how.*why/], ["mathreps", /representations|math.*ways/], ["viswheel", /visual communication|elements/], ["brainparts", /brain parts|lobes|frontal|temporal/], ["brainlearn", /visual learning|learning benefits/], ["eduinfo", /education infographic|study skills/], ["criteria", /criteria|evaluation|rubric/], ["mapping", /mapping/], ["iconmap", /icon map|icons/], ["abstractinfo", /abstract information|information design/], ["datacharts", /data chart|charts|survey/], ["poster", /poster/], ["iceberg", /iceberg|subconscious|hidden mind/], ["loop", /habit|loop|repeat/], ["triangle", /triangle|three parts/], ["neural", /neural|neurons/], ["balance", /balance|equation|taraju/], ["graph", /graph|increase|decrease/], ["geometric", /geometric|geometry|angles|shapes/], ["tree", /probability|tree diagram|chances/], ["pipeline", /pipeline|input.*output/], ["flowchart", /flowchart|flow chart|decision/], ["architecture", /architecture|system design/], ["dataflow", /data flow|dataflow/], ["swimlane", /swimlane|who does what|roles/], ["statemachine", /state machine|states/], ["dependency", /dependency|depends/], ["sankey", /sankey|flow amounts/], ["network", /network|connected/], ["exploded", /exploded|parts separate/], ["crosssection", /cross.?section|inside|layers cut/], ["isometric", /isometric|3d|cube/], ["simulation", /simulation|simulate|demo/], ["storyboard", /storyboard|story scenes/], ["layered", /layered|layers/], ["interactive", /interactive|tap/], ["editorial", /infographic|statistics/], ["metaphor", /metaphor|laaga/], ["sketchnote", /sketchnote|summary board/], ["compare", /compare|difference|vs/], ["parts", /parts|bhagalu|diagram/], ["timeline", /timeline ga|history ga/], ["flow", /flow ga|process ga/]];
+  for (const [m, r] of R) if (r.test(s)) return m;
+  if (/(style marchu|change style|vere style|inkoka style|style change)/.test(s)) {
+    const cycle = ["pencilsketch", "mindmap", "framework", "timelinepath", "iceberg", "comicstrip", "pipeline"];
+    const i = cycle.indexOf(current || "");
+    return cycle[(i + 1) % cycle.length];
+  }
+  return "";
+}
+async function boardLiveAsk(board, raw) {
+  const ask = String(raw || "").trim();
+  if (!ask || !board || !board._v) return;
+  const v = board._v;
+  const st = boardState(board);
+  boardStopTour(board); if (st.playing) boardStopVoice(board, false);
+  const steps0 = boardSteps(v);
+  const cur = steps0[st.index || 0] || {};
+  const nv = JSON.parse(JSON.stringify(v));
+  const model = boardLiveModel(ask, nv.model || nv.style || "");
+  const kind = boardVisKind(ask);
+  const moreDraw = /(inka|ekkuva|more|add|example|draw|geey|geyu|chupinchu)/i.test(ask);
+  const simpler = /(simple|easy|artham kaaledhu|doubt|explain|malli cheppu|vivarinchu)/i.test(ask);
+  let focus = st.index || 0, changed = false;
+  if (model && model !== (nv.model || nv.style || "")) {
+    nv.model = model;
+    nv.style = ["compare", "parts", "timeline", "flow"].includes(model) ? model : (nv.style || "steps");
+    changed = true;
+  }
+  if (kind || moreDraw) {
+    const head = kind ? kind[0].toUpperCase() + kind.slice(1) : (cur.head || "Example");
+    const line = kind ? `${head} ni chudu, topic ki connect avthundhi` : `${cur.head || "Ee point"} ki inka okka example chudu`;
+    nv.details = [...(nv.details || []), { head, line, vis: kind || cur.vis || "spark", liveExtra: true }].slice(-6);
+    nv.liveExtras = [...(nv.liveExtras || []), { head, vis: kind || cur.vis || "spark" }].slice(-4);
+    focus = boardSteps(nv).length - 1; changed = true;
+  }
+  if (!changed && simpler) {
+    const head = cur.head || "Ee part";
+    const line = `${head} ante ${cur.line || "simple ga chudu"}`.split(" ").slice(0, 12).join(" ");
+    nv.details = [...(nv.details || []), { head, line, vis: cur.vis || "spark", liveExtra: true }].slice(-6);
+    nv.liveExtras = [...(nv.liveExtras || []), { head, vis: cur.vis || "spark" }].slice(-4);
+    focus = boardSteps(nv).length - 1; changed = true;
+  }
+  if (!changed) {
+    try {
+      const d = await api("chat", { method: "POST", json: { text: `${v.title || ""} ${ask} explain cheyu visual ga`, lang: S.lang } });
+      if (d && d.visual) { const keep = nv.liveExtras; Object.assign(nv, d.visual); if (keep) nv.liveExtras = keep; focus = 0; changed = true; }
+    } catch {}
+  }
+  if (!changed) {
+    const s = board.querySelector(".b-vstatus"); if (s) s.textContent = "Artham kaaledhu, malli cheppu";
+    return;
+  }
+  const nb = buildBoard(nv);
+  nb.dataset.liveChanged = model || kind || "ask";
+  board.replaceWith(nb);
+  const nst = boardState(nb); nst.manual = true; nst.finished = false;
+  setBoardFocus(nb, nv, focus);
+  const s = nb.querySelector(".b-vstatus"); if (s) s.textContent = "Marchesa, live ga chudu";
+  setTimeout(() => { if (nb.isConnected) boardPlayVoice(nb); }, 350);
+}
+function boardInitInteractions(board, v) {
+  board._v = v;
+  boardState(board);
+  setBoardFocus(board, v, 0);
+  board.querySelectorAll("[data-step]").forEach(el => el.addEventListener("click", () => {
+    const st = boardState(board);
+    boardStopTour(board); if (st.playing) boardStopVoice(board, false);
+    st.manual = true; st.finished = false;
+    setBoardFocus(board, v, +el.dataset.step || 0);
+    boardSetVoiceUI(board);
+  }));
+  const voiceBtn = board.querySelector(".b-voicebtn");
+  if (voiceBtn) voiceBtn.addEventListener("click", () => boardPlayVoice(board));
+  const doubtBtn = board.querySelector(".b-doubtbtn");
+  if (doubtBtn) doubtBtn.addEventListener("click", () => boardDoubt(board));
+  const askInput = board.querySelector(".b-askinput");
+  const askBtn = board.querySelector(".b-askbtn");
+  const submitAsk = () => { if (askInput && askInput.value.trim()) { const q = askInput.value; askInput.value = ""; boardLiveAsk(board, q); } };
+  if (askBtn) askBtn.addEventListener("click", submitAsk);
+  if (askInput) askInput.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submitAsk(); } });
+  boardSetVoiceUI(board);
+}
+function closeLectureRoom() {
+  const room = document.querySelector(".lecture-room");
+  if (!room) return;
+  const board = room.querySelector(".board");
+  if (board) { boardStopTour(board); boardStopVoice(board, true); }
+  const card = room._card;
+  room.remove();
+  document.body.classList.remove("lecture-open");
+  if (card && card.focus) card.focus();
+}
+function openLectureRoom(v, cardEl) {
+  closeLectureRoom();
+  const room = document.createElement("div"); room.className = "lecture-room";
+  room.setAttribute("role", "dialog"); room.setAttribute("aria-modal", "true");
+  room.setAttribute("aria-label", (v.title || "Visual lecture") + " lecture room");
+  const head = document.createElement("div"); head.className = "lecture-head";
+  const back = document.createElement("button"); back.type = "button"; back.className = "lecture-back"; back.textContent = "Back";
+  const title = document.createElement("div"); title.className = "lecture-room-title"; title.textContent = v.title || "Visual lecture";
+  const exit = document.createElement("button"); exit.type = "button"; exit.className = "lecture-exit"; exit.textContent = "Exit";
+  back.addEventListener("click", closeLectureRoom);
+  exit.addEventListener("click", closeLectureRoom);
+  head.appendChild(back); head.appendChild(title); head.appendChild(exit);
+  const board = buildBoard(v);
+  room.appendChild(head); room.appendChild(board);
+  room._card = cardEl || null;
+  room.addEventListener("keydown", e => { if (e.key === "Escape") closeLectureRoom(); });
+  document.body.appendChild(room);
+  document.body.classList.add("lecture-open");
+  boardLiveStart(board);
+  back.focus();
+}
+function boardChrome(board, title) {
+  const head = document.createElement("div"); head.className = "b-head";
+  const mascot = document.createElement("div"); mascot.className = "b-mascot"; mascot.setAttribute("aria-hidden", "true");
+  mascot.innerHTML = '<svg viewBox="0 0 80 80"><circle cx="34" cy="22" r="13" fill="#FDBA74"/><path d="M24 20 C26 8 44 8 46 20 C40 14 30 14 24 20Z" fill="#7C2D12"/><circle cx="30" cy="22" r="2" fill="#1F2937"/><circle cx="39" cy="22" r="2" fill="#1F2937"/><path d="M29 29 C32 32 37 32 40 29" stroke="#7C2D12" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M34 36 L30 58 M34 42 L58 34 M30 58 L22 74 M30 58 L42 72" stroke="#2563EB" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M58 34 L68 30" stroke="#FDBA74" stroke-width="5" stroke-linecap="round"/><path d="M66 18 l2 5 5 1 -4 3 1 5 -4 -3 -4 3 1 -5 -4 -3 5 -1Z" fill="#FACC15"/></svg>';
+  const ti = document.createElement("div"); ti.className = "b-title"; ti.textContent = title || "";
+  head.appendChild(mascot); head.appendChild(ti);
+  board.appendChild(head);
+  const controls = document.createElement("div"); controls.className = "b-controls";
+  const voice = document.createElement("button"); voice.type = "button"; voice.className = "b-voicebtn"; voice.textContent = "Play voice";
+  const doubt = document.createElement("button"); doubt.type = "button"; doubt.className = "b-doubtbtn"; doubt.textContent = "Doubt";
+  const status = document.createElement("span"); status.className = "b-vstatus"; status.textContent = "Voice ready";
+  controls.appendChild(voice); controls.appendChild(doubt); controls.appendChild(status);
+  board.appendChild(controls);
+  const now = document.createElement("div"); now.className = "b-now"; now.setAttribute("aria-live", "polite");
+  board.appendChild(now);
+  /* v141: user-driven lecture — ask Julie mid-lecture (style
+     change, more drawing, a specific drawing/example) and the
+     board updates live instead of staying fixed. */
+  const ask = document.createElement("div"); ask.className = "b-ask";
+  const askInput = document.createElement("input"); askInput.type = "text"; askInput.className = "b-askinput";
+  askInput.placeholder = "Julie ni adugu: style marchu, example draw cheyu…";
+  askInput.setAttribute("aria-label", "Lecture lo Julie ni adugu");
+  const askBtn = document.createElement("button"); askBtn.type = "button"; askBtn.className = "b-askbtn"; askBtn.textContent = "Cheyu";
+  ask.appendChild(askInput); ask.appendChild(askBtn);
+  board.appendChild(ask);
+}
+function boardDetails(board, v) {
+  const details = (v.details || []).filter(d => d && d.line);
+  if (!details.length) return;
+  const offset = (v.cards || []).length;
+  const box = document.createElement("div"); box.className = "b-details";
+  const h = document.createElement("div"); h.className = "b-detail-title"; h.textContent = "Inka telusuko"; box.appendChild(h);
+  const grid = document.createElement("div"); grid.className = "b-detail-grid";
+  details.forEach((d, i) => {
+    const r = document.createElement("div"); r.className = "b-detail"; r.style.setProperty("--i", i); r.dataset.step = offset + i;
+    const num = document.createElement("span"); num.className = "b-num"; num.textContent = offset + i + 1; r.appendChild(num);
+    r.insertAdjacentHTML("beforeend", visObject(d.vis || "spark", 42));
+    const t = document.createElement("span"); t.textContent = (d.head ? d.head + " — " : "") + d.line; r.appendChild(t);
+    grid.appendChild(r);
+  });
+  box.appendChild(grid); board.appendChild(box);
+}
+function buildBoard(v) {
+  const board = document.createElement("div"); board.className = "board";
+  board._v = v;
+  boardChrome(board, v.title || "");
+  const built = skSvg(v, {});
+  board._skLayout = built.layout;
+  board._skBoardH = built.boardH || SK_H;
+  /* v168: a ratio the user asked for (16:9 long / 9:16 reel)
+     always wins; without one the window follows phone rotation. */
+  board._skRatio = (v && (v.ratio === "16:9" || v.ratio === "9:16")) ? v.ratio : "";
+  board.dataset.skFormat = built.format;
+  board.dataset.skIssues = built.issues.join(",");
+  const sc = document.createElement("div"); sc.className = "b-scene";
+  sc.innerHTML = `<svg class="b-svg" viewBox="0 0 360 ${skViewH(board)}" role="img" aria-label="${mEsc(v.title || "visual")}">${built.svg}</svg>`;
+  board.appendChild(sc);
+  boardInitInteractions(board, v);
+  return board;
+}
+function lecturePreview(v) {
+  const prev = document.createElement("div"); prev.className = "lecture-preview";
+  if (v.model && !["compare", "parts", "timeline", "flow"].includes(v.model)) {
+    const uid = "c" + (++boardSeq);
+    prev.innerHTML = `<svg class="lecture-svg" viewBox="0 0 360 640" aria-hidden="true">${skSvg(v, { all: true }).svg}</svg>`;
+    return prev;
+  }
+  const row = document.createElement("div"); row.className = "lecture-preview-row";
+  (v.cards || []).slice(0, 4).forEach((c, i) => {
+    if (i) row.insertAdjacentHTML("beforeend", boardArrow(i));
+    const item = document.createElement("span"); item.className = "lecture-preview-item";
+    item.innerHTML = visObject(c.vis || "spark", 54);
+    const lab = document.createElement("span"); lab.textContent = c.head || ""; item.appendChild(lab);
+    row.appendChild(item);
+  });
+  prev.appendChild(row);
+  return prev;
+}
+function renderVisual(v) {
+  const wrap = document.createElement("div"); wrap.className = "vis"; wrap.dataset.style = v.model || v.style || "steps";
+  const steps = boardSteps(v);
+  const card = document.createElement("button"); card.type = "button"; card.className = "lecture-card";
+  card.setAttribute("aria-label", `${v.title || "Visual lecture"} lecture open cheyu, ${steps.length} steps`);
+  card.appendChild(lecturePreview(v));
+  const body = document.createElement("span"); body.className = "lecture-card-body";
+  const title = document.createElement("span"); title.className = "lecture-card-title"; title.textContent = v.title || "Visual lecture";
+  const sub = document.createElement("span"); sub.className = "lecture-card-sub"; sub.textContent = `Visual lecture · ${steps.length} steps · voice + drawing`;
+  const open = document.createElement("span"); open.className = "lecture-open"; open.textContent = "Open lecture";
+  body.appendChild(title); body.appendChild(sub); body.appendChild(open);
+  card.appendChild(body);
+  card.addEventListener("click", () => openLectureRoom(v, card));
+  wrap.appendChild(card);
+  return wrap;
 }
 function bubble(role, text, extra = {}) {
   // v50 (X2): a setup STATUS DUMP must never land in the chat feed — a bot
@@ -903,6 +3270,7 @@ function bubble(role, text, extra = {}) {
     v.addEventListener("loadedmetadata", () => { if (!d.dataset.viddur && v.duration && isFinite(v.duration)) { const ds = fmtDur(v.duration); d.dataset.viddur = ds; cap.textContent = "🎬 " + (extra.vid.name || "video") + " · " + ds; saveChat(); } });
     if (text) { const p = document.createElement("div"); p.className = "vid-text"; p.textContent = text; d.appendChild(p); }
   }
+  else if (extra.visual) { d.dataset.visual = JSON.stringify(extra.visual); d.appendChild(renderVisual(extra.visual)); }
   else if (extra.img) { const i = new Image(); i.src = extra.img; i.alt = "image"; d.appendChild(i); if (text) { const p = document.createElement("div"); p.textContent = text; d.appendChild(p); } }
   else { const sp = document.createElement("span"); sp.className = "msg-text"; sp.innerHTML = (extra.heard ? `<span class="heard" aria-hidden="true">🎙️</span>` : "") + linkify(text); d.appendChild(sp); }
   if (extra.buttons?.length) { const box = document.createElement("div"); box.className = "act"; renderButtons(box, extra.buttons); d.appendChild(box); }
@@ -970,6 +3338,7 @@ const snapshotMsgs = () => $$("#msgs .msg:not(.typing):not(.sys)").slice(-40).ma
   // duration); drawTab/loadHistory re-render the <video> from the
   // on-device bytes. Text = the user's own words only (dataset.text).
   if (e.dataset.vidjob) { o.c = e.dataset.text || ""; o.v = { job: e.dataset.vidjob, name: e.dataset.vidname || "video", dur: e.dataset.viddur || "" }; }
+  if (e.dataset.visual) { try { o.vis = JSON.parse(e.dataset.visual); } catch {} }
   return o;
 });
 function ensureTabs() { if (chatTabsState) return chatTabsState; const saved = store.get(tabsStoreKey(), null); if (saved && Array.isArray(saved.tabs) && saved.tabs.length) chatTabsState = saved; else { const legacy = store.get("chat", null); const first = { id: "t" + Date.now(), msgs: Array.isArray(legacy) ? legacy : [], ts: Date.now() }; chatTabsState = { activeId: first.id, tabs: [first] }; } persistTabs(); return chatTabsState; }
@@ -977,7 +3346,7 @@ function persistTabs() { if (chatTabsState) store.set(tabsStoreKey(), chatTabsSt
 function activeTab() { const st = ensureTabs(); return st.tabs.find(x => x.id === st.activeId) || st.tabs[0]; }
 function renderTabCount() { const st = chatTabsState || store.get(tabsStoreKey(), null); const el = $("#tabCount"); if (el) el.textContent = String(st && st.tabs ? st.tabs.length : 1); }
 function saveChat() { const tab = activeTab(); if (!tab) return; tab.msgs = snapshotMsgs(); tab.ts = Date.now(); store.set("chat", tab.msgs); persistTabs(); }
-function drawTab(tab) { $("#msgs").innerHTML = ""; if (!tab || !tab.msgs || !tab.msgs.length) return renderEmpty(); tab.msgs.forEach(x => bubble(x.r, x.c, x.v ? { vid: x.v } : {})); }
+function drawTab(tab) { $("#msgs").innerHTML = ""; if (!tab || !tab.msgs || !tab.msgs.length) return renderEmpty(); tab.msgs.forEach(x => bubble(x.r, x.c, x.vis ? { visual: x.vis } : x.v ? { vid: x.v } : {})); }
 function createChatTab() { saveChat(); const st = ensureTabs(); const curTab = activeTab(); st.tabs = st.tabs.filter(x => x === curTab || (x.msgs && x.msgs.length)); if (curTab && !(curTab.msgs && curTab.msgs.length)) { st.activeId = curTab.id; persistTabs(); renderTabCount(); closeTabSwitcher(); if (cur !== "chat") go("chat"); setTimeout(() => $("#input")?.focus(), 60); return; } const tab = { id: "t" + Date.now(), msgs: [], ts: Date.now() }; st.tabs.unshift(tab); st.activeId = tab.id; persistTabs(); setupBoxEl = null; renderEmpty(); renderTabCount(); closeTabSwitcher(); if (cur !== "chat") go("chat"); setTimeout(() => $("#input")?.focus(), 60); } // v51 (F4): untouched empty tabs are discarded, never piled up; "new chat" on an empty tab reuses it
 function switchChatTab(id) { const st = ensureTabs(); if (id === st.activeId) { closeTabSwitcher(); return; } saveChat(); st.activeId = id; persistTabs(); setupBoxEl = null; drawTab(activeTab()); closeTabSwitcher(); if (cur !== "chat") go("chat"); }
 function closeChatTab(id) { const st = ensureTabs(); const i = st.tabs.findIndex(x => x.id === id); if (i < 0) return; const was = st.activeId === id; st.tabs.splice(i, 1); if (!st.tabs.length) { const tab = { id: "t" + Date.now(), msgs: [], ts: Date.now() }; st.tabs.push(tab); st.activeId = tab.id; } else if (was) st.activeId = st.tabs[Math.min(i, st.tabs.length - 1)].id; persistTabs(); if (was) { setupBoxEl = null; drawTab(activeTab()); } renderTabList(); }
@@ -992,7 +3361,7 @@ $("#tabNewBtn") && ($("#tabNewBtn").onclick = () => createChatTab());
 $("#tabSwitcher")?.addEventListener("click", e => { if (e.target.id === "tabSwitcher") closeTabSwitcher(); });
 async function loadHistory() {
   const st = ensureTabs(); const tab = activeTab();
-  const draw = list => { if (!list.length) return renderEmpty(); $("#msgs").innerHTML = ""; list.forEach(x => bubble(x.r, x.c, x.v ? { vid: x.v } : {})); };
+  const draw = list => { if (!list.length) return renderEmpty(); $("#msgs").innerHTML = ""; list.forEach(x => bubble(x.r, x.c, x.vis ? { visual: x.vis } : x.v ? { vid: x.v } : {})); };
   if (tab && tab.msgs && tab.msgs.length) { draw(tab.msgs); renderTabCount(); return; }
   /* Only the initial (migrated) tab is seeded from server history — the server
      history is per-user, so seeding every tab would duplicate it everywhere. */
@@ -1006,11 +3375,11 @@ async function loadHistory() {
 }
 let coords = store.get("coords", null);
 function getCoords() { return new Promise(res => { if (!navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition(p => { coords = { lat: p.coords.latitude, lon: p.coords.longitude, at: Date.now() }; store.set("coords", coords); res(coords); }, () => res(null), { timeout: 8000, maximumAge: 3600000 }); }); }
-async function assist(text) {
+async function assist(text, edited) {
   const local = localCommand(text); if (local) return { ok: true, local: true, ...local };
   const c = coords && Date.now() - coords.at < 86400000 ? coords : null;
-  let d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, ...(c ? { lat: c.lat, lon: c.lon } : {}) } });
-  if (d.need === "location") { const g = await getCoords(); if (g) d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, lat: g.lat, lon: g.lon } }); }
+  let d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, ...(edited ? { edited: true } : {}), ...(c ? { lat: c.lat, lon: c.lon } : {}) } });
+  if (d.need === "location") { const g = await getCoords(); if (g) d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, ...(edited ? { edited: true } : {}), lat: g.lat, lon: g.lon } }); }
   return d;
 }
 /* R40: chat-first video — a video attached in chat rides with the message as
@@ -1028,14 +3397,18 @@ async function vidGet(job) { try { const db = await vidDb(); return await new Pr
 async function vidDel(job) { try { const db = await vidDb(); db.transaction("vids", "readwrite").objectStore("vids").delete(job); } catch {} }
 function probeDur(pv) { try { const v = document.createElement("video"); v.preload = "metadata"; v.onloadedmetadata = () => { if (v.duration && isFinite(v.duration)) { pv.dur = fmtDur(v.duration); showChip(); } }; v.src = pv.url; } catch {} }
 let pendingVideo = null;
+let pendingFile = null;
+let pendingPlugin = null;
 function showChip() {
   const c = $("#attachChip"); if (!c) return;
   const parts = [];
   if (pendingVideo) parts.push("\uD83D\uDCCE " + pendingVideo.name + (pendingVideo.dur ? " · " + pendingVideo.dur : "") + " · " + t("attachChatNote"));
+  if (pendingFile) parts.push("\uD83D\uDCCE " + pendingFile.name);
+  if (pendingPlugin) parts.push("\uD83E\uDDE9 " + pendingPlugin.label);
   if (!parts.length) { c.hidden = true; return; }
   $("#attachChipTxt").textContent = parts.join(" \u00b7 "); c.hidden = false;
 }
-$("#attachChipX").onclick = () => { if (pendingVideo && pendingVideo.url) URL.revokeObjectURL(pendingVideo.url); pendingVideo = null; showChip(); updateBtn(); };
+$("#attachChipX").onclick = () => { if (pendingVideo && pendingVideo.url) URL.revokeObjectURL(pendingVideo.url); pendingVideo = null; pendingFile = null; pendingPlugin = null; showChip(); updateBtn(); };
 let busy = false;
 /* v50 (M3) + v51 (Q1): the composer NEVER eats a message. While a turn is
    in flight, a sent message appears instantly as a PLAIN user bubble and
@@ -1046,7 +3419,10 @@ let busy = false;
    "Queued" tag, no dimming, no queue UI; the batching is invisible. */
 const sendQueue = [];
 let queueTimer = null;
+let lastSentText = "", lastSentAt = 0;
+function isDupSend(text) { const now = Date.now(); if (text && text === lastSentText && now - lastSentAt < 4000) return true; lastSentText = text; lastSentAt = now; return false; }
 function queueMessage(text) {
+  if (isDupSend(text)) return; // v155: a double-tap never sends twice
   const rt = replyTo; replyTo = null; hideReplyBar();
   const bEl = bubble("user", text);
   if (rt) { const q = document.createElement("span"); q.className = "quote-in"; q.textContent = (rt.who === "user" ? "You: " : "Julie: ") + rt.text.slice(0, 140); bEl.prepend(q); }
@@ -1056,28 +3432,32 @@ function queueMessage(text) {
 }
 async function drainQueue() {
   if (busy || !sendQueue.length) return;
-  const batch = sendQueue.splice(0).join("\n");
+  const batch = sendQueue.splice(0).filter((x, i, a) => x !== a[i - 1]).join("\n");
   await send(batch, { batched: true });
 }
 async function send(text, opts) {
   text = (text || "").trim();
-  if (!text && !pendingVideo) return;
+  if (!text && !pendingVideo && !pendingFile && !pendingPlugin) return;
   if (!text && pendingVideo) text = t("attachVideoMsg");
+  if (!text && pendingFile) text = t("attachFileMsg");
   if (busy && !(opts && opts.batched)) { queueMessage(text); return; }
-  busy = true; const rt = replyTo; replyTo = null; hideReplyBar(); const pv = pendingVideo; const bEl = bubble("user", text, pv ? { vid: pv } : {}); if (rt) { const q = document.createElement("span"); q.className = "quote-in"; q.textContent = (rt.who === "user" ? "You: " : "Julie: ") + rt.text.slice(0, 140); bEl.prepend(q); } $("#input").value = ""; autoGrow(); updateBtn(); typing(true);
-  // v50 (M2): an Edit re-send marks the original message "edited".
-  if (editingEl) { const tg = document.createElement("span"); tg.className = "edited-tag"; tg.textContent = " · edited"; editingEl.appendChild(tg); editingEl = null; }
+  if (!(opts && opts.batched) && isDupSend(text)) return; // v155: duplicate-send guard
+  busy = true; const rt = replyTo; replyTo = null; hideReplyBar(); const pv = pendingVideo; const editEl = editingEl; let bEl; if (editEl && !pv) { bEl = editEl; bEl.dataset.text = text; const sp = bEl.querySelector(".msg-text"); if (sp) sp.innerHTML = linkify(text); } else bEl = bubble("user", text, pv ? { vid: pv } : {}); // v153: an edit REPLACES the original message, never adds a second copy if (rt) { const q = document.createElement("span"); q.className = "quote-in"; q.textContent = (rt.who === "user" ? "You: " : "Julie: ") + rt.text.slice(0, 140); bEl.prepend(q); } $("#input").value = ""; autoGrow(); updateBtn(); typing(true);
+  // v153: the replaced bubble carries the edited mark once.
+  if (editEl) { if (!editEl.querySelector(".edited-tag")) { const tg = document.createElement("span"); tg.className = "edited-tag"; tg.textContent = " · edited"; editEl.appendChild(tg); } editingEl = null; }
   let serverText = text;
   if (rt) serverText += `\n(Replying to ${rt.who === "user" ? "my own" : "Julie's"} earlier message: "${rt.text.slice(0, 200)}")`;
   if (pendingVideo) serverText += `\n[[EDITVIDEO: ${pendingVideo.job}]]`;
-  pendingVideo = null; showChip();
+  if (pendingFile) serverText += `\n[[FILE: ${pendingFile.id}]]`;
+  if (pendingPlugin) serverText += `\n[[PLUGIN: ${pendingPlugin.id}]]`;
+  pendingVideo = null; pendingFile = null; pendingPlugin = null; showChip();
   try {
-    const d = await assist(serverText);
+    const d = await assist(serverText, !!editEl);
     let reply = String(d.reply || "");
     reply = reply.replace(/\[\[TEMPLATES\]\]/g, "").trim();
     if (!d.ok && !reply) { typing(false); bubble("bot", d.error || t("netErr")); }
-    else { const p = await runAction(d.action, true); typing(false); bubble("bot", reply + (p.say ? "\n" + p.say : ""), { buttons: p.buttons, ...(d.image ? { img: d.image } : {}) }); if (S.vf) speak(reply + (p.say ? " " + p.say : "")); if (d.video_started) { toast(t("started")); if (d.video_num != null && d.video_job) pollChatVideo(d.video_num, d.video_job); } if (d.browse_started) pollSetup(); }
-  } catch (e) { typing(false); if (e.message !== "login") { bubble("sys", t("netErr")); checkSetupPrompt(true); /* R48 item 5: chat failed + setup still needed -> offer setup again, not a dead-end */ } }
+    else { const p = await runAction(d.action, true); typing(false); bubble("bot", reply + (p.say ? "\n" + p.say : ""), { buttons: p.buttons, ...(d.image ? { img: d.image } : {}), ...(d.visual ? { visual: d.visual } : {}) }); if (S.vf && d.visual) speak((d.visual.title || "Visual lecture") + " lecture ready. Card tap cheyu."); else if (S.vf) speak(reply + (p.say ? " " + p.say : "")); if (d.video_started) { toast(t("started")); if (d.video_num != null && d.video_job) pollChatVideo(d.video_num, d.video_job); } if (d.browse_started) pollSetup(); }
+  } catch (e) { typing(false); if (e.message !== "login") { bubble("sys", e.message === "net" ? errText(e) : t("netErr")); checkSetupPrompt(true); /* R48 item 5: chat failed + setup still needed -> offer setup again, not a dead-end */ } }
   busy = false; saveChat();
   if (sendQueue.length) drainQueue(); // v50 (M3): batched follow-up turn
 }
@@ -1102,21 +3482,26 @@ function showProgress(num, v) {
   scrollDown();
 }
 async function pollChatVideo(num, job) {
-  if (chatPoll) clearInterval(chatPoll);
-  let tries = 0, tickBusy = false;
+  if (chatPoll) clearTimeout(chatPoll);
+  let tries = 0, fails = 0, tickBusy = false, stopped = false;
+  const stop = () => { stopped = true; if (chatPoll) clearTimeout(chatPoll); chatPoll = null; };
   const tick = async () => {
-    if (tickBusy) return; tickBusy = true;
+    if (stopped || tickBusy) return; tickBusy = true;
     try { await tickBody(); } finally { tickBusy = false; }
+    // v156: exponential backoff on failures; hard stop after 5 server-side
+    // failures instead of polling a quota-dead server every 10s forever.
+    if (!stopped) chatPoll = setTimeout(tick, Math.min(10000 * Math.pow(2, fails), 300000));
   };
   const tickBody = async () => {
-    if (++tries > 90) { clearInterval(chatPoll); chatPoll = null; return; }
+    if (++tries > 90) { stop(); return; }
     let v = null;
-    try { const d = await api("videos"); v = (d.videos || []).find(x => x.job === job || x.n === num); } catch {}
+    try { const d = await api("videos"); v = (d.videos || []).find(x => x.job === job || x.n === num); fails = 0; }
+    catch (e) { fails++; if ((e.kind === "server" || e.kind === "serverLimit") && fails >= 5) stop(); return; }
     if (!v) return;
-    if (v.state === "failed") { clearInterval(chatPoll); chatPoll = null; videoBubbleFail(num); return; }
+    if (v.state === "failed") { stop(); videoBubbleFail(num); return; }
     if (v.state === "running" || v.state === "queued") { showProgress(num, v); return; }
     if (v.state === "done" && v.has_result) {
-      clearInterval(chatPoll); chatPoll = null; document.getElementById("prog-" + num)?.remove();
+      stop(); document.getElementById("prog-" + num)?.remove();
       try {
         const r = await apiFetch("result?job=" + job, { headers: { authorization: "Bearer " + S.token } });
         if (!r.ok) { videoBubbleFail(num); return; }
@@ -1125,7 +3510,6 @@ async function pollChatVideo(num, job) {
     }
   };
   tick();
-  chatPoll = setInterval(tick, 10000);
 }
 /* R48: one-tap setup + Muse-style background browser mini-box in chat. */
 /* v39 Phase 2: visible auto-provisioning log — what Julie did on its own
@@ -1140,7 +3524,7 @@ function renderAutoLog() {
     return `<li class="muted small">${esc(when)} — ${esc(who + (e.action || ""))}${e.why ? " — " + esc(e.why) : ""} (${esc(e.result || "")})</li>`;
   }).join("");
 }
-let setupPoll = null, setupBoxEl = null, lastPauseSig = "";
+let setupPoll = null, setupBoxEl = null, lastPauseSig = "", lastSetupStatus = null;
 /* v39: the one-tap button works ONLY with the permission box ticked
    (the live test proved it started without consent). The button stays
    disabled until ticked; tapping it unticked (or via any other entry
@@ -1239,6 +3623,19 @@ function renderBrowseBox(d, br) {
   scrollDown();
 }
 function renderSetupBox(d) {
+  lastSetupStatus = d;
+  // v155 (Ajju screenshot): a merely-running setup collapses to one
+  // line in chat — the full card with the black browser box sat in
+  // the middle of an unrelated video conversation. The full card
+  // shows only when a step is paused for the user's one tap.
+  const steps0 = Array.isArray(d.steps) ? d.steps : [];
+  const paused0 = steps0.some(s => String(s.state || "").toLowerCase() === "paused") || (d.current && String(d.current.state || "").toLowerCase() === "paused");
+  const browseActive0 = d.browse && d.browse.active;
+  if (!paused0 && !browseActive0 && d.state !== "done" && d.state !== "failed") {
+    if (!setupBoxEl || !document.body.contains(setupBoxEl)) { $("#msgs .empty")?.remove(); setupBoxEl = document.createElement("div"); setupBoxEl.className = "msg bot setup-box"; $("#msgs").appendChild(setupBoxEl); }
+    setupBoxEl.innerHTML = `<span class="muted small">${esc(t("setupRunning"))} ${esc(t("setupFeedLine"))}</span>`;
+    return;
+  }
   const steps = Array.isArray(d.steps) ? d.steps : null;
   const cur = d.current;
   // v101: a browse job owns the box while no setup job is active.
@@ -1280,7 +3677,7 @@ function renderSetupBox(d) {
   // for the mail (she opens the link herself) it says that and asks for
   // nothing. The hero line under the penguin carries the same one line.
   const boxTitle = pausedStep ? (pauseIsEmail ? t("setupHeroWaiting") : t("setupHeroPaused", pausedStep.name || pausedStep.id || "")) : title;
-  if (pausedStep) setLive("setup", boxTitle);
+  // v153: a paused setup shows ONLY as its in-chat card — never a permanent hero banner across screens.
   let html = `<b>${esc(boxTitle)}</b>`;
   if (steps) {
     // v88 (N2): ONE-LINE progress summary in chat — the full provider
@@ -1328,6 +3725,14 @@ function renderSetupBox(d) {
   // (setup/continue); the runner then finishes the step alone and the
   // session lands in the user's sealed browser profile for every
   // later run.
+  // v152 (Muse process, as-is): the secure password card is NOT a
+  // standing Settings section. It appears in this chat card only
+  // when a sign-in pause actually needs a saved login, and only
+  // until one is sealed for that provider; then Julie resumes alone.
+  const secureProv = String((pausedStep && (pausedStep.provider || pausedStep.id)) || (cur && cur.provider) || "chain").toLowerCase();
+  const needsSecureCard = !!pausedStep && pauseKind === "signin";
+  if (needsSecureCard && passState === null) loadPasscard().then(() => { if (lastSetupStatus === d) renderSetupBox(d); });
+  if (needsSecureCard && passState && !passSavedFor(secureProv)) html += securePassCardHtml(secureProv);
   const tcOn = !!(d.action && d.action.tc);
   if (tcOn) {
     html += `<div class="tc-panel"><b>${esc(t("tcTitle"))}</b><div class="muted small">${esc(t("tcHint"))}</div>` +
@@ -1350,7 +3755,6 @@ function renderSetupBox(d) {
   }
   html += `<div class="act">` +
     `<button class="pill" data-a="live">${esc(t("liveBtn"))}</button>` +
-    (actionUrl ? `<button class="pill" data-a="open">${esc(t("setupOpen"))}</button>` : "") +
     (pausedStep ? `<button class="pill" data-a="done">${esc(t("setupDidIt"))}</button>` : "") +
     (cur && cur.state === "paused" && !pausedStep ? `<button class="pill" data-a="continue">${esc(t("setupContinue"))}</button>` : "") +
     ((failed || stalled) ? `<button class="pill" data-a="retry">${esc(t("setupRetry"))}</button>` : "") +
@@ -1370,6 +3774,7 @@ function renderSetupBox(d) {
     : (cur && cur.state === "paused" ? '[data-a="continue"]' : (failed || stalled) ? '[data-a="retry"]' : null);
   const pb = pbSel ? setupBoxEl.querySelector(pbSel) : null;
   if (pb) pb.classList.add("primary-act");
+  bindSecurePassCard(setupBoxEl);
   if (stalled) {
     const note = document.createElement("div");
     note.textContent = t("setupStalledSub");
@@ -1377,8 +3782,6 @@ function renderSetupBox(d) {
   }
   const retryBtn = setupBoxEl.querySelector('[data-a="retry"]');
   if (retryBtn) retryBtn.onclick = () => startOneTapSetup();
-  const open = setupBoxEl.querySelector('[data-a="open"]');
-  if (open) open.onclick = () => openLive(false); // v68: the browser opens INSIDE Julie now, Muse-style — not an external tab
   const liveBtn = setupBoxEl.querySelector('[data-a="live"]');
   if (liveBtn) liveBtn.onclick = () => openLive(false);
   const didIt = setupBoxEl.querySelector('[data-a="done"]');
@@ -1602,11 +4005,16 @@ function bindLive(v) {
 }
 function applyLvMini() { const m = document.querySelector("[data-lv-mini]"); if (m) m.hidden = !S.lvMini; const cb = $("#setLvMini"); if (cb) cb.checked = !!S.lvMini; }
 async function pollSetup() {
-  if (setupPoll) clearInterval(setupPoll);
-  let tries = 0, tickBusy = false;
+  if (setupPoll) clearTimeout(setupPoll);
+  let tries = 0, fails = 0, tickBusy = false, stopped = false;
+  const startedAt = Date.now();
+  const stopSetupPoll = () => { stopped = true; if (setupPoll) clearTimeout(setupPoll); setupPoll = null; };
   const tick = async () => {
-    if (tickBusy) return; tickBusy = true;
+    if (stopped || tickBusy) return; tickBusy = true;
     try { await tickBody(); } finally { tickBusy = false; }
+    // v156: backoff on failures, hard stop after 5 server-side failures —
+    // polling a quota-dead server every 10s burns the free quota.
+    if (!stopped) setupPoll = setTimeout(tick, Math.min(10000 * Math.pow(2, fails), 300000));
   };
   const tickBody = async () => {
     // v39: the poll itself must never die silently. 30 min with no
@@ -1616,10 +4024,11 @@ async function pollSetup() {
     // Durable Object requests even after the v95 batching; halving the
     // poll rate halves that burn, and setup progress does not need
     // 5-second freshness. Cap stays 30 min (180 tries at 10s).
-    if (++tries > 180) { clearInterval(setupPoll); setupPoll = null; setupShowStalled(); return; } // 30 min
+    if (Date.now() - startedAt > 30 * 60000) { stopSetupPoll(); setupShowStalled(); return; } // 30 min
     let d = null;
-    try { d = await api("setup/status"); } catch {}
+    try { d = await api("setup/status"); } catch (e) { fails++; if ((e.kind === "server" || e.kind === "serverLimit") && fails >= 5) stopSetupPoll(); return; }
     if (!d || !d.ok) return;
+    fails = 0;
     if (Array.isArray(d.autoLog)) { lastAutoLog = d.autoLog; renderAutoLog(); }
     // v40: keep the Setup-screen Gmail card live while polling (it hides
     // itself once gmail.state turns "ok" or the run finishes).
@@ -1629,7 +4038,7 @@ async function pollSetup() {
     // v39: "stalled" is terminal too.
     const state = String(d.state || (d.finished && d.finished.state) || "").toLowerCase();
     if (!d.active && (state === "done" || state === "failed" || state === "stalled" || d.finished)) {
-      clearInterval(setupPoll); setupPoll = null; setLive("setup", "");
+      stopSetupPoll(); setLive("setup", "");
       if (state === "done") {
         // R48: done means the mini-box closes and chat is ready — one plain line.
         if (setupBoxEl && document.body.contains(setupBoxEl)) { setupBoxEl.remove(); setupBoxEl = null; }
@@ -1666,7 +4075,7 @@ async function pollSetup() {
     // Idle means: no box, no pill, stop polling. An active or
     // not-yet-reported browse still renders its card below.
     if (state === "not-started" && !d.active && !d.current && !(d.browse && (d.browse.active || !d.browse.reported))) {
-      clearInterval(setupPoll); setupPoll = null; setLive("setup", "");
+      stopSetupPoll(); setLive("setup", "");
       if (setupBoxEl && document.body.contains(setupBoxEl)) { setupBoxEl.remove(); setupBoxEl = null; }
       return;
     }
@@ -1674,7 +4083,7 @@ async function pollSetup() {
     // polling and show the stalled box (with Retry) instead of "running"
     // forever. Paused runs keep polling: they wait on the user's one tap.
     if (state === "stalled" || d.stalled) {
-      clearInterval(setupPoll); setupPoll = null;
+      stopSetupPoll();
       renderSetupBox(d);
       return;
     }
@@ -1683,13 +4092,12 @@ async function pollSetup() {
     // reports it on the next message via the Worker's record).
     if (d.browse && !d.browse.active && !d.browse.reported && ["done", "failed", "stopped"].includes(String(d.browse.state || "").toLowerCase()) && !(d.current && (d.current.state === "running" || d.current.state === "paused"))) {
       renderSetupBox(d);
-      clearInterval(setupPoll); setupPoll = null; setLive("setup", "");
+      stopSetupPoll(); setLive("setup", "");
       return;
     }
     if (d.active || d.steps || d.current || (d.browse && (d.browse.active || !d.browse.reported))) renderSetupBox(d);
   };
-  tick();
-  setupPoll = setInterval(tick, 10000); // v95 (DO-burn): 5s -> 10s, see cap note above
+  tick(); // v156: self-scheduling with backoff (was a flat 10s interval)
 }
 /* v39: app-side backstop when polling itself times out with no terminal
    state from the server — render the box as stalled with Retry, and say
@@ -1708,16 +4116,73 @@ $("#serverSetupBtn")?.addEventListener("click", () => startServerSetup());
 syncOneTapBtn(); // v39: disabled until the permission box is ticked
 const input = $("#input");
 function autoGrow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 140) + "px"; }
-function updateBtn() { $("#chatSend").disabled = !input.value.trim() && !pendingVideo; }
+function updateBtn() { $("#chatSend").disabled = !input.value.trim() && !pendingVideo && !pendingFile && !pendingPlugin; }
 $("#chatSend").onclick = () => send(input.value);
 input.addEventListener("input", () => { autoGrow(); updateBtn(); });
 input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && matchMedia("(pointer:fine)").matches) { e.preventDefault(); send(input.value); } });
 $("#composer").onsubmit = e => { e.preventDefault(); send(input.value); };
 
+/* v179 composer add menu (Ajju 2026-12-05): the composer [+] opens
+   Gallery / Videos / Images / Files / Plugins. The top-bar [+] still
+   opens a new chat tab — this menu belongs to the composer only. */
+const PICK_ACCEPT = { gallery: "image/*,video/*", videos: "video/*", images: "image/*", files: "" };
+let pickKind = "gallery";
+function closeAddMenus() { const m = $("#addMenu"), pm = $("#pluginMenu"); if (m) m.hidden = true; if (pm) pm.hidden = true; const a = $("#attach"); if (a) a.setAttribute("aria-expanded", "false"); }
+$("#attach").onclick = () => { const m = $("#addMenu"); if (!m) { $("#file").click(); return; } const open = m.hidden; closeAddMenus(); m.hidden = !open; $("#attach").setAttribute("aria-expanded", open ? "true" : "false"); };
+$$("#addMenu [data-add]").forEach(b => b.onclick = () => {
+  const k = b.dataset.add;
+  if (k === "plugins") { $("#addMenu").hidden = true; openPluginMenu(); return; }
+  pickKind = k; closeAddMenus();
+  const fi = $("#file"); fi.accept = PICK_ACCEPT[k] || ""; fi.click();
+});
+document.addEventListener("click", e => { if (!e.target.closest(".composer-wrap")) closeAddMenus(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeAddMenus(); });
+let pluginCache = null;
+async function openPluginMenu() {
+  const pm = $("#pluginMenu"), list = $("#pluginList"); if (!pm || !list) return;
+  pm.hidden = false;
+  if (!pluginCache) {
+    try { const d = await api("plugins"); if (d && d.ok && Array.isArray(d.plugins)) pluginCache = d.plugins; } catch {}
+    if (!pluginCache) pluginCache = [
+      ...Object.entries(SK_STYLE_CATALOG).map(([code, c]) => ({ id: "style:" + code, label: c.name || code, group: "styles" })),
+      { id: "tool:transcribe", label: "Transcribe", group: "voice" },
+      { id: "tool:dub_video", label: "Dub video", group: "voice" },
+      { id: "tool:narrate_longform", label: "Narrate", group: "voice" },
+      { id: "tool:voice_clone_speak", label: "Voice clone", group: "voice" },
+      { id: "tool:voice_presets", label: "Voice presets", group: "voice" },
+      { id: "tool:voice_gallery", label: "Voice gallery", group: "voice" },
+    ];
+  }
+  const grp = g => pluginCache.filter(p => p.group === g);
+  const row = p => `<button type="button" class="add-item" data-plugin="${esc(p.id)}"><span>${esc(p.label)}</span></button>`;
+  list.innerHTML = `<div class="plugin-head">${esc(t("pluginStyles"))}</div>` + grp("styles").map(row).join("") + `<div class="plugin-head">${esc(t("pluginVoice"))}</div>` + grp("voice").map(row).join("");
+  list.querySelectorAll("[data-plugin]").forEach(b => b.onclick = () => {
+    const p = pluginCache.find(x => x.id === b.dataset.plugin); if (!p) return;
+    pendingPlugin = { id: p.id, label: p.label };
+    closeAddMenus(); showChip(); updateBtn();
+    if (!input.value.trim()) { input.value = p.label + ": "; autoGrow(); updateBtn(); }
+    input.focus();
+  });
+}
+
 /* image + video attach (R40: a video stages in chat, then rides with the message) */
-$("#attach").onclick = () => $("#file").click();
 $("#file").onchange = async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f || busy) return;
+  const isImg = f.type && f.type.startsWith("image/");
+  const isVid = f.type && f.type.startsWith("video/");
+  if (!isImg && !isVid) {
+    // Files: stage the file itself; it rides with the message as
+    // [[FILE: id]] — never misrouted through the image path.
+    if (f.size > 16 * 1048576) { toast(t("tooBig"), true); return; }
+    busy = true; typing(true);
+    try {
+      const fd = new FormData(); fd.append("file", f, f.name);
+      const d = await xhrUpload("file/stage", fd, () => {});
+      if (d.ok && d.staged) { pendingFile = { id: d.staged, name: d.name || f.name }; showChip(); updateBtn(); }
+      else toast(d.error || t("netErr"), true);
+    } catch (x) { if (x.message !== "login") toast(t("netErr"), true); }
+    typing(false); busy = false; return;
+  }
   if (f.type && f.type.startsWith("video/")) {
     if (f.size > 24 * 1048576) { toast(t("tooBig"), true); return; }
     busy = true; typing(true);
@@ -1765,7 +4230,9 @@ async function startRec(btn, target) {
   recTimer = setInterval(() => { const s = Math.floor((Date.now() - recStart) / 1000); $("#recTime").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; if (s >= 120) stopRec(btn); }, 250);
 }
 function stopRec(btn) { clearInterval(recTimer); btn.classList.remove("recording"); $("#recBar").hidden = true; $("#recTime").textContent = "0:00"; if (rec && rec.state !== "inactive") rec.stop(); }
+let lastRecStopAt = 0;
 async function onRecStop() {
+  lastRecStopAt = Date.now();
   stream?.getTracks().forEach(x => x.stop());
   const dur = Date.now() - recStart;
   if (dur < 600) { toast(t("holdMic"), true); if (recTarget !== "chat") setVState(vaIdleState()); return; }
@@ -1785,7 +4252,7 @@ async function onRecStop() {
   } else {
     setVState("think");
     try { const d = await api("voice", { method: "POST", form: fd }); busy = false; if (d.heard) await vaShow(d.heard, d); else { $("#vReply").textContent = d.error || t("netErr"); speak(d.error || t("netErr")); setVState(vaIdleState()); } }
-    catch (e) { busy = false; setVState(vaIdleState()); }
+    catch (e) { busy = false; $("#vReply").textContent = t("netErr"); setVState(vaIdleState()); } // v177: was a silent dead-end
   }
 }
 function holdable(btn, target, isSendable) {
@@ -1804,20 +4271,34 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 /* v53: primary wake name is Julie; Divya variants kept as legacy aliases so
    long-time users saying "hey divya" still wake her. */
 const WAKE = /\b(?:hey|hi|hay|he|ok|okay|ఓకే|హే|హాయ్)[\s,]*(?:julie|juliee|joolie|juli|జూలీ|divya|diviya|divyaa|dhivya|divia|దివ్య|దివ్యా)\b|(?:హే|హాయ్)\s*(?:జూలీ|దివ్యా?)/i;
-const VA = { on: false, state: "idle", r: null, cmdTimer: 0, once: false, followUp: false };
+const VA = { on: false, state: "idle", r: null, cmdTimer: 0, once: false, followUp: false, interim: "", errShown: false, errStreak: 0, cmdSeq: 0, userStopped: false };
 function setVState(s) {
   VA.state = s; const o = $("#orb"); if (o) o.dataset.state = s;
-  const txt = { idle: SR ? t("vIdle") : t("vNoSR"), wake: t("vWake"), listen: t("vListen"), think: t("vThink"), speak: t("vSpeak") }[s] || "";
+  const txt = { idle: SR ? t("vIdle") : t("vNoSR"), wake: t("vWake"), listen: t("vListen"), think: t("vThink"), speak: t("vSpeak"), making: t("voiceMaking") }[s] || "";
   $("#vState").textContent = txt; const wd = $("#wakeDot"); if (wd) wd.hidden = !(VA.on && s === "wake");
+  const sb = $("#vStopBtn"); if (sb) sb.hidden = !(s === "listen" || s === "think" || s === "speak" || s === "making"); // v177: stop control while live
 }
 const vaIdleState = () => VA.on ? "wake" : "idle";
 function vaKill() { if (VA.r) { VA.r.onend = null; VA.r.onresult = null; VA.r.onerror = null; try { VA.r.abort(); } catch {} VA.r = null; } clearTimeout(VA.cmdTimer); }
+/* v177: every voice failure is shown in plain words on the voice screen —
+   the old code swallowed all recognition errors except mic-denied, so a
+   tap that failed looked like a dead app. Fatal = mic permission: wake
+   listening stops too. */
+function vaFail(key, fatal) {
+  VA.errShown = true; vaKill();
+  $("#vReply").textContent = t(key);
+  if (fatal) { VA.on = false; store.set("wake", false); const wt = $("#wakeToggle"); if (wt) wt.checked = false; setVState("idle"); }
+  else if (VA.on) vaListen("wake"); // error stays on screen; wake listening really resumes
+  else setVState("idle");
+}
 function vaListen(mode) {
   if (!SR || document.hidden || $("#main").hidden) return;
-  vaKill(); const r = new SR(); VA.r = r;
-  r.lang = srLang(); r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+  vaKill(); const r = new SR(); VA.r = r; VA.interim = ""; VA.errShown = false;
+  // v177: tap-to-talk is single-shot (continuous=true ends instantly on
+  // many Android Chromes and looped silently); wake mode stays continuous.
+  r.lang = srLang(); r.continuous = mode === "wake"; r.interimResults = true; r.maxAlternatives = 1;
   setVState(mode);
-  if (mode === "listen") VA.cmdTimer = setTimeout(() => { if (VA.state === "listen") { vaKill(); VA.followUp = false; if (VA.on) vaListen("wake"); else setVState("idle"); } }, VA.followUp ? 7000 : 9000);
+  if (mode === "listen") VA.cmdTimer = setTimeout(() => { if (VA.state === "listen") { vaKill(); VA.followUp = false; if (VA.interim.length > 1) return vaCommand(VA.interim); $("#vReply").textContent = t("vErrNoSpeech"); if (VA.on) vaListen("wake"); else setVState("idle"); } }, VA.followUp ? 7000 : 9000);
   r.onresult = e => {
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const res = e.results[i], txt = res[0].transcript.trim();
@@ -1826,37 +4307,66 @@ function vaListen(mode) {
         if (m) { const after = txt.slice(m.index + m[0].length).replace(/^[\s,.!]+/, ""); chime(); if (res.isFinal && after.length > 1) return vaCommand(after); setVState("listen"); clearTimeout(VA.cmdTimer); VA.cmdTimer = setTimeout(() => { if (VA.state === "listen") setVState("wake"); }, 8000); $("#vHeard").textContent = after; }
       } else if (VA.state === "listen") {
         const clean = txt.replace(WAKE, "").replace(/^[\s,.!]+/, "");
+        VA.interim = clean; VA.errStreak = 0;
         $("#vHeard").textContent = clean;
         if (res.isFinal && clean.length > 1) return vaCommand(clean);
       }
     }
   };
-  r.onerror = e => { if (e.error === "not-allowed" || e.error === "service-not-allowed") { VA.on = false; store.set("wake", false); $("#wakeToggle").checked = false; setVState("idle"); toast(t("micDenied"), true); } };
-  r.onend = () => { if (VA.r !== r) return; VA.r = null; if (document.hidden) return; if (VA.state === "wake" && VA.on) setTimeout(() => VA.on && VA.state === "wake" && !VA.r && vaListen("wake"), 300); else if (VA.state === "listen") setTimeout(() => VA.state === "listen" && !VA.r && vaListen("listen"), 200); };
-  try { r.start(); } catch {}
+  r.onerror = e => {
+    const key = srErrorKey(e.error); if (!key) return; // aborted = our own stop
+    if (mode === "listen") return vaFail(key, key === "micDenied");
+    VA.errStreak++; // wake mode: retry quietly twice, then say why and stop
+    if (key === "micDenied" || VA.errStreak >= 3) vaFail(key, true);
+  };
+  r.onend = () => {
+    if (VA.r !== r) return; VA.r = null; if (document.hidden) return;
+    if (VA.state === "wake" && VA.on) { if (VA.errStreak < 3) setTimeout(() => VA.on && VA.state === "wake" && !VA.r && vaListen("wake"), 300); return; }
+    if (VA.state === "listen") { // single-shot ended: submit interim, else say so plainly
+      if (VA.interim.length > 1) return vaCommand(VA.interim);
+      if (!VA.errShown) vaFail("vErrNoSpeech");
+    }
+  };
+  try { r.start(); } catch { vaFail("vErrGeneric", mode === "wake"); }
 }
 async function vaCommand(text) {
-  vaKill(); VA.followUp = false; setVState("think"); $("#vHeard").textContent = "“" + text + "”"; $("#vReply").textContent = ""; $("#vActions").innerHTML = "";
+  vaKill(); VA.followUp = false; VA.userStopped = false; const seq = ++VA.cmdSeq;
+  setVState("think"); $("#vHeard").textContent = "“" + text + "”"; $("#vReply").textContent = ""; $("#vActions").innerHTML = "";
   if (cur !== "voice") go("voice");
-  try { const d = await assist(text); await vaShow(text, d); }
-  catch (e) { $("#vReply").textContent = t("netErr"); await speak(t("netErr")); vaAfter(); }
+  try { const d = await assist(text); if (seq !== VA.cmdSeq) return; await vaShow(text, d); } // Stop during think cancels the pending reply
+  catch (e) { if (seq !== VA.cmdSeq) return; $("#vReply").textContent = t("netErr"); await speak(t("netErr")); vaAfter(); }
 }
 async function vaShow(heard, d) {
+  if (VA.userStopped) { VA.userStopped = false; return; } // stopped while thinking — do not speak over the stop
   $("#vHeard").textContent = "“" + heard + "”";
   const p = await runAction(d.action, true); const reply = (d.reply || d.error || t("netErr")) + (p.say ? " " + p.say : "");
   $("#vReply").textContent = reply; $("#vActions").innerHTML = ""; renderButtons($("#vActions"), p.buttons);
   if (d.video_started) toast(t("started"));
   setVState("speak"); await speak(reply); vaAfter();
 }
-function vaAfter() { if (document.hidden) { setVState(vaIdleState()); return; } if (S.vf && SR) { VA.followUp = true; chime(); vaListen("listen"); } else if (VA.on) vaListen("wake"); else setVState("idle"); }
-function vaOnce() { if (!SR) { toast(t("vNoSR"), true); return; } speechSynthesis?.cancel(); chime(); $("#vReply").textContent = ""; $("#vHeard").textContent = ""; $("#vActions").innerHTML = ""; vaListen("listen"); }
-function vaStart() { if (!SR) { setVState("idle"); return; } VA.on = true; store.set("wake", true); $("#wakeToggle").checked = true; if (VA.state !== "listen" && VA.state !== "think" && VA.state !== "speak") vaListen("wake"); }
+function vaAfter() { if (VA.userStopped) { VA.userStopped = false; return; } if (document.hidden) { setVState(vaIdleState()); return; } if (S.vf && SR) { VA.followUp = true; chime(); vaListen("listen"); } else if (VA.on) vaListen("wake"); else setVState("idle"); }
+function vaOnce() {
+  if (!SR) { $("#vReply").textContent = t("vNoSR"); toastPlain(t("vNoSR")); const ti = $("#vTextInput"); if (ti) ti.focus(); return; } // v177: clear fallback + text input, never a silent tap
+  VA.userStopped = false; speechSynthesis?.cancel(); chime(); $("#vReply").textContent = ""; $("#vHeard").textContent = ""; $("#vActions").innerHTML = ""; vaListen("listen");
+}
+function vaStopTalk() { // v177: stop control — ends listening and speaking at once
+  VA.cmdSeq++; VA.userStopped = true; vaKill(); VA.followUp = false; VA.interim = "";
+  try { speechSynthesis?.cancel(); } catch {}
+  if (sampleAudio) { try { sampleAudio.pause(); } catch {} }
+  setVState(vaIdleState()); if (VA.on) vaListen("wake");
+}
+function vaStart() { if (!SR) { $("#vReply").textContent = t("vNoSR"); toastPlain(t("vNoSR")); setVState("idle"); return; } VA.errStreak = 0; VA.on = true; store.set("wake", true); $("#wakeToggle").checked = true; if (VA.state !== "listen" && VA.state !== "think" && VA.state !== "speak") vaListen("wake"); }
 function vaStop() { VA.on = false; store.set("wake", false); $("#wakeToggle").checked = false; vaKill(); setVState("idle"); }
 function vaPause() { vaKill(); }
 $("#wakeToggle").onchange = e => e.target.checked ? vaStart() : vaStop();
-$("#orbBtn").addEventListener("click", () => { if (!SR) return; if (VA.state === "listen") { vaKill(); setVState(vaIdleState()); if (VA.on) vaListen("wake"); } else vaOnce(); });
+$("#orbBtn").addEventListener("click", () => {
+  if (Date.now() - lastRecStopAt < 800) return; // the click after a hold-record release is not a new tap
+  if (VA.state === "listen" || VA.state === "speak" || VA.state === "think" || VA.state === "making") return vaStopTalk();
+  vaOnce(); // v177: no-SR tap now explains itself (was: silent return)
+});
+$("#vStopBtn") && ($("#vStopBtn").onclick = () => vaStopTalk());
+$("#vTextForm") && ($("#vTextForm").onsubmit = e => { e.preventDefault(); const ti = $("#vTextInput"); const text = (ti.value || "").trim(); if (!text) return; ti.value = ""; vaCommand(text); });
 holdable($("#orbBtn"), "voice", false);
-$("#heyBtn").onclick = () => { go("voice"); setTimeout(() => SR ? vaOnce() : toast(t("vNoSR"), true), 250); };
 $("#avatarBtn").onclick = () => go("profile");
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { vaKill(); if (VA.state !== "idle") setVState(vaIdleState()); }
@@ -1875,14 +4385,38 @@ async function watchJob(job) {
     const url = URL.createObjectURL(await r.blob()); const a = document.createElement("a"); a.href = url; a.download = `julie-edit-${job}.mp4`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch { toast(t("netErr"), true); }
 }
+/* v158 My activity: lecture rooms sit beside videos; Download makes a
+   captioned MP4 on demand (server render), progress shown honestly. */
+let actLectures = [], actPollT = null;
+const lecAutoDl = new Set();
+async function makeLectureVideo(L, opts) {
+  if (!L || !L.visual) return;
+  lecAutoDl.add(L.id);
+  try {
+    /* v168: video ratio = the ratio the user asked for, else how
+       the phone is rotated right now (landscape 16:9, portrait 9:16). */
+    const ratio = (L.visual && (L.visual.ratio === "16:9" || L.visual.ratio === "9:16")) ? L.visual.ratio : (window.innerWidth > window.innerHeight ? "16:9" : "9:16");
+    /* v169 (Ajju 2026-12-05): the lecture VIDEO is made on
+       request with the caption style + position the user picked
+       (and topic-matched BGM when asked) — the room itself
+       stays caption-free, live explanation only. */
+    const o = opts || {};
+    const r = await api("lecture/render", { method: "POST", json: { lec: L.id, lecture: L.visual, ratio, captionStyle: o.captionStyle || "karaoke", captionPos: o.captionPos || "bottom", bgm: !!o.bgm, voiceId: S.voiceId } });
+    if (r && r.ok) { loadVideos(); return; }
+    lecAutoDl.delete(L.id);
+    announce((r && r.error) || t("lecFail"));
+  } catch { lecAutoDl.delete(L.id); announce(t("lecFail")); }
+}
 async function loadVideos() {
   const el = $("#histList"); if (!el) return;
   try {
     const d = await api("videos");
     if (!d.ok) return;
-    const list = d.videos || [];
-    $("#histEmpty").hidden = list.length > 0;
-    el.innerHTML = list.map(v => {
+    const list = (d.videos || []).filter(v => v.kind !== "lecture"); /* v158: lecture renders live under their lecture card, not as video N */
+    const lecs = d.lectures || [];
+    actLectures = lecs;
+    $("#histEmpty").hidden = (list.length + lecs.length) > 0;
+    const vidHtml = list.map(v => {
       const st = v.state === "done" ? t("histDone") : v.state === "failed" ? t("histFail") : t("histEditing");
       const posted = [v.yt ? "YouTube ✓" : "", v.ig ? "Instagram ✓" : ""].filter(Boolean).join(" · ");
       const date = v.at ? new Date(v.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "";
@@ -1892,8 +4426,70 @@ async function loadVideos() {
         <div class="row">${v.has_result ? `<button class="btn secondary" data-watch="${v.job}">${t("histWatch")}</button>` : ""}<button class="btn" data-up="${v.n}">${t("histUpload")}</button></div>
         ${v.yt ? `<div class="muted small"><a href="${v.yt.url}" target="_blank" rel="noopener">${v.yt.url}</a></div>` : ""}${v.ig ? `<div class="muted small"><a href="${v.ig.url}" target="_blank" rel="noopener">${v.ig.url}</a></div>` : ""}</div>`;
     }).join("");
+    const lecHtml = lecs.map((L, i) => {
+      const r = L.render || null;
+      const making = r && (r.state === "editing" || r.state === "running" || r.state === "queued");
+      const meta = [esc(L.model || ""), t("lecSteps", L.steps || 0)].filter(x => x).join(" · ");
+      let dl;
+      if (r && r.has_result) dl = `<button class="btn secondary" data-lec-dl="${esc(r.job)}">${t("lecDownload")}</button>`;
+      else if (making) dl = `<button class="btn secondary" data-lec-make="${i}" disabled>${t("lecMaking")}${r.pct ? " " + r.pct + "%" : ""}</button>`;
+      else if (r && r.state === "failed") dl = `<button class="btn secondary" data-lec-make="${i}">${t("lecFail")}</button>`;
+      else dl = `<button class="btn secondary" data-lec-make="${i}">${t("lecDownload")}</button>`;
+      /* v169: caption-style picker — shown when the user asks
+         for the lecture as a video; pick a trending style and
+         where captions sit, preview, adjust, then make it. */
+      const capStyles = [["karaoke", t("lecCapKaraoke")], ["boldpop", t("lecCapBold")], ["minimal", t("lecCapMinimal")], ["marker", t("lecCapMarker")], ["typewriter", t("lecCapType")]];
+      const capPos = [["bottom", t("lecPosBottom")], ["top", t("lecPosTop")], ["center", t("lecPosCenter")]];
+      const picker = `<div class="lec-picker" data-lec-picker="${i}" hidden>
+        <div class="muted small">${t("lecCapStyleT")}</div>
+        <div class="row lec-chips">${capStyles.map(([v2, n2], k) => `<button class="btn secondary lec-chip${k === 0 ? " on" : ""}" data-cap-style="${v2}">${n2}</button>`).join("")}</div>
+        <div class="muted small">${t("lecCapPosT")}</div>
+        <div class="row lec-chips">${capPos.map(([v2, n2], k) => `<button class="btn secondary lec-chip${k === 0 ? " on" : ""}" data-cap-pos="${v2}">${n2}</button>`).join("")}</div>
+        <div class="lec-cap-preview cap-karaoke pos-bottom">${t("lecCapPreview")}</div>
+        <label class="lec-bgm"><input type="checkbox" data-lec-bgm> ${t("lecBgmT")}</label>
+        <div class="row"><button class="btn" data-lec-makevideo="${i}">${t("lecMakeVideo")}</button></div>
+      </div>`;
+      return `<div class="card hist-item"><div class="hist-num">lecture</div><b>${esc(L.title || "")}</b>
+        <div class="muted small">${meta}</div>
+        <div class="row"><button class="btn" data-lec-open="${i}">${t("lecOpen")}</button>${dl}</div>${picker}</div>`;
+    }).join("");
+    el.innerHTML = (list.length ? `<h3 class="surf-h">${t("actSecVideos")}</h3>` + vidHtml : "") + (lecs.length ? `<h3 class="surf-h">${t("actSecLectures")}</h3>` + lecHtml : "");
     el.querySelectorAll("[data-watch]").forEach(b => b.onclick = () => watchJob(b.dataset.watch));
     el.querySelectorAll("[data-up]").forEach(b => b.onclick = () => { go("chat"); setTimeout(() => send(`upload video ${b.dataset.up} to YouTube and Instagram`), 300); });
+    el.querySelectorAll("[data-lec-open]").forEach(b => b.onclick = () => { const L = actLectures[+b.dataset.lecOpen]; if (L && L.visual) openLectureRoom(L.visual, null); });
+    el.querySelectorAll("[data-lec-dl]").forEach(b => b.onclick = () => watchJob(b.dataset.lecDl));
+    el.querySelectorAll("[data-lec-make]").forEach(b => b.onclick = () => {
+      /* v169: asking for the video first opens the caption
+         picker — style + position + BGM are the user's pick. */
+      const p = el.querySelector(`[data-lec-picker="${b.dataset.lecMake}"]`);
+      if (p) { p.hidden = !p.hidden; return; }
+      makeLectureVideo(actLectures[+b.dataset.lecMake]);
+    });
+    el.querySelectorAll(".lec-picker").forEach(p => {
+      const prev = p.querySelector(".lec-cap-preview");
+      const syncPrev = () => {
+        const st2 = (p.querySelector("[data-cap-style].on") || {}).dataset?.capStyle || "karaoke";
+        const ps2 = (p.querySelector("[data-cap-pos].on") || {}).dataset?.capPos || "bottom";
+        if (prev) prev.className = `lec-cap-preview cap-${st2} pos-${ps2}`;
+      };
+      p.querySelectorAll("[data-cap-style]").forEach(c => c.onclick = () => { p.querySelectorAll("[data-cap-style]").forEach(x => x.classList.remove("on")); c.classList.add("on"); syncPrev(); });
+      p.querySelectorAll("[data-cap-pos]").forEach(c => c.onclick = () => { p.querySelectorAll("[data-cap-pos]").forEach(x => x.classList.remove("on")); c.classList.add("on"); syncPrev(); });
+    });
+    el.querySelectorAll("[data-lec-makevideo]").forEach(b => b.onclick = () => {
+      const p = el.querySelector(`[data-lec-picker="${b.dataset.lecMakevideo}"]`);
+      const opts = {
+        captionStyle: (p && p.querySelector("[data-cap-style].on") || {}).dataset?.capStyle || "karaoke",
+        captionPos: (p && p.querySelector("[data-cap-pos].on") || {}).dataset?.capPos || "bottom",
+        bgm: !!(p && p.querySelector("[data-lec-bgm]") && p.querySelector("[data-lec-bgm]").checked),
+      };
+      makeLectureVideo(actLectures[+b.dataset.lecMakevideo], opts);
+    });
+    /* v158: while a lecture video is being made, refresh honestly every 8s;
+       when one the user just asked for lands, download it once. */
+    clearTimeout(actPollT);
+    const stillMaking = lecs.some(L => L.render && ["editing", "running", "queued"].includes(L.render.state));
+    lecs.forEach(L => { if (L.render && L.render.has_result && lecAutoDl.delete(L.id)) watchJob(L.render.job); });
+    if (stillMaking && cur === "history") actPollT = setTimeout(loadVideos, 8000);
   } catch {}
 }
 
@@ -1901,7 +4497,7 @@ function xhrUpload(path, form, onProg) {
   return new Promise((res, rej) => {
     const x = new XMLHttpRequest(); x.open("POST", API + "/" + path); x.setRequestHeader("authorization", "Bearer " + S.token);
     x.upload.onprogress = e => e.lengthComputable && onProg(Math.round(e.loaded / e.total * 100));
-    x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} if (x.status === 401) { logout(true); return rej(new Error("login")); } res({ status: x.status, ...d }); };
+    x.onload = async () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} if (x.status === 401) { if (await sessionDead()) { logout(true); return rej(new Error("login")); } const err = new Error("net"); err.kind = netKindState; return rej(err); } res({ status: x.status, ...d }); };
     x.onerror = () => { netState(false); rej(new Error("net")); }; x.send(form);
   });
 }
@@ -1935,6 +4531,7 @@ function setJob(kind, when, job) {
   const cls = "pulse" + (kind === "done" ? " done" : kind === "fail" ? " fail" : kind ? "" : " idle");
   const jc = $("#jobCard"); if (jc) { jc.hidden = !kind; const jd = $("#jobDot"); if (jd) jd.className = cls; const jt = $("#jobTitle"); if (jt) jt.textContent = title; const js = $("#jobSub"); if (js) js.textContent = sub; }
   $("#homeJobDot").className = cls; $("#homeJobTitle").textContent = title; $("#homeJobSub").textContent = sub;
+  const lb = $("#liveBar"); if (lb) { const live = kind === "queued" || kind === "run"; lb.hidden = !live; const lf = $("#liveBarFill"); if (lf) { const pct = job && typeof job.pct === "number" ? Math.max(3, Math.min(99, job.pct)) : null; lf.style.width = pct === null ? "40%" : pct + "%"; lf.classList.toggle("indet", pct === null); } }
   setLive("job", kind === "queued" || kind === "run" ? title : "");
   const db = $("#dlBtn"); if (db) db.hidden = !(job && job.has_result);
 }
@@ -1942,18 +4539,43 @@ function showQuota(left, limit, used) {
   // v50 (T5): NO count counters — Home/Profile show the TOKEN BALANCE and
   // the cost rule. (left/limit/used are legacy args, kept for callers.)
   S.quota = { left, limit, used };
-  const tot = S.tok ? (S.tok.weekLeft || 0) + (S.tok.pool || 0) + (S.tok.planLeft || 0) : null;
+  const perm = S.tok ? (S.tok.permanent ?? S.tok.pool ?? 0) + (S.tok.planLeft || 0) : 0;
+  const tot = S.tok ? (S.tok.weekLeft || 0) + perm : null;
   $("#homeQuotaNum").textContent = S.tok ? (S.tok.unlimited ? "∞" : fmtTok(tot)) : (limit === null || limit === undefined ? "∞" : left);
-  $("#homeQuotaSub").textContent = S.tok ? t("tokSub", S.tok.weekLeft, S.tok.pool, S.tok.videosWeek, S.tok.weekEnds) : (limit === null || limit === undefined ? t("unlimitedSub") : t("quotaSub", left, limit));
+  $("#homeQuotaSub").textContent = S.tok ? t("tokSub", S.tok.weekLeft, S.tok.permanent ?? S.tok.pool ?? 0, S.tok.videosWeek, S.tok.weekEnds) : (limit === null || limit === undefined ? t("unlimitedSub") : t("quotaSub", left, limit));
+  // v157 ring: weekly (clear colour) depletes first; permanent (blur colour)
+  // depletes only after weekly reaches zero — same order as tokSpend.
+  const C = 326.73, rw = $("#tokRingWeek"), rp = $("#tokRingPerm");
+  if (rw && rp) {
+    const wt = S.tok ? (S.tok.week || S.tok.weekly?.total || 500000) : 0;
+    const cap = wt + perm;
+    const wArc = S.tok ? (S.tok.unlimited ? C : (cap > 0 ? Math.max(0, Math.min(C, ((S.tok.weekLeft || 0) / cap) * C)) : 0)) : 0;
+    const pArc = S.tok && !S.tok.unlimited && cap > 0 ? Math.max(0, Math.min(C - wArc, (perm / cap) * C)) : 0;
+    rw.style.strokeDasharray = `${wArc} ${C - wArc}`; rw.style.strokeDashoffset = "0"; rw.style.opacity = wArc > 0.5 ? "1" : "0";
+    rp.style.strokeDasharray = `${pArc} ${C - pArc}`; rp.style.strokeDashoffset = `${-wArc}`; rp.style.opacity = pArc > 0.5 ? ".65" : "0";
+  }
+  const wc = $("#tokWeekCount"); if (wc) wc.textContent = S.tok ? `${fmtTok(S.tok.weekLeft || 0)} / ${fmtTok(S.tok.week || S.tok.weekly?.total || 500000)}` : "–";
+  const pc = $("#tokPermCount"); if (pc) pc.textContent = S.tok ? fmtTok(perm) : "–";
   const eq = $("#editQuota"); if (eq) eq.textContent = t("editsLine", left, limit ?? null);
   $("#profEdits").textContent = S.tok ? (S.tok.unlimited ? t("unlimited") : fmtTok(tot)) : (limit === null || limit === undefined ? t("unlimited") : `${left}/${limit}`);
 }
-let statusTimer;
+let statusTimer, statusFails = 0;
+function tokUnavailable() {
+  // v156: never a bare "—" with an empty bar — say why tokens can't show.
+  if (S.tok) return; // last known balance stays on screen
+  const num = $("#homeQuotaNum"), sub = $("#homeQuotaSub");
+  if (num) num.textContent = "—";
+  if (sub) sub.textContent = netKindState === "serverLimit" ? t("tokUnavailableLimit") : t("tokUnavailable");
+  ["#tokRingWeek", "#tokRingPerm"].forEach(s => { const e = $(s); if (e) e.style.strokeDasharray = "0 326.73"; });
+  ["#tokWeekCount", "#tokPermCount"].forEach(s => { const e = $(s); if (e) e.textContent = "–"; });
+}
 async function loadStatus() {
   clearTimeout(statusTimer);
+  if (!S.tok) { const sub = $("#homeQuotaSub"); if (sub && !sub.textContent) sub.textContent = t("tokLoading"); }
   try {
-    const d = await api("status"); if (!d.ok) return;
-    if (d.tok) { S.tok = d.tok; showQuota(); }
+    const d = await api("status"); if (!d.ok) { tokUnavailable(); return; }
+    statusFails = 0;
+    if (d.tok) { S.tok = d.tok; store.set("tok", d.tok); showQuota(); }
   api("prefs").then(pr => { if (pr && pr.ok && pr.prefs && typeof pr.prefs.lvMini === "boolean" && pr.prefs.lvMini !== S.lvMini) { S.lvMini = pr.prefs.lvMini; store.set("lvMini", S.lvMini); applyLvMini(); } }).catch(() => {});
     const ago = ts => { const m = Math.max(0, Math.round((Date.now() - new Date(ts)) / 60000)); return m < 60 ? `${m} min` : `${Math.round(m / 60)} h`; };
     // v39 (D2+D8): the Home card claims "Edit ready" ONLY from this user's
@@ -1977,7 +4599,14 @@ async function loadStatus() {
       else { active = true; setJob("run", t("jobStartedAgo", ago(lv.at))); }
     } else setJob(null);
     if (cur === "home" && active) statusTimer = setTimeout(loadStatus, 10000);
-  } catch {}
+  } catch (e) {
+    // v156: back off on server failures and HARD-STOP after 5 — polling a
+    // quota-dead server every 10s is what burns the free quota.
+    tokUnavailable();
+    statusFails++;
+    const serverSide = e && (e.kind === "server" || e.kind === "serverLimit");
+    if (cur === "home" && !(serverSide && statusFails >= 5)) statusTimer = setTimeout(loadStatus, Math.min(10000 * Math.pow(2, statusFails), 300000));
+  }
 }
 /* ---------- profile ---------- */
 function initials() { const n = S.acct?.name || ""; return n ? n.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase() : ""; }
@@ -2025,14 +4654,16 @@ function renderAccts(d) {
     return `<div class="row acct-row"><div class="prov"><div class="pi" aria-hidden="true">${esc((a.email || "G").charAt(0).toUpperCase())}</div><div class="pt"><b>${esc(a.email || a.ytChannel || "Google")}</b><span class="muted small">${esc(badges + state)}${a.def ? "" : ` <button class="mini-link" data-acct-def="${a.id}">${t("acctMakeDefault")}</button>`} <button class="mini-link" data-acct-del="${a.id}">${t("acctRemove")}</button></span></div></div>${a.def ? `<span class="pill ok">${t("acctDefault")}</span>` : ""}</div>`;
   }).join("");
   const atCap = list.length >= cap;
-  el.innerHTML = (list.length || true) ? `<p class="acct-h">${t("acctTitle")} (${list.length}/${cap})</p>` + rows + (atCap ? `<p class="muted small acct-cap">${t("acctCap")}</p>` : `<button class="pill go" id="acctAdd">${t("acctAdd")}</button>`) : "";
+  // v129: no add button below the accounts — the Google row's right-side
+  // "+ Add acc" button (loadConnect) is the add path.
+  el.innerHTML = `<p class="acct-h">${t("acctTitle")} (${list.length}/${cap})</p>` + rows + (atCap ? `<p class="muted small acct-cap">${t("acctCap")}</p>` : "");
   $$("#acctList [data-acct-def]").forEach(b => b.onclick = async () => { const r = await api("connect/default", { method: "POST", json: { account: b.dataset.acctDef } }).catch(() => ({})); if (r.ok) loadConnect(); else toast(r.error || t("netErr")); });
   $$("#acctList [data-acct-del]").forEach(b => b.onclick = async () => { if (!confirm(t("acctRemoveQ"))) return; const r = await api("connect/remove", { method: "POST", json: { account: b.dataset.acctDel } }).catch(() => ({})); if (r.ok) loadConnect(); else toast(r.error || t("netErr")); });
   const add = $("#acctAdd"); if (add) add.onclick = () => connectLink("google", "new");
 }
 async function loadConnect() {
   try {
-    const d = await api("connect"); if (!d.ok) return; connData = d.providers;
+    const d = await api("connect"); if (!d.ok) throw new Error(d.error || "connect_load_failed"); connData = d.providers || [];
     $("#connCount").textContent = $("#profConn").textContent = `${d.providers.filter(p => p.connected).length}/${d.providers.length}`;
     const gIdx = d.providers.findIndex(p => p.id === "google");
     const rowArr = d.providers.map(p => {
@@ -2048,15 +4679,15 @@ async function loadConnect() {
       // stacked the row to 112-205px in the rig.
       const sub = noAcct ? noAcctShort : (p.connected ? (p.id === "youtube" ? String(p.who || "").replace(/^channel "/, "").replace(/"$/, "") || t("connectedP") : (p.who || t("connectedP"))) : (PDESC[S.lang]?.[p.id] || p.desc));
       if (p.id === "youtube") { const yn = $("#ytNote"); if (yn) { yn.hidden = !noAcct; yn.textContent = noAcct ? noAcctLong : ""; } }
-      const pill = noAcct ? `<span class="pill wait">⚠ ${esc(noAcctShort)}</span>`
-        : p.connected ? `<span class="pill ok">✓ ${t("connectedP")}</span>`
-        : p.ready ? `<button class="pill go" data-p="${p.id}" aria-label="${esc(t("connect") + " " + p.name)}">${t("connect")}</button>`
+      // v129: every app row carries its action button on the RIGHT side:
+      // "Connect" before the first account, "+ Add acc" after it.
+      const pill = p.ready ? `<button class="pill go" data-p="${p.id}" aria-label="${esc((p.connected ? t("addAcc") : t("connect")) + " " + p.name)}">${p.connected ? t("addAcc") : t("connect")}</button>`
         : `<span class="pill wait">${t("soon")}</span>`;
       // v97: the YouTube "Open" action lives INSIDE .pt as a mini-link
       // under the subtitle — as a second trailing pill it crushed .pt
       // to a 1-character column and the row ballooned (108px @412px,
       // 1039px in the no-channel state, rig-measured 2026-11-16).
-      const ytOpen = p.id === "youtube" && !noAcct ? ` <button class="mini-link" data-yt="1">${esc(t("openYT"))}</button>` : "";
+      const ytOpen = p.id === "youtube" && p.connected && !noAcct ? ` <button class="mini-link" data-yt="1">${esc(t("openYT"))}</button>` : "";
       return `<div class="row"><div class="prov"><div class="pi" aria-hidden="true">${esc(p.name[0])}</div><div class="pt"><b>${esc(p.name)}</b><span class="muted small">${esc(sub)}${ytOpen}</span></div></div>${pill}</div>`;
     });
     // v98 (CONNECT-REDESIGN, Ajju 2026-11-16): the Google accounts block
@@ -2066,13 +4697,20 @@ async function loadConnect() {
     rowArr.splice(gIdx >= 0 ? gIdx + 1 : rowArr.length, 0, `<div id="acctList" class="acct-block"></div>`);
     $("#provList").innerHTML = rowArr.join("");
     renderAccts(d);
-    $$("#provList [data-p]").forEach(b => b.onclick = () => connectLink(b.dataset.p));
+    const ma = $("#msgApps"); if (ma) { const tg = d.providers.find(p => p.id === "telegram"); const waOn = !!S.number; ma.innerHTML = `<div class="row"><div class="prov"><div class="pi" aria-hidden="true">W</div><div class="pt"><b>WhatsApp</b><span class="muted small">${waOn ? esc("+" + S.number) : esc(t("kaggleNone").replace("Kaggle", "WhatsApp"))}</span></div></div>${waOn ? `<span class="pill ok">✓ ${t("connectedP")}</span>` : `<button class="pill go" data-wa-connect="1">${t("connect")}</button>`}</div>` + (tg ? `<div class="row"><div class="prov"><div class="pi" aria-hidden="true">T</div><div class="pt"><b>Telegram</b><span class="muted small">${esc(tg.connected ? (tg.who || t("connectedP")) : (PDESC[S.lang]?.telegram || tg.desc || ""))}</span></div></div>${tg.ready ? `<button class="pill go" data-p="telegram">${tg.connected ? t("addAcc") : t("connect")}</button>` : `<span class="pill wait">${t("soon")}</span>`}</div>` : ""); $$("#msgApps [data-p]").forEach(b => b.onclick = () => connectLink(b.dataset.p)); $$("#msgApps [data-wa-connect]").forEach(b => b.onclick = () => { go("profile"); setTimeout(() => $("#phoneRow")?.scrollIntoView({ block: "center" }), 120); }); }
+    $$("#provList [data-p]").forEach(b => b.onclick = () => { const p = d.providers.find(x => x.id === b.dataset.p); if (p && p.id === "google" && p.connected) { if ((d.accounts || []).length >= (d.acctCap || 10)) { toast(t("acctCap")); return; } connectLink("google", "new"); } else connectLink(b.dataset.p); });
     // v39: the Connect page's YouTube row opens YouTube (app on Android,
     // browser otherwise) — previously it had no way to open YouTube at all.
     $$("#provList [data-yt]").forEach(b => b.onclick = () => { openUrl(ytAppUrl()); });
+    renderDm();
     const g = d.providers.find(p => p.id === "google");
     if (g) { const more = (d.accounts || []).length > 1 ? ` +${d.accounts.length - 1}` : ""; $("#gWho").textContent = g.connected ? (g.noAccount ? t("connNoAccount") : (g.who || t("connectedP"))) + more : t("googleSub"); $("#gBtn").hidden = !g.ready; }
-  } catch {}
+  } catch {
+    const fail = `<div class="row"><div class="prov"><div class="pi" aria-hidden="true">!</div><div class="pt"><b>${esc(t("netErr"))}</b><span class="muted small">${esc(t("retry"))}</span></div></div><button class="pill go" data-retry-connect="1">${esc(t("retry"))}</button></div>`;
+    const pl = $("#provList"); if (pl) pl.innerHTML = fail;
+    const ma = $("#msgApps"); if (ma) ma.innerHTML = fail;
+    $$("[data-retry-connect]").forEach(b => b.onclick = () => loadConnect());
+  }
 }
 // v97: the Setup-screen Google button NEVER hides once ready — when an
 // account is already connected it ADDS another one (multi-account).
@@ -2106,7 +4744,7 @@ function renderModel() {
 async function saveModel() {
   const nameEl = $("#modelName"), keyEl = $("#modelKey"), msg = $("#modelMsg");
   const name = nameEl ? nameEl.value.trim() : "", key = keyEl ? keyEl.value.trim() : "";
-  if (!key) { keyEl && keyEl.focus(); return; }
+  if (!key) { if (msg) msg.textContent = t("needField"); keyEl && keyEl.focus(); return; }
   if (!needConsent(() => saveModel())) return;
   if (msg) msg.textContent = t("modelTesting");
   const d = await api("model/save", { method: "POST", json: { name, key, consent: true } }).catch(() => ({}));
@@ -2142,8 +4780,8 @@ function renderKaggle() {
 async function saveKaggle() {
   const userEl = $("#kaggleUser"), keyEl = $("#kaggleKey"), msg = $("#kaggleMsg");
   const username = userEl ? userEl.value.trim() : "", key = keyEl ? keyEl.value.trim() : "";
-  if (!username) { userEl && userEl.focus(); return; }
-  if (!key) { keyEl && keyEl.focus(); return; }
+  if (!username) { if (msg) msg.textContent = t("needField"); userEl && userEl.focus(); return; }
+  if (!key) { if (msg) msg.textContent = t("needField"); keyEl && keyEl.focus(); return; }
   if (!needConsent(() => saveKaggle())) return;
   if (msg) msg.textContent = t("modelTesting");
   const d = await api("keys/kaggle", { method: "POST", json: { username, key, consent: true } }).catch(() => ({}));
@@ -2155,37 +4793,61 @@ async function saveKaggle() {
   } else if (msg) msg.textContent = d.error || t("netErr");
 }
 $("#kaggleBtn") && ($("#kaggleBtn").onclick = () => saveKaggle());
-// v127: secure password card — save state only is ever shown; the
-// password field is cleared on save and the value never comes back.
+// v152: secure password entry follows Muse's process as-is — no
+// standing card in Setup/Settings. The card is rendered inside the
+// chat setup box only for a sign-in pause that needs it; the value
+// is sealed server-side, cleared here on save, and never shown back.
 const PASS_PROVIDERS = ["kaggle", "groq", "openrouter", "gemini", "cloudflare", "cohere", "together", "sambanova", "fireworks", "cerebras", "nvidia", "mistral", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "jina", "pexels"];
-let passState = null;
-function renderPasscard() {
-  const sel = $("#passProv"); if (!sel) return;
-  if (!sel.options.length) {
-    const mk = (v, label) => { const o = document.createElement("option"); o.value = v; o.textContent = label; sel.appendChild(o); };
-    mk("chain", t("passChain"));
-    for (const id of PASS_PROVIDERS) mk(id, id.charAt(0).toUpperCase() + id.slice(1));
-  }
-  const st = $("#passState"), btns = $("#passBtns");
-  const saved = passState ? ((passState.logins || []).map(l => l.provider).concat(passState.chainSaved ? ["chain"] : [])) : [];
-  if (st) st.textContent = saved.length ? t("passSaved") + " — " + saved.join(", ") : t("passNone");
-  if (btns) btns.hidden = !saved.length;
+let passState = null, passStateLoading = null, securePassKeep = { provider: "", email: "", pw: "" };
+function passSavedFor(provider) {
+  const p = String(provider || "chain").toLowerCase();
+  if (!passState) return false;
+  if (p === "chain") return !!passState.chainSaved;
+  return (passState.logins || []).some(l => String(l.provider || "").toLowerCase() === p);
 }
-async function loadPasscard() {
-  try { const d = await api("setup/passcard"); passState = d && d.ok ? d : null; } catch { passState = null; }
-  renderPasscard();
+async function loadPasscard(force) {
+  if (passState && !force) return passState;
+  if (passStateLoading) return passStateLoading;
+  passStateLoading = (async () => {
+    try { const d = await api("setup/passcard"); passState = d && d.ok ? d : { ok: true, chainSaved: false, logins: [] }; }
+    catch { passState = { ok: true, chainSaved: false, logins: [] }; }
+    passStateLoading = null;
+    return passState;
+  })();
+  return passStateLoading;
 }
-async function savePasscard() {
-  const sel = $("#passProv"), pwEl = $("#passPw"), emEl = $("#passEmail"), msg = $("#passMsg");
-  const pw = pwEl ? pwEl.value : "";
-  if (!pw) { pwEl && pwEl.focus(); return; }
-  const d = await api("setup/passcard", { method: "POST", json: { provider: sel ? sel.value : "chain", email: emEl ? emEl.value.trim() : "", password: pw } }).catch(() => ({}));
-  if (pwEl) pwEl.value = "";
-  if (d.ok) { if (msg) msg.textContent = t("passMsgOk"); toast(t("passMsgOk"), true); loadPasscard(); }
-  else if (msg) msg.textContent = d.error || t("netErr");
+function securePassCardHtml(provider) {
+  const p = securePassKeep.provider || (PASS_PROVIDERS.includes(provider) ? provider : "chain");
+  const opts = [`<option value="chain"${p === "chain" ? " selected" : ""}>${esc(t("passChain"))}</option>`]
+    .concat(PASS_PROVIDERS.map(id => `<option value="${id}"${id === p ? " selected" : ""}>${esc(id.charAt(0).toUpperCase() + id.slice(1))}</option>`)).join("");
+  return `<div class="card note secure-pass-card" data-secure-pass><b>${esc(t("passTitle"))}</b><div class="muted small">${esc(t("passSub"))}</div>` +
+    `<label class="fld"><span>${esc(t("passProvL"))}</span><select class="keyfield" data-pass-prov>${opts}</select></label>` +
+    `<label class="fld"><span>${esc(t("passEmailL"))}</span><input class="keyfield" data-pass-email type="email" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(securePassKeep.email)}"></label>` +
+    `<label class="fld"><span>${esc(t("passL"))}</span><input class="keyfield" data-pass-pw type="password" autocomplete="off" spellcheck="false" placeholder="${esc(t("passPh"))}" value="${esc(securePassKeep.pw)}"></label>` +
+    `<div class="act"><button class="pill primary-act" data-pass-save>${esc(t("passSave"))}</button></div><p class="muted small" data-pass-msg aria-live="polite"></p></div>`;
 }
-$("#passBtn") && ($("#passBtn").onclick = () => savePasscard());
-$("#passDelBtn") && ($("#passDelBtn").onclick = async () => { const sel = $("#passProv"); const d = await api("setup/passcard/delete", { method: "POST", json: { provider: sel ? sel.value : "chain" } }).catch(() => ({})); if (d.ok) loadPasscard(); else toast(d.error || t("netErr")); });
+function bindSecurePassCard(root) {
+  const card = root && root.querySelector("[data-secure-pass]"); if (!card) return;
+  const sel0 = card.querySelector("[data-pass-prov]"), pw0 = card.querySelector("[data-pass-pw]"), em0 = card.querySelector("[data-pass-email]");
+  if (sel0) sel0.onchange = () => { securePassKeep.provider = sel0.value; };
+  if (em0) em0.oninput = () => { securePassKeep.email = em0.value; };
+  if (pw0) pw0.oninput = () => { securePassKeep.pw = pw0.value; };
+  const btn = card.querySelector("[data-pass-save]"); if (!btn) return;
+  btn.onclick = async () => {
+    const sel = card.querySelector("[data-pass-prov]"), pwEl = card.querySelector("[data-pass-pw]"), emEl = card.querySelector("[data-pass-email]"), msg = card.querySelector("[data-pass-msg]");
+    const pw = pwEl ? pwEl.value : "";
+    if (!pw) { pwEl && pwEl.focus(); return; }
+    const d = await api("setup/passcard", { method: "POST", json: { provider: sel ? sel.value : "chain", email: emEl ? emEl.value.trim() : "", password: pw } }).catch(() => ({}));
+    if (pwEl) pwEl.value = ""; securePassKeep.pw = "";
+    if (d.ok) {
+      if (msg) msg.textContent = t("passMsgOk");
+      toast(t("passMsgOk"), true);
+      await loadPasscard(true);
+      await api("setup/continue", { method: "POST", json: {} }).catch(() => {});
+      pollSetup();
+    } else if (msg) msg.textContent = d.error || t("netErr");
+  };
+}
 
 $("#kaggleTestBtn") && ($("#kaggleTestBtn").onclick = async () => { const d = await api("keys/test", { method: "POST", json: { provider: "kaggle" } }).catch(() => ({})); toast(d.ok ? t("kaggleConnected", d.who || "Kaggle") : (d.error || t("netErr")), true); loadKaggle(); loadKeys(); });
 $("#kaggleDelBtn") && ($("#kaggleDelBtn").onclick = async () => { await api("keys/delete", { method: "POST", json: { provider: "kaggle" } }).catch(() => {}); const m = $("#kaggleMsg"); if (m) m.textContent = ""; loadKaggle(); loadKeys(); });
@@ -2451,13 +5113,13 @@ async function loadMemory() {
   });
 }
 
-async function loadPlan() { try { const d = await api("plan"); if (d.ok) { S.plan = d.plan; S.tok = d.tok || null; const ttEl = $("#tokTotal"); if (ttEl) ttEl.textContent = d.tok ? fmtTok((d.tok.weekLeft || 0) + (d.tok.pool || 0) + (d.tok.planLeft || 0)) : "–"; const tsEl = $("#tokTotalSub"); if (tsEl) tsEl.textContent = d.tok ? t("tokSub", d.tok.weekLeft || 0, d.tok.pool || 0, d.tok.videosWeek || 0, d.tok.weekEnds || "") : ""; $("#planNow").textContent = t("planNow", d.plan, d.tok ? (d.tok.weekLeft || 0) + (d.tok.pool || 0) + (d.tok.planLeft || 0) : 0); showQuota(); renderPlans(d); loadReferral(); if (cur === "profile") renderProfile(); } } catch {} }
+async function loadPlan() { try { const d = await api("plan"); if (d.ok) { S.plan = d.plan; S.tok = d.tok || null; if (d.tok) store.set("tok", d.tok); const wkEl = $("#tokWeekly"); if (wkEl) wkEl.textContent = d.tok ? fmtTok(d.tok.weekLeft || 0) : "–"; const pmEl = $("#tokPerm"); if (pmEl) pmEl.textContent = d.tok ? fmtTok(d.tok.permanent ?? d.tok.pool ?? 0) : "–"; const wb = $("#tokWeeklyBar"); if (wb) { const wt = d.tok ? (d.tok.week || d.tok.weekly?.total || 500000) : 0; wb.style.width = (wt > 0 ? Math.max(2, Math.min(100, Math.round(((d.tok.weekLeft || 0) / wt) * 100))) : 0) + "%"; } const pb = $("#tokPermBar"); if (pb) { const pm = d.tok ? (d.tok.permanent ?? d.tok.pool ?? 0) : 0; const dn = pm + (d.tok ? (d.tok.weekLeft || 0) : 0); pb.style.width = (dn > 0 ? Math.max(pm > 0 ? 2 : 0, Math.min(100, Math.round((pm / dn) * 100))) : 0) + "%"; } const wsEl = $("#tokWeeklySub"); if (wsEl) wsEl.textContent = d.tok ? t("tokSub", d.tok.weekLeft || 0, d.tok.permanent ?? d.tok.pool ?? 0, d.tok.videosWeek || 0, d.tok.weekEnds || "") : ""; $("#planNow").textContent = t("planNow", d.plan, d.tok ? (d.tok.weekLeft || 0) + (d.tok.pool || 0) + (d.tok.planLeft || 0) : 0); showQuota(); renderPlans(d); renderPay(d); loadReferral(); if (cur === "profile") renderProfile(); } } catch {} }
 async function loadReferral() { try { const d = await api("referral/me"); if (d.ok) { $("#refCode").textContent = d.code; $("#refStatus").textContent = t("inviteStatus", d.invites, d.earned); } } catch {} }
 /* v37: voice assistant is INCLUDED in every plan (Ajju) — the separate
    Rs.49/mo add-on line is gone. Each plan card shows the included line from
    the plan's own voice flag (Worker sets voice:true on every plan); a plan
    that explicitly excludes voice shows no line rather than an add-on. */
-function renderPlans(d) { const el = $("#planList"); if (!el || !d.plans) return; const entries = Object.entries(d.plans); el.innerHTML = entries.map(([id, p]) => { const free = id === "free" || !(+p.monthly > 0); const grantTxt = free && !(+p.grant > 0) ? "5 lakh tokens every week (free)" : `${fmtTok(p.grant)} tokens / ${free ? "week" : "month"}`; /* v106: the free grant resets WEEKLY (the token card says "left this week · resets Sunday") — the plan card calling it "/ month" contradicted the rest of the app */ const priceTxt = +p.monthly > 0 ? `₹${p.monthly}/mo` : "Free"; return `<div class="plan-card${id === d.plan ? " current" : ""}"><div class="pc-top"><span class="pc-name">${esc(p.name)}</span><span class="pc-price">${esc(priceTxt)}</span></div><div class="pc-grant">${esc(grantTxt)}</div>${id === d.plan ? `<span class="pill ok">✓ Current plan</span>` : ""}</div>`; }).join("") + (entries.some(([, p]) => p.voice !== false) ? `<p class="muted small plan-voice-note">✓ ${esc(t("voiceIncluded"))}</p>` : ""); }
+function renderPlans(d) { const el = $("#planList"); if (!el || !d.plans) return; const entries = Object.entries(d.plans); const payOn = !!(d.pay && d.pay.configured); el.innerHTML = entries.map(([id, p]) => { const free = id === "free" || !(+p.monthly > 0); const grantTxt = free && !(+p.grant > 0) ? t("f0") : `${fmtTok(p.grant)} tokens / ${free ? "week" : "month"}`; /* v106: the free grant resets WEEKLY (the token card says "left this week · resets Sunday") — the plan card calling it "/ month" contradicted the rest of the app */ const priceTxt = +p.monthly > 0 ? `₹${p.monthly}/mo` : "Free"; const cur = id === d.plan; /* v148: paid plan cards carry a real Buy button wired to payBuy (cards were inert divs — tapping ₹29 Starter did nothing). Current plan shows the pill; unconfigured payments show the honest not-connected note instead of a dead button. */ const act = cur ? `<span class="pill ok">✓ ${esc(t("currentPlan"))}</span>` : free ? "" : payOn ? `<button class="btn plan-buy" data-plan="${esc(id)}">₹${+p.monthly} · ${esc(p.name)}</button>` : `<span class="muted small">${esc(t("payNotConnected"))}</span>`; return `<div class="plan-card${cur ? " current" : ""}"><div class="pc-top"><span class="pc-name">${esc(p.name)}</span><span class="pc-price">${esc(priceTxt)}</span></div><div class="pc-grant">${esc(grantTxt)}</div>${act}</div>`; }).join("") + (entries.some(([, p]) => p.voice !== false) ? `<p class="muted small plan-voice-note">✓ ${esc(t("voiceIncluded"))}</p>` : ""); el.querySelectorAll(".plan-buy").forEach(b => b.onclick = () => payBuy(b.dataset.plan)); }
 
 /* ---------- download / install ---------- */
 let deferred = null; const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
@@ -2484,14 +5146,44 @@ function renderAcct() {
 async function acctCall(btn, path, json, onOk) {
   $("#acctErr").textContent = ""; btn.disabled = true;
   try { const d = await api(path, { method: "POST", json }); if (!d.ok) { $("#acctErr").textContent = d.error || t("netErr"); if (S.vf) speak($("#acctErr").textContent); return; } await onOk(d); }
-  catch (e) { if (e.message !== "login") $("#acctErr").textContent = e.message === "net" ? t("netBlockedT") : t("netErr"); }
+  catch (e) { if (e.message !== "login") $("#acctErr").textContent = e.message === "net" ? errTitle(e) : t("netErr"); }
   finally { btn.disabled = false; }
 }
 $("#lpForm").onsubmit = e => { e.preventDefault(); acctCall($("#lpBtn"), "account/phone", { phone: $("#lpPhone").value.replace(/[^\d+]/g, "") }, d => { if (d.status === "linked") return; $("#phoneInfo").textContent = t("pvSentTo", d.to); $("#lvForm").hidden = false; $("#lvCode").focus(); }); };
 $("#lvForm").onsubmit = e => { e.preventDefault(); acctCall($("#lvBtn"), "account/phone/verify", { code: $("#lvCode").value }, d => { S.number = d.phone; S.acct = { ...S.acct, phone: d.phone, phone_pending: "" }; store.set("number", S.number); store.set("acct", S.acct); $("#lvCode").value = ""; applyLang(); toast(t("phoneLinked"), true); }); };
 $("#delOpen").onclick = () => { $("#delForm").hidden = !$("#delForm").hidden; if (!$("#delForm").hidden) $("#delPass").focus(); };
 $("#delForm").onsubmit = e => { e.preventDefault(); acctCall($("#delBtn"), "account/delete", { password: $("#delPass").value }, () => { $("#delPass").value = ""; $("#delForm").hidden = true; toast(t("deleted"), true); logout(true); }); };
-async function refreshMe() { try { const d = await api("me"); if (d.ok) { S.number = d.number || ""; S.acct = d.account || null; store.set("number", S.number); store.set("acct", S.acct); applyLang(); } } catch {} }
+async function refreshMe() {
+  if (!S.admin) adminCheckState = "checking";
+  try {
+    const d = await api("me");
+    if (d.ok) { S.number = d.number || ""; S.acct = d.account || null; S.admin = !!d.admin; adminCheckState = S.admin ? "yes" : "no"; store.set("number", S.number); store.set("acct", S.acct); store.set("admin", S.admin); applyLang(); applyAdmin(); return S.admin; }
+    adminCheckState = "error";
+  } catch { if (adminCheckState !== "yes") adminCheckState = "error"; }
+  applyAdmin(); return S.admin;
+}
+function applyAdmin() {
+  const el = $("#drawerAdmin"); if (el) el.hidden = !S.admin;
+  const pk = $("#planAdminKeys"); if (pk) pk.hidden = !S.admin;
+  const locked = $("#adminLocked"), content = $("#adminContent"), msg = $("#adminLockedMsg");
+  if (locked) locked.hidden = !!S.admin;
+  if (content) content.hidden = !S.admin;
+  if (msg && !S.admin) msg.textContent = adminCheckState === "checking" || adminCheckState === "unknown" ? t("adminChecking") : adminCheckState === "error" ? t("adminCheckFail") : t("adminLockedMsg", (S.acct && S.acct.email) || S.number || "");
+}
+async function enterAdmin() {
+  applyAdmin();
+  if (S.admin) { loadAdmin(); return; }
+  adminCheckState = "checking"; applyAdmin();
+  await refreshMe();
+  if (cur !== "admin") return;
+  applyAdmin();
+  if (S.admin) loadAdmin();
+}
+$("#adminRecheck") && ($("#adminRecheck").onclick = () => enterAdmin());
+/* v142: admin dashboard — admin identities only (server enforces
+   admin_only on every admin/* call; this surface never renders for
+   normal users). No key material is ever shown. */
+async function loadAdmin() { if (!S.admin) return; const st = $("#adminStatus"); const say = m => { if (st) st.textContent = m; }; say("Loading…"); try { const [ov, us, od, jb] = await Promise.all([api("admin/overview").catch(() => null), api("admin/users").catch(() => null), api("admin/orders").catch(() => null), api("admin/jobs").catch(() => null)]); if (!ov || !ov.ok) { say("Admin data load avvaledhu."); return; } const row = (a, b) => `<div class="row"><span>${esc(a)}</span><span class="muted r">${esc(b)}</span></div>`; $("#adminStats").innerHTML = row("Users", ov.users.total) + row("Premium users", ov.users.premium) + row("Revenue (paid)", "₹" + ov.revenue.total) + row("Paid orders", ov.revenue.paidOrders + " / " + ov.revenue.orders) + row("Jobs running", ov.jobs.running + " / " + ov.jobs.total); $("#adminPayState").textContent = `Razorpay: ${ov.payments.razorpay ? "connected ✓" : "not connected"} · Cashfree backup: ${ov.payments.cashfree ? "connected ✓" : "not connected"}`; $("#adminServer").innerHTML = row("Server", ov.server.ok ? "ok ✓" : "down") + row("Time", ov.server.time); $("#adminConnects").innerHTML = (ov.connects || []).map(c => row(c.name, c.connected ? "connected ✓" : "not connected")).join("") || row("Connects", "—"); const users = us && us.ok ? (us.users || []) : null; $("#adminUsers").innerHTML = users === null ? `<p class="muted small">Users load avvaledhu. Malli try cheyu.</p>` : users.length ? users.map(x => `<div class="row"><span>${esc(x.name || x.email || x.phone || x.n)}<br><span class="muted small">${esc(x.email || "")} ${esc(x.phone || "")} · ${esc(x.plan)} · tokens ${fmtTok(x.tokens.permanent)} perm / ${fmtTok(x.tokens.weekLeft)} week</span></span><span class="r"><input type="number" min="1" placeholder="tokens" aria-label="Credit tokens" style="width:90px"><button class="btn" data-credit="${esc(x.n)}">Credit</button></span></div>`).join("") : `<p class="muted small">Users leru.</p>`; $$("#adminUsers [data-credit]").forEach(b => b.onclick = async () => { const inp = b.parentElement.querySelector("input"); const amt = Math.floor(+inp.value || 0); if (!amt) { say("Tokens enter cheyu."); inp.focus(); return; } b.disabled = true; const r = await api("admin/tokens/credit", { method: "POST", json: { user: b.dataset.credit, amount: amt } }).catch(() => ({})); say(r.ok ? `Credited ${fmtTok(amt)} tokens ✓` : "Credit fail ayindhi."); if (r.ok) loadAdmin(); else b.disabled = false; }); const orders = od && od.ok ? (od.orders || []) : null; $("#adminOrders").innerHTML = orders === null ? `<p class="muted small">Orders load avvaledhu. Malli try cheyu.</p>` : orders.length ? orders.slice(0, 30).map(o => row(`₹${o.amount} · ${o.plan} · ${o.provider}`, `${o.status} · ${o.user}`)).join("") : `<p class="muted small">Orders levu.</p>`; const jobs = jb && jb.ok ? (jb.jobs || []) : null; $("#adminJobs").innerHTML = jobs === null ? `<p class="muted small">Jobs load avvaledhu. Malli try cheyu.</p>` : jobs.length ? jobs.slice(0, 30).map(j => row(j.brief || j.job, `${j.state} · ${j.user}`)).join("") : `<p class="muted small">Jobs levu.</p>`; const sp = await api("admin/selfprops").catch(() => null); const spEl = $("#adminSelfProps"); if (spEl) { const props = sp && sp.ok ? (sp.proposals || []) : null; spEl.innerHTML = props === null ? `<p class="muted small">Self-improvement load avvaledhu.</p>` : props.length ? props.slice(-20).reverse().map(pr => `<div class="row"><span>${esc(pr.summary)}<br><span class="muted small">${esc(pr.kind)} · ${esc(pr.status)}</span></span>${pr.status === "pending-admin" ? `<span class="r"><button class="btn" data-selfprop-approve="${esc(pr.id)}">Approve</button><button class="btn secondary" data-selfprop-reject="${esc(pr.id)}">Reject</button></span>` : ""}</div>`).join("") : `<p class="muted small">Proposals levu.</p>`; spEl.querySelectorAll("[data-selfprop-approve]").forEach(b => b.onclick = async () => { b.disabled = true; const r = await api("admin/selfprop/decide", { method: "POST", json: { id: b.dataset.selfpropApprove, approve: true } }).catch(() => ({})); say(r.ok ? "Approved ✓ — fix queue lo pettanu." : "Approve fail ayindhi."); if (r.ok) loadAdmin(); else b.disabled = false; }); spEl.querySelectorAll("[data-selfprop-reject]").forEach(b => b.onclick = async () => { b.disabled = true; const r = await api("admin/selfprop/decide", { method: "POST", json: { id: b.dataset.selfpropReject, approve: false } }).catch(() => ({})); say(r.ok ? "Rejected." : "Reject fail ayindhi."); if (r.ok) loadAdmin(); else b.disabled = false; }); } say((us && us.ok && od && od.ok && jb && jb.ok) ? "" : "Konni admin sections load avvaledhu — malli try cheyu."); } catch { say("Admin data load avvaledhu."); } }
 
 /* ---------- settings ---------- */
 $$("#setLang button").forEach(b => b.onclick = () => { S.lang = b.dataset.v; store.set("lang", S.lang); applyLang(); loadConnect(); if (VA.r) vaListen(VA.state); });
@@ -2501,8 +5193,31 @@ $("#setVF").onchange = e => { S.vf = e.target.checked; store.set("vf", S.vf); if
 $("#setLvMini").onchange = e => { S.lvMini = e.target.checked; store.set("lvMini", S.lvMini); applyLvMini(); api("prefs", { method: "POST", json: { lvMini: S.lvMini } }).catch(() => {}); };
 $("#setBlind").onchange = e => { S.blind = e.target.checked; store.set("blind", S.blind); applyBlind(); };
 function applyBlind() { document.body.classList.toggle("blind", !!S.blind); if (S.blind) { S.vf = true; S.voice = true; store.set("vf", true); store.set("voice", true); $("#setVoice").checked = true; $("#setVF").checked = true; speak(t("blindHello")); } }
-$("#refCopy").onclick = async () => { const c = $("#refCode").textContent; if (!c) return; try { await navigator.clipboard.writeText(`https://divya-app.n8n00101.workers.dev/?ref=${c}`); toast(t("copy") + " ✓"); } catch { toast(c); } };
-$("#refRedeemBtn").onclick = async () => { const code = $("#refInput").value.trim().toUpperCase(); if (!code) return; const d = await api("referral/redeem", { method: "POST", json: { code } }).catch(() => ({})); $("#refStatus").textContent = d.ok ? `✓ +${(d.reward || 0).toLocaleString("en-IN")} tokens` : (d.error || t("netErr")); if (d.ok) loadPlan(); };
+$("#refCopy").onclick = async () => { const c = $("#refCode").textContent; if (!c) { toast(t("netErr")); return; } try { await navigator.clipboard.writeText(`https://divya-app.n8n00101.workers.dev/?ref=${c}`); toast(t("copy") + " ✓"); } catch { toast(c); } };
+$("#refRedeemBtn").onclick = async () => { const code = $("#refInput").value.trim().toUpperCase(); if (!code) { $("#refStatus").textContent = t("netErr"); return; } const d = await api("referral/redeem", { method: "POST", json: { code } }).catch(() => ({})); $("#refStatus").textContent = d.ok ? `✓ +${(d.reward || 0).toLocaleString("en-IN")} tokens` : (d.error || t("netErr")); if (d.ok) loadPlan(); };
+/* v131: payments — Razorpay hosted checkout (config-gated). Card
+   details are NEVER collected in Julie; entry happens only on
+   Razorpay's hosted secure page. No keys = honest not-connected. */
+const PAY_PACKS = [["pack19", 19, 1000000], ["pack38", 38, 2000000], ["pack95", 95, 5000000], ["pack190", 190, 10000000]];
+function renderPay(d) { const el = $("#payPacks"); if (!el) return; const on = !!(d && d.pay && d.pay.configured); S.payOn = on; const stEl = $("#payStateTxt"); if (stEl) stEl.textContent = on ? "Razorpay ✓" : t("payNotConnected"); const noneEl = $("#payNoneTxt"); if (noneEl) noneEl.textContent = on ? t("payReady") : t("payNone"); const addBtn = $("#payAddBtn"); if (addBtn) addBtn.hidden = on; /* v154: when Razorpay is connected the pack buttons ARE the payment action — a separate "Add payment method" button that only scrolls read as a dead button (Ajju screenshot) */ el.innerHTML = on ? PAY_PACKS.map(([id, amt, tok]) => `<button class="btn pay-pack" data-pack="${id}">₹${amt} · ${fmtTok(tok)} tokens</button>`).join("") : ""; el.querySelectorAll(".pay-pack").forEach(b => b.onclick = () => payBuy(b.dataset.pack)); }
+let rzpSdkP = null;
+function rzpSdk() { if (window.Razorpay) return Promise.resolve(); if (!rzpSdkP) rzpSdkP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://checkout.razorpay.com/v1/checkout.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); return rzpSdkP; }
+let cfSdkP = null;
+function cfSdk() { if (window.Cashfree) return Promise.resolve(); if (!cfSdkP) cfSdkP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://sdk.cashfree.com/js/v3/cashfree.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); return cfSdkP; }
+let payBusy = false;
+async function payBuy(item) { if (payBusy) return; payBusy = true; const st = $("#payStatus"); const say = m => { if (st) st.textContent = m; if (S.vf) speak(m); }; const btns = $$("#payPacks .pay-pack, #planList .plan-buy"); btns.forEach(b => b.disabled = true); try { say(t("payProcessing")); const d = await api("pay/order", { method: "POST", json: { item } }).catch(() => ({})); if (!d.ok || (!d.razorpayOrderId && !d.paymentSessionId)) { say(d.error === "pay_not_connected" ? t("payNotReady") : d.error === "pay_phone_needed" ? t("payPhoneNeeded") : t("netErr")); return; } /* v154: track the checkout outcome — a Razorpay payment.failed or a dismissed modal must clear to a truthful failed/cancelled state at once; the old code polled a still-"created" order for 60s, leaving "Payment processing…" stuck with buttons disabled (Ajju screenshot) */ let outcome = "closed"; if (d.provider === "cashfree") { await cfSdk(); const cf = window.Cashfree({ mode: d.cfMode === "sandbox" ? "sandbox" : "production" }); const r = await cf.checkout({ paymentSessionId: d.paymentSessionId, redirectTarget: "_modal" }).catch(() => null); outcome = r && r.paymentDetails ? "paid" : "closed"; } else { await rzpSdk(); await new Promise(res => { const rzp = new window.Razorpay({ key: d.keyId, amount: d.amountPaise, currency: "INR", order_id: d.razorpayOrderId, name: "Julie", config: { display: { blocks: { upi: { name: "Pay via UPI", instruments: [{ method: "upi" }] } }, sequence: ["block.upi", "card", "netbanking", "wallet"], preferences: { show_default_blocks: true } } }, handler: () => { outcome = "paid"; res(); }, modal: { ondismiss: () => res() } }); rzp.on("payment.failed", () => { outcome = "failed"; res(); }); rzp.open(); }); } const tries = outcome === "paid" ? 20 : outcome === "failed" ? 1 : 3; for (let i = 0; i < tries; i++) { const s = await api("pay/status?order=" + encodeURIComponent(d.orderId)).catch(() => ({})); if (s.ok && s.status === "paid") { say(t("paySuccess")); loadPlan(); return; } if (s.ok && (s.status === "failed" || s.status === "expired")) { say(t("payFailed") + (s.reason ? " " + s.reason : "")); return; } if (outcome === "paid") say(t("payProcessing")); if (i < tries - 1) await new Promise(r => setTimeout(r, 2000)); } if (outcome === "paid") { say(t("payDone")); loadPlan(); return; } say(outcome === "failed" ? t("payFailed") : t("payCancelled")); } catch { say(t("netErr")); } finally { payBusy = false; btns.forEach(b => b.disabled = false); } }
+$("#payAddBtn").onclick = () => { const st = $("#payStatus"); if (S.payOn) { $("#payPacks")?.scrollIntoView({ block: "nearest" }); if (st) st.textContent = t("payPickPack"); return; } if (st) st.textContent = t("payNotReady"); if (S.vf) speak(t("payNotReady")); };
+/* v134: payment-keys secure card — masked fields, sealed server-side,
+   never echoed; fields cleared on save. */
+$("#payKeysSave") && ($("#payKeysSave").onclick = async () => {
+  const st = $("#payKeysStatus"), btn = $("#payKeysSave"), prov = $("#payKeysProv").value, id = $("#payKeysId").value.trim(), sec = $("#payKeysSec").value.trim(), wh = $("#payKeysWh").value.trim();
+  if (!id || !sec) { if (st) st.textContent = t("payKeysBad"); return; }
+  btn.disabled = true; if (st) st.textContent = "…";
+  const r = await api("pay/keys", { method: "POST", json: { provider: prov, id, secret: sec, webhookSecret: wh } }).catch(() => null);
+  btn.disabled = false;
+  if (r && r.ok) { $("#payKeysId").value = ""; $("#payKeysSec").value = ""; $("#payKeysWh").value = ""; if (st) st.textContent = t("payKeysSaved"); loadPlan(); loadAdmin(); return; }
+  if (st) st.textContent = !r ? t("payKeysNet") : r.error === "admin_only" ? t("payKeysAdminOnly") : r.detail === "razorpay_pair_incomplete" ? t("payKeysIncomplete") : r.detail === "wrong_provider_id" ? t("payKeysBad") : t("payKeysBad");
+});
 $("#logout").onclick = () => logout(false);
 $("#delDataBtn") && ($("#delDataBtn").onclick = () => sheet(t("delDataConfirm"), [{ label: t("cancel") }, { label: t("delData"), primary: true, fn: async () => { const d = await api("account/delete-data", { method: "POST", json: {} }).catch(() => ({})); if (d.ok) { toast(t("delDataDone")); logout(false); } else toast(d.error || t("netErr")); } }]));
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
@@ -2526,7 +5241,8 @@ function bubbleLog(who, text, buttons) {
   el.scrollTop = el.scrollHeight;
 }
 function bubbleOpen() { const b = $("#bubble"), p = $("#bubblePanel"); if (!b || !p) return; b.hidden = false; p.hidden = false; $("#bubbleText").focus(); }
-function bubbleClose() { const p = $("#bubblePanel"); if (p) p.hidden = true; const b = $("#bubble"); if (b) b.hidden = true; }
+function bubbleClose() { const p = $("#bubblePanel"); if (p) p.hidden = true; syncBubble(); } // v156: closing the panel keeps the bubble button visible
+function syncBubble() { const b = $("#bubble"); if (!b) return; const show = !$("#main").hidden && cur !== "chat"; b.hidden = !show; if (!show) { const p = $("#bubblePanel"); if (p) p.hidden = true; } }
 async function bubbleSend() {
   const inp = $("#bubbleText"); const text = inp.value.trim(); if (!text) return; inp.value = ""; bubbleLog("me", text);
   try {
@@ -2669,7 +5385,7 @@ $("#suVoiceBtn").onclick = () => blindSignup();
 
 /* ---------- boot ---------- */
 function enter() {
-  $("#login").hidden = true; $("#main").hidden = false; $("#bubble").hidden = true; /* v88 (N3): no floating mascot after login either */ $("#me").textContent = t("loggedIn", whoAmI()); $("#drawerMe").textContent = whoAmI(); renderAcct(); refreshMe();
+  $("#login").hidden = true; $("#main").hidden = false; $("#me").textContent = t("loggedIn", whoAmI()); $("#drawerMe").textContent = whoAmI(); renderAcct(); applyAdmin(); if (S.tok) showQuota(); refreshMe();
   loadHistory(); loadConnect(); loadModel(); warmVoices(); schedule(); cur = "";
   route(); setTimeout(() => $("#screen-title").focus({ preventScroll: true }), 50);
   if (S.wake && SR) vaStart();
@@ -2679,7 +5395,7 @@ function enter() {
 if (location.pathname.endsWith("/setup") || new URLSearchParams(location.search).has("orcb")) { const c = new URLSearchParams(location.search).get("code"); if (c) store.set("orcode", c); history.replaceState(null, "", BASE + "#/setup"); }
 // Google login callback lands on /?gtoken=... — store the session and enter.
 const gt = new URLSearchParams(location.search).get("gtoken");
-if (gt) { S.token = gt; store.set("token", gt); history.replaceState(null, "", BASE + "#/home"); }
+if (gt) { S.token = gt; S.admin = false; adminCheckState = "unknown"; store.set("token", gt); store.set("admin", false); history.replaceState(null, "", BASE + "#/home"); }
 // v61: a provider connect (Gmail/YouTube/…) callback lands on
 // /?connected=<prov> — the flow returns INTO the app; confirm in chat,
 // refresh the connect list, and resume setup polling so a waiting setup
@@ -2691,7 +5407,7 @@ if (connBack) {
 }
 applyTheme(); applyLang(); $("#setVoice").checked = S.voice; $("#setVF").checked = S.vf; $("#setBlind").checked = S.blind; applyBlind(); applyLvMini(); /* v54: sync the Floating-message-box switch + box from S at boot like every other toggle — it was omitted, so the switch showed the hardcoded HTML state while the feature was off */ $("#wakeToggle").checked = S.wake && !!SR; $("#wakeToggle").disabled = !SR; updateBtn(); setJob(null); setVState("idle");
 if (S.token) { enter(); netCheck(); } else showLogin();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => r.update().catch(() => {})).catch(() => {});
 /* ---------- app updates: a stale cached shell bit twice (black screen; missing
    templates/voices). The live sw.js file is the source of truth — when it reports
    a newer version than this build, prompt for a refresh; a new service worker
@@ -2708,11 +5424,11 @@ async function checkUpdate(manual) {
     if (!m) { if (manual) toast(t("netErr"), true); return; }
     if (manual) { try { localStorage.removeItem("updDismissedV"); } catch {} }
     if (m[1] === APP_V) { hideUpdBanner(); try { localStorage.removeItem("updDismissedV"); } catch {} if (manual) toast(t("updLatest")); return; }
-    if (m[1] !== updDismissedV()) { showUpdBanner(m[1]); navigator.serviceWorker?.getRegistration().then(r => r?.update().catch(() => {})); }
+    navigator.serviceWorker?.getRegistration().then(r => r?.update().catch(() => {})); // v145: always pull the new worker; banner dismissal must never block the update itself
+    if (m[1] !== updDismissedV()) showUpdBanner(m[1]);
   } catch { if (manual) toast(t("netErr"), true); }
 }
 $("#updRefreshBtn") && ($("#updRefreshBtn").onclick = async () => {
-  try { if (updPendingV) localStorage.setItem("updDismissedV", updPendingV); } catch {}
   hideUpdBanner();
   try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch {}
   location.reload();
@@ -2733,6 +5449,33 @@ checkUpdate(false);
 setInterval(() => checkUpdate(false), 15 * 60 * 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(false); });
 
+
+/* v180 Instagram DM automation UI: rules + send queue over the
+   official Graph messaging route. Until messaging is connected the
+   box shows the one reconnect step and queued drafts honestly. */
+async function renderDm() {
+  const box = $("#dmBox"); if (!box) return;
+  let d = null;
+  try { d = await api("dm/state"); } catch {}
+  if (!d || !d.ok) { box.innerHTML = ""; return; }
+  const ruleRow = r => `<div class="row"><div class="prov"><div class="pt"><b>${esc(r.name)}</b><span class="muted small">${esc(r.type)}${r.keyword ? " · " + esc(r.keyword) : ""}${r.autoSend ? " · auto" : ""}</span><span class="muted small">${esc(r.template)}</span></div></div><button class="pill" data-dmdel="${esc(r.id)}">${esc(t("dmDiscard"))}</button></div>`;
+  const qRow = e => `<div class="row"><div class="prov"><div class="pt"><b>@${esc(e.fromUsername || "")}</b><span class="muted small">${esc(e.state)}${e.state === "draft" ? " · " + esc(t("dmDraft")) : ""}</span><span class="muted small">${esc(e.text)}</span></div></div>${e.state !== "sent" ? `<button class="pill go" data-dmapprove="${esc(e.id)}">${esc(t("dmApprove"))}</button><button class="pill" data-dmdiscard="${esc(e.id)}">${esc(t("dmDiscard"))}</button>` : `<span class="pill ok">✓</span>`}</div>`;
+  box.innerHTML =
+    (d.messagingReady ? "" : `<div class="row"><span class="muted small">${esc(t("dmConnectStep"))}</span><button class="pill go" data-dmconnect="1">${esc(t("connect"))}</button></div>`) +
+    (d.rateLimited ? `<div class="row"><span class="muted small">${esc(t("dmRate"))}</span></div>` : "") +
+    `<div class="row"><label for="dmToggle"><span>${esc(t("dmOnOff"))}</span></label><input type="checkbox" id="dmToggle" class="switch" ${d.enabled ? "checked" : ""}></div>` +
+    `<div class="row"><button class="pill go" data-dmcheck="1">${esc(t("dmCheck"))}</button></div>` +
+    `<h4 class="surf-h">${esc(t("dmRules"))}</h4>` + (d.rules || []).map(ruleRow).join("") +
+    `<div class="row"><div class="pt"><input id="dmName" type="text" placeholder="${esc(t("dmRuleName"))}"><select id="dmType"><option value="keyword">${esc(t("dmTypeKeyword"))}</option><option value="welcome">${esc(t("dmTypeWelcome"))}</option><option value="faq">${esc(t("dmTypeFaq"))}</option></select><input id="dmKeyword" type="text" placeholder="${esc(t("dmKeyword"))}"><textarea id="dmTemplate" rows="2" placeholder="${esc(t("dmTemplate"))}"></textarea><label class="muted small"><input type="checkbox" id="dmAuto"> ${esc(t("dmAutoSend"))}</label></div><button class="pill go" data-dmsave="1">${esc(t("dmSave"))}</button></div>` +
+    `<h4 class="surf-h">${esc(t("dmQueue"))}</h4>` + ((d.queue || []).length ? d.queue.map(qRow).join("") : `<div class="row"><span class="muted small">${esc(t("dmEmpty"))}</span></div>`);
+  const tg = $("#dmToggle"); if (tg) tg.onchange = async () => { await api("dm/toggle", { method: "POST", json: { enabled: tg.checked } }).catch(() => {}); renderDm(); };
+  $$("#dmBox [data-dmconnect]").forEach(b => b.onclick = () => connectLink("instagram"));
+  $$("#dmBox [data-dmcheck]").forEach(b => b.onclick = async () => { await api("dm/check", { method: "POST", json: {} }).catch(() => {}); renderDm(); });
+  $$("#dmBox [data-dmsave]").forEach(b => b.onclick = async () => { const r = await api("dm/rules", { method: "POST", json: { name: $("#dmName").value, type: $("#dmType").value, keyword: $("#dmKeyword").value, template: $("#dmTemplate").value, autoSend: $("#dmAuto").checked } }).catch(() => null); if (r && !r.ok) toast(r.error || t("netErr"), true); renderDm(); });
+  $$("#dmBox [data-dmdel]").forEach(b => b.onclick = async () => { await api("dm/rules/delete", { method: "POST", json: { id: b.dataset.dmdel } }).catch(() => {}); renderDm(); });
+  $$("#dmBox [data-dmapprove]").forEach(b => b.onclick = async () => { const r = await api("dm/approve", { method: "POST", json: { id: b.dataset.dmapprove } }).catch(() => null); if (r && !r.ok) toast(r.error === "connect" ? t("dmDraft") : (r.error || t("netErr")), true); renderDm(); });
+  $$("#dmBox [data-dmdiscard]").forEach(b => b.onclick = async () => { await api("dm/discard", { method: "POST", json: { id: b.dataset.dmdiscard } }).catch(() => {}); renderDm(); });
+}
 /* v124: native chat bubble (over other apps) — shell bridge. The web app
    alone CANNOT draw over other apps; only the Android shell (DivyaPlugin)
    can, after the one-time "Display over other apps" grant. Until this
@@ -2747,10 +5490,13 @@ async function refreshBubbleRow() {
     const st = await p.getBubbleState();
     sw.checked = !!(st && st.bubbleEnabled && st.overlayGranted);
     sub.textContent = st && st.overlayGranted ? (st.bubbleEnabled ? t("bubbleOn") : t("bubbleSub")) : t("bubbleNeedPerm");
-  } catch { sub.textContent = t("bubbleSub"); }
+  } catch { sub.textContent = t("bubbleBridgeErr"); }
 }
 async function bubbleToggle() {
-  const sw = $("#setBubble"); const p = divyaPlugin(); if (!sw || !p) return;
+  const sw = $("#setBubble"); const p = divyaPlugin(); if (!sw) return;
+  // v178: a missing/old bridge must say so, never leave the switch
+  // silently refusing to turn on (Ajju: toggle on avvatledhu).
+  if (!p || !p.getBubbleState || !p.requestOverlayPermission || !p.setBubbleEnabled) { sw.checked = false; toast(t("bubbleBridgeErr")); refreshBubbleRow(); return; }
   try {
     if (sw.checked) {
       const st = await p.getBubbleState();
@@ -2783,8 +5529,7 @@ $("#phoneRow") && ($("#phoneRow").onclick = async () => {
   try { await p.openAccessibilitySettings(); } catch {}
 });
 refreshPhoneRow();
-document.addEventListener("visibilitychange", async () => {
-  if (document.hidden) return;
+async function bubbleResumeCheck() {
   // Back from the system overlay-permission screen: finish enabling.
   try {
     if (localStorage.getItem("bubblePending") !== "1") { refreshBubbleRow(); return; }
@@ -2793,7 +5538,10 @@ document.addEventListener("visibilitychange", async () => {
     if (st && st.overlayGranted) { localStorage.removeItem("bubblePending"); await p.setBubbleEnabled({ enabled: true }); toast(t("bubbleOn")); }
   } catch {}
   refreshBubbleRow(); refreshPhoneRow();
-});
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) bubbleResumeCheck(); });
+window.addEventListener("focus", bubbleResumeCheck);
+window.addEventListener("pageshow", bubbleResumeCheck);
 refreshBubbleRow();
 
 /* v51 (F5): keyboard open -> the bottom tab bar hides (composer only) and
@@ -2809,3 +5557,14 @@ function kbWatch() {
   if (open !== document.body.classList.contains("kb-open")) { document.body.classList.toggle("kb-open", open); if (open && cur === "chat") setTimeout(scrollDown, 60); }
 }
 if (window.visualViewport) { visualViewport.addEventListener("resize", kbWatch); kbWatch(); }
+
+/* v130: intro — short, skippable, never blocks app use */
+(function introInit() {
+  const el = document.getElementById("intro"); if (!el) return;
+  const done = () => { el.classList.add("done"); setTimeout(() => el.remove(), 400); };
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { el.remove(); return; }
+  try { if (sessionStorage.getItem("julieIntroSeen")) { el.remove(); return; } sessionStorage.setItem("julieIntroSeen", "1"); } catch {}
+  el.addEventListener("click", done);
+  el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " " || e.key === "Escape") done(); });
+  setTimeout(done, 2800);
+})();

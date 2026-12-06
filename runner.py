@@ -178,6 +178,275 @@ async def edit_create_job(j, wa, note):
         print("wa send_media failed (post-result, non-fatal):", str(e)[:200])
 
 
+# v158 My activity: lecture-room download — render the drawn board steps
+# with voice-over and burned-in captions into one MP4, delivered through
+# the normal runner/result channel (My activity downloads it).
+def _lec_font(size, bold=False):
+    from PIL import ImageFont
+    names = (["DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf"] if bold else ["DejaVuSans.ttf", "LiberationSans-Regular.ttf"])
+    for base in ("/usr/share/fonts/truetype/dejavu/", "/usr/share/fonts/truetype/liberation/", "/usr/share/fonts/"):
+        for n in names:
+            try:
+                return ImageFont.truetype(base + n, size)
+            except Exception:
+                pass
+    return ImageFont.load_default()
+
+
+def _lec_wrap(draw, text, font, max_w, max_lines):
+    words = str(text or "").split()
+    lines, cur = [], ""
+    for w in words:
+        t = (cur + " " + w).strip()
+        if draw.textlength(t, font=font) <= max_w or not cur:
+            cur = t
+        else:
+            lines.append(cur); cur = w
+            if len(lines) >= max_lines:
+                break
+    if cur and len(lines) < max_lines:
+        lines.append(cur)
+    if lines and len(" ".join(lines).split()) < len(words):
+        lines[-1] = lines[-1].rstrip(" .") + "…"
+    return lines
+
+
+def _lec_bgm_mood(title, steps):
+    """v169: topic-matched BGM — Julie analyses the topic mood and
+    picks the bed (serious/sad slow minor pad, happy/motivation
+    warm major, science/tech calm neutral). Returns (freqs, vol)."""
+    text = (str(title or "") + " " + " ".join(str(s.get("line") or "") for s in steps)).lower()
+    if re.search(r"sad|lonely|pain|death|fear|anxiety|depress|badha|ontari", text):
+        return (110.0, 164.8, 220.0), 0.05
+    if re.search(r"happy|success|motivation|win|energy|gelupu|santosham", text):
+        return (261.6, 329.6, 392.0), 0.06
+    if re.search(r"money|business|scam|danger|shock|mosam", text):
+        return (98.0, 146.8, 196.0), 0.055
+    return (196.0, 246.9, 293.7), 0.05
+
+
+def _lec_frame(path, title, step, idx, total, narration, ratio="16:9", cap_style="karaoke", cap_pos="bottom"):
+    from PIL import Image, ImageDraw
+    # v168: both ratios render — 16:9 YouTube long (1280x720) and
+    # 9:16 reel (720x1280). Font sizes key off the short side so
+    # text stays equally readable in both.
+    W, H = (720, 1280) if ratio == "9:16" else (1280, 720)
+    s = min(W, H) / 720.0
+    m = int(48 * s)
+    # v176: lecture-video frames carry the step's catalog style
+    # accent so styles read differently in video too.
+    _accents = {"A": (242, 182, 14), "B": (0, 0, 0), "C": (62, 124, 177), "D": (232, 131, 58), "E": (142, 108, 200), "F": (46, 134, 222), "G": (217, 164, 65), "H": (47, 163, 124), "I": (205, 62, 64), "J": (232, 131, 58), "K": (46, 127, 184), "L": (205, 62, 64), "M": (242, 182, 14), "N": (91, 141, 184), "O": (46, 134, 222), "P": (242, 182, 14), "Q": (34, 160, 107), "R": (242, 182, 14), "S": (201, 139, 75), "T": (205, 62, 64), "U": (217, 79, 48), "V": (184, 134, 11), "W": (195, 161, 72), "X": (120, 200, 255)}
+    accent = _accents.get(str(step.get("styleCode") or "").upper(), (37, 99, 235))
+    img = Image.new("RGB", (W, H), (248, 250, 252))
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W, int(10 * s)], fill=accent)
+    d.text((m, int(34 * s)), str(title or "Lecture")[:60], font=_lec_font(int(32 * s), True), fill=(17, 24, 39))
+    cnt = f"{idx + 1}/{total}"
+    d.text((W - m - d.textlength(cnt, font=_lec_font(int(28 * s), True)), int(36 * s)), cnt, font=_lec_font(int(28 * s), True), fill=accent)
+    d.rounded_rectangle([m, int(96 * s), W - m, int(112 * s)], radius=int(8 * s), fill=(219, 234, 254))
+    d.rounded_rectangle([m, int(96 * s), m + int((W - 2 * m) * (idx + 1) / max(total, 1)), int(112 * s)], radius=int(8 * s), fill=accent)
+    cap_h = int(120 * s)
+    d.rounded_rectangle([m, int(150 * s), W - m, H - cap_h - int(40 * s)], radius=int(24 * s), fill=(255, 255, 255), outline=accent, width=max(2, int(3 * s)))
+    y = int(196 * s)
+    tx = int(84 * s)
+    if step.get("detail"):
+        d.text((tx, y - int(34 * s)), "DETAIL", font=_lec_font(int(20 * s), True), fill=accent)
+    for ln in _lec_wrap(d, step.get("head") or "", _lec_font(int(52 * s), True), W - int(168 * s), 3):
+        d.text((tx, y), ln, font=_lec_font(int(52 * s), True), fill=(17, 24, 39)); y += int(64 * s)
+    y += int(14 * s)
+    for ln in _lec_wrap(d, step.get("line") or "", _lec_font(int(38 * s)), W - int(168 * s), 6):
+        d.text((tx, y), ln, font=_lec_font(int(38 * s)), fill=(55, 65, 81)); y += int(50 * s)
+    # v169: captions only in the VIDEO, in the style + position
+    # the user picked (karaoke / boldpop / minimal / marker /
+    # typewriter; bottom / top / center).
+    cap_font = _lec_font(int(30 * s), True)
+    cap = _lec_wrap(d, narration, cap_font, W - int(120 * s), 3)
+    cap_box_h = max(cap_h, len(cap) * int(38 * s) + int(24 * s))
+    if cap_pos == "top":
+        cap_y0 = int(120 * s)
+    elif cap_pos == "center":
+        cap_y0 = (H - cap_box_h) // 2
+    else:
+        cap_y0 = H - cap_box_h
+    if cap_style == "minimal":
+        pass  # clean text, no bar
+    elif cap_style == "marker":
+        d.rectangle([0, cap_y0, W, cap_y0 + cap_box_h], fill=(250, 204, 21))
+    else:
+        d.rectangle([0, cap_y0, W, cap_y0 + cap_box_h], fill=(0, 0, 0))
+    cy = cap_y0 + max(int(8 * s), (cap_box_h - len(cap) * int(38 * s)) // 2)
+    for ln in cap:
+        if cap_style == "typewriter":
+            d.text((m, cy), ln, font=cap_font, fill=(255, 255, 255))
+        elif cap_style == "marker":
+            d.text(((W - d.textlength(ln, font=cap_font)) / 2, cy), ln, font=cap_font, fill=(17, 24, 39))
+        elif cap_style == "minimal":
+            d.text(((W - d.textlength(ln, font=cap_font)) / 2, cy), ln, font=cap_font, fill=(17, 24, 39))
+        elif cap_style == "boldpop":
+            tx2 = (W - d.textlength(ln.upper(), font=_lec_font(int(36 * s), True))) / 2
+            d.text((tx2, cy), ln.upper(), font=_lec_font(int(36 * s), True), fill=(255, 255, 255), stroke_width=max(2, int(3 * s)), stroke_fill=(0, 0, 0))
+        else:  # karaoke: current words highlighted yellow
+            words = ln.split()
+            hi_n = min(3, len(words))
+            total_w = d.textlength(ln, font=cap_font)
+            x = (W - total_w) / 2
+            for wi, w in enumerate(words):
+                ww = d.textlength(w + (" " if wi < len(words) - 1 else ""), font=cap_font)
+                if wi < hi_n:
+                    d.rectangle([x - 3, cy - 2, x + ww + 1, cy + int(36 * s)], fill=(250, 204, 21))
+                    d.text((x, cy), w, font=cap_font, fill=(17, 24, 39))
+                else:
+                    d.text((x, cy), w, font=cap_font, fill=(255, 255, 255))
+                x += ww
+        cy += int(38 * s)
+    img.save(path)
+
+
+def _lec_dur(path):
+    import subprocess, json as _j
+    try:
+        out = subprocess.run(["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", path], capture_output=True, text=True).stdout
+        return max(1.0, float(_j.loads(out)["format"]["duration"]))
+    except Exception:
+        return 4.0
+
+
+def _lec_progress(pct, note):
+    try:
+        httpx.post(f"{WORKER}/api/runner/state", params={"job": JOB}, json={"state": "running", "note": note[:300], "pct": max(1, min(99, int(pct)))}, headers={"x-runner-key": KEY}, timeout=20)
+    except Exception as e:
+        print("lecture progress post failed", type(e).__name__)
+
+
+def _lec_narration(step, i, total):
+    """v172: lecturer narration text from the Divi sample settings —
+    connector, head as its own sentence, line as comma phrases
+    (never a pause inside a number), closing reminder last."""
+    head = re.sub(r"\s+", " ", str(step.get("head") or "")).strip().rstrip(".")
+    line = re.sub(r"\s+", " ", str(step.get("line") or "")).strip().rstrip(".")
+    te = bool(re.search(r"undhi|chesthundhi|avthundhi|chudu|gurthu|artham", line + " " + head, re.I))
+    if step.get("detail"):
+        lead = "Inka okka point" if te else "One more point"
+    elif i == 0:
+        lead = "Chudu" if te else "Look here"
+    elif i == total - 1:
+        lead = "Anthe" if te else "So remember this"
+    else:
+        lead = "Ippudu ikkada chudu" if te else "Now watch this part"
+    phrases = []
+    if line:
+        protected = re.sub(r"(\d),(\d)", r"\1\u0001\2", line)
+        phrases = [p.strip().replace("\u0001", ",") for p in re.split(r"\s*[,;:]\s*|\s+-\s+", protected) if p.strip()]
+    parts = [lead + ","]
+    if head:
+        parts.append(head + ".")
+    if phrases:
+        parts.append(", ".join(phrases) + ".")
+    if i == total - 1 and te:
+        parts.append("Gurthu pettuko.")
+    return " ".join(parts)[:500]
+
+
+async def lecture_job(j):
+    import subprocess
+    lec = j.get("lecture") or {}
+    steps = [dict(c) for c in (lec.get("cards") or [])] + [dict(c, detail=True) for c in (lec.get("details") or [])]
+    steps = [s for s in steps if s.get("line") or s.get("head")]
+    if not steps:
+        raise RuntimeError("Lecture steps levu — video cheyalenu.")
+    title = str(lec.get("title") or "Lecture")[:80]
+    lang = str(j.get("lang") or "Telugu")
+    wd = os.path.join(os.environ.get("DATA_DIR", "/tmp/divya"), f"lecture_{JOB}")
+    os.makedirs(wd, exist_ok=True)
+    import doc as _doc
+    segs, voice_failed = [], 0
+    for i, step in enumerate(steps):
+        raise_if_cancelled()
+        _lec_progress(5 + 85 * i / len(steps), f"Lecture video rendering step {i + 1}/{len(steps)}")
+        narration = _lec_narration(step, i, len(steps))
+        frame = os.path.join(wd, f"f{i}.png"); audio = os.path.join(wd, f"a{i}.mp3"); seg = os.path.join(wd, f"s{i}.mp4")
+        _lec_frame(frame, title, step, i, len(steps), narration, ratio=str(lec.get("ratio") or "16:9"), cap_style=str(lec.get("captionStyle") or "karaoke"), cap_pos=str(lec.get("captionPos") or "bottom"))
+        # v169 (Ajju 2026-12-05): lecture voice-over runs on the
+        # Divi tool voice (locked julie-ai-voice-engine CLI, same
+        # as voice_job.py) in Telugu, English and Hindi; Tamil and
+        # any Divi failure fall back honestly to the phone-style
+        # TTS voice in the narration's own language, counted in
+        # the delivery note — never silent.
+        dlang = "te" if re.search(r"[\u0C00-\u0C7F]", narration) else "hi" if re.search(r"[\u0900-\u097F]", narration) else "ta" if re.search(r"[\u0B80-\u0BFF]", narration) else "hi" if lang == "Hindi" else "ta" if lang == "Tamil" else "te" if lang == "Telugu" else "en"
+        # v172: the voice gender matches the selected person — the
+        # Divi house voice is female, so a male pick uses the male
+        # TTS voice with the same lecturer narration settings.
+        vgender = str(lec.get("voiceGender") or "female").lower()
+        _voices = {("te", "male"): "te-IN-MohanNeural", ("te", "female"): "te-IN-ShrutiNeural",
+                   ("hi", "male"): "hi-IN-MadhurNeural", ("hi", "female"): "hi-IN-SwaraNeural",
+                   ("ta", "male"): "ta-IN-ValluvarNeural", ("ta", "female"): "ta-IN-PallaviNeural",
+                   ("en", "male"): "en-US-AndrewMultilingualNeural", ("en", "female"): "en-US-AvaMultilingualNeural"}
+        voice = _voices.get((dlang, vgender), _voices[(dlang, "female")])
+        from voicegate import clean_voice_gate
+        divi_ok = False
+        if dlang in ("en", "te", "hi") and vgender != "male":
+            engine_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "engine")
+            try:
+                proc = subprocess.run([sys.executable, "engine.py", "--text", narration, "--lang", dlang, "--out", audio], cwd=engine_dir, capture_output=True, text=True, timeout=900)
+                divi_ok = proc.returncode == 0 and os.path.exists(audio) and os.path.getsize(audio) > 1000
+                if divi_ok:
+                    gate_ok, gate_metrics = clean_voice_gate(audio)
+                    print("lecture clean voice gate step", i, gate_ok, gate_metrics)
+                    divi_ok = gate_ok
+                if not divi_ok:
+                    print("lecture divi failed step", i, proc.returncode)
+            except Exception as e:
+                print("lecture divi error step", i, type(e).__name__)
+        if not divi_ok:
+            voice_failed += 1
+        try:
+            if not divi_ok:
+                await _doc.tts(narration, voice, "calm", audio)
+                gate_ok, gate_metrics = clean_voice_gate(audio)
+                print("lecture fallback clean voice gate step", i, gate_ok, gate_metrics)
+                if not gate_ok:
+                    raise RuntimeError("clean_voice_gate")
+        except Exception as e:
+            print("lecture tts failed step", i, type(e).__name__)
+            dur = min(12.0, max(3.5, len(narration.split()) / 2.4))
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", f"{dur:.2f}", "-c:a", "libmp3lame", audio], check=True)
+        dur = _lec_dur(audio)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-framerate", "1", "-i", frame, "-i", audio, "-t", f"{dur:.2f}", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30", "-c:a", "aac", "-b:a", "96k", "-shortest", seg], check=True)
+        segs.append(seg)
+    raise_if_cancelled()
+    lst = os.path.join(wd, "list.txt")
+    open(lst, "w").write("".join(f"file '{s}'\n" for s in segs))
+    out = os.path.join(wd, "lecture.mp4")
+    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", "-movflags", "+faststart", out], capture_output=True, text=True)
+    if r.returncode != 0:
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", out], check=True)
+    # v169: topic-matched BGM when the user asked for it — a soft
+    # synthesized pad under the voice (amix normalize=0 so the
+    # voice level never ramps).
+    if lec.get("bgm"):
+        freqs, vol = _lec_bgm_mood(title, steps)
+        dur = _lec_dur(out)
+        bgm_out = os.path.join(wd, "lecture_bgm.mp4")
+        inputs = []
+        for f in freqs:
+            inputs += ["-f", "lavfi", "-i", f"sine=frequency={f}:sample_rate=44100"]
+        fc = "".join(f"[{k + 1}:a]" for k in range(len(freqs))) + f"amix=inputs={len(freqs)}:duration=first:normalize=0,volume={vol}[bg];[0:a][bg]amix=inputs=2:duration=first:normalize=0[aout]"
+        rb = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", out] + inputs + ["-filter_complex", fc, "-map", "0:v", "-map", "[aout]", "-t", f"{dur:.2f}", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", bgm_out], capture_output=True, text=True)
+        if rb.returncode == 0 and os.path.exists(bgm_out):
+            out = bgm_out
+        else:
+            print("lecture bgm failed", rb.returncode)
+    up = fit_size(out, 23)
+    note = "Lecture video ready — captions tho download cheyochu."
+    if voice_failed:
+        note += f" ({voice_failed} steps ki voice raaledhu, captions unnay.)"
+    rr = httpx.post(f"{WORKER}/api/runner/result", params={"job": JOB, "note": note[:290]}, content=open(up, "rb").read(), headers={"x-runner-key": KEY, "content-type": "video/mp4"}, timeout=300)
+    print("lecture result upload", rr.status_code)
+    if rr.status_code != 200:
+        raise RuntimeError(f"Lecture video upload fail ayyindi ({rr.status_code}).")
+    mark_result_delivered()
+
+
 async def voicebatch_job(j, wa, note):
     """v84: voice a whole script's lines on the compute providers —
     the owner's own Kaggle GPU and/or GitHub Actions runners (hybrid
@@ -430,6 +699,8 @@ async def _run_job(j):
         await wa.send_text(to, t)
 
     try:
+        if j.get("mode") == "lecture":
+            return await lecture_job(j)
         if j.get("mode") == "voicebatch":
             return await voicebatch_job(j, wa, note)
         if j.get("mode") == "videogen":
@@ -1537,6 +1808,21 @@ async def create_job(j, wa, note):
                   "partial" if res.get("partial") else "complete")
         else:
             _brief_run = j.get("brief", "")
+            # Pin the ordered topic once (pilot a1388d9f: lock
+            # bound on attempt 1, unbound on re-plans — the
+            # authority must be identical on every attempt).
+            try:
+                import topic_lock as _tl_pin
+                _ordered_pin = _tl_pin.ordered_topic(
+                    str(j.get("user_prompt") or _brief_run),
+                    spec=_spec)
+                if _ordered_pin and not _tl_pin._TOPIC_LINE_RX.search(
+                        _brief_run):
+                    _brief_run = (f"topic: {_ordered_pin}\n"
+                                  + _brief_run)
+                    print("topic pinned for job:", _ordered_pin[:80])
+            except Exception as _e_pin:
+                print("topic pin failed:", str(_e_pin)[:100])
             _DOE = getattr(create, "DurationOverrunError", None)
             _last_vd_rec = None
             _last_vd_checks = None

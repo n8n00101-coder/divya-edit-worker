@@ -63,13 +63,21 @@ def _num(text):
 def _pill(sentence):
     words = [w for w in re.findall(r"[A-Za-z']+", sentence)
              if w.lower() not in _STOP]
+    if not words:
+        return "THE POINT"
     pill = " ".join(words[:2]).upper()
-    return pill[:18] or "THE POINT"
+    # Word-safe: never cut mid-word ("UNDERSTANDING REJE" was a
+    # shipped defect); a long first word stands alone.
+    if len(pill) > 22:
+        pill = words[0].upper()
+    return pill
 
 
 def _label(sentence, limit=42):
-    s = re.sub(r"\s+", " ", sentence).strip().upper()
-    return s[:limit]
+    # Full sentence, uppercased. The renderer wraps on word
+    # boundaries inside the card; a hard char cut here shipped
+    # mid-word truncations ("...PHYSICAL THA").
+    return re.sub(r"\s+", " ", sentence).strip().upper()
 
 
 def _kind_data(sentence, idx, used, diversify=False):
@@ -80,8 +88,24 @@ def _kind_data(sentence, idx, used, diversify=False):
         # year/percent, but rotation picks an unused kind
         pass
     if "?" in s or low.startswith(("why", "how", "what")):
-        tail = " ".join(s.rstrip("?").split()[-3:]).upper()
-        return "question", {"text": tail + "?"}
+        # Question text carries the sentence's own keywords
+        # (FIDELITY: composed text must share a keyword with
+        # its line — "EVER WONDER?" shared none).
+        _qw = [w for w in re.findall(r"[A-Za-z']+", s)
+               if w.lower() not in _STOP
+               and w.lower() not in ("ever", "wondered",
+                                     "wonder", "really",
+                                     "just", "actually", "have",
+                                     "has", "does", "did",
+                                     "can", "could", "would")]
+        _head = next((w.upper() for w in _qw
+                      if w.lower() in ("why", "how", "what")),
+                     "")
+        _body = [w.upper() for w in _qw
+                 if w.lower() not in ("why", "how", "what")][:3]
+        _txt = " ".join(([ _head] if _head else []) + _body)
+        return "question", {"text": (_txt or "WHY") + "?",
+                            "label": _label(s)}
     m = re.search(r"\b(19|20)\d{2}\b", s)
     if m:
         rest = s[m.end():].strip(" ,")
@@ -108,70 +132,76 @@ def _kind_data(sentence, idx, used, diversify=False):
                  if w.lower() not in _STOP]
         key = (words[0].upper() if words else "RESEARCH")
         rest = " ".join(words[1:3]).upper()
-        return "list", {"rows": [["doc", key, rest]]}
+        return "list", {"rows": [["doc", key, rest]],
+                        "label": _label(s)}
     n = _num(s)
     if n is not None:
         return "counter", {"value": int(n), "suffix": "",
                            "label": _label(s), "icon": "person"}
-    kind = _ROTATE[idx % len(_ROTATE)]
-    if diversify:
-        unused = [k for k in _ROTATE if k not in used]
-        if unused:
-            kind = unused[0]
-    elif used.count(kind) >= 2:
-        kind = _ROTATE[(idx + 1) % len(_ROTATE)]
-    if kind == "list":
-        # Three keyword rows fill the card (best-method 2026-12-04:
-        # a one-row list left the card visibly empty).
-        words = [w for w in re.findall(r"[A-Za-z']+", s)
-                 if w.lower() not in _STOP]
-        rows = []
-        for r in range(3):
-            chunk = words[r * 2:(r + 1) * 2]
-            if not chunk:
-                break
-            rows.append([_ICONS[(idx + r) % len(_ICONS)],
-                         chunk[0].upper(),
-                         (chunk[1].upper() if len(chunk) > 1 else "")])
-        return "list", {"rows": rows or [["person", "POINT", ""]]}
-    if kind == "compare":
-        # Best-method 2026-12-04: a first-word vs last-word
-        # "compare" is nonsense content (BRAIN VS AREAS). Only the
-        # explicit "not about X, about Y" pattern earns a compare
-        # beat; rotation falls back to a list beat.
-        words = [w for w in re.findall(r"[A-Za-z']+", s)
-                 if w.lower() not in _STOP]
-        return "list", {"rows": [[_ICONS[idx % len(_ICONS)],
-                                  (words[0].upper()
-                                   if words else "POINT"),
-                                  " ".join(words[1:3]).upper()]]}
-    if kind == "quote":
-        return "quote", {"name": _pill(s), "role": _label(s)}
-    if kind == "network":
-        return "network", {"label": _label(s)}
-    if kind == "burst":
-        return "burst", {"pct": 100, "label": _label(s)}
-    return "trend", {"label": _label(s)}
-
-
-def _rotation_data(kind, sentence, idx):
-    """Data for a rotation kind (network/trend/burst/quote) built
-    from the sentence — used when a widget kind would repeat."""
-    s = sentence.strip()
-    if kind == "network":
-        return "network", {"label": _label(s)}
-    if kind == "trend":
-        return "trend", {"pct": 0, "label": _label(s)}
-    if kind == "burst":
-        return "burst", {"pct": 100, "label": _label(s)}
-    if kind == "compare":
-        words = [w for w in re.findall(r"[A-Za-z']+", s)
-                 if w.lower() not in _STOP]
-        return "compare", {"a": (words[0].upper() if words else "THIS"),
-                           "b": (words[1].upper() if len(words) > 1
-                                 else "THAT"),
+    # Content-true kinds only (deep mistake log D1/D2/D4/D6):
+    # a stat graphic needs a real stat, a VS needs a real
+    # contrast, a quote needs a real attribution. The old blind
+    # rotation fabricated "-0%", "100%" and "CAUSES VS VISCERAL".
+    m = re.search(r"\b(.+?)\s+(?:versus|vs\.?|instead of|"
+                  r"rather than)\s+(.+)", low)
+    if m:
+        def _side(txt):
+            w = [x for x in re.findall(r"[a-z']+", txt)
+                 if x not in _STOP]
+            return " ".join(w[-2:]).upper() or "THIS"
+        return "compare", {"a": _side(m.group(1)),
+                           "b": _side(m.group(2)),
                            "line": _label(s)}
-    return "quote", {"name": _pill(s), "role": _label(s)}
+    m = re.search(r"\b(says|said|according to)\b", low)
+    if m:
+        who = " ".join(re.findall(r"[A-Za-z']+", s[:m.start()])[-3:])
+        return "quote", {"text": _label(s),
+                         "name": (who or "SOURCE").upper()}
+    clauses = [c.strip() for c in re.split(r",|\band\b", s)
+               if len(c.split()) >= 2]
+    # diversify (variety fix): a 2-clause sentence may become a
+    # truthful clause list instead of another statement.
+    if len(clauses) >= (2 if diversify else 3):
+        rows = []
+        for c in clauses[:3]:
+            w = [x for x in re.findall(r"[A-Za-z']+", c)
+                 if x.lower() not in _STOP]
+            if w:
+                rows.append([_ICONS[len(rows) % len(_ICONS)],
+                             w[0].upper(),
+                             " ".join(w[1:3]).upper()])
+        if len(rows) >= 2:
+            return "list", {"rows": rows, "label": _label(s)}
+    if any(k in low for k in ("connect", "social", "people",
+                              "friends", "network", "together",
+                              "community", "support")):
+        return "network", {"label": _label(s)}
+    # Default: statement — the sentence's strongest keyword(s)
+    # big, the full sentence as the wrapped supporting line.
+    return _statement_data(s)
+
+
+def _statement_data(sentence):
+    s = str(sentence or "").strip()
+    low = s.lower()
+    words = [w for w in re.findall(r"[A-Za-z']+", s)
+             if w.lower() not in _STOP]
+    strong = sorted({w.lower(): w for w in words}.values(),
+                    key=len, reverse=True)[:2]
+    keyword = " ".join(sorted(strong,
+                              key=lambda w: s.lower().find(
+                                  w.lower()))).upper() \
+        if strong else "THE POINT"
+    icon = "person"
+    for k, ic in (("pain", "sad"), ("hurt", "sad"),
+                  ("brain", "doc"), ("mind", "doc"),
+                  ("heal", "star"), ("grow", "star"),
+                  ("reject", "sad")):
+        if k in low:
+            icon = ic
+            break
+    return "statement", {"keyword": keyword, "label": _label(s),
+                         "icon": icon}
 
 
 def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
@@ -184,9 +214,13 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
                  if str(s).strip()]
     words = list(words or [])
     sources = list(sources or [])
+    try:
+        import style_guide as _sg
+    except Exception:
+        _sg = None
     if not sentences or not words:
         return {"beats": [], "duration_s": 0.0,
-                "beats_per_10s": 0.0}
+                "beats_per_10s": 0.0, "beat_sheet": []}
     # Sentence word ranges proportional to script counts:
     # ASR word counts differ from script counts, and a
     # sequential allocation drops the voice tail (run 26:
@@ -247,48 +281,206 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
             if i + 1 < len(raw) else float(words[b - 1]["e"]) + 0.8
         kind, data = _kind_data(sentences[si], i, used,
                                 diversify=diversify)
-        # Best-method 2026-12-04: widget-mapped kinds (question /
-        # counter / list) repeat at most once per film; a repeat
-        # rotates to a non-widget template kind with rebuilt data,
-        # so graphic variety is real, not one widget repeated.
+        # Widget kinds (question / counter / list) repeat at
+        # most twice per film (the TASTE-VARIETY cap); a third
+        # repeat falls back to a truthful statement beat built
+        # from the sentence itself. The old rotation fabricated
+        # burst 100% / trend / quote data (deep mistake log
+        # D2/D6) and is gone.
         if kind in ("question", "counter", "list") and \
-                used.count(kind) >= 1:
-            for alt in ("network", "trend", "burst", "quote",
-                        "compare"):
-                if alt not in used:
-                    kind, data = _rotation_data(
-                        alt, sentences[si], i)
-                    break
-            else:
-                # All rotation kinds used: pick the least-used so
-                # no kind fills >25% of beats (TASTE-VARIETY).
-                alt = min(("network", "trend", "burst", "quote",
-                           "compare"), key=used.count)
-                if used.count(alt) < used.count(kind):
-                    kind, data = _rotation_data(
-                        alt, sentences[si], i)
-        # Film-wide cap: no kind fills >25% of beats
-        # (TASTE-VARIETY counts scene kinds; pilot 47322038743
-        # network 3/9). A kind at 2 uses rotates to the
-        # least-used rotation kind.
-        if used.count(kind) >= 2:
-            alt = min(("network", "trend", "burst", "quote",
-                       "compare"), key=used.count)
-            if used.count(alt) < used.count(kind):
-                kind, data = _rotation_data(
-                    alt, sentences[si], i)
+                used.count(kind) >= 2:
+            kind, data = _statement_data(sentences[si])
         used.append(kind)
+        # Anchor: the spoken moment the beat's key content lands
+        # (number/keyword word), so count-ups and reveals sync
+        # to the voice instead of beat-local fractions (D11).
+        anchor = start
+        probes = []
+        for key in ("keyword", "a", "b", "year"):
+            if data.get(key):
+                probes += str(data[key]).lower().split()
+        if kind in ("counter", "ring", "trend"):
+            probes += [str(int(float(data.get(
+                "value", data.get("pct", 0)) or 0)))]
+        kw_word = probes[0] if probes else ""
+        for wi in range(a, b):
+            if str(words[wi].get("w", "")).lower().strip(
+                    ".,%") in probes:
+                anchor = float(words[wi]["s"])
+                kw_word = str(words[wi].get("w", "")).lower(
+                ).strip(".,%")
+                break
+        # Style-guide wiring (additive): matrix style code +
+        # keyword anticipation (motion starts 0.2s before the
+        # spoken keyword so it peaks on the word).
+        _style = _sg.select_style(sentences[si]) if _sg \
+            else "A"
         beats.append({
             "pill": _pill(sentences[si]), "kind": kind,
             "data": data,
             "source": (sources[si % len(sources)]
                        if sources else ""),
             "start": round(start, 3), "end": round(end, 3),
-            "sentence": si})
+            "anchor": round(anchor, 3),
+            "sentence": si,
+            "style": _style,
+            "style_name": (_sg.STYLE_CATALOG[_style]["name"]
+                           if _sg else ""),
+            "keyword_word": kw_word,
+            "keyword_t": round(anchor, 3),
+            "anticipation_t": round(
+                max(0.0, anchor - 0.2), 3),
+            "anticipation_s": 0.2})
+    # Distinct-kind floor (TRAIT-VARIETY + PART3-TYPES): a
+    # 6+ beat short needs 6 visual types and no kind over
+    # the variety cap. Conversions stay truthful — each
+    # alternative kind is built only from content the
+    # sentence actually carries (list rows from its words,
+    # network on social words, compare on a real contrast
+    # word, question on question form, counter on a number).
+    def _alt_kind(s, want):
+        low = s.lower()
+        w = [x for x in re.findall(r"[A-Za-z']+", s)
+             if x.lower() not in _STOP]
+        if want == "list" and len(w) >= 3:
+            rows = [[_ICONS[i % len(_ICONS)], w[i].upper(),
+                     " ".join(w[i + 1:i + 3]).upper()]
+                    for i in range(min(3, len(w)))]
+            return "list", {"rows": rows, "label": _label(s)}
+        if want == "network" and any(
+                k in low for k in ("connect", "social", "people",
+                                   "friends", "network",
+                                   "together", "community",
+                                   "support", "brain", "others")):
+            return "network", {"label": _label(s)}
+        if want == "compare":
+            def _side(txt):
+                ww = [x for x in re.findall(r"[a-z']+", txt)
+                      if x not in _STOP]
+                return " ".join(ww[-2:]).upper() or "THIS"
+            m = re.search(r"\b(.+?)\s+(?:but|yet|while|however|"
+                          r"instead of|rather than|versus|vs\.?)"
+                          r"\s+(.+)", low)
+            if not m:
+                # "not X, it is Y" — a real negation contrast.
+                m = re.search(r"\bnot\s+(.+?)[,.]\s+(?:it is|"
+                              r"it's|this is)\s+(.+)", low)
+            if not m and ("cannot tell" in low
+                          or "different from" in low):
+                m = re.search(r"\b(?:tell|different)\s+(.+?)"
+                              r"\s+from\s+(.+)", low)
+            if m:
+                return "compare", {"a": _side(m.group(1)),
+                                   "b": _side(m.group(2)),
+                                   "line": _label(s)}
+        if want == "question" and ("?" in s or low.startswith(
+                ("why", "how", "what"))):
+            qw = [x for x in w if x.lower() not in
+                  ("ever", "wondered", "wonder", "really",
+                   "just", "actually", "have",
+                   "has", "does", "did", "can",
+                   "could", "would")]
+            head = next((x.upper() for x in qw
+                         if x.lower() in ("why", "how", "what")),
+                        "")
+            body = [x.upper() for x in qw
+                    if x.lower() not in ("why", "how", "what")][:3]
+            txt = " ".join(([head] if head else []) + body)
+            return "question", {"text": (txt or "WHY") + "?",
+                                "label": _label(s)}
+        if want == "counter":
+            if _num(s) is not None:
+                return "counter", {"value": int(_num(s)),
+                                   "suffix": "", "label": _label(s),
+                                   "icon": "person"}
+            _nw = {"one": 1, "two": 2, "three": 3, "four": 4,
+                   "five": 5, "six": 6, "seven": 7, "eight": 8,
+                   "nine": 9, "ten": 10, "hundred": 100,
+                   "thousand": 1000, "million": 1000000}
+            for x in re.findall(r"[a-z]+", low):
+                if x in _nw:
+                    return "counter", {"value": _nw[x],
+                                       "suffix": "",
+                                       "label": _label(s),
+                                       "icon": "person"}
+        if want in ("icon_scene", "kinetic_text"):
+            # Whitelist statement variants (pilot 7ea22c19:
+            # 'trend' is not in the hark_doc_short whitelist).
+            # Both are built from the sentence's own keyword +
+            # label; the renderer draws them as genuinely
+            # different graphics (big icon scene vs staggered
+            # kinetic keyword), so the variety is real.
+            _k, _d = _statement_data(s)
+            return want, _d
+        return None
+
+    if len(beats) >= 6:
+        from collections import Counter as _C
+        _target = min(6, len(beats))
+
+        def _sent(b):
+            return sentences[b["sentence"]] \
+                if b["sentence"] < len(sentences) else ""
+
+        # Phase A: reach the distinct-kind floor by converting
+        # statement beats to truthful kinds not yet present.
+        for _ in range(len(beats)):
+            _hist = _C(x["kind"] for x in beats)
+            if len(_hist) >= _target:
+                break
+            _done = False
+            for b in reversed(beats):
+                if b["kind"] != "statement":
+                    continue
+                for _want in ("list", "network", "compare",
+                              "question", "counter", "icon_scene",
+                              "kinetic_text"):
+                    if _want in _hist:
+                        continue
+                    _alt = _alt_kind(_sent(b), _want)
+                    if _alt:
+                        b["kind"], b["data"] = _alt
+                        _done = True
+                        break
+                if _done:
+                    break
+            if not _done:
+                break
+        # Phase B: no kind over the cap of 2 — convert excess
+        # beats to a truthful kind still under the cap.
+        for _ in range(len(beats) * 2):
+            _hist = _C(x["kind"] for x in beats)
+            _over = [k for k, c in _hist.items() if c > 2]
+            if not _over:
+                break
+            _done = False
+            for b in reversed(beats):
+                if b["kind"] not in _over:
+                    continue
+                for _want in ("list", "network", "compare",
+                              "question", "counter", "icon_scene",
+                              "kinetic_text", "statement"):
+                    if _want == b["kind"] \
+                            or _hist.get(_want, 0) >= 2:
+                        continue
+                    _alt = _statement_data(_sent(b)) \
+                        if _want == "statement" \
+                        else _alt_kind(_sent(b), _want)
+                    if _alt:
+                        b["kind"], b["data"] = _alt
+                        _done = True
+                        break
+                if _done:
+                    break
+            if not _done:
+                break
     dur = beats[-1]["end"] if beats else 0.0
     return {"beats": beats, "duration_s": round(dur, 3),
             "beats_per_10s": round(len(beats) / dur * 10, 2)
-            if dur else 0.0}
+            if dur else 0.0,
+            "beat_sheet": (_sg.build_beat_sheet(
+                sentences, words, sources=sources)
+                if _sg else [])}
 
 
 def bg_montage(clips, duration_s, out_path, dim=-0.18,
@@ -519,9 +711,67 @@ def voice_coverage(script_text, words):
     return round(len(words or []) / script_words, 3)
 
 
+def _sheet_from_beats(beats):
+    """Fallback beat sheet from render beats (style-guide QC
+    input when the plan carries no built beat sheet)."""
+    sheet = []
+    for i, b in enumerate(beats or []):
+        start = float(b.get("start") or 0.0)
+        end = float(b.get("end") or start)
+        anchor = float(b.get("keyword_t",
+                             b.get("anchor", start)))
+        kw = str(b.get("keyword_word") or "")
+        inner = [{"t": round(float(b.get(
+            "anticipation_t", max(0.0, anchor - 0.2))), 3),
+            "do": f"{b.get('kind', 'graphic')} beat",
+            "keyword": kw, "peak_t": round(anchor, 3)}]
+        t = inner[0]["t"]
+        while end - t > 3.0:
+            t = round(t + 3.0, 3)
+            inner.append({"t": t, "do": "idle loop hold"})
+        sheet.append({
+            "line": int(b.get("sentence", i)) + 1,
+            "start": round(start, 3), "end": round(end, 3),
+            "voice": "",
+            "keywords": [{"word": kw, "t": round(anchor, 3)}]
+                        if kw else [],
+            "style": b.get("style") or "A",
+            "footage": "", "card": None, "beats": inner,
+            "caption_keyword": kw,
+            "visual": str(b.get("kind") or "graphic"),
+            "source": b.get("source", ""),
+            "arc_phase": None})
+    return sheet
+
+
+def _style_guide_qc(plan):
+    """Run the style-guide checklist; return (failures,
+    checks) in the hark_gates check shape."""
+    try:
+        import style_guide as _sg
+    except Exception:
+        return [], []
+    sheet = plan.get("beat_sheet") or _sheet_from_beats(
+        plan.get("beats") or [])
+    meta = {k: plan.get(k) for k in (
+        "language", "speech_speed", "footage_provider",
+        "arc", "arc_phases", "duration_s")
+        if plan.get(k) is not None}
+    failures = _sg.qc_checklist(sheet, meta)
+    checks = [{"rule": f["rule"], "status": "FAIL",
+               "detail": f["detail"], "scene": f.get("line")}
+              for f in failures]
+    if not checks:
+        checks = [{"rule": "STYLEGUIDE-QC", "status": "PASS",
+                   "detail": "style-guide checklist clean",
+                   "scene": None}]
+    return failures, checks
+
+
 def _gate_plan(plan, words, loudness, layouts):
     beats = plan.get("beats") or []
     dur = float(plan.get("duration_s") or 0)
+    sg_failures, sg_checks = _style_guide_qc(plan)
     return {
         "require_format": True,
         "top_title": {"lines": plan.get("title_lines") or [],
@@ -543,6 +793,9 @@ def _gate_plan(plan, words, loudness, layouts):
                     "source": b.get("source", "")}
                    for b in beats],
         "layout": layouts[0] if layouts else {},
+        "style_guide_qc": sg_failures,
+        "style_guide_fails": [f["rule"] for f in sg_failures],
+        "style_guide_checks": sg_checks,
     }
 
 
@@ -604,7 +857,12 @@ def produce_loop(title_lines, sentences, sources, words,
                        diversify=diversify)
         plan = {"title_lines": list(title_lines or []),
                 "duration_s": bp["duration_s"],
-                "beats": bp["beats"]}
+                "beats": bp["beats"],
+                "beat_sheet": bp.get("beat_sheet") or [],
+                "topic": " ".join(title_lines or []),
+                "music_mood": hark_render.music_mood_for(
+                    " ".join((title_lines or [])
+                             + list(sentences or [])))}
         bg_path = out_path + ".bg.mp4"
         ok, info = bg_montage(bg_clips, bp["duration_s"],
                               bg_path, zoom_end=zoom)
@@ -620,13 +878,28 @@ def produce_loop(title_lines, sentences, sources, words,
         gp = _gate_plan(plan, words, info.get("loudness"),
                         layouts)
         checks = hark_gates.check_format(gp)
+        checks = checks + (gp.get("style_guide_checks")
+                           or [])
         fails = [c for c in checks if c["status"] == "FAIL"]
         motion = _bg_motion(out_path)
         rec = {"iter": it, "fails": [c["rule"] for c in fails],
+               "style_guide_fails":
+                   gp.get("style_guide_fails") or [],
                "bg_motion": motion,
                "beats_per_10s": bp["beats_per_10s"],
                "loudness": info.get("loudness")}
         iterations.append(rec)
+        if rec["style_guide_fails"]:
+            # Plan-level QC: re-rendering cannot fix a beat
+            # sheet, so fail honestly with the named rules
+            # instead of burning iterations.
+            rec["fixes"] = ["style-guide QC: fix named "
+                            "failures in the beat sheet"]
+            return False, {"error": "style-guide QC failed: "
+                           + ", ".join(
+                               rec["style_guide_fails"]),
+                           "iterations": iterations,
+                           "checks": checks}
         fixes = []
         rules = " ".join(c["rule"] for c in fails).lower()
         if "density" in rules or "beat" in rules or \

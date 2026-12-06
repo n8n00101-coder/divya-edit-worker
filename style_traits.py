@@ -83,6 +83,123 @@ def measure_lufs(video_path):
     return None
 
 
+def _caption_box_pads(a):
+    """Measure (padtop, padbot, padleft, padright) of the
+    highlighted caption word inside its yellow box on one
+    frame array (RGB float). The caption box is isolated as
+    ONE connected yellow component in the caption band —
+    the old whole-zone yellow bbox also spanned card chips /
+    keyword yellows above the captions, inflating the box
+    and reporting a false 43px imbalance (pilot 7ea22c19).
+    Glyph = dark components inside the box that do not touch
+    the box border (rounded-corner background touches the
+    border and is excluded)."""
+    import numpy as np
+    h, w = a.shape[:2]
+    zy0 = int(0.72 * h)
+    zone = a[zy0:int(0.92 * h)]
+    r, g, b = zone[:, :, 0], zone[:, :, 1], zone[:, :, 2]
+    yellow = (r > 190) & (g > 140) & (g < 240) & (b < 100)
+    if int(yellow.sum()) < 40:
+        return None
+    # Label yellow components (4-connectivity BFS, small zone)
+    # and keep the caption-box candidate: centroid in the
+    # caption band (>= 78% of frame height), box-like size.
+    lab = np.zeros(yellow.shape, dtype=int)
+    comps = []
+    cur = 0
+    hh, ww = yellow.shape
+    for sy in range(hh):
+        for sx in range(ww):
+            if yellow[sy, sx] and lab[sy, sx] == 0:
+                cur += 1
+                stack = [(sy, sx)]
+                lab[sy, sx] = cur
+                pts = []
+                while stack:
+                    cy, cx = stack.pop()
+                    pts.append((cy, cx))
+                    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        ny, nx = cy + dy, cx + dx
+                        if 0 <= ny < hh and 0 <= nx < ww \
+                                and yellow[ny, nx] \
+                                and lab[ny, nx] == 0:
+                            lab[ny, nx] = cur
+                            stack.append((ny, nx))
+                ys_c = [p[0] for p in pts]
+                xs_c = [p[1] for p in pts]
+                comps.append((len(pts), min(ys_c), max(ys_c),
+                              min(xs_c), max(xs_c),
+                              sum(ys_c) / len(ys_c)))
+    cand = None
+    for area, cy0, cy1, cx0, cx1, cym in comps:
+        if area < 40:
+            continue
+        if (zy0 + cym) < 0.78 * h:
+            continue
+        if (cy1 - cy0 + 1) > 0.07 * h or (cx1 - cx0 + 1) < 12:
+            continue
+        if cand is None or area > cand[0]:
+            cand = (area, cy0, cy1, cx0, cx1)
+    if cand is None:
+        return None
+    _, y0, y1, x0, x1 = cand
+    sub = zone[y0:y1 + 1, x0:x1 + 1]
+    dark = (sub[:, :, 0] < 80) & (sub[:, :, 1] < 80) \
+        & (sub[:, :, 2] < 80)
+    # label dark components (4-connectivity BFS, small zone)
+    lab = np.zeros(dark.shape, dtype=int)
+    cur = 0
+    hh, ww = dark.shape
+    for sy in range(hh):
+        for sx in range(ww):
+            if dark[sy, sx] and lab[sy, sx] == 0:
+                cur += 1
+                stack = [(sy, sx)]
+                lab[sy, sx] = cur
+                while stack:
+                    cy, cx = stack.pop()
+                    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        ny, nx = cy + dy, cx + dx
+                        if 0 <= ny < hh and 0 <= nx < ww \
+                                and dark[ny, nx] \
+                                and lab[ny, nx] == 0:
+                            lab[ny, nx] = cur
+                            stack.append((ny, nx))
+    border = set(np.unique(np.concatenate(
+        [lab[0, :], lab[-1, :], lab[:, 0], lab[:, -1]]))) - {0}
+    glyph = np.isin(lab, [i for i in range(1, cur + 1)
+                           if i not in border])
+    if int(glyph.sum()) < 8:
+        return None
+    gy, gx = np.where(glyph)
+    return (int(gy.min()), int((y1 - y0) - gy.max()),
+            int(gx.min()), int((x1 - x0) - gx.max()))
+
+
+def _music_gap_rms(video_path):
+    """RMS of the quietest 0.5 s windows of the film audio —
+    the music bed must still be audible where the voice
+    pauses (a voice-only mix reads near silence there)."""
+    import numpy as np
+    r = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(video_path),
+         "-vn", "-f", "s16le", "-ac", "1", "-ar", "22050", "-"],
+        capture_output=True, timeout=300)
+    if r.returncode != 0 or not r.stdout:
+        return None
+    a = np.frombuffer(r.stdout, dtype="<i2").astype("float32") \
+        / 32768.0
+    win = 11025
+    if len(a) < win * 4:
+        return None
+    rms = [float(np.sqrt((a[i:i + win] ** 2).mean()))
+           for i in range(0, len(a) - win, win)]
+    rms.sort()
+    quiet = rms[:max(1, len(rms) // 5)]
+    return float(np.median(quiet))
+
+
 def verify_traits(video_path, profile=None, plan_info=None, tmp=None):
     """Measured trait checks for a rendered film. plan_info carries
     {beats_per_10s, title_text, caption_words, ordered_topic}."""
@@ -175,14 +292,62 @@ def verify_traits(video_path, profile=None, plan_info=None, tmp=None):
     if ordered:
         import topic_lock
         anchors = topic_lock.content_words(ordered)
-        text = (str(plan_info.get("title_text") or "") + " "
-                + str(plan_info.get("caption_words") or ""))
-        seen = topic_lock.content_words(text)
-        hit = anchors & seen
+        # Title-anchor requirement (deep fix 2026-12-04): a lone
+        # anchor word in captions passed an off-topic film; the
+        # persistent title itself must carry the topic.
+        title_seen = topic_lock.content_words(
+            str(plan_info.get("title_text") or ""))
+        cap_seen = topic_lock.content_words(
+            str(plan_info.get("caption_words") or ""))
+        title_hit = anchors & title_seen
+        hit = anchors & (title_seen | cap_seen)
         checks.append(_check(
-            "TRAIT-TOPIC", bool(hit),
-            f"ordered-topic words on screen: "
-            f"{sorted(hit) or 'none'} of {sorted(anchors)}"))
+            "TRAIT-TOPIC", bool(title_hit) and bool(hit),
+            f"title anchors {sorted(title_hit) or 'none'}; "
+            f"on-screen anchors {sorted(hit) or 'none'} "
+            f"of {sorted(anchors)}"))
+
+    # TRAIT-CAPCENTER (BRAIN RULE CAP-CENTER, Ajju 2026-12-05):
+    # the highlighted caption word sits centered in its yellow
+    # box — measured pads on sampled frames, never eyeballed.
+    cap_meas = []
+    for a in mid:
+        m = _caption_box_pads(a)
+        if m:
+            cap_meas.append(m)
+    if cap_meas:
+        # Centered means BOTH axes: vertical and horizontal
+        # pad imbalance (Ajju: word centered in the box).
+        diffs_c = [max(abs(m[0] - m[1]), abs(m[2] - m[3]))
+                   for m in cap_meas]
+        mins_c = [min(m) for m in cap_meas]
+        med_d = sorted(diffs_c)[len(diffs_c) // 2]
+        med_m = sorted(mins_c)[len(mins_c) // 2]
+        checks.append(_check(
+            "TRAIT-CAPCENTER", med_d <= 2 and med_m >= 1,
+            f"caption box pad imbalance median {med_d}px, "
+            f"min pad median {med_m}px over {len(cap_meas)} "
+            f"frames (270px scale; centered = imbalance <=2, "
+            f"pad >=1)"))
+
+    # TRAIT-MUSIC (BRAIN RULE MUSIC-TOPIC): a music bed is
+    # audible in the voice gaps and its mood matches the
+    # topic. Gap windows = quietest 0.5 s slices of the mix.
+    gap_rms = _music_gap_rms(video_path)
+    if gap_rms is not None:
+        mood = str(plan_info.get("music_mood") or "")
+        topic_txt = (str(plan_info.get("ordered_topic") or "")
+                     + " " + str(plan_info.get("caption_words")
+                                 or ""))
+        mood_ok = True
+        if mood:
+            import hark_render as _hr_m
+            mood_ok = (_hr_m.music_mood_for(topic_txt) == mood)
+        checks.append(_check(
+            "TRAIT-MUSIC", gap_rms >= 0.004 and mood_ok,
+            f"music bed RMS in voice gaps {gap_rms:.4f} "
+            f"(floor 0.004); mood {mood or 'unset'} "
+            f"{'matches topic' if mood_ok else 'MISMATCHES topic'}"))
 
     # TRAIT-ENDCARD: final second carries the channel endcard
     # (dark frame, bright center text).

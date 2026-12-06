@@ -229,19 +229,57 @@ _ABOUT_RX = re.compile(
     r"\bstart now\b|\bvoice\b|\bcaptions\b|\bwith\b))")
 
 
-def ordered_topic(brief):
+def _spec_topic(spec):
+    """Ordered topic carried by a prompt spec, in dict or list
+    form (the final-pilot drift: the spec's list form was never
+    consulted, so the lock bound to nothing)."""
+    if isinstance(spec, dict):
+        for k in ("topic", "title", "subject"):
+            v = str(spec.get(k) or "").strip()
+            if v and v.upper() != "AUTO" and content_words(v):
+                return v
+        # Prompt-spec items carry {type, value, quote}.
+        if str(spec.get("type") or "").strip().lower() in (
+                "topic", "subject"):
+            v = str(spec.get("value") or "").strip()
+            if v and v.upper() != "AUTO" and content_words(v):
+                return v
+        return ""
+    if isinstance(spec, (list, tuple)):
+        for item in spec:
+            t = _spec_topic(item) if isinstance(
+                item, (dict, list, tuple)) else ""
+            if t:
+                return t
+            if isinstance(item, str):
+                m = _TOPIC_LINE_RX.search(item)
+                if m and content_words(m.group(1)):
+                    return m.group(1).strip().strip("\"'")
+    return ""
+
+
+def ordered_topic(brief, spec=None):
     """The topic the user ordered, verbatim-ish, or "" when the
-    order left the topic open (AUTO). Sources, in authority order:
-    a pinned `topic:` line (Worker brief authority), then an
-    "about …" clause in a create order. AUTO/open orders return ""
-    and the lock does not bind (the pick is Julie's to make)."""
+    order left the topic open (AUTO). Authority order: pinned
+    `topic:` line (Worker brief authority), then the prompt
+    spec's topic (dict or list form), then an "about …" clause
+    in the brief. AUTO/open orders return "" and the lock does
+    not bind (the pick is Julie's to make)."""
     text = str(brief or "")
     m = _TOPIC_LINE_RX.search(text)
     if m:
         t = m.group(1).strip().strip("\"'")
         if t and t.upper() != "AUTO":
             return t
-        return ""
+        # A pinned AUTO must not veto an explicit topic in the
+        # spec or the order's own about-clause (pilot a1388d9f:
+        # lock bound on attempt 1, unbound on re-plans).
+        t2 = _spec_topic(spec)
+        if t2:
+            return t2
+    t = _spec_topic(spec)
+    if t:
+        return t
     m = _ABOUT_RX.search(text)
     if m:
         t = re.sub(r"\s+", " ", m.group(1)).strip(" .\"'")

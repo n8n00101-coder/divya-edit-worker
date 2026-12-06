@@ -206,16 +206,29 @@ def enrich_visuals(scenes, profile=None):
                                       or ())
                         if _g not in _widget_kinds]
             if _rot:
-                # Distinct-first: a short plan must reach the
-                # style's distinct-visual floor before repeating
-                # kinds (a 4-beat plan repeating footage failed
-                # TASTE-STYLE with only 2 kinds).
+                # Distinct-first + cap-aware (pilot b5acac88:
+                # rotation pushed icon_scene to 3/9 after the
+                # variety demotion had capped it). Never assign
+                # a kind already at the 25% cap.
+                from collections import Counter as _CtrR
+                # Count the EFFECTIVE graphic type (visual
+                # fallback included) — counting the raw field
+                # missed preset list scenes and pushed list to
+                # 3/9 after demotion (pilot 38dc3229).
+                _counts = _CtrR(
+                    taste_pack.graphic_type(s)
+                    for s in (scenes or []))
+                _cap = max(2, int(0.25 * len(scenes or [])))
+                _under = [g for g in _rot
+                          if _counts.get(g, 0) < _cap]
+                _pool = _under or _rot
                 _used = {str(s.get("graphic_type") or "footage")
                          for s in (scenes or [])[:i]}
-                _fresh = [g for g in _rot if g not in _used]
+                _fresh = [g for g in _pool if g not in _used]
                 scene["graphic_type"] = (
                     _fresh[0] if _fresh
-                    else _rot[(i - 1) % len(_rot)])
+                    else min(_pool,
+                             key=lambda g: _counts.get(g, 0)))
                 if scene["graphic_type"] == "diagram":
                     scene["diagram_kind"] = _diagram_kind(scene) or "wave"
         else:
@@ -747,23 +760,70 @@ def repair_plan(plan, profile=None, duration_s=None):
         from collections import Counter
         hist = Counter(taste_pack.graphic_type(s) for s in scenes
                        if taste_pack.graphic_type(s) != "footage")
+        # Demotion always targets the 25% cap: it creates the
+        # distinct kinds the balanced gate floor assumes.
         allowed = max(2, int(0.25 * len(scenes)))
-        for kind, count in hist.items():
-            if count < 3 or count / len(scenes) <= 0.25:
+        for kind, count in list(hist.items()):
+            if count <= allowed:
                 continue
             beats = [s for s in scenes
                      if taste_pack.graphic_type(s) == kind]
             if kind == "source_card":
                 beats.sort(key=lambda s: (0 if taste_pack.scene_numbers(s) else 1,
                                           int(s.get("no") or 0)))
+            # Demotion distributes excess beats across
+            # content-true kinds (pilot 58eb1957: demoting all
+            # excess to one kind just moved the variety fail).
+            # Footage-free profiles never demote to footage (the
+            # graphics-led visual pass undid it — pilot
+            # c3a29fcc).
+            _wl = (profile or {}).get("graphics_whitelist") or ()
+            _ffree = bool((profile or {}).get("footage_free"))
+            try:
+                import hark_produce as _hp_v
+            except Exception:
+                _hp_v = None
             for scene in beats[allowed:]:
                 no = int(scene.get("no") or 0)
-                scene["graphic_type"] = "footage"
+                _cands = []
+                if _ffree and _hp_v is not None:
+                    _ck, _cd = _hp_v._kind_data(
+                        str(scene.get("vo") or ""), no, [],
+                        diversify=True)
+                    _cands.append(_ck)
+                if _ffree:
+                    _cands += ["statement", "icon_scene",
+                               "kinetic_text"]
+                _target = "footage"
+                for _c in _cands:
+                    if _c == kind or _c not in _wl:
+                        continue
+                    if hist.get(_c, 0) < allowed:
+                        _target = _c
+                        break
+                if _target == "footage" and _ffree:
+                    # Never fall back to a capped kind (pilot
+                    # 18a5747f: min() picked icon_scene at cap).
+                    # Any under-cap whitelist kind works at plan
+                    # level; beat kinds derive from content.
+                    _pool = [g for g in _wl
+                             if g not in ("source_card",
+                                          "data_chart", "diagram",
+                                          "map_card")
+                             and g != kind
+                             and hist.get(g, 0) < allowed]
+                    if _pool:
+                        _target = min(
+                            _pool, key=lambda g: hist.get(g, 0))
+                scene["graphic_type"] = _target
                 scene["graphic_locked"] = True
                 scene.pop("diagram_kind", None)
+                hist[kind] -= 1
+                hist[_target] = hist.get(_target, 0) + 1
                 fixes.append(
-                    f"beat {no}: variety demotion {kind} -> footage "
-                    f"({kind} capped at {allowed}/{len(scenes)})")
+                    f"beat {no}: variety demotion {kind} -> "
+                    f"{_target} ({kind} capped at "
+                    f"{allowed}/{len(scenes)})")
     # VHIST repair: cap the EFFECTIVE visual type (lib_visual/visual)
     # the same way — excess beats become plain footage-backed cards.
     # Beats whose visual cannot draw (data visual with no spoken
@@ -832,8 +892,23 @@ def repair_plan(plan, profile=None, duration_s=None):
                 break
             if _i == 0:
                 continue
-            _subj_words = _words(_s.get("vo"))[:3]
-            _subj = " ".join(_subj_words) if _subj_words else "that feeling"
+            # Subject must be a noun phrase, never a verb chunk
+            # ("watch the rejection" produced garbled filler —
+            # pilot a01d456b). Prefer the scene label; else the
+            # longest content word of the line.
+            _lab = str(_s.get("label") or "").strip()
+            _verb_first = _lab.split()[0].lower() in (
+                "watch", "see", "look", "notice", "feel",
+                "picture", "think", "imagine", "hear") \
+                if _lab.split() else False
+            if _lab and not _verb_first \
+                    and not taste_pack.label_is_internal(_lab) \
+                    and len(_lab.split()) <= 4:
+                _subj = _lab.lower()
+            else:
+                _cw = _words(_s.get("vo"))
+                _subj = (max(_cw, key=len).lower()
+                         if _cw else "that feeling")
             _sent = _templates[_i % len(_templates)].format(s=_subj)
             _s["vo"] = (str(_s.get("vo") or "").rstrip() + " " + _sent).strip()
             _words_now += len(_sent.split())

@@ -55,8 +55,8 @@ check(r["tools"] == CORE + ["yt_hook_score", "yt_title_lint",
       "packaging task picks only hook/packaging tools", str(r["tools"]))
 
 r = tool_routing.select_tools("transcribe this voiceover and make captions")
-check(r["tools"] == CORE + ["video_word_transcript"],
-      "transcript task picks only video_word_transcript", str(r["tools"]))
+check(r["tools"] == CORE + ["video_word_transcript", "transcribe"],
+      "transcript task picks only the transcription tools", str(r["tools"]))
 
 r = tool_routing.select_tools(
     "find shot boundaries in this footage for b-roll")

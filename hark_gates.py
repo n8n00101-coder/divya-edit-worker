@@ -333,10 +333,17 @@ def check_depth(plan):
     kinds = [k for k in kinds if k and k != "graphic"]
     distinct = len(set(kinds))
     maxrep = max((kinds.count(k) for k in set(kinds)), default=0)
+    # Variety floor scales with film length (deep fix
+    # 2026-12-04): a flat floor of 5 distinct kinds is
+    # unsatisfiable truthfully on a 3-4 beat film — the old
+    # rotation met it by fabricating stats/quotes. Full floor
+    # 5 applies from 6 beats up.
+    floor = 5 if len(kinds) >= 6 else max(2, len(kinds) - 1)
+    cap = 2 if len(kinds) <= 8 else 3
     checks.append(_check(
-        "HARK-DEPTH-VARIETY", distinct >= 5 and maxrep <= 2,
-        f"distinct graphic types {distinct} (floor 5), max "
-        f"repeat {maxrep} (cap 2)"))
+        "HARK-DEPTH-VARIETY", distinct >= floor and maxrep <= cap,
+        f"distinct graphic types {distinct} (floor {floor}), max "
+        f"repeat {maxrep} (cap {cap})"))
     micro = sum(1 for s in scenes if s.get("source"))
     checks.append(_check(
         "HARK-DEPTH-MICROTEXT",

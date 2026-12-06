@@ -212,6 +212,34 @@ TOOL_META = {
                    "use": "Divi house-voice wav + word timings "
                           "from script text",
                    "avoid": "no substitute voice, ever"},
+    "voice_clone_speak": {"caps": ["voice"], "cost": "slow",
+                   "use": "clone-speak from a consented reference "
+                          "sample (English proven)",
+                   "avoid": "no consent, no clone; te/hi cloning "
+                            "is unproven and refused"},
+    "voice_presets": {"caps": ["voice"], "cost": "fast",
+                   "use": "list house + Kokoro preset voices; "
+                          "design rate/pitch variants",
+                   "avoid": "design is preset+parameters, never "
+                            "a new trained voice"},
+    "voice_gallery": {"caps": ["voice"], "cost": "fast",
+                   "use": "every available voice with its licence",
+                   "avoid": "user refs are clone-usable only with "
+                            "recorded consent"},
+    "transcribe": {"caps": ["transcription"], "cost": "medium",
+                   "use": "speech-to-text with segments/words/cues "
+                          "(local faster-whisper)",
+                   "avoid": "held honestly when ASR is absent — "
+                            "never invent a transcript"},
+    "dub_video": {"caps": ["voice"], "cost": "slow",
+                   "use": "dub a video: extract, transcribe, "
+                          "synth brain-supplied translation, mux",
+                   "avoid": "never invents translation; clone "
+                            "dubbing needs consent"},
+    "narrate_longform": {"caps": ["voice"], "cost": "slow",
+                   "use": "audiobook/story narration with "
+                          "chapter manifest",
+                   "avoid": "a held chunk stops the job, named"},
     "hark_produce_file": {"caps": ["hark-format",
                                    "taste-gates"],
                           "cost": "slow",
@@ -305,7 +333,9 @@ CAPABILITY_KEYWORDS = [
                 "safe area", "grid zones"]),
     ("voice", ["divi", "tts", "dub", "generate voice",
                "voice generation", "house voice",
-               "narration voice"]),
+               "narration voice", "voice clone", "clone voice",
+               "clone my voice", "audiobook", "narrate",
+               "voice presets", "voice gallery"]),
     ("chapters", ["chapter", "chapters"]),
     ("retention", ["retention", "drop-off", "dropoff", "audience drop"]),
     ("research", ["research", "niche", "outlier", "viral",

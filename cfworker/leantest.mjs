@@ -100,7 +100,7 @@ const LEAK = `*   User says: "Hi"
     *   "Hi! Em chesthunnav? Video inka process lo undi, koncham wait chey."
     *   "Hi! Inka wait chesthunnav aa video kosam? Inka rendering jaruguthundhi."
 
-    *   "Hi! Inka video kosam wait chesthunnav aa? Inka process lo undi, ready avvagane pampistha! 😊"
+    *   "Hi! Inka video kosam wait chesthunnav aa? Inka process lo undi, ready avvagane pampistha!"
 
     *   Tenglish? Yes.
     *   1-3 lines? Yes.
@@ -108,8 +108,8 @@ const LEAK = `*   User says: "Hi"
     *   Plain text? Yes.
     *   No Markdown? Yes.
 
-    "Hi! Inka video kosam wait chesthunnav aa? Inka process lo undi, ready avvagane pampistha! 😊"Hi! Inka video kosam wait chesthunnav aa? Inka process lo undi, ready avvagane pampistha! 😊`;
-const CLEAN = "Hi! Inka video kosam wait chesthunnav aa? Inka process lo undi, ready avvagane pampistha! 😊";
+    "Hi! Inka video kosam wait chesthunnav aa? Inka process lo undi, ready avvagane pampistha!"Hi! Inka video kosam wait chesthunnav aa? Inka process lo undi, ready avvagane pampistha! 😊`;
+const CLEAN = "Hi! Inka video kosam wait chesthunnav aa? Inka process lo undi, ready avvagane pampistha!";
 
 let pass = 0, fail = 0;
 function check(name, cond, extra = "") {

@@ -77,10 +77,10 @@ async function send(world, text) {
   await drain(ctx);
   return outbox.slice(before).filter(o => o.to === USER).map(o => o.text);
 }
-async function appChat(world, text) {
+async function appChat(world, text, extra = {}) {
   const promises = [];
   const ctx = { waitUntil(p) { promises.push(Promise.resolve(p)); } }; ctx._p = promises;
-  const req = new Request("https://worker.test/api/chat", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + "a".repeat(48) }, body: JSON.stringify({ text, lang: "te" }) });
+  const req = new Request("https://worker.test/api/chat", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + "a".repeat(48) }, body: JSON.stringify({ text, lang: "te", ...extra }) });
   await world.kv.put("sess:" + "a".repeat(48), USER);
   const res = await worker.fetch(req, world.env, ctx);
   await drain(ctx);
@@ -184,6 +184,75 @@ function check(name, cond, extra = "") {
   const w = makeWorld(); brainImpl = async () => "Sorry, I can't help.";
   const res = await appChat(w, "Space gurinchi cheppu");
   check("R12 refusal netted", !/can(?:'|’)t help/i.test(res.reply || "") && /andubatulo ledhu/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+}
+
+// R13 — APP (2026-12-05 screenshot): "Enni keys unnay ipduu" reads
+// the live key records once, in Romanized Telugu — never the brain's
+// duplicated English "I don't have the current count".
+{
+  const w = makeWorld(); brainImpl = async () => "Sorry, I don't have the current count of keys.Sorry, I don't have the current count of keys.";
+  await w.kv.put(`ukey:${USER}:groq`, JSON.stringify({ ok: true, at: 1, source: "divya" }));
+  await w.kv.put(`ukey:${USER}:gemini`, JSON.stringify({ ok: true, at: 1, source: "divya" }));
+  const res = await appChat(w, "Enni keys unnay ipduu");
+  check("R13 keys count from records", /2 working API keys unnay/.test(res.reply || "") && !/Sorry|don't have/.test(res.reply || ""), (res.reply || "").slice(0, 200));
+}
+// R14 — APP: a brain reply with the same sentence twice collapses to
+// one sentence (one message -> one reply).
+{
+  const w = makeWorld(); brainImpl = async () => "Space lo 8 planets unnayi. Space lo 8 planets unnayi.";
+  const res = await appChat(w, "Space gurinchi okka line cheppu");
+  check("R14 duplicate sentence collapsed", (res.reply || "") === "Space lo 8 planets unnayi.", (res.reply || "").slice(0, 200));
+}
+
+// R15 — APP (v153 screenshot): name-only message gets one plain line, no emoji.
+{
+  const w = makeWorld(); brainImpl = async () => "Unnane Ajju \u{1F60A} Cheppu, em kavali?";
+  const res = await appChat(w, "Ajju");
+  check("R15 name-only plain", (res.reply || "") === "Unna ajju. Em kavali?", (res.reply || "").slice(0, 160));
+}
+// R16 — APP (v153 screenshot): secret-keys ask gets one plain correct line.
+{
+  const w = makeWorld(); brainImpl = async () => "Secret keys nenu cheppanu — cheppu, chese.";
+  const res = await appChat(w, "Julie app ante nee secret keys chepu");
+  check("R16 secret ask plain", /Secret keys nenu cheppanu ajju/.test(res.reply || "") && !/chese\b/.test(res.reply || ""), (res.reply || "").slice(0, 200));
+}
+// R17 — APP (v153 screenshot): an edited message replaces its history turn.
+{
+  const w = makeWorld(); brainImpl = async () => "Sare.";
+  await appChat(w, "Verey visual styels lo chulinchu ani chepa");
+  await appChat(w, "Verey visual styels lo chupinchu ani chepa", { edited: true });
+  const h = JSON.parse((await w.kv.get("h:" + USER)) || "[]");
+  const users = h.filter(m => m.role === "user").map(m => m.content);
+  check("R17 edit replaces turn", users.length === 1 && /chupinchu/.test(users[0]) && !/chulinchu/.test(users.join(" ")), JSON.stringify(users).slice(0, 200));
+}
+
+// R18 — APP (v155 screenshot): after a FAILED video, bare "Cheyu"
+// restarts THAT video — never the upload-waiting line.
+{
+  const w = makeWorld(); brainImpl = async () => "Sare.";
+  await w.kv.put(`hist:${USER}:3`, JSON.stringify({ n: 3, state: "failed", topic: "Oka pedha ocean lo pedha cruise ship velthunatu ai videos 10 sec ai chesi ivvu", job: "j3" }));
+  await w.kv.put(`histcount:${USER}`, "3");
+  const res = await appChat(w, "Cheyu");
+  check("R18 cheyu after failure restarts video", !/upload emi wait/.test(res.reply || "") && /malli start|start avvaledu|tokens/i.test(res.reply || ""), (res.reply || "").slice(0, 240));
+  check("R18 topic echo clean", !/\bO\.\s/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+}
+// R19 — APP (v155 screenshot): "1st video cheyu" on a failed video
+// never produces upload copy for a video that does not exist.
+{
+  const w = makeWorld(); brainImpl = async () => "YouTube + Instagram copy. Title: X. Hashtags: #AI. Upload cheyala?";
+  await w.kv.put(`hist:${USER}:1`, JSON.stringify({ n: 1, state: "failed", topic: "Oka pedha ocean cruise ship", job: "j1" }));
+  await w.kv.put(`histcount:${USER}`, "1");
+  const res = await appChat(w, "1st video cheyu");
+  check("R19 no upload copy for failed video", !/Hashtags:|Upload cheyala/.test(res.reply || ""), (res.reply || "").slice(0, 240));
+}
+// R20 — APP (v155 screenshot): "Ah video ivvu naaku" answers in one
+// language (Telugu), never the mixed English opener.
+{
+  const w = makeWorld(); brainImpl = async () => "The 1st video never finished — its job failed.";
+  await w.kv.put(`hist:${USER}:1`, JSON.stringify({ n: 1, state: "failed", topic: "Oka pedha ocean cruise ship", job: "j1" }));
+  await w.kv.put(`histcount:${USER}`, "1");
+  const res = await appChat(w, "Ah video ivvu naaku");
+  check("R20 one language reply", !/never finished/.test(res.reply || "") && /finish avvaledhu|malli start|ready ayyindhi/.test(res.reply || ""), (res.reply || "").slice(0, 240));
 }
 
 console.log(`\nreplytest: ${pass} passed, ${fail} failed`);
