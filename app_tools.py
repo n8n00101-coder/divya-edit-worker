@@ -77,7 +77,9 @@ function locateBreak(code) {
     catch (e) {
       const msg = String(e && e.message || e);
       if (!msg.includes('Unexpected end of input')) {
-        return u.trim().slice(0, 180);
+        // Context window ending at the break: a bare segment
+        // like "};" gives the brain nothing to edit (run 8).
+        return prefix.slice(-220).trim();
       }
     }
   }
