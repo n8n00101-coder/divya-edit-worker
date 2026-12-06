@@ -840,7 +840,8 @@ def _app_check_due(history):
         if action == "html_app_check" and result.startswith("ok:"):
             return False
         if action in ("edit_file", "file_write", "file_append") \
-                and result.startswith("ok:") and ".html" in arg:
+                and result.startswith("ok:") \
+                and (".html" in arg or ".html" in result):
             mutated = True
             break
     return mutated
