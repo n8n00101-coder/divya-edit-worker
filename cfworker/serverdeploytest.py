@@ -48,6 +48,13 @@ class FakeHttpx:
         self.kv_exists = False
         self.health_state_ok = True
         self.deploy_ok = True
+        # PR #231 subdomain state (the real API's script-level endpoint):
+        # sub_enabled is what GET .../workers/scripts/{name}/subdomain
+        # answers for "enabled"; sub_post_409 makes the POST answer 409
+        # (already enabled) so the caller must confirm by GET.
+        self.sub_enabled = False
+        self.sub_post_409 = False
+        self.sub_posted = False
     def request(self, method, url, headers=None, json=None, files=None, content=None, timeout=None):
         self.calls.append((method, url, json, files))
         if "/storage/kv/namespaces" in url and method == "GET":
@@ -58,6 +65,23 @@ class FakeHttpx:
             return FakeResp(200, {"success": self.deploy_ok, "errors": [] if self.deploy_ok else [{"message": "boom"}]})
         if "/subdomain" in url and method == "PATCH":
             return FakeResp(200, {"success": True})
+        if "/workers/scripts/" in url and url.endswith("/subdomain") and method == "GET":
+            # PR #231 GET-first: the script-level subdomain state. The
+            # real API answers {"success": true, "result": {"enabled":
+            # bool}}. After a 409 POST the route is enabled, so the
+            # confirm-GET answers True.
+            enabled = self.sub_enabled or (self.sub_post_409 and self.sub_posted)
+            return FakeResp(200, {"success": True, "result": {"enabled": enabled}})
+        if "/workers/scripts/" in url and url.endswith("/subdomain") and method == "POST":
+            # PR #231: the write verb is POST — wrangler calls POST
+            # .../workers/scripts/{name}/subdomain after every upload,
+            # and the API docs' SDK method is subdomain.create. The old
+            # PATCH is rejected by the real API. A 409 means already
+            # enabled; the caller confirms by GET.
+            self.sub_posted = True
+            if self.sub_post_409:
+                return FakeResp(409, {"success": False, "errors": [{"message": "subdomain already enabled"}]})
+            return FakeResp(200, {"success": True, "result": {"enabled": True}})
         if "/schedules" in url:
             return FakeResp(200, {"success": True})
         if "/secrets" in url:
@@ -72,7 +96,7 @@ class FakeHttpx:
         if url.endswith("/api/health-state"):
             return FakeResp(200, {"ok": True, "state": True}) if self.health_state_ok else FakeResp(503, {"ok": False})
         return FakeResp(404, {})
-    def post(self, url, json=None, headers=None, timeout=None):
+    def post(self, url, json=None, headers=None, timeout=None, params=None):
         self.calls.append(("POST", url, json, None))
         return FakeResp(200, {"ok": True, "seeded": ["account"]})
 
@@ -90,10 +114,24 @@ btypes = {(b["name"], b["type"]) for b in meta["bindings"]}
 check("bindings KV+STATE+AI", ("KV", "kv_namespace") in btypes and ("STATE", "durable_object_namespace") in btypes and ("AI", "ai") in btypes, str(btypes))
 check("STATE class + v66-state migration", any(b.get("class_name") == "JulieState" for b in meta["bindings"]) and meta["migrations"]["new_tag"] == "v66-state")
 check("KV namespace id bound", any(b.get("namespace_id") == "ns1" for b in meta["bindings"]))
-check("subdomain enabled", any(c[0] == "PATCH" and "/subdomain" in c[1] for c in fake.calls))
+check("subdomain enabled", any(c[0] == "POST" and "/subdomain" in c[1] for c in fake.calls))
 cron = [c for c in fake.calls if "/schedules" in c[1]]
 check("cron */15 set", bool(cron) and cron[0][2] == [{"cron": "*/15 * * * *"}], str(cron))
 check("health + health-state verified", any(c[1].endswith("/health") for c in fake.calls) and any(c[1].endswith("/api/health-state") for c in fake.calls))
+
+# 409: the POST says already enabled; the confirm-GET must show
+# enabled and the deploy still succeeds (PR #231).
+fake6 = FakeHttpx(); fake6.sub_post_409 = True
+setup.httpx = fake6
+ok, err, base = setup.cf_deploy_worker("tok", "acc1", "// worker")
+check("subdomain 409 confirms enabled by GET", ok and base == "https://divya.useracct.workers.dev/api", f"{ok} {err} {base}")
+
+# Already enabled: the GET-first check answers True, so no POST
+# write happens at all (PR #231 skip).
+fake7 = FakeHttpx(); fake7.sub_enabled = True
+setup.httpx = fake7
+ok, err, base = setup.cf_deploy_worker("tok", "acc1", "// worker")
+check("subdomain already enabled skips POST", ok and base == "https://divya.useracct.workers.dev/api" and not any(c[0] == "POST" and "/subdomain" in c[1] for c in fake7.calls), f"{ok} {err} {base}")
 
 # honest failure: state store never answers
 fake2 = FakeHttpx(); fake2.health_state_ok = False
