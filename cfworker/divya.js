@@ -3739,6 +3739,134 @@ function dmPublic(cfg, acct, cooled) {
   return { enabled: !!cfg.enabled, connected: !!acct, messagingReady: !!(acct && acct.messagingReady), username: acct ? acct.username : "", rateLimited: !!cooled, rules: cfg.rules, queue: cfg.queue.slice(-50).reverse() };
 }
 // ===== v180 Instagram DM automation — end =====
+// ===== Phone screen vision (2026-12-07, Ajju: Julie must see the
+// phone screen like a human eye before acting) =====
+// POST /api/phone/vision — the shell sends a phone screenshot; the
+// Worker reads it with Workers AI vision and returns the next action
+// with its target in PHONE DISPLAY pixels. Process-and-drop: the
+// image is never stored (no KV/DB/R2/log/disk) — only a small
+// viscap: counter (count + last-call time, 1800s TTL) is written,
+// so a task cannot be spammed and a screenshot never persists.
+// Single model, no fallback chain: if the model is unavailable the
+// answer is an honest vision_unavailable, never invented targets.
+// The text to type always comes from the REQUEST (body.text), never
+// from the model or the prompt — passwords/secrets stay out of the
+// AI call entirely.
+const VISION_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
+const VISION_CONF_MIN = 0.6;      // below this the top target is not trusted
+const VISION_TIE_MARGIN = 0.05;   // top two within this -> ambiguous, ask
+const VISION_CAP_PER_TASK = 10;   // max vision calls per task
+const VISION_MIN_GAP_MS = 1000;   // min gap between two calls for one task
+const VISION_MAX_B64 = 4_000_000; // max base64 image chars (~3 MB raw)
+function visionParse(text) {
+  // The model must return ONLY JSON: {"targets":[{label,x,y,confidence}]}
+  // with x,y normalized 0-1000 across the image. Tolerate fences and
+  // surrounding prose; anything unparseable is "no targets", never a crash.
+  if (!text || typeof text !== "string") return [];
+  let s = text.trim();
+  const f = s.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (f) s = f[1].trim();
+  const start = s.indexOf("{"), end = s.lastIndexOf("}");
+  if (start < 0 || end <= start) return [];
+  let obj = null;
+  try { obj = JSON.parse(s.slice(start, end + 1)); } catch { return []; }
+  const list = Array.isArray(obj && obj.targets) ? obj.targets : [];
+  const out = [];
+  for (const t of list) {
+    if (!t || typeof t !== "object") continue;
+    const label = String(t.label || "").trim();
+    const x = Number(t.x), y = Number(t.y), c = Number(t.confidence);
+    if (!label || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(c)) continue;
+    if (x < 0 || x > 1000 || y < 0 || y > 1000 || c < 0 || c > 1) continue;
+    out.push({ label, x, y, confidence: c });
+  }
+  out.sort((a, b) => b.confidence - a.confidence);
+  return out;
+}
+function visionTaskKey(u, body) {
+  const t = String((body && body.taskId) || "default").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64) || "default";
+  return `viscap:${u.n}:${t}`;
+}
+async function phoneVision(env, u, body, lang) {
+  const en = lang === "en";
+  const msg = o => (en ? o.en : o.te);
+  // --- image: required, base64, size-capped; never stored or logged ---
+  let data = String((body && body.image) || "").trim();
+  if (data.startsWith("data:image/")) { const i = data.indexOf(","); if (i >= 0) data = data.slice(i + 1); }
+  data = data.replace(/\s+/g, "");
+  if (!data || data.length > VISION_MAX_B64 || !/^[A-Za-z0-9+/=_-]+$/.test(data)) {
+    return { ok: false, error: "bad_image", message: msg({ en: "That screenshot could not be read.", te: "Aa screenshot chadavaledu." }) };
+  }
+  let bytes = null;
+  try { bytes = unb64(data); } catch { bytes = null; }
+  if (!bytes || !bytes.length) {
+    return { ok: false, error: "bad_image", message: msg({ en: "That screenshot could not be read.", te: "Aa screenshot chadavaledu." }) };
+  }
+  // --- dims: image pixels + phone display pixels ---
+  const imgW = Math.floor(Number((body && (body.width ?? body.imgW)) || 0));
+  const imgH = Math.floor(Number((body && (body.height ?? body.imgH)) || 0));
+  const scrW = Math.floor(Number((body && (body.screenW ?? body.displayW)) || 0));
+  const scrH = Math.floor(Number((body && (body.screenH ?? body.displayH)) || 0));
+  const hasDims = imgW > 0 && imgH > 0 && scrW > 0 && scrH > 0;
+  // --- target: what to find (superset: expected / target / candidates) ---
+  const want = [];
+  const pushWant = v => { if (Array.isArray(v)) v.forEach(pushWant); else if (typeof v === "string" && v.trim()) want.push(v.trim().slice(0, 200)); };
+  pushWant(body && body.expected); pushWant(body && body.target); pushWant(body && body.candidates);
+  const uniqWant = [...new Set(want)].slice(0, 8);
+  // --- type text: from the REQUEST only, never from the model ---
+  const typeText = typeof (body && body.text) === "string" ? body.text : "";
+  const wantsType = (body && body.op) === "type" || typeText.length > 0;
+  // --- ask: uncertain — stop and ask the user, never a blind tap ---
+  const ask = reason => { const a = { type: "ask", reason }; return { ok: true, uncertain: true, reason, action: a, nextAction: a, model: VISION_MODEL, space: hasDims ? "display" : "image", targets: [] }; };
+  if (!uniqWant.length) return ask("no_target");
+  if (!hasDims) return ask("missing_dims");
+  if (wantsType && !typeText) return ask("no_text");
+  if (!env.AI) {
+    return { ok: false, error: "vision_unavailable", message: msg({ en: "Screen reading is not available right now.", te: "Screen reading ippudu available kaadhu." }) };
+  }
+  // --- cap + rate limit (viscap counter only; nothing else written) ---
+  const key = visionTaskKey(u, body);
+  let cap = { count: 0, at: 0 };
+  try { cap = JSON.parse((await env.KV.get(key)) || "null") || cap; } catch { cap = { count: 0, at: 0 }; }
+  if ((cap.count || 0) >= VISION_CAP_PER_TASK) {
+    return { ok: false, error: "cap", message: msg({ en: "Too many screen reads for this task.", te: "Ee task ki screen reads ekkuva ayyayi." }) };
+  }
+  const now = Date.now();
+  const gapLeft = VISION_MIN_GAP_MS - (now - (cap.at || 0));
+  if ((cap.at || 0) && gapLeft > 0) {
+    return { ok: false, error: "too_fast", retry_s: Math.ceil(gapLeft / 1000), message: msg({ en: "Too fast — try again in a second.", te: "Chala fast ga undi — oka second aagi malli try cheyyi." }) };
+  }
+  await env.KV.put(key, JSON.stringify({ count: (cap.count || 0) + 1, at: now }), { expirationTtl: 1800 });
+  // --- vision: single model, no fallback; the prompt names the target only ---
+  const prompt = "You are Julie's phone screen reader. Look at this phone screenshot carefully.\n" +
+    "Find: " + uniqWant.map(w => JSON.stringify(w)).join(", ") + ".\n" +
+    "Return ONLY a JSON object, no other text:\n" +
+    "{\"targets\":[{\"label\":\"<exact visible text or description>\",\"x\":0-1000,\"y\":0-1000,\"confidence\":0-1}]}\n" +
+    "x and y are the CENTER of the element, normalized 0-1000 across the image width and height. confidence is 0-1 for how sure you are this is the right element. List every matching element, best first. If nothing matches, return {\"targets\":[]}. Do not invent elements. Do not output any text to type.";
+  let out = "";
+  try {
+    const r = await env.AI.run(VISION_MODEL, { image: Array.from(bytes), prompt, max_tokens: 900 });
+    out = String((r && r.response) || "").trim();
+  } catch {
+    return { ok: false, error: "vision_unavailable", message: msg({ en: "Screen reading failed — try again.", te: "Screen reading fail ayyindhi — malli try cheyyi." }) };
+  }
+  const found = visionParse(out);
+  if (!found.length) return ask("no_targets");
+  // --- scale normalized coords to phone display pixels ---
+  const scaled = found.slice(0, 5).map(t => ({
+    label: t.label,
+    x: Math.round((t.x / 1000) * scrW),
+    y: Math.round((t.y / 1000) * scrH),
+    confidence: t.confidence,
+  }));
+  const top = scaled[0];
+  if (top.confidence < VISION_CONF_MIN) return { ...ask("low_confidence"), targets: scaled };
+  if (scaled.length > 1 && (top.confidence - scaled[1].confidence) < VISION_TIE_MARGIN) return { ...ask("tie"), targets: scaled };
+  const action = wantsType
+    ? { type: "type", x: top.x, y: top.y, label: top.label, confidence: top.confidence, text: typeText }
+    : { type: "tap", x: top.x, y: top.y, label: top.label, confidence: top.confidence };
+  return { ok: true, uncertain: false, action, nextAction: action, model: VISION_MODEL, space: "display", targets: scaled };
+}
 async function appApi(req, env, url, ctx) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: appCors(req) });
   const p = url.pathname.slice(5);
@@ -3801,6 +3929,7 @@ async function appApi(req, env, url, ctx) {
   if (p === "device/register" && req.method === "POST") return appJson(req, await deviceRegister(env, u, body, lang));
   if (p === "device/status" && req.method === "GET") { const d = await deviceRec(env, u.n); return appJson(req, { ok: true, device: d ? { id: d.id, name: d.name, permitted: !!d.permitted, fresh: await deviceFresh(env, u.n), heartbeatAt: d.heartbeatAt || 0 } : null }); }
   if (p === "device/revoke" && req.method === "POST") { const d = await deviceRec(env, u.n); if (d && d.hash) await env.KV.delete(`devtok:${d.hash}`).catch(() => {}); await env.KV.delete(`device:${u.n}`); await permAudit(env, u.n, { cls: "device_local", target: "device", basis: "micro-step", result: "done" }); return appJson(req, { ok: true }); }
+  if (p === "phone/vision" && req.method === "POST") { const r = await phoneVision(env, u, body, lang); return appJson(req, r, r.ok ? 200 : (r.error === "cap" || r.error === "too_fast" ? 429 : r.error === "bad_image" ? 400 : 503)); }
   if (p === "logout" && req.method === "POST") { await env.KV.delete(`sess:${(req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim()}`); return appJson(req, { ok: true }); }
   if (p === "me") { const a = u.acct; const pubid = await pubIdForIdentity(env, u); const waPhone = await waLinkedPhoneForUser(env, u); try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, wa_phone: waPhone, pubid, owner: u.owner, admin: await isAdminLinked(env, u), premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "", pubid, wa_phone: waPhone } : null }); }
   if (p === "connect/whatsapp/code" && req.method === "POST") { const r = await waConnectCodeCreate(env, u); return appJson(req, r, r.ok ? 200 : 400); }
