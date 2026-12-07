@@ -31,8 +31,12 @@ Proves (fake page + fake Worker + fake clock, no network, no browser):
      the sign-in path then aborts via the v68 progress wall-guard
      (fail-fast wall error) — pre-existing flow_cloudflare behaviour
      for a walled sign-in, not a deploy.
-  5. token job + account already in the pool -> falls through to
-     the sign-in path, no deploy.
+  5. token job + account already in the pool -> RE-BIND (2026-12-07):
+     the deploy runs anyway (re-binds the stripped KV binding), NO
+     pause, browser never loaded, result done. A push to main triggers
+     GitHub auto-deploy, which strips the KV binding and leaves the
+     server 503 while the pool entry survives — only a re-deploy heals
+     it, so the token branch must not skip an already-pooled account.
 The dummy token below is NOT a real secret.
 """
 import os, sys, types, time
@@ -168,6 +172,12 @@ def reset(job):
     JOBREC.update(dict(job))
     JOBREC["state"] = "running"
     setup._CUR["page"] = None
+    # Fresh-process state: a real setup run is a fresh process, so the
+    # v68 wall clock (_CUR["wall_since"]) never leaks across runs. The
+    # rig runs several cases in one process — without this, a wall
+    # stamped in an earlier case makes a later token-branch progress()
+    # raise WallHit, which is a rig artefact, not the code's behaviour.
+    setup._CUR["wall_since"] = None
 
 def paused_notes():
     return [str(p.get("message") or "") for p in PROGRESS if p.get("state") == "paused"]
@@ -231,17 +241,23 @@ check(not any("Cloudflare security wall" in n for n in paused_notes()),
 check(res4.get("status") == "failed",
       f"badtoken+wall: the walled sign-in fails honestly without deploying (got {res4.get('status')})")
 
-# ---------------- 5. token job + account already in the pool ----------------
+# ---------------- 5. token job + account already in the pool -> RE-BIND
+# (2026-12-07): the deploy runs anyway — a GitHub auto-deploy strips
+# the KV binding (server 503, pool entry survives), so only a re-deploy
+# heals it. The token branch must not skip an already-pooled account.
 reset(cf_job(pool=[ACCT]))
 res5, page5 = run(cf_job(pool=[ACCT]))
-check(not DEPLOY_CALLS,
-      "pooled+wall: an already-pooled account never redeploys")
-check(any(p.get("step") == "signin" for p in PROGRESS),
-      "pooled+wall: the fall-through reaches the sign-in path")
-check(not any("Cloudflare security wall" in n for n in paused_notes()),
-      "pooled+wall: the entry-wall pause did NOT fire (fix skipped it)")
-check(res5.get("status") == "failed",
-      f"pooled+wall: the walled sign-in fails honestly without deploying (got {res5.get('status')})")
+check(len(DEPLOY_CALLS) == 1 and DEPLOY_CALLS[0]["token"] == TOKEN
+      and DEPLOY_CALLS[0]["account"] == ACCT,
+      "pooled+wall: the re-bind deploy runs with the token + account")
+check(len(VERIFY_CALLS) == 1 and VERIFY_CALLS[0] == TOKEN,
+      "pooled+wall: the token is verified before the re-bind")
+check(not any(p.get("state") == "paused" for p in PROGRESS),
+      "pooled+wall: NO pause is posted (nothing for the user to do)")
+check(not page5.gotos,
+      "pooled+wall: the browser is never loaded (no sign-up page, no wall)")
+check(res5.get("status") == "done",
+      f"pooled+wall: result is the deploy's done (got {res5.get('status')})")
 
 print()
 if FAILS:
