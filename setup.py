@@ -4354,9 +4354,25 @@ def run_flow(page, job, cfg):
                     page.wait_for_timeout(4000)
                     w = wall_hit(page)
                     if w:
-                        return _fail(f"{cfg['name']} security wall ({w}) — bot check ni Julie daggara nunchi daataledu. Take Control tho nuvve okkasari sign in cheyyi, tarvatha Julie ne continue chesthundhi.", extra={"no_retry": True, "wall": w})
+                        # v129 (2026-12-07, blind backup chain): the
+                        # Cloudflare dashboard wall is user-solvable —
+                        # PAUSE for Take Control instead of failing
+                        # fast, so the user solves the challenge /
+                        # signs in once and the flow proceeds into
+                        # flow_cloudflare (which keeps its own sign-in
+                        # pause). The clearance lands in the sealed
+                        # profile, so later loads pass the wall. Other
+                        # providers keep the fail-fast: no Take Control
+                        # path resolves their entry wall.
+                        if flow in ("cloudflare", "token"):
+                            if not pause_for_signin(page, cfg, f"Cloudflare security wall ({w}) — Take Control tho challenge solve cheyyi (bot check okkate), tarvatha Continue nokku. Clearance save avuthundhi, migilina anni nene chestha."):
+                                return _stopped()
+                        else:
+                            return _fail(f"{cfg['name']} security wall ({w}) — bot check ni Julie daggara nunchi daataledu. Take Control tho nuvve okkasari sign in cheyyi, tarvatha Julie ne continue chesthundhi.", extra={"no_retry": True, "wall": w})
             except WallHit:
                 raise
+            except PauseExpired:
+                raise  # v104: the pause-budget expiry must reach run_flow, never be swallowed
             except Exception:
                 pass  # a failed pre-load never blocks the real flow
         if flow in ("cloudflare", "token"):
