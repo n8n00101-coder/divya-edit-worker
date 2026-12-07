@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v201";
+const APP_V = "julie-v202";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -252,6 +252,11 @@ Object.assign(T.hi, { openNotifs: "Notifications", notifT: "Notifications", noti
 Object.assign(T.hi, { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Cloudflare dashboard में बनाया गया API token यहाँ paste करें (My Profile → API Tokens → “Edit Cloudflare Workers” template)। Julie test करके उसे sealed save करेगी — फिर backup servers बिना sign-in के deploy होंगे।", cfTokenNone: "Cloudflare token अभी save नहीं हुआ।", cfTokenConnected: "Cloudflare token connected ✓ — backup servers बिना sign-in के deploy होंगे।", cfTokenKeyPh: "Cloudflare API token paste करें", cfTokenOwn: "आपका token आपके अपने server पर ही sealed रहता है — किसी को दिखता नहीं।" });
 Object.assign(T["hi-Latn"], { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "Notifications nahi hain.", notifModels: n => `Tumhare usage ke liye aur models chahiye — ${n} models tak add karne ke liye Allow chahiye.`, notifServers: n => `Tumhara usage heavy hai — ${n} aur servers add karne ke liye Allow chahiye.`, notifExpires: d => `${d} din me expire hoga`, notifExpired: "Expire ho gaya — chat me “malli allow adugu” kaho, phir poochhungi.", notifErr: r => `Notifications load nahi hue — ${r}. Bell phir se dabao.`, notifLogin: "Login nahi hua hai — phir se login karo.", notifDismiss: "Hatao", oneTimeT: "Ek baar ka payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
 Object.assign(T["hi-Latn"], { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Cloudflare dashboard me banaya gaya API token yahan paste karo (My Profile → API Tokens → “Edit Cloudflare Workers” template). Julie test karke use sealed save karegi — phir backup servers bina sign-in ke deploy honge.", cfTokenNone: "Cloudflare token abhi save nahi hua.", cfTokenConnected: "Cloudflare token connected ✓ — backup servers bina sign-in ke deploy honge.", cfTokenKeyPh: "Cloudflare API token paste karo", cfTokenOwn: "Aapka token aapke apne server par hi sealed rehta hai — kisi ko dikhta nahi." });
+/* v202: voice Allow — every Allow is also spoken (Ajju 2026-12-07). */
+Object.assign(T.te, { voiceAllowHint: "Avunu ani cheppandi, lekapothe Allow button nokkandi." });
+Object.assign(T.en, { voiceAllowHint: "Say yes to allow, or tap Allow." });
+Object.assign(T.hi, { voiceAllowHint: "Allow karne ke liye haan bolen, ya Allow dabayen." });
+Object.assign(T["hi-Latn"], { voiceAllowHint: "Allow karne ke liye haan bolo, ya Allow dabao." });
 const t = (k, ...a) => { const v = (T[S.lang] || T.te)[k]; return typeof v === "function" ? v(...a) : v ?? k; };
 // v195 (Ajju screenshots): app-rendered chat lines mirror the CHAT
 // language (the user's message), not only the UI language — a
@@ -282,14 +287,130 @@ function applyTheme() {
 }
 function announce(msg) { const e = $("#sr"); e.textContent = ""; setTimeout(() => e.textContent = msg, 60); }
 function toast(msg, say) { const e = $("#toast"); e.textContent = msg; e.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("show"), 3000); if (say || S.vf) speak(msg); }
-function sheet(msg, btns) {
+function sheet(msg, btns, voice) {
+  // v202: when a voice option is given, the Allow is ALSO asked by voice
+  // (startVoiceAllow speaks + listens); a tap resolves it first so there
+  // is never a double grant. Without a voice option the old behaviour
+  // stands (Blind Mode speaks the sheet text only).
+  const va = voice ? startVoiceAllow({ text: voice.text || msg, onYes: () => { $("#sheet").hidden = true; voice.onYes && voice.onYes(); }, onNo: () => { $("#sheet").hidden = true; voice.onNo && voice.onNo(); }, alive: () => !$("#sheet").hidden }) : null;
   $("#sheetText").textContent = msg; const box = $("#sheetBtns"); box.innerHTML = "";
-  (btns || [{ label: "OK", primary: true }]).forEach(b => { const x = document.createElement("button"); x.className = "btn " + (b.primary ? "primary" : "secondary"); x.textContent = b.label; x.onclick = () => { $("#sheet").hidden = true; b.fn && b.fn(); }; box.appendChild(x); });
+  (btns || [{ label: "OK", primary: true }]).forEach(b => { const x = document.createElement("button"); x.className = "btn " + (b.primary ? "primary" : "secondary"); x.textContent = b.label; x.onclick = () => { const first = !va || va.done || va.resolve("tap"); $("#sheet").hidden = true; if (first) b.fn && b.fn(); }; box.appendChild(x); });
   $("#sheet").hidden = false; setTimeout(() => box.querySelector(".primary")?.focus(), 50);
-  if (S.vf) speak(msg);
+  if (!voice && S.vf) speak(msg);
 }
 /* v87 (P2/U4): any sheet dismisses by tapping the backdrop/outside — never a compulsory button choice. */
-$("#sheet")?.addEventListener("click", e => { if (e.target.id === "sheet") $("#sheet").hidden = true; });
+$("#sheet")?.addEventListener("click", e => { if (e.target.id === "sheet") { $("#sheet").hidden = true; cancelVoiceAllow(); } });
+
+/* ---------- voice Allow (v202) ----------
+   Ajju 2026-12-07 (WhatsApp): every Allow is asked TWO ways — on-screen
+   AND voice — so deaf users use the on-screen Allow and blind users the
+   voice Allow, without touching the phone. One active voice-allow at a
+   time; whichever resolves first (tap or voice) wins, so there is never
+   a double grant. The voice ask speaks the ask text (existing speak() /
+   on-device TTS, user's language) then listens one-shot for yes/no
+   equivalents (en yes/allow/ok, Romanized Telugu avunu/sare/cheyu,
+   Hindi haan, plus Telugu/Devanagari script forms); a voice "no"
+   declines exactly as the tap decline would. A timeout, a vanished
+   prompt, or missing speech recognition just stops listening — the
+   on-screen Allow stays and still works.
+   PLATFORM LIMIT (honest): SpeechRecognition needs the browser's mic
+   permission — the very first voice ask shows the browser's mic
+   permission prompt, which needs ONE tap ever; after that, voice
+   Allows are hands-free. TTS (speechSynthesis) needs no gesture.
+   If SR is missing entirely, the ask is spoken only and the on-screen
+   Allow is the fallback. */
+const VAllow = { id: 0, current: null, active: false };
+let setupBoxGmailAsked = false, setupBoxGmailVa = null; // v202: voice-ask state for the in-chat Gmail button
+const V_ALLOW_YES = new Set(["yes", "yeah", "yep", "yup", "allow", "allowed", "ok", "okay", "okey", "avunu", "avunandi", "avuna", "sare", "sarey", "cheyu", "cheyyi", "cheyandi", "haan", "han", "haa", "ji", "అవును", "సరే", "చేయి", "हाँ", "हां", "करो"]);
+const V_ALLOW_NO = new Set(["no", "nope", "nah", "not", "later", "cancel", "stop", "vadhu", "vaddhu", "vaddu", "kadhu", "kadu", "nahi", "nahin", "na", "వద్దు", "కాదు", "नहीं", "नही"]);
+function vAllowWord(heard) {
+  const words = String(heard || "").toLowerCase().split(/[^a-z\u0C00-\u0C7F\u0900-\u097F]+/).filter(Boolean);
+  for (const w of words) { if (V_ALLOW_YES.has(w)) return "yes"; if (V_ALLOW_NO.has(w)) return "no"; }
+  return "";
+}
+function cancelVoiceAllow() { const c = VAllow.current; if (c) c.cancel(); }
+function startVoiceAllow(o) {
+  cancelVoiceAllow(); // only one active at a time — a new Allow replaces the old ask
+  const id = ++VAllow.id;
+  const ctl = { id, done: false, r: null, timer: 0, poll: 0, speaking: false };
+  const stop = () => {
+    clearTimeout(ctl.timer); clearInterval(ctl.poll);
+    if (ctl.r) { const r = ctl.r; ctl.r = null; r.onend = null; r.onresult = null; r.onerror = null; try { r.abort(); } catch {} }
+    if (VAllow.current === ctl) VAllow.current = null;
+    VAllow.active = false;
+    if (ctl.speaking) { try { speechSynthesis?.cancel(); } catch {} } // stop only OUR ask's TTS, never a reply being spoken
+    if (typeof VA !== "undefined" && VA && VA.on && !document.hidden) { try { vaListen("wake"); } catch {} } // give the mic back to wake listening
+  };
+  ctl.cancel = () => { if (ctl.done) return; ctl.done = true; stop(); };
+  ctl.resolve = (how) => {
+    if (ctl.done) return false;
+    if (o.alive && !o.alive()) { ctl.done = true; stop(); return false; } // prompt vanished — a late answer must not grant
+    ctl.done = true; stop();
+    if (how === "yes" && o.onYes) o.onYes();
+    else if (how === "no" && o.onNo) o.onNo();
+    return true;
+  };
+  VAllow.current = ctl; VAllow.active = true;
+  ctl.poll = setInterval(() => { if (ctl.done) return clearInterval(ctl.poll); if (o.alive && !o.alive()) ctl.cancel(); }, 500);
+  (async () => {
+    if (o.speak !== false) {
+      ctl.speaking = true;
+      try { await Promise.race([speak(o.text), new Promise(r => setTimeout(r, 15000))]); } catch {}
+      ctl.speaking = false;
+    }
+    if (ctl.done) return;
+    // Wait for any concurrent TTS (e.g. the reply being spoken) to
+    // finish, so the mic never hears Julie's own voice as a "yes".
+    const t0 = Date.now();
+    while (Date.now() - t0 < 3000) {
+      let speaking = false;
+      try { speaking = !!(window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)); } catch {}
+      if (!speaking) break;
+      await new Promise(r => setTimeout(r, 200));
+    }
+    if (ctl.done) return;
+    if (!SR) return; // no recognition on this browser — spoken ask only, on-screen Allow stays
+    if (typeof VA !== "undefined" && VA) { try { vaKill(); } catch {} } // one mic: pause the voice assistant while we listen
+    const r = new SR(); ctl.r = r;
+    r.lang = srLang(); r.continuous = false; r.interimResults = false; r.maxAlternatives = 1;
+    ctl.timer = setTimeout(() => ctl.cancel(), 12000);
+    r.onresult = e => {
+      try { if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) return; } catch {} // TTS echo is not an answer
+      const { final } = extractTranscript(e.results, e.resultIndex);
+      const w = vAllowWord(final);
+      if (w) ctl.resolve(w);
+    };
+    r.onerror = e => { if (String(e.error || "") === "aborted") return; ctl.cancel(); };
+    r.onend = () => { if (!ctl.done) ctl.cancel(); };
+    try { r.start(); } catch { ctl.cancel(); }
+  })();
+  return ctl;
+}
+/* Voice-ask for a button element: the tap resolves the voice-allow
+   first (so a tap can never double-fire with a voice yes), and a voice
+   yes calls the button's own handler — the exact same grant as a tap. */
+function voiceAllowForButton(btn, text, onNo, alive) {
+  if (!btn) return null;
+  if (!btn.__vaWrapped) {
+    btn.__vaOrig = btn.onclick;
+    btn.onclick = (e) => { const va = btn.__va; if (!va || va.done || va.resolve("tap")) { if (btn.__vaOrig) btn.__vaOrig.call(btn, e); } };
+    btn.__vaWrapped = true;
+  }
+  const va = startVoiceAllow({ text, onYes: () => { if (btn.__vaOrig) btn.__vaOrig.call(btn); }, onNo: onNo || (() => {}), alive });
+  btn.__va = va;
+  return va;
+}
+/* Voice-ask for a chat action button (type "allow"): wraps its fn so a
+   tap resolves the voice-allow first; a voice yes calls the same fn. */
+function voiceAllowForButtons(btns, askText, alive, speakIt) {
+  const ab = (btns || []).find(b => b && b.voiceAllow && typeof b.fn === "function");
+  if (!ab) return null;
+  const origFn = ab.fn;
+  let va = null;
+  ab.fn = async (...args) => { if (!va || va.done || va.resolve("tap")) await origFn(...args); };
+  va = startVoiceAllow({ text: askText + " " + t("voiceAllowHint"), speak: speakIt, onYes: () => origFn(), onNo: () => {}, alive });
+  return va;
+}
 $$("[role=radiogroup] button").forEach(b => b.setAttribute("role", "radio"));
 
 async function apiFetch(path, opts, primary) {
@@ -1111,7 +1232,7 @@ function planAction(a) {
       } catch { out.blockedKey = "phoneFail"; out.say = t("phoneFail"); }
     };
   }
-  else if (a.type === "allow") { out.buttons.push({ label: t("allow"), fn: async () => { const r = await api("notifications/allow", { method: "POST", json: { id: a.id }, primary: true }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); } }); }
+  else if (a.type === "allow") { out.buttons.push({ label: t("allow"), voiceAllow: true, fn: async () => { const r = await api("notifications/allow", { method: "POST", json: { id: a.id }, primary: true }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); } }); }
   else if (a.type === "subscribe") out.buttons.push({ label: t("subBtn"), href: "#/plan" });
   else if (a.type === "route" && ROUTES.includes(a.to)) { out.buttons.push({ label: t("s" + a.to[0].toUpperCase() + a.to.slice(1)), href: "#/" + a.to }); out.auto = () => go(a.to); }
   return out;
@@ -4133,7 +4254,7 @@ async function send(text, opts) {
     let reply = String(d.reply || "");
     reply = reply.replace(/\[\[TEMPLATES\]\]/g, "").trim();
     if (!d.ok && !reply) { typing(false); restoreComposer(text); bubble("bot", d.error || t("netErr")); }
-    else { const p = await runAction(d.action, true); typing(false); const shown = p.blockedKey ? tChat(p.blockedKey, text) : reply + (p.say ? "\n" + p.say : ""); bubble("bot", shown, { buttons: p.buttons, ...(d.image ? { img: d.image } : {}), ...(d.visual ? { visual: d.visual } : {}) }); if (S.vf && d.visual) speak((d.visual.title || "Visual lecture") + " lecture ready. Card tap cheyu."); else if (S.vf) speak(shown); if (d.video_started) { toast(t("started")); if (d.video_num != null && d.video_job) pollChatVideo(d.video_num, d.video_job); } if (d.browse_started) pollSetup(); }
+    else { const p = await runAction(d.action, true); typing(false); const shown = p.blockedKey ? tChat(p.blockedKey, text) : reply + (p.say ? "\n" + p.say : ""); let bel = null; voiceAllowForButtons(p.buttons, shown, () => bel && document.body.contains(bel), !(S.vf && !d.visual)); bel = bubble("bot", shown, { buttons: p.buttons, ...(d.image ? { img: d.image } : {}), ...(d.visual ? { visual: d.visual } : {}) }); if (S.vf && d.visual) speak((d.visual.title || "Visual lecture") + " lecture ready. Card tap cheyu."); else if (S.vf) speak(shown); if (d.video_started) { toast(t("started")); if (d.video_num != null && d.video_job) pollChatVideo(d.video_num, d.video_job); } if (d.browse_started) pollSetup(); }
   } catch (e) { typing(false); restoreComposer(text); if (e.message !== "login") { bubble("sys", e.message === "net" ? errText(e) : t("netErr")); checkSetupPrompt(true); /* R48 item 5: chat failed + setup still needed -> offer setup again, not a dead-end */ } }
   busy = false; saveChat();
   if (sendQueue.length) drainQueue(); // v50 (M3): batched follow-up turn
@@ -4493,8 +4614,17 @@ function renderSetupBox(d) {
   const didIt = setupBoxEl.querySelector('[data-a="done"]');
   if (didIt) didIt.onclick = async () => { await api("setup/continue", { method: "POST", json: {} }); pollSetup(); };
   // v40: the re-consent button re-uses the Connect Google flow.
+  // v202: voice Allow — ask once per appearance (the box re-renders on
+  // poll; the button is re-created but the ask is not). A voice "yes"
+  // taps the current Gmail button, exactly as the tap would.
   const gmailBtn = setupBoxEl.querySelector('[data-a="gmail"]');
-  if (gmailBtn) gmailBtn.onclick = () => connectLink("google");
+  if (gmailBtn) {
+    gmailBtn.onclick = () => { if (!setupBoxGmailVa || setupBoxGmailVa.done || setupBoxGmailVa.resolve("tap")) connectLink("google"); };
+    if (!setupBoxGmailAsked) {
+      setupBoxGmailAsked = true;
+      setupBoxGmailVa = startVoiceAllow({ text: t("gmailConsentLine") + " " + t("voiceAllowHint"), onYes: () => { const b = setupBoxEl.querySelector('[data-a="gmail"]'); if (b) b.click(); }, onNo: () => {}, alive: () => !!setupBoxEl.querySelector('[data-a="gmail"]') });
+    }
+  } else { setupBoxGmailAsked = false; setupBoxGmailVa = null; }
   const retry = setupBoxEl.querySelector('[data-a="retry"]');
   if (retry) retry.onclick = () => startOneTapSetup();
   const take = setupBoxEl.querySelector('[data-a="take"]');
@@ -4949,7 +5079,7 @@ async function onRecStop() {
     const me = bubble("user", "🎙️ …"); typing(true);
     try {
       const d = await api("voice", { method: "POST", form: fd });
-      if (d.heard) { me.innerHTML = `<span class="heard" aria-hidden="true">🎙️</span>` + linkify(d.heard); const p = await runAction(d.action, true); typing(false); bubble("bot", (d.reply || d.error || "") + (p.say ? "\n" + p.say : ""), { buttons: p.buttons, ...(d.image ? { img: d.image } : {}) }); if (S.voice || S.vf) speak((d.reply || "") + " " + (p.say || "")); if (d.video_started) toast(t("started")); }
+      if (d.heard) { me.innerHTML = `<span class="heard" aria-hidden="true">🎙️</span>` + linkify(d.heard); const p = await runAction(d.action, true); typing(false); const hShown = (d.reply || d.error || "") + (p.say ? "\n" + p.say : ""); let hBel = null; voiceAllowForButtons(p.buttons, hShown, () => hBel && document.body.contains(hBel), !(S.voice || S.vf)); hBel = bubble("bot", hShown, { buttons: p.buttons, ...(d.image ? { img: d.image } : {}) }); if (S.voice || S.vf) speak((d.reply || "") + " " + (p.say || "")); if (d.video_started) toast(t("started")); }
       else { typing(false); me.remove(); bubble("sys", d.error || t("netErr")); }
     } catch (e) { typing(false); me.remove(); if (e.message !== "login") bubble("sys", t("netErr")); }
     busy = false; saveChat();
@@ -4996,6 +5126,7 @@ function vaFail(key, fatal) {
   else setVState("idle");
 }
 function vaListen(mode) {
+  if (VAllow.active) return; // v202: a voice-allow owns the mic while it listens — never run two recognizers
   if (!SR || document.hidden || $("#main").hidden) return;
   vaKill(); const r = new SR(); VA.r = r; VA.interim = ""; VA.errShown = false;
   // v177: tap-to-talk is single-shot (continuous=true ends instantly on
@@ -5649,7 +5780,12 @@ function renderKeys() {
   renderCfToken();
 }
 $("#consent").onchange = e => { S.consent = e.target.checked; store.set("consent", S.consent); syncOneTapBtn(); };
-function needConsent(then) { if (S.consent) return true; sheet(t("needConsent"), [{ label: t("allow"), primary: true, fn: () => { S.consent = true; store.set("consent", true); $("#consent").checked = true; then && then(); } }, { label: t("cancel") }]); return false; }
+function needConsent(then) {
+  if (S.consent) return true;
+  const allowFn = () => { S.consent = true; store.set("consent", true); $("#consent").checked = true; then && then(); };
+  sheet(t("needConsent"), [{ label: t("allow"), primary: true, fn: allowFn }, { label: t("cancel") }], { text: t("needConsent") + " " + t("voiceAllowHint"), onYes: allowFn });
+  return false;
+}
 /* v48 (R54): the per-provider paste/save helpers, the OpenRouter OAuth
    detour and the voice guide were removed with the provider cards —
    manual setup is now only the Add Model form above (and chat). */
@@ -5699,14 +5835,17 @@ function renderSetupNotice() {
   d.className = "msg bot setup-box setup-notice";
   const p = document.createElement("div"); p.textContent = t("setupAsk"); d.appendChild(p);
   const row = document.createElement("div"); row.className = "act";
+  let va = null; // v202: voice Allow — the same grant/decline by voice, no tap needed
+  const doGo = () => { store.del("setupDeclined"); d.remove(); setupNoticeEl = null; startOneTapSetup(true); };
+  const doLater = () => { store.set("setupDeclined", true); setupPromptShown = false; d.remove(); setupNoticeEl = null; toast(t("gsDeclined")); };
   const go = document.createElement("button"); go.className = "pill go"; go.textContent = t("setupAllow");
-  go.onclick = () => { store.del("setupDeclined"); d.remove(); setupNoticeEl = null; startOneTapSetup(true); };
+  go.onclick = () => { if (!va || va.done || va.resolve("tap")) doGo(); };
   const later = document.createElement("button"); later.className = "pill"; later.textContent = t("later");
-  later.onclick = () => { store.set("setupDeclined", true); setupPromptShown = false; d.remove(); setupNoticeEl = null; toast(t("gsDeclined")); };
+  later.onclick = () => { if (!va || va.done || va.resolve("tap")) doLater(); };
   row.append(go, later); d.appendChild(row);
   host.appendChild(d); setupNoticeEl = d;
   host.scrollTop = host.scrollHeight;
-  if (S.vf) speak(t("setupAsk"));
+  va = startVoiceAllow({ text: t("setupAsk") + " " + t("voiceAllowHint"), onYes: doGo, onNo: doLater, alive: () => setupNoticeEl === d && document.body.contains(d) });
 }
 /* Pre-v38 setup/status shape {active, finished, keys}: setup is needed when
    no setup run is active, no finished "done" is recorded, and no provider
@@ -5759,7 +5898,7 @@ function maybeAskBackup(backupCount) {
       else toast((d && d.error) || t("netErr"), true);
     } catch { toast(t("netErr"), true); }
   };
-  sheet(t("serverSetupAsk"), [{ label: t("allow") || "Allow", primary: true, fn: go }, { label: t("later") }]);
+  sheet(t("serverSetupAsk"), [{ label: t("allow") || "Allow", primary: true, fn: go }, { label: t("later") }], { text: t("serverSetupAsk") + " " + t("voiceAllowHint"), onYes: go });
 }
 /* Ajju 2026-12-07 — fallback CYCLE auto-add: when all 6 servers are
    limit-dead the pool emits "pool-exhausted"; Julie herself adds 3
@@ -5805,9 +5944,10 @@ async function startServerSetup() {
       else toast((d && d.error) || t("netErr"), true);
     } catch { toast(t("netErr"), true); }
   };
-  sheet(t("serverSetupAsk"), [{ label: t("allow") || "Allow", primary: true, fn: go }, { label: t("later") }]);
+  sheet(t("serverSetupAsk"), [{ label: t("allow") || "Allow", primary: true, fn: go }, { label: t("later") }], { text: t("serverSetupAsk") + " " + t("voiceAllowHint"), onYes: go });
 }
 let notifCacheAt = 0;
+const notifVoiceAsked = new Set(); // v202: voice-ask each pending notification once per page load
 function notifText(nt) { return nt.kind === "models" ? t("notifModels", nt.nextTarget || 0) : t("notifServers", nt.extra || 3); }
 function notifShowError(reason) {
   const badge = $("#notifBadge"); if (badge) badge.hidden = true;
@@ -5840,6 +5980,16 @@ async function loadNotifications(force) {
   el.innerHTML = show.length ? show.map(nt => { const days = Math.max(0, Math.ceil(((+nt.expiresAt || 0) - Date.now()) / 86400000)); const exp = nt.status === "expired"; return `<div class="notif-row"><div class="grow"><div class="d-desc">${esc(notifText(nt))}</div><div class="muted small">${esc(exp ? t("notifExpired") : t("notifExpires", days))}</div></div>${exp ? "" : `<button class="d-btn" data-notif-allow="${esc(nt.id)}">${esc(t("allow"))}</button><button class="d-btn ghost" data-notif-dismiss="${esc(nt.id)}">${esc(t("notifDismiss"))}</button>`}</div>`; }).join("") : `<p class="muted small">${esc(t("notifEmpty"))}</p>`;
   el.querySelectorAll("[data-notif-allow]").forEach(b => b.onclick = async () => { b.disabled = true; const r = await api("notifications/allow", { method: "POST", json: { id: b.dataset.notifAllow }, primary: true }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); });
   el.querySelectorAll("[data-notif-dismiss]").forEach(b => b.onclick = async () => { await api("notifications/dismiss", { method: "POST", json: { id: b.dataset.notifDismiss }, primary: true }).catch(() => {}); loadNotifications(true); });
+  // v202: voice Allow — the first pending notification is also asked by
+  // voice (once per notification per page load); a voice "yes" grants it,
+  // a voice "no" dismisses it, exactly as the taps would.
+  const firstPending = pending[0];
+  if (firstPending && !notifVoiceAsked.has(firstPending.id)) {
+    notifVoiceAsked.add(firstPending.id);
+    const btn = [...el.querySelectorAll("[data-notif-allow]")].find(b => b.dataset.notifAllow === firstPending.id);
+    const dis = [...el.querySelectorAll("[data-notif-dismiss]")].find(b => b.dataset.notifDismiss === firstPending.id);
+    if (btn) voiceAllowForButton(btn, notifText(firstPending) + " " + t("voiceAllowHint"), () => { if (dis) dis.click(); }, () => document.body.contains(btn) && !btn.disabled);
+  }
 }
 $("#notifBtn").onclick = () => { const panel = $("#notifPanel"); const open = panel.hidden; panel.hidden = !open; $("#notifBtn").setAttribute("aria-expanded", String(open)); if (open) loadNotifications(true); };
 $("#notifClose").onclick = () => { $("#notifPanel").hidden = true; $("#notifBtn").setAttribute("aria-expanded", "false"); };
@@ -5888,6 +6038,7 @@ async function loadSetupState() {
    — a user who never started setup is never nagged. The button re-uses the
    Connect Google flow (connect/link google); after consent, pollSetup()
    picks up the new state and the setup resumes on its own. */
+let gmailCardVoiceAsked = false; // v202: voice-ask the Gmail card once per showing
 function renderGmailConsentCard(d) {
   const card = $("#gmailConsentCard"); if (!card) return;
   const g = d && d.gmail ? String(d.gmail.state || "").toLowerCase() : "";
@@ -5901,6 +6052,12 @@ function renderGmailConsentCard(d) {
     $("#gmailConsentSub").textContent = t("gmailConsentLine");
     $("#gmailConsentBtn").textContent = t("gmailAllowBtn");
   }
+  // v202: voice Allow — a voice "yes" taps the Gmail Allow button (starts
+  // the Google OAuth flow, exactly as the tap would); ask once per showing.
+  if (showCard && !gmailCardVoiceAsked) {
+    gmailCardVoiceAsked = true;
+    voiceAllowForButton($("#gmailConsentBtn"), t("gmailConsentLine") + " " + t("voiceAllowHint"), null, () => !card.hidden && !!document.querySelector("#gmailConsentBtn"));
+  } else if (!showCard) gmailCardVoiceAsked = false;
 }
 $("#setupRetryBtn") && ($("#setupRetryBtn").onclick = () => startOneTapSetup());
 $("#gmailConsentBtn") && ($("#gmailConsentBtn").onclick = () => connectLink("google"));
