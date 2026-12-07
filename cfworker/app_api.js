@@ -645,7 +645,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     if (pr) { h.push({ role: "assistant", content: pr }); await remember(env, u.n, h); return { reply: pr, video_started: false, premium_required: false, brain: u.via || "shared" }; }
   }
   const busyNow = await env.KV.get(`busy:${u.n}`);
-  const appjob = JSON.parse((await env.KV.get(`appjob:${u.n}`)) || "null");
+  let appjob = JSON.parse((await env.KV.get(`appjob:${u.n}`)) || "null"); // v183: let — the orphan cleanup below may clear it
   const newOrder = isNewTopicOrder(cleanText); // v51 (G1): a NEW topic starts a NEW job — never an amendment, never a saved preference
   // v122: the running job from real records (busy flag OR pointers
   // with a non-terminal state) — corrections and status read THIS,
@@ -655,6 +655,78 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // ledger) that the live path somehow missed is replayed onto the
   // running job before answering — history is never forgotten.
   if (activeJob) { try { const doneTexts = new Set(((activeJob.appjob && activeJob.appjob.corrections) || []).map(c => c.text)); for (const e of await instrLedger(env, u.n)) { if (e.at >= (activeJob.at || 0) && !doneTexts.has(e.t) && isJobCorrection(e.t)) { await applyJobCorrection(env, u.n, activeJob, e.t); activeJob = await activeVideoJob(env, u.n).catch(() => activeJob); } } } catch {} }
+  // v183 (cross-tab leak, Ajju 2026-12-07): a video job belongs to the
+  // chat tab that started it. Job state is keyed per user only, so a
+  // new tab's "hi" used to surface the old tab's job ("Your video job
+  // is on record — 16th century ocean cruise ship…"). Ownership, in
+  // order: tabjob pointer written at create time > appjob.tab >
+  // (pre-fix jobs only) tab created within 2 min after the job
+  // started. No tab id (WhatsApp/voice) = one conversation: legacy
+  // global behavior. A tab that does not own the job never sees it.
+  const tabId = String((opts && opts.tabId) || "");
+  const tabTs = Number((opts && opts.tabTs) || 0) || 0;
+  const jobIdNow = (activeJob && activeJob.job) || (appjob && appjob.job) || "";
+  const jobAtNow = (activeJob && activeJob.at) || (appjob && appjob.at) || 0;
+  // A finished/failed job may already have lost its appjob pointer
+  // (rescue deletes it) — the latest History entry is the fallback
+  // candidate, so "finish cheyu" in the owning tab still works.
+  let latestHist = null;
+  if (tabId && !jobIdNow) { try { latestHist = (await histList(env, u.n, 1))[0] || null; } catch {} }
+  let candJob = jobIdNow || (latestHist && latestHist.job) || "";
+  let candAt = jobAtNow || (latestHist && latestHist.at) || 0;
+  let tabPtr = null, otherTabOwns = false;
+  // A job whose appjob pointer is already gone (orphan cleanup) still
+  // leaves its tabjob pointer — this tab's own pointer is the fallback
+  // candidate, so "finish cheyu" in the owning tab still works.
+  if (tabId && !candJob) {
+    try { tabPtr = parseRec(await env.KV.get(`tabjob:${u.n}:${tabId}`)); } catch {}
+    if (tabPtr && tabPtr.job) { candJob = tabPtr.job; candAt = tabPtr.at || 0; }
+  }
+  if (tabId && candJob) {
+    try { tabPtr = parseRec(await env.KV.get(`tabjob:${u.n}:${tabId}`)); } catch {}
+    if (!tabPtr || tabPtr.job !== candJob) {
+      try {
+        const listed = await env.KV.list({ prefix: `tabjob:${u.n}:` });
+        for (const k of (listed.keys || [])) {
+          if (k.name === `tabjob:${u.n}:${tabId}`) continue;
+          const p = parseRec(await env.KV.get(k.name));
+          if (p && p.job === candJob) { otherTabOwns = true; break; }
+        }
+      } catch {}
+    }
+  }
+  const jobHere = !tabId ? true : !!(candJob && !otherTabOwns && (
+    (tabPtr && tabPtr.job === candJob) ||
+    (appjob && appjob.tab && appjob.tab === tabId) ||
+    (!appjob?.tab && tabTs && tabTs <= candAt + 2 * 60 * 1000)
+  ));
+  if (jobHere && tabId && candJob && appjob && appjob.tab === tabId && (!tabPtr || tabPtr.job !== candJob)) {
+    await env.KV.put(`tabjob:${u.n}:${tabId}`, JSON.stringify({ job: candJob, num: (activeJob && activeJob.hist && activeJob.hist.n) || (appjob && appjob.num) || null, topic: topicFromBrief((appjob && appjob.brief) || ""), at: Date.now() }), { expirationTtl: 86400 * 2 }).catch(() => {});
+  }
+  // v183: an appjob pointer with no History entry, no job record and
+  // no busy flag older than STALE_PROGRESS_MS is an orphaned dead job
+  // (the Dec 6 16th-century job: server limit hit, no record ever
+  // landed). Only the owning tab may clear it — a foreign tab never
+  // touches it — and the owning tab is told it failed instead of
+  // "still being made".
+  let orphanDead = null;
+  if (jobHere && !activeJob && appjob && appjob.job && !busyNow) {
+    const oAge = Date.now() - (appjob.at || 0);
+    if (oAge >= STALE_PROGRESS_MS) {
+      const oHist = appjob.num ? await histGet(env, u.n, appjob.num).catch(() => null) : null;
+      const oJr = await env.KV.get(`job:${appjob.job}`).catch(() => null);
+      if (!oHist && !oJr) {
+        orphanDead = { job: appjob.job, topic: topicFromBrief(appjob.brief || "") };
+        // Keep the tabjob pointer (with topic) so "finish cheyu" in
+        // this same tab can still restart the topic after the appjob
+        // pointer is gone — the greeting's restart offer depends on it.
+        if (tabId) await env.KV.put(`tabjob:${u.n}:${tabId}`, JSON.stringify({ job: appjob.job, num: appjob.num || null, topic: orphanDead.topic, at: Date.now() }), { expirationTtl: 86400 * 2 }).catch(() => {});
+        await env.KV.delete(`appjob:${u.n}`).catch(() => {});
+        if ((await env.KV.get(`curjob:${u.n}`).catch(() => null)) === appjob.job) await env.KV.delete(`curjob:${u.n}`).catch(() => {});
+        appjob = null;
+      }
+    }
+  }
   // v117: word boundaries — bare "ready" matched inside "already"
   // ("already oka video send chesa" was misread as a status question).
   // v122: "Entha ayindhi" / "Entha percent complete chesav" are
@@ -674,9 +746,12 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // point at the video already in this chat — finish/deliver THAT one,
   // never upload copy for a video that does not exist.
   const isContRef = /(already\s+icha|icha\s+kadha|ichina\s+topi|finish\s+cheyu|malli\s+ndhuku|topic\s+aduguthunnav|adhe\s+topic)/i.test(cleanText) || failedVideoCtx || /\b(1st|first|video\s*\d+|ah\s+video|aa\s+video|adhe\s+video)\b[^.?!]{0,30}\b(cheyu|cheyyi|ivvu|finish)\b/i.test(cleanText) || /\bvideo\s+ivvu\b/i.test(cleanText);
-  if (isContRef && !activeJob) {
+  if (jobHere && isContRef && !activeJob) {
     const contHist = lastHist || (await histList(env, u.n, 1))[0] || null;
-    let contTopic = topicFromBrief((contHist && contHist.topic) || (appjob && appjob.brief) || "");
+    // The latest History entry may belong to a different video than
+    // this tab's job (e.g. an orphan whose appjob pointer is gone) —
+    // prefer this tab's own pointer topic when they disagree.
+    let contTopic = topicFromBrief(((contHist && contHist.job === candJob) ? (contHist.topic || "") : ((tabPtr && tabPtr.topic) || (contHist && contHist.topic) || "")) || (appjob && appjob.brief) || "");
     if (!contTopic) { for (const m of [...h].reverse()) { if (m && m.role === "user") { const tp = extractTopic(String(m.content || "")); if (tp) { contTopic = tp; break; } } } }
     if (contHist && contHist.state === "done") {
       const a2 = lang === "en" ? "Your video is ready — it's in My videos (History), you can watch and download it there." : "Nee video ready ayyindhi — My videos (History) lo undhi, akkada nunchi chusi download cheskovachu.";
@@ -691,14 +766,33 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
       if (!tk.ok) a2 = tokMsg(lang, tk);
       else {
         const sc = await startCreate(env, u.n, brief, cleanText).catch(() => null);
-        if (sc) { await recordSpend(env, sc.job, u.n, tk, cost); await env.KV.put(`appjob:${u.n}`, JSON.stringify({ at: Date.now(), brief: brief.slice(0, 200), job: sc.job, num: sc.num, spec: { ...(await ledgerSpec(env, u.n, h)), ...parseJobSpec(brief) } }), { expirationTtl: 86400 * 2 }); a2 = lang === "en" ? `I remember your topic — ${contTopic}. The earlier job had stopped, so I've restarted the same topic now. I'll send it here when it's ready.` : `Nee topic gurthu undhi — ${contTopic}. Patha job aagipoyindhi, adhe topic ippudu malli start chesa. Ready ayyaka ikkade pampistha.`; }
+        if (sc) { await recordSpend(env, sc.job, u.n, tk, cost); await env.KV.put(`appjob:${u.n}`, JSON.stringify({ at: Date.now(), brief: brief.slice(0, 200), job: sc.job, num: sc.num, ...(tabId ? { tab: tabId } : {}), spec: { ...(await ledgerSpec(env, u.n, h)), ...parseJobSpec(brief) } }), { expirationTtl: 86400 * 2 }); await recordJobTab(env, u.n, tabId, sc.job, sc.num, topicFromBrief(brief)); a2 = lang === "en" ? `I remember your topic — ${contTopic}. The earlier job had stopped, so I've restarted the same topic now. I'll send it here when it's ready.` : `Nee topic gurthu undhi — ${contTopic}. Patha job aagipoyindhi, adhe topic ippudu malli start chesa. Ready ayyaka ikkade pampistha.`; }
         else { await tokRefund(env, u.n, tk, cost); a2 = lang === "en" ? `I remember your topic — ${contTopic} — but the video machine didn't start just now. Your tokens were returned; say "finish cheyu" again in a few minutes.` : `Nee topic gurthu undhi — ${contTopic} — kaani video machine ippudu start avvaledu. Tokens venakki ichesa; konchem sepu tarvatha "finish cheyu" ani malli cheppu.`; }
       }
       h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
       return { reply: a2, video_started: true, video_job: null, premium_required: false, brain: u.via || "shared" };
     }
   }
-  if ((isStatusQ || isContRef) && (activeJob || busyNow || appjob || lastHist)) {
+  // v183: a job that lives in another tab is never mentioned here —
+  // the owning tab alone is told it failed; a foreign tab is told
+  // plainly that no video runs in THIS chat.
+  if (jobHere && orphanDead && (isStatusQ || isContRef)) {
+    const tp = orphanDead.topic;
+    const a2 = lang === "en" ? `Your${tp ? ` ${tp}` : ""} video didn't finish. The video machine stopped midway and never responded. Say "finish cheyu" and I'll restart the same topic.` : `Nee${tp ? ` ${tp}` : ""} video finish avvaledhu. Video machine madhyalo aagipoyindhi, response raledhu. "Finish cheyu" ani cheppu, adhe topic malli start chestha.`;
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
+  }
+  if (!jobHere && candJob && isStatusQ) {
+    const a2 = lang === "en" ? "No video is running in this chat. Tell me a topic and I'll start one." : "Ippudu ee chat lo em video run avvatledhu. Topic cheppu, start chestha.";
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
+  }
+  if (!jobHere && candJob && isContRef) {
+    const a2 = lang === "en" ? "That video lives in the chat where you started it — open that tab and say \"finish cheyu\" there." : "Aa video adhi start chesina chat lo undhi — aa tab open chesi akkada \"finish cheyu\" ani cheppu.";
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
+  }
+  if (jobHere && (isStatusQ || isContRef) && (activeJob || busyNow || appjob || lastHist)) {
     const a2 = await videoStatusReply(env, u.n, lang, activeJob, appjob, lastHist, cleanText);
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
@@ -720,7 +814,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // language/tool, on-screen words language) updates THAT job's
   // recorded spec and is answered honestly — noted on the job,
   // never "Done — added" while the video is still rendering.
-  if (activeJob && !newOrder && isJobCorrection(cleanText)) {
+  if (jobHere && activeJob && !newOrder && isJobCorrection(cleanText)) {
     const spec = await applyJobCorrection(env, u.n, activeJob, cleanText);
     const sum = specSummary(spec, lang);
     let a2 = lang === "en" ? `Noted for this running video — ${sum || "your change"} is recorded on the job. The video is still being made; I'll send it here when it's ready.` : `Note chesa — ee running video ki ${sum || "nee change"} job lo record chesa. Video inka tayaru avuthondi; ready ayyaka ikkade pampistha.`; if (longPlan) a2 += "\n" + checklistEvidenceText(longPlan, specEvidenceText(spec), lang, true);
@@ -731,7 +825,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // amendment to THAT video (Hark behaviour) — stored structurally on
   // the job's record for the runner's checkpoints, answered in one
   // line, never queued as a "next video".
-  if (activeJob && !newOrder && isAmendment(cleanText)) {
+  if (jobHere && activeJob && !newOrder && isAmendment(cleanText)) {
     await addAmendment(env, activeJob.job, cleanText);
     let a2 = amendReplyLine(lang, cleanText); if (longPlan) a2 += "\n" + checklistEvidenceText(longPlan, "", lang, true);
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
@@ -761,7 +855,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
       const sc = await startEditCreate(env, u.n, lp, cleanText, lentry).catch(() => null);
       if (!sc) { await tokRefund(env, u.n, tk, cost); const a2 = lang === "en" ? "The edit machine didn't start — try again in a few minutes. Your tokens were returned." : "Edit machine start avvaledu — konchem sepu tarvatha malli try cheyyi. Nee tokens venakki ichesa."; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
       await recordSpend(env, sc.job, u.n, tk, cost);
-      await env.KV.put(`appjob:${u.n}`, JSON.stringify({ at: Date.now(), brief: ("edit: " + cleanText).slice(0, 200), job: sc.job, num: sc.num }), { expirationTtl: 86400 * 2 });
+      await env.KV.put(`appjob:${u.n}`, JSON.stringify({ at: Date.now(), brief: ("edit: " + cleanText).slice(0, 200), job: sc.job, num: sc.num, ...(tabId ? { tab: tabId } : {}) }), { expirationTtl: 86400 * 2 }); await recordJobTab(env, u.n, tabId, sc.job, sc.num, topicFromBrief((appjob && appjob.brief) || ""));
       const a2 = lang === "en" ? "Got it — editing that video with just your change. I'll send it here when it's ready." : "Sare, aa video ni nee change tho edit chesthunna. Ready ayyaka ikkade pampistha.";
       h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
       return { reply: a2, video_started: true, video_job: sc.job, video_num: sc.num, premium_required: false, brain: u.via || "shared" };
@@ -785,8 +879,26 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     if (/^\s*(ajju|julie|divya)[\s!.]*$/i.test(cleanText)) { const a2 = lang === "en" ? "I'm here. What do you need?" : "Unna ajju. Em kavali?"; h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h); return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     if (/^\s*(hi+|hello|hey|helo|hai|namaste|hii+)[\s!.]*$/i.test(cleanText)) {
       let a2;
-      if (activeJob || appjob) a2 = await videoStatusReply(env, u.n, lang, activeJob, appjob, lastHist, cleanText);
-      else if (busyNow) a2 = lang === "en" ? "Hi! Your video is still being made — I'll send it here when it's ready." : "Hi! Nee video inka tayaru avuthondi — ready ayyaka ikkade pampistha.";
+      // v183 (cross-tab leak, Ajju 2026-12-07): a greeting never
+      // surfaces another tab's video job. Only this tab's own job is
+      // mentioned here; a foreign tab gets a plain greeting.
+      if (jobHere && orphanDead) {
+        const tp = orphanDead.topic;
+        a2 = lang === "en" ? `Hi — your${tp ? ` ${tp}` : ""} video didn't finish. The video machine stopped midway and never responded. Say "finish cheyu" and I'll restart the same topic.` : `Hi — nee${tp ? ` ${tp}` : ""} video finish avvaledhu. Video machine madhyalo aagipoyindhi, response raledhu. "Finish cheyu" ani cheppu, adhe topic malli start chestha.`;
+      } else if (jobHere) {
+        // A stale job in ITS OWN tab is rescued first, so "hi" can
+        // never call a dead job "still being made".
+        await rescueStuckJobs(env, u.n);
+        activeJob = await activeVideoJob(env, u.n).catch(() => activeJob);
+        const appjob2 = JSON.parse((await env.KV.get(`appjob:${u.n}`)) || "null");
+        const last2 = (await histList(env, u.n, 1))[0] || null;
+        if (!activeJob && !appjob2 && last2 && ["failed", "error", "cancelled"].includes(String(last2.state || "")) && last2.job === candJob) {
+          const tp = topicFromBrief(last2.topic || "");
+          a2 = lang === "en" ? `Hi — your${tp ? ` ${tp}` : ""} video didn't finish. The video machine stopped midway and never responded. Say "finish cheyu" and I'll restart the same topic.` : `Hi — nee${tp ? ` ${tp}` : ""} video finish avvaledhu. Video machine madhyalo aagipoyindhi, response raledhu. "Finish cheyu" ani cheppu, adhe topic malli start chestha.`;
+        } else if (activeJob || appjob2) a2 = await videoStatusReply(env, u.n, lang, activeJob, appjob2, last2, cleanText);
+        else if (busyNow) a2 = lang === "en" ? "Hi! Your video is still being made — I'll send it here when it's ready." : "Hi! Nee video inka tayaru avuthondi — ready ayyaka ikkade pampistha.";
+        else a2 = lang === "en" ? "Hi! I'm here — tell me what you need." : "Hi! Nenu ikkade unnanu — em kavalo cheppu.";
+      }
       else a2 = lang === "en" ? "Hi! I'm here — tell me what you need." : "Hi! Nenu ikkade unnanu — em kavalo cheppu.";
       h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
       return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
@@ -794,7 +906,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   }
   if (resumeBrief) { ans = lang === "en" ? "Starting your video now." : "Nee video start chesthunna."; mm = [null, resumeBrief]; }
   else {
-    const videoish = newOrder || isCreateOrder(cleanText) || isNoVideoEditOrder(cleanText) || isJobCorrection(cleanText) || activeJob || busyNow || pendParked || crtPend || resumeBrief || /(video|reel|short|edit|upload|voice|caption|documentary)/i.test(cleanText);
+    const videoish = newOrder || isCreateOrder(cleanText) || isNoVideoEditOrder(cleanText) || isJobCorrection(cleanText) || (jobHere && (activeJob || busyNow)) || pendParked || crtPend || resumeBrief || /(video|reel|short|edit|upload|voice|caption|documentary)/i.test(cleanText);
     const brainMsgs = [{ role: "system", content: videoish ? appSys(u.owner, lang) : (LEAN_SYS + "\n\n" + PROCESSING_RULES + REPLY_SYSTEM) }, ...(await memContext(env, u.n, cleanText))]; if (longPlan) brainMsgs.push(checklistContext(longPlan));
     if (addMk.plugin) brainMsgs.push({ role: "system", content: pluginDirective(addMk.plugin) });
     if (addMk.fileId) { const fm = JSON.parse((await env.KV.get(`filemeta:${addMk.fileId}`)) || "null"); if (fm && fm.owner === u.n) brainMsgs.push({ role: "system", content: `ATTACHED FILE (composer add menu): ${fm.name} (${fm.type}, ${fm.size} bytes), staged id ${addMk.fileId}.${fm.excerpt ? " File text excerpt: " + fm.excerpt : " Binary file — contents were not read; do not claim to have read it."}` }); }
@@ -900,7 +1012,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     // the spend lands in the same refund branch as a dispatch fail
     // and is never stranded unrecorded.
     sc = await startCreate(env, u.n, brief, cleanText).catch(() => null); started = !!sc;
-    if (started) { startedEvidence = brief + " " + specEvidenceText({ ...ledSpec, ...parseJobSpec(brief) }); await vidCount(env, u.n); await recordSpend(env, sc.job, u.n, tk, cost); await env.KV.put(`appjob:${u.n}`, JSON.stringify({ at: Date.now(), brief: brief.slice(0, 200), job: sc.job, num: sc.num, spec: { ...ledSpec, ...parseJobSpec(brief) } }), { expirationTtl: 86400 * 2 }); }
+    if (started) { startedEvidence = brief + " " + specEvidenceText({ ...ledSpec, ...parseJobSpec(brief) }); await vidCount(env, u.n); await recordSpend(env, sc.job, u.n, tk, cost); await env.KV.put(`appjob:${u.n}`, JSON.stringify({ at: Date.now(), brief: brief.slice(0, 200), job: sc.job, num: sc.num, ...(tabId ? { tab: tabId } : {}), spec: { ...ledSpec, ...parseJobSpec(brief) } }), { expirationTtl: 86400 * 2 }); await recordJobTab(env, u.n, tabId, sc.job, sc.num, topicFromBrief(brief)); }
     // v37 (fix F): the "started" reply is only true once the job is queued.
     // A failed dispatch replaces it with an honest failure + token refund.
     else { await tokRefund(env, u.n, tk, cost); ans = lang === "en" ? "The video machine didn't start — try again in a few minutes. Your tokens were returned." : "Video machine start avvaledu — konchem sepu tarvatha malli try cheyyi. Nee tokens venakki ichesa."; }
@@ -1554,7 +1666,7 @@ async function appApi(req, env, url, ctx) {
     const text = String(body.text || "").trim().slice(0, 4000);
     if (!text) return appJson(req, { ok: false, error: "empty" }, 400);
     const tk = await tokSpend(env, u.n, TOK.COST.chat); if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
-    return appJson(req, { ok: true, ...(await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) })) });
+    return appJson(req, { ok: true, ...(await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs })) });
   }
   if (p === "voice" && req.method === "POST") {
     const fd = await req.formData().catch(() => null); const f = fd && fd.get("audio");
@@ -3988,6 +4100,11 @@ function topicFromBrief(brief) {
   if (s.length > 80) { s = s.slice(0, 80); const cut = s.lastIndexOf(" "); if (cut > 20) s = s.slice(0, cut); }
   return s.replace(/\s+\b[A-Za-z]\b$/, "").replace(/[\s.]+$/, "").trim();
 }
+// v183: record which chat tab started a job (ownership for tab scoping).
+async function recordJobTab(env, n, tabId, job, num, topic) {
+  if (!tabId || !job) return;
+  await env.KV.put(`tabjob:${n}:${tabId}`, JSON.stringify({ job, num: num ?? null, topic: topic ? String(topic).slice(0, 120) : "", at: Date.now() }), { expirationTtl: 86400 * 2 }).catch(() => {});
+}
 // v122: the user's currently-running video job from REAL records —
 // busy flag OR the appjob/curjob pointers with a non-terminal
 // History/job state (the busy flag alone expires at 20 min and
@@ -4616,12 +4733,15 @@ async function rescueStuckJobs(env, n, exceptJob = "") {
   const now = Date.now();
   const deadEntry = x => {
     if (!x || x.has_result) return false;
-    if (x.state !== "editing" && x.state !== "running") return false;
+    if (["done", "failed", "cancelled", "error"].includes(x.state)) return false;
     // v73: never started — still "editing", no progress, old enough.
     if (x.state === "editing" && (x.pct || 0) === 0 && x.at && now - x.at >= STUCK_JOB_MS) return true;
     // v74: started, then the runner died mid-job (the pre-v74 rescue
     // only covered pct-0, so a progressed-then-killed job sat at
     // "running" forever with its tokens spent).
+    // v183: any other non-terminal state (queued/working/rendering/…)
+    // with no update for 75 min is the same dead job — the old
+    // editing/running allow-list let such jobs sit "live" forever.
     const ev = x.upd || x.at;
     return !!ev && now - ev >= STALE_PROGRESS_MS;
   };
@@ -5102,7 +5222,7 @@ async function appAssist(env, u, body, lang) {
   // R23/R24/R25: chat-first video flow goes to appTalk first, so upload intents,
   // style lists, reference blueprints and topic plans are never hijacked by the
   // edit-tab redirect below.
-  if (chatFirst(text)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "chat", free: true, ...r }; }
+  if (chatFirst(text)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs }); return { ok: true, intent: "chat", free: true, ...r }; }
   // v21: never swallow a create order here — "Make a 30s short" contains "short"
   // and used to get the edit hint instead of a video. Genuine how-to questions
   // (no order verb) still get the hint.
@@ -5112,7 +5232,7 @@ async function appAssist(env, u, body, lang) {
   // she was already given.
   if (/\b(edit|video|videos|reel|reels|short|shorts)\b|వీడియో|రీల్|ఎడిట్/i.test(text) && !isCreateOrder(text) && (/\?/.test(text) || /\b(entha sepu|eppudu|ayindha|ayinda|ready|status|inka|enduku|em ayindi|emayindi)\b/i.test(text))) {
     const hPrev = await history(env, u.n);
-    if (hPrev.some(m => /video|reel|short|topic|CREATE/i.test(String(m.content || "")))) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "chat", free: true, ...r }; }
+    if (hPrev.some(m => /video|reel|short|topic|CREATE/i.test(String(m.content || "")))) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs }); return { ok: true, intent: "chat", free: true, ...r }; }
   }
   // v117: previous-video references resolve from real records BEFORE
   // the edit hint — Julie must not ask for a re-send of a video she
@@ -5125,7 +5245,7 @@ async function appAssist(env, u, body, lang) {
   // job-correction path — the canned edit hint must never answer it.
   if (isJobCorrection(text) && !isCreateOrder(text)) {
     const aj = await activeVideoJob(env, u.n).catch(() => null);
-    if (aj) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "chat", free: true, ...r }; }
+    if (aj) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs }); return { ok: true, intent: "chat", free: true, ...r }; }
   }
   if (editHintRoute(text) && !isCreateOrder(text) && !isNoVideoEditOrder(text)) { const r = editHint(lang); const h = await history(env, u.n); const lastA = [...h].reverse().find(m => m.role === "assistant"); if (!lastA || String(lastA.content || "") !== r) { h.push({ role: "user", content: text }, { role: "assistant", content: r }); await remember(env, u.n, h); return { ok: true, intent: "edit", free: true, reply: r }; } /* v51 (F3): the one-line ask was already the last reply — never repeat it verbatim; fall through and let the intent/brain flow answer instead. */ }
   // v101 (R51 browser parity): a browse order delegates to appTalk's
@@ -5134,7 +5254,7 @@ async function appAssist(env, u, body, lang) {
   // it" into a search-link reply with no browser behind it (the exact
   // failure Ajju reported: the in-app browser not working like
   // Muse's). appTalk also owns the browse report/stop discipline.
-  if (isBrowseOrder(text)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "chat", free: true, ...r }; }
+  if (isBrowseOrder(text)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs }); return { ok: true, intent: "chat", free: true, ...r }; }
   let it = ruleIntent(text);
   if (!it && (ACTION_RX.test(text) || PREMIUM_RX.test(text))) it = await llmIntent(env, u.n, text);
   if (!it) it = { intent: "chat" };
@@ -5281,17 +5401,17 @@ async function appAssist(env, u, body, lang) {
         // "coming soon" upsell must never block payable work.
         const bal = await tokBalance(env, u.n).catch(() => null);
         const have = bal ? (bal.weekLeft + bal.pool + bal.planLeft) : 0;
-        if (bal && (bal.unlimited || have > 0)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "premium", free: false, ...r }; }
+        if (bal && (bal.unlimited || have > 0)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs }); return { ok: true, intent: "premium", free: false, ...r }; }
         // v50 (T2): zero balance gets the token message (need vs have) —
         // never a subscription pitch. Tokens are the only gate.
         const needTk = TOK.PER_MIN;
         const msgTk = tokMsg(lang, { need: needTk, have });
         await log(msgTk); return { ok: true, intent: "premium", free: false, quota: true, reply: msgTk };
       }
-      const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) }); return { ok: true, intent: "premium", free: false, ...r };
+      const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs }); return { ok: true, intent: "premium", free: false, ...r };
     }
     default: {
-      const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined) });
+      const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs });
       return { ok: true, intent: "chat", free: !r.premium_required, ...r, ...(r.premium_required ? { action: { type: "subscribe" } } : {}) };
     }
   }

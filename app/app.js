@@ -3972,14 +3972,14 @@ const snapshotMsgs = () => $$("#msgs .msg:not(.typing):not(.sys)").slice(-40).ma
   if (e.dataset.visual) { try { o.vis = JSON.parse(e.dataset.visual); } catch {} }
   return o;
 });
-function ensureTabs() { if (chatTabsState) return chatTabsState; const saved = store.get(tabsStoreKey(), null); if (saved && Array.isArray(saved.tabs) && saved.tabs.length) chatTabsState = saved; else { const legacy = store.get("chat", null); const first = { id: "t" + Date.now(), msgs: Array.isArray(legacy) ? legacy : [], ts: Date.now() }; chatTabsState = { activeId: first.id, tabs: [first] }; }
+function ensureTabs() { if (chatTabsState) return chatTabsState; const saved = store.get(tabsStoreKey(), null); if (saved && Array.isArray(saved.tabs) && saved.tabs.length) chatTabsState = saved; else { const legacy = store.get("chat", null); const first = { id: "t" + Date.now(), msgs: Array.isArray(legacy) ? legacy : [], ts: Date.now(), created: Date.now() }; chatTabsState = { activeId: first.id, tabs: [first] }; }
   // v195 (Ajju: new tab continued the old chat): each tab is its own
   // server conversation. The oldest tab keeps the legacy per-user
   // thread (conv null, seeded from server history as before); every
   // other tab carries conv = its id, so the Worker scopes the
   // active thread to that tab and a new tab starts fresh.
   if (!chatTabsState.tabs.some(x => "conv" in x)) { const oldest = [...chatTabsState.tabs].sort((a, b) => (a.ts || 0) - (b.ts || 0))[0]; chatTabsState.tabs.forEach(x => { x.conv = x === oldest ? null : x.id; }); }
-  persistTabs(); return chatTabsState; }
+  if (chatTabsState && Array.isArray(chatTabsState.tabs)) chatTabsState.tabs.forEach(t => { if (t && !t.created) t.created = t.ts || Date.now(); }); persistTabs(); return chatTabsState; }
 const convId = () => { const tb = activeTab(); return tb && tb.conv ? tb.conv : null; };
 const lastUserText = () => { const tb = activeTab(); const ms = (tb && tb.msgs) || []; for (let i = ms.length - 1; i >= 0; i--) if (ms[i].r === "user") return String(ms[i].c || ""); return ""; };
 function persistTabs() { if (chatTabsState) store.set(tabsStoreKey(), chatTabsState); renderTabCount(); }
@@ -3987,7 +3987,7 @@ function activeTab() { const st = ensureTabs(); return st.tabs.find(x => x.id ==
 function renderTabCount() { const st = chatTabsState || store.get(tabsStoreKey(), null); const el = $("#tabCount"); if (el) el.textContent = String(st && st.tabs ? st.tabs.length : 1); }
 function saveChat() { const tab = activeTab(); if (!tab) return; tab.msgs = snapshotMsgs(); tab.ts = Date.now(); store.set("chat", tab.msgs); persistTabs(); }
 function drawTab(tab) { $("#msgs").innerHTML = ""; if (!tab || !tab.msgs || !tab.msgs.length) return renderEmpty(); tab.msgs.forEach(x => bubble(x.r, x.c, x.vis ? { visual: x.vis } : x.v ? { vid: x.v } : {})); }
-function createChatTab() { saveChat(); const st = ensureTabs(); const curTab = activeTab(); st.tabs = st.tabs.filter(x => x === curTab || (x.msgs && x.msgs.length)); if (curTab && !(curTab.msgs && curTab.msgs.length)) { st.activeId = curTab.id; persistTabs(); renderTabCount(); closeTabSwitcher(); if (cur !== "chat") go("chat"); setTimeout(() => $("#input")?.focus(), 60); return; } const tab = { id: "t" + Date.now(), msgs: [], ts: Date.now(), conv: "t" + Date.now() }; tab.conv = tab.id; st.tabs.unshift(tab); st.activeId = tab.id; persistTabs(); setupBoxEl = null; renderEmpty(); renderTabCount(); closeTabSwitcher(); if (cur !== "chat") go("chat"); setTimeout(() => $("#input")?.focus(), 60); } // v51 (F4): untouched empty tabs are discarded, never piled up; "new chat" on an empty tab reuses it
+function createChatTab() { saveChat(); const st = ensureTabs(); const curTab = activeTab(); st.tabs = st.tabs.filter(x => x === curTab || (x.msgs && x.msgs.length)); if (curTab && !(curTab.msgs && curTab.msgs.length)) { st.activeId = curTab.id; persistTabs(); renderTabCount(); closeTabSwitcher(); if (cur !== "chat") go("chat"); setTimeout(() => $("#input")?.focus(), 60); return; } const tab = { id: "t" + Date.now(), msgs: [], ts: Date.now(), conv: "t" + Date.now(), created: Date.now() }; tab.conv = tab.id; st.tabs.unshift(tab); st.activeId = tab.id; persistTabs(); setupBoxEl = null; renderEmpty(); renderTabCount(); closeTabSwitcher(); if (cur !== "chat") go("chat"); setTimeout(() => $("#input")?.focus(), 60); } // v51 (F4): untouched empty tabs are discarded, never piled up; "new chat" on an empty tab reuses it
 function switchChatTab(id) { const st = ensureTabs(); if (id === st.activeId) { closeTabSwitcher(); return; } saveChat(); st.activeId = id; persistTabs(); setupBoxEl = null; drawTab(activeTab()); closeTabSwitcher(); if (cur !== "chat") go("chat"); }
 function closeChatTab(id) { const st = ensureTabs(); const i = st.tabs.findIndex(x => x.id === id); if (i < 0) return; const was = st.activeId === id; st.tabs.splice(i, 1); if (!st.tabs.length) { const tab = { id: "t" + Date.now(), msgs: [], ts: Date.now() }; tab.conv = tab.id; st.tabs.push(tab); st.activeId = tab.id; } else if (was) st.activeId = st.tabs[Math.min(i, st.tabs.length - 1)].id; persistTabs(); if (was) { setupBoxEl = null; drawTab(activeTab()); } renderTabList(); }
 const tabTitle = tab => { const f = (tab.msgs || []).find(m => m.r === "user" && m.c); return f ? String(f.c).slice(0, 60) : "New chat"; }; // v51 (F2): titles ONLY from the user's own first message — never assistant/system text (the busy wall became a tab title)
@@ -4018,8 +4018,8 @@ function getCoords() { return new Promise(res => { if (!navigator.geolocation) r
 async function assist(text, edited) {
   const local = localCommand(text); if (local) return { ok: true, local: true, ...local };
   const c = coords && Date.now() - coords.at < 86400000 ? coords : null;
-  let d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, conv: convId(), ...(edited ? { edited: true } : {}), ...(c ? { lat: c.lat, lon: c.lon } : {}) } });
-  if (d.need === "location") { const g = await getCoords(); if (g) d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, ...(edited ? { edited: true } : {}), lat: g.lat, lon: g.lon } }); }
+  let d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, conv: convId(), ...(edited ? { edited: true } : {}), ...(c ? { lat: c.lat, lon: c.lon } : {}), ...tabFields } });
+  if (d.need === "location") { const g = await getCoords(); if (g) d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, conv: convId(), ...(edited ? { edited: true } : {}), lat: g.lat, lon: g.lon, ...tabFields } }); }
   return d;
 }
 /* R40: chat-first video — a video attached in chat rides with the message as
