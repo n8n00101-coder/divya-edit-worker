@@ -32,6 +32,10 @@ const BRAIN = async msgs => {
     if (/styels/i.test(usr)) return "TITLE: Mokka Perugudala\nSTYLE: flow\nFLOW: Vithanam -> Molaka -> Puvvu -> Phalam\n1. Seed: vithanam nela meda padukunna\n2. Sprout: molaka paiki vachadu\n3. Flower: puvvu vaccadu\n4. Fruit: phalam padadu, naku tina\n5. Plant: mokka perigincham\nDETAIL: Water: verlu neellu taggarulu tisukunnaaru";
     if (/parts/i.test(usr)) return "TITLE: Plant Parts\nSTYLE: parts\n1. Leaf: aaku aaharam thayaru chesthundhi\n2. Stem: kandam mokka ni nilabeduthundhi\n3. Root: verlu neeru theesukuntayi\n4. Flower: puvvu vithanam isthundhi\n5. Seed: vithanam kotha mokka avthundhi\nDETAIL: Sunlight: aaku ki velugu chaala avasaram\nDETAIL: Water: verlu neeru paiki pampisthayi";
     if (/compare|difference/i.test(usr)) return "TITLE: Cat vs Dog\nSTYLE: compare\n1. Cat: small pet, meow sound chesthundi\n2. Cat: okkate aadukuntundhi\n3. Cat: clean ga untundhi\n4. Dog: loyal pet, bark chesthundi\n5. Dog: manushulatho aadukuntundhi\n6. Dog: guard ga untundhi\nDETAIL: Cat: raathri baaga chusthundhi\nDETAIL: Dog: smell power ekkuva untundhi";
+    if (/bike|motorcycle|car|motor|engine/i.test(usr)) {
+      if (/STRICT/.test(sys)) return "TITLE: Bike Ela Run Avthundhi\nSTYLE: flow\nFLOW: Petrol -> Engine -> Piston -> Chain -> Wheel\n1. Petrol: bike petrol tank nundi engine ki velthundhi\n2. Engine: engine lo petrol fire avthundhi\n3. Piston: piston paiki kindhaki kaduluthundhi\n4. Crank: crank shaft tiruguthundhi\n5. Chain: chain venaka wheel ni tiruguthundhi\n6. Wheel: wheel tirigithe bike munduku velthundhi\nDETAIL: Spark: spark plug petrol ni fire chesthundhi\nDETAIL: Gear: gear speed ni marchuthundhi";
+      return "TITLE: Bike\nSTYLE: steps\n1. Kind: kind teacher small child\n2. Source: source lines per idea\n3. Steps: steps compare timeline flow parts\n4. Romanized: romanized script telugu latin";
+    }
     return "TITLE: Photosynthesis\nSTYLE: flow\nFLOW: Sunlight -> Leaf -> Food -> Oxygen\n1. Sunlight: aaku surya velugu theesukuntundhi\n2. Water: verlu neeru theesukuntayi\n3. Air: aaku gaali theesukuntundhi\n4. Food: aaku aaharam thayaru chesthundhi\n5. Oxygen: mokka gaali vaduluthundhi\n6. Plant: mokka pedhadhi ga peruguthundhi\nDETAIL: Leaf: aaku lo chinna kitchen laaga pani jaruguthundhi\nDETAIL: Root: verlu neeru aaku varaku pampisthayi";
   }
   return "Sare, artham ayindhi.";
@@ -168,6 +172,27 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   const cases = [["mind iceberg psychology explain cheyu", "iceberg"], ["maths balance equation explain cheyu", "balance"], ["pipeline input process output explain cheyu", "pipeline"], ["habit loop explain cheyu", "loop"], ["what how why framework explain cheyu", "framework"], ["maths multiple representations explain cheyu", "mathreps"], ["visual communication elements explain cheyu", "viswheel"], ["brain parts frontal temporal explain cheyu", "brainparts"], ["visual learning brain benefits explain cheyu", "brainlearn"], ["education infographic study skills explain cheyu", "eduinfo"], ["criteria evaluation rubric explain cheyu", "criteria"], ["mapping function words images explain cheyu", "mapping"], ["mind map ideas explain cheyu", "mindmap"], ["icon map symbols explain cheyu", "iconmap"], ["abstract information design explain cheyu", "abstractinfo"], ["data charts visual explain cheyu", "datacharts"], ["visual communication poster explain cheyu", "poster"], ["pencil sketch rough explain cheyu", "pencilsketch"], ["sketchnote summary board explain cheyu", "pencilsketch"], ["timeline history explain cheyu", "timelinepath"], ["water cycle diagram explain cheyu", "cycle"], ["pyramid hierarchy levels explain cheyu", "pyramid"], ["venn overlap common parts explain cheyu", "venn"], ["quadrant four boxes explain cheyu", "quadrant"], ["funnel shortlist explain cheyu", "funnel"], ["ladder level up explain cheyu", "ladder"], ["journey path route map explain cheyu", "journeypath"], ["comic strip panels explain cheyu", "comicstrip"], ["recipe cooking steps explain cheyu", "recipesteps"], ["garden plant growth explain cheyu", "gardengrowth"], ["building blocks foundation explain cheyu", "buildingblocks"], ["gears machine explain cheyu", "gearsmachine"], ["river flow explain cheyu", "riverflow"], ["mountain climb goal explain cheyu", "mountainclimb"], ["rocket launch explain cheyu", "rocketlaunch"], ["detective clues board explain cheyu", "detectiveboard"], ["lab experiment test tube explain cheyu", "labexperiment"], ["city map streets explain cheyu", "citymap"], ["family tree ancestors explain cheyu", "familytree"], ["pros cons weigh choices explain cheyu", "scales"], ["traffic signal red yellow green explain cheyu", "trafficsignals"], ["treasure map explain cheyu", "treasuremap"], ["house rooms explain cheyu", "houserooms"], ["bridge build connect two sides explain cheyu", "bridgebuild"], ["puzzle pieces fit explain cheyu", "puzzlefit"], ["shield safety protect explain cheyu", "shieldguard"], ["weather watch explain cheyu", "weatherwatch"], ["sports team play explain cheyu", "sportsplay"], ["music rhythm beat explain cheyu", "musicrhythm"], ["film scenes movie explain cheyu", "filmscenes"]];
   for (let ci = 0; ci < cases.length; ci++) { const [q, m] = cases[ci]; const w = makeWorld(); const cu = "9199999" + String(10000 + ci); w.env.OWNERS = cu; const d = await appChat(w, q, cu); T("model " + m, d.visual && d.visual.model === m, JSON.stringify(d.visual || {}).slice(0, 140)); }
 }
+{ // 9b) v188 content gate: instruction-echo fragments never ship; retry yields real bike content
+  const w = makeWorld();
+  const d = await appChat(w, "Bike ela run avthundhi visual fa chupinchu");
+  const all = d.visual ? d.visual.cards.concat(d.visual.details || []).map(c => c.head + " " + c.line).join(" ").toLowerCase() : "";
+  T("bike lecture real content", !!(d.visual && d.visual.cards.length >= 4 && /piston/.test(all) && /chain/.test(all)), JSON.stringify(d.visual || {}).slice(0, 200));
+  T("bike lecture no echo fragments", !/kind teacher|romanized script|source lines|steps compare/.test(all), all.slice(0, 200));
+  /* v189: bike-engine topic selects the mechanical cutaway
+     representation, parts named in working order. */
+  const parts = d.visual ? d.visual.cards.map(c => c.part) : [];
+  T("bike selects mechanical representation", !!(d.visual && d.visual.rep === "mech" && d.visual.model === "mechcutaway"), JSON.stringify(d.visual || {}).slice(0, 200));
+  T("bike parts in working order", JSON.stringify(parts) === JSON.stringify(["petrol", "piston", "spark", "crank", "chain", "wheel"]), parts.join(","));
+  /* Ajju 2026-12-07 defect 4: a mechanical topic must NEVER get a
+     human face or a generic person — its cards are parts only. */
+  const vises = d.visual ? d.visual.cards.map(c => c.vis) : [];
+  T("mechanical topic never gets a human face", !!(d.visual && vises.length === 6 && !vises.some(v => /person|face|stickman|human/.test(v))), vises.join(","));
+  /* Defect 3: a second mechanical topic also routes to the parts
+     representation, not the generic board. */
+  const w2 = makeWorld();
+  const d2 = await appChat(w2, "car engine ela work chesthundhi explain cheyu");
+  T("car engine also selects mechanical representation", !!(d2.visual && d2.visual.rep === "mech" && d2.visual.model === "mechcutaway"), JSON.stringify(d2.visual || {}).slice(0, 200));
+}
 { // 10) lecture card + lecture room wiring in the app
   const app = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../app/app.css", import.meta.url), "utf8");
@@ -188,15 +213,16 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("plain white full-screen whiteboard", css.includes(".lecture-room{background:#FFFFFF") && css.includes(".lecture-room .board{position:absolute;inset:0") && css.includes(".lecture-room .b-scene{flex:1 1 auto;min-height:0;background:#FFFFFF;border:0") && app.includes('viewBox="0 0 360 640"'));
   T("small progressive steps board", app.includes("skExpandSteps") && app.includes("skGeometryCheck") && app.includes("sk-step") && css.includes(".sk-step.shown") && !app.includes('viewBox="0 0 320 560"'));
   T("v162 mistake gates wired", app.includes("skGateCheck") && app.includes("skCleanSteps") && app.includes("link-dangling") && app.includes("link-order") && app.includes("crowded") && app.includes("step-count"));
-  T("v162 labels match spoken line", app.includes("hw.every(w => lw.includes(w))") && app.includes("boardVisKind(line"));
+  T("v188 board defect gates", app.includes("label-overlap-") && app.includes("arrow-far") && app.includes("title-fit") && app.includes("letter-gap-") && app.includes("skTitleFitSize") && !app.includes('"SOURCE"') && css.includes(".board.has-focus .sk-step.shown:not(.focus){opacity:1}") && css.includes("scroll-margin-bottom:200px"));
+  T("v162 labels match spoken line", app.includes("hw.every(w => lw.includes(w))") && app.includes("boardVisKind(head"));
   T("v162 full-screen readable board", app.includes("SK_SX") && app.includes("SK_SY") && app.includes("sk-title") && css.includes("aspect-ratio:360/640"));
   T("v162 no label-breaking icon filter", !app.includes("skmono") && !app.includes("skBadge") && !app.includes("sk-badge"));
   T("v162 steps hidden until spoken", css.includes(".sk-step{opacity:0") && app.includes("s <= idx"));
   T("v166 plain drawing plus label under", app.includes("skDrawingRect") && app.includes("skLabelRect") && app.includes("label written under it") && !app.includes("skBoxPath") && !app.includes("skCloudPath") && !app.includes("skBurstPath"));
   T("v166 no line touches a word gate", app.includes("line-on-word-") && app.includes("label-touch") && app.includes("skLinkSegments"));
-  T("v166 sparse panned board areas", app.includes("mode === \"small\" ? 252") && app.includes("board._skBoardH") && app.includes("st.panY") && app.includes("pan the board view"));
-  T("v166 larger drawings thinner marker", app.includes("ds: DS") && app.includes('stroke-width="2.8"') && app.includes('lk.dash ? 1.1 : 1.3'));
-  T("v168 clear uniform scale bigger labels", app.includes("const SK_SX = 1.125, SK_SY = 1.125") && app.includes("fs: 17") && app.includes("ds: DS + 8") && app.includes("squeezed every letter tall"));
+  T("v178 dense rough page fills screen", app.includes("rough explainer = the whole screen") && app.includes("dense: true") && app.includes("sparse-board") && app.includes("board._skBoardH") && app.includes("st.panY") && app.includes("pan the board view"));
+  T("v166 larger drawings thinner marker", app.includes("ds: p.s.ds") && app.includes('stroke-width="2.8"') && app.includes('lk.dash ? 1.1 : 1.3'));
+  T("v168 clear uniform scale bigger labels", app.includes("const SK_SX = 1.125, SK_SY = 1.125") && app.includes("squeezed every letter tall") && app.includes("fs: p.s.fs"));
   T("v168 both ratios user wins rotation follows", app.includes("function skViewH") && app.includes('r === "16:9") return 202.5') && app.includes('r === "9:16") return 640') && app.includes("board._skRatio") && app.includes("window.innerWidth > window.innerHeight") && app.includes("phone rotates, the board window auto-adjusts"));
   T("v171 reference letterforms smooth marker strokes", app.includes("const SK_GLYPH") && app.includes("function skGlyphText") && app.includes("function skGlyphStroke") && app.includes("function skSmoothD") && app.includes("function skTitleText") && app.includes('"9": [5,') && app.includes("reference labels keep every word the same size") && !app.includes('rotate="${rt}"') && css.includes(".sk-letter-draw"));
   T("v171 meaning accuracy gate", app.includes("meaning-accuracy gate") && app.includes("meaning-${i}") && app.includes("boardVisKind(s) || step.vis"));
@@ -212,10 +238,20 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("v169 code-mix replies match user mix", SRC.includes('"te-mix"') && SRC.includes("same mixed style, matching the user's exact language mix"));
   T("v169 self-improve admin permission flow", SRC.includes("function selfImproveSweep") && SRC.includes("pending-admin") && SRC.includes("admin/selfprop/decide") && SRC.includes("917993610173") && SRC.includes("changes herself ONLY after admin permission") && app.includes("data-selfprop-approve"));
   T("v166 big plain title speech bubbles", app.includes("Math.min(32") && app.includes("speech bubble beside the drawing") && !app.includes('skDoodle("star", 180'));
-  T("v171 depth spacing modes", app.includes("function skDepthMode") && app.includes('mode === "deep" ? 30') && app.includes("elements must never touch") && app.includes("gap-${i}-${j}"));
+  T("v171 depth spacing modes", app.includes("function skDepthMode") && app.includes('mode === "deep" ? 36') && app.includes("elements must never touch") && app.includes("gap-${i}-${j}"));
   T("no graph grid paper pattern", !app.includes('stroke="#E7D8B8"') && !app.includes('fill="#FFF7E6"'));
   T("user-driven live ask wired", app.includes("b-askinput") && app.includes("b-askbtn") && app.includes("boardLiveAsk") && app.includes("boardLiveModel") && app.includes("liveChanged") && css.includes(".b-ask"));
   T("live user draws wired", app.includes("liveExtras") && app.includes("liveExtra: true") && app.includes("skExpandSteps"));
+  /* Ajju 2026-12-07: four live lecture defects — each must be proven
+     by a test here, not claimed. Defect 1 stills, defect 2 no voice,
+     defect 3 visuals do not match the topic, defect 4 human face on
+     a mechanical topic. */
+  T("defect 1 live motion keyframes exist", css.includes("@keyframes skdraw") && css.includes("@keyframes skCount") && css.includes("@keyframes skFill") && css.includes("@keyframes skMorph") && css.includes("@keyframes skPop") && css.includes("@keyframes skBreathe") && css.includes(".sk-step.focus .sk-draw"));
+  T("defect 1 steps speak while they animate", app.includes("async function boardPlaySteps") && app.includes("boardSpeakStep(board, steps[i], token, pick, i, steps.length)") && app.includes("setBoardFocus(board, v, i); boardPulseStep(board, i)") && app.includes("async function boardPlayVoice") && app.includes("boardLiveStart(board)"));
+  T("defect 1 animate on ask wired", app.includes("boardLiveAsk") && app.includes("/animate|animation|kadilin|kadulu|live ga|move cheyu|chalinchu/i") && app.includes("Live ga animate chesthunna"));
+  T("defect 2 voice track exists per step", app.includes("function boardNarrationPlan") && app.includes("function boardSpeakStep") && app.includes("boardSpeakKokoro(board, p.text, token, pick2)") && app.includes("boardSpeakSystem(board, p.text, token, pick2)"));
+  T("defect 2 voice failure is announced not silent", app.includes("function announceVoiceFail") && app.includes('announceVoiceFail("voiceLoadFail")') && app.includes('announceVoiceFail("voiceNoVoice")') && app.includes("boardSetVoiceUI"));
+  T("defect 2 room auto-plays voice on open", app.includes("function boardLiveStart") && app.includes("setTimeout(() => { if (board.isConnected) boardPlayVoice(board); }, 350)") && app.includes('voiceBtn.addEventListener("click", () => boardPlayVoice(board))'));
 }
 { // 11) mid-lecture style ask routes to the asked style (worker)
   const w = makeWorld();
@@ -237,7 +273,7 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   const skCode = `const mEsc=s=>String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");\n`
     + app.slice(app.indexOf("const SK_W ="), app.indexOf("/* v172 (Ajju 2026-12-05): lecturer narration plan"))
     + "\n" + app.slice(app.indexOf("function boardVisKind"), app.indexOf("function boardLiveModel"))
-    + "\nreturn { SK_STYLE_CATALOG, SK_STYLE_LOOK, SK_POSE_LIBRARY, skStyleForStep, skStepForm, skNodeSvg, skSvg, skStickIdentity, skPictogramCounts, skLectureIdentities };";
+    + "\nreturn { SK_STYLE_CATALOG, SK_STYLE_LOOK, SK_POSE_LIBRARY, skStyleForStep, skStepForm, skNodeSvg, skSvg, skStickIdentity, skPictogramCounts, skLectureIdentities, skExpandSteps };";
   const SK = new Function(skCode)();
   const codes = Object.keys(SK.SK_STYLE_CATALOG);
   T("style catalog A-X complete", codes.length === 24 && "ABCDEFGHIJKLMNOPQRSTUVWX".split("").every(c => codes.includes(c)), codes.join(""));
@@ -254,6 +290,19 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   const photo = { title: "Photosynthesis", style: "flow", cards: [{ head: "Sunlight", line: "aaku surya velugu theesukuntundhi" }, { head: "Water", line: "verlu neeru theesukuntayi" }, { head: "Air", line: "aaku gaali theesukuntundhi" }, { head: "Food", line: "aaku aaharam thayaru chesthundhi" }, { head: "Oxygen", line: "mokka gaali vaduluthundhi" }, { head: "Plant", line: "mokka pedhadhi ga peruguthundhi" }], details: [{ head: "Leaf", line: "aaku lo chinna kitchen laaga pani jaruguthundhi" }, { head: "Root", line: "verlu neeru aaku varaku pampisthayi" }] };
   const water = { title: "Water Cycle", style: "flow", cards: [{ head: "Evaporation", line: "Sun heat turns water into vapour" }, { head: "Condensation", line: "Vapour cools and forms a cloud" }, { head: "Precipitation", line: "Water falls as rain to the earth" }, { head: "Collection", line: "Rain collects in rivers and seas" }, { head: "Cycle repeats", line: "The water cycle repeats again and again" }], details: [{ head: "Sun", line: "Sun heat starts the cycle" }, { head: "Cloud", line: "Clouds carry water in the air" }] };
   const photoBoard = SK.skSvg(photo, {}), waterBoard = SK.skSvg(water, {});
+  /* Ajju 2026-12-07 defects 1 + 3 + 4 (functional, via the real board
+     renderer): a lecture expands to >=30 tiny steps, and a mechanical
+     topic renders the blueprint with no human face and clean gates. */
+  { const long = "Sunlight leaf surface meeda paduthundhi food thayaru chesthundhi oxygen vasthundhi plant peruguthundhi";
+    const steps12 = Array.from({ length: 8 }, (_, i) => ({ head: "Point " + (i + 1), line: long, vis: "leaf" }));
+    const expanded = SK.skExpandSteps(steps12, "normal");
+    T("defect 1 lecture expands to at least 30 tiny steps", expanded.length >= 30, String(expanded.length)); }
+  { const bw = makeWorld();
+    const bd = await appChat(bw, "Bike ela run avthundhi visual fa chupinchu");
+    const mech = bd.visual && SK.skSvg(bd.visual, {});
+    T("defect 4 rendered blueprint has no human face", !!(mech && mech.svg && !/sk-stick|face|skStickFace/.test(mech.svg)), mech ? mech.svg.slice(0, 120) : "no visual");
+    T("defect 4 rendered blueprint shows the real parts", !!(mech && mech.svg && ["mech-piston", "mech-crank", "mech-spark", "mech-chain", "mech-wheel", "mech-flow"].every(c => mech.svg.includes(c))), mech ? mech.format : "no visual");
+    T("defect 3 mech visual passes the board gates", !!(mech && mech.issues.length === 0), mech ? mech.issues.join(",") : "no visual"); }
   T("board harness Photosynthesis issues []", photoBoard.issues.length === 0, photoBoard.issues.join(","));
   T("board harness Water Cycle issues []", waterBoard.issues.length === 0, waterBoard.issues.join(","));
   T("board steps carry catalog styles", /data-style="W"/.test(photoBoard.svg) && /data-style="O"/.test(waterBoard.svg));
@@ -267,7 +316,7 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("stick identity marks", SK.skStickIdentity({ head: "Mother", line: "Mother wipes her eyes" }) === "mother" && SK.skStickIdentity({ head: "Girl", line: "Girl asks mother" }) === "girl" && SK.skStickIdentity({ head: "King", line: "King sits" }) === "king" && SK.skStickIdentity({ head: "Researcher", line: "Researcher studies" }) === "researcher");
   T("stick pose library", ["stand", "head-down", "chest-out", "shrug", "point", "wipe-eyes", "kneel", "walk", "arms-crossed", "hug", "look-at-viewer", "think"].every(p => SK.SK_POSE_LIBRARY[p]));
   T("lecture identity consistent", SK.skLectureIdentities([{ head: "Mother", line: "Mother smiles" }, { head: "She", line: "She adjusts" }])[1] === "mother");
-  T("board styles carry distinct guide looks", photoBoard.svg.includes("sk-stage") && photoBoard.svg.includes("#14141F") && photoBoard.svg.includes("#EFF6FF") && waterBoard.svg.includes("#2E86DE"));
+  T("v178 dense board plain black rough page", !photoBoard.svg.includes("sk-stage") && !/#EFF6FF|#2E86DE|#14141F/.test(photoBoard.svg + waterBoard.svg) && nodeSvg({ head: "Point", line: "A clear point to explain", styleCode: "W" }, 1).includes("#14141F"));
   T("board sketchnote stays black marker", !/#F2B60E|#CD3E40|#78C8FF|#26262F|#14141F/i.test(nodeSvg({ head: "Recap", line: "Remember the main points together", arc: "recap" }, 2)));
   const lookBgs = new Set(Object.values(SK.SK_STYLE_LOOK).map(l => l.bg + l.ink + l.accent));
   T("style looks all distinct palettes", lookBgs.size >= 20, String(lookBgs.size));

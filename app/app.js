@@ -3260,6 +3260,22 @@ function mechGateCheck(labels) {
   }
   return issues;
 }
+/* Hard gate (Ajju 2026-12-07): a mechanical / how-it-works topic must
+   use the 3D blueprint parts representation — never a human face,
+   never generic whiteboard fragments. The Worker marks such visuals
+   rep "mech", but if it ever misses, the room itself routes the
+   topic to the blueprint here, so a mechanical lecture can never
+   render a person/face. Abstract "machine" topics (machine
+   learning, algorithms, software) are NOT mechanical. */
+function mechTopicOfApp(v) {
+  if (!v) return false;
+  const t = String(v.title || "").toLowerCase();
+  const s = t + " " + (v.cards || []).concat(v.details || []).map(c => `${c.head || ""} ${c.line || ""}`).join(" ").toLowerCase();
+  if (/machine learning|deep learning|neural network|algorithm|software/i.test(t)) return false;
+  const machine = /\b(bike|motorcycle|engine|motor|pump|machine|vehicle|car|scooter)\b/.test(t);
+  const howWork = /ela|how|run|work|pani|tirug|kadul|engine|parts|lopala/.test(t) || /\b(piston|crank|spark plug|engine)\b/.test(s);
+  return machine && howWork;
+}
 function mechSvg(v, opts) {
   const all = !!(opts && opts.all);
   const steps = mechSteps(v);
@@ -3315,7 +3331,7 @@ function mechSvg(v, opts) {
   return { svg: out, layout: { nodes, links: [], h: 568 }, format: "mechblueprint3d", issues, boardH: 640 };
 }
 function skSvg(v, opts) {
-  if (v && v.rep === "mech") return mechSvg(v, opts);
+  if (v && (v.rep === "mech" || mechTopicOfApp(v))) return mechSvg(v, opts);
   const all = !!(opts && opts.all);
   const steps0 = boardSteps(v);
   const built = skBuildLayout(v, steps0);
@@ -3367,7 +3383,7 @@ function skDepthMode(v, steps0) {
   return words <= 50 ? "small" : "normal";
 }
 function boardSteps(v) {
-  if (v && v.rep === "mech") return mechSteps(v);
+  if (v && (v.rep === "mech" || mechTopicOfApp(v))) return mechSteps(v);
   const cards = (v && v.cards || []).filter(c => c && (c.line || c.head));
   const details = (v && v.details || []).filter(c => c && (c.line || c.head));
   const all = cards.concat(details.map(d => ({ ...d, detail: true })));
@@ -3380,7 +3396,10 @@ function boardSteps(v) {
    sub-step's visual is picked from its own words; the label
    gate still forces label words to come from the spoken line. */
 function skExpandSteps(steps, mode) {
-  const MIN = mode === "deep" ? 36 : mode === "small" ? 10 : 24, MAX = mode === "deep" ? 40 : mode === "small" ? 16 : 32;
+  /* Ajju 2026-12-07: a lecture is one small step at a time, >=30 tiny
+     steps — a normal lecture must expand to at least 30 steps so the
+     room animates live step by step while speaking, never stills. */
+  const MIN = mode === "deep" ? 36 : mode === "small" ? 10 : 30, MAX = mode === "deep" ? 40 : mode === "small" ? 16 : 32;
   const wordsOf = s => String(s.line || "").trim().split(/\s+/).filter(Boolean);
   let out = steps.filter(s => wordsOf(s).length).map(s => ({ ...s }));
   const splitAt = (s, minSide) => {
