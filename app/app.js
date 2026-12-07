@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v202";
+const APP_V = "julie-v203";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -5740,6 +5740,23 @@ async function saveCfToken() {
     loadKeys();
   } else if (msg) msg.textContent = d.error || t("netErr");
 }
+/* v203: Paste from clipboard into the token field. The button tap is the
+   user gesture readText() needs. A denied/empty read shows the card's
+   existing error text; the token is never rendered as text (the field
+   stays type=password, the value is never put in any message). */
+async function pasteCfToken() {
+  const keyEl = $("#cfTokenKey"), msg = $("#cfTokenMsg");
+  if (!keyEl) return;
+  try {
+    if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") { if (msg) msg.textContent = t("netErr"); return; }
+    const tx = (await navigator.clipboard.readText() || "").trim();
+    if (!tx) { if (msg) msg.textContent = t("needField"); return; }
+    keyEl.value = tx;
+    if (msg) msg.textContent = "";
+    keyEl.focus();
+  } catch { if (msg) msg.textContent = t("netErr"); }
+}
+$("#cfTokenPasteBtn") && ($("#cfTokenPasteBtn").onclick = () => pasteCfToken());
 $("#cfTokenBtn") && ($("#cfTokenBtn").onclick = () => saveCfToken());
 $("#cfTokenTestBtn") && ($("#cfTokenTestBtn").onclick = async () => { const d = await api("keys/test", { method: "POST", json: { provider: "cloudflare" } }).catch(() => ({})); toast(d.ok ? t("cfTokenConnected") : (d.error || t("netErr")), true); loadKeys(); });
 $("#cfTokenDelBtn") && ($("#cfTokenDelBtn").onclick = async () => { await api("keys/delete", { method: "POST", json: { provider: "cloudflare" } }).catch(() => {}); const m = $("#cfTokenMsg"); if (m) m.textContent = ""; loadKeys(); });
