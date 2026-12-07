@@ -1,18 +1,21 @@
 "use strict";
-// Host failover (Ajju 2026-12-03): an ordered pool of up to 4 Julie
-// servers. Server 1 is the primary (two doors to the SAME Worker: the
-// workers.dev host and this origin's /api proxy — a network door, not a
-// backup). Backup servers (the user's own free Cloudflare copies, set
-// up by Julie with the user's one Allow) join the pool from the Setup
-// screen; the pool is cached on-device so failover works even when the
-// primary is down. On unreachable/500/1101 the pool auto-shifts to the
-// next healthy server and returns to the primary when it recovers.
+// Host failover — CYCLE (Ajju 2026-12-07): 1 primary + 6 backup
+// servers; when all 6 are limit-dead Julie auto-adds 3 extra servers
+// herself under the standing one-allow (up to 10 total). Server 1 is
+// the primary (two doors to the SAME Worker: the workers.dev host and
+// this origin's /api proxy — a network door, not a backup). Backup
+// servers (the user's own free Cloudflare copies, set up by Julie with
+// the user's one Allow) join the pool from the Setup screen; the pool
+// is cached on-device so failover works even when the primary is down.
+// On unreachable/500/1101 the pool shifts to the next healthy server,
+// cycles through all of them, and returns to the first when its limit
+// resets.
 const PRIMARY_SERVER = { id: "primary", name: "Julie server 1", bases: ["https://divya.n8n00101.workers.dev/api", "/api"] };
 function cachedServers() { try { const v = JSON.parse(localStorage.getItem("dv_pool_servers") || "null"); if (Array.isArray(v) && v.length) return v; } catch {} return [PRIMARY_SERVER]; }
 const apiPool = createJulieApiPool({
   servers: cachedServers(),
   storage: { get: k => localStorage.getItem("dv_pool_" + k), set: (k, v) => localStorage.setItem("dv_pool_" + k, v) },
-  onStatus: ev => { if (ev.type === "shift") toast(t("serverShifted", ev.name)); if (ev.type === "return-primary") toast(t("serverBack")); renderServerPool(); },
+  onStatus: ev => { if (ev.type === "shift") toast(t("serverShifted", ev.name)); if (ev.type === "return-primary") toast(t("serverBack")); if (ev.type === "pool-exhausted") maybeAutoAddServers(); renderServerPool(); },
 });
 let API = (apiPool.getState().servers[0] || {}).bases?.[0] || PRIMARY_SERVER.bases[0];
 function activeServerId() { return apiPool.getState().activeId || "primary"; }
@@ -21,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v197";
+const APP_V = "julie-v198";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -5665,9 +5668,9 @@ async function loadServers() {
   maybeAskBackup(backupCount);
 }
 /* Ajju 2026-12-06: right after install / first sign-in, ask one Allow
-   for backup setup; Julie then provisions up to 3 backups herself
-   under that Allow (pool holds up to 5). Asked once per install —
-   dismissing never nags again; Setup keeps the button. */
+   for backup setup; Julie then provisions up to 6 backups herself
+   under that Allow (pool holds up to 10 with auto-add). Asked once per
+   install — dismissing never nags again; Setup keeps the button. */
 let backupAsked = false;
 function maybeAskBackup(backupCount) {
   if (backupAsked || backupCount === null || backupCount >= 3 || S.consent) return;
@@ -5683,12 +5686,31 @@ function maybeAskBackup(backupCount) {
   };
   sheet(t("serverSetupAsk"), [{ label: t("allow") || "Allow", primary: true, fn: go }, { label: t("later") }]);
 }
+/* Ajju 2026-12-07 — fallback CYCLE auto-add: when all 6 servers are
+   limit-dead the pool emits "pool-exhausted"; Julie herself adds 3
+   extra servers under the standing one-allow. This calls provision
+   with autoAdd:true and NO consent flag — it proceeds only on a real
+   stored grant; without one it answers needsAllow and we stay silent
+   (no sheet, no nag — Setup keeps the button). At most once an hour. */
+async function maybeAutoAddServers() {
+  if (!S.token) return;
+  try {
+    const last = +localStorage.getItem("dv_autoad_at") || 0;
+    if (Date.now() - last < 3600000) return;
+    localStorage.setItem("dv_autoad_at", String(Date.now()));
+  } catch {}
+  try {
+    const d = await api("servers/provision", { method: "POST", json: { autoAdd: true } });
+    if (d && d.ok) { toast(t("serverSetupStart"), true); loadSetupState(); pollSetup(); }
+    /* needsAllow / error: silent by design. */
+  } catch {}
+}
 function renderServerPool() {
   const list = $("#serverPoolList"); if (!list) return;
   const st = apiPool.getState();
   list.innerHTML = st.servers.map(x => `<div class="row"><div class="prov"><div class="pi" aria-hidden="true">▦</div><div class="pt"><b>${esc(x.name)}</b><span class="muted small">${x.active ? t("serverActive") : x.down ? t("serverDown") : ""}</span></div></div>${x.active ? `<span class="pill ok">${esc(t("liveT"))}</span>` : ""}</div>`).join("");
   const none = $("#serverPoolNone"); if (none) none.hidden = st.servers.length > 1;
-  const btn = $("#serverSetupBtn"); if (btn) btn.disabled = st.servers.length >= 6;
+  const btn = $("#serverSetupBtn"); if (btn) btn.disabled = st.servers.length >= 10;
 }
 async function startServerSetup() {
   // One Allow covers the whole first setup (server included): when

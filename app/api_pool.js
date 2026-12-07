@@ -1,8 +1,13 @@
 "use strict";
-/* Julie host failover — ordered pool of up to 4 server endpoints.
-   Ajju's order (2026-12-03): when the main server's limit ends, Julie
-   must auto-shift to a backup server and keep working, across at least
-   4 servers, returning to the primary when it is healthy again.
+/* Julie host failover — CYCLE pool (Ajju 2026-12-07): 1 primary + 6
+   backup servers, and when all 6 are limit-dead Julie auto-adds 3
+   extra servers herself (up to 10 servers total). When one server's
+   limit ends, shift to the next healthy server and keep rotating
+   through all of them; when the first server's limit resets, cycle
+   back to the first and keep rotating. A limit-dead server stays OUT
+   of rotation until a probe proves it healthy again — cooldown expiry
+   alone never readmits it. When every server is limit-dead the pool
+   emits one "pool-exhausted" event so the app can auto-add servers.
 
    A "server" is one Julie Worker deployment (its own Cloudflare
    account + state). A server may have more than one "door" (base URL)
@@ -23,7 +28,7 @@
     const out = [];
     const seenBase = new Set();
     for (const s of Array.isArray(list) ? list : []) {
-      if (!s || out.length >= 6) continue; // primary + up to 5 backups (Ajju 2026-12-06)
+      if (!s || out.length >= 10) continue; // primary + up to 9 backups: 6 normal + 3 auto-add (Ajju 2026-12-07)
       const bases = [];
       for (const b of Array.isArray(s.bases) ? s.bases : [s.base]) {
         const nb = normBase(b);
@@ -59,6 +64,9 @@
     let activeIdx = 0;
     let lastProbe = 0;
     const fail = {}; // serverId -> {count, until}
+    const limitDead = {}; // serverId -> {at, reason}: limit ended (serverLimit kind); out of rotation until a probe proves healthy
+    let exhaustedNotified = false; // pool-exhausted event fires once per episode
+    const probeCache = {}; // serverId -> {at, res} — cleared by markOk, so a revived server is never misread from a stale probe
     try {
       const saved = storage && storage.get("active");
       const i = servers.findIndex(s => s.id === saved);
@@ -80,16 +88,23 @@
       f.reason = String(reason || "").slice(0, 80);
       f.kind = kind || "network"; // v156: server/serverLimit vs network — drives truthful UI text + hard stop
       fail[server.id] = f;
+      if (f.kind === "serverLimit") limitDead[server.id] = { at: now(), reason: f.reason }; // cycle rule: a limit-dead server stays out until a probe proves it healthy
       return f;
     }
-    function markOk(server) { delete fail[server.id]; }
+    function markOk(server) { delete fail[server.id]; delete limitDead[server.id]; exhaustedNotified = false; delete probeCache[server.id]; }
+    function allLimitDead() { return servers.length > 0 && servers.every(s => limitDead[s.id]); }
+    function maybeEmitExhausted() {
+      if (!allLimitDead() || exhaustedNotified) return;
+      exhaustedNotified = true;
+      onStatus({ type: "pool-exhausted", kind: "serverLimit", servers: servers.length });
+    }
     async function fetchWithTimeout(url, o) {
       let c = null, tm = null;
       const oo = { ...(o || {}) };
       if (typeof AbortController !== "undefined" && !oo.signal) { c = new AbortController(); oo.signal = c.signal; tm = setTimeout(() => { try { c.abort(); } catch {} }, timeoutMs); }
       try { return await fetchImpl(url, oo); } finally { if (tm) clearTimeout(tm); }
     }
-    const probeCache = {}; // serverId -> {at, res}
+    // (probeCache is declared with the pool state above.)
     async function probeDetail(server, force) {
       // health-state touches the server's state store (one cheap read),
       // so a quota-dead primary is NOT "healthy" even though its plain
@@ -125,21 +140,35 @@
       return res;
     }
     async function probe(server) { return (await probeDetail(server)).ok; }
-    async function maybeReturnPrimary() {
-      if (activeIdx === 0 || !servers.length) return;
+    async function maybeReviveServers() {
+      // Cycle rule: re-probe every limit-dead server (primary first) at
+      // most every probeMs; a server rejoins the rotation ONLY when its
+      // health-state probe succeeds. When the primary recovers, cycle
+      // back to it and keep rotating from there.
+      if (!servers.length) return;
       if (now() - lastProbe < probeMs) return;
       lastProbe = now();
-      if (await probe(servers[0])) { markOk(servers[0]); setActive(0, "primary healthy"); }
+      const toProbe = [];
+      if (activeIdx !== 0 || limitDead[servers[0].id]) toProbe.push(servers[0]);
+      for (const s of servers.slice(1)) if (limitDead[s.id]) toProbe.push(s);
+      for (const s of toProbe) {
+        const pd = await probeDetail(s, true);
+        if (pd.ok) {
+          const wasPrimary = s === servers[0];
+          markOk(s);
+          if (wasPrimary && activeIdx !== 0) setActive(0, "primary healthy — cycle back");
+        }
+      }
     }
     function buildOrder() {
       const idxs = servers.map((_, i) => i);
       const rotated = idxs.slice(activeIdx).concat(idxs.slice(0, activeIdx));
-      const ready = rotated.filter(i => !(fail[servers[i].id] && fail[servers[i].id].until > now()));
+      const ready = rotated.filter(i => !(fail[servers[i].id] && fail[servers[i].id].until > now()) && !limitDead[servers[i].id]);
       return { rotated, ready };
     }
     async function request(path, o) {
       if (!servers.length) { const e = new Error("net"); e.attempts = []; e.kind = "network"; throw e; }
-      await maybeReturnPrimary();
+      await maybeReviveServers();
       const startIdx = activeIdx;
       const attempts = [];
       const { rotated, ready } = buildOrder();
@@ -154,6 +183,7 @@
           err.attempts = [];
           err.kind = kinds.includes("serverLimit") ? "serverLimit" : "server";
           err.hardStop = true;
+          maybeEmitExhausted();
           onStatus({ type: "all-down", attempts, kind: err.kind, hardStop: true });
           throw err;
         }
@@ -168,6 +198,11 @@
             if (isFailoverStatus(r.status) || is1101) {
               serverReason = "http " + r.status;
               serverKind = (is1101 || r.status === 503) ? "serverLimit" : "server";
+              if (r.status >= 500 && serverKind !== "serverLimit") {
+                // A 500 on chat does not prove quota death — one cached
+                // health-state probe tells quota-dead (503) from generic 500.
+                try { const pd = await probeDetail(server); if (pd.kind === "serverLimit") serverKind = "serverLimit"; } catch {}
+              }
               attempts.push({ server: server.id, base, reason: serverReason, kind: serverKind });
               continue; // next door of the same server, then next server
             }
@@ -190,6 +225,7 @@
         // generic 500, so the UI can name the real cause.
         try { const pd = await probeDetail(servers[0]); if (pd.kind === "serverLimit") err.kind = "serverLimit"; } catch {}
       }
+      maybeEmitExhausted();
       onStatus({ type: "all-down", attempts, kind: err.kind });
       throw err;
     }
@@ -208,6 +244,8 @@
         activeId: servers[activeIdx] ? servers[activeIdx].id : "",
         activeName: servers[activeIdx] ? servers[activeIdx].name : "",
         usingBackup: activeIdx > 0,
+        exhausted: allLimitDead(),
+        limitDead: Object.keys(limitDead).length,
         servers: servers.map((s, i) => ({ id: s.id, name: s.name, bases: s.bases.slice(), active: i === activeIdx, down: !!(fail[s.id] && fail[s.id].until > now()), reason: (fail[s.id] && fail[s.id].reason) || "", kind: (fail[s.id] && fail[s.id].kind) || "" })),
       };
     }
