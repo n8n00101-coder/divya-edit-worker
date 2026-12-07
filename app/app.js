@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v204";
+const APP_V = "julie-v205";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -252,6 +252,10 @@ Object.assign(T.hi, { openNotifs: "Notifications", notifT: "Notifications", noti
 Object.assign(T.hi, { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Cloudflare dashboard में बनाया गया API token यहाँ paste करें (My Profile → API Tokens → “Edit Cloudflare Workers” template)। Julie test करके उसे sealed save करेगी — फिर backup servers बिना sign-in के deploy होंगे।", cfTokenNone: "Cloudflare token अभी save नहीं हुआ।", cfTokenConnected: "Cloudflare token connected ✓ — backup servers बिना sign-in के deploy होंगे।", cfTokenKeyPh: "Cloudflare API token paste करें", cfTokenOwn: "आपका token आपके अपने server पर ही sealed रहता है — किसी को दिखता नहीं।" });
 Object.assign(T["hi-Latn"], { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "Notifications nahi hain.", notifModels: n => `Tumhare usage ke liye aur models chahiye — ${n} models tak add karne ke liye Allow chahiye.`, notifServers: n => `Tumhara usage heavy hai — ${n} aur servers add karne ke liye Allow chahiye.`, notifExpires: d => `${d} din me expire hoga`, notifExpired: "Expire ho gaya — chat me “malli allow adugu” kaho, phir poochhungi.", notifErr: r => `Notifications load nahi hue — ${r}. Bell phir se dabao.`, notifLogin: "Login nahi hua hai — phir se login karo.", notifDismiss: "Hatao", oneTimeT: "Ek baar ka payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
 Object.assign(T["hi-Latn"], { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Cloudflare dashboard me banaya gaya API token yahan paste karo (My Profile → API Tokens → “Edit Cloudflare Workers” template). Julie test karke use sealed save karegi — phir backup servers bina sign-in ke deploy honge.", cfTokenNone: "Cloudflare token abhi save nahi hua.", cfTokenConnected: "Cloudflare token connected ✓ — backup servers bina sign-in ke deploy honge.", cfTokenKeyPh: "Cloudflare API token paste karo", cfTokenOwn: "Aapka token aapke apne server par hi sealed rehta hai — kisi ko dikhta nahi." });
+Object.assign(T.te, { sixTitle: "6 backup servers — okka card lo", sixSub: "6 Cloudflare accounts email + password okesari ivvu. Password blank ga unte Julie ne account create chesi strong password generate chesthundhi. Aa tarvatha Julie ne okko server cheskuntu velthundhi — malli ninnu involve cheyyadhu.", sixEmailPh: "Cloudflare email", sixPassPh: "Password (blank = Julie create chesthundhi)", sixSaveBtn: "Anni 6 save cheyyi", sixStartBtn: "6-server loop start cheyyi", sixLoopTitle: "6 servers — live progress", sixSaved: "saved ✓", sixGenerated: "saved ✓ — password Julie generate chesindhi", sixNeedEmail: "Email kavali", sixLoopDone: "6-server loop ayipoyindhi", sixLoopRunning: "6-server loop nadusthundhi…", sixPhoneNote: "Julie phone lo account + token chesthundhi — app open ga unchukoni.", sixNoShell: "Phone task ki Julie Android app (APK) + Accessibility kavali.", sixStPending: "waiting", sixStPreparing: "phone lo account + token chesthundhi", sixStDeploying: "deploy avthundhi", sixStVerifying: "verify chesthundhi", sixStRepairing: "repair chesthundhi", sixStDone: "ready ✓", sixStFailed: "fail ayindhi" });
+Object.assign(T.en, { sixTitle: "6 backup servers — one card", sixSub: "Give all 6 Cloudflare account emails + passwords at once. Leave a password blank and Julie creates that account herself with a strong generated password. After this, Julie works through the servers one by one — she will not involve you again.", sixEmailPh: "Cloudflare email", sixPassPh: "Password (blank = Julie creates it)", sixSaveBtn: "Save all 6", sixStartBtn: "Start the 6-server loop", sixLoopTitle: "6 servers — live progress", sixSaved: "saved ✓", sixGenerated: "saved ✓ — Julie generated the password", sixNeedEmail: "Email needed", sixLoopDone: "6-server loop finished", sixLoopRunning: "6-server loop running…", sixPhoneNote: "Julie is creating the account + token on your phone — keep the app open.", sixNoShell: "The phone task needs the Julie Android app (APK) + Accessibility.", sixStPending: "waiting", sixStPreparing: "creating account + token on the phone", sixStDeploying: "deploying", sixStVerifying: "verifying", sixStRepairing: "repairing", sixStDone: "ready ✓", sixStFailed: "failed" });
+Object.assign(T.hi, { sixTitle: "6 backup servers — एक कार्ड में", sixSub: "6 Cloudflare accounts के email + password एक साथ दें। Password खाली छोड़ें तो Julie खुद account बनाएगी और strong password generate करेगी। उसके बाद Julie एक-एक server करती जाएगी — आपको दोबारा involve नहीं करेगी।", sixEmailPh: "Cloudflare email", sixPassPh: "Password (खाली = Julie बनाएगी)", sixSaveBtn: "सभी 6 सेव करें", sixStartBtn: "6-server loop शुरू करें", sixLoopTitle: "6 servers — live progress", sixSaved: "saved ✓", sixGenerated: "saved ✓ — Julie ने password generate किया", sixNeedEmail: "Email चाहिए", sixLoopDone: "6-server loop पूरा हुआ", sixLoopRunning: "6-server loop चल रहा है…", sixPhoneNote: "Julie आपके phone पर account + token बना रही है — app खुला रखें।", sixNoShell: "Phone task के लिए Julie Android app (APK) + Accessibility चाहिए।", sixStPending: "waiting", sixStPreparing: "phone पर account + token बना रही है", sixStDeploying: "deploy हो रहा है", sixStVerifying: "verify हो रहा है", sixStRepairing: "repair हो रहा है", sixStDone: "ready ✓", sixStFailed: "fail हुआ" });
+Object.assign(T["hi-Latn"], { sixTitle: "6 backup servers — ek card me", sixSub: "6 Cloudflare accounts ke email + password ek saath do. Password khaali chhodo to Julie khud account banayegi aur strong password generate karegi. Uske baad Julie ek-ek server karti jayegi — aapko dobara involve nahi karegi.", sixEmailPh: "Cloudflare email", sixPassPh: "Password (khaali = Julie banayegi)", sixSaveBtn: "Sabhi 6 save karo", sixStartBtn: "6-server loop shuru karo", sixLoopTitle: "6 servers — live progress", sixSaved: "saved ✓", sixGenerated: "saved ✓ — Julie ne password generate kiya", sixNeedEmail: "Email chahiye", sixLoopDone: "6-server loop poora hua", sixLoopRunning: "6-server loop chal raha hai…", sixPhoneNote: "Julie aapke phone par account + token bana rahi hai — app khula rakho.", sixNoShell: "Phone task ke liye Julie Android app (APK) + Accessibility chahiye.", sixStPending: "waiting", sixStPreparing: "phone par account + token bana rahi hai", sixStDeploying: "deploy ho raha hai", sixStVerifying: "verify ho raha hai", sixStRepairing: "repair ho raha hai", sixStDone: "ready ✓", sixStFailed: "fail hua" });
 /* v202: voice Allow — every Allow is also spoken (Ajju 2026-12-07). */
 Object.assign(T.te, { voiceAllowHint: "Avunu ani cheppandi, lekapothe Allow button nokkandi." });
 Object.assign(T.en, { voiceAllowHint: "Say yes to allow, or tap Allow." });
@@ -709,7 +713,7 @@ function route() {
   if (name === "home") loadStatus();
   if (name === "profile") { renderProfile(); loadPlan(); loadConnect(); }
   if (name === "memory") loadMemory();
-  if (name === "setup") { loadModel(); loadKeys(); loadKaggle(); loadConnect(); loadSetupState(); loadServers(); }
+  if (name === "setup") { loadModel(); loadKeys(); loadKaggle(); loadConnect(); loadSetupState(); loadServers(); loadSixChain(); }
   if (name === "history") loadVideos();
   if (name === "plan" || name === "home") loadPlan();
   if (S.token) loadNotifications();
@@ -6000,6 +6004,198 @@ $("#cfTokenPasteBtn") && ($("#cfTokenPasteBtn").onclick = () => pasteCfToken());
 $("#cfTokenBtn") && ($("#cfTokenBtn").onclick = () => saveCfToken());
 $("#cfTokenTestBtn") && ($("#cfTokenTestBtn").onclick = async () => { const d = await api("keys/test", { method: "POST", json: { provider: "cloudflare" } }).catch(() => ({})); toast(d.ok ? t("cfTokenConnected") : (d.error || t("netErr")), true); loadKeys(); });
 $("#cfTokenDelBtn") && ($("#cfTokenDelBtn").onclick = async () => { await api("keys/delete", { method: "POST", json: { provider: "cloudflare" } }).catch(() => {}); const m = $("#cfTokenMsg"); if (m) m.textContent = ""; loadKeys(); });
+/* v205: six-card 6-server loop — one card, six Cloudflare accounts,
+   one submit, then Julie finishes all six backup servers herself.
+   Passwords are type=password and NEVER rendered as text; the
+   password fields are cleared after a save. The phone-task driver
+   below runs the per-account prepare task (account + token creation
+   on the phone) step by step: the Worker brain returns ONE action,
+   the app executes it through the shell bridge (openUrl intent for
+   navigation, DivyaPlugin.phoneControl for tap/type/screen), and the
+   result + a redacted screen snapshot go back for the next action.
+   The token value is extracted LOCALLY from the token-ready screen
+   and posted straight to setup/servers/token — the brain never sees
+   a token value (snapshots are redacted here AND server-side). */
+let sixChainState = null, sixPollTimer = 0, sixPollTicks = 0, sixPhoneRunning = false;
+function sixStatusText(st) {
+  return { pending: t("sixStPending"), preparing: t("sixStPreparing"), deploying: t("sixStDeploying"), verifying: t("sixStVerifying"), repairing: t("sixStRepairing"), done: t("sixStDone"), failed: t("sixStFailed") }[String(st || "pending")] || String(st || "");
+}
+function renderSixRows() {
+  const box = $("#sixRows"); if (!box) return;
+  box.innerHTML = "";
+  const rows = (sixChainState && sixChainState.rows) || [];
+  rows.forEach(r => {
+    const wrap = document.createElement("div"); wrap.className = "six-row"; wrap.dataset.idx = r.idx;
+    const lab = document.createElement("b"); lab.textContent = r.label || ("Server " + (r.idx + 1));
+    const em = document.createElement("input"); em.className = "keyfield"; em.type = "email"; em.value = r.email || ""; em.placeholder = t("sixEmailPh"); em.autocomplete = "off"; em.spellcheck = false; em.dataset.field = "email";
+    const pw = document.createElement("input"); pw.className = "keyfield"; pw.type = "password"; pw.value = ""; pw.placeholder = t("sixPassPh"); pw.autocomplete = "new-password"; pw.spellcheck = false; pw.dataset.field = "pass";
+    const st = document.createElement("p"); st.className = "muted small"; st.dataset.field = "status";
+    st.textContent = r.hasLogin ? (r.hasToken ? t("sixSaved") : t("sixSaved")) : "";
+    wrap.append(lab, em, pw, st);
+    box.appendChild(wrap);
+  });
+}
+function renderSixLoop(loop) {
+  const box = $("#sixLoop"), list = $("#sixLoopList"); if (!box || !list) return;
+  if (!loop) { box.hidden = true; return; }
+  box.hidden = false;
+  list.innerHTML = "";
+  (loop.accounts || []).forEach(a => {
+    const row = document.createElement("div"); row.className = "row";
+    const left = document.createElement("div");
+    const b = document.createElement("b"); b.textContent = `Server ${a.idx + 1} — ${a.sub}`;
+    const sub = document.createElement("div"); sub.className = "muted small";
+    sub.textContent = sixStatusText(a.status) + (a.status === "failed" && a.failReason ? " — " + a.failReason : "") + (a.repair === "builds-dashboard" ? " — dashboard Disconnect needed" : "");
+    left.append(b, sub);
+    const pill = document.createElement("span"); pill.className = "pill " + (a.status === "done" ? "ok" : a.status === "failed" ? "wait" : "");
+    pill.textContent = a.status === "done" ? "✓" : a.status === "failed" ? "✗" : "…";
+    row.append(left, pill);
+    list.appendChild(row);
+  });
+  const note = document.createElement("p"); note.className = "muted small";
+  note.textContent = (loop.accounts || []).some(a => a.status === "preparing") ? t("sixPhoneNote") : (loop.state === "done" ? t("sixLoopDone") : t("sixLoopRunning"));
+  list.appendChild(note);
+}
+async function loadSixChain() {
+  try { const d = await api("setup/servers/chain"); if (d && d.ok) { sixChainState = d; renderSixRows(); renderSixLoop(d.loop || null); if (d.loop && d.loop.state === "running") sixPollStart(); } } catch {}
+}
+async function saveSixAccounts() {
+  const msg = $("#sixMsg");
+  const rows = [...document.querySelectorAll("#sixRows .six-row")].map(el => ({ idx: Math.floor(+el.dataset.idx || 0), email: (el.querySelector('[data-field="email"]') || {}).value || "", pass: (el.querySelector('[data-field="pass"]') || {}).value || "" }));
+  if (!rows.length) return;
+  if (!needConsent(() => saveSixAccounts())) return;
+  if (msg) msg.textContent = t("modelTesting");
+  const d = await api("setup/servers/accounts", { method: "POST", json: { accounts: rows, consent: true } }).catch(() => ({}));
+  if (!d || !d.ok) { if (msg) msg.textContent = (d && d.error) || t("netErr"); return; }
+  (d.rows || []).forEach(r => {
+    const el = document.querySelector(`#sixRows .six-row[data-idx="${r.idx}"]`); if (!el) return;
+    const st = el.querySelector('[data-field="status"]'); const pw = el.querySelector('[data-field="pass"]');
+    if (r.ok) { if (st) st.textContent = r.generated ? t("sixGenerated") : t("sixSaved"); if (pw) pw.value = ""; }
+    else if (st) st.textContent = r.error || t("netErr");
+  });
+  if (msg) msg.textContent = "";
+  loadSixChain();
+}
+async function startSixLoop() {
+  const msg = $("#sixMsg");
+  if (!needConsent(() => startSixLoop())) return;
+  if (msg) msg.textContent = t("modelTesting");
+  const d = await api("setup/servers/loop/start", { method: "POST", json: { consent: true } }).catch(() => ({}));
+  if (!d || !d.ok) { if (msg) msg.textContent = (d && d.error) || t("netErr"); return; }
+  if (msg) msg.textContent = "";
+  renderSixLoop(d.loop || null);
+  sixPollStart();
+}
+function sixPollStart() { if (sixPollTimer) return; sixPollTicks = 0; sixPollTimer = setInterval(() => { sixPollTick().catch(() => {}); }, 30000); sixPollTick().catch(() => {}); }
+function sixPollStop() { if (sixPollTimer) { clearInterval(sixPollTimer); sixPollTimer = 0; } }
+async function sixPollTick() {
+  sixPollTicks++;
+  const d = await api("setup/servers/loop").catch(() => null);
+  if (!d || !d.ok) return;
+  renderSixLoop(d.loop || null);
+  if (d.loop && d.loop.state === "done") { sixPollStop(); toast(t("sixLoopDone"), true); return; }
+  // Gentle: the Worker step has a 45s lock, so stepping every other
+  // 30s tick (60s) is one effective step per minute; the */15 cron
+  // is the backstop with the app closed.
+  if (sixPollTicks % 2 === 0) { const s = await api("setup/servers/loop/step", { method: "POST", json: {} }).catch(() => null); if (s && s.ok && s.loop) renderSixLoop(s.loop); }
+  if (!sixPhoneRunning && d.loop && (d.loop.accounts || []).some(a => a.status === "preparing")) {
+    const pt = await api("setup/servers/phone-task").catch(() => null);
+    if (pt && pt.ok && pt.task && pt.task.state !== "done" && pt.task.state !== "failed") runPhoneTask(pt.task.id).catch(() => {});
+  }
+}
+function sixChromeIntent(url) {
+  try {
+    const u = new URL(url);
+    return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(url)};end`;
+  } catch { return url; }
+}
+function sixExtractToken(text) {
+  // The "Your API Token is ready" screen shows exactly one 40-char
+  // token. The save endpoint verifies it (test + account check), so a
+  // wrong extraction fails honestly there — never silently saved.
+  if (!/api token is ready/i.test(String(text || ""))) return "";
+  const m = String(text || "").match(/[A-Za-z0-9_\-]{40}/g);
+  return m ? m[0] : "";
+}
+function sixRedactSnapshot(text) { return String(text || "").replace(/[A-Za-z0-9_\-]{32,}/g, "[redacted]"); }
+async function sixScreenText() {
+  const p = divyaPlugin();
+  if (!p || !p.phoneControl) return "";
+  try { const r = await p.phoneControl({ op: "screen", text: "" }); return String((r && (r.text || r.say)) || ""); } catch { return ""; }
+}
+async function sixExecPhoneAction(action) {
+  // Executes ONE brain action on the phone. Returns {ok, detail,
+  // screenText, url}. A password travels only inside the
+  // type_password action (Worker-substituted); it is typed via the
+  // shell bridge and never rendered, stored, or logged here.
+  const p = divyaPlugin();
+  const screen = async () => sixScreenText();
+  try {
+    if (action.action === "goto") {
+      const r = await openUrl(sixChromeIntent(action.url));
+      await new Promise(res => setTimeout(res, 2500));
+      return { ok: r !== "blocked", detail: String(r || ""), screenText: await screen(), url: action.url };
+    }
+    if (!p || !p.phoneControl) return { ok: false, detail: "no-shell", screenText: "" };
+    if (action.action === "tap_text") { const r = await p.phoneControl({ op: "tap_text", text: String(action.text || "") }); await new Promise(res => setTimeout(res, 800)); return { ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || ""), screenText: await screen() }; }
+    if (action.action === "type") { const r = await p.phoneControl({ op: "type", text: String(action.text || "") }); return { ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || ""), screenText: await screen() }; }
+    if (action.action === "type_password") { const r = await p.phoneControl({ op: "type", text: String(action.text || "") }); return { ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || ""), screenText: await screen() }; }
+    if (action.action === "scroll") { const r = await p.phoneControl({ op: action.dir === "up" ? "scroll_up" : "scroll_down", text: "" }); return { ok: !!(r && r.ok), detail: "", screenText: await screen() }; }
+    if (action.action === "back") { const r = await p.phoneControl({ op: "back", text: "" }); return { ok: !!(r && r.ok), detail: "", screenText: await screen() }; }
+    if (action.action === "wait") { await new Promise(res => setTimeout(res, Math.max(0, Math.min(10000, Math.floor(+action.ms || 0))))); return { ok: true, detail: "", screenText: await screen() }; }
+    if (action.action === "screen") return { ok: true, detail: "", screenText: await screen() };
+    if (action.action === "ask_human") {
+      const said = await new Promise(res => { startVoiceAllow({ text: String(action.prompt || ""), onYes: () => res(true), onNo: () => res(false), alive: () => sixPhoneRunning }); });
+      return { ok: said, detail: said ? "user said yes" : "user said no", screenText: await screen() };
+    }
+    return { ok: false, detail: "unknown-action", screenText: "" };
+  } catch { return { ok: false, detail: "exec-threw", screenText: "" }; }
+}
+async function runPhoneTask(taskId) {
+  // The phone-task step loop. Runs while the Setup screen is open;
+  // if the app closes, the task pauses and resumes on the next poll
+  // (the Worker holds the step history). Max 60 steps (server cap).
+  if (!divyaPlugin() || !divyaPlugin().phoneControl) {
+    await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: "failed", detail: t("sixNoShell") } }).catch(() => {});
+    const m = $("#sixMsg"); if (m) m.textContent = t("sixNoShell");
+    return;
+  }
+  sixPhoneRunning = true;
+  let snapshot = { url: "https://dash.cloudflare.com/sign-up", title: "", text: "", elements: [] };
+  let last = null;
+  try {
+    for (let i = 0; i < 60; i++) {
+      const d = await api("setup/servers/phone-task/step", { method: "POST", json: { id: taskId, snapshot, last } }).catch(() => ({}));
+      if (!d || !d.ok) { await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: "failed", detail: (d && d.error) || "brain step failed" } }).catch(() => {}); break; }
+      const action = d.action || {};
+      if (action.action === "done") { await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: "done" } }).catch(() => {}); break; }
+      if (action.action === "fail") { await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: "failed", detail: action.reason || "failed" } }).catch(() => {}); break; }
+      if (action.action === "token_ready") {
+        // Local extraction: the token value goes straight to the
+        // per-account token endpoint — never into the DOM, never into
+        // a brain request, never into a log.
+        const cur = await sixScreenText();
+        const tok = sixExtractToken(cur || snapshot.text || "");
+        if (!tok) { await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: "failed", detail: "token screen but no token found" } }).catch(() => {}); break; }
+        const taskNow = await api("setup/servers/phone-task?id=" + encodeURIComponent(taskId)).catch(() => null);
+        const acctId = (taskNow && taskNow.ok && taskNow.task && sixChainState && (sixChainState.rows || [])[taskNow.task.accountIdx] || {}).id || "";
+        const sv = await api("setup/servers/token", { method: "POST", json: { accountId: acctId, key: tok, consent: true } }).catch(() => ({}));
+        await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: sv && sv.ok ? "done" : "failed", detail: sv && sv.ok ? "" : ((sv && sv.error) || "token save failed"), tokenSaved: !!(sv && sv.ok) } }).catch(() => {});
+        break;
+      }
+      const res = await sixExecPhoneAction(action);
+      snapshot = { url: res.url || snapshot.url, title: "", text: sixRedactSnapshot(res.screenText || ""), elements: [] };
+      last = { op: action.action, ok: res.ok, detail: res.detail || "" };
+      if (!res.ok && action.action !== "ask_human") {
+        // One failed op is feedback for the brain (it sees it as the
+        // last result next step); the loop continues so the brain can
+        // retry differently or fail honestly.
+      }
+    }
+  } finally { sixPhoneRunning = false; loadSixChain(); }
+}
+$("#sixSaveBtn") && ($("#sixSaveBtn").onclick = () => saveSixAccounts());
+$("#sixStartBtn") && ($("#sixStartBtn").onclick = () => startSixLoop());
 /* v51 (R55): Setup bottom — "Your keys (N)": every saved key with its
    working status and how it connected (Manual / Julie added). Display
    only; the Worker never sends a key value. */

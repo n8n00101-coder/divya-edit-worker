@@ -367,6 +367,23 @@
             <div class="row"><div class="prov"><div class="pi" aria-hidden="true">▦</div><div class="pt"><b data-t="backupServerT"></b><span class="muted small" data-t="serverText"></span></div></div><button class="d-btn" id="serverSetupBtn" data-t="serverSetupBtn"></button></div>
             <p class="muted small" id="serverPoolNone" data-t="serverNone" hidden></p>
           </div>
+          <!-- v205: six-card 6-server setup — one card, six Cloudflare
+               accounts, one submit. Julie then finishes all six backup
+               servers herself in a loop (phone-side account + token
+               creation where needed, token deploy, verify, repair).
+               Passwords are type=password and never rendered as text. -->
+          <div class="card" id="sixCard">
+            <p><b data-t="sixTitle"></b></p>
+            <p class="muted small" data-t="sixSub"></p>
+            <div id="sixRows"></div>
+            <p class="muted small" id="sixMsg" aria-live="polite"></p>
+            <button class="btn primary" id="sixSaveBtn" data-t="sixSaveBtn"></button>
+            <button class="btn secondary" id="sixStartBtn" data-t="sixStartBtn"></button>
+            <div id="sixLoop" hidden>
+              <p><b data-t="sixLoopTitle"></b></p>
+              <div class="list d-list flat" id="sixLoopList"></div>
+            </div>
+          </div>
           <!-- v201: Cloudflare API token — the backup-server chain's
                token-first path. The Worker keys/save route already tests
                + seals a cloudflare token; the app had no field for it, so
