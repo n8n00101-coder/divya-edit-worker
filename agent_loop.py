@@ -790,7 +790,7 @@ def _voice_reword_hint(history):
             _sent = _m.group(1) if _m else ""
             return ("divi_voice FAILED on a named sentence"
                     + (f": {_sent!r}" if _sent else "")
-                    + ". Reword ONLY that sentence now with "
+                    + ". reword ONLY that sentence now with "
                     "edit_file: {\"path\": \"script.txt\", "
                     "\"old_text\": "
                     + (f"{_sent!r}" if _sent else
