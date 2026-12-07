@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v199";
+const APP_V = "julie-v200";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -4312,17 +4312,21 @@ function renderBrowseBox(d, br) {
 function renderSetupBox(d) {
   lastSetupStatus = d;
   const tt = (k, ...a) => tChat(k, lastUserText(), ...a); // v195: setup lines mirror the chat language
-  // v195: the setup card belongs to the tab that started it — a new
-  // tab never inherits another tab's running task card.
-  const ownerTab = store.get("setupTab", null);
-  if (ownerTab && activeTab() && activeTab().id !== ownerTab) { if (setupBoxEl && document.body.contains(setupBoxEl)) setupBoxEl.remove(); setupBoxEl = null; return; }
-  if (!ownerTab && activeTab()) store.set("setupTab", activeTab().id);
   // v155 (Ajju screenshot): a merely-running setup collapses to one
   // line in chat — the full card with the black browser box sat in
   // the middle of an unrelated video conversation. The full card
   // shows only when a step is paused for the user's one tap.
   const steps0 = Array.isArray(d.steps) ? d.steps : [];
   const paused0 = steps0.some(s => String(s.state || "").toLowerCase() === "paused") || (d.current && String(d.current.state || "").toLowerCase() === "paused");
+  // v195: the setup card belongs to the tab that started it — a new
+  // tab never inherits another tab's running task card. EXCEPT a
+  // paused run: it needs the user's one tap (Take Control / "Nenu
+  // chesa ✓") wherever they are, and a runner-started run has no
+  // owner tab at all — so the paused card renders in the current tab
+  // regardless of the stored owner.
+  const ownerTab = store.get("setupTab", null);
+  if (!paused0 && ownerTab && activeTab() && activeTab().id !== ownerTab) { if (setupBoxEl && document.body.contains(setupBoxEl)) setupBoxEl.remove(); setupBoxEl = null; return; }
+  if (!ownerTab && activeTab()) store.set("setupTab", activeTab().id);
   const browseActive0 = d.browse && d.browse.active;
   if (!paused0 && !browseActive0 && d.state !== "done" && d.state !== "failed") {
     if (!setupBoxEl || !document.body.contains(setupBoxEl)) { $("#msgs .empty")?.remove(); setupBoxEl = document.createElement("div"); setupBoxEl.className = "msg bot setup-box"; $("#msgs").appendChild(setupBoxEl); }
