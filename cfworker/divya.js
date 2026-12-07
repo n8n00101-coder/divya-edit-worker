@@ -7182,7 +7182,7 @@ function simpleLine(s, maxWords = 9) { s = fixTeSpelling(s);
 function visKind(head, line, i) {
   const hs = String(head || "").toLowerCase();
   const s = (String(head || "") + " " + String(line || "")).toLowerCase();
-  const M = [["eye", /^visual$|see|eye|chudu|choodu/], ["blocks", /physical|blocks|objects|vastuvulu/], ["number", /symbolic|symbols|equation/], ["house", /contextual|real life|daily life/], ["speech", /verbal|words|matalu|speech/], ["pencil", /pencil|write|draw/], ["chart", /chart|graph|data chart/], ["target", /target|goal|aim/], ["idea", /visible|bayataki kanipinchedhi/], ["iceberg", /iceberg|hidden|subconscious|lopala kanipinchani/], ["thought", /thought|alochana|thinking|memories|memory|deep mind/], ["emotion", /emotion|feeling|feelings|bhavam/], ["behavior", /behavior|behaviour|action|pani chesth/], ["cue", /cue|signal|trigger/], ["reward", /reward|santosham|prize/], ["gear", /gear|machine|process|mechanism/], ["data", /data|input|information/], ["result", /result|output|answer/], ["scale", /scale|balance|taraju|equal/], ["weight", /weight|bharam|heavy/], ["number", /number|numbers|count/], ["check", /correct|check|done|right answer/], ["question", /question|doubt|why/], ["idea", /idea|concept|understand/], ["magnet", /magnet|attract/], ["battery", /battery|energy|power/], ["shield", /safe|protect|shield/], ["key", /\bkey\b|secret key/], ["lock", /lock|locked/], ["map", /map|route|path/], ["bridge", /bridge|connect/], ["ladder", /ladder|steps up|level up/], ["pyramid", /pyramid|levels/], ["cube", /cube|box shape/], ["cylinder", /cylinder|pipe/], ["snow", /snow|ice cold/], ["mountain", /mountain|konda/], ["bird", /bird|pakshi/], ["fish", /fish|chepa/], ["tree", /tree|chettu/], ["house", /house|home|illu/], ["car", /car|vehicle/], ["phone", /phone|mobile/], ["computer", /computer|app|software/], ["robot", /robot|ai machine/], ["flower", /flower|puvvu/], ["stem", /stem|kandam/], ["root", /root|verlu/], ["sun", /sun|surya|suryudu|sunlight|velugu|heat|vedi/], ["leaf", /leaf|aaku|leaves/], ["plant", /plant|mokka|grow/], ["rain", /rain|varsham|varsha/], ["cloud", /cloud|megha|meghalu/], ["vapour", /vapour|vapor|steam|gaalilo ki|evaporat/], ["water", /water|neeru|neeti|river|sea|ocean/], ["food", /food|aaharam|apple|fruit|eat|tindi/], ["air", /oxygen|air|gaali|wind|breath/], ["cat", /\bcat\b|pilli|meow/], ["dog", /\bdog\b|kukka|bark/], ["fire", /fire|flame|burn|mantalu/], ["earth", /earth|bhoomi|world|planet/], ["moon", /moon|chandrudu|night/], ["star", /star|nakshatram/], ["heart", /heart|gundello|love/], ["brain", /brain|medadu|mind/], ["book", /book|pustakam|read|study/], ["clock", /clock|time|samayam|hour/], ["seed", /seed|vithanam|begin|start/], ["sprout", /sprout|molaka|small plant/]];
+  const M = [["petrol", /petrol|fuel|diesel/], ["piston", /piston/], ["crank", /crank/], ["sparkplug", /spark ?plug|spark/], ["chain", /\bchain\b/], ["wheel", /wheel|tyre|tire/], ["engine", /engine|motor/], ["eye", /^visual$|see|eye|chudu|choodu/], ["blocks", /physical|blocks|objects|vastuvulu/], ["number", /symbolic|symbols|equation/], ["house", /contextual|real life|daily life/], ["speech", /verbal|words|matalu|speech/], ["pencil", /pencil|write|draw/], ["chart", /chart|graph|data chart/], ["target", /target|goal|aim/], ["idea", /visible|bayataki kanipinchedhi/], ["iceberg", /iceberg|hidden|subconscious|lopala kanipinchani/], ["thought", /thought|alochana|thinking|memories|memory|deep mind/], ["emotion", /emotion|feeling|feelings|bhavam/], ["behavior", /behavior|behaviour|action|pani chesth/], ["cue", /cue|signal|trigger/], ["reward", /reward|santosham|prize/], ["gear", /gear|machine|process|mechanism/], ["data", /data|input|information/], ["result", /result|output|answer/], ["scale", /scale|balance|taraju|equal/], ["weight", /weight|bharam|heavy/], ["number", /number|numbers|count/], ["check", /correct|check|done|right answer/], ["question", /question|doubt|why/], ["idea", /idea|concept|understand/], ["magnet", /magnet|attract/], ["battery", /battery|energy|power/], ["shield", /safe|protect|shield/], ["key", /\bkey\b|secret key/], ["lock", /lock|locked/], ["map", /map|route|path/], ["bridge", /bridge|connect/], ["ladder", /ladder|steps up|level up/], ["pyramid", /pyramid|levels/], ["cube", /cube|box shape/], ["cylinder", /cylinder|pipe/], ["snow", /snow|ice cold/], ["mountain", /mountain|konda/], ["bird", /bird|pakshi/], ["fish", /fish|chepa/], ["tree", /tree|chettu/], ["house", /house|home|illu/], ["car", /car|vehicle/], ["phone", /phone|mobile/], ["computer", /computer|app|software/], ["robot", /robot|ai machine/], ["flower", /flower|puvvu/], ["stem", /stem|kandam/], ["root", /root|verlu/], ["sun", /sun|surya|suryudu|sunlight|velugu|heat|vedi/], ["leaf", /leaf|aaku|leaves/], ["plant", /plant|mokka|grow/], ["rain", /rain|varsham|varsha/], ["cloud", /cloud|megha|meghalu/], ["vapour", /vapour|vapor|steam|gaalilo ki|evaporat/], ["water", /water|neeru|neeti|river|sea|ocean/], ["food", /food|aaharam|apple|fruit|eat|tindi/], ["air", /oxygen|air|gaali|wind|breath/], ["cat", /\bcat\b|pilli|meow/], ["dog", /\bdog\b|kukka|bark/], ["fire", /fire|flame|burn|mantalu/], ["earth", /earth|bhoomi|world|planet/], ["moon", /moon|chandrudu|night/], ["star", /star|nakshatram/], ["heart", /heart|gundello|love/], ["brain", /brain|medadu|mind/], ["book", /book|pustakam|read|study/], ["clock", /clock|time|samayam|hour/], ["seed", /seed|vithanam|begin|start/], ["sprout", /sprout|molaka|small plant/]];
   for (const [k, r] of M) if (hs && r.test(hs)) return k;
   for (const [k, r] of M) if (r.test(s)) return k;
   return ["spark", "idea", "check", "gear"][i % 4];
@@ -7257,6 +7257,55 @@ function styleCodeFor(head, line, arc) {
   if (a === "build") return "F";
   return "A";
 }
+/* v188 (Ajju 2026-12-06): content-meaning gate. A weak brain
+   sometimes echoes the lecture instructions back ("kind teacher",
+   "small child", "Romanized script", "source", "STEPS COMPARE
+   TIMELINE FLOW PARTS") and those fragments became board steps.
+   A card whose words are mostly instruction vocabulary is not
+   topic content and never reaches the board; a lecture with too
+   few real topic cards is rejected so the caller can retry. */
+const LECTURE_ECHO_WORDS = new Set(["kind", "child", "teacher", "romanized", "script", "source", "steps", "compare", "timeline", "flow", "parts", "lines", "line", "per", "only", "small", "idea", "max", "words", "numbered", "telugu", "latin", "detail", "how", "one", "start", "imagine", "format", "output", "head", "title", "style", "lecture", "arc", "hook", "evidence", "recap", "misconception", "intuition", "example", "visual", "explain"]);
+function lectureEchoRatio(text) {
+  const w = String(text || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  if (!w.length) return 1;
+  return w.filter(x => LECTURE_ECHO_WORDS.has(x)).length / w.length;
+}
+function lectureTopicWords(topic) {
+  return String(topic || "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !LECTURE_ECHO_WORDS.has(w) && !["cheyu", "chupinchu", "ela", "enti", "gurinchi", "please"].includes(w));
+}
+
+/* v189 (Ajju 2026-12-06): mechanical / how-it-works topics
+   (bike engine, motor, pump, machine, vehicle working) get a
+   mechanical cutaway representation, not the generic sketchnote
+   board. Steps name the real parts in working order. */
+const MECH_PARTS = [
+  { part: "petrol", rx: /petrol|fuel|diesel|tank|intake|air in/, head: "Petrol", te: "petrol tank nundi engine ki velthundhi", en: "petrol goes from the tank into the engine" },
+  { part: "piston", rx: /piston/, head: "Piston", te: "piston paiki kindhaki kaduluthundhi", en: "the piston moves up and down" },
+  { part: "spark", rx: /spark/, head: "Spark plug", te: "spark plug petrol ni fire chesthundhi", en: "the spark plug fires the petrol" },
+  { part: "crank", rx: /crank/, head: "Crank", te: "crank shaft tiruguthundhi", en: "the crankshaft turns round" },
+  { part: "chain", rx: /\bchain\b/, head: "Chain", te: "chain venaka wheel ni tiruguthundhi", en: "the chain turns the back wheel" },
+  { part: "wheel", rx: /wheel|tyre|tire/, head: "Wheel", te: "wheel tirigithe bike munduku velthundhi", en: "the wheel turns and the bike moves" },
+];
+function mechTopicOf(topic, cardsText) {
+  const t = String(topic || "").toLowerCase();
+  const s = (t + " " + String(cardsText || "")).toLowerCase();
+  /* Hard gate (Ajju 2026-12-07): abstract "machine" topics (machine
+     learning, algorithms, software) are NOT mechanical — they must
+     never get the bike-engine parts board. */
+  if (/machine learning|deep learning|neural network|algorithm|software/i.test(t)) return false;
+  const machine = /\b(bike|motorcycle|engine|motor|pump|machine|vehicle|car|scooter)\b/.test(t);
+  const howWork = /ela|how|run|work|pani|tirug|kadul|engine|parts|lopala/.test(t) || /\b(piston|crank|spark plug|engine)\b/.test(String(cardsText || "").toLowerCase());
+  return machine && howWork;
+}
+function mechCards(cards, details, lang) {
+  const pool = cards.concat(details || []);
+  const used = new Set();
+  return MECH_PARTS.map(mp => {
+    const hit = pool.find(c => !used.has(c) && mp.rx.test(`${c.head} ${c.line}`.toLowerCase()));
+    if (hit) used.add(hit);
+    return { head: mp.head, line: hit ? hit.line : (lang === "en" ? mp.en : mp.te), vis: mp.part === "spark" ? "sparkplug" : mp.part, part: mp.part, arc: "build", styleCode: "F" };
+  });
+}
 function structureVisual(raw, styleHint, topic) {
   const lines = String(raw || "").split(/\n+/).map(l => l.trim()).filter(Boolean);
   let title = "", style = styleHint || "steps", flow = [];
@@ -7283,12 +7332,31 @@ function structureVisual(raw, styleHint, topic) {
     const sents = String(raw || "").split(/(?<=[.!?])\s+/).map(x => simpleLine(x, 11)).filter(x => x.split(" ").length >= 3);
     for (const snt of sents.slice(0, 6)) cards.push({ head: "", line: snt, vis: visKind("", snt, cards.length) });
   }
-  if (cards.length < 2) return null;
+  /* v188 content gate: drop instruction-echo cards/details, then
+     require enough real cards and at least two that actually talk
+     about the topic. A board of fragments must never ship. */
+  const echoHit = cards.some(c => lectureEchoRatio(`${c.head} ${c.line}`) >= .5) || details.some(d => lectureEchoRatio(`${d.head} ${d.line}`) >= .5);
+  const realCards = cards.filter(c => lectureEchoRatio(`${c.head} ${c.line}`) < .5);
+  const realDetails = details.filter(d => lectureEchoRatio(`${d.head} ${d.line}`) < .5);
+  cards.length = 0; cards.push(...realCards);
+  details.length = 0; details.push(...realDetails);
+  const tw = lectureTopicWords(topic);
+  const onTopic = cards.filter(c => { const s = `${c.head} ${c.line}`.toLowerCase(); return tw.some(w => s.includes(w)); }).length;
+  if (cards.length < 4 || (echoHit && tw.length && onTopic < 2)) return null;
   cards.forEach((c, i) => { c.arc = arcForCard(c.head, c.line, i, cards.length); c.styleCode = styleCodeFor(c.head, c.line, c.arc); });
   details.forEach((d) => { d.arc = arcForCard(d.head, d.line, 0, 0); d.styleCode = styleCodeFor(d.head, d.line, d.arc); });
   if (!title) title = simpleLine(topic, 6) || "Simple ga chudu";
   if (style === "flow" && flow.length < 2) flow = cards.map(c => simpleLine(c.head || c.line, 3)).slice(0, 6);
-  const model = classifyModel(topic, style, cards.concat(details).map(c => c.head + " " + c.line).join(" "));
+  const cardsText = cards.concat(details).map(c => c.head + " " + c.line).join(" ");
+  /* v189: mechanical topics ship the cutaway representation with
+     parts in working order (brain lines kept where they name the
+     part; canonical part lines fill gaps). */
+  if (mechTopicOf(topic, cardsText)) {
+    const te = /velthundhi|tiruguthundhi|chesthundhi|kaduluthundhi|ela|avthundhi/.test(cardsText.toLowerCase());
+    const mc = mechCards(cards, details, te ? "te" : "en");
+    return { v: 3, board: true, rep: "mech", style: "flow", model: "mechcutaway", title, flow: mc.map(c => c.head), cards: mc, details: [] };
+  }
+  const model = classifyModel(topic, style, cardsText);
   return { v: 3, board: true, style, model, title, flow, cards: cards.slice(0, 8), details: details.slice(0, 4) };
 }
 function visualText(v, lang) {
@@ -7305,13 +7373,20 @@ async function visualReply(env, u, text, styleHint, lang, hist) {
   const againAsk = /(verey|vere|inka|malli|kotha|another|different|other style)/i.test(String(text || ""));
   const nextModel = ROT.find(m => !shownModels.includes(m)) || ROT[(shownModels.length) % ROT.length];
   const topicCtx = (hist || []).filter(m => m.role === "user" || m.role === "assistant").slice(-6).map(m => String(m.content || "").slice(0, 160)).join("\n"); const raw = await userBrain(env, u, [{ role: "system", content: sys + " THINK FIRST: output one PLAN line before TITLE — PLAN: <what the topic is, the layout you invent for it, the drawing elements, in that order>. Invent an original layout for THIS topic; never reuse a layout already shown in the conversation. SPELLING: Romanized Telugu spelling must be correct — write vachindi (never vaccadu/vacchadu), padindi (never padadu), peruguthundi (never perigincham), meeda (never meda), thintam (never thinna/naku tina), teesukuntundi, vithanam, molaka, verlu, kandam, aakulu, puvvu, phalam. Grammar must agree: a thing vachindi/padindi/peruguthundi. FACTS: steps must be in true real-world order with nothing invented (a seed: vithanam -> molaka -> verlu -> kandam -> aakulu -> puvvu -> phalam). If the user only asks for another style, keep the SAME topic from the conversation below and only change the style." }, { role: "user", content: (topicCtx ? "Conversation so far:\n" + topicCtx + "\n\nNew ask: " : "") + String(text).slice(0, 500) }], lang).catch(() => "");
-  const v = structureVisual(raw, styleHint, text);
+  let v = structureVisual(raw, styleHint, text);
+  if (!v) {
+    /* v188: one retry with a stricter content order — every line
+       must be a real fact about the topic itself, never words
+       from these instructions. */
+    const raw2 = await userBrain(env, u, [{ role: "system", content: sys + " STRICT: every numbered line must state a real fact about the topic named by the user (its parts, how it works, what happens). Never use instruction words like kind, teacher, child, source, script, steps, compare, timeline, flow, parts, lines, idea, words, romanized. Name the topic's real parts in the Heads." }, { role: "user", content: String(text).slice(0, 500) }], lang).catch(() => "");
+    v = structureVisual(raw2, styleHint, text);
+  }
   if (!v) return null;
   const askedRatio = ratioOf(text);
   if (askedRatio) v.ratio = askedRatio;
   // v153 style brain: never repeat a shown style back-to-back; on an
   // "another style" ask, plan a fresh original layout for the topic.
-  if (againAsk || shownModels.includes(v.model)) v.model = nextModel;
+  if (v.rep !== "mech" && (againAsk || shownModels.includes(v.model))) v.model = nextModel;
   v.styleName = v.model;
   return { visual: v, text: lang === "en" ? "Lecture ready — tap the card." : "Lecture ready — card tap cheyu.", histText: visualText(v, lang) }; // v153: chat shows the lecture CARD, never a text-only style description
 }
