@@ -764,6 +764,21 @@ def divi_voice(text, lang, out_wav):
                     f"sentence {_s[:80]!r}: sentence too short "
                     f"for Divi pace guard ({_nw} words) — "
                     "lengthen it to at least 6 words"}
+            # M48: short questions are spoken too fast for the
+            # house-voice onset band — six 7-8-word question
+            # variants of sentence 1 all QC-failed (21-57 min
+            # each) while the same shape passed once in v4, so
+            # the pass rate is too low to grind. Fail fast and
+            # demand a 10+ word question instead of another
+            # one-word swap.
+            if _s.strip().endswith("?") and _nw < 10:
+                return False, {"error": "Divi engine failed on "
+                    f"sentence {_s[:80]!r}: short question "
+                    f"({_nw} words) fails the Divi pace guard — "
+                    "short questions are spoken too fast for "
+                    "the house-voice onset band — rewrite it as "
+                    "a question of 10+ words (same meaning, "
+                    "more words), never a one-word swap"}
         if len(sentences) == 1:
             # M47: refuse a wording that already QC-failed —
             # re-running it burns ~25 min and cannot pass.

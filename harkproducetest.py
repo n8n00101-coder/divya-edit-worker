@@ -132,7 +132,8 @@ if os.path.isfile(v4_voice):
     os.environ["DIVI_ENGINE_DIR"] = stub_dir
     os.environ["DIVI_PYTHON"] = sys.executable
     ok, info = hp.divi_voice(
-        "Why does loneliness hurt like real pain?", "en",
+        "Why does loneliness hurt like real pain, and why "
+        "does it linger so long?", "en",
         "/tmp/hp_retry.wav")
     chk("divi retries stochastic engine failure",
         ok and open(os.path.join(stub_dir, "count.txt"))
