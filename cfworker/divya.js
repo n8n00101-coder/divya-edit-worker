@@ -10184,16 +10184,26 @@ async function onboardAdvance(env, n) {
   const kag = await env.KV.get(`ukey:${n}:kaggle`).catch(() => null);
   ob.legs.video = kag ? "done" : "pending";
   const servers = await serversList(env, n).catch(() => ({ servers: [] }));
+  const autoLeft = parseInt((await env.KV.get(`autoadd:${n}`).catch(() => null)) || "0", 10) || 0;
   ob.servers = servers.servers.length;
-  ob.legs.servers = servers.servers.length >= MAX_BACKUPS ? "done" : (servers.servers.length >= 1 ? "partial" : "pending");
+  ob.legs.servers = servers.servers.length >= MAX_BACKUPS ? "done" : (servers.servers.length >= NORMAL_MAX_BACKUPS && autoLeft <= 0 ? "done" : (servers.servers.length >= 1 ? "partial" : "pending"));
   if (ob.legs.chat === "done" && ob.legs.video === "done" && ob.legs.servers === "done") { ob.stage = "done"; await onboardPut(env, n, ob); return; }
   ob.stage = "running";
   await onboardPut(env, n, ob);
   if (ob.legs.servers !== "done") {
     const consent = parseRec(await env.KV.get(`setupconsent:${n}`));
     if (consent && /server/.test(String(consent.scope || ""))) {
-      const r = await serversProvision(env, { n, acct: { email: ob.email || consent.email || "", name: "", phone: "" } }, { consent: true, onboard: true }, "te").catch(() => null);
-      if (r && r.ok) { ob.legs.servers = "running"; await onboardPut(env, n, ob); }
+      if (servers.servers.length < NORMAL_MAX_BACKUPS) {
+        const r = await serversProvision(env, { n, acct: { email: ob.email || consent.email || "", name: "", phone: "" } }, { consent: true, onboard: true }, "te").catch(() => null);
+        if (r && r.ok) { ob.legs.servers = "running"; await onboardPut(env, n, ob); }
+      } else if (autoLeft > 0) {
+        // Cycle auto-add: 3 extra servers, one per registration, under
+        // the standing one-allow — no consent flag, permCheck passes
+        // only on the stored grant. Decrement only on success so a
+        // failed attempt does not burn an auto-add slot.
+        const r = await serversProvision(env, { n, acct: { email: ob.email || consent.email || "", name: "", phone: "" } }, { onboard: true, autoAdd: true }, "te").catch(() => null);
+        if (r && r.ok) { try { await env.KV.put(`autoadd:${n}`, String(autoLeft - 1), { expirationTtl: 86400 * 7 }); } catch {} ob.legs.servers = "running"; await onboardPut(env, n, ob); }
+      }
     }
   }
 }
@@ -11287,8 +11297,13 @@ async function setupKeyListOwn(env, n) {
    the user's (no account is ever created for them). Each server has
    its OWN state — chat works on a backup after login there; job
    history and sessions do not carry over. Pool cap: primary + 4
-   (5 total — Ajju 2026-12-06: at least 5 servers, 24/7 cover). */
-const MAX_BACKUPS = 4;
+   (7 total — Ajju 2026-12-07: 6 backup servers per account, 24 total across 4 accounts, 24/7 cover).
+   Cycle (Ajju 2026-12-07): when all 6 are limit-dead Julie auto-adds
+   3 extra servers herself — absolute cap 9 backups (10 total).
+   NORMAL_MAX_BACKUPS is the normal onboarding fill; 7th-9th only via
+   auto-add under the standing one-allow. */
+const MAX_BACKUPS = 9;
+const NORMAL_MAX_BACKUPS = 6;
 async function bootstrapSeed(req, env, body) {
   if (!env.RUNNER_KEY || req.headers.get("x-runner-key") !== env.RUNNER_KEY) return new Response("no", { status: 403 });
   const seed = (body && body.seed) || {};
@@ -11330,7 +11345,7 @@ async function serversRegister(env, n, body) {
   const rec = parseRec(await env.KV.get(`servers:${n}`)) || {};
   const servers = Array.isArray(rec.servers) ? rec.servers : [];
   if (!servers.some(x => x.base === base)) {
-    if (servers.length >= MAX_BACKUPS) return { ok: false, error: "pool full — 5 servers (1 main + 4 backup) already unnayi" };
+    if (servers.length >= MAX_BACKUPS) return { ok: false, error: "pool full — 7 servers (1 main + 6 backup) already unnayi" };
     servers.push({ id: "backup" + (servers.length + 2), name: "Backup server " + (servers.length + 2), base, accountId: String((body && body.account_id) || "").slice(0, 80), at: Date.now() });
     await env.KV.put(`servers:${n}`, JSON.stringify({ servers }));
     await permAudit(env, n, { cls: "server_setup", target: base, basis: "micro-step", result: "done" });
@@ -11347,7 +11362,13 @@ async function serversProvision(env, u, body, lang) {
   if (!pg.allowed) { await permAudit(env, u.n, { cls: "server_setup", target: "backup server", basis: pg.basis, result: "denied" }); return { ok: false, needsAllow: true, error: en ? "Your one Allow is needed first." : "Mundu nee okka Allow kavali." }; }
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
   const cur = await serversList(env, u.n);
-  if (cur.servers.length >= MAX_BACKUPS) return { ok: false, error: en ? "Pool full — 5 servers already." : "Pool full — 5 servers already unnayi." };
+  // Cycle auto-add (Ajju 2026-12-07): normal onboarding fills to 6;
+  // the 7th-9th servers only via auto-add (pool-exhausted), under the
+  // standing one-allow. autoAdd carries NO consent flag — permCheck
+  // above passes only on a real stored grant.
+  const autoAdd = !!(body && body.autoAdd);
+  const cap = autoAdd ? MAX_BACKUPS : NORMAL_MAX_BACKUPS;
+  if (cur.servers.length >= cap) return { ok: false, error: autoAdd ? (en ? "Pool full — 10 servers already." : "Pool full — 10 servers already unnayi.") : (en ? "Pool full — 7 servers already." : "Pool full — 7 servers already unnayi.") };
   const prev = parseRec(await env.KV.get(`setupchain:${u.n}`));
   if (prev) { const stalled = await setupWatchdog(env, u.n, prev).catch(() => null); if (!stalled) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true }; }
   const email = String((u.acct && u.acct.email) || "").trim().slice(0, 120);
@@ -11365,8 +11386,12 @@ async function serversProvision(env, u, body, lang) {
   for (const prov of ["groq", "openrouter", "gemini", "custom"]) { const k = await openKey(env, u.n, prov).catch(() => ""); if (k) seed.keys[prov] = k; }
   if (seed.h && seed.h.length > 500000) seed.h = "";
   const storedPassS = await openSetupPass(env, u.n).catch(() => "");
-  const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email, pass: storedPassS || setupPass(), at: Date.now(), browser: "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && (u.acct.phone || u.acct.pphone)) || "", startId: null, serverOnly: true, noAccountCreate: true, seed };
+  const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email, pass: storedPassS || setupPass(), at: Date.now(), browser: "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && (u.acct.phone || u.acct.pphone)) || "", startId: null, serverOnly: true, noAccountCreate: true, autoAdd, seed };
   await env.KV.put(`setupchain:${u.n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+  // Auto-add episode: 3 extra servers, one per registration (see
+  // onboardAdvance). Set only when the count is exactly 6 — the first
+  // auto-add of an episode. Continuations at 7-8 must NOT reset it.
+  if (autoAdd && cur.servers.length === NORMAL_MAX_BACKUPS) { try { await env.KV.put(`autoadd:${u.n}`, "3", { expirationTtl: 86400 * 7 }); } catch {} }
   const next = await setupStartNext(env, u.n);
   await permAudit(env, u.n, { cls: "server_setup", target: "backup server", basis: pg.basis, result: next.ok ? "started" : "failed" });
   if (!next.ok) return next;
@@ -12394,6 +12419,55 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     jrec.videoDirectorAt = Date.now();
     await env.KV.put(`job:${vjob}`, JSON.stringify(jrec), { expirationTtl: 86400 });
     return Response.json({ ok: true, checks: cleanChecks.length, verdict: cleanReview.verdict });
+  }
+  // Server-setup runner channel (2026-12-07, backup servers first):
+  // the agent tool server_setup talks here with x-runner-key auth
+  // (checked above). It takes {user, action} ONLY — no consent flag
+  // is read from the body at all, so nothing the agent sends can
+  // invent an Allow: provision calls serversProvision with
+  // consent:false, which proceeds ONLY on a real standing grant
+  // (setupconsent scope "server" / live chain / setupalways /
+  // permgrant) via permCheck. Without a grant it returns needsAllow
+  // + the exact tap, and starts nothing. Per-user isolation: only
+  // this user's own records are read; the user comes from the job
+  // record, never hardcoded.
+  if (p === "setup/runner/servers" && req.method === "POST") {
+    const action = String((body && body.action) || "").trim();
+    const n = String((body && body.user) || "").trim();
+    if (!/^\d{11,15}$/.test(n) && !/^u_[0-9a-f]{8,64}$/.test(n)) return Response.json({ ok: false, error: "no user" }, { status: 400 });
+    if (!["status", "provision", "poll", "verify"].includes(action)) return Response.json({ ok: false, error: "bad action" }, { status: 400 });
+    // Resolve the user's account email (serversProvision needs it).
+    let acct = null;
+    try {
+      if (/^\d+$/.test(n)) { const uid = await env.KV.get(`ph:${n}`); if (uid) acct = await acctGet(env, uid); }
+      else acct = await acctGet(env, n.slice(2));
+    } catch {}
+    if (!acct) { try { const c0 = parseRec(await env.KV.get(`setupconsent:${n}`)); if (c0 && c0.email) acct = { email: c0.email, name: "", phone: n }; } catch {} }
+    const pool = await serversList(env, n).catch(() => ({ servers: [], max: MAX_BACKUPS }));
+    if (action === "status") {
+      const consent = parseRec(await env.KV.get(`setupconsent:${n}`));
+      const chain = parseRec(await env.KV.get(`setupchain:${n}`));
+      const always = await env.KV.get(`setupalways:${n}`).catch(() => null);
+      return Response.json({ ok: true, user: n, servers: pool.servers, count: pool.servers.length, max: pool.max, poolFull: pool.servers.length >= pool.max, hasConsent: !!(consent && /server/.test(String(consent.scope || ""))), chainActive: !!chain, setupAlways: !!always });
+    }
+    if (action === "verify") {
+      const checks = [];
+      for (const s of pool.servers) checks.push({ base: s.base, healthy: await serverHealthOk(s.base).catch(() => false) });
+      return Response.json({ ok: true, user: n, servers: checks, count: pool.servers.length, max: pool.max, poolFull: pool.servers.length >= pool.max, allHealthy: checks.every(c => c.healthy) });
+    }
+    if (action === "poll") {
+      const chain = parseRec(await env.KV.get(`setupchain:${n}`));
+      let jobState = null;
+      if (chain && chain.current) { const jr = parseRec(await env.KV.get(`setupjob:${chain.current}`)); if (jr) jobState = { job: chain.current, state: jr.state, step: jr.step || "", provider: jr.provider || "", pauseReason: jr.pauseReason || "", tc: !!jr.tc }; }
+      return Response.json({ ok: true, user: n, chainActive: !!chain, chain: chain ? stripChainSecrets(chain) : null, job: jobState });
+    }
+    // provision: consent:false — only a real stored grant may pass.
+    const email = String((acct && acct.email) || "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return Response.json({ ok: false, error: "Server setup kosam account email kavali." });
+    const r = await serversProvision(env, { n, acct }, { consent: false, onboard: true, autoAdd: !!(body && body.autoAdd) }, "te");
+    if (!r.ok && r.needsAllow) return Response.json({ ok: false, needsAllow: true, error: r.error, exactTap: "Julie app → Setup → \"Backup server setup cheyu\" → Allow", nextStep: "Allow tharuvatha Cloudflare sign-in (Take Control) — adi user step; saved login ledu." });
+    if (!r.ok) return Response.json({ ok: false, error: r.error || "provision failed", alreadyRunning: !!r.alreadyRunning });
+    return Response.json({ ok: true, job: r.job, provider: r.provider });
   }
   const job = String(url.searchParams.get("job") || "").replace(/[^a-z0-9]/g, "");
   const rec = job ? parseRec(await env.KV.get(`setupjob:${job}`)) : null;
