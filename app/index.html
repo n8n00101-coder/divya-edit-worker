@@ -384,6 +384,29 @@
               <div class="list d-list flat" id="sixLoopList"></div>
             </div>
           </div>
+          <!-- v206: learn from a video — Julie watches a screen
+               recording, learns the steps, and does them as-is on the
+               phone herself (each step vision-checked before acting
+               and verified after). The video is never uploaded: the
+               app samples frames locally and only the frames go to
+               the Worker, which drops them after reading. -->
+          <div class="card" id="vlCard">
+            <p><b data-t="vlTitle"></b></p>
+            <p class="muted small" data-t="vlSub"></p>
+            <input type="file" id="vlFile" accept="video/*" hidden>
+            <button class="btn secondary" id="vlPickBtn" data-t="vlPickBtn"></button>
+            <button class="btn primary" id="vlLearnBtn" data-t="vlLearnBtn"></button>
+            <p class="muted small" id="vlMsg" aria-live="polite"></p>
+            <div id="vlSteps" hidden>
+              <p><b data-t="vlStepsTitle"></b></p>
+              <div class="list d-list flat" id="vlStepsList"></div>
+              <button class="btn primary" id="vlStartBtn" data-t="vlStartBtn"></button>
+            </div>
+            <div id="vlProg" hidden>
+              <p class="muted small" id="vlProgText"></p>
+              <div class="list d-list flat" id="vlProgList"></div>
+            </div>
+          </div>
           <!-- v201: Cloudflare API token — the backup-server chain's
                token-first path. The Worker keys/save route already tests
                + seals a cloudflare token; the app had no field for it, so

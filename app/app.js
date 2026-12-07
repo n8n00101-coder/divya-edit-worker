@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v206";
+const APP_V = "julie-v207";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -252,10 +252,10 @@ Object.assign(T.hi, { openNotifs: "Notifications", notifT: "Notifications", noti
 Object.assign(T.hi, { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Cloudflare dashboard में बनाया गया API token यहाँ paste करें (My Profile → API Tokens → “Edit Cloudflare Workers” template)। Julie test करके उसे sealed save करेगी — फिर backup servers बिना sign-in के deploy होंगे।", cfTokenNone: "Cloudflare token अभी save नहीं हुआ।", cfTokenConnected: "Cloudflare token connected ✓ — backup servers बिना sign-in के deploy होंगे।", cfTokenKeyPh: "Cloudflare API token paste करें", cfTokenOwn: "आपका token आपके अपने server पर ही sealed रहता है — किसी को दिखता नहीं।" });
 Object.assign(T["hi-Latn"], { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "Notifications nahi hain.", notifModels: n => `Tumhare usage ke liye aur models chahiye — ${n} models tak add karne ke liye Allow chahiye.`, notifServers: n => `Tumhara usage heavy hai — ${n} aur servers add karne ke liye Allow chahiye.`, notifExpires: d => `${d} din me expire hoga`, notifExpired: "Expire ho gaya — chat me “malli allow adugu” kaho, phir poochhungi.", notifErr: r => `Notifications load nahi hue — ${r}. Bell phir se dabao.`, notifLogin: "Login nahi hua hai — phir se login karo.", notifDismiss: "Hatao", oneTimeT: "Ek baar ka payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
 Object.assign(T["hi-Latn"], { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Cloudflare dashboard me banaya gaya API token yahan paste karo (My Profile → API Tokens → “Edit Cloudflare Workers” template). Julie test karke use sealed save karegi — phir backup servers bina sign-in ke deploy honge.", cfTokenNone: "Cloudflare token abhi save nahi hua.", cfTokenConnected: "Cloudflare token connected ✓ — backup servers bina sign-in ke deploy honge.", cfTokenKeyPh: "Cloudflare API token paste karo", cfTokenOwn: "Aapka token aapke apne server par hi sealed rehta hai — kisi ko dikhta nahi." });
-Object.assign(T.te, { sixTitle: "6 backup servers — okka card lo", sixSub: "6 Cloudflare accounts email + password okesari ivvu. Password blank ga unte Julie ne account create chesi strong password generate chesthundhi. Aa tarvatha Julie ne okko server cheskuntu velthundhi — malli ninnu involve cheyyadhu.", sixEmailPh: "Cloudflare email", sixPassPh: "Password (blank = Julie create chesthundhi)", sixSaveBtn: "Anni 6 save cheyyi", sixStartBtn: "6-server loop start cheyyi", sixLoopTitle: "6 servers — live progress", sixSaved: "saved ✓", sixGenerated: "saved ✓ — password Julie generate chesindhi", sixNeedEmail: "Email kavali", sixLoopDone: "6-server loop ayipoyindhi", sixLoopRunning: "6-server loop nadusthundhi…", sixPhoneNote: "Julie phone lo account + token chesthundhi — app open ga unchukoni.", sixNoShell: "Phone task ki Julie Android app (APK) + Accessibility kavali.", sixStPending: "waiting", sixStPreparing: "phone lo account + token chesthundhi", sixStDeploying: "deploy avthundhi", sixStVerifying: "verify chesthundhi", sixStRepairing: "repair chesthundhi", sixStDone: "ready ✓", sixStFailed: "fail ayindhi" });
-Object.assign(T.en, { sixTitle: "6 backup servers — one card", sixSub: "Give all 6 Cloudflare account emails + passwords at once. Leave a password blank and Julie creates that account herself with a strong generated password. After this, Julie works through the servers one by one — she will not involve you again.", sixEmailPh: "Cloudflare email", sixPassPh: "Password (blank = Julie creates it)", sixSaveBtn: "Save all 6", sixStartBtn: "Start the 6-server loop", sixLoopTitle: "6 servers — live progress", sixSaved: "saved ✓", sixGenerated: "saved ✓ — Julie generated the password", sixNeedEmail: "Email needed", sixLoopDone: "6-server loop finished", sixLoopRunning: "6-server loop running…", sixPhoneNote: "Julie is creating the account + token on your phone — keep the app open.", sixNoShell: "The phone task needs the Julie Android app (APK) + Accessibility.", sixStPending: "waiting", sixStPreparing: "creating account + token on the phone", sixStDeploying: "deploying", sixStVerifying: "verifying", sixStRepairing: "repairing", sixStDone: "ready ✓", sixStFailed: "failed" });
-Object.assign(T.hi, { sixTitle: "6 backup servers — एक कार्ड में", sixSub: "6 Cloudflare accounts के email + password एक साथ दें। Password खाली छोड़ें तो Julie खुद account बनाएगी और strong password generate करेगी। उसके बाद Julie एक-एक server करती जाएगी — आपको दोबारा involve नहीं करेगी।", sixEmailPh: "Cloudflare email", sixPassPh: "Password (खाली = Julie बनाएगी)", sixSaveBtn: "सभी 6 सेव करें", sixStartBtn: "6-server loop शुरू करें", sixLoopTitle: "6 servers — live progress", sixSaved: "saved ✓", sixGenerated: "saved ✓ — Julie ने password generate किया", sixNeedEmail: "Email चाहिए", sixLoopDone: "6-server loop पूरा हुआ", sixLoopRunning: "6-server loop चल रहा है…", sixPhoneNote: "Julie आपके phone पर account + token बना रही है — app खुला रखें।", sixNoShell: "Phone task के लिए Julie Android app (APK) + Accessibility चाहिए।", sixStPending: "waiting", sixStPreparing: "phone पर account + token बना रही है", sixStDeploying: "deploy हो रहा है", sixStVerifying: "verify हो रहा है", sixStRepairing: "repair हो रहा है", sixStDone: "ready ✓", sixStFailed: "fail हुआ" });
-Object.assign(T["hi-Latn"], { sixTitle: "6 backup servers — ek card me", sixSub: "6 Cloudflare accounts ke email + password ek saath do. Password khaali chhodo to Julie khud account banayegi aur strong password generate karegi. Uske baad Julie ek-ek server karti jayegi — aapko dobara involve nahi karegi.", sixEmailPh: "Cloudflare email", sixPassPh: "Password (khaali = Julie banayegi)", sixSaveBtn: "Sabhi 6 save karo", sixStartBtn: "6-server loop shuru karo", sixLoopTitle: "6 servers — live progress", sixSaved: "saved ✓", sixGenerated: "saved ✓ — Julie ne password generate kiya", sixNeedEmail: "Email chahiye", sixLoopDone: "6-server loop poora hua", sixLoopRunning: "6-server loop chal raha hai…", sixPhoneNote: "Julie aapke phone par account + token bana rahi hai — app khula rakho.", sixNoShell: "Phone task ke liye Julie Android app (APK) + Accessibility chahiye.", sixStPending: "waiting", sixStPreparing: "phone par account + token bana rahi hai", sixStDeploying: "deploy ho raha hai", sixStVerifying: "verify ho raha hai", sixStRepairing: "repair ho raha hai", sixStDone: "ready ✓", sixStFailed: "fail hua" });
+Object.assign(T.te, { sixTitle: "6 backup servers — okka card lo", sixSub: "6 Cloudflare accounts email + password okesari ivvu. Password blank ga unte Julie ne account create chesi strong password generate chesthundhi. Aa tarvatha Julie ne okko server cheskuntu velthundhi — malli ninnu involve cheyyadhu.", sixEmailPh: "Cloudflare email", sixPassPh: "Password (blank = Julie create chesthundhi)", sixSaveBtn: "Anni 6 save cheyyi", sixStartBtn: "6-server loop start cheyyi", sixLoopTitle: "6 servers — live progress", sixSaved: "saved ✓", sixGenerated: "saved ✓ — password Julie generate chesindhi", sixNeedEmail: "Email kavali", sixLoopDone: "6-server loop ayipoyindhi", sixLoopRunning: "6-server loop nadusthundhi…", sixPhoneNote: "Julie phone lo account + token chesthundhi — app open ga unchukoni.", sixNoShell: "Phone task ki Julie Android app (APK) + Accessibility kavali.", sixStPending: "waiting", sixStPreparing: "phone lo account + token chesthundhi", sixStDeploying: "deploy avthundhi", sixStVerifying: "verify chesthundhi", sixStRepairing: "repair chesthundhi", sixStDone: "ready ✓", sixStFailed: "fail ayindhi" , vlTitle: "Video nunchi nerchuko — Julie chusi as-is ga chesthundhi", vlSub: "Screen recording pick cheyyi. Julie andulo steps chadivi, phone lo thane as-is ga chesthundhi — prathi step nokkadaniki mundhu screen lo check chesthundhi.", vlPickBtn: "Screen recording pick cheyyi", vlLearnBtn: "Steps nerchuko", vlStartBtn: "Julie, ee steps cheyu", vlNoFile: "Mundhu video pick cheyyi.", vlLearning: "Steps nerchukuntundhi…", vlNoSteps: "Ee video lo steps kanipinchaledhu.", vlStepsTitle: "Nerchukunna steps", vlRunning: "Julie steps chesthundhi…", vlDone: "Video steps ayipoyayi ✓", vlFailed: "Step aagipoyindhi — Julie aapi aduguthundhi.", vlNoShell: "Video steps ki Julie Android app (APK) + Accessibility kavali.", vlNoVision: "Screen vision ee phone lo ledu." });
+Object.assign(T.en, { sixTitle: "6 backup servers — one card", sixSub: "Give all 6 Cloudflare account emails + passwords at once. Leave a password blank and Julie creates that account herself with a strong generated password. After this, Julie works through the servers one by one — she will not involve you again.", sixEmailPh: "Cloudflare email", sixPassPh: "Password (blank = Julie creates it)", sixSaveBtn: "Save all 6", sixStartBtn: "Start the 6-server loop", sixLoopTitle: "6 servers — live progress", sixSaved: "saved ✓", sixGenerated: "saved ✓ — Julie generated the password", sixNeedEmail: "Email needed", sixLoopDone: "6-server loop finished", sixLoopRunning: "6-server loop running…", sixPhoneNote: "Julie is creating the account + token on your phone — keep the app open.", sixNoShell: "The phone task needs the Julie Android app (APK) + Accessibility.", sixStPending: "waiting", sixStPreparing: "creating account + token on the phone", sixStDeploying: "deploying", sixStVerifying: "verifying", sixStRepairing: "repairing", sixStDone: "ready ✓", sixStFailed: "failed" , vlTitle: "Learn from a video — Julie watches and does it as-is", vlSub: "Pick a screen recording. Julie reads the steps from it and does them on your phone herself, as-is — each step checked on the screen before she taps.", vlPickBtn: "Pick a screen recording", vlLearnBtn: "Learn the steps", vlStartBtn: "Julie, do these steps", vlNoFile: "Pick a video first.", vlLearning: "Learning the steps…", vlNoSteps: "No steps found in this video.", vlStepsTitle: "Learned steps", vlRunning: "Julie is doing the steps…", vlDone: "Video steps done ✓", vlFailed: "A step stopped — Julie stopped and will ask.", vlNoShell: "Video steps need the Julie Android app (APK) + Accessibility.", vlNoVision: "Screen vision is not on this phone." });
+Object.assign(T.hi, { sixTitle: "6 backup servers — एक कार्ड में", sixSub: "6 Cloudflare accounts के email + password एक साथ दें। Password खाली छोड़ें तो Julie खुद account बनाएगी और strong password generate करेगी। उसके बाद Julie एक-एक server करती जाएगी — आपको दोबारा involve नहीं करेगी।", sixEmailPh: "Cloudflare email", sixPassPh: "Password (खाली = Julie बनाएगी)", sixSaveBtn: "सभी 6 सेव करें", sixStartBtn: "6-server loop शुरू करें", sixLoopTitle: "6 servers — live progress", sixSaved: "saved ✓", sixGenerated: "saved ✓ — Julie ने password generate किया", sixNeedEmail: "Email चाहिए", sixLoopDone: "6-server loop पूरा हुआ", sixLoopRunning: "6-server loop चल रहा है…", sixPhoneNote: "Julie आपके phone पर account + token बना रही है — app खुला रखें।", sixNoShell: "Phone task के लिए Julie Android app (APK) + Accessibility चाहिए।", sixStPending: "waiting", sixStPreparing: "phone पर account + token बना रही है", sixStDeploying: "deploy हो रहा है", sixStVerifying: "verify हो रहा है", sixStRepairing: "repair हो रहा है", sixStDone: "ready ✓", sixStFailed: "fail हुआ" , vlTitle: "वीडियो से सीखो — Julie देखकर वैसा ही करती है", vlSub: "Screen recording चुनें। Julie उससे steps पढ़कर आपके phone पर खुद वैसा ही करती है — हर step tap करने से पहले screen पर check करती है।", vlPickBtn: "Screen recording चुनें", vlLearnBtn: "Steps सीखो", vlStartBtn: "Julie, ye steps karo", vlNoFile: "पहले video चुनें।", vlLearning: "Steps सीख रही है…", vlNoSteps: "इस video में steps नहीं मिले।", vlStepsTitle: "सीखे हुए steps", vlRunning: "Julie steps कर रही है…", vlDone: "Video steps पूरे ✓", vlFailed: "एक step रुक गया — Julie रुककर पूछेगी।", vlNoShell: "Video steps के लिए Julie Android app (APK) + Accessibility चाहिए।", vlNoVision: "इस phone पर screen vision नहीं है।" });
+Object.assign(T["hi-Latn"], { sixTitle: "6 backup servers — ek card me", sixSub: "6 Cloudflare accounts ke email + password ek saath do. Password khaali chhodo to Julie khud account banayegi aur strong password generate karegi. Uske baad Julie ek-ek server karti jayegi — aapko dobara involve nahi karegi.", sixEmailPh: "Cloudflare email", sixPassPh: "Password (khaali = Julie banayegi)", sixSaveBtn: "Sabhi 6 save karo", sixStartBtn: "6-server loop shuru karo", sixLoopTitle: "6 servers — live progress", sixSaved: "saved ✓", sixGenerated: "saved ✓ — Julie ne password generate kiya", sixNeedEmail: "Email chahiye", sixLoopDone: "6-server loop poora hua", sixLoopRunning: "6-server loop chal raha hai…", sixPhoneNote: "Julie aapke phone par account + token bana rahi hai — app khula rakho.", sixNoShell: "Phone task ke liye Julie Android app (APK) + Accessibility chahiye.", sixStPending: "waiting", sixStPreparing: "phone par account + token bana rahi hai", sixStDeploying: "deploy ho raha hai", sixStVerifying: "verify ho raha hai", sixStRepairing: "repair ho raha hai", sixStDone: "ready ✓", sixStFailed: "fail hua" , vlTitle: "Video se seekho — Julie dekhkar waisa hi karti hai", vlSub: "Screen recording chuno. Julie usse steps padhkar aapke phone par khud waisa hi karti hai — har step tap karne se pehle screen par check karti hai.", vlPickBtn: "Screen recording chuno", vlLearnBtn: "Steps seekho", vlStartBtn: "Julie, ye steps karo", vlNoFile: "Pehle video chuno.", vlLearning: "Steps seekh rahi hai…", vlNoSteps: "Is video me steps nahi mile.", vlStepsTitle: "Seekhe hue steps", vlRunning: "Julie steps kar rahi hai…", vlDone: "Video steps poore ✓", vlFailed: "Ek step ruk gaya — Julie rukkar poochegi.", vlNoShell: "Video steps ke liye Julie Android app (APK) + Accessibility chahiye.", vlNoVision: "Is phone par screen vision nahi hai." });
 /* v202: voice Allow — every Allow is also spoken (Ajju 2026-12-07). */
 Object.assign(T.te, { voiceAllowHint: "Avunu ani cheppandi, lekapothe Allow button nokkandi." });
 Object.assign(T.en, { voiceAllowHint: "Say yes to allow, or tap Allow." });
@@ -6255,6 +6255,175 @@ async function runPhoneTask(taskId) {
     }
   } finally { sixPhoneRunning = false; loadSixChain(); }
 }
+/* v206: learn from a video — Julie watches a screen recording and
+   does it as-is on the phone herself. The video is NEVER uploaded:
+   the app samples up to 12 frames locally (video element + canvas)
+   and only the frames go to POST /api/learn/video, which drops them
+   after reading. The Worker returns the ordered step list; the user
+   taps once to start, then the driver below executes each step:
+   vision BEFORE (ground the target — an uncertain target stops the
+   task, never a blind tap), shell action, vision AFTER (the next
+   step's target must be visible, or the screen must have changed
+   for the last step). A failed step or a failed verification stops
+   the task and the Worker records why. Display size for the vision
+   call is window.screen x devicePixelRatio (a v1 approximation —
+   the shell re-validates the target on the real display before any
+   gesture, so a small error is caught, never blindly executed). */
+let vlSteps = [], vlTaskId = "", vlRunning = false;
+function vlDisplaySize(imgW, imgH) {
+  // Phone display pixels for the vision endpoint's scaling. The
+  // capture image is scaled (max width 720), so the image dims are
+  // NOT the display dims. window.screen (CSS px) x devicePixelRatio
+  // is the display size on the phone; fall back to the image dims
+  // (desktop browser — no shell there anyway).
+  try {
+    const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+    const sw = Math.round((window.screen.width || 0) * dpr), sh = Math.round((window.screen.height || 0) * dpr);
+    if (sw > 0 && sh > 0) return { w: sw, h: sh };
+  } catch {}
+  return { w: imgW || 0, h: imgH || 0 };
+}
+async function vlSampleFrames(file) {
+  // Sample up to 12 frames from the video, locally. Returns
+  // [{t (ms), image (base64 jpeg)}] or [] on failure. The video
+  // element decodes it; the canvas draws each frame at max 720px.
+  const url = URL.createObjectURL(file);
+  const v = document.createElement("video");
+  v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+  try {
+    await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error("load")); });
+    const dur = (v.duration && isFinite(v.duration)) ? v.duration : 0;
+    if (!dur || !v.videoWidth) return [];
+    const n = 12, frames = [];
+    const cw = Math.min(720, v.videoWidth), ch = Math.round(v.videoHeight * (cw / v.videoWidth));
+    const c = document.createElement("canvas"); c.width = cw; c.height = ch;
+    const ctx = c.getContext("2d");
+    for (let i = 0; i < n; i++) {
+      const t = dur * (i + 0.5) / n;
+      v.currentTime = t;
+      await new Promise(res => { v.onseeked = res; setTimeout(res, 400); });
+      try { ctx.drawImage(v, 0, 0, cw, ch); } catch { continue; }
+      const du = c.toDataURL("image/jpeg", 0.7);
+      const b64 = du.indexOf(",") >= 0 ? du.slice(du.indexOf(",") + 1) : "";
+      if (b64) frames.push({ t: Math.round(t * 1000), image: b64 });
+    }
+    return frames;
+  } catch { return []; }
+  finally { try { URL.revokeObjectURL(url); } catch {} }
+}
+function vlRenderSteps() {
+  const box = $("#vlSteps"), list = $("#vlStepsList"); if (!box || !list) return;
+  if (!vlSteps.length) { box.hidden = true; return; }
+  box.hidden = false; list.innerHTML = "";
+  vlSteps.forEach((s, i) => {
+    const row = document.createElement("div"); row.className = "row";
+    const left = document.createElement("div");
+    const b = document.createElement("b"); b.textContent = (i + 1) + ". " + s.action + " — " + (s.target || s.app || "");
+    const sub = document.createElement("div"); sub.className = "muted small";
+    sub.textContent = (s.text ? "type: " + s.text + " · " : "") + (s.app ? s.app : "");
+    left.append(b, sub); row.append(left); list.appendChild(row);
+  });
+}
+async function vlLearn() {
+  const msg = $("#vlMsg"), file = ($("#vlFile") || {}).files ? $("#vlFile").files[0] : null;
+  if (!file) { if (msg) msg.textContent = t("vlNoFile"); return; }
+  if (msg) msg.textContent = t("vlLearning");
+  const frames = await vlSampleFrames(file);
+  if (!frames.length) { if (msg) msg.textContent = t("vlNoSteps"); return; }
+  const d = await api("learn/video", { method: "POST", json: { frames, taskId: "learn-" + Date.now() } }).catch(() => ({}));
+  if (!d || !d.ok || !Array.isArray(d.steps) || !d.steps.length) { if (msg) msg.textContent = (d && d.error) || t("vlNoSteps"); vlSteps = []; vlRenderSteps(); return; }
+  vlSteps = d.steps;
+  if (msg) msg.textContent = "";
+  vlRenderSteps();
+}
+async function vlCapture() {
+  const p = divyaPlugin();
+  if (!p || !p.phoneControl) return null;
+  try { const r = await p.phoneControl({ op: "vision_capture", text: "" }); if (!r || !r.ok || !r.image) return null; return { image: String(r.image), w: Math.floor(+r.width || 0), h: Math.floor(+r.height || 0) }; } catch { return null; }
+}
+async function vlVision(cap, target, text, taskId) {
+  // Ground one target with the Worker vision endpoint. Returns the
+  // action ({type, x, y, ...}) or null when uncertain / unavailable.
+  const ds = vlDisplaySize(cap.w, cap.h);
+  const d = await api("phone/vision", { method: "POST", json: { image: cap.image, width: cap.w, height: cap.h, screenW: ds.w, screenH: ds.h, target, text: text || "", taskId: taskId || "video-learn" } }).catch(() => null);
+  if (!d || !d.ok || d.uncertain || !d.action) return null;
+  return d.action;
+}
+async function vlExecStep(step, verifyTarget, taskId) {
+  // Execute ONE learned step: vision BEFORE, shell action, vision
+  // AFTER. Returns {ok, visionOk, detail}. A null vision (uncertain)
+  // stops the task — never a blind tap.
+  const p = divyaPlugin();
+  if (!p || !p.phoneControl) return { ok: false, visionOk: true, detail: "no-shell" };
+  const before = await sixScreenText();
+  try {
+    if (step.action === "open") {
+      const r = await p.phoneControl({ op: "open_app", text: String(step.app || step.target || "") });
+      if (!(r && r.ok)) return { ok: false, visionOk: true, detail: String((r && (r.say || r.reason)) || "open failed") };
+    } else if (step.action === "tap" || step.action === "type") {
+      const cap = await vlCapture();
+      if (!cap) return { ok: false, visionOk: false, detail: "no-capture" };
+      const action = await vlVision(cap, step.target, step.action === "type" ? step.text : "", taskId);
+      if (!action) return { ok: false, visionOk: false, detail: "target not found on the live screen" };
+      const act = await p.phoneControl({ op: "vision_act", text: JSON.stringify(action) });
+      if (!act || !act.ok) return { ok: false, visionOk: !(act && act.uncertain), detail: String((act && (act.say || act.reason)) || "vision_act failed") };
+    } else if (step.action === "scroll" || step.action === "back" || step.action === "wait") {
+      const res = await sixExecPhoneAction({ action: step.action, dir: "down", ms: 1000, text: "" });
+      if (!res.ok) return { ok: false, visionOk: true, detail: res.detail || "exec failed" };
+    } else return { ok: false, visionOk: true, detail: "unknown-action" };
+    // --- verify AFTER: the next step's target must be visible, or
+    // (last step) the screen text must have changed. ---
+    await new Promise(res => setTimeout(res, 900));
+    if (verifyTarget) {
+      const cap2 = await vlCapture();
+      if (!cap2) return { ok: false, visionOk: false, detail: "no-capture-after" };
+      const v2 = await vlVision(cap2, verifyTarget, "", taskId);
+      if (!v2) return { ok: false, visionOk: false, detail: "next step not visible after this step" };
+    } else {
+      const after = await sixScreenText();
+      if (after === before) return { ok: false, visionOk: false, detail: "screen did not change after this step" };
+    }
+    return { ok: true, visionOk: true, detail: "" };
+  } catch { return { ok: false, visionOk: true, detail: "exec-threw" }; }
+}
+async function runVideoLearnTask(taskId) {
+  if (!divyaPlugin() || !divyaPlugin().phoneControl) {
+    await api("learn/video/task/result", { method: "POST", json: { id: taskId, state: "failed", detail: t("vlNoShell") } }).catch(() => {});
+    const m = $("#vlMsg"); if (m) m.textContent = t("vlNoShell");
+    return;
+  }
+  vlRunning = true;
+  const prog = $("#vlProg"), progText = $("#vlProgText"), progList = $("#vlProgList"), msg = $("#vlMsg");
+  if (prog) prog.hidden = false;
+  let last = null;
+  try {
+    for (let i = 0; i < 20; i++) {
+      const d = await api("learn/video/task/step", { method: "POST", json: { id: taskId, last } }).catch(() => ({}));
+      if (!d || !d.ok) { await api("learn/video/task/result", { method: "POST", json: { id: taskId, state: "failed", detail: (d && d.error) || "brain step failed" } }).catch(() => {}); break; }
+      const task = d.task || {};
+      if (progText) progText.textContent = t("vlRunning") + " " + (task.cur || 0) + "/" + (task.total || 0);
+      if (progList) { progList.innerHTML = ""; (task.steps || []).forEach((s, j) => { const row = document.createElement("div"); row.className = "row"; const b = document.createElement("b"); b.textContent = (j + 1) + ". " + s.action + " — " + s.target + (s.ok ? " ✓" : ""); row.append(b); progList.appendChild(row); }); }
+      const action = d.action || {};
+      if (action.action === "done") { await api("learn/video/task/result", { method: "POST", json: { id: taskId, state: "done" } }).catch(() => {}); if (msg) msg.textContent = t("vlDone"); break; }
+      if (action.action === "fail") { await api("learn/video/task/result", { method: "POST", json: { id: taskId, state: "failed", detail: action.reason || "failed" } }).catch(() => {}); if (msg) msg.textContent = t("vlFailed") + " — " + (action.reason || ""); break; }
+      const step = d.step || {};
+      const res = await vlExecStep(step, d.verifyTarget || "", taskId);
+      last = { op: step.action || "step", ok: res.ok, visionOk: res.visionOk, detail: res.detail || "" };
+      if (!res.ok) { if (msg) msg.textContent = t("vlFailed") + " — " + (res.detail || ""); continue; }
+    }
+  } finally { vlRunning = false; }
+}
+async function vlStart() {
+  if (!vlSteps.length) return;
+  const msg = $("#vlMsg");
+  const d = await api("learn/video/task", { method: "POST", json: { steps: vlSteps, source: "video" } }).catch(() => ({}));
+  if (!d || !d.ok || !d.task) { if (msg) msg.textContent = (d && d.error) || t("netErr"); return; }
+  vlTaskId = d.task.id;
+  runVideoLearnTask(vlTaskId).catch(() => {});
+}
+$("#vlPickBtn") && ($("#vlPickBtn").onclick = () => { const f = $("#vlFile"); if (f) f.click(); });
+$("#vlLearnBtn") && ($("#vlLearnBtn").onclick = () => vlLearn());
+$("#vlStartBtn") && ($("#vlStartBtn").onclick = () => vlStart());
 $("#sixSaveBtn") && ($("#sixSaveBtn").onclick = () => saveSixAccounts());
 $("#sixStartBtn") && ($("#sixStartBtn").onclick = () => startSixLoop());
 /* v51 (R55): Setup bottom — "Your keys (N)": every saved key with its

@@ -1532,11 +1532,8 @@ async function phoneVision(env, u, body, lang) {
     "Return ONLY a JSON object, no other text:\n" +
     "{\"targets\":[{\"label\":\"<exact visible text or description>\",\"x\":0-1000,\"y\":0-1000,\"confidence\":0-1}]}\n" +
     "x and y are the CENTER of the element, normalized 0-1000 across the image width and height. confidence is 0-1 for how sure you are this is the right element. List every matching element, best first. If nothing matches, return {\"targets\":[]}. Do not invent elements. Do not output any text to type.";
-  let out = "";
-  try {
-    const r = await env.AI.run(VISION_MODEL, { image: Array.from(bytes), prompt, max_tokens: 900 });
-    out = String((r && r.response) || "").trim();
-  } catch {
+  const out = await visionCall(env, bytes, prompt, 900);
+  if (out === null) {
     return { ok: false, error: "vision_unavailable", message: msg({ en: "Screen reading failed — try again.", te: "Screen reading fail ayyindhi — malli try cheyyi." }) };
   }
   const found = visionParse(out);
@@ -1555,6 +1552,265 @@ async function phoneVision(env, u, body, lang) {
     ? { type: "type", x: top.x, y: top.y, label: top.label, confidence: top.confidence, text: typeText }
     : { type: "tap", x: top.x, y: top.y, label: top.label, confidence: top.confidence };
   return { ok: true, uncertain: false, action, nextAction: action, model: VISION_MODEL, space: "display", targets: scaled };
+}
+// ===== Live learning (2026-12-07, Ajju 23:53 IST) =====
+// Julie keeps LEARNING while watching divya (Muse) work — live, not
+// only from a static record — and she learns from a screen recording
+// or a video, then does it as-is on the phone herself.
+// PART 1 — live training feed: every fix / mistake / procedure /
+// correct step divya finds is written here IMMEDIATELY (one global
+// feed, newest-first, capped so the brain's system prompt stays
+// small). The agent engine's brain reads it on EVERY step (the
+// OPERATING INSTRUCTIONS injection in the agentstep handlers), so a
+// rule learned at 23:00 is already in the brain's prompt at 23:01.
+// No secret values ever enter the feed: token-like strings are
+// redacted to [redacted] and credential fields are never read.
+// PART 2 — learn from a video: POST /api/learn/video samples a
+// screen recording's frames through the SAME Workers AI vision
+// model as /api/phone/vision (no second vision system) and returns
+// the ordered step list; the phone task (kind "video-learn") then
+// executes those steps as-is on the phone, each step grounded by
+// vision before acting and verified by vision after acting —
+// never a blind tap; an uncertain step stops and asks.
+// Process-and-drop (both parts): video frames are never stored
+// (no KV/DB/R2/log/disk) — only the step list is returned, and
+// only a small per-task cap counter is written.
+const TRAIN_FEED_KEY = "trainfeed:global";
+const TRAIN_FEED_MAX = 20;          // entries kept, newest first
+const TRAIN_FEED_TTL = 86400 * 30;  // 30 days, refreshed on each write
+const TRAIN_FEED_BLOCK_MAX = 5;     // entries the brain gets per step
+const TRAIN_FEED_BLOCK_CHARS = 1500;
+const TRAIN_KINDS = new Set(["fix", "mistake", "procedure", "guard", "note"]);
+function trainRedact(text) {
+  // A token-like string must never enter the feed (same 32+ rule as
+  // the six-card snapshot redaction). Credential assignments are
+  // redacted to the key name only — the value never survives.
+  return String(text || "")
+    .replace(/(key|token|password|secret|passwd)\s*[:=]\s*\S+/gi, "$1=[redacted]")
+    .replace(/[A-Za-z0-9_\-]{32,}/g, "[redacted]");
+}
+function trainClean(s, max) { return trainRedact(String(s || "").trim()).slice(0, max); }
+function trainEntryId() { try { return "tr" + crypto.randomUUID().replace(/-/g, "").slice(0, 12); } catch { return "tr" + String(Date.now()).slice(-8) + Math.random().toString(16).slice(2, 6); } }
+async function trainFeedRead(env) {
+  try { const a = JSON.parse((await env.KV.get(TRAIN_FEED_KEY)) || "null"); return Array.isArray(a) ? a.filter(e => e && typeof e === "object") : []; } catch { return []; }
+}
+async function trainLogAppend(env, entry) {
+  const list = await trainFeedRead(env);
+  list.unshift(entry);
+  const kept = list.slice(0, TRAIN_FEED_MAX);
+  await env.KV.put(TRAIN_FEED_KEY, JSON.stringify(kept), { expirationTtl: TRAIN_FEED_TTL });
+  return kept.length;
+}
+async function trainFeedBlock(env, limit) {
+  // The brain's live-learning block: newest first, one line per
+  // entry, rules only (what went wrong is context, the rule is the
+  // guard). Empty string when there is nothing to teach — the
+  // injection is a no-op then, never an error.
+  let list = [];
+  try { list = await trainFeedRead(env); } catch { list = []; }
+  const take = list.slice(0, Math.max(1, Math.min(limit || TRAIN_FEED_BLOCK_MAX, TRAIN_FEED_MAX)));
+  if (!take.length) return "";
+  const lines = take.map(e => {
+    const kind = String(e.kind || "note");
+    const rule = String(e.rule || e.what || "").trim();
+    const wrong = String(e.wrong || "").trim();
+    return "- [" + kind + "] " + rule + (wrong ? " (wrong: " + wrong + ")" : "");
+  });
+  let block = "LIVE TRAINING — what divya learned while working (newest first; these are permanent guards, follow them):\n" + lines.join("\n");
+  if (block.length > TRAIN_FEED_BLOCK_CHARS) block = block.slice(0, TRAIN_FEED_BLOCK_CHARS);
+  return block;
+}
+async function trainLogHandler(env, u, body) {
+  // POST /api/training/log — admin only (divya writes as the admin).
+  // Only the six named fields are read; a field named key/token/
+  // password/secret in the body is ignored entirely, never stored.
+  if (!(await isAdminLinked(env, u))) return { ok: false, error: "admin_only" };
+  const kind = TRAIN_KINDS.has(String((body && body.kind) || "")) ? String(body.kind) : "note";
+  const what = trainClean(body && body.what, 300);
+  const wrong = trainClean(body && body.wrong, 300);
+  const rule = trainClean(body && body.rule, 300);
+  const guard = trainClean(body && body.guard, 300);
+  const source = trainClean(body && body.source, 80);
+  if (!what && !rule) return { ok: false, error: "empty_entry" };
+  const entry = { id: trainEntryId(), kind, what, wrong, rule, guard, source, at: Date.now() };
+  const count = await trainLogAppend(env, entry).catch(() => 0);
+  return { ok: true, id: entry.id, count };
+}
+async function trainFeedHandler(env, u) {
+  // GET /api/training/feed — admin only (verify what Julie learned).
+  if (!(await isAdminLinked(env, u))) return { ok: false, error: "admin_only" };
+  const list = await trainFeedRead(env);
+  return { ok: true, entries: list, count: list.length };
+}
+// ---- shared vision call (phone vision + video-learn use the SAME
+// model, binding and image handling — no second vision system) ----
+async function visionCall(env, bytes, prompt, maxTokens) {
+  if (!env.AI) return null;
+  try {
+    const r = await env.AI.run(VISION_MODEL, { image: Array.from(bytes), prompt, max_tokens: maxTokens });
+    return String((r && r.response) || "").trim();
+  } catch { return null; }
+}
+// ---- learn from a video / screen recording ----
+const LEARN_MAX_FRAMES = 12;    // frames per request (each is one AI call)
+const LEARN_MAX_STEPS = 20;     // steps returned
+const LEARN_CONF_MIN = 0.6;     // below this a step is a guess — dropped
+const LEARN_CAP_PER_TASK = 10;  // video-learn calls per task
+const LEARN_TASK_TTL = 86400 * 7; // 7 days, same as the six-card phone task
+const LEARN_ACTIONS = new Set(["tap", "type", "open", "scroll", "back", "wait"]);
+function videoStepParse(text) {
+  // The model must return ONLY JSON: {"action":...,"target":...,
+  // "text":...,"app":...,"confidence":...}. Tolerate fences and
+  // surrounding prose; anything unparseable is "no step", never a crash.
+  if (!text || typeof text !== "string") return null;
+  let s = text.trim();
+  const f = s.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (f) s = f[1].trim();
+  const start = s.indexOf("{"), end = s.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  let obj = null;
+  try { obj = JSON.parse(s.slice(start, end + 1)); } catch { return null; }
+  if (!obj || typeof obj !== "object") return null;
+  const action = String(obj.action || "").trim().toLowerCase();
+  if (!LEARN_ACTIONS.has(action)) return null;
+  const target = String(obj.target || "").trim().slice(0, 200);
+  const text2 = String(obj.text || "").slice(0, 500);
+  const app = String(obj.app || "").trim().slice(0, 80);
+  const c = Number(obj.confidence);
+  if (!target && action !== "wait" && action !== "back") return null;
+  if (!Number.isFinite(c) || c < LEARN_CONF_MIN || c > 1) return null;
+  if (action === "type" && !text2) return null;
+  return { action, target, text: text2, app, confidence: c };
+}
+function videoLearnTaskKey(u, body) {
+  const t = String((body && body.taskId) || "default").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64) || "default";
+  return `learncap:${u.n}:${t}`;
+}
+async function videoLearnExtract(env, u, body, lang) {
+  const en = lang === "en";
+  const msg = o => (en ? o.en : o.te);
+  const frames = Array.isArray(body && body.frames) ? body.frames : [];
+  if (!frames.length || frames.length > LEARN_MAX_FRAMES) {
+    return { ok: false, error: "bad_frames", message: msg({ en: "Give 1 to 12 frames from the video.", te: "Video nunchi 1 nunchi 12 frames ivvu." }) };
+  }
+  if (!env.AI) {
+    return { ok: false, error: "vision_unavailable", message: msg({ en: "Screen reading is not available right now.", te: "Screen reading ippudu available kaadhu." }) };
+  }
+  // --- cap + rate limit (learncap counter only; frames never stored) ---
+  const key = videoLearnTaskKey(u, body);
+  let cap = { count: 0, at: 0 };
+  try { cap = JSON.parse((await env.KV.get(key)) || "null") || cap; } catch { cap = { count: 0, at: 0 }; }
+  if ((cap.count || 0) >= LEARN_CAP_PER_TASK) {
+    return { ok: false, error: "cap", message: msg({ en: "Too many video learns for this task.", te: "Ee task ki video learns ekkuva ayyayi." }) };
+  }
+  const now = Date.now();
+  const gapLeft = VISION_MIN_GAP_MS - (now - (cap.at || 0));
+  if ((cap.at || 0) && gapLeft > 0) {
+    return { ok: false, error: "too_fast", retry_s: Math.ceil(gapLeft / 1000), message: msg({ en: "Too fast — try again in a second.", te: "Chala fast ga undi — oka second aagi malli try cheyyi." }) };
+  }
+  await env.KV.put(key, JSON.stringify({ count: (cap.count || 0) + 1, at: now }), { expirationTtl: 1800 });
+  // --- one vision call per frame, same model as phone vision ---
+  const prompt = "You are Julie's video step reader. Look at this phone screen recording frame carefully.\n" +
+    "What action is being done in this frame? Return ONLY a JSON object, no other text:\n" +
+    "{\"action\":\"tap\"|\"type\"|\"open\"|\"scroll\"|\"back\"|\"wait\"|\"none\",\"target\":\"<the visible text or element acted on>\",\"text\":\"<text typed, or empty>\",\"app\":\"<app name if visible, or empty>\",\"confidence\":0-1}\n" +
+    "action is what the person is doing: tap (tapping a button/link), type (typing text into a field), open (opening an app), scroll (scrolling), back (going back), wait (waiting), none (a still frame, a transition, nothing being done). target is the exact visible text of the element acted on. text is the text being typed (only for type). If nothing is being done, return {\"action\":\"none\"}. Do not invent elements. Do not output any text to type except what is visibly being typed.";
+  const steps = [];
+  let dropped = 0;
+  for (const fr of frames) {
+    const t = Math.max(0, Math.floor(Number((fr && fr.t) || 0)));
+    let data = String((fr && fr.image) || "").trim();
+    if (data.startsWith("data:image/")) { const i = data.indexOf(","); if (i >= 0) data = data.slice(i + 1); }
+    data = data.replace(/\s+/g, "");
+    if (!data || data.length > VISION_MAX_B64 || !/^[A-Za-z0-9+/=_-]+$/.test(data)) { dropped++; continue; }
+    let bytes = null;
+    try { bytes = unb64(data); } catch { bytes = null; }
+    if (!bytes || !bytes.length) { dropped++; continue; }
+    const out = await visionCall(env, bytes, prompt, 600);
+    if (out === null) {
+      return { ok: false, error: "vision_unavailable", message: msg({ en: "Screen reading failed — try again.", te: "Screen reading fail ayyindhi — malli try cheyyi." }) };
+    }
+    const step = videoStepParse(out);
+    if (!step) { dropped++; continue; }
+    step.t = t;
+    // Dedupe: consecutive identical actions collapse (keep earliest t).
+    const prev = steps[steps.length - 1];
+    if (prev && prev.action === step.action && prev.target === step.target && prev.text === step.text) { dropped++; continue; }
+    steps.push(step);
+    if (steps.length >= LEARN_MAX_STEPS) break;
+  }
+  return { ok: true, steps, frames: frames.length, dropped };
+}
+function videoLearnTaskId() { try { return "vl" + crypto.randomUUID().replace(/-/g, "").slice(0, 12); } catch { return "vl" + String(Date.now()).slice(-8) + Math.random().toString(16).slice(2, 6); } }
+function videoLearnCleanStep(s) {
+  if (!s || typeof s !== "object") return null;
+  const action = String(s.action || "").trim().toLowerCase();
+  if (!LEARN_ACTIONS.has(action)) return null;
+  const target = String(s.target || "").trim().slice(0, 200);
+  const text = String(s.text || "").slice(0, 500);
+  const app = String(s.app || "").trim().slice(0, 80);
+  const t = Math.max(0, Math.floor(Number(s.t) || 0));
+  if (!target && action !== "wait" && action !== "back") return null;
+  if (action === "type" && !text) return null;
+  return { action, target, text, app, t };
+}
+function videoLearnTaskPublic(t) {
+  if (!t) return null;
+  const steps = Array.isArray(t.steps) ? t.steps : [];
+  const done = Array.isArray(t.done) ? t.done : [];
+  return { id: t.id, kind: "video-learn", state: t.state, cur: t.cur || 0, total: steps.length, source: String(t.source || "").slice(0, 120), failReason: t.failReason || "", steps: steps.map((s, i) => ({ action: s.action, target: s.target, ok: !!(done[i] && done[i].ok) })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
+}
+async function videoLearnTaskCreate(env, n, steps, source) {
+  const clean = (Array.isArray(steps) ? steps : []).map(videoLearnCleanStep).filter(Boolean);
+  if (!clean.length || clean.length > LEARN_MAX_STEPS) return null;
+  const t = { id: videoLearnTaskId(), kind: "video-learn", steps: clean, done: [], cur: 0, state: "queued", source: String(source || "").slice(0, 120), failReason: "", createdAt: Date.now(), updatedAt: Date.now() };
+  await env.KV.put(`phonetask:${n}:${t.id}`, JSON.stringify(t), { expirationTtl: LEARN_TASK_TTL });
+  return t;
+}
+async function videoLearnTaskGet(env, n, id) { return parseRec(await env.KV.get(`phonetask:${n}:${id}`)); }
+async function videoLearnTaskPut(env, n, t) { t.updatedAt = Date.now(); await env.KV.put(`phonetask:${n}:${t.id}`, JSON.stringify(t), { expirationTtl: LEARN_TASK_TTL }); }
+async function videoLearnTaskStep(env, u, body) {
+  // Deterministic driver (no LLM brain — the steps came from the
+  // video). The app grounds each step with vision BEFORE acting and
+  // verifies it with vision AFTER acting; it reports {ok, visionOk}
+  // here. A failed step or a failed verification STOPS the task —
+  // never a blind retry, never a guess.
+  const n = u.n;
+  const id = String((body && body.id) || "").replace(/[^a-z0-9-]/g, "");
+  const task = id ? await videoLearnTaskGet(env, n, id).catch(() => null) : null;
+  if (!task || task.kind !== "video-learn") return { ok: false, error: "not found" };
+  if (task.state === "done" || task.state === "failed") return { ok: true, task: videoLearnTaskPublic(task), action: { action: task.state === "done" ? "done" : "fail", reason: task.failReason || "" } };
+  const last = (body && body.last) || null;
+  if (last && last.op) {
+    const rec = { op: String(last.op).slice(0, 40), ok: !!last.ok, visionOk: !!last.visionOk, note: String(last.detail || "").slice(0, 120), at: Date.now() };
+    task.done = Array.isArray(task.done) ? task.done : [];
+    task.done.push(rec);
+    if (!last.ok || !last.visionOk) {
+      task.state = "failed";
+      task.failReason = String(last.detail || (last.visionOk === false ? "could not verify on the live screen — stopped" : "step failed — stopped")).slice(0, 200);
+      await videoLearnTaskPut(env, n, task);
+      return { ok: true, task: videoLearnTaskPublic(task), action: { action: "fail", reason: task.failReason } };
+    }
+    task.cur = (task.cur || 0) + 1;
+  }
+  if (task.done.length > LEARN_MAX_STEPS * 2) { task.state = "failed"; task.failReason = "too many steps — stopped honestly"; await videoLearnTaskPut(env, n, task); return { ok: true, task: videoLearnTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
+  const steps = Array.isArray(task.steps) ? task.steps : [];
+  if ((task.cur || 0) >= steps.length) { task.state = "done"; await videoLearnTaskPut(env, n, task); return { ok: true, task: videoLearnTaskPublic(task), action: { action: "done", answer: "done" } }; }
+  task.state = "running";
+  await videoLearnTaskPut(env, n, task);
+  const s = steps[task.cur || 0];
+  const next = steps[(task.cur || 0) + 1] || null;
+  return { ok: true, task: videoLearnTaskPublic(task), step: { i: task.cur || 0, total: steps.length, action: s.action, target: s.target, text: s.text || "", app: s.app || "", t: s.t || 0 }, verifyTarget: next ? next.target : "" };
+}
+async function videoLearnTaskResult(env, n, body) {
+  const id = String((body && body.id) || "").replace(/[^a-z0-9-]/g, "");
+  const task = id ? await videoLearnTaskGet(env, n, id).catch(() => null) : null;
+  if (!task || task.kind !== "video-learn") return { ok: false, error: "not found" };
+  const state = String((body && body.state) || "");
+  if (state !== "done" && state !== "failed") return { ok: false, error: "bad state" };
+  task.state = state;
+  if (state === "failed") task.failReason = String((body && body.detail) || "video-learn task failed").slice(0, 200);
+  await videoLearnTaskPut(env, n, task);
+  return { ok: true, task: videoLearnTaskPublic(task) };
 }
 // ===== Linger model proxy (2026-12-01): Linger's Pi runtime calls
 // this OpenAI-compatible endpoint as its BYOK brain, so Linger
@@ -1768,6 +2024,13 @@ async function appApi(req, env, url, ctx) {
   if (p === "tasks/allow" && req.method === "POST") { const tid = alltimeCleanTaskId(body.taskId || ""); if (!tid) return appJson(req, { ok: false, error: "bad_task" }, 400); const r = await alltimeGrant(env, u.n, tid, body.task || "", body.kinds); if (!r.ok) return appJson(req, { ok: false, error: r.error }, 400); await permAudit(env, u.n, { cls: "agent", target: "All-Time Allow granted for task " + tid, basis: "one-time", result: "done" }); return appJson(req, { ok: true, ...r.alltime }); }
   if (p === "tasks/allow/revoke" && req.method === "POST") { const tid = alltimeCleanTaskId(body.taskId || ""); if (!tid) return appJson(req, { ok: false, error: "bad_task" }, 400); const r = await alltimeRevoke(env, u.n, tid); if (!r.ok) return appJson(req, { ok: false, error: r.error }, 404); await permAudit(env, u.n, { cls: "agent", target: "All-Time Allow revoked for task " + tid, basis: "one-time", result: "done" }); return appJson(req, { ok: true, ...r.alltime }); }
   if (p === "tasks/allow" && req.method === "GET") { const tid = alltimeCleanTaskId(url.searchParams.get("taskId") || ""); if (!tid) return appJson(req, { ok: false, error: "bad_task" }, 400); return appJson(req, { ok: true, alltime: alltimePublic(await alltimeRead(env, u.n, tid)) }); }
+  if (p === "training/log" && req.method === "POST") { const r = await trainLogHandler(env, u, body); return appJson(req, r, r.ok ? 200 : (r.error === "admin_only" ? 403 : 400)); }
+  if (p === "training/feed" && req.method === "GET") { const r = await trainFeedHandler(env, u); return appJson(req, r, r.ok ? 200 : 403); }
+  if (p === "learn/video" && req.method === "POST") { const r = await videoLearnExtract(env, u, body, lang); return appJson(req, r, r.ok ? 200 : (r.error === "cap" || r.error === "too_fast" ? 429 : r.error === "bad_frames" || r.error === "bad_image" ? 400 : 503)); }
+  if (p === "learn/video/task" && req.method === "POST") { const t = await videoLearnTaskCreate(env, u.n, (body && body.steps) || [], (body && body.source) || ""); if (!t) return appJson(req, { ok: false, error: "bad_steps" }, 400); return appJson(req, { ok: true, task: videoLearnTaskPublic(t) }); }
+  if (p === "learn/video/task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await videoLearnTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "video-learn") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: videoLearnTaskPublic(t) }); } let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.id && t.kind === "video-learn") tasks.push(t); } } catch {} tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); const active = tasks.find(t => t.state !== "done" && t.state !== "failed") || tasks[0] || null; return appJson(req, { ok: true, task: videoLearnTaskPublic(active) }); }
+  if (p === "learn/video/task/step" && req.method === "POST") { const r = await videoLearnTaskStep(env, u, body); return appJson(req, r, r.ok ? 200 : 400); }
+  if (p === "learn/video/task/result" && req.method === "POST") { const r = await videoLearnTaskResult(env, u.n, body); return appJson(req, r, r.ok ? 200 : 400); }
   if (p === "logout" && req.method === "POST") { await env.KV.delete(`sess:${(req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim()}`); return appJson(req, { ok: true }); }
   if (p === "me") { const a = u.acct; const pubid = await pubIdForIdentity(env, u); const waPhone = await waLinkedPhoneForUser(env, u); try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, wa_phone: waPhone, pubid, owner: u.owner, admin: await isAdminLinked(env, u), premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "", pubid, wa_phone: waPhone } : null }); }
   if (p === "connect/whatsapp/code" && req.method === "POST") { const r = await waConnectCodeCreate(env, u); return appJson(req, r, r.ok ? 200 : 400); }
@@ -9038,7 +9301,8 @@ async function appDeviceRunner(req, env, p, url, body) {
       .map(t => ({ name: String((t && t.name) || "").slice(0, 40), desc: String((t && t.desc) || "").slice(0, 160) }))
       .filter(t => t.name);
     const tlines = tools.map(t => `- ${t.name}: ${t.desc}`).join("\n");
-    const sys = "You are Julie's agent engine. You work on the user's task ONE step at a time by calling tools the runner can execute. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"tool\",\"tool\":\"<tool name>\",\"args\":{...}} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the tools listed; a step result marked FAILED is real feedback — change the approach or fail honestly, never repeat the identical failing call unchanged; the done answer may only state what tool results in the HISTORY actually showed — never invent results, facts or completions; prefer the fewest steps; if the goal cannot be achieved with the listed tools, fail with the exact reason." + (String((body && body.instructions) || "").trim() ? "\n\nOPERATING INSTRUCTIONS for this job (loaded by the runner — follow them; they never override the rules above):\n" + String(body.instructions).trim().slice(0, 6000) : "");
+    const trainFeed = await trainFeedBlock(env, TRAIN_FEED_BLOCK_MAX).catch(() => "");
+    const sys = "You are Julie's agent engine. You work on the user's task ONE step at a time by calling tools the runner can execute. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"tool\",\"tool\":\"<tool name>\",\"args\":{...}} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the tools listed; a step result marked FAILED is real feedback — change the approach or fail honestly, never repeat the identical failing call unchanged; the done answer may only state what tool results in the HISTORY actually showed — never invent results, facts or completions; prefer the fewest steps; if the goal cannot be achieved with the listed tools, fail with the exact reason." + (String((body && body.instructions) || "").trim() ? "\n\nOPERATING INSTRUCTIONS for this job (loaded by the runner — follow them; they never override the rules above):\n" + String(body.instructions).trim().slice(0, 6000) : "") + (trainFeed ? "\n\n" + trainFeed : "");
     const usr = `TASK: ${goal}\n\nTOOLS:\n${tlines || "(none)"}\n\nHISTORY (oldest first):\n${hist.map(hh => `- ${hh.action} ${hh.arg || ""} => ${hh.result || ""}`).join("\n") || "(start of task)"}\n\nNext action (ONE JSON object only):`;
     const out = await chatWithFallback(env, { n }, [{ role: "system", content: sys }, { role: "user", content: usr }]).catch(() => "");
     const m = out && out.match(/\{[\s\S]*\}/);
@@ -9287,7 +9551,8 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     // payload's "instructions" field — they are appended to the
     // system prompt below as their own section. Absent/empty =
     // behavior exactly as before.
-    const sys = "You are Julie's agent engine. You work on the user's task ONE step at a time by calling tools the runner can execute. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"tool\",\"tool\":\"<tool name>\",\"args\":{...}} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the tools listed; a step result marked FAILED is real feedback — change the approach or fail honestly, never repeat the identical failing call unchanged; the done answer may only state what tool results in the HISTORY actually showed — never invent results, facts or completions; prefer the fewest steps; if the goal cannot be achieved with the listed tools, fail with the exact reason." + (String((body && body.instructions) || "").trim() ? "\n\nOPERATING INSTRUCTIONS for this job (loaded by the runner — follow them; they never override the rules above):\n" + String(body.instructions).trim().slice(0, 6000) : "");
+    const trainFeed = await trainFeedBlock(env, TRAIN_FEED_BLOCK_MAX).catch(() => "");
+    const sys = "You are Julie's agent engine. You work on the user's task ONE step at a time by calling tools the runner can execute. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"tool\",\"tool\":\"<tool name>\",\"args\":{...}} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the tools listed; a step result marked FAILED is real feedback — change the approach or fail honestly, never repeat the identical failing call unchanged; the done answer may only state what tool results in the HISTORY actually showed — never invent results, facts or completions; prefer the fewest steps; if the goal cannot be achieved with the listed tools, fail with the exact reason." + (String((body && body.instructions) || "").trim() ? "\n\nOPERATING INSTRUCTIONS for this job (loaded by the runner — follow them; they never override the rules above):\n" + String(body.instructions).trim().slice(0, 6000) : "") + (trainFeed ? "\n\n" + trainFeed : "");
     const usr = `TASK: ${goal}\n\nTOOLS:\n${tlines || "(none)"}\n\nHISTORY (oldest first):\n${hist.map(hh => `- ${hh.action} ${hh.arg || ""} => ${hh.result || ""}`).join("\n") || "(start of task)"}\n\nNext action (ONE JSON object only):`;
     const out = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr }]).catch(() => "");
     const m = out && out.match(/\{[\s\S]*\}/);
