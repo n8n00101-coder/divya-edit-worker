@@ -79,6 +79,12 @@ chk("apparatus detected", app["citations"] >= 2 and
 sc_bad = style_tools.script_check(bad_script)
 chk("script_check flags apparatus", sc_bad["ok"] is False and
     sc_bad["citations"] >= 2, sc_bad)
+sc_short = style_tools.script_check(
+    "What does loneliness teach us? Loneliness is not just a "
+    "feeling, it is a signal like hunger or thirst.")
+chk("script_check flags ultra-short sentence (M42)",
+    sc_short["ok"] is False and
+    any("too short" in i for i in sc_short["issues"]), sc_short)
 ok, info = hp.divi_voice(bad_script, "en", "/tmp/x.wav")
 chk("divi refuses apparatus", not ok and
     "non-spoken" in info["error"], info)

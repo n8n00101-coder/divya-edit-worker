@@ -620,7 +620,10 @@ def _divi_engine(text, lang, out_wav, engine_dir, divi):
     env["HF_HUB_OFFLINE"] = "1"
     env["TRANSFORMERS_OFFLINE"] = "1"
     r = None
-    for _attempt in range(6):
+    # M42: the engine already rerolls waves internally; retry the
+    # whole batch once (run 13), not six times — six multiplied a
+    # pace-guard rejection into an hour-long grind.
+    for _attempt in range(2):
         r = subprocess.run(
             [py, divi, "--text-file", tmp_txt,
              "--lang", str(lang or "en"), "--out", out_wav,
@@ -660,6 +663,16 @@ def divi_voice(text, lang, out_wav):
         sentences = spoken_sentences(text)
         if not sentences:
             return False, {"error": "no spoken sentences"}
+        # M43: fail fast on pace-guard-hostile short sentences —
+        # the engine would grind waves for tens of minutes before
+        # naming the same sentence.
+        for _s in sentences:
+            _nw = len(re.findall(r"[A-Za-z0-9']+", _s))
+            if _nw < 6:
+                return False, {"error": "Divi engine failed on "
+                    f"sentence {_s[:80]!r}: sentence too short "
+                    f"for Divi pace guard ({_nw} words) — "
+                    "lengthen it to at least 6 words"}
         if len(sentences) == 1:
             ok, info = _divi_engine(sentences[0], lang,
                                     out_wav, engine_dir, divi)
