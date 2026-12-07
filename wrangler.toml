@@ -1,16 +1,15 @@
 # Julie backup Worker "divya" — matches the live primary Worker config exactly
 # (deployed via API metadata: main worker.js, compatibility_date 2024-11-01,
-# KV + STATE Durable Object JulieState v66-state + Workers AI + */15 cron).
+# STATE Durable Object JulieState v66-state + Workers AI + */15 cron).
 # No compatibility flags are used by the live Worker.
-# KV id below is the blindworld632 backup account's own "julie-kv" namespace.
+# KV is deliberately NOT declared here: every backup account has its own
+# "julie-kv" namespace id, so the KV binding is added manually in the
+# dashboard Settings after import (blind account's id 7ab31f69... must
+# never be reused for another account).
 name = "divya"
 main = "cfworker/divya.js"
 compatibility_date = "2024-11-01"
 workers_dev = true
-
-[[kv_namespaces]]
-binding = "KV"
-id = "7ab31f69976043a7bfe9442037f95116"
 
 [[durable_objects.bindings]]
 name = "STATE"
