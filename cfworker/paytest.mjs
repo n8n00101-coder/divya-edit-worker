@@ -17,6 +17,8 @@ const sign = raw => createHmac("sha256", "whsec").update(raw).digest("hex");
 const hdrs = raw => new Headers({ "x-razorpay-signature": sign(raw) });
 // not configured -> honest refusal, no order stored
 { const env = { KV: new KV() }; ck("cfg off", F.payCfg(env).configured === false); const r = await F.payCreateOrder(env, "919999999999", "starter"); ck("not connected honest", !r.ok && r.error === "pay_not_connected"); ck("no order stored", env.KV.m.size === 0); }
+// v182: key mode is what decides whether a real UPI payment can ever succeed
+{ ck("mode test vs live", F.payCfg({ RAZORPAY_KEY_ID: "rzp_test_x", RAZORPAY_KEY_SECRET: "s" }).mode === "test" && F.payCfg({ RAZORPAY_KEY_ID: "rzp_live_x", RAZORPAY_KEY_SECRET: "s" }).mode === "live"); }
 // configured: order creation via MOCKED Razorpay transport
 { const env = { KV: new KV(), RAZORPAY_KEY_ID: "rzp_test_mock", RAZORPAY_KEY_SECRET: "test_secret", RAZORPAY_WEBHOOK_SECRET: "whsec" };
   let seen = null;
