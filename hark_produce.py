@@ -710,6 +710,25 @@ def _divi_engine(text, lang, out_wav, engine_dir, divi):
         if os.path.isfile(out_wav):
             os.remove(out_wav)
     tail = (r.stderr or r.stdout or "")[-300:] if r else ""
+    # M47: a QC-failed wording is systematically hostile, not
+    # unlucky — the engine already rerolled internally and this
+    # batch was retried once (run 13's luck is inside that
+    # budget). Record the failure next to the part so a later
+    # divi_voice call refuses the same wording at once instead
+    # of grinding another ~25 min (supervised run: 4 variants
+    # of sentence 1 failed, then the brain reworded BACK to a
+    # failed variant and burned a 5th attempt). A killed run
+    # writes no marker, so a retry after a kill still works;
+    # infra failures (no "QC:" in the tail) write none either.
+    if "QC:" in tail:
+        try:
+            with open(out_wav + ".failed", "w",
+                      encoding="utf-8") as f:
+                f.write("Divi engine failed on sentence "
+                        f"{str(text)[:80]!r}: " +
+                        tail.strip()[-200:])
+        except OSError:
+            pass
     return False, {"error": "Divi engine failed on sentence "
                             f"{str(text)[:80]!r}: " +
                             tail.strip()[-200:]}
@@ -746,6 +765,20 @@ def divi_voice(text, lang, out_wav):
                     f"for Divi pace guard ({_nw} words) — "
                     "lengthen it to at least 6 words"}
         if len(sentences) == 1:
+            # M47: refuse a wording that already QC-failed —
+            # re-running it burns ~25 min and cannot pass.
+            _mk = out_wav + ".failed"
+            if os.path.isfile(_mk):
+                try:
+                    _why = open(_mk, encoding="utf-8").read()[:200]
+                except OSError:
+                    _why = "previously QC-failed"
+                return False, {"error": "Divi engine failed on "
+                    f"sentence {sentences[0][:80]!r}: this exact "
+                    f"wording already failed QC ({_why}) — "
+                    "reword it genuinely differently (longer "
+                    "question form, different words), never "
+                    "repeat a failed wording"}
             ok, info = _divi_engine(sentences[0], lang,
                                     out_wav, engine_dir, divi)
             if not ok:
@@ -761,6 +794,22 @@ def divi_voice(text, lang, out_wav):
             h = hashlib.sha256(chunk.encode()).hexdigest()[:12]
             part = os.path.join(ck, f"{h}.wav")
             if not os.path.isfile(part):
+                # M47: same refusal as the single-sentence
+                # path — a QC-failed chunk must be reworded,
+                # not re-run.
+                _mk = part + ".failed"
+                if os.path.isfile(_mk):
+                    try:
+                        _why = open(_mk,
+                                    encoding="utf-8").read()[:200]
+                    except OSError:
+                        _why = "previously QC-failed"
+                    return False, {"error": "Divi engine failed "
+                        f"on sentence {chunk[:80]!r}: this exact "
+                        f"wording already failed QC ({_why}) — "
+                        "reword it genuinely differently "
+                        "(longer question form, different "
+                        "words), never repeat a failed wording"}
                 ok, info = _divi_engine(chunk, lang, part,
                                         engine_dir, divi)
                 if not ok:
