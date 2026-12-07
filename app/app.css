@@ -637,7 +637,21 @@ html{touch-action:manipulation}
      shrink, pushing the last button off the viewport (Hinglish clipped to
      32/76px) — the row wraps and the seg takes its own full-width line.
    - History cards: long result URLs spilled past the card edge. */
-.prov .pt b,.prov .pt span{overflow-wrap:anywhere}
+/* GHOST-SETUP (2026-12-07): `anywhere` broke ordinary words mid-word
+   ("permissio n tho") whenever the line needed to wrap. `break-word`
+   only breaks a word that ALONE exceeds the line width, so the long
+   unbroken email that motivated Round-4 still wraps, and normal words
+   move whole to the next line. */
+.prov .pt b,.prov .pt span{overflow-wrap:break-word}
+/* GHOST-SETUP (2026-12-07): the backup card squeezed its description
+   into ~150px beside the button on phone width (mid-word breaks, a
+   clipped sentence, the heading wrapping to two lines). Stacked layout:
+   icon+title row, full-width description, full-width button. */
+.servers-card .backup-block{display:flex;flex-direction:column;gap:10px}
+.servers-card .backup-block .prov{align-items:center}
+.servers-card .backup-block .backup-desc{margin:0;line-height:1.5;overflow-wrap:break-word}
+.servers-card .backup-block .backup-btn{width:100%;min-height:44px;font-size:14px}
+.servers-card #serverPoolNone{margin:10px 0 0;line-height:1.5;overflow-wrap:break-word}
 .v-state{min-height:28px}
 #s-settings .row:has(> .seg){flex-wrap:wrap;row-gap:8px}
 #s-settings .row:has(> .seg) .seg{flex:1 1 200px;min-width:0}

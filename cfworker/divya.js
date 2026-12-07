@@ -10106,11 +10106,37 @@ function browseStartUrl(text) {
 // feeds it, plus the chat mini-box.)
 const SETUP_STALE_RUNNING_MS = 10 * 60 * 1000;
 const SETUP_STALE_PAUSED_MS = 30 * 60 * 1000;
+// GHOST-SETUP (2026-12-07): a chain whose job was NEVER dispatched
+// (current == null) is not a live run — the start was interrupted
+// (killed request, thrown KV write, dispatch failure before current
+// was set) and the old watchdog returned null for it, so EVERY retry
+// answered "Setup already nadusthondhi" until the 7-day TTL. The
+// grace is the window in which a first call may still be dispatching
+// (same 120 s as startSetup's v104 same-set window); older than that,
+// a never-dispatched chain is stranded and the watchdog clears it.
+const SETUP_UNSTARTED_GRACE_MS = 120 * 1000;
 async function setupWatchdog(env, n, chain) {
   // Returns the recorded setupdone entry when the active run is stale
   // (and clears the chain), else null. Idempotent: once the chain is
   // gone, later calls take the no-chain path.
-  if (!chain || !chain.current) return null;
+  if (!chain) return null;
+  if (!chain.current) {
+    // Never-dispatched chain: a first call may still be dispatching
+    // inside the grace; older than that, with NO provider outcome
+    // recorded at all (done/failed both empty), it is a start that
+    // never began — finalize it as stalled and clear it so the next
+    // attempt can start instead of hitting the ghost "already running"
+    // until the 7-day TTL. (A chain WITH outcomes recorded is mid-run
+    // — its own advance paths own it — so it is left alone here.)
+    if (Date.now() - (chain.at || 0) < SETUP_UNSTARTED_GRACE_MS) return null;
+    if ((chain.done || []).length || (chain.failed || []).length) return null;
+    const prov = (chain.providers || [])[0] || "cloudflare";
+    const fin = { state: "stalled", done: chain.done || [], failed: chain.failed || [], skipped: chain.skipped || null, provider: prov, note: "Setup start avvaledu — dispatch jaragaledhu, malli try cheyu.", lastStep: "", lastUrl: "", at: Date.now(), geminiVerify: chain.geminiNeedsVerify || null, failReason: chain.failReason || null };
+    try { await setupJournal(env, n, fin); } catch {}
+    try { await putSetupDone(env, n, fin); } catch {}
+    try { await env.KV.delete(`setupchain:${n}`); } catch {}
+    return fin;
+  }
   const cur = parseRec(await env.KV.get(`setupjob:${chain.current}`));
   if (!cur) return null;
   const last = cur.upd || cur.at || 0;
@@ -11541,7 +11567,8 @@ async function notifAllow(env, u, body, lang) {
   // The tap IS the Allow: same grant as the Setup button (one-time
   // consent:true into serversProvision). If provision fails, the item
   // stays pending so the user can retry or dismiss.
-  const r = await serversProvision(env, u, { consent: true }, lang);
+  const startId = String((body && body.startId) || "").trim();
+  const r = await serversProvision(env, u, { consent: true, ...(startId ? { startId } : {}) }, lang);
   if (!r || !r.ok) return { ok: false, error: (r && r.error) || (en ? "Setup could not start." : "Setup start avvaledu."), ...(r && r.needsAllow ? { needsAllow: true } : {}) };
   await env.KV.delete(notifKey(u.n, id)).catch(() => {});
   await permAudit(env, u.n, { cls: "server_setup", target: "backup server (notification Allow)", basis: "one-time", result: "done" });
@@ -11597,7 +11624,22 @@ async function serversProvision(env, u, body, lang) {
   const cap = autoAdd ? MAX_BACKUPS : NORMAL_MAX_BACKUPS;
   if (cur.servers.length >= cap) return { ok: false, error: autoAdd ? (en ? "Pool full — 10 servers already." : "Pool full — 10 servers already unnayi.") : (en ? "Pool full — 7 servers already." : "Pool full — 7 servers already unnayi.") };
   const prev = parseRec(await env.KV.get(`setupchain:${u.n}`));
-  if (prev) { const stalled = await setupWatchdog(env, u.n, prev).catch(() => null); if (!stalled) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true }; }
+  if (prev) {
+    const stalled = await setupWatchdog(env, u.n, prev).catch(() => null);
+    if (!stalled) {
+      // GHOST-SETUP idempotency (mirrors startSetup v104): a retry of
+      // the SAME tap (same startId) — or a same-provider-set chain
+      // younger than the start grace, i.e. the dropped-response shape
+      // — returns the in-flight start instead of a false "already
+      // running". A genuinely live run (current job, fresh) still
+      // answers alreadyRunning below.
+      const startId = String((body && body.startId) || "").trim();
+      const sameTap = !!(startId && prev.startId && startId === prev.startId);
+      const sameSet = (prev.providers || []).length === 1 && prev.providers[0] === "cloudflare" && Date.now() - (prev.at || 0) < SETUP_UNSTARTED_GRACE_MS;
+      if (sameTap || sameSet) return { ok: true, idempotent: true, job: prev.current || null, provider: "cloudflare", starting: !prev.current };
+      return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true };
+    }
+  }
   const email = String((u.acct && u.acct.email) || "").trim().slice(0, 120);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: en ? "An account email is needed for the server setup." : "Server setup kosam account email kavali." };
   await env.KV.put(`setupconsent:${u.n}`, JSON.stringify({ at: Date.now(), scope: standingOk ? standing.scope : "accounts+keys+captchas+server", providers: ["cloudflare"], email }), { expirationTtl: 86400 * 30 });
@@ -11613,7 +11655,7 @@ async function serversProvision(env, u, body, lang) {
   for (const prov of ["groq", "openrouter", "gemini", "custom"]) { const k = await openKey(env, u.n, prov).catch(() => ""); if (k) seed.keys[prov] = k; }
   if (seed.h && seed.h.length > 500000) seed.h = "";
   const storedPassS = await openSetupPass(env, u.n).catch(() => "");
-  const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email, pass: storedPassS || setupPass(), at: Date.now(), browser: "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && (u.acct.phone || u.acct.pphone)) || "", startId: null, serverOnly: true, noAccountCreate: true, autoAdd, seed };
+  const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email, pass: storedPassS || setupPass(), at: Date.now(), browser: "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && (u.acct.phone || u.acct.pphone)) || "", startId: String((body && body.startId) || "").trim() || null, serverOnly: true, noAccountCreate: true, autoAdd, seed };
   await env.KV.put(`setupchain:${u.n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
   // Auto-add episode: 3 extra servers, one per registration (see
   // onboardAdvance). Set only when the count is exactly 6 — the first
@@ -12691,7 +12733,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     // provision: consent:false — only a real stored grant may pass.
     const email = String((acct && acct.email) || "").trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return Response.json({ ok: false, error: "Server setup kosam account email kavali." });
-    const r = await serversProvision(env, { n, acct }, { consent: false, onboard: true, autoAdd: !!(body && body.autoAdd) }, "te");
+    const r = await serversProvision(env, { n, acct }, { consent: false, onboard: true, autoAdd: !!(body && body.autoAdd), startId: String((body && body.startId) || "").trim() || undefined }, "te");
     if (!r.ok && r.needsAllow) return Response.json({ ok: false, needsAllow: true, error: r.error, exactTap: "Julie app → Setup → \"Backup server setup cheyu\" → Allow", nextStep: "Allow tharuvatha Cloudflare sign-in (Take Control) — adi user step; saved login ledu." });
     if (!r.ok) return Response.json({ ok: false, error: r.error || "provision failed", alreadyRunning: !!r.alreadyRunning });
     return Response.json({ ok: true, job: r.job, provider: r.provider });

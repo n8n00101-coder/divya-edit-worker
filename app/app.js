@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v199";
+const APP_V = "julie-v200";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -491,6 +491,7 @@ function route() {
   const first = !cur; if (name === cur) return; cur = name;
   document.body.dataset.screen = name; /* v158: chat gets full-screen floating chrome (no background behind options) */
   $$("#screens .screen").forEach(s => s.classList.toggle("active", s.id === "s-" + name));
+  if (name === "setup") setTimeout(() => { try { window.nudgeBubbleOffVideo && window.nudgeBubbleOffVideo(); } catch {} }, 150); /* GHOST-SETUP: keep the penguin off the Setup demo video */
   { syncBubble(); renderTabCount(); } /* v156: bubble button visible on main screens (not chat/login) */
   $$("#drawer a[data-r], #tabbar a[data-r]").forEach(a => a.dataset.r === name ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   name === "profile" ? $("#avatarBtn").setAttribute("aria-current", "page") : $("#avatarBtn").removeAttribute("aria-current");
@@ -1106,7 +1107,7 @@ function planAction(a) {
       } catch { out.blockedKey = "phoneFail"; out.say = t("phoneFail"); }
     };
   }
-  else if (a.type === "allow") { out.buttons.push({ label: t("allow"), fn: async () => { const r = await api("notifications/allow", { method: "POST", json: { id: a.id }, primary: true }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); } }); }
+  else if (a.type === "allow") { out.buttons.push({ label: t("allow"), fn: async () => { const r = await api("notifications/allow", { method: "POST", json: { id: a.id, startId: newStartId() }, primary: true }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); } }); }
   else if (a.type === "subscribe") out.buttons.push({ label: t("subBtn"), href: "#/plan" });
   else if (a.type === "route" && ROUTES.includes(a.to)) { out.buttons.push({ label: t("s" + a.to[0].toUpperCase() + a.to.slice(1)), href: "#/" + a.to }); out.auto = () => go(a.to); }
   return out;
@@ -5701,9 +5702,10 @@ function maybeAskBackup(backupCount) {
   try { if (localStorage.getItem("dv_backup_ask")) return; } catch {}
   backupAsked = true;
   try { localStorage.setItem("dv_backup_ask", "1"); } catch {}
+  const startId = newStartId(); /* GHOST-SETUP: one id per ask, so a double-tap on Allow retries the same tap */
   const go = async () => {
     try {
-      const d = await api("servers/provision", { method: "POST", json: { consent: true } });
+      const d = await api("servers/provision", { method: "POST", json: { consent: true, startId } });
       if (d && d.ok) { S.consent = true; store.set("consent", true); toast(t("serverSetupStart"), true); loadSetupState(); pollSetup(); }
       else toast((d && d.error) || t("netErr"), true);
     } catch { toast(t("netErr"), true); }
@@ -5736,23 +5738,37 @@ function renderServerPool() {
   const none = $("#serverPoolNone"); if (none) none.hidden = st.servers.length > 1;
   const btn = $("#serverSetupBtn"); if (btn) btn.disabled = st.servers.length >= 10;
 }
+/* GHOST-SETUP (2026-12-07): every provision tap carries one fresh
+   startId so a double-tap / dropped response retries as the SAME tap —
+   the server answers idempotent ok instead of a second setup or a
+   false "already running". Function declaration, so the Allow handlers
+   above can use it too. */
+function newStartId() { try { return "s-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8); } catch { return "s-" + Date.now(); } }
 async function startServerSetup() {
   // One Allow covers the whole first setup (server included): when
   // consent is already on file, provision directly — no second sheet.
+  // GHOST-SETUP: the button stays disabled while a provision call is
+  // in flight, so a second tap cannot start a second setup.
+  const startId = newStartId();
+  const setBusy = b => { const btn = $("#serverSetupBtn"); if (btn) btn.disabled = b; };
   if (S.consent) {
+    setBusy(true);
     try {
-      const d = await api("servers/provision", { method: "POST", json: {} });
+      const d = await api("servers/provision", { method: "POST", json: { startId } });
       if (d && d.ok) { toast(t("serverSetupStart"), true); loadSetupState(); pollSetup(); return; }
       if (d && /Allow/.test(String(d.error || ""))) { /* fall through to the sheet */ }
       else { toast((d && d.error) || t("netErr"), true); return; }
     } catch { toast(t("netErr"), true); return; }
+    finally { renderServerPool(); }
   }
   const go = async () => {
+    setBusy(true);
     try {
-      const d = await api("servers/provision", { method: "POST", json: { consent: true } });
+      const d = await api("servers/provision", { method: "POST", json: { consent: true, startId } });
       if (d && d.ok) { toast(t("serverSetupStart"), true); loadSetupState(); pollSetup(); }
       else toast((d && d.error) || t("netErr"), true);
     } catch { toast(t("netErr"), true); }
+    finally { renderServerPool(); }
   };
   sheet(t("serverSetupAsk"), [{ label: t("allow") || "Allow", primary: true, fn: go }, { label: t("later") }]);
 }
@@ -5787,7 +5803,7 @@ async function loadNotifications(force) {
   const el = $("#notifList"); if (!el) return;
   const show = list.filter(x => x.status === "pending" || x.status === "expired").slice(0, 10);
   el.innerHTML = show.length ? show.map(nt => { const days = Math.max(0, Math.ceil(((+nt.expiresAt || 0) - Date.now()) / 86400000)); const exp = nt.status === "expired"; return `<div class="notif-row"><div class="grow"><div class="d-desc">${esc(notifText(nt))}</div><div class="muted small">${esc(exp ? t("notifExpired") : t("notifExpires", days))}</div></div>${exp ? "" : `<button class="d-btn" data-notif-allow="${esc(nt.id)}">${esc(t("allow"))}</button><button class="d-btn ghost" data-notif-dismiss="${esc(nt.id)}">${esc(t("notifDismiss"))}</button>`}</div>`; }).join("") : `<p class="muted small">${esc(t("notifEmpty"))}</p>`;
-  el.querySelectorAll("[data-notif-allow]").forEach(b => b.onclick = async () => { b.disabled = true; const r = await api("notifications/allow", { method: "POST", json: { id: b.dataset.notifAllow }, primary: true }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); });
+  el.querySelectorAll("[data-notif-allow]").forEach(b => b.onclick = async () => { b.disabled = true; const r = await api("notifications/allow", { method: "POST", json: { id: b.dataset.notifAllow, startId: newStartId() }, primary: true }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); });
   el.querySelectorAll("[data-notif-dismiss]").forEach(b => b.onclick = async () => { await api("notifications/dismiss", { method: "POST", json: { id: b.dataset.notifDismiss }, primary: true }).catch(() => {}); loadNotifications(true); });
 }
 $("#notifBtn").onclick = () => { const panel = $("#notifPanel"); const open = panel.hidden; panel.hidden = !open; $("#notifBtn").setAttribute("aria-expanded", String(open)); if (open) loadNotifications(true); };
@@ -6089,7 +6105,24 @@ $("#bubbleClose").onclick = bubbleClose;
   if (saved && isFinite(saved.x) && isFinite(saved.y) && saved.y >= 76) applyPos(saved.x, saved.y);
   else if (saved) store.del("bubblePos");
   const reClamp = () => { if (box.hidden) return; const r = box.getBoundingClientRect(); if (!r.width || !r.height) return; const p = clampPos(r.left, r.top); if (Math.round(r.left) !== p.x || Math.round(r.top) !== p.y) { applyPos(p.x, p.y); store.set("bubblePos", { x: p.x, y: p.y }); } }; // v192: never clamp (or save) a hidden box's 0,0 rect
+  // GHOST-SETUP (2026-12-07): the draggable bubble parks wherever it is
+  // dropped — including over the Setup demo video, where the penguin
+  // covers the video. While Setup is open, a bubble overlapping the
+  // video is nudged back to the default bottom-right spot (saved spot
+  // updated); the user can drag it again afterwards. Exposed on window
+  // so route() can run it when Setup opens.
+  function nudgeOffVideo() {
+    const vid = $("#setupDemoVideo"); if (!vid || box.hidden) return;
+    const scr = $("#s-setup"); if (scr && !scr.classList.contains("active")) return;
+    const vr = vid.getBoundingClientRect(); if (!vr.width || !vr.height) return;
+    const r = box.getBoundingClientRect(); if (!r.width || !r.height) return;
+    if (!(r.left < vr.right && r.right > vr.left && r.top < vr.bottom && r.bottom > vr.top)) return;
+    const p = applyPos(innerWidth - (box.offsetWidth || 56) - 8, innerHeight - (box.offsetHeight || 56) - 140);
+    store.set("bubblePos", { x: p.x, y: p.y });
+  }
+  window.nudgeBubbleOffVideo = nudgeOffVideo;
   addEventListener("resize", reClamp);
+  addEventListener("resize", () => setTimeout(nudgeOffVideo, 100));
   addEventListener("orientationchange", () => setTimeout(reClamp, 300));
   /* v183 (Ajju 2026-12-06): the bubble panel is user-resizable and
      always stays fully on-screen — size and position clamp to the
@@ -6113,6 +6146,7 @@ $("#bubbleClose").onclick = bubbleClose;
   // screen (or by an older build) must never leave the button clipped
   // off-screen on a narrow phone.
   setTimeout(reClamp, 400); setTimeout(reClamp, 1500);
+  setTimeout(nudgeOffVideo, 400); setTimeout(nudgeOffVideo, 1500);
   let drag = null, suppressClickUntil = 0;
   function onDown(e) {
     if (e.button !== undefined && e.button !== 0) return;
@@ -6139,7 +6173,7 @@ $("#bubbleClose").onclick = bubbleClose;
   function onUp(e) {
     if (!drag || e.pointerId !== drag.pid) return;
     const wasDrag = drag.moved; drag = null; box.classList.remove("dragging");
-    if (wasDrag) { const r = box.getBoundingClientRect(); store.set("bubblePos", { x: Math.round(r.left), y: Math.round(r.top) }); suppressClickUntil = Date.now() + 300; }
+    if (wasDrag) { const r = box.getBoundingClientRect(); store.set("bubblePos", { x: Math.round(r.left), y: Math.round(r.top) }); suppressClickUntil = Date.now() + 300; nudgeOffVideo(); }
   }
   [btn, head].forEach(el => { if (!el) return; el.addEventListener("pointerdown", onDown); el.addEventListener("pointermove", onMove); el.addEventListener("pointerup", onUp); el.addEventListener("pointercancel", onUp); });
   btn.addEventListener("click", () => { if (Date.now() < suppressClickUntil) return; bubbleOpen(); });
