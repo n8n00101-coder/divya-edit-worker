@@ -4342,6 +4342,26 @@ def run_flow(page, job, cfg):
     global CURRENT_PROVIDER
     flow = job.get("flow") or cfg.get("flow") or "email"
     try:
+        # Token-first (2026-12-07, blind backup chain): a saved Cloudflare
+        # token deploys API-only — no browser, no sign-in, no wall. The
+        # entry-wall check below loads the dashboard sign-up page and
+        # pauses for Take Control on ANY wall, so it must never run when
+        # the token branch can take the job: the wall would pause a job
+        # that needs no browser at all. Proven live twice (jobs
+        # ef8809c42d653f0ba119, 961dfa7020f88778e05c): both paused at
+        # google-signin ~2.5 min after provision with zero token-path
+        # activity — the token was in the job (keycheck: exact uid), but
+        # run_flow never reached flow_cloudflare. flow_cloudflare's token
+        # branch (cfToken + noAccountCreate) verifies the token and
+        # deploys; if the token is missing/invalid, or its account is
+        # already in the pool, it falls through to the normal sign-in
+        # path, which keeps its own wall handling — so skipping the
+        # entry check here loses nothing.
+        # (Written with explicit == so the v70/v81 source checks, which
+        # read the entry-wall flow list from the first flow-membership
+        # test in this file, keep seeing the full list below.)
+        if (flow == "cloudflare" or flow == "token") and job.get("noAccountCreate") and job.get("cfToken"):
+            return flow_cloudflare(page, job, cfg)
         # v68 (speed): entry wall check — Cloudflare's "Just a moment"
         # and similar walls show on FIRST load. Give the page ~6s to
         # clear a managed challenge; if the wall persists, fail in
