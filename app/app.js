@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v200";
+const APP_V = "julie-v201";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -244,9 +244,14 @@ const T = {
   },
 };
 Object.assign(T.te, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "Notifications levu.", notifModels: n => `Usage ki inka models kavali — ${n} models varaku add cheyadaniki Allow kavali.`, notifServers: n => `Usage heavy ga undhi — inka ${n} servers add cheyadaniki Allow kavali.`, notifExpires: d => `${d} rojullo expire avuthundi`, notifExpired: "Expire ayyindhi — chat lo “malli allow adugu” ani cheppu, malli adugutha.", notifErr: r => `Notifications load avvaledu — ${r}. Bell malli tap cheyyi.`, notifLogin: "Login avvaledu — malli login cheyyi.", notifDismiss: "Vaddu", oneTimeT: "Okka sari payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
+/* v201: Cloudflare API token card (backup-server chain, token-first). */
+Object.assign(T.te, { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Cloudflare dashboard lo create chesina API token ikkada paste cheyyi (My Profile → API Tokens → “Edit Cloudflare Workers” template). Julie test chesi sealed ga save chesthundhi — tarvatha backup servers sign-in lekunda deploy avthayi.", cfTokenNone: "Cloudflare token inka save avvaledu.", cfTokenConnected: "Cloudflare token connected ✓ — backup servers sign-in lekunda deploy avthayi.", cfTokenKeyPh: "Cloudflare API token paste cheyyi", cfTokenOwn: "Nee token nee own server lone sealed ga untundhi — evariki kanipinchadhu." });
 Object.assign(T.en, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "No notifications.", notifModels: n => `Your usage needs more models — Allow to add models up to ${n}.`, notifServers: n => `Your usage is heavy — Allow to add ${n} more servers.`, notifExpires: d => `Expires in ${d} day${d === 1 ? "" : "s"}`, notifExpired: "Expired — say “malli allow adugu” in chat and I'll ask again.", notifErr: r => `Could not load notifications — ${r}. Tap the bell again.`, notifLogin: "Not logged in — please log in again.", notifDismiss: "Dismiss", oneTimeT: "One-time · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
+Object.assign(T.en, { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Paste the API token you created in the Cloudflare dashboard (My Profile → API Tokens → “Edit Cloudflare Workers” template). Julie tests it and saves it sealed — backup servers then deploy with no sign-in.", cfTokenNone: "No Cloudflare token saved yet.", cfTokenConnected: "Cloudflare token connected ✓ — backup servers deploy without a sign-in.", cfTokenKeyPh: "Paste the Cloudflare API token", cfTokenOwn: "Your token stays sealed on your own server — nobody can see it." });
 Object.assign(T.hi, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "कोई notification नहीं है।", notifModels: n => `आपके usage के लिए और models चाहिए — ${n} models तक जोड़ने के लिए Allow चाहिए।`, notifServers: n => `आपका usage heavy है — ${n} और servers जोड़ने के लिए Allow चाहिए।`, notifExpires: d => `${d} दिन में expire होगा`, notifExpired: "Expire हो गया — chat में “malli allow adugu” कहें, फिर पूछूँगी।", notifErr: r => `Notifications load नहीं हुए — ${r}। Bell फिर से दबाएँ।`, notifLogin: "Login नहीं हुआ है — कृपया फिर से login करें।", notifDismiss: "हटाएँ", oneTimeT: "एक बार का payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
+Object.assign(T.hi, { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Cloudflare dashboard में बनाया गया API token यहाँ paste करें (My Profile → API Tokens → “Edit Cloudflare Workers” template)। Julie test करके उसे sealed save करेगी — फिर backup servers बिना sign-in के deploy होंगे।", cfTokenNone: "Cloudflare token अभी save नहीं हुआ।", cfTokenConnected: "Cloudflare token connected ✓ — backup servers बिना sign-in के deploy होंगे।", cfTokenKeyPh: "Cloudflare API token paste करें", cfTokenOwn: "आपका token आपके अपने server पर ही sealed रहता है — किसी को दिखता नहीं।" });
 Object.assign(T["hi-Latn"], { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "Notifications nahi hain.", notifModels: n => `Tumhare usage ke liye aur models chahiye — ${n} models tak add karne ke liye Allow chahiye.`, notifServers: n => `Tumhara usage heavy hai — ${n} aur servers add karne ke liye Allow chahiye.`, notifExpires: d => `${d} din me expire hoga`, notifExpired: "Expire ho gaya — chat me “malli allow adugu” kaho, phir poochhungi.", notifErr: r => `Notifications load nahi hue — ${r}. Bell phir se dabao.`, notifLogin: "Login nahi hua hai — phir se login karo.", notifDismiss: "Hatao", oneTimeT: "Ek baar ka payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
+Object.assign(T["hi-Latn"], { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Cloudflare dashboard me banaya gaya API token yahan paste karo (My Profile → API Tokens → “Edit Cloudflare Workers” template). Julie test karke use sealed save karegi — phir backup servers bina sign-in ke deploy honge.", cfTokenNone: "Cloudflare token abhi save nahi hua.", cfTokenConnected: "Cloudflare token connected ✓ — backup servers bina sign-in ke deploy honge.", cfTokenKeyPh: "Cloudflare API token paste karo", cfTokenOwn: "Aapka token aapke apne server par hi sealed rehta hai — kisi ko dikhta nahi." });
 const t = (k, ...a) => { const v = (T[S.lang] || T.te)[k]; return typeof v === "function" ? v(...a) : v ?? k; };
 // v195 (Ajju screenshots): app-rendered chat lines mirror the CHAT
 // language (the user's message), not only the UI language — a
@@ -5566,6 +5571,47 @@ function bindSecurePassCard(root) {
 
 $("#kaggleTestBtn") && ($("#kaggleTestBtn").onclick = async () => { const d = await api("keys/test", { method: "POST", json: { provider: "kaggle" } }).catch(() => ({})); toast(d.ok ? t("kaggleConnected", d.who || "Kaggle") : (d.error || t("netErr")), true); loadKaggle(); loadKeys(); });
 $("#kaggleDelBtn") && ($("#kaggleDelBtn").onclick = async () => { await api("keys/delete", { method: "POST", json: { provider: "kaggle" } }).catch(() => {}); const m = $("#kaggleMsg"); if (m) m.textContent = ""; loadKaggle(); loadKeys(); });
+/* v201: Cloudflare API token — the backup-server chain's token-first
+   path. The Worker keys/save route already tests + seals a cloudflare
+   token (openKey("cloudflare") is what the server-provision flow reads
+   for its zero-human-steps deploy); the app had no field for it, so a
+   user who created a token in the dashboard had nowhere to save it.
+   Same shape as the Kaggle card. The token is write-only here: it is
+   never read back, and the status line shows only Connected / not
+   saved yet. State comes from the keys list (renderKeys refreshes it). */
+function cfTokenRow() { const rows = (keysState && keysState.keys) || []; return rows.find(r => r.id === "cloudflare") || null; }
+function renderCfToken() {
+  const st = $("#cfTokenState"); if (!st) return;
+  const btns = $("#cfTokenBtns");
+  const row = cfTokenRow();
+  if (row && row.ok) {
+    st.textContent = t("cfTokenConnected");
+    if (btns) btns.hidden = false;
+  } else if (row) {
+    st.textContent = t("keyNotWorking");
+    if (btns) btns.hidden = false;
+  } else {
+    st.textContent = t("cfTokenNone");
+    if (btns) btns.hidden = true;
+  }
+}
+async function saveCfToken() {
+  const keyEl = $("#cfTokenKey"), msg = $("#cfTokenMsg");
+  const key = keyEl ? keyEl.value.trim() : "";
+  if (!key) { if (msg) msg.textContent = t("needField"); keyEl && keyEl.focus(); return; }
+  if (!needConsent(() => saveCfToken())) return;
+  if (msg) msg.textContent = t("modelTesting");
+  const d = await api("keys/save", { method: "POST", json: { provider: "cloudflare", key, consent: true } }).catch(() => ({}));
+  if (d.ok) {
+    if (keyEl) keyEl.value = "";
+    if (msg) msg.textContent = t("cfTokenConnected");
+    toast(t("cfTokenConnected"), true);
+    loadKeys();
+  } else if (msg) msg.textContent = d.error || t("netErr");
+}
+$("#cfTokenBtn") && ($("#cfTokenBtn").onclick = () => saveCfToken());
+$("#cfTokenTestBtn") && ($("#cfTokenTestBtn").onclick = async () => { const d = await api("keys/test", { method: "POST", json: { provider: "cloudflare" } }).catch(() => ({})); toast(d.ok ? t("cfTokenConnected") : (d.error || t("netErr")), true); loadKeys(); });
+$("#cfTokenDelBtn") && ($("#cfTokenDelBtn").onclick = async () => { await api("keys/delete", { method: "POST", json: { provider: "cloudflare" } }).catch(() => {}); const m = $("#cfTokenMsg"); if (m) m.textContent = ""; loadKeys(); });
 /* v51 (R55): Setup bottom — "Your keys (N)": every saved key with its
    working status and how it connected (Manual / Julie added). Display
    only; the Worker never sends a key value. */
@@ -5600,6 +5646,7 @@ function renderKeys() {
   const cc = $("#setupChatChip"); if (cc) { cc.textContent = total ? `${working} ${t("readyT")}` : "–"; cc.className = "pill " + (working ? "ok" : "wait"); }
   const vc = $("#setupVideoChip"); if (vc) { const kon = !!(kaggleState && kaggleState.set); vc.textContent = kon ? "Kaggle ✓" : t("setupChipT"); vc.className = "pill " + (kon ? "ok" : "wait"); }
   const voc = $("#setupVoiceChip"); if (voc) { voc.textContent = voiceById(S.voiceId).name; voc.className = "pill ok"; }
+  renderCfToken();
 }
 $("#consent").onchange = e => { S.consent = e.target.checked; store.set("consent", S.consent); syncOneTapBtn(); };
 function needConsent(then) { if (S.consent) return true; sheet(t("needConsent"), [{ label: t("allow"), primary: true, fn: () => { S.consent = true; store.set("consent", true); $("#consent").checked = true; then && then(); } }, { label: t("cancel") }]); return false; }

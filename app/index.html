@@ -367,6 +367,21 @@
             <div class="row"><div class="prov"><div class="pi" aria-hidden="true">▦</div><div class="pt"><b data-t="backupServerT"></b><span class="muted small" data-t="serverText"></span></div></div><button class="d-btn" id="serverSetupBtn" data-t="serverSetupBtn"></button></div>
             <p class="muted small" id="serverPoolNone" data-t="serverNone" hidden></p>
           </div>
+          <!-- v201: Cloudflare API token — the backup-server chain's
+               token-first path. The Worker keys/save route already tests
+               + seals a cloudflare token; the app had no field for it, so
+               a user who created a token in the dashboard had nowhere to
+               save it. One field + Test & save, same shape as Kaggle. -->
+          <div class="card" id="cfTokenCard">
+            <p><b data-t="cfTokenTitle"></b></p>
+            <p class="muted small" data-t="cfTokenSub"></p>
+            <p class="small" id="cfTokenState"></p>
+            <label class="fld"><span data-t="modelKeyL"></span><input class="keyfield" id="cfTokenKey" type="password" autocomplete="off" spellcheck="false" data-tp="cfTokenKeyPh"></label>
+            <button class="btn primary" id="cfTokenBtn" data-t="testSave"></button>
+            <p class="muted small" id="cfTokenMsg" aria-live="polite"></p>
+            <div class="btns" id="cfTokenBtns" hidden><button class="act-btn alt" id="cfTokenTestBtn" data-t="test"></button><button class="act-btn alt" id="cfTokenDelBtn" data-t="remove"></button></div>
+            <p class="muted small" data-t="cfTokenOwn"></p>
+          </div>
           <p class="muted small" data-t="setupIntro"></p>
           <div class="card allow-card">
             <div class="d-name" data-t="autoTitle"></div>
