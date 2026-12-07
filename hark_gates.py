@@ -550,6 +550,32 @@ def tab_checks(plan):
                   for i in range(1, len(modes))) if modes else False
         style_ok = bool(modes) and alt
         style_detail += f" (scene modes alternate: {alt})"
+    elif style in ("detective_board", "map_zoom",
+                   "line_draw_sketch", "split_screen_vs",
+                   "search_headline"):
+        # Footage-free Tab styles (Dec 6): code-drawn bg only,
+        # every scene in the style's own scene mode. VS also
+        # needs at least one REAL contrast beat — a VS film
+        # with no compare beat is the wrong style for the
+        # script, not a pass.
+        _mode = {"detective_board": "board", "map_zoom": "map",
+                 "line_draw_sketch": "sketch",
+                 "split_screen_vs": "vs",
+                 "search_headline": "search"}[style]
+        _modes = [s.get("scene_mode") for s in scenes]
+        style_ok = bool(scenes) and \
+            all(m == _mode for m in _modes) and \
+            plan.get("bg_type") == "code"
+        style_detail += (f" (code-drawn bg, scene_mode={_mode} "
+                         f"on {sum(1 for m in _modes if m == _mode)}"
+                         f"/{len(_modes)} scenes)")
+        if style == "split_screen_vs":
+            _has_vs = any(str(s.get("graphic")
+                              or s.get("kind") or "") == "compare"
+                          for s in scenes)
+            style_ok = style_ok and _has_vs
+            style_detail += ("; real contrast beat present: "
+                             f"{_has_vs}")
     checks.append(_check("TAB-STYLE", style_ok, style_detail))
 
     # TAB-NUMBER: comma numbers intact, no zero defaults,

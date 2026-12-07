@@ -1,5 +1,6 @@
-"""Tab editing styles — 4 selectable film styles + frame QC
-(2026-12-06, Tab's spec forwarded by Ajju).
+"""Tab editing styles — 9 selectable film styles + frame QC
+(2026-12-06, Tab's spec forwarded by Ajju; 5 more styles
+2026-12-07 from Tab's Dec 6 reply).
 
 Styles (film-level, selectable per job):
 - documentary: full-bleed real footage, clear brightness, light
@@ -12,6 +13,21 @@ Styles (film-level, selectable per job):
   beats, clean high-contrast layouts.
 - hybrid (default Shorts/Reels): alternate B-roll scenes with
   motion-graphic cards every 2.5-4s so nothing feels static.
+- detective_board: footage-free evidence board — pinned case
+  cards joined by red string, case-file labels, magnifier
+  focus on the key clue (code-drawn only).
+- map_zoom: footage-free zooming map — drawn map grid and
+  route line, location pins, distance labels (code-drawn only).
+- line_draw_sketch: footage-free hand-drawn line sketch —
+  thin black line drawings animating in on plain paper, sketch
+  annotations (code-drawn only).
+- split_screen_vs: footage-free split-screen comparison —
+  two contrasting sides with a VS divider, contrasting stats
+  per side; needs a real contrast in the script (code-drawn
+  only).
+- search_headline: footage-free search bar + scrolling
+  headlines — typed query bar, headline ticker, result cards
+  (code-drawn only).
 
 Shared Tab rules live in hark_gates.tab_checks; this module owns
 the style templates, the plan builder, and the rendered-frame
@@ -68,6 +84,64 @@ STYLES = {
         "beat_max_s": 3.5,
         "scene_mode": "alternate",
     },
+    # Footage-free Tab styles (Tab's Dec 6 reply): code-drawn
+    # only — bg is always "code", never footage. The renderer
+    # is creative_brain.render_footage_free_frame.
+    "detective_board": {
+        "label": "Detective Board",
+        "bg": "code",
+        "card_alpha": 220,
+        "grade": "clean",
+        "vignette": "none",
+        "brightness": "clear",
+        "zoom": "none",
+        "beat_max_s": 3.5,
+        "scene_mode": "board",
+    },
+    "map_zoom": {
+        "label": "Map Zoom",
+        "bg": "code",
+        "card_alpha": 200,
+        "grade": "clean",
+        "vignette": "none",
+        "brightness": "clear",
+        "zoom": "none",
+        "beat_max_s": 3.5,
+        "scene_mode": "map",
+    },
+    "line_draw_sketch": {
+        "label": "Line-Draw Sketch",
+        "bg": "code",
+        "card_alpha": 0,
+        "grade": "clean",
+        "vignette": "none",
+        "brightness": "clear",
+        "zoom": "none",
+        "beat_max_s": 3.5,
+        "scene_mode": "sketch",
+    },
+    "split_screen_vs": {
+        "label": "Split-Screen VS",
+        "bg": "code",
+        "card_alpha": 200,
+        "grade": "clean",
+        "vignette": "none",
+        "brightness": "clear",
+        "zoom": "none",
+        "beat_max_s": 3.5,
+        "scene_mode": "vs",
+    },
+    "search_headline": {
+        "label": "Search-Bar / Headline Scroll",
+        "bg": "code",
+        "card_alpha": 210,
+        "grade": "clean",
+        "vignette": "none",
+        "brightness": "clear",
+        "zoom": "none",
+        "beat_max_s": 3.5,
+        "scene_mode": "search",
+    },
 }
 ALIASES = {
     "doc": "documentary", "documentary": "documentary",
@@ -79,6 +153,29 @@ ALIASES = {
     "kinetic typography": "kinetic_typography",
     "typography": "kinetic_typography",
     "hybrid": "hybrid", "shorts": "hybrid", "reels": "hybrid",
+    "detective": "detective_board",
+    "detective_board": "detective_board",
+    "detective board": "detective_board",
+    "case file": "detective_board",
+    "evidence board": "detective_board",
+    "map": "map_zoom", "map_zoom": "map_zoom",
+    "map zoom": "map_zoom", "map route": "map_zoom",
+    "sketch": "line_draw_sketch",
+    "line_draw_sketch": "line_draw_sketch",
+    "line-draw sketch": "line_draw_sketch",
+    "line draw sketch": "line_draw_sketch",
+    "hand-drawn sketch": "line_draw_sketch",
+    "vs": "split_screen_vs",
+    "split_screen_vs": "split_screen_vs",
+    "split-screen vs": "split_screen_vs",
+    "split screen vs": "split_screen_vs",
+    "split screen": "split_screen_vs",
+    "search": "search_headline",
+    "search_headline": "search_headline",
+    "search bar": "search_headline",
+    "search-bar": "search_headline",
+    "headline scroll": "search_headline",
+    "headlines": "search_headline",
 }
 # Tab layout: captions end at/above the bottom-20% UI boundary
 # (y1 <= 0.80), card shrinks so captions never overlap it.
@@ -354,14 +451,19 @@ def register_tab_tools(reg, root):
 
     reg.register(
         "tab_style_plan",
-        "Build a Tab-style edit plan in one of 4 selectable "
+        "Build a Tab-style edit plan in one of 9 selectable "
         "styles (documentary, motion_graphics, "
-        "kinetic_typography, hybrid default): beats + gate "
-        "scenes with Tab pacing/caption-safe-zone rules. "
-        "Read-only.",
+        "kinetic_typography, hybrid default, detective_board, "
+        "map_zoom, line_draw_sketch, split_screen_vs, "
+        "search_headline — the last five are footage-free, "
+        "code-drawn only): beats + gate scenes with Tab "
+        "pacing/caption-safe-zone rules. Read-only.",
         {"style": {"type": "string", "required": False,
                    "desc": "documentary|motion_graphics|"
-                           "kinetic_typography|hybrid"},
+                           "kinetic_typography|hybrid|"
+                           "detective_board|map_zoom|"
+                           "line_draw_sketch|split_screen_vs|"
+                           "search_headline"},
          "title_lines": {"type": "array", "required": True,
                          "desc": "title lines"},
          "sentences": {"type": "array", "required": True,
