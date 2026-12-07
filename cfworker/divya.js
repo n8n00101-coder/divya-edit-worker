@@ -12662,7 +12662,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     const action = String((body && body.action) || "").trim();
     const n = String((body && body.user) || "").trim();
     if (!/^\d{11,15}$/.test(n) && !/^u_[0-9a-f]{8,64}$/.test(n)) return Response.json({ ok: false, error: "no user" }, { status: 400 });
-    if (!["status", "provision", "poll", "verify"].includes(action)) return Response.json({ ok: false, error: "bad action" }, { status: 400 });
+    if (!["status", "provision", "poll", "verify", "stop"].includes(action)) return Response.json({ ok: false, error: "bad action" }, { status: 400 });
     // Resolve the user's account email (serversProvision needs it).
     let acct = null;
     try {
@@ -12687,6 +12687,22 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
       let jobState = null;
       if (chain && chain.current) { const jr = parseRec(await env.KV.get(`setupjob:${chain.current}`)); if (jr) jobState = { job: chain.current, state: jr.state, step: jr.step || "", provider: jr.provider || "", pauseReason: jr.pauseReason || "", tc: !!jr.tc }; }
       return Response.json({ ok: true, user: n, chainActive: !!chain, chain: chain ? stripChainSecrets(chain) : null, job: jobState });
+    }
+    if (action === "stop") {
+      // Zombie-chain backstop (2026-12-07, blind): a chain whose current
+      // job is null can never be declared stalled by the watchdog
+      // (setupWatchdog returns null when !chain.current), so provision
+      // answers alreadyRunning forever. The runner stop clears it by
+      // hand — same stopped-fin shape as the app's setup/stop endpoint
+      // (done/failed/failReason kept, journaled + setupdone written),
+      // then deletes the chain. Idempotent: no chain means nothing to
+      // stop, never an error. Needs no email/acct.
+      const chain = parseRec(await env.KV.get(`setupchain:${n}`));
+      if (!chain) return Response.json({ ok: true, stopped: false, hadChain: false });
+      if (chain.current) { const j = parseRec(await env.KV.get(`setupjob:${chain.current}`)); if (j) { j.state = "stopped"; j.upd = Date.now(); await env.KV.put(`setupjob:${chain.current}`, JSON.stringify(j), { expirationTtl: 86400 * 2 }); } }
+      try { const cj = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`)) : null; const finRec = { state: "stopped", done: chain.done || [], failed: chain.failed || [], skipped: chain.skipped || null, provider: (cj && cj.provider) || null, note: "User stopped the setup.", at: Date.now(), failReason: chain.failReason || null }; await setupJournal(env, n, finRec); await putSetupDone(env, n, finRec); } catch {}
+      await env.KV.delete(`setupchain:${n}`);
+      return Response.json({ ok: true, stopped: true, hadChain: true });
     }
     // provision: consent:false — only a real stored grant may pass.
     const email = String((acct && acct.email) || "").trim();
