@@ -3683,6 +3683,9 @@ async function appApi(req, env, url, ctx) {
   if (p === "servers" && req.method === "GET") return appJson(req, await serversList(env, u.n));
   if (p === "servers/register" && req.method === "POST") return appJson(req, await serversRegister(env, u.n, body));
   if (p === "servers/provision" && req.method === "POST") return appJson(req, await serversProvision(env, u, body, lang));
+  if (p === "notifications" && req.method === "GET") return appJson(req, await notifList(env, u.n)); // v198 bell panel
+  if (p === "notifications/allow" && req.method === "POST") return appJson(req, await notifAllow(env, u, body, lang));
+  if (p === "notifications/dismiss" && req.method === "POST") return appJson(req, await notifDismiss(env, u.n, body));
   if (p === "device/register" && req.method === "POST") return appJson(req, await deviceRegister(env, u, body, lang));
   if (p === "device/status" && req.method === "GET") { const d = await deviceRec(env, u.n); return appJson(req, { ok: true, device: d ? { id: d.id, name: d.name, permitted: !!d.permitted, fresh: await deviceFresh(env, u.n), heartbeatAt: d.heartbeatAt || 0 } : null }); }
   if (p === "device/revoke" && req.method === "POST") { const d = await deviceRec(env, u.n); if (d && d.hash) await env.KV.delete(`devtok:${d.hash}`).catch(() => {}); await env.KV.delete(`device:${u.n}`); await permAudit(env, u.n, { cls: "device_local", target: "device", basis: "micro-step", result: "done" }); return appJson(req, { ok: true }); }
@@ -3693,7 +3696,8 @@ async function appApi(req, env, url, ctx) {
   if (p.startsWith("account/") && req.method === "POST") return acctPrivate(req, env, u, p, body);
   if (p === "plan") { const bal = await tokBalance(env, u.n); const kt = await keyTierFor(env, u.n); const prem = await isPremium(env, u.n); const pid = await tokPlanId(env, u.n); const voice = PLANS[pid].voice; /* v37: voice assistant included in every plan (was a planvoice KV flag / ₹49 add-on) */ return appJson(req, { ok: true, plan: pid, premium: prem, voice, voice_monthly: VOICE_MONTHLY, plans: PLANS, tok: bal, period: "week", unlimited: bal.unlimited, brain: kt.tier, video_backend: "shared", pro: "soon", pay: { provider: "razorpay", configured: (await payCfgFor(env, u.n)).configured, backup: { provider: "cashfree", configured: (await cfCfgFor(env, u.n)).configured } } }); }
   if (p === "pay/keys" && req.method === "POST") { if (!(await isAdminLinked(env, u))) { await secEvent(env, "admin_probe_paykeys", u.n, req.headers.get("cf-connecting-ip") || "", "pay/keys"); return appJson(req, { ok: false, error: "admin_only" }, 403); } const prov = String(body.provider || ""); const id = String(body.id || "").replace(/\s+/g, ""), sec = String(body.secret || "").replace(/\s+/g, ""), wh = String(body.webhookSecret || "").replace(/\s+/g, ""); if (prov !== "razorpay" && prov !== "cashfree") return appJson(req, { ok: false, error: "bad_provider" }, 400); if (id.length < 8 || sec.length < 8) return appJson(req, { ok: false, error: "bad_keys" }, 400); /* v148 (re-applied audit fix, lost in v147 deploy): a Razorpay secret is exactly 24 chars — a 23-char paste once sealed silently and every order failed Authentication. Reject incomplete pairs visibly; never seal a broken pair. */ if (prov === "razorpay" && (!/^rzp_(live|test)_/.test(id) || sec.length !== 24)) return appJson(req, { ok: false, error: "bad_keys", detail: "razorpay_pair_incomplete" }, 400); if (prov === "cashfree" && /^rzp_/.test(id)) return appJson(req, { ok: false, error: "bad_keys", detail: "wrong_provider_id" }, 400); const keepWh = wh || ((await payKeysGet(env, prov)) || {}).wh || ""; const pg = await permCheck(env, u.n, "payment", { microStep: true, lang, target: prov + " merchant keys", action: "save " + prov + " merchant payment keys" }); if (!pg.allowed) { await permAudit(env, u.n, { cls: "payment", target: prov + " merchant keys", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: pg.ask.prompt }, 403); } await payKeysSet(env, prov, id, sec, keepWh); await permAudit(env, u.n, { cls: "payment", target: prov + " merchant keys", basis: pg.basis, result: "done" }); return appJson(req, { ok: true, provider: prov, configured: true }); } // v142: merchant (admin) keys only — Ajju's admin identities; normal users only pay, never enter keys. Sealed, never echoed.
-  if (p.startsWith("admin/")) { if (!(await isAdminLinked(env, u))) { await secEvent(env, "admin_probe", u.n, req.headers.get("cf-connecting-ip") || "", p.slice(0, 60)); return appJson(req, { ok: false, error: "admin_only" }, 403); } if (p === "admin/overview" && req.method === "GET") return appJson(req, await adminOverview(env, u)); if (p === "admin/selfprops" && req.method === "GET") { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); return appJson(req, { ok: true, issues: issues.slice(-50), proposals: props.slice(-50) }); } if (p === "admin/selfprop/decide" && req.method === "POST") { const id = String(body.id || ""); const approve = !!body.approve; const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); const prop = props.find(x => x.id === id); if (!prop) return appJson(req, { ok: false, error: "not_found" }, 404); prop.status = approve ? "approved" : "rejected"; prop.decidedAt = Date.now(); prop.decidedBy = u.n; await env.KV.put("selfprops:all", JSON.stringify(props)); if (approve) { const fixes = JSON.parse((await env.KV.get("selffix:queue")) || "[]"); fixes.push({ id: prop.id, summary: prop.summary, at: Date.now(), status: "queued" }); await env.KV.put("selffix:queue", JSON.stringify(fixes.slice(-100))); const rules = JSON.parse((await env.KV.get(`ulearn:${u.n}`)) || "[]"); const rule = `Admin-approved improvement: ${prop.summary.slice(0, 200)}`; if (!rules.includes(rule)) { rules.push(rule); await env.KV.put(`ulearn:${u.n}`, JSON.stringify(rules.slice(-40))); } if (prop.issue) { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const iss = issues.find(x => x.id === prop.issue); if (iss) { iss.status = "fix-approved"; await env.KV.put("uissues:all", JSON.stringify(issues)); } } } return appJson(req, { ok: true, id, status: prop.status }); } if (p === "admin/users" && req.method === "GET") return appJson(req, { ok: true, users: await adminUsers(env) }); if (p === "admin/orders" && req.method === "GET") return appJson(req, { ok: true, orders: await adminOrders(env) }); if (p === "admin/jobs" && req.method === "GET") return appJson(req, { ok: true, jobs: await adminJobs(env) }); if (p === "admin/tokens/credit" && req.method === "POST") { const target = String(body.user || "").trim(); const amt = Math.floor(+body.amount || 0); if (!target || amt <= 0 || amt > 100000000) return appJson(req, { ok: false, error: "bad_credit" }, 400); let creditTo = target, pubid = ""; if (PUBID_RE.test(target)) { creditTo = await pubIdResolve(env, target); if (!creditTo) return appJson(req, { ok: false, error: "id_not_found" }, 404); pubid = target; } await tokCreditPermanent(env, creditTo, amt); await env.KV.put(`adminlog:${Date.now()}`, JSON.stringify({ action: "tokens_credit", by: u.n, target: creditTo, ...(pubid ? { pubid } : {}), amount: amt, at: Date.now() }), { expirationTtl: 86400 * 180 }); return appJson(req, { ok: true, user: creditTo, ...(pubid ? { pubid } : {}), credited: amt, balance: await tokBalance(env, creditTo) }); } return appJson(req, { ok: false, error: "not_found" }, 404); }
+  if (p.startsWith("admin/")) { if (!(await isAdminLinked(env, u))) { await secEvent(env, "admin_probe", u.n, req.headers.get("cf-connecting-ip") || "", p.slice(0, 60)); return appJson(req, { ok: false, error: "admin_only" }, 403); } if (p === "admin/notifications/issue" && req.method === "POST") return appJson(req, await notifAdminIssue(env, u, body)); // v198: admin issues a bell Allow notification to a user
+  if (p === "admin/overview" && req.method === "GET") return appJson(req, await adminOverview(env, u)); if (p === "admin/selfprops" && req.method === "GET") { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); return appJson(req, { ok: true, issues: issues.slice(-50), proposals: props.slice(-50) }); } if (p === "admin/selfprop/decide" && req.method === "POST") { const id = String(body.id || ""); const approve = !!body.approve; const props = JSON.parse((await env.KV.get("selfprops:all")) || "[]"); const prop = props.find(x => x.id === id); if (!prop) return appJson(req, { ok: false, error: "not_found" }, 404); prop.status = approve ? "approved" : "rejected"; prop.decidedAt = Date.now(); prop.decidedBy = u.n; await env.KV.put("selfprops:all", JSON.stringify(props)); if (approve) { const fixes = JSON.parse((await env.KV.get("selffix:queue")) || "[]"); fixes.push({ id: prop.id, summary: prop.summary, at: Date.now(), status: "queued" }); await env.KV.put("selffix:queue", JSON.stringify(fixes.slice(-100))); const rules = JSON.parse((await env.KV.get(`ulearn:${u.n}`)) || "[]"); const rule = `Admin-approved improvement: ${prop.summary.slice(0, 200)}`; if (!rules.includes(rule)) { rules.push(rule); await env.KV.put(`ulearn:${u.n}`, JSON.stringify(rules.slice(-40))); } if (prop.issue) { const issues = JSON.parse((await env.KV.get("uissues:all")) || "[]"); const iss = issues.find(x => x.id === prop.issue); if (iss) { iss.status = "fix-approved"; await env.KV.put("uissues:all", JSON.stringify(issues)); } } } return appJson(req, { ok: true, id, status: prop.status }); } if (p === "admin/users" && req.method === "GET") return appJson(req, { ok: true, users: await adminUsers(env) }); if (p === "admin/orders" && req.method === "GET") return appJson(req, { ok: true, orders: await adminOrders(env) }); if (p === "admin/jobs" && req.method === "GET") return appJson(req, { ok: true, jobs: await adminJobs(env) }); if (p === "admin/tokens/credit" && req.method === "POST") { const target = String(body.user || "").trim(); const amt = Math.floor(+body.amount || 0); if (!target || amt <= 0 || amt > 100000000) return appJson(req, { ok: false, error: "bad_credit" }, 400); let creditTo = target, pubid = ""; if (PUBID_RE.test(target)) { creditTo = await pubIdResolve(env, target); if (!creditTo) return appJson(req, { ok: false, error: "id_not_found" }, 404); pubid = target; } await tokCreditPermanent(env, creditTo, amt); await env.KV.put(`adminlog:${Date.now()}`, JSON.stringify({ action: "tokens_credit", by: u.n, target: creditTo, ...(pubid ? { pubid } : {}), amount: amt, at: Date.now() }), { expirationTtl: 86400 * 180 }); return appJson(req, { ok: true, user: creditTo, ...(pubid ? { pubid } : {}), credited: amt, balance: await tokBalance(env, creditTo) }); } return appJson(req, { ok: false, error: "not_found" }, 404); }
   if (p === "pay/order" && req.method === "POST") return appJson(req, await payCreateOrder(env, u.n, String(body.item || body.pack || body.plan || ""))); // v131: Razorpay order (config-gated)
   if (p === "pay/status" && req.method === "GET") return appJson(req, await payOrderStatus(env, u.n, String(url.searchParams.get("order") || ""))); // v131: real payment record + self-heal re-check
   if (p === "pay/refund" && req.method === "POST") return appJson(req, await payRefund(env, u.n, String(body.order || ""))); // v131: owner refund of own paid order
@@ -11352,6 +11356,109 @@ async function serversRegister(env, n, body) {
   }
   return { ok: true, servers };
 }
+// ===== v198 notifications (bell) — server half =====
+// The app bell panel (v198) calls GET /api/notifications and POST
+// /api/notifications/{allow,dismiss}. Items live in KV as
+// notif:<user>:<id> (7-day store TTL; expiresAt = +3 days is the Allow
+// window, matching the app's "Expires in N days" line). Consent comes
+// ONLY from the user's real Allow tap: the tap calls serversProvision
+// with {consent:true} — the exact same grant the Setup button performs.
+// Nothing here invents consent or writes setupconsent:/setupchain:
+// keys by hand.
+const NOTIF_TTL_DAYS = 3;
+const NOTIF_STORE_TTL = 86400 * 7;
+function notifKey(n, id) { return `notif:${n}:${id}`; }
+function notifNewId() { try { return crypto.randomUUID().replace(/-/g, "").slice(0, 16); } catch { return String(Date.now()).slice(-8) + Math.random().toString(16).slice(2, 10); } }
+function notifPublic(it) { // status computed at read time; expired items stay visible until the 7-day store TTL drops them
+  const expired = it.status === "pending" && Date.now() > (it.expiresAt || 0);
+  return { id: it.id, kind: it.kind, status: expired ? "expired" : it.status, expiresAt: it.expiresAt || 0, createdAt: it.createdAt || 0, ...(it.kind === "models" ? { nextTarget: it.nextTarget || 0 } : { extra: it.extra || 0 }) };
+}
+async function notifListRaw(env, n) {
+  const r = await env.KV.list({ prefix: `notif:${n}:`, limit: 100 }).catch(() => ({ keys: [] }));
+  const out = [];
+  for (const k of (r.keys || [])) { const it = parseRec(await env.KV.get(k.name)); if (it && it.id) out.push(it); }
+  out.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  return out;
+}
+async function notifCreate(env, n, kind, fields, by) {
+  kind = kind === "models" ? "models" : "servers";
+  const existing = await notifListRaw(env, n);
+  const dup = existing.find(x => x.kind === kind && x.status === "pending" && Date.now() <= (x.expiresAt || 0));
+  if (dup) return { created: false, notification: notifPublic(dup) };
+  const now = Date.now();
+  const it = { id: notifNewId(), kind, status: "pending", createdAt: now, expiresAt: now + 86400 * 1000 * NOTIF_TTL_DAYS, extra: kind === "servers" ? Math.max(1, Math.min(9, Math.floor(+((fields && fields.extra) || 3)))) : 0, nextTarget: kind === "models" ? Math.max(1, Math.floor(+((fields && fields.nextTarget) || 0))) : 0, by: String(by || "system").slice(0, 80) };
+  await env.KV.put(notifKey(n, it.id), JSON.stringify(it), { expirationTtl: NOTIF_STORE_TTL });
+  return { created: true, notification: notifPublic(it) };
+}
+async function notifEnsureServers(env, n) {
+  // Only prompt when the user actually needs servers: none registered
+  // up to the normal cap, no standing server consent, no live chain —
+  // and the user has not dismissed this prompt (tombstone, 7 days).
+  const cur = await serversList(env, n).catch(() => ({ servers: [] }));
+  if ((cur.servers || []).length >= NORMAL_MAX_BACKUPS) return null;
+  const standing = parseRec(await env.KV.get(`setupconsent:${n}`));
+  if (standing && /server/.test(String(standing.scope || ""))) return null;
+  if (await env.KV.get(`setupchain:${n}`)) return null;
+  if (await env.KV.get(`notifdone:${n}:servers`)) return null;
+  const extra = Math.max(1, NORMAL_MAX_BACKUPS - (cur.servers || []).length);
+  return notifCreate(env, n, "servers", { extra }, "system");
+}
+async function notifList(env, n) {
+  let items = await notifListRaw(env, n);
+  // An expired prompt must not come back on its own: the app tells the
+  // user to ask in chat ("malli allow adugu") instead.
+  for (const it of items) if (it.status === "pending" && Date.now() > (it.expiresAt || 0)) await env.KV.put(`notifdone:${n}:${it.kind}`, String(Date.now()), { expirationTtl: NOTIF_STORE_TTL }).catch(() => {});
+  await notifEnsureServers(env, n).catch(() => null);
+  items = await notifListRaw(env, n);
+  return { ok: true, notifications: items.map(notifPublic).slice(0, 10) };
+}
+async function notifAllow(env, u, body, lang) {
+  const en = lang === "en";
+  const id = String((body && body.id) || "").trim();
+  if (!id) return { ok: false, error: "not_found" };
+  const it = parseRec(await env.KV.get(notifKey(u.n, id)));
+  if (!it || it.status !== "pending" || Date.now() > (it.expiresAt || 0)) return { ok: false, error: en ? "This notification expired." : "Ee notification expire ayyindi." };
+  // The tap IS the Allow: same grant as the Setup button (one-time
+  // consent:true into serversProvision). If provision fails, the item
+  // stays pending so the user can retry or dismiss.
+  const r = await serversProvision(env, u, { consent: true }, lang);
+  if (!r || !r.ok) return { ok: false, error: (r && r.error) || (en ? "Setup could not start." : "Setup start avvaledu."), ...(r && r.needsAllow ? { needsAllow: true } : {}) };
+  await env.KV.delete(notifKey(u.n, id)).catch(() => {});
+  await permAudit(env, u.n, { cls: "server_setup", target: "backup server (notification Allow)", basis: "one-time", result: "done" });
+  return { ok: true, reply: en ? "Setup started — backup server is being set up." : "Setup start ayyindi — backup server setup avuthondhi.", job: r.job || null, provider: r.provider || null };
+}
+async function notifDismiss(env, n, body) {
+  const id = String((body && body.id) || "").trim();
+  if (!id) return { ok: false, error: "not_found" };
+  const it = parseRec(await env.KV.get(notifKey(n, id)));
+  await env.KV.delete(notifKey(n, id)).catch(() => {});
+  // A dismissed prompt stays dismissed (7-day tombstone) instead of
+  // being re-created by list-ensure on the next bell open.
+  if (it && it.kind) await env.KV.put(`notifdone:${n}:${it.kind}`, String(Date.now()), { expirationTtl: NOTIF_STORE_TTL }).catch(() => {});
+  return { ok: true };
+}
+async function notifResolveUser(env, target) {
+  // Accepts email, phone, bare uid, or u_<uid>; returns the canonical
+  // user key the app uses (acct.phone || "u_"+uid), or "" when unknown.
+  const t = String(target || "").trim();
+  if (!t) return "";
+  let uid = "";
+  if (/^u_[0-9a-f]{8,}$/i.test(t)) uid = t.slice(2);
+  else if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)) uid = (await env.KV.get(`em:${t.toLowerCase()}`)) || "";
+  else if (/^[0-9a-f]{8,}$/i.test(t)) uid = t;
+  else if (/^\+?\d{10,15}$/.test(t.replace(/[\s-]/g, ""))) return appNum(t);
+  if (!uid) return "";
+  const a = await acctGet(env, uid).catch(() => null);
+  if (!a) return "";
+  return (a.phone && appNum(a.phone)) || ("u_" + uid);
+}
+async function notifAdminIssue(env, u, body) {
+  const kind = (body && body.kind) === "models" ? "models" : "servers";
+  const to = await notifResolveUser(env, body && body.user);
+  if (!to) return { ok: false, error: "user_not_found" };
+  const r = await notifCreate(env, to, kind, { extra: body && body.extra, nextTarget: body && body.nextTarget }, "admin:" + u.n);
+  return { ok: true, user: to, ...r };
+}
 async function serversProvision(env, u, body, lang) {
   const en = lang === "en";
   // One Allow covers the whole first setup: a standing consent whose
@@ -11359,7 +11466,7 @@ async function serversProvision(env, u, body, lang) {
   const standing = parseRec(await env.KV.get(`setupconsent:${u.n}`));
   const standingOk = !!(standing && /server/.test(String(standing.scope || "")));
   const pg = await permCheck(env, u.n, "server_setup", { oneTime: !!(body && body.consent === true), lang: en ? "en" : "te", target: "backup server", action: en ? "provision a backup server on your Cloudflare account" : "nee Cloudflare account lo backup server provision cheyyadam" });
-  if (!pg.allowed) { await permAudit(env, u.n, { cls: "server_setup", target: "backup server", basis: pg.basis, result: "denied" }); return { ok: false, needsAllow: true, error: en ? "Your one Allow is needed first." : "Mundu nee okka Allow kavali." }; }
+  if (!pg.allowed) { await permAudit(env, u.n, { cls: "server_setup", target: "backup server", basis: pg.basis, result: "denied" }); await notifEnsureServers(env, u.n).catch(() => null); return { ok: false, needsAllow: true, error: en ? "Your one Allow is needed first." : "Mundu nee okka Allow kavali." }; }
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
   const cur = await serversList(env, u.n);
   // Cycle auto-add (Ajju 2026-12-07): normal onboarding fills to 6;
