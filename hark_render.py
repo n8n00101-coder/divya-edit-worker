@@ -138,14 +138,17 @@ def _chip(d, cx, cy, text, font, on=True):
     return x1 - x0
 
 
-def _pulse_rings(d, cx, cy, t, anchor):
+def _pulse_rings(d, cx, cy, t, anchor, max_r=190):
     """Expanding rings from the beat anchor moment — motion
-    tied to the spoken keyword, repeating while held."""
+    tied to the spoken keyword, repeating while held.
+    ACCURACY (Ajju 2026-12-06): rings are capped at max_r so
+    they can never cross into the keyword/label exclusion
+    zone below the icon (v1 rings struck through PAIN)."""
     if t < anchor:
         return
     for k in range(2):
         ph = ((t - anchor) / 1.3 + k * 0.5) % 1.0
-        r = 70 + 120 * ph
+        r = min(70 + 120 * ph, max_r)
         a = int(110 * (1 - ph))
         if a > 4:
             d.ellipse([cx - r, cy - r, cx + r, cy + r],
@@ -207,6 +210,44 @@ def _ring(d, cx, cy, r, frac, col, width=26):
               end=-90 + 360 * frac, fill=col, width=width)
 
 
+_NUM_WORDS = {
+    "zero", "one", "two", "three", "four", "five", "six",
+    "seven", "eight", "nine", "ten", "eleven", "twelve",
+    "thirteen", "fourteen", "fifteen", "sixteen",
+    "seventeen", "eighteen", "nineteen", "twenty", "thirty",
+    "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+    "hundred", "thousand", "million", "percent", "per",
+    "cent"}
+
+
+def _strip_numbers(text):
+    """Remove numeric tokens (digits and spelled-out numbers)
+    so a count-up beat shows exactly one number."""
+    out = []
+    for tok in str(text or "").split():
+        core = re.sub(r"[^A-Za-z0-9%]", "", tok)
+        if re.search(r"\d", core):
+            continue
+        if core.lower() in _NUM_WORDS:
+            continue
+        out.append(tok)
+    return " ".join(out)
+
+
+def _active_word(words, t):
+    """Caption active word: the last word that has STARTED.
+    ACCURACY (Ajju 2026-12-06): the highlight holds through
+    inter-word gaps — it never jumps ahead to the next word
+    or back to the chunk's first word."""
+    ai = 0
+    for i, w in enumerate(words):
+        if float(w.get("s", 0)) <= t:
+            ai = i
+        else:
+            break
+    return ai
+
+
 def _draw_beat(d, beat, p, t, card=None):
     """Beat graphics composed inside the card zone (D7/D12):
     icon band, main graphic, wrapped supporting label — scaled
@@ -232,7 +273,8 @@ def _draw_beat(d, beat, p, t, card=None):
     pop = _ease_out_back((t - start) / 0.35)
     slide = int((1 - _ease((t - start) / 0.35)) * 46)
     if kind == "question":
-        _pulse_rings(d, cx, cy0 + int(ch * 0.16), t, anchor)
+        _pulse_rings(d, cx, cy0 + int(ch * 0.16), t, anchor,
+                     max_r=145)
         _icon(d, "sad", cx, cy0 + int(ch * 0.16) + bob + slide,
               int(64 * (0.7 + 0.3 * pop)), YEL)
         _draw_wrapped_c(d, cx, mid_y - 90 + slide,
@@ -252,12 +294,15 @@ def _draw_beat(d, beat, p, t, card=None):
         _ring(d, cx, mid_y, r, pct / 100.0 * ap, col)
         _text_c(d, cx, mid_y - 62, f"{int(pct * ap)}%",
                 _font(128), col, glow=(100, 60, 0))
-        _icon(d, data.get("icon", "sad"), cx, cy0 + int(ch * 0.14),
+        # Icon sits clear above the ring's top edge (accuracy:
+        # no graphic may touch another graphic's zone).
+        _icon(d, data.get("icon", "sad"), cx, cy0 + int(ch * 0.10),
               40, WHI)
     elif kind == "counter":
         val = float(data.get("value", 0))
         n = int(val * ap)
-        _pulse_rings(d, cx, cy0 + int(ch * 0.15), t, anchor)
+        _pulse_rings(d, cx, cy0 + int(ch * 0.15), t, anchor,
+                     max_r=175)
         _icon(d, data.get("icon", "people"), cx,
               cy0 + int(ch * 0.15) + bob + slide,
               int(64 * (0.7 + 0.3 * pop)), YEL)
@@ -331,15 +376,17 @@ def _draw_beat(d, beat, p, t, card=None):
         pct = max(0.0, min(100.0, float(data.get("pct", 0))))
         _up = str(data.get("dir") or "down") == "up"
         if pct:
-            _text_c(d, cx, mid_y - 90,
+            _text_c(d, cx, mid_y - 120,
                     f"{'+' if _up else '-'}{int(pct * ap)}%",
                     _font(170), YEL if _up else RED,
                     glow=(90, 70, 0) if _up else (90, 0, 0))
+        # Sparkline sits below the number's glyph zone with a
+        # clear gap (accuracy: line never crosses the number).
         pts = []
         for i in range(41):
             x = cx - 320 + i * 16
-            y = mid_y + 120 + 26 * math.sin(i / 3.0) \
-                + (-i * 1.1 if _up else i * 1.1)
+            y = mid_y + 210 + 20 * math.sin(i / 3.0) \
+                + (-i * 0.9 if _up else i * 0.9)
             pts.append((x, y))
         d.line(pts, fill=YEL if _up else RED, width=5)
     elif kind == "icon_scene":
@@ -347,7 +394,8 @@ def _draw_beat(d, beat, p, t, card=None):
         # keyword sits under it (distinct from statement's
         # icon+keyword pair and kinetic_text's type-only beat).
         _gb = int(9 * math.sin(t * 2.6))
-        _pulse_rings(d, cx, cy0 + int(ch * 0.24), t, anchor)
+        _pulse_rings(d, cx, cy0 + int(ch * 0.24), t, anchor,
+                     max_r=230)
         _icon(d, data.get("icon", "person"), cx,
               cy0 + int(ch * 0.24) + _gb + slide,
               int(120 * (0.7 + 0.3 * pop)), YEL)
@@ -379,7 +427,8 @@ def _draw_beat(d, beat, p, t, card=None):
         # Icon + keyword bob together (large-area motion so a
         # held statement beat never reads frozen).
         _gb = int(9 * math.sin(t * 2.6))
-        _pulse_rings(d, cx, cy0 + int(ch * 0.16), t, anchor)
+        _pulse_rings(d, cx, cy0 + int(ch * 0.16), t, anchor,
+                     max_r=170)
         _icon(d, data.get("icon", "person"), cx,
               cy0 + int(ch * 0.16) + _gb + slide,
               int(72 * (0.7 + 0.3 * pop)), YEL)
@@ -399,7 +448,16 @@ def _draw_beat(d, beat, p, t, card=None):
         # Supporting line reveals word by word with the voice
         # (ANIM-LIVE), then content chips fill the card's
         # lower band so the beat never sits sparse.
-        _draw_wrapped_c(d, cx, label_y, _reveal_words(label, p),
+        # ACCURACY (Ajju 2026-12-06): on numeric beats the big
+        # count-up is the ONLY number on screen — numeric
+        # tokens are stripped from the label and the label
+        # reveal waits until the count has landed, so spoken
+        # and on-screen numbers can never conflict mid-count.
+        _lp = p
+        if kind in ("ring", "counter", "trend"):
+            label = _strip_numbers(label)
+            _lp = p if ap >= 0.999 else 0.0
+        _draw_wrapped_c(d, cx, label_y, _reveal_words(label, _lp),
                         54, WHI, max_w=cw - 120, max_lines=3)
         _kw_words = set(str(data.get("keyword", "")).upper().split())
         _label_words = re.findall(r"[A-Za-z']{4,}", label.upper())
@@ -417,7 +475,7 @@ def _draw_beat(d, beat, p, t, card=None):
             _x = cx - _total / 2
             _cy = cy1 - int(ch * 0.09)
             for _i, _cw in enumerate(_chips):
-                _on = p > 0.22 + 0.16 * _i
+                _on = _lp > 0.22 + 0.16 * _i
                 if _on:
                     _chip(d, _x + _widths[_i] / 2, _cy, _cw, _cf,
                           on=True)
@@ -454,48 +512,92 @@ def _caption_pads(size):
 
 
 def _draw_caption(d, words, lines, t, zone):
-    ai = None
-    for i, w in enumerate(words):
-        if w["s"] <= t < w["e"] + 0.12:
-            ai = i
-    if ai is None:
-        ai = next((i for i, w in enumerate(words) if w["s"] > t),
-                  len(words) - 1)
+    # ACCURACY (Ajju 2026-12-06): active word holds through
+    # gaps (_active_word); every token sits in a fixed slot
+    # on ONE shared baseline (anchor "ms"), so words never
+    # drift, re-center mid-line, or touch neighbours; the
+    # highlight box is the glyph bbox padded equally.
+    ai = _active_word(words, t)
     line = next((L for L in lines if ai in L), lines[-1])
-    y = int(zone[1] * H) + 10
-    # Glyph-measured layout (D9 + CAP-CENTER): widths and the
-    # highlight box come from each token's real glyph bbox;
-    # the box pads the glyph equally on all four sides.
+    baseline = int(zone[1] * H) + 66
     for size in (66, 58, 50, 44):
         font = _font(size)
         toks = [str(words[i]["w"]).upper().strip(".,") for i in line]
-        boxes = [d.textbbox((0, 0), tk, font=font) for tk in toks]
+        boxes = [d.textbbox((0, 0), tk, font=font, anchor="ms")
+                 for tk in toks]
         pad_x, pad_y = _caption_pads(size)
-        widths = [(bb[2] - bb[0]) + 2 * pad_x + 12 for bb in boxes]
+        widths = [(bb[2] - bb[0]) + 2 * pad_x + 14
+                  for bb in boxes]
         if sum(widths) <= W - 80:
             break
     x = (W - sum(widths)) / 2
     for k, i in enumerate(line):
-        tk = toks[k]; bb = boxes[k]
-        tw = bb[2] - bb[0]
-        gx = x + pad_x  # glyph left edge (tx + bb[0])
-        tx = gx - bb[0]
+        tk = toks[k]
+        cx = x + widths[k] / 2
         if i == ai:
-            # Live pop (BRAIN RULE ANIM-LIVE): the box pulses
-            # for 0.14 s when the spoken word lands, expanding
-            # equally on all sides so centering never breaks.
+            bb = d.textbbox((cx, baseline), tk, font=font,
+                            anchor="ms")
+            # Live pop: the box pulses for 0.14 s when the
+            # spoken word lands, expanding equally on all
+            # sides so centering never breaks.
             pop = 1.0 - min(1.0, max(0.0,
                                      (t - float(words[i]["s"])) / 0.14))
             grow = int(5 * pop)
             d.rounded_rectangle(
-                [gx - pad_x - grow, y + bb[1] - pad_y - grow,
-                 gx + tw + pad_x + grow, y + bb[3] + pad_y + grow],
+                [bb[0] - pad_x - grow, bb[1] - pad_y - grow,
+                 bb[2] + pad_x + grow, bb[3] + pad_y + grow],
                 radius=10, fill=YEL)
-            d.text((tx, y), tk, font=font, fill=BLK)
+            d.text((cx, baseline), tk, font=font, fill=BLK,
+                   anchor="ms")
         else:
-            d.text((tx + 2, y + 2), tk, font=font, fill=(0, 0, 0))
-            d.text((tx, y), tk, font=font, fill=WHI)
+            d.text((cx + 2, baseline + 2), tk, font=font,
+                   fill=(0, 0, 0), anchor="ms")
+            d.text((cx, baseline), tk, font=font, fill=WHI,
+                   anchor="ms")
         x += widths[k]
+
+
+_BG_BASE = None
+
+
+def _animated_bg(t, drift=1.0):
+    """Footage-free background (Ajju 2026-12-06): fully
+    code-drawn — vertical gradient, drifting dot grid and
+    soft shapes reaching the frame edges, so side-strip
+    motion evidence is real without any footage/photo."""
+    global _BG_BASE
+    from PIL import Image, ImageDraw
+    if _BG_BASE is None:
+        base = Image.new("RGB", (W, H))
+        px = base.load()
+        for y in range(H):
+            f = y / H
+            r = int(10 + 14 * f); g = int(12 + 10 * f)
+            b = int(30 + 26 * (1 - f))
+            for x in range(0, W, 4):
+                for dx in range(4):
+                    if x + dx < W:
+                        px[x + dx, y] = (r, g, b)
+        _BG_BASE = base
+    im = _BG_BASE.copy()
+    d = ImageDraw.Draw(im, "RGBA")
+    # drifting dot grid (full width, incl. side strips)
+    off = int(t * 26 * drift) % 90
+    for gy in range(-90, H + 90, 90):
+        for gx in range(-90, W + 90, 90):
+            x = gx + off; y = gy + int(off * 0.6)
+            d.ellipse([x, y, x + 4, y + 4],
+                      fill=(120, 150, 220, 42))
+    # soft drifting shapes near edges + center
+    for i, (bx, by, r, col) in enumerate((
+            (120, 420, 210, (64, 224, 255, 16)),
+            (960, 980, 240, (255, 196, 64, 14)),
+            (540, 1560, 280, (178, 132, 255, 12)),
+            (90, 1700, 180, (80, 255, 170, 12)))):
+        x = bx + int(46 * math.sin(t * 0.5 * drift + i * 1.7))
+        y = by + int(38 * math.cos(t * 0.42 * drift + i * 2.3))
+        d.ellipse([x - r, y - r, x + r, y + r], fill=col)
+    return im
 
 
 def _extract_bg(clips, dur, tmp):
@@ -874,7 +976,9 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
                 im = Image.open(bg_frames[min(f, len(bg_frames)
                                               - 1)]).convert("RGB")
             else:
-                im = Image.new("RGB", (W, H), (12, 12, 20))
+                # Footage-free: code-drawn animated background
+                im = _animated_bg(
+                    t, drift=float(plan.get("bg_drift") or 1.0))
             d = ImageDraw.Draw(im, "RGBA")
             for (sx, sy, sr_, ph) in sparks:
                 yy = (sy + t * 16) % H
@@ -965,7 +1069,9 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
                     "W H O   T A U G H T   U S", _font(34),
                     (200, 200, 200))
             if t >= dur - 1.2:
-                d.rectangle([0, 0, W, H], fill=(5, 5, 8, 255))
+                # End title over the live scene (accuracy: no
+                # near-black dead endcard frames).
+                d.rectangle([0, 0, W, H], fill=(5, 5, 8, 120))
                 _text_c(d, W // 2, 860, "WHO TAUGHT US", _font(96),
                         WHI, glow=(60, 60, 60))
             proc.stdin.write(im.tobytes())

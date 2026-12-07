@@ -365,6 +365,18 @@ ok, res = tool_run(reg, "verify_csv_rows",
 check("(e) verify_csv_rows refuses an absolute path outside the root",
       not ok and "REFUSED" in res, res)
 
+# M38/M41: home-style paths normalize inside the workspace —
+# never a literal "~" dir, never a refusal loop
+import workspace_tools as _wt
+_p = _wt._confined(os.path.realpath(ROOT),
+                   "~/workspace/x/script.txt")
+check("(e) ~ path normalized inside workspace",
+      _p is not None and _p.startswith(os.path.realpath(ROOT))
+      and "~" not in _p.split(os.sep), _p)
+check("(e) plain relative path allowed",
+      _wt._confined(os.path.realpath(ROOT),
+                    "script.txt") is not None)
+
 # ------------------------------------------------- (f) instruction rule
 check("(f) ENGINE_CORE carries the compute/verify rule",
       "compute_csv" in engine_instructions.ENGINE_CORE

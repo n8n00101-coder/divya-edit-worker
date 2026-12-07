@@ -334,10 +334,10 @@ def check_depth(plan):
     _tab_bg_ok = bg == "code" and bool(
         plan.get("tab_style") or plan.get("style"))
     checks.append(_check(
-        "HARK-DEPTH-BGMOTION", bg == "footage" or _tab_bg_ok,
+        "HARK-DEPTH-BGMOTION",
+        bg in ("footage", "animated") or _tab_bg_ok,
         f"background type {bg or 'undeclared'} (moving "
-        "footage or animated Tab code background; stills "
-        "fail)"))
+        "footage or code-drawn animated bg; stills fail)"))
     kinds = [str(s.get("graphic") or s.get("kind") or "")
              for s in scenes]
     kinds = [k for k in kinds if k and k != "graphic"]

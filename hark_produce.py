@@ -143,6 +143,26 @@ def _kind_data(sentence, idx, used, diversify=False):
         return "question", {"text": (_txt or "WHY") + "?",
                             "label": _label(s)}
     mp = re.search(r"(\d+(?:\.\d+)?)\s*(?:%|percent\b)", low)
+    if not mp:
+        # Spelled-out percent ("twenty six percent higher risk"):
+        # _num_spec parses number words; the Tab-zip digit-only
+        # regex dropped these (rig: ring pct 26 failed).
+        _mwp = re.search(r"([a-z]+(?:\s+[a-z]+){0,3})\s+percent\b",
+                         low)
+        if _mwp:
+            _sp = _num_spec(_mwp.group(1))
+            if _sp and 0 < float(_sp["value"]) <= 100:
+                mp = True
+                pct_val = float(_sp["value"])
+                if pct_val > 0:
+                    col = "red" if any(k in low for k in
+                                       ("risk", "death", "die", "higher", "cancer",
+                                        "rape", "crime", "accident", "crash", "kill")) \
+                        else "green"
+                    icon = "sad" if col == "red" else "person"
+                    return "ring", {"pct": int(pct_val) if pct_val == int(pct_val) else pct_val,
+                                    "label": _label(s), "color": col,
+                                    "icon": icon}
     if mp:
         pct_val = float(mp.group(1))
         if pct_val > 0:
@@ -672,7 +692,10 @@ def _divi_engine(text, lang, out_wav, engine_dir, divi):
     env["HF_HUB_OFFLINE"] = "1"
     env["TRANSFORMERS_OFFLINE"] = "1"
     r = None
-    for _attempt in range(6):
+    # M42: the engine already rerolls waves internally; retry the
+    # whole batch once (run 13), not six times — six multiplied a
+    # pace-guard rejection into an hour-long grind.
+    for _attempt in range(2):
         r = subprocess.run(
             [py, divi, "--text-file", tmp_txt,
              "--lang", str(lang or "en"), "--out", out_wav,
@@ -687,6 +710,25 @@ def _divi_engine(text, lang, out_wav, engine_dir, divi):
         if os.path.isfile(out_wav):
             os.remove(out_wav)
     tail = (r.stderr or r.stdout or "")[-300:] if r else ""
+    # M47: a QC-failed wording is systematically hostile, not
+    # unlucky — the engine already rerolled internally and this
+    # batch was retried once (run 13's luck is inside that
+    # budget). Record the failure next to the part so a later
+    # divi_voice call refuses the same wording at once instead
+    # of grinding another ~25 min (supervised run: 4 variants
+    # of sentence 1 failed, then the brain reworded BACK to a
+    # failed variant and burned a 5th attempt). A killed run
+    # writes no marker, so a retry after a kill still works;
+    # infra failures (no "QC:" in the tail) write none either.
+    if "QC:" in tail:
+        try:
+            with open(out_wav + ".failed", "w",
+                      encoding="utf-8") as f:
+                f.write("Divi engine failed on sentence "
+                        f"{str(text)[:80]!r}: " +
+                        tail.strip()[-200:])
+        except OSError:
+            pass
     return False, {"error": "Divi engine failed on sentence "
                             f"{str(text)[:80]!r}: " +
                             tail.strip()[-200:]}
@@ -712,7 +754,46 @@ def divi_voice(text, lang, out_wav):
         sentences = spoken_sentences(text)
         if not sentences:
             return False, {"error": "no spoken sentences"}
+        # M43: fail fast on pace-guard-hostile short sentences —
+        # the engine would grind waves for tens of minutes before
+        # naming the same sentence.
+        for _s in sentences:
+            _nw = len(re.findall(r"[A-Za-z0-9']+", _s))
+            if _nw < 6:
+                return False, {"error": "Divi engine failed on "
+                    f"sentence {_s[:80]!r}: sentence too short "
+                    f"for Divi pace guard ({_nw} words) — "
+                    "lengthen it to at least 6 words"}
+            # M48: short questions are spoken too fast for the
+            # house-voice onset band — six 7-8-word question
+            # variants of sentence 1 all QC-failed (21-57 min
+            # each) while the same shape passed once in v4, so
+            # the pass rate is too low to grind. Fail fast and
+            # demand a 10+ word question instead of another
+            # one-word swap.
+            if _s.strip().endswith("?") and _nw < 10:
+                return False, {"error": "Divi engine failed on "
+                    f"sentence {_s[:80]!r}: short question "
+                    f"({_nw} words) fails the Divi pace guard — "
+                    "short questions are spoken too fast for "
+                    "the house-voice onset band — rewrite it as "
+                    "a question of 10+ words (same meaning, "
+                    "more words), never a one-word swap"}
         if len(sentences) == 1:
+            # M47: refuse a wording that already QC-failed —
+            # re-running it burns ~25 min and cannot pass.
+            _mk = out_wav + ".failed"
+            if os.path.isfile(_mk):
+                try:
+                    _why = open(_mk, encoding="utf-8").read()[:200]
+                except OSError:
+                    _why = "previously QC-failed"
+                return False, {"error": "Divi engine failed on "
+                    f"sentence {sentences[0][:80]!r}: this exact "
+                    f"wording already failed QC ({_why}) — "
+                    "reword it genuinely differently (longer "
+                    "question form, different words), never "
+                    "repeat a failed wording"}
             ok, info = _divi_engine(sentences[0], lang,
                                     out_wav, engine_dir, divi)
             if not ok:
@@ -728,6 +809,22 @@ def divi_voice(text, lang, out_wav):
             h = hashlib.sha256(chunk.encode()).hexdigest()[:12]
             part = os.path.join(ck, f"{h}.wav")
             if not os.path.isfile(part):
+                # M47: same refusal as the single-sentence
+                # path — a QC-failed chunk must be reworded,
+                # not re-run.
+                _mk = part + ".failed"
+                if os.path.isfile(_mk):
+                    try:
+                        _why = open(_mk,
+                                    encoding="utf-8").read()[:200]
+                    except OSError:
+                        _why = "previously QC-failed"
+                    return False, {"error": "Divi engine failed "
+                        f"on sentence {chunk[:80]!r}: this exact "
+                        f"wording already failed QC ({_why}) — "
+                        "reword it genuinely differently "
+                        "(longer question form, different "
+                        "words), never repeat a failed wording"}
                 ok, info = _divi_engine(chunk, lang, part,
                                         engine_dir, divi)
                 if not ok:
@@ -820,7 +917,8 @@ def _style_guide_qc(plan):
     return failures, checks
 
 
-def _gate_plan(plan, words, loudness, layouts):
+def _gate_plan(plan, words, loudness, layouts,
+               footage_free=False):
     beats = plan.get("beats") or []
     dur = float(plan.get("duration_s") or 0)
     sg_failures, sg_checks = _style_guide_qc(plan)
@@ -834,7 +932,7 @@ def _gate_plan(plan, words, loudness, layouts):
         "footer": "WHO TAUGHT US",
         "narration_wpm":
             round(len(words) / dur * 60, 1) if dur else 0.0,
-        "bg_type": "footage",
+        "bg_type": "animated" if footage_free else "footage",
         "transitions": ["crossfade", "slide", "scale"],
         "edit_moves": {"cuts": len(beats),
                        "punch_ins": max(1, len(beats) // 3),
@@ -891,9 +989,12 @@ def _remaster(path):
 
 
 def produce_loop(title_lines, sentences, sources, words,
-                 voice_wav, bg_clips, out_path, max_iter=5):
+                 voice_wav, bg_clips, out_path, max_iter=5,
+                 footage_free=False):
     """Render -> gates -> named fixes -> re-render. Returns
-    (ok, info) with the iteration record."""
+    (ok, info) with the iteration record. footage_free=True
+    renders over the code-drawn animated background (Ajju
+    2026-12-06: styles must work without footages)."""
     import hark_gates
     import hark_render
     apparatus = _apparatus_error(" ".join(sentences or []))
@@ -902,6 +1003,7 @@ def produce_loop(title_lines, sentences, sources, words,
     iterations = []
     max_beat = 4.5
     zoom = 1.10
+    drift = 1.0
     diversify = False
     for it in range(1, max_iter + 1):
         bp = beat_plan(sentences, words, sources,
@@ -911,24 +1013,29 @@ def produce_loop(title_lines, sentences, sources, words,
                 "duration_s": bp["duration_s"],
                 "beats": bp["beats"],
                 "beat_sheet": bp.get("beat_sheet") or [],
+                "bg_drift": drift,
                 "topic": " ".join(title_lines or []),
                 "music_mood": hark_render.music_mood_for(
                     " ".join((title_lines or [])
                              + list(sentences or [])))}
-        bg_path = out_path + ".bg.mp4"
-        ok, info = bg_montage(bg_clips, bp["duration_s"],
-                              bg_path, zoom_end=zoom)
-        if not ok:
-            return False, {"error": info.get("error"),
-                           "iterations": iterations}
+        if footage_free:
+            bg_list = []
+        else:
+            bg_path = out_path + ".bg.mp4"
+            ok, info = bg_montage(bg_clips, bp["duration_s"],
+                                  bg_path, zoom_end=zoom)
+            if not ok:
+                return False, {"error": info.get("error"),
+                               "iterations": iterations}
+            bg_list = [bg_path]
         ok, info = hark_render.render_film(
-            plan, words, voice_wav, [bg_path], out_path)
+            plan, words, voice_wav, bg_list, out_path)
         if not ok:
             return False, {"error": info.get("error"),
                            "iterations": iterations}
         layouts = info.get("layouts") or []
         gp = _gate_plan(plan, words, info.get("loudness"),
-                        layouts)
+                        layouts, footage_free=footage_free)
         checks = hark_gates.check_format(gp)
         checks = checks + (gp.get("style_guide_checks")
                            or [])
@@ -976,8 +1083,13 @@ def produce_loop(title_lines, sentences, sources, words,
                               "checks": checks,
                               "bg_motion": motion}
         if motion < 1.5:
-            zoom = min(1.25, zoom + 0.05)
-            fixes.append("stronger bg zoom (motion)")
+            if footage_free:
+                drift = min(2.5, drift + 0.5)
+                fixes.append("stronger animated bg drift "
+                             "(motion)")
+            else:
+                zoom = min(1.25, zoom + 0.05)
+                fixes.append("stronger bg zoom (motion)")
         rec["fixes"] = fixes
         if not fails and motion >= 1.5:
             return True, {"out": out_path,
@@ -1071,10 +1183,15 @@ def register_produce_tools(reg, root):
                            f"(coverage {coverage}) of the "
                            "script — rerun divi_voice to "
                            "completion before producing"}
+        ff = bool(args.get("footage_free"))
+        if not ff and not clips:
+            return False, {"error": "bg_clips required unless "
+                                    "footage_free=true"}
         return produce_loop(args.get("title_lines") or [],
                             sentences,
                             args.get("sources") or [],
-                            words, voice, clips, out)
+                            words, voice, clips, out,
+                            footage_free=ff)
 
     def _produce(args):
         voice = _conf(args, "voice_wav", True)
@@ -1087,11 +1204,16 @@ def register_produce_tools(reg, root):
                                     "outside workspace"}
         if not out:
             return False, {"error": "out outside workspace"}
+        ff = bool(args.get("footage_free"))
+        if not ff and not clips:
+            return False, {"error": "bg_clips required unless "
+                                    "footage_free=true"}
         return produce_loop(args.get("title_lines") or [],
                             args.get("sentences") or [],
                             args.get("sources") or [],
                             args.get("words") or [],
-                            voice, clips, out)
+                            voice, clips, out,
+                            footage_free=ff)
 
     reg.register(
         "hark_beat_plan",
@@ -1149,8 +1271,13 @@ def register_produce_tools(reg, root):
                    "desc": "[{w,s,e}] word timings"},
          "voice_wav": {"type": "string", "required": True,
                        "desc": "voice wav path"},
-         "bg_clips": {"type": "array", "required": True,
-                      "desc": "background clip paths"},
+         "bg_clips": {"type": "array", "required": False,
+                      "desc": "background clip paths "
+                              "(omit when footage_free)"},
+         "footage_free": {"type": "boolean",
+                          "required": False,
+                          "desc": "true = code-drawn animated "
+                                  "background, zero footage"},
          "out": {"type": "string", "required": True,
                  "desc": "output mp4 path"}},
         _produce, mutating=True, needs_allow=False,
@@ -1169,8 +1296,13 @@ def register_produce_tools(reg, root):
                      "desc": "source microtext per sentence"},
          "voice_wav": {"type": "string", "required": True,
                        "desc": "voice wav path"},
-         "bg_clips": {"type": "array", "required": True,
-                      "desc": "background clip paths"},
+         "bg_clips": {"type": "array", "required": False,
+                      "desc": "background clip paths "
+                              "(omit when footage_free)"},
+         "footage_free": {"type": "boolean",
+                          "required": False,
+                          "desc": "true = code-drawn animated "
+                                  "background, zero footage"},
          "out": {"type": "string", "required": True,
                  "desc": "output mp4 path"}},
         _produce_file, mutating=True, needs_allow=False,
