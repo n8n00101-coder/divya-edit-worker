@@ -236,6 +236,68 @@ function scanT(text, start) {
 const tStart = app.indexOf("const T = {");
 if (tStart < 0) { console.error("rig error: const T not found in app.js"); process.exit(2); }
 const { langs } = scanT(app, app.indexOf("{", tStart));
+// Object.assign(T.<lang>, {...}) additions (e.g. notification keys) live
+// outside the T literal — merge them, or the i18n checks report keys that
+// exist as missing. Same key/value rules as scanT (strings captured,
+// function/template values stay undefined).
+for (const am of app.matchAll(/Object\.assign\(T(?:\.(\w+)|\["([^"\]]+)"\])\s*,\s*\{/g)) {
+  const lang = am[1] || am[2];
+  const L = langs.get(lang); if (!L) continue;
+  let i = am.index + am[0].length - 1, depth = 0, state = null, esc = false;
+  const tmpl = []; // depths at which a template ${ opened (as in scanT)
+  let lastSig = "{", pendingKey = null;
+  while (i < app.length) {
+    const c = app[i], n2 = app[i + 1] || "";
+    if (state === "'" || state === '"') {
+      if (esc) esc = false; else if (c === "\\") esc = true; else if (c === state) state = null;
+      i++; continue;
+    }
+    if (state === "`") {
+      if (esc) esc = false; else if (c === "\\") esc = true; else if (c === "`") state = null;
+      else if (c === "$" && n2 === "{") { tmpl.push(depth); depth++; state = null; i += 2; lastSig = "{"; continue; }
+      i++; continue;
+    }
+    if (state === "//") { if (c === "\n") state = null; i++; continue; }
+    if (state === "/*") { if (c === "*" && n2 === "/") { state = null; i += 2; continue; } i++; continue; }
+    if (c === "/" && n2 === "/") { state = "//"; i += 2; continue; }
+    if (c === "/" && n2 === "*") { state = "/*"; i += 2; continue; }
+    if (c === "'" || c === '"' || c === "`") {
+      const q = c; let j = i + 1, val = "", e2 = false;
+      if (q !== "`") { while (j < app.length) { const d = app[j]; if (e2) { val += d; e2 = false; } else if (d === "\\") { e2 = true; val += d; } else if (d === q) break; else val += d; j++; } }
+      let k = q === "`" ? i : j + 1; while (/\s/.test(app[k] || "")) k++;
+      if (q !== "`" && app[k] === ":" && (lastSig === "{" || lastSig === ",") && depth === 1) {
+        pendingKey = val;
+        if (L.values.has(val)) L.dupes.push(val); L.keys.push(val); L.values.set(val, undefined);
+      } else if (pendingKey !== null && depth === 1 && q !== "`") {
+        L.values.set(pendingKey, val.replace(/\\(.)/g, "$1")); pendingKey = null;
+      }
+      state = q; esc = false; lastSig = "s"; i++; continue;
+    }
+    if (/[A-Za-z_$]/.test(c)) {
+      let j = i; while (j < app.length && /[\w$]/.test(app[j])) j++;
+      const word = app.slice(i, j);
+      let k = j; while (/\s/.test(app[k] || "")) k++;
+      if (app[k] === ":" && (lastSig === "{" || lastSig === ",") && depth === 1) {
+        pendingKey = word;
+        if (L.values.has(word)) L.dupes.push(word); L.keys.push(word); L.values.set(word, undefined);
+      } else if (pendingKey !== null && depth === 1) {
+        L.values.set(pendingKey, null); pendingKey = null;
+      }
+      lastSig = "w"; i = j; continue;
+    }
+    if (c === "{") { depth++; lastSig = "{"; i++; continue; }
+    if (c === "}") {
+      depth--;
+      if (tmpl.length && depth === tmpl[tmpl.length - 1]) { tmpl.pop(); state = "`"; }
+      if (depth === 0) break;
+      lastSig = "}"; i++; continue;
+    }
+    if (c === ",") { if (depth === 1) pendingKey = null; lastSig = ","; i++; continue; }
+    if (c === ":") { lastSig = ":"; i++; continue; }
+    if (!/\s/.test(c)) lastSig = c;
+    i++;
+  }
+}
 const langNames = [...langs.keys()];
 counts.languages = langNames.join(",");
 const union = new Set(); for (const L of langs.values()) for (const k of L.keys) union.add(k);
