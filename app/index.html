@@ -56,7 +56,7 @@
       <svg class="login-logo jlogo" viewBox="0 0 64 64" aria-hidden="true"><path d="M42 12 V38 a13 13 0 0 1 -26 0" fill="none" stroke="#14161A" stroke-width="8" stroke-linecap="round"/><circle cx="42" cy="12" r="5" fill="#C17733"/></svg>
       <h1 id="loginTitle" tabindex="-1">Julie</h1>
       <p class="muted" id="loginSub" data-t="loginSub2"></p>
-      <div class="net-banner" id="netBanner" role="alert" hidden><b data-t="netBlockedT"></b><span class="nb-text"></span><button type="button" class="btn secondary" data-t="retry" data-retry></button></div>
+      <div class="net-banner" id="netBanner" role="alert" hidden><b data-t="netBlockedT"></b><span class="nb-text"></span><div class="nb-actions"><button type="button" class="btn secondary" data-t="retry" data-retry></button><button type="button" class="btn secondary" data-t="dnsHelp" data-dns hidden></button></div><div class="nb-dns" hidden></div></div>
       <button class="btn google-btn" id="loginGoogleBtn" type="button"><svg class="g-mark" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.3c0-.8-.1-1.5-.2-2.3H12v4.3h6a5.1 5.1 0 0 1-2.2 3.4v2.8h3.6c2.1-2 3.2-4.9 3.2-8.2Z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.4-2.7l-3.6-2.8c-1 .7-2.3 1.1-3.8 1.1-2.9 0-5.4-2-6.3-4.6H2v2.9A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.7 14a6.6 6.6 0 0 1 0-4V7.1H2a11 11 0 0 0 0 9.8L5.7 14Z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.3 1.7l3.2-3.2A11 11 0 0 0 2 7.1L5.7 10c.9-2.6 3.4-4.6 6.3-4.6Z"/></svg><span data-t="googleRow"></span></button>
       <div class="login-or" aria-hidden="true"><span data-t="orLoginPw"></span></div>
       <div class="seg auth-tabs" id="authTabs" role="tablist" data-tl="loginWays">
@@ -128,7 +128,7 @@
 
   <!-- MAIN -->
   <div id="main" hidden>
-    <div class="net-banner in-app" id="netBanner2" role="alert" hidden><b data-t="netBlockedT"></b><span class="nb-text"></span><button type="button" class="btn secondary" data-t="retry" data-retry></button></div>
+    <div class="net-banner in-app" id="netBanner2" role="alert" hidden><b data-t="netBlockedT"></b><span class="nb-text"></span><div class="nb-actions"><button type="button" class="btn secondary" data-t="retry" data-retry></button><button type="button" class="btn secondary" data-t="dnsHelp" data-dns hidden></button></div><div class="nb-dns" hidden></div></div>
     <header class="appbar">
       <button class="icon-btn" id="menuBtn" aria-controls="drawer" aria-expanded="false" data-tl="openMenu">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>

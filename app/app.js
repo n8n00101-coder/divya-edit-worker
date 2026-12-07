@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v203";
+const APP_V = "julie-v204";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -51,7 +51,7 @@ const T = {
     logIn: "Login", forgot: "Password marchipoyava?", createAcct: "Account create cheyyi", suHint: "Kotha accounts Free plan lo start avthayi.",
     forgotT: "Password reset", forgotSub: "Nee email leda verified phone ivvu. Email ki email code, phone ki WhatsApp code vasthundi.", fgWaBtn: "WhatsApp code pampu", sendResetCode: "Reset code pampu", backLogin: "Login ki venakki", setPw: "Kotha password set cheyyi", rsSentTo: n => `${n} ki WhatsApp lo code pampa.`, rsSentEmail: n => `${n} ki email lo code pampa.`, fgNoChannel: "Ee account ki WhatsApp phone link avvaledu, email code kuda ippudu pampaledu. Google tho login ayyi Profile lo password marchu, leda Julie owner ni adugu.",
     verifyPhoneT: "Phone verify", pvSentTo: n => `${n} ki WhatsApp lo 6 ankela code pampa.`, later: "Tarvatha", needId: "Email leda phone ivvu.", needPw: "Password ivvu.", need10: "10 ankela number ivvu.", triesLeft: n => ` (${n} tries migilayi)`,
-    netBlockedT: "Julie server ki connect avvaledu.", netBlocked: "Nee network (ISP) *.workers.dev ni block chestundochu. Mobile data ↔ Wi-Fi marchi chudu, leda Private DNS (1.1.1.1 / dns.google) on cheyyi.", offline: "Internet ledu. Connection chusi malli try cheyyi.", retry: "Malli try cheyyi",
+    netBlockedT: "Julie server ki connect avvaledu.", netBlocked: "Nee network (ISP) *.workers.dev ni block chestundochu. Mobile data ↔ Wi-Fi marchi chudu, leda Private DNS (1.1.1.1 / dns.google) on cheyyi.", offline: "Internet ledu. Connection chusi malli try cheyyi.", retry: "Malli try cheyyi", checking: "Check chesthunna…", backOnline: "Malli connect ayyindhi ✓", dnsHelp: "Private DNS", dnsSteps: "Settings → search 'Private DNS' → Private DNS provider hostname → one.one.one.one → Save", msgSending: "Sending…", queueSent: "Queued message send ayyindhi ✓",
     serverLimitT: "Julie server limit ayipoyindhi.", serverLimit: "Free server limit ayipoyindhi. Repu morning 5:30 ki reset avthundhi.", serverErrT: "Julie server lo problem undhi.", serverErr: "Nee network problem kadhu — server nundi answer ravatledhu. Konchem aagi malli try cheyu.", tokLoading: "Tokens load avthunnayi…", tokUnavailable: "Tokens ippudu chupinchalenu — server answer ivvatledhu.", tokUnavailableLimit: "Server limit ayipoyindhi — tokens repu morning 5:30 ki malli kanipisthayi.",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verified`, phoneNone: "Phone link avvaledu. Link chesthe phone tho login + password reset vasthayi.", phonePend: n => `Phone ${n}: inka verify avvaledu.`, sendCode: "Code pampu", phoneLinked: "Phone link ayyindi ✓", delAcct: "Account delete cheyyi", delWarn: "Nee account, login, app chat history delete avuthayi. Password tho confirm cheyyi.", delConfirm: "Delete confirm", deleted: "Account delete ayyindi.", getCode: "Code pampu", verify: "Login", codeHint: "Code raakapothe WhatsApp lo Julie ki \"login\" ani pampu.", changeNum: "Number marchu", codeSentTo: n => `+${n} ki WhatsApp lo code pampa.`, waitCode: "Code already pampa. WhatsApp chudu.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Profile open cheyyi",
@@ -107,7 +107,7 @@ const T = {
     logIn: "Log in", forgot: "Forgot password?", createAcct: "Create account", suHint: "New accounts start on the Free plan.",
     forgotT: "Reset password", forgotSub: "Enter your email or verified phone. Email gets an email code; phone gets a WhatsApp code.", fgWaBtn: "Send WhatsApp code instead", sendResetCode: "Send reset code", backLogin: "Back to log in", setPw: "Set new password", rsSentTo: n => `Code sent on WhatsApp to ${n}.`, rsSentEmail: n => `Code sent by email to ${n}.`, fgNoChannel: "This account has no linked WhatsApp phone and an email code can't be sent right now. Log in with Google and change the password in Profile, or ask the Julie owner for help.",
     verifyPhoneT: "Verify phone", pvSentTo: n => `We sent a 6-digit code on WhatsApp to ${n}.`, later: "Later", needId: "Enter your email or phone.", needPw: "Enter your password.", need10: "Enter a 10-digit number.", triesLeft: n => ` (${n} tries left)`,
-    netBlockedT: "Can't reach Julie's server.", netBlocked: "Your network (ISP) may be blocking *.workers.dev. Switch between mobile data and Wi-Fi, or turn on Private DNS (1.1.1.1 / dns.google).", offline: "You're offline. Check your connection and try again.", retry: "Try again",
+    netBlockedT: "Can't reach Julie's server.", netBlocked: "Your network (ISP) may be blocking *.workers.dev. Switch between mobile data and Wi-Fi, or turn on Private DNS (1.1.1.1 / dns.google).", offline: "You're offline. Check your connection and try again.", retry: "Try again", checking: "Checking…", backOnline: "Back online ✓", dnsHelp: "Private DNS", dnsSteps: "Settings → search 'Private DNS' → Private DNS provider hostname → one.one.one.one → Save", msgSending: "Sending…", queueSent: "Queued message sent ✓",
     serverLimitT: "Julie's server limit is reached.", serverLimit: "Free server limit used up. Resets at 5:30 AM IST.", serverErrT: "Julie's server has a problem.", serverErr: "This is not your network — the server isn't answering. Wait a little and try again.", tokLoading: "Loading tokens…", tokUnavailable: "Tokens can't be shown right now — the server isn't answering.", tokUnavailableLimit: "Server limit reached — tokens will show again after 5:30 AM IST.",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verified`, phoneNone: "No phone linked. Link one to log in by phone and reset your password.", phonePend: n => `Phone ${n}: not verified yet.`, sendCode: "Send code", phoneLinked: "Phone linked ✓", delAcct: "Delete account", delWarn: "This deletes your account, login and app chat history. Confirm with your password.", delConfirm: "Confirm delete", deleted: "Account deleted.", getCode: "Send code", verify: "Log in", codeHint: "No code? Send \"login\" to Julie on WhatsApp.", changeNum: "Change number", codeSentTo: n => `Code sent on WhatsApp to +${n}.`, waitCode: "Code already sent. Check WhatsApp.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Open profile",
@@ -160,7 +160,7 @@ const T = {
     skip: "सामग्री पर जाएँ", numLabel: "WhatsApp नंबर", codeLabel: "6 अंकों का कोड", loginSub: "अपना WhatsApp नंबर डालें। कोड WhatsApp पर आएगा।", loginSub2: "आपकी निजी AI।", loginWays: "लॉग इन करने के तरीके", tabLogin: "लॉग इन", tabSignup: "साइन अप", tabWa: "WhatsApp कोड", idLabel: "ईमेल या फ़ोन नंबर", idPh: "ईमेल या फ़ोन नंबर", pwLabel: "पासवर्ड", newPwLabel: "पासवर्ड (कम से कम 8)", nameLabel: "आपका नाम", emailLabel: "ईमेल", phoneLabel: "फ़ोन (WhatsApp) — वैकल्पिक", showPw: "पासवर्ड दिखाएँ", logIn: "लॉग इन", forgot: "पासवर्ड भूल गए?", createAcct: "अकाउंट बनाएँ", suHint: "नए अकाउंट Free प्लान पर शुरू होते हैं।",
     forgotT: "पासवर्ड रीसेट", forgotSub: "अपना ईमेल या वेरीफ़ाई किया हुआ फ़ोन डालें। ईमेल पर email code, फ़ोन पर WhatsApp code आएगा।", fgWaBtn: "WhatsApp code भेजें", sendResetCode: "रीसेट कोड भेजें", backLogin: "लॉग इन पर वापस", setPw: "नया पासवर्ड सेट करें", rsSentTo: n => `${n} पर WhatsApp में कोड भेजा।`, rsSentEmail: n => `${n} पर email में कोड भेजा।`, fgNoChannel: "इस account का WhatsApp phone link नहीं है और email code अभी नहीं भेज सकते। Google से login करके Profile में password बदलें, या Julie owner से मदद मांगें।",
     verifyPhoneT: "फ़ोन वेरीफ़ाई करें", pvSentTo: n => `${n} पर WhatsApp में 6 अंकों का कोड भेजा।`, later: "बाद में", needId: "ईमेल या फ़ोन डालें।", needPw: "पासवर्ड डालें।", need10: "10 अंकों का नंबर डालें।", triesLeft: n => ` (${n} मौके बचे)`,
-    netBlockedT: "Julie के सर्वर से कनेक्ट नहीं हो रहा।", netBlocked: "आपका नेटवर्क (ISP) *.workers.dev को ब्लॉक कर रहा हो सकता है। मोबाइल डेटा ↔ Wi-Fi बदलकर देखें, या Private DNS (1.1.1.1 / dns.google) चालू करें।", offline: "इंटरनेट नहीं है। कनेक्शन देखकर फिर कोशिश करें।", retry: "फिर कोशिश करें",
+    netBlockedT: "Julie के सर्वर से कनेक्ट नहीं हो रहा।", netBlocked: "आपका नेटवर्क (ISP) *.workers.dev को ब्लॉक कर रहा हो सकता है। मोबाइल डेटा ↔ Wi-Fi बदलकर देखें, या Private DNS (1.1.1.1 / dns.google) चालू करें।", offline: "इंटरनेट नहीं है। कनेक्शन देखकर फिर कोशिश करें।", retry: "फिर कोशिश करें", checking: "जाँच हो रही है…", backOnline: "फिर कनेक्ट हो गया ✓", dnsHelp: "Private DNS", dnsSteps: "Settings → 'Private DNS' खोजें → Private DNS provider hostname → one.one.one.one → Save", msgSending: "भेजा जा रहा है…", queueSent: "कतार वाला मैसेज भेजा गया ✓",
     serverLimitT: "Julie के सर्वर की limit खत्म हो गई।", serverLimit: "Free server की limit खत्म हो गई। सुबह 5:30 बजे reset होगी।", serverErrT: "Julie के सर्वर में समस्या है।", serverErr: "यह आपके नेटवर्क की समस्या नहीं है — server जवाब नहीं दे रहा। थोड़ी देर बाद फिर कोशिश करें।", tokLoading: "Tokens load हो रहे हैं…", tokUnavailable: "Tokens अभी नहीं दिखा सकते — server जवाब नहीं दे रहा।", tokUnavailableLimit: "Server limit खत्म — tokens सुबह 5:30 के बाद फिर दिखेंगे।",
     account: "अकाउंट", phoneOk: n => `फ़ोन: ${n} ✓ वेरीफ़ाई हो गया`, phoneNone: "कोई फ़ोन लिंक नहीं है। लिंक करने पर फ़ोन से लॉग इन + पासवर्ड रीसेट मिलेगा।", phonePend: n => `फ़ोन ${n}: अभी वेरीफ़ाई नहीं हुआ।`, sendCode: "कोड भेजें", phoneLinked: "फ़ोन लिंक हो गया ✓", delAcct: "अकाउंट डिलीट करें", delWarn: "इससे आपका अकाउंट, लॉग इन, ऐप चैट हिस्ट्री डिलीट हो जाएगी। पासवर्ड से कन्फ़र्म करें।", delConfirm: "डिलीट कन्फ़र्म करें", deleted: "अकाउंट डिलीट हो गया।", getCode: "कोड भेजें", verify: "लॉग इन", codeHint: "कोड नहीं आया? WhatsApp पर Julie को \"login\" भेजें।", changeNum: "नंबर बदलें", codeSentTo: n => `+${n} पर WhatsApp में कोड भेजा।`, waitCode: "कोड पहले ही भेजा गया है। WhatsApp देखें।",
      sProfile: "प्रोफ़ाइल", tHome: "होम", tVoice: "वॉइस", tChat: "चैट", tSetup: "सेटअप", tPlan: "प्लान", tabsLabel: "मुख्य टैब", openProfile: "प्रोफ़ाइल खोलें",
@@ -203,7 +203,7 @@ const T = {
     skip: "Content par jao", numLabel: "WhatsApp number", codeLabel: "6 digit ka code", loginSub: "Apna WhatsApp number dalo. Code WhatsApp par aayega.", loginSub2: "Aapki personal AI.", loginWays: "Log in karne ke tareeke", tabLogin: "Log in", tabSignup: "Sign up", tabWa: "WhatsApp", idLabel: "Email ya phone number", idPh: "Email ya phone number", pwLabel: "Password", newPwLabel: "Password (kam se kam 8)", nameLabel: "Aapka naam", emailLabel: "Email", phoneLabel: "Phone (WhatsApp) — optional", showPw: "Password dikhao", logIn: "Log in", forgot: "Password bhool gaye?", createAcct: "Account banao", suHint: "Naye accounts Free plan par shuru hote hain.",
     forgotT: "Password reset", forgotSub: "Apna email ya verified phone dalo. Email par email code, phone par WhatsApp code aayega.", fgWaBtn: "WhatsApp code bhejo", sendResetCode: "Reset code bhejo", backLogin: "Log in par wapas", setPw: "Naya password set karo", rsSentTo: n => `${n} par WhatsApp me code bheja.`, rsSentEmail: n => `${n} par email me code bheja.`, fgNoChannel: "Is account ka WhatsApp phone link nahi hai aur email code abhi nahi bhej sakte. Google se login karke Profile me password badlo, ya Julie owner se madad mango.",
     verifyPhoneT: "Phone verify karo", pvSentTo: n => `${n} par WhatsApp me 6 digit ka code bheja.`, later: "Baad me", needId: "Email ya phone dalo.", needPw: "Password dalo.", need10: "10 digit ka number dalo.", triesLeft: n => ` (${n} mauke bache)`,
-    netBlockedT: "Julie ke server se connect nahi ho raha.", netBlocked: "Aapka network (ISP) *.workers.dev ko block kar raha ho sakta hai. Mobile data ↔ Wi-Fi badal kar dekho, ya Private DNS (1.1.1.1 / dns.google) on karo.", offline: "Internet nahi hai. Connection dekh kar phir try karo.", retry: "Phir try karo",
+    netBlockedT: "Julie ke server se connect nahi ho raha.", netBlocked: "Aapka network (ISP) *.workers.dev ko block kar raha ho sakta hai. Mobile data ↔ Wi-Fi badal kar dekho, ya Private DNS (1.1.1.1 / dns.google) on karo.", offline: "Internet nahi hai. Connection dekh kar phir try karo.", retry: "Phir try karo", checking: "Check kar rahe hain…", backOnline: "Phir connect ho gaya ✓", dnsHelp: "Private DNS", dnsSteps: "Settings → search 'Private DNS' → Private DNS provider hostname → one.one.one.one → Save", msgSending: "Bheja ja raha hai…", queueSent: "Queue wala message send ho gaya ✓",
     serverLimitT: "Julie ke server ki limit khatm ho gayi.", serverLimit: "Free server ki limit khatm ho gayi. Subah 5:30 baje reset hogi.", serverErrT: "Julie ke server me problem hai.", serverErr: "Ye aapke network ki problem nahi hai — server jawab nahi de raha. Thodi der baad phir try karo.", tokLoading: "Tokens load ho rahe hain…", tokUnavailable: "Tokens abhi nahi dikha sakte — server jawab nahi de raha.", tokUnavailableLimit: "Server limit khatm — tokens subah 5:30 ke baad phir dikhenge.",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verify ho gaya`, phoneNone: "Koi phone link nahi hai. Link karne par phone se log in + password reset milega.", phonePend: n => `Phone ${n}: abhi verify nahi hua.`, sendCode: "Code bhejo", phoneLinked: "Phone link ho gaya ✓", delAcct: "Account delete karo", delWarn: "Isse aapka account, log in, app chat history delete ho jayegi. Password se confirm karo.", delConfirm: "Delete confirm karo", deleted: "Account delete ho gaya.", getCode: "Code bhejo", verify: "Log in", codeHint: "Code nahi aaya? WhatsApp par Julie ko \"login\" bhejo.", changeNum: "Number badlo", codeSentTo: n => `+${n} par WhatsApp me code bheja.`, waitCode: "Code pehle hi bheja gaya hai. WhatsApp dekho.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Profile kholo",
@@ -413,6 +413,7 @@ function voiceAllowForButtons(btns, askText, alive, speakIt) {
 }
 $$("[role=radiogroup] button").forEach(b => b.setAttribute("role", "radio"));
 
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function apiFetch(path, opts, primary) {
   // Host failover: the pool tries the active server's doors, then the
   // next healthy server (unreachable / HTTP 500 / 1101 = shift; a 4xx
@@ -421,10 +422,39 @@ async function apiFetch(path, opts, primary) {
   // talks only to the primary server's doors — notifications live only
   // in the primary state store, so a pool shift / hard-stop must never
   // swallow them and a backup server must never answer them.
-  try {
-    const r = primary ? await apiPool.requestPrimary(path, opts) : await apiPool.request(path, opts);
-    API = r.base; netState(true); return r.response;
-  } catch (e) { netState(false, e.kind || "network"); const err = new Error("net"); err.attempts = e.attempts || []; err.kind = e.kind || "network"; throw err; }
+  // v204 (Ajju 2026-12-07: "Can't reach Julie's server" on his phone
+  // every time his ISP blocks *.workers.dev, while the server itself
+  // is UP): retry a NETWORK failure with backoff — 3 tries over ~10s —
+  // before any error reaches the UI, so a transient blip never shows
+  // an error. Only kind "network" retries: the request never got an
+  // answer (DNS/connect failure), so retrying cannot double-send a
+  // completed turn — the same assumption the pool failover already
+  // makes across servers. A "server"/"serverLimit" failure means the
+  // server ANSWERED (quota-dead) — never retried, the v156 hard stop
+  // stands, so retries can never burn free quota. Truly offline
+  // (navigator.onLine false) fails at once — the offline queue below
+  // takes the message instead of pointlessly retrying.
+  // HONEST LIMIT: the pool fallback cannot fix a *.workers.dev domain
+  // block — every pool host is *.workers.dev. Retry + the offline
+  // queue is the real in-app fix; a custom domain is the bulletproof
+  // fix and is a separate money decision (not bought here).
+  const NET_RETRY_DELAYS = [2000, 5000];
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const r = primary ? await apiPool.requestPrimary(path, opts) : await apiPool.request(path, opts);
+      API = r.base; netState(true); return r.response;
+    } catch (e) {
+      lastErr = e;
+      if ((e.kind || "network") !== "network" || e.hardStop) break;
+      if (navigator.onLine === false) break;
+      if (attempt < 2) { await sleep(NET_RETRY_DELAYS[attempt]); continue; }
+      break;
+    }
+  }
+  const e = lastErr;
+  netState(false, e.kind || "network");
+  const err = new Error("net"); err.attempts = e.attempts || []; err.kind = e.kind || "network"; throw err;
 }
 /* v156 quota guard: repeated read-only GETs (status/me/prefs) are
    cached 20s and any POST clears the cache — drawer opens and screen
@@ -483,24 +513,75 @@ function netState(ok, kind) {
   netOkState = ok; if (kind) netKindState = kind;
   $$(".net-banner").forEach(b => {
     b.hidden = ok;
-    if (ok) return;
+    if (ok) { const ds = b.querySelector(".nb-dns"); if (ds) ds.hidden = true; return; }
     const title = navigator.onLine === false ? t("netBlockedT") : errTitle({ kind: netKindState });
     const text = navigator.onLine === false ? t("offline") : netKindState === "serverLimit" ? t("serverLimit") : netKindState === "server" ? t("serverErr") : t("netBlocked");
     const bt = b.querySelector("b"); if (bt) bt.textContent = title;
     b.querySelector(".nb-text").textContent = text;
+    // v204: the Private DNS help is only for a network/DNS block —
+    // never for a server-side failure (the user's network is not the
+    // cause there) and never while truly offline.
+    const db = b.querySelector("[data-dns]");
+    if (db) db.hidden = !(netKindState === "network" && navigator.onLine !== false);
+    const ds = b.querySelector(".nb-dns");
+    if (ds && db && db.hidden) ds.hidden = true;
   });
+  if (ok) flushOfflineQueue(); // v204: server reachable again — send queued messages (no-op when the queue is empty)
 }
-async function netCheck() {
+async function netCheck(force) {
   const st = apiPool.getState();
   let kind = "network";
   for (const srv of st.servers) {
-    const pd = await apiPool.probeDetail({ bases: srv.bases });
+    // v204: a manual retry forces a REAL probe — the 60s probe cache
+    // used to answer "Try again" from a stale failure without touching
+    // the network at all. Pass the real server object (it carries the
+    // id the cache is keyed on; the old plain {bases} object shared one
+    // "undefined" cache entry across all servers).
+    const pd = await apiPool.probeDetail(srv, !!force);
     if (pd.ok) { netState(true); return true; }
     if (pd.kind === "serverLimit") kind = "serverLimit"; else if (pd.kind === "server" && kind !== "serverLimit") kind = "server";
   }
   netState(false, kind); return false;
 }
-document.addEventListener("click", e => { if (e.target.closest("[data-retry]")) netCheck().then(ok => ok && toast("✓")); });
+function dnsHelpToggle(btn) {
+  // v204: one tap shows the exact Private DNS steps in the banner AND
+  // tries to open Android's Private DNS setting directly (Chrome
+  // intent, fired through a hidden iframe so a browser that cannot
+  // handle it never navigates the app away). The deep link is
+  // best-effort and unproven in the shell WebView — the steps below
+  // are the reliable path and are always shown.
+  const banner = btn.closest(".net-banner"); if (!banner) return;
+  const steps = banner.querySelector(".nb-dns"); if (!steps) return;
+  const show = steps.hidden;
+  steps.hidden = !show;
+  if (show) {
+    steps.textContent = t("dnsSteps");
+    try {
+      if (isAndroid) {
+        const f = document.createElement("iframe");
+        f.style.display = "none";
+        f.src = "intent:#Intent;action=android.settings.PRIVATE_DNS_SETTINGS;end";
+        document.body.appendChild(f);
+        setTimeout(() => f.remove(), 2000);
+      }
+    } catch {}
+  }
+}
+async function retryBanner(rb) {
+  // v204: "Try again" runs a real forced reachability probe (not a
+  // reload, not a cached answer) and says so while it checks.
+  if (rb.disabled) return;
+  rb.disabled = true; rb.textContent = t("checking");
+  const ok = await netCheck(true);
+  rb.disabled = false; rb.textContent = t("retry");
+  if (ok) toast(t("backOnline"));
+}
+document.addEventListener("click", e => {
+  const rb = e.target.closest("[data-retry]");
+  if (rb) { retryBanner(rb); return; }
+  const db = e.target.closest("[data-dns]");
+  if (db) dnsHelpToggle(db);
+});
 window.addEventListener("online", () => netCheck());
 
 /* ---------- login ---------- */
@@ -4107,6 +4188,10 @@ const snapshotMsgs = () => $$("#msgs .msg:not(.typing):not(.sys)").slice(-40).ma
   // on-device bytes. Text = the user's own words only (dataset.text).
   if (e.dataset.vidjob) { o.c = e.dataset.text || ""; o.v = { job: e.dataset.vidjob, name: e.dataset.vidname || "video", dur: e.dataset.viddur || "" }; }
   if (e.dataset.visual) { try { o.vis = JSON.parse(e.dataset.visual); } catch {} }
+  // v204: a queued ("Sending…") bubble persists its queue id, and its
+  // text comes from dataset.text — the on-screen "Sending…" tag must
+  // never be baked into the saved message text.
+  if (e.dataset.qid) { o.c = e.dataset.text || ""; o.q = e.dataset.qid; }
   return o;
 });
 function ensureTabs() { if (chatTabsState) return chatTabsState; const saved = store.get(tabsStoreKey(), null); if (saved && Array.isArray(saved.tabs) && saved.tabs.length) chatTabsState = saved; else { const legacy = store.get("chat", null); const first = { id: "t" + Date.now(), msgs: Array.isArray(legacy) ? legacy : [], ts: Date.now(), created: Date.now() }; chatTabsState = { activeId: first.id, tabs: [first] }; }
@@ -4123,9 +4208,9 @@ function persistTabs() { if (chatTabsState) store.set(tabsStoreKey(), chatTabsSt
 function activeTab() { const st = ensureTabs(); return st.tabs.find(x => x.id === st.activeId) || st.tabs[0]; }
 function renderTabCount() { const st = chatTabsState || store.get(tabsStoreKey(), null); const el = $("#tabCount"); if (el) el.textContent = String(st && st.tabs ? st.tabs.length : 1); }
 function saveChat() { const tab = activeTab(); if (!tab) return; tab.msgs = snapshotMsgs(); tab.ts = Date.now(); store.set("chat", tab.msgs); persistTabs(); }
-function drawTab(tab) { $("#msgs").innerHTML = ""; if (!tab || !tab.msgs || !tab.msgs.length) return renderEmpty(); tab.msgs.forEach(x => bubble(x.r, x.c, x.vis ? { visual: x.vis } : x.v ? { vid: x.v } : {})); }
+function drawTab(tab) { $("#msgs").innerHTML = ""; if (!tab || !tab.msgs || !tab.msgs.length) return renderEmpty(); tab.msgs.forEach(x => { const el = bubble(x.r, x.c, x.vis ? { visual: x.vis } : x.v ? { vid: x.v } : {}); if (x.q) { el.dataset.qid = x.q; offqBubbleState(el, "sending"); } }); }
 function createChatTab() { saveChat(); const st = ensureTabs(); const curTab = activeTab(); st.tabs = st.tabs.filter(x => x === curTab || (x.msgs && x.msgs.length)); if (curTab && !(curTab.msgs && curTab.msgs.length)) { st.activeId = curTab.id; persistTabs(); renderTabCount(); closeTabSwitcher(); if (cur !== "chat") go("chat"); setTimeout(() => $("#input")?.focus(), 60); return; } const tab = { id: "t" + Date.now(), msgs: [], ts: Date.now(), conv: "t" + Date.now(), created: Date.now() }; tab.conv = tab.id; st.tabs.unshift(tab); st.activeId = tab.id; persistTabs(); setupBoxEl = null; renderEmpty(); renderTabCount(); closeTabSwitcher(); if (cur !== "chat") go("chat"); setTimeout(() => $("#input")?.focus(), 60); } // v51 (F4): untouched empty tabs are discarded, never piled up; "new chat" on an empty tab reuses it
-function switchChatTab(id) { const st = ensureTabs(); if (id === st.activeId) { closeTabSwitcher(); return; } saveChat(); st.activeId = id; persistTabs(); setupBoxEl = null; drawTab(activeTab()); closeTabSwitcher(); if (cur !== "chat") go("chat"); }
+function switchChatTab(id) { const st = ensureTabs(); if (id === st.activeId) { closeTabSwitcher(); return; } saveChat(); st.activeId = id; persistTabs(); setupBoxEl = null; drawTab(activeTab()); closeTabSwitcher(); if (cur !== "chat") go("chat"); flushOfflineQueue(); }
 function closeChatTab(id) { const st = ensureTabs(); const i = st.tabs.findIndex(x => x.id === id); if (i < 0) return; const was = st.activeId === id; st.tabs.splice(i, 1); if (!st.tabs.length) { const tab = { id: "t" + Date.now(), msgs: [], ts: Date.now() }; tab.conv = tab.id; st.tabs.push(tab); st.activeId = tab.id; } else if (was) st.activeId = st.tabs[Math.min(i, st.tabs.length - 1)].id; persistTabs(); if (was) { setupBoxEl = null; drawTab(activeTab()); } renderTabList(); }
 const tabTitle = tab => { const f = (tab.msgs || []).find(m => m.r === "user" && m.c); return f ? String(f.c).slice(0, 60) : "New chat"; }; // v51 (F2): titles ONLY from the user's own first message — never assistant/system text (the busy wall became a tab title)
 function renderTabList() { const el = $("#tabList"); if (!el) return; const st = ensureTabs(); el.innerHTML = ""; [...st.tabs].sort((a, b) => (b.ts || 0) - (a.ts || 0)).forEach(tab => { const row = document.createElement("div"); row.className = "tab-item" + (tab.id === st.activeId ? " on" : ""); const main = document.createElement("button"); main.className = "tt"; main.style.cssText = "background:none;border:0;text-align:left;padding:0"; const when = tab.ts ? new Date(tab.ts).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""; main.innerHTML = `<b>${esc(tabTitle(tab))}</b><span>${esc(when)}</span>`; main.onclick = () => switchChatTab(tab.id); const x = document.createElement("button"); x.className = "tab-close"; x.textContent = "✕"; x.setAttribute("aria-label", "Close chat"); x.onclick = e => { e.stopPropagation(); closeChatTab(tab.id); }; row.append(main, x); el.appendChild(row); }); }
@@ -4138,25 +4223,45 @@ $("#tabNewBtn") && ($("#tabNewBtn").onclick = () => createChatTab());
 $("#tabSwitcher")?.addEventListener("click", e => { if (e.target.id === "tabSwitcher") closeTabSwitcher(); });
 async function loadHistory() {
   const st = ensureTabs(); const tab = activeTab();
-  const draw = list => { if (!list.length) return renderEmpty(); $("#msgs").innerHTML = ""; list.forEach(x => bubble(x.r, x.c, x.vis ? { visual: x.vis } : x.v ? { vid: x.v } : {})); };
+  const draw = list => { if (!list.length) return renderEmpty(); $("#msgs").innerHTML = ""; list.forEach(x => { const el = bubble(x.r, x.c, x.vis ? { visual: x.vis } : x.v ? { vid: x.v } : {}); if (x.q) { el.dataset.qid = x.q; offqBubbleState(el, "sending"); } }); };
   if (tab && tab.msgs && tab.msgs.length) { draw(tab.msgs); renderTabCount(); return; }
   /* Only the initial (migrated) tab is seeded from server history — the server
      history is per-user, so seeding every tab would duplicate it everywhere. */
   if (st.tabs.length === 1) {
     try {
       const d = await api("history");
+      // v204: the history fetch can take ~7s to fail (apiFetch retries a
+      // dead network) — by then the user may already have sent a message,
+      // or the boot queue-restore may have rendered a "Sending…" bubble.
+      // A late empty state must never wipe a live chat: if any message
+      // bubble is already on screen, leave #msgs alone. (The server
+      // history stays on the server and appears on a later reload.)
+      if (document.querySelector("#msgs .msg")) return;
       if (d.ok) { const list = d.messages.filter(m => m.content).map(m => ({ r: m.role, c: m.content.replace(/^\[screenshot\] /, "🖼️ ").replace(/^\[app\] /, "") })); if (list.length) { draw(list); saveChat(); return; } }
     } catch {}
   }
+  if (document.querySelector("#msgs .msg")) return; // v204: same guard for the late empty state
   renderEmpty();
 }
 let coords = store.get("coords", null);
 function getCoords() { return new Promise(res => { if (!navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition(p => { coords = { lat: p.coords.latitude, lon: p.coords.longitude, at: Date.now() }; store.set("coords", coords); res(coords); }, () => res(null), { timeout: 8000, maximumAge: 3600000 }); }); }
+/* v204: v183 added ...tabFields to assist() but never defined it — every
+   chat send threw ReferenceError before ANY network call, and send()'s
+   catch showed it as "Network problem. Try again." (Ajju's 2026-12-07
+   20:51 screenshot: the server was UP, the app never even asked it).
+   The Worker reads body.tabId/body.tabTs (v183 cross-tab job
+   ownership: a video job belongs to the chat tab that started it). The
+   tab id is the active chat tab's id, the tab timestamp its creation
+   time — computed per call, since the active tab changes. */
+function tabFieldsObj() {
+  const tb = activeTab();
+  return { tabId: tb ? tb.id : "", tabTs: tb ? (tb.created || tb.ts || 0) : 0 };
+}
 async function assist(text, edited) {
   const local = localCommand(text); if (local) return { ok: true, local: true, ...local };
   const c = coords && Date.now() - coords.at < 86400000 ? coords : null;
-  let d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, conv: convId(), ...(edited ? { edited: true } : {}), ...(c ? { lat: c.lat, lon: c.lon } : {}), ...tabFields } });
-  if (d.need === "location") { const g = await getCoords(); if (g) d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, conv: convId(), ...(edited ? { edited: true } : {}), lat: g.lat, lon: g.lon, ...tabFields } }); }
+  let d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, conv: convId(), ...(edited ? { edited: true } : {}), ...(c ? { lat: c.lat, lon: c.lon } : {}), ...tabFieldsObj() } });
+  if (d.need === "location") { const g = await getCoords(); if (g) d = await api("assist", { method: "POST", json: { text, tz, voiceId: S.voiceId, conv: convId(), ...(edited ? { edited: true } : {}), lat: g.lat, lon: g.lon, ...tabFieldsObj() } }); }
   return d;
 }
 /* R40: chat-first video — a video attached in chat rides with the message as
@@ -4195,6 +4300,7 @@ let busy = false;
    the user. Muse parity (Ajju, v51): NO queue label anywhere — no
    "Queued" tag, no dimming, no queue UI; the batching is invisible. */
 const sendQueue = [];
+const sendQueueEls = []; // v204: the instant bubbles queueMessage made, aligned with sendQueue — drainQueue reuses them instead of bubbling the batch a second time
 let queueTimer = null;
 let lastSentText = "", lastSentAt = 0;
 function isDupSend(text) { const now = Date.now(); if (text && text === lastSentText && now - lastSentAt < 4000) return true; lastSentText = text; lastSentAt = now; return false; }
@@ -4224,13 +4330,143 @@ function queueMessage(text) {
   const bEl = bubble("user", text);
   if (rt) { const q = document.createElement("span"); q.className = "quote-in"; q.textContent = (rt.who === "user" ? "You: " : "Julie: ") + rt.text.slice(0, 140); bEl.prepend(q); }
   sendQueue.push(text);
+  sendQueueEls.push(bEl);
   clearComposer(text); saveChat();
   if (!queueTimer) queueTimer = setInterval(() => { if (!busy && sendQueue.length) drainQueue(); if (!sendQueue.length && queueTimer) { clearInterval(queueTimer); queueTimer = null; } }, 1000);
 }
 async function drainQueue() {
   if (busy || !sendQueue.length) return;
   const batch = sendQueue.splice(0).filter((x, i, a) => x !== a[i - 1]).join("\n");
-  await send(batch, { batched: true });
+  const els = sendQueueEls.splice(0);
+  await send(batch, { batched: true, els });
+}
+/* ---------- v204 offline queue (Ajju 2026-12-07: "Can't reach Julie's
+   server" + "Network problem. Try again." on his phone while the server
+   is UP — his ISP blocks *.workers.dev) ----------
+   A chat send that fails with a NETWORK error (after the apiFetch
+   retries above) is QUEUED, never lost and never answered with a dead
+   error: the user's bubble stays on screen with a "Sending…" tag, the
+   message is persisted in localStorage (dv_offlineQueue) so it survives
+   a reload, and it auto-sends when the server is reachable again
+   (any successful api call, a manual "Try again" probe, coming back
+   online, returning to the tab, or app start). Only plain new text
+   sends queue — an edit (the bubble already shows the new text) and
+   sends with a staged video/file/plugin (the attachment state cannot
+   be re-sent from the queue) keep the old restore-composer behaviour.
+   Server-side failures (server/serverLimit) NEVER queue: the server
+   answered, so the turn genuinely failed (e.g. quota-dead until the
+   morning reset) and queueing it would send a stale message hours
+   later. Flushes run only on fresh evidence of reachability — never
+   on a timer — so a dead server is never hammered; after a failed
+   flush attempt the queue cools down 20s. */
+const OFFQ_KEY = "offlineQueue";
+let offqFlushing = false, offqCoolUntil = 0;
+function offqLoad() { const v = store.get(OFFQ_KEY, []); return Array.isArray(v) ? v : []; }
+function offqSave(q) { store.set(OFFQ_KEY, q); }
+function offqBubbleState(el, state) {
+  if (!el) return;
+  if (state === "sending") {
+    el.classList.add("queued");
+    let tag = el.querySelector(".send-state");
+    if (!tag) { tag = document.createElement("span"); tag.className = "send-state"; el.appendChild(tag); }
+    tag.textContent = t("msgSending");
+  } else {
+    el.classList.remove("queued");
+    el.querySelector(".send-state")?.remove();
+    delete el.dataset.qid; // sent — never re-render as queued after a reload
+  }
+}
+function markOffqBubble(id, state) {
+  let el = null;
+  try { el = document.querySelector('[data-qid="' + CSS.escape(String(id)) + '"]'); } catch {}
+  offqBubbleState(el, state);
+  saveChat();
+}
+function enqueueOffline(text, serverText, bEl) {
+  const item = { id: "q" + Date.now() + Math.floor(Math.random() * 1000), text, serverText, at: Date.now(), conv: convId() };
+  const q = offqLoad(); q.push(item); offqSave(q);
+  offqCoolUntil = Date.now() + 20000; // the failure just happened — do not re-flush at once
+  if (bEl) { bEl.dataset.qid = item.id; offqBubbleState(bEl, "sending"); }
+  saveChat();
+  return item;
+}
+/* Render an assist reply (bot bubble, actions, voice, video/browse
+   start). Shared by send() and the offline-queue flush. `restore`
+   puts a failed turn's text back in the composer — only send() does
+   that; a flushed queue item already has its bubble on screen. */
+async function showAssistReply(d, text, restore) {
+  let reply = String(d.reply || "");
+  reply = reply.replace(/\[\[TEMPLATES\]\]/g, "").trim();
+  if (!d.ok && !reply) { typing(false); if (restore) restoreComposer(text); bubble("bot", d.error || t("netErr")); return; }
+  const p = await runAction(d.action, true); typing(false);
+  const shown = p.blockedKey ? tChat(p.blockedKey, text) : reply + (p.say ? "\n" + p.say : "");
+  let bel = null;
+  voiceAllowForButtons(p.buttons, shown, () => bel && document.body.contains(bel), !(S.vf && !d.visual));
+  bel = bubble("bot", shown, { buttons: p.buttons, ...(d.image ? { img: d.image } : {}), ...(d.visual ? { visual: d.visual } : {}) });
+  if (S.vf && d.visual) speak((d.visual.title || "Visual lecture") + " lecture ready. Card tap cheyu.");
+  else if (S.vf) speak(shown);
+  if (d.video_started) { toast(t("started")); if (d.video_num != null && d.video_job) pollChatVideo(d.video_num, d.video_job); }
+  if (d.browse_started) pollSetup();
+}
+async function flushOfflineQueue() {
+  if (offqFlushing) return;
+  if (!offqLoad().length) return;
+  if (Date.now() < offqCoolUntil) return;
+  if (navigator.onLine === false) return;
+  offqFlushing = true;
+  let sentAny = false;
+  try {
+    for (;;) {
+      const items = offqLoad();
+      if (!items.length) break;
+      if (busy) break; // a chat turn is in flight — the next netState(true) / send() end retries the flush
+      const tabs = ensureTabs().tabs || [];
+      const tabConvs = new Set(tabs.map(x => (x.conv ?? null)));
+      // An item belongs to the tab it was sent from. If that tab still
+      // exists and is not active, leave the item for when its tab is
+      // active; if its tab is gone entirely, it is orphaned — send it
+      // in the current tab rather than leaving it stuck forever.
+      const idx = items.findIndex(it => it.conv === convId() || !tabConvs.has(it.conv ?? null));
+      if (idx < 0) break; // every queued item lives in another open tab
+      const item = items[idx];
+      busy = true; typing(true);
+      let d;
+      try { d = await assist(item.serverText, false); }
+      catch (e) {
+        busy = false; typing(false);
+        if (e.message === "net" && e.kind === "network") { offqCoolUntil = Date.now() + 20000; break; } // still unreachable — stay queued
+        // The server answered (server/serverLimit) or the session died:
+        // the turn genuinely failed — drop the item, never send a stale
+        // message hours later.
+        offqSave(items.filter(x => x !== item));
+        markOffqBubble(item.id, "sent");
+        if (e.message !== "login") { restoreComposer(item.text); bubble("sys", e.message === "net" ? errText(e) : t("netErr")); }
+        continue;
+      }
+      offqSave(items.filter(x => x !== item));
+      markOffqBubble(item.id, "sent");
+      try { await showAssistReply(d, item.text, false); } catch { typing(false); }
+      busy = false; saveChat();
+      sentAny = true;
+    }
+  } finally { offqFlushing = false; }
+  if (sentAny) toast(t("queueSent"));
+}
+function restoreOfflineQueue() {
+  // After a reload, re-render any queued bubble the tab snapshot lost
+  // (it keeps the last 40) so the user still sees "Sending…", then
+  // flush what is reachable.
+  const q = offqLoad();
+  for (const item of q) {
+    const tabs = ensureTabs().tabs || [];
+    const tabConvs = new Set(tabs.map(x => (x.conv ?? null)));
+    if (item.conv !== convId() && tabConvs.has(item.conv ?? null)) continue; // lives in another tab — its bubble is there
+    let el = null;
+    try { el = document.querySelector('[data-qid="' + CSS.escape(String(item.id)) + '"]'); } catch {}
+    if (!el) { el = bubble("user", item.text); el.dataset.qid = item.id; offqBubbleState(el, "sending"); }
+  }
+  saveChat();
+  flushOfflineQueue();
 }
 async function send(text, opts) {
   text = (text || "").trim();
@@ -4240,7 +4476,7 @@ async function send(text, opts) {
   clearComposer(text); // v183: composer empties immediately on send
   if (busy && !(opts && opts.batched)) { queueMessage(text); return; }
   if (!(opts && opts.batched) && isDupSend(text)) return; // v155: duplicate-send guard
-  busy = true; const rt = replyTo; replyTo = null; hideReplyBar(); const pv = pendingVideo; const editEl = editingEl; let bEl; if (editEl && !pv) { bEl = editEl; bEl.dataset.text = text; const sp = bEl.querySelector(".msg-text"); if (sp) sp.innerHTML = linkify(text); } else bEl = bubble("user", text, pv ? { vid: pv } : {}); // v153: an edit REPLACES the original message, never adds a second copy if (rt) { const q = document.createElement("span"); q.className = "quote-in"; q.textContent = (rt.who === "user" ? "You: " : "Julie: ") + rt.text.slice(0, 140); bEl.prepend(q); } clearComposer(text); typing(true);
+  busy = true; const rt = replyTo; replyTo = null; hideReplyBar(); const pv = pendingVideo; const editEl = editingEl; let bEl; if (opts && opts.batched) { bEl = (opts.els && opts.els[opts.els.length - 1]) || null; } /* v204: a batched turn's texts already show as the instant bubbles queueMessage made — bubbling the joined batch again showed every message twice (one plain bubble + one batch bubble). The last instant bubble carries the turn's state (offline-queue tag, if any). */ else if (editEl && !pv) { bEl = editEl; bEl.dataset.text = text; const sp = bEl.querySelector(".msg-text"); if (sp) sp.innerHTML = linkify(text); } else bEl = bubble("user", text, pv ? { vid: pv } : {}); // v153: an edit REPLACES the original message, never adds a second copy if (rt && bEl) { const q = document.createElement("span"); q.className = "quote-in"; q.textContent = (rt.who === "user" ? "You: " : "Julie: ") + rt.text.slice(0, 140); bEl.prepend(q); } clearComposer(text); typing(true);
   // v153: the replaced bubble carries the edited mark once.
   if (editEl) { if (!editEl.querySelector(".edited-tag")) { const tg = document.createElement("span"); tg.className = "edited-tag"; tg.textContent = " · edited"; editEl.appendChild(tg); } editingEl = null; }
   let serverText = text;
@@ -4248,15 +4484,19 @@ async function send(text, opts) {
   if (pendingVideo) serverText += `\n[[EDITVIDEO: ${pendingVideo.job}]]`;
   if (pendingFile) serverText += `\n[[FILE: ${pendingFile.id}]]`;
   if (pendingPlugin) serverText += `\n[[PLUGIN: ${pendingPlugin.id}]]`;
+  const hadAttach = !!(pv || pendingFile || pendingPlugin); // v204: attachments cannot ride the offline queue — capture before clearing
   pendingVideo = null; pendingFile = null; pendingPlugin = null; showChip();
   try {
     const d = await assist(serverText, !!editEl);
-    let reply = String(d.reply || "");
-    reply = reply.replace(/\[\[TEMPLATES\]\]/g, "").trim();
-    if (!d.ok && !reply) { typing(false); restoreComposer(text); bubble("bot", d.error || t("netErr")); }
-    else { const p = await runAction(d.action, true); typing(false); const shown = p.blockedKey ? tChat(p.blockedKey, text) : reply + (p.say ? "\n" + p.say : ""); let bel = null; voiceAllowForButtons(p.buttons, shown, () => bel && document.body.contains(bel), !(S.vf && !d.visual)); bel = bubble("bot", shown, { buttons: p.buttons, ...(d.image ? { img: d.image } : {}), ...(d.visual ? { visual: d.visual } : {}) }); if (S.vf && d.visual) speak((d.visual.title || "Visual lecture") + " lecture ready. Card tap cheyu."); else if (S.vf) speak(shown); if (d.video_started) { toast(t("started")); if (d.video_num != null && d.video_job) pollChatVideo(d.video_num, d.video_job); } if (d.browse_started) pollSetup(); }
-  } catch (e) { typing(false); restoreComposer(text); if (e.message !== "login") { bubble("sys", e.message === "net" ? errText(e) : t("netErr")); checkSetupPrompt(true); /* R48 item 5: chat failed + setup still needed -> offer setup again, not a dead-end */ } }
+    await showAssistReply(d, text, true);
+  } catch (e) {
+    typing(false);
+    if (e.message === "login") { restoreComposer(text); }
+    else if (e.message === "net" && e.kind === "network" && !editEl && !hadAttach) { enqueueOffline(text, serverText, bEl); } // v204: network failure after retries — QUEUE, never a dead "Network problem"
+    else { restoreComposer(text); bubble("sys", e.message === "net" ? errText(e) : t("netErr")); checkSetupPrompt(true); /* R48 item 5: chat failed + setup still needed -> offer setup again, not a dead-end */ }
+  }
   busy = false; saveChat();
+  flushOfflineQueue(); // v204: a queued message sends as soon as the server answers again
   if (sendQueue.length) drainQueue(); // v50 (M3): batched follow-up turn
 }
 /* R42: in-chat video delivery, Hark-style — when a video starts, poll History
@@ -6441,7 +6681,7 @@ $("#suVoiceBtn").onclick = () => blindSignup();
 /* ---------- boot ---------- */
 function enter() {
   $("#login").hidden = true; $("#main").hidden = false; $("#me").textContent = t("loggedIn", whoAmI()); $("#drawerMe").textContent = whoAmI(); renderAcct(); applyAdmin(); if (S.tok) showQuota(); refreshMe();
-  loadHistory(); loadConnect(); loadModel(); warmVoices(); schedule(); cur = "";
+  loadHistory(); restoreOfflineQueue(); loadConnect(); loadModel(); warmVoices(); schedule(); cur = "";
   route(); setTimeout(() => $("#screen-title").focus({ preventScroll: true }), 50);
   if (S.wake && SR) vaStart();
   setTimeout(() => checkSetupPrompt(), 3000); // R48: login-time setup prompt — only when setup/status says it is needed
