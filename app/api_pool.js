@@ -239,6 +239,32 @@
       persist();
       return true;
     }
+    // v199 (Ajju 2026-12-07: blind's bell showed empty though the
+    // notification exists in primary KV): notifications live ONLY in
+    // the primary state store, so they must never ride the pool. A
+    // pool shift / hard-stop / cooldown must not swallow them, and a
+    // backup server can never answer them (it has no session, no
+    // notif keys). requestPrimary tries ONLY the primary server's
+    // doors, returns any HTTP answer as-is (the caller decides), and
+    // never touches pool state (no fail marks, no active shift, no
+    // revive probes). It throws only when no door answers at all.
+    async function requestPrimary(path, o) {
+      const primary = servers.find(s => s.id === "primary") || servers[0];
+      if (!primary) { const e = new Error("net"); e.attempts = []; e.kind = "network"; throw e; }
+      const attempts = [];
+      for (const base of primary.bases) {
+        try {
+          const r = await fetchWithTimeout(base + "/" + path, o);
+          return { response: r, server: primary, base, shifted: false, attempts };
+        } catch (e) {
+          attempts.push({ server: primary.id, base, reason: "unreachable", kind: "network" });
+        }
+      }
+      const err = new Error("net");
+      err.attempts = attempts;
+      err.kind = "network";
+      throw err;
+    }
     function getState() {
       return {
         activeId: servers[activeIdx] ? servers[activeIdx].id : "",
@@ -249,7 +275,7 @@
         servers: servers.map((s, i) => ({ id: s.id, name: s.name, bases: s.bases.slice(), active: i === activeIdx, down: !!(fail[s.id] && fail[s.id].until > now()), reason: (fail[s.id] && fail[s.id].reason) || "", kind: (fail[s.id] && fail[s.id].kind) || "" })),
       };
     }
-    return { request, probe, probeDetail, setServers, getState, _fail: fail };
+    return { request, requestPrimary, probe, probeDetail, setServers, getState, _fail: fail };
   }
 
   root.createJulieApiPool = createJulieApiPool;
