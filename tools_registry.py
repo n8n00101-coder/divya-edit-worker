@@ -703,7 +703,7 @@ def register_produce_tools(reg, root):
 
 def register_tab_tools(reg, root):
     """Register Tab style tools (tab_style_plan, tab_frame_qc):
-    4 selectable editing styles + rendered-frame delivery QC.
+    9 selectable editing styles + rendered-frame delivery QC.
     Implementation: tab_styles.py."""
     import tab_styles
     return tab_styles.register_tab_tools(reg, root)

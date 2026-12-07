@@ -184,7 +184,10 @@ TOOL_META = {
                        "cost": "fast",
                        "use": "Tab style plan: documentary / "
                               "motion graphics / kinetic / "
-                              "hybrid beats",
+                              "hybrid / detective board / "
+                              "map zoom / line-draw sketch / "
+                              "split-screen vs / search-bar "
+                              "headline beats",
                        "avoid": "needs a real script"},
     "tab_frame_qc": {"caps": ["taste-gates"],
                      "cost": "medium",
@@ -349,7 +352,13 @@ CAPABILITY_KEYWORDS = [
     ("hark-format", ["hark format", "hark-format", "hark film",
                      "graphic beats", "karaoke",
                      "who taught us film", "wtu film",
-                     "format match", "visual match"]),
+                     "format match", "visual match",
+                     "tab style", "tab-style",
+                     "detective board", "map zoom",
+                     "line-draw sketch", "line draw sketch",
+                     "split-screen vs", "split screen vs",
+                     "search bar", "search-bar",
+                     "headline scroll"]),
     ("layout", ["layout", "alignment", "face aware",
                 "subject aware", "caption placement",
                 "safe area", "grid zones"]),
