@@ -1,18 +1,21 @@
 "use strict";
-// Host failover (Ajju 2026-12-03): an ordered pool of up to 4 Julie
-// servers. Server 1 is the primary (two doors to the SAME Worker: the
-// workers.dev host and this origin's /api proxy — a network door, not a
-// backup). Backup servers (the user's own free Cloudflare copies, set
-// up by Julie with the user's one Allow) join the pool from the Setup
-// screen; the pool is cached on-device so failover works even when the
-// primary is down. On unreachable/500/1101 the pool auto-shifts to the
-// next healthy server and returns to the primary when it recovers.
+// Host failover — CYCLE (Ajju 2026-12-07): 1 primary + 6 backup
+// servers; when all 6 are limit-dead Julie auto-adds 3 extra servers
+// herself under the standing one-allow (up to 10 total). Server 1 is
+// the primary (two doors to the SAME Worker: the workers.dev host and
+// this origin's /api proxy — a network door, not a backup). Backup
+// servers (the user's own free Cloudflare copies, set up by Julie with
+// the user's one Allow) join the pool from the Setup screen; the pool
+// is cached on-device so failover works even when the primary is down.
+// On unreachable/500/1101 the pool shifts to the next healthy server,
+// cycles through all of them, and returns to the first when its limit
+// resets.
 const PRIMARY_SERVER = { id: "primary", name: "Julie server 1", bases: ["https://divya.n8n00101.workers.dev/api", "/api"] };
 function cachedServers() { try { const v = JSON.parse(localStorage.getItem("dv_pool_servers") || "null"); if (Array.isArray(v) && v.length) return v; } catch {} return [PRIMARY_SERVER]; }
 const apiPool = createJulieApiPool({
   servers: cachedServers(),
   storage: { get: k => localStorage.getItem("dv_pool_" + k), set: (k, v) => localStorage.setItem("dv_pool_" + k, v) },
-  onStatus: ev => { if (ev.type === "shift") toast(t("serverShifted", ev.name)); if (ev.type === "return-primary") toast(t("serverBack")); renderServerPool(); },
+  onStatus: ev => { if (ev.type === "shift") toast(t("serverShifted", ev.name)); if (ev.type === "return-primary") toast(t("serverBack")); if (ev.type === "pool-exhausted") maybeAutoAddServers(); renderServerPool(); },
 });
 let API = (apiPool.getState().servers[0] || {}).bases?.[0] || PRIMARY_SERVER.bases[0];
 function activeServerId() { return apiPool.getState().activeId || "primary"; }
@@ -21,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v198";
+const APP_V = "julie-v199";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -240,10 +243,10 @@ const T = {
     setupOneTap: "One-tap setup shuru karo (ek baar ki permission)", setupConsent: "Ek baar ki permission se Julie sab kuch karti hai — accounts banana, API keys lena, captchas solve karna, server setup — sab Julie karti hai. Aapko kuch nahi karna hai.", setupHowT: "Setup kaise kaam karta hai?", setupHowDivyaT: "Julie karti hai: ", setupHowDivya: "accounts banana, API keys lena, captchas solve karna, aur Cloudflare server setup karna — sab Julie karti hai, aapki ek baar ki permission se.", setupHowYouT: "Aapse sirf ek baar: ", setupHowAfterT: "Uske baad: ", setupHowAfter: "Setup hone par Julie chat me bata degi — uske baad Julie aapke accounts se kaam karegi.", setupHowNote: "Julie sab kuch karti hai — aapki permission se. SMS code ke alawa, aapko kuch nahi karna hai — verification link Julie khud kholti hai.", setupStepNote: "Neeche har step ki state dikhti hai: Connected = key save ho gayi ✓ · Waiting on you = sirf SMS code, ya email link (Julie khud kholegi) chahiye · Not set = abhi nahi hua · Test failed = key kaam nahi kar rahi, phir try karo.", stepWaiting: "Intezaar hai — SMS code, ya email link (Julie kholegi)", stepYouDo: "Ye step Julie kar rahi hai — aapko kuch nahi karna hai.", setupNeedEmail: "Naye accounts ke liye email chahiye — Profile me email set karo.", setupOpen: "Browser me kholo", liveBtn: "Browser kholo", liveTitle: "Julie ka browser — live", liveWaiting: "Browser frame ka wait ho raha hai…", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "Setup ho gaya ✓", setupRunning: "Setup chal raha hai…", setupPaused: "Ruka hua hai — aapke ek tap ka intezaar hai.", setupFailed: "Setup fail ho gaya.", setupStalled: "Setup ruk gaya hai", setupStalledSub: "30 minute se koi progress nahi hai — setup machine ruk gayi lagti hai. Retry karke phir shuru karo.", setupStepStalled: "Ruk gaya hai — koi progress nahi", setupRetry: "Setup phir se chalao", setupAsk: "Kya main sab kuch setup karoon? Julie sab karti hai — accounts, API keys, server — aapko kuch nahi karna hai.", setupAllow: "Setup karo", setupDoneMsg: "Setup ho gaya ✓ — chat ab ready hai", setupFeedLine: "Poora setup status Setup screen par hai — chat me sirf ek line.", setupStepDone: "Ho gaya ✓", setupStepRunning: "Chal raha hai…", setupStepPaused: "Aapke ek tap ke liye ruka hai", setupStepFailed: "Fail ho gaya — baaki steps se jaari hai", setupPauseEmail: "Verification link aapke email par bheja gaya hai — use tap na karo. Julie khud link kholkar sign in karegi.", gmailConsentT: "Gmail permission chahiye", gmailConsentLine: "Julie ko ek baar Gmail padhne ki permission chahiye — allow karo, Julie khud verification mail padhkar setup continue karegi.", gmailAllowBtn: "Gmail allow karo", gmailWaitMail: "Verification mail ka wait kar raha hoon — mail aate hi Julie khud link open karegi.", lvMailNoToken: "Julie ke paas abhi aapki Gmail permission nahi hai — isliye woh verification link khud nahi le pa rahi hai. Setup screen par 'Gmail allow karo' ek baar tap karo — uske baad Julie khud link kholegi. (Runner wait kar raha hai.)", gmailReadErr: "Gmail padh nahi paya — dobara try kar raha hoon.", setupPauseSms: "Phone par aaye SMS code ko dalo — baaki sab Julie kar degi.", setupDidIt: "Maine kar diya ✓", setupPauseSignin: "Sign-in chahiye — 'Take control' se Julie ke browser me sign-in karo, phir 'Maine kar diya ✓' dabao.", setupPauseCaptcha: "Image challenge aaya hai — 'Take control' se woh ek step karo, phir continue karo.", setupParkedLine: "Ye ek step aapke liye wait kar raha hai — baaki models continue karenge.", autoLogT: "Julie ne khud kya setup kiya — auto log", openYT: "YouTube kholo", setupYouEmail: "Verification link aapke email par bheja gaya hai — use tap na karo. Julie khud link kholkar sign in karegi.", setupYouSms: "Phone par aaye SMS code ko ek baar dalo — baaki sab Julie kar degi.", capSolving: "Captcha aa gaya hai — Julie aapki permission se khud solve kar rahi hai.", capNeedTap: "Agar image challenge hai to ek tap karo, main solve kar dungi.", browseT: "🌐 Browser kaam", browseRunningT: "🌐 Browse chal raha hai…", browseDoneT: "🌐 Browse ho gaya ✓", browseFailT: "🌐 Browse poora nahi hua", browsePausedT: "🌐 Browse ruka hai — aapka ek step chahiye",
   },
 };
-Object.assign(T.te, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "Notifications levu.", notifModels: n => `Usage ki inka models kavali — ${n} models varaku add cheyadaniki Allow kavali.`, notifServers: n => `Usage heavy ga undhi — inka ${n} servers add cheyadaniki Allow kavali.`, notifExpires: d => `${d} rojullo expire avuthundi`, notifExpired: "Expire ayyindhi — chat lo “malli allow adugu” ani cheppu, malli adugutha.", notifDismiss: "Vaddu", oneTimeT: "Okka sari payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
-Object.assign(T.en, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "No notifications.", notifModels: n => `Your usage needs more models — Allow to add models up to ${n}.`, notifServers: n => `Your usage is heavy — Allow to add ${n} more servers.`, notifExpires: d => `Expires in ${d} day${d === 1 ? "" : "s"}`, notifExpired: "Expired — say “malli allow adugu” in chat and I'll ask again.", notifDismiss: "Dismiss", oneTimeT: "One-time · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
-Object.assign(T.hi, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "कोई notification नहीं है।", notifModels: n => `आपके usage के लिए और models चाहिए — ${n} models तक जोड़ने के लिए Allow चाहिए।`, notifServers: n => `आपका usage heavy है — ${n} और servers जोड़ने के लिए Allow चाहिए।`, notifExpires: d => `${d} दिन में expire होगा`, notifExpired: "Expire हो गया — chat में “malli allow adugu” कहें, फिर पूछूँगी।", notifDismiss: "हटाएँ", oneTimeT: "एक बार का payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
-Object.assign(T["hi-Latn"], { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "Notifications nahi hain.", notifModels: n => `Tumhare usage ke liye aur models chahiye — ${n} models tak add karne ke liye Allow chahiye.`, notifServers: n => `Tumhara usage heavy hai — ${n} aur servers add karne ke liye Allow chahiye.`, notifExpires: d => `${d} din me expire hoga`, notifExpired: "Expire ho gaya — chat me “malli allow adugu” kaho, phir poochhungi.", notifDismiss: "Hatao", oneTimeT: "Ek baar ka payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
+Object.assign(T.te, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "Notifications levu.", notifModels: n => `Usage ki inka models kavali — ${n} models varaku add cheyadaniki Allow kavali.`, notifServers: n => `Usage heavy ga undhi — inka ${n} servers add cheyadaniki Allow kavali.`, notifExpires: d => `${d} rojullo expire avuthundi`, notifExpired: "Expire ayyindhi — chat lo “malli allow adugu” ani cheppu, malli adugutha.", notifErr: r => `Notifications load avvaledu — ${r}. Bell malli tap cheyyi.`, notifLogin: "Login avvaledu — malli login cheyyi.", notifDismiss: "Vaddu", oneTimeT: "Okka sari payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
+Object.assign(T.en, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "No notifications.", notifModels: n => `Your usage needs more models — Allow to add models up to ${n}.`, notifServers: n => `Your usage is heavy — Allow to add ${n} more servers.`, notifExpires: d => `Expires in ${d} day${d === 1 ? "" : "s"}`, notifExpired: "Expired — say “malli allow adugu” in chat and I'll ask again.", notifErr: r => `Could not load notifications — ${r}. Tap the bell again.`, notifLogin: "Not logged in — please log in again.", notifDismiss: "Dismiss", oneTimeT: "One-time · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
+Object.assign(T.hi, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "कोई notification नहीं है।", notifModels: n => `आपके usage के लिए और models चाहिए — ${n} models तक जोड़ने के लिए Allow चाहिए।`, notifServers: n => `आपका usage heavy है — ${n} और servers जोड़ने के लिए Allow चाहिए।`, notifExpires: d => `${d} दिन में expire होगा`, notifExpired: "Expire हो गया — chat में “malli allow adugu” कहें, फिर पूछूँगी।", notifErr: r => `Notifications load नहीं हुए — ${r}। Bell फिर से दबाएँ।`, notifLogin: "Login नहीं हुआ है — कृपया फिर से login करें।", notifDismiss: "हटाएँ", oneTimeT: "एक बार का payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
+Object.assign(T["hi-Latn"], { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "Notifications nahi hain.", notifModels: n => `Tumhare usage ke liye aur models chahiye — ${n} models tak add karne ke liye Allow chahiye.`, notifServers: n => `Tumhara usage heavy hai — ${n} aur servers add karne ke liye Allow chahiye.`, notifExpires: d => `${d} din me expire hoga`, notifExpired: "Expire ho gaya — chat me “malli allow adugu” kaho, phir poochhungi.", notifErr: r => `Notifications load nahi hue — ${r}. Bell phir se dabao.`, notifLogin: "Login nahi hua hai — phir se login karo.", notifDismiss: "Hatao", oneTimeT: "Ek baar ka payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
 const t = (k, ...a) => { const v = (T[S.lang] || T.te)[k]; return typeof v === "function" ? v(...a) : v ?? k; };
 // v195 (Ajju screenshots): app-rendered chat lines mirror the CHAT
 // language (the user's message), not only the UI language — a
@@ -284,12 +287,16 @@ function sheet(msg, btns) {
 $("#sheet")?.addEventListener("click", e => { if (e.target.id === "sheet") $("#sheet").hidden = true; });
 $$("[role=radiogroup] button").forEach(b => b.setAttribute("role", "radio"));
 
-async function apiFetch(path, opts) {
+async function apiFetch(path, opts, primary) {
   // Host failover: the pool tries the active server's doors, then the
   // next healthy server (unreachable / HTTP 500 / 1101 = shift; a 4xx
   // is an answer and returns as-is). 20s cap per door inside the pool.
+  // primary=true (v199: notifications) bypasses the pool entirely and
+  // talks only to the primary server's doors — notifications live only
+  // in the primary state store, so a pool shift / hard-stop must never
+  // swallow them and a backup server must never answer them.
   try {
-    const r = await apiPool.request(path, opts);
+    const r = primary ? await apiPool.requestPrimary(path, opts) : await apiPool.request(path, opts);
     API = r.base; netState(true); return r.response;
   } catch (e) { netState(false, e.kind || "network"); const err = new Error("net"); err.attempts = e.attempts || []; err.kind = e.kind || "network"; throw err; }
 }
@@ -304,31 +311,35 @@ const CACHEABLE_GET = /^(status|me|prefs)(\?|$)/;
    the phone keeps its session, stays in the app with the last known
    state, and the banner names the real cause — never a kick back to
    the login screen. */
-async function sessionDead() {
+async function sessionDead(forceId) {
   try {
     const st = apiPool.getState();
-    const srv = st.servers.find(x => x.id === activeServerId()) || st.servers[0];
+    const srv = st.servers.find(x => x.id === (forceId || activeServerId())) || st.servers[0];
     if (!srv) return true;
     const pd = await apiPool.probeDetail(srv);
     if (!pd.ok) { netState(false, pd.kind); return false; }
   } catch { return false; }
   return true;
 }
-async function api(path, { method = "GET", json, form } = {}) {
+async function api(path, { method = "GET", json, form, primary = false } = {}) {
   const cacheKey = method === "GET" && CACHEABLE_GET.test(path) ? path + "|" + S.lang + "|" + activeServerId() : null;
   if (cacheKey) { const hit = apiCache.get(cacheKey); if (hit && Date.now() - hit.at < 20000) return hit.data; }
   if (method !== "GET") apiCache.clear();
-  const h = {}; const tok = tokenForActive(); if (tok) h.authorization = "Bearer " + tok;
+  const h = {}; const tok = primary ? S.token : tokenForActive(); if (tok) h.authorization = "Bearer " + tok;
   let body; if (json) { h["content-type"] = "application/json"; body = JSON.stringify({ lang: S.lang, ...json }); } else if (form) body = form;
   const sep = path.includes("?") ? "&" : "?";
-  const r = await apiFetch(path + (method === "GET" ? `${sep}lang=${S.lang}` : ""), { method, headers: h, body });
+  const r = await apiFetch(path + (method === "GET" ? `${sep}lang=${S.lang}` : ""), { method, headers: h, body }, primary);
   const d = await r.json().catch(() => ({ ok: false, error: "bad response" }));
   if (r.status === 401 && !/^(login\/verify|auth\/|account\/(password|delete))/.test(path)) {
-    if (!(await sessionDead())) { const err = new Error("net"); err.kind = netKindState; throw err; } // v160: server limit/unreachable — session stays on the phone
+    // v199: a primary-forced call answers for the PRIMARY session, so
+    // the dead-session probe and the logout decision use "primary",
+    // never the pool's currently-active server.
+    const callServer = primary ? "primary" : activeServerId();
+    if (!(await sessionDead(primary ? "primary" : undefined))) { const err = new Error("net"); err.kind = netKindState; throw err; } // v160: server limit/unreachable — session stays on the phone
     // A backup server has its own state: its 401 means "log in on THIS
     // server", never "your primary session died". Keep the primary
     // session; ask for a backup login instead of logging out.
-    if (activeServerId() !== "primary") { saveTokenForActive(""); toast(t("serverLogin"), true); showLogin(); throw new Error("login"); }
+    if (callServer !== "primary") { saveTokenForActive(""); toast(t("serverLogin"), true); showLogin(); throw new Error("login"); }
     logout(true); throw new Error("login");
   }
   const out = { status: r.status, ...d };
@@ -1095,7 +1106,7 @@ function planAction(a) {
       } catch { out.blockedKey = "phoneFail"; out.say = t("phoneFail"); }
     };
   }
-  else if (a.type === "allow") { out.buttons.push({ label: t("allow"), fn: async () => { const r = await api("notifications/allow", { method: "POST", json: { id: a.id } }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); } }); }
+  else if (a.type === "allow") { out.buttons.push({ label: t("allow"), fn: async () => { const r = await api("notifications/allow", { method: "POST", json: { id: a.id }, primary: true }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); } }); }
   else if (a.type === "subscribe") out.buttons.push({ label: t("subBtn"), href: "#/plan" });
   else if (a.type === "route" && ROUTES.includes(a.to)) { out.buttons.push({ label: t("s" + a.to[0].toUpperCase() + a.to.slice(1)), href: "#/" + a.to }); out.auto = () => go(a.to); }
   return out;
@@ -5681,9 +5692,9 @@ async function loadServers() {
   maybeAskBackup(backupCount);
 }
 /* Ajju 2026-12-06: right after install / first sign-in, ask one Allow
-   for backup setup; Julie then provisions up to 3 backups herself
-   under that Allow (pool holds up to 5). Asked once per install —
-   dismissing never nags again; Setup keeps the button. */
+   for backup setup; Julie then provisions up to 6 backups herself
+   under that Allow (pool holds up to 10 with auto-add). Asked once per
+   install — dismissing never nags again; Setup keeps the button. */
 let backupAsked = false;
 function maybeAskBackup(backupCount) {
   if (backupAsked || backupCount === null || backupCount >= 3 || S.consent) return;
@@ -5699,12 +5710,31 @@ function maybeAskBackup(backupCount) {
   };
   sheet(t("serverSetupAsk"), [{ label: t("allow") || "Allow", primary: true, fn: go }, { label: t("later") }]);
 }
+/* Ajju 2026-12-07 — fallback CYCLE auto-add: when all 6 servers are
+   limit-dead the pool emits "pool-exhausted"; Julie herself adds 3
+   extra servers under the standing one-allow. This calls provision
+   with autoAdd:true and NO consent flag — it proceeds only on a real
+   stored grant; without one it answers needsAllow and we stay silent
+   (no sheet, no nag — Setup keeps the button). At most once an hour. */
+async function maybeAutoAddServers() {
+  if (!S.token) return;
+  try {
+    const last = +localStorage.getItem("dv_autoad_at") || 0;
+    if (Date.now() - last < 3600000) return;
+    localStorage.setItem("dv_autoad_at", String(Date.now()));
+  } catch {}
+  try {
+    const d = await api("servers/provision", { method: "POST", json: { autoAdd: true } });
+    if (d && d.ok) { toast(t("serverSetupStart"), true); loadSetupState(); pollSetup(); }
+    /* needsAllow / error: silent by design. */
+  } catch {}
+}
 function renderServerPool() {
   const list = $("#serverPoolList"); if (!list) return;
   const st = apiPool.getState();
   list.innerHTML = st.servers.map(x => `<div class="row"><div class="prov"><div class="pi" aria-hidden="true">▦</div><div class="pt"><b>${esc(x.name)}</b><span class="muted small">${x.active ? t("serverActive") : x.down ? t("serverDown") : ""}</span></div></div>${x.active ? `<span class="pill ok">${esc(t("liveT"))}</span>` : ""}</div>`).join("");
   const none = $("#serverPoolNone"); if (none) none.hidden = st.servers.length > 1;
-  const btn = $("#serverSetupBtn"); if (btn) btn.disabled = st.servers.length >= 6;
+  const btn = $("#serverSetupBtn"); if (btn) btn.disabled = st.servers.length >= 10;
 }
 async function startServerSetup() {
   // One Allow covers the whole first setup (server included): when
@@ -5728,19 +5758,37 @@ async function startServerSetup() {
 }
 let notifCacheAt = 0;
 function notifText(nt) { return nt.kind === "models" ? t("notifModels", nt.nextTarget || 0) : t("notifServers", nt.extra || 3); }
+function notifShowError(reason) {
+  const badge = $("#notifBadge"); if (badge) badge.hidden = true;
+  const el = $("#notifList"); if (!el) return;
+  el.innerHTML = `<p class="muted small">${esc(t("notifErr", reason))}</p>`;
+}
 async function loadNotifications(force) {
-  if (!S.token) return;
+  // v199: notifications are primary-only (they live in the primary
+  // state store) — the fetch bypasses the pool so a shift / hard-stop
+  // can never swallow them. A failed fetch or a bad session is SHOWN
+  // in the panel with the real cause, never a silent empty list —
+  // Ajju 2026-12-07: the bell showed "Notifications levu" though the
+  // notification existed server-side, and nothing said why.
+  if (!S.token) { notifShowError(t("notifLogin")); return; }
   if (!force && Date.now() - notifCacheAt < 60000) return;
+  let d = null, failReason = "";
+  try { d = await api("notifications", { primary: true }); }
+  catch (e) {
+    failReason = (e && e.message === "login") ? t("notifLogin") : ((e && e.kind) || "network");
+    if (e && Array.isArray(e.attempts) && e.attempts.length) failReason += " · " + e.attempts.map(a => (a.server || "") + ":" + (a.reason || "")).join(", ");
+    notifShowError(failReason); return;
+  }
+  if (!d || !d.ok) { notifShowError((d && (d.error || ("HTTP " + d.status))) || "network"); return; }
   notifCacheAt = Date.now();
-  const d = await api("notifications").catch(() => null);
-  const list = d && d.ok && Array.isArray(d.notifications) ? d.notifications : [];
+  const list = Array.isArray(d.notifications) ? d.notifications : [];
   const pending = list.filter(x => x.status === "pending");
   const badge = $("#notifBadge"); if (badge) { badge.textContent = String(pending.length); badge.hidden = !pending.length; }
   const el = $("#notifList"); if (!el) return;
   const show = list.filter(x => x.status === "pending" || x.status === "expired").slice(0, 10);
   el.innerHTML = show.length ? show.map(nt => { const days = Math.max(0, Math.ceil(((+nt.expiresAt || 0) - Date.now()) / 86400000)); const exp = nt.status === "expired"; return `<div class="notif-row"><div class="grow"><div class="d-desc">${esc(notifText(nt))}</div><div class="muted small">${esc(exp ? t("notifExpired") : t("notifExpires", days))}</div></div>${exp ? "" : `<button class="d-btn" data-notif-allow="${esc(nt.id)}">${esc(t("allow"))}</button><button class="d-btn ghost" data-notif-dismiss="${esc(nt.id)}">${esc(t("notifDismiss"))}</button>`}</div>`; }).join("") : `<p class="muted small">${esc(t("notifEmpty"))}</p>`;
-  el.querySelectorAll("[data-notif-allow]").forEach(b => b.onclick = async () => { b.disabled = true; const r = await api("notifications/allow", { method: "POST", json: { id: b.dataset.notifAllow } }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); });
-  el.querySelectorAll("[data-notif-dismiss]").forEach(b => b.onclick = async () => { await api("notifications/dismiss", { method: "POST", json: { id: b.dataset.notifDismiss } }).catch(() => {}); loadNotifications(true); });
+  el.querySelectorAll("[data-notif-allow]").forEach(b => b.onclick = async () => { b.disabled = true; const r = await api("notifications/allow", { method: "POST", json: { id: b.dataset.notifAllow }, primary: true }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); });
+  el.querySelectorAll("[data-notif-dismiss]").forEach(b => b.onclick = async () => { await api("notifications/dismiss", { method: "POST", json: { id: b.dataset.notifDismiss }, primary: true }).catch(() => {}); loadNotifications(true); });
 }
 $("#notifBtn").onclick = () => { const panel = $("#notifPanel"); const open = panel.hidden; panel.hidden = !open; $("#notifBtn").setAttribute("aria-expanded", String(open)); if (open) loadNotifications(true); };
 $("#notifClose").onclick = () => { $("#notifPanel").hidden = true; $("#notifBtn").setAttribute("aria-expanded", "false"); };
