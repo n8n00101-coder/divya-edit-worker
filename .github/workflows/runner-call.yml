@@ -1,0 +1,39 @@
+# runner-call — one-off operator trigger for the Worker runner channel.
+# Calls POST /api/setup/runner/servers {user, action} with the repo's
+# RUNNER_KEY secret (the only valid runner key; the VM's copy is stale).
+# Used 2026-12-07 to trigger serversProvision server-side for blind
+# after the app's Allow path proved unreliable (stale-browser ghost).
+# No Worker code is deployed by this workflow; it only invokes an
+# existing authenticated endpoint. Safe to delete once the chain is live.
+name: runner-call
+on:
+  workflow_dispatch:
+    inputs:
+      user:
+        description: "User key (u_<uid> or phone digits)"
+        required: true
+        type: string
+      action:
+        description: "Runner servers action"
+        required: true
+        type: string
+        default: "status"
+jobs:
+  call:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Call runner servers endpoint
+        env:
+          WORKER_URL: ${{ vars.WORKER_URL }}
+          RUNNER_KEY: ${{ secrets.RUNNER_KEY }}
+          USER_KEY: ${{ inputs.user }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          echo "POST $WORKER_URL/api/setup/runner/servers user=$USER_KEY action=$ACTION"
+          curl -s -X POST "$WORKER_URL/api/setup/runner/servers" \
+            -H "x-runner-key: $RUNNER_KEY" \
+            -H "content-type: application/json" \
+            -d "{\"user\":\"$USER_KEY\",\"action\":\"$ACTION\"}" | tee /tmp/runner-result.json
+          echo
+          python3 -c "import json;d=json.load(open('/tmp/runner-result.json'));print('ok:',d.get('ok'),'| keys:',sorted(d.keys()))"
