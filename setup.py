@@ -1347,16 +1347,52 @@ def cf_deploy_worker(token, account_id, script):
         errs = ((j or {}).get("errors") or [{}])
         msg = "; ".join(str(e.get("message", e)) for e in errs)[:300]
         return False, f"Worker script upload failed: {msg or 'unknown error'}", ""
-    try:
-        r2 = httpx.request("PATCH", f"{CF_API}/accounts/{account_id}/workers/scripts/{CF_SCRIPT_NAME}/subdomain",
-                           headers={"Authorization": "Bearer " + token,
-                                    "Content-Type": "application/json"},
-                           json={"enabled": True}, timeout=30)
-        j2 = r2.json()
-    except Exception as e:
-        return False, f"workers.dev subdomain enable failed: {e}", ""
-    if not (j2 or {}).get("success"):
-        return False, "Worker script uploaded but workers.dev subdomain enable failed", ""
+    # workers.dev subdomain (2026-12-07, blind chain): the current
+    # Cloudflare API enables the route with POST — wrangler calls POST
+    # .../workers/scripts/{name}/subdomain after every upload, and the
+    # API docs' SDK method is subdomain.create. The old PATCH is
+    # rejected with success:false (live job 4eed1881d01ccc36705b failed
+    # here twice after the script uploaded, with the token verified
+    # and the same Workers Scripts Write permission already proven by
+    # the PUT above — so this was the verb, not the permission, and
+    # CF_SCRIPT_NAME "divya" already matches the live script).
+    # GET the state first: on a redeploy over a live Worker the route
+    # is already enabled, so skip the write entirely. A 409 from the
+    # write means already enabled — confirm by GET and treat it as
+    # success. Any other failure names the real API error (HTTP status
+    # + errors[].message) instead of the old generic line. The later
+    # /health + /api/health-state probes still gate success.
+    def _sub_enabled():
+        j = cf_api(token, "GET", f"/accounts/{account_id}/workers/scripts/{CF_SCRIPT_NAME}/subdomain")
+        return bool(j and j.get("success") and ((j.get("result") or {}).get("enabled") is True))
+    if not _sub_enabled():
+        try:
+            r2 = httpx.request("POST", f"{CF_API}/accounts/{account_id}/workers/scripts/{CF_SCRIPT_NAME}/subdomain",
+                               headers={"Authorization": "Bearer " + token,
+                                        "Content-Type": "application/json"},
+                               json={"enabled": True}, timeout=30)
+        except Exception as e:
+            return False, f"workers.dev subdomain enable failed: {e}", ""
+        if r2.status_code == 409:
+            if not _sub_enabled():
+                return False, "workers.dev subdomain enable got 409 but GET still shows disabled", ""
+        elif r2.status_code in (200, 201):
+            try:
+                j2 = r2.json()
+            except Exception:
+                j2 = None  # some surfaces answer 200 with an empty body
+            if j2 is not None and not j2.get("success"):
+                errs = ((j2 or {}).get("errors") or [{}])
+                msg = "; ".join(str(e.get("message", e)) for e in errs)[:300]
+                return False, f"Worker script uploaded but workers.dev subdomain enable failed (HTTP {r2.status_code}: {msg or 'unknown error'})", ""
+        else:
+            try:
+                j2 = r2.json()
+            except Exception:
+                j2 = None
+            errs = ((j2 or {}).get("errors") or [{}]) if j2 else [{}]
+            msg = "; ".join(str(e.get("message", e)) for e in errs)[:300]
+            return False, f"Worker script uploaded but workers.dev subdomain enable failed (HTTP {r2.status_code}: {msg or 'unknown error'})", ""
     # Cron: the same */15 schedule the primary runs (setup supervisor +
     # verify feed). Best-effort is NOT enough here — a backup without
     # cron silently stops settling setups, so a cron failure fails.
