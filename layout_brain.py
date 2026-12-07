@@ -21,8 +21,8 @@ box; alignment gates fail any zone drifting beyond tolerance.
 REF_ZONES = {
     "title": (0.04, 0.060, 0.96, 0.165),
     "card": (0.049, 0.235, 0.949, 0.773),
-    "captions": (0.04, 0.800, 0.96, 0.855),
-    "footer": (0.20, 0.890, 0.80, 0.920),
+    "captions": (0.04, 0.829, 0.96, 0.884),
+    "footer": (0.20, 0.901, 0.80, 0.931),
 }
 ALIGN_TOL = 0.02  # +-2% of frame dimension
 
@@ -47,9 +47,9 @@ EFFECT_RULES = {
 # Caption candidate zones, ranked: default under the card,
 # then tighter under the card, then above the footer band.
 CAPTION_CANDIDATES = [
-    (0.04, 0.800, 0.96, 0.855),
-    (0.04, 0.760, 0.96, 0.810),
-    (0.04, 0.845, 0.96, 0.890),
+    (0.04, 0.829, 0.96, 0.884),
+    (0.04, 0.789, 0.96, 0.844),
+    (0.04, 0.749, 0.96, 0.804),
 ]
 
 
@@ -63,7 +63,36 @@ def _expand(box, m=0.02):
     return (box[0] - m, box[1] - m, box[2] + m, box[3] + m)
 
 
-def plan_layout(subjects=None, foreground=False):
+# Tab profile zones (2026-12-06): captions end above the
+# bottom-20% Shorts/Reels UI area; the card shrinks so captions
+# never overlap it; the watermark sits under the title, clear
+# of the caption band.
+TAB_ZONES = {
+    "title": (0.04, 0.045, 0.96, 0.160),
+    "card": (0.049, 0.205, 0.949, 0.700),
+    "captions": (0.04, 0.720, 0.96, 0.790),
+    "footer": (0.20, 0.165, 0.80, 0.195),
+}
+
+
+def plan_layout(subjects=None, foreground=False, profile=None):
+    if profile == "tab":
+        subjects = subjects or []
+        avoid = [_expand(s["box"]) for s in subjects
+                 if s.get("kind") in ("face", "person")]
+        cap = TAB_ZONES["captions"]
+        ov = sum(_overlap(cap, b) for b in avoid)
+        return {
+            "profile": "tab",
+            "zones": {k: list(v) for k, v in TAB_ZONES.items()},
+            "caption_overlap": round(ov, 5),
+            "caption_moved": False,
+            "subjects": subjects,
+            "foreground_subject": bool(foreground),
+            "sizes": SIZE_RULES,
+            "effects": EFFECT_RULES,
+            "align_tol": ALIGN_TOL,
+        }
     """subjects: [{kind: face|person|subject, box: (x0,y0,x1,y1)
     fractions}]. Returns zones + decisions. Captions move to
     the first candidate zone with zero overlap against face /
@@ -108,18 +137,23 @@ def check_layout(layout):
     zones = layout.get("zones") or {}
     checks = []
     # Alignment: title/card/footer must sit in reference zones;
-    # captions must sit in one of the candidate zones.
+    # captions must sit in one of the candidate zones. The Tab
+    # profile aligns against TAB_ZONES instead (captions above
+    # the bottom-20% UI area).
+    tab_profile = layout.get("profile") == "tab"
+    refs = TAB_ZONES if tab_profile else REF_ZONES
     bad = []
     for name in ("title", "card", "footer"):
         z = zones.get(name)
-        ref = REF_ZONES[name]
+        ref = refs[name]
         if not z or any(abs(float(z[i]) - ref[i]) > ALIGN_TOL
                         for i in range(4)):
             bad.append(name)
     cap = zones.get("captions")
     cap_ok = bool(cap) and any(
         all(abs(float(cap[i]) - c[i]) <= ALIGN_TOL for i in range(4))
-        for c in CAPTION_CANDIDATES)
+        for c in ([TAB_ZONES["captions"]] if tab_profile
+                  else CAPTION_CANDIDATES))
     if not cap_ok:
         bad.append("captions")
     checks.append(chk(

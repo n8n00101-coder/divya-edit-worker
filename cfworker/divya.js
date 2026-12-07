@@ -105,6 +105,80 @@ async function liveModels(env, key) {
 // continuations cut. A plain reply (incl. a legit numbered list)
 // passes through untouched. If nothing clean remains, "" — callers
 // substitute an honest line; reasoning is never the fallback.
+// Agent-brain action parse (app loop, 2026-12-06): free models
+// emit JSON with defects inside large string args — invalid
+// escapes, literal newlines in strings. Strict JSON.parse drops
+// the whole step. Repair the common defects and retry once;
+// still unparsable = no action (honest brain failure).
+function parseAgentAction(out) {
+  const text = String(out || "");
+  // Free models emit reasoning prose containing example JSON
+  // before the real action: scan every "{" start and keep the
+  // LAST object that parses as an action.
+  const repair = (s) => {
+    let repaired = "", inStr = false;
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (inStr && c === "\\") { repaired += c + (s[i + 1] || ""); i++; continue; }
+      if (c === '"') inStr = !inStr;
+      if (inStr && c === "\n") { repaired += "\\n"; continue; }
+      if (inStr && c === "\r") { repaired += "\\r"; continue; }
+      if (inStr && c === "\t") { repaired += "\\t"; continue; }
+      repaired += c;
+    }
+    return repaired.replace(/\\(?![\\"/bfnrtu])/g, "\\\\");
+  };
+  let found = null;
+  // Salvage pass (app loop run 7): a reply truncated inside a
+  // large string arg still carries a usable action — close the
+  // open string/braces and parse the partial call.
+  for (let i = text.lastIndexOf("{"); i >= 0 && !found; i = text.lastIndexOf("{", i - 1)) {
+    const s = text.slice(i);
+    let depth = 0, inStr = false, esc = false;
+    for (const c of s) {
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === "\\") esc = true;
+        else if (c === '"') inStr = false;
+        continue;
+      }
+      if (c === '"') inStr = true;
+      else if (c === "{") depth++;
+      else if (c === "}") depth--;
+    }
+    if (depth <= 0 && !inStr) continue;
+    const cand = s + (inStr ? '"' : "") + "}".repeat(Math.max(depth, 0));
+    for (const c2 of [cand, repair(cand)]) {
+      try {
+        const a = JSON.parse(c2);
+        if (a && typeof a.action === "string" && a.action) { found = a; break; }
+      } catch {}
+    }
+  }
+  if (found) return found;
+  for (let i = text.indexOf("{"); i >= 0; i = text.indexOf("{", i + 1)) {
+    // Balanced-object slice from i (strings/escapes honoured).
+    let depth = 0, inStr = false, end = -1;
+    for (let j = i; j < text.length; j++) {
+      const c = text[j];
+      if (inStr && c === "\\") { j++; continue; }
+      if (c === '"') inStr = !inStr;
+      if (!inStr && c === "{") depth++;
+      if (!inStr && c === "}") { depth--; if (depth === 0) { end = j; break; } }
+    }
+    if (end < 0) continue;
+    const s = text.slice(i, end + 1);
+    for (const cand of [s, repair(s)]) {
+      try {
+        const a = JSON.parse(cand);
+        if (a && typeof a.action === "string" && a.action) found = a;
+        break;
+      } catch {}
+    }
+  }
+  return found;
+}
+
 function stripReasoning(s) {
   let t = String(s || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/<\/?think>/gi, "");
   t = t.replace(/\p{Extended_Pictographic}/gu, "").replace(/cheppu,\s*chese\b/gi, "cheppu, chestha"); // v153: plain replies, no emoji, on every surface
@@ -3099,6 +3173,7 @@ const PERM_CLASSES = {
   upload_post: { action: "post a video" },
   key_setup: { action: "create accounts + API keys" },
   server_setup: { action: "set up a server" },
+  device_local: { action: "run work on your own laptop/computer" },
   payment: { action: "change payment settings" },
 };
 let _permSeq = 0; // same-millisecond audits keep insertion order in their keys
@@ -3590,6 +3665,7 @@ async function appApi(req, env, url, ctx) {
   if (p.startsWith("auth/") && req.method === "POST") return acctPublic(req, env, p, body);
   if (p === "bootstrap/seed" && req.method === "POST") return bootstrapSeed(req, env, body); // host failover: runner-only (x-runner-key), seeds a fresh backup server
   if (p.startsWith("runner/")) return appRunner(req, env, p, url, body);
+  if (p.startsWith("device/runner/")) return appDeviceRunner(req, env, p, url, body);
   if (p.startsWith("setup/runner/")) return appSetupRunner(req, env, p, url, body, ctx);
   if (p.startsWith("voice/runner/")) return appVoiceRunner(req, env, p, url, body); // v50 (V4): pre-auth, x-runner-key inside
   const u = await appAuth(env, req);
@@ -3607,6 +3683,9 @@ async function appApi(req, env, url, ctx) {
   if (p === "servers" && req.method === "GET") return appJson(req, await serversList(env, u.n));
   if (p === "servers/register" && req.method === "POST") return appJson(req, await serversRegister(env, u.n, body));
   if (p === "servers/provision" && req.method === "POST") return appJson(req, await serversProvision(env, u, body, lang));
+  if (p === "device/register" && req.method === "POST") return appJson(req, await deviceRegister(env, u, body, lang));
+  if (p === "device/status" && req.method === "GET") { const d = await deviceRec(env, u.n); return appJson(req, { ok: true, device: d ? { id: d.id, name: d.name, permitted: !!d.permitted, fresh: await deviceFresh(env, u.n), heartbeatAt: d.heartbeatAt || 0 } : null }); }
+  if (p === "device/revoke" && req.method === "POST") { const d = await deviceRec(env, u.n); if (d && d.hash) await env.KV.delete(`devtok:${d.hash}`).catch(() => {}); await env.KV.delete(`device:${u.n}`); await permAudit(env, u.n, { cls: "device_local", target: "device", basis: "micro-step", result: "done" }); return appJson(req, { ok: true }); }
   if (p === "logout" && req.method === "POST") { await env.KV.delete(`sess:${(req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim()}`); return appJson(req, { ok: true }); }
   if (p === "me") { const a = u.acct; const pubid = await pubIdForIdentity(env, u); const waPhone = await waLinkedPhoneForUser(env, u); try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, wa_phone: waPhone, pubid, owner: u.owner, admin: await isAdminLinked(env, u), premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "", pubid, wa_phone: waPhone } : null }); }
   if (p === "connect/whatsapp/code" && req.method === "POST") { const r = await waConnectCodeCreate(env, u); return appJson(req, r, r.ok ? 200 : 400); }
@@ -7270,6 +7349,57 @@ async function hasUsableOwnKey(env, n) {
   for (const prov of ["groq", "openrouter", "gemini", "custom"]) { try { if (await openKey(env, n, prov)) return true; } catch {} }
   return false;
 }
+// Setup visibility (Ajju 2026-12-06): one Allow runs the whole
+// setup AND shows it live — current step in plain words, models
+// added (names + state), servers added (health), keys added
+// (counts only, never values), failure reasons + next action.
+// Every count comes from stored records; nothing is claimed
+// added/working without a record or a health probe behind it.
+async function setupProgress(env, n, chain, cur, fin, keys, lang) {
+  const en = lang === "en";
+  const cm = await chatModelCount(env, n).catch(() => ({ count: 0, providers: [], target: 10 }));
+  const failedSet = new Set(chain ? (Array.isArray(chain.failed) ? chain.failed : []) : ((fin && Array.isArray(fin.failed)) ? fin.failed : []));
+  const failReason = (chain && chain.failReason) || (fin && fin.failReason) || {};
+  const chatIds = ["groq", "openrouter", "gemini", ...Object.keys(CHAT_POOL)];
+  const modelItems = chatIds.map(id => {
+    const recOk = (cm.providers || []).includes(id);
+    let st = recOk ? "added" : "pending";
+    if (!recOk && failedSet.has(id)) st = "failed";
+    else if (!recOk && cur && cur.provider === id) st = cur.state === "paused" ? "paused" : "running";
+    return { id, name: (SETUP_PROVIDERS[id] && SETUP_PROVIDERS[id].name) || id, state: st, models: recOk ? ((CHAT_POOL[id] && CHAT_POOL[id].models) || []) : [], ...(st === "failed" ? { reason: String(failReason[id] || (cur && cur.provider === id ? cur.note : "") || "").slice(0, 160) } : {}) };
+  });
+  const keyList = await setupKeyList(env, n).catch(() => ({ count: 0, keys: [] }));
+  const keyItems = (keyList.keys || []).map(r => ({ id: r.id, name: r.name, state: r.ok ? "added" : (failedSet.has(r.id) ? "failed" : (cur && cur.provider === r.id ? "running" : "pending")), ...(failedSet.has(r.id) ? { reason: String(failReason[r.id] || "").slice(0, 160) } : {}) }));
+  const srv = await serversList(env, n).catch(() => ({ servers: [] }));
+  let health = parseRec(await env.KV.get(`srvhealth:${n}`).catch(() => null)) || {};
+  if (!health.at || Date.now() - health.at > 5 * 60 * 1000) {
+    const items = {};
+    for (const s of srv.servers) items[s.base] = await serverHealthOk(s.base).catch(() => false);
+    health = { at: Date.now(), items };
+    try { await env.KV.put(`srvhealth:${n}`, JSON.stringify(health), { expirationTtl: 86400 }); } catch {}
+  }
+  const serverItems = srv.servers.map(s => ({ name: s.name, base: s.base, state: health.items && health.items[s.base] ? "healthy" : "down" }));
+  const steps = setupSteps(chain, cur, fin, keys, lang);
+  const runningStep = steps.find(s => s.state === "running" || s.state === "paused");
+  const failedSteps = steps.filter(s => s.state === "failed");
+  const state = setupStateFor(chain, cur, fin, keys);
+  const curStep = cur ? steps.find(s => s.id === cur.provider) : null;
+  const currentStep = (cur && ["running", "paused"].includes(cur.state)) ? (cur.note || (curStep && curStep.text) || runningStep?.text || "") : runningStep ? runningStep.text : (state === "done" ? (en ? "Setup complete." : "Setup complete ayyindhi.") : failedSteps.length ? failedSteps[0].text : (en ? "Setup is not running." : "Setup run avvatledhu."));
+  const nextAction = (cur && cur.state === "paused") ? setupPauseLine(cur.pauseReason || "email", lang)
+    : failedSteps.length ? (en ? "Tap Retry — Julie will redo the failed step." : "Retry nokku — fail ayina step Julie malli chesthundhi.")
+    : state === "done" ? (en ? "Nothing to do — everything is set up." : "Emi cheyyalsina pani ledhu — anni set ayyayi.")
+    : (en ? "Wait — Julie is working; this screen updates live." : "Wait cheyu — Julie pani chesthondhi; ee screen live ga update avthundhi.");
+  return {
+    working: !!(chain && state !== "done"),
+    state,
+    currentStep,
+    models: { count: cm.count, target: cm.target, added: modelItems.filter(m => m.state === "added").map(m => m.name), items: modelItems },
+    servers: { count: srv.servers.length, max: MAX_BACKUPS, items: serverItems },
+    keys: { count: keyList.count || 0, items: keyItems },
+    failures: failedSteps.map(s => ({ id: s.id, name: s.name, reason: String(failReason[s.id] || s.text || "").slice(0, 200) })),
+    nextAction,
+  };
+}
 // v38 (R48, item 5): the all-providers-failed fallback. Setup done but no
 // usable key = say so plainly and offer a re-run, never a dead end.
 async function setupFallbackReply(env, n, lang) {
@@ -9019,7 +9149,7 @@ async function appAgentCreate(req, env, u, lang, body) {
   }
   await recordSpend(env, r.job, u.n, tk, cost);
   const bal = await tokBalance(env, u.n);
-  return appJson(req, { ok: true, started: true, job: r.job, tok: bal });
+  return appJson(req, { ok: true, started: true, job: r.job, route: r.route || "cloud", tok: bal });
 }
 async function appEdit(req, env, u, lang, body) {
   const en = lang === "en"; let f = null, b = body;
@@ -9551,6 +9681,62 @@ async function agentJobFor(env, n) {
   if (!cur || !cur.job) return null;
   const j = parseRec(await env.KV.get(`setupjob:${cur.job}`));
   if (!j || j.provider !== "agent") return null;
+  return deviceWatchdog(env, j).catch(() => j);
+}
+// Device-local route (Ajju 2026-12-06): when the user's own
+// laptop/computer companion is installed, paired and permitted,
+// suitable agent jobs run on that device; when the device goes
+// stale (sleep/offline), the job shifts to the cloud runner from
+// its recorded steps — work never waits. No device access without
+// the user's explicit Allow + pairing token.
+const DEVICE_FRESH_MS = 90000;
+const DEVICE_STALE_MS = 5 * 60 * 1000;
+async function deviceHash(tok) {
+  try { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(tok || ""))); return hexOf(new Uint8Array(d)); } catch { return ""; }
+}
+async function deviceRec(env, n) { return parseRec(await env.KV.get(`device:${n}`)); }
+async function deviceFresh(env, n) {
+  const d = await deviceRec(env, n).catch(() => null);
+  return !!(d && d.permitted && d.heartbeatAt && (Date.now() - d.heartbeatAt) < DEVICE_FRESH_MS);
+}
+async function deviceRegister(env, u, body, lang) {
+  const en = lang === "en";
+  const pg = await permCheck(env, u.n, "device_local", { oneTime: !!(body && body.consent === true), lang: en ? "en" : "te", target: "your laptop/computer", action: en ? "run Julie work on your own laptop/computer" : "nee laptop/computer meedha Julie pani run cheyyadam" });
+  if (!pg.allowed) { await permAudit(env, u.n, { cls: "device_local", target: "device", basis: pg.basis, result: "denied" }); return { ok: false, needsAllow: true, error: en ? "Your one Allow is needed first." : "Mundu nee okka Allow kavali." }; }
+  const tok = hexOf(crypto.getRandomValues(new Uint8Array(24)));
+  const hash = await deviceHash(tok);
+  const prev = await deviceRec(env, u.n);
+  if (prev && prev.hash) await env.KV.delete(`devtok:${prev.hash}`).catch(() => {});
+  const rec = { id: "dev" + Date.now().toString(36), name: String((body && body.name) || "My computer").slice(0, 60), hash, permitted: true, heartbeatAt: Date.now(), at: Date.now() };
+  await env.KV.put(`device:${u.n}`, JSON.stringify(rec));
+  await env.KV.put(`devtok:${hash}`, u.n);
+  await permAudit(env, u.n, { cls: "device_local", target: rec.name, basis: pg.basis, result: "done" });
+  return { ok: true, device: { id: rec.id, name: rec.name }, token: tok };
+}
+async function deviceAuth(req, env) {
+  const tok = req.headers.get("x-device-token") || "";
+  if (!tok) return null;
+  const hash = await deviceHash(tok);
+  if (!hash) return null;
+  const n = await env.KV.get(`devtok:${hash}`);
+  if (!n) return null;
+  const d = await deviceRec(env, n);
+  if (!d || !d.permitted || d.hash !== hash) return null;
+  return { n, device: d };
+}
+// Stale-device fallback: a device-routed job whose device stopped
+// heartbeating (and which made no step progress) shifts to the
+// cloud runner from its recorded steps — checkpoint/resume, no wait.
+async function deviceWatchdog(env, j) {
+  if (!j || j.route !== "device" || !["queued", "running"].includes(j.state)) return j;
+  const now = Date.now();
+  if (now - (j.upd || j.at || 0) < DEVICE_STALE_MS) return j;
+  if (await deviceFresh(env, j.user)) return j;
+  if (!env.GH_TOKEN || !env.GH_REPO) return j;
+  const ok = await agentDispatch(env, j.job);
+  if (!ok) return j;
+  j.route = "cloud"; j.shiftedAt = now; j.note = "Device offline — cloud server ki shift ayyindhi, pani continue avthundhi."; j.upd = now;
+  await env.KV.put(`setupjob:${j.job}`, JSON.stringify(j), { expirationTtl: 86400 * 2 });
   return j;
 }
 // Creation-time shape checks for the two structured job inputs.
@@ -9592,7 +9778,8 @@ function agentFilesClean(files) {
   return out;
 }
 async function startAgentJob(env, n, task, opts = {}) {
-  if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: "machine" };
+  const useDevice = await deviceFresh(env, n).catch(() => false);
+  if (!useDevice && (!env.GH_TOKEN || !env.GH_REPO)) return { ok: false, error: "machine" };
   // P1 broker: agent jobs write files / run compute — same basis rule
   // as browse (explicit user order = micro-step).
   const pg = await permCheck(env, n, "agent", { microStep: !!opts.permMicro, oneTime: !!opts.oneTime, lang: opts.lang, target: task, action: opts.lang === "en" ? "run an agent job on this task" : "ee pani meedha agent job run cheyyadam" });
@@ -9600,12 +9787,13 @@ async function startAgentJob(env, n, task, opts = {}) {
   const prev = await agentJobFor(env, n);
   if (prev && ["queued", "running"].includes(prev.state)) return { ok: false, error: "busy", job: prev.job, state: prev.state, note: prev.note || "" };
   const job = setupJobId();
-  const rec = { job, user: n, provider: "agent", flow: "agent", task: String(task || "").slice(0, 600), state: "queued", step: "starting", note: "", at: Date.now(), upd: Date.now(), directorRequired: true };
+  const rec = { job, user: n, provider: "agent", flow: "agent", task: String(task || "").slice(0, 600), state: "queued", step: "starting", note: "", route: useDevice ? "device" : "cloud", at: Date.now(), upd: Date.now(), directorRequired: true };
   if (opts.evidence && opts.evidence.length) rec.evidence = opts.evidence;
   if (opts.instructions) rec.instructions = String(opts.instructions).slice(0, 4000);
   if (opts.files && Object.keys(opts.files).length) rec.files = opts.files;
   await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
   await env.KV.put(`agentcur:${n}`, JSON.stringify({ job, at: Date.now() }), { expirationTtl: 86400 * 2 });
+  if (useDevice) { await permAudit(env, n, { cls: "agent", target: task, basis: pg.basis, result: "started" }); return { ok: true, job, route: "device" }; }
   const ok = await agentDispatch(env, job);
   if (!ok) {
     rec.state = "failed"; rec.note = "Agent machine start avvaledu (dispatch fail)."; rec.upd = Date.now();
@@ -9636,7 +9824,7 @@ function agentPublic(j) {
   let inflight = 0;
   for (const n of startedN) if (!doneN.has(n)) inflight++;
   const ev = Array.isArray(j.evidence) ? j.evidence : [];
-  return { job: j.job, active: ["queued", "running"].includes(j.state), state: j.state, step: j.step || "", note: j.note || "", task: String(j.task || "").slice(0, 140), answer: j.answer || "", steps: { recorded: steps.length, completed, ok, failed: completed - ok, inflight, last: last ? { n: last.n || 0, tool: last.tool || "", ok: !!last.ok, result: String(last.result || "").slice(0, 200) } : null }, evidence: { declared: ev.length, requirements: ev.map(r => ({ tool: String((r && r.tool) || ""), ...(r && r.contains ? { contains: String(r.contains).slice(0, 80) } : {}), verify: !!(r && r.args) })) }, at: j.at || 0, upd: j.upd || 0 };
+  return { job: j.job, active: ["queued", "running"].includes(j.state), state: j.state, step: j.step || "", note: j.note || "", route: j.route || "cloud", task: String(j.task || "").slice(0, 140), answer: j.answer || "", steps: { recorded: steps.length, completed, ok, failed: completed - ok, inflight, last: last ? { n: last.n || 0, tool: last.tool || "", ok: !!last.ok, result: String(last.result || "").slice(0, 200) } : null }, evidence: { declared: ev.length, requirements: ev.map(r => ({ tool: String((r && r.tool) || ""), ...(r && r.contains ? { contains: String(r.contains).slice(0, 80) } : {}), verify: !!(r && r.args) })) }, at: j.at || 0, upd: j.upd || 0 };
 }
 // ===== Chat/WhatsApp routing to agent jobs (final integration
 // slice): a general do-it task asked in conversation becomes a REAL
@@ -9997,7 +10185,7 @@ async function onboardAdvance(env, n) {
   ob.legs.video = kag ? "done" : "pending";
   const servers = await serversList(env, n).catch(() => ({ servers: [] }));
   ob.servers = servers.servers.length;
-  ob.legs.servers = servers.servers.length >= 2 ? "done" : (servers.servers.length === 1 ? "partial" : "pending");
+  ob.legs.servers = servers.servers.length >= MAX_BACKUPS ? "done" : (servers.servers.length >= 1 ? "partial" : "pending");
   if (ob.legs.chat === "done" && ob.legs.video === "done" && ob.legs.servers === "done") { ob.stage = "done"; await onboardPut(env, n, ob); return; }
   ob.stage = "running";
   await onboardPut(env, n, ob);
@@ -11098,7 +11286,9 @@ async function setupKeyListOwn(env, n) {
    provisioned by Julie after the user's one Allow; the sign-in stays
    the user's (no account is ever created for them). Each server has
    its OWN state — chat works on a backup after login there; job
-   history and sessions do not carry over. Pool cap: primary + 3. */
+   history and sessions do not carry over. Pool cap: primary + 4
+   (5 total — Ajju 2026-12-06: at least 5 servers, 24/7 cover). */
+const MAX_BACKUPS = 4;
 async function bootstrapSeed(req, env, body) {
   if (!env.RUNNER_KEY || req.headers.get("x-runner-key") !== env.RUNNER_KEY) return new Response("no", { status: 403 });
   const seed = (body && body.seed) || {};
@@ -11120,7 +11310,7 @@ async function bootstrapSeed(req, env, body) {
 async function serversList(env, n) {
   const rec = parseRec(await env.KV.get(`servers:${n}`)) || {};
   const servers = Array.isArray(rec.servers) ? rec.servers : [];
-  return { ok: true, servers, max: 3 };
+  return { ok: true, servers, max: MAX_BACKUPS };
 }
 function serverBaseOk(base) {
   base = String(base || "").trim().replace(/\/+$/, "");
@@ -11140,7 +11330,7 @@ async function serversRegister(env, n, body) {
   const rec = parseRec(await env.KV.get(`servers:${n}`)) || {};
   const servers = Array.isArray(rec.servers) ? rec.servers : [];
   if (!servers.some(x => x.base === base)) {
-    if (servers.length >= 3) return { ok: false, error: "pool full — 4 servers (1 main + 3 backup) already unnayi" };
+    if (servers.length >= MAX_BACKUPS) return { ok: false, error: "pool full — 5 servers (1 main + 4 backup) already unnayi" };
     servers.push({ id: "backup" + (servers.length + 2), name: "Backup server " + (servers.length + 2), base, accountId: String((body && body.account_id) || "").slice(0, 80), at: Date.now() });
     await env.KV.put(`servers:${n}`, JSON.stringify({ servers }));
     await permAudit(env, n, { cls: "server_setup", target: base, basis: "micro-step", result: "done" });
@@ -11157,7 +11347,7 @@ async function serversProvision(env, u, body, lang) {
   if (!pg.allowed) { await permAudit(env, u.n, { cls: "server_setup", target: "backup server", basis: pg.basis, result: "denied" }); return { ok: false, needsAllow: true, error: en ? "Your one Allow is needed first." : "Mundu nee okka Allow kavali." }; }
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
   const cur = await serversList(env, u.n);
-  if (cur.servers.length >= 3) return { ok: false, error: en ? "Pool full — 4 servers already." : "Pool full — 4 servers already unnayi." };
+  if (cur.servers.length >= MAX_BACKUPS) return { ok: false, error: en ? "Pool full — 5 servers already." : "Pool full — 5 servers already unnayi." };
   const prev = parseRec(await env.KV.get(`setupchain:${u.n}`));
   if (prev) { const stalled = await setupWatchdog(env, u.n, prev).catch(() => null); if (!stalled) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true }; }
   const email = String((u.acct && u.acct.email) || "").trim().slice(0, 120);
@@ -11228,7 +11418,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
       if (stalled) {
         const state = setupStateFor(null, null, stalled, keys);
         const autoLog = await autoLogRead(env, u.n);
-        return { ok: true, active: !!(browse && browse.active), consent: !!consent, finished: stripChainSecrets(stalled), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, stalled, keys, lang), gmail: await gmailStateFor(env, u.n, null), geminiVerify: (stalled && stalled.geminiVerify) || null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
+        return { ok: true, active: !!(browse && browse.active), consent: !!consent, finished: stripChainSecrets(stalled), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, stalled, keys, lang), progress: await setupProgress(env, u.n, null, null, stalled, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null), geminiVerify: (stalled && stalled.geminiVerify) || null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
       }
       chain = parseRec(await env.KV.get(`setupchain:${u.n}`));
     }
@@ -11250,7 +11440,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
       try { auto = await maybeAutoCheck(env, u.n, (u.acct && u.acct.email) || "", false); } catch {}
       try { await scoutSweep(env, false); } catch {} // v91: model scout piggyback (24h global throttle inside)
       const autoLog = await autoLogRead(env, u.n);
-      return { ok: true, active: !!(browse && browse.active), consent: !!consent, finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), gmail: await gmailStateFor(env, u.n, null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
+      return { ok: true, active: !!(browse && browse.active), consent: !!consent, finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
     }
     let cur = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`)) : null;
     // v40 (R19): paused on email verification — try feeding the magic link
@@ -11301,7 +11491,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
     const obS = await onboardGet(env, u.n).catch(() => null);
     const cmS = await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 }));
     const svS = await serversList(env, u.n).catch(() => ({ servers: [] }));
-    return { ok: true, active: true, consent: !!consent, queued: queuedRun, providers: chain.providers, done: chain.done, current: stripJobSecrets(cur), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownKeyCount, needsSetup, sharedFallback, state, stalled, lastProgress: lastUpd || null, steps, action, gmail, geminiVerify: chain.geminiNeedsVerify || null, autoLog: autoLog.slice(0, 10), browse, agent, videoPool: { ready: !!keys.kaggle, provider: "kaggle", models: VIDEO_MODELS, pool: VIDEO_POOL_IDS }, onboarding: obS, chatModels: cmS, servers: svS.servers.length };
+    return { ok: true, active: true, consent: !!consent, queued: queuedRun, providers: chain.providers, done: chain.done, current: stripJobSecrets(cur), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownKeyCount, needsSetup, sharedFallback, state, stalled, lastProgress: lastUpd || null, steps, progress: await setupProgress(env, u.n, chain, cur, null, keys, lang).catch(() => null), action, gmail, geminiVerify: chain.geminiNeedsVerify || null, autoLog: autoLog.slice(0, 10), browse, agent, videoPool: { ready: !!keys.kaggle, provider: "kaggle", models: VIDEO_MODELS, pool: VIDEO_POOL_IDS }, onboarding: obS, chatModels: cmS, servers: svS.servers.length };
   }
   if (p === "setup/start" && req.method === "POST") {
     if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
@@ -11876,6 +12066,109 @@ async function appVoiceRunner(req, env, p, url, body) {
   }
   return new Response("not found", { status: 404 });
 }
+// Device companion runner (Ajju 2026-12-06): the user's own
+// laptop/computer polls for ITS user's device-routed agent jobs
+// with its pairing token (never the global runner key). Brain and
+// step recording mirror the cloud runner's agentstep/agentsteps,
+// scoped to this user + device-routed jobs only.
+async function appDeviceRunner(req, env, p, url, body) {
+  const auth = await deviceAuth(req, env);
+  if (!auth) return new Response("no", { status: 403 });
+  const n = auth.n;
+  if (p === "device/runner/heartbeat" && req.method === "POST") {
+    const d = auth.device; d.heartbeatAt = Date.now();
+    await env.KV.put(`device:${n}`, JSON.stringify(d));
+    return Response.json({ ok: true, fresh: true });
+  }
+  if (p === "device/runner/jobs" && req.method === "POST") {
+    const j = await agentJobFor(env, n).catch(() => null);
+    if (!j || j.route !== "device" || !["queued", "running"].includes(j.state)) return Response.json({ ok: true, job: null });
+    if (j.state === "queued") { j.state = "running"; j.step = "device running"; j.upd = Date.now(); await env.KV.put(`setupjob:${j.job}`, JSON.stringify(j), { expirationTtl: 86400 * 2 }); }
+    return Response.json({ ok: true, job: { job: j.job, task: j.task, evidence: j.evidence || [], instructions: j.instructions || "", files: j.files || {}, steps: j.steps || [], director: j.director || null } });
+  }
+  const job = String((body && body.job) || url.searchParams.get("job") || "").replace(/[^a-z0-9]/g, "");
+  const rec = job ? parseRec(await env.KV.get(`setupjob:${job}`)) : null;
+  if (!rec || rec.provider !== "agent" || rec.user !== n || rec.route !== "device") return new Response("missing", { status: 404 });
+  if (p === "device/runner/agentsteps" && req.method === "POST") {
+    if (["done", "failed", "stopped", "unverified"].includes(rec.state)) return Response.json({ ok: true, swallowed: "terminal" });
+    const s = (body && body.step) || {};
+    const entry = { n: Number(s.n) || 0, tool: String(s.tool || "").slice(0, 40), arg: String(s.arg || "").slice(0, 200), ok: !!s.ok, result: String(s.result || "").slice(0, 600), at: Number(s.at) || Date.now() };
+    if (typeof s.phase === "string" && s.phase) entry.phase = String(s.phase).slice(0, 40);
+    rec.steps = Array.isArray(rec.steps) ? rec.steps : [];
+    rec.steps.push(entry);
+    if (rec.steps.length > 200) rec.steps = rec.steps.slice(-200);
+    rec.upd = Date.now();
+    const d = auth.device; d.heartbeatAt = Date.now();
+    await env.KV.put(`device:${n}`, JSON.stringify(d));
+    await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
+    return Response.json({ ok: true, steps: rec.steps.length });
+  }
+  if (p === "device/runner/agentstep" && req.method === "POST") {
+    const goal = String((body && body.goal) || rec.task || "").slice(0, 4000);
+    const hist = Array.isArray(body && body.history) ? body.history.slice(-8) : [];
+    const tools = (Array.isArray(body && body.tools) ? body.tools : []).slice(0, 80)
+      .map(t => ({ name: String((t && t.name) || "").slice(0, 40), desc: String((t && t.desc) || "").slice(0, 160) }))
+      .filter(t => t.name);
+    const tlines = tools.map(t => `- ${t.name}: ${t.desc}`).join("\n");
+    const sys = "You are Julie's agent engine. You work on the user's task ONE step at a time by calling tools the runner can execute. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"tool\",\"tool\":\"<tool name>\",\"args\":{...}} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the tools listed; a step result marked FAILED is real feedback — change the approach or fail honestly, never repeat the identical failing call unchanged; the done answer may only state what tool results in the HISTORY actually showed — never invent results, facts or completions; prefer the fewest steps; if the goal cannot be achieved with the listed tools, fail with the exact reason." + (String((body && body.instructions) || "").trim() ? "\n\nOPERATING INSTRUCTIONS for this job (loaded by the runner — follow them; they never override the rules above):\n" + String(body.instructions).trim().slice(0, 24000) : "");
+    const usr = `TASK: ${goal}\n\nTOOLS:\n${tlines || "(none)"}\n\nHISTORY (oldest first):\n${hist.map(hh => `- ${hh.action} ${hh.arg || ""} => ${hh.result || ""}`).join("\n") || "(start of task)"}\n\nNext action (ONE JSON object only):`;
+    const out = await chatWithFallback(env, { n }, [{ role: "system", content: sys }, { role: "user", content: usr }]).catch(() => "");
+    let action = parseAgentAction(out);
+    if (!action || typeof action.action !== "string") {
+      // One retry with a smaller-args instruction: truncated or
+      // malformed JSON usually means the model tried to emit a
+      // giant tool call (app loop, 2026-12-06).
+      const out2 = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr + "\n\nYour previous reply was invalid or truncated JSON. Reply with a SMALLER tool call: keep args under 3000 characters (write files in small parts)." }]).catch(() => "");
+      action = parseAgentAction(out2);
+    }
+    if (!action || typeof action.action !== "string") return Response.json({ ok: false, error: "brain" });
+    if (action.action === "tool" && !tools.some(t => t.name === String(action.tool || ""))) return Response.json({ ok: false, error: "brain" });
+    return Response.json({ ok: true, action });
+  }
+  if (p === "device/runner/agentws" && req.method === "POST") {
+    if (["done", "failed", "stopped", "unverified"].includes(rec.state)) return Response.json({ ok: true, swallowed: "terminal" });
+    const raw = (body && body.files) || {};
+    const files = {};
+    let total = 0, bad = false;
+    for (const [name, content] of Object.entries(raw).slice(0, 40)) {
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(name) || name.includes("..") || typeof content !== "string" || content.length > 64000) { bad = true; break; }
+      total += content.length;
+      if (total > 262144) { bad = true; break; }
+      files[name] = content;
+    }
+    if (bad) return new Response("bad files", { status: 400 });
+    await env.KV.put(`agentws:${job}`, JSON.stringify({ files, at: Date.now() }), { expirationTtl: 86400 * 2 });
+    return Response.json({ ok: true, files: Object.keys(files).length });
+  }
+  if (p === "device/runner/agentws" && req.method === "GET") {
+    const snap = parseRec(await env.KV.get(`agentws:${job}`));
+    return Response.json({ ok: true, files: (snap && snap.files) || {} });
+  }
+  if (p === "device/runner/agentdirector" && req.method === "POST") {
+    if (["done", "failed", "stopped", "unverified"].includes(rec.state)) return Response.json({ ok: true, swallowed: "terminal" });
+    const data = (body && body.data) || {};
+    const plan = data.plan && typeof data.plan === "object" ? { vision: String(data.plan.vision || "").slice(0, 300), steps: (Array.isArray(data.plan.steps) ? data.plan.steps : []).slice(0, 8).map(s => ({ title: String((s && s.title) || "").slice(0, 48), acceptance: String((s && s.acceptance) || "").slice(0, 110) })).filter(s => s.title && s.acceptance), risks: (Array.isArray(data.plan.risks) ? data.plan.risks : []).slice(0, 4).map(r => String(r || "").slice(0, 80)).filter(Boolean), at: Number(data.plan.at) || Date.now() } : null;
+    if (!plan || !plan.vision || !plan.steps.length) return new Response("bad director", { status: 400 });
+    const checks = (Array.isArray(data.checks) ? data.checks : []).slice(0, 24).map(c => ({ step: Number(c && c.step) || 0, verdict: ["pass", "fail"].includes(String(c && c.verdict)) ? String(c.verdict) : "", evidence: String((c && c.evidence) || "").slice(0, 240), at: Number(c && c.at) || Date.now() })).filter(c => c.step >= 1 && c.step <= 8 && c.verdict && c.evidence);
+    const review = data.review && typeof data.review === "object" ? { verdict: String(data.review.verdict || "").slice(0, 40), evidence: String(data.review.evidence || "").slice(0, 300), at: Number(data.review.at) || Date.now() } : null;
+    rec.director = { plan, checks, ...(review ? { review } : {}) };
+    rec.upd = Date.now();
+    await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
+    return Response.json({ ok: true });
+  }
+  if (p === "device/runner/result" && req.method === "POST") {
+    if (["done", "failed", "stopped", "unverified"].includes(rec.state)) return Response.json({ ok: true, swallowed: "terminal", state: rec.state });
+    const rawStatus = String((body && body.status) || "").trim();
+    const status = ["done", "failed", "stopped", "unverified"].includes(rawStatus) ? rawStatus : "failed";
+    if (body && body.answer) rec.answer = String(body.answer).slice(0, 2000);
+    if (body && body.error) rec.note = String(body.error).slice(0, 300);
+    rec.state = status; rec.upd = Date.now();
+    await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
+    if (status !== "done") { try { await refundJobSpend(env, job, n); } catch {} }
+    return Response.json({ ok: true, state: status });
+  }
+  return new Response("not found", { status: 404 });
+}
 async function appSetupRunner(req, env, p, url, body, ctx) {
   // Auth: x-runner-key. The VM cc-bridge holds a SEPARATE key
   // (CC_BRIDGE_KEY) accepted ONLY on the two cc endpoints below —
@@ -12158,15 +12451,20 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     // the same brain the user chats with drives the browser.
     if (rec.provider !== "browse") return new Response("not a browse job", { status: 400 });
     const snap = (body && body.snapshot) || {};
-    const goal = String((body && body.goal) || rec.task || "").slice(0, 600);
+    const goal = String((body && body.goal) || rec.task || "").slice(0, 4000);
     const hist = Array.isArray(body && body.history) ? body.history.slice(-8) : [];
     const elines = (Array.isArray(snap.elements) ? snap.elements : []).map(e => `${e.i}: <${e.tag}${e.type ? " type=" + e.type : ""}> ${String(e.label || "").slice(0, 80)}${e.href ? " -> " + String(e.href).slice(0, 120) : ""}`).join("\n");
     const sys = "You are Julie's browser driver. You operate a real web browser ONE step at a time for the user's task. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"goto\",\"url\":\"https://...\"} | {\"action\":\"click\",\"i\":N} | {\"action\":\"type\",\"i\":N,\"text\":\"...\",\"submit\":true|false} | {\"action\":\"select\",\"i\":N,\"value\":\"...\"} | {\"action\":\"scroll\",\"dy\":600} | {\"action\":\"back\"} | {\"action\":\"wait\",\"ms\":1500} | {\"action\":\"ask\",\"kind\":\"otp\",\"i\":N,\"prompt\":\"...\"} (the page is asking for a verification / OTP code: Julie asks the user in chat and types the code into element i herself — ALWAYS use ask for codes, never human) | {\"action\":\"ask\",\"kind\":\"field\",\"field\":\"phone\",\"i\":N,\"prompt\":\"...\"} (one detail only the user knows is missing — same chat ask, typed into element i) | {\"action\":\"human\",\"reason\":\"signin\"} (only when a sign-in, captcha or payment step truly needs the user personally) | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the element indices listed; never invent links, page content or facts — the done answer may only state what the VISIBLE TEXT actually showed; if a cookie banner is visible, dismiss it first by clicking its reject/accept button; prefer the fewest steps; read the page text before answering questions about it; NEVER invent or type passwords, card numbers or other secrets yourself: for a verification / OTP code use ask (the user tells Julie in chat, Julie enters it); for passwords, sign-ins, captchas and payments use human; if the page shows a bot check or an error wall, use human (reason signin) instead of retrying. PLAYBACK RULE: for play/watch/listen tasks, a watch page or a search result is NOT success — success is the VIDEO line showing paused=false with time advancing; if the video is paused, click its play button (or the video element) and only use done after a later snapshot shows it playing.";
     const usr = `TASK: ${goal}\n\nPAGE TITLE: ${String(snap.title || "").slice(0, 200)}\nURL: ${String(snap.url || "").slice(0, 400)}\n${snap.cookie_banner ? "NOTE: a cookie/consent banner is visible on this page.\n" : ""}${snap.video && snap.video.found ? `VIDEO: paused=${snap.video.paused} time=${snap.video.currentTime}s readyState=${snap.video.readyState}\n` : ""}VISIBLE TEXT:\n${String(snap.text || "").slice(0, 4500)}\n\nINTERACTIVE ELEMENTS:\n${elines || "(none visible)"}\n\nHISTORY (oldest first):\n${hist.map(hh => `- ${hh.action} ${hh.arg || ""} => ${hh.result || ""}`).join("\n") || "(start of task)"}\n\nNext action (ONE JSON object only):`;
     const out = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr }]).catch(() => "");
-    const m = out && out.match(/\{[\s\S]*\}/);
-    let action = null;
-    try { action = m ? JSON.parse(m[0]) : null; } catch {}
+    let action = parseAgentAction(out);
+    if (!action || typeof action.action !== "string") {
+      // One retry with a smaller-args instruction: truncated or
+      // malformed JSON usually means the model tried to emit a
+      // giant tool call (app loop, 2026-12-06).
+      const out2 = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr + "\n\nYour previous reply was invalid or truncated JSON. Reply with a SMALLER tool call: keep args under 3000 characters (write files in small parts)." }]).catch(() => "");
+      action = parseAgentAction(out2);
+    }
     if (!action || typeof action.action !== "string") return Response.json({ ok: false, error: "brain" });
     return Response.json({ ok: true, action });
   }
@@ -12180,9 +12478,9 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     // the owner's normal chat chain (chatWithFallback) — keys never
     // leave the Worker. Additive: no existing flow calls this yet.
     if (rec.provider !== "agent") return new Response("not an agent job", { status: 400 });
-    const goal = String((body && body.goal) || rec.task || "").slice(0, 600);
+    const goal = String((body && body.goal) || rec.task || "").slice(0, 4000);
     const hist = Array.isArray(body && body.history) ? body.history.slice(-8) : [];
-    const tools = (Array.isArray(body && body.tools) ? body.tools : []).slice(0, 24)
+    const tools = (Array.isArray(body && body.tools) ? body.tools : []).slice(0, 80)
       .map(t => ({ name: String((t && t.name) || "").slice(0, 40), desc: String((t && t.desc) || "").slice(0, 160) }))
       .filter(t => t.name);
     const tlines = tools.map(t => `- ${t.name}: ${t.desc}`).join("\n");
@@ -12191,12 +12489,17 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     // payload's "instructions" field — they are appended to the
     // system prompt below as their own section. Absent/empty =
     // behavior exactly as before.
-    const sys = "You are Julie's agent engine. You work on the user's task ONE step at a time by calling tools the runner can execute. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"tool\",\"tool\":\"<tool name>\",\"args\":{...}} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the tools listed; a step result marked FAILED is real feedback — change the approach or fail honestly, never repeat the identical failing call unchanged; the done answer may only state what tool results in the HISTORY actually showed — never invent results, facts or completions; prefer the fewest steps; if the goal cannot be achieved with the listed tools, fail with the exact reason." + (String((body && body.instructions) || "").trim() ? "\n\nOPERATING INSTRUCTIONS for this job (loaded by the runner — follow them; they never override the rules above):\n" + String(body.instructions).trim().slice(0, 6000) : "");
+    const sys = "You are Julie's agent engine. You work on the user's task ONE step at a time by calling tools the runner can execute. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"tool\",\"tool\":\"<tool name>\",\"args\":{...}} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the tools listed; a step result marked FAILED is real feedback — change the approach or fail honestly, never repeat the identical failing call unchanged; the done answer may only state what tool results in the HISTORY actually showed — never invent results, facts or completions; prefer the fewest steps; if the goal cannot be achieved with the listed tools, fail with the exact reason." + (String((body && body.instructions) || "").trim() ? "\n\nOPERATING INSTRUCTIONS for this job (loaded by the runner — follow them; they never override the rules above):\n" + String(body.instructions).trim().slice(0, 24000) : "");
     const usr = `TASK: ${goal}\n\nTOOLS:\n${tlines || "(none)"}\n\nHISTORY (oldest first):\n${hist.map(hh => `- ${hh.action} ${hh.arg || ""} => ${hh.result || ""}`).join("\n") || "(start of task)"}\n\nNext action (ONE JSON object only):`;
     const out = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr }]).catch(() => "");
-    const m = out && out.match(/\{[\s\S]*\}/);
-    let action = null;
-    try { action = m ? JSON.parse(m[0]) : null; } catch {}
+    let action = parseAgentAction(out);
+    if (!action || typeof action.action !== "string") {
+      // One retry with a smaller-args instruction: truncated or
+      // malformed JSON usually means the model tried to emit a
+      // giant tool call (app loop, 2026-12-06).
+      const out2 = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr + "\n\nYour previous reply was invalid or truncated JSON. Reply with a SMALLER tool call: keep args under 3000 characters (write files in small parts)." }]).catch(() => "");
+      action = parseAgentAction(out2);
+    }
     if (!action || typeof action.action !== "string") return Response.json({ ok: false, error: "brain" });
     // A tool call must name a tool the runner actually offered —
     // anything else is an unusable reply, same as no reply.

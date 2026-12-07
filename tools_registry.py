@@ -701,6 +701,14 @@ def register_produce_tools(reg, root):
     return hark_produce.register_produce_tools(reg, root)
 
 
+def register_tab_tools(reg, root):
+    """Register Tab style tools (tab_style_plan, tab_frame_qc):
+    4 selectable editing styles + rendered-frame delivery QC.
+    Implementation: tab_styles.py."""
+    import tab_styles
+    return tab_styles.register_tab_tools(reg, root)
+
+
 def register_editing_tools(reg):
     """Register edit_beat_plan: beat cuts, punch-in keyframes, SFX
     accents and emphasis captions from word timings — the editing
@@ -719,6 +727,15 @@ def register_style_tools(reg, root):
 
 
 # --------------------------------------------------------- voice tools
+
+def register_app_tools(reg, root):
+    """Register html_app_check: run a workspace HTML app's script
+    in Node with DOM stubs and prove required ids/globals — the
+    test instrument app-building jobs verify with. Read-only.
+    Implementation: app_tools.py."""
+    import app_tools
+    return app_tools.register_app_tools(reg, root)
+
 
 def register_voice_tools(reg, root):
     """Register the voice tools (voice_clone_speak / voice_presets /

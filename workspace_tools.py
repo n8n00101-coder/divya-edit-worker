@@ -101,9 +101,11 @@ def _confined(root_real, path_arg):
 
 
 def _refused(path_arg):
+    base = str(path_arg or "").replace("\\", "/").rstrip("/").split("/")[-1]
+    hint = f" Use a relative path like {base!r}." if base else ""
     return False, (f"REFUSED: path {path_arg!r} escapes the job "
-                   f"workspace — file tools only work inside it; "
-                   f"use a plain relative name like 'script.txt'")
+                   f"workspace — file tools only work inside it."
+                   + hint)
 
 
 def register_workspace_tools(reg, root, job_record=None):

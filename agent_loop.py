@@ -745,7 +745,12 @@ def default_tools():
 def _arg_summary(action):
     args = action.get("args")
     if isinstance(args, dict):
-        return json.dumps(args, ensure_ascii=False)[:200]
+        # sort_keys: the repeat/failed-signature guards key on this
+        # summary — the same call with keys emitted in a different
+        # order is the same call (app loop run 2: html_app_check
+        # repeats slipped the guards on key order alone).
+        return json.dumps(args, ensure_ascii=False,
+                          sort_keys=True)[:200]
     return str(action.get("arg") or "")[:200]
 
 
@@ -797,6 +802,91 @@ def _voice_reword_hint(history):
         if result.startswith("ok:"):
             return None
     return None
+
+
+def _app_fix_hint(history):
+    """After an html_app_check failure, the next move is fixing
+    the named broken code — not calling html_app_check again
+    (app loop run 2: checks at steps 25/28/31/38/50/56/58/74/75/83
+    with no edit between). Returns the fix instruction while the
+    last app check FAILED and no file mutation has succeeded
+    since."""
+    hist = list(history or [])
+    for idx in range(len(hist) - 1, -1, -1):
+        h = hist[idx]
+        action = str(h.get("action") or "")
+        result = str(h.get("result") or "")
+        if action in ("edit_file", "file_write", "file_append") \
+                and result.startswith("ok:"):
+            return None
+        if action != "html_app_check":
+            continue
+        if result.startswith("FAILED:"):
+            broken = ""
+            marker = "broken code: "
+            if marker in result:
+                broken = result.split(marker, 1)[1][:160]
+            if "no inline <script>" in result \
+                    or "script blocks=0" in result:
+                # Missing-script failure (app loop run 11): the
+                # fix is appending the script, not searching.
+                return ("html_app_check FAILED: the app file "
+                        "has NO script yet. Call file_append "
+                        "NOW to add the <script> part defining "
+                        "window.ExpenseApp with the task's API, "
+                        "then re-run html_app_check. Do not "
+                        "search_text again — there is no broken "
+                        "code to find.")
+            hint = ("html_app_check FAILED: fix the app before "
+                    "checking again. search_text the broken code, "
+                    "edit_file the correction (string concatenation, "
+                    "no backticks), then re-run html_app_check.")
+            if broken:
+                hint += f" Broken code: {broken}"
+            return hint
+        if result.startswith("ok:"):
+            return None
+    return None
+
+
+def _app_check_due(history):
+    """True when an .html file was written/appended/edited and
+    no html_app_check has passed since the last mutation (app
+    loop run 9: the brain appended parts, then circled reads
+    for 100+ steps without ever checking the app)."""
+    hist = list(history or [])
+    mutated = False
+    for idx in range(len(hist) - 1, -1, -1):
+        h = hist[idx]
+        action = str(h.get("action") or "")
+        result = str(h.get("result") or "")
+        arg = str(h.get("arg") or "")
+        if action == "html_app_check" and result.startswith("ok:"):
+            return False
+        if action in ("edit_file", "file_write", "file_append") \
+                and result.startswith("ok:") \
+                and (".html" in arg or ".html" in result):
+            mutated = True
+            break
+    return mutated
+
+
+def _app_check_passed(history):
+    """True when the latest html_app_check passed and no file
+    mutation has happened since (app loop run 12: after PASS
+    the brain circled reads/searches instead of recording
+    director checks)."""
+    hist = list(history or [])
+    for idx in range(len(hist) - 1, -1, -1):
+        h = hist[idx]
+        action = str(h.get("action") or "")
+        result = str(h.get("result") or "")
+        if action in ("edit_file", "file_write", "file_append") \
+                and result.startswith("ok:"):
+            return False
+        if action == "html_app_check":
+            return result.startswith("ok:")
+    return False
 
 
 def _selected_from_result(result, tools):
@@ -1316,6 +1406,33 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
     def _loop_observation():
         if not director:
             return observation
+        appfix = _app_fix_hint(history)
+        if appfix:
+            parts = [appfix]
+            if observation:
+                parts.append(str(observation))
+            return " ".join(parts)
+        if _app_check_due(history):
+            parts = ["An .html app file exists and html_app_check "
+                     "has not passed since the last edit. Call "
+                     "html_app_check NOW on the app file; fix what "
+                     "it names before more reads or appends."]
+            if observation:
+                parts.append(str(observation))
+            return " ".join(parts)
+        if _app_check_passed(history):
+            nxt0 = _next_step()
+            if nxt0:
+                i0, s0 = nxt0
+                parts = [f"html_app_check PASSED. Record "
+                         f"director_check for plan step {i0} "
+                         f"({s0.get('title', '')}) NOW with "
+                         "verdict pass and evidence citing the "
+                         "html_app_check PASS. Do not read or "
+                         "search the file again."]
+                if observation:
+                    parts.append(str(observation))
+                return " ".join(parts)
         reword = _voice_reword_hint(history)
         if reword:
             parts = [reword]
@@ -1347,6 +1464,30 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                     "result. Do not call "
                     f"{named_done[0]} again.")
             else:
+                # Verb->tool nudge (app loop run 3): plan steps
+                # that say "write/build" without naming a tool
+                # left the brain circling bookkeeping tools. When
+                # no file mutation has succeeded yet and the step
+                # is a writing step, name file_write concretely.
+                suggest = ""
+                if named:
+                    suggest = f" Call {named[0]} now."
+                elif any(w in step_text.lower() for w in
+                         ("write", "build", "create", "make")):
+                    avail = {t["name"] for t in
+                             (selected_tools or tools)}
+                    mutated = any(
+                        str(h.get("action") or "") in
+                        ("file_write", "file_append", "edit_file")
+                        and str(h.get("result") or "")
+                        .startswith("ok:") for h in history)
+                    if "file_write" in avail and not mutated:
+                        suggest = (" Call file_write now to "
+                                   "create the file this step "
+                                   "needs.")
+                    elif "file_append" in avail:
+                        suggest = (" Call file_append now to "
+                                   "add the next part.")
                 parts.append(
                     f"Next unfinished plan step: {i} "
                     f"({s.get('title', '')}). Acceptance: "
@@ -1354,12 +1495,21 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                     "the tool that satisfies this step, "
                     "then director_check it. Do not call "
                     "director_plan or tool_select again."
-                    + (f" Call {named[0]} now." if named
-                       else ""))
+                    + suggest)
         else:
-            parts.append("All plan steps checked: verify "
-                         "the deliverable and call "
-                         "director_review.")
+            if _app_check_passed(history):
+                parts.append(
+                    "All plan steps checked and "
+                    "html_app_check PASSED. Call "
+                    "director_review NOW with verdict "
+                    "'deliver' and a judgement citing the "
+                    "html_app_check PASS, then finish with "
+                    "done. Do not read files or job_state "
+                    "again.")
+            else:
+                parts.append("All plan steps checked: verify "
+                             "the deliverable and call "
+                             "director_review.")
         if selected_tools:
             parts.append(
                 "tool_select SUCCEEDED; available tools: "
@@ -1444,6 +1594,17 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
         if action is None:
             return "failed", "Brain nunchi response raaledhu (agentstep unreachable) — step plan cheyyalekapoya."
         kind = str(action.get("action") or "").lower()
+        # Action-shape normalization (app loop run 8): free
+        # brains sometimes emit the tool name AS the action
+        # ({"action":"job_state","arg":{}}). When the action
+        # names an offered tool, treat it as that tool call.
+        if kind not in ("tool", "done", "fail") and kind in by_name:
+            _args = action.get("args")
+            if not isinstance(_args, dict):
+                _args = action.get("arg")
+            action = {"action": "tool", "tool": kind,
+                      "args": _args if isinstance(_args, dict) else {}}
+            kind = "tool"
         steps += 1
         if kind == "done":
             answer = str(action.get("answer") or "").strip()
@@ -1607,6 +1768,39 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
                 "finished deliverable and what 'good' looks like for "
                 "THIS task; every step carries a concrete acceptance "
                 "check you will verify afterwards with director_check.")
+        # Classify-first gate (app loop run 6): after the plan,
+        # the brain circled bookkeeping tools and never classified
+        # or executed. The procedure is plan -> tool_select ->
+        # execute. Enforce it once circling is evident (several
+        # steps with neither a classification nor a successful
+        # mutation): until tool_select succeeds, only
+        # classification and record reads run. A brain that
+        # executes promptly is never gated.
+        _circling = (
+            len(history) >= 6
+            and not any(
+                str(h.get("result") or "").startswith("ok:")
+                and str(h.get("action") or "") in
+                ("file_write", "file_append", "edit_file",
+                 "filter_csv", "publish_app")
+                for h in history))
+        if gate_refusal is None and director \
+                and _director_plan(job) \
+                and _circling \
+                and not selected_tools \
+                and not any(
+                    str(h.get("action") or "") == "tool_select"
+                    and str(h.get("result") or "").startswith("ok:")
+                    for h in history) \
+                and any(t["name"] == "tool_select" for t in tools) \
+                and name not in ("tool_select", "job_state",
+                                 "get_history", "director_check",
+                                 "set_plan"):
+            gate_refusal = (
+                "REFUSED (classify-first gate): the plan exists "
+                "but tool_select has not run yet. Call tool_select "
+                "NOW with the task text; it returns the minimal "
+                "tool set for this job, then execute plan step 1.")
         # TRAINING GUARDS (2026-11-30 supervised runs): re-planning
         # and re-classifying instead of executing burned whole
         # step budgets (runs 2-4). Mechanics, not brain memory:
@@ -1648,6 +1842,33 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
             gate_refusal = (
                 "REFUSED (reword guard): "
                 + _voice_reword_hint(history))
+        # App-fix guard (app loop run 2): after an
+        # html_app_check failure, re-checking before any file
+        # mutation is refused — the fix comes first.
+        if gate_refusal is None and name == "html_app_check" \
+                and _app_fix_hint(history):
+            gate_refusal = (
+                "REFUSED (app-fix guard): html_app_check "
+                "already FAILED and no file has been edited "
+                "since. search_text the broken code, edit_file "
+                "the correction, then call html_app_check "
+                "again.")
+        # App-check-due guard (app loop run 9): an .html app
+        # exists, html_app_check has not passed since the last
+        # edit, and the brain keeps reading bookkeeping instead
+        # of checking/fixing. Refuse read/bookkeeping calls;
+        # html_app_check, search_text, and mutations stay open.
+        if gate_refusal is None and _app_check_due(history) \
+                and name in ("file_read", "job_state",
+                             "file_list", "list_files",
+                             "tool_select", "director_plan"):
+            gate_refusal = (
+                "REFUSED (app-check guard): the app file "
+                "exists and html_app_check has not passed "
+                "since the last edit. Call html_app_check "
+                "NOW, or file_append/edit_file/file_write "
+                "to fix the app. Reads and bookkeeping "
+                "wait until the check passes.")
         # Repeat guard (supervised runs 15-17): identical
         # read-only calls with no intervening change burn the
         # step budget (file_list/script_check loops). Refuse

@@ -89,7 +89,7 @@ f4 = fails_of(v4)
 check("v4 no fails", f4 == [], str(f4))
 
 print("(c) layout planner")
-face_low = [{"kind": "face", "box": [0.4, 0.74, 0.6, 0.82]}]
+face_low = [{"kind": "face", "box": [0.4, 0.84, 0.6, 0.90]}]
 lay = layout_brain.plan_layout(face_low)
 check("captions moved off face", lay["caption_moved"] is True
       and lay["caption_overlap"] == 0.0, str(lay))

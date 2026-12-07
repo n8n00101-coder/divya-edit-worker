@@ -288,7 +288,7 @@ def _draw_beat(d, beat, p, t, card=None):
                 [cx - _uw // 2, mid_y + 150, cx + _uw // 2,
                  mid_y + 160], radius=5, fill=YEL)
     elif kind == "ring":
-        pct = float(data.get("pct", 0))
+        pct = max(0.0, min(100.0, float(data.get("pct", 0))))
         col = RED if data.get("color") == "red" else YEL
         r = int(min(cw, ch) * 0.21)
         _ring(d, cx, mid_y, r, pct / 100.0 * ap, col)
@@ -373,7 +373,7 @@ def _draw_beat(d, beat, p, t, card=None):
                 _font(44), YEL, glow=(120, 80, 0))
         return
     elif kind == "trend":
-        pct = float(data.get("pct", 0))
+        pct = max(0.0, min(100.0, float(data.get("pct", 0))))
         _up = str(data.get("dir") or "down") == "up"
         if pct:
             _text_c(d, cx, mid_y - 120,
@@ -616,8 +616,8 @@ def _extract_bg(clips, dur, tmp):
             ["ffmpeg", "-y", "-loglevel", "error", "-i", clip,
              "-vf", f"fps={FPS},scale=1080:1920:"
                     "force_original_aspect_ratio=increase,"
-                    "crop=1080:1920,eq=brightness=-0.28:"
-                    "saturation=0.75,gblur=sigma=1.2",
+                    "crop=1080:1920,eq=brightness=-0.06:"
+                    "contrast=1.06:saturation=1.05",
              "-q:v", "4", pat], check=True, timeout=300)
         got = sorted(f for f in os.listdir(tmp)
                      if f.startswith(f"bg{idx}_"))
@@ -1062,7 +1062,7 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
             src = str(b.get("source", ""))
             if src:
                 # Hark source microtext sits below the card
-                _text_c(d, W // 2, cy1 + 14, src, _font(24),
+                _text_c(d, W // 2, cy1 - 40, src, _font(24),
                         (170, 170, 170))
             _draw_caption(d, words, lines, t, zones["captions"])
             _text_c(d, W // 2, int(zones["footer"][1] * H),

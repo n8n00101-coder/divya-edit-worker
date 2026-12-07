@@ -42,34 +42,70 @@ _ROTATE = ["compare", "list", "network", "quote", "burst",
 _ICONS = ["doc", "person", "sad", "clock"]
 
 
-def _num(text):
-    """First number in text (digits or number words), or None."""
-    m = re.search(r"\b(\d+(?:\.\d+)?)\b", text)
+_SCALE_SUFFIX = {
+    "thousand": "K", "k": "K",
+    "million": "M", "m": "M",
+    "billion": "B", "b": "B",
+    "lakh": " Lakh", "lakhs": " Lakh",
+    "crore": " Cr", "crores": " Cr",
+}
+
+def _num_spec(text):
+    """Parse first real number with commas & optional scale suffix.
+    Returns dict {value, suffix, decimals, display} or None."""
+    s = str(text or "")
+    m = re.search(
+        r"(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?"
+        r"(?:\s*(thousand|million|billion|lakhs?|crores?|[kmb]))?(?![\w])",
+        s, flags=re.I)
     if m:
-        v = float(m.group(1))
-        return int(v) if v == int(v) else v
-    words = re.findall(r"[a-z]+", text.lower())
+        raw_int = m.group(1).replace(",", "")
+        dec = m.group(2) or ""
+        scale_raw = (m.group(3) or "").lower()
+        suffix = _SCALE_SUFFIX.get(scale_raw, "")
+        val = float(f"{raw_int}.{dec}" if dec else raw_int)
+        if not dec:
+            val = int(val)
+        disp = (f"{int(raw_int):,}" + (f".{dec}" if dec else "") + suffix)
+        return {"value": val, "suffix": suffix,
+                "decimals": len(dec), "display": disp}
+    words = re.findall(r"[a-z]+", s.lower())
     total = 0
     seen = False
+    _mult = {"hundred": 100, "thousand": 1000, "lakh": 100000,
+             "million": 1000000, "crore": 10000000}
     for w in words:
-        if w in _NUM_WORDS:
+        if w in _mult:
+            total = (total or 1) * _mult[w]
+            seen = True
+        elif w in _NUM_WORDS:
             total += _NUM_WORDS[w]
             seen = True
         elif seen:
             break
-    return total if seen else None
+    if seen and total > 0:
+        return {"value": total, "suffix": "", "decimals": 0,
+                "display": f"{total:,}"}
+    return None
+
+
+def _num(text):
+    """First number in text (comma-safe digits or number words), or None."""
+    spec = _num_spec(text)
+    return spec["value"] if spec else None
 
 
 def _pill(sentence):
-    words = [w for w in re.findall(r"[A-Za-z']+", sentence)
+    clean = re.sub(r"([a-z])([A-Z])", r"\1 \2", str(sentence or ""))
+    words = [w for w in re.findall(r"[A-Za-z']+", clean)
              if w.lower() not in _STOP]
     if not words:
         return "THE POINT"
     pill = " ".join(words[:2]).upper()
-    # Word-safe: never cut mid-word ("UNDERSTANDING REJE" was a
-    # shipped defect); a long first word stands alone.
     if len(pill) > 22:
         pill = words[0].upper()
+    if pill in ("CALL", "ACTION"):
+        pill = "TAKE ACTION"
     return pill
 
 
@@ -106,21 +142,54 @@ def _kind_data(sentence, idx, used, diversify=False):
         _txt = " ".join(([ _head] if _head else []) + _body)
         return "question", {"text": (_txt or "WHY") + "?",
                             "label": _label(s)}
+    mp = re.search(r"(\d+(?:\.\d+)?)\s*(?:%|percent\b)", low)
+    if not mp:
+        # Spelled-out percent ("twenty six percent higher risk"):
+        # _num_spec parses number words; the Tab-zip digit-only
+        # regex dropped these (rig: ring pct 26 failed).
+        _mwp = re.search(r"([a-z]+(?:\s+[a-z]+){0,3})\s+percent\b",
+                         low)
+        if _mwp:
+            _sp = _num_spec(_mwp.group(1))
+            if _sp and 0 < float(_sp["value"]) <= 100:
+                mp = True
+                pct_val = float(_sp["value"])
+                if pct_val > 0:
+                    col = "red" if any(k in low for k in
+                                       ("risk", "death", "die", "higher", "cancer",
+                                        "rape", "crime", "accident", "crash", "kill")) \
+                        else "green"
+                    icon = "sad" if col == "red" else "person"
+                    return "ring", {"pct": int(pct_val) if pct_val == int(pct_val) else pct_val,
+                                    "label": _label(s), "color": col,
+                                    "icon": icon}
+    if mp:
+        pct_val = float(mp.group(1))
+        if pct_val > 0:
+            col = "red" if any(k in low for k in
+                               ("risk", "death", "die", "higher", "cancer",
+                                "rape", "crime", "accident", "crash", "kill")) \
+                else "green"
+            icon = "sad" if col == "red" else "person"
+            return "ring", {"pct": int(pct_val) if pct_val == int(pct_val) else pct_val,
+                            "label": _label(s), "color": col,
+                            "icon": icon}
+    # If sentence has a major stat (comma-formatted or scaled like 12,000 or 1.5 million),
+    # prefer counter over a bare year ("In 2022, over 12,000 people...").
+    _s_no_year = re.sub(r"\b(?:in|since|from|by|year)?\s*(19|20)\d{2}\b", " ", s, flags=re.I)
+    _stat = _num_spec(_s_no_year)
+    if _stat and (_stat["suffix"] or float(_stat["value"]) >= 100):
+        return "counter", {"value": _stat["value"],
+                           "suffix": _stat["suffix"],
+                           "decimals": _stat["decimals"],
+                           "display": _stat["display"],
+                           "label": _label(s), "icon": "person"}
     m = re.search(r"\b(19|20)\d{2}\b", s)
     if m:
         rest = s[m.end():].strip(" ,")
         sub = " ".join(rest.split()[:3]).upper() or "STUDY"
         return "year", {"year": m.group(0), "sub": sub,
                         "icon": "doc"}
-    if "percent" in low or "%" in s:
-        n = _num(s)
-        col = "red" if any(k in low for k in
-                           ("risk", "death", "die", "higher")) \
-            else "yellow"
-        icon = "sad" if col == "red" else "person"
-        return "ring", {"pct": int(n or 0),
-                        "label": _label(s), "color": col,
-                        "icon": icon}
     if "not about" in low and "about" in low.split("not about")[1]:
         a = s.split("about", 1)[1].strip().split()[0].upper()
         b = s.rstrip(".").split()[-1].upper()
@@ -134,9 +203,12 @@ def _kind_data(sentence, idx, used, diversify=False):
         rest = " ".join(words[1:3]).upper()
         return "list", {"rows": [["doc", key, rest]],
                         "label": _label(s)}
-    n = _num(s)
-    if n is not None:
-        return "counter", {"value": int(n), "suffix": "",
+    spec = _num_spec(s)
+    if spec is not None and float(spec["value"]) > 0:
+        return "counter", {"value": spec["value"],
+                           "suffix": spec["suffix"],
+                           "decimals": spec["decimals"],
+                           "display": spec["display"],
                            "label": _label(s), "icon": "person"}
     # Content-true kinds only (deep mistake log D1/D2/D4/D6):
     # a stat graphic needs a real stat, a VS needs a real
@@ -483,7 +555,7 @@ def beat_plan(sentences, words, sources=None, max_beat_s=4.5,
                 if _sg else [])}
 
 
-def bg_montage(clips, duration_s, out_path, dim=-0.18,
+def bg_montage(clips, duration_s, out_path, dim=0.0,
                zoom_end=1.10):
     """Workspace clips -> one dimmed moving montage mp4 of
     duration_s (1080x1920, slow zoompan per clip, looped)."""
@@ -494,7 +566,7 @@ def bg_montage(clips, duration_s, out_path, dim=-0.18,
     dur = float(duration_s)
     tmp = out_path + ".tmp"
     os.makedirs(tmp, exist_ok=True)
-    seg = max(3.0, dur / max(1, len(clips)))
+    seg = min(3.5, max(2.2, dur / max(1, len(clips))))
     parts = []
     try:
         for i, c in enumerate(clips):

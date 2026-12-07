@@ -100,7 +100,14 @@ def _numbers(text):
 def check_number_match(scenes):
     checks = []
     for i, scene in enumerate(scenes or []):
-        overlay = scene.get("overlay") or scene.get("on_screen") or ""
+        parts = [str(scene.get("overlay") or ""),
+                 str(scene.get("on_screen") or "")]
+        _d = scene.get("data") or {}
+        if isinstance(_d, dict):
+            for _k in ("display", "value", "pct", "year"):
+                if _d.get(_k) is not None and _d.get(_k) != "":
+                    parts.append(str(_d.get(_k)))
+        overlay = " ".join(parts)
         shown = _numbers(overlay)
         if not shown:
             continue
@@ -324,8 +331,11 @@ def check_depth(plan):
     checks = []
     scenes = plan.get("scenes") or plan.get("beats") or []
     bg = str(plan.get("bg_type") or "")
+    _tab_bg_ok = bg == "code" and bool(
+        plan.get("tab_style") or plan.get("style"))
     checks.append(_check(
-        "HARK-DEPTH-BGMOTION", bg in ("footage", "animated"),
+        "HARK-DEPTH-BGMOTION",
+        bg in ("footage", "animated") or _tab_bg_ok,
         f"background type {bg or 'undeclared'} (moving "
         "footage or code-drawn animated bg; stills fail)"))
     kinds = [str(s.get("graphic") or s.get("kind") or "")
@@ -385,6 +395,397 @@ def check_depth(plan):
     return checks
 
 
+# --- Tab gates (2026-12-06, Tab's spec via Ajju) -------------
+# Deterministic delivery gates for Tab's bug list + style rules.
+# A FAIL blocks delivery as success: rework or honest failure.
+
+_TAB_BANNED_VISUALS = {"ludo", "pawn", "pawns", "chat",
+                       "chat_bubble", "chatbubble", "calendar",
+                       "filmstrip", "green_arrow", "arrow_up",
+                       "up_arrow"}
+_TAB_NEGATIVE = {"risk", "death", "die", "dies", "dying",
+                 "higher", "worse", "fall", "falls", "drop",
+                 "drops", "decline", "pain", "hurt", "danger",
+                 "dangerous", "kill", "kills", "lose", "loses",
+                 "fail", "fails", "broken", "damage"}
+_TAB_STAT_KINDS = {"counter", "ring", "trend"}
+_TAB_STOP = {"the", "a", "an", "and", "or", "but", "so", "it",
+             "is", "are", "was", "were", "your", "you", "in",
+             "on", "of", "to", "for", "with", "this", "that",
+             "here", "there", "from", "into", "than", "then"}
+_NUM_WORD_VALS = {"one": 1, "two": 2, "three": 3, "four": 4,
+                  "five": 5, "six": 6, "seven": 7, "eight": 8,
+                  "nine": 9, "ten": 10, "eleven": 11,
+                  "twelve": 12, "thirteen": 13, "fourteen": 14,
+                  "fifteen": 15, "sixteen": 16,
+                  "seventeen": 17, "eighteen": 18,
+                  "nineteen": 19, "twenty": 20, "thirty": 30,
+                  "forty": 40, "fifty": 50, "sixty": 60,
+                  "seventy": 70, "eighty": 80, "ninety": 90,
+                  "hundred": 100, "zero": 0}
+_NUM_MULT = {"thousand": 1000, "million": 1000000,
+             "lakh": 100000, "crore": 10000000}
+_TAB_VOCAB = {"who", "taught", "us", "sexual", "violence",
+              "call", "help", "loneliness", "hurts", "like",
+              "pain", "why", "your", "brain", "feels",
+              "rejection", "social", "media", "the", "truth",
+              "about", "never", "told", "you"}
+
+
+def _spoken_numbers(text):
+    """Numbers as spoken: comma-grouped digits stay ONE number
+    ('12,000' -> 12000) and number words compose ('twelve
+    thousand' -> 12000)."""
+    out = set()
+    for raw in re.findall(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?"
+                          r"|\d+(?:\.\d+)?", str(text or "")):
+        out.add(float(raw.replace(",", "")))
+    total, seen = 0.0, False
+    for w in re.findall(r"[a-z]+", str(text or "").lower()):
+        if w in _NUM_MULT and seen:
+            total *= _NUM_MULT[w]
+        elif w in _NUM_WORD_VALS:
+            total += _NUM_WORD_VALS[w]
+            seen = True
+        elif seen:
+            out.add(total)
+            total, seen = 0.0, False
+    if seen:
+        out.add(total)
+    return out
+
+
+def _tab_scenes(plan):
+    plan = plan or {}
+    scenes = plan.get("scenes") or []
+    if scenes and (scenes[0].get("vo") or scenes[0].get("data")):
+        return scenes
+    out = []
+    for b in plan.get("beats") or []:
+        data = b.get("data") or {}
+        overlay = " ".join(
+            str(data.get(k, "")) for k in
+            ("keyword", "text", "label", "line")).strip()
+        out.append({
+            "kind": "graphic", "graphic": b.get("kind"),
+            "data": data, "vo": b.get("vo", ""),
+            "overlay": overlay,
+            "duration": round(float(b.get("end", 0))
+                              - float(b.get("start", 0)), 3),
+            "start": b.get("start", 0), "end": b.get("end", 0),
+            "source": b.get("source", ""),
+            "change_times": b.get("change_times") or [],
+            "clip": b.get("clip"),
+            "scene_mode": b.get("scene_mode"),
+        })
+    return out
+
+
+def _title_fits(text, max_w=1010):
+    try:
+        import os
+        from PIL import Image, ImageDraw, ImageFont
+        here = os.path.dirname(os.path.abspath(__file__))
+        path = os.path.join(here, "Anton.ttf")
+        d = ImageDraw.Draw(Image.new("RGB", (10, 10)))
+        for sz in range(94, 27, -4):
+            f = ImageFont.truetype(path, sz)
+            bb = d.textbbox((0, 0), str(text), font=f)
+            if bb[2] - bb[0] <= max_w:
+                return True
+        return False
+    except Exception:
+        return len(str(text)) * 0.55 * 28 <= max_w
+
+
+def _merged_token(token):
+    t = re.sub(r"[^A-Z]", "", str(token or "").upper())
+    if len(t) < 9 or t.lower() in _TAB_VOCAB:
+        return False
+    # Can the token be split into 2+ known words with no
+    # space? ("SEXUALVIOLENCE", "WHOTAUGHTUS")
+    n = len(t)
+
+    def cover(i, parts):
+        if i == n:
+            return parts >= 2
+        for j in range(i + 2, n + 1):
+            if t[i:j].lower() in _TAB_VOCAB and cover(j, parts + 1):
+                return True
+        return False
+    return cover(0, 0)
+
+
+def tab_checks(plan):
+    """Tab delivery gates over a plan dict (style + scenes or
+    beats). Every Tab bug class maps to a named FAIL."""
+    import tab_styles
+    plan = plan or {}
+    checks = []
+    style = tab_styles.normalize_style(
+        plan.get("tab_style") or plan.get("style"))
+    scenes = _tab_scenes(plan)
+    dur_total = float(plan.get("duration_s")
+                      or _plan_duration(scenes) or 0)
+
+    # TAB-STYLE: selectable style honored.
+    style_ok, style_detail = True, f"style={style}"
+    if style == "documentary":
+        style_ok = (plan.get("bg_type") == "footage"
+                    and plan.get("grade") == "filmic"
+                    and plan.get("vignette") == "light")
+        style_detail += (" (needs footage bg, filmic grade, "
+                         "light vignette)")
+    elif style == "kinetic_typography":
+        kinds = [str(s.get("graphic") or s.get("kind") or "")
+                 for s in scenes]
+        kin = sum(1 for k in kinds
+                  if k in ("kinetic_text", "counter", "ring",
+                           "year"))
+        style_ok = bool(kinds) and kin / len(kinds) >= 0.6
+        style_detail += f" (kinetic/stat beats {kin}/{len(kinds)})"
+    elif style == "hybrid":
+        modes = [s.get("scene_mode") for s in scenes]
+        alt = all(modes[i] != modes[i - 1]
+                  for i in range(1, len(modes))) if modes else False
+        style_ok = bool(modes) and alt
+        style_detail += f" (scene modes alternate: {alt})"
+    checks.append(_check("TAB-STYLE", style_ok, style_detail))
+
+    # TAB-NUMBER: comma numbers intact, no zero defaults,
+    # on-screen numbers equal spoken numbers.
+    num_bad = []
+    for i, s in enumerate(scenes):
+        data = s.get("data") or {}
+        kind = str(s.get("graphic") or s.get("kind") or "")
+        spoken = _spoken_numbers(s.get("vo") or s.get("line"))
+        shown = set()
+        for raw in re.findall(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?"
+                              r"|\d+(?:\.\d+)?",
+                              str(s.get("overlay") or "")):
+            shown.add(float(raw.replace(",", "")))
+            _v = float(raw.replace(",", ""))
+            _is_year = 1900 <= _v <= 2099 and "." not in raw
+            if _v >= 1000 and "," not in raw and not _is_year:
+                num_bad.append(f"scene {i}: {raw} lacks comma "
+                               "grouping")
+        for key in ("value", "pct", "year"):
+            if data.get(key) is not None:
+                shown.add(float(data[key]))
+        extra = shown - spoken
+        if extra:
+            num_bad.append(f"scene {i}: shown {sorted(extra)} "
+                           f"not spoken {sorted(spoken)}")
+        if kind in _TAB_STAT_KINDS:
+            val = data.get("value", data.get("pct"))
+            if val is None or (float(val) == 0
+                               and 0.0 not in spoken):
+                num_bad.append(f"scene {i}: {kind} defaults "
+                               "to zero without a spoken zero")
+    checks.append(_check("TAB-NUMBER", not num_bad,
+                         "; ".join(num_bad) or
+                         "numbers match voice, commas intact"))
+
+    # TAB-TITLE-FIT: titles/watermarks fit their box, spaces
+    # preserved, no clipped fragments.
+    title_lines = plan.get("title_lines") or (
+        (plan.get("top_title") or {}).get("lines")) or []
+    title_bad = []
+    for ln in title_lines:
+        if not _title_fits(ln):
+            title_bad.append(f"title {ln!r} does not fit box")
+        for tok in str(ln).split():
+            if _merged_token(tok):
+                title_bad.append(f"title token {tok!r} lost "
+                                 "its spaces")
+    full = str(plan.get("full_title") or "")
+    joined = " ".join(str(x) for x in title_lines)
+    if full and re.sub(r"\s+", "", full).upper() == \
+            re.sub(r"\s+", "", joined).upper() \
+            and re.sub(r"\s+", " ", full).strip().upper() != \
+            re.sub(r"\s+", " ", joined).strip().upper():
+        title_bad.append("title lines lost spaces vs full title")
+    footer = str(plan.get("footer") or "")
+    if footer and not _title_fits(footer, max_w=700):
+        title_bad.append("watermark/footer does not fit")
+    checks.append(_check("TAB-TITLE-FIT", not title_bad,
+                         "; ".join(title_bad) or
+                         "titles fit, spaces intact"))
+
+    # TAB-BLANK: full timeline coverage, no empty beats.
+    blank_bad = []
+    if not scenes:
+        blank_bad.append("no scenes")
+    cursor = 0.0
+    for i, s in enumerate(scenes):
+        start = float(s.get("start", cursor))
+        end = float(s.get("end", start + float(
+            s.get("duration") or 0)))
+        if start - cursor > 0.05:
+            blank_bad.append(f"gap {cursor:.2f}-{start:.2f}s")
+        if not (s.get("graphic") or s.get("kind")
+                or s.get("clip")):
+            blank_bad.append(f"scene {i} has no visual")
+        cursor = max(cursor, end)
+    if dur_total and dur_total - cursor > 0.05:
+        blank_bad.append(f"tail gap to {dur_total:.2f}s")
+    checks.append(_check("TAB-BLANK", not blank_bad,
+                         "; ".join(blank_bad) or
+                         "timeline fully covered"))
+
+    # TAB-CLIP-REUSE: no stock clip twice in one video.
+    bg = [str(c) for c in (plan.get("bg_clips") or [])]
+    scene_clips = [str(s["clip"]) for s in scenes
+                   if s.get("clip")]
+    dupes = sorted(
+        {c for c in bg if bg.count(c) > 1}
+        | {c for c in scene_clips if scene_clips.count(c) > 1})
+    checks.append(_check("TAB-CLIP-REUSE", not dupes,
+                         f"reused clips: {dupes}" if dupes
+                         else "no clip repeats"))
+
+    # TAB-OFFTOPIC: banned graphics + green-for-negative.
+    off_bad = []
+    for i, s in enumerate(scenes):
+        data = s.get("data") or {}
+        tokens = set()
+        for v in (s.get("graphic"), s.get("kind"),
+                  s.get("visual"), data.get("icon"),
+                  data.get("visual")):
+            tokens |= set(re.findall(r"[a-z_]+",
+                                     str(v or "").lower()))
+        hit = tokens & _TAB_BANNED_VISUALS
+        if hit:
+            off_bad.append(f"scene {i}: banned visual {hit}")
+        words = set(re.findall(r"[a-z']+",
+                               str(s.get("vo") or "").lower()))
+        negative = bool(words & _TAB_NEGATIVE)
+        if negative and str(data.get("color") or "") == "green":
+            off_bad.append(f"scene {i}: green for a negative "
+                           "stat")
+        if negative and str(data.get("dir") or "") == "up":
+            off_bad.append(f"scene {i}: upward trend for a "
+                           "negative line")
+    checks.append(_check("TAB-OFFTOPIC", not off_bad,
+                         "; ".join(off_bad) or
+                         "graphics on-topic, colors honest"))
+
+    # TAB-PACING: visual change every 2-3.5s (hybrid <=4s).
+    pace_bad = []
+    max_beat = 4.0 if style == "hybrid" else 3.5
+    for i, s in enumerate(scenes):
+        d = float(s.get("duration")
+                  or (float(s.get("end", 0))
+                      - float(s.get("start", 0))))
+        if d < 0.8:
+            pace_bad.append(f"scene {i} is {d}s (blink cut)")
+        if d > max_beat:
+            changes = sorted(float(c) for c in
+                             (s.get("change_times") or []))
+            pts = [float(s.get("start", 0))] + changes + \
+                [float(s.get("end", 0))]
+            if any(pts[j + 1] - pts[j] > 3.5
+                   for j in range(len(pts) - 1)):
+                pace_bad.append(f"scene {i} holds {d}s without "
+                                "a visual change")
+    checks.append(_check("TAB-PACING", not pace_bad,
+                         "; ".join(pace_bad) or
+                         "visual change every <=3.5s"))
+
+    # TAB-LINE-MATCH: visual shares content with spoken line.
+    match_bad = []
+    for i, s in enumerate(scenes):
+        vo_words = {w for w in re.findall(
+            r"[a-z']{4,}", str(s.get("vo") or "").lower())
+            if w not in _TAB_STOP}
+        data = s.get("data") or {}
+        vis_text = " ".join(str(x) for x in (
+            s.get("overlay"), data.get("keyword"),
+            data.get("label"), data.get("text"),
+            data.get("line")) if x)
+        vis_words = {w for w in re.findall(
+            r"[a-z']{4,}", vis_text.lower()) if w not in _TAB_STOP}
+        spoken_nums = _spoken_numbers(s.get("vo"))
+        shown_nums = _spoken_numbers(vis_text)
+        if vo_words and not (vo_words & vis_words) \
+                and not (spoken_nums & shown_nums):
+            match_bad.append(f"scene {i}: visual shares no "
+                             "content with its line")
+    checks.append(_check("TAB-LINE-MATCH", not match_bad,
+                         "; ".join(match_bad) or
+                         "every visual matches its line"))
+
+    # TAB-CAPTION: safe zone, 4-6 words, no bottom overlap.
+    cap_bad = []
+    zone = plan.get("caption_zone") or (
+        (plan.get("zones") or {}).get("captions"))
+    if not zone:
+        cap_bad.append("caption zone not declared")
+    elif float(zone[3]) > 0.80:
+        cap_bad.append(f"caption zone ends {zone[3]} inside "
+                       "the bottom-20% UI area")
+    max_words = plan.get("caption_max_words")
+    if max_words is None or int(max_words) > 6:
+        cap_bad.append("caption max words undeclared or >6")
+    for ln in plan.get("caption_lines") or []:
+        if len(str(ln).split()) > 6:
+            cap_bad.append(f"caption line over 6 words: {ln!r}")
+    zones = plan.get("zones") or {}
+    foot = zones.get("footer")
+    if zone and foot:
+        overlap = (min(float(zone[2]), float(foot[2]))
+                   - max(float(zone[0]), float(foot[0]))) * \
+                  (min(float(zone[3]), float(foot[3]))
+                   - max(float(zone[1]), float(foot[1])))
+        if overlap > 0:
+            cap_bad.append("captions overlap footer text")
+    checks.append(_check("TAB-CAPTION", not cap_bad,
+                         "; ".join(cap_bad) or
+                         "captions in safe zone, <=6 words"))
+
+    # TAB-HOOK: sharp visual+script hook inside 2s.
+    hook_text = str(plan.get("hook") or
+                    (scenes[0].get("vo") if scenes else ""))
+    first_start = float(scenes[0].get("start", 0)) if scenes else 99
+    scored = hooks_lib.score_hook(hook_text)["total"] \
+        if hook_text else 0
+    _hook_words = [w for w in re.findall(
+        r"[a-z']{3,}", hook_text.lower()) if w not in _TAB_STOP]
+    _question_hook = ("?" in hook_text or hook_text.lower(
+    ).startswith(("why", "how", "what"))) and len(_hook_words) >= 4
+    hook_ok = (first_start <= 0.1
+               and (scored >= HOOK_MIN_SCORE or _question_hook)
+               and not hook_text.lower().startswith(
+                   "did you know"))
+    checks.append(_check(
+        "TAB-HOOK", hook_ok,
+        f"first beat at {first_start}s, hook score {scored} "
+        f"(floor {HOOK_MIN_SCORE}, never 'Did you know')"))
+
+    # TAB-AUDIO: smooth transitions, per-beat SFX, ducked
+    # music, measured loudness.
+    audio_bad = []
+    trans = {str(t).lower() for t in plan.get("transitions")
+             or []}
+    if len(trans & {"cut", "zoom", "dissolve", "crossfade",
+                    "slide", "scale"}) < 2:
+        audio_bad.append("fewer than 2 smooth transitions")
+    moves = plan.get("edit_moves") or {}
+    if int(moves.get("sfx", 0)) < max(1, len(scenes)):
+        audio_bad.append("SFX accents below one per beat")
+    if not plan.get("music_ducked"):
+        audio_bad.append("music ducking not declared")
+    loud = plan.get("loudness") or {}
+    tp = loud.get("true_peak_dbtp", loud.get("true_peak_db"))
+    if tp is None or float(tp) > TRUE_PEAK_MAX_DB:
+        audio_bad.append("loudness/true peak not measured "
+                         "inside bounds")
+    checks.append(_check("TAB-AUDIO", not audio_bad,
+                         "; ".join(audio_bad) or
+                         "transitions+SFX+ducking measured"))
+    return checks
+
+
 def hark_checks(plan):
     """All Hark gates over a plan dict: {scenes, loudness,
     silence_gaps}. Returns taste_pack-shaped check dicts."""
@@ -401,6 +802,9 @@ def hark_checks(plan):
     checks += check_edit_density(plan)
     checks += check_caption_style(plan)
     checks += check_format(plan)
+    if plan.get("require_tab") or plan.get("tab_style") \
+            or plan.get("style"):
+        checks += tab_checks(plan)
     return checks
 
 
@@ -426,4 +830,25 @@ def register_hark_tools(reg):
         {"plan": {"type": "object", "required": True,
                   "desc": "plan dict with scenes list"}},
         _gate, mutating=False, needs_allow=False, timeout=15)
+
+    def _tab_gate(args):
+        plan = dict(args.get("plan") or {})
+        plan["require_tab"] = True
+        checks = tab_checks(plan)
+        fails = hark_critical_fails(checks)
+        return True, {"checks": checks, "fails": len(fails),
+                      "delivery_allowed": not fails}
+
+    reg.register(
+        "tab_gate_check",
+        "Run the Tab delivery gates over a plan {style, scenes/"
+        "beats, title_lines, caption_zone, transitions, "
+        "loudness}: number integrity (comma numbers intact, no "
+        "zero defaults), title fit/spaces, blank coverage, clip "
+        "reuse, off-topic graphics, 2-3.5s pacing, line match, "
+        "caption safe zone, 2s hook, transitions/SFX/ducking. "
+        "delivery_allowed=false means rework. Read-only.",
+        {"plan": {"type": "object", "required": True,
+                  "desc": "plan dict with style + scenes"}},
+        _tab_gate, mutating=False, needs_allow=False, timeout=15)
     return reg
