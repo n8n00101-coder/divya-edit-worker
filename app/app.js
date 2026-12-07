@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v205";
+const APP_V = "julie-v206";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -261,6 +261,11 @@ Object.assign(T.te, { voiceAllowHint: "Avunu ani cheppandi, lekapothe Allow butt
 Object.assign(T.en, { voiceAllowHint: "Say yes to allow, or tap Allow." });
 Object.assign(T.hi, { voiceAllowHint: "Allow karne ke liye haan bolen, ya Allow dabayen." });
 Object.assign(T["hi-Latn"], { voiceAllowHint: "Allow karne ke liye haan bolo, ya Allow dabao." });
+// v206 (Ajju 2026-12-07): All-Time Allow — one allow for a whole task.
+Object.assign(T.te, { alltimeNo: "Vadhu", alltimeGranted: "All-Time Allow ✓ — ee task lo malli adaganu", alltimeRevoked: "All-Time Allow revoke chesa — ippati nunchi malli aduguthundhi", alltimeDeclined: "All-Time Allow vadhu — allows ki okkokati aduguthundhi", alltimeRevoke: "Revoke", alltimeGrantDone: "All-Time Allow ✓ — ee task lo anni allows deenithone continue avthayi" });
+Object.assign(T.en, { alltimeNo: "No", alltimeGranted: "All-Time Allow ✓ — I won't ask again in this task", alltimeRevoked: "All-Time Allow revoked — I'll ask again for allows from now on", alltimeDeclined: "No All-Time Allow — I'll ask for each allow", alltimeRevoke: "Revoke", alltimeGrantDone: "All-Time Allow ✓ — every allow in this task continues with it" });
+Object.assign(T.hi, { alltimeNo: "नहीं", alltimeGranted: "ऑल-टाइम अलाउ ✓ — इस task में फिर नहीं पूछूँगी", alltimeRevoked: "ऑल-टाइम अलाउ रद्द किया — अब से allows के लिए फिर पूछूँगी", alltimeDeclined: "ऑल-टाइम अलाउ नहीं — हर allow के लिए पूछूँगी", alltimeRevoke: "रद्द करें", alltimeGrantDone: "ऑल-टाइम अलाउ ✓ — इस task के सभी allows इसी से चलते रहेंगे" });
+Object.assign(T["hi-Latn"], { alltimeNo: "Nahi", alltimeGranted: "All-Time Allow ✓ — is task me phir nahi poochungi", alltimeRevoked: "All-Time Allow revoke kiya — ab se allows ke liye phir poochungi", alltimeDeclined: "All-Time Allow nahi — har allow ke liye poochungi", alltimeRevoke: "Revoke", alltimeGrantDone: "All-Time Allow ✓ — is task ke sab allows isi se continue honge" });
 const t = (k, ...a) => { const v = (T[S.lang] || T.te)[k]; return typeof v === "function" ? v(...a) : v ?? k; };
 // v195 (Ajju screenshots): app-rendered chat lines mirror the CHAT
 // language (the user's message), not only the UI language — a
@@ -325,6 +330,14 @@ $("#sheet")?.addEventListener("click", e => { if (e.target.id === "sheet") { $("
    Allow is the fallback. */
 const VAllow = { id: 0, current: null, active: false };
 let setupBoxGmailAsked = false, setupBoxGmailVa = null; // v202: voice-ask state for the in-chat Gmail button
+let alltimeStateCache = {}; // v206: All-Time Allow state per task id — true = granted, false = none/revoked (in-memory only, never persisted)
+let alltimeFetching = {}; // v206: task id -> in-flight state fetch (one GET per task id, not per poll)
+async function alltimeFetch(taskId) {
+  if (!taskId || taskId in alltimeStateCache) return alltimeStateCache[taskId];
+  if (alltimeFetching[taskId]) return alltimeFetching[taskId];
+  alltimeFetching[taskId] = api("tasks/allow?taskId=" + encodeURIComponent(taskId)).then(r => { const ok = !!(r && r.ok && r.alltime && !r.alltime.revoked); alltimeStateCache[taskId] = ok; return ok; }).catch(() => { alltimeStateCache[taskId] = false; return false; }).finally(() => { delete alltimeFetching[taskId]; });
+  return alltimeFetching[taskId];
+}
 const V_ALLOW_YES = new Set(["yes", "yeah", "yep", "yup", "allow", "allowed", "ok", "okay", "okey", "avunu", "avunandi", "avuna", "sare", "sarey", "cheyu", "cheyyi", "cheyandi", "haan", "han", "haa", "ji", "అవును", "సరే", "చేయి", "हाँ", "हां", "करो"]);
 const V_ALLOW_NO = new Set(["no", "nope", "nah", "not", "later", "cancel", "stop", "vadhu", "vaddhu", "vaddu", "kadhu", "kadu", "nahi", "nahin", "na", "వద్దు", "కాదు", "नहीं", "नही"]);
 function vAllowWord(heard) {
@@ -1318,6 +1331,16 @@ function planAction(a) {
     };
   }
   else if (a.type === "allow") { out.buttons.push({ label: t("allow"), voiceAllow: true, fn: async () => { const r = await api("notifications/allow", { method: "POST", json: { id: a.id }, primary: true }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); } }); }
+  else if (a.type === "alltime") {
+    // v206: All-Time Allow — one allow for the whole task. Allow (asked
+    // two ways: on-screen + voice, via voiceAllow) grants it; No declines
+    // for this task and the task asks per allow as today. The button is
+    // disabled via the click event's currentTarget — voiceAllowForButtons
+    // wraps fn in an arrow, so `this` is lost — after a tap the button
+    // disables itself, so the ask is once per task.
+    out.buttons.push({ label: t("allow"), voiceAllow: true, fn: async function(ev) { const btn = ev && ev.currentTarget; const r = await api("tasks/allow", { method: "POST", json: { taskId: a.taskId } }).catch(() => ({})); if (r && r.ok) { try { if (btn) { btn.disabled = true; btn.textContent = "✓ " + t("allow"); } } catch {} toast(t("alltimeGrantDone"), true); alltimeStateCache[a.taskId] = true; loadSetupState(); } else toast(t("notifExpired"), false); } });
+    out.buttons.push({ label: t("alltimeNo"), alt: true, fn: async function(ev) { const btn = ev && ev.currentTarget; try { if (btn) btn.disabled = true; } catch {} toast(t("alltimeDeclined"), true); } });
+  }
   else if (a.type === "subscribe") out.buttons.push({ label: t("subBtn"), href: "#/plan" });
   else if (a.type === "route" && ROUTES.includes(a.to)) { out.buttons.push({ label: t("s" + a.to[0].toUpperCase() + a.to.slice(1)), href: "#/" + a.to }); out.auto = () => go(a.to); }
   return out;
@@ -4698,6 +4721,25 @@ function renderSetupBox(d) {
   if (!paused0 && ownerTab && activeTab() && activeTab().id !== ownerTab) { if (setupBoxEl && document.body.contains(setupBoxEl)) setupBoxEl.remove(); setupBoxEl = null; return; }
   if (!ownerTab && activeTab()) store.set("setupTab", activeTab().id);
   const browseActive0 = d.browse && d.browse.active;
+  // v206: an active agent job owns the task card when no setup/browse job
+  // is active — the chat ask (Allow/No) is the one-time grant, and this
+  // compact card shows the live All-Time Allow state with a Revoke
+  // button. (The setup card wins when a setup job is also running; the
+  // chat buttons + "allow cancel cheyu" still cover that agent job.)
+  const agentJob = d.agent && d.agent.active ? d.agent : null;
+  const setupRunning0 = !!(d.current && (d.current.state === "running" || d.current.state === "paused")) || steps0.length > 0;
+  if (agentJob && !setupRunning0 && !browseActive0) {
+    if (!setupBoxEl || !document.body.contains(setupBoxEl)) { $("#msgs .empty")?.remove(); setupBoxEl = document.createElement("div"); setupBoxEl.className = "msg bot setup-box"; $("#msgs").appendChild(setupBoxEl); }
+    const st = alltimeStateCache[agentJob.job];
+    let html = `<b>${esc(agentJob.task || "")}</b><div class="muted small">${esc((agentJob.step || agentJob.state || "") + (agentJob.note ? " — " + agentJob.note : ""))}</div>`;
+    if (st === true) html += `<div>${esc(t("alltimeGranted"))}</div><div class="act"><button class="pill" data-a="alltime-revoke">${esc(t("alltimeRevoke"))}</button></div>`;
+    else if (st === undefined) alltimeFetch(agentJob.job).then(() => { if (lastSetupStatus === d) renderSetupBox(d); });
+    setupBoxEl.innerHTML = html;
+    const rb = setupBoxEl.querySelector('[data-a="alltime-revoke"]');
+    if (rb) rb.onclick = async () => { const r = await api("tasks/allow/revoke", { method: "POST", json: { taskId: agentJob.job } }).catch(() => ({})); if (r && r.ok) { alltimeStateCache[agentJob.job] = false; toast(t("alltimeRevoked"), true); loadSetupState(); } else toast(t("notifExpired"), false); };
+    scrollDown();
+    return;
+  }
   if (!paused0 && !browseActive0 && d.state !== "done" && d.state !== "failed") {
     if (!setupBoxEl || !document.body.contains(setupBoxEl)) { $("#msgs .empty")?.remove(); setupBoxEl = document.createElement("div"); setupBoxEl.className = "msg bot setup-box"; $("#msgs").appendChild(setupBoxEl); }
     setupBoxEl.innerHTML = `<span class="muted small">${esc(tt("setupRunning"))} ${esc(tChat("setupFeedLine", lastUserText()))}</span>`;
@@ -5150,7 +5192,7 @@ async function pollSetup() {
     // a "Setup running…" logo pill in a chat where nothing is running.
     // Idle means: no box, no pill, stop polling. An active or
     // not-yet-reported browse still renders its card below.
-    if (state === "not-started" && !d.active && !d.current && !(d.browse && (d.browse.active || !d.browse.reported))) {
+    if (state === "not-started" && !d.active && !d.current && !(d.browse && (d.browse.active || !d.browse.reported)) && !(d.agent && d.agent.active)) {
       stopSetupPoll(); setLive("setup", "");
       if (setupBoxEl && document.body.contains(setupBoxEl)) { setupBoxEl.remove(); setupBoxEl = null; }
       return;
@@ -5171,7 +5213,7 @@ async function pollSetup() {
       stopSetupPoll(); setLive("setup", "");
       return;
     }
-    if (d.active || d.steps || d.current || (d.browse && (d.browse.active || !d.browse.reported))) renderSetupBox(d);
+    if (d.active || d.steps || d.current || (d.browse && (d.browse.active || !d.browse.reported)) || (d.agent && d.agent.active)) renderSetupBox(d);
   };
   tick(); // v156: self-scheduling with backoff (was a flat 10s interval)
 }
