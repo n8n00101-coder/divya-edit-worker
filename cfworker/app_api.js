@@ -2726,6 +2726,21 @@ const KEYPROV = {
     const cj = await c.json().catch(() => ({}));
     return { ok: c.ok, status: c.ok ? 200 : r.status, msg: c.ok ? "" : (j.error?.message || "") + " / chat " + c.status + " " + (cj.error?.message || ""), who: c.ok ? "OpenRouter" : "" }; } },
   gemini: { name: "Gemini", test: async k => { const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=${encodeURIComponent(k)}`); return { ok: r.ok, status: r.status, who: r.ok ? "AI Studio" : "" }; } },
+  // MODELS FIX (Ajju 2026-12-07): the 8 CHAT_POOL providers had NO
+  // KEYPROV test, so keys/save rejected them ("unknown provider") and
+  // a key for them could only enter via Manual — Add Model (umodel: +
+  // ukey:custom). These tests are the providers' own /v1/models
+  // endpoints (the same ones AUTO_PROBE uses): paste -> test -> load
+  // now works for every chat-model provider, so Julie never asks for
+  // a fresh login for a key that can be pasted.
+  cohere: { name: "Cohere", test: async k => { const r = await fetch("https://api.cohere.ai/compatibility/v1/models", { headers: { Authorization: `Bearer ${k}` } }); return { ok: r.ok, status: r.status, who: r.ok ? "Cohere" : "" }; } },
+  together: { name: "Together AI", test: async k => { const r = await fetch("https://api.together.xyz/v1/models", { headers: { Authorization: `Bearer ${k}` } }); return { ok: r.ok, status: r.status, who: r.ok ? "Together AI" : "" }; } },
+  sambanova: { name: "SambaNova", test: async k => { const r = await fetch("https://api.sambanova.ai/v1/models", { headers: { Authorization: `Bearer ${k}` } }); return { ok: r.ok, status: r.status, who: r.ok ? "SambaNova" : "" }; } },
+  fireworks: { name: "Fireworks AI", test: async k => { const r = await fetch("https://api.fireworks.ai/inference/v1/models", { headers: { Authorization: `Bearer ${k}` } }); return { ok: r.ok, status: r.status, who: r.ok ? "Fireworks AI" : "" }; } },
+  cerebras: { name: "Cerebras", test: async k => { const r = await fetch("https://api.cerebras.ai/v1/models", { headers: { Authorization: `Bearer ${k}` } }); return { ok: r.ok, status: r.status, who: r.ok ? "Cerebras" : "" }; } },
+  nvidia: { name: "NVIDIA NIM", test: async k => { const r = await fetch("https://integrate.api.nvidia.com/v1/models", { headers: { Authorization: `Bearer ${k}` } }); return { ok: r.ok, status: r.status, who: r.ok ? "NVIDIA NIM" : "" }; } },
+  mistral: { name: "Mistral AI", test: async k => { const r = await fetch("https://api.mistral.ai/v1/models", { headers: { Authorization: `Bearer ${k}` } }); return { ok: r.ok, status: r.status, who: r.ok ? "Mistral AI" : "" }; } },
+  ai21: { name: "AI21", test: async k => { const r = await fetch("https://api.ai21.com/studio/v1/models", { headers: { Authorization: `Bearer ${k}` } }); return { ok: r.ok, status: r.status, who: r.ok ? "AI21" : "" }; } },
   cloudflare: { name: "Cloudflare", test: async k => {
     const h = { Authorization: `Bearer ${k}` };
     let r = await fetch("https://api.cloudflare.com/client/v4/user/tokens/verify", { headers: h }); let j = await r.json().catch(() => ({}));
@@ -2850,6 +2865,61 @@ async function storeKey(env, n, prov, key, res) {
     }
   } catch {}
   await env.KV.put(`ukey:${n}:${prov}`, JSON.stringify({ ct: await sealKey(env, n, prov, key), at: Date.now(), ok: true, who: res.who || "", tested: Date.now(), source: res.source === "manual" ? "manual" : "divya" }));
+}
+// W2 identity-set merge (convergence with divya.js, where this lives
+// at its W2 location): linkedUserIds resolves the person's whole
+// identity set from any member id (exact uid, linked ids, the uid the
+// chain email resolves to). Only READS link: records; never writes.
+async function linkedUserIds(env, user) {
+  const ids = [String(user)];
+  const push = id => { if (id && !ids.includes(String(id))) ids.push(String(id)); };
+  try { const a = await acctFind(env, user); if (a) { push(a.uid); if (a.uid) push(String(a.uid).startsWith("u_") ? String(a.uid).slice(2) : "u_" + a.uid); if (a.phone) push(a.phone); } } catch {}
+  try {
+    let frontier = [...ids];
+    for (let hop = 0; hop < 2 && frontier.length; hop++) {
+      const next = [];
+      for (const id of frontier) { const set = parseRec(await env.KV.get(`link:${id}`)); if (Array.isArray(set)) for (const m of set) if (!ids.includes(String(m))) { push(m); next.push(String(m)); } }
+      frontier = next;
+    }
+  } catch {}
+  return ids;
+}
+// 2026-12-07 (blind token miss): the app's keys list merges linked
+// keyspaces (setupKeyList over linkedUserIds), but the provision path
+// read the exact chain uid only — a key sealed under a linked/Google
+// uid (or under the uid acctFind resolves for the chain email, when a
+// Google login created a second account for the same email) was shown
+// as Connected yet invisible to the dispatch, so the cloudflare job
+// fell through to the sign-in pause. These reads resolve across the
+// person's whole identity set, the same merge the display already
+// uses: the exact uid first (unchanged behaviour when the key is
+// there), then each linked id, then the uid the chain email resolves
+// to. The presence check never decrypts and never returns a value.
+async function keyCandidateIds(env, n, email) {
+  const ids = [String(n)];
+  try { for (const id of await linkedUserIds(env, n)) { const s = String(id); if (!ids.includes(s)) ids.push(s); } } catch {}
+  if (email) { try { const a = await acctFind(env, String(email)); if (a && a.uid) { const u2 = String(a.uid); for (const f of [u2, u2.startsWith("u_") ? u2.slice(2) : "u_" + u2]) if (!ids.includes(f)) ids.push(f); } } catch {} }
+  return ids;
+}
+async function openKeyAny(env, n, prov, email) {
+  for (const cand of await keyCandidateIds(env, n, email)) {
+    const k = await openKey(env, cand, prov).catch(() => "");
+    if (k) return { key: k, from: cand };
+  }
+  return { key: "", from: "" };
+}
+async function keyPresentAny(env, n, prov, email) {
+  for (const id of await keyCandidateIds(env, n, email)) { try { const rec = parseRec(await env.KV.get(`ukey:${id}:${prov}`)); if (rec && rec.ct) return true; } catch {} }
+  return false;
+}
+// MODELS FIX: the sealed record's ok flag, resolved across the
+// person's identity set (same merge as keyPresentAny). ok is set at
+// save time by the key test and flipped by keys/test; a transient
+// test failure can zero it, so the model-health endpoint re-probes
+// live and the app shows both the count and any invalid key by name.
+async function keyOkAny(env, n, prov, email) {
+  for (const id of await keyCandidateIds(env, n, email)) { try { const rec = parseRec(await env.KV.get(`ukey:${id}:${prov}`)); if (rec && rec.ok) return true; } catch {} }
+  return false;
 }
 // ---- v48 (R54): the user's OWN model — "Model name" + "API key" only ----
 // Setup is simple: Automate with Julie, or Manual — Add Model. The user
@@ -3593,8 +3663,12 @@ async function poolChat(env, key, prov, messages) {
 async function chatModelCount(env, n) {
   const per = { groq: 7, openrouter: 6, gemini: 2 };
   let count = 0; const providers = [];
-  for (const id of Object.keys(per)) { const rec = parseRec(await env.KV.get(`ukey:${n}:${id}`)); if (rec && rec.ok) { count += per[id]; providers.push(id); } }
-  for (const id of Object.keys(CHAT_POOL)) { const rec = parseRec(await env.KV.get(`ukey:${n}:${id}`)); if (rec && rec.ok) { count += CHAT_POOL[id].models.length; providers.push(id); } }
+  // MODELS FIX: count a key sealed under a linked/Google uid too
+  // (keyOkAny — the person's key, not one keyspace's). The record's
+  // ok flag is the save-time test; live validity is keyHealthCheck /
+  // the model-health endpoint, which re-probes.
+  for (const id of Object.keys(per)) { if (await keyOkAny(env, n, id)) { count += per[id]; providers.push(id); } }
+  for (const id of Object.keys(CHAT_POOL)) { if (await keyOkAny(env, n, id)) { count += CHAT_POOL[id].models.length; providers.push(id); } }
   return { count, providers, target: 10 };
 }
 async function orChat(env, key, messages, opts = {}) {
@@ -7345,7 +7419,12 @@ async function setupFinalize(env, n, done) {
   const code = await refRegister(env, n);
   try { if (!(await env.KV.get(`joined:${n}`))) await env.KV.put(`joined:${n}`, String(Date.now())); } catch {}
   const keys = {};
-  for (const id of Object.keys(SETUP_PROVIDERS)) if (await env.KV.get(`ukey:${n}:${id}`)) keys[id] = true;
+  // 2026-12-07: the done/failed verdict reads key presence across the
+  // person's identity set (keyPresentAny), not the exact uid only — a
+  // key sealed under a linked uid still counts, or a successful deploy
+  // would report "failed" for having no keys.
+  const finEmail = ((parseRec(await env.KV.get(`setupchain:${n}`))) || {}).email || "";
+  for (const id of Object.keys(SETUP_PROVIDERS)) if (await keyPresentAny(env, n, id, finEmail)) keys[id] = true;
   // v39 Phase 2: an autonomous run logs what it did, so the user can see
   // it (Setup screen auto-log). The chain is still in KV here —
   // setupStartNext deletes it only after finalize returns.
@@ -7409,8 +7488,12 @@ async function autoProbeKey(provider, key) {
 }
 async function keyHealthCheck(env, n) {
   const health = {};
+  // MODELS FIX: openKeyAny — a key sealed under a linked/Google uid
+  // is present, not missing (else the auto path provisions a
+  // duplicate and the health report says "missing" for a key the
+  // user already gave).
   for (const id of AUTO_PROVIDERS) {
-    const key = await openKey(env, n, id);
+    const key = (await openKeyAny(env, n, id)).key;
     if (!key) { health[id] = { present: false, valid: false, status: "missing" }; continue; }
     const probe = await autoProbeKey(id, key);
     health[id] = { present: true, valid: probe.valid, limited: !!probe.limited, status: probe.valid ? (probe.limited ? "limited" : "ok") : "invalid" };
@@ -8113,6 +8196,21 @@ const KEYLIST_PROVIDERS = [["groq", "Groq"], ["openrouter", "OpenRouter"], ["gem
   ["cohere", "Cohere"], ["together", "Together AI"], ["sambanova", "SambaNova"], ["fireworks", "Fireworks AI"], ["cerebras", "Cerebras"], ["nvidia", "NVIDIA NIM"], ["mistral", "Mistral AI"], ["ai21", "AI21"], ["voyage", "Voyage AI"],
   ["tavily", "Tavily"], ["serper", "Serper"], ["exa", "Exa"], ["deepgram", "Deepgram"], ["assemblyai", "AssemblyAI"], ["elevenlabs", "ElevenLabs"], ["stability", "Stability AI"], ["jina", "Jina AI"]];
 async function setupKeyList(env, n) {
+  // W2 / C-06: the key list is a property of the PERSON, not of one
+  // keyspace — merge over linkedUserIds (the user's own id first, so
+  // its rows win a provider tie). Pre-W2 this read ukey:<n> only, so
+  // Ajju's OpenRouter key (sealed under his other number) was
+  // invisible to his chats, the inviter gate and the reporters.
+  const ids = await linkedUserIds(env, n).catch(() => [String(n)]);
+  const byId = new Map();
+  for (const id of ids) {
+    const part = await setupKeyListOwn(env, id).catch(() => null);
+    if (part) for (const row of part.keys) if (!byId.has(row.id)) byId.set(row.id, row);
+  }
+  const keys = [...byId.values()];
+  return { count: keys.filter(r => r.ok).length, keys };
+}
+async function setupKeyListOwn(env, n) {
   const rows = [];
   for (const [id, name] of KEYLIST_PROVIDERS) {
     const r = parseRec(await env.KV.get(`ukey:${n}:${id}`));
@@ -8229,6 +8327,30 @@ async function appSetupUser(req, env, u, p, body, lang) {
     return { ok: true, job: r.job };
   }
   if (p === "setup/keys") { const kl = await setupKeyList(env, u.n); return { ok: true, count: kl.count, keys: kl.keys }; }
+  if (p === "setup/model-health") {
+    // MODELS FIX: the real stored-model truth in one call — on demand
+    // only (Setup open / refresh), never polled: keyHealthCheck probes
+    // up to 11 providers live, so it must not ride the 5-10s
+    // setup/status poll. Returns the live model count (from the
+    // health probes, not the ok-flag cache), the key count, per-
+    // provider health, and the invalid list NAMED plainly (provider +
+    // status) so the app can say which key is invalid and point at
+    // the one-time paste route, never a login.
+    const health = await keyHealthCheck(env, u.n).catch(() => ({}));
+    const per = { groq: 7, openrouter: 6, gemini: 2 };
+    let models = 0; const modelProviders = [];
+    for (const id of AUTO_PROVIDERS) {
+      const h = health[id];
+      if (h && h.present && h.valid) {
+        const c = per[id] || ((CHAT_POOL[id] && CHAT_POOL[id].models.length) || 0);
+        models += c; modelProviders.push(id);
+      }
+    }
+    const kl = await setupKeyList(env, u.n).catch(() => ({ count: 0, keys: [] }));
+    const invalid = Object.entries(health).filter(([, h]) => h && h.present && !h.valid).map(([id, h]) => ({ id, name: (SETUP_PROVIDERS[id] && SETUP_PROVIDERS[id].name) || id, status: h.status || "invalid", limited: !!h.limited }));
+    const missing = Object.entries(health).filter(([, h]) => h && !h.present).map(([id]) => id);
+    return { ok: true, models, modelProviders, modelTarget: 10, keys: kl.count || 0, health, invalid, missing };
+  }
   if (p === "setup/status") {
     let chain = parseRec(await env.KV.get(`setupchain:${u.n}`));
     const consent = parseRec(await env.KV.get(`setupconsent:${u.n}`));
@@ -8359,6 +8481,10 @@ async function appSetupUser(req, env, u, p, body, lang) {
     // autonomous run can sign back in to the accounts this run creates
     // (replacement keys). Sealed with the app KEK, never returned by any API.
     if (!storedPass) { try { await env.KV.put(`upass:${u.n}`, JSON.stringify({ ct: await sealKey(env, u.n, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {} }
+    // MODELS FIX: snapshot the stored keys now (one batched read) so
+    // setupStartNext can skip providers whose key is already stored
+    // without an extra read on the advance hot path.
+    try { chain.storedKeys = await storedKeysSnapshot(env, u.n, ids, email); } catch {}
     await env.KV.put(`setupchain:${u.n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
     const next = await setupStartNext(env, u.n);
     if (!next.ok) return next;
@@ -8634,6 +8760,55 @@ async function provisionGeminiKey(env, n, wantEmail) {
     return { ok: false, reason: "provision-error", detail: String(e).slice(0, 200) };
   }
 }
+// MODELS FIX: snapshot of the user's stored keys, taken once when a
+// setup chain is created (setup/start) and carried on the chain
+// record. One batched read over the person's identity set
+// (keyCandidateIds) for the chain's providers: {prov: {present, ok}}.
+// present = a sealed record exists; ok = its save-time test passed.
+// The skip in setupStartNext reads this snapshot (zero awaits); a
+// present key is then verified LIVE by storedModelKeyCheck before it
+// counts as done. Never returns a key value.
+async function storedKeysSnapshot(env, n, providers, email) {
+  const out = {};
+  for (const prov of (providers || [])) out[prov] = { present: false, ok: false };
+  try {
+    const ids = await keyCandidateIds(env, n, email);
+    const keys = [];
+    for (const id of ids) for (const prov of (providers || [])) keys.push(`ukey:${id}:${prov}`);
+    let vals = {};
+    if (typeof env.KV.mget === "function") { vals = await env.KV.mget(keys); }
+    else { const parts = await Promise.all(keys.map(async k => [k, await env.KV.get(k).catch(() => null)])); for (const [k, v] of parts) vals[k] = v; }
+    for (const prov of (providers || [])) {
+      for (const id of ids) {
+        const rec = parseRec(vals[`ukey:${id}:${prov}`]);
+        if (rec && rec.ct) { out[prov].present = true; if (rec.ok) out[prov].ok = true; }
+      }
+    }
+  } catch {}
+  return out;
+}
+// MODELS FIX (Ajju 2026-12-07 16:00 IST): stored-model-key check —
+// Julie starts from keys already stored for the user BEFORE asking
+// for any login. Presence is resolved across the person's identity
+// set (openKeyAny — a key sealed under a linked/Google uid counts);
+// validity is a live probe where one exists (AUTO_PROVIDERS), else
+// the sealed record's ok flag (verified at save time). Returns
+// {present, valid, detail}. Never throws, never returns a key value.
+// A key found under a linked id is re-sealed under the exact uid
+// (PR #228 migrate-on-read, best-effort — never blocks the check).
+async function storedModelKeyCheck(env, n, prov, email) {
+  const found = await openKeyAny(env, n, prov, email).catch(() => ({ key: "", from: "" }));
+  if (!found.key) return { present: false, valid: false, detail: "" };
+  if (found.from && found.from !== String(n)) { try { await storeKey(env, n, prov, found.key, { source: "divya", who: "" }); } catch {} }
+  if (AUTO_PROVIDERS.includes(prov)) {
+    const probe = await autoProbeKey(prov, found.key).catch(() => ({ valid: false, limited: false }));
+    if (probe.valid) return { present: true, valid: true, detail: "" };
+    return { present: true, valid: false, detail: probe.limited ? "rate-limited" : "key rejected" };
+  }
+  const rec = parseRec(await env.KV.get(`ukey:${found.from || n}:${prov}`));
+  if (rec && rec.ok) return { present: true, valid: true, detail: "" };
+  return { present: true, valid: false, detail: "not verified" };
+}
 async function setupStartNext(env, n) {
   const chain = parseRec(await env.KV.get(`setupchain:${n}`));
   if (!chain) return { ok: false, error: "no chain" };
@@ -8645,7 +8820,7 @@ async function setupStartNext(env, n) {
   // v24: record the outcome before deleting the chain — otherwise the app has
   // nothing to show when the setup ends (the mini-box just vanished).
   // v38 merge fix: if NO provider produced a key, the run failed (not done).
-  if (!nextId) { const fin = await setupFinalize(env, n, chain.done); const anyKey = fin.keys && Object.keys(fin.keys).length > 0; await env.KV.put(`setupdone:${n}`, JSON.stringify({ state: anyKey ? "done" : "failed", done: chain.done, failed: chain.failed, at: Date.now(), geminiVerify: chain.geminiNeedsVerify || null, failReason: chain.failReason || null, ...fin }), { expirationTtl: 86400 }); await env.KV.delete(`setupchain:${n}`); try { await onboardAdvance(env, n); } catch {} return { ok: true, done: true }; }
+  if (!nextId) { const fin = await setupFinalize(env, n, chain.done); const anyKey = fin.keys && Object.keys(fin.keys).length > 0; await env.KV.put(`setupdone:${n}`, JSON.stringify({ state: anyKey ? "done" : "failed", done: chain.done, failed: chain.failed, at: Date.now(), geminiVerify: chain.geminiNeedsVerify || null, failReason: chain.failReason || null, storedSkipped: chain.storedSkipped || null, storedInvalid: chain.storedInvalid || null, ...fin }), { expirationTtl: 86400 }); await env.KV.delete(`setupchain:${n}`); try { await onboardAdvance(env, n); } catch {} return { ok: true, done: true }; }
   // v70: Pexels is an enhancement key (stock footage), not a brain key —
   // a user who already has one sealed never re-runs the browser flow for
   // it: the step counts as done and the chain moves on. (No other
@@ -8656,6 +8831,39 @@ async function setupStartNext(env, n) {
     chain.done.push("pexels");
     await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
     return setupStartNext(env, n);
+  }
+  // MODELS FIX: stored-keys-first, from the snapshot taken when the
+  // chain was created (setup/start). The snapshot is a property lookup
+  // on the already-fetched chain record — ZERO extra awaits on the
+  // advance hot path, so the runner/result deferral + the onboard walk
+  // still see the next job by the next read (any extra KV read here
+  // delayed the advance a full iteration and exhausted the onboard
+  // walk's 40-step cap). A snapshot that says a key is present is
+  // then verified LIVE (storedModelKeyCheck) — a key that died after
+  // save is named invalid, never silently counted. Legacy chains
+  // (created before the snapshot) get it computed once here, batched,
+  // and persisted.
+  if (nextId !== "cloudflare") {
+    if (!chain.storedKeys) {
+      try { chain.storedKeys = await storedKeysSnapshot(env, n, chain.providers, chain.email); await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); } catch {}
+    }
+    const snap = (chain.storedKeys && chain.storedKeys[nextId]) || null;
+    if (snap && snap.present) {
+      const stored = await storedModelKeyCheck(env, n, nextId, chain.email).catch(() => null);
+      if (stored && stored.present) {
+        if (stored.valid) {
+          if (!chain.done.includes(nextId)) chain.done.push(nextId);
+          chain.storedSkipped = chain.storedSkipped || {};
+          chain.storedSkipped[nextId] = "stored key";
+          await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+          return setupStartNext(env, n);
+        }
+        chain.storedInvalid = chain.storedInvalid || {};
+        chain.storedInvalid[nextId] = String(stored.detail || "invalid").slice(0, 80);
+        await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+        try { await autoLogAppend(env, n, { provider: nextId, action: "stored-key-invalid", why: String(stored.detail || "stored key invalid"), result: "failed" }); } catch {}
+      }
+    }
   }
   // v42: double-advance guard — the runner's result + terminal progress
   // events can both trigger an advance (now deferred via waitUntil, so
