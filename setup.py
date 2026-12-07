@@ -2767,15 +2767,27 @@ def flow_cloudflare(page, job, cfg):
     if job.get("noAccountCreate") and job.get("cfToken"):
         # Saved-token deploy (zero human steps): a sealed Cloudflare
         # token from an earlier run deploys API-only — no browser, no
-        # sign-in. A token whose account is already in the pool would
-        # only redeploy the same backup, so that case falls through
-        # to the sign-in path for a different account.
+        # sign-in. When the token's account is ALREADY in the pool this
+        # is a RE-BIND, not a duplicate: a push to main triggers GitHub
+        # auto-deploy on the backup Worker, which redeploys from
+        # wrangler.toml WITHOUT the KV binding and strips it — the
+        # server goes 503 while the pool entry survives (live
+        # 2026-12-07: blind's backup, PR #232/#233 merges). Re-deploying
+        # here re-binds the same julie-kv namespace (cf_kv_namespace
+        # finds it by title, data preserved), re-seeds, and the pool
+        # entry is keyed by base (serversRegister dedupes by base), so
+        # no duplicate registration. Only a missing/invalid token falls
+        # through to the sign-in path (a genuinely different account
+        # that needs sign-in).
         _tok = str(job.get("cfToken") or "")
         if _tok and cf_verify_token(_tok):
             _acct = cf_get_account_id(_tok)
             _pool = [str(x) for x in (job.get("poolAccountIds") or [])]
-            if _acct and _acct not in _pool:
-                progress("running", "deploy", "Save ayina Cloudflare token tho Worker deploy chesthunna.", "")
+            if _acct:
+                if _acct in _pool:
+                    progress("running", "deploy", "Ee account backup pool lo ne undhi — KV binding strip ayindhi, malli deploy chesi re-bind chesthunna.", "")
+                else:
+                    progress("running", "deploy", "Save ayina Cloudflare token tho Worker deploy chesthunna.", "")
                 return _cf_deploy_and_seed(job, _tok, _acct, [])
     if job.get("noAccountCreate"):
         # Host failover (Ajju 2026-12-03): a backup server goes into the
@@ -4389,10 +4401,12 @@ def run_flow(page, job, cfg):
         # activity — the token was in the job (keycheck: exact uid), but
         # run_flow never reached flow_cloudflare. flow_cloudflare's token
         # branch (cfToken + noAccountCreate) verifies the token and
-        # deploys; if the token is missing/invalid, or its account is
-        # already in the pool, it falls through to the normal sign-in
-        # path, which keeps its own wall handling — so skipping the
-        # entry check here loses nothing.
+        # deploys — including a re-bind when its account is already in
+        # the pool (2026-12-07: a GitHub auto-deploy strips the KV
+        # binding, the server goes 503, and only a re-deploy heals it);
+        # if the token is missing/invalid, it falls through to the
+        # normal sign-in path, which keeps its own wall handling — so
+        # skipping the entry check here loses nothing.
         # (Written with explicit == so the v70/v81 source checks, which
         # read the entry-wall flow list from the first flow-membership
         # test in this file, keep seeing the full list below.)
