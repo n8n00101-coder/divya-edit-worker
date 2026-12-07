@@ -132,7 +132,9 @@ function parseAgentAction(out) {
   // Salvage pass (app loop run 7): a reply truncated inside a
   // large string arg still carries a usable action — close the
   // open string/braces and parse the partial call.
-  for (let i = text.lastIndexOf("{"); i >= 0 && !found; i = text.lastIndexOf("{", i - 1)) {
+  // (six-card fix: lastIndexOf("{", -1) clamps to 0, so a bare JSON
+  // reply starting at index 0 looped forever — terminate at i=0.)
+  for (let i = text.lastIndexOf("{"); i >= 0 && !found; i = i <= 0 ? -1 : text.lastIndexOf("{", i - 1)) {
     const s = text.slice(i);
     let depth = 0, inStr = false, esc = false;
     for (const c of s) {
@@ -3795,6 +3797,7 @@ async function appApi(req, env, url, ctx) {
   if (p === "servers" && req.method === "GET") return appJson(req, await serversList(env, u.n));
   if (p === "servers/register" && req.method === "POST") return appJson(req, await serversRegister(env, u.n, body));
   if (p === "servers/provision" && req.method === "POST") return appJson(req, await serversProvision(env, u, body, lang));
+  if (p.startsWith("setup/servers/")) return await appSixServers(req, env, u, p, body, lang, url); // six-card 6-server loop (returns its own appJson Responses)
   if (p === "notifications" && req.method === "GET") return appJson(req, await notifList(env, u.n)); // v198 bell panel
   if (p === "notifications/allow" && req.method === "POST") return appJson(req, await notifAllow(env, u, body, lang));
   if (p === "notifications/dismiss" && req.method === "POST") return appJson(req, await notifDismiss(env, u.n, body));
@@ -11509,6 +11512,677 @@ async function serversRegister(env, n, body) {
   }
   return { ok: true, servers };
 }
+// ===== six-card 6-server loop (Ajju 2026-12-07 21:59 + 22:02 IST) =====
+// One card, six Cloudflare accounts, one submit — then Julie finishes
+// all six backup servers herself in a loop, never involving the user
+// again. Per-account sealed tokens (not one shared "cloudflare" key),
+// sequential deploy with verify-before-moving-on, KV re-bind +
+// Workers-Builds disable when a server reports 503, and a phone-side
+// prepare task (account creation + token creation) for accounts that
+// do not exist yet or have no token.
+//
+// ACCOUNT CREATION — PHONE PATH ONLY (Ajju's 22:02 correction):
+// Julie MUST create Cloudflare accounts by controlling the user's
+// phone (Chrome signup + Gmail verification tap; the human check
+// passes on the real device, where it fails in the cloud runner).
+// The "owner must create the account" limit applies ONLY to the
+// cloud runner (Turnstile dead end + no access to the user's email
+// there). It does NOT apply to Julie on the phone. The runner chain
+// keeps noAccountCreate:true — the runner never creates accounts;
+// the phone does, inside this loop, before the deploy dispatch.
+//
+// TRACE-FIX DEPENDENCY: the deploy stage dispatches through the
+// EXISTING path (serversProvision -> setupStartNext, which attaches
+// rec.cfToken -> runner -> setup.py flow_cloudflare token branch).
+// That handoff is owned by the trace agent's fix PR — this code does
+// NOT touch it, and the loop adapts to it automatically (the staged
+// per-account token is found by the unmodified setupStartNext).
+// Until the trace fix lands AND deploys, a deploy dispatch will pause
+// at google-signin exactly like the two failed provisions; the loop
+// records that honestly (status failed, reason "paused-signin") and
+// moves on. The phone-prepare, verify, KV-repair and Builds-disable
+// stages do not depend on the trace fix.
+//
+// SECRETS: passwords and tokens are sealed with the app KEK (the
+// existing sealKey/storeKey/sealSavedLogin primitives) and are NEVER
+// returned by any endpoint, never logged, never rendered. The only
+// channel a password travels on is the phone-task brain's
+// type_password action (Worker-substituted, see sixPhoneBrain) — the
+// phone equivalent of the runner job record's `pass` field. Step
+// history stores the op name only, never the typed text. Token
+// values are extracted LOCALLY by the app from the token-ready
+// screen and posted straight to setup/servers/token; the brain never
+// sees a token value (the app redacts token-like strings from the
+// snapshot it sends the brain).
+const CHAIN6 = [
+  { idx: 0, sub: "blindworld632", id: "d010d3a0615c97d5fb5866c99947a102", kv: "7ab31f69976043a7bfe9442037f95116" },
+  { idx: 1, sub: "jjay57634", id: "ebac1c0a35cd533938a760201e1e4e7d", kv: "28cebd3aa81a49918ccd3524d9234e15" },
+  { idx: 2, sub: "aoz709215", id: "f5d78d38b6ffea4db76fb2653e164fa6", kv: "49506b6b12b543738b03729c1133fc1f" },
+  { idx: 3, sub: "cc5132929", id: "2117e0f708d741854b872e10ef9d91f1", kv: "9a629a7f9c7c4c6c80fa8b44f07c7e45" },
+  { idx: 4, sub: "ccane9846", id: "c3214d5a7d126712fcfd0fbb1cdab6c1", kv: "7d2632e340d34e2689210aa1e69eebf8" },
+  { idx: 5, sub: "nytbot6", id: "1e95de20462efa9c79e85a387295f66b", kv: "cdb9a898eb7a4923997a2fbb9f8fed29" },
+];
+const SIX_CF_SIGNUP = "https://dash.cloudflare.com/sign-up";
+const SIX_CF_LOGIN = "https://dash.cloudflare.com/login";
+const SIX_CF_TOKENS = "https://dash.cloudflare.com/profile/api-tokens";
+// The token the phone creates must be a CUSTOM token (not the
+// "Edit Cloudflare Workers" template — the template has no Builds
+// permission, and disabling auto-deploy needs it). Permissions the
+// token must carry: Workers Scripts Edit, Workers KV Storage Edit,
+// Workers Routes Edit, Workers Builds Configuration Edit, Account
+// Settings Read, User Details Read.
+const SIX_TOKEN_PERMS = ["Workers Scripts Edit", "Workers KV Storage Edit", "Workers Routes Edit", "Workers Builds Configuration Edit", "Account Settings Read", "User Details Read"];
+function sixRow(idx) { return CHAIN6[Math.max(0, Math.min(5, Math.floor(+idx || 0)))]; }
+function sixRowById(id) { return CHAIN6.find(r => r.id === String(id || "")) || null; }
+function sixBase(sub) { return `https://divya.${sub}.workers.dev/api`; }
+// Strict health for the loop: /api/health-state 200 + ok:true ONLY.
+// The shared serverHealthOk falls back to /health, which returns
+// {ok:true} without touching state — a server whose KV was stripped
+// by an auto-deploy (health-state 503, health 200) would look
+// healthy and skip repair entirely. The loop must see the 503.
+async function sixServerHealth(base) {
+  try {
+    const r = await fetch(base + "/health-state", { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+    if (!r || r.status !== 200) return false;
+    const d = await r.json().catch(() => null);
+    return !!(d && d.ok === true);
+  } catch { return false; }
+}
+function sixLoginProv(id) { return `cloudflare:${id}`; }
+function sixTokenProv(id) { return `cloudflare:${id}`; }
+function sixEmailOk(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || "").trim()); }
+// Thin Cloudflare API client (Worker-side only; the token never leaves
+// this function except in the Authorization header). Returns the parsed
+// JSON, or {success:false} on any transport/parse failure.
+async function sixCfApi(token, method, path, body) {
+  try {
+    const init = { method, headers: { Authorization: `Bearer ${token}` } };
+    if (body !== undefined) {
+      if (body && body.__multipartSettings) { const fd = new FormData(); fd.append("settings", new Blob([JSON.stringify(body.__multipartSettings)], { type: "application/json" })); init.body = fd; }
+      else { init.headers["content-type"] = "application/json"; init.body = JSON.stringify(body); }
+    }
+    const r = await fetch(`https://api.cloudflare.com/client/v4${path}`, { ...init, signal: AbortSignal.timeout(20000) }).catch(() => null);
+    if (!r) return { success: false };
+    const j = await r.json().catch(() => ({}));
+    return { ...j, __status: r.status };
+  } catch { return { success: false }; }
+}
+// Verify a token belongs to the expected account: the token-verify
+// endpoint alone only proves the token is active (it returns no
+// account), so the account binding is proven by GET /accounts
+// containing the expected id. Returns {ok, accountId, name}.
+async function sixCfTokenAccount(token, expectedId) {
+  const v = await sixCfApi(token, "GET", "/user/tokens/verify");
+  if (!(v && v.success && v.result && v.result.status === "active")) return { ok: false, error: "token-not-active" };
+  const a = await sixCfApi(token, "GET", "/accounts?per_page=100");
+  const list = (a && Array.isArray(a.result)) ? a.result : [];
+  const hit = list.find(x => String(x.id || "") === String(expectedId || ""));
+  if (expectedId && !hit) return { ok: false, error: "token-wrong-account" };
+  const first = list[0] || null;
+  return { ok: true, accountId: hit ? String(hit.id) : (first ? String(first.id) : ""), name: hit ? String(hit.name || "") : (first ? String(first.name || "") : "") };
+}
+async function sixCfGetSettings(token, accountId) {
+  const j = await sixCfApi(token, "GET", `/accounts/${accountId}/workers/scripts/divya/settings`);
+  if (!(j && j.success && j.result)) return null;
+  return j.result;
+}
+// Re-bind the KV namespace (variable KV) on the existing Worker
+// WITHOUT re-uploading the script: GET the current settings, merge
+// the KV binding into the FULL bindings list (the supplied list
+// replaces the whole set — omitting a binding removes it), PATCH
+// settings (multipart, one `settings` JSON part), then GET again to
+// verify. Returns {ok, error}.
+async function sixCfRebindKv(token, accountId, kvId) {
+  const cur = await sixCfGetSettings(token, accountId);
+  if (!cur) return { ok: false, error: "settings-read-failed" };
+  const bindings = Array.isArray(cur.bindings) ? cur.bindings.filter(b => b && b.name !== "KV") : [];
+  bindings.push({ type: "kv_namespace", name: "KV", namespace_id: kvId });
+  const p = await sixCfApi(token, "PATCH", `/accounts/${accountId}/workers/scripts/divya/settings`, { __multipartSettings: { bindings } });
+  if (!(p && p.success)) return { ok: false, error: "settings-patch-failed" };
+  const chk = await sixCfGetSettings(token, accountId);
+  const has = chk && Array.isArray(chk.bindings) && chk.bindings.some(b => b && b.name === "KV" && String(b.namespace_id || "") === String(kvId));
+  return has ? { ok: true } : { ok: false, error: "rebind-not-visible" };
+}
+// Disable Workers Builds auto-deploy (GitHub import) for the Worker:
+// DELETE the build configuration for the Worker's tag. The Builds API
+// needs a USER token with Workers Builds Configuration: Edit — the
+// "Edit Cloudflare Workers" template token is rejected (403 / Invalid
+// token), so that case returns {ok:false, error:"builds-token"} and
+// the loop records the dashboard Disconnect step honestly instead of
+// faking it. Returns {ok, error}.
+async function sixCfDeleteBuilds(token, accountId) {
+  const list = await sixCfApi(token, "GET", `/accounts/${accountId}/workers/scripts`);
+  const scripts = (list && Array.isArray(list.result)) ? list.result : [];
+  const hit = scripts.find(s => String(s.id || "") === "divya") || null;
+  if (!hit || !hit.tag) return { ok: false, error: "worker-tag-not-found" };
+  const tag = String(hit.tag);
+  const del = await sixCfApi(token, "DELETE", `/accounts/${accountId}/builds/workers/${encodeURIComponent(tag)}`);
+  if (!(del && del.success)) {
+    const st = del && del.__status;
+    const msg = JSON.stringify(del && del.errors ? del.errors : del || {}).slice(0, 200);
+    if (st === 403 || /invalid token/i.test(msg) || /authentication/i.test(msg)) return { ok: false, error: "builds-token" };
+    return { ok: false, error: "builds-delete-failed" };
+  }
+  const chk = await sixCfApi(token, "GET", `/accounts/${accountId}/builds/workers/${encodeURIComponent(tag)}`);
+  if (chk && chk.success && chk.result) return { ok: false, error: "builds-still-present" };
+  return { ok: true };
+}
+// ---- per-account sealed store + staging (builds on the existing
+// sealSavedLogin / storeKey / openKey primitives; no new crypto) ----
+// Durable per-account records (never returned by any endpoint):
+//   login: ulogin:<n>:cloudflare:<accountId>  (sealed {email, pass})
+//   token: ukey:<n>:cloudflare:<accountId>    (sealed API token)
+// The single slots the UNMODIFIED setupStartNext reads
+// (ukey:<n>:cloudflare, ulogin:<n>:cloudflare) are a STAGING area:
+// the loop stages one account's token+login there before dispatch,
+// so the existing token handoff finds it without any change to the
+// handoff itself. At loop end the pre-loop single-slot token is
+// restored from its raw-record backup (ukey:<n>:cloudflare:loopprev).
+async function sixHasLogin(env, n, id) { try { const r = parseRec(await env.KV.get(`ulogin:${n}:${sixLoginProv(id)}`)); return !!(r && r.ct); } catch { return false; } }
+async function sixHasToken(env, n, id) { try { const r = parseRec(await env.KV.get(`ukey:${n}:${sixTokenProv(id)}`)); return !!(r && r.ct); } catch { return false; } }
+async function sixOpenToken(env, n, id) { return openKey(env, n, sixTokenProv(id)).catch(() => ""); }
+function sixGenPassword() {
+  const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789!@#$%&*";
+  const rnd = crypto.getRandomValues(new Uint8Array(16));
+  return [...rnd].map(b => chars[b % chars.length]).join("");
+}
+// Stage one account into the single slots setupStartNext reads, and
+// point the stored consent email at this account so onboardAdvance's
+// auto-next provisions the right account. Worker-only values; the
+// return carries presence booleans only, never a secret.
+async function sixStageAccount(env, n, idx) {
+  const row = sixRow(idx);
+  const tok = await sixOpenToken(env, n, row.id);
+  const login = await openSavedLogin(env, n, sixLoginProv(row.id)).catch(() => null);
+  if (!tok && !(login && login.pass)) return { ok: false, error: "nothing-staged" };
+  if (tok) { try { await storeKey(env, n, "cloudflare", tok, { source: "divya", who: "" }); } catch {} }
+  if (login && login.pass) { try { await sealSavedLogin(env, n, "cloudflare", login.email || "", login.pass); } catch {} }
+  try {
+    const c = parseRec(await env.KV.get(`setupconsent:${n}`)) || {};
+    c.email = login && login.email ? login.email : c.email;
+    await env.KV.put(`setupconsent:${n}`, JSON.stringify(c), { expirationTtl: 86400 * 30 });
+  } catch {}
+  return { ok: true, stagedToken: !!tok, stagedLogin: !!(login && login.pass) };
+}
+async function sixBackupSingleToken(env, n) {
+  try {
+    const rec = await env.KV.get(`ukey:${n}:cloudflare`);
+    if (rec) await env.KV.put(`ukey:${n}:cloudflare:loopprev`, rec, { expirationTtl: 86400 * 30 });
+    return !!rec;
+  } catch { return false; }
+}
+async function sixRestoreSingleToken(env, n) {
+  try {
+    const rec = await env.KV.get(`ukey:${n}:cloudflare:loopprev`);
+    if (rec) { await env.KV.put(`ukey:${n}:cloudflare`, rec); await env.KV.delete(`ukey:${n}:cloudflare:loopprev`); }
+    else { await env.KV.delete(`ukey:${n}:cloudflare`); }
+  } catch {}
+}
+// ---- loop state ----
+// sixloop:<n> — {v, state, startedAt, updatedAt, finishedAt,
+// stagedIdx, accounts:[{idx,id,sub,email,hasLogin,hasToken,status,
+// jobId,failReason,attempts,repair,verifiedAt}]}. status:
+// pending | preparing (phone task) | deploying | verifying |
+// repairing | done | failed. Presence only — no secret ever lands here.
+function sixLoopNew(accounts) {
+  return { v: 1, state: "running", startedAt: Date.now(), updatedAt: Date.now(), finishedAt: 0, stagedIdx: -1, accounts: accounts.map((a, i) => ({ idx: i, id: a.id, sub: a.sub, email: a.email || "", hasLogin: !!a.hasLogin, hasToken: !!a.hasToken, status: "pending", jobId: "", failReason: "", attempts: 0, repair: "", verifiedAt: 0 })) };
+}
+async function sixLoopGet(env, n) { return parseRec(await env.KV.get(`sixloop:${n}`)); }
+async function sixLoopPut(env, n, loop) { loop.updatedAt = Date.now(); await env.KV.put(`sixloop:${n}`, JSON.stringify(loop), { expirationTtl: 86400 * 30 }); }
+function sixLoopPublic(loop, pool) {
+  if (!loop) return null;
+  const inPool = {};
+  for (const s of (pool && pool.servers) || []) if (s.accountId) inPool[String(s.accountId)] = s.base || "";
+  return { state: loop.state, startedAt: loop.startedAt || 0, finishedAt: loop.finishedAt || 0, doneCount: loop.accounts.filter(a => a.status === "done").length, failedCount: loop.accounts.filter(a => a.status === "failed").length, accounts: loop.accounts.map(a => ({ idx: a.idx, sub: a.sub, email: a.email || "", hasLogin: !!a.hasLogin, hasToken: !!a.hasToken, status: a.status, failReason: a.failReason || "", repair: a.repair || "", verifiedAt: a.verifiedAt || 0, inPool: !!inPool[a.id], base: inPool[a.id] || sixBase(a.sub) })) };
+}
+async function sixChainPublic(env, n) {
+  const loop = await sixLoopGet(env, n).catch(() => null);
+  const pool = await serversList(env, n).catch(() => ({ servers: [] }));
+  const rows = [];
+  for (const r of CHAIN6) {
+    const login = await openSavedLogin(env, n, sixLoginProv(r.id)).catch(() => null);
+    rows.push({ idx: r.idx, id: r.id, sub: r.sub, label: `Server ${r.idx + 1} — ${r.sub}`, email: login ? String(login.email || "") : "", hasLogin: !!(login && login.pass), hasToken: await sixHasToken(env, n, r.id), workerUrl: sixBase(r.sub).replace(/\/api$/, "") });
+  }
+  return { ok: true, rows, loop: sixLoopPublic(loop, pool), pool: pool.servers || [] };
+}
+// ---- loop driver ----
+// One step of the loop. Idempotent and chain-aware; safe to call from
+// the app poll (every ~30s while the Setup screen shows a running
+// loop) and from the */15 cron sweep. A short lock marker keeps two
+// concurrent callers from double-dispatching; the dispatch itself is
+// also guarded by serversProvision's alreadyRunning + setupStartNext's
+// double-advance guard, so a lock race can only waste a call, never
+// double-provision.
+async function sixStopChain(env, n) {
+  // Same stopped-fin shape as the runner `stop` action (PR #222):
+  // settle the current job, journal + record the outcome, delete the
+  // chain. The loop calls this when a job paused for a sign-in nobody
+  // will act on — the token path failed, so waiting out the 15-minute
+  // pause budget would only stall the other five servers.
+  try {
+    const chain = parseRec(await env.KV.get(`setupchain:${n}`));
+    if (!chain) return;
+    if (chain.current) { const j = parseRec(await env.KV.get(`setupjob:${chain.current}`)); if (j) { j.state = "stopped"; j.upd = Date.now(); await env.KV.put(`setupjob:${chain.current}`, JSON.stringify(j), { expirationTtl: 86400 * 2 }); } }
+    const finRec = { state: "stopped", done: chain.done || [], failed: chain.failed || [], provider: "cloudflare", note: "Six-loop: sign-in pause, token path did not fire.", at: Date.now(), failReason: chain.failReason || null };
+    await setupJournal(env, n, finRec).catch(() => {});
+    await putSetupDone(env, n, finRec).catch(() => {});
+    await env.KV.delete(`setupchain:${n}`);
+  } catch {}
+}
+async function sixDispatchAccount(env, u, n, idx, lang) {
+  const row = sixRow(idx);
+  const login = await openSavedLogin(env, n, sixLoginProv(row.id)).catch(() => null);
+  if (!(login && login.email) || !sixEmailOk(login.email)) return { ok: false, error: "no-login" };
+  const st = await sixStageAccount(env, n, idx);
+  if (!st.ok) return { ok: false, error: st.error || "stage-failed" };
+  const r = await serversProvision(env, { n, acct: { email: login.email, name: "", phone: "" } }, { consent: false, onboard: true }, lang || "te").catch(() => ({ ok: false, error: "provision-threw" }));
+  if (!r || !r.ok) return { ok: false, error: (r && r.error) || "provision-failed", alreadyRunning: !!(r && r.alreadyRunning) };
+  // Side record so the step can learn which loop account a live chain
+  // job belongs to (onboardAdvance's auto-next dispatches without
+  // touching the loop record — see the sync pass in sixLoopStep).
+  if (r.job) { try { await env.KV.put(`sixjob:${r.job}`, JSON.stringify({ idx, at: Date.now() }), { expirationTtl: 86400 * 30 }); } catch {} }
+  return { ok: true, job: r.job || "" };
+}
+async function sixLoopStep(env, n, lang) {
+  const loop = await sixLoopGet(env, n).catch(() => null);
+  if (!loop || loop.state !== "running") return { ok: true, loop: loop ? sixLoopPublic(loop, await serversList(env, n).catch(() => ({ servers: [] }))) : null, done: true };
+  const lockKey = `sixloop:step:${n}`;
+  try {
+    const lk = parseRec(await env.KV.get(lockKey));
+    if (lk && Date.now() - (lk.at || 0) < 45000) return { ok: true, busy: true, loop: sixLoopPublic(loop, await serversList(env, n).catch(() => ({ servers: [] }))) };
+    await env.KV.put(lockKey, JSON.stringify({ at: Date.now() }), { expirationTtl: 90 });
+  } catch {}
+  const u = { n };
+  const pool = await serversList(env, n).catch(() => ({ servers: [] }));
+  const chain = parseRec(await env.KV.get(`setupchain:${n}`));
+  const chainLive = !!chain;
+  // (0) Sync: onboardAdvance's auto-next dispatches the next account
+  // when a job completes — it never touches the loop record, so learn
+  // the live job's account and mark it deploying. Two ways: the
+  // sixjob:<jobId> side record (loop dispatches write it), or — for
+  // auto-next dispatches, which write no side record — matching the
+  // job's cfToken against the six per-account tokens. Without this
+  // the loop would stall on "pending" while the account's chain runs,
+  // then dispatch it a second time.
+  if (chain && chain.current) {
+    let idx = null;
+    const sj = parseRec(await env.KV.get(`sixjob:${chain.current}`));
+    if (sj && typeof sj.idx === "number") idx = sj.idx;
+    else {
+      const jr = parseRec(await env.KV.get(`setupjob:${chain.current}`));
+      if (jr && jr.cfToken) {
+        for (let i = 0; i < 6; i++) {
+          const tok = await sixOpenToken(env, n, CHAIN6[i].id).catch(() => "");
+          if (tok && tok === jr.cfToken) { idx = i; break; }
+        }
+      }
+    }
+    if (idx !== null && idx !== undefined) {
+      const a = loop.accounts[idx];
+      if (a && (a.status === "pending" || a.status === "preparing")) { a.status = "deploying"; a.jobId = chain.current; }
+    }
+  }
+  // (1) Settle deploying accounts by their OWN job record — never the
+  // chain's current job (after a done result, onboardAdvance may
+  // already have dispatched the NEXT account, so the chain's current
+  // job belongs to someone else; the account's own record is the
+  // truth for it).
+  for (const a of loop.accounts) {
+    if (a.status !== "deploying") continue;
+    const jr = a.jobId ? parseRec(await env.KV.get(`setupjob:${a.jobId}`)) : null;
+    if (!jr) { a.status = "verifying"; continue; } // job record gone: verify from pool+health
+    if (jr.state === "paused") {
+      // The token path did not fire (a pause means the job is waiting
+      // on a sign-in nobody in this loop will do). Stop the chain now
+      // — but ONLY when it is still this account's chain — instead of
+      // burning the 15-minute pause budget, record it honestly, and
+      // let the other servers continue.
+      if (chain && chain.current === a.jobId) await sixStopChain(env, n);
+      a.status = "failed"; a.failReason = "paused-signin: token did not reach the job (trace fix pending)";
+      continue;
+    }
+    if (["queued", "running"].includes(jr.state)) continue; // still working
+    if (["done", "failed", "stopped"].includes(jr.state)) { a.status = "verifying"; continue; }
+  }
+  // (2) Verify + repair.
+  for (const a of loop.accounts) {
+    if (a.status !== "verifying" && a.status !== "repairing") continue;
+    const row = sixRow(a.idx);
+    const base = sixBase(row.sub);
+    const inPool = (pool.servers || []).some(s => String(s.accountId || "") === row.id);
+    const healthy = await sixServerHealth(base).catch(() => false);
+    if (healthy && inPool) { a.status = "done"; a.verifiedAt = Date.now(); a.failReason = ""; continue; }
+    if (healthy && !inPool) {
+      const reg = await serversRegister(env, n, { base, account_id: row.id }).catch(() => ({ ok: false, error: "register-threw" }));
+      if (reg && reg.ok) { a.status = "done"; a.verifiedAt = Date.now(); a.failReason = ""; }
+      else { a.attempts = (a.attempts || 0) + 1; a.failReason = "healthy but register failed: " + String((reg && reg.error) || "unknown").slice(0, 120); if (a.attempts >= 3) a.status = "failed"; }
+      continue;
+    }
+    // Not healthy (503: KV stripped by an auto-deploy). Repair:
+    // (a) disable Builds auto-deploy, (b) re-bind KV via API,
+    // (c) re-verify; if still 503, re-deploy (once the live chain
+    // clears) — the deploy itself rebinds KV (cf_deploy_worker).
+    a.status = "repairing";
+    const tok = await sixOpenToken(env, n, row.id);
+    if (!tok) { a.status = "failed"; a.failReason = "token-missing for repair"; continue; }
+    if (!a.repair || a.repair === "") {
+      const del = await sixCfDeleteBuilds(tok, row.id).catch(() => ({ ok: false, error: "builds-threw" }));
+      if (del && del.ok) a.repair = "builds-off";
+      else if (del && del.error === "builds-token") { a.repair = "builds-dashboard"; a.failReason = "Builds disable needs a builds-capable token (or dashboard Disconnect) — template token cannot do it"; }
+      else { a.repair = "builds-failed"; a.failReason = "Builds disable failed: " + String(del.error || "unknown").slice(0, 120); }
+    }
+    const reb = await sixCfRebindKv(tok, row.id, row.kv).catch(() => ({ ok: false, error: "rebind-threw" }));
+    const healthy2 = await sixServerHealth(base).catch(() => false);
+    if (healthy2) {
+      const reg2 = await serversRegister(env, n, { base, account_id: row.id }).catch(() => ({ ok: false }));
+      if (reg2 && reg2.ok) { a.status = "done"; a.verifiedAt = Date.now(); a.failReason = ""; continue; }
+    }
+    if (!(reb && reb.ok)) { a.failReason = "KV rebind failed: " + String(reb.error || "unknown").slice(0, 120); }
+    // Still unhealthy: re-deploy (the deploy rebinds KV itself).
+    // Only when no chain is live; otherwise wait for the next step.
+    if (chainLive) { a.failReason = (a.failReason ? a.failReason + " · " : "") + "waiting for the live chain before re-deploy"; continue; }
+    if ((a.attempts || 0) >= 2) { a.status = "failed"; a.failReason = (a.failReason || "still unhealthy after repair") + " — re-deploy attempts exhausted"; continue; }
+    const d = await sixDispatchAccount(env, u, n, a.idx, lang);
+    if (d.ok) { a.status = "deploying"; a.jobId = d.job; a.attempts = (a.attempts || 0) + 1; a.repair = "redeploy"; }
+    else if (d.alreadyRunning) { a.failReason = "re-deploy waited: another chain is live"; }
+    else { a.status = "failed"; a.failReason = "re-deploy failed: " + String(d.error || "unknown").slice(0, 120); }
+  }
+  // (3) Advance: dispatch the next pending account when no chain is live.
+  // Fresh read here — the settle step above may have stopped a chain.
+  const chainNow = parseRec(await env.KV.get(`setupchain:${n}`));
+  if (!chainNow) {
+    const next = loop.accounts.find(a => a.status === "pending");
+    if (next) {
+      if (await sixHasToken(env, n, next.id)) {
+        const d = await sixDispatchAccount(env, u, n, next.idx, lang);
+        if (d.ok) {
+          next.status = "deploying"; next.jobId = d.job; next.attempts = (next.attempts || 0) + 1;
+          loop.stagedIdx = next.idx;
+          // Stage the account AFTER this one now, so onboardAdvance's
+          // auto-next (fired when this job completes) provisions the
+          // right account with the right token. The current job's
+          // cfToken is already attached to its job record.
+          const after = loop.accounts.find(a => a.idx === next.idx + 1 && a.status === "pending");
+          if (after && await sixHasToken(env, n, after.id)) { await sixStageAccount(env, n, after.idx).catch(() => null); loop.stagedIdx = after.idx; }
+        } else if (!d.alreadyRunning) { next.status = "failed"; next.failReason = "dispatch failed: " + String(d.error || "unknown").slice(0, 120); }
+      } else {
+        next.status = "preparing";
+        await sixPhoneTaskCreate(env, n, next.idx).catch(() => null);
+      }
+    }
+  }
+  // (4) Refresh hasToken flags (a phone task may have saved one).
+  for (const a of loop.accounts) if (!a.hasToken) a.hasToken = await sixHasToken(env, n, a.id);
+  // (5) Finish: all terminal -> restore the pre-loop single token.
+  const allDone = loop.accounts.every(a => a.status === "done" || a.status === "failed");
+  if (allDone) {
+    loop.state = "done"; loop.finishedAt = Date.now();
+    await sixRestoreSingleToken(env, n).catch(() => null);
+  }
+  await sixLoopPut(env, n, loop);
+  const pool2 = await serversList(env, n).catch(() => ({ servers: [] }));
+  return { ok: true, loop: sixLoopPublic(loop, pool2), done: allDone };
+}
+// Cron backstop: advance every running six-loop (the app poll drives
+// it faster while Setup is open; the cron keeps it moving with the
+// app closed — deploy/verify/repair are server-side). Throttled: a
+// loop stepped <90s ago is skipped, so the cron never fights the app.
+async function sixLoopSweep(env) {
+  let keys = [];
+  try { keys = ((await env.KV.list({ prefix: "sixloop:", limit: 50 })).keys || []).map(k => k.name); } catch { return; }
+  for (const k of keys) {
+    if (!/^sixloop:u_[0-9a-f]+$/.test(k) && !/^sixloop:\d+$/.test(k)) continue;
+    const n = k.slice("sixloop:".length);
+    try {
+      const loop = await sixLoopGet(env, n);
+      if (!loop || loop.state !== "running") continue;
+      if (Date.now() - (loop.updatedAt || 0) < 90000) continue;
+      await sixLoopStep(env, n, "te");
+    } catch {}
+  }
+}
+// ---- routes (user-authed; mounted from appApi as setup/servers/*) ----
+async function appSixServers(req, env, u, p, body, lang, url) {
+  const en = lang === "en";
+  if (p === "setup/servers/chain" && req.method === "GET") return appJson(req, await sixChainPublic(env, u.n));
+  if (p === "setup/servers/accounts" && req.method === "POST") {
+    // One submit, six rows. Password optional per row: blank means
+    // "Julie creates the account" — she generates a strong password,
+    // seals it, never shows it. Email required per row (all six).
+    const pg = await permCheck(env, u.n, "server_setup", { oneTime: body.consent === true, lang, target: "6 backup servers", action: "save 6 Cloudflare accounts and set up 6 backup servers" });
+    if (!pg.allowed) { await permAudit(env, u.n, { cls: "server_setup", target: "6 backup servers", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: pg.ask.prompt }, 403); }
+    const rows = Array.isArray(body.accounts) ? body.accounts : [];
+    const out = [];
+    for (let i = 0; i < 6; i++) {
+      const row = sixRow(i);
+      const got = rows.find(r => Math.floor(+((r && r.idx) ?? -1)) === i) || {};
+      const email = String(got.email || "").trim().slice(0, 120);
+      if (!sixEmailOk(email)) { out.push({ idx: i, ok: false, error: en ? "A valid email is needed for this server." : "Ee server ki sariaina email kavali." }); continue; }
+      let pass = String(got.pass || "");
+      let generated = false;
+      if (!pass) { pass = sixGenPassword(); generated = true; }
+      if (pass.length < 8 || pass.length > 200 || /\s/.test(pass)) { out.push({ idx: i, ok: false, error: en ? "That password is too short." : "Password chala chinna ga undhi." }); continue; }
+      try { await sealSavedLogin(env, u.n, sixLoginProv(row.id), email, pass); out.push({ idx: i, ok: true, generated, email }); }
+      catch { out.push({ idx: i, ok: false, error: en ? "Could not save this account." : "Ee account save avvaledu." }); }
+    }
+    // Standing server consent (one Allow covers the whole loop).
+    try { const c = parseRec(await env.KV.get(`setupconsent:${u.n}`)) || {}; c.at = Date.now(); c.scope = "accounts+keys+captchas+server"; c.providers = ["cloudflare"]; if (!c.email) c.email = String((u.acct && u.acct.email) || ""); await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(c), { expirationTtl: 86400 * 30 }); } catch {}
+    await permAudit(env, u.n, { cls: "server_setup", target: "6 backup servers", basis: pg.basis, result: "done" });
+    return appJson(req, { ok: true, rows: out });
+  }
+  if (p === "setup/servers/token" && req.method === "POST") {
+    // Per-account token save (called by the app after the phone
+    // creates the token; also by the manual per-account flow). The
+    // token is tested AND its account is proven (GET /accounts must
+    // contain this account id) before sealing. Response carries
+    // presence only — never the value.
+    const accountId = String(body.accountId || "").trim();
+    const row = sixRowById(accountId);
+    if (!row) return appJson(req, { ok: false, error: "unknown account" }, 400);
+    const key = String(body.key || "").trim();
+    if (key.length < 16 || key.length > 400 || /\s/.test(key)) return appJson(req, { ok: false, error: en ? "That doesn't look like a token." : "Idi token laaga ledu." }, 400);
+    const pg = await permCheck(env, u.n, "key_setup", { oneTime: body.consent === true, lang, target: "Cloudflare token", action: "save this Cloudflare API token" });
+    if (!pg.allowed) { await permAudit(env, u.n, { cls: "key_setup", target: "Cloudflare token", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: pg.ask.prompt }, 403); }
+    const res = await KEYPROV.cloudflare.test(key).catch(() => ({ ok: false, status: 0 }));
+    if (!res.ok) return appJson(req, { ok: false, error: en ? `Token test failed (${res.status || "network"}).` : `Token test fail ayyindi (${res.status || "network"}).` }, 400);
+    const acc = await sixCfTokenAccount(key, row.id).catch(() => ({ ok: false, error: "account-check-failed" }));
+    if (!acc.ok) return appJson(req, { ok: false, error: acc.error === "token-wrong-account" ? (en ? "This token belongs to a different Cloudflare account." : "Ee token vere Cloudflare account dhi.") : (en ? "Could not verify which account this token belongs to." : "Ee token e account dho verify avvaledu.") }, 400);
+    await storeKey(env, u.n, sixTokenProv(row.id), key, { ...res, source: "manual" });
+    await permAudit(env, u.n, { cls: "key_setup", target: "Cloudflare token " + row.sub, basis: pg.basis, result: "done" });
+    return appJson(req, { ok: true, accountId: row.id, sub: row.sub });
+  }
+  if (p === "setup/servers/loop/start" && req.method === "POST") {
+    const pg = await permCheck(env, u.n, "server_setup", { oneTime: body.consent === true, lang, target: "6 backup servers", action: "start the 6-server setup loop" });
+    if (!pg.allowed) { await permAudit(env, u.n, { cls: "server_setup", target: "6 backup servers", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: pg.ask.prompt }, 403); }
+    const existing = await sixLoopGet(env, u.n).catch(() => null);
+    if (existing && existing.state === "running") return appJson(req, { ok: false, error: en ? "The 6-server loop is already running." : "6-server loop already nadusthondhi." });
+    const accounts = [];
+    const missing = [];
+    for (const r of CHAIN6) {
+      const login = await openSavedLogin(env, u.n, sixLoginProv(r.id)).catch(() => null);
+      if (!(login && login.email)) { missing.push(r.idx); continue; }
+      accounts.push({ id: r.id, sub: r.sub, email: login.email, hasLogin: true, hasToken: await sixHasToken(env, u.n, r.id) });
+    }
+    if (missing.length) return appJson(req, { ok: false, error: en ? `Email missing for server(s): ${missing.map(i => i + 1).join(", ")} — save all 6 first.` : `Server(s) ${missing.map(i => i + 1).join(", ")} ki email ledu — mundhu anni 6 save cheyyi.`, missing });
+    await sixBackupSingleToken(env, u.n).catch(() => null);
+    const loop = sixLoopNew(accounts);
+    await sixLoopPut(env, u.n, loop);
+    await permAudit(env, u.n, { cls: "server_setup", target: "6 backup servers loop", basis: pg.basis, result: "done" });
+    const step = await sixLoopStep(env, u.n, lang).catch(() => null);
+    return appJson(req, { ok: true, loop: step && step.loop ? step.loop : sixLoopPublic(loop, await serversList(env, u.n).catch(() => ({ servers: [] }))) });
+  }
+  if (p === "setup/servers/loop" && req.method === "GET") {
+    const loop = await sixLoopGet(env, u.n).catch(() => null);
+    const pool = await serversList(env, u.n).catch(() => ({ servers: [] }));
+    const health = [];
+    for (const r of CHAIN6) health.push({ idx: r.idx, healthy: await serverHealthOk(sixBase(r.sub)).catch(() => false) });
+    return appJson(req, { ok: true, loop: sixLoopPublic(loop, pool), pool: pool.servers || [], health });
+  }
+  if (p === "setup/servers/loop/step" && req.method === "POST") {
+    const r = await sixLoopStep(env, u.n, lang).catch(() => ({ ok: false, error: "step-failed" }));
+    return appJson(req, r);
+  }
+  if (p === "setup/servers/phone-task" && req.method === "POST") {
+    const idx = Math.floor(+((body && body.accountIdx) ?? -1));
+    if (idx < 0 || idx > 5) return appJson(req, { ok: false, error: "bad account" }, 400);
+    const t = await sixPhoneTaskCreate(env, u.n, idx).catch(() => null);
+    if (!t) return appJson(req, { ok: false, error: "task-create-failed" }, 500);
+    return appJson(req, { ok: true, task: sixPhoneTaskPublic(t) });
+  }
+  if (p === "setup/servers/phone-task" && req.method === "GET") {
+    const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, "");
+    if (id) {
+      const t = await sixPhoneTaskGet(env, u.n, id).catch(() => null);
+      if (!t) return appJson(req, { ok: false, error: "not found" }, 404);
+      return appJson(req, { ok: true, task: sixPhoneTaskPublic(t) });
+    }
+    // No id: the latest non-terminal task (the app polls this while a
+    // loop is running, to find the phone task the loop created).
+    let tasks = [];
+    try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.id) tasks.push(t); } } catch {}
+    tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const active = tasks.find(t => t.state !== "done" && t.state !== "failed") || tasks[0] || null;
+    return appJson(req, { ok: true, task: sixPhoneTaskPublic(active) });
+  }
+  if (p === "setup/servers/phone-task/step" && req.method === "POST") {
+    const r = await sixPhoneTaskStep(env, u, body).catch(() => ({ ok: false, error: "step-failed" }));
+    return appJson(req, r, r.ok ? 200 : 400);
+  }
+  if (p === "setup/servers/phone-task/result" && req.method === "POST") {
+    const r = await sixPhoneTaskResult(env, u.n, body).catch(() => ({ ok: false, error: "result-failed" }));
+    return appJson(req, r, r.ok ? 200 : 400);
+  }
+  return appJson(req, { ok: false, error: "not found" }, 404);
+}
+// ---- phone task: Cloudflare account + token creation ON THE PHONE ----
+// A cf-prepare task is one account's phone-side preparation: sign in
+// to the existing Cloudflare account (or CREATE it — Chrome signup +
+// Gmail verification tap — when it does not exist), then create the
+// custom API token in the dashboard. It runs on the user's phone
+// (real device IP, human checks pass there), driven step-by-step by
+// the Worker brain (sixPhoneBrain) and executed by the app through
+// the shell bridge (DivyaPlugin.openUrl for navigation,
+// DivyaPlugin.phoneControl for tap/type/screen). The runner browser
+// is NEVER used for this — Turnstile is a dead end there.
+//
+// The brain NEVER sees a password or a token value:
+//  - password: the brain returns {action:"type_password"} with no
+//    value; the Worker substitutes the sealed password server-side
+//    (openSavedLogin) into the action it returns to the app. The app
+//    types it via the shell bridge and never renders it. Step history
+//    stores the op name only.
+//  - token: the app extracts the token LOCALLY from the token-ready
+//    screen and posts it straight to setup/servers/token. The brain
+//    only ever returns {action:"token_ready"} (no value), and both the
+//    app AND this Worker redact token-like strings (32+ chars) from
+//    any snapshot text before the brain sees it.
+const SIX_PHONE_MAX_STEPS = 60;
+const SIX_PHONE_URLS = ["https://dash.cloudflare.com/sign-up", "https://dash.cloudflare.com/login", "https://dash.cloudflare.com/profile/api-tokens", "https://mail.google.com/", "https://dash.cloudflare.com/"];
+function sixPhoneTaskId() { try { return "pt" + crypto.randomUUID().replace(/-/g, "").slice(0, 12); } catch { return "pt" + String(Date.now()).slice(-8) + Math.random().toString(16).slice(2, 6); } }
+async function sixPhoneTaskCreate(env, n, idx) {
+  const row = sixRow(idx);
+  const login = await openSavedLogin(env, n, sixLoginProv(row.id)).catch(() => null);
+  if (!(login && login.email)) return null;
+  const t = { id: sixPhoneTaskId(), kind: "cf-prepare", accountIdx: idx, accountId: row.id, sub: row.sub, email: login.email, state: "queued", step: "", steps: [], failReason: "", createdAt: Date.now(), updatedAt: Date.now() };
+  await env.KV.put(`phonetask:${n}:${t.id}`, JSON.stringify(t), { expirationTtl: 86400 * 7 });
+  return t;
+}
+async function sixPhoneTaskGet(env, n, id) { return parseRec(await env.KV.get(`phonetask:${n}:${id}`)); }
+async function sixPhoneTaskPut(env, n, t) { t.updatedAt = Date.now(); await env.KV.put(`phonetask:${n}:${t.id}`, JSON.stringify(t), { expirationTtl: 86400 * 7 }); }
+function sixPhoneTaskPublic(t) {
+  if (!t) return null;
+  return { id: t.id, kind: t.kind, accountIdx: t.accountIdx, sub: t.sub, email: t.email || "", state: t.state, step: t.step || "", failReason: t.failReason || "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
+}
+function sixRedactSnapshot(text) {
+  // Belt and braces (the app redacts first): a token-like string must
+  // never reach the brain prompt. 32+ chars of token alphabet.
+  return String(text || "").replace(/[A-Za-z0-9_\-]{32,}/g, "[redacted]");
+}
+async function sixPhoneBrain(env, n, task, snapshot, last) {
+  const snap = snapshot || {};
+  const hist = (task.steps || []).slice(-8).map(h => `- ${h.op} => ${h.ok ? "ok" : "failed"}${h.note ? " (" + String(h.note).slice(0, 80) + ")" : ""}`).join("\n") || "(start of task)";
+  const elines = (Array.isArray(snap.elements) ? snap.elements : []).map(e => `${e.i}: <${e.tag}${e.type ? " type=" + e.type : ""}> ${String(e.label || "").slice(0, 80)}${e.href ? " -> " + String(e.href).slice(0, 120) : ""}`).join("\n");
+  const sys = "You are Julie's phone driver. You operate the user's own phone ONE step at a time to prepare ONE Cloudflare account for a backup server. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"goto\",\"url\":\"https://...\"} | {\"action\":\"tap_text\",\"text\":\"...\"} | {\"action\":\"type\",\"text\":\"...\"} | {\"action\":\"type_password\"} | {\"action\":\"scroll\",\"dir\":\"down\"|\"up\"} | {\"action\":\"back\"} | {\"action\":\"wait\",\"ms\":1500} | {\"action\":\"screen\"} | {\"action\":\"ask_human\",\"prompt\":\"...\"} | {\"action\":\"token_ready\"} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the element indices listed and the visible text shown; never invent links, page content or facts — the done answer may only state what the VISIBLE TEXT actually showed; if a cookie banner is visible, dismiss it first; prefer the fewest steps. THE TASK: for the Cloudflare account with this email, FIRST open the Cloudflare sign-up page and try to create the account (type the email, type the password with type_password, submit). If the page says the account already exists / email already in use, go to the sign-in page and sign in with the same email and type_password instead. If a verification email is needed, open Gmail, find the Cloudflare verification email, tap its verification link, and continue in the dashboard. THEN go to the API Tokens page and create a CUSTOM API token (not the template) named \"Julie - Cloudflare Workers\" with EXACTLY these permissions: Workers Scripts Edit, Workers KV Storage Edit, Workers Routes Edit, Workers Builds Configuration Edit, Account Settings Read, User Details Read. When the \"Your API Token is ready\" screen appears, reply {\"action\":\"token_ready\"} and NOTHING else — never copy the token value into any reply. If a human check / captcha appears, reply {\"action\":\"ask_human\",\"prompt\":\"...\"} once and wait — never retry it in a loop. If the token page cannot grant Workers Builds Configuration Edit, reply {\"action\":\"fail\",\"reason\":\"builds-permission-unavailable\"}. NEVER type a password yourself: for password fields ALWAYS use type_password (the password is filled in for you). NEVER type a token value anywhere.";
+  const usr = `TASK: prepare the Cloudflare account ${task.email} (server ${task.accountIdx + 1} — ${task.sub}) for a backup server: create the account if it does not exist, then create the custom API token.\n\nPAGE TITLE: ${String(snap.title || "").slice(0, 200)}\nURL: ${String(snap.url || "").slice(0, 400)}\nVISIBLE TEXT:\n${sixRedactSnapshot(String(snap.text || "").slice(0, 4500))}\n\nINTERACTIVE ELEMENTS:\n${elines || "(none visible)"}\n\nHISTORY (oldest first):\n${hist}\n\nLAST RESULT: ${last ? `${last.op || ""} => ${last.ok ? "ok" : "failed"}${last.detail ? " — " + String(last.detail).slice(0, 200) : ""}` : "(none)"}\n\nNext action (ONE JSON object only):`;
+  let out = await chatWithFallback(env, { n }, [{ role: "system", content: sys }, { role: "user", content: usr }]).catch(() => "");
+  let action = parseAgentAction(out);
+  if (!action || typeof action.action !== "string") {
+    const out2 = await chatWithFallback(env, { n }, [{ role: "system", content: sys }, { role: "user", content: usr + "\n\nYour previous reply was invalid or truncated JSON. Reply with a SMALLER tool call: keep args under 3000 characters." }]).catch(() => "");
+    action = parseAgentAction(out2);
+  }
+  return action;
+}
+async function sixPhoneTaskStep(env, u, body) {
+  const n = u.n;
+  const id = String((body && body.id) || "").replace(/[^a-z0-9-]/g, "");
+  const task = id ? await sixPhoneTaskGet(env, n, id).catch(() => null) : null;
+  if (!task) return { ok: false, error: "not found" };
+  if (task.state === "done" || task.state === "failed") return { ok: true, task: sixPhoneTaskPublic(task), action: { action: task.state === "done" ? "done" : "fail", answer: task.state, reason: task.failReason || "" } };
+  const last = (body && body.last) || null;
+  if (last && last.op) task.steps.push({ op: String(last.op).slice(0, 40), ok: !!last.ok, note: String(last.detail || "").slice(0, 120), at: Date.now() });
+  if (task.steps.length > SIX_PHONE_MAX_STEPS) { task.state = "failed"; task.failReason = "too many steps — stopped honestly"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
+  task.state = "running";
+  const snap = (body && body.snapshot) || {};
+  const action = await sixPhoneBrain(env, n, task, snap, last).catch(() => null);
+  if (!action || typeof action.action !== "string") { task.failReason = "brain gave no usable action"; await sixPhoneTaskPut(env, n, task); return { ok: false, error: "brain" }; }
+  const a = String(action.action);
+  if (a === "done") { task.state = "done"; task.step = "done"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "done", answer: String(action.answer || "").slice(0, 300) } }; }
+  if (a === "fail") { task.state = "failed"; task.failReason = String(action.reason || "failed").slice(0, 200); await sixPhoneTaskPut(env, n, task); await sixPhoneTaskFailLoop(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
+  if (a === "token_ready") { task.step = "token_ready"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "token_ready" } }; }
+  if (a === "ask_human") { task.step = "ask_human"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "ask_human", prompt: String(action.prompt || "A human check appeared — say yes by voice to continue.").slice(0, 300) } }; }
+  if (a === "type_password") {
+    // Worker-side substitution: the brain never sees the password.
+    // The returned action carries it to the app for typing ONLY; it
+    // is never stored in the step history (op name only) or the task.
+    const login = await openSavedLogin(env, n, sixLoginProv(task.accountId)).catch(() => null);
+    if (!(login && login.pass)) { task.state = "failed"; task.failReason = "no saved password for this account"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
+    task.step = "type_password"; await sixPhoneTaskPut(env, n, task);
+    return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "type_password", text: login.pass } };
+  }
+  if (a === "goto") {
+    const url = String(action.url || "");
+    if (!SIX_PHONE_URLS.some(u0 => url === u0 || url.startsWith(u0))) return { ok: false, error: "url-not-allowed" };
+    task.step = "goto"; await sixPhoneTaskPut(env, n, task);
+    return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "goto", url } };
+  }
+  if (["tap_text", "type", "scroll", "back", "wait", "screen"].includes(a)) {
+    task.step = a; await sixPhoneTaskPut(env, n, task);
+    return { ok: true, task: sixPhoneTaskPublic(task), action: { action: a, text: String(action.text || "").slice(0, 500), dir: String(action.dir || "down"), ms: Math.max(0, Math.min(10000, Math.floor(+action.ms || 0))) } };
+  }
+  return { ok: false, error: "unknown action" };
+}
+async function sixPhoneTaskFailLoop(env, n, task) {
+  // A failed prepare marks its loop account failed (with the reason)
+  // so the loop moves on to the next server instead of stalling.
+  try {
+    const loop = await sixLoopGet(env, n);
+    if (!loop || loop.state !== "running") return;
+    const a = loop.accounts.find(x => x.idx === task.accountIdx);
+    if (a && a.status === "preparing") { a.status = "failed"; a.failReason = String(task.failReason || "phone prepare failed").slice(0, 200); await sixLoopPut(env, n, loop); }
+  } catch {}
+}
+async function sixPhoneTaskResult(env, n, body) {
+  const id = String((body && body.id) || "").replace(/[^a-z0-9-]/g, "");
+  const task = id ? await sixPhoneTaskGet(env, n, id).catch(() => null) : null;
+  if (!task) return { ok: false, error: "not found" };
+  const state = String((body && body.state) || "");
+  if (state !== "done" && state !== "failed") return { ok: false, error: "bad state" };
+  task.state = state;
+  if (state === "failed") task.failReason = String((body && body.detail) || "phone task failed").slice(0, 200);
+  await sixPhoneTaskPut(env, n, task);
+  if (state === "done") {
+    // The token was saved (via setup/servers/token) — free the loop
+    // account from `preparing` so the next step dispatches its deploy.
+    try {
+      const loop = await sixLoopGet(env, n);
+      if (loop && loop.state === "running") {
+        const a = loop.accounts.find(x => x.idx === task.accountIdx);
+        if (a && a.status === "preparing") { a.status = "pending"; a.hasToken = await sixHasToken(env, n, a.id); await sixLoopPut(env, n, loop); }
+      }
+    } catch {}
+  } else await sixPhoneTaskFailLoop(env, n, task);
+  return { ok: true, task: sixPhoneTaskPublic(task) };
+}
 // ===== v198 notifications (bell) — server half =====
 // The app bell panel (v198) calls GET /api/notifications and POST
 // /api/notifications/{allow,dismiss}. Items live in KV as
@@ -13619,6 +14293,10 @@ export default {
     // on this same */15 cron — rremSweep is marker-gated, so an idle
     // sweep costs one read and never lists.
     ctx.waitUntil(rremSweep(env, ev && ev.scheduledTime ? ev.scheduledTime : Date.now()).catch(() => {}));
+    // Six-card 6-server loop backstop: advance every running loop
+    // (deploy/verify/repair are server-side; the app poll drives it
+    // faster while Setup is open). Throttled inside (90s).
+    ctx.waitUntil(sixLoopSweep(env).catch(() => {}));
   },
   async fetch(req, env, ctx) {
     env = wrapEnv(env);
