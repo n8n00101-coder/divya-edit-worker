@@ -984,9 +984,11 @@ async function handle(env, m) {
   if (await env.KV.get(`seen:${m.id}`)) return;
   await env.KV.put(`seen:${m.id}`, "1", { expirationTtl: 86400 });
 
-  // Claude Code mode (2026-11-19): toggles + queueing run before
-  // EVERY other flow — while CC mode is ON, Julie's brain, jobs and
-  // token gates never see the message (see ccRoute below).
+  // Linger + Claude Code mode (2026-12-01 / 2026-11-19): toggles +
+  // queueing run before EVERY other flow — while a mode is ON,
+  // Julie's brain, jobs and token gates never see the message
+  // (see lingerRoute / ccRoute below).
+  if (m.type === "text" && await lingerRoute(env, user, m.text?.body || "", isOwner)) return;
   if (m.type === "text" && await ccRoute(env, user, m.text?.body || "")) return;
   if (m.type === "text") { const body = m.text?.body || ""; const wcc = await waConnectCommand(env, user, body); if (wcc) return say(env, user, wcc); const wac = await waAdminCommand(env, user, body); if (wac) return say(env, user, wac); const wsc = await waSelfCommand(env, user, body); if (wsc) return say(env, user, wsc); } // connect-code + admin + own-account self-control before generic commands
 
@@ -1095,9 +1097,11 @@ async function handle(env, m) {
 
   if (m.type === "text") {
     let text = m.text.body.trim(); // let: R46 "edit:" with no video strips the prefix and falls through to create.
-    // Claude Code mode: a voice note transcribed above re-enters
-    // here as text — route it through ccRoute too (typed texts were
-    // already handled at the top of handle(), before every flow).
+    // Linger + Claude Code mode: a voice note transcribed above
+    // re-enters here as text — route it through lingerRoute +
+    // ccRoute too (typed texts were already handled at the top
+    // of handle(), before every flow).
+    if (await lingerRoute(env, user, text, isOwner)) return;
     if (await ccRoute(env, user, text)) return;
     // W3 / C-15: "always allow cancel" revokes the standing grant —
     // checked BEFORE the stop block ("cancel" is a stop word and the
@@ -3869,6 +3873,151 @@ async function phoneVision(env, u, body, lang) {
     : { type: "tap", x: top.x, y: top.y, label: top.label, confidence: top.confidence };
   return { ok: true, uncertain: false, action, nextAction: action, model: VISION_MODEL, space: "display", targets: scaled };
 }
+// ===== Linger model proxy (2026-12-01): Linger's Pi runtime calls
+// this OpenAI-compatible endpoint as its BYOK brain, so Linger
+// needs no new API key — requests ride Julie's existing free pool
+// (the owner's keys). Bearer-gated (LINGER_MODEL_TOKEN env, else
+// KV "lingertoken"); the token never leaves this check. Provider
+// order: Groq pool, OpenRouter pool, Gemini pool. The request
+// body (messages, tools, tool_choice, stream, temperature) is
+// forwarded as-is with only the model id swapped per provider and
+// max_tokens capped at 4000. The provider response (JSON or SSE)
+// is returned untouched.
+// 2026-12-07 reconcile: keys via openKeyPool (main's current pool
+// reader, PR #228) — the Dec 3 poolKeys helper was superseded;
+// same sealed primary+s1+s2 pool, no reintroduced helper.
+// Normalize a Workers AI binding result into an OpenAI chat-completion
+// response (JSON, or synthesized SSE chunks when the caller asked to
+// stream) so Bifrost/Pi can consume it like any BYOK provider.
+function workersAiResponse(out, model, stream) {
+  let msg = null, finish = "stop";
+  if (out && Array.isArray(out.choices) && out.choices[0]?.message) {
+    msg = out.choices[0].message;
+    finish = out.choices[0].finish_reason || (msg.tool_calls?.length ? "tool_calls" : "stop");
+  } else {
+    const tcs = (out?.tool_calls || []).map((t, i) => ({
+      id: t.id || `call_${i}`, type: "function",
+      function: { name: t.name || t.function?.name || "", arguments: typeof (t.arguments ?? t.function?.arguments) === "string" ? (t.arguments ?? t.function?.arguments) : JSON.stringify(t.arguments ?? t.function?.arguments ?? {}) },
+    })).filter(t => t.function.name);
+    msg = { role: "assistant", content: typeof out?.response === "string" ? out.response : (out?.response ? JSON.stringify(out.response) : null), ...(tcs.length ? { tool_calls: tcs } : {}) };
+    finish = tcs.length ? "tool_calls" : "stop";
+  }
+  const id = "chatcmpl-wa" + Math.random().toString(36).slice(2, 10);
+  const created = Math.floor(Date.now() / 1000);
+  if (!stream) {
+    return Response.json({ id, object: "chat.completion", created, model, choices: [{ index: 0, message: msg, finish_reason: finish }] });
+  }
+  const delta = { role: "assistant", ...(msg.content ? { content: msg.content } : {}), ...(msg.tool_calls ? { tool_calls: msg.tool_calls.map((t, i) => ({ index: i, ...t })) } : {}) };
+  const chunk = (d, fr) => `data: ${JSON.stringify({ id, object: "chat.completion.chunk", created, model, choices: [{ index: 0, delta: d, finish_reason: fr }] })}\n\n`;
+  return new Response(chunk(delta, null) + chunk({}, finish) + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+}
+
+// Workers AI's binding rejects some OpenAI shapes Pi sends (role:"tool"
+// turns, assistant tool_calls, rich tool schemas). The sanitized variant
+// folds tool turns into plain text and trims schemas to the common keys.
+function sanitizeWaMessages(messages) {
+  return (messages || []).map(m => {
+    if (!m || typeof m !== "object") return { role: "user", content: String(m ?? "") };
+    if (m.role === "tool") return { role: "user", content: `[Tool result] ${typeof m.content === "string" ? m.content : JSON.stringify(m.content ?? "")}` };
+    if (m.role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls.length) {
+      const calls = m.tool_calls.map(t => `[Called tool ${t.function?.name || t.name || "?"} with ${typeof (t.function?.arguments ?? t.arguments) === "string" ? (t.function?.arguments ?? t.arguments) : JSON.stringify(t.function?.arguments ?? t.arguments ?? {})}]`).join("\n");
+      return { role: "assistant", content: `${typeof m.content === "string" ? m.content : ""}${m.content ? "\n" : ""}${calls}` };
+    }
+    return { role: ["system", "user", "assistant"].includes(m.role) ? m.role : "user", content: typeof m.content === "string" ? m.content : JSON.stringify(m.content ?? "") };
+  });
+}
+function sanitizeWaTools(tools) {
+  if (!Array.isArray(tools)) return tools;
+  const keep = (s) => {
+    if (!s || typeof s !== "object") return s;
+    if (Array.isArray(s)) return s.map(keep);
+    const out = {};
+    for (const k of ["type", "description", "properties", "required", "items", "enum", "default"]) if (k in s) out[k] = keep(s[k]);
+    return out;
+  };
+  return tools.map(t => t?.function ? { type: "function", function: { name: t.function.name, description: t.function.description || "", parameters: keep(t.function.parameters || { type: "object", properties: {} }) } } : t);
+}
+
+async function lingerModelProxy(req, env, p, body) {
+  const auth = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  const tok = env.LINGER_MODEL_TOKEN || (await env.KV.get("lingertoken").catch(() => null)) || "";
+  if (!tok || auth !== tok) return Response.json({ error: { message: "unauthorized", type: "auth" } }, { status: 403 });
+  if (p === "lingermodel/v1/models" && req.method === "GET") {
+    return Response.json({ object: "list", data: [{ id: "linger-free", object: "model", created: 0, owned_by: "julie" }] });
+  }
+  if (p !== "lingermodel/v1/chat/completions" || req.method !== "POST") {
+    return Response.json({ error: { message: "not found" } }, { status: 404 });
+  }
+  const n = "917993610173";
+  const fwd = { ...(body || {}) };
+  if (fwd.max_tokens != null && Number(fwd.max_tokens) > 4000) fwd.max_tokens = 4000;
+  let orModel = "openai/gpt-oss-120b:free";
+  try { const free = JSON.parse((await env.KV.get("or:free")) || "null"); if (Array.isArray(free) && free[0]) orModel = String(free[0]); } catch {}
+  const groqKeys = [...new Set([...(await openKeyPool(env, n, "groq").catch(() => [])), ...(env.GROQ_KEY || "").split(",").map(s => s.trim()).filter(Boolean)])];
+  const groq = { name: "groq", base: "https://api.groq.com/openai/v1", model: CHAT_MODELS[0], keys: groqKeys, extra: {} };
+  const openrouter = { name: "openrouter", base: "https://openrouter.ai/api/v1", model: orModel, keys: await openKeyPool(env, n, "openrouter").catch(() => []), extra: { "HTTP-Referer": "https://divya-app.n8n00101.workers.dev", "X-Title": "Julie" } };
+  const gemini = { name: "gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash", keys: await openKeyPool(env, n, "gemini").catch(() => []), extra: {} };
+  // Pi's agent prompts are large; free Groq/OpenRouter tiers cap request
+  // size, so big payloads go to Workers AI's long context first (the AI
+  // binding rides every deploy; free neurons cover light agent use).
+  const large = JSON.stringify(fwd).length > 24000;
+  const providers = large ? [gemini, openrouter, groq] : [groq, openrouter, gemini];
+  const attempts = [];
+  const tryWorkersAi = async () => {
+    if (!env.AI) return null;
+    const variants = [
+      { messages: fwd.messages || [], tools: fwd.tools },
+      { messages: sanitizeWaMessages(fwd.messages || []), tools: sanitizeWaTools(fwd.tools) },
+    ];
+    for (const v of variants) {
+      for (const model of ["@cf/openai/gpt-oss-120b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"]) {
+        try {
+          const out = await env.AI.run(model, { messages: v.messages, tools: v.tools, max_tokens: Math.min(Number(fwd.max_tokens) || 1024, 4000), temperature: fwd.temperature });
+          attempts.push({ provider: "workersai", status: 200 });
+          return workersAiResponse(out, model, !!fwd.stream);
+        } catch { attempts.push({ provider: "workersai", status: 500 }); }
+      }
+    }
+    return null;
+  };
+  if (large) { const wa = await tryWorkersAi(); if (wa) return wa; }
+  for (const prov of providers) {
+    for (const k of prov.keys) {
+      const r = await fetch(prov.base + "/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${k}`, "content-type": "application/json", ...prov.extra },
+        body: JSON.stringify({ ...fwd, model: prov.model }),
+      }).catch(() => null);
+      if (!r) { attempts.push({ provider: prov.name, status: 0 }); continue; }
+      if (r.status >= 400) { attempts.push({ provider: prov.name, status: r.status }); continue; }
+      return new Response(r.body, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
+    }
+  }
+  if (!large) { const wa = await tryWorkersAi(); if (wa) return wa; }
+  // Last resort when free quotas are exhausted (Workers AI neurons gone,
+  // Groq TPM/413 on the full Pi prompt): a compressed Groq call — system
+  // trimmed, tool turns folded to text, no tool schemas — still answers
+  // chat turns. Tool-using turns degrade to plain replies until quotas reset.
+  {
+    const msgs = sanitizeWaMessages(fwd.messages || []);
+    const sys = msgs.filter(m => m.role === "system").map(m => ({ role: "system", content: String(m.content).slice(0, 2000) }));
+    const rest = msgs.filter(m => m.role !== "system").slice(-8);
+    const small = { model: groq.model, messages: [...sys, ...rest], max_tokens: 800, temperature: fwd.temperature, stream: !!fwd.stream };
+    for (const k of groq.keys) {
+      const r = await fetch(groq.base + "/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" },
+        body: JSON.stringify(small),
+      }).catch(() => null);
+      if (!r) { attempts.push({ provider: "groq-small", status: 0 }); continue; }
+      if (r.status >= 400) { attempts.push({ provider: "groq-small", status: r.status }); continue; }
+      attempts.push({ provider: "groq-small", status: 200 });
+      return new Response(r.body, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
+    }
+  }
+  return Response.json({ error: { message: "all free providers failed", type: "upstream", attempts } }, { status: 502 });
+}
+
 async function appApi(req, env, url, ctx) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: appCors(req) });
   const p = url.pathname.slice(5);
@@ -3909,6 +4058,7 @@ async function appApi(req, env, url, ctx) {
   if (p.startsWith("runner/")) return appRunner(req, env, p, url, body);
   if (p.startsWith("device/runner/")) return appDeviceRunner(req, env, p, url, body);
   if (p.startsWith("setup/runner/")) return appSetupRunner(req, env, p, url, body, ctx);
+  if (p.startsWith("lingermodel/")) return lingerModelProxy(req, env, p, body); // Linger BYOK proxy: pre-auth, Bearer check inside
   if (p.startsWith("voice/runner/")) return appVoiceRunner(req, env, p, url, body); // v50 (V4): pre-auth, x-runner-key inside
   const u = await appAuth(env, req);
   if (!u || !u.ok) return appJson(req, { ok: false, error: "login" }, 401);
@@ -10215,6 +10365,7 @@ function ccToggle(text) {
 async function ccRoute(env, user, raw) {
   const tg = ccToggle(raw);
   if (tg === "on") {
+    await env.KV.delete(`lingermode:${user}`).catch(() => {});
     await env.KV.put(`ccmode:${user}`, "1");
     await say(env, user, "Claude Code mode ON — ippudu nunchi Claude Code answer chesthundhi. 'cc off' ani pampithe Julie ki vasthundhi.");
     return true;
@@ -10232,6 +10383,63 @@ async function ccRoute(env, user, raw) {
   }
   return false;
 }
+// ===== Linger mode (WhatsApp, 2026-12-01): chat with Linger
+// through Julie's WhatsApp number, CC-mode style. "linger on"
+// flips lingermode:<user>; while ON, every text is stored as a
+// lingermsg:<id> record (state "pending") and Julie's brain stays
+// silent. A relay on divya's VM polls setup/runner/lingerpull,
+// asks Linger's local Room API, and posts the answer back through
+// setup/runner/lingerreply. Owner-only: Linger is the owner's
+// personal agent (same rule as nodRoute). Turning CC or Nod mode
+// on clears Linger mode, and vice versa — one mode at a time.
+function lingerToggle(text) {
+  const t = String(text || "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (/^linger( mode)? on$/.test(t)) return "on";
+  if (/^linger( mode)? off$/.test(t)) return "off";
+  return "";
+}
+// Returns true when the message was fully handled here (a toggle
+// reply, or a queued Linger message) — the caller then stops.
+async function lingerRoute(env, user, raw, isOwner) {
+  // Linger is Ajju's agent; his number sits in FRIENDS, not OWNERS
+  // (verified live 2026-12-01), so allow him explicitly.
+  if (!isOwner && user !== "917993610173") return false;
+  const tg = lingerToggle(raw);
+  if (tg === "on") {
+    await env.KV.delete(`nodmode:${user}`).catch(() => {});
+    await env.KV.delete(`ccmode:${user}`).catch(() => {});
+    await env.KV.put(`lingermode:${user}`, "1");
+    await say(env, user, "Linger mode ON — ippudu nunchi Linger answer chesthundhi. 'linger off' ani pampithe Julie ki vasthundhi.");
+    return true;
+  }
+  if (tg === "off") {
+    await env.KV.delete(`lingermode:${user}`);
+    await say(env, user, "Linger mode OFF — ippudu nunchi Julie answer chesthundhi. 'linger on' ani pampithe Linger ki vasthundhi.");
+    return true;
+  }
+  if (ccToggle(raw) || nodToggle(raw)) { await env.KV.delete(`lingermode:${user}`).catch(() => {}); return false; }
+  if ((await env.KV.get(`lingermode:${user}`).catch(() => null)) === "1") {
+    const text = String(raw || "").slice(0, 4000);
+    if (text.trim()) {
+      const id = setupJobId();
+      const rec = { id, user: String(user), text, ts: Date.now(), state: "pending" };
+      await env.KV.put(`lingermsg:${id}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
+    }
+    return true;
+  }
+  return false;
+}
+// nodToggle is the Nod-mode toggle detector ONLY: lingerRoute
+// uses it for the one-mode-at-a-time rule (a typed "nod on"
+// clears Linger mode). nodRoute itself was never merged into
+// main and is out of scope for this reconcile.
+function nodToggle(text) {
+  const t = String(text || "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (/^nod( mode)? on$/.test(t)) return "on";
+  if (/^nod( mode)? off$/.test(t)) return "off";
+  return "";
+}
+
 function isBrowseOrder(text) {
   const t = String(text || "");
   if (isCreateOrder(t) || isDeployOrder(t) || isSetupQuestion(t)) return false;
@@ -13269,8 +13477,9 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
   // never anywhere else; unset CC_BRIDGE_KEY = behavior unchanged.
   const rk = req.headers.get("x-runner-key");
   const ccEp = p === "setup/runner/ccpull" || p === "setup/runner/ccreply";
+  const lingerEp = p === "setup/runner/lingerpull" || p === "setup/runner/lingerreply";
   const runnerOk = !!env.RUNNER_KEY && rk === env.RUNNER_KEY;
-  const bridgeOk = ccEp && !!env.CC_BRIDGE_KEY && rk === env.CC_BRIDGE_KEY;
+  const bridgeOk = (ccEp && !!env.CC_BRIDGE_KEY && rk === env.CC_BRIDGE_KEY) || (lingerEp && !!env.LINGER_BRIDGE_KEY && rk === env.LINGER_BRIDGE_KEY);
   if (!runnerOk && !bridgeOk) return new Response("no", { status: 403 });
   // Claude Code mode bridge (VM poller, 2026-11-19): the only two
   // runner endpoints that do NOT belong to a setupjob record — they
@@ -13327,6 +13536,57 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     }
     r0.state = "done"; r0.doneAt = Date.now(); r0.reply = text; r0.waId = sent.id || "";
     await env.KV.put(`ccmsg:${id}`, JSON.stringify(r0), { expirationTtl: 86400 * 2 });
+    return Response.json({ ok: true, id: sent.id || "" });
+  }
+  // Linger mode bridge (VM relay, 2026-12-01): same contract as the
+  // cc bridge above, serving the lingermsg queue (see lingerRoute).
+  // Auth checked immediately above (runner key, or the linger-only
+  // bridge key on these two paths).
+  if (p === "setup/runner/lingerpull" && req.method === "POST") {
+    // Oldest pending first; each returned message is marked
+    // "picked" in the same write. A record left "picked" for over
+    // 10 minutes is stale (relay died mid-run) and is re-served.
+    const LINGER_PICK_STALE_MS = 10 * 60 * 1000;
+    const lingerNow = Date.now();
+    const list = await env.KV.list({ prefix: "lingermsg:" });
+    const pend = [];
+    for (const k of (list.keys || [])) {
+      const r0 = parseRec(await env.KV.get(k.name));
+      if (!r0 || !r0.id || !r0.user) continue;
+      if (r0.state === "pending") pend.push(r0);
+      else if (r0.state === "picked") {
+        const pickTs = r0.pickedAt || r0.upd || r0.ts || 0;
+        if (pickTs && lingerNow - pickTs > LINGER_PICK_STALE_MS) pend.push(r0);
+      }
+    }
+    pend.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    const out = [];
+    for (const r0 of pend.slice(0, 3)) {
+      r0.state = "picked"; r0.pickedAt = Date.now();
+      await env.KV.put(`lingermsg:${r0.id}`, JSON.stringify(r0), { expirationTtl: 86400 * 2 });
+      out.push({ id: r0.id, user: r0.user, text: r0.text, ts: r0.ts });
+    }
+    return Response.json({ ok: true, messages: out });
+  }
+  if (p === "setup/runner/lingerreply" && req.method === "POST") {
+    // The relay posts Linger's answer for one queued message; the
+    // Worker sends it on WhatsApp via waSendText. A failed send
+    // keeps the record "picked" with the error recorded; a repeat
+    // post after success is a no-op, so a reply is never sent twice.
+    const id = String((body && body.id) || "").replace(/[^a-z0-9]/g, "");
+    const r0 = id ? parseRec(await env.KV.get(`lingermsg:${id}`)) : null;
+    if (!r0) return new Response("missing", { status: 404 });
+    if (r0.state === "done") return Response.json({ ok: true, already: true });
+    const text = String((body && body.text) || "").slice(0, 4000);
+    if (!text) return appJson(req, { ok: false, error: "empty reply" }, 400);
+    const sent = await waSendText(env, r0.user, text);
+    if (!sent.ok) {
+      r0.sendError = sent.error || "send failed"; r0.attempts = (r0.attempts || 0) + 1; r0.upd = Date.now();
+      await env.KV.put(`lingermsg:${id}`, JSON.stringify(r0), { expirationTtl: 86400 * 2 });
+      return Response.json({ ok: false, error: sent.error || "send failed" });
+    }
+    r0.state = "done"; r0.doneAt = Date.now(); r0.reply = text; r0.waId = sent.id || "";
+    await env.KV.put(`lingermsg:${id}`, JSON.stringify(r0), { expirationTtl: 86400 * 2 });
     return Response.json({ ok: true, id: sent.id || "" });
   }
   // Taste-guarantee: video jobs (job:<job>, not setupjob) post
