@@ -2374,6 +2374,19 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
     return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
   }
+  // All-Time Allow revoke by chat: "allow cancel cheyu" revokes the
+  // live allow(s) on the user's currently-running task(s) — autonomous
+  // grants stop at once and the task asks as before.
+  if (/^(allow|alltime|all-time allow)\s+(cancel|revoke|aapeyu)/i.test(String(cleanText || text || "").trim())) {
+    const tids = await alltimeCurrentTaskIds(env, u.n).catch(() => []);
+    let revoked = 0;
+    for (const tid of tids) { const rr = await alltimeRevoke(env, u.n, tid).catch(() => ({ ok: false })); if (rr.ok && rr.alltime && rr.alltime.revoked) revoked++; }
+    const a2 = revoked
+      ? (lang === "en" ? `All-Time Allow revoked ✓ — for ${revoked} task${revoked > 1 ? "s" : ""}. From now on I'll ask again for allows.` : `All-Time Allow revoke chesa ✓ — ${revoked} task ki. Ippati nunchi allows ki malli aduguthundhi.`)
+      : (lang === "en" ? "No live All-Time Allow on the running task — nothing to revoke." : "Running task meedha live All-Time Allow ledhu — revoke cheyyadaniki em ledhu.");
+    h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
+    return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared" };
+  }
   if (aJob && ["queued", "running"].includes(aJob.state) && isStopIntent(cleanText)) {
     aJob.state = "stopped"; aJob.upd = Date.now();
     try { await env.KV.put(`setupjob:${aJob.job}`, JSON.stringify(aJob), { expirationTtl: 86400 * 2 }); } catch {}
@@ -2472,7 +2485,17 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     else if (r.error === "quota") a2 = r.msg;
     else a2 = lang === "en" ? "🤖 The agent machine didn't start. Your tokens were returned — try again in a few minutes." : "🤖 Agent machine start avvaledu. Tokens venakki ichesa — konchem sepu tarvatha try cheyyi.";
     h.push({ role: "assistant", content: a2 }); await remember(env, u.n, h);
-    return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared", agent_started: !!r.ok, agent_job: r.job || null };
+    // All-Time Allow (Ajju 2026-12-07): ask ONCE when the task starts —
+    // one allow for the whole task, so Julie finishes it without asking
+    // again. Attached only when no live allow exists for this job yet.
+    let alltimeAction = null;
+    if (r.ok && r.job && !(await alltimeGet(env, u.n, r.job).catch(() => null))) {
+      a2 += lang === "en"
+        ? `\n\nGive this task an All-Time Allow? Julie will continue with every allow inside this task using it, without asking you again, until the task finishes and the test passes. (Payments will still ask separately.)`
+        : `\n\nEe task ki All-Time Allow ivvala? Julie ee task lo anni allows ni deenithone continue chesthundhi, ninnu malli adagadu, task finish + test pass ayye varaku. (Payments ki matram malli aduguthundhi.)`;
+      alltimeAction = { type: "alltime", taskId: r.job, task: String(cleanText || text).slice(0, 140) };
+    }
+    return { reply: a2, video_started: false, premium_required: false, brain: u.via || "shared", agent_started: !!r.ok, agent_job: r.job || null, ...(alltimeAction ? { action: alltimeAction } : {}) };
   }
   // v67 (Ajju): "ayindha video?" is answered from the actual job record —
   // never the brain, never the manual. A voice/language change asked while
@@ -3344,11 +3367,29 @@ async function permCheck(env, user, cls, opts = {}) {
   if (opts.microStep) return { allowed: true, basis: "micro-step", needsAllow: false, ask: null };
   if (opts.oneTime) return { allowed: true, basis: "one-time", needsAllow: false, ask: null };
   if (await permStanding(env, user, cls)) return { allowed: true, basis: "standing", needsAllow: false, ask: null };
+  // All-Time Allow (Ajju 2026-12-07): the task's single standing allow —
+  // consulted ONLY when no other basis covers the action, so it never
+  // overrides an explicit user step or a Stop. The explicit taskId wins;
+  // otherwise the user's currently-running tasks are consulted in
+  // priority order (agent job, setup chain, browse job). Every grant is
+  // logged in the task's record (kind + time) — no silent grants.
+  try {
+    const cands = [];
+    if (opts.taskId) cands.push(alltimeCleanTaskId(opts.taskId));
+    for (const t of await alltimeCurrentTaskIds(env, user)) if (!cands.includes(t)) cands.push(t);
+    for (const tid of cands) {
+      if (!tid) continue;
+      if (await alltimeCovers(env, user, cls, tid)) {
+        await alltimeLogGrant(env, user, tid, cls, target);
+        return { allowed: true, basis: "alltime", needsAllow: false, ask: null, alltimeTask: tid };
+      }
+    }
+  } catch {}
   return { allowed: false, basis: "none", needsAllow: true, reason: "needs_allow", ask: { cls, action, target, prompt: permAskLine(action, target, opts.lang) } };
 }
 async function permAudit(env, user, entry) {
   try {
-    const e = { time: Date.now(), cls: String(entry.cls || ""), target: permRedactTarget(entry.target || ""), basis: ["standing", "one-time", "micro-step", "none"].includes(entry.basis) ? entry.basis : "none", result: String(entry.result || "").slice(0, 24) };
+    const e = { time: Date.now(), cls: String(entry.cls || ""), target: permRedactTarget(entry.target || ""), basis: ["standing", "one-time", "micro-step", "alltime", "none"].includes(entry.basis) ? entry.basis : "none", result: String(entry.result || "").slice(0, 24) };
     let suffix = String(++_permSeq).padStart(4, "0");
     try { suffix += [...crypto.getRandomValues(new Uint8Array(2))].map(b => b.toString(16).padStart(2, "0")).join(""); } catch { suffix += Math.random().toString(16).slice(2, 6); }
     await env.KV.put(`audit:${user}:${String(e.time).padStart(13, "0")}-${suffix}`, JSON.stringify(e));
@@ -3370,6 +3411,88 @@ async function permRecordGrant(env, user, classes) {
   const set = new Set([...(cur.classes || []), ...(classes || []).filter(c => PERM_CLASSES[c])]);
   await env.KV.put(`permgrant:${user}`, JSON.stringify({ at: Date.now(), classes: [...set] }), { expirationTtl: 86400 * 30 });
   return [...set];
+}
+// ===== All-Time Allow (Ajju 2026-12-07 22:52 IST) =====
+// "Standing authorization" / "blanket approval" for ONE task: a single
+// allow given once that covers every sub-allow the task needs, so Julie
+// finishes the task without disturbing the user, until she reports the
+// task finished + tested + passed. Scoped to THAT task only — never a
+// global blank check, never shared across tasks. The allow is recorded
+// per task (alltime:<user>:<taskId>); every auto-grant under it is
+// logged in the record (kind + time — no silent grants); the user can
+// revoke it anytime (a revoked allow stops autonomous grants at once).
+// Destructive kinds (payment) are covered ONLY when explicitly listed
+// in the grant — the default grant covers every other class. The broker
+// consults it only when no other basis covers the action (micro-step /
+// one-time / standing first), so it never overrides an explicit user
+// step and never masks a Stop.
+const ALLTIME_KINDS = Object.keys(PERM_CLASSES).filter(c => c !== "payment");
+const ALLTIME_DESTRUCTIVE = ["payment"];
+const ALLTIME_TTL_S = 86400 * 30;
+function alltimeKey(n, taskId) { return `alltime:${n}:${taskId}`; }
+function alltimeCleanTaskId(id) { return String(id || "").trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64); }
+function alltimePublic(rec) {
+  if (!rec) return null;
+  return { taskId: rec.taskId, task: String(rec.task || "").slice(0, 140), kinds: Array.isArray(rec.kinds) ? rec.kinds : [], grantedAt: rec.grantedAt || 0, revoked: !!rec.revoked, revokedAt: rec.revokedAt || 0, grants: Array.isArray(rec.grants) ? rec.grants.slice(-10) : [] };
+}
+async function alltimeRead(env, n, taskId) {
+  const tid = alltimeCleanTaskId(taskId);
+  if (!tid) return null;
+  return parseRec(await env.KV.get(alltimeKey(n, tid)).catch(() => null));
+}
+async function alltimeGet(env, n, taskId) {
+  const rec = await alltimeRead(env, n, taskId);
+  if (!rec || rec.revoked) return null;
+  return rec;
+}
+async function alltimeGrant(env, n, taskId, task, kinds) {
+  const tid = alltimeCleanTaskId(taskId);
+  if (!tid) return { ok: false, error: "bad_task" };
+  const list = Array.isArray(kinds) && kinds.length ? kinds.filter(k => PERM_CLASSES[k]) : ALLTIME_KINDS.slice();
+  if (!list.length) return { ok: false, error: "bad_kinds" };
+  const rec = { taskId: tid, task: permRedactTarget(task || "").slice(0, 140), kinds: [...new Set(list)], grantedAt: Date.now(), revoked: false, revokedAt: 0, grants: [] };
+  await env.KV.put(alltimeKey(n, tid), JSON.stringify(rec), { expirationTtl: ALLTIME_TTL_S });
+  return { ok: true, alltime: alltimePublic(rec) };
+}
+async function alltimeRevoke(env, n, taskId) {
+  const tid = alltimeCleanTaskId(taskId);
+  if (!tid) return { ok: false, error: "bad_task" };
+  const rec = await alltimeRead(env, n, tid);
+  if (!rec) return { ok: false, error: "not_found" };
+  if (rec.revoked) return { ok: true, alltime: alltimePublic(rec) };
+  rec.revoked = true; rec.revokedAt = Date.now();
+  await env.KV.put(alltimeKey(n, tid), JSON.stringify(rec), { expirationTtl: ALLTIME_TTL_S });
+  return { ok: true, alltime: alltimePublic(rec) };
+}
+async function alltimeLogGrant(env, n, taskId, cls, target) {
+  try {
+    const tid = alltimeCleanTaskId(taskId);
+    if (!tid) return;
+    const rec = await alltimeRead(env, n, tid);
+    if (!rec || rec.revoked) return;
+    const g = Array.isArray(rec.grants) ? rec.grants : [];
+    g.push({ cls, at: Date.now(), target: permRedactTarget(target || "").slice(0, 120) });
+    rec.grants = g.slice(-50);
+    await env.KV.put(alltimeKey(n, tid), JSON.stringify(rec), { expirationTtl: ALLTIME_TTL_S });
+  } catch {}
+}
+// The user's currently-running tasks, in priority order: the active
+// agent job, then the active setup chain's current job, then the active
+// browse job. An autonomous action with no other basis belongs to the
+// running task, so its All-Time Allow may cover it. Pure reads only
+// (no watchdog, no writes) — a permission check must never move a job.
+// Best-effort: a failed lookup skips that task, never the whole check.
+async function alltimeCurrentTaskIds(env, n) {
+  const out = [];
+  const push = id => { const t = alltimeCleanTaskId(id); if (t && !out.includes(t)) out.push(t); };
+  try { const cur = parseRec(await env.KV.get(`agentcur:${n}`).catch(() => null)); if (cur && cur.job) { const j = parseRec(await env.KV.get(`setupjob:${cur.job}`).catch(() => null)); if (j && j.provider === "agent" && ["queued", "running", "paused"].includes(j.state)) push(j.job); } } catch {}
+  try { const ch = parseRec(await env.KV.get(`setupchain:${n}`).catch(() => null)); if (ch && ch.current) push(ch.current); } catch {}
+  try { const b = await browseJobFor(env, n).catch(() => null); if (b && b.job && ["queued", "running", "paused"].includes(b.state)) push(b.job); } catch {}
+  return out;
+}
+async function alltimeCovers(env, n, cls, taskId) {
+  const rec = await alltimeGet(env, n, taskId);
+  return !!(rec && Array.isArray(rec.kinds) && rec.kinds.includes(cls));
 }
 // ===== P1 permission broker — end =====
 
@@ -3933,6 +4056,12 @@ async function appApi(req, env, url, ctx) {
   if (p === "device/status" && req.method === "GET") { const d = await deviceRec(env, u.n); return appJson(req, { ok: true, device: d ? { id: d.id, name: d.name, permitted: !!d.permitted, fresh: await deviceFresh(env, u.n), heartbeatAt: d.heartbeatAt || 0 } : null }); }
   if (p === "device/revoke" && req.method === "POST") { const d = await deviceRec(env, u.n); if (d && d.hash) await env.KV.delete(`devtok:${d.hash}`).catch(() => {}); await env.KV.delete(`device:${u.n}`); await permAudit(env, u.n, { cls: "device_local", target: "device", basis: "micro-step", result: "done" }); return appJson(req, { ok: true }); }
   if (p === "phone/vision" && req.method === "POST") { const r = await phoneVision(env, u, body, lang); return appJson(req, r, r.ok ? 200 : (r.error === "cap" || r.error === "too_fast" ? 429 : r.error === "bad_image" ? 400 : 503)); }
+  // All-Time Allow (Ajju 2026-12-07): one allow for a whole task. Grant
+  // defaults to every class except payment; payment is covered ONLY when
+  // explicitly listed in kinds. Revoke stops autonomous grants at once.
+  if (p === "tasks/allow" && req.method === "POST") { const tid = alltimeCleanTaskId(body.taskId || ""); if (!tid) return appJson(req, { ok: false, error: "bad_task" }, 400); const r = await alltimeGrant(env, u.n, tid, body.task || "", body.kinds); if (!r.ok) return appJson(req, { ok: false, error: r.error }, 400); await permAudit(env, u.n, { cls: "agent", target: "All-Time Allow granted for task " + tid, basis: "one-time", result: "done" }); return appJson(req, { ok: true, ...r.alltime }); }
+  if (p === "tasks/allow/revoke" && req.method === "POST") { const tid = alltimeCleanTaskId(body.taskId || ""); if (!tid) return appJson(req, { ok: false, error: "bad_task" }, 400); const r = await alltimeRevoke(env, u.n, tid); if (!r.ok) return appJson(req, { ok: false, error: r.error }, 404); await permAudit(env, u.n, { cls: "agent", target: "All-Time Allow revoked for task " + tid, basis: "one-time", result: "done" }); return appJson(req, { ok: true, ...r.alltime }); }
+  if (p === "tasks/allow" && req.method === "GET") { const tid = alltimeCleanTaskId(url.searchParams.get("taskId") || ""); if (!tid) return appJson(req, { ok: false, error: "bad_task" }, 400); return appJson(req, { ok: true, alltime: alltimePublic(await alltimeRead(env, u.n, tid)) }); }
   if (p === "logout" && req.method === "POST") { await env.KV.delete(`sess:${(req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim()}`); return appJson(req, { ok: true }); }
   if (p === "me") { const a = u.acct; const pubid = await pubIdForIdentity(env, u); const waPhone = await waLinkedPhoneForUser(env, u); try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, wa_phone: waPhone, pubid, owner: u.owner, admin: await isAdminLinked(env, u), premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "", pubid, wa_phone: waPhone } : null }); }
   if (p === "connect/whatsapp/code" && req.method === "POST") { const r = await waConnectCodeCreate(env, u); return appJson(req, r, r.ok ? 200 : 400); }
@@ -13056,7 +13185,7 @@ async function setupStartNext(env, n) {
   // before any dispatch: denial removes the just-created job record
   // and clears current, leaving the chain ready for a fresh Allow.
   const permCls = chain.serverOnly ? "server_setup" : "key_setup";
-  const pg = await permCheck(env, n, permCls, { target: setupProvName(nextId), action: "create a " + setupProvName(nextId) + " account + API key" });
+  const pg = await permCheck(env, n, permCls, { taskId: job, target: setupProvName(nextId), action: "create a " + setupProvName(nextId) + " account + API key" });
   if (!pg.allowed) { await env.KV.delete(`setupjob:${job}`); chain.current = null; await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); await permAudit(env, n, { cls: permCls, target: setupProvName(nextId), basis: pg.basis, result: "denied" }); return { ok: false, needsAllow: true, error: pg.ask.prompt }; }
   // v40: Gemini is provisioned SERVER-SIDE here — the runner's flow_google
   // is a dead end (no Google session in the headless runner), so NO GitHub
