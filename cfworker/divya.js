@@ -4534,6 +4534,34 @@ async function storeKey(env, n, prov, key, res) {
   } catch {}
   await env.KV.put(`ukey:${n}:${prov}`, JSON.stringify({ ct: await sealKey(env, n, prov, key), at: Date.now(), ok: true, who: res.who || "", tested: Date.now(), source: res.source === "manual" ? "manual" : "divya" }));
 }
+// 2026-12-07 (blind token miss): the app's keys list merges linked
+// keyspaces (setupKeyList over linkedUserIds), but the provision path
+// read the exact chain uid only — a key sealed under a linked/Google
+// uid (or under the uid acctFind resolves for the chain email, when a
+// Google login created a second account for the same email) was shown
+// as Connected yet invisible to the dispatch, so the cloudflare job
+// fell through to the sign-in pause. These reads resolve across the
+// person's whole identity set, the same merge the display already
+// uses: the exact uid first (unchanged behaviour when the key is
+// there), then each linked id, then the uid the chain email resolves
+// to. The presence check never decrypts and never returns a value.
+async function keyCandidateIds(env, n, email) {
+  const ids = [String(n)];
+  try { for (const id of await linkedUserIds(env, n)) { const s = String(id); if (!ids.includes(s)) ids.push(s); } } catch {}
+  if (email) { try { const a = await acctFind(env, String(email)); if (a && a.uid) { const u2 = String(a.uid); for (const f of [u2, u2.startsWith("u_") ? u2.slice(2) : "u_" + u2]) if (!ids.includes(f)) ids.push(f); } } catch {} }
+  return ids;
+}
+async function openKeyAny(env, n, prov, email) {
+  for (const cand of await keyCandidateIds(env, n, email)) {
+    const k = await openKey(env, cand, prov).catch(() => "");
+    if (k) return { key: k, from: cand };
+  }
+  return { key: "", from: "" };
+}
+async function keyPresentAny(env, n, prov, email) {
+  for (const id of await keyCandidateIds(env, n, email)) { try { const rec = parseRec(await env.KV.get(`ukey:${id}:${prov}`)); if (rec && rec.ct) return true; } catch {} }
+  return false;
+}
 // ---- v48 (R54): the user's OWN model — "Model name" + "API key" only ----
 // Setup is simple: Automate with Julie, or Manual — Add Model. The user
 // gives ANY model name + its key (Setup form or straight in chat); Julie
@@ -10335,7 +10363,12 @@ async function setupFinalize(env, n, done) {
   const code = await refRegister(env, n);
   try { if (!(await env.KV.get(`joined:${n}`))) await env.KV.put(`joined:${n}`, String(Date.now())); } catch {}
   const keys = {};
-  for (const id of Object.keys(SETUP_PROVIDERS)) if (await env.KV.get(`ukey:${n}:${id}`)) keys[id] = true;
+  // 2026-12-07: the done/failed verdict reads key presence across the
+  // person's identity set (keyPresentAny), not the exact uid only — a
+  // key sealed under a linked uid still counts, or a successful deploy
+  // would report "failed" for having no keys.
+  const finEmail = ((parseRec(await env.KV.get(`setupchain:${n}`))) || {}).email || "";
+  for (const id of Object.keys(SETUP_PROVIDERS)) if (await keyPresentAny(env, n, id, finEmail)) keys[id] = true;
   // v39 Phase 2: an autonomous run logs what it did, so the user can see
   // it (Setup screen auto-log). The chain is still in KV here —
   // setupStartNext deletes it only after finalize returns.
@@ -11610,7 +11643,7 @@ async function serversProvision(env, u, body, lang) {
   // does not carry over. The bundle rides the runner channel only
   // (setup/runner/job) and is stripped from every app response.
   const seed = { user: u.n, acct: u.acct || null, sessTok: u.tok || "", sessVal: u.tok ? (await env.KV.get(`sess:${u.tok}`)) || "" : "", keys: {}, umodel: (await env.KV.get(`umodel:${u.n}`)) || "", umem: (await env.KV.get(`umem:${u.n}`)) || "", h: (await env.KV.get(`h:${u.n}`)) || "", hmem: (await env.KV.get(`hmem:${u.n}`)) || "", instr: (await env.KV.get(`instr:${u.n}`)) || "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "" };
-  for (const prov of ["groq", "openrouter", "gemini", "custom"]) { const k = await openKey(env, u.n, prov).catch(() => ""); if (k) seed.keys[prov] = k; }
+  for (const prov of ["groq", "openrouter", "gemini", "custom"]) { const f = await openKeyAny(env, u.n, prov, email).catch(() => ({ key: "" })); if (f.key) seed.keys[prov] = f.key; }
   if (seed.h && seed.h.length > 500000) seed.h = "";
   const storedPassS = await openSetupPass(env, u.n).catch(() => "");
   const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email, pass: storedPassS || setupPass(), at: Date.now(), browser: "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && (u.acct.phone || u.acct.pphone)) || "", startId: null, serverOnly: true, noAccountCreate: true, autoAdd, seed };
@@ -12201,8 +12234,14 @@ async function setupStartNext(env, n) {
   const savedLogin = await openSavedLogin(env, n, nextId).catch(() => null);
   if (savedLogin && savedLogin.pass) { rec.pass = savedLogin.pass; if (savedLogin.email) rec.email = savedLogin.email; rec.savedLogin = true; }
   // Saved Cloudflare API token rides the server job (runner-only) so a
-  // redeploy can go API-only with zero human steps.
-  if (nextId === "cloudflare") { const ct = await openKey(env, n, "cloudflare").catch(() => ""); if (ct) rec.cfToken = ct; const sv = await serversList(env, n).catch(() => ({ servers: [] })); rec.poolAccountIds = sv.servers.map(x => String(x.accountId || "")).filter(Boolean); }
+  // redeploy can go API-only with zero human steps. 2026-12-07: read it
+  // across the person's identity set (openKeyAny), not the exact chain
+  // uid only — a token sealed under a linked/Google uid was shown as
+  // Connected yet missed here, and the job fell through to sign-in.
+  // When it is found under another id, re-seal it under the chain uid
+  // (migrate-on-read) so every later exact read hits; a migrate failure
+  // never blocks the dispatch.
+  if (nextId === "cloudflare") { const found = await openKeyAny(env, n, "cloudflare", chain.email).catch(() => ({ key: "", from: "" })); if (found.key) { rec.cfToken = found.key; if (found.from && found.from !== String(n)) { try { await storeKey(env, n, "cloudflare", found.key, { source: "divya", who: "" }); } catch {} } } const sv = await serversList(env, n).catch(() => ({ servers: [] })); rec.poolAccountIds = sv.servers.map(x => String(x.accountId || "")).filter(Boolean); }
   await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
   chain.current = job;
   await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
@@ -12662,7 +12701,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     const action = String((body && body.action) || "").trim();
     const n = String((body && body.user) || "").trim();
     if (!/^\d{11,15}$/.test(n) && !/^u_[0-9a-f]{8,64}$/.test(n)) return Response.json({ ok: false, error: "no user" }, { status: 400 });
-    if (!["status", "provision", "poll", "verify", "stop"].includes(action)) return Response.json({ ok: false, error: "bad action" }, { status: 400 });
+    if (!["status", "provision", "poll", "verify", "stop", "keycheck"].includes(action)) return Response.json({ ok: false, error: "bad action" }, { status: 400 });
     // Resolve the user's account email (serversProvision needs it).
     let acct = null;
     try {
@@ -12703,6 +12742,27 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
       try { const cj = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`)) : null; const finRec = { state: "stopped", done: chain.done || [], failed: chain.failed || [], skipped: chain.skipped || null, provider: (cj && cj.provider) || null, note: "User stopped the setup.", at: Date.now(), failReason: chain.failReason || null }; await setupJournal(env, n, finRec); await putSetupDone(env, n, finRec); } catch {}
       await env.KV.delete(`setupchain:${n}`);
       return Response.json({ ok: true, stopped: true, hadChain: true });
+    }
+    if (action === "keycheck") {
+      // Blind token diagnostic (2026-12-07): which uid holds the sealed
+      // Cloudflare key. Presence booleans ONLY — no value, no ciphertext,
+      // no decrypt. Same x-runner-key auth as the other runner actions.
+      // exactCloudflare: the record under the chain uid itself.
+      // linked: one row per id in the person's linked set.
+      // emailUid/emailHasCloudflare: the uid the account email resolves
+      // to today (a Google login that created a second account for the
+      // same email moves em: to the new uid) and whether it holds one.
+      // finalizeKeys: provider ids the last chain finalize saw (exact
+      // uid then; null when no finalize record exists).
+      const email = String((acct && acct.email) || "").trim();
+      const ids = await linkedUserIds(env, n).catch(() => [String(n)]);
+      const linked = [];
+      for (const id of ids) { const rec = parseRec(await env.KV.get(`ukey:${id}:cloudflare`)); linked.push({ id: String(id), cloudflare: !!(rec && rec.ct) }); }
+      let emailUid = "", emailHasCloudflare = false;
+      if (email) { try { const a = await acctFind(env, email); if (a && a.uid) { const u2 = String(a.uid); const forms = [u2, u2.startsWith("u_") ? u2.slice(2) : "u_" + u2]; for (const f of forms) { const r2 = parseRec(await env.KV.get(`ukey:${f}:cloudflare`)); if (r2 && r2.ct) { emailUid = f; emailHasCloudflare = true; break; } } if (!emailUid) emailUid = u2; } } catch {} }
+      const fin = parseRec(await env.KV.get(`setupdone:${n}`));
+      const exact = linked.find(x => x.id === String(n));
+      return Response.json({ ok: true, user: n, email, exactCloudflare: !!(exact && exact.cloudflare), linked, emailUid, emailHasCloudflare, finalizeKeys: fin && fin.keys ? Object.keys(fin.keys) : null });
     }
     // provision: consent:false — only a real stored grant may pass.
     const email = String((acct && acct.email) || "").trim();
