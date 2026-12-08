@@ -1,0 +1,23 @@
+04:41:03 bubble page open (foreground), bridge NOT stubbed yet
+04:41:06 main page open, bridge stubbed, tick forced (starts the task)
+04:41:06 step: driver main-q8hw243hormv claims, action=goto
+04:41:07 main executed goto (Chrome opens): [{'fn': 'openUrl', 'url': 'intent://dash.cloudflare.com/sign-up#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=https%3A%2F%2Fdash.cloudflare.com%2Fsign-up;end'}]
+04:41:07 main page CLOSED (simulated WebView freeze after Chrome opened)
+04:41:07 bubble bridge stubbed — watcher starts the bubble poller
+04:41:08 step: driver bubble-v35rqt6wosey -> busy (held by main-q8hw243hormv)
+04:41:10 step: driver bubble-v35rqt6wosey -> busy (held by main-q8hw243hormv)
+04:41:13 step: driver bubble-v35rqt6wosey -> busy (held by main-q8hw243hormv)
+04:41:18 step: driver bubble-v35rqt6wosey -> busy (held by main-q8hw243hormv)
+04:41:24 step: driver bubble-v35rqt6wosey -> busy (held by main-q8hw243hormv)
+04:41:29 step: driver bubble-v35rqt6wosey -> busy (held by main-q8hw243hormv)
+04:41:34 step: driver bubble-v35rqt6wosey -> busy (held by main-q8hw243hormv)
+04:41:39 step: driver bubble-v35rqt6wosey -> busy (held by main-q8hw243hormv)
+04:41:40 step: driver bubble-v35rqt6wosey -> busy (held by main-q8hw243hormv)
+04:41:45 step: driver bubble-v35rqt6wosey -> busy (held by main-q8hw243hormv)
+04:41:51 step: driver bubble-v35rqt6wosey -> busy (held by main-q8hw243hormv)
+04:41:55 step: driver bubble-v35rqt6wosey claims, action=screen
+04:41:56 step: driver bubble-v35rqt6wosey claims, action=tap_text
+04:41:57 step: driver bubble-v35rqt6wosey claims, action=done
+04:41:58 result: done (driver lock was bubble-v35rqt6wosey)
+04:41:58 bubble calls: [{'fn': 'phoneControl', 'op': 'screen', 'text': ''}, {'fn': 'phoneControl', 'op': 'tap_text', 'text': 'Create account'}, {'fn': 'phoneControl', 'op': 'screen', 'text': ''}]
+04:41:58 drivers seen: ['bubble-v35rqt6wosey', 'main-q8hw243hormv']

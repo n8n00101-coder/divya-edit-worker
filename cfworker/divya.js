@@ -12954,16 +12954,27 @@ async function sixPhoneTaskStep(env, u, body) {
   const task = id ? await sixPhoneTaskGet(env, n, id).catch(() => null) : null;
   if (!task) return { ok: false, error: "not found" };
   if (task.state === "done" || task.state === "failed") return { ok: true, task: sixPhoneTaskPublic(task), action: { action: task.state === "done" ? "done" : "fail", answer: task.state, reason: task.failReason || "" } };
+  // v208 (M73): driver lock — two WebViews (main app + bubble chatWebView)
+  // can both poll; only one may drive the task. A claim lasts 45s (same
+  // window as the sixLoopStep lock); a busy caller gets busy:true and
+  // must NOT append a step or call the brain. An empty driverId (old
+  // app) still claims as "".
+  const driverId = String((body && body.driver) || "").slice(0, 64);
+  const now = Date.now();
+  const heldByOther = task.driver && task.driver !== driverId && (now - (task.driverAt || 0) < 45000);
+  if (heldByOther) return { ok: true, busy: true, task: sixPhoneTaskPublic(task) };
+  task.driver = driverId || "";
+  task.driverAt = now;
   const last = (body && body.last) || null;
   if (last && last.op) task.steps.push({ op: String(last.op).slice(0, 40), ok: !!last.ok, note: String(last.detail || "").slice(0, 120), at: Date.now() });
-  if (task.steps.length > SIX_PHONE_MAX_STEPS) { task.state = "failed"; task.failReason = "too many steps — stopped honestly"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
+  if (task.steps.length > SIX_PHONE_MAX_STEPS) { task.state = "failed"; task.failReason = "too many steps — stopped honestly"; task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
   task.state = "running";
   const snap = (body && body.snapshot) || {};
   const action = await sixPhoneBrain(env, n, task, snap, last).catch(() => null);
   if (!action || typeof action.action !== "string") { task.failReason = "brain gave no usable action"; await sixPhoneTaskPut(env, n, task); return { ok: false, error: "brain" }; }
   const a = String(action.action);
-  if (a === "done") { task.state = "done"; task.step = "done"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "done", answer: String(action.answer || "").slice(0, 300) } }; }
-  if (a === "fail") { task.state = "failed"; task.failReason = String(action.reason || "failed").slice(0, 200); await sixPhoneTaskPut(env, n, task); await sixPhoneTaskFailLoop(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
+  if (a === "done") { task.state = "done"; task.step = "done"; task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "done", answer: String(action.answer || "").slice(0, 300) } }; }
+  if (a === "fail") { task.state = "failed"; task.failReason = String(action.reason || "failed").slice(0, 200); task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); await sixPhoneTaskFailLoop(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
   if (a === "token_ready") { task.step = "token_ready"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "token_ready" } }; }
   if (a === "ask_human") { task.step = "ask_human"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "ask_human", prompt: String(action.prompt || "A human check appeared — say yes by voice to continue.").slice(0, 300) } }; }
   if (a === "type_password") {
@@ -12971,7 +12982,7 @@ async function sixPhoneTaskStep(env, u, body) {
     // The returned action carries it to the app for typing ONLY; it
     // is never stored in the step history (op name only) or the task.
     const login = await openSavedLogin(env, n, sixLoginProv(task.accountId)).catch(() => null);
-    if (!(login && login.pass)) { task.state = "failed"; task.failReason = "no saved password for this account"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
+    if (!(login && login.pass)) { task.state = "failed"; task.failReason = "no saved password for this account"; task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
     task.step = "type_password"; await sixPhoneTaskPut(env, n, task);
     return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "type_password", text: login.pass } };
   }
@@ -13004,6 +13015,7 @@ async function sixPhoneTaskResult(env, n, body) {
   const state = String((body && body.state) || "");
   if (state !== "done" && state !== "failed") return { ok: false, error: "bad state" };
   task.state = state;
+  task.driver = ""; task.driverAt = 0;
   if (state === "failed") task.failReason = String((body && body.detail) || "phone task failed").slice(0, 200);
   await sixPhoneTaskPut(env, n, task);
   if (state === "done") {
