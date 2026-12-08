@@ -72,8 +72,8 @@ def bubble_bridge_js(screen_text):
         window.Capacitor = { Plugins: { DivyaPlugin: {
             openUrl: async (a) => { window.__phoneCalls.push({fn: 'openUrl', url: a && a.url}); return {opened: true, target: 'browser'}; },
             phoneControl: async (opts) => {
-                window.__phoneCalls.push({fn: 'phoneControl', op: opts && opts.op, text: opts && opts.text});
-                if (opts && opts.op === 'screen') return {ok: true, text: window.__screenText, package: 'com.instagram.android', app: 'Instagram'};
+                window.__phoneCalls.push({fn: 'phoneControl', op: opts && opts.op, text: opts && opts.text, owner: opts && opts.owner, priority: opts && opts.priority});
+                if (opts && (opts.op === 'screen' || opts.op === 'mini_screen' || opts.op === 'mini_open' || opts.op === 'mini_tap' || opts.op === 'mini_type')) return {ok: true, text: window.__screenText, package: 'com.instagram.android', app: 'Instagram'};
                 return {ok: true, text: ''};
             },
         } } };
@@ -180,11 +180,12 @@ def main():
             ok = (not kerrors and len(kstate["result"]) >= 1
                   and kstate["result"][0].get("state") == "done"
                   and drivers and all(d.startswith("bubble-") for d in drivers if d)
-                  and any(c.get("op") == "open_app" and c.get("text") == "Instagram" for c in calls)
-                  and "tap_text" in ops and "type" in ops
+                  and any(c.get("op") == "mini_open" and "instagram.com" in (c.get("text") or "") for c in calls)
+                  and "open_app" not in ops and "mini_tap" in ops and "mini_type" in ops
+                  and any(c.get("op") == "mini_type" and "randomid" in (c.get("text") or "") for c in calls)
                   and "task_lease" in ops and "task_done" in ops
                   and any(c.get("op") == "task_lease" and "com.instagram.android" in (c.get("text") or "") for c in calls)
-                  and any(c.get("op") == "type" and c.get("text") == "randomid" for c in calls))
+                  and all(c.get("priority") == 80 for c in calls if c.get("fn") == "phoneControl"))
             print(("ok    " if ok else "WRONG ") +
                   f"case k (chat driver) errors={kerrors} result={kstate['result']} "
                   f"drivers={drivers} ops={ops}")
@@ -246,7 +247,7 @@ def main():
             # screen must carry the chooser state (not a generic screen).
             chooser_snaps = [s.get("snapshot", {}).get("chooser") for s in lstate["step_bodies"]]
             chooser_ok = any(c and c.get("isChooser") is True and len(c.get("options", [])) >= 2 for c in chooser_snaps)
-            tapped_main = any(c.get("op") == "tap_text" and c.get("text") == "Instagram" for c in calls)
+            tapped_main = any(c.get("op") == "mini_tap" and "Instagram" in (c.get("text") or "") for c in calls)
             ok = (not lerrors and len(lstate["result"]) >= 1
                   and lstate["result"][0].get("state") == "done"
                   and chooser_ok and tapped_main)
