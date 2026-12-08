@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v211";
+const APP_V = "julie-v212";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -98,7 +98,7 @@ const T = {
     inviteTitle: "Friends ni invite cheyyi", inviteSub: "Okkaru join aithe iddariki 1M tokens (10 shorts leda 1× 10-min video). Pool tokens expire avvavu.", copy: "Copy", redeem: "Redeem", inviteStatus: (i, e) => `${i} invites · ${fmtTok(e || 0)} tokens vachayi`, tokSub: (w, p, v, d) => `Week lo ${fmtTok(w)} tokens migilayi · permanent ${fmtTok(p)} · video ki ~0.1M tokens · reset ${d}`, wkTokT: "Weekly tokens", permTokT: "Permanent tokens", permNever: "Permanent tokens expire avvavu", voiceSignup: "Voice tho signup cheyyi", voiceIncluded: "Voice assistant included — anni plans lo", tokensL: "Tokens", userIdL: "Nee ID", waConnect: "WhatsApp connect cheyyi", quickActionsT: "Quick actions", tokTotalL: "Motham tokens", setupHeroPaused: n => `Setup paused — ${n} kosam nee okka tap kavali`, setupHeroWaiting: "Setup — verification mail kosam waiting, Julie ye open chesthundhi", setupProgress: (a, b) => `${a}/${b} models ready ayyayi`, setupNow: "Ippudu jaruguthundhi", setupModelsAdded: "Models add ayyayi", setupServersAdded: "Servers add ayyayi", setupKeysAdded: "Keys add ayyayi", setupNext: "Tarvatha", setupDemoT: "How to setup — demo video", setupDemoSub: "Okka Allow tho Julie models + servers setup chesthundhi. Progress ikkade live ga kanipisthundhi.", inviterModelsNote: "Nee own models inka ready avvaledhu — invite chesina user models tho pani chesthunna. Nee keys ready ayyaka automatic ga nee models ke shift avutha.", capDone: "Captcha solve chesa ✓", capNo: "Sare, solve cheyaledu.", capAskShot: "Captcha screenshot pampu, nenu chadivi answer cheptha.", blindHello: "Blind Mode on. Anni voice tho cheptha.",
     netErr: "Network problem. Malli try cheyyi.", micDenied: "Mic permission ivvu (browser settings lo).", noRec: "Ee browser lo voice record avvadu.", loggedIn: n => `${n} tho login`, orDone: "OpenRouter connect ayyindi ✓", orFail: "OpenRouter connect avvaledu.",
     voicePick: "Voice (Julie gonthu)", voiceLoading: "Voices load avthunnayi… (modati sari ~90 MB download)", voiceMaking: "Voice tayyor avthundhi…", lvMiniT: "Floating message box", lvMiniSub: "Live view paina chinna message box — page nunchi bayataki rakunda Julie tho matladachu", lvMiniPh: "Julie ki message…", lvMiniSent: "Julie ki pampina ✓", voiceReady: "Voices ready ✓ (Kokoro)", voiceLoadFail: "Voices load avvaledhu — internet check chesi malli try cheyyi. Ippudu system voice tho matladthunna.", voiceRetry: "Voices malli load cheyyi", voiceRetryNote: "Kokoro load avvaledhu — ippudu phone system voice matrame play avthundhi, andhuke anni voices okela vinipisthayi.", voicePlayedSystem: l => `Ee voice Kokoro kadhu — phone system voice (${l}) tho play ayyindhi. Kokoro load ayyaka selected voice vintundhi.`, voiceNoVoice: "Voice play avvaledhu — Kokoro load avvaledhu, phone lo voice kuda ledu. Internet check cheyyi.", voiceSample: "Ee voice tho matladutha.", voiceHouseNote: "Idhi Julie sontha voice — sample approve chesina recording ye, as-it-is.", voiceHouseDown: "Julie voice ippudu andubatulo ledhu — cheppakunda vere voice ki marchanu.", voiceDiviFallback: "Divi voice ippudu raaledhu — phone voice tho explanation continue chesthunna, steps sync lone untayi.", voiceVisualOnly: "Voice ippudu ledu — visual steps matrame chupisthunna.", lecCapStyleT: "Caption style select cheyu", lecCapPosT: "Captions ekkada undali?", lecBgmT: "Topic ki saraina background music add cheyu", lecMakeVideo: "Video cheyu", lecCapKaraoke: "Karaoke highlight", lecCapBold: "Bold pop", lecCapMinimal: "Minimal clean", lecCapMarker: "Yellow marker", lecCapType: "Typewriter", lecPosBottom: "Kinda", lecPosTop: "Paina", lecPosCenter: "Madhyalo", lecCapPreview: "Ee style lo captions ila untayi", vChild: "Pillalu", vTeen: "Teenage", vAdult: "30–60", vElder: "60+ peddalu", vFemale: "Female", vMale: "Male", gsAsk: "Setup cheyala? Julie anni setup chesthundhi — accounts, API keys, server — neeku emi cheyalsina pani undadhu.", gsDeclined: "Sare, setup cheyaledu. Chat panichesthundi — setup kavali ante Setup screen lo eppudaina start cheyochu.", gsStopped: "Sare, ikkada aapesthunna. Setup screen lo continue cheyochu.", gsVerifyAsk: "Verification mail vachindhi — link Julie ne open chesthundhi, migilina anni nene chestha.", sPost: "YouTube post", postIntro: "Edit chesina video ni YouTube lo post cheyyi. Title, description, tags ivvu, schedule kuda set cheyochu.", postVideo: "Video (job id leda link)", postJobPh: "Job id leda video link", postTitle: "Title", postDesc: "Description", postTags: "Tags (comma tho)", postTagsPh: "julie, ai, video", postPrivacy: "Privacy", postSchedule: "Schedule (optional)", postThumb: "Thumbnail (optional)", postBtn: "YouTube lo post cheyyi", postDone: "Post ayyindi ✓", postViews: "Views", postLikes: "Likes", postComments: "Comments", postNeedVideo: "Video job id leda link ivvu.", sHistory: "Naa activity", gHistory: "Naa activity", histIntro: "Nee videos mariyu lecture rooms anni ikkade. Video download cheyochu; lecture room ni captions tho video ga kuda download cheyochu.", histEmpty: "Inka emi ledu. Chat lo video attach cheyyi leda lecture adugu.", histWatch: "Chudu / Download", histUpload: "Upload cheyu", histDone: "Ready", histFail: "Fail ayyindi", histEditing: "Edit avthondi", actSecVideos: "Videos", actSecLectures: "Lecture rooms", lecOpen: "Lecture open cheyu", lecDownload: "Captions tho video download", lecMaking: "Lecture video thayaravthondi…", lecFail: "Lecture video fail ayyindi — malli try cheyu", lecSteps: n => `${n} steps`,
-    setupOneTap: "One-tap setup start cheyyi (okka permission)", setupConsent: "Okka permission tho Julie anni chesthundhi — accounts create cheyyadam, API keys theeskovadam, captchas solve cheyyadam, server setup — anni Julie ne chesthundhi. Neeku emi cheyalsina pani undadhu.", setupHowT: "Setup ela work avthundhi?", setupHowDivyaT: "Julie chesthundhi: ", setupHowDivya: "accounts create cheyyadam, API keys theeskovadam, captchas solve cheyyadam, Cloudflare server setup cheyyadam — anni Julie ne chesthundhi, nee okka permission tho.", setupHowYouT: "Neeku okkasari matrame: ", setupHowAfterT: "Tarvatha: ", setupHowAfter: "setup ayyaka Julie chat lo neeku chepthundhi — appudu nunchi Julie nee accounts tho panichesthundi.", setupHowNote: "Julie anni chesthundhi — nee permission tho. SMS code thappa, neeku emi cheyalsina pani undadhu — verification link Julie ne open chesthundhi.", setupStepNote: "Kindha prathi step ki state untundhi: Connected = key save ayyindhi ✓ · Waiting on you = SMS code, leda email link (Julie ne open chesthundhi) matrame kavali · Not set = inka cheyyaledu · Test fail = key work avvatledhu, malli try cheyyi.", stepWaiting: "Wait chesthundhi — SMS code, leda email link (Julie open chesthundhi)", stepYouDo: "Ee step ni Julie chesthundhi — neeku emi cheyalsina pani ledu.", setupNeedEmail: "Kotha accounts kosam email kavali — Profile lo email set cheyyi.", setupOpen: "Browser lo open cheyyi", liveBtn: "Browser open cheyyi", liveTitle: "Julie browser — live", liveWaiting: "Browser frame kosam wait chesthunna…", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "Setup ayyindhi ✓", setupRunning: "Setup nadusthundhi…", setupPaused: "Pause ayyindhi — nee okka tap kosam aagindhi.", setupFailed: "Setup fail ayyindhi.", setupStalled: "Setup aagipoyindhi", setupStalledSub: "30 nimishalu nunchi progress ledu — setup machine aagipoyindhi emo. Retry chesi malli start cheyyi.", setupStepStalled: "Aagipoyindhi — progress ledu", setupRetry: "Setup malli cheyu", setupAsk: "Setup cheyala? Julie anni setup chesthundhi — accounts, API keys, server — neeku emi cheyalsina pani undadhu.", setupAllow: "Setup cheyu", setupDoneMsg: "Setup aipoyindhi ✓ — chat ippudu ready", setupFeedLine: "Setup status motham Setup screen lone undhi — chat lo okka line matrame.", setupStepDone: "Ayyindhi ✓", setupStepRunning: "Jarugutondhi…", setupStepPaused: "Nee okka tap kosam aagindhi", setupStepFailed: "Fail ayyindhi — migilina steps tho continue chesthunna", setupPauseEmail: "Verification link nee email ki vachindhi — link ni nuvvu tap cheyyaku, Julie ne link open chesi sign in avthundhi.", gmailConsentT: "Gmail permission kavali", gmailConsentLine: "Gmail read permission kavali — okkasari allow cheyu, Julie thane verification mail chadivi setup continue chesthundhi.", gmailAllowBtn: "Gmail allow cheyyi", gmailWaitMail: "Verification mail kosam chusthunna — mail vachaka Julie thane link open chesthundhi.", lvMailNoToken: "Julie ki nee Gmail permission ledhu — anduke verification link thane theesukolekunda undhi. Setup screen lo 'Gmail allow cheyyi' okkasari tap cheyyi — tarvatha link Julie ne open chesthundhi. (Runner wait chesthundhi.)", gmailReadErr: "Gmail chadavaledhu — malli try chesthunna.", setupPauseSms: "Phone ki vachina SMS code ni ikkada ivvu, migilina anni nene chestha.", setupDidIt: "Nenu chesa ✓", setupPauseSignin: "Sign-in kavali — 'Take control' tho Julie browser lo sign in cheyu, tarvatha 'Nenu chesa ✓' nokku.", setupPauseCaptcha: "Image challenge vachindhi — 'Take control' tho okkasari chusi continue cheyu.", setupParkedLine: "Ee okka step nee kosam wait chesthondhi — migilina models continue avthayi.", autoLogT: "Julie thane chesina setup — auto log", openYT: "YouTube open cheyyi", setupYouEmail: "Verification link nee email ki vachindhi — link ni nuvvu tap cheyyaku, Julie ne link open chesi sign in avthundhi.", setupYouSms: "Phone ki vachina SMS code ni okkasari ivvu — migilina anni nene chestha.", capSolving: "Captcha vachindhi — Julie ne solve chesthundhi, nee permission tho.", capNeedTap: "Image challenge aithe okka tap cheppu, nenu solve chestha.", browseT: "🌐 Browser pani", browseRunningT: "🌐 Browse nadusthundhi…", browseDoneT: "🌐 Browse ayipoyindhi ✓", browseFailT: "🌐 Browse complete avvaledu", browsePausedT: "🌐 Browse pause — nee okka step kavali",
+    setupOneTap: "One-tap setup start cheyyi (okka permission)", setupConsent: "Okka permission tho Julie anni chesthundhi — accounts create cheyyadam, API keys theeskovadam, captchas solve cheyyadam, server setup — anni Julie ne chesthundhi. Neeku emi cheyalsina pani undadhu.", setupHowT: "Setup ela work avthundhi?", setupHowDivyaT: "Julie chesthundhi: ", setupHowDivya: "accounts create cheyyadam, API keys theeskovadam, captchas solve cheyyadam, Cloudflare server setup cheyyadam — anni Julie ne chesthundhi, nee okka permission tho.", setupHowYouT: "Neeku okkasari matrame: ", setupHowAfterT: "Tarvatha: ", setupHowAfter: "setup ayyaka Julie chat lo neeku chepthundhi — appudu nunchi Julie nee accounts tho panichesthundi.", setupHowNote: "Julie anni chesthundhi — nee permission tho. SMS code thappa, neeku emi cheyalsina pani undadhu — verification link Julie ne open chesthundhi.", setupStepNote: "Kindha prathi step ki state untundhi: Connected = key save ayyindhi ✓ · Waiting on you = SMS code, leda email link (Julie ne open chesthundhi) matrame kavali · Not set = inka cheyyaledu · Test fail = key work avvatledhu, malli try cheyyi.", stepWaiting: "Wait chesthundhi — SMS code, leda email link (Julie open chesthundhi)", stepYouDo: "Ee step ni Julie chesthundhi — neeku emi cheyalsina pani ledu.", setupNeedEmail: "Kotha accounts kosam email kavali — Profile lo email set cheyyi.", setupOpen: "Browser lo open cheyyi", liveBtn: "Browser open cheyyi", liveTitle: "Julie browser — live", liveWaiting: "Browser frame kosam wait chesthunna…", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "Setup ayyindhi ✓", setupRunning: "Setup nadusthundhi…", setupPaused: "Pause ayyindhi — nee okka tap kosam aagindhi.", setupFailed: "Setup fail ayyindhi.", setupStalled: "Setup aagipoyindhi", setupStalledSub: "30 nimishalu nunchi progress ledu — setup machine aagipoyindhi emo. Retry chesi malli start cheyyi.", setupStepStalled: "Aagipoyindhi — progress ledu", setupRetry: "Setup malli cheyu", setupAsk: "Setup cheyala? Julie anni setup chesthundhi — accounts, API keys, server — neeku emi cheyalsina pani undadhu.", setupAllow: "Setup cheyu", setupDoneMsg: "Setup run ayipoyindhi — servers status Setup screen lo chudu", setupFeedLine: "Setup status motham Setup screen lone undhi — chat lo okka line matrame.", setupStepDone: "Ayyindhi ✓", setupStepRunning: "Jarugutondhi…", setupStepPaused: "Nee okka tap kosam aagindhi", setupStepFailed: "Fail ayyindhi — migilina steps tho continue chesthunna", setupPauseEmail: "Verification link nee email ki vachindhi — link ni nuvvu tap cheyyaku, Julie ne link open chesi sign in avthundhi.", gmailConsentT: "Gmail permission kavali", gmailConsentLine: "Gmail read permission kavali — okkasari allow cheyu, Julie thane verification mail chadivi setup continue chesthundhi.", gmailAllowBtn: "Gmail allow cheyyi", gmailWaitMail: "Verification mail kosam chusthunna — mail vachaka Julie thane link open chesthundhi.", lvMailNoToken: "Julie ki nee Gmail permission ledhu — anduke verification link thane theesukolekunda undhi. Setup screen lo 'Gmail allow cheyyi' okkasari tap cheyyi — tarvatha link Julie ne open chesthundhi. (Runner wait chesthundhi.)", gmailReadErr: "Gmail chadavaledhu — malli try chesthunna.", setupPauseSms: "Phone ki vachina SMS code ni ikkada ivvu, migilina anni nene chestha.", setupDidIt: "Nenu chesa ✓", setupPauseSignin: "Sign-in kavali — 'Take control' tho Julie browser lo sign in cheyu, tarvatha 'Nenu chesa ✓' nokku.", setupPauseCaptcha: "Image challenge vachindhi — 'Take control' tho okkasari chusi continue cheyu.", setupParkedLine: "Ee okka step nee kosam wait chesthondhi — migilina models continue avthayi.", autoLogT: "Julie thane chesina setup — auto log", openYT: "YouTube open cheyyi", setupYouEmail: "Verification link nee email ki vachindhi — link ni nuvvu tap cheyyaku, Julie ne link open chesi sign in avthundhi.", setupYouSms: "Phone ki vachina SMS code ni okkasari ivvu — migilina anni nene chestha.", capSolving: "Captcha vachindhi — Julie ne solve chesthundhi, nee permission tho.", capNeedTap: "Image challenge aithe okka tap cheppu, nenu solve chestha.", browseT: "🌐 Browser pani", browseRunningT: "🌐 Browse nadusthundhi…", browseDoneT: "🌐 Browse ayipoyindhi ✓", browseFailT: "🌐 Browse complete avvaledu", browsePausedT: "🌐 Browse pause — nee okka step kavali",
   },
   en: {
     skip: "Skip to content", numLabel: "WhatsApp number", codeLabel: "6-digit code",
@@ -154,7 +154,7 @@ const T = {
     inviteTitle: "Invite friends", inviteSub: "When a friend joins, both get 1M tokens (10 shorts or 1× 10-minute video). Pool tokens never expire.", copy: "Copy", redeem: "Redeem", inviteStatus: (i, e) => `${i} invites · ${fmtTok(e || 0)} tokens earned`, tokSub: (w, p, v, d) => `${fmtTok(w)} tokens left this week · permanent ${fmtTok(p)} · a video costs ~0.1M tokens · resets ${d}`, wkTokT: "Weekly tokens", permTokT: "Permanent tokens", permNever: "Permanent tokens never expire", voiceSignup: "Sign up by voice", voiceIncluded: "Voice assistant included in every plan", tokensL: "Tokens", userIdL: "Your ID", waConnect: "Connect WhatsApp", quickActionsT: "Quick actions", tokTotalL: "Total tokens", setupHeroPaused: n => `Setup paused — one tap needed for ${n}`, setupHeroWaiting: "Setup — waiting for the verification mail; Julie will open it herself", setupProgress: (a, b) => `${a} of ${b} models ready`, setupNow: "Happening now", setupModelsAdded: "Models added", setupServersAdded: "Servers added", setupKeysAdded: "Keys added", setupNext: "Next", setupDemoT: "How to setup — demo video", setupDemoSub: "With one Allow, Julie sets up models + servers. Progress shows live here.", inviterModelsNote: "Your own models aren't ready yet — I'm working with your inviter's models for now. Once your keys are set up, I'll switch to yours automatically.", capDone: "Captcha solved ✓", capNo: "OK, not solving.", capAskShot: "Send a screenshot of the captcha and I'll read the answer.", blindHello: "Blind Mode on. I'll say everything aloud.",
     netErr: "Network problem. Try again.", micDenied: "Allow microphone access in browser settings.", noRec: "Voice recording isn't supported in this browser.", loggedIn: n => `Logged in as ${n}`, orDone: "OpenRouter connected ✓", orFail: "OpenRouter didn't connect.",
     voicePick: "Voice (Julie's voice)", voiceLoading: "Loading voices… (first time ~90 MB download)", voiceMaking: "Making the voice…", lvMiniT: "Floating message box", lvMiniSub: "A small message box over the live view — talk to Julie without leaving the page", lvMiniPh: "Message Julie…", lvMiniSent: "Sent to Julie ✓", voiceReady: "Voices ready ✓ (Kokoro)", voiceLoadFail: "Voices failed to load — check your internet and try again. Using the phone voice for now.", voiceRetry: "Retry loading voices", voiceRetryNote: "Kokoro didn't load — only the phone's system voice can play right now, so every voice sounds the same.", voicePlayedSystem: l => `That was not Kokoro — it played with the phone's system voice (${l}). Once Kokoro loads, you'll hear the selected voice.`, voiceNoVoice: "Voice could not play — Kokoro did not load and the phone has no voice. Check your internet.", voiceSample: "I'll speak in this voice.", voiceHouseNote: "This is Julie's own voice — the sample is the approved recording, as-is.", voiceHouseDown: "Julie's voice is not reachable right now — I won't swap in a different voice without telling you.", voiceDiviFallback: "Divi voice could not play right now — continuing the explanation with the phone voice, steps stay in sync.", voiceVisualOnly: "Voice is not available right now — showing the visual steps only.", lecCapStyleT: "Choose a caption style", lecCapPosT: "Where should captions sit?", lecBgmT: "Add topic-matched background music", lecMakeVideo: "Make video", lecCapKaraoke: "Karaoke highlight", lecCapBold: "Bold pop", lecCapMinimal: "Minimal clean", lecCapMarker: "Yellow marker", lecCapType: "Typewriter", lecPosBottom: "Bottom", lecPosTop: "Top", lecPosCenter: "Center", lecCapPreview: "Captions will look like this", vChild: "Child", vTeen: "Teenage", vAdult: "Age 30–60", vElder: "Aged 60+", vFemale: "Female", vMale: "Male", gsAsk: "Shall I set everything up? Julie does it all — accounts, API keys, server — you don't have to do anything.", gsDeclined: "OK, no setup. Chat still works — you can start setup anytime from the Setup screen.", gsStopped: "OK, stopping here. You can continue from the Setup screen.", gsVerifyAsk: "The verification mail is here — Julie opens the link herself and does the rest.", sPost: "Post to YouTube", postIntro: "Post your edited video to YouTube. Add a title, description and tags — you can also schedule it.", postVideo: "Video (job id or link)", postJobPh: "Job id or video link", postTitle: "Title", postDesc: "Description", postTags: "Tags (comma-separated)", postTagsPh: "julie, ai, video", postPrivacy: "Privacy", postSchedule: "Schedule (optional)", postThumb: "Thumbnail (optional)", postBtn: "Post to YouTube", postDone: "Posted ✓", postViews: "Views", postLikes: "Likes", postComments: "Comments", postNeedVideo: "Give a video job id or link.", sHistory: "My activity", gHistory: "My activity", histIntro: "Your videos and lecture rooms, all in one place. Download any video; lecture rooms download as a video with captions.", histEmpty: "Nothing here yet. Attach a video in chat or ask for a lecture.", histWatch: "Watch / Download", histUpload: "Upload", histDone: "Ready", histFail: "Failed", histEditing: "Editing", actSecVideos: "Videos", actSecLectures: "Lecture rooms", lecOpen: "Open lecture", lecDownload: "Download video with captions", lecMaking: "Making lecture video…", lecFail: "Lecture video failed — try again", lecSteps: n => `${n} steps`,
-    setupOneTap: "Start one-tap setup (one-time permission)", setupConsent: "With your one-time permission, Julie does everything — creating accounts, getting API keys, solving captchas, setting up the server. You don't have to do anything.", setupHowT: "How does setup work?", setupHowDivyaT: "Julie does: ", setupHowDivya: "creating accounts, getting API keys, solving captchas, and setting up the Cloudflare server — all by Julie, with your one-time permission.", setupHowYouT: "Only once, from you: ", setupHowAfterT: "After that: ", setupHowAfter: "once setup is done, Julie tells you in chat — from then on Julie works with your accounts.", setupHowNote: "Julie does everything — with your permission. Apart from an SMS code, you don't have to do anything — Julie opens the email verification link herself.", setupStepNote: "Each step below shows its state: Connected = key saved ✓ · Waiting on you = an SMS code, or the email link (Julie opens it) · Not set = not done yet · Test failed = the key didn't work, try again.", stepWaiting: "Waiting — SMS code, or the email link (Julie opens it)", stepYouDo: "Julie is doing this step — you don't have to do anything.", setupNeedEmail: "An email is needed for the new accounts — set it in Profile.", setupOpen: "Open in browser", liveBtn: "Open browser", liveTitle: "Julie's browser — live", liveWaiting: "Waiting for the browser frame…", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "Setup done ✓", setupRunning: "Setup running…", setupPaused: "Paused — waiting for your one tap.", setupFailed: "Setup failed.", setupStalled: "Setup stalled", setupStalledSub: "No progress for over 30 minutes — the setup machine seems to have stopped. Retry to start it again.", setupStepStalled: "Stalled — no progress", setupRetry: "Run setup again", setupAsk: "Shall I set everything up? Julie does it all — accounts, API keys, server — you don't have to do anything.", setupAllow: "Set it up", setupDoneMsg: "Setup is done ✓ — chat is ready now", setupFeedLine: "Full setup status lives on the Setup screen — chat gets one line only.", setupStepDone: "Done ✓", setupStepRunning: "Running…", setupStepPaused: "Paused for your one tap", setupStepFailed: "Failed — continuing with the other steps", setupPauseEmail: "The verification link was sent to your email — don't tap it. Julie will open it and sign in herself.", gmailConsentT: "Gmail permission needed", gmailConsentLine: "Julie needs permission to read your Gmail once — allow it, and Julie will read the verification mail itself and continue the setup.", gmailAllowBtn: "Allow Gmail access", gmailWaitMail: "Waiting for the verification mail — Julie will open the link itself when it arrives.", lvMailNoToken: "Julie doesn't have your Gmail permission yet — so she can't fetch the verification link herself. Tap 'Allow Gmail access' once on the Setup screen — after that, Julie opens links herself. (The runner is waiting.)", gmailReadErr: "Couldn't read Gmail — retrying.", setupPauseSms: "Enter the SMS code sent to your phone — Julie does the rest.", setupDidIt: "I did it ✓", setupPauseSignin: "A sign-in is needed — tap 'Take control', sign in inside Julie's browser, then tap 'I did it ✓'.", setupPauseCaptcha: "An image challenge came up — use 'Take control' to do that one step, then continue.", setupParkedLine: "This one step is waiting for you — the other models keep going.", autoLogT: "What Julie set up on its own — auto log", openYT: "Open YouTube", setupYouEmail: "The verification link was sent to your email — don't tap it. Julie will open it and sign in herself.", setupYouSms: "Enter the SMS code sent to your phone once — Julie does the rest.", capSolving: "A captcha appeared — Julie is solving it with your permission.", capNeedTap: "If it's an image challenge, one tap from you and I'll solve it.", browseT: "🌐 Browser task", browseRunningT: "🌐 Browsing…", browseDoneT: "🌐 Browse done ✓", browseFailT: "🌐 Browse didn't finish", browsePausedT: "🌐 Browse paused — your one step",
+    setupOneTap: "Start one-tap setup (one-time permission)", setupConsent: "With your one-time permission, Julie does everything — creating accounts, getting API keys, solving captchas, setting up the server. You don't have to do anything.", setupHowT: "How does setup work?", setupHowDivyaT: "Julie does: ", setupHowDivya: "creating accounts, getting API keys, solving captchas, and setting up the Cloudflare server — all by Julie, with your one-time permission.", setupHowYouT: "Only once, from you: ", setupHowAfterT: "After that: ", setupHowAfter: "once setup is done, Julie tells you in chat — from then on Julie works with your accounts.", setupHowNote: "Julie does everything — with your permission. Apart from an SMS code, you don't have to do anything — Julie opens the email verification link herself.", setupStepNote: "Each step below shows its state: Connected = key saved ✓ · Waiting on you = an SMS code, or the email link (Julie opens it) · Not set = not done yet · Test failed = the key didn't work, try again.", stepWaiting: "Waiting — SMS code, or the email link (Julie opens it)", stepYouDo: "Julie is doing this step — you don't have to do anything.", setupNeedEmail: "An email is needed for the new accounts — set it in Profile.", setupOpen: "Open in browser", liveBtn: "Open browser", liveTitle: "Julie's browser — live", liveWaiting: "Waiting for the browser frame…", setupStop: "Stop task", setupTake: "Take control", handBack: "Hand back", setupContinue: "Continue", setupDone: "Setup done ✓", setupRunning: "Setup running…", setupPaused: "Paused — waiting for your one tap.", setupFailed: "Setup failed.", setupStalled: "Setup stalled", setupStalledSub: "No progress for over 30 minutes — the setup machine seems to have stopped. Retry to start it again.", setupStepStalled: "Stalled — no progress", setupRetry: "Run setup again", setupAsk: "Shall I set everything up? Julie does it all — accounts, API keys, server — you don't have to do anything.", setupAllow: "Set it up", setupDoneMsg: "Setup run finished — check server status on the Setup screen", setupFeedLine: "Full setup status lives on the Setup screen — chat gets one line only.", setupStepDone: "Done ✓", setupStepRunning: "Running…", setupStepPaused: "Paused for your one tap", setupStepFailed: "Failed — continuing with the other steps", setupPauseEmail: "The verification link was sent to your email — don't tap it. Julie will open it and sign in herself.", gmailConsentT: "Gmail permission needed", gmailConsentLine: "Julie needs permission to read your Gmail once — allow it, and Julie will read the verification mail itself and continue the setup.", gmailAllowBtn: "Allow Gmail access", gmailWaitMail: "Waiting for the verification mail — Julie will open the link itself when it arrives.", lvMailNoToken: "Julie doesn't have your Gmail permission yet — so she can't fetch the verification link herself. Tap 'Allow Gmail access' once on the Setup screen — after that, Julie opens links herself. (The runner is waiting.)", gmailReadErr: "Couldn't read Gmail — retrying.", setupPauseSms: "Enter the SMS code sent to your phone — Julie does the rest.", setupDidIt: "I did it ✓", setupPauseSignin: "A sign-in is needed — tap 'Take control', sign in inside Julie's browser, then tap 'I did it ✓'.", setupPauseCaptcha: "An image challenge came up — use 'Take control' to do that one step, then continue.", setupParkedLine: "This one step is waiting for you — the other models keep going.", autoLogT: "What Julie set up on its own — auto log", openYT: "Open YouTube", setupYouEmail: "The verification link was sent to your email — don't tap it. Julie will open it and sign in herself.", setupYouSms: "Enter the SMS code sent to your phone once — Julie does the rest.", capSolving: "A captcha appeared — Julie is solving it with your permission.", capNeedTap: "If it's an image challenge, one tap from you and I'll solve it.", browseT: "🌐 Browser task", browseRunningT: "🌐 Browsing…", browseDoneT: "🌐 Browse done ✓", browseFailT: "🌐 Browse didn't finish", browsePausedT: "🌐 Browse paused — your one step",
   },
   hi: {
     skip: "सामग्री पर जाएँ", numLabel: "WhatsApp नंबर", codeLabel: "6 अंकों का कोड", loginSub: "अपना WhatsApp नंबर डालें। कोड WhatsApp पर आएगा।", loginSub2: "आपकी निजी AI।", loginWays: "लॉग इन करने के तरीके", tabLogin: "लॉग इन", tabSignup: "साइन अप", tabWa: "WhatsApp कोड", idLabel: "ईमेल या फ़ोन नंबर", idPh: "ईमेल या फ़ोन नंबर", pwLabel: "पासवर्ड", newPwLabel: "पासवर्ड (कम से कम 8)", nameLabel: "आपका नाम", emailLabel: "ईमेल", phoneLabel: "फ़ोन (WhatsApp) — वैकल्पिक", showPw: "पासवर्ड दिखाएँ", logIn: "लॉग इन", forgot: "पासवर्ड भूल गए?", createAcct: "अकाउंट बनाएँ", suHint: "नए अकाउंट Free प्लान पर शुरू होते हैं।",
@@ -1299,14 +1299,14 @@ function planAction(a) {
         // only on that verified result, otherwise say so honestly.
         const p = divyaPlugin();
         if (num && a.text && p && p.phoneControl) {
-          try { await new Promise(res => setTimeout(res, 1500)); const sr = await p.phoneControl({ op: "send", text: "" }); out.say = sr && sr.ok ? t("waSent") : t("waReady"); }
+          try { await new Promise(res => setTimeout(res, 1500)); await phoneTaskLease("WhatsApp message", ["com.whatsapp"], "user-chat", 100, "main"); const sr = await phoneCtl("send", "", "user-chat", 100); await phoneTaskDone(!!(sr && sr.ok), sr && sr.ok ? t("waSent") : t("waReady"), "user-chat", 100); out.say = sr && sr.ok ? t("waSent") : t("waReady"); }
           catch { out.say = t("waReady"); }
         } else if (num && a.text) out.say = t("waReady");
       };
       if (!num && a.name) addContactButtons(out, a, true);
     }
   } else if (a.type === "open") { const host = new URL(a.url).hostname.replace(/^www\./, ""); const isYT = /^youtube\.com$/.test(host); const href = isYT ? ytAppUrl() : a.url; const isSignin = /accounts\.google\.com/.test(a.url) || /\/signin|\/login/.test(a.url); out.buttons.push({ label: isSignin ? t("setupOpen") : t("openBtn", host), href }); out.auto = async () => { const r = await openUrl(href); out.say = isYT ? openYTSay(r) : openSay(host, r); }; }
-  else if (a.type === "play") { const vid = a.videoId || ytVideoId(a.url); const u = vid ? ytWatchUrl(vid) : ytUrl(a.query || ""); out.buttons.push({ label: t("playBtn"), href: u }); out.auto = async () => { const p = divyaPlugin(); if (p && p.phoneControl) { try { const r = await p.phoneControl({ op: "yt_play", text: JSON.stringify({ query: a.query || "", videoId: vid || "", url: vid ? "https://www.youtube.com/watch?v=" + vid : "", title: "" }) }); out.say = r && r.ok ? (r.say || t("phoneDone")) : ((r && r.say) || t("phoneFail")); if (!(r && r.ok)) out.blockedKey = "phoneFail"; return; } catch { out.blockedKey = "phoneFail"; out.say = t("phoneFail"); return; } } const r = await openUrl(u); out.say = openYTSay(r); }; }
+  else if (a.type === "play") { const vid = a.videoId || ytVideoId(a.url); const u = vid ? ytWatchUrl(vid) : ytUrl(a.query || ""); out.buttons.push({ label: t("playBtn"), href: u }); out.auto = async () => { const p = divyaPlugin(); if (p && p.phoneControl) { try { const miniUrl = vid ? ("https://m.youtube.com/watch?v=" + vid + "&autoplay=1") : ("https://m.youtube.com/results?search_query=" + encodeURIComponent(a.query || "")); const r = await phoneCtl("mini_open", JSON.stringify({ url: miniUrl, goal: "YouTube mini screen lo", targets: ["com.google.android.youtube"], package: "com.google.android.youtube", app: "YouTube", ttlMs: 600000, keepOpen: true }), "user-chat", 100); if (!(r && r.ok)) { out.say = (r && r.say) || t("phoneFail"); out.blockedKey = "phoneFail"; return; } const played = await phoneCtl("mini_media_play", "{}", "user-chat", 100); out.say = played && played.ok ? "Julie mini screen lo play avuthundhi ✓ — main screen needhe" : ((played && played.say) || "Mini screen lo video open ayindhi, play confirm avvaledhu"); if (!(played && played.ok)) out.blockedKey = "phoneFail"; return; } catch { out.blockedKey = "phoneFail"; out.say = t("phoneFail"); return; } } const r = await openUrl(u); out.say = openYTSay(r); }; }
   else if (a.type === "reminder") { addReminder(a.at, a.text); out.buttons.push({ label: t("calBtn"), href: calUrl(a.at, a.text), alt: true }); }
   else if (a.type === "phone") {
     // v124 phone control: only the Android shell can do this (accessibility
@@ -1315,7 +1315,16 @@ function planAction(a) {
       const p = divyaPlugin();
       if (!p || !p.phoneControl) { out.blockedKey = "phoneNeedApp"; out.say = t("phoneNeedApp"); return; }
       try {
-        const r = await p.phoneControl({ op: a.op || "", text: a.text || "" });
+        let r;
+        const site = a.op === "open_app" ? miniSiteForName(a.text) : null;
+        if (site) {
+          r = await phoneCtl("mini_open", JSON.stringify({ url: site.url, goal: site.label + " mini screen lo", targets: [site.pkg], package: site.pkg, app: site.label, ttlMs: 600000, keepOpen: true }), "user-chat", 100);
+          if (r && r.ok) r.say = site.label + " Julie mini screen lo open chesa ✓ — main screen needhe";
+        } else {
+          await phoneTaskLease(a.text || "Phone task", [], "user-chat", 100, "main");
+          r = await phoneCtl(a.op || "", a.text || "", "user-chat", 100);
+          await phoneTaskDone(!!(r && r.ok), (r && r.say) || "", "user-chat", 100);
+        }
         if (r && r.ok) out.say = r.say || t("phoneDone");
         else if (r && r.reason === "not_found" && a.op === "open_app") {
           // v183 (Ajju routing rule): installed apps first — only when
@@ -6089,6 +6098,7 @@ $("#cfTokenDelBtn") && ($("#cfTokenDelBtn").onclick = async () => { await api("k
    and posted straight to setup/servers/token — the brain never sees
    a token value (snapshots are redacted here AND server-side). */
 let sixChainState = null, sixPollTimer = 0, sixPollTicks = 0, sixPhoneRunning = false;
+const phoneTaskUserClosed = new Set();
 function sixStatusText(st) {
   return { pending: t("sixStPending"), preparing: t("sixStPreparing"), deploying: t("sixStDeploying"), verifying: t("sixStVerifying"), repairing: t("sixStRepairing"), done: t("sixStDone"), failed: t("sixStFailed") }[String(st || "pending")] || String(st || "");
 }
@@ -6209,17 +6219,19 @@ async function sixPollTick() {
   // 30s tick (60s) is one effective step per minute; the */15 cron
   // is the backstop with the app closed.
   if (sixPollTicks % 2 === 0) { const s = await api("setup/servers/loop/step", { method: "POST", json: {} }).catch(() => null); if (s && s.ok && s.loop) renderSixLoop(s.loop); }
+  // Ajju's direct chat task always wins over the background
+  // six-server task. The six task pauses; it must not keep the mini
+  // screen or block a new user order.
+  if (!sixPhoneRunning && divyaPlugin() && divyaPlugin().phoneControl) {
+    const ct = await api("phone-task").catch(() => null);
+    if (ct && ct.ok && ct.task && ct.task.state !== "done" && ct.task.state !== "failed") {
+      runPhoneTask(ct.task.id, "phone-task").catch(() => {});
+      return;
+    }
+  }
   if (!sixPhoneRunning && divyaPlugin() && divyaPlugin().phoneControl && d.loop && (d.loop.accounts || []).some(a => a.status === "preparing")) {
     const pt = await api("setup/servers/phone-task").catch(() => null);
     if (pt && pt.ok && pt.task && pt.task.state !== "done" && pt.task.state !== "failed") runPhoneTask(pt.task.id).catch(() => {});
-  }
-  // CHAT PHONE TASK (Ajju 2026-12-08): a chat multi-step phone task
-  // is driven by the SAME bubble driver loop as the six-card tasks.
-  // The poll picks it up so the driver runs even though the main app
-  // backgrounds when the target app opens.
-  if (!sixPhoneRunning && divyaPlugin() && divyaPlugin().phoneControl) {
-    const ct = await api("phone-task").catch(() => null);
-    if (ct && ct.ok && ct.task && ct.task.state !== "done" && ct.task.state !== "failed") runPhoneTask(ct.task.id, "phone-task").catch(() => {});
   }
 }
 function sixChromeIntent(url) {
@@ -6237,11 +6249,44 @@ function sixExtractToken(text) {
   return m ? m[0] : "";
 }
 function sixRedactSnapshot(text) { return String(text || "").replace(/[A-Za-z0-9_\-]{32,}/g, "[redacted]"); }
-async function sixScreenInfo() {
+
+let currentPhoneOwner = "legacy";
+let currentPhonePriority = 60;
+let currentPhoneSurface = "main";
+async function phoneCtl(op, text, owner, priority) {
+  const p = divyaPlugin();
+  if (!p || !p.phoneControl) return { ok: false, reason: "no-shell", say: t("sixNoShell") };
+  return p.phoneControl({
+    op, text: text || "",
+    owner: owner || currentPhoneOwner || "legacy",
+    priority: priority == null ? currentPhonePriority : priority
+  });
+}
+const MINI_SITES = {
+  instagram: { label: "Instagram", pkg: "com.instagram.android", url: "https://www.instagram.com/" },
+  insta: { label: "Instagram", pkg: "com.instagram.android", url: "https://www.instagram.com/" },
+  youtube: { label: "YouTube", pkg: "com.google.android.youtube", url: "https://m.youtube.com/" },
+  facebook: { label: "Facebook", pkg: "com.facebook.katana", url: "https://m.facebook.com/" },
+  telegram: { label: "Telegram", pkg: "org.telegram.messenger", url: "https://web.telegram.org/" },
+  spotify: { label: "Spotify", pkg: "com.spotify.music", url: "https://open.spotify.com/" },
+  gmail: { label: "Gmail", pkg: "com.google.android.gm", url: "https://mail.google.com/" },
+  maps: { label: "Maps", pkg: "com.google.android.apps.maps", url: "https://maps.google.com/" },
+  chrome: { label: "Chrome", pkg: "com.android.chrome", url: "https://www.google.com/" },
+  crome: { label: "Chrome", pkg: "com.android.chrome", url: "https://www.google.com/" }
+};
+function miniSiteForName(name) {
+  const key = String(name || "").toLowerCase().trim();
+  return MINI_SITES[key] || null;
+}
+function miniSurfaceForGoal(goal, isSix, targets) {
+  if (isSix) return "mini";
+  return targets && targets.length ? "mini" : "main";
+}
+async function sixScreenInfo(owner, priority, surface) {
   const p = divyaPlugin();
   if (!p || !p.phoneControl) return { text: "", package: "", app: "", reason: "no-shell" };
   try {
-    const r = await p.phoneControl({ op: "screen", text: "" });
+    const r = await phoneCtl(surface === "mini" ? "mini_screen" : "screen", "{}", owner || "legacy", priority == null ? 60 : priority);
     return {
       text: String((r && (r.text || r.say)) || ""),
       package: String((r && r.package) || ""),
@@ -6250,7 +6295,7 @@ async function sixScreenInfo() {
     };
   } catch { return { text: "", package: "", app: "", reason: "exec-threw" }; }
 }
-async function sixScreenText() { return (await sixScreenInfo()).text; }
+async function sixScreenText(owner, priority, surface) { return (await sixScreenInfo(owner, priority, surface)).text; }
 const PHONE_TARGET_PACKAGES = {
   instagram: "com.instagram.android", insta: "com.instagram.android",
   youtube: "com.google.android.youtube", whatsapp: "com.whatsapp",
@@ -6281,43 +6326,110 @@ function phoneForegroundAllowed(targets, pkg) {
     "com.google.android.intentresolver"].includes(p)) return true;
   return targets.includes(p);
 }
-async function phoneTaskLease(goal, targets) {
-  const p = divyaPlugin();
-  if (!p || !p.phoneControl) return;
-  try { await p.phoneControl({ op: "task_lease", text: JSON.stringify({ goal: String(goal || "").slice(0, 160), targets: targets || [] }) }); } catch {}
+async function phoneTaskLease(goal, targets, owner, priority, surface, ttlMs, keepOpen) {
+  try {
+    return await phoneCtl("task_lease", JSON.stringify({
+      goal: String(goal || "").slice(0, 160), targets: targets || [],
+      owner: owner || currentPhoneOwner, priority: priority == null ? currentPhonePriority : priority,
+      surface: surface || currentPhoneSurface, ttlMs: ttlMs || 45000, keepOpen: !!keepOpen
+    }), owner, priority);
+  } catch { return null; }
 }
-async function phoneTaskDone(ok, say) {
-  const p = divyaPlugin();
-  if (!p || !p.phoneControl) return;
-  try { await p.phoneControl({ op: "task_done", text: JSON.stringify({ ok: !!ok, say: String(say || "") }) }); } catch {}
+async function phoneTaskDone(ok, say, owner, priority, keepOpen) {
+  try {
+    return await phoneCtl("task_done", JSON.stringify({
+      ok: !!ok, say: String(say || ""), owner: owner || currentPhoneOwner,
+      priority: priority == null ? currentPhonePriority : priority, keepOpen: !!keepOpen
+    }), owner, priority);
+  } catch { return null; }
 }
-async function sixExecPhoneAction(action) {
-  // Executes ONE brain action on the phone. Returns {ok, detail,
-  // screenText, url}. A password travels only inside the
-  // type_password action (Worker-substituted); it is typed via the
-  // shell bridge and never rendered, stored, or logged here.
-  const p = divyaPlugin();
-  const screen = async () => sixScreenInfo();
+async function sixExecPhoneAction(action, ctx) {
+  // Executes ONE brain action. Web-capable work runs in Julie's own
+  // mini browser surface, so Ajju's main screen stays his. Native-only
+  // work uses Accessibility on the main display with the foreground
+  // guard. A password travels only inside type_password and is never
+  // rendered, stored, or logged here.
+  const owner = (ctx && ctx.owner) || currentPhoneOwner;
+  const priority = ctx && ctx.priority != null ? ctx.priority : currentPhonePriority;
+  const surface = (ctx && ctx.surface) || currentPhoneSurface;
+  const goal = (ctx && ctx.goal) || "";
+  const targets = (ctx && ctx.targets) || [];
+  const screen = async () => sixScreenInfo(owner, priority, surface);
   const withScreen = async (base) => {
+    if (base && base.screenText != null) return base;
     const info = await screen();
     return { ...base, screenText: info.text, screenPackage: info.package, screenApp: info.app, screenReason: info.reason };
   };
+  const fromResult = (r, fallbackDetail) => ({
+    ok: !!(r && r.ok),
+    detail: String((r && (r.say || r.reason)) || fallbackDetail || ""),
+    reason: String((r && r.reason) || ""),
+    screenText: r && r.text != null ? String(r.text || "") : null,
+    screenPackage: String((r && r.package) || ""),
+    screenApp: String((r && r.app) || ""),
+    url: String((r && r.url) || "")
+  });
   try {
+    if (surface === "mini") {
+      if (action.action === "goto") {
+        const r = await phoneCtl("mini_open", JSON.stringify({
+          url: action.url, goal: goal || "Julie mini screen", targets,
+          package: targets[0] || "com.android.chrome", app: "Chrome"
+        }), owner, priority);
+        return withScreen(fromResult(r));
+      }
+      if (action.action === "open_app") {
+        const site = miniSiteForName(action.text);
+        if (!site) return { ok: false, detail: "mini site ledu", reason: "mini_site_missing", screenText: "" };
+        const r = await phoneCtl("mini_open", JSON.stringify({
+          url: site.url, goal: goal || (site.label + " mini screen lo"),
+          targets: [site.pkg], package: site.pkg, app: site.label
+        }), owner, priority);
+        return withScreen(fromResult(r));
+      }
+      if (action.action === "tap_text") {
+        const r = await phoneCtl("mini_tap", JSON.stringify({ text: String(action.text || "") }), owner, priority);
+        return withScreen(fromResult(r));
+      }
+      if (action.action === "type" || action.action === "type_password") {
+        const r = await phoneCtl("mini_type", JSON.stringify({
+          text: String(action.text || ""), password: action.action === "type_password"
+        }), owner, priority);
+        return withScreen(fromResult(r));
+      }
+      if (action.action === "scroll") {
+        const r = await phoneCtl("mini_scroll", JSON.stringify({ dir: action.dir === "up" ? "up" : "down" }), owner, priority);
+        return withScreen(fromResult(r));
+      }
+      if (action.action === "back") {
+        const r = await phoneCtl("mini_back", "{}", owner, priority);
+        return withScreen(fromResult(r));
+      }
+      if (action.action === "wait") {
+        await new Promise(res => setTimeout(res, Math.max(0, Math.min(10000, Math.floor(+action.ms || 0)))));
+        return withScreen({ ok: true, detail: "" });
+      }
+      if (action.action === "screen") return withScreen({ ok: true, detail: "" });
+      if (action.action === "ask_human") {
+        const said = await new Promise(res => { startVoiceAllow({ text: String(action.prompt || ""), onYes: () => res(true), onNo: () => res(false), alive: () => sixPhoneRunning }); });
+        return withScreen({ ok: said, detail: said ? "user said yes" : "user said no" });
+      }
+      return { ok: false, detail: "unknown-action", screenText: "" };
+    }
+
     if (action.action === "goto") {
       const r = await openUrl(sixChromeIntent(action.url));
       await new Promise(res => setTimeout(res, 2500));
       return withScreen({ ok: r !== "blocked", detail: String(r || ""), url: action.url });
     }
+    const p = divyaPlugin();
     if (!p || !p.phoneControl) return { ok: false, detail: "no-shell", screenText: "" };
-    // CHAT PHONE TASK (Ajju 2026-12-08): open an app by NAME through
-    // the shell (direct package launch) — never with a web link, which
-    // opens a system chooser when two apps can handle it.
-    if (action.action === "open_app") { const r = await p.phoneControl({ op: "open_app", text: String(action.text || "") }); await new Promise(res => setTimeout(res, 1500)); return withScreen({ ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || "") }); }
-    if (action.action === "tap_text") { const r = await p.phoneControl({ op: "tap_text", text: String(action.text || "") }); await new Promise(res => setTimeout(res, 800)); return withScreen({ ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || "") }); }
-    if (action.action === "type") { const r = await p.phoneControl({ op: "type", text: String(action.text || "") }); return withScreen({ ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || "") }); }
-    if (action.action === "type_password") { const r = await p.phoneControl({ op: "type", text: String(action.text || "") }); return withScreen({ ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || "") }); }
-    if (action.action === "scroll") { const r = await p.phoneControl({ op: action.dir === "up" ? "scroll_up" : "scroll_down", text: "" }); return withScreen({ ok: !!(r && r.ok), detail: "" }); }
-    if (action.action === "back") { const r = await p.phoneControl({ op: "back", text: "" }); return withScreen({ ok: !!(r && r.ok), detail: "" }); }
+    if (action.action === "open_app") { const r = await phoneCtl("open_app", String(action.text || ""), owner, priority); await new Promise(res => setTimeout(res, 1500)); return withScreen(fromResult(r)); }
+    if (action.action === "tap_text") { const r = await phoneCtl("tap_text", String(action.text || ""), owner, priority); await new Promise(res => setTimeout(res, 800)); return withScreen(fromResult(r)); }
+    if (action.action === "type") { const r = await phoneCtl("type", String(action.text || ""), owner, priority); return withScreen(fromResult(r)); }
+    if (action.action === "type_password") { const r = await phoneCtl("type", String(action.text || ""), owner, priority); return withScreen(fromResult(r)); }
+    if (action.action === "scroll") { const r = await phoneCtl(action.dir === "up" ? "scroll_up" : "scroll_down", "", owner, priority); return withScreen(fromResult(r)); }
+    if (action.action === "back") { const r = await phoneCtl("back", "", owner, priority); return withScreen(fromResult(r)); }
     if (action.action === "wait") { await new Promise(res => setTimeout(res, Math.max(0, Math.min(10000, Math.floor(+action.ms || 0))))); return withScreen({ ok: true, detail: "" }); }
     if (action.action === "screen") return withScreen({ ok: true, detail: "" });
     if (action.action === "ask_human") {
@@ -6355,6 +6467,7 @@ async function runPhoneTask(taskId, base) {
   // same 45s driver lock, so ALL phone tasks are bubble-driven.
   const B = base || "setup/servers/phone-task";
   const isSix = B === "setup/servers/phone-task";
+  if (phoneTaskUserClosed.has(taskId)) return;
   if (!divyaPlugin() || !divyaPlugin().phoneControl) {
     await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: t("sixNoShell") } }).catch(() => {});
     if (isSix) { const m = $("#sixMsg"); if (m) m.textContent = t("sixNoShell"); }
@@ -6364,21 +6477,31 @@ async function runPhoneTask(taskId, base) {
   const taskInfo = await api(B + "?id=" + encodeURIComponent(taskId)).catch(() => null);
   const goal = isSix ? "Cloudflare server setup" : String((taskInfo && taskInfo.task && taskInfo.task.goal) || "Phone task");
   const targets = phoneTargetsForGoal(goal, isSix);
-  await phoneTaskLease(goal, targets);
-  let snapshot = { url: isSix ? "https://dash.cloudflare.com/sign-up" : "", title: "", text: "", elements: [], chooser: null, foregroundPackage: "", foregroundApp: "" };
+  const owner = (isSix ? "six:" : "chat:") + taskId;
+  const priority = isSix ? 20 : 80;
+  const surface = miniSurfaceForGoal(goal, isSix, targets);
+  const ctx = { owner, priority, surface, goal, targets };
+  currentPhoneOwner = owner;
+  currentPhonePriority = priority;
+  currentPhoneSurface = surface;
+  const lease = await phoneTaskLease(goal, targets, owner, priority, surface);
+  if (lease && lease.reason === "preempted_by_user_task") { sixPhoneRunning = false; return; }
+  let snapshot = { url: isSix ? "https://dash.cloudflare.com/sign-up" : "", title: "", text: "", elements: [], chooser: null, foregroundPackage: surface === "mini" ? (targets[0] || "mini.browser") : "", foregroundApp: surface === "mini" ? "Julie mini screen" : "", surface };
   let last = null;
   try {
     for (let i = 0; i < 60; i++) {
-      await phoneTaskLease(goal, targets);
+      const leaseNow = await phoneTaskLease(goal, targets, owner, priority, surface);
+      if (leaseNow && leaseNow.reason === "preempted_by_user_task") break;
       // If Ajju switched to his own app, do not call the brain with
       // that app's text and do not act there. Keep the mini task
       // alive locally and resume when the target app returns.
-      if (snapshot.foregroundPackage && !phoneForegroundAllowed(targets, snapshot.foregroundPackage)) {
+      if (surface !== "mini" && snapshot.foregroundPackage && !phoneForegroundAllowed(targets, snapshot.foregroundPackage)) {
         let resumed = false;
-        for (let w = 0; w < 200; w++) {
+        for (let w = 0; w < 10; w++) {
           await new Promise(res => setTimeout(res, 3000));
-          await phoneTaskLease(goal, targets);
-          const info = await sixScreenInfo();
+          if (w < 5) await phoneTaskLease(goal, targets, owner, priority, surface);
+          const info = await sixScreenInfo(owner, priority, surface);
+          if (info.reason === "preempted_by_user_task") break;
           if (info.package && phoneForegroundAllowed(targets, info.package)) {
             snapshot = { ...snapshot, text: sixRedactSnapshot(info.text || ""), chooser: sixDetectChooser(info.text || ""), foregroundPackage: info.package, foregroundApp: info.app || "" };
             resumed = true;
@@ -6391,25 +6514,30 @@ async function runPhoneTask(taskId, base) {
       if (!d || !d.ok) { await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: (d && d.error) || "brain step failed" } }).catch(() => {}); break; }
       if (d && d.busy) break; // another driver holds the lock — yield; the next poll retries
       const action = d.action || {};
-      if (action.action === "done") { await api(B + "/result", { method: "POST", json: { id: taskId, state: "done" } }).catch(() => {}); await phoneTaskDone(true, action.answer || "Task ayipoyindhi ✓"); if (!isSix && action.answer) toast(String(action.answer).slice(0, 200), true); break; }
-      if (action.action === "fail") { await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: action.reason || "failed" } }).catch(() => {}); await phoneTaskDone(false, action.reason || "Task avvaledhu"); if (!isSix) toast(t("phoneFail") + ": " + String(action.reason || "").slice(0, 120), false); break; }
+      if (action.action === "done") { await api(B + "/result", { method: "POST", json: { id: taskId, state: "done" } }).catch(() => {}); await phoneTaskDone(true, action.answer || "Task ayipoyindhi ✓", owner, priority); if (!isSix && action.answer) toast(String(action.answer).slice(0, 200), true); break; }
+      if (action.action === "fail") { await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: action.reason || "failed" } }).catch(() => {}); await phoneTaskDone(false, action.reason || "Task avvaledhu", owner, priority); if (!isSix) toast(t("phoneFail") + ": " + String(action.reason || "").slice(0, 120), false); break; }
       if (isSix && action.action === "token_ready") {
         // Local extraction: the token value goes straight to the
         // per-account token endpoint — never into the DOM, never into
         // a brain request, never into a log.
-        const cur = await sixScreenText();
+        const cur = await sixScreenText(owner, priority, surface);
         const tok = sixExtractToken(cur || snapshot.text || "");
-        if (!tok) { await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: "failed", detail: "token screen but no token found" } }).catch(() => {}); await phoneTaskDone(false, "Token kanipinchaledhu"); break; }
+        if (!tok) { await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: "failed", detail: "token screen but no token found" } }).catch(() => {}); await phoneTaskDone(false, "Token kanipinchaledhu", owner, priority); break; }
         const taskNow = await api("setup/servers/phone-task?id=" + encodeURIComponent(taskId)).catch(() => null);
         const acctId = (taskNow && taskNow.ok && taskNow.task && sixChainState && (sixChainState.rows || [])[taskNow.task.accountIdx] || {}).id || "";
         const sv = await api("setup/servers/token", { method: "POST", json: { accountId: acctId, key: tok, consent: true } }).catch(() => ({}));
         await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: sv && sv.ok ? "done" : "failed", detail: sv && sv.ok ? "" : ((sv && sv.error) || "token save failed"), tokenSaved: !!(sv && sv.ok) } }).catch(() => {});
-        await phoneTaskDone(!!(sv && sv.ok), sv && sv.ok ? "Server token save ayindhi ✓" : "Token save avvaledhu");
+        await phoneTaskDone(!!(sv && sv.ok), sv && sv.ok ? "Server token save ayindhi ✓" : "Token save avvaledhu", owner, priority);
         break;
       }
-      const res = await sixExecPhoneAction(action);
-      snapshot = { url: res.url || snapshot.url, title: "", text: sixRedactSnapshot(res.screenText || ""), elements: [], chooser: sixDetectChooser(res.screenText || ""), foregroundPackage: res.screenPackage || "", foregroundApp: res.screenApp || "" };
+      const res = await sixExecPhoneAction(action, ctx);
+      snapshot = { url: res.url || snapshot.url, title: "", text: sixRedactSnapshot(res.screenText || ""), elements: [], chooser: sixDetectChooser(res.screenText || ""), foregroundPackage: res.screenPackage || snapshot.foregroundPackage || "", foregroundApp: res.screenApp || snapshot.foregroundApp || "", surface };
       last = { op: action.action, ok: res.ok, detail: res.detail || "" };
+      if (res.reason === "preempted_by_user_task") break;
+      if (res.reason === "mini_closed_by_user" || res.reason === "mini_closed") {
+        phoneTaskUserClosed.add(taskId);
+        break;
+      }
       if (!res.ok && action.action !== "ask_human") {
         // One failed op is feedback for the brain (it sees it as the
         // last result next step); the loop continues so the brain can

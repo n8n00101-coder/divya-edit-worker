@@ -121,6 +121,7 @@ let taskId = "";
   check("C3c chooser rule taps Always", prompt.includes("tap \"Always\""), prompt.slice(0, 300));
   check("C3d chooser state surfaced in the prompt", prompt.includes("APP CHOOSER ON SCREEN"), prompt.slice(0, 500));
   check("C3e step returns the brain tap", s.json && s.json.ok === true && s.json.action && s.json.action.action === "tap_text", JSON.stringify(s.json));
+  check("C3f chat brain knows mini surface is Julie's", prompt.includes("SURFACE RULE") && prompt.includes("mini screen"), prompt.slice(0, 500));
 }
 
 // ---- C4: driver lock — a second driver gets busy ------------------------
@@ -173,6 +174,7 @@ let taskId = "";
     const prompt = brainPrompts[brainPrompts.length - 1] || "";
     check("C7c six-card brain prompt has the chooser rule", prompt.includes("APP CHOOSER RULE") && prompt.includes("tap the MAIN app") && prompt.includes("NEVER ask the user"), prompt.slice(0, 300));
     check("C7d six-card step returns the brain tap", s.json && s.json.ok === true && s.json.action && s.json.action.action === "tap_text", JSON.stringify(s.json));
+    check("C7e six-card brain knows mini surface is Julie's", prompt.includes("SURFACE RULE") && prompt.includes("mini browser"), prompt.slice(0, 500));
   }
 }
 
@@ -192,6 +194,15 @@ let taskId = "";
   const r3 = await call("POST", "/api/assist", { text: "Open crome", tz: "Asia/Kolkata" }, U.tok);
   await drain();
   check("C8f crome typo opens Chrome app directly", r3.json && r3.json.action && r3.json.action.type === "phone" && r3.json.action.op === "open_app" && r3.json.action.text === "Chrome" && /Chrome open/.test(r3.json.reply || ""), JSON.stringify(r3.json));
+}
+
+// ---- C9: Ajju's exact YouTube wording parses to a clean play query ----
+{
+  const r = await call("POST", "/api/assist", { text: "Youtube lo latest telugu folk song play cheyu", tz: "Asia/Kolkata" }, U.tok);
+  await drain();
+  check("C9a play action issued", r.json && r.json.action && r.json.action.type === "play", JSON.stringify(r.json));
+  check("C9b query is clean", r.json && r.json.action && r.json.action.query === "latest telugu folk", JSON.stringify(r.json && r.json.action));
+  check("C9c reply names Julie mini screen", r.json && /mini screen/.test(r.json.reply || ""), JSON.stringify(r.json && r.json.reply));
 }
 
 console.log(`\nchatphonetasktest: ${pass} passed, ${fail} failed`);
