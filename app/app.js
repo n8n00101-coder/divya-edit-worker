@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v214";
+const APP_V = "julie-v215";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -1317,7 +1317,7 @@ function planAction(a) {
       try {
         let r;
         // Ajju 2026-12-08: phone apps open as phone apps in Julie's
-        // split/mini pane — never .com/browser pages.
+        // mini window — never split screen, never .com/browser pages.
         await phoneTaskLease(a.text || "Phone task", [], "user-chat", 100, "main");
         r = await phoneCtl(a.op || "", a.text || "", "user-chat", 100);
         await phoneTaskDone(!!(r && r.ok), (r && r.say) || "", "user-chat", 100);
@@ -1344,7 +1344,30 @@ function planAction(a) {
     // reply ("Phone lo chesthunna…") is the message — nothing is
     // appended here. If there is no shell bridge, the task stays
     // queued and the driver picks it up when the app is present.
-    out.auto = async () => { sixPollStart(); sixPollTick().catch(() => {}); };
+    out.auto = async () => {
+      // YouTube search runs directly in the native app mini window
+      // and is verified on screen — it must not sit in a queue while
+      // Julie only says "search chestunna".
+      const goal = String(a.goal || "");
+      const isYtSearch = /(sea+ch|search|vetuku)/i.test(goal)
+        && !/(instagram|insta|whatsapp)/i.test(goal);
+      const plug = divyaPlugin();
+      if (isYtSearch && plug && plug.phoneControl) {
+        const query = goal.replace(/\b(sea+ch|search|youtube|yt|lo|in|for|cheyu|cheyyi)\b/gi, " ")
+          .replace(/['’]s\b/g, "s").replace(/\s+/g, " ").trim();
+        if (query) {
+          try {
+            await phoneTaskLease("YouTube search: " + query, ["com.google.android.youtube"], "user-chat", 100, "main", 120000, true);
+            const r = await phoneCtl("yt_search", query, "user-chat", 100);
+            await phoneTaskDone(!!(r && r.ok), (r && r.say) || "", "user-chat", 100, true);
+            out.say = (r && r.say) || t("phoneFail");
+            if (!(r && r.ok)) out.blockedKey = "phoneFail";
+            return;
+          } catch { out.blockedKey = "phoneFail"; out.say = t("phoneFail"); return; }
+        }
+      }
+      sixPollStart(); sixPollTick().catch(() => {});
+    };
   }
   else if (a.type === "allow") { out.buttons.push({ label: t("allow"), voiceAllow: true, fn: async () => { const r = await api("notifications/allow", { method: "POST", json: { id: a.id }, primary: true }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); } }); }
   else if (a.type === "alltime") {
