@@ -66,7 +66,7 @@ check("type text", r.action && r.action.op === "type" && r.action.text === "hell
 r = await post("screen lo em undi");
 check("screen state", r.action && r.action.op === "screen", JSON.stringify(r.action));
 r = await post("YouTube open cheyu");
-check("open youtube still open intent", r.action && r.action.type === "open", JSON.stringify(r.action));
+check("open youtube launches installed app", r.action && r.action.type === "phone" && r.action.op === "open_app" && r.action.text === "YouTube", JSON.stringify(r.action));
 
 console.log(`phonetest: ${pass}/${pass + fail}`);
 process.exit(fail ? 1 : 0);

@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v210";
+const APP_V = "julie-v211";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -6237,10 +6237,59 @@ function sixExtractToken(text) {
   return m ? m[0] : "";
 }
 function sixRedactSnapshot(text) { return String(text || "").replace(/[A-Za-z0-9_\-]{32,}/g, "[redacted]"); }
-async function sixScreenText() {
+async function sixScreenInfo() {
   const p = divyaPlugin();
-  if (!p || !p.phoneControl) return "";
-  try { const r = await p.phoneControl({ op: "screen", text: "" }); return String((r && (r.text || r.say)) || ""); } catch { return ""; }
+  if (!p || !p.phoneControl) return { text: "", package: "", app: "", reason: "no-shell" };
+  try {
+    const r = await p.phoneControl({ op: "screen", text: "" });
+    return {
+      text: String((r && (r.text || r.say)) || ""),
+      package: String((r && r.package) || ""),
+      app: String((r && r.app) || ""),
+      reason: String((r && r.reason) || "")
+    };
+  } catch { return { text: "", package: "", app: "", reason: "exec-threw" }; }
+}
+async function sixScreenText() { return (await sixScreenInfo()).text; }
+const PHONE_TARGET_PACKAGES = {
+  instagram: "com.instagram.android", insta: "com.instagram.android",
+  youtube: "com.google.android.youtube", whatsapp: "com.whatsapp",
+  facebook: "com.facebook.katana", telegram: "org.telegram.messenger",
+  spotify: "com.spotify.music", gmail: "com.google.android.gm",
+  maps: "com.google.android.apps.maps", chrome: "com.android.chrome",
+  crome: "com.android.chrome"
+};
+function phoneTargetsForGoal(goal, isSix) {
+  if (isSix) return ["com.android.chrome", "com.google.android.gm"];
+  const g = String(goal || "").toLowerCase();
+  const out = [];
+  for (const name of Object.keys(PHONE_TARGET_PACKAGES)) {
+    if (new RegExp("\\b" + name.replace(" ", "\\s+") + "\\b").test(g)) {
+      const pkg = PHONE_TARGET_PACKAGES[name];
+      if (!out.includes(pkg)) out.push(pkg);
+    }
+  }
+  return out;
+}
+function phoneForegroundAllowed(targets, pkg) {
+  if (!targets || !targets.length) return true;
+  const p = String(pkg || "");
+  if (!p) return false;
+  if (["android", "com.android.systemui", "com.android.permissioncontroller",
+    "com.google.android.permissioncontroller", "com.android.packageinstaller",
+    "com.google.android.packageinstaller", "com.android.intentresolver",
+    "com.google.android.intentresolver"].includes(p)) return true;
+  return targets.includes(p);
+}
+async function phoneTaskLease(goal, targets) {
+  const p = divyaPlugin();
+  if (!p || !p.phoneControl) return;
+  try { await p.phoneControl({ op: "task_lease", text: JSON.stringify({ goal: String(goal || "").slice(0, 160), targets: targets || [] }) }); } catch {}
+}
+async function phoneTaskDone(ok, say) {
+  const p = divyaPlugin();
+  if (!p || !p.phoneControl) return;
+  try { await p.phoneControl({ op: "task_done", text: JSON.stringify({ ok: !!ok, say: String(say || "") }) }); } catch {}
 }
 async function sixExecPhoneAction(action) {
   // Executes ONE brain action on the phone. Returns {ok, detail,
@@ -6248,28 +6297,32 @@ async function sixExecPhoneAction(action) {
   // type_password action (Worker-substituted); it is typed via the
   // shell bridge and never rendered, stored, or logged here.
   const p = divyaPlugin();
-  const screen = async () => sixScreenText();
+  const screen = async () => sixScreenInfo();
+  const withScreen = async (base) => {
+    const info = await screen();
+    return { ...base, screenText: info.text, screenPackage: info.package, screenApp: info.app, screenReason: info.reason };
+  };
   try {
     if (action.action === "goto") {
       const r = await openUrl(sixChromeIntent(action.url));
       await new Promise(res => setTimeout(res, 2500));
-      return { ok: r !== "blocked", detail: String(r || ""), screenText: await screen(), url: action.url };
+      return withScreen({ ok: r !== "blocked", detail: String(r || ""), url: action.url });
     }
     if (!p || !p.phoneControl) return { ok: false, detail: "no-shell", screenText: "" };
     // CHAT PHONE TASK (Ajju 2026-12-08): open an app by NAME through
     // the shell (direct package launch) — never with a web link, which
     // opens a system chooser when two apps can handle it.
-    if (action.action === "open_app") { const r = await p.phoneControl({ op: "open_app", text: String(action.text || "") }); await new Promise(res => setTimeout(res, 1500)); return { ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || ""), screenText: await screen() }; }
-    if (action.action === "tap_text") { const r = await p.phoneControl({ op: "tap_text", text: String(action.text || "") }); await new Promise(res => setTimeout(res, 800)); return { ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || ""), screenText: await screen() }; }
-    if (action.action === "type") { const r = await p.phoneControl({ op: "type", text: String(action.text || "") }); return { ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || ""), screenText: await screen() }; }
-    if (action.action === "type_password") { const r = await p.phoneControl({ op: "type", text: String(action.text || "") }); return { ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || ""), screenText: await screen() }; }
-    if (action.action === "scroll") { const r = await p.phoneControl({ op: action.dir === "up" ? "scroll_up" : "scroll_down", text: "" }); return { ok: !!(r && r.ok), detail: "", screenText: await screen() }; }
-    if (action.action === "back") { const r = await p.phoneControl({ op: "back", text: "" }); return { ok: !!(r && r.ok), detail: "", screenText: await screen() }; }
-    if (action.action === "wait") { await new Promise(res => setTimeout(res, Math.max(0, Math.min(10000, Math.floor(+action.ms || 0))))); return { ok: true, detail: "", screenText: await screen() }; }
-    if (action.action === "screen") return { ok: true, detail: "", screenText: await screen() };
+    if (action.action === "open_app") { const r = await p.phoneControl({ op: "open_app", text: String(action.text || "") }); await new Promise(res => setTimeout(res, 1500)); return withScreen({ ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || "") }); }
+    if (action.action === "tap_text") { const r = await p.phoneControl({ op: "tap_text", text: String(action.text || "") }); await new Promise(res => setTimeout(res, 800)); return withScreen({ ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || "") }); }
+    if (action.action === "type") { const r = await p.phoneControl({ op: "type", text: String(action.text || "") }); return withScreen({ ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || "") }); }
+    if (action.action === "type_password") { const r = await p.phoneControl({ op: "type", text: String(action.text || "") }); return withScreen({ ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || "") }); }
+    if (action.action === "scroll") { const r = await p.phoneControl({ op: action.dir === "up" ? "scroll_up" : "scroll_down", text: "" }); return withScreen({ ok: !!(r && r.ok), detail: "" }); }
+    if (action.action === "back") { const r = await p.phoneControl({ op: "back", text: "" }); return withScreen({ ok: !!(r && r.ok), detail: "" }); }
+    if (action.action === "wait") { await new Promise(res => setTimeout(res, Math.max(0, Math.min(10000, Math.floor(+action.ms || 0))))); return withScreen({ ok: true, detail: "" }); }
+    if (action.action === "screen") return withScreen({ ok: true, detail: "" });
     if (action.action === "ask_human") {
       const said = await new Promise(res => { startVoiceAllow({ text: String(action.prompt || ""), onYes: () => res(true), onNo: () => res(false), alive: () => sixPhoneRunning }); });
-      return { ok: said, detail: said ? "user said yes" : "user said no", screenText: await screen() };
+      return withScreen({ ok: said, detail: said ? "user said yes" : "user said no" });
     }
     return { ok: false, detail: "unknown-action", screenText: "" };
   } catch { return { ok: false, detail: "exec-threw", screenText: "" }; }
@@ -6308,31 +6361,54 @@ async function runPhoneTask(taskId, base) {
     return;
   }
   sixPhoneRunning = true;
-  let snapshot = { url: isSix ? "https://dash.cloudflare.com/sign-up" : "", title: "", text: "", elements: [], chooser: null };
+  const taskInfo = await api(B + "?id=" + encodeURIComponent(taskId)).catch(() => null);
+  const goal = isSix ? "Cloudflare server setup" : String((taskInfo && taskInfo.task && taskInfo.task.goal) || "Phone task");
+  const targets = phoneTargetsForGoal(goal, isSix);
+  await phoneTaskLease(goal, targets);
+  let snapshot = { url: isSix ? "https://dash.cloudflare.com/sign-up" : "", title: "", text: "", elements: [], chooser: null, foregroundPackage: "", foregroundApp: "" };
   let last = null;
   try {
     for (let i = 0; i < 60; i++) {
+      await phoneTaskLease(goal, targets);
+      // If Ajju switched to his own app, do not call the brain with
+      // that app's text and do not act there. Keep the mini task
+      // alive locally and resume when the target app returns.
+      if (snapshot.foregroundPackage && !phoneForegroundAllowed(targets, snapshot.foregroundPackage)) {
+        let resumed = false;
+        for (let w = 0; w < 200; w++) {
+          await new Promise(res => setTimeout(res, 3000));
+          await phoneTaskLease(goal, targets);
+          const info = await sixScreenInfo();
+          if (info.package && phoneForegroundAllowed(targets, info.package)) {
+            snapshot = { ...snapshot, text: sixRedactSnapshot(info.text || ""), chooser: sixDetectChooser(info.text || ""), foregroundPackage: info.package, foregroundApp: info.app || "" };
+            resumed = true;
+            break;
+          }
+        }
+        if (!resumed) break;
+      }
       const d = await api(B + "/step", { method: "POST", json: { id: taskId, snapshot, last, driver: sixDriverId() } }).catch(() => ({}));
       if (!d || !d.ok) { await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: (d && d.error) || "brain step failed" } }).catch(() => {}); break; }
       if (d && d.busy) break; // another driver holds the lock — yield; the next poll retries
       const action = d.action || {};
-      if (action.action === "done") { await api(B + "/result", { method: "POST", json: { id: taskId, state: "done" } }).catch(() => {}); if (!isSix && action.answer) toast(String(action.answer).slice(0, 200), true); break; }
-      if (action.action === "fail") { await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: action.reason || "failed" } }).catch(() => {}); if (!isSix) toast(t("phoneFail") + ": " + String(action.reason || "").slice(0, 120), false); break; }
+      if (action.action === "done") { await api(B + "/result", { method: "POST", json: { id: taskId, state: "done" } }).catch(() => {}); await phoneTaskDone(true, action.answer || "Task ayipoyindhi ✓"); if (!isSix && action.answer) toast(String(action.answer).slice(0, 200), true); break; }
+      if (action.action === "fail") { await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: action.reason || "failed" } }).catch(() => {}); await phoneTaskDone(false, action.reason || "Task avvaledhu"); if (!isSix) toast(t("phoneFail") + ": " + String(action.reason || "").slice(0, 120), false); break; }
       if (isSix && action.action === "token_ready") {
         // Local extraction: the token value goes straight to the
         // per-account token endpoint — never into the DOM, never into
         // a brain request, never into a log.
         const cur = await sixScreenText();
         const tok = sixExtractToken(cur || snapshot.text || "");
-        if (!tok) { await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: "failed", detail: "token screen but no token found" } }).catch(() => {}); break; }
+        if (!tok) { await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: "failed", detail: "token screen but no token found" } }).catch(() => {}); await phoneTaskDone(false, "Token kanipinchaledhu"); break; }
         const taskNow = await api("setup/servers/phone-task?id=" + encodeURIComponent(taskId)).catch(() => null);
         const acctId = (taskNow && taskNow.ok && taskNow.task && sixChainState && (sixChainState.rows || [])[taskNow.task.accountIdx] || {}).id || "";
         const sv = await api("setup/servers/token", { method: "POST", json: { accountId: acctId, key: tok, consent: true } }).catch(() => ({}));
         await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: sv && sv.ok ? "done" : "failed", detail: sv && sv.ok ? "" : ((sv && sv.error) || "token save failed"), tokenSaved: !!(sv && sv.ok) } }).catch(() => {});
+        await phoneTaskDone(!!(sv && sv.ok), sv && sv.ok ? "Server token save ayindhi ✓" : "Token save avvaledhu");
         break;
       }
       const res = await sixExecPhoneAction(action);
-      snapshot = { url: res.url || snapshot.url, title: "", text: sixRedactSnapshot(res.screenText || ""), elements: [], chooser: sixDetectChooser(res.screenText || "") };
+      snapshot = { url: res.url || snapshot.url, title: "", text: sixRedactSnapshot(res.screenText || ""), elements: [], chooser: sixDetectChooser(res.screenText || ""), foregroundPackage: res.screenPackage || "", foregroundApp: res.screenApp || "" };
       last = { op: action.action, ok: res.ok, detail: res.detail || "" };
       if (!res.ok && action.action !== "ask_human") {
         // One failed op is feedback for the brain (it sees it as the

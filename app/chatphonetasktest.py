@@ -73,7 +73,7 @@ def bubble_bridge_js(screen_text):
             openUrl: async (a) => { window.__phoneCalls.push({fn: 'openUrl', url: a && a.url}); return {opened: true, target: 'browser'}; },
             phoneControl: async (opts) => {
                 window.__phoneCalls.push({fn: 'phoneControl', op: opts && opts.op, text: opts && opts.text});
-                if (opts && opts.op === 'screen') return {ok: true, text: window.__screenText};
+                if (opts && opts.op === 'screen') return {ok: true, text: window.__screenText, package: 'com.instagram.android', app: 'Instagram'};
                 return {ok: true, text: ''};
             },
         } } };
@@ -182,6 +182,8 @@ def main():
                   and drivers and all(d.startswith("bubble-") for d in drivers if d)
                   and any(c.get("op") == "open_app" and c.get("text") == "Instagram" for c in calls)
                   and "tap_text" in ops and "type" in ops
+                  and "task_lease" in ops and "task_done" in ops
+                  and any(c.get("op") == "task_lease" and "com.instagram.android" in (c.get("text") or "") for c in calls)
                   and any(c.get("op") == "type" and c.get("text") == "randomid" for c in calls))
             print(("ok    " if ok else "WRONG ") +
                   f"case k (chat driver) errors={kerrors} result={kstate['result']} "
@@ -263,9 +265,12 @@ def main():
             r1 = mpage.evaluate("() => window.sixDetectChooser('Open with\\nInstagram\\nInstagram\\nJust once\\nAlways')")
             r2 = mpage.evaluate("() => window.sixDetectChooser('Instagram home feed. Search button.')")
             r3 = mpage.evaluate("() => window.sixDetectChooser('Choose an app\\nChrome\\nFirefox')")
+            r4 = mpage.evaluate("() => window.phoneTargetsForGoal('open crome', false)")
+            r5 = mpage.evaluate("() => window.phoneForegroundAllowed(['com.instagram.android'], 'com.whatsapp')")
             ok = (r1 and r1.get("isChooser") is True and r1.get("options") == ["Instagram", "Instagram"]
                   and r2 is None
-                  and r3 and r3.get("isChooser") is True and r3.get("options") == ["Chrome", "Firefox"])
+                  and r3 and r3.get("isChooser") is True and r3.get("options") == ["Chrome", "Firefox"]
+                  and r4 == ["com.android.chrome"] and r5 is False)
             print(("ok    " if ok else "WRONG ") +
                   f"case m (sixDetectChooser) chooser={r1} plain={r2} chooseApp={r3}")
             if not ok:
