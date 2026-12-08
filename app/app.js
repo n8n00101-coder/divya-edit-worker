@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v209";
+const APP_V = "julie-v210";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -1329,6 +1329,17 @@ function planAction(a) {
         else { out.blockedKey = "phoneFail"; out.say = (r && r.say) || t("phoneFail"); }
       } catch { out.blockedKey = "phoneFail"; out.say = t("phoneFail"); }
     };
+  }
+  else if (a.type === "phonetask") {
+    // CHAT PHONE TASK (Ajju 2026-12-08): a multi-step phone task from
+    // chat. The Worker already created the task; the bubble driver
+    // loop executes it (runPhoneTask via sixPollTick). This auto just
+    // (re)starts the poll and triggers an immediate tick so the driver
+    // picks it up without waiting for the next 30s tick. The Worker
+    // reply ("Phone lo chesthunna…") is the message — nothing is
+    // appended here. If there is no shell bridge, the task stays
+    // queued and the driver picks it up when the app is present.
+    out.auto = async () => { sixPollStart(); sixPollTick().catch(() => {}); };
   }
   else if (a.type === "allow") { out.buttons.push({ label: t("allow"), voiceAllow: true, fn: async () => { const r = await api("notifications/allow", { method: "POST", json: { id: a.id }, primary: true }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); } }); }
   else if (a.type === "alltime") {
@@ -6128,6 +6139,12 @@ async function saveSixAccounts() {
   if (msg) msg.textContent = t("modelTesting");
   const d = await api("setup/servers/accounts", { method: "POST", json: { accounts: rows, consent: true } }).catch(() => ({}));
   if (!d || !d.ok) { if (msg) msg.textContent = (d && d.error) || t("netErr"); return; }
+  // Refresh the chain FIRST, then set the statuses on the freshly
+  // rendered rows — otherwise loadSixChain() re-renders from the chain
+  // (which may still say hasLogin:false) and wipes the 'saved' text
+  // ~6ms after it appears, so the user never sees it (and the rig
+  // test races that flash). Statuses set after the refresh persist.
+  await loadSixChain();
   (d.rows || []).forEach(r => {
     const el = document.querySelector(`#sixRows .six-row[data-idx="${r.idx}"]`); if (!el) return;
     const st = el.querySelector('[data-field="status"]'); const pw = el.querySelector('[data-field="pass"]');
@@ -6135,7 +6152,6 @@ async function saveSixAccounts() {
     else if (st) st.textContent = r.error || t("netErr");
   });
   if (msg) msg.textContent = "";
-  loadSixChain();
 }
 async function startSixLoop() {
   const msg = $("#sixMsg");
@@ -6182,7 +6198,13 @@ async function sixPollTick() {
     const started = await sixAutoStartCheck(d);
     if (started && started.loop) { d = { ...d, loop: started.loop }; renderSixLoop(d.loop); }
   }
-  if (d.loop && d.loop.state === "done") { sixPollStop(); toast(t("sixLoopDone"), true); return; }
+  if (d.loop && d.loop.state === "done") {
+    // Keep the driver poll alive while a chat phone task is active —
+    // stopping here would strand the chat task when the main app
+    // backgrounds (the bubble driver is the one that continues it).
+    const ct0 = await api("phone-task").catch(() => null);
+    if (!(ct0 && ct0.ok && ct0.task && ct0.task.state !== "done" && ct0.task.state !== "failed")) { sixPollStop(); toast(t("sixLoopDone"), true); return; }
+  }
   // Gentle: the Worker step has a 45s lock, so stepping every other
   // 30s tick (60s) is one effective step per minute; the */15 cron
   // is the backstop with the app closed.
@@ -6190,6 +6212,14 @@ async function sixPollTick() {
   if (!sixPhoneRunning && divyaPlugin() && divyaPlugin().phoneControl && d.loop && (d.loop.accounts || []).some(a => a.status === "preparing")) {
     const pt = await api("setup/servers/phone-task").catch(() => null);
     if (pt && pt.ok && pt.task && pt.task.state !== "done" && pt.task.state !== "failed") runPhoneTask(pt.task.id).catch(() => {});
+  }
+  // CHAT PHONE TASK (Ajju 2026-12-08): a chat multi-step phone task
+  // is driven by the SAME bubble driver loop as the six-card tasks.
+  // The poll picks it up so the driver runs even though the main app
+  // backgrounds when the target app opens.
+  if (!sixPhoneRunning && divyaPlugin() && divyaPlugin().phoneControl) {
+    const ct = await api("phone-task").catch(() => null);
+    if (ct && ct.ok && ct.task && ct.task.state !== "done" && ct.task.state !== "failed") runPhoneTask(ct.task.id, "phone-task").catch(() => {});
   }
 }
 function sixChromeIntent(url) {
@@ -6226,6 +6256,10 @@ async function sixExecPhoneAction(action) {
       return { ok: r !== "blocked", detail: String(r || ""), screenText: await screen(), url: action.url };
     }
     if (!p || !p.phoneControl) return { ok: false, detail: "no-shell", screenText: "" };
+    // CHAT PHONE TASK (Ajju 2026-12-08): open an app by NAME through
+    // the shell (direct package launch) — never with a web link, which
+    // opens a system chooser when two apps can handle it.
+    if (action.action === "open_app") { const r = await p.phoneControl({ op: "open_app", text: String(action.text || "") }); await new Promise(res => setTimeout(res, 1500)); return { ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || ""), screenText: await screen() }; }
     if (action.action === "tap_text") { const r = await p.phoneControl({ op: "tap_text", text: String(action.text || "") }); await new Promise(res => setTimeout(res, 800)); return { ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || ""), screenText: await screen() }; }
     if (action.action === "type") { const r = await p.phoneControl({ op: "type", text: String(action.text || "") }); return { ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || ""), screenText: await screen() }; }
     if (action.action === "type_password") { const r = await p.phoneControl({ op: "type", text: String(action.text || "") }); return { ok: !!(r && r.ok), detail: String((r && (r.say || r.reason)) || ""), screenText: await screen() }; }
@@ -6248,27 +6282,43 @@ function sixDriverId() {
   catch { sixDriverIdCache = ctx + "-driver"; }
   return sixDriverIdCache;
 }
-async function runPhoneTask(taskId) {
+function sixDetectChooser(text) {
+  // Android app-chooser dialog ("Open with" / "Choose an app" /
+  // "Complete action using" + "Just once" / "Always"). Returns the
+  // chooser state so the brain sees it explicitly (not as a generic
+  // screen) and its chooser rule fires. Returns null when no chooser.
+  const t = String(text || "");
+  if (!/(open with|choose an app|complete action using|just once)/i.test(t)) return null;
+  const lines = t.split(/\n/).map(s => s.trim()).filter(s => s.length > 1 && s.length < 60);
+  const opts = lines.filter(s => !/^(open with|choose an app|complete action using|just once|always)$/i.test(s)).slice(0, 6);
+  return { isChooser: true, options: opts };
+}
+async function runPhoneTask(taskId, base) {
   // The phone-task step loop. Runs while the Setup screen is open;
   // if the app closes, the task pauses and resumes on the next poll
   // (the Worker holds the step history). Max 60 steps (server cap).
+  // base: "setup/servers/phone-task" (six-card) or "phone-task"
+  // (chat) — BOTH are driven by the same bubble driver loop and the
+  // same 45s driver lock, so ALL phone tasks are bubble-driven.
+  const B = base || "setup/servers/phone-task";
+  const isSix = B === "setup/servers/phone-task";
   if (!divyaPlugin() || !divyaPlugin().phoneControl) {
-    await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: "failed", detail: t("sixNoShell") } }).catch(() => {});
-    const m = $("#sixMsg"); if (m) m.textContent = t("sixNoShell");
+    await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: t("sixNoShell") } }).catch(() => {});
+    if (isSix) { const m = $("#sixMsg"); if (m) m.textContent = t("sixNoShell"); }
     return;
   }
   sixPhoneRunning = true;
-  let snapshot = { url: "https://dash.cloudflare.com/sign-up", title: "", text: "", elements: [] };
+  let snapshot = { url: isSix ? "https://dash.cloudflare.com/sign-up" : "", title: "", text: "", elements: [], chooser: null };
   let last = null;
   try {
     for (let i = 0; i < 60; i++) {
-      const d = await api("setup/servers/phone-task/step", { method: "POST", json: { id: taskId, snapshot, last, driver: sixDriverId() } }).catch(() => ({}));
-      if (!d || !d.ok) { await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: "failed", detail: (d && d.error) || "brain step failed" } }).catch(() => {}); break; }
+      const d = await api(B + "/step", { method: "POST", json: { id: taskId, snapshot, last, driver: sixDriverId() } }).catch(() => ({}));
+      if (!d || !d.ok) { await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: (d && d.error) || "brain step failed" } }).catch(() => {}); break; }
       if (d && d.busy) break; // another driver holds the lock — yield; the next poll retries
       const action = d.action || {};
-      if (action.action === "done") { await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: "done" } }).catch(() => {}); break; }
-      if (action.action === "fail") { await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: "failed", detail: action.reason || "failed" } }).catch(() => {}); break; }
-      if (action.action === "token_ready") {
+      if (action.action === "done") { await api(B + "/result", { method: "POST", json: { id: taskId, state: "done" } }).catch(() => {}); if (!isSix && action.answer) toast(String(action.answer).slice(0, 200), true); break; }
+      if (action.action === "fail") { await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: action.reason || "failed" } }).catch(() => {}); if (!isSix) toast(t("phoneFail") + ": " + String(action.reason || "").slice(0, 120), false); break; }
+      if (isSix && action.action === "token_ready") {
         // Local extraction: the token value goes straight to the
         // per-account token endpoint — never into the DOM, never into
         // a brain request, never into a log.
@@ -6282,7 +6332,7 @@ async function runPhoneTask(taskId) {
         break;
       }
       const res = await sixExecPhoneAction(action);
-      snapshot = { url: res.url || snapshot.url, title: "", text: sixRedactSnapshot(res.screenText || ""), elements: [] };
+      snapshot = { url: res.url || snapshot.url, title: "", text: sixRedactSnapshot(res.screenText || ""), elements: [], chooser: sixDetectChooser(res.screenText || "") };
       last = { op: action.action, ok: res.ok, detail: res.detail || "" };
       if (!res.ok && action.action !== "ask_human") {
         // One failed op is feedback for the brain (it sees it as the
@@ -6290,7 +6340,7 @@ async function runPhoneTask(taskId) {
         // retry differently or fail honestly.
       }
     }
-  } finally { sixPhoneRunning = false; loadSixChain(); }
+  } finally { sixPhoneRunning = false; if (isSix) loadSixChain(); }
 }
 /* v206: learn from a video — Julie watches a screen recording and
    does it as-is on the phone herself. The video is NEVER uploaded:

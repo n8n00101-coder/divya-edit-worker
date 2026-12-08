@@ -4475,6 +4475,13 @@ async function appApi(req, env, url, ctx) {
   if (p === "learn/video/task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await videoLearnTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "video-learn") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: videoLearnTaskPublic(t) }); } let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.id && t.kind === "video-learn") tasks.push(t); } } catch {} tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); const active = tasks.find(t => t.state !== "done" && t.state !== "failed") || tasks[0] || null; return appJson(req, { ok: true, task: videoLearnTaskPublic(active) }); }
   if (p === "learn/video/task/step" && req.method === "POST") { const r = await videoLearnTaskStep(env, u, body); return appJson(req, r, r.ok ? 200 : 400); }
   if (p === "learn/video/task/result" && req.method === "POST") { const r = await videoLearnTaskResult(env, u.n, body); return appJson(req, r, r.ok ? 200 : 400); }
+  // CHAT phone task (Ajju 2026-12-08): a multi-step phone request from
+  // chat ("open Insta and search ... and show me") becomes a phone task
+  // driven by the bubble driver loop — not a one-shot "open" action.
+  if (p === "phone-task" && req.method === "POST") { const t = await chatPhoneTaskCreate(env, u.n, (body && body.goal) || ""); if (!t) return appJson(req, { ok: false, error: "bad_goal" }, 400); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); }
+  if (p === "phone-task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await sixPhoneTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "chat") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); } let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.id && t.kind === "chat") tasks.push(t); } } catch {} tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); const active = tasks.find(t => t.state !== "done" && t.state !== "failed") || tasks[0] || null; return appJson(req, { ok: true, task: chatPhoneTaskPublic(active) }); }
+  if (p === "phone-task/step" && req.method === "POST") { const r = await chatPhoneTaskStep(env, u, body); return appJson(req, r, r.ok ? 200 : 400); }
+  if (p === "phone-task/result" && req.method === "POST") { const r = await chatPhoneTaskResult(env, u.n, body); return appJson(req, r, r.ok ? 200 : 400); }
   if (p === "logout" && req.method === "POST") { await env.KV.delete(`sess:${(req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim()}`); return appJson(req, { ok: true }); }
   if (p === "me") { const a = u.acct; const pubid = await pubIdForIdentity(env, u); const waPhone = await waLinkedPhoneForUser(env, u); try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, wa_phone: waPhone, pubid, owner: u.owner, admin: await isAdminLinked(env, u), premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "", pubid, wa_phone: waPhone } : null }); }
   if (p === "connect/whatsapp/code" && req.method === "POST") { const r = await waConnectCodeCreate(env, u); return appJson(req, r, r.ok ? 200 : 400); }
@@ -9348,6 +9355,22 @@ async function appAssist(env, u, body, lang) {
   if (!it) it = { intent: "chat" };
   const log = async reply => { const h = await history(env, u.n); h.push({ role: "user", content: text }, { role: "assistant", content: reply }); await remember(env, u.n, h); };
   const done = async (reply, action) => { await log(reply); return { ok: true, intent: it.intent, free: it.intent !== "premium", reply, action }; };
+  // CHAT PHONE TASK (Ajju 2026-12-08): a multi-step phone request
+  // ("open Insta and search ... and show me") is NOT a one-shot
+  // "open" action — the follow-up steps would never happen and the
+  // task would stall after the app opened. It becomes a chat phone
+  // task, driven step-by-step by the Worker brain and executed by the
+  // app through the bubble driver loop. App surface only — phone
+  // control does not work from WhatsApp, so there the normal
+  // tap-link "open" flow stays.
+  if (!wa && chatPhoneIsMultiStep(text)) {
+    const pt = await chatPhoneTaskCreate(env, u.n, text).catch(() => null);
+    if (pt) {
+      const reply = en ? "Phone lo chesthunna — app open chesi, nuvvu cheppindhi chesi chupistha." : "Phone lo chesthunna — app open chesi, nuvvu cheppindhi chesi chupistha.";
+      await log(reply);
+      return { ok: true, intent: "phonetask", free: true, reply, action: { type: "phonetask", id: pt.id, goal: text } };
+    }
+  }
   switch (it.intent) {
     case "call": {
       const num = digitsNum(it.number || it.name); const name = num ? "" : String(it.name || "").slice(0, 60);
@@ -12938,7 +12961,7 @@ async function sixPhoneBrain(env, n, task, snapshot, last) {
   const snap = snapshot || {};
   const hist = (task.steps || []).slice(-8).map(h => `- ${h.op} => ${h.ok ? "ok" : "failed"}${h.note ? " (" + String(h.note).slice(0, 80) + ")" : ""}`).join("\n") || "(start of task)";
   const elines = (Array.isArray(snap.elements) ? snap.elements : []).map(e => `${e.i}: <${e.tag}${e.type ? " type=" + e.type : ""}> ${String(e.label || "").slice(0, 80)}${e.href ? " -> " + String(e.href).slice(0, 120) : ""}`).join("\n");
-  const sys = "You are Julie's phone driver. You operate the user's own phone ONE step at a time to prepare ONE Cloudflare account for a backup server. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"goto\",\"url\":\"https://...\"} | {\"action\":\"tap_text\",\"text\":\"...\"} | {\"action\":\"type\",\"text\":\"...\"} | {\"action\":\"type_password\"} | {\"action\":\"scroll\",\"dir\":\"down\"|\"up\"} | {\"action\":\"back\"} | {\"action\":\"wait\",\"ms\":1500} | {\"action\":\"screen\"} | {\"action\":\"ask_human\",\"prompt\":\"...\"} | {\"action\":\"token_ready\"} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the element indices listed and the visible text shown; never invent links, page content or facts — the done answer may only state what the VISIBLE TEXT actually showed; if a cookie banner is visible, dismiss it first; prefer the fewest steps. THE TASK: for the Cloudflare account with this email, FIRST open the Cloudflare sign-up page and try to create the account (type the email, type the password with type_password, submit). If the page says the account already exists / email already in use, go to the sign-in page and sign in with the same email and type_password instead. If a verification email is needed, open Gmail, find the Cloudflare verification email, tap its verification link, and continue in the dashboard. THEN go to the API Tokens page and create a CUSTOM API token (not the template) named \"Julie - Cloudflare Workers\" with EXACTLY these permissions: Workers Scripts Edit, Workers KV Storage Edit, Workers Routes Edit, Workers Builds Configuration Edit, Account Settings Read, User Details Read. When the \"Your API Token is ready\" screen appears, reply {\"action\":\"token_ready\"} and NOTHING else — never copy the token value into any reply. If a human check / captcha appears, reply {\"action\":\"ask_human\",\"prompt\":\"...\"} once and wait — never retry it in a loop. If the token page cannot grant Workers Builds Configuration Edit, reply {\"action\":\"fail\",\"reason\":\"builds-permission-unavailable\"}. NEVER type a password yourself: for password fields ALWAYS use type_password (the password is filled in for you). NEVER type a token value anywhere.";
+  const sys = "You are Julie's phone driver. You operate the user's own phone ONE step at a time to prepare ONE Cloudflare account for a backup server. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"goto\",\"url\":\"https://...\"} | {\"action\":\"tap_text\",\"text\":\"...\"} | {\"action\":\"type\",\"text\":\"...\"} | {\"action\":\"type_password\"} | {\"action\":\"scroll\",\"dir\":\"down\"|\"up\"} | {\"action\":\"back\"} | {\"action\":\"wait\",\"ms\":1500} | {\"action\":\"screen\"} | {\"action\":\"ask_human\",\"prompt\":\"...\"} | {\"action\":\"token_ready\"} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the element indices listed and the visible text shown; never invent links, page content or facts — the done answer may only state what the VISIBLE TEXT actually showed; if a cookie banner is visible, dismiss it first; prefer the fewest steps. APP CHOOSER RULE: If the screen shows an app chooser (\"Open with\", \"Choose an app\", \"Complete action using\", \"Just once\", \"Always\", or two app options for the same app), tap the MAIN app yourself — NEVER ask the user to pick. Prefer the first option, or the one that is NOT a dual / clone / parallel / second / work copy (if one option says \"dual\", \"clone\", \"parallel\", \"second\" or \"work\", tap the OTHER one). If the chooser offers \"Just once\" / \"Always\", tap \"Always\" so it never asks again. THE TASK: for the Cloudflare account with this email, FIRST open the Cloudflare sign-up page and try to create the account (type the email, type the password with type_password, submit). If the page says the account already exists / email already in use, go to the sign-in page and sign in with the same email and type_password instead. If a verification email is needed, open Gmail, find the Cloudflare verification email, tap its verification link, and continue in the dashboard. THEN go to the API Tokens page and create a CUSTOM API token (not the template) named \"Julie - Cloudflare Workers\" with EXACTLY these permissions: Workers Scripts Edit, Workers KV Storage Edit, Workers Routes Edit, Workers Builds Configuration Edit, Account Settings Read, User Details Read. When the \"Your API Token is ready\" screen appears, reply {\"action\":\"token_ready\"} and NOTHING else — never copy the token value into any reply. If a human check / captcha appears, reply {\"action\":\"ask_human\",\"prompt\":\"...\"} once and wait — never retry it in a loop. If the token page cannot grant Workers Builds Configuration Edit, reply {\"action\":\"fail\",\"reason\":\"builds-permission-unavailable\"}. NEVER type a password yourself: for password fields ALWAYS use type_password (the password is filled in for you). NEVER type a token value anywhere.";
   const usr = `TASK: prepare the Cloudflare account ${task.email} (server ${task.accountIdx + 1} — ${task.sub}) for a backup server: create the account if it does not exist, then create the custom API token.\n\nPAGE TITLE: ${String(snap.title || "").slice(0, 200)}\nURL: ${String(snap.url || "").slice(0, 400)}\nVISIBLE TEXT:\n${sixRedactSnapshot(String(snap.text || "").slice(0, 4500))}\n\nINTERACTIVE ELEMENTS:\n${elines || "(none visible)"}\n\nHISTORY (oldest first):\n${hist}\n\nLAST RESULT: ${last ? `${last.op || ""} => ${last.ok ? "ok" : "failed"}${last.detail ? " — " + String(last.detail).slice(0, 200) : ""}` : "(none)"}\n\nNext action (ONE JSON object only):`;
   let out = await chatWithFallback(env, { n }, [{ role: "system", content: sys }, { role: "user", content: usr }]).catch(() => "");
   let action = parseAgentAction(out);
@@ -13030,6 +13053,116 @@ async function sixPhoneTaskResult(env, n, body) {
     } catch {}
   } else await sixPhoneTaskFailLoop(env, n, task);
   return { ok: true, task: sixPhoneTaskPublic(task) };
+}
+// ===== CHAT phone task: multi-step phone work from a chat message =====
+// Ajju 2026-12-08: "insta open chesi random ga oka id search chesi
+// chupinchu" — a chat message that is a MULTI-STEP phone task (open
+// an app, then do something in it, then show the result). The chat
+// brain used to parse it as a single one-shot "open" action, so the
+// follow-up steps never happened and the task stalled after the app
+// opened (the main app backgrounds and its WebView freezes, and no
+// driver ever continued it). A chat phone task is driven step-by-step
+// by the Worker brain (chatPhoneBrain) and executed by the app through
+// the SAME bubble driver loop as the six-card phone tasks
+// (runPhoneTask, 45s driver lock) — so ALL phone tasks, chat or
+// six-card, are driven by the bubble driver. Storage: the same
+// `phonetask:<n>:<id>` KV keys as the six-card and video-learn tasks,
+// with kind "chat" and a `goal` (the user's own words). No password
+// or token ever travels here — the brain only taps/types what the
+// user asked for on screen.
+const CHAT_PHONE_MAX_STEPS = 60;
+function chatPhoneTaskPublic(t) {
+  if (!t) return null;
+  return { id: t.id, kind: t.kind, goal: t.goal || "", state: t.state, step: t.step || "", failReason: t.failReason || "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
+}
+async function chatPhoneTaskCreate(env, n, goal) {
+  const g = String(goal || "").trim().slice(0, 500);
+  if (!g) return null;
+  // One active chat phone task at a time — an older active task is
+  // superseded (failed honestly) so the driver never works on two.
+  try {
+    const l = await env.KV.list({ prefix: `phonetask:${n}:`, limit: 20 });
+    for (const k of (l.keys || [])) {
+      const t = parseRec(await env.KV.get(k.name));
+      if (t && t.kind === "chat" && t.state !== "done" && t.state !== "failed") { t.state = "failed"; t.failReason = "superseded by a new request"; t.driver = ""; t.driverAt = 0; await sixPhoneTaskPut(env, n, t); }
+    }
+  } catch {}
+  const t = { id: sixPhoneTaskId(), kind: "chat", goal: g, state: "queued", step: "", steps: [], failReason: "", createdAt: Date.now(), updatedAt: Date.now() };
+  await sixPhoneTaskPut(env, n, t);
+  return t;
+}
+function chatPhoneIsMultiStep(text) {
+  // A multi-step phone request: open an app AND do something in it.
+  // Conservative: the message must name a known app near an "open"
+  // verb (either order: "open insta ..." or "insta open chesi ..."),
+  // AND carry a second action verb after that (search / show / type
+  // / ...). Anything else falls through to the normal one-shot
+  // intent parsing (unchanged).
+  const t = String(text || "");
+  const openIdx = t.search(/\bopen\b/i);
+  if (openIdx < 0) return false;
+  const window = t.slice(Math.max(0, openIdx - 40), openIdx + 45);
+  if (!/\b(instagram|insta|youtube|whatsapp|facebook|telegram|spotify|gmail|chrome|maps)\b/i.test(window)) return false;
+  const rest = t.slice(openIdx + 4);
+  return /\b(search|search\s+chesi|chupinchu|chudu|show|type|tap|play|send|message|call|scroll)\b/i.test(rest);
+}
+async function chatPhoneBrain(env, n, task, snapshot, last) {
+  const snap = snapshot || {};
+  const hist = (task.steps || []).slice(-8).map(h => `- ${h.op} => ${h.ok ? "ok" : "failed"}${h.note ? " (" + String(h.note).slice(0, 80) + ")" : ""}`).join("\n") || "(start of task)";
+  const chooser = snap.chooser && snap.chooser.isChooser ? `\n\nAPP CHOOSER ON SCREEN — options: ${(snap.chooser.options || []).join(" | ")}. Follow the APP CHOOSER RULE in the system prompt: pick the MAIN app yourself, never ask.` : "";
+  const sys = "You are Julie's phone driver. You operate the user's own phone ONE step at a time to complete the user's task. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"open_app\",\"text\":\"Instagram\"} | {\"action\":\"tap_text\",\"text\":\"...\"} | {\"action\":\"type\",\"text\":\"...\"} | {\"action\":\"scroll\",\"dir\":\"down\"|\"up\"} | {\"action\":\"back\"} | {\"action\":\"wait\",\"ms\":1500} | {\"action\":\"screen\"} | {\"action\":\"ask_human\",\"prompt\":\"...\"} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the visible text shown; never invent links, page content or facts — the done answer may only state what the VISIBLE TEXT actually showed; prefer the fewest steps; open an app with open_app (the app name), never with a web link — a link opens a chooser when two apps can handle it. APP CHOOSER RULE: If the screen shows an app chooser (\"Open with\", \"Choose an app\", \"Complete action using\", \"Just once\", \"Always\", or two app options for the same app), tap the MAIN app yourself — NEVER ask the user to pick. Prefer the first option, or the one that is NOT a dual / clone / parallel / second / work copy (if one option says \"dual\", \"clone\", \"parallel\", \"second\" or \"work\", tap the OTHER one). If the chooser offers \"Just once\" / \"Always\", tap \"Always\" so it never asks again. If a human check / captcha appears, reply {\"action\":\"ask_human\",\"prompt\":\"...\"} once and wait — never retry it in a loop. NEVER type a password yourself.";
+  const usr = `TASK (the user's own words): ${String(task.goal || "").slice(0, 500)}\n\nPAGE TITLE: ${String(snap.title || "").slice(0, 200)}\nVISIBLE TEXT:\n${sixRedactSnapshot(String(snap.text || "").slice(0, 4500))}${chooser}\n\nHISTORY (oldest first):\n${hist}\n\nLAST RESULT: ${last ? `${last.op || ""} => ${last.ok ? "ok" : "failed"}${last.detail ? " — " + String(last.detail).slice(0, 200) : ""}` : "(none)"}\n\nNext action (ONE JSON object only):`;
+  let out = await chatWithFallback(env, { n }, [{ role: "system", content: sys }, { role: "user", content: usr }]).catch(() => "");
+  let action = parseAgentAction(out);
+  if (!action || typeof action.action !== "string") {
+    const out2 = await chatWithFallback(env, { n }, [{ role: "system", content: sys }, { role: "user", content: usr + "\n\nYour previous reply was invalid or truncated JSON. Reply with a SMALLER tool call: keep args under 3000 characters." }]).catch(() => "");
+    action = parseAgentAction(out2);
+  }
+  return action;
+}
+async function chatPhoneTaskStep(env, u, body) {
+  const n = u.n;
+  const id = String((body && body.id) || "").replace(/[^a-z0-9-]/g, "");
+  const task = id ? await sixPhoneTaskGet(env, n, id).catch(() => null) : null;
+  if (!task || task.kind !== "chat") return { ok: false, error: "not found" };
+  if (task.state === "done" || task.state === "failed") return { ok: true, task: chatPhoneTaskPublic(task), action: { action: task.state === "done" ? "done" : "fail", answer: task.state, reason: task.failReason || "" } };
+  // Driver lock (same 45s window as the six-card tasks): only one
+  // WebView drives the task; a busy caller yields, no step appended,
+  // no brain call.
+  const driverId = String((body && body.driver) || "").slice(0, 64);
+  const now = Date.now();
+  const heldByOther = task.driver && task.driver !== driverId && (now - (task.driverAt || 0) < 45000);
+  if (heldByOther) return { ok: true, busy: true, task: chatPhoneTaskPublic(task) };
+  task.driver = driverId || "";
+  task.driverAt = now;
+  const last = (body && body.last) || null;
+  if (last && last.op) task.steps.push({ op: String(last.op).slice(0, 40), ok: !!last.ok, note: String(last.detail || "").slice(0, 120), at: Date.now() });
+  if (task.steps.length > CHAT_PHONE_MAX_STEPS) { task.state = "failed"; task.failReason = "too many steps — stopped honestly"; task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
+  task.state = "running";
+  const snap = (body && body.snapshot) || {};
+  const action = await chatPhoneBrain(env, n, task, snap, last).catch(() => null);
+  if (!action || typeof action.action !== "string") { task.failReason = "brain gave no usable action"; await sixPhoneTaskPut(env, n, task); return { ok: false, error: "brain" }; }
+  const a = String(action.action);
+  if (a === "done") { task.state = "done"; task.step = "done"; task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "done", answer: String(action.answer || "").slice(0, 300) } }; }
+  if (a === "fail") { task.state = "failed"; task.failReason = String(action.reason || "failed").slice(0, 200); task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
+  if (a === "ask_human") { task.step = "ask_human"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "ask_human", prompt: String(action.prompt || "A human check appeared — say yes by voice to continue.").slice(0, 300) } }; }
+  if (["open_app", "tap_text", "type", "scroll", "back", "wait", "screen"].includes(a)) {
+    task.step = a; await sixPhoneTaskPut(env, n, task);
+    return { ok: true, task: chatPhoneTaskPublic(task), action: { action: a, text: String(action.text || "").slice(0, 500), dir: String(action.dir || "down"), ms: Math.max(0, Math.min(10000, Math.floor(+action.ms || 0))) } };
+  }
+  return { ok: false, error: "unknown action" };
+}
+async function chatPhoneTaskResult(env, n, body) {
+  const id = String((body && body.id) || "").replace(/[^a-z0-9-]/g, "");
+  const task = id ? await sixPhoneTaskGet(env, n, id).catch(() => null) : null;
+  if (!task || task.kind !== "chat") return { ok: false, error: "not found" };
+  const state = String((body && body.state) || "");
+  if (state !== "done" && state !== "failed") return { ok: false, error: "bad state" };
+  task.state = state;
+  task.driver = ""; task.driverAt = 0;
+  if (state === "failed") task.failReason = String((body && body.detail) || "phone task failed").slice(0, 200);
+  await sixPhoneTaskPut(env, n, task);
+  return { ok: true, task: chatPhoneTaskPublic(task) };
 }
 // ===== v198 notifications (bell) — server half =====
 // The app bell panel (v198) calls GET /api/notifications and POST
