@@ -121,7 +121,7 @@ let taskId = "";
   check("C3c chooser rule taps Always", prompt.includes("tap \"Always\""), prompt.slice(0, 300));
   check("C3d chooser state surfaced in the prompt", prompt.includes("APP CHOOSER ON SCREEN"), prompt.slice(0, 500));
   check("C3e step returns the brain tap", s.json && s.json.ok === true && s.json.action && s.json.action.action === "tap_text", JSON.stringify(s.json));
-  check("C3f chat brain knows mini surface is Julie's", prompt.includes("SURFACE RULE") && prompt.includes("mini screen"), prompt.slice(0, 500));
+  check("C3f chat brain knows native split pane, never .com", prompt.includes("SURFACE RULE") && prompt.includes("split/mini pane") && prompt.includes("never open .com"), prompt.slice(0, 500));
 }
 
 // ---- C4: driver lock — a second driver gets busy ------------------------
