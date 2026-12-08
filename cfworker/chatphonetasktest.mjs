@@ -188,6 +188,10 @@ let taskId = "";
   const r2 = await call("POST", "/api/assist", { text: "insta open cheyu", tz: "Asia/Kolkata" }, U.tok);
   await drain();
   check("C8d plain open stays a one-shot open (no phonetask)", !(r2.json && r2.json.action && r2.json.action.type === "phonetask"), JSON.stringify(r2.json && r2.json.action));
+  check("C8e plain insta open launches installed app directly", r2.json && r2.json.action && r2.json.action.type === "phone" && r2.json.action.op === "open_app" && r2.json.action.text === "Instagram", JSON.stringify(r2.json && r2.json.action));
+  const r3 = await call("POST", "/api/assist", { text: "Open crome", tz: "Asia/Kolkata" }, U.tok);
+  await drain();
+  check("C8f crome typo opens Chrome app directly", r3.json && r3.json.action && r3.json.action.type === "phone" && r3.json.action.op === "open_app" && r3.json.action.text === "Chrome" && /Chrome open/.test(r3.json.reply || ""), JSON.stringify(r3.json));
 }
 
 console.log(`\nchatphonetasktest: ${pass} passed, ${fail} failed`);
