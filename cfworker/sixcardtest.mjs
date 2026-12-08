@@ -394,6 +394,70 @@ let PRELOOP_RAW = "";
   check("R12h task result recorded", done.json && done.json.ok === true && done.json.task && done.json.task.state === "done", JSON.stringify(done.json));
 }
 
+// ---- R12b: driver lock (v208 M73) — two drivers, one task ---------------
+// Main app + bubble chatWebView both poll; only the driver holding the
+// 45s claim may step the task. A busy caller gets busy:true, no brain
+// call, no step appended. The lock clears on terminal transitions.
+{
+  const U6 = mkUser("f".repeat(24), "u6@example.test", "User Six");
+  store.set(`em:${U6.email}`, U6.bare); mkConsent(U6);
+  await saveSixAccounts(U6, false);
+  const gk = await call("POST", "/api/keys/save", { provider: "groq", key: "gsk-six-test-dummy", consent: true }, U6.tok); note(gk.json);
+  const t = await call("POST", "/api/setup/servers/phone-task", { accountIdx: 0, kind: "cf-prepare" }, U6.tok); note(t.json);
+  const taskId = t.json.task && t.json.task.id;
+  const stored = () => JSON.parse(store.get(`phonetask:${U6.n}:${taskId}`) || "null");
+  check("R12b-pre phone task created", !!taskId, JSON.stringify(t.json));
+  // (a) driver A claims; driver B (fresh claim) gets busy, no brain call, no step appended.
+  brainReply = JSON.stringify({ action: "type", text: "driver-a@example.test" });
+  let s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId, snapshot: "Cloudflare Sign Up page.", last: { op: "goto", ok: true, detail: "" }, driver: "main-aaa111" }, U6.tok); note(s.json);
+  check("R12b-a driver A claims (gets an action)", s.json && s.json.ok === true && !s.json.busy && s.json.action && s.json.action.action === "type", JSON.stringify(s.json));
+  const stepsAfterA = (stored() && stored().steps || []).length;
+  check("R12b-a2 A's last appended", stepsAfterA === 1, JSON.stringify(stored() && stored().steps));
+  // Change the brain reply: if B reached the brain it would get "scroll".
+  brainReply = JSON.stringify({ action: "scroll", dir: "down" });
+  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId, snapshot: "Cloudflare Sign Up page.", last: { op: "type", ok: true, detail: "" }, driver: "bubble-bbb222" }, U6.tok); note(s.json);
+  check("R12b-b driver B gets busy:true (no brain call)", s.json && s.json.ok === true && s.json.busy === true && !s.json.action, JSON.stringify(s.json));
+  check("R12b-c busy call appends no step", (stored() && stored().steps || []).length === stepsAfterA, JSON.stringify(stored() && stored().steps));
+  check("R12b-d busy response carries no driver id", s.json && !JSON.stringify(s.json).includes("main-aaa111") && !JSON.stringify(s.json).includes("bubble-bbb222"));
+  // (b) same driver A renews — returns an action, not busy.
+  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId, snapshot: "Cloudflare Sign Up page.", last: { op: "type", ok: true, detail: "" }, driver: "main-aaa111" }, U6.tok); note(s.json);
+  check("R12b-e same driver renews (scroll action, not busy)", s.json && s.json.ok === true && !s.json.busy && s.json.action && s.json.action.action === "scroll", JSON.stringify(s.json));
+  // (c) after 45s the claim expires and driver B can claim.
+  const rec = stored(); rec.driverAt = Date.now() - 46000; store.set(`phonetask:${U6.n}:${taskId}`, JSON.stringify(rec));
+  brainReply = JSON.stringify({ action: "back" });
+  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId, snapshot: "Cloudflare Sign Up page.", last: { op: "scroll", ok: true, detail: "" }, driver: "bubble-bbb222" }, U6.tok); note(s.json);
+  check("R12b-f expired claim lets driver B claim (back action)", s.json && s.json.ok === true && !s.json.busy && s.json.action && s.json.action.action === "back", JSON.stringify(s.json));
+  // (e1) terminal via step (done) clears the lock.
+  brainReply = JSON.stringify({ action: "done", answer: "token created" });
+  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId, snapshot: "Done.", last: { op: "back", ok: true, detail: "" }, driver: "bubble-bbb222" }, U6.tok); note(s.json);
+  check("R12b-g done via step", s.json && s.json.ok === true && s.json.action && s.json.action.action === "done", JSON.stringify(s.json));
+  check("R12b-g2 lock cleared on done", stored() && stored().driver === "" && stored().driverAt === 0, JSON.stringify({ driver: stored() && stored().driver, driverAt: stored() && stored().driverAt }));
+  // (e2) terminal via step (fail) clears the lock.
+  const t2 = await call("POST", "/api/setup/servers/phone-task", { accountIdx: 1, kind: "cf-prepare" }, U6.tok); note(t2.json);
+  const taskId2 = t2.json.task && t2.json.task.id;
+  brainReply = JSON.stringify({ action: "type", text: "x@example.test" });
+  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId2, snapshot: "Page.", driver: "main-aaa111" }, U6.tok); note(s.json);
+  brainReply = JSON.stringify({ action: "fail", reason: "test fail" });
+  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId2, snapshot: "Page.", last: { op: "type", ok: true, detail: "" }, driver: "main-aaa111" }, U6.tok); note(s.json);
+  check("R12b-h fail via step", s.json && s.json.ok === true && s.json.action && s.json.action.action === "fail", JSON.stringify(s.json));
+  const stored2 = JSON.parse(store.get(`phonetask:${U6.n}:${taskId2}`) || "null");
+  check("R12b-h2 lock cleared on fail", stored2 && stored2.driver === "" && stored2.driverAt === 0, JSON.stringify({ driver: stored2 && stored2.driver, driverAt: stored2 && stored2.driverAt }));
+  // (e3/e4) terminal via result (done + failed) clears the lock.
+  const t3 = await call("POST", "/api/setup/servers/phone-task", { accountIdx: 2, kind: "cf-prepare" }, U6.tok); note(t3.json);
+  const taskId3 = t3.json.task && t3.json.task.id;
+  brainReply = JSON.stringify({ action: "type", text: "x@example.test" });
+  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId3, snapshot: "Page.", driver: "main-aaa111" }, U6.tok); note(s.json);
+  const r3 = await call("POST", "/api/setup/servers/phone-task/result", { id: taskId3, state: "done" }, U6.tok); note(r3.json);
+  const stored3 = JSON.parse(store.get(`phonetask:${U6.n}:${taskId3}`) || "null");
+  check("R12b-i lock cleared on result done", r3.json && r3.json.ok === true && stored3 && stored3.driver === "" && stored3.driverAt === 0, JSON.stringify({ driver: stored3 && stored3.driver, driverAt: stored3 && stored3.driverAt }));
+  const t4 = await call("POST", "/api/setup/servers/phone-task", { accountIdx: 3, kind: "cf-prepare" }, U6.tok); note(t4.json);
+  const taskId4 = t4.json.task && t4.json.task.id;
+  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId4, snapshot: "Page.", driver: "main-aaa111" }, U6.tok); note(s.json);
+  const r4 = await call("POST", "/api/setup/servers/phone-task/result", { id: taskId4, state: "failed", detail: "test" }, U6.tok); note(r4.json);
+  const stored4 = JSON.parse(store.get(`phonetask:${U6.n}:${taskId4}`) || "null");
+  check("R12b-j lock cleared on result failed", r4.json && r4.json.ok === true && stored4 && stored4.driver === "" && stored4.driverAt === 0, JSON.stringify({ driver: stored4 && stored4.driver, driverAt: stored4 && stored4.driverAt }));
+}
+
 // ---- R13: no-secret sweep (every response) ------------------------------
 {
   // The R12c type_password reply is the ONE sanctioned exception: the

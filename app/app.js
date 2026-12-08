@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v207";
+const APP_V = "julie-v208";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -295,7 +295,7 @@ function applyTheme() {
   $$('meta[name="theme-color"]').forEach(m => { m.removeAttribute("media"); m.content = dark ? "#212121" : "#FFFFFF"; });
 }
 function announce(msg) { const e = $("#sr"); e.textContent = ""; setTimeout(() => e.textContent = msg, 60); }
-function toast(msg, say) { const e = $("#toast"); e.textContent = msg; e.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("show"), 3000); if (say || S.vf) speak(msg); }
+function toast(msg, say) { const e = $("#toast"); if (!e) { if (say || S.vf) speak(msg); return; } e.textContent = msg; e.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("show"), 3000); if (say || S.vf) speak(msg); }
 function sheet(msg, btns, voice) {
   // v202: when a voice option is given, the Allow is ALSO asked by voice
   // (startVoiceAllow speaks + listens); a tap resolves it first so there
@@ -984,7 +984,7 @@ function waitVoices(ms = 2000) {
 }
 /* Toast that never speaks (speak() uses it for its own failures — a speaking
    toast there would recurse forever). */
-function toastPlain(msg) { const e = $("#toast"); e.textContent = msg; e.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("show"), 4000); }
+function toastPlain(msg) { const e = $("#toast"); if (!e) return; e.textContent = msg; e.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("show"), 4000); }
 // v155 (Ajju screenshot): a voice failure inside chat is a normal
 // in-chat message in the chat's own language — never an English
 // popup covering the conversation.
@@ -6159,7 +6159,7 @@ async function sixPollTick() {
   // 30s tick (60s) is one effective step per minute; the */15 cron
   // is the backstop with the app closed.
   if (sixPollTicks % 2 === 0) { const s = await api("setup/servers/loop/step", { method: "POST", json: {} }).catch(() => null); if (s && s.ok && s.loop) renderSixLoop(s.loop); }
-  if (!sixPhoneRunning && d.loop && (d.loop.accounts || []).some(a => a.status === "preparing")) {
+  if (!sixPhoneRunning && divyaPlugin() && divyaPlugin().phoneControl && d.loop && (d.loop.accounts || []).some(a => a.status === "preparing")) {
     const pt = await api("setup/servers/phone-task").catch(() => null);
     if (pt && pt.ok && pt.task && pt.task.state !== "done" && pt.task.state !== "failed") runPhoneTask(pt.task.id).catch(() => {});
   }
@@ -6212,6 +6212,14 @@ async function sixExecPhoneAction(action) {
     return { ok: false, detail: "unknown-action", screenText: "" };
   } catch { return { ok: false, detail: "exec-threw", screenText: "" }; }
 }
+let sixDriverIdCache = "";
+function sixDriverId() {
+  if (sixDriverIdCache) return sixDriverIdCache;
+  const ctx = (typeof window !== "undefined" && window.__juliePhoneBridge) ? "bubble" : "main";
+  try { sixDriverIdCache = ctx + "-" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+  catch { sixDriverIdCache = ctx + "-driver"; }
+  return sixDriverIdCache;
+}
 async function runPhoneTask(taskId) {
   // The phone-task step loop. Runs while the Setup screen is open;
   // if the app closes, the task pauses and resumes on the next poll
@@ -6226,8 +6234,9 @@ async function runPhoneTask(taskId) {
   let last = null;
   try {
     for (let i = 0; i < 60; i++) {
-      const d = await api("setup/servers/phone-task/step", { method: "POST", json: { id: taskId, snapshot, last } }).catch(() => ({}));
+      const d = await api("setup/servers/phone-task/step", { method: "POST", json: { id: taskId, snapshot, last, driver: sixDriverId() } }).catch(() => ({}));
       if (!d || !d.ok) { await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: "failed", detail: (d && d.error) || "brain step failed" } }).catch(() => {}); break; }
+      if (d && d.busy) break; // another driver holds the lock — yield; the next poll retries
       const action = d.action || {};
       if (action.action === "done") { await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: "done" } }).catch(() => {}); break; }
       if (action.action === "fail") { await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: "failed", detail: action.reason || "failed" } }).catch(() => {}); break; }
@@ -7309,3 +7318,29 @@ if (window.visualViewport) { visualViewport.addEventListener("resize", kbWatch);
   el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " " || e.key === "Escape") done(); });
   setTimeout(done, 2800);
 })();
+
+/* v208 (M73): background-resilient six-card driver start. The Setup
+   screen is not the only place the six-server loop can run: when the
+   phone task opens Chrome the main app backgrounds and its WebView JS
+   freezes, stalling runPhoneTask/sixPollTick. The bubble's chatWebView
+   (foreground BubbleService) does not freeze, so the driver must start
+   in ANY bridged WebView at boot — the bubble shim arrives after app.js
+   runs, so watch/retry for the bridge (bounded, 30 x 2s) and retry on
+   visibilitychange/focus. sixPollStart() is idempotent (one timer), so
+   starting from Setup and from this watcher is safe. */
+let sixBgWatch = 0, sixBgStarted = false;
+function sixBgTryStart() {
+  if (sixBgStarted) return;
+  const p = divyaPlugin();
+  if (p && p.phoneControl) { sixBgStarted = true; if (sixBgWatch) { clearInterval(sixBgWatch); sixBgWatch = 0; } sixPollStart(); }
+}
+function sixBgWatchStart() {
+  if (sixBgWatch || sixBgStarted) return;
+  sixBgTryStart();
+  if (sixBgStarted) return;
+  let n = 0;
+  sixBgWatch = setInterval(() => { sixBgTryStart(); if (sixBgStarted || ++n >= 30) { clearInterval(sixBgWatch); sixBgWatch = 0; } }, 2000);
+}
+sixBgWatchStart();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) sixBgTryStart(); });
+window.addEventListener("focus", sixBgTryStart);

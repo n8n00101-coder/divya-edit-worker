@@ -107,10 +107,12 @@ def main():
                 page.wait_for_timeout(1500)
                 card = page.query_selector("#sixCard")
                 has_fn = page.evaluate("() => typeof window.loadSixChain")
-                ok = card is None and has_fn == "undefined"
+                has_bg = page.evaluate("() => typeof window.sixBgTryStart")
+                has_drv = page.evaluate("() => typeof window.sixDriverId")
+                ok = card is None and has_fn == "undefined" and has_bg == "undefined" and has_drv == "undefined"
                 print(("ok    " if ok else "WRONG ") +
                       f"neg (pre-fix app) sixCard={'absent' if card is None else 'PRESENT'} "
-                      f"loadSixChain={has_fn}")
+                      f"loadSixChain={has_fn} sixBgTryStart={has_bg} sixDriverId={has_drv}")
                 if not ok:
                     fails.append("neg")
             finally:
@@ -254,11 +256,260 @@ def main():
                 fails.append("d")
         finally:
             browser.close()
+
+        # ---- bubble driver (v208 M73): cases (a) + (c) + (e) ------------
+        # The bubble chatWebView is CHAT_ONLY (no Setup DOM) and its bridge
+        # (JulieNative shim) arrives after app.js runs. The background
+        # watcher must start the poller, drive a canned phone task
+        # (goto -> screen -> tap -> done) with NO JS errors, and the
+        # driver id must be bubble-*.
+        import time as _time2
+        bstate = {"step_bodies": [], "result": [], "seq": 0, "done": False,
+                  "loop_done": False}
+        BSEQ = [{"action": "goto", "url": "https://dash.cloudflare.com/sign-up"},
+                {"action": "screen"},
+                {"action": "tap_text", "text": "Create account"},
+                {"action": "done", "answer": "account created"}]
+
+        def bhandler(route):
+            req = route.request
+            url = req.url
+            try:
+                posted = req.post_data_json or {}
+            except Exception:
+                posted = {}
+            if "/api/setup/servers/loop" in url and req.method == "GET":
+                if bstate["loop_done"]:
+                    body = {"ok": True, "loop": {"state": "done", "accounts": []}, "pool": [], "health": []}
+                else:
+                    body = {"ok": True, "loop": {"state": "running", "accounts": [
+                        {"idx": 0, "sub": "sub0", "email": "a0@example.test", "hasLogin": True,
+                         "hasToken": False, "status": "preparing", "failReason": "", "repair": "",
+                         "verifiedAt": 0, "inPool": False, "base": "https://divya.sub0.workers.dev/api"}]}, "pool": [], "health": []}
+            elif "/api/setup/servers/phone-task/step" in url and req.method == "POST":
+                bstate["step_bodies"].append(posted)
+                act = BSEQ[min(bstate["seq"], len(BSEQ) - 1)]
+                bstate["seq"] += 1
+                body = {"ok": True, "task": {"id": "pt-bubble", "state": "running"}, "action": act}
+            elif "/api/setup/servers/phone-task" in url and req.method == "GET":
+                body = {"ok": True, "task": {"id": "pt-bubble", "kind": "cf-prepare",
+                        "accountIdx": 0, "sub": "sub0",
+                        "state": "done" if bstate["done"] else "running"}}
+            elif "/api/setup/servers/phone-task/result" in url and req.method == "POST":
+                bstate["result"].append(posted)
+                bstate["done"] = True
+                bstate["loop_done"] = True
+                body = {"ok": True, "task": {"id": "pt-bubble", "state": posted.get("state")}}
+            elif "/api/setup/servers/loop/step" in url and req.method == "POST":
+                body = {"ok": True, "loop": {"state": "running", "accounts": []}, "done": False}
+            elif "/api/setup/servers/chain" in url:
+                body = dict(CHAIN)
+            else:
+                body = {"ok": False}
+            route.fulfill(status=200, content_type="application/json",
+                          body=json.dumps(body))
+
+        def bubble_bridge_js():
+            return """() => {
+                window.__juliePhoneBridge = true;
+                window.__phoneCalls = [];
+                window.Capacitor = { Plugins: { DivyaPlugin: {
+                    openUrl: async (a) => { window.__phoneCalls.push({fn: 'openUrl', url: a && a.url}); return {opened: true, target: 'browser'}; },
+                    phoneControl: async (opts) => {
+                        window.__phoneCalls.push({fn: 'phoneControl', op: opts && opts.op, text: opts && opts.text});
+                        if (opts && opts.op === 'screen') return {ok: true, text: 'Cloudflare Sign Up page. Email field. Create account button.'};
+                        return {ok: true, text: ''};
+                    },
+                } } };
+            }"""
+
+        def new_bubble_page(handler):
+            exe = chromium_exe()
+            browser = pw.chromium.launch(executable_path=exe, args=["--no-sandbox"]) if exe else pw.chromium.launch(args=["--no-sandbox"])
+            ctx = browser.new_context(service_workers="block")
+            ctx.route("**/api/**", handler)
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/#/chat?bubble=1", wait_until="load")
+            page.wait_for_function("() => typeof window.sixPollStart === 'function'", timeout=15000)
+            page.wait_for_function("() => document.body.classList.contains('chat-only')", timeout=15000)
+            return browser, page, errors
+
+        bbrowser, bpage, berrors = new_bubble_page(bhandler)
+        try:
+            bpage.evaluate(bubble_bridge_js())
+            # The watcher (2s interval) picks up the bridge and starts the
+            # poller; the canned task (goto -> screen -> tap -> done) must
+            # complete within 30s. NOTE: the wait loop touches the page
+            # every ~3s — an idle headless page gets its timers throttled,
+            # which stalls the watcher/poller; the touch keeps the
+            # renderer awake (a real foreground bubble WebView is not
+            # throttled this way).
+            _deadline = _time2.time() + 30
+            _tick = 0
+            while not bstate["result"] and _time2.time() < _deadline:
+                _time2.sleep(0.3)
+                _tick += 1
+                if _tick % 10 == 0:
+                    bpage.evaluate("() => sixBgStarted")
+            calls = bpage.evaluate("() => window.__phoneCalls || []")
+            drivers = [s.get("driver", "") for s in bstate["step_bodies"]]
+            ok = (not berrors and len(bstate["result"]) >= 1
+                  and bstate["result"][0].get("state") == "done"
+                  and bstate["seq"] >= 4
+                  and all(d.startswith("bubble-") for d in drivers if d)
+                  and any(c.get("fn") == "openUrl" for c in calls)
+                  and any(c.get("fn") == "phoneControl" and c.get("op") == "screen" for c in calls)
+                  and any(c.get("fn") == "phoneControl" and c.get("op") == "tap_text" for c in calls))
+            print(("ok    " if ok else "WRONG ") +
+                  f"case a+c (bubble driver) errors={berrors} result={bstate['result']} "
+                  f"steps={bstate['seq']} drivers={drivers} calls={calls}")
+            if not ok:
+                fails.append("a+c")
+
+            # ---- (e) no #toast: a driver tick must not throw -----------
+            n_err = len(berrors)
+            bpage.evaluate("() => { const t = document.querySelector('#toast'); if (t) t.remove(); }")
+            bpage.evaluate("() => { window.toast('bubble driver tick', false); window.toastPlain('bubble driver tick'); }")
+            bpage.evaluate("() => window.sixPollTick()")
+            bpage.wait_for_timeout(1500)
+            ok_e = len(berrors) == n_err
+            print(("ok    " if ok_e else "WRONG ") +
+                  f"case e (no #toast) errorsBefore={n_err} errorsAfter={len(berrors)} {berrors[n_err:] if len(berrors) > n_err else ''}")
+            if not ok_e:
+                fails.append("e")
+        finally:
+            bbrowser.close()
+
+        # ---- two drivers (v208 M73): case (b) ---------------------------
+        # Main page + bubble page both poll the same task; the handler
+        # enforces a 45s driver lock (busy:true for the second driver).
+        # Only ONE page may execute phoneControl actions.
+        dstate = {"step_bodies": [], "result": [], "seq": 0, "done": False,
+                  "lock": {"driver": "", "at": 0}}
+        DSEQ = [{"action": "goto", "url": "https://dash.cloudflare.com/sign-up"},
+                {"action": "screen"},
+                {"action": "tap_text", "text": "Create account"},
+                {"action": "done", "answer": "account created"}]
+
+        def dhandler(route):
+            req = route.request
+            url = req.url
+            try:
+                posted = req.post_data_json or {}
+            except Exception:
+                posted = {}
+            if "/api/setup/servers/loop" in url and req.method == "GET":
+                if dstate["done"]:
+                    body = {"ok": True, "loop": {"state": "done", "accounts": []}, "pool": [], "health": []}
+                else:
+                    body = {"ok": True, "loop": {"state": "running", "accounts": [
+                        {"idx": 0, "sub": "sub0", "email": "a0@example.test", "hasLogin": True,
+                         "hasToken": False, "status": "preparing", "failReason": "", "repair": "",
+                         "verifiedAt": 0, "inPool": False, "base": "https://divya.sub0.workers.dev/api"}]}, "pool": [], "health": []}
+            elif "/api/setup/servers/phone-task/step" in url and req.method == "POST":
+                dstate["step_bodies"].append(posted)
+                drv = str(posted.get("driver") or "")
+                now = _time2.time()
+                lk = dstate["lock"]
+                if lk["driver"] and lk["driver"] != drv and (now - lk["at"]) < 45:
+                    body = {"ok": True, "busy": True, "task": {"id": "pt-duo", "state": "running"}}
+                else:
+                    lk["driver"] = drv
+                    lk["at"] = now
+                    act = DSEQ[min(dstate["seq"], len(DSEQ) - 1)]
+                    dstate["seq"] += 1
+                    body = {"ok": True, "task": {"id": "pt-duo", "state": "running"}, "action": act}
+            elif "/api/setup/servers/phone-task" in url and req.method == "GET":
+                body = {"ok": True, "task": {"id": "pt-duo", "kind": "cf-prepare",
+                        "accountIdx": 0, "sub": "sub0",
+                        "state": "done" if dstate["done"] else "running"}}
+            elif "/api/setup/servers/phone-task/result" in url and req.method == "POST":
+                dstate["result"].append(posted)
+                dstate["done"] = True
+                body = {"ok": True, "task": {"id": "pt-duo", "state": posted.get("state")}}
+            elif "/api/setup/servers/loop/step" in url and req.method == "POST":
+                body = {"ok": True, "loop": {"state": "running", "accounts": []}, "done": False}
+            elif "/api/setup/servers/chain" in url:
+                body = dict(CHAIN)
+            else:
+                body = {"ok": False}
+            route.fulfill(status=200, content_type="application/json",
+                          body=json.dumps(body))
+
+        def main_bridge_js():
+            return """() => {
+                window.__phoneCalls = [];
+                window.Capacitor = { Plugins: { DivyaPlugin: {
+                    openUrl: async (a) => { window.__phoneCalls.push({fn: 'openUrl', url: a && a.url}); return {opened: true, target: 'browser'}; },
+                    phoneControl: async (opts) => {
+                        window.__phoneCalls.push({fn: 'phoneControl', op: opts && opts.op, text: opts && opts.text});
+                        if (opts && opts.op === 'screen') return {ok: true, text: 'Cloudflare Sign Up page. Email field. Create account button.'};
+                        return {ok: true, text: ''};
+                    },
+                } } };
+            }"""
+
+        dbrowser, dpage, derrors = new_bubble_page(dhandler)
+        try:
+            # Main page (Setup) with the same handler. BOTH pages are
+            # created before EITHER bridge is stubbed, and the main
+            # bridge is stubbed first — otherwise the bubble watcher
+            # auto-starts its poller and can finish the short canned
+            # task before the main page even exists, so the main driver
+            # never gets to race (loop already done -> no step call).
+            exe = chromium_exe()
+            mbrowser = pw.chromium.launch(executable_path=exe, args=["--no-sandbox"]) if exe else pw.chromium.launch(args=["--no-sandbox"])
+            try:
+                mctx = mbrowser.new_context(service_workers="block")
+                mctx.route("**/api/**", dhandler)
+                mpage = mctx.new_page()
+                merrors = []
+                mpage.on("pageerror", lambda e: merrors.append(str(e)))
+                mpage.goto(base + "/#/setup", wait_until="load")
+                mpage.wait_for_function("() => typeof window.sixPollStart === 'function'", timeout=15000)
+                mpage.evaluate(main_bridge_js())
+                dpage.evaluate(bubble_bridge_js())
+                # Force both drivers to tick at once (the race the lock
+                # exists for): both start runPhoneTask; only one claims.
+                mpage.evaluate("() => window.sixPollTick()")
+                dpage.evaluate("() => window.sixPollTick()")
+                # Same headless-timer-throttle keep-alive as case (a+c).
+                _deadline = _time2.time() + 30
+                _tick = 0
+                while not dstate["result"] and _time2.time() < _deadline:
+                    _time2.sleep(0.3)
+                    _tick += 1
+                    if _tick % 10 == 0:
+                        dpage.evaluate("() => sixBgStarted")
+                        mpage.evaluate("() => sixBgStarted")
+                mcalls = mpage.evaluate("() => window.__phoneCalls || []")
+                dcalls = dpage.evaluate("() => window.__phoneCalls || []")
+                drivers = [s.get("driver", "") for s in dstate["step_bodies"]]
+                # busy is returned by the handler, not recorded in the
+                # step bodies list (bodies are requests); detect it via
+                # the two distinct drivers + only one page acting.
+                ok_b = (not derrors and not merrors and len(dstate["result"]) >= 1
+                        and dstate["result"][0].get("state") == "done"
+                        and len(set(drivers)) >= 2
+                        and ((len(mcalls) > 0 and len(dcalls) == 0)
+                             or (len(dcalls) > 0 and len(mcalls) == 0)))
+                print(("ok    " if ok_b else "WRONG ") +
+                      f"case b (two drivers) mainCalls={len(mcalls)} bubbleCalls={len(dcalls)} "
+                      f"drivers={sorted(set(drivers))} result={dstate['result']} "
+                      f"errors={derrors + merrors}")
+                if not ok_b:
+                    fails.append("b")
+            finally:
+                mbrowser.close()
+        finally:
+            dbrowser.close()
     srv.shutdown()
     if fails:
         print(f"FAIL: cases {fails}")
         return 1
-    print("sixcardtest: 4/4 PASS")
+    print("sixcardtest: 7/7 PASS")
     return 0
 
 
