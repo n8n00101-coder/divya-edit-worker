@@ -1,0 +1,10 @@
+== shell static checks ==
+ok    shell preloadChat() defined, loads chatUrl, guards bubble=1
+ok    shell onStartCommand calls preloadChat() after startForegroundSafe()
+ok    shell expand() keeps its already-loaded guard (panel reuses pre-load)
+ok    shell onServiceConnected calls BubbleService.ensureRunning(this)
+ok    shell performCommand posts miniTaskStarted (mini-view trigger)
+== web flow (Playwright, zero user actions) ==
+ok    pre-loaded WebView runs julie-v209
+ok    rig flow errors=[] sixBgStarted=True startCalls=1 startBody={'lang': 'en'} result=[{'lang': 'en', 'id': 'pt-rig', 'state': 'done'}] steps=5 health0=True calls=[{'fn': 'openUrl', 'url': 'intent://dash.cloudflare.com/sign-up#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=https%3A%2F%2Fdash.cloudflare.com%2Fsign-up;end'}, {'fn': 'phoneControl', 'op': 'screen', 'text': ''}, {'fn': 'phoneControl', 'op': 'screen', 'text': ''}, {'fn': 'phoneControl', 'op': 'tap_text', 'text': 'Create account'}, {'fn': 'phoneControl', 'op': 'screen', 'text': ''}, {'fn': 'phoneControl', 'op': 'type', 'text': 'a0@example.test'}, {'fn': 'phoneControl', 'op': 'screen', 'text': ''}] url=http://127.0.0.1:40447/#/chat?bubble=1 extraNavs=[]
+RIG PASS: Accessibility ON -> pre-loaded driver -> loop auto-start -> phone task done -> server healthy, zero user taps

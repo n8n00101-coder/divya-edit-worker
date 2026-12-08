@@ -24,6 +24,16 @@
 #       token_ready; the app extracts the token LOCALLY and posts it
 #       straight to setup/servers/token — NO brain-step request body
 #       contains the token, and the token never appears in page text.
+#   (f) SIMPLE auto-start (v209): a bubble page (CHAT_ONLY, stubbed
+#       bridge) with NO loop and unhealthy servers auto-starts the loop
+#       on its first tick — exactly one POST to setup/servers/loop/start
+#       with NO consent field — then drives the phone task to done.
+#       No Setup navigation, no Start tap, no bubble-panel open.
+#   (g) no auto-start when the loop is already running (just drive it).
+#   (h) no auto-start when all servers are already healthy.
+#   (i) denied start (permCheck needsAllow): exactly one attempt, no
+#       retry on later ticks, no prompt, no JS error.
+#   (j) no auto-start without a bridge (driver never starts).
 #
 # Negative control: run with --neg against a pre-fix app dir (e.g. an
 # origin/main checkout): the card is absent and loadSixChain is
@@ -109,10 +119,11 @@ def main():
                 has_fn = page.evaluate("() => typeof window.loadSixChain")
                 has_bg = page.evaluate("() => typeof window.sixBgTryStart")
                 has_drv = page.evaluate("() => typeof window.sixDriverId")
-                ok = card is None and has_fn == "undefined" and has_bg == "undefined" and has_drv == "undefined"
+                has_auto = page.evaluate("() => typeof window.sixAutoStartCheck")
+                ok = card is None and has_fn == "undefined" and has_bg == "undefined" and has_drv == "undefined" and has_auto == "undefined"
                 print(("ok    " if ok else "WRONG ") +
                       f"neg (pre-fix app) sixCard={'absent' if card is None else 'PRESENT'} "
-                      f"loadSixChain={has_fn} sixBgTryStart={has_bg} sixDriverId={has_drv}")
+                      f"loadSixChain={has_fn} sixBgTryStart={has_bg} sixDriverId={has_drv} sixAutoStartCheck={has_auto}")
                 if not ok:
                     fails.append("neg")
             finally:
@@ -505,11 +516,220 @@ def main():
                 mbrowser.close()
         finally:
             dbrowser.close()
+
+        # ---- auto-start (v209 SIMPLE): cases (f)–(j) ---------------------
+        # Ajju 2026-12-08 11:22: once Accessibility is ON, Julie must take
+        # control with NO further user step. The driver (bubble WebView,
+        # pre-loaded by the shell) auto-starts the six-server loop on its
+        # first tick when the loop is not running and the servers are not
+        # all healthy — no Setup navigation, no Start tap, no bubble-panel
+        # open. The start goes through the existing endpoint; no consent
+        # is asserted (empty body) — permCheck decides from standing
+        # consent.
+        FHEALTH = [{"idx": i, "healthy": False} for i in range(6)]
+        FRUN = {"state": "running", "startedAt": 1796663000000, "finishedAt": 0,
+                "doneCount": 0, "failedCount": 0,
+                "accounts": [
+                    {"idx": i, "sub": f"sub{i}", "email": f"a{i}@example.test",
+                     "hasLogin": True, "hasToken": False,
+                     "status": "preparing" if i == 0 else "pending",
+                     "failReason": "", "repair": "", "verifiedAt": 0,
+                     "inPool": False, "base": f"https://divya.sub{i}.workers.dev/api"}
+                    for i in range(6)]}
+        FSEQ = [{"action": "goto", "url": "https://dash.cloudflare.com/sign-up"},
+                {"action": "screen"},
+                {"action": "tap_text", "text": "Create account"},
+                {"action": "type", "text": "a0@example.test"},
+                {"action": "done", "answer": "account created"}]
+
+        def auto_handler(mk_loop, start_ok=True, start_body=None):
+            st = {"start_calls": [], "loop": mk_loop, "seq": 0,
+                  "done": False, "result": [], "step_bodies": []}
+
+            def h(route):
+                req = route.request
+                url = req.url
+                try:
+                    posted = req.post_data_json or {}
+                except Exception:
+                    posted = {}
+                if "/api/setup/servers/loop" in url and req.method == "GET":
+                    body = {"ok": True, "loop": st["loop"], "pool": [], "health": FHEALTH}
+                elif "/api/setup/servers/loop/start" in url and req.method == "POST":
+                    st["start_calls"].append(posted)
+                    if start_ok:
+                        st["loop"] = FRUN
+                        body = {"ok": True, "loop": FRUN}
+                    else:
+                        body = dict(start_body or {"ok": False, "needsAllow": True,
+                                                   "error": "needs allow"})
+                elif "/api/setup/servers/phone-task/step" in url and req.method == "POST":
+                    st["step_bodies"].append(posted)
+                    act = FSEQ[min(st["seq"], len(FSEQ) - 1)]
+                    st["seq"] += 1
+                    body = {"ok": True, "task": {"id": "pt-auto", "state": "running"}, "action": act}
+                elif "/api/setup/servers/phone-task" in url and req.method == "GET":
+                    body = {"ok": True, "task": {"id": "pt-auto", "kind": "cf-prepare",
+                            "accountIdx": 0, "sub": "sub0",
+                            "state": "done" if st["done"] else "running"}}
+                elif "/api/setup/servers/phone-task/result" in url and req.method == "POST":
+                    st["result"].append(posted)
+                    st["done"] = True
+                    body = {"ok": True, "task": {"id": "pt-auto", "state": posted.get("state")}}
+                elif "/api/setup/servers/loop/step" in url and req.method == "POST":
+                    body = {"ok": True, "loop": st["loop"] or FRUN, "done": False}
+                elif "/api/setup/servers/chain" in url:
+                    body = dict(CHAIN)
+                else:
+                    body = {"ok": False}
+                route.fulfill(status=200, content_type="application/json",
+                              body=json.dumps(body))
+            return st, h
+
+        # ---- (f) auto-start: no loop + unhealthy -> one start, no consent,
+        #        then the phone task completes ------------------------------
+        fstate, fhandler = auto_handler(None, start_ok=True)
+        fbrowser, fpage, ferrors = new_bubble_page(fhandler)
+        try:
+            fpage.evaluate(bubble_bridge_js())
+            _deadline = _time2.time() + 30
+            _tick = 0
+            while not fstate["result"] and _time2.time() < _deadline:
+                _time2.sleep(0.3)
+                _tick += 1
+                if _tick % 10 == 0:
+                    fpage.evaluate("() => sixBgStarted")
+            starts = fstate["start_calls"]
+            ok_f = (not ferrors and len(starts) == 1
+                    and "consent" not in (starts[0] if starts else {})
+                    and len(fstate["result"]) >= 1
+                    and fstate["result"][0].get("state") == "done"
+                    and fstate["seq"] >= 5)
+            print(("ok    " if ok_f else "WRONG ") +
+                  f"case f (auto-start) errors={ferrors} startCalls={len(starts)} "
+                  f"startBody={starts[0] if starts else None} result={fstate['result']} steps={fstate['seq']}")
+            if not ok_f:
+                fails.append("f")
+        finally:
+            fbrowser.close()
+
+        # ---- (g) no auto-start when the loop is already running ----------
+        gstate, ghandler = auto_handler(FRUN, start_ok=True)
+        gbrowser, gpage, gerrors = new_bubble_page(ghandler)
+        try:
+            gpage.evaluate(bubble_bridge_js())
+            _deadline = _time2.time() + 30
+            _tick = 0
+            while not gstate["result"] and _time2.time() < _deadline:
+                _time2.sleep(0.3)
+                _tick += 1
+                if _tick % 10 == 0:
+                    gpage.evaluate("() => sixBgStarted")
+            ok_g = (not gerrors and len(gstate["start_calls"]) == 0
+                    and len(gstate["result"]) >= 1
+                    and gstate["result"][0].get("state") == "done")
+            print(("ok    " if ok_g else "WRONG ") +
+                  f"case g (running: no start) errors={gerrors} startCalls={len(gstate['start_calls'])} "
+                  f"result={gstate['result']}")
+            if not ok_g:
+                fails.append("g")
+        finally:
+            gbrowser.close()
+
+        # ---- (h) no auto-start when all servers are healthy --------------
+        hstate = {"start_calls": []}
+
+        def hhandler(route):
+            req = route.request
+            url = req.url
+            try:
+                posted = req.post_data_json or {}
+            except Exception:
+                posted = {}
+            if "/api/setup/servers/loop" in url and req.method == "GET":
+                body = {"ok": True, "loop": None, "pool": [],
+                        "health": [{"idx": i, "healthy": True} for i in range(6)]}
+            elif "/api/setup/servers/loop/start" in url and req.method == "POST":
+                hstate["start_calls"].append(posted)
+                body = {"ok": True, "loop": FRUN}
+            elif "/api/setup/servers/chain" in url:
+                body = dict(CHAIN)
+            else:
+                body = {"ok": False}
+            route.fulfill(status=200, content_type="application/json",
+                          body=json.dumps(body))
+
+        hbrowser, hpage, herrors = new_bubble_page(hhandler)
+        try:
+            hpage.evaluate(bubble_bridge_js())
+            hpage.wait_for_timeout(8000)
+            ok_h = (not herrors and len(hstate["start_calls"]) == 0)
+            print(("ok    " if ok_h else "WRONG ") +
+                  f"case h (all healthy: no start) errors={herrors} startCalls={len(hstate['start_calls'])}")
+            if not ok_h:
+                fails.append("h")
+        finally:
+            hbrowser.close()
+
+        # ---- (i) denied start: one attempt, no retry, no prompt ----------
+        istate, ihandler = auto_handler(None, start_ok=False)
+        ibrowser, ipage, ierrors = new_bubble_page(ihandler)
+        try:
+            ipage.evaluate(bubble_bridge_js())
+            ipage.wait_for_timeout(8000)
+            ipage.evaluate("() => window.sixPollTick()")
+            ipage.wait_for_timeout(1000)
+            ipage.evaluate("() => window.sixPollTick()")
+            ipage.wait_for_timeout(1000)
+            ok_i = (not ierrors and len(istate["start_calls"]) == 1)
+            print(("ok    " if ok_i else "WRONG ") +
+                  f"case i (denied: one try) errors={ierrors} startCalls={len(istate['start_calls'])}")
+            if not ok_i:
+                fails.append("i")
+        finally:
+            ibrowser.close()
+
+        # ---- (j) no auto-start without a bridge ---------------------------
+        jstate = {"start_calls": []}
+
+        def jhandler(route):
+            req = route.request
+            url = req.url
+            try:
+                posted = req.post_data_json or {}
+            except Exception:
+                posted = {}
+            if "/api/setup/servers/loop" in url and req.method == "GET":
+                body = {"ok": True, "loop": None, "pool": [], "health": FHEALTH}
+            elif "/api/setup/servers/loop/start" in url and req.method == "POST":
+                jstate["start_calls"].append(posted)
+                body = {"ok": True, "loop": FRUN}
+            elif "/api/setup/servers/chain" in url:
+                body = dict(CHAIN)
+            else:
+                body = {"ok": False}
+            route.fulfill(status=200, content_type="application/json",
+                          body=json.dumps(body))
+
+        jbrowser, jpage, jerrors = new_bubble_page(jhandler)
+        try:
+            # Do NOT stub the bridge. The watcher never finds one, the
+            # poller never starts, and no loop/start is ever called.
+            jpage.wait_for_timeout(8000)
+            started = jpage.evaluate("() => sixBgStarted")
+            ok_j = (not jerrors and len(jstate["start_calls"]) == 0 and started is False)
+            print(("ok    " if ok_j else "WRONG ") +
+                  f"case j (no bridge: no start) errors={jerrors} startCalls={len(jstate['start_calls'])} sixBgStarted={started}")
+            if not ok_j:
+                fails.append("j")
+        finally:
+            jbrowser.close()
+
     srv.shutdown()
     if fails:
         print(f"FAIL: cases {fails}")
         return 1
-    print("sixcardtest: 7/7 PASS")
+    print("sixcardtest: 12/12 PASS")
     return 0
 
 

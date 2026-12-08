@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v208";
+const APP_V = "julie-v209";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -6149,11 +6149,39 @@ async function startSixLoop() {
 }
 function sixPollStart() { if (sixPollTimer) return; sixPollTicks = 0; sixPollTimer = setInterval(() => { sixPollTick().catch(() => {}); }, 30000); sixPollTick().catch(() => {}); }
 function sixPollStop() { if (sixPollTimer) { clearInterval(sixPollTimer); sixPollTimer = 0; } }
+// SIMPLE (Ajju 2026-12-08): auto-start / auto-resume the six-server loop
+// when the driver starts. Once Accessibility is ON, Julie must take
+// control with NO further user step — no Setup navigation, no Start tap.
+// One attempt per page load. The start goes through the existing
+// loop-start endpoint; its permCheck decides from standing consent
+// (setupconsent / All-Time Allow). No consent is asserted here (empty
+// body) — if permCheck denies, the start fails silently and we never
+// retry or prompt. Only runs in a bridged WebView (a driver that can
+// actually drive the phone task).
+let sixAutoStartTried = false;
+async function sixAutoStartCheck(d) {
+  if (sixAutoStartTried) return null;
+  sixAutoStartTried = true;
+  const p = divyaPlugin();
+  if (!p || !p.phoneControl) return null;
+  if (d && d.loop && d.loop.state === "running") return null;
+  const health = (d && d.health) || [];
+  if (health.length > 0 && health.every(h => h.healthy)) return null;
+  const r = await api("setup/servers/loop/start", { method: "POST", json: {} }).catch(() => null);
+  if (r && r.ok && r.loop) return r;
+  return null;
+}
 async function sixPollTick() {
   sixPollTicks++;
-  const d = await api("setup/servers/loop").catch(() => null);
+  let d = await api("setup/servers/loop").catch(() => null);
   if (!d || !d.ok) return;
   renderSixLoop(d.loop || null);
+  // SIMPLE: auto-start the loop on driver start when the servers are not
+  // all healthy. If a fresh loop starts, use its state for this tick.
+  if (sixPollTicks === 1) {
+    const started = await sixAutoStartCheck(d);
+    if (started && started.loop) { d = { ...d, loop: started.loop }; renderSixLoop(d.loop); }
+  }
   if (d.loop && d.loop.state === "done") { sixPollStop(); toast(t("sixLoopDone"), true); return; }
   // Gentle: the Worker step has a 45s lock, so stepping every other
   // 30s tick (60s) is one effective step per minute; the */15 cron
