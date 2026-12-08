@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v212";
+const APP_V = "julie-v213";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -1306,7 +1306,7 @@ function planAction(a) {
       if (!num && a.name) addContactButtons(out, a, true);
     }
   } else if (a.type === "open") { const host = new URL(a.url).hostname.replace(/^www\./, ""); const isYT = /^youtube\.com$/.test(host); const href = isYT ? ytAppUrl() : a.url; const isSignin = /accounts\.google\.com/.test(a.url) || /\/signin|\/login/.test(a.url); out.buttons.push({ label: isSignin ? t("setupOpen") : t("openBtn", host), href }); out.auto = async () => { const r = await openUrl(href); out.say = isYT ? openYTSay(r) : openSay(host, r); }; }
-  else if (a.type === "play") { const vid = a.videoId || ytVideoId(a.url); const u = vid ? ytWatchUrl(vid) : ytUrl(a.query || ""); out.buttons.push({ label: t("playBtn"), href: u }); out.auto = async () => { const p = divyaPlugin(); if (p && p.phoneControl) { try { const miniUrl = vid ? ("https://m.youtube.com/watch?v=" + vid + "&autoplay=1") : ("https://m.youtube.com/results?search_query=" + encodeURIComponent(a.query || "")); const r = await phoneCtl("mini_open", JSON.stringify({ url: miniUrl, goal: "YouTube mini screen lo", targets: ["com.google.android.youtube"], package: "com.google.android.youtube", app: "YouTube", ttlMs: 600000, keepOpen: true }), "user-chat", 100); if (!(r && r.ok)) { out.say = (r && r.say) || t("phoneFail"); out.blockedKey = "phoneFail"; return; } const played = await phoneCtl("mini_media_play", "{}", "user-chat", 100); out.say = played && played.ok ? "Julie mini screen lo play avuthundhi ✓ — main screen needhe" : ((played && played.say) || "Mini screen lo video open ayindhi, play confirm avvaledhu"); if (!(played && played.ok)) out.blockedKey = "phoneFail"; return; } catch { out.blockedKey = "phoneFail"; out.say = t("phoneFail"); return; } } const r = await openUrl(u); out.say = openYTSay(r); }; }
+  else if (a.type === "play") { const vid = a.videoId || ytVideoId(a.url); const u = vid ? ytWatchUrl(vid) : ytUrl(a.query || ""); out.buttons.push({ label: t("playBtn"), href: u }); out.auto = async () => { const p = divyaPlugin(); if (p && p.phoneControl) { try { const miniUrl = vid ? ("https://m.youtube.com/watch?v=" + vid + "&autoplay=1") : ("https://m.youtube.com/results?search_query=" + encodeURIComponent(a.query || "")); const r = await phoneCtl("mini_open", JSON.stringify({ url: miniUrl, goal: "YouTube mini screen lo", targets: ["com.google.android.youtube"], package: "com.google.android.youtube", app: "YouTube", ttlMs: 45000, keepOpen: true }), "user-chat", 100); if (!(r && r.ok)) { out.say = (r && r.say) || t("phoneFail"); out.blockedKey = "phoneFail"; return; } const played = await phoneCtl("mini_media_play", "{}", "user-chat", 100); out.say = played && played.ok ? "Julie mini screen lo play avuthundhi ✓ — main screen needhe" : ((played && played.say) || "Mini screen lo video open ayindhi, play confirm avvaledhu"); if (!(played && played.ok)) out.blockedKey = "phoneFail"; return; } catch { out.blockedKey = "phoneFail"; out.say = t("phoneFail"); return; } } const r = await openUrl(u); out.say = openYTSay(r); }; }
   else if (a.type === "reminder") { addReminder(a.at, a.text); out.buttons.push({ label: t("calBtn"), href: calUrl(a.at, a.text), alt: true }); }
   else if (a.type === "phone") {
     // v124 phone control: only the Android shell can do this (accessibility
@@ -1318,7 +1318,7 @@ function planAction(a) {
         let r;
         const site = a.op === "open_app" ? miniSiteForName(a.text) : null;
         if (site) {
-          r = await phoneCtl("mini_open", JSON.stringify({ url: site.url, goal: site.label + " mini screen lo", targets: [site.pkg], package: site.pkg, app: site.label, ttlMs: 600000, keepOpen: true }), "user-chat", 100);
+          r = await phoneCtl("mini_open", JSON.stringify({ url: site.url, goal: site.label + " mini screen lo", targets: [site.pkg], package: site.pkg, app: site.label, ttlMs: 45000, keepOpen: true }), "user-chat", 100);
           if (r && r.ok) r.say = site.label + " Julie mini screen lo open chesa ✓ — main screen needhe";
         } else {
           await phoneTaskLease(a.text || "Phone task", [], "user-chat", 100, "main");
@@ -6173,7 +6173,7 @@ async function startSixLoop() {
   renderSixLoop(d.loop || null);
   sixPollStart();
 }
-function sixPollStart() { if (sixPollTimer) return; sixPollTicks = 0; sixPollTimer = setInterval(() => { sixPollTick().catch(() => {}); }, 30000); sixPollTick().catch(() => {}); }
+function sixPollStart() { if (sixPollTimer) return; sixPollTicks = 0; sixPollTimer = setInterval(() => { sixPollTick().catch(() => {}); }, 15000); sixPollTick().catch(() => {}); }
 function sixPollStop() { if (sixPollTimer) { clearInterval(sixPollTimer); sixPollTimer = 0; } }
 // SIMPLE (Ajju 2026-12-08): auto-start / auto-resume the six-server loop
 // when the driver starts. Once Accessibility is ON, Julie must take
@@ -6185,43 +6185,25 @@ function sixPollStop() { if (sixPollTimer) { clearInterval(sixPollTimer); sixPol
 // retry or prompt. Only runs in a bridged WebView (a driver that can
 // actually drive the phone task).
 let sixAutoStartTried = false;
+let sixAutoStartAttempts = 0;
 async function sixAutoStartCheck(d) {
   if (sixAutoStartTried) return null;
-  sixAutoStartTried = true;
+  if (++sixAutoStartAttempts > 5) { sixAutoStartTried = true; return null; }
   const p = divyaPlugin();
   if (!p || !p.phoneControl) return null;
-  if (d && d.loop && d.loop.state === "running") return null;
+  if (d && d.loop && d.loop.state === "running") { sixAutoStartTried = true; return null; }
   const health = (d && d.health) || [];
-  if (health.length > 0 && health.every(h => h.healthy)) return null;
+  if (health.length > 0 && health.every(h => h.healthy)) { sixAutoStartTried = true; return null; }
   const r = await api("setup/servers/loop/start", { method: "POST", json: {} }).catch(() => null);
-  if (r && r.ok && r.loop) return r;
+  if (r && r.ok && r.loop) { sixAutoStartTried = true; return r; }
   return null;
 }
+let sixLoopDoneToasted = false;
 async function sixPollTick() {
   sixPollTicks++;
-  let d = await api("setup/servers/loop").catch(() => null);
-  if (!d || !d.ok) return;
-  renderSixLoop(d.loop || null);
-  // SIMPLE: auto-start the loop on driver start when the servers are not
-  // all healthy. If a fresh loop starts, use its state for this tick.
-  if (sixPollTicks === 1) {
-    const started = await sixAutoStartCheck(d);
-    if (started && started.loop) { d = { ...d, loop: started.loop }; renderSixLoop(d.loop); }
-  }
-  if (d.loop && d.loop.state === "done") {
-    // Keep the driver poll alive while a chat phone task is active —
-    // stopping here would strand the chat task when the main app
-    // backgrounds (the bubble driver is the one that continues it).
-    const ct0 = await api("phone-task").catch(() => null);
-    if (!(ct0 && ct0.ok && ct0.task && ct0.task.state !== "done" && ct0.task.state !== "failed")) { sixPollStop(); toast(t("sixLoopDone"), true); return; }
-  }
-  // Gentle: the Worker step has a 45s lock, so stepping every other
-  // 30s tick (60s) is one effective step per minute; the */15 cron
-  // is the backstop with the app closed.
-  if (sixPollTicks % 2 === 0) { const s = await api("setup/servers/loop/step", { method: "POST", json: {} }).catch(() => null); if (s && s.ok && s.loop) renderSixLoop(s.loop); }
-  // Ajju's direct chat task always wins over the background
-  // six-server task. The six task pauses; it must not keep the mini
-  // screen or block a new user order.
+  // Chat task first on every 15s tick: Ajju's direct order must start
+  // fast and must keep working even after the six-server loop is done.
+  // The poll therefore never stops itself in a bridged driver.
   if (!sixPhoneRunning && divyaPlugin() && divyaPlugin().phoneControl) {
     const ct = await api("phone-task").catch(() => null);
     if (ct && ct.ok && ct.task && ct.task.state !== "done" && ct.task.state !== "failed") {
@@ -6229,6 +6211,21 @@ async function sixPollTick() {
       return;
     }
   }
+  // Loop state on a 30s cadence (every other tick), loop step on a
+  // 60s cadence: continuous without hammering the Worker quota.
+  if (sixPollTicks % 2 !== 1) return;
+  let d = await api("setup/servers/loop").catch(() => null);
+  if (!d || !d.ok) return;
+  renderSixLoop(d.loop || null);
+  if (!sixAutoStartTried && (sixPollTicks === 1 || sixPollTicks % 10 === 1)) {
+    const started = await sixAutoStartCheck(d);
+    if (started && started.loop) { d = { ...d, loop: started.loop }; renderSixLoop(d.loop); }
+  }
+  if (d.loop && d.loop.state === "done") {
+    if (!sixLoopDoneToasted) { sixLoopDoneToasted = true; toast(t("sixLoopDone"), true); }
+    return;
+  }
+  if (sixPollTicks % 4 === 3) { const s = await api("setup/servers/loop/step", { method: "POST", json: {} }).catch(() => null); if (s && s.ok && s.loop) renderSixLoop(s.loop); }
   if (!sixPhoneRunning && divyaPlugin() && divyaPlugin().phoneControl && d.loop && (d.loop.accounts || []).some(a => a.status === "preparing")) {
     const pt = await api("setup/servers/phone-task").catch(() => null);
     if (pt && pt.ok && pt.task && pt.task.state !== "done" && pt.task.state !== "failed") runPhoneTask(pt.task.id).catch(() => {});
@@ -6484,13 +6481,13 @@ async function runPhoneTask(taskId, base) {
   currentPhoneOwner = owner;
   currentPhonePriority = priority;
   currentPhoneSurface = surface;
-  const lease = await phoneTaskLease(goal, targets, owner, priority, surface);
+  const lease = await phoneTaskLease(goal, targets, owner, priority, surface, isSix ? 90000 : 120000);
   if (lease && lease.reason === "preempted_by_user_task") { sixPhoneRunning = false; return; }
   let snapshot = { url: isSix ? "https://dash.cloudflare.com/sign-up" : "", title: "", text: "", elements: [], chooser: null, foregroundPackage: surface === "mini" ? (targets[0] || "mini.browser") : "", foregroundApp: surface === "mini" ? "Julie mini screen" : "", surface };
   let last = null;
   try {
     for (let i = 0; i < 60; i++) {
-      const leaseNow = await phoneTaskLease(goal, targets, owner, priority, surface);
+      const leaseNow = await phoneTaskLease(goal, targets, owner, priority, surface, isSix ? 90000 : 120000);
       if (leaseNow && leaseNow.reason === "preempted_by_user_task") break;
       // If Ajju switched to his own app, do not call the brain with
       // that app's text and do not act there. Keep the mini task
@@ -6499,7 +6496,7 @@ async function runPhoneTask(taskId, base) {
         let resumed = false;
         for (let w = 0; w < 10; w++) {
           await new Promise(res => setTimeout(res, 3000));
-          if (w < 5) await phoneTaskLease(goal, targets, owner, priority, surface);
+          if (w < 5) await phoneTaskLease(goal, targets, owner, priority, surface, isSix ? 90000 : 120000);
           const info = await sixScreenInfo(owner, priority, surface);
           if (info.reason === "preempted_by_user_task") break;
           if (info.package && phoneForegroundAllowed(targets, info.package)) {
@@ -6510,12 +6507,17 @@ async function runPhoneTask(taskId, base) {
         }
         if (!resumed) break;
       }
-      const d = await api(B + "/step", { method: "POST", json: { id: taskId, snapshot, last, driver: sixDriverId() } }).catch(() => ({}));
+      let d = null;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        d = await api(B + "/step", { method: "POST", json: { id: taskId, snapshot, last, driver: sixDriverId() } }).catch(() => null);
+        if (d && d.ok) break;
+        if (attempt < 4) await new Promise(res => setTimeout(res, 3000));
+      }
       if (!d || !d.ok) { await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: (d && d.error) || "brain step failed" } }).catch(() => {}); break; }
       if (d && d.busy) break; // another driver holds the lock — yield; the next poll retries
       const action = d.action || {};
-      if (action.action === "done") { await api(B + "/result", { method: "POST", json: { id: taskId, state: "done" } }).catch(() => {}); await phoneTaskDone(true, action.answer || "Task ayipoyindhi ✓", owner, priority); if (!isSix && action.answer) toast(String(action.answer).slice(0, 200), true); break; }
-      if (action.action === "fail") { await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: action.reason || "failed" } }).catch(() => {}); await phoneTaskDone(false, action.reason || "Task avvaledhu", owner, priority); if (!isSix) toast(t("phoneFail") + ": " + String(action.reason || "").slice(0, 120), false); break; }
+      if (action.action === "done") { await phoneTaskDone(true, action.answer || "Task ayipoyindhi ✓", owner, priority); await api(B + "/result", { method: "POST", json: { id: taskId, state: "done" } }).catch(() => {}); if (!isSix && action.answer) toast(String(action.answer).slice(0, 200), true); break; }
+      if (action.action === "fail") { await phoneTaskDone(false, action.reason || "Task avvaledhu", owner, priority); await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: action.reason || "failed" } }).catch(() => {}); if (!isSix) toast(t("phoneFail") + ": " + String(action.reason || "").slice(0, 120), false); break; }
       if (isSix && action.action === "token_ready") {
         // Local extraction: the token value goes straight to the
         // per-account token endpoint — never into the DOM, never into
@@ -6536,6 +6538,7 @@ async function runPhoneTask(taskId, base) {
       if (res.reason === "preempted_by_user_task") break;
       if (res.reason === "mini_closed_by_user" || res.reason === "mini_closed") {
         phoneTaskUserClosed.add(taskId);
+        await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: "user closed Julie mini screen" } }).catch(() => {});
         break;
       }
       if (!res.ok && action.action !== "ask_human") {
