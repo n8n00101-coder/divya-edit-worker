@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v215";
+const APP_V = "julie-v216";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -1306,7 +1306,7 @@ function planAction(a) {
       if (!num && a.name) addContactButtons(out, a, true);
     }
   } else if (a.type === "open") { const host = new URL(a.url).hostname.replace(/^www\./, ""); const isYT = /^youtube\.com$/.test(host); const href = isYT ? ytAppUrl() : a.url; const isSignin = /accounts\.google\.com/.test(a.url) || /\/signin|\/login/.test(a.url); out.buttons.push({ label: isSignin ? t("setupOpen") : t("openBtn", host), href }); out.auto = async () => { const r = await openUrl(href); out.say = isYT ? openYTSay(r) : openSay(host, r); }; }
-  else if (a.type === "play") { const vid = a.videoId || ytVideoId(a.url); const u = vid ? ytWatchUrl(vid) : ytUrl(a.query || ""); out.buttons.push({ label: t("playBtn"), href: u }); out.auto = async () => { const p = divyaPlugin(); if (p && p.phoneControl) { try { await phoneTaskLease("YouTube play", ["com.google.android.youtube"], "user-chat", 100, "main"); const r = await phoneCtl("yt_play", JSON.stringify(vid ? { url: u } : { query: a.query || "" }), "user-chat", 100); await phoneTaskDone(!!(r && r.ok), (r && r.say) || "", "user-chat", 100); out.say = r && r.ok ? ((r.say || "Video play avuthondi ✓") + " — YouTube app lone, .com kaadhu") : ((r && r.say) || t("phoneFail")); if (!(r && r.ok)) out.blockedKey = "phoneFail"; return; } catch { out.blockedKey = "phoneFail"; out.say = t("phoneFail"); return; } } const r = await openUrl(u); out.say = openYTSay(r); }; }
+  else if (a.type === "play") { const vid = a.videoId || ytVideoId(a.url); const u = vid ? ytWatchUrl(vid) : ytUrl(a.query || ""); out.buttons.push({ label: t("playBtn"), href: u }); out.auto = async () => { const p = divyaPlugin(); if (p && p.phoneControl) { try { await phoneTaskLease("YouTube play", ["com.google.android.youtube"], "user-chat", 100, "main"); const r = await phoneCtl("yt_play", JSON.stringify(vid ? { url: "https://www.youtube.com/watch?v=" + vid } : { query: a.query || "" }), "user-chat", 100); await phoneTaskDone(!!(r && r.ok), (r && r.say) || "", "user-chat", 100); out.say = r && r.ok ? ((r.say || "Video play avuthondi ✓") + " — YouTube app lone, .com kaadhu") : ((r && r.say) || t("phoneFail")); if (!(r && r.ok)) out.blockedKey = "phoneFail"; return; } catch { out.blockedKey = "phoneFail"; out.say = t("phoneFail"); return; } } const r = await openUrl(u); out.say = openYTSay(r); }; }
   else if (a.type === "reminder") { addReminder(a.at, a.text); out.buttons.push({ label: t("calBtn"), href: calUrl(a.at, a.text), alt: true }); }
   else if (a.type === "phone") {
     // v124 phone control: only the Android shell can do this (accessibility
@@ -1353,12 +1353,13 @@ function planAction(a) {
         && !/(instagram|insta|whatsapp)/i.test(goal);
       const plug = divyaPlugin();
       if (isYtSearch && plug && plug.phoneControl) {
-        const query = goal.replace(/\b(sea+ch|search|youtube|yt|lo|in|for|cheyu|cheyyi)\b/gi, " ")
+        const query = goal.replace(/\b(sea+ch|search|youtube|yt|lo|in|for|cheyu|cheyyi|open|chesi|play|app)\b/gi, " ")
           .replace(/['’]s\b/g, "s").replace(/\s+/g, " ").trim();
         if (query) {
           try {
             await phoneTaskLease("YouTube search: " + query, ["com.google.android.youtube"], "user-chat", 100, "main", 120000, true);
-            const r = await phoneCtl("yt_search", query, "user-chat", 100);
+            let r = await phoneCtl("yt_search", query, "user-chat", 100);
+            if (r && r.ok && /\bplay\b/i.test(goal)) { const pr = await phoneCtl("yt_play", JSON.stringify({ query }), "user-chat", 100); r = pr && pr.ok ? pr : { ok: false, say: (pr && pr.say) || "Search ayindhi, play avvaledhu" }; }
             await phoneTaskDone(!!(r && r.ok), (r && r.say) || "", "user-chat", 100, true);
             out.say = (r && r.say) || t("phoneFail");
             if (!(r && r.ok)) out.blockedKey = "phoneFail";
