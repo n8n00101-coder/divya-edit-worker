@@ -9352,7 +9352,7 @@ async function appAssist(env, u, body, lang) {
   // Muse's). appTalk also owns the browse report/stop discipline.
   if (isBrowseOrder(text)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs }); return { ok: true, intent: "chat", free: true, ...r }; }
   let it = ruleIntent(text);
-  if (!it && (ACTION_RX.test(text) || PREMIUM_RX.test(text))) it = await llmIntent(env, u.n, text);
+  if (!it && (wa || !chatPhoneIsMultiStep(text)) && (ACTION_RX.test(text) || PREMIUM_RX.test(text))) it = await llmIntent(env, u.n, text); // deterministic phone order never waits on LLM
   if (!it) it = { intent: "chat" };
   const log = async reply => { const h = await history(env, u.n); h.push({ role: "user", content: text }, { role: "assistant", content: reply }); await remember(env, u.n, h); };
   const done = async (reply, action) => { await log(reply); return { ok: true, intent: it.intent, free: it.intent !== "premium", reply, action }; };

@@ -1318,7 +1318,7 @@ function planAction(a) {
         let r;
         // Ajju 2026-12-08: phone apps open as phone apps in Julie's
         // mini window — never split screen, never .com/browser pages.
-        await phoneTaskLease(a.text || "Phone task", [], "user-chat", 100, "main");
+        await phoneTaskLease(a.text || "Phone task", phoneTargetsForGoal(a.text || "", false), "user-chat", 100, "main", 150000);
         r = await phoneCtl(a.op || "", a.text || "", "user-chat", 100);
         await phoneTaskDone(!!(r && r.ok), (r && r.say) || "", "user-chat", 100);
         if (r && r.ok) out.say = r.say || t("phoneDone");
@@ -1326,8 +1326,7 @@ function planAction(a) {
           // v183 (Ajju routing rule): installed apps first — only when
           // the app is NOT on the phone does the work go to the browser.
           const url = appFallbackUrl(a.text || "");
-          const rr = await openUrl(url);
-          out.say = rr === "blocked" ? t("openBlocked") : t("appNoApp", a.text || "");
+          out.say = t("appNoApp", a.text || ""); // mini rule: never auto-open .com on main
           out.buttons.push({ label: t("openBtn", new URL(url).hostname.replace(/^www\./, "")), href: url });
         }
         else if (r && r.reason === "accessibility_off") { out.blockedKey = "phoneNeedAccess"; out.say = t("phoneNeedAccess"); }
@@ -1349,17 +1348,18 @@ function planAction(a) {
       // and is verified on screen — it must not sit in a queue while
       // Julie only says "search chestunna".
       const goal = String(a.goal || "");
-      const isYtSearch = /(sea+ch|search|vetuku)/i.test(goal)
-        && !/(instagram|insta|whatsapp)/i.test(goal);
+      const isYtSearch = /(sea+ch|search|vetuku)/i.test(goal) && /(youtube|\byt\b)/i.test(goal);
       const plug = divyaPlugin();
       if (isYtSearch && plug && plug.phoneControl) {
         const query = goal.replace(/\b(sea+ch|search|youtube|yt|lo|in|for|cheyu|cheyyi|open|chesi|play|app)\b/gi, " ")
           .replace(/['’]s\b/g, "s").replace(/\s+/g, " ").trim();
         if (query) {
           try {
-            await phoneTaskLease("YouTube search: " + query, ["com.google.android.youtube"], "user-chat", 100, "main", 120000, true);
-            let r = await phoneCtl("yt_search", query, "user-chat", 100);
-            if (r && r.ok && /\bplay\b/i.test(goal)) { const pr = await phoneCtl("yt_play", JSON.stringify({ query }), "user-chat", 100); r = pr && pr.ok ? pr : { ok: false, say: (pr && pr.say) || "Search ayindhi, play avvaledhu" }; }
+            await phoneTaskLease("YouTube search: " + query, ["com.google.android.youtube"], "user-chat", 100, "main", 240000, true);
+            const r = /\bplay\b/i.test(goal)
+              ? await phoneCtl("yt_play", JSON.stringify({ query }), "user-chat", 100)
+              : await phoneCtl("yt_search", query, "user-chat", 100);
+            if (a.id) await api("phone-task/result", { method: "POST", json: { id: a.id, state: r && r.ok ? "done" : "failed", detail: (r && r.say) || "direct yt" } }).catch(() => {});
             await phoneTaskDone(!!(r && r.ok), (r && r.say) || "", "user-chat", 100, true);
             out.say = (r && r.say) || t("phoneFail");
             if (!(r && r.ok)) out.blockedKey = "phoneFail";
