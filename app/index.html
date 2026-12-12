@@ -67,6 +67,7 @@
       <form id="pwForm" class="stack auth-form" role="tabpanel" aria-labelledby="tab-pw" novalidate>
         <label class="field tf"><span class="sr-only" data-t="idLabel"></span><input id="pwId" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" data-tp="idPh" required></label>
         <label class="field tf"><span class="sr-only" data-t="pwLabel"></span><input id="pwPass" type="password" autocomplete="current-password" data-tp="pwLabel" required><button type="button" class="eye" data-tl="showPw" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></label>
+        <p class="err" id="pwErr" role="alert"></p>
         <button class="btn primary" id="pwBtn" data-t="logIn"></button>
         <button type="button" class="btn ghost linklike" id="forgotBtn" data-t="forgot"></button>
       </form>
@@ -76,6 +77,7 @@
         <label class="field tf" for="suPhone"><span class="prefix" aria-hidden="true">+91</span><span class="sr-only" data-t="phoneLabel"></span><input id="suPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="16" data-tp="phoneLabel"></label>
         <label class="field tf" for="suPass"><span class="sr-only" data-t="newPwLabel"></span><input id="suPass" name="password" type="password" autocomplete="new-password" minlength="8" data-tp="newPwLabel" required><button type="button" class="eye" data-tl="showPw" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></label>
         <p class="muted small left" data-t="suHint"></p>
+        <p class="err" id="suErr" role="alert"></p>
         <button class="btn primary" id="suBtn" data-t="createAcct"></button>
         <button type="button" class="btn ghost linklike" id="suVoiceBtn"><span data-t="voiceSignup"></span></button>
       </form>

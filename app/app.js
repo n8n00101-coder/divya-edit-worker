@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v217";
+const APP_V = "julie-v218";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -606,7 +606,7 @@ window.addEventListener("online", () => netCheck());
 const AUTH_FORMS = ["pwForm", "suForm", "numForm", "codeForm", "fgForm", "rsForm", "pvForm"];
 let authTab = ["pw", "su", "wa"].includes(store.get("authTab", "pw")) ? store.get("authTab", "pw") : "pw"; // R38: a corrupt stored value used to hide every login form + throw on focus
 function showForm(id, focus) {
-  AUTH_FORMS.forEach(f => $("#" + f).hidden = f !== id); $("#loginErr").textContent = "";
+  AUTH_FORMS.forEach(f => $("#" + f).hidden = f !== id); $("#loginErr").textContent = ""; ["#pwErr","#suErr","#fgErr","#rsErr"].forEach(s=>{const e=$(s); if(e) e.textContent="";});
   const tab = { pwForm: "pw", suForm: "su", numForm: "wa", codeForm: "wa" }[id];
   $("#authTabs").hidden = !tab;
   $$("#authTabs button").forEach(b => { const on = b.dataset.v === tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; });
@@ -620,10 +620,19 @@ function showLogin() { $("#main").hidden = true; $("#login").hidden = false; $("
 const whoAmI = () => S.number ? "+" + S.number : (S.acct?.email || "");
 const normId = v => { v = v.trim(); return v.includes("@") ? v.toLowerCase() : v.replace(/[^\d+]/g, ""); };
 function setSession(d) { if (activeServerId() === "primary") { S.token = d.token; store.set("token", S.token); } else saveTokenForActive(d.token); S.number = d.number || S.number || ""; S.acct = d.account || S.acct || null; S.pubid = d.pubid || d.account?.pubid || S.pubid || ""; store.set("pubid", S.pubid); S.waPhone = d.wa_phone || d.account?.wa_phone || S.waPhone || ""; store.set("waPhone", S.waPhone); S.admin = false; adminCheckState = "unknown"; store.set("number", S.number); store.set("acct", S.acct); store.set("admin", false); applyAdmin(); loadServers(); }
+/* v218: auth error INSIDE the visible form (loginErr sat below every
+   form, off-screen — CircleCI 4 signup failed with no visible reason,
+   only a voice toast). Voice-fail toast never covers an auth error. */
+function showAuthErr(msg) {
+  $("#loginErr").textContent = msg;
+  for (const [f,s] of [["pwForm","#pwErr"],["suForm","#suErr"],["fgForm","#fgErr"],["rsForm","#rsErr"]]) {
+    const e=$(s); if (e && !$("#"+f).hidden) { e.textContent=msg; e.scrollIntoView({block:"center"}); }
+  }
+}
 async function authCall(btn, path, json, onOk) {
-  $("#loginErr").textContent = ""; btn.disabled = true;
-  try { const d = await api(path, { method: "POST", json }); if (!d.ok) { const msg = (d.error || t("netErr")) + (d.tries_left > 0 && d.tries_left < 5 ? t("triesLeft", d.tries_left) : ""); $("#loginErr").textContent = msg; const fe = $("#fgErr"), re = $("#rsErr"); if (fe && !$("#fgForm").hidden) { fe.textContent = msg; fe.scrollIntoView({ block: "nearest" }); } if (re && !$("#rsForm").hidden) { re.textContent = msg; re.scrollIntoView({ block: "nearest" }); } if (S.vf) speak(msg); return d; } await onOk(d); return d; }
-  catch (e) { $("#loginErr").textContent = e.message === "net" ? errText(e) : t("netErr"); }
+  showAuthErr(""); btn.disabled = true;
+  try { const d = await api(path, { method: "POST", json }); if (!d.ok) { const msg = (d.error || t("netErr")) + (d.tries_left > 0 && d.tries_left < 5 ? t("triesLeft", d.tries_left) : ""); showAuthErr(msg); if (S.vf) speak(msg); return d; } await onOk(d); return d; }
+  catch (e) { showAuthErr(e.message === "net" ? errText(e) : t("netErr")); }
   finally { btn.disabled = false; }
 }
 $("#pwForm").onsubmit = e => {
@@ -997,6 +1006,7 @@ function chatVoiceText(key) {
 }
 let _voiceFailToastAt = 0;
 function announceVoiceFail(key) {
+  if (!$("#login")?.hidden) return; // v218: auth error stays the only message on login/signup
   const now = Date.now(); if (now - _voiceFailToastAt < 30000) return; _voiceFailToastAt = now;
   if (cur === "chat") bubble("bot", chatVoiceText(key)); else toastPlain(t(key));
   const st = $("#voiceStatus"); if (st) st.textContent = t(key);
