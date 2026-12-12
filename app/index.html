@@ -21,7 +21,7 @@
 <body>
 <a href="#screen-title" class="skip" data-t="skip"></a>
 <div id="intro" role="button" aria-label="Skip intro" tabindex="0">
-  <svg class="intro-scene" viewBox="0 0 360 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <svg class="intro-scene" viewBox="0 0 360 640" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
     <defs><linearGradient id="skyG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfdfec"/><stop offset=".5" stop-color="#eef4f8"/><stop offset="1" stop-color="#ffffff"/></linearGradient><radialGradient id="sunG"><stop offset="0" stop-color="#f7e3ba" stop-opacity=".95"/><stop offset="1" stop-color="#f7e3ba" stop-opacity="0"/></radialGradient></defs>
     <rect width="360" height="640" fill="url(#skyG)"/>
     <circle class="intro-sun" cx="292" cy="96" r="64" fill="url(#sunG)"/>
@@ -220,7 +220,7 @@
       <!-- CHAT -->
       <section id="s-chat" class="screen" data-title="sChat">
         <div class="chat-hero" id="chatHero">
-          <img class="mascot" id="mascotImg" src="mascot-live.webp" alt="">
+          <img class="mascot" id="mascotImg" src="mascot-live.webp" alt="" onerror="this.onerror=null;this.src='icon-192.png'">
           <p class="chat-live"><span class="live-progress" id="liveProgress" aria-live="polite"></span></p>
         </div>
         <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
@@ -581,7 +581,7 @@
       <section id="s-download" class="screen" data-title="sDownload">
         <div class="scroll pad">
           <div class="card stack center">
-            <img src="mascot.webp" alt="" class="dl-icon">
+            <img src="mascot.webp" alt="" onerror="this.onerror=null;this.src='icon-192.png'" class="dl-icon">
             <p id="dlStatus" aria-live="polite"></p>
             <button class="btn primary" id="installBtn" data-t="installNow"></button>
             <p class="muted small" data-t="notApk"></p>
@@ -715,7 +715,7 @@
     <!-- v156: the chat bubble button is back (Ajju: bubble kanipinchatledhu).
          Small, above the tab bar, draggable; tap opens the mini-chat panel.
          Hidden on the chat screen itself (the composer is there) and on login. -->
-    <button type="button" id="bubbleBtn" class="bubble-btn" aria-label="Chat with Julie"><img src="mascot.webp" alt=""></button>
+    <button type="button" id="bubbleBtn" class="bubble-btn" aria-label="Chat with Julie"><img src="mascot.webp" alt="" onerror="this.onerror=null;this.src='icon-192.png'"></button>
   </div>
   <div id="sr" class="sr-only" aria-live="polite"></div>
   <div id="tabSwitcher" class="tab-switcher" hidden>

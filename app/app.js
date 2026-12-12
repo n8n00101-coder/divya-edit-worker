@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v215";
+const APP_V = "julie-v217";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -42,7 +42,8 @@ const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZon
 
 /* ---------- text ---------- */
 // v187 (Ajju 2026-12-06): token amounts display in M format — 1M, 2M, 9M, 22.5M.
-function fmtTok(n) { n = Math.round(+n || 0); if (n >= 100000) return (n / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2, useGrouping: false }) + "M"; return n.toLocaleString("en-IN"); }
+function fmtTok(n) { n = Math.max(0, Math.round(+n || 0)); const u = [[1e12,"T"],[1e9,"B"],[1e6,"M"]].find(([v]) => n >= v); if (u) return (n / u[0]).toLocaleString("en-US", { maximumFractionDigits: 2, useGrouping: false }) + u[1]; if (n >= 100000) return (n / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2, useGrouping: false }) + "M"; return n.toLocaleString("en-IN"); }
+const tokN = v => Math.max(0, +v || 0); // v217: token fields may arrive as strings — always add numbers, never concatenate
 const T = {
   te: {
     skip: "Content ki vellu", numLabel: "WhatsApp number", codeLabel: "6 ankela code",
@@ -5720,8 +5721,8 @@ function showQuota(left, limit, used) {
   // v50 (T5): NO count counters — Home/Profile show the TOKEN BALANCE and
   // the cost rule. (left/limit/used are legacy args, kept for callers.)
   S.quota = { left, limit, used };
-  const perm = S.tok ? (S.tok.permanent ?? S.tok.pool ?? 0) : 0;
-  const tot = S.tok ? (S.tok.weekLeft || 0) + perm : null;
+  const perm = S.tok ? tokN(S.tok.permanent ?? S.tok.pool ?? 0) : 0;
+  const tot = S.tok ? tokN(S.tok.weekLeft) + perm : null;
   const hqn = $("#homeQuotaNum"); hqn.textContent = S.tok ? (S.tok.unlimited ? "∞" : fmtTok(tot)) : (limit === null || limit === undefined ? "∞" : left);
   hqn.style.fontSize = hqn.textContent.length <= 6 ? "21px" : hqn.textContent.length <= 8 ? "17px" : hqn.textContent.length <= 10 ? "14px" : "12px"; // v192: the ring number always fits inside the ring
   $("#homeQuotaSub").textContent = S.tok ? t("tokSub", S.tok.weekLeft, S.tok.permanent ?? S.tok.pool ?? 0, S.tok.videosWeek, S.tok.weekEnds) : (limit === null || limit === undefined ? t("unlimitedSub") : t("quotaSub", left, limit));
@@ -5807,8 +5808,9 @@ function renderProfile() {
   const pidCopy = $("#profIdCopy"); if (pidCopy) pidCopy.onclick = () => { const v = a?.pubid || S.pubid; if (v && navigator.clipboard) navigator.clipboard.writeText(v).then(() => toast(t("copy") + " ✓", true)).catch(() => {}); };
   const waPhone = a?.wa_phone || S.waPhone || S.number || ""; const waEl = $("#profWa"); if (waEl) waEl.textContent = waPhone ? "+" + waPhone + " ✓" : "—"; const waBtn = $("#profWaConnect"); if (waBtn) { waBtn.hidden = !!waPhone; waBtn.onclick = () => connectWhatsApp(); }
   $("#profPlan").textContent = S.plan === "premium" ? t("planPrem") : S.plan ? t("planFree") : "…";
-  const ptEl = $("#profTok"); if (ptEl) ptEl.textContent = S.tok ? fmtTok((S.tok.weekLeft || 0) + (S.tok.pool || 0)) : "–"; // v88 (N5): total token balance on the profile too
+  const ptEl = $("#profTok"); if (ptEl) ptEl.textContent = S.tok ? S.tok.unlimited ? "∞" : fmtTok(tokN(S.tok.weekLeft) + tokN(S.tok.pool)) : "–"; // v88 (N5): total token balance on the profile too
   if (S.quota) showQuota(S.quota.left, S.quota.limit, S.quota.used);
+  if (!S.plan && !renderProfile._planAsked) { renderProfile._planAsked = true; loadPlan().then(() => { if (cur === "profile") renderProfile(); }).catch(() => {}); } // v217: Plan never stuck on "…"
   renderAcct();
 }
 $("#profLogout").onclick = () => logout(false);

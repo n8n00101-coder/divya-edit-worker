@@ -2004,3 +2004,14 @@ body.add-open #s-chat .msgs{padding-bottom:calc(420px + var(--sab))!important;sc
 #s-chat .msgs{padding-top:8px!important;scroll-padding-top:8px;padding-bottom:calc(172px + var(--sab))!important;scroll-padding-bottom:calc(172px + var(--sab))}
 body.chat-only #s-chat{padding-top:0!important}
 body.chat-only #s-chat .msgs{padding-top:12px!important}
+
+/* v217 app defects (2026-12-12 computer test): intro scene was cropped to
+   blank white on wide screens (SVG slice) — meet + matching sky keeps the
+   penguin/J visible at any size. Profile long email/name overlapped because
+   .row .r was nowrap/flex:none — values now shrink and wrap inside the row. */
+#intro{background:linear-gradient(#cfdfec,#eef4f8 50%,#fff)}
+.prof-head>div{min-width:0;flex:1}
+.prof-head h2,#profSub{overflow-wrap:anywhere}
+#s-profile .row .r{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere}
+#s-profile .row>span:first-child{flex:0 0 auto}
+.intro-scene{overflow:hidden}
