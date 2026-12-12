@@ -4397,6 +4397,100 @@ async function lingerModelProxy(req, env, p, body) {
   return Response.json({ error: { message: "all free providers failed", type: "upstream", attempts } }, { status: 502 });
 }
 
+// ===== Julie helper API: one op set, phone vs cloud routing =====
+// Ops (same both backends): screen/tap_text/tap_point/type/scroll/
+// wait_text/wait_app/open_app/back/home/doctor (+ cloud-only
+// allowlisted shell). POST /api/helper {target:"phone"|"cloud", op,
+// args, allow?, taskId?} — auth-gated by appAuth like every /api
+// route below. Phone: returns the existing {type:"phone",op,text}
+// action for the app/shell to perform (executed:false — the Worker
+// never claims it ran). Cloud: queues helperjob:<id> for Julie's own
+// runner computer, which picks it up via /api/helper/runner/next
+// (x-runner-key, poll gently) and executes helper_ops.dispatch();
+// result lands via /api/helper/runner/result and is read back with
+// GET /api/helper?id=. Risky ops (tap/type/open_app/shell) need the
+// permission gate: standing/all-time Allow, or allow:true = the
+// user's explicit Allow tap for this one op. Args are whitelisted
+// per-field here and re-validated runner-side (allowlist-only apps
+// and shell commands, no arbitrary shell anywhere).
+const HELPER_OPS = ["screen", "tap_text", "tap_point", "type", "scroll", "wait_text", "wait_app", "open_app", "back", "home", "doctor", "shell"];
+const HELPER_RISKY = new Set(["tap_text", "tap_point", "type", "open_app", "shell"]);
+function helperClean(body) {
+  const b = body || {};
+  const target = b.target == null ? "phone" : String(b.target);
+  const op = String(b.op || "");
+  if (target !== "phone" && target !== "cloud") return { error: "bad_target" };
+  if (!HELPER_OPS.includes(op)) return { error: "bad_op" };
+  if (op === "shell" && target !== "cloud") return { error: "unsupported", detail: "shell is cloud-only (allowlisted commands); the phone backend has no shell op" };
+  const a = (b.args && typeof b.args === "object") ? b.args : {};
+  const args = {};
+  const str = (v, cap) => typeof v === "string" && v ? v.slice(0, cap) : null;
+  const text = str(a.text != null ? a.text : a.target, op === "type" ? 2000 : 500);
+  if (text) args.text = text;
+  const app = str(a.app, 60); if (app) args.app = app;
+  const command = str(a.command != null ? a.command : a.name, 40); if (command) args.command = command;
+  for (const k of ["x", "y"]) if (a[k] != null) { const v = Number(a[k]); if (!Number.isFinite(v) || v < 0 || v > 10000) return { error: "bad_args", detail: k + " must be 0..10000" }; args[k] = v; }
+  if (a.direction != null) { if (a.direction !== "up" && a.direction !== "down") return { error: "bad_args", detail: "direction must be up|down" }; args.direction = a.direction; }
+  if (a.amount != null) args.amount = Math.max(1, Math.min(20, Math.floor(Number(a.amount) || 3)));
+  if (a.timeout_s != null) args.timeout_s = Math.max(0, Math.min(30, Number(a.timeout_s) || 0));
+  return { target, op, args };
+}
+async function helperRoute(env, u, body, lang) {
+  const c = helperClean(body);
+  if (c.error) return { code: 400, out: { ok: false, error: c.error, ...(c.detail ? { detail: c.detail } : {}) } };
+  const { target, op, args } = c;
+  const risky = HELPER_RISKY.has(op);
+  if (risky) {
+    const pg = await permCheck(env, u.n, "device_local", { oneTime: !!(body && body.allow === true), taskId: body && body.taskId, target: `helper ${target}/${op}`, action: `run helper ${op} on ${target === "cloud" ? "Julie's cloud computer" : "your phone"}`, lang });
+    if (!pg.allowed) { await permAudit(env, u.n, { cls: "device_local", target: `helper ${target}/${op}`, basis: pg.basis, result: "denied" }); return { code: 403, out: { ok: false, error: "needs_allow", needsAllow: true, target, op, ask: pg.ask } }; }
+    await permAudit(env, u.n, { cls: "device_local", target: `helper ${target}/${op}`, basis: pg.basis, result: "done" });
+  }
+  if (target === "phone") {
+    // Existing phone-action shape; the app/shell performs it and
+    // reports the real result — routed here, not executed here.
+    return { code: 200, out: { ok: true, target, op, executed: false, action: { type: "phone", op, text: args.text || args.app || "", ...(args.x != null ? { x: args.x, y: args.y } : {}), ...(args.direction ? { direction: args.direction } : {}), ...(args.amount ? { amount: args.amount } : {}), ...(args.timeout_s != null ? { timeout_s: args.timeout_s } : {}) } } };
+  }
+  const id = [...crypto.getRandomValues(new Uint8Array(8))].map(x => x.toString(16).padStart(2, "0")).join("");
+  // approved rides the record so helper_ops' own risky-op gate passes
+  // only for ops the permission gate above actually allowed.
+  await env.KV.put(`helperjob:${id}`, JSON.stringify({ id, n: u.n, op, args, approved: risky, state: "queued", at: Date.now() }), { expirationTtl: 3600 });
+  return { code: 200, out: { ok: true, target, op, executed: false, queued: true, job: id, note: "queued for Julie's cloud computer; read the result with GET /api/helper?id=" + id } };
+}
+async function helperJobGet(env, u, id) {
+  const rec = parseRec(await env.KV.get(`helperjob:${String(id || "").replace(/[^a-z0-9]/g, "")}`));
+  if (!rec || rec.n !== u.n) return { code: 404, out: { ok: false, error: "not_found" } };
+  return { code: 200, out: { ok: true, target: "cloud", job: rec.id, op: rec.op, state: rec.state, result: rec.result || null, at: rec.at } };
+}
+async function helperRunner(req, env, p, url, body) {
+  // Runner pickup channel: x-runner-key like voice/runner. One cloud
+  // runner is assumed (claim is a plain state flip, no lock); poll
+  // gently — each /next is one KV list.
+  if (!env.RUNNER_KEY || req.headers.get("x-runner-key") !== env.RUNNER_KEY) return new Response("no", { status: 403 });
+  if (p === "helper/runner/next" && req.method === "GET") {
+    let keys = []; try { keys = ((await env.KV.list({ prefix: "helperjob:", limit: 50 })).keys || []).map(k => k.name); } catch {}
+    const recs = [];
+    for (const k of keys) { const r = parseRec(await env.KV.get(k)); if (r && r.state === "queued") recs.push(r); }
+    recs.sort((a, b) => (a.at || 0) - (b.at || 0));
+    const rec = recs[0];
+    if (!rec) return Response.json({ ok: true, job: null });
+    rec.state = "claimed"; rec.claimedAt = Date.now();
+    await env.KV.put(`helperjob:${rec.id}`, JSON.stringify(rec), { expirationTtl: 3600 });
+    return Response.json({ ok: true, job: { id: rec.id, op: rec.op, args: rec.args, approved: !!rec.approved } });
+  }
+  if (p === "helper/runner/result" && req.method === "POST") {
+    const id = String((body && body.id) || "").replace(/[^a-z0-9]/g, "");
+    const rec = id && parseRec(await env.KV.get(`helperjob:${id}`));
+    if (!rec) return Response.json({ ok: false, error: "not_found" }, { status: 404 });
+    let result = (body && body.result && typeof body.result === "object") ? body.result : { ok: false, error: "bad_result" };
+    if (JSON.stringify(result).length > 8000) result = { ok: false, error: "result_too_large" };
+    rec.result = result; rec.state = result.ok ? "done" : "failed"; rec.doneAt = Date.now();
+    if (rec.args) delete rec.args.text; // typed text does not linger in KV
+    await env.KV.put(`helperjob:${rec.id}`, JSON.stringify(rec), { expirationTtl: 3600 });
+    return Response.json({ ok: true });
+  }
+  return Response.json({ ok: false, error: "not_found" }, { status: 404 });
+}
+
 async function appApi(req, env, url, ctx) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: appCors(req) });
   const p = url.pathname.slice(5);
@@ -4439,6 +4533,7 @@ async function appApi(req, env, url, ctx) {
   if (p.startsWith("setup/runner/")) return appSetupRunner(req, env, p, url, body, ctx);
   if (p.startsWith("lingermodel/")) return lingerModelProxy(req, env, p, body); // Linger BYOK proxy: pre-auth, Bearer check inside
   if (p.startsWith("voice/runner/")) return appVoiceRunner(req, env, p, url, body); // v50 (V4): pre-auth, x-runner-key inside
+  if (p.startsWith("helper/runner/")) return helperRunner(req, env, p, url, body); // helper API cloud pickup: pre-auth, x-runner-key inside
   const u = await appAuth(env, req);
   if (!u || !u.ok) return appJson(req, { ok: false, error: "login" }, 401);
   const lang = body.lang === "en" || url.searchParams.get("lang") === "en" ? "en" : "te";
@@ -4446,7 +4541,7 @@ async function appApi(req, env, url, ctx) {
   // generous (polling), chat is bounded, heavy starts are tightest.
   {
     const heavy = ["create_old", "agent", "upload", "edit", "image", "voice", "browse"].some(h => p === h || p.startsWith(h + "/"));
-    const chatty = p === "chat" || p === "assist";
+    const chatty = p === "chat" || p === "assist" || p === "helper";
     const rl = heavy ? rlCheck(u.n, "heavy", 8, 60000) : chatty ? rlCheck(u.n, "chat", 30, 60000) : rlCheck(u.n, "read", 180, 60000);
     if (!rl.ok) return appJson(req, { ok: false, busy: true, retry_s: rl.retry_s, error: lang === "en" ? `Too many requests right now — try again in ${rl.retry_s}s.` : `Ippudu chala requests vachayi — ${rl.retry_s}s tarvatha malli try cheyyi.` }, 429);
     if (heavy && req.method === "POST") { const hg = await heavyGate(env); if (!hg.ok) return appJson(req, { ok: false, busy: true, retry_s: hg.retry_s, error: lang === "en" ? "Julie is busy with many jobs right now — your job was not started and no tokens were cut. Try again in a minute." : "Julie ippudu chala panulatho busy ga undhi — nee pani start avvaledu, tokens emi cut avvaledu. Oka nimisham tarvatha malli try cheyyi." }, 429); }
@@ -4478,6 +4573,8 @@ async function appApi(req, env, url, ctx) {
   // CHAT phone task (Ajju 2026-12-08): a multi-step phone request from
   // chat ("open Insta and search ... and show me") becomes a phone task
   // driven by the bubble driver loop — not a one-shot "open" action.
+  if (p === "helper" && req.method === "POST") { const r = await helperRoute(env, u, body, lang); return appJson(req, r.out, r.code); } // helper API: route op to phone action or cloud queue
+  if (p === "helper" && req.method === "GET") { const r = await helperJobGet(env, u, url.searchParams.get("id") || ""); return appJson(req, r.out, r.code); }
   if (p === "phone-task" && req.method === "POST") { const t = await chatPhoneTaskCreate(env, u.n, (body && body.goal) || ""); if (!t) return appJson(req, { ok: false, error: "bad_goal" }, 400); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); }
   if (p === "phone-task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await sixPhoneTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "chat") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); } let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.id && t.kind === "chat") tasks.push(t); } } catch {} tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); const active = tasks.find(t => t.state !== "done" && t.state !== "failed") || tasks[0] || null; return appJson(req, { ok: true, task: chatPhoneTaskPublic(active) }); }
   if (p === "phone-task/step" && req.method === "POST") { const r = await chatPhoneTaskStep(env, u, body); return appJson(req, r, r.ok ? 200 : 400); }
