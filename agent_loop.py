@@ -781,9 +781,22 @@ def _voice_reword_hint(history):
             continue
         if result.startswith("FAILED:") and \
                 "failed on sentence" in result:
-            return ("divi_voice FAILED on a named sentence: "
-                    "reword that one sentence in the script "
-                    "file with edit_file, run script_check, "
+            # M43: name the exact sentence and the exact edit —
+            # a vague "reword that sentence" deadlocked the
+            # brain against the repeat guard for 100 steps.
+            import re as _re
+            _m = _re.search(r"failed on sentence '([^']+)'",
+                            result)
+            _sent = _m.group(1) if _m else ""
+            return ("divi_voice FAILED on a named sentence"
+                    + (f": {_sent!r}" if _sent else "")
+                    + ". reword ONLY that sentence now with "
+                    "edit_file: {\"path\": \"script.txt\", "
+                    "\"old_text\": "
+                    + (f"{_sent!r}" if _sent else
+                       "\"<the failing sentence>\"")
+                    + ", \"new_text\": \"<same meaning, at "
+                    "least 6 words>\"}. Then run script_check, "
                     "then call divi_voice again. Do not call "
                     "divi_voice unchanged.")
         if result.startswith("ok:"):
@@ -1528,10 +1541,16 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
             pass  # a broken stop poll is "no signal", never a dead loop
         offered = selected_tools if selected_tools else tools
         if director and _voice_reword_hint(history):
-            offered = [t for t in offered if t["name"] in (
+            # M43: once the record is read, only the reword
+            # tools stay offered — read-only loops cannot
+            # starve the edit the hint names.
+            _rw_tools = ("edit_file", "script_check",
+                         "divi_voice") if record_read else (
                 "edit_file", "file_read", "script_check",
                 "divi_voice", "director_check", "job_state",
-                "get_history")]
+                "get_history")
+            offered = [t for t in offered
+                       if t["name"] in _rw_tools]
         elif director:
             nxt = _next_step()
             if nxt:
@@ -1821,10 +1840,8 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
         if gate_refusal is None and name == "divi_voice" \
                 and _voice_reword_hint(history):
             gate_refusal = (
-                "REFUSED (reword guard): divi_voice failed "
-                "on a named sentence. Reword that sentence "
-                "with edit_file, run script_check, then "
-                "call divi_voice again.")
+                "REFUSED (reword guard): "
+                + _voice_reword_hint(history))
         # App-fix guard (app loop run 2): after an
         # html_app_check failure, re-checking before any file
         # mutation is refused — the fix comes first.
@@ -1858,7 +1875,12 @@ def run_loop(goal, tools, brain=None, record=None, stop=None,
         # the repeat and name the next plan step.
         if gate_refusal is None and tool is not None \
                 and not tool.get("mutating") \
-                and not tool.get("needs_allow"):
+                and not tool.get("needs_allow") \
+                and not (name == "file_read"
+                         and _voice_reword_hint(history)):
+            # M43: while a voice reword is pending, file_read
+            # stays available — the brain needs the exact
+            # script text to form the edit.
             key = (name, _arg_summary(action))
             if key in seen_readonly:
                 nxt = _next_step()

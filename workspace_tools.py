@@ -72,7 +72,26 @@ def _confined(root_real, path_arg):
     else None (the caller refuses). An absolute path_arg is honoured
     only when it too resolves inside the root."""
     p = str(path_arg or "")
-    cand = p if os.path.isabs(p) else os.path.join(root_real, p)
+    # M38/M41 (2026-12-06): a brain wrote "~/workspace/.../script.txt"
+    # and confinement silently created a literal "~" directory
+    # inside the workspace. Refusing home-style paths made the
+    # brain loop on the same path (M41), so normalize instead:
+    # strip "~/" and a leading "workspace/" segment, then confine.
+    # A legacy literal-"~" file from before this fix still resolves
+    # for reads so an in-flight job keeps its script.
+    if p == "~" or "/~/" in p:
+        return None
+    if p.startswith("~/"):
+        legacy = os.path.realpath(os.path.join(root_real, p))
+        p = p[2:]
+        if p.startswith("workspace/"):
+            p = p[len("workspace/"):]
+        cand = os.path.join(root_real, p)
+        if not os.path.exists(cand) and os.path.isfile(legacy) \
+                and legacy.startswith(root_real + os.sep):
+            return legacy
+    else:
+        cand = p if os.path.isabs(p) else os.path.join(root_real, p)
     real = os.path.realpath(cand)
     if real == root_real:
         return real

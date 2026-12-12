@@ -102,6 +102,17 @@ def script_check(text, wpm=150, short=False, outro=None):
                     line, re.I) or line.lstrip().startswith("#")]
     urls = re.findall(r"https?://|www\.", body, flags=re.I)
     issues = []
+    # M42: ultra-short sentences fail Divi's pace guard (onset rate
+    # outside the locked band) and grind the voice step for tens of
+    # minutes; catch them here, before voice.
+    for sent in re.split(r"[.!?]+", body):
+        sw = re.findall(r"[A-Za-z0-9']+", sent)
+        if 0 < len(sw) < 6:
+            issues.append(
+                "sentence too short for Divi voice pace guard "
+                f"({len(sw)} words): {sent.strip()[:60]!r} — "
+                "lengthen it to at least 6 words")
+            break
     if short and hook_words > 8:
         issues.append(f"short hook is {hook_words} words — aim for 8 or fewer")
     if tells:
