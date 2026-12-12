@@ -3,7 +3,7 @@
 Run with shell credentials provider cloudflare-divya:  python3 build_app_worker.py [--deploy]"""
 import base64, json, os, subprocess, sys
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), "divya-app")
-TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".png": "image/png", ".webmanifest": "application/manifest+json"}
+TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".png": "image/png", ".webp": "image/webp", ".webmanifest": "application/manifest+json"}
 files = {}
 for f in sorted(os.listdir(D)):
     ext = os.path.splitext(f)[1]
