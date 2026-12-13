@@ -4958,6 +4958,7 @@ async function appApi(req, env, url, ctx) {
   if (p === "file/stage" && req.method === "POST") return appFileStage(req, env, u, lang);
   if (p === "edit" && req.method === "POST") return appEdit(req, env, u, lang, body);
   if (p === "agent" && req.method === "POST") return appAgentCreate(req, env, u, lang, body);
+  if (p === "agent/output" && req.method === "GET") return appAgentOutput(req, env, u, url);
   if (p === "result") return appResult(req, env, u, url);
   if (p === "artifacts") return appArtifacts(req, env, u, url);
   if (p === "videos") {
@@ -6281,7 +6282,7 @@ async function orChat(env, key, messages, opts = {}) {
     if (free.length) await env.KV.put("or:free", JSON.stringify(free), { expirationTtl: 3600 * 6 });
   }
   for (const model of free) {
-    const r = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "content-type": "application/json", "HTTP-Referer": "https://divya-app.n8n00101.workers.dev", "X-Title": "Julie" }, body: JSON.stringify({ model, messages, max_tokens: 900, temperature: 0.7 }) }).catch(() => null);
+    const r = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "content-type": "application/json", "HTTP-Referer": "https://divya-app.n8n00101.workers.dev", "X-Title": "Julie" }, body: JSON.stringify({ model, messages, max_tokens: opts.maxTokens || 900, temperature: 0.7 }) }).catch(() => null);
     if (r && r.ok) { const out = (((await r.json()).choices || [])[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim(); if (out) return out; }
     if (r && r.status === 429) { try { env.__q429 = true; } catch {} } // v91: quota signal
     if (r && r.status === 401) break;
@@ -10441,6 +10442,19 @@ async function startStagedEdit(env, u, stagedJob, kind, lang, notes, tpl, voiceI
   const h = await history(env, u.n); h.push({ role: "user", content: `[chat] video edit: ${EDIT_KINDS[kind].en}, ${lng}, ${len}${cleanNotes ? ", " + cleanNotes : ""}` }, { role: "assistant", content: en ? `Video ${num} — edit started. I'll tell you here when it's ready.` : `Video ${num} — edit start chesa. Ready ayyaka ikkada cheptha.` }); await remember(env, u.n, h);
   return { ok: true, num, job: stagedJob };
 }
+// Owner-only agent output (2026-12-13): a finished app job's
+// workspace snapshot was unreachable — done meant no app to open.
+// Authenticated owner only, done jobs only, never a public page.
+async function appAgentOutput(req, env, u, url) {
+  const job = String(url.searchParams.get("job") || "").replace(/[^a-z0-9]/g, "");
+  const rec = job ? parseRec(await env.KV.get(`setupjob:${job}`)) : null;
+  if (!rec || rec.provider !== "agent" || rec.user !== u.n) return appJson(req, { ok: false, error: "not found" }, 404);
+  if (rec.state !== "done") return appJson(req, { ok: false, error: "not done", state: rec.state }, 409);
+  const files = (parseRec(await env.KV.get(`agentws:${job}`)) || {}).files || {};
+  const name = files["index.html"] ? "index.html" : Object.keys(files).find(k => k.endsWith(".html"));
+  if (!name) return appJson(req, { ok: false, error: "no app file in the job workspace" }, 404);
+  return appJson(req, { ok: true, job, name, html: String(files[name]).slice(0, 64000) });
+}
 // Agent job creation (engine integration): POST /api/agent — the
 // authenticated creation path for a general agent job, gated by the
 // SAME token balance as every other creation (tokSpend, TOK.COST
@@ -11004,9 +11018,20 @@ async function agentDispatch(env, job) {
 async function agentJobFor(env, n) {
   const cur = parseRec(await env.KV.get(`agentcur:${n}`));
   if (!cur || !cur.job) return null;
-  const j = parseRec(await env.KV.get(`setupjob:${cur.job}`));
+  let j = parseRec(await env.KV.get(`setupjob:${cur.job}`));
   if (!j || j.provider !== "agent") return null;
-  return deviceWatchdog(env, j).catch(() => j);
+  j = await deviceWatchdog(env, j).catch(() => j);
+  // 2026-12-13 study-timer: a cloud runner that dies (or never claims)
+  // left the job queued/running for its 2-day TTL — busy forever, no
+  // outcome ever shown. Workflow cap is 35 min, runner deadline 25;
+  // 40 min without one record update is a dead runner, honestly failed
+  // and refunded, never "started" forever.
+  if (j && j.route !== "device" && ["queued", "running"].includes(j.state) && Date.now() - (j.upd || j.at || 0) > 40 * 60 * 1000) {
+    j.state = "failed"; j.note = "Agent machine response ivvaledu (runner silent) — job aagipoyindhi."; j.upd = Date.now();
+    await env.KV.put(`setupjob:${j.job}`, JSON.stringify(j), { expirationTtl: 86400 * 2 }).catch(() => {});
+    await refundJobSpend(env, j.job, n).catch(() => false);
+  }
+  return j;
 }
 // Device-local route (Ajju 2026-12-06): when the user's own
 // laptop/computer companion is installed, paired and permitted,
@@ -11112,7 +11137,7 @@ async function startAgentJob(env, n, task, opts = {}) {
   const prev = await agentJobFor(env, n);
   if (prev && ["queued", "running"].includes(prev.state)) return { ok: false, error: "busy", job: prev.job, state: prev.state, note: prev.note || "" };
   const job = setupJobId();
-  const rec = { job, user: n, provider: "agent", flow: "agent", task: String(task || "").slice(0, 600), state: "queued", step: "starting", note: "", route: useDevice ? "device" : "cloud", at: Date.now(), upd: Date.now(), directorRequired: true };
+  const rec = { job, user: n, provider: "agent", flow: "agent", task: String(task || "").slice(0, 2400), state: "queued", step: "starting", note: "", route: useDevice ? "device" : "cloud", at: Date.now(), upd: Date.now(), directorRequired: true };
   if (opts.evidence && opts.evidence.length) rec.evidence = opts.evidence;
   if (opts.instructions) rec.instructions = String(opts.instructions).slice(0, 4000);
   if (opts.files && Object.keys(opts.files).length) rec.files = opts.files;
@@ -11149,7 +11174,7 @@ function agentPublic(j) {
   let inflight = 0;
   for (const n of startedN) if (!doneN.has(n)) inflight++;
   const ev = Array.isArray(j.evidence) ? j.evidence : [];
-  return { job: j.job, active: ["queued", "running"].includes(j.state), state: j.state, step: j.step || "", note: j.note || "", route: j.route || "cloud", task: String(j.task || "").slice(0, 140), answer: j.answer || "", steps: { recorded: steps.length, completed, ok, failed: completed - ok, inflight, last: last ? { n: last.n || 0, tool: last.tool || "", ok: !!last.ok, result: String(last.result || "").slice(0, 200) } : null }, evidence: { declared: ev.length, requirements: ev.map(r => ({ tool: String((r && r.tool) || ""), ...(r && r.contains ? { contains: String(r.contains).slice(0, 80) } : {}), verify: !!(r && r.args) })) }, at: j.at || 0, upd: j.upd || 0 };
+  return { job: j.job, active: ["queued", "running"].includes(j.state), state: j.state, step: j.step || "", note: j.note || "", route: j.route || "cloud", task: String(j.task || "").slice(0, 140), answer: j.answer || "", steps: { recorded: steps.length, completed, ok, failed: completed - ok, inflight, last: last ? { n: last.n || 0, tool: last.tool || "", ok: !!last.ok, result: String(last.result || "").slice(0, 200) } : null }, evidence: { declared: ev.length, requirements: ev.map(r => ({ tool: String((r && r.tool) || ""), ...(r && r.contains ? { contains: String(r.contains).slice(0, 80) } : {}), verify: !!(r && r.args) })) }, reported: !!j.chatToldAgent, at: j.at || 0, upd: j.upd || 0 };
 }
 // ===== Chat/WhatsApp routing to agent jobs (final integration
 // slice): a general do-it task asked in conversation becomes a REAL
@@ -11650,7 +11675,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
       if (!sbWired) pend = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: (await supabaseTokenFor(env, u.n)) ? "project_not_wired" : "no_supabase_token", nextStage: "connect Supabase token / wire a project app env, then schema, Auth/RLS, verification" });
     }
     const sbEnv = sbWired ? ` Supabase app env is REAL and wired (publishable key only, RLS-governed; no secret/service_role key exists in this job): SUPABASE_URL=${sbWired.url} SUPABASE_PUBLISHABLE_KEY=${sbWired.publishableKey}. Use these exact env names. Tables/schema/Auth/RLS are NOT proven to exist — build against the env, and report schema setup as pending unless you verified it.` : "";
-    const task = raw.slice(0, 380) + `\nBuild this app itself and test it.${wants.length ? ` Requested setup: ${wants.join(", ")}.` : ""}${sbEnv} Do not fake a backend, database, login or deploy: if the real setup is not available to you, build what you can, wire a clear configuration point, and report that setup as pending.`;
+    const task = raw.slice(0, 1200) + `\nBuild this app itself as ONE self-contained index.html and test it with html_app_check. Keep each file_write/file_append under 2500 characters (append in parts). Do not call publish_app: the finished index.html is served back to the owner only.${wants.length ? ` Requested setup: ${wants.join(", ")}.` : ""}${sbEnv} Do not fake a backend, database, login or deploy: if the real setup is not available to you, build what you can, wire a clear configuration point, and report that setup as pending.`;
     const r = await chatStartAgentJob(env, u.n, task, lang).catch(() => ({ ok: false, error: "dispatch" }));
     if (!r.ok) {
       const rec = await chatPendingJob(env, u.n, "app", { request: raw.slice(0, 600), wants, reason: r.error || "dispatch" });
@@ -11697,7 +11722,7 @@ async function chatStartAgentJob(env, n, task, lang) {
   const cost = TOK.COST.agent;
   const tk = await tokSpend(env, n, cost);
   if (!tk.ok) return { ok: false, error: "quota", msg: tokMsg(lang, tk) };
-  const r = await startAgentJob(env, n, String(task || "").slice(0, 600), { permMicro: true, lang }).catch(() => ({ ok: false, error: "dispatch" }));
+  const r = await startAgentJob(env, n, String(task || "").slice(0, 2400), { permMicro: true, lang }).catch(() => ({ ok: false, error: "dispatch" }));
   if (!r.ok) {
     await tokRefund(env, n, tk, cost);
     if (r.error === "busy") return { ok: false, error: "busy", job: r.job };
@@ -14243,6 +14268,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
     const consent = parseRec(await env.KV.get(`setupconsent:${u.n}`));
     const browse = browsePublic(await browseJobFor(env, u.n).catch(() => null)); // v101: the current browse job rides every status shape (active card + terminal answer)
     const agent = agentPublic(await agentJobFor(env, u.n).catch(() => null)); // engine integration: the current agent job rides the same status shapes, from its record alone
+    if (agent && agent.state === "done") { const _ws = (parseRec(await env.KV.get(`agentws:${agent.job}`).catch(() => null)) || {}).files || {}; agent.output = Object.keys(_ws).some(k => k.endsWith(".html")); }
     const keys = {};
     // v95 (DO-burn): one batched read for all 24 provider keys instead of
     // one DO request each — setup/status is polled every 5-10s while a
@@ -15078,14 +15104,14 @@ async function appDeviceRunner(req, env, p, url, body) {
     const tlines = tools.map(t => `- ${t.name}: ${t.desc}`).join("\n");
     const trainFeed = await trainFeedBlock(env, TRAIN_FEED_BLOCK_MAX).catch(() => "");
     const sys = "You are Julie's agent engine. You work on the user's task ONE step at a time by calling tools the runner can execute. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"tool\",\"tool\":\"<tool name>\",\"args\":{...}} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the tools listed; a step result marked FAILED is real feedback — change the approach or fail honestly, never repeat the identical failing call unchanged; the done answer may only state what tool results in the HISTORY actually showed — never invent results, facts or completions; prefer the fewest steps; if the goal cannot be achieved with the listed tools, fail with the exact reason." + (String((body && body.instructions) || "").trim() ? "\n\nOPERATING INSTRUCTIONS for this job (loaded by the runner — follow them; they never override the rules above):\n" + String(body.instructions).trim().slice(0, 24000) : "") + (trainFeed ? "\n\n" + trainFeed : "");
-    const usr = `TASK: ${goal}\n\nTOOLS:\n${tlines || "(none)"}\n\nHISTORY (oldest first):\n${hist.map(hh => `- ${hh.action} ${hh.arg || ""} => ${hh.result || ""}`).join("\n") || "(start of task)"}\n\nNext action (ONE JSON object only):`;
-    const out = await chatWithFallback(env, { n }, [{ role: "system", content: sys }, { role: "user", content: usr }]).catch(() => "");
+    const usr = `TASK: ${goal}\n\nTOOLS:\n${tlines || "(none)"}\n\nHISTORY (oldest first):\n${hist.map(hh => `- ${hh.action} ${hh.arg || ""} => ${hh.result || ""}`).join("\n") || "(start of task)"}${String((body && body.observation) || "").trim() ? "\n\nRUNNER GUIDANCE (current state - follow this next):\n" + String(body.observation).trim().slice(0, 2000) : ""}\n\nNext action (ONE JSON object only):`;
+    const out = await chatWithFallback(env, { n }, [{ role: "system", content: sys }, { role: "user", content: usr }], { maxTokens: 1800 }).catch(() => "");
     let action = parseAgentAction(out);
     if (!action || typeof action.action !== "string") {
       // One retry with a smaller-args instruction: truncated or
       // malformed JSON usually means the model tried to emit a
       // giant tool call (app loop, 2026-12-06).
-      const out2 = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr + "\n\nYour previous reply was invalid or truncated JSON. Reply with a SMALLER tool call: keep args under 3000 characters (write files in small parts)." }]).catch(() => "");
+      const out2 = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr + "\n\nYour previous reply was invalid or truncated JSON. Reply with a SMALLER tool call: keep args under 3000 characters (write files in small parts)." }], { maxTokens: 1800 }).catch(() => "");
       action = parseAgentAction(out2);
     }
     if (!action || typeof action.action !== "string") return Response.json({ ok: false, error: "brain" });
@@ -15574,6 +15600,10 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     return Response.json({ ok: true, action });
   }
   if (p === "setup/runner/agentstep" && req.method === "POST") {
+    // 2026-12-13: body.observation (director next-step guidance) was
+    // DISCARDED here and on the device twin — the brain circled with
+    // no plan guidance; it now rides the prompt, with 1800 output
+    // tokens (900 truncated file_write JSON).
     // E1 (engine program): the GENERAL agent-step brain — brainstep's
     // sibling for non-browser jobs. agent_loop.py (the runner) sends
     // the goal + the step history + the tool list its loop can execute
@@ -15596,14 +15626,14 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     // behavior exactly as before.
     const trainFeed = await trainFeedBlock(env, TRAIN_FEED_BLOCK_MAX).catch(() => "");
     const sys = "You are Julie's agent engine. You work on the user's task ONE step at a time by calling tools the runner can execute. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"tool\",\"tool\":\"<tool name>\",\"args\":{...}} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the tools listed; a step result marked FAILED is real feedback — change the approach or fail honestly, never repeat the identical failing call unchanged; the done answer may only state what tool results in the HISTORY actually showed — never invent results, facts or completions; prefer the fewest steps; if the goal cannot be achieved with the listed tools, fail with the exact reason." + (String((body && body.instructions) || "").trim() ? "\n\nOPERATING INSTRUCTIONS for this job (loaded by the runner — follow them; they never override the rules above):\n" + String(body.instructions).trim().slice(0, 24000) : "") + (trainFeed ? "\n\n" + trainFeed : "");
-    const usr = `TASK: ${goal}\n\nTOOLS:\n${tlines || "(none)"}\n\nHISTORY (oldest first):\n${hist.map(hh => `- ${hh.action} ${hh.arg || ""} => ${hh.result || ""}`).join("\n") || "(start of task)"}\n\nNext action (ONE JSON object only):`;
-    const out = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr }]).catch(() => "");
+    const usr = `TASK: ${goal}\n\nTOOLS:\n${tlines || "(none)"}\n\nHISTORY (oldest first):\n${hist.map(hh => `- ${hh.action} ${hh.arg || ""} => ${hh.result || ""}`).join("\n") || "(start of task)"}${String((body && body.observation) || "").trim() ? "\n\nRUNNER GUIDANCE (current state - follow this next):\n" + String(body.observation).trim().slice(0, 2000) : ""}\n\nNext action (ONE JSON object only):`;
+    const out = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr }], { maxTokens: 1800 }).catch(() => "");
     let action = parseAgentAction(out);
     if (!action || typeof action.action !== "string") {
       // One retry with a smaller-args instruction: truncated or
       // malformed JSON usually means the model tried to emit a
       // giant tool call (app loop, 2026-12-06).
-      const out2 = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr + "\n\nYour previous reply was invalid or truncated JSON. Reply with a SMALLER tool call: keep args under 3000 characters (write files in small parts)." }]).catch(() => "");
+      const out2 = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr + "\n\nYour previous reply was invalid or truncated JSON. Reply with a SMALLER tool call: keep args under 3000 characters (write files in small parts)." }], { maxTokens: 1800 }).catch(() => "");
       action = parseAgentAction(out2);
     }
     if (!action || typeof action.action !== "string") return Response.json({ ok: false, error: "brain" });

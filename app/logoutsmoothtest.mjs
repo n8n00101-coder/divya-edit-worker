@@ -72,7 +72,7 @@ ok(shouldEndJulieSession({ ...base, issuedAt: 10_000_000 - 91000 }), "past KV gr
 const app = readFileSync(new URL("./app.js", import.meta.url), "utf8");
 const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
 const srv = readFileSync(new URL("../cfworker/divya.js", import.meta.url), "utf8");
-ok(app.includes('APP_V = "julie-v220"') && sw.includes('V = "julie-v220"'), "app/sw versions in sync");
+ok((app.match(/APP_V = "(julie-v\d+)"/)||[])[1] && (app.match(/APP_V = "(julie-v\d+)"/)||[])[1] === (sw.match(/V = "(julie-v\d+)"/)||[])[1], "app/sw versions in sync");
 ok(!/loadConnect\(\); loadModel\(\); warmVoices\(\);/.test(app), "boot does not eager-load connect/model/Kokoro");
 ok(app.includes("apiInflight") && app.includes("loadConnectP"), "GET + connect single-flight");
 ok(app.includes('localStorage.getItem("julieIntroSeen")'), "intro once ever");
