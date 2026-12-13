@@ -2019,3 +2019,10 @@ body.chat-only #s-chat .msgs{padding-top:12px!important}
 #s-profile .row .r{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere}
 #s-profile .row>span:first-child{flex:0 0 auto}
 .intro-scene{overflow:hidden}
+
+/* v225: auth owns the screen — the fixed update banner (bottom:158px)
+   sat over the Log in button and ate its tap on the dummy phone, and a
+   voice toast covered the form. Neither overlay renders while login/
+   signup is open, whatever JS state they are in; auth messages are
+   inline in the form. The banner returns after login (enter()). */
+body.auth-open .upd-banner,body.auth-open .toast{display:none!important}

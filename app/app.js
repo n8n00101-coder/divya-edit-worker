@@ -26,7 +26,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v223";
+const APP_V = "julie-v225";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -34,6 +34,15 @@ const CHAT_ONLY = /[?&#]bubble=1\b/.test(location.hash) || /(?:^|[?&])bubble=1\b
 if (CHAT_ONLY) document.body.classList.add("chat-only");
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href; // works at / and at /divya-edit-worker/app/
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+/* v225: the auth screen owns the screen. A v224 service-worker-only
+   bump (APP_V stayed v223) made checkUpdate() show the fixed "New
+   version" banner forever; at bottom:158px it sat over the Log in
+   button on the dummy phone and ate the tap (button stayed enabled,
+   no request, no error, twice), with a voice toast over it too.
+   Overlays never render while auth is open (JS guard + CSS), a pending
+   update is offered after login, and a new worker never reloads the
+   page out from under typed credentials. */
+const authOpen = () => { const e = $("#login"); return !!e && !e.hidden; };
 const store = { get: (k, d) => { try { const v = localStorage.getItem("dv_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => localStorage.setItem("dv_" + k, JSON.stringify(v)), del: k => localStorage.removeItem("dv_" + k) };
 const S = { token: store.get("token", ""), tok: store.get("tok", null), number: store.get("number", ""), acct: store.get("acct", null), pubid: store.get("pubid", ""), waPhone: store.get("waPhone", ""), admin: store.get("admin", false), lang: store.get("lang", "en"), voice: store.get("voice", true), vf: store.get("vf", false), blind: store.get("blind", false), theme: store.get("theme", "light"), wake: store.get("wake", false), consent: store.get("consent", false), voiceId: store.get("voiceId", "house-julie"), lvMini: store.get("lvMini", false) };
 if (!store.get("museLightV149", false)) { S.theme = "light"; store.set("theme", "light"); store.set("museLightV149", true); } // v149: Ajju selected Muse Design 4 clean light — existing phones move to it once; Settings can change it after.
@@ -305,7 +314,7 @@ function applyTheme() {
   $$('meta[name="theme-color"]').forEach(m => { m.removeAttribute("media"); m.content = dark ? "#212121" : "#FFFFFF"; });
 }
 function announce(msg) { const e = $("#sr"); e.textContent = ""; setTimeout(() => e.textContent = msg, 60); }
-function toast(msg, say) { const e = $("#toast"); if (!e) { if (say || S.vf) speak(msg); return; } e.textContent = msg; e.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("show"), 3000); if (say || S.vf) speak(msg); }
+function toast(msg, say) { const e = $("#toast"); if (!e || authOpen()) { if (say || S.vf) speak(msg); return; } /* v225: no visual toast over login; blind/voice users still hear it, auth errors are inline */ e.textContent = msg; e.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("show"), 3000); if (say || S.vf) speak(msg); }
 function sheet(msg, btns, voice) {
   // v202: when a voice option is given, the Allow is ALSO asked by voice
   // (startVoiceAllow speaks + listens); a tap resolves it first so there
@@ -723,7 +732,7 @@ function setTab(v, focus = true) { authTab = v; store.set("authTab", v); showFor
 $$("#authTabs button").forEach(b => b.onclick = () => setTab(b.dataset.v));
 $("#authTabs").addEventListener("keydown", e => { if (!/Arrow(Left|Right)/.test(e.key)) return; const v = ["pw", "su", "wa"], i = v.indexOf(authTab); setTab(v[(i + (e.key === "ArrowRight" ? 1 : 2)) % 3], false); $("#tab-" + authTab).focus(); });
 $$(".eye").forEach(b => b.onclick = () => { const i = b.parentElement.querySelector("input"); const show = i.type === "password"; i.type = show ? "text" : "password"; b.setAttribute("aria-pressed", show); });
-function showLogin() { $("#main").hidden = true; $("#login").hidden = false; $("#bubble").hidden = true; $("#bubblePanel").hidden = true; setTab(authTab, false); vaStop(); setTimeout(() => { const ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return; $({ pw: "#pwId", su: "#suName", wa: "#num" }[authTab]).focus(); }, 300); netCheck(); }
+function showLogin() { $("#main").hidden = true; $("#login").hidden = false; document.body.classList.add("auth-open"); { const te = $("#toast"); if (te) te.classList.remove("show"); const ub = $("#updBanner"); if (ub) ub.hidden = true; } /* v225: a toast/banner left over from the app never follows the user onto login */ $("#bubble").hidden = true; $("#bubblePanel").hidden = true; setTab(authTab, false); vaStop(); setTimeout(() => { const ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return; $({ pw: "#pwId", su: "#suName", wa: "#num" }[authTab]).focus(); }, 300); netCheck(); }
 const whoAmI = () => S.number ? "+" + S.number : (S.acct?.email || "");
 const normId = v => { v = v.trim(); return v.includes("@") ? v.toLowerCase() : v.replace(/[^\d+]/g, ""); };
 function setSession(d) { if (activeServerId() === "primary") { S.token = d.token; store.set("token", S.token); } else saveTokenForActive(d.token); S.number = d.number || S.number || ""; S.acct = d.account || S.acct || null; S.pubid = d.pubid || d.account?.pubid || S.pubid || ""; store.set("pubid", S.pubid); S.waPhone = d.wa_phone || d.account?.wa_phone || S.waPhone || ""; store.set("waPhone", S.waPhone); if (activeServerId() === "primary") { store.set("sessAt", Date.now()); store.set("sessRefreshAt", Date.now()); } try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch {} S.admin = false; adminCheckState = "unknown"; store.set("number", S.number); store.set("acct", S.acct); store.set("admin", false); applyAdmin(); loadServers(); }
@@ -737,16 +746,25 @@ function showAuthErr(msg) {
   }
 }
 async function authCall(btn, path, json, onOk) {
+  if (btn.disabled) return null; // v225: click + submit (or a double tap) is ONE request
   showAuthErr(""); btn.disabled = true;
   try { const d = await api(path, { method: "POST", json }); if (!d.ok) { const msg = (d.error || t("netErr")) + (d.tries_left > 0 && d.tries_left < 5 ? t("triesLeft", d.tries_left) : ""); showAuthErr(msg); if (S.vf) speak(msg); return d; } await onOk(d); return d; }
   catch (e) { showAuthErr(e.message === "net" ? errText(e) : t("netErr")); }
   finally { btn.disabled = false; }
 }
-$("#pwForm").onsubmit = e => {
-  e.preventDefault(); const id = normId($("#pwId").value), pw = $("#pwPass").value;
-  if (!id) { $("#loginErr").textContent = t("needId"); return $("#pwId").focus(); } if (!pw) { $("#loginErr").textContent = t("needPw"); return $("#pwPass").focus(); }
+/* v225: ONE login path, bound to BOTH the button tap and the form
+   submit (Enter key). The tap no longer depends on native form
+   submission reaching the handler in a WebView, validation errors
+   land inside the visible form (not only #loginErr below it), and
+   authCall's in-flight guard makes tap+submit a single request. */
+function submitPwLogin() {
+  if ($("#pwBtn").disabled) return;
+  const id = normId($("#pwId").value), pw = $("#pwPass").value;
+  if (!id) { showAuthErr(t("needId")); return $("#pwId").focus(); } if (!pw) { showAuthErr(t("needPw")); return $("#pwPass").focus(); }
   authCall($("#pwBtn"), "auth/login", { id, password: pw }, d => { $("#pwPass").value = ""; setSession(d); enter(); });
-};
+}
+$("#pwForm").onsubmit = e => { e.preventDefault(); submitPwLogin(); };
+$("#pwBtn").onclick = e => { e.preventDefault(); submitPwLogin(); };
 $("#suForm").onsubmit = e => {
   e.preventDefault();
   const json = { name: $("#suName").value.trim(), email: $("#suEmail").value.trim(), phone: $("#suPhone").value.replace(/[^\d+]/g, ""), password: $("#suPass").value };
@@ -1103,7 +1121,7 @@ function waitVoices(ms = 2000) {
 }
 /* Toast that never speaks (speak() uses it for its own failures — a speaking
    toast there would recurse forever). */
-function toastPlain(msg) { const e = $("#toast"); if (!e) return; e.textContent = msg; e.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("show"), 4000); }
+function toastPlain(msg) { const e = $("#toast"); if (!e || authOpen()) return; /* v225: voice/Kokoro failures never cover login */ e.textContent = msg; e.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("show"), 4000); }
 // v155 (Ajju screenshot): a voice failure inside chat is a normal
 // in-chat message in the chat's own language — never an English
 // popup covering the conversation.
@@ -7443,7 +7461,7 @@ async function refreshSession() {
   try { const d = await api("session/refresh", { method: "POST", json: {}, primary: true }); if (d && d.ok) store.set("sessRefreshAt", Date.now()); } catch {} // offline/5xx: session untouched, retried next open
 }
 function enter() {
-  $("#login").hidden = true; $("#main").hidden = false; $("#me").textContent = t("loggedIn", whoAmI()); $("#drawerMe").textContent = whoAmI(); renderAcct(); applyAdmin(); if (S.tok) showQuota(); refreshMe();
+  $("#login").hidden = true; $("#main").hidden = false; document.body.classList.remove("auth-open"); setTimeout(() => { if (updPendingV && updPendingV !== APP_V) showUpdBanner(updPendingV); }, 0); /* v225: an update found on the login screen is offered now, never over the form (timeout: upd* are declared below boot) */ $("#me").textContent = t("loggedIn", whoAmI()); $("#drawerMe").textContent = whoAmI(); renderAcct(); applyAdmin(); if (S.tok) showQuota(); refreshMe();
   loadHistory(); restoreOfflineQueue(); schedule(); cur = ""; /* v220: Connect/Model load on their own screens (route), Kokoro on voice intent — boot no longer fires them + DM + a ~90 MB model */
   setTimeout(refreshSession, 4000); // sliding 30-day session, at most daily, never blocking boot
   route(); setTimeout(() => $("#screen-title").focus({ preventScroll: true }), 50);
@@ -7474,8 +7492,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { up
    controlling the page, and never mid-send or mid-job). ---------- */
 let updShown = false, updPendingV = "";
 function updDismissedV() { try { return localStorage.getItem("updDismissedV") || ""; } catch { return ""; } }
-function showUpdBanner(v) { if (v === updDismissedV()) return; if (updShown && updPendingV === v) return; updShown = true; updPendingV = v; const b = $("#updBanner"); if (!b) return; $("#updText").textContent = t("updBanner", v); b.hidden = false; }
-function hideUpdBanner() { updShown = false; const b = $("#updBanner"); if (b) b.hidden = true; }
+function showUpdBanner(v) { if (v === updDismissedV()) return; const same = updShown && updPendingV === v; updPendingV = v; const b = $("#updBanner"); if (!b) return; if (authOpen()) { updShown = false; b.hidden = true; return; } /* v225: deferred to enter(), never over login */ if (same) return; updShown = true; $("#updText").textContent = t("updBanner", v); b.hidden = false; }
+function hideUpdBanner() { updShown = false; updPendingV = ""; const b = $("#updBanner"); if (b) b.hidden = true; } // v225: a cleared update never resurrects on enter()
 let updCheckedAt = 0;
 async function checkUpdate(manual) {
   if (!manual && Date.now() - updCheckedAt < 15 * 60 * 1000) return; // v220: visibility flips no longer refetch sw.js each time
@@ -7502,7 +7520,7 @@ if ("serviceWorker" in navigator) {
     if (!hadController) return; // first install — no reload needed
     const key = "updReloaded:" + (updPendingV || APP_V);
     if (sessionStorage.getItem(key) === "1") return;
-    if (busy || $("#jobCard")?.hidden === false) { checkUpdate(false); return; } // mid-work: banner only, with the real new version
+    if (busy || authOpen() || $("#jobCard")?.hidden === false) { updCheckedAt = 0; checkUpdate(false); return; } // mid-work / on login: no reload (typed credentials stay), banner deferred with the real new version
     sessionStorage.setItem(key, "1");
     location.reload(); // new worker took control — reload once into the new version
   });
