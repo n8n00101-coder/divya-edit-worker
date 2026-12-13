@@ -1,5 +1,5 @@
 // Julie PWA service worker: app shell offline, API always network. Paths are relative so it works at / and at /divya-edit-worker/app/.
-const V = "julie-v223";
+const V = "julie-v224";
 const ROOT = new URL("./", self.location).href; // scope root
 const SHELL = ["./", "app.css", "app.js", "api_pool.js", "voices-kokoro.js", "manifest.webmanifest", "mascot.webp", "mascot-live.webp", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "favicon.png"].map(p => new URL(p, ROOT).href);
 /* v220: install fetches the shell fresh (cache:"reload") so a version
