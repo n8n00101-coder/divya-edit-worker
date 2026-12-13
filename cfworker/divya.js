@@ -1006,7 +1006,7 @@ async function handle(env, m) {
     // v109: the setup Allow card's buttons — a tap is the same grant
     // as typing "sare" (waGrantSetup), or a clean refusal that disarms.
     if (id === "waallow:yes") { // W3 / C-04 residual: a button tap grants only against an ARMED ask (or a live chain, whose start reports progress) — a stale card in chat history must not start a chain months later.
-      const armed = (await env.KV.get(`wasetupask:${user}`)) || (await env.KV.get(`waretrypend:${user}`)) || (await env.KV.get(`setupchain:${user}`));
+      const armed = freshPendingAsk(parseRec(await env.KV.get(`wasetupask:${user}`))) || freshPendingAsk(parseRec(await env.KV.get(`waretrypend:${user}`))) || (await env.KV.get(`setupchain:${user}`));
       if (!armed) return say(env, user, "Ee card pathadhi — ippudu pending setup ask em ledu, em start cheyyaledhu. Setup kavali ante 'setup cheyu' ani cheppu.");
       const r = await waGrantSetup(env, user).catch(() => "Setup start cheyyaleka poyanu — 'setup cheyu' ani malli cheppu."); return say(env, user, r); }
     // v110: Always allow — the standing grant is recorded FIRST
@@ -1014,7 +1014,7 @@ async function handle(env, m) {
     // request proceeds exactly like an Allow tap. Future setup /
     // deploy asks on WA skip the card (waSetupRespond honours the
     // grant) but every piece of work is still reported in chat.
-    if (id === "waallow:always") { const armed = (await env.KV.get(`wasetupask:${user}`)) || (await env.KV.get(`waretrypend:${user}`)) || (await env.KV.get(`setupchain:${user}`));
+    if (id === "waallow:always") { const armed = freshPendingAsk(parseRec(await env.KV.get(`wasetupask:${user}`))) || freshPendingAsk(parseRec(await env.KV.get(`waretrypend:${user}`))) || (await env.KV.get(`setupchain:${user}`));
       if (!armed) return say(env, user, "Ee card pathadhi — ippudu pending setup ask em ledu, em start cheyyaledhu. Setup kavali ante 'setup cheyu' ani cheppu.");
       await waSetAlwaysGrant(env, user).catch(() => {}); const r = await waGrantSetup(env, user).catch(() => "Setup start cheyyaleka poyanu — 'setup cheyu' ani malli cheppu."); return say(env, user, `Always allow pettukunna ✓ — future lo setup/deploy asks malli adagakunda chestha, ayyina prathi pani ikkade cheptha.\n${r}`); }
     if (id === "waallow:no") { await env.KV.delete(`wasetupask:${user}`).catch(() => {}); await env.KV.delete(`waretrypend:${user}`).catch(() => {}); await waClearAlwaysGrant(env, user).catch(() => {}); // W3 / C-15: "Don't allow" also revokes a standing Always-allow grant — the card's three options keep the symmetry they promise
@@ -2467,20 +2467,12 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     const sp = setupProviderInText(text);
     if (sp) {
       const sr = await providerSetupStateReply(env, u.n, sp, lang, text).catch(() => null);
-      if (sr) { if (/sare/i.test(sr)) await env.KV.put(`chatsetupask:${u.n}`, JSON.stringify({ at: Date.now(), providers: [sp] }), { expirationTtl: 1800 }).catch(() => {}); h.push({ role: "assistant", content: sr }); await remember(env, u.n, h); return { reply: sr, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+      if (sr) { if (/sare/i.test(sr)) await env.KV.put(`chatsetupask:${u.n}`, JSON.stringify({ at: Date.now(), kind: "keys", scope: "keys", providers: [sp] }), { expirationTtl: 1800 }).catch(() => {}); h.push({ role: "assistant", content: sr }); await remember(env, u.n, h); return { reply: sr, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     }
-    // App-chat Allow: a bare "sare/allow/ok" while setup is pending is
-    // the same one-Allow grant as the WA path — start the chain here
-    // instead of sending the user to hunt for a button (D5).
-    if (/^(sare|allow|ok|okay|start cheyu|setup cheyu|cheyu)$/i.test(String(text || "").trim())) {
-      const obG = await onboardGet(env, u.n).catch(() => null);
-      const klG = await setupKeyList(env, u.n).catch(() => ({ count: 0 }));
-      if ((obG && obG.stage !== "done") || !klG.count) {
-        const line = await waSetupStart(env, u.n, (u.acct && u.acct.email) || (obG && obG.email) || "").catch(() => null);
-        if (line) { h.push({ role: "assistant", content: line }); await remember(env, u.n, h); return { reply: line, video_started: false, premium_required: false, brain: u.via || "shared" }; }
-      }
-    }
-    await env.KV.put(`chatsetupask:${u.n}`, JSON.stringify({ at: Date.now(), providers: null }), { expirationTtl: 1800 }).catch(() => {});
+    // No bare-grant branch here: explicitChatReply grants a bare
+    // "sare" only against the fresh chatsetupask armed below. Unfinished
+    // onboarding or having no keys is state, never consent.
+    await env.KV.put(`chatsetupask:${u.n}`, JSON.stringify({ at: Date.now(), kind: "keys", scope: "keys", providers: null }), { expirationTtl: 1800 }).catch(() => {});
     const sg = setupGuideReply(lang);
     h.push({ role: "assistant", content: sg }); await remember(env, u.n, h);
     return { reply: sg, video_started: false, premium_required: false, brain: u.via || "shared" };
@@ -3346,6 +3338,29 @@ function permScopeCovers(cls, scope) {
   if (cls === "server_setup") return toks.includes("server");
   return false;
 }
+// Chat consent gates (2026-12-13): an EXPLICIT typed order is consent
+// only for the work it names, and a bare "sare" is consent only against
+// Julie's own fresh pending ask. These records are internal, short-lived
+// and fail closed: a keys order never grants server work, a one-server
+// order never grants keys or a multi-server run, and no chat route may
+// invent the old broad accounts+keys+captchas+server scope.
+const PENDING_ASK_FRESH_MS = 1800 * 1000;
+const SCOPED_CONSENT_FRESH_MS = 5 * 60 * 1000;
+const CHAT_CONSENT_SCOPE = { keys: "keys", server: "server", "six-servers": "server" };
+function freshPendingAsk(ask) {
+  const at = Number(ask && ask.at);
+  const age = Date.now() - at;
+  return Number.isFinite(at) && age >= 0 && age <= PENDING_ASK_FRESH_MS;
+}
+function scopedChatConsent(kind, opts = {}) {
+  if (!CHAT_CONSENT_SCOPE[kind]) return null;
+  return { source: opts.source === "fresh-pending-ask" ? "fresh-pending-ask" : "explicit-chat-order", kind, scope: CHAT_CONSENT_SCOPE[kind], providers: Array.isArray(opts.providers) && opts.providers.length ? [...opts.providers] : null, at: Date.now(), ...(kind === "server" ? { single: true } : {}) };
+}
+function validScopedChatConsent(c, kind) {
+  const at = Number(c && c.at);
+  const age = Date.now() - at;
+  return !!(c && (c.source === "explicit-chat-order" || c.source === "fresh-pending-ask") && c.kind === kind && c.scope === CHAT_CONSENT_SCOPE[kind] && Number.isFinite(at) && age >= 0 && age <= SCOPED_CONSENT_FRESH_MS && (kind !== "server" || c.single === true));
+}
 async function permStanding(env, user, cls) {
   try {
     const setupCls = cls === "key_setup" || cls === "server_setup";
@@ -3362,7 +3377,8 @@ async function permStanding(env, user, cls) {
     if (setupCls) {
       const consent = parseRec(vals[`setupconsent:${user}`]);
       if (consent && permScopeCovers(cls, consent.scope)) return true;
-      if (parseRec(vals[`setupchain:${user}`])) return true;
+      const liveChain = parseRec(vals[`setupchain:${user}`]);
+      if (liveChain && (liveChain.serverOnly ? cls === "server_setup" : cls === "key_setup")) return true;
       if (vals[`setupalways:${user}`]) return true;
       if (typeof waAlwaysGrant === "function") { const g = await waAlwaysGrant(env, user).catch(() => null); if (g) return true; }
     }
@@ -4465,7 +4481,7 @@ async function appApi(req, env, url, ctx) {
   }
   if (p === "servers" && req.method === "GET") return appJson(req, await serversList(env, u.n));
   if (p === "servers/register" && req.method === "POST") return appJson(req, await serversRegister(env, u.n, body));
-  if (p === "servers/provision" && req.method === "POST") return appJson(req, await serversProvision(env, u, body, lang));
+  if (p === "servers/provision" && req.method === "POST") return appJson(req, await serversProvision(env, u, { consent: body.consent === true, autoAdd: body.autoAdd === true }, lang)); // internal scopedConsent is never accepted from request JSON
   if (p.startsWith("setup/servers/")) return await appSixServers(req, env, u, p, body, lang, url); // six-card 6-server loop (returns its own appJson Responses)
   if (p === "notifications" && req.method === "GET") return appJson(req, await notifList(env, u.n)); // v198 bell panel
   if (p === "notifications/allow" && req.method === "POST") return appJson(req, await notifAllow(env, u, body, lang));
@@ -7259,7 +7275,7 @@ async function waRetryStart(env, user, ids, label) {
   try { const c = parseRec(await env.KV.get(`setupconsent:${user}`)); if (c && c.email) email = c.email; } catch {}
   if (!email) { try { const a = await acctFind(env, user); if (a && a.email) email = a.email; } catch {} }
   if (!email) return "Retry kosam nee email dorakaledhu — 'setup cheyu' ani cheppu, akkada nunchi motham malli clear ga start chestha.";
-  await env.KV.put(`setupconsent:${user}`, JSON.stringify({ at: Date.now(), scope: "accounts+keys+captchas+server", providers: [...prevDone, ...retryIds], email }), { expirationTtl: 86400 * 7 });
+  await env.KV.put(`setupconsent:${user}`, JSON.stringify({ at: Date.now(), scope: "keys", kind: "keys", scoped: true, via: "fresh-pending-ask", providers: [...prevDone, ...retryIds], email }), { expirationTtl: 86400 * 7 });
   const pass = (await openSetupPass(env, user).catch(() => "")) || setupPass();
   try { await env.KV.put(`upass:${user}`, JSON.stringify({ ct: await sealKey(env, user, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {}
   const idn = await waIdentityFor(env, user, email).catch(() => ({ name: "", phone: "" }));
@@ -7331,7 +7347,7 @@ async function waSetupRespond(env, user, collect, opts) {
   // v110: a standing Always-allow grant means no re-ask — proceed
   // exactly like a fresh Allow tap (the work is still reported).
   if (await waAlwaysGrant(env, user)) return waGrantSetup(env, user, opts);
-  await env.KV.put(`wasetupask:${user}`, JSON.stringify({ at: Date.now(), providers: (opts && opts.providers) || null }), { expirationTtl: 1800 });
+  await env.KV.put(`wasetupask:${user}`, JSON.stringify({ at: Date.now(), kind: "keys", scope: "keys", providers: (opts && opts.providers) || null }), { expirationTtl: 1800 });
   // v109: the allow ALSO arrives as a tap card (Meta Cloud API reply
   // buttons — the same channel the connect list already uses). The
   // tap lands back in handle() as an interactive reply and is the
@@ -7348,16 +7364,21 @@ async function waSetupRespond(env, user, collect, opts) {
 // Starts the chain from a WhatsApp allow — the same records the app's
 // setup/start writes (consent, sealed pass, chain), keyed to the WA
 // user exactly like every other WA feature (tokens, history, jobs).
-async function waSetupStart(env, user, email, onlyIds) {
+async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   // v115: the start is a single edge — with a chain already live, a
   // grant (double-tap, a second "sare") reports the running chain's
   // progress instead of starting a duplicate chain.
   const live115 = parseRec(await env.KV.get(`setupchain:${user}`));
   if (live115) return waSetupProgressLine(env, user, live115);
   await env.KV.delete(`setupstop:${user}`).catch(() => {}); // W3 / C-13: a fresh manual Allow clears the stop suppression
-  const wanted = Array.isArray(onlyIds) && onlyIds.length ? onlyIds : WA_SETUP_PROVIDERS;
+  const scoped = opts.scopedConsent || null;
+  // A generic keys grant is keys-only in the CHAIN too: Cloudflare in
+  // WA_SETUP_PROVIDERS is the server step, so it runs only when named.
+  const wanted = Array.isArray(onlyIds) && onlyIds.length ? onlyIds : scoped ? WA_SETUP_PROVIDERS.filter(id => id !== "cloudflare") : WA_SETUP_PROVIDERS;
   const ids = wanted.filter(id => SETUP_PROVIDERS[id]);
-  await env.KV.put(`setupconsent:${user}`, JSON.stringify({ at: Date.now(), scope: "accounts+keys+captchas+server", providers: ids, email }), { expirationTtl: 86400 * 30 });
+  if (scoped && !validScopedChatConsent(scoped, "keys")) return "Ee setup order pathadhi leda clear ga ledu — em start cheyyaledhu. Kavali ante 'API keys setup cheyu' ani malli cheppu.";
+  if (scoped && Array.isArray(scoped.providers) && scoped.providers.length && JSON.stringify(scoped.providers.filter(id => SETUP_PROVIDERS[id])) !== JSON.stringify(ids)) return "Ee setup order lo unna providers clear ga levu — em start cheyyaledhu.";
+  await env.KV.put(`setupconsent:${user}`, JSON.stringify(scoped ? { at: Date.now(), scope: "keys", kind: "keys", scoped: true, via: scoped.source, providers: ids, email } : { at: Date.now(), scope: "accounts+keys+captchas+server", providers: ids, email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 });
   const pass = (await openSetupPass(env, user).catch(() => "")) || setupPass();
   try { await env.KV.put(`upass:${user}`, JSON.stringify({ ct: await sealKey(env, user, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {}
   const idn = await waIdentityFor(env, user, email).catch(() => ({ name: "", phone: "" }));
@@ -7377,7 +7398,9 @@ const WA_ALLOW_RX = /^\s*(sare|sari|ok|okay|allow|avunu|haa|cheyu|cheyyi|start\s
 // Julie's reply, or null when the message is not part of the flow.
 async function waAllowFlow(env, user, text) {
   const t = String(text || "").trim();
-  const mailPend = parseRec(await env.KV.get(`wasetupmail:${user}`));
+  const mailPend0 = parseRec(await env.KV.get(`wasetupmail:${user}`));
+  const mailPend = freshPendingAsk(mailPend0) ? mailPend0 : null;
+  if (mailPend0 && !mailPend) await env.KV.delete(`wasetupmail:${user}`).catch(() => {});
   if (mailPend) {
     // W3 / C-12 cross-ask ownership: while a setup job's own ask
     // (OTP / field) is open, IT owns the next message — an
@@ -7388,11 +7411,13 @@ async function waAllowFlow(env, user, text) {
       if (open && open.j && open.j.awaiting && open.j.state === "paused" && open.j.awaiting.expires && Date.now() <= open.j.awaiting.expires) return null; }
     if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t) && t.length <= 120) {
       await env.KV.delete(`wasetupmail:${user}`); await env.KV.delete(`wasetupask:${user}`);
-      return waSetupStart(env, user, t.toLowerCase(), mailPend.providers || null);
+      return waSetupStart(env, user, t.toLowerCase(), mailPend.providers || null, { scopedConsent: scopedChatConsent("keys", { source: "fresh-pending-ask", providers: mailPend.providers || null }) });
     }
     return null; // not an email — flows on untouched; the ask stays open
   }
-  const ask = parseRec(await env.KV.get(`wasetupask:${user}`));
+  const ask0 = parseRec(await env.KV.get(`wasetupask:${user}`));
+  const ask = freshPendingAsk(ask0) ? ask0 : null;
+  if (ask0 && !ask) await env.KV.delete(`wasetupask:${user}`).catch(() => {});
   // v110: a typed "always allow" while the ask is armed = the card's
   // Always-allow button: standing grant recorded, then the grant.
   if (ask && /always\s*allow/i.test(t) && !/(cancel|revoke|aapu|stop|off|remove|teesi|tey)/i.test(t)) { await waSetAlwaysGrant(env, user).catch(() => {}); const r = await waGrantSetup(env, user); return `Always allow pettukunna ✓ — future lo setup/deploy asks malli adagakunda chestha, ayyina prathi pani ikkade cheptha.\n${r}`; }
@@ -7417,19 +7442,22 @@ async function waAllowFlow(env, user, text) {
 // the Allow button tap (handle's interactive branch), so both paths
 // record the identical consent and start the identical chain.
 async function waGrantSetup(env, user, opts) {
-  const askRec = parseRec(await env.KV.get(`wasetupask:${user}`));
+  const ask0 = parseRec(await env.KV.get(`wasetupask:${user}`));
+  const askRec = freshPendingAsk(ask0) ? ask0 : null;
   const providers = (opts && opts.providers) || (askRec && askRec.providers) || null;
+  const scopedConsent = (opts && validScopedChatConsent(opts.scopedConsent, "keys")) ? opts.scopedConsent : askRec ? scopedChatConsent("keys", { source: "fresh-pending-ask", providers }) : null;
   await env.KV.delete(`wasetupask:${user}`);
   // v111: a pending RETRY offer owns this grant — the same Allow /
   // Always-allow tap (or typed "sare") starts the retry pass over
   // the failed providers, not a fresh full chain.
   { const rp = parseRec(await env.KV.get(`waretrypend:${user}`));
-    if (rp && Array.isArray(rp.ids) && rp.ids.length) { await env.KV.delete(`waretrypend:${user}`); return waRetryStart(env, user, rp.ids); } }
+    if (rp && !freshPendingAsk(rp)) await env.KV.delete(`waretrypend:${user}`).catch(() => {});
+    else if (rp && Array.isArray(rp.ids) && rp.ids.length) { await env.KV.delete(`waretrypend:${user}`); return waRetryStart(env, user, rp.ids); } }
   const consent = parseRec(await env.KV.get(`setupconsent:${user}`));
   let email = (consent && consent.email) || "";
   if (!email) { try { const a = await acctFind(env, user); if (a && a.email) email = a.email; } catch {} }
-  if (email) return waSetupStart(env, user, email, providers);
-  await env.KV.put(`wasetupmail:${user}`, JSON.stringify({ at: Date.now(), providers }), { expirationTtl: 1800 });
+  if (email) return waSetupStart(env, user, email, providers, scopedConsent ? { scopedConsent } : {});
+  await env.KV.put(`wasetupmail:${user}`, JSON.stringify({ at: Date.now(), kind: "keys", scope: "keys", providers }), { expirationTtl: 1800 });
   return "Allow theeskunna ✓ — okka detail kavali: kotha accounts kosam nee email ikkade pampu, danitho setup start chestha.";
 }
 // v51 (F2): a busy/limit answer in chat is ONE short line — never a
@@ -10870,32 +10898,33 @@ async function chatUserEmail(env, u) {
   try { const a = await acctFind(env, u.n); if (a && a.email) cands.push(a.email); } catch {}
   return cands.map(x => String(x || "").trim().toLowerCase()).find(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)) || "";
 }
-async function chatStartKeys(env, u, lang, providers, emailOverride) {
+async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConsent) {
   const en = lang === "en";
+  if (!validScopedChatConsent(scopedConsent, "keys")) return { reply: en ? "That setup order is stale or unclear — nothing started. Say 'API keys setup cheyu' again if you want it." : "Ee setup order pathadhi leda clear ga ledu — em start cheyyaledhu. Kavali ante 'API keys setup cheyu' ani malli cheppu.", intent: "keys", setup_started: false };
   const email = emailOverride || await chatUserEmail(env, u);
   if (!email) {
-    await env.KV.put(`chatsetupask:${u.n}`, JSON.stringify({ at: Date.now(), providers: providers || null, needsEmail: true }), { expirationTtl: 1800 });
+    await env.KV.put(`chatsetupask:${u.n}`, JSON.stringify({ at: Date.now(), kind: "keys", scope: "keys", providers: providers || null, needsEmail: true }), { expirationTtl: 1800 });
     return { reply: en ? "API-key setup is saved as pending — I need the account email first. Send the email here and I'll start the real setup chain." : "API-key setup pending ga save chesa — mundhu account email kavali. Email ikkade pampu, real setup chain start chestha.", intent: "keys", pending: true };
   }
   await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
-  const line = await waSetupStart(env, u.n, email, providers || null);
+  const line = await waSetupStart(env, u.n, email, providers || null, { scopedConsent });
   return { reply: line, intent: "keys", setup_started: !!(await env.KV.get(`setupchain:${u.n}`)) };
 }
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
-  // App-chat pending consent: Julie's own "sare" ask (chatsetupask, armed
-  // by the setup guide / a named-provider state line / a missing email)
-  // or an unfinished onboarding is granted by a bare sare/allow HERE —
-  // pre-fix the branch sat inside isSetupQuestion, which "sare" never
-  // enters, and the bare-approval gate called it an upload answer.
+  // App-chat pending consent: a bare sare/allow grants ONLY Julie's
+  // own fresh chatsetupask (30 minutes; the timestamp is checked, not
+  // just KV TTL). Unfinished onboarding, missing keys and old asks are
+  // state, never consent. The ask's providers bound the grant.
   if (surface !== "wa") {
-    const ask = parseRec(await env.KV.get(`chatsetupask:${u.n}`));
-    if (ask && ask.needsEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) && raw.length <= 120) return chatStartKeys(env, u, lang, ask.providers || null, raw.toLowerCase());
+    const ask0 = parseRec(await env.KV.get(`chatsetupask:${u.n}`));
+    const ask = freshPendingAsk(ask0) && (!ask0.kind || ask0.kind === "keys") && (!ask0.scope || ask0.scope === "keys") ? ask0 : null;
+    if (ask0 && !ask) await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
+    if (ask && ask.needsEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) && raw.length <= 120) return chatStartKeys(env, u, lang, ask.providers || null, raw.toLowerCase(), scopedChatConsent("keys", { source: "fresh-pending-ask", providers: ask.providers || null }));
     if (/^(sare|sari|allow|avunu|ok|okay|yes)\s*[.!]*$/i.test(raw)) {
-      const ob = ask ? null : await onboardGet(env, u.n).catch(() => null);
-      if (ask || (ob && ob.stage !== "done" && /^(sare|sari|allow|avunu)\s*[.!]*$/i.test(raw))) return chatStartKeys(env, u, lang, (ask && ask.providers) || null);
-      return null;
+      if (!ask) return null;
+      return chatStartKeys(env, u, lang, ask.providers || null, null, scopedChatConsent("keys", { source: "fresh-pending-ask", providers: ask.providers || null }));
     }
   }
   const it = explicitChatIntent(raw);
@@ -10911,14 +10940,15 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   }
   if (it.kind === "keys") {
     const providers = it.provider ? [it.provider] : null;
-    if (surface === "wa") return { reply: await waSetupRespond(env, u.n, collect, { explicit: true, providers }), intent: "keys" };
-    return chatStartKeys(env, u, lang, providers);
+    const scopedConsent = scopedChatConsent("keys", { providers });
+    if (surface === "wa") return { reply: await waSetupRespond(env, u.n, collect, { explicit: true, providers, scopedConsent }), intent: "keys" };
+    return chatStartKeys(env, u, lang, providers, null, scopedConsent);
   }
   if (it.kind === "server") {
     const email = await chatUserEmail(env, u);
     if (!email) { const rec = await chatPendingJob(env, u.n, "server", { request: raw.slice(0, 600), missing: ["account email"] }); return { reply: en ? "Server setup is pending — no account email is on file, so I did not start it." : "Server setup pending — account email ledhu, andhuke start cheyyaledhu.", intent: "server", pending: true, pending_job: rec.id }; }
     const acct = { ...((u && u.acct) || {}), email };
-    const r = await serversProvision(env, { n: u.n, acct, tok: u.tok || "" }, { consent: true }, lang).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
+    const r = await serversProvision(env, { n: u.n, acct, tok: u.tok || "" }, { scopedConsent: scopedChatConsent("server") }, lang).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
     if (r && r.ok) return { reply: en ? "Server setup started — the real server-only Cloudflare chain is running (not a website deploy). I'll report here when it finishes." : "Server setup start chesa — real server-only Cloudflare chain nadusthundhi (website deploy kaadhu). Ayyaka ikkade cheptha.", intent: "server", setup_started: true, setup_job: r.job || null };
     return { reply: (r && r.error) || (en ? "Server setup did not start." : "Server setup start avvaledu."), intent: "server", setup_started: false, already_running: !!(r && r.alreadyRunning) };
   }
@@ -10935,8 +10965,10 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
       const rec = await chatPendingJob(env, u.n, "six-servers", { request: raw.slice(0, 600), missingLogins: missing, nextStage: "save the six account logins, then start the six-card loop" });
       return { reply: en ? `6-server setup is pending — logins are missing for server(s) ${missing.join(", ")}, so the loop did NOT start. The pending job is saved; once those logins are saved it can run.` : `6-server setup pending — server(s) ${missing.join(", ")} ki logins levu, andhuke loop start avvaledu. Pending job save chesa; aa logins save ayyaka run avuthundhi.`, intent: "six-servers", pending: true, pending_job: rec.id, missing };
     }
-    const pg = await permCheck(env, u.n, "server_setup", { oneTime: true, lang, target: "6 backup servers", action: "start the 6-server setup loop" });
+    const scopedConsent = scopedChatConsent("six-servers");
+    const pg = await permCheck(env, u.n, "server_setup", { microStep: validScopedChatConsent(scopedConsent, "six-servers"), lang, target: "6 backup servers", action: "start the 6-server setup loop" });
     if (!pg.allowed) return { reply: pg.ask.prompt, intent: "six-servers", setup_started: false };
+    await env.KV.put(`setupconsent:${u.n}`, JSON.stringify({ at: Date.now(), scope: "server", kind: "six-servers", scoped: true, via: scopedConsent.source, providers: ["cloudflare"], email: await chatUserEmail(env, u) }), { expirationTtl: 86400 * 30 });
     await sixBackupSingleToken(env, u.n).catch(() => null);
     const loop = sixLoopNew(accounts);
     await sixLoopPut(env, u.n, loop);
@@ -11379,9 +11411,9 @@ async function onboardAdvance(env, n) {
   await onboardPut(env, n, ob);
   if (ob.legs.servers !== "done") {
     const consent = parseRec(await env.KV.get(`setupconsent:${n}`));
-    if (consent && /server/.test(String(consent.scope || ""))) {
+    if (consent && /server/.test(String(consent.scope || "")) && !(consent.scoped && consent.kind === "server")) {
       if (servers.servers.length < NORMAL_MAX_BACKUPS) {
-        const r = await serversProvision(env, { n, acct: { email: ob.email || consent.email || "", name: "", phone: "" } }, { consent: true, onboard: true }, "te").catch(() => null);
+        const r = await serversProvision(env, { n, acct: { email: ob.email || consent.email || "", name: "", phone: "" } }, { onboard: true }, "te").catch(() => null);
         if (r && r.ok) { ob.legs.servers = "running"; await onboardPut(env, n, ob); }
       } else if (autoLeft > 0) {
         // Cycle auto-add: 3 extra servers, one per registration, under
@@ -11511,6 +11543,10 @@ async function maybeAutoCheck(env, n, email, force) {
   if (!force && now - last < AUTO_CHECK_MIN_MS) return { checked: false, reason: "throttled" };
   await env.KV.put(`setupautolast:${n}`, String(now), { expirationTtl: 86400 * 2 });
   const consent = parseRec(await env.KV.get(`setupconsent:${n}`));
+  // A scoped chat order covers its own run only: the cron auto-check
+  // must not turn a server order into key creation, or a keys order
+  // into indefinite auto-provisioning.
+  if (consent && (consent.scoped || !permScopeCovers("key_setup", consent.scope))) return { checked: true, action: "scoped-consent" };
   if (consent && obA && obA.stage !== "done") { try { await env.KV.put(`setupconsent:${n}`, JSON.stringify(consent), { expirationTtl: 86400 * 30 }); } catch {} } // the one Allow stands until first setup completes
   if (!consent) {
     // A brand-new user who never gave the allow gets no log spam — the
@@ -13002,7 +13038,7 @@ async function appSixServers(req, env, u, p, body, lang, url) {
       catch { out.push({ idx: i, ok: false, error: en ? "Could not save this account." : "Ee account save avvaledu." }); }
     }
     // Standing server consent (one Allow covers the whole loop).
-    try { const c = parseRec(await env.KV.get(`setupconsent:${u.n}`)) || {}; c.at = Date.now(); c.scope = "accounts+keys+captchas+server"; c.providers = ["cloudflare"]; if (!c.email) c.email = String((u.acct && u.acct.email) || ""); await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(c), { expirationTtl: 86400 * 30 }); } catch {}
+    try { const c = parseRec(await env.KV.get(`setupconsent:${u.n}`)) || {}; c.at = Date.now(); c.scope = "server"; c.kind = "six-servers"; c.scoped = true; c.providers = ["cloudflare"]; if (!c.email) c.email = String((u.acct && u.acct.email) || ""); await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(c), { expirationTtl: 86400 * 30 }); } catch {}
     await permAudit(env, u.n, { cls: "server_setup", target: "6 backup servers", basis: pg.basis, result: "done" });
     return appJson(req, { ok: true, rows: out });
   }
@@ -13450,7 +13486,9 @@ async function serversProvision(env, u, body, lang) {
   // scope includes "server" is honored here — no second Allow popup.
   const standing = parseRec(await env.KV.get(`setupconsent:${u.n}`));
   const standingOk = !!(standing && /server/.test(String(standing.scope || "")));
-  const pg = await permCheck(env, u.n, "server_setup", { oneTime: !!(body && body.consent === true), lang: en ? "en" : "te", target: "backup server", action: en ? "provision a backup server on your Cloudflare account" : "nee Cloudflare account lo backup server provision cheyyadam" });
+  const scoped = body && body.scopedConsent ? body.scopedConsent : null;
+  if (scoped && !validScopedChatConsent(scoped, "server")) return { ok: false, needsAllow: true, error: en ? "That server order is stale or unclear — nothing started." : "Ee server order pathadhi leda clear ga ledu — em start cheyyaledhu." };
+  const pg = await permCheck(env, u.n, "server_setup", { microStep: !!scoped, oneTime: !scoped && !!(body && body.consent === true), lang: en ? "en" : "te", target: "backup server", action: en ? "provision a backup server on your Cloudflare account" : "nee Cloudflare account lo backup server provision cheyyadam" });
   if (!pg.allowed) { await permAudit(env, u.n, { cls: "server_setup", target: "backup server", basis: pg.basis, result: "denied" }); await notifEnsureServers(env, u.n).catch(() => null); return { ok: false, needsAllow: true, error: en ? "Your one Allow is needed first." : "Mundu nee okka Allow kavali." }; }
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
   const cur = await serversList(env, u.n);
@@ -13465,7 +13503,7 @@ async function serversProvision(env, u, body, lang) {
   if (prev) { const stalled = await setupWatchdog(env, u.n, prev).catch(() => null); if (!stalled) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true }; }
   const email = String((u.acct && u.acct.email) || "").trim().slice(0, 120);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: en ? "An account email is needed for the server setup." : "Server setup kosam account email kavali." };
-  await env.KV.put(`setupconsent:${u.n}`, JSON.stringify({ at: Date.now(), scope: standingOk ? standing.scope : "accounts+keys+captchas+server", providers: ["cloudflare"], email }), { expirationTtl: 86400 * 30 });
+  await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: "server", kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true }), providers: ["cloudflare"], email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 });
   // serverOnly + noAccountCreate: the runner signs in to the user's
   // EXISTING free Cloudflare account (Take Control pause) — it never
   // creates an account for the user.

@@ -85,12 +85,21 @@ for (const msg of ["API keys add cheyu", "setup cheyyi", "naaku kotha AI model k
   check(r2.json.intent === "keys" && rec(`setupchain:${u.num}`), "app 'sare' grants the pending setup ask", r2.json); }
 { const u = freshUser(); store.set(`onboard:${u.num}`, JSON.stringify({ stage: "keys", email: "ob@example.com" }));
   const r = await chat(u, "sare");
-  check(r.json.intent === "keys" && rec(`setupchain:${u.num}`), "app 'sare' in unfinished onboarding starts chain", r.json); }
+  check(!rec(`setupchain:${u.num}`) && !jobsOf(u.num).length, "bare 'sare' + unfinished onboarding is NOT consent", r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ at: Date.now() - 31 * 60000, kind: "keys", scope: "keys", providers: ["groq"] }));
+  const r = await chat(u, "sare");
+  check(!rec(`setupchain:${u.num}`) && !store.get(`chatsetupask:${u.num}`), "stale pending ask grants nothing and is cleared", r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ at: Date.now() - 60000, kind: "keys", scope: "keys", providers: ["groq"] }));
+  const r = await chat(u, "sare"); const c = rec(`setupchain:${u.num}`); const consent = rec(`setupconsent:${u.num}`);
+  check(r.json.intent === "keys" && c && JSON.stringify(c.providers) === '["groq"]' && consent && consent.scope === "keys" && consent.scoped && consent.via === "fresh-pending-ask", "fresh ask grants only its named provider, keys scope", { r: r.json, consent }); }
+{ const u = freshUser(); const r = await chat(u, "API keys add cheyu"); const c = rec(`setupchain:${u.num}`); const consent = rec(`setupconsent:${u.num}`);
+  check(r.json.setup_started && consent && consent.scope === "keys" && consent.via === "explicit-chat-order" && c && !c.providers.includes("cloudflare"), "explicit generic keys = keys-only consent AND chain (no server step)", { consent, providers: c && c.providers }); }
 
 // --- One server: server-only chain, never website deploy ---
 for (const msg of ["server setup cheyu", "Cloudflare server setup cheyu"]) {
   const u = freshUser(); const r = await chat(u, msg); const c = rec(`setupchain:${u.num}`);
-  check(r.json.intent === "server" && r.json.setup_started && c && c.serverOnly === true && c.noAccountCreate === true && JSON.stringify(c.providers) === '["cloudflare"]', `server-only chain: ${msg}`, { r: r.json, c: c && { s: c.serverOnly, p: c.providers } });
+  const consent = rec(`setupconsent:${u.num}`);
+  check(r.json.intent === "server" && r.json.setup_started && c && c.serverOnly === true && c.noAccountCreate === true && JSON.stringify(c.providers) === '["cloudflare"]' && consent && consent.scope === "server" && consent.kind === "server" && consent.single === true && consent.via === "explicit-chat-order", `server-only chain + single-server consent: ${msg}`, { r: r.json, consent });
 }
 
 // --- Six servers: honest pending without logins; real loop with them ---
@@ -102,7 +111,11 @@ for (const msg of ["6 servers setup cheyu", "naa servers anni setup cheyu", "six
   const accounts = [0,1,2,3,4,5].map(i => ({ idx: i, email: `six${i}@example.com` }));
   const a = await call("POST", "/api/setup/servers/accounts", { consent: true, accounts }, { authorization: `Bearer ${u.tok}` });
   const r = await chat(u, "6 servers setup cheyu");
-  check(a.json && a.json.ok && r.json.intent === "six-servers" && r.json.setup_started === true && rec(`sixloop:${u.num}`), "six with all logins starts the real six-card loop", { a: a.json, r: r.json }); }
+  const consent = rec(`setupconsent:${u.num}`);
+  check(a.json && a.json.ok && r.json.intent === "six-servers" && r.json.setup_started === true && rec(`sixloop:${u.num}`) && consent && consent.scope === "server" && consent.kind === "six-servers" && consent.via === "explicit-chat-order", "six with all logins starts loop, server-only consent", { a: a.json, r: r.json, consent }); }
+{ const u = freshUser();
+  const r = await call("POST", "/api/servers/provision", { scopedConsent: { source: "explicit-chat-order", kind: "server", scope: "server", single: true, at: Date.now() } }, { authorization: `Bearer ${u.tok}` });
+  check(!(r.json && r.json.ok) && !rec(`setupchain:${u.num}`), "request JSON cannot forge internal scoped consent", r.json); }
 
 // --- Supabase: durable pending, never faked ---
 for (const msg of ["Supabase setup cheyu", "Supabase database setup cheyu"]) {
@@ -156,6 +169,11 @@ check(!fetched.some(u => /youtube\.com|youtu\.be|instagram\.com/.test(u)), "user
   check(!rec(`setupchain:${OWNERS[3]}`) && !waTexts(ms).includes(fake), "WA secret-looking value blocked", waTexts(ms)); }
 { const ms = await waSend(OWNERS[3], "enni api keys unnay");
   check(/API keys/.test(waTexts(ms)) && !/Julie app lone/.test(waTexts(ms)) && !rec(`setupchain:${OWNERS[3]}`), "WA keys-count answered, no value, no start", waTexts(ms)); }
+{ store.set(`wasetupask:${OWNERS[1]}`, JSON.stringify({ at: Date.now() - 31 * 60000, kind: "keys", scope: "keys", providers: ["groq"] }));
+  await waSend(OWNERS[1], "sare");
+  check(!rec(`setupchain:${OWNERS[1]}`), "WA bare 'sare' against stale ask starts nothing"); }
+{ const consent = rec(`setupconsent:${OWNERS[0]}`);
+  check(consent && consent.scope === "keys" && consent.scoped, "WA fresh Allow records keys-only consent", consent); }
 check(!fetched.some(u => /youtube\.com|youtu\.be|instagram\.com/.test(u)), "still no video fetch after WA", fetched.filter(u => /youtube|instagram/.test(u)));
 
 console.log(`\n${passes} pass, ${fails} fail`);
