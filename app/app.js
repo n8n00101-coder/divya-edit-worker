@@ -26,7 +26,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v220";
+const APP_V = "julie-v221";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -4537,7 +4537,7 @@ async function showAssistReply(d, text, restore) {
   if (S.vf && d.visual) speak((d.visual.title || "Visual lecture") + " lecture ready. Card tap cheyu.");
   else if (S.vf) speak(shown);
   if (d.video_started) { toast(t("started")); if (d.video_num != null && d.video_job) pollChatVideo(d.video_num, d.video_job); }
-  if (d.browse_started) pollSetup();
+  if (d.browse_started || d.agent_started) pollSetup(); // 2026-12-13: agent jobs never started the poll — "started", then silence
 }
 async function flushOfflineQueue() {
   if (offqFlushing) return;
@@ -4766,6 +4766,11 @@ function setupStepLabel(st) {
    Worker's setup/tc, setup/tc/input, setup/pause, setup/continue and
    setup/stop endpoints all fall back to the browse job, so every
    control below acts on the browse run when no setup chain is live. */
+/* 2026-12-13 study-timer: an agent job needs its card while active AND
+   when terminal-but-unreported. Browse had this; agent only rendered
+   while active, and the idle poll branch removed the box on finish —
+   the user waited 25 min and saw neither failure nor app. */
+function agentNeedsCard(a) { return !!(a && (a.active || (!a.reported && ["done", "failed", "stopped", "unverified"].includes(String(a.state || "").toLowerCase())))); }
 function renderBrowseBox(d, br) {
   if (!setupBoxEl || !document.body.contains(setupBoxEl)) {
     $("#msgs .empty")?.remove();
@@ -4830,15 +4835,28 @@ function renderSetupBox(d) {
   // compact card shows the live All-Time Allow state with a Revoke
   // button. (The setup card wins when a setup job is also running; the
   // chat buttons + "allow cancel cheyu" still cover that agent job.)
-  const agentJob = d.agent && d.agent.active ? d.agent : null;
-  const setupRunning0 = !!(d.current && (d.current.state === "running" || d.current.state === "paused")) || steps0.length > 0;
+  const agentJob = agentNeedsCard(d.agent) ? d.agent : null;
+  const setupRunning0 = !!(d.current && (d.current.state === "running" || d.current.state === "paused")); // finished setup steps must not bury an agent outcome
   if (agentJob && !setupRunning0 && !browseActive0) {
     if (!setupBoxEl || !document.body.contains(setupBoxEl)) { $("#msgs .empty")?.remove(); setupBoxEl = document.createElement("div"); setupBoxEl.className = "msg bot setup-box"; $("#msgs").appendChild(setupBoxEl); }
     const st = alltimeStateCache[agentJob.job];
-    let html = `<b>${esc(agentJob.task || "")}</b><div class="muted small">${esc((agentJob.step || agentJob.state || "") + (agentJob.note ? " — " + agentJob.note : ""))}</div>`;
-    if (st === true) html += `<div>${esc(t("alltimeGranted"))}</div><div class="act"><button class="pill" data-a="alltime-revoke">${esc(t("alltimeRevoke"))}</button></div>`;
-    else if (st === undefined) alltimeFetch(agentJob.job).then(() => { if (lastSetupStatus === d) renderSetupBox(d); });
+    const enA = S.lang === "en", aState = String(agentJob.state || "").toLowerCase();
+    let html;
+    if (!agentJob.active) {
+      const title = aState === "done" ? (enA ? "App ready" : "App ready ayyindhi") : (enA ? "App build didn't finish" : "App build complete avvaledu");
+      html = `<b>${esc(title)}</b>` + (agentJob.task ? `<div class="muted small">${esc(agentJob.task)}</div>` : "")
+        + (aState === "done" && agentJob.answer ? `<div>${esc(String(agentJob.answer).slice(0, 700))}</div>` : "")
+        + (aState !== "done" ? `<div class="muted small">${esc(agentJob.note || (enA ? "It failed at the agent machine. Nothing was faked — ask again to retry." : "Agent machine daggara fail ayyindhi. Fake cheyyaledhu — malli adigithe retry chestha."))}</div>` : "")
+        + (aState === "done" && agentJob.output ? `<div class="act"><button class="pill" data-a="agent-open">${esc(enA ? "Open app" : "App open cheyu")}</button></div>` : "");
+      setLive("setup", "");
+    } else {
+      html = `<b>${esc(agentJob.task || "")}</b><div class="muted small">${esc((agentJob.step || agentJob.state || "") + (agentJob.note ? " — " + agentJob.note : ""))}</div>`;
+      if (st === true) html += `<div>${esc(t("alltimeGranted"))}</div><div class="act"><button class="pill" data-a="alltime-revoke">${esc(t("alltimeRevoke"))}</button></div>`;
+      else if (st === undefined) alltimeFetch(agentJob.job).then(() => { if (lastSetupStatus === d) renderSetupBox(d); });
+    }
     setupBoxEl.innerHTML = html;
+    const ob = setupBoxEl.querySelector('[data-a="agent-open"]');
+    if (ob) ob.onclick = async () => { const r = await api("agent/output?job=" + encodeURIComponent(agentJob.job), { primary: true }).catch(() => null); if (r && r.ok && r.html) { const u2 = URL.createObjectURL(new Blob([r.html], { type: "text/html" })); window.open(u2, "_blank"); } else toast(enA ? "App file could not be loaded." : "App file load avvaledu.", false); };
     const rb = setupBoxEl.querySelector('[data-a="alltime-revoke"]');
     if (rb) rb.onclick = async () => { const r = await api("tasks/allow/revoke", { method: "POST", json: { taskId: agentJob.job } }).catch(() => ({})); if (r && r.ok) { alltimeStateCache[agentJob.job] = false; toast(t("alltimeRevoked"), true); loadSetupState(); } else toast(t("notifExpired"), false); };
     scrollDown();
@@ -5259,7 +5277,7 @@ async function pollSetup() {
     // shape carries d.finished. Either way, a finished run ends polling.
     // v39: "stalled" is terminal too.
     const state = String(d.state || (d.finished && d.finished.state) || "").toLowerCase();
-    if (!d.active && (state === "done" || state === "failed" || state === "stalled" || d.finished)) {
+    if (!d.active && !agentNeedsCard(d.agent) && (state === "done" || state === "failed" || state === "stalled" || d.finished)) {
       stopSetupPoll(); setLive("setup", "");
       if (state === "done") {
         // R48: done means the mini-box closes and chat is ready — one plain line.
@@ -5296,7 +5314,7 @@ async function pollSetup() {
     // a "Setup running…" logo pill in a chat where nothing is running.
     // Idle means: no box, no pill, stop polling. An active or
     // not-yet-reported browse still renders its card below.
-    if (state === "not-started" && !d.active && !d.current && !(d.browse && (d.browse.active || !d.browse.reported)) && !(d.agent && d.agent.active)) {
+    if (state === "not-started" && !d.active && !d.current && !(d.browse && (d.browse.active || !d.browse.reported)) && !agentNeedsCard(d.agent)) {
       stopSetupPoll(); setLive("setup", "");
       if (setupBoxEl && document.body.contains(setupBoxEl)) { setupBoxEl.remove(); setupBoxEl = null; }
       return;
@@ -5317,7 +5335,8 @@ async function pollSetup() {
       stopSetupPoll(); setLive("setup", "");
       return;
     }
-    if (d.active || d.steps || d.current || (d.browse && (d.browse.active || !d.browse.reported)) || (d.agent && d.agent.active)) renderSetupBox(d);
+    if (d.agent && !d.agent.active && agentNeedsCard(d.agent) && !(d.current && (d.current.state === "running" || d.current.state === "paused"))) { renderSetupBox(d); stopSetupPoll(); setLive("setup", ""); return; }
+    if (d.active || d.steps || d.current || (d.browse && (d.browse.active || !d.browse.reported)) || agentNeedsCard(d.agent)) renderSetupBox(d);
   };
   tick(); // v156: self-scheduling with backoff (was a flat 10s interval)
 }

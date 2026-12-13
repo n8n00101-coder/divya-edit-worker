@@ -1,0 +1,59 @@
+// Study-timer app build failure (2026-12-13): dispatch was real, but
+// the brain never got runner guidance, output tokens truncated writes,
+// terminal agent jobs were never shown, and done apps were unreachable.
+// REAL Worker, in-memory KV, stubbed network. Run: node cfworker/studytimertest.mjs
+import fs from "node:fs"; import path from "node:path"; import { pathToFileURL } from "node:url";
+const HERE = path.dirname(new URL(import.meta.url).pathname);
+let fails=0,passes=0; const check=(c,l,e)=>{console.log((c?"PASS ":"FAIL ")+l+(!c&&e!==undefined?" — "+JSON.stringify(e).slice(0,300):"")); c?passes++:fails++;};
+const store=new Map();
+const KV={async get(k){return store.get(k)??null},async put(k,v){store.set(k,String(v))},async delete(k){store.delete(k)},async list({prefix=""}={}){return{keys:[...store.keys()].filter(k=>k.startsWith(prefix)).map(name=>({name}))}},async mget(ks){const o={};for(const k of ks)o[k]=store.get(k)??null;return o}};
+let dispatches=[],brainBodies=[];
+globalThis.fetch=async(url,opts)=>{const u=String(url);
+ if(u.includes("generativelanguage")){brainBodies.push(JSON.parse(opts.body));return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({action:"tool",tool:"director_plan",args:{vision:"timer",steps:[{title:"write",acceptance:"html_app_check pass"}],risks:[]}})}]}}]})}
+ if(u.includes("api.github.com")){dispatches.push(u);return new Response(null,{status:204})}
+ if(u.includes("api.groq.com"))return Response.json({data:[]});
+ return new Response("stub",{status:404})};
+function user(i){const num="9198000010"+i,uid="us"+i,tok=("a"+i).padEnd(48,"0");
+ store.set(`acct:${uid}`,JSON.stringify({uid,name:"T",email:`u${i}@example.com`,phone:num,pwv:1,created:1}));
+ store.set(`sess:${tok}`,`a:${uid}:1`);store.set(`ph:${num}`,uid);return{num,uid,tok}}
+const env={KV,APP_KEK:Buffer.alloc(32,7).toString("base64"),RUNNER_KEY:"test-runner",GH_TOKEN:"ghp_test",GH_REPO:"owner/repo",OWNERS:"910000000001",FRIENDS:"",GROQ_KEY:"",GEMINI_KEY:"test-gemini",WA_TOKEN:"x",PHONE_ID:"1"};
+const worker=(await import(pathToFileURL(path.join(HERE,"divya.js")).href)).default;
+async function call(m,p,body,h={}){const r=await worker.fetch(new Request("https://divya.test"+p,{method:m,headers:{"content-type":"application/json",...h},body:body===undefined?undefined:JSON.stringify(body)}),env,{waitUntil(){},passThroughOnException(){}});const text=await r.text();let json=null;try{json=JSON.parse(text)}catch{}return{status:r.status,json,text}}
+const rec=k=>{try{return JSON.parse(store.get(k)||"null")}catch{return null}};
+const u=user(1), auth={authorization:`Bearer ${u.tok}`};
+let r=await call("POST","/api/chat",{text:"create a study timer app",lang:"en"},auth);
+check(r.json?.agent_started===true,"chat order starts real agent job",r.json);
+check(dispatches.some(x=>x.includes("agent.yml")),"agent.yml dispatched (204-gated)",dispatches);
+const job=r.json.agent_job, j=rec(`setupjob:${job}`);
+check(/index\.html/.test(j.task)&&/html_app_check/.test(j.task)&&/Do not call publish_app/.test(j.task),"task names deliverable+check, no public publish",j.task);
+// brain step gets observation + 1800 tokens
+r=await call("POST",`/api/setup/runner/agentstep?job=${job}`,{goal:j.task,history:[],tools:[{name:"director_plan",desc:"plan"}],observation:"No director plan yet: call director_plan first.",instructions:"CORE"},{"x-runner-key":"test-runner"});
+check(r.json?.ok&&r.json.action.tool==="director_plan","agentstep returns usable action",r.json);
+const sent=JSON.stringify(brainBodies.at(-1));
+check(sent.includes("RUNNER GUIDANCE")&&sent.includes("call director_plan first"),"observation reaches brain (was discarded)");
+check(brainBodies.at(-1).generationConfig.maxOutputTokens===1800,"1800 output tokens, not 900",brainBodies.at(-1).generationConfig);
+// done + owner output + status flag
+j.state="done";j.answer="Timer built, html_app_check PASS";j.upd=Date.now();store.set(`setupjob:${job}`,JSON.stringify(j));
+store.set(`agentws:${job}`,JSON.stringify({files:{"index.html":"<h1>25:00</h1>"},at:Date.now()}));
+r=await call("GET","/api/setup/status?lang=en",undefined,auth);
+check(r.json?.agent?.state==="done"&&r.json.agent.output===true&&r.json.agent.reported===false,"status: done+output+unreported",r.json?.agent);
+r=await call("GET",`/api/agent/output?job=${job}`,undefined,auth);
+check(r.json?.ok&&r.json.html.includes("25:00"),"owner opens finished app",r.json);
+const v=user(2); r=await call("GET",`/api/agent/output?job=${job}`,undefined,{authorization:`Bearer ${v.tok}`});
+check(r.status===404,"other user cannot read output",r.status);
+// watchdog: silent cloud runner fails honestly
+const w=user(3); const wj="deadjob1";
+store.set(`setupjob:${wj}`,JSON.stringify({job:wj,user:w.num,provider:"agent",task:"create a study timer app",state:"running",route:"cloud",at:Date.now()-3600e3,upd:Date.now()-3600e3}));
+store.set(`agentcur:${w.num}`,JSON.stringify({job:wj,at:Date.now()}));
+r=await call("GET","/api/setup/status?lang=en",undefined,{authorization:`Bearer ${w.tok}`});
+check(r.json?.agent?.state==="failed"&&/runner silent/.test(r.json.agent.note),"silent runner -> honest failed, not started forever",r.json?.agent);
+// long order not truncated before instructions
+const x=user(4); r=await call("POST","/api/chat",{text:"create a study timer app "+("with a big clear display and gentle colours ".repeat(12)),lang:"en"},{authorization:`Bearer ${x.tok}`});
+const lj=rec(`setupjob:${r.json?.agent_job}`);
+check(lj&&lj.task.length>600&&/html_app_check/.test(lj.task),"long order + build instructions survive",lj?.task?.length);
+// UI static
+const app=fs.readFileSync(path.join(HERE,"../app/app.js"),"utf8");
+check(app.includes("d.browse_started || d.agent_started"),"UI polls after agent_started");
+check(app.includes("agentNeedsCard")&&app.includes("agent-open")&&app.includes("App build didn't finish"),"UI terminal card + open app + honest failure");
+check(!/MULTI_ACCOUNT_SETUP_DISABLED = false/.test(fs.readFileSync(path.join(HERE,"divya.js"),"utf8")),"six loop stays disabled");
+console.log(`\n${passes} pass, ${fails} fail`); process.exit(fails?1:0);
