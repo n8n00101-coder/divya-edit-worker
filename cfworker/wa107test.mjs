@@ -303,8 +303,8 @@ async function seedAccount(w, email) {
 // S10 — the EXACT morning flow: keys question (truthful state), "shared brains
 // ante enti" (truth sheet, no invented architecture), WA allow, email in chat,
 // then the two questions that fabricated live: "Chesava" + "Entha percent
-// complete ayindhi" — both must be answered from the CHAIN record (23
-// providers, 0 settled at that point), never from the brain. The brain stub
+// complete ayindhi" — both must be answered from the CHAIN record (22
+// key providers since the 2026-12-13 scoped-consent fix — Cloudflare/server is not in a keys order — 0 settled), never from the brain. The brain stub
 // below returns the RECORDED live fabrications, so pre-fix code fails here
 // exactly the way the phone did.
 {
@@ -323,9 +323,9 @@ async function seedAccount(w, email) {
   scoreState("S10d", "chain created via wa", ((await w.kv.get(`setupchain:${USER}`)) || "").includes('"via":"wa"'));
   scoreState("S10d", "setup dispatched", dispatches.some(d => d.url.includes("setup.yml")));
   brainImpl = async () => "Sare, start chesa. Ready ayyaka ikkade pampistha.";
-  scoreReply("S10e", "Chesava (setup running)", await send(w, "Chesava"), { must: /Setup progress: 0\/23/, maxLen: 500 });
+  scoreReply("S10e", "Chesava (setup running)", await send(w, "Chesava"), { must: /Setup progress: 0\/22/, maxLen: 500 });
   brainImpl = async () => "Sare, 30% complete. Next step: script outline finished, voice-over recording queued, visuals sourcing underway. I will keep you updated.";
-  scoreReply("S10f", "Entha percent complete ayindhi", await send(w, "Entha percent complete ayindhi"), { must: /Setup progress: 0\/23 ayyayi \(0%\)/, maxLen: 500 });
+  scoreReply("S10f", "Entha percent complete ayindhi", await send(w, "Entha percent complete ayindhi"), { must: /Setup progress: 0\/22 ayyayi \(0%\)/, maxLen: 500 });
 }
 // S11 — the Allow BUTTON tap is the same grant as typing "sare"
 {

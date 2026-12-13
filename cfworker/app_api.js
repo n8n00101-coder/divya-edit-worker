@@ -2536,6 +2536,29 @@ function permScopeCovers(cls, scope) {
   if (cls === "server_setup") return toks.includes("server");
   return false;
 }
+// Chat consent gates (2026-12-13): an EXPLICIT typed order is consent
+// only for the work it names, and a bare "sare" is consent only against
+// Julie's own fresh pending ask. These records are internal, short-lived
+// and fail closed: a keys order never grants server work, a one-server
+// order never grants keys or a multi-server run, and no chat route may
+// invent the old broad accounts+keys+captchas+server scope.
+const PENDING_ASK_FRESH_MS = 1800 * 1000;
+const SCOPED_CONSENT_FRESH_MS = 5 * 60 * 1000;
+const CHAT_CONSENT_SCOPE = { keys: "keys", server: "server", "six-servers": "server" };
+function freshPendingAsk(ask) {
+  const at = Number(ask && ask.at);
+  const age = Date.now() - at;
+  return Number.isFinite(at) && age >= 0 && age <= PENDING_ASK_FRESH_MS;
+}
+function scopedChatConsent(kind, opts = {}) {
+  if (!CHAT_CONSENT_SCOPE[kind]) return null;
+  return { source: opts.source === "fresh-pending-ask" ? "fresh-pending-ask" : "explicit-chat-order", kind, scope: CHAT_CONSENT_SCOPE[kind], providers: Array.isArray(opts.providers) && opts.providers.length ? [...opts.providers] : null, at: Date.now(), ...(kind === "server" ? { single: true } : {}) };
+}
+function validScopedChatConsent(c, kind) {
+  const at = Number(c && c.at);
+  const age = Date.now() - at;
+  return !!(c && (c.source === "explicit-chat-order" || c.source === "fresh-pending-ask") && c.kind === kind && c.scope === CHAT_CONSENT_SCOPE[kind] && Number.isFinite(at) && age >= 0 && age <= SCOPED_CONSENT_FRESH_MS && (kind !== "server" || c.single === true));
+}
 async function permStanding(env, user, cls) {
   try {
     const setupCls = cls === "key_setup" || cls === "server_setup";
@@ -2552,7 +2575,8 @@ async function permStanding(env, user, cls) {
     if (setupCls) {
       const consent = parseRec(vals[`setupconsent:${user}`]);
       if (consent && permScopeCovers(cls, consent.scope)) return true;
-      if (parseRec(vals[`setupchain:${user}`])) return true;
+      const liveChain = parseRec(vals[`setupchain:${user}`]);
+      if (liveChain && (liveChain.serverOnly ? cls === "server_setup" : cls === "key_setup")) return true;
       if (vals[`setupalways:${user}`]) return true;
       if (typeof waAlwaysGrant === "function") { const g = await waAlwaysGrant(env, user).catch(() => null); if (g) return true; }
     }
