@@ -24,7 +24,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v218";
+const APP_V = "julie-v219";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -5868,6 +5868,32 @@ function renderAccts(d) {
   $$("#acctList [data-acct-del]").forEach(b => b.onclick = async () => { if (!confirm(t("acctRemoveQ"))) return; const r = await api("connect/remove", { method: "POST", json: { account: b.dataset.acctDel } }).catch(() => ({})); if (r.ok) loadConnect(); else toast(r.error || t("netErr")); });
   const add = $("#acctAdd"); if (add) add.onclick = () => connectLink("google", "new");
 }
+async function renderIgConnect(connected) {
+  // DEC13: Instagram picker + guided missing-link fix, inside the
+  // provider card under the Instagram row. The server rechecks the
+  // EXISTING grant (no new login); several linked accounts show a
+  // real picker and posting refuses until one is picked; a missing
+  // Page link shows the exact steps plus Recheck, never a dead end.
+  const el = $("#igAcctList"); if (!el || !connected) return;
+  const te = S.lang === "te";
+  const L = te ? { title: "Instagram account", pick: "Julie edi post cheyyalo select cheyyi — select chese varaku emi post avvadu.", use: "Idi vadu", using: "Vaduthundhi", recheck: "Recheck", nolink: "Facebook Page ki link aina Instagram professional account kanipinchaledu.", wall: "Instagram account ni ippudu verify cheyyalekapoya (Meta API wall). Page link ledhu ani kaadhu — konchem sepu aagi Recheck nokku.", page: "Page" }
+    : { title: "Instagram account", pick: "Pick the account Julie should post to — nothing is posted until you pick.", use: "Use this", using: "In use", recheck: "Recheck", nolink: "No Instagram professional account linked to a Facebook Page was found.", wall: "The Instagram account could not be verified just now (Meta API wall). This does not mean the Page link is missing — tap Recheck in a little while.", page: "Page" };
+  let d; try { d = await api("connect/instagram"); } catch { return; }
+  if (!el.isConnected || !d || !d.connected) return;
+  if (d.kind === "ok" && (d.accounts || []).length) {
+    const only = d.accounts.length === 1;
+    el.innerHTML = `<p class="acct-h">${esc(L.title)}</p>` + (d.needsPicker ? `<p class="muted small ig-note">${esc(L.pick)}</p>` : "") + d.accounts.map(a => {
+      const on = only || d.selected === a.id;
+      return `<div class="row acct-row"><div class="prov"><div class="pi" aria-hidden="true">I</div><div class="pt"><b>@${esc(a.username || a.id)}</b><span class="muted small">${esc(a.pageName ? L.page + ": " + a.pageName : "")}</span></div></div>${on ? `<span class="pill ok">✓ ${esc(L.using)}</span>` : `<button class="pill go" data-ig-pick="${esc(a.id)}">${esc(L.use)}</button>`}</div>`;
+    }).join("");
+    $$("#igAcctList [data-ig-pick]").forEach(b => b.onclick = async () => { b.disabled = true; const r = await api("connect/instagram/select", { method: "POST", json: { account: b.dataset.igPick } }).catch(() => ({})); if (r.ok) renderIgConnect(true); else { b.disabled = false; toast(r.error || t("netErr")); } });
+    return;
+  }
+  if (d.kind === "nolink" || d.kind === "apiwall") {
+    el.innerHTML = `<p class="acct-h">${esc(L.title)}</p><p class="muted small ig-note">${esc(d.kind === "nolink" ? L.nolink : L.wall)}</p>` + ((d.guide || []).length ? `<ol class="muted small ig-guide">${d.guide.map(g => `<li>${esc(g)}</li>`).join("")}</ol>` : "") + `<button class="pill go ig-recheck" data-ig-recheck="1">${esc(L.recheck)}</button>`;
+    const b = $("#igAcctList [data-ig-recheck]"); if (b) b.onclick = () => { b.disabled = true; renderIgConnect(true); };
+  }
+}
 async function loadConnect() {
   try {
     const d = await api("connect"); if (!d.ok) throw new Error(d.error || "connect_load_failed"); connData = d.providers || [];
@@ -5895,7 +5921,7 @@ async function loadConnect() {
       // to a 1-character column and the row ballooned (108px @412px,
       // 1039px in the no-channel state, rig-measured 2026-11-16).
       const ytOpen = p.id === "youtube" && p.connected && !noAcct ? ` <button class="mini-link" data-yt="1">${esc(t("openYT"))}</button>` : "";
-      return `<div class="row"><div class="prov"><div class="pi" aria-hidden="true">${esc(p.name[0])}</div><div class="pt"><b>${esc(p.name)}</b><span class="muted small">${esc(sub)}${ytOpen}</span></div></div>${pill}</div>`;
+      return `<div class="row"><div class="prov"><div class="pi" aria-hidden="true">${esc(p.name[0])}</div><div class="pt"><b>${esc(p.name)}</b><span class="muted small">${esc(sub)}${ytOpen}</span></div></div>${pill}</div>` + (p.id === "instagram" ? `<div id="igAcctList" class="acct-block"></div>` : "");
     });
     // v98 (CONNECT-REDESIGN, Ajju 2026-11-16): the Google accounts block
     // lives INSIDE the provider card, directly under the Google row —
@@ -5904,6 +5930,7 @@ async function loadConnect() {
     rowArr.splice(gIdx >= 0 ? gIdx + 1 : rowArr.length, 0, `<div id="acctList" class="acct-block"></div>`);
     $("#provList").innerHTML = rowArr.join("");
     renderAccts(d);
+    renderIgConnect(!!(d.providers.find(p => p.id === "instagram") || {}).connected);
     const ma = $("#msgApps"); if (ma) { const tg = d.providers.find(p => p.id === "telegram"); S.waPhone = d.waPhone || S.waPhone || ""; const waNum = S.waPhone || S.number; const waOn = !!waNum; ma.innerHTML = `<div class="row"><div class="prov"><div class="pi" aria-hidden="true">W</div><div class="pt"><b>WhatsApp</b><span class="muted small">${waOn ? esc("+" + waNum) : esc(t("kaggleNone").replace("Kaggle", "WhatsApp"))}</span></div></div>${waOn ? `<span class="pill ok">✓ ${t("connectedP")}</span>` : `<button class="pill go" data-wa-connect="1">${t("connect")}</button>`}</div>` + (tg ? `<div class="row"><div class="prov"><div class="pi" aria-hidden="true">T</div><div class="pt"><b>Telegram</b><span class="muted small">${esc(tg.connected ? (tg.who || t("connectedP")) : (PDESC[S.lang]?.telegram || tg.desc || ""))}</span></div></div>${tg.ready ? `<button class="pill go" data-p="telegram">${tg.connected ? t("addAcc") : t("connect")}</button>` : `<span class="pill wait">${t("soon")}</span>`}</div>` : ""); $$("#msgApps [data-p]").forEach(b => b.onclick = () => connectLink(b.dataset.p)); $$("#msgApps [data-wa-connect]").forEach(b => b.onclick = () => connectWhatsApp()); }
     $$("#provList [data-p]").forEach(b => b.onclick = () => { const p = d.providers.find(x => x.id === b.dataset.p); if (p && p.id === "google" && p.connected) { if ((d.accounts || []).length >= (d.acctCap || 10)) { toast(t("acctCap")); return; } connectLink("google", "new"); } else connectLink(b.dataset.p); });
     // v39: the Connect page's YouTube row opens YouTube (app on Android,

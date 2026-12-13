@@ -1632,10 +1632,11 @@ async function oauthRoutes(env, url) {
       if (!tok.access_token) return page("Meta connect fail: " + (tok.error?.message || "unknown"));
       const ll = await (await fetch(`${G}/oauth/access_token?` + new URLSearchParams({ grant_type: "fb_exchange_token", client_id: env.FB_APP_ID, client_secret: env.FB_APP_SECRET, fb_exchange_token: tok.access_token }))).json();
       if (ll.access_token) tok.access_token = ll.access_token;
-      const pg = await (await fetch(`${G}/me/accounts?fields=name,instagram_business_account{username}&access_token=${tok.access_token}`)).json();
+      const pg = await (await fetch(`${G}/me/accounts?fields=id,name,instagram_business_account{id,username}&access_token=${tok.access_token}`)).json();
       const ig = (pg.data || []).map(p => p.instagram_business_account?.username).filter(Boolean);
       who = s.prov === "instagram" ? (ig.length ? "@" + ig.join(", @") : "(Facebook Page ki link aina Instagram professional account kanipinchaledu)") : ((pg.data || []).map(p => p.name).join(", ") || "(Page kanipinchaledu)");
       if (/kanipinchaledu/i.test(who)) tok.noChannel = true; /* v39 (D3): token held, no usable account behind it */
+      if (s.prov === "instagram") tok.igAccounts = igAccountsFromPages(pg.data); /* DEC13: picker list from connect time; Connect rechecks live */
     }
     // Google LOGIN (app login screen): no WhatsApp user — find-or-create the account by Google email, then send the session token back to the app.
     if (s.login) {
@@ -3235,9 +3236,10 @@ async function runUpload(env, u, pend, lang) {
     }
   }
   if (pend.targets.includes("ig")) {
-    const r = await doPostInstagram(env, u.n, { job: pend.job, caption: pend.copy.ig_caption + (pend.copy.ig_hashtags.length ? "\n" + pend.copy.ig_hashtags.join(" ") : ""), _permMicro: true }); // P1: same chat-confirm micro-step
+    const r = await doPostInstagram(env, u.n, { job: pend.job, caption: pend.copy.ig_caption + (pend.copy.ig_hashtags.length ? "\n" + pend.copy.ig_hashtags.join(" ") : ""), _permMicro: true }, en); // P1: same chat-confirm micro-step
     if (!r.ok && !r.pending) allOk = false;
-    out.push(r.ok ? `Instagram ✓ ${r.url}` : r.pending ? `Instagram: processing (container ${r.container}) — konchem sepu tarvatha status check chestha.` : `Instagram ✗ ${r.error || ""}`);
+    if (r.pending) { pending = true; extendTtl = true; }
+    out.push(r.pending ? `Instagram: processing (container ${r.container}) — inka publish avvaledu.` : r.ok ? `Instagram ✓ ${r.url}` : `Instagram ✗ ${r.error || ""}` + (r.guide && r.guide.length ? "\n" + r.guide.map((g, i) => (i + 1) + ". " + g).join("\n") : ""));
   }
   return { ok: allOk && !pending, pending, card, extendTtl, reply: out.join("\n") };
 }
@@ -3700,19 +3702,27 @@ async function doPostInstagram(env, n, o, en = false) {
   const pg = await permCheck(env, n, "upload_post", { microStep: !!(o && (o.confirm === true || o._permMicro === true)), oneTime: !!(o && o._permOneTime === true), lang: en ? "en" : "te", target: "Instagram reel", action: en ? "post this reel to your Instagram account" : "ee reel ni nee Instagram lo post cheyyadam" });
   if (!pg.allowed) { await permAudit(env, n, { cls: "upload_post", target: "Instagram reel", basis: pg.basis, result: "denied" }); return { ok: false, kind: "needs_allow", needsAllow: true, code: 400, error: pg.ask.prompt }; }
   const r = await doPostInstagramInner(env, n, o, en);
-  await permAudit(env, n, { cls: "upload_post", target: "Instagram reel", basis: pg.basis, result: r && r.ok ? (r.pending ? "started" : "done") : "failed" });
+  await permAudit(env, n, { cls: "upload_post", target: "Instagram reel", basis: pg.basis, result: r && r.ok ? (r.pending || r.containerOnly ? "started" : "done") : "failed" });
   return r;
 }
 async function doPostInstagramInner(env, n, o, en = false) {
-  // o: {job, video_url, caption}
-  const ig = await igAccount(env, n);
-  if (!ig) return { ok: false, code: 400, error: en ? "Instagram is not connected (needs a linked Facebook Page)." : "Instagram connect avvaledu (Facebook Page link kavali)." };
+  // o: {job, video_url, caption, account?, containerOnly?}
+  // DEC13: account (id or @username) is exact — no fallback to the
+  // first linked account, ever. containerOnly creates the REELS
+  // container and stops: no status poll towards publish, no
+  // media_publish, and the recorded test container can never be
+  // published through Julie later.
+  const ig = await igResolve(env, n, o.account || o.igAccount || "", en);
+  if (!ig.ok) return ig;
   const videoUrl = o.video_url || (o.job ? `https://divya.n8n00101.workers.dev/v/${String(o.job).replace(/[^a-z0-9]/g, "")}` : "");
   if (!videoUrl) return { ok: false, code: 400, error: "video_url leda job kavali." };
   const G = "https://graph.facebook.com/v21.0";
   const caption = String(o.caption || "").slice(0, 2200);
   const c = await (await fetch(`${G}/${ig.ig}/media`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ media_type: "REELS", video_url: videoUrl, caption, ...igPostOpts(o).body, access_token: ig.token }) })).json().catch(() => ({}));
   if (!c.id) return { ok: false, code: 502, error: c.error?.message || (en ? "Instagram container could not be created." : "Instagram container create avvaledu.") };
+  const containerOnly = o.containerOnly === true;
+  await igContainerSave(env, n, c.id, ig.account, containerOnly, o.job);
+  if (containerOnly) return { ok: true, pending: true, containerOnly: true, published: false, container: c.id, account: ig.account };
   let finished = false;
   for (let i = 0; i < 6; i++) {
     await new Promise(r => setTimeout(r, 5000));
@@ -3720,13 +3730,14 @@ async function doPostInstagramInner(env, n, o, en = false) {
     if (s.status_code === "FINISHED") { finished = true; break; }
     if (s.status_code === "ERROR") return { ok: false, code: 502, error: en ? "Instagram could not process the video." : "Instagram video process avvaledu." };
   }
-  if (!finished) return { ok: true, pending: true, container: c.id };
+  if (!finished) return { ok: true, pending: true, published: false, container: c.id, account: ig.account };
   const pub = await (await fetch(`${G}/${ig.ig}/media_publish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ creation_id: c.id, access_token: ig.token }) })).json().catch(() => ({}));
   if (!pub.id) return { ok: false, code: 502, error: pub.error?.message || (en ? "Instagram publish failed." : "Instagram publish avvaledu.") };
   const ipo = igPostOpts(o);
   let commentsOff = false;
   if (ipo.commentsOff) { const co = await (await fetch(`${G}/${pub.id}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ comments_enabled: false, access_token: ig.token }) })).json().catch(() => ({})); commentsOff = !co.error; }
-  const res = { ok: true, mediaId: pub.id, url: `https://www.instagram.com/reel/${pub.id}/`, optionsApplied: ipo.applied, optionsUnsupported: ipo.unsupported, commentsOff };
+  await env.KV.delete(`igcontainer:${n}:${c.id}`);
+  const res = { ok: true, mediaId: pub.id, url: `https://www.instagram.com/reel/${pub.id}/`, account: ig.account, published: true, optionsApplied: ipo.applied, optionsUnsupported: ipo.unsupported, commentsOff };
   const ref = await histNumForJob(env, o.job);
   if (ref && ref.n === n) await histMarkPosted(env, n, ref.num, "ig", { mediaId: pub.id, url: res.url, at: Date.now() });
   return res;
@@ -3752,15 +3763,116 @@ async function doPostInstagramInner(env, n, o, en = false) {
     }
     return t;
   }
-  async function igAccount(env, n) {
-    const t = JSON.parse((await env.KV.get(`tok:${n}:instagram`)) || "null");
-    if (!t || !t.access_token) return null;
-    const G = "https://graph.facebook.com/v21.0";
-    const pg = await (await fetch(`${G}/me/accounts?fields=instagram_business_account&access_token=${t.access_token}`)).json().catch(() => ({}));
-    const ig = (pg.data || []).map(p => p.instagram_business_account?.id).filter(Boolean)[0];
-    if (!ig) return null;
-    return { token: t.access_token, ig };
+  // IG-CONNECT-DEC13 start — Instagram account picker, guided
+  // missing-link recheck, and container safety. The old path silently
+  // used the FIRST Page-linked Instagram account, reported every wall
+  // as "not connected", and a status GET published. Rules now: an
+  // explicitly named account never falls back; several accounts with
+  // no saved pick refuse until the user picks in Connect; a missing
+  // Page link returns exact fix steps and can be rechecked with the
+  // existing grant (no repeated login first); a container-only test
+  // is recorded as such and Julie will never publish it.
+  function igLinkGuide(en) {
+    return en ? [
+      "In Instagram, make the account Professional (Settings and privacy > Account type and tools > Switch to professional account).",
+      "Link it to a Facebook Page you control (Instagram Settings > Accounts Centre, or the Page settings > Linked accounts). A Facebook profile alone is not enough.",
+      "Use the same Facebook login in Julie, and make sure that login has access to that Page.",
+      "Come back here and tap Recheck — Julie checks the existing connection first, with no new login. Only if it is still missing, reconnect once and select that Page in Facebook's screen.",
+    ] : [
+      "Instagram lo account ni Professional cheyyi (Settings and privacy > Account type and tools > Switch to professional account).",
+      "Danni nuvvu control chese Facebook Page ki link cheyyi (Instagram Settings > Accounts Centre, leda Page settings > Linked accounts). Facebook profile mathrame saripodu.",
+      "Julie lo ade Facebook login vadu; aa login ki aa Page access undali.",
+      "Ikkadiki tirigi vachi Recheck nokku — Julie mundhu unna connection ne check chesthundhi, kotta login ledu. Appatiki kanipinchakapothe mathrame okkasari reconnect chesi Facebook screen lo aa Page select cheyyi.",
+    ];
   }
+  function igAccountsFromPages(data) {
+    const out = [], seen = new Set();
+    for (const p of (Array.isArray(data) ? data : [])) {
+      const a = p && p.instagram_business_account;
+      const id = String((a && a.id) || "").replace(/[^0-9]/g, "");
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      out.push({ id, username: String(a.username || "").slice(0, 60), pageId: String(p.id || "").replace(/[^0-9]/g, ""), pageName: String(p.name || "").slice(0, 80) });
+    }
+    return out;
+  }
+  function igPickAccount(accounts, requested, stored) {
+    const list = Array.isArray(accounts) ? accounts : [];
+    const want = String(requested || "").trim().slice(0, 80);
+    if (want) {
+      const w = want.replace(/^@/, "").toLowerCase();
+      const hit = list.find(a => a.id === want || String(a.username || "").toLowerCase() === w);
+      return hit ? { account: hit } : { kind: "wrong_account" };
+    }
+    const saved = list.find(a => a.id === String(stored || ""));
+    if (saved) return { account: saved };
+    if (list.length === 1) return { account: list[0] };
+    if (list.length > 1) return { kind: "needs_picker" };
+    return { kind: "nolink" };
+  }
+  async function igConnection(env, n) {
+    const t = JSON.parse((await env.KV.get(`tok:${n}:instagram`)) || "null");
+    if (!t || !t.access_token) return { kind: "notconnected", accounts: [] };
+    const G = "https://graph.facebook.com/v21.0";
+    const pg = await (await fetch(`${G}/me/accounts?fields=id,name,instagram_business_account{id,username}&access_token=${encodeURIComponent(t.access_token)}`)).json().catch(() => ({}));
+    // A Graph wall (expired grant, permissions, rate limit) is NOT a
+    // missing Page link — never send the user to relink on a wall.
+    if (!Array.isArray(pg.data)) return { kind: "apiwall", accounts: [], token: t.access_token, graphCode: (pg.error && pg.error.code) || 0 };
+    const accounts = igAccountsFromPages(pg.data);
+    const pick = accounts.some(a => a.id === t.igPick) ? t.igPick : "";
+    const rec = { ...t, igAccounts: accounts, igPick: pick || undefined };
+    if (accounts.length) { delete rec.noChannel; rec.who = accounts.map(a => "@" + (a.username || a.id)).join(", "); }
+    else { rec.noChannel = true; rec.who = "(Facebook Page ki link aina Instagram professional account kanipinchaledu)"; }
+    if (JSON.stringify(rec) !== JSON.stringify(t)) await env.KV.put(`tok:${n}:instagram`, JSON.stringify(rec)); // Connect opens often — no KV write when nothing changed
+    return { kind: accounts.length ? "ok" : "nolink", accounts, pick, token: t.access_token };
+  }
+  function igConnectionPublic(c, en) {
+    // Public shape only — the grant itself never leaves the Worker.
+    return { ok: true, kind: c.kind, connected: c.kind !== "notconnected", accounts: c.accounts || [], selected: c.pick || "", needsPicker: c.kind === "ok" && (c.accounts || []).length > 1 && !c.pick, guide: c.kind === "nolink" ? igLinkGuide(en) : [], graphCode: c.graphCode || 0 };
+  }
+  async function igResolve(env, n, requested, en = false) {
+    const c = await igConnection(env, n);
+    if (c.kind === "notconnected") return { ok: false, kind: "notconnected", code: 400, accounts: [], error: en ? "Instagram is not connected. Connect it first." : "Instagram connect avvaledu. Mundhu connect cheyyi." };
+    if (c.kind === "apiwall") return { ok: false, kind: "apiwall", code: 502, accounts: [], graphCode: c.graphCode || 0, error: en ? "I couldn't verify the Instagram account just now (Meta API wall). This does not mean the Page link is missing — try again later, and reconnect only if it keeps failing." : "Instagram account ni ippudu verify cheyyalekapoya (Meta API wall). Page link ledhu ani kaadhu — konchem sepu aagi malli try cheyyi; fail avthune unte mathrame reconnect cheyyi." };
+    if (c.kind === "nolink") return { ok: false, kind: "nolink", code: 400, accounts: [], guide: igLinkGuide(en), error: en ? "Facebook is connected, but no Instagram professional account linked to a Facebook Page was found. Follow these steps, then tap Recheck in Connect — no new login first." : "Facebook connect ayyindhi, kani Facebook Page ki link aina Instagram professional account kanipinchaledu. Ee steps chesi Connect lo Recheck nokku — mundhu kotta login avasaram ledu." };
+    const p = igPickAccount(c.accounts, requested, c.pick);
+    if (p.kind === "wrong_account") return { ok: false, kind: "wrong_account", code: 400, accounts: c.accounts, error: en ? "That Instagram account is not in the connected Facebook login's linked accounts — nothing was posted to any other account. Pick one in Connect." : "Aa Instagram account, connect aina Facebook login linked accounts lo ledu — vere account ki emi post avvaledu. Connect lo okati select cheyyi." };
+    if (p.kind === "needs_picker") return { ok: false, kind: "needs_picker", code: 400, accounts: c.accounts, error: (en ? "Several Instagram accounts are linked (" : "Chala Instagram accounts link ayyi unnayi (") + c.accounts.map(a => "@" + (a.username || a.id)).join(", ") + (en ? "). Pick the one Julie should post to in Connect first — nothing was posted." : "). Mundhu Connect lo Julie edi post cheyyalo select cheyyi — emi post avvaledu.") };
+    return { ok: true, token: c.token, ig: p.account.id, account: p.account, accounts: c.accounts };
+  }
+  async function igContainerSave(env, n, container, account, containerOnly, job) {
+    await env.KV.put(`igcontainer:${n}:${container}`, JSON.stringify({ ig: account.id, username: account.username || "", containerOnly: !!containerOnly, job: String(job || "").slice(0, 80), at: Date.now() }), { expirationTtl: 86400 });
+  }
+  async function igContainerStatus(env, n, container, en = false) {
+    // Check ONLY. This function has no publish call in it at all.
+    const t = JSON.parse((await env.KV.get(`tok:${n}:instagram`)) || "null");
+    if (!t || !t.access_token) return { ok: false, kind: "notconnected", code: 400, error: en ? "Instagram is not connected." : "Instagram connect avvaledu." };
+    const rec = JSON.parse((await env.KV.get(`igcontainer:${n}:${container}`)) || "null");
+    const G = "https://graph.facebook.com/v21.0";
+    const s = await (await fetch(`${G}/${container}?fields=status_code&access_token=${encodeURIComponent(t.access_token)}`)).json().catch(() => ({}));
+    if (!s.status_code) return { ok: false, kind: "apiwall", code: 502, container, published: false, error: en ? "Instagram did not answer the container check." : "Instagram container check ki answer ivvaledu." };
+    return { ok: true, container, status: s.status_code, pending: s.status_code !== "FINISHED" && s.status_code !== "ERROR", containerOnly: !!(rec && rec.containerOnly), account: rec ? { id: rec.ig, username: rec.username || "" } : null, published: false };
+  }
+  async function igPublishContainer(env, n, container, en = false) {
+    // Publishing a pending container is its own confirmed POST. Only a
+    // container Julie recorded for THIS user, never a container-only
+    // test, and only to the account the container was created on.
+    const rec = JSON.parse((await env.KV.get(`igcontainer:${n}:${container}`)) || "null");
+    if (!rec) return { ok: false, kind: "unknown_container", code: 400, published: false, error: en ? "Julie has no record of that container for your account, so it will not be published." : "Aa container nee account kosam Julie record lo ledu, anduke publish cheyyanu." };
+    if (rec.containerOnly) return { ok: false, kind: "container_only", code: 400, published: false, error: en ? "That was a container-only test. Julie will never publish it." : "Adi container-only test. Julie danni eppudu publish cheyyadhu." };
+    const ig = await igResolve(env, n, rec.ig, en);
+    if (!ig.ok) return { ...ig, published: false };
+    const st = await igContainerStatus(env, n, container, en);
+    if (!st.ok) return st;
+    if (st.status === "ERROR") return { ok: false, kind: "process_error", code: 502, container, published: false, error: en ? "Instagram could not process the video." : "Instagram video process avvaledu." };
+    if (st.status !== "FINISHED") return { ok: true, pending: true, container, status: st.status, account: ig.account, published: false };
+    const G = "https://graph.facebook.com/v21.0";
+    const pub = await (await fetch(`${G}/${ig.ig}/media_publish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ creation_id: container, access_token: ig.token }) })).json().catch(() => ({}));
+    if (!pub.id) return { ok: false, code: 502, container, published: false, error: (pub.error && pub.error.message) || (en ? "Instagram publish failed." : "Instagram publish avvaledu.") };
+    await env.KV.delete(`igcontainer:${n}:${container}`);
+    return { ok: true, mediaId: pub.id, url: `https://www.instagram.com/reel/${pub.id}/`, account: ig.account, published: true };
+  }
+  // IG-CONNECT-DEC13 end
 
 
 // ===== v180 Instagram DM automation (official routes only) =====
@@ -3816,7 +3928,10 @@ async function igDmAccount(env, n) {
   const pg = await dmGraph(`me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&access_token=${encodeURIComponent(t.access_token)}`);
   if (pg.rateLimited) return { rateLimited: true };
   if (!pg.ok) return null;
-  const page = (pg.j.data || []).find(p => p.instagram_business_account && p.instagram_business_account.id);
+  const linked = (pg.j.data || []).filter(p => p.instagram_business_account && p.instagram_business_account.id);
+  // DEC13: DM uses the same Connect pick as posting — a saved pick is
+  // exact, and several linked accounts with no pick act on none.
+  const page = t.igPick ? linked.find(p => String(p.instagram_business_account.id) === String(t.igPick)) : (linked.length === 1 ? linked[0] : null);
   if (!page) return null;
   const perm = await dmGraph(`me/permissions?access_token=${encodeURIComponent(t.access_token)}`);
   const granted = new Set(((perm.j && perm.j.data) || []).filter(p => p.status === "granted").map(p => p.permission));
@@ -5035,7 +5150,7 @@ async function appApi(req, env, url, ctx) {
     await del(`h:${n}`); await del(`appjob:${n}`); await del(`busy:${n}`);
     await del(`tokp:${n}`); await del(`refed:${n}`); await del(`joined:${n}`); await del(`tier:${n}`);
     await del(`ref:${refCodeFor(n)}`);
-    await listDel(`tokw:${n}:`); await listDel(`tokplan:${n}:`); await listDel(`ukey:${n}:`); await listDel(`tok:${n}:`);
+    await listDel(`tokw:${n}:`); await listDel(`tokplan:${n}:`); await listDel(`ukey:${n}:`); await listDel(`tok:${n}:`); await listDel(`igcontainer:${n}:`);
     if (a) { await del(`acct:${a.uid}`); if (a.email) await del(`em:${a.email.toLowerCase()}`); if (a.phone) await del(`ph:${a.phone}`); }
     await del(`sess:${u.tok}`);
     return appJson(req, { ok: true, deleted });
@@ -5076,26 +5191,44 @@ async function appApi(req, env, url, ctx) {
     return appJson(req, { ok: r.ok, error: r.error || "", entry: e }, r.ok ? 200 : 400);
   }
   if (p === "dm/discard" && req.method === "POST") { const cfg = await dmCfg(env, u.n); cfg.queue = cfg.queue.filter(x => x.id !== String(body.id || "")); await dmSave(env, u.n, cfg); return appJson(req, { ok: true }); }
+  if (p === "connect/instagram" && req.method === "GET") {
+    // DEC13: live recheck with the EXISTING grant — picker list, saved
+    // pick, or the guided missing-link steps. No new login, no grant
+    // in the response.
+    return appJson(req, igConnectionPublic(await igConnection(env, u.n), lang === "en"));
+  }
+  if (p === "connect/instagram/select" && req.method === "POST") {
+    const c = await igConnection(env, u.n);
+    if (c.kind !== "ok") return appJson(req, { ...igConnectionPublic(c, lang === "en"), ok: false, error: lang === "en" ? "No linked Instagram account to pick yet." : "Select cheyadaniki linked Instagram account inka ledu." }, 400);
+    const picked = igPickAccount(c.accounts, body.account || "", "");
+    if (!picked.account) return appJson(req, { ok: false, kind: "wrong_account", accounts: c.accounts, error: lang === "en" ? "That account is not in the connected linked accounts." : "Aa account connect aina linked accounts lo ledu." }, 400);
+    const t = JSON.parse((await env.KV.get(`tok:${u.n}:instagram`)) || "null");
+    if (t) await env.KV.put(`tok:${u.n}:instagram`, JSON.stringify({ ...t, igPick: picked.account.id }));
+    return appJson(req, { ok: true, kind: "ok", connected: true, accounts: c.accounts, selected: picked.account.id, needsPicker: false, guide: [] });
+  }
   if (p === "post/instagram" && req.method === "POST") {
-    if (!body.confirm) return appJson(req, { ok: false, needs_confirm: true, error: lang === "en" ? "Confirm to post this reel to your Instagram account." : "Ee reel ni nee Instagram lo post cheyala? Confirm cheyyi." }, 400);
+    if (!body.confirm) return appJson(req, { ok: false, needs_confirm: true, error: body.containerOnly === true ? (lang === "en" ? "Confirm to create an unpublished Instagram test container. It will not be posted." : "Publish avvani Instagram test container create cheyala? Confirm cheyyi. Post avvadu.") : (lang === "en" ? "Confirm to post this reel to your Instagram account." : "Ee reel ni nee Instagram lo post cheyala? Confirm cheyyi.") }, 400);
     const r = await doPostInstagram(env, u.n, body, lang === "en");
     return appJson(req, r, r.ok ? 200 : (r.code || 502));
   }
   if (p === "post/instagram/status" && req.method === "GET") {
-    // Complete a "pending" Instagram publish later: checks the container, publishes when FINISHED.
+    // DEC13: check ONLY — a GET never publishes any more.
     const container = String(url.searchParams.get("container") || "").replace(/[^0-9]/g, "");
     if (!container) return appJson(req, { ok: false, error: "container kavali." }, 400);
-    const ig = await igAccount(env, u.n);
-    if (!ig) return appJson(req, { ok: false, error: lang === "en" ? "Instagram is not connected." : "Instagram connect avvaledu." }, 400);
-    const G = "https://graph.facebook.com/v21.0";
-    const s = await (await fetch(`${G}/${container}?fields=status_code&access_token=${ig.token}`)).json().catch(() => ({}));
-    if (s.status_code === "FINISHED") {
-      const pub = await (await fetch(`${G}/${ig.ig}/media_publish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ creation_id: container, access_token: ig.token }) })).json().catch(() => ({}));
-      if (!pub.id) return appJson(req, { ok: false, error: pub.error?.message || "Instagram publish avvaledu." }, 502);
-      return appJson(req, { ok: true, mediaId: pub.id, url: `https://www.instagram.com/reel/${pub.id}/` });
-    }
-    if (s.status_code === "ERROR") return appJson(req, { ok: false, error: "Instagram video process avvaledu." }, 502);
-    return appJson(req, { ok: true, pending: true, status: s.status_code || "PROCESSING" });
+    const r = await igContainerStatus(env, u.n, container, lang === "en");
+    return appJson(req, r, r.ok ? 200 : (r.code || 502));
+  }
+  if (p === "post/instagram/publish" && req.method === "POST") {
+    // DEC13: finishing a pending publish is its own confirmed POST,
+    // through the permission broker; test containers are refused.
+    if (!body.confirm) return appJson(req, { ok: false, needs_confirm: true, error: lang === "en" ? "Confirm to publish this pending Instagram reel." : "Ee pending Instagram reel publish cheyala? Confirm cheyyi." }, 400);
+    const container = String(body.container || "").replace(/[^0-9]/g, "");
+    if (!container) return appJson(req, { ok: false, error: "container kavali." }, 400);
+    const pg = await permCheck(env, u.n, "upload_post", { microStep: true, lang, target: "Instagram reel", action: lang === "en" ? "publish this pending reel to your Instagram account" : "ee pending reel ni nee Instagram lo publish cheyyadam" });
+    if (!pg.allowed) { await permAudit(env, u.n, { cls: "upload_post", target: "Instagram reel", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, kind: "needs_allow", needsAllow: true, error: pg.ask.prompt }, 400); }
+    const r = await igPublishContainer(env, u.n, container, lang === "en");
+    await permAudit(env, u.n, { cls: "upload_post", target: "Instagram reel", basis: pg.basis, result: r.ok ? (r.pending ? "started" : "done") : "failed" });
+    return appJson(req, r, r.ok ? 200 : (r.code || 502));
   }
   return appJson(req, { ok: false, error: "not found" }, 404);
 }
