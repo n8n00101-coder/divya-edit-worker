@@ -1,0 +1,13 @@
+import fs from 'node:fs';
+const js=fs.readFileSync(new URL('./app.js',import.meta.url),'utf8');
+const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');
+const worker=fs.readFileSync(new URL('../cfworker/divya.js',import.meta.url),'utf8');
+let p=0,f=0; const ok=(n,c)=>{c?p++:f++; console.log((c?'ok ':'FAIL ')+n)};
+for (const bad of ['sixCard','sixRows','sixSaveBtn','sixStartBtn','sixLoop','sixTitle','sixPassPh','setup/servers','saveSixAccounts','startSixLoop','sixAutoStart','type_password','token_ready']) ok('app has no '+bad, !js.includes(bad)&&!html.includes(bad));
+ok('single cf token card remains', html.includes('id="cfTokenCard"')&&js.includes('saveCfToken'));
+ok('chat phone driver remains', js.includes('phonePollTick')&&js.includes('const B = "phone-task"'));
+ok('auto-add no-op', /async function maybeAutoAddServers\(\) \{ return; \}/.test(js));
+ok('worker multi disabled', worker.includes('const MULTI_ACCOUNT_SETUP_DISABLED = true;'));
+ok('worker non-GET six blocked', worker.includes('MULTI_ACCOUNT_SETUP_DISABLED && req.method !== "GET"'));
+ok('worker cap one', worker.includes('MULTI_ACCOUNT_SETUP_DISABLED ? 1 :'));
+console.log(`${p}/${p+f}`); if(f)process.exit(1);
