@@ -2972,6 +2972,7 @@ async function histTop(env, n) {
 async function histNext(env, n) { const c = (await histTop(env, n)) + 1; await env.KV.put(`histcount:${n}`, String(c)); return c; }
 async function histGet(env, n, num) { return JSON.parse((await env.KV.get(`hist:${n}:${num}`)) || "null"); }
 async function histPut(env, n, e) {
+  if (e && e.job) { const _r = resilEnsure(e, e.job, e.state, { num: e.n, src: e.src || "" }); if (_r && ["done", "failed", "cancelled"].includes(e.state)) { _r.stage = e.state; _r.nextRetry = 0; } } // resilience: durable checkpoint on every History write
   await env.KV.put(`hist:${n}:${e.n}`, JSON.stringify(e), { expirationTtl: 86400 * 90 });
   if (e.job) await env.KV.put(`histjob:${e.job}`, `${n}:${e.n}`, { expirationTtl: 86400 * 90 });
 }
@@ -9038,6 +9039,150 @@ const STALE_PROGRESS_MS = 75 * 60 * 1000;
 // Runs on the read surfaces: /api/videos, /api/status, the app status
 // intent, and the runner polls (/job + /api/runner/*, excluding the
 // job being polled about).
+
+// ===== Task resilience (2026-12-13, Ajju: "whatever obstacle, Julie
+// must not stop") ===== Honest version: RECOVER FIRST, terminal only
+// on success / user stop / an unavoidable blocker after bounded
+// routes are exhausted — never faked, never hammered. Every long
+// job record carries a durable checkpoint {id, stage, attempts,
+// lastError, nextRetry, resume, lastDispatchAt, updatedAt} inside
+// its EXISTING record (setupjob: for agent/app jobs, the History
+// entry for video jobs; the job: record itself is the video resume
+// data and its TTL is extended before a re-dispatch). A stuck job
+// is re-dispatched under the SAME job id (result/workspace keys are
+// job-id keyed, so a resume overwrites its own outputs, never
+// duplicates them), at most RESIL_MAX_ATTEMPTS dispatches total,
+// with the attempt claim persisted BEFORE the dispatch so a second
+// reader cannot double-dispatch. Jobs with public effects are NEVER
+// auto-re-dispatched (ytupload, browse/phone driving, payments):
+// only render/agent work whose repeat is idempotent. Provider
+// 429/500/1101 = hard stop for that scope: one call, long backoff
+// checkpointed, no retry loop. Terminal failure refunds the
+// recorded spend exactly once (refundJobSpend) and says so plainly.
+const RESIL_MAX_ATTEMPTS = 3;
+const RESIL_TRANSIENT_RX = /timeout|timed out|network|connection|temporar|runner (died|silent|lost)|econn|socket|\b(408|429|500|502|503|504|1101)\b/i;
+function resilEnsure(rec, id, stage, resume) {
+  if (!rec || typeof rec !== "object") return null;
+  if (!rec.resilience || typeof rec.resilience !== "object") rec.resilience = { id: String(id || rec.job || ""), stage: String(stage || rec.state || "queued"), attempts: 1, lastError: "", nextRetry: 0, resume: resume || {}, lastDispatchAt: 0, updatedAt: Date.now() };
+  const r = rec.resilience;
+  r.id = r.id || String(id || rec.job || ""); r.attempts = Math.max(1, Number(r.attempts) || 1);
+  r.nextRetry = Number(r.nextRetry) || 0; r.resume = (r.resume && typeof r.resume === "object") ? r.resume : (resume || {});
+  return r;
+}
+function resilMark(rec, stage, error) { const r = resilEnsure(rec, rec && rec.job); if (!r) return null; if (stage) r.stage = String(stage).slice(0, 80); if (error !== undefined) r.lastError = redactSecrets(String(error || "")).slice(0, 200); r.updatedAt = Date.now(); return r; }
+function resilBackoffMs(attempts, hard) { return hard ? 60 * 60 * 1000 : [5, 15, 45][Math.min(Math.max(attempts - 1, 0), 2)] * 60 * 1000; }
+function resilPublic(rec) { const r = rec && rec.resilience; return r ? { stage: r.stage || "", attempts: r.attempts || 1, maxAttempts: RESIL_MAX_ATTEMPTS, nextRetry: r.nextRetry || 0 } : null; }
+// One GitHub dispatch, classified. Never loops: the caller
+// checkpoints nextRetry and the watchdog (read surfaces + the */15
+// cron sweep) is the only thing that ever tries again.
+async function ghDispatchResil(env, workflow, job) {
+  if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, status: 0, transient: false, hard: false, error: "machine not configured" };
+  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/${workflow}/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job } }) }).catch(() => null);
+  if (r && r.status === 204) return { ok: true, status: 204 };
+  const status = r ? r.status : 0;
+  let body1101 = false;
+  if (r && status >= 500) { try { body1101 = /\b1101\b/.test((await r.text()).slice(0, 500)); } catch {} }
+  const hard = status === 429 || status === 500 || body1101;
+  return { ok: false, status, hard, transient: status === 0 || status === 403 || status === 408 || status === 429 || status >= 500, error: body1101 ? "provider 1101" : status ? `dispatch ${status}` : "dispatch network" };
+}
+async function resilRefunded(env, job, n) { try { if (await refundJobSpend(env, job, n)) return true; const sp = parseRec(await env.KV.get(`spend:${job}`)); return !!(sp && sp.refunded); } catch { return false; } }
+// Model step recovery: chatWithFallback already walks every
+// authorized provider route (own -> inviter -> shared) on a
+// timeout/5xx, and parseAgentAction repairs common JSON defects.
+// What was missing: an UNUSABLE reply (garbage, or a tool the runner
+// never offered) got one same-size retry, then the step died. Now:
+// full prompt -> smaller-args retry -> minimal prompt (head+tail,
+// short system). A quota-dead chain (keyQuota set, no reply) stops
+// at once — no hammering a 429.
+async function brainActionWithRecovery(env, n, sys, usr, opts = {}, validate = null) {
+  const usable = a => !!(a && typeof a.action === "string" && a.action && (!validate || validate(a)));
+  const tries = [
+    [sys, usr],
+    [sys, usr + "\n\nYour previous reply was invalid, truncated or unusable. Reply with a SMALLER tool call: keep args under 3000 characters (write files in small parts), use ONLY a listed tool, ONE JSON object only."],
+    [String(sys).slice(0, 1400), String(usr).slice(0, 4000) + "\n...\n" + String(usr).slice(-1200) + "\n\nReply with ONE small valid JSON object only. No prose."],
+  ];
+  for (const [sy, us] of tries) {
+    const u = { n };
+    const out = await chatWithFallback(env, u, [{ role: "system", content: sy }, { role: "user", content: us }], opts).catch(() => "");
+    const a = parseAgentAction(out);
+    if (usable(a)) return a;
+    if (!out && u.keyQuota) break; // provider quota: hard stop this scope
+  }
+  return null;
+}
+// Agent/app job watchdog: a silent cloud runner (or a due retry) is
+// RE-DISPATCHED from its checkpoint — the runner resumes from
+// steps[] + the agentws snapshot — before anyone calls it failed.
+async function agentResilience(env, j, n) {
+  if (!j || j.route === "device" || !["queued", "running"].includes(j.state)) return j;
+  const now = Date.now();
+  const r = resilEnsure(j, j.job, j.step || j.state, { task: String(j.task || "").slice(0, 200), steps: Array.isArray(j.steps) ? j.steps.length : 0 });
+  if (r.nextRetry > now) return j; // backoff checkpointed — never hammer
+  const due = !!(r.nextRetry && r.nextRetry <= now);
+  const silent = now - (j.upd || j.at || 0) > 40 * 60 * 1000; // workflow cap 35m, runner deadline 25m
+  if (!due && !silent) return j;
+  if (r.lastDispatchAt && now - r.lastDispatchAt < 10 * 60 * 1000) return j; // a dispatch is already in flight
+  const put = () => env.KV.put(`setupjob:${j.job}`, JSON.stringify(j), { expirationTtl: 86400 * 2 }).catch(() => {});
+  const terminal = async (why) => { j.state = "failed"; j.upd = Date.now(); resilMark(j, "blocked", why); r.nextRetry = 0; const ref = await resilRefunded(env, j.job, n); j.note = `Pani ${r.attempts} sarlu try chesa, machine response ivvaledu (${why}) — ippudu cheyyaleka poya, fake cheyyaledhu.` + (ref ? " Tokens venakki ichesa." : ""); await put(); return j; };
+  if (r.attempts >= RESIL_MAX_ATTEMPTS) return terminal(r.lastError || "runner silent");
+  if (!env.GH_TOKEN || !env.GH_REPO) return terminal("machine not configured");
+  r.attempts++; r.lastDispatchAt = now; r.nextRetry = 0; r.resume.steps = Array.isArray(j.steps) ? j.steps.length : 0;
+  resilMark(j, "retrying", silent ? "runner silent" : r.lastError);
+  j.state = "queued"; j.upd = now;
+  j.note = `Machine madhyalo aagindhi — pani pogottukokunda, aagina chota nunchi malli start chesthunna (try ${r.attempts}/${RESIL_MAX_ATTEMPTS}).`;
+  await put(); // claim persisted BEFORE dispatch: no double-dispatch
+  const d = await ghDispatchResil(env, "agent.yml", j.job);
+  if (d.ok) { resilMark(j, "resumed", ""); j.upd = Date.now(); await put(); return j; }
+  resilMark(j, "retry-wait", d.error);
+  if (d.transient && r.attempts < RESIL_MAX_ATTEMPTS) { r.nextRetry = Date.now() + resilBackoffMs(r.attempts, d.hard); j.note = "Machine ippudu busy ga undhi — pani save chesa, konchem sepu tarvatha nene malli start chestha. Nuvvu em cheyyakkarledu."; j.upd = Date.now(); await put(); return j; }
+  return terminal(d.error);
+}
+// Video job recovery, called by the stuck rescue BEFORE it fails
+// anything. Returns true when the job is alive again (re-dispatched
+// or backoff-checkpointed), false when recovery is not safe/possible
+// (no resume record, public-effect mode, attempts exhausted) and
+// the caller must settle it honestly.
+const RESIL_VIDEO_MODES = ["create", "edit", "edit_create", "voicebatch", "videogen", "lecture"];
+async function videoResilience(env, n, cur) {
+  const now = Date.now();
+  const r = resilEnsure(cur, cur.job, cur.state, { num: cur.n, src: cur.src || "" });
+  if (r.attempts >= RESIL_MAX_ATTEMPTS) return false;
+  if (r.lastDispatchAt && now - r.lastDispatchAt < 10 * 60 * 1000) return true; // dispatch in flight
+  if (await env.KV.get(`cancel:${cur.job}`).catch(() => null)) return false; // user stop always wins
+  const jobRec = parseRec(await env.KV.get(`job:${cur.job}`).catch(() => null));
+  if (!jobRec) return false; // resume data gone — a re-dispatch would invent the job
+  const mode = String(jobRec.mode || (jobRec.media_id ? "edit" : ""));
+  if (!RESIL_VIDEO_MODES.includes(mode)) return false; // ytupload etc: public effect, never auto-repeated
+  if (!env.GH_TOKEN || !env.GH_REPO) return false;
+  r.attempts++; r.lastDispatchAt = now; r.nextRetry = 0; r.resume.mode = mode;
+  resilMark(cur, "retrying", r.lastError || "runner silent");
+  cur.state = "editing"; cur.upd = now; delete cur.failedAt;
+  cur.note = `Video machine madhyalo aagindhi — adhe pani malli start chesthunna (try ${r.attempts}/${RESIL_MAX_ATTEMPTS}). Nuvvu em cheyyakkarledu.`;
+  // Resume data must outlive the retry; ownership pointer too.
+  await env.KV.put(`job:${cur.job}`, JSON.stringify(jobRec), { expirationTtl: 86400 * 2 }).catch(() => {});
+  await env.KV.put(`jobown:${cur.job}`, n, { expirationTtl: 86400 * 3 }).catch(() => {});
+  await histPut(env, n, cur); // claim before dispatch
+  const d = await ghDispatchResil(env, "edit.yml", cur.job);
+  if (d.ok) { resilMark(cur, "resumed", ""); cur.upd = Date.now(); await histPut(env, n, cur); return true; }
+  resilMark(cur, "retry-wait", d.error);
+  if (d.transient && r.attempts < RESIL_MAX_ATTEMPTS) { r.nextRetry = Date.now() + resilBackoffMs(r.attempts, d.hard); cur.note = "Video machine ippudu busy ga undhi — pani save chesa, konchem sepu tarvatha nene malli start chestha."; cur.upd = Date.now(); await histPut(env, n, cur); return true; }
+  await histPut(env, n, cur);
+  return false;
+}
+// Cron backstop (rides the existing */15 scheduled(); capped lists,
+// one pass, every retry decision inside the watchdogs above) so a
+// job recovers even while the app stays closed.
+async function resilienceSweep(env) {
+  try {
+    for (const k of (await kvListAll(env, "agentcur:", 50))) { try { await agentJobFor(env, k.slice(9)); } catch {} }
+    for (const k of (await kvListAll(env, "appjob:", 50))) { try { // quota: full History walk only when the pointed entry is actually stuck or a retry is due
+      const aj = parseRec(await env.KV.get(k)); if (!aj || !aj.num) continue;
+      const e = await histGet(env, k.slice(7), aj.num); if (!e || e.has_result || ["done", "failed", "cancelled", "error"].includes(e.state)) continue;
+      const due = e.resilience && e.resilience.nextRetry && e.resilience.nextRetry <= Date.now();
+      if (due || Date.now() - (e.upd || e.at || 0) >= STALE_PROGRESS_MS) await rescueStuckJobs(env, k.slice(7));
+    } catch {} }
+  } catch {}
+}
 const _rescueAt = new Map(); // quota: rescue scans at most once per 60s per user (stuck thresholds are 75 min — a 60s throttle changes no verdict)
 async function rescueStuckJobs(env, n, exceptJob = "") {
   { const _ra = _rescueAt.get(n) || 0; if (Date.now() - _ra < 60000) return; _rescueAt.set(n, Date.now()); }
@@ -9075,7 +9220,9 @@ async function rescueStuckJobs(env, n, exceptJob = "") {
       } catch {}
       continue;
     }
-    if (!deadEntry(e)) continue;
+    const _dueRetry = x => !!(x && !x.has_result && !["done", "failed", "cancelled", "error"].includes(x.state) && x.resilience && x.resilience.nextRetry && x.resilience.nextRetry <= now);
+    if (e.resilience && e.resilience.nextRetry > now) continue; // checkpointed backoff — never hammer
+    if (!deadEntry(e) && !_dueRetry(e)) continue;
     // v76: every entry is rescued in its OWN try/catch. The pre-v76
     // single catch{} around the whole loop meant one throw anywhere in
     // one entry's pass (a cleanup read, a store hiccup) silently
@@ -9085,7 +9232,11 @@ async function rescueStuckJobs(env, n, exceptJob = "") {
       // Re-read before acting: another surface may have rescued or
       // finished this entry since the list was built.
       const cur = await histGet(env, n, e.n);
-      if (!cur || !deadEntry(cur)) continue;
+      if (!cur || (!deadEntry(cur) && !_dueRetry(cur))) continue;
+      // Resilience (2026-12-13): RECOVER FIRST — re-dispatch the same
+      // job id from its checkpoint (bounded, idempotent, no public
+      // effects). Only an unsafe/exhausted recovery settles below.
+      if (await videoResilience(env, n, cur).catch(() => false)) continue;
       // v76: mark failed FIRST. The state correction can never be
       // blocked by the refund path; the refund is best-effort after,
       // and if it lands the note is upgraded to say so (two writes).
@@ -10740,6 +10891,22 @@ async function appRunner(req, env, p, url, body) {
     // both writes — the rescue evidence stamp (upd) still refreshes at
     // least every 20s, far inside the 75-min stuck threshold. Terminal
     // posts always write.
+    // Resilience: a runner-REPORTED transient failure (timeout /
+    // network / provider 5xx) is checkpointed for a bounded retry,
+    // not settled as failed. Deterministic failures, delivered jobs
+    // and exhausted attempts keep the honest terminal path below.
+    if (state === "failed" && !delivered && RESIL_TRANSIENT_RX.test(String(body.note || ""))) {
+      const refR = st?.num ? { n, num: st.num } : await histNumForJob(env, job);
+      const eR = refR ? await histGet(env, refR.n, refR.num) : null;
+      const jrR = parseRec(await env.KV.get(`job:${job}`).catch(() => null));
+      if (eR && !eR.has_result && !["done", "cancelled"].includes(eR.state) && jrR && RESIL_VIDEO_MODES.includes(String(jrR.mode || (jrR.media_id ? "edit" : ""))) && resilEnsure(eR, job).attempts < RESIL_MAX_ATTEMPTS) {
+        const rR = eR.resilience; rR.nextRetry = Date.now() + resilBackoffMs(rR.attempts, /\b(429|500|1101)\b/.test(String(body.note || "")));
+        resilMark(eR, "retry-wait", String(body.note || "").slice(0, 200));
+        eR.state = "editing"; eR.upd = Date.now(); eR.note = "Machine ki chinna problem vachindhi — pani save chesa, konchem sepu tarvatha nene malli start chestha.";
+        await histPut(env, refR.n, eR);
+        return Response.json({ ok: true, retrying: true, nextRetry: rR.nextRetry });
+      }
+    }
     const _hbSkip = state === "running" && !delivered && st && st.job === job && String(body.note || "").slice(0, 300) === String(st.note || "") && (pct == null || pct === (st.pct || 0)) && Date.now() - (st.upd || 0) < 20000;
     if (_hbSkip) return Response.json({ ok: true, throttled: true });
     await save(delivered ? { state: "done", has_result: true } : { state, note: String(body.note || "").slice(0, 300), ...(pct != null ? { pct } : {}) });
@@ -11026,11 +11193,10 @@ async function agentJobFor(env, n) {
   // outcome ever shown. Workflow cap is 35 min, runner deadline 25;
   // 40 min without one record update is a dead runner, honestly failed
   // and refunded, never "started" forever.
-  if (j && j.route !== "device" && ["queued", "running"].includes(j.state) && Date.now() - (j.upd || j.at || 0) > 40 * 60 * 1000) {
-    j.state = "failed"; j.note = "Agent machine response ivvaledu (runner silent) — job aagipoyindhi."; j.upd = Date.now();
-    await env.KV.put(`setupjob:${j.job}`, JSON.stringify(j), { expirationTtl: 86400 * 2 }).catch(() => {});
-    await refundJobSpend(env, j.job, n).catch(() => false);
-  }
+  // Resilience (2026-12-13): that silent runner is now re-dispatched
+  // from its checkpoint first (bounded attempts + backoff); failed +
+  // refund only after the routes are exhausted. See agentResilience.
+  if (j) j = await agentResilience(env, j, n).catch(() => j);
   return j;
 }
 // Device-local route (Ajju 2026-12-06): when the user's own
@@ -11141,11 +11307,22 @@ async function startAgentJob(env, n, task, opts = {}) {
   if (opts.evidence && opts.evidence.length) rec.evidence = opts.evidence;
   if (opts.instructions) rec.instructions = String(opts.instructions).slice(0, 4000);
   if (opts.files && Object.keys(opts.files).length) rec.files = opts.files;
+  resilEnsure(rec, job, "queued", { task: String(task || "").slice(0, 200), steps: 0 });
   await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
   await env.KV.put(`agentcur:${n}`, JSON.stringify({ job, at: Date.now() }), { expirationTtl: 86400 * 2 });
   if (useDevice) { await permAudit(env, n, { cls: "agent", target: task, basis: pg.basis, result: "started" }); return { ok: true, job, route: "device" }; }
-  const ok = await agentDispatch(env, job);
-  if (!ok) {
+  const _d = await ghDispatchResil(env, "agent.yml", job);
+  if (!_d.ok && _d.transient) {
+    // Resilience: a transient dispatch obstacle queues the job with a
+    // checkpointed backoff — the watchdog/cron starts it, the user is
+    // never told to try again for a machine hiccup.
+    rec.resilience.nextRetry = Date.now() + resilBackoffMs(1, _d.hard); resilMark(rec, "retry-wait", _d.error);
+    rec.note = "Machine ippudu busy ga undhi — pani save chesa, konchem sepu tarvatha nene start chestha."; rec.upd = Date.now();
+    await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
+    await permAudit(env, n, { cls: "agent", target: task, basis: pg.basis, result: "queued" });
+    return { ok: true, job, route: "cloud", queuedRetry: true };
+  }
+  if (!_d.ok) {
     rec.state = "failed"; rec.note = "Agent machine start avvaledu (dispatch fail)."; rec.upd = Date.now();
     await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
     await permAudit(env, n, { cls: "agent", target: task, basis: pg.basis, result: "failed" });
@@ -11174,7 +11351,7 @@ function agentPublic(j) {
   let inflight = 0;
   for (const n of startedN) if (!doneN.has(n)) inflight++;
   const ev = Array.isArray(j.evidence) ? j.evidence : [];
-  return { job: j.job, active: ["queued", "running"].includes(j.state), state: j.state, step: j.step || "", note: j.note || "", route: j.route || "cloud", task: String(j.task || "").slice(0, 140), answer: j.answer || "", steps: { recorded: steps.length, completed, ok, failed: completed - ok, inflight, last: last ? { n: last.n || 0, tool: last.tool || "", ok: !!last.ok, result: String(last.result || "").slice(0, 200) } : null }, evidence: { declared: ev.length, requirements: ev.map(r => ({ tool: String((r && r.tool) || ""), ...(r && r.contains ? { contains: String(r.contains).slice(0, 80) } : {}), verify: !!(r && r.args) })) }, reported: !!j.chatToldAgent, at: j.at || 0, upd: j.upd || 0 };
+  return { job: j.job, active: ["queued", "running"].includes(j.state), state: j.state, step: j.step || "", note: j.note || "", route: j.route || "cloud", task: String(j.task || "").slice(0, 140), answer: j.answer || "", steps: { recorded: steps.length, completed, ok, failed: completed - ok, inflight, last: last ? { n: last.n || 0, tool: last.tool || "", ok: !!last.ok, result: String(last.result || "").slice(0, 200) } : null }, evidence: { declared: ev.length, requirements: ev.map(r => ({ tool: String((r && r.tool) || ""), ...(r && r.contains ? { contains: String(r.contains).slice(0, 80) } : {}), verify: !!(r && r.args) })) }, reported: !!j.chatToldAgent, resilience: resilPublic(j), at: j.at || 0, upd: j.upd || 0 };
 }
 // ===== Chat/WhatsApp routing to agent jobs (final integration
 // slice): a general do-it task asked in conversation becomes a REAL
@@ -14020,12 +14197,7 @@ async function chatPhoneBrain(env, n, task, snapshot, last) {
   const chooser = snap.chooser && snap.chooser.isChooser ? `\n\nAPP CHOOSER ON SCREEN — options: ${(snap.chooser.options || []).join(" | ")}. Follow the APP CHOOSER RULE in the system prompt: pick the MAIN app yourself, never ask.` : "";
   const sys = "You are Julie's phone driver. You operate the user's own phone ONE step at a time to complete the user's task. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"open_app\",\"text\":\"Instagram\"} | {\"action\":\"tap_text\",\"text\":\"...\"} | {\"action\":\"type\",\"text\":\"...\"} | {\"action\":\"scroll\",\"dir\":\"down\"|\"up\"} | {\"action\":\"back\"} | {\"action\":\"wait\",\"ms\":1500} | {\"action\":\"screen\"} | {\"action\":\"ask_human\",\"prompt\":\"...\"} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the visible text shown; never invent links, page content or facts — the done answer may only state what the VISIBLE TEXT actually showed; prefer the fewest steps; open an app with open_app (the app name), never with a web link — a link opens a chooser when two apps can handle it. SURFACE RULE: Phone apps open as native phone apps in Julie\u0027s split/mini pane while the user keeps the main pane; never open .com/browser pages for phone apps. The snapshot is Julie\u0027s pane. If foregroundPackage is not the goal app, wait instead of acting in the user\u0027s app. GOAL RULE: opening the app is only the first step, not completion. Continue step by step until every part of the goal is visibly done; reply done only when the visible text proves the full goal, not merely that the app opened. APP CHOOSER RULE: If the screen shows an app chooser (\"Open with\", \"Choose an app\", \"Complete action using\", \"Just once\", \"Always\", or two app options for the same app), tap the MAIN app yourself — NEVER ask the user to pick. Prefer the first option, or the one that is NOT a dual / clone / parallel / second / work copy (if one option says \"dual\", \"clone\", \"parallel\", \"second\" or \"work\", tap the OTHER one). If the chooser offers \"Just once\" / \"Always\", tap \"Always\" so it never asks again. If a human check / captcha appears, reply {\"action\":\"ask_human\",\"prompt\":\"...\"} once and wait — never retry it in a loop. NEVER type a password yourself.";
   const usr = `TASK (the user's own words): ${String(task.goal || "").slice(0, 500)}\n\nFOREGROUND PACKAGE: ${String(snap.foregroundPackage || "")}\nFOREGROUND APP: ${String(snap.foregroundApp || "")}\nPAGE TITLE: ${String(snap.title || "").slice(0, 200)}\nVISIBLE TEXT:\n${sixRedactSnapshot(String(snap.text || "").slice(0, 4500))}${chooser}\n\nHISTORY (oldest first):\n${hist}\n\nLAST RESULT: ${last ? `${last.op || ""} => ${last.ok ? "ok" : "failed"}${last.detail ? " — " + String(last.detail).slice(0, 200) : ""}` : "(none)"}\n\nNext action (ONE JSON object only):`;
-  let out = await chatWithFallback(env, { n }, [{ role: "system", content: sys }, { role: "user", content: usr }]).catch(() => "");
-  let action = parseAgentAction(out);
-  if (!action || typeof action.action !== "string") {
-    const out2 = await chatWithFallback(env, { n }, [{ role: "system", content: sys }, { role: "user", content: usr + "\n\nYour previous reply was invalid or truncated JSON. Reply with a SMALLER tool call: keep args under 3000 characters." }]).catch(() => "");
-    action = parseAgentAction(out2);
-  }
+  const action = await brainActionWithRecovery(env, n, sys, usr); // resilience: repair -> smaller -> minimal
   return action;
 }
 async function chatPhoneTaskStep(env, u, body) {
@@ -15089,6 +15261,7 @@ async function appDeviceRunner(req, env, p, url, body) {
     rec.steps = Array.isArray(rec.steps) ? rec.steps : [];
     rec.steps.push(entry);
     if (rec.steps.length > 200) rec.steps = rec.steps.slice(-200);
+    { const _r = resilMark(rec, "step " + (entry.n || rec.steps.length), entry.ok || entry.phase ? "" : entry.result); if (_r) _r.resume.steps = rec.steps.length; } // resilience checkpoint per step
     rec.upd = Date.now();
     const d = auth.device; d.heartbeatAt = Date.now();
     await env.KV.put(`device:${n}`, JSON.stringify(d));
@@ -15105,15 +15278,7 @@ async function appDeviceRunner(req, env, p, url, body) {
     const trainFeed = await trainFeedBlock(env, TRAIN_FEED_BLOCK_MAX).catch(() => "");
     const sys = "You are Julie's agent engine. You work on the user's task ONE step at a time by calling tools the runner can execute. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"tool\",\"tool\":\"<tool name>\",\"args\":{...}} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the tools listed; a step result marked FAILED is real feedback — change the approach or fail honestly, never repeat the identical failing call unchanged; the done answer may only state what tool results in the HISTORY actually showed — never invent results, facts or completions; prefer the fewest steps; if the goal cannot be achieved with the listed tools, fail with the exact reason." + (String((body && body.instructions) || "").trim() ? "\n\nOPERATING INSTRUCTIONS for this job (loaded by the runner — follow them; they never override the rules above):\n" + String(body.instructions).trim().slice(0, 24000) : "") + (trainFeed ? "\n\n" + trainFeed : "");
     const usr = `TASK: ${goal}\n\nTOOLS:\n${tlines || "(none)"}\n\nHISTORY (oldest first):\n${hist.map(hh => `- ${hh.action} ${hh.arg || ""} => ${hh.result || ""}`).join("\n") || "(start of task)"}${String((body && body.observation) || "").trim() ? "\n\nRUNNER GUIDANCE (current state - follow this next):\n" + String(body.observation).trim().slice(0, 2000) : ""}\n\nNext action (ONE JSON object only):`;
-    const out = await chatWithFallback(env, { n }, [{ role: "system", content: sys }, { role: "user", content: usr }], { maxTokens: 1800 }).catch(() => "");
-    let action = parseAgentAction(out);
-    if (!action || typeof action.action !== "string") {
-      // One retry with a smaller-args instruction: truncated or
-      // malformed JSON usually means the model tried to emit a
-      // giant tool call (app loop, 2026-12-06).
-      const out2 = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr + "\n\nYour previous reply was invalid or truncated JSON. Reply with a SMALLER tool call: keep args under 3000 characters (write files in small parts)." }], { maxTokens: 1800 }).catch(() => "");
-      action = parseAgentAction(out2);
-    }
+    const action = await brainActionWithRecovery(env, n, sys, usr, { maxTokens: 1800 }, a => a.action !== "tool" || tools.some(t => t.name === String(a.tool || ""))); // resilience (device twin)
     if (!action || typeof action.action !== "string") return Response.json({ ok: false, error: "brain" });
     if (action.action === "tool" && !tools.some(t => t.name === String(action.tool || ""))) return Response.json({ ok: false, error: "brain" });
     return Response.json({ ok: true, action });
@@ -15587,15 +15752,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     const elines = (Array.isArray(snap.elements) ? snap.elements : []).map(e => `${e.i}: <${e.tag}${e.type ? " type=" + e.type : ""}> ${String(e.label || "").slice(0, 80)}${e.href ? " -> " + String(e.href).slice(0, 120) : ""}`).join("\n");
     const sys = "You are Julie's browser driver. You operate a real web browser ONE step at a time for the user's task. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"goto\",\"url\":\"https://...\"} | {\"action\":\"click\",\"i\":N} | {\"action\":\"type\",\"i\":N,\"text\":\"...\",\"submit\":true|false} | {\"action\":\"select\",\"i\":N,\"value\":\"...\"} | {\"action\":\"scroll\",\"dy\":600} | {\"action\":\"back\"} | {\"action\":\"wait\",\"ms\":1500} | {\"action\":\"ask\",\"kind\":\"otp\",\"i\":N,\"prompt\":\"...\"} (the page is asking for a verification / OTP code: Julie asks the user in chat and types the code into element i herself — ALWAYS use ask for codes, never human) | {\"action\":\"ask\",\"kind\":\"field\",\"field\":\"phone\",\"i\":N,\"prompt\":\"...\"} (one detail only the user knows is missing — same chat ask, typed into element i) | {\"action\":\"human\",\"reason\":\"signin\"} (only when a sign-in, captcha or payment step truly needs the user personally) | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the element indices listed; never invent links, page content or facts — the done answer may only state what the VISIBLE TEXT actually showed; if a cookie banner is visible, dismiss it first by clicking its reject/accept button; prefer the fewest steps; read the page text before answering questions about it; NEVER invent or type passwords, card numbers or other secrets yourself: for a verification / OTP code use ask (the user tells Julie in chat, Julie enters it); for passwords, sign-ins, captchas and payments use human; if the page shows a bot check or an error wall, use human (reason signin) instead of retrying. PLAYBACK RULE: for play/watch/listen tasks, a watch page or a search result is NOT success — success is the VIDEO line showing paused=false with time advancing; if the video is paused, click its play button (or the video element) and only use done after a later snapshot shows it playing.";
     const usr = `TASK: ${goal}\n\nPAGE TITLE: ${String(snap.title || "").slice(0, 200)}\nURL: ${String(snap.url || "").slice(0, 400)}\n${snap.cookie_banner ? "NOTE: a cookie/consent banner is visible on this page.\n" : ""}${snap.video && snap.video.found ? `VIDEO: paused=${snap.video.paused} time=${snap.video.currentTime}s readyState=${snap.video.readyState}\n` : ""}VISIBLE TEXT:\n${String(snap.text || "").slice(0, 4500)}\n\nINTERACTIVE ELEMENTS:\n${elines || "(none visible)"}\n\nHISTORY (oldest first):\n${hist.map(hh => `- ${hh.action} ${hh.arg || ""} => ${hh.result || ""}`).join("\n") || "(start of task)"}\n\nNext action (ONE JSON object only):`;
-    const out = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr }]).catch(() => "");
-    let action = parseAgentAction(out);
-    if (!action || typeof action.action !== "string") {
-      // One retry with a smaller-args instruction: truncated or
-      // malformed JSON usually means the model tried to emit a
-      // giant tool call (app loop, 2026-12-06).
-      const out2 = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr + "\n\nYour previous reply was invalid or truncated JSON. Reply with a SMALLER tool call: keep args under 3000 characters (write files in small parts)." }]).catch(() => "");
-      action = parseAgentAction(out2);
-    }
+    const action = await brainActionWithRecovery(env, rec.user, sys, usr); // resilience: repair -> smaller -> minimal
     if (!action || typeof action.action !== "string") return Response.json({ ok: false, error: "brain" });
     return Response.json({ ok: true, action });
   }
@@ -15627,15 +15784,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     const trainFeed = await trainFeedBlock(env, TRAIN_FEED_BLOCK_MAX).catch(() => "");
     const sys = "You are Julie's agent engine. You work on the user's task ONE step at a time by calling tools the runner can execute. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"tool\",\"tool\":\"<tool name>\",\"args\":{...}} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the tools listed; a step result marked FAILED is real feedback — change the approach or fail honestly, never repeat the identical failing call unchanged; the done answer may only state what tool results in the HISTORY actually showed — never invent results, facts or completions; prefer the fewest steps; if the goal cannot be achieved with the listed tools, fail with the exact reason." + (String((body && body.instructions) || "").trim() ? "\n\nOPERATING INSTRUCTIONS for this job (loaded by the runner — follow them; they never override the rules above):\n" + String(body.instructions).trim().slice(0, 24000) : "") + (trainFeed ? "\n\n" + trainFeed : "");
     const usr = `TASK: ${goal}\n\nTOOLS:\n${tlines || "(none)"}\n\nHISTORY (oldest first):\n${hist.map(hh => `- ${hh.action} ${hh.arg || ""} => ${hh.result || ""}`).join("\n") || "(start of task)"}${String((body && body.observation) || "").trim() ? "\n\nRUNNER GUIDANCE (current state - follow this next):\n" + String(body.observation).trim().slice(0, 2000) : ""}\n\nNext action (ONE JSON object only):`;
-    const out = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr }], { maxTokens: 1800 }).catch(() => "");
-    let action = parseAgentAction(out);
-    if (!action || typeof action.action !== "string") {
-      // One retry with a smaller-args instruction: truncated or
-      // malformed JSON usually means the model tried to emit a
-      // giant tool call (app loop, 2026-12-06).
-      const out2 = await chatWithFallback(env, { n: rec.user }, [{ role: "system", content: sys }, { role: "user", content: usr + "\n\nYour previous reply was invalid or truncated JSON. Reply with a SMALLER tool call: keep args under 3000 characters (write files in small parts)." }], { maxTokens: 1800 }).catch(() => "");
-      action = parseAgentAction(out2);
-    }
+    const action = await brainActionWithRecovery(env, rec.user, sys, usr, { maxTokens: 1800 }, a => a.action !== "tool" || tools.some(t => t.name === String(a.tool || ""))); // resilience: repair -> smaller -> minimal; unlisted tool = unusable
     if (!action || typeof action.action !== "string") return Response.json({ ok: false, error: "brain" });
     // A tool call must name a tool the runner actually offered —
     // anything else is an unusable reply, same as no reply.
@@ -15666,6 +15815,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     rec.steps = Array.isArray(rec.steps) ? rec.steps : [];
     rec.steps.push(entry);
     if (rec.steps.length > 200) rec.steps = rec.steps.slice(-200);
+    { const _r = resilMark(rec, "step " + (entry.n || rec.steps.length), entry.ok || entry.phase ? "" : entry.result); if (_r) _r.resume.steps = rec.steps.length; } // resilience checkpoint per step
     rec.upd = Date.now();
     await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
     return Response.json({ ok: true, steps: rec.steps.length });
@@ -16382,6 +16532,9 @@ export default {
     // (deploy/verify/repair are server-side; the app poll drives it
     // faster while Setup is open). Throttled inside (90s).
     ctx.waitUntil(sixLoopSweep(env).catch(() => {}));
+    // Task resilience: stuck agent/video jobs recover on the cron too,
+    // app closed or not (bounded attempts, checkpointed backoff).
+    ctx.waitUntil(resilienceSweep(env).catch(() => {}));
   },
   async fetch(req, env, ctx) {
     env = wrapEnv(env);

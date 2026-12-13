@@ -46,7 +46,7 @@ const w=user(3); const wj="deadjob1";
 store.set(`setupjob:${wj}`,JSON.stringify({job:wj,user:w.num,provider:"agent",task:"create a study timer app",state:"running",route:"cloud",at:Date.now()-3600e3,upd:Date.now()-3600e3}));
 store.set(`agentcur:${w.num}`,JSON.stringify({job:wj,at:Date.now()}));
 r=await call("GET","/api/setup/status?lang=en",undefined,{authorization:`Bearer ${w.tok}`});
-check(r.json?.agent?.state==="failed"&&/runner silent/.test(r.json.agent.note),"silent runner -> honest failed, not started forever",r.json?.agent);
+check(r.json?.agent?.state==="queued"&&/malli start/.test(r.json.agent.note),"silent runner -> resilience re-dispatch first (2026-12-13), not started forever",r.json?.agent);
 // long order not truncated before instructions
 const x=user(4); r=await call("POST","/api/chat",{text:"create a study timer app "+("with a big clear display and gentle colours ".repeat(12)),lang:"en"},{authorization:`Bearer ${x.tok}`});
 const lj=rec(`setupjob:${r.json?.agent_job}`);
