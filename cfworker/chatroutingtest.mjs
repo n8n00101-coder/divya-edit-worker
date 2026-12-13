@@ -1,0 +1,162 @@
+// Explicit chat routing (2026-12-13): clear setup/app/video-link orders
+// in app chat + WhatsApp reach the real existing machinery (setup chain,
+// server-only provision, six-card loop, agent job) or a durable honest
+// pending record (Supabase, tech-video). REAL Worker, in-memory KV,
+// stubbed network: no credentials, no account creation, no deploy, and
+// user video links are asserted NEVER fetched.
+// Run: node cfworker/chatroutingtest.mjs
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+const HERE = path.dirname(new URL(import.meta.url).pathname);
+let fails = 0, passes = 0;
+function check(cond, label, extra) {
+  console.log((cond ? "PASS " : "FAIL ") + label + (!cond && extra !== undefined ? " — " + JSON.stringify(extra).slice(0, 300) : ""));
+  if (cond) passes++; else fails++;
+}
+const store = new Map();
+const KV = {
+  async get(k) { return store.has(k) ? store.get(k) : null; },
+  async put(k, v) { store.set(k, String(v)); },
+  async delete(k) { store.delete(k); },
+  async list({ prefix = "" } = {}) { return { keys: [...store.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })) }; },
+  async mget(keys) { const o = {}; for (const k of keys) o[k] = store.has(k) ? store.get(k) : null; return o; },
+};
+let dispatches = [], outbox = [], fetched = [];
+globalThis.fetch = async (url, opts) => {
+  const u = String(url); fetched.push(u);
+  if (u.includes("generativelanguage.googleapis.com")) return Response.json({ candidates: [{ content: { parts: [{ text: "Sare." }] } }] });
+  if (u.includes("api.github.com")) { dispatches.push(u); return new Response(null, { status: 204 }); }
+  if (u.includes("graph.facebook.com")) {
+    let body = {}; try { body = JSON.parse((opts && opts.body) || "{}"); } catch {}
+    outbox.push(body);
+    return Response.json({ messages: [{ id: "wamid.test" }] });
+  }
+  return new Response("stub-404", { status: 404 });
+};
+let seqUser = 0;
+function freshUser() {
+  seqUser++;
+  const num = "91980000" + String(1000 + seqUser);
+  const uid = "ur" + seqUser;
+  const tok = (seqUser.toString(16).padStart(4, "0") + "abcdef").padEnd(48, "0");
+  store.set(`acct:${uid}`, JSON.stringify({ uid, name: "Test", email: `user${seqUser}@example.com`, phone: num, pwv: 1, created: 1 }));
+  store.set(`sess:${tok}`, `a:${uid}:1`);
+  store.set(`ph:${num}`, uid);
+  return { num, uid, tok };
+}
+const OWNERS = ["910000000001", "910000000002", "910000000003", "910000000004"];
+OWNERS.forEach((num, i) => {
+  const uid = "uwa" + i;
+  store.set(`acct:${uid}`, JSON.stringify({ uid, name: "WA", email: `wa${i}@example.com`, phone: num, pwv: 1, created: 1 }));
+  store.set(`ph:${num}`, uid); store.set(`walink:${num}`, uid);
+});
+const env = { KV, APP_KEK: Buffer.alloc(32, 7).toString("base64"), RUNNER_KEY: "test-runner", GH_TOKEN: "ghp_test", GH_REPO: "owner/repo", OWNERS: OWNERS.join(","), FRIENDS: "", GROQ_KEY: "", GEMINI_KEY: "test-gemini", WA_TOKEN: "wa-test", PHONE_ID: "1555000111" };
+const worker = (await import(pathToFileURL(path.join(HERE, "divya.js")).href)).default;
+async function call(method, p, body, headers = {}) {
+  const r = await worker.fetch(new Request("https://divya.test" + p, { method, headers: { "content-type": "application/json", ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }), env, { waitUntil() {}, passThroughOnException() {} });
+  const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch {}
+  return { status: r.status, json, text };
+}
+const chat = (u, text) => call("POST", "/api/chat", { text, lang: "te" }, { authorization: `Bearer ${u.tok}` });
+const rec = k => { try { return JSON.parse(store.get(k) || "null"); } catch { return null; } };
+const jobsOf = (n, prov) => [...store.keys()].filter(k => k.startsWith("setupjob:")).map(rec).filter(j => j && j.user === n && (!prov || j.provider === prov));
+const pendingOf = (n, kind) => { const id = store.get(`chatpending:${n}:${kind}`); return id ? rec(`chatjob:${id}`) : null; };
+let seq = 0;
+async function waSend(from, text) {
+  const before = outbox.length, ps = [];
+  const body = { entry: [{ changes: [{ field: "messages", value: { messages: [{ from, id: "m" + (++seq), type: "text", text: { body: text } }] } }] }] };
+  await worker.fetch(new Request("https://divya.test/webhook", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), env, { waitUntil(p) { ps.push(Promise.resolve(p)); }, passThroughOnException() {} });
+  for (let i = 0; i < 6; i++) { const q = ps.splice(0); if (!q.length) break; await Promise.all(q); }
+  return outbox.slice(before);
+}
+const waTexts = ms => ms.filter(m => m.type === "text").map(m => m.text.body).join("\n");
+
+// --- API keys: natural orders start the real chain ---
+for (const msg of ["API keys add cheyu", "setup cheyyi", "naaku kotha AI model keys kavali", "keys setup cheyu", "setup cheyu"]) {
+  const u = freshUser(); const r = await chat(u, msg);
+  check(r.json && r.json.intent === "keys" && rec(`setupchain:${u.num}`) && jobsOf(u.num).length >= 1, `keys order starts chain: ${msg}`, r.json);
+}
+{ const u = freshUser(); const r = await chat(u, "Groq api key create chesi connect chesko");
+  const c = rec(`setupchain:${u.num}`);
+  check(r.json.intent === "keys" && c && JSON.stringify(c.providers) === '["groq"]', "named provider = single-provider chain", { r: r.json, c: c && c.providers }); }
+{ const u = freshUser(); const r = await chat(u, "API keys ela setup cheyu?");
+  check(!rec(`setupchain:${u.num}`), "how-question starts nothing", r.json);
+  const r2 = await chat(u, "sare");
+  check(r2.json.intent === "keys" && rec(`setupchain:${u.num}`), "app 'sare' grants the pending setup ask", r2.json); }
+{ const u = freshUser(); store.set(`onboard:${u.num}`, JSON.stringify({ stage: "keys", email: "ob@example.com" }));
+  const r = await chat(u, "sare");
+  check(r.json.intent === "keys" && rec(`setupchain:${u.num}`), "app 'sare' in unfinished onboarding starts chain", r.json); }
+
+// --- One server: server-only chain, never website deploy ---
+for (const msg of ["server setup cheyu", "Cloudflare server setup cheyu"]) {
+  const u = freshUser(); const r = await chat(u, msg); const c = rec(`setupchain:${u.num}`);
+  check(r.json.intent === "server" && r.json.setup_started && c && c.serverOnly === true && c.noAccountCreate === true && JSON.stringify(c.providers) === '["cloudflare"]', `server-only chain: ${msg}`, { r: r.json, c: c && { s: c.serverOnly, p: c.providers } });
+}
+
+// --- Six servers: honest pending without logins; real loop with them ---
+for (const msg of ["6 servers setup cheyu", "naa servers anni setup cheyu", "six servers setup cheyu"]) {
+  const u = freshUser(); const r = await chat(u, msg); const p = pendingOf(u.num, "six-servers");
+  check(r.json.intent === "six-servers" && r.json.pending && p && p.missingLogins.length === 6 && !rec(`sixloop:${u.num}`), `six pending + missing logins named: ${msg}`, r.json);
+}
+{ const u = freshUser();
+  const accounts = [0,1,2,3,4,5].map(i => ({ idx: i, email: `six${i}@example.com` }));
+  const a = await call("POST", "/api/setup/servers/accounts", { consent: true, accounts }, { authorization: `Bearer ${u.tok}` });
+  const r = await chat(u, "6 servers setup cheyu");
+  check(a.json && a.json.ok && r.json.intent === "six-servers" && r.json.setup_started === true && rec(`sixloop:${u.num}`), "six with all logins starts the real six-card loop", { a: a.json, r: r.json }); }
+
+// --- Supabase: durable pending, never faked ---
+for (const msg of ["Supabase setup cheyu", "Supabase database setup cheyu"]) {
+  const u = freshUser(); const r = await chat(u, msg);
+  check(r.json.intent === "supabase" && r.json.pending && pendingOf(u.num, "supabase") && /pending/.test(r.json.reply), `supabase pending: ${msg}`, r.json);
+}
+{ const u = freshUser(); const r = await chat(u, "create a todo app with Supabase database");
+  const j = jobsOf(u.num, "agent")[0];
+  check(r.json.intent === "app" && r.json.agent_started && pendingOf(u.num, "supabase") && j && /Supabase/.test(j.task) && /database/.test(j.task) && /pending/.test(r.json.reply), "todo+Supabase: agent app + pending Supabase, not faked", { r: r.json, task: j && j.task }); }
+
+// --- Apps: real agent job, requirements in the task ---
+for (const msg of ["build a todo app for me", "naaku oka todo app cheyu", "oka app cheyu database tho", "make an app with login and database", "create an app and deploy it", "create a todo app"]) {
+  const u = freshUser(); const r = await chat(u, msg); const j = jobsOf(u.num, "agent")[0];
+  check(r.json.intent === "app" && r.json.agent_started && j && j.task.startsWith(msg), `app agent job: ${msg}`, { r: r.json, task: j && j.task });
+  if (/database|login|deploy/.test(msg)) check(/pending/.test(r.json.reply) && /not fake|fake cheyyakudadhu|Do not fake/.test(j.task), `backend honest pending: ${msg}`, r.json.reply);
+}
+
+// --- Video-link setup: stored, never fetched/run, not creation/browse ---
+const YT = "https://www.youtube.com/watch?v=abc123XYZ09";
+const IG = "https://www.instagram.com/reel/Abc123xYz/";
+for (const msg of [`${YT} setup this`, `${YT} do this`, `${YT} setup cheyu`, `ee video lo unna tool setup cheyu ${YT}`, `${IG} ee reel lo unna tool setup cheyu`]) {
+  const u = freshUser(); const r = await chat(u, msg); const p = pendingOf(u.num, "video-link-setup");
+  check(r.json.intent === "video-link-setup" && r.json.pending && p && p.fetched === false && (p.url === YT || p.url === IG) && !jobsOf(u.num).length && !rec(`setupchain:${u.num}`), `video-link pending: ${msg.slice(0, 60)}`, r.json);
+}
+check(!fetched.some(u => /youtube\.com|youtu\.be|instagram\.com/.test(u)), "user video links were never fetched", fetched.filter(u => /youtube|instagram/.test(u)));
+
+// --- Negatives ---
+{ const u = freshUser(); const r = await chat(u, YT);
+  check(r.json.browse_started === true && !pendingOf(u.num, "video-link-setup"), "bare link stays browse", r.json); }
+{ const u = freshUser(); const r = await chat(u, "hi, ela unnav");
+  check(!jobsOf(u.num).length && !rec(`setupchain:${u.num}`) && !store.get(`chatpending:${u.num}:app`), "normal chat starts nothing", r.json); }
+{ const u = freshUser(); const r = await chat(u, "oka video cheyu loneliness gurinchi");
+  check(r.json.intent !== "video-link-setup" && r.json.intent !== "app" && !pendingOf(u.num, "video-link-setup") && !jobsOf(u.num, "agent").length, "video creation without link is not stolen", r.json); }
+{ const u = freshUser(); const r = await chat(u, "naa api key enti");
+  check(!rec(`setupchain:${u.num}`) && /sealed/.test(r.json.reply || ""), "key-value ask: no leak, no start", r.json); }
+{ const u = freshUser(); const fake = "gsk_" + "A".repeat(28); const r = await chat(u, `API keys add cheyu ${fake}`);
+  check(!rec(`setupchain:${u.num}`) && !(r.json.reply || "").includes(fake) && !(store.get(`h:${u.num}`) || "").includes(fake), "secret-looking value blocked + redacted", r.json); }
+{ const u = freshUser(); const r = await chat(u, "enni api keys unnayi");
+  check(!rec(`setupchain:${u.num}`), "keys-count question starts nothing", r.json); }
+
+// --- WhatsApp ---
+{ const ms = await waSend(OWNERS[0], "API keys add cheyu");
+  check(/Allow|sare/.test(waTexts(ms)) && rec(`wasetupask:${OWNERS[0]}`) && !/Julie app lone/.test(waTexts(ms)), "WA clear keys order = Allow card, not blanket block", waTexts(ms));
+  await waSend(OWNERS[0], "sare");
+  check(!!rec(`setupchain:${OWNERS[0]}`), "WA sare after keys order starts chain"); }
+{ const ms = await waSend(OWNERS[1], `${YT} setup cheyu`);
+  check(pendingOf(OWNERS[1], "video-link-setup") && /pending/.test(waTexts(ms)), "WA video-link pending", waTexts(ms)); }
+{ const ms = await waSend(OWNERS[2], "naaku oka todo app cheyu");
+  check(jobsOf(OWNERS[2], "agent").length === 1, "WA app order starts agent", waTexts(ms)); }
+{ const fake = "gsk_" + "B".repeat(28); const ms = await waSend(OWNERS[3], `API keys add cheyu ${fake}`);
+  check(!rec(`setupchain:${OWNERS[3]}`) && !waTexts(ms).includes(fake), "WA secret-looking value blocked", waTexts(ms)); }
+{ const ms = await waSend(OWNERS[3], "enni api keys unnay");
+  check(/API keys/.test(waTexts(ms)) && !/Julie app lone/.test(waTexts(ms)) && !rec(`setupchain:${OWNERS[3]}`), "WA keys-count answered, no value, no start", waTexts(ms)); }
+check(!fetched.some(u => /youtube\.com|youtu\.be|instagram\.com/.test(u)), "still no video fetch after WA", fetched.filter(u => /youtube|instagram/.test(u)));
+
+console.log(`\n${passes} pass, ${fails} fail`);
+process.exit(fails ? 1 : 0);

@@ -1243,6 +1243,12 @@ async function handle(env, m) {
     // all three, including a brain line saying the opposite).
     { const rr = waRunRestKind(text);
       if (rr) { const a2 = await waRunRestStart(env, user, rr).catch(() => null); if (a2) { const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); } } }
+    // Explicit setup/app/video-link orders outrank state/setup-question/
+    // deploy/agent/create here too (skip/run-the-rest above keep job
+    // control; a pasted secret was already blocked above). WA keys keep
+    // the in-chat Allow card via waSetupRespond.
+    { const coll = {}; const ex = await explicitChatReply(env, { n: user }, text, "te", "wa", coll);
+      if (ex) { const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: ex.reply }); await remember(env, user, hh); if (coll.card) { try { await wa(env, user, coll.card); } catch {} } return say(env, user, ex.reply); } }
     // v115: a bare speed emphasis ("Fasst") while a chain is live is
     // a status nudge — the progress line, deterministically. Never a
     // new order, never a brain guess.
@@ -2160,6 +2166,10 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // starting something new. Non-answers return null and flow on.
   const awReply = await setupAwaitingReply(env, u, cleanText || text, lang).catch(() => null);
   if (awReply) { h.push({ role: "assistant", content: awReply }); await remember(env, u.n, h); return { reply: awReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+  // Explicit setup/app/video-link orders (and a pending-consent "sare")
+  // outrank image/visual/upload/browse/deploy/setup-question/create.
+  { const ex = await explicitChatReply(env, u, cleanText || text, lang, "app");
+    if (ex) { h.push({ role: "assistant", content: ex.reply }); await remember(env, u.n, h); return { video_started: false, premium_required: false, brain: u.via || "shared", ...ex }; } }
   // v121: an image order makes a real image here — never the brain
   // (which would claim one) and never the video path.
   const igPrompt = imageGenIntent(cleanText);
@@ -2457,7 +2467,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     const sp = setupProviderInText(text);
     if (sp) {
       const sr = await providerSetupStateReply(env, u.n, sp, lang, text).catch(() => null);
-      if (sr) { h.push({ role: "assistant", content: sr }); await remember(env, u.n, h); return { reply: sr, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+      if (sr) { if (/sare/i.test(sr)) await env.KV.put(`chatsetupask:${u.n}`, JSON.stringify({ at: Date.now(), providers: [sp] }), { expirationTtl: 1800 }).catch(() => {}); h.push({ role: "assistant", content: sr }); await remember(env, u.n, h); return { reply: sr, video_started: false, premium_required: false, brain: u.via || "shared" }; }
     }
     // App-chat Allow: a bare "sare/allow/ok" while setup is pending is
     // the same one-Allow grant as the WA path — start the chain here
@@ -2470,6 +2480,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
         if (line) { h.push({ role: "assistant", content: line }); await remember(env, u.n, h); return { reply: line, video_started: false, premium_required: false, brain: u.via || "shared" }; }
       }
     }
+    await env.KV.put(`chatsetupask:${u.n}`, JSON.stringify({ at: Date.now(), providers: null }), { expirationTtl: 1800 }).catch(() => {});
     const sg = setupGuideReply(lang);
     h.push({ role: "assistant", content: sg }); await remember(env, u.n, h);
     return { reply: sg, video_started: false, premium_required: false, brain: u.via || "shared" };
@@ -3256,6 +3267,7 @@ function blueprintLine(bp) {
 // the edit-tab redirect in appAssist.
 function chatFirst(text) {
   const t = text.toLowerCase();
+  if (explicitChatIntent(text) || /^(sare|sari|allow|avunu)\s*[.!]*$/i.test(String(text || "").trim())) return true; // explicit setup/app/video-link orders + pending-consent grants belong to appTalk
   // v87 F3: "play latest video of <channel>" is an assist action, never a
   // video-create order — keep it out of the chat-first create hijack.
   if (/(latest|kotha)\s+video/.test(t) && /(play|open|petu|pettu|veyyi|cheyyi|chey)/.test(t)) return false;
@@ -7288,7 +7300,7 @@ async function waClearAlwaysGrant(env, user) {
 // The setup-need responder for the WA surface: state first (never
 // pitch setup at a user who is already set up), else ask the allow
 // HERE and arm the pending-allow record the grant is matched against.
-async function waSetupRespond(env, user, collect) {
+async function waSetupRespond(env, user, collect, opts) {
   const chain = parseRec(await env.KV.get(`setupchain:${user}`));
   if (chain) return waSetupStatusLine(env, user);
   const kl = await setupKeyList(env, user).catch(() => ({ count: 0 }));
@@ -7315,11 +7327,11 @@ async function waSetupRespond(env, user, collect) {
     if (r) return r;
     return `${finFailed} providers fail ayyayi — migatha ${kl.count} keys ready ga unnayi. 'failed vi malli try cheyu' ani cheppu, avi matrame malli try chestha.`;
   }
-  if (kl.count > 0 || (fin && fin.state === "done")) return `Nee keys ready ga unnayi (${kl.count || (fin.done || []).length}) — setup complete. Provider down ani anipisthe backup brains silent ga pani chesthayi; nenu check chesi cheptha.`;
+  if ((kl.count > 0 || (fin && fin.state === "done")) && !(opts && opts.explicit)) return `Nee keys ready ga unnayi (${kl.count || (fin.done || []).length}) — setup complete. Provider down ani anipisthe backup brains silent ga pani chesthayi; nenu check chesi cheptha.`;
   // v110: a standing Always-allow grant means no re-ask — proceed
   // exactly like a fresh Allow tap (the work is still reported).
-  if (await waAlwaysGrant(env, user)) return waGrantSetup(env, user);
-  await env.KV.put(`wasetupask:${user}`, JSON.stringify({ at: Date.now() }), { expirationTtl: 1800 });
+  if (await waAlwaysGrant(env, user)) return waGrantSetup(env, user, opts);
+  await env.KV.put(`wasetupask:${user}`, JSON.stringify({ at: Date.now(), providers: (opts && opts.providers) || null }), { expirationTtl: 1800 });
   // v109: the allow ALSO arrives as a tap card (Meta Cloud API reply
   // buttons — the same channel the connect list already uses). The
   // tap lands back in handle() as an interactive reply and is the
@@ -7336,14 +7348,15 @@ async function waSetupRespond(env, user, collect) {
 // Starts the chain from a WhatsApp allow — the same records the app's
 // setup/start writes (consent, sealed pass, chain), keyed to the WA
 // user exactly like every other WA feature (tokens, history, jobs).
-async function waSetupStart(env, user, email) {
+async function waSetupStart(env, user, email, onlyIds) {
   // v115: the start is a single edge — with a chain already live, a
   // grant (double-tap, a second "sare") reports the running chain's
   // progress instead of starting a duplicate chain.
   const live115 = parseRec(await env.KV.get(`setupchain:${user}`));
   if (live115) return waSetupProgressLine(env, user, live115);
   await env.KV.delete(`setupstop:${user}`).catch(() => {}); // W3 / C-13: a fresh manual Allow clears the stop suppression
-  const ids = WA_SETUP_PROVIDERS.filter(id => SETUP_PROVIDERS[id]);
+  const wanted = Array.isArray(onlyIds) && onlyIds.length ? onlyIds : WA_SETUP_PROVIDERS;
+  const ids = wanted.filter(id => SETUP_PROVIDERS[id]);
   await env.KV.put(`setupconsent:${user}`, JSON.stringify({ at: Date.now(), scope: "accounts+keys+captchas+server", providers: ids, email }), { expirationTtl: 86400 * 30 });
   const pass = (await openSetupPass(env, user).catch(() => "")) || setupPass();
   try { await env.KV.put(`upass:${user}`, JSON.stringify({ ct: await sealKey(env, user, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {}
@@ -7375,7 +7388,7 @@ async function waAllowFlow(env, user, text) {
       if (open && open.j && open.j.awaiting && open.j.state === "paused" && open.j.awaiting.expires && Date.now() <= open.j.awaiting.expires) return null; }
     if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t) && t.length <= 120) {
       await env.KV.delete(`wasetupmail:${user}`); await env.KV.delete(`wasetupask:${user}`);
-      return waSetupStart(env, user, t.toLowerCase());
+      return waSetupStart(env, user, t.toLowerCase(), mailPend.providers || null);
     }
     return null; // not an email — flows on untouched; the ask stays open
   }
@@ -7403,7 +7416,9 @@ async function waAllowFlow(env, user, text) {
 // The grant itself — shared by the typed "sare" (waAllowFlow) and
 // the Allow button tap (handle's interactive branch), so both paths
 // record the identical consent and start the identical chain.
-async function waGrantSetup(env, user) {
+async function waGrantSetup(env, user, opts) {
+  const askRec = parseRec(await env.KV.get(`wasetupask:${user}`));
+  const providers = (opts && opts.providers) || (askRec && askRec.providers) || null;
   await env.KV.delete(`wasetupask:${user}`);
   // v111: a pending RETRY offer owns this grant — the same Allow /
   // Always-allow tap (or typed "sare") starts the retry pass over
@@ -7413,8 +7428,8 @@ async function waGrantSetup(env, user) {
   const consent = parseRec(await env.KV.get(`setupconsent:${user}`));
   let email = (consent && consent.email) || "";
   if (!email) { try { const a = await acctFind(env, user); if (a && a.email) email = a.email; } catch {} }
-  if (email) return waSetupStart(env, user, email);
-  await env.KV.put(`wasetupmail:${user}`, JSON.stringify({ at: Date.now() }), { expirationTtl: 1800 });
+  if (email) return waSetupStart(env, user, email, providers);
+  await env.KV.put(`wasetupmail:${user}`, JSON.stringify({ at: Date.now(), providers }), { expirationTtl: 1800 });
   return "Allow theeskunna ✓ — okka detail kavali: kotha accounts kosam nee email ikkade pampu, danitho setup start chestha.";
 }
 // v51 (F2): a busy/limit answer in chat is ONE short line — never a
@@ -9654,6 +9669,12 @@ async function waConnectCommand(env, user, rawText) {
   return `✅ WhatsApp connect ayyindi. Nee Julie ID: ${pubid}. Ippudu 'na balance', 'na plan', 'na jobs', 'na id' ani adagachu.`;
 }
 function waSelfIntent(t) {
+  // A clear setup order ("API keys add cheyu") is not a secret: it flows
+  // to the explicit router + Allow card. Secret VALUES, key-value asks,
+  // passwords, payments and deletes stay blocked here (and a pasted key
+  // is redacted/blocked again in handle()).
+  { const ex = explicitChatIntent(t); if (ex && ex.kind !== "key-value-question" && !/(payment|password|delete|merchant|secret)/.test(t)) return ""; }
+  if (isKeysCountQuestion(t) || waSkipKind(t) || waRunRestKind(t)) return ""; // a count (never a value) and setup job control keep their real routes
   if (/(payment|pay|keys?|password|delete|merchant|secret)/.test(t)) return "sensitive";
   if (/\b(help|commands)\b/.test(t)) return "help";
   if (/\b(id|user id|julie id)\b/.test(t)) return "id";
@@ -10795,6 +10816,154 @@ function agentPublic(j) {
 // pending intent is never hijacked. A message routes only when it
 // carries BOTH an imperative work verb AND a work product / object,
 // and none of the older structural routes claim it.
+
+// ===== Explicit chat routing (2026-12-13, audit build order 1-3) =====
+// Clear setup/app/video-link ORDERS are claimed structurally BEFORE the
+// generic browse/deploy/setup-question/create/agent routes, on app chat
+// and (where the same machinery is safe) WhatsApp. Questions, status
+// asks, negations, bare links and ordinary chat return null here and
+// keep their existing routes. Nothing is faked: keys/server/six/app go
+// to the real existing machinery; Supabase and tech-video understanding
+// do not exist yet, so they become durable pending records (a video URL
+// is STORED, never fetched or executed) with an honest next-stage reply.
+function explicitChatIntent(text) {
+  const raw = String(text || "").trim();
+  const t = raw.toLowerCase();
+  if (!t) return null;
+  const urlM = raw.match(/https?:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be|instagram\.com)\/[^\s)]+/i);
+  if (urlM) {
+    const rest = t.replace(urlM[0].toLowerCase(), " ");
+    if (/\bsetup\b|\bset\s+up\b|\bdo\s+this\b|\binstall\b|\bdeploy\s+this\b|\bidi\s+(cheyu|cheyyi)\b|\btool\b[^.?!]{0,40}\b(cheyu|cheyyi|connect|chesko)\b/.test(rest)) return { kind: "video-link-setup", url: urlM[0] };
+    return null; // a bare / read-this link stays browse
+  }
+  if (/https?:\/\//.test(t)) return null; // repo/site links keep deploy/browse
+  if (/\b(vaddu|aapu|stop|cancel|never)\b|don't|\bdo\s+not\b/.test(t)) return null;
+  // A key VALUE is never shown and never starts anything.
+  if (/\b(api\s*)?keys?\b/.test(t) && /\b(enti|emiti|what|show|chupinchu|cheppu)\b/.test(t) && !/\b(setup|create|add|connect|cheyu|cheyyi|kavali)\b/.test(t)) return { kind: "key-value-question" };
+  if (/\b(ayindha|ayyindha|ayipoyindha|status|progress|enni|unnaya|unnayi|undha|ela|enti|emiti|enduku)\b/.test(t)) return null;
+  if (/^\s*(how|what|why|when|where|eppudu)\b/.test(t) || /\bhow\s+to\b/.test(t)) return null;
+  const order = /\b(cheyu|cheyyi|chey|chesi|chesko|cheyandi|cheyyandi|add|create|setup|connect|conncet|build|make|develop|start|provision|install|kavali|theesko|teeskoni)\b|\bset\s+up\b/.test(t);
+  if (!order) return null;
+  const existingDeploy = /\b(app|site|website)\b[^.?!]{0,40}\b(server\s+lo|deploy)\b/.test(t) && !/\b(build|create|make|develop|kotha|oka|new|todo)\b/.test(t);
+  if (/\b(app|application)\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !existingDeploy && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", supabase: /\bsupabase\b/.test(t) };
+  if (/\bsupabase\b/.test(t)) return { kind: "supabase" };
+  if (/(\b(6|six|aaru)\b[^.?!]{0,30}\bservers?\b|\bservers?\s+(anni|all)\b|\b(anni|all)\s+servers?\b)/.test(t)) return { kind: "six-servers" };
+  if (/\bservers?\b/.test(t) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(t) && !existingDeploy) return { kind: "server" };
+  if (/^\s*(setup|start)\s+(cheyu|cheyyi|chey)\s*[.!]*$/.test(t)) return { kind: "keys", provider: null };
+  const provider = setupProviderInText(t);
+  if (/\b(api\s*keys?|ai\s+model\s+keys?|model\s+keys?|keys)\b/.test(t)) return { kind: "keys", provider: provider || null };
+  if (/\bkey\b/.test(t) && /\b(api|ai|model|setup|create|add|connect)\b/.test(t)) return { kind: "keys", provider: provider || null };
+  if (provider && /\b(setup|connect|conncet|account)\b/.test(t)) return { kind: "keys", provider };
+  return null;
+}
+async function chatPendingJob(env, n, kind, data) {
+  const id = setupJobId();
+  const rec = { id, user: n, kind, state: "pending", ...(data || {}), at: Date.now(), upd: Date.now() };
+  await env.KV.put(`chatjob:${id}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 });
+  await env.KV.put(`chatpending:${n}:${kind}`, id, { expirationTtl: 86400 * 90 });
+  return rec;
+}
+async function chatUserEmail(env, u) {
+  const cands = [(u.acct && u.acct.email) || ""];
+  try { const ob = await onboardGet(env, u.n); if (ob && ob.email) cands.push(ob.email); } catch {}
+  try { const c = parseRec(await env.KV.get(`setupconsent:${u.n}`)); if (c && c.email) cands.push(c.email); } catch {}
+  try { const a = await acctFind(env, u.n); if (a && a.email) cands.push(a.email); } catch {}
+  return cands.map(x => String(x || "").trim().toLowerCase()).find(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)) || "";
+}
+async function chatStartKeys(env, u, lang, providers, emailOverride) {
+  const en = lang === "en";
+  const email = emailOverride || await chatUserEmail(env, u);
+  if (!email) {
+    await env.KV.put(`chatsetupask:${u.n}`, JSON.stringify({ at: Date.now(), providers: providers || null, needsEmail: true }), { expirationTtl: 1800 });
+    return { reply: en ? "API-key setup is saved as pending — I need the account email first. Send the email here and I'll start the real setup chain." : "API-key setup pending ga save chesa — mundhu account email kavali. Email ikkade pampu, real setup chain start chestha.", intent: "keys", pending: true };
+  }
+  await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
+  const line = await waSetupStart(env, u.n, email, providers || null);
+  return { reply: line, intent: "keys", setup_started: !!(await env.KV.get(`setupchain:${u.n}`)) };
+}
+async function explicitChatReply(env, u, text, lang, surface, collect) {
+  const en = lang === "en";
+  const raw = String(text || "").trim();
+  // App-chat pending consent: Julie's own "sare" ask (chatsetupask, armed
+  // by the setup guide / a named-provider state line / a missing email)
+  // or an unfinished onboarding is granted by a bare sare/allow HERE —
+  // pre-fix the branch sat inside isSetupQuestion, which "sare" never
+  // enters, and the bare-approval gate called it an upload answer.
+  if (surface !== "wa") {
+    const ask = parseRec(await env.KV.get(`chatsetupask:${u.n}`));
+    if (ask && ask.needsEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) && raw.length <= 120) return chatStartKeys(env, u, lang, ask.providers || null, raw.toLowerCase());
+    if (/^(sare|sari|allow|avunu|ok|okay|yes)\s*[.!]*$/i.test(raw)) {
+      const ob = ask ? null : await onboardGet(env, u.n).catch(() => null);
+      if (ask || (ob && ob.stage !== "done" && /^(sare|sari|allow|avunu)\s*[.!]*$/i.test(raw))) return chatStartKeys(env, u, lang, (ask && ask.providers) || null);
+      return null;
+    }
+  }
+  const it = explicitChatIntent(raw);
+  if (!it) return null;
+  if (it.kind === "key-value-question") return { reply: en ? "I never show API key values in chat — your keys stay sealed. I can tell you how many are working, or set up new ones if you say so." : "API key values chat lo eppudu chupinchanu — keys sealed ga untayi. Enni pani chesthunnayo cheppagalanu, leda kothavi setup cheyamante chestha.", intent: "keys", pending: false };
+  if (it.kind === "video-link-setup") {
+    const rec = await chatPendingJob(env, u.n, "video-link-setup", { url: it.url, request: raw.slice(0, 600), fetched: false, nextStage: "video understanding + official-source verification + safety scan" });
+    return { reply: en ? "Saved as a video-link setup job — I have NOT fetched or run anything from that link yet. The next stage (watching the guide, verifying the official source, and a safety scan before any setup) is still pending, so I won't claim it is set up." : "Video-link setup job ga save chesa — aa link nunchi inka emi fetch cheyyaledhu, run cheyyaledhu. Next stage (guide chudadam, official source verify, setup mundu safety scan) inka pending, andhuke setup ayyindhi ani cheppanu.", intent: "video-link-setup", pending: true, pending_job: rec.id };
+  }
+  if (it.kind === "supabase") {
+    const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), nextStage: "Supabase provider: secure credentials, project, schema, Auth/RLS, verification" });
+    return { reply: en ? "Supabase setup is saved as pending — Julie has no real Supabase provider yet, so nothing is configured and I won't fake it. Don't send Supabase keys in chat; the secure setup stage is what's next." : "Supabase setup pending ga save chesa — Julie ki inka real Supabase provider ledhu, andhuke emi configure avvaledu, fake ga cheppanu. Supabase keys chat lo pampaku; secure setup stage next.", intent: "supabase", pending: true, pending_job: rec.id };
+  }
+  if (it.kind === "keys") {
+    const providers = it.provider ? [it.provider] : null;
+    if (surface === "wa") return { reply: await waSetupRespond(env, u.n, collect, { explicit: true, providers }), intent: "keys" };
+    return chatStartKeys(env, u, lang, providers);
+  }
+  if (it.kind === "server") {
+    const email = await chatUserEmail(env, u);
+    if (!email) { const rec = await chatPendingJob(env, u.n, "server", { request: raw.slice(0, 600), missing: ["account email"] }); return { reply: en ? "Server setup is pending — no account email is on file, so I did not start it." : "Server setup pending — account email ledhu, andhuke start cheyyaledhu.", intent: "server", pending: true, pending_job: rec.id }; }
+    const acct = { ...((u && u.acct) || {}), email };
+    const r = await serversProvision(env, { n: u.n, acct, tok: u.tok || "" }, { consent: true }, lang).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
+    if (r && r.ok) return { reply: en ? "Server setup started — the real server-only Cloudflare chain is running (not a website deploy). I'll report here when it finishes." : "Server setup start chesa — real server-only Cloudflare chain nadusthundhi (website deploy kaadhu). Ayyaka ikkade cheptha.", intent: "server", setup_started: true, setup_job: r.job || null };
+    return { reply: (r && r.error) || (en ? "Server setup did not start." : "Server setup start avvaledu."), intent: "server", setup_started: false, already_running: !!(r && r.alreadyRunning) };
+  }
+  if (it.kind === "six-servers") {
+    const existing = await sixLoopGet(env, u.n).catch(() => null);
+    if (existing && existing.state === "running") return { reply: en ? "The 6-server loop is already running." : "6-server loop already nadusthondhi.", intent: "six-servers", setup_started: false, already_running: true };
+    const accounts = [], missing = [];
+    for (const r of CHAIN6) {
+      const login = await openSavedLogin(env, u.n, sixLoginProv(r.id)).catch(() => null);
+      if (!(login && login.email)) { missing.push(r.idx + 1); continue; }
+      accounts.push({ id: r.id, sub: r.sub, email: login.email, hasLogin: true, hasToken: await sixHasToken(env, u.n, r.id) });
+    }
+    if (missing.length) {
+      const rec = await chatPendingJob(env, u.n, "six-servers", { request: raw.slice(0, 600), missingLogins: missing, nextStage: "save the six account logins, then start the six-card loop" });
+      return { reply: en ? `6-server setup is pending — logins are missing for server(s) ${missing.join(", ")}, so the loop did NOT start. The pending job is saved; once those logins are saved it can run.` : `6-server setup pending — server(s) ${missing.join(", ")} ki logins levu, andhuke loop start avvaledu. Pending job save chesa; aa logins save ayyaka run avuthundhi.`, intent: "six-servers", pending: true, pending_job: rec.id, missing };
+    }
+    const pg = await permCheck(env, u.n, "server_setup", { oneTime: true, lang, target: "6 backup servers", action: "start the 6-server setup loop" });
+    if (!pg.allowed) return { reply: pg.ask.prompt, intent: "six-servers", setup_started: false };
+    await sixBackupSingleToken(env, u.n).catch(() => null);
+    const loop = sixLoopNew(accounts);
+    await sixLoopPut(env, u.n, loop);
+    await permAudit(env, u.n, { cls: "server_setup", target: "6 backup servers loop", basis: pg.basis, result: "done" });
+    await sixLoopStep(env, u.n, lang).catch(() => null);
+    return { reply: en ? "6-server setup started — the real six-card loop is running. I'll report here as each server finishes." : "6-server setup start chesa — real six-card loop nadusthundhi. Prathi server ayyaka ikkade cheptha.", intent: "six-servers", setup_started: true };
+  }
+  if (it.kind === "app") {
+    const wants = [];
+    if (/\bdatabase\b|\bdb\b/i.test(raw)) wants.push("database");
+    if (/\blogin\b|\bauth\b/i.test(raw)) wants.push("login/auth");
+    if (/\bdeploy\b/i.test(raw)) wants.push("deploy");
+    if (it.supabase) wants.push("Supabase");
+    let pend = null;
+    if (it.supabase) pend = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), nextStage: "Supabase provider: secure credentials, project, schema, Auth/RLS, verification" });
+    const task = raw.slice(0, 380) + `\nBuild this app itself and test it.${wants.length ? ` Requested setup: ${wants.join(", ")}.` : ""} Do not fake a backend, database, login or deploy: if the real setup is not available to you, build what you can, wire a clear configuration point, and report that setup as pending.`;
+    const r = await chatStartAgentJob(env, u.n, task, lang).catch(() => ({ ok: false, error: "dispatch" }));
+    if (!r.ok) {
+      const rec = await chatPendingJob(env, u.n, "app", { request: raw.slice(0, 600), wants, reason: r.error || "dispatch" });
+      const why = r.error === "busy" ? (en ? "an agent job is already running" : "oka agent job already nadusthundhi") : r.error === "quota" ? (r.msg || (en ? "not enough tokens" : "tokens saripovu")) : (en ? "the agent machine didn't start" : "agent machine start avvaledu");
+      return { reply: en ? `App job saved as pending — ${why}. Nothing was faked as started.` : `App job pending ga save chesa — ${why}. Start ayyinattu fake cheyyaledhu.`, intent: "app", pending: true, pending_job: rec.id, agent_started: false };
+    }
+    const backend = wants.length ? (en ? ` The real ${wants.join("/")} setup is not configured yet — it stays a pending stage until verified, and the agent was told not to fake it.` : ` Real ${wants.join("/")} setup inka configure avvaledu — verify ayye varaku pending stage ye, agent ki fake cheyyakudadhu ani cheppa.`) : "";
+    return { reply: (en ? "App build started — my agent is building it and will report here when it's done." : "App build start chesa — naa agent build chesthundhi, ayyaka ikkade cheptha.") + backend, intent: "app", agent_started: true, agent_job: r.job || null, ...(pend ? { pending: true, pending_job: pend.id } : {}) };
+  }
+  return null;
+}
 function isAgentTaskOrder(text) {
   const t = String(text || "").trim();
   if (t.length < 14) return false;
