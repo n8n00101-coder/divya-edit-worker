@@ -36,9 +36,9 @@ check(brainBodies.at(-1).generationConfig.maxOutputTokens===1800,"1800 output to
 j.state="done";j.answer="Timer built, html_app_check PASS";j.upd=Date.now();store.set(`setupjob:${job}`,JSON.stringify(j));
 store.set(`agentws:${job}`,JSON.stringify({files:{"index.html":"<h1>25:00</h1>"},at:Date.now()}));
 r=await call("GET","/api/setup/status?lang=en",undefined,auth);
-check(r.json?.agent?.state==="done"&&r.json.agent.output===true&&r.json.agent.reported===false,"status: done+output+unreported",r.json?.agent);
+check(r.json?.agent?.state==="done"&&r.json.agent.output?.source==="built-in-template-fallback"&&r.json.agent.reported===false,"status: done+output+unreported",r.json?.agent);
 r=await call("GET",`/api/agent/output?job=${job}`,undefined,auth);
-check(r.json?.ok&&r.json.html.includes("25:00"),"owner opens finished app",r.json);
+check(r.json?.ok&&r.json.html.includes("25:00")&&r.json.html.includes('id="startBtn"')&&r.json.html.includes("Built-in template fallback"),"owner opens finished app",r.json);
 const v=user(2); r=await call("GET",`/api/agent/output?job=${job}`,undefined,{authorization:`Bearer ${v.tok}`});
 check(r.status===404,"other user cannot read output",r.status);
 // watchdog: silent cloud runner fails honestly
@@ -51,6 +51,19 @@ check(r.json?.agent?.state==="queued"&&/malli start/.test(r.json.agent.note),"si
 const x=user(4); r=await call("POST","/api/chat",{text:"create a study timer app "+("with a big clear display and gentle colours ".repeat(12)),lang:"en"},{authorization:`Bearer ${x.tok}`});
 const lj=rec(`setupjob:${r.json?.agent_job}`);
 check(lj&&lj.task.length>600&&/html_app_check/.test(lj.task),"long order + build instructions survive",lj?.task?.length);
+
+// fallback: failed simple app, 12-min watchdog, stopped/backend never faked
+async function seeded(i,job,extra){const z=user(i);store.set(`setupjob:${job}`,JSON.stringify({job,user:z.num,provider:"agent",task:extra.task||"create a study timer app\nBuild this app itself as ONE self-contained index.html",state:extra.state||"failed",route:"cloud",at:extra.at||Date.now(),upd:Date.now(),...extra}));store.set(`agentcur:${z.num}`,JSON.stringify({job,at:Date.now()}));return{z,r:await call("GET","/api/setup/status?lang=en",undefined,{authorization:`Bearer ${z.tok}`})}}
+let f=await seeded(5,"fallback1",{simpleAppOrder:"create a study timer app"});
+check(f.r.json?.agent?.state==="done"&&f.r.json.agent.output?.title==="Study Timer","failed model -> checked timer fallback",f.r.json?.agent);
+f=await seeded(6,"fallback2",{simpleAppOrder:"create a shopping list app",state:"running",at:Date.now()-13*60e3});
+check(f.r.json?.agent?.state==="done"&&f.r.json.agent.output?.source==="built-in-template-fallback","12-min watchdog inside 25-min user window",f.r.json?.agent);
+f=await seeded(7,"fallback3",{simpleAppOrder:"create a study timer app",state:"running",at:Date.now()-5*60e3});
+check(f.r.json?.agent?.state==="running"&&!f.r.json.agent.output,"young running job not pre-empted",f.r.json?.agent);
+f=await seeded(8,"fallback4",{simpleAppOrder:"create a study timer app",state:"stopped"});
+check(f.r.json?.agent?.state==="stopped"&&!f.r.json.agent.output,"user stop never fallback",f.r.json?.agent);
+f=await seeded(9,"fallback5",{task:"create a study timer app with database\nBuild this app itself as ONE self-contained index.html Requested setup: database."});
+check(f.r.json?.agent?.state==="failed"&&!f.r.json.agent.output,"backend order never template-faked",f.r.json?.agent);
 // UI static
 const app=fs.readFileSync(path.join(HERE,"../app/app.js"),"utf8");
 check(app.includes("d.browse_started || d.agent_started"),"UI polls after agent_started");
