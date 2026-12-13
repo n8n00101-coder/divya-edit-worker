@@ -253,10 +253,10 @@ Object.assign(T.hi, { openNotifs: "Notifications", notifT: "Notifications", noti
 Object.assign(T.hi, { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Cloudflare dashboard में बनाया गया API token यहाँ paste करें (My Profile → API Tokens → “Edit Cloudflare Workers” template)। Julie test करके उसे sealed save करेगी — फिर backup servers बिना sign-in के deploy होंगे।", cfTokenNone: "Cloudflare token अभी save नहीं हुआ।", cfTokenConnected: "Cloudflare token connected ✓ — backup servers बिना sign-in के deploy होंगे।", cfTokenKeyPh: "Cloudflare API token paste करें", cfTokenOwn: "आपका token आपके अपने server पर ही sealed रहता है — किसी को दिखता नहीं।" });
 Object.assign(T["hi-Latn"], { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "Notifications nahi hain.", notifModels: n => `Tumhare usage ke liye aur models chahiye — ${n} models tak add karne ke liye Allow chahiye.`, notifServers: n => `Tumhara usage heavy hai — ${n} aur servers add karne ke liye Allow chahiye.`, notifExpires: d => `${d} din me expire hoga`, notifExpired: "Expire ho gaya — chat me “malli allow adugu” kaho, phir poochhungi.", notifErr: r => `Notifications load nahi hue — ${r}. Bell phir se dabao.`, notifLogin: "Login nahi hua hai — phir se login karo.", notifDismiss: "Hatao", oneTimeT: "Ek baar ka payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
 Object.assign(T["hi-Latn"], { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Cloudflare dashboard me banaya gaya API token yahan paste karo (My Profile → API Tokens → “Edit Cloudflare Workers” template). Julie test karke use sealed save karegi — phir backup servers bina sign-in ke deploy honge.", cfTokenNone: "Cloudflare token abhi save nahi hua.", cfTokenConnected: "Cloudflare token connected ✓ — backup servers bina sign-in ke deploy honge.", cfTokenKeyPh: "Cloudflare API token paste karo", cfTokenOwn: "Aapka token aapke apne server par hi sealed rehta hai — kisi ko dikhta nahi." });
-Object.assign(T.te, { sixTitle: "6 backup servers — okka card lo", sixSub: "6 Cloudflare accounts email + password okesari ivvu. Password blank ga unte Julie ne account create chesi strong password generate chesthundhi. Aa tarvatha Julie ne okko server cheskuntu velthundhi — malli ninnu involve cheyyadhu.", sixEmailPh: "Cloudflare email", sixPassPh: "Password (blank = Julie create chesthundhi)", sixSaveBtn: "Anni 6 save cheyyi", sixStartBtn: "6-server loop start cheyyi", sixLoopTitle: "6 servers — live progress", sixSaved: "saved ✓", sixGenerated: "saved ✓ — password Julie generate chesindhi", sixNeedEmail: "Email kavali", sixLoopDone: "6-server loop ayipoyindhi", sixLoopRunning: "6-server loop nadusthundhi…", sixPhoneNote: "Julie phone lo account + token chesthundhi — app open ga unchukoni.", sixNoShell: "Phone task ki Julie Android app (APK) + Accessibility kavali.", sixStPending: "waiting", sixStPreparing: "phone lo account + token chesthundhi", sixStDeploying: "deploy avthundhi", sixStVerifying: "verify chesthundhi", sixStRepairing: "repair chesthundhi", sixStDone: "ready ✓", sixStFailed: "fail ayindhi" , vlTitle: "Video nunchi nerchuko — Julie chusi as-is ga chesthundhi", vlSub: "Screen recording pick cheyyi. Julie andulo steps chadivi, phone lo thane as-is ga chesthundhi — prathi step nokkadaniki mundhu screen lo check chesthundhi.", vlPickBtn: "Screen recording pick cheyyi", vlLearnBtn: "Steps nerchuko", vlStartBtn: "Julie, ee steps cheyu", vlNoFile: "Mundhu video pick cheyyi.", vlLearning: "Steps nerchukuntundhi…", vlNoSteps: "Ee video lo steps kanipinchaledhu.", vlStepsTitle: "Nerchukunna steps", vlRunning: "Julie steps chesthundhi…", vlDone: "Video steps ayipoyayi ✓", vlFailed: "Step aagipoyindhi — Julie aapi aduguthundhi.", vlNoShell: "Video steps ki Julie Android app (APK) + Accessibility kavali.", vlNoVision: "Screen vision ee phone lo ledu." });
-Object.assign(T.en, { sixTitle: "6 backup servers — one card", sixSub: "Give all 6 Cloudflare account emails + passwords at once. Leave a password blank and Julie creates that account herself with a strong generated password. After this, Julie works through the servers one by one — she will not involve you again.", sixEmailPh: "Cloudflare email", sixPassPh: "Password (blank = Julie creates it)", sixSaveBtn: "Save all 6", sixStartBtn: "Start the 6-server loop", sixLoopTitle: "6 servers — live progress", sixSaved: "saved ✓", sixGenerated: "saved ✓ — Julie generated the password", sixNeedEmail: "Email needed", sixLoopDone: "6-server loop finished", sixLoopRunning: "6-server loop running…", sixPhoneNote: "Julie is creating the account + token on your phone — keep the app open.", sixNoShell: "The phone task needs the Julie Android app (APK) + Accessibility.", sixStPending: "waiting", sixStPreparing: "creating account + token on the phone", sixStDeploying: "deploying", sixStVerifying: "verifying", sixStRepairing: "repairing", sixStDone: "ready ✓", sixStFailed: "failed" , vlTitle: "Learn from a video — Julie watches and does it as-is", vlSub: "Pick a screen recording. Julie reads the steps from it and does them on your phone herself, as-is — each step checked on the screen before she taps.", vlPickBtn: "Pick a screen recording", vlLearnBtn: "Learn the steps", vlStartBtn: "Julie, do these steps", vlNoFile: "Pick a video first.", vlLearning: "Learning the steps…", vlNoSteps: "No steps found in this video.", vlStepsTitle: "Learned steps", vlRunning: "Julie is doing the steps…", vlDone: "Video steps done ✓", vlFailed: "A step stopped — Julie stopped and will ask.", vlNoShell: "Video steps need the Julie Android app (APK) + Accessibility.", vlNoVision: "Screen vision is not on this phone." });
-Object.assign(T.hi, { sixTitle: "6 backup servers — एक कार्ड में", sixSub: "6 Cloudflare accounts के email + password एक साथ दें। Password खाली छोड़ें तो Julie खुद account बनाएगी और strong password generate करेगी। उसके बाद Julie एक-एक server करती जाएगी — आपको दोबारा involve नहीं करेगी।", sixEmailPh: "Cloudflare email", sixPassPh: "Password (खाली = Julie बनाएगी)", sixSaveBtn: "सभी 6 सेव करें", sixStartBtn: "6-server loop शुरू करें", sixLoopTitle: "6 servers — live progress", sixSaved: "saved ✓", sixGenerated: "saved ✓ — Julie ने password generate किया", sixNeedEmail: "Email चाहिए", sixLoopDone: "6-server loop पूरा हुआ", sixLoopRunning: "6-server loop चल रहा है…", sixPhoneNote: "Julie आपके phone पर account + token बना रही है — app खुला रखें।", sixNoShell: "Phone task के लिए Julie Android app (APK) + Accessibility चाहिए।", sixStPending: "waiting", sixStPreparing: "phone पर account + token बना रही है", sixStDeploying: "deploy हो रहा है", sixStVerifying: "verify हो रहा है", sixStRepairing: "repair हो रहा है", sixStDone: "ready ✓", sixStFailed: "fail हुआ" , vlTitle: "वीडियो से सीखो — Julie देखकर वैसा ही करती है", vlSub: "Screen recording चुनें। Julie उससे steps पढ़कर आपके phone पर खुद वैसा ही करती है — हर step tap करने से पहले screen पर check करती है।", vlPickBtn: "Screen recording चुनें", vlLearnBtn: "Steps सीखो", vlStartBtn: "Julie, ye steps karo", vlNoFile: "पहले video चुनें।", vlLearning: "Steps सीख रही है…", vlNoSteps: "इस video में steps नहीं मिले।", vlStepsTitle: "सीखे हुए steps", vlRunning: "Julie steps कर रही है…", vlDone: "Video steps पूरे ✓", vlFailed: "एक step रुक गया — Julie रुककर पूछेगी।", vlNoShell: "Video steps के लिए Julie Android app (APK) + Accessibility चाहिए।", vlNoVision: "इस phone पर screen vision नहीं है।" });
-Object.assign(T["hi-Latn"], { sixTitle: "6 backup servers — ek card me", sixSub: "6 Cloudflare accounts ke email + password ek saath do. Password khaali chhodo to Julie khud account banayegi aur strong password generate karegi. Uske baad Julie ek-ek server karti jayegi — aapko dobara involve nahi karegi.", sixEmailPh: "Cloudflare email", sixPassPh: "Password (khaali = Julie banayegi)", sixSaveBtn: "Sabhi 6 save karo", sixStartBtn: "6-server loop shuru karo", sixLoopTitle: "6 servers — live progress", sixSaved: "saved ✓", sixGenerated: "saved ✓ — Julie ne password generate kiya", sixNeedEmail: "Email chahiye", sixLoopDone: "6-server loop poora hua", sixLoopRunning: "6-server loop chal raha hai…", sixPhoneNote: "Julie aapke phone par account + token bana rahi hai — app khula rakho.", sixNoShell: "Phone task ke liye Julie Android app (APK) + Accessibility chahiye.", sixStPending: "waiting", sixStPreparing: "phone par account + token bana rahi hai", sixStDeploying: "deploy ho raha hai", sixStVerifying: "verify ho raha hai", sixStRepairing: "repair ho raha hai", sixStDone: "ready ✓", sixStFailed: "fail hua" , vlTitle: "Video se seekho — Julie dekhkar waisa hi karti hai", vlSub: "Screen recording chuno. Julie usse steps padhkar aapke phone par khud waisa hi karti hai — har step tap karne se pehle screen par check karti hai.", vlPickBtn: "Screen recording chuno", vlLearnBtn: "Steps seekho", vlStartBtn: "Julie, ye steps karo", vlNoFile: "Pehle video chuno.", vlLearning: "Steps seekh rahi hai…", vlNoSteps: "Is video me steps nahi mile.", vlStepsTitle: "Seekhe hue steps", vlRunning: "Julie steps kar rahi hai…", vlDone: "Video steps poore ✓", vlFailed: "Ek step ruk gaya — Julie rukkar poochegi.", vlNoShell: "Video steps ke liye Julie Android app (APK) + Accessibility chahiye.", vlNoVision: "Is phone par screen vision nahi hai." });
+Object.assign(T.te, { phoneNoShell: "Phone task ki Julie Android app (APK) + Accessibility kavali.", vlTitle: "Video nunchi nerchuko — Julie chusi as-is ga chesthundhi", vlSub: "Screen recording pick cheyyi. Julie andulo steps chadivi, phone lo thane as-is ga chesthundhi — prathi step nokkadaniki mundhu screen lo check chesthundhi.", vlPickBtn: "Screen recording pick cheyyi", vlLearnBtn: "Steps nerchuko", vlStartBtn: "Julie, ee steps cheyu", vlNoFile: "Mundhu video pick cheyyi.", vlLearning: "Steps nerchukuntundhi…", vlNoSteps: "Ee video lo steps kanipinchaledhu.", vlStepsTitle: "Nerchukunna steps", vlRunning: "Julie steps chesthundhi…", vlDone: "Video steps ayipoyayi ✓", vlFailed: "Step aagipoyindhi — Julie aapi aduguthundhi.", vlNoShell: "Video steps ki Julie Android app (APK) + Accessibility kavali.", vlNoVision: "Screen vision ee phone lo ledu." });
+Object.assign(T.en, { phoneNoShell: "The phone task needs the Julie Android app (APK) + Accessibility.", vlTitle: "Learn from a video — Julie watches and does it as-is", vlSub: "Pick a screen recording. Julie reads the steps from it and does them on your phone herself, as-is — each step checked on the screen before she taps.", vlPickBtn: "Pick a screen recording", vlLearnBtn: "Learn the steps", vlStartBtn: "Julie, do these steps", vlNoFile: "Pick a video first.", vlLearning: "Learning the steps…", vlNoSteps: "No steps found in this video.", vlStepsTitle: "Learned steps", vlRunning: "Julie is doing the steps…", vlDone: "Video steps done ✓", vlFailed: "A step stopped — Julie stopped and will ask.", vlNoShell: "Video steps need the Julie Android app (APK) + Accessibility.", vlNoVision: "Screen vision is not on this phone." });
+Object.assign(T.hi, { phoneNoShell: "Phone task के लिए Julie Android app (APK) + Accessibility चाहिए।", vlTitle: "वीडियो से सीखो — Julie देखकर वैसा ही करती है", vlSub: "Screen recording चुनें। Julie उससे steps पढ़कर आपके phone पर खुद वैसा ही करती है — हर step tap करने से पहले screen पर check करती है।", vlPickBtn: "Screen recording चुनें", vlLearnBtn: "Steps सीखो", vlStartBtn: "Julie, ye steps karo", vlNoFile: "पहले video चुनें।", vlLearning: "Steps सीख रही है…", vlNoSteps: "इस video में steps नहीं मिले।", vlStepsTitle: "सीखे हुए steps", vlRunning: "Julie steps कर रही है…", vlDone: "Video steps पूरे ✓", vlFailed: "एक step रुक गया — Julie रुककर पूछेगी।", vlNoShell: "Video steps के लिए Julie Android app (APK) + Accessibility चाहिए।", vlNoVision: "इस phone पर screen vision नहीं है।" });
+Object.assign(T["hi-Latn"], { phoneNoShell: "Phone task ke liye Julie Android app (APK) + Accessibility chahiye.", vlTitle: "Video se seekho — Julie dekhkar waisa hi karti hai", vlSub: "Screen recording chuno. Julie usse steps padhkar aapke phone par khud waisa hi karti hai — har step tap karne se pehle screen par check karti hai.", vlPickBtn: "Screen recording chuno", vlLearnBtn: "Steps seekho", vlStartBtn: "Julie, ye steps karo", vlNoFile: "Pehle video chuno.", vlLearning: "Steps seekh rahi hai…", vlNoSteps: "Is video me steps nahi mile.", vlStepsTitle: "Seekhe hue steps", vlRunning: "Julie steps kar rahi hai…", vlDone: "Video steps poore ✓", vlFailed: "Ek step ruk gaya — Julie rukkar poochegi.", vlNoShell: "Video steps ke liye Julie Android app (APK) + Accessibility chahiye.", vlNoVision: "Is phone par screen vision nahi hai." });
 /* v202: voice Allow — every Allow is also spoken (Ajju 2026-12-07). */
 Object.assign(T.te, { voiceAllowHint: "Avunu ani cheppandi, lekapothe Allow button nokkandi." });
 Object.assign(T.en, { voiceAllowHint: "Say yes to allow, or tap Allow." });
@@ -736,7 +736,7 @@ function route() {
   if (name === "home") loadStatus();
   if (name === "profile") { renderProfile(); loadPlan(); loadConnect(); }
   if (name === "memory") loadMemory();
-  if (name === "setup") { loadModel(); loadKeys(); loadModelHealth(); loadKaggle(); loadConnect(); loadSetupState(); loadServers(); loadSixChain(); }
+  if (name === "setup") { loadModel(); loadKeys(); loadModelHealth(); loadKaggle(); loadConnect(); loadSetupState(); loadServers(); }
   if (name === "history") loadVideos();
   if (name === "plan" || name === "home") loadPlan();
   if (S.token) loadNotifications();
@@ -1349,7 +1349,7 @@ function planAction(a) {
   else if (a.type === "phonetask") {
     // CHAT PHONE TASK (Ajju 2026-12-08): a multi-step phone task from
     // chat. The Worker already created the task; the bubble driver
-    // loop executes it (runPhoneTask via sixPollTick). This auto just
+    // loop executes it (runPhoneTask via phonePollTick). This auto just
     // (re)starts the poll and triggers an immediate tick so the driver
     // picks it up without waiting for the next 30s tick. The Worker
     // reply ("Phone lo chesthunna…") is the message — nothing is
@@ -1377,7 +1377,7 @@ function planAction(a) {
           } catch { out.blockedKey = "phoneFail"; out.say = t("phoneFail"); return; }
         }
       }
-      sixPollStart(); sixPollTick().catch(() => {});
+      phonePollStart(); phonePollTick().catch(() => {});
     };
   }
   else if (a.type === "allow") { out.buttons.push({ label: t("allow"), voiceAllow: true, fn: async () => { const r = await api("notifications/allow", { method: "POST", json: { id: a.id }, primary: true }).catch(() => ({})); toast(r && r.ok ? (r.reply || t("done")) : t("notifExpired"), !!(r && r.ok)); loadNotifications(true); loadSetupState(); } }); }
@@ -6143,174 +6143,35 @@ $("#cfTokenPasteBtn") && ($("#cfTokenPasteBtn").onclick = () => pasteCfToken());
 $("#cfTokenBtn") && ($("#cfTokenBtn").onclick = () => saveCfToken());
 $("#cfTokenTestBtn") && ($("#cfTokenTestBtn").onclick = async () => { const d = await api("keys/test", { method: "POST", json: { provider: "cloudflare" } }).catch(() => ({})); toast(d.ok ? t("cfTokenConnected") : (d.error || t("netErr")), true); loadKeys(); loadModelHealth(); });
 $("#cfTokenDelBtn") && ($("#cfTokenDelBtn").onclick = async () => { await api("keys/delete", { method: "POST", json: { provider: "cloudflare" } }).catch(() => {}); const m = $("#cfTokenMsg"); if (m) m.textContent = ""; loadKeys(); loadModelHealth(); });
-/* v205: six-card 6-server loop — one card, six Cloudflare accounts,
-   one submit, then Julie finishes all six backup servers herself.
-   Passwords are type=password and NEVER rendered as text; the
-   password fields are cleared after a save. The phone-task driver
-   below runs the per-account prepare task (account + token creation
-   on the phone) step by step: the Worker brain returns ONE action,
-   the app executes it through the shell bridge (openUrl intent for
-   navigation, DivyaPlugin.phoneControl for tap/type/screen), and the
-   result + a redacted screen snapshot go back for the next action.
-   The token value is extracted LOCALLY from the token-ready screen
-   and posted straight to setup/servers/token — the brain never sees
-   a token value (snapshots are redacted here AND server-side). */
-let sixChainState = null, sixPollTimer = 0, sixPollTicks = 0, sixPhoneRunning = false;
+/* v220: multi-account server setup removed from the app. Backup
+   setup is one existing Cloudflare account through the authorized
+   API-token card above (cfTokenCard) only — no multi-account card,
+   no account-password inputs, no save/start handlers, and no
+   server-setup auto-start or polling. What remains here is only
+   the generic chat phone-task driver. */
+let phonePollTimer = 0, phoneRunning = false;
 const phoneTaskUserClosed = new Set();
-function sixStatusText(st) {
-  return { pending: t("sixStPending"), preparing: t("sixStPreparing"), deploying: t("sixStDeploying"), verifying: t("sixStVerifying"), repairing: t("sixStRepairing"), done: t("sixStDone"), failed: t("sixStFailed") }[String(st || "pending")] || String(st || "");
+function phonePollStart() { if (phonePollTimer) return; phonePollTimer = setInterval(() => { phonePollTick().catch(() => {}); }, 15000); phonePollTick().catch(() => {}); }
+function phonePollStop() { if (phonePollTimer) { clearInterval(phonePollTimer); phonePollTimer = 0; } }
+async function phonePollTick() {
+  if (phoneRunning || !divyaPlugin() || !divyaPlugin().phoneControl) return;
+  const ct = await api("phone-task").catch(() => null);
+  if (ct && ct.ok && ct.task && ct.task.state !== "done" && ct.task.state !== "failed") runPhoneTask(ct.task.id, "phone-task").catch(() => {});
 }
-function renderSixRows() {
-  const box = $("#sixRows"); if (!box) return;
-  box.innerHTML = "";
-  const rows = (sixChainState && sixChainState.rows) || [];
-  rows.forEach(r => {
-    const wrap = document.createElement("div"); wrap.className = "six-row"; wrap.dataset.idx = r.idx;
-    const lab = document.createElement("b"); lab.textContent = r.label || ("Server " + (r.idx + 1));
-    const em = document.createElement("input"); em.className = "keyfield"; em.type = "email"; em.value = r.email || ""; em.placeholder = t("sixEmailPh"); em.autocomplete = "off"; em.spellcheck = false; em.dataset.field = "email";
-    const pw = document.createElement("input"); pw.className = "keyfield"; pw.type = "password"; pw.value = ""; pw.placeholder = t("sixPassPh"); pw.autocomplete = "new-password"; pw.spellcheck = false; pw.dataset.field = "pass";
-    const st = document.createElement("p"); st.className = "muted small"; st.dataset.field = "status";
-    st.textContent = r.hasLogin ? (r.hasToken ? t("sixSaved") : t("sixSaved")) : "";
-    wrap.append(lab, em, pw, st);
-    box.appendChild(wrap);
-  });
-}
-function renderSixLoop(loop) {
-  const box = $("#sixLoop"), list = $("#sixLoopList"); if (!box || !list) return;
-  if (!loop) { box.hidden = true; return; }
-  box.hidden = false;
-  list.innerHTML = "";
-  (loop.accounts || []).forEach(a => {
-    const row = document.createElement("div"); row.className = "row";
-    const left = document.createElement("div");
-    const b = document.createElement("b"); b.textContent = `Server ${a.idx + 1} — ${a.sub}`;
-    const sub = document.createElement("div"); sub.className = "muted small";
-    sub.textContent = sixStatusText(a.status) + (a.status === "failed" && a.failReason ? " — " + a.failReason : "") + (a.repair === "builds-dashboard" ? " — dashboard Disconnect needed" : "");
-    left.append(b, sub);
-    const pill = document.createElement("span"); pill.className = "pill " + (a.status === "done" ? "ok" : a.status === "failed" ? "wait" : "");
-    pill.textContent = a.status === "done" ? "✓" : a.status === "failed" ? "✗" : "…";
-    row.append(left, pill);
-    list.appendChild(row);
-  });
-  const note = document.createElement("p"); note.className = "muted small";
-  note.textContent = (loop.accounts || []).some(a => a.status === "preparing") ? t("sixPhoneNote") : (loop.state === "done" ? t("sixLoopDone") : t("sixLoopRunning"));
-  list.appendChild(note);
-}
-async function loadSixChain() {
-  try { const d = await api("setup/servers/chain"); if (d && d.ok) { sixChainState = d; renderSixRows(); renderSixLoop(d.loop || null); if (d.loop && d.loop.state === "running") sixPollStart(); } } catch {}
-}
-async function saveSixAccounts() {
-  const msg = $("#sixMsg");
-  const rows = [...document.querySelectorAll("#sixRows .six-row")].map(el => ({ idx: Math.floor(+el.dataset.idx || 0), email: (el.querySelector('[data-field="email"]') || {}).value || "", pass: (el.querySelector('[data-field="pass"]') || {}).value || "" }));
-  if (!rows.length) return;
-  if (!needConsent(() => saveSixAccounts())) return;
-  if (msg) msg.textContent = t("modelTesting");
-  const d = await api("setup/servers/accounts", { method: "POST", json: { accounts: rows, consent: true } }).catch(() => ({}));
-  if (!d || !d.ok) { if (msg) msg.textContent = (d && d.error) || t("netErr"); return; }
-  // Refresh the chain FIRST, then set the statuses on the freshly
-  // rendered rows — otherwise loadSixChain() re-renders from the chain
-  // (which may still say hasLogin:false) and wipes the 'saved' text
-  // ~6ms after it appears, so the user never sees it (and the rig
-  // test races that flash). Statuses set after the refresh persist.
-  await loadSixChain();
-  (d.rows || []).forEach(r => {
-    const el = document.querySelector(`#sixRows .six-row[data-idx="${r.idx}"]`); if (!el) return;
-    const st = el.querySelector('[data-field="status"]'); const pw = el.querySelector('[data-field="pass"]');
-    if (r.ok) { if (st) st.textContent = r.generated ? t("sixGenerated") : t("sixSaved"); if (pw) pw.value = ""; }
-    else if (st) st.textContent = r.error || t("netErr");
-  });
-  if (msg) msg.textContent = "";
-}
-async function startSixLoop() {
-  const msg = $("#sixMsg");
-  if (!needConsent(() => startSixLoop())) return;
-  if (msg) msg.textContent = t("modelTesting");
-  const d = await api("setup/servers/loop/start", { method: "POST", json: { consent: true } }).catch(() => ({}));
-  if (!d || !d.ok) { if (msg) msg.textContent = (d && d.error) || t("netErr"); return; }
-  if (msg) msg.textContent = "";
-  renderSixLoop(d.loop || null);
-  sixPollStart();
-}
-function sixPollStart() { if (sixPollTimer) return; sixPollTicks = 0; sixPollTimer = setInterval(() => { sixPollTick().catch(() => {}); }, 15000); sixPollTick().catch(() => {}); }
-function sixPollStop() { if (sixPollTimer) { clearInterval(sixPollTimer); sixPollTimer = 0; } }
-// SIMPLE (Ajju 2026-12-08): auto-start / auto-resume the six-server loop
-// when the driver starts. Once Accessibility is ON, Julie must take
-// control with NO further user step — no Setup navigation, no Start tap.
-// One attempt per page load. The start goes through the existing
-// loop-start endpoint; its permCheck decides from standing consent
-// (setupconsent / All-Time Allow). No consent is asserted here (empty
-// body) — if permCheck denies, the start fails silently and we never
-// retry or prompt. Only runs in a bridged WebView (a driver that can
-// actually drive the phone task).
-let sixAutoStartTried = false;
-let sixAutoStartAttempts = 0;
-async function sixAutoStartCheck(d) {
-  if (sixAutoStartTried) return null;
-  if (++sixAutoStartAttempts > 5) { sixAutoStartTried = true; return null; }
-  const p = divyaPlugin();
-  if (!p || !p.phoneControl) return null;
-  if (d && d.loop && d.loop.state === "running") { sixAutoStartTried = true; return null; }
-  const health = (d && d.health) || [];
-  if (health.length > 0 && health.every(h => h.healthy)) { sixAutoStartTried = true; return null; }
-  const r = await api("setup/servers/loop/start", { method: "POST", json: {} }).catch(() => null);
-  if (r && r.ok && r.loop) { sixAutoStartTried = true; return r; }
-  return null;
-}
-let sixLoopDoneToasted = false;
-async function sixPollTick() {
-  sixPollTicks++;
-  // Chat task first on every 15s tick: Ajju's direct order must start
-  // fast and must keep working even after the six-server loop is done.
-  // The poll therefore never stops itself in a bridged driver.
-  if (!sixPhoneRunning && divyaPlugin() && divyaPlugin().phoneControl) {
-    const ct = await api("phone-task").catch(() => null);
-    if (ct && ct.ok && ct.task && ct.task.state !== "done" && ct.task.state !== "failed") {
-      runPhoneTask(ct.task.id, "phone-task").catch(() => {});
-      return;
-    }
-  }
-  // Loop state on a 30s cadence (every other tick), loop step on a
-  // 60s cadence: continuous without hammering the Worker quota.
-  if (sixPollTicks % 2 !== 1) return;
-  let d = await api("setup/servers/loop").catch(() => null);
-  if (!d || !d.ok) return;
-  renderSixLoop(d.loop || null);
-  if (!sixAutoStartTried && (sixPollTicks === 1 || sixPollTicks % 10 === 1)) {
-    const started = await sixAutoStartCheck(d);
-    if (started && started.loop) { d = { ...d, loop: started.loop }; renderSixLoop(d.loop); }
-  }
-  if (d.loop && d.loop.state === "done") {
-    if (!sixLoopDoneToasted) { sixLoopDoneToasted = true; toast(t("sixLoopDone"), true); }
-    return;
-  }
-  if (sixPollTicks % 4 === 3) { const s = await api("setup/servers/loop/step", { method: "POST", json: {} }).catch(() => null); if (s && s.ok && s.loop) renderSixLoop(s.loop); }
-  if (!sixPhoneRunning && divyaPlugin() && divyaPlugin().phoneControl && d.loop && (d.loop.accounts || []).some(a => a.status === "preparing")) {
-    const pt = await api("setup/servers/phone-task").catch(() => null);
-    if (pt && pt.ok && pt.task && pt.task.state !== "done" && pt.task.state !== "failed") runPhoneTask(pt.task.id).catch(() => {});
-  }
-}
-function sixChromeIntent(url) {
+function phoneChromeIntent(url) {
   try {
     const u = new URL(url);
     return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(url)};end`;
   } catch { return url; }
 }
-function sixExtractToken(text) {
-  // The "Your API Token is ready" screen shows exactly one 40-char
-  // token. The save endpoint verifies it (test + account check), so a
-  // wrong extraction fails honestly there — never silently saved.
-  if (!/api token is ready/i.test(String(text || ""))) return "";
-  const m = String(text || "").match(/[A-Za-z0-9_\-]{40}/g);
-  return m ? m[0] : "";
-}
-function sixRedactSnapshot(text) { return String(text || "").replace(/[A-Za-z0-9_\-]{32,}/g, "[redacted]"); }
+function phoneRedactSnapshot(text) { return String(text || "").replace(/[A-Za-z0-9_\-]{32,}/g, "[redacted]"); }
 
 let currentPhoneOwner = "legacy";
 let currentPhonePriority = 60;
 let currentPhoneSurface = "main";
 async function phoneCtl(op, text, owner, priority) {
   const p = divyaPlugin();
-  if (!p || !p.phoneControl) return { ok: false, reason: "no-shell", say: t("sixNoShell") };
+  if (!p || !p.phoneControl) return { ok: false, reason: "no-shell", say: t("phoneNoShell") };
   return p.phoneControl({
     op, text: text || "",
     owner: owner || currentPhoneOwner || "legacy",
@@ -6333,13 +6194,11 @@ function miniSiteForName(name) {
   const key = String(name || "").toLowerCase().trim();
   return MINI_SITES[key] || null;
 }
-function miniSurfaceForGoal(goal, isSix, targets) {
-  // Only six-server web setup (Cloudflare/Gmail verification, no
-  // phone app for that) uses the mini browser. User app tasks are
-  // native phone apps in the split/mini pane — never .com pages.
-  return isSix ? "mini" : "main";
+function miniSurfaceForGoal(goal, targets) {
+  // User app tasks are native phone apps — never .com setup pages.
+  return "main";
 }
-async function sixScreenInfo(owner, priority, surface) {
+async function phoneScreenInfo(owner, priority, surface) {
   const p = divyaPlugin();
   if (!p || !p.phoneControl) return { text: "", package: "", app: "", reason: "no-shell" };
   try {
@@ -6352,7 +6211,7 @@ async function sixScreenInfo(owner, priority, surface) {
     };
   } catch { return { text: "", package: "", app: "", reason: "exec-threw" }; }
 }
-async function sixScreenText(owner, priority, surface) { return (await sixScreenInfo(owner, priority, surface)).text; }
+async function phoneScreenText(owner, priority, surface) { return (await phoneScreenInfo(owner, priority, surface)).text; }
 const PHONE_TARGET_PACKAGES = {
   instagram: "com.instagram.android", insta: "com.instagram.android",
   youtube: "com.google.android.youtube", whatsapp: "com.whatsapp",
@@ -6361,8 +6220,7 @@ const PHONE_TARGET_PACKAGES = {
   maps: "com.google.android.apps.maps", chrome: "com.android.chrome",
   crome: "com.android.chrome"
 };
-function phoneTargetsForGoal(goal, isSix) {
-  if (isSix) return ["com.android.chrome", "com.google.android.gm"];
+function phoneTargetsForGoal(goal) {
   const g = String(goal || "").toLowerCase();
   const out = [];
   for (const name of Object.keys(PHONE_TARGET_PACKAGES)) {
@@ -6400,18 +6258,17 @@ async function phoneTaskDone(ok, say, owner, priority, keepOpen) {
     }), owner, priority);
   } catch { return null; }
 }
-async function sixExecPhoneAction(action, ctx) {
+async function execPhoneAction(action, ctx) {
   // Executes ONE brain action. Web-capable work runs in Julie's own
   // mini browser surface, so Ajju's main screen stays his. Native-only
   // work uses Accessibility on the main display with the foreground
-  // guard. A password travels only inside type_password and is never
-  // rendered, stored, or logged here.
+  // guard. Password actions are not executed here.
   const owner = (ctx && ctx.owner) || currentPhoneOwner;
   const priority = ctx && ctx.priority != null ? ctx.priority : currentPhonePriority;
   const surface = (ctx && ctx.surface) || currentPhoneSurface;
   const goal = (ctx && ctx.goal) || "";
   const targets = (ctx && ctx.targets) || [];
-  const screen = async () => sixScreenInfo(owner, priority, surface);
+  const screen = async () => phoneScreenInfo(owner, priority, surface);
   const withScreen = async (base) => {
     if (base && base.screenText != null) return base;
     const info = await screen();
@@ -6448,9 +6305,9 @@ async function sixExecPhoneAction(action, ctx) {
         const r = await phoneCtl("mini_tap", JSON.stringify({ text: String(action.text || "") }), owner, priority);
         return withScreen(fromResult(r));
       }
-      if (action.action === "type" || action.action === "type_password") {
+      if (action.action === "type") {
         const r = await phoneCtl("mini_type", JSON.stringify({
-          text: String(action.text || ""), password: action.action === "type_password"
+          text: String(action.text || ""), password: false
         }), owner, priority);
         return withScreen(fromResult(r));
       }
@@ -6468,14 +6325,14 @@ async function sixExecPhoneAction(action, ctx) {
       }
       if (action.action === "screen") return withScreen({ ok: true, detail: "" });
       if (action.action === "ask_human") {
-        const said = await new Promise(res => { startVoiceAllow({ text: String(action.prompt || ""), onYes: () => res(true), onNo: () => res(false), alive: () => sixPhoneRunning }); });
+        const said = await new Promise(res => { startVoiceAllow({ text: String(action.prompt || ""), onYes: () => res(true), onNo: () => res(false), alive: () => phoneRunning }); });
         return withScreen({ ok: said, detail: said ? "user said yes" : "user said no" });
       }
       return { ok: false, detail: "unknown-action", screenText: "" };
     }
 
     if (action.action === "goto") {
-      const r = await openUrl(sixChromeIntent(action.url));
+      const r = await openUrl(phoneChromeIntent(action.url));
       await new Promise(res => setTimeout(res, 2500));
       return withScreen({ ok: r !== "blocked", detail: String(r || ""), url: action.url });
     }
@@ -6484,27 +6341,26 @@ async function sixExecPhoneAction(action, ctx) {
     if (action.action === "open_app") { const r = await phoneCtl("open_app", String(action.text || ""), owner, priority); await new Promise(res => setTimeout(res, 1500)); return withScreen(fromResult(r)); }
     if (action.action === "tap_text") { const r = await phoneCtl("tap_text", String(action.text || ""), owner, priority); await new Promise(res => setTimeout(res, 800)); return withScreen(fromResult(r)); }
     if (action.action === "type") { const r = await phoneCtl("type", String(action.text || ""), owner, priority); return withScreen(fromResult(r)); }
-    if (action.action === "type_password") { const r = await phoneCtl("type", String(action.text || ""), owner, priority); return withScreen(fromResult(r)); }
     if (action.action === "scroll") { const r = await phoneCtl(action.dir === "up" ? "scroll_up" : "scroll_down", "", owner, priority); return withScreen(fromResult(r)); }
     if (action.action === "back") { const r = await phoneCtl("back", "", owner, priority); return withScreen(fromResult(r)); }
     if (action.action === "wait") { await new Promise(res => setTimeout(res, Math.max(0, Math.min(10000, Math.floor(+action.ms || 0))))); return withScreen({ ok: true, detail: "" }); }
     if (action.action === "screen") return withScreen({ ok: true, detail: "" });
     if (action.action === "ask_human") {
-      const said = await new Promise(res => { startVoiceAllow({ text: String(action.prompt || ""), onYes: () => res(true), onNo: () => res(false), alive: () => sixPhoneRunning }); });
+      const said = await new Promise(res => { startVoiceAllow({ text: String(action.prompt || ""), onYes: () => res(true), onNo: () => res(false), alive: () => phoneRunning }); });
       return withScreen({ ok: said, detail: said ? "user said yes" : "user said no" });
     }
     return { ok: false, detail: "unknown-action", screenText: "" };
   } catch { return { ok: false, detail: "exec-threw", screenText: "" }; }
 }
-let sixDriverIdCache = "";
-function sixDriverId() {
-  if (sixDriverIdCache) return sixDriverIdCache;
+let phoneDriverIdCache = "";
+function phoneDriverId() {
+  if (phoneDriverIdCache) return phoneDriverIdCache;
   const ctx = (typeof window !== "undefined" && window.__juliePhoneBridge) ? "bubble" : "main";
-  try { sixDriverIdCache = ctx + "-" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
-  catch { sixDriverIdCache = ctx + "-driver"; }
-  return sixDriverIdCache;
+  try { phoneDriverIdCache = ctx + "-" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+  catch { phoneDriverIdCache = ctx + "-driver"; }
+  return phoneDriverIdCache;
 }
-function sixDetectChooser(text) {
+function phoneDetectChooser(text) {
   // Android app-chooser dialog ("Open with" / "Choose an app" /
   // "Complete action using" + "Just once" / "Always"). Returns the
   // chooser state so the brain sees it explicitly (not as a generic
@@ -6516,38 +6372,32 @@ function sixDetectChooser(text) {
   return { isChooser: true, options: opts };
 }
 async function runPhoneTask(taskId, base) {
-  // The phone-task step loop. Runs while the Setup screen is open;
-  // if the app closes, the task pauses and resumes on the next poll
-  // (the Worker holds the step history). Max 60 steps (server cap).
-  // base: "setup/servers/phone-task" (six-card) or "phone-task"
-  // (chat) — BOTH are driven by the same bubble driver loop and the
-  // same 45s driver lock, so ALL phone tasks are bubble-driven.
-  const B = base || "setup/servers/phone-task";
-  const isSix = B === "setup/servers/phone-task";
+  // The chat phone-task step loop. The route is fixed here, so no
+  // caller can point this driver at server-setup tasks.
+  const B = "phone-task";
   if (phoneTaskUserClosed.has(taskId)) return;
   if (!divyaPlugin() || !divyaPlugin().phoneControl) {
-    await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: t("sixNoShell") } }).catch(() => {});
-    if (isSix) { const m = $("#sixMsg"); if (m) m.textContent = t("sixNoShell"); }
+    await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: t("phoneNoShell") } }).catch(() => {});
     return;
   }
-  sixPhoneRunning = true;
+  phoneRunning = true;
   const taskInfo = await api(B + "?id=" + encodeURIComponent(taskId)).catch(() => null);
-  const goal = isSix ? "Cloudflare server setup" : String((taskInfo && taskInfo.task && taskInfo.task.goal) || "Phone task");
-  const targets = phoneTargetsForGoal(goal, isSix);
-  const owner = (isSix ? "six:" : "chat:") + taskId;
-  const priority = isSix ? 20 : 80;
-  const surface = miniSurfaceForGoal(goal, isSix, targets);
+  const goal = String((taskInfo && taskInfo.task && taskInfo.task.goal) || "Phone task");
+  const targets = phoneTargetsForGoal(goal);
+  const owner = "chat:" + taskId;
+  const priority = 80;
+  const surface = miniSurfaceForGoal(goal, targets);
   const ctx = { owner, priority, surface, goal, targets };
   currentPhoneOwner = owner;
   currentPhonePriority = priority;
   currentPhoneSurface = surface;
-  const lease = await phoneTaskLease(goal, targets, owner, priority, surface, isSix ? 90000 : 120000);
-  if (lease && lease.reason === "preempted_by_user_task") { sixPhoneRunning = false; return; }
-  let snapshot = { url: isSix ? "https://dash.cloudflare.com/sign-up" : "", title: "", text: "", elements: [], chooser: null, foregroundPackage: surface === "mini" ? (targets[0] || "mini.browser") : "", foregroundApp: surface === "mini" ? "Julie mini screen" : "", surface };
+  const lease = await phoneTaskLease(goal, targets, owner, priority, surface, 120000);
+  if (lease && lease.reason === "preempted_by_user_task") { phoneRunning = false; return; }
+  let snapshot = { url: "", title: "", text: "", elements: [], chooser: null, foregroundPackage: surface === "mini" ? (targets[0] || "mini.browser") : "", foregroundApp: surface === "mini" ? "Julie mini screen" : "", surface };
   let last = null;
   try {
     for (let i = 0; i < 60; i++) {
-      const leaseNow = await phoneTaskLease(goal, targets, owner, priority, surface, isSix ? 90000 : 120000);
+      const leaseNow = await phoneTaskLease(goal, targets, owner, priority, surface, 120000);
       if (leaseNow && leaseNow.reason === "preempted_by_user_task") break;
       // If Ajju switched to his own app, do not call the brain with
       // that app's text and do not act there. Keep the mini task
@@ -6556,11 +6406,11 @@ async function runPhoneTask(taskId, base) {
         let resumed = false;
         for (let w = 0; w < 10; w++) {
           await new Promise(res => setTimeout(res, 3000));
-          if (w < 5) await phoneTaskLease(goal, targets, owner, priority, surface, isSix ? 90000 : 120000);
-          const info = await sixScreenInfo(owner, priority, surface);
+          if (w < 5) await phoneTaskLease(goal, targets, owner, priority, surface, 120000);
+          const info = await phoneScreenInfo(owner, priority, surface);
           if (info.reason === "preempted_by_user_task") break;
           if (info.package && phoneForegroundAllowed(targets, info.package)) {
-            snapshot = { ...snapshot, text: sixRedactSnapshot(info.text || ""), chooser: sixDetectChooser(info.text || ""), foregroundPackage: info.package, foregroundApp: info.app || "" };
+            snapshot = { ...snapshot, text: phoneRedactSnapshot(info.text || ""), chooser: phoneDetectChooser(info.text || ""), foregroundPackage: info.package, foregroundApp: info.app || "" };
             resumed = true;
             break;
           }
@@ -6569,31 +6419,17 @@ async function runPhoneTask(taskId, base) {
       }
       let d = null;
       for (let attempt = 0; attempt < 5; attempt++) {
-        d = await api(B + "/step", { method: "POST", json: { id: taskId, snapshot, last, driver: sixDriverId() } }).catch(() => null);
+        d = await api(B + "/step", { method: "POST", json: { id: taskId, snapshot, last, driver: phoneDriverId() } }).catch(() => null);
         if (d && d.ok) break;
         if (attempt < 4) await new Promise(res => setTimeout(res, 3000));
       }
       if (!d || !d.ok) { await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: (d && d.error) || "brain step failed" } }).catch(() => {}); break; }
       if (d && d.busy) break; // another driver holds the lock — yield; the next poll retries
       const action = d.action || {};
-      if (action.action === "done") { await phoneTaskDone(true, action.answer || "Task ayipoyindhi ✓", owner, priority); await api(B + "/result", { method: "POST", json: { id: taskId, state: "done" } }).catch(() => {}); if (!isSix && action.answer) toast(String(action.answer).slice(0, 200), true); break; }
-      if (action.action === "fail") { await phoneTaskDone(false, action.reason || "Task avvaledhu", owner, priority); await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: action.reason || "failed" } }).catch(() => {}); if (!isSix) toast(t("phoneFail") + ": " + String(action.reason || "").slice(0, 120), false); break; }
-      if (isSix && action.action === "token_ready") {
-        // Local extraction: the token value goes straight to the
-        // per-account token endpoint — never into the DOM, never into
-        // a brain request, never into a log.
-        const cur = await sixScreenText(owner, priority, surface);
-        const tok = sixExtractToken(cur || snapshot.text || "");
-        if (!tok) { await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: "failed", detail: "token screen but no token found" } }).catch(() => {}); await phoneTaskDone(false, "Token kanipinchaledhu", owner, priority); break; }
-        const taskNow = await api("setup/servers/phone-task?id=" + encodeURIComponent(taskId)).catch(() => null);
-        const acctId = (taskNow && taskNow.ok && taskNow.task && sixChainState && (sixChainState.rows || [])[taskNow.task.accountIdx] || {}).id || "";
-        const sv = await api("setup/servers/token", { method: "POST", json: { accountId: acctId, key: tok, consent: true } }).catch(() => ({}));
-        await api("setup/servers/phone-task/result", { method: "POST", json: { id: taskId, state: sv && sv.ok ? "done" : "failed", detail: sv && sv.ok ? "" : ((sv && sv.error) || "token save failed"), tokenSaved: !!(sv && sv.ok) } }).catch(() => {});
-        await phoneTaskDone(!!(sv && sv.ok), sv && sv.ok ? "Server token save ayindhi ✓" : "Token save avvaledhu", owner, priority);
-        break;
-      }
-      const res = await sixExecPhoneAction(action, ctx);
-      snapshot = { url: res.url || snapshot.url, title: "", text: sixRedactSnapshot(res.screenText || ""), elements: [], chooser: sixDetectChooser(res.screenText || ""), foregroundPackage: res.screenPackage || snapshot.foregroundPackage || "", foregroundApp: res.screenApp || snapshot.foregroundApp || "", surface };
+      if (action.action === "done") { await phoneTaskDone(true, action.answer || "Task ayipoyindhi ✓", owner, priority); await api(B + "/result", { method: "POST", json: { id: taskId, state: "done" } }).catch(() => {}); if (action.answer) toast(String(action.answer).slice(0, 200), true); break; }
+      if (action.action === "fail") { await phoneTaskDone(false, action.reason || "Task avvaledhu", owner, priority); await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: action.reason || "failed" } }).catch(() => {}); toast(t("phoneFail") + ": " + String(action.reason || "").slice(0, 120), false); break; }
+      const res = await execPhoneAction(action, ctx);
+      snapshot = { url: res.url || snapshot.url, title: "", text: phoneRedactSnapshot(res.screenText || ""), elements: [], chooser: phoneDetectChooser(res.screenText || ""), foregroundPackage: res.screenPackage || snapshot.foregroundPackage || "", foregroundApp: res.screenApp || snapshot.foregroundApp || "", surface };
       last = { op: action.action, ok: res.ok, detail: res.detail || "" };
       if (res.reason === "preempted_by_user_task") break;
       if (res.reason === "mini_closed_by_user" || res.reason === "mini_closed") {
@@ -6607,7 +6443,7 @@ async function runPhoneTask(taskId, base) {
         // retry differently or fail honestly.
       }
     }
-  } finally { sixPhoneRunning = false; if (isSix) loadSixChain(); }
+  } finally { phoneRunning = false; }
 }
 /* v206: learn from a video — Julie watches a screen recording and
    does it as-is on the phone herself. The video is NEVER uploaded:
@@ -6709,7 +6545,7 @@ async function vlExecStep(step, verifyTarget, taskId) {
   // stops the task — never a blind tap.
   const p = divyaPlugin();
   if (!p || !p.phoneControl) return { ok: false, visionOk: true, detail: "no-shell" };
-  const before = await sixScreenText();
+  const before = await phoneScreenText();
   try {
     if (step.action === "open") {
       const r = await p.phoneControl({ op: "open_app", text: String(step.app || step.target || "") });
@@ -6722,7 +6558,7 @@ async function vlExecStep(step, verifyTarget, taskId) {
       const act = await p.phoneControl({ op: "vision_act", text: JSON.stringify(action) });
       if (!act || !act.ok) return { ok: false, visionOk: !(act && act.uncertain), detail: String((act && (act.say || act.reason)) || "vision_act failed") };
     } else if (step.action === "scroll" || step.action === "back" || step.action === "wait") {
-      const res = await sixExecPhoneAction({ action: step.action, dir: "down", ms: 1000, text: "" });
+      const res = await execPhoneAction({ action: step.action, dir: "down", ms: 1000, text: "" });
       if (!res.ok) return { ok: false, visionOk: true, detail: res.detail || "exec failed" };
     } else return { ok: false, visionOk: true, detail: "unknown-action" };
     // --- verify AFTER: the next step's target must be visible, or
@@ -6734,7 +6570,7 @@ async function vlExecStep(step, verifyTarget, taskId) {
       const v2 = await vlVision(cap2, verifyTarget, "", taskId);
       if (!v2) return { ok: false, visionOk: false, detail: "next step not visible after this step" };
     } else {
-      const after = await sixScreenText();
+      const after = await phoneScreenText();
       if (after === before) return { ok: false, visionOk: false, detail: "screen did not change after this step" };
     }
     return { ok: true, visionOk: true, detail: "" };
@@ -6778,8 +6614,6 @@ async function vlStart() {
 $("#vlPickBtn") && ($("#vlPickBtn").onclick = () => { const f = $("#vlFile"); if (f) f.click(); });
 $("#vlLearnBtn") && ($("#vlLearnBtn").onclick = () => vlLearn());
 $("#vlStartBtn") && ($("#vlStartBtn").onclick = () => vlStart());
-$("#sixSaveBtn") && ($("#sixSaveBtn").onclick = () => saveSixAccounts());
-$("#sixStartBtn") && ($("#sixStartBtn").onclick = () => startSixLoop());
 /* v51 (R55): Setup bottom — "Your keys (N)": every saved key with its
    working status and how it connected (Manual / Julie added). Display
    only; the Worker never sends a key value. */
@@ -6938,13 +6772,12 @@ async function loadServers() {
   renderServerPool();
   maybeAskBackup(backupCount);
 }
-/* Ajju 2026-12-06: right after install / first sign-in, ask one Allow
-   for backup setup; Julie then provisions up to 6 backups herself
-   under that Allow (pool holds up to 10 with auto-add). Asked once per
-   install — dismissing never nags again; Setup keeps the button. */
+/* Right after install / first sign-in, ask one Allow for one backup
+   on the user's existing account (authorized token only; the Worker
+   stays pending without one). Asked once per install. */
 let backupAsked = false;
 function maybeAskBackup(backupCount) {
-  if (backupAsked || backupCount === null || backupCount >= 3 || S.consent) return;
+  if (backupAsked || backupCount === null || backupCount >= 1 || S.consent) return;
   try { if (localStorage.getItem("dv_backup_ask")) return; } catch {}
   backupAsked = true;
   try { localStorage.setItem("dv_backup_ask", "1"); } catch {}
@@ -6957,31 +6790,15 @@ function maybeAskBackup(backupCount) {
   };
   sheet(t("serverSetupAsk"), [{ label: t("allow") || "Allow", primary: true, fn: go }, { label: t("later") }], { text: t("serverSetupAsk") + " " + t("voiceAllowHint"), onYes: go });
 }
-/* Ajju 2026-12-07 — fallback CYCLE auto-add: when all 6 servers are
-   limit-dead the pool emits "pool-exhausted"; Julie herself adds 3
-   extra servers under the standing one-allow. This calls provision
-   with autoAdd:true and NO consent flag — it proceeds only on a real
-   stored grant; without one it answers needsAllow and we stay silent
-   (no sheet, no nag — Setup keeps the button). At most once an hour. */
-async function maybeAutoAddServers() {
-  if (!S.token) return;
-  try {
-    const last = +localStorage.getItem("dv_autoad_at") || 0;
-    if (Date.now() - last < 3600000) return;
-    localStorage.setItem("dv_autoad_at", String(Date.now()));
-  } catch {}
-  try {
-    const d = await api("servers/provision", { method: "POST", json: { autoAdd: true } });
-    if (d && d.ok) { toast(t("serverSetupStart"), true); loadSetupState(); pollSetup(); }
-    /* needsAllow / error: silent by design. */
-  } catch {}
-}
+/* v220: multi-server auto-add removed. One authorized server only;
+   pool exhaustion never provisions more accounts or servers. */
+async function maybeAutoAddServers() { return; }
 function renderServerPool() {
   const list = $("#serverPoolList"); if (!list) return;
   const st = apiPool.getState();
   list.innerHTML = st.servers.map(x => `<div class="row"><div class="prov"><div class="pi" aria-hidden="true">▦</div><div class="pt"><b>${esc(x.name)}</b><span class="muted small">${x.active ? t("serverActive") : x.down ? t("serverDown") : ""}</span></div></div>${x.active ? `<span class="pill ok">${esc(t("liveT"))}</span>` : ""}</div>`).join("");
   const none = $("#serverPoolNone"); if (none) none.hidden = st.servers.length > 1;
-  const btn = $("#serverSetupBtn"); if (btn) btn.disabled = st.servers.length >= 10;
+  const btn = $("#serverSetupBtn"); if (btn) btn.disabled = st.servers.length >= 2;
 }
 async function startServerSetup() {
   // One Allow covers the whole first setup (server included): when
@@ -7664,28 +7481,23 @@ if (window.visualViewport) { visualViewport.addEventListener("resize", kbWatch);
   setTimeout(done, 2800);
 })();
 
-/* v208 (M73): background-resilient six-card driver start. The Setup
-   screen is not the only place the six-server loop can run: when the
-   phone task opens Chrome the main app backgrounds and its WebView JS
-   freezes, stalling runPhoneTask/sixPollTick. The bubble's chatWebView
-   (foreground BubbleService) does not freeze, so the driver must start
-   in ANY bridged WebView at boot — the bubble shim arrives after app.js
-   runs, so watch/retry for the bridge (bounded, 30 x 2s) and retry on
-   visibilitychange/focus. sixPollStart() is idempotent (one timer), so
-   starting from Setup and from this watcher is safe. */
-let sixBgWatch = 0, sixBgStarted = false;
-function sixBgTryStart() {
-  if (sixBgStarted) return;
+/* Background-resilient chat phone-task driver start: start in ANY
+   bridged WebView at boot, watching briefly for the bridge and
+   retrying on visibilitychange/focus. phonePollStart() is
+   idempotent (one timer) and polls chat phone tasks only. */
+let phoneBgWatch = 0, phoneBgStarted = false;
+function phoneBgTryStart() {
+  if (phoneBgStarted) return;
   const p = divyaPlugin();
-  if (p && p.phoneControl) { sixBgStarted = true; if (sixBgWatch) { clearInterval(sixBgWatch); sixBgWatch = 0; } sixPollStart(); }
+  if (p && p.phoneControl) { phoneBgStarted = true; if (phoneBgWatch) { clearInterval(phoneBgWatch); phoneBgWatch = 0; } phonePollStart(); }
 }
-function sixBgWatchStart() {
-  if (sixBgWatch || sixBgStarted) return;
-  sixBgTryStart();
-  if (sixBgStarted) return;
+function phoneBgWatchStart() {
+  if (phoneBgWatch || phoneBgStarted) return;
+  phoneBgTryStart();
+  if (phoneBgStarted) return;
   let n = 0;
-  sixBgWatch = setInterval(() => { sixBgTryStart(); if (sixBgStarted || ++n >= 30) { clearInterval(sixBgWatch); sixBgWatch = 0; } }, 2000);
+  phoneBgWatch = setInterval(() => { phoneBgTryStart(); if (phoneBgStarted || ++n >= 30) { clearInterval(phoneBgWatch); phoneBgWatch = 0; } }, 2000);
 }
-sixBgWatchStart();
-document.addEventListener("visibilitychange", () => { if (!document.hidden) sixBgTryStart(); });
-window.addEventListener("focus", sixBgTryStart);
+phoneBgWatchStart();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) phoneBgTryStart(); });
+window.addEventListener("focus", phoneBgTryStart);

@@ -89,7 +89,7 @@ def new_bubble_page(pw, base, handler):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(base + "/#/chat?bubble=1", wait_until="load")
-    page.wait_for_function("() => typeof window.sixPollStart === 'function'", timeout=15000)
+    page.wait_for_function("() => typeof window.phonePollStart === 'function'", timeout=15000)
     page.wait_for_function("() => document.body.classList.contains('chat-only')", timeout=15000)
     return browser, page, errors
 
