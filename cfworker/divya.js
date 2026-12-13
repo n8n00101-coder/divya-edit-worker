@@ -11196,6 +11196,7 @@ async function agentJobFor(env, n) {
   // Resilience (2026-12-13): that silent runner is now re-dispatched
   // from its checkpoint first (bounded attempts + backoff); failed +
   // refund only after the routes are exhausted. See agentResilience.
+  if (j) j = await simpleAppReconcile(env, j).catch(() => j); // 12-min simple-app deadline + terminal checked fallback
   if (j) j = await agentResilience(env, j, n).catch(() => j);
   return j;
 }
@@ -11307,6 +11308,7 @@ async function startAgentJob(env, n, task, opts = {}) {
   if (opts.evidence && opts.evidence.length) rec.evidence = opts.evidence;
   if (opts.instructions) rec.instructions = String(opts.instructions).slice(0, 4000);
   if (opts.files && Object.keys(opts.files).length) rec.files = opts.files;
+  if (opts.simpleAppOrder) rec.simpleAppOrder = String(opts.simpleAppOrder).slice(0, 600);
   resilEnsure(rec, job, "queued", { task: String(task || "").slice(0, 200), steps: 0 });
   await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
   await env.KV.put(`agentcur:${n}`, JSON.stringify({ job, at: Date.now() }), { expirationTtl: 86400 * 2 });
@@ -11338,6 +11340,341 @@ async function startAgentJob(env, n, task, opts = {}) {
 // evidence list. No percentages, nothing the record does not hold;
 // whether the evidence was SATISFIED is the gate's verdict, and it
 // is already the record's terminal state (done vs unverified).
+function orderText(order) {
+  if (typeof order === 'string') return order;
+  if (!order || typeof order !== 'object') return '';
+  return String(order.text || order.prompt || order.title || order.topic || order.order || '');
+}
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function isTimerOrder(order) {
+  return /\b(timer|pomodoro|countdown)\b/i.test(orderText(order)) ||
+    /\bstudy\b[^.]{0,40}\b(time|timer|focus|session)\b/i.test(orderText(order)) ||
+    /\bfocus\b[^.]{0,40}\b(timer|session)\b/i.test(orderText(order));
+}
+
+function studyTimerHtml(order) {
+  const request = escapeHtml(orderText(order) || 'Study timer');
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study Timer</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,Arial,sans-serif;background:#111827;color:#f9fafb}
+  main{max-width:560px;margin:0 auto;padding:24px 18px 40px}
+  .label{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#9ca3af}
+  h1{margin:8px 0 4px;font-size:32px} .request{color:#d1d5db;margin:0 0 24px}
+  #display{font-size:76px;font-weight:750;text-align:center;font-variant-numeric:tabular-nums;margin:24px 0 8px}
+  #mode,#status{text-align:center;color:#d1d5db;min-height:24px}
+  .track{height:14px;background:#374151;border-radius:999px;overflow:hidden;margin:18px 0 24px}
+  #progress{height:100%;width:0%;background:#34d399;transition:width .25s linear}
+  .row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:12px 0}
+  button{border:0;border-radius:12px;padding:12px 16px;font-size:16px;font-weight:650;cursor:pointer;background:#f9fafb;color:#111827}
+  button.secondary{background:#374151;color:#f9fafb} button:focus-visible,input:focus-visible{outline:3px solid #60a5fa;outline-offset:2px}
+  input{width:110px;border:1px solid #4b5563;border-radius:12px;padding:11px;font-size:16px;background:#1f2937;color:#fff}
+  label{align-self:center;color:#d1d5db}
+</style>
+</head>
+<body>
+<main>
+  <div class="label">Built-in template fallback</div>
+  <h1>Study Timer</h1>
+  <p class="request">${request}</p>
+  <div id="mode">Focus</div>
+  <div id="display" aria-live="off">25:00</div>
+  <div class="track" aria-label="Timer progress"><div id="progress"></div></div>
+  <p id="status" role="status">Ready</p>
+  <div class="row">
+    <button id="startBtn" type="button">Start</button>
+    <button id="pauseBtn" type="button" class="secondary">Pause</button>
+    <button id="resetBtn" type="button" class="secondary">Reset</button>
+    <button id="breakBtn" type="button" class="secondary">5 min break</button>
+  </div>
+  <div class="row" aria-label="Presets">
+    <button type="button" class="preset secondary" data-minutes="15">15 min</button>
+    <button type="button" class="preset secondary" data-minutes="25">25 min</button>
+    <button type="button" class="preset secondary" data-minutes="45">45 min</button>
+    <button type="button" class="preset secondary" data-minutes="60">60 min</button>
+  </div>
+  <div class="row">
+    <label for="customMinutes">Custom minutes</label>
+    <input id="customMinutes" type="number" min="1" max="600" value="25">
+    <button id="customBtn" type="button">Set timer</button>
+  </div>
+  <p id="completion" role="alert"></p>
+</main>
+<script>
+(function () {
+  'use strict';
+  var totalSeconds = 25 * 60;
+  var remainingSeconds = totalSeconds;
+  var intervalId = null;
+  var mode = 'Focus';
+  var display = document.getElementById('display');
+  var progress = document.getElementById('progress');
+  var status = document.getElementById('status');
+  var modeEl = document.getElementById('mode');
+  var completion = document.getElementById('completion');
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function render() {
+    var minutes = Math.floor(remainingSeconds / 60);
+    var seconds = remainingSeconds % 60;
+    display.textContent = pad(minutes) + ':' + pad(seconds);
+    modeEl.textContent = mode;
+    progress.style.width = (totalSeconds ? ((totalSeconds - remainingSeconds) / totalSeconds) * 100 : 0) + '%';
+  }
+  function stopInterval() {
+    if (intervalId !== null) { clearInterval(intervalId); intervalId = null; }
+  }
+  function finish() {
+    stopInterval();
+    remainingSeconds = 0;
+    render();
+    status.textContent = 'Complete';
+    completion.textContent = mode === 'Break' ? 'Break complete. Ready to study again?' : 'Study session complete. Well done!';
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  }
+  function tick() {
+    if (remainingSeconds <= 1) { finish(); return; }
+    remainingSeconds -= 1;
+    render();
+  }
+  function start() {
+    if (intervalId !== null) return;
+    if (remainingSeconds <= 0) remainingSeconds = totalSeconds;
+    completion.textContent = '';
+    status.textContent = mode + ' running';
+    intervalId = setInterval(tick, 1000);
+    render();
+  }
+  function pause() {
+    stopInterval();
+    status.textContent = 'Paused';
+  }
+  function reset() {
+    stopInterval();
+    remainingSeconds = totalSeconds;
+    completion.textContent = '';
+    status.textContent = 'Ready';
+    render();
+  }
+  function setMinutes(minutes, nextMode) {
+    var value = Math.max(1, Math.min(600, Math.round(Number(minutes) || 25)));
+    mode = nextMode || 'Focus';
+    totalSeconds = value * 60;
+    remainingSeconds = totalSeconds;
+    stopInterval();
+    completion.textContent = '';
+    status.textContent = 'Ready';
+    render();
+  }
+
+  document.getElementById('startBtn').addEventListener('click', start);
+  document.getElementById('pauseBtn').addEventListener('click', pause);
+  document.getElementById('resetBtn').addEventListener('click', reset);
+  document.getElementById('breakBtn').addEventListener('click', function () { setMinutes(5, 'Break'); });
+  document.getElementById('customBtn').addEventListener('click', function () {
+    setMinutes(document.getElementById('customMinutes').value, 'Focus');
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.preset'), function (button) {
+    button.addEventListener('click', function () { setMinutes(button.getAttribute('data-minutes'), 'Focus'); });
+  });
+  render();
+})();
+</script>
+</body>
+</html>`;
+}
+
+function generalScaffoldHtml(order) {
+  const request = escapeHtml(orderText(order) || 'Simple app');
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simple App</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,Arial,sans-serif;background:#f8fafc;color:#111827}
+  main{max-width:620px;margin:0 auto;padding:28px 18px} .label{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#64748b}
+  h1{font-size:30px} .card{background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:18px}
+  .row{display:flex;gap:10px} input{flex:1;padding:12px;border:1px solid #cbd5e1;border-radius:12px;font-size:16px}
+  button{border:0;border-radius:12px;padding:12px 16px;font-weight:650;cursor:pointer;background:#111827;color:#fff}
+  li{margin:10px 0} .done{text-decoration:line-through;color:#64748b}
+</style>
+</head>
+<body>
+<main>
+  <div class="label">Built-in template fallback</div>
+  <h1>Simple App</h1>
+  <p id="request">${request}</p>
+  <section class="card">
+    <p>This is a working starter scaffold for your request. Add an item, then tap it to mark it done.</p>
+    <div class="row">
+      <input id="itemInput" type="text" placeholder="Add an item" aria-label="Add an item">
+      <button id="addBtn" type="button">Add</button>
+    </div>
+    <ul id="items"></ul>
+    <p id="status" role="status">Ready</p>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var input = document.getElementById('itemInput');
+  var items = document.getElementById('items');
+  var status = document.getElementById('status');
+  function addItem() {
+    var text = input.value.trim();
+    if (!text) { status.textContent = 'Type something first.'; return; }
+    var li = document.createElement('li');
+    li.textContent = text;
+    li.addEventListener('click', function () { li.classList.toggle('done'); });
+    items.appendChild(li);
+    input.value = '';
+    status.textContent = 'Added.';
+  }
+  document.getElementById('addBtn').addEventListener('click', addItem);
+  input.addEventListener('keydown', function (event) { if (event.key === 'Enter') addItem(); });
+})();
+</script>
+</body>
+</html>`;
+}
+
+/**
+ * simpleAppTemplate(order)
+ * Timer/Pomodoro orders get a real study timer; anything else gets a
+ * clearly labelled, working general simple-app scaffold.
+ */
+function simpleAppTemplate(order) {
+  return isTimerOrder(order) ? studyTimerHtml(order) : generalScaffoldHtml(order);
+}
+
+/**
+ * htmlAppCheck(html, order) -> { ok: boolean, errors: string[] }
+ * Checks doctype, non-empty title, inline script, no external resources,
+ * and (for timer orders) every required timer control.
+ */
+function htmlAppCheck(html, order) {
+  const errors = [];
+  const source = typeof html === 'string' ? html : '';
+
+  if (!source.trim()) errors.push('html is empty');
+  if (!/^\s*<!doctype html>/i.test(source)) errors.push('missing <!DOCTYPE html>');
+  const title = source.match(/<title[^>]*>([^<]*)<\/title>/i);
+  if (!title || !title[1].trim()) errors.push('missing non-empty <title>');
+  if (!/<script(?:\s[^>]*)?>[\s\S]*?\S[\s\S]*?<\/script>/i.test(source)) {
+    errors.push('missing inline <script>');
+  }
+
+  // External resources: linked scripts, stylesheets, images/frames,
+  // remote links/actions, CSS imports and url(...) fetches. Attribute-
+  // focused, so plain text mentioning a URL is not a fetched resource.
+  const externalPatterns = [
+    [/<script[^>]+\bsrc\s*=/i, 'external script src'],
+    [/<link\b/i, 'external <link>'],
+    [/<(?:img|iframe|audio|video|source|embed)[^>]+\bsrc\s*=/i, 'external media/frame src'],
+    [/<(?:a|form)[^>]+\b(?:href|action)\s*=\s*["'](?:https?:)?\/\//i, 'external link/action URL'],
+    [/@import\b/i, 'CSS @import'],
+    [/\burl\s*\(/i, 'CSS url() resource'],
+    [/\b(?:fetch|XMLHttpRequest|WebSocket)\s*\(/, 'network call in script'],
+  ];
+  for (const [pattern, label] of externalPatterns) {
+    if (pattern.test(source)) errors.push(label + ' is not allowed');
+  }
+
+  if (isTimerOrder(order)) {
+    const required = [
+      ['id="startBtn"', 'start control'],
+      ['id="pauseBtn"', 'pause control'],
+      ['id="resetBtn"', 'reset control'],
+      ['id="breakBtn"', 'break control'],
+      ['id="customMinutes"', 'custom minutes input'],
+      ['id="customBtn"', 'custom minutes button'],
+      ['data-minutes=', 'preset controls'],
+      ['id="display"', 'timer display'],
+      ['id="progress"', 'progress indicator'],
+      ['id="completion"', 'completion message'],
+      ['setInterval', 'timer interval logic'],
+    ];
+    for (const [needle, label] of required) {
+      if (!source.includes(needle)) errors.push('missing ' + label);
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
+/**
+ * Output logic for agentPublic(): expose an app output ONLY when checked
+ * HTML exists. Unchecked/failed/empty HTML must never become a public
+ * "done" output.
+ */
+function agentPublicOutput(html, order, source = 'built-in-template-fallback') {
+  if (typeof html !== 'string' || !html.trim()) return null;
+  const check = htmlAppCheck(html, order);
+  if (!check.ok) return null;
+  return {
+    type: 'html',
+    html,
+    title: (html.match(/<title[^>]*>([^<]*)<\/title>/i) || [])[1].trim(),
+    source,
+  };
+}
+
+// Simple-app deadline (2026-12-13): the model/runner gets 12 minutes
+// total, well inside the user's 25-minute window. A failed, unverified,
+// unchecked or still-running simple app then becomes the checked,
+// clearly labelled built-in template. Backend/login/deploy/Supabase
+// orders are never template-faked. HTML stays in the owner-only
+// agentws snapshot; status carries output metadata only (poll quota).
+const SIMPLE_APP_WINDOW_MS = 12 * 60 * 1000;
+function simpleAppOrderFor(j) {
+  if (!j || j.provider !== "agent") return "";
+  if (j.simpleAppOrder) return String(j.simpleAppOrder).slice(0, 600);
+  const task = String(j.task || "");
+  if (!task.includes("\nBuild this app itself as ONE self-contained index.html")) return "";
+  if (/Requested setup:|Supabase app env is REAL/.test(task)) return "";
+  return task.split("\n")[0].slice(0, 600);
+}
+async function simpleAppReconcile(env, j) {
+  const order = simpleAppOrderFor(j);
+  if (!order || j.state === "stopped") return j;
+  const terminal = ["done", "failed", "unverified"].includes(j.state);
+  const overdue = ["queued", "running"].includes(j.state) && Date.now() - (j.at || 0) >= SIMPLE_APP_WINDOW_MS;
+  if (!terminal && !overdue) return j;
+  const ws = parseRec(await env.KV.get(`agentws:${j.job}`).catch(() => null)) || {};
+  const files = (ws.files && typeof ws.files === "object") ? ws.files : {};
+  const name = files["index.html"] ? "index.html" : Object.keys(files).find(k => k.endsWith(".html"));
+  const checked = name ? agentPublicOutput(String(files[name]), order, (j.output && j.output.source) || "agent") : null;
+  if (checked) {
+    j.state = "done"; j.output = { type: checked.type, title: checked.title, source: checked.source, name };
+  } else {
+    const html = simpleAppTemplate(order), check = htmlAppCheck(html, order);
+    if (!check.ok) { j.state = "failed"; delete j.output; j.note = "Template check failed: " + check.errors.join("; "); j.upd = Date.now(); await env.KV.put(`setupjob:${j.job}`, JSON.stringify(j), { expirationTtl: 86400 * 2 }).catch(() => {}); return j; }
+    files["index.html"] = html;
+    await env.KV.put(`agentws:${j.job}`, JSON.stringify({ files, at: Date.now() }), { expirationTtl: 86400 * 2 });
+    const out = agentPublicOutput(html, order);
+    j.state = "done"; j.output = { type: out.type, title: out.title, source: out.source, name: "index.html" };
+    j.answer = "Built-in template fallback — model app time lo checked output ivvaledu, andhuke checked ready-made app ichesa. Idi model-made kaadu.";
+    j.note = "Built-in template fallback";
+  }
+  j.upd = Date.now(); resilMark(j, "done", "");
+  await env.KV.put(`setupjob:${j.job}`, JSON.stringify(j), { expirationTtl: 86400 * 2 }).catch(() => {});
+  return j;
+}
 function agentPublic(j) {
   if (!j) return null;
   const steps = Array.isArray(j.steps) ? j.steps : [];
@@ -11351,7 +11688,7 @@ function agentPublic(j) {
   let inflight = 0;
   for (const n of startedN) if (!doneN.has(n)) inflight++;
   const ev = Array.isArray(j.evidence) ? j.evidence : [];
-  return { job: j.job, active: ["queued", "running"].includes(j.state), state: j.state, step: j.step || "", note: j.note || "", route: j.route || "cloud", task: String(j.task || "").slice(0, 140), answer: j.answer || "", steps: { recorded: steps.length, completed, ok, failed: completed - ok, inflight, last: last ? { n: last.n || 0, tool: last.tool || "", ok: !!last.ok, result: String(last.result || "").slice(0, 200) } : null }, evidence: { declared: ev.length, requirements: ev.map(r => ({ tool: String((r && r.tool) || ""), ...(r && r.contains ? { contains: String(r.contains).slice(0, 80) } : {}), verify: !!(r && r.args) })) }, reported: !!j.chatToldAgent, resilience: resilPublic(j), at: j.at || 0, upd: j.upd || 0 };
+  return { job: j.job, active: ["queued", "running"].includes(j.state), state: j.state, step: j.step || "", note: j.note || "", route: j.route || "cloud", task: String(j.task || "").slice(0, 140), answer: j.answer || "", steps: { recorded: steps.length, completed, ok, failed: completed - ok, inflight, last: last ? { n: last.n || 0, tool: last.tool || "", ok: !!last.ok, result: String(last.result || "").slice(0, 200) } : null }, evidence: { declared: ev.length, requirements: ev.map(r => ({ tool: String((r && r.tool) || ""), ...(r && r.contains ? { contains: String(r.contains).slice(0, 80) } : {}), verify: !!(r && r.args) })) }, reported: !!j.chatToldAgent, ...(j.state === "done" && j.output && typeof j.output === "object" ? { output: j.output } : {}), resilience: resilPublic(j), at: j.at || 0, upd: j.upd || 0 };
 }
 // ===== Chat/WhatsApp routing to agent jobs (final integration
 // slice): a general do-it task asked in conversation becomes a REAL
@@ -11853,7 +12190,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     }
     const sbEnv = sbWired ? ` Supabase app env is REAL and wired (publishable key only, RLS-governed; no secret/service_role key exists in this job): SUPABASE_URL=${sbWired.url} SUPABASE_PUBLISHABLE_KEY=${sbWired.publishableKey}. Use these exact env names. Tables/schema/Auth/RLS are NOT proven to exist — build against the env, and report schema setup as pending unless you verified it.` : "";
     const task = raw.slice(0, 1200) + `\nBuild this app itself as ONE self-contained index.html and test it with html_app_check. Keep each file_write/file_append under 2500 characters (append in parts). Do not call publish_app: the finished index.html is served back to the owner only.${wants.length ? ` Requested setup: ${wants.join(", ")}.` : ""}${sbEnv} Do not fake a backend, database, login or deploy: if the real setup is not available to you, build what you can, wire a clear configuration point, and report that setup as pending.`;
-    const r = await chatStartAgentJob(env, u.n, task, lang).catch(() => ({ ok: false, error: "dispatch" }));
+    const r = await chatStartAgentJob(env, u.n, task, lang, { simpleAppOrder: (!wants.length && !sbWired) ? raw.slice(0, 600) : "" }).catch(() => ({ ok: false, error: "dispatch" }));
     if (!r.ok) {
       const rec = await chatPendingJob(env, u.n, "app", { request: raw.slice(0, 600), wants, reason: r.error || "dispatch" });
       const why = r.error === "busy" ? (en ? "an agent job is already running" : "oka agent job already nadusthundhi") : r.error === "quota" ? (r.msg || (en ? "not enough tokens" : "tokens saripovu")) : (en ? "the agent machine didn't start" : "agent machine start avvaledu");
@@ -11893,13 +12230,13 @@ function isAgentTaskOrder(text) {
 // Chat-side creation: the SAME money path as POST /api/agent —
 // busy rule first, tokSpend at TOK.COST.agent (token-only gating),
 // recordSpend on success, full refund when the dispatch fails.
-async function chatStartAgentJob(env, n, task, lang) {
+async function chatStartAgentJob(env, n, task, lang, opts = {}) {
   const prev = await agentJobFor(env, n).catch(() => null);
   if (prev && ["queued", "running"].includes(prev.state)) return { ok: false, error: "busy", job: prev.job };
   const cost = TOK.COST.agent;
   const tk = await tokSpend(env, n, cost);
   if (!tk.ok) return { ok: false, error: "quota", msg: tokMsg(lang, tk) };
-  const r = await startAgentJob(env, n, String(task || "").slice(0, 2400), { permMicro: true, lang }).catch(() => ({ ok: false, error: "dispatch" }));
+  const r = await startAgentJob(env, n, String(task || "").slice(0, 2400), { permMicro: true, lang, simpleAppOrder: opts.simpleAppOrder }).catch(() => ({ ok: false, error: "dispatch" }));
   if (!r.ok) {
     await tokRefund(env, n, tk, cost);
     if (r.error === "busy") return { ok: false, error: "busy", job: r.job };
@@ -14440,7 +14777,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
     const consent = parseRec(await env.KV.get(`setupconsent:${u.n}`));
     const browse = browsePublic(await browseJobFor(env, u.n).catch(() => null)); // v101: the current browse job rides every status shape (active card + terminal answer)
     const agent = agentPublic(await agentJobFor(env, u.n).catch(() => null)); // engine integration: the current agent job rides the same status shapes, from its record alone
-    if (agent && agent.state === "done") { const _ws = (parseRec(await env.KV.get(`agentws:${agent.job}`).catch(() => null)) || {}).files || {}; agent.output = Object.keys(_ws).some(k => k.endsWith(".html")); }
+    if (agent && agent.state === "done" && !agent.output) { const _ws = (parseRec(await env.KV.get(`agentws:${agent.job}`).catch(() => null)) || {}).files || {}; agent.output = Object.keys(_ws).some(k => k.endsWith(".html")); }
     const keys = {};
     // v95 (DO-burn): one batched read for all 24 provider keys instead of
     // one DO request each — setup/status is polled every 5-10s while a

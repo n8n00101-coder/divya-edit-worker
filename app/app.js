@@ -4927,6 +4927,7 @@ function renderSetupBox(d) {
       const title = aState === "done" ? (enA ? "App ready" : "App ready ayyindhi") : (enA ? "App build didn't finish" : "App build complete avvaledu");
       html = `<b>${esc(title)}</b>` + (agentJob.task ? `<div class="muted small">${esc(agentJob.task)}</div>` : "")
         + (aState === "done" && agentJob.answer ? `<div>${esc(String(agentJob.answer).slice(0, 700))}</div>` : "")
+        + (agentJob.output && agentJob.output.source === "built-in-template-fallback" ? `<div class="muted small">Built-in template fallback</div>` : "")
         + (aState !== "done" ? `<div class="muted small">${esc(agentJob.note || (enA ? "It failed at the agent machine. Nothing was faked — ask again to retry." : "Agent machine daggara fail ayyindhi. Fake cheyyaledhu — malli adigithe retry chestha."))}</div>` : "")
         + (aState === "done" && agentJob.output ? `<div class="act"><button class="pill" data-a="agent-open">${esc(enA ? "Open app" : "App open cheyu")}</button></div>` : "");
       setLive("setup", "");
