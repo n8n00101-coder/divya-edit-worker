@@ -11162,11 +11162,12 @@ function agentPublic(j) {
 // and (where the same machinery is safe) WhatsApp. Questions, status
 // asks, negations, bare links and ordinary chat return null here and
 // keep their existing routes. Nothing is faked: keys/server/six/app go
-// to the real existing machinery (Supabase included, when the user's
-// own authorized token is connected; without it, a durable pending
-// record); tech-video understanding does not exist yet, so it becomes
-// a durable pending record (a video URL
-// is STORED, never fetched or executed) with an honest next-stage reply.
+// to the real existing machinery within the safe-deploy gates
+// (multi-account/six disabled, no automated signups; Supabase only
+// with the user's own authorized token, otherwise a durable pending
+// record), and a tech-video link goes through vgAnalyze() below
+// (official metadata, source verification and a text-only safety
+// scan, never execution) with an honest reply.
 function explicitChatIntent(text) {
   const raw = String(text || "").trim();
   const t = raw.toLowerCase();
@@ -11223,6 +11224,350 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
   const line = await waSetupStart(env, u.n, email, providers || null, { scopedConsent });
   return { reply: line, intent: "keys", setup_started: !!(await env.KV.get(`setupchain:${u.n}`)) };
 }
+// ===== Video-guide link, stage 2 (2026-12-13, audit build order 7) =====
+// A YouTube/Instagram "setup this" order used to stop at a stored URL.
+// This stage reads what is LEGALLY and technically available and stops
+// at a pending sandbox plan. Hard lines, in code, not in a prompt:
+//   - the user's raw URL is never fetched; only a validated video id is
+//     used to build official API calls (YouTube oEmbed; YouTube Data API
+//     videos.list when an API key or the user's own YouTube read token is
+//     available; captions.list track metadata only, OAuth only);
+//   - no watch-page scraping, no innertube, no video/audio download, no
+//     caption-text download (the Data API allows that only with
+//     permission to edit the video), so transcript text and frames/OCR
+//     stay honestly not-run;
+//   - Instagram is never fetched: its official oEmbed/Graph routes need
+//     a Meta app token and review, and a login/captcha wall is never
+//     bypassed or scraped around;
+//   - description text is UNTRUSTED data. It is parsed deterministically
+//     (links, commands, prerequisites), never fed to a model as
+//     instructions, never stored whole, and no link from it is fetched
+//     except a validated github.com owner/repo, re-built as an
+//     api.github.com call. Shorteners and every other host are recorded
+//     unverified and never followed (no SSRF surface);
+//   - GitHub is read unauthenticated (or with a dedicated public-read
+//     VIDEOGUIDE_GITHUB_TOKEN if one is ever configured) — never with
+//     GH_TOKEN, whose private access must not leak into a chat record;
+//     a private repo answer is discarded as "not public";
+//   - code is never executed, installed or built here. The scan reads
+//     repo metadata, the file tree and root manifests as text, pins the
+//     commit, and ends at pending-sandbox / blocked-safety.
+// YouTube API data is kept at most 30 days (API Services terms), so the
+// analysed record's TTL is shortened from the generic 90.
+const VG_HOSTS = new Set(["www.youtube.com", "www.googleapis.com", "api.github.com"]);
+function vgClean(s, n = 200) {
+  return redactSecrets(String(s || ""))
+    .replace(/((?:token|api[_-]?key|secret|password|passwd|auth)=)[^\s&"']+/gi, "$1[redacted]")
+    .replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+}
+function vgParseVideoUrl(raw) {
+  let u; try { u = new URL(String(raw || "").replace(/[.,!?]+$/, "")); } catch { return null; }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+  const host = u.hostname.toLowerCase();
+  const parts = u.pathname.split("/").filter(Boolean);
+  if (["www.youtube.com", "youtube.com", "m.youtube.com", "youtu.be", "www.youtu.be"].includes(host)) {
+    let id = "";
+    if (host.endsWith("youtu.be")) id = parts[0] || "";
+    else if (parts[0] === "watch") id = u.searchParams.get("v") || "";
+    else if (["shorts", "live", "embed", "v"].includes(parts[0])) id = parts[1] || "";
+    if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return { platform: "youtube", invalid: true };
+    return { platform: "youtube", videoId: id, canonical: `https://www.youtube.com/watch?v=${id}` };
+  }
+  if (["www.instagram.com", "instagram.com", "m.instagram.com"].includes(host)) {
+    const kind = ["reel", "reels", "p", "tv"].includes(parts[0]) ? parts[0] : "";
+    const code = kind && /^[A-Za-z0-9_-]{5,30}$/.test(parts[1] || "") ? parts[1] : "";
+    return { platform: "instagram", kind: kind || "unknown", code };
+  }
+  return null;
+}
+async function vgFetchText(url, { headers = {}, maxBytes = 262144 } = {}) {
+  let current = url;
+  for (let hop = 0; hop <= 2; hop++) {
+    let u; try { u = new URL(current); } catch { return { ok: false, status: 0, error: "bad-url", text: "" }; }
+    if (u.protocol !== "https:" || !VG_HOSTS.has(u.hostname)) return { ok: false, status: 0, error: "host-not-allowed", text: "" };
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 4000);
+    let r;
+    try {
+      r = await fetch(current, { method: "GET", redirect: "manual", signal: ctl.signal, headers: { accept: "application/json", "user-agent": "Julie-video-guide/1.0", ...headers } });
+    } catch { return { ok: false, status: 0, error: "network-or-timeout", text: "" }; }
+    finally { clearTimeout(timer); }
+    if ([301, 302, 303, 307, 308].includes(r.status)) {
+      const loc = r.headers.get("location");
+      if (!loc) return { ok: false, status: r.status, error: "redirect-without-location", text: "" };
+      current = new URL(loc, current).href; // re-checked against VG_HOSTS next hop
+      continue;
+    }
+    let text = "", truncated = false;
+    try {
+      if (r.body && r.body.getReader) {
+        const reader = r.body.getReader(), dec = new TextDecoder();
+        let bytes = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          bytes += value.length;
+          if (bytes > maxBytes) { truncated = true; try { await reader.cancel(); } catch {} break; }
+          text += dec.decode(value, { stream: true });
+        }
+        text += dec.decode();
+      } else { text = (await r.text()).slice(0, maxBytes); }
+    } catch { return { ok: false, status: r.status, error: "read-failed", text: "" }; }
+    return { ok: r.ok, status: r.status, text, truncated };
+  }
+  return { ok: false, status: 0, error: "too-many-redirects", text: "" };
+}
+async function vgJson(url, opts) {
+  const r = await vgFetchText(url, opts);
+  let json = null; try { json = JSON.parse(r.text); } catch {}
+  return { ...r, json };
+}
+function vgLinks(text) {
+  const out = [], seen = new Set();
+  for (const m of String(text || "").matchAll(/https?:\/\/[^\s<>"')\]]+/gi)) {
+    let u; try { u = new URL(m[0].replace(/[.,;:!?]+$/, "")); } catch { continue; }
+    if (u.username || u.password) continue;
+    // Query and fragment are dropped: they carry tracking and, too
+    // often, somebody's token. Origin + path is all a record needs.
+    const clean = u.origin + u.pathname;
+    if (!seen.has(clean)) { seen.add(clean); out.push(clean); }
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+function vgRepoCandidates(links, description) {
+  const out = [], seen = new Set();
+  const reserved = new Set(["settings", "marketplace", "topics", "explore", "sponsors", "features", "about", "login", "join", "orgs", "users", "search", "notifications", "apps", "collections", "trending", "codespaces", "Muse"]);
+  for (const link of links) {
+    let u; try { u = new URL(link); } catch { continue; }
+    if (!["github.com", "www.github.com"].includes(u.hostname.toLowerCase())) continue;
+    const p = u.pathname.split("/").filter(Boolean);
+    if (p.length < 2) continue;
+    const owner = p[0], repo = p[1].replace(/\.git$/i, "");
+    if (reserved.has(owner.toLowerCase())) continue;
+    if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(owner) || !/^[A-Za-z0-9._-]{1,100}$/.test(repo) || repo === "." || repo === "..") continue;
+    const key = `${owner}/${repo}`.toLowerCase();
+    if (seen.has(key)) continue; seen.add(key);
+    const at = String(description || "").toLowerCase().indexOf(`github.com/${key}`);
+    const around = at >= 0 ? String(description).slice(Math.max(0, at - 90), at + 90) : "";
+    out.push({ owner, repo, url: `https://github.com/${owner}/${repo}`, claimedOfficialByVideo: /\bofficial\b/i.test(around) });
+  }
+  return out.slice(0, 8);
+}
+function vgCommands(text) {
+  const out = [];
+  for (const line of String(text || "").split(/\r?\n/)) {
+    const c = line.trim().replace(/^[$>#\-*•\s]+/, "");
+    if (!/^(npm|npx|pnpm|yarn|pip3?|pipx|uv|python3?\s+-m\s+pip|git\s+clone|docker|curl|wget|brew|apt(-get)?|sudo|chmod|rm)\b/.test(c)) continue;
+    const flags = [];
+    if (/\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z|da)?sh\b/.test(c)) flags.push("pipe-to-shell");
+    if (/\bsudo\b/.test(c)) flags.push("sudo");
+    if (/\brm\s+(-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r)\b/.test(c)) flags.push("recursive-delete");
+    if (/\bchmod\s+777\b/.test(c)) flags.push("chmod-777");
+    if (/\s(--insecure|-k)\b/.test(c)) flags.push("tls-check-off");
+    if (/\beval\b/.test(c)) flags.push("eval");
+    out.push({ command: vgClean(c, 300), flags, executed: false });
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+function vgGuideFacts(title, description, commands) {
+  const text = `${title || ""}\n${description || ""}`;
+  const packages = [];
+  for (const { command } of commands) {
+    const m = command.match(/^(npm|pnpm|yarn|pip3?|pipx|uv)\s+(?:install|add|i)\s+(.+)$/) || command.match(/^python3?\s+-m\s+pip\s+install\s+(.+)$/);
+    if (!m) continue;
+    const mgr = m.length > 2 ? m[1] : "pip";
+    for (const tok of (m.length > 2 ? m[2] : m[1]).split(/\s+/)) {
+      if (!tok || tok.startsWith("-") || /^(https?:|git\+|\.)/.test(tok)) continue;
+      const name = tok.replace(/[<>=!~^].*$/, "").replace(/@[\w.]+$/, "");
+      if (/^(@[\w.-]+\/)?[\w.-]+$/.test(name) && packages.length < 20) packages.push({ manager: mgr, name });
+    }
+  }
+  const prerequisites = [];
+  for (const [name, rx] of [["Node.js", /\bnode(?:\.js)?\s*(?:v|version\s*)?(\d+(?:\.\d+)*)?/i], ["Python", /\bpython\s*(?:v)?(\d+(?:\.\d+)*)?/i], ["Docker", /\bdocker\b/i], ["Git", /\bgit\b/i], ["FFmpeg", /\bffmpeg\b/i], ["Java", /\bjava\s*(\d+)?/i], ["Go", /\bgolang\b|\bgo\s+1\.\d+/i], ["Rust", /\brust\b|\bcargo\b/i]]) {
+    const m = text.match(rx);
+    if (m) prerequisites.push({ name, version: m[1] || null });
+  }
+  return {
+    packages, prerequisites,
+    accountNeeds: [...(/\bapi[\s_-]?key\b/i.test(text) ? ["api-key-mentioned"] : []), ...(/\b(sign\s*up|create an account|register)\b/i.test(text) ? ["account-signup-mentioned"] : []), ...(/\boauth\b/i.test(text) ? ["oauth-mentioned"] : [])],
+    costMentions: [...new Set((text.match(/\b(free|paid|pricing|subscription|premium|trial)\b/gi) || []).map(s => s.toLowerCase()))].slice(0, 6),
+    basis: "title + description only, deterministic parse; the video itself was not watched, so steps spoken or shown on screen are missing",
+  };
+}
+function vgScanManifest(file, text, blockers, warnings) {
+  const summary = { file, bytes: text.length };
+  if (new RegExp(CHAT_KEY_RX.source).test(text)) blockers.push(`secret-looking value inside ${file} (value not stored)`);
+  if (/\b(curl|wget)\b[^|\n]*\|\s*(sudo\s+)?(ba|z|da)?sh\b/.test(text)) blockers.push(`${file} pipes a download into a shell`);
+  if (file === "package.json") {
+    let j = null; try { j = JSON.parse(text); } catch {}
+    if (!j) { warnings.push("package.json is not valid JSON"); return summary; }
+    const hooks = ["preinstall", "install", "postinstall", "prepare"].filter(h => j.scripts && j.scripts[h]);
+    if (hooks.length) blockers.push(`package.json install hooks run code on install: ${hooks.join(", ")}`);
+    const deps = { ...(j.dependencies || {}), ...(j.devDependencies || {}) };
+    summary.dependencies = Object.keys(deps).length;
+    const remote = Object.entries(deps).filter(([, v]) => /^(https?:|git\+|github:)/.test(String(v))).map(([k]) => k);
+    if (remote.length) warnings.push(`dependencies fetched from URLs/git, not the registry: ${remote.slice(0, 8).join(", ")}`);
+    summary.name = vgClean(j.name, 80) || null; summary.version = vgClean(j.version, 40) || null;
+  }
+  if (file === "requirements.txt") {
+    const lines = text.split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith("#"));
+    summary.dependencies = lines.length;
+    if (lines.some(s => /^(https?:|git\+|-e\s)/.test(s))) warnings.push("requirements.txt installs from URLs/git, not only PyPI");
+    if (lines.some(s => /\s--(index-url|extra-index-url|trusted-host)\b/.test(s) || /^--(index-url|extra-index-url|trusted-host)\b/.test(s))) blockers.push("requirements.txt redirects the package index");
+  }
+  if (file === "pyproject.toml" && /\[build-system\]/.test(text)) summary.buildSystem = true;
+  return summary;
+}
+async function vgGithubScan(env, cand) {
+  const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" };
+  if (env.VIDEOGUIDE_GITHUB_TOKEN) headers.authorization = `Bearer ${env.VIDEOGUIDE_GITHUB_TOKEN}`;
+  const base = `https://api.github.com/repos/${encodeURIComponent(cand.owner)}/${encodeURIComponent(cand.repo)}`;
+  const r = await vgJson(base, { headers });
+  if (r.status === 403 || r.status === 429) return { status: "rate-limited", candidate: cand, note: "GitHub's unauthenticated API limit answered 403/429; nothing was retried" };
+  if (!r.ok || !r.json) return { status: r.status === 404 ? "not-found" : "unavailable", httpStatus: r.status, candidate: cand };
+  const repo = r.json;
+  if (repo.private) return { status: "not-public", candidate: cand };
+  const blockers = [], warnings = [];
+  const spdx = repo.license && repo.license.spdx_id;
+  if (!spdx || spdx === "NOASSERTION") blockers.push("no clear licence on GitHub, so Julie cannot legally install or reuse it");
+  if (repo.archived) warnings.push("repository is archived");
+  if (repo.fork) warnings.push("repository is a fork, so it is probably not the original source");
+  if (repo.disabled) blockers.push("repository is disabled on GitHub");
+  const branch = vgClean(repo.default_branch, 100) || "main";
+  const commit = await vgJson(`${base}/commits/${encodeURIComponent(branch)}`, { headers });
+  const sha = commit.ok && commit.json && /^[0-9a-f]{40}$/.test(commit.json.sha || "") ? commit.json.sha : "";
+  if (!sha) warnings.push("default-branch commit could not be pinned");
+  const treeR = await vgJson(`${base}/git/trees/${encodeURIComponent(sha || branch)}?recursive=1`, { headers, maxBytes: 1048576 });
+  const tree = treeR.ok && treeR.json && Array.isArray(treeR.json.tree) ? treeR.json.tree : [];
+  if (!tree.length) warnings.push("file tree could not be read, so the scan is metadata only");
+  if (treeR.json && treeR.json.truncated) warnings.push("GitHub truncated the file tree, so the scan is partial");
+  const paths = tree.filter(t => t && t.type === "blob").map(t => String(t.path || "")).slice(0, 8000);
+  const binaries = paths.filter(p => /\.(exe|dll|so|dylib|bin|msi|dmg|apk|jar|com|scr)$/i.test(p));
+  if (binaries.length) blockers.push(`committed binaries cannot be reviewed as source: ${binaries.slice(0, 6).join(", ")}`);
+  if (paths.some(p => /(^|\/)\.env$/.test(p))) blockers.push("a real .env file is committed (its contents were not read)");
+  if (paths.some(p => p.startsWith(".github/workflows/"))) warnings.push("CI workflows present; they must never run with Julie's tokens");
+  const installers = paths.filter(p => /(^|\/)(install|setup|bootstrap)\.(sh|bash|ps1|bat|cmd)$/i.test(p));
+  if (installers.length) warnings.push(`install scripts present and unread code: ${installers.slice(0, 6).join(", ")}`);
+  if (paths.includes("setup.py")) warnings.push("setup.py present; building it would execute repository code");
+  const manifests = [];
+  for (const file of ["package.json", "requirements.txt", "pyproject.toml", "Cargo.toml"].filter(f => paths.includes(f))) {
+    const m = await vgFetchText(`${base}/contents/${encodeURIComponent(file)}${sha ? `?ref=${sha}` : ""}`, { headers: { ...headers, accept: "application/vnd.github.raw+json" }, maxBytes: 131072 });
+    if (m.ok) manifests.push(vgScanManifest(file, m.text, blockers, warnings));
+    else warnings.push(`${file} exists but could not be read`);
+  }
+  return {
+    status: "scanned", candidate: cand,
+    verification: "repository exists and is public on GitHub; that it is the tool's OFFICIAL source is NOT confirmed (the video's claim is untrusted)",
+    fullName: vgClean(repo.full_name, 140), description: vgClean(repo.description, 240) || null,
+    homepage: vgClean(repo.homepage, 200) || null, licence: spdx || null,
+    archived: !!repo.archived, fork: !!repo.fork, defaultBranch: branch, pinnedCommit: sha || null,
+    pushedAt: vgClean(repo.pushed_at, 40) || null, stars: Number(repo.stargazers_count) || 0,
+    filesSeen: paths.length, manifests, blockers, warnings,
+    verdict: blockers.length ? "blocked" : warnings.length ? "review-in-sandbox" : "basic-scan-clean",
+    scanLimits: "metadata, tree and root manifests as text only; source code was not audited and nothing was executed, so this is not a safety proof",
+  };
+}
+async function vgAnalyze(env, n, url) {
+  const parsed = vgParseVideoUrl(url);
+  const base = { executed: false, installed: false, setupDone: false, untrustedSource: true };
+  if (!parsed || parsed.invalid) return { ...base, state: "blocked", fetched: false, blockers: ["the link does not carry a valid YouTube video id or Instagram post"], nextStage: "send the direct video link" };
+  if (parsed.platform === "instagram") return {
+    ...base, state: "blocked", fetched: false, platform: "instagram", postKind: parsed.kind, postCode: parsed.code || null,
+    blockers: ["Instagram's official oEmbed/Graph routes need a Meta app token and app review; Julie does not scrape Instagram or bypass its login/captcha wall"],
+    transcript: { status: "not-run" }, frames: { status: "not-run" },
+    nextStage: "phone-browser reading on the user's own phone, or the tool name / official link sent in chat; then the same source verification and safety scan",
+  };
+  const id = parsed.videoId, sources = [];
+  let title = "", author = "", thumbnail = "", description = "", duration = "", publishedAt = "", privacy = "", descriptionVia = "";
+  const oe = await vgJson(`https://www.youtube.com/oembed?url=${encodeURIComponent(parsed.canonical)}&format=json`);
+  if (oe.ok && oe.json) {
+    sources.push("youtube-oembed");
+    title = vgClean(oe.json.title, 200); author = vgClean(oe.json.author_name, 120);
+    thumbnail = /^https:\/\/i\.ytimg\.com\//.test(oe.json.thumbnail_url || "") ? oe.json.thumbnail_url : "";
+  }
+  // Description needs the Data API: a configured API key first, else the
+  // requesting user's own YouTube read token, sent only to Google.
+  const tok = await ytTokenShared(env, n).catch(() => null);
+  const auth = env.YOUTUBE_API_KEY ? { "x-goog-api-key": env.YOUTUBE_API_KEY } : tok && tok.access_token ? { authorization: `Bearer ${tok.access_token}` } : null;
+  let captions = { status: "not-checked", text: "caption text is never downloaded: the Data API allows it only with permission to edit the video" };
+  if (auth) {
+    const v = await vgJson(`https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,status&id=${id}`, { headers: auth, maxBytes: 524288 });
+    const item = v.ok && v.json && Array.isArray(v.json.items) ? v.json.items[0] : null;
+    if (item) {
+      sources.push("youtube-data-api-videos");
+      descriptionVia = env.YOUTUBE_API_KEY ? "api-key" : "user-youtube-read-token";
+      title = vgClean((item.snippet || {}).title, 200) || title;
+      author = vgClean((item.snippet || {}).channelTitle, 120) || author;
+      description = String((item.snippet || {}).description || "").slice(0, 20000);
+      publishedAt = vgClean((item.snippet || {}).publishedAt, 40);
+      duration = vgClean((item.contentDetails || {}).duration, 40);
+      privacy = vgClean((item.status || {}).privacyStatus, 20);
+    }
+    if (item && tok && tok.access_token) {
+      const c = await vgJson(`https://www.googleapis.com/youtube/v3/captions?part=snippet&videoId=${id}`, { headers: { authorization: `Bearer ${tok.access_token}` } });
+      if (c.ok && c.json && Array.isArray(c.json.items)) {
+        sources.push("youtube-data-api-captions-list");
+        captions = { ...captions, status: c.json.items.length ? "tracks-exist" : "no-tracks", tracks: c.json.items.slice(0, 12).map(t => ({ language: vgClean((t.snippet || {}).language, 20), kind: vgClean((t.snippet || {}).trackKind, 30) })) };
+      } else captions = { ...captions, status: "not-available-to-this-account", httpStatus: c.status };
+    }
+  }
+  if (!sources.length) return {
+    ...base, state: "blocked", fetched: false, apiAttempted: true, platform: "youtube", videoId: id, httpStatus: oe.status,
+    blockers: ["YouTube's official metadata route did not return this video (private, removed, or embedding disabled); no scraping or wall bypass was attempted"],
+    transcript: captions, frames: { status: "not-run" }, nextStage: "a public link, or the tool name / official link sent in chat",
+  };
+  const links = vgLinks(description);
+  const candidates = vgRepoCandidates(links, description);
+  const commands = vgCommands(description);
+  const guide = vgGuideFacts(title, description, commands);
+  const shorteners = links.filter(l => /^https?:\/\/(bit\.ly|tinyurl\.com|t\.co|goo\.gl|rb\.gy|shorturl\.at|is\.gd)\//i.test(l));
+  const scan = candidates.length ? await vgGithubScan(env, candidates[0]).catch(() => ({ status: "unavailable", candidate: candidates[0] })) : null;
+  if (scan && scan.status === "scanned") sources.push("github-api-public");
+  const blockers = [...((scan && scan.blockers) || [])];
+  if (!description) blockers.push("description unavailable: no YouTube API key is configured and this user has no connected YouTube read token, so only oEmbed title/channel could be read");
+  else if (!candidates.length) blockers.push("no github.com repository link in the description; other links were recorded unverified and never fetched");
+  if (scan && scan.status !== "scanned") blockers.push(`repository verification did not complete: ${scan.status}`);
+  const state = scan && scan.status === "scanned" ? (scan.blockers.length ? "blocked-safety" : "pending-sandbox") : "pending-source";
+  return {
+    ...base, state, fetched: true, apiAttempted: true, platform: "youtube", videoId: id, sources,
+    video: { title, channel: author, thumbnail: thumbnail || null, duration: duration || null, publishedAt: publishedAt || null, privacy: privacy || null, descriptionVia: descriptionVia || null, descriptionStored: false },
+    transcript: captions,
+    frames: { status: "not-run", reason: "the video was not downloaded (YouTube terms); only the oEmbed thumbnail URL is known, and no OCR was run" },
+    links, unverifiedShorteners: shorteners, repoCandidates: candidates, commandsFromDescription: commands, guide,
+    sourceScan: scan, blockers,
+    sandboxPlan: state === "pending-sandbox" ? {
+      pinnedCommit: scan.pinnedCommit, environment: "scrubbed: no user keys, no Julie tokens, no runner secrets",
+      network: "denied by default; package registry allowlist only if the install is approved",
+      limits: "throwaway workspace, CPU/time/disk caps, install hooks disabled, no persistence or registry entry until the test passes",
+      approved: false,
+    } : null,
+    nextStage: state === "pending-sandbox"
+      ? "scrubbed sandbox test of the pinned commit, then API-first setup and a durable tool registry entry; none of that has run"
+      : state === "blocked-safety"
+        ? "held at the safety scan; a human decision on the named blockers, or a different official source"
+        : "identify the official source (connected YouTube description, or the tool name / official link in chat), then verification and safety scan",
+  };
+}
+function vgReply(rec, en) {
+  const scan = rec.sourceScan, v = rec.video || {};
+  if (rec.platform === "instagram") return en
+    ? "Instagram link saved as pending — I did not fetch it. Instagram's official route needs a Meta app token and review, and I won't scrape it or bypass a login wall. Send the tool name or its official link and I'll verify and safety-scan that source; nothing is set up."
+    : "Instagram link pending ga save chesa — fetch cheyyaledhu. Instagram official route ki Meta app token + review kavali, scrape cheyyanu, login wall bypass cheyyanu. Tool peru leda official link pampu, aa source ni verify chesi safety scan chestha; inka emi setup avvaledu.";
+  if (scan && scan.status === "scanned") {
+    const n = (scan.blockers || []).length, w = (scan.warnings || []).length;
+    return en
+      ? `Read the guide's official metadata${v.title ? ` ("${vgClean(v.title, 80)}")` : ""} and scanned ${scan.fullName} on GitHub: licence ${scan.licence || "none clear"}, commit ${scan.pinnedCommit ? scan.pinnedCommit.slice(0, 7) : "unpinned"}, ${n} blocker(s), ${w} warning(s). ${n ? "It is held at the safety scan" : "It is pending a scrubbed sandbox test"} — I downloaded no video, ran no code and installed nothing, so it is not set up yet.`
+      : `Guide official metadata chadiva${v.title ? ` ("${vgClean(v.title, 80)}")` : ""}, GitHub lo ${scan.fullName} scan chesa: licence ${scan.licence || "clear ga ledhu"}, commit ${scan.pinnedCommit ? scan.pinnedCommit.slice(0, 7) : "pin avvaledu"}, ${n} blocker(s), ${w} warning(s). ${n ? "Safety scan daggara aapesa" : "Scrubbed sandbox test pending"} — video download cheyyaledhu, code run cheyyaledhu, emi install cheyyaledhu, andhuke inka setup avvaledu.`;
+  }
+  if (rec.fetched) return en
+    ? `Read the video's official metadata${v.title ? ` ("${vgClean(v.title, 80)}")` : ""}, but the tool's official source is still pending: ${(rec.blockers || [])[0] || "no verified repository yet"}. I downloaded nothing and ran no code, so nothing is set up.`
+    : `Video official metadata chadiva${v.title ? ` ("${vgClean(v.title, 80)}")` : ""}, kaani tool official source inka pending: ${(rec.blockers || [])[0] || "verified repository inka ledhu"}. Emi download cheyyaledhu, code run cheyyaledhu, andhuke emi setup avvaledu.`;
+  return en
+    ? "Saved as pending — YouTube's official metadata route did not return this video (private, removed, or embedding disabled). I did not scrape it or bypass anything, and nothing is set up."
+    : "Pending ga save chesa — YouTube official metadata route ee video ni ivvaledu (private, removed, leda embedding disabled). Scrape cheyyaledhu, emi bypass cheyyaledhu, emi setup avvaledu.";
+}
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
@@ -11245,7 +11590,12 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   if (it.kind === "key-value-question") return { reply: en ? "I never show API key values in chat — your keys stay sealed. I can tell you how many are working, or set up new ones if you say so." : "API key values chat lo eppudu chupinchanu — keys sealed ga untayi. Enni pani chesthunnayo cheppagalanu, leda kothavi setup cheyamante chestha.", intent: "keys", pending: false };
   if (it.kind === "video-link-setup") {
     const rec = await chatPendingJob(env, u.n, "video-link-setup", { url: it.url, request: raw.slice(0, 600), fetched: false, nextStage: "video understanding + official-source verification + safety scan" });
-    return { reply: en ? "Saved as a video-link setup job — I have NOT fetched or run anything from that link yet. The next stage (watching the guide, verifying the official source, and a safety scan before any setup) is still pending, so I won't claim it is set up." : "Video-link setup job ga save chesa — aa link nunchi inka emi fetch cheyyaledhu, run cheyyaledhu. Next stage (guide chudadam, official source verify, setup mundu safety scan) inka pending, andhuke setup ayyindhi ani cheppanu.", intent: "video-link-setup", pending: true, pending_job: rec.id };
+    const analysis = await vgAnalyze(env, u.n, it.url).catch(() => ({ state: "pending", fetched: false, executed: false, installed: false, setupDone: false, blockers: ["video-guide analysis failed safely; nothing was fetched further or run"] }));
+    const updated = { ...rec, ...analysis, upd: Date.now() };
+    // YouTube API data: 30 days at most, not the generic 90.
+    await env.KV.put(`chatjob:${rec.id}`, JSON.stringify(updated), { expirationTtl: 86400 * 30 });
+    await env.KV.put(`chatpending:${u.n}:video-link-setup`, rec.id, { expirationTtl: 86400 * 30 });
+    return { reply: vgReply(updated, en), intent: "video-link-setup", pending: true, pending_job: rec.id, video_guide_state: updated.state };
   }
   if (it.kind === "supabase") {
     const token = await supabaseTokenFor(env, u.n);

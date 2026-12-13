@@ -2,8 +2,10 @@
 // in app chat + WhatsApp reach the real existing machinery (setup chain,
 // server-only provision, six-card loop, agent job) or a durable honest
 // pending record (Supabase, tech-video). REAL Worker, in-memory KV,
-// stubbed network: no credentials, no account creation, no deploy, and
-// user video links are asserted NEVER fetched.
+// stubbed network: no credentials, no account creation, no deploy. A
+// video link may reach ONLY YouTube's official oEmbed route here (the
+// stub 404s it); the watch page and Instagram are asserted never
+// fetched. The full guide pipeline is videoguidetest.mjs.
 // Run: node cfworker/chatroutingtest.mjs
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -147,14 +149,14 @@ for (const msg of ["build a todo app for me", "naaku oka todo app cheyu", "oka a
   if (/database|login|deploy/.test(msg)) check(/pending/.test(r.json.reply) && /not fake|fake cheyyakudadhu|Do not fake/.test(j.task), `backend honest pending: ${msg}`, r.json.reply);
 }
 
-// --- Video-link setup: stored, never fetched/run, not creation/browse ---
+// --- Video-link setup: official metadata only, never run, not creation/browse ---
 const YT = "https://www.youtube.com/watch?v=abc123XYZ09";
 const IG = "https://www.instagram.com/reel/Abc123xYz/";
 for (const msg of [`${YT} setup this`, `${YT} do this`, `${YT} setup cheyu`, `ee video lo unna tool setup cheyu ${YT}`, `${IG} ee reel lo unna tool setup cheyu`]) {
   const u = freshUser(); const r = await chat(u, msg); const p = pendingOf(u.num, "video-link-setup");
-  check(r.json.intent === "video-link-setup" && r.json.pending && p && p.fetched === false && (p.url === YT || p.url === IG) && !jobsOf(u.num).length && !rec(`setupchain:${u.num}`), `video-link pending: ${msg.slice(0, 60)}`, r.json);
+  check(r.json.intent === "video-link-setup" && r.json.pending && p && p.fetched === false && p.executed === false && p.setupDone === false && (p.url === YT || p.url === IG) && !jobsOf(u.num).length && !rec(`setupchain:${u.num}`), `video-link pending: ${msg.slice(0, 60)}`, r.json);
 }
-check(!fetched.some(u => /youtube\.com|youtu\.be|instagram\.com/.test(u)), "user video links were never fetched", fetched.filter(u => /youtube|instagram/.test(u)));
+check(fetched.filter(u => /youtube|instagram/.test(u)).every(u => u.startsWith("https://www.youtube.com/oembed?")), "only official oEmbed was fetched; no watch page, no Instagram", fetched.filter(u => /youtube|instagram/.test(u)));
 
 // --- Negatives ---
 { const u = freshUser(); const r = await chat(u, YT);
@@ -176,7 +178,7 @@ check(!fetched.some(u => /youtube\.com|youtu\.be|instagram\.com/.test(u)), "user
   await waSend(OWNERS[0], "sare");
   check(!rec(`setupchain:${OWNERS[0]}`) && !!rec(`setupdone:${OWNERS[0]}`), "WA sare after keys order = safe check, no signup chain"); }
 { const ms = await waSend(OWNERS[1], `${YT} setup cheyu`);
-  check(pendingOf(OWNERS[1], "video-link-setup") && /pending/.test(waTexts(ms)), "WA video-link pending", waTexts(ms)); }
+  check(pendingOf(OWNERS[1], "video-link-setup") && /pending/i.test(waTexts(ms)), "WA video-link pending", waTexts(ms)); }
 { const ms = await waSend(OWNERS[2], "naaku oka todo app cheyu");
   check(jobsOf(OWNERS[2], "agent").length === 1, "WA app order starts agent", waTexts(ms)); }
 { const fake = "gsk_" + "B".repeat(28); const ms = await waSend(OWNERS[3], `API keys add cheyu ${fake}`);
@@ -188,7 +190,7 @@ check(!fetched.some(u => /youtube\.com|youtu\.be|instagram\.com/.test(u)), "user
   check(!rec(`setupchain:${OWNERS[1]}`), "WA bare 'sare' against stale ask starts nothing"); }
 { const consent = rec(`setupconsent:${OWNERS[0]}`);
   check(consent && consent.scope === "keys" && consent.scoped, "WA fresh Allow records keys-only consent", consent); }
-check(!fetched.some(u => /youtube\.com|youtu\.be|instagram\.com/.test(u)), "still no video fetch after WA", fetched.filter(u => /youtube|instagram/.test(u)));
+check(fetched.filter(u => /youtube|instagram/.test(u)).every(u => u.startsWith("https://www.youtube.com/oembed?")), "still only official oEmbed after WA", fetched.filter(u => /youtube|instagram/.test(u)));
 
 console.log(`\n${passes} pass, ${fails} fail`);
 process.exit(fails ? 1 : 0);
