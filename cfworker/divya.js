@@ -1632,10 +1632,11 @@ async function oauthRoutes(env, url) {
       if (!tok.access_token) return page("Meta connect fail: " + (tok.error?.message || "unknown"));
       const ll = await (await fetch(`${G}/oauth/access_token?` + new URLSearchParams({ grant_type: "fb_exchange_token", client_id: env.FB_APP_ID, client_secret: env.FB_APP_SECRET, fb_exchange_token: tok.access_token }))).json();
       if (ll.access_token) tok.access_token = ll.access_token;
-      const pg = await (await fetch(`${G}/me/accounts?fields=name,instagram_business_account{username}&access_token=${tok.access_token}`)).json();
+      const pg = await (await fetch(`${G}/me/accounts?fields=id,name,instagram_business_account{id,username}&access_token=${tok.access_token}`)).json();
       const ig = (pg.data || []).map(p => p.instagram_business_account?.username).filter(Boolean);
       who = s.prov === "instagram" ? (ig.length ? "@" + ig.join(", @") : "(Facebook Page ki link aina Instagram professional account kanipinchaledu)") : ((pg.data || []).map(p => p.name).join(", ") || "(Page kanipinchaledu)");
       if (/kanipinchaledu/i.test(who)) tok.noChannel = true; /* v39 (D3): token held, no usable account behind it */
+      if (s.prov === "instagram") tok.igAccounts = igAccountsFromPages(pg.data); /* DEC13: picker list from connect time; Connect rechecks live */
     }
     // Google LOGIN (app login screen): no WhatsApp user — find-or-create the account by Google email, then send the session token back to the app.
     if (s.login) {
@@ -3235,9 +3236,10 @@ async function runUpload(env, u, pend, lang) {
     }
   }
   if (pend.targets.includes("ig")) {
-    const r = await doPostInstagram(env, u.n, { job: pend.job, caption: pend.copy.ig_caption + (pend.copy.ig_hashtags.length ? "\n" + pend.copy.ig_hashtags.join(" ") : ""), _permMicro: true }); // P1: same chat-confirm micro-step
+    const r = await doPostInstagram(env, u.n, { job: pend.job, caption: pend.copy.ig_caption + (pend.copy.ig_hashtags.length ? "\n" + pend.copy.ig_hashtags.join(" ") : ""), _permMicro: true }, en); // P1: same chat-confirm micro-step
     if (!r.ok && !r.pending) allOk = false;
-    out.push(r.ok ? `Instagram ✓ ${r.url}` : r.pending ? `Instagram: processing (container ${r.container}) — konchem sepu tarvatha status check chestha.` : `Instagram ✗ ${r.error || ""}`);
+    if (r.pending) { pending = true; extendTtl = true; }
+    out.push(r.pending ? `Instagram: processing (container ${r.container}) — inka publish avvaledu.` : r.ok ? `Instagram ✓ ${r.url}` : `Instagram ✗ ${r.error || ""}` + (r.guide && r.guide.length ? "\n" + r.guide.map((g, i) => (i + 1) + ". " + g).join("\n") : ""));
   }
   return { ok: allOk && !pending, pending, card, extendTtl, reply: out.join("\n") };
 }
@@ -3527,6 +3529,21 @@ async function alltimeCovers(env, n, cls, taskId) {
   return !!(rec && Array.isArray(rec.kinds) && rec.kinds.includes(cls));
 }
 // ===== P1 permission broker — end =====
+// SAFE DEPLOY (2026-12-13): multi-account free-limit loops and automated
+// provider signups are DISABLED in code, not by a flag a request can flip.
+// Legitimate routes only: the owner's own existing account through an
+// official API/OAuth flow, or a securely saved authorized key/token
+// (keys/save tests before sealing). No fake/multiple accounts, no
+// captcha bypass, no automated signup against provider rules. The
+// six-card machinery below stays readable for status, but every
+// mutating entry (chat, endpoints, phone task, loop step, cron sweep)
+// fails closed; onboarding may provision at most ONE server, and only
+// with an already-sealed Cloudflare token (API-only runner job).
+const MULTI_ACCOUNT_SETUP_DISABLED = true;
+function multiAccountDisabledReply(en) {
+  return en ? "Multi-account / 6-server setup is disabled — Julie will not create or cycle multiple accounts to get around a free limit. One server on your own existing Cloudflare account is the safe route: save an authorized Cloudflare API token in Setup, then say 'server setup cheyu'."
+    : "Multi-account / 6-server setup disabled — free limit kosam Julie multiple accounts create/cycle cheyyadhu. Nee own existing Cloudflare account lo okka server ye safe route: Setup lo authorized Cloudflare API token save chesi, 'server setup cheyu' ani cheppu.";
+}
 
 // v135 post options: Julie sets platform special options herself.
 // Pure normalizers (test-extracted). Unsupported options are NAMED,
@@ -3700,19 +3717,27 @@ async function doPostInstagram(env, n, o, en = false) {
   const pg = await permCheck(env, n, "upload_post", { microStep: !!(o && (o.confirm === true || o._permMicro === true)), oneTime: !!(o && o._permOneTime === true), lang: en ? "en" : "te", target: "Instagram reel", action: en ? "post this reel to your Instagram account" : "ee reel ni nee Instagram lo post cheyyadam" });
   if (!pg.allowed) { await permAudit(env, n, { cls: "upload_post", target: "Instagram reel", basis: pg.basis, result: "denied" }); return { ok: false, kind: "needs_allow", needsAllow: true, code: 400, error: pg.ask.prompt }; }
   const r = await doPostInstagramInner(env, n, o, en);
-  await permAudit(env, n, { cls: "upload_post", target: "Instagram reel", basis: pg.basis, result: r && r.ok ? (r.pending ? "started" : "done") : "failed" });
+  await permAudit(env, n, { cls: "upload_post", target: "Instagram reel", basis: pg.basis, result: r && r.ok ? (r.pending || r.containerOnly ? "started" : "done") : "failed" });
   return r;
 }
 async function doPostInstagramInner(env, n, o, en = false) {
-  // o: {job, video_url, caption}
-  const ig = await igAccount(env, n);
-  if (!ig) return { ok: false, code: 400, error: en ? "Instagram is not connected (needs a linked Facebook Page)." : "Instagram connect avvaledu (Facebook Page link kavali)." };
+  // o: {job, video_url, caption, account?, containerOnly?}
+  // DEC13: account (id or @username) is exact — no fallback to the
+  // first linked account, ever. containerOnly creates the REELS
+  // container and stops: no status poll towards publish, no
+  // media_publish, and the recorded test container can never be
+  // published through Julie later.
+  const ig = await igResolve(env, n, o.account || o.igAccount || "", en);
+  if (!ig.ok) return ig;
   const videoUrl = o.video_url || (o.job ? `https://divya.n8n00101.workers.dev/v/${String(o.job).replace(/[^a-z0-9]/g, "")}` : "");
   if (!videoUrl) return { ok: false, code: 400, error: "video_url leda job kavali." };
   const G = "https://graph.facebook.com/v21.0";
   const caption = String(o.caption || "").slice(0, 2200);
   const c = await (await fetch(`${G}/${ig.ig}/media`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ media_type: "REELS", video_url: videoUrl, caption, ...igPostOpts(o).body, access_token: ig.token }) })).json().catch(() => ({}));
   if (!c.id) return { ok: false, code: 502, error: c.error?.message || (en ? "Instagram container could not be created." : "Instagram container create avvaledu.") };
+  const containerOnly = o.containerOnly === true;
+  await igContainerSave(env, n, c.id, ig.account, containerOnly, o.job);
+  if (containerOnly) return { ok: true, pending: true, containerOnly: true, published: false, container: c.id, account: ig.account };
   let finished = false;
   for (let i = 0; i < 6; i++) {
     await new Promise(r => setTimeout(r, 5000));
@@ -3720,13 +3745,14 @@ async function doPostInstagramInner(env, n, o, en = false) {
     if (s.status_code === "FINISHED") { finished = true; break; }
     if (s.status_code === "ERROR") return { ok: false, code: 502, error: en ? "Instagram could not process the video." : "Instagram video process avvaledu." };
   }
-  if (!finished) return { ok: true, pending: true, container: c.id };
+  if (!finished) return { ok: true, pending: true, published: false, container: c.id, account: ig.account };
   const pub = await (await fetch(`${G}/${ig.ig}/media_publish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ creation_id: c.id, access_token: ig.token }) })).json().catch(() => ({}));
   if (!pub.id) return { ok: false, code: 502, error: pub.error?.message || (en ? "Instagram publish failed." : "Instagram publish avvaledu.") };
   const ipo = igPostOpts(o);
   let commentsOff = false;
   if (ipo.commentsOff) { const co = await (await fetch(`${G}/${pub.id}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ comments_enabled: false, access_token: ig.token }) })).json().catch(() => ({})); commentsOff = !co.error; }
-  const res = { ok: true, mediaId: pub.id, url: `https://www.instagram.com/reel/${pub.id}/`, optionsApplied: ipo.applied, optionsUnsupported: ipo.unsupported, commentsOff };
+  await env.KV.delete(`igcontainer:${n}:${c.id}`);
+  const res = { ok: true, mediaId: pub.id, url: `https://www.instagram.com/reel/${pub.id}/`, account: ig.account, published: true, optionsApplied: ipo.applied, optionsUnsupported: ipo.unsupported, commentsOff };
   const ref = await histNumForJob(env, o.job);
   if (ref && ref.n === n) await histMarkPosted(env, n, ref.num, "ig", { mediaId: pub.id, url: res.url, at: Date.now() });
   return res;
@@ -3752,15 +3778,116 @@ async function doPostInstagramInner(env, n, o, en = false) {
     }
     return t;
   }
-  async function igAccount(env, n) {
-    const t = JSON.parse((await env.KV.get(`tok:${n}:instagram`)) || "null");
-    if (!t || !t.access_token) return null;
-    const G = "https://graph.facebook.com/v21.0";
-    const pg = await (await fetch(`${G}/me/accounts?fields=instagram_business_account&access_token=${t.access_token}`)).json().catch(() => ({}));
-    const ig = (pg.data || []).map(p => p.instagram_business_account?.id).filter(Boolean)[0];
-    if (!ig) return null;
-    return { token: t.access_token, ig };
+  // IG-CONNECT-DEC13 start — Instagram account picker, guided
+  // missing-link recheck, and container safety. The old path silently
+  // used the FIRST Page-linked Instagram account, reported every wall
+  // as "not connected", and a status GET published. Rules now: an
+  // explicitly named account never falls back; several accounts with
+  // no saved pick refuse until the user picks in Connect; a missing
+  // Page link returns exact fix steps and can be rechecked with the
+  // existing grant (no repeated login first); a container-only test
+  // is recorded as such and Julie will never publish it.
+  function igLinkGuide(en) {
+    return en ? [
+      "In Instagram, make the account Professional (Settings and privacy > Account type and tools > Switch to professional account).",
+      "Link it to a Facebook Page you control (Instagram Settings > Accounts Centre, or the Page settings > Linked accounts). A Facebook profile alone is not enough.",
+      "Use the same Facebook login in Julie, and make sure that login has access to that Page.",
+      "Come back here and tap Recheck — Julie checks the existing connection first, with no new login. Only if it is still missing, reconnect once and select that Page in Facebook's screen.",
+    ] : [
+      "Instagram lo account ni Professional cheyyi (Settings and privacy > Account type and tools > Switch to professional account).",
+      "Danni nuvvu control chese Facebook Page ki link cheyyi (Instagram Settings > Accounts Centre, leda Page settings > Linked accounts). Facebook profile mathrame saripodu.",
+      "Julie lo ade Facebook login vadu; aa login ki aa Page access undali.",
+      "Ikkadiki tirigi vachi Recheck nokku — Julie mundhu unna connection ne check chesthundhi, kotta login ledu. Appatiki kanipinchakapothe mathrame okkasari reconnect chesi Facebook screen lo aa Page select cheyyi.",
+    ];
   }
+  function igAccountsFromPages(data) {
+    const out = [], seen = new Set();
+    for (const p of (Array.isArray(data) ? data : [])) {
+      const a = p && p.instagram_business_account;
+      const id = String((a && a.id) || "").replace(/[^0-9]/g, "");
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      out.push({ id, username: String(a.username || "").slice(0, 60), pageId: String(p.id || "").replace(/[^0-9]/g, ""), pageName: String(p.name || "").slice(0, 80) });
+    }
+    return out;
+  }
+  function igPickAccount(accounts, requested, stored) {
+    const list = Array.isArray(accounts) ? accounts : [];
+    const want = String(requested || "").trim().slice(0, 80);
+    if (want) {
+      const w = want.replace(/^@/, "").toLowerCase();
+      const hit = list.find(a => a.id === want || String(a.username || "").toLowerCase() === w);
+      return hit ? { account: hit } : { kind: "wrong_account" };
+    }
+    const saved = list.find(a => a.id === String(stored || ""));
+    if (saved) return { account: saved };
+    if (list.length === 1) return { account: list[0] };
+    if (list.length > 1) return { kind: "needs_picker" };
+    return { kind: "nolink" };
+  }
+  async function igConnection(env, n) {
+    const t = JSON.parse((await env.KV.get(`tok:${n}:instagram`)) || "null");
+    if (!t || !t.access_token) return { kind: "notconnected", accounts: [] };
+    const G = "https://graph.facebook.com/v21.0";
+    const pg = await (await fetch(`${G}/me/accounts?fields=id,name,instagram_business_account{id,username}&access_token=${encodeURIComponent(t.access_token)}`)).json().catch(() => ({}));
+    // A Graph wall (expired grant, permissions, rate limit) is NOT a
+    // missing Page link — never send the user to relink on a wall.
+    if (!Array.isArray(pg.data)) return { kind: "apiwall", accounts: [], token: t.access_token, graphCode: (pg.error && pg.error.code) || 0 };
+    const accounts = igAccountsFromPages(pg.data);
+    const pick = accounts.some(a => a.id === t.igPick) ? t.igPick : "";
+    const rec = { ...t, igAccounts: accounts, igPick: pick || undefined };
+    if (accounts.length) { delete rec.noChannel; rec.who = accounts.map(a => "@" + (a.username || a.id)).join(", "); }
+    else { rec.noChannel = true; rec.who = "(Facebook Page ki link aina Instagram professional account kanipinchaledu)"; }
+    if (JSON.stringify(rec) !== JSON.stringify(t)) await env.KV.put(`tok:${n}:instagram`, JSON.stringify(rec)); // Connect opens often — no KV write when nothing changed
+    return { kind: accounts.length ? "ok" : "nolink", accounts, pick, token: t.access_token };
+  }
+  function igConnectionPublic(c, en) {
+    // Public shape only — the grant itself never leaves the Worker.
+    return { ok: true, kind: c.kind, connected: c.kind !== "notconnected", accounts: c.accounts || [], selected: c.pick || "", needsPicker: c.kind === "ok" && (c.accounts || []).length > 1 && !c.pick, guide: c.kind === "nolink" ? igLinkGuide(en) : [], graphCode: c.graphCode || 0 };
+  }
+  async function igResolve(env, n, requested, en = false) {
+    const c = await igConnection(env, n);
+    if (c.kind === "notconnected") return { ok: false, kind: "notconnected", code: 400, accounts: [], error: en ? "Instagram is not connected. Connect it first." : "Instagram connect avvaledu. Mundhu connect cheyyi." };
+    if (c.kind === "apiwall") return { ok: false, kind: "apiwall", code: 502, accounts: [], graphCode: c.graphCode || 0, error: en ? "I couldn't verify the Instagram account just now (Meta API wall). This does not mean the Page link is missing — try again later, and reconnect only if it keeps failing." : "Instagram account ni ippudu verify cheyyalekapoya (Meta API wall). Page link ledhu ani kaadhu — konchem sepu aagi malli try cheyyi; fail avthune unte mathrame reconnect cheyyi." };
+    if (c.kind === "nolink") return { ok: false, kind: "nolink", code: 400, accounts: [], guide: igLinkGuide(en), error: en ? "Facebook is connected, but no Instagram professional account linked to a Facebook Page was found. Follow these steps, then tap Recheck in Connect — no new login first." : "Facebook connect ayyindhi, kani Facebook Page ki link aina Instagram professional account kanipinchaledu. Ee steps chesi Connect lo Recheck nokku — mundhu kotta login avasaram ledu." };
+    const p = igPickAccount(c.accounts, requested, c.pick);
+    if (p.kind === "wrong_account") return { ok: false, kind: "wrong_account", code: 400, accounts: c.accounts, error: en ? "That Instagram account is not in the connected Facebook login's linked accounts — nothing was posted to any other account. Pick one in Connect." : "Aa Instagram account, connect aina Facebook login linked accounts lo ledu — vere account ki emi post avvaledu. Connect lo okati select cheyyi." };
+    if (p.kind === "needs_picker") return { ok: false, kind: "needs_picker", code: 400, accounts: c.accounts, error: (en ? "Several Instagram accounts are linked (" : "Chala Instagram accounts link ayyi unnayi (") + c.accounts.map(a => "@" + (a.username || a.id)).join(", ") + (en ? "). Pick the one Julie should post to in Connect first — nothing was posted." : "). Mundhu Connect lo Julie edi post cheyyalo select cheyyi — emi post avvaledu.") };
+    return { ok: true, token: c.token, ig: p.account.id, account: p.account, accounts: c.accounts };
+  }
+  async function igContainerSave(env, n, container, account, containerOnly, job) {
+    await env.KV.put(`igcontainer:${n}:${container}`, JSON.stringify({ ig: account.id, username: account.username || "", containerOnly: !!containerOnly, job: String(job || "").slice(0, 80), at: Date.now() }), { expirationTtl: 86400 });
+  }
+  async function igContainerStatus(env, n, container, en = false) {
+    // Check ONLY. This function has no publish call in it at all.
+    const t = JSON.parse((await env.KV.get(`tok:${n}:instagram`)) || "null");
+    if (!t || !t.access_token) return { ok: false, kind: "notconnected", code: 400, error: en ? "Instagram is not connected." : "Instagram connect avvaledu." };
+    const rec = JSON.parse((await env.KV.get(`igcontainer:${n}:${container}`)) || "null");
+    const G = "https://graph.facebook.com/v21.0";
+    const s = await (await fetch(`${G}/${container}?fields=status_code&access_token=${encodeURIComponent(t.access_token)}`)).json().catch(() => ({}));
+    if (!s.status_code) return { ok: false, kind: "apiwall", code: 502, container, published: false, error: en ? "Instagram did not answer the container check." : "Instagram container check ki answer ivvaledu." };
+    return { ok: true, container, status: s.status_code, pending: s.status_code !== "FINISHED" && s.status_code !== "ERROR", containerOnly: !!(rec && rec.containerOnly), account: rec ? { id: rec.ig, username: rec.username || "" } : null, published: false };
+  }
+  async function igPublishContainer(env, n, container, en = false) {
+    // Publishing a pending container is its own confirmed POST. Only a
+    // container Julie recorded for THIS user, never a container-only
+    // test, and only to the account the container was created on.
+    const rec = JSON.parse((await env.KV.get(`igcontainer:${n}:${container}`)) || "null");
+    if (!rec) return { ok: false, kind: "unknown_container", code: 400, published: false, error: en ? "Julie has no record of that container for your account, so it will not be published." : "Aa container nee account kosam Julie record lo ledu, anduke publish cheyyanu." };
+    if (rec.containerOnly) return { ok: false, kind: "container_only", code: 400, published: false, error: en ? "That was a container-only test. Julie will never publish it." : "Adi container-only test. Julie danni eppudu publish cheyyadhu." };
+    const ig = await igResolve(env, n, rec.ig, en);
+    if (!ig.ok) return { ...ig, published: false };
+    const st = await igContainerStatus(env, n, container, en);
+    if (!st.ok) return st;
+    if (st.status === "ERROR") return { ok: false, kind: "process_error", code: 502, container, published: false, error: en ? "Instagram could not process the video." : "Instagram video process avvaledu." };
+    if (st.status !== "FINISHED") return { ok: true, pending: true, container, status: st.status, account: ig.account, published: false };
+    const G = "https://graph.facebook.com/v21.0";
+    const pub = await (await fetch(`${G}/${ig.ig}/media_publish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ creation_id: container, access_token: ig.token }) })).json().catch(() => ({}));
+    if (!pub.id) return { ok: false, code: 502, container, published: false, error: (pub.error && pub.error.message) || (en ? "Instagram publish failed." : "Instagram publish avvaledu.") };
+    await env.KV.delete(`igcontainer:${n}:${container}`);
+    return { ok: true, mediaId: pub.id, url: `https://www.instagram.com/reel/${pub.id}/`, account: ig.account, published: true };
+  }
+  // IG-CONNECT-DEC13 end
 
 
 // ===== v180 Instagram DM automation (official routes only) =====
@@ -3816,7 +3943,10 @@ async function igDmAccount(env, n) {
   const pg = await dmGraph(`me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&access_token=${encodeURIComponent(t.access_token)}`);
   if (pg.rateLimited) return { rateLimited: true };
   if (!pg.ok) return null;
-  const page = (pg.j.data || []).find(p => p.instagram_business_account && p.instagram_business_account.id);
+  const linked = (pg.j.data || []).filter(p => p.instagram_business_account && p.instagram_business_account.id);
+  // DEC13: DM uses the same Connect pick as posting — a saved pick is
+  // exact, and several linked accounts with no pick act on none.
+  const page = t.igPick ? linked.find(p => String(p.instagram_business_account.id) === String(t.igPick)) : (linked.length === 1 ? linked[0] : null);
   if (!page) return null;
   const perm = await dmGraph(`me/permissions?access_token=${encodeURIComponent(t.access_token)}`);
   const granted = new Set(((perm.j && perm.j.data) || []).filter(p => p.status === "granted").map(p => p.permission));
@@ -4706,6 +4836,7 @@ async function appApi(req, env, url, ctx) {
   }
   if (p.startsWith("setup/")) return appJson(req, await appSetupUser(req, env, u, p, body, lang));
   if (p.startsWith("keys")) return appKeys(req, env, u, p, body, lang);
+  if (p === "supabase" || p.startsWith("supabase/")) return appSupabase(req, env, u, p, body, lang);
   // v84: start a voice-batch job (script lines -> voiced mp3s on the
   // Kaggle/Actions compute providers). Lines are the caller's script,
   // one entry per line; the runner reports progress + the result zip
@@ -5035,7 +5166,7 @@ async function appApi(req, env, url, ctx) {
     await del(`h:${n}`); await del(`appjob:${n}`); await del(`busy:${n}`);
     await del(`tokp:${n}`); await del(`refed:${n}`); await del(`joined:${n}`); await del(`tier:${n}`);
     await del(`ref:${refCodeFor(n)}`);
-    await listDel(`tokw:${n}:`); await listDel(`tokplan:${n}:`); await listDel(`ukey:${n}:`); await listDel(`tok:${n}:`);
+    await listDel(`tokw:${n}:`); await listDel(`tokplan:${n}:`); await listDel(`ukey:${n}:`); await listDel(`tok:${n}:`); await listDel(`igcontainer:${n}:`);
     if (a) { await del(`acct:${a.uid}`); if (a.email) await del(`em:${a.email.toLowerCase()}`); if (a.phone) await del(`ph:${a.phone}`); }
     await del(`sess:${u.tok}`);
     return appJson(req, { ok: true, deleted });
@@ -5076,28 +5207,114 @@ async function appApi(req, env, url, ctx) {
     return appJson(req, { ok: r.ok, error: r.error || "", entry: e }, r.ok ? 200 : 400);
   }
   if (p === "dm/discard" && req.method === "POST") { const cfg = await dmCfg(env, u.n); cfg.queue = cfg.queue.filter(x => x.id !== String(body.id || "")); await dmSave(env, u.n, cfg); return appJson(req, { ok: true }); }
+  if (p === "connect/instagram" && req.method === "GET") {
+    // DEC13: live recheck with the EXISTING grant — picker list, saved
+    // pick, or the guided missing-link steps. No new login, no grant
+    // in the response.
+    return appJson(req, igConnectionPublic(await igConnection(env, u.n), lang === "en"));
+  }
+  if (p === "connect/instagram/select" && req.method === "POST") {
+    const c = await igConnection(env, u.n);
+    if (c.kind !== "ok") return appJson(req, { ...igConnectionPublic(c, lang === "en"), ok: false, error: lang === "en" ? "No linked Instagram account to pick yet." : "Select cheyadaniki linked Instagram account inka ledu." }, 400);
+    const picked = igPickAccount(c.accounts, body.account || "", "");
+    if (!picked.account) return appJson(req, { ok: false, kind: "wrong_account", accounts: c.accounts, error: lang === "en" ? "That account is not in the connected linked accounts." : "Aa account connect aina linked accounts lo ledu." }, 400);
+    const t = JSON.parse((await env.KV.get(`tok:${u.n}:instagram`)) || "null");
+    if (t) await env.KV.put(`tok:${u.n}:instagram`, JSON.stringify({ ...t, igPick: picked.account.id }));
+    return appJson(req, { ok: true, kind: "ok", connected: true, accounts: c.accounts, selected: picked.account.id, needsPicker: false, guide: [] });
+  }
   if (p === "post/instagram" && req.method === "POST") {
-    if (!body.confirm) return appJson(req, { ok: false, needs_confirm: true, error: lang === "en" ? "Confirm to post this reel to your Instagram account." : "Ee reel ni nee Instagram lo post cheyala? Confirm cheyyi." }, 400);
+    if (!body.confirm) return appJson(req, { ok: false, needs_confirm: true, error: body.containerOnly === true ? (lang === "en" ? "Confirm to create an unpublished Instagram test container. It will not be posted." : "Publish avvani Instagram test container create cheyala? Confirm cheyyi. Post avvadu.") : (lang === "en" ? "Confirm to post this reel to your Instagram account." : "Ee reel ni nee Instagram lo post cheyala? Confirm cheyyi.") }, 400);
     const r = await doPostInstagram(env, u.n, body, lang === "en");
     return appJson(req, r, r.ok ? 200 : (r.code || 502));
   }
   if (p === "post/instagram/status" && req.method === "GET") {
-    // Complete a "pending" Instagram publish later: checks the container, publishes when FINISHED.
+    // DEC13: check ONLY — a GET never publishes any more.
     const container = String(url.searchParams.get("container") || "").replace(/[^0-9]/g, "");
     if (!container) return appJson(req, { ok: false, error: "container kavali." }, 400);
-    const ig = await igAccount(env, u.n);
-    if (!ig) return appJson(req, { ok: false, error: lang === "en" ? "Instagram is not connected." : "Instagram connect avvaledu." }, 400);
-    const G = "https://graph.facebook.com/v21.0";
-    const s = await (await fetch(`${G}/${container}?fields=status_code&access_token=${ig.token}`)).json().catch(() => ({}));
-    if (s.status_code === "FINISHED") {
-      const pub = await (await fetch(`${G}/${ig.ig}/media_publish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ creation_id: container, access_token: ig.token }) })).json().catch(() => ({}));
-      if (!pub.id) return appJson(req, { ok: false, error: pub.error?.message || "Instagram publish avvaledu." }, 502);
-      return appJson(req, { ok: true, mediaId: pub.id, url: `https://www.instagram.com/reel/${pub.id}/` });
-    }
-    if (s.status_code === "ERROR") return appJson(req, { ok: false, error: "Instagram video process avvaledu." }, 502);
-    return appJson(req, { ok: true, pending: true, status: s.status_code || "PROCESSING" });
+    const r = await igContainerStatus(env, u.n, container, lang === "en");
+    return appJson(req, r, r.ok ? 200 : (r.code || 502));
+  }
+  if (p === "post/instagram/publish" && req.method === "POST") {
+    // DEC13: finishing a pending publish is its own confirmed POST,
+    // through the permission broker; test containers are refused.
+    if (!body.confirm) return appJson(req, { ok: false, needs_confirm: true, error: lang === "en" ? "Confirm to publish this pending Instagram reel." : "Ee pending Instagram reel publish cheyala? Confirm cheyyi." }, 400);
+    const container = String(body.container || "").replace(/[^0-9]/g, "");
+    if (!container) return appJson(req, { ok: false, error: "container kavali." }, 400);
+    const pg = await permCheck(env, u.n, "upload_post", { microStep: true, lang, target: "Instagram reel", action: lang === "en" ? "publish this pending reel to your Instagram account" : "ee pending reel ni nee Instagram lo publish cheyyadam" });
+    if (!pg.allowed) { await permAudit(env, u.n, { cls: "upload_post", target: "Instagram reel", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, kind: "needs_allow", needsAllow: true, error: pg.ask.prompt }, 400); }
+    const r = await igPublishContainer(env, u.n, container, lang === "en");
+    await permAudit(env, u.n, { cls: "upload_post", target: "Instagram reel", basis: pg.basis, result: r.ok ? (r.pending ? "started" : "done") : "failed" });
+    return appJson(req, r, r.ok ? 200 : (r.code || 502));
   }
   return appJson(req, { ok: false, error: "not found" }, 404);
+}
+
+// ===== Supabase provider (2026-12-13) =====
+// Real integration, API-first, through Supabase's OFFICIAL Management
+// API (https://api.supabase.com/v1) with the USER'S OWN authorized
+// access token (personal access token / OAuth token they connected
+// through the secure key card). Julie never creates a Supabase
+// account, never automates signup, never solves a captcha and never
+// takes the token in chat: it is tested, then sealed with the same
+// app KEK as every other key (ukey:<user>:supabase), opened only
+// inside these calls, and never logged, echoed or returned. Project
+// database passwords are generated server-side and sealed per project.
+// App env wiring keeps ONLY the publishable/anon key (public by
+// design, RLS-governed); secret/service_role keys returned by the
+// api-keys endpoint are discarded in memory — never stored, never
+// sent to the app, chat or an agent job. No token on file = an honest
+// pending/blocker, never a faked project.
+const SUPABASE_API = "https://api.supabase.com";
+async function supabaseCall(token, method, path, payload) {
+  let r;
+  try {
+    r = await fetch(SUPABASE_API + path, { method, headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(payload ? { "content-type": "application/json" } : {}) }, ...(payload ? { body: JSON.stringify(payload) } : {}) });
+  } catch { return { ok: false, status: 0, error: "network" }; }
+  const data = await r.json().catch(() => null);
+  if (r.ok) return { ok: true, status: r.status, data };
+  // Provider error text only, truncated, with the token scrubbed out
+  // defensively — the request body (which can carry a db password on
+  // project create) is never included anywhere.
+  let msg = String((data && (data.message || data.error || data.msg)) || "").slice(0, 200);
+  if (token) msg = msg.split(token).join("***");
+  if (payload && payload.db_pass) msg = msg.split(payload.db_pass).join("***");
+  return { ok: false, status: r.status, error: msg || ("http_" + r.status) };
+}
+async function supabaseTestToken(token) {
+  const orgs = await supabaseCall(token, "GET", "/v1/organizations");
+  if (orgs.ok) return { ok: true, status: 200, who: "Supabase" };
+  // A scoped token may lack organization read yet still reach its
+  // projects — one bounded fallback, no retries (429 stays a stop).
+  if (orgs.status === 403) { const pr = await supabaseCall(token, "GET", "/v1/projects"); if (pr.ok) return { ok: true, status: 200, who: "Supabase" }; return { ok: false, status: pr.status, who: "" }; }
+  return { ok: false, status: orgs.status, who: "" };
+}
+function supabaseRefOk(ref) { return /^[a-z0-9]{10,32}$/.test(String(ref || "")); }
+function supabaseProjectView(x) {
+  if (!x || typeof x !== "object") return null;
+  const ref = String(x.ref || x.id || "");
+  if (!supabaseRefOk(ref)) return null;
+  return { ref, name: String(x.name || "").slice(0, 120), organization_slug: String(x.organization_slug || x.organization_id || "").slice(0, 80), region: String(x.region || "").slice(0, 40), status: String(x.status || "").slice(0, 40), created_at: String(x.created_at || "").slice(0, 40), url: `https://${ref}.supabase.co` };
+}
+function supabaseOrgView(x) {
+  if (!x || typeof x !== "object") return null;
+  const slug = String(x.slug || x.id || "");
+  if (!/^[\w-]{1,80}$/.test(slug)) return null;
+  return { slug, name: String(x.name || "").slice(0, 120) };
+}
+async function supabaseTokenFor(env, n) {
+  const r = await openKeyAny(env, n, "supabase").catch(() => ({ key: "" }));
+  return (r && r.key) || "";
+}
+async function supabaseWiring(env, n) {
+  const w = parseRec(await env.KV.get(`usupabase:${n}`).catch(() => null));
+  return (w && supabaseRefOk(w.ref) && w.url === `https://${w.ref}.supabase.co` && typeof w.publishableKey === "string" && w.publishableKey) ? w : null;
+}
+function supabasePublicKey(keys) {
+  // Publishable first, legacy anon second; secret/service_role are
+  // never selected, whatever order the provider returns them in.
+  const list = Array.isArray(keys) ? keys : [];
+  const pick = pred => { const k = list.find(x => x && typeof x.api_key === "string" && x.api_key && pred(x)); return k ? k.api_key : ""; };
+  return pick(x => x.type === "publishable") || pick(x => x.name === "anon" && x.type !== "secret") || "";
 }
 // ---- per-user API keys (AES-GCM, key = Worker secret APP_KEK), own brain, daily video quota ----
 const KEYPROV = {
@@ -5141,6 +5358,9 @@ const KEYPROV = {
   // Kaggle hits its limit the job fails over to GitHub Actions
   // (voicecompute.py), never to another Kaggle account.
   kaggle: { name: "Kaggle", test: async k => { let c = null; try { c = JSON.parse(String(k || "")); } catch {} if (!c || !c.user || !c.key) return { ok: false, status: 0, who: "" }; const r = await fetch("https://www.kaggle.com/api/v1/datasets/list", { headers: { Authorization: "Basic " + btoa(`${c.user}:${c.key}`) } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? String(c.user).slice(0, 40) : "" }; } },
+  // Supabase: the user's own authorized Management API token,
+  // connected through the secure key card / supabase/connect only.
+  supabase: { name: "Supabase", test: async k => supabaseTestToken(k) },
 };
 const te8 = s => new TextEncoder().encode(s);
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -5983,7 +6203,7 @@ async function deployChatReply(env, u, text, lang) {
 // chat is taken structurally — resolved, tested and saved right here —
 // and is NEVER sent to the model, echoed back, logged, or left in the
 // stored history (the caller redacts the history entry before writing).
-const CHAT_KEY_RX = /\b(gsk_[A-Za-z0-9]{20,}|sk-or-v1-[A-Za-z0-9\-_]{20,}|sk-ant-[A-Za-z0-9\-_]{20,}|AIza[A-Za-z0-9\-_]{20,}|hf_[A-Za-z0-9]{20,}|csk-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9\-_]{20,}|sk-(?:proj-)?[A-Za-z0-9\-_]{20,}|rzp_(?:live|test)_[A-Za-z0-9]{10,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9\-]{10,})\b/;
+const CHAT_KEY_RX = /\b(gsk_[A-Za-z0-9]{20,}|sk-or-v1-[A-Za-z0-9\-_]{20,}|sk-ant-[A-Za-z0-9\-_]{20,}|AIza[A-Za-z0-9\-_]{20,}|hf_[A-Za-z0-9]{20,}|csk-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9\-_]{20,}|sk-(?:proj-)?[A-Za-z0-9\-_]{20,}|rzp_(?:live|test)_[A-Za-z0-9]{10,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9\-]{10,}|sbp_[A-Za-z0-9_\-]{16,}|sb_secret_[A-Za-z0-9_\-]{10,})\b/;
 function redactKeys(text) { return String(text || "").replace(new RegExp(CHAT_KEY_RX.source, "g"), "••••••").replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, "••••••"); }
 function redactSecrets(text) { return redactKeys(text).replace(/((?:password|passwd|pwd|pass)\s*(?:is|:|=)\s*)\S+/gi, "$1••••••"); }
 function extractChatModelKey(text) {
@@ -7388,7 +7608,9 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   await env.KV.delete(`wafeed:${user}`).catch(() => {}); // v111: a new job starts quiet — a feed never carries over
   const next = await setupStartNext(env, user);
   if (!next.ok) { await env.KV.delete(`setupchain:${user}`).catch(() => {}); return "Setup machine start avvaledu — konchem sepu tarvatha malli 'setup cheyu' ani cheppu."; }
-  return "Allow theeskunna ✓ Setup start chesa — accounts, keys anni nene create chestha. Progress ikkade cheptha; code vasthe ikkade adugutha, type cheyyi chaalu.";
+  if (next.done) { const fin = parseRec(await env.KV.get(`setupdone:${user}`)); const okN = fin && fin.keys ? Object.keys(fin.keys).length : 0;
+    return okN ? `Setup check ayyindhi ✓ — save ayina authorized keys verify chesa (${okN} unnayi). Kotha provider accounts nenu create cheyyanu; kavalsina provider lo nee own account tho key theeskoni Setup lo save cheyyi, nenu verify chesi vadatha.` : "Setup check ayyindhi — save ayina authorized keys levu, andhuke emi start cheyyaledhu. Nenu provider accounts create cheyyanu; nee own account tho key theeskoni Setup lo save cheyyi (chat lo kaadhu), nenu verify chesi vadatha."; }
+  return "Allow theeskunna ✓ Authorized setup start chesa — save ayina keys / nee Google grant mathrame vadatha, kotha accounts create cheyyanu. Progress ikkade cheptha.";
 }
 const WA_ALLOW_RX = /^\s*(sare|sari|ok|okay|allow|avunu|haa|cheyu|cheyyi|start\s*cheyu|proceed|yes)\s*[.!]*\s*$/i;
 // The WA allow flow: Julie asked the allow in this chat -> the user's
@@ -8921,6 +9143,92 @@ async function vidCount(env, n) { const k = `vmon:${n}:${istMonth()}`; await env
 // yet — ask for the video (or offer to make one). Never the old paragraph,
 // never "attach it yourself" pushing the work back at the user.
 const editHint = lang => lang === "en" ? "Attach the video here and tell me what to change — I'll edit it. No video? Give me a topic and I'll make one." : "Video ikkade attach cheyyi, em marchalo cheppu — edit chestha. Video ledha? Topic cheppu, kotha video chestha.";
+
+async function appSupabase(req, env, u, p, body, lang) {
+  const en = lang === "en";
+  const noToken = () => appJson(req, { ok: false, connected: false, blocker: "no_supabase_token", error: en ? "No authorized Supabase token is connected yet. Connect your own Supabase access token in the secure card first — Julie never creates the account for you." : "Authorized Supabase token inka connect avvaledu. Mundhu nee own Supabase access token ni secure card lo connect cheyyi — account Julie create cheyyadhu." }, 409);
+  const providerFail = r => appJson(req, { ok: false, provider_status: r.status || 0, error: r.status === 429 ? (en ? "Supabase rate limit reached — stopped, no retries." : "Supabase rate limit vachindhi — aapesha, retries levu.") : r.status === 401 ? (en ? "Supabase rejected the connected token (401). Reconnect a valid token." : "Connect chesina token ni Supabase reject chesindhi (401). Valid token malli connect cheyyi.") : r.status === 403 ? (en ? "The connected Supabase token does not have permission for this (403)." : "Connect chesina Supabase token ki ee permission ledhu (403).") : (en ? `Supabase request failed (${r.status || "network"}${r.error && r.error !== "network" ? ": " + r.error : ""}).` : `Supabase request fail ayyindhi (${r.status || "network"}${r.error && r.error !== "network" ? ": " + r.error : ""}).`) }, r.status === 429 ? 429 : 502);
+  if ((p === "supabase" || p === "supabase/status") && req.method === "GET") {
+    const rec = parseRec(await env.KV.get(`ukey:${u.n}:supabase`).catch(() => null));
+    const connected = !!(rec && rec.ct) || await keyPresentAny(env, u.n, "supabase").catch(() => false);
+    const wired = await supabaseWiring(env, u.n);
+    return appJson(req, { ok: true, connected, tested: (rec && rec.tested) || 0, key_ok: !!(rec && rec.ok), project: wired ? { ref: wired.ref, name: wired.name || "", url: wired.url, wired_at: wired.at || 0 } : null, blocker: connected ? null : "no_supabase_token" });
+  }
+  if (p === "supabase/connect" && req.method === "POST") {
+    if (!env.APP_KEK) return appJson(req, { ok: false, error: en ? "Key storage isn't ready yet." : "Key storage inka ready ledu." }, 503);
+    const pg = await permCheck(env, u.n, "key_setup", { oneTime: body.consent === true, lang, target: "Supabase token", action: "connect your Supabase access token" });
+    if (!pg.allowed) { await permAudit(env, u.n, { cls: "key_setup", target: "Supabase token", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: en ? "Please allow first." : "Mundu permission ivvu." }, 403); }
+    const token = String(body.token || body.key || "").trim();
+    if (token.length < 20 || token.length > 500 || /\s/.test(token)) return appJson(req, { ok: false, error: en ? "That doesn't look like a Supabase access token." : "Idi Supabase access token laaga ledu." }, 400);
+    const res = await supabaseTestToken(token).catch(() => ({ ok: false, status: 0 }));
+    if (!res.ok) return providerFail({ status: res.status, error: "" });
+    await storeKey(env, u.n, "supabase", token, { who: "Supabase", source: "manual" });
+    await permAudit(env, u.n, { cls: "key_setup", target: "Supabase token", basis: pg.basis, result: "done" });
+    return appJson(req, { ok: true, connected: true, provider: "supabase" });
+  }
+  const token = await supabaseTokenFor(env, u.n);
+  if (!token) return noToken();
+  if (p === "supabase/organizations" && req.method === "GET") {
+    const r = await supabaseCall(token, "GET", "/v1/organizations");
+    if (!r.ok) return providerFail(r);
+    return appJson(req, { ok: true, organizations: (Array.isArray(r.data) ? r.data : []).map(supabaseOrgView).filter(Boolean) });
+  }
+  if (p === "supabase/projects" && req.method === "GET") {
+    const r = await supabaseCall(token, "GET", "/v1/projects");
+    if (!r.ok) return providerFail(r);
+    return appJson(req, { ok: true, projects: (Array.isArray(r.data) ? r.data : []).map(supabaseProjectView).filter(Boolean) });
+  }
+  if (p === "supabase/projects" && req.method === "POST") {
+    // Creating a cloud project is a consequential, possibly billed
+    // action on the user's account: an explicit consent flag on THIS
+    // request is required — a standing grant alone never creates one.
+    if (body.consent !== true) return appJson(req, { ok: false, needsAllow: true, error: en ? "Explicit consent is needed to create a Supabase project." : "Supabase project create cheyyadaniki clear consent kavali." }, 403);
+    if (!env.APP_KEK) return appJson(req, { ok: false, error: en ? "Key storage isn't ready yet." : "Key storage inka ready ledu." }, 503);
+    const name = String(body.name || "").trim().replace(/\s+/g, " ");
+    if (!name || name.length > 100 || /[\u0000-\u001f]/.test(name)) return appJson(req, { ok: false, error: en ? "A project name is needed (max 100 characters)." : "Project peru kavali (max 100 characters)." }, 400);
+    let slug = String(body.organization_slug || body.organization || "").trim();
+    if (slug && !/^[\w-]{1,80}$/.test(slug)) return appJson(req, { ok: false, error: "bad_organization_slug" }, 400);
+    if (!slug) {
+      const r = await supabaseCall(token, "GET", "/v1/organizations");
+      if (!r.ok) return providerFail(r);
+      const orgs = (Array.isArray(r.data) ? r.data : []).map(supabaseOrgView).filter(Boolean);
+      if (!orgs.length) return appJson(req, { ok: false, blocker: "no_organization", error: en ? "This Supabase token reaches no organization, so no project was created." : "Ee Supabase token ki organization edhi ledhu, andhuke project create cheyyaledhu." }, 409);
+      if (orgs.length > 1) return appJson(req, { ok: false, blocker: "choose_organization", organizations: orgs, error: en ? "More than one organization — choose one; nothing was created." : "Oka organization kante ekkuva unnayi — okati choose cheyyi; emi create cheyyaledhu." }, 409);
+      slug = orgs[0].slug;
+    }
+    const region = String(body.region || "").trim();
+    if (region && !/^[a-z]{2}-[a-z]+-\d$/.test(region)) return appJson(req, { ok: false, error: "bad_region" }, 400);
+    const dbPass = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, "0")).join("") + "Aa1!";
+    const payload = { name, organization_slug: slug, db_pass: dbPass, ...(region ? { region_selection: { type: "specific", code: region } } : {}) };
+    const r = await supabaseCall(token, "POST", "/v1/projects", payload);
+    if (!r.ok) return providerFail(r);
+    const proj = supabaseProjectView(r.data);
+    if (!proj) return appJson(req, { ok: false, error: en ? "Supabase answered without a project ref — treat creation as unproven and check the project list." : "Supabase project ref ivvakunda answer ichindhi — creation unproven, project list check cheyyi." }, 502);
+    let dbPasswordSealed = false;
+    try { await env.KV.put(`ukey:${u.n}:supabase:db:${proj.ref}`, JSON.stringify({ ct: await sealKey(env, u.n, `supabase:db:${proj.ref}`, dbPass), at: Date.now(), ok: true, who: "Supabase", source: "divya" })); dbPasswordSealed = true; } catch {}
+    await permAudit(env, u.n, { cls: "server_setup", target: "Supabase project " + name, basis: "one-time", result: "done" });
+    return appJson(req, { ok: true, project: proj, db_password_sealed: dbPasswordSealed, note: en ? "Project creation accepted by Supabase; it may still be coming up — env wiring is a separate verified step." : "Project creation Supabase accept chesindhi; inka coming up lo undochu — env wiring separate verified step." });
+  }
+  if (p === "supabase/app-env" && req.method === "POST") {
+    if (body.consent !== true) return appJson(req, { ok: false, needsAllow: true, error: en ? "Explicit consent is needed to wire this project into your apps." : "Ee project ni nee apps ki wire cheyyadaniki clear consent kavali." }, 403);
+    const ref = String(body.ref || body.project_ref || "").trim();
+    if (!supabaseRefOk(ref)) return appJson(req, { ok: false, error: "bad_project_ref" }, 400);
+    // The ref must be one of THIS token's projects — never wire a
+    // project the connected account cannot see.
+    const lp = await supabaseCall(token, "GET", "/v1/projects");
+    if (!lp.ok) return providerFail(lp);
+    const proj = (Array.isArray(lp.data) ? lp.data : []).map(supabaseProjectView).filter(Boolean).find(x => x.ref === ref);
+    if (!proj) return appJson(req, { ok: false, blocker: "project_not_on_account", error: en ? "That project is not on the connected Supabase account." : "Aa project connect chesina Supabase account lo ledhu." }, 404);
+    const kr = await supabaseCall(token, "GET", `/v1/projects/${ref}/api-keys?reveal=true`);
+    if (!kr.ok) return providerFail(kr);
+    const publishableKey = supabasePublicKey(kr.data);
+    if (!publishableKey) return appJson(req, { ok: false, blocker: "no_publishable_key", error: en ? "Supabase returned no publishable/anon key for this project yet (it may still be coming up). Nothing was wired." : "Ee project ki publishable/anon key inka raaledhu (coming up lo undochu). Emi wire cheyyaledhu." }, 409);
+    await env.KV.put(`usupabase:${u.n}`, JSON.stringify({ ref, name: proj.name, url: proj.url, publishableKey, at: Date.now() }));
+    await permAudit(env, u.n, { cls: "server_setup", target: "Supabase app env " + proj.name, basis: "one-time", result: "done" });
+    return appJson(req, { ok: true, project: { ref, name: proj.name, url: proj.url, status: proj.status }, env: { SUPABASE_URL: proj.url, SUPABASE_PUBLISHABLE_KEY: publishableKey }, secret_included: false });
+  }
+  return appJson(req, { ok: false, error: "not found" }, 404);
+}
 async function appKeys(req, env, u, p, body, lang) {
   const en = lang === "en";
   if (p === "keys") {
@@ -10631,6 +10939,9 @@ async function profileJobActive(env, n) {
   return null;
 }
 async function startBrowseJob(env, n, task, startUrl, opts = {}) {
+  // SAFE DEPLOY: the general browser never creates provider accounts
+  // or works a captcha/human check; identity steps are the owner's.
+  if (/\b(sign\s*up|signup|register|create\s+(an?\s+)?account|account\s+create|captcha|human\s+check)\b/i.test(String(task || "") + " " + String(startUrl || ""))) return { ok: false, error: "official-account-required" };
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: "machine" };
   // P1 broker: a browse start needs a basis — both live callers are
   // explicit user orders (chat browse order / app browse tap) and pass
@@ -10851,10 +11162,12 @@ function agentPublic(j) {
 // and (where the same machinery is safe) WhatsApp. Questions, status
 // asks, negations, bare links and ordinary chat return null here and
 // keep their existing routes. Nothing is faked: keys/server/six/app go
-// to the real existing machinery; Supabase does not exist yet, so it
-// becomes a durable pending record, and a tech-video link goes through
-// vgAnalyze() below (official metadata, source verification and a
-// text-only safety scan, never execution) with an honest reply.
+// to the real existing machinery within the safe-deploy gates
+// (multi-account/six disabled, no automated signups; Supabase only
+// with the user's own authorized token, otherwise a durable pending
+// record), and a tech-video link goes through vgAnalyze() below
+// (official metadata, source verification and a text-only safety
+// scan, never execution) with an honest reply.
 function explicitChatIntent(text) {
   const raw = String(text || "").trim();
   const t = raw.toLowerCase();
@@ -11285,8 +11598,20 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     return { reply: vgReply(updated, en), intent: "video-link-setup", pending: true, pending_job: rec.id, video_guide_state: updated.state };
   }
   if (it.kind === "supabase") {
-    const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), nextStage: "Supabase provider: secure credentials, project, schema, Auth/RLS, verification" });
-    return { reply: en ? "Supabase setup is saved as pending — Julie has no real Supabase provider yet, so nothing is configured and I won't fake it. Don't send Supabase keys in chat; the secure setup stage is what's next." : "Supabase setup pending ga save chesa — Julie ki inka real Supabase provider ledhu, andhuke emi configure avvaledu, fake ga cheppanu. Supabase keys chat lo pampaku; secure setup stage next.", intent: "supabase", pending: true, pending_job: rec.id };
+    const token = await supabaseTokenFor(env, u.n);
+    if (!token) {
+      const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: "no_supabase_token", nextStage: "connect the user's own authorized Supabase token in the secure card, then project list/create + app env wiring" });
+      return { reply: en ? "Supabase setup is saved as pending — no authorized Supabase token is connected yet, so nothing is configured and I won't fake it. Connect your own Supabase access token in the secure card (never in chat); then I can list/create projects and wire the app env myself." : "Supabase setup pending ga save chesa — authorized Supabase token inka connect avvaledu, andhuke emi configure avvaledu, fake ga cheppanu. Nee own Supabase access token ni secure card lo connect cheyyi (chat lo eppudu vaddu); tarvatha projects list/create + app env wiring nene chestha.", intent: "supabase", pending: true, pending_job: rec.id, blocker: "no_supabase_token" };
+    }
+    const r = await supabaseCall(token, "GET", "/v1/projects");
+    if (!r.ok) {
+      const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: "provider_" + (r.status || "network"), nextStage: "reconnect a valid Supabase token / check token permissions" });
+      return { reply: en ? `Supabase setup stays pending — the connected token's project list failed (${r.status || "network"}). Nothing was created or faked.` : `Supabase setup pending lone undhi — connect chesina token project list fail ayyindhi (${r.status || "network"}). Emi create cheyyaledhu, fake cheyyaledhu.`, intent: "supabase", pending: true, pending_job: rec.id, provider_status: r.status || 0 };
+    }
+    const projects = (Array.isArray(r.data) ? r.data : []).map(supabaseProjectView).filter(Boolean);
+    const wired = await supabaseWiring(env, u.n);
+    const names = projects.slice(0, 5).map(x => x.name || x.ref).join(", ");
+    return { reply: en ? `Supabase is connected ✓ — ${projects.length} project(s) on your account${names ? ": " + names : ""}.${wired ? ` App env is wired to ${wired.name || wired.ref}.` : " Tell me a project name to create one, or which project to wire into your apps — creating a project needs that explicit go-ahead."}` : `Supabase connect ayyi undhi ✓ — nee account lo ${projects.length} project(s)${names ? ": " + names : ""}.${wired ? ` App env ${wired.name || wired.ref} ki wire ayyi undhi.` : " Kotha project ki peru cheppu, leda ee project ni apps ki wire cheyyalo cheppu — project create ki aa clear go-ahead kavali."}`, intent: "supabase", pending: false, connected: true, projects: projects.map(x => ({ ref: x.ref, name: x.name, status: x.status, url: x.url })) };
   }
   if (it.kind === "keys") {
     const providers = it.provider ? [it.provider] : null;
@@ -11300,31 +11625,13 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     const acct = { ...((u && u.acct) || {}), email };
     const r = await serversProvision(env, { n: u.n, acct, tok: u.tok || "" }, { scopedConsent: scopedChatConsent("server") }, lang).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
     if (r && r.ok) return { reply: en ? "Server setup started — the real server-only Cloudflare chain is running (not a website deploy). I'll report here when it finishes." : "Server setup start chesa — real server-only Cloudflare chain nadusthundhi (website deploy kaadhu). Ayyaka ikkade cheptha.", intent: "server", setup_started: true, setup_job: r.job || null };
-    return { reply: (r && r.error) || (en ? "Server setup did not start." : "Server setup start avvaledu."), intent: "server", setup_started: false, already_running: !!(r && r.alreadyRunning) };
+    return { reply: (r && r.error) || (en ? "Server setup did not start." : "Server setup start avvaledu."), intent: "server", setup_started: false, pending: !!(r && r.pending), needs_token: !!(r && r.needsToken), already_running: !!(r && r.alreadyRunning) };
   }
   if (it.kind === "six-servers") {
-    const existing = await sixLoopGet(env, u.n).catch(() => null);
-    if (existing && existing.state === "running") return { reply: en ? "The 6-server loop is already running." : "6-server loop already nadusthondhi.", intent: "six-servers", setup_started: false, already_running: true };
-    const accounts = [], missing = [];
-    for (const r of CHAIN6) {
-      const login = await openSavedLogin(env, u.n, sixLoginProv(r.id)).catch(() => null);
-      if (!(login && login.email)) { missing.push(r.idx + 1); continue; }
-      accounts.push({ id: r.id, sub: r.sub, email: login.email, hasLogin: true, hasToken: await sixHasToken(env, u.n, r.id) });
-    }
-    if (missing.length) {
-      const rec = await chatPendingJob(env, u.n, "six-servers", { request: raw.slice(0, 600), missingLogins: missing, nextStage: "save the six account logins, then start the six-card loop" });
-      return { reply: en ? `6-server setup is pending — logins are missing for server(s) ${missing.join(", ")}, so the loop did NOT start. The pending job is saved; once those logins are saved it can run.` : `6-server setup pending — server(s) ${missing.join(", ")} ki logins levu, andhuke loop start avvaledu. Pending job save chesa; aa logins save ayyaka run avuthundhi.`, intent: "six-servers", pending: true, pending_job: rec.id, missing };
-    }
-    const scopedConsent = scopedChatConsent("six-servers");
-    const pg = await permCheck(env, u.n, "server_setup", { microStep: validScopedChatConsent(scopedConsent, "six-servers"), lang, target: "6 backup servers", action: "start the 6-server setup loop" });
-    if (!pg.allowed) return { reply: pg.ask.prompt, intent: "six-servers", setup_started: false };
-    await env.KV.put(`setupconsent:${u.n}`, JSON.stringify({ at: Date.now(), scope: "server", kind: "six-servers", scoped: true, via: scopedConsent.source, providers: ["cloudflare"], email: await chatUserEmail(env, u) }), { expirationTtl: 86400 * 30 });
-    await sixBackupSingleToken(env, u.n).catch(() => null);
-    const loop = sixLoopNew(accounts);
-    await sixLoopPut(env, u.n, loop);
-    await permAudit(env, u.n, { cls: "server_setup", target: "6 backup servers loop", basis: pg.basis, result: "done" });
-    await sixLoopStep(env, u.n, lang).catch(() => null);
-    return { reply: en ? "6-server setup started — the real six-card loop is running. I'll report here as each server finishes." : "6-server setup start chesa — real six-card loop nadusthundhi. Prathi server ayyaka ikkade cheptha.", intent: "six-servers", setup_started: true };
+    // SAFE DEPLOY: never start the six-account loop, even with logins
+    // on file. Durable pending record + the one-authorized-account route.
+    const rec = await chatPendingJob(env, u.n, "six-servers", { request: raw.slice(0, 600), disabled: true, nextStage: "one server on the owner's own existing Cloudflare account with a securely saved authorized token" });
+    return { reply: multiAccountDisabledReply(en), intent: "six-servers", pending: true, disabled: true, pending_job: rec.id, setup_started: false };
   }
   if (it.kind === "app") {
     const wants = [];
@@ -11332,16 +11639,20 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     if (/\blogin\b|\bauth\b/i.test(raw)) wants.push("login/auth");
     if (/\bdeploy\b/i.test(raw)) wants.push("deploy");
     if (it.supabase) wants.push("Supabase");
-    let pend = null;
-    if (it.supabase) pend = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), nextStage: "Supabase provider: secure credentials, project, schema, Auth/RLS, verification" });
-    const task = raw.slice(0, 380) + `\nBuild this app itself and test it.${wants.length ? ` Requested setup: ${wants.join(", ")}.` : ""} Do not fake a backend, database, login or deploy: if the real setup is not available to you, build what you can, wire a clear configuration point, and report that setup as pending.`;
+    let pend = null, sbWired = null;
+    if (it.supabase) {
+      sbWired = await supabaseWiring(env, u.n);
+      if (!sbWired) pend = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: (await supabaseTokenFor(env, u.n)) ? "project_not_wired" : "no_supabase_token", nextStage: "connect Supabase token / wire a project app env, then schema, Auth/RLS, verification" });
+    }
+    const sbEnv = sbWired ? ` Supabase app env is REAL and wired (publishable key only, RLS-governed; no secret/service_role key exists in this job): SUPABASE_URL=${sbWired.url} SUPABASE_PUBLISHABLE_KEY=${sbWired.publishableKey}. Use these exact env names. Tables/schema/Auth/RLS are NOT proven to exist — build against the env, and report schema setup as pending unless you verified it.` : "";
+    const task = raw.slice(0, 380) + `\nBuild this app itself and test it.${wants.length ? ` Requested setup: ${wants.join(", ")}.` : ""}${sbEnv} Do not fake a backend, database, login or deploy: if the real setup is not available to you, build what you can, wire a clear configuration point, and report that setup as pending.`;
     const r = await chatStartAgentJob(env, u.n, task, lang).catch(() => ({ ok: false, error: "dispatch" }));
     if (!r.ok) {
       const rec = await chatPendingJob(env, u.n, "app", { request: raw.slice(0, 600), wants, reason: r.error || "dispatch" });
       const why = r.error === "busy" ? (en ? "an agent job is already running" : "oka agent job already nadusthundhi") : r.error === "quota" ? (r.msg || (en ? "not enough tokens" : "tokens saripovu")) : (en ? "the agent machine didn't start" : "agent machine start avvaledu");
       return { reply: en ? `App job saved as pending — ${why}. Nothing was faked as started.` : `App job pending ga save chesa — ${why}. Start ayyinattu fake cheyyaledhu.`, intent: "app", pending: true, pending_job: rec.id, agent_started: false };
     }
-    const backend = wants.length ? (en ? ` The real ${wants.join("/")} setup is not configured yet — it stays a pending stage until verified, and the agent was told not to fake it.` : ` Real ${wants.join("/")} setup inka configure avvaledu — verify ayye varaku pending stage ye, agent ki fake cheyyakudadhu ani cheppa.`) : "";
+    const backend = sbWired ? (en ? ` Your wired Supabase project (${sbWired.name || sbWired.ref}) env went to the agent (publishable key only); schema/Auth/RLS stay a pending stage until verified.` : ` Nee wired Supabase project (${sbWired.name || sbWired.ref}) env agent ki vellindhi (publishable key maatrame); schema/Auth/RLS verify ayye varaku pending stage ye.`) : wants.length ? (en ? ` The real ${wants.join("/")} setup is not configured yet — it stays a pending stage until verified, and the agent was told not to fake it.` : ` Real ${wants.join("/")} setup inka configure avvaledu — verify ayye varaku pending stage ye, agent ki fake cheyyakudadhu ani cheppa.`) : "";
     return { reply: (en ? "App build started — my agent is building it and will report here when it's done." : "App build start chesa — naa agent build chesthundhi, ayyaka ikkade cheptha.") + backend, intent: "app", agent_started: true, agent_job: r.job || null, ...(pend ? { pending: true, pending_job: pend.id } : {}) };
   }
   return null;
@@ -11762,10 +12073,11 @@ async function onboardAdvance(env, n) {
   if (ob.legs.servers !== "done") {
     const consent = parseRec(await env.KV.get(`setupconsent:${n}`));
     if (consent && /server/.test(String(consent.scope || "")) && !(consent.scoped && consent.kind === "server")) {
-      if (servers.servers.length < NORMAL_MAX_BACKUPS) {
+      // SAFE DEPLOY: one server only; never fill to six, never auto-add.
+      if (servers.servers.length < 1) {
         const r = await serversProvision(env, { n, acct: { email: ob.email || consent.email || "", name: "", phone: "" } }, { onboard: true }, "te").catch(() => null);
         if (r && r.ok) { ob.legs.servers = "running"; await onboardPut(env, n, ob); }
-      } else if (autoLeft > 0) {
+      } else if (!MULTI_ACCOUNT_SETUP_DISABLED && autoLeft > 0) {
         // Cycle auto-add: 3 extra servers, one per registration, under
         // the standing one-allow — no consent flag, permCheck passes
         // only on the stored grant. Decrement only on success so a
@@ -13206,6 +13518,7 @@ async function sixDispatchAccount(env, u, n, idx, lang) {
   return { ok: true, job: r.job || "" };
 }
 async function sixLoopStep(env, n, lang) {
+  if (MULTI_ACCOUNT_SETUP_DISABLED) return { ok: false, disabled: true, pending: true, error: multiAccountDisabledReply(lang === "en"), loop: null };
   const loop = await sixLoopGet(env, n).catch(() => null);
   if (!loop || loop.state !== "running") return { ok: true, loop: loop ? sixLoopPublic(loop, await serversList(env, n).catch(() => ({ servers: [] }))) : null, done: true };
   const lockKey = `sixloop:step:${n}`;
@@ -13367,6 +13680,7 @@ async function sixLoopSweep(env) {
 async function appSixServers(req, env, u, p, body, lang, url) {
   const en = lang === "en";
   if (p === "setup/servers/chain" && req.method === "GET") return appJson(req, await sixChainPublic(env, u.n));
+  if (MULTI_ACCOUNT_SETUP_DISABLED && req.method !== "GET") return appJson(req, { ok: false, disabled: true, pending: true, error: multiAccountDisabledReply(en) }, 403);
   if (p === "setup/servers/accounts" && req.method === "POST") {
     // One submit, six rows. Password optional per row: blank means
     // "Julie creates the account" — she generates a strong password,
@@ -13502,6 +13816,7 @@ const SIX_PHONE_MAX_STEPS = 60;
 const SIX_PHONE_URLS = ["https://dash.cloudflare.com/sign-up", "https://dash.cloudflare.com/login", "https://dash.cloudflare.com/profile/api-tokens", "https://mail.google.com/", "https://dash.cloudflare.com/"];
 function sixPhoneTaskId() { try { return "pt" + crypto.randomUUID().replace(/-/g, "").slice(0, 12); } catch { return "pt" + String(Date.now()).slice(-8) + Math.random().toString(16).slice(2, 6); } }
 async function sixPhoneTaskCreate(env, n, idx) {
+  if (MULTI_ACCOUNT_SETUP_DISABLED) return null;
   const row = sixRow(idx);
   const login = await openSavedLogin(env, n, sixLoginProv(row.id)).catch(() => null);
   if (!(login && login.email)) return null;
@@ -13846,13 +14161,18 @@ async function serversProvision(env, u, body, lang) {
   // the 7th-9th servers only via auto-add (pool-exhausted), under the
   // standing one-allow. autoAdd carries NO consent flag — permCheck
   // above passes only on a real stored grant.
-  const autoAdd = !!(body && body.autoAdd);
-  const cap = autoAdd ? MAX_BACKUPS : NORMAL_MAX_BACKUPS;
-  if (cur.servers.length >= cap) return { ok: false, error: autoAdd ? (en ? "Pool full — 10 servers already." : "Pool full — 10 servers already unnayi.") : (en ? "Pool full — 7 servers already." : "Pool full — 7 servers already unnayi.") };
+  const autoAdd = !MULTI_ACCOUNT_SETUP_DISABLED && !!(body && body.autoAdd);
+  const cap = MULTI_ACCOUNT_SETUP_DISABLED ? 1 : (autoAdd ? MAX_BACKUPS : NORMAL_MAX_BACKUPS);
+  if (cur.servers.length >= cap) return { ok: false, alreadyRunning: false, error: en ? "One authorized server is already set up — multi-account server pools are disabled." : "Okka authorized server already undhi — multi-account server pools disabled." };
   const prev = parseRec(await env.KV.get(`setupchain:${u.n}`));
   if (prev) { const stalled = await setupWatchdog(env, u.n, prev).catch(() => null); if (!stalled) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true }; }
   const email = String((u.acct && u.acct.email) || "").trim().slice(0, 120);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: en ? "An account email is needed for the server setup." : "Server setup kosam account email kavali." };
+  // SAFE DEPLOY: one server, own existing account, authorized token
+  // only. Without a securely saved Cloudflare token nothing is
+  // dispatched — no browser sign-in, no signup, no captcha step.
+  const cfSaved = await openKeyAny(env, u.n, "cloudflare", email).catch(() => ({ key: "" }));
+  if (!cfSaved.key) return { ok: false, pending: true, needsToken: true, error: en ? "Server setup is pending — no authorized Cloudflare API token is saved yet. Create one on your own Cloudflare account and save it in Setup (never in chat); then I can deploy one server API-only." : "Server setup pending — authorized Cloudflare API token inka save avvaledu. Nee own Cloudflare account lo create chesi Setup lo save cheyyi (chat lo kaadhu); appudu okka server API-only ga deploy chestha." };
   await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: "server", kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true }), providers: ["cloudflare"], email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 });
   // serverOnly + noAccountCreate: the runner signs in to the user's
   // EXISTING free Cloudflare account (Take Control pause) — it never
@@ -14533,6 +14853,26 @@ async function setupStartNext(env, n) {
         await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
         try { await autoLogAppend(env, n, { provider: nextId, action: "stored-key-invalid", why: String(stored.detail || "stored key invalid"), result: "failed" }); } catch {}
       }
+    }
+  }
+  // SAFE DEPLOY central gate (every chain entry: chat, app, WA,
+  // autocheck, onboarding): a provider with no valid stored key is
+  // NEVER sent to an automated signup/sign-in browser flow. Allowed
+  // to proceed: Gemini through the owner's existing Google OAuth
+  // grant (official APIs, fails closed without one), and Cloudflare
+  // only with an already-sealed authorized token (API-only job).
+  // Everything else is recorded honestly as needing the official
+  // account + securely saved key, and the chain moves on.
+  {
+    let safeOk = nextId === "gemini";
+    if (nextId === "cloudflare") { const f = await openKeyAny(env, n, "cloudflare", chain.email).catch(() => ({ key: "" })); safeOk = !!f.key; }
+    if (!safeOk) {
+      if (!chain.failed.includes(nextId)) chain.failed.push(nextId);
+      chain.failReason = chain.failReason || {};
+      chain.failReason[nextId] = "official-account-required: save an authorized key in Setup";
+      chain.current = null;
+      await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+      return setupStartNext(env, n);
     }
   }
   // v42: double-advance guard — the runner's result + terminal progress
