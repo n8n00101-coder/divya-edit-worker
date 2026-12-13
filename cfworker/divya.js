@@ -3527,6 +3527,21 @@ async function alltimeCovers(env, n, cls, taskId) {
   return !!(rec && Array.isArray(rec.kinds) && rec.kinds.includes(cls));
 }
 // ===== P1 permission broker — end =====
+// SAFE DEPLOY (2026-12-13): multi-account free-limit loops and automated
+// provider signups are DISABLED in code, not by a flag a request can flip.
+// Legitimate routes only: the owner's own existing account through an
+// official API/OAuth flow, or a securely saved authorized key/token
+// (keys/save tests before sealing). No fake/multiple accounts, no
+// captcha bypass, no automated signup against provider rules. The
+// six-card machinery below stays readable for status, but every
+// mutating entry (chat, endpoints, phone task, loop step, cron sweep)
+// fails closed; onboarding may provision at most ONE server, and only
+// with an already-sealed Cloudflare token (API-only runner job).
+const MULTI_ACCOUNT_SETUP_DISABLED = true;
+function multiAccountDisabledReply(en) {
+  return en ? "Multi-account / 6-server setup is disabled — Julie will not create or cycle multiple accounts to get around a free limit. One server on your own existing Cloudflare account is the safe route: save an authorized Cloudflare API token in Setup, then say 'server setup cheyu'."
+    : "Multi-account / 6-server setup disabled — free limit kosam Julie multiple accounts create/cycle cheyyadhu. Nee own existing Cloudflare account lo okka server ye safe route: Setup lo authorized Cloudflare API token save chesi, 'server setup cheyu' ani cheppu.";
+}
 
 // v135 post options: Julie sets platform special options herself.
 // Pure normalizers (test-extracted). Unsupported options are NAMED,
@@ -7460,7 +7475,9 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   await env.KV.delete(`wafeed:${user}`).catch(() => {}); // v111: a new job starts quiet — a feed never carries over
   const next = await setupStartNext(env, user);
   if (!next.ok) { await env.KV.delete(`setupchain:${user}`).catch(() => {}); return "Setup machine start avvaledu — konchem sepu tarvatha malli 'setup cheyu' ani cheppu."; }
-  return "Allow theeskunna ✓ Setup start chesa — accounts, keys anni nene create chestha. Progress ikkade cheptha; code vasthe ikkade adugutha, type cheyyi chaalu.";
+  if (next.done) { const fin = parseRec(await env.KV.get(`setupdone:${user}`)); const okN = fin && fin.keys ? Object.keys(fin.keys).length : 0;
+    return okN ? `Setup check ayyindhi ✓ — save ayina authorized keys verify chesa (${okN} unnayi). Kotha provider accounts nenu create cheyyanu; kavalsina provider lo nee own account tho key theeskoni Setup lo save cheyyi, nenu verify chesi vadatha.` : "Setup check ayyindhi — save ayina authorized keys levu, andhuke emi start cheyyaledhu. Nenu provider accounts create cheyyanu; nee own account tho key theeskoni Setup lo save cheyyi (chat lo kaadhu), nenu verify chesi vadatha."; }
+  return "Allow theeskunna ✓ Authorized setup start chesa — save ayina keys / nee Google grant mathrame vadatha, kotha accounts create cheyyanu. Progress ikkade cheptha.";
 }
 const WA_ALLOW_RX = /^\s*(sare|sari|ok|okay|allow|avunu|haa|cheyu|cheyyi|start\s*cheyu|proceed|yes)\s*[.!]*\s*$/i;
 // The WA allow flow: Julie asked the allow in this chat -> the user's
@@ -10789,6 +10806,9 @@ async function profileJobActive(env, n) {
   return null;
 }
 async function startBrowseJob(env, n, task, startUrl, opts = {}) {
+  // SAFE DEPLOY: the general browser never creates provider accounts
+  // or works a captcha/human check; identity steps are the owner's.
+  if (/\b(sign\s*up|signup|register|create\s+(an?\s+)?account|account\s+create|captcha|human\s+check)\b/i.test(String(task || "") + " " + String(startUrl || ""))) return { ok: false, error: "official-account-required" };
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: "machine" };
   // P1 broker: a browse start needs a basis — both live callers are
   // explicit user orders (chat browse order / app browse tap) and pass
@@ -11122,31 +11142,13 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     const acct = { ...((u && u.acct) || {}), email };
     const r = await serversProvision(env, { n: u.n, acct, tok: u.tok || "" }, { scopedConsent: scopedChatConsent("server") }, lang).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
     if (r && r.ok) return { reply: en ? "Server setup started — the real server-only Cloudflare chain is running (not a website deploy). I'll report here when it finishes." : "Server setup start chesa — real server-only Cloudflare chain nadusthundhi (website deploy kaadhu). Ayyaka ikkade cheptha.", intent: "server", setup_started: true, setup_job: r.job || null };
-    return { reply: (r && r.error) || (en ? "Server setup did not start." : "Server setup start avvaledu."), intent: "server", setup_started: false, already_running: !!(r && r.alreadyRunning) };
+    return { reply: (r && r.error) || (en ? "Server setup did not start." : "Server setup start avvaledu."), intent: "server", setup_started: false, pending: !!(r && r.pending), needs_token: !!(r && r.needsToken), already_running: !!(r && r.alreadyRunning) };
   }
   if (it.kind === "six-servers") {
-    const existing = await sixLoopGet(env, u.n).catch(() => null);
-    if (existing && existing.state === "running") return { reply: en ? "The 6-server loop is already running." : "6-server loop already nadusthondhi.", intent: "six-servers", setup_started: false, already_running: true };
-    const accounts = [], missing = [];
-    for (const r of CHAIN6) {
-      const login = await openSavedLogin(env, u.n, sixLoginProv(r.id)).catch(() => null);
-      if (!(login && login.email)) { missing.push(r.idx + 1); continue; }
-      accounts.push({ id: r.id, sub: r.sub, email: login.email, hasLogin: true, hasToken: await sixHasToken(env, u.n, r.id) });
-    }
-    if (missing.length) {
-      const rec = await chatPendingJob(env, u.n, "six-servers", { request: raw.slice(0, 600), missingLogins: missing, nextStage: "save the six account logins, then start the six-card loop" });
-      return { reply: en ? `6-server setup is pending — logins are missing for server(s) ${missing.join(", ")}, so the loop did NOT start. The pending job is saved; once those logins are saved it can run.` : `6-server setup pending — server(s) ${missing.join(", ")} ki logins levu, andhuke loop start avvaledu. Pending job save chesa; aa logins save ayyaka run avuthundhi.`, intent: "six-servers", pending: true, pending_job: rec.id, missing };
-    }
-    const scopedConsent = scopedChatConsent("six-servers");
-    const pg = await permCheck(env, u.n, "server_setup", { microStep: validScopedChatConsent(scopedConsent, "six-servers"), lang, target: "6 backup servers", action: "start the 6-server setup loop" });
-    if (!pg.allowed) return { reply: pg.ask.prompt, intent: "six-servers", setup_started: false };
-    await env.KV.put(`setupconsent:${u.n}`, JSON.stringify({ at: Date.now(), scope: "server", kind: "six-servers", scoped: true, via: scopedConsent.source, providers: ["cloudflare"], email: await chatUserEmail(env, u) }), { expirationTtl: 86400 * 30 });
-    await sixBackupSingleToken(env, u.n).catch(() => null);
-    const loop = sixLoopNew(accounts);
-    await sixLoopPut(env, u.n, loop);
-    await permAudit(env, u.n, { cls: "server_setup", target: "6 backup servers loop", basis: pg.basis, result: "done" });
-    await sixLoopStep(env, u.n, lang).catch(() => null);
-    return { reply: en ? "6-server setup started — the real six-card loop is running. I'll report here as each server finishes." : "6-server setup start chesa — real six-card loop nadusthundhi. Prathi server ayyaka ikkade cheptha.", intent: "six-servers", setup_started: true };
+    // SAFE DEPLOY: never start the six-account loop, even with logins
+    // on file. Durable pending record + the one-authorized-account route.
+    const rec = await chatPendingJob(env, u.n, "six-servers", { request: raw.slice(0, 600), disabled: true, nextStage: "one server on the owner's own existing Cloudflare account with a securely saved authorized token" });
+    return { reply: multiAccountDisabledReply(en), intent: "six-servers", pending: true, disabled: true, pending_job: rec.id, setup_started: false };
   }
   if (it.kind === "app") {
     const wants = [];
@@ -11588,10 +11590,11 @@ async function onboardAdvance(env, n) {
   if (ob.legs.servers !== "done") {
     const consent = parseRec(await env.KV.get(`setupconsent:${n}`));
     if (consent && /server/.test(String(consent.scope || "")) && !(consent.scoped && consent.kind === "server")) {
-      if (servers.servers.length < NORMAL_MAX_BACKUPS) {
+      // SAFE DEPLOY: one server only; never fill to six, never auto-add.
+      if (servers.servers.length < 1) {
         const r = await serversProvision(env, { n, acct: { email: ob.email || consent.email || "", name: "", phone: "" } }, { onboard: true }, "te").catch(() => null);
         if (r && r.ok) { ob.legs.servers = "running"; await onboardPut(env, n, ob); }
-      } else if (autoLeft > 0) {
+      } else if (!MULTI_ACCOUNT_SETUP_DISABLED && autoLeft > 0) {
         // Cycle auto-add: 3 extra servers, one per registration, under
         // the standing one-allow — no consent flag, permCheck passes
         // only on the stored grant. Decrement only on success so a
@@ -13032,6 +13035,7 @@ async function sixDispatchAccount(env, u, n, idx, lang) {
   return { ok: true, job: r.job || "" };
 }
 async function sixLoopStep(env, n, lang) {
+  if (MULTI_ACCOUNT_SETUP_DISABLED) return { ok: false, disabled: true, pending: true, error: multiAccountDisabledReply(lang === "en"), loop: null };
   const loop = await sixLoopGet(env, n).catch(() => null);
   if (!loop || loop.state !== "running") return { ok: true, loop: loop ? sixLoopPublic(loop, await serversList(env, n).catch(() => ({ servers: [] }))) : null, done: true };
   const lockKey = `sixloop:step:${n}`;
@@ -13193,6 +13197,7 @@ async function sixLoopSweep(env) {
 async function appSixServers(req, env, u, p, body, lang, url) {
   const en = lang === "en";
   if (p === "setup/servers/chain" && req.method === "GET") return appJson(req, await sixChainPublic(env, u.n));
+  if (MULTI_ACCOUNT_SETUP_DISABLED && req.method !== "GET") return appJson(req, { ok: false, disabled: true, pending: true, error: multiAccountDisabledReply(en) }, 403);
   if (p === "setup/servers/accounts" && req.method === "POST") {
     // One submit, six rows. Password optional per row: blank means
     // "Julie creates the account" — she generates a strong password,
@@ -13328,6 +13333,7 @@ const SIX_PHONE_MAX_STEPS = 60;
 const SIX_PHONE_URLS = ["https://dash.cloudflare.com/sign-up", "https://dash.cloudflare.com/login", "https://dash.cloudflare.com/profile/api-tokens", "https://mail.google.com/", "https://dash.cloudflare.com/"];
 function sixPhoneTaskId() { try { return "pt" + crypto.randomUUID().replace(/-/g, "").slice(0, 12); } catch { return "pt" + String(Date.now()).slice(-8) + Math.random().toString(16).slice(2, 6); } }
 async function sixPhoneTaskCreate(env, n, idx) {
+  if (MULTI_ACCOUNT_SETUP_DISABLED) return null;
   const row = sixRow(idx);
   const login = await openSavedLogin(env, n, sixLoginProv(row.id)).catch(() => null);
   if (!(login && login.email)) return null;
@@ -13672,13 +13678,18 @@ async function serversProvision(env, u, body, lang) {
   // the 7th-9th servers only via auto-add (pool-exhausted), under the
   // standing one-allow. autoAdd carries NO consent flag — permCheck
   // above passes only on a real stored grant.
-  const autoAdd = !!(body && body.autoAdd);
-  const cap = autoAdd ? MAX_BACKUPS : NORMAL_MAX_BACKUPS;
-  if (cur.servers.length >= cap) return { ok: false, error: autoAdd ? (en ? "Pool full — 10 servers already." : "Pool full — 10 servers already unnayi.") : (en ? "Pool full — 7 servers already." : "Pool full — 7 servers already unnayi.") };
+  const autoAdd = !MULTI_ACCOUNT_SETUP_DISABLED && !!(body && body.autoAdd);
+  const cap = MULTI_ACCOUNT_SETUP_DISABLED ? 1 : (autoAdd ? MAX_BACKUPS : NORMAL_MAX_BACKUPS);
+  if (cur.servers.length >= cap) return { ok: false, alreadyRunning: false, error: en ? "One authorized server is already set up — multi-account server pools are disabled." : "Okka authorized server already undhi — multi-account server pools disabled." };
   const prev = parseRec(await env.KV.get(`setupchain:${u.n}`));
   if (prev) { const stalled = await setupWatchdog(env, u.n, prev).catch(() => null); if (!stalled) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true }; }
   const email = String((u.acct && u.acct.email) || "").trim().slice(0, 120);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: en ? "An account email is needed for the server setup." : "Server setup kosam account email kavali." };
+  // SAFE DEPLOY: one server, own existing account, authorized token
+  // only. Without a securely saved Cloudflare token nothing is
+  // dispatched — no browser sign-in, no signup, no captcha step.
+  const cfSaved = await openKeyAny(env, u.n, "cloudflare", email).catch(() => ({ key: "" }));
+  if (!cfSaved.key) return { ok: false, pending: true, needsToken: true, error: en ? "Server setup is pending — no authorized Cloudflare API token is saved yet. Create one on your own Cloudflare account and save it in Setup (never in chat); then I can deploy one server API-only." : "Server setup pending — authorized Cloudflare API token inka save avvaledu. Nee own Cloudflare account lo create chesi Setup lo save cheyyi (chat lo kaadhu); appudu okka server API-only ga deploy chestha." };
   await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: "server", kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true }), providers: ["cloudflare"], email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 });
   // serverOnly + noAccountCreate: the runner signs in to the user's
   // EXISTING free Cloudflare account (Take Control pause) — it never
@@ -14359,6 +14370,26 @@ async function setupStartNext(env, n) {
         await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
         try { await autoLogAppend(env, n, { provider: nextId, action: "stored-key-invalid", why: String(stored.detail || "stored key invalid"), result: "failed" }); } catch {}
       }
+    }
+  }
+  // SAFE DEPLOY central gate (every chain entry: chat, app, WA,
+  // autocheck, onboarding): a provider with no valid stored key is
+  // NEVER sent to an automated signup/sign-in browser flow. Allowed
+  // to proceed: Gemini through the owner's existing Google OAuth
+  // grant (official APIs, fails closed without one), and Cloudflare
+  // only with an already-sealed authorized token (API-only job).
+  // Everything else is recorded honestly as needing the official
+  // account + securely saved key, and the chain moves on.
+  {
+    let safeOk = nextId === "gemini";
+    if (nextId === "cloudflare") { const f = await openKeyAny(env, n, "cloudflare", chain.email).catch(() => ({ key: "" })); safeOk = !!f.key; }
+    if (!safeOk) {
+      if (!chain.failed.includes(nextId)) chain.failed.push(nextId);
+      chain.failReason = chain.failReason || {};
+      chain.failReason[nextId] = "official-account-required: save an authorized key in Setup";
+      chain.current = null;
+      await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+      return setupStartNext(env, n);
     }
   }
   // v42: double-advance guard — the runner's result + terminal progress
