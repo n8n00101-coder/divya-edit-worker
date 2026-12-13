@@ -1797,9 +1797,9 @@ async function appAuth(env, req) {
     const [, uid, pwv] = n.split(":"); const a = await acctGet(env, uid);
     if (!a || String(a.pwv) !== pwv) return null;
     const id = a.phone || `u_${uid}`; const al = a.phone ? appAllowed(env, a.phone) : { ok: false, owner: false };
-    return { n: id, ok: true, owner: al.owner, friend: al.ok && !al.owner, acct: a, tok: t };
+    return { n: id, ok: true, owner: al.owner, friend: al.ok && !al.owner, acct: a, tok: t, sessVal: n };
   }
-  return { n, ...appAllowed(env, n), tok: t };
+  return { n, ...appAllowed(env, n), tok: t, sessVal: n };
 }
 // R30: create-from-scratch orders in app chat (no footage needed). Own-footage
 // signals ("ee video ni", "upload chesa") mean EDIT; everything else that orders
@@ -4598,7 +4598,11 @@ async function appApi(req, env, url, ctx) {
   if (p.startsWith("lingermodel/")) return lingerModelProxy(req, env, p, body); // Linger BYOK proxy: pre-auth, Bearer check inside
   if (p.startsWith("voice/runner/")) return appVoiceRunner(req, env, p, url, body); // v50 (V4): pre-auth, x-runner-key inside
   const u = await appAuth(env, req);
-  if (!u || !u.ok) return appJson(req, { ok: false, error: "login" }, 401);
+  /* v220: session_invalid ONLY when a well-formed bearer was presented
+     and the KV lookup completed without a live session (a KV throw is a
+     5xx, never this). Missing/malformed credentials are a plain 401 the
+     app must never read as "your saved login died". */
+  if (!u || !u.ok) { const bt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim(); return appJson(req, { ok: false, error: "login", ...(/^[a-f0-9]{48}$/.test(bt) && !u ? { session_invalid: true } : {}) }, 401); }
   const lang = body.lang === "en" || url.searchParams.get("lang") === "en" ? "en" : "te";
   // Scale hardening: per-user rate limits by route class. Reads stay
   // generous (polling), chat is bounded, heavy starts are tightest.
@@ -4640,6 +4644,7 @@ async function appApi(req, env, url, ctx) {
   if (p === "phone-task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await sixPhoneTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "chat") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); } let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.id && t.kind === "chat") tasks.push(t); } } catch {} tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); const active = tasks.find(t => t.state !== "done" && t.state !== "failed") || tasks[0] || null; return appJson(req, { ok: true, task: chatPhoneTaskPublic(active) }); }
   if (p === "phone-task/step" && req.method === "POST") { const r = await chatPhoneTaskStep(env, u, body); return appJson(req, r, r.ok ? 200 : 400); }
   if (p === "phone-task/result" && req.method === "POST") { const r = await chatPhoneTaskResult(env, u.n, body); return appJson(req, r, r.ok ? 200 : 400); }
+  if (p === "session/refresh" && req.method === "POST") { await env.KV.put(`sess:${u.tok}`, u.sessVal, { expirationTtl: 86400 * 30 }); return appJson(req, { ok: true, ttl_days: 30 }); } // v220 sliding session: active users never hit a fixed 30-day wall (client calls at most daily)
   if (p === "logout" && req.method === "POST") { await env.KV.delete(`sess:${(req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim()}`); return appJson(req, { ok: true }); }
   if (p === "me") { const a = u.acct; const pubid = await pubIdForIdentity(env, u); const waPhone = await waLinkedPhoneForUser(env, u); try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, wa_phone: waPhone, pubid, owner: u.owner, admin: await isAdminLinked(env, u), premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "", pubid, wa_phone: waPhone } : null }); }
   if (p === "connect/whatsapp/code" && req.method === "POST") { const r = await waConnectCodeCreate(env, u); return appJson(req, r, r.ok ? 200 : 400); }

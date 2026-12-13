@@ -19,12 +19,14 @@ const apiPool = createJulieApiPool({
 });
 let API = (apiPool.getState().servers[0] || {}).bases?.[0] || PRIMARY_SERVER.bases[0];
 function activeServerId() { return apiPool.getState().activeId || "primary"; }
-function tokenForActive() { const id = activeServerId(); if (id === "primary") return S.token; try { return (JSON.parse(localStorage.getItem("dv_toks") || "{}"))[id] || ""; } catch { return ""; } }
+function tokenForServer(id) { if (!id || id === "primary") return S.token; try { return (JSON.parse(localStorage.getItem("dv_toks") || "{}"))[id] || ""; } catch { return ""; } }
+function tokenForActive() { return tokenForServer(activeServerId()); }
+function clearTokenFor(id) { if (!id || id === "primary") return; try { const m = JSON.parse(localStorage.getItem("dv_toks") || "{}"); delete m[id]; localStorage.setItem("dv_toks", JSON.stringify(m)); } catch {} }
 function saveTokenForActive(tok) { const id = activeServerId(); if (id === "primary") return; try { const m = JSON.parse(localStorage.getItem("dv_toks") || "{}"); if (tok) m[id] = tok; else delete m[id]; localStorage.setItem("dv_toks", JSON.stringify(m)); } catch {} }
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v219";
+const APP_V = "julie-v220";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -461,7 +463,9 @@ async function apiFetch(path, opts, primary) {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const r = primary ? await apiPool.requestPrimary(path, opts) : await apiPool.request(path, opts);
-      API = r.base; netState(true); return r.response;
+      API = r.base; netState(true);
+      try { r.response.__julie = { serverId: r.server && r.server.id, tokenSent: !!r.tokenSent }; } catch {}
+      return r.response;
     } catch (e) {
       lastErr = e;
       if ((e.kind || "network") !== "network" || e.hardStop) break;
@@ -471,6 +475,7 @@ async function apiFetch(path, opts, primary) {
     }
   }
   const e = lastErr;
+  if (e.kind === "auth") throw e; // no saved session is not a network failure
   netState(false, e.kind || "network");
   const err = new Error("net"); err.attempts = e.attempts || []; err.kind = e.kind || "network"; throw err;
 }
@@ -488,32 +493,60 @@ const CACHEABLE_GET = /^(status|me|prefs)(\?|$)/;
 async function sessionDead(forceId) {
   try {
     const st = apiPool.getState();
-    const srv = st.servers.find(x => x.id === (forceId || activeServerId())) || st.servers[0];
-    if (!srv) return true;
-    const pd = await apiPool.probeDetail(srv);
+    const srv = st.servers.find(x => x.id === (forceId || activeServerId()));
+    if (!srv) return false; // v220: unknown server proves nothing — keep the session
+    const pd = await apiPool.probeDetail(srv, true, true); // forced + strict health-state, never a cached/plain-health guess
     if (!pd.ok) { netState(false, pd.kind); return false; }
   } catch { return false; }
   return true;
 }
-async function api(path, { method = "GET", json, form, primary = false } = {}) {
-  const cacheKey = method === "GET" && CACHEABLE_GET.test(path) ? path + "|" + S.lang + "|" + activeServerId() : null;
+/* v220: identical GETs already in flight share one request — boot,
+   routing and polls used to stack duplicate reads (and duplicate
+   renders) on a slow phone network. */
+const apiInflight = new Map();
+async function api(path, opts = {}) {
+  if ((opts.method || "GET") !== "GET") return apiOnce(path, opts);
+  const k = path + "|" + S.lang + "|" + (opts.primary ? "primary" : "pool");
+  if (apiInflight.has(k)) return apiInflight.get(k);
+  const q = apiOnce(path, opts).finally(() => { if (apiInflight.get(k) === q) apiInflight.delete(k); });
+  apiInflight.set(k, q); return q;
+}
+async function apiOnce(path, { method = "GET", json, form, primary = false } = {}) {
+  const cacheKey = method === "GET" && CACHEABLE_GET.test(path) ? path + "|" + S.lang + "|" + (primary ? "primary" : activeServerId()) : null;
   if (cacheKey) { const hit = apiCache.get(cacheKey); if (hit && Date.now() - hit.at < 20000) return hit.data; }
   if (method !== "GET") apiCache.clear();
-  const h = {}; const tok = primary ? S.token : tokenForActive(); if (tok) h.authorization = "Bearer " + tok;
+  const h = {};
+  /* v220 ROOT CAUSE of repeated logout: one token (the active server's,
+     often empty or the primary's) rode every failover attempt. A
+     backup with no session answered 401 and the app showed login on
+     every reopen (active server persisted), or cleared a session the
+     answering server never issued. Now the pool resolves the token
+     per server and skips session-less servers for protected calls;
+     public auth calls send no stale token at all. */
+  const isPublic = /^(auth\/|login\/|health)/.test(path);
   let body; if (json) { h["content-type"] = "application/json"; body = JSON.stringify({ lang: S.lang, ...json }); } else if (form) body = form;
   const sep = path.includes("?") ? "&" : "?";
-  const r = await apiFetch(path + (method === "GET" ? `${sep}lang=${S.lang}` : ""), { method, headers: h, body }, primary);
+  let r;
+  try {
+    r = await apiFetch(path + (method === "GET" ? `${sep}lang=${S.lang}` : ""), { method, headers: h, body, requiresAuth: !isPublic, authForServer: id => isPublic ? "" : tokenForServer(id) }, primary);
+  } catch (e) { if (e && e.kind === "auth") throw new Error("login"); throw e; } // no saved session anywhere: login screen state, nothing cleared
   const d = await r.json().catch(() => ({ ok: false, error: "bad response" }));
   if (r.status === 401 && !/^(login\/verify|auth\/|account\/(password|delete))/.test(path)) {
-    // v199: a primary-forced call answers for the PRIMARY session, so
-    // the dead-session probe and the logout decision use "primary",
-    // never the pool's currently-active server.
-    const callServer = primary ? "primary" : activeServerId();
-    if (!(await sessionDead(primary ? "primary" : undefined))) { const err = new Error("net"); err.kind = netKindState; throw err; } // v160: server limit/unreachable — session stays on the phone
-    // A backup server has its own state: its 401 means "log in on THIS
-    // server", never "your primary session died". Keep the primary
-    // session; ask for a backup login instead of logging out.
-    if (callServer !== "primary") { saveTokenForActive(""); toast(t("serverLogin"), true); showLogin(); throw new Error("login"); }
+    const meta = r.__julie || {};
+    const callServer = meta.serverId || (primary ? "primary" : "");
+    const invalid = d.session_invalid === true || d.error === "login";
+    const healthy = invalid && meta.tokenSent && callServer ? await sessionDead(callServer) : false;
+    if (!shouldEndJulieSession({ status: r.status, sessionInvalid: invalid, tokenSent: !!meta.tokenSent, stateHealthy: healthy, issuedAt: callServer === "primary" ? store.get("sessAt", 0) : 0 })) {
+      const err = new Error("net"); err.kind = netKindState; throw err; // sick store / fresh KV session / unproven 401 — session stays
+    }
+    if (callServer !== "primary") {
+      /* Only that backup's dead token goes. With a primary session
+         saved the user stays in the app and the next call skips the
+         session-less backup by itself — never a login kick. */
+      clearTokenFor(callServer);
+      if (S.token) { const err = new Error("net"); err.kind = "server"; throw err; }
+      showLogin(); throw new Error("login");
+    }
     logout(true); throw new Error("login");
   }
   const out = { status: r.status, ...d };
@@ -619,7 +652,7 @@ $$(".eye").forEach(b => b.onclick = () => { const i = b.parentElement.querySelec
 function showLogin() { $("#main").hidden = true; $("#login").hidden = false; $("#bubble").hidden = true; $("#bubblePanel").hidden = true; setTab(authTab, false); vaStop(); setTimeout(() => { const ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return; $({ pw: "#pwId", su: "#suName", wa: "#num" }[authTab]).focus(); }, 300); netCheck(); }
 const whoAmI = () => S.number ? "+" + S.number : (S.acct?.email || "");
 const normId = v => { v = v.trim(); return v.includes("@") ? v.toLowerCase() : v.replace(/[^\d+]/g, ""); };
-function setSession(d) { if (activeServerId() === "primary") { S.token = d.token; store.set("token", S.token); } else saveTokenForActive(d.token); S.number = d.number || S.number || ""; S.acct = d.account || S.acct || null; S.pubid = d.pubid || d.account?.pubid || S.pubid || ""; store.set("pubid", S.pubid); S.waPhone = d.wa_phone || d.account?.wa_phone || S.waPhone || ""; store.set("waPhone", S.waPhone); S.admin = false; adminCheckState = "unknown"; store.set("number", S.number); store.set("acct", S.acct); store.set("admin", false); applyAdmin(); loadServers(); }
+function setSession(d) { if (activeServerId() === "primary") { S.token = d.token; store.set("token", S.token); } else saveTokenForActive(d.token); S.number = d.number || S.number || ""; S.acct = d.account || S.acct || null; S.pubid = d.pubid || d.account?.pubid || S.pubid || ""; store.set("pubid", S.pubid); S.waPhone = d.wa_phone || d.account?.wa_phone || S.waPhone || ""; store.set("waPhone", S.waPhone); if (activeServerId() === "primary") { store.set("sessAt", Date.now()); store.set("sessRefreshAt", Date.now()); } try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch {} S.admin = false; adminCheckState = "unknown"; store.set("number", S.number); store.set("acct", S.acct); store.set("admin", false); applyAdmin(); loadServers(); }
 /* v218: auth error INSIDE the visible form (loginErr sat below every
    form, off-screen — CircleCI 4 signup failed with no visible reason,
    only a voice toast). Voice-fail toast never covers an auth error. */
@@ -704,8 +737,8 @@ $("#codeForm").onsubmit = async e => {
 };
 $("#changeNum").onclick = () => setTab("wa");
 function logout(silent) {
-  if (!silent && S.token) api("logout", { method: "POST", json: {} }).catch(() => {});
-  S.token = ""; S.number = ""; S.waPhone = ""; S.acct = null; S.admin = false; store.del("token"); store.del("number"); store.del("waPhone"); store.del("acct"); store.del("admin"); store.del("tok"); store.del("chat"); $("#msgs").innerHTML = ""; closeDrawer(); showLogin();
+  if (!silent && S.token) api("logout", { method: "POST", json: {}, primary: true }).catch(() => {});
+  S.token = ""; S.number = ""; S.waPhone = ""; S.acct = null; S.admin = false; store.del("token"); store.del("number"); store.del("waPhone"); store.del("acct"); store.del("admin"); store.del("tok"); store.del("chat"); store.del("sessAt"); store.del("sessRefreshAt"); apiCache.clear(); $("#msgs").innerHTML = ""; closeDrawer(); showLogin();
 }
 
 /* ---------- drawer + routing ---------- */
@@ -742,6 +775,7 @@ function route() {
   if (S.token) loadNotifications();
   if (name === "admin") enterAdmin();
   if (name === "download") renderDownload();
+  if (name === "voice") warmVoices();
   if (name === "chat") { scrollDown(); pollSetup(); /* R48: restore the setup mini-box if a setup is running */ }
 }
 window.addEventListener("hashchange", route);
@@ -1135,6 +1169,7 @@ speak.last = { engine: "none", label: "" };
    reply doesn't wait on a ~90 MB download; the picker status line shows the
    real state. Fire-and-forget — failures surface via the status line. */
 function warmVoices() {
+  if (voiceById(S.voiceId).engine !== "kokoro" && $("#voiceList")?.hidden !== false) return; // v220: ~90 MB model never loads at app start / for the house voice
   if (typeof kokoroWarm === "function") {
     kokoroWarm().then(() => { const st = $("#voiceStatus"); if (st && !$("#voiceList").hidden) renderVoiceList(); }).catch(() => { /* v50 (SELF-FOUND): a failed warm-up must not surface as an unhandled rejection — the picker already shows the honest load state */ })
       .catch(() => { const st = $("#voiceStatus"); if (st && !$("#voiceList").hidden) renderVoiceList(); });
@@ -1142,7 +1177,7 @@ function warmVoices() {
 }
 /* ---------- voice picker UI (Settings) ---------- */
 const voiceListEl = () => $("#voiceList");
-$("#voiceRow") && ($("#voiceRow").onclick = () => { const el = voiceListEl(); if (!el) return; renderVoiceList(); el.hidden = !el.hidden; });
+$("#voiceRow") && ($("#voiceRow").onclick = () => { const el = voiceListEl(); if (!el) return; el.hidden = !el.hidden; renderVoiceList(); if (!el.hidden) warmVoices(); });
 voiceListEl() && voiceListEl().addEventListener("click", async e => {
   const play = e.target.closest("[data-play]");
   // v24: the Sample button must show it is playing, and say so plainly when
@@ -4637,7 +4672,7 @@ async function pollChatVideo(num, job) {
     if (v.state === "done" && v.has_result) {
       stop(); document.getElementById("prog-" + num)?.remove();
       try {
-        const r = await apiFetch("result?job=" + job, { headers: { authorization: "Bearer " + S.token } });
+        const r = await apiFetch("result?job=" + job, { headers: { authorization: "Bearer " + S.token } }, true) /* v220: primary token, primary doors only */;
         if (!r.ok) { videoBubbleFail(num); return; }
         videoBubble(num, URL.createObjectURL(await r.blob()));
       } catch { videoBubbleFail(num); }
@@ -5571,7 +5606,7 @@ document.addEventListener("visibilitychange", () => {
 /* ---------- video history (R22) ---------- */
 async function watchJob(job) {
   try {
-    const r = await apiFetch("result?job=" + job, { headers: { authorization: "Bearer " + S.token } });
+    const r = await apiFetch("result?job=" + job, { headers: { authorization: "Bearer " + S.token } }, true) /* v220: primary token, primary doors only */;
     if (!r.ok) { toast(t("netErr"), true); return; }
     const url = URL.createObjectURL(await r.blob()); const a = document.createElement("a"); a.href = url; a.download = `julie-edit-${job}.mp4`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch { toast(t("netErr"), true); }
@@ -5686,9 +5721,12 @@ async function loadVideos() {
 
 function xhrUpload(path, form, onProg) {
   return new Promise((res, rej) => {
-    const x = new XMLHttpRequest(); x.open("POST", API + "/" + path); x.setRequestHeader("authorization", "Bearer " + S.token);
+    /* v220: API may point at a backup after a shift; S.token is the
+       PRIMARY session, so uploads go to a primary door only. */
+    const base = PRIMARY_SERVER.bases.includes(API) ? API : PRIMARY_SERVER.bases[0];
+    const x = new XMLHttpRequest(); x.open("POST", base + "/" + path); x.setRequestHeader("authorization", "Bearer " + S.token);
     x.upload.onprogress = e => e.lengthComputable && onProg(Math.round(e.loaded / e.total * 100));
-    x.onload = async () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} if (x.status === 401) { if (await sessionDead()) { logout(true); return rej(new Error("login")); } const err = new Error("net"); err.kind = netKindState; return rej(err); } res({ status: x.status, ...d }); };
+    x.onload = async () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} if (x.status === 401) { const invalid = d.session_invalid === true || d.error === "login"; if (shouldEndJulieSession({ status: 401, sessionInvalid: invalid, tokenSent: !!S.token, stateHealthy: invalid ? await sessionDead("primary") : false, issuedAt: store.get("sessAt", 0) })) { logout(true); return rej(new Error("login")); } const err = new Error("net"); err.kind = netKindState; return rej(err); } res({ status: x.status, ...d }); };
     x.onerror = () => { netState(false); rej(new Error("net")); }; x.send(form);
   });
 }
@@ -5768,6 +5806,7 @@ function tokUnavailable() {
 }
 async function loadStatus() {
   clearTimeout(statusTimer);
+  if (document.hidden) { statusTimer = setTimeout(loadStatus, 30000); return; } // v220: no quota/battery burn behind other apps
   if (!S.tok) { const sub = $("#homeQuotaSub"); if (sub && !sub.textContent) sub.textContent = t("tokLoading"); }
   try {
     const d = await api("status"); if (!d.ok) { tokUnavailable(); return; }
@@ -5894,7 +5933,9 @@ async function renderIgConnect(connected) {
     const b = $("#igAcctList [data-ig-recheck]"); if (b) b.onclick = () => { b.disabled = true; renderIgConnect(true); };
   }
 }
-async function loadConnect() {
+let loadConnectP = null;
+function loadConnect() { if (!loadConnectP) loadConnectP = loadConnectOnce().finally(() => { loadConnectP = null; }); return loadConnectP; }
+async function loadConnectOnce() {
   try {
     const d = await api("connect"); if (!d.ok) throw new Error(d.error || "connect_load_failed"); connData = d.providers || [];
     $("#connCount").textContent = $("#profConn").textContent = `${d.providers.filter(p => p.connected).length}/${d.providers.length}`;
@@ -7296,9 +7337,14 @@ async function blindSignup() {
 $("#suVoiceBtn").onclick = () => blindSignup();
 
 /* ---------- boot ---------- */
+async function refreshSession() {
+  if (!S.token || Date.now() - (+store.get("sessRefreshAt", 0) || 0) < 86400000) return;
+  try { const d = await api("session/refresh", { method: "POST", json: {}, primary: true }); if (d && d.ok) store.set("sessRefreshAt", Date.now()); } catch {} // offline/5xx: session untouched, retried next open
+}
 function enter() {
   $("#login").hidden = true; $("#main").hidden = false; $("#me").textContent = t("loggedIn", whoAmI()); $("#drawerMe").textContent = whoAmI(); renderAcct(); applyAdmin(); if (S.tok) showQuota(); refreshMe();
-  loadHistory(); restoreOfflineQueue(); loadConnect(); loadModel(); warmVoices(); schedule(); cur = "";
+  loadHistory(); restoreOfflineQueue(); schedule(); cur = ""; /* v220: Connect/Model load on their own screens (route), Kokoro on voice intent — boot no longer fires them + DM + a ~90 MB model */
+  setTimeout(refreshSession, 4000); // sliding 30-day session, at most daily, never blocking boot
   route(); setTimeout(() => $("#screen-title").focus({ preventScroll: true }), 50);
   if (S.wake && SR) vaStart();
   setTimeout(() => checkSetupPrompt(), 3000); // R48: login-time setup prompt — only when setup/status says it is needed
@@ -7307,7 +7353,7 @@ function enter() {
 if (location.pathname.endsWith("/setup") || new URLSearchParams(location.search).has("orcb")) { const c = new URLSearchParams(location.search).get("code"); if (c) store.set("orcode", c); history.replaceState(null, "", BASE + "#/setup"); }
 // Google login callback lands on /?gtoken=... — store the session and enter.
 const gt = new URLSearchParams(location.search).get("gtoken");
-if (gt) { S.token = gt; S.admin = false; adminCheckState = "unknown"; store.set("token", gt); store.set("admin", false); history.replaceState(null, "", BASE + "#/home"); }
+if (gt) { S.token = gt; S.admin = false; adminCheckState = "unknown"; store.set("token", gt); store.set("sessAt", Date.now()); store.set("sessRefreshAt", Date.now()); store.set("admin", false); history.replaceState(null, "", BASE + "#/home"); }
 // v61: a provider connect (Gmail/YouTube/…) callback lands on
 // /?connected=<prov> — the flow returns INTO the app; confirm in chat,
 // refresh the connect list, and resume setup polling so a waiting setup
@@ -7318,7 +7364,7 @@ if (connBack) {
   setTimeout(() => { toast("✓ " + connBack + " connect ayyindi"); loadConnect().catch(() => {}); if (S.token) pollSetup(); }, 600);
 }
 applyTheme(); applyLang(); $("#setVoice").checked = S.voice; { const vt = $("#voiceRepliesToggle"); if (vt) vt.checked = S.voice; } $("#setVF").checked = S.vf; $("#setBlind").checked = S.blind; applyBlind(); applyLvMini(); /* v54: sync the Floating-message-box switch + box from S at boot like every other toggle — it was omitted, so the switch showed the hardcoded HTML state while the feature was off */ $("#wakeToggle").checked = S.wake && !!SR; $("#wakeToggle").disabled = !SR; updateBtn(); setJob(null); setVState("idle");
-if (S.token) { enter(); netCheck(); } else showLogin();
+if (S.token) enter(); else showLogin(); // v220: boot API calls already prove reachability; a parallel all-server probe was pure delay/quota
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => r.update().catch(() => {})).catch(() => {});
 /* ---------- app updates: a stale cached shell bit twice (black screen; missing
    templates/voices). The live sw.js file is the source of truth — when it reports
@@ -7329,7 +7375,10 @@ let updShown = false, updPendingV = "";
 function updDismissedV() { try { return localStorage.getItem("updDismissedV") || ""; } catch { return ""; } }
 function showUpdBanner(v) { if (v === updDismissedV()) return; if (updShown && updPendingV === v) return; updShown = true; updPendingV = v; const b = $("#updBanner"); if (!b) return; $("#updText").textContent = t("updBanner", v); b.hidden = false; }
 function hideUpdBanner() { updShown = false; const b = $("#updBanner"); if (b) b.hidden = true; }
+let updCheckedAt = 0;
 async function checkUpdate(manual) {
+  if (!manual && Date.now() - updCheckedAt < 15 * 60 * 1000) return; // v220: visibility flips no longer refetch sw.js each time
+  updCheckedAt = Date.now();
   try {
     const r = await fetch("sw.js", { cache: "no-store" });
     const m = (await r.text()).match(/const V = "([^"]+)"/);
@@ -7475,7 +7524,7 @@ if (window.visualViewport) { visualViewport.addEventListener("resize", kbWatch);
   const el = document.getElementById("intro"); if (!el) return;
   const done = () => { el.classList.add("done"); setTimeout(() => el.remove(), 400); };
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { el.remove(); return; }
-  try { if (sessionStorage.getItem("julieIntroSeen")) { el.remove(); return; } sessionStorage.setItem("julieIntroSeen", "1"); } catch {}
+  try { if (localStorage.getItem("julieIntroSeen")) { el.remove(); return; } localStorage.setItem("julieIntroSeen", "1"); } catch {} // v220: once ever, not a 2.8s overlay on every reopen
   el.addEventListener("click", done);
   el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " " || e.key === "Escape") done(); });
   setTimeout(done, 2800);

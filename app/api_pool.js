@@ -40,6 +40,19 @@
     return out;
   }
   function isFailoverStatus(status) { return status >= 500; }
+  /* v220 session law (pure, rig-tested): an automatic logout needs ALL
+     of these — HTTP 401, the server explicitly saying the session is
+     invalid, a token actually sent to THAT server, its state store
+     proven healthy by a strict probe, and the session older than the
+     KV eventual-consistency grace. Network/DNS/timeout/5xx, a missing
+     token, another server's token, or a just-issued session can NEVER
+     end a saved login. issuedAt 0 = pre-v220 session (already old). */
+  function shouldEndJulieSession(x) {
+    x = x || {};
+    if (x.status !== 401 || x.sessionInvalid !== true || !x.tokenSent || x.stateHealthy !== true) return false;
+    const at = +x.issuedAt || 0, nowMs = +x.now || Date.now();
+    return !at || nowMs - at >= 90000;
+  }
   async function bodySays1101(r) {
     try {
       const c = typeof r.clone === "function" ? r.clone() : null;
@@ -105,7 +118,7 @@
       try { return await fetchImpl(url, oo); } finally { if (tm) clearTimeout(tm); }
     }
     // (probeCache is declared with the pool state above.)
-    async function probeDetail(server, force) {
+    async function probeDetail(server, force, strict) {
       // health-state touches the server's state store (one cheap read),
       // so a quota-dead primary is NOT "healthy" even though its plain
       // /health stays green. v156: classify WHY — a 503 from
@@ -127,6 +140,10 @@
           if (r) sawServer = true;
         } catch {}
       }
+      // v220: strict (session decisions) never falls back to plain
+      // /health — that stays green while the state store is down, and
+      // reading it as healthy is how a sick store logged people out.
+      if (strict) { const res = { ok: false, kind: sawServer ? "server" : "network" }; probeCache[server.id] = { at: now(), res }; return res; }
       // Older servers without health-state fall back to /health.
       for (const base of server.bases) {
         try {
@@ -166,12 +183,30 @@
       const ready = rotated.filter(i => !(fail[servers[i].id] && fail[servers[i].id].until > now()) && !limitDead[servers[i].id]);
       return { rotated, ready };
     }
+    /* v220: credentials are per-server. authForServer(id) is resolved
+       for the server actually being tried, so the primary token is
+       never sent to a backup (its certain 401 used to look like a
+       logout), and requiresAuth skips servers holding no session. */
+    function optionsFor(o, server) {
+      const src = o || {}, out = {};
+      for (const k of Object.keys(src)) if (k !== "authForServer" && k !== "requiresAuth") out[k] = src[k];
+      let token = "";
+      if (typeof src.authForServer === "function") {
+        token = String(src.authForServer(server.id) || "");
+        out.headers = { ...(src.headers || {}) };
+        if (token) out.headers.authorization = "Bearer " + token; else delete out.headers.authorization;
+      }
+      return { opts: out, token };
+    }
+    function eligible(o, server) { return !(o && o.requiresAuth) || !!optionsFor(o, server).token; }
     async function request(path, o) {
       if (!servers.length) { const e = new Error("net"); e.attempts = []; e.kind = "network"; throw e; }
       await maybeReviveServers();
       const startIdx = activeIdx;
       const attempts = [];
-      const { rotated, ready } = buildOrder();
+      let { rotated, ready } = buildOrder();
+      rotated = rotated.filter(i => eligible(o, servers[i])); ready = ready.filter(i => eligible(o, servers[i]));
+      if (!rotated.length) { const e = new Error("login"); e.attempts = []; e.kind = "auth"; throw e; }
       if (!ready.length) {
         // v156 HARD STOP: every server is in cooldown after a SERVER-side
         // failure (500/1101/quota). Do not fetch again until cooldown
@@ -190,10 +225,11 @@
       }
       for (const i of (ready.length ? ready : rotated)) {
         const server = servers[i];
+        const prep = optionsFor(o, server);
         let serverReason = "", serverKind = "network";
         for (const base of server.bases) {
           try {
-            const r = await fetchWithTimeout(base + "/" + path, o);
+            const r = await fetchWithTimeout(base + "/" + path, prep.opts);
             const is1101 = r.status >= 400 && await bodySays1101(r);
             if (isFailoverStatus(r.status) || is1101) {
               serverReason = "http " + r.status;
@@ -208,7 +244,7 @@
             }
             markOk(server);
             setActive(i, attempts.length ? "shifted after failure" : "");
-            return { response: r, server, base, shifted: i !== startIdx, attempts };
+            return { response: r, server, base, shifted: i !== startIdx, attempts, tokenSent: !!prep.token };
           } catch (e) {
             serverReason = "unreachable";
             attempts.push({ server: server.id, base, reason: serverReason, kind: "network" });
@@ -252,10 +288,12 @@
       const primary = servers.find(s => s.id === "primary") || servers[0];
       if (!primary) { const e = new Error("net"); e.attempts = []; e.kind = "network"; throw e; }
       const attempts = [];
+      const prep = optionsFor(o, primary);
+      if (o && o.requiresAuth && !prep.token) { const e = new Error("login"); e.attempts = []; e.kind = "auth"; throw e; }
       for (const base of primary.bases) {
         try {
-          const r = await fetchWithTimeout(base + "/" + path, o);
-          return { response: r, server: primary, base, shifted: false, attempts };
+          const r = await fetchWithTimeout(base + "/" + path, prep.opts);
+          return { response: r, server: primary, base, shifted: false, attempts, tokenSent: !!prep.token };
         } catch (e) {
           attempts.push({ server: primary.id, base, reason: "unreachable", kind: "network" });
         }
@@ -280,5 +318,6 @@
 
   root.createJulieApiPool = createJulieApiPool;
   root.normJulieServers = normServers;
-  if (typeof module !== "undefined" && module.exports) module.exports = { createJulieApiPool, normServers };
+  root.shouldEndJulieSession = shouldEndJulieSession;
+  if (typeof module !== "undefined" && module.exports) module.exports = { createJulieApiPool, normServers, shouldEndJulieSession };
 })(typeof window !== "undefined" ? window : globalThis);
