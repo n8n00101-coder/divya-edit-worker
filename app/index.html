@@ -369,6 +369,13 @@
             <div class="row"><div class="prov"><div class="pi" aria-hidden="true">▦</div><div class="pt"><b data-t="backupServerT"></b><span class="muted small" data-t="serverText"></span></div></div><button class="d-btn" id="serverSetupBtn" data-t="serverSetupBtn"></button></div>
             <p class="muted small" id="serverPoolNone" data-t="serverNone" hidden></p>
           </div>
+          <div class="card" id="dnsCard">
+            <p><b data-t="dnsT"></b></p>
+            <p class="muted small" data-t="dnsSub"></p>
+            <p class="small dns-status" aria-live="polite"></p>
+            <button class="btn primary" data-dns-set data-t="dnsSetBtn"></button>
+            <button class="btn secondary" data-dns-restore data-t="dnsRestoreBtn"></button>
+          </div>
           <!-- v206: learn from a video — Julie watches a screen
                recording, learns the steps, and does them as-is on the
                phone herself (each step vision-checked before acting
@@ -664,6 +671,7 @@
           </div>
           <h3 class="d-h" data-t="account"></h3>
           <div class="list d-list">
+            <div class="row" style="flex-wrap:wrap"><span><span data-t="dnsT"></span><br><span class="muted small dns-status"></span></span><span><button class="pill go" data-dns-set data-t="dnsSetBtn"></button> <button class="pill" data-dns-restore data-t="dnsRestoreBtn"></button></span></div>
             <button class="row link" id="phoneRow"><span><span data-t="phoneT"></span><br><span class="muted small" id="phoneSub" data-t="phoneSub"></span></span><span class="muted r">›</span></button>
             <div class="row"><label for="setBlind"><span data-t="blindMode"></span><br><span class="muted small" data-t="blindModeSub"></span></label>
               <span class="switch"><input type="checkbox" id="setBlind" role="switch"><span aria-hidden="true"></span></span></div>

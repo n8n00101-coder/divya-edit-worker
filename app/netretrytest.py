@@ -48,8 +48,9 @@
 #   (c) banner: while down, "Try again" runs a real probe (the
 #       /health-state fetch count rises — no cached answer); after the
 #       server comes back, "Try again" hides the banner and toasts
-#       "Back online ✓"; the Private DNS button shows the steps
-#       (one.one.one.one) and does not navigate away.
+#       "Back online ✓"; the Private DNS button (v223: Julie sets DNS
+#       herself) in a plain browser says the new app update is needed
+#       — never manual typing steps — and does not navigate away.
 #   (d) HTTP 500 assist -> NO retry (exactly 2 assist fetches, one
 #       pool pass), NOT queued (queue stays empty), composer gets the
 #       text back and a server-error bubble shows (old behaviour kept).
@@ -304,8 +305,9 @@ def main():
                       f"case c2 (Try again recovers) bannerHidden={st['bannerHidden']} toast={st['toast']!r}")
                 if not ok:
                     fails.append("c2")
-                # back down: banner shows again, DNS button visible,
-                # steps show one.one.one.one, no navigation.
+                # back down: banner shows again, DNS button visible;
+                # v223 no bridge in this browser rig -> honest app-update
+                # line, NO manual hostname steps, no navigation.
                 state["mode"] = "down"
                 page.evaluate("() => netCheck(true)")
                 page.wait_for_function("() => (document.querySelector('#netBanner') || {}).hidden === false", timeout=20000)
@@ -316,8 +318,8 @@ def main():
                 page.evaluate("() => document.querySelector('#netBanner [data-dns]').click()")
                 page.wait_for_timeout(600)
                 st = chat_state(page)
-                ok = (dns_ok and st["dnsStepsVisible"] and "one.one.one.one" in st["dnsStepsText"]
-                      and st["href"] == href_before)
+                ok = (dns_ok and st["dnsStepsVisible"] and "app update" in st["dnsStepsText"]
+                      and "one.one.one.one" not in st["dnsStepsText"] and st["href"] == href_before)
                 print(("ok    " if ok else "WRONG ") +
                       f"case c3 (Private DNS help) dnsBtnVisible={dns_ok} dnsStepsVisible={st['dnsStepsVisible']} "
                       f"steps={st['dnsStepsText']!r} hrefUnchanged={st['href'] == href_before}")

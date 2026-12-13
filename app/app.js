@@ -26,7 +26,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v221";
+const APP_V = "julie-v223";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -54,7 +54,7 @@ const T = {
     logIn: "Login", forgot: "Password marchipoyava?", createAcct: "Account create cheyyi", suHint: "Kotha accounts Free plan lo start avthayi.",
     forgotT: "Password reset", forgotSub: "Nee email leda verified phone ivvu. Email ki email code, phone ki WhatsApp code vasthundi.", fgWaBtn: "WhatsApp code pampu", sendResetCode: "Reset code pampu", backLogin: "Login ki venakki", setPw: "Kotha password set cheyyi", rsSentTo: n => `${n} ki WhatsApp lo code pampa.`, rsSentEmail: n => `${n} ki email lo code pampa.`, fgNoChannel: "Ee account ki WhatsApp phone link avvaledu, email code kuda ippudu pampaledu. Google tho login ayyi Profile lo password marchu, leda Julie owner ni adugu.",
     verifyPhoneT: "Phone verify", pvSentTo: n => `${n} ki WhatsApp lo 6 ankela code pampa.`, later: "Tarvatha", needId: "Email leda phone ivvu.", needPw: "Password ivvu.", need10: "10 ankela number ivvu.", triesLeft: n => ` (${n} tries migilayi)`,
-    netBlockedT: "Julie server ki connect avvaledu.", netBlocked: "Nee network (ISP) *.workers.dev ni block chestundochu. Mobile data ↔ Wi-Fi marchi chudu, leda Private DNS (1.1.1.1 / dns.google) on cheyyi.", offline: "Internet ledu. Connection chusi malli try cheyyi.", retry: "Malli try cheyyi", checking: "Check chesthunna…", backOnline: "Malli connect ayyindhi ✓", dnsHelp: "Private DNS", dnsSteps: "Settings → search 'Private DNS' → Private DNS provider hostname → one.one.one.one → Save", msgSending: "Sending…", queueSent: "Queued message send ayyindhi ✓",
+    netBlockedT: "Julie server ki connect avvaledu.", netBlocked: "Nee network (ISP) Julie server ni block chestundochu. Julie thane DNS saricheyagaladhu — nuvvu emi type cheyyalsina pani ledu.", offline: "Internet ledu. Connection chusi malli try cheyyi.", retry: "Malli try cheyyi", checking: "Check chesthunna…", backOnline: "Malli connect ayyindhi ✓", dnsHelp: "Julie, saricheyyi", msgSending: "Sending…", queueSent: "Queued message send ayyindhi ✓",
     serverLimitT: "Julie server limit ayipoyindhi.", serverLimit: "Free server limit ayipoyindhi. Repu morning 5:30 ki reset avthundhi.", serverErrT: "Julie server lo problem undhi.", serverErr: "Nee network problem kadhu — server nundi answer ravatledhu. Konchem aagi malli try cheyu.", tokLoading: "Tokens load avthunnayi…", tokUnavailable: "Tokens ippudu chupinchalenu — server answer ivvatledhu.", tokUnavailableLimit: "Server limit ayipoyindhi — tokens repu morning 5:30 ki malli kanipisthayi.",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verified`, phoneNone: "Phone link avvaledu. Link chesthe phone tho login + password reset vasthayi.", phonePend: n => `Phone ${n}: inka verify avvaledu.`, sendCode: "Code pampu", phoneLinked: "Phone link ayyindi ✓", delAcct: "Account delete cheyyi", delWarn: "Nee account, login, app chat history delete avuthayi. Password tho confirm cheyyi.", delConfirm: "Delete confirm", deleted: "Account delete ayyindi.", getCode: "Code pampu", verify: "Login", codeHint: "Code raakapothe WhatsApp lo Julie ki \"login\" ani pampu.", changeNum: "Number marchu", codeSentTo: n => `+${n} ki WhatsApp lo code pampa.`, waitCode: "Code already pampa. WhatsApp chudu.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Profile open cheyyi",
@@ -110,7 +110,7 @@ const T = {
     logIn: "Log in", forgot: "Forgot password?", createAcct: "Create account", suHint: "New accounts start on the Free plan.",
     forgotT: "Reset password", forgotSub: "Enter your email or verified phone. Email gets an email code; phone gets a WhatsApp code.", fgWaBtn: "Send WhatsApp code instead", sendResetCode: "Send reset code", backLogin: "Back to log in", setPw: "Set new password", rsSentTo: n => `Code sent on WhatsApp to ${n}.`, rsSentEmail: n => `Code sent by email to ${n}.`, fgNoChannel: "This account has no linked WhatsApp phone and an email code can't be sent right now. Log in with Google and change the password in Profile, or ask the Julie owner for help.",
     verifyPhoneT: "Verify phone", pvSentTo: n => `We sent a 6-digit code on WhatsApp to ${n}.`, later: "Later", needId: "Enter your email or phone.", needPw: "Enter your password.", need10: "Enter a 10-digit number.", triesLeft: n => ` (${n} tries left)`,
-    netBlockedT: "Can't reach Julie's server.", netBlocked: "Your network (ISP) may be blocking *.workers.dev. Switch between mobile data and Wi-Fi, or turn on Private DNS (1.1.1.1 / dns.google).", offline: "You're offline. Check your connection and try again.", retry: "Try again", checking: "Checking…", backOnline: "Back online ✓", dnsHelp: "Private DNS", dnsSteps: "Settings → search 'Private DNS' → Private DNS provider hostname → one.one.one.one → Save", msgSending: "Sending…", queueSent: "Queued message sent ✓",
+    netBlockedT: "Can't reach Julie's server.", netBlocked: "Your network may be blocking Julie's server. Julie can fix the DNS herself — you don't type anything.", offline: "You're offline. Check your connection and try again.", retry: "Try again", checking: "Checking…", backOnline: "Back online ✓", dnsHelp: "Julie, fix it", msgSending: "Sending…", queueSent: "Queued message sent ✓",
     serverLimitT: "Julie's server limit is reached.", serverLimit: "Free server limit used up. Resets at 5:30 AM IST.", serverErrT: "Julie's server has a problem.", serverErr: "This is not your network — the server isn't answering. Wait a little and try again.", tokLoading: "Loading tokens…", tokUnavailable: "Tokens can't be shown right now — the server isn't answering.", tokUnavailableLimit: "Server limit reached — tokens will show again after 5:30 AM IST.",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verified`, phoneNone: "No phone linked. Link one to log in by phone and reset your password.", phonePend: n => `Phone ${n}: not verified yet.`, sendCode: "Send code", phoneLinked: "Phone linked ✓", delAcct: "Delete account", delWarn: "This deletes your account, login and app chat history. Confirm with your password.", delConfirm: "Confirm delete", deleted: "Account deleted.", getCode: "Send code", verify: "Log in", codeHint: "No code? Send \"login\" to Julie on WhatsApp.", changeNum: "Change number", codeSentTo: n => `Code sent on WhatsApp to +${n}.`, waitCode: "Code already sent. Check WhatsApp.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Open profile",
@@ -163,7 +163,7 @@ const T = {
     skip: "सामग्री पर जाएँ", numLabel: "WhatsApp नंबर", codeLabel: "6 अंकों का कोड", loginSub: "अपना WhatsApp नंबर डालें। कोड WhatsApp पर आएगा।", loginSub2: "आपकी निजी AI।", loginWays: "लॉग इन करने के तरीके", tabLogin: "लॉग इन", tabSignup: "साइन अप", tabWa: "WhatsApp कोड", idLabel: "ईमेल या फ़ोन नंबर", idPh: "ईमेल या फ़ोन नंबर", pwLabel: "पासवर्ड", newPwLabel: "पासवर्ड (कम से कम 8)", nameLabel: "आपका नाम", emailLabel: "ईमेल", phoneLabel: "फ़ोन (WhatsApp) — वैकल्पिक", showPw: "पासवर्ड दिखाएँ", logIn: "लॉग इन", forgot: "पासवर्ड भूल गए?", createAcct: "अकाउंट बनाएँ", suHint: "नए अकाउंट Free प्लान पर शुरू होते हैं।",
     forgotT: "पासवर्ड रीसेट", forgotSub: "अपना ईमेल या वेरीफ़ाई किया हुआ फ़ोन डालें। ईमेल पर email code, फ़ोन पर WhatsApp code आएगा।", fgWaBtn: "WhatsApp code भेजें", sendResetCode: "रीसेट कोड भेजें", backLogin: "लॉग इन पर वापस", setPw: "नया पासवर्ड सेट करें", rsSentTo: n => `${n} पर WhatsApp में कोड भेजा।`, rsSentEmail: n => `${n} पर email में कोड भेजा।`, fgNoChannel: "इस account का WhatsApp phone link नहीं है और email code अभी नहीं भेज सकते। Google से login करके Profile में password बदलें, या Julie owner से मदद मांगें।",
     verifyPhoneT: "फ़ोन वेरीफ़ाई करें", pvSentTo: n => `${n} पर WhatsApp में 6 अंकों का कोड भेजा।`, later: "बाद में", needId: "ईमेल या फ़ोन डालें।", needPw: "पासवर्ड डालें।", need10: "10 अंकों का नंबर डालें।", triesLeft: n => ` (${n} मौके बचे)`,
-    netBlockedT: "Julie के सर्वर से कनेक्ट नहीं हो रहा।", netBlocked: "आपका नेटवर्क (ISP) *.workers.dev को ब्लॉक कर रहा हो सकता है। मोबाइल डेटा ↔ Wi-Fi बदलकर देखें, या Private DNS (1.1.1.1 / dns.google) चालू करें।", offline: "इंटरनेट नहीं है। कनेक्शन देखकर फिर कोशिश करें।", retry: "फिर कोशिश करें", checking: "जाँच हो रही है…", backOnline: "फिर कनेक्ट हो गया ✓", dnsHelp: "Private DNS", dnsSteps: "Settings → 'Private DNS' खोजें → Private DNS provider hostname → one.one.one.one → Save", msgSending: "भेजा जा रहा है…", queueSent: "कतार वाला मैसेज भेजा गया ✓",
+    netBlockedT: "Julie के सर्वर से कनेक्ट नहीं हो रहा।", netBlocked: "आपका नेटवर्क Julie के सर्वर को ब्लॉक कर रहा हो सकता है। Julie DNS ख़ुद ठीक कर सकती है — आपको कुछ भी type नहीं करना।", offline: "इंटरनेट नहीं है। कनेक्शन देखकर फिर कोशिश करें।", retry: "फिर कोशिश करें", checking: "जाँच हो रही है…", backOnline: "फिर कनेक्ट हो गया ✓", dnsHelp: "Julie, ठीक करो", msgSending: "भेजा जा रहा है…", queueSent: "कतार वाला मैसेज भेजा गया ✓",
     serverLimitT: "Julie के सर्वर की limit खत्म हो गई।", serverLimit: "Free server की limit खत्म हो गई। सुबह 5:30 बजे reset होगी।", serverErrT: "Julie के सर्वर में समस्या है।", serverErr: "यह आपके नेटवर्क की समस्या नहीं है — server जवाब नहीं दे रहा। थोड़ी देर बाद फिर कोशिश करें।", tokLoading: "Tokens load हो रहे हैं…", tokUnavailable: "Tokens अभी नहीं दिखा सकते — server जवाब नहीं दे रहा।", tokUnavailableLimit: "Server limit खत्म — tokens सुबह 5:30 के बाद फिर दिखेंगे।",
     account: "अकाउंट", phoneOk: n => `फ़ोन: ${n} ✓ वेरीफ़ाई हो गया`, phoneNone: "कोई फ़ोन लिंक नहीं है। लिंक करने पर फ़ोन से लॉग इन + पासवर्ड रीसेट मिलेगा।", phonePend: n => `फ़ोन ${n}: अभी वेरीफ़ाई नहीं हुआ।`, sendCode: "कोड भेजें", phoneLinked: "फ़ोन लिंक हो गया ✓", delAcct: "अकाउंट डिलीट करें", delWarn: "इससे आपका अकाउंट, लॉग इन, ऐप चैट हिस्ट्री डिलीट हो जाएगी। पासवर्ड से कन्फ़र्म करें।", delConfirm: "डिलीट कन्फ़र्म करें", deleted: "अकाउंट डिलीट हो गया।", getCode: "कोड भेजें", verify: "लॉग इन", codeHint: "कोड नहीं आया? WhatsApp पर Julie को \"login\" भेजें।", changeNum: "नंबर बदलें", codeSentTo: n => `+${n} पर WhatsApp में कोड भेजा।`, waitCode: "कोड पहले ही भेजा गया है। WhatsApp देखें।",
      sProfile: "प्रोफ़ाइल", tHome: "होम", tVoice: "वॉइस", tChat: "चैट", tSetup: "सेटअप", tPlan: "प्लान", tabsLabel: "मुख्य टैब", openProfile: "प्रोफ़ाइल खोलें",
@@ -206,7 +206,7 @@ const T = {
     skip: "Content par jao", numLabel: "WhatsApp number", codeLabel: "6 digit ka code", loginSub: "Apna WhatsApp number dalo. Code WhatsApp par aayega.", loginSub2: "Aapki personal AI.", loginWays: "Log in karne ke tareeke", tabLogin: "Log in", tabSignup: "Sign up", tabWa: "WhatsApp", idLabel: "Email ya phone number", idPh: "Email ya phone number", pwLabel: "Password", newPwLabel: "Password (kam se kam 8)", nameLabel: "Aapka naam", emailLabel: "Email", phoneLabel: "Phone (WhatsApp) — optional", showPw: "Password dikhao", logIn: "Log in", forgot: "Password bhool gaye?", createAcct: "Account banao", suHint: "Naye accounts Free plan par shuru hote hain.",
     forgotT: "Password reset", forgotSub: "Apna email ya verified phone dalo. Email par email code, phone par WhatsApp code aayega.", fgWaBtn: "WhatsApp code bhejo", sendResetCode: "Reset code bhejo", backLogin: "Log in par wapas", setPw: "Naya password set karo", rsSentTo: n => `${n} par WhatsApp me code bheja.`, rsSentEmail: n => `${n} par email me code bheja.`, fgNoChannel: "Is account ka WhatsApp phone link nahi hai aur email code abhi nahi bhej sakte. Google se login karke Profile me password badlo, ya Julie owner se madad mango.",
     verifyPhoneT: "Phone verify karo", pvSentTo: n => `${n} par WhatsApp me 6 digit ka code bheja.`, later: "Baad me", needId: "Email ya phone dalo.", needPw: "Password dalo.", need10: "10 digit ka number dalo.", triesLeft: n => ` (${n} mauke bache)`,
-    netBlockedT: "Julie ke server se connect nahi ho raha.", netBlocked: "Aapka network (ISP) *.workers.dev ko block kar raha ho sakta hai. Mobile data ↔ Wi-Fi badal kar dekho, ya Private DNS (1.1.1.1 / dns.google) on karo.", offline: "Internet nahi hai. Connection dekh kar phir try karo.", retry: "Phir try karo", checking: "Check kar rahe hain…", backOnline: "Phir connect ho gaya ✓", dnsHelp: "Private DNS", dnsSteps: "Settings → search 'Private DNS' → Private DNS provider hostname → one.one.one.one → Save", msgSending: "Bheja ja raha hai…", queueSent: "Queue wala message send ho gaya ✓",
+    netBlockedT: "Julie ke server se connect nahi ho raha.", netBlocked: "Aapka network Julie ke server ko block kar raha ho sakta hai. Julie DNS khud fix kar sakti hai — aapko kuch bhi type nahi karna.", offline: "Internet nahi hai. Connection dekh kar phir try karo.", retry: "Phir try karo", checking: "Check kar rahe hain…", backOnline: "Phir connect ho gaya ✓", dnsHelp: "Julie, fix karo", msgSending: "Bheja ja raha hai…", queueSent: "Queue wala message send ho gaya ✓",
     serverLimitT: "Julie ke server ki limit khatm ho gayi.", serverLimit: "Free server ki limit khatm ho gayi. Subah 5:30 baje reset hogi.", serverErrT: "Julie ke server me problem hai.", serverErr: "Ye aapke network ki problem nahi hai — server jawab nahi de raha. Thodi der baad phir try karo.", tokLoading: "Tokens load ho rahe hain…", tokUnavailable: "Tokens abhi nahi dikha sakte — server jawab nahi de raha.", tokUnavailableLimit: "Server limit khatm — tokens subah 5:30 ke baad phir dikhenge.",
     account: "Account", phoneOk: n => `Phone: ${n} ✓ verify ho gaya`, phoneNone: "Koi phone link nahi hai. Link karne par phone se log in + password reset milega.", phonePend: n => `Phone ${n}: abhi verify nahi hua.`, sendCode: "Code bhejo", phoneLinked: "Phone link ho gaya ✓", delAcct: "Account delete karo", delWarn: "Isse aapka account, log in, app chat history delete ho jayegi. Password se confirm karo.", delConfirm: "Delete confirm karo", deleted: "Account delete ho gaya.", getCode: "Code bhejo", verify: "Log in", codeHint: "Code nahi aaya? WhatsApp par Julie ko \"login\" bhejo.", changeNum: "Number badlo", codeSentTo: n => `+${n} par WhatsApp me code bheja.`, waitCode: "Code pehle hi bheja gaya hai. WhatsApp dekho.",
      sProfile: "Profile", tHome: "Home", tVoice: "Voice", tChat: "Chat", tSetup: "Setup", tPlan: "Plan", tabsLabel: "Main tabs", openProfile: "Profile kholo",
@@ -269,6 +269,13 @@ Object.assign(T.te, { alltimeNo: "Vadhu", alltimeGranted: "All-Time Allow ✓ �
 Object.assign(T.en, { alltimeNo: "No", alltimeGranted: "All-Time Allow ✓ — I won't ask again in this task", alltimeRevoked: "All-Time Allow revoked — I'll ask again for allows from now on", alltimeDeclined: "No All-Time Allow — I'll ask for each allow", alltimeRevoke: "Revoke", alltimeGrantDone: "All-Time Allow ✓ — every allow in this task continues with it" });
 Object.assign(T.hi, { alltimeNo: "नहीं", alltimeGranted: "ऑल-टाइम अलाउ ✓ — इस task में फिर नहीं पूछूँगी", alltimeRevoked: "ऑल-टाइम अलाउ रद्द किया — अब से allows के लिए फिर पूछूँगी", alltimeDeclined: "ऑल-टाइम अलाउ नहीं — हर allow के लिए पूछूँगी", alltimeRevoke: "रद्द करें", alltimeGrantDone: "ऑल-टाइम अलाउ ✓ — इस task के सभी allows इसी से चलते रहेंगे" });
 Object.assign(T["hi-Latn"], { alltimeNo: "Nahi", alltimeGranted: "All-Time Allow ✓ — is task me phir nahi poochungi", alltimeRevoked: "All-Time Allow revoke kiya — ab se allows ke liye phir poochungi", alltimeDeclined: "All-Time Allow nahi — har allow ke liye poochungi", alltimeRevoke: "Revoke", alltimeGrantDone: "All-Time Allow ✓ — is task ke sab allows isi se continue honge" });
+
+/* v223: Julie Private DNS self-setup (Ajju 2026-12-13: Julie herself
+   must set DNS; the user never types a hostname). */
+Object.assign(T.te, { dnsT: "Private DNS", dnsSub: "Server reach avvakapothe Julie thane DNS sarichesthundhi. Nuvvu emi type cheyyavu.", dnsAsk: "Julie nee phone Private DNS ni one.one.one.one ki thane set cheyyana? Nuvvu emi type cheyyavu. Tarvatha eppudaina Auto ki venakki marchukovachu.", dnsRestoreAsk: "Julie Private DNS ni Auto ki venakki marchana?", dnsSetBtn: "Julie, DNS set cheyyi", dnsRestoreBtn: "Auto ki venakki", dnsWorking: "Julie DNS set chesthundhi…", dnsDone: "DNS set ayyindhi ✓ Julie server ni malli check chesthunna.", dnsDoneNoNet: "DNS correct ga set ayyindhi ✓ kani server inka reach avvatledhu. Data / Wi-Fi chusi konchem aagi malli try cheyyi.", dnsAlready: "DNS already correct ga undhi ✓", dnsAlreadyAuto: "DNS already Auto lo undhi ✓", dnsRestored: "DNS Auto ki venakki vachindhi ✓", dnsFailed: "DNS set avvaledu. Julie emi marchaledhu ani phone cheppindhi — malli try cheyyi, leda Julie app update cheyyi.", dnsNeedConfirm: "Julie DNS nimpindhi — phone okka Save tap matrame aduguthundhi. Aa okka tap cheyyi.", dnsNeedApp: "Ee phone lo Julie app pata version undhi, leda browser lo unnavu. DNS thane set cheyyadaniki kotha Julie app update kavali.", dnsStateCorrect: "DNS: correct ✓", dnsStateAuto: "DNS: Auto", dnsStateOff: "DNS: off", dnsStateWrong: "DNS: tappu hostname undhi — internet aagipovachu. Julie saricheyagaladhu.", dnsStateUnknown: "DNS status teliyaledhu." });
+Object.assign(T.en, { dnsT: "Private DNS", dnsSub: "If the server can't be reached, Julie fixes the DNS herself. You never type anything.", dnsAsk: "Shall Julie set your phone's Private DNS to one.one.one.one herself? You type nothing. You can switch back to Auto any time.", dnsRestoreAsk: "Shall Julie switch Private DNS back to Auto?", dnsSetBtn: "Julie, set the DNS", dnsRestoreBtn: "Back to Auto", dnsWorking: "Julie is setting the DNS…", dnsDone: "DNS set ✓ Checking Julie's server again.", dnsDoneNoNet: "DNS is set correctly ✓ but the server still can't be reached. Check data / Wi-Fi and try again in a little while.", dnsAlready: "DNS is already correct ✓", dnsAlreadyAuto: "DNS is already on Auto ✓", dnsRestored: "DNS is back on Auto ✓", dnsFailed: "The DNS was not set — the phone says nothing changed. Try again, or update the Julie app.", dnsNeedConfirm: "Julie filled the DNS in — the phone only needs one Save tap from you.", dnsNeedApp: "This is an old Julie app, or you're in a browser. Setting the DNS herself needs the new Julie app update.", dnsStateCorrect: "DNS: correct ✓", dnsStateAuto: "DNS: Auto", dnsStateOff: "DNS: off", dnsStateWrong: "DNS: a wrong hostname is set — it can break the internet. Julie can fix it.", dnsStateUnknown: "DNS status unknown." });
+Object.assign(T.hi, { dnsT: "Private DNS", dnsSub: "Server न मिले तो Julie DNS ख़ुद ठीक करती है। आपको कुछ type नहीं करना।", dnsAsk: "Julie आपके phone का Private DNS one.one.one.one पर ख़ुद set करे? आपको कुछ type नहीं करना। बाद में कभी भी Auto पर वापस कर सकते हैं।", dnsRestoreAsk: "Julie Private DNS को Auto पर वापस करे?", dnsSetBtn: "Julie, DNS set करो", dnsRestoreBtn: "Auto पर वापस", dnsWorking: "Julie DNS set कर रही है…", dnsDone: "DNS set हो गया ✓ Server फिर check कर रही हूँ।", dnsDoneNoNet: "DNS सही set है ✓ लेकिन server अभी नहीं मिल रहा। Data / Wi-Fi देखकर थोड़ी देर बाद फिर कोशिश करें।", dnsAlready: "DNS पहले से सही है ✓", dnsAlreadyAuto: "DNS पहले से Auto पर है ✓", dnsRestored: "DNS Auto पर वापस आ गया ✓", dnsFailed: "DNS set नहीं हुआ — phone कहता है कुछ नहीं बदला। फिर कोशिश करें, या Julie app update करें।", dnsNeedConfirm: "Julie ने DNS भर दिया — phone को सिर्फ़ एक Save tap चाहिए।", dnsNeedApp: "यह पुराना Julie app है, या आप browser में हैं। DNS ख़ुद set करने के लिए नया Julie app update चाहिए।", dnsStateCorrect: "DNS: सही ✓", dnsStateAuto: "DNS: Auto", dnsStateOff: "DNS: off", dnsStateWrong: "DNS: ग़लत hostname है — internet रुक सकता है। Julie ठीक कर सकती है।", dnsStateUnknown: "DNS status पता नहीं।" });
+Object.assign(T["hi-Latn"], { dnsT: "Private DNS", dnsSub: "Server na mile to Julie DNS khud fix karti hai. Aapko kuch type nahi karna.", dnsAsk: "Julie aapke phone ka Private DNS one.one.one.one par khud set kare? Aapko kuch type nahi karna. Baad me kabhi bhi Auto par wapas kar sakte hain.", dnsRestoreAsk: "Julie Private DNS ko Auto par wapas kare?", dnsSetBtn: "Julie, DNS set karo", dnsRestoreBtn: "Auto par wapas", dnsWorking: "Julie DNS set kar rahi hai…", dnsDone: "DNS set ho gaya ✓ Server phir check kar rahi hoon.", dnsDoneNoNet: "DNS sahi set hai ✓ lekin server abhi nahi mil raha. Data / Wi-Fi dekh kar thodi der baad phir try karo.", dnsAlready: "DNS pehle se sahi hai ✓", dnsAlreadyAuto: "DNS pehle se Auto par hai ✓", dnsRestored: "DNS Auto par wapas aa gaya ✓", dnsFailed: "DNS set nahi hua — phone kehta hai kuch nahi badla. Phir try karo, ya Julie app update karo.", dnsNeedConfirm: "Julie ne DNS bhar diya — phone ko sirf ek Save tap chahiye.", dnsNeedApp: "Ye purana Julie app hai, ya aap browser me hain. DNS khud set karne ke liye naya Julie app update chahiye.", dnsStateCorrect: "DNS: sahi ✓", dnsStateAuto: "DNS: Auto", dnsStateOff: "DNS: off", dnsStateWrong: "DNS: galat hostname hai — internet ruk sakta hai. Julie fix kar sakti hai.", dnsStateUnknown: "DNS status pata nahi." });
 const t = (k, ...a) => { const v = (T[S.lang] || T.te)[k]; return typeof v === "function" ? v(...a) : v ?? k; };
 // v195 (Ajju screenshots): app-rendered chat lines mirror the CHAT
 // language (the user's message), not only the UI language — a
@@ -594,30 +601,95 @@ async function netCheck(force) {
   }
   netState(false, kind); return false;
 }
-function dnsHelpToggle(btn) {
-  // v204: one tap shows the exact Private DNS steps in the banner AND
-  // tries to open Android's Private DNS setting directly (Chrome
-  // intent, fired through a hidden iframe so a browser that cannot
-  // handle it never navigates the app away). The deep link is
-  // best-effort and unproven in the shell WebView — the steps below
-  // are the reliable path and are always shown.
-  const banner = btn.closest(".net-banner"); if (!banner) return;
-  const steps = banner.querySelector(".nb-dns"); if (!steps) return;
-  const show = steps.hidden;
-  steps.hidden = !show;
-  if (show) {
-    steps.textContent = t("dnsSteps");
-    try {
-      if (isAndroid) {
-        const f = document.createElement("iframe");
-        f.style.display = "none";
-        f.src = "intent:#Intent;action=android.settings.PRIVATE_DNS_SETTINGS;end";
-        document.body.appendChild(f);
-        setTimeout(() => f.remove(), 2000);
-      }
-    } catch {}
-  }
+/* DNS-CORE-START (v223, Ajju 2026-12-13: "Julie herself must set DNS")
+   The manual "Settings -> type one.one.one.one" banner is GONE. One
+   simple Allow (screen + voice, the v202 sheet pattern) and Julie calls
+   the shell bridge herself; the user never types a hostname.
+   Bridge (DivyaPlugin, shell dns-self-setup-dec13 — exact names):
+     dnsStatus() -> {ok,mode,specifier,hostname,state,correct,needsFix,...}
+     dnsSet({consent:true, checkHealth:true})
+     dnsRestore({consent:true})
+   The hostname is FIXED in the shell (one.one.one.one); the web never
+   sends one, so no page/chat text can point a phone at another DNS.
+   Writes carry consent:true ONLY from the Allow tap/voice-yes below.
+   Success is claimed only on a verified readback (state correct /
+   auto); an old shell or a plain browser says "app update needed"
+   honestly — never fake success, never manual typing steps. */
+const DNS_HOSTNAME = "one.one.one.one"; // shown in the ask for transparency; never sent to the bridge
+let dnsBusy = false;
+function dnsBridge() {
+  const p = divyaPlugin();
+  return p && typeof p.dnsStatus === "function" && typeof p.dnsSet === "function" && typeof p.dnsRestore === "function" ? p : null;
 }
+function dnsIntent(text) {
+  // Local chat intent: must work when the server is UNREACHABLE (that is
+  // exactly when DNS help is needed), so chat never needs the network
+  // for this. A question about DNS is not an order — an action word is
+  // required, and restore words win over set words.
+  const x = " " + String(text || "").toLowerCase().replace(/[^a-z\u0c00-\u0c7f\u0900-\u097f]+/g, " ") + " ";
+  if (!/\bdns\b/.test(x)) return "";
+  if (/\b(auto|restore|remove|off|venakki|venaki|wapas|hatao|band)\b/.test(x)) return "restore";
+  if (/\b(set|fix|repair|on|cheyyi|cheyu|chey|cheyandi|saricheyyi|sarichey|marchu|pettu|karo|kar|lagao|thik|theek|problem|raavatledhu|ravatledhu|avvatledhu)\b/.test(x)) return "set";
+  return "";
+}
+function dnsVerified(r, want) {
+  if (!r || r.ok !== true || r.verified === false) return false;
+  return want === "restore" ? r.state === "auto" : (r.state === "correct" || r.correct === true);
+}
+function dnsStateLine(st) {
+  if (!st) return t("dnsStateUnknown");
+  return st.state === "correct" ? t("dnsStateCorrect") : st.state === "auto" ? t("dnsStateAuto")
+    : st.state === "off" ? t("dnsStateOff") : st.state === "wrong_hostname" ? t("dnsStateWrong") : t("dnsStateUnknown");
+}
+async function dnsStatusSafe() {
+  const p = dnsBridge(); if (!p) return null;
+  try { return await Promise.race([p.dnsStatus(), sleep(8000).then(() => null)]); } catch { return null; }
+}
+async function refreshDnsRows() {
+  const els = $$(".dns-status"); if (!els.length) return;
+  if (!dnsBridge()) { els.forEach(e => { e.textContent = t("dnsNeedApp"); }); return; }
+  const st = await dnsStatusSafe();
+  els.forEach(e => { e.textContent = dnsStateLine(st); });
+}
+function dnsSay(msg, say, banner) {
+  if (banner) { const ds = banner.querySelector(".nb-dns"); if (ds) { ds.hidden = false; ds.textContent = msg; } }
+  if (say) say(msg); else toast(msg, true);
+}
+async function dnsRun(want, say, banner) {
+  // Reached ONLY from the Allow tap / voice-yes in askDns().
+  const p = dnsBridge();
+  if (!p) { dnsSay(t("dnsNeedApp"), say, banner); return; }
+  if (dnsBusy) return; dnsBusy = true;
+  dnsSay(t("dnsWorking"), null, banner);
+  let r = null;
+  try {
+    const call = want === "restore" ? p.dnsRestore({ consent: true }) : p.dnsSet({ consent: true, checkHealth: true });
+    r = await Promise.race([call, sleep(90000).then(() => null)]); // helper + settings-driver routes are bounded shell-side; never hang the UI
+  } catch { r = null; }
+  dnsBusy = false;
+  refreshDnsRows();
+  if (!dnsVerified(r, want)) {
+    dnsSay(r && r.needsConfirmation ? t("dnsNeedConfirm") : t("dnsFailed"), say, banner);
+    return;
+  }
+  if (want === "restore") { dnsSay(r.route === "already_auto" ? t("dnsAlreadyAuto") : t("dnsRestored"), say, banner); return; }
+  // Verified readback. Only now re-probe the server; a correct DNS with
+  // a still-unreachable server is said plainly, not dressed as success.
+  const ok = await netCheck(true).catch(() => false);
+  dnsSay(ok ? (r.route === "already_correct" ? t("dnsAlready") : t("dnsDone")) : t("dnsDoneNoNet"), say, banner);
+  if (ok) toast(t("backOnline"), true);
+}
+async function askDns(want, say, banner) {
+  if (!dnsBridge()) { dnsSay(t("dnsNeedApp"), say, banner); return; } // old shell / browser: honest, no manual steps
+  const st = await dnsStatusSafe();
+  if (st && want === "set" && st.state === "correct") { dnsSay(t("dnsAlready"), say, banner); netCheck(true).catch(() => {}); return; }
+  if (st && want === "restore" && st.state === "auto") { dnsSay(t("dnsAlreadyAuto"), say, banner); return; }
+  const ask = want === "restore" ? t("dnsRestoreAsk") : t("dnsAsk");
+  const go = () => dnsRun(want, say, banner);
+  sheet(ask, [{ label: t("allow"), primary: true, fn: go }, { label: t("later") }],
+    { text: ask + " " + t("voiceAllowHint"), onYes: go }); // v202: screen Allow + voice Allow, first answer wins
+}
+/* DNS-CORE-END */
 async function retryBanner(rb) {
   // v204: "Try again" runs a real forced reachability probe (not a
   // reload, not a cached answer) and says so while it checks.
@@ -631,7 +703,9 @@ document.addEventListener("click", e => {
   const rb = e.target.closest("[data-retry]");
   if (rb) { retryBanner(rb); return; }
   const db = e.target.closest("[data-dns]");
-  if (db) dnsHelpToggle(db);
+  if (db) { askDns("set", null, db.closest(".net-banner")); return; }
+  if (e.target.closest("[data-dns-set]")) { askDns("set"); return; }
+  if (e.target.closest("[data-dns-restore]")) askDns("restore");
 });
 window.addEventListener("online", () => netCheck());
 
@@ -766,6 +840,7 @@ function route() {
   announce(t("screen", t($("#s-" + name).dataset.title)));
   if (S.vf && !first && VA.state !== "speak") speak(t("screen", t($("#s-" + name).dataset.title)));
   if (name === "connect" || name === "settings") loadConnect();
+  if (name === "settings" || name === "setup") refreshDnsRows();
   if (name === "home") loadStatus();
   if (name === "profile") { renderProfile(); loadPlan(); loadConnect(); }
   if (name === "memory") loadMemory();
@@ -4605,6 +4680,12 @@ async function send(text, opts) {
   if (!text && pendingVideo) text = t("attachVideoMsg");
   if (!text && pendingFile) text = t("attachFileMsg");
   clearComposer(text); // v183: composer empties immediately on send
+  /* v223: DNS orders are handled ON the phone, never sent to the server
+     — when DNS is wrong the server cannot be reached at all, so a
+     server round-trip could never fix it. Same Allow sheet as the
+     banner; the result lands in this chat. */
+  const dnsWant = (!pendingVideo && !pendingFile && !pendingPlugin && !(opts && opts.batched)) ? dnsIntent(text) : "";
+  if (dnsWant) { bubble("user", text); saveChat(); await askDns(dnsWant, m => { bubble("bot", m); saveChat(); }); return; }
   if (busy && !(opts && opts.batched)) { queueMessage(text); return; }
   if (!(opts && opts.batched) && isDupSend(text)) return; // v155: duplicate-send guard
   busy = true; const rt = replyTo; replyTo = null; hideReplyBar(); const pv = pendingVideo; const editEl = editingEl; let bEl; if (opts && opts.batched) { bEl = (opts.els && opts.els[opts.els.length - 1]) || null; } /* v204: a batched turn's texts already show as the instant bubbles queueMessage made — bubbling the joined batch again showed every message twice (one plain bubble + one batch bubble). The last instant bubble carries the turn's state (offline-queue tag, if any). */ else if (editEl && !pv) { bEl = editEl; bEl.dataset.text = text; const sp = bEl.querySelector(".msg-text"); if (sp) sp.innerHTML = linkify(text); } else bEl = bubble("user", text, pv ? { vid: pv } : {}); // v153: an edit REPLACES the original message, never adds a second copy if (rt && bEl) { const q = document.createElement("span"); q.className = "quote-in"; q.textContent = (rt.who === "user" ? "You: " : "Julie: ") + rt.text.slice(0, 140); bEl.prepend(q); } clearComposer(text); typing(true);
