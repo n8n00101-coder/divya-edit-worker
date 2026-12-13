@@ -4721,6 +4721,7 @@ async function appApi(req, env, url, ctx) {
   }
   if (p.startsWith("setup/")) return appJson(req, await appSetupUser(req, env, u, p, body, lang));
   if (p.startsWith("keys")) return appKeys(req, env, u, p, body, lang);
+  if (p === "supabase" || p.startsWith("supabase/")) return appSupabase(req, env, u, p, body, lang);
   // v84: start a voice-batch job (script lines -> voiced mp3s on the
   // Kaggle/Actions compute providers). Lines are the caller's script,
   // one entry per line; the runner reports progress + the result zip
@@ -5114,6 +5115,74 @@ async function appApi(req, env, url, ctx) {
   }
   return appJson(req, { ok: false, error: "not found" }, 404);
 }
+
+// ===== Supabase provider (2026-12-13) =====
+// Real integration, API-first, through Supabase's OFFICIAL Management
+// API (https://api.supabase.com/v1) with the USER'S OWN authorized
+// access token (personal access token / OAuth token they connected
+// through the secure key card). Julie never creates a Supabase
+// account, never automates signup, never solves a captcha and never
+// takes the token in chat: it is tested, then sealed with the same
+// app KEK as every other key (ukey:<user>:supabase), opened only
+// inside these calls, and never logged, echoed or returned. Project
+// database passwords are generated server-side and sealed per project.
+// App env wiring keeps ONLY the publishable/anon key (public by
+// design, RLS-governed); secret/service_role keys returned by the
+// api-keys endpoint are discarded in memory — never stored, never
+// sent to the app, chat or an agent job. No token on file = an honest
+// pending/blocker, never a faked project.
+const SUPABASE_API = "https://api.supabase.com";
+async function supabaseCall(token, method, path, payload) {
+  let r;
+  try {
+    r = await fetch(SUPABASE_API + path, { method, headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(payload ? { "content-type": "application/json" } : {}) }, ...(payload ? { body: JSON.stringify(payload) } : {}) });
+  } catch { return { ok: false, status: 0, error: "network" }; }
+  const data = await r.json().catch(() => null);
+  if (r.ok) return { ok: true, status: r.status, data };
+  // Provider error text only, truncated, with the token scrubbed out
+  // defensively — the request body (which can carry a db password on
+  // project create) is never included anywhere.
+  let msg = String((data && (data.message || data.error || data.msg)) || "").slice(0, 200);
+  if (token) msg = msg.split(token).join("***");
+  if (payload && payload.db_pass) msg = msg.split(payload.db_pass).join("***");
+  return { ok: false, status: r.status, error: msg || ("http_" + r.status) };
+}
+async function supabaseTestToken(token) {
+  const orgs = await supabaseCall(token, "GET", "/v1/organizations");
+  if (orgs.ok) return { ok: true, status: 200, who: "Supabase" };
+  // A scoped token may lack organization read yet still reach its
+  // projects — one bounded fallback, no retries (429 stays a stop).
+  if (orgs.status === 403) { const pr = await supabaseCall(token, "GET", "/v1/projects"); if (pr.ok) return { ok: true, status: 200, who: "Supabase" }; return { ok: false, status: pr.status, who: "" }; }
+  return { ok: false, status: orgs.status, who: "" };
+}
+function supabaseRefOk(ref) { return /^[a-z0-9]{10,32}$/.test(String(ref || "")); }
+function supabaseProjectView(x) {
+  if (!x || typeof x !== "object") return null;
+  const ref = String(x.ref || x.id || "");
+  if (!supabaseRefOk(ref)) return null;
+  return { ref, name: String(x.name || "").slice(0, 120), organization_slug: String(x.organization_slug || x.organization_id || "").slice(0, 80), region: String(x.region || "").slice(0, 40), status: String(x.status || "").slice(0, 40), created_at: String(x.created_at || "").slice(0, 40), url: `https://${ref}.supabase.co` };
+}
+function supabaseOrgView(x) {
+  if (!x || typeof x !== "object") return null;
+  const slug = String(x.slug || x.id || "");
+  if (!/^[\w-]{1,80}$/.test(slug)) return null;
+  return { slug, name: String(x.name || "").slice(0, 120) };
+}
+async function supabaseTokenFor(env, n) {
+  const r = await openKeyAny(env, n, "supabase").catch(() => ({ key: "" }));
+  return (r && r.key) || "";
+}
+async function supabaseWiring(env, n) {
+  const w = parseRec(await env.KV.get(`usupabase:${n}`).catch(() => null));
+  return (w && supabaseRefOk(w.ref) && w.url === `https://${w.ref}.supabase.co` && typeof w.publishableKey === "string" && w.publishableKey) ? w : null;
+}
+function supabasePublicKey(keys) {
+  // Publishable first, legacy anon second; secret/service_role are
+  // never selected, whatever order the provider returns them in.
+  const list = Array.isArray(keys) ? keys : [];
+  const pick = pred => { const k = list.find(x => x && typeof x.api_key === "string" && x.api_key && pred(x)); return k ? k.api_key : ""; };
+  return pick(x => x.type === "publishable") || pick(x => x.name === "anon" && x.type !== "secret") || "";
+}
 // ---- per-user API keys (AES-GCM, key = Worker secret APP_KEK), own brain, daily video quota ----
 const KEYPROV = {
   groq: { name: "Groq", test: async k => { const r = await fetch("https://api.groq.com/openai/v1/models", { headers: { Authorization: `Bearer ${k}` } }); return { ok: r.ok, status: r.status, who: r.ok ? "Groq" : "" }; } },
@@ -5156,6 +5225,9 @@ const KEYPROV = {
   // Kaggle hits its limit the job fails over to GitHub Actions
   // (voicecompute.py), never to another Kaggle account.
   kaggle: { name: "Kaggle", test: async k => { let c = null; try { c = JSON.parse(String(k || "")); } catch {} if (!c || !c.user || !c.key) return { ok: false, status: 0, who: "" }; const r = await fetch("https://www.kaggle.com/api/v1/datasets/list", { headers: { Authorization: "Basic " + btoa(`${c.user}:${c.key}`) } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? String(c.user).slice(0, 40) : "" }; } },
+  // Supabase: the user's own authorized Management API token,
+  // connected through the secure key card / supabase/connect only.
+  supabase: { name: "Supabase", test: async k => supabaseTestToken(k) },
 };
 const te8 = s => new TextEncoder().encode(s);
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -5998,7 +6070,7 @@ async function deployChatReply(env, u, text, lang) {
 // chat is taken structurally — resolved, tested and saved right here —
 // and is NEVER sent to the model, echoed back, logged, or left in the
 // stored history (the caller redacts the history entry before writing).
-const CHAT_KEY_RX = /\b(gsk_[A-Za-z0-9]{20,}|sk-or-v1-[A-Za-z0-9\-_]{20,}|sk-ant-[A-Za-z0-9\-_]{20,}|AIza[A-Za-z0-9\-_]{20,}|hf_[A-Za-z0-9]{20,}|csk-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9\-_]{20,}|sk-(?:proj-)?[A-Za-z0-9\-_]{20,}|rzp_(?:live|test)_[A-Za-z0-9]{10,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9\-]{10,})\b/;
+const CHAT_KEY_RX = /\b(gsk_[A-Za-z0-9]{20,}|sk-or-v1-[A-Za-z0-9\-_]{20,}|sk-ant-[A-Za-z0-9\-_]{20,}|AIza[A-Za-z0-9\-_]{20,}|hf_[A-Za-z0-9]{20,}|csk-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9\-_]{20,}|sk-(?:proj-)?[A-Za-z0-9\-_]{20,}|rzp_(?:live|test)_[A-Za-z0-9]{10,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9\-]{10,}|sbp_[A-Za-z0-9_\-]{16,}|sb_secret_[A-Za-z0-9_\-]{10,})\b/;
 function redactKeys(text) { return String(text || "").replace(new RegExp(CHAT_KEY_RX.source, "g"), "••••••").replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, "••••••"); }
 function redactSecrets(text) { return redactKeys(text).replace(/((?:password|passwd|pwd|pass)\s*(?:is|:|=)\s*)\S+/gi, "$1••••••"); }
 function extractChatModelKey(text) {
@@ -8938,6 +9010,92 @@ async function vidCount(env, n) { const k = `vmon:${n}:${istMonth()}`; await env
 // yet — ask for the video (or offer to make one). Never the old paragraph,
 // never "attach it yourself" pushing the work back at the user.
 const editHint = lang => lang === "en" ? "Attach the video here and tell me what to change — I'll edit it. No video? Give me a topic and I'll make one." : "Video ikkade attach cheyyi, em marchalo cheppu — edit chestha. Video ledha? Topic cheppu, kotha video chestha.";
+
+async function appSupabase(req, env, u, p, body, lang) {
+  const en = lang === "en";
+  const noToken = () => appJson(req, { ok: false, connected: false, blocker: "no_supabase_token", error: en ? "No authorized Supabase token is connected yet. Connect your own Supabase access token in the secure card first — Julie never creates the account for you." : "Authorized Supabase token inka connect avvaledu. Mundhu nee own Supabase access token ni secure card lo connect cheyyi — account Julie create cheyyadhu." }, 409);
+  const providerFail = r => appJson(req, { ok: false, provider_status: r.status || 0, error: r.status === 429 ? (en ? "Supabase rate limit reached — stopped, no retries." : "Supabase rate limit vachindhi — aapesha, retries levu.") : r.status === 401 ? (en ? "Supabase rejected the connected token (401). Reconnect a valid token." : "Connect chesina token ni Supabase reject chesindhi (401). Valid token malli connect cheyyi.") : r.status === 403 ? (en ? "The connected Supabase token does not have permission for this (403)." : "Connect chesina Supabase token ki ee permission ledhu (403).") : (en ? `Supabase request failed (${r.status || "network"}${r.error && r.error !== "network" ? ": " + r.error : ""}).` : `Supabase request fail ayyindhi (${r.status || "network"}${r.error && r.error !== "network" ? ": " + r.error : ""}).`) }, r.status === 429 ? 429 : 502);
+  if ((p === "supabase" || p === "supabase/status") && req.method === "GET") {
+    const rec = parseRec(await env.KV.get(`ukey:${u.n}:supabase`).catch(() => null));
+    const connected = !!(rec && rec.ct) || await keyPresentAny(env, u.n, "supabase").catch(() => false);
+    const wired = await supabaseWiring(env, u.n);
+    return appJson(req, { ok: true, connected, tested: (rec && rec.tested) || 0, key_ok: !!(rec && rec.ok), project: wired ? { ref: wired.ref, name: wired.name || "", url: wired.url, wired_at: wired.at || 0 } : null, blocker: connected ? null : "no_supabase_token" });
+  }
+  if (p === "supabase/connect" && req.method === "POST") {
+    if (!env.APP_KEK) return appJson(req, { ok: false, error: en ? "Key storage isn't ready yet." : "Key storage inka ready ledu." }, 503);
+    const pg = await permCheck(env, u.n, "key_setup", { oneTime: body.consent === true, lang, target: "Supabase token", action: "connect your Supabase access token" });
+    if (!pg.allowed) { await permAudit(env, u.n, { cls: "key_setup", target: "Supabase token", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: en ? "Please allow first." : "Mundu permission ivvu." }, 403); }
+    const token = String(body.token || body.key || "").trim();
+    if (token.length < 20 || token.length > 500 || /\s/.test(token)) return appJson(req, { ok: false, error: en ? "That doesn't look like a Supabase access token." : "Idi Supabase access token laaga ledu." }, 400);
+    const res = await supabaseTestToken(token).catch(() => ({ ok: false, status: 0 }));
+    if (!res.ok) return providerFail({ status: res.status, error: "" });
+    await storeKey(env, u.n, "supabase", token, { who: "Supabase", source: "manual" });
+    await permAudit(env, u.n, { cls: "key_setup", target: "Supabase token", basis: pg.basis, result: "done" });
+    return appJson(req, { ok: true, connected: true, provider: "supabase" });
+  }
+  const token = await supabaseTokenFor(env, u.n);
+  if (!token) return noToken();
+  if (p === "supabase/organizations" && req.method === "GET") {
+    const r = await supabaseCall(token, "GET", "/v1/organizations");
+    if (!r.ok) return providerFail(r);
+    return appJson(req, { ok: true, organizations: (Array.isArray(r.data) ? r.data : []).map(supabaseOrgView).filter(Boolean) });
+  }
+  if (p === "supabase/projects" && req.method === "GET") {
+    const r = await supabaseCall(token, "GET", "/v1/projects");
+    if (!r.ok) return providerFail(r);
+    return appJson(req, { ok: true, projects: (Array.isArray(r.data) ? r.data : []).map(supabaseProjectView).filter(Boolean) });
+  }
+  if (p === "supabase/projects" && req.method === "POST") {
+    // Creating a cloud project is a consequential, possibly billed
+    // action on the user's account: an explicit consent flag on THIS
+    // request is required — a standing grant alone never creates one.
+    if (body.consent !== true) return appJson(req, { ok: false, needsAllow: true, error: en ? "Explicit consent is needed to create a Supabase project." : "Supabase project create cheyyadaniki clear consent kavali." }, 403);
+    if (!env.APP_KEK) return appJson(req, { ok: false, error: en ? "Key storage isn't ready yet." : "Key storage inka ready ledu." }, 503);
+    const name = String(body.name || "").trim().replace(/\s+/g, " ");
+    if (!name || name.length > 100 || /[\u0000-\u001f]/.test(name)) return appJson(req, { ok: false, error: en ? "A project name is needed (max 100 characters)." : "Project peru kavali (max 100 characters)." }, 400);
+    let slug = String(body.organization_slug || body.organization || "").trim();
+    if (slug && !/^[\w-]{1,80}$/.test(slug)) return appJson(req, { ok: false, error: "bad_organization_slug" }, 400);
+    if (!slug) {
+      const r = await supabaseCall(token, "GET", "/v1/organizations");
+      if (!r.ok) return providerFail(r);
+      const orgs = (Array.isArray(r.data) ? r.data : []).map(supabaseOrgView).filter(Boolean);
+      if (!orgs.length) return appJson(req, { ok: false, blocker: "no_organization", error: en ? "This Supabase token reaches no organization, so no project was created." : "Ee Supabase token ki organization edhi ledhu, andhuke project create cheyyaledhu." }, 409);
+      if (orgs.length > 1) return appJson(req, { ok: false, blocker: "choose_organization", organizations: orgs, error: en ? "More than one organization — choose one; nothing was created." : "Oka organization kante ekkuva unnayi — okati choose cheyyi; emi create cheyyaledhu." }, 409);
+      slug = orgs[0].slug;
+    }
+    const region = String(body.region || "").trim();
+    if (region && !/^[a-z]{2}-[a-z]+-\d$/.test(region)) return appJson(req, { ok: false, error: "bad_region" }, 400);
+    const dbPass = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, "0")).join("") + "Aa1!";
+    const payload = { name, organization_slug: slug, db_pass: dbPass, ...(region ? { region_selection: { type: "specific", code: region } } : {}) };
+    const r = await supabaseCall(token, "POST", "/v1/projects", payload);
+    if (!r.ok) return providerFail(r);
+    const proj = supabaseProjectView(r.data);
+    if (!proj) return appJson(req, { ok: false, error: en ? "Supabase answered without a project ref — treat creation as unproven and check the project list." : "Supabase project ref ivvakunda answer ichindhi — creation unproven, project list check cheyyi." }, 502);
+    let dbPasswordSealed = false;
+    try { await env.KV.put(`ukey:${u.n}:supabase:db:${proj.ref}`, JSON.stringify({ ct: await sealKey(env, u.n, `supabase:db:${proj.ref}`, dbPass), at: Date.now(), ok: true, who: "Supabase", source: "divya" })); dbPasswordSealed = true; } catch {}
+    await permAudit(env, u.n, { cls: "server_setup", target: "Supabase project " + name, basis: "one-time", result: "done" });
+    return appJson(req, { ok: true, project: proj, db_password_sealed: dbPasswordSealed, note: en ? "Project creation accepted by Supabase; it may still be coming up — env wiring is a separate verified step." : "Project creation Supabase accept chesindhi; inka coming up lo undochu — env wiring separate verified step." });
+  }
+  if (p === "supabase/app-env" && req.method === "POST") {
+    if (body.consent !== true) return appJson(req, { ok: false, needsAllow: true, error: en ? "Explicit consent is needed to wire this project into your apps." : "Ee project ni nee apps ki wire cheyyadaniki clear consent kavali." }, 403);
+    const ref = String(body.ref || body.project_ref || "").trim();
+    if (!supabaseRefOk(ref)) return appJson(req, { ok: false, error: "bad_project_ref" }, 400);
+    // The ref must be one of THIS token's projects — never wire a
+    // project the connected account cannot see.
+    const lp = await supabaseCall(token, "GET", "/v1/projects");
+    if (!lp.ok) return providerFail(lp);
+    const proj = (Array.isArray(lp.data) ? lp.data : []).map(supabaseProjectView).filter(Boolean).find(x => x.ref === ref);
+    if (!proj) return appJson(req, { ok: false, blocker: "project_not_on_account", error: en ? "That project is not on the connected Supabase account." : "Aa project connect chesina Supabase account lo ledhu." }, 404);
+    const kr = await supabaseCall(token, "GET", `/v1/projects/${ref}/api-keys?reveal=true`);
+    if (!kr.ok) return providerFail(kr);
+    const publishableKey = supabasePublicKey(kr.data);
+    if (!publishableKey) return appJson(req, { ok: false, blocker: "no_publishable_key", error: en ? "Supabase returned no publishable/anon key for this project yet (it may still be coming up). Nothing was wired." : "Ee project ki publishable/anon key inka raaledhu (coming up lo undochu). Emi wire cheyyaledhu." }, 409);
+    await env.KV.put(`usupabase:${u.n}`, JSON.stringify({ ref, name: proj.name, url: proj.url, publishableKey, at: Date.now() }));
+    await permAudit(env, u.n, { cls: "server_setup", target: "Supabase app env " + proj.name, basis: "one-time", result: "done" });
+    return appJson(req, { ok: true, project: { ref, name: proj.name, url: proj.url, status: proj.status }, env: { SUPABASE_URL: proj.url, SUPABASE_PUBLISHABLE_KEY: publishableKey }, secret_included: false });
+  }
+  return appJson(req, { ok: false, error: "not found" }, 404);
+}
 async function appKeys(req, env, u, p, body, lang) {
   const en = lang === "en";
   if (p === "keys") {
@@ -10871,8 +11029,10 @@ function agentPublic(j) {
 // and (where the same machinery is safe) WhatsApp. Questions, status
 // asks, negations, bare links and ordinary chat return null here and
 // keep their existing routes. Nothing is faked: keys/server/six/app go
-// to the real existing machinery; Supabase and tech-video understanding
-// do not exist yet, so they become durable pending records (a video URL
+// to the real existing machinery (Supabase included, when the user's
+// own authorized token is connected; without it, a durable pending
+// record); tech-video understanding does not exist yet, so it becomes
+// a durable pending record (a video URL
 // is STORED, never fetched or executed) with an honest next-stage reply.
 function explicitChatIntent(text) {
   const raw = String(text || "").trim();
@@ -10955,8 +11115,20 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     return { reply: en ? "Saved as a video-link setup job — I have NOT fetched or run anything from that link yet. The next stage (watching the guide, verifying the official source, and a safety scan before any setup) is still pending, so I won't claim it is set up." : "Video-link setup job ga save chesa — aa link nunchi inka emi fetch cheyyaledhu, run cheyyaledhu. Next stage (guide chudadam, official source verify, setup mundu safety scan) inka pending, andhuke setup ayyindhi ani cheppanu.", intent: "video-link-setup", pending: true, pending_job: rec.id };
   }
   if (it.kind === "supabase") {
-    const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), nextStage: "Supabase provider: secure credentials, project, schema, Auth/RLS, verification" });
-    return { reply: en ? "Supabase setup is saved as pending — Julie has no real Supabase provider yet, so nothing is configured and I won't fake it. Don't send Supabase keys in chat; the secure setup stage is what's next." : "Supabase setup pending ga save chesa — Julie ki inka real Supabase provider ledhu, andhuke emi configure avvaledu, fake ga cheppanu. Supabase keys chat lo pampaku; secure setup stage next.", intent: "supabase", pending: true, pending_job: rec.id };
+    const token = await supabaseTokenFor(env, u.n);
+    if (!token) {
+      const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: "no_supabase_token", nextStage: "connect the user's own authorized Supabase token in the secure card, then project list/create + app env wiring" });
+      return { reply: en ? "Supabase setup is saved as pending — no authorized Supabase token is connected yet, so nothing is configured and I won't fake it. Connect your own Supabase access token in the secure card (never in chat); then I can list/create projects and wire the app env myself." : "Supabase setup pending ga save chesa — authorized Supabase token inka connect avvaledu, andhuke emi configure avvaledu, fake ga cheppanu. Nee own Supabase access token ni secure card lo connect cheyyi (chat lo eppudu vaddu); tarvatha projects list/create + app env wiring nene chestha.", intent: "supabase", pending: true, pending_job: rec.id, blocker: "no_supabase_token" };
+    }
+    const r = await supabaseCall(token, "GET", "/v1/projects");
+    if (!r.ok) {
+      const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: "provider_" + (r.status || "network"), nextStage: "reconnect a valid Supabase token / check token permissions" });
+      return { reply: en ? `Supabase setup stays pending — the connected token's project list failed (${r.status || "network"}). Nothing was created or faked.` : `Supabase setup pending lone undhi — connect chesina token project list fail ayyindhi (${r.status || "network"}). Emi create cheyyaledhu, fake cheyyaledhu.`, intent: "supabase", pending: true, pending_job: rec.id, provider_status: r.status || 0 };
+    }
+    const projects = (Array.isArray(r.data) ? r.data : []).map(supabaseProjectView).filter(Boolean);
+    const wired = await supabaseWiring(env, u.n);
+    const names = projects.slice(0, 5).map(x => x.name || x.ref).join(", ");
+    return { reply: en ? `Supabase is connected ✓ — ${projects.length} project(s) on your account${names ? ": " + names : ""}.${wired ? ` App env is wired to ${wired.name || wired.ref}.` : " Tell me a project name to create one, or which project to wire into your apps — creating a project needs that explicit go-ahead."}` : `Supabase connect ayyi undhi ✓ — nee account lo ${projects.length} project(s)${names ? ": " + names : ""}.${wired ? ` App env ${wired.name || wired.ref} ki wire ayyi undhi.` : " Kotha project ki peru cheppu, leda ee project ni apps ki wire cheyyalo cheppu — project create ki aa clear go-ahead kavali."}`, intent: "supabase", pending: false, connected: true, projects: projects.map(x => ({ ref: x.ref, name: x.name, status: x.status, url: x.url })) };
   }
   if (it.kind === "keys") {
     const providers = it.provider ? [it.provider] : null;
@@ -10984,16 +11156,20 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     if (/\blogin\b|\bauth\b/i.test(raw)) wants.push("login/auth");
     if (/\bdeploy\b/i.test(raw)) wants.push("deploy");
     if (it.supabase) wants.push("Supabase");
-    let pend = null;
-    if (it.supabase) pend = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), nextStage: "Supabase provider: secure credentials, project, schema, Auth/RLS, verification" });
-    const task = raw.slice(0, 380) + `\nBuild this app itself and test it.${wants.length ? ` Requested setup: ${wants.join(", ")}.` : ""} Do not fake a backend, database, login or deploy: if the real setup is not available to you, build what you can, wire a clear configuration point, and report that setup as pending.`;
+    let pend = null, sbWired = null;
+    if (it.supabase) {
+      sbWired = await supabaseWiring(env, u.n);
+      if (!sbWired) pend = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: (await supabaseTokenFor(env, u.n)) ? "project_not_wired" : "no_supabase_token", nextStage: "connect Supabase token / wire a project app env, then schema, Auth/RLS, verification" });
+    }
+    const sbEnv = sbWired ? ` Supabase app env is REAL and wired (publishable key only, RLS-governed; no secret/service_role key exists in this job): SUPABASE_URL=${sbWired.url} SUPABASE_PUBLISHABLE_KEY=${sbWired.publishableKey}. Use these exact env names. Tables/schema/Auth/RLS are NOT proven to exist — build against the env, and report schema setup as pending unless you verified it.` : "";
+    const task = raw.slice(0, 380) + `\nBuild this app itself and test it.${wants.length ? ` Requested setup: ${wants.join(", ")}.` : ""}${sbEnv} Do not fake a backend, database, login or deploy: if the real setup is not available to you, build what you can, wire a clear configuration point, and report that setup as pending.`;
     const r = await chatStartAgentJob(env, u.n, task, lang).catch(() => ({ ok: false, error: "dispatch" }));
     if (!r.ok) {
       const rec = await chatPendingJob(env, u.n, "app", { request: raw.slice(0, 600), wants, reason: r.error || "dispatch" });
       const why = r.error === "busy" ? (en ? "an agent job is already running" : "oka agent job already nadusthundhi") : r.error === "quota" ? (r.msg || (en ? "not enough tokens" : "tokens saripovu")) : (en ? "the agent machine didn't start" : "agent machine start avvaledu");
       return { reply: en ? `App job saved as pending — ${why}. Nothing was faked as started.` : `App job pending ga save chesa — ${why}. Start ayyinattu fake cheyyaledhu.`, intent: "app", pending: true, pending_job: rec.id, agent_started: false };
     }
-    const backend = wants.length ? (en ? ` The real ${wants.join("/")} setup is not configured yet — it stays a pending stage until verified, and the agent was told not to fake it.` : ` Real ${wants.join("/")} setup inka configure avvaledu — verify ayye varaku pending stage ye, agent ki fake cheyyakudadhu ani cheppa.`) : "";
+    const backend = sbWired ? (en ? ` Your wired Supabase project (${sbWired.name || sbWired.ref}) env went to the agent (publishable key only); schema/Auth/RLS stay a pending stage until verified.` : ` Nee wired Supabase project (${sbWired.name || sbWired.ref}) env agent ki vellindhi (publishable key maatrame); schema/Auth/RLS verify ayye varaku pending stage ye.`) : wants.length ? (en ? ` The real ${wants.join("/")} setup is not configured yet — it stays a pending stage until verified, and the agent was told not to fake it.` : ` Real ${wants.join("/")} setup inka configure avvaledu — verify ayye varaku pending stage ye, agent ki fake cheyyakudadhu ani cheppa.`) : "";
     return { reply: (en ? "App build started — my agent is building it and will report here when it's done." : "App build start chesa — naa agent build chesthundhi, ayyaka ikkade cheptha.") + backend, intent: "app", agent_started: true, agent_job: r.job || null, ...(pend ? { pending: true, pending_job: pend.id } : {}) };
   }
   return null;
