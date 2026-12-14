@@ -10741,7 +10741,18 @@ async function appResult(req, env, u, url) {
   if (!job || (await env.KV.get(`jobown:${job}`)) !== u.n) return appJson(req, { ok: false, error: "not found" }, 404);
   const b = await env.KV.get(`res:${job}`, "arrayBuffer");
   if (!b) return appJson(req, { ok: false, error: "expired" }, 404);
-  return new Response(b, { headers: { ...appCors(req), "content-type": "video/mp4", "content-disposition": `attachment; filename="divya-edit-${job}.mp4"`, "cache-control": "private, no-store" } });
+  // v231: Range support — a 7.5 MB result truncated at ~2 MB on every
+  // whole-body download (live job 3039ed05, both doors); players and
+  // resumable downloads need 206 slices, not one fragile body.
+  const total = b.byteLength, heads = { ...appCors(req), "content-type": "video/mp4", "content-disposition": `attachment; filename="divya-edit-${job}.mp4"`, "cache-control": "private, no-store", "accept-ranges": "bytes" };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("range") || "");
+  if (m && (m[1] || m[2])) {
+    let start = m[1] ? parseInt(m[1], 10) : Math.max(0, total - parseInt(m[2], 10));
+    let end = m[1] && m[2] ? Math.min(parseInt(m[2], 10), total - 1) : total - 1;
+    if (!(start >= 0 && start < total && end >= start)) return new Response(null, { status: 416, headers: { ...heads, "content-range": `bytes */${total}` } });
+    return new Response(b.slice(start, end + 1), { status: 206, headers: { ...heads, "content-range": `bytes ${start}-${end}/${total}`, "content-length": String(end - start + 1) } });
+  }
+  return new Response(b, { headers: { ...heads, "content-length": String(total) } });
 }
 async function appArtifacts(req, env, u, url) {
   // v79 (FIX 1/4/5): the owner reads a video's contract artifacts —

@@ -117,4 +117,11 @@ check(appJs.includes("35 * 60000")&&!appJs.includes("++tries > 90"),"video poll 
   const rr=await call("POST","/api/chat",{text:"make a 30 second short video on why sleep helps memory with captions",lang:"en"},{authorization:`Bearer ${z.tok}`});
   check(!/Agent job done/.test(rr.json?.reply||""),"finished agent does not swallow new video order",rr.json);
 }
+{
+  const z=user(13); store.set(`jobown:vidjob1`,z.num);
+  store.set(`res:vidjob1`,new Uint8Array([0,1,2,3,4,5,6,7,8,9]).buffer);
+  const raw=await worker.fetch(new Request("https://divya.test/api/result?job=vidjob1",{headers:{authorization:`Bearer ${z.tok}`,range:"bytes=2-5"}}),env,{waitUntil(){},passThroughOnException(){}});
+  const bytes=[...new Uint8Array(await raw.arrayBuffer())];
+  check(raw.status===206&&raw.headers.get("content-range")==="bytes 2-5/10"&&bytes.join(",")==="2,3,4,5","video result Range 206 slice",{status:raw.status,bytes});
+}
 console.log(`\n${passes} pass, ${fails} fail`); process.exit(fails?1:0);
