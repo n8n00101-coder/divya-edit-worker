@@ -51,6 +51,12 @@ def _num_word_idx(words):
             return i
     return None
 def _L(): return Image.new("RGBA", (W, H), (0, 0, 0, 0))
+def _fit_font(text, max_w, size, kind="big"):
+    # dec15: auto-shrink until text fits max_w (SLEEP NOW at 280px was ~1144px in 720 layer)
+    dr = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
+    while size > 24 and dr.textlength(str(text), font=_font(size, kind)) > max_w:
+        size = int(size * 0.9)
+    return _font(size, kind)
 
 def texture(img, amount=10, seed=3):
     """Paper / plastic grain on an RGBA image (keeps alpha)."""
@@ -677,24 +683,24 @@ def vis_stamp_cta(t, st=0, d=1.0, word="", stamp="", strike="", accent=Y, cx=W/2
     a1 = _ob(_p(t, st, .35))
     if a1 > 0:
         dr = ImageDraw.Draw(L)
-        dr.text((cx, 620), word, font=_font(280), fill=WHITE+(255,), anchor="mm")
+        dr.text((cx, 620), word, font=_fit_font(word, W-80, 280), fill=WHITE+(255,), anchor="mm")
     _ni = _num_word_idx(words)
     _tl = _word_t(words, 1) if words and len(words) > 1 else d*.4
     if stamp and (t-st) > _tl:
         q = _oe(_p(t, st+_tl, .12))
-        s = Image.new("RGBA", (900, 300), (0, 0, 0, 0)); ds = ImageDraw.Draw(s)
-        ds.rounded_rectangle([10, 10, 890, 290], 20, outline=Y+(255,), width=16)
-        ds.text((450, 150), stamp, font=_font(220), fill=Y+(255,), anchor="mm")
+        s = Image.new("RGBA", (640, 220), (0, 0, 0, 0)); ds = ImageDraw.Draw(s)
+        ds.rounded_rectangle([10, 10, 630, 210], 20, outline=Y+(255,), width=16)
+        ds.text((320, 110), stamp, font=_fit_font(stamp, 560, 180), fill=Y+(255,), anchor="mm")
         s = s.rotate(-6, expand=True, resample=Image.BICUBIC)
         L.alpha_composite(place(s, cx, 960, scale=2.4-1.4*q, alpha=q))
     _tn = _word_t(words, 3) if words and len(words) > 3 else d*.7
     if strike and (t-st) > _tn:
         q = _oe(_p(t, st+_tn, .3))
         dr = ImageDraw.Draw(L)
-        f = _font(120)
-        dr.text((cx, 1290), strike, font=f, fill=(150, 150, 150, int(255*q)), anchor="mm")
+        f = _fit_font(strike, W-80, 120)
+        dr.text((cx, 1180), strike, font=f, fill=(150, 150, 150, int(255*q)), anchor="mm")
         w = dr.textlength(strike, font=f)
-        dr.line([cx-w/2-10, 1290, cx-w/2-10+(w+20)*_oe(_p(t, st+_tn+.25, .3)), 1283], fill=RED+(255,), width=14)
+        dr.line([cx-w/2-10, 1180, cx-w/2-10+(w+20)*_oe(_p(t, st+_tn+.25, .3)), 1173], fill=RED+(255,), width=14)
     return L
 
 # ============================ BACKGROUNDS ============================
