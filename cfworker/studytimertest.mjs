@@ -106,6 +106,7 @@ check(appJs.includes("35 * 60000")&&!appJs.includes("++tries > 90"),"video poll 
   let rr=await call("GET","/api/agent/status?lang=en",undefined,{authorization:`Bearer ${z.tok}`});
   check(rr.json?.agent?.output?.title==="Word Counter","word counter fallback title",rr.json?.agent);
   rr=await call("GET","/api/agent/output?job=wordjob1",undefined,{authorization:`Bearer ${z.tok}`});
+  check(rr.json?.html?.includes(String.raw`split(/\s+/)`),"word counter regex survives template literal");
   check(rr.json?.html?.includes('id="textInput"')&&rr.json.html.includes('id="wordCount"')&&rr.json.html.includes("Built-in template fallback"),"word counter output has input+count+honest label");
 }
 console.log(`\n${passes} pass, ${fails} fail`); process.exit(fails?1:0);

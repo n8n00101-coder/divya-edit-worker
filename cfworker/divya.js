@@ -11374,7 +11374,7 @@ function wordCounterHtml(order) {
 <p class="count">Words: <b id="wordCount">0</b></p><p>Characters: <span id="charCount">0</span></p></main>
 <script>
 (function(){'use strict';var input=document.getElementById('textInput'),wc=document.getElementById('wordCount'),cc=document.getElementById('charCount');
-function update(){var t=input.value.trim();wc.textContent=String(t?t.split(/\s+/).length:0);cc.textContent=String(input.value.length);}
+function update(){var t=input.value.trim();wc.textContent=String(t?t.split(/\\s+/).length:0);cc.textContent=String(input.value.length);}
 input.addEventListener('input',update);update();})();
 </script></body></html>`;
 }
