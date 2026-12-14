@@ -4532,6 +4532,9 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
     # a named voice or gender in the prompt is used exactly, never
     # re-chosen. The v32 calm swap below is an engine DEFAULT: it
     # applies only when the spec says nothing about the voice.
+    p["lang"] = {"english": "en", "telugu": "te", "hindi": "hi"}.get(str(p.get("lang") or "te").lower(), str(p.get("lang") or "te").lower()[:2])  # dec15: plan said 'english', VOICES key is 'en'
+    if p["lang"] not in ("en", "te", "hi"):
+        p["lang"] = "te"
     if cfg.get("voice_id"):
         voice = cfg["voice_id"]
     elif cfg.get("voice_gender"):
