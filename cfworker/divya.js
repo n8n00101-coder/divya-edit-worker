@@ -2349,8 +2349,9 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // delivered once, with the answer the runner actually extracted; a
   // bare stop while one runs stops it structurally (same discipline
   // as v99 on WhatsApp). Both run before every conversational flow.
+  const newWorkOrder = isCreateOrder(cleanText) || isNoVideoEditOrder(cleanText); // v231: a finished job report must never swallow a new video order (live: plugin done ate the video order, 35 min no job)
   const bJob = await browseJobFor(env, u.n).catch(() => null);
-  if (bJob && ["done", "failed", "stopped"].includes(bJob.state) && !bJob.reported) {
+  if (!newWorkOrder && bJob && ["done", "failed", "stopped"].includes(bJob.state) && !bJob.reported) {
     bJob.reported = true; bJob.upd = Date.now();
     try { await env.KV.put(`setupjob:${bJob.job}`, JSON.stringify(bJob), { expirationTtl: 86400 * 2 }); } catch {}
     let a2;
@@ -2378,7 +2379,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // claimed only when a refund write landed or the durable spend
   // record already shows it).
   const aJob = await agentJobFor(env, u.n).catch(() => null);
-  if (aJob && ["done", "failed", "stopped", "unverified"].includes(aJob.state) && !aJob.chatToldAgent) {
+  if (!newWorkOrder && aJob && ["done", "failed", "stopped", "unverified"].includes(aJob.state) && !aJob.chatToldAgent) {
     let refunded = false;
     if (aJob.state === "failed" || aJob.state === "unverified") {
       try { refunded = await refundJobSpend(env, aJob.job, u.n); if (!refunded) { const sp = parseRec(await env.KV.get(`spend:${aJob.job}`)); refunded = !!(sp && sp.refunded); } } catch {}

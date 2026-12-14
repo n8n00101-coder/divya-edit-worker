@@ -109,4 +109,12 @@ check(appJs.includes("35 * 60000")&&!appJs.includes("++tries > 90"),"video poll 
   check(rr.json?.html?.includes(String.raw`split(/\s+/)`),"word counter regex survives template literal");
   check(rr.json?.html?.includes('id="textInput"')&&rr.json.html.includes('id="wordCount"')&&rr.json.html.includes("Built-in template fallback"),"word counter output has input+count+honest label");
 }
+
+{
+  const z=user(12);
+  store.set(`setupjob:donejob1`,JSON.stringify({job:"donejob1",user:z.num,provider:"agent",task:"build a word counter app",state:"done",answer:"done",route:"cloud",at:Date.now(),upd:Date.now(),output:{type:"html",title:"Word Counter",source:"agent",name:"index.html"}}));
+  store.set(`agentcur:${z.num}`,JSON.stringify({job:"donejob1",at:Date.now()}));
+  const rr=await call("POST","/api/chat",{text:"make a 30 second short video on why sleep helps memory with captions",lang:"en"},{authorization:`Bearer ${z.tok}`});
+  check(!/Agent job done/.test(rr.json?.reply||""),"finished agent does not swallow new video order",rr.json);
+}
 console.log(`\n${passes} pass, ${fails} fail`); process.exit(fails?1:0);
