@@ -11652,6 +11652,11 @@ function simpleAppOrderFor(j) {
 async function simpleAppReconcile(env, j) {
   const order = simpleAppOrderFor(j);
   if (!order || j.state === "stopped") return j;
+  // 2026-12-14: already settled with a checked output — return as-is.
+  // Before, every status poll / cron sweep re-read agentws and
+  // re-wrote setupjob for a finished job (state-store burn on the
+  // exact poll path that must stay cheap and reachable).
+  if (j.state === "done" && j.output && typeof j.output === "object" && j.output.type === "html") return j;
   const terminal = ["done", "failed", "unverified"].includes(j.state);
   const overdue = ["queued", "running"].includes(j.state) && Date.now() - (j.at || 0) >= SIMPLE_APP_WINDOW_MS;
   if (!terminal && !overdue) return j;
@@ -14790,8 +14795,8 @@ async function appSetupUser(req, env, u, p, body, lang) {
       for (const id of Object.keys(SETUP_PROVIDERS)) if (await env.KV.get(`ukey:${u.n}:${id}`)) keys[id] = true;
     }
     if (await env.KV.get(`umodel:${u.n}`)) keys.custom = true; // v48 (R54): a saved own model counts as set up
-    const keyList = await setupKeyList(env, u.n); // v51 (R55): rows for the Setup keys list
-    const kt = await keyTierFor(env, u.n); // v88 (F11): own/inviter/shared resolution — same one chat uses
+    const keyList = await setupKeyList(env, u.n).catch(() => ({ count: 0, keys: [] })); // v51 (R55); fail-soft 2026-12-14: a tail throw must not 500 the whole status and bury the agent card
+    const kt = await keyTierFor(env, u.n).catch(() => ({ tier: "shared", ownCount: 0 })); // v88 (F11); fail-soft 2026-12-14 (see keyList)
     // v38 (R48, item 1): login-time setup-needed check. A fresh account has
     // no own AI key stored; the shared fallback is rate-limited, so it does
     // not count as "set up". sharedFallback only reports whether a shared
@@ -14806,8 +14811,8 @@ async function appSetupUser(req, env, u, p, body, lang) {
       const stalled = await setupWatchdog(env, u.n, chain);
       if (stalled) {
         const state = setupStateFor(null, null, stalled, keys);
-        const autoLog = await autoLogRead(env, u.n);
-        return { ok: true, active: !!(browse && browse.active), consent: !!consent, finished: stripChainSecrets(stalled), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, stalled, keys, lang), progress: await setupProgress(env, u.n, null, null, stalled, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null), geminiVerify: (stalled && stalled.geminiVerify) || null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
+        const autoLog = await autoLogRead(env, u.n).catch(() => []);
+        return { ok: true, active: !!(browse && browse.active), consent: !!consent, finished: stripChainSecrets(stalled), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, stalled, keys, lang), progress: await setupProgress(env, u.n, null, null, stalled, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (stalled && stalled.geminiVerify) || null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
       }
       chain = parseRec(await env.KV.get(`setupchain:${u.n}`));
     }
@@ -14828,8 +14833,8 @@ async function appSetupUser(req, env, u, p, body, lang) {
       let auto = null;
       try { auto = await maybeAutoCheck(env, u.n, (u.acct && u.acct.email) || "", false); } catch {}
       try { await scoutSweep(env, false); } catch {} // v91: model scout piggyback (24h global throttle inside)
-      const autoLog = await autoLogRead(env, u.n);
-      return { ok: true, active: !!(browse && browse.active), consent: !!consent, finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
+      const autoLog = await autoLogRead(env, u.n).catch(() => []);
+      return { ok: true, active: !!(browse && browse.active), consent: !!consent, finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
     }
     let cur = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`)) : null;
     // v40 (R19): paused on email verification — try feeding the magic link
@@ -14844,7 +14849,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
       // so the status below reports the NEW current job, not the corpse.
       if (cur && cur.state === "failed") { try { if (await chainFailAdvance(env, cur)) { await setupStartNext(env, u.n); chain = parseRec(await env.KV.get(`setupchain:${u.n}`)); if (chain && chain.current) cur = parseRec(await env.KV.get(`setupjob:${chain.current}`)) || cur; } } catch {} }
     }
-    const gmail = await gmailStateFor(env, u.n, cur);
+    const gmail = await gmailStateFor(env, u.n, cur).catch(() => null);
     let state = setupStateFor(chain, cur, null, keys);
     // v39 (D4): staleness — a run that reports "running" but has made no
     // progress for 30+ minutes is stalled, not running. The runner posts
@@ -14876,7 +14881,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
     // the page to open + the one plain line. The app renders this instead
     // of a bare "Setup running…". Additive field; older app builds ignore it.
     const action = (cur && cur.state === "paused") ? { kind: cur.pauseReason || "email", url: cur.url || "", label: setupPauseLine(cur.pauseReason || "email", lang), tc: !!cur.tc } : null;
-    const autoLog = await autoLogRead(env, u.n);
+    const autoLog = await autoLogRead(env, u.n).catch(() => []);
     const obS = await onboardGet(env, u.n).catch(() => null);
     const cmS = await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 }));
     const svS = await serversList(env, u.n).catch(() => ({ servers: [] }));
@@ -15122,7 +15127,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
     // bypasses the 6h throttle (test/manual trigger); consent, active-run
     // and 24h-failure-cooldown rules still apply.
     const verdict = await maybeAutoCheck(env, u.n, (u.acct && u.acct.email) || "", !!body.force).catch(e => ({ checked: false, error: String(e).slice(0, 200) }));
-    const autoLog = await autoLogRead(env, u.n);
+    const autoLog = await autoLogRead(env, u.n).catch(() => []);
     return { ok: true, ...verdict, autoLog: autoLog.slice(0, 10) };
   }
   return { ok: false, error: "not found" };

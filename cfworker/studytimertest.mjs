@@ -69,4 +69,16 @@ const app=fs.readFileSync(path.join(HERE,"../app/app.js"),"utf8");
 check(app.includes("d.browse_started || d.agent_started"),"UI polls after agent_started");
 check(app.includes("agentNeedsCard")&&app.includes("agent-open")&&app.includes("App build didn't finish"),"UI terminal card + open app + honest failure");
 check(!/MULTI_ACCOUNT_SETUP_DISABLED = false/.test(fs.readFileSync(path.join(HERE,"divya.js"),"utf8")),"six loop stays disabled");
+// 2026-12-14 server-reach: settled job is idempotent (no agentws
+// re-read / setupjob rewrite per poll), pollers cannot die early.
+const settledUpd = rec(`setupjob:${job}`).upd;
+store.set(`agentws:${job}`, JSON.stringify({files:{"index.html":"<p>poison</p>"},at:Date.now()}));
+r=await call("GET","/api/setup/status?lang=en",undefined,auth);
+check(r.json?.agent?.state==="done"&&r.json.agent.output?.source==="built-in-template-fallback","settled done+output survives poisoned workspace (idempotent reconcile)",r.json?.agent);
+check(rec(`setupjob:${job}`).upd===settledUpd,"settled job not rewritten on status poll",{settledUpd,now:rec(`setupjob:${job}`).upd});
+const appJs=fs.readFileSync(path.join(HERE,"../app/app.js"),"utf8");
+check(appJs.includes("setupPollGen")&&appJs.includes("chatPollGen"),"pollers supersede orphans (generation guard)");
+check(!appJs.includes("fails >= 5) stop"),"5 server failures no longer kill job polling");
+check(appJs.includes('state === "stalled" || d.stalled) && !agentNeedsCard(d.agent)'),"stalled setup cannot kill agent polling");
+check(appJs.includes("35 * 60000")&&!appJs.includes("++tries > 90"),"video poll cap is 35min time, not ~15min tries");
 console.log(`\n${passes} pass, ${fails} fail`); process.exit(fails?1:0);
