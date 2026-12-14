@@ -81,4 +81,31 @@ check(appJs.includes("setupPollGen")&&appJs.includes("chatPollGen"),"pollers sup
 check(!appJs.includes("fails >= 5) stop"),"5 server failures no longer kill job polling");
 check(appJs.includes('state === "stalled" || d.stalled) && !agentNeedsCard(d.agent)'),"stalled setup cannot kill agent polling");
 check(appJs.includes("35 * 60000")&&!appJs.includes("++tries > 90"),"video poll cap is 35min time, not ~15min tries");
+
+// 2026-12-14 root: v227 light agent/status returned a PLAIN OBJECT from
+// appApi; Workers fetch must return a Response, so live it was a 1101
+// every poll and the setup/status fallback could bury the card.
+{
+  const z=user(10);
+  store.set(`setupjob:rootjob1`,JSON.stringify({job:"rootjob1",user:z.num,provider:"agent",task:"create a study timer app\nBuild this app itself as ONE self-contained index.html",simpleAppOrder:"create a study timer app",state:"running",route:"cloud",at:Date.now()-514e3,upd:Date.now()-514e3}));
+  store.set(`agentcur:${z.num}`,JSON.stringify({job:"rootjob1",at:Date.now()}));
+  const raw=await worker.fetch(new Request("https://divya.test/api/agent/status?lang=en",{headers:{authorization:`Bearer ${z.tok}`}}),env,{waitUntil(){},passThroughOnException(){}});
+  check(raw instanceof Response,"agent/status returns a real Response (not plain object/1101)",typeof raw);
+  const j=raw instanceof Response?await raw.json().catch(()=>null):null;
+  check(j?.agent?.state==="done"&&j.agent.output?.type==="html","514s timer: 6-min fallback delivered via agent/status",j?.agent);
+  // polling reads must not be in the 8/min heavy bucket
+  let last=null; for(let i=0;i<10;i++) last=await call("GET","/api/agent/status?lang=en",undefined,{authorization:`Bearer ${z.tok}`});
+  check(last.status===200&&last.json?.ok===true,"agent/status poll not heavy-rate-limited (10 reads)",last.status);
+  check(appJs.includes("agentTerminal0"),"terminal agent card not buried by running setup");
+}
+// Word counter simple app: checked built-in fallback really counts.
+{
+  const z=user(11);
+  store.set(`setupjob:wordjob1`,JSON.stringify({job:"wordjob1",user:z.num,provider:"agent",task:"build a small private word counter plugin app\nBuild this app itself as ONE self-contained index.html",simpleAppOrder:"build a small private word counter plugin app",state:"running",route:"cloud",at:Date.now()-7*60e3,upd:Date.now()}));
+  store.set(`agentcur:${z.num}`,JSON.stringify({job:"wordjob1",at:Date.now()}));
+  let rr=await call("GET","/api/agent/status?lang=en",undefined,{authorization:`Bearer ${z.tok}`});
+  check(rr.json?.agent?.output?.title==="Word Counter","word counter fallback title",rr.json?.agent);
+  rr=await call("GET","/api/agent/output?job=wordjob1",undefined,{authorization:`Bearer ${z.tok}`});
+  check(rr.json?.html?.includes('id="textInput"')&&rr.json.html.includes('id="wordCount"')&&rr.json.html.includes("Built-in template fallback"),"word counter output has input+count+honest label");
+}
 console.log(`\n${passes} pass, ${fails} fail`); process.exit(fails?1:0);

@@ -4608,7 +4608,7 @@ async function appApi(req, env, url, ctx) {
   // Scale hardening: per-user rate limits by route class. Reads stay
   // generous (polling), chat is bounded, heavy starts are tightest.
   {
-    const heavy = ["create_old", "agent", "upload", "edit", "image", "voice", "browse"].some(h => p === h || p.startsWith(h + "/"));
+    const heavy = !(req.method === "GET" && (p === "agent/status" || p === "agent/output")) && ["create_old", "agent", "upload", "edit", "image", "voice", "browse"].some(h => p === h || p.startsWith(h + "/")); // v231: status/output polls are reads, never the 8/min heavy bucket
     const chatty = p === "chat" || p === "assist";
     const rl = heavy ? rlCheck(u.n, "heavy", 8, 60000) : chatty ? rlCheck(u.n, "chat", 30, 60000) : rlCheck(u.n, "read", 180, 60000);
     if (!rl.ok) return appJson(req, { ok: false, busy: true, retry_s: rl.retry_s, error: lang === "en" ? `Too many requests right now — try again in ${rl.retry_s}s.` : `Ippudu chala requests vachayi — ${rl.retry_s}s tarvatha malli try cheyyi.` }, 429);
@@ -4960,7 +4960,7 @@ async function appApi(req, env, url, ctx) {
   if (p === "edit" && req.method === "POST") return appEdit(req, env, u, lang, body);
   if (p === "agent" && req.method === "POST") return appAgentCreate(req, env, u, lang, body);
   if (p === "agent/output" && req.method === "GET") return appAgentOutput(req, env, u, url);
-  if (p === "agent/status" && req.method === "GET") { const agent = agentPublic(await agentJobFor(env, u.n).catch(() => null)); return { ok: true, agent }; } // v227 light primary poll: 2 reads + reconcile, no setup tail
+  if (p === "agent/status" && req.method === "GET") { const agent = agentPublic(await agentJobFor(env, u.n).catch(() => null)); return appJson(req, { ok: true, agent }); } // v231 ROOT: v227 returned a plain object; Workers fetch must return a Response, so live agent/status was 1101 every poll. Light primary poll: 2 reads + reconcile, no setup tail
   if (p === "result") return appResult(req, env, u, url);
   if (p === "artifacts") return appArtifacts(req, env, u, url);
   if (p === "videos") {
@@ -11362,6 +11362,22 @@ function isTimerOrder(order) {
     /\bfocus\b[^.]{0,40}\b(timer|session)\b/i.test(orderText(order));
 }
 
+function isWordCounterOrder(order) { return /\bword\s*(counter|count)\b/i.test(orderText(order)); }
+function wordCounterHtml(order) {
+  const request = escapeHtml(orderText(order) || 'Word counter');
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Word Counter</title>
+<style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:#f8fafc;color:#111827}main{max-width:620px;margin:0 auto;padding:28px 18px}.label{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#64748b}textarea{width:100%;min-height:180px;padding:14px;border:1px solid #cbd5e1;border-radius:14px;font-size:17px}.count{font-size:22px;margin:18px 0}</style></head>
+<body><main><div class="label">Built-in template fallback</div><h1>Word Counter</h1><p>${request}</p>
+<label for="textInput">Type or paste text</label>
+<textarea id="textInput" placeholder="Type here"></textarea>
+<p class="count">Words: <b id="wordCount">0</b></p><p>Characters: <span id="charCount">0</span></p></main>
+<script>
+(function(){'use strict';var input=document.getElementById('textInput'),wc=document.getElementById('wordCount'),cc=document.getElementById('charCount');
+function update(){var t=input.value.trim();wc.textContent=String(t?t.split(/\s+/).length:0);cc.textContent=String(input.value.length);}
+input.addEventListener('input',update);update();})();
+</script></body></html>`;
+}
 function studyTimerHtml(order) {
   const request = escapeHtml(orderText(order) || 'Study timer');
   return `<!DOCTYPE html>
@@ -11560,7 +11576,7 @@ function generalScaffoldHtml(order) {
  * clearly labelled, working general simple-app scaffold.
  */
 function simpleAppTemplate(order) {
-  return isTimerOrder(order) ? studyTimerHtml(order) : generalScaffoldHtml(order);
+  return isTimerOrder(order) ? studyTimerHtml(order) : isWordCounterOrder(order) ? wordCounterHtml(order) : generalScaffoldHtml(order);
 }
 
 /**
@@ -11615,6 +11631,9 @@ function htmlAppCheck(html, order) {
     }
   }
 
+  if (isWordCounterOrder(order)) {
+    for (const [needle, label] of [['id="textInput"','text input'],['id="wordCount"','word count'],['addEventListener','live counting']]) if (!source.includes(needle)) errors.push('missing ' + label);
+  }
   return { ok: errors.length === 0, errors };
 }
 
