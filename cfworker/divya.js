@@ -4960,6 +4960,7 @@ async function appApi(req, env, url, ctx) {
   if (p === "edit" && req.method === "POST") return appEdit(req, env, u, lang, body);
   if (p === "agent" && req.method === "POST") return appAgentCreate(req, env, u, lang, body);
   if (p === "agent/output" && req.method === "GET") return appAgentOutput(req, env, u, url);
+  if (p === "agent/status" && req.method === "GET") { const agent = agentPublic(await agentJobFor(env, u.n).catch(() => null)); return { ok: true, agent }; } // v227 light primary poll: 2 reads + reconcile, no setup tail
   if (p === "result") return appResult(req, env, u, url);
   if (p === "artifacts") return appArtifacts(req, env, u, url);
   if (p === "videos") {
@@ -11640,7 +11641,7 @@ function agentPublicOutput(html, order, source = 'built-in-template-fallback') {
 // clearly labelled built-in template. Backend/login/deploy/Supabase
 // orders are never template-faked. HTML stays in the owner-only
 // agentws snapshot; status carries output metadata only (poll quota).
-const SIMPLE_APP_WINDOW_MS = 12 * 60 * 1000;
+const SIMPLE_APP_WINDOW_MS = 6 * 60 * 1000; // v227: deterministic delivery well inside user window
 function simpleAppOrderFor(j) {
   if (!j || j.provider !== "agent") return "";
   if (j.simpleAppOrder) return String(j.simpleAppOrder).slice(0, 600);

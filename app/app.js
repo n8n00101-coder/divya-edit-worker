@@ -26,7 +26,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v226";
+const APP_V = "julie-v227";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -5378,7 +5378,8 @@ async function pollSetup() {
     // 5-second freshness. Cap stays 30 min (180 tries at 10s).
     if (Date.now() - startedAt > 30 * 60000) { stopSetupPoll(); setupShowStalled(); return; } // 30 min
     let d = null;
-    try { d = await api("setup/status"); } catch (e) { fails++; return; } // backoff above; never stop for good (2026-12-14)
+    try { const a = await api("agent/status", { primary: true }); if (a && a.ok && agentNeedsCard(a.agent)) { fails = 0; renderSetupBox({ agent: a.agent }); if (!a.agent.active) { stopSetupPoll(); setLive("setup", ""); } return; } } catch {}
+    try { d = await api("setup/status", { primary: true }); } catch (e) { fails++; return; } // v227 primary-only: job lives on primary, pool answer buried it
     if (!d || !d.ok) return;
     fails = 0;
     if (Array.isArray(d.autoLog)) { lastAutoLog = d.autoLog; renderAutoLog(); }
