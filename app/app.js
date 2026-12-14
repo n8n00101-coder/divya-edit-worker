@@ -26,7 +26,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v227";
+const APP_V = "julie-v228";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -4931,8 +4931,12 @@ function renderSetupBox(d) {
   // owner tab at all — so the paused card renders in the current tab
   // regardless of the stored owner.
   const ownerTab = store.get("setupTab", null);
-  if (!paused0 && ownerTab && activeTab() && activeTab().id !== ownerTab) { if (setupBoxEl && document.body.contains(setupBoxEl)) setupBoxEl.remove(); setupBoxEl = null; return; }
-  if (!ownerTab && activeTab()) store.set("setupTab", activeTab().id);
+  // v228 ROOT: setupTab persisted across logout/new user/tab; agent
+  // card was removed forever though job finished (timer dummy 1504s
+  // no output). Agent outcome belongs to account, never tab: bypass.
+  if (!paused0 && !agentNeedsCard(d.agent) && ownerTab && activeTab() && activeTab().id !== ownerTab) { if (setupBoxEl && document.body.contains(setupBoxEl)) setupBoxEl.remove(); setupBoxEl = null; return; }
+  if (agentNeedsCard(d.agent) && activeTab()) store.set("setupTab", activeTab().id);
+  else if (!ownerTab && activeTab()) store.set("setupTab", activeTab().id);
   const browseActive0 = d.browse && d.browse.active;
   // v206: an active agent job owns the task card when no setup/browse job
   // is active — the chat ask (Allow/No) is the one-time grant, and this

@@ -11671,7 +11671,7 @@ async function simpleAppReconcile(env, j) {
     const html = simpleAppTemplate(order), check = htmlAppCheck(html, order);
     if (!check.ok) { j.state = "failed"; delete j.output; j.note = "Template check failed: " + check.errors.join("; "); j.upd = Date.now(); await env.KV.put(`setupjob:${j.job}`, JSON.stringify(j), { expirationTtl: 86400 * 2 }).catch(() => {}); return j; }
     files["index.html"] = html;
-    await env.KV.put(`agentws:${j.job}`, JSON.stringify({ files, at: Date.now() }), { expirationTtl: 86400 * 2 });
+    await env.KV.put(`agentws:${j.job}`, JSON.stringify({ files, at: Date.now() }), { expirationTtl: 86400 * 2 }).catch(() => {}); // v228 fail-soft: write hiccup must not null whole status
     const out = agentPublicOutput(html, order);
     j.state = "done"; j.output = { type: out.type, title: out.title, source: out.source, name: "index.html" };
     j.answer = "Built-in template fallback — model app time lo checked output ivvaledu, andhuke checked ready-made app ichesa. Idi model-made kaadu.";
