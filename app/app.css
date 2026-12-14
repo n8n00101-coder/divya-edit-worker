@@ -2026,3 +2026,9 @@ body.chat-only #s-chat .msgs{padding-top:12px!important}
    signup is open, whatever JS state they are in; auth messages are
    inline in the form. The banner returns after login (enter()). */
 body.auth-open .upd-banner,body.auth-open .toast{display:none!important}
+
+/* v230: .pad shorthand (line ~867) overrode the .scroll insets, so the
+   last row of Profile (Log out) rested UNDER the floating tab bar and
+   its centre tap hit the Chat tab. Restore insets with higher
+   specificity: last content always clears the tab bar. */
+.scroll.pad{padding-top:calc(72px + var(--sat));padding-bottom:calc(116px + var(--sab))}
