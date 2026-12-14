@@ -117,6 +117,9 @@ try:
        len(doc.CLONE_PACE_RECORDS) == 1
        and doc.CLONE_PACE_RECORDS[0]["lang"] == "te"
        and doc.CLONE_PACE_RECORDS[0]["chosen_roll"] == 2)
+    calls.clear()
+    words, vused = asyncio.run(doc.synth_voice("Nidra memory ki chala important", "tripti", "calm", "/tmp/v99_vo.mp3", {"lang": "te"}))
+    ok("doc: Romanized Telugu + plan lang routes te, not missing en clone", calls.get("lang") == "te" and vused == "tripti")
     try:
         asyncio.run(doc.synth_voice(HI_LINE, "tripti", "calm", "/tmp/v99_vo.mp3"))
         ok("doc: Hindi line raises", False)
@@ -128,6 +131,7 @@ finally:
 
 # ---------------------------------------------------------------- 4. default
 _src = Path(os.path.join(HERE, "doc.py")).read_text(encoding="utf-8")
+ok("doc: voice loop passes plan lang", 'ref_voice or {"lang": p["lang"]}' in _src)
 ok("doc: spec-silent Telugu jobs default to the fixed voice",
    'if p["lang"] == "te":\n            voice = "tripti"' in _src)
 
