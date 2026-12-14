@@ -26,7 +26,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v228";
+const APP_V = "julie-v229";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -829,9 +829,25 @@ $("#codeForm").onsubmit = async e => {
 };
 $("#changeNum").onclick = () => setTab("wa");
 function logout(silent) {
-  if (!silent && S.token) api("logout", { method: "POST", json: {}, primary: true }).catch(() => {});
-  S.token = ""; S.number = ""; S.waPhone = ""; S.acct = null; S.admin = false; store.del("token"); store.del("number"); store.del("waPhone"); store.del("acct"); store.del("admin"); store.del("tok"); store.del("chat"); store.del("sessAt"); store.del("sessRefreshAt"); apiCache.clear(); $("#msgs").innerHTML = ""; closeDrawer(); showLogin();
+  /* v229: logout is LOCAL and immediate — server call is fire-and-forget,
+     and showLogin runs in finally so no throw (api/cache/drawer) can ever
+     strand the user on the app screen after tapping Log out. */
+  const tok = S.token;
+  try {
+    S.token = ""; S.number = ""; S.waPhone = ""; S.acct = null; S.admin = false;
+    ["token","number","waPhone","acct","admin","tok","chat","sessAt","sessRefreshAt","pubid"].forEach(k => { try { store.del(k); } catch {} });
+    try { localStorage.removeItem("dv_toks"); } catch {}
+    try { apiCache.clear(); } catch {}
+    try { $("#msgs").innerHTML = ""; } catch {}
+    try { closeDrawer(); } catch {}
+  } finally { showLogin(); }
+  if (!silent && tok) { try { api("logout", { method: "POST", json: {}, primary: true, token: tok }).catch(() => {}); } catch {} }
 }
+/* v229: delegated capture handler — logout works even if a per-button
+   onclick binding was lost/overwritten. */
+document.addEventListener("click", e => {
+  if (e.target.closest && e.target.closest("#profLogout,#drawerLogout,#logout")) { e.preventDefault(); logout(false); }
+}, true);
 
 /* ---------- drawer + routing ---------- */
 const ROUTES = ["home", "chat", "voice", "connect", "setup", "plan", "download", "settings", "profile", "history", "memory", "admin"];
