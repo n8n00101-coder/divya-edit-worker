@@ -26,7 +26,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v230";
+const APP_V = "julie-v231";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -4961,7 +4961,8 @@ function renderSetupBox(d) {
   // chat buttons + "allow cancel cheyu" still cover that agent job.)
   const agentJob = agentNeedsCard(d.agent) ? d.agent : null;
   const setupRunning0 = !!(d.current && (d.current.state === "running" || d.current.state === "paused")); // finished setup steps must not bury an agent outcome
-  if (agentJob && !setupRunning0 && !browseActive0) {
+  const agentTerminal0 = !!(agentJob && !agentJob.active); // v231: a finished app outcome wins over a merely-running setup (paused setup still needs its tap)
+  if (agentJob && (agentTerminal0 ? !paused0 : !setupRunning0) && !browseActive0) {
     if (!setupBoxEl || !document.body.contains(setupBoxEl)) { $("#msgs .empty")?.remove(); setupBoxEl = document.createElement("div"); setupBoxEl.className = "msg bot setup-box"; $("#msgs").appendChild(setupBoxEl); }
     const st = alltimeStateCache[agentJob.job];
     const enA = S.lang === "en", aState = String(agentJob.state || "").toLowerCase();
