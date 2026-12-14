@@ -1909,7 +1909,7 @@ async def create_job(j, wa, note):
                     # (refund) instead of delivering a film whose
                     # ending was trimmed off.
                     if _DOE is not None and isinstance(e, _DOE) \
-                            and attempt < (7 if _taste_prof else 1):
+                            and attempt < (7 if _taste_prof else 2):
                         print("duration gate: re-planning with a "
                               "shorter script:", str(e)[:150])
                         _brief_run = (_brief_run +
@@ -1976,6 +1976,8 @@ async def create_job(j, wa, note):
             _target = int(_bm.group(1)) if _bm else None
         except Exception:
             _target = None
+        if _target and float(res.get("duration") or 0) < _target * 0.9:
+            raise RuntimeError(f"duration underrun: rendered {float(res.get('duration') or 0):.1f}s against the {_target}s ordered length")
         if _target and float(res.get("duration") or 0) > _target + 2:
             raise RuntimeError(
                 f"duration overrun: rendered {float(res.get('duration') or 0):.1f}s "

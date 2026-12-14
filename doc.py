@@ -454,7 +454,7 @@ class DurationOverrunError(Exception):
 # estimator the writer is told to size by, now enforced in code.
 # Wave 4 calibration: measured edge-TTS English runs ~2.1 wps
 # (scripts estimated 75 s delivered 82-90 s of voice).
-WORDS_PER_SEC = {"en": 1.25, "te": 1.8, "hi": 2.3}
+WORDS_PER_SEC = {"en": 2.1, "te": 1.8, "hi": 2.3}  # dec15: en was 1.25 vs measured ~2.1 — 30s order delivered 19.5s
 
 
 def _estimate_script_s(scenes, lang, gap_s=0.45):
@@ -526,9 +526,9 @@ def _fit_script_to_duration(p, brief, chat, cfg=None, spec=None):
     # the script stage (64 s voice against a 75 s order reached
     # TTS because the fit only ever trimmed). One writer round
     # expands middle scenes toward the word budget.
-    if est < target * 0.92 and (cfg or {}).get("taste_profile"):
+    if est < target * 0.92:  # dec15: all jobs, not only taste
       for _len_round in range(2):
-        need_words = max(10, int(target * wps * 0.98))
+        need_words = max(10, int((target - 0.4 - OUTRO - _gap_est * len(scenes)) * wps))
         total_words = sum(len(str(s.get("vo", "")).split())
                           for s in scenes)
         try:
@@ -566,11 +566,7 @@ def _fit_script_to_duration(p, brief, chat, cfg=None, spec=None):
             break
         if est >= target * 0.92:
             break
-        p["duration_fit"] = fit
-        print(f"duration fit: target {target:.0f}s, script "
-              f"estimated {fit['estimated_s']}s after "
-              f"{fit['action']}")
-        return
+      # dec15: fall through to trim check; old code returned after 1 round
     # Wave 4w: taste scripts trim to 0.97 of target — measured
     # voice runs ~8% over estimate (ta57e045: est-fit script
     # delivered 81.7 s against 75 s).
@@ -2153,7 +2149,7 @@ def _fit_above_label(lay, extra_scale=1.0):
         return _ff_fill(lay, lo, hi) if _FF_ACTIVE else lay
     bh = bot - top
     span = hi - lo
-    s = min(1.0, span / max(1, bh))
+    s = min(1.0, span / max(1, bh), (W - 40) / max(1, bb[2] - bb[0]))  # dec15 horizontal cap
     if s < 1.0:
         nw, nh = int(lay.size[0] * s), int(lay.size[1] * s)
         lay = lay.resize((nw, nh), Image.BICUBIC)
@@ -4648,7 +4644,7 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
         # Wave 4: taste tolerance is ±10% of the ordered length
         # (66.4 s against a 75 s order shipped as a defect at the
         # old 0.8 floor). Underrun re-plans with more words.
-        if _is_taste_dur and total < _dur_t * 0.9:
+        if total < _dur_t * 0.9:  # dec15: measured post-TTS underrun, all jobs
             raise DurationOverrunError(
                 f"duration underrun: voice ran {total:.1f}s against "
                 f"the {_dur_t:.0f}s ordered length — re-plan with "
