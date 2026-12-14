@@ -26,7 +26,7 @@ function saveTokenForActive(tok) { const id = activeServerId(); if (id === "prim
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v225";
+const APP_V = "julie-v226";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -4731,7 +4731,7 @@ async function send(text, opts) {
 }
 /* R42: in-chat video delivery, Hark-style — when a video starts, poll History
    until it is done, then drop the finished video right into this chat. */
-let chatPoll = null;
+let chatPoll = null, chatPollGen = 0;
 function videoBubble(num, url) {
   const el = $("#msgs"); if (!el) return;
   $("#msgs .empty")?.remove();
@@ -4751,20 +4751,25 @@ function showProgress(num, v) {
 }
 async function pollChatVideo(num, job) {
   if (chatPoll) clearTimeout(chatPoll);
-  let tries = 0, fails = 0, tickBusy = false, stopped = false;
-  const stop = () => { stopped = true; if (chatPoll) clearTimeout(chatPoll); chatPoll = null; };
+  // 2026-12-14 (dummy stage 5: video order, no output in 1500s): a new
+  // poll supersedes the old one (orphan pollers stacked status calls),
+  // a render throw must not kill scheduling, and 5 server failures
+  // must not end polling for good — the job may still finish. Backoff
+  // caps at 5 min (quota-gentle: ~1 call/5min), and the cap is time
+  // (35 min), not 90 tries (~15 min at 10s — inside the user window).
+  const gen = ++chatPollGen, startedAt = Date.now();
+  let fails = 0, tickBusy = false, stopped = false;
+  const stop = () => { stopped = true; if (gen === chatPollGen && chatPoll) { clearTimeout(chatPoll); chatPoll = null; } };
   const tick = async () => {
-    if (stopped || tickBusy) return; tickBusy = true;
-    try { await tickBody(); } finally { tickBusy = false; }
-    // v156: exponential backoff on failures; hard stop after 5 server-side
-    // failures instead of polling a quota-dead server every 10s forever.
-    if (!stopped) chatPoll = setTimeout(tick, Math.min(10000 * Math.pow(2, fails), 300000));
+    if (stopped || gen !== chatPollGen || tickBusy) return; tickBusy = true;
+    try { await tickBody(); } catch { fails++; } finally { tickBusy = false; }
+    if (!stopped && gen === chatPollGen) chatPoll = setTimeout(tick, Math.min(10000 * Math.pow(2, fails), 300000));
   };
   const tickBody = async () => {
-    if (++tries > 90) { stop(); return; }
+    if (Date.now() - startedAt > 35 * 60000) { stop(); return; }
     let v = null;
     try { const d = await api("videos"); v = (d.videos || []).find(x => x.job === job || x.n === num); fails = 0; }
-    catch (e) { fails++; if ((e.kind === "server" || e.kind === "serverLimit") && fails >= 5) stop(); return; }
+    catch (e) { fails++; return; }
     if (!v) return;
     if (v.state === "failed") { stop(); videoBubbleFail(num); return; }
     if (v.state === "running" || v.state === "queued") { showProgress(num, v); return; }
@@ -4792,7 +4797,7 @@ function renderAutoLog() {
     return `<li class="muted small">${esc(when)} — ${esc(who + (e.action || ""))}${e.why ? " — " + esc(e.why) : ""} (${esc(e.result || "")})</li>`;
   }).join("");
 }
-let setupPoll = null, setupBoxEl = null, lastPauseSig = "", lastSetupStatus = null;
+let setupPoll = null, setupPollGen = 0, setupBoxEl = null, lastPauseSig = "", lastSetupStatus = null;
 /* v39: the one-tap button works ONLY with the permission box ticked
    (the live test proved it started without consent). The button stays
    disabled until ticked; tapping it unticked (or via any other entry
@@ -5346,15 +5351,22 @@ function bindLive(v) {
 function applyLvMini() { const m = document.querySelector("[data-lv-mini]"); if (m) m.hidden = !S.lvMini; const cb = $("#setLvMini"); if (cb) cb.checked = !!S.lvMini; }
 async function pollSetup() {
   if (setupPoll) clearTimeout(setupPoll);
-  let tries = 0, fails = 0, tickBusy = false, stopped = false;
+  // 2026-12-14 (dummy stages 3-4: app order, no output in 1500s,
+  // template fallback never reached): the 12-min server fallback only
+  // fires when setup/status is polled, so this poll must not die
+  // early. Fixes: a new poll supersedes the old (orphan pollers
+  // stacked status calls -> state-store burn -> timeouts), a render
+  // throw no longer kills scheduling, and 5 server failures back off
+  // to the 5-min cap instead of stopping for good (quota-gentle:
+  // ~1 call/5min, still inside the 25-min user window).
+  const gen = ++setupPollGen;
+  let fails = 0, tickBusy = false, stopped = false;
   const startedAt = Date.now();
-  const stopSetupPoll = () => { stopped = true; if (setupPoll) clearTimeout(setupPoll); setupPoll = null; };
+  const stopSetupPoll = () => { stopped = true; if (gen === setupPollGen && setupPoll) { clearTimeout(setupPoll); setupPoll = null; } };
   const tick = async () => {
-    if (stopped || tickBusy) return; tickBusy = true;
-    try { await tickBody(); } finally { tickBusy = false; }
-    // v156: backoff on failures, hard stop after 5 server-side failures —
-    // polling a quota-dead server every 10s burns the free quota.
-    if (!stopped) setupPoll = setTimeout(tick, Math.min(10000 * Math.pow(2, fails), 300000));
+    if (stopped || gen !== setupPollGen || tickBusy) return; tickBusy = true;
+    try { await tickBody(); } catch { fails++; } finally { tickBusy = false; }
+    if (!stopped && gen === setupPollGen) setupPoll = setTimeout(tick, Math.min(10000 * Math.pow(2, fails), 300000));
   };
   const tickBody = async () => {
     // v39: the poll itself must never die silently. 30 min with no
@@ -5366,7 +5378,7 @@ async function pollSetup() {
     // 5-second freshness. Cap stays 30 min (180 tries at 10s).
     if (Date.now() - startedAt > 30 * 60000) { stopSetupPoll(); setupShowStalled(); return; } // 30 min
     let d = null;
-    try { d = await api("setup/status"); } catch (e) { fails++; if ((e.kind === "server" || e.kind === "serverLimit") && fails >= 5) stopSetupPoll(); return; }
+    try { d = await api("setup/status"); } catch (e) { fails++; return; } // backoff above; never stop for good (2026-12-14)
     if (!d || !d.ok) return;
     fails = 0;
     if (Array.isArray(d.autoLog)) { lastAutoLog = d.autoLog; renderAutoLog(); }
@@ -5422,7 +5434,10 @@ async function pollSetup() {
     // v39 (D4): a stalled run is terminal until the user retries — stop
     // polling and show the stalled box (with Retry) instead of "running"
     // forever. Paused runs keep polling: they wait on the user's one tap.
-    if (state === "stalled" || d.stalled) {
+    // 2026-12-14: a stalled SETUP chain must not kill polling for a
+    // live/unreported agent (or browse) job riding the same status —
+    // that orphaned app orders whose fallback needs a later poll.
+    if ((state === "stalled" || d.stalled) && !agentNeedsCard(d.agent) && !(d.browse && d.browse.active)) {
       stopSetupPoll();
       renderSetupBox(d);
       return;
@@ -5430,7 +5445,7 @@ async function pollSetup() {
     // v101: a terminal browse the user hasn't been told about yet gets
     // its final card rendered once, then polling stops (chat also
     // reports it on the next message via the Worker's record).
-    if (d.browse && !d.browse.active && !d.browse.reported && ["done", "failed", "stopped"].includes(String(d.browse.state || "").toLowerCase()) && !(d.current && (d.current.state === "running" || d.current.state === "paused"))) {
+    if (d.browse && !d.browse.active && !d.browse.reported && ["done", "failed", "stopped"].includes(String(d.browse.state || "").toLowerCase()) && !agentNeedsCard(d.agent) && !(d.current && (d.current.state === "running" || d.current.state === "paused"))) {
       renderSetupBox(d);
       stopSetupPoll(); setLive("setup", "");
       return;
