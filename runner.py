@@ -1808,6 +1808,21 @@ async def create_job(j, wa, note):
                   "partial" if res.get("partial") else "complete")
         else:
             _brief_run = j.get("brief", "")
+            # Tab style (2026-12-15): the USER's exact words
+            # decide (the chat brain's brief rewrite may drop the
+            # style); stamp the marker + script rules so doc.py
+            # renders the real Tab route, not prompt text.
+            try:
+                import tab_video as _tv_run
+                _tab_run = (_tv_run.detect_tab_style(
+                                j.get("user_prompt") or "")
+                            or _tv_run.detect_tab_style(_brief_run))
+                if _tab_run and "TAB_STYLE:" not in _brief_run:
+                    _brief_run = (_brief_run
+                                  + _tv_run.script_rules(_tab_run))
+                    print("tab style stamped:", _tab_run)
+            except Exception as _e_tab:
+                print("tab style detect failed:", str(_e_tab)[:100])
             # Pin the ordered topic once (pilot a1388d9f: lock
             # bound on attempt 1, unbound on re-plans — the
             # authority must be identical on every attempt).
