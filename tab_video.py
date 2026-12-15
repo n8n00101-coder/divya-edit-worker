@@ -164,6 +164,18 @@ def render_tab_video(p, wd, starts, total, brief, style):
     plan["topic"] = str(p.get("topic") or p.get("title") or "")
     plan["music_mood"] = hark_render.music_mood_for(
         plan["topic"] + " " + " ".join(sentences))
+    # Stamp the RENDERED beats onto the normal plan scenes so
+    # downstream compliance/taste gates judge the film that
+    # ships, not library-visual leftovers (live 2c60999a: Tab
+    # 14/14 pass, then TASTE-GRAPHICS read 67% off stale scenes
+    # and blocked a 100%-graphics film).
+    for s, b in zip(scenes, plan["beats"]):
+        s["visual"] = b["kind"]
+        s["graphic_type"] = b["kind"]
+        s["tab_beat"] = True
+        s["has_footage"] = False
+        s.pop("lib_visual", None)
+        s["label"] = str(b.get("pill") or s.get("label") or "")
     out = os.path.join(wd, "divya_doc.mp4")
     ok, info = hark_render.render_film(
         plan, words, os.path.join(wd, "voice.wav"), [], out)

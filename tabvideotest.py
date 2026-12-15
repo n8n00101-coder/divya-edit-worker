@@ -96,6 +96,9 @@ probe = json.loads(subprocess.run(
 v = [s for s in probe["streams"] if s["codec_type"] == "video"][0]
 check("1080x1920 + audio", (v["width"], v["height"]) == (1080, 1920)
       and any(s["codec_type"] == "audio" for s in probe["streams"]))
+check("scenes stamped with rendered Tab beats",
+      all(x.get("tab_beat") and x.get("graphic_type")
+          and x.get("has_footage") is False for x in p["scenes"]))
 print("workdir", wd)
 print(f"{PASS} pass, {FAIL} fail")
 sys.exit(1 if FAIL else 0)
