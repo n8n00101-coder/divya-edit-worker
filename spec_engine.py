@@ -77,6 +77,31 @@ DEFAULT_VOICE_GENDER = "male"
 # (doc.indicf5_tts, IndicF5 from the canonical natspan refs, gated
 # by the voice engine's ship bar; Ajju ear-approved 2026-11-16).
 CLONE_VOICES = {"tripti": {"langs": ("en", "te"), "display": "Tripti"}}
+# 2026-12-15 (Test 2/10): "Divi" Telugu is NOT a synonym for the
+# Tripti/IndicF5 house voice. The ear-approved locked Divi Telugu
+# route is k2-fsa OmniVoice (natspan2, speed 1.0, steps 32,
+# guidance 2.0; julie-ai-voice-engine README/engine.py). Its code is
+# Apache-2.0 but the pretrained weights are CC-BY-NC
+# (non-commercial), so it must not be wired into Julie's normal
+# paid/monetized video pipeline. The free anonymous HF Space also
+# failed the recorded benchmark (68 Telugu sentences, 77m25s,
+# 548/631 generation errors, 7/68 passed). A Divi/OmniVoice ask
+# therefore stops UPFRONT: never Edge, never IndicF5 relabelled.
+DIVI_VOICE_BLOCKER = (
+    "the locked Divi Telugu voice (OmniVoice) cannot be used in "
+    "Julie's normal video pipeline: OmniVoice pretrained weights "
+    "are CC-BY-NC (non-commercial), and no substitute will be "
+    "labelled Divi")
+DIVI_VOICE_ALTERNATIVE = (
+    "Telugu narration in the Tripti fixed house voice (IndicF5, "
+    "a different engine -- not Divi), ordered as 'Telugu video, "
+    "Tripti voice'")
+DIVI_VOICE_RE = re.compile(
+    r"\b(?:divi|omnivoice)(?:\s+[a-z]+){0,2}?\s*"
+    r"(?:voice-?over|voice|narration|tts)\b"
+    r"|\b(?:voice-?over|voice|narration)\s*"
+    r"(?:(?::|=|is|in|lo)\s*)?(?:the\s+)?(?:divi|omnivoice)\b"
+    r"|\bomnivoice\b")
 # edge-tts voices the engine will pass through: the doc.VOICES catalogue
 # plus any well-formed <lang>-<REGION>-<Name>Neural id (R-P5: a voice
 # named in the prompt is a renderer parameter, never re-chosen).
@@ -215,8 +240,13 @@ def extract_deterministic(text):
     # a bare gender ask; or any other "<word> voice" naming, kept
     # verbatim so resolve_render_config stops it upfront when the
     # engine truly lacks that voice — never silently dropped.
-    m = re.search(r"\b[a-z]{2,3}-[A-Z]{2}-[A-Za-z]+Neural\b", text)
+    m = DIVI_VOICE_RE.search(low)
     if m:
+        # Before "<Language> voice": "Divi Telugu voice" must not
+        # lose "Divi" and silently become Edge Telugu.
+        grab("voice", "divi", m)
+    elif re.search(r"\b[a-z]{2,3}-[A-Z]{2}-[A-Za-z]+Neural\b", text):
+        m = re.search(r"\b[a-z]{2,3}-[A-Z]{2}-[A-Za-z]+Neural\b", text)
         grab("voice", m.group(0), m)
     else:
         lang_alt = "|".join(_LANG_NAME_TO_CODE)
@@ -534,6 +564,9 @@ def resolve_render_config(spec, kind="short"):
         # "Tripti voice") is a routable NAMED voice — the clone
         # route, not an unknown naming that stops upfront.
         _vn = re.sub(r"\s+voice$", "", v.strip().lower())
+        if re.search(r"\b(?:divi|omnivoice)\b", v.lower()):
+            raise SpecImpossible(r["id"], DIVI_VOICE_BLOCKER,
+                                 DIVI_VOICE_ALTERNATIVE)
         if _vn in CLONE_VOICES:
             clone_voice, clone_req_id = _vn, r["id"]
             continue

@@ -33,6 +33,8 @@ const REF1 = "abcdefghijklmnopqrst";
 const REF2 = "tsrqponmlkjihgfedcba";
 const REF3 = "zzzzzzzzzzzzzzzzzzzz";
 let sbCalls = [], rateLimited = false, created = false;
+let sbQueries = [], probeVal = "", badCatalog = false, authEmail = false;
+const SMTP_FAKE = "smtp_fake_" + "X".repeat(20);
 const projectsFor = tok => {
   const base = [{ ref: REF1, name: "todo-db", organization_slug: "org-one", region: "ap-south-1", status: "ACTIVE_HEALTHY", created_at: "2026-12-01T00:00:00Z" },
                 { ref: REF3, name: "legacy-db", organization_slug: "org-one", region: "ap-south-1", status: "ACTIVE_HEALTHY", created_at: "2026-12-01T00:00:00Z" }];
@@ -43,6 +45,11 @@ globalThis.fetch = async (url, opts = {}) => {
   const u = String(url);
   if (u.includes("generativelanguage.googleapis.com")) return Response.json({ candidates: [{ content: { parts: [{ text: "Sare." }] } }] });
   if (u.includes("api.github.com")) return new Response(null, { status: 204 });
+  if (u.includes(".supabase.co/rest/v1/julie_health")) {
+    const k = String((opts.headers || {}).apikey || "");
+    if (![PUB, ANON].includes(k)) return Response.json({ message: "bad apikey" }, { status: 401 });
+    return Response.json(probeVal ? [{ id: "julie", probe: probeVal }] : []);
+  }
   if (u.startsWith("https://api.supabase.com/")) {
     const tok = String((opts.headers || {}).Authorization || "").replace(/^Bearer /, "");
     let body = null; try { body = opts.body ? JSON.parse(opts.body) : null; } catch {}
@@ -63,6 +70,20 @@ globalThis.fetch = async (url, opts = {}) => {
       return Response.json([{ type: "secret", name: "default", api_key: SECRET }, { type: "publishable", name: "default", api_key: PUB }]);
     if (pathOnly === `/v1/projects/${REF3}/api-keys?reveal=true`)
       return Response.json([{ type: "legacy", name: "service_role", api_key: SECRET }, { type: "legacy", name: "anon", api_key: ANON }]);
+    if (/^\/v1\/projects\/[a-z0-9]+\/config\/auth$/.test(pathOnly)) {
+      if (opts.method === "PATCH") { authEmail = body && body.external_email_enabled === true; return Response.json({ external_email_enabled: authEmail }); }
+      return Response.json({ external_email_enabled: authEmail, smtp_pass: SMTP_FAKE, site_url: "https://example.com" });
+    }
+    if (/^\/v1\/projects\/[a-z0-9]+\/database\/query$/.test(pathOnly) && opts.method === "POST") {
+      const q = String((body && body.query) || ""); sbQueries.push(q);
+      if (q.includes("julie:verify")) {
+        if (badCatalog) return Response.json([{ tables: 1, rls_tables: 0, policies: 0, private_bucket: false }], { status: 201 });
+        const todo = q.includes("'todos'");
+        return Response.json([{ tables: todo ? 4 : 3, rls_tables: todo ? 4 : 3, policies: todo ? 5 : 4, private_bucket: true }], { status: 201 });
+      }
+      if (q.includes("julie:probe")) { const m = q.match(/'julie', '([0-9a-f]+)'/); probeVal = m ? m[1] : ""; return Response.json([{ probe: probeVal }], { status: 201 }); }
+      return Response.json([], { status: 201 });
+    }
     return Response.json({ message: "not found" }, { status: 404 });
   }
   return new Response("stub-404", { status: 404 });
@@ -167,6 +188,38 @@ const u = freshUser();
 { const u6 = freshUser(); const before = sbCalls.length;
   const r = await chat(u6, `Supabase setup cheyu ${GOOD}`);
   check(!(r.json.reply || "").includes(GOOD) && !(store.get(`h:${u6.num}`) || "").includes(GOOD) && !store.get(`ukey:${u6.num}:supabase`) && sbCalls.length === before, "token pasted in chat: blocked, redacted, never used", r.json); }
+
+
+// --- Schema/Auth/RLS/storage setup: fixed template, mocked e2e ---
+{ const before = sbCalls.length;
+  const r = await call("POST", "/api/supabase/setup", { ref: REF1, template: "app_basics" }, auth(u));
+  check(r.status === 403 && sbCalls.length === before, "setup without consent: provider never called", r.json); }
+{ const before = sbCalls.length;
+  const r = await call("POST", "/api/supabase/setup", { ref: REF1, template: "evil", consent: true }, auth(u));
+  check(r.status === 400 && r.json.blocker === "unknown_template" && sbCalls.length === before, "unknown template refused before provider", r.json); }
+{ const r = await call("POST", "/api/supabase/setup", { ref: "qqqqqqqqqqqqqqqqqqqq", consent: true }, auth(u));
+  check(r.status === 404 && r.json.blocker === "project_not_on_account", "foreign ref: no DDL", r.json); }
+{ const r = await call("POST", "/api/supabase/setup", { ref: REF1, template: "app_basics", consent: true, sql: "drop table public.profiles; -- EVILSQL" }, auth(u));
+  const mig = sbQueries.find(q => q.includes("julie:migration")) || "";
+  const patch = sbCalls.filter(c => c.method === "PATCH").pop();
+  check(r.json.ok && r.json.setup.verified && r.json.setup.probe_read_write && r.json.setup.auth_email && r.json.setup.storage_public === false, "mocked e2e: auth+migration+catalog+env+probe read/write verified", r.json);
+  check(mig.includes("enable row level security") && mig.includes("auth.uid() = owner_id") && mig.includes("'app-files', 'app-files', false") && mig.includes("storage.foldername") && !mig.includes("service_role"), "migration: RLS owner policies + private own-folder storage");
+  check(!sbQueries.join("\n").includes("EVILSQL"), "arbitrary body.sql never executed");
+  check(patch && patch.body.external_email_enabled === true, "auth PATCH enables email only");
+  check(!r.text.includes(SECRET) && !r.text.includes(SMTP_FAKE) && !r.text.includes(GOOD) && !kvPlain().includes(SECRET) && !kvPlain().includes(SMTP_FAKE), "secret/SMTP/token absent from setup response and KV"); }
+{ const r = await call("GET", "/api/supabase/status", undefined, auth(u));
+  check(r.json.setup && r.json.setup.verified && r.json.setup.template === "app_basics" && r.json.templates.includes("todo"), "status shows verified setup + templates", r.json); }
+{ badCatalog = true;
+  const r = await call("POST", "/api/supabase/setup", { ref: REF3, template: "app_basics", consent: true }, auth(u));
+  badCatalog = false;
+  check(r.status === 502 && r.json.stage === "verify" && r.json.blocker === "catalog_mismatch" && !store.get(`usupabase-setup:${u.num}:${REF3}`), "catalog mismatch: honest fail, nothing stored as verified", r.json); }
+{ const r = await chat(u, "Supabase todo schema setup cheyu");
+  check(r.json.intent === "supabase" && r.json.pending === false && r.json.setup && r.json.setup.template === "todo" && r.json.setup.tables.includes("todos") && !r.text.includes(GOOD) && !r.text.includes(SMTP_FAKE), "chat todo schema: fixed template verified (mocked)", r.json); }
+{ const u7 = freshUser();
+  await call("POST", "/api/supabase/connect", { token: GOOD, consent: true }, auth(u7));
+  const before = sbQueries.length;
+  const r = await chat(u7, "Supabase schema setup cheyu");
+  check(r.json.pending && r.json.blocker === "project_not_wired" && sbQueries.length === before, "chat schema without wired project: pending, no DDL", r.json); }
 
 console.log(`\n${passes} pass, ${fails} fail`);
 process.exit(fails ? 1 : 0);

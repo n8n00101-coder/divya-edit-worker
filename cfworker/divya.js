@@ -3596,6 +3596,43 @@ function igPostOpts(o = {}) {
   if (o.hideLikes) unsupported.push({ option: "hideLikes", reason: "no Graph API parameter for like-count visibility", path: "Instagram app Advanced settings" });
   return { body, commentsOff, translation, applied, unsupported };
 }
+// UPLOAD-TEST-DEC15 start — designated-account test safety.
+// A test is never inferred from a title: testUpload===true is the only
+// switch. YouTube tests name the connected account AND its expected
+// channel id, are forced private with no publishAt, and count as ok
+// only after videos.list reads back that same channel + private.
+// Instagram tests name the exact account and are container-only.
+function ytTestGuard(o, entry, en) {
+  if (!o || o.testUpload !== true) return { test: false };
+  const expectedChannelId = String(o.expectedChannelId || "").trim();
+  if (!o.account || !expectedChannelId) return { test: true, refusal: { ok: false, kind: "test_account_required", code: 400, error: en ? "A YouTube test upload needs the designated test account and its expected channel id. Nothing was uploaded." : "YouTube test upload ki designated test account mariyu expected channel id kavali. Em upload avvaledu." } };
+  if (!entry || !entry.yt || entry.ytChannelId !== expectedChannelId) return { test: true, refusal: { ok: false, kind: "wrong_test_channel", code: 400, error: en ? "That account is not the designated YouTube test channel. Nothing was uploaded." : "Aa account designated YouTube test channel kaadhu. Em upload avvaledu." } };
+  return { test: true, expectedChannelId };
+}
+async function ytReadBackPrivate(t, videoId, expectedChannelId) {
+  let item = null, http = 0;
+  for (let attempt = 0; attempt < 3 && !item; attempt++) {
+    if (attempt) await new Promise(r => setTimeout(r, attempt * 1000));
+    const r = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,status&id=${encodeURIComponent(String(videoId))}`, { headers: { Authorization: "Bearer " + t.access_token } }).catch(() => null);
+    http = r ? r.status : 0;
+    const j = r ? await r.json().catch(() => ({})) : {};
+    if (r && !r.ok) return { ok: false, reason: "http_" + http };
+    item = Array.isArray(j.items) ? j.items.find(x => x && x.id === String(videoId)) : null;
+  }
+  if (!item) return { ok: false, reason: http ? "not_found" : "network" };
+  const channelId = String((item.snippet || {}).channelId || "");
+  const privacyStatus = String((item.status || {}).privacyStatus || "");
+  const publishAt = String((item.status || {}).publishAt || "");
+  return { ok: channelId === expectedChannelId && privacyStatus === "private" && !publishAt, channelId, privacyStatus, publishAt, reason: channelId !== expectedChannelId ? "wrong_channel" : privacyStatus !== "private" ? "not_private" : publishAt ? "scheduled" : "" };
+}
+function ytTestReadBackRefusal(videoId, rb, en) {
+  return { ok: false, kind: "readback_failed", code: 502, uploaded: true, verified: false, testUpload: true, videoId, readBack: rb, error: en ? "The test video uploaded, but private/channel read-back did not verify it. Do not count this test as passed." : "Test video upload ayyindhi, kaani private/channel read-back verify avvaledu. Ee test pass ani count cheyyaku." };
+}
+function igTestGuard(o, en) {
+  if (!o || o.testUpload !== true || o.account || o.igAccount) return null;
+  return { ok: false, kind: "test_account_required", code: 400, error: en ? "An Instagram test needs the designated test account. Nothing was created." : "Instagram test ki designated test account kavali. Em create avvaledu." };
+}
+// UPLOAD-TEST-DEC15 end
 async function doPostYoutube(env, n, o, en = false) {
   // P1 broker: posting needs a basis — the app endpoint's confirm tap
   // or the chat flow's "cheyu" (both ride o as confirm/_permMicro).
@@ -3615,6 +3652,9 @@ async function doPostYoutubeInner(env, n, o, en = false) {
   // reconnect card) instead of surfacing Google's raw error.
   const idx0 = await gAccts(env, n);
   let acctId = o.account ? await gResolveAcct(env, n, o.account) : undefined;
+  // An explicitly named account that does not resolve must never
+  // fall through to the default channel.
+  if (o.account && !acctId) return { ok: false, kind: "wrong_account", code: 400, error: en ? "That YouTube account is not connected. Nothing was uploaded." : "Aa YouTube account connect avvaledu. Em upload avvaledu." };
   let entry = acctId ? idx0.list.find(a => a.id === acctId) : (idx0.list.find(a => a.id === idx0.def && a.yt) || idx0.list.find(a => a.yt));
   // v113 (audit #4/#14): the CHANNEL GUARD. An account still flagged
   // noChannel is re-checked ONCE (the channel may exist by now); if
@@ -3636,6 +3676,7 @@ async function doPostYoutubeInner(env, n, o, en = false) {
     }
     else return { ok: false, kind: "nochchannel", code: 400, error: en ? `The account ${entry.email} has no YouTube channel behind it — I re-checked just now. Create a channel on that account, or connect the account that holds your channel (pick the channel identity when Google asks), then try again.` : `Aa account (${entry.email}) ki YouTube channel ledhu — ippude malli check chesa. Aa account lo channel create cheyyi, leda nee channel unna account connect cheyyi (Google adiginappudu channel identity select cheyyi), tarvatha malli try cheyyi.` };
   }
+  const tg = ytTestGuard(o, entry, en); if (tg.refusal) return tg.refusal;
   let t = await ytToken(env, n, acctId);
   if (!t && !o.account) {
     // v97: no account named — if the default account has no usable
@@ -3654,11 +3695,11 @@ async function doPostYoutubeInner(env, n, o, en = false) {
   const title = String(o.title || "").slice(0, 100) || "Julie video";
   const desc = String(o.description || "").slice(0, 5000);
   const tags = String(o.tags || "").split(",").map(s => s.trim()).filter(Boolean).slice(0, 15);
-  const privacy = ["public", "unlisted", "private"].includes(o.privacy) ? o.privacy : "unlisted";
+  const privacy = tg.test ? "private" : (["public", "unlisted", "private"].includes(o.privacy) ? o.privacy : "unlisted");
   const po = ytPostOpts(o);
   const meta = { snippet: { title, description: desc, tags, ...po.snippet }, status: { privacyStatus: privacy, ...po.status } };
   const publishAt = String(o.publishAt || "").trim();
-  if (publishAt && !isNaN(Date.parse(publishAt)) && Date.parse(publishAt) > Date.now()) { meta.status.privacyStatus = "private"; meta.status.publishAt = new Date(publishAt).toISOString(); }
+  if (!tg.test && publishAt && !isNaN(Date.parse(publishAt)) && Date.parse(publishAt) > Date.now()) { meta.status.privacyStatus = "private"; meta.status.publishAt = new Date(publishAt).toISOString(); }
   let bytes = await postBytes(env, o.job, null);
   if (!bytes && o.video_url && !o.mediaId) {
     // A remote URL small enough for the Worker is fetched as before;
@@ -3690,8 +3731,11 @@ async function doPostYoutubeInner(env, n, o, en = false) {
     }
     const j = up ? await up.json().catch(() => ({})) : {};
     if (!up || !up.ok || !j.id) { const kind = up ? ytErrKind(j, up.status) : "error"; return { ok: false, kind, code: 502, error: kind === "quota" ? "quota" : (j.error?.message || (en ? "YouTube upload failed at the transfer stage." : "YouTube upload transfer stage lo fail ayyindhi.")) }; }
+    let readBack = null;
+    if (tg.test) { readBack = await ytReadBackPrivate(t, j.id, tg.expectedChannelId); if (!readBack.ok) return ytTestReadBackRefusal(j.id, readBack, en); }
     let captionsSet = false;
   if (po.captions) {
+    const enc = new TextEncoder();
     const cb = "divyacap" + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
     const cmeta = enc.encode(`--${cb}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ snippet: { videoId: j.id, language: po.captions.lang, name: po.captions.name, isDraft: false } })}\r\n--${cb}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n`);
     const cbody = new Uint8Array(cmeta.length + enc.encode(po.captions.text).length + enc.encode(`\r\n--${cb}--`).length);
@@ -3699,7 +3743,7 @@ async function doPostYoutubeInner(env, n, o, en = false) {
     const cr = await fetch("https://www.googleapis.com/upload/youtube/v3/captions?uploadType=multipart&part=snippet", { method: "POST", headers: { Authorization: "Bearer " + t.access_token, "Content-Type": `multipart/related; boundary=${cb}` }, body: cbody }).catch(() => null);
     captionsSet = !!(cr && cr.ok);
   }
-  const res = { ok: true, videoId: j.id, url: `https://www.youtube.com/watch?v=${j.id}`, scheduled: !!meta.status.publishAt, optionsApplied: po.applied, optionsUnsupported: po.unsupported, captionsSet };
+  const res = { ok: true, videoId: j.id, url: `https://www.youtube.com/watch?v=${j.id}`, scheduled: !!meta.status.publishAt, optionsApplied: po.applied, optionsUnsupported: po.unsupported, captionsSet, ...(tg.test ? { testUpload: true, verified: true, privacyStatus: readBack.privacyStatus, channelId: readBack.channelId, readBack } : {}) };
     const ref = await histNumForJob(env, o.job);
     if (ref && ref.n === n) await histMarkPosted(env, n, ref.num, "yt", { videoId: j.id, url: res.url, at: Date.now() });
     else if (o.num) await histMarkPosted(env, n, o.num, "yt", { videoId: j.id, url: res.url, at: Date.now() });
@@ -3711,6 +3755,7 @@ async function doPostYoutubeInner(env, n, o, en = false) {
   // (the authenticated runner channel only — never logged, never in
   // history), the runner resumable-uploads in chunks and posts
   // progress + the terminal state back to /api/runner/yt.
+  if (tg.test) return { ok: false, kind: "test_source_unavailable", code: 400, error: en ? "A YouTube test upload needs a small video the Worker can upload and read back in the same call. Nothing was uploaded." : "YouTube test upload ki Worker upload chesi ade call lo read-back cheyyagalige chinna video kavali. Em upload avvaledu." };
   if (o.mediaId || o.video_url) return startYtRunnerUpload(env, n, o, t, entry, meta, en);
   return { ok: false, kind: "error", code: 400, error: en ? "Video not found. Give a job id or a video link." : "Video kanipinchaledu. Job id leda video link ivvu." };
 }
@@ -3729,6 +3774,7 @@ async function doPostInstagramInner(env, n, o, en = false) {
   // container and stops: no status poll towards publish, no
   // media_publish, and the recorded test container can never be
   // published through Julie later.
+  const igTestRefusal = igTestGuard(o, en); if (igTestRefusal) return igTestRefusal;
   const ig = await igResolve(env, n, o.account || o.igAccount || "", en);
   if (!ig.ok) return ig;
   const videoUrl = o.video_url || (o.job ? `https://divya.n8n00101.workers.dev/v/${String(o.job).replace(/[^a-z0-9]/g, "")}` : "");
@@ -3737,9 +3783,9 @@ async function doPostInstagramInner(env, n, o, en = false) {
   const caption = String(o.caption || "").slice(0, 2200);
   const c = await (await fetch(`${G}/${ig.ig}/media`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ media_type: "REELS", video_url: videoUrl, caption, ...igPostOpts(o).body, access_token: ig.token }) })).json().catch(() => ({}));
   if (!c.id) return { ok: false, code: 502, error: c.error?.message || (en ? "Instagram container could not be created." : "Instagram container create avvaledu.") };
-  const containerOnly = o.containerOnly === true;
+  const containerOnly = o.containerOnly === true || o.testUpload === true; // a test can never publish
   await igContainerSave(env, n, c.id, ig.account, containerOnly, o.job);
-  if (containerOnly) return { ok: true, pending: true, containerOnly: true, published: false, container: c.id, account: ig.account };
+  if (containerOnly) return { ok: true, pending: true, containerOnly: true, testUpload: o.testUpload === true, published: false, container: c.id, account: ig.account };
   let finished = false;
   for (let i = 0; i < 6; i++) {
     await new Promise(r => setTimeout(r, 5000));
@@ -5325,6 +5371,134 @@ function supabasePublicKey(keys) {
   const pick = pred => { const k = list.find(x => x && typeof x.api_key === "string" && x.api_key && pred(x)); return k ? k.api_key : ""; };
   return pick(x => x.type === "publishable") || pick(x => x.name === "anon" && x.type !== "secret") || "";
 }
+// ---- Supabase schema/Auth/RLS/storage setup (2026-12-15) ----
+// FIXED, idempotent templates only. Arbitrary SQL from chat, a request
+// body or an agent is NEVER executed: the Management database/query
+// endpoint (official, experimental) only ever receives the SQL below
+// plus a server-generated hex probe. Auth config responses can carry
+// SMTP/provider secrets, so they are read for one boolean and then
+// discarded — never returned, logged or stored. Success requires all
+// of: project on THIS token's account, email Auth enabled+read back,
+// migration accepted, catalog verification (tables + RLS + policies +
+// private bucket), env wired with the publishable key only, and a
+// probe row written through the Management API then read back through
+// the app's own PostgREST URL with the publishable key. Anything less
+// is reported as a named failed stage, never a pass. One attempt per
+// provider call, no retries (429 stays a hard stop).
+const SUPABASE_BASE_SQL = `/* julie:migration */
+create extension if not exists pgcrypto;
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  display_name text check (display_name is null or char_length(display_name) <= 120),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now());
+create table if not exists public.app_items (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 300),
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now());
+create index if not exists app_items_owner_idx on public.app_items(owner_id, created_at desc);
+create table if not exists public.julie_health (
+  id text primary key,
+  probe text not null,
+  updated_at timestamptz not null default now());
+alter table public.profiles enable row level security;
+alter table public.app_items enable row level security;
+alter table public.julie_health enable row level security;
+drop policy if exists julie_profiles_own on public.profiles;
+create policy julie_profiles_own on public.profiles for all to authenticated
+  using (auth.uid() = id) with check (auth.uid() = id);
+drop policy if exists julie_app_items_own on public.app_items;
+create policy julie_app_items_own on public.app_items for all to authenticated
+  using (auth.uid() = owner_id) with check (auth.uid() = owner_id);
+drop policy if exists julie_health_read on public.julie_health;
+create policy julie_health_read on public.julie_health for select to anon, authenticated using (true);
+grant select, insert, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.app_items to authenticated;
+grant select on public.julie_health to anon, authenticated;
+insert into storage.buckets (id, name, public) values ('app-files', 'app-files', false)
+  on conflict (id) do nothing;
+drop policy if exists julie_app_files_own on storage.objects;
+create policy julie_app_files_own on storage.objects for all to authenticated
+  using (bucket_id = 'app-files' and (storage.foldername(name))[1] = auth.uid()::text)
+  with check (bucket_id = 'app-files' and (storage.foldername(name))[1] = auth.uid()::text);`;
+const SUPABASE_TEMPLATES = {
+  app_basics: { tables: ["profiles", "app_items", "julie_health"], policies: 4, sql: SUPABASE_BASE_SQL },
+  todo: { tables: ["profiles", "app_items", "julie_health", "todos"], policies: 5, sql: SUPABASE_BASE_SQL + `
+create table if not exists public.todos (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 300),
+  done boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now());
+create index if not exists todos_owner_idx on public.todos(owner_id, created_at desc);
+alter table public.todos enable row level security;
+drop policy if exists julie_todos_own on public.todos;
+create policy julie_todos_own on public.todos for all to authenticated
+  using (auth.uid() = owner_id) with check (auth.uid() = owner_id);
+grant select, insert, update, delete on public.todos to authenticated;` },
+};
+async function supabaseProjectOnAccount(token, ref) {
+  const lp = await supabaseCall(token, "GET", "/v1/projects");
+  if (!lp.ok) return { fail: lp };
+  const proj = (Array.isArray(lp.data) ? lp.data : []).map(supabaseProjectView).filter(Boolean).find(x => x.ref === ref);
+  return proj ? { proj } : { missing: true };
+}
+function supabaseQuery(token, ref, query, readOnly) {
+  return supabaseCall(token, "POST", `/v1/projects/${ref}/database/query`, { query, ...(readOnly ? { read_only: true } : {}) });
+}
+async function supabaseSetupState(env, n, ref) {
+  const s = parseRec(await env.KV.get(`usupabase-setup:${n}:${ref}`).catch(() => null));
+  return (s && s.verified === true && SUPABASE_TEMPLATES[s.template]) ? s : null;
+}
+async function supabaseApplyTemplate(env, n, token, ref, template, siteUrl) {
+  const t = SUPABASE_TEMPLATES[template];
+  if (!t) return { ok: false, stage: "template", blocker: "unknown_template" };
+  const own = await supabaseProjectOnAccount(token, ref);
+  if (own.fail) return { ok: false, stage: "project", provider: own.fail };
+  if (own.missing) return { ok: false, stage: "project", blocker: "project_not_on_account" };
+  const authPatch = await supabaseCall(token, "PATCH", `/v1/projects/${ref}/config/auth`, { external_email_enabled: true, ...(siteUrl ? { site_url: siteUrl } : {}) });
+  if (!authPatch.ok) return { ok: false, stage: "auth", provider: authPatch };
+  const authGet = await supabaseCall(token, "GET", `/v1/projects/${ref}/config/auth`);
+  if (!authGet.ok) return { ok: false, stage: "auth", provider: authGet };
+  if (!authGet.data || authGet.data.external_email_enabled !== true) return { ok: false, stage: "auth", blocker: "auth_not_verified" };
+  const mig = await supabaseQuery(token, ref, t.sql, false);
+  if (!mig.ok) return { ok: false, stage: "migration", provider: mig };
+  const names = t.tables.map(x => `'${x}'`).join(",");
+  const verifySql = `/* julie:verify */ select
+    (select count(*)::int from information_schema.tables where table_schema='public' and table_name in (${names})) as tables,
+    (select count(*)::int from pg_class c join pg_namespace ns on ns.oid=c.relnamespace where ns.nspname='public' and c.relname in (${names}) and c.relrowsecurity) as rls_tables,
+    (select count(*)::int from pg_policies where schemaname in ('public','storage') and policyname like 'julie\\_%') as policies,
+    exists(select 1 from storage.buckets where id='app-files' and public=false) as private_bucket;`;
+  const ver = await supabaseQuery(token, ref, verifySql, true);
+  if (!ver.ok) return { ok: false, stage: "verify", provider: ver };
+  const row = (Array.isArray(ver.data) ? ver.data[0] : null) || {};
+  const counts = { tables: Number(row.tables) || 0, rls_tables: Number(row.rls_tables) || 0, policies: Number(row.policies) || 0, private_bucket: row.private_bucket === true };
+  if (counts.tables < t.tables.length || counts.rls_tables < t.tables.length || counts.policies < t.policies || !counts.private_bucket)
+    return { ok: false, stage: "verify", blocker: "catalog_mismatch", counts };
+  const kr = await supabaseCall(token, "GET", `/v1/projects/${ref}/api-keys?reveal=true`);
+  if (!kr.ok) return { ok: false, stage: "env", provider: kr };
+  const publishableKey = supabasePublicKey(kr.data);
+  if (!publishableKey) return { ok: false, stage: "env", blocker: "no_publishable_key" };
+  const probe = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
+  const wr = await supabaseQuery(token, ref, `/* julie:probe */ insert into public.julie_health (id, probe) values ('julie', '${probe}') on conflict (id) do update set probe=excluded.probe, updated_at=now() returning probe;`, false);
+  if (!wr.ok) return { ok: false, stage: "probe_write", provider: wr };
+  let read = null;
+  try {
+    const r = await fetch(`https://${ref}.supabase.co/rest/v1/julie_health?select=id,probe&id=eq.julie`, { headers: { apikey: publishableKey, Accept: "application/json" } });
+    if (r.status === 429) return { ok: false, stage: "probe_read", provider: { status: 429, error: "rate_limited" } };
+    if (r.ok) read = await r.json().catch(() => null);
+    else return { ok: false, stage: "probe_read", blocker: "postgrest_" + r.status, note: "schema applied and catalog-verified, but the app read-back is not proven yet (schema cache may still be catching up) — run setup again later" };
+  } catch { return { ok: false, stage: "probe_read", blocker: "postgrest_network" }; }
+  if (!Array.isArray(read) || !read[0] || read[0].probe !== probe) return { ok: false, stage: "probe_read", blocker: "probe_mismatch" };
+  await env.KV.put(`usupabase:${n}`, JSON.stringify({ ref, name: own.proj.name, url: own.proj.url, publishableKey, at: Date.now() }));
+  const state = { ref, template, tables: t.tables, counts, auth_email: true, storage_bucket: "app-files", storage_public: false, probe_read_write: true, verified: true, at: Date.now() };
+  await env.KV.put(`usupabase-setup:${n}:${ref}`, JSON.stringify(state));
+  return { ok: true, project: { ref, name: own.proj.name, url: own.proj.url, status: own.proj.status }, setup: state, env_names: ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"], secret_included: false };
+}
 // ---- per-user API keys (AES-GCM, key = Worker secret APP_KEK), own brain, daily video quota ----
 const KEYPROV = {
   groq: { name: "Groq", test: async k => { const r = await fetch("https://api.groq.com/openai/v1/models", { headers: { Authorization: `Bearer ${k}` } }); return { ok: r.ok, status: r.status, who: r.ok ? "Groq" : "" }; } },
@@ -5485,7 +5659,7 @@ async function storeKey(env, n, prov, key, res) {
       await env.KV.put(`ukey:${n}:${prov}:s1`, JSON.stringify({ ct: await sealKey(env, n, `${prov}:s1`, old), at: Date.now(), ok: true, source: "divya" }));
     }
   } catch {}
-  await env.KV.put(`ukey:${n}:${prov}`, JSON.stringify({ ct: await sealKey(env, n, prov, key), at: Date.now(), ok: true, who: res.who || "", tested: Date.now(), source: res.source === "manual" ? "manual" : "divya" }));
+  await env.KV.put(`ukey:${n}:${prov}`, JSON.stringify({ ct: await sealKey(env, n, prov, key), at: Date.now(), ok: res.ok !== false, who: res.who || "", tested: Date.now(), source: res.source === "manual" ? "manual" : "divya" }));
 }
 // 2026-12-07 (blind token miss): the app's keys list merges linked
 // keyspaces (setupKeyList over linkedUserIds), but the provision path
@@ -9311,7 +9485,8 @@ async function appSupabase(req, env, u, p, body, lang) {
     const rec = parseRec(await env.KV.get(`ukey:${u.n}:supabase`).catch(() => null));
     const connected = !!(rec && rec.ct) || await keyPresentAny(env, u.n, "supabase").catch(() => false);
     const wired = await supabaseWiring(env, u.n);
-    return appJson(req, { ok: true, connected, tested: (rec && rec.tested) || 0, key_ok: !!(rec && rec.ok), project: wired ? { ref: wired.ref, name: wired.name || "", url: wired.url, wired_at: wired.at || 0 } : null, blocker: connected ? null : "no_supabase_token" });
+    const setup = wired ? await supabaseSetupState(env, u.n, wired.ref) : null;
+    return appJson(req, { ok: true, connected, tested: (rec && rec.tested) || 0, key_ok: !!(rec && rec.ok), project: wired ? { ref: wired.ref, name: wired.name || "", url: wired.url, wired_at: wired.at || 0 } : null, setup, templates: Object.keys(SUPABASE_TEMPLATES), blocker: connected ? null : "no_supabase_token" });
   }
   if (p === "supabase/connect" && req.method === "POST") {
     if (!env.APP_KEK) return appJson(req, { ok: false, error: en ? "Key storage isn't ready yet." : "Key storage inka ready ledu." }, 503);
@@ -9386,6 +9561,22 @@ async function appSupabase(req, env, u, p, body, lang) {
     await permAudit(env, u.n, { cls: "server_setup", target: "Supabase app env " + proj.name, basis: "one-time", result: "done" });
     return appJson(req, { ok: true, project: { ref, name: proj.name, url: proj.url, status: proj.status }, env: { SUPABASE_URL: proj.url, SUPABASE_PUBLISHABLE_KEY: publishableKey }, secret_included: false });
   }
+  if (p === "supabase/setup" && req.method === "POST") {
+    // DDL + Auth change on the user's project: explicit consent on
+    // THIS request, fixed template only. body.sql is never read.
+    if (body.consent !== true) return appJson(req, { ok: false, needsAllow: true, error: en ? "Explicit consent is needed to set up schema/Auth/RLS/storage." : "Schema/Auth/RLS/storage setup ki clear consent kavali." }, 403);
+    const ref = String(body.ref || body.project_ref || "").trim();
+    if (!supabaseRefOk(ref)) return appJson(req, { ok: false, error: "bad_project_ref" }, 400);
+    const template = String(body.template || "app_basics").trim();
+    if (!SUPABASE_TEMPLATES[template]) return appJson(req, { ok: false, blocker: "unknown_template", templates: Object.keys(SUPABASE_TEMPLATES) }, 400);
+    let siteUrl = String(body.site_url || "").trim();
+    if (siteUrl) { try { const x = new URL(siteUrl); if (x.protocol !== "https:" || x.username || x.password) throw 0; siteUrl = x.origin + x.pathname; } catch { return appJson(req, { ok: false, error: "bad_site_url" }, 400); } }
+    const r = await supabaseApplyTemplate(env, u.n, token, ref, template, siteUrl);
+    if (!r.ok && r.provider) return providerFail(r.provider);
+    if (!r.ok) return appJson(req, { ok: false, stage: r.stage, blocker: r.blocker || "setup_failed", counts: r.counts || null, note: r.note || null, error: en ? `Supabase setup stopped at ${r.stage} (${r.blocker || "failed"}) — not verified, nothing claimed.` : `Supabase setup ${r.stage} daggara aagindhi (${r.blocker || "failed"}) — verify avvaledu, emi claim cheyyanu.` }, r.blocker === "project_not_on_account" ? 404 : 502);
+    await permAudit(env, u.n, { cls: "server_setup", target: "Supabase schema " + template + " " + r.project.name, basis: "one-time", result: "done" });
+    return appJson(req, r);
+  }
   return appJson(req, { ok: false, error: "not found" }, 404);
 }
 async function appKeys(req, env, u, p, body, lang) {
@@ -9409,10 +9600,9 @@ async function appKeys(req, env, u, p, body, lang) {
     const r = await fetch("https://openrouter.ai/api/v1/auth/keys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: "S256" }) }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
     if (!r || !r.ok || !j.key) return appJson(req, { ok: false, error: en ? "OpenRouter didn't give a key. Try connecting again." : "OpenRouter key ivvaledu. Malli connect cheyyi." }, 400);
-    const res = await KEYPROV.openrouter.test(j.key);
-    await env.KV.put("dbg:orx", JSON.stringify({ at: new Date().toISOString(), fields: Object.keys(j), prefix: String(j.key).slice(0, 9), len: String(j.key).length, test: res.status, msg: res.msg || "" }), { expirationTtl: 86400 * 2 });
+    const res = await KEYPROV.openrouter.test(j.key).catch(() => ({ ok: false, status: 0 })); // fresh keys can 401 while propagating (live 2026-11-08): kept sealed below, but ok:false until a re-test passes; no key value/fragment is ever logged or stored outside the sealed record
     const pg = await permCheck(env, u.n, "key_setup", { microStep: true, lang, target: "OpenRouter key", action: "save your OpenRouter API key" }); if (!pg.allowed) { await permAudit(env, u.n, { cls: "key_setup", target: "OpenRouter key", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: pg.ask.prompt }, 403); }
-    await storeKey(env, u.n, "openrouter", j.key, res.ok ? { ...res, source: "manual" } : { who: "OpenRouter", source: "manual" });
+    await storeKey(env, u.n, "openrouter", j.key, res.ok ? { ...res, source: "manual" } : { who: "OpenRouter", ok: false, source: "manual" });
     await permAudit(env, u.n, { cls: "key_setup", target: "OpenRouter key", basis: pg.basis, result: "done" });
     return appJson(req, { ok: true, provider: "openrouter", who: res.who || "OpenRouter" });
   }
@@ -9455,7 +9645,7 @@ async function appKeys(req, env, u, p, body, lang) {
     await env.KV.put(`ukey:${u.n}:${prov}`, JSON.stringify(rec));
     return appJson(req, { ok: res.ok, provider: prov, who: rec.who || "", error: res.ok ? undefined : (en ? `Test failed (${res.status || "network"}${res.msg ? ": " + String(res.msg).slice(0, 80) : ""}).` : `Test fail (${res.status || "network"}${res.msg ? ": " + String(res.msg).slice(0, 80) : ""}).`) });
   }
-  if (p === "keys/delete") { await env.KV.delete(`ukey:${u.n}:${prov}`); return appJson(req, { ok: true }); }
+  if (p === "keys/delete") { for (const k of [`ukey:${u.n}:${prov}`, `ukey:${u.n}:${prov}:s1`, `ukey:${u.n}:${prov}:s2`]) await env.KV.delete(k); return appJson(req, { ok: true }); } // pool slots too — a deleted key must not keep working via rotation
   return appJson(req, { ok: false, error: "not found" }, 404);
 }
 // ---- freemium voice assistant: simple device commands FREE, agent work PREMIUM ----
@@ -12184,6 +12374,23 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
       const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: "no_supabase_token", nextStage: "connect the user's own authorized Supabase token in the secure card, then project list/create + app env wiring" });
       return { reply: en ? "Supabase setup is saved as pending — no authorized Supabase token is connected yet, so nothing is configured and I won't fake it. Connect your own Supabase access token in the secure card (never in chat); then I can list/create projects and wire the app env myself." : "Supabase setup pending ga save chesa — authorized Supabase token inka connect avvaledu, andhuke emi configure avvaledu, fake ga cheppanu. Nee own Supabase access token ni secure card lo connect cheyyi (chat lo eppudu vaddu); tarvatha projects list/create + app env wiring nene chestha.", intent: "supabase", pending: true, pending_job: rec.id, blocker: "no_supabase_token" };
     }
+    if (/\b(schema|tables?|rls|storage|migration|auth)\b/i.test(raw)) {
+      // Explicit schema order in chat = consent for the FIXED template
+      // on the already-wired project only; no wired project, no DDL.
+      const wired0 = await supabaseWiring(env, u.n);
+      if (!wired0) {
+        const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: "project_not_wired", nextStage: "wire a Supabase project first, then fixed-template schema/Auth/RLS/storage setup + probe read/write" });
+        return { reply: en ? "Supabase schema setup is pending — no project is wired yet, so no tables were touched. Wire a project first, then I will run the fixed schema/Auth/RLS/storage template myself." : "Supabase schema setup pending — project inka wire avvaledu, andhuke tables emi touch cheyyaledhu. Mundhu project wire cheyyi, tarvatha fixed schema/Auth/RLS/storage template nene run chestha.", intent: "supabase", pending: true, pending_job: rec.id, blocker: "project_not_wired" };
+      }
+      const template = /\btodo\b/i.test(raw) ? "todo" : "app_basics";
+      const done = await supabaseApplyTemplate(env, u.n, token, wired0.ref, template, "");
+      if (!done.ok) {
+        const blocker = done.blocker || ("provider_" + ((done.provider && done.provider.status) || "network"));
+        const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker, stage: done.stage, nextStage: "fix the named stage, then re-run the fixed template (idempotent)" });
+        return { reply: en ? `Supabase schema setup stopped at ${done.stage} (${blocker}) — not verified, I won't fake it.` : `Supabase schema setup ${done.stage} daggara aagindhi (${blocker}) — verify avvaledu, fake cheppanu.`, intent: "supabase", pending: true, pending_job: rec.id, blocker, stage: done.stage };
+      }
+      return { reply: en ? `Supabase setup verified \u2713 — ${template} tables (${done.setup.tables.join(", ")}), RLS on every table, email Auth on, private app-files storage, and a probe row written then read back through your app URL.` : `Supabase setup verify ayyindhi \u2713 — ${template} tables (${done.setup.tables.join(", ")}), anni tables meedha RLS, email Auth on, private app-files storage, probe row write chesi nee app URL dwara malli read chesa.`, intent: "supabase", pending: false, connected: true, setup: done.setup };
+    }
     const r = await supabaseCall(token, "GET", "/v1/projects");
     if (!r.ok) {
       const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: "provider_" + (r.status || "network"), nextStage: "reconnect a valid Supabase token / check token permissions" });
@@ -12225,7 +12432,8 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
       sbWired = await supabaseWiring(env, u.n);
       if (!sbWired) pend = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: (await supabaseTokenFor(env, u.n)) ? "project_not_wired" : "no_supabase_token", nextStage: "connect Supabase token / wire a project app env, then schema, Auth/RLS, verification" });
     }
-    const sbEnv = sbWired ? ` Supabase app env is REAL and wired (publishable key only, RLS-governed; no secret/service_role key exists in this job): SUPABASE_URL=${sbWired.url} SUPABASE_PUBLISHABLE_KEY=${sbWired.publishableKey}. Use these exact env names. Tables/schema/Auth/RLS are NOT proven to exist — build against the env, and report schema setup as pending unless you verified it.` : "";
+    const sbSetup = sbWired ? await supabaseSetupState(env, u.n, sbWired.ref) : null;
+    const sbEnv = sbWired ? ` Supabase app env is REAL and wired (publishable key only, RLS-governed; no secret/service_role key exists in this job): SUPABASE_URL=${sbWired.url} SUPABASE_PUBLISHABLE_KEY=${sbWired.publishableKey}. Use these exact env names. ${sbSetup ? `Schema VERIFIED (${sbSetup.template}): tables ${sbSetup.tables.join(", ")} with RLS (owner-only; julie_health is read-only health), email Auth on, private storage bucket app-files (own-folder only). Use exactly these tables; do not invent others.` : "Tables/schema/Auth/RLS are NOT proven to exist — build against the env, and report schema setup as pending unless you verified it."}` : "";
     const task = raw.slice(0, 1200) + `\nBuild this app itself as ONE self-contained index.html and test it with html_app_check. Keep each file_write/file_append under 2500 characters (append in parts). Do not call publish_app: the finished index.html is served back to the owner only.${wants.length ? ` Requested setup: ${wants.join(", ")}.` : ""}${sbEnv} Do not fake a backend, database, login or deploy: if the real setup is not available to you, build what you can, wire a clear configuration point, and report that setup as pending.`;
     const r = await chatStartAgentJob(env, u.n, task, lang, { simpleAppOrder: (!wants.length && !sbWired) ? raw.slice(0, 600) : "" }).catch(() => ({ ok: false, error: "dispatch" }));
     if (!r.ok) {
@@ -12233,7 +12441,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
       const why = r.error === "busy" ? (en ? "an agent job is already running" : "oka agent job already nadusthundhi") : r.error === "quota" ? (r.msg || (en ? "not enough tokens" : "tokens saripovu")) : (en ? "the agent machine didn't start" : "agent machine start avvaledu");
       return { reply: en ? `App job saved as pending — ${why}. Nothing was faked as started.` : `App job pending ga save chesa — ${why}. Start ayyinattu fake cheyyaledhu.`, intent: "app", pending: true, pending_job: rec.id, agent_started: false };
     }
-    const backend = sbWired ? (en ? ` Your wired Supabase project (${sbWired.name || sbWired.ref}) env went to the agent (publishable key only); schema/Auth/RLS stay a pending stage until verified.` : ` Nee wired Supabase project (${sbWired.name || sbWired.ref}) env agent ki vellindhi (publishable key maatrame); schema/Auth/RLS verify ayye varaku pending stage ye.`) : wants.length ? (en ? ` The real ${wants.join("/")} setup is not configured yet — it stays a pending stage until verified, and the agent was told not to fake it.` : ` Real ${wants.join("/")} setup inka configure avvaledu — verify ayye varaku pending stage ye, agent ki fake cheyyakudadhu ani cheppa.`) : "";
+    const backend = sbWired ? (en ? ` Your wired Supabase project (${sbWired.name || sbWired.ref}) env went to the agent (publishable key only); ${sbSetup ? "schema/Auth/RLS are verified." : "schema/Auth/RLS stay a pending stage until verified."}` : ` Nee wired Supabase project (${sbWired.name || sbWired.ref}) env agent ki vellindhi (publishable key maatrame); ${sbSetup ? "schema/Auth/RLS verify ayyi unnayi." : "schema/Auth/RLS verify ayye varaku pending stage ye."}`) : wants.length ? (en ? ` The real ${wants.join("/")} setup is not configured yet — it stays a pending stage until verified, and the agent was told not to fake it.` : ` Real ${wants.join("/")} setup inka configure avvaledu — verify ayye varaku pending stage ye, agent ki fake cheyyakudadhu ani cheppa.`) : "";
     return { reply: (en ? "App build started — my agent is building it and will report here when it's done." : "App build start chesa — naa agent build chesthundhi, ayyaka ikkade cheptha.") + backend, intent: "app", agent_started: true, agent_job: r.job || null, ...(pend ? { pending: true, pending_job: pend.id } : {}) };
   }
   return null;

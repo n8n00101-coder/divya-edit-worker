@@ -9,6 +9,7 @@ const UI = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
 function seg(s, a, b) { const i = s.indexOf(a), j = s.indexOf(b, i); if (i < 0 || j < 0) { console.log("igconnecttest: segment missing", a); process.exit(1); } return s.slice(i, j); }
 const helpers = seg(SRC, "// IG-CONNECT-DEC13 start", "// IG-CONNECT-DEC13 end");
 const inner = seg(SRC, "async function doPostInstagramInner", "  async function ytToken");
+const uploadHelpers = seg(SRC, "// UPLOAD-TEST-DEC15 start", "// UPLOAD-TEST-DEC15 end");
 
 let pass = 0, fail = 0; const ck = (n, c) => { if (c) pass++; else { fail++; console.log("FAIL", n); } };
 const calls = [];
@@ -23,7 +24,7 @@ const fetchMock = async (url, opts = {}) => {
   return j({});
 };
 const F = new Function("fetch", "setTimeout", "igPostOpts", "histNumForJob", "histMarkPosted",
-  helpers + "\n" + inner + "\nreturn { igLinkGuide, igAccountsFromPages, igPickAccount, igConnection, igConnectionPublic, igResolve, igContainerStatus, igPublishContainer, doPostInstagramInner };")(
+  uploadHelpers + "\n" + helpers + "\n" + inner + "\nreturn { igLinkGuide, igAccountsFromPages, igPickAccount, igConnection, igConnectionPublic, igResolve, igContainerStatus, igPublishContainer, doPostInstagramInner };")(
   fetchMock, (fn) => fn(), () => ({ body: {}, applied: [], unsupported: [], commentsOff: false }), async () => null, async () => {});
 const env = () => { const m = new Map(); return { KV: { get: async k => m.get(k) ?? null, put: async (k, v) => m.set(k, v), delete: async k => m.delete(k) }, _m: m }; };
 const grant = (e, extra = {}) => e._m.set("tok:u1:instagram", JSON.stringify({ access_token: "FAKE_TEST_GRANT", who: "x", ...extra }));
@@ -72,6 +73,16 @@ const TWO = [
   ck("test container publish refused", !pr.ok && pr.kind === "container_only" && pubs() === p0);
   const un = await F.igPublishContainer(e, "u1", "424242", true);
   ck("unknown container refused", !un.ok && un.kind === "unknown_container" && pubs() === p0); }
+
+// DEC15: a testUpload needs the designated account and can never
+// publish, even when the caller forgets containerOnly
+{ const e = env(); grant(e, { igPick: "111" }); pages = TWO; statusCode = "FINISHED"; const m0 = medias().length, p0 = pubs();
+  const no = await F.doPostInstagramInner(e, "u1", { video_url: "https://x.example/v.mp4", testUpload: true }, true);
+  ck("IG test needs designated account", !no.ok && no.kind === "test_account_required" && medias().length === m0);
+  const r = await F.doPostInstagramInner(e, "u1", { video_url: "https://x.example/v.mp4", account: "@second.acct", testUpload: true }, true);
+  ck("IG test forced container-only", r.ok && r.testUpload && r.containerOnly && r.published === false && r.account.id === "222" && pubs() === p0);
+  const pr = await F.igPublishContainer(e, "u1", r.container, true);
+  ck("IG test container publish refused", !pr.ok && pr.kind === "container_only" && pubs() === p0); }
 
 // missing link -> guided steps; recheck with same grant clears it
 { const e = env(); grant(e); pages = [{ id: "11", name: "Page only" }];
