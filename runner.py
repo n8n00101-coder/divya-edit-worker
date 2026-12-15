@@ -1844,7 +1844,7 @@ async def create_job(j, wa, note):
             # Wave 4: 8 taste attempts — provider transients
             # (TTS + channel 429s) must not eat the rework budget
             # (ta57e032: sustained Groq 429s exhausted 6).
-            for attempt in range(8 if _taste_prof else 2):
+            for attempt in range(8 if _taste_prof else 4):  # dec15: 2 let duration retry fall off loop (res None, 615a9ad1)
                 try:
                     # v28: the last 5 looks (from KV, via the job) so the look never
                     # repeats — only the v2 engine (doc.py, pick_look) takes it.
@@ -1924,7 +1924,7 @@ async def create_job(j, wa, note):
                     # (refund) instead of delivering a film whose
                     # ending was trimmed off.
                     if _DOE is not None and isinstance(e, _DOE) \
-                            and attempt < (7 if _taste_prof else 2):
+                            and attempt < (7 if _taste_prof else 3):
                         print("duration gate: re-planning with a "
                               "shorter script:", str(e)[:150])
                         _brief_run = (_brief_run +
@@ -1944,7 +1944,7 @@ async def create_job(j, wa, note):
                     # verdict re-plans the film ONCE with the
                     # director's defects named in the brief; a
                     # second failure is honest (refund path).
-                    if _taste_prof and attempt < 7 and \
+                    if attempt < (7 if _taste_prof else 3) and \
                             "delivery blocked — review rework" in str(e):
                         print("taste rework: re-planning once with "
                               "director defects:", str(e)[:200])
