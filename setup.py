@@ -1479,7 +1479,9 @@ def test_key(provider, key):
                           headers={"Authorization": "Bearer " + key}, timeout=20)
             return r.status_code == 200
         if provider == "openrouter":
-            r = httpx.get("https://openrouter.ai/api/v1/models",
+            # /api/v1/key, NOT /models: the models list is public and
+            # 200s any string, so it verified nothing (2026-12-15).
+            r = httpx.get("https://openrouter.ai/api/v1/key",
                           headers={"Authorization": "Bearer " + key}, timeout=20)
             return r.status_code == 200
         if provider == "gemini":
@@ -1638,9 +1640,15 @@ def submit_provider_result(provider, name, result):
     if key:
         progress("running", "api-key", "Key vachindhi — verify chesthunna.", "")
         verified = test_key(provider, key)
-        if verified:
-            post_key_legacy(provider, key)
-        else:
+        if verified and not post_key_legacy(provider, key):
+            # Seal post lost: the Worker result handler does NOT store
+            # the key, so "done" here would lose a freshly created key
+            # while telling the user it is ready (2026-12-15).
+            err = (result.get("error") or "") + " (key save avvaledu — malli try cheyyi)"
+            result = dict(result, status="failed", error=err.strip(), key=None)
+            key = None
+            verified = False
+        elif not verified:
             # Unverified key: the provider outcome is a failure, and the
             # key is stored nowhere (neither legacy nor result endpoint).
             err = (result.get("error") or "") + " (key verification failed — key store cheyyaledu)"
