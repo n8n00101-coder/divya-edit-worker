@@ -88,7 +88,8 @@ def script_rules(style):
         f"\nTAB_STYLE: {style}\n"
         "TAB STYLE SCRIPT RULES (the renderer and gates enforce "
         "these): scene 1 voice line is a sharp hook QUESTION "
-        "starting with Why/How/What, never 'Did you know' — "
+        "in the video's own language (Why/How/What in English), "
+        "never 'Did you know' — "
         "EXCEPT a later long chapter or extension, which "
         "continues the story with no new hook. "
         "Every number spoken is written in digits exactly as it "
@@ -154,19 +155,40 @@ def render_tab_video(p, wd, starts, total, brief, style, cfg=None):
     sentences = [str(s.get("vo") or "").strip() for s in scenes]
     if not sentences or not all(sentences):
         raise RuntimeError("Tab render: plan scenes have no voice lines")
+    cfg = cfg or p.get("render_config") or {}
+    # Display text follows Ajju's caption rule (doc.write_ass):
+    # Telugu/Hindi narration shows ROMANIZED text. The Tab cards,
+    # hook gate and Anton renderer are Latin-only, so feeding
+    # Telugu script shipped "THE POINT" cards and failed TAB-HOOK
+    # on every Telugu Tab film. Voice/audio stay untouched; an
+    # explicit native-script ask fails honestly (no Indic font
+    # or conjunct shaping in this renderer), never tofu.
+    _lang = str(cfg.get("lang") or p.get("lang") or "")
+    _indic = bool(re.search(r"[\u0900-\u097f\u0c00-\u0c7f]",
+                            " ".join(sentences)))
+    _display = lambda t: str(t or "")
+    if _indic:
+        if cfg.get("caption_script") == "native":
+            raise RuntimeError(
+                "TAB native Indic script not wired: the Tab film "
+                "renderer has no Indic font/shaping; Romanized "
+                "captions (the default) are the wired route")
+        import translit as _tr
+        _display = lambda t: _tr.transliterate(str(t or ""), _lang)
+        sentences = [_display(x) for x in sentences]
     words = []
     for i, s in enumerate(scenes):
         st = float(starts[i]) if i < len(starts) else 0.0
         for (o, d, w) in (s.get("words") or []):
-            words.append({"w": str(w), "s": round(st + float(o), 3),
+            words.append({"w": _display(w),
+                          "s": round(st + float(o), 3),
                           "e": round(st + float(o) + float(d), 3),
                           "sent": i})
     if not words:
         raise RuntimeError("Tab render: no word timings from TTS")
-    cfg = cfg or p.get("render_config") or {}
     width = int(cfg.get("width") or 1080)
     height = int(cfg.get("height") or 1920)
-    title_words = str(p.get("title") or "WATCH THIS").split()
+    title_words = _display(p.get("title") or "WATCH THIS").split()
     if width > height:
         title_lines = [" ".join(title_words)]  # one long-film line
     else:
@@ -200,7 +222,7 @@ def render_tab_video(p, wd, starts, total, brief, style, cfg=None):
         "EXTENSION" in str(brief or "")
         or (_ch and int(_ch.group(1)) > 1))
     plan = _retime(plan, starts, total)
-    plan["topic"] = str(p.get("topic") or p.get("title") or "")
+    plan["topic"] = _display(p.get("topic") or p.get("title") or "")
     plan["music_mood"] = hark_render.music_mood_for(
         plan["topic"] + " " + " ".join(sentences))
     # Stamp the RENDERED beats onto the normal plan scenes so

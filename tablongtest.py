@@ -39,6 +39,32 @@ check("hybrid alternates", [b["scene_mode"] for b in hy["beats"]]==["card","scen
 icons=[b["data"].get("icon") for b in hy["beats"] if b["data"].get("icon")]
 check("no consecutive repeated icon", all(a!=b for a,b in zip(icons,icons[1:])),str(icons))
 check("apostrophe hook not broken", "DOESN" not in str(hy["beats"][0]["data"].get("text")),str(hy["beats"][0]["data"]))
+# Love order traps (Dec 15): bare "Tab long" names no style;
+# Divi is refused upfront on main; Tripti Telugu resolves, and
+# Telugu-script scenes display Romanized (Latin Tab cards/gates).
+check("bare Tab long = no style", tv.detect_tab_style("10 minute Tab long video love") is None)
+LOVE=("Make a 10 minute 16:9 Tab documentary style long YouTube "
+      "video about love, Telugu video, Tripti voice")
+lcfg=spec_engine.resolve_render_config(spec_engine.extract_spec(LOVE),"long")
+check("Love Tripti cfg", tv.detect_tab_style(LOVE)=="documentary" and
+ (lcfg["width"],lcfg["height"],lcfg["duration_s"],lcfg["lang"],lcfg["voice_id"])==(1920,1080,600.0,"te","tripti"),str(lcfg))
+try:
+ spec_engine.resolve_render_config(spec_engine.extract_spec(LOVE.replace("Tripti voice","Divi voice-over")),"long")
+ check("Love Divi refused upfront", False)
+except spec_engine.SpecImpossible as e:
+ check("Love Divi refused upfront", "CC-BY-NC" in e.reason)
+import translit
+TE=["ప్రేమ ఎందుకు మనిషిని ఇంతగా మారుస్తుంది?","ప్రేమ మెదడులో బలమైన భావోద్వేగాలను కలిగిస్తుంది.","12,000 మంది ఈ అధ్యయనంలో పాల్గొన్నారు.","నమ్మకం లేకపోతే ప్రేమ నిలబడదు.","చిన్న శ్రద్ధే సంబంధాన్ని బలపరుస్తుంది.","ఒక నిజాయితీ మాట ఈరోజే మార్పు తెస్తుంది."]
+tep=tab_styles.build_tab_plan("documentary",["PRAEMA"],
+ [translit.transliterate(x,"te") for x in TE],24,
+ bg_clips=[f"c{i}" for i in range(6)],width=1920,height=1080)
+tep["loudness"]={"true_peak_dbtp":-1.5}
+check("Telugu Romanized Tab gates, no THE POINT",
+ all(c["status"]=="PASS" for c in hark_gates.tab_checks(tep)) and
+ "THE POINT" not in str([b["data"] for b in tep["beats"]]),
+ str([b["data"] for b in tep["beats"]]))
+tvsrc=open(os.path.join(os.path.dirname(__file__),"tab_video.py")).read()
+check("render romanizes Indic display", "_tr.transliterate" in tvsrc and "sentences = [_display" in tvsrc)
 from PIL import Image, ImageDraw
 wd=tempfile.mkdtemp(prefix="tablong_"); broll={}
 cols=[(40,70,120),(120,60,40),(35,100,70),(90,50,120),(130,100,35),(45,90,130)]
