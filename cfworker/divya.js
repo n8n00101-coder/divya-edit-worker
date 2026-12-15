@@ -5613,7 +5613,7 @@ async function storeKey(env, n, prov, key, res) {
       await env.KV.put(`ukey:${n}:${prov}:s1`, JSON.stringify({ ct: await sealKey(env, n, `${prov}:s1`, old), at: Date.now(), ok: true, source: "divya" }));
     }
   } catch {}
-  await env.KV.put(`ukey:${n}:${prov}`, JSON.stringify({ ct: await sealKey(env, n, prov, key), at: Date.now(), ok: true, who: res.who || "", tested: Date.now(), source: res.source === "manual" ? "manual" : "divya" }));
+  await env.KV.put(`ukey:${n}:${prov}`, JSON.stringify({ ct: await sealKey(env, n, prov, key), at: Date.now(), ok: res.ok !== false, who: res.who || "", tested: Date.now(), source: res.source === "manual" ? "manual" : "divya" }));
 }
 // 2026-12-07 (blind token miss): the app's keys list merges linked
 // keyspaces (setupKeyList over linkedUserIds), but the provision path
@@ -9554,10 +9554,9 @@ async function appKeys(req, env, u, p, body, lang) {
     const r = await fetch("https://openrouter.ai/api/v1/auth/keys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: "S256" }) }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
     if (!r || !r.ok || !j.key) return appJson(req, { ok: false, error: en ? "OpenRouter didn't give a key. Try connecting again." : "OpenRouter key ivvaledu. Malli connect cheyyi." }, 400);
-    const res = await KEYPROV.openrouter.test(j.key);
-    await env.KV.put("dbg:orx", JSON.stringify({ at: new Date().toISOString(), fields: Object.keys(j), prefix: String(j.key).slice(0, 9), len: String(j.key).length, test: res.status, msg: res.msg || "" }), { expirationTtl: 86400 * 2 });
+    const res = await KEYPROV.openrouter.test(j.key).catch(() => ({ ok: false, status: 0 })); // fresh keys can 401 while propagating (live 2026-11-08): kept sealed below, but ok:false until a re-test passes; no key value/fragment is ever logged or stored outside the sealed record
     const pg = await permCheck(env, u.n, "key_setup", { microStep: true, lang, target: "OpenRouter key", action: "save your OpenRouter API key" }); if (!pg.allowed) { await permAudit(env, u.n, { cls: "key_setup", target: "OpenRouter key", basis: pg.basis, result: "denied" }); return appJson(req, { ok: false, needsAllow: true, error: pg.ask.prompt }, 403); }
-    await storeKey(env, u.n, "openrouter", j.key, res.ok ? { ...res, source: "manual" } : { who: "OpenRouter", source: "manual" });
+    await storeKey(env, u.n, "openrouter", j.key, res.ok ? { ...res, source: "manual" } : { who: "OpenRouter", ok: false, source: "manual" });
     await permAudit(env, u.n, { cls: "key_setup", target: "OpenRouter key", basis: pg.basis, result: "done" });
     return appJson(req, { ok: true, provider: "openrouter", who: res.who || "OpenRouter" });
   }
@@ -9600,7 +9599,7 @@ async function appKeys(req, env, u, p, body, lang) {
     await env.KV.put(`ukey:${u.n}:${prov}`, JSON.stringify(rec));
     return appJson(req, { ok: res.ok, provider: prov, who: rec.who || "", error: res.ok ? undefined : (en ? `Test failed (${res.status || "network"}${res.msg ? ": " + String(res.msg).slice(0, 80) : ""}).` : `Test fail (${res.status || "network"}${res.msg ? ": " + String(res.msg).slice(0, 80) : ""}).`) });
   }
-  if (p === "keys/delete") { await env.KV.delete(`ukey:${u.n}:${prov}`); return appJson(req, { ok: true }); }
+  if (p === "keys/delete") { for (const k of [`ukey:${u.n}:${prov}`, `ukey:${u.n}:${prov}:s1`, `ukey:${u.n}:${prov}:s2`]) await env.KV.delete(k); return appJson(req, { ok: true }); } // pool slots too — a deleted key must not keep working via rotation
   return appJson(req, { ok: false, error: "not found" }, 404);
 }
 // ---- freemium voice assistant: simple device commands FREE, agent work PREMIUM ----
