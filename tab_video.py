@@ -92,7 +92,8 @@ def script_rules(style):
         "not 12000, never a bare 0 stat). One idea per scene, "
         "short lines, visuals are code-drawn stat cards / "
         "kinetic keywords about the line itself — no stock "
-        "footage, no off-topic graphics. Title: short, spaced "
+        "footage, no off-topic graphics. Every scene line "
+        "names the topic in its own key words. Title: short, spaced "
         "words that fit two lines.")
 
 

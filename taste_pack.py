@@ -720,6 +720,11 @@ def profile_for_job(brief="", cfg=None, spec=None):
     if cfg.get("tasteDirectorRequired") or cfg.get("taste_director_required"):
         return PROFILES["wtu_long_sheet"]
     text = " ".join([str(brief or ""), str(spec or "")]).lower()
+    if "tab_style:" in text:
+        # Explicit Tab order (tab_video.py): Tab beats/gates are
+        # the style authority — never also a doc-style15 taste
+        # job picked off the word "style" (live cbc3eb14).
+        return None
     # Best-method 2026-12-04: an explicit Hark-format order wins
     # before style picking (topic-signal substring scoring matched
     # "art" inside "start now" and routed Hark orders to
