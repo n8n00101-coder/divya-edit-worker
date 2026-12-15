@@ -172,7 +172,10 @@ class KVStub {
 let backupHealthy = true;
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url);
+  if (u.includes("statedead.test")) return u.includes("health-state") ? Response.json({ ok: false, state: false }, { status: 503 }) : Response.json({ ok: true }); // live 2026-12-15 shape
   if (u.includes(".test") && u.includes("health")) return backupHealthy ? Response.json({ ok: true, state: true }) : new Response("down", { status: 503 });
+  if (u.includes("api.cloudflare.com/client/v4/user/tokens/verify")) return Response.json({ success: true, result: { status: "active" } });
+  if (u.includes("api.cloudflare.com/client/v4/accounts")) return Response.json({ success: true, result: [{ id: "ownacct", name: "Own" }] });
   if (u.includes("api.github.com") && u.includes("/dispatches")) return new Response(null, { status: 204 });
   if (u.includes("api.github.com") && u.includes("/runs")) return Response.json({ workflow_runs: [] });
   if (u.includes("api.groq.com") && u.includes("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b", active: true }] });
@@ -221,8 +224,15 @@ await w.kv.put(`em:t@test.dev`, "u1");
   r = await call(w, "/api/servers/register", { method: "POST", body: { base: "not-a-url" } });
   check("B2 bad address refused", r.d.ok === false, JSON.stringify(r.d));
   backupHealthy = true;
+  r = await call(w, "/api/servers/register", { method: "POST", body: { base: "https://statedead.test/api" } });
+  check("B2 state-dead (health-state 503, health 200) refused", r.d.ok === false, JSON.stringify(r.d));
 }
-{ // B3 provision consent gate + chain shape + seed on job
+{ // B3 single-authorized provision: empty pool + sealed mocked token only
+  await w.kv.delete(`servers:${USER}`); // cap is 1 since safe deploy; B2 pool would (correctly) block
+  let r0 = await call(w, "/api/servers/provision", { method: "POST", body: { consent: true } });
+  check("B3 no token = pending, no dispatch chain", r0.d.ok === false && r0.d.pending === true && r0.d.needsToken === true && !(await w.kv.get(`setupchain:${USER}`)), JSON.stringify(r0.d));
+  const sv = await call(w, "/api/keys/save", { method: "POST", body: { provider: "cloudflare", key: "authorized-cf-token-123456", consent: true } });
+  check("B3 mocked authorized token sealed", sv.d.ok === true, JSON.stringify(sv.d));
   let r = await call(w, "/api/servers/provision", { method: "POST", body: {} });
   check("B3 provision without consent refused", r.d.ok === false && /Allow/.test(r.d.error || ""), JSON.stringify(r.d));
   r = await call(w, "/api/servers/provision", { method: "POST", body: { consent: true } });

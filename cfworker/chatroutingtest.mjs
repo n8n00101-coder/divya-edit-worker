@@ -23,14 +23,14 @@ const KV = {
   async list({ prefix = "" } = {}) { return { keys: [...store.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })) }; },
   async mget(keys) { const o = {}; for (const k of keys) o[k] = store.has(k) ? store.get(k) : null; return o; },
 };
-let dispatches = [], outbox = [], fetched = [];
+let dispatches = [], outbox = [], fetched = [], dispatchFails = false;
 globalThis.fetch = async (url, opts) => {
   const u = String(url); fetched.push(u);
   if (u.includes("generativelanguage.googleapis.com")) return Response.json({ candidates: [{ content: { parts: [{ text: "Sare." }] } }] });
   if (u.includes("api.groq.com")) return Response.json({ data: [] });
   if (u.includes("api.cloudflare.com/client/v4/user/tokens/verify")) return Response.json({ success: true, result: { status: "active" } });
   if (u.includes("api.cloudflare.com/client/v4/accounts")) return Response.json({ success: true, result: [{ id: "ownacct", name: "Own" }] });
-  if (u.includes("api.github.com")) { dispatches.push(u); return new Response(null, { status: 204 }); }
+  if (u.includes("api.github.com")) { dispatches.push(u); return dispatchFails ? new Response("dispatch down", { status: 500 }) : new Response(null, { status: 204 }); }
   if (u.includes("graph.facebook.com")) {
     let body = {}; try { body = JSON.parse((opts && opts.body) || "{}"); } catch {}
     outbox.push(body);
@@ -110,12 +110,19 @@ for (const msg of ["API keys add cheyu", "setup cheyyi", "naaku kotha AI model k
 // --- One server SAFE: pending without token; API-only chain with mocked authorized token ---
 for (const msg of ["server setup cheyu", "Cloudflare server setup cheyu"]) {
   const u = freshUser(); const d0=dispatches.length; const r = await chat(u, msg);
-  check(r.json.intent === "server" && r.json.pending && r.json.needs_token && !rec(`setupchain:${u.num}`) && dispatches.length===d0, `server pending without token, no dispatch: ${msg}`, r.json);
+  const p = pendingOf(u.num, "server");
+  check(r.json.intent === "server" && r.json.pending && r.json.needs_token && p && p.blocker === "no_authorized_cloudflare_token" && r.json.pending_job === p.id && !rec(`setupchain:${u.num}`) && dispatches.length===d0, `server DURABLE pending without token, no dispatch: ${msg}`, { r: r.json, p });
 }
 { const u=freshUser(); const fake="authorized-cf-token-123456";
   const sv=await call("POST","/api/keys/save",{provider:"cloudflare",key:fake,consent:true},{authorization:`Bearer ${u.tok}`});
   const r=await chat(u,"server setup cheyu"); const c=rec(`setupchain:${u.num}`); const j=jobsOf(u.num,"cloudflare")[0]; const consent=rec(`setupconsent:${u.num}`);
   check(sv.json.ok && r.json.setup_started && c && c.serverOnly && c.noAccountCreate && JSON.stringify(c.providers)==='["cloudflare"]' && j && !!j.cfToken && consent.single===true && !(r.json.reply||"").includes(fake), "MOCKED authorized token -> one server-only API job", {sv:sv.json,r:r.json,consent}); }
+
+{ const u=freshUser(); const fake="authorized-cf-token-654321";
+  await call("POST","/api/keys/save",{provider:"cloudflare",key:fake,consent:true},{authorization:`Bearer ${u.tok}`});
+  dispatchFails = true; const r=await chat(u,"server setup cheyu"); dispatchFails = false;
+  const p=pendingOf(u.num,"server");
+  check(r.json.intent==="server" && !r.json.setup_started && r.json.pending && p && p.blocker==="dispatch_failed" && !/nadusthundhi|is running/.test(r.json.reply||"") && !(r.json.reply||"").includes(fake), "dispatch failure NEVER claimed started; durable pending", {r:r.json,p}); }
 
 // --- Six servers SAFE: disabled always ---
 for (const msg of ["6 servers setup cheyu", "naa servers anni setup cheyu", "six servers setup cheyu"]) {

@@ -12419,7 +12419,10 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     const acct = { ...((u && u.acct) || {}), email };
     const r = await serversProvision(env, { n: u.n, acct, tok: u.tok || "" }, { scopedConsent: scopedChatConsent("server") }, lang).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
     if (r && r.ok) return { reply: en ? "Server setup started — the real server-only Cloudflare chain is running (not a website deploy). I'll report here when it finishes." : "Server setup start chesa — real server-only Cloudflare chain nadusthundhi (website deploy kaadhu). Ayyaka ikkade cheptha.", intent: "server", setup_started: true, setup_job: r.job || null };
-    return { reply: (r && r.error) || (en ? "Server setup did not start." : "Server setup start avvaledu."), intent: "server", setup_started: false, pending: !!(r && r.pending), needs_token: !!(r && r.needsToken), already_running: !!(r && r.alreadyRunning) };
+    // 2026-12-15: "pending" must be a durable record, not just a flag
+    // in this reply (needs-token / dispatch-failed were lost on reload).
+    const pend = r && r.pending ? await chatPendingJob(env, u.n, "server", { request: raw.slice(0, 600), blocker: r.needsToken ? "no_authorized_cloudflare_token" : String(r.blocker || "setup_not_started"), needsToken: !!r.needsToken, nextStage: r.needsToken ? "save an authorized Cloudflare token in Setup, then one API-only server deploy" : "retry the one authorized server setup" }) : null;
+    return { reply: (r && r.error) || (en ? "Server setup did not start." : "Server setup start avvaledu."), intent: "server", setup_started: false, pending: !!(r && r.pending), ...(pend ? { pending_job: pend.id } : {}), needs_token: !!(r && r.needsToken), already_running: !!(r && r.alreadyRunning) };
   }
   if (it.kind === "six-servers") {
     // SAFE DEPLOY: never start the six-account loop, even with logins
@@ -12861,7 +12864,8 @@ async function onboardAdvance(env, n) {
   const servers = await serversList(env, n).catch(() => ({ servers: [] }));
   const autoLeft = parseInt((await env.KV.get(`autoadd:${n}`).catch(() => null)) || "0", 10) || 0;
   ob.servers = servers.servers.length;
-  ob.legs.servers = servers.servers.length >= MAX_BACKUPS ? "done" : (servers.servers.length >= NORMAL_MAX_BACKUPS && autoLeft <= 0 ? "done" : (servers.servers.length >= 1 ? "partial" : "pending"));
+  // Single-authorized mode: one server IS done (was "partial" forever).
+  ob.legs.servers = MULTI_ACCOUNT_SETUP_DISABLED ? (servers.servers.length >= 1 ? "done" : "pending") : (servers.servers.length >= MAX_BACKUPS ? "done" : (servers.servers.length >= NORMAL_MAX_BACKUPS && autoLeft <= 0 ? "done" : (servers.servers.length >= 1 ? "partial" : "pending")));
   if (ob.legs.chat === "done" && ob.legs.video === "done" && ob.legs.servers === "done") { ob.stage = "done"; await onboardPut(env, n, ob); return; }
   ob.stage = "running";
   await onboardPut(env, n, ob);
@@ -14022,10 +14026,16 @@ function serverBaseOk(base) {
   return base;
 }
 async function serverHealthOk(base) {
-  for (const p of ["health-state", "health"]) {
-    try { const r = await fetch(base + "/" + p, { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined }); if (r && r.status < 500) { if (p === "health-state") { const d = await r.json().catch(() => null); if (d && d.ok === true) return true; continue; } return !!r.ok; } } catch {}
-  }
-  return false;
+  // 2026-12-15 live proof: every backup answered health-state 503
+  // {ok:false,state:false} while plain /health (no state touch) can
+  // still 200. The old fallback called a state-dead server healthy.
+  // health-state is definitive when it answers; only a 404 (legacy
+  // worker without the route) may fall back; unreachable = unhealthy.
+  try {
+    const r = await fetch(base + "/health-state", { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+    if (r && r.status !== 404) { const d = await r.json().catch(() => null); return !!(r.ok && d && d.ok === true); }
+  } catch { return false; }
+  try { const r = await fetch(base + "/health", { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined }); return !!(r && r.ok); } catch { return false; }
 }
 async function serversRegister(env, n, body) {
   const base = serverBaseOk(body && body.base);
@@ -14983,8 +14993,13 @@ async function serversProvision(env, u, body, lang) {
   // auto-add of an episode. Continuations at 7-8 must NOT reset it.
   if (autoAdd && cur.servers.length === NORMAL_MAX_BACKUPS) { try { await env.KV.put(`autoadd:${u.n}`, "3", { expirationTtl: 86400 * 7 }); } catch {} }
   const next = await setupStartNext(env, u.n);
-  await permAudit(env, u.n, { cls: "server_setup", target: "backup server", basis: pg.basis, result: next.ok ? "started" : "failed" });
+  await permAudit(env, u.n, { cls: "server_setup", target: "backup server", basis: pg.basis, result: next.ok && next.job ? "started" : "failed" });
   if (!next.ok) return next;
+  // 2026-12-15: setupStartNext returns {ok:true,done:true} when the
+  // only provider already failed (e.g. GitHub dispatch failure marks
+  // cloudflare failed, then the chain finalizes). That is NOT a
+  // started setup — chat used to claim "chain is running" with no job.
+  if (!next.job) return { ok: false, pending: true, blocker: "dispatch_failed", error: en ? "Server setup did not start — the setup machine could not be dispatched. Nothing was deployed; it stays pending, try again." : "Server setup start avvaledu — setup machine dispatch avvaledu. Emi deploy avvaledu; pending lone undhi, malli try cheyyi." };
   return { ok: true, job: next.job, provider: next.provider };
 }
 async function appSetupUser(req, env, u, p, body, lang) {
