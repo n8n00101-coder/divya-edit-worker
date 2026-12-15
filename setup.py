@@ -1693,7 +1693,7 @@ def test_key(provider, key):
             r = httpx.get("https://api.assemblyai.com/v2/transcript?limit=1", headers={"Authorization": key}, timeout=20)
             return r.status_code == 200
         if provider == "elevenlabs":
-            r = httpx.get("https://api.elevenlabs.io/v1/voices", headers={"xi-api-key": key}, timeout=20)
+            r = httpx.get("https://api.elevenlabs.io/v1/user", headers={"xi-api-key": key}, timeout=20)
             return r.status_code == 200
         if provider == "stability":
             r = httpx.get("https://api.stability.ai/v1/user/balance", headers={"Authorization": f"Bearer {key}"}, timeout=20)
@@ -1702,6 +1702,13 @@ def test_key(provider, key):
             # 10M free tokens on the auto-issued key — one tiny embedding.
             r = httpx.post("https://api.jina.ai/v1/embeddings", json={"model": "jina-embeddings-v3", "input": ["hi"]},
                            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, timeout=30)
+            return r.status_code == 200
+        if provider == "brevo":
+            # Was missing entirely (2026-12-15): every Brevo key fell to
+            # return False, so a good key was always discarded. The
+            # account endpoint is the cheap authenticated check.
+            r = httpx.get("https://api.brevo.com/v3/account",
+                          headers={"api-key": key, "Content-Type": "application/json"}, timeout=20)
             return r.status_code == 200
         if provider == "resend":
             # v94 (F7): a full-access key can list domains — the cheap

@@ -17,6 +17,7 @@ const worker = (await import(pathToFileURL("/tmp/_divya_keycreation.mjs").href))
 const OR_KEY = "dummy-or-" + "k".repeat(40);
 const GROQ1 = "dummy-groq-" + "a".repeat(32);
 const GROQ2 = "dummy-groq-" + "b".repeat(32);
+const GROQ3 = "dummy-groq-" + "c".repeat(32);
 const store = new Map();
 const KV = {
   async get(k) { return store.has(k) ? store.get(k) : null; },
@@ -47,7 +48,7 @@ globalThis.fetch = async (url, opts = {}) => {
   }
   if (u.includes("openrouter.ai/api/v1/chat/completions")) return Response.json({ error: { message: "no" } }, { status: 401 });
   if (u === "https://api.groq.com/openai/v1/models")
-    return [GROQ1, GROQ2].some(k => h.Authorization === `Bearer ${k}`)
+    return [GROQ1, GROQ2, GROQ3].some(k => h.Authorization === `Bearer ${k}`)
       ? Response.json({ data: [] }) : new Response("no", { status: 401 });
   return new Response("nf", { status: 404 });
 };
@@ -108,6 +109,9 @@ check("unknown provider rejected", r.status === 400);
 await call("POST", "/api/keys/save", { provider: "groq", key: GROQ1, consent: true }, U.tok);
 await call("POST", "/api/keys/save", { provider: "groq", key: GROQ2, consent: true }, U.tok);
 check("rotation grows pool (s1)", store.has(`ukey:${U.n}:groq:s1`) && await count(U) === 2);
+{ const prim = JSON.parse(store.get(`ukey:${U.n}:groq`)); prim.ok = false; store.set(`ukey:${U.n}:groq`, JSON.stringify(prim));
+  await call("POST", "/api/keys/save", { provider: "groq", key: GROQ3, consent: true }, U.tok);
+  check("rotation never upgrades an unverified key", JSON.parse(store.get(`ukey:${U.n}:groq:s1`)).ok === false && JSON.parse(store.get(`ukey:${U.n}:groq:s2`)).ok === true); }
 r = await call("POST", "/api/keys/delete", { provider: "groq" }, U.tok);
 check("delete removes primary AND pool slots", r.json.ok === true && ![...store.keys()].some(k => k.startsWith(`ukey:${U.n}:groq`)), [...store.keys()].filter(k => k.includes("groq")).join(","));
 

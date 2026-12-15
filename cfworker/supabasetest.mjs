@@ -205,6 +205,8 @@ const u = freshUser();
   check(r.json.ok && r.json.setup.verified && r.json.setup.probe_read_write && r.json.setup.auth_email && r.json.setup.storage_public === false, "mocked e2e: auth+migration+catalog+env+probe read/write verified", r.json);
   check(mig.includes("enable row level security") && mig.includes("auth.uid() = owner_id") && mig.includes("'app-files', 'app-files', false") && mig.includes("storage.foldername") && !mig.includes("service_role"), "migration: RLS owner policies + private own-folder storage");
   check(!sbQueries.join("\n").includes("EVILSQL"), "arbitrary body.sql never executed");
+  { const ver = sbQueries.find(q => q.includes("julie:verify")) || "";
+    check(ver.includes("'julie_profiles_own'") && ver.includes("'julie_app_files_own'") && ver.includes("policyname in (") && !ver.includes("policyname like"), "verify: exact policy names, not a julie_* count"); }
   check(patch && patch.body.external_email_enabled === true, "auth PATCH enables email only");
   check(!r.text.includes(SECRET) && !r.text.includes(SMTP_FAKE) && !r.text.includes(GOOD) && !kvPlain().includes(SECRET) && !kvPlain().includes(SMTP_FAKE), "secret/SMTP/token absent from setup response and KV"); }
 { const r = await call("GET", "/api/supabase/status", undefined, auth(u));
