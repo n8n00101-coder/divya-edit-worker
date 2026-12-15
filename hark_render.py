@@ -854,6 +854,14 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
                 subjects, _ = layout_brain.detect_subjects(
                     bg_frames[fi], f2)
             layouts.append(layout_brain.plan_layout(subjects))
+        if plan.get("tab_style") and plan.get("zones"):
+            # Tab film (tab_video.py): the declared Tab zones ARE
+            # the rendered zones — captions end above the bottom
+            # 20% UI area, card never under them. Layout-brain
+            # defaults put captions at 0.829, inside that area.
+            for _lay in layouts:
+                _lay["zones"] = {k: list(v) for k, v
+                                 in plan["zones"].items()}
         lines = _caption_lines(words)
         title = plan.get("title_lines") or []
         rng = random.Random(11)
@@ -964,7 +972,7 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
             _text_c(d, W // 2, int(zones["footer"][1] * H),
                     "W H O   T A U G H T   U S", _font(34),
                     (200, 200, 200))
-            if t >= dur - 1.2:
+            if t >= dur - 1.2 and not plan.get("tab_style"):  # Tab: no black endcard (frame QC fails black segments); last beat holds
                 d.rectangle([0, 0, W, H], fill=(5, 5, 8, 255))
                 _text_c(d, W // 2, 860, "WHO TAUGHT US", _font(96),
                         WHI, glow=(60, 60, 60))

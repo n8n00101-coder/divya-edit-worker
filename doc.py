@@ -4400,6 +4400,23 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
     cfg = cfg or {}
     if cfg.get("width") and cfg.get("height"):
         W, H = int(cfg["width"]), int(cfg["height"])
+    # Tab style (2026-12-15): an explicitly requested Tab style
+    # renders through tab_video (Tab beats/zones/gates), never
+    # the ordinary short with style words as prompt text only.
+    # Unwired Tab styles fail here by name, before any spend.
+    _tab_style = None
+    if plan_override is None:
+        import tab_video as _tv
+        _tab_style = _tv.detect_tab_style(brief)
+        if _tab_style and _tab_style not in _tv.SUPPORTED:
+            raise RuntimeError(
+                f"TAB STYLE not wired in the normal video path "
+                f"yet: {_tab_style} (wired: "
+                f"{', '.join(_tv.SUPPORTED)}) — refusing to "
+                f"deliver a normal short dressed as Tab "
+                f"{_tab_style}")
+        if _tab_style:
+            print(f"tab style route: {_tab_style}")
     if plan_override is not None:
         # v79 (FIX 4): an EDIT render — the saved project plan is used
         # AS SAVED (the edit already changed exactly what was asked;
@@ -4464,13 +4481,15 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
                   "— codegen skipped, template renderer armed")
     except Exception as _e_det:
         print("deterministic profile check failed:", str(_e_det)[:100])
+    if _tab_style:
+        _det_prof = None  # explicit Tab order outranks taste det
     n_custom = n_fb = 0
     try:
         import concurrent.futures as _cf
         with _cf.ThreadPoolExecutor(max_workers=2) as ex:
             fut_cg = ex.submit(
-                (lambda: None) if _det_prof else CG.run,
-                *(() if _det_prof else (p, chat, wd, recent_families)))
+                (lambda: None) if (_det_prof or _tab_style) else CG.run,
+                *(() if (_det_prof or _tab_style) else (p, chat, wd, recent_families)))
             fut_qc = ex.submit(chat, [{"role": "system", "content": "You score video scenes 1-5, one line per scene."},
                                       {"role": "user", "content": qc_prompt(p)}])
             fut_cg.result()
@@ -4682,7 +4701,7 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
         _ff_skip = bool(_prof_ff.get("footage_free"))
     except Exception:
         _ff_skip = False
-    if _ff_skip:
+    if _ff_skip or _tab_style:
         print("footage-free style: B-roll attach skipped (graphics-led)")
     elif aflags.get("broll") == "off":
         print("amendments: B-roll OFF — attach skipped")
@@ -4774,7 +4793,7 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
     # the smaller item (the source line). Max 2 tries per scene. A scene
     # that still fails is logged and left for the post-render frame_qc to
     # flag — never silently shipped.
-    for _i, _sc in enumerate(p["scenes"] if not _det_prof else []):
+    for _i, _sc in enumerate(p["scenes"] if not (_det_prof or _tab_style) else []):
         for _try in range(2):
             _island_fix = False
             try:
@@ -4861,7 +4880,15 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
                float(_s["silence_after_s"]))
               for _i, _s in enumerate(p["scenes"])
               if _s.get("silence_after_s")]
-    if _det_prof:
+    if _tab_style:
+        # Tab render: Tab beats/zones/captions/music over the
+        # mixed voice, tab_checks + frame QC before delivery
+        # (tab_video raises on any gate fail).
+        _cap_off = aflags.get("captions") == "off" or cfg.get("captions") is False
+        import tab_video as _tv_render
+        out = _tv_render.render_tab_video(p, wd, starts, total, brief, _tab_style)
+        delivery = out
+    elif _det_prof:
         # Deterministic render (best-method 2026-12-04): template
         # renderer over the mixed voice track; no music mix, no
         # chunk render, no ASS burn — captions are drawn by the
@@ -5059,6 +5086,12 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
         _fq = {"passed": not _tf_det,
                "flaws": [f"{c['rule']}: {c['detail']}" for c in _tf_det],
                "warnings": []}
+    elif _tab_style:
+        _tq = (p.get("tab_qc") or {}).get("checks") or []
+        _tf = [c for c in _tq if c.get("status") == "FAIL"]
+        _fq = {"passed": not _tf,
+               "flaws": [f"{c['rule']}: {c['detail']}" for c in _tf],
+               "warnings": []}
     else:
         _fq = frame_qc(p, out, wd)
     print(f"frame_qc: {'PASS' if _fq['passed'] else 'FAIL'} — " + ("; ".join(_fq["flaws"][:6]) if _fq["flaws"] else "all scenes clean") + ((" | warnings: " + "; ".join(_fq["warnings"][:4])) if _fq.get("warnings") else ""))
@@ -5101,7 +5134,7 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
         try:
             _frames = []
             _islands = []
-            for _i, _s in enumerate([] if _det_prof else p["scenes"]):
+            for _i, _s in enumerate([] if (_det_prof or _tab_style) else p["scenes"]):
                 # the closing CTA card is a deliberate card (like a
                 # chapter card), not a scene — exempt from the gate.
                 if _i == len(p["scenes"]) - 1 and _s.get("visual") == "stamp_cta":

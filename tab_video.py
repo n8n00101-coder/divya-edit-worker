@@ -1,0 +1,207 @@
+"""Tab style in the NORMAL video path (2026-12-15).
+
+Before this, Tab lived only in agent tools (tab_styles plan,
+hark_gates.tab_checks, creative_brain frames): a normal chat
+video order naming a Tab style rendered the ordinary doc.py
+short, style words riding only as prompt text.
+
+Wired here, honestly scoped: the code-drawn card family
+(motion_graphics, kinetic_typography) renders for real from
+tab_styles.build_tab_plan beats through hark_render.render_film
+in Tab zones (title / card / caption safe zone / footer), with
+the normal path's own plan, TTS voice and word timings, ducked
+music + per-beat SFX from the renderer, then hark_gates.
+tab_checks (real measured loudness) AND tab_styles.frame_qc on
+the finished MP4. Any gate FAIL raises: no delivery dressed as
+a Tab film. The other Tab styles (documentary/hybrid need real
+footage routing; detective_board/map_zoom/line_draw_sketch/
+split_screen_vs/search_headline frames exist in creative_brain
+but have no caption-safe film renderer yet) fail honestly by
+name instead of silently rendering a normal short.
+"""
+import json
+import os
+import re
+
+SUPPORTED = ("motion_graphics", "kinetic_typography")
+
+# Explicit style names only. Underscore ids are unambiguous on
+# their own; spaced names need the word "tab" or "style" nearby
+# so an ordinary topic ("detective board game") never hijacks
+# the normal path.
+_NAMES = [
+    ("motion_graphics", ("motion_graphics", "motion graphics")),
+    ("kinetic_typography",
+     ("kinetic_typography", "kinetic typography")),
+    ("detective_board", ("detective_board", "detective board")),
+    ("map_zoom", ("map_zoom", "map zoom")),
+    ("line_draw_sketch",
+     ("line_draw_sketch", "line draw sketch", "line-draw sketch")),
+    ("split_screen_vs",
+     ("split_screen_vs", "split screen vs", "split-screen vs")),
+    ("search_headline",
+     ("search_headline", "search headline", "headline scroll")),
+    ("documentary", ("documentary",)),
+    ("hybrid", ("hybrid",)),
+]
+
+
+def detect_tab_style(text):
+    """Tab style the user/brief EXPLICITLY requested, or None.
+
+    A TAB_STYLE: marker (stamped by the runner from the user's
+    exact words) wins. Chat context appended to a brief is never
+    an instruction, so it is cut before matching."""
+    t = str(text or "")
+    # Marker first: the runner stamps it AFTER the brief's chat
+    # context; the context cut below would eat it.
+    m = re.search(r"TAB_STYLE:\s*([a-z_]+)", t)
+    if m:
+        import tab_styles
+        return tab_styles.normalize_style(m.group(1)) \
+            if m.group(1) in tab_styles.STYLES else None
+    t = t.split("Chat context ONLY")[0]
+    low = " " + re.sub(r"\s+", " ", t.lower()) + " "
+    has_tab = bool(re.search(r"\btab\b", low))
+    for style, names in _NAMES:
+        for name in names:
+            if name not in low:
+                continue
+            if "_" in name:
+                return style
+            if has_tab or re.search(
+                    re.escape(name) + r"\s+style\b", low):
+                return style
+    # "Tab style" with no named style = Tab's explainer default
+    # for the code family, never a guess at footage styles.
+    if re.search(r"\btab\s+(?:editing\s+)?style\b", low):
+        return "motion_graphics"
+    return None
+
+
+def script_rules(style):
+    """Brief lines so the normal planner writes a script the Tab
+    gates can honestly pass (they still judge the real result)."""
+    return (
+        f"\nTAB_STYLE: {style}\n"
+        "TAB STYLE SCRIPT RULES (the renderer and gates enforce "
+        "these): scene 1 voice line is a sharp hook QUESTION "
+        "starting with Why/How/What, never 'Did you know'. "
+        "Every number spoken is written in digits exactly as it "
+        "should appear on screen, with comma grouping (12,000 "
+        "not 12000, never a bare 0 stat). One idea per scene, "
+        "short lines, visuals are code-drawn stat cards / "
+        "kinetic keywords about the line itself — no stock "
+        "footage, no off-topic graphics. Title: short, spaced "
+        "words that fit two lines.")
+
+
+def _retime(plan, starts, total):
+    """build_tab_plan spreads sentences evenly; the film runs on
+    real TTS timing. Beat/scene i starts at its voice start
+    (beat 0 at 0 so the hook is on screen from frame 1), ends
+    where the next begins, last ends at total. Internal visual
+    changes (count-up, word reveal, chips, progress — all
+    continuous in the renderer) are declared at <=3.5s spacing
+    for long beats, same rule build_tab_plan uses."""
+    n = len(plan["beats"])
+    bounds = [0.0] + [float(starts[i]) for i in range(1, n)] \
+        + [float(total)]
+    for i in range(n):
+        s0, e0 = bounds[i], bounds[i + 1]
+        changes = []
+        ct = s0 + 3.0  # 3.0 spacing: a 3.51s beat still gets one
+        while ct < e0 - 0.05:
+            changes.append(round(ct, 3))
+            ct += 3.0
+        for rec in (plan["beats"][i], plan["scenes"][i]):
+            rec["start"] = round(s0, 3)
+            rec["end"] = round(e0, 3)
+            rec["change_times"] = changes
+        plan["beats"][i]["anchor"] = round(
+            float(starts[i]) if i < len(starts) else s0, 3)
+        plan["scenes"][i]["duration"] = round(e0 - s0, 3)
+    plan["duration_s"] = float(total)
+    return plan
+
+
+def render_tab_video(p, wd, starts, total, brief, style):
+    """Render + gate a Tab film from the normal path's plan and
+    mixed voice.wav. Returns the MP4 path; raises RuntimeError
+    on any Tab gate / frame QC fail (honest fail, no delivery).
+    Records plan/checks on p and tab_qc.json in the workdir."""
+    if style not in SUPPORTED:
+        raise RuntimeError(
+            f"TAB STYLE not wired in the normal video path yet: "
+            f"{style} (wired: {', '.join(SUPPORTED)}) — refusing "
+            f"to deliver a normal short dressed as Tab {style}")
+    import hark_gates
+    import hark_render
+    import tab_styles
+    scenes = p.get("scenes") or []
+    sentences = [str(s.get("vo") or "").strip() for s in scenes]
+    if not sentences or not all(sentences):
+        raise RuntimeError("Tab render: plan scenes have no voice lines")
+    words = []
+    for i, s in enumerate(scenes):
+        st = float(starts[i]) if i < len(starts) else 0.0
+        for (o, d, w) in (s.get("words") or []):
+            words.append({"w": str(w), "s": round(st + float(o), 3),
+                          "e": round(st + float(o) + float(d), 3),
+                          "sent": i})
+    if not words:
+        raise RuntimeError("Tab render: no word timings from TTS")
+    title_words = str(p.get("title") or "WATCH THIS").split()
+    half = max(1, (len(title_words) + 1) // 2)
+    title_lines = [t for t in (" ".join(title_words[:half]),
+                               " ".join(title_words[half:])) if t]
+    sources = [str(s.get("source_ref") or s.get("source") or "")
+               for s in scenes]
+    plan = tab_styles.build_tab_plan(
+        style, title_lines, sentences, float(total),
+        sources=sources)
+    plan = _retime(plan, starts, total)
+    plan["topic"] = str(p.get("topic") or p.get("title") or "")
+    plan["music_mood"] = hark_render.music_mood_for(
+        plan["topic"] + " " + " ".join(sentences))
+    out = os.path.join(wd, "divya_doc.mp4")
+    ok, info = hark_render.render_film(
+        plan, words, os.path.join(wd, "voice.wav"), [], out)
+    if not ok:
+        raise RuntimeError(
+            "Tab render failed: "
+            + str((info or {}).get("error") or "unknown")[:200])
+    # Gates judge the REAL film: measured loudness from the
+    # renderer's master, then frame QC on the finished MP4.
+    plan["loudness"] = (info or {}).get("loudness") or {}
+    checks = hark_gates.tab_checks(plan)
+    fq = tab_styles.frame_qc(out, out_dir=os.path.join(wd, "tab_frames"))
+    checks = checks + list(fq.get("checks") or [])
+    fails = [c for c in checks if c.get("status") == "FAIL"]
+    record = {"style": style, "title_lines": title_lines,
+              "beats": [{"kind": b["kind"], "start": b["start"],
+                         "end": b["end"], "data": b["data"],
+                         "scene_mode": b.get("scene_mode")}
+                        for b in plan["beats"]],
+              "checks": checks, "loudness": plan["loudness"],
+              "contact_sheet": fq.get("contact_sheet"),
+              "duration_s": float(total)}
+    p["tab_style"] = style
+    p["tab_qc"] = record
+    try:
+        with open(os.path.join(wd, "tab_qc.json"), "w",
+                  encoding="utf-8") as f:
+            json.dump(record, f, indent=1, default=str)
+    except OSError:
+        pass
+    print(f"tab {style}: {len(plan['beats'])} beats, "
+          f"{len(checks) - len(fails)}/{len(checks)} gates pass"
+          + ("; FAIL " + "; ".join(
+              f"{c['rule']}: {c['detail'][:90]}" for c in fails)
+             if fails else ""))
+    if fails:
+        raise RuntimeError(
+            f"TAB GATE FAIL ({style}), delivery blocked: "
+            + "; ".join(f"{c['rule']}: {c['detail'][:120]}"
+                        for c in fails))
+    return out
