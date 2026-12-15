@@ -4984,7 +4984,7 @@ async function appApi(req, env, url, ctx) {
       return "";
     };
     let ans = "", via = "";
-    try { const k = await openKey(env, u.n, "gemini"); if (k) { ans = await geminiVision(k); if (ans) via = "own-gemini"; } } catch {}
+    try { const k = (await openKeyAny(env, u.n, "gemini")).key; if (k) { ans = await geminiVision(k); if (ans) via = "own-gemini"; } } catch {}
     if (!ans) try {
       const ownCount = (await setupKeyList(env, u.n)).count;
       if (ownCount < 5) { const inv = await inviterOf(env, u.n); if (inv) { const k = await openKey(env, inv, "gemini"); if (k) { ans = await geminiVision(k); if (ans) via = "inviter-gemini"; } } }
@@ -5564,17 +5564,20 @@ async function openKey(env, n, prov) {
   } catch { return ""; }
 }
 async function openSetupPass(env, n) {
-  // v39 Phase 2: the generated provider-account password, sealed with the
-  // same KEK as API keys. The runner needs it to sign back in to an
-  // EXISTING account (auto-provision of a replacement key) — without it
-  // Julie could never re-enter an account it created. Never logged, never
-  // returned by any API; only sent to the runner over the authenticated
-  // runner channel (job record, x-runner-key), same as today.
+  // Sealed setup password, resolved across the verified identity set
+  // (u_<uid> and the account's verified phone are one person). Newest
+  // record first; each record decrypts under its own owner's AAD.
+  // Never logged, never returned by any API.
   try {
-    const rec = JSON.parse((await env.KV.get(`upass:${n}`)) || "null"); if (!rec?.ct) return "";
+    const ids = await linkedUserIds(env, n).catch(() => [String(n)]);
+    const cands = [];
+    for (const id of ids) { const rec = parseRec(await env.KV.get(`upass:${id}`).catch(() => null)); if (rec?.ct) cands.push({ id, rec }); }
+    cands.sort((a, b) => (b.rec.at || 0) - (a.rec.at || 0));
     const k = await appKek(env); if (!k) return "";
-    const [iv, ct] = rec.ct.split(".");
-    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv), additionalData: te8(`${n}:setup`) }, k, unb64(ct)));
+    for (const c of cands) {
+      try { const [iv, ct] = c.rec.ct.split("."); return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv), additionalData: te8(`${c.id}:setup`) }, k, unb64(ct))); } catch {}
+    }
+    return "";
   } catch { return ""; }
 }
 // v127 (Muse-easy account pipeline): per-provider SAVED LOGIN — the
@@ -5588,27 +5591,41 @@ async function sealSavedLogin(env, n, prov, email, pass) {
   await env.KV.put(`ulogin:${n}:${prov}`, JSON.stringify({ ct, at: Date.now() }), { expirationTtl: 86400 * 365 });
 }
 async function openSavedLogin(env, n, prov) {
+  // Identity-aware: a login saved under the verified phone must be
+  // found from u_<uid> and vice versa. Newest record wins, decrypted
+  // under its own owner's AAD. Never returned by any API.
   try {
-    const rec = JSON.parse((await env.KV.get(`ulogin:${n}:${prov}`)) || "null"); if (!rec?.ct) return null;
+    const ids = await linkedUserIds(env, n).catch(() => [String(n)]);
+    const cands = [];
+    for (const id of ids) { const rec = parseRec(await env.KV.get(`ulogin:${id}:${prov}`).catch(() => null)); if (rec?.ct) cands.push({ id, rec }); }
+    cands.sort((a, b) => (b.rec.at || 0) - (a.rec.at || 0));
     const k = await appKek(env); if (!k) return null;
-    const [iv, ct] = rec.ct.split(".");
-    const plain = new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv), additionalData: te8(`${n}:login:${prov}`) }, k, unb64(ct)));
-    const j = JSON.parse(plain);
-    return j && j.pass ? { email: String(j.email || ""), pass: String(j.pass) } : null;
+    for (const c of cands) {
+      try {
+        const [iv, ct] = c.rec.ct.split(".");
+        const plain = new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv), additionalData: te8(`${c.id}:login:${prov}`) }, k, unb64(ct)));
+        const j = JSON.parse(plain);
+        if (j && j.pass) return { email: String(j.email || ""), pass: String(j.pass) };
+      } catch {}
+    }
+    return null;
   } catch { return null; }
 }
 async function savedLoginList(env, n) {
-  // Provider + saved-at only — values never leave the sealed record.
-  const out = [];
+  // Provider + saved-at only, merged over the verified identity set
+  // (newest per provider) — values never leave the sealed record.
+  const byProv = new Map();
   try {
-    const l = await env.KV.list({ prefix: `ulogin:${n}:` });
-    for (const key of (l.keys || [])) {
-      const prov = key.name.slice(`ulogin:${n}:`.length);
-      const rec = parseRec(await env.KV.get(key.name));
-      if (rec?.ct) out.push({ provider: prov, at: rec.at || 0 });
+    for (const id of await linkedUserIds(env, n).catch(() => [String(n)])) {
+      const l = await env.KV.list({ prefix: `ulogin:${id}:` }).catch(() => ({ keys: [] }));
+      for (const key of (l.keys || [])) {
+        const prov = key.name.slice(`ulogin:${id}:`.length);
+        const rec = parseRec(await env.KV.get(key.name));
+        if (rec?.ct && (!byProv.has(prov) || (rec.at || 0) > byProv.get(prov).at)) byProv.set(prov, { provider: prov, at: rec.at || 0 });
+      }
     }
   } catch {}
-  return out;
+  return [...byProv.values()];
 }
 async function openBrowserProfile(env, n) {
   // v47 (R51): the user's persistent BROWSER profile (Playwright
@@ -5678,32 +5695,58 @@ async function storeKey(env, n, prov, key, res) {
 // uses: the exact uid first (unchanged behaviour when the key is
 // there), then each linked id, then the uid the chain email resolves
 // to. The presence check never decrypts and never returns a value.
+async function acctForIdentity(env, id) {
+  const s = String(id || "");
+  try {
+    if (s.startsWith("u_")) { const a = await acctGet(env, s.slice(2)); return a && String(a.uid) === s.slice(2) ? a : null; }
+    if (normEmail(s) || normPhone(s)) {
+      const a = await acctFind(env, s); if (a) return a;
+      if (normPhone(s)) { const uid = await env.KV.get(`walink:${normPhone(s)}`); if (uid) return acctGet(env, uid); }
+      return null;
+    }
+    const a = await acctGet(env, s); return a && String(a.uid) === s ? a : null;
+  } catch { return null; }
+}
 async function keyCandidateIds(env, n, email) {
-  const ids = [String(n)];
-  try { for (const id of await linkedUserIds(env, n)) { const s = String(id); if (!ids.includes(s)) ids.push(s); } } catch {}
-  if (email) { try { const a = await acctFind(env, String(email)); if (a && a.uid) { const u2 = String(a.uid); for (const f of [u2, u2.startsWith("u_") ? u2.slice(2) : "u_" + u2]) if (!ids.includes(f)) ids.push(f); } } catch {} }
+  const ids = await linkedUserIds(env, n).catch(() => [String(n)]);
+  const push = id => { if (id && !ids.includes(String(id))) ids.push(String(id)); };
+  // A chain email is caller-supplied, so it may widen the identity
+  // set ONLY when it is the trusted email on an account already in
+  // the set. An arbitrary email must never reach another person's
+  // sealed keys. The trusted case still heals a second account that
+  // em: now points at for that same verified account email.
+  const em = normEmail(email);
+  if (em) {
+    let trusted = false;
+    for (const id of [...ids]) { const a = await acctForIdentity(env, id); if (a && normEmail(a.email) === em) { trusted = true; break; } }
+    if (trusted) {
+      const a = await acctFind(env, em).catch(() => null);
+      if (a && a.uid) for (const id of await linkedUserIds(env, "u_" + a.uid).catch(() => [])) push(id);
+    }
+  }
   return ids;
 }
-async function openKeyAny(env, n, prov, email) {
-  for (const cand of await keyCandidateIds(env, n, email)) {
-    const k = await openKey(env, cand, prov).catch(() => "");
-    if (k) return { key: k, from: cand };
+function keyTestTransient(status) { const s = +status || 0; return !s || s === 408 || s === 409 || s === 425 || s === 429 || s >= 500; }
+async function keyRecordsAny(env, n, prov, email) {
+  const out = [];
+  for (const id of await keyCandidateIds(env, n, email)) {
+    const rec = parseRec(await env.KV.get(`ukey:${id}:${prov}`).catch(() => null));
+    if (rec && rec.ct) out.push({ id, rec });
   }
-  return { key: "", from: "" };
+  // An exact-id stale/invalid record must not shadow a working key
+  // under the verified phone: verified first, then newest.
+  out.sort((a, b) => ((b.rec.ok === true) - (a.rec.ok === true)) || ((b.rec.at || b.rec.tested || 0) - (a.rec.at || a.rec.tested || 0)));
+  return out;
 }
-async function keyPresentAny(env, n, prov, email) {
-  for (const id of await keyCandidateIds(env, n, email)) { try { const rec = parseRec(await env.KV.get(`ukey:${id}:${prov}`)); if (rec && rec.ct) return true; } catch {} }
-  return false;
+async function openKeyAny(env, n, prov, email) {
+  for (const c of await keyRecordsAny(env, n, prov, email)) {
+    const k = await openKey(env, c.id, prov).catch(() => "");
+    if (k) return { key: k, from: c.id, rec: c.rec };
+  }
+  return { key: "", from: "", rec: null };
 }
-// MODELS FIX: the sealed record's ok flag, resolved across the
-// person's identity set (same merge as keyPresentAny). ok is set at
-// save time by the key test and flipped by keys/test; a transient
-// test failure can zero it, so the model-health endpoint re-probes
-// live and the app shows both the count and any invalid key by name.
-async function keyOkAny(env, n, prov, email) {
-  for (const id of await keyCandidateIds(env, n, email)) { try { const rec = parseRec(await env.KV.get(`ukey:${id}:${prov}`)); if (rec && rec.ok) return true; } catch {} }
-  return false;
-}
+async function keyPresentAny(env, n, prov, email) { return (await keyRecordsAny(env, n, prov, email)).length > 0; }
+async function keyOkAny(env, n, prov, email) { return (await keyRecordsAny(env, n, prov, email)).some(c => c.rec.ok === true); }
 // ---- v48 (R54): the user's OWN model — "Model name" + "API key" only ----
 // Setup is simple: Automate with Julie, or Manual — Add Model. The user
 // gives ANY model name + its key (Setup form or straight in chat); Julie
@@ -6244,7 +6287,7 @@ async function repoSiteFiles(url) {
 async function runSiteDeploy(env, n, name, fileSet, opts = {}) {
   const pg = await permCheck(env, n, "server_setup", { microStep: !!opts.microStep, oneTime: !!opts.oneTime, target: "site: " + name, action: "deploy site " + name + " to your Cloudflare account" });
   if (!pg.allowed) { await permAudit(env, n, { cls: "server_setup", target: "site: " + name, basis: pg.basis, result: "denied" }); const e = new Error(pg.ask.prompt); e.needsAllow = true; throw e; }
-  const key = await openKey(env, n, "cloudflare");
+  const key = (await openKeyAny(env, n, "cloudflare")).key;
   if (!key) { const e = new Error("cloudflare-key-missing"); e.missing = "cloudflare"; throw e; }
   const rec = await deployRec(env, n);
   const acct = await cfAccountFor(env, n, key, rec);
@@ -6272,7 +6315,7 @@ async function appDeploy(req, env, u, p, body, lang) {
   if (p === "deploy/site") {
     const name = sanitizeProjectName(body.name);
     if (!name) return appJson(req, { ok: false, error: en ? "Give a site name (letters, numbers, dashes)." : "Site peru ivvu (letters, numbers, dashes matrame)." }, 400);
-    const key = await openKey(env, u.n, "cloudflare");
+    const key = (await openKeyAny(env, u.n, "cloudflare")).key;
     if (!key) return appJson(req, { ok: false, missing: "cloudflare", error: deployMissingLine(lang) }, 400);
     try {
       let entries = null;
@@ -6295,7 +6338,7 @@ async function appDeploy(req, env, u, p, body, lang) {
   if (p === "deploy/database") {
     const name = String(body.name || "").trim().slice(0, 64);
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name)) return appJson(req, { ok: false, error: en ? "Give a database name (letters, numbers, - and _)." : "Database peru ivvu (letters, numbers, - mariyu _)." }, 400);
-    const key = await openKey(env, u.n, "cloudflare");
+    const key = (await openKeyAny(env, u.n, "cloudflare")).key;
     if (!key) return appJson(req, { ok: false, missing: "cloudflare", error: deployMissingLine(lang) }, 400);
     try {
       const rec = await deployRec(env, u.n);
@@ -6320,7 +6363,7 @@ async function appDeploy(req, env, u, p, body, lang) {
     const siteName = sanitizeProjectName(body.deployment);
     const dbName = String(body.database || "").trim().slice(0, 64);
     const binding = String(body.binding || "DB").replace(/[^A-Za-z0-9_]/g, "").slice(0, 64) || "DB";
-    const key = await openKey(env, u.n, "cloudflare");
+    const key = (await openKeyAny(env, u.n, "cloudflare")).key;
     if (!key) return appJson(req, { ok: false, missing: "cloudflare", error: deployMissingLine(lang) }, 400);
     const rec = await deployRec(env, u.n);
     const site = rec.sites.find(s => s.name === siteName);
@@ -6360,7 +6403,7 @@ function isDeployOrder(text) {
 }
 async function deployChatReply(env, u, text, lang) {
   const en = lang === "en";
-  const key = await openKey(env, u.n, "cloudflare");
+  const key = (await openKeyAny(env, u.n, "cloudflare")).key;
   if (!key) return deployMissingLine(lang);
   const urlM = String(text).match(/https?:\/\/github\.com\/[^\s"']+/);
   if (urlM) {
@@ -9588,13 +9631,13 @@ async function appSupabase(req, env, u, p, body, lang) {
 async function appKeys(req, env, u, p, body, lang) {
   const en = lang === "en";
   if (p === "keys") {
-    const list = await Promise.all(Object.entries(KEYPROV).map(async ([id, pr]) => { const r = JSON.parse((await env.KV.get(`ukey:${u.n}:${id}`)) || "null"); return { id, name: pr.name, set: !!r, ok: !!r?.ok, who: r?.who || "", tested: r?.tested || 0 }; }));
+    const list = await Promise.all(Object.entries(KEYPROV).map(async ([id, pr]) => { const c = (await keyRecordsAny(env, u.n, id).catch(() => []))[0]; const r = c && c.rec; return { id, name: pr.name, set: !!r, ok: !!r?.ok, who: r?.who || "", tested: r?.tested || 0 }; }));
     return appJson(req, { ok: true, ready: !!env.APP_KEK, providers: list });
   }
   // v84: Kaggle connect status — record metadata only (set + username);
   // the API key itself never leaves the sealed record.
   if (p === "keys/kaggle" && req.method === "GET") {
-    const r = JSON.parse((await env.KV.get(`ukey:${u.n}:kaggle`)) || "null");
+    const c = (await keyRecordsAny(env, u.n, "kaggle").catch(() => []))[0]; const r = c && c.rec;
     return appJson(req, { ok: true, set: !!r, who: r?.who || "", tested: r?.tested || 0 });
   }
   if (req.method !== "POST") return appJson(req, { ok: false, error: "method" }, 405);
@@ -9644,14 +9687,18 @@ async function appKeys(req, env, u, p, body, lang) {
     return appJson(req, { ok: true, provider: prov, who: res.who });
   }
   if (p === "keys/test") {
-    const key = await openKey(env, u.n, prov);
-    if (!key) return appJson(req, { ok: false, error: en ? "No key saved." : "Key save avvaledu." }, 404);
-    const res = await KEYPROV[prov].test(key).catch(() => ({ ok: false, status: 0 }));
-    const rec = JSON.parse((await env.KV.get(`ukey:${u.n}:${prov}`)) || "{}"); rec.ok = res.ok; rec.tested = Date.now(); if (res.who) rec.who = res.who;
-    await env.KV.put(`ukey:${u.n}:${prov}`, JSON.stringify(rec));
-    return appJson(req, { ok: res.ok, provider: prov, who: rec.who || "", error: res.ok ? undefined : (en ? `Test failed (${res.status || "network"}${res.msg ? ": " + String(res.msg).slice(0, 80) : ""}).` : `Test fail (${res.status || "network"}${res.msg ? ": " + String(res.msg).slice(0, 80) : ""}).`) });
+    const found = await openKeyAny(env, u.n, prov).catch(() => ({ key: "", from: "", rec: null }));
+    if (!found.key) return appJson(req, { ok: false, error: en ? "No key saved." : "Key save avvaledu." }, 404);
+    const res = await KEYPROV[prov].test(found.key).catch(() => ({ ok: false, status: 0 }));
+    const rec = { ...(found.rec || {}) };
+    const transient = !res.ok && keyTestTransient(res.status);
+    // A network blip / 429 / provider 5xx proves nothing about the
+    // key: keep the last verified state instead of marking it invalid
+    // and asking the user for it again.
+    if (!transient) { rec.ok = res.ok; rec.tested = Date.now(); if (res.who) rec.who = res.who; await env.KV.put(`ukey:${found.from}:${prov}`, JSON.stringify(rec)); }
+    return appJson(req, { ok: res.ok, transient, storedOk: rec.ok === true, provider: prov, who: rec.who || "", error: res.ok ? undefined : (en ? `Test failed (${res.status || "network"}${res.msg ? ": " + String(res.msg).slice(0, 80) : ""}).` : `Test fail (${res.status || "network"}${res.msg ? ": " + String(res.msg).slice(0, 80) : ""}).`) });
   }
-  if (p === "keys/delete") { for (const k of [`ukey:${u.n}:${prov}`, `ukey:${u.n}:${prov}:s1`, `ukey:${u.n}:${prov}:s2`]) await env.KV.delete(k); return appJson(req, { ok: true }); } // pool slots too — a deleted key must not keep working via rotation
+  if (p === "keys/delete") { for (const id of await linkedUserIds(env, u.n).catch(() => [String(u.n)])) for (const k of [`ukey:${id}:${prov}`, `ukey:${id}:${prov}:s1`, `ukey:${id}:${prov}:s2`]) await env.KV.delete(k); return appJson(req, { ok: true }); } // every identity + pool slots — a deleted key must not keep working via the verified phone or rotation
   return appJson(req, { ok: false, error: "not found" }, 404);
 }
 // ---- freemium voice assistant: simple device commands FREE, agent work PREMIUM ----
@@ -12953,10 +13000,10 @@ async function autoProbeKey(provider, key) {
     const url = provider === "gemini" ? AUTO_PROBE.gemini + "?key=" + encodeURIComponent(key) : AUTO_PROBE[provider];
     const headers = provider === "gemini" ? {} : { Authorization: "Bearer " + key };
     const r = await fetch(url, { headers, signal: AbortSignal.timeout(10000) }).catch(() => null);
-    if (!r) return { valid: false, limited: false, error: "no response" };
-    if (r.status === 429) return { valid: true, limited: true };
-    return { valid: r.status === 200, limited: false };
-  } catch { return { valid: false, limited: false, error: "probe failed" }; }
+    if (!r) return { valid: false, limited: false, transient: true, status: 0, error: "no response" };
+    if (r.status === 429) return { valid: true, limited: true, status: 429 };
+    return { valid: r.status === 200, limited: false, transient: r.status !== 200 && keyTestTransient(r.status), status: r.status };
+  } catch { return { valid: false, limited: false, transient: true, status: 0, error: "probe failed" }; }
 }
 async function keyHealthCheck(env, n) {
   const health = {};
@@ -12965,10 +13012,14 @@ async function keyHealthCheck(env, n) {
   // duplicate and the health report says "missing" for a key the
   // user already gave).
   for (const id of AUTO_PROVIDERS) {
-    const key = (await openKeyAny(env, n, id)).key;
-    if (!key) { health[id] = { present: false, valid: false, status: "missing" }; continue; }
-    const probe = await autoProbeKey(id, key);
-    health[id] = { present: true, valid: probe.valid, limited: !!probe.limited, status: probe.valid ? (probe.limited ? "limited" : "ok") : "invalid" };
+    const found = await openKeyAny(env, n, id);
+    if (!found.key) { health[id] = { present: false, valid: false, status: "missing" }; continue; }
+    const probe = await autoProbeKey(id, found.key);
+    // Transient probe failure (network/429/5xx) keeps the last
+    // verified state — never "invalid", never re-provisioned.
+    health[id] = probe.transient
+      ? { present: true, valid: !!(found.rec && found.rec.ok), limited: false, transient: true, status: "unknown" }
+      : { present: true, valid: probe.valid, limited: !!probe.limited, status: probe.valid ? (probe.limited ? "limited" : "ok") : "invalid" };
   }
   return health;
 }
@@ -13638,17 +13689,28 @@ async function linkIdentities(env, parts) {
   } catch { return []; }
 }
 async function linkedUserIds(env, user) {
-  const ids = [String(user)];
-  const push = id => { if (id && !ids.includes(String(id))) ids.push(String(id)); };
-  try { const a = await acctFind(env, user); if (a) { push(a.uid); if (a.uid) push(String(a.uid).startsWith("u_") ? String(a.uid).slice(2) : "u_" + a.uid); if (a.phone) push(a.phone); } } catch {}
-  try {
-    let frontier = [...ids];
-    for (let hop = 0; hop < 2 && frontier.length; hop++) {
-      const next = [];
-      for (const id of frontier) { const set = parseRec(await env.KV.get(`link:${id}`)); if (Array.isArray(set)) for (const m of set) if (!ids.includes(String(m))) { push(m); next.push(String(m)); } }
-      frontier = next;
-    }
-  } catch {}
+  // THE verified identity resolver: u_<uid> resolves through
+  // acct:<uid> to the bare uid and the account's VERIFIED phone
+  // (acct.phone only, never pphone); a phone resolves through the
+  // verified ph:/walink: indexes; link: sets are walked and every
+  // member is account-resolved too. One person, one identity set,
+  // whichever surface they touched first.
+  // Per-request memo (10s): keys/status resolve the same person many
+  // times in one request; identity does not change inside it.
+  try { const c = env.__linkedCache || (env.__linkedCache = new Map()); const hit = c.get(String(user)); if (hit && Date.now() - hit.at < 10000) return [...hit.ids]; } catch {}
+  const ids = [];
+  const queue = [];
+  const push = id => { const s = String(id || ""); if (s && !ids.includes(s) && ids.length < 24) { ids.push(s); queue.push(s); } };
+  push(user);
+  while (queue.length) {
+    const id = queue.shift();
+    try {
+      const a = await acctForIdentity(env, id);
+      if (a && a.uid) { push(a.uid); push("u_" + a.uid); if (a.phone && normPhone(a.phone)) push(normPhone(a.phone)); }
+    } catch {}
+    try { const set = parseRec(await env.KV.get(`link:${id}`)); if (Array.isArray(set)) for (const m of set) push(m); } catch {}
+  }
+  try { (env.__linkedCache || (env.__linkedCache = new Map())).set(String(user), { at: Date.now(), ids: [...ids] }); } catch {}
   return ids;
 }
 async function fetchVerifyLink(env, n, provider, job, chainAt, opts) {
@@ -13965,7 +14027,7 @@ async function setupKeyList(env, n) {
   const byId = new Map();
   for (const id of ids) {
     const part = await setupKeyListOwn(env, id).catch(() => null);
-    if (part) for (const row of part.keys) if (!byId.has(row.id)) byId.set(row.id, row);
+    if (part) for (const row of part.keys) { const cur = byId.get(row.id); if (!cur || (row.ok && !cur.ok) || (row.ok === cur.ok && (row.at || row.tested || 0) > (cur.at || cur.tested || 0))) byId.set(row.id, row); } // exact stale never shadows a working verified-phone key
   }
   const keys = [...byId.values()];
   return { count: keys.filter(r => r.ok).length, keys };
@@ -15034,7 +15096,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
       }
     }
     const kl = await setupKeyList(env, u.n).catch(() => ({ count: 0, keys: [] }));
-    const invalid = Object.entries(health).filter(([, h]) => h && h.present && !h.valid).map(([id, h]) => ({ id, name: (SETUP_PROVIDERS[id] && SETUP_PROVIDERS[id].name) || id, status: h.status || "invalid", limited: !!h.limited }));
+    const invalid = Object.entries(health).filter(([, h]) => h && h.present && h.status === "invalid").map(([id, h]) => ({ id, name: (SETUP_PROVIDERS[id] && SETUP_PROVIDERS[id].name) || id, status: h.status || "invalid", limited: !!h.limited }));
     const missing = Object.entries(health).filter(([, h]) => h && !h.present).map(([id]) => id);
     return { ok: true, models, modelProviders, modelTarget: 10, keys: kl.count || 0, health, invalid, missing };
   }
@@ -15049,14 +15111,13 @@ async function appSetupUser(req, env, u, p, body, lang) {
     // one DO request each — setup/status is polled every 5-10s while a
     // setup box is open, so the old loop alone was ~24 DO requests per
     // poll. mget falls back to single gets for keys the DO does not hold.
-    if (typeof env.KV.mget === "function") {
-      const uk = await env.KV.mget(Object.keys(SETUP_PROVIDERS).map(id => `ukey:${u.n}:${id}`));
-      for (const id of Object.keys(SETUP_PROVIDERS)) if (uk[`ukey:${u.n}:${id}`]) keys[id] = true;
-    } else {
-      for (const id of Object.keys(SETUP_PROVIDERS)) if (await env.KV.get(`ukey:${u.n}:${id}`)) keys[id] = true;
-    }
-    if (await env.KV.get(`umodel:${u.n}`)) keys.custom = true; // v48 (R54): a saved own model counts as set up
     const keyList = await setupKeyList(env, u.n).catch(() => ({ count: 0, keys: [] })); // v51 (R55); fail-soft 2026-12-14: a tail throw must not 500 the whole status and bury the agent card
+    // Identity-aware presence: keyList already merges u_<uid> + the
+    // verified phone, so status can never say "not set up" for a key
+    // the keys list shows. Providers outside the list are checked
+    // across the same identity set.
+    for (const row of keyList.keys || []) keys[row.id] = true;
+    for (const id of Object.keys(SETUP_PROVIDERS)) if (!keys[id] && !KEYLIST_PROVIDERS.some(([x]) => x === id)) { try { if (await keyPresentAny(env, u.n, id)) keys[id] = true; } catch {} }
     const kt = await keyTierFor(env, u.n).catch(() => ({ tier: "shared", ownCount: 0 })); // v88 (F11); fail-soft 2026-12-14 (see keyList)
     // v38 (R48, item 1): login-time setup-needed check. A fresh account has
     // no own AI key stored; the shared fallback is rate-limited, so it does
@@ -15250,7 +15311,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
   // then consumes automatically (setupStartNext). Chat is never a
   // password path (see the appTalk guard).
   if (p === "setup/passcard" && req.method === "GET") {
-    const chainSaved = !!(parseRec(await env.KV.get(`upass:${u.n}`)) || {}).ct;
+    const chainSaved = !!(await openSetupPass(env, u.n).catch(() => ""));
     return { ok: true, chainSaved, logins: await savedLoginList(env, u.n) };
   }
   if (p === "setup/passcard" && req.method === "POST") {
@@ -15261,7 +15322,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
     if (pw.length < 8 || pw.length > 200) return { ok: false, error: en ? "That password doesn't look right (8+ characters)." : "Aa password sarigga ledu (8+ characters kavali)." };
     if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return { ok: false, error: en ? "That email doesn't look right." : "Aa email sarigga ledu." };
     try {
-      if (prov === "chain") await env.KV.put(`upass:${u.n}`, JSON.stringify({ ct: await sealKey(env, u.n, "setup", pw) }), { expirationTtl: 86400 * 365 });
+      if (prov === "chain") await env.KV.put(`upass:${u.n}`, JSON.stringify({ ct: await sealKey(env, u.n, "setup", pw), at: Date.now() }), { expirationTtl: 86400 * 365 });
       else await sealSavedLogin(env, u.n, prov, em, pw);
     } catch { return { ok: false, error: en ? "Couldn't save it — try once more." : "Save avvaledu — malli try cheyyi." }; }
     await permAudit(env, u.n, { cls: "key_setup", target: prov + " password card", basis: "micro-step", result: "done" });
@@ -15269,8 +15330,8 @@ async function appSetupUser(req, env, u, p, body, lang) {
   }
   if (p === "setup/passcard/delete" && req.method === "POST") {
     const prov = String(body.provider || "").slice(0, 40);
-    if (prov === "chain") await env.KV.delete(`upass:${u.n}`);
-    else if (SETUP_PROVIDERS[prov]) await env.KV.delete(`ulogin:${u.n}:${prov}`);
+    if (prov === "chain") { for (const id of await linkedUserIds(env, u.n).catch(() => [String(u.n)])) await env.KV.delete(`upass:${id}`); }
+    else if (SETUP_PROVIDERS[prov]) { for (const id of await linkedUserIds(env, u.n).catch(() => [String(u.n)])) await env.KV.delete(`ulogin:${id}:${prov}`); }
     else return { ok: false, error: "unknown" };
     return { ok: true, provider: prov };
   }
@@ -15336,6 +15397,15 @@ async function appSetupUser(req, env, u, p, body, lang) {
     if (!targetJob) return { ok: false, error: "no job" };
     const j = parseRec(await env.KV.get(`setupjob:${targetJob}`));
     if (!j) return { ok: false, error: "no job" };
+    // A password saved DURING the pause (secure passcard) must reach
+    // this job: refresh the runner-only credentials from the sealed
+    // identity-aware store before resuming, provider login first,
+    // then the sealed setup password. Values stay on the job record.
+    try {
+      const saved = j.provider && SETUP_PROVIDERS[j.provider] ? await openSavedLogin(env, u.n, j.provider).catch(() => null) : null;
+      if (saved && saved.pass) { j.pass = saved.pass; if (saved.email) j.email = saved.email; j.savedLogin = true; }
+      else if (j.provider && SETUP_PROVIDERS[j.provider]) { const sp = await openSetupPass(env, u.n).catch(() => ""); if (sp) j.pass = sp; }
+    } catch {}
     j.state = "running"; j.note = ""; j.pauseReason = ""; j.tc = false; /* v105: hand-back clears the control flag */ j.resumedAt = Date.now(); j.upd = Date.now();
     delete j.pausedAt; // v40: pause over, recency guard resets for the next pause
     // v39 C7: the resume can carry what the runner needs to finish the
@@ -15567,10 +15637,11 @@ async function storedKeysSnapshot(env, n, providers, email) {
 async function storedModelKeyCheck(env, n, prov, email) {
   const found = await openKeyAny(env, n, prov, email).catch(() => ({ key: "", from: "" }));
   if (!found.key) return { present: false, valid: false, detail: "" };
-  if (found.from && found.from !== String(n)) { try { await storeKey(env, n, prov, found.key, { source: "divya", who: "" }); } catch {} }
+  if (found.from && found.from !== String(n)) { try { await storeKey(env, n, prov, found.key, { source: (found.rec && found.rec.source) || "divya", who: (found.rec && found.rec.who) || "", ok: !!(found.rec && found.rec.ok) }); } catch {} } // migrate-on-read PRESERVES the verified flag — an unverified key never becomes ok by being copied
   if (AUTO_PROVIDERS.includes(prov)) {
-    const probe = await autoProbeKey(prov, found.key).catch(() => ({ valid: false, limited: false }));
+    const probe = await autoProbeKey(prov, found.key).catch(() => ({ valid: false, limited: false, transient: true }));
     if (probe.valid) return { present: true, valid: true, detail: "" };
+    if (probe.transient) return { present: true, valid: !!(found.rec && found.rec.ok), detail: "temporary check failure" };
     return { present: true, valid: false, detail: probe.limited ? "rate-limited" : "key rejected" };
   }
   const rec = parseRec(await env.KV.get(`ukey:${found.from || n}:${prov}`));
@@ -15614,7 +15685,7 @@ async function setupStartNext(env, n) {
   // provider skips this way — their flows re-create keys on a re-run;
   // Pexels re-reading would just fetch the same key, and while issuance
   // is paused a needless run could only end "unavailable".)
-  if (nextId === "pexels" && (await env.KV.get(`ukey:${n}:pexels`))) {
+  if (nextId === "pexels" && (await keyPresentAny(env, n, "pexels", chain.email).catch(() => false))) {
     chain.done.push("pexels");
     await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
     return setupStartNext(env, n);
@@ -15623,7 +15694,7 @@ async function setupStartNext(env, n) {
   // sealed, the account exists; re-running the creation flow could
   // only duplicate or break it. Count it done and move on (same
   // shape as the Pexels skip above).
-  if (nextId === "kaggle" && (await env.KV.get(`ukey:${n}:kaggle`))) {
+  if (nextId === "kaggle" && (await keyPresentAny(env, n, "kaggle", chain.email).catch(() => false))) {
     chain.done.push("kaggle");
     await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
     return setupStartNext(env, n);
@@ -15717,7 +15788,7 @@ async function setupStartNext(env, n) {
   // When it is found under another id, re-seal it under the chain uid
   // (migrate-on-read) so every later exact read hits; a migrate failure
   // never blocks the dispatch.
-  if (nextId === "cloudflare") { const found = await openKeyAny(env, n, "cloudflare", chain.email).catch(() => ({ key: "", from: "" })); if (found.key) { rec.cfToken = found.key; if (found.from && found.from !== String(n)) { try { await storeKey(env, n, "cloudflare", found.key, { source: "divya", who: "" }); } catch {} } } const sv = await serversList(env, n).catch(() => ({ servers: [] })); rec.poolAccountIds = sv.servers.map(x => String(x.accountId || "")).filter(Boolean); }
+  if (nextId === "cloudflare") { const found = await openKeyAny(env, n, "cloudflare", chain.email).catch(() => ({ key: "", from: "" })); if (found.key) { rec.cfToken = found.key; if (found.from && found.from !== String(n)) { try { await storeKey(env, n, "cloudflare", found.key, { source: (found.rec && found.rec.source) || "divya", who: (found.rec && found.rec.who) || "", ok: !!(found.rec && found.rec.ok) }); } catch {} } } const sv = await serversList(env, n).catch(() => ({ servers: [] })); rec.poolAccountIds = sv.servers.map(x => String(x.accountId || "")).filter(Boolean); }
   await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
   chain.current = job;
   await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
@@ -17268,13 +17339,14 @@ export default {
     // instead of against the frozen pre-migration KV shadow. Ops:
     // get (one key), list (prefix, names only), del (one key, returns
     // read-back proof). Redaction is enforced HERE, server-side: for
-    // the secret families (tok:, ukey:, upass:, sess:) a get returns
+    // the secret families (tok:, ukey:, upass:, sess:, ulogin:,
+    // uprofile:, setupjob:, setupchain:) a get returns
     // metadata only — exists, byte length, and the record's own
     // state/ok/provider fields — NEVER the stored value.
     if (url.pathname === "/internal/state" && req.method === "POST") {
       if (!env.RUNNER_KEY || req.headers.get("x-runner-key") !== env.RUNNER_KEY) return new Response("no", { status: 403 });
       const b = await req.json().catch(() => ({}));
-      const SECRET_FAMS = ["tok:", "ukey:", "upass:", "sess:"];
+      const SECRET_FAMS = ["tok:", "ukey:", "upass:", "sess:", "ulogin:", "uprofile:", "setupjob:", "setupchain:"]; // sealed logins/profiles and runner job+chain records (passwords/tokens ride them) are metadata-only here, and refused for put
       const isSecret = k => SECRET_FAMS.some(p => k.startsWith(p));
       if (b.op === "get") {
         const k = String(b.key || "");

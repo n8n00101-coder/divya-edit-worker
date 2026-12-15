@@ -23,10 +23,11 @@ function tokenForServer(id) { if (!id || id === "primary") return S.token; try {
 function tokenForActive() { return tokenForServer(activeServerId()); }
 function clearTokenFor(id) { if (!id || id === "primary") return; try { const m = JSON.parse(localStorage.getItem("dv_toks") || "{}"); delete m[id]; localStorage.setItem("dv_toks", JSON.stringify(m)); } catch {} }
 function saveTokenForActive(tok) { const id = activeServerId(); if (id === "primary") return; try { const m = JSON.parse(localStorage.getItem("dv_toks") || "{}"); if (tok) m[id] = tok; else delete m[id]; localStorage.setItem("dv_toks", JSON.stringify(m)); } catch {} }
+function hasBackupSession() { try { return Object.values(JSON.parse(localStorage.getItem("dv_toks") || "{}")).some(v => typeof v === "string" && v.length > 0); } catch { return false; } }
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v231";
+const APP_V = "julie-v232";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -550,7 +551,7 @@ async function apiOnce(path, { method = "GET", json, form, primary = false } = {
   if (r.status === 401 && !/^(login\/verify|auth\/|account\/(password|delete))/.test(path)) {
     const meta = r.__julie || {};
     const callServer = meta.serverId || (primary ? "primary" : "");
-    const invalid = d.session_invalid === true || d.error === "login";
+    const invalid = d.session_invalid === true /* v232: a bare error:"login" (missing/malformed token, sick store) is NOT proof the saved session is dead */;
     const healthy = invalid && meta.tokenSent && callServer ? await sessionDead(callServer) : false;
     if (!shouldEndJulieSession({ status: r.status, sessionInvalid: invalid, tokenSent: !!meta.tokenSent, stateHealthy: healthy, issuedAt: callServer === "primary" ? store.get("sessAt", 0) : 0 })) {
       const err = new Error("net"); err.kind = netKindState; throw err; // sick store / fresh KV session / unproven 401 — session stays
@@ -5882,7 +5883,7 @@ function xhrUpload(path, form, onProg) {
     const base = PRIMARY_SERVER.bases.includes(API) ? API : PRIMARY_SERVER.bases[0];
     const x = new XMLHttpRequest(); x.open("POST", base + "/" + path); x.setRequestHeader("authorization", "Bearer " + S.token);
     x.upload.onprogress = e => e.lengthComputable && onProg(Math.round(e.loaded / e.total * 100));
-    x.onload = async () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} if (x.status === 401) { const invalid = d.session_invalid === true || d.error === "login"; if (shouldEndJulieSession({ status: 401, sessionInvalid: invalid, tokenSent: !!S.token, stateHealthy: invalid ? await sessionDead("primary") : false, issuedAt: store.get("sessAt", 0) })) { logout(true); return rej(new Error("login")); } const err = new Error("net"); err.kind = netKindState; return rej(err); } res({ status: x.status, ...d }); };
+    x.onload = async () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} if (x.status === 401) { const invalid = d.session_invalid === true /* v232: a bare error:"login" (missing/malformed token, sick store) is NOT proof the saved session is dead */; if (shouldEndJulieSession({ status: 401, sessionInvalid: invalid, tokenSent: !!S.token, stateHealthy: invalid ? await sessionDead("primary") : false, issuedAt: store.get("sessAt", 0) })) { logout(true); return rej(new Error("login")); } const err = new Error("net"); err.kind = netKindState; return rej(err); } res({ status: x.status, ...d }); };
     x.onerror = () => { netState(false); rej(new Error("net")); }; x.send(form);
   });
 }
@@ -6295,6 +6296,13 @@ function renderCfToken() {
   const st = $("#cfTokenState"); if (!st) return;
   const btns = $("#cfTokenBtns");
   const row = cfTokenRow();
+  /* v232: a connected token is never asked for again — hide the
+     input/paste/save controls while it works; Test/Remove stay.
+     The field returns only if the key is missing or not working. */
+  const connected = !!(row && row.ok);
+  const keyEl = $("#cfTokenKey");
+  if (keyEl) { const fld = keyEl.closest(".fld") || keyEl; fld.hidden = connected; if (connected) keyEl.value = ""; }
+  for (const sel of ["#cfTokenPasteBtn", "#cfTokenBtn"]) { const b = $(sel); if (b) b.hidden = connected; }
   if (row && row.ok) {
     st.textContent = t("cfTokenConnected");
     if (btns) btns.hidden = false;
@@ -7520,7 +7528,7 @@ if (connBack) {
   setTimeout(() => { toast("✓ " + connBack + " connect ayyindi"); loadConnect().catch(() => {}); if (S.token) pollSetup(); }, 600);
 }
 applyTheme(); applyLang(); $("#setVoice").checked = S.voice; { const vt = $("#voiceRepliesToggle"); if (vt) vt.checked = S.voice; } $("#setVF").checked = S.vf; $("#setBlind").checked = S.blind; applyBlind(); applyLvMini(); /* v54: sync the Floating-message-box switch + box from S at boot like every other toggle — it was omitted, so the switch showed the hardcoded HTML state while the feature was off */ $("#wakeToggle").checked = S.wake && !!SR; $("#wakeToggle").disabled = !SR; updateBtn(); setJob(null); setVState("idle");
-if (S.token) enter(); else showLogin(); // v220: boot API calls already prove reachability; a parallel all-server probe was pure delay/quota
+if (S.token || hasBackupSession()) enter(); else showLogin(); // v232: a backup-only login is still a login — the pool skips the session-less primary for protected calls. v220: boot API calls already prove reachability; a parallel all-server probe was pure delay/quota
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => r.update().catch(() => {})).catch(() => {});
 /* ---------- app updates: a stale cached shell bit twice (black screen; missing
    templates/voices). The live sw.js file is the source of truth — when it reports
