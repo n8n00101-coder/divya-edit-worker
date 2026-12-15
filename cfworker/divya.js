@@ -5112,7 +5112,7 @@ async function appApi(req, env, url, ctx) {
     gidx = await gAccts(env, u.n);
     // v97: the Google accounts list (default first-class): the app
     // renders one row per account + Add/Remove/Default controls.
-    const accounts = gidx.list.map(a => ({ id: a.id, email: a.email, ytChannel: a.ytChannel, ytNoChannel: a.ytNoChannel, ytWall: a.ytWall || "", gmail: a.gmail, yt: a.yt, state: a.state, def: a.id === gidx.def }));
+    const accounts = gidx.list.map(a => ({ id: a.id, email: a.email, ytChannel: a.ytChannel, ytChannelId: a.ytChannelId || "", ytNoChannel: a.ytNoChannel, ytWall: a.ytWall || "", gmail: a.gmail, yt: a.yt, state: a.state, def: a.id === gidx.def }));
     return appJson(req, { ok: true, providers: list, accounts, acctCap: GACCT_CAP, acctDef: gidx.def, waPhone: await waLinkedPhoneForUser(env, u), pubid: await pubIdForIdentity(env, u) });
   }
   if (p === "connect/link" && req.method === "POST") {
@@ -5156,7 +5156,7 @@ async function appApi(req, env, url, ctx) {
       }
     }
     await gAcctsSave(env, u.n, idx);
-    return appJson(req, { ok: true, accounts: idx.list.map(a => ({ id: a.id, email: a.email, ytChannel: a.ytChannel, ytNoChannel: a.ytNoChannel, gmail: a.gmail, yt: a.yt, state: a.state, def: a.id === idx.def })), acctDef: idx.def });
+    return appJson(req, { ok: true, accounts: idx.list.map(a => ({ id: a.id, email: a.email, ytChannel: a.ytChannel, ytChannelId: a.ytChannelId || "", ytNoChannel: a.ytNoChannel, gmail: a.gmail, yt: a.yt, state: a.state, def: a.id === idx.def })), acctDef: idx.def });
   }
   if (p === "connect/default" && req.method === "POST") {
     // v97: choose the default account: the old default's grants are
@@ -5178,7 +5178,7 @@ async function appApi(req, env, url, ctx) {
       idx.def = id;
       await gAcctsSave(env, u.n, idx);
     }
-    return appJson(req, { ok: true, accounts: idx.list.map(a => ({ id: a.id, email: a.email, ytChannel: a.ytChannel, ytNoChannel: a.ytNoChannel, gmail: a.gmail, yt: a.yt, state: a.state, def: a.id === idx.def })), acctDef: idx.def });
+    return appJson(req, { ok: true, accounts: idx.list.map(a => ({ id: a.id, email: a.email, ytChannel: a.ytChannel, ytChannelId: a.ytChannelId || "", ytNoChannel: a.ytNoChannel, gmail: a.gmail, yt: a.yt, state: a.state, def: a.id === idx.def })), acctDef: idx.def });
   }
   if (p === "post/youtube" && req.method === "POST") {
     if (!body.confirm) return appJson(req, { ok: false, needs_confirm: true, error: body.testUpload === true ? (lang === "en" ? "Confirm a PRIVATE YouTube test upload to the designated test channel. It will not be public or scheduled." : "Designated test channel ki PRIVATE YouTube test upload confirm cheyyi. Public/scheduled avvadu.") : (lang === "en" ? "Confirm to post this video to your YouTube channel." : "Ee video ni nee YouTube channel lo post cheyala? Confirm cheyyi.") }, 400);

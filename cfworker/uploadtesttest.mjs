@@ -75,6 +75,7 @@ for (const [name, s] of [["divya", SRC], ["app_api", API]]) {
   ck(name + " test private+readback", s.includes('tg.test ? "private"') && s.includes("ytReadBackPrivate(t, j.id, tg.expectedChannelId)") && s.includes("!tg.test && publishAt"));
   ck(name + " IG test container-only", s.includes("o.containerOnly === true || o.testUpload === true") && s.includes("igTestGuard(o, en)"));
   ck(name + " explicit unknown refused", s.includes('kind: "wrong_account"'));
+  ck(name + " own accounts expose channel id for designation", (s.match(/ytChannelId: a\.ytChannelId \|\| ""/g) || []).length === 3);
   ck(name + " test confirm wording honest", s.includes("PRIVATE YouTube test upload") && s.includes("body.containerOnly === true || body.testUpload === true"));
 }
 console.log(`uploadtesttest: ${pass} passed, ${fail} failed (Google mocked, no network)`);

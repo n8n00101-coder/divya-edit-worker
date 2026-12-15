@@ -2406,7 +2406,7 @@ async function appApi(req, env, url, ctx) {
     // v97: the Google accounts list (default first-class): the app
     // renders one row per account + Add/Remove/Default controls.
     const gidx = await gAccts(env, u.n);
-    const accounts = gidx.list.map(a => ({ id: a.id, email: a.email, ytChannel: a.ytChannel, ytNoChannel: a.ytNoChannel, ytWall: a.ytWall || "", gmail: a.gmail, yt: a.yt, state: a.state, def: a.id === gidx.def })); // v127: ytWall names the probe wall (apiwall/quota/error) — the throttled re-probe itself lives in divya.js (ytRecheckChannel)
+    const accounts = gidx.list.map(a => ({ id: a.id, email: a.email, ytChannel: a.ytChannel, ytChannelId: a.ytChannelId || "", ytNoChannel: a.ytNoChannel, ytWall: a.ytWall || "", gmail: a.gmail, yt: a.yt, state: a.state, def: a.id === gidx.def })); // v127: ytWall names the probe wall (apiwall/quota/error) — the throttled re-probe itself lives in divya.js (ytRecheckChannel)
     return appJson(req, { ok: true, providers: list, accounts, acctCap: GACCT_CAP, acctDef: gidx.def, waPhone: await waLinkedPhoneForUser(env, u), pubid: await pubIdForIdentity(env, u) });
   }
   if (p === "connect/link" && req.method === "POST") {
@@ -2450,7 +2450,7 @@ async function appApi(req, env, url, ctx) {
       }
     }
     await gAcctsSave(env, u.n, idx);
-    return appJson(req, { ok: true, accounts: idx.list.map(a => ({ id: a.id, email: a.email, ytChannel: a.ytChannel, ytNoChannel: a.ytNoChannel, gmail: a.gmail, yt: a.yt, state: a.state, def: a.id === idx.def })), acctDef: idx.def });
+    return appJson(req, { ok: true, accounts: idx.list.map(a => ({ id: a.id, email: a.email, ytChannel: a.ytChannel, ytChannelId: a.ytChannelId || "", ytNoChannel: a.ytNoChannel, gmail: a.gmail, yt: a.yt, state: a.state, def: a.id === idx.def })), acctDef: idx.def });
   }
   if (p === "connect/default" && req.method === "POST") {
     // v97: choose the default account: the old default's grants are
@@ -2472,7 +2472,7 @@ async function appApi(req, env, url, ctx) {
       idx.def = id;
       await gAcctsSave(env, u.n, idx);
     }
-    return appJson(req, { ok: true, accounts: idx.list.map(a => ({ id: a.id, email: a.email, ytChannel: a.ytChannel, ytNoChannel: a.ytNoChannel, gmail: a.gmail, yt: a.yt, state: a.state, def: a.id === idx.def })), acctDef: idx.def });
+    return appJson(req, { ok: true, accounts: idx.list.map(a => ({ id: a.id, email: a.email, ytChannel: a.ytChannel, ytChannelId: a.ytChannelId || "", ytNoChannel: a.ytNoChannel, gmail: a.gmail, yt: a.yt, state: a.state, def: a.id === idx.def })), acctDef: idx.def });
   }
   // ---- Post to connected YouTube / Instagram (owner-OK gate: body.confirm must be true) ----
 
