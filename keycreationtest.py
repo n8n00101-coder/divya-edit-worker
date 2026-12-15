@@ -1,0 +1,111 @@
+"""Test 6/10 (2026-12-15): runner half of Julie-adds-keys-herself.
+
+Mocked only — no live browser, no live APIs, dummy keys.
+1. test_key("openrouter") must probe the AUTHENTICATED /api/v1/key
+   endpoint, not the public /models list (a public 200 would "verify"
+   any string Julie scraped off a page).
+2. submit_provider_result: a verified key whose seal post FAILS is an
+   honest failure, never "done" (the Worker result handler does not
+   store the key, so done-without-seal = key lost, user told ready).
+3. Unverified key still stores nothing; verified+sealed still done.
+Run: python3 keycreationtest.py
+"""
+import os
+import sys
+import types
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+os.environ.setdefault("WORKER_URL", "http://127.0.0.1:9")
+os.environ.setdefault("RUNNER_KEY", "test-runner-key")
+os.environ.setdefault("JOB", "keycreationtestjob")
+os.environ.setdefault("PROVIDER", "openrouter")
+_pw = types.ModuleType("playwright")
+_pw_api = types.ModuleType("playwright.sync_api")
+_pw_api.sync_playwright = lambda: None
+_pw.sync_api = _pw_api
+sys.modules.setdefault("playwright", _pw)
+sys.modules.setdefault("playwright.sync_api", _pw_api)
+try:
+    import httpx  # noqa: F401
+except ModuleNotFoundError:  # runner-only lib; every call here is mocked
+    _h = types.ModuleType("httpx")
+    _h.get = _h.post = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no live calls"))
+    sys.modules["httpx"] = _h
+
+import setup  # noqa: E402
+
+DUMMY = "dummy-or-" + "k" * 40
+fails = []
+_total = [0]
+
+
+def check(name, cond):
+    _total[0] += 1
+    print(("ok  " if cond else "FAIL"), name)
+    if not cond:
+        fails.append(name)
+
+
+class R:
+    def __init__(self, code):
+        self.status_code = code
+
+    def json(self):
+        return {}
+
+
+# 1. authenticated probe: public /models answers 200 to anyone; /key 401s a bad key
+seen = []
+
+
+def fake_get(url, headers=None, params=None, timeout=None, auth=None):
+    seen.append((url, (headers or {}).get("Authorization", "")))
+    if url.endswith("/api/v1/models"):
+        return R(200)  # public list
+    if url.endswith("/api/v1/key"):
+        return R(200 if (headers or {}).get("Authorization") == "Bearer " + DUMMY else 401)
+    return R(404)
+
+
+real_get = setup.httpx.get
+setup.httpx.get = fake_get
+try:
+    check("openrouter good key verifies", setup.test_key("openrouter", DUMMY) is True)
+    check("openrouter bad key rejected (not public /models)",
+          setup.test_key("openrouter", "dummy-wrong-" + "z" * 24) is False)
+    check("probe hit /api/v1/key only", seen and all(u.endswith("/api/v1/key") for u, _ in seen))
+finally:
+    setup.httpx.get = real_get
+
+# 2/3. submit path
+real = (setup.test_key, setup.post_key_legacy, setup.report_result, setup.progress)
+events, reports = [], []
+setup.progress = lambda *a, **k: events.append(a[0])
+setup.report_result = lambda p, s, key=None, error=None, extra=None: reports.append((p, s)) or True
+try:
+    setup.test_key = lambda p, k: True
+    setup.post_key_legacy = lambda p, k: False  # seal post lost
+    out = setup.submit_provider_result("openrouter", "OpenRouter",
+                                       {"status": "done", "key": DUMMY, "error": ""})
+    check("seal-post failure -> failed, not done", out["status"] == "failed")
+    check("seal-post failure reported failed", reports[-1] == ("openrouter", "failed"))
+    check("no done progress on seal failure", "done" not in events)
+
+    setup.post_key_legacy = lambda p, k: True
+    out = setup.submit_provider_result("openrouter", "OpenRouter",
+                                       {"status": "done", "key": DUMMY, "error": ""})
+    check("verified+sealed -> done", out["status"] == "done" and reports[-1][1] == "done")
+
+    posted = []
+    setup.test_key = lambda p, k: False
+    setup.post_key_legacy = lambda p, k: posted.append(k) or True
+    out = setup.submit_provider_result("openrouter", "OpenRouter",
+                                       {"status": "done", "key": DUMMY, "error": ""})
+    check("unverified key stores nothing, failed", out["status"] == "failed" and not posted)
+finally:
+    setup.test_key, setup.post_key_legacy, setup.report_result, setup.progress = real
+
+print(f"\nkeycreationtest.py: {_total[0] - len(fails)} passed, {len(fails)} failed")
+sys.exit(1 if fails else 0)
