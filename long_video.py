@@ -264,6 +264,12 @@ def chapter_brief(outline_data, idx, spec=None):
     if spec:
         import doc as _doc
         out += "\n" + _doc._spec_block(spec)
+    if outline_data.get("tab_style"):
+        # Tab long: EVERY chapter/fix brief built here carries
+        # the marker + script rules, so no pass can drift back
+        # to the ordinary renderer.
+        import tab_video as _tv_lv
+        out += _tv_lv.script_rules(outline_data["tab_style"])
     return out
 
 
@@ -602,6 +608,10 @@ async def render_chapters(outline_data, chat, workdir, notify=None,
                     f"must total about {missing_w} words "
                     f"(~{missing_c} characters)."
                 )
+                if outline_data.get("tab_style"):
+                    import tab_video as _tv_ext
+                    ext_brief += _tv_ext.script_rules(
+                        outline_data["tab_style"])
                 ext_dir = ch_dir / "ext"
                 ext_dir.mkdir(parents=True, exist_ok=True)
                 ext = await doc.make_video(
@@ -1309,6 +1319,21 @@ async def make_long_video(brief, chat, workdir, target_minutes,
     if cfg.get("duration_s"):
         target_minutes = max(2, min(60, int(round(cfg["duration_s"] / 60))))
     chapters_wanted = cfg.get("chapters")
+    import tab_video as _tv_long
+    _tab_long = (cfg.get("tab_style")
+                 or _tv_long.detect_tab_style(brief))
+    if _tab_long:
+        if _tab_long not in _tv_long.SUPPORTED:
+            raise RuntimeError(
+                f"TAB STYLE not wired in the long video path yet: "
+                f"{_tab_long} (wired: "
+                f"{', '.join(_tv_long.SUPPORTED)})")
+        cfg["tab_style"] = _tab_long
+        # Tab is the style authority, never a second taste job.
+        for _k in ("taste_profile", "tasteDirectorRequired"):
+            cfg.pop(_k, None)
+        print(f"tab long route: {_tab_long} "
+              f"{cfg.get('width')}x{cfg.get('height')}")
     out, last_err = None, None
     for attempt in range(2):
         try:
@@ -1325,6 +1350,8 @@ async def make_long_video(brief, chat, workdir, target_minutes,
             last_err = e
     if out is None:
         raise last_err
+    if _tab_long:
+        out["tab_style"] = _tab_long
     total_ch = len(out["chapters"])
     if notify:
         await notify(f"Long video: {out['title']} — {total_ch} chapters, "
@@ -2093,7 +2120,23 @@ async def make_long_video(brief, chat, workdir, target_minutes,
               # film's depiction mix + per-pass fact-gate events.
               "compliance_warning": _comp_warn or None,
               "depiction": _dep_film,
-              "fact_gate_passes": _fg_film}
+              "fact_gate_passes": _fg_film,
+              "tab_style": out.get("tab_style"),
+              "tab_chapters": [
+                  {"chapter": _i + 1,
+                   "style": ((_r.get("plan") or {}).get("tab_qc")
+                             or {}).get("style"),
+                   "width": ((_r.get("plan") or {}).get("tab_qc")
+                             or {}).get("width"),
+                   "height": ((_r.get("plan") or {}).get("tab_qc")
+                              or {}).get("height"),
+                   "footage_share": ((_r.get("plan") or {})
+                                     .get("tab_qc") or {})
+                   .get("footage_share"),
+                   "checks": ((_r.get("plan") or {}).get("tab_qc")
+                              or {}).get("checks") or []}
+                  for _i, _r in enumerate(results)]
+              if out.get("tab_style") else []}
     # v89: PACKAGING STEP (additive, delivery end) — 10 titles, 3
     # thumbnail concepts, a validated title<->thumbnail pair, the
     # description, 3 Shorts cut points and a debate-question first

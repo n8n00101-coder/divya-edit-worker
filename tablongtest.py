@@ -1,0 +1,76 @@
+"""Tab long 16:9 rig: order -> spec/cfg, style through chapter
+and top-up briefs, real landscape documentary render over
+per-scene footage frames passing Tab gates + frame QC at
+1920x1080, hybrid alternation, apostrophe/icon defects."""
+import json, os, subprocess, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tab_video as tv, tab_styles, hark_gates, spec_engine
+P=F=0
+def check(n,c,x=""):
+ global P,F; P,F=P+bool(c),F+(not c); print(("  ok " if c else "  FAIL ")+n,x)
+ORDER=("Make a 10 minute 16:9 Tab documentary style long video "
+       "about why loneliness hurts like physical pain")
+check("order detects documentary", tv.detect_tab_style(ORDER)=="documentary")
+cfg=spec_engine.resolve_render_config(spec_engine.extract_spec(ORDER),"long")
+check("order cfg 1920x1080 long", (cfg["width"],cfg["height"],cfg["kind"])==(1920,1080,"long"),str(cfg))
+import long_video as lv
+out={"title":"Loneliness","tab_style":"documentary","chapters":[
+ {"title":f"C{i}","brief":"loneliness evidence","minutes":2} for i in range(5)]}
+check("every chapter/fix brief carries Tab marker",
+ all("TAB_STYLE: documentary" in lv.chapter_brief(out,i) for i in range(5)))
+src=open(os.path.join(os.path.dirname(__file__),"long_video.py")).read()
+check("top-up brief carries Tab rules", "_tv_ext.script_rules" in src)
+rsrc=open(os.path.join(os.path.dirname(__file__),"runner.py")).read()
+check("runner stamps before long + taste suppressed",
+ "_brief_job, _chat" in rsrc and '"" if _tab_job' in rsrc)
+SENTS=["Why doesn\u2019t loneliness feel like physical pain?",
+ "In one study, 12,000 adults reported daily loneliness.",
+ "Lonely people face 26 percent higher risk of early death.",
+ "Your brain reads rejection as a real injury signal.",
+ "Small daily contact makes recovery stronger and better.",
+ "One honest conversation can restart the healing today."]
+hy=tab_styles.build_tab_plan("hybrid",["LONELINESS"],SENTS,24,
+ bg_clips=[f"c{i}" for i in range(6)],width=1920,height=1080)
+hy["loudness"]={"true_peak_dbtp":-1.5}
+hc=hark_gates.tab_checks(hy)
+check("hybrid landscape gates", all(c["status"]=="PASS" for c in hc),
+ str([(c["rule"],c["detail"]) for c in hc if c["status"]!="PASS"]))
+check("hybrid alternates", [b["scene_mode"] for b in hy["beats"]]==["card","scene"]*3)
+icons=[b["data"].get("icon") for b in hy["beats"] if b["data"].get("icon")]
+check("no consecutive repeated icon", all(a!=b for a,b in zip(icons,icons[1:])),str(icons))
+check("apostrophe hook not broken", "DOESN" not in str(hy["beats"][0]["data"].get("text")),str(hy["beats"][0]["data"]))
+from PIL import Image, ImageDraw
+wd=tempfile.mkdtemp(prefix="tablong_"); broll={}
+cols=[(40,70,120),(120,60,40),(35,100,70),(90,50,120),(130,100,35),(45,90,130)]
+for i,c in enumerate(cols):
+ d=os.path.join(wd,"broll_frames",f"sc{i}"); os.makedirs(d)
+ for n in range(120):
+  im=Image.new("RGB",(1920,1080),c); dr=ImageDraw.Draw(im)
+  for k in range(8):
+   x=(k*260+n*4+i*60)%2000-40
+   dr.ellipse([x,120+k*105,x+180,260+k*105],fill=(c[0]+70,c[1]+60,c[2]+50))
+  im.save(os.path.join(d,f"f{n+1:05d}.jpg"),quality=80)
+ broll[i]={"dir":d,"frames":120}
+starts,scenes,t=[],[],0.4
+for s in SENTS:
+ ws=s.split(); d=0.38*len(ws)+0.45
+ scenes.append({"vo":s,"d":d,"source":"","words":[(j*0.38,0.38,w) for j,w in enumerate(ws)]})
+ starts.append(t); t+=d
+total=t+1.0
+subprocess.run(["ffmpeg","-y","-loglevel","error","-f","lavfi","-i",
+ f"sine=frequency=180:duration={total:.2f}","-af","volume=0.25",
+ "-ar","44100","-ac","1",os.path.join(wd,"voice.wav")],check=True)
+p={"title":"WHY LONELINESS HURTS LIKE PAIN","topic":"loneliness","scenes":scenes,"broll":broll}
+outp=tv.render_tab_video(p,wd,starts,total,
+ "Long video, chapter 1 of 5\nTAB_STYLE: documentary","documentary",
+ cfg={"width":1920,"height":1080,"kind":"long"})
+qc=json.load(open(os.path.join(wd,"tab_qc.json")))
+check("documentary gates+frame QC pass", all(c["status"]=="PASS" for c in qc["checks"]),
+ str([(c["rule"],c["detail"]) for c in qc["checks"] if c["status"]!="PASS"]))
+check("footage stamped", qc["footage_share"]==1.0 and all(s["has_footage"] for s in p["scenes"]))
+pr=json.loads(subprocess.run(["ffprobe","-v","error","-show_entries",
+ "stream=width,height,codec_type","-of","json",outp],capture_output=True,text=True).stdout)
+v=[s for s in pr["streams"] if s["codec_type"]=="video"][0]
+check("1920x1080+audio",(v["width"],v["height"])==(1920,1080) and any(s["codec_type"]=="audio" for s in pr["streams"]))
+print("workdir",wd,"contact",qc.get("contact_sheet"))
+print(f"{P} pass, {F} fail"); sys.exit(1 if F else 0)

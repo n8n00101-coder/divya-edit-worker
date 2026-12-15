@@ -186,6 +186,14 @@ TAB_ZONES = {
     "footer": (0.20, 0.165, 0.80, 0.195),
 }
 CAPTION_SAFE_BOTTOM = 0.80
+# 16:9 long layout: no phone UI eats the bottom, so captions sit
+# in a real lower-third below the card, title is one line.
+TAB_ZONES_LANDSCAPE = {
+    "title": (0.04, 0.020, 0.96, 0.100),
+    "card": (0.090, 0.155, 0.910, 0.820),
+    "captions": (0.04, 0.845, 0.96, 0.940),
+    "footer": (0.38, 0.108, 0.62, 0.145),
+}
 CAPTION_MAX_WORDS = 6
 BEAT_MAX_S = 3.5
 HYBRID_MIN_S, HYBRID_MAX_S = 2.5, 4.0
@@ -248,7 +256,8 @@ def _style_kind(style, sentence, idx, used):
 
 
 def build_tab_plan(style, title_lines, sentences, duration_s,
-                   sources=None, bg_clips=None):
+                   sources=None, bg_clips=None, width=1080,
+                   height=1920):
     """Build a Tab-style plan (render beats + gate scenes)."""
     import hark_produce as hp
     style = normalize_style(style)
@@ -261,10 +270,23 @@ def build_tab_plan(style, title_lines, sentences, duration_s,
     n = max(1, len(sentences))
     per = duration_s / n if duration_s else 3.0
     beats, scenes, used = [], [], []
+    _prev_icon = None
+    _zones = TAB_ZONES_LANDSCAPE if int(width) > int(height) else TAB_ZONES
     t = 0.0
     for i, s in enumerate(sentences):
         kind, data = _style_kind(style, s, i, used)
         used.append(kind)
+        # Dec 15 defect: the same icon beat after beat. Question
+        # beats declare their icon too, and no icon repeats on
+        # consecutive beats (generic alternates only).
+        if kind == "question":
+            data.setdefault("icon", "sad")
+        if data.get("icon") and data["icon"] == _prev_icon:
+            data["icon"] = next(
+                x for x in ("people", "doc", "person", "star")
+                if x != _prev_icon)
+        if data.get("icon"):
+            _prev_icon = data["icon"]
         dur = per
         # Pacing: a beat longer than the Tab max declares
         # internal visual changes at <=3.5s spacing.
@@ -310,21 +332,23 @@ def build_tab_plan(style, title_lines, sentences, duration_s,
         "duration_s": duration_s,
         "beats": beats,
         "scenes": scenes,
-        "zones": {k: list(v) for k, v in TAB_ZONES.items()},
+        "zones": {k: list(v) for k, v in _zones.items()},
         "layout": {"profile": "tab",
                    "zones": {k: list(v)
-                             for k, v in TAB_ZONES.items()},
+                             for k, v in _zones.items()},
                    "subjects": []},
         "caption_fontsize": 62,
         "caption_emphasis": True,
-        "caption_zone": list(TAB_ZONES["captions"]),
+        "caption_zone": list(_zones["captions"]),
         "caption_max_words": CAPTION_MAX_WORDS,
         "karaoke_highlight": True,
         "footer": "WHO TAUGHT US",
         "narration_wpm": round(words / duration_s * 60, 1)
         if duration_s else 0.0,
-        "bg_type": ("footage" if bg_clips else "code"),
-        "bg_clips": bg_clips,
+        "bg_type": ("footage" if any(bg_clips) else "code"),
+        "bg_clips": [c for c in bg_clips if c],
+        "width": int(width), "height": int(height),
+        "card_alpha": spec["card_alpha"],
         "grade": spec["grade"],
         "vignette": spec["vignette"],
         "transitions": ["cut", "zoom", "dissolve"],
@@ -345,7 +369,7 @@ def _probe_duration(path):
     return float(json.loads(out.stdout)["format"]["duration"])
 
 
-def frame_qc(video_path, frames=14, out_dir=None):
+def frame_qc(video_path, frames=14, out_dir=None, expected_size=None):
     """Tab delivery check over rendered frames: extract 12-16
     frames, fail on blank frames, black segments, or missing
     visual variety. Returns checks + frame paths + contact
@@ -365,6 +389,17 @@ def frame_qc(video_path, frames=14, out_dir=None):
         return {"checks": checks, "frames": [],
                 "contact_sheet": None}
     dur = _probe_duration(video_path)
+    _pr = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "stream=width,height", "-of", "json",
+         video_path], capture_output=True, text=True, timeout=60)
+    _st = (json.loads(_pr.stdout).get("streams") or [{}])[0]
+    _vw, _vh = int(_st.get("width") or 0), int(_st.get("height") or 0)
+    if expected_size:
+        chk("TAB-FRAME-SIZE",
+            (_vw, _vh) == tuple(int(x) for x in expected_size),
+            f"rendered {_vw}x{_vh}, expected "
+            f"{int(expected_size[0])}x{int(expected_size[1])}")
     # Distinct suffix: _bg_motion already uses ".frames" for
     # its 108x192 strips; sharing the dir mixed frame sizes
     # and crashed the variety diff (tab run 2, step 13).
@@ -373,7 +408,7 @@ def frame_qc(video_path, frames=14, out_dir=None):
     fps = frames / max(dur, 0.1)
     subprocess.run(
         ["ffmpeg", "-y", "-loglevel", "error", "-i", video_path,
-         "-vf", f"fps={fps:.4f},scale=360:640",
+         "-vf", f"fps={fps:.4f},scale=" + ("640:360" if _vw > _vh else "360:640"),
          "-frames:v", str(frames),
          os.path.join(out_dir, "f%02d.png")],
         check=True, timeout=180)

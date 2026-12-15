@@ -1684,7 +1684,28 @@ async def create_job(j, wa, note):
     # profile (canvas, kind, footage floor, director requirement)
     # rides cfg into doc/long; the video director record is posted
     # back after render and delivery is blocked unless it delivers.
-    _taste_profile_id = str(j.get("tasteProfile") or j.get("taste_profile") or "")
+    # Tab (2026-12-15 long): the USER's exact words decide, for
+    # BOTH routes. Stamp before taste resolution — the Worker
+    # stamps wtu/style15 profiles on documentary words, and a
+    # Tab order must never become a second taste job or inherit
+    # a short profile's canvas. Long cfg stays spec-resolved
+    # (1920x1080 for 16:9/default long).
+    _brief_job = j.get("brief", "")
+    _tab_job = None
+    try:
+        import tab_video as _tv_job
+        _tab_job = (_tv_job.detect_tab_style(
+                        j.get("user_prompt") or "")
+                    or _tv_job.detect_tab_style(_brief_job))
+        if _tab_job and "TAB_STYLE:" not in _brief_job:
+            _brief_job = _brief_job + _tv_job.script_rules(_tab_job)
+        if _tab_job and _cfg is not None:
+            _cfg["tab_style"] = _tab_job
+        if _tab_job:
+            print(f"tab style stamped ({_kind}): {_tab_job}")
+    except Exception as _e_tab_job:
+        print("tab style detect failed:", str(_e_tab_job)[:100])
+    _taste_profile_id = "" if _tab_job else str(j.get("tasteProfile") or j.get("taste_profile") or "")
     _taste_prof = None
     if _taste_profile_id:
         try:
@@ -1790,7 +1811,7 @@ async def create_job(j, wa, note):
                 print(f"topic lock: {len(_topic_history)} delivered "
                       f"topic(s), exclusions {_topic_exclusions}")
             res = await long_video.make_long_video(
-                j.get("brief", ""), _chat,
+                _brief_job, _chat,
                 workdir=os.path.join(os.environ.get("DATA_DIR", "/tmp/divya"),
                                      f"long_{JOB}"),
                 target_minutes=_target_min, notify=note,
@@ -1807,7 +1828,7 @@ async def create_job(j, wa, note):
             print("long video", res["path"], res.get("duration"),
                   "partial" if res.get("partial") else "complete")
         else:
-            _brief_run = j.get("brief", "")
+            _brief_run = _brief_job
             # Tab style (2026-12-15): the USER's exact words
             # decide (the chat brain's brief rewrite may drop the
             # style); stamp the marker + script rules so doc.py

@@ -233,7 +233,7 @@ def _draw_beat(d, beat, p, t, card=None):
     slide = int((1 - _ease((t - start) / 0.35)) * 46)
     if kind == "question":
         _pulse_rings(d, cx, cy0 + int(ch * 0.16), t, anchor)
-        _icon(d, "sad", cx, cy0 + int(ch * 0.16) + bob + slide,
+        _icon(d, data.get("icon", "sad"), cx, cy0 + int(ch * 0.16) + bob + slide,
               int(64 * (0.7 + 0.3 * pop)), YEL)
         _draw_wrapped_c(d, cx, mid_y - 90 + slide,
                         str(data.get("text", "")),
@@ -512,9 +512,9 @@ def _extract_bg(clips, dur, tmp):
         pat = os.path.join(tmp, f"bg{idx}_%05d.jpg")
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-i", clip,
-             "-vf", f"fps={FPS},scale=1080:1920:"
+             "-vf", f"fps={FPS},scale={W}:{H}:"
                     "force_original_aspect_ratio=increase,"
-                    "crop=1080:1920,eq=brightness=-0.06:"
+                    f"crop={W}:{H},eq=brightness=-0.06:"
                     "contrast=1.06:saturation=1.05",
              "-q:v", "4", pat], check=True, timeout=300)
         got = sorted(f for f in os.listdir(tmp)
@@ -828,7 +828,47 @@ def _synth_audio(voice_wav, beats, dur, tmp, mood="neutral"):
     return out, {"integrated_lufs": lufs, "true_peak_dbtp": tp}
 
 
+def _beat_frame(plan, idx, local_t):
+    """Real per-scene footage frame attached by doc._attach_broll
+    (30 fps frame dirs, optional second shot at the split), or
+    None. This is what makes Tab documentary/hybrid footage
+    films instead of cards on a dark void."""
+    try:
+        from PIL import Image
+        info = (plan.get("beat_frames") or [None] * (idx + 1))[idx]
+        if not info:
+            return None
+        d, n_frames, lt = info.get("dir"), int(info.get("frames") or 0), local_t
+        if info.get("dir2") and local_t >= float(info.get("split") or 0):
+            d = info["dir2"]; n_frames = int(info.get("frames2") or 0)
+            lt = local_t - float(info.get("split") or 0)
+        if not d or n_frames <= 0:
+            return None
+        fp = os.path.join(d, f"f{int(max(0.0, lt) * 30) % n_frames + 1:05d}.jpg")
+        im = Image.open(fp).convert("RGB")
+        return im if im.size == (W, H) else im.resize((W, H))
+    except Exception:
+        return None
+
+
 def render_film(plan, words, voice_wav, bg_clips, out_path):
+    """Canvas comes from the plan (1920x1080 Tab long, 1080x1920
+    short); globals are restored so one job never leaks its
+    canvas into the next render in the process."""
+    global W, H
+    _old = (W, H)
+    try:
+        _w = int((plan or {}).get("width") or 0)
+        _h = int((plan or {}).get("height") or 0)
+        if _w >= 320 and _h >= 320:
+            W, H = _w, _h
+        return _render_film_canvas(plan, words, voice_wav,
+                                   bg_clips, out_path)
+    finally:
+        W, H = _old
+
+
+def _render_film_canvas(plan, words, voice_wav, bg_clips, out_path):
     """Render the film. Returns (ok, info dict)."""
     import layout_brain
     from PIL import Image, ImageDraw
@@ -871,40 +911,51 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
         proc = subprocess.Popen(
             ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo",
              "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
-             "-i", "-", "-an", "-c:v", "libx264", "-pix_fmt",
-             "yuv420p", "-crf", "18",
+             "-i", "-", "-an", "-c:v", "libx264", "-preset", "veryfast",
+             "-pix_fmt", "yuv420p", "-crf", "18",
              os.path.join(tmp, "video.mp4")],
             stdin=subprocess.PIPE)
         n = int(dur * FPS)
         for f in range(n):
             t = f / FPS
-            if bg_frames:
-                im = Image.open(bg_frames[min(f, len(bg_frames)
-                                              - 1)]).convert("RGB")
-            else:
-                im = Image.new("RGB", (W, H), (12, 12, 20))
-            d = ImageDraw.Draw(im, "RGBA")
-            for (sx, sy, sr_, ph) in sparks:
-                yy = (sy + t * 16) % H
-                a = int(90 + 80 * math.sin(t * 1.7 + ph))
-                d.ellipse([sx - sr_, yy - sr_, sx + sr_, yy + sr_],
-                          fill=(255, 210, 110, max(0, a)))
             bi = next((i for i, b in enumerate(beats)
                        if float(b.get("start", 0)) <= t
                        < float(b.get("end", dur))), len(beats) - 1)
             b = beats[bi]
             s0 = float(b.get("start", 0)); e0 = float(b.get("end", dur))
             p = (t - s0) / max(0.01, e0 - s0)
+            im = _beat_frame(plan, bi, t - s0)
+            _footage = im is not None
+            if im is None and bg_frames:
+                im = Image.open(bg_frames[min(f, len(bg_frames)
+                                              - 1)]).convert("RGB")
+            elif im is None:
+                im = Image.new("RGB", (W, H), (12, 12, 20))
+            d = ImageDraw.Draw(im, "RGBA")
+            if _footage:
+                # Readability scrims only where text lives; the
+                # footage itself stays clear (Tab documentary).
+                d.rectangle([0, 0, W, int(H * 0.15)],
+                            fill=(0, 0, 0, 145))
+                d.rectangle([0, int(H * 0.825), W, H],
+                            fill=(0, 0, 0, 150))
+            else:
+                for (sx, sy, sr_, ph) in sparks:
+                    yy = (sy + t * 16) % H
+                    a = int(90 + 80 * math.sin(t * 1.7 + ph))
+                    d.ellipse([sx - sr_, yy - sr_, sx + sr_, yy + sr_],
+                              fill=(255, 210, 110, max(0, a)))
             zones = layouts[bi]["zones"]
             # title (persistent, fixed zone)
             ty = int(zones["title"][1] * H)
+            _tsz = 66 if W > H else 94
             if len(title) > 0:
                 _text_c(d, W // 2, ty, str(title[0]),
-                        _fit_font(d, str(title[0]), 94, max_w=W - 70),
+                        _fit_font(d, str(title[0]), _tsz, max_w=W - 70),
                         WHI, glow=(80, 80, 80))
             if len(title) > 1:
-                _text_c(d, W // 2, ty + 108, str(title[1]),
-                        _fit_font(d, str(title[1]), 94, max_w=W - 70),
+                _text_c(d, W // 2, ty + int(_tsz * 1.15), str(title[1]),
+                        _fit_font(d, str(title[1]), _tsz, max_w=W - 70),
                         RED, glow=(90, 0, 0))
             # glass card with beat-entry ease
             cx0, cy0 = int(zones["card"][0] * W), int(
@@ -920,8 +971,16 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
             # visible fill + top accent so the center graphic
             # reads as content, not empty background (the Dec 4
             # A1 empty-frame failure class).
+            # Tab presentation: documentary evidence card and
+            # hybrid footage scenes stay translucent over real
+            # footage; code/hybrid card beats stay solid.
+            _mode = str(b.get("scene_mode") or "")
+            _alpha = (75 if _mode == "scene" else
+                      115 if _mode == "footage_card" else
+                      int(plan.get("card_alpha") or 215)
+                      if plan.get("tab_style") else 215)
             cd.rounded_rectangle([cx0, cy0, cx1, cy1], radius=36,
-                                 fill=(26, 30, 48, int(215 * ea)),
+                                 fill=(26, 30, 48, int(_alpha * ea)),
                                  outline=(220, 220, 220,
                                           int(170 * ea)), width=3)
             cd.rounded_rectangle([cx0 + 40, cy0 + 12, cx1 - 40,
@@ -970,7 +1029,8 @@ def render_film(plan, words, voice_wav, bg_clips, out_path):
                         (170, 170, 170))
             _draw_caption(d, words, lines, t, zones["captions"])
             _text_c(d, W // 2, int(zones["footer"][1] * H),
-                    "W H O   T A U G H T   U S", _font(34),
+                    "W H O   T A U G H T   U S",
+                    _font(28 if W > H else 34),
                     (200, 200, 200))
             if t >= dur - 1.2 and not plan.get("tab_style"):  # Tab: no black endcard (frame QC fails black segments); last beat holds
                 d.rectangle([0, 0, W, H], fill=(5, 5, 8, 255))

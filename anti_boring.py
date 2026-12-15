@@ -271,6 +271,9 @@ def audit_footage_share(scenes, cfg, target=0.70):
                     target = float(_fsm)
         except Exception:
             pass
+    elif (cfg or {}).get("tab_style") in ("motion_graphics",
+                                          "kinetic_typography"):
+        return []  # explicit code-drawn Tab long: no footage floor
     elif (cfg or {}).get("kind") != "long":
         return []
     have, total, share = footage_share(scenes)

@@ -23,7 +23,9 @@ import json
 import os
 import re
 
-SUPPORTED = ("motion_graphics", "kinetic_typography")
+SUPPORTED = ("motion_graphics", "kinetic_typography",
+             "documentary", "hybrid")
+FOOTAGE_STYLES = ("documentary", "hybrid")
 
 # Explicit style names only. Underscore ids are unambiguous on
 # their own; spaced names need the word "tab" or "style" nearby
@@ -86,13 +88,22 @@ def script_rules(style):
         f"\nTAB_STYLE: {style}\n"
         "TAB STYLE SCRIPT RULES (the renderer and gates enforce "
         "these): scene 1 voice line is a sharp hook QUESTION "
-        "starting with Why/How/What, never 'Did you know'. "
+        "starting with Why/How/What, never 'Did you know' — "
+        "EXCEPT a later long chapter or extension, which "
+        "continues the story with no new hook. "
         "Every number spoken is written in digits exactly as it "
         "should appear on screen, with comma grouping (12,000 "
         "not 12000, never a bare 0 stat). One idea per scene, "
-        "short lines, visuals are code-drawn stat cards / "
-        "kinetic keywords about the line itself — no stock "
-        "footage, no off-topic graphics. Every scene line "
+        "short lines. "
+        + ("REAL FOOTAGE style: every scene carries 2 concrete "
+           "stock-footage queries that SHOW its own line (people, "
+           "places, actions a library tags), plus an evidence/stat "
+           "card idea; no off-topic graphics. "
+           if style in FOOTAGE_STYLES else
+           "Visuals are code-drawn stat cards / kinetic keywords "
+           "about the line itself — no stock footage, no "
+           "off-topic graphics. ")
+        + "Every scene line "
         "names the topic in its own key words. Title: short, spaced "
         "words that fit two lines.")
 
@@ -126,7 +137,7 @@ def _retime(plan, starts, total):
     return plan
 
 
-def render_tab_video(p, wd, starts, total, brief, style):
+def render_tab_video(p, wd, starts, total, brief, style, cfg=None):
     """Render + gate a Tab film from the normal path's plan and
     mixed voice.wav. Returns the MP4 path; raises RuntimeError
     on any Tab gate / frame QC fail (honest fail, no delivery).
@@ -152,15 +163,42 @@ def render_tab_video(p, wd, starts, total, brief, style):
                           "sent": i})
     if not words:
         raise RuntimeError("Tab render: no word timings from TTS")
+    cfg = cfg or p.get("render_config") or {}
+    width = int(cfg.get("width") or 1080)
+    height = int(cfg.get("height") or 1920)
     title_words = str(p.get("title") or "WATCH THIS").split()
-    half = max(1, (len(title_words) + 1) // 2)
-    title_lines = [t for t in (" ".join(title_words[:half]),
-                               " ".join(title_words[half:])) if t]
+    if width > height:
+        title_lines = [" ".join(title_words)]  # one long-film line
+    else:
+        half = max(1, (len(title_words) + 1) // 2)
+        title_lines = [t for t in (" ".join(title_words[:half]),
+                                   " ".join(title_words[half:])) if t]
+    # Real footage doc._attach_broll already chose/verified for
+    # these exact scenes (shared no-repeat pool on long jobs).
+    _broll = p.get("broll") or {}
+    beat_frames = [(_broll.get(i) or _broll.get(str(i)))
+                   if style in FOOTAGE_STYLES else None
+                   for i in range(len(scenes))]
+    _cov = (sum(1 for x in beat_frames if x) / len(scenes)
+            if scenes else 0.0)
+    _floor = 0.6 if style == "documentary" else 0.4
+    if style in FOOTAGE_STYLES and _cov < _floor:
+        raise RuntimeError(
+            f"TAB {style} footage floor: real footage on "
+            f"{_cov:.0%} of scenes (floor {_floor:.0%}) — "
+            f"refusing cards dressed as a footage film")
     sources = [str(s.get("source_ref") or s.get("source") or "")
                for s in scenes]
     plan = tab_styles.build_tab_plan(
         style, title_lines, sentences, float(total),
-        sources=sources)
+        sources=sources,
+        bg_clips=[(x or {}).get("dir") for x in beat_frames],
+        width=width, height=height)
+    plan["beat_frames"] = beat_frames
+    _ch = re.search(r"chapter (\d+) of \d+", str(brief or ""))
+    plan["hook_required"] = not (
+        "EXTENSION" in str(brief or "")
+        or (_ch and int(_ch.group(1)) > 1))
     plan = _retime(plan, starts, total)
     plan["topic"] = str(p.get("topic") or p.get("title") or "")
     plan["music_mood"] = hark_render.music_mood_for(
@@ -170,11 +208,11 @@ def render_tab_video(p, wd, starts, total, brief, style):
     # ships, not library-visual leftovers (live 2c60999a: Tab
     # 14/14 pass, then TASTE-GRAPHICS read 67% off stale scenes
     # and blocked a 100%-graphics film).
-    for s, b in zip(scenes, plan["beats"]):
+    for _i, (s, b) in enumerate(zip(scenes, plan["beats"])):
         s["visual"] = b["kind"]
         s["graphic_type"] = b["kind"]
         s["tab_beat"] = True
-        s["has_footage"] = False
+        s["has_footage"] = bool(beat_frames[_i])
         s.pop("lib_visual", None)
         s["label"] = str(b.get("pill") or s.get("label") or "")
     out = os.path.join(wd, "divya_doc.mp4")
@@ -188,10 +226,13 @@ def render_tab_video(p, wd, starts, total, brief, style):
     # renderer's master, then frame QC on the finished MP4.
     plan["loudness"] = (info or {}).get("loudness") or {}
     checks = hark_gates.tab_checks(plan)
-    fq = tab_styles.frame_qc(out, out_dir=os.path.join(wd, "tab_frames"))
+    fq = tab_styles.frame_qc(out, out_dir=os.path.join(wd, "tab_frames"),
+                             expected_size=(width, height))
     checks = checks + list(fq.get("checks") or [])
     fails = [c for c in checks if c.get("status") == "FAIL"]
-    record = {"style": style, "title_lines": title_lines,
+    record = {"style": style, "width": width, "height": height,
+              "footage_share": round(_cov, 3),
+              "title_lines": title_lines,
               "beats": [{"kind": b["kind"], "start": b["start"],
                          "end": b["end"], "data": b["data"],
                          "scene_mode": b.get("scene_mode")}

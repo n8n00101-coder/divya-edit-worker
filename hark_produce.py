@@ -95,7 +95,14 @@ def _num(text):
     return spec["value"] if spec else None
 
 
+def _apostrophes(s):
+    # Curly apostrophes split contractions in [A-Za-z'] regexes
+    # ("doesn\u2019t" -> DOESN T, the Dec 15 broken hook text).
+    return str(s or "").replace("\u2019", "'").replace("\u2018", "'").replace("`", "'")
+
+
 def _pill(sentence):
+    sentence = _apostrophes(sentence)
     clean = re.sub(r"([a-z])([A-Z])", r"\1 \2", str(sentence or ""))
     words = [w for w in re.findall(r"[A-Za-z']+", clean)
              if w.lower() not in _STOP]
@@ -117,7 +124,7 @@ def _label(sentence, limit=42):
 
 
 def _kind_data(sentence, idx, used, diversify=False):
-    s = sentence.strip()
+    s = _apostrophes(sentence).strip()
     low = s.lower()
     if diversify:
         # variety fix: content rules still win for question/
@@ -133,7 +140,11 @@ def _kind_data(sentence, idx, used, diversify=False):
                                      "wonder", "really",
                                      "just", "actually", "have",
                                      "has", "does", "did",
-                                     "can", "could", "would")]
+                                     "can", "could", "would",
+                                     "don't", "doesn't", "didn't",
+                                     "can't", "won't", "isn't",
+                                     "aren't", "you're", "it's",
+                                     "that's", "what's", "never")]
         _head = next((w.upper() for w in _qw
                       if w.lower() in ("why", "how", "what")),
                      "")
@@ -234,7 +245,7 @@ def _kind_data(sentence, idx, used, diversify=False):
 
 
 def _statement_data(sentence):
-    s = str(sentence or "").strip()
+    s = _apostrophes(sentence).strip()
     low = s.lower()
     words = [w for w in re.findall(r"[A-Za-z']+", s)
              if w.lower() not in _STOP]
