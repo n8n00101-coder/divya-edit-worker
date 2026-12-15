@@ -14,15 +14,16 @@ breaks, it is logged, marked failed, and the runner MOVES ON to the next
 provider — one provider never aborts the whole setup. Each provider gets
 at most 2 tries.
 
-Captcha: audio challenge is transcribed on-device (faster-whisper, tiny
-model) — audio-first, always. An image challenge WITH an audio alternative
-is solved the same way. Only when a challenge has NO audio alternative does
-the job pause for Take Control (status "paused-captcha", resumable via
-setup/continue). Never a third-party captcha service, never silent.
+Captcha (safety fix 2026-12-15): the runner NEVER solves a challenge —
+no audio transcription, no third-party service, no silent bypass, with
+or without consent. A visible captcha/Turnstile pauses for the user
+(status "paused-captcha"); if the challenge is still showing after the
+pause, or the check itself cannot be completed, the provider fails
+closed (SetupSafetyStop) instead of proceeding.
 
 Pauses: only email verification ("paused-email") and SMS code
 ("paused-sms") pause for the user — plus the pre-existing last-resort
-pauses "paused-captcha" (image challenge, no audio alternative) and
+pauses "paused-captcha" (any visible challenge) and
 "paused-signin" (Gemini Google sign-in, which the headless browser cannot
 do alone). Every pause waits on the existing poll mechanism (bounded,
 30 min) and resumes on setup/continue.
@@ -79,8 +80,10 @@ v103 (account creation stage — Ajju 2026-11-16: "Julie tho cheyinchu";
 see ACCOUNT_CREATION.md): the chain gains a CREATE-ACCOUNT stage. A
 creation driver (first: flow_kaggle) signs the user up in their OWN
 identity (profile name/email/phone from the job record — never invented;
-the legacy "Julie" name-fill in _fill_identity_fields is NOT used by
-creation drivers), with the chain-generated password from the job
+the legacy "Julie" name-fill was removed from _fill_identity_fields
+entirely on 2026-12-15: every flow uses only user-provided fields and
+fails closed on a required field the job does not carry), with the
+chain-generated password from the job
 record. The only user micro-steps are the legally/technically-user
 ones — an OTP code and a captcha — and they are asked IN CHAT:
 await_user_input() posts a structured `awaiting` block on the job
@@ -89,9 +92,9 @@ Worker surfaces it as a normal Julie chat message and routes the
 user's reply back onto the job record as `userInput`; the runner
 polls for it and resumes. A wrong code is re-asked ONCE in chat, then
 the provider fails labelled and the chain continues. Captchas are
-never solved silently and never by a third party: audio alternative
-first (existing maybe_captcha), otherwise the chat ask offers Take
-Control; no user-completable path = a labelled wall.
+never solved — silently, by audio transcription, or by a third party:
+maybe_captcha pauses for the user and fails closed if the challenge
+remains; no user-completable path = a labelled wall.
 """
 import os, sys, time, json, re, base64
 import httpx
@@ -680,6 +683,21 @@ class PauseExpired(Exception):
         self.kind = kind
 
 
+class SetupSafetyStop(Exception):
+    """Safety fix 2026-12-15: a step that must fail closed rather than
+    proceed — an unresolved/uncheckable captcha, a required identity
+    field the user never provided, a required terms box without the
+    user's recorded terms consent, or a disposable-email job. Raised
+    (not returned) so callers that ignore a helper's return value still
+    cannot continue past it; run_flow turns it into a labelled,
+    no-retry provider failure carrying `wall`."""
+
+    def __init__(self, wall, message):
+        super().__init__(message)
+        self.wall = wall
+        self.message = message
+
+
 def await_user_input(page, kind, prompt, field=None, ttl_s=None, attempt=1):
     """Ask the user one thing in chat and wait for the reply.
 
@@ -738,12 +756,13 @@ def await_user_input(page, kind, prompt, field=None, ttl_s=None, attempt=1):
 
 
 def await_captcha_gate(page, job, cfg, prompt):
-    """Captcha with no audio alternative: ask in chat (kind=captcha)
-    and hand the browser to the user via the existing Take Control
-    wait. The captcha is NEVER solved by the runner and never by a
-    third party — the user completes it in Julie's own browser, and
-    the session lands in the sealed profile. Returns True when the
-    user finished (job back to running), False on stop/timeout."""
+    """Any captcha: ask in chat (kind=captcha) and hand the browser to
+    the user via the existing Take Control wait. The captcha is NEVER
+    solved by the runner (no audio path either) and never by a third
+    party — the user completes it in Julie's own browser, and the
+    session lands in the sealed profile. Returns True only when the
+    user finished AND the challenge is no longer showing (2026-12-15:
+    a Continue tap alone never counts as solved), False otherwise."""
     provider = CURRENT_PROVIDER or PROVIDER
     ask_id = f"{provider}-captcha-{int(time.time())}-1"
     awaiting = {"id": ask_id, "provider": provider, "kind": "captcha",
@@ -751,7 +770,9 @@ def await_captcha_gate(page, job, cfg, prompt):
                 "expires": int((time.time() + ASK_TTL["captcha"]) * 1000), "attempts": 1}
     progress("paused", "await-captcha", str(prompt)[:300], page.url or "",
              reason="captcha", tc=True, awaiting=awaiting)
-    return take_control(page, job, cfg)
+    if not take_control(page, job, cfg):
+        return False
+    return not _captcha_visible(page)
 
 
 def creation_identity(page, job):
@@ -760,9 +781,9 @@ def creation_identity(page, job):
     email: the job's account email (the user gave it at setup/start).
     name / phone: the account profile fields the Worker put on the job
     record (userName / userPhone). A missing field is ASKED in chat
-    (kind=field) — never filled with a placeholder. (The legacy
-    _fill_identity_fields "Julie" convention predates creation and is
-    deliberately not used here.)
+    (kind=field) — never filled with a placeholder. No designated
+    email on the job fails closed at once: an address is never
+    generated, derived, or taken from a disposable-mail service.
     Returns {"name","email","phone"} | {"stopped": True} |
     {"missing": field} when an ask timed out.
     """
@@ -770,6 +791,8 @@ def creation_identity(page, job):
     name = str(job.get("userName") or "").strip()
     phone = str(job.get("userPhone") or "").strip()
     prov = (CURRENT_PROVIDER or PROVIDER or "provider")
+    if not email or "@" not in email:
+        return {"missing": "email"}
     if not name:
         r = await_user_input(page, "field",
                              f"{prov} account kosam nee peru kavali — chat lo nee peru cheppu, nene enter chestha.",
@@ -876,48 +899,65 @@ def wait_for_fed_link(seconds=240, poll=20, page=None, name=""):
         time.sleep(poll)
 
 
-def maybe_captcha(page):
-    """If a captcha is showing, PAUSE for Take Control — only, always.
-    Shadow W1 / census C-03 (2026-11-24): the runner NEVER solves a
-    captcha — not with consent, not via the audio challenge (the old
-    audio-challenge solver and both its call sites are deleted; Ajju's
-    rule is that captchas are never evaded, and Julie's own pause text has
-    always said she cannot cross them). Returns True when the page is
-    clear (no visible challenge, or the user finished Take Control).
-    v39 C7d: a provider's security iframe merely EXISTING (Stripe's
-    invisible hCaptcha, always on the page) is not a challenge — only act
-    when a captcha iframe is actually VISIBLE, or challenge text shows."""
-    try:
-        vis = False
-        for sel in ("iframe[src*='recaptcha']", "iframe[src*='hcaptcha']", "iframe[title*='captcha' i]"):
-            try:
-                loc = page.locator(sel)
-                for i in range(min(loc.count(), 4)):
-                    if loc.nth(i).is_visible():
-                        vis = True
-                        break
-                if vis:
-                    break
-            except Exception:
-                pass
-        if not vis:
-            try:
-                vis = page.locator("text=verify you are human, text=I'm not a robot, text=select all images").first.is_visible()
-            except Exception:
-                vis = False
-        if not vis:
-            return True
-        # C-03: a visible captcha pauses for Take Control. No solve
-        # attempt of any kind precedes this pause.
-        progress("paused", "captcha", CAPTCHA_PAUSE_MSG, page.url)
-        if wait_pause():
-            return False
-        return True
-    except PauseExpired:
-        raise  # v104: a pause-budget expiry must reach run_flow, never be swallowed
-    except Exception:
-        return True
+_CAPTCHA_SELECTORS = ("iframe[src*='recaptcha']", "iframe[src*='hcaptcha']",
+                      "iframe[src*='challenges.cloudflare.com']",
+                      "iframe[src*='turnstile' i]", "[class*='cf-turnstile']",
+                      "iframe[title*='captcha' i]", "iframe[title*='challenge' i]")
+_CAPTCHA_TEXT = ("verify you are human", "i'm not a robot", "i am not a robot",
+                 "select all images", "select all squares", "are you a robot",
+                 "complete the following challenge", "confirm you are human")
 
+
+def _captcha_visible(page):
+    """True when a captcha/Turnstile challenge is actually VISIBLE.
+    A security iframe merely existing (an invisible hCaptcha) is not a
+    challenge. Raises SetupSafetyStop when the page cannot be checked
+    at all (2026-12-15: an uncheckable page fails closed — the old code
+    swallowed every detection error and reported the page clear)."""
+    checked = False
+    for sel in _CAPTCHA_SELECTORS:
+        try:
+            loc = page.locator(sel)
+            n = loc.count()
+            checked = True
+            for i in range(min(n, 4)):
+                if loc.nth(i).is_visible():
+                    return True
+        except Exception:
+            continue
+    try:
+        text = (page.inner_text("body") or "").lower()
+        checked = True
+        if any(m in text for m in _CAPTCHA_TEXT):
+            return True
+    except Exception:
+        pass
+    if not checked:
+        raise SetupSafetyStop("captcha:check-failed",
+                              "Security check confirm cheyyalekapoya — page state teliyaledhu kabatti ikkade aapesthunna. Take Control tho nuvve chusi complete cheyyi.")
+    return False
+
+
+def maybe_captcha(page):
+    """If a captcha is showing, PAUSE for the user — only, always.
+    Shadow W1 / census C-03 (2026-11-24): the runner NEVER solves a
+    captcha — not with consent, not via the audio challenge, not by a
+    third party. Safety fix 2026-12-15, fail closed: Turnstile is
+    detected too, detection errors no longer read as "clear", and a
+    Continue tap is not proof — if the challenge is still showing
+    after the pause this RAISES SetupSafetyStop, so even callers that
+    ignore the return value cannot proceed past an unresolved
+    challenge. Returns True when the page is clear, False only when
+    the user stopped the job."""
+    if not _captcha_visible(page):
+        return True
+    progress("paused", "captcha", CAPTCHA_PAUSE_MSG, page.url, reason="captcha")
+    if wait_pause():
+        return False  # user stopped the job
+    if _captcha_visible(page):
+        raise SetupSafetyStop("captcha:unresolved",
+                              "Captcha inka page lone undhi — Julie adhi solve cheyyaledhu, daataledu. Take Control tho nuvve complete chesi malli try cheyyi.")
+    return True
 
 def maybe_sms(page, job):
     """If the page asks for an SMS/phone verification code, pause for the
@@ -1046,28 +1086,97 @@ def dismiss_cookie_banner(page):
         return ""
 
 
-def tick_consent(page):
-    """Tick the form's consent checkbox (e.g. OpenRouter's 'I agree to the
-    Terms' legalAccepted box) before submitting. A signup submit without
-    it is silently rejected client-side. Only consent-named boxes, or any
-    visible checkbox in the auth form — the one-tap allow covers creating
-    the account, ToS acceptance included. Returns True if one was ticked."""
-    try:
-        for sel in ("input[name*='legal' i]", "input[name*='terms' i]", "input[name*='agree' i]",
-                    "input[id*='legal' i]", "input[type='checkbox']"):
-            loc = page.locator(sel)
-            for i in range(min(loc.count(), 3)):
-                el = loc.nth(i)
-                try:
-                    if el.is_visible() and not el.is_checked():
-                        el.check(timeout=3000)
-                        return True
-                except Exception:
-                    continue
-    except Exception:
-        pass
-    return False
+# Safety fix 2026-12-15: a checkbox is ticked ONLY when its own visible
+# label says it is a required terms agreement AND the job carries the
+# user's recorded terms consent (job["termsConsent"] is True, set by
+# the Worker from the user's Allow — never assumed here). The old code
+# fell back to "any visible checkbox", which could tick marketing,
+# newsletter, remember-me, or partner-sharing boxes.
+_TERMS_REJECT = ("marketing", "newsletter", "promotional", "promotion",
+                 "offers", "subscribe", "subscription", "optional",
+                 "remember me", "keep me signed", "partner", "third party",
+                 "third-party", "send me", "receive", "updates about",
+                 "product updates", "email updates", "sms", "whatsapp")
+_TERMS_STRONG = ("terms of service", "terms of use", "terms and conditions",
+                 "terms & conditions", "conditions of use", "user agreement",
+                 "terms of the service")
 
+
+def _is_required_terms(label, required):
+    """True only for an explicitly labelled REQUIRED terms agreement.
+    Unknown, unlabelled, optional, or marketing-flavoured boxes are
+    never terms boxes, however they are named in the DOM."""
+    t = re.sub(r"\s+", " ", str(label or "")).strip().lower()
+    if not t or any(w in t for w in _TERMS_REJECT):
+        return False
+    agree = any(w in t for w in ("agree", "accept", "consent", "acknowledge", "i have read"))
+    terms = any(w in t for w in _TERMS_STRONG) or (agree and ("terms" in t or "conditions" in t))
+    if not terms:
+        return False
+    return bool(required) or "required" in t or "must" in t or t.endswith("*") or " *" in t
+
+
+def _el_required(el):
+    try:
+        if el.get_attribute("required") is not None:
+            return True
+        return str(el.get_attribute("aria-required") or "").lower() == "true"
+    except Exception:
+        return False
+
+
+def _checkbox_label(el):
+    """The box's own visible label (associated <label>, aria-label, or
+    a short wrapping element) — never the whole form, never name/id."""
+    try:
+        return str(el.evaluate(r"""(el) => {
+          const parts = [];
+          if (el.labels) for (const l of el.labels) parts.push(l.innerText || '');
+          const wrap = el.closest('label');
+          if (wrap) parts.push(wrap.innerText || '');
+          parts.push(el.getAttribute('aria-label') || '');
+          if (!parts.join(' ').trim() && el.parentElement) {
+            const t = el.parentElement.innerText || '';
+            if (t.length <= 300) parts.push(t);
+          }
+          return parts.join(' ').trim().slice(0, 400);
+        }""") or "")
+    except Exception:
+        try:
+            return str(el.get_attribute("aria-label") or "")
+        except Exception:
+            return ""
+
+
+def tick_consent(page, job=None):
+    """Tick explicitly labelled required-terms boxes, with consent only.
+
+    Returns True if one was ticked. A required terms box WITHOUT the
+    user's recorded terms consent raises SetupSafetyStop (fail closed:
+    the form is never submitted on assumed consent, and no other box —
+    marketing, optional, remember-me, unlabelled — is ever touched)."""
+    consent = isinstance(job, dict) and job.get("termsConsent") is True
+    ticked = False
+    try:
+        loc = page.locator("input[type='checkbox']")
+        count = min(loc.count(), 20)
+    except Exception:
+        return False
+    for i in range(count):
+        el = loc.nth(i)
+        try:
+            if not el.is_visible() or el.is_checked():
+                continue
+        except Exception:
+            continue  # unreadable box: never tick what cannot be read
+        if not _is_required_terms(_checkbox_label(el), _el_required(el)):
+            continue
+        if not consent:
+            raise SetupSafetyStop("terms-consent-missing",
+                                  "Ee site terms accept cheyyamani aduguthondhi — nee recorded consent ledu kabatti Julie tick cheyyaledhu. Setup lo Allow ichi malli try cheyyi, leda Take Control tho nuvve chusi accept cheyyi.")
+        el.check(timeout=3000)
+        ticked = True
+    return ticked
 
 def fill(page, selectors, value, timeout=8000):
     """Fill the first VISIBLE match (same hidden-first-match trap as click)."""
@@ -1584,7 +1693,7 @@ def test_key(provider, key):
             r = httpx.get("https://api.assemblyai.com/v2/transcript?limit=1", headers={"Authorization": key}, timeout=20)
             return r.status_code == 200
         if provider == "elevenlabs":
-            r = httpx.get("https://api.elevenlabs.io/v1/voices", headers={"xi-api-key": key}, timeout=20)
+            r = httpx.get("https://api.elevenlabs.io/v1/user", headers={"xi-api-key": key}, timeout=20)
             return r.status_code == 200
         if provider == "stability":
             r = httpx.get("https://api.stability.ai/v1/user/balance", headers={"Authorization": f"Bearer {key}"}, timeout=20)
@@ -1593,6 +1702,13 @@ def test_key(provider, key):
             # 10M free tokens on the auto-issued key — one tiny embedding.
             r = httpx.post("https://api.jina.ai/v1/embeddings", json={"model": "jina-embeddings-v3", "input": ["hi"]},
                            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, timeout=30)
+            return r.status_code == 200
+        if provider == "brevo":
+            # Was missing entirely (2026-12-15): every Brevo key fell to
+            # return False, so a good key was always discarded. The
+            # account endpoint is the cheap authenticated check.
+            r = httpx.get("https://api.brevo.com/v3/account",
+                          headers={"api-key": key, "Content-Type": "application/json"}, timeout=20)
             return r.status_code == 200
         if provider == "resend":
             # v94 (F7): a full-access key can list domains — the cheap
@@ -2324,37 +2440,63 @@ def try_login(page, job, cfg):
 
 
 def _fill_identity_fields(page, job):
-    """v81 (proof-driven): many consoles (Cohere, Deepgram, …) require a
-    NAME field on the signup form — the generic flow filled only
-    email+password, so the submit silently failed validation and the
-    keys page later redirected to login. Fill still-empty visible
-    name/company fields (never overwrite): the app name for a person
-    name — the same convention flow_pexels already uses — and a
-    username derived from the account email."""
-    try:
-        user = re.sub(r"[^a-z0-9_]", "", (job.get("email") or "julie").split("@")[0].lower()) or "julie"
-        for sels, val in (
-            (["input[name*='fullname' i]", "input[name*='full_name' i]", "input[name='name']",
-              "input[placeholder*='full name' i]", "input[autocomplete='name']"], "Julie"),
-            (["input[name*='firstname' i]", "input[name*='first_name' i]",
-              "input[placeholder*='first name' i]", "input[autocomplete='given-name']"], "Julie"),
-            (["input[name*='lastname' i]", "input[name*='last_name' i]",
-              "input[placeholder*='last name' i]", "input[autocomplete='family-name']"], "Julie"),
-            (["input[name*='company' i]", "input[name*='organization' i]",
-              "input[placeholder*='company' i]"], "Julie"),
-            (["input[name*='username' i]", "input[placeholder*='username' i]"], user),
-        ):
-            for sel in sels:
-                loc = page.locator(sel)
-                try:
-                    if loc.count() and loc.first.is_visible() and not (loc.first.input_value() or "").strip():
-                        loc.first.fill(val)
-                        break
-                except Exception:
-                    continue
-    except Exception:
-        pass
+    """Fill still-empty visible identity fields from the USER'S OWN
+    provided values only (safety fix 2026-12-15).
 
+    The old v81 filler put the app name "Julie" in person-name and
+    company fields and derived a username from the email — an invented
+    identity on a real signup. Now: full/first/last name come only from
+    job["userName"] (last name only when the user actually gave one),
+    company/username/DOB/phone only from their own job fields, nothing
+    is derived or defaulted, and a visible REQUIRED identity field the
+    job does not carry raises SetupSafetyStop instead of submitting a
+    placeholder. Optional fields the user never gave stay empty."""
+    job = job if isinstance(job, dict) else {}
+    full = str(job.get("userName") or "").strip()
+    parts = full.split()
+    fields = (
+        ("name", ["input[name*='fullname' i]", "input[name*='full_name' i]", "input[name='name']",
+                  "input[placeholder*='full name' i]", "input[autocomplete='name']"], full),
+        ("first-name", ["input[name*='firstname' i]", "input[name*='first_name' i]",
+                        "input[placeholder*='first name' i]", "input[autocomplete='given-name']"],
+         parts[0] if parts else ""),
+        ("last-name", ["input[name*='lastname' i]", "input[name*='last_name' i]",
+                       "input[placeholder*='last name' i]", "input[autocomplete='family-name']"],
+         " ".join(parts[1:]) if len(parts) > 1 else ""),
+        ("company", ["input[name*='company' i]", "input[name*='organization' i]",
+                     "input[placeholder*='company' i]"],
+         str(job.get("userCompany") or job.get("company") or "").strip()),
+        ("username", ["input[name*='username' i]", "input[placeholder*='username' i]",
+                      "input[autocomplete='username']"],
+         str(job.get("userUsername") or job.get("username") or "").strip()),
+        ("date-of-birth", ["input[name*='dob' i]", "input[name*='birth' i]",
+                           "input[autocomplete='bday']", "input[placeholder*='date of birth' i]"],
+         str(job.get("userDob") or job.get("dateOfBirth") or "").strip()),
+        ("phone", ["input[type='tel']", "input[name*='phone' i]", "input[autocomplete='tel']"],
+         str(job.get("userPhone") or "").strip()),
+    )
+    for field, sels, val in fields:
+        el = None
+        for sel in sels:
+            try:
+                loc = page.locator(sel)
+                if loc.count() and loc.first.is_visible():
+                    el = loc.first
+                    break
+            except Exception:
+                continue
+        if el is None:
+            continue
+        try:
+            if (el.input_value() or "").strip():
+                continue  # never overwrite what is already there
+        except Exception:
+            continue
+        if val:
+            el.fill(val)
+        elif _el_required(el):
+            raise SetupSafetyStop(f"identity-missing:{field}",
+                                  f"Ee signup nee {field} aduguthondhi — nee profile lo adhi ledu kabatti Julie invent chesi enter cheyyaledhu. Profile lo aa detail ichi, leda Take Control tho nuvve enter chesi malli try cheyyi.")
 
 def door_blocked_fail(job, name):
     """v112 (Google-door circuit breaker): the Worker marks a job
@@ -2479,7 +2621,7 @@ def flow_email_signup(page, job, cfg):
                 _fill_identity_fields(page, job)
                 if not fill(page, _AUTH_PASS, password):
                     return _fail(f"{name} signup form lo password field kanipinchaledu (step: signup form). Take Control tho try cheyyi.")
-                tick_consent(page)
+                tick_consent(page, job)
                 click_submit(page)
                 page.wait_for_timeout(4000)
         # mode2 == "unknown": no auth form any more — proceed to key creation.
@@ -2489,7 +2631,7 @@ def flow_email_signup(page, job, cfg):
         ok = fill(page, _AUTH_PASS, password) and ok
         if not ok:
             return _fail(f"{name} signup form kanipinchaledu — site layout marindhi (step: signup form). Take Control tho try cheyyi.")
-        tick_consent(page)
+        tick_consent(page, job)
         click_submit(page)
         page.wait_for_timeout(4000)
         maybe_captcha(page)
@@ -2847,10 +2989,12 @@ def flow_cloudflare(page, job, cfg):
         _CF_PASS = ["input[type='password']", "input[name='password']"]
         if _wait_auth_fields(page, _CF_EMAIL, _CF_PASS, "signup") == "stopped":
             return _stopped()
+        _fill_identity_fields(page, job)  # user-provided only; required-missing fails closed
         ok = fill(page, _CF_EMAIL, email)
         ok = fill(page, _CF_PASS, password) and ok
         if not ok:
             return _fail("Cloudflare signup form kanipinchaledu — dashboard layout marindhi (step: signup form). Take Control tho try cheyyi.")
+        tick_consent(page, job)  # required terms only, with recorded consent only
         click(page, ["button:has-text('Sign up')", "button:has-text('Create account')", "button:has-text('Continue')", "button[type='submit']"])
         page.wait_for_timeout(4000)
         maybe_captcha(page)
@@ -3038,18 +3182,27 @@ def _pexels_fill_access_form(page, job):
         email = str(job.get("email") or "")
         if email:
             fill(page, ["input[type='email']", "input[name='email']"], email)
-        fill(page, ["input[name*='name' i]", "input[placeholder*='name' i]"], "Julie")
+        # 2026-12-15: the user's own name only (never "Julie" as a
+        # person), and the app URL only in a website/URL field — a
+        # company box gets the user's company or stays empty.
+        if str(job.get("userName") or "").strip():
+            fill(page, ["input[name*='name' i]", "input[placeholder*='name' i]"],
+                 str(job["userName"]).strip())
+        if str(job.get("userCompany") or job.get("company") or "").strip():
+            fill(page, ["input[name*='company' i]", "input[placeholder*='company' i]"],
+                 str(job.get("userCompany") or job.get("company")).strip())
         fill(page, ["input[name*='website' i]", "input[placeholder*='website' i]",
-                    "input[name*='company' i]", "input[placeholder*='company' i]",
                     "input[name*='url' i]"], "https://divya-app.n8n00101.workers.dev")
         fill(page, ["textarea[name*='use' i]", "textarea[placeholder*='use' i]",
                     "textarea[name*='description' i]", "textarea"],
              "Julie is a personal AI assistant app. We use the Pexels API to fetch "
              "royalty-free stock footage (B-roll) for videos our users create in the app.")
-        tick_consent(page)
+        tick_consent(page, job)
         click(page, ["button:has-text('Get Started')", "button:has-text('Request access')",
                      "button:has-text('Request API access')", "button:has-text('Submit')",
                      "button[type='submit']"])
+    except SetupSafetyStop:
+        raise  # missing terms consent fails closed, never a best-effort skip
     except Exception as e:
         print("pexels access form fill failed:", e)
 
@@ -3292,7 +3445,7 @@ def _resend_login(page, job, cfg):
     if _visible(page, _AUTH_PASS):
         if not fill(page, _AUTH_PASS, job["pass"]):
             return "fail"
-        tick_consent(page)
+        tick_consent(page, job)
         if not click_submit(page):
             click(page, ["button:has-text('Log In')", "button:has-text('Continue')", "button[type='submit']"])
         page.wait_for_timeout(4000)
@@ -3560,14 +3713,9 @@ def _oauth_try_door(page, job, cfg, door):
                     picked = True
         except Exception:
             pass
-        if not picked:
-            try:
-                rows = page.locator("[data-email]")
-                if rows.count():
-                    rows.first.click(timeout=6000)
-                    picked = True
-            except Exception:
-                pass
+        # 2026-12-15: NEVER pick the first account row when the job's
+        # own email is not offered — that signs the user up under
+        # somebody else's Google account. No exact match = no pick.
         if not picked:
             if _visible(page, ["input[type='email']", "input[name='identifier']"]):
                 _dbg(page, "oauth-no-session")
@@ -3576,17 +3724,25 @@ def _oauth_try_door(page, job, cfg, door):
             return "blocked"
         page.wait_for_timeout(3500)
         if "accounts.google.com" in (page.url or ""):
-            # First-grant consent screen for this provider's app.
-            click(page, ["button:has-text('Continue')", "button:has-text('Allow')",
-                         "#submit_approve_access", "button:has-text('Confirm')"])
-            page.wait_for_timeout(4000)
+            # First-grant consent / Yes prompt (2026-12-15): the runner
+            # NEVER clicks Allow/Continue/Confirm on an identity consent
+            # screen — that tap is the user's. Pause for them; if the
+            # screen is still up afterwards, this door is blocked.
+            if not pause_for_signin(page, cfg, f"{name} kosam Google permission aduguthondhi — Take Control tho nuvve chusi Yes/Allow nokku, tarvatha Continue nokku. Julie aa tap cheyyaledhu."):
+                return "blocked"
+            if "accounts.google.com" in (page.url or ""):
+                return "blocked"
     elif "github.com" in url:
         if _visible(page, ["input[name='login']", "input#login_field"]):
             _dbg(page, "oauth-github-no-session")
             print("oauth door: GitHub login form — the sealed profile holds no GitHub session", flush=True)
             return "no-session"
-        click(page, ["button:has-text('Authorize')", "button[name='authorize']"])
-        page.wait_for_timeout(4000)
+        if _visible(page, ["button:has-text('Authorize')", "button[name='authorize']"]):
+            # Same rule: Authorize is the user's tap, never the runner's.
+            if not pause_for_signin(page, cfg, f"{name} kosam GitHub permission aduguthondhi — Take Control tho nuvve chusi Authorize nokku, tarvatha Continue nokku. Julie aa tap cheyyaledhu."):
+                return "blocked"
+            if _visible(page, ["button:has-text('Authorize')", "button[name='authorize']"]):
+                return "blocked"
     for _ in range(3):
         if check_stop():
             return None
@@ -3654,7 +3810,7 @@ def flow_resend(page, job, cfg):
     ok = fill(page, _AUTH_PASS, job["pass"]) and ok
     if not ok:
         return _fail(f"{name} signup form kanipinchaledu — site layout marindhi (step: signup form). Take Control tho try cheyyi.")
-    tick_consent(page)
+    tick_consent(page, job)
     # Submit via the form's own "Create account" button BY TEXT: the
     # SSO buttons share this form and its first type=submit is "Log in
     # with Google" — run 4's generic click_submit landed the runner on
@@ -3689,7 +3845,7 @@ def flow_resend(page, job, cfg):
         _fill_identity_fields(page, job)
         fill(page, _AUTH_EMAIL, job["email"])
         fill(page, _AUTH_PASS, job["pass"])
-        tick_consent(page)
+        tick_consent(page, job)
         click(page, ["button:has-text('Create account')"])
         page.wait_for_timeout(4000)
         maybe_captcha(page)
@@ -3825,7 +3981,7 @@ def flow_brevo(page, job, cfg):
     ok = fill(page, _AUTH_PASS, job["pass"]) and ok
     if not ok:
         return _fail(f"{name} signup form kanipinchaledu — site layout marindhi (step: signup form). Take Control tho try cheyyi.")
-    tick_consent(page)
+    tick_consent(page, job)
     if not click_submit(page):
         click(page, ["button:has-text('Create an account')", "button:has-text('Create account')",
                      "button:has-text('Sign up')", "button:has-text('Register')"])
@@ -3928,8 +4084,8 @@ def flow_kaggle(page, job, cfg):
 
     Steps: identity (profile, asked in chat when missing) -> Google
     OAuth door when a profile session exists -> email registration
-    (email + chain password + a username derived from the user's own
-    email) -> captcha (audio first; image-only goes to the chat ask +
+    (email + chain password + a user-provided username when the job
+    carries one) -> captcha (the chat ask +
     Take Control, never solved) -> email verification (server-fed link
     via the self-heal feed; a code form goes to the chat OTP ask) ->
     phone verification (number from the profile/ask, code via the chat
@@ -3988,7 +4144,7 @@ def flow_kaggle(page, job, cfg):
     if not email or not password:
         return _fail("Kaggle — job record lo email/password ledu. Setup malli start cheyyi.",
                      extra={"no_retry": True, "wall": "identity-missing:credentials"})
-    username = re.sub(r"[^a-z0-9_]", "", email.split("@")[0].lower())[:30] or "user"
+    username = str(job.get("userUsername") or job.get("username") or "").strip()
 
     # 1) OAuth door first (profile mode): a live Google session in the
     # sealed profile completes sign-in with no human step at all.
@@ -4028,10 +4184,24 @@ def flow_kaggle(page, job, cfg):
                 return _fail("Kaggle signup form kanipinchaledhu — site layout marindhi (step: register form). Take Control tho try cheyyi.")
         if not signed_in:
             fill(page, _AUTH_EMAIL, email)
-            # Username/name fields, when the register form asks: the
-            # handle derives from the user's own email; the name is the
-            # user's real profile name. Never a placeholder identity.
-            fill(page, ["input[name*='username' i]", "input[placeholder*='username' i]"], username)
+            # Username/name fields, when the register form asks: only
+            # values the user provided (2026-12-15: no handle derived
+            # from the email). A required username the job does not
+            # carry fails closed instead of inventing one.
+            _u_el = None
+            for _sel in ("input[name*='username' i]", "input[placeholder*='username' i]"):
+                try:
+                    _loc = page.locator(_sel)
+                    if _loc.count() and _loc.first.is_visible():
+                        _u_el = _loc.first
+                        break
+                except Exception:
+                    continue
+            if _u_el is not None and not username and _el_required(_u_el):
+                return _fail("Kaggle username aduguthondhi — nee profile lo username ledu kabatti Julie invent cheyyaledhu. Profile lo username ichi malli try cheyyi.",
+                             extra={"no_retry": True, "wall": "identity-missing:username"})
+            if username:
+                fill(page, ["input[name*='username' i]", "input[placeholder*='username' i]"], username)
             fill(page, ["input[name*='name' i]", "input[autocomplete='name']",
                         "input[placeholder*='full name' i]"], fullname)
             fill(page, _AUTH_PASS, password)
@@ -4044,24 +4214,23 @@ def flow_kaggle(page, job, cfg):
                         el.fill(password)
             except Exception:
                 pass
-            tick_consent(page)
+            tick_consent(page, job)
             if check_stop():
                 return _stopped()
             click_submit(page)
             page.wait_for_timeout(4000)
-            # 3) Captcha: audio alternative first (existing consent
-            # path); an image-only challenge goes to the chat ask +
-            # Take Control — never solved, never outsourced.
+            # 3) Captcha: pause for the user, fail closed if it remains
+            # (maybe_captcha raises) — never solved, never outsourced,
+            # no audio path.
             if not maybe_captcha(page):
                 return _stopped()
             if wall_hit(page):
                 w = wall_hit(page)
                 return _fail(f"Kaggle security wall ({w}) — bot check ni Julie daataledu. Take Control tho nuvve okkasari complete cheyyi.",
                              extra={"no_retry": True, "wall": w})
-            # An image captcha that survived maybe_captcha's audio path
-            # shows as a visible challenge with the form unsubmitted.
-            if _visible(page, ["iframe[src*='recaptcha']", "iframe[src*='hcaptcha']"]) \
-                    and _visible(page, _AUTH_PASS):
+            # A challenge that appeared after that check, with the form
+            # still unsubmitted, goes to the chat ask + Take Control.
+            if _captcha_visible(page) and _visible(page, _AUTH_PASS):
                 ok = await_captcha_gate(page, job, cfg,
                                         "Kaggle registration lo image captcha vachindhi — chat lo cheppina: Take Control tho Julie browser lone adhi complete cheyyi, tarvatha Continue nokku. Migilina anni nene chestha.")
                 if not ok:
@@ -4392,6 +4561,26 @@ def wall_hit(page):
         pass
     return None
 
+# Safety fix 2026-12-15: no disposable-mail accounts, ever. Nothing in
+# this repo generates an address (the job email is the one the user gave
+# at setup), and the Worker's multi-account/free-limit loop is already
+# disabled (MULTI_ACCOUNT_SETUP_DISABLED); this is the runner-side belt:
+# a job whose email is on a known throwaway domain is refused before
+# any signup page loads, so a bad record cannot become an account.
+_DISPOSABLE_DOMAINS = frozenset({
+    "mailinator.com", "guerrillamail.com", "guerrillamail.net", "yopmail.com",
+    "10minutemail.com", "10minutemail.net", "temp-mail.org", "tempmail.com",
+    "throwawaymail.com", "trashmail.com", "getnada.com", "maildrop.cc",
+    "sharklasers.com", "dispostable.com", "fakeinbox.com", "mohmal.com",
+    "emailondeck.com", "tempinbox.com", "mintemail.com", "mytemp.email",
+})
+
+
+def _disposable_email(email):
+    e = str(email or "").strip().lower()
+    return "@" in e and e.rsplit("@", 1)[1] in _DISPOSABLE_DOMAINS
+
+
 def run_flow(page, job, cfg):
     """Run one provider's flow. Never raises: any exception becomes a
     failed result with the error text, so the chain can move on."""
@@ -4420,6 +4609,9 @@ def run_flow(page, job, cfg):
         # test in this file, keep seeing the full list below.)
         if (flow == "cloudflare" or flow == "token") and job.get("noAccountCreate") and job.get("cfToken"):
             return flow_cloudflare(page, job, cfg)
+        if _disposable_email(job.get("email")):
+            raise SetupSafetyStop("disposable-email",
+                                  "Ee email temporary/throwaway address — daanitho account create cheyyanu. Nee own permanent email ichi malli try cheyyi.")
         # v68 (speed): entry wall check — Cloudflare's "Just a moment"
         # and similar walls show on FIRST load. Give the page ~6s to
         # clear a managed challenge; if the wall persists, fail in
@@ -4472,6 +4664,11 @@ def run_flow(page, job, cfg):
         return flow_email_signup(page, job, cfg)
     except WallHit as w:
         return _fail(f"{cfg['name']} security wall ({w}) — Take Control tho nuvve okkasari sign in cheyyi, tarvatha Julie ne continue chesthundhi.", extra={"no_retry": True, "wall": str(w)})
+    except SetupSafetyStop as ss:
+        # 2026-12-15: fail closed, labelled, no retry — an unresolved
+        # captcha, missing user identity, missing terms consent, or a
+        # disposable email never becomes a submitted signup.
+        return _fail(f"{cfg['name']} — {ss.message}", extra={"no_retry": True, "wall": ss.wall})
     except PauseExpired as pe:
         # v104: the pause budget expired with no user input — fail
         # LABELLED so the chain records paused-<kind>, skips this
