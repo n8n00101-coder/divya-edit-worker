@@ -3596,6 +3596,43 @@ function igPostOpts(o = {}) {
   if (o.hideLikes) unsupported.push({ option: "hideLikes", reason: "no Graph API parameter for like-count visibility", path: "Instagram app Advanced settings" });
   return { body, commentsOff, translation, applied, unsupported };
 }
+// UPLOAD-TEST-DEC15 start — designated-account test safety.
+// A test is never inferred from a title: testUpload===true is the only
+// switch. YouTube tests name the connected account AND its expected
+// channel id, are forced private with no publishAt, and count as ok
+// only after videos.list reads back that same channel + private.
+// Instagram tests name the exact account and are container-only.
+function ytTestGuard(o, entry, en) {
+  if (!o || o.testUpload !== true) return { test: false };
+  const expectedChannelId = String(o.expectedChannelId || "").trim();
+  if (!o.account || !expectedChannelId) return { test: true, refusal: { ok: false, kind: "test_account_required", code: 400, error: en ? "A YouTube test upload needs the designated test account and its expected channel id. Nothing was uploaded." : "YouTube test upload ki designated test account mariyu expected channel id kavali. Em upload avvaledu." } };
+  if (!entry || !entry.yt || entry.ytChannelId !== expectedChannelId) return { test: true, refusal: { ok: false, kind: "wrong_test_channel", code: 400, error: en ? "That account is not the designated YouTube test channel. Nothing was uploaded." : "Aa account designated YouTube test channel kaadhu. Em upload avvaledu." } };
+  return { test: true, expectedChannelId };
+}
+async function ytReadBackPrivate(t, videoId, expectedChannelId) {
+  let item = null, http = 0;
+  for (let attempt = 0; attempt < 3 && !item; attempt++) {
+    if (attempt) await new Promise(r => setTimeout(r, attempt * 1000));
+    const r = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,status&id=${encodeURIComponent(String(videoId))}`, { headers: { Authorization: "Bearer " + t.access_token } }).catch(() => null);
+    http = r ? r.status : 0;
+    const j = r ? await r.json().catch(() => ({})) : {};
+    if (r && !r.ok) return { ok: false, reason: "http_" + http };
+    item = Array.isArray(j.items) ? j.items.find(x => x && x.id === String(videoId)) : null;
+  }
+  if (!item) return { ok: false, reason: http ? "not_found" : "network" };
+  const channelId = String((item.snippet || {}).channelId || "");
+  const privacyStatus = String((item.status || {}).privacyStatus || "");
+  const publishAt = String((item.status || {}).publishAt || "");
+  return { ok: channelId === expectedChannelId && privacyStatus === "private" && !publishAt, channelId, privacyStatus, publishAt, reason: channelId !== expectedChannelId ? "wrong_channel" : privacyStatus !== "private" ? "not_private" : publishAt ? "scheduled" : "" };
+}
+function ytTestReadBackRefusal(videoId, rb, en) {
+  return { ok: false, kind: "readback_failed", code: 502, uploaded: true, verified: false, testUpload: true, videoId, readBack: rb, error: en ? "The test video uploaded, but private/channel read-back did not verify it. Do not count this test as passed." : "Test video upload ayyindhi, kaani private/channel read-back verify avvaledu. Ee test pass ani count cheyyaku." };
+}
+function igTestGuard(o, en) {
+  if (!o || o.testUpload !== true || o.account || o.igAccount) return null;
+  return { ok: false, kind: "test_account_required", code: 400, error: en ? "An Instagram test needs the designated test account. Nothing was created." : "Instagram test ki designated test account kavali. Em create avvaledu." };
+}
+// UPLOAD-TEST-DEC15 end
 async function doPostYoutube(env, n, o, en = false) {
   // P1 broker: posting needs a basis — the app endpoint's confirm tap
   // or the chat flow's "cheyu" (both ride o as confirm/_permMicro).
@@ -3615,6 +3652,9 @@ async function doPostYoutubeInner(env, n, o, en = false) {
   // reconnect card) instead of surfacing Google's raw error.
   const idx0 = await gAccts(env, n);
   let acctId = o.account ? await gResolveAcct(env, n, o.account) : undefined;
+  // An explicitly named account that does not resolve must never
+  // fall through to the default channel.
+  if (o.account && !acctId) return { ok: false, kind: "wrong_account", code: 400, error: en ? "That YouTube account is not connected. Nothing was uploaded." : "Aa YouTube account connect avvaledu. Em upload avvaledu." };
   let entry = acctId ? idx0.list.find(a => a.id === acctId) : (idx0.list.find(a => a.id === idx0.def && a.yt) || idx0.list.find(a => a.yt));
   // v113 (audit #4/#14): the CHANNEL GUARD. An account still flagged
   // noChannel is re-checked ONCE (the channel may exist by now); if
@@ -3636,6 +3676,7 @@ async function doPostYoutubeInner(env, n, o, en = false) {
     }
     else return { ok: false, kind: "nochchannel", code: 400, error: en ? `The account ${entry.email} has no YouTube channel behind it — I re-checked just now. Create a channel on that account, or connect the account that holds your channel (pick the channel identity when Google asks), then try again.` : `Aa account (${entry.email}) ki YouTube channel ledhu — ippude malli check chesa. Aa account lo channel create cheyyi, leda nee channel unna account connect cheyyi (Google adiginappudu channel identity select cheyyi), tarvatha malli try cheyyi.` };
   }
+  const tg = ytTestGuard(o, entry, en); if (tg.refusal) return tg.refusal;
   let t = await ytToken(env, n, acctId);
   if (!t && !o.account) {
     // v97: no account named — if the default account has no usable
@@ -3654,11 +3695,11 @@ async function doPostYoutubeInner(env, n, o, en = false) {
   const title = String(o.title || "").slice(0, 100) || "Julie video";
   const desc = String(o.description || "").slice(0, 5000);
   const tags = String(o.tags || "").split(",").map(s => s.trim()).filter(Boolean).slice(0, 15);
-  const privacy = ["public", "unlisted", "private"].includes(o.privacy) ? o.privacy : "unlisted";
+  const privacy = tg.test ? "private" : (["public", "unlisted", "private"].includes(o.privacy) ? o.privacy : "unlisted");
   const po = ytPostOpts(o);
   const meta = { snippet: { title, description: desc, tags, ...po.snippet }, status: { privacyStatus: privacy, ...po.status } };
   const publishAt = String(o.publishAt || "").trim();
-  if (publishAt && !isNaN(Date.parse(publishAt)) && Date.parse(publishAt) > Date.now()) { meta.status.privacyStatus = "private"; meta.status.publishAt = new Date(publishAt).toISOString(); }
+  if (!tg.test && publishAt && !isNaN(Date.parse(publishAt)) && Date.parse(publishAt) > Date.now()) { meta.status.privacyStatus = "private"; meta.status.publishAt = new Date(publishAt).toISOString(); }
   let bytes = await postBytes(env, o.job, null);
   if (!bytes && o.video_url && !o.mediaId) {
     // A remote URL small enough for the Worker is fetched as before;
@@ -3690,8 +3731,11 @@ async function doPostYoutubeInner(env, n, o, en = false) {
     }
     const j = up ? await up.json().catch(() => ({})) : {};
     if (!up || !up.ok || !j.id) { const kind = up ? ytErrKind(j, up.status) : "error"; return { ok: false, kind, code: 502, error: kind === "quota" ? "quota" : (j.error?.message || (en ? "YouTube upload failed at the transfer stage." : "YouTube upload transfer stage lo fail ayyindhi.")) }; }
+    let readBack = null;
+    if (tg.test) { readBack = await ytReadBackPrivate(t, j.id, tg.expectedChannelId); if (!readBack.ok) return ytTestReadBackRefusal(j.id, readBack, en); }
     let captionsSet = false;
   if (po.captions) {
+    const enc = new TextEncoder();
     const cb = "divyacap" + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
     const cmeta = enc.encode(`--${cb}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ snippet: { videoId: j.id, language: po.captions.lang, name: po.captions.name, isDraft: false } })}\r\n--${cb}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n`);
     const cbody = new Uint8Array(cmeta.length + enc.encode(po.captions.text).length + enc.encode(`\r\n--${cb}--`).length);
@@ -3699,7 +3743,7 @@ async function doPostYoutubeInner(env, n, o, en = false) {
     const cr = await fetch("https://www.googleapis.com/upload/youtube/v3/captions?uploadType=multipart&part=snippet", { method: "POST", headers: { Authorization: "Bearer " + t.access_token, "Content-Type": `multipart/related; boundary=${cb}` }, body: cbody }).catch(() => null);
     captionsSet = !!(cr && cr.ok);
   }
-  const res = { ok: true, videoId: j.id, url: `https://www.youtube.com/watch?v=${j.id}`, scheduled: !!meta.status.publishAt, optionsApplied: po.applied, optionsUnsupported: po.unsupported, captionsSet };
+  const res = { ok: true, videoId: j.id, url: `https://www.youtube.com/watch?v=${j.id}`, scheduled: !!meta.status.publishAt, optionsApplied: po.applied, optionsUnsupported: po.unsupported, captionsSet, ...(tg.test ? { testUpload: true, verified: true, privacyStatus: readBack.privacyStatus, channelId: readBack.channelId, readBack } : {}) };
     const ref = await histNumForJob(env, o.job);
     if (ref && ref.n === n) await histMarkPosted(env, n, ref.num, "yt", { videoId: j.id, url: res.url, at: Date.now() });
     else if (o.num) await histMarkPosted(env, n, o.num, "yt", { videoId: j.id, url: res.url, at: Date.now() });
@@ -3711,6 +3755,7 @@ async function doPostYoutubeInner(env, n, o, en = false) {
   // (the authenticated runner channel only — never logged, never in
   // history), the runner resumable-uploads in chunks and posts
   // progress + the terminal state back to /api/runner/yt.
+  if (tg.test) return { ok: false, kind: "test_source_unavailable", code: 400, error: en ? "A YouTube test upload needs a small video the Worker can upload and read back in the same call. Nothing was uploaded." : "YouTube test upload ki Worker upload chesi ade call lo read-back cheyyagalige chinna video kavali. Em upload avvaledu." };
   if (o.mediaId || o.video_url) return startYtRunnerUpload(env, n, o, t, entry, meta, en);
   return { ok: false, kind: "error", code: 400, error: en ? "Video not found. Give a job id or a video link." : "Video kanipinchaledu. Job id leda video link ivvu." };
 }
@@ -3729,6 +3774,7 @@ async function doPostInstagramInner(env, n, o, en = false) {
   // container and stops: no status poll towards publish, no
   // media_publish, and the recorded test container can never be
   // published through Julie later.
+  const igTestRefusal = igTestGuard(o, en); if (igTestRefusal) return igTestRefusal;
   const ig = await igResolve(env, n, o.account || o.igAccount || "", en);
   if (!ig.ok) return ig;
   const videoUrl = o.video_url || (o.job ? `https://divya.n8n00101.workers.dev/v/${String(o.job).replace(/[^a-z0-9]/g, "")}` : "");
@@ -3737,9 +3783,9 @@ async function doPostInstagramInner(env, n, o, en = false) {
   const caption = String(o.caption || "").slice(0, 2200);
   const c = await (await fetch(`${G}/${ig.ig}/media`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ media_type: "REELS", video_url: videoUrl, caption, ...igPostOpts(o).body, access_token: ig.token }) })).json().catch(() => ({}));
   if (!c.id) return { ok: false, code: 502, error: c.error?.message || (en ? "Instagram container could not be created." : "Instagram container create avvaledu.") };
-  const containerOnly = o.containerOnly === true;
+  const containerOnly = o.containerOnly === true || o.testUpload === true; // a test can never publish
   await igContainerSave(env, n, c.id, ig.account, containerOnly, o.job);
-  if (containerOnly) return { ok: true, pending: true, containerOnly: true, published: false, container: c.id, account: ig.account };
+  if (containerOnly) return { ok: true, pending: true, containerOnly: true, testUpload: o.testUpload === true, published: false, container: c.id, account: ig.account };
   let finished = false;
   for (let i = 0; i < 6; i++) {
     await new Promise(r => setTimeout(r, 5000));
