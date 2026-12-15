@@ -66,6 +66,10 @@ def fake_get(url, headers=None, params=None, timeout=None, auth=None):
         return R(200)  # public list
     if url.endswith("/api/v1/key"):
         return R(200 if (headers or {}).get("Authorization") == "Bearer " + DUMMY else 401)
+    if url == "https://api.brevo.com/v3/account":
+        return R(200 if (headers or {}).get("api-key") == DUMMY else 401)
+    if url == "https://api.elevenlabs.io/v1/user":
+        return R(200 if (headers or {}).get("xi-api-key") == DUMMY else 401)
     return R(404)
 
 
@@ -76,6 +80,10 @@ try:
     check("openrouter bad key rejected (not public /models)",
           setup.test_key("openrouter", "dummy-wrong-" + "z" * 24) is False)
     check("probe hit /api/v1/key only", seen and all(u.endswith("/api/v1/key") for u, _ in seen))
+    check("brevo good key verifies (probe was missing)", setup.test_key("brevo", DUMMY) is True)
+    check("brevo bad key rejected", setup.test_key("brevo", "dummy-wrong-" + "z" * 24) is False)
+    check("elevenlabs authed /v1/user, bad rejected", setup.test_key("elevenlabs", DUMMY) is True and setup.test_key("elevenlabs", "dummy-wrong-" + "z" * 24) is False)
+    check("unknown provider fail-closed", setup.test_key("nope", DUMMY) is False)
 finally:
     setup.httpx.get = real_get
 

@@ -3057,7 +3057,7 @@ async function doPostInstagramInner(env, n, o, en = false) {
   }
   // IG-CONNECT-DEC13 end
   if (p === "post/youtube" && req.method === "POST") {
-    if (!body.confirm) return appJson(req, { ok: false, needs_confirm: true, error: lang === "en" ? "Confirm to post this video to your YouTube channel." : "Ee video ni nee YouTube channel lo post cheyala? Confirm cheyyi." }, 400);
+    if (!body.confirm) return appJson(req, { ok: false, needs_confirm: true, error: body.testUpload === true ? (lang === "en" ? "Confirm a PRIVATE YouTube test upload to the designated test channel. It will not be public or scheduled." : "Designated test channel ki PRIVATE YouTube test upload confirm cheyyi. Public/scheduled avvadu.") : (lang === "en" ? "Confirm to post this video to your YouTube channel." : "Ee video ni nee YouTube channel lo post cheyala? Confirm cheyyi.") }, 400);
     const r = await doPostYoutube(env, u.n, { ...body, account: body.account }, lang === "en");
     return appJson(req, r, r.ok ? 200 : (r.code || 502));
   }
@@ -3154,7 +3154,7 @@ async function doPostInstagramInner(env, n, o, en = false) {
     return appJson(req, { ok: true, kind: "ok", connected: true, accounts: c.accounts, selected: picked.account.id, needsPicker: false, guide: [] });
   }
   if (p === "post/instagram" && req.method === "POST") {
-    if (!body.confirm) return appJson(req, { ok: false, needs_confirm: true, error: body.containerOnly === true ? (lang === "en" ? "Confirm to create an unpublished Instagram test container. It will not be posted." : "Publish avvani Instagram test container create cheyala? Confirm cheyyi. Post avvadu.") : (lang === "en" ? "Confirm to post this reel to your Instagram account." : "Ee reel ni nee Instagram lo post cheyala? Confirm cheyyi.") }, 400);
+    if (!body.confirm) return appJson(req, { ok: false, needs_confirm: true, error: (body.containerOnly === true || body.testUpload === true) ? (lang === "en" ? "Confirm to create an unpublished Instagram test container. It will not be posted." : "Publish avvani Instagram test container create cheyala? Confirm cheyyi. Post avvadu.") : (lang === "en" ? "Confirm to post this reel to your Instagram account." : "Ee reel ni nee Instagram lo post cheyala? Confirm cheyyi.") }, 400);
     const r = await doPostInstagram(env, u.n, body, lang === "en");
     return appJson(req, r, r.ok ? 200 : (r.code || 502));
   }
@@ -3322,9 +3322,14 @@ async function storeKey(env, n, prov, key, res) {
   try {
     const old = await openKey(env, n, prov).catch(() => "");
     if (old && old !== key) {
+      // Fail-closed (2026-12-15): rotation PRESERVES each record's
+      // verified flag — an unverified/propagating key must not become
+      // ok:true just by being pushed into a pool slot.
+      const oldRec = JSON.parse((await env.KV.get(`ukey:${n}:${prov}`)) || "null") || {};
       const s1 = await openKeySlot(env, n, prov, 1).catch(() => "");
-      if (s1 && s1 !== old) await env.KV.put(`ukey:${n}:${prov}:s2`, JSON.stringify({ ct: await sealKey(env, n, `${prov}:s2`, s1), at: Date.now(), ok: true, source: "divya" }));
-      await env.KV.put(`ukey:${n}:${prov}:s1`, JSON.stringify({ ct: await sealKey(env, n, `${prov}:s1`, old), at: Date.now(), ok: true, source: "divya" }));
+      const s1Rec = JSON.parse((await env.KV.get(`ukey:${n}:${prov}:s1`)) || "null") || {};
+      if (s1 && s1 !== old) await env.KV.put(`ukey:${n}:${prov}:s2`, JSON.stringify({ ct: await sealKey(env, n, `${prov}:s2`, s1), at: Date.now(), ok: s1Rec.ok === true, source: "divya" }));
+      await env.KV.put(`ukey:${n}:${prov}:s1`, JSON.stringify({ ct: await sealKey(env, n, `${prov}:s1`, old), at: Date.now(), ok: oldRec.ok === true, source: "divya" }));
     }
   } catch {}
   await env.KV.put(`ukey:${n}:${prov}`, JSON.stringify({ ct: await sealKey(env, n, prov, key), at: Date.now(), ok: res.ok !== false, who: res.who || "", tested: Date.now(), source: res.source === "manual" ? "manual" : "divya" }));
@@ -9214,7 +9219,7 @@ async function provisionGeminiKey(env, n, wantEmail) {
       return { ok: true, projectNumber, projectId, reused };
     }
     if (probe && probe.status === 403 && /FREE_TIER_VERIFICATION_REQUIRED/i.test(JSON.stringify(probeBody))) {
-      await storeKey(env, n, "gemini", key, { who: "AI Studio", source: "divya" });
+      await storeKey(env, n, "gemini", key, { who: "AI Studio", ok: false, source: "divya" }); // exists but 403 until phone verification — never counted working
       return { ok: false, reason: "needs-verification", projectNumber, projectId, reused, verifyUrl: `https://aistudio.google.com/verify?project=${projectNumber}` };
     }
     return { ok: false, reason: "test-failed", status: probe ? probe.status : 0 };

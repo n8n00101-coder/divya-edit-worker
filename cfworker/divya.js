@@ -5181,7 +5181,7 @@ async function appApi(req, env, url, ctx) {
     return appJson(req, { ok: true, accounts: idx.list.map(a => ({ id: a.id, email: a.email, ytChannel: a.ytChannel, ytNoChannel: a.ytNoChannel, gmail: a.gmail, yt: a.yt, state: a.state, def: a.id === idx.def })), acctDef: idx.def });
   }
   if (p === "post/youtube" && req.method === "POST") {
-    if (!body.confirm) return appJson(req, { ok: false, needs_confirm: true, error: lang === "en" ? "Confirm to post this video to your YouTube channel." : "Ee video ni nee YouTube channel lo post cheyala? Confirm cheyyi." }, 400);
+    if (!body.confirm) return appJson(req, { ok: false, needs_confirm: true, error: body.testUpload === true ? (lang === "en" ? "Confirm a PRIVATE YouTube test upload to the designated test channel. It will not be public or scheduled." : "Designated test channel ki PRIVATE YouTube test upload confirm cheyyi. Public/scheduled avvadu.") : (lang === "en" ? "Confirm to post this video to your YouTube channel." : "Ee video ni nee YouTube channel lo post cheyala? Confirm cheyyi.") }, 400);
     const r = await doPostYoutube(env, u.n, { ...body, account: body.account }, lang === "en");
     return appJson(req, r, r.ok ? 200 : (r.code || 502));
   }
@@ -5278,7 +5278,7 @@ async function appApi(req, env, url, ctx) {
     return appJson(req, { ok: true, kind: "ok", connected: true, accounts: c.accounts, selected: picked.account.id, needsPicker: false, guide: [] });
   }
   if (p === "post/instagram" && req.method === "POST") {
-    if (!body.confirm) return appJson(req, { ok: false, needs_confirm: true, error: body.containerOnly === true ? (lang === "en" ? "Confirm to create an unpublished Instagram test container. It will not be posted." : "Publish avvani Instagram test container create cheyala? Confirm cheyyi. Post avvadu.") : (lang === "en" ? "Confirm to post this reel to your Instagram account." : "Ee reel ni nee Instagram lo post cheyala? Confirm cheyyi.") }, 400);
+    if (!body.confirm) return appJson(req, { ok: false, needs_confirm: true, error: (body.containerOnly === true || body.testUpload === true) ? (lang === "en" ? "Confirm to create an unpublished Instagram test container. It will not be posted." : "Publish avvani Instagram test container create cheyala? Confirm cheyyi. Post avvadu.") : (lang === "en" ? "Confirm to post this reel to your Instagram account." : "Ee reel ni nee Instagram lo post cheyala? Confirm cheyyi.") }, 400);
     const r = await doPostInstagram(env, u.n, body, lang === "en");
     return appJson(req, r, r.ok ? 200 : (r.code || 502));
   }
@@ -5425,8 +5425,8 @@ create policy julie_app_files_own on storage.objects for all to authenticated
   using (bucket_id = 'app-files' and (storage.foldername(name))[1] = auth.uid()::text)
   with check (bucket_id = 'app-files' and (storage.foldername(name))[1] = auth.uid()::text);`;
 const SUPABASE_TEMPLATES = {
-  app_basics: { tables: ["profiles", "app_items", "julie_health"], policies: 4, sql: SUPABASE_BASE_SQL },
-  todo: { tables: ["profiles", "app_items", "julie_health", "todos"], policies: 5, sql: SUPABASE_BASE_SQL + `
+  app_basics: { tables: ["profiles", "app_items", "julie_health"], policies: ["julie_profiles_own", "julie_app_items_own", "julie_health_read", "julie_app_files_own"], sql: SUPABASE_BASE_SQL },
+  todo: { tables: ["profiles", "app_items", "julie_health", "todos"], policies: ["julie_profiles_own", "julie_app_items_own", "julie_health_read", "julie_app_files_own", "julie_todos_own"], sql: SUPABASE_BASE_SQL + `
 create table if not exists public.todos (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
@@ -5468,16 +5468,17 @@ async function supabaseApplyTemplate(env, n, token, ref, template, siteUrl) {
   const mig = await supabaseQuery(token, ref, t.sql, false);
   if (!mig.ok) return { ok: false, stage: "migration", provider: mig };
   const names = t.tables.map(x => `'${x}'`).join(",");
+  const polNames = t.policies.map(x => `'${x}'`).join(","); // exact policy names: any other julie_* policy must not satisfy the count
   const verifySql = `/* julie:verify */ select
     (select count(*)::int from information_schema.tables where table_schema='public' and table_name in (${names})) as tables,
     (select count(*)::int from pg_class c join pg_namespace ns on ns.oid=c.relnamespace where ns.nspname='public' and c.relname in (${names}) and c.relrowsecurity) as rls_tables,
-    (select count(*)::int from pg_policies where schemaname in ('public','storage') and policyname like 'julie\\_%') as policies,
+    (select count(distinct policyname)::int from pg_policies where schemaname in ('public','storage') and policyname in (${polNames})) as policies,
     exists(select 1 from storage.buckets where id='app-files' and public=false) as private_bucket;`;
   const ver = await supabaseQuery(token, ref, verifySql, true);
   if (!ver.ok) return { ok: false, stage: "verify", provider: ver };
   const row = (Array.isArray(ver.data) ? ver.data[0] : null) || {};
   const counts = { tables: Number(row.tables) || 0, rls_tables: Number(row.rls_tables) || 0, policies: Number(row.policies) || 0, private_bucket: row.private_bucket === true };
-  if (counts.tables < t.tables.length || counts.rls_tables < t.tables.length || counts.policies < t.policies || !counts.private_bucket)
+  if (counts.tables < t.tables.length || counts.rls_tables < t.tables.length || counts.policies < t.policies.length || !counts.private_bucket)
     return { ok: false, stage: "verify", blocker: "catalog_mismatch", counts };
   const kr = await supabaseCall(token, "GET", `/v1/projects/${ref}/api-keys?reveal=true`);
   if (!kr.ok) return { ok: false, stage: "env", provider: kr };
@@ -5654,9 +5655,14 @@ async function storeKey(env, n, prov, key, res) {
   try {
     const old = await openKey(env, n, prov).catch(() => "");
     if (old && old !== key) {
+      // Fail-closed (2026-12-15): rotation PRESERVES each record's
+      // verified flag — an unverified/propagating key must not become
+      // ok:true just by being pushed into a pool slot.
+      const oldRec = JSON.parse((await env.KV.get(`ukey:${n}:${prov}`)) || "null") || {};
       const s1 = await openKeySlot(env, n, prov, 1).catch(() => "");
-      if (s1 && s1 !== old) await env.KV.put(`ukey:${n}:${prov}:s2`, JSON.stringify({ ct: await sealKey(env, n, `${prov}:s2`, s1), at: Date.now(), ok: true, source: "divya" }));
-      await env.KV.put(`ukey:${n}:${prov}:s1`, JSON.stringify({ ct: await sealKey(env, n, `${prov}:s1`, old), at: Date.now(), ok: true, source: "divya" }));
+      const s1Rec = JSON.parse((await env.KV.get(`ukey:${n}:${prov}:s1`)) || "null") || {};
+      if (s1 && s1 !== old) await env.KV.put(`ukey:${n}:${prov}:s2`, JSON.stringify({ ct: await sealKey(env, n, `${prov}:s2`, s1), at: Date.now(), ok: s1Rec.ok === true, source: "divya" }));
+      await env.KV.put(`ukey:${n}:${prov}:s1`, JSON.stringify({ ct: await sealKey(env, n, `${prov}:s1`, old), at: Date.now(), ok: oldRec.ok === true, source: "divya" }));
     }
   } catch {}
   await env.KV.put(`ukey:${n}:${prov}`, JSON.stringify({ ct: await sealKey(env, n, prov, key), at: Date.now(), ok: res.ok !== false, who: res.who || "", tested: Date.now(), source: res.source === "manual" ? "manual" : "divya" }));
@@ -15499,7 +15505,7 @@ async function provisionGeminiKey(env, n, wantEmail) {
       return { ok: true, projectNumber, projectId, reused };
     }
     if (probe && probe.status === 403 && /FREE_TIER_VERIFICATION_REQUIRED/i.test(JSON.stringify(probeBody))) {
-      await storeKey(env, n, "gemini", key, { who: "AI Studio", source: "divya" });
+      await storeKey(env, n, "gemini", key, { who: "AI Studio", ok: false, source: "divya" }); // exists but 403 until phone verification — never counted working
       return { ok: false, reason: "needs-verification", projectNumber, projectId, reused, verifyUrl: `https://aistudio.google.com/verify?project=${projectNumber}` };
     }
     return { ok: false, reason: "test-failed", status: probe ? probe.status : 0 };
