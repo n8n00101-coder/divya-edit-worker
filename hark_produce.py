@@ -698,6 +698,15 @@ def divi_voice(text, lang, out_wav):
     apparatus = _apparatus_error(text)
     if apparatus:
         return False, {"error": apparatus}
+    if str(lang or "").lower().startswith("te"):
+        # 2026-12-15: locked Divi Telugu = OmniVoice (CC-BY-NC
+        # weights). divi.py's Telugu DEFAULT is IndicF5, so running
+        # it here would ship IndicF5 labelled Divi. Refuse; the
+        # honest Telugu route is Tripti/IndicF5 under its own name.
+        import spec_engine as _se
+        return False, {"error": _se.DIVI_VOICE_BLOCKER
+                                + "; alternative: "
+                                + _se.DIVI_VOICE_ALTERNATIVE}
     engine_dir = os.environ.get(
         "DIVI_ENGINE_DIR",
         os.path.expanduser("~/workspace/julie-ai-voice-engine"))

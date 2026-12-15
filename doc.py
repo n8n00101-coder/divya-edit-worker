@@ -1603,6 +1603,13 @@ async def synth_voice(text, voice, mood, out, ref=None):
     adjusted rate until within ~5% of the reference pace (max 2
     adjustments, total rate clamped to ±25%). Returns (words, voice).
     """
+    if re.search(r"\b(?:divi|omnivoice)\b", str(voice or "").lower()):
+        # Defence in depth for callers that bypass spec_engine:
+        # locked Divi Telugu = OmniVoice CC-BY-NC weights. Refuse
+        # before Edge/IndicF5; never relabel a substitute.
+        import spec_engine as _se
+        raise RuntimeError(_se.DIVI_VOICE_BLOCKER + "; alternative: "
+                           + _se.DIVI_VOICE_ALTERNATIVE)
     if voice in CLONE_VOICES:
         # Language of THIS line: the script it is written in wins
         # (a Telugu-script line is a Telugu line, whatever a stale
