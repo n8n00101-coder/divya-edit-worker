@@ -2680,6 +2680,10 @@ def _attach_broll(p, wd, all_scenes=False, cfg=None, pool=None,
         # shorts too — the footage under it is blurred + darkened so
         # the graphic owns a treated frame (Blind mail 1, Part 2).
         blur = bool(_comp.needs_blur_treatment(sc))
+        if cfg.get("tab_style") == "documentary":
+            blur = False  # Tab doc: clear full-bleed footage
+        elif cfg.get("tab_style") == "hybrid":
+            blur = (i % 2 == 0)  # card beats treated, scenes clear
         rec = None
         # v79 (FIX 4): an edit render re-fetches the SAVED clip for a
         # scene the edit did not touch — same clip id, same start,
@@ -4412,9 +4416,10 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
     # the ordinary short with style words as prompt text only.
     # Unwired Tab styles fail here by name, before any spend.
     _tab_style = None
-    if plan_override is None:
+    if True:  # plan_override fix rounds keep the Tab marker too
         import tab_video as _tv
-        _tab_style = _tv.detect_tab_style(brief)
+        _tab_style = (cfg.get("tab_style")
+                      or _tv.detect_tab_style(brief))
         if _tab_style and _tab_style not in _tv.SUPPORTED:
             raise RuntimeError(
                 f"TAB STYLE not wired in the normal video path "
@@ -4423,7 +4428,9 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
                 f"deliver a normal short dressed as Tab "
                 f"{_tab_style}")
         if _tab_style:
-            print(f"tab style route: {_tab_style}")
+            cfg["tab_style"] = _tab_style
+            print(f"tab style route: {_tab_style} "
+                  f"{cfg.get('width')}x{cfg.get('height')}")
     if plan_override is not None:
         # v79 (FIX 4): an EDIT render — the saved project plan is used
         # AS SAVED (the edit already changed exactly what was asked;
@@ -4708,7 +4715,8 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
         _ff_skip = bool(_prof_ff.get("footage_free"))
     except Exception:
         _ff_skip = False
-    if _ff_skip or _tab_style:
+    if _ff_skip or _tab_style in ("motion_graphics",
+                                  "kinetic_typography"):
         print("footage-free style: B-roll attach skipped (graphics-led)")
     elif aflags.get("broll") == "off":
         print("amendments: B-roll OFF — attach skipped")
@@ -4893,7 +4901,7 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
         # (tab_video raises on any gate fail).
         _cap_off = aflags.get("captions") == "off" or cfg.get("captions") is False
         import tab_video as _tv_render
-        out = _tv_render.render_tab_video(p, wd, starts, total, brief, _tab_style)
+        out = _tv_render.render_tab_video(p, wd, starts, total, brief, _tab_style, cfg=cfg)
         delivery = out
     elif _det_prof:
         # Deterministic render (best-method 2026-12-04): template

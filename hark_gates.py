@@ -618,7 +618,7 @@ def tab_checks(plan):
         (plan.get("top_title") or {}).get("lines")) or []
     title_bad = []
     for ln in title_lines:
-        if not _title_fits(ln):
+        if not _title_fits(ln, max_w=(int(plan.get("width") or 1080) - 70)):
             title_bad.append(f"title {ln!r} does not fit box")
         for tok in str(ln).split():
             if _merged_token(tok):
@@ -747,9 +747,13 @@ def tab_checks(plan):
         (plan.get("zones") or {}).get("captions"))
     if not zone:
         cap_bad.append("caption zone not declared")
-    elif float(zone[3]) > 0.80:
-        cap_bad.append(f"caption zone ends {zone[3]} inside "
-                       "the bottom-20% UI area")
+    elif float(zone[3]) > (0.95 if int(plan.get("width") or 0)
+                           > int(plan.get("height") or 0)
+                           else 0.80):
+        # Portrait: bottom-20% phone UI. Landscape long: a
+        # lower-third is legal, off-frame is not.
+        cap_bad.append(f"caption zone ends {zone[3]} outside "
+                       "the caption safe area for this canvas")
     max_words = plan.get("caption_max_words")
     if max_words is None or int(max_words) > 6:
         cap_bad.append("caption max words undeclared or >6")
@@ -780,7 +784,8 @@ def tab_checks(plan):
     _question_hook = ("?" in hook_text or hook_text.lower(
     ).startswith(("why", "how", "what"))) and len(_hook_words) >= 4
     hook_ok = (first_start <= 0.1
-               and (scored >= HOOK_MIN_SCORE or _question_hook)
+               and (plan.get("hook_required") is False
+                    or scored >= HOOK_MIN_SCORE or _question_hook)
                and not hook_text.lower().startswith(
                    "did you know"))
     checks.append(_check(

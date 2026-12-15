@@ -88,7 +88,10 @@ def arc_context_block(outline, idx, roles=None):
         f"The documentary arc is: hook -> central question -> context "
         f"-> evidence -> contradictions -> emotional development -> "
         f"turning points -> build-up -> payoff -> conclusion. "
-        + ("This is the FINAL chapter: it alone delivers the payoff "
+        + ("This is the OPENING chapter: open with the film's one "
+           "sharp hook question, do NOT end with an ending or CTA."
+           if idx == 0 and not last else
+           "This is the FINAL chapter: it alone delivers the payoff "
            "and the one proper ending."
            if last else
            "Do NOT open with a new hook and do NOT end this chapter "
