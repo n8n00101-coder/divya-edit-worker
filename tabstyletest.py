@@ -49,8 +49,10 @@ def good_plan(style="hybrid"):
         style, ["WHY LONELINESS", "HURTS LIKE PAIN"],
         SENTS, 18.0,
         sources=["SOURCE: STUDY"] * len(SENTS),
-        bg_clips=["a.mp4", "b.mp4"] if style == "documentary"
-        else [])
+        bg_clips=([f"c{i}.mp4" for i in range(len(SENTS))]
+                  if style == "documentary" else
+                  [None, "h1.mp4", None, "h3.mp4", None,
+                   "h5.mp4"] if style == "hybrid" else []))
     plan["loudness"] = LOUD
     return plan
 
