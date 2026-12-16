@@ -496,9 +496,9 @@ class _Map:
             if (round(lo, 1), round(la, 1)) not in seen_xy:
                 seen_xy.add((round(lo, 1), round(la, 1)))
                 uniq_story.append((n, lo, la))
+        # v2: story places only. Gazetteer fill labels (Hyderabad,
+        # Patna...) competed with the story and confused viewers.
         cands = [(n, lo, la, True) for n, lo, la in uniq_story]
-        cands += [(n, lo, la, False) for n, (lo, la) in GAZETTEER.items()
-                  if n not in story]
         for name, lon, lat, is_story in cands:
             if not (self.lon0 + 1 < lon < self.lon0 + self.lon_span - 1
                     and self.lat1 - self.lat_span + 1 < lat < self.lat1 - 1):
@@ -653,7 +653,7 @@ def _ransom_digit(ch, j):
 
 
 _PROP_KEYS = [
-    ("flag", "flag freedom independence statehood liberated liberation".split()),
+    ("flag", "flag freedom independence statehood liberated liberation army forces soldiers joined".split()),
     ("ship", "ship ships sail sailed fleet navy port sea voyage boat".split()),
     ("plane", "plane aircraft air force flew fly".split()),
     ("document", "document treaty surrender surrendered signed sign paper "
@@ -670,7 +670,8 @@ def _prop_kind(vo, idx):
     for kind, keys in _PROP_KEYS:
         if any(re.search(r"\b" + k + r"\b", low) for k in keys):
             return kind
-    return "document"  # neutral paper; never an off-topic prop
+    return None  # v2: no keyword -> no prop; a repeated document
+    # on neutral beats read as meaningless filler (Ajju, Dec 16)
 
 
 def _prop_layer(kind):
@@ -815,10 +816,31 @@ def _beats(p, starts, total):
         })
     if not all_places:
         all_places = [("India",) + GAZETTEER["India"]]
+    # subject = last place named in the hook ("India became
+    # free... but Goa stayed Portuguese" -> Goa), else first
+    _hook = extract_places(vos[0]) if vos else []
+    subject = _hook[-1] if _hook else all_places[0]
     for b in beats:
+        if not b["found"]:
+            b["place"] = subject
         if b["place"] is None:
-            b["place"] = all_places[0]
-            b["prev_place"] = all_places[0]
+            # no place named: stay on the subject, not the last
+            # actor country (Operation Vijay is about Goa)
+            b["place"] = subject
+            b["prev_place"] = subject
+        b["subject"] = subject
+        if b["big"] and b["place"][0] != subject[0]:
+            # big-number beat frames the subject; the actor
+            # (Portugal) becomes the arc origin, so 451 lands
+            # on Goa, not over Africa
+            b["prev_place"] = b["place"]
+            b["place"] = subject
+            b["found"] = b["found"] or [subject]
+    # prev_place = previous beat's FINAL place (after subject
+    # reassignment), else arcs/camera chase actor countries
+    for k in range(1, len(beats)):
+        if not beats[k]["big"]:
+            beats[k]["prev_place"] = beats[k - 1]["place"]
     # camera targets: (center_lon, center_lat, span_degrees)
     lons = [q[1] for q in all_places]
     lats = [q[2] for q in all_places]
@@ -831,21 +853,22 @@ def _beats(p, starts, total):
             dist = math.hypot(lon - b["prev_place"][1],
                               lat - b["prev_place"][2])
         if i == 0:
-            span, cx, cy = 30.0, lon, lat
+            span, cx, cy = 24.0, lon, lat
         elif i == n - 1 and n > 2:
-            span = min(125.0, max(48.0, fit_span))
-            cx, cy = (min(lons) + max(lons)) / 2, (min(lats) + max(lats)) / 2
-            cx = cx * 0.45 + lon * 0.55
-            cy = cy * 0.45 + lat * 0.55
+            # v2: final wide stays on the subject region;
+            # fit-all-places pulled the camera to Africa
+            span, cx, cy = 46.0, lon, lat
         elif b["big"]:
-            span, cx, cy = 20.0, lon, lat
+            span, cx, cy = 30.0, lon, lat
         else:
-            span, cx, cy = (42.0 if i % 2 else 30.0), lon, lat
-        if dist > 25.0:
-            span = max(span, min(125.0, dist * 1.38))
-            cx = lon * 0.65 + b["prev_place"][1] * 0.35
-            cy = lat * 0.65 + b["prev_place"][2] * 0.35
-        b["cam"] = (cx, cy, max(16.0, min(130.0, span)))
+            span, cx, cy = (36.0 if i % 2 else 26.0), lon, lat
+        if dist > 25.0 and not b["big"]:
+            span = max(span, min(90.0, dist * 1.25))
+            cx = lon * 0.72 + b["prev_place"][1] * 0.28
+            cy = lat * 0.72 + b["prev_place"][2] * 0.28
+        # keep the place right of the top-left title card
+        cx -= span * 0.10
+        b["cam"] = (cx, cy, max(16.0, min(95.0, span)))
         b["dist"] = dist
     return beats, all_places, bn
 
@@ -869,10 +892,9 @@ def _camera(beats, i, t):
 
 
 def _card_text(vo):
-    text = re.split(r"[.!?]", str(vo))[0].strip()
-    if len(text) > 46:
-        text = " ".join(text.split()[:7])
-    return text or "The map"
+    # v2: the FULL beat line; truncating at 7 words cut cards
+    # mid-phrase ("became a") and broke the story
+    return str(vo).strip() or "The map"
 
 
 def _tag_text(b):
@@ -927,34 +949,29 @@ def _synth_audio(beats, total, sr=44100):
     for b in beats:
         t0 = b["start"]
         # slap: noise burst + low thump
-        add(t0, noise_burst(0.14, 24), 0.50)
+        add(t0, noise_burst(0.14, 24), 0.30)
         tt = np.arange(int(0.16 * sr)) / sr
-        add(t0, np.sin(2 * np.pi * 82 * tt) * np.exp(-tt * 26), 0.42)
+        add(t0, np.sin(2 * np.pi * 82 * tt) * np.exp(-tt * 26), 0.22)
         # typewriter clicks while the card types
         for k in range(14):
-            add(t0 + 0.05 + k * 0.045, noise_burst(0.02, 3), 0.10)
+            add(t0 + 0.05 + k * 0.045, noise_burst(0.02, 3), 0.045)
         # whoosh under the camera move
         dur = min(1.4, b["dur"] * 0.45)
         x = rng.normal(0, 1, int(dur * sr)).astype(np.float32)
         k = np.ones(160, np.float32) / 160
         x = np.convolve(x, k, mode="same")
         env = np.sin(np.pi * np.arange(len(x)) / max(1, len(x))) ** 2
-        add(t0, x * env, 0.55)
+        add(t0, x * env, 0.26)
         # marker scribble mid-beat
         if b["i"] % 2 == 1:
             x = noise_burst(0.45, 6)
             wob = 0.6 + 0.4 * np.sin(2 * np.pi * 9 *
                                      np.arange(len(x)) / sr)
-            add(t0 + b["dur"] * 0.45, x * wob, 0.16)
-    pad = np.zeros(n, np.float32)
-    tt = np.arange(n) / sr
-    for freq, g in ((110.0, 0.5), (164.81, 0.32), (220.0, 0.26),
-                    (277.18, 0.16)):
-        pad += g * np.sin(2 * np.pi * freq * tt
-                          + 0.4 * np.sin(2 * np.pi * 0.07 * tt))
-    fade = np.minimum(1.0, np.minimum(tt, total - tt) / 1.2)
-    pad *= 0.030 * np.clip(fade, 0, 1)   # ~-20dB under voice
-    return sfx, pad.astype(np.float32)
+            add(t0 + b["dur"] * 0.45, x * wob, 0.07)
+    # v2: NO synth pad. Ajju: "background sound enti ala undhi
+    # asalu bagoledhu" — the drone pad was the bad sound.
+    # Clean SFX only until a real music bed/voice is present.
+    return sfx, np.zeros(n, np.float32)
 
 
 def _write_wav(path, sig, sr=44100):
@@ -1000,7 +1017,7 @@ def render_map_story(p, wd, starts, total, brief, cfg=None):
     # cached element layers per beat
     for b in beats:
         b["tag"] = _tag_layer(_tag_text(b))
-        b["prop_img"] = _prop_layer(b["prop"])
+        b["prop_img"] = _prop_layer(b["prop"]) if b["prop"] else None
         b["marker"] = _marker_layer(_marker_text(b))
         b["card_text"] = _card_text(b["vo"])
         if b["big"]:
@@ -1009,19 +1026,10 @@ def render_map_story(p, wd, starts, total, brief, cfg=None):
             unit = re.search(r"\b(years?|days?|hours?|km|%)\b",
                              b["vo"], re.I)
             b["unit"] = _marker_layer(unit.group(1).upper()) if unit else None
-        r = max(90.0, min(330.0, 7.5 / b["cam"][2] * W * 0.5))
-        b["blob_r"] = r
-        blob = Image.new("RGBA", (int(r * 2.4), int(r * 2.4)), (0, 0, 0, 0))
-        bd = ImageDraw.Draw(blob)
-        brng = np.random.default_rng(sum(b["place"][0].encode()) * 131 % 9999)
-        pts = []
-        for k in range(18):
-            a = k / 18 * 2 * math.pi
-            rr = r * (0.82 + 0.26 * brng.random())
-            pts.append((r * 1.2 + rr * math.cos(a),
-                        r * 1.2 + rr * math.sin(a) * 0.78))
-        bd.polygon(pts, fill=YELLOW + (150,))
-        b["blob"] = blob
+        # v2: tight ring at the true place. The old paint blob
+        # (r up to 330px) covered south India and was labelled
+        # GOA — wrong geography, story not conveyed.
+        b["ring_r"] = max(40.0, min(96.0, 2400.0 / b["cam"][2]))
         tmp_d = ImageDraw.Draw(Image.new("RGBA", (4, 4)))
         b["cap_w"] = [_text_w(tmp_d, w[2], _font("serif", 44))
                       for w in b["words"]]
@@ -1078,19 +1086,34 @@ def render_map_story(p, wd, starts, total, brief, cfg=None):
         place = b["place"]
         px, py = proj(place[1], place[2])
 
-        # yellow paint highlight, south-to-north sweep
+        d = ImageDraw.Draw(frame, "RGBA")
+        # yellow disc + ink ring on the true place, paint sweep
         sweep = _ease(min(1.0, (t - b["start"]) / 0.9)) \
             if b["found"] or i == 0 else 1.0
-        blob, r = b["blob"], b["blob_r"]
-        if sweep >= 1.0:
-            frame.alpha_composite(blob, (int(px - r * 1.2 + jx),
-                                         int(py - r * 1.2 + jy)))
-        elif sweep > 0:
-            cut = int(blob.size[1] * (1 - sweep))
-            frame.alpha_composite(
-                blob.crop((0, cut, blob.size[0], blob.size[1])),
-                (int(px - r * 1.2 + jx), int(py - r * 1.2 + jy) + cut))
-        d = ImageDraw.Draw(frame, "RGBA")
+        r = b["ring_r"] * (0.55 + 0.45 * sweep)
+        if sweep > 0:
+            d.ellipse([px - r + jx, py - r + jy, px + r + jx,
+                       py + r + jy], fill=YELLOW + (165,))
+            d.ellipse([px - r + jx, py - r + jy, px + r + jx,
+                       py + r + jy], outline=INK + (255,), width=7)
+        # subject ring stays visible on actor beats (India /
+        # Portugal), so Goa never disappears from its own story
+        subj = b.get("subject")
+        if subj and subj[0] != place[0]:
+            sx2, sy2 = proj(subj[1], subj[2])
+            if -80 < sx2 < W + 80 and -80 < sy2 < H + 80:
+                sr2 = max(30.0, r * 0.62)
+                d.ellipse([sx2 - sr2, sy2 - sr2, sx2 + sr2, sy2 + sr2],
+                          fill=YELLOW + (150,),
+                          outline=INK + (255,), width=6)
+                sl = subj[0].upper()
+                slw = _text_w(d, sl, pin_f) + 26
+                d.rectangle([sx2 + sr2 + 10, sy2 - 26,
+                             sx2 + sr2 + 10 + slw, sy2 + 26],
+                            fill=SHEET + (242,),
+                            outline=INK + (120,), width=2)
+                d.text((sx2 + sr2 + 23, sy2 - 18), sl,
+                       font=pin_f, fill=INK + (255,))
 
         # dashed route arc from previous place
         prev = b["prev_place"]
@@ -1135,15 +1158,23 @@ def render_map_story(p, wd, starts, total, brief, cfg=None):
         d.text((lx + 15 + jx, pin_y - 88 + jy), label, font=pin_f,
                fill=INK + (255,))
 
-        # prop cut-out, pinned right of the place
-        prop_cx = min(max(px + 430, 300), W - 310)
-        prop_cy = min(max(py - 30, 330), H - 380)
-        s = _slap(age - 4)
-        if s:
-            _paste(frame, b["prop_img"], prop_cx + jx, prop_cy + jy, s)
+        # prop cut-out near the place it illustrates. Ships sit
+        # on the sea side (left/west for a west-coast story) —
+        # v1 put the Portuguese ship in the Bay of Bengal.
+        if b["prop_img"] is not None:
+            # fixed cut-out corner: pin-relative placement put
+            # the flag in the sea; ship stays sea-side left
+            if b["prop"] == "ship":
+                prop_cx, prop_cy = 430, H - 350
+            else:
+                prop_cx, prop_cy = W - 310, H - 350
+            s = _slap(age - 4)
+            if s:
+                _paste(frame, b["prop_img"], prop_cx + jx,
+                       prop_cy + jy, s * 0.82)
 
         # title card (typed reveal) + yellow tag
-        typed = int((t - b["start"]) * FPS * 0.9)
+        typed = int((t - b["start"]) * FPS * 1.7)
         card = _card_layer(i, b["card_text"], typed)
         s = _slap(age)
         if s:
@@ -1154,22 +1185,25 @@ def render_map_story(p, wd, starts, total, brief, cfg=None):
         if i % 2 == 1:
             s = _slap(age - 12)
             if s:
-                _paste(frame, b["marker"], 350 + jx, H - 320 + jy, s)
+                mx = W - 400 if b["prop"] == "ship" else 350
+                _paste(frame, b["marker"], mx + jx, H - 320 + jy, s)
 
         # ransom-note big number
         if b["big"]:
             digits = b["digits"]
             total_w = sum(x.size[0] for x in digits) - 14 * len(digits)
-            x = (W - total_w) / 2
+            cx_big = min(max(px, total_w / 2 + 60), W - total_w / 2 - 260)
+            y_big = min(max(py + 300, 580), H - 300)
+            x = cx_big - total_w / 2
             for j, layer in enumerate(digits):
                 s = _slap(age - 8 - j * 3)
                 if s:
                     _paste(frame, layer, x + layer.size[0] / 2 + jx,
-                           660 + jy, s)
+                           y_big + jy, s)
                 x += layer.size[0] - 14
             if b.get("unit") and age > 8 + len(digits) * 3:
                 _paste(frame, b["unit"],
-                       W / 2 + total_w / 2 + 150 + jx, 660 + jy)
+                       cx_big + total_w / 2 + 150 + jx, y_big + jy)
 
         # footer
         d = ImageDraw.Draw(frame, "RGBA")
@@ -1208,22 +1242,20 @@ def render_map_story(p, wd, starts, total, brief, cfg=None):
     proc.wait()
 
     # audio: voice + synthesized SFX + low pad, amix normalize=0
-    sfx, pad = _synth_audio(beats, total)
-    sfx_path, pad_path = (os.path.join(wd, "_sfx.wav"),
-                          os.path.join(wd, "_pad.wav"))
+    sfx, _pad = _synth_audio(beats, total)   # pad removed in v2
+    sfx_path = os.path.join(wd, "_sfx.wav")
     _write_wav(sfx_path, sfx)
-    _write_wav(pad_path, pad)
     voice = os.path.join(wd, "voice.wav")
     inputs = ["-i", silent]
     if os.path.exists(voice):
         inputs += ["-i", voice]
-    inputs += ["-i", sfx_path, "-i", pad_path]
+    inputs += ["-i", sfx_path]
     nv = 1 if os.path.exists(voice) else 0
-    filt = (f"[{1 + nv}:a]volume=0.55[s];[{2 + nv}:a]volume=0.8[m];")
+    filt = f"[{1 + nv}:a]volume=1.2[s];"
     if nv:
-        filt += "[1:a]volume=1.0[v];[v][s][m]amix=inputs=3:normalize=0"
+        filt += "[1:a]volume=1.0[v];[v][s]amix=inputs=2:normalize=0"
     else:
-        filt += "[s][m]amix=inputs=2:normalize=0"
+        filt += "[s]anull"
     filt += ",alimiter=limit=0.89[a]"
     subprocess.run(
         ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"] + inputs +
