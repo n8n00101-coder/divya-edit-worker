@@ -20,14 +20,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import map_story
 
 LINES = [
-    "Why did Goa stay Portuguese long after India became free?",
-    "In 1510, Portuguese ships captured Goa on India's west coast.",
-    "Portugal ruled this small coast for 451 years.",
-    "Then India decided the wait was over.",
+    "India became free in 1947. But Goa stayed Portuguese. Why?",
+    "In 1510, Portuguese ships captured Goa, on India's west coast.",
+    "Portugal then ruled this small coast for 451 years.",
+    "In 1961, India decided the wait was over.",
     "Operation Vijay began on 17 December 1961.",
-    "In just 36 hours, the Indian army reached Panaji.",
-    "On the evening of 19 December 1961, Portugal surrendered in Panaji.",
-    "And in 1987, Goa finally became a full state of India.",
+    "In just 36 hours, Indian forces reached Panaji, Goa's capital.",
+    "On 19 December 1961, Portugal surrendered in Panaji.",
+    "Goa joined India, and in 1987 became a full Indian state.",
 ]
 DURS = [4.4, 4.6, 4.2, 3.6, 4.2, 4.2, 4.8, 4.4]
 
@@ -51,17 +51,11 @@ def main():
     plan_in = {"title": "The 451 Year Wait", "topic": "Goa 1961",
                "scenes": scenes}
 
-    sr = 44100
-    sig = np.zeros(int(total * sr), np.float32)
-    for s0, dur in zip(starts, DURS):
-        tt = np.arange(int(dur * sr)) / sr
-        seg = 0.20 * np.sin(2 * np.pi * (175 + 25 * np.sin(2 * np.pi * 2.1 * tt)) * tt)
-        seg *= np.minimum(1, np.minimum(tt, dur - tt) / 0.08)
-        i0 = int(s0 * sr)
-        sig[i0:i0 + len(seg)] += seg.astype(np.float32)
-    with wave.open(os.path.join(wd, "voice.wav"), "wb") as wf:
-        wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr)
-        wf.writeframes((sig * 32767).astype(np.int16).tobytes())
+    # v2: NO tone voice, NO pad. Ajju rejected the background
+    # sound; rig renders clean SFX only and says voice missing.
+    _vw = os.path.join(wd, "voice.wav")
+    if os.path.exists(_vw):
+        os.remove(_vw)
 
     assert map_story.extract_places("from Goa to Portugal")[0][0] == "Goa"
     assert map_story.big_number(LINES) == ("451", 2), map_story.big_number(LINES)
