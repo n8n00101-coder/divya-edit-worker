@@ -274,6 +274,10 @@ def audit_footage_share(scenes, cfg, target=0.70):
     elif (cfg or {}).get("tab_style") in ("motion_graphics",
                                           "kinetic_typography"):
         return []  # explicit code-drawn Tab long: no footage floor
+    elif (cfg or {}).get("tab_style") == "documentary":
+        target = 0.70  # footage style at any length
+    elif (cfg or {}).get("tab_style") == "hybrid":
+        target = 0.40
     elif (cfg or {}).get("kind") != "long":
         return []
     have, total, share = footage_share(scenes)

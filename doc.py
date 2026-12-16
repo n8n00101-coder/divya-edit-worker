@@ -2563,7 +2563,13 @@ def _attach_broll(p, wd, all_scenes=False, cfg=None, pool=None,
     scenes = p["scenes"]
     n = len(scenes)
     orientation = cfg.get("orientation", "portrait")
-    every = all_scenes or cfg.get("footage_only") or cfg.get("kind") == "long"
+    # Tab documentary/hybrid are footage styles at ANY length:
+    # the short ~55% target could never reach the documentary
+    # 70% floor and left hybrid scene beats uncovered.
+    _tab_footage = cfg.get("tab_style") in ("documentary",
+                                            "hybrid")
+    every = (all_scenes or cfg.get("footage_only")
+             or cfg.get("kind") == "long" or _tab_footage)
     if every:
         # Wave 4aj: taste films count every beat in FG-SHARE —
         # excluding the last scene capped share at 8/9 (89%).
@@ -2602,7 +2608,10 @@ def _attach_broll(p, wd, all_scenes=False, cfg=None, pool=None,
     # Taste-guarantee: taste jobs verify footage strictly — only a
     # vision PASS enters the film; unverified/undecided candidates
     # re-plan instead of shipping as keyword-only fallbacks.
-    _strict_taste = bool(p.get("taste_profile"))
+    # Tab documentary/hybrid strip taste_profile (Tab is the
+    # style authority) but are footage films all the same:
+    # vision PASS only, never keyword-only off-topic stock.
+    _strict_taste = bool(p.get("taste_profile")) or _tab_footage
     if _strict_taste and getattr(pool, "verifier", None) is None:
         try:
             import broll_verify as _bv_taste
@@ -2817,7 +2826,14 @@ def _attach_broll(p, wd, all_scenes=False, cfg=None, pool=None,
                 print(f"broll scene {i + 1}: replacement also dark "
                       "— beat left unattached")
                 continue
-        entry = {"dir": fdir, "frames": nframes}
+        # Provenance rides the entry: tab_qc / clip-reuse judge
+        # the real clip id + vision verdict, not the frame dir
+        # (unique per scene by construction, reuse-invisible).
+        entry = {"dir": fdir, "frames": nframes,
+                 "clip_id": rec.get("clip_id"),
+                 "provider": rec.get("provider"),
+                 "query": rec.get("query"),
+                 "verify": rec.get("verify")}
         if dur_s > 4.0:
             rec2 = _pool_assign(i + 1, queries, dur_s / 2, dl,
                                orientation=orientation, line=str(sc.get("vo") or ""),

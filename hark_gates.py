@@ -531,10 +531,17 @@ def tab_checks(plan):
     # TAB-STYLE: selectable style honored.
     style_ok, style_detail = True, f"style={style}"
     if style == "documentary":
+        # bg_type=="footage" fires on ANY one clip; a
+        # documentary needs real footage on >=70% of scenes
+        # (FG-SHARE target), not a token clip over cards.
+        _clip_share = (sum(1 for s in scenes if s.get("clip"))
+                       / len(scenes)) if scenes else 0.0
         style_ok = (plan.get("bg_type") == "footage"
+                    and _clip_share >= 0.7
                     and plan.get("grade") == "filmic"
                     and plan.get("vignette") == "light")
-        style_detail += (" (needs footage bg, filmic grade, "
+        style_detail += (f" (footage on {_clip_share:.0%} of "
+                         "scenes, floor 70%, filmic grade, "
                          "light vignette)")
     elif style == "kinetic_typography":
         kinds = [str(s.get("graphic") or s.get("kind") or "")
@@ -548,8 +555,15 @@ def tab_checks(plan):
         modes = [s.get("scene_mode") for s in scenes]
         alt = all(modes[i] != modes[i - 1]
                   for i in range(1, len(modes))) if modes else False
-        style_ok = bool(modes) and alt
-        style_detail += f" (scene modes alternate: {alt})"
+        # Alternating labels alone passed with zero footage:
+        # every scene-mode beat must carry a real clip.
+        _scene_no_clip = [i for i, s in enumerate(scenes)
+                          if s.get("scene_mode") == "scene"
+                          and not s.get("clip")]
+        style_ok = bool(modes) and alt and not _scene_no_clip
+        style_detail += (f" (scene modes alternate: {alt}, "
+                         f"scene beats without footage: "
+                         f"{_scene_no_clip})")
     elif style in ("detective_board", "map_zoom",
                    "line_draw_sketch", "split_screen_vs",
                    "search_headline"):

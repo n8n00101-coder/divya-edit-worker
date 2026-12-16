@@ -13,11 +13,15 @@ the normal path's own plan, TTS voice and word timings, ducked
 music + per-beat SFX from the renderer, then hark_gates.
 tab_checks (real measured loudness) AND tab_styles.frame_qc on
 the finished MP4. Any gate FAIL raises: no delivery dressed as
-a Tab film. The other Tab styles (documentary/hybrid need real
-footage routing; detective_board/map_zoom/line_draw_sketch/
-split_screen_vs/search_headline frames exist in creative_brain
-but have no caption-safe film renderer yet) fail honestly by
-name instead of silently rendering a normal short.
+a Tab film. Documentary/hybrid (PR #291) render over real
+per-scene footage frames from doc._attach_broll and fail
+honestly below their footage floors (documentary 70% of
+runtime, hybrid every scene beat) counting only frames
+verified real on disk. The remaining Tab styles
+(detective_board/map_zoom/line_draw_sketch/split_screen_vs/
+search_headline frames exist in creative_brain but have no
+caption-safe film renderer yet) fail honestly by name instead
+of silently rendering a normal short.
 """
 import json
 import os
@@ -109,6 +113,34 @@ def script_rules(style):
         "words that fit two lines.")
 
 
+def _real_footage(info):
+    """A broll entry counts only if its frames are really on
+    disk and readable: dir + frame count + first/mid frame
+    files that decode and are not near-black/uniform. A
+    truthy dict with a missing dir rendered as a dark void
+    with sparks while coverage counted it as footage."""
+    try:
+        if not isinstance(info, dict):
+            return False
+        d = info.get("dir")
+        n = int(info.get("frames") or 0)
+        if not d or n <= 0 or not os.path.isdir(d):
+            return False
+        from PIL import Image
+        import numpy as np
+        for idx in {1, max(1, n // 2)}:
+            fp = os.path.join(d, f"f{idx:05d}.jpg")
+            if not os.path.isfile(fp) or os.path.getsize(fp) < 500:
+                return False
+            a = np.asarray(Image.open(fp).convert("L")
+                           .resize((64, 36)), dtype=float)
+            if a.mean() < 12.0 or a.std() < 4.0:
+                return False
+        return True
+    except Exception:
+        return False
+
+
 def _retime(plan, starts, total):
     """build_tab_plan spreads sentences evenly; the film runs on
     real TTS timing. Beat/scene i starts at its voice start
@@ -198,17 +230,38 @@ def render_tab_video(p, wd, starts, total, brief, style, cfg=None):
     # Real footage doc._attach_broll already chose/verified for
     # these exact scenes (shared no-repeat pool on long jobs).
     _broll = p.get("broll") or {}
-    beat_frames = [(_broll.get(i) or _broll.get(str(i)))
-                   if style in FOOTAGE_STYLES else None
-                   for i in range(len(scenes))]
-    _cov = (sum(1 for x in beat_frames if x) / len(scenes)
-            if scenes else 0.0)
-    _floor = 0.6 if style == "documentary" else 0.4
-    if style in FOOTAGE_STYLES and _cov < _floor:
+    # Only frames verified real on disk count or render; an
+    # invalid entry is dropped, never a dark-void beat that
+    # coverage claims as footage.
+    beat_frames = []
+    for i in range(len(scenes)):
+        _info = ((_broll.get(i) or _broll.get(str(i)))
+                 if style in FOOTAGE_STYLES else None)
+        beat_frames.append(_info if _real_footage(_info) else None)
+    # Duration-weighted coverage: one long uncovered scene is
+    # most of the film even when scene-count share looks fine.
+    _bounds = [0.0] + [float(starts[i]) if i < len(starts) else 0.0
+                       for i in range(1, len(scenes))] \
+        + [float(total)]
+    _durs = [max(0.0, _bounds[i + 1] - _bounds[i])
+             for i in range(len(scenes))]
+    _cov = (sum(d for d, x in zip(_durs, beat_frames) if x)
+            / sum(_durs)) if sum(_durs) > 0 else 0.0
+    # Documentary floor aligns with FG-SHARE's 70% long target;
+    # hybrid alternates card/scene, so every scene-mode (odd)
+    # beat must carry real footage, not just a 40% average.
+    _floor = 0.7 if style == "documentary" else 0.4
+    _scene_missing = [i for i in range(1, len(scenes), 2)
+                      if style == "hybrid" and not beat_frames[i]]
+    if style in FOOTAGE_STYLES and (_cov < _floor
+                                    or _scene_missing):
         raise RuntimeError(
             f"TAB {style} footage floor: real footage on "
-            f"{_cov:.0%} of scenes (floor {_floor:.0%}) — "
-            f"refusing cards dressed as a footage film")
+            f"{_cov:.0%} of runtime (floor {_floor:.0%})"
+            + (f", hybrid scene beats without footage: "
+               f"{_scene_missing}" if _scene_missing else "")
+            + " — refusing cards/dark void dressed as a "
+              "footage film")
     sources = [str(s.get("source_ref") or s.get("source") or "")
                for s in scenes]
     plan = tab_styles.build_tab_plan(
@@ -254,6 +307,13 @@ def render_tab_video(p, wd, starts, total, brief, style, cfg=None):
     fails = [c for c in checks if c.get("status") == "FAIL"]
     record = {"style": style, "width": width, "height": height,
               "footage_share": round(_cov, 3),
+              "footage_sources": [
+                  {"scene": i + 1,
+                   "clip_id": (x or {}).get("clip_id"),
+                   "provider": (x or {}).get("provider"),
+                   "query": (x or {}).get("query"),
+                   "verify": (x or {}).get("verify")}
+                  for i, x in enumerate(beat_frames) if x],
               "title_lines": title_lines,
               "beats": [{"kind": b["kind"], "start": b["start"],
                          "end": b["end"], "data": b["data"],
