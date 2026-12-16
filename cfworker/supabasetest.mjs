@@ -183,8 +183,8 @@ const u = freshUser();
   check(r.json.intent === "supabase" && r.json.connected && r.json.pending === false && r.json.projects.length === 3 && !r.text.includes(GOOD), "chat with token: real project list", r.json); }
 { const r = await chat(u, "create a todo app with Supabase database");
   const j = jobsOf(u.num, "agent")[0];
-  check(r.json.intent === "app" && r.json.agent_started && j && j.task.includes(`SUPABASE_URL=https://${REF1}.supabase.co`) && j.task.includes(PUB), "wired Supabase env reaches the app agent job", r.json);
-  check(j && !j.task.includes(SECRET) && !j.task.includes(GOOD) && /pending/.test(r.json.reply), "agent job has no secret/token; schema still honest pending", r.json.reply); }
+  check(r.json.intent === "fullstack" && r.json.agent_started && r.json.stages && r.json.stages[0].id === "supabase" && r.json.stages[0].status === "done" && j && j.task.includes(`SUPABASE_URL=https://${REF1}.supabase.co`) && j.task.includes(PUB), "wired Supabase env reaches the frontend agent job; supabase stage done", r.json);
+  check(j && !j.task.includes(SECRET) && !j.task.includes(GOOD) && /Supabase backend — done/.test(r.json.reply), "agent job has no secret/token; schema stage verified, not faked", r.json.reply); }
 { const u6 = freshUser(); const before = sbCalls.length;
   const r = await chat(u6, `Supabase setup cheyu ${GOOD}`);
   check(!(r.json.reply || "").includes(GOOD) && !(store.get(`h:${u6.num}`) || "").includes(GOOD) && !store.get(`ukey:${u6.num}:supabase`) && sbCalls.length === before, "token pasted in chat: blocked, redacted, never used", r.json); }

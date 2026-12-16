@@ -146,8 +146,35 @@ for (const msg of ["Supabase setup cheyu", "Supabase database setup cheyu"]) {
   check(r.json.intent === "supabase" && r.json.pending && pendingOf(u.num, "supabase") && /pending/.test(r.json.reply), `supabase pending: ${msg}`, r.json);
 }
 { const u = freshUser(); const r = await chat(u, "create a todo app with Supabase database");
-  const j = jobsOf(u.num, "agent")[0];
-  check(r.json.intent === "app" && r.json.agent_started && pendingOf(u.num, "supabase") && j && /Supabase/.test(j.task) && /database/.test(j.task) && /pending/.test(r.json.reply), "todo+Supabase: agent app + pending Supabase, not faked", { r: r.json, task: j && j.task }); }
+  const j = jobsOf(u.num, "agent")[0]; const plan = pendingOf(u.num, "fullstack");
+  check(r.json.intent === "fullstack" && r.json.agent_started && plan && JSON.stringify(plan.stages.map(x => x.id)) === '["supabase","frontend"]' && plan.stages[0].status === "blocked" && plan.stages[0].blocker === "no_supabase_token" && plan.stages[1].status === "running" && j && /Supabase/.test(j.task) && /blocked/.test(r.json.reply), "todo+Supabase: staged plan supabase(blocked, honest) -> frontend agent, not faked", { r: r.json, plan, task: j && j.task }); }
+
+// --- Fullstack combined order (v233): ONE staged plan, no stage dropped ---
+{ const u = freshUser(); const d0 = dispatches.length;
+  const r = await chat(u, "server setup cheyu, API keys setup cheyu, Supabase backend setup cheyu, frontend app build cheyu");
+  const plan = pendingOf(u.num, "fullstack"); const j = jobsOf(u.num, "agent")[0];
+  check(r.json.intent === "fullstack" && plan && JSON.stringify(plan.stages.map(x => x.id)) === '["server","keys","supabase","frontend"]'
+    && plan.stages[0].status === "blocked" && plan.stages[0].blocker === "no_authorized_cloudflare_token"
+    && plan.stages[1].status === "blocked" && plan.stages[1].blocker === "official_account_required"
+    && plan.stages[2].status === "blocked" && plan.stages[2].blocker === "no_supabase_token"
+    && plan.stages[3].status === "running" && r.json.agent_started && j && /fullstack plan/.test(j.task) && /Do not fake/.test(j.task)
+    && plan.state === "running" && /server/.test(r.json.reply) && /Supabase/.test(r.json.reply),
+    "combined server+keys+Supabase+app: staged plan in order, honest blocked stages, frontend runs", { r: r.json, plan }); }
+{ const u = freshUser(); const r = await chat(u, "fullstack app build cheyu");
+  const plan = pendingOf(u.num, "fullstack");
+  check(r.json.intent === "fullstack" && plan && plan.stages.length === 4, "bare 'fullstack' word stages all four", { r: r.json, plan }); }
+// Continuing stages: a plan whose server stage was running, chain now
+// gone with no server provisioned -> status ask reconciles it blocked
+// (never done) and CONTINUES keys -> supabase -> frontend.
+{ const u = freshUser();
+  const id = "fsplan-test-1";
+  store.set(`chatjob:${id}`, JSON.stringify({ id, user: u.num, kind: "fullstack", state: "running", request: "server + keys + Supabase + todo app build cheyu", lang: "te", at: Date.now(), upd: Date.now(), stages: [{ id: "server", status: "running" }, { id: "keys", status: "pending" }, { id: "supabase", status: "pending" }, { id: "frontend", status: "pending" }] }));
+  store.set(`chatpending:${u.num}:fullstack`, id);
+  const r = await chat(u, "fullstack ayindha?");
+  const plan = pendingOf(u.num, "fullstack");
+  check(r.json.intent === "fullstack" && plan.stages[0].status === "blocked" && plan.stages[0].blocker === "server_not_provisioned"
+    && plan.stages[1].status === "blocked" && plan.stages[2].status === "blocked" && plan.stages[3].status === "running"
+    && jobsOf(u.num, "agent").length === 1, "fullstack status ask reconciles + continues remaining stages", { r: r.json, plan }); }
 
 // --- Apps: real agent job, requirements in the task ---
 for (const msg of ["build a todo app for me", "naaku oka todo app cheyu", "oka app cheyu database tho", "make an app with login and database", "create an app and deploy it", "create a todo app"]) {

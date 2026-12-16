@@ -12011,6 +12011,24 @@ function explicitChatIntent(text) {
   const order = /\b(cheyu|cheyyi|chey|chesi|chesko|cheyandi|cheyyandi|add|create|setup|connect|conncet|build|make|develop|start|provision|install|kavali|theesko|teeskoni)\b|\bset\s+up\b/.test(t);
   if (!order) return null;
   const existingDeploy = /\b(app|site|website)\b[^.?!]{0,40}\b(server\s+lo|deploy)\b/.test(t) && !/\b(build|create|make|develop|kotha|oka|new|todo)\b/.test(t);
+  // v233 fullstack order: a COMBINED order (server + keys + Supabase
+  // backend + frontend/app, or the word fullstack) must become ONE
+  // staged plan in that order — never a single kind. Before this, the
+  // app check below claimed "server + Supabase + app build" alone and
+  // the server/keys stages silently vanished (Dec 15 audit).
+  if (!existingDeploy && !/\b(video|reel|short)\b/.test(t)) {
+    const sixAsk = /(\b(6|six|aaru)\b[^.?!]{0,30}\bservers?\b|\bservers?\s+(anni|all)\b|\b(anni|all)\s+servers?\b)/.test(t);
+    const fsWord = /\bfull[\s-]?stack\b/.test(t);
+    const st = {
+      server: !sixAsk && /\bservers?\b/.test(t),
+      keys: /\b(api\s*keys?|ai\s+model\s+keys?|model\s+keys?|keys)\b/.test(t),
+      supabase: /\bsupabase\b/.test(t) || (fsWord && /\bbackend\b/.test(t)) || (/\bbackend\b/.test(t) && /\b(frontend|front-end|app|application)\b/.test(t)),
+      frontend: /\b(app|application|frontend|front-end)\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t),
+    };
+    if (fsWord) { st.server = st.keys = st.supabase = st.frontend = true; }
+    const stages = ["server", "keys", "supabase", "frontend"].filter(k => st[k]);
+    if (stages.length >= 2) return { kind: "fullstack", stages };
+  }
   if (/\b(app|application)\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !existingDeploy && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", supabase: /\bsupabase\b/.test(t) };
   if (/\bsupabase\b/.test(t)) return { kind: "supabase" };
   if (/(\b(6|six|aaru)\b[^.?!]{0,30}\bservers?\b|\bservers?\s+(anni|all)\b|\b(anni|all)\s+servers?\b)/.test(t)) return { kind: "six-servers" };
@@ -12392,6 +12410,116 @@ function vgReply(rec, en) {
     ? "Saved as pending — YouTube's official metadata route did not return this video (private, removed, or embedding disabled). I did not scrape it or bypass anything, and nothing is set up."
     : "Pending ga save chesa — YouTube official metadata route ee video ni ivvaledu (private, removed, leda embedding disabled). Scrape cheyyaledhu, emi bypass cheyyaledhu, emi setup avvaledu.";
 }
+
+// ===== Fullstack staged plan (v233, Dec 15 audit fix) =====
+// One combined order = one durable plan, stages server -> keys ->
+// supabase -> frontend, each with an honest state (pending / running /
+// done / blocked + blocker). Server and keys share the single setup
+// chain, so stages run SEQUENTIALLY: fullstackAdvance starts the first
+// pending stage, stops at a running one, and is re-entered when the
+// chain finalizes (setupFinalize) or the user asks status. A blocked
+// stage (no authorized token, no email) is recorded and the next
+// runnable stage still proceeds — nothing is faked as done, and the
+// frontend agent is told plainly which backend stages are not proven.
+const FULLSTACK_STAGES = ["server", "keys", "supabase", "frontend"];
+async function fullstackPlanGet(env, n) {
+  const id = await env.KV.get(`chatpending:${n}:fullstack`).catch(() => null);
+  if (!id) return null;
+  const rec = parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null));
+  return rec && Array.isArray(rec.stages) ? rec : null;
+}
+async function fullstackPlanSave(env, plan) {
+  plan.upd = Date.now();
+  const sts = plan.stages.map(x => x.status);
+  plan.state = sts.every(x => x === "done") ? "done" : sts.some(x => x === "running") ? "running" : "pending";
+  await env.KV.put(`chatjob:${plan.id}`, JSON.stringify(plan), { expirationTtl: 86400 * 90 });
+  await env.KV.put(`chatpending:${plan.user}:fullstack`, plan.id, { expirationTtl: 86400 * 90 });
+  return plan;
+}
+async function fullstackRunStage(env, u, lang, plan, stage) {
+  const en = lang === "en";
+  if (stage === "server") {
+    const cur = await serversList(env, u.n).catch(() => ({ servers: [] }));
+    if (cur.servers.length >= 1) return { status: "done", note: "one authorized server already set up" };
+    const email = await chatUserEmail(env, u);
+    if (!email) return { status: "blocked", blocker: "no_account_email" };
+    const r = await serversProvision(env, { n: u.n, acct: { ...((u && u.acct) || {}), email }, tok: u.tok || "" }, { scopedConsent: scopedChatConsent("server") }, lang).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
+    if (r && r.ok) return { status: "running", job: r.job || null };
+    if (r && r.alreadyRunning) return { status: "running", note: "setup chain already running" };
+    if (r && /already set up/i.test(r.error || "")) return { status: "done", note: r.error };
+    return { status: "blocked", blocker: r && r.needsToken ? "no_authorized_cloudflare_token" : String((r && r.blocker) || "setup_not_started"), note: (r && r.error) || "" };
+  }
+  if (stage === "keys") {
+    if (await env.KV.get(`setupchain:${u.n}`).catch(() => null)) return { status: "running", note: "setup chain already running" };
+    const r = await chatStartKeys(env, u, lang, null, null, scopedChatConsent("keys", {})).catch(e => ({ setup_started: false, reply: String((e && e.message) || e).slice(0, 160) }));
+    if (r && r.setup_started) return { status: "running" };
+    const fin = parseRec(await env.KV.get(`setupdone:${u.n}`).catch(() => null));
+    const official = fin && Object.values(fin.failReason || {}).some(x => /official-account-required/.test(String(x)));
+    return { status: "blocked", blocker: official ? "official_account_required" : "keys_not_started", note: (r && r.reply) || "" };
+  }
+  if (stage === "supabase") {
+    const token = await supabaseTokenFor(env, u.n);
+    if (!token) return { status: "blocked", blocker: "no_supabase_token", note: en ? "connect your own Supabase access token in the secure card" : "nee own Supabase access token ni secure card lo connect cheyyi" };
+    const wired = await supabaseWiring(env, u.n);
+    if (!wired) return { status: "blocked", blocker: "project_not_wired", note: en ? "wire a Supabase project first" : "mundhu Supabase project wire cheyyi" };
+    const setup = await supabaseSetupState(env, u.n, wired.ref);
+    if (setup) return { status: "done", note: `schema verified (${setup.template})` };
+    const done = await supabaseApplyTemplate(env, u.n, token, wired.ref, /\\btodo\\b/i.test(plan.request || "") ? "todo" : "app_basics", "");
+    if (done.ok) return { status: "done", note: `schema/Auth/RLS verified (${done.setup.template})` };
+    return { status: "blocked", blocker: done.blocker || ("provider_" + ((done.provider && done.provider.status) || "network")), note: "stopped at " + (done.stage || "setup") };
+  }
+  // frontend
+  const sbWired = await supabaseWiring(env, u.n).catch(() => null);
+  const sbSetup = sbWired ? await supabaseSetupState(env, u.n, sbWired.ref).catch(() => null) : null;
+  const stageLine = plan.stages.map(x => `${x.id}=${x.status}${x.blocker ? "(" + x.blocker + ")" : ""}`).join(", ");
+  const sbEnv = sbWired ? ` Supabase app env is REAL and wired (publishable key only, RLS-governed; no secret/service_role key exists in this job): SUPABASE_URL=${sbWired.url} SUPABASE_PUBLISHABLE_KEY=${sbWired.publishableKey}. Use these exact env names. ${sbSetup ? `Schema VERIFIED (${sbSetup.template}): tables ${sbSetup.tables.join(", ")} with RLS. Use exactly these tables; do not invent others.` : "Tables/schema/Auth/RLS are NOT proven to exist — build against the env, and report schema setup as pending unless you verified it."}` : "";
+  const task = String(plan.request || "").slice(0, 1200) + `\nThis is the FRONTEND stage of a staged fullstack plan (server -> keys -> supabase -> frontend). Stage states now: ${stageLine}.\nBuild this app itself as ONE self-contained index.html and test it with html_app_check. Keep each file_write/file_append under 2500 characters (append in parts). Do not call publish_app: the finished index.html is served back to the owner only.${sbEnv} Do not fake a server, backend, database, login or deploy: any stage not marked done above is pending/blocked — wire a clear configuration point and report it as pending.`;
+  const r = await chatStartAgentJob(env, u.n, task, lang, {}).catch(() => ({ ok: false, error: "dispatch" }));
+  if (r.ok) return { status: "running", job: r.job || null };
+  if (r.error === "busy") return { status: "pending", blocker: "agent_busy", note: "an agent job is already running; frontend starts after it" };
+  return { status: "blocked", blocker: r.error || "dispatch", note: r.msg || "" };
+}
+async function fullstackAdvance(env, n, u0, lang0) {
+  const plan = await fullstackPlanGet(env, n).catch(() => null);
+  if (!plan || plan.state === "done") return plan;
+  const u = u0 && u0.n === n ? u0 : { n };
+  const lang = lang0 || plan.lang || "te";
+  // Reconcile a running stage whose machinery has finished, from real
+  // records only — a chain that ended without the result is blocked,
+  // never done.
+  for (const st of plan.stages) {
+    if (st.status !== "running") continue;
+    if (st.id === "server" || st.id === "keys") {
+      if (await env.KV.get(`setupchain:${n}`).catch(() => null)) return fullstackPlanSave(env, plan);
+      if (st.id === "server") {
+        const cur = await serversList(env, n).catch(() => ({ servers: [] }));
+        if (cur.servers.length >= 1) { st.status = "done"; delete st.blocker; }
+        else { st.status = "blocked"; st.blocker = "server_not_provisioned"; }
+      } else {
+        const kl = await setupKeyList(env, n).catch(() => ({ count: 0 }));
+        if (Number(kl.count || 0) > 0) { st.status = "done"; delete st.blocker; st.note = kl.count + " working keys"; }
+        else { st.status = "blocked"; st.blocker = "keys_not_created"; }
+      }
+    } else if (st.id === "frontend") {
+      const aj = await agentJobFor(env, n).catch(() => null);
+      if (aj && ["queued", "running"].includes(aj.state)) return fullstackPlanSave(env, plan);
+      if (aj && aj.state === "done") { st.status = "done"; delete st.blocker; }
+      else if (aj) { st.status = "blocked"; st.blocker = "agent_" + aj.state; }
+    }
+  }
+  for (const st of plan.stages) {
+    if (st.status !== "pending") continue;
+    const r = await fullstackRunStage(env, u, lang, plan, st.id).catch(e => ({ status: "blocked", blocker: "stage_error", note: String((e && e.message) || e).slice(0, 160) }));
+    st.status = r.status; st.blocker = r.blocker || undefined; st.note = r.note || undefined; st.job = r.job || undefined; st.at = Date.now();
+    await fullstackPlanSave(env, plan);
+    if (st.status === "running" || st.status === "pending") break; // sequential: wait for this stage
+  }
+  return fullstackPlanSave(env, plan);
+}
+function fullstackStageLine(plan, en) {
+  const names = { server: en ? "server" : "server", keys: en ? "API keys" : "API keys", supabase: "Supabase backend", frontend: en ? "frontend app" : "frontend app" };
+  return plan.stages.map((x, i) => `${i + 1}. ${names[x.id]} — ${x.status}${x.blocker ? " (" + x.blocker + ")" : ""}`).join("\n");
+}
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
@@ -12409,8 +12537,24 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
       return chatStartKeys(env, u, lang, ask.providers || null, null, scopedChatConsent("keys", { source: "fresh-pending-ask", providers: ask.providers || null }));
     }
   }
+  // Fullstack status ask reads the staged plan record, never the brain.
+  if (/\bfull[\s-]?stack\b/i.test(raw) && /\b(ayindha|ayyindha|ayipoyindha|status|progress|ekkada|entha)\b/i.test(raw)) {
+    const plan = await fullstackAdvance(env, u.n, u, lang).catch(() => null);
+    if (!plan) return { reply: en ? "No fullstack plan is on record yet — say the full order (server + Supabase + app) and I'll stage it." : "Fullstack plan inka record lo ledhu — full order cheppu (server + Supabase + app), stages ga start chestha.", intent: "fullstack", pending: true };
+    return { reply: (en ? "Fullstack plan stages:\n" : "Fullstack plan stages:\n") + fullstackStageLine(plan, en), intent: "fullstack", pending: plan.state !== "done", pending_job: plan.id, stages: plan.stages };
+  }
   const it = explicitChatIntent(raw);
   if (!it) return null;
+  if (it.kind === "fullstack") {
+    const plan = await chatPendingJob(env, u.n, "fullstack", { request: raw.slice(0, 1200), lang, stages: it.stages.map(id => ({ id, status: "pending" })) });
+    const advanced = await fullstackAdvance(env, u.n, u, lang).catch(() => plan);
+    const p2 = advanced || plan;
+    const fe = p2.stages.find(x => x.id === "frontend");
+    const head = en
+      ? "Fullstack order staged — I will run it in order and report each stage honestly (blocked means a real blocker, never faked done):\n"
+      : "Fullstack order stages ga pettanu — order lone run chestha, prathi stage honest ga cheptha (blocked ante real blocker, fake done kaadhu):\n";
+    return { reply: head + fullstackStageLine(p2, en), intent: "fullstack", pending: p2.state !== "done", pending_job: p2.id, stages: p2.stages, agent_started: !!(fe && fe.status === "running"), setup_started: p2.stages.some(x => (x.id === "server" || x.id === "keys") && x.status === "running") };
+  }
   if (it.kind === "key-value-question") return { reply: en ? "I never show API key values in chat — your keys stay sealed. I can tell you how many are working, or set up new ones if you say so." : "API key values chat lo eppudu chupinchanu — keys sealed ga untayi. Enni pani chesthunnayo cheppagalanu, leda kothavi setup cheyamante chestha.", intent: "keys", pending: false };
   if (it.kind === "video-link-setup") {
     const rec = await chatPendingJob(env, u.n, "video-link-setup", { url: it.url, request: raw.slice(0, 600), fetched: false, nextStage: "video understanding + official-source verification + safety scan" });
@@ -12958,6 +13102,7 @@ async function setupFinalize(env, n, done) {
     }
   } catch {}
   try { await onboardAdvance(env, n); } catch {}
+  try { await fullstackAdvance(env, n); } catch {} // v233: a finished server/keys chain continues the staged fullstack plan
   return { referralCode: code, weeklyFree: TOK.WEEKLY_FREE, weekEnds: istWeekEnd(), keys, auto };
 }
 // ===== v39 Phase 2: autonomous self-monitoring + self-provisioning =====
