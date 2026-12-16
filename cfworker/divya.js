@@ -3677,6 +3677,10 @@ async function doPostYoutubeInner(env, n, o, en = false) {
     else return { ok: false, kind: "nochchannel", code: 400, error: en ? `The account ${entry.email} has no YouTube channel behind it — I re-checked just now. Create a channel on that account, or connect the account that holds your channel (pick the channel identity when Google asks), then try again.` : `Aa account (${entry.email}) ki YouTube channel ledhu — ippude malli check chesa. Aa account lo channel create cheyyi, leda nee channel unna account connect cheyyi (Google adiginappudu channel identity select cheyyi), tarvatha malli try cheyyi.` };
   }
   const tg = ytTestGuard(o, entry, en); if (tg.refusal) return tg.refusal;
+  // A named publishAt that is garbage/past/too-near must refuse:
+  // silently dropping it uploaded immediately (public when privacy
+  // was public) instead of scheduling. Tests strip publishAt.
+  if (!tg.test && String(o.publishAt || "").trim()) { const pa = Date.parse(String(o.publishAt).trim()); if (isNaN(pa) || pa < Date.now() + 60000) return { ok: false, kind: "bad_publish_at", code: 400, error: en ? "That schedule time is not a valid future time (give at least a minute ahead). Nothing was uploaded." : "Aa schedule time correct future time kaadhu (kanisam oka nimisham mundhu ivvu). Em upload avvaledu." }; }
   let t = await ytToken(env, n, acctId);
   if (!t && !o.account) {
     // v97: no account named — if the default account has no usable
@@ -3694,7 +3698,9 @@ async function doPostYoutubeInner(env, n, o, en = false) {
   }
   const title = String(o.title || "").slice(0, 100) || "Julie video";
   const desc = String(o.description || "").slice(0, 5000);
-  const tags = String(o.tags || "").split(",").map(s => s.trim()).filter(Boolean).slice(0, 15);
+  // YouTube rejects the whole upload when tags total >500 chars or
+  // carry < > — clamp here instead of failing at session init.
+  const tags = []; { let budget = 500; for (const raw of (Array.isArray(o.tags) ? o.tags : String(o.tags || "").split(","))) { const t = String(raw).replace(/[<>]/g, "").trim().slice(0, 100); if (!t || tags.length >= 15) continue; const cost = t.length + (tags.length ? 1 : 0); if (cost > budget) continue; budget -= cost; tags.push(t); } }
   const privacy = tg.test ? "private" : (["public", "unlisted", "private"].includes(o.privacy) ? o.privacy : "unlisted");
   const po = ytPostOpts(o);
   const meta = { snippet: { title, description: desc, tags, ...po.snippet }, status: { privacyStatus: privacy, ...po.status } };
@@ -3725,9 +3731,15 @@ async function doPostYoutubeInner(env, n, o, en = false) {
       // a Range header), then send only the remainder.
       const q = await fetch(session, { method: "PUT", headers: { "Content-Length": "0", "Content-Range": `bytes */${bytes.byteLength}` } }).catch(() => null);
       let off = 0;
-      if (q && q.status === 308) { const mm = (q.headers.get("range") || "").match(/bytes=0-(\d+)/); if (mm) off = parseInt(mm[1], 10) + 1; }
+      // The 500 may land AFTER Google finished: the status query then
+      // returns 200/201 with the video resource. Re-PUTting to that
+      // dead session reported failure for an uploaded video (and a
+      // retry duplicated it) — accept the completed resource.
+      if (q && (q.status === 200 || q.status === 201)) up = q;
+      else if (q && q.status === 308) { const mm = (q.headers.get("range") || "").match(/bytes=0-(\d+)/); if (mm) off = parseInt(mm[1], 10) + 1; }
       if (off > 0 && off < bytes.byteLength) up = await fetch(session, { method: "PUT", headers: { "Content-Type": "video/mp4", "Content-Length": String(bytes.byteLength - off), "Content-Range": `bytes ${off}-${bytes.byteLength - 1}/${bytes.byteLength}` }, body: new Uint8Array(bytes).subarray(off) }).catch(() => null);
-      else if (off === 0) up = await fetch(session, { method: "PUT", headers: putHeaders, body: bytes }).catch(() => null);
+      else if (off === 0 && !(q && (q.status === 200 || q.status === 201))) up = await fetch(session, { method: "PUT", headers: putHeaders, body: bytes }).catch(() => null);
+      else if (off >= bytes.byteLength) { const q2 = await fetch(session, { method: "PUT", headers: { "Content-Length": "0", "Content-Range": `bytes */${bytes.byteLength}` } }).catch(() => null); if (q2 && (q2.status === 200 || q2.status === 201)) up = q2; }
     }
     const j = up ? await up.json().catch(() => ({})) : {};
     if (!up || !up.ok || !j.id) { const kind = up ? ytErrKind(j, up.status) : "error"; return { ok: false, kind, code: 502, error: kind === "quota" ? "quota" : (j.error?.message || (en ? "YouTube upload failed at the transfer stage." : "YouTube upload transfer stage lo fail ayyindhi.")) }; }
@@ -3792,6 +3804,7 @@ async function doPostInstagramInner(env, n, o, en = false) {
     const s = await (await fetch(`${G}/${c.id}?fields=status_code&access_token=${ig.token}`)).json().catch(() => ({}));
     if (s.status_code === "FINISHED") { finished = true; break; }
     if (s.status_code === "ERROR") return { ok: false, code: 502, error: en ? "Instagram could not process the video." : "Instagram video process avvaledu." };
+    if (s.status_code === "EXPIRED") return { ok: false, kind: "container_expired", code: 502, container: c.id, published: false, error: en ? "The Instagram container expired before publishing. Post again to create a fresh one." : "Instagram container publish avvakamundhe expire ayyindhi. Malli post cheyyi, kotta container create avthundhi." };
   }
   if (!finished) return { ok: true, pending: true, published: false, container: c.id, account: ig.account };
   const pub = await (await fetch(`${G}/${ig.ig}/media_publish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ creation_id: c.id, access_token: ig.token }) })).json().catch(() => ({}));
@@ -3928,6 +3941,7 @@ async function doPostInstagramInner(env, n, o, en = false) {
     const st = await igContainerStatus(env, n, container, en);
     if (!st.ok) return st;
     if (st.status === "ERROR") return { ok: false, kind: "process_error", code: 502, container, published: false, error: en ? "Instagram could not process the video." : "Instagram video process avvaledu." };
+    if (st.status === "EXPIRED") return { ok: false, kind: "container_expired", code: 502, container, published: false, error: en ? "The Instagram container expired before publishing. Post again to create a fresh one." : "Instagram container publish avvakamundhe expire ayyindhi. Malli post cheyyi, kotta container create avthundhi." };
     if (st.status !== "FINISHED") return { ok: true, pending: true, container, status: st.status, account: ig.account, published: false };
     const G = "https://graph.facebook.com/v21.0";
     const pub = await (await fetch(`${G}/${ig.ig}/media_publish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ creation_id: container, access_token: ig.token }) })).json().catch(() => ({}));

@@ -282,12 +282,17 @@ def audit_footage_share(scenes, cfg, target=0.70):
         return []
     have, total, share = footage_share(scenes)
     if not total:
-        return []
+        # A footage-floor film with zero beats is not exempt — the
+        # empty list used to return no check at all (silent pass).
+        return [{"rule": "FG-SHARE", "status": "FAIL",
+                 "detail": ("real footage on 0/0 beats (0%); footage "
+                            f"target >= {target:.0%}; no scenes"),
+                 "scene": None}]
     waived = sum(1 for s in scenes if s.get("footage_waived"))
     status = "PASS" if share >= target else "FAIL"
     return [{"rule": "FG-SHARE", "status": status,
              "detail": (f"real footage on {have}/{total} beats "
-                        f"({share:.0%}); documentary target "
+                        f"({share:.0%}); footage target "
                         f">= {target:.0%}; {waived} beat(s) carry a "
                         f"logged no-footage waiver"),
              "scene": None}]
