@@ -566,7 +566,7 @@ def tab_checks(plan):
                          f"{_scene_no_clip})")
     elif style in ("detective_board", "map_zoom",
                    "line_draw_sketch", "split_screen_vs",
-                   "search_headline"):
+                   "search_headline", "map_story"):
         # Footage-free Tab styles (Dec 6): code-drawn bg only,
         # every scene in the style's own scene mode. VS also
         # needs at least one REAL contrast beat — a VS film
@@ -575,7 +575,8 @@ def tab_checks(plan):
         _mode = {"detective_board": "board", "map_zoom": "map",
                  "line_draw_sketch": "sketch",
                  "split_screen_vs": "vs",
-                 "search_headline": "search"}[style]
+                 "search_headline": "search",
+                 "map_story": "map_story"}[style]
         _modes = [s.get("scene_mode") for s in scenes]
         style_ok = bool(scenes) and \
             all(m == _mode for m in _modes) and \
