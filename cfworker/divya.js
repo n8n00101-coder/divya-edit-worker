@@ -3543,7 +3543,7 @@ async function alltimeCovers(env, n, cls, taskId) {
 // with an already-sealed Cloudflare token (API-only runner job).
 const MULTI_ACCOUNT_SETUP_DISABLED = true;
 function multiAccountDisabledReply(en) {
-  return en ? "Multi-account / 6-server setup is disabled — Julie will not create or cycle multiple accounts to get around a free limit. One server on your own existing Cloudflare account is the safe route: save an authorized Cloudflare API token in Setup, then say 'server setup cheyu'."
+  return en ? "Multi-account / 6-server setup is disabled — Julie will not create or cycle multiple accounts to get around a free limit. One server on your own existing Cloudflare account is the safe route: say 'server setup cheyu' — you only sign in once on your own phone and tap Allow; I create and save the authorized token myself, then deploy API-only."
     : "Multi-account / 6-server setup disabled — free limit kosam Julie multiple accounts create/cycle cheyyadhu. Nee own existing Cloudflare account lo okka server ye safe route: Setup lo authorized Cloudflare API token save chesi, 'server setup cheyu' ani cheppu.";
 }
 
@@ -7855,7 +7855,7 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   const next = await setupStartNext(env, user);
   if (!next.ok) { await env.KV.delete(`setupchain:${user}`).catch(() => {}); return "Setup machine start avvaledu — konchem sepu tarvatha malli 'setup cheyu' ani cheppu."; }
   if (next.done) { const fin = parseRec(await env.KV.get(`setupdone:${user}`)); const okN = fin && fin.keys ? Object.keys(fin.keys).length : 0;
-    return okN ? `Setup check ayyindhi ✓ — save ayina authorized keys verify chesa (${okN} unnayi). Kotha provider accounts nenu create cheyyanu; kavalsina provider lo nee own account tho key theeskoni Setup lo save cheyyi, nenu verify chesi vadatha.` : "Setup check ayyindhi — save ayina authorized keys levu, andhuke emi start cheyyaledhu. Nenu provider accounts create cheyyanu; nee own account tho key theeskoni Setup lo save cheyyi (chat lo kaadhu), nenu verify chesi vadatha."; }
+    return okN ? `Setup check ayyindhi ✓ — save ayina authorized keys verify chesa (${okN} unnayi). Kotha provider accounts nenu create cheyyanu; kavalsina provider lo nee own account sign-in okkasari nee phone lone cheyyi, key nene theeskoni sealed ga save chesi verify chesi vadatha — nuvvu key create cheyyalsina pani ledhu.` : "Setup check ayyindhi — save ayina authorized keys levu, andhuke emi start cheyyaledhu. Nenu provider accounts create cheyyanu; nee own account sign-in okkasari nee phone lone cheyyi (password chat lo kaadhu), key nene theeskoni sealed ga save chesi verify chesi vadatha."; }
   return "Allow theeskunna ✓ Authorized setup start chesa — save ayina keys / nee Google grant mathrame vadatha, kotha accounts create cheyyanu. Progress ikkade cheptha.";
 }
 const WA_ALLOW_RX = /^\s*(sare|sari|ok|okay|allow|avunu|haa|cheyu|cheyyi|start\s*cheyu|proceed|yes)\s*[.!]*\s*$/i;
@@ -12037,13 +12037,14 @@ function explicitChatIntent(text) {
       server: !sixAsk && /\bservers?\b/.test(t),
       keys: /\b(api\s*keys?|ai\s+model\s+keys?|model\s+keys?|keys)\b/.test(t),
       supabase: /\bsupabase\b/.test(t) || (fsWord && /\bbackend\b/.test(t)) || (/\bbackend\b/.test(t) && /\b(frontend|front-end|app|application)\b/.test(t)),
-      frontend: /\b(app|application|frontend|front-end)\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t),
+      frontend: /\b(app|application|frontend|front-end|plugin)\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t),
     };
     if (fsWord) { st.server = st.keys = st.supabase = st.frontend = true; }
     const stages = ["server", "keys", "supabase", "frontend"].filter(k => st[k]);
     if (stages.length >= 2) return { kind: "fullstack", stages };
   }
   if (/\b(app|application)\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !existingDeploy && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", supabase: /\bsupabase\b/.test(t) };
+  if (/\bplugin\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", plugin: true, supabase: /\bsupabase\b/.test(t) }; // rig 2026-12-16: plugin build is an app build, not a video note
   if (/\bsupabase\b/.test(t)) return { kind: "supabase" };
   if (/(\b(6|six|aaru)\b[^.?!]{0,30}\bservers?\b|\bservers?\s+(anni|all)\b|\b(anni|all)\s+servers?\b)/.test(t)) return { kind: "six-servers" };
   if (/\bservers?\b/.test(t) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(t) && !existingDeploy) return { kind: "server" };
@@ -12445,7 +12446,7 @@ async function fullstackPlanGet(env, n) {
 async function fullstackPlanSave(env, plan) {
   plan.upd = Date.now();
   const sts = plan.stages.map(x => x.status);
-  plan.state = sts.every(x => x === "done") ? "done" : sts.some(x => x === "running") ? "running" : "pending";
+  plan.state = sts.every(x => x === "done") ? "done" : sts.some(x => x === "running") ? "running" : sts.some(x => x === "pending") ? "pending" : "blocked"; // rig 2026-12-16: blocked+done stages must not read pending forever
   await env.KV.put(`chatjob:${plan.id}`, JSON.stringify(plan), { expirationTtl: 86400 * 90 });
   await env.KV.put(`chatpending:${plan.user}:fullstack`, plan.id, { expirationTtl: 86400 * 90 });
   return plan;
@@ -12465,8 +12466,12 @@ async function fullstackRunStage(env, u, lang, plan, stage) {
   }
   if (stage === "keys") {
     if (await env.KV.get(`setupchain:${u.n}`).catch(() => null)) return { status: "running", note: "setup chain already running" };
+    const have = await setupKeyList(env, u.n).catch(() => ({ count: 0 }));
+    if (Number(have.count || 0) > 0) return { status: "done", note: have.count + " working keys already sealed" }; // rig 2026-12-16: never re-run/block when keys already work
     const r = await chatStartKeys(env, u, lang, null, null, scopedChatConsent("keys", {})).catch(e => ({ setup_started: false, reply: String((e && e.message) || e).slice(0, 160) }));
     if (r && r.setup_started) return { status: "running" };
+    const have2 = await setupKeyList(env, u.n).catch(() => ({ count: 0 }));
+    if (Number(have2.count || 0) > 0) return { status: "done", note: have2.count + " working keys verified" };
     const fin = parseRec(await env.KV.get(`setupdone:${u.n}`).catch(() => null));
     const official = fin && Object.values(fin.failReason || {}).some(x => /official-account-required/.test(String(x)));
     return { status: "blocked", blocker: official ? "official_account_required" : "keys_not_started", note: (r && r.reply) || "" };
@@ -12515,10 +12520,18 @@ async function fullstackAdvance(env, n, u0, lang0) {
         else { st.status = "blocked"; st.blocker = "keys_not_created"; }
       }
     } else if (st.id === "frontend") {
-      const aj = await agentJobFor(env, n).catch(() => null);
-      if (aj && ["queued", "running"].includes(aj.state)) return fullstackPlanSave(env, plan);
-      if (aj && aj.state === "done") { st.status = "done"; delete st.blocker; }
+      let aj = st.job ? parseRec(await env.KV.get(`setupjob:${st.job}`).catch(() => null)) : await agentJobFor(env, n).catch(() => null);
+      if (st.job && (!aj || aj.provider !== "agent" || aj.user !== n)) { st.status = "blocked"; st.blocker = "agent_record_missing"; } // rig 2026-12-16: never steal another job, never hang running
+      else if (aj && ["queued", "running"].includes(aj.state)) {
+        const cur = await agentJobFor(env, n).catch(() => null); // watchdog/resilience side effects, same job only
+        if (cur && cur.job === aj.job) aj = cur;
+        if (["queued", "running"].includes(aj.state)) return fullstackPlanSave(env, plan);
+        if (aj.state === "done") { st.status = "done"; delete st.blocker; }
+        else { st.status = "blocked"; st.blocker = "agent_" + aj.state; }
+      }
+      else if (aj && aj.state === "done") { st.status = "done"; delete st.blocker; }
       else if (aj) { st.status = "blocked"; st.blocker = "agent_" + aj.state; }
+      else { st.status = "blocked"; st.blocker = "agent_record_missing"; }
     }
   }
   for (const st of plan.stages) {
@@ -12555,7 +12568,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   if (/\bfull[\s-]?stack\b/i.test(raw) && /\b(ayindha|ayyindha|ayipoyindha|status|progress|ekkada|entha)\b/i.test(raw)) {
     const plan = await fullstackAdvance(env, u.n, u, lang).catch(() => null);
     if (!plan) return { reply: en ? "No fullstack plan is on record yet — say the full order (server + Supabase + app) and I'll stage it." : "Fullstack plan inka record lo ledhu — full order cheppu (server + Supabase + app), stages ga start chestha.", intent: "fullstack", pending: true };
-    return { reply: (en ? "Fullstack plan stages:\n" : "Fullstack plan stages:\n") + fullstackStageLine(plan, en), intent: "fullstack", pending: plan.state !== "done", pending_job: plan.id, stages: plan.stages };
+    return { reply: (en ? "Fullstack plan stages:\n" : "Fullstack plan stages:\n") + fullstackStageLine(plan, en), intent: "fullstack", pending: !["done", "blocked"].includes(plan.state), pending_job: plan.id, stages: plan.stages };
   }
   const it = explicitChatIntent(raw);
   if (!it) return null;
@@ -12567,7 +12580,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     const head = en
       ? "Fullstack order staged — I will run it in order and report each stage honestly (blocked means a real blocker, never faked done):\n"
       : "Fullstack order stages ga pettanu — order lone run chestha, prathi stage honest ga cheptha (blocked ante real blocker, fake done kaadhu):\n";
-    return { reply: head + fullstackStageLine(p2, en), intent: "fullstack", pending: p2.state !== "done", pending_job: p2.id, stages: p2.stages, agent_started: !!(fe && fe.status === "running"), setup_started: p2.stages.some(x => (x.id === "server" || x.id === "keys") && x.status === "running") };
+    return { reply: head + fullstackStageLine(p2, en), intent: "fullstack", pending: !["done", "blocked"].includes(p2.state), pending_job: p2.id, stages: p2.stages, agent_started: !!(fe && fe.status === "running"), setup_started: p2.stages.some(x => (x.id === "server" || x.id === "keys") && x.status === "running") };
   }
   if (it.kind === "key-value-question") return { reply: en ? "I never show API key values in chat — your keys stay sealed. I can tell you how many are working, or set up new ones if you say so." : "API key values chat lo eppudu chupinchanu — keys sealed ga untayi. Enni pani chesthunnayo cheppagalanu, leda kothavi setup cheyamante chestha.", intent: "keys", pending: false };
   if (it.kind === "video-link-setup") {
@@ -15193,7 +15206,7 @@ async function serversProvision(env, u, body, lang) {
   // only. Without a securely saved Cloudflare token nothing is
   // dispatched — no browser sign-in, no signup, no captcha step.
   const cfSaved = await openKeyAny(env, u.n, "cloudflare", email).catch(() => ({ key: "" }));
-  if (!cfSaved.key) return { ok: false, pending: true, needsToken: true, error: en ? "Server setup is pending — no authorized Cloudflare API token is saved yet. Create one on your own Cloudflare account and save it in Setup (never in chat); then I can deploy one server API-only." : "Server setup pending — authorized Cloudflare API token inka save avvaledu. Nee own Cloudflare account lo create chesi Setup lo save cheyyi (chat lo kaadhu); appudu okka server API-only ga deploy chestha." };
+  if (!cfSaved.key) return { ok: false, pending: true, needsToken: true, error: en ? "Server setup is pending — no authorized Cloudflare API token is saved yet. You never create tokens: sign in once to your own Cloudflare account on your own phone and tap Allow, and I will create and save the token myself, then deploy one server API-only." : "Server setup pending — authorized Cloudflare API token inka save avvaledu. Nuvvu token create cheyyalsina pani ledhu: nee own Cloudflare account ki nee phone lone okkasari sign-in chesi Allow tap cheyyi, token nene create chesi sealed ga save chestha, appudu okka server API-only ga deploy chestha." };
   await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: "server", kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true }), providers: ["cloudflare"], email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 });
   // serverOnly + noAccountCreate: the runner signs in to the user's
   // EXISTING free Cloudflare account (Take Control pause) — it never
@@ -16521,7 +16534,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return Response.json({ ok: false, error: "Server setup kosam account email kavali." });
     const r = await serversProvision(env, { n, acct }, { consent: false, onboard: true, autoAdd: !!(body && body.autoAdd) }, "te");
     if (!r.ok && r.needsAllow) return Response.json({ ok: false, needsAllow: true, error: r.error, exactTap: "Julie app → Setup → \"Backup server setup cheyu\" → Allow", nextStep: "Allow tharuvatha Cloudflare sign-in (Take Control) — adi user step; saved login ledu." });
-    if (!r.ok) return Response.json({ ok: false, error: r.error || "provision failed", alreadyRunning: !!r.alreadyRunning });
+    if (!r.ok) return Response.json({ ok: false, error: r.error || "provision failed", alreadyRunning: !!r.alreadyRunning, pending: !!r.pending, needsToken: !!r.needsToken }); // rig 2026-12-16: never strip pending/needsToken — caller must tell token-pending from failure
     return Response.json({ ok: true, job: r.job, provider: r.provider });
   }
   const job = String(url.searchParams.get("job") || "").replace(/[^a-z0-9]/g, "");
