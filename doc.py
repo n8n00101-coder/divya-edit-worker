@@ -4445,6 +4445,14 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
                 f"{_tab_style}")
         if _tab_style:
             cfg["tab_style"] = _tab_style
+            if _tab_style == "map_story":
+                # Paper-map style is landscape by design (one
+                # wide engraved map, flying camera): pin the
+                # canvas before planning so every downstream
+                # gate judges the real 1920x1080 film.
+                cfg["width"], cfg["height"] = 1920, 1080
+                cfg["orientation"] = "landscape"
+                W, H = 1920, 1080
             print(f"tab style route: {_tab_style} "
                   f"{cfg.get('width')}x{cfg.get('height')}")
     if plan_override is not None:
@@ -4732,7 +4740,8 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
     except Exception:
         _ff_skip = False
     if _ff_skip or _tab_style in ("motion_graphics",
-                                  "kinetic_typography"):
+                                  "kinetic_typography",
+                                  "map_story"):
         print("footage-free style: B-roll attach skipped (graphics-led)")
     elif aflags.get("broll") == "off":
         print("amendments: B-roll OFF — attach skipped")

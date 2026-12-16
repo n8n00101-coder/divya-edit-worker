@@ -272,7 +272,8 @@ def audit_footage_share(scenes, cfg, target=0.70):
         except Exception:
             pass
     elif (cfg or {}).get("tab_style") in ("motion_graphics",
-                                          "kinetic_typography"):
+                                          "kinetic_typography",
+                                          "map_story"):
         return []  # explicit code-drawn Tab long: no footage floor
     elif (cfg or {}).get("tab_style") == "documentary":
         target = 0.70  # footage style at any length

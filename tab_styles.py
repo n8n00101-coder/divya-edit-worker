@@ -1,4 +1,4 @@
-"""Tab editing styles — 9 selectable film styles + frame QC
+"""Tab editing styles — 10 selectable film styles + frame QC
 (2026-12-06, Tab's spec forwarded by Ajju; 5 more styles
 2026-12-07 from Tab's Dec 6 reply).
 
@@ -28,6 +28,11 @@ Styles (film-level, selectable per job):
 - search_headline: footage-free search bar + scrolling
   headlines — typed query bar, headline ticker, result cards
   (code-drawn only).
+- map_story: footage-free Vox-style old-paper collage map
+  story — one engraved paper map, flying camera between real
+  places, yellow region paint, ransom-note big number, paper
+  title cards, marker notes (code-drawn only, 1920x1080).
+  Renderer: map_story.py (Julie's own engine).
 
 Shared Tab rules live in hark_gates.tab_checks; this module owns
 the style templates, the plan builder, and the rendered-frame
@@ -142,6 +147,17 @@ STYLES = {
         "beat_max_s": 3.5,
         "scene_mode": "search",
     },
+    "map_story": {
+        "label": "Map Story (paper collage)",
+        "bg": "code",
+        "card_alpha": 230,
+        "grade": "paper",
+        "vignette": "none",
+        "brightness": "clear",
+        "zoom": "flying",
+        "beat_max_s": 3.5,
+        "scene_mode": "map_story",
+    },
 }
 ALIASES = {
     "doc": "documentary", "documentary": "documentary",
@@ -176,6 +192,9 @@ ALIASES = {
     "search-bar": "search_headline",
     "headline scroll": "search_headline",
     "headlines": "search_headline",
+    "map_story": "map_story", "map story": "map_story",
+    "map-story": "map_story", "vox map": "map_story",
+    "collage map": "map_story", "paper map": "map_story",
 }
 # Tab layout: captions end at/above the bottom-20% UI boundary
 # (y1 <= 0.80), card shrinks so captions never overlap it.
@@ -486,11 +505,12 @@ def register_tab_tools(reg, root):
 
     reg.register(
         "tab_style_plan",
-        "Build a Tab-style edit plan in one of 9 selectable "
+        "Build a Tab-style edit plan in one of 10 selectable "
         "styles (documentary, motion_graphics, "
         "kinetic_typography, hybrid default, detective_board, "
         "map_zoom, line_draw_sketch, split_screen_vs, "
-        "search_headline — the last five are footage-free, "
+        "search_headline, map_story — the last six are "
+        "footage-free, "
         "code-drawn only): beats + gate scenes with Tab "
         "pacing/caption-safe-zone rules. Read-only.",
         {"style": {"type": "string", "required": False,

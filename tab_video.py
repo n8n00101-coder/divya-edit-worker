@@ -21,14 +21,18 @@ verified real on disk. The remaining Tab styles
 (detective_board/map_zoom/line_draw_sketch/split_screen_vs/
 search_headline frames exist in creative_brain but have no
 caption-safe film renderer yet) fail honestly by name instead
-of silently rendering a normal short.
+of silently rendering a normal short. map_story (2026-12-16,
+Ajju order after the Bruce Map Story Kit test) renders for
+real through Julie's own map_story.py engine: one engraved
+paper map, flying camera between real places named in the
+script, yellow paint, ransom-note big number, paper cards.
 """
 import json
 import os
 import re
 
 SUPPORTED = ("motion_graphics", "kinetic_typography",
-             "documentary", "hybrid")
+             "documentary", "hybrid", "map_story")
 FOOTAGE_STYLES = ("documentary", "hybrid")
 
 # Explicit style names only. Underscore ids are unambiguous on
@@ -40,6 +44,8 @@ _NAMES = [
     ("kinetic_typography",
      ("kinetic_typography", "kinetic typography")),
     ("detective_board", ("detective_board", "detective board")),
+    ("map_story", ("map_story", "map story", "map-story",
+                   "vox map", "collage map", "paper map")),
     ("map_zoom", ("map_zoom", "map zoom")),
     ("line_draw_sketch",
      ("line_draw_sketch", "line draw sketch", "line-draw sketch")),
@@ -88,6 +94,28 @@ def detect_tab_style(text):
 def script_rules(style):
     """Brief lines so the normal planner writes a script the Tab
     gates can honestly pass (they still judge the real result)."""
+    if style == "map_story":
+        return (
+            "\nTAB_STYLE: map_story\n"
+            "MAP STORY SCRIPT RULES (the paper-map renderer and "
+            "gates enforce these): this is a story that MOVES "
+            "across a real map (a purchase, war, voyage, border, "
+            "how a place was made). Scene 1 is a sharp hook "
+            "QUESTION naming the featured place (Why/How/What), "
+            "never 'Did you know'. EVERY scene line names at "
+            "least one real place by its common English name "
+            "(city or country, e.g. Goa, Panaji, Portugal, "
+            "India) so the camera can fly there — a scene with "
+            "no place cannot render honestly. One idea per "
+            "scene, short lines, 7-10 scenes. Every year and "
+            "number is written in digits exactly as it should "
+            "appear on screen (1961, 451, 36 — never spelled "
+            "out, never a bare 0). Include ONE surprising true "
+            "big number in digits in its own scene (the ransom-"
+            "note reveal). Facts must be true and checkable; "
+            "hedge anything disputed. No stock footage queries "
+            "needed — visuals are the code-drawn paper map. "
+            "Title: short, spaced words, hides the ending.")
     return (
         f"\nTAB_STYLE: {style}\n"
         "TAB STYLE SCRIPT RULES (the renderer and gates enforce "
@@ -218,6 +246,10 @@ def render_tab_video(p, wd, starts, total, brief, style, cfg=None):
                           "sent": i})
     if not words:
         raise RuntimeError("Tab render: no word timings from TTS")
+    if style == "map_story":
+        return _render_map_story(p, wd, starts, total, brief,
+                                 cfg, scenes, sentences,
+                                 _display)
     width = int(cfg.get("width") or 1080)
     height = int(cfg.get("height") or 1920)
     title_words = _display(p.get("title") or "WATCH THIS").split()
@@ -338,6 +370,77 @@ def render_tab_video(p, wd, starts, total, brief, style, cfg=None):
     if fails:
         raise RuntimeError(
             f"TAB GATE FAIL ({style}), delivery blocked: "
+            + "; ".join(f"{c['rule']}: {c['detail'][:120]}"
+                        for c in fails))
+    return out
+
+
+def _render_map_story(p, wd, starts, total, brief, cfg, scenes,
+                      sentences, _display):
+    """map_story branch: Julie's own paper-map engine renders
+    the film (1920x1080 always — the style is landscape), then
+    the same Tab gates + frame QC judge the finished MP4.
+    Gate FAIL raises; no normal short dressed as map story."""
+    import hark_gates
+    import map_story as ms
+    import tab_styles
+    # Display sentences (Romanized for Indic) ride a plan copy;
+    # voice/audio untouched.
+    mp = dict(p)
+    mp["scenes"] = [dict(s, vo=sentences[i])
+                    for i, s in enumerate(scenes)]
+    mp["title"] = _display(p.get("title") or "MAP STORY")
+    mp["topic"] = _display(p.get("topic") or mp["title"])
+    out, rec = ms.render_map_story(mp, wd, starts, total, brief,
+                                   cfg=cfg)
+    plan = ms.build_plan(mp, starts, total)
+    plan["loudness"] = rec.get("loudness") or {}
+    _ch = re.search(r"chapter (\d+) of \d+", str(brief or ""))
+    plan["hook_required"] = not (
+        "EXTENSION" in str(brief or "")
+        or (_ch and int(_ch.group(1)) > 1))
+    checks = hark_gates.tab_checks(plan)
+    fq = tab_styles.frame_qc(
+        out, out_dir=os.path.join(wd, "tab_frames"),
+        expected_size=(1920, 1080))
+    checks = checks + list(fq.get("checks") or [])
+    fails = [c for c in checks if c.get("status") == "FAIL"]
+    record = {"style": "map_story", "width": 1920,
+              "height": 1080, "footage_share": 0.0,
+              "places": rec.get("places"),
+              "big_number": rec.get("big_number"),
+              "render_s": rec.get("render_s"),
+              "beats": [{"kind": "map_story",
+                         "start": s["start"], "end": s["end"],
+                         "data": s.get("data") or {},
+                         "scene_mode": "map_story"}
+                        for s in plan["scenes"]],
+              "checks": checks,
+              "loudness": plan["loudness"],
+              "contact_sheet": fq.get("contact_sheet"),
+              "duration_s": float(total)}
+    for _i, s in enumerate(scenes):
+        s["visual"] = "map_story"
+        s["graphic_type"] = "map_story"
+        s["tab_beat"] = True
+        s["has_footage"] = False
+        s.pop("lib_visual", None)
+    p["tab_style"] = "map_story"
+    p["tab_qc"] = record
+    try:
+        with open(os.path.join(wd, "tab_qc.json"), "w",
+                  encoding="utf-8") as f:
+            json.dump(record, f, indent=1, default=str)
+    except OSError:
+        pass
+    print(f"tab map_story: {len(plan['scenes'])} beats, "
+          f"{len(checks) - len(fails)}/{len(checks)} gates pass"
+          + ("; FAIL " + "; ".join(
+              f"{c['rule']}: {c['detail'][:90]}" for c in fails)
+             if fails else ""))
+    if fails:
+        raise RuntimeError(
+            "TAB GATE FAIL (map_story), delivery blocked: "
             + "; ".join(f"{c['rule']}: {c['detail'][:120]}"
                         for c in fails))
     return out
