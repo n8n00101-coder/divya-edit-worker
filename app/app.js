@@ -27,7 +27,7 @@ function hasBackupSession() { try { return Object.values(JSON.parse(localStorage
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
 // App version — KEEP IN SYNC with sw.js `const V`. checkUpdate() compares the live
 // sw.js file against this so a phone can never stay stuck on a stale cached shell.
-const APP_V = "julie-v234";
+const APP_V = "julie-v235";
 /* v183 (Ajju screenshot 2026-12-06): the native bubble loads
    #/chat?bubble=1 — chat ONLY (messages + composer). The whole app
    must never appear inside the bubble like a mini app. */
@@ -98,7 +98,7 @@ const T = {
     stepNot: "Inka ledu", stepOk: w => `Connected${w ? " · " + w : ""}`, stepFail: "Test fail", oneTap: "One-tap connect", openCreate: "Open & key create", pasteKey: "Key ikkada paste cheyyi", paste: "Paste", testSave: "Test & save", test: "Test", remove: "Remove", oauthSoon: "OAuth login tvaralo; ippudu token paste cheyyi.",
     foundKey: (n, l) => `${n} key dorikindi (…${l}). Save cheyyana?`, keySaved: n => `${n} key save ayyindi, test pass.`, keyBad: n => `Idi ${n} key laaga ledu.`,
     guideStep: (n, d) => `${n} manual step. ${d} Nee daggara key unte ikkada paste cheyyi — leda one-tap setup tho Julie anni chesthundhi.`, guideReturn: "Key copy chesava? Clipboard nunchi chustunna.", guidePaste: "Key ni box lo paste chesi Test & save nokku.", guideDone: "Anni steps ayyayi. Super!", guideNextQ: n => `Next: ${n}. Continue cheyyana?`,
-    serverTitle: "Nee sontha server: ", serverText: "Cloudflare server kuda Julie ne setup chesthundhi — nee okka permission tho. Neeku emi cheyalsina pani undadhu.", serverShifted: n => `Server 1 limit ayipoyindhi — ${n} ki shift ayya. Julie continue avthundhi.`, serverBack: "Server 1 malli work avthundhi — venakki vachesa.", serverLogin: "Backup server meedha login avvu — nee main session safe gane undi.", serverPoolT: "Nee servers (auto-shift)", serverSetupBtn: "Backup server setup cheyu", serverSetupAsk: "Nee sontha free Cloudflare account lo Julie oka backup server setup chesthundhi. Nuvvu okkasari sign-in cheyali, migilina anni Julie chesthundhi. Allow chesthava?", serverSetupStart: "Backup server setup start chesa — sign-in step vasthe app lone chupistha.", serverNone: "Backup server inka ledu. Server 1 limit ayithe Julie aagipothundhi.", serverActive: "ippudu idhe work avthundhi", serverDown: "down",
+    serverTitle: "Nee sontha server: ", serverText: "Okka Allow ivvu — token card kindhane undhi, token save cheyyagane server setup thane start avthundhi. Progress ikkade live ga kanipisthundhi.", serverShifted: n => `Server 1 limit ayipoyindhi — ${n} ki shift ayya. Julie continue avthundhi.`, serverBack: "Server 1 malli work avthundhi — venakki vachesa.", serverLogin: "Backup server meedha login avvu — nee main session safe gane undi.", serverPoolT: "Nee servers (auto-shift)", serverSetupBtn: "Backup server setup cheyu", serverSetupAsk: "Nee sontha free Cloudflare account lo Julie oka backup server setup chesthundhi. Nuvvu okkasari sign-in cheyali, migilina anni Julie chesthundhi. Allow chesthava?", serverSetupStart: "Backup server setup start chesa — sign-in step vasthe app lone chupistha.", serverNone: "Backup server inka ledu. Server 1 limit ayithe Julie aagipothundhi.", serverActive: "ippudu idhe work avthundhi", serverDown: "down",
     d_openrouter: "Free AI models tho brain (backup).", d_groq: "Fast brain + voice-to-text.", d_gemini: "Images/screenshots chadavadaniki.", d_cloudflare: "Nee sontha server (Worker) kosam.", d_github: "Video machine (Actions) kosam.", d_huggingface: "AI models/voices kosam.",
     planNow: (p, bal) => `Nee plan: ${p === "premium" ? "Premium (owner/friend access)" : "Free"}. Tokens: ${fmtTok(bal || 0)} — video ki ~0.1M tokens; tokens unte enni videos ina cheyyochu.`,
     freePlan: "Free", f1: "Voice commands: call, WhatsApp, open apps, songs, reminders, time, weather", f2: "Chat & chinna questions", f3: "Blind users kosam voice-first mode", f4: "Nee sontha API keys vaadochu",
@@ -154,7 +154,7 @@ const T = {
     stepNot: "Not set", stepOk: w => `Connected${w ? " · " + w : ""}`, stepFail: "Test failed", oneTap: "One-tap connect", openCreate: "Open & create key", pasteKey: "Paste key here", paste: "Paste", testSave: "Test & save", test: "Test", remove: "Remove", oauthSoon: "OAuth sign-in coming soon; paste a token for now.",
     foundKey: (n, l) => `Found a ${n} key (…${l}). Save it?`, keySaved: n => `${n} key saved and tested.`, keyBad: n => `That doesn't look like a ${n} key.`,
     guideStep: (n, d) => `${n} manual step. ${d} If you already have a key, paste it here — or use one-tap setup and Julie does everything.`, guideReturn: "Did you copy the key? Checking the clipboard.", guidePaste: "Paste the key in the box and tap Test and save.", guideDone: "All steps are done. Great!", guideNextQ: n => `Next: ${n}. Continue?`,
-    serverTitle: "Your own server: ", serverText: "Julie sets up the Cloudflare server too — with your one-time permission. You don't have to do anything.", serverShifted: n => `Server 1 hit its limit — shifted to ${n}. Julie keeps working.`, serverBack: "Server 1 is back — returned to it.", serverLogin: "Log in on the backup server — your main session is safe.", serverPoolT: "Your servers (auto-shift)", serverSetupBtn: "Set up a backup server", serverSetupAsk: "Julie will set up a backup server in your own free Cloudflare account. You sign in once; Julie does everything else. Allow?", serverSetupStart: "Backup server setup started — the sign-in step will show here when it comes.", serverNone: "No backup server yet. If server 1 hits its limit, Julie stops.", serverActive: "active now", serverDown: "down",
+    serverTitle: "Your own server: ", serverText: "Give one Allow — the token card is right below; saving the token auto-starts server setup. Progress shows live here.", serverShifted: n => `Server 1 hit its limit — shifted to ${n}. Julie keeps working.`, serverBack: "Server 1 is back — returned to it.", serverLogin: "Log in on the backup server — your main session is safe.", serverPoolT: "Your servers (auto-shift)", serverSetupBtn: "Set up a backup server", serverSetupAsk: "Julie will set up a backup server in your own free Cloudflare account. You sign in once; Julie does everything else. Allow?", serverSetupStart: "Backup server setup started — the sign-in step will show here when it comes.", serverNone: "No backup server yet. If server 1 hits its limit, Julie stops.", serverActive: "active now", serverDown: "down",
     d_openrouter: "Brain with free AI models (backup).", d_groq: "Fast brain + speech-to-text.", d_gemini: "Reads images and screenshots.", d_cloudflare: "For your own server (Worker).", d_github: "For the video machine (Actions).", d_huggingface: "For AI models and voices.",
     planNow: (p, bal) => `Your plan: ${p === "premium" ? "Premium (owner/friend access)" : "Free"}. Tokens: ${fmtTok(bal || 0)} — a video costs ~0.1M tokens; with tokens you can make any number of videos.`,
     freePlan: "Free", f1: "Voice commands: call, WhatsApp, open apps, songs, reminders, time, weather", f2: "Chat & short questions", f3: "Voice-first mode for blind users", f4: "Use your own API keys",
@@ -258,13 +258,15 @@ const T = {
 };
 Object.assign(T.te, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "Notifications levu.", notifModels: n => `Usage ki inka models kavali — ${n} models varaku add cheyadaniki Allow kavali.`, notifServers: n => `Usage heavy ga undhi — inka ${n} servers add cheyadaniki Allow kavali.`, notifExpires: d => `${d} rojullo expire avuthundi`, notifExpired: "Expire ayyindhi — chat lo “malli allow adugu” ani cheppu, malli adugutha.", notifErr: r => `Notifications load avvaledu — ${r}. Bell malli tap cheyyi.`, notifLogin: "Login avvaledu — malli login cheyyi.", notifDismiss: "Vaddu", oneTimeT: "Okka sari payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
 /* v201: Cloudflare API token card (backup-server chain, token-first). */
-Object.assign(T.te, { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Cloudflare dashboard lo create chesina API token ikkada paste cheyyi (My Profile → API Tokens → “Edit Cloudflare Workers” template). Julie test chesi sealed ga save chesthundhi — tarvatha backup servers sign-in lekunda deploy avthayi.", cfTokenNone: "Cloudflare token inka save avvaledu.", cfTokenConnected: "Cloudflare token connected ✓ — backup servers sign-in lekunda deploy avthayi.", cfTokenKeyPh: "Cloudflare API token paste cheyyi", cfTokenOwn: "Nee token nee own server lone sealed ga untundhi — evariki kanipinchadhu." });
+Object.assign(T.te, { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Cloudflare dashboard lo create chesina API token ikkada paste cheyyi (My Profile → API Tokens → “Edit Cloudflare Workers” template). Julie test chesi sealed ga save chesthundhi — tarvatha backup servers sign-in lekunda deploy avthayi.", cfTokenNone: "Cloudflare token inka save avvaledu.", cfTokenConnected: "Cloudflare token save ayyindhi ✓ — server setup kindha live ga chudu; setup ayye varaku server ready kaadhu.", cfTokenKeyPh: "Cloudflare API token paste cheyyi", cfTokenOwn: "Nee token nee own server lone sealed ga untundhi — evariki kanipinchadhu.", cfTokenNeed: "Mundhu kindha token card lo Cloudflare token save cheyyi — save cheyyagane server setup thane start avthundhi, malli Allow adaganu.", cfSetupStarted: "Token save ayyindhi ✓ Server setup start ayyindhi — steps ikkade live ga chudu.", cfSetupPending: "Token save ayyindhi ✓ Kaani server setup inka start avvaledu: " });
 Object.assign(T.en, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "No notifications.", notifModels: n => `Your usage needs more models — Allow to add models up to ${n}.`, notifServers: n => `Your usage is heavy — Allow to add ${n} more servers.`, notifExpires: d => `Expires in ${d} day${d === 1 ? "" : "s"}`, notifExpired: "Expired — say “malli allow adugu” in chat and I'll ask again.", notifErr: r => `Could not load notifications — ${r}. Tap the bell again.`, notifLogin: "Not logged in — please log in again.", notifDismiss: "Dismiss", oneTimeT: "One-time · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
-Object.assign(T.en, { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Paste the API token you created in the Cloudflare dashboard (My Profile → API Tokens → “Edit Cloudflare Workers” template). Julie tests it and saves it sealed — backup servers then deploy with no sign-in.", cfTokenNone: "No Cloudflare token saved yet.", cfTokenConnected: "Cloudflare token connected ✓ — backup servers deploy without a sign-in.", cfTokenKeyPh: "Paste the Cloudflare API token", cfTokenOwn: "Your token stays sealed on your own server — nobody can see it." });
+Object.assign(T.en, { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Paste the API token you created in the Cloudflare dashboard (My Profile → API Tokens → “Edit Cloudflare Workers” template). Julie tests it and saves it sealed — backup servers then deploy with no sign-in.", cfTokenNone: "No Cloudflare token saved yet.", cfTokenConnected: "Cloudflare token saved ✓ — watch server setup live below; the server is not ready until setup finishes.", cfTokenKeyPh: "Paste the Cloudflare API token", cfTokenOwn: "Your token stays sealed on your own server — nobody can see it.", cfTokenNeed: "First save your Cloudflare token in the card below — setup auto-starts on save, and I won't ask Allow again.", cfSetupStarted: "Token saved ✓ Server setup started — watch the steps live here.", cfSetupPending: "Token saved ✓ But server setup has not started yet: " });
+Object.assign(T.hi, { cfTokenNeed: "पहले नीचे token card में Cloudflare token save करें — save करते ही server setup खुद start होगा, Allow फिर नहीं पूछूँगी।", cfSetupStarted: "Token save हो गया ✓ Server setup start हो गया — steps यहाँ live देखें।", cfSetupPending: "Token save हो गया ✓ लेकिन server setup अभी start नहीं हुआ: " });
+Object.assign(T["hi-Latn"], { cfTokenNeed: "Pehle neeche token card me Cloudflare token save karo — save karte hi server setup khud start hoga, Allow phir nahi poochungi.", cfSetupStarted: "Token save ho gaya ✓ Server setup start ho gaya — steps yahan live dekho.", cfSetupPending: "Token save ho gaya ✓ Lekin server setup abhi start nahi hua: " });
 Object.assign(T.hi, { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "कोई notification नहीं है।", notifModels: n => `आपके usage के लिए और models चाहिए — ${n} models तक जोड़ने के लिए Allow चाहिए।`, notifServers: n => `आपका usage heavy है — ${n} और servers जोड़ने के लिए Allow चाहिए।`, notifExpires: d => `${d} दिन में expire होगा`, notifExpired: "Expire हो गया — chat में “malli allow adugu” कहें, फिर पूछूँगी।", notifErr: r => `Notifications load नहीं हुए — ${r}। Bell फिर से दबाएँ।`, notifLogin: "Login नहीं हुआ है — कृपया फिर से login करें।", notifDismiss: "हटाएँ", oneTimeT: "एक बार का payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
-Object.assign(T.hi, { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Cloudflare dashboard में बनाया गया API token यहाँ paste करें (My Profile → API Tokens → “Edit Cloudflare Workers” template)। Julie test करके उसे sealed save करेगी — फिर backup servers बिना sign-in के deploy होंगे।", cfTokenNone: "Cloudflare token अभी save नहीं हुआ।", cfTokenConnected: "Cloudflare token connected ✓ — backup servers बिना sign-in के deploy होंगे।", cfTokenKeyPh: "Cloudflare API token paste करें", cfTokenOwn: "आपका token आपके अपने server पर ही sealed रहता है — किसी को दिखता नहीं।" });
+Object.assign(T.hi, { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Cloudflare dashboard में बनाया गया API token यहाँ paste करें (My Profile → API Tokens → “Edit Cloudflare Workers” template)। Julie test करके उसे sealed save करेगी — फिर server setup नीचे live देखें; setup पूरा होने तक server ready नहीं है।", cfTokenNone: "Cloudflare token अभी save नहीं हुआ।", cfTokenConnected: "Cloudflare token connected ✓ — server setup नीचे live देखें; setup पूरा होने तक server ready नहीं है।", cfTokenKeyPh: "Cloudflare API token paste करें", cfTokenOwn: "आपका token आपके अपने server पर ही sealed रहता है — किसी को दिखता नहीं।" });
 Object.assign(T["hi-Latn"], { openNotifs: "Notifications", notifT: "Notifications", notifEmpty: "Notifications nahi hain.", notifModels: n => `Tumhare usage ke liye aur models chahiye — ${n} models tak add karne ke liye Allow chahiye.`, notifServers: n => `Tumhara usage heavy hai — ${n} aur servers add karne ke liye Allow chahiye.`, notifExpires: d => `${d} din me expire hoga`, notifExpired: "Expire ho gaya — chat me “malli allow adugu” kaho, phir poochhungi.", notifErr: r => `Notifications load nahi hue — ${r}. Bell phir se dabao.`, notifLogin: "Login nahi hua hai — phir se login karo.", notifDismiss: "Hatao", oneTimeT: "Ek baar ka payment · permanent", batchLine: (m, mt, sv, sc) => `Models ${m}/${mt} · Servers ${sv}/${sc}` });
-Object.assign(T["hi-Latn"], { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Cloudflare dashboard me banaya gaya API token yahan paste karo (My Profile → API Tokens → “Edit Cloudflare Workers” template). Julie test karke use sealed save karegi — phir backup servers bina sign-in ke deploy honge.", cfTokenNone: "Cloudflare token abhi save nahi hua.", cfTokenConnected: "Cloudflare token connected ✓ — backup servers bina sign-in ke deploy honge.", cfTokenKeyPh: "Cloudflare API token paste karo", cfTokenOwn: "Aapka token aapke apne server par hi sealed rehta hai — kisi ko dikhta nahi." });
+Object.assign(T["hi-Latn"], { cfTokenTitle: "Cloudflare API token — backup servers", cfTokenSub: "Cloudflare dashboard me banaya gaya API token yahan paste karo (My Profile → API Tokens → “Edit Cloudflare Workers” template). Julie test karke use sealed save karegi — phir server setup neeche live dekho; setup poora hone tak server ready nahi hai.", cfTokenNone: "Cloudflare token abhi save nahi hua.", cfTokenConnected: "Cloudflare token connected ✓ — server setup neeche live dekho; setup poora hone tak server ready nahi hai.", cfTokenKeyPh: "Cloudflare API token paste karo", cfTokenOwn: "Aapka token aapke apne server par hi sealed rehta hai — kisi ko dikhta nahi." });
 Object.assign(T.te, { phoneNoShell: "Phone task ki Julie Android app (APK) + Accessibility kavali.", vlTitle: "Video nunchi nerchuko — Julie chusi as-is ga chesthundhi", vlSub: "Screen recording pick cheyyi. Julie andulo steps chadivi, phone lo thane as-is ga chesthundhi — prathi step nokkadaniki mundhu screen lo check chesthundhi.", vlPickBtn: "Screen recording pick cheyyi", vlLearnBtn: "Steps nerchuko", vlStartBtn: "Julie, ee steps cheyu", vlNoFile: "Mundhu video pick cheyyi.", vlLearning: "Steps nerchukuntundhi…", vlNoSteps: "Ee video lo steps kanipinchaledhu.", vlStepsTitle: "Nerchukunna steps", vlRunning: "Julie steps chesthundhi…", vlDone: "Video steps ayipoyayi ✓", vlFailed: "Step aagipoyindhi — Julie aapi aduguthundhi.", vlNoShell: "Video steps ki Julie Android app (APK) + Accessibility kavali.", vlNoVision: "Screen vision ee phone lo ledu." });
 Object.assign(T.en, { phoneNoShell: "The phone task needs the Julie Android app (APK) + Accessibility.", vlTitle: "Learn from a video — Julie watches and does it as-is", vlSub: "Pick a screen recording. Julie reads the steps from it and does them on your phone herself, as-is — each step checked on the screen before she taps.", vlPickBtn: "Pick a screen recording", vlLearnBtn: "Learn the steps", vlStartBtn: "Julie, do these steps", vlNoFile: "Pick a video first.", vlLearning: "Learning the steps…", vlNoSteps: "No steps found in this video.", vlStepsTitle: "Learned steps", vlRunning: "Julie is doing the steps…", vlDone: "Video steps done ✓", vlFailed: "A step stopped — Julie stopped and will ask.", vlNoShell: "Video steps need the Julie Android app (APK) + Accessibility.", vlNoVision: "Screen vision is not on this phone." });
 Object.assign(T.hi, { phoneNoShell: "Phone task के लिए Julie Android app (APK) + Accessibility चाहिए।", vlTitle: "वीडियो से सीखो — Julie देखकर वैसा ही करती है", vlSub: "Screen recording चुनें। Julie उससे steps पढ़कर आपके phone पर खुद वैसा ही करती है — हर step tap करने से पहले screen पर check करती है।", vlPickBtn: "Screen recording चुनें", vlLearnBtn: "Steps सीखो", vlStartBtn: "Julie, ye steps karo", vlNoFile: "पहले video चुनें।", vlLearning: "Steps सीख रही है…", vlNoSteps: "इस video में steps नहीं मिले।", vlStepsTitle: "सीखे हुए steps", vlRunning: "Julie steps कर रही है…", vlDone: "Video steps पूरे ✓", vlFailed: "एक step रुक गया — Julie रुककर पूछेगी।", vlNoShell: "Video steps के लिए Julie Android app (APK) + Accessibility चाहिए।", vlNoVision: "इस phone पर screen vision नहीं है।" });
@@ -5405,6 +5407,13 @@ async function pollSetup() {
     if (!d || !d.ok) return;
     fails = 0;
     if (Array.isArray(d.autoLog)) { lastAutoLog = d.autoLog; renderAutoLog(); }
+    // v235: live steps/failures on the Setup screen too (poll used to
+    // update only the chat box — Setup screen froze until reopened).
+    if (cur === "setup") {
+      const slEl = $("#setupStepsList"); if (slEl) slEl.innerHTML = (Array.isArray(d.steps) ? d.steps : []).map(setupStepLabel).join("");
+      const prEl = $("#setupProgressBox"); if (prEl) prEl.innerHTML = setupProgressHtml(d.progress);
+      const card = $("#setupStateCard"); if (card && (d.active || d.state === "running")) card.hidden = false;
+    }
     // v40: keep the Setup-screen Gmail card live while polling (it hides
     // itself once gmail.state turns "ok" or the run finishes).
     if (cur === "setup") renderGmailConsentCard(d);
@@ -6320,12 +6329,24 @@ async function saveCfToken() {
   if (!key) { if (msg) msg.textContent = t("needField"); keyEl && keyEl.focus(); return; }
   if (!needConsent(() => saveCfToken())) return;
   if (msg) msg.textContent = t("modelTesting");
-  const d = await api("keys/save", { method: "POST", json: { provider: "cloudflare", key, consent: true } }).catch(() => ({}));
+  const d = await api("keys/save", { method: "POST", json: { provider: "cloudflare", key, consent: true, autoStartServer: true } }).catch(() => ({}));
   if (d.ok) {
     if (keyEl) keyEl.value = "";
-    if (msg) msg.textContent = t("cfTokenConnected");
-    toast(t("cfTokenConnected"), true);
-    loadKeys(); loadModelHealth();
+    const ss = d.serverSetup || null;
+    if (ss && (ss.started || ss.alreadyRunning)) {
+      if (msg) msg.textContent = t("cfSetupStarted");
+      toast(t("cfSetupStarted"), true);
+      loadSetupState(); pollSetup();
+    } else if (ss) {
+      // Honest pending: token saved, server NOT ready — show why.
+      if (msg) msg.textContent = t("cfSetupPending") + (ss.error || t("netErr"));
+      toast(t("cfSetupPending") + (ss.error || ""), true);
+      loadSetupState();
+    } else {
+      if (msg) msg.textContent = t("cfTokenConnected");
+      toast(t("cfTokenConnected"), true);
+    }
+    loadKeys(); loadModelHealth(); loadServers();
   } else if (msg) msg.textContent = d.error || t("netErr");
 }
 /* v203: Paste from clipboard into the token field. The button tap is the
@@ -6987,9 +7008,11 @@ function maybeAskBackup(backupCount) {
   backupAsked = true;
   try { localStorage.setItem("dv_backup_ask", "1"); } catch {}
   const go = async () => {
+    saveAllowLocal();
     try {
       const d = await api("servers/provision", { method: "POST", json: { consent: true } });
-      if (d && d.ok) { S.consent = true; store.set("consent", true); toast(t("serverSetupStart"), true); loadSetupState(); pollSetup(); }
+      if (d && d.ok) { toast(t("serverSetupStart"), true); loadSetupState(); pollSetup(); }
+      else if (d && d.needsToken) { location.hash = "#/setup"; setTimeout(() => focusCfTokenCard(d.error || t("cfTokenNeed")), 300); }
       else toast((d && d.error) || t("netErr"), true);
     } catch { toast(t("netErr"), true); }
   };
@@ -7005,21 +7028,36 @@ function renderServerPool() {
   const none = $("#serverPoolNone"); if (none) none.hidden = st.servers.length > 1;
   const btn = $("#serverSetupBtn"); if (btn) btn.disabled = st.servers.length >= 2;
 }
+function focusCfTokenCard(msgText) {
+  const card = $("#cfTokenCard"); if (!card) return;
+  card.scrollIntoView({ behavior: "smooth", block: "center" });
+  const msg = $("#cfTokenMsg"); if (msg && msgText) msg.textContent = msgText;
+  const keyEl = $("#cfTokenKey"); if (keyEl && !keyEl.closest(".fld")?.hidden) setTimeout(() => keyEl.focus(), 350);
+}
+function saveAllowLocal() { S.consent = true; store.set("consent", true); const cb = $("#consent"); if (cb) cb.checked = true; syncOneTapBtn(); }
 async function startServerSetup() {
+  // v235 direct token card: no token yet -> straight to the card
+  // (right under Servers), no Allow sheet, no hunting. Saving the
+  // token auto-starts setup under that one Allow.
+  const row = cfTokenRow();
+  if (keysState && !(row && row.ok)) { focusCfTokenCard(t("cfTokenNeed")); return; }
   // One Allow covers the whole first setup (server included): when
   // consent is already on file, provision directly — no second sheet.
   if (S.consent) {
     try {
       const d = await api("servers/provision", { method: "POST", json: {} });
       if (d && d.ok) { toast(t("serverSetupStart"), true); loadSetupState(); pollSetup(); return; }
+      if (d && d.needsToken) { focusCfTokenCard(d.error || t("cfTokenNeed")); return; }
       if (d && /Allow/.test(String(d.error || ""))) { /* fall through to the sheet */ }
       else { toast((d && d.error) || t("netErr"), true); return; }
     } catch { toast(t("netErr"), true); return; }
   }
   const go = async () => {
+    saveAllowLocal(); // one Allow saved + reused, even if pending
     try {
       const d = await api("servers/provision", { method: "POST", json: { consent: true } });
       if (d && d.ok) { toast(t("serverSetupStart"), true); loadSetupState(); pollSetup(); }
+      else if (d && d.needsToken) { toast(d.error || t("cfTokenNeed"), true); focusCfTokenCard(d.error || t("cfTokenNeed")); }
       else toast((d && d.error) || t("netErr"), true);
     } catch { toast(t("netErr"), true); }
   };

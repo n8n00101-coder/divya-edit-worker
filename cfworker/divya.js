@@ -9698,6 +9698,16 @@ async function appKeys(req, env, u, p, body, lang) {
     if (!res.ok) return appJson(req, { ok: false, error: en ? `Key test failed (${res.status || "network"}). Check and paste again.` : `Key test fail ayyindi (${res.status || "network"}). Check chesi malli paste cheyyi.` }, 400);
     await storeKey(env, u.n, prov, key, { ...res, source: "manual" });
     await permAudit(env, u.n, { cls: "key_setup", target: prov + " key", basis: pg.basis, result: "done" });
+    // v235 server-easy: saving the Cloudflare token from its card is
+    // the one Allow + start intent — setup auto-starts here, no second
+    // button hunt. Token stays saved even if setup cannot start yet;
+    // serverSetup reports that honestly (never fake ready).
+    if (prov === "cloudflare" && body.autoStartServer === true) {
+      const ss = await serversProvision(env, u, { consent: true }, lang).catch(() => null);
+      const serverSetup = ss && ss.ok ? { ok: true, started: true, job: ss.job || null }
+        : { ok: false, started: false, pending: !!(ss && ss.pending), needsToken: !!(ss && ss.needsToken), alreadyRunning: !!(ss && ss.alreadyRunning), error: (ss && ss.error) || (en ? "Token saved, but server setup did not start yet." : "Token save ayyindhi, kaani server setup inka start avvaledu.") };
+      return appJson(req, { ok: true, provider: prov, who: res.who, serverSetup });
+    }
     return appJson(req, { ok: true, provider: prov, who: res.who });
   }
   if (p === "keys/test") {
@@ -15189,7 +15199,13 @@ async function serversProvision(env, u, body, lang) {
   if (scoped && !validScopedChatConsent(scoped, "server")) return { ok: false, needsAllow: true, error: en ? "That server order is stale or unclear — nothing started." : "Ee server order pathadhi leda clear ga ledu — em start cheyyaledhu." };
   const pg = await permCheck(env, u.n, "server_setup", { microStep: !!scoped, oneTime: !scoped && !!(body && body.consent === true), lang: en ? "en" : "te", target: "backup server", action: en ? "provision a backup server on your Cloudflare account" : "nee Cloudflare account lo backup server provision cheyyadam" });
   if (!pg.allowed) { await permAudit(env, u.n, { cls: "server_setup", target: "backup server", basis: pg.basis, result: "denied" }); await notifEnsureServers(env, u.n).catch(() => null); return { ok: false, needsAllow: true, error: en ? "Your one Allow is needed first." : "Mundu nee okka Allow kavali." }; }
-  if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
+  // v235: the one Allow is SAVED the moment it is given — before the
+  // token/email/machine gates — so a pending setup (e.g. token not
+  // saved yet) never loses it and never asks again. A broader
+  // standing scope is preserved, never narrowed.
+  const allowEmail = String((u.acct && u.acct.email) || (standing && standing.email) || "").trim().slice(0, 120);
+  try { await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: "server", kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email: allowEmail } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true, single: true }), providers: ["cloudflare"], email: allowEmail }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 }); } catch {}
+  if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, pending: true, allowSaved: true, error: en ? "Your Allow is saved. The setup machine isn't set up yet — server setup stays pending, nothing is ready yet." : "Nee Allow save ayyindhi. Setup machine inka ready ledu — server setup pending lone undhi, inka emi ready kaaledhu." };
   const cur = await serversList(env, u.n);
   // Cycle auto-add (Ajju 2026-12-07): normal onboarding fills to 6;
   // the 7th-9th servers only via auto-add (pool-exhausted), under the
@@ -15197,7 +15213,7 @@ async function serversProvision(env, u, body, lang) {
   // above passes only on a real stored grant.
   const autoAdd = !MULTI_ACCOUNT_SETUP_DISABLED && !!(body && body.autoAdd);
   const cap = MULTI_ACCOUNT_SETUP_DISABLED ? 1 : (autoAdd ? MAX_BACKUPS : NORMAL_MAX_BACKUPS);
-  if (cur.servers.length >= cap) return { ok: false, alreadyRunning: false, error: en ? "One authorized server is already set up — multi-account server pools are disabled." : "Okka authorized server already undhi — multi-account server pools disabled." };
+  if (cur.servers.length >= cap) return { ok: false, alreadyRunning: false, allowSaved: true, alreadySetUp: true, error: en ? "One authorized server is already set up — multi-account server pools are disabled." : "Okka authorized server already undhi — multi-account server pools disabled." };
   const prev = parseRec(await env.KV.get(`setupchain:${u.n}`));
   if (prev) { const stalled = await setupWatchdog(env, u.n, prev).catch(() => null); if (!stalled) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true }; }
   const email = String((u.acct && u.acct.email) || "").trim().slice(0, 120);
@@ -15206,7 +15222,7 @@ async function serversProvision(env, u, body, lang) {
   // only. Without a securely saved Cloudflare token nothing is
   // dispatched — no browser sign-in, no signup, no captcha step.
   const cfSaved = await openKeyAny(env, u.n, "cloudflare", email).catch(() => ({ key: "" }));
-  if (!cfSaved.key) return { ok: false, pending: true, needsToken: true, error: en ? "Server setup is pending — no authorized Cloudflare API token is saved yet. You never create tokens: sign in once to your own Cloudflare account on your own phone and tap Allow, and I will create and save the token myself, then deploy one server API-only." : "Server setup pending — authorized Cloudflare API token inka save avvaledu. Nuvvu token create cheyyalsina pani ledhu: nee own Cloudflare account ki nee phone lone okkasari sign-in chesi Allow tap cheyyi, token nene create chesi sealed ga save chestha, appudu okka server API-only ga deploy chestha." };
+  if (!cfSaved.key) return { ok: false, pending: true, needsToken: true, allowSaved: true, error: en ? "Server setup is pending — no authorized Cloudflare API token is saved yet. You never create tokens: sign in once to your own Cloudflare account on your own phone and tap Allow, and I will create and save the token myself, then deploy one server API-only." : "Server setup pending — authorized Cloudflare API token inka save avvaledu. Nuvvu token create cheyyalsina pani ledhu: nee own Cloudflare account ki nee phone lone okkasari sign-in chesi Allow tap cheyyi, token nene create chesi sealed ga save chestha, appudu okka server API-only ga deploy chestha." };
   await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: "server", kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true }), providers: ["cloudflare"], email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 });
   // serverOnly + noAccountCreate: the runner signs in to the user's
   // EXISTING free Cloudflare account (Take Control pause) — it never
