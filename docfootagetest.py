@@ -131,6 +131,14 @@ r = anti_boring.audit_footage_share(
     sc, {"kind": "short", "tab_style": "motion_graphics"})
 check("FG-SHARE code Tab style exempt", r == [])
 
+r = anti_boring.audit_footage_share(
+    [], {"kind": "short", "tab_style": "documentary"})
+check("FG-SHARE empty documentary FAILs, not silent pass",
+      r and r[0]["status"] == "FAIL", str(r))
+r = anti_boring.audit_footage_share([], {"kind": "long"})
+check("FG-SHARE empty long FAILs", r and r[0]["status"] == "FAIL",
+      str(r))
+
 src = open(os.path.join(os.path.dirname(__file__),
                         "doc.py")).read()
 check("attach targets every scene + strict verify for Tab "

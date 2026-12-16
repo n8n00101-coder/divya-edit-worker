@@ -2833,6 +2833,10 @@ async function doPostYoutubeInner(env, n, o, en = false) {
   const acctId = o.account ? await gResolveAcct(env, n, o.account) : undefined;
   if (o.account && !acctId) return { ok: false, kind: "wrong_account", code: 400, error: en ? "That YouTube account is not connected. Nothing was uploaded." : "Aa YouTube account connect avvaledu. Em upload avvaledu." };
   const tg = ytTestGuard(o, acctId ? idx0.list.find(a => a.id === acctId) : undefined, en); if (tg.refusal) return tg.refusal;
+  // A named publishAt that is garbage/past/too-near must refuse:
+  // silently dropping it uploaded immediately (public when privacy
+  // was public) instead of scheduling. Tests strip publishAt.
+  if (!tg.test && String(o.publishAt || "").trim()) { const pa = Date.parse(String(o.publishAt).trim()); if (isNaN(pa) || pa < Date.now() + 60000) return { ok: false, kind: "bad_publish_at", code: 400, error: en ? "That schedule time is not a valid future time (give at least a minute ahead). Nothing was uploaded." : "Aa schedule time correct future time kaadhu (kanisam oka nimisham mundhu ivvu). Em upload avvaledu." }; }
   let t = await ytToken(env, n, acctId);
   if (!t && !o.account) {
     // v97: no account named — if the default account has no usable
@@ -2848,7 +2852,9 @@ async function doPostYoutubeInner(env, n, o, en = false) {
   if (!bytes) return { ok: false, code: 400, error: en ? "Video not found. Give a job id or a video link." : "Video kanipinchaledu. Job id leda video link ivvu." };
   const title = String(o.title || "").slice(0, 100) || "Julie video";
   const desc = String(o.description || "").slice(0, 5000);
-  const tags = String(o.tags || "").split(",").map(s => s.trim()).filter(Boolean).slice(0, 15);
+  // YouTube rejects the whole upload when tags total >500 chars or
+  // carry < > — clamp here instead of failing at session init.
+  const tags = []; { let budget = 500; for (const raw of (Array.isArray(o.tags) ? o.tags : String(o.tags || "").split(","))) { const t = String(raw).replace(/[<>]/g, "").trim().slice(0, 100); if (!t || tags.length >= 15) continue; const cost = t.length + (tags.length ? 1 : 0); if (cost > budget) continue; budget -= cost; tags.push(t); } }
   const privacy = tg.test ? "private" : (["public", "unlisted", "private"].includes(o.privacy) ? o.privacy : "unlisted");
   const po = ytPostOpts(o);
   const meta = { snippet: { title, description: desc, tags, ...po.snippet }, status: { privacyStatus: privacy, ...po.status } };
@@ -2912,6 +2918,7 @@ async function doPostInstagramInner(env, n, o, en = false) {
     const s = await (await fetch(`${G}/${c.id}?fields=status_code&access_token=${ig.token}`)).json().catch(() => ({}));
     if (s.status_code === "FINISHED") { finished = true; break; }
     if (s.status_code === "ERROR") return { ok: false, code: 502, error: en ? "Instagram could not process the video." : "Instagram video process avvaledu." };
+    if (s.status_code === "EXPIRED") return { ok: false, kind: "container_expired", code: 502, container: c.id, published: false, error: en ? "The Instagram container expired before publishing. Post again to create a fresh one." : "Instagram container publish avvakamundhe expire ayyindhi. Malli post cheyyi, kotta container create avthundhi." };
   }
   if (!finished) return { ok: true, pending: true, published: false, container: c.id, account: ig.account };
   const pub = await (await fetch(`${G}/${ig.ig}/media_publish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ creation_id: c.id, access_token: ig.token }) })).json().catch(() => ({}));
@@ -3048,6 +3055,7 @@ async function doPostInstagramInner(env, n, o, en = false) {
     const st = await igContainerStatus(env, n, container, en);
     if (!st.ok) return st;
     if (st.status === "ERROR") return { ok: false, kind: "process_error", code: 502, container, published: false, error: en ? "Instagram could not process the video." : "Instagram video process avvaledu." };
+    if (st.status === "EXPIRED") return { ok: false, kind: "container_expired", code: 502, container, published: false, error: en ? "The Instagram container expired before publishing. Post again to create a fresh one." : "Instagram container publish avvakamundhe expire ayyindhi. Malli post cheyyi, kotta container create avthundhi." };
     if (st.status !== "FINISHED") return { ok: true, pending: true, container, status: st.status, account: ig.account, published: false };
     const G = "https://graph.facebook.com/v21.0";
     const pub = await (await fetch(`${G}/${ig.ig}/media_publish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ creation_id: container, access_token: ig.token }) })).json().catch(() => ({}));
