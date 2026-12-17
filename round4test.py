@@ -655,6 +655,48 @@ T("F6 frame_qc on a LANDSCAPE film has no broadcast flaw",
   not any("broadcast" in f for f in _fq["flaws"]),
   str(_fq["flaws"])[:300])
 
+# F6b (dec18 render-speed/cache audit): the frame caches keyed
+# without (W, H) served a stale PORTRAIT background/parallax to a
+# LANDSCAPE chapter when make_video switched canvas in one
+# process — scene_frame's alpha_composite then raised "images do
+# not match". Size is part of every frame-cache key now; a repeat
+# at the same size still hits the cache (no re-render).
+_W0, _H0 = doc.W, doc.H
+doc._bg.clear(); doc._par.clear(); doc._SIMG.clear()
+try:
+    doc.W, doc.H = 540, 960
+    _b1 = doc.background("mystery", "D", "fact")
+    _p1 = doc._parallax_layer("mystery", "D", 0)
+    _n_bg = len(doc._bg)
+    _b1b = doc.background("mystery", "D", "fact")
+    doc.W, doc.H = 960, 540
+    _b2 = doc.background("mystery", "D", "fact")
+    _p2 = doc._parallax_layer("mystery", "D", 0)
+    doc.W, doc.H = 540, 960
+    _b3 = doc.background("mystery", "D", "fact")
+    _imgp = os.path.join(_td6, "backdrop.png")
+    doc.Image.new("RGB", (64, 64), (40, 80, 120)).save(_imgp)
+    _sp = {"sceneimg": {0: {"path": _imgp, "blur": False}},
+           "scenes": [{"d": 6.0}]}
+    _s1 = doc._sceneimg_frame(_sp, 0, 0.0)
+    doc.W, doc.H = 960, 540
+    _s2 = doc._sceneimg_frame(_sp, 0, 0.0)
+    T("F6b frame caches are keyed by canvas size (no stale "
+      "portrait frame in a landscape chapter)",
+      _b1.size == (540, 960) and _b2.size == (960, 540)
+      and _p1.size == (540, 960) and _p2.size == (960, 540)
+      and _s1.size == (540, 960) and _s2.size == (960, 540)
+      and len(doc._SIMG) == 2,
+      f"bg {_b1.size}->{_b2.size} par {_p1.size}->{_p2.size} "
+      f"simg {len(doc._SIMG)}")
+    T("F6b same-size repeats still hit the cache (no re-render)",
+      _b1b.size == (540, 960) and _b3.size == (540, 960)
+      and len(doc._bg) == _n_bg + 1,
+      f"bg entries {_n_bg}->{len(doc._bg)}")
+finally:
+    doc.W, doc.H = _W0, _H0
+    doc._bg.clear(); doc._par.clear(); doc._SIMG.clear()
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

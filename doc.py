@@ -1802,7 +1802,11 @@ def background(mood, look=None, section=None):
     # (centre light, edges dark), 3% film grain, a soft vignette, and the
     # palette changes by SECTION. The section is part of the cache key (it
     # varies scene to scene within one video).
-    key = (mood, look, section)
+    # dec18: (W, H) is part of the key — make_video switches the
+    # canvas between portrait shorts and landscape longs in one
+    # process, and a size-less key served the stale portrait
+    # background to a landscape chapter (composite crash).
+    key = (mood, look, section, W, H)
     if key not in _bg:
         top, bot, acc, _ = MOODS[mood]
         if look and look in LOOKS:
@@ -1851,7 +1855,7 @@ def _parallax_layer(mood, look, idx):
     cached at full size. idx 0 drifts at 2 px/s, idx 1 at 6 px/s (different
     speeds). The shapes are drawn small, blurred, then upscaled — the blur
     is baked once, not per frame."""
-    key = (mood, look, idx)
+    key = (mood, look, idx, W, H)  # dec18: size in key (above)
     if key not in _par:
         rng = random.Random(hash(key) & 0x7FFFFFFF)
         small = Image.new("RGBA", (W // 4, H // 4), (0, 0, 0, 0)); dr = ImageDraw.Draw(small)
@@ -2934,7 +2938,7 @@ def _sceneimg_frame(p, idx, t):
     if not info:
         return None
     path = info["path"]
-    key = (path, bool(info.get("blur")))
+    key = (path, bool(info.get("blur")), W, H)  # dec18: size
     try:
         if key not in _SIMG:
             im = Image.open(path).convert("RGB")
@@ -3029,7 +3033,7 @@ def scene_frame(p, idx, t, return_layers=False):
             # v88: full-frame plans get a more present scene layer
             # (0.35 -> 0.55 alpha) — the backdrop must read as a
             # place with depth, not a tint on a void.
-            _ffk = (_bk, "ff") if p.get("full_frame") else _bk
+            _ffk = (_bk, "ff" if p.get("full_frame") else "", W, H)
             if _ffk not in _SBG:
                 # ROUND 5 (Fix 4): crop-to-fill, never stretch.
                 _sb = fit_cover(VL.scene_bg(_bk), W, H).convert("RGBA")
