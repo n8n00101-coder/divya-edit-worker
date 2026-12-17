@@ -12102,6 +12102,25 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
   if (Array.isArray(providers) && providers.length === 1) {
     stateLine = await providerSetupStateReply(env, u.n, providers[0], lang, rawText || "").catch(() => "");
     if (/connect ayyi undhi|already connected|pause lo undhi|setup is paused|nadusthundhi|running right now|queue lo undhi|still in the queue/.test(stateLine)) {
+      // Already-connected early return must still RECORD the outcome
+      // (2026-12-17 chatroutingtest): bypassing waSetupStart left
+      // setupdone null, so status/ack/retry readers saw no outcome
+      // for a key saved+verified via Setup. Merge into any prior
+      // record — other providers' done/failed/failReason survive,
+      // this provider moves to done with keys[provider]=true.
+      // Paused/running/queued keep their live chain record untouched.
+      if (/connect ayyi undhi|already connected/.test(stateLine)) {
+        try {
+          const prov = providers[0];
+          const prev = parseRec(await env.KV.get(`setupdone:${u.n}`)) || {};
+          const done = [...new Set([...(Array.isArray(prev.done) ? prev.done : []), prov])];
+          const failed = (Array.isArray(prev.failed) ? prev.failed : []).filter(id => id !== prov);
+          const failReason = { ...(prev.failReason || {}) }; delete failReason[prov];
+          const finRec = { ...prev, state: failed.length ? "failed" : "done", done, failed, failReason: Object.keys(failReason).length ? failReason : null, keys: { ...(prev.keys || {}), [prov]: true }, at: Date.now() };
+          await setupJournal(env, u.n, finRec);
+          await putSetupDone(env, u.n, finRec);
+        } catch {}
+      }
       return { reply: stateLine, intent: "keys", pending: false, setup_started: false };
     }
   }
