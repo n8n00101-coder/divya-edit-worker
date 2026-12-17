@@ -113,7 +113,7 @@ def tool_run(reg, name, args):
 # ------------------------------------------------------- (0) contract
 reg = ws_registry()
 check("(0) file tools registered after the default set",
-      reg.names() == ["noop", "echo", "job_state", "file_list",
+      reg.names() == ["noop", "echo", "job_state", "get_history", "file_list",
                       "file_read", "file_write", "file_append",
                       "edit_file", "search_text", "list_files",
                       "run_command"],
