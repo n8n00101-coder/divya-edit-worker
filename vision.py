@@ -13,7 +13,8 @@ import tempfile
 import time
 import uuid
 
-import httpx
+# httpx imported lazily in the functions that call it: a top-level
+# import crashes the whole module on envs without httpx installed.
 
 from config import DATA
 
@@ -108,6 +109,7 @@ async def _gemini(c, key, model, prompt, imgs):
 
 async def describe_images(images, question: str) -> tuple[str, str]:
     """Ask a vision model about one or more images (paths or bytes). Returns (answer, provider)."""
+    import httpx
     if not images:
         raise ValueError("no images")
     imgs = [await _prep(i) for i in images]

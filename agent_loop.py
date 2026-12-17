@@ -162,7 +162,8 @@ import os
 import threading
 import time
 
-import httpx
+# httpx imported lazily in the functions that call it: a top-level
+# import crashes the whole module on envs without httpx installed.
 
 import engine_instructions
 
@@ -228,6 +229,7 @@ def worker_brain(goal, history, tools, observation=None, instructions=None):
     operating instructions ride along as the payload's
     "instructions" field — the brain's system context for the
     call."""
+    import httpx
     worker = _worker()
     if not worker or not _job_id():
         return None
@@ -269,6 +271,7 @@ def worker_record(entry):
     /api/setup/runner/agentsteps — the Worker appends it to the job
     record's steps[] (capped there). Best-effort, like setup.progress:
     a failed post is logged and the loop continues."""
+    import httpx
     worker = _worker()
     if not worker or not _job_id():
         return
@@ -286,6 +289,7 @@ def worker_stop():
     the user/app flipped the job to "stopped". Any fetch failure reads
     as not-stopped (browse discipline — a Worker blip must not kill a
     healthy run; the step budget bounds the loop)."""
+    import httpx
     worker = _worker()
     if not worker or not _job_id():
         return False
@@ -302,6 +306,7 @@ def worker_stop():
 def fetch_job_state():
     """Read this job's own record via the runner channel. Returns the
     job dict, or None when unreachable. Read-only."""
+    import httpx
     worker = _worker()
     if not worker or not _job_id():
         return None
@@ -404,6 +409,7 @@ def worker_director_post(kind, data):
     discipline as worker_record: a lost post is logged, never
     fatal — agent_runner's terminal sync re-sends the full state
     before the outcome is reported."""
+    import httpx
     worker = _worker()
     if not worker or not _job_id():
         return

@@ -49,7 +49,7 @@ import os
 import random
 import time
 
-import httpx
+# httpx imported lazily in _post(): top-level import crashes module without it.
 
 # The provider table is providers.py's — one chain definition for
 # chat and for the pipeline, never two lists that can drift.
@@ -62,7 +62,9 @@ except Exception:  # pragma: no cover — providers.py is in-repo
     ]
 
 # Test seams (monkeypatched by pivottest; production uses these).
-_post = httpx.post
+def _post(*args, **kwargs):
+    import httpx
+    return httpx.post(*args, **kwargs)
 _sleep = time.sleep
 _monotonic = time.monotonic
 

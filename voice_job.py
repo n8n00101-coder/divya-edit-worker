@@ -18,7 +18,8 @@ import os
 import subprocess
 import sys
 
-import httpx
+# httpx imported lazily in the functions that call it: a top-level
+# import crashes the whole module on envs without httpx installed.
 
 WORKER = os.environ["WORKER_URL"].rstrip("/")
 KEY = os.environ["RUNNER_KEY"]
@@ -28,6 +29,7 @@ ENGINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "engine")
 
 
 def fail(msg):
+    import httpx
     try:
         httpx.post(f"{WORKER}/api/voice/runner/fail", params={"job": JOB},
                    headers=H, json={"error": str(msg)[:120]}, timeout=20)
@@ -38,6 +40,7 @@ def fail(msg):
 
 
 def main():
+    import httpx
     r = httpx.get(f"{WORKER}/api/voice/runner/job", params={"job": JOB},
                   headers=H, timeout=30)
     if r.status_code != 200:

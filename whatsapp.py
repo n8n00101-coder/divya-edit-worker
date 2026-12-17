@@ -1,6 +1,7 @@
 import asyncio
 import os
-import httpx
+# httpx imported lazily in the functions that call it: a top-level
+# import crashes the whole module on envs without httpx installed.
 from config import WA_TOKEN, WA_PHONE_ID, DATA
 
 API = "https://graph.facebook.com/v21.0"
@@ -31,6 +32,7 @@ async def _post_with_retry(c, url, **kw):
 
 
 async def send_text(to: str, text: str) -> bool:
+    import httpx
     ok = True
     async with httpx.AsyncClient(timeout=60) as c:
         for i in range(0, len(text), 4000):
@@ -45,6 +47,7 @@ async def send_text(to: str, text: str) -> bool:
 
 
 async def download_media(media_id: str, ext: str) -> str:
+    import httpx
     async with httpx.AsyncClient(timeout=300) as c:
         meta_r = await c.get(f"{API}/{media_id}", headers=H())
         if meta_r.status_code != 200:
@@ -63,6 +66,7 @@ async def download_media(media_id: str, ext: str) -> str:
 
 async def send_media(to: str, path: str, kind: str = "video", caption: str = ""):
     """Uploads a file and sends it. WhatsApp allows videos up to 16 MB."""
+    import httpx
     mime = {"video": "video/mp4", "image": "image/jpeg", "audio": "audio/mpeg"}[kind]
     async with httpx.AsyncClient(timeout=600) as c:
         with open(path, "rb") as f:

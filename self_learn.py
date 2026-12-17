@@ -6,13 +6,39 @@ import datetime as dt
 import json
 import os
 
-import httpx
+# httpx imported lazily in the functions that call it: a top-level
+# import crashes the whole module on envs without httpx installed.
 
 import providers
-import skill_hub
-import state
 
 LEARN_DIR = os.path.join(os.path.dirname(__file__), "skills", "learned")
+
+# skill_hub/state modules do not exist in this repo; importing them at top
+# level killed the whole module (brain.prompt_notes silently got nothing).
+# Optional: use them when present, else a local-file state fallback.
+try:
+    import skill_hub
+except Exception:
+    skill_hub = None
+try:
+    import state
+except Exception:
+    class _LocalState:
+        @staticmethod
+        def _local(name):
+            os.makedirs(LEARN_DIR, exist_ok=True)
+            return os.path.join(LEARN_DIR, name)
+
+        @staticmethod
+        def fetch_file(name):
+            p = os.path.join(LEARN_DIR, name)
+            return p if os.path.exists(p) else None
+
+        @staticmethod
+        def save_file(path):
+            return path  # already local; nothing to sync
+
+    state = _LocalState()
 SOURCES = [
     # fresh agent repos on GitHub (last 7 days, by stars)
     ("github", "https://api.github.com/search/repositories?q=topic:ai-agents+pushed:>{week}&sort=stars&per_page=8"),
@@ -36,6 +62,7 @@ def _today():
 
 
 async def _gather():
+    import httpx
     week = (dt.date.today() - dt.timedelta(days=7)).isoformat()
     h = {"Authorization": f"Bearer {os.getenv('GITHUB_TOKEN')}"} if os.getenv("GITHUB_TOKEN") else {}
     out = []
@@ -72,7 +99,8 @@ async def daily(notify):
     # 2) deeper study of the top repo through skill_hub (summarised guide, cached)
     for l in data.get("lessons", [])[:1]:
         try:
-            await skill_hub.learn(l["title"])
+            if skill_hub is not None:
+                await skill_hub.learn(l["title"])
         except Exception as e:
             print("skill_hub", e)
     # 3) improvements: low-risk prompt/skill notes auto-apply; code waits for owner

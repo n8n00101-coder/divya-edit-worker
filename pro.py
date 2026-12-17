@@ -3,7 +3,8 @@ Every render is checked (video stream present, duration sane) before it is accep
 import asyncio
 import json
 import os
-import httpx
+# httpx imported lazily in the functions that call it: a top-level
+# import crashes the whole module on envs without httpx installed.
 import editor
 from editor import run, duration, _out, ENC, FONT
 from config import GROQ_KEY, WHISPER_MODEL
@@ -40,6 +41,7 @@ async def check(src, out, expect_duration=None):
 
 
 async def words(src, lang="te"):
+    import httpx
     audio = _out("mp3")
     await run("-i", src, "-vn", "-ac", "1", "-ar", "16000", "-b:a", "48k", audio)
     async with httpx.AsyncClient(timeout=600) as c:
