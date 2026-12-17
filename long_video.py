@@ -620,8 +620,13 @@ async def render_chapters(outline_data, chat, workdir, notify=None,
                        if ref_voice is not None else {}),
                     **({"amendments": amendments}
                        if amendments is not None else {}),
-                    **({"spec": spec, "cfg": ch_cfg, "footage_pool": pool}
-                       if spec is not None or cfg is not None else {}))
+                    # dec18: top-up is part of the chapter — it must
+                    # carry ch_cfg (kind=long, allow_cta) even when the
+                    # caller passed no cfg/spec, like the main pass.
+                    # Without it the extension rendered as a short:
+                    # short duration fit/gates, CTA rules lost.
+                    **({"spec": spec, "cfg": ch_cfg,
+                        "footage_pool": pool}))
                 # ROUND 4 (Fix 2): the top-up pass's fact-gate
                 # event is recorded like every other pass — and a
                 # top-up with NO gate event never joins the
@@ -897,10 +902,10 @@ async def render_chapters(outline_data, chat, workdir, notify=None,
                        if ref_voice is not None else {}),
                     **({"amendments": amendments}
                        if amendments is not None else {}),
+                    # dec18: same as the top-up pass — a compliance
+                    # fix render is still this chapter, ch_cfg always.
                     **({"spec": spec, "cfg": ch_cfg,
-                        "footage_pool": pool}
-                       if spec is not None or pool is not None
-                       or cfg is not None else {}))
+                        "footage_pool": pool}))
             except Exception as e:
                 print(f"render_chapters: chapter {i + 1} compliance "
                       f"retry {_round + 1} failed ({str(e)[:120]})")

@@ -439,6 +439,56 @@ PLAN_JSON = {
 }
 IDEAS_JSON = {"objects": [], "personality": "smooth", "scene_fx": [],
               "transitions": [], "visuals": []}
+# dec18: the top-up EXTENSION brief must get NEW material sized to the
+# missing seconds (~47s -> ~115 words), not the same 4 short scenes —
+# the old stub repeated itself, the novelty gate rightly rejected the
+# top-up, and the 1-minute chapter shipped at ~13s (duration underrun).
+EXT_PLAN_JSON = {
+    "title": "COMPROMISE TEST", "lang": "en", "voice": "female",
+    "end_question": "Where do you compromise?",
+    "scenes": [
+        {"vo": "Money compromise starts when two people split one "
+               "small salary between rent, food, and a parent's "
+               "medicine every single month.",
+         "visual": "check", "mood": "calm", "label": "MONEY",
+         "value": "", "source": ""},
+        {"vo": "Time compromise looks like waking before sunrise so "
+               "a sibling can study while the house stays quiet "
+               "and nobody loses sleep.",
+         "visual": "check", "mood": "calm", "label": "TIME",
+         "value": "", "source": ""},
+        {"vo": "Neighbours compromise over shared walls, parking "
+               "space, and festival noise, trading small annoyances "
+               "for a street that stays peaceful.",
+         "visual": "check", "mood": "calm", "label": "STREET",
+         "value": "", "source": ""},
+        {"vo": "Shift workers compromise on weekends, covering each "
+               "other's duties during weddings, illnesses, and "
+               "exams without keeping a public score.",
+         "visual": "check", "mood": "calm", "label": "SHIFTS",
+         "value": "", "source": ""},
+        {"vo": "Travel compromise means choosing the slower train "
+               "together instead of arguing over separate routes "
+               "that arrive at different hours.",
+         "visual": "check", "mood": "calm", "label": "TRAVEL",
+         "value": "", "source": ""},
+        {"vo": "Food compromise lives at one table where spicy, "
+               "bland, vegetarian, and fasting plates all find "
+               "room without anyone apologising.",
+         "visual": "check", "mood": "calm", "label": "TABLE",
+         "value": "", "source": ""},
+        {"vo": "Promises compromise when plans change suddenly; "
+               "honest people renegotiate early instead of "
+               "disappearing and leaving others guessing alone.",
+         "visual": "check", "mood": "calm", "label": "PROMISE",
+         "value": "", "source": ""},
+        {"vo": "People compromise best when the cost is named "
+               "clearly, shared fairly, and revisited before quiet "
+               "resentment turns into distance.",
+         "visual": "check", "mood": "calm", "label": "FAIR",
+         "value": "", "source": ""},
+    ],
+}
 
 
 def stub_chat(messages):
@@ -452,6 +502,8 @@ def stub_chat(messages):
         return json.dumps(IDEAS_JSON)
     if "Write video_fx.py" in user:      # codegen step_code
         return "```python\n# v75 test: no custom fx\n```"
+    if "EXTENSION" in user:              # top-up chapter plan
+        return json.dumps(EXT_PLAN_JSON)
     return json.dumps(PLAN_JSON)         # doc.plan
 
 
@@ -482,6 +534,17 @@ def test_real_chapter():
                (ch / "vo0.mp3").is_file())
             ok("integration: chapter result returned",
                len(results) == 1 and results[0].get("path") == paths[0])
+            # dec18 duration-underrun gate: a 1-minute chapter whose
+            # main pass renders ~13s must be topped up to at least
+            # 80% of its 60s budget, not shipped short.
+            _dur = results[0].get("duration") if results else None
+            ok("integration: short chapter topped up to >=80% of "
+               "its 60s budget",
+               isinstance(_dur, (int, float)) and _dur >= 48,
+               f"duration={_dur} topped_up="
+               f"{results[0].get('topped_up') if results else None} "
+               f"rejected="
+               f"{results[0].get('topup_rejected') if results else None}")
 
         # codegen rigged to raise: the chapter must STILL render via
         # the library fallback — no vo0.mp3 doom cascade.
