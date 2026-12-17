@@ -28,7 +28,7 @@ def sh(*a, check=True):
 
 
 def load_job():
-    import httpx
+    from httpx_fallback import httpx
     r = httpx.post(f"{WORKER}/job", json={"job": JOB}, headers={"x-runner-key": KEY}, timeout=30)
     r.raise_for_status()
     j = r.json()
@@ -48,13 +48,13 @@ OWNERS = [s.strip() for s in str(J.get("OWNERS", "")).split(",") if s.strip()]
 
 
 def say(text):
-    import httpx
+    from httpx_fallback import httpx
     httpx.post(f"https://graph.facebook.com/v21.0/{PHONE_ID}/messages", headers={"Authorization": f"Bearer {WA_TOKEN}"},
                json={"messaging_product": "whatsapp", "to": OWNER, "type": "text", "text": {"body": text[:4000]}}, timeout=60)
 
 
 def state(st, note=""):
-    import httpx
+    from httpx_fallback import httpx
     try:
         httpx.post(f"{WORKER}/selfdev/state", json={"id": J["id"], "state": st, "note": note[:500], "to": OWNER},
                    headers={"x-runner-key": KEY}, timeout=20)
@@ -70,7 +70,7 @@ GROQ_MODELS = ["openai/gpt-oss-120b", "moonshotai/kimi-k2-instruct-0905", "qwen/
 
 def live_groq_models():
     """Live model ids from Groq, newest-first, chat models only. Falls back to GROQ_MODELS."""
-    import httpx
+    from httpx_fallback import httpx
     try:
         for key in GROQ_KEYS:
             r = httpx.get("https://api.groq.com/openai/v1/models", headers={"Authorization": f"Bearer {key}"}, timeout=30)
@@ -85,7 +85,7 @@ def live_groq_models():
 
 
 def llm(system, user, max_tokens=2000):
-    import httpx
+    from httpx_fallback import httpx
     last = ""
     if GEMINI:
         for m in ("gemini-2.5-pro", "gemini-2.5-flash"):
@@ -144,7 +144,7 @@ def cf_headers():
 
 
 def cf_download():
-    import httpx
+    from httpx_fallback import httpx
     r = httpx.get(f"https://api.cloudflare.com/client/v4/accounts/{CF_ACC}/workers/scripts/{CF_SCRIPT}/content/v2",
                   headers=cf_headers(), timeout=60)
     r.raise_for_status()
@@ -152,7 +152,7 @@ def cf_download():
 
 
 def cf_deploy(code):
-    import httpx
+    from httpx_fallback import httpx
     meta = {"main_module": "divya.js", "compatibility_date": "2024-11-01",
             "keep_bindings": ["secret_text", "plain_text", "kv_namespace"]}
     files = {"metadata": (None, json.dumps(meta), "application/json"),

@@ -32,7 +32,7 @@ Honesty rules (Ajju's standing orders):
   that as failure).
 """
 import os, re, sys, time, json
-import httpx
+from httpx_fallback import httpx
 
 # setup.py reads its env at import time; browse.yml sets the same vars
 # setup.yml does, with PROVIDER=browse.

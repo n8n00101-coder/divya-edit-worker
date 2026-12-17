@@ -63,7 +63,7 @@ except Exception:  # pragma: no cover — providers.py is in-repo
 
 # Test seams (monkeypatched by pivottest; production uses these).
 def _post(*args, **kwargs):
-    import httpx
+    from httpx_fallback import httpx
     return httpx.post(*args, **kwargs)
 _sleep = time.sleep
 _monotonic = time.monotonic

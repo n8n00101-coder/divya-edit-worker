@@ -12,7 +12,7 @@ Free, CPU only. Never prints key values.
 CLI test:  python doc3.py --brief "topic" --out outdir [--seconds 60]
 """
 import argparse, asyncio, base64, difflib, io, json, math, multiprocessing as mp, os, random, re, subprocess, sys, tempfile, time, urllib.parse
-import httpx
+from httpx_fallback import httpx
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, features
 

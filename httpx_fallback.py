@@ -13,8 +13,9 @@ except ImportError:
     import urllib.request, urllib.parse, urllib.error, uuid as _uuid
 
     class _Resp:
-        def __init__(self, status_code, text):
+        def __init__(self, status_code, text, content=b"", url=""):
             self.status_code, self.text = status_code, text
+            self.content, self.url = content, url
 
         def json(self):
             return _json.loads(self.text)
@@ -49,9 +50,13 @@ except ImportError:
             req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
             try:
                 with urllib.request.urlopen(req, timeout=timeout) as r:
-                    return _Resp(r.status, r.read().decode("utf-8", "replace"))
+                    raw = r.read()
+                    return _Resp(r.status, raw.decode("utf-8", "replace"),
+                                 raw, r.geturl())
             except urllib.error.HTTPError as e:
-                return _Resp(e.code, e.read().decode("utf-8", "replace"))
+                raw = e.read()
+                return _Resp(e.code, raw.decode("utf-8", "replace"),
+                             raw, url)
 
         @classmethod
         def get(cls, url, **kw):
@@ -61,4 +66,19 @@ except ImportError:
         def post(cls, url, **kw):
             return cls.request("POST", url, **kw)
 
+    class _Client:
+        def __init__(self, timeout=30, headers=None, **_kw):
+            self._timeout, self._headers = timeout, dict(headers or {})
+        def request(self, method, url, **kw):
+            kw.setdefault("timeout", self._timeout)
+            kw["headers"] = {**self._headers, **(kw.get("headers") or {})}
+            return _Shim.request(method, url, **kw)
+        def get(self, url, **kw): return self.request("GET", url, **kw)
+        def post(self, url, **kw): return self.request("POST", url, **kw)
+        def put(self, url, **kw): return self.request("PUT", url, **kw)
+        def delete(self, url, **kw): return self.request("DELETE", url, **kw)
+        def close(self): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+    _Shim.Client = _Client
     httpx = _Shim()

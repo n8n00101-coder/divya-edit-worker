@@ -412,7 +412,7 @@ def _body_msg(r):
 
 
 def _default_http():
-    import httpx
+    from httpx_fallback import httpx
     return httpx.Client(follow_redirects=True, timeout=120)
 
 

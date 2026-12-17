@@ -467,7 +467,7 @@ def _extract_output(blob):
 
 
 def _default_http():
-    import httpx
+    from httpx_fallback import httpx
     return httpx.Client(follow_redirects=True, timeout=300)
 
 

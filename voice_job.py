@@ -29,7 +29,7 @@ ENGINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "engine")
 
 
 def fail(msg):
-    import httpx
+    from httpx_fallback import httpx
     try:
         httpx.post(f"{WORKER}/api/voice/runner/fail", params={"job": JOB},
                    headers=H, json={"error": str(msg)[:120]}, timeout=20)
@@ -40,7 +40,7 @@ def fail(msg):
 
 
 def main():
-    import httpx
+    from httpx_fallback import httpx
     r = httpx.get(f"{WORKER}/api/voice/runner/job", params={"job": JOB},
                   headers=H, timeout=30)
     if r.status_code != 200:

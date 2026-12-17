@@ -482,7 +482,7 @@ def register_fetch_tool(reg):
     refused. Read-only, no Allow."""
     def _fetch(args):
         import re as _re
-        import httpx
+        from httpx_fallback import httpx
         url = str(args.get("url") or "").strip()
         if not _re.match(r"^https?://", url):
             return False, "fetch_url needs an http(s) URL"
@@ -536,7 +536,7 @@ def register_publish_tool(reg, root):
     Returns the public URL; the job verifies it with fetch_url."""
     def _publish(args):
         import os
-        import httpx
+        from httpx_fallback import httpx
         import workspace_tools
         path = str(args.get("path") or "index.html")
         target = workspace_tools._confined(os.path.realpath(root), path)

@@ -2453,7 +2453,7 @@ def _groq_chat(messages):
     """Sync chat via Groq, same endpoint/models as runner.groq_chat.
     Needs GROQ_KEY (comma-separated keys OK). Raises RuntimeError if unset
     or all models fail."""
-    import httpx
+    from httpx_fallback import httpx
     keys = [k.strip() for k in os.environ.get("GROQ_KEY", "").split(",") if k.strip()]
     if not keys:
         raise RuntimeError("GROQ_KEY is not set — set it to run long_video.py")
