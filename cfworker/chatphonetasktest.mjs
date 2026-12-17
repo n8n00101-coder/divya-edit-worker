@@ -163,10 +163,12 @@ let taskId = "";
   // registry shape minimally: create the loop accounts first.
   const accounts = [0, 1, 2, 3, 4, 5].map(i => ({ idx: i, email: `six-test-${i + 1}@example.test`, pass: `SixTest-Pass-${i}-dummy` }));
   const sa = await call("POST", "/api/setup/servers/accounts", { accounts, consent: true }, U.tok);
-  check("C7a six accounts saved for the chooser probe", sa.json && sa.json.ok === true, JSON.stringify(sa.json));
+  // Multi-account / 6-server setup is intentionally disabled (free-limit
+  // safety): both doors must refuse honestly, never create accounts.
+  check("C7a six accounts refused (disabled)", sa.json && sa.json.disabled === true, JSON.stringify(sa.json));
   const ct = await call("POST", "/api/setup/servers/phone-task", { accountIdx: 0 }, U.tok);
   const sixId = ct.json && ct.json.task ? ct.json.task.id : "";
-  check("C7b six-card phone task created", !!sixId, JSON.stringify(ct.json));
+  check("C7b six-card phone task refused (disabled)", !sixId && ct.json && ct.json.disabled === true, JSON.stringify(ct.json));
   if (sixId) {
     brainReply = JSON.stringify({ action: "tap_text", text: "Chrome" });
     brainPrompts = [];

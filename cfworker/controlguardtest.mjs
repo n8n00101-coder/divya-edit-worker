@@ -27,6 +27,10 @@ for (const m of HTML.matchAll(/<button\b([^>]*)>/g)) {
   const wired = (id && idRef(id)) ||
     (/\bdata-retry\b/.test(attrs) && JS.includes("[data-retry]")) ||
     (/\bdata-back\b/.test(attrs) && JS.includes("[data-back]")) ||
+    (/\bdata-add=/.test(attrs) && JS.includes('$$("#addMenu [data-add]")')) ||
+    (/\bdata-dns\b/.test(attrs) && JS.includes('closest("[data-dns]")')) ||
+    (/\bdata-dns-set\b/.test(attrs) && JS.includes('closest("[data-dns-set]")')) ||
+    (/\bdata-dns-restore\b/.test(attrs) && JS.includes('closest("[data-dns-restore]")')) ||
     (/\beye\b/.test(cls) && JS.includes('$$(".eye")')) ||
     (/\bdata-v=/.test(attrs) && JS.includes("dataset.v") && JS.includes("#authTabs button") && JS.includes("#setLang button") && JS.includes("#setTheme button")) ||
     (form && type === "submit" && JS.includes(`$("#${form.id}").onsubmit`));
@@ -59,7 +63,7 @@ for (const m of JS.matchAll(/<button\b([^>]*)>/g)) {
 ck("dynamic buttons all wired", deadDyn.length === 0, deadDyn.join(" | "));
 ck("reply bar cancel wired", JS.includes('b.querySelector("button").onclick'));
 ck("lecture controls wired", JS.includes("back.addEventListener") && JS.includes("exit.addEventListener") && JS.includes("doubtBtn") && JS.includes("voiceBtn"));
-ck("paid plans have buy buttons", JS.includes('class="btn plan-buy"') && JS.includes("payBuy(b.dataset.plan)"));
+ck("paid plans have buy buttons", JS.includes('class="d-btn plan-buy"') && JS.includes("payBuy(b.dataset.plan)"));
 ck("connect failure retry wired", JS.includes("data-retry-connect") && JS.includes("loadConnect()"));
 ck("admin credit feedback wired", JS.includes("Tokens enter cheyu") && JS.includes("data-credit"));
 
@@ -118,15 +122,15 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
   ck("bubble button exists + sync", HTML.includes('id="bubbleBtn"') && JS.includes("syncBubble()") && JS.includes('cur !== "chat"'));
   ck("bubble close keeps button", JS.includes("closing the panel keeps the bubble button visible"));
   ck("pool hard stop on server failure", POOL.includes("HARD STOP") && POOL.includes("hardStop = true") && POOL.includes("probeDetail"));
-  ck("poller backoff + hard stop", JS.includes("hard stop after 5 server-side") && JS.includes("statusFails >= 5"));
+  ck("poller backoff + hard stop", JS.includes("serverSide && statusFails >= 5") && JS.includes("Math.min(10000 * Math.pow(2, statusFails), 300000)"));
   ck("GET read cache", JS.includes("CACHEABLE_GET") && JS.includes("apiCache.clear()"));
 }
 /* v157 guards (Ajju picked v2 Design 2 + ring idea): dashboard Home,
    two-segment token ring, weekly depletes before permanent */
 {
   ck("dashboard token ring", HTML.includes('id="tokRingWeek"') && HTML.includes('id="tokRingPerm"') && HTML.includes('id="tokWeekCount"') && HTML.includes('id="tokPermCount"'));
-  ck("ring weekly-first order", JS.includes("weekly (clear colour) depletes first") && JS.includes("rp.style.strokeDashoffset = `${-wArc}`"));
-  ck("ring blur permanent colour", CSS.includes(".ring-perm{stroke:#b9d2ff;opacity:.65"));
+  ck("ring weekly-first order", JS.includes("Weekly still depletes first") && JS.includes("rp.style.strokeDashoffset = `${-wArc}`"));
+  ck("ring blur permanent colour", CSS.includes(".ring-perm{stroke:#2563eb;"));
   ck("dashboard quick actions + services", HTML.includes("dash-grid") && HTML.includes("Connects apps") && HTML.includes("Messages apps"));
 }
 /* v158 guards (Ajju 2026-12-05): full-screen chat with background-free
@@ -147,12 +151,12 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
    survives server-limit/unreachable states, last-known tokens on the
    phone, calm reset line on login, offline shell survives a 5xx. */
 {
-  ck("401 keeps session during server limit", JS.includes("async function sessionDead()") && JS.includes("if (!(await sessionDead()))") && JS.includes("session stays on the phone"));
-  ck("upload 401 same session rule", JS.includes("if (await sessionDead()) { logout(true)"));
-  ck("last-known tokens on phone", JS.includes('tok: store.get("tok", null)') && JS.includes('store.set("tok", d.tok)') && JS.includes('store.del("tok")'));
+  ck("401 keeps session during server limit", JS.includes("async function sessionDead(forceId)") && JS.includes("shouldEndJulieSession({ status: r.status") && JS.includes("stateHealthy: healthy"));
+  ck("upload 401 same session rule", JS.includes("shouldEndJulieSession({ status: 401") && JS.includes("stateHealthy: invalid ? await sessionDead(\"primary\") : false"));
+  ck("last-known tokens on phone", JS.includes('tok: store.get("tok", null)') && JS.includes('store.set("tok", d.tok)') && JS.includes('"tok","chat"') && JS.includes("store.del(k)"));
   ck("login calm reset line", JS.includes("function errText(e)") && JS.includes('e.message === "net" ? errText(e)'));
-  ck("boot enters app with saved session", JS.includes("if (S.token) { enter(); netCheck(); } else showLogin();"));
-  ck("offline shell survives 5xx page", SW.includes("page && r.status >= 500") && SW.includes("one missing asset never kills the offline shell"));
+  ck("boot enters app with saved session", JS.includes("if (S.token || hasBackupSession()) enter(); else showLogin();"));
+  ck("offline shell survives 5xx page", SW.includes("return hit || r;") && SW.includes("Offline") && SW.includes("one missing asset never kills the offline shell"));
 }
 console.log(`controlguardtest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

@@ -131,8 +131,9 @@ const P3 = await provision(C3.n);
 check("T3a provision ok", P3.ok, JSON.stringify(P3.resp));
 check("T3b email-resolved uid -> cfToken attached", P3.rec && P3.rec.cfToken === TOKEN, JSON.stringify(P3.rec && Object.keys(P3.rec || {})));
 const P4 = await provision(C4.n);
-check("T4a provision ok", P4.ok, JSON.stringify(P4.resp));
-check("T4b no key anywhere -> no cfToken", P4.rec && !P4.rec.cfToken, JSON.stringify(P4.rec && Object.keys(P4.rec || {})));
+// No key anywhere: honest pending (needsToken), never a fake provision.
+check("T4a no key -> pending needsToken", P4.resp && P4.resp.pending === true && P4.resp.needsToken === true, JSON.stringify(P4.resp));
+check("T4b no key anywhere -> no cfToken", !P4.rec || !P4.rec.cfToken, JSON.stringify(P4.rec && Object.keys(P4.rec || {})));
 
 console.log(`\ncfkeyroutetest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
