@@ -78,6 +78,6 @@ ok(app.includes("apiInflight") && app.includes("loadConnectP"), "GET + connect s
 ok(app.includes('localStorage.getItem("julieIntroSeen")'), "intro once ever");
 ok(sw.includes('u.pathname.includes("/api/")') && sw.includes("stale-while-revalidate"), "SW: API network-only, shell SWR");
 ok(srv.includes('p === "session/refresh"') && srv.includes("session_invalid"), "sliding refresh + explicit invalid marker");
-ok(app.includes('api("logout", { method: "POST", json: {}, primary: true })'), "explicit logout still revokes primary session");
+ok(app.includes('api("logout", { method: "POST", json: {}, primary: true, token: tok })'), "explicit logout still revokes primary session");
 ok(srv.includes("const MULTI_ACCOUNT_SETUP_DISABLED = true;"), "six-account loop stays disabled");
 console.log(`LOGOUT-SMOOTH ${n}/${n} PASS`);

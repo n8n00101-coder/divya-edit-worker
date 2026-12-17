@@ -18,7 +18,7 @@ ck("consent:true only twice (set+restore)", (app.slice(app.indexOf("DNS-CORE-STA
 ck("voice allow wired", app.includes('text: ask + " " + t("voiceAllowHint"), onYes: go'));
 ck("chat local intent wired", app.includes("dnsIntent(text)") && app.includes("askDns(dnsWant"));
 ck("banner+setup+settings controls", (html.match(/data-dns-set/g) || []).length === 2 && (html.match(/data-dns-restore/g) || []).length === 2 && html.includes("data-dns hidden"));
-ck("version sync", app.includes('APP_V = "julie-v223"') && sw.includes('V = "julie-v223"'));
+ck("version sync", (() => { const a = (app.match(/APP_V = "(julie-v\d+)"/) || [])[1]; const s = (sw.match(/V = "(julie-v\d+)"/) || [])[1]; return !!a && a === s; })());
 ck("strings 4 packs", (app.match(/dnsNeedApp:/g) || []).length === 4 && (app.match(/dnsRestoreAsk:/g) || []).length === 4);
 ck("six-account untouched by dns", !/dns[\s\S]{0,200}six/i.test(app.slice(app.indexOf("DNS-CORE-START"), app.indexOf("DNS-CORE-END"))));
 

@@ -527,7 +527,7 @@ counts.assets = assetsChecked;
    claim sent on a wa.me open), and the bubble toggle must guard a
    missing bridge honestly and re-check state on every resume path. */
 const need = (name, cond) => { if (!cond) fail("tap-actions", name); };
-need("whatsapp action calls shell send op", app.includes('phoneControl({ op: "send"'));
+need("whatsapp action calls shell send op", app.includes('phoneCtl("send"') && /async function phoneCtl\(op[\s\S]{0,300}p\.phoneControl\(\{\s*op,/.test(app));
 need("whatsapp sent claim gated on verified result", app.includes('sr && sr.ok ? t("waSent")'));
 need("whatsapp honest not-sent line exists", app.includes('t("waReady")'));
 need("bubble toggle guards missing bridge methods", app.includes("!p.requestOverlayPermission"));
