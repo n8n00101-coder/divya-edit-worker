@@ -11527,7 +11527,17 @@ async function vlSampleFrames(file) {
     await new Promise((res, rej) => {
       v.onloadedmetadata = res;
       v.onerror = () => rej(new Error("load"));
+      setTimeout(() => rej(new Error("load-timeout")), 8e3);
     });
+    if (v.duration && !isFinite(v.duration)) {
+      // WebM recordings often report Infinity duration until a far
+      // seek forces the browser to compute the real length.
+      await new Promise((res) => {
+        v.ondurationchange = res;
+        try { v.currentTime = 1e7; } catch { res(); }
+        setTimeout(res, 3e3);
+      });
+    }
     const dur = v.duration && isFinite(v.duration) ? v.duration : 0;
     if (!dur || !v.videoWidth) return [];
     const n = 12, frames = [];
@@ -11597,7 +11607,7 @@ async function vlLearn() {
     if (msg) msg.textContent = t("vlNoSteps");
     return;
   }
-  const d = await api("learn/video", { method: "POST", json: { frames, taskId: "learn-" + Date.now() } }).catch(() => ({}));
+  const d = await api("learn/video", { method: "POST", json: { frames, taskId: "learn-" + Date.now() } }).catch(() => ({ ok: false, error: t("netErr") }));
   if (!d || !d.ok || !Array.isArray(d.steps) || !d.steps.length) {
     if (msg) msg.textContent = d && d.error || t("vlNoSteps");
     vlSteps = [];

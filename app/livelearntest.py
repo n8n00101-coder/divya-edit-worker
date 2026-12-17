@@ -96,6 +96,9 @@ def new_page(pw, base, handler):
     ctx.add_init_script(
         "try { localStorage.setItem('dv_pool_servers', JSON.stringify("
         "[{id:'primary',name:'Julie server 1',bases:['/api']}])); } catch {}")
+    # learn/video is an authed call: without a session token the pool
+    # throws auth locally and no request ever leaves (dummy token only).
+    ctx.add_init_script("try { localStorage.setItem('dv_token', '\"test-token\"'); } catch {}")
     ctx.route("**/api/**", handler)
     page = ctx.new_page()
     page.goto(base + "/#/setup", wait_until="load")
