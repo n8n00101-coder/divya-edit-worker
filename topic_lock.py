@@ -280,9 +280,14 @@ def ordered_topic(brief, spec=None):
     t = _spec_topic(spec)
     if t:
         return t
-    m = _ABOUT_RX.search(text)
-    if m:
+    for m in _ABOUT_RX.finditer(text):
         t = re.sub(r"\s+", " ", m.group(1)).strip(" .\"'")
+        # Length/budget clauses are not topics: chapter briefs carry
+        # "must total about 150 words (~850 characters)" — binding
+        # the lock to that blocked every long chapter (v75, Dec 17).
+        if re.match(r"(?i)^[\d~]", t) or re.search(
+                r"(?i)\b(words|characters|seconds|minutes)\b", t):
+            continue
         if len(content_words(t)) >= 1:
             return t
     return ""

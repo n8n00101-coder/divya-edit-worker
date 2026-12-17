@@ -226,7 +226,7 @@ class FakeHttpx:
 
 
 fh = FakeHttpx()
-ns = {"httpx": fh, "WORKER": "https://w.example", "KEY": "rk", "JOB": "JOBX"}
+ns = {"re": re, "httpx": fh, "WORKER": "https://w.example", "KEY": "rk", "JOB": "JOBX"}
 exec("class Amendments:" + body, ns)
 am = ns["Amendments"]()
 ok("runner provider: pending lists unmarked", [i["id"] for i in am.pending()] == [1])

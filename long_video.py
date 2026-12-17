@@ -493,10 +493,12 @@ async def render_chapters(outline_data, chat, workdir, notify=None,
         # v79 (R8): only the FINAL chapter may carry the closing CTA —
         # every earlier chapter ending in NEXT/STAY TUNED/CTA was one
         # of the compromise video's structural mistakes.
-        ch_cfg = None
-        if cfg is not None:
-            ch_cfg = dict(cfg)
-            ch_cfg["allow_cta"] = (i == len(outline_data["chapters"]) - 1)
+        # Chapters ARE the long pipeline: kind must say so even when
+        # the caller passed no cfg, or doc's short duration-underrun
+        # gate kills a chapter the top-up would have filled (v75).
+        ch_cfg = dict(cfg or {})
+        ch_cfg.setdefault("kind", "long")
+        ch_cfg["allow_cta"] = (i == len(outline_data["chapters"]) - 1)
         # ROUND 5 (Fix 1): the brain-ledger window for THIS
         # chapter — the director-fallback verdict is per chapter,
         # not per job (film 3's job-level ledger hid that BOTH
@@ -524,9 +526,7 @@ async def render_chapters(outline_data, chat, workdir, notify=None,
                                            **({"amendments": amendments}
                                               if amendments is not None else {}),
                                            **({"spec": spec, "cfg": ch_cfg,
-                                               "footage_pool": pool}
-                                              if spec is not None or pool is not None
-                                              or cfg is not None else {}))
+                                               "footage_pool": pool}))
                 break
             except Exception as e:
                 last_err = e

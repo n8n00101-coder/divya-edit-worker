@@ -712,7 +712,7 @@ def test_ajju_frame_rules():
     captured = {}
 
     class FakePool:
-        def assign(self, scene_no, queries, needed_s, workdir, orientation="portrait", line=""):
+        def assign(self, scene_no, queries, needed_s, workdir, orientation="portrait", line="", canvas=None):
             return {"path": "/tmp/none.mp4", "clip_id": f"pexels:{scene_no}",
                     "provider": "pexels", "source_url": "u", "query": queries[0],
                     "keyword": "x", "start": 0.0, "static": False, "uploader": "A"}

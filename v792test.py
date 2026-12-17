@@ -85,6 +85,8 @@ def _sleep_scene():
     return {"vo": "మీకు తెలుసా, మన మెదడు 90% నిద్రలో శుభ్రం అవుతుంది?",
             "label": "CLEANSE", "mood": "mystery", "visual": "document",
             "value": "", "source": "NIH 2022",
+            "source_ref": "NIH 2022",
+            "source_text": "During sleep the brain clears metabolic waste; brain cleaning in sleep removes toxins (NIH 2022).",
             "why": "The word 'clean' calls for a document showing a brain scan.",
             "queries": ["brain cleaning during sleep MRI",
                         "neuroscience article brain waste removal"],
