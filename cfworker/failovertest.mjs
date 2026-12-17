@@ -233,6 +233,10 @@ await w.kv.put(`em:t@test.dev`, "u1");
   check("B3 no token = pending, no dispatch chain", r0.d.ok === false && r0.d.pending === true && r0.d.needsToken === true && !(await w.kv.get(`setupchain:${USER}`)), JSON.stringify(r0.d));
   const sv = await call(w, "/api/keys/save", { method: "POST", body: { provider: "cloudflare", key: "authorized-cf-token-123456", consent: true } });
   check("B3 mocked authorized token sealed", sv.d.ok === true, JSON.stringify(sv.d));
+  // v235: the first consent:true call above SAVED the one Allow, so a
+  // no-consent call now legitimately passes on standing consent.
+  // Clear the saved Allow to test the truly-no-consent refusal.
+  for (const k of [`setupconsent:${USER}`, `permgrant:${USER}`, `setupalways:${USER}`]) await w.kv.delete(k);
   let r = await call(w, "/api/servers/provision", { method: "POST", body: {} });
   check("B3 provision without consent refused", r.d.ok === false && /Allow/.test(r.d.error || ""), JSON.stringify(r.d));
   r = await call(w, "/api/servers/provision", { method: "POST", body: { consent: true } });

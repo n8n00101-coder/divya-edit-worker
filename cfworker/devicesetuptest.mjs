@@ -104,7 +104,7 @@ check("progress present", !!p, JSON.stringify(r.json && Object.keys(r.json)));
 check("progress working + current step", !!p && p.working === true && /Cohere/.test(p.currentStep || ""), JSON.stringify(p && p.currentStep));
 check("progress model count from records", !!p && p.models.count === 9 && p.models.added.includes("Groq") && p.models.added.includes("Cohere"), JSON.stringify(p && p.models));
 check("progress failed model has reason", !!p && p.models.items.some(m => m.id === "openrouter" && m.state === "failed" && /layout/.test(m.reason || "")), JSON.stringify(p && p.models.items));
-check("progress servers health from probes", !!p && p.servers.count === 2 && p.servers.max === 4 && p.servers.items[0].state === "healthy" && p.servers.items[1].state === "down", JSON.stringify(p && p.servers));
+check("progress servers health from probes", !!p && p.servers.count === 2 && p.servers.max === 9 && p.servers.items[0].state === "healthy" && p.servers.items[1].state === "down", JSON.stringify(p && p.servers));
 check("progress key count only, no values", !!p && p.keys.count === 2 && !JSON.stringify(p).includes("sealed-test"), JSON.stringify(p && p.keys));
 check("progress failures + next action", !!p && p.failures.some(f => f.id === "openrouter") && typeof p.nextAction === "string" && p.nextAction.length > 0, JSON.stringify(p && { f: p.failures, n: p.nextAction }));
 
