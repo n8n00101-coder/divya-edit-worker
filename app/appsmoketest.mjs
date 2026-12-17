@@ -539,7 +539,7 @@ need("bubble bridge error line wired", app.includes('t("bubbleBridgeErr")'));
 need("add menu has 5 entries", (html.match(/data-add=/g) || []).length === 5);
 for (const k of ["gallery", "videos", "images", "files", "plugins"]) need(`add menu entry ${k}`, html.includes(`data-add="${k}"`));
 need("picker filters per entry", app.includes('PICK_ACCEPT = { gallery: "image/*,video/*", videos: "video/*", images: "image/*", files: "" }'));
-need("attach toggles menu not picker directly", app.includes('$("#attach").onclick = () => { const m = $("#addMenu")'));
+need("attach toggles menu not picker directly", /\$\("#attach"\)\.onclick = \(\) => \{\s*const m = \$\("#addMenu"\)/.test(app)); // v236: es2019 transform reformats
 need("plugin list loads from registry route", app.includes('api("plugins")'));
 need("plugin tap preselects for next message", app.includes("pendingPlugin = { id: p.id, label: p.label }"));
 need("plugin marker rides server text", app.includes("[[PLUGIN: ${pendingPlugin.id}]]"));
