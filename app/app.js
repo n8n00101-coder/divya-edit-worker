@@ -3993,7 +3993,7 @@ function refreshVoiceStatus() {
   }
 }
 let voices = [];
-const loadVoices = () => voices = (speechSynthesis == null ? void 0 : speechSynthesis.getVoices()) || [];
+const loadVoices = () => voices = (typeof speechSynthesis !== "undefined" && speechSynthesis && typeof speechSynthesis.getVoices === "function" ? speechSynthesis.getVoices() : []) || [];
 if ("speechSynthesis" in window) {
   loadVoices();
   speechSynthesis.onvoiceschanged = loadVoices;
@@ -4001,7 +4001,7 @@ if ("speechSynthesis" in window) {
 function waitVoices(ms = 2e3) {
   return new Promise((res) => {
     if (!("speechSynthesis" in window)) return res([]);
-    if (speechSynthesis.getVoices().length) {
+    if (typeof speechSynthesis.getVoices === "function" && speechSynthesis.getVoices().length) {
       loadVoices();
       return res(voices);
     }

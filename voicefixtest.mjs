@@ -12,8 +12,8 @@ const sw = readFileSync(new URL("./app/sw.js", import.meta.url), "utf8");
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", name); } else { fail++; console.log("FAIL", name, extra); } };
 
-const block = app.slice(app.indexOf("/* VOICEFIX-BEGIN"), app.indexOf("/* VOICEFIX-END */"));
-const picker = app.slice(app.indexOf("const SYS_FEMALE_NAMES"), app.indexOf("/* v172: lecture speaking"));
+const block = app.slice(app.indexOf("const TE_WORDS"), app.indexOf("const SYS_FEMALE_NAMES"));
+const picker = app.slice(app.indexOf("const SYS_FEMALE_NAMES"), app.indexOf("function lecturerPick"));
 ok("extract: VOICEFIX block present", block.includes("function speakSystem") && block.includes("function detectReplyLang"));
 ok("extract: system voice picker present", picker.includes("function pickSystemVoice"));
 
@@ -119,13 +119,13 @@ ok("wiring: onerror maps through srErrorKey", app.includes("srErrorKey(e.error)"
 ok("wiring: tap-to-talk single-shot (continuous only in wake)", app.includes('r.continuous = mode === "wake"'));
 ok("wiring: stop control wired", app.includes('$("#vStopBtn")') && app.includes("function vaStopTalk"));
 ok("wiring: voice text form submits to vaCommand", app.includes('$("#vTextForm")') && app.includes("vaCommand(text)"));
-ok("wiring: recorder voice-screen catch shows netErr", app.includes('$("#vReply").textContent = t("netErr"); setVState(vaIdleState());'));
+ok("wiring: recorder voice-screen catch shows netErr", /#vReply"\)\.textContent = t\("netErr"\);\s*setVState\(vaIdleState\(\)\)/.test(app));
 ok("wiring: index has stop button + text input", idx.includes('id="vStopBtn"') && idx.includes('id="vTextInput"'));
 const appV = (app.match(/const APP_V = "(julie-v\d+)"/) || [])[1];
 ok("wiring: APP_V matches sw.js version", !!appV && sw.includes('"' + appV + '"'));
 ok("wiring: stop cancels a pending think reply", app.includes("VA.cmdSeq++") && app.includes("seq !== VA.cmdSeq"));
-ok("wiring: stop during speak blocks voice-first follow-up", app.includes("if (VA.userStopped) { VA.userStopped = false; return; }"));
-ok("wiring: non-fatal error with wake on really resumes wake listening", app.includes('else if (VA.on) vaListen("wake"); // error stays on screen'));
+ok("wiring: stop during speak blocks voice-first follow-up", /if \(VA\.userStopped\) \{\s*VA\.userStopped = false;\s*return;\s*\}/.test(app));
+ok("wiring: non-fatal error with wake on really resumes wake listening", app.includes('else if (VA.on) vaListen("wake");'));
 ok("wiring: all 4 languages carry the new error keys", (app.match(/vErrNet:/g) || []).length === 4 && (app.match(/vErrNoSpeech:/g) || []).length === 4 && (app.match(/vStop:/g) || []).length === 4);
 
 console.log(`\n${pass} passed, ${fail} failed`);
