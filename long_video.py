@@ -993,7 +993,22 @@ async def render_chapters(outline_data, chat, workdir, notify=None,
                     {"pass": f"fix{_round + 1}", **_ev2}
                     if _ev2 is not None else
                     {"pass": f"fix{_round + 1}", "missing": True})
-            if len(failed2) <= len(failed):
+            # dec18 (v75 duration FAIL): a fix render is a fresh
+            # make_video of the chapter brief — it does NOT carry
+            # the top-up extension, so accepting it on FAIL count
+            # alone replaced a topped-up ~60 s chapter with the
+            # short ~13 s main pass. Never accept a fix pass that
+            # shrinks the chapter below 80% of the current cut.
+            _dur_cur = float(res.get("duration") or 0)
+            _dur_fix = float(res2.get("duration") or 0)
+            _shrinks = (_dur_cur > 0 and _dur_fix > 0
+                        and _dur_fix < 0.8 * _dur_cur)
+            if _shrinks:
+                print(f"render_chapters: chapter {i + 1} fix "
+                      f"pass {_round + 1} shrinks the chapter "
+                      f"({_dur_cur:.1f}s -> {_dur_fix:.1f}s) — "
+                      f"not accepted, topped-up cut kept")
+            if len(failed2) <= len(failed) and not _shrinks:
                 if _long_ctx and _ev2 is None:
                     print(f"render_chapters: chapter {i + 1} fix "
                           f"pass {_round + 1} carries NO fact-gate "
@@ -1016,11 +1031,21 @@ async def render_chapters(outline_data, chat, workdir, notify=None,
             _sig = lambda fs: sorted(
                 (str(c.get("rule")), str(c.get("scene")))
                 for c in fs)
-            if _sig(failed2) == _sig(failed):
+            # dec18 (v75 1200 s timeout): identical signature is
+            # not the only futile case — a round that does not
+            # REDUCE the FAIL count (signature churns as scene
+            # counts change, e.g. 8 -> 35 after top-up) proves
+            # this brief cannot move these checks either. Further
+            # rounds are full re-renders (~300 s each) of a brief
+            # that already failed to improve. Stop; best attempt
+            # kept above, FAILs stay labelled.
+            if len(failed2) >= len(failed):
                 print(f"render_chapters: chapter {i + 1} fix "
-                      f"round {_round + 1} returned the identical "
-                      f"{len(failed2)} FAIL(s) — no further rounds, "
-                      f"labelled in the report")
+                      f"round {_round + 1} did not improve "
+                      f"({len(failed)} -> {len(failed2)} FAIL(s)"
+                      f"{', identical signature' if _sig(failed2) == _sig(failed) else ''})"
+                      f" — no further rounds, labelled in the "
+                      f"report")
                 break
         # ROUND 4: the chapter's FINAL records — the depiction
         # mix of the plan that actually ships (post fix rounds),

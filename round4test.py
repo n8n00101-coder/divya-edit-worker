@@ -487,6 +487,46 @@ T("F5 the DEPICTION FAIL rides the fix loop (identical-signature "
   and (_res[0].get("depiction") or {}).get("over_budget") is True,
   f"calls={_ncalls} res={str(_res)[:300]}")
 
+# F5b (dec18 v75): a fix pass that shrinks the chapter (fresh
+# make_video loses the top-up extension: 60s -> 13s) must NOT be
+# accepted even when its FAIL count improves.
+def _run_shrink():
+    orig_mv = doc.make_video
+    orig_probe = long_video._probe_duration
+    calls = {"n": 0}
+    async def _mv(brief, chat, **kw):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return {"path": "ch.mp4", "duration": 60.0,
+                    "compliance": {"checks": []},
+                    "plan": {"fact_gate": dict(_FG),
+                             "scenes": [dict(x) for x in _LIT]}}
+        return {"path": "fix.mp4", "duration": 13.0,
+                "compliance": {"checks": []},
+                "plan": {"fact_gate": dict(_FG),
+                         "scenes": [dict(x) for x in _MIX]}}
+    doc.make_video = _mv
+    long_video._probe_duration = lambda p: 60.0
+    try:
+        out = []
+        wd = tempfile.mkdtemp(prefix="r4_shrink_")
+        asyncio.run(long_video.render_chapters(
+            {"title": "T", "chapters": [
+                {"title": "C1", "brief": "the only chapter",
+                 "minutes": 1}]},
+            lambda m: "{}", wd, results_out=out,
+            spec=None, cfg={"kind": "long"}))
+        return out
+    finally:
+        doc.make_video = orig_mv
+        long_video._probe_duration = orig_probe
+
+_resS = _run_shrink()
+T("F5b a shrinking fix pass is not accepted over the topped-up cut",
+  _resS[0].get("duration") == 60.0
+  and _resS[0].get("path") == "ch.mp4",
+  f"res={str(_resS)[:300]}")
+
 # ================= Fix 6: frame_qc broadcast shapes =================
 import numpy as np
 
