@@ -58,8 +58,8 @@ const txt = planApi.boardNarrationText({ head: "Water", line: "verlu neeru thees
 T("Divi text shaped with sentences", /^Chudu, Water\. verlu neeru theesukuntayi\.$/.test(txt), txt);
 
 // --- wiring: chat + board share the picker; fallback keeps gender
-T("chat fallback uses shared picker", app.includes("const v = pickSystemVoice(list, pick, want);"));
-T("board fallback uses shared picker", app.includes("pickSystemVoice(list, pick, want); // v172"));
+T("chat fallback uses shared picker", app.includes("let v = pickSystemVoice(list, pick, want);"));
+T("board fallback uses shared picker", app.includes("const v = pickSystemVoice(list, pick, want);"));
 T("old google=female regex gone", !app.includes("samantha|google"));
 T("board speaks phrase by phrase", app.includes("boardNarrationPlan(step, index, total)") && app.includes("p.pauseAfterMs"));
 T("Divi fallback keeps selected gender", app.includes("lecturerPick(voiceById(S.voiceId))"));

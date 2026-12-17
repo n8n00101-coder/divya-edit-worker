@@ -207,26 +207,26 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("new style families drawn", ["framework", "mathreps", "viswheel", "brainparts", "brainlearn", "eduinfo", "criteria", "mapping", "mindmap", "iconmap", "sketchnote", "abstractinfo", "datacharts", "poster", "pencilsketch", "timelinepath", "cycle", "pyramid", "venn", "quadrant", "funnel", "ladder", "journeypath", "comicstrip", "recipesteps", "gardengrowth", "buildingblocks", "gearsmachine", "riverflow", "mountainclimb", "rocketlaunch", "detectiveboard", "labexperiment", "citymap", "familytree", "scales", "trafficsignals", "treasuremap", "houserooms", "bridgebuild", "puzzlefit", "shieldguard", "weatherwatch", "sportsplay", "musicrhythm", "filmscenes"].every(m => sceneCases.includes(m)));
   T("sketchnote formats wired", ["flowchart", "timeline", "pyramid", "venn", "coordinate", "diagram", "drawing", "map", "scene"].every(f => app.includes(`"${f}"`)) && app.includes("skFormatFor"));
   T("black marker sketchnote style", app.includes("sk-title") && css.includes(".sk-title") && app.includes("lk.dash ? 1.1 : 1.3"));
-  T("v167 hand-drawn strokes", app.includes("skHandify") && app.includes("skHandEls") && app.includes("skHandCircle") && app.includes("no perfect straight lines") && app.includes("tapered ends"));
-  T("v167 per-letter handwriting", app.includes("[...up]") && app.includes("hand-shaped capitals") && app.includes("skJ(sd + ci * 3, .03)"));
+  T("v167 hand-drawn strokes", app.includes("skHandify") && app.includes("skHandEls") && app.includes("skHandCircle"));
+  T("v167 per-letter handwriting", app.includes("[...up]") && app.includes("skJ(sd + ci * 3, 0.03)"));
   T("human teacher narration wired", app.includes("boardNarrationPlan") && app.includes("Ippudu ikkada chudu") && app.includes("LECTURE_VOICE_SETTINGS") && app.includes("boardNarrationPlan(step, index, total)") && app.includes("m-pointer") && app.includes("requestAnimationFrame(move)"));
   T("plain white full-screen whiteboard", css.includes(".lecture-room{background:#FFFFFF") && css.includes(".lecture-room .board{position:absolute;inset:0") && css.includes(".lecture-room .b-scene{flex:1 1 auto;min-height:0;background:#FFFFFF;border:0") && app.includes('viewBox="0 0 360 640"'));
   T("small progressive steps board", app.includes("skExpandSteps") && app.includes("skGeometryCheck") && app.includes("sk-step") && css.includes(".sk-step.shown") && !app.includes('viewBox="0 0 320 560"'));
   T("v162 mistake gates wired", app.includes("skGateCheck") && app.includes("skCleanSteps") && app.includes("link-dangling") && app.includes("link-order") && app.includes("crowded") && app.includes("step-count"));
   T("v188 board defect gates", app.includes("label-overlap-") && app.includes("arrow-far") && app.includes("title-fit") && app.includes("letter-gap-") && app.includes("skTitleFitSize") && !app.includes('"SOURCE"') && css.includes(".board.has-focus .sk-step.shown:not(.focus){opacity:1}") && css.includes("scroll-margin-bottom:200px"));
-  T("v162 labels match spoken line", app.includes("hw.every(w => lw.includes(w))") && app.includes("boardVisKind(head"));
+  T("v162 labels match spoken line", app.includes("hw.every((w) => lw.includes(w))") && app.includes("boardVisKind(head"));
   T("v162 full-screen readable board", app.includes("SK_SX") && app.includes("SK_SY") && app.includes("sk-title") && css.includes("aspect-ratio:360/640"));
   T("v162 no label-breaking icon filter", !app.includes("skmono") && !app.includes("skBadge") && !app.includes("sk-badge"));
   T("v162 steps hidden until spoken", css.includes(".sk-step{opacity:0") && app.includes("s <= idx"));
-  T("v166 plain drawing plus label under", app.includes("skDrawingRect") && app.includes("skLabelRect") && app.includes("label written under it") && !app.includes("skBoxPath") && !app.includes("skCloudPath") && !app.includes("skBurstPath"));
+  T("v166 plain drawing plus label under", app.includes("skDrawingRect") && app.includes("skLabelRect") && !app.includes("skBoxPath") && !app.includes("skCloudPath") && !app.includes("skBurstPath"));
   T("v166 no line touches a word gate", app.includes("line-on-word-") && app.includes("label-touch") && app.includes("skLinkSegments"));
-  T("v178 dense rough page fills screen", app.includes("rough explainer = the whole screen") && app.includes("dense: true") && app.includes("sparse-board") && app.includes("board._skBoardH") && app.includes("st.panY") && app.includes("pan the board view"));
+  T("v178 dense rough page fills screen", app.includes("dense: true") && app.includes("sparse-board") && app.includes("board._skBoardH") && app.includes("st.panY"));
   T("v166 larger drawings thinner marker", app.includes("ds: p.s.ds") && app.includes('stroke-width="2.8"') && app.includes('lk.dash ? 1.1 : 1.3'));
-  T("v168 clear uniform scale bigger labels", app.includes("const SK_SX = 1.125, SK_SY = 1.125") && app.includes("squeezed every letter tall") && app.includes("fs: p.s.fs"));
-  T("v168 both ratios user wins rotation follows", app.includes("function skViewH") && app.includes('r === "16:9") return 202.5') && app.includes('r === "9:16") return 640') && app.includes("board._skRatio") && app.includes("window.innerWidth > window.innerHeight") && app.includes("phone rotates, the board window auto-adjusts"));
-  T("v171 reference letterforms smooth marker strokes", app.includes("const SK_GLYPH") && app.includes("function skGlyphText") && app.includes("function skGlyphStroke") && app.includes("function skSmoothD") && app.includes("function skTitleText") && app.includes('"9": [5,') && app.includes("reference labels keep every word the same size") && !app.includes('rotate="${rt}"') && css.includes(".sk-letter-draw"));
-  T("v171 meaning accuracy gate", app.includes("meaning-accuracy gate") && app.includes("meaning-${i}") && app.includes("boardVisKind(s) || step.vis"));
-  T("v174 letters never touch reference gap gate", app.includes("const SK_REF_GAP = 1.4") && app.includes("function skGlyphLayout") && app.includes("function skGlyphInk") && app.includes("letters must never touch") && app.includes("re-space wider"));
+  T("v168 clear uniform scale bigger labels", app.includes("const SK_SX = 1.125, SK_SY = 1.125") && app.includes("fs: p.s.fs"));
+  T("v168 both ratios user wins rotation follows", app.includes("function skViewH") && app.includes('r === "16:9") return 202.5') && app.includes('r === "9:16") return 640') && app.includes("board._skRatio") && app.includes("window.innerWidth > window.innerHeight"));
+  T("v171 reference letterforms smooth marker strokes", app.includes("const SK_GLYPH") && app.includes("function skGlyphText") && app.includes("function skGlyphStroke") && app.includes("function skSmoothD") && app.includes("function skTitleText") && app.includes('"9": [5,') && !app.includes('rotate="${rt}"') && css.includes(".sk-letter-draw"));
+  T("v171 meaning accuracy gate", app.includes("meaning-${i}") && app.includes("boardVisKind(s) || step.vis"));
+  T("v174 letters never touch reference gap gate", app.includes("const SK_REF_GAP = 1.4") && app.includes("function skGlyphLayout") && app.includes("function skGlyphInk"));
   T("v169 topic forms and meaning animations", app.includes("function skStepForm") && app.includes('"venn", "venn"') && app.includes('"timeline", "timeline"') && app.includes('"coordinate", "coordinate"') && app.includes('"mindmap", "mindmap"') && css.includes(".sk-anim-rise") && css.includes(".sk-anim-spin") && app.includes('data-form="${fm.form}"'));
   T("v169 live stickman acts behaviour on focus", app.includes("function skStickman") && app.includes("function skStickAction") && app.includes('form: "stickman"') && css.includes(".sk-step.focus .sk-stick-walk") && css.includes("@keyframes skLegSwing") && css.includes(".sk-stick-point .sk-arm-r"));
   T("v169 Divi voice honest fallback", app.includes('announceVoiceFail("voiceDiviFallback")') && app.includes("voiceDiviFallback:") && app.includes("lecturerPick(voiceById(S.voiceId))"));
@@ -237,8 +237,8 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   T("v169 learns day by day", SRC.includes("function learnFromMessage") && SRC.includes("Correction remembered:") && SRC.includes("Preferred visual style:") && SRC.includes("learnFromMessage(env, u.n, cleanText, lang)"));
   T("v169 code-mix replies match user mix", SRC.includes('"te-mix"') && SRC.includes("same mixed style, matching the user's exact language mix"));
   T("v169 self-improve admin permission flow", SRC.includes("function selfImproveSweep") && SRC.includes("pending-admin") && SRC.includes("admin/selfprop/decide") && SRC.includes("917993610173") && SRC.includes("changes herself ONLY after admin permission") && app.includes("data-selfprop-approve"));
-  T("v166 big plain title speech bubbles", app.includes("Math.min(32") && app.includes("speech bubble beside the drawing") && !app.includes('skDoodle("star", 180'));
-  T("v171 depth spacing modes", app.includes("function skDepthMode") && app.includes('mode === "deep" ? 36') && app.includes("elements must never touch") && app.includes("gap-${i}-${j}"));
+  T("v166 big plain title speech bubbles", app.includes("Math.min(32") && !app.includes('skDoodle("star", 180'));
+  T("v171 depth spacing modes", app.includes("function skDepthMode") && app.includes('mode === "deep" ? 36') && app.includes("gap-${i}-${j}"));
   T("no graph grid paper pattern", !app.includes('stroke="#E7D8B8"') && !app.includes('fill="#FFF7E6"'));
   T("user-driven live ask wired", app.includes("b-askinput") && app.includes("b-askbtn") && app.includes("boardLiveAsk") && app.includes("boardLiveModel") && app.includes("liveChanged") && css.includes(".b-ask"));
   T("live user draws wired", app.includes("liveExtras") && app.includes("liveExtra: true") && app.includes("skExpandSteps"));
@@ -247,11 +247,11 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
      defect 3 visuals do not match the topic, defect 4 human face on
      a mechanical topic. */
   T("defect 1 live motion keyframes exist", css.includes("@keyframes skdraw") && css.includes("@keyframes skCount") && css.includes("@keyframes skFill") && css.includes("@keyframes skMorph") && css.includes("@keyframes skPop") && css.includes("@keyframes skBreathe") && css.includes(".sk-step.focus .sk-draw"));
-  T("defect 1 steps speak while they animate", app.includes("async function boardPlaySteps") && app.includes("boardSpeakStep(board, steps[i], token, pick, i, steps.length)") && app.includes("setBoardFocus(board, v, i); boardPulseStep(board, i)") && app.includes("async function boardPlayVoice") && app.includes("boardLiveStart(board)"));
+  T("defect 1 steps speak while they animate", app.includes("async function boardPlaySteps") && app.includes("boardSpeakStep(board, steps[i], token, pick, i, steps.length)") && app.includes("setBoardFocus(board, v, i);\n    boardPulseStep(board, i);") && app.includes("async function boardPlayVoice") && app.includes("boardLiveStart(board)"));
   T("defect 1 animate on ask wired", app.includes("boardLiveAsk") && app.includes("/animate|animation|kadilin|kadulu|live ga|move cheyu|chalinchu/i") && app.includes("Live ga animate chesthunna"));
   T("defect 2 voice track exists per step", app.includes("function boardNarrationPlan") && app.includes("function boardSpeakStep") && app.includes("boardSpeakKokoro(board, p.text, token, pick2)") && app.includes("boardSpeakSystem(board, p.text, token, pick2)"));
   T("defect 2 voice failure is announced not silent", app.includes("function announceVoiceFail") && app.includes('announceVoiceFail("voiceLoadFail")') && app.includes('announceVoiceFail("voiceNoVoice")') && app.includes("boardSetVoiceUI"));
-  T("defect 2 room auto-plays voice on open", app.includes("function boardLiveStart") && app.includes("setTimeout(() => { if (board.isConnected) boardPlayVoice(board); }, 350)") && app.includes('voiceBtn.addEventListener("click", () => boardPlayVoice(board))'));
+  T("defect 2 room auto-plays voice on open", app.includes("function boardLiveStart") && app.includes("if (board.isConnected) boardPlayVoice(board);\n  }, 350);") && app.includes('voiceBtn.addEventListener("click", () => boardPlayVoice(board))'));
 }
 { // 11) mid-lecture style ask routes to the asked style (worker)
   const w = makeWorld();
@@ -271,7 +271,7 @@ const T = (name, cond, extra = "") => { if (cond) { pass++; console.log("PASS", 
   const app = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../app/app.css", import.meta.url), "utf8");
   const skCode = `const mEsc=s=>String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");\n`
-    + app.slice(app.indexOf("const SK_W ="), app.indexOf("/* v172 (Ajju 2026-12-05): lecturer narration plan"))
+    + app.slice(app.indexOf("const SK_W ="), app.indexOf("function boardNarrationPlan"))
     + "\n" + app.slice(app.indexOf("function boardVisKind"), app.indexOf("function boardLiveModel"))
     + "\nreturn { SK_STYLE_CATALOG, SK_STYLE_LOOK, SK_POSE_LIBRARY, skStyleForStep, skStepForm, skNodeSvg, skSvg, skStickIdentity, skPictogramCounts, skLectureIdentities, skExpandSteps };";
   const SK = new Function(skCode)();
