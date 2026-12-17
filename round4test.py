@@ -607,6 +607,16 @@ T("F5e top-up per-scene words agree with total budget",
   and "12-16 words" not in _ext_brief,
   f"sz13={_sz13} ext={_ext_brief[:300]}")
 
+# F5f (dec18 audit): a joined top-up outside 80-120% of budget
+# must not be summarised as "reached length" (78.7s on a 60s
+# budget is 131% — over, not reached).
+T("F5f joined top-up duration band is honest",
+  long_video.chapter_duration_band(78.7, 60) == "over"
+  and long_video.chapter_duration_band(47, 60) == "under"
+  and long_video.chapter_duration_band(48, 60) == "in_band"
+  and long_video.chapter_duration_band(72, 60) == "in_band"
+  and long_video.chapter_duration_band(0, 60) == "unverified")
+
 # ================= Fix 6: frame_qc broadcast shapes =================
 import numpy as np
 

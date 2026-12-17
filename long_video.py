@@ -278,6 +278,25 @@ def topup_sizing(missing_s):
                                         * CHARS_PER_MIN)))}
 
 
+TOPUP_MAX_FRACTION = 1.2  # joined chapter over 120% is labelled, not "reached"
+
+
+def chapter_duration_band(duration_s, budget_s):
+    """Honest length verdict for a topped-up chapter: the join is
+    only 'reached length' inside 80-120% of budget. dec18 audit:
+    a 78.7s chapter on a 60s budget (131%) was still summarised
+    as 'topped up to reach their length' — nothing checked the
+    joined duration after the top-up."""
+    if not (isinstance(duration_s, (int, float)) and duration_s > 0
+            and isinstance(budget_s, (int, float)) and budget_s > 0):
+        return "unverified"
+    if duration_s < TOPUP_MIN_FRACTION * budget_s:
+        return "under"
+    if duration_s > TOPUP_MAX_FRACTION * budget_s:
+        return "over"
+    return "in_band"
+
+
 def chapter_budget(ch):
     """The narration budget for one outline chapter: its allotted
     seconds plus the words/chars of voice-over needed to fill them."""
@@ -803,8 +822,14 @@ async def render_chapters(outline_data, chat, workdir, notify=None,
                         new_dur = _probe_duration(joined)
                     except Exception:
                         new_dur = dur + float(ext.get("duration") or 0)
+                    _band = chapter_duration_band(
+                        new_dur, budget["seconds"])
                     res = {**res, "path": joined, "duration": new_dur,
                            "topped_up": True,
+                           "duration_band": _band,
+                           "topup_reached_length": _band == "in_band",
+                           **({"honest_length": True}
+                              if _band != "in_band" else {}),
                            # dec18: keep the extension narration on
                            # the record — a later compliance fix
                            # render must carry it (below), or it
@@ -826,7 +851,8 @@ async def render_chapters(outline_data, chat, workdir, notify=None,
                         res["topup_coherence"] = _coh
                     print(f"render_chapters: chapter {i + 1} topped "
                           f"up ({int(dur)}s -> {int(new_dur)}s of "
-                          f"{budget['seconds']}s budget)")
+                          f"{budget['seconds']}s budget, "
+                          f"band={_band})")
         except Exception as e:
             print(f"render_chapters: chapter {i + 1} top-up failed "
                   f"({str(e)[:150]}) — keeping the rendered chapter")
@@ -1728,7 +1754,16 @@ async def make_long_video(brief, chat, workdir, target_minutes,
     # target instead of letting the minutes line pass silently.
     topped = sum(1 for r in results if r.get("topped_up"))
     if topped:
-        summary += f"; {topped} chapter(s) topped up to reach their length"
+        _reached = sum(1 for r in results
+                       if r.get("topup_reached_length"))
+        _outside = topped - _reached
+        if _reached:
+            summary += (f"; {_reached} chapter(s) topped up to "
+                        f"reach their length")
+        if _outside:
+            summary += (f"; {_outside} topped-up chapter(s) "
+                        f"outside the 80-120% length band "
+                        f"(honest length labelled)")
     if not partial and duration < target_minutes * 60 - 30:
         summary += (f" (target {target_minutes} min — chapters "
                     f"under-filled)")
