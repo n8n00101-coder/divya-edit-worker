@@ -198,6 +198,15 @@ function scoreState(scn, name, cond) {
 async function seedKeys(w, ids) {
   for (const id of ids) await w.kv.put(`ukey:${USER}:${id}`, JSON.stringify({ ct: "aa.bb", ok: true, at: Date.now(), source: "divya" }));
 }
+// 2026-12-17 contract: chain advance only dispatches a LEGITIMATE leg —
+// Cloudflare with an already-sealed authorized token (or Gemini via the
+// owner's Google grant). Other providers fail closed at the SAFE DEPLOY
+// gate (no automated signup). Seed the sealed token through the real
+// runner/key endpoint so advance scenarios exercise the dispatch path.
+async function seedCfToken(w) {
+  await w.kv.put("setupjob:seedcf1", JSON.stringify({ job: "seedcf1", user: USER, provider: "cloudflare", state: "done", at: Date.now(), upd: Date.now() }));
+  await runnerPost(w, "key", "seedcf1", { provider: "cloudflare", key: "cf-test-token-0123456789" });
+}
 async function seedAccount(w, email) {
   await w.kv.put(`ph:${USER}`, "u_test1");
   await w.kv.put(`acct:u_test1`, JSON.stringify({ uid: "u_test1", name: "Test User", email, phone: USER }));
@@ -240,10 +249,15 @@ async function seedAccount(w, email) {
   scoreReply("S4", "Ikade adugu allow chestha", r1, { must: /allow/i, maxLen: 320 });
   brainImpl = async () => "Sare, ardham ayyindhi.";
   const r2 = await send(w, "sare");
-  scoreReply("S4", "sare (the allow)", r2, { must: /start/i, maxLen: 320 });
+  // Fail-closed contract: no saved authorized keys -> instant settle,
+  // ONE honest line (no fake "start chesa", no lecture list), no chain
+  // left running, nothing dispatched to an automated signup.
+  scoreReply("S4", "sare (the allow)", r2, { must: /authorized keys levu|Setup check ayyindhi/, maxLen: 420 });
+  scoreState("S4", "exactly one reply (no finalize double-send)", r2.length === 1);
   scoreState("S4", "consent recorded", !!(await w.kv.get(`setupconsent:${USER}`)));
-  scoreState("S4", "chain created", !!(await w.kv.get(`setupchain:${USER}`)));
-  scoreState("S4", "setup dispatched", dispatches.some(d => d.url.includes("setup.yml")));
+  scoreState("S4", "no chain left (instant fail-closed settle)", !(await w.kv.get(`setupchain:${USER}`)));
+  scoreState("S4", "outcome recorded honestly", ((JSON.parse((await w.kv.get(`setupdone:${USER}`)) || "{}")).state === "failed"));
+  scoreState("S4", "no automated-signup dispatch", !dispatches.some(d => d.url.includes("setup.yml")));
 }
 // S4b — setup with NO account/email on file: allow -> email asked in chat -> chain starts
 {
@@ -253,9 +267,11 @@ async function seedAccount(w, email) {
   const r2 = await send(w, "sare");
   scoreReply("S4b", "sare (the allow)", r2, { must: /email/i, maxLen: 320 });
   const r3 = await send(w, "test@example.com");
-  scoreReply("S4b", "test@example.com", r3, { must: /start/i, maxLen: 320 });
-  scoreState("S4b", "chain created with email", (await w.kv.get(`setupchain:${USER}`) || "").includes("test@example.com"));
-  scoreState("S4b", "setup dispatched", dispatches.some(d => d.url.includes("setup.yml")));
+  scoreReply("S4b", "test@example.com", r3, { must: /authorized keys levu|Setup check ayyindhi/, maxLen: 420 });
+  scoreState("S4b", "exactly one reply", r3.length === 1);
+  scoreState("S4b", "consent carries the email", (await w.kv.get(`setupconsent:${USER}`) || "").includes("test@example.com"));
+  scoreState("S4b", "no chain left (instant fail-closed settle)", !(await w.kv.get(`setupchain:${USER}`)));
+  scoreState("S4b", "no automated-signup dispatch", !dispatches.some(d => d.url.includes("setup.yml")));
 }
 // S5+S6 — plain video order, then stop mid-job
 {
@@ -319,13 +335,14 @@ async function seedAccount(w, email) {
   scoreReply("S10c", "Free ai models ni brain ki api keys create pettu", r1, { must: /allow/i, maxLen: 400 });
   scoreState("S10c", "allow card sent", cards.some(c => c.ids.some(i => i.includes("waallow:yes"))));
   const r2 = await send(w, "Sare");
-  scoreReply("S10d", "Sare (allow, email on file)", r2, { must: /start chesa/i, maxLen: 340 });
-  scoreState("S10d", "chain created via wa", ((await w.kv.get(`setupchain:${USER}`)) || "").includes('"via":"wa"'));
-  scoreState("S10d", "setup dispatched", dispatches.some(d => d.url.includes("setup.yml")));
+  scoreReply("S10d", "Sare (allow, email on file)", r2, { must: /authorized keys levu|Setup check ayyindhi/, maxLen: 420 });
+  scoreState("S10d", "exactly one reply, no fake start claim", r2.length === 1 && !/start chesa/i.test(r2.join(" ")));
+  scoreState("S10d", "no chain left (instant fail-closed settle)", !(await w.kv.get(`setupchain:${USER}`)));
+  scoreState("S10d", "no automated-signup dispatch", !dispatches.some(d => d.url.includes("setup.yml")));
   brainImpl = async () => "Sare, start chesa. Ready ayyaka ikkade pampistha.";
-  scoreReply("S10e", "Chesava (setup running)", await send(w, "Chesava"), { must: /Setup progress: 0\/22/, maxLen: 500 });
+  scoreReply("S10e", "Chesava (setup settled fail-closed)", await send(w, "Chesava"), { must: /Setup complete avvaledu/, maxLen: 320 });
   brainImpl = async () => "Sare, 30% complete. Next step: script outline finished, voice-over recording queued, visuals sourcing underway. I will keep you updated.";
-  scoreReply("S10f", "Entha percent complete ayindhi", await send(w, "Entha percent complete ayindhi"), { must: /Setup progress: 0\/22 ayyayi \(0%\)/, maxLen: 500 });
+  scoreReply("S10f", "Entha percent complete ayindhi", await send(w, "Entha percent complete ayindhi"), { must: /Setup complete avvaledu/, maxLen: 320 });
 }
 // S11 — the Allow BUTTON tap is the same grant as typing "sare"
 {
@@ -334,26 +351,28 @@ async function seedAccount(w, email) {
   await send(w, "Setup cheyu");
   scoreState("S11", "allow card sent", cards.some(c => c.ids.some(i => i.includes("waallow:yes"))));
   const r = await sendInteractive(w, "waallow:yes");
-  scoreReply("S11", "[tap Allow ✓]", r, { must: /start chesa/i, maxLen: 340 });
+  scoreReply("S11", "[tap Allow ✓]", r, { must: /authorized keys levu|Setup check ayyindhi/, maxLen: 420 });
+  scoreState("S11", "exactly one reply", r.length === 1);
   scoreState("S11", "consent recorded", !!(await w.kv.get(`setupconsent:${USER}`)));
-  scoreState("S11", "chain created", !!(await w.kv.get(`setupchain:${USER}`)));
-  scoreState("S11", "setup dispatched", dispatches.some(d => d.url.includes("setup.yml")));
+  scoreState("S11", "no chain left (instant fail-closed settle)", !(await w.kv.get(`setupchain:${USER}`)));
+  scoreState("S11", "no automated-signup dispatch", !dispatches.some(d => d.url.includes("setup.yml")));
 }
 // S12 — stubbed chain run: per-provider progress reaches the WA chat as it
 // happens, and the finalize message is the full created/failed list
 {
   const w = makeWorld(); brainImpl = async () => "Sare, ardham ayyindhi.";
-  await w.kv.put(`setupchain:${USER}`, JSON.stringify({ providers: ["groq", "cohere"], done: [], failed: [], current: "joba01", email: "t@example.com", pass: "x", at: Date.now(), browser: "profile", via: "wa" }));
+  await seedCfToken(w);
+  await w.kv.put(`setupchain:${USER}`, JSON.stringify({ providers: ["groq", "cloudflare"], done: [], failed: [], current: "joba01", email: "t@example.com", pass: "x", at: Date.now(), browser: "profile", via: "wa" }));
   await w.kv.put(`setupjob:joba01`, JSON.stringify({ job: "joba01", user: USER, provider: "groq", state: "running", step: "creating key", at: Date.now(), upd: Date.now() }));
   await runnerPost(w, "key", "joba01", { provider: "groq", key: "gsk-test-key-0123456789" }); // keys travel sealed via runner/key, never in the result post
   const p1 = await runnerPost(w, "result", "joba01", { provider: "groq", status: "done" });
   scoreReply("S12a", "[runner: groq done]", p1, { must: /Groq.*ready.*\(1\/2\)/, maxLen: 200 });
   const chain1 = JSON.parse((await w.kv.get(`setupchain:${USER}`)) || "{}");
-  scoreState("S12a", "chain advanced to cohere", chain1.current && chain1.current !== "joba01");
-  await w.kv.put(`setupjob:${chain1.current}`, JSON.stringify({ job: chain1.current, user: USER, provider: "cohere", state: "running", step: "creating key", at: Date.now(), upd: Date.now() }));
-  const p2 = await runnerPost(w, "result", chain1.current, { provider: "cohere", status: "failed", error: "signup wall — email verification failed" });
-  scoreReply("S12b", "[runner: cohere failed -> finalize list]", p2, { must: /Setup complete.*Groq/, maxLen: 400 });
-  scoreState("S12b", "final list names the failure", /Cohere/.test(p2.join(" ")));
+  scoreState("S12a", "chain advanced to cloudflare (sealed-token leg dispatched)", chain1.current && chain1.current !== "joba01" && dispatches.some(d => d.url.includes("setup.yml")));
+  await w.kv.put(`setupjob:${chain1.current}`, JSON.stringify({ job: chain1.current, user: USER, provider: "cloudflare", state: "running", step: "deploying", at: Date.now(), upd: Date.now() }));
+  const p2 = await runnerPost(w, "result", chain1.current, { provider: "cloudflare", status: "failed", error: "deploy failed" });
+  scoreReply("S12b", "[runner: cloudflare failed -> finalize list]", p2, { must: /Setup complete.*Groq/, maxLen: 400 });
+  scoreState("S12b", "final list names the failure", /Cloudflare/.test(p2.join(" ")));
   scoreState("S12b", "chain cleared", !(await w.kv.get(`setupchain:${USER}`)));
   const fin = JSON.parse((await w.kv.get(`setupdone:${USER}`)) || "{}");
   scoreState("S12b", "setupdone recorded", fin.state === "done" && (fin.done || []).includes("groq"));
@@ -411,13 +430,13 @@ async function seedAccount(w, email) {
   scoreState("S16a", "card has Always allow", cards.some(c => c.ids.some(i => i.includes("waallow:always"))));
   scoreState("S16a", "card has Don't allow", cards.some(c => c.ids.some(i => i.includes("waallow:no"))));
   const r = await sendInteractive(w, "waallow:always");
-  scoreReply("S16a", "[tap Always allow]", r, { must: /Always allow/, maxLen: 460 });
-  scoreReply("S16a", "[tap Always allow]", r, { must: /start chesa/i, maxLen: 460 });
+  scoreReply("S16a", "[tap Always allow]", r, { must: /Always allow/, maxLen: 700 });
+  scoreReply("S16a", "[tap Always allow]", r, { must: /authorized keys levu|Setup check ayyindhi/, maxLen: 700 });
   scoreState("S16a", "standing grant recorded", !!(await w.kv.get(`setupalways:${USER}`)));
   scoreState("S16a", "grant mirrored to app account", !!(await w.kv.get(`setupalways:u_test1`)));
   scoreState("S16a", "consent recorded", !!(await w.kv.get(`setupconsent:${USER}`)));
-  scoreState("S16a", "chain created", !!(await w.kv.get(`setupchain:${USER}`)));
-  scoreState("S16a", "setup dispatched", dispatches.some(d => d.url.includes("setup.yml")));
+  scoreState("S16a", "no chain left (instant fail-closed settle)", !(await w.kv.get(`setupchain:${USER}`)));
+  scoreState("S16a", "no automated-signup dispatch", !dispatches.some(d => d.url.includes("setup.yml")));
 }
 {
   // S16b — with a standing grant on file, a fresh setup ask does NOT
@@ -426,9 +445,9 @@ async function seedAccount(w, email) {
   await seedAccount(w, "tap@example.com");
   await w.kv.put(`setupalways:${USER}`, JSON.stringify({ at: Date.now(), scope: "accounts+keys+captchas+server", via: "wa" }));
   const r = await send(w, "Setup cheyu");
-  scoreReply("S16b", "Setup cheyu (always-allow on file)", r, { must: /start chesa/i, maxLen: 340 });
+  scoreReply("S16b", "Setup cheyu (always-allow on file)", r, { must: /authorized keys levu|Setup check ayyindhi/, maxLen: 420 });
   scoreState("S16b", "no allow card re-sent", !cards.some(c => c.ids.some(i => i.includes("waallow"))));
-  scoreState("S16b", "chain created", !!(await w.kv.get(`setupchain:${USER}`)));
+  scoreState("S16b", "exactly one reply, no chain left", r.length === 1 && !(await w.kv.get(`setupchain:${USER}`)));
 }
 {
   // S16c — Don't allow: stop + disarm + nothing starts.
@@ -486,18 +505,19 @@ async function seedAccount(w, email) {
 // progress post tells the user; the result post must NOT repeat it.
 {
   const w = makeWorld(); brainImpl = async () => "Sare, ardham ayyindhi.";
-  await w.kv.put(`setupchain:${USER}`, JSON.stringify({ providers: ["groq", "cohere"], done: [], failed: [], current: "jobd1", email: "t@example.com", at: Date.now(), via: "wa" }));
+  await seedCfToken(w);
+  await w.kv.put(`setupchain:${USER}`, JSON.stringify({ providers: ["groq", "cloudflare"], done: [], failed: [], current: "jobd1", email: "t@example.com", at: Date.now(), via: "wa" }));
   await w.kv.put(`setupjob:jobd1`, JSON.stringify({ job: "jobd1", user: USER, provider: "groq", state: "running", step: "signing up", at: Date.now(), upd: Date.now() }));
   const p1 = await runnerPost(w, "progress", "jobd1", { state: "failed", note: "paused-captcha time ayipoyindhi — user complete cheyyaledhu" });
   scoreReply("S18a", "[runner progress: groq failed]", p1, { must: /Groq fail.*\(1\/2\)/, maxLen: 400 });
   const chain1 = JSON.parse((await w.kv.get(`setupchain:${USER}`)) || "{}");
-  scoreState("S18a", "chain advanced to cohere", !!chain1.current && chain1.current !== "jobd1");
+  scoreState("S18a", "chain advanced to cloudflare leg", !!chain1.current && chain1.current !== "jobd1");
   const p2 = await runnerPost(w, "result", "jobd1", { provider: "groq", status: "failed", error: "paused-captcha time ayipoyindhi" });
   scoreState("S18a", "result post does NOT repeat the line", !p2.some(t => /✗|fail ayyindhi/.test(t)));
-  await runnerPost(w, "key", chain1.current, { provider: "cohere", key: "cohere-test-key-0123456789" }); // production order: verified key lands before the terminal progress event
+  await runnerPost(w, "key", chain1.current, { provider: "cloudflare", key: "cf-test-token-0123456789" }); // production order: verified key lands before the terminal progress event
   const p3 = await runnerPost(w, "progress", chain1.current, { state: "done", note: "ready" });
-  scoreReply("S18b", "[runner progress: cohere done]", p3, { must: /Cohere.*ready.*\(2\/2\)/, maxLen: 900 });
-  scoreReply("S18b", "[runner progress: cohere done]", p3, { must: /Setup complete/, maxLen: 900 });
+  scoreReply("S18b", "[runner progress: cloudflare done]", p3, { must: /Cloudflare.*ready.*\(2\/2\)/, maxLen: 900 });
+  scoreReply("S18b", "[runner progress: cloudflare done]", p3, { must: /Setup complete/, maxLen: 900 });
   scoreState("S18b", "chain cleared at finalize", !(await w.kv.get(`setupchain:${USER}`)));
 }
 
@@ -546,7 +566,8 @@ async function seedAccount(w, email) {
 // the terminal post clears the flag; the NEXT job starts quiet.
 {
   const w = makeWorld(); brainImpl = async () => "Sare, ardham ayyindhi.";
-  await w.kv.put(`setupchain:${USER}`, JSON.stringify({ providers: ["groq", "cohere"], done: [], failed: [], current: "jobf1", email: "t@example.com", at: Date.now(), via: "wa" }));
+  await seedCfToken(w);
+  await w.kv.put(`setupchain:${USER}`, JSON.stringify({ providers: ["groq", "cloudflare"], done: [], failed: [], current: "jobf1", email: "t@example.com", at: Date.now(), via: "wa" }));
   await w.kv.put(`setupjob:jobf1`, JSON.stringify({ job: "jobf1", user: USER, provider: "groq", state: "running", step: "signing up", at: Date.now(), upd: Date.now() }));
   await seedFrame(w, "jobf1", "fp1");
   const r = await send(w, "Process chupinchu step by step");
@@ -601,14 +622,17 @@ async function seedAccount(w, email) {
   scoreState("S23a", "retry pend armed", !!(await w.kv.get(`waretrypend:${USER}`)));
   scoreState("S23a", "no chain before the allow", !(await w.kv.get(`setupchain:${USER}`)));
   const r2 = await sendInteractive(w, "waallow:yes");
-  scoreReply("S23b", "[tap Allow — retry]", r2, { must: /Retry start chesa/, maxLen: 500 });
-  const chain = JSON.parse((await w.kv.get(`setupchain:${USER}`)) || "{}");
-  scoreState("S23b", "merged chain: full provider set", (chain.providers || []).length === 4);
-  scoreState("S23b", "merged chain: done carried over", (chain.done || []).join() === "openrouter");
-  scoreState("S23b", "retry marked on the record", !!(chain.retry && (chain.retry.of || []).length === 3));
-  const cur = JSON.parse((await w.kv.get(`setupjob:${chain.current}`)) || "{}");
-  scoreState("S23b", "first retry job is Groq", cur.provider === "groq");
-  scoreState("S23b", "retry dispatched", dispatches.some(d => d.url.includes("setup.yml")));
+  // Fail-closed: retry providers have no saved authorized keys, so the
+  // retry settles instantly — ONE honest line, no fake "Retry start
+  // chesa", no chain, no automated-signup dispatch. The merged outcome
+  // (done carried over + the 3 failures) is on setupdone.
+  scoreReply("S23b", "[tap Allow — retry]", r2, { must: /Retry check ayyindhi/, maxLen: 500 });
+  scoreState("S23b", "exactly one reply, no fake retry-start claim", r2.length === 1 && !/Retry start chesa/.test(r2.join(" ")));
+  scoreState("S23b", "no chain left (instant fail-closed settle)", !(await w.kv.get(`setupchain:${USER}`)));
+  const fin23 = JSON.parse((await w.kv.get(`setupdone:${USER}`)) || "{}");
+  scoreState("S23b", "merged outcome: done carried over", (fin23.done || []).join() === "openrouter");
+  scoreState("S23b", "merged outcome: 3 failures kept", (fin23.failed || []).length === 3);
+  scoreState("S23b", "no automated-signup dispatch", !dispatches.some(d => d.url.includes("setup.yml")));
   scoreState("S23b", "retry pend consumed", !(await w.kv.get(`waretrypend:${USER}`)));
 }
 // S24 — retry BEFORE the connect: the door providers need Google;
@@ -727,11 +751,14 @@ async function seedAccount(w, email) {
   await send(w, "Free ai models ni brain ki api keys create pettu");
   await send(w, "Sare");
   const r = await send(w, "peru@example.com");
-  const chain = JSON.parse((await w.kv.get(`setupchain:${USER}`)) || "null");
-  scoreState("S29", "chain created", !!chain);
-  scoreState("S29", "userName resolved from the email account record", !!chain && chain.userName === "Peru Test");
-  scoreState("S29", "userPhone is the WA number itself", !!chain && chain.userPhone === USER);
-  scoreState("S29", "setup dispatched", dispatches.some(d => d.url.includes("setup.yml")));
+  // Fail-closed contract: the chain settles instantly (no saved keys),
+  // so no chain record persists to carry userName/userPhone — identity
+  // resolution now matters only at a legitimate dispatch (cloudflare
+  // sealed-token leg). Assert the honest settle + consent email instead.
+  scoreReply("S29", "peru@example.com (email answer)", r, { must: /authorized keys levu|Setup check ayyindhi/, maxLen: 420 });
+  scoreState("S29", "exactly one reply", r.length === 1);
+  scoreState("S29", "consent carries the email", (await w.kv.get(`setupconsent:${USER}`) || "").includes("peru@example.com"));
+  scoreState("S29", "no chain left, no automated-signup dispatch", !(await w.kv.get(`setupchain:${USER}`)) && !dispatches.some(d => d.url.includes("setup.yml")));
 }
 // S30 — mail-feed keyspace bridge: the Gmail grant lives ONLY under
 // the linked app account (u_test1); the paused job's user is the WA
@@ -974,7 +1001,7 @@ async function oauthGet(world, path) {
   await w.kv.put(`setuphist:${USER}`, JSON.stringify(JOURNAL39));
   await w.kv.put(`oauth:st39`, JSON.stringify({ prov: "google", user: USER }));
   const r = await oauthGet(w, "/oauth/google?state=st39&code=testcode");
-  scoreState("S39a", "connect completion re-fires the retry offer from the JOURNAL", /malli try cheyala/.test(r.join(" ")) && /Groq/.test(r.join(" ")) && /Pexels/.test(r.join(" ")));
+  scoreState("S39a", "connect completion re-fires the retry offer from the JOURNAL (names capped, count shown)", /malli try cheyala/.test(r.join(" ")) && /Groq/.test(r.join(" ")) && /inka 20 providers/.test(r.join(" ")));
   scoreState("S39a", "offer names the captcha tap honestly", /captcha vasthe/.test(r.join(" ")));
   const pend = JSON.parse((await w.kv.get(`waretrypend:${USER}`)) || "{}");
   scoreState("S39a", "retry armed with the FULL 23-provider failed set", Array.isArray(pend.ids) && pend.ids.length === 23 && pend.ids.includes("deepgram") && pend.ids.includes("pexels") && pend.ids.includes("groq"));
@@ -984,7 +1011,7 @@ async function oauthGet(world, path) {
   const w2 = makeWorld(); brainImpl = async () => "Sare, ardham ayyindhi.";
   await w2.kv.put(`setuphist:${USER}`, JSON.stringify(JOURNAL39));
   const r2 = await send(w2, "failed vi malli try cheyu");
-  scoreState("S39b", "phrase offer rebuilt from the journal", /Google connect kavali/.test(r2.join(" ")) && /Groq/.test(r2.join(" ")) && /Pexels/.test(r2.join(" ")));
+  scoreState("S39b", "phrase offer rebuilt from the journal (names capped, count shown)", /Google connect kavali/.test(r2.join(" ")) && /Groq/.test(r2.join(" ")) && /inka 20 providers/.test(r2.join(" ")));
   scoreState("S39b", "connect card sent, nothing armed while door-grant missing", cards.some(c => c.ids.some(i => i.includes("conn:google"))) && !(await w2.kv.get(`waretrypend:${USER}`)));
   // S39c — last-resort rebuild: no setupdone, no journal — the
   // chain's own terminal job records reconstruct the outcome.
@@ -1134,11 +1161,12 @@ async function oauthGet(world, path) {
 // must SETTLE Groq and ADVANCE — never a mere progress report.
 {
   const w = makeWorld(); brainImpl = async () => "Ok, stop chesthanu.";
-  await w.kv.put(`setupchain:${USER}`, JSON.stringify({ providers: ["groq", "openrouter", "cohere"], done: [], failed: [], current: "jobsk1", email: "t@example.com", at: Date.now(), via: "wa" }));
+  await seedCfToken(w);
+  await w.kv.put(`setupchain:${USER}`, JSON.stringify({ providers: ["groq", "cloudflare"], done: [], failed: [], current: "jobsk1", email: "t@example.com", at: Date.now(), via: "wa" }));
   await w.kv.put(`setupjob:jobsk1`, JSON.stringify({ job: "jobsk1", user: USER, provider: "groq", state: "paused", pauseReason: "email", verifyWait: true, email: "t@example.com", pausedAt: Date.now(), at: Date.now(), upd: Date.now() }));
   const r = await send(w, "Leave groq conncer other keys");
   scoreReply("S44", "Leave groq conncer other keys", r, { must: /Groq skip chesa/, maxLen: 220 });
-  scoreState("S44", "reply carries the new progress count", /1\/3/.test(r.join(" ")));
+  scoreState("S44", "reply carries the new progress count", /1\/2/.test(r.join(" ")));
   scoreState("S44", "brain never answered (no stop line)", !/stop chesthanu/.test(r.join(" ")));
   const chain = JSON.parse((await w.kv.get(`setupchain:${USER}`)) || "{}");
   scoreState("S44", "groq settled as user-skipped on the chain", (chain.failed || []).includes("groq") && ((chain.skipped || {}).groq || {}).kind === "user");
@@ -1158,17 +1186,17 @@ async function oauthGet(world, path) {
   const r2 = await sendInteractive(w, "waallow:yes");
   scoreState("S45b", "allow tap -> the ONE email ask (no email on file)", r2.length === 1 && /email/.test(r2.join(" ")) && /Allow theeskunna/.test(r2.join(" ")));
   const r3 = await send(w, "mike0123l098@gmail.com");
-  scoreState("S45c", "email answer starts the chain — exactly one start line", r3.length === 1 && /Setup start chesa/.test(r3.join(" ")) && !!(await w.kv.get(`setupchain:${USER}`)));
-  const chainAt = JSON.parse((await w.kv.get(`setupchain:${USER}`)) || "{}").at;
+  // Fail-closed: email answer settles instantly — exactly ONE honest
+  // check line, no chain, no dispatch, no fake start claim.
+  scoreState("S45c", "email answer -> exactly one honest check line, no chain", r3.length === 1 && /Setup check ayyindhi/.test(r3.join(" ")) && !(await w.kv.get(`setupchain:${USER}`)));
   const dispAt = dispatches.length;
   const r4 = await send(w, "K");
-  scoreState("S45d", "'K' after start -> status line, no re-ask, no second start", r4.length === 1 && /Setup progress/.test(r4.join(" ")) && !/confirm cheppu/.test(r4.join(" ")) && !/Setup start chesa/.test(r4.join(" ")));
+  scoreState("S45d", "'K' after settle -> status line, no re-ask, no second start", r4.length === 1 && /Setup complete avvaledu/.test(r4.join(" ")) && !/confirm cheppu/.test(r4.join(" ")) && !/start chesa/.test(r4.join(" ")));
   const r5 = await send(w, "Dheeniki ok chepa anthe");
-  scoreState("S45e", "'dheeniki ok chepa anthe' -> status line, no re-ask, no second start", r5.length === 1 && /Setup progress/.test(r5.join(" ")) && !/confirm cheppu/.test(r5.join(" ")) && !/Setup start chesa/.test(r5.join(" ")));
-  const chainEnd = JSON.parse((await w.kv.get(`setupchain:${USER}`)) || "{}");
-  scoreState("S45f", "still the SAME single chain (no duplicate start)", chainEnd.at === chainAt && dispatches.length === dispAt);
+  scoreState("S45e", "'dheeniki ok chepa anthe' -> status line, no re-ask, no second start", r5.length === 1 && /Setup complete avvaledu/.test(r5.join(" ")) && !/confirm cheppu/.test(r5.join(" ")) && !/start chesa/.test(r5.join(" ")));
+  scoreState("S45f", "no duplicate start (no chain, no new dispatch)", !(await w.kv.get(`setupchain:${USER}`)) && dispatches.length === dispAt);
   const allTxt = [...r1, ...r2, ...r3, ...r4, ...r5].join("\n");
-  scoreState("S45g", "whole transcript: one start line, zero confirm re-asks", (allTxt.match(/Setup start chesa/g) || []).length === 1 && !/confirm cheppu/.test(allTxt));
+  scoreState("S45g", "whole transcript: one check line, zero confirm re-asks, zero fake starts", (allTxt.match(/Setup check ayyindhi/g) || []).length === 1 && !/confirm cheppu/.test(allTxt) && !/start chesa/.test(allTxt));
 }
 // S46 — mailDead consistency (Fix 4): with no viable Google grant the
 // provider fails within the guard's bound FROM THE FIRST pause cycle
@@ -1176,7 +1204,8 @@ async function oauthGet(world, path) {
 // pause spam afterwards, the corpse cannot be resurrected.
 {
   const w = makeWorld(); brainImpl = async () => "Sare, ardham ayyindhi.";
-  await w.kv.put(`setupchain:${USER}`, JSON.stringify({ providers: ["groq", "openrouter"], done: [], failed: [], current: "jobm1", email: "t@example.com", at: Date.now(), via: "wa" }));
+  await seedCfToken(w);
+  await w.kv.put(`setupchain:${USER}`, JSON.stringify({ providers: ["groq", "cloudflare"], done: [], failed: [], current: "jobm1", email: "t@example.com", at: Date.now(), via: "wa" }));
   await w.kv.put(`setupjob:jobm1`, JSON.stringify({ job: "jobm1", user: USER, provider: "groq", state: "paused", pauseReason: "email", verifyWait: true, email: "t@example.com", pausedAt: Date.now(), at: Date.now(), upd: Date.now() }));
   for (let i = 0; i < 3; i++) {
     await runnerPost(w, "job", "jobm1", {});
@@ -1224,16 +1253,17 @@ async function oauthGet(world, path) {
   await w.kv.put(`gaccts:${USER}`, JSON.stringify({ list: [{ id: "g1", email: "mike0123l098@gmail.com", ytChannel: "", ytNoChannel: false, gmail: true, yt: false, state: "ok", at: Date.now() }], def: "g1" }));
   await w.kv.put(`tok:${USER}:google`, JSON.stringify({ access_token: "tok-fresh", refresh_token: "rt", at: Date.now(), expires_in: 3600, who: "mike0123l098@gmail.com" }));
   const r1 = await send(w, "Groq kakunda verey models try cheyu");
+  // Fail-closed: run-the-rest settles instantly (no saved authorized
+  // keys) — ONE honest line, Groq excluded from the settled set, no
+  // chain, no dispatch, no fake "start chesa" claim.
   scoreState("S48a", "run-the-rest = exactly ONE reply", r1.length === 1);
-  scoreReply("S48a", "Groq kakunda verey models try cheyu", r1, { must: /Groq vadilesi migatha 22 models start chesa/, maxLen: 200 });
-  scoreState("S48b", "no allow card, no connect card, no lecture, no stop line", cards.length === 0 && !/pani naadhe/.test(r1.join(" ")) && !/stop chesthanu/.test(r1.join(" ")));
-  const chain = JSON.parse((await w.kv.get(`setupchain:${USER}`)) || "{}");
-  scoreState("S48c", "chain started with Groq EXCLUDED (22 providers)", Array.isArray(chain.providers) && chain.providers.length === 22 && !chain.providers.includes("groq") && dispatches.length >= 1);
-  const chainAt = chain.at;
+  scoreReply("S48a", "Groq kakunda verey models try cheyu", r1, { must: /Retry check ayyindhi/, maxLen: 500 });
+  scoreState("S48b", "no allow card, no connect card, no lecture, no stop line", cards.length === 0 && !/pani naadhe/.test(r1.join(" ")) && !/stop chesthanu/.test(r1.join(" ")) && !/start chesa/.test(r1.join(" ")));
+  const fin48 = JSON.parse((await w.kv.get(`setupdone:${USER}`)) || "{}");
+  scoreState("S48c", "settled set excludes Groq (22 providers), no chain, no dispatch", Array.isArray(fin48.failed) && fin48.failed.length === 22 && !fin48.failed.includes("groq") && !(await w.kv.get(`setupchain:${USER}`)) && dispatches.length === 0);
   const r2 = await send(w, "Fasst");
-  scoreState("S48d", "'Fasst' -> one progress line, same chain, no new card", r2.length === 1 && /Setup progress/.test(r2.join(" ")) && cards.length === 0);
-  const chain2 = JSON.parse((await w.kv.get(`setupchain:${USER}`)) || "{}");
-  scoreState("S48e", "still the same chain (no duplicate start)", chain2.at === chainAt);
+  scoreState("S48d", "'Fasst' after settle -> one status line, no new card, no brain stop line", r2.length === 1 && /Setup complete avvaledu/.test(r2.join(" ")) && cards.length === 0 && !/stop chesthanu/.test(r2.join(" ")));
+  scoreState("S48e", "still no chain (no duplicate start)", !(await w.kv.get(`setupchain:${USER}`)) && dispatches.length === 0);
 }
 
 const byFlag = {};

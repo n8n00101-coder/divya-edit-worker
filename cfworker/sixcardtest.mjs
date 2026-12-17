@@ -1,12 +1,13 @@
-// Six-card 6-server loop battery (Ajju 2026-12-07 21:59 + 22:02 IST):
-// one card, six Cloudflare accounts, one submit — then Julie finishes
-// all six backup servers herself in a loop (phone-side account + token
-// creation where needed, token deploy, verify-before-moving-on, KV
-// re-bind + Workers-Builds disable on a 503). A failing server must
-// never stop the others. No password/token value may ever appear in a
-// response, a stored record, or a log — except the phone brain's
-// type_password action text (the documented phone channel), which is
-// asserted separately and never lands in stored history.
+// Six-card battery — CURRENT contract (2026-12-17): the multi-account
+// / 6-server loop was INTENTIONALLY disabled 2026-12-13 (free-limit
+// account cycling banned; SAFE DEPLOY in divya.js). This battery now
+// asserts the fail-closed behavior: every mutating six-card endpoint
+// (accounts save, per-account token, loop start/step, phone task)
+// refuses with disabled:true + the honest single-server token route,
+// seals NO password/token for the disabled route, creates no loop and
+// dispatches nothing — while the read-only registry and the legitimate
+// single authorized-token save (keys/save) keep working. No password/
+// token value may ever appear in a response or a stored record.
 // Run: node sixcardtest.mjs
 // Negative control (pre-fix code): DIVYA_SRC=/tmp/divya_orig.js node sixcardtest.mjs
 import { readFileSync, writeFileSync } from "fs";
@@ -191,271 +192,77 @@ store.set(`em:${U1.email}`, U1.bare); mkConsent(U1);
   }
 }
 
-// ---- R2: one submit saves all 6 (passwords supplied) --------------------
+// ---- R2: accounts save refused (disabled), nothing sealed --------------
+const isDisabled = r => r.status === 403 && r.json && r.json.ok === false && r.json.disabled === true && /okka server|One server/i.test(r.json.error || "");
 {
   const r = await saveSixAccounts(U1, false);
-  check("R2a accounts save ok", r.json && r.json.ok === true && Array.isArray(r.json.rows) && r.json.rows.every(x => x.ok === true && x.generated === false), JSON.stringify(r.json));
-  check("R2b all 6 logins sealed", CHAIN6.every(c => store.has(`ulogin:${U1.n}:cloudflare:${c.id}`)));
+  check("R2a accounts save refused disabled:true + single-server route", isDisabled(r), JSON.stringify(r.json));
+  check("R2b no logins sealed for the disabled route", CHAIN6.every(c => !store.has(`ulogin:${U1.n}:cloudflare:${c.id}`)));
   const bad = await call("POST", "/api/setup/servers/accounts", { accounts: [{ idx: 0, email: "not-an-email", pass: "x".repeat(10) }], consent: true }, U1.tok); note(bad.json);
-  check("R2c bad email rejected per-row", bad.json && bad.json.ok === true && bad.json.rows[0] && bad.json.rows[0].ok === false, JSON.stringify(bad.json));
+  check("R2c bad-email submit also refused disabled (no per-row save)", isDisabled(bad), JSON.stringify(bad.json));
 }
 
-// ---- R3: blank password -> Julie generates + seals (never returned) -----
+// ---- R3: blank passwords refused too (no generation, no sealing) -------
 {
   const r = await saveSixAccounts(U1, true);
-  check("R3a blank passwords -> generated", r.json && r.json.ok === true && r.json.rows.every(x => x.ok === true && x.generated === true), JSON.stringify(r.json));
-  check("R3b generated passwords sealed", CHAIN6.every(c => store.has(`ulogin:${U1.n}:cloudflare:${c.id}`)));
+  check("R3a blank passwords refused disabled (no account creation)", isDisabled(r), JSON.stringify(r.json));
+  check("R3b no generated passwords sealed", CHAIN6.every(c => !store.has(`ulogin:${U1.n}:cloudflare:${c.id}`)));
   check("R3c no password field in the response", r.json && !("pass" in (r.json || {})) && !(r.json.rows || []).some(x => "pass" in x || "password" in x), JSON.stringify(r.json));
 }
 
-// ---- R4: per-account token save (tested + account-proven) ---------------
+// ---- R4: per-account token save refused, nothing sealed -----------------
 {
   const rs = await saveSixTokens(U1);
-  check("R4a all 6 tokens saved", rs.every(r => r.json && r.json.ok === true && r.json.sub === CHAIN6[rs.indexOf(r)].sub), JSON.stringify(rs.map(r => r.json)));
-  check("R4b tokens sealed per-account", CHAIN6.every(c => store.has(`ukey:${U1.n}:cloudflare:${c.id}`)));
+  check("R4a all 6 per-account tokens refused disabled", rs.every(r => isDisabled(r)), JSON.stringify(rs.map(r => r.json)));
+  check("R4b no per-account tokens sealed", CHAIN6.every(c => !store.has(`ukey:${U1.n}:cloudflare:${c.id}`)));
   const wrong = await call("POST", "/api/setup/servers/token", { accountId: "00000000000000000000000000000000", key: DUMMY_TOK(0), consent: true }, U1.tok); note(wrong.json);
   check("R4c unknown account rejected", wrong.json && wrong.json.ok === false, JSON.stringify(wrong.json));
   const wrongAcct = await call("POST", "/api/setup/servers/token", { accountId: CHAIN6[1].id, key: "cf-six-test-token-wrong-acct", consent: true }, U1.tok); note(wrongAcct.json);
   check("R4d token of another account rejected", wrongAcct.json && wrongAcct.json.ok === false, JSON.stringify(wrongAcct.json));
 }
 
-// ---- R5: pre-loop single token (restored at loop end) -------------------
-// Capture the sealed raw record: the loop must put back this exact
-// record (not a staged per-account token) when it finishes.
+// ---- R5: the legitimate single authorized-token route still works ------
 let PRELOOP_RAW = "";
 {
   const r = await call("POST", "/api/keys/save", { provider: "cloudflare", key: PRELOOP_TOK, consent: true }, U1.tok); note(r.json);
-  check("R5a pre-loop single token saved", r.json && r.json.ok === true && r.json.who === "PreLoop Acct", JSON.stringify(r.json));
+  check("R5a single authorized token saved (token-first route)", r.json && r.json.ok === true && r.json.who === "PreLoop Acct", JSON.stringify(r.json));
   PRELOOP_RAW = store.get(`ukey:${U1.n}:cloudflare`) || "";
-  check("R5b pre-loop raw record captured", PRELOOP_RAW.length > 20);
+  check("R5b single token sealed record captured", PRELOOP_RAW.length > 20);
 }
 
-// ---- R6: loop start dispatches account 0 with its OWN token -----------
+// ---- R6: loop start/step refused; no loop, no dispatch, token untouched -
 {
   const r = await call("POST", "/api/setup/servers/loop/start", {}, U1.tok); note(r.json); await drain();
-  check("R6a loop start ok", r.json && r.json.ok === true, JSON.stringify(r.json));
-  const loop = loopOf(U1);
-  check("R6b account 0 deploying with a job", loop && loop.accounts[0].status === "deploying" && typeof loop.accounts[0].jobId === "string" && loop.accounts[0].jobId.length > 4, JSON.stringify(loop && loop.accounts[0]));
-  const rec = JSON.parse(store.get(`setupjob:${loop.accounts[0].jobId}`) || "null");
-  check("R6c account 0 job carries its own token", rec && rec.cfToken === DUMMY_TOK(0), JSON.stringify(rec && Object.keys(rec || {})));
-  check("R6d account 1 token staged for the auto-next", store.has(`ukey:${U1.n}:cloudflare`) && store.has(`ulogin:${U1.n}:cloudflare`), "single slot missing");
-  const consent = JSON.parse(store.get(`setupconsent:${U1.n}`) || "null");
-  check("R6e consent email staged to account 1", consent && consent.email === sixEmail(1), JSON.stringify(consent && consent.email));
+  check("R6a loop start refused disabled", isDisabled(r), JSON.stringify(r.json));
+  check("R6b no loop record created", loopOf(U1) === null && !store.has(`sixloop:${U1.n}`));
+  const st = await loopStep(U1);
+  check("R6c loop step refused disabled (endpoint gate), still no loop", isDisabled(st) && loopOf(U1) === null, JSON.stringify(st.json));
+  const g = await loopGet(U1);
+  check("R6d loop GET still readable (loop null)", g.json && g.json.ok === true && g.json.loop === null, JSON.stringify(g.json));
+  check("R6e single token untouched by refused loop", store.get(`ukey:${U1.n}:cloudflare`) === PRELOOP_RAW);
+  check("R6f no setup job dispatched", ![...store.keys()].some(k => k.startsWith("setupjob:")));
 }
 
-// ---- R7: account 0 finishes -> verified, in pool; account 1 dispatches --
+// ---- R7: phone-task (account creation) endpoints refused ----------------
 {
-  const loop = loopOf(U1);
-  const f = await finishJob(loop.accounts[0].jobId, "done", `https://divya.${CHAIN6[0].sub}.workers.dev`, CHAIN6[0].id); note(f.json);
-  const s = await loopStep(U1);
-  const after = loopOf(U1);
-  check("R7a account 0 verified + done", after && after.accounts[0].status === "done" && after.accounts[0].verifiedAt > 0, JSON.stringify(after && after.accounts[0]));
-  check("R7b account 0 registered in the pool", s.json && s.json.loop && s.json.loop.accounts[0].inPool === true, JSON.stringify(s.json && s.json.loop && s.json.loop.accounts[0]));
-  check("R7c account 1 now deploying (auto-next)", after && after.accounts[1].status === "deploying" && typeof after.accounts[1].jobId === "string", JSON.stringify(after && after.accounts[1]));
-  check("R7d account 1 job carries its own token", (() => { const rec = JSON.parse(store.get(`setupjob:${after.accounts[1].jobId}`) || "null"); return rec && rec.cfToken === DUMMY_TOK(1); })());
+  const t = await call("POST", "/api/setup/servers/phone-task", { accountIdx: 0, kind: "cf-prepare" }, U1.tok); note(t.json);
+  check("R7a phone-task create refused disabled", isDisabled(t), JSON.stringify(t.json));
+  const s = await call("POST", "/api/setup/servers/phone-task/step", { id: "x", snapshot: "Cloudflare Sign Up page." }, U1.tok); note(s.json);
+  check("R7b phone-task step refused disabled", isDisabled(s), JSON.stringify(s.json));
+  const d = await call("POST", "/api/setup/servers/phone-task/result", { id: "x", state: "done" }, U1.tok); note(d.json);
+  check("R7c phone-task result refused disabled", isDisabled(d), JSON.stringify(d.json));
+  check("R7d no phone task stored", ![...store.keys()].some(k => k.startsWith("phonetask:")));
 }
 
-// ---- R8: drive 1..5 to done; loop finishes; single token restored ------
+// ---- R8: registry still readable after refusals; fresh user same gate ---
 {
-  for (let i = 1; i < 6; i++) {
-    const loop = loopOf(U1);
-    check(`R8-pre${i} account ${i} deploying`, loop && loop.accounts[i].status === "deploying" && loop.accounts[i].jobId);
-    await finishJob(loop.accounts[i].jobId, "done", `https://divya.${CHAIN6[i].sub}.workers.dev`, CHAIN6[i].id);
-    const st2 = await loopStep(U1);
-    const after = loopOf(U1);
-    check(`R8-${i}a account ${i} done`, after && after.accounts[i].status === "done" && after.accounts[i].verifiedAt > 0, JSON.stringify(after && after.accounts[i]));
-    check(`R8-${i}b account ${i} in pool`, st2.json && st2.json.loop && st2.json.loop.accounts[i].inPool === true, JSON.stringify(st2.json && st2.json.loop && st2.json.loop.accounts[i]));
-  }
-  const final = loopOf(U1);
-  check("R8c loop state done", final && final.state === "done", JSON.stringify(final && { state: final.state, statuses: final.accounts.map(a => a.status) }));
-  // The keys list carries no `who` (presence only); prove the restore
-  // by comparing the sealed single-slot record byte-for-byte with the
-  // one captured right after R5 (the pre-loop token), and confirm the
-  // list still shows a working cloudflare row.
-  const ks = await call("GET", "/api/setup/keys", undefined, U1.tok); note(ks.json);
-  const cfRow = (ks.json && ks.json.keys || []).find(k => k.id === "cloudflare");
-  check("R8d pre-loop single token restored", cfRow && cfRow.ok === true && store.get(`ukey:${U1.n}:cloudflare`) === PRELOOP_RAW, JSON.stringify(cfRow));
-}
-
-// ---- R9: 503 -> Builds-disable + KV rebind -> healthy -> done ----------
-// Fresh user so the repair path runs in isolation.
-{
+  const r = await call("GET", "/api/setup/servers/chain", undefined, U1.tok); note(r.json);
+  check("R8a chain GET ok + 6 rows after refusals", r.json && r.json.ok === true && Array.isArray(r.json.rows) && r.json.rows.length === 6 && r.json.loop === null, JSON.stringify(r.json && { ok: r.json.ok, rows: (r.json.rows || []).length, loop: r.json.loop }));
   const U2 = mkUser("b".repeat(24), "u2@example.test", "User Two");
   store.set(`em:${U2.email}`, U2.bare); mkConsent(U2);
-  await saveSixAccounts(U2, false); await saveSixTokens(U2);
-  health503.add(CHAIN6[0].sub); // blind's health-state is 503 until rebound
-  let r = await call("POST", "/api/setup/servers/loop/start", {}, U2.tok); note(r.json); await drain();
-  check("R9a loop start ok", r.json && r.json.ok === true);
-  let loop = loopOf(U2);
-  await finishJob(loop.accounts[0].jobId, "done", `https://divya.${CHAIN6[0].sub}.workers.dev`, CHAIN6[0].id);
-  await loopStep(U2); // register fails on the 503 -> account 1 dispatched, account 0 verifying
-  await loopStep(U2); // verifying -> repairing (Builds delete + KV rebind)
-  await loopStep(U2); // re-verify -> healthy -> registered -> done
-  loop = loopOf(U2);
-  check("R9b 503 repaired via builds-off", loop && loop.accounts[0].repair === "builds-off", JSON.stringify(loop && loop.accounts[0]));
-  check("R9c account 0 done after repair", loop && loop.accounts[0].status === "done" && loop.accounts[0].verifiedAt > 0, JSON.stringify(loop && loop.accounts[0]));
-  check("R9d KV rebind actually called (PATCH settings)", cfCalls.some(c => c.method === "PATCH" && c.path === "settings"));
-  check("R9e Builds delete actually called", cfCalls.some(c => c.method === "DELETE" && c.path === "builds"));
-  health503.clear(); fixedSubs.clear(); settingsBindings = [{ type: "durable_object_namespace", name: "STATE", class_name: "JulieState" }, { type: "ai", name: "AI" }];
-}
-
-// ---- R10: Builds API 403 -> honest 'builds-dashboard', no fake success --
-{
-  const U3 = mkUser("c".repeat(24), "u3@example.test", "User Three");
-  store.set(`em:${U3.email}`, U3.bare); mkConsent(U3);
-  await saveSixAccounts(U3, false); await saveSixTokens(U3);
-  buildsDelete403 = true;
-  health503.add(CHAIN6[0].sub);
-  let r = await call("POST", "/api/setup/servers/loop/start", {}, U3.tok); note(r.json); await drain();
-  let loop = loopOf(U3);
-  await finishJob(loop.accounts[0].jobId, "done", `https://divya.${CHAIN6[0].sub}.workers.dev`, CHAIN6[0].id);
-  await loopStep(U3); await loopStep(U3); await loopStep(U3);
-  loop = loopOf(U3);
-  check("R10a builds 403 recorded honestly", loop && loop.accounts[0].repair === "builds-dashboard", JSON.stringify(loop && loop.accounts[0]));
-  // The server IS healthy and registered (the KV rebind alone fixed
-  // it), so "done" is genuine — the Builds caveat is recorded on the
-  // row (repair "builds-dashboard": dashboard Disconnect still
-  // needed so the next auto-deploy cannot strip the KV again), not
-  // hidden. A faked success would show no caveat at all.
-  check("R10b done genuinely, Builds caveat kept", loop && loop.accounts[0].status === "done" && loop.accounts[0].repair === "builds-dashboard" && loop.accounts[0].verifiedAt > 0, JSON.stringify(loop && loop.accounts[0]));
-  check("R10c loop continued to account 1", loop && loop.accounts[1].status === "deploying", JSON.stringify(loop && loop.accounts[1]));
-  buildsDelete403 = false; health503.clear(); fixedSubs.clear();
-}
-
-// ---- R11: a failing account never stops the others ---------------------
-// Account 0's job fails. The loop repairs it (Builds delete ok, KV
-// rebind fails — the script was never deployed, settings 404), and
-// re-deploys it at once (the failed job's chain is already final, so
-// no chain is live). That second job also fails, so the loop marks
-// account 0 failed honestly — and in the SAME step the advance
-// dispatches account 1. Accounts 1-5 then finish normally.
-{
-  const U4 = mkUser("d".repeat(24), "u4@example.test", "User Four");
-  store.set(`em:${U4.email}`, U4.bare); mkConsent(U4);
-  await saveSixAccounts(U4, false); await saveSixTokens(U4);
-  settingsMissingFor = "cf-six-tes"; // U4's tokens -> GET settings 404 (never deployed)
-  health503.add(CHAIN6[0].sub);
-  let r = await call("POST", "/api/setup/servers/loop/start", {}, U4.tok); note(r.json); await drain();
-  let loop = loopOf(U4);
-  await finishJob(loop.accounts[0].jobId, "failed");
-  await loopStep(U4); // account 0: verifying -> repairing (rebind fails) -> re-deploy job 2
-  loop = loopOf(U4);
-  check("R11-pre account 0 re-deployed after repair failure", loop && loop.accounts[0].status === "deploying" && loop.accounts[0].jobId && loop.accounts[0].attempts === 2 && loop.accounts[0].repair === "redeploy", JSON.stringify(loop && loop.accounts[0]));
-  await finishJob(loop.accounts[0].jobId, "failed");
-  await loopStep(U4); // job 2 failed -> verifying -> repairing -> rebind fails -> attempts 2 -> failed; advance dispatches account 1
-  loop = loopOf(U4);
-  check("R11a account 0 failed honestly", loop && loop.accounts[0].status === "failed" && loop.accounts[0].failReason, JSON.stringify(loop && loop.accounts[0]));
-  check("R11b account 1 dispatched in the same step", loop && loop.accounts[1].status === "deploying" && loop.accounts[1].jobId, JSON.stringify(loop && loop.accounts[1]));
-  for (let i = 1; i < 6; i++) {
-    loop = loopOf(U4);
-    check(`R11-mid${i} account ${i} deploying`, loop && loop.accounts[i].status === "deploying" && loop.accounts[i].jobId);
-    await finishJob(loop.accounts[i].jobId, "done", `https://divya.${CHAIN6[i].sub}.workers.dev`, CHAIN6[i].id);
-    await loopStep(U4);
-    const after = loopOf(U4);
-    check(`R11-mid${i}b account ${i} done`, after && after.accounts[i].status === "done", JSON.stringify(after && after.accounts[i]));
-  }
-  loop = loopOf(U4);
-  check("R11c accounts 1-5 all done", loop && [1, 2, 3, 4, 5].every(i => loop.accounts[i].status === "done"), JSON.stringify(loop && loop.accounts.map(a => a.status)));
-  check("R11d loop state done (all terminal)", loop && loop.state === "done", JSON.stringify(loop && loop.state));
-  settingsMissingFor = ""; health503.clear(); fixedSubs.clear();
-}
-
-// ---- R12: phone brain (signup -> type, password substitution, token_ready, ask_human) ----
-// The brain never sees a password or a token value; stored step history
-// holds op names only.
-{
-  const U5 = mkUser("e".repeat(24), "u5@example.test", "User Five");
-  store.set(`em:${U5.email}`, U5.bare); mkConsent(U5);
-  await saveSixAccounts(U5, false);
-  const gk = await call("POST", "/api/keys/save", { provider: "groq", key: "gsk-six-test-dummy", consent: true }, U5.tok); note(gk.json);
-  check("R12-pre groq key saved for the brain", gk.json && gk.json.ok === true, JSON.stringify(gk.json));
-  const t = await call("POST", "/api/setup/servers/phone-task", { accountIdx: 0, kind: "cf-prepare" }, U5.tok); note(t.json);
-  check("R12a phone task created", t.json && t.json.ok === true && t.json.task && t.json.task.id, JSON.stringify(t.json));
-  const taskId = t.json.task && t.json.task.id;
-  const signupShot = "Cloudflare Sign Up page. Email field. Password field. Create account button.";
-  brainReply = JSON.stringify({ action: "type", text: "six-test-1@example.test", selector: "email field" });
-  let s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId, snapshot: signupShot }, U5.tok); note(s.json);
-  check("R12b brain returns the type action", s.json && s.json.ok === true && s.json.action && s.json.action.action === "type" && s.json.action.text === "six-test-1@example.test", JSON.stringify(s.json));
-  const pass = DUMMY_PASS(0);
-  brainReply = JSON.stringify({ action: "type_password", selector: "password field" });
-  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId, snapshot: "Create account page. Password field." }, U5.tok); note(s.json);
-  check("R12c type_password substituted server-side", s.json && s.json.ok === true && s.json.action && s.json.action.action === "type_password" && s.json.action.text === pass, JSON.stringify(s.json && s.json.action && { action: s.json.action.action, len: String(s.json.action.text || "").length }));
-  const saved = JSON.parse(store.get(`phonetask:${U5.n}:${taskId}`) || "null");
-  check("R12d stored history holds op names only (no password)", saved && !JSON.stringify(saved.steps || []).includes(pass), JSON.stringify(saved && saved.steps));
-  const tok40 = "A".repeat(40); SECRETS.push(tok40);
-  brainReply = JSON.stringify({ action: "token_ready" });
-  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId, snapshot: "Your API Token is ready. Copy it: " + tok40 }, U5.tok); note(s.json);
-  check("R12e token_ready action (no value)", s.json && s.json.ok === true && s.json.action && s.json.action.action === "token_ready" && !("text" in s.json.action), JSON.stringify(s.json));
-  check("R12f no token value in the step response", s.json && !JSON.stringify(s.json).includes(tok40));
-  brainReply = JSON.stringify({ action: "ask_human", prompt: "Human check on screen" });
-  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId, snapshot: "Verify you are human." }, U5.tok); note(s.json);
-  check("R12g ask_human action", s.json && s.json.ok === true && s.json.action && s.json.action.action === "ask_human", JSON.stringify(s.json));
-  const done = await call("POST", "/api/setup/servers/phone-task/result", { id: taskId, state: "done" }, U5.tok); note(done.json);
-  check("R12h task result recorded", done.json && done.json.ok === true && done.json.task && done.json.task.state === "done", JSON.stringify(done.json));
-}
-
-// ---- R12b: driver lock (v208 M73) — two drivers, one task ---------------
-// Main app + bubble chatWebView both poll; only the driver holding the
-// 45s claim may step the task. A busy caller gets busy:true, no brain
-// call, no step appended. The lock clears on terminal transitions.
-{
-  const U6 = mkUser("f".repeat(24), "u6@example.test", "User Six");
-  store.set(`em:${U6.email}`, U6.bare); mkConsent(U6);
-  await saveSixAccounts(U6, false);
-  const gk = await call("POST", "/api/keys/save", { provider: "groq", key: "gsk-six-test-dummy", consent: true }, U6.tok); note(gk.json);
-  const t = await call("POST", "/api/setup/servers/phone-task", { accountIdx: 0, kind: "cf-prepare" }, U6.tok); note(t.json);
-  const taskId = t.json.task && t.json.task.id;
-  const stored = () => JSON.parse(store.get(`phonetask:${U6.n}:${taskId}`) || "null");
-  check("R12b-pre phone task created", !!taskId, JSON.stringify(t.json));
-  // (a) driver A claims; driver B (fresh claim) gets busy, no brain call, no step appended.
-  brainReply = JSON.stringify({ action: "type", text: "driver-a@example.test" });
-  let s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId, snapshot: "Cloudflare Sign Up page.", last: { op: "goto", ok: true, detail: "" }, driver: "main-aaa111" }, U6.tok); note(s.json);
-  check("R12b-a driver A claims (gets an action)", s.json && s.json.ok === true && !s.json.busy && s.json.action && s.json.action.action === "type", JSON.stringify(s.json));
-  const stepsAfterA = (stored() && stored().steps || []).length;
-  check("R12b-a2 A's last appended", stepsAfterA === 1, JSON.stringify(stored() && stored().steps));
-  // Change the brain reply: if B reached the brain it would get "scroll".
-  brainReply = JSON.stringify({ action: "scroll", dir: "down" });
-  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId, snapshot: "Cloudflare Sign Up page.", last: { op: "type", ok: true, detail: "" }, driver: "bubble-bbb222" }, U6.tok); note(s.json);
-  check("R12b-b driver B gets busy:true (no brain call)", s.json && s.json.ok === true && s.json.busy === true && !s.json.action, JSON.stringify(s.json));
-  check("R12b-c busy call appends no step", (stored() && stored().steps || []).length === stepsAfterA, JSON.stringify(stored() && stored().steps));
-  check("R12b-d busy response carries no driver id", s.json && !JSON.stringify(s.json).includes("main-aaa111") && !JSON.stringify(s.json).includes("bubble-bbb222"));
-  // (b) same driver A renews — returns an action, not busy.
-  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId, snapshot: "Cloudflare Sign Up page.", last: { op: "type", ok: true, detail: "" }, driver: "main-aaa111" }, U6.tok); note(s.json);
-  check("R12b-e same driver renews (scroll action, not busy)", s.json && s.json.ok === true && !s.json.busy && s.json.action && s.json.action.action === "scroll", JSON.stringify(s.json));
-  // (c) after 45s the claim expires and driver B can claim.
-  const rec = stored(); rec.driverAt = Date.now() - 46000; store.set(`phonetask:${U6.n}:${taskId}`, JSON.stringify(rec));
-  brainReply = JSON.stringify({ action: "back" });
-  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId, snapshot: "Cloudflare Sign Up page.", last: { op: "scroll", ok: true, detail: "" }, driver: "bubble-bbb222" }, U6.tok); note(s.json);
-  check("R12b-f expired claim lets driver B claim (back action)", s.json && s.json.ok === true && !s.json.busy && s.json.action && s.json.action.action === "back", JSON.stringify(s.json));
-  // (e1) terminal via step (done) clears the lock.
-  brainReply = JSON.stringify({ action: "done", answer: "token created" });
-  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId, snapshot: "Done.", last: { op: "back", ok: true, detail: "" }, driver: "bubble-bbb222" }, U6.tok); note(s.json);
-  check("R12b-g done via step", s.json && s.json.ok === true && s.json.action && s.json.action.action === "done", JSON.stringify(s.json));
-  check("R12b-g2 lock cleared on done", stored() && stored().driver === "" && stored().driverAt === 0, JSON.stringify({ driver: stored() && stored().driver, driverAt: stored() && stored().driverAt }));
-  // (e2) terminal via step (fail) clears the lock.
-  const t2 = await call("POST", "/api/setup/servers/phone-task", { accountIdx: 1, kind: "cf-prepare" }, U6.tok); note(t2.json);
-  const taskId2 = t2.json.task && t2.json.task.id;
-  brainReply = JSON.stringify({ action: "type", text: "x@example.test" });
-  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId2, snapshot: "Page.", driver: "main-aaa111" }, U6.tok); note(s.json);
-  brainReply = JSON.stringify({ action: "fail", reason: "test fail" });
-  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId2, snapshot: "Page.", last: { op: "type", ok: true, detail: "" }, driver: "main-aaa111" }, U6.tok); note(s.json);
-  check("R12b-h fail via step", s.json && s.json.ok === true && s.json.action && s.json.action.action === "fail", JSON.stringify(s.json));
-  const stored2 = JSON.parse(store.get(`phonetask:${U6.n}:${taskId2}`) || "null");
-  check("R12b-h2 lock cleared on fail", stored2 && stored2.driver === "" && stored2.driverAt === 0, JSON.stringify({ driver: stored2 && stored2.driver, driverAt: stored2 && stored2.driverAt }));
-  // (e3/e4) terminal via result (done + failed) clears the lock.
-  const t3 = await call("POST", "/api/setup/servers/phone-task", { accountIdx: 2, kind: "cf-prepare" }, U6.tok); note(t3.json);
-  const taskId3 = t3.json.task && t3.json.task.id;
-  brainReply = JSON.stringify({ action: "type", text: "x@example.test" });
-  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId3, snapshot: "Page.", driver: "main-aaa111" }, U6.tok); note(s.json);
-  const r3 = await call("POST", "/api/setup/servers/phone-task/result", { id: taskId3, state: "done" }, U6.tok); note(r3.json);
-  const stored3 = JSON.parse(store.get(`phonetask:${U6.n}:${taskId3}`) || "null");
-  check("R12b-i lock cleared on result done", r3.json && r3.json.ok === true && stored3 && stored3.driver === "" && stored3.driverAt === 0, JSON.stringify({ driver: stored3 && stored3.driver, driverAt: stored3 && stored3.driverAt }));
-  const t4 = await call("POST", "/api/setup/servers/phone-task", { accountIdx: 3, kind: "cf-prepare" }, U6.tok); note(t4.json);
-  const taskId4 = t4.json.task && t4.json.task.id;
-  s = await call("POST", "/api/setup/servers/phone-task/step", { id: taskId4, snapshot: "Page.", driver: "main-aaa111" }, U6.tok); note(s.json);
-  const r4 = await call("POST", "/api/setup/servers/phone-task/result", { id: taskId4, state: "failed", detail: "test" }, U6.tok); note(r4.json);
-  const stored4 = JSON.parse(store.get(`phonetask:${U6.n}:${taskId4}`) || "null");
-  check("R12b-j lock cleared on result failed", r4.json && r4.json.ok === true && stored4 && stored4.driver === "" && stored4.driverAt === 0, JSON.stringify({ driver: stored4 && stored4.driver, driverAt: stored4 && stored4.driverAt }));
+  const r2 = await saveSixAccounts(U2, false);
+  check("R8b fresh user accounts save refused too", isDisabled(r2), JSON.stringify(r2.json));
+  check("R8c fresh user nothing sealed", CHAIN6.every(c => !store.has(`ulogin:${U2.n}:cloudflare:${c.id}`) && !store.has(`ukey:${U2.n}:cloudflare:${c.id}`)));
 }
 
 // ---- R13: no-secret sweep (every response) ------------------------------

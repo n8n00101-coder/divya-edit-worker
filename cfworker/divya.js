@@ -1252,7 +1252,7 @@ async function handle(env, m) {
     // v115: a bare speed emphasis ("Fasst") while a chain is live is
     // a status nudge — the progress line, deterministically. Never a
     // new order, never a brain guess.
-    if (/^\s*(fasst+|fast|speed|quick)(\s+ga|\s+cheyu|\s+cheyyi)?\s*[.!]*\s*$/i.test(text) && (await env.KV.get(`setupchain:${user}`))) { const a2 = await waJobStatusReply(env, user); const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
+    if (/^\s*(fasst+|fast|speed|quick)(\s+ga|\s+cheyu|\s+cheyyi)?\s*[.!]*\s*$/i.test(text) && ((await env.KV.get(`setupchain:${user}`)) || (await (async () => { const fin = parseRec(await env.KV.get(`setupdone:${user}`)); return !!(fin && fin.at && Date.now() - fin.at < 10 * 60000); })()))) { const a2 = await waJobStatusReply(env, user); const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
     // v107: a factual state question (keys / models / setup / tokens)
     // is answered from the account's real records in one line — never
     // the setup lecture (the pre-fix isSetupQuestion block below sent
@@ -6934,7 +6934,7 @@ async function waSetupStatusLine(env, user) {
   // W3 / C-14: the same outcome rule as waSetupRespond — "complete"
   // requires state "done" AND an empty failed list; a done-with-
   // failures chain names its failures and points at the retry door.
-  if (fin && fin.state === "done" && (fin.failed || []).length) return `Setup complete avvaledu — ${(fin.done || []).length} providers ayyayi, ${fin.failed.length} fail ayyayi (${fin.failed.map(setupProvName).join(", ")}). 'failed vi malli try cheyu' ani cheppu, avi matrame malli try chestha.`;
+  if (fin && fin.state === "done" && (fin.failed || []).length) return `Setup complete avvaledu — ${(fin.done || []).length} providers ayyayi, ${fin.failed.length} fail ayyayi (${setupProvNames(fin.failed)}). 'failed vi malli try cheyu' ani cheppu, avi matrame malli try chestha.`;
   if (fin && fin.state === "done") return `Setup complete ayyindhi ✓ — ${(fin.done || []).length} providers ready, keys anni save ayyayi.`;
   if (fin && ["failed", "stalled", "stopped"].includes(fin.state)) return `Setup complete avvaledu — ${(fin.done || []).length} providers ayyayi. Malli start cheyala? 'setup cheyu' ani cheppu, ikkade nunchi chestha.`;
   const kl = await setupKeyList(env, user).catch(() => ({ count: 0 }));
@@ -7014,6 +7014,10 @@ function waExplainKind(text) {
   return null;
 }
 function setupProvName(id) { return (SETUP_PROVIDERS[id] || {}).name || id; }
+// A 22-provider name list is a lecture, not a status line: name a few,
+// count the rest. (Instant fail-closed settles made the full list the
+// common case — 2026-12-17 wa107 battery.)
+function setupProvNames(ids) { const a = (ids || []).map(setupProvName); return a.length <= 6 ? a.join(", ") : `${a.slice(0, 3).join(", ")} + inka ${a.length - 3} providers`; }
 // The setup chain's real per-provider report — the ONLY source a
 // setup progress answer may come from. Counts are the chain record's
 // own done/failed lists; the percent is arithmetic on those counts,
@@ -7039,15 +7043,15 @@ async function waSetupProgressLine(env, user, chain) {
 // chain, and the same shape the status reporter quotes afterwards.
 function waSetupDoneLine(fin) {
   const done = fin.done || [], failed = fin.failed || [];
-  const readyList = done.length ? done.map(setupProvName).join(", ") : "levu";
-  if (fin.state === "done") return `Setup complete ayyindhi ✓ — ready: ${readyList}.${failed.length ? ` Fail ayinavi: ${failed.map(setupProvName).join(", ")} — malli try cheyala? 'setup cheyu' ani cheppu.` : " Anni keys save ayyayi."}`;
+  const readyList = done.length ? setupProvNames(done) : "levu";
+  if (fin.state === "done") return `Setup complete ayyindhi ✓ — ready: ${readyList}.${failed.length ? ` Fail ayinavi: ${setupProvNames(failed)} — malli try cheyala? 'setup cheyu' ani cheppu.` : " Anni keys save ayyayi."}`;
   if (fin.state === "stalled") return `Setup aagipoyindhi — inthavaraku ready: ${readyList}.${fin.provider ? ` ${setupProvName(fin.provider)} daggara aagindhi.` : ""} Malli start cheyala? 'setup cheyu' ani cheppu.`;
   if (fin.state === "stopped") return `Setup stop chesa — inthavaraku ready: ${readyList}.`;
-  if (!done.length) return `Setup complete avvaledu — okka key kuda ready avvaledu${failed.length ? ` (fail: ${failed.map(setupProvName).join(", ")})` : ""}. Malli try cheyala? 'setup cheyu' ani cheppu.`;
+  if (!done.length) return `Setup complete avvaledu — okka key kuda ready avvaledu${failed.length ? ` (fail: ${setupProvNames(failed)})` : ""}. Malli try cheyala? 'setup cheyu' ani cheppu.`;
   // state "failed" with a non-empty done list = partial success (the
   // finalize's stored-key scan found none, but providers DID finish)
   // — the created names are still reported, never hidden.
-  return `Setup ayyindhi — ready: ${readyList}.${failed.length ? ` Fail ayinavi: ${failed.map(setupProvName).join(", ")}.` : ""} Migatha pani nene chuskunta.`;
+  return `Setup ayyindhi — ready: ${readyList}.${failed.length ? ` Fail ayinavi: ${setupProvNames(failed)}.` : ""} Migatha pani nene chuskunta.`;
 }
 // v110 COUNT ROUTING (Ajju 2026-11-17 14:03): "Enni conncet chesav
 // ipati varaku" — a how-many-done-SO-FAR question. It is about the
@@ -7600,7 +7604,7 @@ function waRetryKind(text) {
 async function waRetryOffer(env, user, collect) {
   const r = await waRetryableFailed(env, user);
   if (!r) return null;
-  const names = r.ids.map(setupProvName).join(", ");
+  const names = setupProvNames(r.ids);
   if (r.door.length) {
     let hasGrant = false;
     try { for (const id of await linkedUserIds(env, user)) { if (await env.KV.get(`tok:${id}:google`)) { hasGrant = true; break; } const idx = await gAccts(env, id); if ((idx.list || []).length > 0) { hasGrant = true; break; } } } catch {} // W2 / C-22: the door-gate reads the person's grants, not one keyspace's
@@ -7659,11 +7663,13 @@ async function waSkipCurrent(env, user, named) {
   job.state = "stopped"; job.step = "user-skipped"; job.note = reason; job.upd = Date.now();
   await env.KV.put(`setupjob:${chain.current}`, JSON.stringify(job), { expirationTtl: 86400 * 2 });
   chain.current = null;
+  chain.reportInline = true; // this reply is the one report; finalize stays quiet on an instant settle
   await env.KV.put(`setupchain:${user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
   const next = await setupStartNext(env, user);
   const settled = new Set([...(chain.done || []), ...(chain.failed || [])]).size;
   const total = (chain.providers || []).length;
-  if (next && next.done) return `${setupProvName(prov)} skip chesa ✓ — ${settled}/${total} ayyayi.`;
+  if (next && next.done) { const fin2 = parseRec(await env.KV.get(`setupdone:${user}`)); const okN = fin2 && fin2.keys ? Object.keys(fin2.keys).length : 0;
+    return okN ? `${setupProvName(prov)} skip chesa ✓ — setup check ayyindhi, save ayina authorized keys ${okN} ready ga unnayi. Kotha accounts nenu create cheyyanu.` : `${setupProvName(prov)} skip chesa ✓ — migathavi kuda save ayina authorized keys lekunda start avvaledu. Nenu provider accounts create cheyyanu; nee own account sign-in nee phone lone cheyyi, key nene save chesi verify chestha.`; }
   const nextName = next && next.provider ? setupProvName(next.provider) : null;
   return `${setupProvName(prov)} skip chesa ✓ — ${settled}/${total} ayyayi.${nextName ? ` Next ${nextName} start chesthunna — progress ikkade cheptha.` : ""}`;
 }
@@ -7745,12 +7751,18 @@ async function waRetryStart(env, user, ids, label) {
   const pass = (await openSetupPass(env, user).catch(() => "")) || setupPass();
   try { await env.KV.put(`upass:${user}`, JSON.stringify({ ct: await sealKey(env, user, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {}
   const idn = await waIdentityFor(env, user, email).catch(() => ({ name: "", phone: "" }));
-  const chain = { providers: [...prevDone, ...retryIds], done: [...prevDone], failed: [], skipped: null, failReason: {}, current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, startId: null, via: "wa", retry: { at: Date.now(), of: retryIds } };
+  const chain = { providers: [...prevDone, ...retryIds], done: [...prevDone], failed: [], skipped: null, failReason: {}, current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, startId: null, via: "wa", retry: { at: Date.now(), of: retryIds }, reportInline: true };
   await env.KV.put(`setupchain:${user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
   await env.KV.delete(`wafeed:${user}`).catch(() => {});
   const next = await setupStartNext(env, user);
   if (!next.ok) { await env.KV.delete(`setupchain:${user}`).catch(() => {}); return "Retry machine start avvaledu — konchem sepu tarvatha malli cheppu."; }
-  return label || `Retry start chesa ✓ — ${retryIds.map(setupProvName).join(", ")} malli try chesthunna (mundhu ready ayinavi alaage unnayi). Progress ikkade cheptha; code vasthe ikkade adugutha.`;
+  // Instant settle (every retry provider fail-closed: no saved
+  // authorized key / no grant) — never claim a retry "start chesa"
+  // that already ended. One honest line; the finalize stayed quiet
+  // (reportInline), so this is the only reply.
+  if (next.done) { const fin2 = parseRec(await env.KV.get(`setupdone:${user}`)); const okN = fin2 && fin2.keys ? Object.keys(fin2.keys).length : 0;
+    return okN ? `Retry check ayyindhi ✓ — save ayina authorized keys ${okN} ready ga unnayi. Kotha provider accounts nenu create cheyyanu; kavalsina provider lo nee own account sign-in okkasari nee phone lone cheyyi, key nene theeskoni sealed ga save chesi verify chestha.` : "Retry check ayyindhi — save ayina authorized keys levu, andhuke emi start cheyyaledhu. Nenu provider accounts create cheyyanu; nee own account sign-in okkasari nee phone lone cheyyi (password chat lo kaadhu), key nene theeskoni sealed ga save chesi verify chestha."; }
+  return label || `Retry start chesa ✓ — ${setupProvNames(retryIds)} malli try chesthunna (mundhu ready ayinavi alaage unnayi). Progress ikkade cheptha; code vasthe ikkade adugutha.`;
 }
 // v110 ALWAYS ALLOW (Ajju 2026-11-17: "allow, always allow, dont
 // allow lantivi asalu adagaledhu"): the standing grant lives in
@@ -7848,7 +7860,7 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   const pass = (await openSetupPass(env, user).catch(() => "")) || setupPass();
   try { await env.KV.put(`upass:${user}`, JSON.stringify({ ct: await sealKey(env, user, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {}
   const idn = await waIdentityFor(env, user, email).catch(() => ({ name: "", phone: "" }));
-  const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, startId: null, via: "wa" };
+  const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, startId: null, via: "wa", reportInline: true };
   await env.KV.put(`setupchain:${user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
   await linkIdentities(env, { anyId: user, email }); // W2: phone + chain email are both known here — write the identity link
   await env.KV.delete(`wafeed:${user}`).catch(() => {}); // v111: a new job starts quiet — a feed never carries over
@@ -10437,6 +10449,7 @@ function waSelfIntent(t) {
   // is redacted/blocked again in handle()).
   { const ex = explicitChatIntent(t); if (ex && ex.kind !== "key-value-question" && !/(payment|password|delete|merchant|secret)/.test(t)) return ""; }
   if (isKeysCountQuestion(t) || waSkipKind(t) || waRunRestKind(t)) return ""; // a count (never a value) and setup job control keep their real routes
+  if (/\btokens?\b/.test(t) && /(enni|entha|unnay|unnaya|migilayi|ayindha)/.test(t)) return ""; // "tokens enni unnay" is a state question for waStateReply (phone-identity balance), not the linked-account self command — never answer it with the connect prompt
   if (/(payment|pay|keys?|password|delete|merchant|secret)/.test(t)) return "sensitive";
   if (/\b(help|commands)\b/.test(t)) return "help";
   if (/\b(id|user id|julie id)\b/.test(t)) return "id";
@@ -15872,7 +15885,10 @@ async function setupStartNext(env, n) {
     // v107: a WhatsApp-started chain reports its outcome IN the
     // WhatsApp chat (the owner id is the phone number) — the WA user
     // has no Setup screen to watch. Exactly once: the chain is gone.
-    if (/^\d{7,15}$/.test(String(n))) { try { await waSendText(env, String(n), waSetupDoneLine({ state: anyKey ? "done" : "failed", done: chain.done, failed: chain.failed })); } catch {}
+    // reportInline: the WA caller (allow/retry/skip) is still on the
+    // line and returns ONE honest reply itself — the finalize must not
+    // also send the done line + connect card (double reply / lecture).
+    if (/^\d{7,15}$/.test(String(n)) && !chain.reportInline) { try { await waSendText(env, String(n), waSetupDoneLine({ state: anyKey ? "done" : "failed", done: chain.done, failed: chain.failed })); } catch {}
       // v109: the connections that are NOT keys (Google / YouTube
       // OAuth) arrive as a CARD in this same WhatsApp chat when one
       // is still missing — the user taps a row, signs in on the
@@ -16040,6 +16056,7 @@ async function setupStartNext(env, n) {
     await permAudit(env, n, { cls: permCls, target: setupProvName(nextId), basis: pg.basis, result: rec.state === "done" ? "done" : "failed" });
     return setupStartNext(env, n); // advance to the next provider
   }
+  if (chain.reportInline) { chain.reportInline = false; await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); } // a real async job now runs — its finalize reports in WA as usual
   const dsp = await setupDispatch(env, job, nextId, rec.browser);
   if (!dsp.ok) {
     // v74: a failed dispatch must not strand the chain — chain.current
