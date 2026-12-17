@@ -181,6 +181,7 @@ def main():
              "completed orders.",
         files={"orders.csv": ORDERS}, evidence=EVIDENCE_A)
     STATE["brain"] = [
+        tool("director_plan", {"vision": "summary.txt + cleaned.csv from orders.csv, verified exact before delivery.", "steps": [{"title": "Compute, filter, write, verify", "acceptance": "summary.txt and cleaned.csv verified by verify tools"}], "risks": []}),
         tool("compute_csv", {"path": "orders.csv", "spec": {
             "filter": {"column": "status", "equals": "completed"},
             "sum": "amount", "count": True}}),
@@ -196,11 +197,14 @@ def main():
                                    "output": "cleaned.csv",
                                    "filter": {"column": "status",
                                               "equals": "completed"}}),
+        tool("director_check", {"step": 1, "verdict": "pass", "evidence": "verify_file_contains and verify_csv_subset both ok"}),
+        tool("director_review", {"verdict": "deliver", "summary": "Both outputs verified against evidence.", "defects": []}),
+        {"action": "done", "answer": "completed orders: 2, revenue: 300; cleaned.csv written"},
     ]
     p = run_runner(port, "agentjobA", tmp)
     ws = os.path.join(tmp, "agent", "agentjobA")
     check(p.returncode == 0, f"A: runner exits 0 (got {p.returncode}: {p.stderr[-300:]})")
-    check(rec["state"] == "done", f"A: record ends done (got {rec['state']!r})")
+    check(rec["state"] == "done", f"A: record ends done (got {rec['state']!r} note={rec.get('note')!r} results={STATE['results']} stdout={p.stdout[-500:]!r})")
     check(bool(rec.get("answer")), "A: answer recorded on the job record")
     check(os.path.isfile(os.path.join(ws, "cleaned.csv")), "A: cleaned.csv exists in the job workspace")
     with open(os.path.join(ws, "cleaned.csv")) as f:
@@ -210,8 +214,8 @@ def main():
     completed = [s for s in rec["steps"] if s.get("phase") != "started"]
     check(len(completed) >= 5 and all(s.get("ok") for s in completed[-5:]),
           "A: every loop step recorded OK on the record")
-    check(len(STATE["brain"]) == 0 and len(STATE["brain_bodies"]) == 5,
-          "A: evidence auto-closed the run — no 6th brain call after the last verify")
+    check(len(STATE["brain"]) == 0 and len(STATE["brain_bodies"]) == 9,
+          "A: director flow closed the run in exactly 9 brain calls")
 
     # ---------------- B: done claimed without evidence → UNVERIFIED -
     rec = fresh_record(
@@ -222,6 +226,7 @@ def main():
                    "args": {"path": "summary.txt",
                             "contains": ["revenue: 999"]}}])
     STATE["brain"] = [
+        tool("director_plan", {"vision": "summary.txt + cleaned.csv from orders.csv, verified exact before delivery.", "steps": [{"title": "Compute, filter, write, verify", "acceptance": "summary.txt and cleaned.csv verified by verify tools"}], "risks": []}),
         tool("file_write", {"path": "summary.txt",
                             "content": "revenue: 300\n"}),
         tool("verify_file_contains", {"path": "summary.txt",
@@ -249,6 +254,7 @@ def main():
                 "arg": "{\"path\": \"orders.csv\"}", "ok": True,
                 "result": "ok: {\"rows\": 2, \"sum\": 300}", "at": 1}])
     STATE["brain"] = [
+        tool("director_plan", {"vision": "summary.txt + cleaned.csv from orders.csv, verified exact before delivery.", "steps": [{"title": "Compute, filter, write, verify", "acceptance": "summary.txt and cleaned.csv verified by verify tools"}], "risks": []}),
         tool("filter_csv", {"source": "orders.csv", "dest": "cleaned.csv",
                             "filter": {"column": "status",
                                        "equals": "completed"}}),
@@ -261,13 +267,16 @@ def main():
                                    "output": "cleaned.csv",
                                    "filter": {"column": "status",
                                               "equals": "completed"}}),
+        tool("director_check", {"step": 1, "verdict": "pass", "evidence": "verify_file_contains and verify_csv_subset both ok"}),
+        tool("director_review", {"verdict": "deliver", "summary": "Both outputs verified against evidence.", "defects": []}),
+        {"action": "done", "answer": "completed orders: 2, revenue: 300; cleaned.csv written"},
     ]
     p = run_runner(port, "agentjobC", tmp)
     ws = os.path.join(tmp, "agent", "agentjobC")
     check(p.returncode == 0, f"C: runner exits 0 (got {p.returncode})")
     check(rec["state"] == "done", f"C: resumed job ends done (got {rec['state']!r})")
-    check(len(STATE["brain_bodies"]) == 4,
-          f"C: exactly 4 brain calls — the recorded compute step was NOT re-run (got {len(STATE['brain_bodies'])})")
+    check(len(STATE["brain_bodies"]) == 8,
+          f"C: exactly 8 brain calls — the recorded compute step was NOT re-run (got {len(STATE['brain_bodies'])})")
     hist = (STATE["brain_bodies"][0].get("history") or []) if STATE["brain_bodies"] else []
     check(any("compute_csv" in str(h.get("action") or "") for h in hist),
           "C: the resumed brain's history opens with the recorded compute step")

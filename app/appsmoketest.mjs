@@ -527,7 +527,7 @@ counts.assets = assetsChecked;
    claim sent on a wa.me open), and the bubble toggle must guard a
    missing bridge honestly and re-check state on every resume path. */
 const need = (name, cond) => { if (!cond) fail("tap-actions", name); };
-need("whatsapp action calls shell send op", app.includes('phoneControl({ op: "send"'));
+need("whatsapp action calls shell send op", app.includes('phoneCtl("send"') && /async function phoneCtl\(op, text/.test(app) && app.includes("return p.phoneControl({"));
 need("whatsapp sent claim gated on verified result", app.includes('sr && sr.ok ? t("waSent")'));
 need("whatsapp honest not-sent line exists", app.includes('t("waReady")'));
 need("bubble toggle guards missing bridge methods", app.includes("!p.requestOverlayPermission"));
@@ -539,7 +539,7 @@ need("bubble bridge error line wired", app.includes('t("bubbleBridgeErr")'));
 need("add menu has 5 entries", (html.match(/data-add=/g) || []).length === 5);
 for (const k of ["gallery", "videos", "images", "files", "plugins"]) need(`add menu entry ${k}`, html.includes(`data-add="${k}"`));
 need("picker filters per entry", app.includes('PICK_ACCEPT = { gallery: "image/*,video/*", videos: "video/*", images: "image/*", files: "" }'));
-need("attach toggles menu not picker directly", app.includes('$("#attach").onclick = () => { const m = $("#addMenu")'));
+need("attach toggles menu not picker directly", /\$\("#attach"\)\.onclick = \(\) => \{\s*const m = \$\("#addMenu"\)/.test(app)); // v236: es2019 transform reformats
 need("plugin list loads from registry route", app.includes('api("plugins")'));
 need("plugin tap preselects for next message", app.includes("pendingPlugin = { id: p.id, label: p.label }"));
 need("plugin marker rides server text", app.includes("[[PLUGIN: ${pendingPlugin.id}]]"));
