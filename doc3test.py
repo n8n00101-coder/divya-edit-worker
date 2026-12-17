@@ -1,7 +1,11 @@
 """Engine v3 test harness for GitHub Actions. Fetches ONLY the brief + Groq creds from the Worker (/job), never touches
 WhatsApp, renders with doc3 and leaves everything in ./out for the artifact. Never prints secrets (masked)."""
-import asyncio, json, os, sys, httpx
+import asyncio, json, os, sys
+from httpx_fallback import httpx
 
+_missing = [k for k in ("WORKER_URL", "RUNNER_KEY") if not os.environ.get(k)]
+if _missing or len(sys.argv) < 2:
+    sys.exit("doc3test-env-missing:" + ",".join(_missing + ([] if len(sys.argv) > 1 else ["JOB_ARG"])))
 WORKER = os.environ["WORKER_URL"].rstrip("/")
 r = httpx.post(f"{WORKER}/job", json={"job": sys.argv[1]}, headers={"x-runner-key": os.environ["RUNNER_KEY"]}, timeout=30)
 r.raise_for_status()

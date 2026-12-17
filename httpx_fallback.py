@@ -29,7 +29,7 @@ except ImportError:
     class _Shim:
         @staticmethod
         def request(method, url, params=None, json=None, headers=None,
-                    files=None, data=None, timeout=30, **_kw):
+                    files=None, data=None, content=None, timeout=30, **_kw):
             if params:
                 url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
             hdrs = dict(headers or {})
@@ -59,6 +59,8 @@ except ImportError:
             elif json is not None:
                 body = _json.dumps(json).encode("utf-8")
                 hdrs.setdefault("Content-Type", "application/json")
+            elif content is not None:
+                body = content.encode("utf-8") if isinstance(content, str) else content
             elif data is not None:
                 body = urllib.parse.urlencode(data).encode("utf-8")
                 hdrs.setdefault("Content-Type",
@@ -107,6 +109,9 @@ except ImportError:
         async def aclose(self): pass
         async def __aenter__(self): return self
         async def __aexit__(self, *a): pass
+    _Shim.HTTPError = urllib.error.URLError
+    _Shim.ConnectError = urllib.error.URLError
+    _Shim.TimeoutException = TimeoutError
     _Shim.Client = _Client
     _Shim.AsyncClient = _AsyncClient
     httpx = _Shim()

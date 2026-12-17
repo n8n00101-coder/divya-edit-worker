@@ -1,6 +1,7 @@
 """GitHub Actions edit runner for Divya. Gets job + creds from the Cloudflare Worker, edits, sends back on WhatsApp.
 Never prints secrets (they are masked too)."""
-import asyncio, json, os, re, sys, time, httpx
+import asyncio, json, os, re, sys, time
+from httpx_fallback import httpx
 
 # Style-library renders never download assets at render time
 # (Lemo wave-1 hold list): pinned, pre-fetched only.
@@ -12,6 +13,9 @@ os.environ.setdefault("STICKMAN_ASR", "0")
 # binary; spec-only until a render host is proven.
 os.environ.setdefault("TESSERACT_RENDER", "0")
 
+_missing = [k for k in ("WORKER_URL", "RUNNER_KEY") if not os.environ.get(k)]
+if _missing or len(sys.argv) < 2:
+    sys.exit("runner-env-missing:" + ",".join(_missing + ([] if len(sys.argv) > 1 else ["JOB_ARG"])))
 WORKER = os.environ["WORKER_URL"].rstrip("/")
 KEY = os.environ["RUNNER_KEY"]
 JOB = sys.argv[1]
