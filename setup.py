@@ -98,7 +98,11 @@ remains; no user-completable path = a labelled wall.
 """
 import os, sys, time, json, re, base64
 import httpx
-from playwright.sync_api import sync_playwright
+try:
+    from playwright.sync_api import sync_playwright
+except ModuleNotFoundError:  # API-first routes must not need a browser dep
+    def sync_playwright():
+        raise RuntimeError("playwright ledu - browser route unavailable, API route vadandi")
 
 WORKER = os.environ["WORKER_URL"].rstrip("/")
 KEY = os.environ["RUNNER_KEY"]

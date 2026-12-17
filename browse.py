@@ -38,7 +38,11 @@ import httpx
 # setup.yml does, with PROVIDER=browse.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import setup as S
-from playwright.sync_api import sync_playwright
+try:
+    from playwright.sync_api import sync_playwright
+except ModuleNotFoundError:
+    def sync_playwright():
+        raise RuntimeError("playwright ledu - browser route unavailable")
 
 WORKER = S.WORKER
 KEY = S.KEY
