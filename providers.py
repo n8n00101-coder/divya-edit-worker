@@ -2,7 +2,8 @@
 Each env var may hold several keys separated by commas."""
 import os
 import time
-import httpx
+# httpx imported lazily in chat(): a top-level import crashes the whole
+# module (PROVIDERS list included) on envs without httpx installed.
 
 PROVIDERS = [
     # (name, env var, base url, preferred models — first that works is used)
@@ -62,6 +63,7 @@ async def _discover(c, name, base, key):
 
 
 async def chat(messages, json_mode=True, temperature=0.2):
+    import httpx
     errors = []
     async with httpx.AsyncClient(timeout=90) as c:
         for name, key, base, models in slots():

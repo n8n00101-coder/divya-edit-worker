@@ -1,7 +1,8 @@
 """The AI brain: turns a WhatsApp message into a list of actions, using Groq (free)."""
 import json
 import os
-import httpx
+# httpx imported lazily in transcribe(): top-level import crashes the
+# whole brain module on envs without httpx installed.
 import providers
 from config import GROQ_KEY, WHISPER_MODEL
 
@@ -138,6 +139,7 @@ async def plan(message: str, media: list[str], has_working: bool) -> dict:
 
 async def transcribe(audio_path: str, lang: str = "te") -> list[dict]:
     """Returns segments [{start, end, text}] using Groq Whisper (free)."""
+    import httpx
     async with httpx.AsyncClient(timeout=600) as c:
         with open(audio_path, "rb") as f:
             r = await c.post(f"{GROQ}/audio/transcriptions",
