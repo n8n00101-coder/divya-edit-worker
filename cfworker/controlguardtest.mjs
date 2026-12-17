@@ -103,7 +103,7 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
    failure as in-chat message, compact running-setup line, chat
    bottom padding clears composer fully */
 {
-  ck("duplicate-send guard", JS.includes("isDupSend") && JS.includes("duplicate-send guard"));
+  ck("duplicate-send guard", JS.includes("function isDupSend(text)") && JS.includes("if (isDupSend(text)) return;"));
   ck("voice fail in-chat not popup", JS.includes('bubble("bot", chatVoiceText(key))') && JS.includes("chatVoiceText"));
   ck("running setup compact line", JS.includes("paused0") && JS.includes('t("setupFeedLine")'));
   ck("chat bottom padding 150", CSS.includes("#s-chat .msgs{padding-bottom:calc(150px"));
@@ -120,16 +120,16 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
   ck("banner title follows kind", JS.includes("errTitle({ kind: netKindState })") && JS.includes('netState(false, e.kind'));
   ck("tokens unavailable state", JS.includes("tokUnavailable") && JS.includes('t("tokUnavailableLimit")') && JS.includes('t("tokLoading")'));
   ck("bubble button exists + sync", HTML.includes('id="bubbleBtn"') && JS.includes("syncBubble()") && JS.includes('cur !== "chat"'));
-  ck("bubble close keeps button", JS.includes("closing the panel keeps the bubble button visible"));
+  ck("bubble close keeps button", JS.includes("function bubbleClose()") && JS.includes("p.hidden = true") && JS.includes("syncBubble();"));
   ck("pool hard stop on server failure", POOL.includes("HARD STOP") && POOL.includes("hardStop = true") && POOL.includes("probeDetail"));
-  ck("poller backoff + hard stop", JS.includes("serverSide && statusFails >= 5") && JS.includes("Math.min(10000 * Math.pow(2, statusFails), 300000)"));
+  ck("poller backoff + hard stop", JS.includes("serverSide && statusFails >= 5") && (JS.includes("Math.min(10000 * Math.pow(2, statusFails), 300000)") || JS.includes("Math.min(1e4 * Math.pow(2, statusFails), 3e5)")));
   ck("GET read cache", JS.includes("CACHEABLE_GET") && JS.includes("apiCache.clear()"));
 }
 /* v157 guards (Ajju picked v2 Design 2 + ring idea): dashboard Home,
    two-segment token ring, weekly depletes before permanent */
 {
   ck("dashboard token ring", HTML.includes('id="tokRingWeek"') && HTML.includes('id="tokRingPerm"') && HTML.includes('id="tokWeekCount"') && HTML.includes('id="tokPermCount"'));
-  ck("ring weekly-first order", JS.includes("Weekly still depletes first") && JS.includes("rp.style.strokeDashoffset = `${-wArc}`"));
+  ck("ring weekly-first order", JS.includes("Math.min(C - wArc, perm / cap * C)") && JS.includes("rp.style.strokeDashoffset = `${-wArc}`"));
   ck("ring blur permanent colour", CSS.includes(".ring-perm{stroke:#2563eb;"));
   ck("dashboard quick actions + services", HTML.includes("dash-grid") && HTML.includes("Connects apps") && HTML.includes("Messages apps"));
 }
@@ -153,9 +153,9 @@ ck("visual card reply + style rotation", WORKER.includes("Lecture ready — card
 {
   ck("401 keeps session during server limit", JS.includes("async function sessionDead(forceId)") && JS.includes("shouldEndJulieSession({ status: r.status") && JS.includes("stateHealthy: healthy"));
   ck("upload 401 same session rule", JS.includes("shouldEndJulieSession({ status: 401") && JS.includes("stateHealthy: invalid ? await sessionDead(\"primary\") : false"));
-  ck("last-known tokens on phone", JS.includes('tok: store.get("tok", null)') && JS.includes('store.set("tok", d.tok)') && JS.includes('"tok","chat"') && JS.includes("store.del(k)"));
+  ck("last-known tokens on phone", JS.includes('tok: store.get("tok", null)') && JS.includes('store.set("tok", d.tok)') && (JS.includes('"tok","chat"') || JS.includes('"tok", "chat"')) && JS.includes("store.del(k)"));
   ck("login calm reset line", JS.includes("function errText(e)") && JS.includes('e.message === "net" ? errText(e)'));
-  ck("boot enters app with saved session", JS.includes("if (S.token || hasBackupSession()) enter(); else showLogin();"));
+  ck("boot enters app with saved session", /if \(S\.token \|\| hasBackupSession\(\)\) enter\(\);\s*else showLogin\(\);/.test(JS));
   ck("offline shell survives 5xx page", SW.includes("return hit || r;") && SW.includes("Offline") && SW.includes("one missing asset never kills the offline shell"));
 }
 console.log(`controlguardtest: ${pass} pass, ${fail} fail`);
