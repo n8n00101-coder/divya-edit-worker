@@ -265,9 +265,15 @@ def topup_sizing(missing_s):
                                   / TOPUP_SECONDS_PER_SCENE)))
     speech_s = max(8, missing_s
                    - max_scenes * TOPUP_SCENE_OVERHEAD_S)
+    words = max(20, int(round(speech_s / 60 * WORDS_PER_MIN)))
+    # dec18 audit: the brief's per-line guidance must agree with
+    # this budget — a fixed "12-16 words each" contradicted the
+    # total on small top-ups (13s missing: 25 words / 3 scenes =
+    # ~8 each; following 12-16 overshoots ~2x). Derive it.
     return {"max_scenes": max_scenes,
-            "words": max(20, int(round(speech_s / 60
-                                       * WORDS_PER_MIN))),
+            "words": words,
+            "words_per_scene": max(1, int(round(
+                words / max_scenes))),
             "chars": max(100, int(round(speech_s / 60
                                         * CHARS_PER_MIN)))}
 
@@ -647,7 +653,8 @@ async def render_chapters(outline_data, chat, workdir, notify=None,
                     f"— every scene adds about a second of gaps and "
                     f"transitions on top of its speech, so many short "
                     f"scenes overshoot the length. Write fewer, fuller "
-                    f"lines (about 12-16 words each).\n"
+                    f"lines (about {_sz['words_per_scene']} words "
+                    f"per scene).\n"
                     f"NARRATION BUDGET: the voice-over across all scenes "
                     f"must total about {missing_w} words "
                     f"(~{missing_c} characters)."

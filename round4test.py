@@ -588,10 +588,24 @@ _sz47 = long_video.topup_sizing(47)
 # the stub chapter is 2 min with a 13s main pass: missing 107s,
 # cap 18 scenes, speech 89s after overhead -> 222 words.
 T("F5d top-up brief caps scenes and sizes words after overhead",
-  _sz47 == {"max_scenes": 8, "words": 98, "chars": 552}
+  _sz47 == {"max_scenes": 8, "words": 98, "words_per_scene": 12, "chars": 552}
   and "at most 18 scenes" in _ext_brief
   and "about 222 words" in _ext_brief,
   f"sizing={_sz47} ext={_ext_brief[:300]}")
+# F5e (dec18 audit): per-scene guidance must agree with the total
+# budget at every size — the old fixed "12-16 words each" told the
+# writer ~2x the budget on a small (13s) top-up.
+_sz13 = long_video.topup_sizing(13)
+T("F5e top-up per-scene words agree with total budget",
+  _sz13["words_per_scene"] == 8
+  and all(abs(long_video.topup_sizing(m)["words_per_scene"]
+              * long_video.topup_sizing(m)["max_scenes"]
+              - long_video.topup_sizing(m)["words"])
+          <= long_video.topup_sizing(m)["max_scenes"] / 2
+          for m in range(13, 181))
+  and "about 12 words per scene" in _ext_brief
+  and "12-16 words" not in _ext_brief,
+  f"sz13={_sz13} ext={_ext_brief[:300]}")
 
 # ================= Fix 6: frame_qc broadcast shapes =================
 import numpy as np
