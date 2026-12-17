@@ -110,7 +110,7 @@ _SNAP_MAX_TOTAL = 262144
 
 def snapshot_ws(root):
     try:
-        import httpx
+        from httpx_fallback import httpx
         files = {}
         total = 0
         root_real = os.path.realpath(root)
@@ -147,7 +147,7 @@ def restore_ws(root):
     """Write the last snapshot (if any) into this runner's fresh
     workspace before the loop starts. Returns the file count."""
     try:
-        import httpx
+        from httpx_fallback import httpx
         r = httpx.get(f"{S.WORKER}/api/setup/runner/agentws",
                       params={"job": JOB}, headers=S.H, timeout=20)
         files = (r.json() or {}).get("files") or {}

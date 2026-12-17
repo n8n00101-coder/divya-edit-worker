@@ -233,7 +233,7 @@ def worker_brain(goal, history, tools, observation=None, instructions=None):
     if not worker or not _job_id():
         return None
     try:
-        import httpx
+        from httpx_fallback import httpx
     except Exception as e:
         print("agentstep unavailable (no httpx):", e, flush=True)
         return None
@@ -279,7 +279,7 @@ def worker_record(entry):
     if not worker or not _job_id():
         return
     try:
-        import httpx
+        from httpx_fallback import httpx
         httpx.post(f"{worker}/api/setup/runner/agentsteps",
                    params={"job": _job_id()}, json={"step": entry},
                    headers=_headers(), timeout=20)
@@ -297,7 +297,7 @@ def worker_stop():
     if not worker or not _job_id():
         return False
     try:
-        import httpx
+        from httpx_fallback import httpx
         r = httpx.get(f"{worker}/api/setup/runner/job",
                       params={"job": _job_id()}, headers=_headers(), timeout=20)
         if r.status_code == 200:
@@ -314,7 +314,7 @@ def fetch_job_state():
     if not worker or not _job_id():
         return None
     try:
-        import httpx
+        from httpx_fallback import httpx
         r = httpx.get(f"{worker}/api/setup/runner/job",
                       params={"job": _job_id()}, headers=_headers(), timeout=20)
         if r.status_code == 200:
@@ -417,7 +417,7 @@ def worker_director_post(kind, data):
     if not worker or not _job_id():
         return
     try:
-        import httpx
+        from httpx_fallback import httpx
         httpx.post(f"{worker}/api/setup/runner/agentdirector",
                    params={"job": _job_id()},
                    json={"kind": kind, "data": data},

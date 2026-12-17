@@ -212,6 +212,8 @@ def main():
     with open(os.path.join(ws, "summary.txt")) as f:
         check(f.read() == "completed orders: 2\nrevenue: 300\n", "A: summary.txt carries the computed facts")
     completed = [s for s in rec["steps"] if s.get("phase") != "started"]
+    if not (len(completed) >= 5 and all(s.get("ok") for s in completed[-5:])):
+        print("DEBUG steps:", completed, flush=True)
     check(len(completed) >= 5 and all(s.get("ok") for s in completed[-5:]),
           "A: every loop step recorded OK on the record")
     check(len(STATE["brain"]) == 0 and len(STATE["brain_bodies"]) == 9,

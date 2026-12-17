@@ -97,7 +97,7 @@ maybe_captcha pauses for the user and fails closed if the challenge
 remains; no user-completable path = a labelled wall.
 """
 import os, sys, time, json, re, base64
-import httpx
+from httpx_fallback import httpx
 
 WORKER = os.environ["WORKER_URL"].rstrip("/")
 KEY = os.environ["RUNNER_KEY"]
