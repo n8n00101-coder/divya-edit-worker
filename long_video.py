@@ -991,6 +991,21 @@ async def render_chapters(outline_data, chat, workdir, notify=None,
                         pool._save()
             if not failed2:
                 break
+            # dec18: a fix round that returns the IDENTICAL fail
+            # signature (same rules, same scenes) proves the
+            # re-render cannot move these checks — further rounds
+            # are full re-renders of the same brief (the 500 s
+            # chapter timeout: 3 futile rounds). Stop, keep the
+            # best attempt, FAILs stay labelled in the report.
+            _sig = lambda fs: sorted(
+                (str(c.get("rule")), str(c.get("scene")))
+                for c in fs)
+            if _sig(failed2) == _sig(failed):
+                print(f"render_chapters: chapter {i + 1} fix "
+                      f"round {_round + 1} returned the identical "
+                      f"{len(failed2)} FAIL(s) — no further rounds, "
+                      f"labelled in the report")
+                break
         # ROUND 4: the chapter's FINAL records — the depiction
         # mix of the plan that actually ships (post fix rounds),
         # with exactly one DEPICTION check in its compliance

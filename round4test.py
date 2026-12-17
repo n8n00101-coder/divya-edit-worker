@@ -480,9 +480,9 @@ _res, _ncalls = _run_depiction()
 _dep_failed = [c for c in (_res[0].get("compliance") or {})
                .get("checks") or [] if c.get("rule") == "DEPICTION"
                and c.get("status") == "FAIL"]
-T("F5 the DEPICTION FAIL rides the fix loop (bounded rounds) "
-  "and stays on the shipped chapter",
-  _ncalls == 4 and _res[0].get("fix_rounds_used") == 3
+T("F5 the DEPICTION FAIL rides the fix loop (identical-signature "
+  "round stops it — dec18) and stays on the shipped chapter",
+  _ncalls == 2 and _res[0].get("fix_rounds_used") == 1
   and len(_dep_failed) == 1
   and (_res[0].get("depiction") or {}).get("over_budget") is True,
   f"calls={_ncalls} res={str(_res)[:300]}")
