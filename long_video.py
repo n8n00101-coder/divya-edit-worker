@@ -40,6 +40,23 @@ from pathlib import Path
 
 import doc  # v2 engine: make_video(brief, chat, notify, workdir, ...) -> dict
 
+
+def _chapter_cfg(cfg, allow_cta):
+    """Chapter render cfg: long + landscape canvas by default.
+
+    A caller cfg without width/height left doc.make_video on its
+    portrait 1080x1920 default (measured 2026-12-18: a 1-min chapter
+    + top-up rendered portrait parts, slow and unjoinable with the
+    1920x1080 title cards). Explicit caller size still wins.
+    """
+    ch_cfg = dict(cfg or {})
+    ch_cfg.setdefault("kind", "long")
+    ch_cfg.setdefault("width", 1920)
+    ch_cfg.setdefault("height", 1080)
+    ch_cfg.setdefault("orientation", "landscape")
+    ch_cfg["allow_cta"] = bool(allow_cta)
+    return ch_cfg
+
 # ---------------------------------------------------------------- outline
 OUTLINE_SYSTEM = "You output strict JSON only."
 
@@ -496,9 +513,8 @@ async def render_chapters(outline_data, chat, workdir, notify=None,
         # Chapters ARE the long pipeline: kind must say so even when
         # the caller passed no cfg, or doc's short duration-underrun
         # gate kills a chapter the top-up would have filled (v75).
-        ch_cfg = dict(cfg or {})
-        ch_cfg.setdefault("kind", "long")
-        ch_cfg["allow_cta"] = (i == len(outline_data["chapters"]) - 1)
+        ch_cfg = _chapter_cfg(
+            cfg, i == len(outline_data["chapters"]) - 1)
         # ROUND 5 (Fix 1): the brain-ledger window for THIS
         # chapter — the director-fallback verdict is per chapter,
         # not per job (film 3's job-level ledger hid that BOTH
@@ -1260,18 +1276,13 @@ async def _correct_assembled(final, paths, results, outline_data, chat,
                     "under narration and lifts in non-narration "
                     "windows; SFX land on story beats only, not "
                     "on every cut.")
-            ch_cfg = None
-            if cfg is not None:
-                ch_cfg = dict(cfg)
-                ch_cfg["allow_cta"] = (
-                    i == len(outline_data["chapters"]) - 1)
+            ch_cfg = _chapter_cfg(
+                cfg, i == len(outline_data["chapters"]) - 1)
             res2 = await doc.make_video(
                 brief_i, chat, notify=notify, workdir=str(fix_dir),
                 **({"ref_voice": ref_voice} if ref_voice is not None else {}),
                 **({"amendments": amendments} if amendments is not None else {}),
-                **({"spec": spec, "cfg": ch_cfg, "footage_pool": pool}
-                   if spec is not None or pool is not None
-                   or cfg is not None else {}))
+                spec=spec, cfg=ch_cfg, footage_pool=pool)
             state["paths"][i] = str(res2["path"])
             if i < len(results):
                 results[i] = {**results[i], "path": str(res2["path"]),
@@ -1576,11 +1587,8 @@ async def make_long_video(brief, chat, workdir, target_minutes,
                 _tdir = Path(workdir) / f"ch{_ci + 1:02d}" / \
                     f"taste{_round + 1}"
                 _tdir.mkdir(parents=True, exist_ok=True)
-                _ch_cfg = None
-                if cfg is not None:
-                    _ch_cfg = dict(cfg)
-                    _ch_cfg["allow_cta"] = (
-                        _ci == len(out["chapters"]) - 1)
+                _ch_cfg = _chapter_cfg(
+                    cfg, _ci == len(out["chapters"]) - 1)
                 _res2 = await doc.make_video(
                     _brief_i, chat, notify=notify, workdir=str(_tdir),
                     plan_override=_new_plan,
@@ -1588,10 +1596,7 @@ async def make_long_video(brief, chat, workdir, target_minutes,
                        if ref_voice is not None else {}),
                     **({"amendments": amendments}
                        if amendments is not None else {}),
-                    **({"spec": spec, "cfg": _ch_cfg,
-                        "footage_pool": pool}
-                       if spec is not None or pool is not None
-                       or cfg is not None else {}))
+                    spec=spec, cfg=_ch_cfg, footage_pool=pool)
                 _res2["fix_rounds_used"] = int(
                     results[_ci].get("fix_rounds_used") or 0)
                 results[_ci] = _res2

@@ -271,11 +271,12 @@ def test_chapter_retry():
         {"title": "One", "brief": "First.", "minutes": 1},
         {"title": "Two", "brief": "Second.", "minutes": 1}]}
     real_mv = doc.make_video
-    calls = {"n": 0, "plan": None}
+    calls = {"n": 0, "plan": None, "cfgs": []}
 
     def flaky(fail_first=0, fail_chapter=None):
         async def fake(brief, chat, notify=None, workdir=None, **kw):
             calls["n"] += 1
+            calls["cfgs"].append(kw.get("cfg"))
             if fail_chapter and f"chapter {fail_chapter} of" in brief:
                 raise RuntimeError("chapter boom")
             if calls["n"] <= fail_first:
@@ -298,6 +299,14 @@ def test_chapter_retry():
             ok("render_chapters: chapter retried once and completed",
                len(paths) == 1 and calls["n"] == 2,
                f"paths={paths} calls={calls['n']}")
+            ok("render_chapters: chapter cfg is long landscape "
+               "1920x1080 even with no caller cfg",
+               bool(calls["cfgs"]) and all(
+                   c and c.get("kind") == "long"
+                   and c.get("width") == 1920
+                   and c.get("height") == 1080
+                   for c in calls["cfgs"]),
+               str(calls["cfgs"]))
 
             # chapter 1 always fails -> error propagates (job-level
             # failure, which section 4 proves is REPORTED)

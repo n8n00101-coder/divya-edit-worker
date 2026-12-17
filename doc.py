@@ -4427,6 +4427,10 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
     cfg = cfg or {}
     if cfg.get("width") and cfg.get("height"):
         W, H = int(cfg["width"]), int(cfg["height"])
+    else:
+        # No size in cfg: reset to the portrait default instead of
+        # inheriting a previous call's canvas (stale W/H globals).
+        W, H = 1080, 1920
     # Tab style (2026-12-15): an explicitly requested Tab style
     # renders through tab_video (Tab beats/zones/gates), never
     # the ordinary short with style words as prompt text only.
