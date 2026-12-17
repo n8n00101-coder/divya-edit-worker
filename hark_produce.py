@@ -154,8 +154,24 @@ def _kind_data(sentence, idx, used, diversify=False):
         return "question", {"text": (_txt or "WHY") + "?",
                             "label": _label(s)}
     mp = re.search(r"(\d+(?:\.\d+)?)\s*(?:%|percent\b)", low)
-    if mp:
-        pct_val = float(mp.group(1))
+    pct_val = float(mp.group(1)) if mp else None
+    if pct_val is None:
+        # Spelled-out percent ("twenty six percent") — Divi scripts
+        # spell numbers for TTS, digits-only missed the ring beat.
+        mw = re.search(r"((?:[a-z]+[ -]){0,3}[a-z]+)\s+percent\b", low)
+        if mw:
+            _tot, _seen = 0, False
+            for _w in re.findall(r"[a-z]+", mw.group(1)):
+                if _w == "hundred" and _seen and _tot < 100:
+                    _tot = (_tot or 1) * 100
+                elif _w in _NUM_WORDS and _w != "hundred":
+                    _tot += _NUM_WORDS[_w]
+                    _seen = True
+                elif _seen:
+                    _tot, _seen = 0, False
+            if _seen and _tot > 0:
+                pct_val = float(_tot)
+    if pct_val is not None:
         if pct_val > 0:
             col = "red" if any(k in low for k in
                                ("risk", "death", "die", "higher", "cancer",
