@@ -697,6 +697,33 @@ finally:
     doc.W, doc.H = _W0, _H0
     doc._bg.clear(); doc._par.clear(); doc._SIMG.clear()
 
+# F6c (dec18): PART/_DUST coords were import-time portrait pixels
+# (x in 0..1080) — a landscape chapter got no particles/dust on
+# its right ~44%. Fractions now, scaled at draw. Transition
+# endpoint frames (next scene t=0 / outro t=0) were re-rendered
+# every frame of the TR window; cached per plan+canvas now.
+T("F6c particle/dust coords are canvas fractions (landscape "
+  "right side covered)",
+  all(0 <= x <= 1 and 0 <= y <= 1 for x, y, *_ in doc.PART + doc._DUST)
+  and max(x for x, *_ in doc.PART) > 0.9
+  and max(x for x, *_ in doc._DUST) > 0.9,
+  f"part max x {max(x for x,*_ in doc.PART):.2f} "
+  f"dust max x {max(x for x,*_ in doc._DUST):.2f}")
+_calls = {"n": 0}
+def _mk():
+    _calls["n"] += 1
+    return doc.Image.new("RGB", (8, 8), (10, 20, 30))
+_p6 = {"starts": [0.0, 5.0], "voice_end": 10.0}
+_a = doc._endpoint(_p6, ("scene", 1), _mk)
+_a.putpixel((0, 0), (255, 0, 0))  # mutate the handed-out copy
+_b = doc._endpoint(_p6, ("scene", 1), _mk)
+_p6b = {"starts": [0.0, 6.0], "voice_end": 10.0}
+_c = doc._endpoint(_p6b, ("scene", 1), _mk)
+T("F6c transition endpoint rendered once per plan, copies "
+  "isolated, new plan re-renders",
+  _calls["n"] == 2 and _b.getpixel((0, 0)) == (10, 20, 30),
+  f"renders {_calls['n']} px {_b.getpixel((0, 0))}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

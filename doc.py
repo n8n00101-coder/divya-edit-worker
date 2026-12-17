@@ -1877,12 +1877,15 @@ def bokeh(col, r):
         s.paste(col + (255,), (0, 0), m); _bok[k] = s
     return _bok[k]
 
-PART = [(random.Random(i).uniform(0, W), random.Random(i + 99).uniform(0, H), random.Random(i + 7).randint(10, 34),
+# dec18: coords are canvas FRACTIONS (0-1), scaled at draw time.
+# Built from import-time portrait W/H they left the right ~44% of a
+# landscape (1920x1080) chapter with no particles/dust at all.
+PART = [(random.Random(i).uniform(0, 1), random.Random(i + 99).uniform(0, 1), random.Random(i + 7).randint(10, 34),
          random.Random(i + 3).uniform(15, 55)) for i in range(16)]
 
 # v34 (Hark DUST): 70 drifting dust specks, drawn per frame in scene_frame().
 # Deterministic (fixed seeds) so the render is reproducible.
-_DUST = [(random.Random(i).uniform(0, W), random.Random(i + 500).uniform(0, H),
+_DUST = [(random.Random(i).uniform(0, 1), random.Random(i + 500).uniform(0, 1),
           random.Random(i + 9).uniform(1, 3), random.Random(i + 31).uniform(8, 28)) for i in range(70)]
 
 # fake-3D shaded pawn character (single bean silhouette, no face) - user's chosen style
@@ -3042,15 +3045,15 @@ def scene_frame(p, idx, t, return_layers=False):
                 _SBG[_ffk] = _sb
             bg.alpha_composite(_SBG[_ffk])
     lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    for (x, y, r, sp) in PART:
-        yy = (y - t * sp - idx * 140) % (H + 200) - 100
-        b = bokeh(acc, r); lay.paste(b, (int(x + 20 * math.sin(t + r)), int(yy)), b)
+    for (fx, fy, r, sp) in PART:
+        yy = (fy * H - t * sp - idx * 140) % (H + 200) - 100
+        b = bokeh(acc, r); lay.paste(b, (int(fx * W + 20 * math.sin(t + r)), int(yy)), b)
     d = ImageDraw.Draw(lay, "RGBA")
     # v34 (Hark dust): 70 specks drifting slowly down, above the background
     # but below the visuals — part of the film texture.
-    for (x, y, r, sp) in _DUST:
-        yy = (y + t * sp) % (H + 40) - 20
-        xx = x + 10 * math.sin(t * 0.5 + y)
+    for (fx, fy, r, sp) in _DUST:
+        yy = (fy * H + t * sp) % (H + 40) - 20
+        xx = fx * W + 10 * math.sin(t * 0.5 + fy * H)
         d.ellipse([xx - r, yy - r, xx + r, yy + r], fill=(200, 200, 200, 70))
     header(d, p, idx, n, t, sc["d"], acc, look)
     # v29 (Hark's effects.py): the visual and the label are drawn on SEPARATE
@@ -3287,6 +3290,22 @@ def transition(a, b, p, name, acc):
     fn = FX.TRANSITIONS.get(name, (FX.tr_crossfade, []))[0]
     return fn(a, b, p)
 
+# dec18: transition endpoint frames (next scene at t=0, outro at
+# t=0) are STATIC across the whole TR window (~11 frames at 30fps)
+# but were re-rendered every frame — a full scene_frame each.
+# Cache per plan fingerprint + canvas; hand out copies so a
+# transition that mutates its input cannot corrupt the cache.
+_EP = {"fp": None, "frames": {}}
+def _endpoint(p, key, make):
+    fp = (id(p), tuple(p.get("starts") or ()), p.get("voice_end"), W, H)
+    if _EP["fp"] != fp:
+        _EP["fp"] = fp; _EP["frames"] = {}
+    if key not in _EP["frames"]:
+        if len(_EP["frames"]) >= 8:
+            _EP["frames"].clear()
+        _EP["frames"][key] = make()
+    return _EP["frames"][key].copy()
+
 def frame_at(p, T):
     st = p["starts"]; n = len(st); end = p["voice_end"]
     if T >= end: return outro(p, T - end)
@@ -3301,11 +3320,11 @@ def frame_at(p, T):
         im = scene_frame(p, j, t)
         return im if im.size == (W, H) else im.convert("RGB").resize((W, H))
     if i + 1 < n and nxt - T < TR / 2:
-        return transition(_sf(i, loc), _sf(i + 1, 0), (T - (nxt - TR / 2)) / TR, tname(i), MOODS[p["scenes"][i + 1]["mood"]][2])
+        return transition(_sf(i, loc), _endpoint(p, ("scene", i + 1), lambda: _sf(i + 1, 0)), (T - (nxt - TR / 2)) / TR, tname(i), MOODS[p["scenes"][i + 1]["mood"]][2])
     if i > 0 and loc < TR / 2:
         return transition(_sf(i - 1, T - st[i - 1]), _sf(i, loc), (loc + TR / 2) / TR, tname(i - 1), MOODS[p["scenes"][i]["mood"]][2])
     if i + 1 >= n and end - T < TR / 2:
-        return transition(_sf(i, loc), outro(p, 0), (T - (end - TR / 2)) / TR, "crossfade", (255, 255, 255))
+        return transition(_sf(i, loc), _endpoint(p, ("outro",), lambda: outro(p, 0)), (T - (end - TR / 2)) / TR, "crossfade", (255, 255, 255))
     return _sf(i, loc)
 
 _P = None
