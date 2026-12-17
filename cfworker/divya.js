@@ -10227,7 +10227,7 @@ async function appAssist(env, u, body, lang) {
         return done(en ? `Opening ${q} in Julie's mini screen.` : `${q} Julie mini screen lo open chestunna.`, { type: "play", query: q, url, videoId: vid });
       }
       if (wa) return done(en ? `YouTube search for ${q}: tap the link.\n${ytSearch}` : `${q} kosam YouTube search link: ${ytSearch}\nLink nokku, first result play cheyyi.`, { type: "play", query: q, url: ytSearch });
-      return done(en ? `Opening YouTube for ${q} in Julie's mini screen and starting the first result.` : `${q} kosam Julie mini screen lo YouTube open chesi first result play chestunna.`, { type: "play", query: q, url: ytSearch });
+      return done(en ? `Opening YouTube search for ${q} in Julie's mini screen — tap the first result to play.` : `${q} kosam Julie mini screen lo YouTube search open chestunna — first result tap cheste play avthundi.`, { type: "play", query: q, url: ytSearch });
     }
     case "phone": {
       // v124: the shell's accessibility service performs it; the app
