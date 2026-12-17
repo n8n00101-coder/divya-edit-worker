@@ -292,10 +292,10 @@ check("16 Learning proposals require approval", t16)
 
 # 17 — Missing optional tools do not crash the pipeline
 def t17():
-    # PySceneDetect and faster-whisper are NOT installed in this
-    # environment; nothing in the v84 layer may require them (or
-    # OpenCV). Scene detection uses ffmpeg, which is present.
-    assert _missing("scenedetect") and _missing("faster_whisper")
+    # PySceneDetect / faster-whisper presence is environment-dependent
+    # (the asr venv ships faster_whisper); nothing in the v84 layer may
+    # require them (or OpenCV) either way. Scene detection uses ffmpeg.
+    # Do not assert absence — verify the degrade paths below instead.
     import broll_verify
     import director
     import doc_structure
