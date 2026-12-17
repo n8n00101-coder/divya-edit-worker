@@ -111,17 +111,17 @@ check("stop journaled to setuphist", !!hist && hist.state === "stopped");
 const pollAfter = await call(w, "poll");
 check("poll after stop: chainActive false, chain null", pollAfter.d.chainActive === false && pollAfter.d.chain === null, JSON.stringify(pollAfter.d).slice(0, 200));
 
-// (c) provision after the stop is no longer blocked — it starts a
-// fresh cloudflare-only chain and dispatches (fetch stubbed 204).
+// (c) provision after the stop is no longer blocked by the stop —
+// token-first contract (Dec 7/16): no sealed Cloudflare token in this
+// world, so it stays honestly pending, no fake chain/job.
 const provAfter = await call(w, "provision");
-check("provision after stop succeeds with a cloudflare job", provAfter.d.ok === true && !!provAfter.d.job && provAfter.d.provider === "cloudflare", JSON.stringify(provAfter.d).slice(0, 300));
+check("provision after stop token-pending, no fake job", provAfter.d.ok === false && !provAfter.d.job && /token/i.test(String(provAfter.d.error || "")), JSON.stringify(provAfter.d).slice(0, 300));
 check("provision after stop is NOT alreadyRunning", provAfter.d.alreadyRunning !== true && !(String(provAfter.d.error || "").includes("already running")), JSON.stringify(provAfter.d).slice(0, 300));
+check("no chain created while token pending", (await w.kv.get(`setupchain:${BLIND_N}`)) === null);
 
-// idempotency: the fresh chain from (c) is stopped once, then a
-// further stop on the cleared world must be a no-op that changes
-// nothing.
+// idempotency: stop on the cleared world is a no-op.
 const stopAgain = await call(w, "stop");
-check("stop after a successful provision stops the fresh chain", stopAgain.d.ok === true && stopAgain.d.stopped === true && stopAgain.d.hadChain === true, JSON.stringify(stopAgain.d));
+check("stop after token-pending provision is idempotent no-op", stopAgain.d.ok === true && stopAgain.d.stopped === false && stopAgain.d.hadChain === false, JSON.stringify(stopAgain.d));
 const finAfterFresh = JSON.parse((await w.kv.get(`setupdone:${BLIND_N}`)) || "null");
 const stopThird = await call(w, "stop");
 check("third stop is idempotent (no chain)", stopThird.d.ok === true && stopThird.d.stopped === false && stopThird.d.hadChain === false, JSON.stringify(stopThird.d));

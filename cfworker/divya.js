@@ -12079,13 +12079,24 @@ async function chatUserEmail(env, u) {
   try { const a = await acctFind(env, u.n); if (a && a.email) cands.push(a.email); } catch {}
   return cands.map(x => String(x || "").trim().toLowerCase()).find(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)) || "";
 }
-async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConsent) {
+async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConsent, rawText) {
   const en = lang === "en";
   if (!validScopedChatConsent(scopedConsent, "keys")) return { reply: en ? "That setup order is stale or unclear — nothing started. Say 'API keys setup cheyu' again if you want it." : "Ee setup order pathadhi leda clear ga ledu — em start cheyyaledhu. Kavali ante 'API keys setup cheyu' ani malli cheppu.", intent: "keys", setup_started: false };
+  // Named provider: true state first (2026-12-17 replytest R8-R10).
+  // Connected/paused/running/queued must never be answered with a
+  // generic "send email, pending" line — that is false state.
+  let stateLine = "";
+  if (Array.isArray(providers) && providers.length === 1) {
+    stateLine = await providerSetupStateReply(env, u.n, providers[0], lang, rawText || "").catch(() => "");
+    if (/connect ayyi undhi|already connected|pause lo undhi|setup is paused|nadusthundhi|running right now|queue lo undhi|still in the queue/.test(stateLine)) {
+      return { reply: stateLine, intent: "keys", pending: false, setup_started: false };
+    }
+  }
   const email = emailOverride || await chatUserEmail(env, u);
   if (!email) {
     await env.KV.put(`chatsetupask:${u.n}`, JSON.stringify({ at: Date.now(), kind: "keys", scope: "keys", providers: providers || null, needsEmail: true }), { expirationTtl: 1800 });
-    return { reply: en ? "API-key setup is saved as pending — I need the account email first. Send the email here and I'll start the real setup chain." : "API-key setup pending ga save chesa — mundhu account email kavali. Email ikkade pampu, real setup chain start chestha.", intent: "keys", pending: true };
+    const ask = en ? "API-key setup is saved as pending — I need the account email first. Send the email here and I'll start the real setup chain." : "API-key setup pending ga save chesa — mundhu account email kavali. Email ikkade pampu, real setup chain start chestha.";
+    return { reply: stateLine ? stateLine + " " + ask : ask, intent: "keys", pending: true };
   }
   await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
   const line = await waSetupStart(env, u.n, email, providers || null, { scopedConsent });
@@ -12639,7 +12650,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     const providers = it.provider ? [it.provider] : null;
     const scopedConsent = scopedChatConsent("keys", { providers });
     if (surface === "wa") return { reply: await waSetupRespond(env, u.n, collect, { explicit: true, providers, scopedConsent }), intent: "keys" };
-    return chatStartKeys(env, u, lang, providers, null, scopedConsent);
+    return chatStartKeys(env, u, lang, providers, null, scopedConsent, raw);
   }
   if (it.kind === "server") {
     const email = await chatUserEmail(env, u);
