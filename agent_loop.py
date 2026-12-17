@@ -229,9 +229,13 @@ def worker_brain(goal, history, tools, observation=None, instructions=None):
     operating instructions ride along as the payload's
     "instructions" field — the brain's system context for the
     call."""
-    import httpx
     worker = _worker()
     if not worker or not _job_id():
+        return None
+    try:
+        import httpx
+    except Exception as e:
+        print("agentstep unavailable (no httpx):", e, flush=True)
         return None
     offered = []
     for t in tools:
@@ -271,11 +275,11 @@ def worker_record(entry):
     /api/setup/runner/agentsteps — the Worker appends it to the job
     record's steps[] (capped there). Best-effort, like setup.progress:
     a failed post is logged and the loop continues."""
-    import httpx
     worker = _worker()
     if not worker or not _job_id():
         return
     try:
+        import httpx
         httpx.post(f"{worker}/api/setup/runner/agentsteps",
                    params={"job": _job_id()}, json={"step": entry},
                    headers=_headers(), timeout=20)
@@ -289,11 +293,11 @@ def worker_stop():
     the user/app flipped the job to "stopped". Any fetch failure reads
     as not-stopped (browse discipline — a Worker blip must not kill a
     healthy run; the step budget bounds the loop)."""
-    import httpx
     worker = _worker()
     if not worker or not _job_id():
         return False
     try:
+        import httpx
         r = httpx.get(f"{worker}/api/setup/runner/job",
                       params={"job": _job_id()}, headers=_headers(), timeout=20)
         if r.status_code == 200:
@@ -306,11 +310,11 @@ def worker_stop():
 def fetch_job_state():
     """Read this job's own record via the runner channel. Returns the
     job dict, or None when unreachable. Read-only."""
-    import httpx
     worker = _worker()
     if not worker or not _job_id():
         return None
     try:
+        import httpx
         r = httpx.get(f"{worker}/api/setup/runner/job",
                       params={"job": _job_id()}, headers=_headers(), timeout=20)
         if r.status_code == 200:
@@ -409,11 +413,11 @@ def worker_director_post(kind, data):
     discipline as worker_record: a lost post is logged, never
     fatal — agent_runner's terminal sync re-sends the full state
     before the outcome is reported."""
-    import httpx
     worker = _worker()
     if not worker or not _job_id():
         return
     try:
+        import httpx
         httpx.post(f"{worker}/api/setup/runner/agentdirector",
                    params={"job": _job_id()},
                    json={"kind": kind, "data": data},
