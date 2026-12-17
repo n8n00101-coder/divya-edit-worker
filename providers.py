@@ -63,7 +63,7 @@ async def _discover(c, name, base, key):
 
 
 async def chat(messages, json_mode=True, temperature=0.2):
-    import httpx
+    from httpx_fallback import httpx
     errors = []
     async with httpx.AsyncClient(timeout=90) as c:
         for name, key, base, models in slots():

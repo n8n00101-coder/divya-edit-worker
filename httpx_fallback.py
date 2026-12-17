@@ -20,19 +20,31 @@ except ImportError:
         def json(self):
             return _json.loads(self.text)
 
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise RuntimeError(
+                    f"HTTP {self.status_code} for {self.url}: {self.text[:300]}")
+            return self
+
     class _Shim:
         @staticmethod
         def request(method, url, params=None, json=None, headers=None,
-                    files=None, timeout=30, **_kw):
+                    files=None, data=None, timeout=30, **_kw):
             if params:
                 url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
             hdrs = dict(headers or {})
-            data = None
+            body = None
             if files:
                 boundary = "----julie" + _uuid.uuid4().hex
                 parts = []
+                for name, val in (data or {}).items():
+                    parts.append(
+                        f'--{boundary}\r\nContent-Disposition: form-data; '
+                        f'name="{name}"\r\n\r\n{val}\r\n'.encode())
                 for name, spec in files.items():
                     fname, content, ctype = (list(spec) + [None, None])[:3]
+                    if hasattr(content, "read"):
+                        content = content.read()
                     if isinstance(content, str):
                         content = content.encode("utf-8")
                     disp = f'Content-Disposition: form-data; name="{name}"'
@@ -42,12 +54,16 @@ except ImportError:
                         f"--{boundary}\r\n{disp}\r\n"
                         f"Content-Type: {ctype or 'application/octet-stream'}\r\n\r\n".encode()
                         + content + b"\r\n")
-                data = b"".join(parts) + f"--{boundary}--\r\n".encode()
+                body = b"".join(parts) + f"--{boundary}--\r\n".encode()
                 hdrs["Content-Type"] = f"multipart/form-data; boundary={boundary}"
             elif json is not None:
-                data = _json.dumps(json).encode("utf-8")
+                body = _json.dumps(json).encode("utf-8")
                 hdrs.setdefault("Content-Type", "application/json")
-            req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+            elif data is not None:
+                body = urllib.parse.urlencode(data).encode("utf-8")
+                hdrs.setdefault("Content-Type",
+                                "application/x-www-form-urlencoded")
+            req = urllib.request.Request(url, data=body, headers=hdrs, method=method)
             try:
                 with urllib.request.urlopen(req, timeout=timeout) as r:
                     raw = r.read()
@@ -80,5 +96,17 @@ except ImportError:
         def close(self): pass
         def __enter__(self): return self
         def __exit__(self, *a): pass
+    class _AsyncClient(_Client):
+        async def request(self, method, url, **kw):
+            import asyncio
+            return await asyncio.to_thread(super().request, method, url, **kw)
+        async def get(self, url, **kw): return await self.request("GET", url, **kw)
+        async def post(self, url, **kw): return await self.request("POST", url, **kw)
+        async def put(self, url, **kw): return await self.request("PUT", url, **kw)
+        async def delete(self, url, **kw): return await self.request("DELETE", url, **kw)
+        async def aclose(self): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): pass
     _Shim.Client = _Client
+    _Shim.AsyncClient = _AsyncClient
     httpx = _Shim()

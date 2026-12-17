@@ -139,7 +139,7 @@ async def plan(message: str, media: list[str], has_working: bool) -> dict:
 
 async def transcribe(audio_path: str, lang: str = "te") -> list[dict]:
     """Returns segments [{start, end, text}] using Groq Whisper (free)."""
-    import httpx
+    from httpx_fallback import httpx
     async with httpx.AsyncClient(timeout=600) as c:
         with open(audio_path, "rb") as f:
             r = await c.post(f"{GROQ}/audio/transcriptions",

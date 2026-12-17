@@ -109,7 +109,7 @@ async def _gemini(c, key, model, prompt, imgs):
 
 async def describe_images(images, question: str) -> tuple[str, str]:
     """Ask a vision model about one or more images (paths or bytes). Returns (answer, provider)."""
-    import httpx
+    from httpx_fallback import httpx
     if not images:
         raise ValueError("no images")
     imgs = [await _prep(i) for i in images]

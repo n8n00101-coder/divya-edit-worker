@@ -62,7 +62,7 @@ def _today():
 
 
 async def _gather():
-    import httpx
+    from httpx_fallback import httpx
     week = (dt.date.today() - dt.timedelta(days=7)).isoformat()
     h = {"Authorization": f"Bearer {os.getenv('GITHUB_TOKEN')}"} if os.getenv("GITHUB_TOKEN") else {}
     out = []

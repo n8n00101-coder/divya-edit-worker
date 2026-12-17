@@ -41,7 +41,7 @@ async def check(src, out, expect_duration=None):
 
 
 async def words(src, lang="te"):
-    import httpx
+    from httpx_fallback import httpx
     audio = _out("mp3")
     await run("-i", src, "-vn", "-ac", "1", "-ar", "16000", "-b:a", "48k", audio)
     async with httpx.AsyncClient(timeout=600) as c:
