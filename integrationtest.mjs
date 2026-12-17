@@ -58,7 +58,7 @@ globalThis.fetch = async (url, opts) => {
     let input = null;
     try { input = JSON.parse((opts && opts.body) || "{}"); } catch {}
     dispatches.push({ url: u, input });
-    if (dispatchFails) return new Response("boom", { status: 500 });
+    if (dispatchFails) return new Response("boom", { status: 422 }); // non-transient: a 5xx/429 dispatch is queued for resilience retry by design, a hard 422 must 502 + refund
     return new Response(null, { status: 204 });
   }
   if (u.includes("graph.facebook.com")) return Response.json({ ok: true });

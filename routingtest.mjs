@@ -212,7 +212,7 @@ for (const [label, msg] of [
 // App chat — insufficient balance: standard reply, no job
 // =====================================================================
 r = await chat(NUM6, TASK1);
-check(r.json && !r.json.agent_started && /Tokens saripovu/.test(r.json.reply || "")
+check(r.json && !r.json.agent_started && /Not enough tokens: this needs 10,000 tokens, you have 7,000/.test(r.json.reply || "") // v122: reply follows the message language; TASK1 is English
   && !getRec(`agentcur:${NUM6}`) && agentJobsOf(NUM6).length === 0,
   "A17 insufficient balance -> the standard tokMsg reply, no job created");
 

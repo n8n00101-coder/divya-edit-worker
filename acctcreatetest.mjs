@@ -35,6 +35,8 @@ const KV = {
 globalThis.fetch = async (url) => {
   const u = String(url);
   if (u.includes("api.github.com")) return new Response(null, { status: 204 });
+  if (u.includes("api.cloudflare.com/client/v4/user/tokens/verify")) return Response.json({ success: true, result: { status: "active" } });
+  if (u.includes("api.cloudflare.com/client/v4/accounts")) return Response.json({ success: true, result: [{ id: "acct-test", name: "Test" }] });
   return new Response("stub-404", { status: 404 });
 };
 
@@ -161,9 +163,14 @@ check(r.json && r.json.ok === true && (r.json.logins || []).some(l => l.provider
   "passcard: GET reports saved-state only, never the value");
 r = await call("POST", "/api/setup/passcard", { provider: "kaggle", password: "short" });
 check(r.json && r.json.ok === false, "passcard: a too-short password is rejected");
-// consume: a chain for kaggle rides the saved login into the job.
+// consume: a chain rides the saved login into the job. Safe-deploy
+// gate (5ac69b3): only gemini-OAuth and cloudflare-with-sealed-token
+// dispatch a job; automated signup providers fail closed, so the
+// consume proof runs on the cloudflare token job.
+await call("POST", "/api/keys/save", { provider: "cloudflare", key: "cf-test-" + "k".repeat(32), consent: true });
+await call("POST", "/api/setup/passcard", { provider: "cloudflare", email: "user@example.com", password: SECRET_PW });
 for (const k of [...store.keys()]) if (k.startsWith("setupjob:") || k.startsWith("setupchain:")) store.delete(k);
-r = await call("POST", "/api/setup/start", { email: "other@example.com", providers: ["kaggle"], browser: "ephemeral" });
+r = await call("POST", "/api/setup/start", { email: "other@example.com", providers: ["cloudflare"], browser: "ephemeral" });
 job = getRec(`setupchain:${NUM}`) ? getRec("setupjob:" + getRec(`setupchain:${NUM}`).current) : null;
 check(job && job.pass === SECRET_PW && job.email === "user@example.com" && job.savedLogin === true,
   "consume: the saved login rides the runner job automatically (no re-ask)");
@@ -172,14 +179,15 @@ check(r.text && !r.text.includes(SECRET_PW), "consume: setup/status never expose
 // chain pass reuse: a stored chain password survives a fresh start.
 r = await call("POST", "/api/setup/passcard", { provider: "chain", password: "ChainPass77!" });
 const ctBefore = getRec(`upass:${NUM}`)?.ct;
+await call("POST", "/api/setup/passcard/delete", { provider: "cloudflare" }); // else the saved login (correctly) overrides the chain pass on the job
 for (const k of [...store.keys()]) if (k.startsWith("setupjob:") || k.startsWith("setupchain:")) store.delete(k);
-r = await call("POST", "/api/setup/start", { email: "user@example.com", providers: ["groq"], browser: "ephemeral" });
+r = await call("POST", "/api/setup/start", { email: "user@example.com", providers: ["cloudflare"], browser: "ephemeral" }); // gate: cloudflare token job (groq signup fail-closed)
 job = getRec(`setupchain:${NUM}`) ? getRec("setupjob:" + getRec(`setupchain:${NUM}`).current) : null;
 check(job && job.pass === "ChainPass77!" && getRec(`upass:${NUM}`)?.ct === ctBefore,
   "reuse: setup/start reuses the sealed chain password instead of overwriting it");
 // chat never takes a password.
 r = await call("POST", "/api/chat", { text: "password: hunter2secret" });
-check(r.json && /secure password card/i.test(r.json.reply || "") && !histText().includes("hunter2secret"),
+check(r.json && /secure card/i.test(r.json.reply || "") && !histText().includes("hunter2secret"),
   "chat: a password offered in chat is refused and redacted from history");
 // a password field ask is refused at delivery.
 store.set(`setupchain:${NUM}`, JSON.stringify({ providers: ["kaggle"], current: "jobp1", browser: "profile", at: Date.now(), upd: Date.now() }));

@@ -10454,7 +10454,7 @@ function waSelfIntent(t) {
   if (/\b(help|commands)\b/.test(t)) return "help";
   if (/\b(id|user id|julie id)\b/.test(t)) return "id";
   if (/\b(plan|premium|subscription)\b/.test(t)) return "plan";
-  if (/\b(jobs?|status)\b/.test(t)) return "jobs";
+  if (/\bjobs?\b/.test(t) || /\b(na|my)\s+status\b/.test(t)) return "jobs"; // generic "status enti/ayindha" is a job-status question for the agent/setup record route, never the linked-account self command (it stole active-job status and answered with the connect prompt)
   if (/\b(balance|tokens?)\b/.test(t)) return "balance";
   if (/whatsapp connect|connect whatsapp|account connect/.test(t)) return "connect";
   return "";

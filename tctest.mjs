@@ -57,15 +57,15 @@ check("streamed typing wired in both surfaces (tcWireTypeBox defined + used >=3x
   (src.match(/tcWireTypeBox/g) || []).length >= 3);
 check("one-tap hand-back posts setup/continue from the Take toggle",
   /Handing back/.test(src) && /liveCtl = false; syncLiveCtl\(v\); await api\("setup\/continue"/.test(src));
-check("scroll + special keys wired (tcWireKeys, scroll inputs)",
-  /tcWireKeys\(v, "lv"\)/.test(src) && /tcWireKeys\(box, "tc"\)/.test(src) && /type: "scroll"/.test(src));
-check("live poll is adaptive (700ms controlling / 1200ms watching)",
-  /liveCtl \? 700 : 1200/.test(src));
+check("scroll wired in live view (drag + wheel -> scroll inputs; v193 removed key buttons)",
+  /lvFlushScroll/.test(src) && /addEventListener\("wheel"/.test(src) && /type: "scroll"/.test(src));
+check("live poll is adaptive (500ms controlling / 1200ms watching)",
+  /liveCtl \? 500 : 1200/.test(src));
 check("in-chat TC poll at 800ms", /setTimeout\(fetchFrame, 800\)/.test(src));
 check("Take button label flips to Hand back while controlling",
   /handBack/.test(src) && /tc\.textContent = liveCtl/.test(src) || /tk\.textContent = liveCtl/.test(src));
-check("key-button rows injected into the setup TC panel + live view (v106: the browse card carries none — Muse element parity)",
-  (src.match(/TC_KEY_BTNS\("/g) || []).length >= 2);
+check("no key-button rows (v193: phone keyboard + page taps cover them, Muse-style); streamed typing wired instead",
+  !/TC_KEY_BTNS/.test(src) && /tcWireTypeBox/.test(src));
 
 console.log();
 if (fails) { console.log("TC APP RIG: " + fails + " FAILURES"); process.exit(1); }

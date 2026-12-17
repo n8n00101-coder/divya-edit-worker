@@ -72,6 +72,8 @@ globalThis.fetch = async (url) => {
     if (r) return Response.json({ status: r.status, conclusion: r.conclusion, run_started_at: r.run_started_at, created_at: r.created_at });
     return new Response("nf", { status: 404 });
   }
+  if (u.includes("api.cloudflare.com/client/v4/user/tokens/verify")) return Response.json({ success: true, result: { status: "active" } });
+  if (u.includes("api.cloudflare.com/client/v4/accounts")) return Response.json({ success: true, result: [{ id: "acct-test", name: "Test" }] });
   if (u.includes("gmail.googleapis.com")) return gmailFetch(u);
   return new Response("stub-404", { status: 404 });
 };
@@ -117,10 +119,18 @@ const putRec = (k, v) => store.set(k, JSON.stringify(v));
 const CHAIN = `setupchain:${NUM}`;
 const DONE = `setupdone:${NUM}`;
 
+// Safe-deploy gate (5ac69b3): only gemini-OAuth and
+// cloudflare-with-sealed-token dispatch a setup job; automated
+// signup providers fail closed. Chain mechanics below therefore run
+// on the cloudflare token job (advance groups seed a legacy groq
+// current job whose skip/failure advances INTO cloudflare).
+await call("POST", "/api/keys/save", { provider: "cloudflare", key: "cf-test-" + "k".repeat(32), consent: true });
+putRec(`onboard:${NUM}`, { stage: "done" }); store.set(`setupautolast:${NUM}`, String(Date.now())); // keep the 6h auto-provision from overwriting setupdone mid-assertions
+
 // =====================================================================
 // GROUP A — Fix 7: startSetup idempotency + Fix 2 run capture
 // =====================================================================
-let r = await call("POST", "/api/setup/start", { email: "a@b.co", providers: ["groq", "together"], startId: "tap-1" });
+let r = await call("POST", "/api/setup/start", { email: "a@b.co", providers: ["cloudflare", "gemini"], startId: "tap-1" });
 check(r.json && r.json.ok === true && !!r.json.job, "A1 first start ok with a job");
 const J1 = r.json.job;
 let chain = getRec(CHAIN);
@@ -128,15 +138,15 @@ check(chain && chain.startId === "tap-1" && chain.current === J1, "A2 chain carr
 const j1 = getRec(`setupjob:${J1}`);
 check(j1 && j1.ghRun && ghRunsById.has(j1.ghRun.id), "A3 dispatched GitHub run captured on the job (ghRun)");
 
-r = await call("POST", "/api/setup/start", { email: "a@b.co", providers: ["groq", "together"], startId: "tap-1" });
+r = await call("POST", "/api/setup/start", { email: "a@b.co", providers: ["cloudflare", "gemini"], startId: "tap-1" });
 check(r.json && r.json.ok === true && r.json.idempotent === true && r.json.job === J1, "A4 retried start (same startId) returns the SAME chain/job");
 chain = getRec(CHAIN);
 check(chain && chain.current === J1 && (chain.providers || []).length === 2, "A5 no duplicate chain was created");
 
-r = await call("POST", "/api/setup/start", { email: "a@b.co", providers: ["groq", "together"] });
+r = await call("POST", "/api/setup/start", { email: "a@b.co", providers: ["cloudflare", "gemini"] });
 check(r.json && r.json.ok === true && r.json.idempotent === true && r.json.job === J1, "A6 dropped-response retry (same providers, no startId) is idempotent too");
 
-r = await call("POST", "/api/setup/start", { email: "a@b.co", providers: ["groq"], startId: "tap-9" });
+r = await call("POST", "/api/setup/start", { email: "a@b.co", providers: ["cloudflare"], startId: "tap-9" });
 check(r.json && r.json.alreadyRunning === true, "A7 a genuinely different start still gets alreadyRunning");
 
 r = await call("POST", "/api/setup/stop", {});
@@ -145,7 +155,7 @@ check(r.json && r.json.ok === true && !getRec(CHAIN), "A8 stop clears the chain"
 // =====================================================================
 // GROUP B — Fix 2: watchdog respects queue times
 // =====================================================================
-r = await call("POST", "/api/setup/start", { email: "a@b.co", providers: ["groq"], startId: "tap-2" });
+r = await call("POST", "/api/setup/start", { email: "a@b.co", providers: ["cloudflare"], startId: "tap-2" });
 const J2 = r.json.job;
 const j2 = getRec(`setupjob:${J2}`);
 const R2 = j2.ghRun.id;
@@ -171,8 +181,9 @@ check(!getRec(CHAIN), "B5 stalled chain is cleared as before");
 // =====================================================================
 // GROUP C — Fix 1: pause-skip advances the chain
 // =====================================================================
-r = await call("POST", "/api/setup/start", { email: "a@b.co", providers: ["groq", "together"], startId: "tap-3" });
-const J3 = r.json.job;
+putRec(CHAIN, { providers: ["groq", "cloudflare"], done: [], failed: [], current: "jobc3", email: "a@b.co", pass: "x", at: Date.now(), browser: "ephemeral", startId: "tap-3", storedKeys: {} });
+putRec("setupjob:jobc3", { job: "jobc3", user: NUM, provider: "groq", state: "queued", step: "starting", at: Date.now(), upd: Date.now() });
+const J3 = "jobc3";
 r = await runner("POST", `/api/setup/runner/progress?job=${J3}`, { state: "paused", step: "captcha", reason: "captcha", note: "Paused: IMAGE CAPTCHA" });
 check(r.json && r.json.ok === true, "C1 captcha pause recorded");
 const j3 = getRec(`setupjob:${J3}`);
@@ -190,12 +201,12 @@ const J4 = chain.current;
 r = await runner("POST", `/api/setup/runner/progress?job=${J4}`, { state: "paused", step: "google-signin", reason: "signin", note: "Paused: Google sign-in" });
 r = await call("GET", "/api/setup/status");
 chain = getRec(CHAIN);
-check(chain && chain.current === J4 && !(chain.failed || []).includes("together"), "C6 a FRESH pause is not skipped");
+check(chain && chain.current === J4 && !(chain.failed || []).includes("cloudflare"), "C6 a FRESH pause is not skipped");
 
 const j4 = getRec(`setupjob:${J4}`);
 j4.pausedAt = Date.now() - 20 * 60 * 1000; // beyond the sms budget (10 min)
 j4.pauseReason = "sms";
-j4.awaiting = { id: "askX", kind: "otp", provider: "together", prompt: "code?", at: Date.now(), expires: Date.now() + 600000, attempts: 1 };
+j4.awaiting = { id: "askX", kind: "otp", provider: "cloudflare", prompt: "code?", at: Date.now(), expires: Date.now() + 600000, attempts: 1 };
 j4.userInput = { askId: "askX", value: "123456", at: Date.now() };
 putRec(`setupjob:${J4}`, j4);
 r = await call("GET", "/api/setup/status");
@@ -209,8 +220,8 @@ r = await call("GET", "/api/setup/status");
 const chainAfterC = getRec(CHAIN);
 check(!chainAfterC || chainAfterC.startId !== "tap-3", "C8 with no input delivered the skip fires and the tap-3 chain ENDS (a later chain, if any, is the pre-existing 6h-throttled auto-provision, not this one)");
 const finC = getRec(DONE);
-check(finC && finC.skipped && finC.skipped.groq && finC.skipped.together && finC.skipped.together.kind === "sms", "C9 setupdone retains both skips with kinds");
-check(finC && finC.failReason && /paused-sms/.test(finC.failReason.together || ""), "C10 setupdone failReason names the paused-sms skip");
+check(finC && finC.skipped && finC.skipped.groq && finC.skipped.cloudflare && finC.skipped.cloudflare.kind === "sms", "C9 setupdone retains both skips with kinds");
+check(finC && finC.failReason && /paused-sms/.test(finC.failReason.cloudflare || ""), "C10 setupdone failReason names the paused-sms skip");
 if (chainAfterC) await call("POST", "/api/setup/stop", {}); // clear any auto-provision chain for group D (AFTER reading finC — a stop rewrites setupdone)
 
 // =====================================================================
@@ -228,7 +239,7 @@ check(r.status === 409, "D2 a stale job's profile push is refused (409)");
 // The seeded browse job must not be "running" here: the v103 guard
 // (correctly) refuses a profile-mode chain start over a live browse.
 putRec(`setupjob:browsejob1`, { job: "browsejob1", user: NUM, provider: "browse", state: "done", at: Date.now(), upd: Date.now() });
-r = await call("POST", "/api/setup/start", { email: "a@b.co", providers: ["groq"], startId: "tap-4" });
+r = await call("POST", "/api/setup/start", { email: "a@b.co", providers: ["cloudflare"], startId: "tap-4" });
 const J5 = r.json.job;
 r = await runner("POST", `/api/setup/runner/profile?job=${J5}`, PROF);
 check(r.status === 200, "D3 the live chain job may save the profile");
@@ -263,8 +274,9 @@ check(j6c && j6c.verifyLink === GOOD && j6c.state === "running", "E4 the feed de
 // =====================================================================
 // GROUP F — Fix 6: stop retains per-provider terminal reasons
 // =====================================================================
-r = await call("POST", "/api/setup/start", { email: "a@b.co", providers: ["groq", "together"], startId: "tap-5" });
-const J7 = r.json.job;
+putRec(CHAIN, { providers: ["groq", "cloudflare"], done: [], failed: [], current: "jobf7", email: "a@b.co", pass: "x", at: Date.now(), browser: "ephemeral", startId: "tap-5", storedKeys: {} });
+putRec("setupjob:jobf7", { job: "jobf7", user: NUM, provider: "groq", state: "running", step: "signup", at: Date.now(), upd: Date.now() });
+const J7 = "jobf7";
 r = await runner("POST", `/api/setup/runner/progress?job=${J7}`, { state: "failed", step: "error", note: "Exa-class silent death reason" });
 await sleep(150); // deferAdvance settles
 chain = getRec(CHAIN);
@@ -281,8 +293,9 @@ check(!getRec(CHAIN), "F4 chain deleted on stop as before");
 // .includes(p) threw a TypeError inside the progress handler's failed
 // branch and chainFailAdvance, and the count reporters printed NaN).
 // =====================================================================
-r = await call("POST", "/api/setup/start", { email: "a@b.co", providers: ["groq", "together", "cohere"], startId: "tap-g" });
-const JG1 = r.json.job;
+putRec(CHAIN, { providers: ["groq", "cloudflare", "cohere"], done: [], failed: [], current: "jobg1", email: "a@b.co", pass: "x", at: Date.now(), browser: "ephemeral", startId: "tap-g", storedKeys: {} });
+putRec("setupjob:jobg1", { job: "jobg1", user: NUM, provider: "groq", state: "queued", step: "starting", at: Date.now(), upd: Date.now() });
+const JG1 = "jobg1";
 r = await runner("POST", `/api/setup/runner/progress?job=${JG1}`, { state: "paused", step: "captcha", reason: "captcha", note: "Paused: IMAGE CAPTCHA" });
 const jg1 = getRec(`setupjob:${JG1}`);
 jg1.pausedAt = Date.now() - 26 * 60 * 1000; // captcha budget is 25 min
@@ -296,14 +309,12 @@ r = await runner("POST", `/api/setup/runner/progress?job=${JG2}`, { state: "fail
 check(r.json && r.json.ok === true, "G3 failed progress post accepted with object skipped on the chain (no TypeError)");
 await sleep(150); // deferAdvance settles
 chain = getRec(CHAIN);
-check(chain && (chain.failed || []).includes("together"), "G4 the failure was recorded (the failed branch completed)");
-check(chain && chain.current && chain.current !== JG2, "G5 the chain advanced past the failure");
-check(chain && chain.skipped && chain.skipped.groq && chain.skipped.groq.kind === "captcha", "G6 the skip record survived the failure intact");
-const JG3 = chain.current;
-r = await runner("POST", `/api/setup/runner/progress?job=${JG3}`, { state: "failed", step: "error", note: "door exploded too" });
-await sleep(150);
+check((getRec(DONE)?.failed || []).includes("cloudflare"), "G4 the failure was recorded (the failed branch completed; chain finalized)");
+check(!chain || chain.current !== JG2, "G5 the chain advanced past the failure (cohere gate-fails, chain finalizes)");
+const finG0 = getRec(DONE);
+check(finG0 && finG0.skipped && finG0.skipped.groq && finG0.skipped.groq.kind === "captcha", "G6 the skip record survived the failure intact");
 const finG = getRec(DONE);
-check(finG && finG.state === "failed" && finG.skipped && finG.skipped.groq && finG.skipped.groq.kind === "captcha", "G7 finalize preserved the object skipped shape + kind");
+check(finG && ["failed", "done"].includes(finG.state) && finG.skipped && finG.skipped.groq && finG.skipped.groq.kind === "captcha", "G7 finalize preserved the object skipped shape + kind");
 check(!getRec(CHAIN), "G8 chain cleared at finalize");
 
 console.log(fails === 0 ? "\nALL PASS" : `\n${fails} FAILURES`);
