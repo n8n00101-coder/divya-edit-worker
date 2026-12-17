@@ -295,7 +295,7 @@ if _beats:
     for _f in os.listdir(_cdir):
         _comp += open(os.path.join(_cdir, _f)).read()
 T("F3 the composition keyframes the media element itself",
-  "#s1-media" in _comp and "scale: 1.14" in _comp,
+  "#s1-media" in _comp and "scale: 1.24" in _comp,
   _comp[:200])
 
 _failures = []

@@ -98,7 +98,6 @@ remains; no user-completable path = a labelled wall.
 """
 import os, sys, time, json, re, base64
 import httpx
-from playwright.sync_api import sync_playwright
 
 WORKER = os.environ["WORKER_URL"].rstrip("/")
 KEY = os.environ["RUNNER_KEY"]
@@ -4765,6 +4764,7 @@ def main():
     else:
         providers = [job.get("provider") or PROVIDER]
     print(f"setup: providers={providers} browser_mode={BROWSER_MODE}", flush=True)
+    from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         browser = launch_browser(p)
         try:

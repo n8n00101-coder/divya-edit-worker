@@ -44,6 +44,8 @@ class FakePage:
         self.url = "https://example.test/"
         self._shot = shot
         self.waits = []
+        self.context = None
+    def is_closed(self): return False
     def screenshot(self, type=None, quality=None):
         self.log.append(("shot", quality))
         return self._shot

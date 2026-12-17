@@ -38,7 +38,6 @@ import httpx
 # setup.yml does, with PROVIDER=browse.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import setup as S
-from playwright.sync_api import sync_playwright
 
 WORKER = S.WORKER
 KEY = S.KEY
@@ -596,6 +595,7 @@ def main():
     job = S.get_job()
     print(f"browse: job task={str(job.get('task') or '')[:80]!r} browser_mode={S.BROWSER_MODE}", flush=True)
     S.fetch_profile()
+    from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         browser = S.launch_browser(p)
         try:
