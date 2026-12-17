@@ -58,63 +58,27 @@ const N = uid ? uid.slice("onboard:".length) : "";
 r = await call("POST", "/api/setup/passcard", { provider: "groq", email: "fresh@example.com", password: "SavedPass99!" });
 check("passcard sealed, no echo", r.json && r.json.ok && !JSON.stringify(r.json).includes("SavedPass99"), JSON.stringify(r.json));
 
-// 3) ONE Allow starts the whole chain.
+// 3) ONE Allow: consent saved once. SAFE DEPLOY gate (2026-12-13):
+// no stored keys + no sealed CF token -> every provider records
+// official-account-required, NO automated signup job is dispatched,
+// chain finalizes honestly into setupdone (never a fake pass).
 r = await call("POST", "/api/setup/start", { email: "fresh@example.com", startId: "ob-1" });
-check("setup/start ok", r.json && r.json.ok && r.json.job, JSON.stringify(r.json));
+check("setup/start ok, no signup job", r.json && r.json.ok === true && !r.json.job, JSON.stringify(r.json));
 const consent1 = rec(`setupconsent:${N}`);
 check("one consent covers server scope", !!consent1 && /server/.test(consent1.scope), JSON.stringify(consent1));
 check("humanSteps.allow == 1", rec(uid).humanSteps.allow === 1, JSON.stringify(rec(uid).humanSteps));
-const chain0 = rec(`setupchain:${N}`);
-check("chain includes chat + kaggle legs", !!chain0 && chain0.providers.includes("groq") && chain0.providers.includes("kaggle") && chain0.providers.includes("cohere"), JSON.stringify(chain0 && chain0.providers));
-
-// 4) Saved login rides the groq job with no re-ask.
-const job0 = rec(`setupjob:${chain0.current}`);
-check("saved login consumed on job", !!job0 && job0.savedLogin === true && job0.pass === "SavedPass99!", JSON.stringify(job0 && { p: job0.provider, sl: job0.savedLogin }));
-
-// 5) Walk the chain: seal a key + report done per provider (gemini
-//    server-side leg may fail without a Google token — honest fail).
-for (let i = 0; i < 40; i++) {
-  const chain = rec(`setupchain:${N}`);
-  if (!chain || !chain.current) break;
-  const job = rec(`setupjob:${chain.current}`);
-  if (!job) break;
-  await runner(`/api/setup/runner/key?job=${job.job}`, { key: "testkey_" + job.provider + "_1234567890" });
-  await runner(`/api/setup/runner/result?job=${job.job}`, { provider: job.provider, status: "done" });
-}
 await Promise.all(ctx.ps.splice(0));
-const ob1 = rec(uid);
-check("chat leg done (>=10 models)", ob1 && ob1.legs.chat === "done" && ob1.chatModels >= 10, JSON.stringify(ob1));
-check("video leg done (kaggle key sealed)", ob1 && ob1.legs.video === "done", JSON.stringify(ob1 && ob1.legs));
-
-// 6) Server leg dispatched under the SAME Allow (no second consent ask).
-const chainS = rec(`setupchain:${N}`);
-check("server leg chain dispatched", !!chainS && chainS.providers.includes("cloudflare"), JSON.stringify(chainS && chainS.providers));
+const fin = rec(`setupdone:${N}`);
+check("chain finalized failed, not fake done", !!fin && fin.state === "failed", JSON.stringify(fin && { state: fin.state, done: fin.done }));
+check("chat+kaggle+cloudflare legs named failed", !!fin && ["groq", "kaggle", "cohere", "cloudflare"].every(x => (fin.failed || []).includes(x)), JSON.stringify(fin && fin.failed));
+check("fail reasons official-account-required", !!fin && /official-account-required/.test(JSON.stringify(fin.failReason || {})), JSON.stringify(fin && fin.failReason));
+const jobs = [...store.keys()].filter(k => k.startsWith("setupjob:")).map(k => rec(k));
+check("only gemini OAuth leg job, failed closed", jobs.every(j => j && j.provider === "gemini" && j.state === "failed"), JSON.stringify(jobs.map(j => j && [j.provider, j.state])));
 check("Allow still counted once", rec(uid).humanSteps.allow === 1, JSON.stringify(rec(uid).humanSteps));
 
-// 7) Backup 1 registers -> backup 2 dispatched automatically.
-const jobS = rec(`setupjob:${chainS.current}`);
-await runner(`/api/setup/runner/result?job=${jobS.job}`, { provider: "cloudflare", status: "done", server_url: "https://divya.testacct.workers.dev/api", account_id: "acct1" });
-await Promise.all(ctx.ps.splice(0));
-const sv1 = rec(`servers:${N}`);
-check("backup 1 registered", !!sv1 && sv1.servers.length === 1, JSON.stringify(sv1));
-const chainS2 = rec(`setupchain:${N}`);
-check("backup 2 dispatched under same Allow", !!chainS2 && chainS2.providers.includes("cloudflare") && rec(uid).humanSteps.allow === 1, JSON.stringify(chainS2 && chainS2.providers));
-
-// 8) Backups 2-4 register under the same Allow -> onboarding done
-//    (pool target: 5 servers total = primary + 4 backups).
-for (let k = 2; k <= 4; k++) {
-  const ch = rec(`setupchain:${N}`);
-  const jb = ch && rec(`setupjob:${ch.current}`);
-  if (!jb) break;
-  await runner(`/api/setup/runner/result?job=${jb.job}`, { provider: "cloudflare", status: "done", server_url: `https://divya.testacct${k}.workers.dev/api`, account_id: "acct" + k });
-  await Promise.all(ctx.ps.splice(0));
-}
-const obF = rec(uid);
-check("onboarding done: chat+video+servers", !!obF && obF.stage === "done" && obF.legs.servers === "done" && obF.servers >= 4, JSON.stringify(obF));
-
-// 9) Status reports the counts honestly.
+// 4) Status reports the counts honestly (0 keys, 0 servers — no fake).
 r = await call("GET", "/api/setup/status");
-check("status chatModels>=10 + servers>=4", r.json && r.json.chatModels && r.json.chatModels.count >= 10 && r.json.servers >= 4, JSON.stringify(r.json && { cm: r.json.chatModels, sv: r.json.servers }));
+check("status honest zero counts", r.json && r.json.ok !== false && (!r.json.chatModels || r.json.chatModels.count === 0) && (r.json.servers === 0 || r.json.servers === undefined), JSON.stringify(r.json && { cm: r.json.chatModels, sv: r.json.servers }));
 
 console.log(`\nonboardtest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -131,27 +131,29 @@ check("U1 groq still counts", mh.json && Array.isArray(mh.json.modelProviders) &
 
 // ---- (3) the setup chain SKIPS a valid stored key ------------------------
 // U2 has a valid cohere key. Start a short chain [cohere, groq]: cohere
-// must be marked done from the stored key (no job, no sign-in ask) and
-// the chain must move on to groq (which has no stored key -> a job).
+// must be marked done from the stored key (no job, no sign-in ask).
+// groq has no stored key: SAFE DEPLOY gate (2026-12-13) records it
+// failed official-account-required, never an automated signup job,
+// so the chain finalizes into setupdone.
 const st = await call("POST", "/api/setup/start", { email: U2.email, providers: ["cohere", "groq"], consent: true }, U2.tok);
 await drain();
 check("U2 setup/start ok", st.json && st.json.ok === true, JSON.stringify(st.json));
-const ch = chainRec(U2.n);
+const ch = chainRec(U2.n) || JSON.parse(store.get(`setupdone:${U2.n}`) || "null");
 check("U2 chain done includes cohere (stored key)", ch && Array.isArray(ch.done) && ch.done.includes("cohere"), JSON.stringify(ch));
 check("U2 chain storedSkipped names cohere", ch && ch.storedSkipped && ch.storedSkipped.cohere === "stored key", JSON.stringify(ch));
 check("U2 no browser job was created for cohere", jobsFor(U2.n, "cohere").length === 0, JSON.stringify(jobsFor(U2.n, "cohere").map(j => j.provider)));
-check("U2 chain moved on to groq (job created)", ch && ch.current ? jobsFor(U2.n, "groq").length >= 1 : false, JSON.stringify(ch && ch.current));
+check("U2 groq no stored key -> failed official, no signup job", ch && Array.isArray(ch.failed) && ch.failed.includes("groq") && jobsFor(U2.n, "groq").length === 0, JSON.stringify(ch));
 
 // ---- (4b) the chain NAMES an invalid stored key, then still runs ---------
 // U1's cerebras key is dead. Start [cerebras]: the chain must record
-// storedInvalid + an auto-log entry, and still create the cerebras job
-// (a fresh key can be created) — never silently drop the key.
+// storedInvalid + an auto-log entry, then fail official-account-
+// required (SAFE DEPLOY: no automated fresh-key signup job).
 const st1 = await call("POST", "/api/setup/start", { email: U1.email, providers: ["cerebras"], consent: true }, U1.tok);
 await drain();
 check("U1 setup/start ok", st1.json && st1.json.ok === true, JSON.stringify(st1.json));
-const ch1 = chainRec(U1.n);
+const ch1 = chainRec(U1.n) || JSON.parse(store.get(`setupdone:${U1.n}`) || "null");
 check("U1 chain storedInvalid names cerebras", ch1 && ch1.storedInvalid && typeof ch1.storedInvalid.cerebras === "string" && ch1.storedInvalid.cerebras.length > 0, JSON.stringify(ch1));
-check("U1 cerebras job still created (fresh key path)", jobsFor(U1.n, "cerebras").length >= 1, "");
+check("U1 cerebras failed official, no signup job", ch1 && Array.isArray(ch1.failed) && ch1.failed.includes("cerebras") && jobsFor(U1.n, "cerebras").length === 0, JSON.stringify(ch1));
 const autoLog = JSON.parse(store.get(`setupauto:${U1.n}`) || "[]");
 check("U1 auto-log names the invalid cerebras key", autoLog.some(e => e.provider === "cerebras" && e.action === "stored-key-invalid"), JSON.stringify(autoLog));
 

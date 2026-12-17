@@ -114,18 +114,20 @@ let blindId = "";
   const r4 = await call(w, "/api/admin/notifications/issue", { method: "POST", token: ADMIN_TOK, body: { user: "nobody@test.dev", kind: "servers" } });
   check("N4 unknown user refused", r4.d.ok === false && r4.d.error === "user_not_found", JSON.stringify(r4.d));
 }
-{ // N5 allow: blind taps Allow -> provision starts, consent recorded, item gone
+{ // N5 allow: blind taps Allow, no sealed CF token yet -> token-first
+  // pending (2026-12-07): consent saved, no chain/job, item stays
+  // pending so the same Allow completes once the token is sealed.
   const r = await call(w, "/api/notifications/allow", { method: "POST", body: { id: blindId } });
-  check("N5 blind Allow starts setup", r.d.ok === true && !!r.d.job, JSON.stringify(r.d));
+  check("N5 blind Allow token-pending, no fake start", r.d.ok === false && r.d.needsToken === true && !r.d.job, JSON.stringify(r.d));
   const chain = JSON.parse((await w.kv.get(`setupchain:${BLIND_N}`)) || "null");
-  check("N5 chain started serverOnly", !!chain && chain.serverOnly === true && chain.providers.join() === "cloudflare", "");
+  check("N5 no chain without sealed token", chain === null, JSON.stringify(chain));
   const consent = JSON.parse((await w.kv.get(`setupconsent:${BLIND_N}`)) || "null");
   check("N5 real consent recorded with server scope", !!consent && /server/.test(consent.scope || "") && consent.email === "blindworld632@gmail.com", JSON.stringify(consent));
-  check("N5 item consumed", (await w.kv.get(`notif:${BLIND_N}:${blindId}`)) === null);
+  check("N5 item stays pending for token", (await w.kv.get(`notif:${BLIND_N}:${blindId}`)) !== null);
   const r2 = await call(w, "/api/notifications", { method: "GET" });
-  check("N5 no new item while chain runs", r2.d.notifications.length === 0, JSON.stringify(r2.d));
+  check("N5 no duplicate item while pending", r2.d.notifications.length === 1 && r2.d.notifications[0].id === blindId, JSON.stringify(r2.d));
   const r3 = await call(w, "/api/notifications/allow", { method: "POST", body: { id: blindId } });
-  check("N5 second Allow on consumed item fails", r3.d.ok === false, JSON.stringify(r3.d));
+  check("N5 second Allow still token-pending, no job", r3.d.ok === false && r3.d.needsToken === true && !r3.d.job, JSON.stringify(r3.d));
 }
 { // N6 dismiss sticks: dismiss fresh user's item -> next GET does NOT re-create it
   const list = await call(w, "/api/notifications", { method: "GET", token: FRESH_TOK });

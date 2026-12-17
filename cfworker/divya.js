@@ -15152,7 +15152,9 @@ async function notifAllow(env, u, body, lang) {
   // consent:true into serversProvision). If provision fails, the item
   // stays pending so the user can retry or dismiss.
   const r = await serversProvision(env, u, { consent: true }, lang);
-  if (!r || !r.ok) return { ok: false, error: (r && r.error) || (en ? "Setup could not start." : "Setup start avvaledu."), ...(r && r.needsAllow ? { needsAllow: true } : {}) };
+  // rig 2026-12-17: never strip pending/needsToken (same class as the
+  // provision endpoint) — caller must tell token-pending from failure.
+  if (!r || !r.ok) return { ok: false, error: (r && r.error) || (en ? "Setup could not start." : "Setup start avvaledu."), ...(r && r.needsAllow ? { needsAllow: true } : {}), pending: !!(r && r.pending), needsToken: !!(r && r.needsToken), alreadyRunning: !!(r && r.alreadyRunning) };
   await env.KV.delete(notifKey(u.n, id)).catch(() => {});
   await permAudit(env, u.n, { cls: "server_setup", target: "backup server (notification Allow)", basis: "one-time", result: "done" });
   return { ok: true, reply: en ? "Setup started — backup server is being set up." : "Setup start ayyindi — backup server setup avuthondhi.", job: r.job || null, provider: r.provider || null };
