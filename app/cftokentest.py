@@ -72,6 +72,9 @@ def run_case(pw, base, name, save_ok):
         # cache /api GETs through its network-first handler and hide
         # the canned responses from page.route.
         ctx = browser.new_context(service_workers="block")
+        # v220 per-server auth: protected api() needs a saved session or it
+        # throws login before fetch (same seed as netretrytest).
+        ctx.add_init_script("try { localStorage.setItem('dv_token', '\"test-token\"'); } catch {}")
         state = {"saved": False, "save_calls": []}
 
         def handler(route):
@@ -164,8 +167,8 @@ def main():
         calls = rec["save_calls"]
         ok = (len(calls) == 1 and calls[0].get("provider") == "cloudflare"
               and calls[0].get("key") == DUMMY and calls[0].get("consent") is True
-              and "connected" in st["msg"].lower()
-              and "connected" in st["state"].lower()
+              and "token saved" in st["msg"].lower() and "not ready" in st["msg"].lower()
+              and "token saved" in st["state"].lower()
               and st["btnsHidden"] is False
               and st["keyVal"] == ""
               and "Cloudflare (server)" in st["keysList"])

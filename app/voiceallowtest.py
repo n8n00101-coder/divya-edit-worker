@@ -274,6 +274,8 @@ def run_case(pw, base, name):
                 "allowCalls": state["allow_calls"],
             }, state
         if name == "g":
+            # v220 per-server auth: setup/start needs a saved session (as case f)
+            page.evaluate("() => { S.token = 'dummy-test-token'; }")
             page.evaluate("() => renderSetupNotice()")
             wait_sr(page)
             page.wait_for_timeout(300)

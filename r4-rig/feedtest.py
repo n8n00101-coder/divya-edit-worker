@@ -59,7 +59,7 @@ def main():
             page.evaluate("() => { location.hash = '#/chat'; }")
             page.wait_for_timeout(2200)
             counts.append(page.evaluate("""() => [...document.querySelectorAll('#msgs .msg.bot')]
-              .filter(m => /Setup is done/.test(m.textContent)).length"""))
+              .filter(m => /Setup run finished/.test(m.textContent)).length"""))
             page.evaluate("() => { location.hash = '#/home'; }")
             page.wait_for_timeout(500)
         results.append(("done-line count per chat visit (want [1,1,1,1])", counts, [1, 1, 1, 1]))

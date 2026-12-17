@@ -68,7 +68,7 @@ RUNNING = {
 # function would only be defined, never invoked, and the seed would
 # silently not apply. The negative control (case (a) must FAIL pre-fix)
 # guards against exactly that.
-SEED_TMPL = """const __owner = {owner_json};
+SEED_TMPL = """localStorage.setItem("dv_token", JSON.stringify("test-token")); const __owner = {owner_json};
 if (__owner !== null) localStorage.setItem("dv_setupTab", JSON.stringify(__owner));
 localStorage.setItem("dv_chatTabs_anon", JSON.stringify({{
   activeId: "t-CURRENT",
