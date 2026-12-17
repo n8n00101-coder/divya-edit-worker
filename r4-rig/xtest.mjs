@@ -13,7 +13,7 @@ function extract(name) {
   for (; j < src.length; j++) { if (src[j] === "{") depth++; else if (src[j] === "}") { depth--; if (!depth) break; } }
   return src.slice(i, j + 1);
 }
-const names = ["digitsNum", "waOpenSendIntent", "ruleIntent", "gmailHeader", "b64urlDecode", "qpDecode", "gmailWalkParts", "gmailBodyText", "gmailPickLink", "gmailPickCode", "isApiDisabled", "fetchVerifyLink"];
+const names = ["digitsNum", "waOpenSendIntent", "ruleIntent", "gmailHeader", "b64urlDecode", "qpDecode", "gmailWalkParts", "gmailBodyText", "gmailPickLink", "gmailPickCode", "isApiDisabled", "fetchVerifyLink", "normTe", "rremPresetOf", "rremIntent", "gAccts", "parseRec", "gAcctId", "gYtTitle", "fetchVerifyLinkTok"];
 let code = extract("VERIFY_PROVIDERS") + "\n";
 for (const n of names) code += extract(n) + "\n";
 code += "globalThis.__x = { digitsNum, waOpenSendIntent, ruleIntent, gmailBodyText, gmailPickLink, fetchVerifyLink };";

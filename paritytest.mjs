@@ -136,7 +136,7 @@ check(asrc.includes('state === "not-started" && !d.active && !d.current'),
   "sweep pin: pollSetup treats the Worker's not-started state as idle (no phantom Setup running box/pill)");
 check(asrc.includes("if (d.active) return false;"),
   "sweep pin: the setup prompt never fires while a setup/browse is already active");
-check(asrc.includes('tokens / ${free ? "week" : "month"}'),
+check(asrc.includes('const grantTxt = free ? t("f0")') && asrc.includes('f0: "0.5M free tokens a week"') && asrc.includes('f0: "Varam ki 0.5M tokens (free)"'),
   "sweep pin: the free plan card labels its grant per week, matching the token card");
 const csrc = readFileSync(path.join(HERE, "app", "app.css"), "utf8");
 check(/\.sheet-bg\{[^}]*z-index:90/.test(csrc),

@@ -121,7 +121,8 @@ ok("wiring: stop control wired", app.includes('$("#vStopBtn")') && app.includes(
 ok("wiring: voice text form submits to vaCommand", app.includes('$("#vTextForm")') && app.includes("vaCommand(text)"));
 ok("wiring: recorder voice-screen catch shows netErr", app.includes('$("#vReply").textContent = t("netErr"); setVState(vaIdleState());'));
 ok("wiring: index has stop button + text input", idx.includes('id="vStopBtn"') && idx.includes('id="vTextInput"'));
-ok("wiring: APP_V matches sw.js version", app.includes('const APP_V = "julie-v177"') && sw.includes('"julie-v177"'));
+const appV = (app.match(/const APP_V = "(julie-v\d+)"/) || [])[1];
+ok("wiring: APP_V matches sw.js version", !!appV && sw.includes('"' + appV + '"'));
 ok("wiring: stop cancels a pending think reply", app.includes("VA.cmdSeq++") && app.includes("seq !== VA.cmdSeq"));
 ok("wiring: stop during speak blocks voice-first follow-up", app.includes("if (VA.userStopped) { VA.userStopped = false; return; }"));
 ok("wiring: non-fatal error with wake on really resumes wake listening", app.includes('else if (VA.on) vaListen("wake"); // error stays on screen'));
