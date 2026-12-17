@@ -36,7 +36,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-import httpx
+from httpx_fallback import httpx
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))

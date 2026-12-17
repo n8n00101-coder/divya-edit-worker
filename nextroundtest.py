@@ -407,7 +407,7 @@ os.environ.clear()
 os.environ.update(_saved_env)
 
 # --- the runner leg, exec'd like v75test execs it
-import httpx as _real_httpx
+from httpx_fallback import httpx as _real_httpx
 import time as _time
 
 os.environ.setdefault("WORKER_URL", "http://worker.invalid")

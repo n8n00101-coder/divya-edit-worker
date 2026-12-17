@@ -12,10 +12,36 @@ try:
 except ImportError:
     import urllib.request, urllib.parse, urllib.error, uuid as _uuid
 
+    class _HTTPError(Exception):
+        def __init__(self, message="", request=None, response=None):
+            super().__init__(message)
+            self.request, self.response = request, response
+
+    class _ConnectError(_HTTPError):
+        pass
+
+    class _TimeoutException(_HTTPError):
+        pass
+
+    class _URL(str):
+        @property
+        def path(self):
+            return urllib.parse.urlparse(str(self)).path
+
     class _Resp:
-        def __init__(self, status_code, text, content=b"", url=""):
-            self.status_code, self.text = status_code, text
-            self.content, self.url = content, url
+        def __init__(self, status_code, text=None, content=b"", url="",
+                     json=None, headers=None):
+            if json is not None:
+                text = _json.dumps(json)
+                content = text.encode("utf-8")
+            elif content and not text:
+                text = content.decode("utf-8", "replace") \
+                    if isinstance(content, (bytes, bytearray)) else str(content)
+            elif text and not content:
+                content = text.encode("utf-8")
+            self.status_code, self.text = status_code, text or ""
+            self.content = bytes(content or b"")
+            self.url, self.headers = _URL(url), dict(headers or {})
 
         def json(self):
             return _json.loads(self.text)
@@ -25,6 +51,34 @@ except ImportError:
                 raise RuntimeError(
                     f"HTTP {self.status_code} for {self.url}: {self.text[:300]}")
             return self
+
+    class _Request:
+        def __init__(self, method, url, headers=None, content=b""):
+            self.method, self.url = method, _URL(url)
+            self.headers, self.content = dict(headers or {}), content or b""
+
+    class _MockTransport:
+        """httpx.MockTransport subset: handler(request) -> Response."""
+        def __init__(self, handler):
+            self.handler = handler
+
+        def handle(self, method, url, params=None, json=None, headers=None,
+                   data=None, content=None, **_kw):
+            if params:
+                url += ("&" if "?" in url else "?") + \
+                    urllib.parse.urlencode(params)
+            hdrs = dict(headers or {})
+            if json is not None:
+                body = _json.dumps(json).encode("utf-8")
+                hdrs.setdefault("Content-Type", "application/json")
+            elif content is not None:
+                body = content.encode("utf-8") \
+                    if isinstance(content, str) else content
+            elif data is not None:
+                body = urllib.parse.urlencode(data).encode("utf-8")
+            else:
+                body = b""
+            return self.handler(_Request(method, url, hdrs, body))
 
     class _Shim:
         @staticmethod
@@ -75,6 +129,8 @@ except ImportError:
                 raw = e.read()
                 return _Resp(e.code, raw.decode("utf-8", "replace"),
                              raw, url)
+            except urllib.error.URLError as e:
+                raise _ConnectError(str(e)) from e
 
         @classmethod
         def get(cls, url, **kw):
@@ -85,11 +141,14 @@ except ImportError:
             return cls.request("POST", url, **kw)
 
     class _Client:
-        def __init__(self, timeout=30, headers=None, **_kw):
+        def __init__(self, timeout=30, headers=None, transport=None, **_kw):
             self._timeout, self._headers = timeout, dict(headers or {})
+            self._transport = transport
         def request(self, method, url, **kw):
             kw.setdefault("timeout", self._timeout)
             kw["headers"] = {**self._headers, **(kw.get("headers") or {})}
+            if self._transport is not None:
+                return self._transport.handle(method, url, **kw)
             return _Shim.request(method, url, **kw)
         def get(self, url, **kw): return self.request("GET", url, **kw)
         def post(self, url, **kw): return self.request("POST", url, **kw)
@@ -109,9 +168,15 @@ except ImportError:
         async def aclose(self): pass
         async def __aenter__(self): return self
         async def __aexit__(self, *a): pass
-    _Shim.HTTPError = urllib.error.URLError
-    _Shim.ConnectError = urllib.error.URLError
-    _Shim.TimeoutException = TimeoutError
+    _Shim.HTTPError = _HTTPError
+    _Shim.ConnectError = _ConnectError
+    _Shim.TimeoutException = _TimeoutException
+    _Shim.ReadTimeout = _TimeoutException
+    _Shim.ConnectTimeout = _TimeoutException
     _Shim.Client = _Client
     _Shim.AsyncClient = _AsyncClient
+    _Shim.Response = _Resp
+    _Shim.Request = _Request
+    _Shim.URL = _URL
+    _Shim.MockTransport = _MockTransport
     httpx = _Shim()

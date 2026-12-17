@@ -91,6 +91,7 @@ def test_app_state_guard():
 def test_subprocess_delivered_wins():
     tmp = Path(tempfile.mkdtemp(prefix="v78_rep_"))
     shutil.copy(HERE / "runner.py", tmp / "runner.py")
+    shutil.copy(HERE / "httpx_fallback.py", tmp / "httpx_fallback.py")
     # a tiny REAL mp4 (>=10 KB, valid duration) for the analysis gate
     vid = tmp / "vid.mp4"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",

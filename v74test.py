@@ -32,7 +32,7 @@ def check(name, cond):
 
 
 # ---------- whatsapp.py with a scripted fake httpx ----------
-import httpx  # noqa: E402
+from httpx_fallback import httpx  # noqa: E402
 
 
 class FakeResp:

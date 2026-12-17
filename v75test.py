@@ -122,7 +122,7 @@ def restore_edge_tts(prev):
 
 # ------------------------------------------------------------ 1. groq_chat
 def test_groq_chat():
-    import httpx as real_httpx
+    from httpx_fallback import httpx as real_httpx
     os.environ.setdefault("WORKER_URL", "http://worker.invalid")
     os.environ.setdefault("RUNNER_KEY", "rk")
     os.environ["GROQ_KEY"] = "k1"
@@ -331,6 +331,7 @@ def test_chapter_retry():
 def test_reporting():
     tmp = Path(tempfile.mkdtemp(prefix="v75_rep_"))
     shutil.copy(HERE / "runner.py", tmp / "runner.py")
+    shutil.copy(HERE / "httpx_fallback.py", tmp / "httpx_fallback.py")
     (tmp / "whatsapp.py").write_text(
         "async def send_text(to, text):\n    return True\n"
         "async def send_media(to, path, kind, caption=None):\n"
