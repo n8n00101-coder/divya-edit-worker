@@ -80,7 +80,7 @@ const appJs=fs.readFileSync(path.join(HERE,"../app/app.js"),"utf8");
 check(appJs.includes("setupPollGen")&&appJs.includes("chatPollGen"),"pollers supersede orphans (generation guard)");
 check(!appJs.includes("fails >= 5) stop"),"5 server failures no longer kill job polling");
 check(appJs.includes('state === "stalled" || d.stalled) && !agentNeedsCard(d.agent)'),"stalled setup cannot kill agent polling");
-check(appJs.includes("35 * 60000")&&!appJs.includes("++tries > 90"),"video poll cap is 35min time, not ~15min tries");
+check((appJs.includes("35 * 60000")||appJs.includes("35 * 6e4"))&&!appJs.includes("++tries > 90"),"video poll cap is 35min time, not ~15min tries");
 
 // 2026-12-14 root: v227 light agent/status returned a PLAIN OBJECT from
 // appApi; Workers fetch must return a Response, so live it was a 1101

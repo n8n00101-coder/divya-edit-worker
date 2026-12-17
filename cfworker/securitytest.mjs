@@ -81,7 +81,7 @@ const req = tok => ({ headers: { get: h => h === "authorization" ? "Bearer " + t
 // --- 4. Input/output: XSS escaping + no internal error leak ---
 {
   const escSrc = APP.slice(APP.indexOf("const esc ="), APP.indexOf("const linkify")) + APP.slice(APP.indexOf("const linkify"), APP.indexOf("\n", APP.indexOf("const linkify")));
-  const mEscSrc = APP.slice(APP.indexOf("function mEsc"), APP.indexOf("\n", APP.indexOf("function mEsc")));
+  const mEscSrc = APP.slice(APP.indexOf("function mEsc"), APP.indexOf("\n}\n", APP.indexOf("function mEsc")) + 3);
   const X = new Function(escSrc + "\n" + mEscSrc + "\nreturn { esc, linkify, mEsc };")();
   const payload = '<img src=x onerror=alert(1)>';
   ck("esc neutralizes tags", !X.esc(payload).includes("<img"));
