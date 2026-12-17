@@ -248,6 +248,28 @@ def _validate_outline(data, target_minutes=None, chapters_wanted=None):
 CHARS_PER_MIN = 850
 WORDS_PER_MIN = 150  # doc.py plan rate: English ~2.5 words/s
 TOPUP_MIN_FRACTION = 0.8  # a chapter under 80% of budget is topped up once
+# dec18 (v75 real chapter): a 47s top-up request rendered 65s —
+# the writer used 17 short scenes and every scene carries ~1s of
+# gap/silence/transition on top of its speech, so the word budget
+# alone overshoots. Size the top-up by speech seconds AFTER that
+# per-scene overhead, and cap the scene count in the brief.
+TOPUP_SCENE_OVERHEAD_S = 1.0
+TOPUP_SECONDS_PER_SCENE = 6
+
+
+def topup_sizing(missing_s):
+    """Scene cap + narration budget for a top-up of missing_s
+    seconds: at most one scene per ~6s, and the words only fill
+    the seconds left after per-scene overhead."""
+    max_scenes = max(3, int(round(missing_s
+                                  / TOPUP_SECONDS_PER_SCENE)))
+    speech_s = max(8, missing_s
+                   - max_scenes * TOPUP_SCENE_OVERHEAD_S)
+    return {"max_scenes": max_scenes,
+            "words": max(20, int(round(speech_s / 60
+                                       * WORDS_PER_MIN))),
+            "chars": max(100, int(round(speech_s / 60
+                                        * CHARS_PER_MIN)))}
 
 
 def chapter_budget(ch):
@@ -601,8 +623,9 @@ async def render_chapters(outline_data, chat, workdir, notify=None,
                     _ch_deadline is not None
                     and time.monotonic() > _ch_deadline):
                 missing_s = max(10, int(round(budget["seconds"] - dur)))
-                missing_w = max(20, int(round(missing_s / 60 * WORDS_PER_MIN)))
-                missing_c = max(100, int(round(missing_s / 60 * CHARS_PER_MIN)))
+                _sz = topup_sizing(missing_s)
+                missing_w = _sz["words"]
+                missing_c = _sz["chars"]
                 ch = outline_data["chapters"][i]
                 ext_brief = (
                     f"Long video '{outline_data['title']}', chapter "
@@ -620,6 +643,11 @@ async def render_chapters(outline_data, chat, workdir, notify=None,
                     f"length-honesty gate and the chapter ships at "
                     f"honest length instead.\n"
                     f"FINAL VIDEO LENGTH: exactly {missing_s} seconds\n"
+                    f"SCENE BUDGET: at most {_sz['max_scenes']} scenes "
+                    f"— every scene adds about a second of gaps and "
+                    f"transitions on top of its speech, so many short "
+                    f"scenes overshoot the length. Write fewer, fuller "
+                    f"lines (about 12-16 words each).\n"
                     f"NARRATION BUDGET: the voice-over across all scenes "
                     f"must total about {missing_w} words "
                     f"(~{missing_c} characters)."

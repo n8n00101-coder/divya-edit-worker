@@ -579,6 +579,20 @@ T("F5c fix brief of a topped-up chapter carries the full "
   and all(v in _fix_brief for v in _EV_MAIN + _EV_TOPUP),
   f"briefs={len(_briefsB)} fix={_fix_brief[:200]}")
 
+# F5d (dec18 v75 real chapter): the 47s top-up rendered 65s
+# (chapter 78.7s vs 60s budget) — 17 short scenes, each carrying
+# ~1s of gap/transition over its speech. The extension brief must
+# cap scenes and size words by speech seconds after overhead.
+_ext_brief = next((b for b in _briefsB if "EXTENSION" in b), "")
+_sz47 = long_video.topup_sizing(47)
+# the stub chapter is 2 min with a 13s main pass: missing 107s,
+# cap 18 scenes, speech 89s after overhead -> 222 words.
+T("F5d top-up brief caps scenes and sizes words after overhead",
+  _sz47 == {"max_scenes": 8, "words": 98, "chars": 552}
+  and "at most 18 scenes" in _ext_brief
+  and "about 222 words" in _ext_brief,
+  f"sizing={_sz47} ext={_ext_brief[:300]}")
+
 # ================= Fix 6: frame_qc broadcast shapes =================
 import numpy as np
 
