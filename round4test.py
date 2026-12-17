@@ -527,6 +527,58 @@ T("F5b a shrinking fix pass is not accepted over the topped-up cut",
   and _resS[0].get("path") == "ch.mp4",
   f"res={str(_resS)[:300]}")
 
+# F5c (dec18 v75 real chapter, 1308s): the fix render of a
+# topped-up chapter must carry the extension narration in its
+# brief — the bare brief re-rendered only the 13s main pass and
+# the shrink guard threw the whole fix render away.
+def _run_fix_brief():
+    orig_mv, orig_join = doc.make_video, long_video._join_clips
+    orig_probe = long_video._probe_duration
+    briefs = []
+    _fail = [{"rule": "FG-SHARE", "status": "FAIL", "scene": None,
+              "detail": "no footage"}]
+    async def _mv(brief, chat, **kw):
+        briefs.append(brief)
+        if "EXTENSION" in brief:
+            return {"path": "ext.mp4", "duration": 47.0,
+                    "compliance": {"checks": []},
+                    "plan": {"fact_gate": dict(_FG),
+                             "scenes": [{"vo": v}
+                                        for v in _EV_TOPUP]}}
+        if "COMPLIANCE FIXES" in brief:
+            return {"path": "fix.mp4", "duration": 60.0,
+                    "compliance": {"checks": list(_fail)},
+                    "plan": {"fact_gate": dict(_FG),
+                             "scenes": [{"vo": v}
+                                        for v in _EV_MAIN]}}
+        return {"path": "ch1.mp4", "duration": 13.0,
+                "compliance": {"checks": list(_fail)},
+                "plan": {"fact_gate": dict(_FG),
+                         "scenes": [{"vo": v} for v in _EV_MAIN]}}
+    doc.make_video = _mv
+    long_video._join_clips = lambda paths, out: out
+    long_video._probe_duration = lambda p: 60.0
+    try:
+        out = []
+        wd = tempfile.mkdtemp(prefix="r4_fixbrief_")
+        asyncio.run(long_video.render_chapters(
+            _EV_OUTLINE, lambda m: "{}", wd, results_out=out,
+            spec=None, cfg={"kind": "long"}))
+        return out, briefs
+    finally:
+        doc.make_video = orig_mv
+        long_video._join_clips = orig_join
+        long_video._probe_duration = orig_probe
+
+_resB, _briefsB = _run_fix_brief()
+_fix_brief = next((b for b in _briefsB
+                   if "COMPLIANCE FIXES" in b), "")
+T("F5c fix brief of a topped-up chapter carries the full "
+  "narration (main + extension)",
+  "KEEP THE FULL NARRATION" in _fix_brief
+  and all(v in _fix_brief for v in _EV_MAIN + _EV_TOPUP),
+  f"briefs={len(_briefsB)} fix={_fix_brief[:200]}")
+
 # ================= Fix 6: frame_qc broadcast shapes =================
 import numpy as np
 

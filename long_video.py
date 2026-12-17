@@ -770,6 +770,18 @@ async def render_chapters(outline_data, chat, workdir, notify=None,
                         new_dur = dur + float(ext.get("duration") or 0)
                     res = {**res, "path": joined, "duration": new_dur,
                            "topped_up": True,
+                           # dec18: keep the extension narration on
+                           # the record — a later compliance fix
+                           # render must carry it (below), or it
+                           # re-renders only the short main pass
+                           # and the shrink guard throws the whole
+                           # fix render away (1308s chapter, fix
+                           # pass 78.7s -> 13.4s rejected).
+                           "topup_vo": [str(s.get("vo") or "")
+                                        for s in
+                                        ((ext.get("plan") or {})
+                                         .get("scenes") or [])
+                                        if str(s.get("vo") or "")],
                            "topup_seconds": missing_s,
                            "broll": (res.get("broll") or [])
                                     + (ext.get("broll") or [])}
@@ -895,6 +907,23 @@ async def render_chapters(outline_data, chat, workdir, notify=None,
             _guide100 = _fix_guidance100(trigger)
             if _guide100:
                 fix_lines += "\n" + "\n".join(_guide100)
+            # dec18: a topped-up chapter's fix render must carry
+            # the FULL narration (main + top-up extension) — the
+            # bare chapter brief re-renders only the short main
+            # pass, the shrink guard rejects it, and a full
+            # render (~300s) is wasted with the FAILs unmoved.
+            _fix_extra = ""
+            if res.get("topped_up") and res.get("topup_vo"):
+                _all_vo = [str(s.get("vo") or "") for s in
+                           ((res.get("plan") or {}).get("scenes")
+                            or []) if str(s.get("vo") or "")]
+                _all_vo += list(res["topup_vo"])
+                _fix_extra = (
+                    "\nKEEP THE FULL NARRATION — this chapter was "
+                    "topped up to length; the fixed render must "
+                    "narrate ALL of these lines, in order, at the "
+                    "same total length (do not shorten):\n"
+                    + "\n".join(f"- {v}" for v in _all_vo))
             fix_dir = ch_dir / f"fix{_round + 1}"
             fix_dir.mkdir(parents=True, exist_ok=True)
             _pool_mark = len(pool.assignments) if pool is not None else 0
@@ -912,7 +941,7 @@ async def render_chapters(outline_data, chat, workdir, notify=None,
                                 "previous render of this chapter "
                                 "failed these checks; fix exactly "
                                 "these, change nothing else: "
-                                + fix_lines),
+                                + fix_lines + _fix_extra),
                     chat, notify=notify, workdir=str(fix_dir),
                     **({"ref_voice": ref_voice}
                        if ref_voice is not None else {}),
