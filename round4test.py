@@ -808,6 +808,24 @@ T("F6f outro fits landscape, portrait unchanged position",
   _yr[(1920, 1080)][1] < 1040 and _yr[(1080, 1920)][0] >= 700,
   str(_yr))
 
+# F6g (dec18): zone Y coords (title 120-450, visual 480-1410) are
+# portrait-authored; raw on 1920x1080 they clipped visuals off the
+# bottom (ff bbox bottom hit 1080). _zy scales by H/1920; portrait
+# must stay exact.
+from PIL import Image as _Im, ImageDraw as _Id
+_zr = {}
+for _w, _h in ((1080, 1920), (1920, 1080)):
+    doc.W, doc.H = _w, _h
+    _lay = _Im.new("RGBA", (_w, _h), (0, 0, 0, 0))
+    _Id.Draw(_lay).rectangle([_w//2-260, _h//3, _w//2+260, _h//3+280],
+                             fill=(255, 0, 0, 255))
+    _zr[(_w, _h)] = doc._ff_fill(_lay, doc._zy(480), doc._zy(1410)).getbbox()
+doc.W, doc.H = 1080, 1920
+T("F6g visual band scales to canvas, portrait exact",
+  doc._zy(480) == 480 and doc._zy(1410) == 1410
+  and _zr[(1920, 1080)][3] < 1080 and _zr[(1920, 1080)][1] >= 270,
+  str(_zr))
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

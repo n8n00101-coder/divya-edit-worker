@@ -27,6 +27,15 @@ VIDEO_FX = None
 
 
 W, H, FPS = 1080, 1920, 30
+
+
+def _zy(y):
+    # dec18: zone Y coords are authored for 1080x1920 portrait;
+    # scale them to the live canvas height so a 1920x1080 long
+    # keeps title/visual/caption zones inside the frame (the raw
+    # 480-1410 band clipped visuals off the bottom). Portrait
+    # H=1920 returns y unchanged.
+    return int(round(y * H / 1920.0))
 # v88 (Hark-like picture): the long-documentary path sets these two
 # module flags before rendering chapters (long_video.make_long_video)
 # and plan() stamps them onto the plan dict, so every frame of the
@@ -1975,7 +1984,7 @@ def _label_draw(d, text, t, acc, idx, look=None, keyword=None, scale=1.0):
         _widths = [d.textlength(w, font=f) + 2 for w in ln]
         _tot = sum(_widths) - 2
         x = (W - _tot) / 2
-        cy = 285 if len(lines) == 1 else (225 if li == 0 else 355)
+        cy = _zy(285) if len(lines) == 1 else (_zy(225) if li == 0 else _zy(355))
         for k, w in enumerate(ln):
             p = C.pop((t - 0.05 - _gi * 0.07) / 0.3)
             a = int(255 * clamp((t - 0.05 - _gi * 0.07) / 0.12))
@@ -1990,7 +1999,7 @@ def _label_draw(d, text, t, acc, idx, look=None, keyword=None, scale=1.0):
     ul = ease((t - 0.35) / 0.4) * sum(d.textlength(w + " ", font=f) for w in lines[-1])
     if ul > 0:
         _uw = sum(d.textlength(w + " ", font=f) for w in lines[-1])
-        d.rectangle([(W - _uw) / 2, 405, (W - _uw) / 2 + ul, 415], fill=acc)
+        d.rectangle([(W - _uw) / 2, _zy(405), (W - _uw) / 2 + ul, _zy(415)], fill=acc)
 
 
 # dec18: label() word pops + alpha + underline all saturate by
@@ -2176,7 +2185,7 @@ def _fit_above_label(lay, extra_scale=1.0):
     if not bb:
         return lay
     top, bot = bb[1], bb[3]
-    lo, hi = 480, 1410
+    lo, hi = _zy(480), _zy(1410)
     # The pre-render QC's auto-fix scale (80% when the visual overlaps
     # something; 130% when the composition is a small central island —
     # v79.2 item 8, the enlarge round); 1.0 normally. Applied on top
@@ -3134,7 +3143,7 @@ def scene_frame(p, idx, t, return_layers=False):
     nolabel = sc.get("visual") == "stamp"
     _kw = str(sc.get("value", "") or "")
     if layout == 1:  # pattern break: full-bleed
-        draw_scene_visual(vd, vlay, p, idx, sc, pt, 945, acc)
+        draw_scene_visual(vd, vlay, p, idx, sc, pt, _zy(945), acc)
         # full-bleed: scale the visual layer 1.15x about its centre so it
         # bleeds off the band edges (the excess is clipped by the frame).
         _bw, _bh = vlay.size
@@ -3144,13 +3153,13 @@ def scene_frame(p, idx, t, return_layers=False):
         # yellow highlight bar behind the label (drawn first on the label layer).
         if not nolabel:
             _lw = _label_width(ld, sc["label"])
-            ld.rectangle([(W - _lw) / 2 - 24, 205, (W + _lw) / 2 + 24, 365], fill=(255, 210, 0, 90))
+            ld.rectangle([(W - _lw) / 2 - 24, _zy(205), (W + _lw) / 2 + 24, _zy(365)], fill=(255, 210, 0, 90))
         label(ld, sc["label"], label_t, acc, idx, look, keyword=_kw, scale=float(p.get("title_scale") or 1.0), static_cache=False) if not nolabel else None
     elif layout == 2:  # compact: visual lower/smaller
-        draw_scene_visual(vd, vlay, p, idx, sc, pt, 1050, acc)
+        draw_scene_visual(vd, vlay, p, idx, sc, pt, _zy(1050), acc)
         label(ld, sc["label"], label_t, acc, idx, look, keyword=_kw, scale=float(p.get("title_scale") or 1.0)) if not nolabel else None
     else:  # standard
-        draw_scene_visual(vd, vlay, p, idx, sc, pt, 945, acc)
+        draw_scene_visual(vd, vlay, p, idx, sc, pt, _zy(945), acc)
         label(ld, sc["label"], label_t, acc, idx, look, keyword=_kw, scale=float(p.get("title_scale") or 1.0)) if not nolabel else None
     # v88 FULL-FRAME: the drawn visual is scaled to fill the visual
     # band BEFORE its one motion effect is applied (so enter/emphasis
@@ -3160,7 +3169,7 @@ def scene_frame(p, idx, t, return_layers=False):
     # is what makes the A1 frame-fill rule pass by construction
     # instead of by post-hoc QC enlargement.
     if p.get("full_frame") and layout != 1:
-        vlay = _ff_fill(vlay, 480, 1410)
+        vlay = _ff_fill(vlay, _zy(480), _zy(1410))
     # v35: ONE motion effect on the visual layer — the choice made above by
     # pick_one_effect(). "build_in" means the visual animates itself (word-
     # timed / draw-on) and NO layer transform is applied on top of it; that
