@@ -826,6 +826,20 @@ T("F6g visual band scales to canvas, portrait exact",
   and _zr[(1920, 1080)][3] < 1080 and _zr[(1920, 1080)][1] >= 270,
   str(_zr))
 
+# F6h (dec18): _qc_geometry thresholds + source bbox were portrait-raw:
+# on 1920x1080 the caption band sat off-frame (intrusion never flagged)
+# while clean landscape scenes got false title/header flaws. _zy now.
+doc.W, doc.H = 1920, 1080
+_qbad = doc._qc_geometry((400,300,1500,900),(600,70,1300,240),False)[0]
+_qok = doc._qc_geometry((400,300,1500,780),(600,70,1300,240),True,
+                        src_bb=(800,doc._zy(1782),1100,doc._zy(1818)))[0]
+doc.W, doc.H = 1080, 1920
+_qp = doc._qc_geometry((200,600,880,1300),(300,150,780,400),True,
+                       src_bb=(400,1782,680,1818))[0]
+T("F6h QC zones scale to canvas, portrait exact",
+  any("caption band" in f for f in _qbad) and _qok == [] and _qp == [],
+  f"{_qbad} | {_qok} | {_qp}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

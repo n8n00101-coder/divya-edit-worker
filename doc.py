@@ -3228,7 +3228,7 @@ def scene_frame(p, idx, t, return_layers=False):
                 # ROUND 5 (Fix 4): aspect-preserved, never stretched.
                 lay.alpha_composite(fit_inside_canvas(_sl, W, H))
                 _sw = ImageDraw.Draw(lay).textlength(f"Source: {_src}", font=VL._font(34, "small")) * 1.5
-                _src_bb = (int(W / 2 - _sw / 2), 1782, int(W / 2 + _sw / 2), 1818)
+                _src_bb = (int(W / 2 - _sw / 2), _zy(1782), int(W / 2 + _sw / 2), _zy(1818))
         except Exception as e:
             print(f"source_line scene {idx} failed: {str(e)[:100]}")
     # v36 (Blind B4 — hook in the first 1 s): NO slow fade-in cold-open.
@@ -3799,7 +3799,7 @@ def _qc_geometry(vb, lb, has_source, expect_label=True, src_bb=None):
     for _name, _bb in (("visual", vb), ("label", lb), ("source", src_bb)):
         if _bb is None:
             continue
-        if _bb[1] < 1725 and _bb[3] > 1440:
+        if _bb[1] < _zy(1725) and _bb[3] > _zy(1440):
             flaws.append(f"{_name} intrudes into the caption band (bbox y {_bb[1]}..{_bb[3]})")
     if vb is None:
         flaws.append("visual missing/empty at mid-scene")
@@ -3808,9 +3808,9 @@ def _qc_geometry(vb, lb, has_source, expect_label=True, src_bb=None):
             flaws.append(f"visual clipped at frame edge (bbox x {vb[0]}..{vb[2]})")
         elif vb[0] < 40 or vb[2] > W - 40:
             warnings.append(f"visual outside 40 px margin (bbox x {vb[0]}..{vb[2]})")
-        if vb[1] < 470:
+        if vb[1] < _zy(470):
             flaws.append(f"visual collides with title zone (bbox top y {vb[1]})")
-        if vb[3] > 1420:
+        if vb[3] > _zy(1420):
             flaws.append(f"visual overflows into caption band (bbox bottom y {vb[3]})")
     if lb is None:
         # A missing label at mid-scene is a flaw — unless the scene is a
@@ -3823,17 +3823,17 @@ def _qc_geometry(vb, lb, has_source, expect_label=True, src_bb=None):
             flaws.append(f"label clipped at frame edge (bbox x {lb[0]}..{lb[2]})")
         elif lb[0] < 40 or lb[2] > W - 40:
             warnings.append(f"label outside 40 px margin (bbox x {lb[0]}..{lb[2]})")
-        if lb[1] < 110:
+        if lb[1] < _zy(110):
             flaws.append(f"label collides with header (bbox top y {lb[1]})")
-        if lb[3] > 460:
+        if lb[3] > _zy(460):
             flaws.append(f"label overflows below its zone (bbox bottom y {lb[3]})")
     if src_bb is not None:
-        if src_bb[1] < 1745 or src_bb[3] > 1855:
+        if src_bb[1] < _zy(1745) or src_bb[3] > _zy(1855):
             flaws.append(f"source line outside its zone (bbox y {src_bb[1]}..{src_bb[3]})")
     if vb is not None and lb is not None and expect_label:
         # The visual and the label live in separate zones — any overlap is
         # the "text sits on the visual" defect Blind flagged.
-        if vb[3] > lb[1] + 10 and vb[1] < lb[3] - 10:
+        if vb[3] > lb[1] + _zy(10) and vb[1] < lb[3] - _zy(10):
             flaws.append(f"label overlaps visual (visual y {vb[1]}..{vb[3]}, label y {lb[1]}..{lb[3]})")
     return flaws, warnings
 
