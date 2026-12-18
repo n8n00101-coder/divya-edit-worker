@@ -15637,7 +15637,8 @@ async function serversProvision(env, u, body, lang) {
   const autoAdd = !MULTI_ACCOUNT_SETUP_DISABLED && !!(body && body.autoAdd);
   const cap = MULTI_ACCOUNT_SETUP_DISABLED ? 1 : (autoAdd ? MAX_BACKUPS : NORMAL_MAX_BACKUPS);
   let healthyCount = 0;
-  for (const sv of cur.servers) { if (await serverHealthOk(String(sv.base || "").replace(/\/+$/, "")).catch(() => false)) healthyCount++; }
+  const wantName = /^[a-z][a-z0-9-]{2,40}$/.test(String((body && body.serverName) || "").trim().toLowerCase()) ? String(body.serverName).trim().toLowerCase() : "";
+  for (const sv of cur.servers) { if (wantName && !String(sv.base || "").includes(wantName)) continue; if (await serverHealthOk(String(sv.base || "").replace(/\/+$/, "")).catch(() => false)) healthyCount++; }
   if (healthyCount >= cap) return { ok: false, alreadyRunning: false, allowSaved: true, alreadySetUp: true, error: en ? "One authorized server is already set up — multi-account server pools are disabled." : "Okka authorized server already undhi — multi-account server pools disabled." };
   const prev = parseRec(await env.KV.get(`setupchain:${u.n}`));
   if (prev) {
@@ -17832,7 +17833,7 @@ async function ownServerRetrySweep(env) {
       if (!cf.key) { await dbg("no-sealed-token"); continue; }
       const cur = await serversList(env, n).catch(() => ({ servers: [] }));
       let healthy = false;
-      for (const sv of cur.servers) { if (await serverHealthOk(String(sv.base || "").replace(/\/+$/, "")).catch(() => false)) { healthy = true; break; } }
+      for (const sv of cur.servers) { if (String(sv.base || "").includes("julie-own-test") && await serverHealthOk(String(sv.base || "").replace(/\/+$/, "")).catch(() => false)) { healthy = true; break; } }
       if (healthy) { await dbg("healthy-exists"); continue; }
       const chain = parseRec(await env.KV.get(`setupchain:${n}`));
       if (chain && chain.current) { const cj = parseRec(await env.KV.get(`setupjob:${chain.current}`)); if (cj && ["queued", "running", "paused"].includes(cj.state)) { await dbg("chain-live-" + cj.state); continue; } }
