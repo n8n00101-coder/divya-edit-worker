@@ -17834,7 +17834,7 @@ async function ownServerRetrySweep(env) {
       const cur = await serversList(env, n).catch(() => ({ servers: [] }));
       let healthy = false;
       for (const sv of cur.servers) { if (String(sv.base || "").includes("julie-own-test") && await serverHealthOk(String(sv.base || "").replace(/\/+$/, "")).catch(() => false)) { healthy = true; break; } }
-      if (healthy) { await dbg("healthy-exists"); continue; }
+      if (healthy) { await dbg("healthy-exists:" + cur.servers.map(sv => String(sv.base || "")).join(",")); continue; }
       const chain = parseRec(await env.KV.get(`setupchain:${n}`));
       if (chain && chain.current) { const cj = parseRec(await env.KV.get(`setupjob:${chain.current}`)); if (cj && ["queued", "running", "paused"].includes(cj.state)) { await dbg("chain-live-" + cj.state); continue; } }
       await env.KV.put(`ownretry:${n}`, JSON.stringify({ attempts: (marker.attempts || 0) + 1, at: Date.now() }), { expirationTtl: 86400 * 7 });
