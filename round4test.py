@@ -1677,6 +1677,30 @@ for _k in _ppm:
 T("F6au hark chip/pulse H-scaled, portrait exact",
   not _cm_bad, f"bad={_cm_bad}")
 
+# F6av: hark glow offsets 4/3 + bob 6/icon-bob 9/slide 46
+# portrait-raw — ~1.8x relative height landscape lo.
+# H-scale, portrait exact.
+import hark_render as _hr6av
+_gm_bad = []
+_pgo = _hr6av._glow_offsets(1920)
+if _pgo != [(4, 0), (-4, 0), (0, 4), (0, -4), (3, 3), (-3, -3)]:
+    _gm_bad.append(("portrait glow", _pgo))
+_pmm = _hr6av._motion_metrics(1920)
+if _pmm != {"bob": 6, "gbob": 9, "slide": 46}:
+    _gm_bad.append(("portrait motion", _pmm))
+_lgo = _hr6av._glow_offsets(1080)
+_lmm = _hr6av._motion_metrics(1080)
+for (_px, _py), (_lx, _ly) in zip(_pgo, _lgo):
+    if abs(abs(_lx) / 1080 - abs(_px) / 1920) > 0.001 or \
+       abs(abs(_ly) / 1080 - abs(_py) / 1920) > 0.001:
+        _gm_bad.append(("relative glow", _lgo))
+        break
+for _k in _pmm:
+    if abs(_lmm[_k] / 1080 - _pmm[_k] / 1920) > 0.001:
+        _gm_bad.append(("relative motion", _k, _lmm))
+T("F6av hark glow/motion H-scaled, portrait exact",
+  not _gm_bad, f"bad={_gm_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

@@ -102,6 +102,26 @@ def _pulse_metrics(height):
     return {"r_lo": r(70), "r_span": r(120), "width": r(4)}
 
 
+def _glow_offsets(height):
+    """Text glow halo offsets. dec18: (4,0)/(-4,0)/(0,4)/
+    (0,-4)/(3,3)/(-3,-3) were portrait-raw — on 1920x1080
+    the halo read ~1.8x thicker relative to frame height.
+    Scale with frame height; portrait exact."""
+    k = height / 1920
+    a = max(1, round(4 * k)); b = max(1, round(3 * k))
+    return [(a, 0), (-a, 0), (0, a), (0, -a), (b, b), (-b, -b)]
+
+
+def _motion_metrics(height):
+    """Beat bob / entrance slide amplitudes. dec18: bob 6,
+    icon bob 9, slide 46 were portrait-raw — on 1920x1080
+    each moved ~1.8x farther relative to frame height.
+    Scale with frame height; portrait exact."""
+    k = height / 1920
+    r = lambda v: max(1, round(v * k))
+    return {"bob": r(6), "gbob": r(9), "slide": r(46)}
+
+
 BLK = (10, 10, 10); GRY = (150, 150, 150)
 
 
@@ -129,8 +149,7 @@ def _text_c(d, cx, y, s, font, fill, glow=None):
     tw = bb[2] - bb[0]
     x = cx - tw / 2 - bb[0]
     if glow:
-        for dx, dy in [(4, 0), (-4, 0), (0, 4), (0, -4),
-                       (3, 3), (-3, -3)]:
+        for dx, dy in _glow_offsets(H):
             d.text((x + dx, y + dy), s, font=font, fill=glow)
     d.text((x, y), s, font=font, fill=fill)
     return tw
@@ -318,12 +337,14 @@ def _draw_beat(d, beat, p, t, card=None):
     # in ~0.9 s, then holds (voice-synced, D11)
     ap = _ease(min(1.0, max(0.0, (t - anchor) / 0.9))) \
         if t >= anchor else _ease(min(1.0, (t - start) / 0.3)) * 0.15
-    bob = int(6 * math.sin(t * 2.2))
+    _mm = _motion_metrics(H)
+    bob = int(_mm["bob"] * math.sin(t * 2.2))
     label = str(data.get("label", ""))
     # Entrance pop: graphics scale in with overshoot over the
     # first 0.35 s of the beat (ANIM-LIVE).
     pop = _ease_out_back((t - start) / 0.35)
-    slide = int((1 - _ease((t - start) / 0.35)) * 46)
+    slide = int((1 - _ease((t - start) / 0.35))
+                * _mm["slide"])
     if kind == "question":
         _pulse_rings(d, cx, cy0 + int(ch * 0.16), t, anchor)
         _icon(d, data.get("icon", "sad"), cx, cy0 + int(ch * 0.16) + bob + slide,
@@ -439,7 +460,7 @@ def _draw_beat(d, beat, p, t, card=None):
         # Big icon scene: the icon owns the card's upper half,
         # keyword sits under it (distinct from statement's
         # icon+keyword pair and kinetic_text's type-only beat).
-        _gb = int(9 * math.sin(t * 2.6))
+        _gb = int(_mm["gbob"] * math.sin(t * 2.6))
         _pulse_rings(d, cx, cy0 + int(ch * 0.24), t, anchor)
         _icon(d, data.get("icon", "person"), cx,
               cy0 + int(ch * 0.24) + _gb + slide,
@@ -471,7 +492,7 @@ def _draw_beat(d, beat, p, t, card=None):
     else:  # statement (default; also absorbs legacy burst)
         # Icon + keyword bob together (large-area motion so a
         # held statement beat never reads frozen).
-        _gb = int(9 * math.sin(t * 2.6))
+        _gb = int(_mm["gbob"] * math.sin(t * 2.6))
         _pulse_rings(d, cx, cy0 + int(ch * 0.16), t, anchor)
         _icon(d, data.get("icon", "person"), cx,
               cy0 + int(ch * 0.16) + _gb + slide,
