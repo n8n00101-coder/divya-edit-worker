@@ -1146,6 +1146,34 @@ for _sz in [(1920, 1080), (1080, 1920)]:
 T("F6z FX transitions keep canvas size, portrait exact",
   not _tr_bad, f"bad={_tr_bad}")
 
+# F6aa (dec18): flash/stagger/ring/bar/underline/circle used fixed
+# portrait canvas — flash covered only left 1080/1920 of a landscape
+# long, stagger cropped a landscape item to nothing, bbox_ok judged
+# landscape elements against portrait SAFE. Size now from caller/item.
+from PIL import ImageDraw as _IDraw
+_cv_bad = []
+for _sz in [(1920, 1080), (1080, 1920)]:
+    _cx, _cy = _sz[0]//2, _sz[1]//2
+    _it = _PILImage.new("RGBA", _sz, (0, 0, 0, 0))
+    _IDraw.Draw(_it).rectangle([_sz[0]-220, _cy-100, _sz[0]-20, _cy+100],
+                                fill=(255, 0, 0, 255))
+    for _nm, _out in [
+            ("flash", _fxm.flash(0.05, 0, size=_sz)),
+            ("stagger", _fxm.stagger([_it], 1.0)),
+            ("ring", _fxm.ring_fill(_cx, _cy, 200, 50, 1, 0, size=_sz)),
+            ("bar", _fxm.bar_grow(100, _sz[1]-100, 100, 400, 1, 0, size=_sz)),
+            ("underline", _fxm.underline_draw(100, _sz[0]-100, _cy, 1, 0, size=_sz)),
+            ("circle", _fxm.circle_draw(_cx, _cy, 200, 1, 0, size=_sz))]:
+        if _out.size != _sz or not _out.getbbox():
+            _cv_bad.append((_nm, _sz, _out.size, _out.getbbox()))
+    _edge = _PILImage.new("RGBA", _sz, (0, 0, 0, 0))
+    _IDraw.Draw(_edge).rectangle([_cx-100, _cy-100, _cx+100, _cy+100],
+                                 fill=(255, 0, 0, 255))
+    if not _fxm.bbox_ok(_edge):
+        _cv_bad.append(("bbox_ok centre", _sz))
+T("F6aa FX overlay canvas size + bbox SAFE fractions, portrait exact",
+  not _cv_bad, f"bad={_cv_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

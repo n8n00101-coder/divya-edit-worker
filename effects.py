@@ -64,7 +64,11 @@ def bbox_ok(layer, scale=1.0):
     """safe-margin check at max scale. Returns True if inside SAFE."""
     b = transform(layer, scale).getbbox()
     if not b: return True
-    return b[0] >= SAFE[0] and b[1] >= SAFE[1] and b[2] <= SAFE[2] and b[3] <= SAFE[3]
+    # dec18: SAFE fractions of the LAYER canvas, not fixed portrait px —
+    # a landscape element at x=1800 (inside 1920) failed portrait SAFE.
+    _w, _h = layer.size
+    safe = (int(_w*.08), int(_h*.10), int(_w*.92), int(_h*.90))
+    return b[0] >= safe[0] and b[1] >= safe[1] and b[2] <= safe[2] and b[3] <= safe[3]
 def fit_safe(layer, max_scale=1.06):
     """shrink element until it stays inside SAFE at max_scale."""
     s = 1.0
@@ -134,7 +138,9 @@ def draw_on_line(points, t, st=0, d=.6, col=(255, 210, 0, 255), w=6, size=None):
     return L
 def stagger(items, t, st=0, gap=.12, fx=None, **kw):                                         # list
     """items: list of layers. Each enters gap seconds after the previous."""
-    fx = fx or pop_in; L = blank()
+    # dec18: canvas from the items — portrait blank() cropped a
+    # 1920x1080 landscape item to nothing (bbox None).
+    fx = fx or pop_in; L = blank(items[0].size if items else None)
     for i, it in enumerate(items): L.alpha_composite(fx(it, t, st+i*gap, **kw))
     return L
 
@@ -154,25 +160,28 @@ def glow(L, t, at, d=.5, col=(255, 210, 0), r=18):                              
     if k <= 0: return L
     g = Image.new("RGBA", L.size, col+(0,)); g.putalpha(L.getchannel("A").filter(ImageFilter.GaussianBlur(r)).point(lambda v: int(v*k)))
     out = Image.new("RGBA", L.size, (0, 0, 0, 0)); out.alpha_composite(g); out.alpha_composite(L); return out
-def flash(t, at, d=.18, col=(255, 255, 255)):                                                 # shock (full-screen, very short)
+def flash(t, at, d=.18, col=(255, 255, 255), size=None):                                      # shock (full-screen, very short)
+    # dec18: size param — fixed portrait covered only left 1080/1920
+    # of a landscape long frame.
     p = prog(t, at, d); a = int(120*(1-p)) if 0 < p < 1 else 0
-    return Image.new("RGBA", (W, H), col+(a,))
-def underline_draw(x0, x1, y, t, at, d=.3, col=(255, 210, 0, 255), w=8):                       # key word
-    return draw_on_line([(x0, y), (x1, y)], t, at, d, col, w)
-def circle_draw(cx, cy, r, t, at, d=.5, col=(255, 60, 60, 255), w=7):                          # warning, highlight
+    return Image.new("RGBA", size or (W, H), col+(a,))
+def underline_draw(x0, x1, y, t, at, d=.3, col=(255, 210, 0, 255), w=8, size=None):            # key word
+    return draw_on_line([(x0, y), (x1, y)], t, at, d, col, w, size=size)
+def circle_draw(cx, cy, r, t, at, d=.5, col=(255, 60, 60, 255), w=7, size=None):               # warning, highlight
     pts = [(cx+r*math.cos(a), cy+r*.8*math.sin(a)) for a in np.linspace(-2.2, 2*math.pi-2.0, 60)]
-    return draw_on_line(pts, t, at, d, col, w)
+    return draw_on_line(pts, t, at, d, col, w, size=size)
 def count_up(t, st, d, target, fmt="{:,.0f}", ease_fn=out_expo):                              # number
     return fmt.format(target*ease_fn(prog(t, st, d)))
-def ring_fill(cx, cy, r, pct, t, st, d=.9, col=(255, 210, 0, 255), bg=(255, 255, 255, 40), w=26):   # number (percent)
-    L = blank(); dr = ImageDraw.Draw(L); box = [cx-r, cy-r, cx+r, cy+r]
+def ring_fill(cx, cy, r, pct, t, st, d=.9, col=(255, 210, 0, 255), bg=(255, 255, 255, 40), w=26, size=None):   # number (percent)
+    L = blank(size); dr = ImageDraw.Draw(L); box = [cx-r, cy-r, cx+r, cy+r]
     dr.arc(box, 0, 360, fill=bg, width=w)
     e = -90+360*pct/100*out_cubic(prog(t, st, d))
     if e > -90: dr.arc(box, -90, e, fill=col, width=w)
     return L
-def bar_grow(x, y_base, bw, h_max, t, st, d=.6, col=(255, 210, 0, 255)):                       # compare, growth
-    h = h_max*out_back(prog(t, st, d), 1.2); L = blank()
-    ImageDraw.Draw(L).rounded_rectangle([x, y_base-h, x+bw, y_base], 10, fill=col); return L
+def bar_grow(x, y_base, bw, h_max, t, st, d=.6, col=(255, 210, 0, 255), size=None):            # compare, growth
+    h = h_max*out_back(prog(t, st, d), 1.2); L = blank(size)
+    rad = max(1, round(10*L.height/1920))  # portrait exact (10)
+    ImageDraw.Draw(L).rounded_rectangle([x, y_base-h, x+bw, y_base], rad, fill=col); return L
 
 # ================================================================ EXIT effects
 def fade_out(L, t, st, d=.25): return alpha(L, 1-smooth(prog(t, st, d)))
