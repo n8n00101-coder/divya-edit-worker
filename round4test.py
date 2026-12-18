@@ -1499,6 +1499,27 @@ if _vl4.getbbox() != (121, 635, 959, 925):
 T("F6am lib visual fills band on landscape, portrait exact",
   not _lv_bad, f"bad={_lv_bad}")
 
+# F6an: island band portrait-raw — landscape island never flagged
+# (top_dead always 0 on 1080-tall frame); band now scales with H.
+import compliance as _comp6an
+_isl_bad = []
+if not _comp6an.island_metrics((710, 432, 1210, 632),
+                               width=1920, height=1080)[0]:
+    _isl_bad.append("landscape island not flagged")
+if _comp6an.island_metrics((460, 322, 1460, 742),
+                           width=1920, height=1080)[0]:
+    _isl_bad.append("landscape decent flagged")
+if not _comp6an.island_metrics((340, 900, 740, 1150))[0]:
+    _isl_bad.append("portrait island changed")
+if _comp6an.island_metrics((40, 500, 1040, 1390))[0]:
+    _isl_bad.append("portrait full changed")
+_a6 = _comp6an.audit_central_island([(1, (710, 432, 1210, 632), False)],
+                                     width=1920, height=1080)
+if not (_a6 and _a6[0]["status"] == "FAIL"):
+    _isl_bad.append(("landscape A6 audit", _a6))
+T("F6an island band scales with frame height, portrait exact",
+  not _isl_bad, f"bad={_isl_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

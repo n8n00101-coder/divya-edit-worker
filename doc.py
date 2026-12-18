@@ -5544,7 +5544,7 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
             # v79.2 (item 8): full-screen compositions — a main
             # visual that is a small central island FAILs (A6); a
             # frame that cannot be judged reports UNVERIFIED.
-            _checks += _comp.audit_central_island(_islands)
+            _checks += _comp.audit_central_island(_islands, width=W, height=H)
         except Exception as _e:
             print("frame-fill audit failed:", str(_e)[:120])
         # v88: this chapter's director-designed silence windows

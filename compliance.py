@@ -1184,11 +1184,19 @@ def audit_frame_fill(frames):
 # margins on ALL four sides. A frame the check cannot judge (no
 # visual bbox at all) reports UNVERIFIED, never a silent PASS.
 # ------------------------------------------------------------------
-def island_metrics(vb, width=1080, height=1920, band=(480, 1410)):
+def island_metrics(vb, width=1080, height=1920, band=None):
     """(is_island, detail) for a visual bbox (x0, y0, x1, y1), or
     None when there is no bbox to judge."""
     if not vb:
         return None
+    if band is None:
+        # dec18: band was portrait-raw (480-1410) even when the
+        # caller passed landscape W/H — top_dead was always 0 on a
+        # 1080-tall frame (visual y0 < 480), so a true central
+        # island in a long/landscape film was never flagged and
+        # the enlarge round + A6 audit were dead there. Scale the
+        # band with frame height; portrait exact (480, 1410).
+        band = (480.0 * height / 1920.0, 1410.0 * height / 1920.0)
     x0, y0, x1, y1 = (float(v) for v in vb)
     w, h = max(0.0, x1 - x0), max(0.0, y1 - y0)
     if w <= 0 or h <= 0:
@@ -1207,7 +1215,7 @@ def island_metrics(vb, width=1080, height=1920, band=(480, 1410)):
     return island, detail
 
 
-def audit_central_island(frames):
+def audit_central_island(frames, width=1080, height=1920):
     """frames: iterable of (scene_no, visual_bbox, has_footage).
     FAIL for a graphic scene whose main visual is a small central
     island with dead margins on all sides; UNVERIFIED when a frame
@@ -1218,7 +1226,7 @@ def audit_central_island(frames):
     for no, vb, has_footage in frames:
         if has_footage:
             continue
-        m = island_metrics(vb)
+        m = island_metrics(vb, width=width, height=height)
         if m is None:
             out.append({"rule": "A6", "status": "UNVERIFIED",
                         "detail": "no visual layer on the sampled "
