@@ -254,6 +254,24 @@ def check_layout(layout):
         "stacked zone gaps: " + (", ".join(gap_bad)
                                   if gap_bad else "ok")
         + " (must be >= 0.004)"))
+    # Side safe margin: SIZE_RULES safe_margin_x is 0.04, but
+    # ALIGN_TOL drift alone pulls title/captions to x 0.021-0.979
+    # (card 0.030-0.968) — margin nearly halved, text against
+    # the frame edge / side UI, every other gate PASS
+    # (2026-12-18 audit). Zones must keep >= 0.035 each side
+    # (0.04 rule minus the same 0.005 slack as the GAP gate).
+    margin_bad = []
+    for name in zone_names:
+        z = zones.get(name)
+        if z and (float(z[0]) < 0.035 or float(z[2]) > 0.965):
+            margin_bad.append(
+                f"{name} x {round(float(z[0]), 5)}-"
+                f"{round(float(z[2]), 5)}")
+    checks.append(chk(
+        "HARK-LAYOUT-MARGIN", not margin_bad,
+        "zone side margins: " + (", ".join(margin_bad)
+                                  if margin_bad else "ok")
+        + " (must keep x within 0.035-0.965)"))
     # Tab UI safe area: captions must end above the bottom-20%
     # Shorts/Reels UI (0.80). ALIGN_TOL drift alone pushes the
     # default tab caption bottom 0.790 to 0.809 — inside the UI

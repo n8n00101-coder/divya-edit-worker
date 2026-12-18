@@ -2094,6 +2094,30 @@ for _prof in (None, "tab"):
 T("F6bq zone min-gap gate catches ALIGN_TOL squeeze drift",
   not _gap_bad, f"bad={_gap_bad}")
 
+# F6br: ALIGN_TOL drift pulls title/captions to x 0.021-0.979
+# and card to 0.030-0.968 — safe_margin_x 0.04 nearly halved,
+# text against the frame edge, ALIGN/ZONES/GAP all PASS. No
+# side-margin gate existed. Drifted zones must FAIL
+# HARK-LAYOUT-MARGIN while ALIGN still passes; clean plans
+# (both profiles) must PASS it.
+_margin_bad = []
+_mdrift = _lb.plan_layout([])
+_mdrift["zones"]["title"] = [0.021, 0.060, 0.979, 0.165]
+_mdrift["zones"]["captions"] = [0.021, 0.829, 0.979, 0.884]
+_mdrift["zones"]["card"] = [0.030, 0.235, 0.968, 0.773]
+_mgate = {c["rule"]: c["status"]
+          for c in _lb.check_layout(_mdrift)}
+if _mgate.get("HARK-LAYOUT-ALIGN") != "PASS" \
+        or _mgate.get("HARK-LAYOUT-MARGIN") != "FAIL":
+    _margin_bad.append(("drift", _mgate))
+for _prof in (None, "tab"):
+    _cgate = {c["rule"]: c["status"] for c in _lb.check_layout(
+        _lb.plan_layout([], profile=_prof))}
+    if _cgate.get("HARK-LAYOUT-MARGIN") != "PASS":
+        _margin_bad.append(("clean", _prof, _cgate))
+T("F6br side safe-margin gate catches ALIGN_TOL edge drift",
+  not _margin_bad, f"bad={_margin_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
