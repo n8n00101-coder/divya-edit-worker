@@ -13,6 +13,16 @@ import json, math, os, random, re, subprocess, sys
 
 W, H, FPS = 1080, 1920, 24
 YEL = (255, 196, 0); RED = (255, 59, 48); WHI = (255, 255, 255)
+
+
+def _endcard_metrics(height):
+    """(y, font_size) for the closing WHO TAUGHT US card.
+    dec18: y=860/font 96 were portrait-raw — on a 1920x1080
+    long film the card sat at 79.6% of frame height (portrait
+    44.8%, near centre) at 8.9% of height (portrait 5.0%).
+    Scale both with frame height; portrait exact (860, 96)."""
+    return (round(860 * height / 1920),
+            max(1, round(96 * height / 1920)))
 BLK = (10, 10, 10); GRY = (150, 150, 150)
 
 
@@ -1034,8 +1044,9 @@ def _render_film_canvas(plan, words, voice_wav, bg_clips, out_path):
                     (200, 200, 200))
             if t >= dur - 1.2 and not plan.get("tab_style"):  # Tab: no black endcard (frame QC fails black segments); last beat holds
                 d.rectangle([0, 0, W, H], fill=(5, 5, 8, 255))
-                _text_c(d, W // 2, 860, "WHO TAUGHT US", _font(96),
-                        WHI, glow=(60, 60, 60))
+                _ec_y, _ec_sz = _endcard_metrics(H)
+                _text_c(d, W // 2, _ec_y, "WHO TAUGHT US",
+                        _font(_ec_sz), WHI, glow=(60, 60, 60))
             proc.stdin.write(im.tobytes())
         proc.stdin.close(); proc.wait()
         mood = str(plan.get("music_mood") or "") or music_mood_for(

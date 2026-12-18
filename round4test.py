@@ -1578,6 +1578,21 @@ if any(c["rule"] == "R6" and "does not fit" in c["detail"]
 T("F6ap R6 title-fit floor/margin scaled, portrait exact",
   not _tf_bad, f"bad={_tf_bad}")
 
+# F6aq: hark endcard y=860/font 96 portrait-raw — landscape
+# 1920x1080 lo card 79.6% height daggara, font 8.9% height;
+# H-scale ippudu, portrait exact (860, 96).
+import hark_render as _hr6aq
+_ec_bad = []
+if _hr6aq._endcard_metrics(1920) != (860, 96):
+    _ec_bad.append(("portrait drift", _hr6aq._endcard_metrics(1920)))
+_ly, _lsz = _hr6aq._endcard_metrics(1080)
+if (_ly, _lsz) != (484, 54):
+    _ec_bad.append(("landscape", _ly, _lsz))
+if abs(_ly / 1080 - 860 / 1920) > 0.01 or abs(_lsz / 1080 - 96 / 1920) > 0.01:
+    _ec_bad.append(("relative drift", _ly / 1080, _lsz / 1080))
+T("F6aq hark endcard H-scaled, portrait exact",
+  not _ec_bad, f"bad={_ec_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
