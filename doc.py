@@ -3375,15 +3375,13 @@ def scene_frame(p, idx, t, return_layers=False):
         return _img, _vb, _lb, sc.get("_effect_choice"), _src_bb
     return _img
 
-def camera(im, idx, t, d, mood, move="push"):
-    # v29: the camera move VARIES per scene (push / pan / whip / drift / parallax),
-    # chosen by the look + scene seed. v27 cut it to push-in only because pan/whip
-    # pushed WIDE visuals off-screen — the fix is in scene_frame, which only
-    # allows a move for NARROW, centered visuals (WIDE_VISUALS get push-in only).
-    # The background is a separate fixed image and never scales/zooms.
-    # Works on RGB or RGBA.
-    z, dx, dy = 1.0, 0.0, 0.0
+def _camera_move(move, t, d):
+    # dec18: pan/whip/drift/parallax offsets (16/28/10/8/18px) were
+    # portrait-raw — horizontal travel read ~44% smaller relative
+    # width on 1920x1080, drift dy ~1.8x relative height. Scale dx
+    # with W, dy with H; portrait exact. Zoom is relative already.
     q = eio(t / max(d, 0.1))
+    z, dx, dy = 1.0, 0.0, 0.0
     if move == "push":  # slow 3.5% push-in (kit render.py: z = 1 + 0.035 * lt / D)
         z = 1.0 + 0.035 * q
     elif move == "pan":  # gentle horizontal pan
@@ -3394,8 +3392,22 @@ def camera(im, idx, t, d, mood, move="push"):
         z = 1.01 + 0.015 * q; dx = 10 * q; dy = 8 * q
     elif move == "parallax":  # zoom + opposite horizontal shift (reads as depth vs the fixed bg)
         z = 1.0 + 0.02 * q; dx = 18 - 36 * q
+    return z, dx * W / 1080.0, dy * H / 1920.0
+
+def camera(im, idx, t, d, mood, move="push"):
+    # v29: the camera move VARIES per scene (push / pan / whip / drift / parallax),
+    # chosen by the look + scene seed. v27 cut it to push-in only because pan/whip
+    # pushed WIDE visuals off-screen — the fix is in scene_frame, which only
+    # allows a move for NARROW, centered visuals (WIDE_VISUALS get push-in only).
+    # The background is a separate fixed image and never scales/zooms.
+    # Works on RGB or RGBA.
+    z, dx, dy = _camera_move(move, t, d)
     sx = sy = 0
-    if mood in ("tense", "excited") and t < 0.45: sx, sy = random.uniform(-14, 14), random.uniform(-14, 14)
+    if mood in ("tense", "excited") and t < 0.45:
+        # dec18: shake +-14 portrait-raw — 1.8x relative height on
+        # landscape; scale per axis, portrait exact.
+        sx = random.uniform(-14, 14) * W / 1080.0
+        sy = random.uniform(-14, 14) * H / 1920.0
     cw, ch = W / z, H / z; x0 = (W - cw) / 2 + dx + sx; y0 = (H - ch) / 2 + dy + sy
     return im.crop((int(x0), int(y0), int(x0 + cw), int(y0 + ch))).resize((W, H), Image.BILINEAR)
 

@@ -1019,6 +1019,21 @@ T("F6t parallax drift/shake scale to canvas, portrait exact, shade invariant",
   and _mv_l[1] == 3 and abs(_mv_p[2] - _mv_l[2]) < 1e-9,
   f"portrait={_mv_p} landscape={_mv_l}")
 
+
+# F6u (dec18): camera pan/whip/drift/parallax offsets + tense shake
+# portrait-raw — dx ~44% smaller relative width, dy/shake ~1.8x
+# relative height on landscape.
+_docm.W, _docm.H = 1080, 1920
+_cm_p = (_docm._camera_move("pan", 0, 4), _docm._camera_move("drift", 4, 4))
+_docm.W, _docm.H = 1920, 1080
+_cm_l = (_docm._camera_move("pan", 0, 4), _docm._camera_move("drift", 4, 4))
+_docm.W, _docm.H = 1080, 1920
+T("F6u camera offsets scale to canvas, portrait exact",
+  _cm_p[0][1] == -16.0 and _cm_p[1][1:] == (10.0, 8.0)
+  and abs(_cm_l[0][1] - -28.4444) < 1e-3
+  and abs(_cm_l[1][1] - 17.7778) < 1e-3 and _cm_l[1][2] == 4.5,
+  f"portrait={_cm_p} landscape={_cm_l}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
