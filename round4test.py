@@ -1833,7 +1833,9 @@ T("F6bc hark shrink floors H-scaled, portrait exact",
 # portrait-raw — landscape top size 6.1% of height vs 3.4%.
 _cap_bad = []
 if _hr6aw._caption_metrics(1920) != {"sizes": (66, 58, 50, 44),
-                                     "radius": 10}:
+                                     "radius": 10, "gap": 12,
+                                     "margin": 80, "y_off": 10,
+                                     "grow": 5, "shadow": 2}:
     _cap_bad.append(("portrait caption",
                      _hr6aw._caption_metrics(1920)))
 _lcap = _hr6aw._caption_metrics(1080)
@@ -1844,6 +1846,19 @@ if abs(_lcap["radius"] / 1080 - 10 / 1920) > 0.001:
     _cap_bad.append(("relative caption radius", _lcap))
 T("F6bd hark caption sizes/radius H-scaled, portrait exact",
   not _cap_bad, f"bad={_cap_bad}")
+
+# F6be: hark caption gap 12 / margin 80 / y_off 10 /
+# pop grow 5 / shadow 2 portrait-raw — landscape font
+# shrinks 0.5625x kaani constants full, gap font ki
+# ~1.8x relative.
+_cap2_bad = []
+_lcap2 = _hr6aw._caption_metrics(1080)
+for _k, _v in (("gap", 12), ("margin", 80), ("y_off", 10),
+               ("grow", 5), ("shadow", 2)):
+    if abs(_lcap2[_k] / 1080 - _v / 1920) > 0.001:
+        _cap2_bad.append((_k, _lcap2[_k], _v))
+T("F6be hark caption gap/margin/y/grow/shadow H-scaled",
+  not _cap2_bad, f"bad={_cap2_bad} landscape={_lcap2}")
 
 # ================= Fix 7: pack integrity =================
 import visual_director as VD

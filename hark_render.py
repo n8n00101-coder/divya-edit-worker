@@ -713,7 +713,8 @@ def _caption_metrics(height):
     k = height / 1920
     r = lambda v: max(1, round(v * k))
     return {"sizes": tuple(r(v) for v in (66, 58, 50, 44)),
-            "radius": r(10)}
+            "radius": r(10), "gap": r(12), "margin": r(80),
+            "y_off": r(10), "grow": r(5), "shadow": r(2)}
 
 def _caption_lines(words):
     """Caption lines never cross a sentence boundary (D5: fixed
@@ -753,18 +754,19 @@ def _draw_caption(d, words, lines, t, zone):
         ai = next((i for i, w in enumerate(words) if w["s"] > t),
                   len(words) - 1)
     line = next((L for L in lines if ai in L), lines[-1])
-    y = int(zone[1] * H) + 10
+    _cm2 = _caption_metrics(H)
+    y = int(zone[1] * H) + _cm2["y_off"]
     # Glyph-measured layout (D9 + CAP-CENTER): widths and the
     # highlight box come from each token's real glyph bbox;
     # the box pads the glyph equally on all four sides.
-    _cm2 = _caption_metrics(H)
     for size in _cm2["sizes"]:
         font = _font(size)
         toks = [str(words[i]["w"]).upper().strip(".,") for i in line]
         boxes = [d.textbbox((0, 0), tk, font=font) for tk in toks]
         pad_x, pad_y = _caption_pads(size)
-        widths = [(bb[2] - bb[0]) + 2 * pad_x + 12 for bb in boxes]
-        if sum(widths) <= W - 80:
+        widths = [(bb[2] - bb[0]) + 2 * pad_x + _cm2["gap"]
+                  for bb in boxes]
+        if sum(widths) <= W - _cm2["margin"]:
             break
     x = (W - sum(widths)) / 2
     for k, i in enumerate(line):
@@ -778,14 +780,15 @@ def _draw_caption(d, words, lines, t, zone):
             # equally on all sides so centering never breaks.
             pop = 1.0 - min(1.0, max(0.0,
                                      (t - float(words[i]["s"])) / 0.14))
-            grow = int(5 * pop)
+            grow = int(_cm2["grow"] * pop)
             d.rounded_rectangle(
                 [gx - pad_x - grow, y + bb[1] - pad_y - grow,
                  gx + tw + pad_x + grow, y + bb[3] + pad_y + grow],
                 radius=_cm2["radius"], fill=YEL)
             d.text((tx, y), tk, font=font, fill=BLK)
         else:
-            d.text((tx + 2, y + 2), tk, font=font, fill=(0, 0, 0))
+            d.text((tx + _cm2["shadow"], y + _cm2["shadow"]),
+                   tk, font=font, fill=(0, 0, 0))
             d.text((tx, y), tk, font=font, fill=WHI)
         x += widths[k]
 
