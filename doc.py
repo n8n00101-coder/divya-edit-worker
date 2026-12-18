@@ -2472,9 +2472,36 @@ def draw_scene_visual(vd, vlay, p, idx, sc, pt, cy, acc):
                       sc.get("value", ""), pt,
                       cy=int(round(cy * 1920.0 / H)), acc=acc, words=words,
                       vo=str(sc.get("vo") or ""))
-        vlay.alpha_composite(_fit_above_label(
-            fit_inside_canvas(_lay, W, H),
-            extra_scale=float(sc.get("_vis_scale", 1.0) or 1.0)))
+        # dec18: fit_inside_canvas shrank the WHOLE 1080x1920
+        # portrait canvas into landscape (scale 0.5625), so the
+        # content sat as a small island (~26% of frame width,
+        # ~48% of band height) unless _ff_fill later upscaled the
+        # already-shrunk layer up to 2.4x (blurry text). Crop the
+        # content from the full-res portrait layer and scale it
+        # ONCE to the visual band (94% band height / edge-margin
+        # width cap, centred) — landscape only happens on the
+        # long/chapter path, where the band fill is the intent.
+        _bb = _lay.getbbox()
+        if _bb:
+            _content = _lay.crop(_bb)
+            _lo, _hi = _zy(480), _zy(1410)
+            _f = min(0.94 * (_hi - _lo) / max(1, _content.height),
+                     (W - 2 * _edge_margin()) / max(1, _content.width))
+            _f *= float(sc.get("_vis_scale", 1.0) or 1.0)
+            # cap at _ff_fill's effective full-res upscale
+            # (2.4x on the 0.5625-shrunk layer = 1.35x) so a
+            # naturally small kind (counter) is not blown up
+            # ~3x into blur.
+            _f = min(_f, 1.35, (_hi - _lo) / max(1, _content.height),
+                     (W - 2 * _edge_margin()) / max(1, _content.width))
+            if abs(_f - 1.0) > 0.01:
+                _content = _content.resize(
+                    (max(1, int(_content.width * _f + 0.5)),
+                     max(1, int(_content.height * _f + 0.5))),
+                    Image.BICUBIC)
+            vlay.alpha_composite(_content,
+                                 ((W - _content.width) // 2,
+                                  _lo + ((_hi - _lo) - _content.height) // 2))
 
 
 # v35 (Ajju 2026-11-11: effects fall ONE ON TOP OF ANOTHER through the whole

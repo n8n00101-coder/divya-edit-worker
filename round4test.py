@@ -1434,6 +1434,33 @@ _doc2.W, _doc2.H = 1080, 1920
 T("F6ak create visual centred on landscape, portrait exact",
   not _cv_bad, f"bad={_cv_bad}")
 
+# F6al: landscape create visuals were a small island (~26% frame
+# width) because fit_inside_canvas shrank the whole portrait
+# canvas (0.5625) and only _ff_fill (full_frame plans) upscaled
+# the shrunk layer back (blurry). Content is now cropped from
+# the full-res portrait layer and scaled once to the band
+# (94% band height, capped 1.35x full-res upscale), centred,
+# even without full_frame; portrait stays pixel-exact (F6ak).
+_cv2_bad = []
+for _kind2 in ("versus", "chat", "list"):
+    _doc2.W, _doc2.H = 1920, 1080
+    _doc2._FF_ACTIVE = False
+    _vl2 = _Im2.new("RGBA", (1920, 1080), (0, 0, 0, 0))
+    _doc2.draw_scene_visual(
+        _Id2.Draw(_vl2, "RGBA"), _vl2, {"topic": "x"}, 0,
+        {"visual": _kind2, "value": "", "d": 4.0, "vo": ""},
+        2.0, _doc2._zy(945), (255, 210, 0))
+    _bb3 = _vl2.getbbox()
+    _span2 = _doc2._zy(1410) - _doc2._zy(480)
+    if not _bb3 or (_bb3[3] - _bb3[1]) < 0.85 * _span2:
+        _cv2_bad.append((_kind2, "island", _bb3))
+    if _bb3 and (_bb3[1] < _doc2._zy(480) or _bb3[3] > _doc2._zy(1410)
+                 or abs((_bb3[0] + _bb3[2]) / 2 - 960) > 4):
+        _cv2_bad.append((_kind2, "band/centre", _bb3))
+_doc2.W, _doc2.H = 1080, 1920
+T("F6al landscape create visual fills band, centred",
+  not _cv2_bad, f"bad={_cv2_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
