@@ -759,6 +759,35 @@ finally:
     doc.W, doc.H = _W0, _H0
     doc._BASE.clear(); doc._OUTRO.clear()
 
+
+# F6e (dec18): label() pops/alpha/underline saturate by ~0.8s but
+# shadow+text re-measured/re-drew every frame. Static overlay crop
+# cache; animating frames unchanged; composite over the pattern-
+# break highlight bar must match the direct draw exactly.
+doc._LABEL.clear()
+def _lab(t, bar=False, text="THE BILL IS LYING", direct=False):
+    _im = doc.Image.new("RGBA", (doc.W, doc.H), (0, 0, 0, 0))
+    _d = doc.ImageDraw.Draw(_im, "RGBA")
+    if bar:
+        _d.rectangle([90, 205, 990, 365], fill=(255, 210, 0, 90))
+    (doc._label_draw if direct else doc.label)(
+        _d, text, t, (255, 120, 0), 0, keyword="BILL",
+        **({} if direct else {"static_cache": not bar}))
+    return _im
+_a1 = _lab(0.1)                      # animating: no cache entry
+_n_anim = len(doc._LABEL)
+_s1 = _lab(2.0); _s1.putpixel((0, 0), (255, 0, 0))  # mutate handed frame
+_s2 = _lab(5.0)
+_sd = _lab(2.0, direct=True)
+_b1 = _lab(2.0, bar=True); _bd = _lab(2.0, bar=True, direct=True)
+_o1 = _lab(2.0, text="OTHER TITLE HERE")
+T("F6e static label cached once, exact vs direct draw, bar composite exact",
+  _n_anim == 0 and len(doc._LABEL) == 2
+  and _s2.tobytes() == _sd.tobytes() and _b1.tobytes() == _bd.tobytes()
+  and _a1.tobytes() != _s2.tobytes(),
+  f"cache anim={_n_anim} after={len(doc._LABEL)}")
+doc._LABEL.clear()
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

@@ -1937,7 +1937,7 @@ def _label_width(d, text):
     return sum(d.textlength(w, font=anton(size)) + 2 for w in words) - 2
 
 
-def label(d, text, t, acc, idx, look=None, keyword=None, scale=1.0):
+def _label_draw(d, text, t, acc, idx, look=None, keyword=None, scale=1.0):
     # v36 (Blind A1/A4/C6 — fixed zones): the scene label ("title") lives in
     # the TITLE zone y 120-450 (frame), NOT at the bottom — it used to sit at
     # y 1190, inside the visual band, which is why "THE BILL" sat on the
@@ -1991,6 +1991,38 @@ def label(d, text, t, acc, idx, look=None, keyword=None, scale=1.0):
     if ul > 0:
         _uw = sum(d.textlength(w + " ", font=f) for w in lines[-1])
         d.rectangle([(W - _uw) / 2, 405, (W - _uw) / 2 + ul, 415], fill=acc)
+
+
+# dec18: label() word pops + alpha + underline all saturate by
+# t >= max(0.75, 0.05+(nwords-1)*0.07+0.3) — after that the label
+# is STATIC, yet it re-measured and re-drew shadow+text every
+# frame (~7.5ms/frame measured). Cache the finished label as a
+# cropped transparent overlay and source-over composite just that
+# crop; animating frames take the old path unchanged. Bounded.
+_LABEL = {}
+def label(d, text, t, acc, idx, look=None, keyword=None, scale=1.0, static_cache=True):
+    _n = len((text or "").split())
+    _static_t = max(0.75, 0.05 + max(0, _n - 1) * 0.07 + 0.3)
+    _im = getattr(d, "_image", None)
+    # PIL RGBA draw blending over a translucent destination (the
+    # pattern-break highlight bar) is NOT source-over, so the
+    # cached composite would shift edge pixels there — that
+    # caller passes static_cache=False and keeps the old draw.
+    if (not static_cache or t < _static_t or _im is None
+            or _im.size != (W, H) or _im.mode != "RGBA"):
+        return _label_draw(d, text, t, acc, idx, look, keyword=keyword, scale=scale)
+    key = (text, tuple(acc), keyword or "", float(scale or 1.0), W, H)
+    if key not in _LABEL:
+        if len(_LABEL) >= 16:
+            _LABEL.clear()
+        _ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        _label_draw(ImageDraw.Draw(_ov, "RGBA"), text, _static_t, acc, idx,
+                    look, keyword=keyword, scale=scale)
+        _bb = _ov.getbbox()
+        _LABEL[key] = (_ov.crop(_bb), (_bb[0], _bb[1])) if _bb else None
+    _hit = _LABEL[key]
+    if _hit is not None:
+        _im.alpha_composite(_hit[0], _hit[1])
 
 
 def _split_lines(words, d, size):
@@ -3113,7 +3145,7 @@ def scene_frame(p, idx, t, return_layers=False):
         if not nolabel:
             _lw = _label_width(ld, sc["label"])
             ld.rectangle([(W - _lw) / 2 - 24, 205, (W + _lw) / 2 + 24, 365], fill=(255, 210, 0, 90))
-        label(ld, sc["label"], label_t, acc, idx, look, keyword=_kw, scale=float(p.get("title_scale") or 1.0)) if not nolabel else None
+        label(ld, sc["label"], label_t, acc, idx, look, keyword=_kw, scale=float(p.get("title_scale") or 1.0), static_cache=False) if not nolabel else None
     elif layout == 2:  # compact: visual lower/smaller
         draw_scene_visual(vd, vlay, p, idx, sc, pt, 1050, acc)
         label(ld, sc["label"], label_t, acc, idx, look, keyword=_kw, scale=float(p.get("title_scale") or 1.0)) if not nolabel else None
