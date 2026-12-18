@@ -1262,6 +1262,48 @@ for _sz in ((1920, 1080), (1080, 1920)):
 T("F6ae _xf canvas/centre from layer, portrait exact",
   not _xf_bad, f"bad={_xf_bad}")
 
+# F6af: transitions_lib blur/whip/rgb-split offsets were portrait-raw
+# px — landscape rgb shift was 1.25% of width vs 2.22% portrait, blur
+# radius 1.67% of height vs 0.94%. Axis-scaled now; intensity std-dev
+# fractions must match across canvases and portrait stays exact.
+import transitions_lib as _tl
+import numpy as _np
+def _std_frac(_o, _axis, _dim):
+    _a = _np.asarray(_o.convert("L"), dtype=_np.float64)
+    _prof = _a.sum(axis=1) if _axis == 1 else _a.sum(axis=0)
+    _idx = _np.arange(_dim)
+    _m = (_prof*_idx).sum()/_prof.sum()
+    return float(_np.sqrt((_prof*(_idx-_m)**2).sum()/_prof.sum())/_dim)
+_tl_bad = []
+_tl_fracs = {}
+for _sz in [(1920, 1080), (1080, 1920)]:
+    _A = _Im.new("RGB", _sz, (0, 0, 0))
+    _cx, _cy = _sz[0]//2, _sz[1]//2
+    _dx, _dy = _sz[0]//216, _sz[1]//384  # portrait dot half-size 5,5
+    _ID.Draw(_A).rectangle([_cx-_dx, _cy-_dy, _cx+_dx, _cy+_dy],
+                           fill=(255, 255, 255))
+    _o = _tl.BY_NAME["rgb_split_24"]["fn"](_A, _A.copy(), 0.5)
+    _r = _o.split()[0].getbbox()
+    _tl_fracs[("rgb", _sz)] = (_r[0]-(_cx-_dx))/_sz[0]
+    if _sz == (1080, 1920) and _r[0]-(_cx-_dx) != 24:
+        _tl_bad.append(("portrait rgb shift", _r))
+    _o = _tl.BY_NAME["blur_dissolve_1.0_smooth"]["fn"](_A, _A.copy(), 0.5)
+    _tl_fracs[("blur", _sz)] = _std_frac(_o, 1, _sz[1])
+    _bb = _o.convert("L").point(lambda v: 255 if v > 10 else 0).getbbox()
+    if _sz == (1080, 1920) and _bb != (527, 947, 554, 974):
+        _tl_bad.append(("portrait blur changed", _bb))
+    _o = _tl.BY_NAME["whip_left_1.0"]["fn"](_A, _A.copy(), 0.5)
+    _tl_fracs[("whip", _sz)] = _std_frac(_o, 0, _sz[0])
+    _bb = _o.convert("L").point(lambda v: 255 if v > 10 else 0).getbbox()
+    if _sz == (1080, 1920) and _bb != (563, 955, 580, 966):
+        _tl_bad.append(("portrait whip changed", _bb))
+for _k in ("rgb", "blur", "whip"):
+    if abs(_tl_fracs[(_k, (1920, 1080))]
+           - _tl_fracs[(_k, (1080, 1920))]) > 0.001:
+        _tl_bad.append((_k, _tl_fracs))
+T("F6af transitions_lib px axis-scaled, portrait exact",
+  not _tl_bad, f"bad={_tl_bad} fracs={_tl_fracs}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

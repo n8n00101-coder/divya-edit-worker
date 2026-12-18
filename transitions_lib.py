@@ -166,7 +166,8 @@ def make_zoom_tr(kind, strength, ease):
         q = e(p); w, h = A.size
         if kind == "zoom_through":
             a = _scale_center(A, 1+strength*q); b = _scale_center(B, 1/(1+strength*(1-q))*1.0 if q > 0 else .01)
-            if q < .5: return Image.blend(a, a.filter(ImageFilter.GaussianBlur(8*q)), .5)
+            # dec18: blur radius is portrait px — height-scaled, portrait exact.
+            if q < .5: return Image.blend(a, a.filter(ImageFilter.GaussianBlur(8*q*h/1920)), .5)
             return Image.blend(a, _scale_center(B, 1+strength*(1-q)), min(1, (q-.4)/.6))
         if kind == "zoom_out":
             return Image.blend(_scale_center(A, max(.05, 1-.5*strength*q)), _scale_center(B, 1+.3*strength*(1-q)), q)
@@ -174,14 +175,15 @@ def make_zoom_tr(kind, strength, ease):
             a = _scale_center(A, 1+strength*q, rot=90*q*strength); b = _scale_center(B, 1+strength*(1-q), rot=-90*(1-q)*strength)
             return Image.blend(a, b, q)
         if kind == "blur_dissolve":
-            r = 18*strength*math.sin(math.pi*q)
+            r = 18*strength*math.sin(math.pi*q)*h/1920  # dec18: portrait-px radius, height-scaled
             return Image.blend(A, B, q).filter(ImageFilter.GaussianBlur(r)) if r > .5 else Image.blend(A, B, q)
         if kind.startswith("whip_"):
             d = kind.split("_")[1]; dx, dy = DIRS[d]; out = make_motion_tr("push", d, "expo")(A, B, p)
             k = int(2 + 60*strength*math.sin(math.pi*q))
             arr = _arr(out); acc = np.zeros_like(arr)
             for i in range(0, k, max(1, k//6)):
-                acc += np.roll(arr, (i*dy, i*dx), axis=(0, 1))
+                # dec18: streak offsets are portrait px — axis-scaled, portrait exact.
+                acc += np.roll(arr, (round(i*dy*h/1920), round(i*dx*w/1080)), axis=(0, 1))
             return _img(acc/len(range(0, k, max(1, k//6))))
         if kind.startswith("stretch_"):
             vertical = kind.endswith("v")
@@ -214,7 +216,8 @@ def make_color_tr(kind, param, ease):
             n = max(1, int(param*math.sin(math.pi*q)))+1; src = A if q < .5 else B
             return src.resize((max(1, w//n), max(1, h//n)), Image.NEAREST).resize((w, h), Image.NEAREST)
         if kind == "rgb_split":
-            src = _arr(A if q < .5 else B); k = int(param*math.sin(math.pi*q))
+            # dec18: split offset is portrait px — width-scaled, portrait exact.
+            src = _arr(A if q < .5 else B); k = int(param*math.sin(math.pi*q)*w/1080)
             out = src.copy(); out[..., 0] = np.roll(src[..., 0], k, 1); out[..., 2] = np.roll(src[..., 2], -k, 1)
             return _img(out)
         if kind == "posterize":
