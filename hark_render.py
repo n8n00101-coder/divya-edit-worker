@@ -15,6 +15,14 @@ W, H, FPS = 1080, 1920, 24
 YEL = (255, 196, 0); RED = (255, 59, 48); WHI = (255, 255, 255)
 
 
+def _footer_metrics(height):
+    """Footer wordmark font size. dec18: 28 landscape / 34
+    portrait were raw constants — height-relative the
+    landscape footer read 2.59% of frame height vs portrait
+    1.77% (~1.46x heavier). Scale with frame height;
+    portrait exact (34), landscape 19."""
+    return max(1, round(34 * height / 1920))
+
 def _endcard_metrics(height):
     """(y, font_size) for the closing WHO TAUGHT US card.
     dec18: y=860/font 96 were portrait-raw — on a 1920x1080
@@ -1364,7 +1372,7 @@ def _render_film_canvas(plan, words, voice_wav, bg_clips, out_path):
             _draw_caption(d, words, lines, t, zones["captions"])
             _text_c(d, W // 2, int(zones["footer"][1] * H),
                     "W H O   T A U G H T   U S",
-                    _font(28 if W > H else 34),
+                    _font(_footer_metrics(H)),
                     (200, 200, 200))
             if t >= dur - 1.2 and not plan.get("tab_style"):  # Tab: no black endcard (frame QC fails black segments); last beat holds
                 d.rectangle([0, 0, W, H], fill=(5, 5, 8, 255))

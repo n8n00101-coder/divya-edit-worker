@@ -1892,6 +1892,20 @@ if abs((_lx0 + _lx1) / 2 - 960) > 2:
 T("F6bg hark default beat card axis-scaled, portrait exact",
   not _dc_bad, f"bad={_dc_bad}")
 
+# F6bh: hark footer font 28 landscape / 34 portrait raw —
+# height-relative landscape ~1.46x heavier. H-scaled,
+# portrait exact.
+_ff_bad = []
+if _hr6aw._footer_metrics(1920) != 34:
+    _ff_bad.append(("portrait", _hr6aw._footer_metrics(1920)))
+if _hr6aw._footer_metrics(1080) != 19:
+    _ff_bad.append(("landscape", _hr6aw._footer_metrics(1080)))
+if abs(_hr6aw._footer_metrics(1080) / 1080
+       - _hr6aw._footer_metrics(1920) / 1920) > 0.001:
+    _ff_bad.append(("relative mismatch", _hr6aw._footer_metrics(1080)))
+T("F6bh hark footer font H-scaled, portrait exact",
+  not _ff_bad, f"bad={_ff_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
