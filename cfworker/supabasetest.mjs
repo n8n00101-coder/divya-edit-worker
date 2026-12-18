@@ -26,19 +26,21 @@ const GOOD = "sbp_" + "A".repeat(36);
 const MULTI = "sbp_" + "B".repeat(36);
 const SCOPED = "sbp_" + "C".repeat(36);
 const BAD = "sbp_" + "D".repeat(36);
+const EMPTY = "sbp_" + "E".repeat(36);
 const PUB = "sb_publishable_" + "P".repeat(24);
 const SECRET = "sb_secret_" + "S".repeat(24);
 const ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." + "a".repeat(40);
 const REF1 = "abcdefghijklmnopqrst";
 const REF2 = "tsrqponmlkjihgfedcba";
 const REF3 = "zzzzzzzzzzzzzzzzzzzz";
-let sbCalls = [], rateLimited = false, created = false;
+let sbCalls = [], rateLimited = false, created = false, emptyCreated = false;
 let sbQueries = [], probeVal = "", badCatalog = false, authEmail = false;
 const SMTP_FAKE = "smtp_fake_" + "X".repeat(20);
 const projectsFor = tok => {
   const base = [{ ref: REF1, name: "todo-db", organization_slug: "org-one", region: "ap-south-1", status: "ACTIVE_HEALTHY", created_at: "2026-12-01T00:00:00Z" },
                 { ref: REF3, name: "legacy-db", organization_slug: "org-one", region: "ap-south-1", status: "ACTIVE_HEALTHY", created_at: "2026-12-01T00:00:00Z" }];
   if (created && tok === GOOD) base.push({ ref: REF2, name: "shop-app", organization_slug: "org-one", region: "ap-south-1", status: "COMING_UP", created_at: "2026-12-13T00:00:00Z" });
+  if (tok === EMPTY) return emptyCreated ? [{ ref: REF2, name: "julie-app", organization_slug: "org-one", region: "ap-south-1", status: "ACTIVE_HEALTHY", created_at: "2026-12-18T00:00:00Z" }] : [];
   return tok === SCOPED ? base.slice(0, 1) : base;
 };
 globalThis.fetch = async (url, opts = {}) => {
@@ -54,7 +56,7 @@ globalThis.fetch = async (url, opts = {}) => {
     const tok = String((opts.headers || {}).Authorization || "").replace(/^Bearer /, "");
     let body = null; try { body = opts.body ? JSON.parse(opts.body) : null; } catch {}
     sbCalls.push({ method: opts.method || "GET", path: u.slice("https://api.supabase.com".length), tok, body });
-    if (![GOOD, MULTI, SCOPED].includes(tok)) return Response.json({ message: "unauthorized" }, { status: 401 });
+    if (![GOOD, MULTI, SCOPED, EMPTY].includes(tok)) return Response.json({ message: "unauthorized" }, { status: 401 });
     const pathOnly = u.slice("https://api.supabase.com".length);
     if (rateLimited) return Response.json({ message: "too many requests" }, { status: 429 });
     if (pathOnly === "/v1/organizations") {
@@ -63,10 +65,12 @@ globalThis.fetch = async (url, opts = {}) => {
     }
     if (pathOnly === "/v1/projects" && (opts.method || "GET") === "GET") return Response.json(projectsFor(tok));
     if (pathOnly === "/v1/projects" && opts.method === "POST") {
-      created = true;
+      if (tok === EMPTY) emptyCreated = true; else created = true;
       return Response.json({ ref: REF2, name: body.name, organization_slug: body.organization_slug, region: "ap-south-1", status: "COMING_UP", created_at: "2026-12-13T00:00:00Z" }, { status: 201 });
     }
     if (pathOnly === `/v1/projects/${REF1}/api-keys?reveal=true`)
+      return Response.json([{ type: "secret", name: "default", api_key: SECRET }, { type: "publishable", name: "default", api_key: PUB }]);
+    if (pathOnly === `/v1/projects/${REF2}/api-keys?reveal=true`)
       return Response.json([{ type: "secret", name: "default", api_key: SECRET }, { type: "publishable", name: "default", api_key: PUB }]);
     if (pathOnly === `/v1/projects/${REF3}/api-keys?reveal=true`)
       return Response.json([{ type: "legacy", name: "service_role", api_key: SECRET }, { type: "legacy", name: "anon", api_key: ANON }]);
@@ -180,7 +184,7 @@ const u = freshUser();
   const id = store.get(`chatpending:${u5.num}:supabase`);
   check(r.json.intent === "supabase" && r.json.pending && r.json.blocker === "no_supabase_token" && id && /pending/.test(r.json.reply), "chat without token: pending + exact blocker", r.json); }
 { const r = await chat(u, "Supabase setup cheyu");
-  check(r.json.intent === "supabase" && r.json.connected && r.json.pending === false && r.json.projects.length === 3 && !r.text.includes(GOOD), "chat with token: real project list", r.json); }
+  check(r.json.intent === "supabase" && r.json.connected && r.json.pending === false && r.json.setup && r.json.setup.verified && r.json.project.ref === REF1 && !r.text.includes(GOOD), "chat order + token: Julie herself wires healthy project + verified setup, no user ask", r.json); }
 { const r = await chat(u, "create a todo app with Supabase database");
   const j = jobsOf(u.num, "agent")[0];
   check(r.json.intent === "fullstack" && r.json.agent_started && r.json.stages && r.json.stages[0].id === "supabase" && r.json.stages[0].status === "done" && j && j.task.includes(`SUPABASE_URL=https://${REF1}.supabase.co`) && j.task.includes(PUB), "wired Supabase env reaches the frontend agent job; supabase stage done", r.json);
@@ -219,9 +223,15 @@ const u = freshUser();
   check(r.json.intent === "supabase" && r.json.pending === false && r.json.setup && r.json.setup.template === "todo" && r.json.setup.tables.includes("todos") && !r.text.includes(GOOD) && !r.text.includes(SMTP_FAKE), "chat todo schema: fixed template verified (mocked)", r.json); }
 { const u7 = freshUser();
   await call("POST", "/api/supabase/connect", { token: GOOD, consent: true }, auth(u7));
-  const before = sbQueries.length;
   const r = await chat(u7, "Supabase schema setup cheyu");
-  check(r.json.pending && r.json.blocker === "project_not_wired" && sbQueries.length === before, "chat schema without wired project: pending, no DDL", r.json); }
+  check(r.json.pending === false && r.json.setup && r.json.setup.verified && store.get(`usupabase:${u7.num}`), "chat schema without wired project: Julie wires + verifies herself", r.json); }
+// --- Empty account: Julie creates julie-app, honest COMING_UP, resume verifies ---
+{ const u8 = freshUser();
+  await call("POST", "/api/supabase/connect", { token: EMPTY, consent: true }, auth(u8));
+  const r1 = await chat(u8, "Supabase setup cheyu");
+  check(r1.json.pending && r1.json.blocker === "project_coming_up" && r1.json.project.ref === REF2 && !!(rec(`ukey:${u8.num}:supabase:db:${REF2}`) || {}).ct, "empty account: Julie creates julie-app herself, db pass sealed, COMING_UP honest pending", r1.json);
+  const r2 = await chat(u8, "Supabase setup cheyu");
+  check(r2.json.pending === false && r2.json.setup && r2.json.setup.verified && r2.json.setup.probe_read_write && !r2.text.includes(EMPTY) && !r2.text.includes(SECRET), "resume after healthy: schema/Auth/RLS/storage/env/probe verified, no secret", r2.json); }
 
 console.log(`\n${passes} pass, ${fails} fail`);
 process.exit(fails ? 1 : 0);

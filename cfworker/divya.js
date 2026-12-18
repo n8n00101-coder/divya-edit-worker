@@ -5545,6 +5545,34 @@ async function supabaseApplyTemplate(env, n, token, ref, template, siteUrl) {
   await env.KV.put(`usupabase-setup:${n}:${ref}`, JSON.stringify(state));
   return { ok: true, project: { ref, name: own.proj.name, url: own.proj.url, status: own.proj.status }, setup: state, env_names: ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"], secret_included: false };
 }
+// Julie herself, one explicit order (Ajju 2026-12-18): token connected
+// -> pick the account's healthy project or create "julie-app" in its
+// first organization -> fixed-template schema/Auth/RLS/storage + env
+// wiring + probe read/write. Never asks the user for a name/go-ahead
+// again; a COMING_UP project is honest pending, re-order resumes it.
+async function supabaseEnsureSetup(env, n, token, template) {
+  const wired = await supabaseWiring(env, n);
+  if (wired) { const s = await supabaseSetupState(env, n, wired.ref); if (s && s.template === template) return { ok: true, project: { ref: wired.ref, name: wired.name || "", url: wired.url, status: "ACTIVE_HEALTHY" }, setup: s, already: true }; return supabaseApplyTemplate(env, n, token, wired.ref, template, ""); }
+  const lp = await supabaseCall(token, "GET", "/v1/projects");
+  if (!lp.ok) return { ok: false, stage: "project", provider: lp };
+  const projects = (Array.isArray(lp.data) ? lp.data : []).map(supabaseProjectView).filter(Boolean);
+  let proj = projects.find(x => x.status === "ACTIVE_HEALTHY") || projects[0] || null;
+  if (!proj) {
+    const lo = await supabaseCall(token, "GET", "/v1/organizations");
+    if (!lo.ok) return { ok: false, stage: "organization", provider: lo };
+    const orgs = (Array.isArray(lo.data) ? lo.data : []).map(supabaseOrgView).filter(Boolean);
+    if (!orgs.length) return { ok: false, stage: "organization", blocker: "no_organization" };
+    const dbPass = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, "0")).join("") + "Aa1!";
+    const cr = await supabaseCall(token, "POST", "/v1/projects", { name: "julie-app", organization_slug: orgs[0].slug, db_pass: dbPass });
+    if (!cr.ok) return { ok: false, stage: "project_create", provider: cr };
+    proj = supabaseProjectView(cr.data);
+    if (!proj) return { ok: false, stage: "project_create", blocker: "no_project_ref" };
+    try { await env.KV.put(`ukey:${n}:supabase:db:${proj.ref}`, JSON.stringify({ ct: await sealKey(env, n, `supabase:db:${proj.ref}`, dbPass), at: Date.now(), ok: true, who: "Supabase", source: "divya" })); } catch {}
+    return { ok: false, stage: "project", blocker: "project_coming_up", project: proj, created: true };
+  }
+  if (proj.status && proj.status !== "ACTIVE_HEALTHY") return { ok: false, stage: "project", blocker: "project_coming_up", project: proj };
+  return supabaseApplyTemplate(env, n, token, proj.ref, template, "");
+}
 // ---- per-user API keys (AES-GCM, key = Worker secret APP_KEK), own brain, daily video quota ----
 const KEYPROV = {
   groq: { name: "Groq", test: async k => { const r = await fetch("https://api.groq.com/openai/v1/models", { headers: { Authorization: `Bearer ${k}` } }); return { ok: r.ok, status: r.status, who: r.ok ? "Groq" : "" }; } },
@@ -12623,11 +12651,7 @@ async function fullstackRunStage(env, u, lang, plan, stage) {
   if (stage === "supabase") {
     const token = await supabaseTokenFor(env, u.n);
     if (!token) return { status: "blocked", blocker: "no_supabase_token", note: en ? "Julie connects it herself in mini; OTP from connected email and Yes clicks are hers" : "Julie ne mini lo connect chesthundhi; OTP connected email nunchi, Yes clicks kuda thanave" };
-    const wired = await supabaseWiring(env, u.n);
-    if (!wired) return { status: "blocked", blocker: "project_not_wired", note: en ? "Julie wires the project herself after sign-in" : "sign-in tarvatha project ni Julie ne wire chesthundhi" };
-    const setup = await supabaseSetupState(env, u.n, wired.ref);
-    if (setup) return { status: "done", note: `schema verified (${setup.template})` };
-    const done = await supabaseApplyTemplate(env, u.n, token, wired.ref, /\\btodo\\b/i.test(plan.request || "") ? "todo" : "app_basics", "");
+    const done = await supabaseEnsureSetup(env, u.n, token, /\btodo\b/i.test(plan.request || "") ? "todo" : "app_basics");
     if (done.ok) return { status: "done", note: `schema/Auth/RLS verified (${done.setup.template})` };
     return { status: "blocked", blocker: done.blocker || ("provider_" + ((done.provider && done.provider.status) || "network")), note: "stopped at " + (done.stage || "setup") };
   }
@@ -12947,37 +12971,25 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     return { reply: vgReply(updated, en), intent: "video-link-setup", pending: true, pending_job: rec.id, video_guide_state: updated.state };
   }
   if (it.kind === "supabase") {
+    // Explicit chat order = whole-task Allow for this stage (Ajju
+    // 2026-12-18): Julie herself connects (mini sign-in, OTP from
+    // connected email, teach-first captcha), then project -> schema/
+    // Auth/RLS/storage -> env -> probe. User is never asked again.
+    await wholeTaskConsentRecord(env, u.n, ["supabase"], "explicit-chat-order").catch(() => {});
     const token = await supabaseTokenFor(env, u.n);
     if (!token) {
-      const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: "no_supabase_token", nextStage: "connect the user's own authorized Supabase token in the secure card, then project list/create + app env wiring" });
-      return { reply: en ? "This is my work now, saved as pending — I will connect the data place myself. OTP from your connected email and Yes clicks are mine too; never send any token or password in chat. Nothing is configured yet and I won't fake it." : "Idhi naa pani ippudu, pending ga save chesa — data save ayye chotu nene connect chestha. OTP connected email nunchi nene chadivi enter chestha, Yes clicks kuda naave; token, password chat lo eppudu pampaku. Inka emi configure avvaledu, fake ga cheppanu.", intent: "supabase", pending: true, pending_job: rec.id, blocker: "no_supabase_token" };
+      const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: "no_supabase_token", nextStage: "Julie signs in herself in mini (OTP from connected email, teach-first captcha), creates the access token and connects it in the secure card — never in chat — then project + schema/Auth/RLS/storage + env + probe" });
+      const pt = await chatPhoneTaskCreate(env, u.n, "Supabase setup: open supabase.com in mini, sign in with the user's own account (OTP from connected email, Yes clicks yours, captcha: no-captcha route first, else show in chat and teach simple Telugu first, never solve it yourself), create an access token and connect it through Julie's secure Supabase card (never paste it in chat), then report done so setup continues").catch(() => null);
+      return { reply: en ? "This is my work now, saved as pending — I will connect the data place myself in my mini. OTP from your connected email and Yes clicks are mine too; never send any token or password in chat. Nothing is configured yet and I won't fake it." : "Idhi naa pani ippudu, pending ga save chesa — data save ayye chotu nene mini lo connect chestha. OTP connected email nunchi nene chadivi enter chestha, Yes clicks kuda naave; token, password chat lo eppudu pampaku. Inka emi configure avvaledu, fake ga cheppanu.", intent: "supabase", pending: true, pending_job: rec.id, blocker: "no_supabase_token", ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
     }
-    if (/\b(schema|tables?|rls|storage|migration|auth)\b/i.test(raw)) {
-      // Explicit schema order in chat = consent for the FIXED template
-      // on the already-wired project only; no wired project, no DDL.
-      const wired0 = await supabaseWiring(env, u.n);
-      if (!wired0) {
-        const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: "project_not_wired", nextStage: "wire a Supabase project first, then fixed-template schema/Auth/RLS/storage setup + probe read/write" });
-        return { reply: en ? "Supabase schema setup is pending — no project is wired yet, so no tables were touched. Wire a project first, then I will run the fixed schema/Auth/RLS/storage template myself." : "Supabase schema setup pending — project inka wire avvaledu, andhuke tables emi touch cheyyaledhu. Mundhu project wire cheyyi, tarvatha fixed schema/Auth/RLS/storage template nene run chestha.", intent: "supabase", pending: true, pending_job: rec.id, blocker: "project_not_wired" };
-      }
-      const template = /\btodo\b/i.test(raw) ? "todo" : "app_basics";
-      const done = await supabaseApplyTemplate(env, u.n, token, wired0.ref, template, "");
-      if (!done.ok) {
-        const blocker = done.blocker || ("provider_" + ((done.provider && done.provider.status) || "network"));
-        const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker, stage: done.stage, nextStage: "fix the named stage, then re-run the fixed template (idempotent)" });
-        return { reply: en ? `Supabase schema setup stopped at ${done.stage} (${blocker}) — not verified, I won't fake it.` : `Supabase schema setup ${done.stage} daggara aagindhi (${blocker}) — verify avvaledu, fake cheppanu.`, intent: "supabase", pending: true, pending_job: rec.id, blocker, stage: done.stage };
-      }
-      return { reply: en ? `Supabase setup verified \u2713 — ${template} tables (${done.setup.tables.join(", ")}), RLS on every table, email Auth on, private app-files storage, and a probe row written then read back through your app URL.` : `Supabase setup verify ayyindhi \u2713 — ${template} tables (${done.setup.tables.join(", ")}), anni tables meedha RLS, email Auth on, private app-files storage, probe row write chesi nee app URL dwara malli read chesa.`, intent: "supabase", pending: false, connected: true, setup: done.setup };
+    const template = /\btodo\b/i.test(raw) ? "todo" : "app_basics";
+    const done = await supabaseEnsureSetup(env, u.n, token, template);
+    if (!done.ok) {
+      const blocker = done.blocker || ("provider_" + ((done.provider && done.provider.status) || "network"));
+      const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker, stage: done.stage, project_ref: (done.project && done.project.ref) || "", nextStage: blocker === "project_coming_up" ? "project is coming up; re-run setup (idempotent) once ACTIVE_HEALTHY, then schema/Auth/RLS/storage + env + probe" : "fix the named stage, then re-run setup (idempotent)" });
+      return { reply: en ? `Supabase setup stopped at ${done.stage} (${blocker})${done.created ? " — project julie-app created, still coming up" : ""} — not verified yet, I won't fake it. Say setup again and I resume from there.` : `Supabase setup ${done.stage} daggara aagindhi (${blocker})${done.created ? " — julie-app project create chesa, inka coming up lo undhi" : ""} — inka verify avvaledu, fake cheppanu. Malli setup cheppu, akkadi nunchi nene continue chestha.`, intent: "supabase", pending: true, pending_job: rec.id, blocker, stage: done.stage, ...(done.project ? { project: done.project } : {}) };
     }
-    const r = await supabaseCall(token, "GET", "/v1/projects");
-    if (!r.ok) {
-      const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: "provider_" + (r.status || "network"), nextStage: "reconnect a valid Supabase token / check token permissions" });
-      return { reply: en ? `Supabase setup stays pending — the connected token's project list failed (${r.status || "network"}). Nothing was created or faked.` : `Supabase setup pending lone undhi — connect chesina token project list fail ayyindhi (${r.status || "network"}). Emi create cheyyaledhu, fake cheyyaledhu.`, intent: "supabase", pending: true, pending_job: rec.id, provider_status: r.status || 0 };
-    }
-    const projects = (Array.isArray(r.data) ? r.data : []).map(supabaseProjectView).filter(Boolean);
-    const wired = await supabaseWiring(env, u.n);
-    const names = projects.slice(0, 5).map(x => x.name || x.ref).join(", ");
-    return { reply: en ? `Supabase is connected ✓ — ${projects.length} project(s) on your account${names ? ": " + names : ""}.${wired ? ` App env is wired to ${wired.name || wired.ref}.` : " Tell me a project name to create one, or which project to wire into your apps — creating a project needs that explicit go-ahead."}` : `Supabase connect ayyi undhi ✓ — nee account lo ${projects.length} project(s)${names ? ": " + names : ""}.${wired ? ` App env ${wired.name || wired.ref} ki wire ayyi undhi.` : " Kotha project ki peru cheppu, leda ee project ni apps ki wire cheyyalo cheppu — project create ki aa clear go-ahead kavali."}`, intent: "supabase", pending: false, connected: true, projects: projects.map(x => ({ ref: x.ref, name: x.name, status: x.status, url: x.url })) };
+    return { reply: en ? `Supabase setup verified \u2713 — project ${done.project.name || done.project.ref}, ${template} tables (${done.setup.tables.join(", ")}), RLS on every table, email Auth on, private app-files storage, env wired, and a probe row written then read back through your app URL.` : `Supabase setup verify ayyindhi \u2713 — project ${done.project.name || done.project.ref}, ${template} tables (${done.setup.tables.join(", ")}), anni tables meedha RLS, email Auth on, private app-files storage, env wire ayyindhi, probe row write chesi nee app URL dwara malli read chesa.`, intent: "supabase", pending: false, connected: true, project: done.project, setup: done.setup };
   }
   if (it.kind === "keys") {
     await wholeTaskConsentRecord(env, u.n, ["keys"], "explicit-chat-order").catch(() => {});
