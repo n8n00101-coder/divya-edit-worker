@@ -3934,20 +3934,32 @@ def qc_prompt(p):
             f"<what is wrong, or OK>.")
 
 
+def _preview_thumb_size():
+    # dec18: the contact-sheet thumb was portrait-raw (270, 480) —
+    # a 1920x1080 long frame was stretched vertically ~3.2x into a
+    # portrait cell, so the preview sheet lied about landscape
+    # layout (the exact thing it exists to QC). Fit the canvas
+    # aspect inside the same 270x480 cell; portrait stays (270, 480)
+    # exact, landscape becomes (270, 152).
+    _s = min(270 / W, 480 / H)
+    return max(1, round(W * _s)), max(1, round(H * _s))
+
+
 def preview_sheet(p, wd):
     # v34 (Hark PREV): 2 frames per scene (45% and 92% of each scene) into one
     # contact sheet, for fast layout QC before a full render. Durations are
     # estimated from the vo words when TTS has not run (preview mode).
+    _tw, _th = _preview_thumb_size()
     ims = []
     for i, s in enumerate(p["scenes"]):
         d = float(s.get("d") or (0.4 * len(str(s.get("vo", "")).split()) + 0.45))
         for fr in (0.45, 0.92):
-            ims.append(scene_frame(p, i, d * fr).resize((270, 480)))
+            ims.append(scene_frame(p, i, d * fr).resize((_tw, _th)))
     cols = 6
     rows = (len(ims) + cols - 1) // cols
-    sheet = Image.new("RGB", (270 * cols, 480 * rows))
+    sheet = Image.new("RGB", (_tw * cols, _th * rows))
     for k, im in enumerate(ims):
-        sheet.paste(im, ((k % cols) * 270, (k // cols) * 480))
+        sheet.paste(im, ((k % cols) * _tw, (k // cols) * _th))
     out = os.path.join(wd, "preview.png")
     sheet.save(out)
     return out

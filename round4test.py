@@ -1077,6 +1077,30 @@ T("F6w fit cap both-side margin + in-band wide visual capped/centred",
   and _bb_c is not None and abs((_bb_c[0] + _bb_c[2]) / 2 - 540) <= 1,
   f"landscape={_bb_l} portrait={_bb_p} centred={_bb_c}")
 
+# F6x (dec18): preview-sheet thumb was portrait-raw (270, 480) —
+# landscape frames stretched ~3.2x vertically in the QC sheet.
+_docm.W, _docm.H = 1080, 1920
+_pt_p = _docm._preview_thumb_size()
+_docm.W, _docm.H = 1920, 1080
+_pt_l = _docm._preview_thumb_size()
+_sf_real = _docm.scene_frame
+_docm.scene_frame = lambda p, i, t: _PILImage.new(
+    "RGB", (_docm.W, _docm.H), (10, 20, 30))
+try:
+    with tempfile.TemporaryDirectory() as _td:
+        _sheet_l = _PILImage.open(_docm.preview_sheet(
+            {"scenes": [{"vo": "one two", "d": 1.0}]}, _td)).size
+        _docm.W, _docm.H = 1080, 1920
+        _sheet_p = _PILImage.open(_docm.preview_sheet(
+            {"scenes": [{"vo": "one two", "d": 1.0}]}, _td)).size
+finally:
+    _docm.scene_frame = _sf_real
+    _docm.W, _docm.H = 1080, 1920
+T("F6x preview thumb keeps canvas aspect, portrait exact",
+  _pt_p == (270, 480) and _pt_l == (270, 152)
+  and _sheet_l == (1620, 152) and _sheet_p == (1620, 480),
+  f"thumb p={_pt_p} l={_pt_l} sheet p={_sheet_p} l={_sheet_l}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
