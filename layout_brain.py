@@ -162,7 +162,13 @@ def check_layout(layout):
     def chk(name, ok, detail):
         return {"rule": name, "status": "PASS" if ok else "FAIL",
                 "detail": detail, "scene": None}
-    layout = layout or {}
+    # Malformed container types must fail closed, not crash:
+    # zones as a list/str raised AttributeError on .items(),
+    # so the gate produced no verdict at all (2026-12-18
+    # audit). Non-dict layout/zones and non-list subjects are
+    # recorded invalid below.
+    _layout_bad = layout is not None and not isinstance(layout, dict)
+    layout = layout if isinstance(layout, dict) else {}
     checks = []
     # Validity first: a NaN coordinate makes every comparison
     # False, so a NaN title passed ALL gates (false pass), and
@@ -191,15 +197,24 @@ def check_layout(layout):
         return vals
 
     zones = {}
-    invalid = []
-    for _name, _z in (layout.get("zones") or {}).items():
+    invalid = ["layout"] if _layout_bad else []
+    _raw_zones = layout.get("zones")
+    if _raw_zones is not None and not isinstance(_raw_zones, dict):
+        invalid.append("zones")
+        _raw_zones = {}
+    for _name, _z in (_raw_zones or {}).items():
         _box = _finite_box(_z)
         if _box is None:
             invalid.append(str(_name))
         else:
             zones[_name] = _box
     subjects = []
-    for _s in layout.get("subjects") or []:
+    _raw_subjects = layout.get("subjects")
+    if _raw_subjects is not None \
+            and not isinstance(_raw_subjects, (list, tuple)):
+        invalid.append("subjects")
+        _raw_subjects = []
+    for _s in _raw_subjects or []:
         _box = _finite_box(_s.get("box")) \
             if isinstance(_s, dict) else None
         if _box is None:
