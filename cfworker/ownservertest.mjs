@@ -101,5 +101,19 @@ const tasksOf = n => [...store.keys()].filter(k => k.startsWith(`phonetask:${n}:
     && !/token create cheyyi|password pampu|email pampu/.test(r.json.reply || ""),
     "fresh account order-only -> Julie seals setup password + creates mini task herself", { r: r.json, ts });
 }
+{ // App executor wiring (2026-12-19): cf-own-server task must be
+  // driven by the app on a real phone — poll, base, password/OTP
+  // typing, local token extraction + seal. Static app.js assertions.
+  const fs = await import("node:fs");
+  const app = fs.readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
+  check(app.includes('api("setup/servers/phone-task")') && app.includes('runPhoneTask(st.task.id, "setup/servers/phone-task")'),
+    "app polls + drives cf-own-server mini task");
+  check(app.includes('base === "setup/servers/phone-task"') && !app.includes('const B = "phone-task";'),
+    "runPhoneTask respects task base (no hardcoded chat base)");
+  check((app.match(/action\.action === "type_password"/g) || []).length >= 2 && (app.match(/action\.action === "type_otp"/g) || []).length >= 2,
+    "executor types password + OTP (mini + main surfaces)");
+  check((app.match(/action\.action === "token_ready"/g) || []).length >= 2 && app.includes('"setup/servers/token"'),
+    "executor extracts token locally + seals via token endpoint");
+}
 console.log(`\nownserver: ${passes} PASS, ${fails} FAIL`);
 process.exit(fails ? 1 : 0);

@@ -11144,6 +11144,11 @@ function phonePollStop() {
 }
 async function phonePollTick() {
   if (phoneRunning || !divyaPlugin() || !divyaPlugin().phoneControl) return;
+  // A-to-Z server setup (2026-12-19): the cf-own-server mini task must
+  // be driven by the app too — polling only chat tasks left Julie's
+  // server setup queued forever on a real phone.
+  const st = await api("setup/servers/phone-task").catch(() => null);
+  if (st && st.ok && st.task && st.task.state !== "done" && st.task.state !== "failed") { runPhoneTask(st.task.id, "setup/servers/phone-task").catch(() => {}); return; }
   const ct = await api("phone-task").catch(() => null);
   if (ct && ct.ok && ct.task && ct.task.state !== "done" && ct.task.state !== "failed") runPhoneTask(ct.task.id, "phone-task").catch(() => {
   });
@@ -11326,12 +11331,26 @@ async function execPhoneAction(action, ctx) {
         const r = await phoneCtl("mini_tap", JSON.stringify({ text: String(action.text || "") }), owner, priority);
         return withScreen(fromResult(r));
       }
-      if (action.action === "type") {
+      if (action.action === "type" || action.action === "type_password" || action.action === "type_otp") {
+        // Password/OTP values arrive from the Worker for typing only;
+        // never rendered, logged or stored here.
         const r = await phoneCtl("mini_type", JSON.stringify({
           text: String(action.text || ""),
-          password: false
+          password: action.action === "type_password"
         }), owner, priority);
         return withScreen(fromResult(r));
+      }
+      if (action.action === "token_ready") {
+        // Extract the token LOCALLY from the unredacted mini screen and
+        // post it straight to Julie's token endpoint (seal + provision
+        // auto-resume). The value never reaches chat/history/logs.
+        const info = await screen();
+        const raw = String(info && info.text || "");
+        const m = raw.match(/[A-Za-z0-9_\-]{40,}/g) || [];
+        const cand = m.filter(x => !/^[a-f0-9]{32}$/.test(x)).sort((a,b)=>b.length-a.length)[0] || "";
+        if (!cand) return { ok: false, detail: "token-not-on-screen", screenText: phoneRedactSnapshot(raw) };
+        const d = await api("setup/servers/token", { method: "POST", json: { accountId: ctx.accountId || "own", key: cand, serverName: ctx.sub || "julie-own-test" } }).catch(() => null);
+        return { ok: !!(d && d.ok), detail: d && d.ok ? "token sealed, server setup resumed" : "token save failed", screenText: phoneRedactSnapshot(raw) };
       }
       if (action.action === "scroll") {
         const r = await phoneCtl("mini_scroll", JSON.stringify({ dir: action.dir === "up" ? "up" : "down" }), owner, priority);
@@ -11371,9 +11390,18 @@ async function execPhoneAction(action, ctx) {
       await new Promise((res) => setTimeout(res, 800));
       return withScreen(fromResult(r));
     }
-    if (action.action === "type") {
+    if (action.action === "type" || action.action === "type_password" || action.action === "type_otp") {
       const r = await phoneCtl("type", String(action.text || ""), owner, priority);
       return withScreen(fromResult(r));
+    }
+    if (action.action === "token_ready") {
+      const info = await screen();
+      const raw = String(info && info.text || "");
+      const m = raw.match(/[A-Za-z0-9_\-]{40,}/g) || [];
+      const cand = m.filter(x => !/^[a-f0-9]{32}$/.test(x)).sort((a,b)=>b.length-a.length)[0] || "";
+      if (!cand) return { ok: false, detail: "token-not-on-screen", screenText: phoneRedactSnapshot(raw) };
+      const d = await api("setup/servers/token", { method: "POST", json: { accountId: ctx.accountId || "own", key: cand, serverName: ctx.sub || "julie-own-test" } }).catch(() => null);
+      return { ok: !!(d && d.ok), detail: d && d.ok ? "token sealed, server setup resumed" : "token save failed", screenText: phoneRedactSnapshot(raw) };
     }
     if (action.action === "scroll") {
       const r = await phoneCtl(action.dir === "up" ? "scroll_up" : "scroll_down", "", owner, priority);
@@ -11418,7 +11446,7 @@ function phoneDetectChooser(text) {
   return { isChooser: true, options: opts };
 }
 async function runPhoneTask(taskId, base) {
-  const B = "phone-task";
+  const B = base === "setup/servers/phone-task" ? "setup/servers/phone-task" : "phone-task";
   if (phoneTaskUserClosed.has(taskId)) return;
   if (!divyaPlugin() || !divyaPlugin().phoneControl) {
     await api(B + "/result", { method: "POST", json: { id: taskId, state: "failed", detail: t("phoneNoShell") } }).catch(() => {
@@ -11427,12 +11455,14 @@ async function runPhoneTask(taskId, base) {
   }
   phoneRunning = true;
   const taskInfo = await api(B + "?id=" + encodeURIComponent(taskId)).catch(() => null);
-  const goal = String(taskInfo && taskInfo.task && taskInfo.task.goal || "Phone task");
-  const targets = phoneTargetsForGoal(goal);
-  const owner = "chat:" + taskId;
+  const tk = taskInfo && taskInfo.task || {};
+  const isCf = B === "setup/servers/phone-task";
+  const goal = String(tk.goal || (isCf ? "Cloudflare server setup " + (tk.sub || "") : "Phone task"));
+  const targets = isCf ? ["com.android.chrome"] : phoneTargetsForGoal(goal);
+  const owner = (isCf ? "server:" : "chat:") + taskId;
   const priority = 80;
-  const surface = miniSurfaceForGoal(goal, targets);
-  const ctx = { owner, priority, surface, goal, targets };
+  const surface = isCf ? "mini" : miniSurfaceForGoal(goal, targets);
+  const ctx = { owner, priority, surface, goal, targets, accountId: tk.accountId || (isCf ? "own" : ""), sub: tk.sub || "" };
   currentPhoneOwner = owner;
   currentPhonePriority = priority;
   currentPhoneSurface = surface;

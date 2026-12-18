@@ -15107,6 +15107,9 @@ async function appSixServers(req, env, u, p, body, lang, url) {
     // under the saved whole-task Allow; user does nothing.
     const serverName = /^[a-z][a-z0-9-]{2,40}$/.test(String(body.serverName || "").trim().toLowerCase()) ? String(body.serverName).trim().toLowerCase() : "julie-own-test";
     const prov = await serversProvision(env, u, { consent: true, serverName }, lang).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
+    // A-to-Z chat report (2026-12-19): Julie tells the user in chat
+    // herself; provision state stated honestly, never fake-ready.
+    try { const h = await history(env, u.n); h.push({ role: "assistant", content: prov && prov.ok ? `Server setup naa pani ayipoyindhi — token nene create chesi seal chesa, ${serverName} server build start ayyindhi. Health pass ayyaka servers list lo kanipisthundhi. Nuvvu em cheyyalsina pani ledhu.` : `Token nene create chesi seal chesa, kaani server build inka start avvaledu (${String((prov && (prov.blocker || prov.error)) || "pending").slice(0, 120)}). Idhi naa pani, nene malli try chestha, nuvvu em cheyyalsina pani ledhu.` }); await remember(env, u.n, h); } catch {}
     return appJson(req, { ok: true, accountId: "own", provision: prov });
   }
   if (MULTI_ACCOUNT_SETUP_DISABLED && req.method !== "GET" && !(p === "setup/servers/phone-task/step" || p === "setup/servers/phone-task/result")) return appJson(req, { ok: false, disabled: true, pending: true, error: multiAccountDisabledReply(en) }, 403);
@@ -15290,7 +15293,7 @@ async function sixPhoneTaskGet(env, n, id) { return parseRec(await env.KV.get(`p
 async function sixPhoneTaskPut(env, n, t) { t.updatedAt = Date.now(); await env.KV.put(`phonetask:${n}:${t.id}`, JSON.stringify(t), { expirationTtl: 86400 * 7 }); }
 function sixPhoneTaskPublic(t) {
   if (!t) return null;
-  return { id: t.id, kind: t.kind, accountIdx: t.accountIdx, sub: t.sub, email: t.email || "", state: t.state, step: t.step || "", failReason: t.failReason || "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
+  return { id: t.id, kind: t.kind, accountIdx: t.accountIdx, accountId: t.accountId || "", sub: t.sub, email: t.email || "", state: t.state, step: t.step || "", failReason: t.failReason || "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
 }
 function sixRedactSnapshot(text) {
   // Belt and braces (the app redacts first): a token-like string must
