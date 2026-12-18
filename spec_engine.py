@@ -343,12 +343,19 @@ def extract_deterministic(text):
         if _live:
             grab(rtype, value, _live[0])
 
+    # Romanized Telugu switch-off asks count too: "music vaddu",
+    # "captions pettaku", "zoom oddu" were silently dropped while
+    # English "no music" worked — the user's own language lost.
+    # Correction still wins via grab_live: "music vaddu kaadhu,
+    # music undali" keeps music.
+    _te_off = r"\s+(?:emi?\s+)?(?:vaddu|voddu|oddu|pettaku|"
+    _te_off += r"pettoddu|veyyaku)\b"
     for pat, rtype, value in (
-            (r"\bno\s+music\b|\bwithout\s+music\b|\bdon'?t\s+(?:add|use)\s+music\b|\bremove\s+(?:the\s+)?music\b", "music", "music OFF"),
-            (r"\bno\s+(?:sfx|sound\s+effects)\b|\bwithout\s+(?:sfx|sound\s+effects)\b|\bremove\s+(?:the\s+)?(?:sfx|sound\s+effects)\b", "sfx", "sfx OFF"),
-            (r"\bno\s+zoom\b|\bwithout\s+zoom\b", "exclude", "no zoom"),
-            (r"\bno\s+graphics\b|\bno\s+animations?\b", "exclude", "no graphics"),
-            (r"\bno\s+captions\b|\bwithout\s+captions\b|\bno\s+subtitles\b|\bremove\s+(?:the\s+)?captions\b", "captions", "captions OFF")):
+            (r"\bno\s+music\b|\bwithout\s+music\b|\bdon'?t\s+(?:add|use)\s+music\b|\bremove\s+(?:the\s+)?music\b|\bmusic" + _te_off, "music", "music OFF"),
+            (r"\bno\s+(?:sfx|sound\s+effects)\b|\bwithout\s+(?:sfx|sound\s+effects)\b|\bremove\s+(?:the\s+)?(?:sfx|sound\s+effects)\b|\b(?:sfx|sound\s+effects)" + _te_off, "sfx", "sfx OFF"),
+            (r"\bno\s+zoom\b|\bwithout\s+zoom\b|\bzoom" + _te_off, "exclude", "no zoom"),
+            (r"\bno\s+graphics\b|\bno\s+animations?\b|\b(?:graphics|animations?)" + _te_off, "exclude", "no graphics"),
+            (r"\bno\s+captions\b|\bwithout\s+captions\b|\bno\s+subtitles\b|\bremove\s+(?:the\s+)?captions\b|\b(?:captions|subtitles)" + _te_off, "captions", "captions OFF")):
         grab_live(rtype, value, pat)
 
     # footage-only / only real footage (not when corrected away:

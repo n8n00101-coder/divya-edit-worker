@@ -250,5 +250,26 @@ for _o,_v in (
  _got={r["value"] for r in spec_engine.extract_deterministic(_o)
        if r["type"]=="voice"}
  check(f"named voice {_o[:34]}",_got=={_v},str(_got))
+# Romanized Telugu switch-off asks: "music vaddu" / "captions
+# pettaku" / "zoom oddu" were silently dropped; only English
+# "no music" parsed. Correction "music vaddu kaadhu" keeps music.
+for _o,_present,_absent in (
+ ("Love 10 nimishalu Telugu long video music vaddu",
+  ("music","music OFF"),None),
+ ("captions pettaku, Telugu female voice",
+  ("captions","captions OFF"),None),
+ ("zoom vaddu, graphics oddu, sfx em pettaku",
+  ("exclude","no zoom"),None),
+ ("music vaddu kaadhu, music undali",
+  None,("music","music OFF")),
+ ("captions vaddu kaadhu, captions undali",
+  None,("captions","captions OFF")),
+ ("no music, music undali kaadhu music vaddu",
+  ("music","music OFF"),None)):
+ _got={(r["type"],r["value"]) for r in
+       spec_engine.extract_deterministic(_o)}
+ check(f"telugu switch-off {_o[:30]}",
+  (_present in _got if _present else True)
+  and (_absent not in _got if _absent else True),str(_got))
 print("workdir",wd,"contact",qc.get("contact_sheet"))
 print(f"{P} pass, {F} fail"); sys.exit(1 if F else 0)
