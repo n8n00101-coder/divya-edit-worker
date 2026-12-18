@@ -3177,7 +3177,14 @@ def _base_bg(p, sc, mood, look, t):
             # v88: full-frame plans get a more present scene layer.
             _ffk = (_bk, "ff" if p.get("full_frame") else "", W, H)
             if _ffk not in _SBG:
-                _sb = fit_cover(VL.scene_bg(_bk), W, H).convert("RGBA")
+                # dec18: render at canvas aspect (long side 1280:
+                # portrait 720x1280 exact, landscape 1280x720) —
+                # cover-cropping the portrait layer flattened the
+                # gradient/vignette on landscape.
+                _ss = 1280 / max(W, H)
+                _sb = fit_cover(VL.scene_bg(_bk, w=int(W * _ss),
+                                            h=int(H * _ss)),
+                                W, H).convert("RGBA")
                 _alpha = 0.55 if p.get("full_frame") else 0.35
                 _sb.putalpha(_sb.split()[3].point(lambda v: int(v * _alpha)))
                 _SBG[_ffk] = _sb

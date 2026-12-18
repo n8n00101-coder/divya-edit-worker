@@ -1382,6 +1382,29 @@ for _w, _h in [(1080, 1920), (1920, 1080)]:
 T("F6ai noise+pixelate cells width-scaled, portrait exact", not _np_bad,
   f"bad={_np_bad}")
 
+# F6aj: scene_bg was portrait-only; doc cover-cropped it onto
+# landscape, keeping only the middle ~32% of gradient/vignette
+# (top-centre/centre 1.08 vs 1.20 portrait). Canvas-aspect w/h now,
+# portrait default exact.
+import visuals_lib as _vl2
+_sb_bad = []
+_p = np.asarray(_vl2.scene_bg("navy", grain=0)).astype(float)
+if _p.shape != (1280, 720, 3):
+    _sb_bad.append(("portrait size", _p.shape))
+_l = np.asarray(_vl2.scene_bg("navy", grain=0, w=1280, h=720)).astype(float)
+if _l.shape != (720, 1280, 3):
+    _sb_bad.append(("landscape size", _l.shape))
+_pr = _p[0, 360].mean() / _p[640, 360].mean()
+_lr = _l[0, 640].mean() / _l[360, 640].mean()
+if abs(_pr - _lr) > 0.02:
+    _sb_bad.append(("gradient ratio", _pr, _lr))
+_pc = _p[0, 0].mean() / _p[640, 360].mean()
+_lc = _l[0, 0].mean() / _l[360, 640].mean()
+if abs(_pc - _lc) > 0.02:
+    _sb_bad.append(("corner ratio", _pc, _lc))
+T("F6aj scene_bg canvas-aspect gradient/vignette, portrait exact",
+  not _sb_bad, f"bad={_sb_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

@@ -717,15 +717,19 @@ def vis_stamp_cta(t, st=0, d=1.0, word="", stamp="", strike="", accent=Y, cx=W/2
 SCENE_BG = {"dark": ((14, 16, 22), (28, 32, 44)), "navy": ((10, 20, 44), (24, 48, 90)), "wine": ((40, 10, 20), (80, 24, 40)),
             "forest": ((8, 30, 22), (20, 64, 46)), "paper": ((222, 214, 196), (240, 234, 220)), "mustard": ((60, 46, 6), (120, 96, 20)),
             "teal": ((6, 36, 40), (16, 80, 86)), "plum": ((30, 12, 44), (64, 30, 90)), "slate": ((30, 34, 40), (60, 66, 76))}
-def scene_bg(kind="dark", t=0.0, vignette=True, grain=6, seed=0):
-    """Per-scene background: vertical gradient + slow drift + vignette + film grain. Change kind per scene/section."""
-    a, b = SCENE_BG.get(kind, SCENE_BG["dark"]); y = np.linspace(0, 1, H)[:, None]
+def scene_bg(kind="dark", t=0.0, vignette=True, grain=6, seed=0, w=W, h=H):
+    """Per-scene background: vertical gradient + slow drift + vignette + film grain. Change kind per scene/section.
+    dec18: w/h carry the canvas aspect — cover-cropping the portrait
+    720x1280 layer onto landscape kept only the middle ~32% of the
+    gradient/vignette (top-centre/centre 1.08 vs 1.20 portrait), so
+    landscape backgrounds read flat. Default stays portrait-exact."""
+    a, b = SCENE_BG.get(kind, SCENE_BG["dark"]); y = np.linspace(0, 1, h)[:, None]
     shift = .08*math.sin(t*.3); g = np.clip(y+shift, 0, 1)
-    img = np.zeros((H, W, 3), np.float32)
+    img = np.zeros((h, w, 3), np.float32)
     for c in range(3): img[..., c] = a[c]+(b[c]-a[c])*(1-g)
     if vignette:
-        xx, yy = np.meshgrid(np.linspace(-1, 1, W), np.linspace(-1, 1, H)); img *= (1-.35*np.clip(xx**2*.6+yy**2*.4, 0, 1))[..., None]
-    if grain: img += np.random.default_rng(seed+int(t*12)).normal(0, grain, (H, W, 1))
+        xx, yy = np.meshgrid(np.linspace(-1, 1, w), np.linspace(-1, 1, h)); img *= (1-.35*np.clip(xx**2*.6+yy**2*.4, 0, 1))[..., None]
+    if grain: img += np.random.default_rng(seed+int(t*12)).normal(0, grain, (h, w, 1))
     return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGB")
 
 def pick_vis(tags, used=(), seed=None):
