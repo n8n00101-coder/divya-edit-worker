@@ -12748,7 +12748,7 @@ async function fullstackRunStage(env, u, lang, plan, stage) {
     const proof = await appBackendProbe(env, appId);
     if (!proof.ok) return { status: "blocked", blocker: "backend_probe_failed", note: JSON.stringify(proof) };
     const sbStage = plan.stages.find(x => x.id === "supabase");
-    return { status: "done", note: "backend-connected shop app delivered + tested (template)", delivery: { url: `https://divya-app.n8n00101.workers.dev/p/${appId}`, appId, source: "built-in-template", backend: "own-server", proof, supabase: sbStage ? sbStage.status : "not-requested" } };
+    return { status: "done", note: "backend-connected shop app delivered + tested (template)", delivery: { url: `https://divya.n8n00101.workers.dev/p/${appId}`, appId, source: "built-in-template", backend: "own-server", proof, supabase: sbStage ? sbStage.status : "not-requested" } };
   }
   const sbWired = await supabaseWiring(env, u.n).catch(() => null);
   const sbSetup = sbWired ? await supabaseSetupState(env, u.n, sbWired.ref).catch(() => null) : null;
