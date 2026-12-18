@@ -903,6 +903,20 @@ T("F6k caption margin/outline/shadow scale to canvas, portrait exact",
   and ",1,0,0,0,100,100,1,0,3,3,2,2,142,142,112,1" in _cm[(1920, 1080)][1],
   str(_cm))
 
+# F6l (dec18): source line fixed 34px clipped long research titles
+# (74 chars = 931px on the 720 layer, bbox 0-720) and doc's QC bbox
+# used portrait-raw 34px*1.5 on landscape too.
+import visuals_lib as _VL
+_long_src = ("Source: National Family Health Survey (NFHS-5) "
+             "2019-21, Ministry of Health")
+_sl_lay = _VL.VIS["source_line"](2.0, 0.0, 0.4, text=_long_src, y=1200)
+_sl_bb = _sl_lay.getchannel("A").getbbox()
+T("F6l source line shrinks to fit, short line exact 34px",
+  _VL.source_font("Source: MoHFW 2023").size == 34
+  and _VL.source_font(_long_src).size < 34
+  and _sl_bb[0] > 0 and _sl_bb[2] < 720,
+  f"long size={_VL.source_font(_long_src).size} bbox={_sl_bb}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

@@ -3247,8 +3247,17 @@ def scene_frame(p, idx, t, return_layers=False):
             if _sl is not None and _sl.size == (720, 1280):
                 # ROUND 5 (Fix 4): aspect-preserved, never stretched.
                 lay.alpha_composite(fit_inside_canvas(_sl, W, H))
-                _sw = ImageDraw.Draw(lay).textlength(f"Source: {_src}", font=VL._font(34, "small")) * 1.5
-                _src_bb = (int(W / 2 - _sw / 2), _zy(1782), int(W / 2 + _sw / 2), _zy(1818))
+                # dec18: bbox must use the fitted font + the real
+                # fit_inside_canvas scale (portrait 1.5, landscape
+                # 0.844) — raw 34px*1.5 overstated landscape width
+                # 1.78x, so frame-QC judged a box that was not drawn.
+                _sf = VL.source_font(f"Source: {_src}")
+                _ss = min(W / 720, H / 1280)
+                _sw = ImageDraw.Draw(lay).textlength(f"Source: {_src}", font=_sf) * _ss
+                _scy = (H - 1280 * _ss) / 2 + 1200 * _ss
+                _sh = _sf.size * _ss
+                _src_bb = (int(W / 2 - _sw / 2), int(_scy - _sh / 2),
+                           int(W / 2 + _sw / 2), int(_scy + _sh / 2))
         except Exception as e:
             print(f"source_line scene {idx} failed: {str(e)[:100]}")
     # v36 (Blind B4 — hook in the first 1 s): NO slow fade-in cold-open.

@@ -550,6 +550,16 @@ def vis_warning(t, st=0, d=.5, text="!", col=(255, 200, 0), cx=W/2, cy=620, puls
     q = _p(t, st, d); sc = _ob(q)*(1+.05*math.sin(t*8) if pulse and q >= 1 else 1)
     return place(shadow(o), cx, cy, scale=sc)
 
+def source_font(text):
+    # dec18: research titles run long (74 chars = 931px at 34px on
+    # this 720 layer) and the fixed 34px clipped both edges.
+    # Shrink to fit W-80; short lines keep exact 34px.
+    dr = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
+    size = 34
+    while size > 18 and dr.textlength(str(text), font=_font(size, "small")) > W - 80:
+        size -= 2
+    return _font(size, "small")
+
 @reg("source_line", ["source", "study", "credit", "fact"])
 def vis_source(t, st=0, d=.4, text="", y=1110, accent=Y):
     # v79.2: no default credit — the old default fabricated a WHO
@@ -563,7 +573,7 @@ def vis_source(t, st=0, d=.4, text="", y=1110, accent=Y):
     alpha — above the 60%-white floor). Whether a line appears at
     all is governed by R5 (a real source for that exact claim, or
     none) at plan/compliance level."""
-    L = _L(); q = _oe(_p(t, st, d)); ImageDraw.Draw(L).text((W/2, y+(1-q)*20), text, font=_font(34, "small"), fill=(255, 255, 255, int(235*q)), anchor="mm"); return L
+    L = _L(); q = _oe(_p(t, st, d)); ImageDraw.Draw(L).text((W/2, y+(1-q)*20), text, font=source_font(text), fill=(255, 255, 255, int(235*q)), anchor="mm"); return L
 
 # ============================ HARK ENGINE (v34) ============================
 def _person(col, s=1.0):
