@@ -38,7 +38,9 @@ const markup = html
   .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 for (const id of spec.required_ids || []) {
-  out.ids[id] = new RegExp('<[^>]*\\bid\\s*=\\s*["\']' + esc(id) + '["\']', 'i').test(markup);
+  // Whitespace before id: data-id="app" is not element id "app".
+  out.ids[id] = new RegExp('<[^>]*\\sid\\s*=\\s*(?:["\']' + esc(id) +
+    '["\']|' + esc(id) + '(?=[\\s>]))', 'i').test(markup);
 }
 const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
 out.scriptBlocks = scripts.length;
@@ -56,12 +58,21 @@ function makeEl() {
     querySelector(){ return makeEl(); }, querySelectorAll(){ return []; } };
 }
 const els = {};
+// Init usually lives in DOMContentLoaded/load handlers: capture and
+// fire them, else a broken init passes unrun (false-pass).
+const readyHandlers = [];
+const captureReady = (type, fn) => {
+  if ((type === 'DOMContentLoaded' || type === 'load') &&
+      typeof fn === 'function') readyHandlers.push(fn);
+};
 const documentStub = {
   getElementById: id => (els[id] ||= makeEl()),
   querySelector: () => makeEl(), querySelectorAll: () => [],
-  createElement: () => makeEl(), addEventListener(){}, body: makeEl(),
+  createElement: () => makeEl(), addEventListener: captureReady,
+  body: makeEl(), readyState: 'complete',
 };
-const windowStub = { localStorage, document: documentStub, console };
+const windowStub = { localStorage, document: documentStub, console,
+  addEventListener: captureReady };
 windowStub.window = windowStub;
 const sandbox = { window: windowStub, document: documentStub, localStorage,
   console, Date, Math, JSON, Number, String, Array, Object, parseFloat, parseInt, isNaN };
@@ -108,6 +119,8 @@ for (let i = 0; i < scripts.length; i++) {
 if (!out.scriptError) {
   try {
     for (const s of scripts) vm.runInContext(s, sandbox, { timeout: 5000 });
+    for (const fn of readyHandlers) fn({ type: 'DOMContentLoaded' });
+    if (typeof windowStub.onload === 'function') windowStub.onload();
   } catch (e) { out.scriptError = String(e && e.message || e).slice(0, 300); }
 }
 for (const g of spec.required_globals || []) {
