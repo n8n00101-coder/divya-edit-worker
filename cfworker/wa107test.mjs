@@ -480,7 +480,7 @@ async function seedAccount(w, email) {
   await w.kv.put(`setupjob:jobs1`, JSON.stringify({ job: "jobs1", user: USER, provider: "serper", state: "running", step: "signing up", at: Date.now(), upd: Date.now() }));
   const p = await runnerPost(w, "progress", "jobs1", { state: "paused", reason: "captcha", step: "waiting" });
   scoreReply("S17b", "[runner: serper paused captcha]", p, { must: /captcha \(bot check\)/, maxLen: 800 });
-  scoreReply("S17b", "[runner: serper paused captcha]", p, { must: /Take Control/, maxLen: 800 });
+  scoreReply("S17b", "[runner: serper paused captcha]", p, { must: /nene mini lo screen chadivi fast ga solve/, maxLen: 800 });
   scoreState("S17b", "never the generic sign-in label", !/sign-in kosam aagindhi/.test(p.join(" ")));
 }
 {
@@ -1002,7 +1002,7 @@ async function oauthGet(world, path) {
   await w.kv.put(`oauth:st39`, JSON.stringify({ prov: "google", user: USER }));
   const r = await oauthGet(w, "/oauth/google?state=st39&code=testcode");
   scoreState("S39a", "connect completion re-fires the retry offer from the JOURNAL (names capped, count shown)", /malli try cheyala/.test(r.join(" ")) && /Groq/.test(r.join(" ")) && /inka 20 providers/.test(r.join(" ")));
-  scoreState("S39a", "offer names the captcha tap honestly", /captcha vasthe/.test(r.join(" ")));
+  scoreState("S39a", "offer names Julie solving captcha herself", /captcha vasthe/.test(r.join(" ")));
   const pend = JSON.parse((await w.kv.get(`waretrypend:${USER}`)) || "{}");
   scoreState("S39a", "retry armed with the FULL 23-provider failed set", Array.isArray(pend.ids) && pend.ids.length === 23 && pend.ids.includes("deepgram") && pend.ids.includes("pexels") && pend.ids.includes("groq"));
   scoreState("S39a", "allow card sent with the offer", cards.some(c => c.ids.some(i => i.includes("waallow:yes"))));

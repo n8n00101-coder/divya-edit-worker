@@ -15,7 +15,8 @@ them learn or do any of it.
 3. Julie asks ONE Allow in chat: what she herself will do, that the
    user has nothing to do, that this one Allow covers the whole task
    until finished+tested, and that the only possible user step is a
-   sign-in Yes/OTP tap on their own phone.
+   captcha/Yes/OTP steps during the task are covered by that Allow
+   and Julie herself does them in mini (blind users: Allow by voice).
    - If the order already names the technical need or says go head,
      that order IS the Allow — never ask again.
 4. On Allow: record durable whole-task consent (stages +
@@ -26,7 +27,12 @@ them learn or do any of it.
      mini/browser (API-first; cloud browser never for sign-ins).
      No invented identity. Required-terms boxes only, with the
      recorded consent; marketing/optional boxes never ticked.
-     Captcha/Yes: ask first, never silent, never bypass.
+     Captcha: covered by the one Allow — Julie herself reads the
+     screen in mini (accessibility + vision), solves fast, submits,
+     verifies, retries bounded times re-reading; user never
+     disturbed again. No third-party solver; no Allow on record ->
+     the one Allow ask first, naming captcha in plain words. Truly
+     stuck after retries -> one honest status line, task resumable.
    - Cloudflare: after sign-in, Julie creates the token herself in
      the dashboard, seals it inside Julie, provisions ONE own server
      with its own name + own KV (production-overwrite guard), then
@@ -40,8 +46,8 @@ them learn or do any of it.
      (function/DOM QC, fix loop), never fake backend/login/deploy.
 6. Live progress in chat in simple words. A blocked stage is named
    plainly with Julie's next route; other stages continue. Resume
-   from the durable plan after reopen/offline. Identity pause =
-   one plain line: "nee phone lo Yes/OTP vaste maatrame tap cheyyi."
+   from the durable plan after reopen/offline. Captcha/Yes/OTP are
+   Julie's own steps under the Allow — never a user pause.
 7. Done only with proof per stage (health 200, key verified, schema
    verified, app functions tested). Rig/mocked pass is never live
    proof; real-phone proof is final for mini/voice.
@@ -53,7 +59,8 @@ them learn or do any of it.
   reported blockers as "owner must set password / seal token" —
   Ajju corrected: motham Julie ne chuskovali.)
 - Never re-ask Allow per step; never ask the same tap twice.
-- Never fake accounts, invented identity, captcha bypass,
+- Never fake accounts, invented identity, third-party captcha
+  solver services, solving captcha without Allow on record,
   multi-account/free-limit bypass (MULTI_ACCOUNT_SETUP_DISABLED
   stays true; one own server).
 - Never print/log secrets; sealed only.
@@ -74,7 +81,8 @@ default). One whole-task Allow covers it.
   history). SMS OTP pauses honestly only when no connected route
   exists, after retries.
 - Yes/Allow/consent clicks: Julie clicks herself under the Allow.
-- Captcha: ask first, never bypass, never loop.
+- Captcha: Allow covers it; Julie solves herself in mini fast
+  (screen reading), bounded retries, user not disturbed.
 - Risky send/delete/pay: confirm unless the explicit order covers it.
 - Main screen stays the user's; Julie works only in mini/desktop
   surface. Server build: mini sign-in with saved details, or Linux
@@ -92,5 +100,22 @@ Edhi better — server aa, mini aa? Julie decides per task:
   avvali — adhe point.
 - Saved email/password Julie fills herself; OTP connected email
   nunchi Julie ye; Yes clicks Julie ve, one whole-task Allow tho.
-- Captcha ask-first, never bypass. No fake identity/accounts;
+- Captcha covered by Allow, Julie solves in mini herself.
+  No fake identity/accounts;
   required-terms boxes maatrame, recorded consent tho.
+
+## Captcha rule (Ajju 2026-12-18 18:37)
+"Captcha ki malli user ni disturb cheyadam enti. Allow aduguthundhi,
+user Allow ichinappudu Julie mini lo human screen reading tho fast
+process tho fast ga solve chesi mundhuku vellali."
+- The ONE whole-task Allow (chat or voice) explicitly covers
+  captcha appearing during that task. Allow ask copy says so in
+  simple words.
+- Captcha appears -> Julie herself in mini reads screen
+  (accessibility tree + vision), solves fast like a human, submits,
+  verifies cleared, continues. User not disturbed again.
+- Fail -> re-read screen, retry fast bounded times (5) with
+  different reading. Truly stuck -> one honest status line in chat,
+  task resumable. No repeated disturb.
+- No third-party solver services. No silent solving without Allow
+  on record: no Allow -> one Allow ask first (includes captcha).

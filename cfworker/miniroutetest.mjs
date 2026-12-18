@@ -128,5 +128,16 @@ const tasksOf = n => [...store.keys()].filter(k => k.startsWith(`phonetask:${n}:
   const r = await chat(u, "app lo account create cheyu sms otp vastundhi");
   check(r.json.intent === "screentask" && r.json.route === "mini", "app-only/SMS account creation -> mini", r.json);
 }
+// 10. Captcha under Allow -> Julie solves in mini herself, no user ask
+{ const u = freshUser();
+  const r = await chat(u, "insta lo reel post cheyu");
+  const ts = tasksOf(u.num).filter(t => t.kind === "chat");
+  const consent = rec(`wholetaskconsent:${u.num}`);
+  check(ts.length === 1 && ts[0].captcha === "julie-solves-in-mini-under-allow"
+    && consent && consent.captchaCovered === true
+    && /captcha vaste nene mini lo solve/.test(r.json.reply || "")
+    && !/mundhu adugutha|ask you about first|tap cheyyi/.test(r.json.reply || ""),
+    "captcha under Allow -> Julie solves in mini, user not disturbed", { r: r.json, ts, consent });
+}
 console.log(`\nminiroute: ${passes} PASS, ${fails} FAIL`);
 process.exit(fails ? 1 : 0);

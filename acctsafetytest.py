@@ -11,10 +11,10 @@ Proves:
     boxes are never ticked; an explicitly labelled required terms box
     is ticked only with the job's recorded termsConsent, and without
     it the flow fails closed with nothing ticked;
-  - captcha/Turnstile: pauses for the user, a Continue tap with the
-    challenge still up fails closed, an uncheckable page fails closed,
-    an invisible security iframe is not a challenge, and the
-    Take-Control gate never counts a still-visible challenge as done;
+  - captcha/Turnstile (Ajju 2026-12-18): one Allow covers it, Julie
+    solves herself fast with bounded retries, user never paused;
+    truly stuck fails honest, uncheckable page fails closed, an
+    invisible security iframe is not a challenge;
   - disposable-mail jobs are refused by run_flow before any page load,
     and a SetupSafetyStop becomes a labelled no-retry failure;
   - OAuth: no first-account-row pick, no runner click on Allow/Authorize.
@@ -45,7 +45,8 @@ PROGRESS = []
 setup.progress = lambda *a, **kw: PROGRESS.append((a, kw))
 
 class El:
-    def __init__(self, label="", required=False, visible=True, checked=False, value=""):
+    def __init__(self, label="", required=False, visible=True, checked=False, value="", clear_on_click=False):
+        self.clear_on_click = clear_on_click; self.click_calls = 0
         self.label, self.visible, self.checked, self.value = label, visible, checked, value
         self.attrs = {"required": ""} if required else {}
         self.check_calls = 0
@@ -57,6 +58,9 @@ class El:
     def get_attribute(self, n): return self.attrs.get(n)
     def evaluate(self, js): return self.label
     def count(self): return 1
+    def click(self, timeout=None):
+        self.click_calls += 1
+        if self.clear_on_click: self.visible = False
 
 class Loc:
     def __init__(self, els): self.els = els
@@ -145,29 +149,22 @@ check(setup.tick_consent(Page({"input[type='checkbox']": [El("Subscribe to our n
                          {"termsConsent": True}) is False,
       "checkbox: a lone marketing box is never the fallback")
 
-# ---------------- captcha / Turnstile: fail closed ----------------
+# ---------------- captcha: Allow covers, Julie solves ----------------
 turn = Page({"[class*='cf-turnstile']": [El()]}, text="Sign up")
-setup.wait_pause = lambda: False  # user tapped Continue, challenge still up
-check(raises_wall(lambda: setup.maybe_captcha(turn), "captcha:unresolved"),
-      "captcha: Turnstile still showing after Continue fails closed (raised, not ignorable)")
-check(any(a and a[0] == "paused" for a, kw in PROGRESS), "captcha: the user was paused for first")
+PROGRESS.clear()
+check(raises_wall(lambda: setup.maybe_captcha(turn), "captcha:stuck"),
+      "captcha: still up after Julie's bounded retries -> honest stuck (raised)")
+check(not any(a and a[0] == "paused" for a, kw in PROGRESS),
+      "captcha: user never paused/disturbed during solve")
 
-clearing = Page({"iframe[src*='recaptcha']": [El()]}, text="Sign up")
-def user_solves():
-    clearing.sels = {}
-    return False
-setup.wait_pause = user_solves
-check(setup.maybe_captcha(clearing) is True, "captcha: user-completed challenge lets the flow continue")
-
-setup.wait_pause = lambda: True  # user stopped the job
-check(setup.maybe_captcha(Page({"iframe[src*='hcaptcha']": [El()]})) is False,
-      "captcha: a stopped job returns False, never proceeds")
+clearing = Page({"iframe[src*='recaptcha']": [El(clear_on_click=True)]}, text="Sign up")
+check(setup.maybe_captcha(clearing) is True,
+      "captcha: Julie's own solve clears it, flow continues")
 check(setup.maybe_captcha(Page({"iframe[src*='hcaptcha']": [El(visible=False)]})) is True,
       "captcha: an invisible security iframe is not a challenge")
-setup.wait_pause = lambda: False
 check(raises_wall(lambda: setup.maybe_captcha(Page({}, text="Verify you are human to continue")),
-                  "captcha:unresolved"),
-      "captcha: challenge text alone also fails closed")
+                  "captcha:stuck"),
+      "captcha: challenge text alone, stuck after retries, honest fail")
 
 class DeadPage(Page):
     def locator(self, sel): raise RuntimeError("page gone")
@@ -175,9 +172,10 @@ class DeadPage(Page):
 check(raises_wall(lambda: setup.maybe_captcha(DeadPage()), "captcha:check-failed"),
       "captcha: an uncheckable page fails closed, never reads as clear")
 
-setup.take_control = lambda page, job, cfg: True
+check(setup.await_captcha_gate(Page({"iframe[src*='recaptcha']": [El(clear_on_click=True)]}), {}, {}, "captcha?") is True,
+      "captcha gate: Julie solves herself, no Take Control user step")
 check(setup.await_captcha_gate(Page({"iframe[src*='recaptcha']": [El()]}), {}, {}, "captcha?") is False,
-      "captcha gate: Take Control ending with the challenge up is not success")
+      "captcha gate: still up after retries is not success")
 
 # ---------------- disposable mail + run_flow labelling ----------------
 check(setup._disposable_email("x@mailinator.com") and setup._disposable_email("X@YopMail.com")

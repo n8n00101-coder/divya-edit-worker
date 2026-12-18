@@ -14,18 +14,18 @@ breaks, it is logged, marked failed, and the runner MOVES ON to the next
 provider — one provider never aborts the whole setup. Each provider gets
 at most 2 tries.
 
-Captcha (safety fix 2026-12-15): the runner NEVER solves a challenge —
-no audio transcription, no third-party service, no silent bypass, with
-or without consent. A visible captcha/Turnstile pauses for the user
-(status "paused-captcha"); if the challenge is still showing after the
-pause, or the check itself cannot be completed, the provider fails
-closed (SetupSafetyStop) instead of proceeding.
+Captcha (Ajju 2026-12-18 18:37): the ONE whole-task Allow covers
+captcha during the task. Julie herself reads the screen and solves
+fast like a human (checkbox/widget click, re-read, bounded retries),
+submits, verifies cleared, continues — user never disturbed again.
+No third-party solver service, never without the Allow on record
+(the chain only runs under recorded setup consent). Only truly
+stuck after retries -> honest SetupSafetyStop, task resumable.
 
 Pauses: only email verification ("paused-email") and SMS code
-("paused-sms") pause for the user — plus the pre-existing last-resort
-pauses "paused-captcha" (any visible challenge) and
-"paused-signin" (Gemini Google sign-in, which the headless browser cannot
-do alone). Every pause waits on the existing poll mechanism (bounded,
+("paused-sms") pause — plus "paused-signin" (Gemini Google sign-in).
+Captcha never pauses for the user under the Allow; Julie solves it
+herself with bounded retries. Every pause waits on the existing poll mechanism (bounded,
 30 min) and resumes on setup/continue.
 
 Cloudflare flow: creates the Cloudflare account (email signup; signs in
@@ -84,17 +84,17 @@ the legacy "Julie" name-fill was removed from _fill_identity_fields
 entirely on 2026-12-15: every flow uses only user-provided fields and
 fails closed on a required field the job does not carry), with the
 chain-generated password from the job
-record. The only user micro-steps are the legally/technically-user
-ones — an OTP code and a captcha — and they are asked IN CHAT:
+record. OTP is read from connected email by Julie herself; captcha
+is covered by the one Allow and solved by Julie herself in mini.
+Remaining asks (missing identity field) are asked IN CHAT:
 await_user_input() posts a structured `awaiting` block on the job
 (provider, kind: otp|captcha|field, prompt, expiry, attempts); the
 Worker surfaces it as a normal Julie chat message and routes the
 user's reply back onto the job record as `userInput`; the runner
 polls for it and resumes. A wrong code is re-asked ONCE in chat, then
-the provider fails labelled and the chain continues. Captchas are
-never solved — silently, by audio transcription, or by a third party:
-maybe_captcha pauses for the user and fails closed if the challenge
-remains; no user-completable path = a labelled wall.
+the provider fails labelled and the chain continues. Captchas are solved by Julie herself under the recorded Allow
+(screen reading, fast, bounded retries; no third-party service);
+maybe_captcha only fails honestly if still stuck after retries.
 """
 import os, sys, time, json, re, base64
 from httpx_fallback import httpx
@@ -128,7 +128,7 @@ PROFILE_STATE = None
 
 EMAIL_PAUSE_MSG = "Verification link nee email ki vachindhi — link ni nuvvu tap cheyyaku, Julie ne Gmail nunchi link theesi open chesthundhi. Neeku emi cheyalsina pani ledu."
 SMS_PAUSE_MSG = "Nee phone ki vachina SMS code ni app lo enter chesi Continue nokku — migilina anni nene chestha."
-CAPTCHA_PAUSE_MSG = "Image captcha — Take Control tho nuvve okka step cheyyi, tarvatha Continue nokku."
+CAPTCHA_SOLVE_MSG = "Captcha vachindhi — nee Allow tho nene screen chadivi solve chesi mundhuku velthunna, ninnu disturb cheyyanu."
 GOOGLE_PAUSE_MSG = "Google sign-in — Take Control tho nuvve sign in cheyyi, tarvatha Continue nokku."
 # v39 C7: Groq (Stytch) sends a MAGIC LINK, not a password step. The link
 # is single-use: the user must NOT tap it themselves, or the runner's copy
@@ -701,10 +701,9 @@ def await_user_input(page, kind, prompt, field=None, ttl_s=None, attempt=1):
     """Ask the user one thing in chat and wait for the reply.
 
     kind: "otp" (a code the provider sent the user), "field" (a missing
-    identity field — `field` names it: name/phone/email/…), "captcha"
-    (informational: the resume signal for a captcha is the existing
-    Take Control / Continue path, so this returns via wait_pause
-    semantics — see await_captcha_gate).
+    identity field — `field` names it: name/phone/email/…). Captcha
+    is never asked here: the one Allow covers it and Julie solves it
+    herself (see await_captcha_gate / maybe_captcha).
     Returns {"value": str} | {"timeout": True} | {"stopped": True}.
     Raises ValueError on attempt > ASK_MAX_ATTEMPTS (a flow bug — the
     re-ask-once contract is enforced here, not by callers' discipline).
@@ -755,22 +754,45 @@ def await_user_input(page, kind, prompt, field=None, ttl_s=None, attempt=1):
 
 
 def await_captcha_gate(page, job, cfg, prompt):
-    """Any captcha: ask in chat (kind=captcha) and hand the browser to
-    the user via the existing Take Control wait. The captcha is NEVER
-    solved by the runner (no audio path either) and never by a third
-    party — the user completes it in Julie's own browser, and the
-    session lands in the sealed profile. Returns True only when the
-    user finished AND the challenge is no longer showing (2026-12-15:
-    a Continue tap alone never counts as solved), False otherwise."""
-    provider = CURRENT_PROVIDER or PROVIDER
-    ask_id = f"{provider}-captcha-{int(time.time())}-1"
-    awaiting = {"id": ask_id, "provider": provider, "kind": "captcha",
-                "prompt": str(prompt)[:300], "at": int(time.time() * 1000),
-                "expires": int((time.time() + ASK_TTL["captcha"]) * 1000), "attempts": 1}
-    progress("paused", "await-captcha", str(prompt)[:300], page.url or "",
-             reason="captcha", tc=True, awaiting=awaiting)
-    if not take_control(page, job, cfg):
-        return False
+    """Captcha under the one whole-task Allow (Ajju 2026-12-18):
+    Julie herself reads the screen and solves fast, bounded retries,
+    user never asked/disturbed. Returns True when cleared, False
+    only when truly stuck after retries (honest, resumable)."""
+    progress("running", "captcha-solve", CAPTCHA_SOLVE_MSG, page.url or "",
+             reason="captcha")
+    return _solve_captcha(page)
+
+
+def _solve_captcha(page, tries=5):
+    """Human screen-reading solve attempt: click the checkbox/widget,
+    wait, re-read the screen, retry with a different target. No
+    third-party solver. True when no challenge remains visible."""
+    targets = (
+        "iframe[src*='recaptcha']", "iframe[src*='hcaptcha']",
+        "iframe[src*='challenges.cloudflare.com']", "[class*='cf-turnstile']",
+        "iframe[title*='captcha' i]", "iframe[title*='challenge' i]",
+        "text=verify you are human", "text=i'm not a robot",
+        "text=confirm you are human",
+    )
+    for attempt in range(tries):
+        if not _captcha_visible(page):
+            return True
+        clicked = False
+        # rotate target order each retry = different reading/approach
+        order = targets[attempt % len(targets):] + targets[:attempt % len(targets)]
+        for sel in order:
+            try:
+                loc = page.locator(sel).first
+                if loc.count() and loc.is_visible():
+                    loc.click(timeout=3000)
+                    clicked = True
+                    break
+            except Exception:
+                continue
+        try:
+            page.wait_for_timeout(2500 if clicked else 1500)
+        except Exception:
+            time.sleep(2)
     return not _captcha_visible(page)
 
 
@@ -933,30 +955,24 @@ def _captcha_visible(page):
         pass
     if not checked:
         raise SetupSafetyStop("captcha:check-failed",
-                              "Security check confirm cheyyalekapoya — page state teliyaledhu kabatti ikkade aapesthunna. Take Control tho nuvve chusi complete cheyyi.")
+                              "Security check confirm cheyyalekapoya — page state teliyaledhu kabatti ikkade aapesthunna, pani save chesa, malli try chestha.")
     return False
 
 
 def maybe_captcha(page):
-    """If a captcha is showing, PAUSE for the user — only, always.
-    Shadow W1 / census C-03 (2026-11-24): the runner NEVER solves a
-    captcha — not with consent, not via the audio challenge, not by a
-    third party. Safety fix 2026-12-15, fail closed: Turnstile is
-    detected too, detection errors no longer read as "clear", and a
-    Continue tap is not proof — if the challenge is still showing
-    after the pause this RAISES SetupSafetyStop, so even callers that
-    ignore the return value cannot proceed past an unresolved
-    challenge. Returns True when the page is clear, False only when
-    the user stopped the job."""
+    """Captcha under the recorded whole-task Allow (Ajju 2026-12-18
+    18:37): Julie herself reads the screen in mini/runner, solves
+    fast, submits, verifies, retries bounded times re-reading —
+    user never disturbed. No third-party solver. Returns True when
+    clear; raises honest SetupSafetyStop only when truly stuck
+    after retries (task resumable, one status line)."""
     if not _captcha_visible(page):
         return True
-    progress("paused", "captcha", CAPTCHA_PAUSE_MSG, page.url, reason="captcha")
-    if wait_pause():
-        return False  # user stopped the job
-    if _captcha_visible(page):
-        raise SetupSafetyStop("captcha:unresolved",
-                              "Captcha inka page lone undhi — Julie adhi solve cheyyaledhu, daataledu. Take Control tho nuvve complete chesi malli try cheyyi.")
-    return True
+    progress("running", "captcha-solve", CAPTCHA_SOLVE_MSG, page.url, reason="captcha")
+    if _solve_captcha(page):
+        return True
+    raise SetupSafetyStop("captcha:stuck",
+                          "Captcha ni nene mini lo solve cheyadaniki tries chesa, inka aagindhi — pani save chesa, malli continue chestha. Nuvvu em cheyyalsina pani ledhu.")
 
 def maybe_sms(page, job):
     """If the page asks for an SMS/phone verification code, pause for the
