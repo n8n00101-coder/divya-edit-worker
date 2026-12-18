@@ -180,6 +180,14 @@ def check_layout(layout):
         if len(vals) != 4 or not all(math.isfinite(v)
                                      for v in vals):
             return None
+        # Ordered, positive-area, on-canvas: an inverted box
+        # (x0>x1) or a fully off-canvas box (2,2,3,3) overlaps
+        # nothing, so every overlap gate PASSed it (false pass,
+        # 2026-12-18 audit). Partially off-canvas stays valid.
+        if not (vals[0] < vals[2] and vals[1] < vals[3]
+                and vals[2] > 0 and vals[3] > 0
+                and vals[0] < 1 and vals[1] < 1):
+            return None
         return vals
 
     zones = {}

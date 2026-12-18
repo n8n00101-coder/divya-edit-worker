@@ -2209,6 +2209,31 @@ for _prof in (None, "tab"):
 T("F6bu NaN/non-numeric boxes fail closed, never false-pass",
   not _valid_bad, f"bad={_valid_bad}")
 
+# F6bv: inverted / fully off-canvas / zero-area subject boxes
+# overlap nothing, so all gates PASSed (false pass). They must
+# FAIL HARK-LAYOUT-VALID; clean + partially off-canvas PASS.
+_box_bad = []
+for _nm, _box in (("inverted", [0.6, 0.9, 0.4, 0.82]),
+                  ("offcanvas", [2, 2, 3, 3]),
+                  ("zero", [0.5, 0.85, 0.5, 0.85])):
+    _l = _lb.plan_layout([])
+    _l["subjects"] = [{"kind": "face", "box": _box}]
+    _vg = {c["rule"]: c["status"] for c in _lb.check_layout(_l)}
+    if _vg.get("HARK-LAYOUT-VALID") != "FAIL":
+        _box_bad.append((_nm, _vg))
+_l = _lb.plan_layout([])
+_l["subjects"] = [{"kind": "face", "box": [-0.1, 0.3, 0.4, 0.6]}]
+_vg = {c["rule"]: c["status"] for c in _lb.check_layout(_l)}
+if _vg.get("HARK-LAYOUT-VALID") != "PASS":
+    _box_bad.append(("partial-offcanvas", _vg))
+for _prof in (None, "tab"):
+    _vg = {c["rule"]: c["status"] for c in _lb.check_layout(
+        _lb.plan_layout([], profile=_prof))}
+    if _vg.get("HARK-LAYOUT-VALID") != "PASS":
+        _box_bad.append(("clean", _prof, _vg))
+T("F6bv inverted/off-canvas boxes fail closed, never false-pass",
+  not _box_bad, f"bad={_box_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
