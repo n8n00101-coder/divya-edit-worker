@@ -363,6 +363,7 @@ def extract_deterministic(text):
     # veyyi" were silently dropped while "no music" worked.
     _te_off = _te_off[:-3] + (
         r"|teesey|aapey|teesi\s+veyyandi|teesi\s+veyyi|"
+        r"kanipinchakudadhu|vinipinchakudadhu|cheyyaku|aagali|"
         r"(?:off|disable)\s+cheyyandi|"
         r"(?:off|disable)\s+cheyyi|"
         r"(?:off|disable)\s+cheyu|off)\b")
@@ -375,6 +376,7 @@ def extract_deterministic(text):
     # "music undali kaadhu, music vaddu" keeps OFF via grab_live
     # negation on the ON match.
     _te_on = (r"\s+(?:undali|kavali|pettandi|pettali|pettu|veyyandi|veyyi|veyyali|ravali|"
+              r"kanipinchali|vinipinchali|cheyyandi|cheyyi|cheyu|"
               r"(?:add|on|enable)\s+cheyyandi|"
               r"(?:add|on|enable)\s+cheyyi|"
               r"(?:add|on|enable)\s+cheyu)\b")

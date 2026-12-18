@@ -320,7 +320,22 @@ for _o,_present,_absent in (
  ("zoom kavali, graphics ravali",
   ("zoom","zoom ON"),None),
  ("music aapeyaku, music undali",
-  ("music","music ON"),("music","music OFF"))):
+  ("music","music ON"),("music","music OFF")),
+ # kanipinchali/vinipinchali/cheyyi ON, kanipinchakudadhu/
+ # cheyyaku/aagali OFF were dropped:
+ # "no music, music vinipinchali" stayed OFF.
+ ("no music, music vinipinchali",
+  ("music","music ON"),("music","music OFF")),
+ ("captions kanipinchali, zoom cheyyi",
+  ("captions","captions ON"),None),
+ ("captions kanipinchakudadhu, zoom cheyyaku",
+  ("captions","captions OFF"),None),
+ ("music vinipinchakudadhu, music aagali",
+  ("music","music OFF"),("music","music ON")),
+ ("music vinipinchali kaadhu, music vaddu",
+  ("music","music OFF"),("music","music ON")),
+ ("music off cheyyi",
+  ("music","music OFF"),("music","music ON"))):
  _got={(r["type"],r["value"]) for r in
        spec_engine.extract_deterministic(_o)}
  check(f"telugu switch-off {_o[:30]}",
