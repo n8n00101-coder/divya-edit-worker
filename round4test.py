@@ -1174,6 +1174,28 @@ for _sz in [(1920, 1080), (1080, 1920)]:
 T("F6aa FX overlay canvas size + bbox SAFE fractions, portrait exact",
   not _cv_bad, f"bad={_cv_bad}")
 
+# F6ab (dec18): slide_out/shake/drift/glitch_in kept portrait px —
+# landscape slide/drift travelled ~44% less of frame width, shake dy
+# ~1.8x relative height, glitch bands/shift unscaled. Axis-scaled now.
+_mv_bad = []
+for _sz in [(1920, 1080), (1080, 1920)]:
+    _cx, _cy = _sz[0]//2, _sz[1]//2
+    _L = _PILImage.new("RGBA", _sz, (0, 0, 0, 0))
+    _IDraw.Draw(_L).rectangle([_cx-50, _cy-50, _cx+50, _cy+50],
+                              fill=(255, 0, 0, 255))
+    _so = _fxm.slide_out(_L, 0.15, 0, d=.3, to="left").getbbox()
+    _exp = -0.125*300*(_sz[0]/1080)
+    if abs((_so[0]-(_cx-50)) - _exp) > 2: _mv_bad.append(("slide_out", _sz, _so[0]-(_cx-50), _exp))
+    _dr = _fxm.drift(_L, 10, 10).getbbox()
+    _exp = 12*(_sz[0]/1080)
+    if abs((_dr[0]-(_cx-50)) - _exp) > 2: _mv_bad.append(("drift", _sz, _dr[0]-(_cx-50), _exp))
+    for _nm, _out in [("shake", _fxm.shake(_L, 0.1, 0)),
+                      ("glitch", _fxm.glitch_in(_L, 0.1, 0))]:
+        if _out.size != _sz or not _out.getbbox():
+            _mv_bad.append((_nm, _sz, _out.size))
+T("F6ab slide_out/shake/drift/glitch axis-scaled px, portrait exact",
+  not _mv_bad, f"bad={_mv_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

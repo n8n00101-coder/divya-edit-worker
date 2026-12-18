@@ -116,10 +116,13 @@ def flip_in(L, t, st=0, d=.45, cx=None):                                        
 def glitch_in(L, t, st=0, d=.35, seed=1):                                                    # tech, warning
     p = prog(t, st, d)
     if p >= 1: return L
+    # dec18: band/shift/RGB-split are portrait px — axis-scale so a
+    # landscape glitch bands/shifts the same frame fraction.
     rnd = random.Random(int(t*60)+seed); a = np.array(L); out = np.zeros_like(a)
-    for y in range(0, a.shape[0], 16):
-        sh = int(rnd.uniform(-40, 40)*(1-p)); out[y:y+16] = np.roll(a[y:y+16], sh, axis=1)
-    out[..., 0] = np.roll(out[..., 0], int(8*(1-p)), axis=1)                                  # RGB split
+    band = max(1, int(16*L.height/1920)); sx = L.width/1080
+    for y in range(0, a.shape[0], band):
+        sh = int(rnd.uniform(-40, 40)*sx*(1-p)); out[y:y+band] = np.roll(a[y:y+band], sh, axis=1)
+    out[..., 0] = np.roll(out[..., 0], int(8*sx*(1-p)), axis=1)                                  # RGB split
     return alpha(Image.fromarray(out), .4+.6*p)
 def typewriter(draw_fn, text, t, st=0, cps=22):                                              # time, tech, history
     """draw_fn(text_so_far) -> layer. Characters appear at cps chars/sec."""
@@ -150,7 +153,9 @@ def punch(L, t, at, d=.3, amt=.10, cx=None, cy=None):                           
 def shake(L, t, at, d=.3, px=10):                                                            # warning, shock
     p = prog(t, at, d)
     if p <= 0 or p >= 1: return L
-    k = px*(1-p); return transform(L, dx=math.sin(t*90)*k, dy=math.cos(t*70)*k)
+    # dec18: px is portrait px — dx/dy axis-scaled, portrait exact.
+    k = px*(1-p); return transform(L, dx=math.sin(t*90)*k*L.width/1080,
+                                   dy=math.cos(t*70)*k*L.height/1920)
 def pulse(L, t, period=.8, amt=.04, cx=None, cy=None):                                          # health, time
     return transform(L, 1+amt*(.5+.5*math.sin(2*math.pi*t/period)), cx=cx, cy=cy)
 def wiggle(L, t, at, d=.5, deg=6, cx=None, cy=None):                                            # funny
@@ -187,6 +192,8 @@ def bar_grow(x, y_base, bw, h_max, t, st, d=.6, col=(255, 210, 0, 255), size=Non
 def fade_out(L, t, st, d=.25): return alpha(L, 1-smooth(prog(t, st, d)))
 def shrink_out(L, t, st, d=.25): p = in_cubic(prog(t, st, d)); return alpha(transform(L, max(.01, 1-p)), 1-p)
 def slide_out(L, t, st, d=.3, to="left", dist=300):
+    # dec18: dist portrait px like slide_in — axis-scale, portrait exact.
+    dist = dist * (L.width/1080 if to in ("left", "right") else L.height/1920)
     p = in_cubic(prog(t, st, d)); k = p*dist
     dx, dy = {"left": (-k, 0), "right": (k, 0), "up": (0, -k), "down": (0, k)}[to]
     return alpha(transform(L, dx=dx, dy=dy), 1-p)
@@ -195,7 +202,8 @@ def slide_out(L, t, st, d=.3, to="left", dist=300):
 def push_in(content, t, scene_dur, amt=.06):                                                  # calm, cinematic
     return transform(content, 1+amt*smooth(t/scene_dur))
 def drift(content, t, scene_dur, px=24, direction=1):                                         # calm, nature
-    return transform(content, dx=direction*px*(smooth(t/scene_dur)-.5))
+    # dec18: px portrait px — width-scale, portrait exact.
+    return transform(content, dx=direction*px*(content.width/1080)*(smooth(t/scene_dur)-.5))
 
 # ================================================================ TRANSITIONS (A = old frame RGB, B = new frame RGB, p 0..1)
 def tr_crossfade(A, B, p): return Image.blend(A, B, smooth(p))                                # calm
