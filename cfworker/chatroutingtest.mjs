@@ -111,7 +111,7 @@ for (const msg of ["API keys add cheyu", "setup cheyyi", "naaku kotha AI model k
 for (const msg of ["server setup cheyu", "Cloudflare server setup cheyu"]) {
   const u = freshUser(); const d0=dispatches.length; const r = await chat(u, msg);
   const p = pendingOf(u.num, "server");
-  check(r.json.intent === "server" && r.json.pending && r.json.needs_token && p && p.blocker === "no_authorized_cloudflare_token" && r.json.pending_job === p.id && !rec(`setupchain:${u.num}`) && dispatches.length===d0, `server DURABLE pending without token, no dispatch: ${msg}`, { r: r.json, p });
+  check(r.json.intent === "server" && r.json.pending && r.json.needs_token && p && p.blocker === "no_saved_account_details" && /Yes\/OTP/.test(r.json.reply || "") && !/token create cheyyi|password pampu/.test(r.json.reply || "") && r.json.pending_job === p.id && !rec(`setupchain:${u.num}`) && dispatches.length===d0, `server DURABLE pending without token, no dispatch: ${msg}`, { r: r.json, p });
 }
 { const u=freshUser(); const fake="authorized-cf-token-123456";
   const sv=await call("POST","/api/keys/save",{provider:"cloudflare",key:fake,consent:true},{authorization:`Bearer ${u.tok}`});

@@ -11353,7 +11353,7 @@ async function setupDispatch(env, job, provider, browser) {
   const inputs = { job, provider };
   if (browser) inputs.browser = browser;
   const t0 = Date.now();
-  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/setup.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs }) }).catch(() => null);
+  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/setup.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: env.SETUP_REF || "chat-allow-whole-task-dec18", inputs }) }).catch(() => null);
   if (!r || r.status !== 204) return { ok: false };
   // v104 (chain robustness): capture WHICH run this dispatch created,
   // so the watchdog can tell "still queued in GitHub" from "runner
@@ -12798,7 +12798,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     if (r && r.ok) return { reply: en ? "Server setup started — the real server-only Cloudflare chain is running (not a website deploy). I'll report here when it finishes." : "Server setup start chesa — real server-only Cloudflare chain nadusthundhi (website deploy kaadhu). Ayyaka ikkade cheptha.", intent: "server", setup_started: true, setup_job: r.job || null };
     // 2026-12-15: "pending" must be a durable record, not just a flag
     // in this reply (needs-token / dispatch-failed were lost on reload).
-    const pend = r && r.pending ? await chatPendingJob(env, u.n, "server", { request: raw.slice(0, 600), blocker: r.needsToken ? "no_authorized_cloudflare_token" : String(r.blocker || "setup_not_started"), needsToken: !!r.needsToken, nextStage: r.needsToken ? "save an authorized Cloudflare token in Setup, then one API-only server deploy" : "retry the one authorized server setup" }) : null;
+    const pend = r && r.pending ? await chatPendingJob(env, u.n, "server", { request: raw.slice(0, 600), blocker: r.blocker || (r.needsToken ? "no_saved_account_details" : "setup_not_started"), needsToken: !!r.needsToken, nextStage: r.phoneTask ? "Julie signs in with saved account details in mini, creates+seals token, provision resumes" : r.needsToken ? "Julie obtains saved account details via identity micro-step, then signs in herself" : "retry the one authorized server setup" }) : null;
     return { reply: (r && r.error) || (en ? "Server setup did not start." : "Server setup start avvaledu."), intent: "server", setup_started: false, pending: !!(r && r.pending), ...(pend ? { pending_job: pend.id } : {}), needs_token: !!(r && r.needsToken), already_running: !!(r && r.alreadyRunning) };
   }
   if (it.kind === "six-servers") {
@@ -14878,7 +14878,29 @@ async function sixLoopSweep(env) {
 async function appSixServers(req, env, u, p, body, lang, url) {
   const en = lang === "en";
   if (p === "setup/servers/chain" && req.method === "GET") return appJson(req, await sixChainPublic(env, u.n));
-  if (MULTI_ACCOUNT_SETUP_DISABLED && req.method !== "GET") return appJson(req, { ok: false, disabled: true, pending: true, error: multiAccountDisabledReply(en) }, 403);
+  // One own server (Ajju 2026-12-18) is NOT the disabled multi-account
+  // loop: Julie uses saved account details herself in mini, creates +
+  // seals the token, provision resumes. These routes stay open.
+  if (p === "setup/servers/phone-task" && req.method === "POST" && body && body.own === true) {
+    const email = String((u.acct && u.acct.email) || "").trim().slice(0, 120);
+    const t = await ownServerPhoneTaskCreate(env, u, email, body.serverName).catch(() => null);
+    if (!t) return appJson(req, { ok: false, pending: true, error: en ? "Your account details are not saved with me yet." : "Nee account details inka naa daggara save avvaledu." }, 409);
+    return appJson(req, { ok: true, task: sixPhoneTaskPublic(t) });
+  }
+  if (p === "setup/servers/token" && req.method === "POST" && String(body.accountId || "") === "own") {
+    const key = String(body.key || "").trim();
+    if (key.length < 16 || key.length > 400 || /\s/.test(key)) return appJson(req, { ok: false, error: en ? "That doesn't look like a token." : "Idi token laaga ledu." }, 400);
+    const res = await KEYPROV.cloudflare.test(key).catch(() => ({ ok: false, status: 0 }));
+    if (!res.ok) return appJson(req, { ok: false, error: en ? `Token test failed (${res.status || "network"}).` : `Token test fail ayyindi (${res.status || "network"}).` }, 400);
+    await storeKey(env, u.n, "cloudflare", key, { ...res, source: "divya" });
+    await permAudit(env, u.n, { cls: "key_setup", target: "Cloudflare token (own server, Julie-created)", basis: "whole-task-allow", result: "done" });
+    // Token sealed by Julie herself -> provision resumes automatically
+    // under the saved whole-task Allow; user does nothing.
+    const serverName = /^[a-z][a-z0-9-]{2,40}$/.test(String(body.serverName || "").trim().toLowerCase()) ? String(body.serverName).trim().toLowerCase() : "julie-own-test";
+    const prov = await serversProvision(env, u, { consent: true, serverName }, lang).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
+    return appJson(req, { ok: true, accountId: "own", provision: prov });
+  }
+  if (MULTI_ACCOUNT_SETUP_DISABLED && req.method !== "GET" && !(p === "setup/servers/phone-task/step" || p === "setup/servers/phone-task/result")) return appJson(req, { ok: false, disabled: true, pending: true, error: multiAccountDisabledReply(en) }, 403);
   if (p === "setup/servers/accounts" && req.method === "POST") {
     // One submit, six rows. Password optional per row: blank means
     // "Julie creates the account" — she generates a strong password,
@@ -15013,6 +15035,30 @@ async function appSixServers(req, env, u, p, body, lang, url) {
 const SIX_PHONE_MAX_STEPS = 60;
 const SIX_PHONE_URLS = ["https://dash.cloudflare.com/sign-up", "https://dash.cloudflare.com/login", "https://dash.cloudflare.com/profile/api-tokens", "https://mail.google.com/", "https://dash.cloudflare.com/"];
 function sixPhoneTaskId() { try { return "pt" + crypto.randomUUID().replace(/-/g, "").slice(0, 12); } catch { return "pt" + String(Date.now()).slice(-8) + Math.random().toString(16).slice(2, 6); } }
+async function ownServerCreds(env, u, email) {
+  // Saved details already inside the Julie account, in order:
+  // 1) sealed Cloudflare saved login, 2) account email + sealed setup
+  // password. Values stay server-side; never returned/logged.
+  const login = await openSavedLogin(env, u.n, "cloudflare").catch(() => null);
+  if (login && login.email && login.pass) return { email: login.email, pass: login.pass, source: "saved-login" };
+  const sp = await openSetupPass(env, u.n).catch(() => "");
+  const em = String(email || (u.acct && u.acct.email) || "").trim();
+  if (em && sp) return { email: em, pass: sp, source: "account-email+setup-password" };
+  return null;
+}
+async function ownServerPhoneTaskCreate(env, u, email, serverName) {
+  const creds = await ownServerCreds(env, u, email).catch(() => null);
+  if (!creds) return null;
+  const sub = /^[a-z][a-z0-9-]{2,40}$/.test(String(serverName || "").trim().toLowerCase()) ? String(serverName).trim().toLowerCase() : "julie-own-test";
+  // Reuse a live task instead of stacking duplicates on repeat orders.
+  try {
+    const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 });
+    for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.kind === "cf-own-server" && t.state !== "done" && t.state !== "failed") return t; }
+  } catch {}
+  const t = { id: sixPhoneTaskId(), kind: "cf-own-server", accountIdx: -1, accountId: "own", sub, email: creds.email, credSource: creds.source, state: "queued", step: "", steps: [], failReason: "", createdAt: Date.now(), updatedAt: Date.now() };
+  await env.KV.put(`phonetask:${u.n}:${t.id}`, JSON.stringify(t), { expirationTtl: 86400 * 7 });
+  return t;
+}
 async function sixPhoneTaskCreate(env, n, idx) {
   if (MULTI_ACCOUNT_SETUP_DISABLED) return null;
   const row = sixRow(idx);
@@ -15038,7 +15084,7 @@ async function sixPhoneBrain(env, n, task, snapshot, last) {
   const hist = (task.steps || []).slice(-8).map(h => `- ${h.op} => ${h.ok ? "ok" : "failed"}${h.note ? " (" + String(h.note).slice(0, 80) + ")" : ""}`).join("\n") || "(start of task)";
   const elines = (Array.isArray(snap.elements) ? snap.elements : []).map(e => `${e.i}: <${e.tag}${e.type ? " type=" + e.type : ""}> ${String(e.label || "").slice(0, 80)}${e.href ? " -> " + String(e.href).slice(0, 120) : ""}`).join("\n");
   const sys = "You are Julie's phone driver. You operate the user's own phone ONE step at a time to prepare ONE Cloudflare account for a backup server. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"goto\",\"url\":\"https://...\"} | {\"action\":\"tap_text\",\"text\":\"...\"} | {\"action\":\"type\",\"text\":\"...\"} | {\"action\":\"type_password\"} | {\"action\":\"scroll\",\"dir\":\"down\"|\"up\"} | {\"action\":\"back\"} | {\"action\":\"wait\",\"ms\":1500} | {\"action\":\"screen\"} | {\"action\":\"ask_human\",\"prompt\":\"...\"} | {\"action\":\"token_ready\"} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the element indices listed and the visible text shown; never invent links, page content or facts — the done answer may only state what the VISIBLE TEXT actually showed; if a cookie banner is visible, dismiss it first; prefer the fewest steps. SURFACE RULE: This task runs in Julie\u0027s own mini browser surface while the user keeps the main screen. The snapshot is that mini surface, not the user\u0027s foreground app. Act only on the visible mini-surface text; never ask to steal the main screen. GOAL RULE: opening a page is not completion; continue until the token-ready screen is visible. APP CHOOSER RULE: If the screen shows an app chooser (\"Open with\", \"Choose an app\", \"Complete action using\", \"Just once\", \"Always\", or two app options for the same app), tap the MAIN app yourself — NEVER ask the user to pick. Prefer the first option, or the one that is NOT a dual / clone / parallel / second / work copy (if one option says \"dual\", \"clone\", \"parallel\", \"second\" or \"work\", tap the OTHER one). If the chooser offers \"Just once\" / \"Always\", tap \"Always\" so it never asks again. THE TASK: for the Cloudflare account with this email, FIRST open the Cloudflare sign-up page and try to create the account (type the email, type the password with type_password, submit). If the page says the account already exists / email already in use, go to the sign-in page and sign in with the same email and type_password instead. If a verification email is needed, open Gmail, find the Cloudflare verification email, tap its verification link, and continue in the dashboard. THEN go to the API Tokens page and create a CUSTOM API token (not the template) named \"Julie - Cloudflare Workers\" with EXACTLY these permissions: Workers Scripts Edit, Workers KV Storage Edit, Workers Routes Edit, Workers Builds Configuration Edit, Account Settings Read, User Details Read. When the \"Your API Token is ready\" screen appears, reply {\"action\":\"token_ready\"} and NOTHING else — never copy the token value into any reply. If a human check / captcha appears, reply {\"action\":\"ask_human\",\"prompt\":\"...\"} once and wait — never retry it in a loop. If the token page cannot grant Workers Builds Configuration Edit, reply {\"action\":\"fail\",\"reason\":\"builds-permission-unavailable\"}. NEVER type a password yourself: for password fields ALWAYS use type_password (the password is filled in for you). NEVER type a token value anywhere.";
-  const usr = `TASK: prepare the Cloudflare account ${task.email} (server ${task.accountIdx + 1} — ${task.sub}) for a backup server: create the account if it does not exist, then create the custom API token.\n\nFOREGROUND PACKAGE: ${String(snap.foregroundPackage || "")}\nFOREGROUND APP: ${String(snap.foregroundApp || "")}\nPAGE TITLE: ${String(snap.title || "").slice(0, 200)}\nURL: ${String(snap.url || "").slice(0, 400)}\nVISIBLE TEXT:\n${sixRedactSnapshot(String(snap.text || "").slice(0, 4500))}\n\nINTERACTIVE ELEMENTS:\n${elines || "(none visible)"}\n\nHISTORY (oldest first):\n${hist}\n\nLAST RESULT: ${last ? `${last.op || ""} => ${last.ok ? "ok" : "failed"}${last.detail ? " — " + String(last.detail).slice(0, 200) : ""}` : "(none)"}\n\nNext action (ONE JSON object only):`;
+  const usr = task.kind === "cf-own-server" ? `TASK: sign in to the EXISTING Cloudflare account ${task.email} (Julie's own server ${task.sub}) using the saved details: open the Cloudflare sign-in page first (NOT sign-up), type the email, type the password with type_password, submit. Do NOT create a new account. If sign-in says the password is wrong, reply fail reason "saved-password-rejected" — never retry in a loop, never ask the user for a password. After sign-in, go to the API Tokens page and create the custom API token exactly as instructed.\n\nFOREGROUND PACKAGE: ${String(snap.foregroundPackage || "")}\nFOREGROUND APP: ${String(snap.foregroundApp || "")}\nPAGE TITLE: ${String(snap.title || "").slice(0, 200)}\nURL: ${String(snap.url || "").slice(0, 400)}\nVISIBLE TEXT:\n${sixRedactSnapshot(String(snap.text || "").slice(0, 4500))}\n\nINTERACTIVE ELEMENTS:\n${elines || "(none visible)"}\n\nHISTORY (oldest first):\n${hist}\n\nLAST RESULT: ${last ? `${last.op || ""} => ${last.ok ? "ok" : "failed"}${last.detail ? " — " + String(last.detail).slice(0, 200) : ""}` : "(none)"}\n\nNext action (ONE JSON object only):` : `TASK: prepare the Cloudflare account ${task.email} (server ${task.accountIdx + 1} — ${task.sub}) for a backup server: create the account if it does not exist, then create the custom API token.\n\nFOREGROUND PACKAGE: ${String(snap.foregroundPackage || "")}\nFOREGROUND APP: ${String(snap.foregroundApp || "")}\nPAGE TITLE: ${String(snap.title || "").slice(0, 200)}\nURL: ${String(snap.url || "").slice(0, 400)}\nVISIBLE TEXT:\n${sixRedactSnapshot(String(snap.text || "").slice(0, 4500))}\n\nINTERACTIVE ELEMENTS:\n${elines || "(none visible)"}\n\nHISTORY (oldest first):\n${hist}\n\nLAST RESULT: ${last ? `${last.op || ""} => ${last.ok ? "ok" : "failed"}${last.detail ? " — " + String(last.detail).slice(0, 200) : ""}` : "(none)"}\n\nNext action (ONE JSON object only):`;
   let out = await chatWithFallback(env, { n }, [{ role: "system", content: sys }, { role: "user", content: usr }]).catch(() => "");
   let action = parseAgentAction(out);
   if (!action || typeof action.action !== "string") {
@@ -15080,7 +15126,7 @@ async function sixPhoneTaskStep(env, u, body) {
     // Worker-side substitution: the brain never sees the password.
     // The returned action carries it to the app for typing ONLY; it
     // is never stored in the step history (op name only) or the task.
-    const login = await openSavedLogin(env, n, sixLoginProv(task.accountId)).catch(() => null);
+    const login = task.kind === "cf-own-server" ? await ownServerCreds(env, { n, acct: { email: task.email } }, task.email).catch(() => null) : await openSavedLogin(env, n, sixLoginProv(task.accountId)).catch(() => null);
     if (!(login && login.pass)) { task.state = "failed"; task.failReason = "no saved password for this account"; task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
     task.step = "type_password"; await sixPhoneTaskPut(env, n, task);
     return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "type_password", text: login.pass } };
@@ -15373,7 +15419,19 @@ async function serversProvision(env, u, body, lang) {
   // only. Without a securely saved Cloudflare token nothing is
   // dispatched — no browser sign-in, no signup, no captcha step.
   const cfSaved = await openKeyAny(env, u.n, "cloudflare", email).catch(() => ({ key: "" }));
-  if (!cfSaved.key) return { ok: false, pending: true, needsToken: true, allowSaved: true, error: en ? "Server setup is pending — no authorized Cloudflare API token is saved yet. You never create tokens: sign in once to your own Cloudflare account on your own phone and tap Allow, and I will create and save the token myself, then deploy one server API-only." : "Server setup pending — authorized Cloudflare API token inka save avvaledu. Nuvvu token create cheyyalsina pani ledhu: nee own Cloudflare account ki nee phone lone okkasari sign-in chesi Allow tap cheyyi, token nene create chesi sealed ga save chestha, appudu okka server API-only ga deploy chestha." };
+  if (!cfSaved.key) {
+    // Ajju 2026-12-18: user just says "server setup cheyu" — Julie uses
+    // the email/password ALREADY saved inside the Julie account and does
+    // everything herself. No token yet is not a user step: Julie opens
+    // her own mini surface, signs in with the saved login (or account
+    // email + sealed setup password), creates the scoped token, seals
+    // it, and provision resumes automatically. User involvement: none,
+    // except a true identity Yes/OTP if Cloudflare itself demands it.
+    const serverName0 = /^[a-z][a-z0-9-]{2,40}$/.test(String((body && body.serverName) || "").trim().toLowerCase()) ? String(body.serverName).trim().toLowerCase() : "julie-own-test";
+    const task = await ownServerPhoneTaskCreate(env, u, email, serverName0).catch(() => null);
+    if (task) return { ok: false, pending: true, needsToken: false, allowSaved: true, phoneTask: task.id, blocker: "julie_creating_token_from_saved_login", error: en ? "Server setup is my work — I am using the account details already saved with me, signing in myself in my mini, creating the token and sealing it, then I will build the server. You don't need to do anything; only if a Yes/OTP appears on your phone, tap it." : "Server setup naa pani — naa daggara already save ayina nee account details tho nene mini lo sign-in chesi, token create chesi sealed ga save chesi, server build chestha. Nuvvu em cheyyalsina pani ledhu; phone lo Yes/OTP vaste maatrame tap cheyyi." };
+    return { ok: false, pending: true, needsToken: true, allowSaved: true, error: en ? "Server setup is pending — your account details are not saved with me yet, so I cannot sign in myself yet. This stays my work: when a sign-in Yes/OTP appears on your phone, just tap it and I will do everything else myself." : "Server setup pending — nee account details inka naa daggara save avvaledu, andhuke nene sign-in cheyyalekapothunna. Idhi naa pane: nee phone lo sign-in Yes/OTP vaste maatrame tap cheyyi, migathadhi motham nene chestha." };
+  }
   await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: "server", kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true }), providers: ["cloudflare"], email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 });
   // serverOnly + noAccountCreate: the runner signs in to the user's
   // EXISTING free Cloudflare account (Take Control pause) — it never
