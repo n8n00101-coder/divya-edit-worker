@@ -941,6 +941,17 @@ T("F6n horizontal margins scale to canvas, portrait exact",
   _zx_p == (24, 80) and _zx_l == (43, 142),
   f"portrait={_zx_p} landscape={_zx_l}")
 
+# F6o (dec18): character x=175 + pawn scale 0.55 portrait-raw —
+# landscape left-edge hug (9% vs 16% width), 21% vs 12% height.
+_docm.W, _docm.H = 1080, 1920
+_cm_p = _docm._character_metrics()
+_docm.W, _docm.H = 1920, 1080
+_cm_l = _docm._character_metrics()
+_docm.W, _docm.H = 1080, 1920
+T("F6o character metrics scale to canvas, portrait exact",
+  _cm_p == (175, 0.55) and _cm_l[0] == 311 and abs(_cm_l[1] - 0.309375) < 1e-9,
+  f"portrait={_cm_p} landscape={_cm_l}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

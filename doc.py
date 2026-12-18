@@ -1936,16 +1936,26 @@ def put(im, spr, cx, by, s=1.0, rot=0, sx=1.0, sy=1.0):
     sh = sh.filter(ImageFilter.GaussianBlur(9)); im.paste((0, 0, 0), (int(cx - sh.width / 2), int(by - 25)), sh)
     im.paste(sp, (int(cx - sp.width / 2), int(by - sp.height)), sp)
 
+def _character_metrics():
+    # dec18: x=175 + pawn scale 0.55 were portrait-raw while by
+    # already scaled via _zy — on 1920x1080 the character hugged
+    # the left edge (9% vs 16% of width) at 21% of frame height
+    # vs 12% portrait. x scales with W, scale with H; portrait
+    # exact (175, 0.55).
+    return _zx(175), 0.55 * H / 1920.0
+
+
 def character(im, mood, t, acc):
     # dec18: by was portrait-raw 1530 — off-frame on 1920x1080.
-    x, by, rot, sx, sy = 175, _zy(1530), 0, 1.0, 1.0
-    if mood == "excited": by -= abs(math.sin(t * 7)) * 70; sy = 1 + 0.06 * math.sin(t * 14)
-    elif mood == "sad": sy, rot, by = 0.9, 6, by + 10
-    elif mood == "tense": x += 7 * math.sin(t * 55) * (t < 1.2); sx = 0.96
-    elif mood == "hopeful": rot = -8 + 3 * math.sin(t * 2); by -= 12 * abs(math.sin(t * 3))
+    x, _cscale = _character_metrics()
+    by, rot, sx, sy = _zy(1530), 0, 1.0, 1.0
+    if mood == "excited": by -= abs(math.sin(t * 7)) * _zy(70); sy = 1 + 0.06 * math.sin(t * 14)
+    elif mood == "sad": sy, rot, by = 0.9, 6, by + _zy(10)
+    elif mood == "tense": x += _zx(7) * math.sin(t * 55) * (t < 1.2); sx = 0.96
+    elif mood == "hopeful": rot = -8 + 3 * math.sin(t * 2); by -= _zy(12) * abs(math.sin(t * 3))
     elif mood == "mystery": rot = 4 * math.sin(t * 1.5)
     else: sy = 1 + 0.025 * math.sin(t * 3)
-    put(im, pawn(tuple(int(c * 0.9 + 25) for c in acc)), x, by, 0.55, rot, sx, sy)
+    put(im, pawn(tuple(int(c * 0.9 + 25) for c in acc)), x, by, _cscale, rot, sx, sy)
 
 def _label_metrics():
     # dec18: headline size/floor were portrait-raw (132/96) while the
