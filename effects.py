@@ -42,7 +42,7 @@ EASE = {"snappy": out_back, "smooth": smoother, "glitch": linear,
         "elastic": out_elastic, "cinematic": in_out_cubic}
 
 # ---------------------------------------------------------------- layer helpers
-def blank(): return Image.new("RGBA", (W, H), (0, 0, 0, 0))
+def blank(size=None): return Image.new("RGBA", size or (W, H), (0, 0, 0, 0))
 def alpha(layer, a):
     if a >= 1: return layer
     l = layer.copy(); l.putalpha(l.getchannel("A").point(lambda v: int(v*cl(a)))); return l
@@ -120,9 +120,9 @@ def glitch_in(L, t, st=0, d=.35, seed=1):                                       
 def typewriter(draw_fn, text, t, st=0, cps=22):                                              # time, tech, history
     """draw_fn(text_so_far) -> layer. Characters appear at cps chars/sec."""
     n = int(cl((t-st)*cps/ max(1, len(text)))*len(text)); return draw_fn(text[:n])
-def draw_on_line(points, t, st=0, d=.6, col=(255, 210, 0, 255), w=6):                         # growth, health, compare
+def draw_on_line(points, t, st=0, d=.6, col=(255, 210, 0, 255), w=6, size=None):                         # growth, health, compare
     """stroke draws itself along a polyline (chart lines, heartbeat, arrows)."""
-    p = smoother(prog(t, st, d)); L = blank(); dr = ImageDraw.Draw(L)
+    p = smoother(prog(t, st, d)); L = blank(size); dr = ImageDraw.Draw(L)
     seg = [math.dist(points[i], points[i+1]) for i in range(len(points)-1)]; tot = sum(seg)*p
     pts = [points[0]]
     for i, s in enumerate(seg):
@@ -191,55 +191,65 @@ def drift(content, t, scene_dur, px=24, direction=1):                           
 # ================================================================ TRANSITIONS (A = old frame RGB, B = new frame RGB, p 0..1)
 def tr_crossfade(A, B, p): return Image.blend(A, B, smooth(p))                                # calm
 def tr_push(A, B, p, direction="left"):                                                       # list, story
-    p = in_out_cubic(p); out = Image.new("RGB", (W, H)); k = int(W*p)
-    if direction == "left": out.paste(A, (-k, 0)); out.paste(B, (W-k, 0))
-    else: k = int(H*p); out.paste(A, (0, -k)); out.paste(B, (0, H-k))
+    w, h = A.size
+    p = in_out_cubic(p); out = Image.new("RGB", (w, h)); k = int(w*p)
+    if direction == "left": out.paste(A, (-k, 0)); out.paste(B, (w-k, 0))
+    else: k = int(h*p); out.paste(A, (0, -k)); out.paste(B, (0, h-k))
     return out
 def tr_whip(A, B, p):                                                                         # energetic, tech
-    out = tr_push(A, B, p); r = 25*math.sin(p*math.pi)
+    out = tr_push(A, B, p); r = 25*(A.width/1080)*math.sin(p*math.pi)
     return out.filter(ImageFilter.BoxBlur(r)) if r > 1 else out
 def tr_zoom_through(A, B, p):                                                                 # space, reveal
+    w, h = A.size
     if p < .5:
-        s = 1+2*in_cubic(p*2); a = A.resize((int(W*s), int(H*s))); x, y = (a.width-W)//2, (a.height-H)//2
-        return a.crop((x, y, x+W, y+H)).filter(ImageFilter.GaussianBlur(8*p))
-    s = 1.6-.6*out_cubic((p-.5)*2); b = B.resize((int(W*s), int(H*s))); x, y = (b.width-W)//2, (b.height-H)//2
-    return b.crop((x, y, x+W, y+H))
-def tr_iris(A, B, p, cx=W/2, cy=H/2):                                                         # space, focus
-    r = int(out_cubic(p)*math.hypot(W, H)); m = Image.new("L", (W, H), 0)
+        s = 1+2*in_cubic(p*2); a = A.resize((int(w*s), int(h*s))); x, y = (a.width-w)//2, (a.height-h)//2
+        return a.crop((x, y, x+w, y+h)).filter(ImageFilter.GaussianBlur(8*(w/1080)*p))
+    s = 1.6-.6*out_cubic((p-.5)*2); b = B.resize((int(w*s), int(h*s))); x, y = (b.width-w)//2, (b.height-h)//2
+    return b.crop((x, y, x+w, y+h))
+def tr_iris(A, B, p, cx=None, cy=None):                                                       # space, focus
+    w, h = A.size; cx = w/2 if cx is None else cx; cy = h/2 if cy is None else cy
+    r = int(out_cubic(p)*math.hypot(w, h)); m = Image.new("L", (w, h), 0)
     ImageDraw.Draw(m).ellipse([cx-r, cy-r, cx+r, cy+r], 255); return Image.composite(B, A, m)
 def tr_wipe_bar(A, B, p, col=(255, 210, 0)):                                                  # bold, news
+    w, h = A.size
     p = in_out_cubic(p); out = A.copy() if p < .5 else B.copy(); dr = ImageDraw.Draw(out)
-    x = int(-W*.3+W*1.6*p); dr.polygon([(x, 0), (x+W*.3, 0), (x+W*.1, H), (x-W*.2, H)], fill=col); return out
+    x = int(-w*.3+w*1.6*p); dr.polygon([(x, 0), (x+w*.3, 0), (x+w*.1, h), (x-w*.2, h)], fill=col); return out
 def tr_glitch(A, B, p, seed=3):                                                               # tech, phone, warning
+    w, h = A.size; sx, sy = w/1080, h/1920; band = max(1, int(24*sy))
     src = np.array(A if p < .5 else B); rnd = random.Random(int(p*30)+seed); k = math.sin(p*math.pi)
-    for y in range(0, H, 24):
-        if rnd.random() < .5*k: src[y:y+24] = np.roll(src[y:y+24], int(rnd.uniform(-80, 80)*k), axis=1)
-    src[..., 2] = np.roll(src[..., 2], int(12*k), axis=1); return Image.fromarray(src)
+    for y in range(0, h, band):
+        if rnd.random() < .5*k: src[y:y+band] = np.roll(src[y:y+band], int(rnd.uniform(-80, 80)*sx*k), axis=1)
+    src[..., 2] = np.roll(src[..., 2], int(12*sx*k), axis=1); return Image.fromarray(src)
 def tr_paper_tear(A, B, p, seed=5):                                                           # history, retro
-    rnd = random.Random(seed); y = H*in_out_cubic(p); m = Image.new("L", (W, H), 0)
-    edge = [(x, y+rnd.uniform(-25, 25)) for x in range(0, W+40, 40)]
-    ImageDraw.Draw(m).polygon([(0, 0), (W, 0), *reversed(edge)], 255)   # torn top part = new scene
+    w, h = A.size; sx, sy = w/1080, h/1920
+    rnd = random.Random(seed); y = h*in_out_cubic(p); m = Image.new("L", (w, h), 0)
+    edge = [(x, y+rnd.uniform(-25, 25)*sy) for x in range(0, w+int(40*sx), max(1, int(40*sx)))]
+    ImageDraw.Draw(m).polygon([(0, 0), (w, 0), *reversed(edge)], 255)   # torn top part = new scene
     return Image.composite(B, A, m)
 def tr_heartbeat(A, B, p, col=(255, 70, 90)):                                                 # health
-    pts, cy = [], H/2
-    for i, x in enumerate(range(0, W+1, 12)):
-        f = x/W; yy = cy - (220 if .45 < f < .5 else -160 if .5 <= f < .55 else 0)
+    w, h = A.size; sx, sy = w/1080, h/1920
+    pts, cy = [], h/2
+    for i, x in enumerate(range(0, w+1, max(1, int(12*sx)))):
+        f = x/w; yy = cy - ((220 if .45 < f < .5 else -160 if .5 <= f < .55 else 0)*sy)
         pts.append((x, yy))
     base = A if p < .6 else B
-    out = base.convert("RGBA"); out.alpha_composite(draw_on_line(pts, p, 0, .6, col+(255,), 8)); return out.convert("RGB")
+    out = base.convert("RGBA"); out.alpha_composite(draw_on_line(pts, p, 0, .6, col+(255,), max(1, int(8*sy)), size=(w, h))); return out.convert("RGB")
 def tr_coin_flip(A, B, p):                                                                    # money
+    w, h = A.size
     sx = abs(math.cos(p*math.pi)); src = A if p < .5 else B
-    w = max(2, int(W*sx)); out = Image.new("RGB", (W, H), (10, 10, 10)); out.paste(src.resize((w, H)), ((W-w)//2, 0)); return out
+    cw = max(2, int(w*sx)); out = Image.new("RGB", (w, h), (10, 10, 10)); out.paste(src.resize((cw, h)), ((w-cw)//2, 0)); return out
 def tr_screen_swipe(A, B, p, col=(20, 20, 24)):                                               # phone, apps
-    p = in_out_cubic(p); out = A.copy(); k = int(H*p)
-    out.paste(B.crop((0, H-k, W, H)), (0, H-k)) if k > 0 else None
-    ImageDraw.Draw(out).rounded_rectangle([W*.35, H-k-14, W*.65, H-k-6], 4, fill=(230, 230, 230)); return out
+    w, h = A.size; sy = h/1920
+    p = in_out_cubic(p); out = A.copy(); k = int(h*p)
+    out.paste(B.crop((0, h-k, w, h)), (0, h-k)) if k > 0 else None
+    ImageDraw.Draw(out).rounded_rectangle([w*.35, h-k-14*sy, w*.65, h-k-6*sy], max(1, int(4*sy)), fill=(230, 230, 230)); return out
 def tr_ink_spread(A, B, p, seed=7):                                                           # art, nature
-    rnd = random.Random(seed); m = Image.new("L", (W, H), 0); dr = ImageDraw.Draw(m); r = out_cubic(p)*900
+    w, h = A.size; sx = w/1080
+    rnd = random.Random(seed); m = Image.new("L", (w, h), 0); dr = ImageDraw.Draw(m); r = out_cubic(p)*900*sx
     for i in range(14):
-        cx, cy = rnd.uniform(0, W), rnd.uniform(0, H); rr = r*rnd.uniform(.4, 1)
+        cx, cy = rnd.uniform(0, w), rnd.uniform(0, h); rr = r*rnd.uniform(.4, 1)
         dr.ellipse([cx-rr, cy-rr, cx+rr, cy+rr], 255)
-    return Image.composite(B, A, m.filter(ImageFilter.GaussianBlur(6)))
+    return Image.composite(B, A, m.filter(ImageFilter.GaussianBlur(6*sx)))
 
 TRANSITIONS = {
     "crossfade": (tr_crossfade, ["calm"]), "push": (tr_push, ["list", "story"]),

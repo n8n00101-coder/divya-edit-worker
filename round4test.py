@@ -1127,6 +1127,25 @@ for _sz in [(1920, 1080), (1080, 1920)]:
 T("F6y FX layer effects keep canvas size, portrait exact",
   not _fx_bad, f"bad={_fx_bad}")
 
+# F6z (dec18): FX transitions used fixed portrait W,H — push/whip/
+# zoom/coin returned 1080x1920 for a 1920x1080 long and iris/paper/
+# ink crashed on mask size mismatch; wipe/glitch/heartbeat/screen
+# geometry was portrait-raw. Canvas now from A, constants axis-scaled.
+_tr_bad = []
+for _sz in [(1920, 1080), (1080, 1920)]:
+    for _nm, (_fn, _tags) in _fxm.TRANSITIONS.items():
+        for _p in (0.25, 0.5, 0.75):
+            _A = _PILImage.new("RGB", _sz, (200, 40, 40))
+            _B = _PILImage.new("RGB", _sz, (40, 40, 200))
+            try:
+                _out = _fn(_A, _B, _p)
+                if _out.size != _sz:
+                    _tr_bad.append((_nm, _sz, _p, _out.size))
+            except Exception as _e:
+                _tr_bad.append((_nm, _sz, _p, f"{type(_e).__name__}: {_e}"))
+T("F6z FX transitions keep canvas size, portrait exact",
+  not _tr_bad, f"bad={_tr_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
