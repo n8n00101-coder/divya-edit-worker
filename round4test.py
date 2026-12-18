@@ -1653,6 +1653,30 @@ for _k in ("r_lo", "r_hi", "drift"):
 T("F6at hark sparks H-scaled, portrait exact",
   not _sm_bad, f"bad={_sm_bad}")
 
+
+# F6au: hark chip pad 22/12/font 36/radius 18 + pulse ring
+# r 70+120*ph/width 4 portrait-raw — ~1.8x relative height
+# landscape lo. H-scale, portrait exact.
+import hark_render as _hr6au
+_cm_bad = []
+_pcm = _hr6au._chip_metrics(1920)
+if _pcm != {"font": 36, "pad_x": 22, "pad_y": 12,
+            "radius": 18, "outline": 2, "gap": 18}:
+    _cm_bad.append(("portrait chip", _pcm))
+_ppm = _hr6au._pulse_metrics(1920)
+if _ppm != {"r_lo": 70, "r_span": 120, "width": 4}:
+    _cm_bad.append(("portrait pulse", _ppm))
+_lcm = _hr6au._chip_metrics(1080)
+_lpm = _hr6au._pulse_metrics(1080)
+for _k in _pcm:
+    if abs(_lcm[_k] / 1080 - _pcm[_k] / 1920) > 0.001:
+        _cm_bad.append(("relative chip", _k, _lcm))
+for _k in _ppm:
+    if abs(_lpm[_k] / 1080 - _ppm[_k] / 1920) > 0.001:
+        _cm_bad.append(("relative pulse", _k, _lpm))
+T("F6au hark chip/pulse H-scaled, portrait exact",
+  not _cm_bad, f"bad={_cm_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

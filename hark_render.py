@@ -79,6 +79,29 @@ def _spark_metrics(height):
     return {"r_lo": 1.5 * k, "r_hi": 3.5 * k, "drift": 16 * k}
 
 
+def _chip_metrics(height):
+    """Keyword chip font/padding/radius/outline/gap. dec18:
+    font 36, pad 22/12, radius 18, outline 2, gap 18 were
+    portrait-raw — on 1920x1080 each read ~1.8x heavier
+    relative to frame height. Scale with frame height;
+    portrait exact."""
+    k = height / 1920
+    r = lambda v: max(1, round(v * k))
+    return {"font": r(36), "pad_x": r(22), "pad_y": r(12),
+            "radius": r(18), "outline": r(2), "gap": r(18)}
+
+
+def _pulse_metrics(height):
+    """Pulse-ring radius range + stroke. dec18: r 70+120*ph,
+    width 4 were portrait-raw — on 1920x1080 the ring read
+    ~1.8x larger relative to frame height (19.8% vs 9.9% at
+    full expansion). Scale with frame height; portrait
+    exact."""
+    k = height / 1920
+    r = lambda v: max(1, round(v * k))
+    return {"r_lo": r(70), "r_span": r(120), "width": r(4)}
+
+
 BLK = (10, 10, 10); GRY = (150, 150, 150)
 
 
@@ -192,13 +215,15 @@ def _chip(d, cx, cy, text, font, on=True):
     chips: no word touches a chip edge)."""
     bb = d.textbbox((0, 0), text, font=font)
     tw, th = bb[2] - bb[0], bb[3] - bb[1]
-    pad_x, pad_y = 22, 12
+    _cm = _chip_metrics(H)
+    pad_x, pad_y = _cm["pad_x"], _cm["pad_y"]
     x0, y0 = cx - tw / 2 - pad_x, cy - th / 2 - pad_y
     x1, y1 = cx + tw / 2 + pad_x, cy + th / 2 + pad_y
-    d.rounded_rectangle([x0, y0, x1, y1], radius=18,
+    d.rounded_rectangle([x0, y0, x1, y1], radius=_cm["radius"],
                         fill=(255, 196, 0, 235) if on
                         else (60, 60, 60, 160),
-                        outline=(255, 220, 120, 200), width=2)
+                        outline=(255, 220, 120, 200),
+                        width=_cm["outline"])
     d.text((cx - tw / 2 - bb[0], cy - th / 2 - bb[1]), text,
            font=font, fill=BLK if on else (160, 160, 160))
     return x1 - x0
@@ -211,11 +236,13 @@ def _pulse_rings(d, cx, cy, t, anchor):
         return
     for k in range(2):
         ph = ((t - anchor) / 1.3 + k * 0.5) % 1.0
-        r = 70 + 120 * ph
+        _pm = _pulse_metrics(H)
+        r = _pm["r_lo"] + _pm["r_span"] * ph
         a = int(110 * (1 - ph))
         if a > 4:
             d.ellipse([cx - r, cy - r, cx + r, cy + r],
-                      outline=(255, 196, 0, a), width=4)
+                      outline=(255, 196, 0, a),
+                      width=_pm["width"])
 
 
 def _icon(d, kind, cx, cy, s, col):
@@ -474,12 +501,14 @@ def _draw_beat(d, beat, p, t, card=None):
             or [w for w in _label_words
                 if w not in _kw_words][:3]
         if _chips:
-            _cf = _font(36)
+            _cm = _chip_metrics(H)
+            _cf = _font(_cm["font"])
             _widths = []
             for _cw in _chips:
                 _bb = d.textbbox((0, 0), _cw, font=_cf)
-                _widths.append((_bb[2] - _bb[0]) + 44)
-            _total = sum(_widths) + 18 * (len(_chips) - 1)
+                _widths.append((_bb[2] - _bb[0])
+                               + 2 * _cm["pad_x"])
+            _total = sum(_widths) + _cm["gap"] * (len(_chips) - 1)
             _x = cx - _total / 2
             _cy = cy1 - int(ch * 0.09)
             for _i, _cw in enumerate(_chips):
@@ -487,7 +516,7 @@ def _draw_beat(d, beat, p, t, card=None):
                 if _on:
                     _chip(d, _x + _widths[_i] / 2, _cy, _cw, _cf,
                           on=True)
-                _x += _widths[_i] + 18
+                _x += _widths[_i] + _cm["gap"]
 
 
 def _caption_lines(words):
