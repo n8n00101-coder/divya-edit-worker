@@ -1701,6 +1701,33 @@ for _k in _pmm:
 T("F6av hark glow/motion H-scaled, portrait exact",
   not _gm_bad, f"bad={_gm_bad}")
 
+# F6aw: hark beat font sizes + mid_y/label_y text offsets
+# portrait-raw — ~1.8x relative height landscape lo.
+# H-scale, portrait exact.
+import hark_render as _hr6aw
+_bm_bad = []
+_pbm = _hr6aw._beat_text_metrics(1920)
+_exp_bm = {
+    "q_font": 92, "ring_font": 128, "counter_font": 170,
+    "year_font": 190, "year_sub_font": 58, "list_font": 66,
+    "list_sub_font": 40, "compare_font": 76, "vs_font": 60,
+    "quote_font": 64, "quote_name_font": 44,
+    "trend_font": 170, "icon_kw_font": 92,
+    "kinetic_font": 104, "statement_font": 118,
+    "label_font": 54, "q_y": -90, "ring_y": -62,
+    "counter_y": -80, "year_y": -70, "compare_y": -60,
+    "vs_y": -44, "quote_name_off": 40, "trend_y": -90,
+    "kinetic_y": -120, "kinetic_step": 118,
+    "statement_y": -70}
+if _pbm != _exp_bm:
+    _bm_bad.append(("portrait beat text", _pbm))
+_lbm = _hr6aw._beat_text_metrics(1080)
+for _k in _pbm:
+    if abs(_lbm[_k] / 1080 - _pbm[_k] / 1920) > 0.001:
+        _bm_bad.append(("relative beat text", _k, _lbm))
+T("F6aw hark beat text H-scaled, portrait exact",
+  not _bm_bad, f"bad={_bm_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

@@ -122,6 +122,34 @@ def _motion_metrics(height):
     return {"bob": r(6), "gbob": r(9), "slide": r(46)}
 
 
+def _beat_text_metrics(height):
+    """Beat font sizes + mid_y/label_y text offsets. dec18:
+    fonts 92/128/170/190/58/66/40/76/60/64/44/104/118/54 and
+    offsets -90/-62/-80/-70/-60/-44/+40/-120 (kinetic step
+    118) were portrait-raw — on 1920x1080 each read ~1.8x
+    larger relative to frame height, so beat text crowded
+    the card vertically. Scale with frame height; portrait
+    exact."""
+    k = height / 1920
+    r = lambda v: max(1, round(v * k))
+    s = lambda v: round(v * k)
+    return {
+        "q_font": r(92), "ring_font": r(128),
+        "counter_font": r(170), "year_font": r(190),
+        "year_sub_font": r(58), "list_font": r(66),
+        "list_sub_font": r(40), "compare_font": r(76),
+        "vs_font": r(60), "quote_font": r(64),
+        "quote_name_font": r(44), "trend_font": r(170),
+        "icon_kw_font": r(92), "kinetic_font": r(104),
+        "statement_font": r(118), "label_font": r(54),
+        "q_y": s(-90), "ring_y": s(-62), "counter_y": s(-80),
+        "year_y": s(-70), "compare_y": s(-60),
+        "vs_y": s(-44), "quote_name_off": s(40),
+        "trend_y": s(-90), "kinetic_y": s(-120),
+        "kinetic_step": r(118), "statement_y": s(-70),
+    }
+
+
 BLK = (10, 10, 10); GRY = (150, 150, 150)
 
 
@@ -338,6 +366,7 @@ def _draw_beat(d, beat, p, t, card=None):
     ap = _ease(min(1.0, max(0.0, (t - anchor) / 0.9))) \
         if t >= anchor else _ease(min(1.0, (t - start) / 0.3)) * 0.15
     _mm = _motion_metrics(H)
+    _bm = _beat_text_metrics(H)
     bob = int(_mm["bob"] * math.sin(t * 2.2))
     label = str(data.get("label", ""))
     # Entrance pop: graphics scale in with overshoot over the
@@ -349,9 +378,9 @@ def _draw_beat(d, beat, p, t, card=None):
         _pulse_rings(d, cx, cy0 + int(ch * 0.16), t, anchor)
         _icon(d, data.get("icon", "sad"), cx, cy0 + int(ch * 0.16) + bob + slide,
               int(64 * (0.7 + 0.3 * pop)), YEL)
-        _draw_wrapped_c(d, cx, mid_y - 90 + slide,
+        _draw_wrapped_c(d, cx, mid_y + _bm["q_y"] + slide,
                         str(data.get("text", "")),
-                        int(92 * (0.85 + 0.15 * pop)), WHI,
+                        int(_bm["q_font"] * (0.85 + 0.15 * pop)), WHI,
                         max_w=cw - 120,
                         glow=(70, 70, 70), max_lines=3)
         _uw = int((cw - 300) * min(1.0, max(0.0, p)))
@@ -364,8 +393,8 @@ def _draw_beat(d, beat, p, t, card=None):
         col = RED if data.get("color") == "red" else YEL
         r = int(min(cw, ch) * 0.21)
         _ring(d, cx, mid_y, r, pct / 100.0 * ap, col)
-        _text_c(d, cx, mid_y - 62, f"{int(pct * ap)}%",
-                _font(128), col, glow=(100, 60, 0))
+        _text_c(d, cx, mid_y + _bm["ring_y"], f"{int(pct * ap)}%",
+                _font(_bm["ring_font"]), col, glow=(100, 60, 0))
         _icon(d, data.get("icon", "sad"), cx, cy0 + int(ch * 0.14),
               40, WHI)
     elif kind == "counter":
@@ -375,19 +404,19 @@ def _draw_beat(d, beat, p, t, card=None):
         _icon(d, data.get("icon", "people"), cx,
               cy0 + int(ch * 0.15) + bob + slide,
               int(64 * (0.7 + 0.3 * pop)), YEL)
-        _text_c(d, cx, mid_y - 80 + slide,
+        _text_c(d, cx, mid_y + _bm["counter_y"] + slide,
                 f"{n:,}{data.get('suffix', '')}",
-                _font(int(170 * (0.85 + 0.15 * pop))), YEL,
+                _font(int(_bm["counter_font"] * (0.85 + 0.15 * pop))), YEL,
                 glow=(120, 80, 0))
     elif kind == "year":
         _icon(d, data.get("icon", "doc"), cx,
               cy0 + int(ch * 0.15), 54, WHI)
         d.line([cx - 260, mid_y - 90, cx + 260, mid_y - 90],
                fill=YEL, width=6)
-        _text_c(d, cx, mid_y - 70, str(data.get("year", "")),
-                _font(190), YEL, glow=(120, 80, 0))
+        _text_c(d, cx, mid_y + _bm["year_y"], str(data.get("year", "")),
+                _font(_bm["year_font"]), YEL, glow=(120, 80, 0))
         _draw_wrapped_c(d, cx, label_y, str(data.get("sub", "")),
-                        58, RED, max_w=cw - 120, glow=(90, 0, 0))
+                        _bm["year_sub_font"], RED, max_w=cw - 120, glow=(90, 0, 0))
         return
     elif kind == "network":
         cy = mid_y + int(ch * 0.08)
@@ -417,18 +446,18 @@ def _draw_beat(d, beat, p, t, card=None):
                   y + 45, 26, BLK)
             d.text((cx0 + 190, y + 2),
                    str(row[1] if len(row) > 1 else ""),
-                   font=_font(66),
+                   font=_font(_bm["list_font"]),
                    fill=WHI if on else (110, 110, 110))
             if len(row) > 2 and row[2]:
                 d.text((cx0 + 190, y + 76), str(row[2]),
-                       font=_font(40), fill=col)
+                       font=_font(_bm["list_sub_font"]), fill=col)
     elif kind == "compare":
-        _draw_wrapped_c(d, cx - int(cw * 0.25), mid_y - 60,
-                        str(data.get("a", "")), 76, GRY,
+        _draw_wrapped_c(d, cx - int(cw * 0.25), mid_y + _bm["compare_y"],
+                        str(data.get("a", "")), _bm["compare_font"], GRY,
                         max_w=int(cw * 0.42), max_lines=2)
-        _text_c(d, cx, mid_y - 44, "VS", _font(60), WHI)
-        _draw_wrapped_c(d, cx + int(cw * 0.25), mid_y - 60,
-                        str(data.get("b", "")), 76, YEL,
+        _text_c(d, cx, mid_y + _bm["vs_y"], "VS", _font(_bm["vs_font"]), WHI)
+        _draw_wrapped_c(d, cx + int(cw * 0.25), mid_y + _bm["compare_y"],
+                        str(data.get("b", "")), _bm["compare_font"], YEL,
                         max_w=int(cw * 0.42), max_lines=2,
                         glow=(120, 80, 0))
         d.line([cx0 + 80, mid_y + 90, cx1 - 80, mid_y + 90],
@@ -437,17 +466,17 @@ def _draw_beat(d, beat, p, t, card=None):
     elif kind == "quote":
         _draw_wrapped_c(d, cx, cy0 + int(ch * 0.16),
                         "\u201c" + str(data.get("text", "")) + "\u201d",
-                        64, WHI, max_w=cw - 140, max_lines=4)
-        _text_c(d, cx, label_y + 40, str(data.get("name", "")),
-                _font(44), YEL, glow=(120, 80, 0))
+                        _bm["quote_font"], WHI, max_w=cw - 140, max_lines=4)
+        _text_c(d, cx, label_y + _bm["quote_name_off"], str(data.get("name", "")),
+                _font(_bm["quote_name_font"]), YEL, glow=(120, 80, 0))
         return
     elif kind == "trend":
         pct = max(0.0, min(100.0, float(data.get("pct", 0))))
         _up = str(data.get("dir") or "down") == "up"
         if pct:
-            _text_c(d, cx, mid_y - 90,
+            _text_c(d, cx, mid_y + _bm["trend_y"],
                     f"{'+' if _up else '-'}{int(pct * ap)}%",
-                    _font(170), YEL if _up else RED,
+                    _font(_bm["trend_font"]), YEL if _up else RED,
                     glow=(90, 70, 0) if _up else (90, 0, 0))
         pts = []
         for i in range(41):
@@ -468,7 +497,7 @@ def _draw_beat(d, beat, p, t, card=None):
         _draw_wrapped_c(
             d, cx, mid_y + int(ch * 0.10) + slide,
             str(data.get("keyword", "")),
-            int(92 * (0.85 + 0.15 * pop)), WHI,
+            int(_bm["icon_kw_font"] * (0.85 + 0.15 * pop)), WHI,
             max_w=cw - 120, max_lines=2, glow=(70, 70, 70))
     elif kind == "kinetic_text":
         # Kinetic keyword: words land staggered with the voice
@@ -476,18 +505,18 @@ def _draw_beat(d, beat, p, t, card=None):
         _words_kw = str(data.get("keyword", "")).split() or ["POINT"]
         _shown = max(1, int(len(_words_kw)
                             * min(1.0, 0.25 + p)))
-        _y = mid_y - 120 + slide
+        _y = mid_y + _bm["kinetic_y"] + slide
         for _wi, _w in enumerate(_words_kw[:_shown]):
-            _text_c(d, cx, _y + _wi * 118, _w,
-                    _font(int(104 * (0.85 + 0.15 * pop))),
+            _text_c(d, cx, _y + _wi * _bm["kinetic_step"], _w,
+                    _font(int(_bm["kinetic_font"] * (0.85 + 0.15 * pop))),
                     YEL if _wi % 2 else WHI,
                     glow=(90, 70, 0) if _wi % 2 else (60, 60, 60))
         _uw = int((cw - 300) * min(1.0, max(0.0, p)))
         if _uw > 4:
             d.rounded_rectangle(
-                [cx - _uw // 2, _y + len(_words_kw[:_shown]) * 118 + 16,
+                [cx - _uw // 2, _y + len(_words_kw[:_shown]) * _bm["kinetic_step"] + 16,
                  cx + _uw // 2,
-                 _y + len(_words_kw[:_shown]) * 118 + 26],
+                 _y + len(_words_kw[:_shown]) * _bm["kinetic_step"] + 26],
                 radius=5, fill=YEL)
     else:  # statement (default; also absorbs legacy burst)
         # Icon + keyword bob together (large-area motion so a
@@ -498,9 +527,9 @@ def _draw_beat(d, beat, p, t, card=None):
               cy0 + int(ch * 0.16) + _gb + slide,
               int(72 * (0.7 + 0.3 * pop)), YEL)
         _kw_end = _draw_wrapped_c(
-            d, cx, mid_y - 70 + _gb + slide,
+            d, cx, mid_y + _bm["statement_y"] + _gb + slide,
             str(data.get("keyword", "")),
-            int(118 * (0.85 + 0.15 * pop)), YEL,
+            int(_bm["statement_font"] * (0.85 + 0.15 * pop)), YEL,
             max_w=cw - 120, max_lines=2, glow=(120, 80, 0))
         # Progress underline grows across the beat, below the
         # wrapped keyword (never striking through it).
@@ -514,7 +543,7 @@ def _draw_beat(d, beat, p, t, card=None):
         # (ANIM-LIVE), then content chips fill the card's
         # lower band so the beat never sits sparse.
         _draw_wrapped_c(d, cx, label_y, _reveal_words(label, p),
-                        54, WHI, max_w=cw - 120, max_lines=3)
+                        _bm["label_font"], WHI, max_w=cw - 120, max_lines=3)
         _kw_words = set(str(data.get("keyword", "")).upper().split())
         _label_words = re.findall(r"[A-Za-z']{4,}", label.upper())
         _chips = [w for w in _label_words[2:]
