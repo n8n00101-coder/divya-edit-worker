@@ -12804,16 +12804,22 @@ async function fullstackAdvance(env, n, u0, lang0) {
     await fullstackPlanSave(env, plan);
     if (st.status === "running" || st.status === "pending") break; // sequential: wait for this stage
   }
+  const sbSt = plan.stages.find(x => x.id === "supabase"), feSt = plan.stages.find(x => x.id === "frontend");
+  if (sbSt && feSt && feSt.delivery) feSt.delivery.supabase = sbSt.status;
   return fullstackPlanSave(env, plan);
 }
 function fullstackDeliveryLine(plan, en) {
   const fe = plan.stages.find(x => x.id === "frontend");
   const d = fe && fe.delivery;
   if (!d) return "";
+  // Current stage state wins over the delivery-time snapshot: a
+  // Supabase stage that finished after delivery must not keep
+  // reading "mini lo nadusthundhi" forever (2026-12-19).
+  const sbNow = (plan.stages.find(x => x.id === "supabase") || {}).status || d.supabase;
   const p = d.proof || {};
   return en
-    ? `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data saves online, reload/vere phone lo kuda kanipisthundhi). Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${d.supabase && d.supabase !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : ""}`
-    : `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data online save avuthundhi, reload chesina vere phone lo open chesina kanipisthundhi). Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${d.supabase && d.supabase !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : ""}`;
+    ? `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data saves online, reload/vere phone lo kuda kanipisthundhi). Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${sbNow && sbNow !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : sbNow === "done" ? " Supabase backend kuda ready ✓." : ""}`
+    : `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data online save avuthundhi, reload chesina vere phone lo open chesina kanipisthundhi). Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${sbNow && sbNow !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : sbNow === "done" ? " Supabase backend kuda ready ✓." : ""}`;
 }
 function fullstackStageLine(plan, en) {
   const names = { server: en ? "server" : "server", keys: en ? "API keys" : "API keys", supabase: "Supabase backend", frontend: en ? "frontend app" : "frontend app" };

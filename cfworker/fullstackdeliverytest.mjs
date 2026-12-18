@@ -109,5 +109,10 @@ l = await call("GET", `/appdata/${appId}/records`);
 check(d.json.ok && !l.json.records.some(x=>x.id===rid), "appdata delete", d.json);
 let page = await call("GET", `/p/${appId}`);
 check(page.status===200 && page.text.includes("/appdata/") && page.text.includes("DELETE") && page.text.includes("orderList"), "app page backend-connected", page.status);
+// Supabase finishing after delivery: status reply must not keep the
+// stale "mini lo nadusthundhi" line (delivery-time snapshot).
+{ const p2 = pendingOf(u.num, "fullstack"); p2.stages.find(x=>x.id==="supabase").status = "done"; delete p2.stages.find(x=>x.id==="supabase").blocker; store.set(`chatjob:${p2.id}`, JSON.stringify(p2));
+  const rs = await chat(u, "fullstack status entha ayindhi");
+  check(!/mini lo nadusthundhi/.test(rs.json.reply||"") && /Supabase backend kuda ready/.test(rs.json.reply||""), "supabase-done delivery line not stale", rs.json.reply); }
 console.log(`\n${passes} pass, ${fails} fail`);
 process.exit(fails?1:0);
