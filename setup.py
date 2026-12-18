@@ -1407,23 +1407,46 @@ def cf_kv_namespace(token, account_id, title="julie-kv"):
     return None, f"KV namespace create avvaledu: {msg or 'unknown'} (token ki Workers KV permission undali)"
 
 
-def cf_set_secret(token, account_id, name, text):
+def cf_set_secret(token, account_id, name, text, script_name=None):
     if not text:
         return False
-    j = cf_api(token, "PUT", f"/accounts/{account_id}/workers/scripts/{CF_SCRIPT_NAME}/secrets",
+    j = cf_api(token, "PUT", f"/accounts/{account_id}/workers/scripts/{script_name or CF_SCRIPT_NAME}/secrets",
                json={"name": name, "type": "secret_text", "text": text})
     return bool(j and j.get("success"))
 
 
-def cf_deploy_worker(token, account_id, script):
+def _cf_server_name(job):
+    """Distinct own-server name from the job record (2026-12-18): a
+    setup on an account that already hosts a production Julie must
+    land on its OWN script + KV, never overwrite the host. Only a
+    plain workers.dev-safe name is accepted; anything else falls
+    back to the classic backup name."""
+    import re as _re
+    n = str((job or {}).get("serverName") or "").strip().lower()
+    return n if _re.fullmatch(r"[a-z][a-z0-9-]{2,40}", n) else CF_SCRIPT_NAME
+
+
+def cf_deploy_worker(token, account_id, script, script_name=None, kv_title="julie-kv"):
     """Deploy a FULL Julie server copy (host failover backup): KV
     namespace + Worker module with KV / STATE (Durable Object,
     v66-state) / AI bindings + workers.dev subdomain + */15 cron,
     then verify /health AND /api/health-state (the state-touching
     probe) answer. Returns (ok, error, api_base)."""
-    ns_id, ns_err = cf_kv_namespace(token, account_id)
+    name = script_name or CF_SCRIPT_NAME
+    ns_id, ns_err = cf_kv_namespace(token, account_id, title=kv_title)
     if not ns_id:
         return False, ns_err, ""
+    # Production guard (2026-12-18): if a script with this name
+    # already runs bound to a DIFFERENT KV namespace, it is a live
+    # host (e.g. the primary, KV title DIVYA) — deploying over it
+    # with a fresh julie-kv would wipe its users/sessions. Refuse;
+    # a distinct serverName lands beside it instead. A re-bind of a
+    # real backup matches ns_id and proceeds as before.
+    _cur = cf_api(token, "GET", f"/accounts/{account_id}/workers/scripts/{name}/settings")
+    if _cur and _cur.get("success"):
+        for _b in ((_cur.get("result") or {}).get("bindings") or []):
+            if _b.get("type") == "kv_namespace" and _b.get("name") == "KV" and _b.get("namespace_id") and _b.get("namespace_id") != ns_id:
+                return False, f"existing '{name}' server runs on a different KV — refusing to overwrite a live host; use a distinct server name", ""
     metadata = {
         "main_module": "worker.js",
         "compatibility_date": "2024-11-01",
@@ -1436,7 +1459,7 @@ def cf_deploy_worker(token, account_id, script):
     }
     def _put(meta):
         return httpx.request(
-            "PUT", f"{CF_API}/accounts/{account_id}/workers/scripts/{CF_SCRIPT_NAME}",
+            "PUT", f"{CF_API}/accounts/{account_id}/workers/scripts/{name}",
             headers={"Authorization": "Bearer " + token},
             files={"metadata": (None, json.dumps(meta), "application/json"),
                    "worker.js": ("worker.js", script.encode("utf-8"), "application/javascript+module")},
@@ -1471,11 +1494,11 @@ def cf_deploy_worker(token, account_id, script):
     # + errors[].message) instead of the old generic line. The later
     # /health + /api/health-state probes still gate success.
     def _sub_enabled():
-        j = cf_api(token, "GET", f"/accounts/{account_id}/workers/scripts/{CF_SCRIPT_NAME}/subdomain")
+        j = cf_api(token, "GET", f"/accounts/{account_id}/workers/scripts/{name}/subdomain")
         return bool(j and j.get("success") and ((j.get("result") or {}).get("enabled") is True))
     if not _sub_enabled():
         try:
-            r2 = httpx.request("POST", f"{CF_API}/accounts/{account_id}/workers/scripts/{CF_SCRIPT_NAME}/subdomain",
+            r2 = httpx.request("POST", f"{CF_API}/accounts/{account_id}/workers/scripts/{name}/subdomain",
                                headers={"Authorization": "Bearer " + token,
                                         "Content-Type": "application/json"},
                                json={"enabled": True}, timeout=30)
@@ -1505,7 +1528,7 @@ def cf_deploy_worker(token, account_id, script):
     # verify feed). Best-effort is NOT enough here — a backup without
     # cron silently stops settling setups, so a cron failure fails.
     try:
-        r3 = httpx.request("PUT", f"{CF_API}/accounts/{account_id}/workers/scripts/{CF_SCRIPT_NAME}/schedules",
+        r3 = httpx.request("PUT", f"{CF_API}/accounts/{account_id}/workers/scripts/{name}/schedules",
                            headers={"Authorization": "Bearer " + token,
                                     "Content-Type": "application/json"},
                            json=[{"cron": "*/15 * * * *"}], timeout=30)
@@ -1518,7 +1541,7 @@ def cf_deploy_worker(token, account_id, script):
     sub = ((j4 or {}).get("result") or {}).get("subdomain") or ""
     if not sub:
         return False, "Worker deployed but account subdomain dorakaledu — server address teliyadu", ""
-    base = f"https://{CF_SCRIPT_NAME}.{sub}.workers.dev"
+    base = f"https://{name}.{sub}.workers.dev"
     # Live verification: /health (Worker up) + /api/health-state (its
     # state store answers). A fresh workers.dev route can take a few
     # seconds to propagate — bounded retries, then an honest failure.
@@ -2876,7 +2899,9 @@ def _cf_deploy_and_seed(job, token, account_id, missing):
     script = read_worker_script()
     if not script:
         return _fail("Worker deploy cheyyalekapoyanu: cfworker/divya.js repo lo dorakaledu — token save ayyindhi.", key=token, extra={"account_id": account_id})
-    dep_ok, dep_err, server_url = cf_deploy_worker(token, account_id, script)
+    _name = _cf_server_name(job)
+    dep_ok, dep_err, server_url = cf_deploy_worker(token, account_id, script, script_name=_name,
+                                                   kv_title="julie-kv" if _name == CF_SCRIPT_NAME else _name + "-kv")
     if not dep_ok:
         # Token is good and stored — only the deploy failed, so a later
         # run can deploy without re-creating the account or token.
@@ -2886,14 +2911,14 @@ def _cf_deploy_and_seed(job, token, account_id, missing):
     # continues on the backup with the same login. A seed failure does
     # not un-deploy the server — it is named in the result, and the
     # app asks for a backup login instead (honest fallback).
-    extra = {"account_id": account_id, "token_missing_perms": missing, "server_url": server_url}
+    extra = {"account_id": account_id, "token_missing_perms": missing, "server_url": server_url, "server_name": _name}
     seed = job.get("seed") or {}
     if seed and server_url:
         progress("running", "seed", "Backup server ki nee account + chat seed chesthunna.", "")
         seeded = False
         try:
-            cf_set_secret(token, account_id, "RUNNER_KEY", seed.get("runnerKey") or "")
-            cf_set_secret(token, account_id, "APP_KEK", seed.get("appKek") or "")
+            cf_set_secret(token, account_id, "RUNNER_KEY", seed.get("runnerKey") or "", script_name=_name)
+            cf_set_secret(token, account_id, "APP_KEK", seed.get("appKek") or "", script_name=_name)
             rs = httpx.post(server_url + "/bootstrap/seed",
                             headers={"x-runner-key": seed.get("runnerKey") or ""},
                             json={"seed": seed}, timeout=30)

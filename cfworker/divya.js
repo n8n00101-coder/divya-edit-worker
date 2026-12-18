@@ -4677,7 +4677,7 @@ async function appApi(req, env, url, ctx) {
   }
   if (p === "servers" && req.method === "GET") return appJson(req, await serversList(env, u.n));
   if (p === "servers/register" && req.method === "POST") return appJson(req, await serversRegister(env, u.n, body));
-  if (p === "servers/provision" && req.method === "POST") return appJson(req, await serversProvision(env, u, { consent: body.consent === true, autoAdd: body.autoAdd === true }, lang)); // internal scopedConsent is never accepted from request JSON
+  if (p === "servers/provision" && req.method === "POST") return appJson(req, await serversProvision(env, u, { consent: body.consent === true, autoAdd: body.autoAdd === true, serverName: body.serverName }, lang)); // internal scopedConsent is never accepted from request JSON
   if (p.startsWith("setup/servers/")) return await appSixServers(req, env, u, p, body, lang, url); // six-card 6-server loop (returns its own appJson Responses)
   if (p === "notifications" && req.method === "GET") return appJson(req, await notifList(env, u.n)); // v198 bell panel
   if (p === "notifications/allow" && req.method === "POST") return appJson(req, await notifAllow(env, u, body, lang));
@@ -15281,7 +15281,8 @@ async function serversProvision(env, u, body, lang) {
   for (const prov of ["groq", "openrouter", "gemini", "custom"]) { const f = await openKeyAny(env, u.n, prov, email).catch(() => ({ key: "" })); if (f.key) seed.keys[prov] = f.key; }
   if (seed.h && seed.h.length > 500000) seed.h = "";
   const storedPassS = await openSetupPass(env, u.n).catch(() => "");
-  const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email, pass: storedPassS || setupPass(), at: Date.now(), browser: "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && (u.acct.phone || u.acct.pphone)) || "", startId: null, serverOnly: true, noAccountCreate: true, autoAdd, seed };
+  const serverName = /^[a-z][a-z0-9-]{2,40}$/.test(String((body && body.serverName) || "").trim().toLowerCase()) ? String(body.serverName).trim().toLowerCase() : "";
+  const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email, serverName, pass: storedPassS || setupPass(), at: Date.now(), browser: "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && (u.acct.phone || u.acct.pphone)) || "", startId: null, serverOnly: true, noAccountCreate: true, autoAdd, seed };
   await env.KV.put(`setupchain:${u.n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
   // Auto-add episode: 3 extra servers, one per registration (see
   // onboardAdvance). Set only when the count is exactly 6 — the first
@@ -16008,7 +16009,7 @@ async function setupStartNext(env, n) {
   // Stability = 45 minutes of pauses nobody could act on in time).
   const doorBlocked = Object.values(chain.failReason || {}).some(r => /paused-signin/i.test(String(r)));
   const job = setupJobId();
-  const rec = { job, user: n, provider: nextId, site: SETUP_PROVIDERS[nextId].site, url: SETUP_PROVIDERS[nextId].url, flow: SETUP_PROVIDERS[nextId].flow, email: chain.email, pass: chain.pass, chain: chain.providers, browser: chain.browser || "ephemeral", userName: chain.userName || "", userPhone: chain.userPhone || "", doorBlocked, serverOnly: !!chain.serverOnly, noAccountCreate: !!chain.noAccountCreate || nextId === "kaggle", seed: chain.serverOnly ? (chain.seed || null) : null, state: "queued", step: "starting", note: "", at: Date.now(), upd: Date.now() };
+  const rec = { job, user: n, provider: nextId, site: SETUP_PROVIDERS[nextId].site, url: SETUP_PROVIDERS[nextId].url, flow: SETUP_PROVIDERS[nextId].flow, email: chain.email, pass: chain.pass, chain: chain.providers, browser: chain.browser || "ephemeral", userName: chain.userName || "", userPhone: chain.userPhone || "", doorBlocked, serverOnly: !!chain.serverOnly, noAccountCreate: !!chain.noAccountCreate || nextId === "kaggle", seed: chain.serverOnly ? (chain.seed || null) : null, serverName: chain.serverName || "", state: "queued", step: "starting", note: "", at: Date.now(), upd: Date.now() };
   // v127 (saved-login consume): a per-provider login the user saved
   // through the secure passcard rides this job instead of the chain
   // password — the runner signs in to the EXISTING account without
