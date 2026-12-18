@@ -1101,6 +1101,32 @@ T("F6x preview thumb keeps canvas aspect, portrait exact",
   and _sheet_l == (1620, 152) and _sheet_p == (1620, 480),
   f"thumb p={_pt_p} l={_pt_l} sheet p={_sheet_p} l={_sheet_l}")
 
+# F6y (dec18): FX layer enter/emphasis returned fixed portrait
+# (1080,1920) for a 1920x1080 landscape visual layer — transform()
+# output size + centre were portrait constants, so doc.scene_frame's
+# alpha_composite crashed on size mismatch for every pop/slide/drop/
+# punch on a long. Layer size/centre now; portrait unchanged.
+import effects as _fxm
+_fx_names = ["fade_in", "pop_in", "slide_in", "rise_in", "drop_in",
+             "zoom_in_blur", "wipe_in", "iris_in", "spin_in",
+             "flip_in", "glitch_in", "punch", "shake", "wiggle", "glow"]
+_fx_bad = []
+for _sz in [(1920, 1080), (1080, 1920)]:
+    for _nm in _fx_names:
+        _lay = _PILImage.new("RGBA", _sz, (200, 40, 40, 255))
+        _out = getattr(_fxm, _nm)(_lay, 0.2, 0.0)
+        if _out.size != _sz:
+            _fx_bad.append((_nm, _sz, _out.size))
+    _lay = _PILImage.new("RGBA", _sz, (200, 40, 40, 255))
+    if _fxm.pulse(_lay, 0.2, 0.8).size != _sz:
+        _fx_bad.append(("pulse", _sz, _fxm.pulse(_lay, 0.2, 0.8).size))
+    # composite must not crash on either canvas
+    _base = _PILImage.new("RGBA", _sz, (0, 0, 0, 0))
+    _base.alpha_composite(_fxm.pop_in(
+        _PILImage.new("RGBA", _sz, (200, 40, 40, 255)), 0.2, 0.0))
+T("F6y FX layer effects keep canvas size, portrait exact",
+  not _fx_bad, f"bad={_fx_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

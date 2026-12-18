@@ -46,13 +46,20 @@ def blank(): return Image.new("RGBA", (W, H), (0, 0, 0, 0))
 def alpha(layer, a):
     if a >= 1: return layer
     l = layer.copy(); l.putalpha(l.getchannel("A").point(lambda v: int(v*cl(a)))); return l
-def transform(layer, scale=1.0, dx=0, dy=0, rot=0.0, cx=W/2, cy=H/2):
-    """scale/rotate around (cx,cy) then shift. Used by every effect."""
+def transform(layer, scale=1.0, dx=0, dy=0, rot=0.0, cx=None, cy=None):
+    """scale/rotate around (cx,cy) then shift. Used by every effect.
+    dec18: output size + default centre come from the LAYER, not the
+    fixed portrait W,H — a 1920x1080 landscape visual layer came back
+    1080x1920 and doc.scene_frame's alpha_composite crashed on the
+    size mismatch (every pop/slide/drop/punch on a long). Portrait
+    layers are unchanged (centre 540,960, size 1080x1920)."""
     if scale == 1 and dx == 0 and dy == 0 and rot == 0: return layer
+    _w, _h = layer.size
+    cx = _w/2 if cx is None else cx; cy = _h/2 if cy is None else cy
     a = math.radians(rot); c, s = math.cos(a)/scale, math.sin(a)/scale
     tx, ty = cx+dx, cy+dy
     coeffs = (c, s, cx-c*tx-s*ty, -s, c, cy+s*tx-c*ty)
-    return layer.transform((W, H), Image.AFFINE, coeffs, resample=Image.BICUBIC)
+    return layer.transform((_w, _h), Image.AFFINE, coeffs, resample=Image.BICUBIC)
 def bbox_ok(layer, scale=1.0):
     """safe-margin check at max scale. Returns True if inside SAFE."""
     b = transform(layer, scale).getbbox()
@@ -66,15 +73,18 @@ def fit_safe(layer, max_scale=1.06):
 
 # ================================================================ ENTER effects
 def fade_in(L, t, st=0, d=.3): return alpha(L, smooth(prog(t, st, d)))                       # calm
-def pop_in(L, t, st=0, d=.35, cx=W/2, cy=H/2):                                               # number, shock
+def pop_in(L, t, st=0, d=.35, cx=None, cy=None):                                               # number, shock
     p = prog(t, st, d); return alpha(transform(L, max(.01, out_back(p)), cx=cx, cy=cy), min(1, p*3))
 def slide_in(L, t, st=0, d=.4, frm="left", dist=260):                                        # list, compare
+    # dec18: dist is portrait px — scale by the layer's own axis so a
+    # landscape slide travels the same fraction of frame width/height.
+    dist = dist * (L.width/1080 if frm in ("left", "right") else L.height/1920)
     p = out_cubic(prog(t, st, d)); k = (1-p)*dist
     dx, dy = {"left": (-k, 0), "right": (k, 0), "up": (0, -k), "down": (0, k)}[frm]
     return alpha(transform(L, dx=dx, dy=dy), p)
 def rise_in(L, t, st=0, d=.45): return slide_in(L, t, st, d, "down", 120)                    # growth
 def drop_in(L, t, st=0, d=.6):                                                               # drop, funny
-    p = out_bounce(prog(t, st, d)); return transform(L, dy=-(1-p)*500)
+    p = out_bounce(prog(t, st, d)); return transform(L, dy=-(1-p)*500*L.height/1920)
 def zoom_in_blur(L, t, st=0, d=.4):                                                          # reveal, cinematic
     p = out_expo(prog(t, st, d)); l = transform(L, 1.6-.6*p)
     r = (1-p)*12
@@ -92,17 +102,18 @@ def iris_in(L, t, st=0, d=.45, cx=None, cy=None):                               
     p = out_cubic(prog(t, st, d)); r = int(p*math.hypot(_w, _h))
     m = Image.new("L", (_w, _h), 0); ImageDraw.Draw(m).ellipse([cx-r, cy-r, cx+r, cy+r], 255)
     out = L.copy(); out.putalpha(ImageChops.multiply(L.getchannel("A"), m)); return out
-def spin_in(L, t, st=0, d=.5, cx=W/2, cy=H/2):                                               # money (coin), funny
+def spin_in(L, t, st=0, d=.5, cx=None, cy=None):                                               # money (coin), funny
     p = out_back(prog(t, st, d)); return alpha(transform(L, max(.01, p), rot=(1-p)*180, cx=cx, cy=cy), cl(p))
-def flip_in(L, t, st=0, d=.45, cx=W/2):                                                      # money, compare
+def flip_in(L, t, st=0, d=.45, cx=None):                                                      # money, compare
     p = out_cubic(prog(t, st, d)); sx = max(.02, abs(math.cos((1-p)*math.pi/2)))
+    cx = L.width/2 if cx is None else cx
     a = math.radians(0); coeffs = (1/sx, 0, cx-cx/sx, 0, 1, 0)
-    return L.transform((W, H), Image.AFFINE, coeffs, resample=Image.BICUBIC)
+    return L.transform(L.size, Image.AFFINE, coeffs, resample=Image.BICUBIC)
 def glitch_in(L, t, st=0, d=.35, seed=1):                                                    # tech, warning
     p = prog(t, st, d)
     if p >= 1: return L
     rnd = random.Random(int(t*60)+seed); a = np.array(L); out = np.zeros_like(a)
-    for y in range(0, H, 16):
+    for y in range(0, a.shape[0], 16):
         sh = int(rnd.uniform(-40, 40)*(1-p)); out[y:y+16] = np.roll(a[y:y+16], sh, axis=1)
     out[..., 0] = np.roll(out[..., 0], int(8*(1-p)), axis=1)                                  # RGB split
     return alpha(Image.fromarray(out), .4+.6*p)
@@ -128,15 +139,15 @@ def stagger(items, t, st=0, gap=.12, fx=None, **kw):                            
     return L
 
 # ================================================================ EMPHASIS effects (on the hit word)
-def punch(L, t, at, d=.3, amt=.10, cx=W/2, cy=H/2):                                          # shock, number
+def punch(L, t, at, d=.3, amt=.10, cx=None, cy=None):                                          # shock, number
     p = prog(t, at, d); k = amt*math.sin(p*math.pi)*(1-p*.3); return transform(L, 1+k, cx=cx, cy=cy)
 def shake(L, t, at, d=.3, px=10):                                                            # warning, shock
     p = prog(t, at, d)
     if p <= 0 or p >= 1: return L
     k = px*(1-p); return transform(L, dx=math.sin(t*90)*k, dy=math.cos(t*70)*k)
-def pulse(L, t, period=.8, amt=.04, cx=W/2, cy=H/2):                                          # health, time
+def pulse(L, t, period=.8, amt=.04, cx=None, cy=None):                                          # health, time
     return transform(L, 1+amt*(.5+.5*math.sin(2*math.pi*t/period)), cx=cx, cy=cy)
-def wiggle(L, t, at, d=.5, deg=6, cx=W/2, cy=H/2):                                            # funny
+def wiggle(L, t, at, d=.5, deg=6, cx=None, cy=None):                                            # funny
     p = prog(t, at, d); return transform(L, rot=deg*math.sin(p*math.pi*6)*(1-p), cx=cx, cy=cy)
 def glow(L, t, at, d=.5, col=(255, 210, 0), r=18):                                            # reveal, number
     p = prog(t, at, d); k = math.sin(p*math.pi) if 0 < p < 1 else 0
