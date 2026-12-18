@@ -195,5 +195,21 @@ for _o,_w,_h in (
  check(f"aspect correction {_o[-28:]}",
   _c["width"]==_w and _c["height"]==_h
   and _c["duration_s"]==600.0,str(_c))
+# Chapters/colour correction is not first-match-wins: a negated
+# mention ("8 chapters kaadhu, 5 chapters", "red colour kaadhu,
+# blue colour") must not render; the replacement must.
+for _o,_ch,_acc in (
+ ("Love 10 nimishalu Telugu long video female voice "
+  "documentary 8 chapters kaadhu, 5 chapters red colour "
+  "kaadhu, blue colour",5,[80,140,255]),
+ ("Love 10 nimishalu Telugu long video female voice "
+  "documentary 8 chapters vaddu, 5 chapters chaalu blue "
+  "colour kaadhu red colour",5,[230,57,70]),
+ ("Love 10 nimishalu Telugu long video female voice "
+  "documentary 5 chapters red colour",5,[230,57,70])):
+ _c=spec_engine.resolve_render_config(spec_engine.extract_spec(_o),"long")
+ check(f"chapters/colour correction {_o[-30:]}",
+  _c["chapters"]==_ch and _c["accent"]==_acc
+  and _c["duration_s"]==600.0,str(_c))
 print("workdir",wd,"contact",qc.get("contact_sheet"))
 print(f"{P} pass, {F} fail"); sys.exit(1 if F else 0)

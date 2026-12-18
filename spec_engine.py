@@ -430,20 +430,25 @@ def extract_deterministic(text):
                     if m:
                         grab("voice", m.group(1), m)
 
-    # chapters: "8 chapters", "8-9 chapters"
-    m = re.search(r"\b(\d+)\s*(?:-\s*\d+\s*)?chapters?\b", low)
-    if m:
-        grab("chapters", m.group(1), m)
+    # chapters: "8 chapters", "8-9 chapters" — correction wins:
+    # "8 chapters kaadhu, 5 chapters" is 5, not first-match 8.
+    _live = _live_matches(
+        re.finditer(r"\b(\d+)\s*(?:-\s*\d+\s*)?chapters?\b", low), low)
+    if _live:
+        grab("chapters", _live[0].group(1), _live[0])
 
     # end card: "end with X" / "ending with X"
     m = re.search(r"\bend(?:ing|s)?\s+with\s+(.+?)(?:[.!]|$)", text, re.I)
     if m and len(m.group(1)) <= 80:
         grab("end_card", m.group(1).strip(), m)
 
-    # colour accent: "<colour> colour/color" or "in red"
-    m = re.search(r"\b(" + "|".join(COLOURS) + r")\s+(?:colour|color|accent)\b", low)
-    if m:
-        grab("colour", f"{m.group(1)} accent", m)
+    # colour accent: "<colour> colour/color" or "in red" —
+    # correction wins: "red colour kaadhu, blue colour" is blue.
+    _live = _live_matches(re.finditer(
+        r"\b(" + "|".join(COLOURS) + r")\s+(?:colour|color|accent)\b",
+        low), low)
+    if _live:
+        grab("colour", f"{_live[0].group(1)} accent", _live[0])
 
     # captions style asks: "big white captions", "big captions"
     m = re.search(r"\bbig\s+(?:white\s+)?captions\b|\bbig\s+white\s+captions\b", low)
