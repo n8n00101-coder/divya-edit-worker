@@ -80,7 +80,7 @@ const waTexts = ms => ms.filter(m => m.type === "text").map(m => m.text.body).jo
 for (const msg of ["API keys add cheyu", "setup cheyyi", "naaku kotha AI model keys kavali", "keys setup cheyu", "setup cheyu"]) {
   const u = freshUser(); const d0=dispatches.length; const r = await chat(u, msg);
   const fin=rec(`setupdone:${u.num}`);
-  check(r.json && r.json.intent === "keys" && !rec(`setupchain:${u.num}`) && fin && Object.values(fin.failReason||{}).some(x=>/official-account-required/.test(x)) && dispatches.length===d0 && /create cheyyanu/.test(r.json.reply), `keys order safe-pending, no signup dispatch: ${msg}`, {r:r.json,fin});
+  check(r.json && r.json.intent === "keys" && !rec(`setupchain:${u.num}`) && fin && Object.values(fin.failReason||{}).some(x=>/official-account-required/.test(x)) && dispatches.length===d0 && /Yes\/OTP maatrame tap/.test(r.json.reply) && !/create cheyyanu/.test(r.json.reply), `keys order safe-pending, Julie drives account in mini, user only Yes/OTP: ${msg}`, {r:r.json,fin});
 }
 { const u = freshUser(); const r = await chat(u, "Groq api key create chesi connect chesko");
   const fin=rec(`setupdone:${u.num}`); const consent=rec(`setupconsent:${u.num}`);
@@ -179,8 +179,8 @@ for (const msg of ["Supabase setup cheyu", "Supabase database setup cheyu"]) {
 // --- Apps: real agent job, requirements in the task ---
 for (const msg of ["build a todo app for me", "naaku oka todo app cheyu", "oka app cheyu database tho", "make an app with login and database", "create an app and deploy it", "create a todo app"]) {
   const u = freshUser(); const r = await chat(u, msg); const j = jobsOf(u.num, "agent")[0];
-  check(r.json.intent === "app" && r.json.agent_started && j && j.task.startsWith(msg), `app agent job: ${msg}`, { r: r.json, task: j && j.task });
-  if (/database|login|deploy/.test(msg)) check(/pending/.test(r.json.reply) && /not fake|fake cheyyakudadhu|Do not fake/.test(j.task), `backend honest pending: ${msg}`, r.json.reply);
+  check((r.json.intent === "app" || r.json.intent === "wholetask") && r.json.agent_started && j && j.task.startsWith(msg), `app agent job: ${msg}`, { r: r.json, task: j && j.task });
+  if (/database|login|deploy/.test(msg)) check(/pending|aagindhi|stopped/.test(r.json.reply) && /not fake|fake cheyyakudadhu|Do not fake/.test(j.task) && !/wire cheyyi|token connect|email pampu/.test(r.json.reply), `backend honest pending, no technical ask: ${msg}`, r.json.reply);
 }
 
 // --- Video-link setup: official metadata only, never run, not creation/browse ---

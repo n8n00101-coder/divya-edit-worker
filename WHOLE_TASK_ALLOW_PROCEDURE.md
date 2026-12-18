@@ -1,0 +1,60 @@
+# Whole-task chat Allow — Julie procedure (Ajju, 2026-12-18)
+
+User only says the idea in chat. Julie herself decides everything
+needed, asks ONE Allow, then does everything herself until finished
+and tested. Users don't know server/keys/token/database — never make
+them learn or do any of it.
+
+## Exact steps
+1. User says idea in chat (any language/script variant, e.g.
+   "naa shop kosam app kavali, customers order cheyali, data save
+   avvali, online undali").
+2. Julie plans the stages herself: server (online place) -> AI keys
+   -> data (Supabase) -> app build+test, only the stages the idea
+   needs. Plain words only in chat, no technical names as homework.
+3. Julie asks ONE Allow in chat: what she herself will do, that the
+   user has nothing to do, that this one Allow covers the whole task
+   until finished+tested, and that the only possible user step is a
+   sign-in Yes/OTP tap on their own phone.
+   - If the order already names the technical need or says go head,
+     that order IS the Allow — never ask again.
+4. On Allow: record durable whole-task consent (stages +
+   termsConsent for explicitly required terms boxes only). Never
+   re-ask per step. A user Stop always wins.
+5. Julie executes stages herself, sequentially, durable plan:
+   - Accounts: Julie drives creation/sign-in in the user's own phone
+     mini/browser (API-first; cloud browser never for sign-ins).
+     No invented identity. Required-terms boxes only, with the
+     recorded consent; marketing/optional boxes never ticked.
+     Captcha/Yes: ask first, never silent, never bypass.
+   - Cloudflare: after sign-in, Julie creates the token herself in
+     the dashboard, seals it inside Julie, provisions ONE own server
+     with its own name + own KV (production-overwrite guard), then
+     health-verifies. Never ask the user to create/paste a token.
+   - AI keys: Julie creates free keys herself per provider route,
+     seals, verifies, uses. Never ask for a key in chat.
+   - Data/Supabase: Julie connects/wires/schema/Auth/RLS herself
+     after sign-in. Never tell the user to connect a token or wire
+     a project.
+   - App: Julie builds and tests it herself until functions work
+     (function/DOM QC, fix loop), never fake backend/login/deploy.
+6. Live progress in chat in simple words. A blocked stage is named
+   plainly with Julie's next route; other stages continue. Resume
+   from the durable plan after reopen/offline. Identity pause =
+   one plain line: "nee phone lo Yes/OTP vaste maatrame tap cheyyi."
+7. Done only with proof per stage (health 200, key verified, schema
+   verified, app functions tested). Rig/mocked pass is never live
+   proof; real-phone proof is final for mini/voice.
+
+## DON'Ts
+- Never tell the user: set a password, create/paste a token, send
+  email/key in chat, wire a project, connect a secure card as their
+  homework, or any technical step. (Divya mistake, 2026-12-18:
+  reported blockers as "owner must set password / seal token" —
+  Ajju corrected: motham Julie ne chuskovali.)
+- Never re-ask Allow per step; never ask the same tap twice.
+- Never fake accounts, invented identity, captcha bypass,
+  multi-account/free-limit bypass (MULTI_ACCOUNT_SETUP_DISABLED
+  stays true; one own server).
+- Never print/log secrets; sealed only.
+- Never claim pass without live proof.

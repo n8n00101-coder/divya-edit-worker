@@ -3378,6 +3378,10 @@ async function permStanding(env, user, cls) {
     if (setupCls && vals[`setupstop:${user}`]) return false;
     const grant = parseRec(vals[`permgrant:${user}`]);
     if (grant && Array.isArray(grant.classes) && grant.classes.includes(cls)) return true;
+    // Whole-task Allow (Ajju 2026-12-18): one chat Allow for the whole
+    // task until finished+tested covers its server/keys stages — Julie
+    // never re-asks per step. A Stop (setupstop, checked above) wins.
+    if (setupCls) { const wt = parseRec(await env.KV.get(`wholetaskconsent:${user}`).catch(() => null)); if (wt && wt.scope === "whole-task" && Array.isArray(wt.stages) && ((cls === "server_setup" && wt.stages.includes("server")) || (cls === "key_setup" && wt.stages.includes("keys")))) return true; }
     if (setupCls) {
       const consent = parseRec(vals[`setupconsent:${user}`]);
       if (consent && permScopeCovers(cls, consent.scope)) return true;
@@ -7860,15 +7864,16 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   const pass = (await openSetupPass(env, user).catch(() => "")) || setupPass();
   try { await env.KV.put(`upass:${user}`, JSON.stringify({ ct: await sealKey(env, user, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {}
   const idn = await waIdentityFor(env, user, email).catch(() => ({ name: "", phone: "" }));
-  const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, startId: null, via: "wa", reportInline: true };
+  const wtConsent = parseRec(await env.KV.get(`wholetaskconsent:${user}`).catch(() => null));
+  const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, startId: null, via: "wa", reportInline: true, termsConsent: !!(wtConsent && wtConsent.termsConsent === true) };
   await env.KV.put(`setupchain:${user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
   await linkIdentities(env, { anyId: user, email }); // W2: phone + chain email are both known here — write the identity link
   await env.KV.delete(`wafeed:${user}`).catch(() => {}); // v111: a new job starts quiet — a feed never carries over
   const next = await setupStartNext(env, user);
   if (!next.ok) { await env.KV.delete(`setupchain:${user}`).catch(() => {}); return "Setup machine start avvaledu — konchem sepu tarvatha malli 'setup cheyu' ani cheppu."; }
   if (next.done) { const fin = parseRec(await env.KV.get(`setupdone:${user}`)); const okN = fin && fin.keys ? Object.keys(fin.keys).length : 0;
-    return okN ? `Setup check ayyindhi ✓ — save ayina authorized keys verify chesa (${okN} unnayi). Kotha provider accounts nenu create cheyyanu; kavalsina provider lo nee own account sign-in okkasari nee phone lone cheyyi, key nene theeskoni sealed ga save chesi verify chesi vadatha — nuvvu key create cheyyalsina pani ledhu.` : "Setup check ayyindhi — save ayina authorized keys levu, andhuke emi start cheyyaledhu. Nenu provider accounts create cheyyanu; nee own account sign-in okkasari nee phone lone cheyyi (password chat lo kaadhu), key nene theeskoni sealed ga save chesi verify chesi vadatha."; }
-  return "Allow theeskunna ✓ Authorized setup start chesa — save ayina keys / nee Google grant mathrame vadatha, kotha accounts create cheyyanu. Progress ikkade cheptha.";
+    return okN ? `Setup check ayyindhi ✓ — save ayina authorized keys verify chesa (${okN} unnayi). Account kavali ante nee phone lone nene drive chesi create chestha, nuvvu Yes/OTP maatrame tap cheyyi; key nene theeskoni sealed ga save chesi verify chesi vadatha — nuvvu key create cheyyalsina pani ledhu.` : "Setup check ayyindhi — save ayina authorized keys levu, andhuke emi start cheyyaledhu. Account kavali ante nee phone lone nene drive chesi create chestha, nuvvu Yes/OTP maatrame tap cheyyi (password chat lo kaadhu); key nene theeskoni sealed ga save chesi verify chesi vadatha."; }
+  return "Allow theeskunna ✓ Setup start chesa — motham nene chestha. Account kavali ante nee phone lo Yes/OTP vaste maatrame tap cheyyi. Progress ikkade cheptha.";
 }
 const WA_ALLOW_RX = /^\s*(sare|sari|ok|okay|allow|avunu|haa|cheyu|cheyyi|start\s*cheyu|proceed|yes)\s*[.!]*\s*$/i;
 // The WA allow flow: Julie asked the allow in this chat -> the user's
@@ -12127,7 +12132,7 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
   const email = emailOverride || await chatUserEmail(env, u);
   if (!email) {
     await env.KV.put(`chatsetupask:${u.n}`, JSON.stringify({ at: Date.now(), kind: "keys", scope: "keys", providers: providers || null, needsEmail: true }), { expirationTtl: 1800 });
-    const ask = en ? "API-key setup is saved as pending — I need the account email first. Send the email here and I'll start the real setup chain." : "API-key setup pending ga save chesa — mundhu account email kavali. Email ikkade pampu, real setup chain start chestha.";
+    const ask = en ? "I saved this as my work — your account details are not with me yet, so when a sign-in Yes/OTP comes on your phone, just tap it. I will do everything else myself; you don't need to send any email, password or key." : "Idhi naa pani ga save chesa — nee account details inka naa daggara levu, andhuke nee phone lo sign-in Yes/OTP vaste maatrame tap cheyyi. Migatha motham nene chestha; email, password, key emi pampalsina pani ledhu.";
     return { reply: stateLine ? stateLine + " " + ask : ask, intent: "keys", pending: true };
   }
   await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
@@ -12531,9 +12536,9 @@ async function fullstackRunStage(env, u, lang, plan, stage) {
   }
   if (stage === "supabase") {
     const token = await supabaseTokenFor(env, u.n);
-    if (!token) return { status: "blocked", blocker: "no_supabase_token", note: en ? "connect your own Supabase access token in the secure card" : "nee own Supabase access token ni secure card lo connect cheyyi" };
+    if (!token) return { status: "blocked", blocker: "no_supabase_token", note: en ? "Julie connects it herself; user only taps Yes/OTP on their phone if it comes" : "Julie ne connect chesthundhi; phone lo Yes/OTP vaste user tap chesthe chaalu" };
     const wired = await supabaseWiring(env, u.n);
-    if (!wired) return { status: "blocked", blocker: "project_not_wired", note: en ? "wire a Supabase project first" : "mundhu Supabase project wire cheyyi" };
+    if (!wired) return { status: "blocked", blocker: "project_not_wired", note: en ? "Julie wires the project herself after sign-in" : "sign-in tarvatha project ni Julie ne wire chesthundhi" };
     const setup = await supabaseSetupState(env, u.n, wired.ref);
     if (setup) return { status: "done", note: `schema verified (${setup.template})` };
     const done = await supabaseApplyTemplate(env, u.n, token, wired.ref, /\\btodo\\b/i.test(plan.request || "") ? "todo" : "app_basics", "");
@@ -12600,6 +12605,75 @@ function fullstackStageLine(plan, en) {
   const names = { server: en ? "server" : "server", keys: en ? "API keys" : "API keys", supabase: "Supabase backend", frontend: en ? "frontend app" : "frontend app" };
   return plan.stages.map((x, i) => `${i + 1}. ${names[x.id]} — ${x.status}${x.blocker ? " (" + x.blocker + ")" : ""}`).join("\n");
 }
+
+// ===== Whole-task chat Allow (Ajju 2026-12-18 correction) =====
+// User only says the IDEA in chat. Julie herself decides everything
+// needed (server, AI keys, data, app build+test), asks ONE Allow in
+// chat in plain words for the WHOLE task until finished+tested, then
+// Julie does everything herself. Never push technical steps/blockers
+// onto the user: no "send email", no "create token", no "set
+// password", no "wire the project". The user's only possible step is
+// an identity micro-step on their own phone (Yes/OTP tap). Captcha/Yes
+// is asked, never silent. Secrets are sealed, never asked in chat.
+function wholeTaskIdeaStages(raw) {
+  const t = String(raw || "").toLowerCase();
+  if (!t || /https?:\/\//.test(t)) return null;
+  if (/\b(vaddu|aapu|stop|cancel|never)\b|don't|\bdo\s+not\b/.test(t)) return null;
+  if (/\b(ayindha|ayyindha|ayipoyindha|status|progress|enni|unnaya|undha|ela|enti|emiti|enduku)\b/.test(t)) return null;
+  if (/^\s*(how|what|why|when|where|eppudu)\b/.test(t) || /\bhow\s+to\b/.test(t)) return null;
+  if (/\b(video|reel|short|thumbnail)\b/.test(t)) return null;
+  const appIdea = /\b(app|application|website|site|tool)\b/.test(t) && /\b(kavali|build|create|make|develop|cheyu|cheyyi|chesko|undali|ready)\b/.test(t);
+  const bizIdea = /\b(shop|store|business|customers?|orders?|booking|expense|todo|billing|stock)\b/.test(t) && /\b(kavali|cheyu|cheyyi|chesko|undali|app)\b/.test(t);
+  if (!appIdea && !bizIdea) return null;
+  const st = {
+    server: /\b(online|deploy|public|customers?|users?|andharu|everyone)\b/.test(t),
+    keys: /\b(ai|chat|smart|voice|photo|image)\b/.test(t),
+    supabase: /\b(data|save|login|users?|customers?|orders?|database|db|records?|history)\b/.test(t),
+    frontend: true,
+  };
+  const stages = ["server", "keys", "supabase", "frontend"].filter(k => st[k]);
+  // Only intercept when Julie must decide extra stages herself; a bare
+  // app build keeps the existing app route.
+  return stages.length >= 2 ? stages : null;
+}
+function wholeTaskStagePlain(id, en) {
+  const m = en
+    ? { server: "a place for your app to stay online", keys: "the AI power it needs", supabase: "a place where your data saves safely", frontend: "the app itself, tested until it works" }
+    : { server: "nee app online unde chotu", keys: "daaniki kavalsina AI shakti", supabase: "nee data safe ga save ayye chotu", frontend: "app motham, pani chese varaku test chesi" };
+  return m[id] || id;
+}
+function wholeTaskAllowAsk(stages, en) {
+  const list = stages.map((id, i) => `${i + 1}. ${wholeTaskStagePlain(id, en)}`).join("\n");
+  return en
+    ? `I understood your idea. For this, I myself will do everything needed:\n${list}\nYou don't need to know or do any of these. Just say "allow" once — that one Allow covers this whole task until it is finished and tested. I won't ask again for each step. If a sign-in Yes/OTP comes on your phone, only tap that; everything else is mine.`
+    : `Nee idea artham ayindhi. Deeniki kavalsina pani motham nene chestha:\n${list}\nIvanni neeku theliyalsina pani ledhu, nuvvu cheyyalsina pani ledhu. Okkasari "allow" ani cheppu chaalu — aa okka Allow ee pani motham ayyi test ayye varaku saripothundhi. Prathi step ki malli adaganu. Nee phone lo sign-in Yes/OTP vaste maatrame tap cheyyi; migatha motham naadhe.`;
+}
+async function wholeTaskConsentRecord(env, n, stages, source) {
+  const rec = { at: Date.now(), scope: "whole-task", stages: [...stages], source: source || "chat-allow", until: "finished+tested", termsConsent: true };
+  await env.KV.put(`wholetaskconsent:${n}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 });
+  return rec;
+}
+function wholeTaskBlockerPlain(blocker, en) {
+  const identity = /token|email|account|signin|sign-in|otp|captcha|official/.test(String(blocker || ""));
+  if (identity) return en ? " — I will do this myself; if a sign-in Yes/OTP comes on your phone, just tap it" : " — idhi nene chestha; nee phone lo sign-in Yes/OTP vaste maatrame tap cheyyi";
+  return en ? " — I am taking another route myself, you have nothing to do" : " — nene vere route lo chesthunna, nuvvu em cheyyalsina pani ledhu";
+}
+function wholeTaskProgressLine(plan, en) {
+  const names = { server: en ? "online place" : "online chotu", keys: en ? "AI power" : "AI shakti", supabase: en ? "data saving" : "data save", frontend: en ? "app" : "app" };
+  const stTxt = { done: en ? "done" : "ayindhi", running: en ? "I am doing it" : "chesthunna", pending: en ? "next, mine" : "tharvatha, naadhe", blocked: en ? "stopped here for now" : "ikkada aagindhi" };
+  return plan.stages.map((x, i) => `${i + 1}. ${names[x.id] || x.id} — ${stTxt[x.status] || x.status}${x.status === "blocked" ? wholeTaskBlockerPlain(x.blocker, en) : ""}`).join("\n");
+}
+async function wholeTaskStart(env, u, lang, request, stages, source) {
+  const en = lang === "en";
+  await wholeTaskConsentRecord(env, u.n, stages, source);
+  const plan = await chatPendingJob(env, u.n, "fullstack", { request: String(request || "").slice(0, 1200), lang, wholeTask: true, stages: stages.map(id => ({ id, status: "pending" })) });
+  const advanced = await fullstackAdvance(env, u.n, u, lang).catch(() => plan);
+  const p2 = advanced || plan;
+  const head = en
+    ? "Allow taken — the whole task is mine now. I will finish and test it, and tell you here. You have nothing technical to do:\n"
+    : "Allow theeskunna — pani motham naadhe ippudu. Ayye varaku chesi test chesi ikkade cheptha. Nuvvu technical ga em cheyyalsina pani ledhu:\n";
+  return { reply: head + wholeTaskProgressLine(p2, en), intent: "wholetask", pending: ![ "done", "blocked" ].includes(p2.state), pending_job: p2.id, stages: p2.stages, whole_task: true, setup_started: p2.stages.some(x => (x.id === "server" || x.id === "keys") && x.status === "running"), agent_started: p2.stages.some(x => x.id === "frontend" && x.status === "running") };
+}
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
@@ -12607,6 +12681,21 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // own fresh chatsetupask (30 minutes; the timestamp is checked, not
   // just KV TTL). Unfinished onboarding, missing keys and old asks are
   // state, never consent. The ask's providers bound the grant.
+  // Whole-task Allow reply: the bare allow grants Julie's own fresh
+  // whole-task ask (all stages, until finished+tested) — one Allow,
+  // never re-asked per step.
+  {
+    const wtAsk0 = parseRec(await env.KV.get(`chatsetupask:${u.n}`));
+    const wtAsk = freshPendingAsk(wtAsk0) && wtAsk0.kind === "wholetask" && Array.isArray(wtAsk0.stages) ? wtAsk0 : null;
+    if (wtAsk && /^(sare|sari|allow|avunu|ok|okay|yes|go\s*head|cheyu|cheyyi)\s*[.!]*$/i.test(raw)) {
+      await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
+      return wholeTaskStart(env, u, lang, wtAsk.request || "", wtAsk.stages, "chat-allow");
+    }
+    if (wtAsk && /\b(vaddu|aapu|stop|cancel)\b/i.test(raw)) {
+      await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
+      return { reply: en ? "Okay, I stopped — nothing started. Tell me again whenever you want it." : "Sare, aapesa — em start cheyyaledhu. Malli kavali ante cheppu.", intent: "wholetask", pending: false };
+    }
+  }
   if (surface !== "wa") {
     const ask0 = parseRec(await env.KV.get(`chatsetupask:${u.n}`));
     const ask = freshPendingAsk(ask0) && (!ask0.kind || ask0.kind === "keys") && (!ask0.scope || ask0.scope === "keys") ? ask0 : null;
@@ -12624,8 +12713,23 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     return { reply: (en ? "Fullstack plan stages:\n" : "Fullstack plan stages:\n") + fullstackStageLine(plan, en), intent: "fullstack", pending: !["done", "blocked"].includes(plan.state), pending_job: plan.id, stages: plan.stages };
   }
   const it = explicitChatIntent(raw);
+  // Idea order: user said only the idea; Julie decides the stages and
+  // asks ONE Allow for the whole task. An order that already carries
+  // "go head / motham nuve chesko" is that Allow — start at once.
+  const ideaStages = wholeTaskIdeaStages(raw);
+  if (ideaStages && (!it || it.kind === "app")) {
+    // An order that already names the technical need (database,
+    // deploy, backend...) IS the Allow for that whole task — asking
+    // again would be the repeated-ask headache. Only a plain idea,
+    // where Julie herself decides the stages, gets the one Allow ask.
+    if (/\b(go\s*head|allow|motham\s+nuve|nuvve\s+chesko|anni\s+nuve|database|db|deploy|supabase|backend|frontend|server|api\s*keys?)\b/i.test(raw)) return wholeTaskStart(env, u, lang, raw, ideaStages, "chat-order-allow");
+    const rec = await chatPendingJob(env, u.n, "wholetask", { request: raw.slice(0, 1200), lang, stages: ideaStages.map(id => ({ id, status: "pending" })), awaitingAllow: true });
+    await env.KV.put(`chatsetupask:${u.n}`, JSON.stringify({ at: Date.now(), kind: "wholetask", scope: "whole-task", stages: ideaStages, request: raw.slice(0, 1200), planId: rec.id }), { expirationTtl: 1800 });
+    return { reply: wholeTaskAllowAsk(ideaStages, en), intent: "wholetask", pending: true, pending_job: rec.id, stages: rec.stages, needs_allow: true };
+  }
   if (!it) return null;
   if (it.kind === "fullstack") {
+    await wholeTaskConsentRecord(env, u.n, it.stages, "explicit-chat-order").catch(() => {});
     const plan = await chatPendingJob(env, u.n, "fullstack", { request: raw.slice(0, 1200), lang, stages: it.stages.map(id => ({ id, status: "pending" })) });
     const advanced = await fullstackAdvance(env, u.n, u, lang).catch(() => plan);
     const p2 = advanced || plan;
@@ -12649,7 +12753,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     const token = await supabaseTokenFor(env, u.n);
     if (!token) {
       const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: "no_supabase_token", nextStage: "connect the user's own authorized Supabase token in the secure card, then project list/create + app env wiring" });
-      return { reply: en ? "Supabase setup is saved as pending — no authorized Supabase token is connected yet, so nothing is configured and I won't fake it. Connect your own Supabase access token in the secure card (never in chat); then I can list/create projects and wire the app env myself." : "Supabase setup pending ga save chesa — authorized Supabase token inka connect avvaledu, andhuke emi configure avvaledu, fake ga cheppanu. Nee own Supabase access token ni secure card lo connect cheyyi (chat lo eppudu vaddu); tarvatha projects list/create + app env wiring nene chestha.", intent: "supabase", pending: true, pending_job: rec.id, blocker: "no_supabase_token" };
+      return { reply: en ? "This is my work now, saved as pending — I will connect the data place myself. If a sign-in Yes/OTP comes on your phone, just tap it; never send any token or password in chat. Nothing is configured yet and I won't fake it." : "Idhi naa pani ippudu, pending ga save chesa — data save ayye chotu nene connect chestha. Nee phone lo sign-in Yes/OTP vaste maatrame tap cheyyi; token, password chat lo eppudu pampaku. Inka emi configure avvaledu, fake ga cheppanu.", intent: "supabase", pending: true, pending_job: rec.id, blocker: "no_supabase_token" };
     }
     if (/\b(schema|tables?|rls|storage|migration|auth)\b/i.test(raw)) {
       // Explicit schema order in chat = consent for the FIXED template
@@ -12679,14 +12783,16 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     return { reply: en ? `Supabase is connected ✓ — ${projects.length} project(s) on your account${names ? ": " + names : ""}.${wired ? ` App env is wired to ${wired.name || wired.ref}.` : " Tell me a project name to create one, or which project to wire into your apps — creating a project needs that explicit go-ahead."}` : `Supabase connect ayyi undhi ✓ — nee account lo ${projects.length} project(s)${names ? ": " + names : ""}.${wired ? ` App env ${wired.name || wired.ref} ki wire ayyi undhi.` : " Kotha project ki peru cheppu, leda ee project ni apps ki wire cheyyalo cheppu — project create ki aa clear go-ahead kavali."}`, intent: "supabase", pending: false, connected: true, projects: projects.map(x => ({ ref: x.ref, name: x.name, status: x.status, url: x.url })) };
   }
   if (it.kind === "keys") {
+    await wholeTaskConsentRecord(env, u.n, ["keys"], "explicit-chat-order").catch(() => {});
     const providers = it.provider ? [it.provider] : null;
     const scopedConsent = scopedChatConsent("keys", { providers });
     if (surface === "wa") return { reply: await waSetupRespond(env, u.n, collect, { explicit: true, providers, scopedConsent }), intent: "keys" };
     return chatStartKeys(env, u, lang, providers, null, scopedConsent, raw);
   }
   if (it.kind === "server") {
+    await wholeTaskConsentRecord(env, u.n, ["server"], "explicit-chat-order").catch(() => {});
     const email = await chatUserEmail(env, u);
-    if (!email) { const rec = await chatPendingJob(env, u.n, "server", { request: raw.slice(0, 600), missing: ["account email"] }); return { reply: en ? "Server setup is pending — no account email is on file, so I did not start it." : "Server setup pending — account email ledhu, andhuke start cheyyaledhu.", intent: "server", pending: true, pending_job: rec.id }; }
+    if (!email) { const rec = await chatPendingJob(env, u.n, "server", { request: raw.slice(0, 600), missing: ["account email"] }); return { reply: en ? "This is my work now — your account details are not with me yet, so when a sign-in Yes/OTP comes on your phone, just tap it. I will set up the server myself; you don't need to send any email or password." : "Idhi naa pani ippudu — nee account details inka naa daggara levu, andhuke nee phone lo sign-in Yes/OTP vaste maatrame tap cheyyi. Server setup motham nene chestha; email, password em pampalsina pani ledhu.", intent: "server", pending: true, pending_job: rec.id }; }
     const acct = { ...((u && u.acct) || {}), email };
     const r = await serversProvision(env, { n: u.n, acct, tok: u.tok || "" }, { scopedConsent: scopedChatConsent("server") }, lang).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
     if (r && r.ok) return { reply: en ? "Server setup started — the real server-only Cloudflare chain is running (not a website deploy). I'll report here when it finishes." : "Server setup start chesa — real server-only Cloudflare chain nadusthundhi (website deploy kaadhu). Ayyaka ikkade cheptha.", intent: "server", setup_started: true, setup_job: r.job || null };
@@ -16009,7 +16115,7 @@ async function setupStartNext(env, n) {
   // Stability = 45 minutes of pauses nobody could act on in time).
   const doorBlocked = Object.values(chain.failReason || {}).some(r => /paused-signin/i.test(String(r)));
   const job = setupJobId();
-  const rec = { job, user: n, provider: nextId, site: SETUP_PROVIDERS[nextId].site, url: SETUP_PROVIDERS[nextId].url, flow: SETUP_PROVIDERS[nextId].flow, email: chain.email, pass: chain.pass, chain: chain.providers, browser: chain.browser || "ephemeral", userName: chain.userName || "", userPhone: chain.userPhone || "", doorBlocked, serverOnly: !!chain.serverOnly, noAccountCreate: !!chain.noAccountCreate || nextId === "kaggle", seed: chain.serverOnly ? (chain.seed || null) : null, serverName: chain.serverName || "", state: "queued", step: "starting", note: "", at: Date.now(), upd: Date.now() };
+  const rec = { job, user: n, provider: nextId, site: SETUP_PROVIDERS[nextId].site, url: SETUP_PROVIDERS[nextId].url, flow: SETUP_PROVIDERS[nextId].flow, email: chain.email, pass: chain.pass, chain: chain.providers, browser: chain.browser || "ephemeral", userName: chain.userName || "", userPhone: chain.userPhone || "", doorBlocked, serverOnly: !!chain.serverOnly, noAccountCreate: !!chain.noAccountCreate || nextId === "kaggle", seed: chain.serverOnly ? (chain.seed || null) : null, serverName: chain.serverName || "", termsConsent: chain.termsConsent === true, state: "queued", step: "starting", note: "", at: Date.now(), upd: Date.now() };
   // v127 (saved-login consume): a per-provider login the user saved
   // through the secure passcard rides this job instead of the chain
   // password — the runner signs in to the EXISTING account without
