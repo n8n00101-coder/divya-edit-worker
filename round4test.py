@@ -1001,6 +1001,24 @@ T("F6s bokeh/dust scale to canvas, portrait exact",
   and _pm_l == ((36, 79, 112, 56, 18, 22, 11), 0.5625),
   f"portrait={_pm_p} landscape={_pm_l}")
 
+# F6t (dec18): parallax drift 2/6 px/s + stamp shake 6px
+# portrait-raw — drift ~44% slower relative width, shake ~1.8x
+# relative height on landscape. Shade blur 18 audited sprite-space
+# (240x420 mask, scaled by pawn scale) — effective blur/H already
+# invariant, no change.
+_docm.W, _docm.H = 1080, 1920
+_mv_p = (_docm._parallax_speeds(), _docm._shake_px(),
+         18 * _docm._character_metrics()[1] / 1920)
+_docm.W, _docm.H = 1920, 1080
+_mv_l = (_docm._parallax_speeds(), _docm._shake_px(),
+         18 * _docm._character_metrics()[1] / 1080)
+_docm.W, _docm.H = 1080, 1920
+T("F6t parallax drift/shake scale to canvas, portrait exact, shade invariant",
+  _mv_p[:2] == ((2.0, 6.0), 6)
+  and abs(_mv_l[0][0] - 3.5556) < 1e-3 and abs(_mv_l[0][1] - 10.6667) < 1e-3
+  and _mv_l[1] == 3 and abs(_mv_p[2] - _mv_l[2]) < 1e-9,
+  f"portrait={_mv_p} landscape={_mv_l}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

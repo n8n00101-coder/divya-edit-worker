@@ -1892,6 +1892,21 @@ def _backdrop_blur_metrics():
     return max(1, _zy(10)), max(1, _zy(7))
 
 
+def _parallax_speeds():
+    # dec18: FAR-layer drift 2/6 px/s was portrait-raw — 0.19/0.56%
+    # of portrait width per second but only 0.10/0.31% of landscape
+    # width, so depth drift read ~44% slower on 1920x1080. Scale
+    # with W; portrait exact (2.0, 6.0).
+    return 2.0 * W / 1080.0, 6.0 * W / 1080.0
+
+
+def _shake_px():
+    # dec18: stamp-slam shake 6px was portrait-raw — 0.31% of
+    # portrait height but 0.56% of landscape height (~1.8x jolt).
+    # Scale with H; portrait exact (6).
+    return max(1, _zy(6))
+
+
 def _parallax_layer(mood, look, idx):
     """v36 (Blind C3 — depth): one FAR layer of large soft blurred shapes,
     cached at full size. idx 0 drifts at 2 px/s, idx 1 at 6 px/s (different
@@ -3129,7 +3144,7 @@ def _base_bg(p, sc, mood, look, t):
     _bk = sc.get("bg_kind")
     if not (_bk and _bk in VL.SCENE_BG):
         _bk = None
-    _offs = tuple(int(-_spd * t) % W for _spd in (2.0, 6.0))
+    _offs = tuple(int(-_spd * t) % W for _spd in _parallax_speeds())
     key = (mood, look, _sec, _bk, bool(p.get("full_frame")), W, H, _offs)
     if key not in _BASE:
         if len(_BASE) >= 24:
@@ -3350,8 +3365,9 @@ def scene_frame(p, idx, t, return_layers=False):
     # camera move: the frame is offset by +/-6 px on alternate frames.
     _shake_at = (sc.get("_effect_choice") or {}).get("shake_at")
     if _shake_at is not None and _shake_at <= t < _shake_at + 0.12:
-        _dx = 6 if int(t * 60) % 2 == 0 else -6
-        _dy = -6 if int(t * 60) % 2 == 0 else 6
+        _sp = _shake_px()
+        _dx = _sp if int(t * 60) % 2 == 0 else -_sp
+        _dy = -_sp if int(t * 60) % 2 == 0 else _sp
         _shaken = Image.new("RGB", (W, H), (0, 0, 0))
         _shaken.paste(_img, (_dx, _dy))
         _img = _shaken
