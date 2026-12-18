@@ -977,6 +977,18 @@ T("F6q backdrop blur/parallax scale to canvas, portrait exact",
   _bb_p == ((10, 7), 50, 80, 40) and _bb_l == ((6, 4), 28, 142, 22),
   f"portrait={_bb_p} landscape={_bb_l}")
 
+# F6r (dec18): background texture steps portrait-raw — look-D grid
+# 90 (8.3%W/4.7%H portrait vs 4.7%W/8.3%H landscape), scanline +
+# grain block 6 (0.31%H vs 0.56%H, ~1.8x heavier bands/blocks).
+_docm.W, _docm.H = 1080, 1920
+_bt_p = _docm._bg_texture_metrics()
+_docm.W, _docm.H = 1920, 1080
+_bt_l = _docm._bg_texture_metrics()
+_docm.W, _docm.H = 1080, 1920
+T("F6r bg grid/scanline/grain scale to canvas, portrait exact",
+  _bt_p == (90, 90, 6, 6) and _bt_l == (160, 51, 3, 3),
+  f"portrait={_bt_p} landscape={_bt_l}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

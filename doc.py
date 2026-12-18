@@ -1801,6 +1801,18 @@ def ease_look(look, x):
 
 
 _bg = {}
+
+
+def _bg_texture_metrics():
+    # dec18: background texture steps were portrait-raw — look-D
+    # grid 90 was 8.3% of portrait width / 4.7% of height but
+    # 4.7%/8.3% on 1920x1080 landscape (dense across, coarse
+    # down), and scanline/grain block 6 was 0.31% of portrait
+    # height vs 0.56% landscape (~1.8x heavier bands/blocks).
+    # Scale grid x with W, grid y/scan/grain with H; portrait exact.
+    return _zx(90), _zy(90), max(1, _zy(6)), max(1, _zy(6))
+
+
 # v36 (Blind C4): the palette changes by SECTION, so the viewer feels the
 # story turn — problem = dark red, fact = deep blue, fix = teal.
 SECTION_PALETTE = {
@@ -1843,20 +1855,21 @@ def background(mood, look=None, section=None):
                         + ((yy - _zy(860)) / _zy(620)) ** 2))[..., None]
         g = g + glow * np.array(acc)[None, None] * 0.22
         im = Image.fromarray(np.clip(g, 0, 255).astype(np.uint8)); d = ImageDraw.Draw(im)
+        _gx, _gy, _scan, _grain = _bg_texture_metrics()
         if look == "D":  # glassy grid
-            for x in range(0, W, 90): d.line([(x, 0), (x, H)], fill=(22, 26, 44))
-            for y in range(0, H, 90): d.line([(0, y), (W, y)], fill=(22, 26, 44))
+            for x in range(0, W, _gx): d.line([(x, 0), (x, H)], fill=(22, 26, 44))
+            for y in range(0, H, _gy): d.line([(0, y), (W, y)], fill=(22, 26, 44))
         elif look == "C":  # warm grade (grain + vignette now apply to ALL looks below)
             pass
         else:
-            for y in range(0, H, 6): d.line([(0, y), (W, y)], fill=tuple(int(c * 0.93) for c in im.getpixel((5, y))))  # scanlines
+            for y in range(0, H, _scan): d.line([(0, y), (W, y)], fill=tuple(int(c * 0.93) for c in im.getpixel((5, y))))  # scanlines
         # v34 (Hark film look, make_bg + GRAIN): a subtle grain + soft vignette
         # on EVERY look, not just C — this is what makes the background feel
         # like film rather than a flat digital slide. v36: 3% film grain
         # (+-8 in 0-255) for ALL looks, baked into the cached background once.
         _gr = 8
         rng = np.random.RandomState(11)
-        noise = rng.randint(-_gr, _gr + 1, size=(H // 6, W // 6, 1)).repeat(6, 0).repeat(6, 1)[:H, :W]
+        noise = rng.randint(-_gr, _gr + 1, size=(H // _grain, W // _grain, 1)).repeat(_grain, 0).repeat(_grain, 1)[:H, :W]
         g2 = np.clip(np.asarray(im).astype(int) + noise, 0, 255).astype(np.uint8)
         im = Image.fromarray(g2); d = ImageDraw.Draw(im)
         _vig = 0.34 if look == "C" else 0.28
