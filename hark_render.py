@@ -195,6 +195,28 @@ def _beat_geo_metrics(height):
     }
 
 
+def _beat_line_metrics(height):
+    """Year/compare/trend beat line geometry. dec18: year
+    rule half-width 260, y -90, width 6; compare rule
+    margin 80, y +90, width 6; trend points x -320 step
+    16, y +120, amp 26, slope 1.1, width 5 were
+    portrait-raw — on 1920x1080 each read ~1.8x larger
+    relative to frame height, so rules sat too far from
+    their text and the trend line crowded the card.
+    Scale with frame height; portrait exact."""
+    k = height / 1920
+    r = lambda v: max(1, round(v * k))
+    s = lambda v: round(v * k)
+    return {
+        "year_line_half": r(260), "year_line_y": s(-90),
+        "year_line_w": r(6), "compare_margin": r(80),
+        "compare_line_y": r(90), "compare_line_w": r(6),
+        "trend_x0": s(-320), "trend_dx": r(16),
+        "trend_y": r(120), "trend_amp": r(26),
+        "trend_slope": 1.1 * k, "trend_line_w": r(5),
+    }
+
+
 BLK = (10, 10, 10); GRY = (150, 150, 150)
 
 
@@ -414,6 +436,7 @@ def _draw_beat(d, beat, p, t, card=None):
     _bm = _beat_text_metrics(H)
     _bi = _beat_icon_metrics(H)
     _bg = _beat_geo_metrics(H)
+    _bl = _beat_line_metrics(H)
     bob = int(_mm["bob"] * math.sin(t * 2.2))
     label = str(data.get("label", ""))
     # Entrance pop: graphics scale in with overshoot over the
@@ -459,8 +482,11 @@ def _draw_beat(d, beat, p, t, card=None):
     elif kind == "year":
         _icon(d, data.get("icon", "doc"), cx,
               cy0 + int(ch * 0.15), _bi["year_icon"], WHI)
-        d.line([cx - 260, mid_y - 90, cx + 260, mid_y - 90],
-               fill=YEL, width=6)
+        d.line([cx - _bl["year_line_half"],
+                mid_y + _bl["year_line_y"],
+                cx + _bl["year_line_half"],
+                mid_y + _bl["year_line_y"]],
+               fill=YEL, width=_bl["year_line_w"])
         _text_c(d, cx, mid_y + _bm["year_y"], str(data.get("year", "")),
                 _font(_bm["year_font"]), YEL, glow=(120, 80, 0))
         _draw_wrapped_c(d, cx, label_y, str(data.get("sub", "")),
@@ -517,8 +543,11 @@ def _draw_beat(d, beat, p, t, card=None):
                         str(data.get("b", "")), _bm["compare_font"], YEL,
                         max_w=int(cw * 0.42), max_lines=2,
                         glow=(120, 80, 0))
-        d.line([cx0 + 80, mid_y + 90, cx1 - 80, mid_y + 90],
-               fill=YEL, width=6)
+        d.line([cx0 + _bl["compare_margin"],
+                mid_y + _bl["compare_line_y"],
+                cx1 - _bl["compare_margin"],
+                mid_y + _bl["compare_line_y"]],
+               fill=YEL, width=_bl["compare_line_w"])
         label = str(data.get("line", label))
     elif kind == "quote":
         _draw_wrapped_c(d, cx, cy0 + int(ch * 0.16),
@@ -537,11 +566,14 @@ def _draw_beat(d, beat, p, t, card=None):
                     glow=(90, 70, 0) if _up else (90, 0, 0))
         pts = []
         for i in range(41):
-            x = cx - 320 + i * 16
-            y = mid_y + 120 + 26 * math.sin(i / 3.0) \
-                + (-i * 1.1 if _up else i * 1.1)
+            x = cx + _bl["trend_x0"] + i * _bl["trend_dx"]
+            y = mid_y + _bl["trend_y"] \
+                + _bl["trend_amp"] * math.sin(i / 3.0) \
+                + (-i * _bl["trend_slope"] if _up
+                   else i * _bl["trend_slope"])
             pts.append((x, y))
-        d.line(pts, fill=YEL if _up else RED, width=5)
+        d.line(pts, fill=YEL if _up else RED,
+               width=_bl["trend_line_w"])
     elif kind == "icon_scene":
         # Big icon scene: the icon owns the card's upper half,
         # keyword sits under it (distinct from statement's

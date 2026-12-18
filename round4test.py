@@ -1770,6 +1770,25 @@ for _k in _pbg:
 T("F6ay hark network/list geo H-scaled, portrait exact",
   not _bg_bad, f"bad={_bg_bad}")
 
+# F6az: hark year/compare/trend line geometry portrait-raw —
+# ~1.8x relative height landscape lo. H-scale, portrait exact.
+_bl_bad = []
+_pbl = _hr6aw._beat_line_metrics(1920)
+_exp_bl = {
+    "year_line_half": 260, "year_line_y": -90,
+    "year_line_w": 6, "compare_margin": 80,
+    "compare_line_y": 90, "compare_line_w": 6,
+    "trend_x0": -320, "trend_dx": 16, "trend_y": 120,
+    "trend_amp": 26, "trend_slope": 1.1, "trend_line_w": 5}
+if _pbl != _exp_bl:
+    _bl_bad.append(("portrait beat line", _pbl))
+_lbl = _hr6aw._beat_line_metrics(1080)
+for _k in _pbl:
+    if abs(_lbl[_k] / 1080 - _pbl[_k] / 1920) > 0.001:
+        _bl_bad.append(("relative beat line", _k, _lbl))
+T("F6az hark year/compare/trend line H-scaled, portrait exact",
+  not _bl_bad, f"bad={_bl_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
