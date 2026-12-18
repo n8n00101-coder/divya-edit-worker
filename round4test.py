@@ -2026,6 +2026,27 @@ if _clean["caption_moved"] \
 T("F6bn tab captions move off low face, card/UI clear",
   not _tab_bad, f"bad={_tab_bad}")
 
+# F6bo: ALIGN_TOL (0.02) drift can push a zone onto its
+# neighbour (tab footer gaps 0.005/0.010) with every gate
+# PASS — no pairwise zone-overlap gate existed. Drifted
+# footer on the card must FAIL HARK-LAYOUT-ZONES while ALIGN
+# still passes; clean plans (both profiles) must PASS it.
+_zone_bad = []
+_drift = _lb.plan_layout([], profile="tab")
+_drift["zones"]["footer"] = [0.20, 0.185, 0.80, 0.215]
+_dgate = {c["rule"]: c["status"]
+          for c in _lb.check_layout(_drift)}
+if _dgate.get("HARK-LAYOUT-ALIGN") != "PASS" \
+        or _dgate.get("HARK-LAYOUT-ZONES") != "FAIL":
+    _zone_bad.append(("drift", _dgate))
+for _prof in (None, "tab"):
+    _cgate = {c["rule"]: c["status"] for c in _lb.check_layout(
+        _lb.plan_layout([], profile=_prof))}
+    if _cgate.get("HARK-LAYOUT-ZONES") != "PASS":
+        _zone_bad.append(("clean", _prof, _cgate))
+T("F6bo zone-overlap gate catches ALIGN_TOL footer drift",
+  not _zone_bad, f"bad={_zone_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

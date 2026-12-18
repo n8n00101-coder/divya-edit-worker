@@ -208,6 +208,24 @@ def check_layout(layout):
         "HARK-LAYOUT-CARD", cap_card_ov == 0.0,
         f"caption/card overlap {round(cap_card_ov, 5)} "
         "(must be 0)"))
+    # Pairwise zone overlap: ALIGN_TOL drift alone can push a
+    # zone onto its neighbour (tab footer +0.02 sits on the
+    # card, gaps are 0.005-0.017) with every other gate PASS
+    # (2026-12-18 audit). No two text zones may overlap.
+    zone_names = ("title", "card", "captions", "footer")
+    pair_ov = []
+    for i, a in enumerate(zone_names):
+        for b in zone_names[i + 1:]:
+            za, zb = zones.get(a), zones.get(b)
+            if za and zb:
+                ov = _overlap(tuple(za), tuple(zb))
+                if ov > 0.0:
+                    pair_ov.append(f"{a}/{b} {round(ov, 5)}")
+    checks.append(chk(
+        "HARK-LAYOUT-ZONES", not pair_ov,
+        "zone overlaps: " + (", ".join(pair_ov)
+                             if pair_ov else "none")
+        + " (must be 0)"))
     subj = [s["box"] for s in subjects if s.get("kind") == "subject"]
     card = zones.get("card")
     subj_ov = 0.0
