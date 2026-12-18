@@ -2047,6 +2047,30 @@ for _prof in (None, "tab"):
 T("F6bo zone-overlap gate catches ALIGN_TOL footer drift",
   not _zone_bad, f"bad={_zone_bad}")
 
+# F6bp: ALIGN_TOL drift pushes tab caption bottom 0.790 ->
+# 0.809, inside the bottom-20% Shorts/Reels UI area, with
+# every gate PASS — no UI safe-area gate existed. Drifted
+# captions must FAIL HARK-LAYOUT-UI while ALIGN still passes;
+# clean tab plan must PASS it; REF profile gets no UI gate.
+_ui_bad = []
+_uidrift = _lb.plan_layout([], profile="tab")
+_uidrift["zones"]["captions"] = [0.04, 0.739, 0.96, 0.809]
+_uigate = {c["rule"]: c["status"]
+           for c in _lb.check_layout(_uidrift)}
+if _uigate.get("HARK-LAYOUT-ALIGN") != "PASS" \
+        or _uigate.get("HARK-LAYOUT-UI") != "FAIL":
+    _ui_bad.append(("drift", _uigate))
+_uclean = {c["rule"]: c["status"] for c in _lb.check_layout(
+    _lb.plan_layout([], profile="tab"))}
+if _uclean.get("HARK-LAYOUT-UI") != "PASS":
+    _ui_bad.append(("clean-tab", _uclean))
+_uref = {c["rule"]: c["status"] for c in _lb.check_layout(
+    _lb.plan_layout([]))}
+if "HARK-LAYOUT-UI" in _uref:
+    _ui_bad.append(("ref-has-ui-gate", _uref))
+T("F6bp tab caption UI safe-area gate catches ALIGN_TOL drift",
+  not _ui_bad, f"bad={_ui_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

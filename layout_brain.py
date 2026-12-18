@@ -226,6 +226,16 @@ def check_layout(layout):
         "zone overlaps: " + (", ".join(pair_ov)
                              if pair_ov else "none")
         + " (must be 0)"))
+    # Tab UI safe area: captions must end above the bottom-20%
+    # Shorts/Reels UI (0.80). ALIGN_TOL drift alone pushes the
+    # default tab caption bottom 0.790 to 0.809 — inside the UI
+    # area with every other gate PASS (2026-12-18 audit).
+    if tab_profile:
+        cap_bottom = float(cap[3]) if cap else 1.0
+        checks.append(chk(
+            "HARK-LAYOUT-UI", cap_bottom <= 0.80,
+            f"tab caption bottom {round(cap_bottom, 5)} "
+            "(must be <= 0.80, above Shorts/Reels UI)"))
     subj = [s["box"] for s in subjects if s.get("kind") == "subject"]
     card = zones.get("card")
     subj_ov = 0.0
