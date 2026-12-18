@@ -1915,6 +1915,21 @@ def _parallax_layer(mood, look, idx):
     return _par[key]
 
 
+def _particle_metrics():
+    # dec18: bokeh/dust radius (10-34 / 1-3), drift speed (15-55 /
+    # 8-28 px/s), sway (20 / 10) and wrap margins were portrait-raw
+    # while positions already scale via fractions — on 1920x1080
+    # specks were ~1.8x relative height and crossed the frame ~1.8x
+    # faster. Radius/speed/margins scale with H, sway with W;
+    # portrait exact. Returns (bokeh sway, scene step, wrap span,
+    # wrap offset, dust sway, dust wrap span, dust wrap offset).
+    return _zx(20), _zy(140), _zy(200), _zy(100), _zx(10), _zy(40), _zy(20)
+
+
+def _particle_scale():
+    return H / 1920.0
+
+
 _bok = {}
 def bokeh(col, r):
     k = (col, r)
@@ -3171,16 +3186,18 @@ def scene_frame(p, idx, t, return_layers=False):
     else:
         bg = _base_bg(p, sc, mood, look, t)
     lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    _pm = _particle_metrics(); _ps = _particle_scale()
     for (fx, fy, r, sp) in PART:
-        yy = (fy * H - t * sp - idx * 140) % (H + 200) - 100
-        b = bokeh(acc, r); lay.paste(b, (int(fx * W + 20 * math.sin(t + r)), int(yy)), b)
+        yy = (fy * H - t * sp * _ps - idx * _pm[1]) % (H + _pm[2]) - _pm[3]
+        b = bokeh(acc, max(1, _zy(r))); lay.paste(b, (int(fx * W + _pm[0] * math.sin(t + r)), int(yy)), b)
     d = ImageDraw.Draw(lay, "RGBA")
     # v34 (Hark dust): 70 specks drifting slowly down, above the background
     # but below the visuals — part of the film texture.
     for (fx, fy, r, sp) in _DUST:
-        yy = (fy * H + t * sp) % (H + 40) - 20
-        xx = fx * W + 10 * math.sin(t * 0.5 + fy * H)
-        d.ellipse([xx - r, yy - r, xx + r, yy + r], fill=(200, 200, 200, 70))
+        _r = r * _ps
+        yy = (fy * H + t * sp * _ps) % (H + _pm[5]) - _pm[6]
+        xx = fx * W + _pm[4] * math.sin(t * 0.5 + fy * H)
+        d.ellipse([xx - _r, yy - _r, xx + _r, yy + _r], fill=(200, 200, 200, 70))
     header(d, p, idx, n, t, sc["d"], acc, look)
     # v29 (Hark's effects.py): the visual and the label are drawn on SEPARATE
     # layers, each given its own ENTER effect (chosen in plan() from the hit

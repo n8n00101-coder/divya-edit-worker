@@ -989,6 +989,18 @@ T("F6r bg grid/scanline/grain scale to canvas, portrait exact",
   _bt_p == (90, 90, 6, 6) and _bt_l == (160, 51, 3, 3),
   f"portrait={_bt_p} landscape={_bt_l}")
 
+# F6s (dec18): bokeh/dust radius+speed+sway+margins portrait-raw —
+# ~1.8x relative height and frame-crossing speed on landscape.
+_docm.W, _docm.H = 1080, 1920
+_pm_p = (_docm._particle_metrics(), _docm._particle_scale())
+_docm.W, _docm.H = 1920, 1080
+_pm_l = (_docm._particle_metrics(), _docm._particle_scale())
+_docm.W, _docm.H = 1080, 1920
+T("F6s bokeh/dust scale to canvas, portrait exact",
+  _pm_p == ((20, 140, 200, 100, 10, 40, 20), 1.0)
+  and _pm_l == ((36, 79, 112, 56, 18, 22, 11), 0.5625),
+  f"portrait={_pm_p} landscape={_pm_l}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
