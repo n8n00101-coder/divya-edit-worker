@@ -272,6 +272,31 @@ def check_layout(layout):
         "zone side margins: " + (", ".join(margin_bad)
                                   if margin_bad else "ok")
         + " (must keep x within 0.035-0.965)"))
+    # Center/width: ALIGN_TOL is per-edge, so footer can drift
+    # to x 0.22-0.82 (center 0.52, off-center) or 0.18-0.82
+    # (width 0.64 vs ref 0.60) with ALIGN/MARGIN/ZONES/GAP all
+    # PASS (2026-12-18 audit). Every zone stays centered on its
+    # reference center (+-0.005) at reference width (+-0.01).
+    center_bad = []
+    for name in zone_names:
+        z = zones.get(name)
+        if not z:
+            continue
+        ref = refs[name]
+        ctr = (float(z[0]) + float(z[2])) / 2
+        ref_ctr = (ref[0] + ref[2]) / 2
+        wid = float(z[2]) - float(z[0])
+        ref_wid = ref[2] - ref[0]
+        if abs(ctr - ref_ctr) > 0.005 or abs(wid - ref_wid) > 0.01:
+            center_bad.append(
+                f"{name} center {round(ctr, 5)} width "
+                f"{round(wid, 5)} (ref {round(ref_ctr, 5)}/"
+                f"{round(ref_wid, 5)})")
+    checks.append(chk(
+        "HARK-LAYOUT-CENTER", not center_bad,
+        "zone center/width: " + (", ".join(center_bad)
+                                  if center_bad else "ok")
+        + " (center +-0.005, width +-0.01 of reference)"))
     # Tab UI safe area: captions must end above the bottom-20%
     # Shorts/Reels UI (0.80). ALIGN_TOL drift alone pushes the
     # default tab caption bottom 0.790 to 0.809 — inside the UI

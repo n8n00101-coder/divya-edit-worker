@@ -2118,6 +2118,28 @@ for _prof in (None, "tab"):
 T("F6br side safe-margin gate catches ALIGN_TOL edge drift",
   not _margin_bad, f"bad={_margin_bad}")
 
+# F6bs: ALIGN_TOL per-edge drift moves footer to x 0.22-0.82
+# (center 0.52) or widens it to 0.185-0.815 (width 0.63) with
+# ALIGN/MARGIN/ZONES/GAP all PASS. Drifted footer must FAIL
+# HARK-LAYOUT-CENTER while ALIGN passes; clean plans (both
+# profiles) must PASS it.
+_center_bad = []
+for _fx in ([0.22, 0.901, 0.82, 0.931], [0.185, 0.901, 0.815, 0.931]):
+    _cdrift = _lb.plan_layout([])
+    _cdrift["zones"]["footer"] = _fx
+    _cg = {c["rule"]: c["status"]
+           for c in _lb.check_layout(_cdrift)}
+    if _cg.get("HARK-LAYOUT-ALIGN") != "PASS" \
+            or _cg.get("HARK-LAYOUT-CENTER") != "FAIL":
+        _center_bad.append(("drift", _fx, _cg))
+for _prof in (None, "tab"):
+    _cg = {c["rule"]: c["status"] for c in _lb.check_layout(
+        _lb.plan_layout([], profile=_prof))}
+    if _cg.get("HARK-LAYOUT-CENTER") != "PASS":
+        _center_bad.append(("clean", _prof, _cg))
+T("F6bs center/width gate catches ALIGN_TOL footer drift",
+  not _center_bad, f"bad={_center_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
