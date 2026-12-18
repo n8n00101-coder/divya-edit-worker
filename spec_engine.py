@@ -198,21 +198,45 @@ def extract_deterministic(text):
             out.append(_req(rtype, value, m.group(0)))
 
     # duration: "30 seconds", "14 minutes", "1 min", "90s",
-    # Romanized Telugu "10 nimishalu", "1 hour" / "oka ganta"
-    m = re.search(r"\b(\d+(?:\.\d+)?)\s*(seconds?|secs?|s)\b", low)
-    if m:
-        grab("duration", f"{m.group(1)}s", m)
-    else:
-        m = re.search(r"\b(\d+(?:\.\d+)?)\s*(minutes?|mins?|mints|nimishalu|nimisham|nimishaalu)\b", low)
-        if m:
-            grab("duration", f"{int(float(m.group(1)) * 60)}s", m)
-        else:
-            m = re.search(r"\b(\d+(?:\.\d+)?)\s*(hours?|hrs?|gantalu|ganta)\b", low)
-            if m:
-                grab("duration", f"{int(float(m.group(1)) * 3600)}s", m)
-            elif re.search(r"\boka\s+ganta\b", low):
-                m = re.search(r"\boka\s+ganta\b", low)
-                grab("duration", "3600s", m)
+    # Romanized Telugu "10 nimishalu" / "10 nimishala" (adjective
+    # form) / "pathi nimishalu" / "ardha ganta" / "30 sekandlu",
+    # compound "1 hour 30 minutes" sums every component.
+    _unit_s = {
+        **{u: 1 for u in ("second", "seconds", "sec", "secs", "s",
+                           "sekandlu", "sekandla", "sekandulu",
+                           "secondlu", "secondla")},
+        **{u: 60 for u in ("minute", "minutes", "min", "mins",
+                            "mints", "nimishalu", "nimishaalu",
+                            "nimishala", "nimishaala", "nimisham")},
+        **{u: 3600 for u in ("hour", "hours", "hr", "hrs",
+                              "gantalu", "gantala", "ganta")},
+    }
+    _word_n = {"oka": 1, "okati": 1, "rendu": 2, "moodu": 3,
+               "nalugu": 4, "aidu": 5, "aaru": 6, "edu": 7,
+               "enimidi": 8, "tommidi": 9, "pathi": 10,
+               "padi": 10, "ardha": 0.5}
+    _units = "|".join(sorted(_unit_s, key=len, reverse=True))
+    _parts, _spans = [], []
+    for _pat, _conv in (
+            (r"\b(\d+(?:\.\d+)?)\s*(%s)\b" % _units, float),
+            (r"\b(%s)\s+(%s)\b" % ("|".join(_word_n),
+                                   _units.replace("|s|", "|")),
+             _word_n.get)):
+        for _m in re.finditer(_pat, low):
+            if any(_m.start() < _e and _s < _m.end()
+                   for _s, _e in _spans):
+                continue
+            _spans.append((_m.start(), _m.end()))
+            _parts.append((_m, _conv(_m.group(1))
+                            * _unit_s[_m.group(2)]))
+    if _parts:
+        _parts.sort(key=lambda _p: _p[0].start())
+        _total = sum(_v for _, _v in _parts)
+        _total = int(_total) if float(_total).is_integer() \
+            else _total
+        out.append(_req("duration", f"{_total}s",
+                        " + ".join(_m.group(0)
+                                   for _m, _ in _parts)))
 
     # exact size: 1920x1080 / 1280x720
     m = re.search(r"\b(1920|1280|1080|720|854|640)\s*x\s*(1920|1280|1080|720|854|640)\b", low)

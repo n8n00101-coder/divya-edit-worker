@@ -120,5 +120,26 @@ for _o,_d in (("Love gurinchi 10 nimishalu Telugu long video cheyu, "
                "voice documentary",3600.0)):
  _c=spec_engine.resolve_render_config(spec_engine.extract_spec(_o),"long")
  check(f"duration word {_o[:24]}", _c["duration_s"]==_d and _c["lang"]=="te",str(_c))
+# Adjective/word-number/compound durations: "10 nimishala",
+# "pathi nimishalu", "ardha ganta", "30 sekandlu" must parse;
+# compound sums, over-ceiling stays honestly impossible.
+for _o,_d in (("Love gurinchi 10 nimishala Telugu long video "
+               "cheyu female clean voice documentary",600.0),
+              ("pathi nimishalu Telugu long video love gurinchi "
+               "female voice documentary",600.0),
+              ("ardha ganta Telugu long video love gurinchi "
+               "female voice documentary",1800.0),
+              ("30 sekandlu Telugu short video female voice",30.0),
+              ("10 nimishalu 30 seconds Telugu long video love "
+               "female voice documentary",630.0)):
+ _c=spec_engine.resolve_render_config(spec_engine.extract_spec(_o),"long")
+ check(f"duration form {_o[:24]}", _c["duration_s"]==_d,str(_c))
+try:
+ spec_engine.resolve_render_config(spec_engine.extract_spec(
+  "1 hour 30 minutes Telugu long video love female voice "
+  "documentary"),"long"); _imp=False
+except spec_engine.SpecImpossible:
+ _imp=True
+check("compound over ceiling impossible",_imp)
 print("workdir",wd,"contact",qc.get("contact_sheet"))
 print(f"{P} pass, {F} fail"); sys.exit(1 if F else 0)
