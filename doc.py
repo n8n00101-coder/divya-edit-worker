@@ -1829,7 +1829,12 @@ def background(mood, look=None, section=None):
         rr = np.clip(r2, 0, 1)[..., None]
         g = (np.array(top)[None, None] * (1 - rr) + np.array(bot)[None, None] * rr) * np.ones((1, W, 1))
         yy, xx = np.mgrid[0:H, 0:W]
-        glow = np.exp(-(((xx - W / 2) / 520) ** 2 + ((yy - 860) / 620) ** 2))[..., None]
+        # dec18: glow centre/radii were portrait-raw (860/520/620):
+        # on 1920x1080 the glow sat at 80% height as a narrow blob,
+        # fighting the H*0.44 gradient centre. Scale to canvas;
+        # portrait (1080x1920) values unchanged.
+        glow = np.exp(-(((xx - W / 2) / (520 * W / 1080.0)) ** 2
+                        + ((yy - _zy(860)) / _zy(620)) ** 2))[..., None]
         g = g + glow * np.array(acc)[None, None] * 0.22
         im = Image.fromarray(np.clip(g, 0, 255).astype(np.uint8)); d = ImageDraw.Draw(im)
         if look == "D":  # glassy grid
@@ -1926,7 +1931,8 @@ def put(im, spr, cx, by, s=1.0, rot=0, sx=1.0, sy=1.0):
     im.paste(sp, (int(cx - sp.width / 2), int(by - sp.height)), sp)
 
 def character(im, mood, t, acc):
-    x, by, rot, sx, sy = 175, 1530, 0, 1.0, 1.0
+    # dec18: by was portrait-raw 1530 — off-frame on 1920x1080.
+    x, by, rot, sx, sy = 175, _zy(1530), 0, 1.0, 1.0
     if mood == "excited": by -= abs(math.sin(t * 7)) * 70; sy = 1 + 0.06 * math.sin(t * 14)
     elif mood == "sad": sy, rot, by = 0.9, 6, by + 10
     elif mood == "tense": x += 7 * math.sin(t * 55) * (t < 1.2); sx = 0.96

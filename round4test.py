@@ -840,6 +840,27 @@ T("F6h QC zones scale to canvas, portrait exact",
   any("caption band" in f for f in _qbad) and _qok == [] and _qp == [],
   f"{_qbad} | {_qok} | {_qp}")
 
+# F6i (dec18): background glow centre/radii + character baseline were
+# portrait-raw (860/520/620, by=1530): on 1920x1080 the glow peaked
+# at 64% height (portrait 48%) and the character pasted fully
+# off-frame. Scaled to canvas; portrait exact.
+import numpy as _np
+_pk = {}
+for _w, _h in ((1080, 1920), (1920, 1080)):
+    doc.W, doc.H = _w, _h
+    _col = _np.asarray(doc.background("calm")).astype(int)[:, _w // 2].sum(axis=1)
+    _sm = _np.convolve(_col, _np.ones(31) / 31, mode="same")
+    _pk[(_w, _h)] = (int(_np.argmax(_sm[31:-31])) + 31) / _h
+doc.W, doc.H = 1920, 1080
+_ch = _Im.new("RGB", (1920, 1080), (0, 0, 0))
+doc.character(_ch, "calm", 0.0, (90, 170, 255))
+_chbb = _ch.getbbox()
+doc.W, doc.H = 1080, 1920
+T("F6i glow + character scale to canvas, portrait exact",
+  0.42 <= _pk[(1080, 1920)] <= 0.55 and 0.42 <= _pk[(1920, 1080)] <= 0.55
+  and _chbb is not None and _chbb[3] <= 1080,
+  f"peak_frac={_pk} char_bbox={_chbb}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
