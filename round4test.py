@@ -952,6 +952,18 @@ T("F6o character metrics scale to canvas, portrait exact",
   _cm_p == (175, 0.55) and _cm_l[0] == 311 and abs(_cm_l[1] - 0.309375) < 1e-9,
   f"portrait={_cm_p} landscape={_cm_l}")
 
+# F6p (dec18): put() ground shadow (50/10-40/blur9/off25) and label
+# tracking +2 / shadow +6 portrait-raw — landscape shadow 39% of
+# character height vs 22% portrait, label shadow ~1.8x relative.
+_docm.W, _docm.H = 1080, 1920
+_ps_p = (_docm._put_shadow_metrics(), _docm._zy(2), _docm._zy(6))
+_docm.W, _docm.H = 1920, 1080
+_ps_l = (_docm._put_shadow_metrics(), _docm._zy(2), _docm._zy(6))
+_docm.W, _docm.H = 1080, 1920
+T("F6p shadow/tracking scale to canvas, portrait exact",
+  _ps_p == ((50, 10, 40, 9, 25), 2, 6) and _ps_l == ((28, 6, 22, 5, 14), 1, 3),
+  f"portrait={_ps_p} landscape={_ps_l}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

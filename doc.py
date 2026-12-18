@@ -1928,12 +1928,21 @@ def pawn(color):
         _pawn[color] = shade(m, color)
     return _pawn[color]
 
+def _put_shadow_metrics():
+    # dec18: ground-shadow geometry (50 tall, ellipse 10-40, blur 9,
+    # centred 25 above baseline) was portrait-raw while the pawn
+    # scale now follows H — on 1920x1080 the shadow stayed 50px
+    # under a 127px character (39% of its height vs 22% portrait),
+    # a thick dark slab. Scale with H; portrait exact.
+    return _zy(50), _zy(10), _zy(40), max(1, _zy(9)), _zy(25)
+
 def put(im, spr, cx, by, s=1.0, rot=0, sx=1.0, sy=1.0):
     w, h = int(spr.width * s * sx), int(spr.height * s * sy)
     sp = spr.resize((w, h), Image.BILINEAR)
     if rot: sp = sp.rotate(rot, expand=True, resample=Image.BICUBIC)
-    sh = Image.new("L", (int(w * 1.4), 50), 0); ImageDraw.Draw(sh).ellipse([0, 10, sh.width, 40], fill=110)
-    sh = sh.filter(ImageFilter.GaussianBlur(9)); im.paste((0, 0, 0), (int(cx - sh.width / 2), int(by - 25)), sh)
+    _sh_h, _sh_t, _sh_b, _sh_blur, _sh_off = _put_shadow_metrics()
+    sh = Image.new("L", (int(w * 1.4), _sh_h), 0); ImageDraw.Draw(sh).ellipse([0, _sh_t, sh.width, _sh_b], fill=110)
+    sh = sh.filter(ImageFilter.GaussianBlur(_sh_blur)); im.paste((0, 0, 0), (int(cx - sh.width / 2), int(by - _sh_off)), sh)
     im.paste(sp, (int(cx - sp.width / 2), int(by - sp.height)), sp)
 
 def _character_metrics():
@@ -2015,8 +2024,13 @@ def _label_draw(d, text, t, acc, idx, look=None, keyword=None, scale=1.0):
         _kwi = max(range(len(_flat)), key=lambda i: len(_flat[i]))
     _gi = 0  # global word index across lines (for the keyword + pop stagger)
     for li, ln in enumerate(lines):
-        _widths = [d.textlength(w, font=f) + 2 for w in ln]
-        _tot = sum(_widths) - 2
+        # dec18: tracking +2 and shadow offset +6 were portrait-raw
+        # while the label font scales with H — on 1920x1080 (74px
+        # floor vs 132) both sat relatively ~1.8x heavier. _zy scale;
+        # portrait exact (2, 6).
+        _track, _shoff = _zy(2), _zy(6)
+        _widths = [d.textlength(w, font=f) + _track for w in ln]
+        _tot = sum(_widths) - _track
         x = (W - _tot) / 2
         cy = _zy(285) if len(lines) == 1 else (_zy(225) if li == 0 else _zy(355))
         for k, w in enumerate(ln):
@@ -2026,7 +2040,7 @@ def _label_draw(d, text, t, acc, idx, look=None, keyword=None, scale=1.0):
                 fs = anton(int(size * (0.6 + 0.4 * p)))
                 cxw = x + d.textlength(w, font=f) / 2
                 col = (255, 210, 0) if _gi == _kwi else (250, 245, 235)
-                d.text((cxw + 6, cy + 6), w, font=fs, fill=(0, 0, 0, int(a * 0.7)), anchor="mm")
+                d.text((cxw + _shoff, cy + _shoff), w, font=fs, fill=(0, 0, 0, int(a * 0.7)), anchor="mm")
                 d.text((cxw, cy), w, font=fs, fill=col + (a,), anchor="mm")
             x += _widths[k]
             _gi += 1
