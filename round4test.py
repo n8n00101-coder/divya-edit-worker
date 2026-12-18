@@ -1593,6 +1593,29 @@ if abs(_ly / 1080 - 860 / 1920) > 0.01 or abs(_lsz / 1080 - 96 / 1920) > 0.01:
 T("F6aq hark endcard H-scaled, portrait exact",
   not _ec_bad, f"bad={_ec_bad}")
 
+
+# F6ar: hark card overlays portrait-raw — glow radii/drift/
+# centre, source font 24, pill font 34/height 54 ~1.8x
+# relative height landscape lo; H-scale, portrait exact.
+import hark_render as _hr6ar
+_om_bad = []
+_pm = _hr6ar._card_overlay_metrics(1920)
+if (_pm["glow_radii"], _pm["glow_dy_off"], _pm["src_font"],
+        _pm["pill_font"], _pm["pill_h"]) != ((430, 310, 200),
+                                             330, 24, 34, 54):
+    _om_bad.append(("portrait drift", _pm))
+_lm = _hr6ar._card_overlay_metrics(1080)
+if (_lm["glow_radii"], _lm["glow_dy_off"], _lm["src_font"],
+        _lm["pill_font"], _lm["pill_h"]) != ((242, 174, 112),
+                                             186, 14, 19, 30):
+    _om_bad.append(("landscape", _lm))
+for _k in ("glow_dx", "glow_dy", "src_off", "pill_x",
+           "pill_pad", "pill_text_x"):
+    if abs(_lm[_k] / 1080 - _pm[_k] / 1920) > 0.002:
+        _om_bad.append(("relative drift", _k))
+T("F6ar hark glow/source/pill H-scaled, portrait exact",
+  not _om_bad, f"bad={_om_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

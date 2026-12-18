@@ -23,6 +23,29 @@ def _endcard_metrics(height):
     Scale both with frame height; portrait exact (860, 96)."""
     return (round(860 * height / 1920),
             max(1, round(96 * height / 1920)))
+
+def _card_overlay_metrics(height):
+    """Ambient glow / source microtext / pill geometry.
+    dec18: glow radii 430/310/200, drift 170/130, centre
+    cy0+330, source font 24 at cy1-40 and pill font 34 with
+    54px height were portrait-raw — on 1920x1080 each read
+    ~1.8x heavier relative to frame height and the glow
+    centre sat far below the card middle. Scale all with
+    frame height; portrait exact."""
+    k = height / 1920
+    r = lambda v: max(1, round(v * k))
+    return {
+        "glow_dx": r(170), "glow_dy_off": r(330),
+        "glow_dy": r(130),
+        "glow_radii": tuple(r(v) for v in (430, 310, 200)),
+        "src_font": r(24), "src_off": r(40),
+        "pill_font": r(34), "pill_x": r(24), "pill_y": r(27),
+        "pill_pad": r(64), "pill_h": r(54), "pill_r": r(26),
+        "pill_dot_x": r(16), "pill_dot_y": r(19),
+        "pill_dot": r(16), "pill_text_x": r(44),
+        "pill_outline": r(2),
+    }
+
 BLK = (10, 10, 10); GRY = (150, 150, 150)
 
 
@@ -997,23 +1020,30 @@ def _render_film_canvas(plan, words, voice_wav, bg_clips, out_path):
                                   cy0 + 24], radius=6,
                                  fill=(255, 196, 0, int(200 * ea)))
             d = ImageDraw.Draw(im, "RGBA")
+            _om = _card_overlay_metrics(H)
             pill = str(b.get("pill", ""))
             if pill:
-                pf = _font(34)
+                pf = _font(_om["pill_font"])
                 bb = d.textbbox((0, 0), pill, font=pf)
                 pw = bb[2] - bb[0]
                 # Hark pill straddles the card's top-left corner
-                px, py = cx0 + 24, cy0 - 27
-                d.rounded_rectangle([px, py, px + pw + 64, py + 54],
-                                    radius=26, fill=(0, 0, 0, 200),
-                                    outline=(220, 220, 220, 160),
-                                    width=2)
-                d.ellipse([px + 16, py + 19, px + 32, py + 35],
+                px, py = cx0 + _om["pill_x"], cy0 - _om["pill_y"]
+                d.rounded_rectangle(
+                    [px, py, px + pw + _om["pill_pad"],
+                     py + _om["pill_h"]],
+                    radius=_om["pill_r"], fill=(0, 0, 0, 200),
+                    outline=(220, 220, 220, 160),
+                    width=_om["pill_outline"])
+                d.ellipse([px + _om["pill_dot_x"],
+                           py + _om["pill_dot_y"],
+                           px + _om["pill_dot_x"] + _om["pill_dot"],
+                           py + _om["pill_dot_y"] + _om["pill_dot"]],
                           fill=YEL)
                 # Pill word centered vertically by glyph
                 # measurement (CAP-CENTER), not a fixed offset.
-                d.text((px + 44 - bb[0],
-                        py + (54 - (bb[3] - bb[1])) / 2 - bb[1]),
+                d.text((px + _om["pill_text_x"] - bb[0],
+                        py + (_om["pill_h"] - (bb[3] - bb[1])) / 2
+                        - bb[1]),
                        pill, font=pf, fill=YEL)
             # Beat graphics compose inside the card zone directly
             # (deep fix 2026-12-04): no paste offset, no breathing
@@ -1026,16 +1056,19 @@ def _render_film_canvas(plan, words, voice_wav, bg_clips, out_path):
             # graphics — footage-free films need continuous
             # large-area motion, not a static gradient. Subtle
             # alpha; the graphics stay the subject.
-            _gx = (cx0 + cx1) / 2 + 170 * math.sin(t * 0.6)
-            _gy = cy0 + 330 + 130 * math.cos(t * 0.52)
-            for _r, _a in ((430, 11), (310, 14), (200, 17)):
+            _gx = ((cx0 + cx1) / 2
+                   + _om["glow_dx"] * math.sin(t * 0.6))
+            _gy = (cy0 + _om["glow_dy_off"]
+                   + _om["glow_dy"] * math.cos(t * 0.52))
+            for _r, _a in zip(_om["glow_radii"], (11, 14, 17)):
                 d.ellipse([_gx - _r, _gy - _r, _gx + _r, _gy + _r],
                           fill=(255, 196, 64, _a))
             _draw_beat(d, b, p, t, card=(cx0, cy0, cx1, cy1))
             src = str(b.get("source", ""))
             if src:
                 # Hark source microtext sits below the card
-                _text_c(d, W // 2, cy1 - 40, src, _font(24),
+                _text_c(d, W // 2, cy1 - _om["src_off"], src,
+                        _font(_om["src_font"]),
                         (170, 170, 170))
             _draw_caption(d, words, lines, t, zones["captions"])
             _text_c(d, W // 2, int(zones["footer"][1] * H),
