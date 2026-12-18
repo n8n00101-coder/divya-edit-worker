@@ -87,12 +87,12 @@ const waTexts = ms => ms.filter(m => m.type === "text").map(m => m.text.body).jo
   check(r.json.intent === "wholetask" && r.json.needs_allow && plan && ask && ask.kind === "wholetask"
     && JSON.stringify(ask.stages) === '["server","supabase","frontend"]'
     && /allow/.test(r.json.reply) && /nuvvu cheyyalsina pani ledhu/.test(r.json.reply)
-    && /captcha.*ee Allow lone undhi/.test(r.json.reply) && !/mundhu adugutha/.test(r.json.reply)
+    && /[Cc]aptcha.*captcha leni vidhanam/.test(r.json.reply) && !/mundhu adugutha/.test(r.json.reply)
     && !/token|password|email pampu|wire cheyyi/.test(r.json.reply.replace(/sign-in Yes\/OTP/g, ""))
     && !pendingOf(u.num, "fullstack"), "idea -> Julie plans stages + ONE plain Allow ask, nothing started yet", { r: r.json, ask });
   const r2 = await chat(u, "allow");
   const consent = rec(`wholetaskconsent:${u.num}`); const fs = pendingOf(u.num, "fullstack");
-  check(r2.json.intent === "wholetask" && consent && consent.scope === "whole-task" && consent.termsConsent === true && consent.captchaCovered === true
+  check(r2.json.intent === "wholetask" && consent && consent.scope === "whole-task" && consent.termsConsent === true && consent.captchaRoute === "captcha-free-first-show-in-chat-fallback"
     && JSON.stringify(consent.stages) === '["server","supabase","frontend"]'
     && fs && fs.wholeTask === true && fs.stages.length === 3
     && /pani motham naadhe/.test(r2.json.reply) && !/email pampu|token connect|wire cheyyi|password set/.test(r2.json.reply),

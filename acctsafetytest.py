@@ -149,33 +149,27 @@ check(setup.tick_consent(Page({"input[type='checkbox']": [El("Subscribe to our n
                          {"termsConsent": True}) is False,
       "checkbox: a lone marketing box is never the fallback")
 
-# ---------------- captcha: Allow covers, Julie solves ----------------
+# ---------------- captcha: free-route first, show user, fallback ----------------
+# Julie never solves captcha herself (Ajju 2026-12-18 19:01).
+_saved_await = setup.await_user_input
+setup.await_user_input = lambda page, kind, prompt, attempt=1: {"value": "__cannot__"}
 turn = Page({"[class*='cf-turnstile']": [El()]}, text="Sign up")
-PROGRESS.clear()
-check(raises_wall(lambda: setup.maybe_captcha(turn), "captcha:stuck"),
-      "captcha: still up after Julie's bounded retries -> honest stuck (raised)")
-check(not any(a and a[0] == "paused" for a, kw in PROGRESS),
-      "captcha: user never paused/disturbed during solve")
-
-clearing = Page({"iframe[src*='recaptcha']": [El(clear_on_click=True)]}, text="Sign up")
-check(setup.maybe_captcha(clearing) is True,
-      "captcha: Julie's own solve clears it, flow continues")
+check(raises_wall(lambda: setup.maybe_captcha(turn), "captcha:fallback"),
+      "captcha: cannot-solve -> fallback chain labelled, resumable")
 check(setup.maybe_captcha(Page({"iframe[src*='hcaptcha']": [El(visible=False)]})) is True,
       "captcha: an invisible security iframe is not a challenge")
 check(raises_wall(lambda: setup.maybe_captcha(Page({}, text="Verify you are human to continue")),
-                  "captcha:stuck"),
-      "captcha: challenge text alone, stuck after retries, honest fail")
+                  "captcha:fallback"),
+      "captcha: challenge text alone -> shown to user, fallback on raadhu")
 
 class DeadPage(Page):
     def locator(self, sel): raise RuntimeError("page gone")
     def inner_text(self, sel): raise RuntimeError("page gone")
 check(raises_wall(lambda: setup.maybe_captcha(DeadPage()), "captcha:check-failed"),
       "captcha: an uncheckable page fails closed, never reads as clear")
-
-check(setup.await_captcha_gate(Page({"iframe[src*='recaptcha']": [El(clear_on_click=True)]}), {}, {}, "captcha?") is True,
-      "captcha gate: Julie solves herself, no Take Control user step")
-check(setup.await_captcha_gate(Page({"iframe[src*='recaptcha']": [El()]}), {}, {}, "captcha?") is False,
-      "captcha gate: still up after retries is not success")
+check(raises_wall(lambda: setup.await_captcha_gate(Page({"iframe[src*='recaptcha']": [El()]}), {}, {}, "captcha?"), "captcha:fallback"),
+      "captcha gate: no self-solve; fallback when user cannot")
+setup.await_user_input = _saved_await
 
 # ---------------- disposable mail + run_flow labelling ----------------
 check(setup._disposable_email("x@mailinator.com") and setup._disposable_email("X@YopMail.com")

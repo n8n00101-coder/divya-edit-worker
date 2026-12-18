@@ -14,18 +14,19 @@ breaks, it is logged, marked failed, and the runner MOVES ON to the next
 provider — one provider never aborts the whole setup. Each provider gets
 at most 2 tries.
 
-Captcha (Ajju 2026-12-18 18:37): the ONE whole-task Allow covers
-captcha during the task. Julie herself reads the screen and solves
-fast like a human (checkbox/widget click, re-read, bounded retries),
-submits, verifies cleared, continues — user never disturbed again.
-No third-party solver service, never without the Allow on record
-(the chain only runs under recorded setup consent). Only truly
-stuck after retries -> honest SetupSafetyStop, task resumable.
+Captcha (Ajju 2026-12-18 19:01): education must never block the
+user; task must never dead-end. Captcha-free route first (saved
+login, phone OTP, email magic link/OTP, Google/Apple Yes in mini,
+passkey; prefer providers offering these). If captcha unavoidable:
+show it directly in Julie chat / WhatsApp, simple Telugu voice+text
+guide, audio slow/repeat with example words, user's own answer
+entered by Julie; cannot solve -> fallback chain (alternate route/
+service, resumable retry, support). Julie NEVER solves it herself,
+no third-party solver.
 
-Pauses: only email verification ("paused-email") and SMS code
-("paused-sms") pause — plus "paused-signin" (Gemini Google sign-in).
-Captcha never pauses for the user under the Allow; Julie solves it
-herself with bounded retries. Every pause waits on the existing poll mechanism (bounded,
+Pauses: email verification ("paused-email"), SMS code
+("paused-sms"), "paused-signin", and captcha shown in chat
+("await-captcha"). Every pause waits on the existing poll mechanism (bounded,
 30 min) and resumes on setup/continue.
 
 Cloudflare flow: creates the Cloudflare account (email signup; signs in
@@ -84,17 +85,20 @@ the legacy "Julie" name-fill was removed from _fill_identity_fields
 entirely on 2026-12-15: every flow uses only user-provided fields and
 fails closed on a required field the job does not carry), with the
 chain-generated password from the job
-record. OTP is read from connected email by Julie herself; captcha
-is covered by the one Allow and solved by Julie herself in mini.
+record. OTP is read from connected email by Julie herself. Captcha
+(Ajju 2026-12-18 19:01): captcha-free route first; if unavoidable
+it is shown directly in Julie chat / WhatsApp with a simple Telugu
+guide, the user's own answer is entered by Julie, and cannot-solve
+triggers Julie's fallback chain. Julie never solves it herself.
 Remaining asks (missing identity field) are asked IN CHAT:
 await_user_input() posts a structured `awaiting` block on the job
 (provider, kind: otp|captcha|field, prompt, expiry, attempts); the
 Worker surfaces it as a normal Julie chat message and routes the
 user's reply back onto the job record as `userInput`; the runner
 polls for it and resumes. A wrong code is re-asked ONCE in chat, then
-the provider fails labelled and the chain continues. Captchas are solved by Julie herself under the recorded Allow
-(screen reading, fast, bounded retries; no third-party service);
-maybe_captcha only fails honestly if still stuck after retries.
+the provider fails labelled and the chain continues. Captcha-free
+routes are preferred; a captcha ask carries the user's own answer
+(or "raadhu" = cannot -> fallback chain, resumable, never dead-end).
 """
 import os, sys, time, json, re, base64
 from httpx_fallback import httpx
@@ -128,7 +132,8 @@ PROFILE_STATE = None
 
 EMAIL_PAUSE_MSG = "Verification link nee email ki vachindhi — link ni nuvvu tap cheyyaku, Julie ne Gmail nunchi link theesi open chesthundhi. Neeku emi cheyalsina pani ledu."
 SMS_PAUSE_MSG = "Nee phone ki vachina SMS code ni app lo enter chesi Continue nokku — migilina anni nene chestha."
-CAPTCHA_SOLVE_MSG = "Captcha vachindhi — nee Allow tho nene screen chadivi solve chesi mundhuku velthunna, ninnu disturb cheyyanu."
+CAPTCHA_SHOW_MSG = "Captcha vachindhi — modata captcha leni vere vidhanam chusthunna. Tappakapothe ee screen ni direct ga chat lo / WhatsApp lo neeku chupistha, simple Telugu lo cheptha. Nuvvu answer chepthe nene enter chestha. Answer raadhu ante 'raadhu' ani cheppu — nene vere vidhanam lo pani finish chestha, nuvvu aagipovu."
+CAPTCHA_SOLVE_MSG = CAPTCHA_SHOW_MSG  # legacy name; Julie never solves captcha herself
 GOOGLE_PAUSE_MSG = "Google sign-in — Take Control tho nuvve sign in cheyyi, tarvatha Continue nokku."
 # v39 C7: Groq (Stytch) sends a MAGIC LINK, not a password step. The link
 # is single-use: the user must NOT tap it themselves, or the runner's copy
@@ -701,9 +706,9 @@ def await_user_input(page, kind, prompt, field=None, ttl_s=None, attempt=1):
     """Ask the user one thing in chat and wait for the reply.
 
     kind: "otp" (a code the provider sent the user), "field" (a missing
-    identity field — `field` names it: name/phone/email/…). Captcha
-    is never asked here: the one Allow covers it and Julie solves it
-    herself (see await_captcha_gate / maybe_captcha).
+    identity field — `field` names it: name/phone/email/…), "captcha"
+    (shown to the user in chat/WhatsApp; their own answer, or
+    "raadhu" = cannot solve -> Julie's fallback chain).
     Returns {"value": str} | {"timeout": True} | {"stopped": True}.
     Raises ValueError on attempt > ASK_MAX_ATTEMPTS (a flow bug — the
     re-ask-once contract is enforced here, not by callers' discipline).
@@ -753,48 +758,50 @@ def await_user_input(page, kind, prompt, field=None, ttl_s=None, attempt=1):
         time.sleep(2)
 
 
-def await_captcha_gate(page, job, cfg, prompt):
-    """Captcha under the one whole-task Allow (Ajju 2026-12-18):
-    Julie herself reads the screen and solves fast, bounded retries,
-    user never asked/disturbed. Returns True when cleared, False
-    only when truly stuck after retries (honest, resumable)."""
-    progress("running", "captcha-solve", CAPTCHA_SOLVE_MSG, page.url or "",
-             reason="captcha")
-    return _solve_captcha(page)
+# Captcha-free-first sign-in route order (Ajju 2026-12-18 19:01):
+# education must never block the user, task must never dead-end.
+SIGNIN_ROUTE_ORDER = ("saved-login", "phone-otp", "email-magic-link-otp",
+                      "google-apple-signin-yes-in-mini", "passkey-biometric")
+CAPTCHA_FALLBACK_CHAIN = ("alternate-signin-route-same-site",
+                          "alternate-service-same-job",
+                          "save-task-resumable-retry-later",
+                          "support-accessibility-contact")
+_ALT_ROUTE_TEXTS = ("continue with google", "sign in with google",
+                    "continue with apple", "sign in with apple",
+                    "use phone number", "phone number tho", "email me a code",
+                    "send me a code", "magic link", "use passkey",
+                    "sign in with passkey", "use a different way",
+                    "try another way", "other sign-in options")
 
+def signin_route_plan(available=None):
+    """Ordered captcha-free routes; filter to available if given."""
+    if not available:
+        return list(SIGNIN_ROUTE_ORDER)
+    have = {str(x).lower() for x in available}
+    return [r for r in SIGNIN_ROUTE_ORDER if r in have]
 
-def _solve_captcha(page, tries=5):
-    """Human screen-reading solve attempt: click the checkbox/widget,
-    wait, re-read the screen, retry with a different target. No
-    third-party solver. True when no challenge remains visible."""
-    targets = (
-        "iframe[src*='recaptcha']", "iframe[src*='hcaptcha']",
-        "iframe[src*='challenges.cloudflare.com']", "[class*='cf-turnstile']",
-        "iframe[title*='captcha' i]", "iframe[title*='challenge' i]",
-        "text=verify you are human", "text=i'm not a robot",
-        "text=confirm you are human",
-    )
-    for attempt in range(tries):
-        if not _captcha_visible(page):
-            return True
-        clicked = False
-        # rotate target order each retry = different reading/approach
-        order = targets[attempt % len(targets):] + targets[:attempt % len(targets)]
-        for sel in order:
-            try:
-                loc = page.locator(sel).first
-                if loc.count() and loc.is_visible():
-                    loc.click(timeout=3000)
-                    clicked = True
-                    break
-            except Exception:
-                continue
+def _try_alternate_signin_route(page):
+    """Click a visible captcha-free alternate sign-in option, if any.
+    Returns the route text clicked, else None. Never clicks captcha."""
+    for txt in _ALT_ROUTE_TEXTS:
         try:
-            page.wait_for_timeout(2500 if clicked else 1500)
+            loc = page.locator(f"text={txt}").first
+            if loc.count() and loc.is_visible():
+                loc.click(timeout=3000)
+                try: page.wait_for_timeout(2000)
+                except Exception: pass
+                return txt
         except Exception:
-            time.sleep(2)
-    return not _captcha_visible(page)
+            continue
+    return None
 
+def await_captcha_gate(page, job, cfg, prompt):
+    """Captcha gate: alternate route first, else show in chat/
+    WhatsApp and enter the user's own answer. True when cleared or
+    alternate route taken; raises SetupSafetyStop(captcha:fallback)
+    when user cannot solve / ask expires — chain continues labelled,
+    task resumable, never a silent dead end."""
+    return maybe_captcha(page)
 
 def creation_identity(page, job):
     """The user's OWN identity for a creation flow — never invented.
@@ -960,19 +967,63 @@ def _captcha_visible(page):
 
 
 def maybe_captcha(page):
-    """Captcha under the recorded whole-task Allow (Ajju 2026-12-18
-    18:37): Julie herself reads the screen in mini/runner, solves
-    fast, submits, verifies, retries bounded times re-reading —
-    user never disturbed. No third-party solver. Returns True when
-    clear; raises honest SetupSafetyStop only when truly stuck
-    after retries (task resumable, one status line)."""
+    """Captcha (Ajju 2026-12-18 19:01): Julie NEVER solves it herself.
+    1) Captcha-free alternate sign-in route on the page -> take it.
+    2) Else show the screen directly in Julie chat / WhatsApp
+       (awaiting prompt + live frame) with simple Telugu guide;
+       audio challenge: slow, repeat, letters with example words.
+       User's own answer (voice/text) -> Julie enters it herself.
+    3) "Raadhu"/timeout/wrong twice -> fallback chain labelled
+       captcha:fallback (alternate route/service, resumable retry,
+       support route) — chain continues, never dead-end silently."""
     if not _captcha_visible(page):
         return True
-    progress("running", "captcha-solve", CAPTCHA_SOLVE_MSG, page.url, reason="captcha")
-    if _solve_captcha(page):
+    if _try_alternate_signin_route(page):
+        progress("running", "captcha-free-route",
+                 "Captcha leni vere vidhanam dorikindhi — aa vidhanam lone mundhuku velthunna, nuvvu em cheyyalsina pani ledhu.",
+                 page.url or "", reason="captcha")
         return True
-    raise SetupSafetyStop("captcha:stuck",
-                          "Captcha ni nene mini lo solve cheyadaniki tries chesa, inka aagindhi — pani save chesa, malli continue chestha. Nuvvu em cheyyalsina pani ledhu.")
+    prompt = ("Captcha vachindhi. Ee screen ni direct ga ikkade chat lo / WhatsApp lo chupisthunna. "
+              "Photo leda letters lo em undho simple ga cheppu, voice ayina sare — nene enter chestha. "
+              "Vintu answer cheyyalante, sound slow ga malli malli vinipistha, letters ni example words tho cheptha (A ante apple laga). "
+              "Answer raadhu ante 'raadhu' ani cheppu — parledhu, chaduvu neeku addu kaakudadhu, nene vere vidhanam lo pani finish chestha, nuvvu aagipovu.")
+    for attempt in (1, 2):
+        r = await_user_input(page, "captcha", prompt, attempt=attempt)
+        if r.get("stopped"):
+            raise SetupSafetyStop("captcha:fallback",
+                "Pani save chesa. Nene vere vidhanam lo chestha — vere sign-in route, leda ade pani chese vere service. Nuvvu aagipovu.")
+        val = str(r.get("value") or "").strip()
+        if r.get("timeout") or val == "__cannot__" or not val:
+            raise SetupSafetyStop("captcha:fallback",
+                "Parledhu — chaduvu neeku addu kaakudadhu. Nene vere vidhanam lo chesthunna: vere sign-in route, leda ade pani chese vere service, leda konchem sepu tarvatha malli try. Pani save chesa, nuvvu aagipovu, ikkade cheptha.")
+        # Julie enters the USER'S OWN answer herself.
+        filled = False
+        for sel in ("input[name*='captcha' i]", "input[id*='captcha' i]",
+                    "input[placeholder*='captcha' i]", "input[aria-label*='captcha' i]"):
+            try:
+                loc = page.locator(sel).first
+                if loc.count() and loc.is_visible():
+                    loc.fill(val); filled = True; break
+            except Exception:
+                continue
+        if filled:
+            for sel in ("button:has-text('Verify')", "button:has-text('Continue')",
+                        "button:has-text('Submit')", "button[type='submit']"):
+                try:
+                    loc = page.locator(sel).first
+                    if loc.count() and loc.is_visible():
+                        loc.click(timeout=3000); break
+                except Exception:
+                    continue
+            try: page.wait_for_timeout(2500)
+            except Exception: pass
+        if not _captcha_visible(page):
+            return True
+        prompt = ("Answer sariga ledu anipisthundhi. Screen malli chupisthunna — "
+                  "photo/letters lo em undho malli simple ga cheppu, nene enter chestha. "
+                  "Raadhu ante 'raadhu' ani cheppu, nene vere vidhanam chestha.")
+    raise SetupSafetyStop("captcha:fallback",
+        "Parledhu — nene vere vidhanam lo chesthunna: vere sign-in route, leda ade pani chese vere service. Pani save chesa, nuvvu aagipovu.")
 
 def maybe_sms(page, job):
     """If the page asks for an SMS/phone verification code, pause for the

@@ -1,6 +1,8 @@
-# Captcha under one whole-task Allow (Ajju 2026-12-18 18:37):
-# Julie solves herself fast, bounded retries, user never asked.
-# Fake page only — rig, not live proof. Run: python3 captchatest.py
+# Captcha solution (Ajju 2026-12-18 19:01): captcha-free route
+# first; else shown in Julie chat/WhatsApp, user's own answer
+# entered by Julie; cannot solve -> fallback chain, never dead-end.
+# Julie never solves captcha herself. Fake page rig only.
+# Run: python3 captchatest.py
 import os, sys, types
 os.environ.setdefault("WORKER_URL", "https://divya.test")
 os.environ.setdefault("RUNNER_KEY", "test")
@@ -16,42 +18,65 @@ def check(cond, label):
     passes += bool(cond); fails += not cond
 
 class Loc:
-    def __init__(self, page): self.page = page
+    def __init__(self, page, sel): self.page = page; self.sel = sel
     @property
     def first(self): return self
-    def count(self): return 1
-    def is_visible(self): return self.page.visible
+    def count(self): return 1 if self.sel in self.page.sels else 0
+    def is_visible(self): return self.sel in self.page.sels
     def click(self, timeout=None):
-        self.page.clicks += 1
-        if self.page.clicks >= self.page.clear_after:
-            self.page.visible = False
+        self.page.clicks.append(self.sel)
+        if "google" in self.sel: self.page.visible = False
+        if self.page.filled and "Verify" in self.sel: self.page.visible = False
+    def fill(self, v): self.page.filled = v
 class Page:
     url = "https://example.com/signup"
-    def __init__(self, clear_after=1):
-        self.visible = True; self.clicks = 0; self.clear_after = clear_after
-    def locator(self, sel): return Loc(self)
+    def __init__(self, sels=(), visible=True):
+        self.sels = set(sels); self.visible = visible; self.clicks = []; self.filled = ""
+    def locator(self, sel): return Loc(self, sel)
     def inner_text(self, sel): return "verify you are human" if self.visible else "welcome"
     def wait_for_timeout(self, ms): pass
 
 progress_calls = []
 setup.progress = lambda *a, **k: progress_calls.append((a, k))
+answers = []
+setup.await_user_input = lambda page, kind, prompt, attempt=1: answers.pop(0)
 
-# clears on 2nd try -> continue, no pause-for-user progress
-pg = Page(clear_after=2)
-check(setup.maybe_captcha(pg) is True and pg.clicks == 2, "captcha clears after retry -> continue")
-check(all(a[0] != "paused" for a, k in progress_calls), "no paused-for-user progress during captcha solve")
+# route preference order
+check(setup.signin_route_plan() == ["saved-login","phone-otp","email-magic-link-otp","google-apple-signin-yes-in-mini","passkey-biometric"],
+      "route order: saved login, phone OTP, email OTP, Google/Apple, passkey")
+check(setup.signin_route_plan(["passkey-biometric","phone-otp"]) == ["phone-otp","passkey-biometric"],
+      "route order filters to available, preference kept")
 
-# never clears -> bounded retries then honest stuck, resumable
-pg = Page(clear_after=999)
+# alternate captcha-free route on page -> taken, user not asked
+pg = Page(sels={"text=continue with google"})
+check(setup.maybe_captcha(pg) is True and any("google" in c for c in pg.clicks),
+      "captcha-free alternate route taken first, no user ask")
+
+# user answer shown-in-chat -> Julie enters it herself
+pg = Page(sels={"input[name*='captcha' i]", "button:has-text('Verify')"})
+answers[:] = [{"value": "ab12"}]
+check(setup.maybe_captcha(pg) is True and pg.filled == "ab12",
+      "user answer from chat entered by Julie, flow continues")
+
+# cannot solve -> fallback chain, resumable, simple Telugu status
+pg = Page()
+answers[:] = [{"value": "__cannot__"}]
 try:
-    setup.maybe_captcha(pg); check(False, "stuck captcha raises")
+    setup.maybe_captcha(pg); check(False, "cannot-solve raises fallback")
 except setup.SetupSafetyStop as e:
-    check(e.wall == "captcha:stuck" and pg.clicks == 5 and "Nuvvu em cheyyalsina pani ledhu" in e.message,
-          "stuck after 5 retries -> one honest status, user nothing to do")
+    check(e.wall == "captcha:fallback" and "chaduvu neeku addu kaakudadhu" in e.message and "aagipovu" in e.message,
+          "raadhu -> fallback chain, never dead-end, simple Telugu")
+
+# timeout -> fallback too
+pg = Page(); answers[:] = [{"timeout": True}]
+try:
+    setup.maybe_captcha(pg); check(False, "timeout raises fallback")
+except setup.SetupSafetyStop as e:
+    check(e.wall == "captcha:fallback", "ask timeout -> fallback chain")
 
 # no captcha -> clear at once
-pg = Page(); pg.visible = False
-check(setup.maybe_captcha(pg) is True and pg.clicks == 0, "no captcha -> clear")
+pg = Page(visible=False)
+check(setup.maybe_captcha(pg) is True and not pg.clicks, "no captcha -> clear")
 
 print(f"\ncaptcha: {passes} PASS, {fails} FAIL")
 sys.exit(1 if fails else 0)

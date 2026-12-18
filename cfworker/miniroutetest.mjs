@@ -128,16 +128,18 @@ const tasksOf = n => [...store.keys()].filter(k => k.startsWith(`phonetask:${n}:
   const r = await chat(u, "app lo account create cheyu sms otp vastundhi");
   check(r.json.intent === "screentask" && r.json.route === "mini", "app-only/SMS account creation -> mini", r.json);
 }
-// 10. Captcha under Allow -> Julie solves in mini herself, no user ask
+// 10. Captcha: free-route first, show in chat, fallback — never self-solve
 { const u = freshUser();
   const r = await chat(u, "insta lo reel post cheyu");
   const ts = tasksOf(u.num).filter(t => t.kind === "chat");
   const consent = rec(`wholetaskconsent:${u.num}`);
-  check(ts.length === 1 && ts[0].captcha === "julie-solves-in-mini-under-allow"
-    && consent && consent.captchaCovered === true
-    && /captcha vaste nene mini lo solve/.test(r.json.reply || "")
-    && !/mundhu adugutha|ask you about first|tap cheyyi/.test(r.json.reply || ""),
-    "captcha under Allow -> Julie solves in mini, user not disturbed", { r: r.json, ts, consent });
+  check(ts.length === 1 && ts[0].captcha === "captcha-free-first-show-in-chat-fallback"
+    && JSON.stringify(ts[0].signinRoutes) === JSON.stringify(["saved-login","phone-otp","email-magic-link-otp","google-apple-signin-yes-in-mini","passkey-biometric"])
+    && Array.isArray(ts[0].captchaFallback) && ts[0].captchaFallback.includes("alternate-service-same-job")
+    && consent && consent.captchaRoute === "captcha-free-first-show-in-chat-fallback"
+    && /captcha leni vidhanam/.test(r.json.reply || "") && /chat lo chupinchi/.test(r.json.reply || "")
+    && !/nene mini lo solve|nene solve chesi/.test(r.json.reply || ""),
+    "captcha -> free-route first, show in chat, fallback; Julie never self-solves", { r: r.json, ts, consent });
 }
 console.log(`\nminiroute: ${passes} PASS, ${fails} FAIL`);
 process.exit(fails ? 1 : 0);
