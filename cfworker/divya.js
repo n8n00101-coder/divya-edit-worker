@@ -15640,7 +15640,12 @@ async function serversProvision(env, u, body, lang) {
   for (const sv of cur.servers) { if (await serverHealthOk(String(sv.base || "").replace(/\/+$/, "")).catch(() => false)) healthyCount++; }
   if (healthyCount >= cap) return { ok: false, alreadyRunning: false, allowSaved: true, alreadySetUp: true, error: en ? "One authorized server is already set up — multi-account server pools are disabled." : "Okka authorized server already undhi — multi-account server pools disabled." };
   const prev = parseRec(await env.KV.get(`setupchain:${u.n}`));
-  if (prev) { const stalled = await setupWatchdog(env, u.n, prev).catch(() => null); if (!stalled) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true }; }
+  if (prev) {
+    const prevJob = prev.current ? parseRec(await env.KV.get(`setupjob:${prev.current}`)) : null;
+    const prevLive = prevJob && ["queued", "running", "paused"].includes(prevJob.state);
+    if (!prevLive) { try { await env.KV.delete(`setupchain:${u.n}`); } catch {} }
+    else { const stalled = await setupWatchdog(env, u.n, prev).catch(() => null); if (!stalled) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true }; }
+  }
   const email = String((u.acct && u.acct.email) || "").trim().slice(0, 120);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: en ? "An account email is needed for the server setup." : "Server setup kosam account email kavali." };
   // SAFE DEPLOY: one server, own existing account, authorized token
@@ -17805,6 +17810,36 @@ function wrapEnv(env) {
   return new Proxy(env, { get(t, p) { if (p === "KV") return facade; const v = t[p]; return typeof v === "function" ? v.bind(t) : v; } });
 }
 
+// Own-server retry sweep (2026-12-18): token sealed + standing server
+// consent on file + no healthy own server + no live chain => Julie
+// herself re-dispatches provision (serverName julie-own-test) on the
+// cron, no session/user step needed. Bounded attempts + throttle.
+async function ownServerRetrySweep(env) {
+  let keys = [];
+  try { keys = ((await env.KV.list({ prefix: "setupconsent:", limit: 50 })).keys || []).map(k => k.name); } catch { return; }
+  for (const k of keys) {
+    const n = k.slice("setupconsent:".length);
+    try {
+      const consent = parseRec(await env.KV.get(k));
+      if (!consent || !/server/.test(String(consent.scope || ""))) continue;
+      if (!consent.at || Date.now() - consent.at > 86400 * 7 * 1000) continue;
+      const email = String(consent.email || "").trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
+      const marker = parseRec(await env.KV.get(`ownretry:${n}`)) || { attempts: 0, at: 0 };
+      if (marker.attempts >= 6 || Date.now() - (marker.at || 0) < 20 * 60000) continue;
+      const cf = await openKeyAny(env, n, "cloudflare", email).catch(() => ({ key: "" }));
+      if (!cf.key) continue;
+      const cur = await serversList(env, n).catch(() => ({ servers: [] }));
+      let healthy = false;
+      for (const sv of cur.servers) { if (await serverHealthOk(String(sv.base || "").replace(/\/+$/, "")).catch(() => false)) { healthy = true; break; } }
+      if (healthy) continue;
+      const chain = parseRec(await env.KV.get(`setupchain:${n}`));
+      if (chain && chain.current) { const cj = parseRec(await env.KV.get(`setupjob:${chain.current}`)); if (cj && ["queued", "running", "paused"].includes(cj.state)) continue; }
+      await env.KV.put(`ownretry:${n}`, JSON.stringify({ attempts: (marker.attempts || 0) + 1, at: Date.now() }), { expirationTtl: 86400 * 7 });
+      await serversProvision(env, { n, acct: { email, name: "", phone: "" } }, { onboard: true, serverName: "julie-own-test" }, "te").catch(() => null);
+    } catch {}
+  }
+}
 export default {
   // Cron ping of the call server (the Worker cron runs */15 since
   // 2026-11-21; it ran every minute before that — see the DO-burn fix).
@@ -17836,6 +17871,7 @@ export default {
     // (deploy/verify/repair are server-side; the app poll drives it
     // faster while Setup is open). Throttled inside (90s).
     ctx.waitUntil(sixLoopSweep(env).catch(() => {}));
+    ctx.waitUntil(ownServerRetrySweep(env).catch(() => {}));
     // Task resilience: stuck agent/video jobs recover on the cron too,
     // app closed or not (bounded attempts, checkpointed backoff).
     ctx.waitUntil(resilienceSweep(env).catch(() => {}));
