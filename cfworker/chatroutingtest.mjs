@@ -80,7 +80,7 @@ const waTexts = ms => ms.filter(m => m.type === "text").map(m => m.text.body).jo
 for (const msg of ["API keys add cheyu", "setup cheyyi", "naaku kotha AI model keys kavali", "keys setup cheyu", "setup cheyu"]) {
   const u = freshUser(); const d0=dispatches.length; const r = await chat(u, msg);
   const fin=rec(`setupdone:${u.num}`);
-  check(r.json && r.json.intent === "keys" && !rec(`setupchain:${u.num}`) && fin && Object.values(fin.failReason||{}).some(x=>/official-account-required/.test(x)) && dispatches.length===d0 && /Yes\/OTP maatrame tap/.test(r.json.reply) && !/create cheyyanu/.test(r.json.reply), `keys order safe-pending, Julie drives account in mini, user only Yes/OTP: ${msg}`, {r:r.json,fin});
+  check(r.json && r.json.intent === "keys" && !rec(`setupchain:${u.num}`) && fin && Object.values(fin.failReason||{}).some(x=>/official-account-required/.test(x)) && dispatches.length===d0 && /OTP connected email nunchi nene|Yes\/OTP maatrame tap/.test(r.json.reply) && !/create cheyyanu/.test(r.json.reply), `keys order safe-pending, Julie drives account in mini, OTP/Yes Julie herself: ${msg}`, {r:r.json,fin});
 }
 { const u = freshUser(); const r = await chat(u, "Groq api key create chesi connect chesko");
   const fin=rec(`setupdone:${u.num}`); const consent=rec(`setupconsent:${u.num}`);
@@ -111,7 +111,7 @@ for (const msg of ["API keys add cheyu", "setup cheyyi", "naaku kotha AI model k
 for (const msg of ["server setup cheyu", "Cloudflare server setup cheyu"]) {
   const u = freshUser(); const d0=dispatches.length; const r = await chat(u, msg);
   const p = pendingOf(u.num, "server");
-  check(r.json.intent === "server" && r.json.pending && r.json.needs_token && p && p.blocker === "no_saved_account_details" && /Yes\/OTP/.test(r.json.reply || "") && !/token create cheyyi|password pampu/.test(r.json.reply || "") && r.json.pending_job === p.id && !rec(`setupchain:${u.num}`) && dispatches.length===d0, `server DURABLE pending without token, no dispatch: ${msg}`, { r: r.json, p });
+  check(r.json.intent === "server" && r.json.pending && r.json.needs_token && p && p.blocker === "no_saved_account_details" && /OTP connected email/.test(r.json.reply || "") && !/token create cheyyi|password pampu/.test(r.json.reply || "") && r.json.pending_job === p.id && !rec(`setupchain:${u.num}`) && dispatches.length===d0, `server DURABLE pending without token, no dispatch: ${msg}`, { r: r.json, p });
 }
 { const u=freshUser(); const fake="authorized-cf-token-123456";
   const sv=await call("POST","/api/keys/save",{provider:"cloudflare",key:fake,consent:true},{authorization:`Bearer ${u.tok}`});

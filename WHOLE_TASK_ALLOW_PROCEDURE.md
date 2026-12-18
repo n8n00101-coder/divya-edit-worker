@@ -58,3 +58,24 @@ them learn or do any of it.
   stays true; one own server).
 - Never print/log secrets; sealed only.
 - Never claim pass without live proof.
+
+## Mini/desktop decision (Ajju 2026-12-18 18:05)
+Julie runs on the user's own server / laptop / Mac / Windows / Linux.
+Per task Julie HERSELF decides the surface: API/server route first;
+if a screen is needed (sign-in, Yes/consent click, OTP entry, app
+posting like Instagram reel, in-app language translation), Julie
+herself enters mini (phone) or the Linux/desktop surface and drives
+it — never asking the user to open or do anything, even where the
+user would normally be needed ("nenu cheyanu, nuve cheyu" is the
+default). One whole-task Allow covers it.
+- OTP: Julie reads it herself from the connected email (protected,
+  never printed/logged/shown) and enters it herself (`type_otp`:
+  code fetched server-side, app types it, never stored in task
+  history). SMS OTP pauses honestly only when no connected route
+  exists, after retries.
+- Yes/Allow/consent clicks: Julie clicks herself under the Allow.
+- Captcha: ask first, never bypass, never loop.
+- Risky send/delete/pay: confirm unless the explicit order covers it.
+- Main screen stays the user's; Julie works only in mini/desktop
+  surface. Server build: mini sign-in with saved details, or Linux
+  surface — Julie decides, user involved in nothing.

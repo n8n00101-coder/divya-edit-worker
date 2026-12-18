@@ -92,7 +92,7 @@ const tasksOf = n => [...store.keys()].filter(k => k.startsWith(`phonetask:${n}:
 }
 { const u = freshUser();
   const r = await chat(u, "server setup cheyu go head");
-  check(tasksOf(u.num).length === 0 && r.json.pending && /Yes\/OTP/.test(r.json.reply || "") && !/token create cheyyi|password pampu/.test(r.json.reply || ""),
+  check(tasksOf(u.num).length === 0 && r.json.pending && /OTP connected email/.test(r.json.reply || "") && !/token create cheyyi|password pampu/.test(r.json.reply || ""),
     "no saved details -> honest pending, identity micro-step only, no technical ask", r.json);
 }
 console.log(`\nownserver: ${passes} PASS, ${fails} FAIL`);
