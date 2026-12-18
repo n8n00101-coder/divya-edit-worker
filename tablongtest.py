@@ -265,7 +265,20 @@ for _o,_present,_absent in (
  ("captions vaddu kaadhu, captions undali",
   None,("captions","captions OFF")),
  ("no music, music undali kaadhu music vaddu",
-  ("music","music OFF"),None)):
+  ("music","music OFF"),None),
+ # Telugu removal verbs: teeseyyi/aapeyyi/aapu/remove cheyyi
+ # were silently dropped; teeseyyaku (don't remove) and the
+ # kaadhu correction must keep the switch on.
+ ("Love 10 nimishalu Telugu long video music teeseyyi",
+  ("music","music OFF"),None),
+ ("captions aapeyyi, Telugu female voice",
+  ("captions","captions OFF"),None),
+ ("zoom aapu, sfx teeseyyandi, graphics remove cheyyi",
+  ("exclude","no zoom"),None),
+ ("music teeseyyaku, music undali",
+  None,("music","music OFF")),
+ ("music teeseyyi kaadhu, music undali",
+  None,("music","music OFF"))):
  _got={(r["type"],r["value"]) for r in
        spec_engine.extract_deterministic(_o)}
  check(f"telugu switch-off {_o[:30]}",

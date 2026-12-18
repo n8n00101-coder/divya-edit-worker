@@ -349,7 +349,14 @@ def extract_deterministic(text):
     # Correction still wins via grab_live: "music vaddu kaadhu,
     # music undali" keeps music.
     _te_off = r"\s+(?:emi?\s+)?(?:vaddu|voddu|oddu|pettaku|"
-    _te_off += r"pettoddu|veyyaku)\b"
+    # Telugu removal verbs too: "music teeseyyi" / "captions
+    # aapeyyi" / "zoom aapu" / "music remove cheyyi" were
+    # silently dropped. "teeseyyaku" (don't remove) must not
+    # match: the trailing \b rejects the longer word.
+    _te_off += (r"pettoddu|veyyaku|teeseyyandi|teeseyyi|"
+                r"aapeyyandi|aapeyyi|aapandi|aapu|"
+                r"remove\s+cheyyandi|remove\s+cheyyi|"
+                r"remove\s+cheyu)\b")
     for pat, rtype, value in (
             (r"\bno\s+music\b|\bwithout\s+music\b|\bdon'?t\s+(?:add|use)\s+music\b|\bremove\s+(?:the\s+)?music\b|\bmusic" + _te_off, "music", "music OFF"),
             (r"\bno\s+(?:sfx|sound\s+effects)\b|\bwithout\s+(?:sfx|sound\s+effects)\b|\bremove\s+(?:the\s+)?(?:sfx|sound\s+effects)\b|\b(?:sfx|sound\s+effects)" + _te_off, "sfx", "sfx OFF"),
