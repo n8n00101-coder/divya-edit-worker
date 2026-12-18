@@ -1906,6 +1906,24 @@ if abs(_hr6aw._footer_metrics(1080) / 1080
 T("F6bh hark footer font H-scaled, portrait exact",
   not _ff_bad, f"bad={_ff_bad}")
 
+# F6bi: hark _icon stroke floors max(2/3,...) portrait-raw —
+# landscape small icons hit fixed floor, stroke 20% of size
+# vs 11.5% portrait. Floor H-scaled, portrait exact.
+_is_bad = []
+for _s, _f, _fl, _want in [(26,0.09,2,2),(54,0.09,2,4),
+                           (26,0.12,3,3),(64,0.12,3,7),
+                           (26,0.1,3,3),(64,0.1,3,6)]:
+    if _hr6aw._icon_stroke(1920,_s,_f,_fl) != _want:
+        _is_bad.append(("portrait",_s,_f,_hr6aw._icon_stroke(1920,_s,_f,_fl)))
+for _s, _f, _fl, _want in [(15,0.09,2,1),(15,0.12,3,2),
+                           (15,0.1,3,2),(17,0.12,3,2),
+                           (36,0.12,3,4)]:
+    if _hr6aw._icon_stroke(1080,_s,_f,_fl) != _want:
+        _is_bad.append(("landscape",_s,_f,_hr6aw._icon_stroke(1080,_s,_f,_fl)))
+T("F6bi hark icon stroke floors H-scaled, portrait exact",
+  not _is_bad, f"bad={_is_bad}")
+
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

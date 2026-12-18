@@ -396,6 +396,16 @@ def _pulse_rings(d, cx, cy, t, anchor):
                       width=_pm["width"])
 
 
+def _icon_stroke(height, s, frac, floor_ref):
+    """Icon stroke width. dec18: floors max(2/3, int(frac*s))
+    were portrait-raw — s already H-scales, so on 1920x1080
+    small icons (list s15, net s17) hit the fixed floor and
+    strokes read 20% of icon size vs 11.5% portrait. Scale
+    the floor with frame height; portrait exact."""
+    floor = max(1, round(floor_ref * height / 1920))
+    return max(floor, int(frac * s))
+
+
 def _icon(d, kind, cx, cy, s, col):
     if kind == "people":
         for dx, r in [(-0.55, 0.30), (0, 0.38), (0.55, 0.30)]:
@@ -415,7 +425,7 @@ def _icon(d, kind, cx, cy, s, col):
         for i in range(3):
             y = cy - 0.35 * s + i * 0.35 * s
             d.line([cx - 0.32 * s, y, cx + 0.32 * s, y],
-                   fill=(20, 20, 20), width=max(2, int(0.09 * s)))
+                   fill=(20, 20, 20), width=_icon_stroke(H, s, 0.09, 2))
     elif kind == "person":
         d.ellipse([cx - 0.32 * s, cy - 0.85 * s, cx + 0.32 * s,
                    cy - 0.2 * s], fill=col)
@@ -430,14 +440,14 @@ def _icon(d, kind, cx, cy, s, col):
         d.polygon(pts, fill=col)
     elif kind == "sad":
         d.ellipse([cx - s, cy - s, cx + s, cy + s], outline=col,
-                   width=max(3, int(0.12 * s)))
+                   width=_icon_stroke(H, s, 0.12, 3))
         for dx in (-0.35, 0.35):
             d.ellipse([cx + dx * s - 0.08 * s, cy - 0.25 * s,
                        cx + dx * s + 0.08 * s, cy - 0.09 * s],
                       fill=col)
         d.arc([cx - 0.45 * s, cy + 0.05 * s, cx + 0.45 * s,
                cy + 0.75 * s], 200, 340, fill=col,
-              width=max(3, int(0.1 * s)))
+              width=_icon_stroke(H, s, 0.1, 3))
     elif kind == "quote":
         _text_c(d, cx, cy - int(0.7 * s), "“", _font(int(1.8 * s)),
                 col)
