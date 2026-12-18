@@ -435,14 +435,31 @@ def extract_deterministic(text):
                     # gender/language words are not named voices:
                     # a negated "female voice kaadhu" must not
                     # resurrect here as a named voice 'female'.
-                    m = _pick(_m for _m in re.finditer(
-                        r"\b([a-z]+)\s+voice\b", low)
-                        if _m.group(1) not in _VOICE_STOPWORDS
-                        and _m.group(1) not in (
-                            "female", "male", "girl", "boy")
-                        and _m.group(1) not in _LANG_NAME_TO_CODE)
+                    # Style/format words are not names either:
+                    # "long video voice: Tejaswi" named the voice
+                    # 'video', "documentary voice Tejaswi kaadhu,
+                    # Bhavana voice" named it 'documentary' and
+                    # swallowed the correction. The voice-first
+                    # form ("voice Tejaswi", "voice: Tejaswi") is
+                    # a naming too, correction-aware across both.
+                    _non_name = _VOICE_STOPWORDS | {
+                        "female", "male", "girl", "boy", "video",
+                        "documentary", "long", "short", "style",
+                        "channel", "over", "in", "lo", "undali",
+                        "kaadhu", "kadhu", "kaadu", "vaddu",
+                        "voddu", "kavali", "cheyu", "pettu",
+                        "ivvu", "matrame", "maatrame"}
+                    _named = {}
+                    for _pat in (r"\b([a-z]+)\s+voice\b",
+                                 r"\bvoice\s*[:=]?\s+([a-z]+)\b"):
+                        for _m in re.finditer(_pat, low):
+                            if (_m.group(1) not in _non_name
+                                    and _m.group(1)
+                                    not in _LANG_NAME_TO_CODE):
+                                _named[id(_m)] = (_m, _m.group(1))
+                    m = _pick(_m for _m, _ in _named.values())
                     if m:
-                        grab("voice", m.group(1), m)
+                        grab("voice", _named[id(m)][1], m)
 
     # chapters: "8 chapters", "8-9 chapters" — correction wins:
     # "8 chapters kaadhu, 5 chapters" is 5, not first-match 8.

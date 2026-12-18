@@ -237,5 +237,18 @@ for _o,_absent,_present in (
  check(f"negated ask {_o[:32]}",
   (_absent not in _got if _absent else True)
   and (_present in _got if _present else True),str(_got))
+# Named voice, voice-first form + correction: "voice: Tejaswi"
+# named the voice 'video'; "documentary voice Tejaswi kaadhu,
+# Bhavana voice" named it 'documentary', correction swallowed.
+for _o,_v in (
+ ("Love Telugu long video voice: Tejaswi documentary","tejaswi"),
+ ("Love 10 nimishalu Telugu long video documentary voice "
+  "Tejaswi kaadhu, Bhavana voice","bhavana"),
+ ("Love Telugu long video voice kaadhu, Bhavana voice","bhavana"),
+ ("Love Telugu long video Bhavana voice documentary","bhavana"),
+ ("Love Telugu long video documentary female voice","female")):
+ _got={r["value"] for r in spec_engine.extract_deterministic(_o)
+       if r["type"]=="voice"}
+ check(f"named voice {_o[:34]}",_got=={_v},str(_got))
 print("workdir",wd,"contact",qc.get("contact_sheet"))
 print(f"{P} pass, {F} fail"); sys.exit(1 if F else 0)
