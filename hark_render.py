@@ -234,9 +234,15 @@ def _beat_text_widths(card_w):
     the card edge) and stretches the underline to 83%.
     Scale insets with card width; portrait exact."""
     r = lambda v: round(v * card_w / 974)
+    # dec18: underline draw gate _uw > 4 was portrait-raw —
+    # 4px is 0.59% of the portrait underline (674) but
+    # 0.33% of landscape (1198), so the progress bar
+    # appeared at half the relative progress. Gate scales
+    # with card width; portrait exact (4), landscape 7.
     return {"text_w": card_w - r(120),
             "quote_w": card_w - r(140),
-            "underline_w": card_w - r(300)}
+            "underline_w": card_w - r(300),
+            "underline_gate": max(1, r(4))}
 
 
 BLK = (10, 10, 10); GRY = (150, 150, 150)
@@ -538,7 +544,7 @@ def _draw_beat(d, beat, p, t, card=None):
                         max_w=_bw["text_w"],
                         glow=(70, 70, 70), max_lines=3)
         _uw = int(_bw["underline_w"] * min(1.0, max(0.0, p)))
-        if _uw > 4:
+        if _uw > _bw["underline_gate"]:
             d.rounded_rectangle(
                 [cx - _uw // 2, mid_y + _bi["q_underline_y"], cx + _uw // 2,
                  mid_y + _bi["q_underline_y2"]],
@@ -685,7 +691,7 @@ def _draw_beat(d, beat, p, t, card=None):
                     YEL if _wi % 2 else WHI,
                     glow=(90, 70, 0) if _wi % 2 else (60, 60, 60))
         _uw = int(_bw["underline_w"] * min(1.0, max(0.0, p)))
-        if _uw > 4:
+        if _uw > _bw["underline_gate"]:
             d.rounded_rectangle(
                 [cx - _uw // 2, _y + len(_words_kw[:_shown]) * _bm["kinetic_step"]
                  + _bi["kinetic_underline_off"],
@@ -709,7 +715,7 @@ def _draw_beat(d, beat, p, t, card=None):
         # Progress underline grows across the beat, below the
         # wrapped keyword (never striking through it).
         _uw = int(_bw["underline_w"] * min(1.0, max(0.0, p)))
-        if _uw > 4:
+        if _uw > _bw["underline_gate"]:
             d.rounded_rectangle(
                 [cx - _uw // 2, _kw_end + _bi["statement_underline_off"],
                  cx + _uw // 2,

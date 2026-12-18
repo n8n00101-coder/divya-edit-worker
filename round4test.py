@@ -1793,7 +1793,8 @@ T("F6az hark year/compare/trend line H-scaled, portrait exact",
 # margins sagam, underline 83% card. cw-scale, portrait exact.
 _bw_bad = []
 _pbw = _hr6aw._beat_text_widths(974)
-if _pbw != {"text_w": 854, "quote_w": 834, "underline_w": 674}:
+if _pbw != {"text_w": 854, "quote_w": 834, "underline_w": 674,
+            "underline_gate": 4}:
     _bw_bad.append(("portrait beat widths", _pbw))
 _lbw = _hr6aw._beat_text_widths(1732)
 for _k in _pbw:
@@ -1937,6 +1938,22 @@ for _fn in (_hr6aw._draw_wrapped_c, _hr6aw._fit_font):
         _mw_bad.append(("default", _fn.__name__))
 T("F6bj hark default max_w W-scaled, portrait exact",
   not _mw_bad, f"bad={_mw_bad}")
+
+
+# F6bk: underline gate _uw > 4 portrait-raw (0.59% of
+# portrait underline vs 0.33% landscape). Gate card-scaled,
+# portrait exact.
+_ug_bad = []
+if _hr6aw._beat_text_widths(974)["underline_gate"] != 4:
+    _ug_bad.append(("portrait", _hr6aw._beat_text_widths(974)))
+if _hr6aw._beat_text_widths(1732)["underline_gate"] != 7:
+    _ug_bad.append(("landscape", _hr6aw._beat_text_widths(1732)))
+import pathlib as _pl
+_src = _pl.Path("hark_render.py").read_text()
+if "if _uw > 4:" in _src or _src.count('if _uw > _bw["underline_gate"]:') != 3:
+    _ug_bad.append(("sites", _src.count('if _uw > _bw["underline_gate"]:')))
+T("F6bk hark underline gate card-scaled, portrait exact",
+  not _ug_bad, f"bad={_ug_bad}")
 
 
 # ================= Fix 7: pack integrity =================
