@@ -211,5 +211,31 @@ for _o,_ch,_acc in (
  check(f"chapters/colour correction {_o[-30:]}",
   _c["chapters"]==_ch and _c["accent"]==_acc
   and _c["duration_s"]==600.0,str(_c))
+# Negated switch/style asks are not orders: "Telugu script
+# captions kaadhu" is Romanized (language still Telugu), "sources
+# on screen vaddu" hides sources, "no music kaadhu" keeps music,
+# "end with logo kaadhu, end with channel name" ends with name.
+for _o,_absent,_present in (
+ ("Love Telugu script captions kaadhu, Romanized captions",
+  ("captions","native script captions"),("language","te")),
+ ("sources on screen vaddu, metadata lone unchandi",
+  ("sources","show sources"),None),
+ ("big captions kaadhu, small captions pettu",
+  ("captions","big white captions"),None),
+ ("no music kaadhu, music undali, no captions vaddu",
+  ("music","music OFF"),None),
+ ("only real footage kaadhu, graphics tho cheyu",
+  ("footage","only real footage"),None),
+ ("end with logo kaadhu, end with channel name",
+  ("end_card","logo kaadhu, end with channel name"),
+  ("end_card","channel name")),
+ ("Telugu script captions, sources on screen, big captions, "
+  "no music, only real footage, end with channel name",
+  None,("captions","native script captions"))):
+ _got={(r["type"],r["value"]) for r in
+       spec_engine.extract_deterministic(_o)}
+ check(f"negated ask {_o[:32]}",
+  (_absent not in _got if _absent else True)
+  and (_present in _got if _present else True),str(_got))
 print("workdir",wd,"contact",qc.get("contact_sheet"))
 print(f"{P} pass, {F} fail"); sys.exit(1 if F else 0)

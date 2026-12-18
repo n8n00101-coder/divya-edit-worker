@@ -191,16 +191,24 @@ _VOICE_STOPWORDS |= _VOICE_QUALITY
 _NEG_AFTER = re.compile(
     r"[\s,]*(?:(?:lo|voice|video)\s+){0,2}"
     r"(?:kaadhu|kadhu|kaadu|vaddu|voddu)\b")
+# Wider variant for switch/style asks whose match can end before
+# the negated noun ("Telugu script captions kaadhu"). NOT used
+# for language: there the same words negate only the script, the
+# Telugu order itself stands.
+_NEG_AFTER_WIDE = re.compile(
+    r"[\s,]*(?:(?:lo|voice|video|captions?|script|accent|"
+    r"colour|color|chapters?|on\s+screen)\s+){0,2}"
+    r"(?:kaadhu|kadhu|kaadu|vaddu|voddu)\b")
 _NEG_BEFORE = re.compile(
     r"(kaadhu|kadhu|kaadu|vaddu|voddu|not|no|never)[\s:]+$")
 
 
-def _live_matches(matches, low):
+def _live_matches(matches, low, neg_after=_NEG_AFTER):
     """Candidate matches with negated/corrected-away mentions
     removed, in text order."""
     kept = []
     for m in sorted(matches, key=lambda m: m.start()):
-        if _NEG_AFTER.match(low[m.end():m.end() + 24]):
+        if neg_after.match(low[m.end():m.end() + 24]):
             continue
         _b = low[max(0, m.start() - 16):m.start()]
         _neg = _NEG_BEFORE.search(_b)
@@ -327,20 +335,26 @@ def extract_deterministic(text):
                  _pick_m)
 
     # negations -> exclude / off switches (FIX 1: "don't" items are
-    # requirements too)
+    # requirements too). A corrected-away switch ("no music
+    # kaadhu, music undali") must not turn the switch OFF.
+    def grab_live(rtype, value, pat):
+        _live = _live_matches(re.finditer(pat, low), low,
+                              _NEG_AFTER_WIDE)
+        if _live:
+            grab(rtype, value, _live[0])
+
     for pat, rtype, value in (
             (r"\bno\s+music\b|\bwithout\s+music\b|\bdon'?t\s+(?:add|use)\s+music\b|\bremove\s+(?:the\s+)?music\b", "music", "music OFF"),
             (r"\bno\s+(?:sfx|sound\s+effects)\b|\bwithout\s+(?:sfx|sound\s+effects)\b|\bremove\s+(?:the\s+)?(?:sfx|sound\s+effects)\b", "sfx", "sfx OFF"),
             (r"\bno\s+zoom\b|\bwithout\s+zoom\b", "exclude", "no zoom"),
             (r"\bno\s+graphics\b|\bno\s+animations?\b", "exclude", "no graphics"),
             (r"\bno\s+captions\b|\bwithout\s+captions\b|\bno\s+subtitles\b|\bremove\s+(?:the\s+)?captions\b", "captions", "captions OFF")):
-        m = re.search(pat, low)
-        grab(rtype, value, m)
+        grab_live(rtype, value, pat)
 
-    # footage-only / only real footage
-    m = re.search(r"\bonly\s+(?:real\s+)?footage\b|\buse\s+only\s+(?:real\s+)?footage\b|\breal\s+footage\s+only\b", low)
-    if m:
-        grab("footage", "only real footage", m)
+    # footage-only / only real footage (not when corrected away:
+    # "only real footage kaadhu, graphics tho cheyu")
+    grab_live("footage", "only real footage",
+              r"\bonly\s+(?:real\s+)?footage\b|\buse\s+only\s+(?:real\s+)?footage\b|\breal\s+footage\s+only\b")
 
     # language: every mention is a candidate; a negated/corrected
     # mention ("Telugu kaadhu, Hindi lo") must not win. With no
@@ -437,10 +451,15 @@ def extract_deterministic(text):
     if _live:
         grab("chapters", _live[0].group(1), _live[0])
 
-    # end card: "end with X" / "ending with X"
-    m = re.search(r"\bend(?:ing|s)?\s+with\s+(.+?)(?:[.!]|$)", text, re.I)
-    if m and len(m.group(1)) <= 80:
-        grab("end_card", m.group(1).strip(), m)
+    # end card: "end with X" / "ending with X" — correction wins:
+    # "end with logo kaadhu, end with channel name" is the name,
+    # not one card reading "logo kaadhu, end with channel name".
+    _live = _live_matches(re.finditer(
+        r"\bend(?:ing|s)?\s+with\s+(.+?)"
+        r"(?=\s+(?:kaadhu|kadhu|kaadu|vaddu|voddu)\b|[.!]|$)",
+        text, re.I), low)
+    if _live and len(_live[0].group(1)) <= 80:
+        grab("end_card", _live[0].group(1).strip(), _live[0])
 
     # colour accent: "<colour> colour/color" or "in red" —
     # correction wins: "red colour kaadhu, blue colour" is blue.
@@ -451,28 +470,29 @@ def extract_deterministic(text):
         grab("colour", f"{_live[0].group(1)} accent", _live[0])
 
     # captions style asks: "big white captions", "big captions"
-    m = re.search(r"\bbig\s+(?:white\s+)?captions\b|\bbig\s+white\s+captions\b", low)
-    if m:
-        grab("captions", "big white captions", m)
+    # (not "big captions kaadhu, small captions")
+    grab_live("captions", "big white captions",
+              r"\bbig\s+(?:white\s+)?captions\b|\bbig\s+white\s+captions\b")
 
     # caption SCRIPT ask (v79.2, Ajju's caption rule): native Indic
     # script captions ONLY when explicitly asked ("Telugu script
     # captions", "in Telugu script", "telugu lipi") — otherwise
     # Telugu/Hindi narration captions default to ROMANIZED.
-    m = re.search(r"\b(?:telugu|hindi|native)\s+(?:script|lipi)\b"
-                  r"|\bin\s+(?:telugu|hindi)\s+script\b", low)
-    if m:
-        grab("captions", "native script captions", m)
+    # ...and "Telugu script captions kaadhu, Romanized captions"
+    # is a Romanized order, not a native-script one.
+    grab_live("captions", "native script captions",
+              r"\b(?:telugu|hindi|native)\s+(?:script|lipi)\b"
+              r"|\bin\s+(?:telugu|hindi)\s+script\b")
 
     # sources ON SCREEN ask (v79.2, Ajju item 7): source/citation
     # lines are drawn into frames ONLY when explicitly asked —
     # otherwise sources live in plan/artifact metadata only.
-    m = re.search(r"\b(?:show|add|include|display)\s+(?:the\s+)?"
-                  r"(?:sources?|citations?)\b"
-                  r"|\bsources?\s+on\s*screen\b"
-                  r"|\bcite\s+(?:your\s+)?sources?\b", low)
-    if m:
-        grab("sources", "show sources", m)
+    # "sources on screen vaddu" is the opposite ask, not this one.
+    grab_live("sources", "show sources",
+              r"\b(?:show|add|include|display)\s+(?:the\s+)?"
+              r"(?:sources?|citations?)\b"
+              r"|\bsources?\s+on\s*screen\b"
+              r"|\bcite\s+(?:your\s+)?sources?\b")
 
     # FIX 1: the quote is the user's EXACT words — the matches above
     # ran over the lowercased text, so restore each quote's original
