@@ -2367,6 +2367,35 @@ def _call_lib_vis(name, t, st, d, acc, words=None, extra=None):
     return fn(t, st, d, **kw)
 
 
+def _place_band_content(vlay, lay, extra_scale=1.0, cap=1.35):
+    """dec18: place a portrait-authored layer's CONTENT on a
+    non-portrait canvas: crop from the full-res source layer and
+    scale ONCE to the visual band (94% band height / edge-margin
+    width cap, centred), upscale capped so text does not blur.
+    fit_inside_canvas on the whole portrait canvas shrank the
+    content to a small island (~26% frame width, 31-48% band
+    height) unless _ff_fill later upscaled the already-shrunk
+    layer (double resize, blurry). Returns True if placed."""
+    bb = lay.getbbox()
+    if not bb:
+        return False
+    content = lay.crop(bb)
+    lo, hi = _zy(480), _zy(1410)
+    f = min(0.94 * (hi - lo) / max(1, content.height),
+            (W - 2 * _edge_margin()) / max(1, content.width))
+    f *= float(extra_scale or 1.0)
+    f = min(f, cap, (hi - lo) / max(1, content.height),
+            (W - 2 * _edge_margin()) / max(1, content.width))
+    if abs(f - 1.0) > 0.01:
+        content = content.resize(
+            (max(1, int(content.width * f + 0.5)),
+             max(1, int(content.height * f + 0.5))),
+            Image.BICUBIC)
+    vlay.alpha_composite(content,
+                         ((W - content.width) // 2,
+                          lo + ((hi - lo) - content.height) // 2))
+    return True
+
 def draw_scene_visual(vd, vlay, p, idx, sc, pt, cy, acc):
     # v32 (Blind codegen): the visual chain — 1) a custom per-video vis_
     # from video_fx.py (ideas.json, passed the sandbox), 2) a library visual
@@ -2384,6 +2413,19 @@ def draw_scene_visual(vd, vlay, p, idx, sc, pt, cy, acc):
         # (fit inside, centred on a transparent canvas).
         if lay720 is None or lay720.size != (720, 1280):
             return False
+        if (W, H) != (1080, 1920):
+            # dec18: same island as create visuals — fit_inside
+            # shrank the 720x1280 canvas by 0.84375 on landscape,
+            # leaving speech_bubble/four/stamp_cta at 31-40% of
+            # band height without full_frame, and _ff_fill then
+            # upscaled the shrunk layer (double resize). Crop
+            # content + one resize to the band; cap = _ff_fill's
+            # effective source upscale (2.4 x fit scale = 2.025
+            # on landscape) so FF sizes are preserved, crisper.
+            return _place_band_content(
+                vlay, lay720,
+                extra_scale=float(sc.get("_vis_scale", 1.0) or 1.0),
+                cap=2.4 * min(W / 720.0, H / 1280.0))
         vlay.alpha_composite(_fit_above_label(fit_inside_canvas(lay720, W, H),
                                               extra_scale=float(sc.get("_vis_scale", 1.0) or 1.0)))
         return True
@@ -2481,27 +2523,10 @@ def draw_scene_visual(vd, vlay, p, idx, sc, pt, cy, acc):
         # ONCE to the visual band (94% band height / edge-margin
         # width cap, centred) — landscape only happens on the
         # long/chapter path, where the band fill is the intent.
-        _bb = _lay.getbbox()
-        if _bb:
-            _content = _lay.crop(_bb)
-            _lo, _hi = _zy(480), _zy(1410)
-            _f = min(0.94 * (_hi - _lo) / max(1, _content.height),
-                     (W - 2 * _edge_margin()) / max(1, _content.width))
-            _f *= float(sc.get("_vis_scale", 1.0) or 1.0)
-            # cap at _ff_fill's effective full-res upscale
-            # (2.4x on the 0.5625-shrunk layer = 1.35x) so a
-            # naturally small kind (counter) is not blown up
-            # ~3x into blur.
-            _f = min(_f, 1.35, (_hi - _lo) / max(1, _content.height),
-                     (W - 2 * _edge_margin()) / max(1, _content.width))
-            if abs(_f - 1.0) > 0.01:
-                _content = _content.resize(
-                    (max(1, int(_content.width * _f + 0.5)),
-                     max(1, int(_content.height * _f + 0.5))),
-                    Image.BICUBIC)
-            vlay.alpha_composite(_content,
-                                 ((W - _content.width) // 2,
-                                  _lo + ((_hi - _lo) - _content.height) // 2))
+        _place_band_content(
+            vlay, _lay,
+            extra_scale=float(sc.get("_vis_scale", 1.0) or 1.0),
+            cap=1.35)
 
 
 # v35 (Ajju 2026-11-11: effects fall ONE ON TOP OF ANOTHER through the whole

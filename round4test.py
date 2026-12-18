@@ -1461,6 +1461,44 @@ _doc2.W, _doc2.H = 1080, 1920
 T("F6al landscape create visual fills band, centred",
   not _cv2_bad, f"bad={_cv2_bad}")
 
+# F6am: visuals_lib/custom 720x1280 layers had the same landscape
+# island as create visuals — fit_inside shrank the whole canvas
+# (0.84375), leaving speech_bubble/four/stamp_cta at 31-40% of
+# band height without full_frame, and _ff_fill upscaled the
+# already-shrunk layer (double resize, blurry). Non-portrait now
+# crops content from the source layer and scales once to the
+# band (cap = _ff_fill effective source upscale 2.025), so FF
+# sizes hold with or without full_frame; portrait pixel-exact.
+_lv_bad = []
+for _name3 in ("speech_bubble", "four", "stamp_cta"):
+    _doc2.W, _doc2.H = 1920, 1080
+    _doc2._FF_ACTIVE = False
+    _vl3 = _Im2.new("RGBA", (1920, 1080), (0, 0, 0, 0))
+    _doc2.draw_scene_visual(
+        _Id2.Draw(_vl3, "RGBA"), _vl3, {"topic": "test topic"}, 0,
+        {"visual": "card", "lib_visual": _name3, "d": 4.0,
+         "vo": "test line here", "label": "Test"},
+        2.0, _doc2._zy(945), (255, 210, 0))
+    _bb4 = _vl3.getbbox()
+    _span3 = _doc2._zy(1410) - _doc2._zy(480)
+    if not _bb4 or (_bb4[3] - _bb4[1]) < 0.70 * _span3:
+        _lv_bad.append((_name3, "island", _bb4))
+    if _bb4 and (_bb4[1] < _doc2._zy(480) or _bb4[3] > _doc2._zy(1410)
+                 or abs((_bb4[0] + _bb4[2]) / 2 - 960) > 4):
+        _lv_bad.append((_name3, "band/centre", _bb4))
+_doc2.W, _doc2.H = 1080, 1920
+_doc2._FF_ACTIVE = False
+_vl4 = _Im2.new("RGBA", (1080, 1920), (0, 0, 0, 0))
+_doc2.draw_scene_visual(
+    _Id2.Draw(_vl4, "RGBA"), _vl4, {"topic": "test topic"}, 0,
+    {"visual": "card", "lib_visual": "speech_bubble", "d": 4.0,
+     "vo": "test line here", "label": "Test"},
+    2.0, _doc2._zy(945), (255, 210, 0))
+if _vl4.getbbox() != (121, 635, 959, 925):
+    _lv_bad.append(("portrait bbox changed", _vl4.getbbox()))
+T("F6am lib visual fills band on landscape, portrait exact",
+  not _lv_bad, f"bad={_lv_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
