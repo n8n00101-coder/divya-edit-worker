@@ -55,7 +55,11 @@ def _noise(w, h, seed, scale=1):
     key = (w, h, seed, scale)
     if key not in _RNG_CACHE:
         r = np.random.default_rng(seed)
-        small = r.random((max(2, h//(8*scale)), max(2, w//(8*scale)))).astype(np.float32)
+        # dec18: cell was raw portrait px -- landscape blobs were 0.42% of
+        # width vs 0.74% portrait; width-scaled like checker/blocks counts,
+        # portrait exact.
+        cell = max(1, round(8*scale*w/1080))
+        small = r.random((max(2, h//cell), max(2, w//cell))).astype(np.float32)
         _RNG_CACHE[key] = np.asarray(Image.fromarray((small*255).astype(np.uint8)).resize((w, h), Image.BICUBIC), dtype=np.float32)/255
     return _RNG_CACHE[key]
 
@@ -213,7 +217,9 @@ def make_color_tr(kind, param, ease):
             f = la if param == "bright_first" else 1-la
             return _mix(A, B, _soft(f, q, .25))
         if kind == "pixelate":
-            n = max(1, int(param*math.sin(math.pi*q)))+1; src = A if q < .5 else B
+            # dec18: pixel cell was raw portrait px -- landscape cells were
+            # ~44% finer as a width fraction; width-scaled, portrait exact.
+            n = max(1, int(param*math.sin(math.pi*q)*w/1080))+1; src = A if q < .5 else B
             return src.resize((max(1, w//n), max(1, h//n)), Image.NEAREST).resize((w, h), Image.NEAREST)
         if kind == "rgb_split":
             # dec18: split offset is portrait px — width-scaled, portrait exact.

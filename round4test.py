@@ -1356,6 +1356,32 @@ for _w, _h in [(1080, 1920), (1920, 1080)]:
 T("F6ah effects blur radii height-scaled, portrait exact", not _fx_bad,
   f"bad={_fx_bad}")
 
+# F6ai: transitions_lib _noise cell + pixelate cell were raw portrait px;
+# landscape noise blobs 0.42% of width vs 0.74% portrait, pixelate cells
+# ~44% finer. Width-scaled now, portrait exact.
+import transitions_lib as _tl3
+_np_bad = []
+# portrait noise identical to old formula (cell 8*scale)
+_r = np.random.default_rng(3)
+_small = _r.random((1920//16, 1080//16)).astype(np.float32)
+_exp = np.asarray(_Im.fromarray((_small*255).astype(np.uint8)).resize((1080, 1920), _Im.BICUBIC), dtype=np.float32)/255
+if not np.array_equal(_tl3._noise(1080, 1920, 3, 2), _exp):
+    _np_bad.append("portrait noise changed")
+# landscape: cell round(8*2*1920/1080)=28 -> grid 1080//28 x 1920//28
+_r = np.random.default_rng(3)
+_small = _r.random((1080//28, 1920//28)).astype(np.float32)
+_exp = np.asarray(_Im.fromarray((_small*255).astype(np.uint8)).resize((1920, 1080), _Im.BICUBIC), dtype=np.float32)/255
+if not np.array_equal(_tl3._noise(1920, 1080, 3, 2), _exp):
+    _np_bad.append("landscape noise cell not width-scaled")
+for _w, _h in [(1080, 1920), (1920, 1080)]:
+    _A = _Im.new("RGB", (_w, _h), (200, 30, 30)); _B = _Im.new("RGB", (_w, _h), (30, 30, 200))
+    _n = max(1, int(24*1.0*_w/1080))+1
+    _exp = _B.resize((max(1, _w//_n), max(1, _h//_n)), _Im.NEAREST).resize((_w, _h), _Im.NEAREST)  # q=.5 -> src B
+    if _tl3.make_color_tr("pixelate", 24, "linear")(_A, _B, .5).tobytes() != _exp.tobytes():
+        _np_bad.append(("pixelate", _w))
+T("F6ai noise+pixelate cells width-scaled, portrait exact", not _np_bad,
+  f"bad={_np_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
