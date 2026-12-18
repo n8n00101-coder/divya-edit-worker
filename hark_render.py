@@ -736,13 +736,22 @@ def _caption_lines(words):
     return lines
 
 
-def _caption_pads(size):
+def _caption_pads(size, height=1920):
     """BRAIN RULE CAP-CENTER: the highlight box is the word's
     glyph box plus EQUAL padding on every side, so the word
     sits centered in the box by construction (Ajju 2026-12-05:
     the word touched the box's bottom line — the old box used
-    font ascent+descent, floating the glyph in a tall box)."""
-    return max(10, round(size * 0.18)), max(7, round(size * 0.15))
+    font ascent+descent, floating the glyph in a tall box).
+    dec18: floors 10/7 were portrait-raw — landscape sizes
+    37/33/28/25 all clamped to 10/7 (pad_x 27-40% of font vs
+    portrait 15-23%), fattening the box and inflating line
+    widths so the shrink ladder triggered early. Floors scale
+    with frame height; portrait exact. The 0.12s active window
+    and 0.14s pop are time-based, canvas-independent — audited,
+    no scaling."""
+    k = height / 1920
+    return (max(max(1, round(10 * k)), round(size * 0.18)),
+            max(max(1, round(7 * k)), round(size * 0.15)))
 
 
 def _draw_caption(d, words, lines, t, zone):
@@ -763,7 +772,7 @@ def _draw_caption(d, words, lines, t, zone):
         font = _font(size)
         toks = [str(words[i]["w"]).upper().strip(".,") for i in line]
         boxes = [d.textbbox((0, 0), tk, font=font) for tk in toks]
-        pad_x, pad_y = _caption_pads(size)
+        pad_x, pad_y = _caption_pads(size, H)
         widths = [(bb[2] - bb[0]) + 2 * pad_x + _cm2["gap"]
                   for bb in boxes]
         if sum(widths) <= W - _cm2["margin"]:

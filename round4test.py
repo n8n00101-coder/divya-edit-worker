@@ -1860,6 +1860,24 @@ for _k, _v in (("gap", 12), ("margin", 80), ("y_off", 10),
 T("F6be hark caption gap/margin/y/grow/shadow H-scaled",
   not _cap2_bad, f"bad={_cap2_bad} landscape={_lcap2}")
 
+# F6bf: hark caption pad floors 10/7 portrait-raw —
+# landscape sizes 37/33/28/25 anni 10/7 ke clamp, pad_x
+# font lo 27-40% (portrait 15-23%), box fat + widths
+# inflated. Floors H-scale, portrait exact. 0.12s/0.14s
+# time-based, canvas-independent (audit, no scale).
+_pad_bad = []
+for _s, _want in ((66, (12, 10)), (58, (10, 9)),
+                  (50, (10, 8)), (44, (10, 7))):
+    if _hr6aw._caption_pads(_s, 1920) != _want:
+        _pad_bad.append(("portrait", _s,
+                         _hr6aw._caption_pads(_s, 1920)))
+for _s in (37, 33, 28, 25):
+    _px, _py = _hr6aw._caption_pads(_s, 1080)
+    if _px / _s > 0.24 or _py / _s > 0.20:
+        _pad_bad.append(("landscape fat", _s, _px, _py))
+T("F6bf hark caption pad floors H-scaled, portrait exact",
+  not _pad_bad, f"bad={_pad_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
