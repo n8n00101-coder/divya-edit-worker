@@ -163,8 +163,46 @@ def check_layout(layout):
         return {"rule": name, "status": "PASS" if ok else "FAIL",
                 "detail": detail, "scene": None}
     layout = layout or {}
-    zones = layout.get("zones") or {}
     checks = []
+    # Validity first: a NaN coordinate makes every comparison
+    # False, so a NaN title passed ALL gates (false pass), and
+    # a non-numeric coordinate crashed the gate instead of
+    # failing closed (2026-12-18 audit). Zones/subject boxes
+    # must be 4 finite numbers; invalid ones FAIL here and are
+    # dropped so ALIGN fails too, never crash, never pass.
+    import math
+
+    def _finite_box(box):
+        try:
+            vals = [float(v) for v in box]
+        except (TypeError, ValueError):
+            return None
+        if len(vals) != 4 or not all(math.isfinite(v)
+                                     for v in vals):
+            return None
+        return vals
+
+    zones = {}
+    invalid = []
+    for _name, _z in (layout.get("zones") or {}).items():
+        _box = _finite_box(_z)
+        if _box is None:
+            invalid.append(str(_name))
+        else:
+            zones[_name] = _box
+    subjects = []
+    for _s in layout.get("subjects") or []:
+        _box = _finite_box(_s.get("box")) \
+            if isinstance(_s, dict) else None
+        if _box is None:
+            invalid.append("subject")
+        else:
+            subjects.append({**_s, "box": _box})
+    checks.append(chk(
+        "HARK-LAYOUT-VALID", not invalid,
+        "invalid (non-finite/non-numeric) boxes: "
+        + (", ".join(invalid) if invalid else "none")
+        + " (must be none)"))
     # Alignment: title/card/footer must sit in reference zones;
     # captions must sit in one of the candidate zones. The Tab
     # profile aligns against TAB_ZONES instead (captions above
@@ -189,7 +227,6 @@ def check_layout(layout):
         "HARK-LAYOUT-ALIGN", not bad,
         f"zones within +-{ALIGN_TOL} of Hark reference"
         + (f"; off: {','.join(bad)}" if bad else "")))
-    subjects = layout.get("subjects") or []
     faces = [s["box"] for s in subjects if s.get("kind") == "face"]
     persons = [s["box"] for s in subjects
                if s.get("kind") == "person"]

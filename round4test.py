@@ -2173,6 +2173,42 @@ if _vg.get("HARK-LAYOUT-VCENTER") != "PASS":
 T("F6bt y-center/height gate catches ALIGN_TOL stretch drift",
   not _vcenter_bad, f"bad={_vcenter_bad}")
 
+# F6bu: a NaN zone coordinate makes every gate comparison
+# False, so a NaN title passed ALL gates (false pass); a
+# non-numeric coordinate crashed check_layout instead of
+# failing closed. Both must FAIL HARK-LAYOUT-VALID (and
+# ALIGN), clean plans both profiles must PASS it.
+_valid_bad = []
+_nan = _lb.plan_layout([])
+_nan["zones"]["title"] = [float("nan"), 0.060, 0.96, 0.165]
+_vg = {c["rule"]: c["status"] for c in _lb.check_layout(_nan)}
+if _vg.get("HARK-LAYOUT-VALID") != "FAIL" \
+        or _vg.get("HARK-LAYOUT-ALIGN") != "FAIL":
+    _valid_bad.append(("nan-title", _vg))
+_str = _lb.plan_layout([])
+_str["zones"]["footer"] = [0.20, "x", 0.80, 0.931]
+try:
+    _vg = {c["rule"]: c["status"]
+           for c in _lb.check_layout(_str)}
+    if _vg.get("HARK-LAYOUT-VALID") != "FAIL":
+        _valid_bad.append(("str-footer", _vg))
+except Exception as _e:
+    _valid_bad.append(("str-footer-crash", repr(_e)))
+_nansubj = _lb.plan_layout([])
+_nansubj["subjects"] = [{"kind": "face",
+                         "box": [float("nan"), 0.8, 0.6, 0.9]}]
+_vg = {c["rule"]: c["status"]
+       for c in _lb.check_layout(_nansubj)}
+if _vg.get("HARK-LAYOUT-VALID") != "FAIL":
+    _valid_bad.append(("nan-subject", _vg))
+for _prof in (None, "tab"):
+    _vg = {c["rule"]: c["status"] for c in _lb.check_layout(
+        _lb.plan_layout([], profile=_prof))}
+    if _vg.get("HARK-LAYOUT-VALID") != "PASS":
+        _valid_bad.append(("clean", _prof, _vg))
+T("F6bu NaN/non-numeric boxes fail closed, never false-pass",
+  not _valid_bad, f"bad={_valid_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
