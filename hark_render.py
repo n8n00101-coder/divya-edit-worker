@@ -217,6 +217,20 @@ def _beat_line_metrics(height):
     }
 
 
+def _beat_text_widths(card_w):
+    """Beat text max-widths + underline width. dec18:
+    max_w cw-120 / cw-140 and underline cw-300 were
+    portrait-raw — portrait card cw~974 gives 12.3%/14.4%
+    side margins and a 69% underline, but landscape
+    cw~1732 shrinks margins to 6.9%/8.1% (text runs to
+    the card edge) and stretches the underline to 83%.
+    Scale insets with card width; portrait exact."""
+    r = lambda v: round(v * card_w / 974)
+    return {"text_w": card_w - r(120),
+            "quote_w": card_w - r(140),
+            "underline_w": card_w - r(300)}
+
+
 BLK = (10, 10, 10); GRY = (150, 150, 150)
 
 
@@ -437,6 +451,7 @@ def _draw_beat(d, beat, p, t, card=None):
     _bi = _beat_icon_metrics(H)
     _bg = _beat_geo_metrics(H)
     _bl = _beat_line_metrics(H)
+    _bw = _beat_text_widths(cw)
     bob = int(_mm["bob"] * math.sin(t * 2.2))
     label = str(data.get("label", ""))
     # Entrance pop: graphics scale in with overshoot over the
@@ -451,9 +466,9 @@ def _draw_beat(d, beat, p, t, card=None):
         _draw_wrapped_c(d, cx, mid_y + _bm["q_y"] + slide,
                         str(data.get("text", "")),
                         int(_bm["q_font"] * (0.85 + 0.15 * pop)), WHI,
-                        max_w=cw - 120,
+                        max_w=_bw["text_w"],
                         glow=(70, 70, 70), max_lines=3)
-        _uw = int((cw - 300) * min(1.0, max(0.0, p)))
+        _uw = int(_bw["underline_w"] * min(1.0, max(0.0, p)))
         if _uw > 4:
             d.rounded_rectangle(
                 [cx - _uw // 2, mid_y + _bi["q_underline_y"], cx + _uw // 2,
@@ -490,7 +505,7 @@ def _draw_beat(d, beat, p, t, card=None):
         _text_c(d, cx, mid_y + _bm["year_y"], str(data.get("year", "")),
                 _font(_bm["year_font"]), YEL, glow=(120, 80, 0))
         _draw_wrapped_c(d, cx, label_y, str(data.get("sub", "")),
-                        _bm["year_sub_font"], RED, max_w=cw - 120, glow=(90, 0, 0))
+                        _bm["year_sub_font"], RED, max_w=_bw["text_w"], glow=(90, 0, 0))
         return
     elif kind == "network":
         cy = mid_y + int(ch * 0.08)
@@ -552,7 +567,7 @@ def _draw_beat(d, beat, p, t, card=None):
     elif kind == "quote":
         _draw_wrapped_c(d, cx, cy0 + int(ch * 0.16),
                         "\u201c" + str(data.get("text", "")) + "\u201d",
-                        _bm["quote_font"], WHI, max_w=cw - 140, max_lines=4)
+                        _bm["quote_font"], WHI, max_w=_bw["quote_w"], max_lines=4)
         _text_c(d, cx, label_y + _bm["quote_name_off"], str(data.get("name", "")),
                 _font(_bm["quote_name_font"]), YEL, glow=(120, 80, 0))
         return
@@ -587,7 +602,7 @@ def _draw_beat(d, beat, p, t, card=None):
             d, cx, mid_y + int(ch * 0.10) + slide,
             str(data.get("keyword", "")),
             int(_bm["icon_kw_font"] * (0.85 + 0.15 * pop)), WHI,
-            max_w=cw - 120, max_lines=2, glow=(70, 70, 70))
+            max_w=_bw["text_w"], max_lines=2, glow=(70, 70, 70))
     elif kind == "kinetic_text":
         # Kinetic keyword: words land staggered with the voice
         # progress, alternating white/yellow, no icon.
@@ -600,7 +615,7 @@ def _draw_beat(d, beat, p, t, card=None):
                     _font(int(_bm["kinetic_font"] * (0.85 + 0.15 * pop))),
                     YEL if _wi % 2 else WHI,
                     glow=(90, 70, 0) if _wi % 2 else (60, 60, 60))
-        _uw = int((cw - 300) * min(1.0, max(0.0, p)))
+        _uw = int(_bw["underline_w"] * min(1.0, max(0.0, p)))
         if _uw > 4:
             d.rounded_rectangle(
                 [cx - _uw // 2, _y + len(_words_kw[:_shown]) * _bm["kinetic_step"]
@@ -621,10 +636,10 @@ def _draw_beat(d, beat, p, t, card=None):
             d, cx, mid_y + _bm["statement_y"] + _gb + slide,
             str(data.get("keyword", "")),
             int(_bm["statement_font"] * (0.85 + 0.15 * pop)), YEL,
-            max_w=cw - 120, max_lines=2, glow=(120, 80, 0))
+            max_w=_bw["text_w"], max_lines=2, glow=(120, 80, 0))
         # Progress underline grows across the beat, below the
         # wrapped keyword (never striking through it).
-        _uw = int((cw - 300) * min(1.0, max(0.0, p)))
+        _uw = int(_bw["underline_w"] * min(1.0, max(0.0, p)))
         if _uw > 4:
             d.rounded_rectangle(
                 [cx - _uw // 2, _kw_end + _bi["statement_underline_off"],
@@ -636,7 +651,7 @@ def _draw_beat(d, beat, p, t, card=None):
         # (ANIM-LIVE), then content chips fill the card's
         # lower band so the beat never sits sparse.
         _draw_wrapped_c(d, cx, label_y, _reveal_words(label, p),
-                        _bm["label_font"], WHI, max_w=cw - 120, max_lines=3)
+                        _bm["label_font"], WHI, max_w=_bw["text_w"], max_lines=3)
         _kw_words = set(str(data.get("keyword", "")).upper().split())
         _label_words = re.findall(r"[A-Za-z']{4,}", label.upper())
         _chips = [w for w in _label_words[2:]

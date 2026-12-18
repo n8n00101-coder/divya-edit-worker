@@ -1789,6 +1789,19 @@ for _k in _pbl:
 T("F6az hark year/compare/trend line H-scaled, portrait exact",
   not _bl_bad, f"bad={_bl_bad}")
 
+# F6ba: hark beat text widths portrait-raw — landscape lo
+# margins sagam, underline 83% card. cw-scale, portrait exact.
+_bw_bad = []
+_pbw = _hr6aw._beat_text_widths(974)
+if _pbw != {"text_w": 854, "quote_w": 834, "underline_w": 674}:
+    _bw_bad.append(("portrait beat widths", _pbw))
+_lbw = _hr6aw._beat_text_widths(1732)
+for _k in _pbw:
+    if abs(_lbw[_k] / 1732 - _pbw[_k] / 974) > 0.002:
+        _bw_bad.append(("relative beat widths", _k, _lbw))
+T("F6ba hark beat text widths cw-scaled, portrait exact",
+  not _bw_bad, f"bad={_bw_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
