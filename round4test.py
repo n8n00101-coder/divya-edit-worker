@@ -1053,8 +1053,29 @@ T("F6v edge margin scales to canvas, portrait exact",
   _em_p == 40 and _em_l == 71
   and not _qc_p50[1] and any("40 px margin" in w for w in _qc_p30[1])
   and any("71 px margin" in w for w in _qc_l50[1]) and not _qc_l80[1]
-  and _fit_bb is not None and (_fit_bb[2] - _fit_bb[0]) <= 1852,
+  and _fit_bb is not None and (_fit_bb[2] - _fit_bb[0]) <= 1778,
   f"margin p={_em_p} l={_em_l} fit_w={_fit_bb[2]-_fit_bb[0] if _fit_bb else None}")
+
+# F6w (dec18): fit cap was W-margin (margin/2 per side centred)
+# and the in-band early return skipped the width check entirely,
+# so an edge-hugging wide visual passed through untouched; the
+# centering also centred the layer (dx=0 full-width), not content.
+_docm.W, _docm.H = 1920, 1080
+_lay2 = _PILImage.new("RGBA", (1920, 1080), (0, 0, 0, 0))
+_PILDraw.Draw(_lay2).rectangle((10, 300, 1909, 700), fill=(255, 255, 255, 255))
+_bb_l = _docm._fit_above_label(_lay2).getbbox()
+_docm.W, _docm.H = 1080, 1920
+_lay3 = _PILImage.new("RGBA", (1080, 1920), (0, 0, 0, 0))
+_PILDraw.Draw(_lay3).rectangle((10, 600, 1069, 1300), fill=(255, 255, 255, 255))
+_bb_p = _docm._fit_above_label(_lay3).getbbox()
+_lay4 = _PILImage.new("RGBA", (1080, 1920), (0, 0, 0, 0))
+_PILDraw.Draw(_lay4).rectangle((0, 200, 199, 900), fill=(255, 255, 255, 255))
+_bb_c = _docm._fit_above_label(_lay4).getbbox()
+T("F6w fit cap both-side margin + in-band wide visual capped/centred",
+  _bb_l is not None and _bb_l[0] >= 71 and _bb_l[2] <= 1920 - 71
+  and _bb_p is not None and _bb_p[0] >= 40 and _bb_p[2] <= 1080 - 40
+  and _bb_c is not None and abs((_bb_c[0] + _bb_c[2]) / 2 - 540) <= 1,
+  f"landscape={_bb_l} portrait={_bb_p} centred={_bb_c}")
 
 # ================= Fix 7: pack integrity =================
 import visual_director as VD

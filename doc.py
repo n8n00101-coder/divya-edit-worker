@@ -2315,11 +2315,18 @@ def _fit_above_label(lay, extra_scale=1.0):
         if not bb:
             return lay
         top, bot = bb[1], bb[3]
-    elif top >= lo and bot <= hi:
+    elif (top >= lo and bot <= hi
+          and bb[0] >= _edge_margin() and bb[2] <= W - _edge_margin()):
+        # dec18: the early return used to check ONLY the vertical
+        # band — a wide visual already inside the band kept its
+        # edge-hugging bbox (x 10..1909 on landscape) untouched,
+        # so the horizontal cap below never ran for it.
         return _ff_fill(lay, lo, hi) if _FF_ACTIVE else lay
     bh = bot - top
     span = hi - lo
-    s = min(1.0, span / max(1, bh), (W - _edge_margin()) / max(1, bb[2] - bb[0]))  # dec15 horizontal cap, dec18 margin scales
+    # dec18: cap is W - 2*margin (margin on BOTH sides, as QC
+    # checks it); W - margin centred left only margin/2 per side.
+    s = min(1.0, span / max(1, bh), (W - 2 * _edge_margin()) / max(1, bb[2] - bb[0]))
     if s < 1.0:
         nw, nh = int(lay.size[0] * s), int(lay.size[1] * s)
         lay = lay.resize((nw, nh), Image.BICUBIC)
@@ -2330,7 +2337,10 @@ def _fit_above_label(lay, extra_scale=1.0):
     top, bot = bb[1], bb[3]
     bh = bot - top
     dy = lo + (span - bh) // 2 - top
-    dx = (W - lay.size[0]) // 2
+    # dec18: centre the CONTENT bbox, not the layer — a full-width
+    # layer gave dx=0, so off-centre content stayed off-centre
+    # (and a capped wide visual kept one edge inside the margin).
+    dx = (W - (bb[2] - bb[0])) // 2 - bb[0]
     out.alpha_composite(lay, (dx, dy))
     return _ff_fill(out, lo, hi) if _FF_ACTIVE else out
 
