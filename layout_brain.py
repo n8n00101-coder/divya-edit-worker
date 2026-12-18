@@ -78,19 +78,41 @@ TAB_ZONES = {
     "footer": (0.20, 0.165, 0.80, 0.195),
 }
 
+# Tab caption candidates, ranked: default, then highest still
+# under the card (card bottom 0.700 + 0.006 gap; bottom stays
+# above the 0.80 Shorts/Reels UI area). The tab planner used
+# to return the fixed zone even with a face in the caption
+# band (caption_moved always False, 2026-12-18 audit).
+TAB_CAPTION_CANDIDATES = [
+    (0.04, 0.720, 0.96, 0.790),
+    (0.04, 0.706, 0.96, 0.776),
+]
+
 
 def plan_layout(subjects=None, foreground=False, profile=None):
     if profile == "tab":
         subjects = subjects or []
         avoid = [_expand(s["box"]) for s in subjects
                  if s.get("kind") in ("face", "person")]
-        cap = TAB_ZONES["captions"]
-        ov = sum(_overlap(cap, b) for b in avoid)
+        chosen = None
+        best = None
+        for cand in TAB_CAPTION_CANDIDATES:
+            ov = sum(_overlap(cand, b) for b in avoid) \
+                + _overlap(cand, TAB_ZONES["card"])
+            if ov == 0.0:
+                chosen = (cand, 0.0)
+                break
+            if best is None or ov < best[1]:
+                best = (cand, ov)
+        if chosen is None:
+            chosen = best or (TAB_CAPTION_CANDIDATES[0], 0.0)
+        zones = {k: list(v) for k, v in TAB_ZONES.items()}
+        zones["captions"] = list(chosen[0])
         return {
             "profile": "tab",
-            "zones": {k: list(v) for k, v in TAB_ZONES.items()},
-            "caption_overlap": round(ov, 5),
-            "caption_moved": False,
+            "zones": zones,
+            "caption_overlap": round(chosen[1], 5),
+            "caption_moved": chosen[0] != TAB_CAPTION_CANDIDATES[0],
             "subjects": subjects,
             "foreground_subject": bool(foreground),
             "sizes": SIZE_RULES,
@@ -159,7 +181,7 @@ def check_layout(layout):
     cap = zones.get("captions")
     cap_ok = bool(cap) and any(
         all(abs(float(cap[i]) - c[i]) <= ALIGN_TOL for i in range(4))
-        for c in ([TAB_ZONES["captions"]] if tab_profile
+        for c in (TAB_CAPTION_CANDIDATES if tab_profile
                   else CAPTION_CANDIDATES))
     if not cap_ok:
         bad.append("captions")

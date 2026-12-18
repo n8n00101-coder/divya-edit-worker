@@ -1996,6 +1996,36 @@ if _gate.get("HARK-LAYOUT-CARD") != "FAIL":
 T("F6bm caption candidates/gate never over card",
   not _cc_bad, f"bad={_cc_bad}")
 
+# F6bn: tab planner returned the fixed caption zone even with
+# a face in the band (caption_moved always False). Candidates
+# stay under the tab card (bottom 0.700) and above the 0.80 UI
+# area; a low face moves captions up, overlap honestly lower.
+_tab_bad = []
+for _cand in _lb.TAB_CAPTION_CANDIDATES:
+    if _lb._overlap(_cand, _lb.TAB_ZONES["card"]) != 0.0 \
+            or _cand[3] > 0.80:
+        _tab_bad.append(("cand", _cand))
+_face = [{"kind": "face", "box": (0.4, 0.78, 0.6, 0.90)}]
+_tab = _lb.plan_layout(_face, profile="tab")
+_default_ov = _lb._overlap(
+    _lb.TAB_CAPTION_CANDIDATES[0],
+    _lb._expand((0.4, 0.78, 0.6, 0.90)))
+if not _tab["caption_moved"] \
+        or not _tab["caption_overlap"] < _default_ov:
+    _tab_bad.append(("plan", _tab["zones"]["captions"],
+                     _tab["caption_overlap"], _default_ov))
+_tgate = {c["rule"]: c["status"]
+          for c in _lb.check_layout(_tab)}
+if _tgate.get("HARK-LAYOUT-ALIGN") != "PASS" \
+        or _tgate.get("HARK-LAYOUT-CARD") != "PASS":
+    _tab_bad.append(("gate", _tgate))
+_clean = _lb.plan_layout([], profile="tab")
+if _clean["caption_moved"] \
+        or _clean["zones"]["captions"] != [0.04, 0.72, 0.96, 0.79]:
+    _tab_bad.append(("clean", _clean["zones"]["captions"]))
+T("F6bn tab captions move off low face, card/UI clear",
+  not _tab_bad, f"bad={_tab_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
