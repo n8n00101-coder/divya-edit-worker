@@ -357,12 +357,23 @@ def extract_deterministic(text):
                 r"aapeyyandi|aapeyyi|aapandi|aapu|"
                 r"remove\s+cheyyandi|remove\s+cheyyi|"
                 r"remove\s+cheyu)\b")
+    # Code-mix / explicit OFF forms too: "music off cheyyi",
+    # "captions off", "turn off music", "disable zoom",
+    # short "music teesey" / "captions aapey" / "sfx teesi
+    # veyyi" were silently dropped while "no music" worked.
+    _te_off = _te_off[:-3] + (
+        r"|teesey|aapey|teesi\s+veyyandi|teesi\s+veyyi|"
+        r"(?:off|disable)\s+cheyyandi|"
+        r"(?:off|disable)\s+cheyyi|"
+        r"(?:off|disable)\s+cheyu|off)\b")
+    _en_off = (r"\b(?:turn\s+off|switch\s+off|disable)\s+"
+               r"(?:the\s+)?")
     for pat, rtype, value in (
-            (r"\bno\s+music\b|\bwithout\s+music\b|\bdon'?t\s+(?:add|use)\s+music\b|\bremove\s+(?:the\s+)?music\b|\bmusic" + _te_off, "music", "music OFF"),
-            (r"\bno\s+(?:sfx|sound\s+effects)\b|\bwithout\s+(?:sfx|sound\s+effects)\b|\bremove\s+(?:the\s+)?(?:sfx|sound\s+effects)\b|\b(?:sfx|sound\s+effects)" + _te_off, "sfx", "sfx OFF"),
-            (r"\bno\s+zoom\b|\bwithout\s+zoom\b|\bzoom" + _te_off, "exclude", "no zoom"),
-            (r"\bno\s+graphics\b|\bno\s+animations?\b|\b(?:graphics|animations?)" + _te_off, "exclude", "no graphics"),
-            (r"\bno\s+captions\b|\bwithout\s+captions\b|\bno\s+subtitles\b|\bremove\s+(?:the\s+)?captions\b|\b(?:captions|subtitles)" + _te_off, "captions", "captions OFF")):
+            (r"\bno\s+music\b|" + _en_off + r"music\b|\bwithout\s+music\b|\bdon'?t\s+(?:add|use)\s+music\b|\bremove\s+(?:the\s+)?music\b|\bmusic" + _te_off, "music", "music OFF"),
+            (r"\bno\s+(?:sfx|sound\s+effects)\b|" + _en_off + r"(?:sfx|sound\s+effects)\b|\bwithout\s+(?:sfx|sound\s+effects)\b|\bremove\s+(?:the\s+)?(?:sfx|sound\s+effects)\b|\b(?:sfx|sound\s+effects)" + _te_off, "sfx", "sfx OFF"),
+            (r"\bno\s+zoom\b|" + _en_off + r"zoom\b|\bwithout\s+zoom\b|\bzoom" + _te_off, "exclude", "no zoom"),
+            (r"\bno\s+graphics\b|" + _en_off + r"(?:graphics|animations?)\b|\bno\s+animations?\b|\b(?:graphics|animations?)" + _te_off, "exclude", "no graphics"),
+            (r"\bno\s+captions\b|" + _en_off + r"(?:captions|subtitles)\b|\bwithout\s+captions\b|\bno\s+subtitles\b|\bremove\s+(?:the\s+)?captions\b|\b(?:captions|subtitles)" + _te_off, "captions", "captions OFF")):
         grab_live(rtype, value, pat)
 
     # footage-only / only real footage (not when corrected away:

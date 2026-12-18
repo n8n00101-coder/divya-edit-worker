@@ -278,6 +278,20 @@ for _o,_present,_absent in (
  ("music teeseyyaku, music undali",
   None,("music","music OFF")),
  ("music teeseyyi kaadhu, music undali",
+  None,("music","music OFF")),
+ # Code-mix / explicit OFF forms: off cheyyi, turn off,
+ # disable, short teesey/aapey, teesi veyyi were dropped.
+ ("Love 10 nimishalu Telugu long video music off cheyyi",
+  ("music","music OFF"),None),
+ ("captions off cheyyandi, Telugu female voice",
+  ("captions","captions OFF"),None),
+ ("zoom disable cheyyi, sfx teesi veyyi",
+  ("exclude","no zoom"),None),
+ ("turn off music, disable captions",
+  ("music","music OFF"),None),
+ ("music teesey, captions aapey",
+  ("captions","captions OFF"),None),
+ ("music off kaadhu, music undali",
   None,("music","music OFF"))):
  _got={(r["type"],r["value"]) for r in
        spec_engine.extract_deterministic(_o)}
