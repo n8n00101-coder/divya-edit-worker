@@ -110,5 +110,15 @@ pr=json.loads(subprocess.run(["ffprobe","-v","error","-show_entries",
  "stream=width,height,codec_type","-of","json",outp],capture_output=True,text=True).stdout)
 v=[s for s in pr["streams"] if s["codec_type"]=="video"][0]
 check("1920x1080+audio",(v["width"],v["height"])==(1920,1080) and any(s["codec_type"]=="audio" for s in pr["streams"]))
+# Romanized Telugu duration words: "10 nimishalu" / "oka ganta"
+# must not drop to duration None on a Love long order.
+for _o,_d in (("Love gurinchi 10 nimishalu Telugu long video cheyu, "
+               "female clean voice, documentary style",600.0),
+              ("1 hour Telugu documentary long video about love "
+               "female voice",3600.0),
+              ("oka ganta Telugu long video love gurinchi female "
+               "voice documentary",3600.0)):
+ _c=spec_engine.resolve_render_config(spec_engine.extract_spec(_o),"long")
+ check(f"duration word {_o[:24]}", _c["duration_s"]==_d and _c["lang"]=="te",str(_c))
 print("workdir",wd,"contact",qc.get("contact_sheet"))
 print(f"{P} pass, {F} fail"); sys.exit(1 if F else 0)

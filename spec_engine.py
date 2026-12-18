@@ -197,14 +197,22 @@ def extract_deterministic(text):
         if m:
             out.append(_req(rtype, value, m.group(0)))
 
-    # duration: "30 seconds", "14 minutes", "1 min", "90s"
+    # duration: "30 seconds", "14 minutes", "1 min", "90s",
+    # Romanized Telugu "10 nimishalu", "1 hour" / "oka ganta"
     m = re.search(r"\b(\d+(?:\.\d+)?)\s*(seconds?|secs?|s)\b", low)
     if m:
         grab("duration", f"{m.group(1)}s", m)
     else:
-        m = re.search(r"\b(\d+(?:\.\d+)?)\s*(minutes?|mins?|mints)\b", low)
+        m = re.search(r"\b(\d+(?:\.\d+)?)\s*(minutes?|mins?|mints|nimishalu|nimisham|nimishaalu)\b", low)
         if m:
             grab("duration", f"{int(float(m.group(1)) * 60)}s", m)
+        else:
+            m = re.search(r"\b(\d+(?:\.\d+)?)\s*(hours?|hrs?|gantalu|ganta)\b", low)
+            if m:
+                grab("duration", f"{int(float(m.group(1)) * 3600)}s", m)
+            elif re.search(r"\boka\s+ganta\b", low):
+                m = re.search(r"\boka\s+ganta\b", low)
+                grab("duration", "3600s", m)
 
     # exact size: 1920x1080 / 1280x720
     m = re.search(r"\b(1920|1280|1080|720|854|640)\s*x\s*(1920|1280|1080|720|854|640)\b", low)
