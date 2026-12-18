@@ -3544,6 +3544,16 @@ def music(total, starts, moods, path, hits=None, payoff=None,
 
 
 # ---------------- captions ----------------
+def _caption_style_metrics():
+    # dec18: caption font + MarginV already scale with H, but the
+    # side margin (80) and outline/shadow (6/3) were portrait-raw —
+    # on 1920x1080 captions sat proportionally nearer the edge
+    # (4.2% vs 7.4% of width) and the outline was 11% of the 54px
+    # font (vs 6.25% portrait), a heavy blob. Margin scales with
+    # W, outline/shadow with H; portrait exact (80/6/3).
+    return (max(1, round(80 * W / 1080)), max(1, round(6 * H / 1920)),
+            max(1, round(3 * H / 1920)))
+
 def ass_t(s):
     s = max(0, s); return f"{int(s // 3600)}:{int(s % 3600 // 60):02d}:{s % 60:05.2f}"
 
@@ -3589,7 +3599,7 @@ def write_ass(p, path):
     # Taste films use the profile margin (6% of width, min 80);
     # other films keep the historical 80 px.
     _taste_cap = bool(cfg.get("taste_profile"))
-    margin_lr = 80
+    margin_lr, _cap_outline, _cap_shadow = _caption_style_metrics()
     if _taste_cap:
         try:
             import taste_pack as _tp_cap
@@ -3605,7 +3615,7 @@ WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: K,{fn},{size},{primary},&H00FFFFFF,&H00000000,&H96000000,1,0,0,0,100,100,1,0,{border_style},6,3,2,{margin_lr},{margin_lr},{margin_v},1
+Style: K,{fn},{size},{primary},&H00FFFFFF,&H00000000,&H96000000,1,0,0,0,100,100,1,0,{border_style},{_cap_outline},{_cap_shadow},2,{margin_lr},{margin_lr},{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

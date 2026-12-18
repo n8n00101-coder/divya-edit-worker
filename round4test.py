@@ -880,6 +880,29 @@ T("F6j label size/safe-width scale to canvas, portrait exact",
   and 0 < _lb[(1080, 1920)][1][0] and _lb[(1080, 1920)][1][2] < 1080,
   str(_lb))
 
+# F6k (dec18): caption side margin 80 + outline/shadow 6/3 were
+# portrait-raw while font/MarginV scale with H: landscape captions
+# nearer the edge proportionally, outline 11% of the 54px font.
+import tempfile as _tf
+_cm = {}
+for _w, _h in ((1080, 1920), (1920, 1080)):
+    doc.W, doc.H = _w, _h
+    _ass = _tf.mktemp(suffix=".ass")
+    doc.write_ass({"lang": "en", "render_config": {"kind": "long"},
+                   "scenes": [{"words": [(0.0, 0.5, "hello"),
+                                          (0.5, 0.5, "world")],
+                               "vo": "hello world", "adur": 1.0}],
+                   "starts": [0.0]}, _ass)
+    _style = [l for l in open(_ass) if l.startswith("Style: K,")][0]
+    _cm[(_w, _h)] = (doc._caption_style_metrics(), _style.strip())
+doc.W, doc.H = 1080, 1920
+T("F6k caption margin/outline/shadow scale to canvas, portrait exact",
+  _cm[(1080, 1920)][0] == (80, 6, 3)
+  and _cm[(1920, 1080)][0] == (142, 3, 2)
+  and ",1,0,0,0,100,100,1,0,3,6,3,2,80,80,200,1" in _cm[(1080, 1920)][1]
+  and ",1,0,0,0,100,100,1,0,3,3,2,2,142,142,112,1" in _cm[(1920, 1080)][1],
+  str(_cm))
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
