@@ -964,6 +964,19 @@ T("F6p shadow/tracking scale to canvas, portrait exact",
   _ps_p == ((50, 10, 40, 9, 25), 2, 6) and _ps_l == ((28, 6, 22, 5, 14), 1, 3),
   f"portrait={_ps_p} landscape={_ps_l}")
 
+# F6q (dec18): backdrop blurs (parallax 10 quarter-canvas, sceneimg
+# 7 full-size) + parallax margin 50 / ellipse radii portrait-raw —
+# landscape blur ~1.8x relative height, margin 18.5% vs 10.4% of
+# small-height, ellipse height 13-30% vs 7-17%.
+_docm.W, _docm.H = 1080, 1920
+_bb_p = (_docm._backdrop_blur_metrics(), _docm._zy(50), _docm._zx(80), _docm._zy(40))
+_docm.W, _docm.H = 1920, 1080
+_bb_l = (_docm._backdrop_blur_metrics(), _docm._zy(50), _docm._zx(80), _docm._zy(40))
+_docm.W, _docm.H = 1080, 1920
+T("F6q backdrop blur/parallax scale to canvas, portrait exact",
+  _bb_p == ((10, 7), 50, 80, 40) and _bb_l == ((6, 4), 28, 142, 22),
+  f"portrait={_bb_p} landscape={_bb_l}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

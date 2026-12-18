@@ -1870,6 +1870,15 @@ def background(mood, look=None, section=None):
 _par = {}
 
 
+def _backdrop_blur_metrics():
+    # dec18: backdrop blurs were portrait-raw — parallax blur 10 on
+    # the quarter canvas (effective ~40px full-size) and sceneimg
+    # blur 7 full-size are 2.1%/0.36% of portrait height but
+    # 3.7%/0.65% of 1920x1080 landscape height (~1.8x heavier,
+    # backdrop washed out). Scale with H; portrait exact.
+    return max(1, _zy(10)), max(1, _zy(7))
+
+
 def _parallax_layer(mood, look, idx):
     """v36 (Blind C3 — depth): one FAR layer of large soft blurred shapes,
     cached at full size. idx 0 drifts at 2 px/s, idx 1 at 6 px/s (different
@@ -1880,11 +1889,16 @@ def _parallax_layer(mood, look, idx):
         rng = random.Random(hash(key) & 0x7FFFFFFF)
         small = Image.new("RGBA", (W // 4, H // 4), (0, 0, 0, 0)); dr = ImageDraw.Draw(small)
         for i in range(3):
-            _x = rng.randint(0, W // 4); _y = rng.randint(50, H // 4 - 50)
+            # dec18: margin/radii portrait-raw on the quarter canvas —
+            # margin 50 was 18.5% of landscape small-height (vs 10.4%
+            # portrait) and ellipse height 13-30% of it (vs 7-17%).
+            # Scale margin/ry with H, rx with W; portrait exact.
+            _m = _zy(50)
+            _x = rng.randint(0, W // 4); _y = rng.randint(_m, H // 4 - _m)
             _r = rng.randint(35, 80)
             _col = MOODS[mood][2] if i == 0 else (120, 140, 180) if i == 1 else (200, 170, 120)
-            dr.ellipse((_x - _r, _y - _r // 2, _x + _r, _y + _r // 2), fill=_col + (26,))
-        _par[key] = small.filter(ImageFilter.GaussianBlur(10)).resize((W, H))
+            dr.ellipse((_x - _zx(_r), _y - _zy(_r // 2), _x + _zx(_r), _y + _zy(_r // 2)), fill=_col + (26,))
+        _par[key] = small.filter(ImageFilter.GaussianBlur(_backdrop_blur_metrics()[0])).resize((W, H))
     return _par[key]
 
 
@@ -3039,7 +3053,7 @@ def _sceneimg_frame(p, idx, t):
             tw, th = int(W * 1.12), int(H * 1.12)
             im = im.resize((tw, th), Image.BICUBIC)
             if info.get("blur"):
-                im = im.filter(ImageFilter.GaussianBlur(7))
+                im = im.filter(ImageFilter.GaussianBlur(_backdrop_blur_metrics()[1]))
                 im = Image.eval(im, lambda v: int(v * 0.6))
             _SIMG[key] = im
         base = _SIMG[key]
