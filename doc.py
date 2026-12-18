@@ -1941,13 +1941,24 @@ def character(im, mood, t, acc):
     else: sy = 1 + 0.025 * math.sin(t * 3)
     put(im, pawn(tuple(int(c * 0.9 + 25) for c in acc)), x, by, 0.55, rot, sx, sy)
 
+def _label_metrics():
+    # dec18: headline size/floor were portrait-raw (132/96) while the
+    # title-zone Y already scales via _zy — on 1920x1080 two lines sat
+    # 73px apart under a 96px floor (overlap), and the 908px portrait
+    # safe width wrapped/shrank labels with 1920px available (a long
+    # label overflowed the frame). Size scales with H (like captions),
+    # safe width with W; portrait exact (132/96/908).
+    return (max(1, round(132 * H / 1920)), max(1, round(96 * H / 1920)),
+            908 * W / 1080)
+
+
 def _label_width(d, text):
-    # v36: the label's width at the 132 px headline size (fit-to-width, min
-    # 96 px) — used by the pattern-break highlight bar. Mirrors label()'s
+    # v36: the label's width at the headline size (fit-to-width, min
+    # floor) — used by the pattern-break highlight bar. Mirrors label()'s
     # sizing so the bar matches the text.
     words = text.split()
-    size = 132
-    while size > 96 and sum(d.textlength(w + " ", font=anton(size)) for w in words) > 908:
+    size, floor, safe = _label_metrics()
+    while size > floor and sum(d.textlength(w + " ", font=anton(size)) for w in words) > safe:
         size -= 4
     return sum(d.textlength(w, font=anton(size)) + 2 for w in words) - 2
 
@@ -1968,14 +1979,15 @@ def _label_draw(d, text, t, acc, idx, look=None, keyword=None, scale=1.0):
     # size; the fit-to-width shrink and the 96 px floor are unchanged,
     # so a scaled title grows where the safe frame allows and never
     # overflows. scale=1.0 (every non-edit render) is the old path.
-    size = max(96, int(132 * (scale or 1.0)))
+    _base, _floor, _safe = _label_metrics()
+    size = max(_floor, int(_base * (scale or 1.0)))
     f = anton(size)
-    # Fit to width (x 86..994 safe frame); shrink to the 96 px minimum, never below.
-    while size > 96 and sum(d.textlength(w + " ", font=anton(size)) for w in words) > 908:
+    # Fit to safe width; shrink to the floor minimum, never below.
+    while size > _floor and sum(d.textlength(w + " ", font=anton(size)) for w in words) > _safe:
         size -= 4
         f = anton(size)
-    _total = sum(d.textlength(w + " ", font=anton(96)) for w in words)
-    lines = [words] if _total <= 908 else _split_lines(words, d, 96)
+    _total = sum(d.textlength(w + " ", font=anton(_floor)) for w in words)
+    lines = [words] if _total <= _safe else _split_lines(words, d, _floor, _safe)
     # The keyword: the word matching the scene value, else the longest word.
     kw = keyword or ""
     _flat = [w for ln in lines for w in ln]
@@ -2040,9 +2052,9 @@ def label(d, text, t, acc, idx, look=None, keyword=None, scale=1.0, static_cache
         _im.alpha_composite(_hit[0], _hit[1])
 
 
-def _split_lines(words, d, size):
+def _split_lines(words, d, size, safe=908):
     """Split a label's words into 2 balanced lines (word boundaries only),
-    each fitting the 908 px safe width at the given size."""
+    each fitting the safe width at the given size."""
     f = anton(size)
     if len(words) <= 1:
         return [words]
@@ -2051,12 +2063,14 @@ def _split_lines(words, d, size):
         a, b = words[:cut], words[cut:]
         wa = sum(d.textlength(w + " ", font=f) for w in a)
         wb = sum(d.textlength(w + " ", font=f) for w in b)
-        if wa > 908 or wb > 908:
+        if wa > safe or wb > safe:
             continue
         diff = abs(wa - wb)
         if best_diff is None or diff < best_diff:
             best, best_diff = [a, b], diff
-    return best or [words]
+    # dec18: no 2-line split fits (very long label) — balanced midpoint
+    # split still beats one overflowing line past both frame edges.
+    return best or [words[:len(words)//2], words[len(words)//2:]]
 
 
 def wrap_title(title, max_w, d, start=34, min_s=20):

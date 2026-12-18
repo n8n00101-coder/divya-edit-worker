@@ -861,6 +861,25 @@ T("F6i glow + character scale to canvas, portrait exact",
   and _chbb is not None and _chbb[3] <= 1080,
   f"peak_frac={_pk} char_bbox={_chbb}")
 
+# F6j (dec18): label headline 132/96 + 908 safe width were portrait-raw
+# while title-zone Y scales via _zy: landscape two lines 73px apart
+# under a 96px floor overlapped, long labels overflowed the frame.
+_lb = {}
+for _w, _h in ((1080, 1920), (1920, 1080)):
+    doc.W, doc.H = _w, _h
+    _im = _Im.new("RGBA", (_w, _h), (0, 0, 0, 0))
+    doc._label_draw(_Id.Draw(_im, "RGBA"),
+                    "THE QUICK BROWN FOX JUMPS OVER LAZY DOGS AGAIN TODAY",
+                    2.0, (255, 200, 0), 0)
+    _lb[(_w, _h)] = (doc._label_metrics(), _im.getbbox())
+doc.W, doc.H = 1080, 1920
+T("F6j label size/safe-width scale to canvas, portrait exact",
+  _lb[(1080, 1920)][0] == (132, 96, 908.0)
+  and _lb[(1920, 1080)][0][0] == 74 and _lb[(1920, 1080)][0][1] == 54
+  and 0 < _lb[(1920, 1080)][1][0] and _lb[(1920, 1080)][1][2] < 1920
+  and 0 < _lb[(1080, 1920)][1][0] and _lb[(1080, 1920)][1][2] < 1080,
+  str(_lb))
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
