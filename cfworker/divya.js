@@ -12729,15 +12729,24 @@ async function wholeTaskStart(env, u, lang, request, stages, source) {
 // Julie never solves a hard captcha herself; no third-party solver.
 // Risky send/delete/pay:
 // confirm unless the explicit order already covers it.
-// Captcha-free-first sign-in route order (Ajju 2026-12-18 19:01):
-// education must never block the user. Julie checks/selects these
-// BEFORE any captcha route, and prefers a service/provider for the
-// same job that offers them over a captcha-only one.
+// Smart/fast rule (Ajju 2026-12-18 19:08): vere route ki velladam
+// time-taking — Julie app lo time waste avvakudadhu, false works/
+// false pass undakudadhu. Easiest/fastest way first, smart ga think,
+// smart ga work. Captcha-free routes by estimated seconds, fastest
+// available first (saved login/OTP/Google before captcha teach);
+// teach fast in one short voice message, no long lessons; fallback
+// only when truly faster than retrying, time estimate in decision;
+// verify real success before claiming pass; no wasted retries.
+const SIGNIN_ROUTE_EST_S = { "saved-login": 5, "passkey-biometric": 10, "google-apple-signin-yes-in-mini": 15, "phone-otp": 30, "email-magic-link-otp": 60 };
 function signinRoutePlan(available) {
-  const order = ["saved-login", "phone-otp", "email-magic-link-otp", "google-apple-signin-yes-in-mini", "passkey-biometric"];
+  const order = Object.keys(SIGNIN_ROUTE_EST_S).sort((a, b) => SIGNIN_ROUTE_EST_S[a] - SIGNIN_ROUTE_EST_S[b]);
   if (!Array.isArray(available) || !available.length) return order;
   const have = new Set(available.map(x => String(x).toLowerCase()));
   return order.filter(r => have.has(r));
+}
+const CAPTCHA_TEACH_RETRY_EST_S = 45, CAPTCHA_FALLBACK_EST_S = 180;
+function captchaNextStep(attempt, fallbackEstS) {
+  return attempt < 2 && CAPTCHA_TEACH_RETRY_EST_S <= (fallbackEstS == null ? CAPTCHA_FALLBACK_EST_S : fallbackEstS) ? "teach-again" : "fallback";
 }
 function captchaFallbackChain() {
   return ["alternate-signin-route-same-site", "alternate-service-same-job", "save-task-resumable-retry-later", "support-accessibility-contact"];

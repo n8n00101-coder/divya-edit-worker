@@ -134,7 +134,7 @@ const tasksOf = n => [...store.keys()].filter(k => k.startsWith(`phonetask:${n}:
   const ts = tasksOf(u.num).filter(t => t.kind === "chat");
   const consent = rec(`wholetaskconsent:${u.num}`);
   check(ts.length === 1 && ts[0].captcha === "captcha-free-first-teach-ask-fallback"
-    && JSON.stringify(ts[0].signinRoutes) === JSON.stringify(["saved-login","phone-otp","email-magic-link-otp","google-apple-signin-yes-in-mini","passkey-biometric"])
+    && JSON.stringify(ts[0].signinRoutes) === JSON.stringify(["saved-login","passkey-biometric","google-apple-signin-yes-in-mini","phone-otp","email-magic-link-otp"])
     && Array.isArray(ts[0].captchaFallback) && ts[0].captchaFallback.includes("alternate-service-same-job")
     && consent && consent.captchaRoute === "captcha-free-first-teach-ask-fallback"
     && /captcha leni vidhanam/.test(r.json.reply || "") && /chat lo chupinchi modata simple Telugu lo nerpinchi malli adugutha/.test(r.json.reply || "")

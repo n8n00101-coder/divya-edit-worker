@@ -5,6 +5,25 @@ needed, asks ONE Allow, then does everything herself until finished
 and tested. Users don't know server/keys/token/database — never make
 them learn or do any of it.
 
+## Smart/fast rule (Ajju 2026-12-18 19:08)
+"Vere route ki velladam time-taking process. Julie app lo time
+waste avvakudadhu, false works/false pass undakudadhu, time asalu
+waste cheyyakudadhu. Main ga Julie lo easiest ways and fast ways ey
+cheyyali, smart ga think cheyyali, smart ga work cheyyali."
+- Fastest/easiest route FIRST, chosen by time estimate: saved
+  login (~5s) -> passkey (~10s) -> Google/Apple Yes in mini (~15s)
+  -> phone OTP (~30s) -> email magic link/OTP (~60s) -> captcha
+  teach. Never start a slower route when a faster one is available.
+- Teach fast: ONE short voice message, no long lessons.
+- Fallback only when truly faster than retrying, with the time
+  estimate in the decision (teach-retry ~45s vs fallback ~180s;
+  if fallback estimate is smaller, fallback at once).
+- No false pass: verify real success (answer really entered AND
+  challenge really gone / health really 200 / function really
+  tested) before claiming done. Not entered or still there = no pass.
+- No wasted retries: bounded attempts, each retry must be the
+  fastest remaining option or stop to fallback.
+
 ## Exact steps
 1. User says idea in chat (any language/script variant, e.g.
    "naa shop kosam app kavali, customers order cheyali, data save
@@ -119,10 +138,10 @@ user cheppindhani batti mundhuku velthundhi."
 chupinchali. User solve cheyalekapothe, uneducated aithe appudu em
 chedham? Education user ki addu padakudadhu. Elanti situation lo
 kuda aagipokudadhu."
-1. Captcha-free FIRST, before account creation/sign-in, in order:
-   saved login -> phone OTP -> email magic link/OTP (connected
-   email, Julie reads OTP herself) -> Google/Apple sign-in (Yes
-   click herself in mini) -> passkey/biometric guidance. Prefer a
+1. Captcha-free FIRST, fastest by time estimate (smart/fast rule):
+   saved login (~5s) -> passkey (~10s) -> Google/Apple sign-in Yes
+   herself in mini (~15s) -> phone OTP (~30s) -> email magic
+   link/OTP (~60s, connected email, Julie reads OTP herself). Prefer a
    service/provider for the same job offering these routes over a
    captcha-only one. Per-provider route knowledge: record which
    providers offer which route here as verified (none verified

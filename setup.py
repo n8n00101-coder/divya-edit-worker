@@ -150,22 +150,16 @@ CAPTCHA_SHOW_MSG = "Captcha vachindhi — modata captcha leni vere vidhanam chus
 # solve; Julie enters exactly what the user said. Still cannot ->
 # teach once more simpler/different way -> fallback chain.
 CAPTCHA_TEACH_MSG = (
-    "Modata nerpistha, bayapadaku. Ee screen oka chinna check prashna — nuvvu manishi ani website ki theliyadaniki aduguthundhi. "
-    "Step 1: photo leda letters chudu, leda sound vinu. Step 2: andhulo em undho gurtinchu. Step 3: adhe answer ga cheppu. "
-    "Example cheptha, idhi nee prashna kaadhu: letters lo 'mango' ani unte, answer 'mango' ani cheppali. Photo lo bus unna photo lu select cheyyamante, bus unnavi maatrame cheppali. "
-    "Sound vintu cheppalante, nenu slow ga malli malli vinipistha; letters ni example words tho cheptha, A ante apple, B ante ball laga. "
-    "Ippudu ee screen ni ikkade chat lo / WhatsApp lo chupisthunna.")
+    "Modata chinna ga nerpistha: ee screen oka chinna check prashna. Photo/letters chudu leda sound vinu, andhulo em undho adhe answer ga cheppali. "
+    "Example, idhi nee prashna kaadhu: letters lo 'mango' unte answer 'mango'. Sound aithe slow ga malli vinipistha, A ante apple laga. "
+    "Screen ikkade chat lo / WhatsApp lo chupisthunna.")
 CAPTCHA_ASK_MSG = (
-    "Ippudu idhi ela solve cheyali cheppu — manam ippude nerchukunnam kadha. "
-    "Answer voice lo cheppina sare, chat lo type chesina sare. Nuvvu cheppindhe nene enter chesi mundhuku veltha.")
+    "Ippudu idhi ela solve cheyali cheppu — manam ippude nerchukunnam kadha. Voice lo cheppina sare, chat lo type chesina sare; nuvvu cheppindhe nene enter chesi mundhuku veltha.")
 CAPTCHA_TEACH2_MSG = (
-    "Parledhu, malli inka simple ga, vere vidhanam lo nerpistha. "
-    "Screen lo unna dhanini oka chinna aata laga chudu: em kanipisthundho, leda em vinipisthundho, adhe cheppali, anthe. "
-    "Example, idhi nee prashna kaadhu: '2 ki 3 kalipithe entha?' ante answer '5' ani cheppali. Letters kanipisthe okko letter slow ga cheppu, nenu vintu enter chestha. "
-    "Sound aithe malli slow ga vinipistha, okko letter ki example word cheptha. "
-    "Ippudu malli chupisthunna — idhi ela solve cheyali cheppu, voice ayina sare, chat lo type chesina sare. Nuvvu cheppindhe nene enter chestha. "
-    "Ayina raadhu ante 'raadhu' ani cheppu — parledhu, chaduvu neeku addu kaakudadhu, nene vere vidhanam lo pani finish chestha, nuvvu aagipovu, second person avasaram ledhu.")
-CAPTCHA_SOLVE_MSG = CAPTCHA_SHOW_MSG  # legacy name; Julie never solves captcha herself
+    "Parledhu, malli inka simple ga, vere vidhanam lo nerpistha: screen lo em kanipisthundho leda em vinipisthundho, adhe cheppali, anthe. "
+    "Example, idhi nee prashna kaadhu: '2 ki 3 kalipithe entha?' ante answer '5'. Letters okko letter slow ga cheppu, sound malli slow ga vinipistha. "
+    "Ippudu malli chupisthunna — idhi ela solve cheyali cheppu, voice ayina sare, type chesina sare; nuvvu cheppindhe nene enter chestha. "
+    "Ayina raadhu ante 'raadhu' ani cheppu — vere vidhanam nene chestha, nuvvu aagipovu.")
 GOOGLE_PAUSE_MSG = "Google sign-in — Take Control tho nuvve sign in cheyyi, tarvatha Continue nokku."
 # v39 C7: Groq (Stytch) sends a MAGIC LINK, not a password step. The link
 # is single-use: the user must NOT tap it themselves, or the runner's copy
@@ -790,10 +784,31 @@ def await_user_input(page, kind, prompt, field=None, ttl_s=None, attempt=1):
         time.sleep(2)
 
 
-# Captcha-free-first sign-in route order (Ajju 2026-12-18 19:01):
-# education must never block the user, task must never dead-end.
-SIGNIN_ROUTE_ORDER = ("saved-login", "phone-otp", "email-magic-link-otp",
-                      "google-apple-signin-yes-in-mini", "passkey-biometric")
+# Smart/fast rule (Ajju 2026-12-18 19:08): vere route ki velladam
+# time-taking process — Julie app lo time waste avvakudadhu, false
+# works/false pass undakudadhu, time asalu waste cheyyakudadhu.
+# Easiest/fastest way first, smart ga think chesi smart ga work
+# cheyyali. Route choice by estimated seconds, fastest available
+# first; teach fast in ONE short voice message, no long lessons;
+# fallback only when truly faster than retrying (time estimate in
+# the decision); verify real success before claiming pass; no
+# wasted retries.
+SIGNIN_ROUTE_EST_S = {"saved-login": 5, "passkey-biometric": 10,
+                      "google-apple-signin-yes-in-mini": 15,
+                      "phone-otp": 30, "email-magic-link-otp": 60}
+SIGNIN_ROUTE_ORDER = tuple(sorted(SIGNIN_ROUTE_EST_S,
+                                  key=lambda r: SIGNIN_ROUTE_EST_S[r]))
+# Teach+ask+enter estimate vs fallback (alternate service) estimate.
+CAPTCHA_TEACH_RETRY_EST_S = 45
+CAPTCHA_FALLBACK_EST_S = 180
+
+def captcha_next_step(attempt, fallback_est_s=CAPTCHA_FALLBACK_EST_S):
+    """After cannot/timeout/wrong: teach again only if that is truly
+    faster than the fallback route; else fallback at once — no
+    wasted retry, no time waste (Ajju 19:08)."""
+    if attempt < 2 and CAPTCHA_TEACH_RETRY_EST_S <= fallback_est_s:
+        return "teach-again"
+    return "fallback"
 CAPTCHA_FALLBACK_CHAIN = ("alternate-signin-route-same-site",
                           "alternate-service-same-job",
                           "save-task-resumable-retry-later",
@@ -806,11 +821,13 @@ _ALT_ROUTE_TEXTS = ("continue with google", "sign in with google",
                     "try another way", "other sign-in options")
 
 def signin_route_plan(available=None):
-    """Ordered captcha-free routes; filter to available if given."""
+    """Captcha-free routes fastest-first by time estimate; filter to
+    available if given. Fastest/easiest first — no time waste."""
     if not available:
         return list(SIGNIN_ROUTE_ORDER)
     have = {str(x).lower() for x in available}
-    return [r for r in SIGNIN_ROUTE_ORDER if r in have]
+    return sorted((r for r in SIGNIN_ROUTE_ORDER if r in have),
+                  key=lambda r: SIGNIN_ROUTE_EST_S[r])
 
 def _try_alternate_signin_route(page):
     """Click a visible captcha-free alternate sign-in option, if any.
@@ -998,7 +1015,7 @@ def _captcha_visible(page):
     return False
 
 
-def maybe_captcha(page):
+def maybe_captcha(page, fallback_est_s=CAPTCHA_FALLBACK_EST_S):
     """Captcha (Ajju 2026-12-18 19:01 + 19:06 teach-first): Julie
     NEVER solves it herself.
     1) Captcha-free alternate sign-in route on the page -> take it.
@@ -1032,9 +1049,9 @@ def maybe_captcha(page):
                 "Pani save chesa. Nene vere vidhanam lo chestha — vere sign-in route, leda ade pani chese vere service. Nuvvu aagipovu.")
         val = str(r.get("value") or "").strip()
         if r.get("timeout") or val == "__cannot__" or not val:
-            if attempt == 1:
-                # Teach-first: "raadhu" is not the end — teach once
-                # more, simpler / different way, then ask again.
+            if captcha_next_step(attempt, fallback_est_s) == "teach-again":
+                # Teach once more, simpler / different way — only
+                # because it is faster than the fallback route.
                 continue
             raise SetupSafetyStop("captcha:fallback",
                 "Parledhu — chaduvu neeku addu kaakudadhu. Nene vere vidhanam lo chesthunna: vere sign-in route, leda ade pani chese vere service, leda konchem sepu tarvatha malli try. Pani save chesa, nuvvu aagipovu, ikkade cheptha.")
@@ -1060,9 +1077,15 @@ def maybe_captcha(page):
                     continue
             try: page.wait_for_timeout(2500)
             except Exception: pass
-        if not _captcha_visible(page):
+        # False-pass guard (Ajju 19:08): pass ONLY when the user's
+        # answer was really entered AND the challenge is really gone.
+        # Answer not entered, or challenge still there = no pass,
+        # no false claim — teach again if faster, else fallback.
+        if filled and not _captcha_visible(page):
             return True
-        # Wrong answer -> loop teaches once more, simpler, asks again.
+        if captcha_next_step(attempt, fallback_est_s) == "fallback":
+            break
+        # Wrong/not-entered -> loop teaches once more, simpler.
     raise SetupSafetyStop("captcha:fallback",
         "Parledhu — nene vere vidhanam lo chesthunna: vere sign-in route, leda ade pani chese vere service. Pani save chesa, nuvvu aagipovu.")
 

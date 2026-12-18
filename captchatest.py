@@ -49,10 +49,16 @@ def fake_await(page, kind, prompt, attempt=1):
 setup.await_user_input = fake_await
 
 # route preference order
-check(setup.signin_route_plan() == ["saved-login","phone-otp","email-magic-link-otp","google-apple-signin-yes-in-mini","passkey-biometric"],
-      "route order: saved login, phone OTP, email OTP, Google/Apple, passkey")
-check(setup.signin_route_plan(["passkey-biometric","phone-otp"]) == ["phone-otp","passkey-biometric"],
-      "route order filters to available, preference kept")
+check(setup.signin_route_plan() == ["saved-login","passkey-biometric","google-apple-signin-yes-in-mini","phone-otp","email-magic-link-otp"],
+      "route choice by speed: fastest first (saved 5s, passkey 10s, Google 15s, phone OTP 30s, email 60s)")
+check(setup.signin_route_plan(["email-magic-link-otp","phone-otp"]) == ["phone-otp","email-magic-link-otp"],
+      "route choice by speed filters to available, fastest kept")
+check(setup.captcha_next_step(1, fallback_est_s=180) == "teach-again"
+      and setup.captcha_next_step(1, fallback_est_s=10) == "fallback"
+      and setup.captcha_next_step(2, fallback_est_s=180) == "fallback",
+      "fallback only when truly faster than teach-retry (time estimate decision)")
+check(len(setup.CAPTCHA_TEACH_MSG) < 420 and len(setup.CAPTCHA_TEACH2_MSG) < 520,
+      "teach fast: one short voice message, no long lesson")
 
 # alternate captcha-free route on page -> taken, user not asked
 pg = Page(sels={"text=continue with google"})
@@ -65,9 +71,9 @@ answers[:] = [{"value": "ab12"}]; prompts.clear()
 check(setup.maybe_captcha(pg) is True and pg.filled == "ab12",
       "teach->ask->user voice answer entered by Julie, flow continues")
 p1 = prompts[0][1]
-check("Modata nerpistha" in p1 and "Example cheptha, idhi nee prashna kaadhu" in p1
+check("Modata chinna ga nerpistha" in p1 and "Example, idhi nee prashna kaadhu" in p1
       and "A ante apple" in p1 and "Ippudu idhi ela solve cheyali cheppu" in p1
-      and "voice lo cheppina sare, chat lo type chesina sare" in p1,
+      and "Voice lo cheppina sare, chat lo type chesina sare" in p1,
       "teach first: what screen is, example different from challenge, then ask again")
 
 # teach -> user typed how-to-solve in chat -> entered exactly as said
@@ -105,6 +111,31 @@ except setup.SetupSafetyStop as e:
 # no captcha -> clear at once
 pg = Page(visible=False)
 check(setup.maybe_captcha(pg) is True and not pg.clicks, "no captcha -> clear")
+
+# fallback faster than retry -> fallback at once, no wasted teach retry
+pg = Page(); answers[:] = [{"value": "__cannot__"}]; prompts.clear()
+try:
+    setup.maybe_captcha(pg, fallback_est_s=10); check(False, "fast fallback raises")
+except setup.SetupSafetyStop as e:
+    check(e.wall == "captcha:fallback" and len(prompts) == 1,
+          "fallback faster (10s < teach 45s) -> fallback at once, no wasted retry")
+
+# false-pass guard: answer given but nowhere to enter -> NOT pass
+pg = Page(sels=set()); answers[:] = [{"value": "ab12"}, {"value": "ab12"}]; prompts.clear()
+try:
+    setup.maybe_captcha(pg); check(False, "not-entered must not pass")
+except setup.SetupSafetyStop as e:
+    check(e.wall == "captcha:fallback" and not pg.filled,
+          "false-pass guard: answer not entered = no pass claim")
+
+# false-pass guard: entered but challenge still visible -> NOT pass
+pg = Page(sels={"input[name*='captcha' i]"})  # no Verify button, stays visible
+answers[:] = [{"value": "ab12"}, {"value": "ab12"}]; prompts.clear()
+try:
+    setup.maybe_captcha(pg); check(False, "still-visible must not pass")
+except setup.SetupSafetyStop as e:
+    check(e.wall == "captcha:fallback",
+          "false-pass guard: entered but challenge still there = no pass")
 
 print(f"\ncaptcha: {passes} PASS, {fails} FAIL")
 sys.exit(1 if fails else 0)
