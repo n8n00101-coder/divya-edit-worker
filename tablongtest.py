@@ -292,7 +292,21 @@ for _o,_present,_absent in (
  ("music teesey, captions aapey",
   ("captions","captions OFF"),None),
  ("music off kaadhu, music undali",
-  None,("music","music OFF"))):
+  None,("music","music OFF")),
+ # Explicit ON asks were dropped, earlier OFF stayed wrongly:
+ # last live order wins, don't-add stays OFF.
+ ("no music, music pettandi",
+  ("music","music ON"),("music","music OFF")),
+ ("music vaddu, tarvatha music undali",
+  ("music","music ON"),("music","music OFF")),
+ ("turn on music, enable captions, sfx veyyi",
+  ("captions","captions ON"),None),
+ ("don't add music",
+  ("music","music OFF"),("music","music ON")),
+ ("music undali kaadhu, music vaddu",
+  ("music","music OFF"),("music","music ON")),
+ ("no zoom, zoom undali",
+  ("zoom","zoom ON"),("exclude","no zoom"))):
  _got={(r["type"],r["value"]) for r in
        spec_engine.extract_deterministic(_o)}
  check(f"telugu switch-off {_o[:30]}",

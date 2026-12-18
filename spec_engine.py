@@ -368,13 +368,40 @@ def extract_deterministic(text):
         r"(?:off|disable)\s+cheyu|off)\b")
     _en_off = (r"\b(?:turn\s+off|switch\s+off|disable)\s+"
                r"(?:the\s+)?")
-    for pat, rtype, value in (
-            (r"\bno\s+music\b|" + _en_off + r"music\b|\bwithout\s+music\b|\bdon'?t\s+(?:add|use)\s+music\b|\bremove\s+(?:the\s+)?music\b|\bmusic" + _te_off, "music", "music OFF"),
-            (r"\bno\s+(?:sfx|sound\s+effects)\b|" + _en_off + r"(?:sfx|sound\s+effects)\b|\bwithout\s+(?:sfx|sound\s+effects)\b|\bremove\s+(?:the\s+)?(?:sfx|sound\s+effects)\b|\b(?:sfx|sound\s+effects)" + _te_off, "sfx", "sfx OFF"),
-            (r"\bno\s+zoom\b|" + _en_off + r"zoom\b|\bwithout\s+zoom\b|\bzoom" + _te_off, "exclude", "no zoom"),
-            (r"\bno\s+graphics\b|" + _en_off + r"(?:graphics|animations?)\b|\bno\s+animations?\b|\b(?:graphics|animations?)" + _te_off, "exclude", "no graphics"),
-            (r"\bno\s+captions\b|" + _en_off + r"(?:captions|subtitles)\b|\bwithout\s+captions\b|\bno\s+subtitles\b|\bremove\s+(?:the\s+)?captions\b|\b(?:captions|subtitles)" + _te_off, "captions", "captions OFF")):
-        grab_live(rtype, value, pat)
+    # Explicit ON asks too: "music pettandi" / "captions undali" /
+    # "sfx veyyi" / "turn on music" / "enable captions" were
+    # silently dropped, so an earlier OFF ("no music, music
+    # pettandi") wrongly stayed OFF. Last live order wins;
+    # "music undali kaadhu, music vaddu" keeps OFF via grab_live
+    # negation on the ON match.
+    _te_on = (r"\s+(?:undali|pettandi|pettali|veyyandi|veyyi|"
+              r"(?:add|on|enable)\s+cheyyandi|"
+              r"(?:add|on|enable)\s+cheyyi|"
+              r"(?:add|on|enable)\s+cheyu)\b")
+    _en_on = (r"\b(?:turn\s+on|switch\s+on|enable|add)\s+"
+              r"(?:the\s+)?")
+    for pat, rtype, value, noun, on_type, on_value in (
+            (r"\bno\s+music\b|" + _en_off + r"music\b|\bwithout\s+music\b|\bdon'?t\s+(?:add|use)\s+music\b|\bremove\s+(?:the\s+)?music\b|\bmusic" + _te_off, "music", "music OFF", r"music", "music", "music ON"),
+            (r"\bno\s+(?:sfx|sound\s+effects)\b|" + _en_off + r"(?:sfx|sound\s+effects)\b|\bwithout\s+(?:sfx|sound\s+effects)\b|\bremove\s+(?:the\s+)?(?:sfx|sound\s+effects)\b|\b(?:sfx|sound\s+effects)" + _te_off, "sfx", "sfx OFF", r"(?:sfx|sound\s+effects)", "sfx", "sfx ON"),
+            (r"\bno\s+zoom\b|" + _en_off + r"zoom\b|\bwithout\s+zoom\b|\bzoom" + _te_off, "exclude", "no zoom", r"zoom", "zoom", "zoom ON"),
+            (r"\bno\s+graphics\b|" + _en_off + r"(?:graphics|animations?)\b|\bno\s+animations?\b|\b(?:graphics|animations?)" + _te_off, "exclude", "no graphics", r"(?:graphics|animations?)", "graphics", "graphics ON"),
+            (r"\bno\s+captions\b|" + _en_off + r"(?:captions|subtitles)\b|\bwithout\s+captions\b|\bno\s+subtitles\b|\bremove\s+(?:the\s+)?captions\b|\b(?:captions|subtitles)" + _te_off, "captions", "captions OFF", r"(?:captions|subtitles)", "captions", "captions ON")):
+        _off_live = _live_matches(re.finditer(pat, low), low,
+                                  _NEG_AFTER_WIDE)
+        _on_pat = _en_on + noun + r"\b|\b" + noun + _te_on
+        _on_live = [m for m in _live_matches(
+            re.finditer(_on_pat, low), low, _NEG_AFTER_WIDE)
+            # "don't add music": the ON-looking "add music" sits
+            # inside the OFF match, it is not an ON order.
+            if not any(o.start() <= m.start()
+                       and m.end() <= o.end()
+                       for o in _off_live)]
+        if _on_live and (not _off_live
+                         or _on_live[-1].start()
+                         > _off_live[-1].start()):
+            grab(on_type, on_value, _on_live[-1])
+        elif _off_live:
+            grab(rtype, value, _off_live[0])
 
     # footage-only / only real footage (not when corrected away:
     # "only real footage kaadhu, graphics tho cheyu")
