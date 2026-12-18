@@ -25,10 +25,10 @@ function mkUser(ch,email){ const bare=ch.repeat(24); store.set(`acct:${bare}`,JS
 // A: Allow given, no token -> pending, Allow SAVED, reused without re-ask
 const A=mkUser("a","a-easy@test.example");
 let r=await call("/api/servers/provision",{consent:true},A.tok);
-check("A provision no-token pending+needsToken+allowSaved", r.json&&r.json.pending&&r.json.needsToken&&r.json.allowSaved===true, JSON.stringify(r.json));
+check("A provision no-token -> Julie mini task herself + allowSaved (A-to-Z)", r.json&&r.json.pending&&!r.json.needsToken&&r.json.phoneTask&&r.json.allowSaved===true, JSON.stringify(r.json));
 check("A setupconsent saved server scope", (()=>{const c=JSON.parse(store.get(`setupconsent:${A.n}`)||"null");return c&&/server/.test(c.scope);})());
 r=await call("/api/servers/provision",{},A.tok);
-check("A second provision NO consent reuses Allow (needsToken, not needsAllow)", r.json&&r.json.needsToken&&!r.json.needsAllow, JSON.stringify(r.json));
+check("A second provision NO consent reuses Allow + same mini task (not needsAllow)", r.json&&r.json.phoneTask&&!r.json.needsAllow, JSON.stringify(r.json));
 // B: token card save auto-starts one server setup
 const B=mkUser("b","b-easy@test.example");
 r=await call("/api/keys/save",{provider:"cloudflare",key:TOKEN,consent:true,autoStartServer:true},B.tok);

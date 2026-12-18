@@ -91,9 +91,15 @@ const tasksOf = n => [...store.keys()].filter(k => k.startsWith(`phonetask:${n}:
     "Julie-created token sealed -> provision resumes automatically, own server name", { tk: tk.json, chain: chain && { serverName: chain.serverName } });
 }
 { const u = freshUser();
-  const r = await chat(u, "server setup cheyu go head");
-  check(tasksOf(u.num).length === 0 && r.json.pending && /OTP connected email/.test(r.json.reply || "") && !/token create cheyyi|password pampu/.test(r.json.reply || ""),
-    "no saved details -> honest pending, identity micro-step only, no technical ask", r.json);
+  // A-to-Z order-only (Ajju 2026-12-18): fresh account, no saved login,
+  // no setup password -> Julie seals her own setup password and creates
+  // the mini task herself. No stall, no false promise, no user step.
+  const r = await chat(u, "server setup cheyu");
+  const ts = tasksOf(u.num).filter(t => t.kind === "cf-own-server");
+  check(ts.length === 1 && ts[0].credSource === "account-email+setup-password-created" && ts[0].sub === "julie-own-test"
+    && !!store.get(`upass:${u.num}`) && /nene mini lo sign-in/.test(r.json.reply || "")
+    && !/token create cheyyi|password pampu|email pampu/.test(r.json.reply || ""),
+    "fresh account order-only -> Julie seals setup password + creates mini task herself", { r: r.json, ts });
 }
 console.log(`\nownserver: ${passes} PASS, ${fails} FAIL`);
 process.exit(fails ? 1 : 0);
