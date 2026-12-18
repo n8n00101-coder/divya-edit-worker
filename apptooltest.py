@@ -72,6 +72,15 @@ try:
     check(ok is False and "broken code" in res and "textContent" in res,
           "one-line script break is located by segment", res)
 
+    with open(os.path.join(tmp, "commentid.html"), "w") as f:
+        f.write("<html><body><!-- id='grand-total' -->"
+                "<script>var s=\"id='grand-total'\";"
+                "window.ExpenseApp={};</script></body></html>")
+    ok, res = tools["html_app_check"]["run"](
+        {"path": "commentid.html", "required_ids": ["grand-total"]})
+    check(ok is False and "grand-total" in res,
+          "id only in comment/JS string is not an element", res)
+
     ok, res = tools["html_app_check"]["run"]({"path": "../escape.html"})
     check(ok is False and "escapes" in res,
           "path escape refused", res)

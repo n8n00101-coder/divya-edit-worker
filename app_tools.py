@@ -30,8 +30,15 @@ const [htmlPath, specPath] = process.argv.slice(2);
 const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
 const html = fs.readFileSync(htmlPath, 'utf8');
 const out = { ids: {}, globals: {}, scriptError: '', scriptBlocks: 0 };
+// Ids must be real element attributes: an id mentioned only in an
+// HTML comment or a JS string is not an element (false-pass).
+const markup = html
+  .replace(/<!--[\s\S]*?-->/g, '')
+  .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+  .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 for (const id of spec.required_ids || []) {
-  out.ids[id] = html.includes('id="' + id + '"') || html.includes("id='" + id + "'");
+  out.ids[id] = new RegExp('<[^>]*\\bid\\s*=\\s*["\']' + esc(id) + '["\']', 'i').test(markup);
 }
 const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
 out.scriptBlocks = scripts.length;
