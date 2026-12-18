@@ -111,6 +111,34 @@ try:
     check(ok is True and "PASS" in res,
           "load handler runs, unquoted id counts", res)
 
+    with open(os.path.join(tmp, "missingel.html"), "w") as f:
+        f.write("<html><body><div id='app'></div><script>"
+                "document.getElementById('grand-total')"
+                ".textContent='0';window.A={};</script></body></html>")
+    ok, res = tools["html_app_check"]["run"]({"path": "missingel.html"})
+    check(ok is False and "null" in res,
+          "script wiring missing element fails, not stub pass", res)
+
+    with open(os.path.join(tmp, "timerboom.html"), "w") as f:
+        f.write("<html><body><div id='app'></div><script>"
+                "setTimeout(function(){throw new Error('timer boom')},0);"
+                "window.A={};</script></body></html>")
+    ok, res = tools["html_app_check"]["run"]({"path": "timerboom.html"})
+    check(ok is False and "timer boom" in res,
+          "setTimeout init error fails, not unrun pass", res)
+
+    with open(os.path.join(tmp, "dynamic.html"), "w") as f:
+        f.write("<html><body><div id='app'></div><script>"
+                "var d=document.createElement('div');d.id='row-1';"
+                "document.body.appendChild(d);"
+                "document.getElementById('row-1').textContent='x';"
+                "setTimeout(function(){window.A={ready:true}},0);"
+                "</script></body></html>")
+    ok, res = tools["html_app_check"]["run"](
+        {"path": "dynamic.html", "required_globals": ["A"]})
+    check(ok is True and "PASS" in res,
+          "dynamic element + timer init passes", res)
+
     ok, res = tools["html_app_check"]["run"]({"path": "../escape.html"})
     check(ok is False and "escapes" in res,
           "path escape refused", res)

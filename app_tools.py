@@ -53,11 +53,18 @@ const localStorage = {
 function makeEl() {
   return { children: [], style: {}, dataset: {}, value: '', textContent: '',
     innerHTML: '', classList: { add(){}, remove(){}, toggle(){}, contains(){ return false; } },
-    addEventListener(){}, appendChild(c){ this.children.push(c); return c; },
+    addEventListener(){}, appendChild(c){ this.children.push(c); registerEl(c); return c; },
     removeChild(){}, setAttribute(){}, getAttribute(){ return null; },
     querySelector(){ return makeEl(); }, querySelectorAll(){ return []; } };
 }
 const els = {};
+// Real ids from markup only: getElementById for an id that is not
+// in the markup must return null like a browser, else a script
+// wiring a typo'd/missing element passes unrun (false-pass).
+const markupIds = new Set();
+for (const m of markup.matchAll(/<[^>]*\sid\s*=\s*(?:["']([^"']+)["']|([^\s>]+))/gi))
+  markupIds.add(m[1] || m[2]);
+function registerEl(el) { if (el && el.id) { markupIds.add(el.id); els[el.id] = el; } }
 // Init usually lives in DOMContentLoaded/load handlers: capture and
 // fire them, else a broken init passes unrun (false-pass).
 const readyHandlers = [];
@@ -65,16 +72,27 @@ const captureReady = (type, fn) => {
   if ((type === 'DOMContentLoaded' || type === 'load') &&
       typeof fn === 'function') readyHandlers.push(fn);
 };
+const byId = id => markupIds.has(id) ? (els[id] ||= makeEl()) : null;
+const selId = sel => { const m = /^#([\w-]+)$/.exec(String(sel).trim());
+  return m ? m[1] : null; };
 const documentStub = {
-  getElementById: id => (els[id] ||= makeEl()),
-  querySelector: () => makeEl(), querySelectorAll: () => [],
+  getElementById: byId,
+  querySelector: sel => { const id = selId(sel);
+    return id === null ? makeEl() : byId(id); },
+  querySelectorAll: sel => { const id = selId(sel);
+    if (id === null) return []; const el = byId(id);
+    return el ? [el] : []; },
   createElement: () => makeEl(), addEventListener: captureReady,
   body: makeEl(), readyState: 'complete',
 };
 const windowStub = { localStorage, document: documentStub, console,
   addEventListener: captureReady };
 windowStub.window = windowStub;
+const timers = [];
+const setTimeoutStub = (fn) => { if (typeof fn === 'function') timers.push(fn); return timers.length; };
+windowStub.setTimeout = setTimeoutStub;
 const sandbox = { window: windowStub, document: documentStub, localStorage,
+  setTimeout: setTimeoutStub, clearTimeout(){},
   console, Date, Math, JSON, Number, String, Array, Object, parseFloat, parseInt, isNaN };
 sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
@@ -121,6 +139,7 @@ if (!out.scriptError) {
     for (const s of scripts) vm.runInContext(s, sandbox, { timeout: 5000 });
     for (const fn of readyHandlers) fn({ type: 'DOMContentLoaded' });
     if (typeof windowStub.onload === 'function') windowStub.onload();
+    for (let n = 0; timers.length && n < 50; n++) timers.shift()();
   } catch (e) { out.scriptError = String(e && e.message || e).slice(0, 300); }
 }
 for (const g of spec.required_globals || []) {
