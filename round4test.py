@@ -1240,6 +1240,28 @@ if abs(_st_fracs[("ring", (1920, 1080))]
 T("F6ad stroke width height-scaled, portrait exact",
   not _st_bad, f"bad={_st_bad} fracs={_st_fracs}")
 
+# F6ae: effects_lib._xf fixed portrait canvas/centre — a landscape layer
+# came back 1080x1920, scaled around (540,960) and clipped at the edge.
+import effects_lib as _el
+from PIL import Image as _Im, ImageDraw as _ID
+_xf_bad = []
+for _sz in ((1920, 1080), (1080, 1920)):
+    _L = _Im.new("RGBA", _sz, (0, 0, 0, 0))
+    _ID.Draw(_L).rectangle([_sz[0]//2-100, _sz[1]//2-100,
+                            _sz[0]//2+100, _sz[1]//2+100],
+                           fill=(255, 210, 0, 255))
+    _o = _el._xf(_L, s=1.1)
+    _bb = _o.getbbox()
+    if _o.size != _sz or not _bb:
+        _xf_bad.append((_sz, _o.size, _bb))
+    elif abs((_bb[0]+_bb[2])/2 - _sz[0]/2) > 2 or \
+            abs((_bb[1]+_bb[3])/2 - _sz[1]/2) > 2:
+        _xf_bad.append((_sz, "off-centre", _bb))
+    if _sz == (1080, 1920) and _bb != (429, 849, 652, 1072):
+        _xf_bad.append(("portrait changed", _bb))
+T("F6ae _xf canvas/centre from layer, portrait exact",
+  not _xf_bad, f"bad={_xf_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

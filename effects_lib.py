@@ -20,7 +20,8 @@ What lives here vs effects.py:
   * pick_fx      — pick a layer-safe emphasis effect by tags, avoiding
                    repeats; returns the effect NAME (a string).
 
-Layers are 1080x1920 RGBA (effects.W, effects.H).
+Layers are RGBA, portrait 1080x1920 (effects.W, effects.H) or landscape
+1920x1080; helpers derive canvas/centre from the layer, never assume portrait.
 """
 import math
 
@@ -88,13 +89,19 @@ def _p(t, st, d):
     return prog(t, st, d)
 
 
-def _xf(layer, dx=0, dy=0, sx=1.0, sy=1.0, s=None, rot=0.0, cx=W / 2, cy=H / 2):
+def _xf(layer, dx=0, dy=0, sx=1.0, sy=1.0, s=None, rot=0.0, cx=None, cy=None):
     """Non-uniform affine transform of an RGBA layer.
 
     Scale (sx, sy) around (cx, cy), rotate `rot` degrees, then shift by
     (dx, dy). If `s` is given it sets sx = sy = s (uniform scale).
     Returns the layer unchanged when the transform is the identity.
+    Canvas and default centre come from the layer itself, so a landscape
+    (1920x1080) layer stays landscape; portrait behaviour is unchanged.
     """
+    if cx is None:
+        cx = layer.size[0] / 2
+    if cy is None:
+        cy = layer.size[1] / 2
     if s is not None:
         sx = sy = s
     if sx == 1 and sy == 1 and rot == 0 and dx == 0 and dy == 0:
@@ -113,7 +120,7 @@ def _xf(layer, dx=0, dy=0, sx=1.0, sy=1.0, s=None, rot=0.0, cx=W / 2, cy=H / 2):
     id_, ie = -sn / sy, c / sy
     coeffs = (ia, ib, cx - ia * tx - ib * ty,
               id_, ie, cy - id_ * tx - ie * ty)
-    return layer.transform((W, H), Image.AFFINE, coeffs,
+    return layer.transform(layer.size, Image.AFFINE, coeffs,
                            resample=Image.BICUBIC)
 
 
