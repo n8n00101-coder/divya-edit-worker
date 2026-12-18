@@ -1616,6 +1616,27 @@ for _k in ("glow_dx", "glow_dy", "src_off", "pill_x",
 T("F6ar hark glow/source/pill H-scaled, portrait exact",
   not _om_bad, f"bad={_om_bad}")
 
+# F6as: hark card frame portrait-raw — radius 36, outline 3,
+# accent 40/12/12/6 ~1.8x relative height landscape lo;
+# title max_w W-70 margin 1.8% width vs portrait 3.2%.
+# H/W-scale, portrait exact.
+import hark_render as _hr6as
+_fm_bad = []
+_pfm = _hr6as._card_frame_metrics(1920)
+if _pfm != {"radius": 36, "outline": 3, "accent_x": 40,
+            "accent_top": 12, "accent_h": 12, "accent_r": 6}:
+    _fm_bad.append(("portrait drift", _pfm))
+_lfm = _hr6as._card_frame_metrics(1080)
+if _lfm != {"radius": 20, "outline": 2, "accent_x": 22,
+            "accent_top": 7, "accent_h": 7, "accent_r": 3}:
+    _fm_bad.append(("landscape", _lfm))
+if _hr6as._title_max_w(1080) != 1010:
+    _fm_bad.append(("title portrait", _hr6as._title_max_w(1080)))
+if _hr6as._title_max_w(1920) != 1796:
+    _fm_bad.append(("title landscape", _hr6as._title_max_w(1920)))
+T("F6as hark card frame/title margin scaled, portrait exact",
+  not _fm_bad, f"bad={_fm_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

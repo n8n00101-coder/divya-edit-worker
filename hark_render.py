@@ -46,6 +46,28 @@ def _card_overlay_metrics(height):
         "pill_outline": r(2),
     }
 
+def _card_frame_metrics(height):
+    """Glass-card frame + top accent geometry. dec18: corner
+    radius 36, outline 3 and accent inset 40 / top 12 /
+    height 12 / radius 6 were portrait-raw — on 1920x1080
+    each read ~1.8x heavier relative to frame height.
+    Scale with frame height; portrait exact."""
+    k = height / 1920
+    r = lambda v: max(1, round(v * k))
+    return {"radius": r(36), "outline": r(3),
+            "accent_x": r(40), "accent_top": r(12),
+            "accent_h": r(12), "accent_r": r(6)}
+
+
+def _title_max_w(width):
+    """Title fit width. dec18: W-70 left a 35px side margin
+    on any canvas — 3.2% of portrait width but only 1.8%
+    of landscape, so long titles ran to the frame edge.
+    Scale the 70px total margin with frame width;
+    portrait exact (1010)."""
+    return width - round(70 * width / 1080)
+
+
 BLK = (10, 10, 10); GRY = (150, 150, 150)
 
 
@@ -984,11 +1006,11 @@ def _render_film_canvas(plan, words, voice_wav, bg_clips, out_path):
             _tsz = 66 if W > H else 94
             if len(title) > 0:
                 _text_c(d, W // 2, ty, str(title[0]),
-                        _fit_font(d, str(title[0]), _tsz, max_w=W - 70),
+                        _fit_font(d, str(title[0]), _tsz, max_w=_title_max_w(W)),
                         WHI, glow=(80, 80, 80))
             if len(title) > 1:
                 _text_c(d, W // 2, ty + int(_tsz * 1.15), str(title[1]),
-                        _fit_font(d, str(title[1]), _tsz, max_w=W - 70),
+                        _fit_font(d, str(title[1]), _tsz, max_w=_title_max_w(W)),
                         RED, glow=(90, 0, 0))
             # glass card with beat-entry ease
             cx0, cy0 = int(zones["card"][0] * W), int(
@@ -1012,13 +1034,19 @@ def _render_film_canvas(plan, words, voice_wav, bg_clips, out_path):
                       115 if _mode == "footage_card" else
                       int(plan.get("card_alpha") or 215)
                       if plan.get("tab_style") else 215)
-            cd.rounded_rectangle([cx0, cy0, cx1, cy1], radius=36,
+            _fm = _card_frame_metrics(H)
+            cd.rounded_rectangle([cx0, cy0, cx1, cy1],
+                                 radius=_fm["radius"],
                                  fill=(26, 30, 48, int(_alpha * ea)),
                                  outline=(220, 220, 220,
-                                          int(170 * ea)), width=3)
-            cd.rounded_rectangle([cx0 + 40, cy0 + 12, cx1 - 40,
-                                  cy0 + 24], radius=6,
-                                 fill=(255, 196, 0, int(200 * ea)))
+                                          int(170 * ea)),
+                                 width=_fm["outline"])
+            cd.rounded_rectangle(
+                [cx0 + _fm["accent_x"], cy0 + _fm["accent_top"],
+                 cx1 - _fm["accent_x"],
+                 cy0 + _fm["accent_top"] + _fm["accent_h"]],
+                radius=_fm["accent_r"],
+                fill=(255, 196, 0, int(200 * ea)))
             d = ImageDraw.Draw(im, "RGBA")
             _om = _card_overlay_metrics(H)
             pill = str(b.get("pill", ""))
