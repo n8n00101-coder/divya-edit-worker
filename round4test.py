@@ -1217,6 +1217,29 @@ if abs(_fracs[(1920, 1080)] - _fracs[(1080, 1920)]) > 0.008:
 T("F6ac zoom/glow blur radius height-scaled, portrait exact",
   not _bl_bad, f"bad={_bl_bad} fracs={_fracs}")
 
+# F6ad (dec18): draw_on_line/underline/circle/ring stroke width
+# portrait-raw — underline was 0.74% of landscape height vs 0.42%
+# portrait (~1.8x heavier). Height-scaled now; thickness fraction
+# must match across canvases and portrait stays exact (8px).
+_st_bad = []
+_st_fracs = {}
+for _sz in [(1920, 1080), (1080, 1920)]:
+    _u = _fxm.underline_draw(100, _sz[0]-100, _sz[1]//2, 1, 0, size=_sz)
+    _bb = _u.getchannel("A").getbbox()
+    _st_fracs[_sz] = (_bb[3]-_bb[1])/_sz[1]
+    if _sz == (1080, 1920) and (_bb[3]-_bb[1]) != 8:
+        _st_bad.append(("portrait underline", _bb))
+    _r = _fxm.ring_fill(_sz[0]//2, _sz[1]//2, 200, 50, 2, 0, size=_sz)
+    _st_fracs[("ring", _sz)] = sum(
+        1 for v in _r.getchannel("A").getdata() if v > 0)/_sz[1]
+if abs(_st_fracs[(1920, 1080)] - _st_fracs[(1080, 1920)]) > 0.0015:
+    _st_bad.append(_st_fracs)
+if abs(_st_fracs[("ring", (1920, 1080))]
+       - _st_fracs[("ring", (1080, 1920))]) > 1.5:
+    _st_bad.append(_st_fracs)
+T("F6ad stroke width height-scaled, portrait exact",
+  not _st_bad, f"bad={_st_bad} fracs={_st_fracs}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

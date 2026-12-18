@@ -133,6 +133,9 @@ def typewriter(draw_fn, text, t, st=0, cps=22):                                 
 def draw_on_line(points, t, st=0, d=.6, col=(255, 210, 0, 255), w=6, size=None):                         # growth, health, compare
     """stroke draws itself along a polyline (chart lines, heartbeat, arrows)."""
     p = smoother(prog(t, st, d)); L = blank(size); dr = ImageDraw.Draw(L)
+    # dec18: stroke width is portrait px — height-scale so landscape
+    # underline/circle/line is not ~1.8x heavier vs frame height.
+    w = max(1, round(w*L.height/1920))
     seg = [math.dist(points[i], points[i+1]) for i in range(len(points)-1)]; tot = sum(seg)*p
     pts = [points[0]]
     for i, s in enumerate(seg):
@@ -182,6 +185,7 @@ def count_up(t, st, d, target, fmt="{:,.0f}", ease_fn=out_expo):                
     return fmt.format(target*ease_fn(prog(t, st, d)))
 def ring_fill(cx, cy, r, pct, t, st, d=.9, col=(255, 210, 0, 255), bg=(255, 255, 255, 40), w=26, size=None):   # number (percent)
     L = blank(size); dr = ImageDraw.Draw(L); box = [cx-r, cy-r, cx+r, cy+r]
+    w = max(1, round(w*L.height/1920))  # dec18: portrait-px stroke, height-scaled
     dr.arc(box, 0, 360, fill=bg, width=w)
     e = -90+360*pct/100*out_cubic(prog(t, st, d))
     if e > -90: dr.arc(box, -90, e, fill=col, width=w)
