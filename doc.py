@@ -3309,6 +3309,15 @@ def camera(im, idx, t, d, mood, move="push"):
     cw, ch = W / z, H / z; x0 = (W - cw) / 2 + dx + sx; y0 = (H - ch) / 2 + dy + sy
     return im.crop((int(x0), int(y0), int(x0 + cw), int(y0 + ch))).resize((W, H), Image.BILINEAR)
 
+def _outro_metrics():
+    # dec18: end-card font 96 / line 130 / JULIE 110 / gap 120 were
+    # portrait-raw — on 1920x1080 the question font was 8.9% of frame
+    # height (vs 5% portrait) and the block crowded the short canvas.
+    # Scale with H like captions/label; portrait exact.
+    k = H / 1920
+    return (max(1, round(96 * k)), max(1, round(130 * k)),
+            max(1, round(110 * k)), max(1, round(120 * k)))
+
 _OUTRO = {}
 def outro(p, t):
     # v36 (Blind E4): the end card is 1 s — a QUESTION to the viewers +
@@ -3334,7 +3343,8 @@ def outro(p, t):
     im = background(p["scenes"][-1]["mood"], p.get("look"), p["scenes"][-1].get("section"))
     d = ImageDraw.Draw(im)
     q = (p.get("end_question") or "Did you know this?").strip().upper()
-    f = anton(96)
+    _of, _oline, _ojulie, _ogap = _outro_metrics()
+    f = anton(_of)
     lines, cur = [], ""
     for w in q.split():
         test = (cur + " " + w).strip()
@@ -3351,13 +3361,13 @@ def outro(p, t):
     # dec18: y=700 was portrait-only — on a 1920x1080 long the JULIE
     # line sat at y~1070-1210 and clipped off the bottom. Centre the
     # block when the canvas is shorter; portrait keeps y=700 exactly.
-    _block = len(lines[:2]) * 130 + 120 + 110
+    _block = len(lines[:2]) * _oline + _ogap + _ojulie
     y = min(700, max(40, (H - _block) // 2))
     for ln in lines[:2]:
         w = d.textlength(ln, font=f); d.text(((W - w) / 2, y), ln, font=f, fill=(255, 255, 255))
-        y += 130
-    f2 = anton(int(110 * max(k, 0.2)))
-    w = d.textlength("JULIE", font=f2); d.text(((W - w) / 2, y + 120), "JULIE", font=f2, fill=acc)
+        y += _oline
+    f2 = anton(int(_ojulie * max(k, 0.2)))
+    w = d.textlength("JULIE", font=f2); d.text(((W - w) / 2, y + _ogap), "JULIE", font=f2, fill=acc)
     if _okey is not None:
         if len(_OUTRO) >= 8:
             _OUTRO.clear()

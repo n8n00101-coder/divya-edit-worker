@@ -917,6 +917,18 @@ T("F6l source line shrinks to fit, short line exact 34px",
   and _sl_bb[0] > 0 and _sl_bb[2] < 720,
   f"long size={_VL.source_font(_long_src).size} bbox={_sl_bb}")
 
+# F6m (dec18): outro end-card 96/130/110/120 portrait-raw — landscape
+# question font 8.9% of height vs 5% portrait.
+import doc as _docm
+_docm.W, _docm.H = 1080, 1920
+_om_p = _docm._outro_metrics()
+_docm.W, _docm.H = 1920, 1080
+_om_l = _docm._outro_metrics()
+_docm.W, _docm.H = 1080, 1920
+T("F6m outro metrics scale to canvas, portrait exact",
+  _om_p == (96, 130, 110, 120) and _om_l == (54, 73, 62, 68),
+  f"portrait={_om_p} landscape={_om_l}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
