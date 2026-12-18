@@ -12,9 +12,10 @@ Proves:
   - attempt > 2 is refused by the plumbing itself;
   - a missing identity field (name/phone) is ASKED in chat and the
     user's own value is used — never invented;
-  - a captcha routes to the Take-Control gate (kind=captcha ask) and
-    flow_kaggle contains no solver call; an incomplete gate fails
-    labelled wall captcha:take-control-incomplete;
+  - a captcha routes to the teach-first gate (kind=captcha asks,
+    attempt 1+2) and flow_kaggle contains no solver call; an
+    unanswered gate raises labelled wall captcha:fallback
+    (run_flow turns it into the resumable fallback chain);
   - the happy path: register -> email code -> phone code -> API token
     download -> sealed pair -> self-test passes -> result done with
     extra.created.
@@ -228,6 +229,7 @@ def fake_goto_factory(page):
 
 TC_CALLS = []
 setup.take_control = lambda page, job, cfg, reason="captcha": TC_CALLS.append(reason) or True
+REAL_MAYBE_CAPTCHA = setup.maybe_captcha
 setup.maybe_captcha = lambda page: True
 setup.pause_for_email_verify = lambda page, job, cfg: False
 
@@ -273,19 +275,30 @@ SIM["otp_phone"] = "730215"
 import inspect
 check("solve_" not in inspect.getsource(setup.flow_kaggle),
       "captcha: flow_kaggle contains no solver call")
-reset(); TC_CALLS.clear()
-setup.take_control = lambda page, job, cfg, reason="captcha": TC_CALLS.append(reason) or False
+reset(); TC_CALLS.clear(); SIM["answer"] = False
+# Teach-first gate (2026-12-18): run the REAL maybe_captcha — stubbing
+# it True (the old Take-Control contract) let the flow walk past a
+# visible captcha with no ask at all. Unanswered asks must teach
+# again once, then raise the labelled fallback wall.
+setup.maybe_captcha = REAL_MAYBE_CAPTCHA
 page = FakePage(STATES, make_clicks(SIM["otp_phone"]))
 page.on_click = lambda p, key: None  # the submit lands ON the captcha; it stays up
 def goto_cap(p, url, cfg=None):
     p.url = url; p.load("captcha"); return True
 setup.goto = goto_cap
-res = setup.flow_kaggle(page, dict(job), dict(setup.FLOWS["kaggle"]))
-cap_asks = [p["awaiting"] for p in PROGRESS if p.get("awaiting", {}).get("kind") == "captcha"]
-check(len(cap_asks) == 1 and TC_CALLS == ["captcha"], "captcha: one kind=captcha ask + Take-Control gate used")
-check(res["status"] == "failed" and res["extra"].get("wall") == "captcha:take-control-incomplete",
-      "captcha: incomplete gate fails labelled, never solved silently")
-setup.take_control = lambda page, job, cfg, reason="captcha": TC_CALLS.append(reason) or True
+wall = None
+try:
+    setup.flow_kaggle(page, dict(job), dict(setup.FLOWS["kaggle"]))
+except setup.SetupSafetyStop as e:
+    wall = e.wall
+cap_asks = list({p["awaiting"]["id"]: p["awaiting"] for p in PROGRESS
+                 if p.get("awaiting", {}).get("kind") == "captcha"}.values())
+check([a["attempts"] for a in cap_asks] == [1, 2] and TC_CALLS == [],
+      f"captcha: teach-first kind=captcha asks attempt 1+2, no Take-Control/solver (got {[a['attempts'] for a in cap_asks]}, tc={TC_CALLS})")
+check(wall == "captcha:fallback",
+      f"captcha: unanswered gate raises labelled captcha:fallback (got {wall})")
+setup.maybe_captcha = lambda page: True
+SIM["answer"] = True
 
 # ---------------- missing identity: asked, never invented ----------------
 reset(jobrec_extra={"userName": "", "userPhone": ""})
