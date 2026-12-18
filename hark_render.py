@@ -303,10 +303,21 @@ def _shrink_metrics(height):
             "step": r(4)}
 
 
-def _draw_wrapped_c(d, cx, y, s, size, fill, max_w=880,
+def _default_max_w(width):
+    """Default wrapped/fit text width. dec18: max_w=880 default
+    was portrait-raw — 81.5% of portrait width but only 45.8%
+    of landscape 1920, so a caller omitting max_w would shrink
+    landscape text into a narrow column. Scale with frame
+    width; portrait exact (880)."""
+    return round(880 * width / 1080)
+
+
+def _draw_wrapped_c(d, cx, y, s, size, fill, max_w=None,
                     glow=None, max_lines=3):
     """Wrapped centered text that always fits max_w: shrink the
     font until the wrap fits max_lines (D3 truncation fix)."""
+    if max_w is None:
+        max_w = _default_max_w(W)
     _sm = _shrink_metrics(H)
     sz = int(size)
     while sz > _sm["wrapped_floor"]:
@@ -323,9 +334,11 @@ def _draw_wrapped_c(d, cx, y, s, size, fill, max_w=880,
     return y + len(lines) * lh
 
 
-def _fit_font(d, s, size, max_w=880):
+def _fit_font(d, s, size, max_w=None):
     """Shrink-to-fit: label text never clips at the card edge
     (best-method 2026-12-04 frame defect: '...LIGHTING UP PAI')."""
+    if max_w is None:
+        max_w = _default_max_w(W)
     _sm = _shrink_metrics(H)
     sz = int(size)
     while sz > _sm["fit_floor"]:

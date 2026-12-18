@@ -1923,6 +1923,21 @@ for _s, _f, _fl, _want in [(15,0.09,2,1),(15,0.12,3,2),
 T("F6bi hark icon stroke floors H-scaled, portrait exact",
   not _is_bad, f"bad={_is_bad}")
 
+# F6bj: _draw_wrapped_c/_fit_font default max_w=880 portrait-raw
+# (81.5% portrait width, 45.8% landscape). Default W-scaled,
+# portrait exact.
+_mw_bad = []
+if _hr6aw._default_max_w(1080) != 880:
+    _mw_bad.append(("portrait", _hr6aw._default_max_w(1080)))
+if _hr6aw._default_max_w(1920) != 1564:
+    _mw_bad.append(("landscape", _hr6aw._default_max_w(1920)))
+import inspect as _insp
+for _fn in (_hr6aw._draw_wrapped_c, _hr6aw._fit_font):
+    if _insp.signature(_fn).parameters["max_w"].default is not None:
+        _mw_bad.append(("default", _fn.__name__))
+T("F6bj hark default max_w W-scaled, portrait exact",
+  not _mw_bad, f"bad={_mw_bad}")
+
 
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
