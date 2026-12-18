@@ -79,3 +79,18 @@ default). One whole-task Allow covers it.
 - Main screen stays the user's; Julie works only in mini/desktop
   surface. Server build: mini sign-in with saved details, or Linux
   surface — Julie decides, user involved in nothing.
+
+## Account creation surface decision (Ajju 2026-12-18 18:11)
+Edhi better — server aa, mini aa? Julie decides per task:
+- API/server route possible -> SERVER lo ne chesthundhi (fast,
+  cheap, no screen). Account creation default idhe.
+- User phone/device, Yes prompt, SMS-OTP, app-only, device-bound
+  check kavali ante -> user phone lo MINI, humanized control
+  (natural tap/scroll/type timing, verify each step, recover),
+  Julie herself, user not involved. "User kavali" anna chota mini
+  petti, user lekunda aa phone ne Julie control tho pani finish
+  avvali — adhe point.
+- Saved email/password Julie fills herself; OTP connected email
+  nunchi Julie ye; Yes clicks Julie ve, one whole-task Allow tho.
+- Captcha ask-first, never bypass. No fake identity/accounts;
+  required-terms boxes maatrame, recorded consent tho.

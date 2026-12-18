@@ -12697,6 +12697,19 @@ function taskSurfaceRoute(raw) {
     return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "sign-in/Yes/OTP needs screen" };
   if (/\b(translate|translation|bhasha marchu|language marchu)\b/.test(t) && /\b(app lo|insta|instagram|youtube|whatsapp|screen|mini)\b/.test(t))
     return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "in-app translation needs screen" };
+  // Account creation (Ajju 2026-12-18 18:11): Julie decides surface.
+  // API/server route possible -> server (fast, cheap, no screen).
+  // Needs the user's phone/device, Yes prompt, SMS-OTP, app-only or
+  // device-bound check -> mini on the user's own phone, humanized
+  // control (natural tap/scroll/type timing, verify each step,
+  // recover), Julie herself, user not involved. Where "user kavali"
+  // would normally be said, Julie puts mini there instead and
+  // finishes on that phone without the user.
+  if (/\b(account|signup|sign[- ]?up|register|registration)\b/.test(t) && /\b(create|cheyu|cheyyi|open|chesko|start)\b/.test(t)) {
+    if (/\b(phone lo|mobile lo|app lo|app lone|mini|device|sms|yes prompt|yes click|mobile number|phone number verify)\b/.test(t))
+      return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, humanized: true, reason: "account creation needs user's phone/device/Yes/SMS/app — humanized mini, user not involved" };
+    return { ...base, route: "api", surface: "own-server", needsScreen: false, fallback: "mini-if-screen-step", reason: "account creation API/server route first; humanized mini only if a phone/Yes/OTP/app step appears" };
+  }
   if (/\b(server setup|api keys?|keys setup|supabase|app build|video|reel create)\b/.test(t))
     return { ...base, route: "api", surface: "own-server", needsScreen: false, reason: "API/server route first; mini only if a screen step appears" };
   return { ...base, route: "api", surface: "own-server", needsScreen: false, reason: "default API/server route" };
@@ -12778,7 +12791,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     }
     const pt = await chatPhoneTaskCreate(env, u.n, raw).catch(() => null);
     if (pt) {
-      try { const t2 = await sixPhoneTaskGet(env, u.n, pt.id); if (t2) { t2.route = scr.route; t2.surface = scr.surface; t2.otp = scr.otp; t2.yes = scr.yes; t2.captcha = scr.captcha; await sixPhoneTaskPut(env, u.n, t2); } } catch {}
+      try { const t2 = await sixPhoneTaskGet(env, u.n, pt.id); if (t2) { t2.route = scr.route; t2.surface = scr.surface; t2.otp = scr.otp; t2.yes = scr.yes; t2.captcha = scr.captcha; t2.humanized = !!scr.humanized; await sixPhoneTaskPut(env, u.n, t2); } } catch {}
       return { reply: en ? "I am entering my mini and doing this myself — you don't need to open or do anything, your main screen stays yours. If an OTP comes to your connected email I will read and enter it myself; Yes clicks are mine too. Only a captcha will I ask you about first." : "Nene mini loki velli idhi chesthunna — nuvvu open cheyyalsina pani ledhu, em cheyyalsina pani ledhu, nee main screen needhe. OTP nee connected email ki vaste nene chadivi enter chestha; Yes clicks kuda naave. Captcha vaste maatrame mundhu adugutha.", intent: "screentask", route: scr.route, surface: scr.surface, pending: true, pending_job: pt.id, action: { type: "phonetask", id: pt.id, goal: raw } };
     }
     const rec = await chatPendingJob(env, u.n, "screen-task", { request: raw.slice(0, 600), route: scr.route, surface: scr.surface });

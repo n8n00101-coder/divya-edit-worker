@@ -109,5 +109,24 @@ const tasksOf = n => [...store.keys()].filter(k => k.startsWith(`phonetask:${n}:
   const step = await call("POST", "/api/phone-task/step", { id: t.id, driver: "d1", snapshot: { text: "Enter verification code", elements: [] } }, { authorization: `Bearer ${u.tok}` });
   check(step.json.action && step.json.action.action === "wait", "no connected email yet -> Julie waits/retries herself", step.json);
 }
+// 7. Account creation, API possible -> server route, no screen task
+{ const u = freshUser();
+  const r = await chat(u, "api tho account create cheyu");
+  const ts = tasksOf(u.num).filter(t => t.kind === "chat");
+  check(ts.length === 0 && r.json.route !== "mini", "account creation API -> server route, no mini task", { r: r.json, ts });
+}
+// 8. Account creation needing phone/Yes -> humanized mini, user free
+{ const u = freshUser();
+  const r = await chat(u, "phone lo account create cheyu yes prompt vasthe nuve click cheyu");
+  const ts = tasksOf(u.num).filter(t => t.kind === "chat");
+  check(r.json.intent === "screentask" && r.json.route === "mini" && ts.length === 1 && ts[0].humanized === true
+    && !/tap cheyyi|open cheyyi|nuvvu cheyyi/.test(r.json.reply || ""),
+    "account creation device/Yes -> humanized mini, user not involved", { r: r.json, ts });
+}
+// 9. App-only account creation -> mini
+{ const u = freshUser();
+  const r = await chat(u, "app lo account create cheyu sms otp vastundhi");
+  check(r.json.intent === "screentask" && r.json.route === "mini", "app-only/SMS account creation -> mini", r.json);
+}
 console.log(`\nminiroute: ${passes} PASS, ${fails} FAIL`);
 process.exit(fails ? 1 : 0);
