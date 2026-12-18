@@ -9775,9 +9775,9 @@ async function appKeys(req, env, u, p, body, lang) {
     // button hunt. Token stays saved even if setup cannot start yet;
     // serverSetup reports that honestly (never fake ready).
     if (prov === "cloudflare" && body.autoStartServer === true) {
-      const ss = await serversProvision(env, u, { consent: true }, lang).catch(() => null);
+      const ss = await serversProvision(env, u, { consent: true, serverName: /^[a-z][a-z0-9-]{2,40}$/.test(String(body.serverName || "").trim().toLowerCase()) ? String(body.serverName).trim().toLowerCase() : "julie-own-test" }, lang).catch(() => null);
       const serverSetup = ss && ss.ok ? { ok: true, started: true, job: ss.job || null }
-        : { ok: false, started: false, pending: !!(ss && ss.pending), needsToken: !!(ss && ss.needsToken), alreadyRunning: !!(ss && ss.alreadyRunning), error: (ss && ss.error) || (en ? "Token saved, but server setup did not start yet." : "Token save ayyindhi, kaani server setup inka start avvaledu.") };
+        : { ok: false, started: false, pending: !!(ss && ss.pending), needsToken: !!(ss && ss.needsToken), alreadyRunning: !!(ss && ss.alreadyRunning), alreadySetUp: !!(ss && ss.alreadySetUp), error: (ss && ss.error) || (en ? "Token saved, but server setup did not start yet." : "Token save ayyindhi, kaani server setup inka start avvaledu.") };
       return appJson(req, { ok: true, provider: prov, who: res.who, serverSetup });
     }
     return appJson(req, { ok: true, provider: prov, who: res.who });
@@ -15636,7 +15636,9 @@ async function serversProvision(env, u, body, lang) {
   // above passes only on a real stored grant.
   const autoAdd = !MULTI_ACCOUNT_SETUP_DISABLED && !!(body && body.autoAdd);
   const cap = MULTI_ACCOUNT_SETUP_DISABLED ? 1 : (autoAdd ? MAX_BACKUPS : NORMAL_MAX_BACKUPS);
-  if (cur.servers.length >= cap) return { ok: false, alreadyRunning: false, allowSaved: true, alreadySetUp: true, error: en ? "One authorized server is already set up — multi-account server pools are disabled." : "Okka authorized server already undhi — multi-account server pools disabled." };
+  let healthyCount = 0;
+  for (const sv of cur.servers) { if (await serverHealthOk(String(sv.base || "").replace(/\/+$/, "")).catch(() => false)) healthyCount++; }
+  if (healthyCount >= cap) return { ok: false, alreadyRunning: false, allowSaved: true, alreadySetUp: true, error: en ? "One authorized server is already set up — multi-account server pools are disabled." : "Okka authorized server already undhi — multi-account server pools disabled." };
   const prev = parseRec(await env.KV.get(`setupchain:${u.n}`));
   if (prev) { const stalled = await setupWatchdog(env, u.n, prev).catch(() => null); if (!stalled) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true }; }
   const email = String((u.acct && u.acct.email) || "").trim().slice(0, 120);
@@ -15671,7 +15673,7 @@ async function serversProvision(env, u, body, lang) {
   for (const prov of ["groq", "openrouter", "gemini", "custom"]) { const f = await openKeyAny(env, u.n, prov, email).catch(() => ({ key: "" })); if (f.key) seed.keys[prov] = f.key; }
   if (seed.h && seed.h.length > 500000) seed.h = "";
   const storedPassS = await openSetupPass(env, u.n).catch(() => "");
-  const serverName = /^[a-z][a-z0-9-]{2,40}$/.test(String((body && body.serverName) || "").trim().toLowerCase()) ? String(body.serverName).trim().toLowerCase() : "";
+  const serverName = /^[a-z][a-z0-9-]{2,40}$/.test(String((body && body.serverName) || "").trim().toLowerCase()) ? String(body.serverName).trim().toLowerCase() : "julie-own-test";
   const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email, serverName, pass: storedPassS || setupPass(), at: Date.now(), browser: "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && (u.acct.phone || u.acct.pphone)) || "", startId: null, serverOnly: true, noAccountCreate: true, autoAdd, seed };
   await env.KV.put(`setupchain:${u.n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
   // Auto-add episode: 3 extra servers, one per registration (see
