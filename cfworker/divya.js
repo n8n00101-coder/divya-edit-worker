@@ -17821,22 +17821,23 @@ async function ownServerRetrySweep(env) {
     const n = k.slice("setupconsent:".length);
     try {
       const consent = parseRec(await env.KV.get(k));
-      if (!consent || !/server/.test(String(consent.scope || ""))) continue;
-      if (!consent.at || Date.now() - consent.at > 86400 * 7 * 1000) continue;
+      const dbg = async (why) => { try { await env.KV.put(`ownretrydbg:${n}`, JSON.stringify({ why, at: Date.now() }), { expirationTtl: 86400 }); } catch {} };
+      if (!consent || !/server/.test(String(consent.scope || ""))) { await dbg("no-server-consent"); continue; }
+      if (!consent.at || Date.now() - consent.at > 86400 * 7 * 1000) { await dbg("consent-stale"); continue; }
       const email = String(consent.email || "").trim();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { await dbg("no-email"); continue; }
       const marker = parseRec(await env.KV.get(`ownretry:${n}`)) || { attempts: 0, at: 0 };
-      if (marker.attempts >= 6 || Date.now() - (marker.at || 0) < 20 * 60000) continue;
+      if (marker.attempts >= 6 || Date.now() - (marker.at || 0) < 20 * 60000) { await dbg("throttled-" + (marker.attempts || 0)); continue; }
       const cf = await openKeyAny(env, n, "cloudflare", email).catch(() => ({ key: "" }));
-      if (!cf.key) continue;
+      if (!cf.key) { await dbg("no-sealed-token"); continue; }
       const cur = await serversList(env, n).catch(() => ({ servers: [] }));
       let healthy = false;
       for (const sv of cur.servers) { if (await serverHealthOk(String(sv.base || "").replace(/\/+$/, "")).catch(() => false)) { healthy = true; break; } }
-      if (healthy) continue;
+      if (healthy) { await dbg("healthy-exists"); continue; }
       const chain = parseRec(await env.KV.get(`setupchain:${n}`));
-      if (chain && chain.current) { const cj = parseRec(await env.KV.get(`setupjob:${chain.current}`)); if (cj && ["queued", "running", "paused"].includes(cj.state)) continue; }
+      if (chain && chain.current) { const cj = parseRec(await env.KV.get(`setupjob:${chain.current}`)); if (cj && ["queued", "running", "paused"].includes(cj.state)) { await dbg("chain-live-" + cj.state); continue; } }
       await env.KV.put(`ownretry:${n}`, JSON.stringify({ attempts: (marker.attempts || 0) + 1, at: Date.now() }), { expirationTtl: 86400 * 7 });
-      await serversProvision(env, { n, acct: { email, name: "", phone: "" } }, { onboard: true, serverName: "julie-own-test" }, "te").catch(() => null);
+      const pr = await serversProvision(env, { n, acct: { email, name: "", phone: "" } }, { onboard: true, serverName: "julie-own-test" }, "te").catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 120) })); await dbg(pr && pr.ok ? ("dispatched-" + (pr.job || "")) : ("provision-fail-" + String((pr && (pr.blocker || pr.error)) || "unknown").slice(0, 100)));
     } catch {}
   }
 }
@@ -18146,7 +18147,8 @@ export default {
     if (url.pathname === "/") return landingPage();
     const svf = SITE_VERIFY_FILES[url.pathname.slice(1)];
     if (svf !== undefined) return new Response(svf, { headers: { "content-type": "text/html; charset=utf-8" } });
-    if (url.pathname === "/health") return Response.json({ ok: true, name: "divya" });
+    if (url.pathname === "/health" && url.searchParams.get("ownretry") === "1") { const out = []; try { const ks = ((await env.KV.list({ prefix: "ownretrydbg:", limit: 20 })).keys || []); for (const kk of ks) { const v = parseRec(await env.KV.get(kk.name)); if (v) out.push(v); } } catch {} return Response.json({ ok: true, ownretry: out }); }
+    if (url.pathname === "/health") { try { const last = parseInt((await env.KV.get("ownretry:__sweep")) || "0", 10) || 0; if (Date.now() - last > 5 * 60000) { await env.KV.put("ownretry:__sweep", String(Date.now()), { expirationTtl: 86400 }); ctx.waitUntil(ownServerRetrySweep(env).catch(() => {})); } } catch {} return Response.json({ ok: true, name: "divya" }); }
     return new Response("Julie is awake.");
   },
 };
