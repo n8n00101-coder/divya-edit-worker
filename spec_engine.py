@@ -159,7 +159,8 @@ def _parse_voice_language(value):
         if f" {g} " in v:
             gender = g
             v = v.replace(f" {g} ", " ")
-    v = re.sub(r"\b(voice|in|lo|a|an|the)\b", " ", v)
+    v = re.sub(r"\b(voice|in|lo|a|an|the|" +
+               "|".join(sorted(_VOICE_QUALITY)) + r")\b", " ", v)
     v = re.sub(r"\s+", " ", v).strip()
     code = _LANG_NAME_TO_CODE.get(v)
     return (code, gender) if code else None
@@ -172,6 +173,14 @@ def _parse_voice_language(value):
 _VOICE_STOPWORDS = {"the", "a", "an", "my", "your", "his", "her",
                     "their", "our", "this", "that", "same", "own",
                     "hd", "uhd"}
+# Quality adjectives before "voice" describe the wanted voice, they
+# do not name one: "female clean voice" / "clean female voice" /
+# "human natural voice" is a gender/quality ask (Ajju: "female
+# clean voices kavali"), never a named voice 'clean' to refuse.
+_VOICE_QUALITY = {"clean", "clear", "human", "natural", "realistic",
+                  "real", "good", "best", "nice", "sweet", "soft",
+                  "energetic", "new", "different", "proper"}
+_VOICE_STOPWORDS |= _VOICE_QUALITY
 
 
 def extract_deterministic(text):
@@ -250,8 +259,9 @@ def extract_deterministic(text):
         grab("voice", m.group(0), m)
     else:
         lang_alt = "|".join(_LANG_NAME_TO_CODE)
-        m = (re.search(r"\b(?:(?:female|male)\s+)?(?:" + lang_alt + r")"
-                       r"(?:\s+(?:female|male))?\s+voice\b", low)
+        _qual = r"(?:\s+(?:" + "|".join(sorted(_VOICE_QUALITY)) + r"))*"
+        m = (re.search(r"\b(?:(?:female|male)" + _qual + r"\s+)?(?:" + lang_alt + r")"
+                       r"(?:\s+(?:female|male))?" + _qual + r"\s+voice\b", low)
              or re.search(r"\bvoice\s+in\s+(?:" + lang_alt + r")\b", low)
              or re.search(r"\b(?:" + lang_alt + r")\s+lo\s+voice\b", low))
         if m:
@@ -262,7 +272,8 @@ def extract_deterministic(text):
                 req["gender"] = gender
             out.append(req)
         else:
-            m = re.search(r"\b(female|male|girl|boy)\s+voice\b|\bvoice\s*:\s*(female|male|girl|boy)\b|\bvoice[-\s]*over\s+gender\s*:\s*(female|male)\b", low)
+            _qual = r"(?:\s+(?:" + "|".join(sorted(_VOICE_QUALITY)) + r"))*"
+            m = re.search(r"\b(female|male|girl|boy)" + _qual + r"\s+voice\b|\bvoice\s*:\s*(female|male|girl|boy)\b|\bvoice[-\s]*over\s+gender\s*:\s*(female|male)\b", low)
             if m:
                 _g = m.group(1) or m.group(2) or m.group(3)
                 grab("voice", {"girl": "female", "boy": "male"}.get(_g, _g), m)

@@ -53,6 +53,18 @@ try:
  check("Love Divi refused upfront", False)
 except spec_engine.SpecImpossible as e:
  check("Love Divi refused upfront", "CC-BY-NC" in e.reason)
+# "female clean voice" (Ajju's words) is a gender/quality ask, not
+# a named voice 'clean' to refuse upfront.
+for _o in ("Love gurinchi 10 minutes Telugu long video cheyu, "
+           "female clean voice, documentary style",
+           "10 minute Telugu documentary style long video about "
+           "love, clean female voice",
+           "10 minute long video about love, Telugu female clean voice"):
+    _c = spec_engine.resolve_render_config(
+        spec_engine.extract_spec(_o), "long")
+    check("clean female voice parses: " + _o[-32:],
+          _c["lang"] == "te" and _c["voice_gender"] == "female"
+          and _c["duration_s"] == 600.0, str(_c))
 import translit
 TE=["ప్రేమ ఎందుకు మనిషిని ఇంతగా మారుస్తుంది?","ప్రేమ మెదడులో బలమైన భావోద్వేగాలను కలిగిస్తుంది.","12,000 మంది ఈ అధ్యయనంలో పాల్గొన్నారు.","నమ్మకం లేకపోతే ప్రేమ నిలబడదు.","చిన్న శ్రద్ధే సంబంధాన్ని బలపరుస్తుంది.","ఒక నిజాయితీ మాట ఈరోజే మార్పు తెస్తుంది."]
 tep=tab_styles.build_tab_plan("documentary",["PRAEMA"],
