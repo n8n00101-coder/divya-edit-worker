@@ -42,6 +42,14 @@ def _zx(x):
     # dec18: horizontal margins/pads authored for 1080-wide portrait;
     # scale to live canvas width (1920 landscape). Portrait exact.
     return int(round(x * W / 1080.0))
+
+
+def _edge_margin():
+    # dec18: the 40px safe-edge margin (fit cap + QC warning) was
+    # portrait-raw — on 1920-wide landscape it read ~44% tighter
+    # relative width, so content 50px from the edge passed QC and
+    # the fit cap allowed wider content than the portrait rule.
+    return _zx(40)
 # v88 (Hark-like picture): the long-documentary path sets these two
 # module flags before rendering chapters (long_video.make_long_video)
 # and plan() stamps them onto the plan dict, so every frame of the
@@ -2311,7 +2319,7 @@ def _fit_above_label(lay, extra_scale=1.0):
         return _ff_fill(lay, lo, hi) if _FF_ACTIVE else lay
     bh = bot - top
     span = hi - lo
-    s = min(1.0, span / max(1, bh), (W - 40) / max(1, bb[2] - bb[0]))  # dec15 horizontal cap
+    s = min(1.0, span / max(1, bh), (W - _edge_margin()) / max(1, bb[2] - bb[0]))  # dec15 horizontal cap, dec18 margin scales
     if s < 1.0:
         nw, nh = int(lay.size[0] * s), int(lay.size[1] * s)
         lay = lay.resize((nw, nh), Image.BICUBIC)
@@ -3957,8 +3965,8 @@ def _qc_geometry(vb, lb, has_source, expect_label=True, src_bb=None):
     else:
         if vb[0] <= 2 or vb[2] >= W - 2:
             flaws.append(f"visual clipped at frame edge (bbox x {vb[0]}..{vb[2]})")
-        elif vb[0] < 40 or vb[2] > W - 40:
-            warnings.append(f"visual outside 40 px margin (bbox x {vb[0]}..{vb[2]})")
+        elif vb[0] < _edge_margin() or vb[2] > W - _edge_margin():
+            warnings.append(f"visual outside {_edge_margin()} px margin (bbox x {vb[0]}..{vb[2]})")
         if vb[1] < _zy(470):
             flaws.append(f"visual collides with title zone (bbox top y {vb[1]})")
         if vb[3] > _zy(1420):
@@ -3972,8 +3980,8 @@ def _qc_geometry(vb, lb, has_source, expect_label=True, src_bb=None):
     else:
         if lb[0] <= 2 or lb[2] >= W - 2:
             flaws.append(f"label clipped at frame edge (bbox x {lb[0]}..{lb[2]})")
-        elif lb[0] < 40 or lb[2] > W - 40:
-            warnings.append(f"label outside 40 px margin (bbox x {lb[0]}..{lb[2]})")
+        elif lb[0] < _edge_margin() or lb[2] > W - _edge_margin():
+            warnings.append(f"label outside {_edge_margin()} px margin (bbox x {lb[0]}..{lb[2]})")
         if lb[1] < _zy(110):
             flaws.append(f"label collides with header (bbox top y {lb[1]})")
         if lb[3] > _zy(460):

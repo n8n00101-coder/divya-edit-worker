@@ -1034,6 +1034,28 @@ T("F6u camera offsets scale to canvas, portrait exact",
   and abs(_cm_l[1][1] - 17.7778) < 1e-3 and _cm_l[1][2] == 4.5,
   f"portrait={_cm_p} landscape={_cm_l}")
 
+# F6v (dec18): 40px safe-edge margin portrait-raw — landscape lo
+# ~44% tighter relative width, QC pass + fit cap wider.
+_docm.W, _docm.H = 1080, 1920
+_em_p = _docm._edge_margin()
+_qc_p50 = _docm._qc_geometry((50, 600, 1030, 1300), (200, 200, 880, 400), False)
+_qc_p30 = _docm._qc_geometry((30, 600, 1050, 1300), (200, 200, 880, 400), False)
+_docm.W, _docm.H = 1920, 1080
+_em_l = _docm._edge_margin()
+_qc_l50 = _docm._qc_geometry((50, 300, 1870, 700), (700, 80, 1220, 240), False)
+_qc_l80 = _docm._qc_geometry((80, 300, 1840, 700), (700, 80, 1220, 240), False)
+from PIL import Image as _PILImage, ImageDraw as _PILDraw
+_lay = _PILImage.new("RGBA", (1920, 1080), (0, 0, 0, 0))
+_PILDraw.Draw(_lay).rectangle((10, 275, 1909, 804), fill=(255, 255, 255, 255))
+_fit_bb = _docm._fit_above_label(_lay).getbbox()
+_docm.W, _docm.H = 1080, 1920
+T("F6v edge margin scales to canvas, portrait exact",
+  _em_p == 40 and _em_l == 71
+  and not _qc_p50[1] and any("40 px margin" in w for w in _qc_p30[1])
+  and any("71 px margin" in w for w in _qc_l50[1]) and not _qc_l80[1]
+  and _fit_bb is not None and (_fit_bb[2] - _fit_bb[0]) <= 1852,
+  f"margin p={_em_p} l={_em_l} fit_w={_fit_bb[2]-_fit_bb[0] if _fit_bb else None}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
