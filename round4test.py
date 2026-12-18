@@ -1196,6 +1196,27 @@ for _sz in [(1920, 1080), (1080, 1920)]:
 T("F6ab slide_out/shake/drift/glitch axis-scaled px, portrait exact",
   not _mv_bad, f"bad={_mv_bad}")
 
+# F6ac (dec18): zoom_in_blur/glow blur radius portrait-raw — glow
+# halo was 5.8% of landscape height vs 3.3% portrait (~1.8x heavier).
+# Height-scaled now; halo height fraction must match across canvases.
+_bl_bad = []
+_fracs = {}
+for _sz in [(1920, 1080), (1080, 1920)]:
+    _cx, _cy = _sz[0]//2, _sz[1]//2
+    _L = _PILImage.new("RGBA", _sz, (0, 0, 0, 0))
+    _IDraw.Draw(_L).rectangle([_cx-50, _cy-50, _cx+50, _cy+50],
+                              fill=(255, 0, 0, 255))
+    _g = _fxm.glow(_L, 0.25, 0)
+    _a = _g.getchannel("A").point(lambda v: 255 if v > 10 else 0)
+    _bb = _a.getbbox()
+    _fracs[_sz] = (_bb[3]-_bb[1]-100)/_sz[1]
+    _z = _fxm.zoom_in_blur(_L, 0.05, 0)
+    if _z.size != _sz or not _z.getbbox(): _bl_bad.append(("zoom", _sz))
+if abs(_fracs[(1920, 1080)] - _fracs[(1080, 1920)]) > 0.008:
+    _bl_bad.append(_fracs)
+T("F6ac zoom/glow blur radius height-scaled, portrait exact",
+  not _bl_bad, f"bad={_bl_bad} fracs={_fracs}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

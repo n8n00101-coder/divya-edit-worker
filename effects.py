@@ -91,7 +91,10 @@ def drop_in(L, t, st=0, d=.6):                                                  
     p = out_bounce(prog(t, st, d)); return transform(L, dy=-(1-p)*500*L.height/1920)
 def zoom_in_blur(L, t, st=0, d=.4):                                                          # reveal, cinematic
     p = out_expo(prog(t, st, d)); l = transform(L, 1.6-.6*p)
-    r = (1-p)*12
+    # dec18: blur radius is portrait px — scale with layer height
+    # (backdrop-blur precedent) so landscape blur is not ~1.8x
+    # heavier relative to frame height. Portrait exact.
+    r = (1-p)*12*L.height/1920
     return alpha(l.filter(ImageFilter.GaussianBlur(r)) if r > .5 else l, p)
 def wipe_in(L, t, st=0, d=.4, direction="left"):                                             # reveal, history
     _w, _h = L.size
@@ -163,7 +166,7 @@ def wiggle(L, t, at, d=.5, deg=6, cx=None, cy=None):                            
 def glow(L, t, at, d=.5, col=(255, 210, 0), r=18):                                            # reveal, number
     p = prog(t, at, d); k = math.sin(p*math.pi) if 0 < p < 1 else 0
     if k <= 0: return L
-    g = Image.new("RGBA", L.size, col+(0,)); g.putalpha(L.getchannel("A").filter(ImageFilter.GaussianBlur(r)).point(lambda v: int(v*k)))
+    g = Image.new("RGBA", L.size, col+(0,)); g.putalpha(L.getchannel("A").filter(ImageFilter.GaussianBlur(r*L.height/1920)).point(lambda v: int(v*k)))  # dec18: portrait-px radius, height-scaled
     out = Image.new("RGBA", L.size, (0, 0, 0, 0)); out.alpha_composite(g); out.alpha_composite(L); return out
 def flash(t, at, d=.18, col=(255, 255, 255), size=None):                                      # shock (full-screen, very short)
     # dec18: size param — fixed portrait covered only left 1080/1920
