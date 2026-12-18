@@ -11687,6 +11687,53 @@ function isTimerOrder(order) {
 }
 
 function isWordCounterOrder(order) { return /\bword\s*(counter|count)\b/i.test(orderText(order)); }
+function isExpenseOrder(order) { return /\b(expense|expenses|kharchu|kharcu|spending)\b/i.test(orderText(order)); }
+function expenseTrackerHtml(order) {
+  const request = escapeHtml(orderText(order) || 'Expense tracker');
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Expense Tracker</title>
+<style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:#f8fafc;color:#111827}main{max-width:620px;margin:0 auto;padding:28px 18px}.label{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#64748b}.row{display:flex;gap:10px;flex-wrap:wrap}input{flex:1;min-width:120px;padding:12px;border:1px solid #cbd5e1;border-radius:12px;font-size:16px}button{border:0;border-radius:12px;padding:12px 16px;font-weight:650;cursor:pointer;background:#111827;color:#fff}li{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 14px}li button{background:#fee2e2;color:#991b1b;padding:8px 12px}.total{font-size:22px;margin:18px 0}</style></head>
+<body><main><div class="label">Built-in template fallback</div><h1>Expense Tracker</h1><p>${request}</p>
+<div class="row">
+<input id="nameInput" type="text" placeholder="Expense name" aria-label="Expense name">
+<input id="amountInput" type="number" min="0" step="any" placeholder="Amount" aria-label="Amount">
+<button id="addBtn" type="button">Add</button>
+</div>
+<ul id="list"></ul>
+<p class="total">Total: <b id="total">0</b></p>
+<p id="status" role="status"></p></main>
+<script>
+(function(){'use strict';
+var nameInput=document.getElementById('nameInput'),amountInput=document.getElementById('amountInput'),
+list=document.getElementById('list'),total=document.getElementById('total'),status=document.getElementById('status');
+var expenses=[];
+try{expenses=JSON.parse(localStorage.getItem('expenses')||'[]');if(!Array.isArray(expenses))expenses=[];}catch(e){expenses=[];}
+function save(){try{localStorage.setItem('expenses',JSON.stringify(expenses));}catch(e){}}
+function render(){
+  list.innerHTML='';
+  var sum=0;
+  expenses.forEach(function(exp,i){
+    sum+=Number(exp.amount)||0;
+    var li=document.createElement('li');
+    var span=document.createElement('span');
+    span.textContent=exp.name+': '+exp.amount;
+    var del=document.createElement('button');
+    del.type='button';del.textContent='Delete';
+    del.addEventListener('click',function(){expenses.splice(i,1);save();render();status.textContent='Deleted.';});
+    li.appendChild(span);li.appendChild(del);list.appendChild(li);
+  });
+  total.textContent=String(Math.round(sum*100)/100);
+}
+function add(){
+  var name=nameInput.value.trim(),amount=parseFloat(amountInput.value);
+  if(!name||isNaN(amount)){status.textContent='Name and amount rendu ivvandi.';return;}
+  expenses.push({name:name,amount:amount});
+  nameInput.value='';amountInput.value='';save();render();status.textContent='Added.';
+}
+document.getElementById('addBtn').addEventListener('click',add);
+render();})();
+</script></body></html>`;
+}
 function wordCounterHtml(order) {
   const request = escapeHtml(orderText(order) || 'Word counter');
   return `<!DOCTYPE html>
@@ -11900,7 +11947,7 @@ function generalScaffoldHtml(order) {
  * clearly labelled, working general simple-app scaffold.
  */
 function simpleAppTemplate(order) {
-  return isTimerOrder(order) ? studyTimerHtml(order) : isWordCounterOrder(order) ? wordCounterHtml(order) : generalScaffoldHtml(order);
+  return isTimerOrder(order) ? studyTimerHtml(order) : isWordCounterOrder(order) ? wordCounterHtml(order) : isExpenseOrder(order) ? expenseTrackerHtml(order) : generalScaffoldHtml(order);
 }
 
 /**
@@ -11957,6 +12004,18 @@ function htmlAppCheck(html, order) {
 
   if (isWordCounterOrder(order)) {
     for (const [needle, label] of [['id="textInput"','text input'],['id="wordCount"','word count'],['addEventListener','live counting']]) if (!source.includes(needle)) errors.push('missing ' + label);
+  }
+
+  // Expense orders (2026-12-18): a generic scaffold has no amount,
+  // total or delete — it must never pass as a done expense app.
+  if (isExpenseOrder(order)) {
+    const has = re => re.test(source);
+    if (!has(/id="(nameInput|expenseName|name)"/)) errors.push('missing expense name input');
+    if (!has(/id="(amountInput|expenseAmount|amount)"/)) errors.push('missing expense amount input');
+    if (!has(/id="(addBtn|addButton|add)"/)) errors.push('missing add control');
+    if (!has(/id="(list|expenseList|items)"/)) errors.push('missing expense list');
+    if (!has(/id="(total|totalAmount)"/)) errors.push('missing automatic total');
+    if (!/delete|remove/i.test(source)) errors.push('missing delete control');
   }
   return { ok: errors.length === 0, errors };
 }
