@@ -15351,6 +15351,18 @@ async function sixPhoneTaskStep(env, u, body) {
   if (task.steps.length > SIX_PHONE_MAX_STEPS) { task.state = "failed"; task.failReason = "too many steps — stopped honestly"; task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
   task.state = "running";
   const snap = (body && body.snapshot) || {};
+  // Bot-wall guard (2026-12-19 harness evidence): on a "Just a moment"
+  // / human-check wall the brain looped wait forever. Deterministic:
+  // wait twice for an auto-check to clear, then teach-first ask_human
+  // (captcha flow) — never loop, never solve it herself.
+  const wallText = String(snap.title || "") + "\n" + String(snap.text || "").slice(0, 800);
+  if (/just a moment|verify you are human|checking your browser|security check/i.test(wallText)) {
+    task.wallWaits = (task.wallWaits || 0) + 1;
+    if (task.wallWaits <= 2) { task.step = "wait"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "wait", ms: 4000 } }; }
+    task.step = "ask_human"; await sixPhoneTaskPut(env, n, task);
+    return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "ask_human", prompt: "Captcha vachindhi. Modata nerpistha: ee screen oka chinna check prashna; photo/letters chudu leda sound vinu, andhulo em undho adhe answer ga cheppali. Example, idhi nee prashna kaadhu: letters lo mango unte answer mango. Sound slow ga malli vinipistha, A ante apple laga. Ippudu ee screen ni chat lo chupisthunna — idhi ela solve cheyali cheppu, voice ayina sare, chat lo type chesina sare, nuvvu cheppindhe nene enter chestha. Raadhu ante malli simple ga nerpistha, ayina raadhu ante vere vidhanam nene chestha, nuvvu aagipovu." } };
+  }
+  task.wallWaits = 0;
   const action = await sixPhoneBrain(env, n, task, snap, last).catch(() => null);
   if (!action || typeof action.action !== "string") { task.failReason = "brain gave no usable action"; await sixPhoneTaskPut(env, n, task); return { ok: false, error: "brain" }; }
   const a = String(action.action);
