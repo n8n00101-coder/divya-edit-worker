@@ -17827,7 +17827,7 @@ async function ownServerRetrySweep(env) {
       const email = String(consent.email || "").trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { await dbg("no-email"); continue; }
       const marker = parseRec(await env.KV.get(`ownretry:${n}`)) || { attempts: 0, at: 0 };
-      if (marker.attempts >= 6 || Date.now() - (marker.at || 0) < 20 * 60000) { await dbg("throttled-" + (marker.attempts || 0)); continue; }
+      if (marker.attempts >= 6 || Date.now() - (marker.at || 0) < 3 * 60000) { await dbg("throttled-" + (marker.attempts || 0)); continue; }
       const cf = await openKeyAny(env, n, "cloudflare", email).catch(() => ({ key: "" }));
       if (!cf.key) { await dbg("no-sealed-token"); continue; }
       const cur = await serversList(env, n).catch(() => ({ servers: [] }));
@@ -18148,7 +18148,7 @@ export default {
     const svf = SITE_VERIFY_FILES[url.pathname.slice(1)];
     if (svf !== undefined) return new Response(svf, { headers: { "content-type": "text/html; charset=utf-8" } });
     if (url.pathname === "/health" && url.searchParams.get("ownretry") === "1") { const out = []; try { const ks = ((await env.KV.list({ prefix: "ownretrydbg:", limit: 20 })).keys || []); for (const kk of ks) { const v = parseRec(await env.KV.get(kk.name)); if (v) out.push(v); } } catch {} return Response.json({ ok: true, ownretry: out }); }
-    if (url.pathname === "/health") { try { const last = parseInt((await env.KV.get("ownretry:__sweep")) || "0", 10) || 0; if (Date.now() - last > 5 * 60000) { await env.KV.put("ownretry:__sweep", String(Date.now()), { expirationTtl: 86400 }); ctx.waitUntil(ownServerRetrySweep(env).catch(() => {})); } } catch {} return Response.json({ ok: true, name: "divya" }); }
+    if (url.pathname === "/health") { try { const last = parseInt((await env.KV.get("ownretry:__sweep")) || "0", 10) || 0; if (Date.now() - last > 2 * 60000) { await env.KV.put("ownretry:__sweep", String(Date.now()), { expirationTtl: 86400 }); ctx.waitUntil(ownServerRetrySweep(env).catch(() => {})); } } catch {} return Response.json({ ok: true, name: "divya" }); }
     return new Response("Julie is awake.");
   },
 };
