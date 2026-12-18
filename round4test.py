@@ -1802,6 +1802,17 @@ for _k in _pbw:
 T("F6ba hark beat text widths cw-scaled, portrait exact",
   not _bw_bad, f"bad={_bw_bad}")
 
+# F6bb: hark _ring stroke 26 portrait-raw — landscape ring
+# radius chinna, stroke 21% radius vs 13% portrait. H-scale.
+_rg_bad = []
+if _hr6aw._ring_metrics(1920) != {"width": 26}:
+    _rg_bad.append(("portrait ring", _hr6aw._ring_metrics(1920)))
+_lrg = _hr6aw._ring_metrics(1080)
+if abs(_lrg["width"] / 1080 - 26 / 1920) > 0.001:
+    _rg_bad.append(("relative ring", _lrg))
+T("F6bb hark ring stroke H-scaled, portrait exact",
+  not _rg_bad, f"bad={_rg_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

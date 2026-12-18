@@ -420,7 +420,18 @@ def _icon(d, kind, cx, cy, s, col):
                 col)
 
 
-def _ring(d, cx, cy, r, frac, col, width=26):
+def _ring_metrics(height):
+    """Progress-ring stroke. dec18: width 26 was portrait-raw
+    — ring radius scales with min(card) so landscape r~124
+    vs portrait r~204, and the fixed 26 stroke read 21% of
+    radius landscape vs 13% portrait (~1.6x heavier). Scale
+    with frame height; portrait exact."""
+    return {"width": max(1, round(26 * height / 1920))}
+
+
+def _ring(d, cx, cy, r, frac, col, width=None):
+    if width is None:
+        width = _ring_metrics(H)["width"]
     d.ellipse([cx - r, cy - r, cx + r, cy + r],
               outline=(90, 90, 90), width=width)
     if frac > 0:
