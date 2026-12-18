@@ -86,10 +86,16 @@ entirely on 2026-12-15: every flow uses only user-provided fields and
 fails closed on a required field the job does not carry), with the
 chain-generated password from the job
 record. OTP is read from connected email by Julie herself. Captcha
-(Ajju 2026-12-18 19:01): captcha-free route first; if unavoidable
-it is shown directly in Julie chat / WhatsApp with a simple Telugu
-guide, the user's own answer is entered by Julie, and cannot-solve
-triggers Julie's fallback chain. Julie never solves it herself.
+(Ajju 2026-12-18 19:01 + 19:06 teach-first): captcha-free route
+first; if unavoidable it is shown directly in Julie chat / WhatsApp
+and Julie first TEACHES in simple Telugu voice+text (what this
+screen is, what to look/listen for, how to answer, a small example
+different from the actual challenge), then asks again "ippudu idhi
+ela solve cheyali cheppu" — the user replies by voice or types in
+chat how to solve / the answer, and Julie enters exactly what the
+user said and proceeds. Still cannot -> teach once more simpler /
+different way, then fallback chain, never dead-end, no second
+person needed. Julie never solves it herself.
 Remaining asks (missing identity field) are asked IN CHAT:
 await_user_input() posts a structured `awaiting` block on the job
 (provider, kind: otp|captcha|field, prompt, expiry, attempts); the
@@ -97,8 +103,10 @@ Worker surfaces it as a normal Julie chat message and routes the
 user's reply back onto the job record as `userInput`; the runner
 polls for it and resumes. A wrong code is re-asked ONCE in chat, then
 the provider fails labelled and the chain continues. Captcha-free
-routes are preferred; a captcha ask carries the user's own answer
-(or "raadhu" = cannot -> fallback chain, resumable, never dead-end).
+routes are preferred; a captcha ask is teach-first (teach, then ask
+again) and carries the user's own answer; "raadhu" = teach once
+more simpler, still cannot -> fallback chain, resumable, never
+dead-end.
 """
 import os, sys, time, json, re, base64
 from httpx_fallback import httpx
@@ -132,7 +140,31 @@ PROFILE_STATE = None
 
 EMAIL_PAUSE_MSG = "Verification link nee email ki vachindhi — link ni nuvvu tap cheyyaku, Julie ne Gmail nunchi link theesi open chesthundhi. Neeku emi cheyalsina pani ledu."
 SMS_PAUSE_MSG = "Nee phone ki vachina SMS code ni app lo enter chesi Continue nokku — migilina anni nene chestha."
-CAPTCHA_SHOW_MSG = "Captcha vachindhi — modata captcha leni vere vidhanam chusthunna. Tappakapothe ee screen ni direct ga chat lo / WhatsApp lo neeku chupistha, simple Telugu lo cheptha. Nuvvu answer chepthe nene enter chestha. Answer raadhu ante 'raadhu' ani cheppu — nene vere vidhanam lo pani finish chestha, nuvvu aagipovu."
+CAPTCHA_SHOW_MSG = "Captcha vachindhi — modata captcha leni vere vidhanam chusthunna. Tappakapothe ee screen ni direct ga chat lo / WhatsApp lo neeku chupinchi, modata simple Telugu lo nerpistha, tarvatha malli adugutha. Nuvvu cheppina answer nene enter chestha. Ayina raadhu ante nene vere vidhanam lo pani finish chestha, nuvvu aagipovu."
+# Teach-first (Ajju 2026-12-18 19:06): "Ans raadhu ane kante
+# nerpinchu." Teach BEFORE asking: what this screen is, what to
+# look/listen for, how to answer, small example DIFFERENT from the
+# actual challenge. Blind: voice-first, audio slow/repeat, letters
+# with example words. Uneducated: no technical words, step by step.
+# Then ask again; user answers by voice or types in chat how to
+# solve; Julie enters exactly what the user said. Still cannot ->
+# teach once more simpler/different way -> fallback chain.
+CAPTCHA_TEACH_MSG = (
+    "Modata nerpistha, bayapadaku. Ee screen oka chinna check prashna — nuvvu manishi ani website ki theliyadaniki aduguthundhi. "
+    "Step 1: photo leda letters chudu, leda sound vinu. Step 2: andhulo em undho gurtinchu. Step 3: adhe answer ga cheppu. "
+    "Example cheptha, idhi nee prashna kaadhu: letters lo 'mango' ani unte, answer 'mango' ani cheppali. Photo lo bus unna photo lu select cheyyamante, bus unnavi maatrame cheppali. "
+    "Sound vintu cheppalante, nenu slow ga malli malli vinipistha; letters ni example words tho cheptha, A ante apple, B ante ball laga. "
+    "Ippudu ee screen ni ikkade chat lo / WhatsApp lo chupisthunna.")
+CAPTCHA_ASK_MSG = (
+    "Ippudu idhi ela solve cheyali cheppu — manam ippude nerchukunnam kadha. "
+    "Answer voice lo cheppina sare, chat lo type chesina sare. Nuvvu cheppindhe nene enter chesi mundhuku veltha.")
+CAPTCHA_TEACH2_MSG = (
+    "Parledhu, malli inka simple ga, vere vidhanam lo nerpistha. "
+    "Screen lo unna dhanini oka chinna aata laga chudu: em kanipisthundho, leda em vinipisthundho, adhe cheppali, anthe. "
+    "Example, idhi nee prashna kaadhu: '2 ki 3 kalipithe entha?' ante answer '5' ani cheppali. Letters kanipisthe okko letter slow ga cheppu, nenu vintu enter chestha. "
+    "Sound aithe malli slow ga vinipistha, okko letter ki example word cheptha. "
+    "Ippudu malli chupisthunna — idhi ela solve cheyali cheppu, voice ayina sare, chat lo type chesina sare. Nuvvu cheppindhe nene enter chestha. "
+    "Ayina raadhu ante 'raadhu' ani cheppu — parledhu, chaduvu neeku addu kaakudadhu, nene vere vidhanam lo pani finish chestha, nuvvu aagipovu, second person avasaram ledhu.")
 CAPTCHA_SOLVE_MSG = CAPTCHA_SHOW_MSG  # legacy name; Julie never solves captcha herself
 GOOGLE_PAUSE_MSG = "Google sign-in — Take Control tho nuvve sign in cheyyi, tarvatha Continue nokku."
 # v39 C7: Groq (Stytch) sends a MAGIC LINK, not a password step. The link
@@ -721,12 +753,12 @@ def await_user_input(page, kind, prompt, field=None, ttl_s=None, attempt=1):
     provider = CURRENT_PROVIDER or PROVIDER
     ask_id = f"{provider}-{kind}-{int(time.time())}-{attempt}"
     awaiting = {"id": ask_id, "provider": provider, "kind": kind,
-                "prompt": str(prompt)[:300], "at": int(time.time() * 1000),
+                "prompt": str(prompt)[:1200], "at": int(time.time() * 1000),
                 "expires": int((time.time() + ttl) * 1000), "attempts": attempt}
     if field:
         awaiting["field"] = str(field)[:40]
     step = {"otp": "await-otp", "field": "await-field", "captcha": "await-captcha"}[kind]
-    progress("paused", step, str(prompt)[:300], (page.url if page is not None else "") or "",
+    progress("paused", step, str(prompt)[:1200], (page.url if page is not None else "") or "",
              awaiting=awaiting)
     deadline = time.time() + ttl
     last_beat = 0.0
@@ -967,15 +999,24 @@ def _captcha_visible(page):
 
 
 def maybe_captcha(page):
-    """Captcha (Ajju 2026-12-18 19:01): Julie NEVER solves it herself.
+    """Captcha (Ajju 2026-12-18 19:01 + 19:06 teach-first): Julie
+    NEVER solves it herself.
     1) Captcha-free alternate sign-in route on the page -> take it.
     2) Else show the screen directly in Julie chat / WhatsApp
-       (awaiting prompt + live frame) with simple Telugu guide;
-       audio challenge: slow, repeat, letters with example words.
-       User's own answer (voice/text) -> Julie enters it herself.
-    3) "Raadhu"/timeout/wrong twice -> fallback chain labelled
-       captcha:fallback (alternate route/service, resumable retry,
-       support route) — chain continues, never dead-end silently."""
+       (awaiting prompt + live frame) and TEACH first in simple
+       Telugu voice+text: what this screen is, what to look/listen
+       for, how to answer, a small example different from the
+       actual challenge (blind: voice-first, audio slow/repeat,
+       letters with example words; uneducated: no technical words,
+       step by step). Then ask again: "ippudu idhi ela solve
+       cheyali cheppu" — already taught, so user replies by voice
+       or types in chat how to solve / the answer; Julie enters
+       exactly what the user said and proceeds.
+    3) Still cannot ("raadhu")/timeout/wrong -> teach once more
+       simpler / different way and ask again; still cannot ->
+       fallback chain labelled captcha:fallback (alternate route/
+       service, resumable retry, support route) — chain continues,
+       never dead-end, no second person needed."""
     if not _captcha_visible(page):
         return True
     if _try_alternate_signin_route(page):
@@ -983,20 +1024,22 @@ def maybe_captcha(page):
                  "Captcha leni vere vidhanam dorikindhi — aa vidhanam lone mundhuku velthunna, nuvvu em cheyyalsina pani ledhu.",
                  page.url or "", reason="captcha")
         return True
-    prompt = ("Captcha vachindhi. Ee screen ni direct ga ikkade chat lo / WhatsApp lo chupisthunna. "
-              "Photo leda letters lo em undho simple ga cheppu, voice ayina sare — nene enter chestha. "
-              "Vintu answer cheyyalante, sound slow ga malli malli vinipistha, letters ni example words tho cheptha (A ante apple laga). "
-              "Answer raadhu ante 'raadhu' ani cheppu — parledhu, chaduvu neeku addu kaakudadhu, nene vere vidhanam lo pani finish chestha, nuvvu aagipovu.")
+    prompts = (CAPTCHA_TEACH_MSG + " " + CAPTCHA_ASK_MSG, CAPTCHA_TEACH2_MSG)
     for attempt in (1, 2):
-        r = await_user_input(page, "captcha", prompt, attempt=attempt)
+        r = await_user_input(page, "captcha", prompts[attempt - 1], attempt=attempt)
         if r.get("stopped"):
             raise SetupSafetyStop("captcha:fallback",
                 "Pani save chesa. Nene vere vidhanam lo chestha — vere sign-in route, leda ade pani chese vere service. Nuvvu aagipovu.")
         val = str(r.get("value") or "").strip()
         if r.get("timeout") or val == "__cannot__" or not val:
+            if attempt == 1:
+                # Teach-first: "raadhu" is not the end — teach once
+                # more, simpler / different way, then ask again.
+                continue
             raise SetupSafetyStop("captcha:fallback",
                 "Parledhu — chaduvu neeku addu kaakudadhu. Nene vere vidhanam lo chesthunna: vere sign-in route, leda ade pani chese vere service, leda konchem sepu tarvatha malli try. Pani save chesa, nuvvu aagipovu, ikkade cheptha.")
-        # Julie enters the USER'S OWN answer herself.
+        # Julie enters exactly what the USER said (voice transcribed
+        # or typed in chat) herself.
         filled = False
         for sel in ("input[name*='captcha' i]", "input[id*='captcha' i]",
                     "input[placeholder*='captcha' i]", "input[aria-label*='captcha' i]"):
@@ -1019,9 +1062,7 @@ def maybe_captcha(page):
             except Exception: pass
         if not _captcha_visible(page):
             return True
-        prompt = ("Answer sariga ledu anipisthundhi. Screen malli chupisthunna — "
-                  "photo/letters lo em undho malli simple ga cheppu, nene enter chestha. "
-                  "Raadhu ante 'raadhu' ani cheppu, nene vere vidhanam chestha.")
+        # Wrong answer -> loop teaches once more, simpler, asks again.
     raise SetupSafetyStop("captcha:fallback",
         "Parledhu — nene vere vidhanam lo chesthunna: vere sign-in route, leda ade pani chese vere service. Pani save chesa, nuvvu aagipovu.")
 

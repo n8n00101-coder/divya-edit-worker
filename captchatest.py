@@ -1,6 +1,9 @@
-# Captcha solution (Ajju 2026-12-18 19:01): captcha-free route
-# first; else shown in Julie chat/WhatsApp, user's own answer
-# entered by Julie; cannot solve -> fallback chain, never dead-end.
+# Captcha teach-first (Ajju 2026-12-18 19:01 + 19:06): captcha-free
+# route first; else shown in Julie chat/WhatsApp, Julie TEACHES in
+# simple Telugu (example different from challenge), then asks again
+# "ippudu idhi ela solve cheyali cheppu"; user replies voice/typed,
+# Julie enters exactly what user said. Still cannot -> teach once
+# more simpler -> fallback chain, never dead-end, no second person.
 # Julie never solves captcha herself. Fake page rig only.
 # Run: python3 captchatest.py
 import os, sys, types
@@ -39,7 +42,11 @@ class Page:
 progress_calls = []
 setup.progress = lambda *a, **k: progress_calls.append((a, k))
 answers = []
-setup.await_user_input = lambda page, kind, prompt, attempt=1: answers.pop(0)
+prompts = []
+def fake_await(page, kind, prompt, attempt=1):
+    prompts.append((attempt, prompt))
+    return answers.pop(0)
+setup.await_user_input = fake_await
 
 # route preference order
 check(setup.signin_route_plan() == ["saved-login","phone-otp","email-magic-link-otp","google-apple-signin-yes-in-mini","passkey-biometric"],
@@ -52,27 +59,48 @@ pg = Page(sels={"text=continue with google"})
 check(setup.maybe_captcha(pg) is True and any("google" in c for c in pg.clicks),
       "captcha-free alternate route taken first, no user ask")
 
-# user answer shown-in-chat -> Julie enters it herself
+# teach -> ask -> user voice answer (transcribed) -> Julie enters
 pg = Page(sels={"input[name*='captcha' i]", "button:has-text('Verify')"})
-answers[:] = [{"value": "ab12"}]
+answers[:] = [{"value": "ab12"}]; prompts.clear()
 check(setup.maybe_captcha(pg) is True and pg.filled == "ab12",
-      "user answer from chat entered by Julie, flow continues")
+      "teach->ask->user voice answer entered by Julie, flow continues")
+p1 = prompts[0][1]
+check("Modata nerpistha" in p1 and "Example cheptha, idhi nee prashna kaadhu" in p1
+      and "A ante apple" in p1 and "Ippudu idhi ela solve cheyali cheppu" in p1
+      and "voice lo cheppina sare, chat lo type chesina sare" in p1,
+      "teach first: what screen is, example different from challenge, then ask again")
 
-# cannot solve -> fallback chain, resumable, simple Telugu status
+# teach -> user typed how-to-solve in chat -> entered exactly as said
+pg = Page(sels={"input[name*='captcha' i]", "button:has-text('Verify')"})
+answers[:] = [{"value": "bus unna photo lu select cheyu"}]; prompts.clear()
+check(setup.maybe_captcha(pg) is True and pg.filled == "bus unna photo lu select cheyu",
+      "teach->user typed how-to-solve entered exactly as user said")
+
+# raadhu first time -> teach once more simpler -> user answers -> continue
+pg = Page(sels={"input[name*='captcha' i]", "button:has-text('Verify')"})
+answers[:] = [{"value": "__cannot__"}, {"value": "xy99"}]; prompts.clear()
+check(setup.maybe_captcha(pg) is True and pg.filled == "xy99" and len(prompts) == 2
+      and "malli inka simple ga, vere vidhanam lo nerpistha" in prompts[1][1]
+      and "idhi nee prashna kaadhu" in prompts[1][1],
+      "raadhu -> teach once more simpler/different -> ask again -> continue")
+
+# teach twice, still cannot -> fallback chain, resumable, Telugu
 pg = Page()
-answers[:] = [{"value": "__cannot__"}]
+answers[:] = [{"value": "__cannot__"}, {"value": "__cannot__"}]; prompts.clear()
 try:
     setup.maybe_captcha(pg); check(False, "cannot-solve raises fallback")
 except setup.SetupSafetyStop as e:
-    check(e.wall == "captcha:fallback" and "chaduvu neeku addu kaakudadhu" in e.message and "aagipovu" in e.message,
-          "raadhu -> fallback chain, never dead-end, simple Telugu")
+    check(e.wall == "captcha:fallback" and len(prompts) == 2
+          and "chaduvu neeku addu kaakudadhu" in e.message and "aagipovu" in e.message,
+          "teach twice -> still raadhu -> fallback chain, never dead-end")
 
-# timeout -> fallback too
-pg = Page(); answers[:] = [{"timeout": True}]
+# timeout twice -> teach again first, then fallback
+pg = Page(); answers[:] = [{"timeout": True}, {"timeout": True}]; prompts.clear()
 try:
     setup.maybe_captcha(pg); check(False, "timeout raises fallback")
 except setup.SetupSafetyStop as e:
-    check(e.wall == "captcha:fallback", "ask timeout -> fallback chain")
+    check(e.wall == "captcha:fallback" and len(prompts) == 2,
+          "timeout -> teach again -> timeout -> fallback chain")
 
 # no captcha -> clear at once
 pg = Page(visible=False)

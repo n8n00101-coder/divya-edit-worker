@@ -16,9 +16,11 @@ them learn or do any of it.
    user has nothing to do, that this one Allow covers the whole task
    until finished+tested, and that the only possible user step is a
    Yes/OTP steps Julie herself does in mini (blind users: Allow by
-   voice). Captcha: Julie first takes a captcha-free route; if
-   unavoidable she shows it in chat/WhatsApp in simple Telugu and
-   enters the user's own answer; cannot solve -> fallback chain.
+   voice). Captcha teach-first: Julie first takes a captcha-free
+   route; if unavoidable she shows it in chat/WhatsApp, TEACHES in
+   simple Telugu, then asks again; user answers voice/typed, Julie
+   enters exactly that; still cannot -> teach once more simpler ->
+   fallback chain.
    - If the order already names the technical need or says go head,
      that order IS the Allow — never ask again.
 4. On Allow: record durable whole-task consent (stages +
@@ -29,9 +31,10 @@ them learn or do any of it.
      mini/browser (API-first; cloud browser never for sign-ins).
      No invented identity. Required-terms boxes only, with the
      recorded consent; marketing/optional boxes never ticked.
-     Captcha: captcha-free route first (see Captcha solution
-     below); unavoidable -> shown in chat/WhatsApp, user's own
-     answer entered by Julie, cannot solve -> fallback chain.
+     Captcha: captcha-free route first (see Captcha teach-first
+     below); unavoidable -> shown in chat/WhatsApp, teach, ask
+     again, user's own answer entered by Julie, teach once more
+     simpler, then fallback chain.
      Julie never solves a hard captcha herself; no third-party solver.
    - Cloudflare: after sign-in, Julie creates the token herself in
      the dashboard, seals it inside Julie, provisions ONE own server
@@ -81,8 +84,10 @@ default). One whole-task Allow covers it.
   history). SMS OTP pauses honestly only when no connected route
   exists, after retries.
 - Yes/Allow/consent clicks: Julie clicks herself under the Allow.
-- Captcha: free-route first; else shown in chat/WhatsApp, user's
-  own answer entered by Julie; cannot -> fallback chain.
+- Captcha teach-first: free-route first; else shown in chat/
+  WhatsApp, teach simple Telugu, ask again, user's own answer
+  entered by Julie; still cannot -> teach once more simpler ->
+  fallback chain.
 - Risky send/delete/pay: confirm unless the explicit order covers it.
 - Main screen stays the user's; Julie works only in mini/desktop
   surface. Server build: mini sign-in with saved details, or Linux
@@ -100,11 +105,16 @@ Edhi better — server aa, mini aa? Julie decides per task:
   avvali — adhe point.
 - Saved email/password Julie fills herself; OTP connected email
   nunchi Julie ye; Yes clicks Julie ve, one whole-task Allow tho.
-- Captcha: free-route first, else show in chat/WhatsApp + fallback.
+- Captcha teach-first: free-route first, else show in chat/WhatsApp, teach, ask again, teach simpler, fallback.
   No fake identity/accounts;
   required-terms boxes maatrame, recorded consent tho.
 
-## Captcha solution (Ajju 2026-12-18 19:01)
+## Captcha teach-first (Ajju 2026-12-18 19:01 + 19:06)
+"Ans raadhu ane kante nerpinchu. User ki dheeniki ila solve cheyali
+ani cheppi, appudu user ni malli adagali idhi ela solve cheyali ani
+cheppi adagali, already manam nerpincham kabatti. Appudu user
+chepthadu ila solve cheyu or chat lo type chesthadu, appudu Julie
+user cheppindhani batti mundhuku velthundhi." 
 "Captcha ni direct ga Julie chat or WhatsApp lo user ki
 chupinchali. User solve cheyalekapothe, uneducated aithe appudu em
 chedham? Education user ki addu padakudadhu. Elanti situation lo
@@ -118,16 +128,22 @@ kuda aagipokudadhu."
    providers offer which route here as verified (none verified
    live yet — do not invent).
 2. Captcha unavoidable -> show it DIRECTLY in Julie chat (and
-   WhatsApp where connected: prompt + live frame) with simple
-   Telugu voice+text guide, no technical words. Audio challenge:
-   play slowly, repeat, letters with example words (A ante apple).
-   Blind: voice-first everything. User's own answer (voice/text)
-   Julie enters herself; wrong once -> show again once.
-3. User cannot solve ("raadhu") / timeout -> Julie automatically
-   falls back, never dead-end silently: alternate sign-in route on
+   WhatsApp where connected: prompt + live frame) and TEACH FIRST
+   in simple Telugu voice+text, no technical words: what this
+   screen is, what to look/listen for, how to answer, with a small
+   example DIFFERENT from the actual challenge. Blind: voice-first,
+   audio slow/repeat, letters with example words (A ante apple).
+   Uneducated: step by step, no technical words.
+3. Then ask AGAIN: "ippudu idhi ela solve cheyali cheppu" — already
+   taught, so user replies by voice or types in chat how to solve /
+   the answer; Julie enters exactly what the user said and proceeds.
+4. Still cannot ("raadhu") / timeout / wrong -> teach ONCE MORE,
+   simpler / different way (new different example), ask again.
+   Still cannot -> Julie automatically falls back, never dead-end
+   silently, no second person needed: alternate sign-in route on
    same site -> alternate service for same job -> save task
    resumable and retry later route -> support/accessibility
    contact route where offered. Simple Telugu status always: em
    jarigindhi, Julie next em chesthundhi.
-4. Julie NEVER solves a hard captcha herself. No third-party
+5. Julie NEVER solves a hard captcha herself; teaching + user answer entry only. No third-party
    solver. Education must not block: simple Telugu, voice-first.
