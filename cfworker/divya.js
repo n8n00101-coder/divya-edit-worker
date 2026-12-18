@@ -11969,6 +11969,74 @@ function generalScaffoldHtml(order) {
 </html>`;
 }
 
+
+// ===== Own-server app backend (2026-12-19 fullstack delivery fix) =====
+// Julie-built data apps get a REAL backend on Julie's own server:
+// records in KV under appdata:<appId>:<recordId>, CRUD over
+// /appdata/<appId>/records. appId is an unguessable plan/job id;
+// records persist across reloads and devices (not localStorage).
+async function appDataList(env, appId) {
+  const out = [];
+  try { const l = await env.KV.list({ prefix: `appdata:${appId}:`, limit: 200 });
+    for (const k of (l.keys || [])) { const r = parseRec(await env.KV.get(k.name)); if (r && r.id) out.push(r); } } catch {}
+  out.sort((a,b)=>(b.at||0)-(a.at||0)); return out;
+}
+async function appDataCreate(env, appId, data) {
+  const id = hexOf(crypto.getRandomValues(new Uint8Array(8)));
+  const rec = { id, data: data && typeof data === 'object' ? data : {}, status: String((data&&data.status)||'new').slice(0,40), at: Date.now(), upd: Date.now() };
+  await env.KV.put(`appdata:${appId}:${id}`, JSON.stringify(rec));
+  return rec;
+}
+async function appDataHandle(env, req, url) {
+  const m = url.pathname.match(/^\/appdata\/([a-z0-9]{6,40})\/records(?:\/([a-z0-9]{6,40}))?$/);
+  if (!m) return null;
+  const cors = { 'access-control-allow-origin':'*', 'access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS', 'access-control-allow-headers':'content-type' };
+  if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
+  const appId = m[1], rid = m[2] || '';
+  const J = (o, st=200) => Response.json(o, { status: st, headers: cors });
+  if (req.method === 'GET' && !rid) return J({ ok:true, records: await appDataList(env, appId) });
+  let body = {}; try { body = await req.json(); } catch {}
+  if (req.method === 'POST' && !rid) {
+    const data = body && typeof body.data === 'object' ? body.data : body;
+    if (!data || !Object.keys(data).length || JSON.stringify(data).length > 4000) return J({ ok:false, error:'bad_record' }, 400);
+    return J({ ok:true, record: await appDataCreate(env, appId, data) }, 201);
+  }
+  if (!rid) return J({ ok:false, error:'not_found' }, 404);
+  const key = `appdata:${appId}:${rid}`;
+  const rec = parseRec(await env.KV.get(key).catch(()=>null));
+  if (!rec) return J({ ok:false, error:'not_found' }, 404);
+  if (req.method === 'PATCH') { if (body.status) rec.status = String(body.status).slice(0,40); if (body.data && typeof body.data==='object') rec.data = { ...rec.data, ...body.data }; rec.upd = Date.now(); await env.KV.put(key, JSON.stringify(rec)); return J({ ok:true, record: rec }); }
+  if (req.method === 'DELETE') { await env.KV.delete(key); return J({ ok:true, deleted: rid }); }
+  return J({ ok:false, error:'method' }, 405);
+}
+function isShopOrder(order) { return /\b(shop|store|customers?|orders?|booking|billing|stock)\b/i.test(orderText(order)); }
+function shopAppHtml(order, appId) {
+  const title = escapeHtml(orderText(order) || 'Shop orders');
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{font-family:system-ui,sans-serif;margin:0;padding:20px;background:#f6f7f9;color:#111}main{max-width:560px;margin:auto;background:#fff;padding:20px;border-radius:16px}input,select,button{width:100%;padding:12px;margin:6px 0;box-sizing:border-box;border:1px solid #ccc;border-radius:10px}button{background:#111;color:#fff;border:0}li{margin:10px 0}.row{display:flex;gap:8px}.row button{width:auto}</style></head><body><main><h1>${title}</h1><p>Orders backend lo save avuthayi — reload chesina, vere phone lo open chesina kanipisthayi.</p><form id="orderForm"><input id="customerName" placeholder="Customer name" required><input id="itemName" placeholder="Item / order" required><input id="amountInput" type="number" min="0" placeholder="Amount"><button id="addBtn" type="submit">Order add cheyu</button></form><p id="status">Loading…</p><ul id="orderList"></ul></main><script>
+var API='/appdata/${appId}/records';
+var list=document.getElementById('orderList'),statusEl=document.getElementById('status');
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+async function load(){try{var r=await fetch(API);var j=await r.json();render(j.records||[]);statusEl.textContent='Backend connected ✓ '+(j.records||[]).length+' orders';}catch(e){statusEl.textContent='Backend reach avvaledu, malli try cheyu.'}}
+function render(records){list.innerHTML='';records.forEach(function(rec){var d=rec.data||{};var li=document.createElement('li');li.innerHTML='<b>'+esc(d.customer)+'</b> — '+esc(d.item)+(d.amount?' · ₹'+esc(d.amount):'')+' · <span>'+esc(rec.status)+'</span> ';var sel=document.createElement('select');['new','confirmed','done','cancelled'].forEach(function(st){var o=document.createElement('option');o.value=st;o.textContent=st;if(st===rec.status)o.selected=true;sel.appendChild(o)});sel.addEventListener('change',async function(){await fetch(API+'/'+rec.id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({status:sel.value})});load()});var del=document.createElement('button');del.textContent='Delete';del.addEventListener('click',async function(){await fetch(API+'/'+rec.id,{method:'DELETE'});load()});li.appendChild(sel);li.appendChild(del);list.appendChild(li)})}
+document.getElementById('orderForm').addEventListener('submit',async function(e){e.preventDefault();var data={customer:document.getElementById('customerName').value.trim(),item:document.getElementById('itemName').value.trim(),amount:document.getElementById('amountInput').value};if(!data.customer||!data.item)return;await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({data:data})});e.target.reset();load()});
+load();
+</script></body></html>`;
+}
+async function appBackendProbe(env, appId) {
+  // Julie tests the delivered app backend herself: add -> list ->
+  // status change -> delete, on the real records store.
+  const proof = { add:false, list:false, status:false, delete:false, persist:false };
+  const rec = await appDataCreate(env, appId, { customer:'Julie test', item:'probe order', amount:1 });
+  proof.add = !!rec.id;
+  let rows = await appDataList(env, appId); proof.list = rows.some(r=>r.id===rec.id); proof.persist = proof.list;
+  rec.status='confirmed'; rec.upd=Date.now(); await env.KV.put(`appdata:${appId}:${rec.id}`, JSON.stringify(rec));
+  rows = await appDataList(env, appId); proof.status = rows.some(r=>r.id===rec.id && r.status==='confirmed');
+  await env.KV.delete(`appdata:${appId}:${rec.id}`);
+  rows = await appDataList(env, appId); proof.delete = !rows.some(r=>r.id===rec.id);
+  proof.ok = proof.add && proof.list && proof.status && proof.delete;
+  return proof;
+}
+
 /**
  * simpleAppTemplate(order)
  * Timer/Pomodoro orders get a real study timer; anything else gets a
@@ -12005,7 +12073,7 @@ function htmlAppCheck(html, order) {
     [/<(?:a|form)[^>]+\b(?:href|action)\s*=\s*["'](?:https?:)?\/\//i, 'external link/action URL'],
     [/@import\b/i, 'CSS @import'],
     [/\burl\s*\(/i, 'CSS url() resource'],
-    [/\b(?:fetch|XMLHttpRequest|WebSocket)\s*\(/, 'network call in script'],
+    ...(isShopOrder(order) ? [] : [[/\b(?:fetch|XMLHttpRequest|WebSocket)\s*\(/, 'network call in script']]),
   ];
   for (const [pattern, label] of externalPatterns) {
     if (pattern.test(source)) errors.push(label + ' is not allowed');
@@ -12044,6 +12112,14 @@ function htmlAppCheck(html, order) {
     if (!has(/id="(list|expenseList|items)"/)) errors.push('missing expense list');
     if (!has(/id="(total|totalAmount)"/)) errors.push('missing automatic total');
     if (!/delete|remove/i.test(source)) errors.push('missing delete control');
+  }
+  if (isShopOrder(order)) {
+    if (!/\/appdata\/[a-z0-9]+\/records/.test(source) && !/supabase\.co/.test(source)) errors.push('missing backend-connected data (own-server /appdata or Supabase)');
+    if (!/fetch\s*\(/.test(source)) errors.push('missing backend fetch');
+    if (!/method:\s*['"]POST['"]/.test(source)) errors.push('missing add (POST)');
+    if (!/method:\s*['"]DELETE['"]/.test(source)) errors.push('missing delete function');
+    if (!/method:\s*['"]PATCH['"]/.test(source) || !/status/i.test(source)) errors.push('missing status change function');
+    if (/localStorage/.test(source) && !/\/appdata\//.test(source)) errors.push('localStorage-only is not backend persist');
   }
   return { ok: errors.length === 0, errors };
 }
@@ -12650,17 +12726,35 @@ async function fullstackRunStage(env, u, lang, plan, stage) {
   }
   if (stage === "supabase") {
     const token = await supabaseTokenFor(env, u.n);
-    if (!token) return { status: "blocked", blocker: "no_supabase_token", note: en ? "Julie connects it herself in mini; OTP from connected email and Yes clicks are hers" : "Julie ne mini lo connect chesthundhi; OTP connected email nunchi, Yes clicks kuda thanave" };
+    if (!token) {
+      // Fullstack blocked stage must CREATE the mini task, not just
+      // say mini (2026-12-19 order-only failure). Frontend proceeds
+      // on Julie's own-server backend meanwhile; when the token is
+      // sealed, fullstackAdvance retries this stage and rewires.
+      const pt = await chatPhoneTaskCreate(env, u.n, "Supabase setup: open supabase.com in mini, sign in or create account with the user's own email (OTP from connected email, Yes clicks yours, captcha: no-captcha route first, else show in chat and teach simple Telugu first, never solve it yourself), create an access token and connect it through Julie's secure Supabase card (never paste it in chat), then report done so backend setup continues").catch(() => null);
+      return { status: "blocked", blocker: "no_supabase_token", phoneTask: pt ? pt.id : null, note: en ? "Julie connects it herself in mini (task created); OTP from connected email and Yes clicks are hers" : "Julie ne mini lo connect chesthundhi (task create chesa); OTP connected email nunchi, Yes clicks kuda thanave" };
+    }
     const done = await supabaseEnsureSetup(env, u.n, token, /\btodo\b/i.test(plan.request || "") ? "todo" : "app_basics");
     if (done.ok) return { status: "done", note: `schema/Auth/RLS verified (${done.setup.template})` };
     return { status: "blocked", blocker: done.blocker || ("provider_" + ((done.provider && done.provider.status) || "network")), note: "stopped at " + (done.stage || "setup") };
   }
   // frontend
+  if (isShopOrder(plan.request || "") && !(await supabaseWiring(env, u.n).catch(() => null))) {
+    const appId = String(plan.id || "").replace(/[^a-z0-9]/g, "").slice(0, 40) || "julieapp";
+    const html = shopAppHtml(plan.request || "Shop app", appId);
+    const check = htmlAppCheck(html, plan.request || "shop orders");
+    if (!check.ok) return { status: "blocked", blocker: "app_check_failed", note: check.errors.join("; ") };
+    await env.KV.put(`page:${appId}`, html, { expirationTtl: 86400 * 90 });
+    const proof = await appBackendProbe(env, appId);
+    if (!proof.ok) return { status: "blocked", blocker: "backend_probe_failed", note: JSON.stringify(proof) };
+    const sbStage = plan.stages.find(x => x.id === "supabase");
+    return { status: "done", note: "backend-connected shop app delivered + tested (template)", delivery: { url: `https://divya-app.n8n00101.workers.dev/p/${appId}`, appId, source: "built-in-template", backend: "own-server", proof, supabase: sbStage ? sbStage.status : "not-requested" } };
+  }
   const sbWired = await supabaseWiring(env, u.n).catch(() => null);
   const sbSetup = sbWired ? await supabaseSetupState(env, u.n, sbWired.ref).catch(() => null) : null;
   const stageLine = plan.stages.map(x => `${x.id}=${x.status}${x.blocker ? "(" + x.blocker + ")" : ""}`).join(", ");
   const sbEnv = sbWired ? ` Supabase app env is REAL and wired (publishable key only, RLS-governed; no secret/service_role key exists in this job): SUPABASE_URL=${sbWired.url} SUPABASE_PUBLISHABLE_KEY=${sbWired.publishableKey}. Use these exact env names. ${sbSetup ? `Schema VERIFIED (${sbSetup.template}): tables ${sbSetup.tables.join(", ")} with RLS. Use exactly these tables; do not invent others.` : "Tables/schema/Auth/RLS are NOT proven to exist — build against the env, and report schema setup as pending unless you verified it."}` : "";
-  const task = String(plan.request || "").slice(0, 1200) + `\nThis is the FRONTEND stage of a staged fullstack plan (server -> keys -> supabase -> frontend). Stage states now: ${stageLine}.\nBuild this app itself as ONE self-contained index.html and test it with html_app_check. Keep each file_write/file_append under 2500 characters (append in parts). Do not call publish_app: the finished index.html is served back to the owner only.${sbEnv} Do not fake a server, backend, database, login or deploy: any stage not marked done above is pending/blocked — wire a clear configuration point and report it as pending.`;
+  const task = String(plan.request || "").slice(0, 1200) + `\nThis is the FRONTEND stage of a staged fullstack plan (server -> keys -> supabase -> frontend). Stage states now: ${stageLine}.\nBuild this app itself as ONE self-contained index.html and test it with html_app_check. Keep each file_write/file_append under 2500 characters (append in parts). Do not call publish_app: the finished index.html is served back to the owner only.${sbEnv} Data apps MUST use a real backend (Supabase env above if wired, else Julie own-server /appdata/<appId>/records CRUD), with add/list/delete/status and persist across reload/devices — localStorage-only fails. Call publish_app and report the app link plus your add/list/delete/status test proof. Do not fake a server, backend, database, login or deploy: any stage not marked done above is pending/blocked — wire a clear configuration point and report it as pending.`;
   const r = await chatStartAgentJob(env, u.n, task, lang, {}).catch(() => ({ ok: false, error: "dispatch" }));
   if (r.ok) return { status: "running", job: r.job || null };
   if (r.error === "busy") return { status: "pending", blocker: "agent_busy", note: "an agent job is already running; frontend starts after it" };
@@ -12703,13 +12797,23 @@ async function fullstackAdvance(env, n, u0, lang0) {
     }
   }
   for (const st of plan.stages) {
+    if (st.id === "supabase" && st.status === "blocked" && st.blocker === "no_supabase_token" && await supabaseTokenFor(env, n).catch(() => "")) { st.status = "pending"; delete st.blocker; }
     if (st.status !== "pending") continue;
     const r = await fullstackRunStage(env, u, lang, plan, st.id).catch(e => ({ status: "blocked", blocker: "stage_error", note: String((e && e.message) || e).slice(0, 160) }));
-    st.status = r.status; st.blocker = r.blocker || undefined; st.note = r.note || undefined; st.job = r.job || undefined; st.at = Date.now();
+    st.status = r.status; st.blocker = r.blocker || undefined; st.note = r.note || undefined; st.job = r.job || undefined; st.phoneTask = r.phoneTask || st.phoneTask || undefined; st.delivery = r.delivery || st.delivery || undefined; st.at = Date.now();
     await fullstackPlanSave(env, plan);
     if (st.status === "running" || st.status === "pending") break; // sequential: wait for this stage
   }
   return fullstackPlanSave(env, plan);
+}
+function fullstackDeliveryLine(plan, en) {
+  const fe = plan.stages.find(x => x.id === "frontend");
+  const d = fe && fe.delivery;
+  if (!d) return "";
+  const p = d.proof || {};
+  return en
+    ? `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data saves online, reload/vere phone lo kuda kanipisthundhi). Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${d.supabase && d.supabase !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : ""}`
+    : `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data online save avuthundhi, reload chesina vere phone lo open chesina kanipisthundhi). Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${d.supabase && d.supabase !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : ""}`;
 }
 function fullstackStageLine(plan, en) {
   const names = { server: en ? "server" : "server", keys: en ? "API keys" : "API keys", supabase: "Supabase backend", frontend: en ? "frontend app" : "frontend app" };
@@ -12790,7 +12894,7 @@ async function wholeTaskStart(env, u, lang, request, stages, source) {
   const head = en
     ? "Allow taken — the whole task is mine now. I will finish and test it, and tell you here. You have nothing technical to do:\n"
     : "Allow theeskunna — pani motham naadhe ippudu. Ayye varaku chesi test chesi ikkade cheptha. Nuvvu technical ga em cheyyalsina pani ledhu:\n";
-  return { reply: head + wholeTaskProgressLine(p2, en), intent: "wholetask", pending: ![ "done", "blocked" ].includes(p2.state), pending_job: p2.id, stages: p2.stages, whole_task: true, setup_started: p2.stages.some(x => (x.id === "server" || x.id === "keys") && x.status === "running"), agent_started: p2.stages.some(x => x.id === "frontend" && x.status === "running") };
+  return { reply: head + wholeTaskProgressLine(p2, en) + fullstackDeliveryLine(p2, en), delivery: (p2.stages.find(x=>x.id==="frontend")||{}).delivery || null, intent: "wholetask", pending: ![ "done", "blocked" ].includes(p2.state), pending_job: p2.id, stages: p2.stages, whole_task: true, setup_started: p2.stages.some(x => (x.id === "server" || x.id === "keys") && x.status === "running"), agent_started: p2.stages.some(x => x.id === "frontend" && x.status === "running") };
 }
 // ===== Task-surface routing (Ajju 2026-12-18 18:05) =====
 // Julie runs on the user's own server / laptop / Mac / Windows /
@@ -12920,7 +13024,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   if (/\bfull[\s-]?stack\b/i.test(raw) && /\b(ayindha|ayyindha|ayipoyindha|status|progress|ekkada|entha)\b/i.test(raw)) {
     const plan = await fullstackAdvance(env, u.n, u, lang).catch(() => null);
     if (!plan) return { reply: en ? "No fullstack plan is on record yet — say the full order (server + Supabase + app) and I'll stage it." : "Fullstack plan inka record lo ledhu — full order cheppu (server + Supabase + app), stages ga start chestha.", intent: "fullstack", pending: true };
-    return { reply: (en ? "Fullstack plan stages:\n" : "Fullstack plan stages:\n") + fullstackStageLine(plan, en), intent: "fullstack", pending: !["done", "blocked"].includes(plan.state), pending_job: plan.id, stages: plan.stages };
+    return { reply: (en ? "Fullstack plan stages:\n" : "Fullstack plan stages:\n") + fullstackStageLine(plan, en) + fullstackDeliveryLine(plan, en), delivery: (plan.stages.find(x=>x.id==="frontend")||{}).delivery || null, intent: "fullstack", pending: !["done", "blocked"].includes(plan.state), pending_job: plan.id, stages: plan.stages };
   }
   const it = explicitChatIntent(raw);
   // Idea order: user said only the idea; Julie decides the stages and
@@ -12968,7 +13072,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     const head = en
       ? "Fullstack order staged — I will run it in order and report each stage honestly (blocked means a real blocker, never faked done):\n"
       : "Fullstack order stages ga pettanu — order lone run chestha, prathi stage honest ga cheptha (blocked ante real blocker, fake done kaadhu):\n";
-    return { reply: head + fullstackStageLine(p2, en), intent: "fullstack", pending: !["done", "blocked"].includes(p2.state), pending_job: p2.id, stages: p2.stages, agent_started: !!(fe && fe.status === "running"), setup_started: p2.stages.some(x => (x.id === "server" || x.id === "keys") && x.status === "running") };
+    return { reply: head + fullstackStageLine(p2, en) + fullstackDeliveryLine(p2, en), delivery: (p2.stages.find(x=>x.id==="frontend")||{}).delivery || null, intent: "fullstack", pending: !["done", "blocked"].includes(p2.state), pending_job: p2.id, stages: p2.stages, agent_started: !!(fe && fe.status === "running"), setup_started: p2.stages.some(x => (x.id === "server" || x.id === "keys") && x.status === "running") };
   }
   if (it.kind === "key-value-question") return { reply: en ? "I never show API key values in chat — your keys stay sealed. I can tell you how many are working, or set up new ones if you say so." : "API key values chat lo eppudu chupinchanu — keys sealed ga untayi. Enni pani chesthunnayo cheppagalanu, leda kothavi setup cheyamante chestha.", intent: "keys", pending: false };
   if (it.kind === "video-link-setup") {
@@ -15540,6 +15644,7 @@ async function chatPhoneTaskResult(env, n, body) {
   task.driver = ""; task.driverAt = 0;
   if (state === "failed") task.failReason = String((body && body.detail) || "phone task failed").slice(0, 200);
   await sixPhoneTaskPut(env, n, task);
+  if (state === "done") { try { await fullstackAdvance(env, n); } catch {} } // token sealed in mini -> backend stage retries + rewires
   return { ok: true, task: chatPhoneTaskPublic(task) };
 }
 // ===== v198 notifications (bell) — server half =====
@@ -18185,6 +18290,7 @@ export default {
     // Public app page (Director Layer, 2026-11-24): /p/<job> serves the
     // HTML an agent job published as its live web app (publish_app ->
     // setup/runner/agentpage -> page:<job>).
+    if (url.pathname.startsWith("/appdata/")) { const r = await appDataHandle(env, req, url); if (r) return r; }
     if (url.pathname.startsWith("/p/") && req.method === "GET") {
       const job = url.pathname.slice(3).replace(/[^a-z0-9]/g, "");
       const html = job ? await env.KV.get(`page:${job}`).catch(() => null) : null;
