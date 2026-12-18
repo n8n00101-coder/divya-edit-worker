@@ -1334,6 +1334,28 @@ for _ax in ("x", "y"):
 T("F6ag _project axis focal, portrait exact", not _pj_bad,
   f"bad={_pj_bad} spans={_pj_spans}")
 
+
+# F6ah: effects tr_whip/tr_zoom_through/tr_ink_spread blur radii were
+# width-scaled; landscape whip r=44.4 = 4.1% of height vs 1.3% portrait.
+# Height-scaled now, portrait exact.
+import effects as _fx
+from PIL import Image as _Im, ImageFilter as _IF
+_fx_bad = []
+for _w, _h in [(1080, 1920), (1920, 1080)]:
+    _A = _Im.new("RGB", (_w, _h), (200, 30, 30)); _B = _Im.new("RGB", (_w, _h), (30, 30, 200))
+    _exp = _fx.tr_push(_A, _B, .5).filter(_IF.BoxBlur(25*(_h/1920)))
+    if _fx.tr_whip(_A, _B, .5).tobytes() != _exp.tobytes():
+        _fx_bad.append(("whip", _w))
+    _s = 1+2*_fx.in_cubic(.25*2); _a = _A.resize((int(_w*_s), int(_h*_s)))
+    _x, _y = (_a.width-_w)//2, (_a.height-_h)//2
+    _exp = _a.crop((_x, _y, _x+_w, _y+_h)).filter(_IF.GaussianBlur(8*(_h/1920)*.25))
+    if _fx.tr_zoom_through(_A, _B, .25).tobytes() != _exp.tobytes():
+        _fx_bad.append(("zoom", _w))
+    if _fx.tr_ink_spread(_A, _B, .5).size != (_w, _h):
+        _fx_bad.append(("ink size", _w))
+T("F6ah effects blur radii height-scaled, portrait exact", not _fx_bad,
+  f"bad={_fx_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

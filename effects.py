@@ -221,13 +221,15 @@ def tr_push(A, B, p, direction="left"):                                         
     else: k = int(h*p); out.paste(A, (0, -k)); out.paste(B, (0, h-k))
     return out
 def tr_whip(A, B, p):                                                                         # energetic, tech
-    out = tr_push(A, B, p); r = 25*(A.width/1080)*math.sin(p*math.pi)
+    # dec18: blur radius is portrait px — height-scaled like every other
+    # blur (width-scaled gave landscape r=44, 4.1% of height vs 1.3% portrait)
+    out = tr_push(A, B, p); r = 25*(A.height/1920)*math.sin(p*math.pi)
     return out.filter(ImageFilter.BoxBlur(r)) if r > 1 else out
 def tr_zoom_through(A, B, p):                                                                 # space, reveal
     w, h = A.size
     if p < .5:
         s = 1+2*in_cubic(p*2); a = A.resize((int(w*s), int(h*s))); x, y = (a.width-w)//2, (a.height-h)//2
-        return a.crop((x, y, x+w, y+h)).filter(ImageFilter.GaussianBlur(8*(w/1080)*p))
+        return a.crop((x, y, x+w, y+h)).filter(ImageFilter.GaussianBlur(8*(h/1920)*p))  # dec18: height-scaled, portrait exact
     s = 1.6-.6*out_cubic((p-.5)*2); b = B.resize((int(w*s), int(h*s))); x, y = (b.width-w)//2, (b.height-h)//2
     return b.crop((x, y, x+w, y+h))
 def tr_iris(A, B, p, cx=None, cy=None):                                                       # space, focus
@@ -269,11 +271,11 @@ def tr_screen_swipe(A, B, p, col=(20, 20, 24)):                                 
     ImageDraw.Draw(out).rounded_rectangle([w*.35, h-k-14*sy, w*.65, h-k-6*sy], max(1, int(4*sy)), fill=(230, 230, 230)); return out
 def tr_ink_spread(A, B, p, seed=7):                                                           # art, nature
     w, h = A.size; sx = w/1080
-    rnd = random.Random(seed); m = Image.new("L", (w, h), 0); dr = ImageDraw.Draw(m); r = out_cubic(p)*900*sx
+    rnd = random.Random(seed); m = Image.new("L", (w, h), 0); dr = ImageDraw.Draw(m); r = out_cubic(p)*900*sx  # coverage radius stays width-scaled
     for i in range(14):
         cx, cy = rnd.uniform(0, w), rnd.uniform(0, h); rr = r*rnd.uniform(.4, 1)
         dr.ellipse([cx-rr, cy-rr, cx+rr, cy+rr], 255)
-    return Image.composite(B, A, m.filter(ImageFilter.GaussianBlur(6*sx)))
+    return Image.composite(B, A, m.filter(ImageFilter.GaussianBlur(6*h/1920)))  # dec18: mask blur height-scaled, portrait exact
 
 TRANSITIONS = {
     "crossfade": (tr_crossfade, ["calm"]), "push": (tr_push, ["list", "story"]),
