@@ -1135,7 +1135,16 @@ FRAME_FILL_MIN_EDGE = 0.03
 def frame_fill_metrics(img):
     """(content_share, edge_density) for a PIL image (any size)."""
     import numpy as np
-    a = np.asarray(img.convert("RGB").resize((96, 170)),
+    # dec18: the downscale was fixed portrait 96x170 — a landscape
+    # (long-film) frame was squeezed anisotropically, so measured
+    # share/edge depended on content orientation (vertical bars
+    # over-measured, horizontal lines under-measured; a 9-line
+    # landscape card false-FAILed A1). Aspect-preserving downscale,
+    # long side 170; portrait 1080x1920 still lands exactly 96x170.
+    _w, _h = img.size
+    _s = 170.0 / max(_w, _h)
+    _size = (max(1, round(_w * _s)), max(1, round(_h * _s)))
+    a = np.asarray(img.convert("RGB").resize(_size),
                    dtype=np.float32)
     border = np.concatenate([a[0].reshape(-1, 3), a[-1].reshape(-1, 3),
                              a[:, 0].reshape(-1, 3), a[:, -1].reshape(-1, 3)])

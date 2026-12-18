@@ -1520,6 +1520,36 @@ if not (_a6 and _a6[0]["status"] == "FAIL"):
 T("F6an island band scales with frame height, portrait exact",
   not _isl_bad, f"bad={_isl_bad}")
 
+# F6ao: frame_fill downscale was fixed portrait 96x170 — landscape
+# frames squeezed anisotropically, share/edge orientation-dependent
+# (9-line landscape card false-FAILed A1); aspect-preserving now.
+from PIL import Image as _Im6ao, ImageDraw as _Id6ao
+_ff_bad = []
+_limg = _Im6ao.new("RGB", (1920, 1080), (20, 20, 30))
+_ld = _Id6ao.Draw(_limg)
+for _k in range(9):
+    _y = int(1080 * 0.15) + _k * int(1080 * 0.7 / 9)
+    _ld.rectangle([int(1920 * 0.15), _y, int(1920 * 0.85), _y + 6],
+                  fill=(240, 240, 240))
+if _comp6an.audit_frame_fill([(1, _limg, False)]):
+    _ff_bad.append(("landscape lines false FAIL",
+                    _comp6an.frame_fill_metrics(_limg)))
+_lone = _Im6ao.new("RGB", (1920, 1080), (30, 25, 20))
+_Id6ao.Draw(_lone).ellipse([870, 450, 1050, 630], fill=(240, 200, 60))
+if not _comp6an.audit_frame_fill([(1, _lone, False)]):
+    _ff_bad.append("landscape lone element not flagged")
+_pimg = _Im6ao.new("RGB", (1080, 1920), (20, 20, 30))
+_pd = _Id6ao.Draw(_pimg)
+for _k in range(9):
+    _y = int(1920 * 0.15) + _k * int(1920 * 0.7 / 9)
+    _pd.rectangle([int(1080 * 0.15), _y, int(1080 * 0.85), _y + 6],
+                  fill=(240, 240, 240))
+_ps, _pe = _comp6an.frame_fill_metrics(_pimg)
+if abs(_ps - 0.058) > 0.02 or abs(_pe - 0.0195) > 0.01:
+    _ff_bad.append(("portrait metrics drifted", _ps, _pe))
+T("F6ao frame_fill aspect-preserving downscale, portrait exact",
+  not _ff_bad, f"bad={_ff_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
