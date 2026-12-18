@@ -2071,6 +2071,29 @@ if "HARK-LAYOUT-UI" in _uref:
 T("F6bp tab caption UI safe-area gate catches ALIGN_TOL drift",
   not _ui_bad, f"bad={_ui_bad}")
 
+# F6bq: ALIGN_TOL drift squeezes REF captions to bottom
+# 0.900, a 0.001 gap above the footer (top 0.901) — no
+# overlap, so ALIGN/ZONES PASS while text blocks touch.
+# No minimum-gap gate existed. Drifted captions must FAIL
+# HARK-LAYOUT-GAP while ALIGN/ZONES still pass; clean plans
+# (both profiles, smallest intended gap 0.005) must PASS it.
+_gap_bad = []
+_gdrift = _lb.plan_layout([])
+_gdrift["zones"]["captions"] = [0.04, 0.845, 0.96, 0.900]
+_ggate = {c["rule"]: c["status"]
+          for c in _lb.check_layout(_gdrift)}
+if _ggate.get("HARK-LAYOUT-ALIGN") != "PASS" \
+        or _ggate.get("HARK-LAYOUT-ZONES") != "PASS" \
+        or _ggate.get("HARK-LAYOUT-GAP") != "FAIL":
+    _gap_bad.append(("drift", _ggate))
+for _prof in (None, "tab"):
+    _cgate = {c["rule"]: c["status"] for c in _lb.check_layout(
+        _lb.plan_layout([], profile=_prof))}
+    if _cgate.get("HARK-LAYOUT-GAP") != "PASS":
+        _gap_bad.append(("clean", _prof, _cgate))
+T("F6bq zone min-gap gate catches ALIGN_TOL squeeze drift",
+  not _gap_bad, f"bad={_gap_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

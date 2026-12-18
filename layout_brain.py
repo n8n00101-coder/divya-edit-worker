@@ -226,6 +226,34 @@ def check_layout(layout):
         "zone overlaps: " + (", ".join(pair_ov)
                              if pair_ov else "none")
         + " (must be 0)"))
+    # Minimum breathing gap: ALIGN_TOL drift can squeeze two
+    # stacked zones to a 0.001 gap (REF captions bottom 0.900
+    # vs footer top 0.901) with no overlap, so ALIGN/ZONES
+    # PASS while the text blocks visually touch. Smallest
+    # intended reference gap is 0.005 (tab title/footer), so
+    # stacked x-overlapping zones must keep >= 0.004
+    # (2026-12-18 audit).
+    gap_bad = []
+    for i, a in enumerate(zone_names):
+        for b in zone_names[i + 1:]:
+            za, zb = zones.get(a), zones.get(b)
+            if not za or not zb:
+                continue
+            if min(za[2], zb[2]) - max(za[0], zb[0]) <= 0:
+                continue
+            if za[3] <= zb[1]:
+                gap = zb[1] - za[3]
+            elif zb[3] <= za[1]:
+                gap = za[1] - zb[3]
+            else:
+                continue  # overlap: ZONES gate owns it
+            if gap < 0.004:
+                gap_bad.append(f"{a}/{b} {round(gap, 5)}")
+    checks.append(chk(
+        "HARK-LAYOUT-GAP", not gap_bad,
+        "stacked zone gaps: " + (", ".join(gap_bad)
+                                  if gap_bad else "ok")
+        + " (must be >= 0.004)"))
     # Tab UI safe area: captions must end above the bottom-20%
     # Shorts/Reels UI (0.80). ALIGN_TOL drift alone pushes the
     # default tab caption bottom 0.790 to 0.809 — inside the UI
