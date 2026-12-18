@@ -297,6 +297,41 @@ def check_layout(layout):
         "zone center/width: " + (", ".join(center_bad)
                                   if center_bad else "ok")
         + " (center +-0.005, width +-0.01 of reference)"))
+    # Vertical center/height: CENTER guards only x. ALIGN_TOL
+    # per-edge drift stretches title y 0.040-0.185 (height
+    # 0.145 vs ref 0.105, +38%) or footer to height 0.068 vs
+    # ref 0.030 with every other gate PASS (2026-12-18 audit).
+    # Every zone stays on its reference y-center (+-0.005) at
+    # reference height (+-0.01); captions compare against the
+    # nearest candidate zone (they legitimately move up).
+    vcenter_bad = []
+    for name in zone_names:
+        z = zones.get(name)
+        if not z:
+            continue
+        if name == "captions":
+            cands = (TAB_CAPTION_CANDIDATES if tab_profile
+                     else CAPTION_CANDIDATES)
+            ref = min(cands, key=lambda c: abs(
+                (float(z[1]) + float(z[3])) / 2
+                - (c[1] + c[3]) / 2))
+        else:
+            ref = refs[name]
+        vctr = (float(z[1]) + float(z[3])) / 2
+        ref_vctr = (ref[1] + ref[3]) / 2
+        hei = float(z[3]) - float(z[1])
+        ref_hei = ref[3] - ref[1]
+        if abs(vctr - ref_vctr) > 0.005 \
+                or abs(hei - ref_hei) > 0.01:
+            vcenter_bad.append(
+                f"{name} y-center {round(vctr, 5)} height "
+                f"{round(hei, 5)} (ref {round(ref_vctr, 5)}/"
+                f"{round(ref_hei, 5)})")
+    checks.append(chk(
+        "HARK-LAYOUT-VCENTER", not vcenter_bad,
+        "zone y-center/height: " + (", ".join(vcenter_bad)
+                                    if vcenter_bad else "ok")
+        + " (y-center +-0.005, height +-0.01 of reference)"))
     # Tab UI safe area: captions must end above the bottom-20%
     # Shorts/Reels UI (0.80). ALIGN_TOL drift alone pushes the
     # default tab caption bottom 0.790 to 0.809 — inside the UI

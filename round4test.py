@@ -2140,6 +2140,39 @@ for _prof in (None, "tab"):
 T("F6bs center/width gate catches ALIGN_TOL footer drift",
   not _center_bad, f"bad={_center_bad}")
 
+# F6bt: CENTER guards only x — ALIGN_TOL drift stretches title
+# to y 0.040-0.185 (height 0.145 vs ref 0.105) or footer to
+# height 0.068 vs ref 0.030 with every gate PASS. Drifted
+# zones must FAIL HARK-LAYOUT-VCENTER while ALIGN passes;
+# clean plans (both profiles, captions moved to candidate-3)
+# must PASS it.
+_vcenter_bad = []
+_vdrift = _lb.plan_layout([])
+_vdrift["zones"]["title"] = [0.04, 0.040, 0.96, 0.185]
+_vg = {c["rule"]: c["status"] for c in _lb.check_layout(_vdrift)}
+if _vg.get("HARK-LAYOUT-ALIGN") != "PASS" \
+        or _vg.get("HARK-LAYOUT-VCENTER") != "FAIL":
+    _vcenter_bad.append(("title", _vg))
+_vdrift = _lb.plan_layout([])
+_vdrift["zones"]["captions"] = [0.04, 0.779, 0.96, 0.834]
+_vdrift["zones"]["footer"] = [0.20, 0.882, 0.80, 0.950]
+_vg = {c["rule"]: c["status"] for c in _lb.check_layout(_vdrift)}
+if _vg.get("HARK-LAYOUT-ALIGN") != "PASS" \
+        or _vg.get("HARK-LAYOUT-VCENTER") != "FAIL":
+    _vcenter_bad.append(("footer", _vg))
+for _prof in (None, "tab"):
+    _vg = {c["rule"]: c["status"] for c in _lb.check_layout(
+        _lb.plan_layout([], profile=_prof))}
+    if _vg.get("HARK-LAYOUT-VCENTER") != "PASS":
+        _vcenter_bad.append(("clean", _prof, _vg))
+_vmoved = _lb.plan_layout(
+    [{"kind": "face", "box": (0.4, 0.82, 0.6, 0.90)}])
+_vg = {c["rule"]: c["status"] for c in _lb.check_layout(_vmoved)}
+if _vg.get("HARK-LAYOUT-VCENTER") != "PASS":
+    _vcenter_bad.append(("moved-captions", _vmoved["zones"], _vg))
+T("F6bt y-center/height gate catches ALIGN_TOL stretch drift",
+  not _vcenter_bad, f"bad={_vcenter_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
