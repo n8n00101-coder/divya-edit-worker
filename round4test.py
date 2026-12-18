@@ -788,6 +788,26 @@ T("F6e static label cached once, exact vs direct draw, bar composite exact",
   f"cache anim={_n_anim} after={len(doc._LABEL)}")
 doc._LABEL.clear()
 
+# F6f (dec18): outro y=700 was portrait-only; on 1920x1080 the
+# JULIE line clipped off the bottom (y~1070-1210 > 1080).
+_po2 = {"scenes": [{"mood": "mystery", "section": "fact"}],
+        "look": "A", "end_question": "Did you know this really?"}
+_yr = {}
+for _w, _h in ((1080, 1920), (1920, 1080)):
+    doc.W, doc.H = _w, _h; doc._OUTRO.clear()
+    _im = doc.outro(_po2, 1.0)
+    _bg = doc.background("mystery", "A", "fact")
+    _d = abs(_im.convert("L").tobytes().__len__() - 0)  # size sanity
+    import numpy as _np
+    _diff = abs(_np.asarray(_im).astype(int)
+                - _np.asarray(_bg).astype(int)).sum(axis=2)
+    _ys = _np.where(_diff > 30)[0]
+    _yr[(_w, _h)] = (int(_ys.min()), int(_ys.max()))
+doc.W, doc.H = 1080, 1920; doc._OUTRO.clear()
+T("F6f outro fits landscape, portrait unchanged position",
+  _yr[(1920, 1080)][1] < 1040 and _yr[(1080, 1920)][0] >= 700,
+  str(_yr))
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

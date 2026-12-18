@@ -3310,7 +3310,11 @@ def outro(p, t):
     if cur and len(lines) < 2:
         lines.append(cur)
     k = C.pop(t / 0.5)
-    y = 700
+    # dec18: y=700 was portrait-only — on a 1920x1080 long the JULIE
+    # line sat at y~1070-1210 and clipped off the bottom. Centre the
+    # block when the canvas is shorter; portrait keeps y=700 exactly.
+    _block = len(lines[:2]) * 130 + 120 + 110
+    y = min(700, max(40, (H - _block) // 2))
     for ln in lines[:2]:
         w = d.textlength(ln, font=f); d.text(((W - w) / 2, y), ln, font=f, fill=(255, 255, 255))
         y += 130
