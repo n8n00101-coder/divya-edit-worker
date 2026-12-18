@@ -929,6 +929,18 @@ T("F6m outro metrics scale to canvas, portrait exact",
   _om_p == (96, 130, 110, 120) and _om_l == (54, 73, 62, 68),
   f"portrait={_om_p} landscape={_om_l}")
 
+# F6n (dec18): horizontal margins portrait-raw — highlight pad 24 and
+# outro wrap margin 80/side were 2.2%/7.4% of portrait width but only
+# 1.25%/4.2% on 1920 landscape, crowding edges.
+_docm.W, _docm.H = 1080, 1920
+_zx_p = (_docm._zx(24), _docm._zx(80))
+_docm.W, _docm.H = 1920, 1080
+_zx_l = (_docm._zx(24), _docm._zx(80))
+_docm.W, _docm.H = 1080, 1920
+T("F6n horizontal margins scale to canvas, portrait exact",
+  _zx_p == (24, 80) and _zx_l == (43, 142),
+  f"portrait={_zx_p} landscape={_zx_l}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

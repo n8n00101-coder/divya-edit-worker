@@ -36,6 +36,12 @@ def _zy(y):
     # 480-1410 band clipped visuals off the bottom). Portrait
     # H=1920 returns y unchanged.
     return int(round(y * H / 1920.0))
+
+
+def _zx(x):
+    # dec18: horizontal margins/pads authored for 1080-wide portrait;
+    # scale to live canvas width (1920 landscape). Portrait exact.
+    return int(round(x * W / 1080.0))
 # v88 (Hark-like picture): the long-documentary path sets these two
 # module flags before rendering chapters (long_video.make_long_video)
 # and plan() stamps them onto the plan dict, so every frame of the
@@ -3173,7 +3179,7 @@ def scene_frame(p, idx, t, return_layers=False):
         # yellow highlight bar behind the label (drawn first on the label layer).
         if not nolabel:
             _lw = _label_width(ld, sc["label"])
-            ld.rectangle([(W - _lw) / 2 - 24, _zy(205), (W + _lw) / 2 + 24, _zy(365)], fill=(255, 210, 0, 90))
+            ld.rectangle([(W - _lw) / 2 - _zx(24), _zy(205), (W + _lw) / 2 + _zx(24), _zy(365)], fill=(255, 210, 0, 90))
         label(ld, sc["label"], label_t, acc, idx, look, keyword=_kw, scale=float(p.get("title_scale") or 1.0), static_cache=False) if not nolabel else None
     elif layout == 2:  # compact: visual lower/smaller
         draw_scene_visual(vd, vlay, p, idx, sc, pt, _zy(1050), acc)
@@ -3348,7 +3354,7 @@ def outro(p, t):
     lines, cur = [], ""
     for w in q.split():
         test = (cur + " " + w).strip()
-        if d.textlength(test, font=f) <= W - 160:
+        if d.textlength(test, font=f) <= W - 2 * _zx(80):
             cur = test
         else:
             if cur: lines.append(cur)
