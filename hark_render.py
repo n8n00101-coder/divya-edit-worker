@@ -150,6 +150,29 @@ def _beat_text_metrics(height):
     }
 
 
+def _beat_icon_metrics(height):
+    """Beat icon sizes + progress-underline offsets. dec18:
+    icons 64/40/54/120/72 and underline offsets 150/160,
+    kinetic +16/+26, statement +12/+22 (radius 5) were
+    portrait-raw — on 1920x1080 each read ~1.8x larger
+    relative to frame height, so icons crowded the card
+    and underlines sat too far below their text. Scale
+    with frame height; portrait exact."""
+    k = height / 1920
+    r = lambda v: max(1, round(v * k))
+    return {
+        "q_icon": r(64), "counter_icon": r(64),
+        "ring_icon": r(40), "year_icon": r(54),
+        "scene_icon": r(120), "statement_icon": r(72),
+        "q_underline_y": r(150), "q_underline_y2": r(160),
+        "kinetic_underline_off": r(16),
+        "kinetic_underline_off2": r(26),
+        "statement_underline_off": r(12),
+        "statement_underline_off2": r(22),
+        "underline_radius": r(5),
+    }
+
+
 BLK = (10, 10, 10); GRY = (150, 150, 150)
 
 
@@ -367,6 +390,7 @@ def _draw_beat(d, beat, p, t, card=None):
         if t >= anchor else _ease(min(1.0, (t - start) / 0.3)) * 0.15
     _mm = _motion_metrics(H)
     _bm = _beat_text_metrics(H)
+    _bi = _beat_icon_metrics(H)
     bob = int(_mm["bob"] * math.sin(t * 2.2))
     label = str(data.get("label", ""))
     # Entrance pop: graphics scale in with overshoot over the
@@ -377,7 +401,7 @@ def _draw_beat(d, beat, p, t, card=None):
     if kind == "question":
         _pulse_rings(d, cx, cy0 + int(ch * 0.16), t, anchor)
         _icon(d, data.get("icon", "sad"), cx, cy0 + int(ch * 0.16) + bob + slide,
-              int(64 * (0.7 + 0.3 * pop)), YEL)
+              int(_bi["q_icon"] * (0.7 + 0.3 * pop)), YEL)
         _draw_wrapped_c(d, cx, mid_y + _bm["q_y"] + slide,
                         str(data.get("text", "")),
                         int(_bm["q_font"] * (0.85 + 0.15 * pop)), WHI,
@@ -386,8 +410,9 @@ def _draw_beat(d, beat, p, t, card=None):
         _uw = int((cw - 300) * min(1.0, max(0.0, p)))
         if _uw > 4:
             d.rounded_rectangle(
-                [cx - _uw // 2, mid_y + 150, cx + _uw // 2,
-                 mid_y + 160], radius=5, fill=YEL)
+                [cx - _uw // 2, mid_y + _bi["q_underline_y"], cx + _uw // 2,
+                 mid_y + _bi["q_underline_y2"]],
+                radius=_bi["underline_radius"], fill=YEL)
     elif kind == "ring":
         pct = max(0.0, min(100.0, float(data.get("pct", 0))))
         col = RED if data.get("color") == "red" else YEL
@@ -396,21 +421,21 @@ def _draw_beat(d, beat, p, t, card=None):
         _text_c(d, cx, mid_y + _bm["ring_y"], f"{int(pct * ap)}%",
                 _font(_bm["ring_font"]), col, glow=(100, 60, 0))
         _icon(d, data.get("icon", "sad"), cx, cy0 + int(ch * 0.14),
-              40, WHI)
+              _bi["ring_icon"], WHI)
     elif kind == "counter":
         val = float(data.get("value", 0))
         n = int(val * ap)
         _pulse_rings(d, cx, cy0 + int(ch * 0.15), t, anchor)
         _icon(d, data.get("icon", "people"), cx,
               cy0 + int(ch * 0.15) + bob + slide,
-              int(64 * (0.7 + 0.3 * pop)), YEL)
+              int(_bi["counter_icon"] * (0.7 + 0.3 * pop)), YEL)
         _text_c(d, cx, mid_y + _bm["counter_y"] + slide,
                 f"{n:,}{data.get('suffix', '')}",
                 _font(int(_bm["counter_font"] * (0.85 + 0.15 * pop))), YEL,
                 glow=(120, 80, 0))
     elif kind == "year":
         _icon(d, data.get("icon", "doc"), cx,
-              cy0 + int(ch * 0.15), 54, WHI)
+              cy0 + int(ch * 0.15), _bi["year_icon"], WHI)
         d.line([cx - 260, mid_y - 90, cx + 260, mid_y - 90],
                fill=YEL, width=6)
         _text_c(d, cx, mid_y + _bm["year_y"], str(data.get("year", "")),
@@ -493,7 +518,7 @@ def _draw_beat(d, beat, p, t, card=None):
         _pulse_rings(d, cx, cy0 + int(ch * 0.24), t, anchor)
         _icon(d, data.get("icon", "person"), cx,
               cy0 + int(ch * 0.24) + _gb + slide,
-              int(120 * (0.7 + 0.3 * pop)), YEL)
+              int(_bi["scene_icon"] * (0.7 + 0.3 * pop)), YEL)
         _draw_wrapped_c(
             d, cx, mid_y + int(ch * 0.10) + slide,
             str(data.get("keyword", "")),
@@ -514,10 +539,12 @@ def _draw_beat(d, beat, p, t, card=None):
         _uw = int((cw - 300) * min(1.0, max(0.0, p)))
         if _uw > 4:
             d.rounded_rectangle(
-                [cx - _uw // 2, _y + len(_words_kw[:_shown]) * _bm["kinetic_step"] + 16,
+                [cx - _uw // 2, _y + len(_words_kw[:_shown]) * _bm["kinetic_step"]
+                 + _bi["kinetic_underline_off"],
                  cx + _uw // 2,
-                 _y + len(_words_kw[:_shown]) * _bm["kinetic_step"] + 26],
-                radius=5, fill=YEL)
+                 _y + len(_words_kw[:_shown]) * _bm["kinetic_step"]
+                 + _bi["kinetic_underline_off2"]],
+                radius=_bi["underline_radius"], fill=YEL)
     else:  # statement (default; also absorbs legacy burst)
         # Icon + keyword bob together (large-area motion so a
         # held statement beat never reads frozen).
@@ -525,7 +552,7 @@ def _draw_beat(d, beat, p, t, card=None):
         _pulse_rings(d, cx, cy0 + int(ch * 0.16), t, anchor)
         _icon(d, data.get("icon", "person"), cx,
               cy0 + int(ch * 0.16) + _gb + slide,
-              int(72 * (0.7 + 0.3 * pop)), YEL)
+              int(_bi["statement_icon"] * (0.7 + 0.3 * pop)), YEL)
         _kw_end = _draw_wrapped_c(
             d, cx, mid_y + _bm["statement_y"] + _gb + slide,
             str(data.get("keyword", "")),
@@ -536,8 +563,10 @@ def _draw_beat(d, beat, p, t, card=None):
         _uw = int((cw - 300) * min(1.0, max(0.0, p)))
         if _uw > 4:
             d.rounded_rectangle(
-                [cx - _uw // 2, _kw_end + 12, cx + _uw // 2,
-                 _kw_end + 22], radius=5, fill=YEL)
+                [cx - _uw // 2, _kw_end + _bi["statement_underline_off"],
+                 cx + _uw // 2,
+                 _kw_end + _bi["statement_underline_off2"]],
+                radius=_bi["underline_radius"], fill=YEL)
     if label:
         # Supporting line reveals word by word with the voice
         # (ANIM-LIVE), then content chips fill the card's

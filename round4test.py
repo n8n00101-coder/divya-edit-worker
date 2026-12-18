@@ -1728,6 +1728,28 @@ for _k in _pbm:
 T("F6aw hark beat text H-scaled, portrait exact",
   not _bm_bad, f"bad={_bm_bad}")
 
+# F6ax: hark beat icon sizes + underline offsets
+# portrait-raw — ~1.8x relative height landscape lo.
+# H-scale, portrait exact.
+_bi_bad = []
+_pbi = _hr6aw._beat_icon_metrics(1920)
+_exp_bi = {
+    "q_icon": 64, "counter_icon": 64, "ring_icon": 40,
+    "year_icon": 54, "scene_icon": 120,
+    "statement_icon": 72, "q_underline_y": 150,
+    "q_underline_y2": 160, "kinetic_underline_off": 16,
+    "kinetic_underline_off2": 26,
+    "statement_underline_off": 12,
+    "statement_underline_off2": 22, "underline_radius": 5}
+if _pbi != _exp_bi:
+    _bi_bad.append(("portrait beat icon", _pbi))
+_lbi = _hr6aw._beat_icon_metrics(1080)
+for _k in _pbi:
+    if abs(_lbi[_k] / 1080 - _pbi[_k] / 1920) > 0.001:
+        _bi_bad.append(("relative beat icon", _k, _lbi))
+T("F6ax hark beat icon/underline H-scaled, portrait exact",
+  not _bi_bad, f"bad={_bi_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
