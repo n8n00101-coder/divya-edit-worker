@@ -1550,6 +1550,34 @@ if abs(_ps - 0.058) > 0.02 or abs(_pe - 0.0195) > 0.01:
 T("F6ao frame_fill aspect-preserving downscale, portrait exact",
   not _ff_bad, f"bad={_ff_bad}")
 
+# F6ap: R6 title-fit measured at portrait floor 96 against
+# frame_w-160 — on 1920x1080 (real floor 54, safe 1614) an
+# over-safe 1700px title passed and wrapped; scaled now.
+_tf_bad = []
+_tf_seen = []
+def _tf_measure(txt, size):
+    _tf_seen.append(size)
+    return 1700
+_tf_scene = [{"label": "The Long Road", "vo": "the long road home",
+              "visual": "photo", "d": 5}]
+_tf_land = _comp6an.audit_plan(
+    _tf_scene, {"kind": "long", "width": 1920, "height": 1080},
+    topic_text="road", measure=_tf_measure)
+if not any(c["rule"] == "R6" and "does not fit" in c["detail"]
+           for c in _tf_land):
+    _tf_bad.append("landscape over-safe title passed R6")
+if _tf_seen != [54]:
+    _tf_bad.append(("landscape floor size", _tf_seen))
+_tf_seen.clear()
+_tf_port = _comp6an.audit_plan(
+    _tf_scene, {"kind": "short", "width": 1080, "height": 1920},
+    topic_text="road", measure=lambda txt, size: 919)
+if any(c["rule"] == "R6" and "does not fit" in c["detail"]
+       for c in _tf_port):
+    _tf_bad.append("portrait 919px title now fails (was pass)")
+T("F6ap R6 title-fit floor/margin scaled, portrait exact",
+  not _tf_bad, f"bad={_tf_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

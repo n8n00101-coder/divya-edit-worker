@@ -798,9 +798,17 @@ def audit_plan(scenes, cfg, topic_text="", measure=None, have_timing=False):
                 if harsh in toks:
                     add("PART1-TONE", "FAIL", f"sensitive topic: title '{title}' should be '{calm}' (calmer wording)", i + 1)
             if measure is not None:
-                width = measure(title, 96)
+                # dec18: floor size 96 and margin 160 were
+                # portrait-raw while doc._label_metrics scales
+                # the floor with H and safe width with W — on
+                # 1920x1080 the audit measured at 96 (real floor
+                # 54) against a 1760 limit (real safe 1614), so
+                # an over-safe title passed R6 and wrapped.
+                # Scale both; portrait exact (96, 920).
                 frame_w = (cfg or {}).get("width", 1080)
-                if width > frame_w - 160:
+                frame_h = (cfg or {}).get("height", 1920)
+                width = measure(title, max(1, round(96 * frame_h / 1920)))
+                if width > frame_w - 160 * frame_w / 1080:
                     add("R6", "FAIL", f"title '{title}' does not fit the frame width at label size", i + 1)
         prev_title = title
         # R4 — numbers
