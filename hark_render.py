@@ -76,6 +76,17 @@ def _title_max_w(width):
     return width - round(70 * width / 1080)
 
 
+def _title_font_size(width, height):
+    """Persistent title font size. dec18: 66 landscape / 94
+    portrait were raw binary constants — on a 1280x720 long
+    film the title read 9.2% of frame height (6.1% at
+    1920x1080) and on 720x1280 portrait 7.3% (4.9% at
+    1080x1920). Scale each orientation from its reference
+    height; both reference canvases exact (94 / 66)."""
+    if width > height:
+        return max(1, round(66 * height / 1080))
+    return max(1, round(94 * height / 1920))
+
 def _spark_metrics(height):
     """Ambient spark radius range + drift speed. dec18:
     radius 1.5-3.5 and drift 16px/s were portrait-raw — on
@@ -1303,7 +1314,7 @@ def _render_film_canvas(plan, words, voice_wav, bg_clips, out_path):
             zones = layouts[bi]["zones"]
             # title (persistent, fixed zone)
             ty = int(zones["title"][1] * H)
-            _tsz = 66 if W > H else 94
+            _tsz = _title_font_size(W, H)
             if len(title) > 0:
                 _text_c(d, W // 2, ty, str(title[0]),
                         _fit_font(d, str(title[0]), _tsz, max_w=_title_max_w(W)),

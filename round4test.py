@@ -1956,6 +1956,22 @@ T("F6bk hark underline gate card-scaled, portrait exact",
   not _ug_bad, f"bad={_ug_bad}")
 
 
+# F6bl: title size 66/94 raw binary (1280x720 lo 9.2%H,
+# 720x1280 lo 7.3%H). Orientation reference-height scaled,
+# reference canvases exact.
+_ts_bad = []
+for _wh, _exp in (((1080, 1920), 94), ((1920, 1080), 66),
+                  ((720, 1280), 63), ((1280, 720), 44)):
+    if _hr6aw._title_font_size(*_wh) != _exp:
+        _ts_bad.append((_wh, _hr6aw._title_font_size(*_wh)))
+import pathlib as _pl2
+_src2 = _pl2.Path("hark_render.py").read_text()
+if "66 if W > H else 94" in _src2 or "_tsz = _title_font_size(W, H)" not in _src2:
+    _ts_bad.append(("site", None))
+T("F6bl hark title size reference-scaled, canvases exact",
+  not _ts_bad, f"bad={_ts_bad}")
+
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
