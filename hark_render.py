@@ -173,6 +173,28 @@ def _beat_icon_metrics(height):
     }
 
 
+def _beat_geo_metrics(height):
+    """Network/list beat geometry. dec18: network node
+    radius 150-300, line 3, node 11, centre 46, icon 30
+    and list ellipse 70/160/90, icon 115/45/26, text
+    190/+2/+76 were portrait-raw — on 1920x1080 each
+    read ~1.8x larger relative to frame height, so the
+    network burst overflowed the card and list rows
+    crowded. Scale with frame height; portrait exact."""
+    k = height / 1920
+    r = lambda v: max(1, round(v * k))
+    return {
+        "net_r_min": r(150), "net_r_max": r(300),
+        "net_line_w": r(3), "net_node_r": r(11),
+        "net_centre_r": r(46), "net_centre_icon": r(30),
+        "list_ellipse_x": r(70), "list_ellipse_x2": r(160),
+        "list_ellipse_h": r(90), "list_icon_x": r(115),
+        "list_icon_y": r(45), "list_icon": r(26),
+        "list_text_x": r(190), "list_text_y": r(2),
+        "list_sub_y": r(76),
+    }
+
+
 BLK = (10, 10, 10); GRY = (150, 150, 150)
 
 
@@ -391,6 +413,7 @@ def _draw_beat(d, beat, p, t, card=None):
     _mm = _motion_metrics(H)
     _bm = _beat_text_metrics(H)
     _bi = _beat_icon_metrics(H)
+    _bg = _beat_geo_metrics(H)
     bob = int(_mm["bob"] * math.sin(t * 2.2))
     label = str(data.get("label", ""))
     # Entrance pop: graphics scale in with overshoot over the
@@ -449,16 +472,20 @@ def _draw_beat(d, beat, p, t, card=None):
         nodes = []
         for i in range(14):
             a = i / 14 * 2 * math.pi + rng.uniform(-0.15, 0.15)
-            r = rng.uniform(150, 300)
+            r = rng.uniform(_bg["net_r_min"], _bg["net_r_max"])
             nodes.append((cx + r * math.cos(a),
                           cy + r * math.sin(a) * 0.72))
         shown = int(len(nodes) * _ease(min(1.0, p * 1.8)))
         for (nx, ny) in nodes[:shown]:
-            d.line([cx, cy, nx, ny], fill=(200, 160, 40), width=3)
-            d.ellipse([nx - 11, ny - 11, nx + 11, ny + 11],
+            d.line([cx, cy, nx, ny], fill=(200, 160, 40),
+                   width=_bg["net_line_w"])
+            _nr = _bg["net_node_r"]
+            d.ellipse([nx - _nr, ny - _nr, nx + _nr, ny + _nr],
                       fill=WHI)
-        d.ellipse([cx - 46, cy - 46, cx + 46, cy + 46], fill=YEL)
-        _icon(d, "star", cx, cy, 30, BLK)
+        _cr = _bg["net_centre_r"]
+        d.ellipse([cx - _cr, cy - _cr, cx + _cr, cy + _cr],
+                  fill=YEL)
+        _icon(d, "star", cx, cy, _bg["net_centre_icon"], BLK)
     elif kind == "list":
         rows = (data.get("rows") or [])[:3]
         rh = int(ch * 0.52 / max(1, len(rows)))
@@ -466,15 +493,20 @@ def _draw_beat(d, beat, p, t, card=None):
             y = cy0 + int(ch * 0.12) + i * rh
             on = p * len(rows) > i
             col = YEL if on else (110, 110, 110)
-            d.ellipse([cx0 + 70, y, cx0 + 160, y + 90], fill=col)
-            _icon(d, row[0] if row else "person", cx0 + 115,
-                  y + 45, 26, BLK)
-            d.text((cx0 + 190, y + 2),
+            d.ellipse([cx0 + _bg["list_ellipse_x"], y,
+                       cx0 + _bg["list_ellipse_x2"],
+                       y + _bg["list_ellipse_h"]], fill=col)
+            _icon(d, row[0] if row else "person",
+                  cx0 + _bg["list_icon_x"],
+                  y + _bg["list_icon_y"], _bg["list_icon"], BLK)
+            d.text((cx0 + _bg["list_text_x"],
+                    y + _bg["list_text_y"]),
                    str(row[1] if len(row) > 1 else ""),
                    font=_font(_bm["list_font"]),
                    fill=WHI if on else (110, 110, 110))
             if len(row) > 2 and row[2]:
-                d.text((cx0 + 190, y + 76), str(row[2]),
+                d.text((cx0 + _bg["list_text_x"],
+                        y + _bg["list_sub_y"]), str(row[2]),
                        font=_font(_bm["list_sub_font"]), fill=col)
     elif kind == "compare":
         _draw_wrapped_c(d, cx - int(cw * 0.25), mid_y + _bm["compare_y"],

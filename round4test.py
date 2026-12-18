@@ -1750,6 +1750,26 @@ for _k in _pbi:
 T("F6ax hark beat icon/underline H-scaled, portrait exact",
   not _bi_bad, f"bad={_bi_bad}")
 
+# F6ay: hark network/list beat geometry portrait-raw —
+# ~1.8x relative height landscape lo. H-scale, portrait exact.
+_bg_bad = []
+_pbg = _hr6aw._beat_geo_metrics(1920)
+_exp_bg = {
+    "net_r_min": 150, "net_r_max": 300, "net_line_w": 3,
+    "net_node_r": 11, "net_centre_r": 46,
+    "net_centre_icon": 30, "list_ellipse_x": 70,
+    "list_ellipse_x2": 160, "list_ellipse_h": 90,
+    "list_icon_x": 115, "list_icon_y": 45, "list_icon": 26,
+    "list_text_x": 190, "list_text_y": 2, "list_sub_y": 76}
+if _pbg != _exp_bg:
+    _bg_bad.append(("portrait beat geo", _pbg))
+_lbg = _hr6aw._beat_geo_metrics(1080)
+for _k in _pbg:
+    if abs(_lbg[_k] / 1080 - _pbg[_k] / 1920) > 0.001:
+        _bg_bad.append(("relative beat geo", _k, _lbg))
+T("F6ay hark network/list geo H-scaled, portrait exact",
+  not _bg_bad, f"bad={_bg_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
