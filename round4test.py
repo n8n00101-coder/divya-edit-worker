@@ -1878,6 +1878,20 @@ for _s in (37, 33, 28, 25):
 T("F6bf hark caption pad floors H-scaled, portrait exact",
   not _pad_bad, f"bad={_pad_bad}")
 
+# F6bg: hark _draw_beat default card (53,451,1027,1484)
+# portrait-raw — landscape left-half + past bottom edge.
+# Axis-scaled fallback, portrait exact.
+_dc_bad = []
+if _hr6aw._default_card(1080, 1920) != (53, 451, 1027, 1484):
+    _dc_bad.append(("portrait", _hr6aw._default_card(1080, 1920)))
+_lx0, _ly0, _lx1, _ly1 = _hr6aw._default_card(1920, 1080)
+if not (0 < _lx0 < _lx1 < 1920 and 0 < _ly0 < _ly1 < 1080):
+    _dc_bad.append(("landscape bounds", (_lx0, _ly0, _lx1, _ly1)))
+if abs((_lx0 + _lx1) / 2 - 960) > 2:
+    _dc_bad.append(("landscape off-centre", (_lx0, _lx1)))
+T("F6bg hark default beat card axis-scaled, portrait exact",
+  not _dc_bad, f"bad={_dc_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

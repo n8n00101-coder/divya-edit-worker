@@ -454,6 +454,18 @@ def _ring(d, cx, cy, r, frac, col, width=None):
               end=-90 + 360 * frac, fill=col, width=width)
 
 
+def _default_card(width, height):
+    """Fallback beat card. dec18: (53,451,1027,1484) was
+    portrait-raw — on 1920x1080 it covered only the left
+    half and ran past the bottom edge (1484 > 1080), so a
+    card-less beat drew clipped/off-canvas. Scale each axis
+    from the portrait reference; portrait exact."""
+    return (round(53 * width / 1080),
+            round(451 * height / 1920),
+            round(1027 * width / 1080),
+            round(1484 * height / 1920))
+
+
 def _draw_beat(d, beat, p, t, card=None):
     """Beat graphics composed inside the card zone (D7/D12):
     icon band, main graphic, wrapped supporting label — scaled
@@ -461,7 +473,7 @@ def _draw_beat(d, beat, p, t, card=None):
     at the beat's spoken anchor time (D11)."""
     kind = beat.get("kind", "statement")
     data = beat.get("data") or {}
-    cx0, cy0, cx1, cy1 = card or (53, 451, 1027, 1484)
+    cx0, cy0, cx1, cy1 = card or _default_card(W, H)
     cx = (cx0 + cx1) // 2
     cw, ch = cx1 - cx0, cy1 - cy0
     label_y = cy1 - int(ch * 0.30)
