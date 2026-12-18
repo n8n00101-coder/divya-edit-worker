@@ -153,5 +153,29 @@ for _o,_d in (("Love 10 nimishalu kaadhu, 5 nimishalu Telugu long "
                "voice documentary",1200.0)):
  _c=spec_engine.resolve_render_config(spec_engine.extract_spec(_o),"long")
  check(f"duration correction {_o[:24]}", _c["duration_s"]==_d,str(_c))
+# Language/voice correction is not first-mention-wins: a negated
+# mention ("Telugu kaadhu, Hindi lo", "female voice kaadhu, male
+# voice") must not render; the replacement must.
+for _o,_lang,_g in (
+ ("Love Telugu kaadhu, Hindi lo 10 nimishalu long video "
+  "female clean voice documentary","hi","female"),
+ ("Love Hindi kaadhu, Telugu lo 10 nimishalu long video "
+  "female clean voice documentary","te","female"),
+ ("Love English kaadhu, Telugu lo 10 nimishalu long video "
+  "female voice documentary","te","female"),
+ ("Love video Telugu lo, kaadhu Hindi lo 10 nimishalu "
+  "female voice documentary","hi","female"),
+ ("Love 10 nimishalu Telugu long video, female voice "
+  "kaadhu, male voice documentary","te","male"),
+ ("Love 10 nimishalu Telugu long video, male kaadhu "
+  "female voice documentary","te","female"),
+ ("Love 10 nimishalu Hindi voice kaadhu, Telugu female "
+  "voice long video documentary","te","female"),
+ ("Love 10 nimishalu Telugu voice kaadhu, Hindi voice "
+  "long video documentary","hi","male")):
+ _c=spec_engine.resolve_render_config(spec_engine.extract_spec(_o),"long")
+ check(f"lang/voice correction {_o[5:29]}",
+  _c["lang"]==_lang and _c["voice_gender"]==_g
+  and _c["duration_s"]==600.0,str(_c))
 print("workdir",wd,"contact",qc.get("contact_sheet"))
 print(f"{P} pass, {F} fail"); sys.exit(1 if F else 0)

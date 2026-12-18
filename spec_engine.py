@@ -182,6 +182,44 @@ _VOICE_QUALITY = {"clean", "clear", "human", "natural", "realistic",
                   "energetic", "new", "different", "proper"}
 _VOICE_STOPWORDS |= _VOICE_QUALITY
 
+# Correction/negation around a candidate mention: "Telugu kaadhu,
+# Hindi lo" / "female voice kaadhu, male voice" negates the first
+# mention; "not Telugu, Hindi" negates before it; "Telugu lo,
+# kaadhu Hindi lo" replaces the earlier mention with the later
+# one. Picking the first/dict-order mention made a corrected
+# Hindi/male order render Telugu/female.
+_NEG_AFTER = re.compile(
+    r"[\s,]*(?:(?:lo|voice|video)\s+){0,2}"
+    r"(?:kaadhu|kadhu|kaadu|vaddu|voddu)\b")
+_NEG_BEFORE = re.compile(
+    r"(kaadhu|kadhu|kaadu|vaddu|voddu|not|no|never)[\s:]+$")
+
+
+def _live_matches(matches, low):
+    """Candidate matches with negated/corrected-away mentions
+    removed, in text order."""
+    kept = []
+    for m in sorted(matches, key=lambda m: m.start()):
+        if _NEG_AFTER.match(low[m.end():m.end() + 24]):
+            continue
+        _b = low[max(0, m.start() - 16):m.start()]
+        _neg = _NEG_BEFORE.search(_b)
+        if _neg:
+            if _neg.group(1) in ("not", "no", "never"):
+                continue    # "not X" / "…, no X": X is negated
+            _pre = _b[:_neg.start()].rstrip()
+            if _pre and _pre[-1].isalnum():
+                pass        # "female kaadhu male voice": the
+                            # kaadhu negates the word before it,
+                            # this candidate is the replacement
+            elif kept:
+                kept = [m]  # "X lo, kaadhu Y lo": Y replaces X
+                continue
+            else:
+                continue    # "kaadhu X, Y": X itself is negated
+        kept.append(m)
+    return kept
+
 
 def extract_deterministic(text):
     """Regex pass: every render-critical parameter that must never be
@@ -286,12 +324,22 @@ def extract_deterministic(text):
     if m:
         grab("footage", "only real footage", m)
 
-    # language
-    for code, names in LANGUAGES.items():
-        m = re.search(r"\b(" + "|".join(names) + r")\b", low)
-        if m:
-            grab("language", code, m)
-            break
+    # language: every mention is a candidate; a negated/corrected
+    # mention ("Telugu kaadhu, Hindi lo") must not win. With no
+    # correction in play the historical dict-order pick stands.
+    _lang_cands = [(code, m) for code, names in LANGUAGES.items()
+                   for m in re.finditer(
+                       r"\b(" + "|".join(names) + r")\b", low)]
+    _lang_live = _live_matches([m for _, m in _lang_cands], low)
+    if _lang_live:
+        _code_of = {id(m): code for code, m in _lang_cands}
+        if len(_lang_live) == len(_lang_cands):
+            _pick_m = next(m for code in LANGUAGES
+                           for m in _lang_live
+                           if _code_of[id(m)] == code)
+        else:
+            _pick_m = _lang_live[0]
+        grab("language", _code_of[id(_pick_m)], _pick_m)
 
     # voice (v79.1 classification, in order): a named edge-tts id;
     # a voice-LANGUAGE ask ("Telugu voice", "voice in Hindi",
@@ -300,21 +348,36 @@ def extract_deterministic(text):
     # a bare gender ask; or any other "<word> voice" naming, kept
     # verbatim so resolve_render_config stops it upfront when the
     # engine truly lacks that voice — never silently dropped.
-    m = DIVI_VOICE_RE.search(low)
+    def _pick(matches):
+        _live = _live_matches(list(matches), low)
+        return _live[0] if _live else None
+
+    m = _pick(DIVI_VOICE_RE.finditer(low))
     if m:
         # Before "<Language> voice": "Divi Telugu voice" must not
-        # lose "Divi" and silently become Edge Telugu.
+        # lose "Divi" and silently become Edge Telugu. A negated
+        # Divi ask ("Divi voice kaadhu, Telugu female voice") is a
+        # correction away from Divi, not a Divi order.
         grab("voice", "divi", m)
-    elif re.search(r"\b[a-z]{2,3}-[A-Z]{2}-[A-Za-z]+Neural\b", text):
-        m = re.search(r"\b[a-z]{2,3}-[A-Z]{2}-[A-Za-z]+Neural\b", text)
+    elif _pick(re.finditer(r"\b[a-z]{2,3}-[A-Z]{2}-[A-Za-z]+Neural\b", text)):
+        m = _pick(re.finditer(r"\b[a-z]{2,3}-[A-Z]{2}-[A-Za-z]+Neural\b", text))
         grab("voice", m.group(0), m)
     else:
         lang_alt = "|".join(_LANG_NAME_TO_CODE)
         _qual = r"(?:\s+(?:" + "|".join(sorted(_VOICE_QUALITY)) + r"))*"
-        m = (re.search(r"\b(?:(?:female|male)" + _qual + r"\s+)?(?:" + lang_alt + r")"
-                       r"(?:\s+(?:female|male))?" + _qual + r"\s+voice\b", low)
-             or re.search(r"\bvoice\s+in\s+(?:" + lang_alt + r")\b", low)
-             or re.search(r"\b(?:" + lang_alt + r")\s+lo\s+voice\b", low))
+        _lv = []
+        for _pat in (r"\b(?:(?:female|male)" + _qual + r"\s+)?(?:" + lang_alt + r")"
+                     r"(?:\s+(?:female|male))?" + _qual + r"\s+voice\b",
+                     r"\bvoice\s+in\s+(?:" + lang_alt + r")\b",
+                     r"\b(?:" + lang_alt + r")\s+lo\s+voice\b"):
+            _lv.extend(re.finditer(_pat, low))
+        _lv.sort(key=lambda _m: (_m.start(), -_m.end()))
+        _dedup, _end = [], -1
+        for _m in _lv:
+            if _m.start() >= _end:
+                _dedup.append(_m)
+                _end = _m.end()
+        m = _pick(_dedup)
         if m:
             code, gender = _parse_voice_language(m.group(0))
             req = _req("voice", _LANG_DISPLAY[code], m.group(0))
@@ -324,7 +387,7 @@ def extract_deterministic(text):
             out.append(req)
         else:
             _qual = r"(?:\s+(?:" + "|".join(sorted(_VOICE_QUALITY)) + r"))*"
-            m = re.search(r"\b(female|male|girl|boy)" + _qual + r"\s+voice\b|\bvoice\s*:\s*(female|male|girl|boy)\b|\bvoice[-\s]*over\s+gender\s*:\s*(female|male)\b", low)
+            m = _pick(re.finditer(r"\b(female|male|girl|boy)" + _qual + r"\s+voice\b|\bvoice\s*:\s*(female|male|girl|boy)\b|\bvoice[-\s]*over\s+gender\s*:\s*(female|male)\b", low))
             if m:
                 _g = m.group(1) or m.group(2) or m.group(3)
                 grab("voice", {"girl": "female", "boy": "male"}.get(_g, _g), m)
@@ -332,13 +395,21 @@ def extract_deterministic(text):
                 # v172: app catalog voice names route by gender — a
                 # boy name (Arjun, Rahul, ...) uses a male voice, a
                 # girl name uses a female voice, never the reverse.
-                m = re.search(r"\b(chinni|bunny|anu|meera|isha|tara|priya|lakshmi|ammamma|bamma|julie|chintu|bunty|arjun|rahul|vikram|kabir|ravi|kiran|tatayya|pedda nanna)\s+voice\b", low)
+                m = _pick(re.finditer(r"\b(chinni|bunny|anu|meera|isha|tara|priya|lakshmi|ammamma|bamma|julie|chintu|bunty|arjun|rahul|vikram|kabir|ravi|kiran|tatayya|pedda nanna)\s+voice\b", low))
                 if m:
                     _female = {"chinni", "bunny", "anu", "meera", "isha", "tara", "priya", "lakshmi", "ammamma", "bamma", "julie"}
                     grab("voice", "female" if m.group(1) in _female else "male", m)
                 else:
-                    m = re.search(r"\b([a-z]+)\s+voice\b", low)
-                    if m and m.group(1) not in _VOICE_STOPWORDS:
+                    # gender/language words are not named voices:
+                    # a negated "female voice kaadhu" must not
+                    # resurrect here as a named voice 'female'.
+                    m = _pick(_m for _m in re.finditer(
+                        r"\b([a-z]+)\s+voice\b", low)
+                        if _m.group(1) not in _VOICE_STOPWORDS
+                        and _m.group(1) not in (
+                            "female", "male", "girl", "boy")
+                        and _m.group(1) not in _LANG_NAME_TO_CODE)
+                    if m:
                         grab("voice", m.group(1), m)
 
     # chapters: "8 chapters", "8-9 chapters"
