@@ -1304,6 +1304,36 @@ for _k in ("rgb", "blur", "whip"):
 T("F6af transitions_lib px axis-scaled, portrait exact",
   not _tl_bad, f"bad={_tl_bad} fracs={_tl_fracs}")
 
+# F6ag: _project focal was fov*w for both axes; landscape x-axis flips
+# f/h=2.84 vs portrait 0.90 (y-span 0.718 vs 0.836). Axis focal now.
+import math as _math
+import transitions_lib as _tl2
+_pj_bad = []; _pj_spans = {}
+for _w, _h in [(1080, 1920), (1920, 1080)]:
+    for _ax in ("x", "y"):
+        _pr = _tl2._project(_tl2._rot_plane(_w, _h, _math.pi/4, _ax),
+                            _w, _h, axis=_ax)
+        _dim = _h if _ax == "x" else _w
+        _vals = [p[1] if _ax == "x" else p[0] for p in _pr]
+        _pj_spans[(_ax, _w)] = (max(_vals)-min(_vals))/_dim
+    # portrait exact: old f=1.6*w both axes
+    _pts = _tl2._rot_plane(_w, _h, 0.7, "x")
+    if (_w, _h) == (1080, 1920):
+        _old = [(540 + x*1728/(z+1728), 960 + y*1728/(z+1728))
+                for x, y, z in _pts]
+        if _tl2._project(_pts, _w, _h, axis="x") != _old:
+            _pj_bad.append("portrait x changed")
+        _pts = _tl2._rot_plane(_w, _h, 0.7, "y")
+        _old = [(540 + x*1728/(z+1728), 960 + y*1728/(z+1728))
+                for x, y, z in _pts]
+        if _tl2._project(_pts, _w, _h, axis="y") != _old:
+            _pj_bad.append("portrait y changed")
+for _ax in ("x", "y"):
+    if abs(_pj_spans[(_ax, 1920)] - _pj_spans[(_ax, 1080)]) > 0.001:
+        _pj_bad.append((_ax, _pj_spans))
+T("F6ag _project axis focal, portrait exact", not _pj_bad,
+  f"bad={_pj_bad} spans={_pj_spans}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

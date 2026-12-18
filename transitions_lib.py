@@ -236,8 +236,12 @@ def _persp_coeffs(dst, src):
     A = np.array(m, dtype=np.float64); b = np.array([c for pt in src for c in pt], dtype=np.float64)
     return np.linalg.lstsq(A, b, rcond=None)[0].tolist()
 
-def _project(pts3, w, h, fov=1.6):
-    f = fov*w; out = []
+def _project(pts3, w, h, fov=1.6, axis="y"):
+    # dec18: f was fov*w for both axes, so landscape x-axis (up/down)
+    # flips got f/h=2.84 vs portrait 0.90 -- near-orthographic, y-span
+    # 0.718 of height vs 0.836 portrait. x-axis focal now keeps the
+    # portrait f/h ratio (fov*1080/1920*h); portrait exact both axes.
+    f = fov*w if axis == "y" else fov*h*1080/1920; out = []
     for x, y, z in pts3:
         z = z + f; out.append((w/2 + x*f/z, h/2 + y*f/z))
     return out
@@ -274,39 +278,39 @@ def make_3d_tr(kind, d, ease, bg=(10, 10, 14)):
             faces = [(A, fa), (B, fb)]
             faces.sort(key=lambda t: -sum(pt[2] for pt in t[1]))
             for im, pts in faces:
-                if sum(pt[2] for pt in pts)/4 < half*1.01: cv = _quad(im, _project(pts, w, h), cv)
+                if sum(pt[2] for pt in pts)/4 < half*1.01: cv = _quad(im, _project(pts, w, h, axis=axis), cv)
         elif kind == "flip":
             a = sign*q*math.pi
-            if q < .5: cv = _quad(A, _project(_rot_plane(w, h, a, axis, shift=(0, 0, 0)), w, h), cv)
-            else:      cv = _quad(B, _project(_rot_plane(w, h, a - sign*math.pi, axis), w, h), cv)
+            if q < .5: cv = _quad(A, _project(_rot_plane(w, h, a, axis, shift=(0, 0, 0)), w, h, axis=axis), cv)
+            else:      cv = _quad(B, _project(_rot_plane(w, h, a - sign*math.pi, axis), w, h, axis=axis), cv)
         elif kind == "door":
             cv.paste(B.convert("RGBA"), (0, 0)); a = sign*q*math.pi*.55
             px = (-w/2 if sign > 0 else w/2) if axis == "y" else 0; py = 0 if axis == "y" else (-h/2 if sign > 0 else h/2)
-            cv = _quad(A, _project(_rot_plane(w, h, a, axis, pivot_x=px, pivot_y=py), w, h), cv)
+            cv = _quad(A, _project(_rot_plane(w, h, a, axis, pivot_x=px, pivot_y=py), w, h, axis=axis), cv)
         elif kind == "fold":
             cv.paste(B.convert("RGBA"), (0, 0)); a = sign*q*math.pi/2
             if axis == "y":
                 l = A.crop((0, 0, w//2, h)); r = A.crop((w//2, 0, w, h))
-                cv = _quad(l, _project(_rot_plane(w/2, h, a, "y", pivot_x=-w/4, shift=(-w/4, 0, 0)), w, h), cv)
-                cv = _quad(r, _project(_rot_plane(w/2, h, -a, "y", pivot_x=w/4, shift=(w/4, 0, 0)), w, h), cv)
+                cv = _quad(l, _project(_rot_plane(w/2, h, a, "y", pivot_x=-w/4, shift=(-w/4, 0, 0)), w, h, axis="y"), cv)
+                cv = _quad(r, _project(_rot_plane(w/2, h, -a, "y", pivot_x=w/4, shift=(w/4, 0, 0)), w, h, axis="y"), cv)
             else:
                 t = A.crop((0, 0, w, h//2)); b = A.crop((0, h//2, w, h))
-                cv = _quad(t, _project(_rot_plane(w, h/2, a, "x", pivot_y=-h/4, shift=(0, -h/4, 0)), w, h), cv)
-                cv = _quad(b, _project(_rot_plane(w, h/2, -a, "x", pivot_y=h/4, shift=(0, h/4, 0)), w, h), cv)
+                cv = _quad(t, _project(_rot_plane(w, h/2, a, "x", pivot_y=-h/4, shift=(0, -h/4, 0)), w, h, axis="x"), cv)
+                cv = _quad(b, _project(_rot_plane(w, h/2, -a, "x", pivot_y=h/4, shift=(0, h/4, 0)), w, h, axis="x"), cv)
         elif kind == "tilt_zoom":
             a = sign*math.sin(math.pi*q)*.35; z = size*1.2*math.sin(math.pi*q)
-            cv = _quad(A if q < .5 else B, _project(_rot_plane(w, h, a, axis, shift=(0, 0, z)), w, h), cv)
+            cv = _quad(A if q < .5 else B, _project(_rot_plane(w, h, a, axis, shift=(0, 0, z)), w, h, axis=axis), cv)
         elif kind == "carousel":
             R = size*.9; a = sign*q*math.pi/2.2
             for im, off in ((A, 0), (B, -sign*math.pi/2.2)):
                 ang = a+off; sx = R*math.sin(ang) if axis == "y" else 0; sy = R*math.sin(ang) if axis == "x" else 0
                 pts = _rot_plane(w*.8, h*.8, ang, axis, shift=(sx, sy, R*(1-math.cos(ang))+size*.25))
-                cv = _quad(im, _project(pts, w, h), cv)
+                cv = _quad(im, _project(pts, w, h, axis=axis), cv)
         elif kind == "swing":
             px = 0; py = -h/2 if axis == "y" else 0
             a = (1-q)*sign*math.pi/2*(1 if q < 1 else 0)
             cv.paste(A.convert("RGBA"), (0, 0))
-            cv = _quad(B, _project(_rot_plane(w, h, a, "x", pivot_y=-h/2), w, h), cv)
+            cv = _quad(B, _project(_rot_plane(w, h, a, "x", pivot_y=-h/2), w, h, axis="x"), cv)
         elif kind == "roll":
             src = A if q < .5 else B; rot = sign*(q*360 if q < .5 else (q-1)*360)
             s = 1-.5*math.sin(math.pi*q); im = _scale_center(src, s, rot=rot); cv.paste(im.convert("RGBA"), (0, 0))
@@ -314,12 +318,12 @@ def make_3d_tr(kind, d, ease, bg=(10, 10, 14)):
             cv.paste(B.convert("RGBA"), (0, 0)); a = sign*q*math.pi
             pts = _rot_plane(w, h, a, axis, pivot_x=(-w/2 if axis == "y" else 0), pivot_y=(0 if axis == "y" else -h/2))
             shade = A if q < .5 else Image.blend(A.transpose(Image.FLIP_LEFT_RIGHT), Image.new("RGB", (w, h), (235, 235, 235)), .6)
-            cv = _quad(shade, _project(pts, w, h), cv)
+            cv = _quad(shade, _project(pts, w, h, axis=axis), cv)
         elif kind == "persp_slide":
             for im, off in ((A, -q), (B, 1-q)):
                 x = off*w*sign*-1 if axis == "y" else 0; y = off*h*sign*-1 if axis == "x" else 0
                 pts = _rot_plane(w, h, .45*off*sign, axis, shift=(x, y, abs(off)*size*.5))
-                cv = _quad(im, _project(pts, w, h), cv)
+                cv = _quad(im, _project(pts, w, h, axis=axis), cv)
         return cv.convert("RGB")
     return tr
 
