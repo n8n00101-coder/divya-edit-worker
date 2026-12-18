@@ -141,5 +141,17 @@ try:
 except spec_engine.SpecImpossible:
  _imp=True
 check("compound over ceiling impossible",_imp)
+# Correction is not compound: negated/replaced duration must not
+# sum ("10 kaadhu, 5" = 300s, not 900s); padhi/iruvai word forms.
+for _o,_d in (("Love 10 nimishalu kaadhu, 5 nimishalu Telugu long "
+               "video female clean voice documentary",300.0),
+              ("5 nimishalu kaadhu 10 nimishalu Telugu long video "
+               "love female voice documentary",600.0),
+              ("padhi nimishalu Telugu long video love female "
+               "voice documentary",600.0),
+              ("iruvai nimishalu Telugu long video love female "
+               "voice documentary",1200.0)):
+ _c=spec_engine.resolve_render_config(spec_engine.extract_spec(_o),"long")
+ check(f"duration correction {_o[:24]}", _c["duration_s"]==_d,str(_c))
 print("workdir",wd,"contact",qc.get("contact_sheet"))
 print(f"{P} pass, {F} fail"); sys.exit(1 if F else 0)

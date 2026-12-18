@@ -214,7 +214,8 @@ def extract_deterministic(text):
     _word_n = {"oka": 1, "okati": 1, "rendu": 2, "moodu": 3,
                "nalugu": 4, "aidu": 5, "aaru": 6, "edu": 7,
                "enimidi": 8, "tommidi": 9, "pathi": 10,
-               "padi": 10, "ardha": 0.5}
+               "padi": 10, "padhi": 10, "iruvai": 20,
+               "muppai": 30, "ardha": 0.5}
     _units = "|".join(sorted(_unit_s, key=len, reverse=True))
     _parts, _spans = [], []
     for _pat, _conv in (
@@ -231,6 +232,24 @@ def extract_deterministic(text):
                             * _unit_s[_m.group(2)]))
     if _parts:
         _parts.sort(key=lambda _p: _p[0].start())
+        # Correction, not compound: "10 nimishalu kaadhu, 5
+        # nimishalu" / "not 10 minutes, 5 minutes" negates the
+        # first part; "5 nimishalu, kaadhu 10 nimishalu cheyu"
+        # replaces it with the later part. Summing either made a
+        # 900s order out of a corrected 300s/600s one.
+        _neg = r"(?:kaadhu|kadhu|kaadu|not|no)"
+        _kept = []
+        for _i, (_m, _v) in enumerate(_parts):
+            _after = low[_m.end():_m.end() + 14]
+            _before = low[max(0, _m.start() - 14):_m.start()]
+            if _i + 1 < len(_parts) and (re.match(
+                    r"[\s,]*" + _neg + r"\b", _after)
+                    or re.search(_neg + r"[\s,]*$", _before)):
+                continue
+            if _kept and re.search(_neg + r"[\s,]*$", _before):
+                _kept = []
+            _kept.append((_m, _v))
+        _parts = _kept or _parts
         _total = sum(_v for _, _v in _parts)
         _total = int(_total) if float(_total).is_integer() \
             else _total
