@@ -1829,6 +1829,22 @@ for _k, _v in (("wrapped_floor", 26), ("fit_floor", 24),
 T("F6bc hark shrink floors H-scaled, portrait exact",
   not _sh_bad, f"bad={_sh_bad}")
 
+# F6bd: hark caption sizes 66/58/50/44 + radius 10
+# portrait-raw — landscape top size 6.1% of height vs 3.4%.
+_cap_bad = []
+if _hr6aw._caption_metrics(1920) != {"sizes": (66, 58, 50, 44),
+                                     "radius": 10}:
+    _cap_bad.append(("portrait caption",
+                     _hr6aw._caption_metrics(1920)))
+_lcap = _hr6aw._caption_metrics(1080)
+for _got, _v in zip(_lcap["sizes"], (66, 58, 50, 44)):
+    if abs(_got / 1080 - _v / 1920) > 0.001:
+        _cap_bad.append(("relative caption size", _got, _v))
+if abs(_lcap["radius"] / 1080 - 10 / 1920) > 0.001:
+    _cap_bad.append(("relative caption radius", _lcap))
+T("F6bd hark caption sizes/radius H-scaled, portrait exact",
+  not _cap_bad, f"bad={_cap_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

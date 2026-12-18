@@ -703,6 +703,18 @@ def _draw_beat(d, beat, p, t, card=None):
                 _x += _widths[_i] + _cm["gap"]
 
 
+def _caption_metrics(height):
+    """Caption font ladder + highlight radius. dec18: sizes
+    66/58/50/44 and radius 10 were portrait-raw — on
+    1920x1080 the top size read 6.1% of frame height
+    (portrait 3.4%) and the wide frame rarely triggered
+    the shrink ladder, so long-film captions sat ~1.8x
+    heavier. Scale with frame height; portrait exact."""
+    k = height / 1920
+    r = lambda v: max(1, round(v * k))
+    return {"sizes": tuple(r(v) for v in (66, 58, 50, 44)),
+            "radius": r(10)}
+
 def _caption_lines(words):
     """Caption lines never cross a sentence boundary (D5: fixed
     4-word chunks mixed sentence tails/heads, breaking the
@@ -745,7 +757,8 @@ def _draw_caption(d, words, lines, t, zone):
     # Glyph-measured layout (D9 + CAP-CENTER): widths and the
     # highlight box come from each token's real glyph bbox;
     # the box pads the glyph equally on all four sides.
-    for size in (66, 58, 50, 44):
+    _cm2 = _caption_metrics(H)
+    for size in _cm2["sizes"]:
         font = _font(size)
         toks = [str(words[i]["w"]).upper().strip(".,") for i in line]
         boxes = [d.textbbox((0, 0), tk, font=font) for tk in toks]
@@ -769,7 +782,7 @@ def _draw_caption(d, words, lines, t, zone):
             d.rounded_rectangle(
                 [gx - pad_x - grow, y + bb[1] - pad_y - grow,
                  gx + tw + pad_x + grow, y + bb[3] + pad_y + grow],
-                radius=10, fill=YEL)
+                radius=_cm2["radius"], fill=YEL)
             d.text((tx, y), tk, font=font, fill=BLK)
         else:
             d.text((tx + 2, y + 2), tk, font=font, fill=(0, 0, 0))
