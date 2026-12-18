@@ -89,11 +89,20 @@ TAB_CAPTION_CANDIDATES = [
 ]
 
 
+def _norm_kind(subject):
+    kind = subject.get("kind") if isinstance(subject, dict) else None
+    return kind.strip().lower() if isinstance(kind, str) else ""
+
+
 def plan_layout(subjects=None, foreground=False, profile=None):
-    if profile == "tab":
+    # Kind/profile casing must not bypass safety: kind "Face"
+    # over the captions passed every gate and the planner never
+    # moved captions; profile "Tab" skipped the UI safe-area
+    # gate (2026-12-19 audit). Normalize before comparing.
+    if isinstance(profile, str) and profile.strip().lower() == "tab":
         subjects = subjects or []
         avoid = [_expand(s["box"]) for s in subjects
-                 if s.get("kind") in ("face", "person")]
+                 if _norm_kind(s) in ("face", "person")]
         chosen = None
         best = None
         for cand in TAB_CAPTION_CANDIDATES:
@@ -126,7 +135,7 @@ def plan_layout(subjects=None, foreground=False, profile=None):
     least-overlap zone wins and the decision says so."""
     subjects = subjects or []
     avoid = [_expand(s["box"]) for s in subjects
-             if s.get("kind") in ("face", "person")]
+             if _norm_kind(s) in ("face", "person")]
     chosen = None
     best = None
     for cand in CAPTION_CANDIDATES:
@@ -217,10 +226,16 @@ def check_layout(layout):
     for _s in _raw_subjects or []:
         _box = _finite_box(_s.get("box")) \
             if isinstance(_s, dict) else None
-        if _box is None:
+        # Kind casing/unknown kinds: "Face" over the captions
+        # passed every gate (faces list empty), and an unknown
+        # kind was silently ignored (2026-12-19 audit).
+        # Normalize known kinds; unknown kind fails closed.
+        _kind = _norm_kind(_s)
+        if _box is None or _kind not in ("face", "person",
+                                         "subject"):
             invalid.append("subject")
         else:
-            subjects.append({**_s, "box": _box})
+            subjects.append({**_s, "kind": _kind, "box": _box})
     checks.append(chk(
         "HARK-LAYOUT-VALID", not invalid,
         "invalid (non-finite/non-numeric) boxes: "
@@ -230,7 +245,9 @@ def check_layout(layout):
     # captions must sit in one of the candidate zones. The Tab
     # profile aligns against TAB_ZONES instead (captions above
     # the bottom-20% UI area).
-    tab_profile = layout.get("profile") == "tab"
+    _prof = layout.get("profile")
+    tab_profile = isinstance(_prof, str) \
+        and _prof.strip().lower() == "tab"
     refs = TAB_ZONES if tab_profile else REF_ZONES
     bad = []
     for name in ("title", "card", "footer"):

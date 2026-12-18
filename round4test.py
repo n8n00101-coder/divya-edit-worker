@@ -2265,6 +2265,35 @@ for _prof in (None, "tab"):
 T("F6bw malformed layout types fail closed, never crash",
   not _type_bad, f"bad={_type_bad}")
 
+# F6bx: kind/profile casing bypassed safety — subject kind
+# "Face" over the captions passed every gate (faces list
+# empty), planner never moved captions, profile "Tab" skipped
+# the UI safe-area gate, unknown kind silently ignored.
+_kind_bad = []
+_l = _lb.plan_layout([])
+_l["subjects"] = [{"kind": "Face", "box": [0.3, 0.82, 0.7, 0.89]}]
+_vg = {c["rule"]: c["status"] for c in _lb.check_layout(_l)}
+if _vg.get("HARK-LAYOUT-FACE") != "FAIL":
+    _kind_bad.append(("Face-capital", _vg))
+if not _lb.plan_layout(
+        [{"kind": " Face ", "box": [0.3, 0.82, 0.7, 0.89]}]
+        )["caption_moved"]:
+    _kind_bad.append(("planner-Face-capital", "not moved"))
+_l = _lb.plan_layout([])
+_l["subjects"] = [{"kind": "unknown",
+                   "box": [0.3, 0.82, 0.7, 0.89]}]
+_vg = {c["rule"]: c["status"] for c in _lb.check_layout(_l)}
+if _vg.get("HARK-LAYOUT-VALID") != "FAIL":
+    _kind_bad.append(("unknown-kind", _vg))
+_l = _lb.plan_layout([], profile="tab")
+_l["profile"] = "Tab"
+_l["zones"]["captions"] = [0.04, 0.72, 0.96, 0.809]
+_vg = {c["rule"]: c["status"] for c in _lb.check_layout(_l)}
+if _vg.get("HARK-LAYOUT-UI") != "FAIL":
+    _kind_bad.append(("Tab-capital", _vg))
+T("F6bx kind/profile casing cannot bypass layout gates",
+  not _kind_bad, f"bad={_kind_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
