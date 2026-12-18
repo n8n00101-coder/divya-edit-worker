@@ -68,6 +68,17 @@ def _title_max_w(width):
     return width - round(70 * width / 1080)
 
 
+def _spark_metrics(height):
+    """Ambient spark radius range + drift speed. dec18:
+    radius 1.5-3.5 and drift 16px/s were portrait-raw — on
+    1920x1080 each spark read ~1.8x larger relative to frame
+    height and crossed the frame ~1.8x faster. Scale both
+    with frame height; portrait exact. Count stays 90:
+    landscape/portrait areas are equal."""
+    k = height / 1920
+    return {"r_lo": 1.5 * k, "r_hi": 3.5 * k, "drift": 16 * k}
+
+
 BLK = (10, 10, 10); GRY = (150, 150, 150)
 
 
@@ -960,8 +971,10 @@ def _render_film_canvas(plan, words, voice_wav, bg_clips, out_path):
         lines = _caption_lines(words)
         title = plan.get("title_lines") or []
         rng = random.Random(11)
+        _sm = _spark_metrics(H)
         sparks = [(rng.uniform(0, W), rng.uniform(0, H),
-                   rng.uniform(1.5, 3.5), rng.uniform(0, 6.28))
+                   rng.uniform(_sm["r_lo"], _sm["r_hi"]),
+                   rng.uniform(0, 6.28))
                   for _ in range(90)]
         proc = subprocess.Popen(
             ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo",
@@ -996,7 +1009,7 @@ def _render_film_canvas(plan, words, voice_wav, bg_clips, out_path):
                             fill=(0, 0, 0, 150))
             else:
                 for (sx, sy, sr_, ph) in sparks:
-                    yy = (sy + t * 16) % H
+                    yy = (sy + t * _sm["drift"]) % H
                     a = int(90 + 80 * math.sin(t * 1.7 + ph))
                     d.ellipse([sx - sr_, yy - sr_, sx + sr_, yy + sr_],
                               fill=(255, 210, 110, max(0, a)))

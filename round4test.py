@@ -1637,6 +1637,22 @@ if _hr6as._title_max_w(1920) != 1796:
 T("F6as hark card frame/title margin scaled, portrait exact",
   not _fm_bad, f"bad={_fm_bad}")
 
+
+# F6at: hark sparks portrait-raw — radius 1.5-3.5, drift
+# 16px/s ~1.8x relative height / frame-crossing landscape lo.
+# H-scale, portrait exact.
+import hark_render as _hr6at
+_sm_bad = []
+_psm = _hr6at._spark_metrics(1920)
+if _psm != {"r_lo": 1.5, "r_hi": 3.5, "drift": 16}:
+    _sm_bad.append(("portrait drift", _psm))
+_lsm = _hr6at._spark_metrics(1080)
+for _k in ("r_lo", "r_hi", "drift"):
+    if abs(_lsm[_k] / 1080 - _psm[_k] / 1920) > 1e-9:
+        _sm_bad.append(("relative drift", _k, _lsm))
+T("F6at hark sparks H-scaled, portrait exact",
+  not _sm_bad, f"bad={_sm_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
