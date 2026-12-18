@@ -348,7 +348,7 @@ def extract_deterministic(text):
     # English "no music" worked — the user's own language lost.
     # Correction still wins via grab_live: "music vaddu kaadhu,
     # music undali" keeps music.
-    _te_off = r"\s+(?:emi?\s+)?(?:vaddu|voddu|oddu|pettaku|"
+    _te_off = r"\s+(?:emi?\s+)?(?:vaddu|vaddhu|vadhu|voddu|oddu|pettaku|lekunda|"
     # Telugu removal verbs too: "music teeseyyi" / "captions
     # aapeyyi" / "zoom aapu" / "music remove cheyyi" were
     # silently dropped. "teeseyyaku" (don't remove) must not
@@ -374,7 +374,7 @@ def extract_deterministic(text):
     # pettandi") wrongly stayed OFF. Last live order wins;
     # "music undali kaadhu, music vaddu" keeps OFF via grab_live
     # negation on the ON match.
-    _te_on = (r"\s+(?:undali|pettandi|pettali|veyyandi|veyyi|"
+    _te_on = (r"\s+(?:undali|kavali|pettandi|pettali|pettu|veyyandi|veyyi|veyyali|ravali|"
               r"(?:add|on|enable)\s+cheyyandi|"
               r"(?:add|on|enable)\s+cheyyi|"
               r"(?:add|on|enable)\s+cheyu)\b")
