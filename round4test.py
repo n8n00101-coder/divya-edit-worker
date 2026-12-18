@@ -724,6 +724,41 @@ T("F6c transition endpoint rendered once per plan, copies "
   _calls["n"] == 2 and _b.getpixel((0, 0)) == (10, 20, 30),
   f"renders {_calls['n']} px {_b.getpixel((0, 0))}")
 
+# F6d (dec18): scene_frame rebuilt the code-drawn base (bg + 4
+# parallax composites + scene_bg) EVERY frame though parallax
+# offsets tick only every 5-15 frames; outro re-rendered every
+# frame though pop() saturates at t>=0.5 (static end card).
+_W0, _H0 = doc.W, doc.H
+doc.W, doc.H = 540, 960
+doc._BASE.clear(); doc._OUTRO.clear()
+try:
+    _pb = {"look": "D"}
+    _scb = {"section": "fact"}
+    _bb1 = doc._base_bg(_pb, _scb, "mystery", "D", 1.00)
+    _bb1.putpixel((0, 0), (255, 0, 0))  # mutate handed-out copy
+    _bb2 = doc._base_bg(_pb, _scb, "mystery", "D", 1.03)  # same offsets
+    _n1 = len(doc._BASE)
+    _bb3 = doc._base_bg(_pb, _scb, "mystery", "D", 1.50)  # offset ticked
+    _po = {"scenes": [{"mood": "mystery", "section": "fact"}],
+           "look": "D", "end_question": "Did you know this?"}
+    _o1 = doc.outro(_po, 0.6)
+    _o1.putpixel((0, 0), (255, 0, 0))
+    _o2 = doc.outro(_po, 0.9)
+    _o3 = doc.outro(_po, 0.2)  # animating: must not use static cache
+    T("F6d base bg cached per parallax offset, copies isolated, "
+      "offset tick re-renders",
+      _n1 == 1 and len(doc._BASE) == 2
+      and _bb2.getpixel((0, 0)) != (255, 0, 0)
+      and _bb2.size == (540, 960) and _bb3.size == (540, 960),
+      f"base entries {_n1}->{len(doc._BASE)}")
+    T("F6d outro static frame cached (t>=0.5), copies isolated",
+      len(doc._OUTRO) == 1 and _o2.getpixel((0, 0)) != (255, 0, 0)
+      and _o2.size == (540, 960) and _o3.size == (540, 960),
+      f"outro entries {len(doc._OUTRO)}")
+finally:
+    doc.W, doc.H = _W0, _H0
+    doc._BASE.clear(); doc._OUTRO.clear()
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

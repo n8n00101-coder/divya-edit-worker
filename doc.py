@@ -2982,6 +2982,43 @@ def _sceneimg_frame(p, idx, t):
         return None
 
 
+# dec18: the code-drawn base (background + 2 parallax layers tiled
+# = 4 full-frame composites + scene_bg layer) was rebuilt EVERY
+# frame, but it only changes when a parallax offset ticks (2px/s
+# and 6px/s -> every 15/5 frames at 30fps). Cache the composited
+# base per (mood, look, section, bg_kind, full_frame, canvas,
+# offsets); hand out copies so callers can never mutate the cache.
+_BASE = {}
+def _base_bg(p, sc, mood, look, t):
+    # v88 GRADE_LOCK: one grade for the whole film — the section
+    # palette is ignored; mood glow + the look still carry it.
+    _sec = None if p.get("grade_lock") else sc.get("section")
+    _bk = sc.get("bg_kind")
+    if not (_bk and _bk in VL.SCENE_BG):
+        _bk = None
+    _offs = tuple(int(-_spd * t) % W for _spd in (2.0, 6.0))
+    key = (mood, look, _sec, _bk, bool(p.get("full_frame")), W, H, _offs)
+    if key not in _BASE:
+        if len(_BASE) >= 24:
+            _BASE.clear()
+        bg = background(mood, look, _sec).convert("RGBA")
+        # v36 (Blind C3): FAR layers drifting 2 and 6 px/s, tiled.
+        for _idx, _off in enumerate(_offs):
+            _pl = _parallax_layer(mood, look, _idx)
+            bg.alpha_composite(_pl, (_off, 0))
+            bg.alpha_composite(_pl, (_off - W, 0))
+        if _bk:
+            # v88: full-frame plans get a more present scene layer.
+            _ffk = (_bk, "ff" if p.get("full_frame") else "", W, H)
+            if _ffk not in _SBG:
+                _sb = fit_cover(VL.scene_bg(_bk), W, H).convert("RGBA")
+                _alpha = 0.55 if p.get("full_frame") else 0.35
+                _sb.putalpha(_sb.split()[3].point(lambda v: int(v * _alpha)))
+                _SBG[_ffk] = _sb
+            bg.alpha_composite(_SBG[_ffk])
+        _BASE[key] = bg
+    return _BASE[key].copy()
+
 def scene_frame(p, idx, t, return_layers=False):
     # return_layers (v35 frame-QC): also return the visual/label layer alpha
     # bboxes + the effect choice, so the QC can check geometry (overlap,
@@ -3014,36 +3051,7 @@ def scene_frame(p, idx, t, return_layers=False):
     elif _sib is not None:
         bg = _sib
     else:
-        # v88 GRADE_LOCK: one grade for the whole film — the section
-        # palette (which recoloured every section teal/green/brown in
-        # v85-v87) is ignored; mood glow + the look still carry it.
-        bg = background(mood, look,
-                        None if p.get("grade_lock")
-                        else sc.get("section")).convert("RGBA")
-        # v36 (Blind C3): the FAR layer — two soft shape layers drifting at
-        # 2 px/s and 6 px/s (different speeds), tiled so they wrap. The camera
-        # stays static — only the background layers drift. (Bokeh = mid, dust = near.)
-        for _idx, _spd in ((0, 2.0), (1, 6.0)):
-            _pl = _parallax_layer(mood, look, _idx)
-            _off = int(-_spd * t) % W
-            bg.alpha_composite(_pl, (_off, 0))
-            bg.alpha_composite(_pl, (_off - W, 0))
-        # v32 (Blind): per-scene background kind (changes only when the mood
-        # changes, set in plan()) — VL.scene_bg upscaled, 35% alpha over the
-        # look bg, cached per kind in _SBG.
-        _bk = sc.get("bg_kind")
-        if _bk and _bk in VL.SCENE_BG:
-            # v88: full-frame plans get a more present scene layer
-            # (0.35 -> 0.55 alpha) — the backdrop must read as a
-            # place with depth, not a tint on a void.
-            _ffk = (_bk, "ff" if p.get("full_frame") else "", W, H)
-            if _ffk not in _SBG:
-                # ROUND 5 (Fix 4): crop-to-fill, never stretch.
-                _sb = fit_cover(VL.scene_bg(_bk), W, H).convert("RGBA")
-                _alpha = 0.55 if p.get("full_frame") else 0.35
-                _sb.putalpha(_sb.split()[3].point(lambda v: int(v * _alpha)))
-                _SBG[_ffk] = _sb
-            bg.alpha_composite(_SBG[_ffk])
+        bg = _base_bg(p, sc, mood, look, t)
     lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     for (fx, fy, r, sp) in PART:
         yy = (fy * H - t * sp - idx * 140) % (H + 200) - 100
@@ -3231,6 +3239,7 @@ def camera(im, idx, t, d, mood, move="push"):
     cw, ch = W / z, H / z; x0 = (W - cw) / 2 + dx + sx; y0 = (H - ch) / 2 + dy + sy
     return im.crop((int(x0), int(y0), int(x0 + cw), int(y0 + ch))).resize((W, H), Image.BILINEAR)
 
+_OUTRO = {}
 def outro(p, t):
     # v36 (Blind E4): the end card is 1 s — a QUESTION to the viewers +
     # the channel name, not a plain fade. The question comes from
@@ -3241,6 +3250,17 @@ def outro(p, t):
     # The question is a title line (Anton 96 px, the title minimum, word
     # boundaries only, max 2 lines — extra words are dropped, never cut).
     acc = tuple(p.get("accent") or MOODS[p["scenes"][-1]["mood"]][2])
+    # dec18: C.pop(t/0.5) saturates at 1.0 for t>=0.5, so the end
+    # card is STATIC for most of its ~1s — cache it instead of
+    # re-rendering background+text every frame. Copies handed out.
+    _okey = None
+    if t >= 0.5:
+        _okey = (p["scenes"][-1]["mood"], p.get("look"),
+                 p["scenes"][-1].get("section"),
+                 (p.get("end_question") or "Did you know this?").strip().upper(),
+                 acc, W, H)
+        if _okey in _OUTRO:
+            return _OUTRO[_okey].copy()
     im = background(p["scenes"][-1]["mood"], p.get("look"), p["scenes"][-1].get("section"))
     d = ImageDraw.Draw(im)
     q = (p.get("end_question") or "Did you know this?").strip().upper()
@@ -3264,6 +3284,11 @@ def outro(p, t):
         y += 130
     f2 = anton(int(110 * max(k, 0.2)))
     w = d.textlength("JULIE", font=f2); d.text(((W - w) / 2, y + 120), "JULIE", font=f2, fill=acc)
+    if _okey is not None:
+        if len(_OUTRO) >= 8:
+            _OUTRO.clear()
+        _OUTRO[_okey] = im
+        return im.copy()
     return im
 
 def transition(a, b, p, name, acc):
