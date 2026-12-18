@@ -45,11 +45,15 @@ EFFECT_RULES = {
 }
 
 # Caption candidate zones, ranked: default under the card,
-# then tighter under the card, then above the footer band.
+# then tighter under the card, then highest still under the
+# card (card bottom 0.773 + 0.006 gap). The old third zone
+# (0.749-0.804) sat ON the card: planner/gates never checked
+# caption-vs-card, so a low face pushed captions over the
+# card with every gate PASS (2026-12-18 audit).
 CAPTION_CANDIDATES = [
     (0.04, 0.829, 0.96, 0.884),
     (0.04, 0.789, 0.96, 0.844),
-    (0.04, 0.749, 0.96, 0.804),
+    (0.04, 0.779, 0.96, 0.834),
 ]
 
 
@@ -104,7 +108,10 @@ def plan_layout(subjects=None, foreground=False, profile=None):
     chosen = None
     best = None
     for cand in CAPTION_CANDIDATES:
-        ov = sum(_overlap(cand, b) for b in avoid)
+        # Card overlap counts too: a candidate clean of faces
+        # but over the card is never a clean pick.
+        ov = sum(_overlap(cand, b) for b in avoid) \
+            + _overlap(cand, REF_ZONES["card"])
         if ov == 0.0:
             chosen = (cand, 0.0)
             break
@@ -171,6 +178,13 @@ def check_layout(layout):
     checks.append(chk(
         "HARK-LAYOUT-FACE", cap_ov == 0.0,
         f"caption/face-person overlap {round(cap_ov, 5)} "
+        "(must be 0)"))
+    card_z = zones.get("card")
+    cap_card_ov = (_overlap(tuple(cap), tuple(card_z))
+                   if cap and card_z else 0.0)
+    checks.append(chk(
+        "HARK-LAYOUT-CARD", cap_card_ov == 0.0,
+        f"caption/card overlap {round(cap_card_ov, 5)} "
         "(must be 0)"))
     subj = [s["box"] for s in subjects if s.get("kind") == "subject"]
     card = zones.get("card")

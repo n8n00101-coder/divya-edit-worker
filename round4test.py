@@ -1972,6 +1972,30 @@ T("F6bl hark title size reference-scaled, canvases exact",
   not _ts_bad, f"bad={_ts_bad}")
 
 
+
+# F6bm: caption candidate-3 (0.749-0.804) overlapped the card
+# (bottom 0.773) by 0.0216; planner + gates never checked
+# caption-vs-card, low face -> captions over card, all PASS.
+import layout_brain as _lb
+_cc_bad = []
+for _cand in _lb.CAPTION_CANDIDATES:
+    if _lb._overlap(_cand, _lb.REF_ZONES["card"]) != 0.0:
+        _cc_bad.append(("cand-card", _cand))
+_low = _lb.plan_layout([{"kind": "face",
+                         "box": (0.4, 0.845, 0.6, 0.95)}])
+if _lb._overlap(tuple(_low["zones"]["captions"]),
+                _lb.REF_ZONES["card"]) != 0.0:
+    _cc_bad.append(("plan-card", _low["zones"]["captions"]))
+_over = {"zones": {k: list(v) for k, v in _lb.REF_ZONES.items()},
+         "subjects": []}
+_over["zones"]["captions"] = [0.04, 0.749, 0.96, 0.804]
+_gate = {c["rule"]: c["status"]
+         for c in _lb.check_layout(_over)}
+if _gate.get("HARK-LAYOUT-CARD") != "FAIL":
+    _cc_bad.append(("gate", _gate))
+T("F6bm caption candidates/gate never over card",
+  not _cc_bad, f"bad={_cc_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 
