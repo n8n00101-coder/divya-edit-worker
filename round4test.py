@@ -1405,6 +1405,35 @@ if abs(_pc - _lc) > 0.02:
 T("F6aj scene_bg canvas-aspect gradient/vignette, portrait exact",
   not _sb_bad, f"bad={_sb_bad}")
 
+# F6ak: create.draw_visual is authored on fixed 1080x1920 portrait
+# (cx 540, x hardcoded 100-980); doc drew it straight onto the
+# 1920x1080 landscape layer, so counter/check sat in the left half
+# (centre x~545 vs canvas centre 960). Non-portrait canvases now
+# render it on a portrait layer + fit_inside/band fit; portrait
+# direct draw must stay pixel-exact (bbox below is pre-fix).
+import doc as _doc2
+from PIL import Image as _Im2, ImageDraw as _Id2
+_cv_bad = []
+for _W2, _H2, _want in ((1080, 1920, (354, 847, 737, 1013)),
+                        (1920, 1080, None)):
+    _doc2.W, _doc2.H = _W2, _H2
+    _vl = _Im2.new("RGBA", (_W2, _H2), (0, 0, 0, 0))
+    _doc2.draw_scene_visual(
+        _Id2.Draw(_vl, "RGBA"), _vl, {"topic": "x"}, 0,
+        {"visual": "counter", "value": "80%", "d": 2.0,
+         "vo": "80 percent"}, 1.5, _doc2._zy(945), (255, 210, 0))
+    _bb2 = _vl.getbbox()
+    if _want is not None and _bb2 != _want:
+        _cv_bad.append(("portrait bbox changed", _bb2))
+    if _want is None:
+        if not _bb2 or abs((_bb2[0] + _bb2[2]) / 2 - _W2 / 2) > 4:
+            _cv_bad.append(("landscape not centred", _bb2))
+        if _bb2 and (_bb2[1] < _doc2._zy(480) or _bb2[3] > _doc2._zy(1410)):
+            _cv_bad.append(("landscape outside band", _bb2))
+_doc2.W, _doc2.H = 1080, 1920
+T("F6ak create visual centred on landscape, portrait exact",
+  not _cv_bad, f"bad={_cv_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

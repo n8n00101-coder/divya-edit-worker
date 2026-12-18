@@ -2454,8 +2454,27 @@ def draw_scene_visual(vd, vlay, p, idx, sc, pt, cy, acc):
     # 3) the 25-kind library (create.draw_visual). ROUND 5: the
     # scene's spoken line rides along — the counter/bar widgets
     # may only print a number (or a %) the line actually speaks.
-    C.draw_visual(vd, vlay, sc["visual"], sc.get("value", ""), pt, cy=cy, acc=acc, words=words,
-                  vo=str(sc.get("vo") or ""))
+    # dec18: create.py is authored on a fixed 1080x1920 portrait
+    # canvas (cx default 540, center_text uses create.W, kinds
+    # hardcode x 100-980) — drawing it straight onto a 1920x1080
+    # landscape layer left every create visual stuck in the left
+    # half (counter centre x~545 vs canvas centre 960). On a
+    # non-portrait canvas render it on its own portrait layer
+    # (cy un-scaled back to portrait coords) and place it like a
+    # visuals_lib layer: aspect-preserved fit + visual-band fit.
+    # Portrait canvas keeps the direct draw, pixel-exact.
+    if (W, H) == (1080, 1920):
+        C.draw_visual(vd, vlay, sc["visual"], sc.get("value", ""), pt, cy=cy, acc=acc, words=words,
+                      vo=str(sc.get("vo") or ""))
+    else:
+        _lay = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
+        C.draw_visual(ImageDraw.Draw(_lay, "RGBA"), _lay, sc["visual"],
+                      sc.get("value", ""), pt,
+                      cy=int(round(cy * 1920.0 / H)), acc=acc, words=words,
+                      vo=str(sc.get("vo") or ""))
+        vlay.alpha_composite(_fit_above_label(
+            fit_inside_canvas(_lay, W, H),
+            extra_scale=float(sc.get("_vis_scale", 1.0) or 1.0)))
 
 
 # v35 (Ajju 2026-11-11: effects fall ONE ON TOP OF ANOTHER through the whole
