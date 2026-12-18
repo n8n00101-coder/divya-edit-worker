@@ -230,7 +230,7 @@ await w.kv.put(`em:t@test.dev`, "u1");
 { // B3 single-authorized provision: empty pool + sealed mocked token only
   await w.kv.delete(`servers:${USER}`); // cap is 1 since safe deploy; B2 pool would (correctly) block
   let r0 = await call(w, "/api/servers/provision", { method: "POST", body: { consent: true } });
-  check("B3 no token = pending, no dispatch chain", r0.d.ok === false && r0.d.pending === true && r0.d.needsToken === true && !(await w.kv.get(`setupchain:${USER}`)), JSON.stringify(r0.d));
+  check("B3 no token = pending mini task, no dispatch chain", r0.d.ok === false && r0.d.pending === true && !!r0.d.phoneTask && !(await w.kv.get(`setupchain:${USER}`)), JSON.stringify(r0.d));
   const sv = await call(w, "/api/keys/save", { method: "POST", body: { provider: "cloudflare", key: "authorized-cf-token-123456", consent: true } });
   check("B3 mocked authorized token sealed", sv.d.ok === true, JSON.stringify(sv.d));
   // v235: the first consent:true call above SAVED the one Allow, so a

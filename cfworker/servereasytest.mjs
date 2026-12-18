@@ -51,6 +51,6 @@ check("app one Allow saved locally on tap", /saveAllowLocal\(\)/.test(app));
 check("poll updates Setup screen steps live", /cur === "setup"[\s\S]{0,400}setupStepsList/.test(app));
 check("token card directly under servers, before DNS", html.indexOf('id="serverPoolList"')<html.indexOf('id="cfTokenCard"')&&html.indexOf('id="cfTokenCard"')<html.indexOf('id="dnsCard"'));
 check("honest copy: no fake deploy-ready claim", !/deploy without a sign-in/.test(app)&&/not ready until setup finishes/.test(app));
-check("multi-account stays disabled, cap 1", /MULTI_ACCOUNT_SETUP_DISABLED = true/.test(SRC)&&/MULTI_ACCOUNT_SETUP_DISABLED \? 1/.test(SRC));
+check("multi-account pool stays disabled, own-account backup cap 6", /MULTI_ACCOUNT_SETUP_DISABLED = true/.test(SRC)&&/cap = autoAdd \? MAX_BACKUPS : NORMAL_MAX_BACKUPS/.test(SRC));
 console.log(`\nservereasytest: ${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

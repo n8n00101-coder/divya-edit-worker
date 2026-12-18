@@ -111,10 +111,12 @@
       exhaustedNotified = true;
       onStatus({ type: "pool-exhausted", kind: "serverLimit", servers: servers.length });
     }
-    async function fetchWithTimeout(url, o) {
+    async function fetchWithTimeout(url, o, ms) {
       let c = null, tm = null;
       const oo = { ...(o || {}) };
-      if (typeof AbortController !== "undefined" && !oo.signal) { c = new AbortController(); oo.signal = c.signal; tm = setTimeout(() => { try { c.abort(); } catch {} }, timeoutMs); }
+      const limit = ms || oo.timeoutMs || timeoutMs;
+      delete oo.timeoutMs;
+      if (typeof AbortController !== "undefined" && !oo.signal) { c = new AbortController(); oo.signal = c.signal; tm = setTimeout(() => { try { c.abort(); } catch {} }, limit); }
       try { return await fetchImpl(url, oo); } finally { if (tm) clearTimeout(tm); }
     }
     // (probeCache is declared with the pool state above.)
@@ -131,7 +133,7 @@
       let sawServer = false;
       for (const base of server.bases) {
         try {
-          const r = await fetchWithTimeout(base + "/health-state", { cache: "no-store" });
+          const r = await fetchWithTimeout(base + "/health-state", { cache: "no-store" }, 8000);
           if (r && r.status === 503) { const res = { ok: false, kind: "serverLimit" }; probeCache[server.id] = { at: now(), res }; return res; }
           if (r && r.status < 500) {
             try { const d = await r.clone().json(); if (d && d.ok === true) { const res = { ok: true, kind: "ok" }; probeCache[server.id] = { at: now(), res }; return res; } } catch {}
@@ -147,7 +149,7 @@
       // Older servers without health-state fall back to /health.
       for (const base of server.bases) {
         try {
-          const r = await fetchWithTimeout(base + "/health", { cache: "no-store" });
+          const r = await fetchWithTimeout(base + "/health", { cache: "no-store" }, 8000);
           if (r && r.ok) { const res = { ok: true, kind: "ok" }; probeCache[server.id] = { at: now(), res }; return res; }
           if (r && r.status >= 500) sawServer = true;
         } catch {}

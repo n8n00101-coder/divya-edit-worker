@@ -4708,7 +4708,7 @@ async function appApi(req, env, url, ctx) {
   }
   if (p === "servers" && req.method === "GET") return appJson(req, await serversList(env, u.n));
   if (p === "servers/register" && req.method === "POST") return appJson(req, await serversRegister(env, u.n, body));
-  if (p === "servers/provision" && req.method === "POST") return appJson(req, await serversProvision(env, u, { consent: body.consent === true, autoAdd: body.autoAdd === true, serverName: body.serverName }, lang)); // internal scopedConsent is never accepted from request JSON
+  if (p === "servers/provision" && req.method === "POST") return appJson(req, await serversProvision(env, u, { consent: body.consent === true, autoAdd: body.autoAdd === true, backup: body.backup === true, serverName: body.serverName }, lang)); // internal scopedConsent is never accepted from request JSON
   if (p.startsWith("setup/servers/")) return await appSixServers(req, env, u, p, body, lang, url); // six-card 6-server loop (returns its own appJson Responses)
   if (p === "notifications" && req.method === "GET") return appJson(req, await notifList(env, u.n)); // v198 bell panel
   if (p === "notifications/allow" && req.method === "POST") return appJson(req, await notifAllow(env, u, body, lang));
@@ -12902,7 +12902,17 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     if (ask0 && !ask) await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
     if (ask && ask.needsEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) && raw.length <= 120) return chatStartKeys(env, u, lang, ask.providers || null, raw.toLowerCase(), scopedChatConsent("keys", { source: "fresh-pending-ask", providers: ask.providers || null }));
     if (/^(sare|sari|allow|avunu|ok|okay|yes)\s*[.!]*$/i.test(raw)) {
-      if (!ask) return null;
+      if (!ask) {
+        // Bare Allow after a chat order (2026-12-19): the order itself
+        // was the one whole-task Allow, already saved. Answer instantly
+        // from records — never fall through to the brain (slow model
+        // call timed out, app retried, message stuck Sending + false
+        // can't-reach banner while the server was healthy).
+        const pendId = await env.KV.get(`chatpending:${u.n}:server`).catch(() => null);
+        const chain = await env.KV.get(`setupchain:${u.n}`).catch(() => null);
+        if (chain || pendId) return { reply: en ? "Allow saved ✓ — that one Allow covers the whole task until it is finished and tested. The server work is mine and already running; you don't need to do anything." : "Allow save ayyindhi ✓ — aa okka Allow motham pani finish ayyi test ayye varaku saripothundhi. Server pani naadhe, already nadusthundhi; nuvvu em cheyyalsina pani ledhu.", intent: "server", pending: true };
+        return { reply: en ? "Allow saved ✓ — tell me the work in one line and I will do the whole thing myself." : "Allow save ayyindhi ✓ — pani okka line lo cheppu, motham nene chestha.", intent: "allow", pending: false };
+      }
       return chatStartKeys(env, u, lang, ask.providers || null, null, scopedChatConsent("keys", { source: "fresh-pending-ask", providers: ask.providers || null }));
     }
   }
@@ -13003,8 +13013,9 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     const email = await chatUserEmail(env, u);
     if (!email) { const rec = await chatPendingJob(env, u.n, "server", { request: raw.slice(0, 600), missing: ["account email"] }); return { reply: en ? "This is my work now — your account details are not with me yet, I will enter my mini and set up the server myself, OTP from your connected email and Yes clicks included; you don't need to send any email or password." : "Idhi naa pani ippudu — nee account details inka naa daggara levu, nene mini loki velli server setup motham chestha, OTP connected email nunchi nene, Yes clicks kuda naave; email, password em pampalsina pani ledhu.", intent: "server", pending: true, pending_job: rec.id }; }
     const acct = { ...((u && u.acct) || {}), email };
-    const r = await serversProvision(env, { n: u.n, acct, tok: u.tok || "" }, { scopedConsent: scopedChatConsent("server") }, lang).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
-    if (r && r.ok) return { reply: en ? "Server setup started — the real server-only Cloudflare chain is running (not a website deploy). I'll report here when it finishes." : "Server setup start chesa — real server-only Cloudflare chain nadusthundhi (website deploy kaadhu). Ayyaka ikkade cheptha.", intent: "server", setup_started: true, setup_job: r.job || null };
+    const wantBackup = /\b(backup|inkoka|inkokati|another|extra|second|rendova|moodova)\b/i.test(raw);
+    const r = await serversProvision(env, { n: u.n, acct, tok: u.tok || "" }, { scopedConsent: scopedChatConsent("server"), backup: wantBackup }, lang).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
+    if (r && r.ok) return { reply: en ? `Server setup started — I am building ${r.serverName || "the server"} on your own Cloudflare account myself (separate script + storage). I'll report here when it finishes; you don't need to do anything.` : `Server setup start chesa — nee own Cloudflare account lo ${r.serverName || "server"} nene build chesthunna (separate script + storage). Ayyaka ikkade cheptha; nuvvu em cheyyalsina pani ledhu.`, intent: "server", setup_started: true, setup_job: r.job || null, server_name: r.serverName || null };
     // 2026-12-15: "pending" must be a durable record, not just a flag
     // in this reply (needs-token / dispatch-failed were lost on reload).
     const pend = r && r.pending ? await chatPendingJob(env, u.n, "server", { request: raw.slice(0, 600), blocker: r.blocker || (r.needsToken ? "no_saved_account_details" : "setup_not_started"), needsToken: !!r.needsToken, nextStage: r.phoneTask ? "Julie signs in with saved account details in mini, creates+seals token, provision resumes" : r.needsToken ? "Julie obtains saved account details via identity micro-step, then signs in herself" : "retry the one authorized server setup" }) : null;
@@ -15659,11 +15670,27 @@ async function serversProvision(env, u, body, lang) {
   // standing one-allow. autoAdd carries NO consent flag — permCheck
   // above passes only on a real stored grant.
   const autoAdd = !MULTI_ACCOUNT_SETUP_DISABLED && !!(body && body.autoAdd);
-  const cap = MULTI_ACCOUNT_SETUP_DISABLED ? 1 : (autoAdd ? MAX_BACKUPS : NORMAL_MAX_BACKUPS);
-  let healthyCount = 0;
+  // Own-account backup (2026-12-19): MULTI_ACCOUNT_SETUP_DISABLED
+  // blocks multi-ACCOUNT pools (six accounts cycled for free limits),
+  // NOT another backup server on the user's OWN Cloudflare account
+  // with its own script + KV under the sealed token. Cap is the
+  // normal own-account backup fill; each order gets a distinct name.
+  const cap = autoAdd ? MAX_BACKUPS : NORMAL_MAX_BACKUPS;
   const wantName = /^[a-z][a-z0-9-]{2,40}$/.test(String((body && body.serverName) || "").trim().toLowerCase()) ? String(body.serverName).trim().toLowerCase() : "";
-  for (const sv of cur.servers) { if (wantName && !String(sv.base || "").includes(wantName)) continue; if (await serverHealthOk(String(sv.base || "").replace(/\/+$/, "")).catch(() => false)) healthyCount++; }
-  if (healthyCount >= cap) return { ok: false, alreadyRunning: false, allowSaved: true, alreadySetUp: true, error: en ? "One authorized server is already set up — multi-account server pools are disabled." : "Okka authorized server already undhi — multi-account server pools disabled." };
+  const nameTaken = nm => cur.servers.some(sv => String(sv.base || "").includes("://" + nm + "."));
+  let serverName = wantName;
+  if (!serverName) {
+    if (!cur.servers.length) serverName = "julie-own-test";
+    else { let i = cur.servers.length + 2; while (nameTaken("julie-backup-" + i)) i++; serverName = "julie-backup-" + i; }
+  }
+  if (wantName && nameTaken(wantName)) {
+    const sv = cur.servers.find(x => String(x.base || "").includes("://" + wantName + "."));
+    if (sv && await serverHealthOk(String(sv.base || "").replace(/\/+$/, "")).catch(() => false))
+      return { ok: false, alreadyRunning: false, allowSaved: true, alreadySetUp: true, serverName: wantName, error: en ? `Server ${wantName} is already set up and healthy.` : `${wantName} server already setup ayyi healthy ga undhi.` };
+    // registered but down: fall through, re-provision heals/rebinds it
+  } else if (cur.servers.length >= cap) {
+    return { ok: false, alreadyRunning: false, allowSaved: true, alreadySetUp: true, error: en ? `You already have ${cap} backup servers on your own account — that is the full set.` : `Nee own account lo already ${cap} backup servers unnayi — adhe full set.` };
+  }
   const prev = parseRec(await env.KV.get(`setupchain:${u.n}`));
   if (prev) {
     const prevJob = prev.current ? parseRec(await env.KV.get(`setupjob:${prev.current}`)) : null;
@@ -15685,9 +15712,8 @@ async function serversProvision(env, u, body, lang) {
     // email + sealed setup password), creates the scoped token, seals
     // it, and provision resumes automatically. User involvement: none,
     // except a true identity Yes/OTP if Cloudflare itself demands it.
-    const serverName0 = /^[a-z][a-z0-9-]{2,40}$/.test(String((body && body.serverName) || "").trim().toLowerCase()) ? String(body.serverName).trim().toLowerCase() : "julie-own-test";
-    const task = await ownServerPhoneTaskCreate(env, u, email, serverName0).catch(() => null);
-    if (task) return { ok: false, pending: true, needsToken: false, allowSaved: true, phoneTask: task.id, blocker: "julie_creating_token_from_saved_login", error: en ? "Server setup is my work — I am using the account details already saved with me, signing in myself in my mini, creating the token and sealing it, then I will build the server. You don't need to do anything; OTP from your connected email and Yes clicks are mine too." : "Server setup naa pani — naa daggara already save ayina nee account details tho nene mini lo sign-in chesi, token create chesi sealed ga save chesi, server build chestha. Nuvvu em cheyyalsina pani ledhu; OTP connected email nunchi nene chadivi enter chestha, Yes clicks kuda naave." };
+    const task = await ownServerPhoneTaskCreate(env, u, email, serverName).catch(() => null);
+    if (task) return { ok: false, pending: true, needsToken: false, allowSaved: true, phoneTask: task.id, serverName, blocker: "julie_creating_token_from_saved_login", error: en ? "Server setup is my work — I am using the account details already saved with me, signing in myself in my mini, creating the token and sealing it, then I will build the server. You don't need to do anything; OTP from your connected email and Yes clicks are mine too." : "Server setup naa pani — naa daggara already save ayina nee account details tho nene mini lo sign-in chesi, token create chesi sealed ga save chesi, server build chestha. Nuvvu em cheyyalsina pani ledhu; OTP connected email nunchi nene chadivi enter chestha, Yes clicks kuda naave." };
     return { ok: false, pending: true, needsToken: true, allowSaved: true, blocker: "mini_task_not_created", error: en ? "Server setup did not start yet — I could not create my mini task just now, so nothing is running and I won't fake it. It stays saved as my work and I retry myself; you don't need to do anything." : "Server setup inka start avvaledu — naa mini task ippudu create avvaledu, andhuke emi nadavatledhu, fake cheppanu. Idhi naa pani ga save ayyindhi, nene malli try chestha; nuvvu em cheyyalsina pani ledhu." };
   }
   await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: "server", kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true }), providers: ["cloudflare"], email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 });
@@ -15703,7 +15729,6 @@ async function serversProvision(env, u, body, lang) {
   for (const prov of ["groq", "openrouter", "gemini", "custom"]) { const f = await openKeyAny(env, u.n, prov, email).catch(() => ({ key: "" })); if (f.key) seed.keys[prov] = f.key; }
   if (seed.h && seed.h.length > 500000) seed.h = "";
   const storedPassS = await openSetupPass(env, u.n).catch(() => "");
-  const serverName = /^[a-z][a-z0-9-]{2,40}$/.test(String((body && body.serverName) || "").trim().toLowerCase()) ? String(body.serverName).trim().toLowerCase() : "julie-own-test";
   const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email, serverName, pass: storedPassS || setupPass(), at: Date.now(), browser: "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && (u.acct.phone || u.acct.pphone)) || "", startId: null, serverOnly: true, noAccountCreate: true, autoAdd, seed };
   await env.KV.put(`setupchain:${u.n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
   // Auto-add episode: 3 extra servers, one per registration (see
@@ -15718,7 +15743,7 @@ async function serversProvision(env, u, body, lang) {
   // cloudflare failed, then the chain finalizes). That is NOT a
   // started setup — chat used to claim "chain is running" with no job.
   if (!next.job) return { ok: false, pending: true, blocker: "dispatch_failed", error: en ? "Server setup did not start — the setup machine could not be dispatched. Nothing was deployed; it stays pending, try again." : "Server setup start avvaledu — setup machine dispatch avvaledu. Emi deploy avvaledu; pending lone undhi, malli try cheyyi." };
-  return { ok: true, job: next.job, provider: next.provider };
+  return { ok: true, job: next.job, provider: next.provider, serverName };
 }
 async function appSetupUser(req, env, u, p, body, lang) {
   const en = lang === "en";
@@ -15956,7 +15981,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
     await env.KV.put(`setupchain:${u.n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
     const next = await setupStartNext(env, u.n);
     if (!next.ok) return next;
-    return { ok: true, job: next.job, provider: next.provider };
+    return { ok: true, job: next.job, provider: next.provider, serverName };
   }
   // v127 (Muse-easy account pipeline): the SECURE PASSWORD CARD.
   // The user's own provider password is entered ONLY here (Setup

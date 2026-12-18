@@ -3010,6 +3010,7 @@ $$("[role=radiogroup] button").forEach((b) => b.setAttribute("role", "radio"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function apiFetch(path, opts, primary) {
   const NET_RETRY_DELAYS = [2e3, 5e3];
+  if (opts && opts.method && opts.method !== "GET") opts = { ...opts, timeoutMs: 90000 };
   let lastErr = null;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -3024,6 +3025,7 @@ async function apiFetch(path, opts, primary) {
     } catch (e2) {
       lastErr = e2;
       if ((e2.kind || "network") !== "network" || e2.hardStop) break;
+      if (opts && opts.method && opts.method !== "GET") break; // POSTs are not idempotent: one send, no retry storm
       if (navigator.onLine === false) break;
       if (attempt < 2) {
         await sleep(NET_RETRY_DELAYS[attempt]);
@@ -11981,7 +11983,7 @@ function maybeAskBackup(backupCount) {
   const go2 = async () => {
     saveAllowLocal();
     try {
-      const d = await api("servers/provision", { method: "POST", json: { consent: true } });
+      const d = await api("servers/provision", { method: "POST", json: { consent: true, backup: true } });
       if (d && d.ok) {
         toast(t("serverSetupStart"), true);
         loadSetupState();
@@ -12007,7 +12009,7 @@ function renderServerPool() {
   const none = $("#serverPoolNone");
   if (none) none.hidden = st.servers.length > 1;
   const btn = $("#serverSetupBtn");
-  if (btn) btn.disabled = st.servers.length >= 2;
+  if (btn) btn.disabled = st.servers.length >= 7; // primary + up to 6 own-account backups
 }
 function focusCfTokenCard(msgText) {
   var _a2;
@@ -12034,7 +12036,7 @@ async function startServerSetup() {
   }
   if (S.consent) {
     try {
-      const d = await api("servers/provision", { method: "POST", json: {} });
+      const d = await api("servers/provision", { method: "POST", json: { backup: true } });
       if (d && d.ok) {
         toast(t("serverSetupStart"), true);
         loadSetupState();
@@ -12058,7 +12060,7 @@ async function startServerSetup() {
   const go2 = async () => {
     saveAllowLocal();
     try {
-      const d = await api("servers/provision", { method: "POST", json: { consent: true } });
+      const d = await api("servers/provision", { method: "POST", json: { consent: true, backup: true } });
       if (d && d.ok) {
         toast(t("serverSetupStart"), true);
         loadSetupState();
