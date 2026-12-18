@@ -1813,6 +1813,22 @@ if abs(_lrg["width"] / 1080 - 26 / 1920) > 0.001:
 T("F6bb hark ring stroke H-scaled, portrait exact",
   not _rg_bad, f"bad={_rg_bad}")
 
+# F6bc: hark shrink floors 26/24 step 4 portrait-raw —
+# landscape label_font 30 okka step ke floor, words drop.
+_sh_bad = []
+if _hr6aw._shrink_metrics(1920) != {"wrapped_floor": 26,
+                                    "fit_floor": 24,
+                                    "step": 4}:
+    _sh_bad.append(("portrait shrink",
+                    _hr6aw._shrink_metrics(1920)))
+_lsh = _hr6aw._shrink_metrics(1080)
+for _k, _v in (("wrapped_floor", 26), ("fit_floor", 24),
+               ("step", 4)):
+    if abs(_lsh[_k] / 1080 - _v / 1920) > 0.001:
+        _sh_bad.append(("relative shrink", _k, _lsh))
+T("F6bc hark shrink floors H-scaled, portrait exact",
+  not _sh_bad, f"bad={_sh_bad}")
+
 # ================= Fix 7: pack integrity =================
 import visual_director as VD
 

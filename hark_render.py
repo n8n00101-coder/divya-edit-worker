@@ -282,17 +282,31 @@ def _wrap_lines(d, s, font, max_w, max_lines=3):
     return lines[:max_lines]
 
 
+def _shrink_metrics(height):
+    """Font shrink floors/step. dec18: wrapped floor 26, fit
+    floor 24, step 4 were portrait-raw — beat/title fonts are
+    H-scaled, so landscape label_font 30 got one shrink step
+    (30->26) before the floor stopped it and _wrap_lines
+    silently dropped words past max_lines; portrait 54
+    shrinks to 26. Scale with frame height; portrait exact."""
+    k = height / 1920
+    r = lambda v: max(1, round(v * k))
+    return {"wrapped_floor": r(26), "fit_floor": r(24),
+            "step": r(4)}
+
+
 def _draw_wrapped_c(d, cx, y, s, size, fill, max_w=880,
                     glow=None, max_lines=3):
     """Wrapped centered text that always fits max_w: shrink the
     font until the wrap fits max_lines (D3 truncation fix)."""
+    _sm = _shrink_metrics(H)
     sz = int(size)
-    while sz > 26:
+    while sz > _sm["wrapped_floor"]:
         font = _font(sz)
         lines = _wrap_lines(d, s, font, max_w, max_lines + 2)
         if len(lines) <= max_lines:
             break
-        sz -= 4
+        sz -= _sm["step"]
     font = _font(sz)
     lines = _wrap_lines(d, s, font, max_w, max_lines)
     lh = int(sz * 1.18)
@@ -304,14 +318,15 @@ def _draw_wrapped_c(d, cx, y, s, size, fill, max_w=880,
 def _fit_font(d, s, size, max_w=880):
     """Shrink-to-fit: label text never clips at the card edge
     (best-method 2026-12-04 frame defect: '...LIGHTING UP PAI')."""
+    _sm = _shrink_metrics(H)
     sz = int(size)
-    while sz > 24:
+    while sz > _sm["fit_floor"]:
         f = _font(sz)
         bb = d.textbbox((0, 0), str(s), font=f)
         if bb[2] - bb[0] <= max_w:
             return f
-        sz -= 4
-    return _font(24)
+        sz -= _sm["step"]
+    return _font(_sm["fit_floor"])
 
 
 def _ease(p):
