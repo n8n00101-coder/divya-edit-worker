@@ -177,5 +177,23 @@ for _o,_lang,_g in (
  check(f"lang/voice correction {_o[5:29]}",
   _c["lang"]==_lang and _c["voice_gender"]==_g
   and _c["duration_s"]==600.0,str(_c))
+# Aspect correction is not first/hardcoded-16:9-wins: a negated
+# mention ("16:9 kaadhu, 9:16 lo") must not render; the
+# replacement size/orientation must.
+for _o,_w,_h in (
+ ("Love 10 nimishalu Telugu long video female voice "
+  "documentary 16:9 kaadhu, 9:16 lo cheyu",1080,1920),
+ ("Love 10 nimishalu Telugu long video female voice "
+  "documentary landscape kaadhu, portrait lo",1080,1920),
+ ("Love 10 nimishalu Telugu long video female voice "
+  "documentary 1920x1080 kaadhu, 1080x1920 cheyu",1080,1920),
+ ("Love 10 nimishalu Telugu long video female voice "
+  "documentary portrait kaadhu landscape",1920,1080),
+ ("Love 10 nimishalu Telugu long video female voice "
+  "documentary 16:9 lo, kaadhu 9:16 lo cheyu",1080,1920)):
+ _c=spec_engine.resolve_render_config(spec_engine.extract_spec(_o),"long")
+ check(f"aspect correction {_o[-28:]}",
+  _c["width"]==_w and _c["height"]==_h
+  and _c["duration_s"]==600.0,str(_c))
 print("workdir",wd,"contact",qc.get("contact_sheet"))
 print(f"{P} pass, {F} fail"); sys.exit(1 if F else 0)

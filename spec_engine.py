@@ -295,18 +295,36 @@ def extract_deterministic(text):
                         " + ".join(_m.group(0)
                                    for _m, _ in _parts)))
 
-    # exact size: 1920x1080 / 1280x720
-    m = re.search(r"\b(1920|1280|1080|720|854|640)\s*x\s*(1920|1280|1080|720|854|640)\b", low)
-    if m:
-        grab("aspect_ratio", f"{m.group(1)}x{m.group(2)}", m)
-    else:
-        m = re.search(r"\b16\s*[:x]\s*9\b|\blandscape\b", low)
-        if m:
-            grab("aspect_ratio", "16:9", m)
-        else:
-            m = re.search(r"\b9\s*[:x]\s*16\b|\bportrait\b|\bvertical\b", low)
-            if m:
-                grab("aspect_ratio", "9:16", m)
+    # exact size / aspect: 1920x1080, 16:9, landscape, 9:16,
+    # portrait. Every mention is a candidate; a negated/corrected
+    # mention ("16:9 kaadhu, 9:16 lo", "landscape kaadhu,
+    # portrait") must not win — first-match/hardcoded 16:9 made a
+    # corrected portrait order render landscape. With no
+    # correction in play the historical precedence stands
+    # (exact size > 16:9 > 9:16).
+    _asp_cands = []
+    for _m in re.finditer(
+            r"\b(1920|1280|1080|720|854|640)\s*x\s*"
+            r"(1920|1280|1080|720|854|640)\b", low):
+        _asp_cands.append((0, f"{_m.group(1)}x{_m.group(2)}", _m))
+    for _m in re.finditer(r"\b16\s*[:x]\s*9\b|\blandscape\b", low):
+        _asp_cands.append((1, "16:9", _m))
+    for _m in re.finditer(
+            r"\b9\s*[:x]\s*16\b|\bportrait\b|\bvertical\b", low):
+        _asp_cands.append((2, "9:16", _m))
+    if _asp_cands:
+        _asp_live = _live_matches([_m for _, _, _m in _asp_cands],
+                                  low)
+        _asp_by_id = {id(_m): (_p, _v)
+                      for _p, _v, _m in _asp_cands}
+        if _asp_live:
+            if len(_asp_live) == len(_asp_cands):
+                _pick_m = min(_asp_live,
+                              key=lambda _m: _asp_by_id[id(_m)][0])
+            else:
+                _pick_m = _asp_live[0]
+            grab("aspect_ratio", _asp_by_id[id(_pick_m)][1],
+                 _pick_m)
 
     # negations -> exclude / off switches (FIX 1: "don't" items are
     # requirements too)
