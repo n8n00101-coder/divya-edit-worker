@@ -12849,25 +12849,43 @@ function explicitChatIntent(text) {
   // "server kaadhu, supabase setup cheyu" staged BOTH). Drop each
   // negated clause; only the positive remainder may route. A lone
   // negation clause cancels the whole message (fail-closed).
+  const negStages = new Set();
   {
     const NEG = /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyakandi|cheyakandi|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapey|aapeyyi|aapandi|stop|cancel|never|no|not)\b|don't|\bdo\s+not\b/;
-    if (NEG.test(t)) {
+    // Destructive Supabase orders are NOT setup (2026-12-19 loop
+    // probe: "supabase delete/disconnect/remove cheyu", "supabase lo
+    // data delete cheyu" all started supabase SETUP + consent).
+    // Drop that clause like a negation; no handler deletes a user's
+    // Supabase from chat, so it must never become setup.
+    const SB_DEL = /\bsupabase\b[^.?!]{0,40}\b(delete|remove|disconnect|uninstall|drop|teeseyyi|theeseyyi|teeseyi)\b|\b(delete|remove|disconnect)\b[^.?!]{0,20}\bsupabase\b/;
+    const DROP = c => NEG.test(c) || SB_DEL.test(c);
+    if (DROP(t)) {
       let clauses = t.split(/[,;]|\bkaani\b/);
       // "keys vaddu server setup cheyu" (no comma): split at kind starts
-      clauses = clauses.flatMap(c => NEG.test(c)
+      clauses = clauses.flatMap(c => DROP(c)
         ? c.split(/\s+(?=(?:api\s+keys?|keys|servers?|supabase|app|full[\s-]?stack)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
         : [c]);
       const kept = [];
       for (const c of clauses) {
-        if (!NEG.test(c)) { kept.push(c); continue; }
+        if (!DROP(c)) { kept.push(c); continue; }
+        // Remember WHICH stage was refused: "fullstack app build
+        // cheyu supabase vaddu" must not re-add supabase via fsWord.
+        if (/\bservers?\b/.test(c)) negStages.add("server");
+        if (/\b(api\s*keys?|keys)\b/.test(c)) negStages.add("keys");
+        if (/\b(supabase|backend|database)\b/.test(c)) negStages.add("supabase");
+        if (/\b(app|frontend|front-end)\b/.test(c) && !/\b(servers?|supabase|keys)\b/.test(c)) negStages.add("frontend");
         const rest = c.replace(new RegExp(NEG.source, "g"), " ").replace(/\b(cheyu|cheyyi|chey|setup|please|inkaa|inka)\b/g, " ").trim();
-        if (!rest) return null; // lone "vaddu/cheyyaku" cancels all
-        // negated clause dropped entirely; positive clauses survive
+        if (!rest && !SB_DEL.test(c)) return null; // lone "vaddu/cheyyaku" cancels all
+        // negated/destructive clause dropped; positive clauses survive
       }
       t = kept.join(" , ").trim();
       if (!t) return null;
     }
   }
+  // "supabase laaga app build cheyu": supabase is a REFERENCE, not a
+  // stage order (same law as reel-laaga video-create).
+  const sbRef = /\bsupabase\s+(laaga|laanti|lane|la)\b/.test(t);
+  if (sbRef) negStages.add("supabase");
   // A key VALUE is never shown and never starts anything.
   if (/\b(api\s*)?keys?\b/.test(t) && /\b(enti|emiti|what|show|chupinchu|cheppu)\b/.test(t) && !/\b(setup|create|add|connect|cheyu|cheyyi|kavali)\b/.test(t)) return { kind: "key-value-question" };
   // Plugin install/use/remove/list (2026-12-19 loop probe): these
@@ -12914,12 +12932,16 @@ function explicitChatIntent(text) {
       frontend: /\b(app|application|frontend|front-end|plugin)\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t),
     };
     if (fsWord) { st.server = st.keys = st.supabase = st.frontend = true; }
+    for (const k of negStages) st[k] = false; // refused stage never re-added
     const stages = ["server", "keys", "supabase", "frontend"].filter(k => st[k]);
     if (stages.length >= 2) return { kind: "fullstack", stages };
   }
-  if (/\b(app|application)\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !existingDeploy && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", supabase: /\bsupabase\b/.test(t) };
-  if (/\bplugin\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", plugin: true, supabase: /\bsupabase\b/.test(t) }; // rig 2026-12-16: plugin build is an app build, not a video note
-  if (/\bsupabase\b/.test(t)) return { kind: "supabase" };
+  if (/\b(app|application)\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !existingDeploy && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase") };
+  if (/\bplugin\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", plugin: true, supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase") }; // rig 2026-12-16: plugin build is an app build, not a video note
+  if (/\bsupabase\b/.test(t) && !negStages.has("supabase")) return { kind: "supabase" };
+  // "backend setup cheyu" / "database setup cheyu" alone was lost to
+  // the brain (2026-12-19 probe); Julie's backend stage IS Supabase.
+  if (/\b(backend|database|db)\b/.test(t) && /\b(setup|create|connect|cheyu|cheyyi|kavali|provision|start)\b/.test(t) && !/\b(video|reel|short)\b/.test(t) && !negStages.has("supabase")) return { kind: "supabase" };
   if (/(\b(6|six|aaru)\b[^.?!]{0,30}\bservers?\b|\bservers?\s+(anni|all)\b|\b(anni|all)\s+servers?\b)/.test(t)) return { kind: "six-servers" };
   if (/\bservers?\b/.test(t) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(t) && !existingDeploy) return { kind: "server" };
   if (/^\s*(setup|start)\s+(cheyu|cheyyi|chey)\s*[.!]*$/.test(t)) return { kind: "keys", provider: null };
