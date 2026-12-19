@@ -260,5 +260,38 @@ for (const w of ["recently viewed test vaddu", "recent test cheyyaku", "recently
 { const u = freshUser(); const r = await chat(u, "recent history test cheyu"); const reply = (r.json && r.json.reply) || "";
   ck(`"recent history test cheyu" -> still histprof (shop kaadhu)`, /history/i.test(reply) && !store.get(`shoptest:${u.num}:recently-viewed`), r.json); }
 
+
+// --- I. quantity / qty / plus-minus (dec19 23:04 loop) ---
+{ const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, "quantity test cheyu"); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:quantity`);
+  ck(`app "quantity test cheyu" -> built-in pass (plus/minus stepper+cart qty), nothing created`, /quantity test pass/i.test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json); }
+{ const u = freshUser(); const r = await chat(u, "qty test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`app "qty test cheyu" -> quantity pass`, /quantity test pass/i.test(reply) && noShopSideEffects(), r.json); }
+{ const u = freshUser(); const r = await chat(u, "plus minus check cheyyi"); const reply = (r.json && r.json.reply) || "";
+  ck(`app "plus minus check cheyyi" -> quantity pass`, /quantity test pass/i.test(reply) && noShopSideEffects(), r.json); }
+for (const w of ["quantity test vaddu", "qty test cheyyaku", "quantity test aapu", "plus minus test aapeyi"]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, /test cheyyaledhu|test aapesa/i.test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "quantity test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "quantity test aapu" -> test stop only, both kept`, /test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "qty test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "qty test vaddu" -> decline only, ask+pend kept`, /test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+{ const u = freshUser(); await chat(u, "quantity test cheyu");
+  const r = await chat(u, "quantity test status enti"); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "quantity test status" -> last pass`, /quantity test: pass/i.test(reply), r.json); }
+{ const u = freshUser(); const r = await chat(u, "qty test status enti"); const reply = (r.json && r.json.reply) || "";
+  ck(`never ran "qty test status" -> honest not-run`, /run cheyyaledhu/i.test(reply), r.json); }
+{ const u = freshUser(); const r = await chat(u, "quantity test feature kavali"); const reply = (r.json && r.json.reply) || "";
+  ck(`"quantity test feature kavali" -> not a test run`, !/quantity test (pass|fail)/.test(reply) && !store.get(`shoptest:${u.num}:quantity`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "cart test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"cart test cheyu" -> still commerce handler (quantity kaadhu)`, /cart test pass/i.test(reply) && !store.get(`shoptest:${u.num}:quantity`), r.json); }
+{ const { txt } = await waCase("quantity test cheyu"); ck(`WA quantity test -> built-in pass`, /quantity test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("quantity test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend quantity test aapu -> test stop only, both kept`, /test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);

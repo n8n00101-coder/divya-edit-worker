@@ -13555,7 +13555,7 @@ function renderCartBar(){var n=cartCount(),bar=document.getElementById('cartBar'
  bar.style.display=n?'flex':'none';
  document.getElementById('cartBarText').textContent=n+' item'+(n>1?'s':'')+' · ₹'+cartSum()}
 function renderCart(){var box=document.getElementById('cartList');var rows=PRODUCTS.filter(function(p){return cart[p.id]});
- box.innerHTML=rows.length?rows.map(function(p){return '<div class="cartRow"><span>'+p.pic+' '+esc(p.name)+' × '+cart[p.id]+'</span><b>₹'+(p.price*cart[p.id])+'</b></div>'}).join('')
+ box.innerHTML=rows.length?rows.map(function(p){return '<div class="cartRow"><span>'+p.pic+' '+esc(p.name)+'</span><span class="qty cartQty"><button type="button" data-dec="'+p.id+'">−</button>'+cart[p.id]+'<button type="button" data-inc="'+p.id+'">+</button></span><b>₹'+(p.price*cart[p.id])+'</b></div>'}).join('')
   :'<div class="empty">Cart khaali ga undhi</div>';
  document.getElementById('cartTotal').textContent='₹'+cartSum();renderCartBar()}
 function renderWishlist(){var g=document.getElementById('wishlistGrid');var items=PRODUCTS.filter(function(p){return wishlist[p.id]});
@@ -17963,9 +17963,10 @@ function shopTestKind(raw) {
   if (/\brating\b/.test(t)) kinds.push("rating");
   if (/\breviews?\b/.test(t)) kinds.push("review");
   if (/\b(?:recently[\s-]+viewed|recent)\b/.test(t)) kinds.push("recently-viewed");
+  if (/\b(?:quantity|qty|plus[\s-]*minus)\b/.test(t)) kinds.push("quantity");
   if (kinds.length !== 1) return null;
   const kind = kinds[0];
-  const word = kind === "banner" ? "(?:banner|hero)" : kind === "wishlist" ? "(?:wishlist|favourites?|favorites?)" : kind === "review" ? "reviews?" : kind === "recently-viewed" ? "(?:recently[\\s-]+viewed|recent)" : kind;
+  const word = kind === "banner" ? "(?:banner|hero)" : kind === "wishlist" ? "(?:wishlist|favourites?|favorites?)" : kind === "review" ? "reviews?" : kind === "recently-viewed" ? "(?:recently[\\s-]+viewed|recent)" : kind === "quantity" ? "(?:quantity|qty|plus[\\s-]*minus)" : kind;
   if (!new RegExp(`\\b${word}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${word}\\b`).test(t)) return null;
   const blockText = (kind === "recently-viewed" && /\brecently[\s-]+viewed\b/.test(t)) ? t.replace(/\bhistory\b/g, "") : t;
   if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|uploads?|posts?|login|youtube|instagram|videos?|reels?|accounts?|mini|downloads?|share|backup|otp|verify|payments?|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|privacy|terms|contact|feedback|support|report|bug|rate|stars?|invite|faq|tutorial|onboarding|welcome|coupon|offer|discount|promo|reward|keyword|cart|checkout|orders?|delivery|menu|category|product|price|message|friend|aapaku|aapoddu)\b/.test(blockText)) return null;
@@ -18019,11 +18020,12 @@ async function shopTestReply(env, u, raw, lang) {
     rating: ['class="rating"', "function starsHtml(", "function ratingOf(", 'id="reviewsList"', 'id="starPicker"', "data-star", 'id="reviewText"', "data-review-submit", "function renderReviews(", "function saveReviews()", "localStorage.getItem('reviews')"],
     review: ['class="rating"', "function starsHtml(", "function ratingOf(", 'id="reviewsList"', 'id="starPicker"', "data-star", 'id="reviewText"', "data-review-submit", "function renderReviews(", "function saveReviews()", "localStorage.getItem('reviews')"],
     "recently-viewed": ['id="recentlyViewed"', 'id="recentGrid"', "function renderRecentlyViewed()", "function markViewed(", "function saveRecentlyViewed()", "localStorage.getItem('recentlyViewed')", "markViewed(id)"],
+    quantity: ['class="qty"', 'class="qty cartQty"', "data-inc", "data-dec", "cart[inc]++", "cart[dec]--", "delete cart[dec]", "function cartCount()", "function cartSum()"],
   };
   const missing = (checks[kind] || []).filter(n => !shop.includes(n));
   if (shop.length > 200 && !missing.length) {
     await record("pass", `built-in shop template ${kind}`);
-    const what = { filter: en ? "filter chips, category/query filter logic and search input" : "filter chips, category/query filter logic, search input", sort: en ? "sort control and sort logic" : "sort control, sort logic", banner: en ? "offers banner with the offers line" : "offers line tho offers banner", wishlist: en ? "heart wishlist toggle, wishlist view and saved wishlist" : "heart wishlist toggle, wishlist view, save ayye wishlist", rating: en ? "rating stars on cards, reviews list and write-a-review" : "cards meedha rating stars, reviews list, review raase option", review: en ? "reviews list, star picker and write-a-review" : "reviews list, star picker, review raase option", "recently-viewed": en ? "recently-viewed section on home and the saved viewed list" : "home lo recently-viewed section, save ayye viewed list" }[kind];
+    const what = { filter: en ? "filter chips, category/query filter logic and search input" : "filter chips, category/query filter logic, search input", sort: en ? "sort control and sort logic" : "sort control, sort logic", banner: en ? "offers banner with the offers line" : "offers line tho offers banner", wishlist: en ? "heart wishlist toggle, wishlist view and saved wishlist" : "heart wishlist toggle, wishlist view, save ayye wishlist", rating: en ? "rating stars on cards, reviews list and write-a-review" : "cards meedha rating stars, reviews list, review raase option", review: en ? "reviews list, star picker and write-a-review" : "reviews list, star picker, review raase option", "recently-viewed": en ? "recently-viewed section on home and the saved viewed list" : "home lo recently-viewed section, save ayye viewed list", quantity: en ? "plus/minus quantity stepper on cards, product and cart, with count and total" : "cards, product, cart lo plus/minus quantity stepper, count, total" }[kind];
     return { reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — the built-in shop app template holds the ${what}. This test created, changed and sent nothing.` : `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — built-in shop app template lo ${what} unnayi. Ee test lo em create/change/send cheyyaledhu.`, intent: "shoptest", pending: false };
   }
   const detail = en ? `the built-in ${kind} content is missing (${missing.join(", ") || "template empty"}), so ${kind} cannot be trusted` : `built-in ${kind} content ledu (${missing.join(", ") || "template empty"}), ${kind} ni nammalenu`;
