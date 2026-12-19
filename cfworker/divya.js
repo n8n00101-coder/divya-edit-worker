@@ -13560,7 +13560,11 @@ async function appIntakeHandle(env, u, raw, lang) {
   { const sw = explicitChatIntent(raw);
     const switchKind = sw && (["server", "six-servers", "keys", "video-link-setup"].includes(sw.kind)
       || ((sw.kind === "supabase" || sw.kind === "fullstack") && /\b(setup|set\s*up|create|start|provision)\b/i.test(raw)));
-    if (switchKind || screenTaskOrder(raw)) {
+    const videoSwitch = !/\b(vaddu|vaddhu|cheyyaku|cheyaku|cheyyoddu|aapu|cancel|never)\b|don't/i.test(raw)
+      && !/\b(app|feature|features)\b/i.test(raw)
+      && ((/\b(youtube|instagram|insta)\b/i.test(raw) && /\b(upload|post|pettu|pampinchu)\b/i.test(raw))
+        || (/\b(video|reel|short)\b/i.test(raw) && /\b(cheyu|cheyyi|make|create|kavali)\b/i.test(raw)));
+    if (switchKind || videoSwitch || screenTaskOrder(raw)) {
       await env.KV.delete(`appintake:${u.n}`).catch(() => {});
       return null;
     } }
