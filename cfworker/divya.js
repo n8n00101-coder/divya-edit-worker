@@ -13551,6 +13551,19 @@ async function appIntakeHandle(env, u, raw, lang) {
     return { reply: en ? "Okay, stopped — nothing started. Tell me again whenever you want the app." : "Sare, aapesa — em start cheyyaledhu. App malli kavali ante cheppu.", intent: "app-intake", pending: false };
   }
   if (appSelfDecide(raw)) return appIntakeBuild(env, u, lang, rec, "app-intake-self-decide");
+  // Clear NEW task order mid-intake ("server setup cheyu", keys,
+  // reel-setup link, screen task) is not an intake answer: close the
+  // intake and let explicit routing run it (2026-12-19 loop probe:
+  // it was swallowed as an answer). App-feature answers ("app peru
+  // X, cart payment kavali", "data supabase lo save avvali") stay
+  // answers — kind app / bare supabase mention never switches.
+  { const sw = explicitChatIntent(raw);
+    const switchKind = sw && (["server", "six-servers", "keys", "video-link-setup"].includes(sw.kind)
+      || ((sw.kind === "supabase" || sw.kind === "fullstack") && /\b(setup|set\s*up|create|start|provision)\b/i.test(raw)));
+    if (switchKind || screenTaskOrder(raw)) {
+      await env.KV.delete(`appintake:${u.n}`).catch(() => {});
+      return null;
+    } }
   if (rec.step >= APP_INTAKE_Q.length) { // plan shown, waiting Allow/change
     if (/^(sare|sari|allow|avunu|ok|okay|yes|go\s*head|cheyu|cheyyi|build\s+cheyu)\s*[.!]*$/i.test(raw)) return appIntakeBuild(env, u, lang, rec);
     rec.answers = [...(rec.answers || []), raw.slice(0, 600)]; rec.at = Date.now();

@@ -136,5 +136,23 @@ for (const w of ["aapeyyi", "cancel cheyu", "vaddu le"]) {
   check(/aapesa/.test(r.json.reply) && !rec(`appintake:${u.num}`) && !pendingOf(u.num, "fullstack"),
     `intake cancel "${w}" -> em start avvaledu`, r.json);
 }
+{ const u = freshUser();
+  await chat(u, "oka food app kavali");
+  const r = await chat(u, "server setup cheyu");
+  check(r.json.intent !== "app-intake" && !rec(`appintake:${u.num}`),
+    "intake madhyalo server setup cheyu -> answer ga swallow avvaledu, server route", r.json);
+}
+{ const u = freshUser();
+  await chat(u, "oka food app kavali");
+  const r = await chat(u, "app peru Fresh Mart, cart payment orders kavali");
+  check(r.json.intent === "app-intake" && !!rec(`appintake:${u.num}`),
+    "feature answer intake lone untundhi, switch avvaledu", r.json);
+}
+{ const u = freshUser();
+  await chat(u, "oka food app kavali");
+  const r = await chat(u, "data supabase lo save avvali");
+  check(r.json.intent === "app-intake" && !!rec(`appintake:${u.num}`),
+    "supabase data answer intake lone, setup switch avvaledu", r.json);
+}
 console.log(`\nappintake: ${passes} PASS, ${fails} FAIL`);
 process.exit(fails ? 1 : 0);
