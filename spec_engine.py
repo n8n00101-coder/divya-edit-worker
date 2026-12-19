@@ -284,9 +284,34 @@ def extract_deterministic(text):
                "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
                "thirteen": 13, "fourteen": 14, "fifteen": 15,
                "sixteen": 16, "seventeen": 17, "eighteen": 18,
-               "nineteen": 19, "twenty": 20, "thirty": 30}
+               "nineteen": 19, "twenty": 20, "thirty": 30,
+               # Tens/hundreds dropped too ("nalabai
+               # nimishalu"/"forty minutes"/"nooru nimishalu"
+               # -> None).
+               "nalabai": 40, "yaabai": 50, "aravai": 60,
+               "debbai": 70, "enabai": 80, "tombai": 90,
+               "nooru": 100, "vanda": 100,
+               "forty": 40, "fifty": 50, "sixty": 60,
+               "seventy": 70, "eighty": 80, "ninety": 90,
+               "hundred": 100}
     _units = "|".join(sorted(_unit_s, key=len, reverse=True))
     _parts, _spans = [], []
+    # Half AFTER the unit dropped/misread: "ganta ardham"
+    # (1.5h) -> None, "oka ganta ardham" -> 3600 (half lost),
+    # "one and a half hours"/"half hour" -> None. Claim the
+    # whole span first so the plain patterns cannot double it.
+    for _m in re.finditer(
+            r"\b(?:(oka|okati|one)\s+(?:and\s+(?:a\s+)?)?)?"
+            r"(ganta|gantalu|hours?|nimishalu|nimisham|minutes?)"
+            r"\s+(?:ardham|ardha|half)\b"
+            r"|\b(?:oka|okati|one)\s+and\s+(?:a\s+)?half\s+"
+            r"(ganta|gantalu|hours?|nimishalu|minutes?)\b"
+            r"|\bhalf\s+(?:an?\s+)?"
+            r"(ganta|gantalu|hours?|nimishalu|minutes?)\b", low):
+        _u = _m.group(2) or _m.group(3) or _m.group(4)
+        _n = 1.5 if _m.group(2) or _m.group(3) else 0.5
+        _spans.append((_m.start(), _m.end()))
+        _parts.append((_m, _n * _unit_s[_u]))
     for _pat, _conv in (
             (r"\b(\d+(?:\.\d+)?)\s*(%s)\b" % _units, float),
             (r"\b(%s)\s+(%s)\b" % ("|".join(_word_n),

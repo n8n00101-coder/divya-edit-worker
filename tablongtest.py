@@ -474,5 +474,19 @@ for _o,_ch in (
   "Love 10 nimishalu Telugu long video documentary "+_o),"long")
  check(f"word chapters {_o}",_c["chapters"]==_ch
   and _c["duration_s"]==600.0,str(_c))
+# Half-after-unit + tens/hundreds durations dropped/misread:
+# "ganta ardham" None, "oka ganta ardham" 3600, "nalabai
+# nimishalu"/"forty minutes"/"nooru nimishalu" None.
+for _o,_s in (
+ ("ganta ardham video",5400),("oka ganta ardham video",5400),
+ ("one and half hours video",5400),
+ ("one and a half hours video",5400),
+ ("half hour video",1800),("nalabai nimishalu",2400),
+ ("forty minutes",2400),("nooru nimishalu",6000),
+ ("vanda nimishalu",6000),("yaabai nimishalu",3000),
+ ("ganta ardham kaadhu, rendu gantalu",7200)):
+ _d=spec_engine.spec_duration_s(
+  spec_engine.extract_deterministic(_o))
+ check(f"half/tens duration {_o}",_d==_s,str(_d))
 print("workdir",wd,"contact",qc.get("contact_sheet"))
 print(f"{P} pass, {F} fail"); sys.exit(1 if F else 0)
