@@ -13475,6 +13475,7 @@ input,textarea{width:100%;padding:13px;border:1px solid #d7d7e0;border-radius:12
 <input id="customerName" placeholder="Mee peru" required>
 <input id="customerPhone" placeholder="Phone number" inputmode="tel">
 <textarea id="customerAddress" placeholder="Delivery address" rows="2"></textarea>
+<div id="deliverySlots"><b>Delivery slot</b><label style="display:block;margin:8px 0"><input type="radio" name="slot" value="Ippude (30-45 minutes)" checked> Ippude (30-45 minutes)</label><label style="display:block;margin:8px 0"><input type="radio" name="slot" value="Ee roju evening 6-8"> Ee roju evening 6-8</label><label style="display:block;margin:8px 0"><input type="radio" name="slot" value="Repu morning 7-9"> Repu morning 7-9</label></div>
 <div id="paymentOptions"><b>Payment option</b><label style="display:block;margin:8px 0"><input type="radio" name="pay" value="Cash on delivery" checked> Cash on delivery</label><label style="display:block;margin:8px 0"><input type="radio" name="pay" value="UPI"> UPI</label></div>
 <button class="bigBtn" id="placeOrderBtn" type="submit">Order cheyu</button>
 </form>
@@ -13556,6 +13557,7 @@ function cartSum(){return PRODUCTS.reduce(function(a,p){return a+(cart[p.id]||0)
 var COUPONS={FIRST10:10};var appliedCoupon=null;
 function couponDiscount(){return appliedCoupon?Math.round(cartSum()*COUPONS[appliedCoupon]/100):0}
 function payableTotal(){return cartSum()-couponDiscount()}
+function selectedSlot(){var el=document.querySelector('input[name="slot"]:checked');return el?el.value:'Ippude (30-45 minutes)'}
 function renderCoupon(){var row=document.getElementById('discountRow'),rm=document.getElementById('couponRemoveBtn');if(!row)return;
  row.style.display=appliedCoupon?'flex':'none';if(rm)rm.style.display=appliedCoupon?'':'none';
  if(appliedCoupon){document.getElementById('discountLabel').textContent='Discount ('+appliedCoupon+' '+COUPONS[appliedCoupon]+'% off)';
@@ -13603,7 +13605,7 @@ async function loadOrders(){var box=document.getElementById('orderList');
   recs.forEach(function(rec){var d=rec.data||{};var div=document.createElement('div');div.className='orderCard';
    div.innerHTML='<div class="top"><b>'+esc(d.customer||'Customer')+'</b><span class="badge">'+esc(rec.status)+'</span></div>'
     +'<div class="orderTracking"><div class="track">'+['new','confirmed','preparing','delivered'].map(function(st,i){var cur=['new','confirmed','preparing','delivered'].indexOf(rec.status);return '<span class="'+(i<=cur?'done':'')+'"></span>'}).join('')+'</div><div class="trackLbl"><span>Order</span><span>Confirm</span><span>Preparing</span><span>Delivered</span></div></div>'
-    +'<p>'+esc(d.item||'')+'</p><p><b>₹'+esc(d.amount||0)+'</b>'+(d.phone?' · '+esc(d.phone):'')+'</p>';
+    +'<p>'+esc(d.item||'')+'</p><p><b>₹'+esc(d.amount||0)+'</b>'+(d.phone?' · '+esc(d.phone):'')+'</p>'+(d.slot?'<p>🕘 Delivery slot: '+esc(d.slot)+'</p>':'');
    var sel=document.createElement('select');['new','confirmed','preparing','delivered','cancelled'].forEach(function(st){
     var o=document.createElement('option');o.value=st;o.textContent=st;if(st===rec.status)o.selected=true;sel.appendChild(o)});
    sel.addEventListener('change',async function(){await fetch(API+'/'+rec.id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({status:sel.value})});toast('Status update ayindhi');loadOrders()});
@@ -13665,7 +13667,7 @@ document.getElementById('checkoutForm').addEventListener('submit',async function
  var data={customer:document.getElementById('customerName').value.trim(),
   phone:document.getElementById('customerPhone').value.trim(),
   address:document.getElementById('customerAddress').value.trim(),
-  item:items.join(', '),amount:payableTotal(),coupon:appliedCoupon||''};
+  item:items.join(', '),amount:payableTotal(),coupon:appliedCoupon||'',slot:selectedSlot()};
  var btn=document.getElementById('placeOrderBtn');btn.disabled=true;btn.textContent='Order chesthunna…';
  try{var r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({data:data})});
   if(!r.ok)throw new Error('bad');
@@ -17821,6 +17823,7 @@ async function promoTestReply(env, u, raw, lang) {
 function commerceTestKind(raw) {
   const t = String(raw || "").toLowerCase().trim();
   if (!t || t.split(/\s+/).length > 8) return null;
+  if (/\bslot\b/.test(t)) return null; // dec19: delivery-slot is shop's probe, plain "delivery test" stays here
   if (!/\b(?:test|check)\b/.test(t)) return null;
   const kinds = [];
   if (/\bcart\b/.test(t)) kinds.push("cart");
@@ -18007,11 +18010,12 @@ function shopTestKind(raw) {
   if (/\b(?:quantity|qty|plus[\s-]*minus)\b/.test(t)) kinds.push("quantity");
   if (/\baddress\b/.test(t) || /\bprofile[\s-]+(?:edit|update|change)\b/.test(t) || /\b(?:edit|update)[\s-]+profile\b/.test(t)) kinds.push("address");
   if (/\bcoupon\b/.test(t) && /\b(?:apply|cart|checkout)\b/.test(t)) kinds.push("coupon-apply");
+  if (/\bslot\b/.test(t)) kinds.push("delivery-slot");
   if (kinds.length !== 1) return null;
   const kind = kinds[0];
-  const word = kind === "banner" ? "(?:banner|hero)" : kind === "wishlist" ? "(?:wishlist|favourites?|favorites?)" : kind === "review" ? "reviews?" : kind === "recently-viewed" ? "(?:recently[\\s-]+viewed|recent)" : kind === "quantity" ? "(?:quantity|qty|plus[\\s-]*minus)" : kind === "address" ? "(?:address|profile[\\s-]+(?:edit|update|change)|(?:edit|update)[\\s-]+profile)" : kind === "coupon-apply" ? "coupon" : kind;
+  const word = kind === "banner" ? "(?:banner|hero)" : kind === "wishlist" ? "(?:wishlist|favourites?|favorites?)" : kind === "review" ? "reviews?" : kind === "recently-viewed" ? "(?:recently[\\s-]+viewed|recent)" : kind === "quantity" ? "(?:quantity|qty|plus[\\s-]*minus)" : kind === "address" ? "(?:address|profile[\\s-]+(?:edit|update|change)|(?:edit|update)[\\s-]+profile)" : kind === "coupon-apply" ? "coupon" : kind === "delivery-slot" ? "slot" : kind;
   if (!new RegExp(`\\b${word}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${word}\\b`).test(t)) return null;
-  const blockText = kind === "coupon-apply" ? t.replace(/\b(?:coupon|apply|cart|checkout)\b/g, "") : kind === "address" ? t.replace(/\b(?:profile|edit|update|change|delivery|checkout)\b/g, "") : (kind === "recently-viewed" && /\brecently[\s-]+viewed\b/.test(t)) ? t.replace(/\bhistory\b/g, "") : t;
+  const blockText = kind === "delivery-slot" ? t.replace(/\b(?:delivery|slot|time|checkout)\b/g, "") : kind === "coupon-apply" ? t.replace(/\b(?:coupon|apply|cart|checkout)\b/g, "") : kind === "address" ? t.replace(/\b(?:profile|edit|update|change|delivery|checkout)\b/g, "") : (kind === "recently-viewed" && /\brecently[\s-]+viewed\b/.test(t)) ? t.replace(/\bhistory\b/g, "") : t;
   if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|uploads?|posts?|login|youtube|instagram|videos?|reels?|accounts?|mini|downloads?|share|backup|otp|verify|payments?|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|privacy|terms|contact|feedback|support|report|bug|rate|stars?|invite|faq|tutorial|onboarding|welcome|coupon|offer|discount|promo|reward|keyword|cart|checkout|orders?|delivery|menu|category|product|price|message|friend|aapaku|aapoddu)\b/.test(blockText)) return null;
   let action = "run";
   if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
@@ -18065,12 +18069,13 @@ async function shopTestReply(env, u, raw, lang) {
     "recently-viewed": ['id="recentlyViewed"', 'id="recentGrid"', "function renderRecentlyViewed()", "function markViewed(", "function saveRecentlyViewed()", "localStorage.getItem('recentlyViewed')", "markViewed(id)"],
     quantity: ['class="qty"', 'class="qty cartQty"', "data-inc", "data-dec", "cart[inc]++", "cart[dec]--", "delete cart[dec]", "function cartCount()", "function cartSum()"],
     address: ['id="profileView"', 'id="profileForm"', 'id="profileName"', 'id="profilePhone"', 'id="profileAddress"', 'id="addressBook"', 'id="savedAddress"', "data-edit-address", "function renderSavedAddress(", "function applySavedProfile()", "localStorage.getItem('profile')", "localStorage.setItem('profile'", "document.getElementById('customerAddress').value="],
+    "delivery-slot": ['id="deliverySlots"', 'name="slot"', 'value="Ippude (30-45 minutes)"', 'value="Ee roju evening 6-8"', 'value="Repu morning 7-9"', "function selectedSlot()", "slot:selectedSlot()", "Delivery slot: "],
     "coupon-apply": ['id="couponInput"', 'id="couponApplyBtn"', 'id="couponRemoveBtn"', 'id="couponMsg"', 'id="discountRow"', "var COUPONS={FIRST10:10}", "function applyCoupon()", "function removeCoupon()", "function couponDiscount()", "function payableTotal()", "appliedCoupon"],
   };
   const missing = (checks[kind] || []).filter(n => !shop.includes(n));
   if (shop.length > 200 && !missing.length) {
     await record("pass", `built-in shop template ${kind}`);
-    const what = { filter: en ? "filter chips, category/query filter logic and search input" : "filter chips, category/query filter logic, search input", sort: en ? "sort control and sort logic" : "sort control, sort logic", banner: en ? "offers banner with the offers line" : "offers line tho offers banner", wishlist: en ? "heart wishlist toggle, wishlist view and saved wishlist" : "heart wishlist toggle, wishlist view, save ayye wishlist", rating: en ? "rating stars on cards, reviews list and write-a-review" : "cards meedha rating stars, reviews list, review raase option", review: en ? "reviews list, star picker and write-a-review" : "reviews list, star picker, review raase option", "recently-viewed": en ? "recently-viewed section on home and the saved viewed list" : "home lo recently-viewed section, save ayye viewed list", quantity: en ? "plus/minus quantity stepper on cards, product and cart, with count and total" : "cards, product, cart lo plus/minus quantity stepper, count, total", address: en ? "profile edit form (name/phone/address), saved address card with edit button, and checkout prefill from the saved address" : "profile edit form (peru/phone/address), edit button tho saved address card, saved address tho checkout prefill", "coupon-apply": en ? "coupon input and apply button in the cart, valid-code discount in the total, invalid-code message and remove coupon" : "cart lo coupon input, apply button, valid code discount total lo, invalid code message, remove coupon" }[kind];
+    const what = { filter: en ? "filter chips, category/query filter logic and search input" : "filter chips, category/query filter logic, search input", sort: en ? "sort control and sort logic" : "sort control, sort logic", banner: en ? "offers banner with the offers line" : "offers line tho offers banner", wishlist: en ? "heart wishlist toggle, wishlist view and saved wishlist" : "heart wishlist toggle, wishlist view, save ayye wishlist", rating: en ? "rating stars on cards, reviews list and write-a-review" : "cards meedha rating stars, reviews list, review raase option", review: en ? "reviews list, star picker and write-a-review" : "reviews list, star picker, review raase option", "recently-viewed": en ? "recently-viewed section on home and the saved viewed list" : "home lo recently-viewed section, save ayye viewed list", quantity: en ? "plus/minus quantity stepper on cards, product and cart, with count and total" : "cards, product, cart lo plus/minus quantity stepper, count, total", address: en ? "profile edit form (name/phone/address), saved address card with edit button, and checkout prefill from the saved address" : "profile edit form (peru/phone/address), edit button tho saved address card, saved address tho checkout prefill", "delivery-slot": en ? "delivery slot picker in checkout (now, evening, tomorrow morning) and the selected slot saved on the order" : "checkout lo delivery slot picker (ippude, evening, repu morning), select chesina slot order meedha save", "coupon-apply": en ? "coupon input and apply button in the cart, valid-code discount in the total, invalid-code message and remove coupon" : "cart lo coupon input, apply button, valid code discount total lo, invalid code message, remove coupon" }[kind];
     return { reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — the built-in shop app template holds the ${what}. This test created, changed and sent nothing.` : `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — built-in shop app template lo ${what} unnayi. Ee test lo em create/change/send cheyyaledhu.`, intent: "shoptest", pending: false };
   }
   const detail = en ? `the built-in ${kind} content is missing (${missing.join(", ") || "template empty"}), so ${kind} cannot be trusted` : `built-in ${kind} content ledu (${missing.join(", ") || "template empty"}), ${kind} ni nammalenu`;
