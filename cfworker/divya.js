@@ -13416,7 +13416,7 @@ h2{font-size:19px;margin:8px 2px 12px}
 .addBtn{background:#fff;color:#1ba672;border:1.5px solid #d7d7e0;border-radius:10px;padding:8px 18px;font-weight:800;letter-spacing:.5px;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.08)}
 .qty{display:flex;align-items:center;gap:10px;background:#1ba672;color:#fff;border-radius:10px;padding:6px 10px;font-weight:800}
 .qty button{background:none;border:0;color:#fff;font-size:18px;cursor:pointer;padding:0 2px}
-.wishBtn{background:none;border:0;font-size:22px;cursor:pointer;padding:2px 4px;line-height:1}.card .topRow{display:flex;justify-content:space-between;align-items:flex-start}
+.wishBtn{background:none;border:0;font-size:22px;cursor:pointer;padding:2px 4px;line-height:1}.rating{color:#b35c00;font-size:13px;font-weight:700;margin:4px 0 0}.starBtn{background:none;border:0;font-size:30px;cursor:pointer;padding:2px;color:#f5a623;line-height:1}.reviewCard{border-bottom:1px solid #eee;padding:10px 0}.reviewCard p{margin:4px 0}.card .topRow{display:flex;justify-content:space-between;align-items:flex-start}
 section.view{display:none}section.view.on{display:block}
 .panel{background:#fff;border-radius:16px;padding:16px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
 input,textarea{width:100%;padding:13px;border:1px solid #d7d7e0;border-radius:12px;font-size:16px;margin:6px 0;font-family:inherit}
@@ -13497,21 +13497,36 @@ input,textarea{width:100%;padding:13px;border:1px solid #d7d7e0;border-radius:12
 <script>
 var API='/appdata/${appId}/records';
 var PRODUCTS=[
- {id:'tomato',name:'Tomato',unit:'1 kg',price:40,pic:'🍅',cat:'Vegetables'},
- {id:'onion',name:'Onion',unit:'1 kg',price:35,pic:'🧅',cat:'Vegetables'},
- {id:'mirchi',name:'Mirchi',unit:'250 g',price:20,pic:'🌶️',cat:'Vegetables'},
- {id:'banana',name:'Banana',unit:'1 dozen',price:60,pic:'🍌',cat:'Fruits'},
- {id:'apple',name:'Apple',unit:'4 pieces',price:120,pic:'🍎',cat:'Fruits'},
- {id:'milk',name:'Milk',unit:'500 ml',price:30,pic:'🥛',cat:'Daily'},
- {id:'eggs',name:'Eggs',unit:'12 pieces',price:84,pic:'🥚',cat:'Daily'},
- {id:'bread',name:'Bread',unit:'400 g',price:35,pic:'🍞',cat:'Daily'},
- {id:'rice',name:'Rice',unit:'5 kg',price:320,pic:'🍚',cat:'Groceries'},
- {id:'oil',name:'Sunflower Oil',unit:'1 litre',price:140,pic:'🫙',cat:'Groceries'}
+ {id:'tomato',name:'Tomato',unit:'1 kg',price:40,pic:'🍅',rating:4.5,reviews:128,cat:'Vegetables'},
+ {id:'onion',name:'Onion',unit:'1 kg',price:35,pic:'🧅',rating:4.3,reviews:96,cat:'Vegetables'},
+ {id:'mirchi',name:'Mirchi',unit:'250 g',price:20,pic:'🌶️',rating:4.6,reviews:74,cat:'Vegetables'},
+ {id:'banana',name:'Banana',unit:'1 dozen',price:60,pic:'🍌',rating:4.4,reviews:112,cat:'Fruits'},
+ {id:'apple',name:'Apple',unit:'4 pieces',price:120,pic:'🍎',rating:4.7,reviews:203,cat:'Fruits'},
+ {id:'milk',name:'Milk',unit:'500 ml',price:30,pic:'🥛',rating:4.8,reviews:341,cat:'Daily'},
+ {id:'eggs',name:'Eggs',unit:'12 pieces',price:84,pic:'🥚',rating:4.5,reviews:167,cat:'Daily'},
+ {id:'bread',name:'Bread',unit:'400 g',price:35,pic:'🍞',rating:4.2,reviews:88,cat:'Daily'},
+ {id:'rice',name:'Rice',unit:'5 kg',price:320,pic:'🍚',rating:4.6,reviews:259,cat:'Groceries'},
+ {id:'oil',name:'Sunflower Oil',unit:'1 litre',price:140,pic:'🫙',rating:4.4,reviews:141,cat:'Groceries'}
 ];
 var cart={},cat='All',query='',sortBy='popular';
 var wishlist={};try{wishlist=JSON.parse(localStorage.getItem('wishlist')||'{}')}catch(e){wishlist={}}
 function saveWishlist(){try{localStorage.setItem('wishlist',JSON.stringify(wishlist))}catch(e){}}
 function wishBtn(p){return '<button type="button" class="wishBtn" data-wish="'+p.id+'" aria-label="Wishlist">'+(wishlist[p.id]?'❤️':'🤍')+'</button>'}
+var reviews={};try{reviews=JSON.parse(localStorage.getItem('reviews')||'{}')}catch(e){reviews={}}
+var selectedStars=0;
+function saveReviews(){try{localStorage.setItem('reviews',JSON.stringify(reviews))}catch(e){}}
+function starsHtml(n){var f=Math.round(n),out='';for(var i=1;i<=5;i++)out+=(i<=f?'★':'☆');return out}
+function myReviews(p){return reviews[p.id]||[]}
+function ratingOf(p){var mine=myReviews(p),sum=mine.reduce(function(a,r){return a+(r.stars||0)},0),cnt=(p.reviews||0)+mine.length;return cnt?Math.round(((p.rating||0)*(p.reviews||0)+sum)/cnt*10)/10:0}
+function reviewCount(p){return (p.reviews||0)+myReviews(p).length}
+function ratingLine(p){return '<p class="rating">★ '+ratingOf(p)+' ('+reviewCount(p)+' reviews)</p>'}
+function renderReviews(p){var seed=[{name:'Priya',stars:5,text:'Quality bagundhi, fresh ga vachindhi.'},{name:'Ravi',stars:4,text:'Delivery fast, price kuda reasonable.'}];
+ var all=myReviews(p).concat(seed);
+ return '<div id="reviewsList"><h3>Reviews</h3><p class="rating" style="font-size:16px">'+starsHtml(ratingOf(p))+' '+ratingOf(p)+' · '+reviewCount(p)+' reviews</p>'
+ +all.map(function(r){return '<div class="reviewCard"><b>'+esc(r.name||'Customer')+'</b> <span class="rating">'+starsHtml(r.stars||0)+'</span><p>'+esc(r.text||'')+'</p></div>'}).join('')
+ +'<h3>Mee review raayandi</h3><div id="starPicker" aria-label="Rating stars">'+[1,2,3,4,5].map(function(n){return '<button type="button" class="starBtn" data-star="'+n+'" aria-label="'+n+' stars">'+(n<=selectedStars?'★':'☆')+'</button>'}).join('')+'</div>'
+ +'<textarea id="reviewText" placeholder="Item ela undhi? Mee review raayandi" rows="2"></textarea>'
+ +'<button type="button" class="bigBtn" data-review-submit="'+p.id+'">Review pampu</button></div>'}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function toast(t){var e=document.getElementById('toast');e.textContent=t;e.style.display='block';setTimeout(function(){e.style.display='none'},2600)}
 function cartCount(){return Object.values(cart).reduce(function(a,b){return a+b},0)}
@@ -13526,7 +13541,7 @@ function renderProducts(){var g=document.getElementById('productGrid');
  g.innerHTML=items.length?items.map(function(p){var q=cart[p.id]||0;
   var ctl=q?'<span class="qty"><button type="button" data-dec="'+p.id+'">−</button>'+q+'<button type="button" data-inc="'+p.id+'">+</button></span>'
            :'<button type="button" class="addBtn" data-add="'+p.id+'">ADD</button>';
-  return '<div class="card" data-open="'+p.id+'"><div class="topRow"><div class="pic">'+p.pic+'</div>'+wishBtn(p)+'</div><h3>'+esc(p.name)+'</h3><p class="unit">'+esc(p.unit)+'</p><div class="row"><span class="price">₹'+p.price+'</span>'+ctl+'</div></div>'}).join('')
+  return '<div class="card" data-open="'+p.id+'"><div class="topRow"><div class="pic">'+p.pic+'</div>'+wishBtn(p)+'</div><h3>'+esc(p.name)+'</h3><p class="unit">'+esc(p.unit)+'</p>'+ratingLine(p)+'<div class="row"><span class="price">₹'+p.price+'</span>'+ctl+'</div></div>'}).join('')
   :'<div class="empty">Items dorakaledhu</div>';
  renderCartBar()}
 function renderCartBar(){var n=cartCount(),bar=document.getElementById('cartBar');
@@ -13540,7 +13555,7 @@ function renderWishlist(){var g=document.getElementById('wishlistGrid');var item
  g.innerHTML=items.length?'<div id="productGrid2" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">'+items.map(function(p){var q=cart[p.id]||0;
   var ctl=q?'<span class="qty"><button type="button" data-dec="'+p.id+'">−</button>'+q+'<button type="button" data-inc="'+p.id+'">+</button></span>'
            :'<button type="button" class="addBtn" data-add="'+p.id+'">ADD</button>';
-  return '<div class="card" data-open="'+p.id+'"><div class="topRow"><div class="pic">'+p.pic+'</div>'+wishBtn(p)+'</div><h3>'+esc(p.name)+'</h3><p class="unit">'+esc(p.unit)+'</p><div class="row"><span class="price">₹'+p.price+'</span>'+ctl+'</div></div>'}).join('')+'</div>'
+  return '<div class="card" data-open="'+p.id+'"><div class="topRow"><div class="pic">'+p.pic+'</div>'+wishBtn(p)+'</div><h3>'+esc(p.name)+'</h3><p class="unit">'+esc(p.unit)+'</p>'+ratingLine(p)+'<div class="row"><span class="price">₹'+p.price+'</span>'+ctl+'</div></div>'}).join('')+'</div>'
   :'<div class="empty">Wishlist khaali ga undhi — nachina item meedha ❤️ nokku</div>'}
 function show(id){document.querySelectorAll('section.view').forEach(function(v){v.classList.toggle('on',v.id===id)});
  document.querySelectorAll('#bottomNav button').forEach(function(b){b.classList.toggle('on',b.dataset.view===id)});
@@ -13559,10 +13574,11 @@ async function loadOrders(){var box=document.getElementById('orderList');
    del.addEventListener('click',async function(){await fetch(API+'/'+rec.id,{method:'DELETE'});toast('Order delete ayindhi');loadOrders()});
    div.appendChild(sel);div.appendChild(document.createTextNode(' '));div.appendChild(del);box.appendChild(div)});
  }catch(e){box.innerHTML='<div class="empty">Orders load avvaledu, malli try cheyu</div>'}}
-function openProduct(id){var p=PRODUCTS.find(function(x){return x.id===id});if(!p)return;var q=cart[p.id]||0;
+function openProduct(id){var p=PRODUCTS.find(function(x){return x.id===id});if(!p)return;var q=cart[p.id]||0;selectedStars=0;
  document.getElementById('productDetail').innerHTML='<div style="font-size:96px;text-align:center">'+p.pic+'</div><h2>'+esc(p.name)+'</h2><p class="unit">'+esc(p.unit)+' · '+esc(p.cat)+'</p><p class="price" style="font-size:24px">₹'+p.price+'</p><p>Fresh ga, quality ga mee intiki delivery chestham.</p><p>'+wishBtn(p)+' Wishlist</p>'
- +(q?'<span class="qty"><button type="button" data-dec="'+p.id+'">−</button>'+q+'<button type="button" data-inc="'+p.id+'">+</button></span>'
-    :'<button type="button" class="bigBtn" data-add="'+p.id+'">Cart lo veyyi</button>');
+  +(q?'<span class="qty"><button type="button" data-dec="'+p.id+'">−</button>'+q+'<button type="button" data-inc="'+p.id+'">+</button></span>'
+    :'<button type="button" class="bigBtn" data-add="'+p.id+'">Cart lo veyyi</button>')
+ +renderReviews(p);
  show('productView')}
 document.getElementById('backBtn').addEventListener('click',function(){show('homeView')});
 document.getElementById('profileForm').addEventListener('submit',function(e){e.preventDefault();
@@ -13577,6 +13593,14 @@ try{var pf=JSON.parse(localStorage.getItem('profile')||'{}');
 document.addEventListener('click',function(e){var t=e.target;
  var card=t.closest?t.closest('[data-open]'):null;
  var wish=t.dataset&&t.dataset.wish;
+ var star=t.dataset&&t.dataset.star;
+ if(star){selectedStars=Number(star)||0;document.querySelectorAll('#starPicker .starBtn').forEach(function(b){b.textContent=(Number(b.dataset.star)<=selectedStars?'★':'☆')});return}
+ var revSub=t.dataset&&t.dataset.reviewSubmit;
+ if(revSub){var txt=(document.getElementById('reviewText').value||'').trim();
+  if(!selectedStars){toast('Mundhu stars select cheyu ⭐');return}
+  if(!txt){toast('Review raayandi');return}
+  if(!reviews[revSub])reviews[revSub]=[];
+  reviews[revSub].unshift({name:'Meeru',stars:selectedStars,text:txt,at:Date.now()});saveReviews();renderProducts();toast('Review save ayindhi ✓');openProduct(revSub);return}
  if(wish){if(wishlist[wish])delete wishlist[wish];else wishlist[wish]=1;saveWishlist();renderProducts();renderWishlist();toast(wishlist[wish]?'Wishlist lo save ayindhi ❤️':'Wishlist nunchi teesesa');if(document.getElementById('productView').classList.contains('on'))openProduct(wish);return}
  if(card&&!(t.dataset&&(t.dataset.add||t.dataset.inc||t.dataset.dec))){openProduct(card.dataset.open);return}
  var add=t.dataset&&t.dataset.add,inc=t.dataset&&t.dataset.inc,dec=t.dataset&&t.dataset.dec,c=t.dataset&&t.dataset.cat;
@@ -17905,7 +17929,7 @@ async function menuTestReply(env, u, raw, lang) {
   return failLine(detail);
 }
 
-// Filter/sort/banner test orders (dec19 probe): typed orders
+// Filter/sort/banner/wishlist/rating/review test orders (dec19 probe): typed orders
 // dropped to the brain ("Sare."), "filter test aapu"
 // cancelled the upload confirm, "banner test aapu" cancelled
 // the whole-task ask, WA "filter test aapu" cancelled the
@@ -17929,11 +17953,13 @@ function shopTestKind(raw) {
   if (/\bsort\b/.test(t)) kinds.push("sort");
   if (/\b(?:banner|hero)\b/.test(t)) kinds.push("banner");
   if (/\b(?:wishlist|favourites?|favorites?)\b/.test(t)) kinds.push("wishlist");
+  if (/\brating\b/.test(t)) kinds.push("rating");
+  if (/\breviews?\b/.test(t)) kinds.push("review");
   if (kinds.length !== 1) return null;
   const kind = kinds[0];
-  const word = kind === "banner" ? "(?:banner|hero)" : kind === "wishlist" ? "(?:wishlist|favourites?|favorites?)" : kind;
+  const word = kind === "banner" ? "(?:banner|hero)" : kind === "wishlist" ? "(?:wishlist|favourites?|favorites?)" : kind === "review" ? "reviews?" : kind;
   if (!new RegExp(`\\b${word}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${word}\\b`).test(t)) return null;
-  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|privacy|terms|contact|feedback|support|report|bug|rate|invite|faq|tutorial|onboarding|welcome|coupon|offer|discount|promo|reward|keyword|cart|checkout|order|delivery|menu|category|product|price|message|friend|aapaku|aapoddu)\b/.test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|privacy|terms|contact|feedback|support|report|bug|rate|stars?|invite|faq|tutorial|onboarding|welcome|coupon|offer|discount|promo|reward|keyword|cart|checkout|order|delivery|menu|category|product|price|message|friend|aapaku|aapoddu)\b/.test(t)) return null;
   let action = "run";
   if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
   else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
@@ -17981,11 +18007,13 @@ async function shopTestReply(env, u, raw, lang) {
     sort: ['id="sortSelect"', ".sort(function", "sortBy", "getElementById('sortSelect').addEventListener('change'", "value=\"price-low\"", "value=\"price-high\""],
     banner: ['id="offersBanner"', "🎉 Offers", "FREE delivery", "code: FIRST10"],
     wishlist: ['id="wishlistView"', 'id="wishlistGrid"', "data-wish", "function renderWishlist()", "function saveWishlist()", "localStorage.getItem('wishlist')", 'data-view="wishlistView"'],
+    rating: ['class="rating"', "function starsHtml(", "function ratingOf(", 'id="reviewsList"', 'id="starPicker"', "data-star", 'id="reviewText"', "data-review-submit", "function renderReviews(", "function saveReviews()", "localStorage.getItem('reviews')"],
+    review: ['class="rating"', "function starsHtml(", "function ratingOf(", 'id="reviewsList"', 'id="starPicker"', "data-star", 'id="reviewText"', "data-review-submit", "function renderReviews(", "function saveReviews()", "localStorage.getItem('reviews')"],
   };
   const missing = (checks[kind] || []).filter(n => !shop.includes(n));
   if (shop.length > 200 && !missing.length) {
     await record("pass", `built-in shop template ${kind}`);
-    const what = { filter: en ? "filter chips, category/query filter logic and search input" : "filter chips, category/query filter logic, search input", sort: en ? "sort control and sort logic" : "sort control, sort logic", banner: en ? "offers banner with the offers line" : "offers line tho offers banner", wishlist: en ? "heart wishlist toggle, wishlist view and saved wishlist" : "heart wishlist toggle, wishlist view, save ayye wishlist" }[kind];
+    const what = { filter: en ? "filter chips, category/query filter logic and search input" : "filter chips, category/query filter logic, search input", sort: en ? "sort control and sort logic" : "sort control, sort logic", banner: en ? "offers banner with the offers line" : "offers line tho offers banner", wishlist: en ? "heart wishlist toggle, wishlist view and saved wishlist" : "heart wishlist toggle, wishlist view, save ayye wishlist", rating: en ? "rating stars on cards, reviews list and write-a-review" : "cards meedha rating stars, reviews list, review raase option", review: en ? "reviews list, star picker and write-a-review" : "reviews list, star picker, review raase option" }[kind];
     return { reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — the built-in shop app template holds the ${what}. This test created, changed and sent nothing.` : `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — built-in shop app template lo ${what} unnayi. Ee test lo em create/change/send cheyyaledhu.`, intent: "shoptest", pending: false };
   }
   const detail = en ? `the built-in ${kind} content is missing (${missing.join(", ") || "template empty"}), so ${kind} cannot be trusted` : `built-in ${kind} content ledu (${missing.join(", ") || "template empty"}), ${kind} ni nammalenu`;
