@@ -349,6 +349,21 @@ for _o,_present,_absent in (
  ("captions choopinchali kaadhu, captions vaddu",
   ("captions","captions OFF"),("captions","captions ON")),
  ("music play cheyyi, music veyyoddu kaadhu",
+  ("music","music ON"),("music","music OFF")),
+ # play/add/start-cheyyaku OFF, malli/tappakunda/assalu
+ # intensifier forms were dropped:
+ # "no music, music malli pettu" stayed OFF.
+ ("no music, music malli pettu",
+  ("music","music ON"),("music","music OFF")),
+ ("music play cheyyaku, captions add cheyyaku",
+  ("music","music OFF"),("music","music ON")),
+ ("zoom start cheyyaku, music assalu vaddu",
+  ("music","music OFF"),("music","music ON")),
+ ("music tappakunda undali, captions malli choopinchu",
+  ("music","music ON"),("music","music OFF")),
+ ("music malli pettu kaadhu, music vaddu",
+  ("music","music OFF"),("music","music ON")),
+ ("music play cheyyaku kaadhu, music play cheyyi",
   ("music","music ON"),("music","music OFF"))):
  _got={(r["type"],r["value"]) for r in
        spec_engine.extract_deterministic(_o)}
