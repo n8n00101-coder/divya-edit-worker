@@ -168,5 +168,20 @@ for (const w of ["youtube lo video upload cheyu", "oka love video cheyu"]) {
   check(r.json.intent === "app-intake" && !!rec(`appintake:${u.num}`),
     "video feature answer intake lone untundhi, switch avvaledu", r.json);
 }
+
+for (const w of ["naa kosam oka account create cheyu", "oka image create cheyu", "whatsapp lo message pampu"]) {
+  const u = freshUser();
+  await chat(u, "oka food app kavali");
+  const r = await chat(u, w);
+  check(r.json.intent !== "app-intake" && !rec(`appintake:${u.num}`),
+    `intake madhyalo "${w}" -> answer ga swallow avvaledu, kottha task route`, r.json);
+}
+for (const w of ["app lo account create feature kavali", "app lo image upload feature kavali", "app nunchi whatsapp message feature kavali"]) {
+  const u = freshUser();
+  await chat(u, "oka food app kavali");
+  const r = await chat(u, w);
+  check(r.json.intent === "app-intake" && !!rec(`appintake:${u.num}`),
+    `feature answer "${w}" intake lone untundhi, switch avvaledu`, r.json);
+}
 console.log(`\nappintake: ${passes} PASS, ${fails} FAIL`);
 process.exit(fails ? 1 : 0);

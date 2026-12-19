@@ -13564,7 +13564,17 @@ async function appIntakeHandle(env, u, raw, lang) {
       && !/\b(app|feature|features)\b/i.test(raw)
       && ((/\b(youtube|instagram|insta)\b/i.test(raw) && /\b(upload|post|pettu|pampinchu)\b/i.test(raw))
         || (/\b(video|reel|short)\b/i.test(raw) && /\b(cheyu|cheyyi|make|create|kavali)\b/i.test(raw)));
-    if (switchKind || videoSwitch || screenTaskOrder(raw)) {
+    // Account/image/WhatsApp clear orders mid-intake also switch
+    // (2026-12-19 loop probe: swallowed as answers). A feature
+    // answer ("app lo account create feature kavali") is NOT an
+    // order — it must never start account creation/screen task.
+    const featureAnswer = /\b(feature|features)\b/i.test(raw);
+    const taskSwitch = !featureAnswer
+      && !/\b(vaddu|vaddhu|cheyyaku|cheyaku|cheyyoddu|aapu|cancel|never)\b|don't/i.test(raw)
+      && ((/\b(account|signup|sign\s*up)\b/i.test(raw) && /\b(create|cheyu|cheyyi|open|kavali)\b/i.test(raw))
+        || (/\b(image|photo|picture|poster|thumbnail)\b/i.test(raw) && /\b(create|generate|cheyu|cheyyi|make|kavali)\b/i.test(raw))
+        || (/\bwhatsapp\b/i.test(raw) && /\b(message|msg)\b/i.test(raw) && /\b(pampu|pampinchu|send|cheyu|cheyyi)\b/i.test(raw)));
+    if (!featureAnswer && (switchKind || videoSwitch || taskSwitch || screenTaskOrder(raw))) {
       await env.KV.delete(`appintake:${u.n}`).catch(() => {});
       return null;
     } }
