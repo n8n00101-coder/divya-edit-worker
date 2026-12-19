@@ -1217,7 +1217,7 @@ async function handle(env, m) {
       const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
       return say(env, user, a2);
     }
-    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
+    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
       const a2 = await stopKindReply(env, user, text, "te").catch(() => null);
       if (a2) {
         const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
@@ -11770,6 +11770,7 @@ function waSelfIntent(t) {
   if (typeof medTestKind === "function" && medTestKind(t)) return ""; // dec19: video/plugin/voice test is a real probe order, not a secret ask
   if (typeof acctTestKind === "function" && acctTestKind(t)) return ""; // dec19: youtube/instagram/mini/account test is a real record-probe order, not a secret ask
   if (typeof uploginTestKind === "function" && uploginTestKind(t)) return ""; // dec19: upload/post/login test is a real record-probe order, not a secret ask
+  if (typeof dlshareTestKind === "function" && dlshareTestKind(t)) return ""; // dec19: download/share/backup/otp/verify test is a real record-probe order (no code sent/shown), not a secret ask
   // dec19 setup-ask wrong-kind: "keys vaddu / keys aapu" declines or
   // stops the setup ask/chain — the sensitive gate stole it ("app
   // lone cheyyali") and the ask stayed armed. Delete/password/
@@ -16051,6 +16052,172 @@ async function uploginTestReply(env, u, raw, lang) {
   await record("pass", acct.name || uid);
   return { reply: en ? `Login test pass ✓ — your account record${acct.name ? ` (${acct.name})` : ""} is present and this session/link is usable. I did not start a new login.` : `Login test pass ✓ — nee account record${acct.name ? ` (${acct.name})` : ""} undhi, ee session/link vaadadaniki ready ga undhi. Kotha login em start cheyyaledhu.`, intent: "uplogintest", pending: false };
 }
+// Download/share/backup/otp/verify test-order handler (2026-12-19
+// loop probe, same family as upload/post/login test): typed test
+// orders fell to the brain, "otp test cheyu" STARTED the mini
+// flow, and "download/backup test aapu" cancelled a waiting
+// upload confirm / whole-task ask / mini pending. A test order
+// now really probes existing records only: last hist result
+// record (download), last hist yt/ig shared record (share),
+// servers:<n> backup records + health-state (backup), own acct
+// verified-phone/WA-link record (otp — nothing is ever sent),
+// own acct phone + ph back-link / pv pending record (verify —
+// codes are never shown). Nothing on record / still pending =
+// honest line, unusable record = fail, never a production
+// download/share/backup/otp-send, never fake pass. Declining/
+// stopping the TEST never touches other work. "backup server
+// test" stays the svc server handler; "… test feature kavali"
+// is not a test run.
+function dlshareTestKind(raw) {
+  const t = String(raw || "").toLowerCase().trim();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  if (!/\b(?:test|check)\b/.test(t)) return null;
+  const kinds = [];
+  if (/\bdownload\b/.test(t)) kinds.push("download");
+  if (/\bshare\b/.test(t)) kinds.push("share");
+  if (/\bbackup\b/.test(t)) kinds.push("backup");
+  if (/\botp\b/.test(t)) kinds.push("otp");
+  if (/\bverify\b/.test(t)) kinds.push("verify");
+  if (kinds.length !== 1) return null;
+  const kind = kinds[0];
+  if (!new RegExp(`\\b${kind}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kind}\\b`).test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|list|kavali|chesi|chesko|pettu|pampu|pampinchu|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|aapaku|aapoddu)\b/.test(t)) return null;
+  let action = "run";
+  if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
+  else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
+  else if (/\b(?:aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/.test(t)) action = "stop";
+  else if (/\b(?:enti|emiti|ela|enduku)\b/.test(t)) return null;
+  return { kind, action };
+}
+async function dlshareTestReply(env, u, raw, lang) {
+  const hit = dlshareTestKind(raw);
+  if (!hit) return null;
+  const { kind, action } = hit;
+  const en = lang === "en";
+  const record = async (state, detail) => { await env.KV.put(`dlsharetest:${u.n}:${kind}`, JSON.stringify({ state, detail: detail || "", at: Date.now() }), { expirationTtl: 86400 * 90 }).catch(() => {}); };
+  const busy = !!(await env.KV.get(`busy:${u.n}`).catch(() => null));
+  const uppend = parseRec(await env.KV.get(`uppend:${u.n}`).catch(() => null));
+  const ask = parseRec(await env.KV.get(`chatsetupask:${u.n}`).catch(() => null));
+  let pendLive = false;
+  for (const k of ["screen-task", "app", "wholetask", "server", "supabase"]) {
+    const id = await env.KV.get(`chatpending:${u.n}:${k}`).catch(() => null);
+    const rec = id ? parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null)) : null;
+    if (rec && ["pending", "running"].includes(rec.state || "pending")) pendLive = true;
+  }
+  const otherLive = busy || !!uppend || freshPendingAsk(ask) || pendLive;
+  if (action === "decline" || action === "stop") {
+    await record(action === "stop" ? "stopped" : "declined");
+    const head = action === "stop"
+      ? (en ? `Okay, I stopped the ${kind} test — nothing was tested.` : `Sare, ${kind} test aapesa — em test cheyyaledhu.`)
+      : (en ? `Okay, I did not run the ${kind} test.` : `Sare, ${kind} test cheyyaledhu.`);
+    const tail = otherLive ? (en ? " The other work itself is still going — I did not stop that." : " Vere pani alaage undhi — adhi aapaledhu.") : "";
+    return { reply: head + tail, intent: "dlsharetest", pending: false };
+  }
+  if (action === "status") {
+    const rec = parseRec(await env.KV.get(`dlsharetest:${u.n}:${kind}`).catch(() => null));
+    if (!rec || !rec.state) return { reply: en ? `I have not run a ${kind} test yet — say '${kind} test cheyu' and I will probe the record myself.` : `Inka ${kind} test run cheyyaledhu — '${kind} test cheyu' ani cheppu, nene record probe chestha.`, intent: "dlsharetest", pending: false };
+    const line = rec.state === "pass" ? `Last ${kind} test: pass ✓`
+      : rec.state === "fail" ? (en ? `Last ${kind} test: fail ✗ — ${rec.detail || "probe failed"}` : `Last ${kind} test: fail ✗ — ${rec.detail || "probe fail ayyindhi"}`)
+      : (en ? `Last ${kind} test: ${rec.state} — nothing was tested.` : `Last ${kind} test: ${rec.state} — em test cheyyaledhu.`);
+    return { reply: line, intent: "dlsharetest", pending: false };
+  }
+  const pendingLine = what => ({ reply: en ? `The ${what} is still pending — it is not ready yet, so I cannot test it now. Once it is ready, say '${kind} test cheyu' and I will probe the record at once.` : `${what} inka pending lo undhi — ready avvaledu, anduke ippudu test cheyyalenu. Ready ayyaka '${kind} test cheyu' ani cheppu, ventane record probe chestha.`, intent: "dlsharetest", pending: true });
+  const failLine = detail => ({ reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. I will not call it ready until this passes.` : `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. Idhi pass ayye varaku ready ani cheppanu.`, intent: "dlsharetest", pending: false });
+  const noRecord = hint => ({ reply: en ? `There is no ${kind} record to test yet${hint || ""}. This test started nothing.` : `Test cheyadaniki ${kind} record ledu${hint || ""}. Ee test lo em start cheyyaledhu.`, intent: "dlsharetest", pending: false });
+  if (kind === "download" || kind === "share") {
+    if (kind === "share" && uppend) return pendingLine(en ? "share confirmation" : "share confirmation");
+    const list = await histList(env, u.n, 20).catch(() => []);
+    if (kind === "download") {
+      const ready = (list || []).find(e => e && e.has_result && (e.state === "done" || e.doneAt));
+      if (ready) {
+        await record("pass", ready.title || "");
+        return { reply: en ? `Download test pass ✓ — last result "${ready.title || "video"}" is on record and downloadable from History. Nothing was downloaded for this test.` : `Download test pass ✓ — last result "${ready.title || "video"}" record lo undhi, History nunchi download cheskovachu. Ee test kosam em download cheyyaledhu.`, intent: "dlsharetest", pending: false };
+      }
+      const doneNoResult = (list || []).find(e => e && e.state === "done" && !e.has_result);
+      if (doneNoResult) {
+        const detail = en ? `"${doneNoResult.title || "video"}" is marked done but its result record is missing, so there is nothing to download` : `"${doneNoResult.title || "video"}" done ani undhi kaani result record ledu, download cheyadaniki em ledu`;
+        await record("fail", detail);
+        return failLine(detail);
+      }
+      if ((list || []).some(e => e && ["editing", "pending", "running"].includes(e.state || "")) || otherLive) return pendingLine(en ? "video" : "video pani");
+      return noRecord(en ? " — no finished result is on record" : " — finish aina result record lo ledu");
+    }
+    const shared = (list || []).find(e => e && ((e.yt && (e.yt.videoId || e.yt.url)) || (e.ig && (e.ig.mediaId || e.ig.url))));
+    if (shared) {
+      const where = shared.yt && (shared.yt.videoId || shared.yt.url) ? "youtube" : "instagram";
+      await record("pass", shared.title || where);
+      return { reply: en ? `Share test pass ✓ — last share "${shared.title || "video"}" is on record (${where}). Nothing was shared for this test.` : `Share test pass ✓ — last share "${shared.title || "video"}" record lo undhi (${where}). Ee test kosam em share cheyyaledhu.`, intent: "dlsharetest", pending: false };
+    }
+    const marker = (list || []).find(e => e && (e.yt || e.ig));
+    if (marker) {
+      const detail = en ? "a share marker is on record but it carries no video/media id or url, so the share record is unusable" : "share marker record lo undhi kaani video/media id leda url ledu, share record vaadadaniki panikiradhu";
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    if (otherLive) return pendingLine(en ? "share" : "share pani");
+    return noRecord(en ? " — nothing was ever shared on record" : " — record lo share eppudu jaragaledhu");
+  }
+  if (kind === "backup") {
+    const srv = await serversList(env, u.n).catch(() => ({ servers: [] }));
+    if (!srv.servers.length) {
+      if (otherLive) return pendingLine(en ? "backup setup" : "backup setup");
+      return noRecord(en ? " — say 'backup cheyu' and I will set up your backup servers myself, then test them" : " — 'backup cheyu' ani cheppu, nee backup servers nene setup chesi test chestha");
+    }
+    let healthy = 0;
+    for (const s of srv.servers) { if (await serverHealthOk(String(s.base || "").replace(/\/+$/, "")).catch(() => false)) healthy++; }
+    const total = srv.servers.length, ok = healthy === total;
+    await record(ok ? "pass" : "fail", `${healthy}/${total} healthy`);
+    return { reply: ok
+      ? (en ? `Backup test pass ✓ — ${healthy}/${total} backup servers healthy (health-state probe). No backup was started for this test.` : `Backup test pass ✓ — ${healthy}/${total} backup servers healthy (health-state probe). Ee test kosam kotha backup em start cheyyaledhu.`)
+      : (en ? `Backup test fail ✗ — only ${healthy}/${total} backup servers healthy. I will not call it ready until this passes.` : `Backup test fail ✗ — ${healthy}/${total} backup servers maatrame healthy. Idhi pass ayye varaku ready ani cheppanu.`),
+      intent: "dlsharetest", pending: false };
+  }
+  // otp / verify: own account + verification records only, read-only.
+  // Codes are never read out, never sent, no flow is started.
+  let acct = (u && u.acct) || null, uid = acct && acct.uid ? String(acct.uid) : "";
+  if (!uid) uid = String((await env.KV.get(`ph:${u.n}`).catch(() => null)) || "");
+  if (uid) acct = parseRec(await env.KV.get(`acct:${uid}`).catch(() => null));
+  if (kind === "otp") {
+    const live = parseRec(await env.KV.get(`otp:${u.n}`).catch(() => null));
+    if (live && (!live.exp || Date.now() <= live.exp)) return pendingLine(en ? "otp" : "otp");
+    if (!uid && !acct) {
+      if (otherLive) return pendingLine(en ? "otp setup" : "otp setup");
+      return noRecord(en ? " — this number/account is not linked on record, so there is no verified channel to probe" : " — ee number/account record lo link avvaledu, probe cheyadaniki verified channel ledu");
+    }
+    const walink = await env.KV.get(`walink:${u.n}`).catch(() => null);
+    if (acct && (acct.phone || walink)) {
+      await record("pass", acct.name || uid);
+      return { reply: en ? `Otp test pass ✓ — your verified ${acct.phone ? "phone" : "WhatsApp link"} record is present, so the otp channel is ready. No otp was sent for this test.` : `Otp test pass ✓ — nee verified ${acct.phone ? "phone" : "WhatsApp link"} record undhi, otp channel ready ga undhi. Ee test kosam otp em pampaledhu.`, intent: "dlsharetest", pending: false };
+    }
+    const detail = en ? "the account record has no verified phone or WhatsApp link, so an otp has nowhere verified to go" : "account record lo verified phone leda WhatsApp link ledu, otp pampadaniki verified channel ledu";
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  // verify
+  if (uid) {
+    const pv = parseRec(await env.KV.get(`pv:${uid}`).catch(() => null));
+    if (pv && (!pv.exp || Date.now() <= pv.exp)) return pendingLine(en ? "phone verification" : "phone verification");
+  }
+  if (!uid && !acct) {
+    if (otherLive) return pendingLine(en ? "verification setup" : "verification setup");
+    return noRecord(en ? " — this number/account is not linked on record" : " — ee number/account record lo link avvaledu");
+  }
+  if (!acct) {
+    const detail = en ? "this number points at an account record that is missing" : "ee number account record ki point chesthundhi kaani aa record ledu";
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  if (acct.pphone && !acct.phone) return pendingLine(en ? "phone verification" : "phone verification");
+  if (!acct.phone) return noRecord(en ? " — the account has no verified phone on record yet" : " — account ki verified phone record inka ledu");
+  const back = String((await env.KV.get(`ph:${acct.phone}`).catch(() => null)) || "");
+  if (back !== uid) {
+    const detail = en ? "the account phone record and the phone link record do not match" : "account phone record mariyu phone link record match avvatledhu";
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  await record("pass", acct.name || uid);
+  return { reply: en ? `Verify test pass ✓ — your verified phone record${acct.name ? ` (${acct.name})` : ""} and its link record match. No verification was started for this test.` : `Verify test pass ✓ — nee verified phone record${acct.name ? ` (${acct.name})` : ""} mariyu link record match avuthunnayi. Ee test kosam verification em start cheyyaledhu.`, intent: "dlsharetest", pending: false };
+}
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
@@ -16077,6 +16244,10 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // must never start the mini login flow, upload test stop never
   // cancels the upload confirm.
   { const ut = await uploginTestReply(env, u, raw, lang).catch(() => null); if (ut) return ut; }
+  // Download/share/backup/otp/verify test orders likewise
+  // (dec19): otp test must never start the mini flow or send a
+  // code, download/backup test stop never cancels other work.
+  { const dt = await dlshareTestReply(env, u, raw, lang).catch(() => null); if (dt) return dt; }
   // App-chat pending consent: a bare sare/allow grants ONLY Julie's
   // own fresh chatsetupask (30 minutes; the timestamp is checked, not
   // just KV TTL). Unfinished onboarding, missing keys and old asks are
