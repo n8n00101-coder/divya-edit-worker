@@ -728,5 +728,42 @@ for (const [w, kind] of [["store location", "store-location"], ["delivery area",
 { const { n, s, txt } = await waCase("service area test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
   ck(`WA upload+mini pend service area test aapu -> test stop only, both kept`, /delivery-area test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
+// --- U. contact/call-store + share-store (dec20 loop) ---
+for (const [w, kind] of [["store contact test cheyu", "contact"], ["shop contact check cheyyi", "contact"], ["call store test cheyu", "contact"], ["call shop check cheyyi", "contact"], ["contact store test cheyu", "contact"], ["share store test cheyu", "share-store"], ["share shop check cheyyi", "share-store"], ["store share test cheyu", "share-store"], ["shop share check cheyyi", "share-store"]]) {
+  const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:${kind}`);
+  ck(`app "${w}" -> ${kind} built-in pass, nothing changed`, new RegExp(`${kind} test pass`, "i").test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json);
+}
+for (const [w, kind] of [["store contact test vaddu", "contact"], ["call store test aapu", "contact"], ["share store test vaddu", "share-store"], ["shop share test aapu", "share-store"]]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, new RegExp(`${kind} test (cheyyaledhu|aapesa)`, "i").test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "share store test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "share store test aapu" -> test stop only, both kept`, /share-store test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "store contact test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "store contact test vaddu" -> decline only, ask+pend kept`, /contact test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+for (const [w, kind] of [["store contact", "contact"], ["share store", "share-store"]]) {
+  const u = freshUser(); await chat(u, `${w} test cheyu`);
+  const r = await chat(u, `${w} test status enti`); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "${w} test status" -> last pass`, new RegExp(`${kind} test: pass`, "i").test(reply), r.json);
+  const u2 = freshUser(); const r2 = await chat(u2, `${w} test status enti`); const reply2 = (r2.json && r2.json.reply) || "";
+  ck(`never ran "${w} test status" -> honest not-run`, new RegExp(`${kind} test run cheyyaledhu`, "i").test(reply2), r2.json);
+  const u3 = freshUser(); const r3 = await chat(u3, `${w} test feature kavali`); const reply3 = (r3.json && r3.json.reply) || "";
+  ck(`"${w} test feature kavali" -> not a test run`, !new RegExp(`${kind} test (pass|fail)`).test(reply3) && !store.get(`shoptest:${u3.num}:${kind}`), r3.json);
+}
+{ const u = freshUser(); const r = await chat(u, "contact test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"contact test cheyu" -> still legal contact (shop contact kaadhu)`, reply.trim() !== "Sare." && !store.get(`shoptest:${u.num}:contact`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "share test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"share test cheyu" -> still dlshare share (share-store kaadhu)`, reply.trim() !== "Sare." && !store.get(`shoptest:${u.num}:share-store`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "store location test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"store location test cheyu" -> still store-location (contact kaadhu)`, /store-location test pass/i.test(reply) && !store.get(`shoptest:${u.num}:contact`), r.json); }
+{ const { txt } = await waCase("store contact test cheyu"); ck(`WA store contact test -> built-in pass`, /contact test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("share store test cheyu"); ck(`WA share store test -> built-in pass`, /share-store test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("call store test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend call store test aapu -> test stop only, both kept`, /contact test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);
