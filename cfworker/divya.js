@@ -1221,7 +1221,7 @@ async function handle(env, m) {
       const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
       return say(env, user, a2);
     }
-    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text) && !paymailTestKind(text) && !remplanTestKind(text) && !histprofTestKind(text) && !memnotifTestKind(text) && !srchhelpTestKind(text) && !legalTestKind(text) && !supportTestKind(text) && !inviteTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
+    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text) && !paymailTestKind(text) && !remplanTestKind(text) && !histprofTestKind(text) && !memnotifTestKind(text) && !srchhelpTestKind(text) && !legalTestKind(text) && !supportTestKind(text) && !inviteTestKind(text) && !onboardTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
       const a2 = await stopKindReply(env, user, text, "te").catch(() => null);
       if (a2) {
         const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
@@ -11326,6 +11326,7 @@ function ruleIntent(text) {
   if (typeof legalTestKind === "function" && legalTestKind(text)) return null; // dec19: "privacy test cheyu" is a record probe, never a page open/send
   if (typeof supportTestKind === "function" && supportTestKind(text)) return null; // dec19: "report test cheyu" is a record probe, never an agent task/report filed
   if (typeof inviteTestKind === "function" && inviteTestKind(text)) return null; // dec19: "invite test cheyu" is a record probe, never an invite sent
+  if (typeof onboardTestKind === "function" && onboardTestKind(text)) return null; // dec19: "welcome test cheyu" is a record probe, never a welcome sent
   // Last mention wins (2026-12-19 routneg probe): "mini vaddu mini
   // open cheyu" opened a target literally named "mini vaddu mini".
   // Drop a leading refused clause when its subject is named again
@@ -11835,6 +11836,7 @@ function waSelfIntent(t) {
   if (typeof legalTestKind === "function" && legalTestKind(t)) return ""; // dec19: privacy/terms/contact/feedback test is a real record-probe order (nothing opened/sent), not a self command
   if (typeof supportTestKind === "function" && supportTestKind(t)) return ""; // dec19: support/report/bug/rate test is a real record-probe order (nothing sent/filed/rated), not a self command
   if (typeof inviteTestKind === "function" && inviteTestKind(t)) return ""; // dec19: invite/faq/tutorial test is a real record-probe order (nothing sent/created), not a self command
+  if (typeof onboardTestKind === "function" && onboardTestKind(t)) return ""; // dec19: onboarding/welcome/coupon/offer test is a real record-probe order (nothing sent/created/redeemed), not a self command
   // dec19 setup-ask wrong-kind: "keys vaddu / keys aapu" declines or
   // stops the setup ask/chain — the sensitive gate stole it ("app
   // lone cheyyali") and the ask stayed armed. Delete/password/
@@ -17022,7 +17024,7 @@ function srchhelpTestKind(raw) {
   if (kinds.length !== 1) return null;
   const kind = kinds[0];
   if (!new RegExp(`\\b${kind}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kind}\\b`).test(t)) return null;
-  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|privacy|terms|contact|feedback|support|report|bug|rate|invite|faq|tutorial|aapaku|aapoddu)\b/.test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|privacy|terms|contact|feedback|support|report|bug|rate|invite|faq|tutorial|onboarding|welcome|coupon|offer|aapaku|aapoddu)\b/.test(t)) return null;
   let action = "run";
   if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
   else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
@@ -17127,7 +17129,7 @@ function legalTestKind(raw) {
   if (kinds.length !== 1) return null;
   const kind = kinds[0];
   if (!new RegExp(`\\b${kind}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kind}\\b`).test(t)) return null;
-  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|support|report|bug|rate|invite|faq|tutorial|aapaku|aapoddu)\b/.test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|support|report|bug|rate|invite|faq|tutorial|onboarding|welcome|coupon|offer|aapaku|aapoddu)\b/.test(t)) return null;
   let action = "run";
   if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
   else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
@@ -17433,6 +17435,144 @@ async function inviteTestReply(env, u, raw, lang) {
   if (otherLive) return pendingLine(en ? "faq setup" : "faq setup");
   return noRecord(en ? " — no faq rules are on record yet" : " — faq rules record lo inka levu");
 }
+// Onboarding/welcome/coupon/offer test orders (dec19 probe):
+// typed orders dropped to the brain ("Sare."), "coupon test
+// aapu" cancelled the upload confirm, "onboarding test aapu"
+// cancelled the whole-task ask, WA "coupon test aapu" cancelled
+// the mini pend; real records were never probed. Run now really
+// probes existing records/content only: onboarding = onboard:<n>
+// record (stage done + chat/video/servers legs all done = pass,
+// still running = pending honest, corrupt/inconsistent = fail,
+// nothing started), welcome = dmcfg:<n> enabled welcome rules
+// with usable template (corrupt/unusable is a fail, nothing
+// sent or created), coupon/offer = built-in shop/ride app
+// template coupon codes / offers banner rendered in memory
+// (nothing created, redeemed or sent). Nothing on record /
+// still pending = honest line. Declining/stopping the TEST
+// never touches other work. "... test feature kavali" no run.
+function onboardTestKind(raw) {
+  const t = String(raw || "").toLowerCase().trim();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  if (!/\b(?:test|check)\b/.test(t)) return null;
+  const kinds = [];
+  if (/\bonboarding\b/.test(t)) kinds.push("onboarding");
+  if (/\bwelcome\b/.test(t)) kinds.push("welcome");
+  if (/\bcoupon\b/.test(t)) kinds.push("coupon");
+  if (/\boffer\b/.test(t)) kinds.push("offer");
+  if (kinds.length !== 1) return null;
+  const kind = kinds[0];
+  if (!new RegExp(`\\b${kind}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kind}\\b`).test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|privacy|terms|contact|feedback|support|report|bug|rate|invite|faq|tutorial|message|discount|promo|reward|friend|aapaku|aapoddu)\b/.test(t)) return null;
+  let action = "run";
+  if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
+  else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
+  else if (/\b(?:aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/.test(t)) action = "stop";
+  else if (/\b(?:enti|emiti|ela|enduku|enni|entha)\b/.test(t)) return null;
+  return { kind, action };
+}
+async function onboardTestReply(env, u, raw, lang) {
+  const hit = onboardTestKind(raw);
+  if (!hit) return null;
+  const { kind, action } = hit;
+  const en = lang === "en";
+  const record = async (state, detail) => { await env.KV.put(`onboardtest:${u.n}:${kind}`, JSON.stringify({ state, detail: detail || "", at: Date.now() }), { expirationTtl: 86400 * 90 }).catch(() => {}); };
+  const busy = !!(await env.KV.get(`busy:${u.n}`).catch(() => null));
+  const uppend = parseRec(await env.KV.get(`uppend:${u.n}`).catch(() => null));
+  const ask = parseRec(await env.KV.get(`chatsetupask:${u.n}`).catch(() => null));
+  let pendLive = false;
+  for (const k of ["screen-task", "app", "wholetask", "server", "supabase"]) {
+    const id = await env.KV.get(`chatpending:${u.n}:${k}`).catch(() => null);
+    const rec = id ? parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null)) : null;
+    if (rec && ["pending", "running"].includes(rec.state || "pending")) pendLive = true;
+  }
+  const otherLive = busy || !!uppend || freshPendingAsk(ask) || pendLive;
+  if (action === "decline" || action === "stop") {
+    await record(action === "stop" ? "stopped" : "declined");
+    const head = action === "stop"
+      ? (en ? `Okay, I stopped the ${kind} test — nothing was tested.` : `Sare, ${kind} test aapesa — em test cheyyaledhu.`)
+      : (en ? `Okay, I did not run the ${kind} test.` : `Sare, ${kind} test cheyyaledhu.`);
+    const tail = otherLive ? (en ? " The other work itself is still going — I did not stop that." : " Vere pani alaage undhi — adhi aapaledhu.") : "";
+    return { reply: head + tail, intent: "onboardtest", pending: false };
+  }
+  if (action === "status") {
+    const rec = parseRec(await env.KV.get(`onboardtest:${u.n}:${kind}`).catch(() => null));
+    if (!rec || !rec.state) return { reply: en ? `I have not run a ${kind} test yet — say '${kind} test cheyu' and I will probe the record myself.` : `Inka ${kind} test run cheyyaledhu — '${kind} test cheyu' ani cheppu, nene record probe chestha.`, intent: "onboardtest", pending: false };
+    const line = rec.state === "pass" ? `Last ${kind} test: pass ✓`
+      : rec.state === "fail" ? (en ? `Last ${kind} test: fail ✗ — ${rec.detail || "probe failed"}` : `Last ${kind} test: fail ✗ — ${rec.detail || "probe fail ayyindhi"}`)
+      : (en ? `Last ${kind} test: ${rec.state} — nothing was tested.` : `Last ${kind} test: ${rec.state} — em test cheyyaledhu.`);
+    return { reply: line, intent: "onboardtest", pending: false };
+  }
+  const pendingLine = what => ({ reply: en ? `The ${what} is still pending — it is not ready yet, so I cannot test it now. Once it is ready, say '${kind} test cheyu' and I will probe the record at once.` : `${what} inka pending lo undhi — ready avvaledu, anduke ippudu test cheyyalenu. Ready ayyaka '${kind} test cheyu' ani cheppu, ventane record probe chestha.`, intent: "onboardtest", pending: true });
+  const failLine = detail => ({ reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. I will not call it ready until this passes.` : `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. Idhi pass ayye varaku ready ani cheppanu.`, intent: "onboardtest", pending: false });
+  const noRecord = hint => ({ reply: en ? `There is no ${kind} record to test yet${hint || ""}. This test changed nothing.` : `Test cheyadaniki ${kind} record ledu${hint || ""}. Ee test lo em marchaledhu.`, intent: "onboardtest", pending: false });
+  if (kind === "coupon" || kind === "offer") {
+    let shop = "", ride = "";
+    try { shop = String(shopAppHtml("Shop app", "probe") || ""); } catch {}
+    try { ride = String(rideAppHtml("Ride app", "probe") || ""); } catch {}
+    const ok = kind === "coupon"
+      ? (/code:\s*FIRST10/.test(shop) && /code:\s*FIRST50/.test(ride))
+      : (shop.includes('id="offersBanner"') && ride.includes('id="offersBanner"'));
+    if (ok) {
+      await record("pass", kind === "coupon" ? "built-in coupon codes" : "built-in offers banner");
+      return { reply: kind === "coupon"
+        ? (en ? "Coupon test pass ✓ — the built-in coupon codes are present in the shop/ride app templates. This test created and redeemed nothing." : "Coupon test pass ✓ — built-in coupon codes shop/ride app templates lo unnayi. Ee test lo em create/redeem cheyyaledhu.")
+        : (en ? "Offer test pass ✓ — the built-in offers banner is present in the shop/ride app templates. This test created and sent nothing." : "Offer test pass ✓ — built-in offers banner shop/ride app templates lo undhi. Ee test lo em create/send cheyyaledhu."), intent: "onboardtest", pending: false };
+    }
+    const detail = en ? `the built-in ${kind} content is missing, so ${kind} cannot be trusted` : `built-in ${kind} content ledu, ${kind} ni nammalenu`;
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  if (kind === "onboarding") {
+    const rawO = await env.KV.get(`onboard:${u.n}`).catch(() => null);
+    if (rawO != null && String(rawO).trim() !== "") {
+      let ob = null;
+      try { ob = JSON.parse(rawO); } catch {}
+      const legs = ob && typeof ob === "object" ? ob.legs : null;
+      const legOk = v => ["pending", "partial", "running", "done"].includes(v);
+      if (!ob || typeof ob !== "object" || !["allow", "running", "done"].includes(ob.stage) || !legs || typeof legs !== "object" || !legOk(legs.chat) || !legOk(legs.video) || !legOk(legs.servers)) {
+        const detail = en ? "the onboarding record is corrupt, so onboarding cannot be trusted" : "onboarding record corrupt ga undhi, onboarding ni nammalenu";
+        await record("fail", detail);
+        return failLine(detail);
+      }
+      const allDone = legs.chat === "done" && legs.video === "done" && legs.servers === "done";
+      if (ob.stage === "done" && !allDone) {
+        const detail = en ? "the onboarding record says done but its legs are not all done, so onboarding cannot be trusted" : "onboarding record done antundhi kaani legs anni done kaaledhu, onboarding ni nammalenu";
+        await record("fail", detail);
+        return failLine(detail);
+      }
+      if (ob.stage === "done" && allDone) {
+        await record("pass", "onboarding done, all legs done");
+        return { reply: en ? "Onboarding test pass ✓ — your onboarding record is done, all legs (chat/video/servers) done. This test started nothing." : "Onboarding test pass ✓ — nee onboarding record done, anni legs (chat/video/servers) done. Ee test lo em start cheyyaledhu.", intent: "onboardtest", pending: false };
+      }
+      return pendingLine(en ? "onboarding" : "onboarding");
+    }
+    if (otherLive) return pendingLine(en ? "onboarding setup" : "onboarding setup");
+    return noRecord(en ? " — onboarding is not on record yet" : " — onboarding record lo inka ledu");
+  }
+  // welcome: dmcfg:<n> enabled welcome rules only, read-only.
+  const rawC = await env.KV.get(`dmcfg:${u.n}`).catch(() => null);
+  let cfg = null;
+  if (rawC != null && String(rawC).trim() !== "") {
+    try { cfg = JSON.parse(rawC); } catch {}
+    if (!cfg || typeof cfg !== "object" || !Array.isArray(cfg.rules)) {
+      const detail = en ? "the welcome record is corrupt, so welcome cannot be trusted" : "welcome record corrupt ga undhi, welcome ni nammalenu";
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    const welcomeRules = cfg.rules.filter(r => r && r.type === "welcome" && r.enabled !== false);
+    if (welcomeRules.some(r => !(typeof r.template === "string" && r.template.trim()))) {
+      const detail = en ? "a welcome rule is unusable, so welcome cannot be trusted" : "oka welcome rule panikiradhu, welcome ni nammalenu";
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    if (welcomeRules.length) {
+      await record("pass", `${welcomeRules.length} welcome rules`);
+      return { reply: en ? `Welcome test pass ✓ — your welcome record holds ${welcomeRules.length} welcome rules, all usable. No welcome message was sent for this test.` : `Welcome test pass ✓ — nee welcome record lo ${welcomeRules.length} welcome rules unnayi, anni panichesthayi. Ee test kosam welcome message em pampaledhu.`, intent: "onboardtest", pending: false };
+    }
+  }
+  if (otherLive) return pendingLine(en ? "welcome setup" : "welcome setup");
+  return noRecord(en ? " — no welcome rules are on record yet" : " — welcome rules record lo inka levu");
+}
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
@@ -17465,6 +17605,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   { const lg = await legalTestReply(env, u, raw, lang).catch(() => null); if (lg) return lg; }
   { const sp = await supportTestReply(env, u, raw, lang).catch(() => null); if (sp) return sp; }
   { const iv = await inviteTestReply(env, u, raw, lang).catch(() => null); if (iv) return iv; }
+  { const ob = await onboardTestReply(env, u, raw, lang).catch(() => null); if (ob) return ob; }
   // App-chat pending consent: bare sare/allow grants ONLY Julie's
   // own fresh chatsetupask (30 min, timestamp checked). Unfinished
   // onboarding/missing keys/old asks are state, never consent.
