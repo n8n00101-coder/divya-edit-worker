@@ -13416,6 +13416,7 @@ h2{font-size:19px;margin:8px 2px 12px}
 .addBtn{background:#fff;color:#1ba672;border:1.5px solid #d7d7e0;border-radius:10px;padding:8px 18px;font-weight:800;letter-spacing:.5px;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.08)}
 .qty{display:flex;align-items:center;gap:10px;background:#1ba672;color:#fff;border-radius:10px;padding:6px 10px;font-weight:800}
 .qty button{background:none;border:0;color:#fff;font-size:18px;cursor:pointer;padding:0 2px}
+.wishBtn{background:none;border:0;font-size:22px;cursor:pointer;padding:2px 4px;line-height:1}.card .topRow{display:flex;justify-content:space-between;align-items:flex-start}
 section.view{display:none}section.view.on{display:block}
 .panel{background:#fff;border-radius:16px;padding:16px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
 input,textarea{width:100%;padding:13px;border:1px solid #d7d7e0;border-radius:12px;font-size:16px;margin:6px 0;font-family:inherit}
@@ -13444,6 +13445,10 @@ input,textarea{width:100%;padding:13px;border:1px solid #d7d7e0;border-radius:12
 <div class="chips" id="chips"></div>
 <div class="sortRow"><h2>Popular items</h2><label style="font-size:14px;color:#6b6b7a">Sort <select id="sortSelect" aria-label="Sort items"><option value="popular">Popular</option><option value="price-low">Price: takkuva nunchi ekkuva</option><option value="price-high">Price: ekkuva nunchi takkuva</option><option value="name">Peru (A-Z)</option></select></label></div>
 <div id="productGrid"></div>
+</section>
+<section id="wishlistView" class="view">
+<h2>Naa wishlist ❤️</h2>
+<div id="wishlistGrid"></div>
 </section>
 <section id="cartView" class="view">
 <h2>Mee cart</h2>
@@ -13483,6 +13488,7 @@ input,textarea{width:100%;padding:13px;border:1px solid #d7d7e0;border-radius:12
 <button id="cartBar" type="button"><span id="cartBarText"></span><span>Cart chudu →</span></button>
 <nav id="bottomNav">
 <button type="button" data-view="homeView" class="on"><span class="ic">⌂</span>Home</button>
+<button type="button" data-view="wishlistView"><span class="ic">❤️</span>Wishlist</button>
 <button type="button" data-view="cartView"><span class="ic">🛒</span>Cart</button>
 <button type="button" data-view="ordersView"><span class="ic">🧾</span>Orders</button>
 <button type="button" data-view="profileView"><span class="ic">👤</span>Profile</button>
@@ -13503,6 +13509,9 @@ var PRODUCTS=[
  {id:'oil',name:'Sunflower Oil',unit:'1 litre',price:140,pic:'🫙',cat:'Groceries'}
 ];
 var cart={},cat='All',query='',sortBy='popular';
+var wishlist={};try{wishlist=JSON.parse(localStorage.getItem('wishlist')||'{}')}catch(e){wishlist={}}
+function saveWishlist(){try{localStorage.setItem('wishlist',JSON.stringify(wishlist))}catch(e){}}
+function wishBtn(p){return '<button type="button" class="wishBtn" data-wish="'+p.id+'" aria-label="Wishlist">'+(wishlist[p.id]?'❤️':'🤍')+'</button>'}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function toast(t){var e=document.getElementById('toast');e.textContent=t;e.style.display='block';setTimeout(function(){e.style.display='none'},2600)}
 function cartCount(){return Object.values(cart).reduce(function(a,b){return a+b},0)}
@@ -13517,7 +13526,7 @@ function renderProducts(){var g=document.getElementById('productGrid');
  g.innerHTML=items.length?items.map(function(p){var q=cart[p.id]||0;
   var ctl=q?'<span class="qty"><button type="button" data-dec="'+p.id+'">−</button>'+q+'<button type="button" data-inc="'+p.id+'">+</button></span>'
            :'<button type="button" class="addBtn" data-add="'+p.id+'">ADD</button>';
-  return '<div class="card" data-open="'+p.id+'"><div class="pic">'+p.pic+'</div><h3>'+esc(p.name)+'</h3><p class="unit">'+esc(p.unit)+'</p><div class="row"><span class="price">₹'+p.price+'</span>'+ctl+'</div></div>'}).join('')
+  return '<div class="card" data-open="'+p.id+'"><div class="topRow"><div class="pic">'+p.pic+'</div>'+wishBtn(p)+'</div><h3>'+esc(p.name)+'</h3><p class="unit">'+esc(p.unit)+'</p><div class="row"><span class="price">₹'+p.price+'</span>'+ctl+'</div></div>'}).join('')
   :'<div class="empty">Items dorakaledhu</div>';
  renderCartBar()}
 function renderCartBar(){var n=cartCount(),bar=document.getElementById('cartBar');
@@ -13527,9 +13536,15 @@ function renderCart(){var box=document.getElementById('cartList');var rows=PRODU
  box.innerHTML=rows.length?rows.map(function(p){return '<div class="cartRow"><span>'+p.pic+' '+esc(p.name)+' × '+cart[p.id]+'</span><b>₹'+(p.price*cart[p.id])+'</b></div>'}).join('')
   :'<div class="empty">Cart khaali ga undhi</div>';
  document.getElementById('cartTotal').textContent='₹'+cartSum();renderCartBar()}
+function renderWishlist(){var g=document.getElementById('wishlistGrid');var items=PRODUCTS.filter(function(p){return wishlist[p.id]});
+ g.innerHTML=items.length?'<div id="productGrid2" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">'+items.map(function(p){var q=cart[p.id]||0;
+  var ctl=q?'<span class="qty"><button type="button" data-dec="'+p.id+'">−</button>'+q+'<button type="button" data-inc="'+p.id+'">+</button></span>'
+           :'<button type="button" class="addBtn" data-add="'+p.id+'">ADD</button>';
+  return '<div class="card" data-open="'+p.id+'"><div class="topRow"><div class="pic">'+p.pic+'</div>'+wishBtn(p)+'</div><h3>'+esc(p.name)+'</h3><p class="unit">'+esc(p.unit)+'</p><div class="row"><span class="price">₹'+p.price+'</span>'+ctl+'</div></div>'}).join('')+'</div>'
+  :'<div class="empty">Wishlist khaali ga undhi — nachina item meedha ❤️ nokku</div>'}
 function show(id){document.querySelectorAll('section.view').forEach(function(v){v.classList.toggle('on',v.id===id)});
  document.querySelectorAll('#bottomNav button').forEach(function(b){b.classList.toggle('on',b.dataset.view===id)});
- if(id==='cartView')renderCart();if(id==='ordersView')loadOrders();window.scrollTo(0,0)}
+ if(id==='cartView')renderCart();if(id==='ordersView')loadOrders();if(id==='wishlistView')renderWishlist();window.scrollTo(0,0)}
 async function loadOrders(){var box=document.getElementById('orderList');
  try{var r=await fetch(API);var j=await r.json();var recs=j.records||[];
   box.innerHTML=recs.length?'':'<div class="empty">Inka orders levu</div>';
@@ -13545,7 +13560,7 @@ async function loadOrders(){var box=document.getElementById('orderList');
    div.appendChild(sel);div.appendChild(document.createTextNode(' '));div.appendChild(del);box.appendChild(div)});
  }catch(e){box.innerHTML='<div class="empty">Orders load avvaledu, malli try cheyu</div>'}}
 function openProduct(id){var p=PRODUCTS.find(function(x){return x.id===id});if(!p)return;var q=cart[p.id]||0;
- document.getElementById('productDetail').innerHTML='<div style="font-size:96px;text-align:center">'+p.pic+'</div><h2>'+esc(p.name)+'</h2><p class="unit">'+esc(p.unit)+' · '+esc(p.cat)+'</p><p class="price" style="font-size:24px">₹'+p.price+'</p><p>Fresh ga, quality ga mee intiki delivery chestham.</p>'
+ document.getElementById('productDetail').innerHTML='<div style="font-size:96px;text-align:center">'+p.pic+'</div><h2>'+esc(p.name)+'</h2><p class="unit">'+esc(p.unit)+' · '+esc(p.cat)+'</p><p class="price" style="font-size:24px">₹'+p.price+'</p><p>Fresh ga, quality ga mee intiki delivery chestham.</p><p>'+wishBtn(p)+' Wishlist</p>'
  +(q?'<span class="qty"><button type="button" data-dec="'+p.id+'">−</button>'+q+'<button type="button" data-inc="'+p.id+'">+</button></span>'
     :'<button type="button" class="bigBtn" data-add="'+p.id+'">Cart lo veyyi</button>');
  show('productView')}
@@ -13561,6 +13576,8 @@ try{var pf=JSON.parse(localStorage.getItem('profile')||'{}');
  if(pf.ad){document.getElementById('profileAddress').value=pf.ad;document.getElementById('customerAddress').value=pf.ad}}catch(err){}
 document.addEventListener('click',function(e){var t=e.target;
  var card=t.closest?t.closest('[data-open]'):null;
+ var wish=t.dataset&&t.dataset.wish;
+ if(wish){if(wishlist[wish])delete wishlist[wish];else wishlist[wish]=1;saveWishlist();renderProducts();renderWishlist();toast(wishlist[wish]?'Wishlist lo save ayindhi ❤️':'Wishlist nunchi teesesa');if(document.getElementById('productView').classList.contains('on'))openProduct(wish);return}
  if(card&&!(t.dataset&&(t.dataset.add||t.dataset.inc||t.dataset.dec))){openProduct(card.dataset.open);return}
  var add=t.dataset&&t.dataset.add,inc=t.dataset&&t.dataset.inc,dec=t.dataset&&t.dataset.dec,c=t.dataset&&t.dataset.cat;
  if(add){cart[add]=(cart[add]||0)+1;renderProducts();if(document.getElementById('productView').classList.contains('on'))openProduct(add)}
@@ -17911,9 +17928,10 @@ function shopTestKind(raw) {
   if (/\bfilter\b/.test(t)) kinds.push("filter");
   if (/\bsort\b/.test(t)) kinds.push("sort");
   if (/\b(?:banner|hero)\b/.test(t)) kinds.push("banner");
+  if (/\b(?:wishlist|favourites?|favorites?)\b/.test(t)) kinds.push("wishlist");
   if (kinds.length !== 1) return null;
   const kind = kinds[0];
-  const word = kind === "banner" ? "(?:banner|hero)" : kind;
+  const word = kind === "banner" ? "(?:banner|hero)" : kind === "wishlist" ? "(?:wishlist|favourites?|favorites?)" : kind;
   if (!new RegExp(`\\b${word}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${word}\\b`).test(t)) return null;
   if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|privacy|terms|contact|feedback|support|report|bug|rate|invite|faq|tutorial|onboarding|welcome|coupon|offer|discount|promo|reward|keyword|cart|checkout|order|delivery|menu|category|product|price|message|friend|aapaku|aapoddu)\b/.test(t)) return null;
   let action = "run";
@@ -17962,11 +17980,12 @@ async function shopTestReply(env, u, raw, lang) {
     filter: ['id="chips"', "function renderChips()", "PRODUCTS.filter(function(p){return (cat==='All'||p.cat===cat)&&p.name.toLowerCase().includes(query)})", 'id="searchInput"', "getElementById('searchInput').addEventListener('input'"],
     sort: ['id="sortSelect"', ".sort(function", "sortBy", "getElementById('sortSelect').addEventListener('change'", "value=\"price-low\"", "value=\"price-high\""],
     banner: ['id="offersBanner"', "🎉 Offers", "FREE delivery", "code: FIRST10"],
+    wishlist: ['id="wishlistView"', 'id="wishlistGrid"', "data-wish", "function renderWishlist()", "function saveWishlist()", "localStorage.getItem('wishlist')", 'data-view="wishlistView"'],
   };
   const missing = (checks[kind] || []).filter(n => !shop.includes(n));
   if (shop.length > 200 && !missing.length) {
     await record("pass", `built-in shop template ${kind}`);
-    const what = { filter: en ? "filter chips, category/query filter logic and search input" : "filter chips, category/query filter logic, search input", sort: en ? "sort control and sort logic" : "sort control, sort logic", banner: en ? "offers banner with the offers line" : "offers line tho offers banner" }[kind];
+    const what = { filter: en ? "filter chips, category/query filter logic and search input" : "filter chips, category/query filter logic, search input", sort: en ? "sort control and sort logic" : "sort control, sort logic", banner: en ? "offers banner with the offers line" : "offers line tho offers banner", wishlist: en ? "heart wishlist toggle, wishlist view and saved wishlist" : "heart wishlist toggle, wishlist view, save ayye wishlist" }[kind];
     return { reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — the built-in shop app template holds the ${what}. This test created, changed and sent nothing.` : `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — built-in shop app template lo ${what} unnayi. Ee test lo em create/change/send cheyyaledhu.`, intent: "shoptest", pending: false };
   }
   const detail = en ? `the built-in ${kind} content is missing (${missing.join(", ") || "template empty"}), so ${kind} cannot be trusted` : `built-in ${kind} content ledu (${missing.join(", ") || "template empty"}), ${kind} ni nammalenu`;

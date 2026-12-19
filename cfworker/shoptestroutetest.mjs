@@ -157,5 +157,31 @@ for (const w of ["filter", "banner"]) {
 { const { n, txt } = await waCase("banner test vaddu", n2 => store.set(`chatsetupask:${n2}`, JSON.stringify({ kind: "keys", providers: ["groq"], at: Date.now() })));
   ck(`WA keys ask banner test vaddu -> decline only, ask kept`, /test cheyyaledhu/i.test(txt) && !!store.get(`chatsetupask:${n}`), txt); }
 
+// --- F. wishlist/favourite (dec19 22:19 loop) ---
+{ const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, "wishlist test cheyu"); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:wishlist`);
+  ck(`app "wishlist test cheyu" -> built-in pass (heart toggle+wishlist view), nothing created`, /wishlist test pass/i.test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json); }
+{ const u = freshUser(); const r = await chat(u, "favourite test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`app "favourite test cheyu" -> wishlist pass`, /wishlist test pass/i.test(reply) && noShopSideEffects(), r.json); }
+for (const w of ["wishlist test vaddu", "wishlist test cheyyaku", "favourite test aapu"]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, /test cheyyaledhu|test aapesa/i.test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "wishlist test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "wishlist test aapu" -> test stop only, both kept`, /test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "wishlist test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "wishlist test vaddu" -> decline only, ask+pend kept`, /test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+{ const u = freshUser(); await chat(u, "wishlist test cheyu");
+  const r = await chat(u, "wishlist test status enti"); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "wishlist test status" -> last pass`, /wishlist test: pass/i.test(reply), r.json); }
+{ const u = freshUser(); const r = await chat(u, "wishlist test feature kavali"); const reply = (r.json && r.json.reply) || "";
+  ck(`"wishlist test feature kavali" -> not a test run`, !/wishlist test (pass|fail)/.test(reply) && !store.get(`shoptest:${u.num}:wishlist`), r.json); }
+{ const { txt } = await waCase("wishlist test cheyu"); ck(`WA wishlist test -> built-in pass`, /wishlist test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("wishlist test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend wishlist test aapu -> test stop only, both kept`, /test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);
