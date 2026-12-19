@@ -17116,7 +17116,20 @@ async function serversProvision(env, u, body, lang) {
   if (prev) {
     const prevJob = prev.current ? parseRec(await env.KV.get(`setupjob:${prev.current}`)) : null;
     const prevLive = prevJob && ["queued", "running", "paused"].includes(prevJob.state);
-    if (!prevLive) { try { await env.KV.delete(`setupchain:${u.n}`); } catch {} }
+    if (!prevLive) {
+      // Dead/zombie chain (current null or job terminal): clear it so
+      // provision can retry — but NEVER silently. The old silent
+      // delete lost done/failed/failReason and left no setupdone/
+      // setuphist record, so status/retry had no truth to show
+      // (runnerstoptest 9 fails, Dec 19). Journal a stalled fin
+      // keeping every outcome, same shape as watchdog/stop, then
+      // delete. A chain younger than 10 min may still be between
+      // creation and setupStartNext dispatch — that one is starting,
+      // not dead: answer alreadyRunning instead of killing it.
+      if (prev.at && Date.now() - prev.at < 10 * 60000 && !prev.current) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true };
+      try { const finRec = { state: "stalled", done: prev.done || [], failed: prev.failed || [], skipped: prev.skipped || null, provider: (prevJob && prevJob.provider) || null, note: "Setup chain aagipoyindhi (live job ledhu) — outcomes save chesi, malli try chesthunna.", at: Date.now(), failReason: prev.failReason || null }; await setupJournal(env, u.n, finRec); await putSetupDone(env, u.n, finRec); } catch {}
+      try { await env.KV.delete(`setupchain:${u.n}`); } catch {}
+    }
     else { const stalled = await setupWatchdog(env, u.n, prev).catch(() => null); if (!stalled) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true }; }
   }
   const email = String((u.acct && u.acct.email) || "").trim().slice(0, 120);
