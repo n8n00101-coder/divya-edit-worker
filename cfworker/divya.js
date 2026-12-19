@@ -12850,6 +12850,14 @@ function explicitChatIntent(text) {
   // negated clause; only the positive remainder may route. A lone
   // negation clause cancels the whole message (fail-closed).
   const negStages = new Set();
+  const delStages = new Set();
+  // Feature answers are NOT destructive orders (2026-12-19 loop
+  // probe guard): "app lo delete feature kavali", "delete feature
+  // unna app build cheyu", "keys delete feature unna app" must
+  // still BUILD (and add no keys stage). Fold the phrase first.
+  t = t.replace(/\b(?:api\s+)?keys?\s+(?:delete|remove)\s+(?:feature|option|button|functionality|function)\b/g, "deletefeature")
+       .replace(/\b(?:delete|remove)\s+(?:cheyyadaniki|cheyadaniki|chese)\s+(?:feature|option|button)\b/g, "deletefeature")
+       .replace(/\b(?:delete|remove)\s+(?:feature|option|button|functionality|function)\b/g, "deletefeature");
   {
     const NEG = /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyakandi|cheyakandi|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapey|aapeyyi|aapandi|stop|cancel|never|no|not)\b|don't|\bdo\s+not\b/;
     // Destructive Supabase orders are NOT setup (2026-12-19 loop
@@ -12865,15 +12873,31 @@ function explicitChatIntent(text) {
     // re-added the server stage, even under fullstack). No handler
     // deletes a user's server from chat, so it must never be setup.
     const SRV_DEL = /\bservers?\b[^.?!]{0,40}\b(delete|remove|disconnect|uninstall|drop|teeseyyi|theeseyyi|teeseyi)\b|\b(delete|remove|disconnect)\b[^.?!]{0,20}\bservers?\b/;
-    const DROP = c => NEG.test(c) || SB_DEL.test(c) || SRV_DEL.test(c);
+    // Same law for app + keys (2026-12-19 loop probe: "app
+    // delete/remove/uninstall/drop cheyu", "app lo data delete
+    // cheyu", "delete cheyu app ni" all started app BUILD; "keys
+    // delete/remove/revoke cheyu", "gemini keys delete cheyu",
+    // "delete cheyu keys ni" all started keys CREATION; combined
+    // orders re-added the deleted stage, even under fullstack).
+    // No handler deletes an app or revokes keys from chat.
+    const APP_DEL = /\b(app|application)\b[^.?!]{0,40}\b(delete|remove|disconnect|uninstall|drop|teeseyyi|theeseyyi|teeseyi)\b|\b(delete|remove|disconnect|uninstall|drop)\b[^.?!]{0,20}\b(app|application)\b/;
+    const KEYS_DEL = /\b(api\s+keys?|keys?)\b[^.?!]{0,40}\b(delete|remove|revoke|disconnect|uninstall|drop|teeseyyi|theeseyyi|teeseyi)\b|\b(delete|remove|revoke|disconnect|uninstall|drop)\b[^.?!]{0,20}\b(api\s+keys?|keys?)\b/;
+    const DROP = c => NEG.test(c) || SB_DEL.test(c) || SRV_DEL.test(c) || APP_DEL.test(c) || KEYS_DEL.test(c);
     if (DROP(t)) {
+      // "<obj> delete cheyu <next kind> ..." is two clauses: "app
+      // delete cheyu keys setup cheyu" / "keys delete cheyu server
+      // setup cheyu" (the latter used to null out entirely via
+      // delete..server). Mark the boundary; a delete-FIRST order
+      // ("delete cheyu app ni") has no object before the verb, so
+      // no boundary is marked and the object stays with the verb.
+      t = t.replace(/(\b(?:app|application|api\s+keys?|keys?|servers?|supabase)\b[^,;]{0,40}?\b(?:delete|remove|disconnect|uninstall|drop|revoke|teeseyyi|theeseyyi|teeseyi)\b\s+(?:(?:cheyu|cheyyi|chey)\s+)?)(?=(?:api\s+keys?|keys|app|application|servers?|supabase|full[\s-]?stack)\b)/g, "$1, ");
       let clauses = t.split(/[,;]|\bkaani\b/);
       // "keys vaddu server setup cheyu" (no comma): split at kind starts
       // Never split a destructive verb from its object: "delete
-      // cheyu server ni" split at server left both halves clean and
-      // routed server SETUP (2026-12-19 probe; same for supabase).
+      // cheyu server/app/keys ni" split at the object left both
+      // halves clean and routed SETUP/BUILD (2026-12-19 probes).
       clauses = clauses.flatMap(c => DROP(c)
-        ? c.split(/\s+(?=(?:api\s+keys?|keys|app|full[\s-]?stack)\b|(?<!\b(?:delete|remove|disconnect|uninstall|drop)\s+(?:cheyu|cheyyi|chey)\s+)(?:servers?|supabase)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
+        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
         : [c]);
       const kept = [];
       for (const c of clauses) {
@@ -12884,8 +12908,10 @@ function explicitChatIntent(text) {
         if (/\b(api\s*keys?|keys)\b/.test(c)) negStages.add("keys");
         if (/\b(supabase|backend|database)\b/.test(c)) negStages.add("supabase");
         if (/\b(app|frontend|front-end)\b/.test(c) && !/\b(servers?|supabase|keys)\b/.test(c)) negStages.add("frontend");
+        if (APP_DEL.test(c)) delStages.add("frontend");
+        if (KEYS_DEL.test(c)) delStages.add("keys");
         const rest = c.replace(new RegExp(NEG.source, "g"), " ").replace(/\b(cheyu|cheyyi|chey|setup|please|inkaa|inka)\b/g, " ").trim();
-        if (!rest && !SB_DEL.test(c) && !SRV_DEL.test(c)) return null; // lone "vaddu/cheyyaku" cancels all
+        if (!rest && !SB_DEL.test(c) && !SRV_DEL.test(c) && !APP_DEL.test(c) && !KEYS_DEL.test(c)) return null; // lone "vaddu/cheyyaku" cancels all
         // negated/destructive clause dropped; positive clauses survive
       }
       t = kept.join(" , ").trim();
@@ -12900,6 +12926,13 @@ function explicitChatIntent(text) {
   // stage order (2026-12-19 probe staged server+frontend).
   const srvRef = /\bservers?\s+(laaga|laanti|lane|la)\b/.test(t);
   if (srvRef) negStages.add("server");
+  // "keys laaga app build cheyu" / "app laaga keys setup cheyu":
+  // the laaga noun is a REFERENCE, not a stage (2026-12-19 probe
+  // staged keys+frontend / frontend+keys). Single-kind routes
+  // below still build/setup the real object.
+  if (/\b(api\s+keys?|keys)\s+(laaga|laanti|lane|la)\b/.test(t)) negStages.add("keys");
+  const appRef = /\b(app|application)\s+(laaga|laanti|lane|la)\b/.test(t);
+  if (appRef) negStages.add("frontend");
   // A key VALUE is never shown and never starts anything.
   if (/\b(api\s*)?keys?\b/.test(t) && /\b(enti|emiti|what|show|chupinchu|cheppu)\b/.test(t) && !/\b(setup|create|add|connect|cheyu|cheyyi|kavali)\b/.test(t)) return { kind: "key-value-question" };
   // Plugin install/use/remove/list (2026-12-19 loop probe): these
@@ -12950,7 +12983,7 @@ function explicitChatIntent(text) {
     const stages = ["server", "keys", "supabase", "frontend"].filter(k => st[k]);
     if (stages.length >= 2) return { kind: "fullstack", stages };
   }
-  if (/\b(app|application)\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !existingDeploy && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase") };
+  if (/\b(app|application)\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !existingDeploy && !delStages.has("frontend") && !(appRef && (t.match(/\b(app|application)\b/g) || []).length === 1 && !/\b(build|create|make|develop)\b/.test(t)) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase") };
   if (/\bplugin\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", plugin: true, supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase") }; // rig 2026-12-16: plugin build is an app build, not a video note
   if (/\bsupabase\b/.test(t) && !negStages.has("supabase")) return { kind: "supabase" };
   // "backend setup cheyu" / "database setup cheyu" alone was lost to
@@ -12960,9 +12993,9 @@ function explicitChatIntent(text) {
   if (/\bservers?\b/.test(t) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(t) && !existingDeploy && !negStages.has("server")) return { kind: "server" };
   if (/^\s*(setup|start)\s+(cheyu|cheyyi|chey)\s*[.!]*$/.test(t)) return { kind: "keys", provider: null };
   const provider = setupProviderInText(t);
-  if (/\b(api\s*keys?|ai\s+model\s+keys?|model\s+keys?|keys)\b/.test(t)) return { kind: "keys", provider: provider || null };
-  if (/\bkey\b/.test(t) && /\b(api|ai|model|setup|create|add|connect)\b/.test(t)) return { kind: "keys", provider: provider || null };
-  if (provider && /\b(setup|connect|conncet|account)\b/.test(t)) return { kind: "keys", provider };
+  if (/\b(api\s*keys?|ai\s+model\s+keys?|model\s+keys?|keys)\b/.test(t) && !delStages.has("keys")) return { kind: "keys", provider: provider || null };
+  if (/\bkey\b/.test(t) && /\b(api|ai|model|setup|create|add|connect)\b/.test(t) && !delStages.has("keys")) return { kind: "keys", provider: provider || null };
+  if (provider && /\b(setup|connect|conncet|account)\b/.test(t) && !delStages.has("keys")) return { kind: "keys", provider };
   return null;
 }
 async function chatPendingJob(env, n, kind, data) {
