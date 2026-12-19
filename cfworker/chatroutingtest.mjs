@@ -206,6 +206,33 @@ check(fetched.filter(u => /youtube|instagram/.test(u)).every(u => u.startsWith("
 { const u = freshUser(); const r = await chat(u, "enni api keys unnayi");
   check(!rec(`setupchain:${u.num}`), "keys-count question starts nothing", r.json); }
 
+// --- Negated orders start NOTHING; corrections route only the positive
+// kind (2026-12-19 rig: "server setup cheyyaku" recorded consent and a
+// phone task, "app build cheyyaku" started the agent, "server kaadhu,
+// supabase setup cheyu" staged both). ---
+for (const msg of ["server setup cheyyaku", "API keys setup cheyyaku", "app build cheyyaku", "supabase setup vaddu", "plugin build cheyyaku"]) {
+  const u = freshUser(); const r = await chat(u, msg);
+  check(!r.json.intent && !rec(`setupconsent:${u.num}`) && !rec(`wholetaskconsent:${u.num}`) && !rec(`chatsetupask:${u.num}`)
+    && ![...store.keys()].some(k => k.startsWith(`chatpending:${u.num}:`) || k.startsWith(`phonetask:${u.num}:`))
+    && !rec(`setupchain:${u.num}`) && !rec(`agentcur:${u.num}`),
+    `negated order starts nothing, arms nothing: ${msg}`, r.json);
+}
+{ const u = freshUser(); const r = await chat(u, "server kaadhu, supabase setup cheyu");
+  check(r.json.intent === "supabase" && pendingOf(u.num, "supabase") && !pendingOf(u.num, "fullstack") && !pendingOf(u.num, "server"),
+    "correction server kaadhu -> supabase only, no fullstack/server stage", r.json); }
+{ const u = freshUser(); const r = await chat(u, "keys setup cheyyaku, server setup cheyu");
+  check(r.json.intent === "server" && pendingOf(u.num, "server") && !pendingOf(u.num, "fullstack"),
+    "correction keys cheyyaku -> server only", r.json); }
+{ const u = freshUser(); const r = await chat(u, "server setup vaddu, API keys setup cheyu");
+  check(r.json.intent === "keys" && !pendingOf(u.num, "server") && !pendingOf(u.num, "fullstack"),
+    "correction server vaddu -> keys only", r.json); }
+{ const u = freshUser(); const r = await chat(u, "server setup cheyu, keys vaddu");
+  check(r.json.intent === "server" && pendingOf(u.num, "server") && !pendingOf(u.num, "fullstack"),
+    "trailing keys vaddu dropped, server only", r.json); }
+{ const u = freshUser(); const r = await chat(u, "keys vaddu server setup cheyu");
+  check(r.json.intent === "server" && !pendingOf(u.num, "fullstack"),
+    "no-comma correction keys vaddu -> server only", r.json); }
+
 // --- WhatsApp ---
 { const ms = await waSend(OWNERS[0], "API keys add cheyu");
   check(/Allow|sare/.test(waTexts(ms)) && rec(`wasetupask:${OWNERS[0]}`) && !/Julie app lone/.test(waTexts(ms)), "WA clear keys order = Allow card, not blanket block", waTexts(ms));

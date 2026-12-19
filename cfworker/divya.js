@@ -6466,8 +6466,17 @@ async function appDeploy(req, env, u, p, body, lang) {
 // R52 chat surface: a deploy order is answered structurally, exactly like
 // setup questions — with a repo link Julie deploys right away; without a
 // source it reports the deployments on record or the ONE missing thing.
+// Negated order ("setup cheyyaku", "keys vaddu") must never arm a
+// setup ask or start deploy/agent work in the fallback routes either
+// (2026-12-19 rig). Explicit corrections ("server vaddu, keys setup
+// cheyu") are routed earlier by explicitChatIntent, so a blanket
+// guard here only stops work nobody ordered.
+function hasNegatedOrder(text) {
+  return /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyakandi|cheyakandi|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapey|aapeyyi|aapandi|stop|cancel|never)\b|don't|\bdo\s+not\b/i.test(String(text || ""));
+}
 function isDeployOrder(text) {
   const t = String(text || "");
+  if (hasNegatedOrder(t)) return false;
   if (isCreateOrder(t) || isNoVideoEditOrder(t)) return false;
   if (/\bdeploy\b|\bhosting\b/i.test(t)) return true;
   if (/\b(server|website|web\s?site|site)\b/i.test(t) && /\b(setup|pettu|pettali|cheyu|cheyyi|create|build)\b/i.test(t)) return true;
@@ -6705,6 +6714,7 @@ async function chatWithFallback(env, u, messages, opts = {}) {
 const SETUP_Q_RX = /\bapi[- ]?keys?\b|\bais?\b.{0,25}\b(down|pani\s*cheyy|work\s*avva|providers?)\b|providers?\s+down\b|bring\s+(the\s+)?(api\s+)?keys?\b|keys?\s+(kavali|theesko|teeskoni|ivvu|create|ela|lu)\b|key\s+(setup|create|ela)\b|free\s+(ai|key|keys?)\b|setup\s+(keys?|api|ai|account|start|cheyu|cheyyi|ela|enti|status|progress|malli)\b|\bgroq\b|\bopenrouter\b|\bgemini\b|\bcloudflare\b|\bcohere\b|\btogether\b|\bsambanova\b|\bfireworks\b|\bcerebras\b|\bnvidia\b|\bmistral\b|\bai21\b|\bvoyage\b|\btavily\b|\bserper\b|\bexa\b|\bdeepgram\b|\bassemblyai\b|\belevenlabs\b|\bstability\b|\bjina\b|\bpexels\b/i;
 function isSetupQuestion(text) {
   const t = String(text || "");
+  if (hasNegatedOrder(t)) return false; // "keys setup cheyyaku" arms nothing
   if (isCreateOrder(t) || isNoVideoEditOrder(t)) return false; // a video order is still a video order
   return SETUP_Q_RX.test(t);
 }
@@ -12226,7 +12236,7 @@ function agentPublic(j) {
 // scan, never execution) with an honest reply.
 function explicitChatIntent(text) {
   const raw = String(text || "").trim();
-  const t = raw.toLowerCase();
+  let t = raw.toLowerCase();
   if (!t) return null;
   const urlM = raw.match(/https?:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be|instagram\.com)\/[^\s)]+/i);
   if (urlM) {
@@ -12235,7 +12245,30 @@ function explicitChatIntent(text) {
     return null; // a bare / read-this link stays browse
   }
   if (/https?:\/\//.test(t)) return null; // repo/site links keep deploy/browse
-  if (/\b(vaddu|aapu|stop|cancel|never)\b|don't|\bdo\s+not\b/.test(t)) return null;
+  // Negated orders are NOT orders (2026-12-19 rig: "server setup
+  // cheyyaku" / "app build cheyyaku" started work and recorded consent;
+  // "server kaadhu, supabase setup cheyu" staged BOTH). Drop each
+  // negated clause; only the positive remainder may route. A lone
+  // negation clause cancels the whole message (fail-closed).
+  {
+    const NEG = /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyakandi|cheyakandi|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapey|aapeyyi|aapandi|stop|cancel|never|no|not)\b|don't|\bdo\s+not\b/;
+    if (NEG.test(t)) {
+      let clauses = t.split(/[,;]|\bkaani\b/);
+      // "keys vaddu server setup cheyu" (no comma): split at kind starts
+      clauses = clauses.flatMap(c => NEG.test(c)
+        ? c.split(/\s+(?=(?:api\s+keys?|keys|servers?|supabase|app|plugin|full[\s-]?stack)\b)/)
+        : [c]);
+      const kept = [];
+      for (const c of clauses) {
+        if (!NEG.test(c)) { kept.push(c); continue; }
+        const rest = c.replace(new RegExp(NEG.source, "g"), " ").replace(/\b(cheyu|cheyyi|chey|setup|please|inkaa|inka)\b/g, " ").trim();
+        if (!rest) return null; // lone "vaddu/cheyyaku" cancels all
+        // negated clause dropped entirely; positive clauses survive
+      }
+      t = kept.join(" , ").trim();
+      if (!t) return null;
+    }
+  }
   // A key VALUE is never shown and never starts anything.
   if (/\b(api\s*)?keys?\b/.test(t) && /\b(enti|emiti|what|show|chupinchu|cheppu)\b/.test(t) && !/\b(setup|create|add|connect|cheyu|cheyyi|kavali)\b/.test(t)) return { kind: "key-value-question" };
   if (/\b(ayindha|ayyindha|ayipoyindha|status|progress|enni|unnaya|unnayi|undha|ela|enti|emiti|enduku)\b/.test(t)) return null;
@@ -13165,6 +13198,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
 function isAgentTaskOrder(text) {
   const t = String(text || "").trim();
   if (t.length < 14) return false;
+  if (hasNegatedOrder(t)) return false;
   if (isCreateOrder(t) || isNoVideoEditOrder(t) || isSetupQuestion(t) || isDeployOrder(t) || isBrowseOrder(t) || isHowQuestion(t)) return false;
   if (isJobCorrection(t) || isAmendment(t) || /(voice\s*-?\s*over|screen\s+words|captions?|subtitles?|sound\s*effects?|background\s+music)/i.test(t)) return false; // running-video corrections keep the correction path, never an agent job
   if (isStopIntent(t) || askOnlyQ(t) || mathAnswer(t)) return false;
