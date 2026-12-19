@@ -612,5 +612,43 @@ for (const [w, kind] of [["return", "return-refund"], ["stock", "stock"]]) {
 { const { n, s, txt } = await waCase("refund test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
   ck(`WA upload+mini pend refund test aapu -> test stop only, both kept`, /return-refund test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
+
+// --- R. delivery-tracking (dec20 loop) ---
+for (const w of ["delivery tracking test cheyu", "track order test cheyu", "delivery track check cheyyi", "tracking test cheyu", "track delivery test cheyu", "delivery tracking check cheyyi", "tracking check cheyyi"]) {
+  const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:delivery-tracking`);
+  ck(`app "${w}" -> delivery-tracking built-in pass, nothing changed`, /delivery-tracking test pass/i.test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json);
+}
+for (const w of ["delivery tracking test vaddu", "tracking test aapu", "track order test vaddu", "delivery track test aapu"]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, /delivery-tracking test (cheyyaledhu|aapesa)/i.test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "tracking test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "tracking test aapu" -> test stop only, both kept`, /delivery-tracking test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "delivery tracking test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "delivery tracking test vaddu" -> decline only, ask+pend kept`, /delivery-tracking test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+{ const u = freshUser(); await chat(u, "delivery tracking test cheyu");
+  const r = await chat(u, "delivery tracking test status enti"); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "delivery tracking test status" -> last pass`, /delivery-tracking test: pass/i.test(reply), r.json);
+  const u2 = freshUser(); const r2 = await chat(u2, "tracking test status enti"); const reply2 = (r2.json && r2.json.reply) || "";
+  ck(`never ran "tracking test status" -> honest not-run`, /delivery-tracking test run cheyyaledhu/i.test(reply2), r2.json);
+  const u3 = freshUser(); const r3 = await chat(u3, "delivery tracking test feature kavali"); const reply3 = (r3.json && r3.json.reply) || "";
+  ck(`"delivery tracking test feature kavali" -> not a test run`, !/delivery-tracking test (pass|fail)/i.test(reply3) && !store.get(`shoptest:${u3.num}:delivery-tracking`), r3.json); }
+{ const u = freshUser(); const r = await chat(u, "order test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"order test cheyu" -> still commerce order (delivery-tracking kaadhu)`, /order test pass/i.test(reply) && !/delivery-tracking/i.test(reply) && !store.get(`shoptest:${u.num}:delivery-tracking`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "order tracking check cheyyi"); const reply = (r.json && r.json.reply) || "";
+  ck(`"order tracking check" -> still order-status (delivery-tracking kaadhu)`, /order-status test pass/i.test(reply) && !store.get(`shoptest:${u.num}:delivery-tracking`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "delivery test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"delivery test cheyu" -> still commerce delivery (delivery-tracking kaadhu)`, /delivery test pass/i.test(reply) && !/delivery-tracking/i.test(reply) && !store.get(`shoptest:${u.num}:delivery-tracking`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "cancel order test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"cancel order test cheyu" -> still cancel-order (delivery-tracking kaadhu)`, /cancel-order test pass/i.test(reply) && !store.get(`shoptest:${u.num}:delivery-tracking`), r.json); }
+{ const { txt } = await waCase("delivery tracking test cheyu"); ck(`WA delivery tracking test -> built-in pass`, /delivery-tracking test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("track order test cheyu"); ck(`WA track order test -> built-in pass`, /delivery-tracking test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("tracking test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend tracking test aapu -> test stop only, both kept`, /delivery-tracking test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);
