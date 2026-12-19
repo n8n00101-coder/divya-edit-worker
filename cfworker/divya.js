@@ -1292,7 +1292,7 @@ async function handle(env, m) {
     // code typed on WhatsApp vanished into the brain while the job
     // timed out. Non-answers return null and flow on untouched.
     { const awr = await setupAwaitingReply(env, { n: user }, text, "te").catch(() => null);
-      if (awr) { const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: awr }); await remember(env, user, hh); return say(env, user, awr); } }
+      if (awr) { const hh = await history(env, user); hh.push({ role: "user", content: redactAwaitingAnswer(text) }, { role: "assistant", content: awr }); await remember(env, user, hh); return say(env, user, awr); } }
     // v134: visual pipeline on WhatsApp — same structurer, numbered
     // simple text twin (WhatsApp cannot render HTML cards).
     { const vs = visualIntent(text); if (vs) { const hh0 = await history(env, user); const vr = await visualReply(env, { n: user }, text, vs, "te", hh0).catch(() => null); if (vr) { const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: vr.histText || vr.text, visual: vr.visual }); await remember(env, user, hh); return say(env, user, vr.histText || vr.text); } } } // WA has no lecture card: numbered text twin
@@ -2094,15 +2094,54 @@ async function playbookGuard(env, ans, lang) {
 // (the progress handler stores `awaiting` on any job) but the answer
 // routing only ever looked at the chain, so a code the user typed in
 // chat for a browse task vanished and the run timed out.
+// dec19 loop: only a LIVE ask claims the next message — paused,
+// unexpired, not already answered. A stale/delivered chain ask used
+// to shadow a live browse ask, so the browse answer vanished.
+function liveAwaiting(j) {
+  return !!(j && j.awaiting && j.state === "paused" && j.awaiting.expires && Date.now() <= j.awaiting.expires && !(j.userInput && j.userInput.askId === j.awaiting.id));
+}
 async function awaitingJobFor(env, n) {
   const chain = parseRec(await env.KV.get(`setupchain:${n}`));
   if (chain && chain.current) {
     const j = parseRec(await env.KV.get(`setupjob:${chain.current}`));
-    if (j && j.awaiting) return { id: chain.current, j };
+    if (liveAwaiting(j)) return { id: chain.current, j };
   }
   const bj = await browseJobFor(env, n).catch(() => null);
-  if (bj && bj.awaiting && bj.job) return { id: bj.job, j: bj };
+  if (bj && bj.job && liveAwaiting(bj)) return { id: bj.job, j: bj };
   return null;
+}
+// dec19 loop: orders and job controls typed while an ask is open are
+// NOT its answer — "app build cheyu" was entered as the user's name,
+// "server setup cheyu" as a captcha answer, "allow cheyu" consumed
+// instead of granting. Every deterministic reader that would claim
+// the line elsewhere outranks the ask; the ask stays open.
+function isAwaitingNonAnswer(t) {
+  if (isAllowAffirmation(t) || isAllowDecline(t)) return true;
+  if (kindStatusKind(t) || waStatusKind(t) || isSetupQuestion(t)) return true;
+  if (waSkipKind(t) || waResumeKind(t) || waRetryKind(t) || waRepeatKind(t)) return true;
+  if (explicitChatIntent(t)) return true;
+  // delete/upload orders live in other routers, not explicitChatIntent
+  const s = String(t || "").toLowerCase();
+  if (/\b(delete|remove|disconnect|uninstall)\b/.test(s) && /\b(server|keys?|app|supabase|plugin|account|video|cloudflare)\b/.test(s)) return true;
+  if (/\b(upload|post|publish)\b/.test(s) && /\b(youtube|instagram|yt|ig|video|reel|short)\b/.test(s)) return true;
+  return false;
+}
+// A code the user labels ("otp 123456", "123456 otp") is still the
+// code; a negated label ("otp vaddu") never is.
+function otpCodeInText(t) {
+  const s = String(t || "").trim();
+  if (/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheppaku|kaadhu|kadhu)\b/i.test(s)) return "";
+  let raw = "";
+  if (/^[0-9][0-9\s-]{2,12}$/.test(s)) raw = s;
+  else {
+    const m = s.match(/\b(?:otp|code|verification)\b[^0-9]{0,12}([0-9][0-9\s-]{2,12}[0-9])\b/i) || s.match(/^([0-9][0-9\s-]{2,12}[0-9])\s*(?:otp|code)\b/i);
+    if (m) raw = m[1];
+  }
+  const digits = raw.replace(/\D/g, "");
+  return digits.length >= 3 && digits.length <= 13 ? digits : "";
+}
+function redactAwaitingAnswer(t) {
+  return otpCodeInText(t) ? "••••••" : t;
 }
 async function setupDeliverUserInput(env, n, rawValue) {
   const found = await awaitingJobFor(env, n);
@@ -2128,7 +2167,7 @@ async function setupDeliverUserInput(env, n, rawValue) {
       if (digits.length < 10 || digits.length > 15) return { ok: false, error: "bad-value" };
       value = (v.startsWith("+") ? "+" : "") + digits;
     } else if (aw.field === "email") {
-      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(v) || v.length > 120) return { ok: false, error: "bad-value" };
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) || v.length > 120) return { ok: false, error: "bad-value" };
       value = v;
     } else {
       if (v.length < 2 || v.length > 120) return { ok: false, error: "bad-value" };
@@ -2172,9 +2211,11 @@ async function setupAwaitingReply(env, u, text, lang) {
   if (j.userInput && j.userInput.askId === aw.id) return null; // delivered; the runner is resuming
   const en = lang === "en";
   const provName = (SETUP_PROVIDERS[aw.provider] || {}).name || (aw.provider === "browse" ? "the site" : aw.provider) || "Setup";
+  const emailShape = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t) && t.length <= 120;
   if (aw.kind === "otp") {
-    if (!/^[0-9][0-9\s-]{2,12}$/.test(t)) return null;
-    const r = await setupDeliverUserInput(env, u.n, t);
+    const code = otpCodeInText(t);
+    if (!code || isAwaitingNonAnswer(t)) return null;
+    const r = await setupDeliverUserInput(env, u.n, code);
     if (r.ok) return en ? `Got it — entering it for ${provName} and continuing.` : `Theeskunna — ${provName} lo enter chesi continue chesthunna.`;
     if (r.error === "bad-value") return en ? `That doesn't look like the code — ${provName} sent a 4–8 digit code. Check once and send the correct code.` : `Adhi code laaga ledu — ${provName} 4–8 digits code pampindhi. Okkasari check chesi correct code pampu.`;
     return null;
@@ -2191,6 +2232,12 @@ async function setupAwaitingReply(env, u, text, lang) {
     // question word, flows on and is answered as a question; the ask
     // stays open for the real answer.
     if (isSetupQuestion(t) || waStatusKind(t) || /^(enti|endhi|ela|enduku|eppudu|ekkada|evaru|em|emi)\b/i.test(t) || /\b(em\s*ayindhi|ayindha|undha|avuthundha|chesthundha)\b/i.test(t)) return null;
+    // dec19 loop: orders/controls and wrong-kind values (an email
+    // while name/phone waits, a bare code while email/name waits)
+    // are not this field's answer — they flow on, ask stays open.
+    if (isAwaitingNonAnswer(t)) return null;
+    if (emailShape && aw.field !== "email") return null;
+    if (/^[0-9][0-9\s-]{2,12}$/.test(t) && aw.field !== "phone") return null;
     const r = await setupDeliverUserInput(env, u.n, t);
     if (r.ok) return en ? `Got it — entering it for ${provName} and continuing.` : `Theeskunna — ${provName} lo enter chesi continue chesthunna.`;
     if (r.error === "passcard") return en ? `A password never goes through chat — when a sign-in needs it, the secure card appears in chat; save it there and I'll finish the rest myself.` : `Password chat dwara eppudu velladhu — sign-in kavalsinappudu secure card chat lone vasthundhi; akkada save cheyyi, migilina pani nene chestha.`;
@@ -2203,6 +2250,7 @@ async function setupAwaitingReply(env, u, text, lang) {
     // "Raadhu" first time -> teach once more simpler and ask again;
     // still cannot -> fallback chain. Never dead-end.
     if (t.length > 200 || isCreateOrder(t) || isBrowseOrder(t)) return null;
+    if (emailShape || isAwaitingNonAnswer(t)) return null;
     const r = await setupDeliverUserInput(env, u.n, t);
     if (r.ok && /^(raadhu|raadu|teliyadhu|telidu|cheyalenu|solve cheyalenu|ardham kaaledhu|ardham kaledu)/i.test(t)) {
       if ((+aw.attempts || 1) < 2)
@@ -2309,7 +2357,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // this message — the user is answering Julie's question, not
   // starting something new. Non-answers return null and flow on.
   const awReply = await setupAwaitingReply(env, u, cleanText || text, lang).catch(() => null);
-  if (awReply) { h.push({ role: "assistant", content: awReply }); await remember(env, u.n, h); return { reply: awReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
+  if (awReply) { const li2 = h.map(m => m.role).lastIndexOf("user"); if (li2 >= 0) h[li2] = { role: "user", content: redactAwaitingAnswer(h[li2].content) }; h.push({ role: "assistant", content: awReply }); await remember(env, u.n, h); return { reply: awReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
   // Explicit setup/app/video-link orders (and a pending-consent "sare")
   // outrank image/visual/upload/browse/deploy/setup-question/create.
   { const ex = await explicitChatReply(env, u, cleanText || text, lang, "app");
