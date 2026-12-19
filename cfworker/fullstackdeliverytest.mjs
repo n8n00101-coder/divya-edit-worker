@@ -109,6 +109,13 @@ l = await call("GET", `/appdata/${appId}/records`);
 check(d.json.ok && !l.json.records.some(x=>x.id===rid), "appdata delete", d.json);
 let page = await call("GET", `/p/${appId}`);
 check(page.status===200 && page.text.includes("/appdata/") && page.text.includes("DELETE") && page.text.includes("orderList"), "app page backend-connected", page.status);
+// App UI quality (Ajju 2026-12-19): proper name, Zomato/Swiggy shape,
+// no order text, no technical info visible to app user.
+check(/<title>Mana Shop<\/title>/.test(page.text), "proper app name title", page.text.slice(0,200));
+for (const el of ["searchInput","productGrid","data-add","cartBar","checkoutForm","bottomNav","₹"]) check(page.text.includes(el), "shop UI element "+el);
+const visible = page.text.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]+>/g," ");
+check(!/backend|frontend|database|server connected|data save|save avuthayi/i.test(visible), "no technical text in app UI", visible.slice(0,300));
+check(!/naa shop kosam app kavali/i.test(visible), "order text not in app UI");
 // Supabase finishing after delivery: status reply must not keep the
 // stale "mini lo nadusthundhi" line (delivery-time snapshot).
 { const p2 = pendingOf(u.num, "fullstack"); p2.stages.find(x=>x.id==="supabase").status = "done"; delete p2.stages.find(x=>x.id==="supabase").blocker; store.set(`chatjob:${p2.id}`, JSON.stringify(p2));

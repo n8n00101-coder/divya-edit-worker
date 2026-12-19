@@ -11731,7 +11731,7 @@ function expenseTrackerHtml(order) {
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Expense Tracker</title>
 <style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:#f8fafc;color:#111827}main{max-width:620px;margin:0 auto;padding:28px 18px}.label{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#64748b}.row{display:flex;gap:10px;flex-wrap:wrap}input{flex:1;min-width:120px;padding:12px;border:1px solid #cbd5e1;border-radius:12px;font-size:16px}button{border:0;border-radius:12px;padding:12px 16px;font-weight:650;cursor:pointer;background:#111827;color:#fff}li{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 14px}li button{background:#fee2e2;color:#991b1b;padding:8px 12px}.total{font-size:22px;margin:18px 0}</style></head>
-<body><main><div class="label">Built-in template fallback</div><h1>Expense Tracker</h1><p>${request}</p>
+<body><main><h1>Expense Tracker</h1>
 <div class="row">
 <input id="nameInput" type="text" placeholder="Expense name" aria-label="Expense name">
 <input id="amountInput" type="number" min="0" step="any" placeholder="Amount" aria-label="Amount">
@@ -11777,7 +11777,7 @@ function wordCounterHtml(order) {
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Word Counter</title>
 <style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:#f8fafc;color:#111827}main{max-width:620px;margin:0 auto;padding:28px 18px}.label{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#64748b}textarea{width:100%;min-height:180px;padding:14px;border:1px solid #cbd5e1;border-radius:14px;font-size:17px}.count{font-size:22px;margin:18px 0}</style></head>
-<body><main><div class="label">Built-in template fallback</div><h1>Word Counter</h1><p>${request}</p>
+<body><main><h1>Word Counter</h1>
 <label for="textInput">Type or paste text</label>
 <textarea id="textInput" placeholder="Type here"></textarea>
 <p class="count">Words: <b id="wordCount">0</b></p><p>Characters: <span id="charCount">0</span></p></main>
@@ -11813,9 +11813,7 @@ function studyTimerHtml(order) {
 </head>
 <body>
 <main>
-  <div class="label">Built-in template fallback</div>
   <h1>Study Timer</h1>
-  <p class="request">${request}</p>
   <div id="mode">Focus</div>
   <div id="display" aria-live="off">25:00</div>
   <div class="track" aria-label="Timer progress"><div id="progress"></div></div>
@@ -11942,9 +11940,7 @@ function generalScaffoldHtml(order) {
 </head>
 <body>
 <main>
-  <div class="label">Built-in template fallback</div>
   <h1>Simple App</h1>
-  <p id="request">${request}</p>
   <section class="card">
     <p>This is a working starter scaffold for your request. Add an item, then tap it to mark it done.</p>
     <div class="row">
@@ -12020,16 +12016,160 @@ async function appDataHandle(env, req, url) {
   return J({ ok:false, error:'method' }, 405);
 }
 function isShopOrder(order) { return /\b(shop|store|customers?|orders?|booking|billing|stock)\b/i.test(orderText(order)); }
+function shopAppName(order) {
+  const t = orderText(order);
+  const m = t.match(/(?:shop|store|hotel|restaurant)\s+(?:name|peru)\s*[:\-]?\s*([A-Za-z][A-Za-z0-9 ]{1,28})/i);
+  if (m) return m[1].trim().replace(/\s+/g,' ');
+  if (/\b(food|hotel|restaurant|biryani|tiffin|meals?)\b/i.test(t)) return 'Mana Food';
+  return 'Mana Shop';
+}
 function shopAppHtml(order, appId) {
-  const title = escapeHtml(orderText(order) || 'Shop orders');
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{font-family:system-ui,sans-serif;margin:0;padding:20px;background:#f6f7f9;color:#111}main{max-width:560px;margin:auto;background:#fff;padding:20px;border-radius:16px}input,select,button{width:100%;padding:12px;margin:6px 0;box-sizing:border-box;border:1px solid #ccc;border-radius:10px}button{background:#111;color:#fff;border:0}li{margin:10px 0}.row{display:flex;gap:8px}.row button{width:auto}</style></head><body><main><h1>${title}</h1><p>Orders backend lo save avuthayi — reload chesina, vere phone lo open chesina kanipisthayi.</p><form id="orderForm"><input id="customerName" placeholder="Customer name" required><input id="itemName" placeholder="Item / order" required><input id="amountInput" type="number" min="0" placeholder="Amount"><button id="addBtn" type="submit">Order add cheyu</button></form><p id="status">Loading…</p><ul id="orderList"></ul></main><script>
+  // Real shop app UI (Ajju 2026-12-19): proper app name, product
+  // cards, cart, checkout, orders, bottom nav like Zomato/Swiggy.
+  // NEVER order text as title, NEVER technical info in app UI.
+  const name = escapeHtml(shopAppName(order));
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name}</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Arial,sans-serif;background:#f4f4f6;color:#1c1c28;padding-bottom:118px}
+header{background:linear-gradient(135deg,#fc8019,#e23744);color:#fff;padding:18px 16px 14px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:26px;letter-spacing:.2px}header p{margin:4px 0 12px;opacity:.92;font-size:14px}
+#searchInput{width:100%;padding:13px 14px;border:0;border-radius:12px;font-size:16px}
+main{max-width:640px;margin:0 auto;padding:14px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 12px}.chip{background:#fff;border:1px solid #e3e3ea;border-radius:999px;padding:8px 14px;font-size:14px;white-space:nowrap;cursor:pointer}.chip.on{background:#1c1c28;color:#fff}
+h2{font-size:19px;margin:8px 2px 12px}
+#productGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{background:#fff;border-radius:16px;padding:14px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.card .pic{font-size:44px;line-height:1.15}.card h3{margin:8px 0 2px;font-size:16px}.card .unit{color:#6b6b7a;font-size:13px;margin:0}
+.card .row{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+.price{font-weight:750;font-size:17px}
+.addBtn{background:#fff;color:#1ba672;border:1.5px solid #d7d7e0;border-radius:10px;padding:8px 18px;font-weight:800;letter-spacing:.5px;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.qty{display:flex;align-items:center;gap:10px;background:#1ba672;color:#fff;border-radius:10px;padding:6px 10px;font-weight:800}
+.qty button{background:none;border:0;color:#fff;font-size:18px;cursor:pointer;padding:0 2px}
+section.view{display:none}section.view.on{display:block}
+.panel{background:#fff;border-radius:16px;padding:16px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+input,textarea{width:100%;padding:13px;border:1px solid #d7d7e0;border-radius:12px;font-size:16px;margin:6px 0;font-family:inherit}
+.bigBtn{width:100%;background:#fc8019;color:#fff;border:0;border-radius:12px;padding:15px;font-size:17px;font-weight:750;cursor:pointer;margin-top:10px}
+.cartRow{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #eee}
+.totalRow{display:flex;justify-content:space-between;font-size:18px;font-weight:800;padding:14px 0 4px}
+.empty{text-align:center;color:#6b6b7a;padding:36px 10px;font-size:16px}
+.orderCard{background:#fff;border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.orderCard .top{display:flex;justify-content:space-between;align-items:center}
+.badge{background:#fff3e6;color:#b35c00;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:750;text-transform:capitalize}
+.orderCard select{padding:8px;border:1px solid #d7d7e0;border-radius:10px;font-size:14px}
+.orderCard .del{background:#fee2e2;color:#991b1b;border:0;border-radius:10px;padding:8px 12px;cursor:pointer}
+#cartBar{position:fixed;left:14px;right:14px;bottom:74px;max-width:612px;margin:auto;background:#1ba672;color:#fff;border:0;border-radius:14px;padding:16px;font-size:16px;font-weight:750;display:none;justify-content:space-between;cursor:pointer;z-index:6;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+#bottomNav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #e3e3ea;display:flex;z-index:6}
+#bottomNav button{flex:1;background:none;border:0;padding:10px 0 12px;font-size:13px;color:#6b6b7a;cursor:pointer}
+#bottomNav button.on{color:#fc8019;font-weight:800}
+#bottomNav .ic{display:block;font-size:21px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:140px;background:#1c1c28;color:#fff;border-radius:12px;padding:12px 18px;display:none;z-index:9;font-size:15px}
+</style></head><body>
+<header><h1>${name}</h1><p>Fresh items, mee intiki delivery</p>
+<input id="searchInput" type="search" placeholder="Search items…" aria-label="Search items"></header>
+<main>
+<section id="homeView" class="view on">
+<div class="chips" id="chips"></div>
+<h2>Popular items</h2>
+<div id="productGrid"></div>
+</section>
+<section id="cartView" class="view">
+<h2>Mee cart</h2>
+<div class="panel"><div id="cartList"></div>
+<div class="totalRow"><span>Total</span><span id="cartTotal">₹0</span></div></div>
+<h2 style="margin-top:20px">Delivery details</h2>
+<form id="checkoutForm" class="panel">
+<input id="customerName" placeholder="Mee peru" required>
+<input id="customerPhone" placeholder="Phone number" inputmode="tel">
+<textarea id="customerAddress" placeholder="Delivery address" rows="2"></textarea>
+<button class="bigBtn" id="placeOrderBtn" type="submit">Order cheyu</button>
+</form>
+</section>
+<section id="ordersView" class="view">
+<h2>Mee orders</h2>
+<div id="orderList"></div>
+</section>
+</main>
+<button id="cartBar" type="button"><span id="cartBarText"></span><span>Cart chudu →</span></button>
+<nav id="bottomNav">
+<button type="button" data-view="homeView" class="on"><span class="ic">⌂</span>Home</button>
+<button type="button" data-view="cartView"><span class="ic">🛒</span>Cart</button>
+<button type="button" data-view="ordersView"><span class="ic">🧾</span>Orders</button>
+</nav>
+<div id="toast" role="status"></div>
+<script>
 var API='/appdata/${appId}/records';
-var list=document.getElementById('orderList'),statusEl=document.getElementById('status');
+var PRODUCTS=[
+ {id:'tomato',name:'Tomato',unit:'1 kg',price:40,pic:'🍅',cat:'Vegetables'},
+ {id:'onion',name:'Onion',unit:'1 kg',price:35,pic:'🧅',cat:'Vegetables'},
+ {id:'mirchi',name:'Mirchi',unit:'250 g',price:20,pic:'🌶️',cat:'Vegetables'},
+ {id:'banana',name:'Banana',unit:'1 dozen',price:60,pic:'🍌',cat:'Fruits'},
+ {id:'apple',name:'Apple',unit:'4 pieces',price:120,pic:'🍎',cat:'Fruits'},
+ {id:'milk',name:'Milk',unit:'500 ml',price:30,pic:'🥛',cat:'Daily'},
+ {id:'eggs',name:'Eggs',unit:'12 pieces',price:84,pic:'🥚',cat:'Daily'},
+ {id:'bread',name:'Bread',unit:'400 g',price:35,pic:'🍞',cat:'Daily'},
+ {id:'rice',name:'Rice',unit:'5 kg',price:320,pic:'🍚',cat:'Groceries'},
+ {id:'oil',name:'Sunflower Oil',unit:'1 litre',price:140,pic:'🫙',cat:'Groceries'}
+];
+var cart={},cat='All',query='';
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-async function load(){try{var r=await fetch(API);var j=await r.json();render(j.records||[]);statusEl.textContent='Backend connected ✓ '+(j.records||[]).length+' orders';}catch(e){statusEl.textContent='Backend reach avvaledu, malli try cheyu.'}}
-function render(records){list.innerHTML='';records.forEach(function(rec){var d=rec.data||{};var li=document.createElement('li');li.innerHTML='<b>'+esc(d.customer)+'</b> — '+esc(d.item)+(d.amount?' · ₹'+esc(d.amount):'')+' · <span>'+esc(rec.status)+'</span> ';var sel=document.createElement('select');['new','confirmed','done','cancelled'].forEach(function(st){var o=document.createElement('option');o.value=st;o.textContent=st;if(st===rec.status)o.selected=true;sel.appendChild(o)});sel.addEventListener('change',async function(){await fetch(API+'/'+rec.id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({status:sel.value})});load()});var del=document.createElement('button');del.textContent='Delete';del.addEventListener('click',async function(){await fetch(API+'/'+rec.id,{method:'DELETE'});load()});li.appendChild(sel);li.appendChild(del);list.appendChild(li)})}
-document.getElementById('orderForm').addEventListener('submit',async function(e){e.preventDefault();var data={customer:document.getElementById('customerName').value.trim(),item:document.getElementById('itemName').value.trim(),amount:document.getElementById('amountInput').value};if(!data.customer||!data.item)return;await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({data:data})});e.target.reset();load()});
-load();
+function toast(t){var e=document.getElementById('toast');e.textContent=t;e.style.display='block';setTimeout(function(){e.style.display='none'},2600)}
+function cartCount(){return Object.values(cart).reduce(function(a,b){return a+b},0)}
+function cartSum(){return PRODUCTS.reduce(function(a,p){return a+(cart[p.id]||0)*p.price},0)}
+function renderChips(){var cats=['All'].concat([...new Set(PRODUCTS.map(function(p){return p.cat}))]);
+ document.getElementById('chips').innerHTML=cats.map(function(c){return '<button type="button" class="chip'+(c===cat?' on':'')+'" data-cat="'+esc(c)+'">'+esc(c)+'</button>'}).join('')}
+function renderProducts(){var g=document.getElementById('productGrid');
+ var items=PRODUCTS.filter(function(p){return (cat==='All'||p.cat===cat)&&p.name.toLowerCase().includes(query)});
+ g.innerHTML=items.length?items.map(function(p){var q=cart[p.id]||0;
+  var ctl=q?'<span class="qty"><button type="button" data-dec="'+p.id+'">−</button>'+q+'<button type="button" data-inc="'+p.id+'">+</button></span>'
+           :'<button type="button" class="addBtn" data-add="'+p.id+'">ADD</button>';
+  return '<div class="card"><div class="pic">'+p.pic+'</div><h3>'+esc(p.name)+'</h3><p class="unit">'+esc(p.unit)+'</p><div class="row"><span class="price">₹'+p.price+'</span>'+ctl+'</div></div>'}).join('')
+  :'<div class="empty">Items dorakaledhu</div>';
+ renderCartBar()}
+function renderCartBar(){var n=cartCount(),bar=document.getElementById('cartBar');
+ bar.style.display=n?'flex':'none';
+ document.getElementById('cartBarText').textContent=n+' item'+(n>1?'s':'')+' · ₹'+cartSum()}
+function renderCart(){var box=document.getElementById('cartList');var rows=PRODUCTS.filter(function(p){return cart[p.id]});
+ box.innerHTML=rows.length?rows.map(function(p){return '<div class="cartRow"><span>'+p.pic+' '+esc(p.name)+' × '+cart[p.id]+'</span><b>₹'+(p.price*cart[p.id])+'</b></div>'}).join('')
+  :'<div class="empty">Cart khaali ga undhi</div>';
+ document.getElementById('cartTotal').textContent='₹'+cartSum();renderCartBar()}
+function show(id){document.querySelectorAll('section.view').forEach(function(v){v.classList.toggle('on',v.id===id)});
+ document.querySelectorAll('#bottomNav button').forEach(function(b){b.classList.toggle('on',b.dataset.view===id)});
+ if(id==='cartView')renderCart();if(id==='ordersView')loadOrders();window.scrollTo(0,0)}
+async function loadOrders(){var box=document.getElementById('orderList');
+ try{var r=await fetch(API);var j=await r.json();var recs=j.records||[];
+  box.innerHTML=recs.length?'':'<div class="empty">Inka orders levu</div>';
+  recs.forEach(function(rec){var d=rec.data||{};var div=document.createElement('div');div.className='orderCard';
+   div.innerHTML='<div class="top"><b>'+esc(d.customer||'Customer')+'</b><span class="badge">'+esc(rec.status)+'</span></div>'
+    +'<p>'+esc(d.item||'')+'</p><p><b>₹'+esc(d.amount||0)+'</b>'+(d.phone?' · '+esc(d.phone):'')+'</p>';
+   var sel=document.createElement('select');['new','confirmed','preparing','delivered','cancelled'].forEach(function(st){
+    var o=document.createElement('option');o.value=st;o.textContent=st;if(st===rec.status)o.selected=true;sel.appendChild(o)});
+   sel.addEventListener('change',async function(){await fetch(API+'/'+rec.id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({status:sel.value})});toast('Status update ayindhi');loadOrders()});
+   var del=document.createElement('button');del.className='del';del.type='button';del.textContent='Delete';
+   del.addEventListener('click',async function(){await fetch(API+'/'+rec.id,{method:'DELETE'});toast('Order delete ayindhi');loadOrders()});
+   div.appendChild(sel);div.appendChild(document.createTextNode(' '));div.appendChild(del);box.appendChild(div)});
+ }catch(e){box.innerHTML='<div class="empty">Orders load avvaledu, malli try cheyu</div>'}}
+document.addEventListener('click',function(e){var t=e.target;
+ var add=t.dataset&&t.dataset.add,inc=t.dataset&&t.dataset.inc,dec=t.dataset&&t.dataset.dec,c=t.dataset&&t.dataset.cat;
+ if(add){cart[add]=(cart[add]||0)+1;renderProducts()}
+ if(inc){cart[inc]++;renderProducts();renderCart()}
+ if(dec){cart[dec]--;if(cart[dec]<=0)delete cart[dec];renderProducts();renderCart()}
+ if(c){cat=c;renderChips();renderProducts()}});
+document.getElementById('searchInput').addEventListener('input',function(e){query=e.target.value.trim().toLowerCase();renderProducts()});
+document.getElementById('cartBar').addEventListener('click',function(){show('cartView')});
+document.querySelectorAll('#bottomNav button').forEach(function(b){b.addEventListener('click',function(){show(b.dataset.view)})});
+document.getElementById('checkoutForm').addEventListener('submit',async function(e){e.preventDefault();
+ if(!cartCount()){toast('Mundhu cart lo items add cheyu');return}
+ var items=PRODUCTS.filter(function(p){return cart[p.id]}).map(function(p){return p.name+' x'+cart[p.id]});
+ var data={customer:document.getElementById('customerName').value.trim(),
+  phone:document.getElementById('customerPhone').value.trim(),
+  address:document.getElementById('customerAddress').value.trim(),
+  item:items.join(', '),amount:cartSum()};
+ var btn=document.getElementById('placeOrderBtn');btn.disabled=true;btn.textContent='Order chesthunna…';
+ try{var r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({data:data})});
+  if(!r.ok)throw new Error('bad');
+  cart={};e.target.reset();renderProducts();renderCart();toast('Order ayipoyindhi ✓');show('ordersView');
+ }catch(err){toast('Order avvaledu, malli try cheyu')}
+ btn.disabled=false;btn.textContent='Order cheyu'});
+renderChips();renderProducts();renderCart();
 </script></body></html>`;
 }
 async function appBackendProbe(env, appId) {
@@ -12089,6 +12229,29 @@ function htmlAppCheck(html, order) {
     if (pattern.test(source)) errors.push(label + ' is not allowed');
   }
 
+
+  // App UI quality (Ajju 2026-12-19): the app user must never see
+  // the order text as title/heading or technical info (backend,
+  // frontend, database, server, where data saves). Real apps hide
+  // all of that. Visible text = title + body minus script/style.
+  {
+    const visible = source
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+    const tech = visible.match(/\b(backend|frontend|database|server connected|backend connected|data save|save avuthayi|built-in template|template fallback|localstorage|supabase|api key)\b/i);
+    if (tech) errors.push('technical info visible in app UI: ' + tech[1]);
+    const ord = orderText(order).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+    const tit = title ? title[1].toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim() : '';
+    const h1 = (source.match(/<h1[^>]*>([^<]*)<\/h1>/i) || [])[1] || '';
+    const h1n = h1.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (tit.length > 42) errors.push('app title too long (order text as title?)');
+    if (ord && tit && ord.includes(tit) && tit.split(' ').length >= 4) errors.push('order text used as app title');
+    if (ord && h1n && ord.includes(h1n) && h1n.split(' ').length >= 4) errors.push('order text used as app heading');
+    if (visible.toLowerCase().includes(ord) && ord.split(' ').length >= 5) errors.push('order text visible in app UI');
+  }
+
   if (isTimerOrder(order)) {
     const required = [
       ['id="startBtn"', 'start control'],
@@ -12130,6 +12293,11 @@ function htmlAppCheck(html, order) {
     if (!/method:\s*['"]DELETE['"]/.test(source)) errors.push('missing delete function');
     if (!/method:\s*['"]PATCH['"]/.test(source) || !/status/i.test(source)) errors.push('missing status change function');
     if (/localStorage/.test(source) && !/\/appdata\//.test(source)) errors.push('localStorage-only is not backend persist');
+    // Real shop app look (Zomato/Swiggy shape), not a bare form.
+    for (const [needle, label] of [['id="searchInput"','search bar'],['id="productGrid"','product cards'],['data-add','add to cart'],['id="cartBar"','cart bar'],['id="checkoutForm"','checkout form'],['id="orderList"','orders list'],['id="bottomNav"','bottom navigation'],['₹','product prices']]) {
+      if (!source.includes(needle)) errors.push('missing shop app element: ' + label);
+    }
+
   }
   return { ok: errors.length === 0, errors };
 }
@@ -12787,7 +12955,7 @@ async function fullstackRunStage(env, u, lang, plan, stage) {
   const sbSetup = sbWired ? await supabaseSetupState(env, u.n, sbWired.ref).catch(() => null) : null;
   const stageLine = plan.stages.map(x => `${x.id}=${x.status}${x.blocker ? "(" + x.blocker + ")" : ""}`).join(", ");
   const sbEnv = sbWired ? ` Supabase app env is REAL and wired (publishable key only, RLS-governed; no secret/service_role key exists in this job): SUPABASE_URL=${sbWired.url} SUPABASE_PUBLISHABLE_KEY=${sbWired.publishableKey}. Use these exact env names. ${sbSetup ? `Schema VERIFIED (${sbSetup.template}): tables ${sbSetup.tables.join(", ")} with RLS. Use exactly these tables; do not invent others.` : "Tables/schema/Auth/RLS are NOT proven to exist — build against the env, and report schema setup as pending unless you verified it."}` : "";
-  const task = String(plan.request || "").slice(0, 1200) + `\nThis is the FRONTEND stage of a staged fullstack plan (server -> keys -> supabase -> frontend). Stage states now: ${stageLine}.\nBuild this app itself as ONE self-contained index.html and test it with html_app_check. Keep each file_write/file_append under 2500 characters (append in parts). Do not call publish_app: the finished index.html is served back to the owner only.${sbEnv} Data apps MUST use a real backend (Supabase env above if wired, else Julie own-server /appdata/<appId>/records CRUD), with add/list/delete/status and persist across reload/devices — localStorage-only fails. Call publish_app and report the app link plus your add/list/delete/status test proof. Do not fake a server, backend, database, login or deploy: any stage not marked done above is pending/blocked — wire a clear configuration point and report it as pending.`;
+  const task = String(plan.request || "").slice(0, 1200) + `\nThis is the FRONTEND stage of a staged fullstack plan (server -> keys -> supabase -> frontend). Stage states now: ${stageLine}.\nBuild this app itself as ONE self-contained index.html and test it with html_app_check. Keep each file_write/file_append under 2500 characters (append in parts). Do not call publish_app: the finished index.html is served back to the owner only.${sbEnv} Data apps MUST use a real backend (Supabase env above if wired, else Julie own-server /appdata/<appId>/records CRUD), with add/list/delete/status and persist across reload/devices — localStorage-only fails. Call publish_app and report the app link plus your add/list/delete/status test proof. APP UI RULES (permanent): proper short app name as title/heading — NEVER the user's order text. Real app look like Zomato/Swiggy for shop/food apps: header, search, product cards with prices, add to cart, cart, checkout form, orders list with status, bottom navigation, clean professional mobile-first design. NEVER show technical info in the app UI: no backend/frontend/database/server/connected/where-data-saves text anywhere visible — all of that stays hidden from the app user. html_app_check rejects order-text titles, visible technical words, and shop apps missing product/cart/checkout/orders elements. Do not fake a server, backend, database, login or deploy: any stage not marked done above is pending/blocked — wire a clear configuration point and report it as pending.`;
   const r = await chatStartAgentJob(env, u.n, task, lang, {}).catch(() => ({ ok: false, error: "dispatch" }));
   if (r.ok) return { status: "running", job: r.job || null };
   if (r.error === "busy") return { status: "pending", blocker: "agent_busy", note: "an agent job is already running; frontend starts after it" };
@@ -13183,7 +13351,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     }
     const sbSetup = sbWired ? await supabaseSetupState(env, u.n, sbWired.ref) : null;
     const sbEnv = sbWired ? ` Supabase app env is REAL and wired (publishable key only, RLS-governed; no secret/service_role key exists in this job): SUPABASE_URL=${sbWired.url} SUPABASE_PUBLISHABLE_KEY=${sbWired.publishableKey}. Use these exact env names. ${sbSetup ? `Schema VERIFIED (${sbSetup.template}): tables ${sbSetup.tables.join(", ")} with RLS (owner-only; julie_health is read-only health), email Auth on, private storage bucket app-files (own-folder only). Use exactly these tables; do not invent others.` : "Tables/schema/Auth/RLS are NOT proven to exist — build against the env, and report schema setup as pending unless you verified it."}` : "";
-    const task = raw.slice(0, 1200) + `\nBuild this app itself as ONE self-contained index.html and test it with html_app_check. Keep each file_write/file_append under 2500 characters (append in parts). Do not call publish_app: the finished index.html is served back to the owner only.${wants.length ? ` Requested setup: ${wants.join(", ")}.` : ""}${sbEnv} Do not fake a backend, database, login or deploy: if the real setup is not available to you, build what you can, wire a clear configuration point, and report that setup as pending.`;
+    const task = raw.slice(0, 1200) + `\nBuild this app itself as ONE self-contained index.html and test it with html_app_check. Keep each file_write/file_append under 2500 characters (append in parts). Do not call publish_app: the finished index.html is served back to the owner only.${wants.length ? ` Requested setup: ${wants.join(", ")}.` : ""}${sbEnv} Do not fake a backend, database, login or deploy: if the real setup is not available to you, build what you can, wire a clear configuration point, and report that setup as pending. APP UI RULES (permanent): proper short app name as title/heading — NEVER the user's order text. Real app look like Zomato/Swiggy for shop/food apps: header, search, product cards with prices, add to cart, cart, checkout form, orders list with status, bottom navigation, clean professional mobile-first design. NEVER show technical info in the app UI: no backend/frontend/database/server/connected/where-data-saves text anywhere visible — all of that stays hidden from the app user. html_app_check rejects order-text titles, visible technical words, and shop apps missing product/cart/checkout/orders elements.`;
     const r = await chatStartAgentJob(env, u.n, task, lang, { simpleAppOrder: (!wants.length && !sbWired) ? raw.slice(0, 600) : "" }).catch(() => ({ ok: false, error: "dispatch" }));
     if (!r.ok) {
       const rec = await chatPendingJob(env, u.n, "app", { request: raw.slice(0, 600), wants, reason: r.error || "dispatch" });
