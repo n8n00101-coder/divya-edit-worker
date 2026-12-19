@@ -176,6 +176,45 @@ for (const msg of ["Supabase setup cheyu", "Supabase database setup cheyu"]) {
     && plan.stages[1].status === "blocked" && plan.stages[2].status === "blocked" && plan.stages[3].status === "running"
     && jobsOf(u.num, "agent").length === 1, "fullstack status ask reconciles + continues remaining stages", { r: r.json, plan }); }
 
+// Agent data-app delivery (2026-12-19 live habit-tracker failure):
+// agent obeyed the /appdata backend instruction, htmlAppCheck's
+// blanket fetch ban rejected it into template fallback, the stage
+// read done with delivery=null, and "App status enti? Ayindha?"
+// fell through to a lecture card. All three must now hold.
+{ const u = freshUser();
+  const html = `<!DOCTYPE html><html><head><title>HabitFlow</title></head><body><h1>HabitFlow</h1><form id="habit-form"><input id="habit-name"><button>Add</button></form><ul id="habit-list"></ul><div id="streak-display"></div><script>
+const API='/appdata/fsplan9/records';let habits=[];
+async function load(){const r=await fetch(API);const j=await r.json();habits=j.records||[];render();}
+async function addHabit(name){await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({data:{name}})});load();}
+async function tick(id){await fetch(API+'/'+id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({status:'done'})});load();}
+async function del(id){await fetch(API+'/'+id,{method:'DELETE'});load();}
+function render(){document.getElementById('habit-list').innerHTML=habits.map(h=>'<li>'+h.data.name+'</li>').join('');}
+document.getElementById('habit-form').addEventListener('submit',e=>{e.preventDefault();addHabit(document.getElementById('habit-name').value);});
+load();
+</script></body></html>`;
+  const job = "agentjobhabit1";
+  store.set(`setupjob:${job}`, JSON.stringify({ job, user: u.num, provider: "agent", state: "done", at: Date.now(), upd: Date.now(), task: "habit tracker app build cheyu data save avvali online undali\nBuild this app itself as ONE self-contained index.html and test it", steps: [] }));
+  store.set(`agentcur:${u.num}`, JSON.stringify({ job }));
+  store.set(`agentws:${job}`, JSON.stringify({ files: { "index.html": html }, at: Date.now() }));
+  const st = await call("GET", "/api/agent/status", undefined, { authorization: `Bearer ${u.tok}` });
+  check(st.json.agent && st.json.agent.output && st.json.agent.output.source === "agent" && st.json.agent.output.title === "HabitFlow", "agent /appdata data app passes check, no template fallback", st.json.agent);
+  const id = "fsplan9";
+  store.set(`chatjob:${id}`, JSON.stringify({ id, user: u.num, kind: "fullstack", state: "running", request: "habit tracker app build cheyu data save avvali online undali", lang: "te", at: Date.now(), upd: Date.now(), stages: [{ id: "frontend", status: "running", job }] }));
+  store.set(`chatpending:${u.num}:fullstack`, id);
+  const r = await chat(u, "App status enti? Ayindha?");
+  const plan = pendingOf(u.num, "fullstack");
+  check(r.json.intent === "fullstack" && r.json.delivery && /\/p\/fsplan9$/.test(r.json.delivery.url) && r.json.delivery.source === "agent" && (r.json.reply || "").includes(r.json.delivery.url) && store.get("page:fsplan9") === html && plan.stages[0].status === "done", "natural status ask returns plan + agent app link delivery", { r: r.json, plan });
+  const r2 = await chat(u, "App status enti? Ayindha?");
+  check(r2.json.delivery && /\/p\/fsplan9$/.test(r2.json.delivery.url), "done plan status ask keeps delivery link (backfill/idempotent)", r2.json); }
+{ const u = freshUser();
+  const html = `<!DOCTYPE html><html><head><title>HabitFlow</title></head><body><h1>HabitFlow</h1><script>fetch('https://evil.example.com/x');</script></body></html>`;
+  const job = "agentjobevil1";
+  store.set(`setupjob:${job}`, JSON.stringify({ job, user: u.num, provider: "agent", state: "done", at: Date.now(), upd: Date.now(), task: "habit tracker app build cheyu\nBuild this app itself as ONE self-contained index.html and test it", steps: [] }));
+  store.set(`agentcur:${u.num}`, JSON.stringify({ job }));
+  store.set(`agentws:${job}`, JSON.stringify({ files: { "index.html": html }, at: Date.now() }));
+  const st = await call("GET", "/api/agent/status", undefined, { authorization: `Bearer ${u.tok}` });
+  check(st.json.agent && st.json.agent.output && st.json.agent.output.source === "built-in-template-fallback", "external fetch still rejected into labelled fallback", st.json.agent); }
+
 // --- Apps: real agent job, requirements in the task ---
 for (const msg of ["build a todo app for me", "naaku oka todo app cheyu", "oka app cheyu database tho", "make an app with login and database", "create an app and deploy it", "create a todo app"]) {
   const u = freshUser(); const r = await chat(u, msg); const j = jobsOf(u.num, "agent")[0];

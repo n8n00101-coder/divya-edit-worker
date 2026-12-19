@@ -12503,10 +12503,21 @@ function htmlAppCheck(html, order) {
     [/<(?:a|form)[^>]+\b(?:href|action)\s*=\s*["'](?:https?:)?\/\//i, 'external link/action URL'],
     [/@import\b/i, 'CSS @import'],
     [/\burl\s*\(/i, 'CSS url() resource'],
-    ...((isShopOrder(order) || isRideOrder(order)) ? [] : [[/\b(?:fetch|XMLHttpRequest|WebSocket)\s*\(/, 'network call in script']]),
+    ...((isShopOrder(order) || isRideOrder(order)) ? [] : [[/\b(?:XMLHttpRequest|WebSocket)\s*\(/, 'network call in script']]),
   ];
   for (const [pattern, label] of externalPatterns) {
     if (pattern.test(source)) errors.push(label + ' is not allowed');
+  }
+  // Julie's own-server data backend is the ONE allowed network call
+  // (2026-12-19 live habit-tracker failure): the frontend task tells
+  // the agent to save data via fetch('/appdata/<id>/records'), but
+  // the blanket fetch ban rejected every obedient agent app and
+  // silently replaced it with the template fallback. Relative
+  // /appdata/ fetches pass; any other fetch target still fails.
+  if (/\bfetch\s*\(/.test(source) && !(isShopOrder(order) || isRideOrder(order))) {
+    const targets = [...source.matchAll(/\bfetch\s*\(\s*([`'"])((?:(?!\1)[\s\S])*?)\1/g)].map(m => m[2]);
+    const badTarget = targets.some(t => !t.startsWith('/appdata/'));
+    if (badTarget || !source.includes('/appdata/')) errors.push('network call in script is not allowed');
   }
 
 
@@ -13367,9 +13378,33 @@ async function fullstackRunStage(env, u, lang, plan, stage) {
   if (r.error === "busy") return { status: "pending", blocker: "agent_busy", note: "an agent job is already running; frontend starts after it" };
   return { status: "blocked", blocker: r.error || "dispatch", note: r.msg || "" };
 }
+// Agent-built frontend delivery (2026-12-19 live habit-tracker
+// failure): the agent job finished and the stage read done, but no
+// delivery was ever attached, so chat said "done" with no app link
+// and the checked HTML stayed trapped in the owner-only agentws
+// snapshot. Publish that exact checked HTML at /p/<planId>, probe
+// its own-server backend, and attach the delivery the chat reply
+// and status asks surface. Source stays honest (agent vs fallback).
+async function frontendDeliveryAttach(env, plan) {
+  const fe = plan.stages.find(x => x.id === "frontend");
+  if (!fe || fe.status !== "done" || fe.delivery || !fe.job) return plan;
+  const aj = parseRec(await env.KV.get(`setupjob:${fe.job}`).catch(() => null));
+  const ws = parseRec(await env.KV.get(`agentws:${fe.job}`).catch(() => null)) || {};
+  const files = (ws.files && typeof ws.files === "object") ? ws.files : {};
+  const name = (aj && aj.output && aj.output.name && files[aj.output.name]) ? aj.output.name : (files["index.html"] ? "index.html" : Object.keys(files).find(k => k.endsWith(".html")));
+  const html = name ? String(files[name] || "") : "";
+  if (!html.trim()) return plan;
+  const appId = String(plan.id || "").replace(/[^a-z0-9]/g, "").slice(0, 40) || "julieapp";
+  await env.KV.put(`page:${appId}`, html, { expirationTtl: 86400 * 90 });
+  const proof = await appBackendProbe(env, appId).catch(() => ({ ok: false }));
+  const sbStage = plan.stages.find(x => x.id === "supabase");
+  fe.delivery = { url: `https://divya.n8n00101.workers.dev/p/${appId}`, appId, source: (aj && aj.output && aj.output.source) || "agent", backend: "own-server", proof, category: appCategoryOf(plan.request || ""), supabase: sbStage ? sbStage.status : "not-requested" };
+  return fullstackPlanSave(env, plan);
+}
 async function fullstackAdvance(env, n, u0, lang0) {
   const plan = await fullstackPlanGet(env, n).catch(() => null);
-  if (!plan || plan.state === "done") return plan;
+  if (!plan) return plan;
+  if (plan.state === "done") return frontendDeliveryAttach(env, plan).catch(() => plan);
   const u = u0 && u0.n === n ? u0 : { n };
   const lang = lang0 || plan.lang || "te";
   // Reconcile a running stage whose machinery has finished, from real
@@ -13403,6 +13438,7 @@ async function fullstackAdvance(env, n, u0, lang0) {
       else { st.status = "blocked"; st.blocker = "agent_record_missing"; }
     }
   }
+  await frontendDeliveryAttach(env, plan).catch(() => plan);
   for (const st of plan.stages) {
     if (st.id === "supabase" && st.status === "blocked" && st.blocker === "no_supabase_token" && await supabaseTokenFor(env, n).catch(() => "")) { st.status = "pending"; delete st.blocker; }
     if (st.status !== "pending") continue;
@@ -13754,10 +13790,16 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     }
   }
   // Fullstack status ask reads the staged plan record, never the brain.
-  if (/\bfull[\s-]?stack\b/i.test(raw) && /\b(ayindha|ayyindha|ayipoyindha|status|progress|ekkada|entha)\b/i.test(raw)) {
+  // Natural wording counts too (2026-12-19: "App status enti?
+  // Ayindha?" fell through to a lecture card while the app job was
+  // running) — but only intercept when a plan actually exists, so
+  // unrelated status questions keep their normal route.
+  if (/\b(ayindha|ayyindha|ayipoyindha|status|progress|ekkada|entha|ready)\b/i.test(raw) && /\b(full[\s-]?stack|app|pani|task|server|keys|supabase|build)\b/i.test(raw)) {
     const plan = await fullstackAdvance(env, u.n, u, lang).catch(() => null);
-    if (!plan) return { reply: en ? "No fullstack plan is on record yet — say the full order (server + Supabase + app) and I'll stage it." : "Fullstack plan inka record lo ledhu — full order cheppu (server + Supabase + app), stages ga start chestha.", intent: "fullstack", pending: true };
+    if (!plan && /\bfull[\s-]?stack\b/i.test(raw)) return { reply: en ? "No fullstack plan is on record yet — say the full order (server + Supabase + app) and I'll stage it." : "Fullstack plan inka record lo ledhu — full order cheppu (server + Supabase + app), stages ga start chestha.", intent: "fullstack", pending: true };
+    if (plan) {
     return { reply: (en ? "Fullstack plan stages:\n" : "Fullstack plan stages:\n") + fullstackStageLine(plan, en) + fullstackDeliveryLine(plan, en), delivery: (plan.stages.find(x=>x.id==="frontend")||{}).delivery || null, intent: "fullstack", pending: !["done", "blocked"].includes(plan.state), pending_job: plan.id, stages: plan.stages };
+    }
   }
   const it = explicitChatIntent(raw);
   // App-build intake (Ajju 2026-12-19): vague app order -> clear
