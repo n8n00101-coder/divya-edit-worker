@@ -1157,5 +1157,45 @@ for (const [w, kind] of [["cod", "cod"], ["price match", "price-match"]]) {
   ck(`WA upload+mini pend price match test aapu -> test stop only, both kept`, /price-match test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
 
+// --- AF. store-pickup + reserve-in-store (dec20 loop) ---
+for (const [w, kind] of [["store pickup test cheyu", "store-pickup"], ["pickup in store test cheyu", "store-pickup"], ["store pickup option test cheyu", "store-pickup"], ["pickup from store check cheyyi", "store-pickup"], ["reserve in store test cheyu", "reserve-in-store"], ["reserve-in-store check cheyyi", "reserve-in-store"], ["hold in store test cheyu", "reserve-in-store"], ["reserve item in store test cheyu", "reserve-in-store"]]) {
+  const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:${kind}`);
+  ck(`app "${w}" -> ${kind} built-in pass, nothing changed/paid/sent`, new RegExp(`${kind} test pass`, "i").test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json);
+}
+for (const [w, kind] of [["store pickup test vaddu", "store-pickup"], ["pickup in store test aapeyi", "store-pickup"], ["reserve in store test aapu", "reserve-in-store"], ["hold in store test vaddu", "reserve-in-store"]]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, new RegExp(`${kind} test (cheyyaledhu|aapesa)`, "i").test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "store pickup test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "store pickup test aapu" -> test stop only, both kept`, /store-pickup test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "reserve in store test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "reserve in store test vaddu" -> decline only, ask+pend kept`, /reserve-in-store test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+for (const [w, kind] of [["store pickup", "store-pickup"], ["reserve in store", "reserve-in-store"]]) {
+  const u = freshUser(); await chat(u, `${w} test cheyu`);
+  const r = await chat(u, `${w} test status enti`); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "${w} test status" -> last pass`, new RegExp(`${kind} test: pass`, "i").test(reply), r.json);
+  const u2 = freshUser(); const r2 = await chat(u2, `${w} test status enti`); const reply2 = (r2.json && r2.json.reply) || "";
+  ck(`never ran "${w} test status" -> honest not-run`, new RegExp(`${kind} test run cheyyaledhu`, "i").test(reply2), r2.json);
+  const u3 = freshUser(); const r3 = await chat(u3, `${w} test feature kavali`); const reply3 = (r3.json && r3.json.reply) || "";
+  ck(`"${w} test feature kavali" -> not a test run`, !new RegExp(`${kind} test (pass|fail)`).test(reply3) && !store.get(`shoptest:${u3.num}:${kind}`), r3.json);
+}
+{ const u = freshUser(); const r = await chat(u, "pickup test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "pickup test cheyu" -> store-pickup kaadhu`, !/store-pickup test pass/i.test(reply) && !store.get(`shoptest:${u.num}:store-pickup`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "reserve test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "reserve test cheyu" -> reserve-in-store kaadhu`, !/reserve-in-store test pass/i.test(reply) && !store.get(`shoptest:${u.num}:reserve-in-store`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "store test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "store test cheyu" -> store-pickup/reserve kaadhu`, !/(store-pickup|reserve-in-store) test pass/i.test(reply) && !store.get(`shoptest:${u.num}:store-pickup`) && !store.get(`shoptest:${u.num}:reserve-in-store`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "hold test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "hold test cheyu" -> reserve-in-store kaadhu`, !/reserve-in-store test pass/i.test(reply) && !store.get(`shoptest:${u.num}:reserve-in-store`), r.json); }
+{ const { txt } = await waCase("store pickup test cheyu"); ck(`WA store pickup test -> built-in pass`, /store-pickup test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("reserve in store test cheyu"); ck(`WA reserve in store test -> built-in pass`, /reserve-in-store test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("reserve in store test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend reserve in store test aapu -> test stop only, both kept`, /reserve-in-store test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);
