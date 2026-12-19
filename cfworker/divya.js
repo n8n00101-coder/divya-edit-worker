@@ -12063,12 +12063,15 @@ const APP_CATEGORY_CHECKLIST = {
   booking: ["search","categories","services","offers","booking","checkout","payment option","bookings tracking","profile","address","notifications","help"],
   ride: ["home map","pickup/drop locations","saved places","ride types bike/auto/cab prices tho","offers","book ride","driver details","ride tracking/status","payment option","ride history","profile","notifications","help/safety"],
   generic: ["search","categories","items","offers","cart","checkout","payment option","orders tracking","profile","address","notifications","help"],
+  tracker: ["add item","daily tick/status","streak/progress","list","delete","data save"],
 };
 function appCategoryOf(text) {
   const t = String(text || "").toLowerCase();
   if (/\b(rapido|uber|ola|ride|rides|bike taxi|cab booking|auto booking|taxi app|driver app)\b/.test(t)) return "ride";
   if (/\b(booking|appointment|salon|clinic|ticket|hotel room)\b/.test(t)) return "booking";
-  return "shop";
+  if (/\b(habit|tracker|todo|to-do|expense|streak|daily tick)\b/.test(t)) return "tracker";
+  if (/\b(shop|store|customers?|orders?|billing|stock|products?|cart|checkout)\b/.test(t)) return "shop";
+  return "generic";
 }
 function shopAppName(order) {
   const t = orderText(order);
@@ -13458,12 +13461,17 @@ function fullstackDeliveryLine(plan, en) {
   // Current stage state wins over the delivery-time snapshot: a
   // Supabase stage that finished after delivery must not keep
   // reading "mini lo nadusthundhi" forever (2026-12-19).
-  const sbNow = (plan.stages.find(x => x.id === "supabase") || {}).status || d.supabase;
+  const sbStage = plan.stages.find(x => x.id === "supabase");
+  const sbNow = sbStage ? sbStage.status : null; // no supabase stage = never claim mini lo nadusthundhi (2026-12-19)
   const p = d.proof || {};
-  const checklist = (APP_CATEGORY_CHECKLIST[d.category] || APP_CATEGORY_CHECKLIST.shop).join(", ");
+  const checklist = (APP_CATEGORY_CHECKLIST[d.category] || APP_CATEGORY_CHECKLIST.generic).join(", ");
+  // Checklist-verify claim only where Julie actually verified it
+  // (built-in template path); agent apps carry the backend proof.
+  const checklistLine = /^built-in-template/.test(String(d.source || "")) ? ` Checklist verify ✓ (${checklist}).` : "";
+  const sbLine = sbNow && sbNow !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : sbNow === "done" ? " Supabase backend kuda ready ✓." : "";
   return en
-    ? `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data saves online, reload/vere phone lo kuda kanipisthundhi). Checklist verify ✓ (${checklist}). Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${sbNow && sbNow !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : sbNow === "done" ? " Supabase backend kuda ready ✓." : ""}`
-    : `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data online save avuthundhi, reload chesina vere phone lo open chesina kanipisthundhi). Checklist verify ✓ (${checklist}). Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${sbNow && sbNow !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : sbNow === "done" ? " Supabase backend kuda ready ✓." : ""}`;
+    ? `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data saves online, reload/vere phone lo kuda kanipisthundhi).${checklistLine} Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${sbLine}`
+    : `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data online save avuthundhi, reload chesina vere phone lo open chesina kanipisthundhi).${checklistLine} Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${sbLine}`;
 }
 function fullstackStageLine(plan, en) {
   const names = { server: en ? "server" : "server", keys: en ? "API keys" : "API keys", supabase: "Supabase backend", frontend: en ? "frontend app" : "frontend app" };
