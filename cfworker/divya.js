@@ -13467,6 +13467,8 @@ input,textarea{width:100%;padding:13px;border:1px solid #d7d7e0;border-radius:12
 <section id="cartView" class="view">
 <h2>Mee cart</h2>
 <div class="panel"><div id="cartList"></div>
+<div id="couponBox" style="margin-top:12px"><div style="display:flex;gap:8px"><input id="couponInput" placeholder="Coupon code (FIRST10)" style="flex:1;text-transform:uppercase"><button type="button" class="chip" id="couponApplyBtn">Apply</button><button type="button" class="chip" id="couponRemoveBtn" style="display:none">Remove</button></div><p id="couponMsg" style="margin:6px 0;font-size:14px"></p></div>
+<div class="totalRow" id="discountRow" style="display:none"><span id="discountLabel">Discount</span><span id="discountAmount">−₹0</span></div>
 <div class="totalRow"><span>Total</span><span id="cartTotal">₹0</span></div></div>
 <h2 style="margin-top:20px">Delivery details</h2>
 <form id="checkoutForm" class="panel">
@@ -13551,6 +13553,21 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){retur
 function toast(t){var e=document.getElementById('toast');e.textContent=t;e.style.display='block';setTimeout(function(){e.style.display='none'},2600)}
 function cartCount(){return Object.values(cart).reduce(function(a,b){return a+b},0)}
 function cartSum(){return PRODUCTS.reduce(function(a,p){return a+(cart[p.id]||0)*p.price},0)}
+var COUPONS={FIRST10:10};var appliedCoupon=null;
+function couponDiscount(){return appliedCoupon?Math.round(cartSum()*COUPONS[appliedCoupon]/100):0}
+function payableTotal(){return cartSum()-couponDiscount()}
+function renderCoupon(){var row=document.getElementById('discountRow'),rm=document.getElementById('couponRemoveBtn');if(!row)return;
+ row.style.display=appliedCoupon?'flex':'none';if(rm)rm.style.display=appliedCoupon?'':'none';
+ if(appliedCoupon){document.getElementById('discountLabel').textContent='Discount ('+appliedCoupon+' '+COUPONS[appliedCoupon]+'% off)';
+  document.getElementById('discountAmount').textContent='−₹'+couponDiscount()}}
+function applyCoupon(){var inp=document.getElementById('couponInput'),msg=document.getElementById('couponMsg');
+ var code=(inp.value||'').trim().toUpperCase();var text='';
+ if(!code)text='Coupon code enter cheyu';
+ else if(COUPONS[code]){appliedCoupon=code;text='✓ '+code+' apply ayindhi — '+COUPONS[code]+'% off'}
+ else{appliedCoupon=null;text='Ee coupon code pani cheyyadhu, malli check cheyu'}
+ renderCart();msg.textContent=text}
+function removeCoupon(){appliedCoupon=null;document.getElementById('couponInput').value='';
+ renderCart();document.getElementById('couponMsg').textContent='Coupon teesesam'}
 function renderChips(){var cats=['All'].concat([...new Set(PRODUCTS.map(function(p){return p.cat}))]);
  document.getElementById('chips').innerHTML=cats.map(function(c){return '<button type="button" class="chip'+(c===cat?' on':'')+'" data-cat="'+esc(c)+'">'+esc(c)+'</button>'}).join('')}
 function renderProducts(){var g=document.getElementById('productGrid');
@@ -13566,11 +13583,11 @@ function renderProducts(){var g=document.getElementById('productGrid');
  renderCartBar()}
 function renderCartBar(){var n=cartCount(),bar=document.getElementById('cartBar');
  bar.style.display=n?'flex':'none';
- document.getElementById('cartBarText').textContent=n+' item'+(n>1?'s':'')+' · ₹'+cartSum()}
+ document.getElementById('cartBarText').textContent=n+' item'+(n>1?'s':'')+' · ₹'+payableTotal()}
 function renderCart(){var box=document.getElementById('cartList');var rows=PRODUCTS.filter(function(p){return cart[p.id]});
  box.innerHTML=rows.length?rows.map(function(p){return '<div class="cartRow"><span>'+p.pic+' '+esc(p.name)+'</span><span class="qty cartQty"><button type="button" data-dec="'+p.id+'">−</button>'+cart[p.id]+'<button type="button" data-inc="'+p.id+'">+</button></span><b>₹'+(p.price*cart[p.id])+'</b></div>'}).join('')
   :'<div class="empty">Cart khaali ga undhi</div>';
- document.getElementById('cartTotal').textContent='₹'+cartSum();renderCartBar()}
+ document.getElementById('cartTotal').textContent='₹'+payableTotal();renderCoupon();renderCartBar()}
 function renderWishlist(){var g=document.getElementById('wishlistGrid');var items=PRODUCTS.filter(function(p){return wishlist[p.id]});
  g.innerHTML=items.length?'<div id="productGrid2" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">'+items.map(function(p){var q=cart[p.id]||0;
   var ctl=q?'<span class="qty"><button type="button" data-dec="'+p.id+'">−</button>'+q+'<button type="button" data-inc="'+p.id+'">+</button></span>'
@@ -13639,6 +13656,8 @@ document.addEventListener('click',function(e){var t=e.target;
 document.getElementById('searchInput').addEventListener('input',function(e){query=e.target.value.trim().toLowerCase();renderProducts()});
 document.getElementById('sortSelect').addEventListener('change',function(e){sortBy=e.target.value;renderProducts()});
 document.getElementById('cartBar').addEventListener('click',function(){show('cartView')});
+document.getElementById('couponApplyBtn').addEventListener('click',applyCoupon);
+document.getElementById('couponRemoveBtn').addEventListener('click',removeCoupon);
 document.querySelectorAll('#bottomNav button').forEach(function(b){b.addEventListener('click',function(){show(b.dataset.view)})});
 document.getElementById('checkoutForm').addEventListener('submit',async function(e){e.preventDefault();
  if(!cartCount()){toast('Mundhu cart lo items add cheyu');return}
@@ -13646,11 +13665,11 @@ document.getElementById('checkoutForm').addEventListener('submit',async function
  var data={customer:document.getElementById('customerName').value.trim(),
   phone:document.getElementById('customerPhone').value.trim(),
   address:document.getElementById('customerAddress').value.trim(),
-  item:items.join(', '),amount:cartSum()};
+  item:items.join(', '),amount:payableTotal(),coupon:appliedCoupon||''};
  var btn=document.getElementById('placeOrderBtn');btn.disabled=true;btn.textContent='Order chesthunna…';
  try{var r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({data:data})});
   if(!r.ok)throw new Error('bad');
-  cart={};e.target.reset();applySavedProfile();renderProducts();renderCart();toast('Order ayipoyindhi ✓');show('ordersView');
+  cart={};appliedCoupon=null;document.getElementById('couponInput').value='';document.getElementById('couponMsg').textContent='';e.target.reset();applySavedProfile();renderProducts();renderCart();toast('Order ayipoyindhi ✓');show('ordersView');
  }catch(err){toast('Order avvaledu, malli try cheyu')}
  btn.disabled=false;btn.textContent='Order cheyu'});
 renderChips();renderProducts();renderCart();renderRecentlyViewed();
@@ -17543,6 +17562,7 @@ function onboardTestKind(raw) {
   if (/\boffer\b/.test(t)) kinds.push("offer");
   if (kinds.length !== 1) return null;
   const kind = kinds[0];
+  if (kind === "coupon" && /\b(?:apply|cart|checkout)\b/.test(t)) return null; // dec19: coupon-apply-in-cart is shop's probe, plain "coupon test" stays here
   if (!new RegExp(`\\b${kind}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kind}\\b`).test(t)) return null;
   if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|privacy|terms|contact|feedback|support|report|bug|rate|invite|faq|tutorial|message|discount|promo|reward|keyword|friend|aapaku|aapoddu)\b/.test(t)) return null;
   let action = "run";
@@ -17986,11 +18006,12 @@ function shopTestKind(raw) {
   if (/\b(?:recently[\s-]+viewed|recent)\b/.test(t)) kinds.push("recently-viewed");
   if (/\b(?:quantity|qty|plus[\s-]*minus)\b/.test(t)) kinds.push("quantity");
   if (/\baddress\b/.test(t) || /\bprofile[\s-]+(?:edit|update|change)\b/.test(t) || /\b(?:edit|update)[\s-]+profile\b/.test(t)) kinds.push("address");
+  if (/\bcoupon\b/.test(t) && /\b(?:apply|cart|checkout)\b/.test(t)) kinds.push("coupon-apply");
   if (kinds.length !== 1) return null;
   const kind = kinds[0];
-  const word = kind === "banner" ? "(?:banner|hero)" : kind === "wishlist" ? "(?:wishlist|favourites?|favorites?)" : kind === "review" ? "reviews?" : kind === "recently-viewed" ? "(?:recently[\\s-]+viewed|recent)" : kind === "quantity" ? "(?:quantity|qty|plus[\\s-]*minus)" : kind === "address" ? "(?:address|profile[\\s-]+(?:edit|update|change)|(?:edit|update)[\\s-]+profile)" : kind;
+  const word = kind === "banner" ? "(?:banner|hero)" : kind === "wishlist" ? "(?:wishlist|favourites?|favorites?)" : kind === "review" ? "reviews?" : kind === "recently-viewed" ? "(?:recently[\\s-]+viewed|recent)" : kind === "quantity" ? "(?:quantity|qty|plus[\\s-]*minus)" : kind === "address" ? "(?:address|profile[\\s-]+(?:edit|update|change)|(?:edit|update)[\\s-]+profile)" : kind === "coupon-apply" ? "coupon" : kind;
   if (!new RegExp(`\\b${word}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${word}\\b`).test(t)) return null;
-  const blockText = kind === "address" ? t.replace(/\b(?:profile|edit|update|change|delivery|checkout)\b/g, "") : (kind === "recently-viewed" && /\brecently[\s-]+viewed\b/.test(t)) ? t.replace(/\bhistory\b/g, "") : t;
+  const blockText = kind === "coupon-apply" ? t.replace(/\b(?:coupon|apply|cart|checkout)\b/g, "") : kind === "address" ? t.replace(/\b(?:profile|edit|update|change|delivery|checkout)\b/g, "") : (kind === "recently-viewed" && /\brecently[\s-]+viewed\b/.test(t)) ? t.replace(/\bhistory\b/g, "") : t;
   if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|uploads?|posts?|login|youtube|instagram|videos?|reels?|accounts?|mini|downloads?|share|backup|otp|verify|payments?|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|privacy|terms|contact|feedback|support|report|bug|rate|stars?|invite|faq|tutorial|onboarding|welcome|coupon|offer|discount|promo|reward|keyword|cart|checkout|orders?|delivery|menu|category|product|price|message|friend|aapaku|aapoddu)\b/.test(blockText)) return null;
   let action = "run";
   if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
@@ -18044,11 +18065,12 @@ async function shopTestReply(env, u, raw, lang) {
     "recently-viewed": ['id="recentlyViewed"', 'id="recentGrid"', "function renderRecentlyViewed()", "function markViewed(", "function saveRecentlyViewed()", "localStorage.getItem('recentlyViewed')", "markViewed(id)"],
     quantity: ['class="qty"', 'class="qty cartQty"', "data-inc", "data-dec", "cart[inc]++", "cart[dec]--", "delete cart[dec]", "function cartCount()", "function cartSum()"],
     address: ['id="profileView"', 'id="profileForm"', 'id="profileName"', 'id="profilePhone"', 'id="profileAddress"', 'id="addressBook"', 'id="savedAddress"', "data-edit-address", "function renderSavedAddress(", "function applySavedProfile()", "localStorage.getItem('profile')", "localStorage.setItem('profile'", "document.getElementById('customerAddress').value="],
+    "coupon-apply": ['id="couponInput"', 'id="couponApplyBtn"', 'id="couponRemoveBtn"', 'id="couponMsg"', 'id="discountRow"', "var COUPONS={FIRST10:10}", "function applyCoupon()", "function removeCoupon()", "function couponDiscount()", "function payableTotal()", "appliedCoupon"],
   };
   const missing = (checks[kind] || []).filter(n => !shop.includes(n));
   if (shop.length > 200 && !missing.length) {
     await record("pass", `built-in shop template ${kind}`);
-    const what = { filter: en ? "filter chips, category/query filter logic and search input" : "filter chips, category/query filter logic, search input", sort: en ? "sort control and sort logic" : "sort control, sort logic", banner: en ? "offers banner with the offers line" : "offers line tho offers banner", wishlist: en ? "heart wishlist toggle, wishlist view and saved wishlist" : "heart wishlist toggle, wishlist view, save ayye wishlist", rating: en ? "rating stars on cards, reviews list and write-a-review" : "cards meedha rating stars, reviews list, review raase option", review: en ? "reviews list, star picker and write-a-review" : "reviews list, star picker, review raase option", "recently-viewed": en ? "recently-viewed section on home and the saved viewed list" : "home lo recently-viewed section, save ayye viewed list", quantity: en ? "plus/minus quantity stepper on cards, product and cart, with count and total" : "cards, product, cart lo plus/minus quantity stepper, count, total", address: en ? "profile edit form (name/phone/address), saved address card with edit button, and checkout prefill from the saved address" : "profile edit form (peru/phone/address), edit button tho saved address card, saved address tho checkout prefill" }[kind];
+    const what = { filter: en ? "filter chips, category/query filter logic and search input" : "filter chips, category/query filter logic, search input", sort: en ? "sort control and sort logic" : "sort control, sort logic", banner: en ? "offers banner with the offers line" : "offers line tho offers banner", wishlist: en ? "heart wishlist toggle, wishlist view and saved wishlist" : "heart wishlist toggle, wishlist view, save ayye wishlist", rating: en ? "rating stars on cards, reviews list and write-a-review" : "cards meedha rating stars, reviews list, review raase option", review: en ? "reviews list, star picker and write-a-review" : "reviews list, star picker, review raase option", "recently-viewed": en ? "recently-viewed section on home and the saved viewed list" : "home lo recently-viewed section, save ayye viewed list", quantity: en ? "plus/minus quantity stepper on cards, product and cart, with count and total" : "cards, product, cart lo plus/minus quantity stepper, count, total", address: en ? "profile edit form (name/phone/address), saved address card with edit button, and checkout prefill from the saved address" : "profile edit form (peru/phone/address), edit button tho saved address card, saved address tho checkout prefill", "coupon-apply": en ? "coupon input and apply button in the cart, valid-code discount in the total, invalid-code message and remove coupon" : "cart lo coupon input, apply button, valid code discount total lo, invalid code message, remove coupon" }[kind];
     return { reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — the built-in shop app template holds the ${what}. This test created, changed and sent nothing.` : `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — built-in shop app template lo ${what} unnayi. Ee test lo em create/change/send cheyyaledhu.`, intent: "shoptest", pending: false };
   }
   const detail = en ? `the built-in ${kind} content is missing (${missing.join(", ") || "template empty"}), so ${kind} cannot be trusted` : `built-in ${kind} content ledu (${missing.join(", ") || "template empty"}), ${kind} ni nammalenu`;

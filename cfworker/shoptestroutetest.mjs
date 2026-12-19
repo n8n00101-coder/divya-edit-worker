@@ -336,5 +336,52 @@ for (const w of ["address test vaddu", "profile edit test cheyyaku", "address te
 { const { n, s, txt } = await waCase("address test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
   ck(`WA upload+mini pend address test aapu -> test stop only, both kept`, /test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
+// --- K. coupon-apply-in-cart (dec19 23:34 loop) ---
+{ const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, "coupon apply test cheyu"); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:coupon-apply`);
+  ck(`app "coupon apply test cheyu" -> built-in pass (coupon input+apply+discount+remove), nothing created`, /coupon-apply test pass/i.test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json); }
+{ const u = freshUser(); const r = await chat(u, "apply coupon check cheyyi"); const reply = (r.json && r.json.reply) || "";
+  ck(`app "apply coupon check cheyyi" -> coupon-apply pass`, /coupon-apply test pass/i.test(reply) && noShopSideEffects(), r.json); }
+{ const u = freshUser(); const r = await chat(u, "coupon cart test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`app "coupon cart test cheyu" -> coupon-apply pass`, /coupon-apply test pass/i.test(reply) && noShopSideEffects(), r.json); }
+{ const u = freshUser(); const r = await chat(u, "cart coupon test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`app "cart coupon test cheyu" -> coupon-apply pass`, /coupon-apply test pass/i.test(reply) && noShopSideEffects(), r.json); }
+for (const w of ["coupon apply test vaddu", "apply coupon test cheyyaku", "coupon apply test aapu", "coupon cart test aapeyi"]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, /coupon-apply test (cheyyaledhu|aapesa)/i.test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "coupon apply test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "coupon apply test aapu" -> test stop only, both kept`, /coupon-apply test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "coupon apply test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "coupon apply test vaddu" -> decline only, ask+pend kept`, /coupon-apply test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+{ const u = freshUser(); await chat(u, "coupon apply test cheyu");
+  const r = await chat(u, "coupon apply test status enti"); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "coupon apply test status" -> last pass`, /coupon-apply test: pass/i.test(reply), r.json); }
+{ const u = freshUser(); const r = await chat(u, "coupon apply test status enti"); const reply = (r.json && r.json.reply) || "";
+  ck(`never ran "coupon apply test status" -> honest not-run`, /coupon-apply test run cheyyaledhu/i.test(reply), r.json); }
+{ const u = freshUser(); const r = await chat(u, "coupon apply test feature kavali"); const reply = (r.json && r.json.reply) || "";
+  ck(`"coupon apply test feature kavali" -> not a test run`, !/coupon-apply test (pass|fail)/.test(reply) && !store.get(`shoptest:${u.num}:coupon-apply`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "coupon test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"coupon test cheyu" -> still onboard coupon handler (shop coupon-apply kaadhu)`, /coupon test pass/i.test(reply) && !/coupon-apply/i.test(reply) && !store.get(`shoptest:${u.num}:coupon-apply`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "cart test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"cart test cheyu" -> still commerce handler (coupon-apply kaadhu)`, /cart test pass/i.test(reply) && !store.get(`shoptest:${u.num}:coupon-apply`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "checkout test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"checkout test cheyu" -> still commerce handler (coupon-apply kaadhu)`, /checkout test pass/i.test(reply) && !store.get(`shoptest:${u.num}:coupon-apply`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "promo test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"promo test cheyu" -> still promo handler (coupon-apply kaadhu)`, /promo test pass/i.test(reply) && !store.get(`shoptest:${u.num}:coupon-apply`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "discount test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"discount test cheyu" -> still promo discount (coupon-apply kaadhu)`, /discount test pass/i.test(reply) && !store.get(`shoptest:${u.num}:coupon-apply`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "offer test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"offer test cheyu" -> still onboard offer (coupon-apply kaadhu)`, /offer test pass/i.test(reply) && !store.get(`shoptest:${u.num}:coupon-apply`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "quantity test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"quantity test cheyu" -> still quantity (coupon-apply kaadhu)`, /quantity test pass/i.test(reply) && !store.get(`shoptest:${u.num}:coupon-apply`), r.json); }
+{ const { txt } = await waCase("coupon apply test cheyu"); ck(`WA coupon apply test -> built-in pass`, /coupon-apply test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("apply coupon check cheyyi"); ck(`WA apply coupon check -> coupon-apply pass`, /coupon-apply test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("coupon apply test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend coupon apply test aapu -> test stop only, both kept`, /coupon-apply test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);
