@@ -207,8 +207,10 @@ def _live_matches(matches, low, neg_after=_NEG_AFTER):
     """Candidate matches with negated/corrected-away mentions
     removed, in text order."""
     kept = []
+    _dropped_prior = False
     for m in sorted(matches, key=lambda m: m.start()):
         if neg_after.match(low[m.end():m.end() + 24]):
+            _dropped_prior = True
             continue
         _b = low[max(0, m.start() - 16):m.start()]
         _neg = _NEG_BEFORE.search(_b)
@@ -223,6 +225,10 @@ def _live_matches(matches, low, neg_after=_NEG_AFTER):
             elif kept:
                 kept = [m]  # "X lo, kaadhu Y lo": Y replaces X
                 continue
+            elif _dropped_prior:
+                pass        # "5 chapters, kaadhu 10 chapters":
+                            # X already dropped by its kaadhu,
+                            # this Y is the replacement, keep it
             else:
                 continue    # "kaadhu X, Y": X itself is negated
         kept.append(m)
@@ -534,7 +540,14 @@ def extract_deterministic(text):
                         "channel", "over", "in", "lo", "undali",
                         "kaadhu", "kadhu", "kaadu", "vaddu",
                         "voddu", "kavali", "cheyu", "pettu",
-                        "ivvu", "matrame", "maatrame"}
+                        "ivvu", "matrame", "maatrame",
+                        # "voice speed 1.07" / "voice speed penchu"
+                        # is a speed ask, not a voice named 'speed'
+                        # to refuse upfront; same for pace/rate and
+                        # speed adverbs ("voice fast ga").
+                        "speed", "pace", "rate", "tempo", "pitch",
+                        "volume", "fast", "slow", "faster",
+                        "slower", "loud", "penchu", "tagginchu"}
                     _named = {}
                     for _pat in (r"\b([a-z]+)\s+voice\b",
                                  r"\bvoice\s*[:=]?\s+([a-z]+)\b"):
@@ -553,6 +566,41 @@ def extract_deterministic(text):
         re.finditer(r"\b(\d+)\s*(?:-\s*\d+\s*)?chapters?\b", low), low)
     if _live:
         grab("chapters", _live[0].group(1), _live[0])
+
+    # voice speed: "voice speed 1.07" / "speed 1.07x" / "1.07
+    # speed lo" / "1.07x" (Ajju's standing 1.07) was silently
+    # dropped — and "voice speed ..." was misread as a voice
+    # NAMED 'speed' and refused upfront. Correction wins:
+    # "speed 1.07 kaadhu, speed 1.05" is 1.05. A bare decimal-x
+    # ("1.07x") counts; integer-x ("2x zoom") does not. With no
+    # number, "voice speed penchu" / "speed tagginchu" is a
+    # qualitative faster/slower ask, kept, never dropped.
+    _spd = {}
+    for _pat, _grp in (
+            (r"\b(?:voice\s+)?(?:speed|pace|rate)\s*[:=]?\s*"
+             r"(\d+(?:\.\d+)?)\s*x?\b", 1),
+            (r"\b(\d+(?:\.\d+)?)\s*x?\s+(?:speed|pace)\b", 1),
+            (r"\b(\d+\.\d+)\s*x\b", 1)):
+        for _m in re.finditer(_pat, low):
+            _spd.setdefault((_m.start(), _m.end()),
+                            (_m, _m.group(_grp)))
+    _spd_live = _live_matches([_m for _m, _ in _spd.values()], low)
+    if _spd_live:
+        _m = _spd_live[0]
+        grab("speed", _spd[(_m.start(), _m.end())][1], _m)
+    else:
+        _q = _live_matches(re.finditer(
+            r"\b(?:voice\s+)?(?:speed|pace)\s+(?:konchem\s+)?"
+            r"(penchu|penchandi|penchali|ekkuva|tagginchu|"
+            r"tagginchandi|taggali|takkuva)\b"
+            r"|\bvoice\s+(?:konchem\s+)?(fast|slow|faster|"
+            r"slower)\b", low), low)
+        if _q:
+            _w = _q[0].group(1) or _q[0].group(2)
+            grab("speed",
+                 "slower" if _w.startswith(("tagg", "takkuva",
+                                            "slow")) else "faster",
+                 _q[0])
 
     # end card: "end with X" / "ending with X" — correction wins:
     # "end with logo kaadhu, end with channel name" is the name,
@@ -1037,6 +1085,26 @@ def resolve_render_config(spec, kind="short"):
                                      f"up to {MAX_CHAPTERS} chapters")
             cfg["chapters"] = n
             cfg["spec_ids"]["chapters"] = r["id"]
+
+    # --- voice speed ("speed 1.07x" / "voice speed penchu") ---
+    cfg["speed"] = None
+    cfg["speed_direction"] = None
+    for r in _find(spec, "speed"):
+        v = str(r["value"]).strip().lower()
+        cfg["spec_ids"]["speed"] = r["id"]
+        if v in ("faster", "slower"):
+            cfg["speed_direction"] = v
+            continue
+        m = re.match(r"(\d+(?:\.\d+)?)x?$", v)
+        if m:
+            f = float(m.group(1))
+            if not 0.5 <= f <= 2.0:
+                raise SpecImpossible(
+                    r["id"],
+                    f"voice speed {f}x is outside what the engine "
+                    f"renders (0.5x..2.0x)",
+                    "a speed between 0.5x and 2.0x, e.g. 1.07x")
+            cfg["speed"] = f
 
     # --- end card ---
     cfg["end_card"] = None

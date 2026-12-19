@@ -400,5 +400,41 @@ for _o,_present,_absent in (
  check(f"telugu switch-off {_o[:30]}",
   (_present in _got if _present else True)
   and (_absent not in _got if _absent else True),str(_got))
+# voice speed (Ajju standing 1.07): "voice speed 1.07" was a
+# voice NAMED 'speed' refused upfront; "speed 1.07x" dropped.
+for _o,_sp,_dir in (
+ ("Love gurinchi 10 nimishalu Telugu long video, female voice, "
+  "voice speed 1.07x",1.07,None),
+ ("Love 10 nimishalu Telugu long video, voice speed 1.07",
+  1.07,None),
+ ("10 minute Telugu long video about love, speed 1.07x",
+  1.07,None),
+ ("10 nimishalu Telugu video, voice speed konchem penchu, "
+  "1.07 speed lo",1.07,None),
+ ("10 nimishalu Telugu video, speed 1.07 kaadhu, speed 1.05",
+  1.05,None),
+ ("10 nimishalu Telugu video, speed 1.05, kaadhu speed 1.07 "
+  "cheyu",1.07,None),
+ ("10 nimishalu Telugu video, voice speed penchu",None,"faster"),
+ ("10 nimishalu Telugu video, voice speed tagginchu",
+  None,"slower"),
+ ("10 nimishalu Telugu video, voice fast ga, female voice",
+  None,"faster"),
+ ("10 nimishalu Telugu video, 2x zoom cheyu",None,None)):
+ _c=spec_engine.resolve_render_config(
+  spec_engine.extract_spec(_o),"long")
+ check(f"voice speed {_o[-34:]}",
+  _c["speed"]==_sp and _c["speed_direction"]==_dir,str(_c))
+# ", kaadhu Y" replacement when X ends at the comma dropped
+# BOTH mentions (chapters/colour/aspect/voice/speed).
+for _o,_t,_v in (
+ ("5 chapters, kaadhu 10 chapters","chapters","10"),
+ ("red colour, kaadhu blue colour","colour","blue accent"),
+ ("16:9, kaadhu 9:16","aspect_ratio","9:16"),
+ ("female voice, kaadhu male voice","voice","male")):
+ _got={(r["type"],r["value"]) for r in
+       spec_engine.extract_deterministic(_o)}
+ check(f"comma-kaadhu replacement {_o[:28]}",
+  (_t,_v) in _got,str(_got))
 print("workdir",wd,"contact",qc.get("contact_sheet"))
 print(f"{P} pass, {F} fail"); sys.exit(1 if F else 0)
