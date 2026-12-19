@@ -349,7 +349,7 @@ function isVoiceSaveIntent(t, freshCand) {
   // "voice save cheyu voice vaddu" saves nothing, "voice vaddu
   // voice save cheyu" saves.
   const saveRe = /\b(save|store|keep|use|vaadu|vaduko|vaaduko)\b/g;
-  const negRe = /\b(voice|voices|audio|awaaz|gonthu)\b(?:(?!\b(?:voice|voices|audio|awaaz|gonthu|save|store|keep)\b)[^.?!]){0,20}\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku)\b|\b(vaddu|vaddhu|oddu)\b(?:(?!\b(?:voice|voices|audio|awaaz|gonthu|save|store|keep)\b)[^.?!]){0,20}\b(voice|voices|audio|awaaz|gonthu)\b/g;
+  const negRe = /\b(voice|voices|audio|awaaz|gonthu)\b(?:(?!\b(?:voice|voices|audio|awaaz|gonthu|save|store|keep)\b)[^.?!]){0,20}\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey)\b|\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey)\b(?:(?!\b(?:voice|voices|audio|awaaz|gonthu|save|store|keep)\b)[^.?!]){0,20}\b(voice|voices|audio|awaaz|gonthu)\b/g;
   const lastIdx = re => { let m, last = -1; while ((m = re.exec(s))) last = m.index; return last; };
   const saveWord = lastIdx(saveRe) > lastIdx(negRe) || /\bsave\s*(chesko|cheskoni|cheyyi|chey|chesey)\b/.test(s) && lastIdx(negRe) < 0;
   if (voiceWord && saveWord) return true;
@@ -436,7 +436,7 @@ function isStopIntent(text) {
   // v102: "cheyaku / cheyyaku" (don't do it) is the natural Telugu stop
   // after a start claim — it was missing, so Ajju's "Cheyaku" on
   // 2026-11-16 22:16 fell through to the brain and nothing cancelled.
-  if (!/\b(stop|aapu|aapey|aapandi|cancel|bandh|vaddu|cheyaku|cheyyaku|cheyakandi)\b/.test(t)) return false;
+  if (!/\b(stop|aapu|aapeyi|aapeyyi|aapey|aapandi|cancel|bandh|vaddu|vaddhu|cheyaku|cheyyaku|cheyakandi)\b/.test(t)) return false;
   // A named reminder stop ("water reminder aapu") is a reminder op,
   // never a job stop — the recurring-reminder route owns it.
   if (/\breminders?\b/.test(t)) return false;
@@ -452,7 +452,7 @@ function isStopIntent(text) {
 // job it falls through to the normal flow.
 function isBareStop(text) {
   const t = String(text || "").trim().toLowerCase();
-  return t.split(/\s+/).length <= 6 && /\b(stop|aapu|aapey|aapandi|cancel|bandh|cheyaku|cheyyaku)\b/.test(t) && !STOP_PROD_RX.test(t) && !/\breminders?\b/.test(t);
+  return t.split(/\s+/).length <= 6 && /\b(stop|aapu|aapeyi|aapeyyi|aapey|aapandi|cancel|bandh|cheyaku|cheyyaku)\b/.test(t) && !STOP_PROD_RX.test(t) && !/\breminders?\b/.test(t);
 }
 async function cancelActiveJob(env, user) {
   let job = await runningJob(env, user);
@@ -1840,7 +1840,7 @@ function isCreateOrder(text) {
   if (vOcc.length) {
     const lastV = vOcc[vOcc.length - 1];
     const vAfter = t.slice(lastV.index + lastV[0].length);
-    if (/^\s*(?:lo\s+)?(?:create\s+|make\s+)?(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu)\b/.test(vAfter)) return false;
+    if (/^\s*(?:lo\s+)?(?:create\s+|make\s+)?(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey)\b/.test(vAfter)) return false;
   }
   // v107: bare "ledhu/ledu" anywhere is NOT a create order — it is
   // usually a NEGATION ("AI pani cheyyatLEDU" = AI is NOT working),
@@ -3147,8 +3147,8 @@ function uploadPlan(low) {
     const last = occ[occ.length - 1];
     const after = low.slice(last.index + last[0].length);
     const before = low.slice(0, last.index);
-    const negAfter = new RegExp("^" + gap + "(vaddu|vaddhu|cheyaku|cheyyaku|cheyyoddu|cheyoddu|oddu|kaadhu|kadhu|dont|don't|do not|never)").test(after);
-    const negBefore = new RegExp("(vaddu|vaddhu|cheyaku|cheyyaku|oddu|dont|don't|do not|never)" + gap + "$").test(before);
+    const negAfter = new RegExp("^" + gap + "(vaddu|vaddhu|cheyaku|cheyyaku|cheyyoddu|cheyoddu|oddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|dont|don't|do not|never)").test(after);
+    const negBefore = new RegExp("(vaddu|vaddhu|cheyaku|cheyyaku|oddu|aapu|aapeyi|aapeyyi|aapey|dont|don't|do not|never)" + gap + "$").test(before);
     // "youtube vaddu youtube lo upload cheyu": the last mention
     // carries its own positive order — it wins over the earlier
     // vaddu still sitting before it.
@@ -3158,17 +3158,17 @@ function uploadPlan(low) {
     // "youtube instagram vaddu": a bare platform name right before
     // the negated one shares that vaddu (kind-sequence law).
     const tail = after.match(/^\s*(and|lo|ki)?\s*(youtube|instagram|insta|yt)\b/);
-    if (tail && new RegExp("^\\s*(and|lo|ki)?\\s*" + (tail[2].startsWith("y") ? "(youtube|yt)" : "(instagram|insta)") + gap + "(vaddu|vaddhu|cheyaku|cheyyaku|cheyyoddu|cheyoddu|oddu|kaadhu|kadhu)").test(after)) return true;
+    if (tail && new RegExp("^\\s*(and|lo|ki)?\\s*" + (tail[2].startsWith("y") ? "(youtube|yt)" : "(instagram|insta)") + gap + "(vaddu|vaddhu|cheyaku|cheyyaku|cheyyoddu|cheyoddu|oddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey)").test(after)) return true;
     return false;
   };
   // A lone negated upload order ("video 1 upload cheyyaku") uploads
   // nowhere — before, default both targets reached the confirm.
-  if (!/[,;]|\bkaani\b/.test(low) && /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|never)\b|don't|\bdo\s+not\b/.test(low) && !/\b(cheyu|cheyyi|cheyandi|cheyyandi)\b/.test(low))
+  if (!/[,;]|\bkaani\b/.test(low) && /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|never)\b|don't|\bdo\s+not\b/.test(low) && !/\b(cheyu|cheyyi|cheyandi|cheyyandi)\b/.test(low))
     return { targets: [], containerOnly: false, testOnly: false };
   if (neg("(instagram|insta)")) targets = targets.filter(t => t !== "ig");
   if (neg("(youtube|yt)")) targets = targets.filter(t => t !== "yt");
-  const containerOnly = /container[^.,;]{0,20}(maatrame|matrame|only)|publish[^.,;]{0,16}(cheyaku|cheyyaku|cheyyoddu|vaddu|oddu|dont|don't|do not|never)|publish cheyyoddu/.test(low);
-  const testOnly = /(test|designated)[^.,;]{0,20}(channel|page|account)|production[^.,;]{0,16}(vaddu|cheyaku|oddu|dont|don't|do not|never)/.test(low);
+  const containerOnly = /container[^.,;]{0,20}(maatrame|matrame|only)|publish[^.,;]{0,16}(cheyaku|cheyyaku|cheyyoddu|cheyoddu|vaddu|vaddhu|oddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|dont|don't|do not|never)|publish cheyyoddu/.test(low);
+  const testOnly = /(test|designated)[^.,;]{0,20}(channel|page|account)|production[^.,;]{0,16}(vaddu|vaddhu|cheyaku|cheyyaku|oddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|dont|don't|do not|never)/.test(low);
   return { targets, containerOnly, testOnly };
 }
 function topicQuery(text) {
@@ -6556,8 +6556,12 @@ async function appDeploy(req, env, u, p, body, lang) {
 // (2026-12-19 rig). Explicit corrections ("server vaddu, keys setup
 // cheyu") are routed earlier by explicitChatIntent, so a blanket
 // guard here only stops work nobody ordered.
+// Negation spellings (2026-12-19 negforms probe): cheyyaku/cheyaku/
+// kaadhu/kadhu/aapu/aapeyi/vaddhu must refuse like vaddu in every
+// handler — aapeyi (single y) was missing everywhere, aapu in
+// upload/video/voice/mini, kaadhu/kadhu in voice/upload/reel-setup.
 function hasNegatedOrder(text) {
-  return /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyakandi|cheyakandi|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapey|aapeyyi|aapandi|stop|cancel|never)\b|don't|\bdo\s+not\b/i.test(String(text || ""));
+  return /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyakandi|cheyakandi|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|aapandi|stop|cancel|never)\b|don't|\bdo\s+not\b/i.test(String(text || ""));
 }
 function isDeployOrder(text) {
   const t = String(text || "");
@@ -10016,7 +10020,7 @@ function rremClock(h, mi, ap, lunchAdjust) {
 function rremIntent(text) {
   const t = normTe(text); let m;
   const preset = rremPresetOf(t);
-  const stopWord = /\b(aapu|aapeyyi|aapey|stop|off|vaddu|bandh|cancel)\b|ఆపు/.test(t);
+  const stopWord = /\b(aapu|aapeyi|aapeyyi|aapey|stop|off|vaddu|vaddhu|bandh|cancel)\b|ఆపు/.test(t);
   if (stopWord && preset && /\b(reminders?|gurthu)\b/.test(t)) return { intent: "rreminder", op: "stop", preset };
   if (stopWord && !preset && /\breminders?\b/.test(t)) return { intent: "rreminder", op: "stop", preset: "all" };
   if (/\b(my reminders|reminders list|naa reminders|reminders chupinchu)\b/.test(t)) return { intent: "rreminder", op: "list" };
@@ -10138,7 +10142,7 @@ function ruleIntent(text) {
   // open cheyu" opened a target literally named "mini vaddu mini".
   // Drop a leading refused clause when its subject is named again
   // in the positive remainder.
-  const leadNeg = t.match(/^(.+?)\b(?:vaddu|vaddhu|oddu|kaadhu|kadhu)\s+(.+)$/i);
+  const leadNeg = t.match(/^(.+?)\b(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|cheyyakandi|aapu|aapeyi|aapeyyi|aapey)\s+(.+)$/i);
   if (leadNeg && leadNeg[1].trim().split(/\s+/).some(w => w.length > 2 && new RegExp("\\b" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(leadNeg[2]))) t = leadNeg[2].trim();
   const waSend = waOpenSendIntent(t);
   if (waSend) return waSend;
@@ -12899,7 +12903,7 @@ function explicitChatIntent(text) {
     // for Julie herself to do the whole reference-to-implementation.
     // Negated order never starts; a question ("use avdha?") is not
     // an order; a bare link stays browse.
-    if (/\b(vaddu|vaddhu|cheyyaku|cheyaku|cheyyoddu|aapu|stop|cancel|never)\b|don't|\bdo\s+not\b/.test(rest)) return null;
+    if (/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|stop|cancel|never)\b|don't|\bdo\s+not\b/.test(rest)) return null;
     if (/\b(avdha|avuthundha|use\s+av|enti|emiti|ela|enduku)\b/.test(rest) && !/\b(cheyu|cheyyi|chesi\s+pettu|pettu|use\s+cheyu)\b/.test(rest)) return null;
     if (/\bsetup\b|\bset\s+up\b|\bdo\s+this\b|\binstall\b|\bdeploy\s+this\b|\bidi\s+(cheyu|cheyyi)\b|\btool\b[^.?!]{0,40}\b(cheyu|cheyyi|connect|chesko)\b|\bindhulo\b[^.?!]{0,60}\b(cheyu|cheyyi|chesi\s+pettu|pettu|use\s+cheyu|kavali)\b|\buse\s+cheyu\b|\bila\s+(cheyu|cheyyi|chesi)\b|\bchesi\s+pettu\b|\bnaaku\s+chesi\b|\bimplement\b|\breverse\b|\bmobile\s+ki\s+set\b|\bee\s+setup\s+kavali\b/.test(rest)) return { kind: "video-link-setup", url: urlM[0] };
     return null; // a bare / read-this link stays browse
@@ -12923,7 +12927,7 @@ function explicitChatIntent(text) {
        .replace(/\b(?:delete|remove)\s+(?:cheyyadaniki|cheyadaniki|cheyyataniki|cheyataniki|chese|chesey)\s+(?:feature|option|button)\b/g, "deletefeature")
        .replace(/\b(?:delete|remove)\s+(?:feature|option|button|functionality|function)\b/g, "deletefeature");
   {
-    const NEG = /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyakandi|cheyakandi|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapey|aapeyyi|aapandi|stop|cancel|never|no|not)\b|don't|\bdo\s+not\b/;
+    const NEG = /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyakandi|cheyakandi|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|aapandi|stop|cancel|never|no|not)\b|don't|\bdo\s+not\b/;
     // Destructive Supabase orders are NOT setup (2026-12-19 loop
     // probe: "supabase delete/disconnect/remove cheyu", "supabase lo
     // data delete cheyu" all started supabase SETUP + consent).
@@ -12961,7 +12965,7 @@ function explicitChatIntent(text) {
       // cheyu server/app/keys ni" split at the object left both
       // halves clean and routed SETUP/BUILD (2026-12-19 probes).
       clauses = clauses.flatMap(c => DROP(c)
-        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?|youtube|yt|instagram|insta|video|reel|short|mini|voice)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b|(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+){2,}(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?:frontend|front-end|backend|database)\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|setup|build|create|connect|cheyu|cheyyi|kavali)\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
+        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?|youtube|yt|instagram|insta|video|reel|short|mini|voice)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapey)\b|(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+){2,}(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapey)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?:frontend|front-end|backend|database)\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapey|setup|build|create|connect|cheyu|cheyyi|kavali)\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
         : [c]);
       const kept = [];
       // Last explicit mention wins (2026-12-19 loop probe): "app
@@ -13870,7 +13874,7 @@ function fullstackStageLine(plan, en) {
 function wholeTaskIdeaStages(raw) {
   const t = String(raw || "").toLowerCase();
   if (!t || /https?:\/\//.test(t)) return null;
-  if (/\b(vaddu|aapu|stop|cancel|never)\b|don't|\bdo\s+not\b/.test(t)) return null;
+  if (/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|stop|cancel|never)\b|don't|\bdo\s+not\b/.test(t)) return null;
   if (/\b(ayindha|ayyindha|ayipoyindha|status|progress|enni|unnaya|undha|ela|enti|emiti|enduku)\b/.test(t)) return null;
   if (/^\s*(how|what|why|when|where|eppudu)\b/.test(t) || /\bhow\s+to\b/.test(t)) return null;
   if (/\b(video|reel|short|thumbnail)\b/.test(t)) return null;
@@ -13988,7 +13992,7 @@ async function appIntakeHandle(env, u, raw, lang) {
   const en = lang === "en";
   const rec = parseRec(await env.KV.get(`appintake:${u.n}`).catch(() => null));
   if (!rec || Date.now() - (rec.at || 0) > 86400000) return null;
-  if (/^\s*(vaddu|aapu|aapeyyi|aapey|aapandi|stop|cancel|oddu)(\s+(le|cheyu|cheyyi|cheyyandi))?\s*[.!]*$/i.test(raw)
+  if (/^\s*(vaddu|vaddhu|aapu|aapeyi|aapeyyi|aapey|aapandi|stop|cancel|oddu)(\s+(le|cheyu|cheyyi|cheyyandi))?\s*[.!]*$/i.test(raw)
     || /^\s*(app\s+)?(build\s+)?(cheyyaku|cheyaku|cheyyakandi)\s*[.!]*$/i.test(raw)
     || /^\s*(nuvve|nuve|nuvvu)\s+(build|decide|chesko|cheyu|cheyyi)\s+(cheyyaku|cheyaku|cheyyakandi)\s*[.!]*$/i.test(raw)) {
     await env.KV.delete(`appintake:${u.n}`).catch(() => {});
@@ -14004,7 +14008,7 @@ async function appIntakeHandle(env, u, raw, lang) {
   { const sw = explicitChatIntent(raw);
     const switchKind = sw && (["server", "six-servers", "keys", "video-link-setup"].includes(sw.kind)
       || ((sw.kind === "supabase" || sw.kind === "fullstack") && /\b(setup|set\s*up|create|start|provision)\b/i.test(raw)));
-    const videoSwitch = !/\b(vaddu|vaddhu|cheyyaku|cheyaku|cheyyoddu|aapu|cancel|never)\b|don't/i.test(raw)
+    const videoSwitch = !/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|cancel|never)\b|don't/i.test(raw)
       && !/\b(app|feature|features)\b/i.test(raw)
       && ((/\b(youtube|instagram|insta)\b/i.test(raw) && /\b(upload|post|pettu|pampinchu)\b/i.test(raw))
         || (/\b(video|reel|short)\b/i.test(raw) && /\b(cheyu|cheyyi|make|create|kavali)\b/i.test(raw)));
@@ -14014,7 +14018,7 @@ async function appIntakeHandle(env, u, raw, lang) {
     // order — it must never start account creation/screen task.
     const featureAnswer = /\b(feature|features)\b/i.test(raw);
     const taskSwitch = !featureAnswer
-      && !/\b(vaddu|vaddhu|cheyyaku|cheyaku|cheyyoddu|aapu|cancel|never)\b|don't/i.test(raw)
+      && !/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|cancel|never)\b|don't/i.test(raw)
       && ((/\b(account|signup|sign\s*up)\b/i.test(raw) && /\b(create|cheyu|cheyyi|open|kavali)\b/i.test(raw))
         || (/\b(image|photo|picture|poster|thumbnail)\b/i.test(raw) && /\b(create|generate|cheyu|cheyyi|make|kavali)\b/i.test(raw))
         || (/\bwhatsapp\b/i.test(raw) && /\b(message|msg)\b/i.test(raw) && /\b(pampu|pampinchu|send|cheyu|cheyyi)\b/i.test(raw)));
@@ -14114,7 +14118,7 @@ function taskSurfaceRoute(raw) {
   // finishes on that phone without the user.
   if (/\b(account|signup|sign[- ]?up|register|registration)\b/.test(t) && /\b(create|cheyu|cheyyi|open|chesko|start|kavali)\b/.test(t)
       && !/\baccounts?\b[^.?!]{0,30}\b(delete|remove|disconnect|close|teeseyyi|theeseyyi)\b|\b(delete|remove|disconnect|close)\b[^.?!]{0,20}\baccounts?\b/.test(t)
-      && !/\baccounts?\b[^.?!]{0,30}\b(cheyyaku|cheyaku|vaddu|vaddhu|oddu|kaadhu|kadhu)\b|\b(cheyyaku|cheyaku|vaddu|vaddhu|oddu)\b[^.?!]{0,20}\baccounts?\b/.test(t)
+      && !/\baccounts?\b[^.?!]{0,30}\b(cheyyaku|cheyaku|vaddu|vaddhu|oddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey)\b|\b(cheyyaku|cheyaku|vaddu|vaddhu|oddu|aapu|aapeyi|aapeyyi|aapey)\b[^.?!]{0,20}\baccounts?\b/.test(t)
       && !/\b(feature|features)\b/.test(t)
       && !(/\b(app|application)\b/.test(t) && /\b(build|create|make|develop)\b/.test(t) && !/\bapp\s+lo\b/.test(t))) {
     // "account delete cheyu" / negated / app-feature answers are NOT
@@ -14140,7 +14144,7 @@ function screenTaskOrder(raw) {
   // clauses like explicitChatIntent; only the positive remainder
   // may route ("post cheyyaku kaani story pettu" -> story only),
   // and the mini goal carries that remainder, never the negation.
-  const NEG = /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyakandi|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapey|aapeyyi|stop|cancel|never)\b|don't|\bdo\s+not\b/;
+  const NEG = /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyakandi|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|stop|cancel|never)\b|don't|\bdo\s+not\b/;
   // "<obj> delete cheyu account create cheyu": the delete clause is
   // destructive-only, the positive remainder is the order (2026-12-19
   // probe: account remainder never reached mini).
