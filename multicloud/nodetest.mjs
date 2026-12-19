@@ -1,0 +1,11 @@
+import { julieNodeFetch } from "./julie-node.mjs";
+let pass=0, fail=0; const t=(n,c)=>{c?pass++:fail++;console.log((c?"PASS":"FAIL")+" "+n)};
+let r=await julieNodeFetch(new Request("https://x/api/health")); t("health", r.ok && (await r.json()).ok);
+r=await julieNodeFetch(new Request("https://x/api/health-state")); const hs=await r.json(); t("health-state write+readback", r.ok && hs.state===true);
+r=await julieNodeFetch(new Request("https://x/api/version")); t("version", r.ok);
+r=await julieNodeFetch(new Request("https://x/api/chat",{method:"POST",body:"{}"})); t("chat no pool honest 503", r.status===503);
+process.env.JULIE_POOL="https://divya.n8n00101.workers.dev/api,https://julie-backup-4.blindworld632.workers.dev/api";
+r=await julieNodeFetch(new Request("https://x/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:"hi"})})); const txt=await r.text();
+t("chat shifts to healthy pool server (status "+r.status+" served-by "+(r.headers.get("x-julie-served-by")||"none")+")", r.status<500 && !!r.headers.get("x-julie-served-by"));
+console.log("chat resp:", txt.slice(0,200));
+console.log(pass+"/"+(pass+fail)); process.exit(fail?1:0);
