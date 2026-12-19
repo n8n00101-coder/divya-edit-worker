@@ -218,5 +218,47 @@ for (const w of ["rating", "review"]) {
 { const { n, s, txt } = await waCase("review test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
   ck(`WA upload+mini pend review test aapu -> test stop only, both kept`, /test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
+// --- H. recently-viewed / recent (dec19 22:49 loop) ---
+{ const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, "recently viewed test cheyu"); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:recently-viewed`);
+  ck(`app "recently viewed test cheyu" -> built-in pass (recent section+saved list), nothing created`, /recently-viewed test pass/i.test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json); }
+{ const u = freshUser(); const r = await chat(u, "recent test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`app "recent test cheyu" -> recently-viewed pass`, /recently-viewed test pass/i.test(reply) && noShopSideEffects(), r.json); }
+{ const u = freshUser(); const r = await chat(u, "recently viewed check cheyyi"); const reply = (r.json && r.json.reply) || "";
+  ck(`app "recently viewed check cheyyi" -> recently-viewed pass`, /recently-viewed test pass/i.test(reply) && noShopSideEffects(), r.json); }
+for (const w of ["recently viewed test vaddu", "recent test cheyyaku", "recently viewed test aapu", "recent test aapeyi"]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, /test cheyyaledhu|test aapesa/i.test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "recently viewed test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "recently viewed test aapu" -> test stop only, both kept`, /test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "recent test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "recent test vaddu" -> decline only, ask+pend kept`, /test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+{ const u = freshUser(); await chat(u, "recently viewed test cheyu");
+  const r = await chat(u, "recently viewed test status enti"); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "recently viewed test status" -> last pass`, /recently-viewed test: pass/i.test(reply), r.json); }
+{ const u = freshUser(); const r = await chat(u, "recent test status enti"); const reply = (r.json && r.json.reply) || "";
+  ck(`never ran "recent test status" -> honest not-run`, /run cheyyaledhu/i.test(reply), r.json); }
+{ const u = freshUser(); const r = await chat(u, "recently viewed test feature kavali"); const reply = (r.json && r.json.reply) || "";
+  ck(`"recently viewed test feature kavali" -> not a test run`, !/recently-viewed test (pass|fail)/.test(reply) && !store.get(`shoptest:${u.num}:recently-viewed`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "recent video test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"recent video test cheyu" -> not shop recently-viewed (neighbour kept)`, !/recently-viewed test (pass|fail)/.test(reply) && !store.get(`shoptest:${u.num}:recently-viewed`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "history test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"history test cheyu" -> still histprof handler (shop kaadhu)`, /history/i.test(reply) && reply.trim() !== "Sare." && !store.get(`shoptest:${u.num}:recently-viewed`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "recent orders test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"recent orders test cheyu" -> not shop recently-viewed (neighbour kept)`, !/recently-viewed test (pass|fail)/.test(reply) && !store.get(`shoptest:${u.num}:recently-viewed`), r.json); }
+{ const { txt } = await waCase("recently viewed test cheyu"); ck(`WA recently viewed test -> built-in pass`, /recently-viewed test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("recent test cheyu"); ck(`WA recent test -> built-in pass`, /recently-viewed test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("recently viewed test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend recently viewed test aapu -> test stop only, both kept`, /test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
+{ const u = freshUser(); const r = await chat(u, "recently viewed history test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"recently viewed history test cheyu" -> shop recently-viewed pass`, /recently-viewed test pass/i.test(reply) && noShopSideEffects(), r.json); }
+{ const u = freshUser(); const r = await chat(u, "recent history test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"recent history test cheyu" -> still histprof (shop kaadhu)`, /history/i.test(reply) && !store.get(`shoptest:${u.num}:recently-viewed`), r.json); }
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);
