@@ -883,5 +883,49 @@ for (const [w, kind] of [["flash sale", "flash-sale"], ["wallet", "wallet"]]) {
 { const { n, s, txt } = await waCase("wallet test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
   ck(`WA upload+mini pend wallet test aapu -> test stop only, both kept`, /wallet test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
+
+// --- Y. notify-me/price-drop + subscription/subscribe&save (dec20 loop) ---
+for (const [w, kind] of [["notify me test cheyu", "notify"], ["notify-me check cheyyi", "notify"], ["price drop alert test cheyu", "notify"], ["price-drop test cheyu", "notify"], ["back in stock notify test cheyu", "notify"], ["notify notification test cheyu", "notify"], ["subscription test cheyu", "subscription"], ["subscribe and save test cheyu", "subscription"], ["subscribe & save check cheyyi", "subscription"], ["auto reorder test cheyu", "subscription"], ["subscription plan test cheyu", "subscription"], ["premium subscription test cheyu", "subscription"]]) {
+  const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:${kind}`);
+  ck(`app "${w}" -> ${kind} built-in pass, nothing changed/paid/sent`, new RegExp(`${kind} test pass`, "i").test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json);
+}
+for (const [w, kind] of [["notify me test vaddu", "notify"], ["price drop test aapeyi", "notify"], ["subscription test aapu", "subscription"], ["subscribe and save test vaddu", "subscription"]]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, new RegExp(`${kind} test (cheyyaledhu|aapesa)`, "i").test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "notify me test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "notify me test aapu" -> test stop only, both kept`, /notify test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "subscription test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "subscription test vaddu" -> decline only, ask+pend kept`, /subscription test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+for (const [w, kind] of [["notify me", "notify"], ["subscription", "subscription"]]) {
+  const u = freshUser(); await chat(u, `${w} test cheyu`);
+  const r = await chat(u, `${w} test status enti`); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "${w} test status" -> last pass`, new RegExp(`${kind} test: pass`, "i").test(reply), r.json);
+  const u2 = freshUser(); const r2 = await chat(u2, `${w} test status enti`); const reply2 = (r2.json && r2.json.reply) || "";
+  ck(`never ran "${w} test status" -> honest not-run`, new RegExp(`${kind} test run cheyyaledhu`, "i").test(reply2), r2.json);
+  const u3 = freshUser(); const r3 = await chat(u3, `${w} test feature kavali`); const reply3 = (r3.json && r3.json.reply) || "";
+  ck(`"${w} test feature kavali" -> not a test run`, !new RegExp(`${kind} test (pass|fail)`).test(reply3) && !store.get(`shoptest:${u3.num}:${kind}`), r3.json);
+}
+{ const u = freshUser(); const r = await chat(u, "notification test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"notification test cheyu" -> still memnotif notification (notify kaadhu)`, /notification/i.test(reply) && reply.trim() !== "Sare." && !store.get(`shoptest:${u.num}:notify`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "plan test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"plan test cheyu" -> still remplan plan (subscription kaadhu)`, /plan/i.test(reply) && reply.trim() !== "Sare." && !store.get(`shoptest:${u.num}:subscription`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "premium test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"premium test cheyu" -> still remplan premium (subscription kaadhu)`, /premium/i.test(reply) && reply.trim() !== "Sare." && !store.get(`shoptest:${u.num}:subscription`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "price test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"price test cheyu" -> still menu price (notify kaadhu)`, /price test pass/i.test(reply) && !store.get(`shoptest:${u.num}:notify`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "stock test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"stock test cheyu" -> still shop stock (notify kaadhu)`, /stock test pass/i.test(reply) && !store.get(`shoptest:${u.num}:notify`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "reorder test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"reorder test cheyu" -> still shop reorder (subscription kaadhu)`, /reorder test pass/i.test(reply) && !store.get(`shoptest:${u.num}:subscription`), r.json); }
+{ const { txt } = await waCase("notify me test cheyu"); ck(`WA notify me test -> built-in pass`, /notify test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("subscription test cheyu"); ck(`WA subscription test -> built-in pass`, /subscription test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("subscription test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend subscription test aapu -> test stop only, both kept`, /subscription test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);
