@@ -12856,7 +12856,7 @@ function explicitChatIntent(text) {
   // unna app build cheyu", "keys delete feature unna app" must
   // still BUILD (and add no keys stage). Fold the phrase first.
   t = t.replace(/\b(?:api\s+)?keys?\s+(?:delete|remove)\s+(?:feature|option|button|functionality|function)\b/g, "deletefeature")
-       .replace(/\b(?:delete|remove)\s+(?:cheyyadaniki|cheyadaniki|chese)\s+(?:feature|option|button)\b/g, "deletefeature")
+       .replace(/\b(?:delete|remove)\s+(?:cheyyadaniki|cheyadaniki|cheyyataniki|cheyataniki|chese|chesey)\s+(?:feature|option|button)\b/g, "deletefeature")
        .replace(/\b(?:delete|remove)\s+(?:feature|option|button|functionality|function)\b/g, "deletefeature");
   {
     const NEG = /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyakandi|cheyakandi|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapey|aapeyyi|aapandi|stop|cancel|never|no|not)\b|don't|\bdo\s+not\b/;
@@ -12890,18 +12890,41 @@ function explicitChatIntent(text) {
       // delete..server). Mark the boundary; a delete-FIRST order
       // ("delete cheyu app ni") has no object before the verb, so
       // no boundary is marked and the object stays with the verb.
-      t = t.replace(/(\b(?:app|application|api\s+keys?|keys?|servers?|supabase)\b[^,;]{0,40}?\b(?:delete|remove|disconnect|uninstall|drop|revoke|teeseyyi|theeseyyi|teeseyi)\b\s+(?:(?:cheyu|cheyyi|chey)\s+)?)(?=(?:api\s+keys?|keys|app|application|servers?|supabase|full[\s-]?stack)\b)/g, "$1, ");
+      t = t.replace(/(\b(?:app|application|api\s+keys?|keys?|servers?|supabase)\b[^,;]{0,40}?\b(?:delete|remove|disconnect|uninstall|drop|revoke|teeseyyi|theeseyyi|teeseyi)\b\s+(?:(?:cheyu|cheyyi|chey)\s+)?)(?=(?:api\s+keys?|keys|app|application|servers?|supabase|full[\s-]?stack)\b|(?:gemini|groq|cloudflare|ai\s+studio)\s+(?:setup|connect|keys?|account)\b)/g, "$1, ");
       let clauses = t.split(/[,;]|\bkaani\b/);
       // "keys vaddu server setup cheyu" (no comma): split at kind starts
       // Never split a destructive verb from its object: "delete
       // cheyu server/app/keys ni" split at the object left both
       // halves clean and routed SETUP/BUILD (2026-12-19 probes).
       clauses = clauses.flatMap(c => DROP(c)
-        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
+        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase)\b|(?:gemini|groq|cloudflare|ai\s+studio)\s+(?:setup|connect|keys?|account)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
         : [c]);
       const kept = [];
-      for (const c of clauses) {
-        if (!DROP(c)) { kept.push(c); continue; }
+      // Last explicit mention wins (2026-12-19 loop probe): "app
+      // delete chesi kotha app build cheyu" / "keys delete cheyu
+      // gemini setup cheyu" is a RECREATE order — the positive
+      // clause after the delete clause must route (provider name
+      // preserved). A delete clause AFTER the positive clause
+      // still wins (fail-closed null / stage excluded).
+      const delAt = {};
+      let loneCancel = false;
+      clauses.forEach((c, i) => {
+        if (!DROP(c)) {
+          const fs = /\bfull[\s-]?stack\b/.test(c);
+          const orders = {
+            frontend: fs || (/\b(app|application|frontend|front-end)\b/.test(c) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(c)),
+            keys: fs || /\b(api\s*keys?|keys)\b/.test(c) || /\b(gemini|groq|cloudflare|ai\s+studio)\s+(setup|connect|keys?|account)\b/.test(c),
+            server: fs || (/\bservers?\b/.test(c) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(c)),
+            supabase: fs || /\bsupabase\b/.test(c),
+          };
+          for (const k of Object.keys(orders))
+            if (orders[k] && delAt[k] !== undefined && delAt[k] < i) { delStages.delete(k); negStages.delete(k); }
+          kept.push(c); return;
+        }
+        if (APP_DEL.test(c)) delAt.frontend = i;
+        if (KEYS_DEL.test(c)) delAt.keys = i;
+        if (SRV_DEL.test(c)) delAt.server = i;
+        if (SB_DEL.test(c)) delAt.supabase = i;
         // Remember WHICH stage was refused: "fullstack app build
         // cheyu supabase vaddu" must not re-add supabase via fsWord.
         if (/\bservers?\b/.test(c)) negStages.add("server");
@@ -12911,9 +12934,10 @@ function explicitChatIntent(text) {
         if (APP_DEL.test(c)) delStages.add("frontend");
         if (KEYS_DEL.test(c)) delStages.add("keys");
         const rest = c.replace(new RegExp(NEG.source, "g"), " ").replace(/\b(cheyu|cheyyi|chey|setup|please|inkaa|inka)\b/g, " ").trim();
-        if (!rest && !SB_DEL.test(c) && !SRV_DEL.test(c) && !APP_DEL.test(c) && !KEYS_DEL.test(c)) return null; // lone "vaddu/cheyyaku" cancels all
+        if (!rest && !SB_DEL.test(c) && !SRV_DEL.test(c) && !APP_DEL.test(c) && !KEYS_DEL.test(c)) loneCancel = true; // lone "vaddu/cheyyaku" cancels all
         // negated/destructive clause dropped; positive clauses survive
-      }
+      });
+      if (loneCancel) return null;
       t = kept.join(" , ").trim();
       if (!t) return null;
     }
