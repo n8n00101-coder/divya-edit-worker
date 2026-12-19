@@ -12890,14 +12890,14 @@ function explicitChatIntent(text) {
       // delete..server). Mark the boundary; a delete-FIRST order
       // ("delete cheyu app ni") has no object before the verb, so
       // no boundary is marked and the object stays with the verb.
-      t = t.replace(/(\b(?:app|application|api\s+keys?|keys?|servers?|supabase)\b[^,;]{0,40}?\b(?:delete|remove|disconnect|uninstall|drop|revoke|teeseyyi|theeseyyi|teeseyi)\b\s+(?:(?:cheyu|cheyyi|chey)\s+)?)(?=(?:api\s+keys?|keys|app|application|servers?|supabase|full[\s-]?stack)\b|(?:gemini|groq|cloudflare|ai\s+studio)\s+(?:setup|connect|keys?|account)\b)/g, "$1, ");
+      t = t.replace(/(\b(?:app|application|api\s+keys?|keys?|servers?|supabase|accounts?)\b[^,;]{0,40}?\b(?:delete|remove|disconnect|uninstall|drop|revoke|teeseyyi|theeseyyi|teeseyi)\b\s+(?:(?:cheyu|cheyyi|chey)\s+)?)(?=(?:api\s+keys?|keys|app|application|servers?|supabase|accounts?|full[\s-]?stack)\b|(?:gemini|groq|cloudflare|ai\s+studio)\s+(?:setup|connect|keys?|account|kavali)\b)/g, "$1, ");
       let clauses = t.split(/[,;]|\bkaani\b/);
       // "keys vaddu server setup cheyu" (no comma): split at kind starts
       // Never split a destructive verb from its object: "delete
       // cheyu server/app/keys ni" split at the object left both
       // halves clean and routed SETUP/BUILD (2026-12-19 probes).
       clauses = clauses.flatMap(c => DROP(c)
-        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase)\b|(?:gemini|groq|cloudflare|ai\s+studio)\s+(?:setup|connect|keys?|account)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
+        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:gemini|groq|cloudflare|ai\s+studio)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?)\b|(?:gemini|groq|cloudflare|ai\s+studio)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
         : [c]);
       const kept = [];
       // Last explicit mention wins (2026-12-19 loop probe): "app
@@ -12913,7 +12913,7 @@ function explicitChatIntent(text) {
           const fs = /\bfull[\s-]?stack\b/.test(c);
           const orders = {
             frontend: fs || (/\b(app|application|frontend|front-end)\b/.test(c) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(c)),
-            keys: fs || /\b(api\s*keys?|keys)\b/.test(c) || /\b(gemini|groq|cloudflare|ai\s+studio)\s+(setup|connect|keys?|account)\b/.test(c),
+            keys: fs || /\b(api\s*keys?|keys)\b/.test(c) || /\b(gemini|groq|cloudflare|ai\s+studio)\s+(setup|connect|keys?|account|kavali)\b/.test(c),
             server: fs || (/\bservers?\b/.test(c) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(c)),
             supabase: fs || /\bsupabase\b/.test(c),
           };
@@ -13019,7 +13019,7 @@ function explicitChatIntent(text) {
   const provider = setupProviderInText(t);
   if (/\b(api\s*keys?|ai\s+model\s+keys?|model\s+keys?|keys)\b/.test(t) && !delStages.has("keys")) return { kind: "keys", provider: provider || null };
   if (/\bkey\b/.test(t) && /\b(api|ai|model|setup|create|add|connect)\b/.test(t) && !delStages.has("keys")) return { kind: "keys", provider: provider || null };
-  if (provider && /\b(setup|connect|conncet|account)\b/.test(t) && !delStages.has("keys")) return { kind: "keys", provider };
+  if (provider && /\b(setup|connect|conncet|account|kavali)\b/.test(t) && !delStages.has("keys") && !/\b(video|reel|short)\b/.test(t)) return { kind: "keys", provider }; // "gemini kavali" alone / after a delete clause is a provider keys order (2026-12-19 probe: fell to brain)
   return null;
 }
 async function chatPendingJob(env, n, kind, data) {
@@ -14006,10 +14006,20 @@ function taskSurfaceRoute(raw) {
   // recover), Julie herself, user not involved. Where "user kavali"
   // would normally be said, Julie puts mini there instead and
   // finishes on that phone without the user.
-  if (/\b(account|signup|sign[- ]?up|register|registration)\b/.test(t) && /\b(create|cheyu|cheyyi|open|chesko|start)\b/.test(t)) {
-    if (/\b(phone lo|mobile lo|app lo|app lone|mini|device|sms|yes prompt|yes click|mobile number|phone number verify)\b/.test(t))
-      return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, humanized: true, reason: "account creation needs user's phone/device/Yes/SMS/app — humanized mini, user not involved" };
-    return { ...base, route: "api", surface: "own-server", needsScreen: false, fallback: "mini-if-screen-step", reason: "account creation API/server route first; humanized mini only if a phone/Yes/OTP/app step appears" };
+  if (/\b(account|signup|sign[- ]?up|register|registration)\b/.test(t) && /\b(create|cheyu|cheyyi|open|chesko|start|kavali)\b/.test(t)
+      && !/\baccounts?\b[^.?!]{0,30}\b(delete|remove|disconnect|close|teeseyyi|theeseyyi)\b|\b(delete|remove|disconnect|close)\b[^.?!]{0,20}\baccounts?\b/.test(t)
+      && !/\baccounts?\b[^.?!]{0,30}\b(cheyyaku|cheyaku|vaddu|vaddhu|oddu|kaadhu|kadhu)\b|\b(cheyyaku|cheyaku|vaddu|vaddhu|oddu)\b[^.?!]{0,20}\baccounts?\b/.test(t)
+      && !/\b(feature|features)\b/.test(t)
+      && !(/\b(app|application)\b/.test(t) && /\b(build|create|make|develop)\b/.test(t) && !/\bapp\s+lo\b/.test(t))) {
+    // "account delete cheyu" / negated / app-feature answers are NOT
+    // creation (2026-12-19 probe: surface said account creation for
+    // a delete order). A generic signup is screen work — form, OTP,
+    // Yes — so Julie herself does it in mini; only an explicit
+    // "api tho" order keeps the API/server route (no API signup
+    // handler exists, so api-first generic fell through to brain).
+    if (/\bapi\b/.test(t) && !/\b(phone lo|mobile lo|app lo|app lone|mini|device|sms|yes prompt|yes click|mobile number|phone number verify)\b/.test(t))
+      return { ...base, route: "api", surface: "own-server", needsScreen: false, fallback: "mini-if-screen-step", reason: "account creation API/server route first; humanized mini only if a phone/Yes/OTP/app step appears" };
+    return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, humanized: true, reason: "account creation is screen work (form/OTP/Yes) — humanized mini, Julie herself, user not involved" };
   }
   if (/\b(server setup|api keys?|keys setup|supabase|app build|video|reel create)\b/.test(t))
     return { ...base, route: "api", surface: "own-server", needsScreen: false, reason: "API/server route first; mini only if a screen step appears" };
@@ -14025,10 +14035,19 @@ function screenTaskOrder(raw) {
   // may route ("post cheyyaku kaani story pettu" -> story only),
   // and the mini goal carries that remainder, never the negation.
   const NEG = /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyakandi|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapey|aapeyyi|stop|cancel|never)\b|don't|\bdo\s+not\b/;
+  // "<obj> delete cheyu account create cheyu": the delete clause is
+  // destructive-only, the positive remainder is the order (2026-12-19
+  // probe: account remainder never reached mini).
+  t = t.replace(/^\s*(?:app|application|api\s+keys?|keys?|servers?|supabase|accounts?)\b[^,;]{0,40}?\b(?:delete|remove|disconnect|uninstall|drop|revoke)\b\s+(?:(?:cheyu|cheyyi|chey)\s+)?(?=(?:accounts?|instagram|insta|youtube|yt)\b)/, "");
   if (NEG.test(t)) {
     const kept = [];
     let droppedPlatform = "";
-    for (const c of t.split(/[,;]|\bkaani\b/)) {
+    // "account create cheyu keys setup cheyyaku": split at kind
+    // starts so the negated tail cannot kill the positive head.
+    const parts = t.split(/[,;]|\bkaani\b/).flatMap(c => NEG.test(c)
+      ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:gemini|groq|cloudflare|ai\s+studio)\s+)(?:api\s+keys?|keys|servers?|supabase|accounts?|app|application)\b|(?:gemini|groq|cloudflare|ai\s+studio)\s+(?:setup|connect|keys?|account|kavali)\b)/)
+      : [c]);
+    for (const c of parts) {
       if (!NEG.test(c)) { kept.push(c); continue; }
       // "youtube kaadhu instagram lo pettu" (no comma): the part
       // after kaadhu is the real order, the part before is negated.
