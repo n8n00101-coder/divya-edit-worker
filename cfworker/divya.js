@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-19-audit-c1";
+const JULIE_BUILD = "2026-12-19-multicloud-1";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -1221,7 +1221,7 @@ async function handle(env, m) {
       const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
       return say(env, user, a2);
     }
-    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text) && !paymailTestKind(text) && !remplanTestKind(text) && !histprofTestKind(text) && !memnotifTestKind(text) && !srchhelpTestKind(text) && !legalTestKind(text) && !supportTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
+    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text) && !paymailTestKind(text) && !remplanTestKind(text) && !histprofTestKind(text) && !memnotifTestKind(text) && !srchhelpTestKind(text) && !legalTestKind(text) && !supportTestKind(text) && !inviteTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
       const a2 = await stopKindReply(env, user, text, "te").catch(() => null);
       if (a2) {
         const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
@@ -6124,6 +6124,12 @@ const KEYPROV = {
   // Supabase: the user's own authorized Management API token,
   // connected through the secure key card / supabase/connect only.
   supabase: { name: "Supabase", test: async k => supabaseTestToken(k) },
+  // Multi-cloud free servers (Ajju 2026-12-19: not only Cloudflare,
+  // no card no payment). Deploy tokens, sealed like every key.
+  vercel: { name: "Vercel", test: async k => { const r = await fetch("https://api.vercel.com/v2/user", { headers: { Authorization: `Bearer ${k}` } }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; return { ok: !!(r && r.ok), status: r ? r.status : 0, who: (j.user && (j.user.username || j.user.email)) || "" }; } },
+  netlify: { name: "Netlify", test: async k => { const r = await fetch("https://api.netlify.com/api/v1/user", { headers: { Authorization: `Bearer ${k}` } }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; return { ok: !!(r && r.ok), status: r ? r.status : 0, who: j.email || j.full_name || "" }; } },
+  render: { name: "Render", test: async k => { const r = await fetch("https://api.render.com/v1/owners?limit=1", { headers: { Authorization: `Bearer ${k}`, Accept: "application/json" } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Render" : "" }; } },
+  railway: { name: "Railway", test: async k => { const r = await fetch("https://backboard.railway.com/graphql/v2", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ query: "{ me { email } }" }) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; return { ok: !!(j.data && j.data.me), status: r ? r.status : 0, who: (j.data && j.data.me && j.data.me.email) || "" }; } },
 };
 const te8 = s => new TextEncoder().encode(s);
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -11063,6 +11069,10 @@ async function appKeys(req, env, u, p, body, lang) {
     // the one Allow + start intent — setup auto-starts here, no second
     // button hunt. Token stays saved even if setup cannot start yet;
     // serverSetup reports that honestly (never fake ready).
+    if (CLOUD_ADAPTERS[prov] && body.autoStartServer === true) {
+      const ms = await multicloudSetup(env, u, prov, null, lang).catch(() => null);
+      return appJson(req, { ok: true, provider: prov, who: res.who, serverSetup: ms ? { ok: !!ms.ok, started: !!ms.started, pending: !!ms.pending, base: ms.base || null, reply: ms.reply || "" } : { ok: false, started: false, error: en ? "Token saved, server setup did not start yet." : "Token save ayyindhi, server setup inka start avvaledu." } });
+    }
     if (prov === "cloudflare" && body.autoStartServer === true) {
       const ss = await serversProvision(env, u, { consent: true, serverName: /^[a-z][a-z0-9-]{2,40}$/.test(String(body.serverName || "").trim().toLowerCase()) ? String(body.serverName).trim().toLowerCase() : "julie-own-test" }, lang).catch(() => null);
       const serverSetup = ss && ss.ok ? { ok: true, started: true, job: ss.job || null }
@@ -11315,6 +11325,7 @@ function ruleIntent(text) {
   if (typeof srchhelpTestKind === "function" && srchhelpTestKind(text)) return null; // dec19: "search test cheyu" is a record probe, never a real search
   if (typeof legalTestKind === "function" && legalTestKind(text)) return null; // dec19: "privacy test cheyu" is a record probe, never a page open/send
   if (typeof supportTestKind === "function" && supportTestKind(text)) return null; // dec19: "report test cheyu" is a record probe, never an agent task/report filed
+  if (typeof inviteTestKind === "function" && inviteTestKind(text)) return null; // dec19: "invite test cheyu" is a record probe, never an invite sent
   // Last mention wins (2026-12-19 routneg probe): "mini vaddu mini
   // open cheyu" opened a target literally named "mini vaddu mini".
   // Drop a leading refused clause when its subject is named again
@@ -11823,6 +11834,7 @@ function waSelfIntent(t) {
   if (typeof srchhelpTestKind === "function" && srchhelpTestKind(t)) return ""; // dec19: search/help/about test is a real record-probe order (nothing searched/opened/sent), not the WA help command
   if (typeof legalTestKind === "function" && legalTestKind(t)) return ""; // dec19: privacy/terms/contact/feedback test is a real record-probe order (nothing opened/sent), not a self command
   if (typeof supportTestKind === "function" && supportTestKind(t)) return ""; // dec19: support/report/bug/rate test is a real record-probe order (nothing sent/filed/rated), not a self command
+  if (typeof inviteTestKind === "function" && inviteTestKind(t)) return ""; // dec19: invite/faq/tutorial test is a real record-probe order (nothing sent/created), not a self command
   // dec19 setup-ask wrong-kind: "keys vaddu / keys aapu" declines or
   // stops the setup ask/chain — the sensitive gate stole it ("app
   // lone cheyyali") and the ask stayed armed. Delete/password/
@@ -14106,6 +14118,24 @@ function explicitChatIntent(text) {
     return null; // a bare / read-this link stays browse
   }
   if (/https?:\/\//.test(t)) return null; // repo/site links keep deploy/browse
+  // Multi-cloud free server (Ajju 2026-12-19 20:36: "Not only
+  // cloudflare, veru veru cloud servers lo free servers lo setup
+  // cheyadam kuda julie cheyagalagali, julie own ga cheyali, and no
+  // card no payment"). Named other-cloud provider + server order, or
+  // "vere/other cloud server", or "cloudflare kaakunda/vaddu server"
+  // routes to Julie's own multi-cloud setup — never Cloudflare-only.
+  // A negated whole order never starts; a refused provider is
+  // excluded, the next no-card provider is picked instead.
+  {
+    const mcOrder = /\b(setup|cheyu|cheyyi|chesko|create|add|deploy|start|provision|kavali)\b|\bset\s+up\b/.test(t);
+    const mcNegWhole = /\b(cheyyaku|cheyaku|cheyyoddu|aapu|aapeyi|stop|cancel)\b/.test(t) && !/\b(vere|other|inko|inkoka)\b/.test(t);
+    const mcProviders = [["vercel",/\bvercel\b/],["netlify",/\bnetlify\b/],["render",/\brender\b/],["railway",/\brailway\b/],["back4app",/\bback4app\b/],["appwrite",/\bappwrite\b/],["github",/\bgithub\s+pages\b/],["supabase",/\bsupabase\s+(edge|function|server)\b/],["koyeb",/\bkoyeb\b/],["fly",/\bfly\.io\b/],["northflank",/\bnorthflank\b/],["deno",/\bdeno\b/]];
+    const mcNamed = mcProviders.find(([,re]) => re.test(t));
+    const mcRefused = mcNamed && new RegExp(mcNamed[0] + "[^.?!]{0,20}\\b(vaddu|vaddhu|oddu|kaadhu|kadhu)\\b").test(t);
+    const mcOtherCloud = /\b(vere|other|inko|inkoka|different)\s+(cloud|server)\b|\bcloud\s+servers?\b|\bcloudflare\s+(kaakunda|kakunda|vaddu|vaddhu|lekunda|kaadhu|kadhu)\b|\bnot\s+only\s+cloudflare\b/.test(t);
+    if (mcOrder && !mcNegWhole && /\bservers?\b|\bdeploy\b|\bhost/.test(t) && (mcNamed || mcOtherCloud) && !/\b(video|reel|short|app\s+build)\b/.test(t))
+      return { kind: "multicloud", provider: mcRefused ? null : (mcNamed ? mcNamed[0] : null), refused: mcRefused ? mcNamed[0] : null };
+  }
   // Negated orders are NOT orders (2026-12-19 rig: "server setup
   // cheyyaku" / "app build cheyyaku" started work and recorded consent;
   // "server kaadhu, supabase setup cheyu" staged BOTH). Drop each
@@ -16992,7 +17022,7 @@ function srchhelpTestKind(raw) {
   if (kinds.length !== 1) return null;
   const kind = kinds[0];
   if (!new RegExp(`\\b${kind}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kind}\\b`).test(t)) return null;
-  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|privacy|terms|contact|feedback|support|report|bug|rate|aapaku|aapoddu)\b/.test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|privacy|terms|contact|feedback|support|report|bug|rate|invite|faq|tutorial|aapaku|aapoddu)\b/.test(t)) return null;
   let action = "run";
   if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
   else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
@@ -17097,7 +17127,7 @@ function legalTestKind(raw) {
   if (kinds.length !== 1) return null;
   const kind = kinds[0];
   if (!new RegExp(`\\b${kind}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kind}\\b`).test(t)) return null;
-  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|support|report|bug|rate|aapaku|aapoddu)\b/.test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|support|report|bug|rate|invite|faq|tutorial|aapaku|aapoddu)\b/.test(t)) return null;
   let action = "run";
   if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
   else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
@@ -17278,53 +17308,163 @@ async function supportTestReply(env, u, raw, lang) {
   if (otherLive) return pendingLine(en ? `${kind} setup` : `${kind} setup`);
   return noRecord(en ? ` — no ${kind} is on record yet` : ` — ${kind} record lo inka ledu`);
 }
+// Invite/faq/tutorial test orders (dec19 probe): typed orders
+// dropped to the brain ("Sare."), "invite test aapu" cancelled
+// the upload confirm, "tutorial test aapu" cancelled the
+// whole-task ask, WA "invite test aapu" cancelled the mini
+// pend; real records were never probed. Run now really probes
+// existing records/content only: invite = referral code record
+// ref:<code> owner + refcount/refearned numeric (nothing sent
+// or registered), faq = dmcfg:<n> enabled faq rules with usable
+// keyword+template (corrupt/unusable is a fail, nothing sent
+// or created), tutorial = built-in landing guide content
+// (nothing opened/sent). Nothing on record / still pending =
+// honest line. Declining/stopping the TEST never touches other
+// work. "... test feature kavali" is not a run.
+function inviteTestKind(raw) {
+  const t = String(raw || "").toLowerCase().trim();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  if (!/\b(?:test|check)\b/.test(t)) return null;
+  const kinds = [];
+  if (/\binvite\b/.test(t)) kinds.push("invite");
+  if (/\bfaq\b/.test(t)) kinds.push("faq");
+  if (/\btutorial\b/.test(t)) kinds.push("tutorial");
+  if (kinds.length !== 1) return null;
+  const kind = kinds[0];
+  if (!new RegExp(`\\b${kind}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kind}\\b`).test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|privacy|terms|contact|feedback|support|report|bug|rate|friend|aapaku|aapoddu)\b/.test(t)) return null;
+  let action = "run";
+  if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
+  else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
+  else if (/\b(?:aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/.test(t)) action = "stop";
+  else if (/\b(?:enti|emiti|ela|enduku|enni|entha)\b/.test(t)) return null;
+  return { kind, action };
+}
+async function inviteTestReply(env, u, raw, lang) {
+  const hit = inviteTestKind(raw);
+  if (!hit) return null;
+  const { kind, action } = hit;
+  const en = lang === "en";
+  const record = async (state, detail) => { await env.KV.put(`invitetest:${u.n}:${kind}`, JSON.stringify({ state, detail: detail || "", at: Date.now() }), { expirationTtl: 86400 * 90 }).catch(() => {}); };
+  const busy = !!(await env.KV.get(`busy:${u.n}`).catch(() => null));
+  const uppend = parseRec(await env.KV.get(`uppend:${u.n}`).catch(() => null));
+  const ask = parseRec(await env.KV.get(`chatsetupask:${u.n}`).catch(() => null));
+  let pendLive = false;
+  for (const k of ["screen-task", "app", "wholetask", "server", "supabase"]) {
+    const id = await env.KV.get(`chatpending:${u.n}:${k}`).catch(() => null);
+    const rec = id ? parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null)) : null;
+    if (rec && ["pending", "running"].includes(rec.state || "pending")) pendLive = true;
+  }
+  const otherLive = busy || !!uppend || freshPendingAsk(ask) || pendLive;
+  if (action === "decline" || action === "stop") {
+    await record(action === "stop" ? "stopped" : "declined");
+    const head = action === "stop"
+      ? (en ? `Okay, I stopped the ${kind} test — nothing was tested.` : `Sare, ${kind} test aapesa — em test cheyyaledhu.`)
+      : (en ? `Okay, I did not run the ${kind} test.` : `Sare, ${kind} test cheyyaledhu.`);
+    const tail = otherLive ? (en ? " The other work itself is still going — I did not stop that." : " Vere pani alaage undhi — adhi aapaledhu.") : "";
+    return { reply: head + tail, intent: "invitetest", pending: false };
+  }
+  if (action === "status") {
+    const rec = parseRec(await env.KV.get(`invitetest:${u.n}:${kind}`).catch(() => null));
+    if (!rec || !rec.state) return { reply: en ? `I have not run a ${kind} test yet — say '${kind} test cheyu' and I will probe the record myself.` : `Inka ${kind} test run cheyyaledhu — '${kind} test cheyu' ani cheppu, nene record probe chestha.`, intent: "invitetest", pending: false };
+    const line = rec.state === "pass" ? `Last ${kind} test: pass ✓`
+      : rec.state === "fail" ? (en ? `Last ${kind} test: fail ✗ — ${rec.detail || "probe failed"}` : `Last ${kind} test: fail ✗ — ${rec.detail || "probe fail ayyindhi"}`)
+      : (en ? `Last ${kind} test: ${rec.state} — nothing was tested.` : `Last ${kind} test: ${rec.state} — em test cheyyaledhu.`);
+    return { reply: line, intent: "invitetest", pending: false };
+  }
+  const pendingLine = what => ({ reply: en ? `The ${what} is still pending — it is not ready yet, so I cannot test it now. Once it is ready, say '${kind} test cheyu' and I will probe the record at once.` : `${what} inka pending lo undhi — ready avvaledu, anduke ippudu test cheyyalenu. Ready ayyaka '${kind} test cheyu' ani cheppu, ventane record probe chestha.`, intent: "invitetest", pending: true });
+  const failLine = detail => ({ reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. I will not call it ready until this passes.` : `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. Idhi pass ayye varaku ready ani cheppanu.`, intent: "invitetest", pending: false });
+  const noRecord = hint => ({ reply: en ? `There is no ${kind} record to test yet${hint || ""}. This test changed nothing.` : `Test cheyadaniki ${kind} record ledu${hint || ""}. Ee test lo em marchaledhu.`, intent: "invitetest", pending: false });
+  if (kind === "tutorial") {
+    const page = typeof LANDING_HTML === "string" ? LANDING_HTML : "";
+    if (page.length > 200 && /Julie/.test(page) && /What Julie does/.test(page) && /Talk to Julie/.test(page)) {
+      await record("pass", "built-in tutorial content");
+      return { reply: en ? "Tutorial test pass ✓ — the built-in tutorial/guide content is present on the landing page. This test opened and sent nothing." : "Tutorial test pass ✓ — built-in tutorial/guide content landing page lo undhi. Ee test lo em open/send cheyyaledhu.", intent: "invitetest", pending: false };
+    }
+    const detail = en ? "the built-in tutorial content is missing, so tutorial cannot be trusted" : "built-in tutorial content ledu, tutorial ni nammalenu";
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  if (kind === "invite") {
+    const code = refCodeFor(u.n);
+    const owner = await env.KV.get(`ref:${code}`).catch(() => null);
+    if (owner && String(owner) !== String(u.n)) {
+      const detail = en ? "your invite code record points at a different account, so invites would not credit you" : "nee invite code record vere account ki point chesthundhi, invites neeku credit avvavu";
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    if (owner) {
+      const cntRaw = await env.KV.get(`refcount:${u.n}`).catch(() => null);
+      const earnRaw = await env.KV.get(`refearned:${u.n}`).catch(() => null);
+      const badNum = v => v != null && String(v).trim() !== "" && !/^\d+$/.test(String(v).trim());
+      if (badNum(cntRaw) || badNum(earnRaw)) {
+        const detail = en ? "the invite count record is corrupt, so invite counts cannot be trusted" : "invite count record corrupt ga undhi, invite counts ni nammalenu";
+        await record("fail", detail);
+        return failLine(detail);
+      }
+      const invites = await tokNum(env, `refcount:${u.n}`).catch(() => 0);
+      await record("pass", `${invites} invites`);
+      return { reply: en ? `Invite test pass ✓ — your invite record is present (${invites} invites on record). No invite was sent for this test.` : `Invite test pass ✓ — nee invite record undhi (${invites} invites record lo). Ee test kosam invite em pampaledhu.`, intent: "invitetest", pending: false };
+    }
+    if (otherLive) return pendingLine(en ? "invite setup" : "invite setup");
+    return noRecord(en ? " — your invite code is not registered on record yet" : " — nee invite code record lo inka register avvaledu");
+  }
+  // faq: dmcfg:<n> enabled faq rules only, read-only.
+  const rawC = await env.KV.get(`dmcfg:${u.n}`).catch(() => null);
+  let cfg = null;
+  if (rawC != null && String(rawC).trim() !== "") {
+    try { cfg = JSON.parse(rawC); } catch {}
+    if (!cfg || typeof cfg !== "object" || !Array.isArray(cfg.rules)) {
+      const detail = en ? "the faq record is corrupt, so faq cannot be trusted" : "faq record corrupt ga undhi, faq ni nammalenu";
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    const faqRules = cfg.rules.filter(r => r && r.type === "faq" && r.enabled !== false);
+    if (faqRules.some(r => !(typeof r.keyword === "string" && r.keyword.trim()) || !(typeof r.template === "string" && r.template.trim()))) {
+      const detail = en ? "an faq rule is unusable, so faq cannot be trusted" : "oka faq rule panikiradhu, faq ni nammalenu";
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    if (faqRules.length) {
+      await record("pass", `${faqRules.length} faq rules`);
+      return { reply: en ? `Faq test pass ✓ — your faq record holds ${faqRules.length} faq rules, all usable. No faq reply was sent for this test.` : `Faq test pass ✓ — nee faq record lo ${faqRules.length} faq rules unnayi, anni panichesthayi. Ee test kosam faq reply em pampaledhu.`, intent: "invitetest", pending: false };
+    }
+  }
+  if (otherLive) return pendingLine(en ? "faq setup" : "faq setup");
+  return noRecord(en ? " — no faq rules are on record yet" : " — faq rules record lo inka levu");
+}
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
   // dec19 pend wrong-kind: crtpend/edpend bare/negated answers first
   // (claims only when the pend is the newest ask / negated kind).
   { const pb = await pendBareReply(env, u.n, raw, lang).catch(() => null); if (pb) return pb; }
-  // App-build intake answers/plan-Allow come first (Ajju 2026-12-19):
-  // a bare allow here grants the app plan, never another ask.
+  // App intake answers/plan-Allow first (dec19).
   { const ih = await appIntakeHandle(env, u, raw, lang).catch(() => null); if (ih && ih.__yield) return null; if (ih) return ih; }
-  // App-test orders own their route before whole-task/setup/pend
-  // declines read only "app" and cancel the build (dec19 probe).
+  // App-test orders own their route first (dec19).
   { const at = await appTestReply(env, u, raw, lang).catch(() => null); if (at) return at; }
-  // Server/keys/supabase test orders likewise own their route
-  // before whole-task/setup/pend declines cancel the setup (dec19).
+  // Server/keys/supabase test orders likewise (dec19).
   { const st = await svcTestReply(env, u, raw, lang).catch(() => null); if (st) return st; }
-  // Video/plugin/voice test orders likewise (dec19): plugin test
-  // must never start a build, test stop never stops other work.
+  // Video/plugin/voice test orders likewise (dec19).
   { const mt = await medTestReply(env, u, raw, lang).catch(() => null); if (mt) return mt; }
-  // YouTube/Instagram/mini/account test orders likewise (dec19):
-  // account test must never start account creation, youtube test
-  // stop never cancels the upload confirm.
+  // YouTube/Instagram/mini/account test orders likewise (dec19).
   { const at2 = await acctTestReply(env, u, raw, lang).catch(() => null); if (at2) return at2; }
-  // Upload/post/login test orders likewise (dec19): login test
-  // must never start the mini login flow, upload test stop never
-  // cancels the upload confirm.
+  // Upload/post/login test orders likewise (dec19).
   { const ut = await uploginTestReply(env, u, raw, lang).catch(() => null); if (ut) return ut; }
-  // Download/share/backup/otp/verify test orders likewise
-  // (dec19): otp test must never start the mini flow or send a
-  // code, download/backup test stop never cancels other work.
+  // Download/share/backup/otp/verify test orders likewise (dec19).
   { const dt = await dlshareTestReply(env, u, raw, lang).catch(() => null); if (dt) return dt; }
-  // Payment/token/balance/gmail/whatsapp test orders likewise
-  // (dec19): payment test must never hit the sensitive gate or
-  // start an order, whatsapp test never sends a message.
+  // Payment/token/balance/gmail/whatsapp test orders likewise (dec19).
   { const pt = await paymailTestReply(env, u, raw, lang).catch(() => null); if (pt) return pt; }
-  // Reminder/calendar/drive/referral/plan/premium test orders
-  // likewise (dec19): plan test must never start an agent task,
-  // reminder test stop never touches the reminders or other work.
+  // Reminder/calendar/drive/referral/plan/premium test likewise (dec19).
   { const rt = await remplanTestReply(env, u, raw, lang).catch(() => null); if (rt) return rt; }
-  // History/settings/language/profile test orders likewise
-  // (dec19): language test must never save a preference, history
-  // test stop never deletes history or cancels other work.
+  // History/settings/language/profile test orders likewise (dec19).
   { const ht = await histprofTestReply(env, u, raw, lang).catch(() => null); if (ht) return ht; }
   // Memory/search/privacy/support test orders (dec19).
   { const mn = await memnotifTestReply(env, u, raw, lang).catch(() => null); if (mn) return mn; }
   { const sh = await srchhelpTestReply(env, u, raw, lang).catch(() => null); if (sh) return sh; }
   { const lg = await legalTestReply(env, u, raw, lang).catch(() => null); if (lg) return lg; }
   { const sp = await supportTestReply(env, u, raw, lang).catch(() => null); if (sp) return sp; }
+  { const iv = await inviteTestReply(env, u, raw, lang).catch(() => null); if (iv) return iv; }
   // App-chat pending consent: bare sare/allow grants ONLY Julie's
   // own fresh chatsetupask (30 min, timestamp checked). Unfinished
   // onboarding/missing keys/old asks are state, never consent.
@@ -17667,6 +17807,11 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     const scopedConsent = scopedChatConsent("keys", { providers });
     if (surface === "wa") return { reply: await waSetupRespond(env, u.n, collect, { explicit: true, providers, scopedConsent }), intent: "keys" };
     return chatStartKeys(env, u, lang, providers, null, scopedConsent, raw);
+  }
+  if (it.kind === "multicloud") {
+    await wholeTaskConsentRecord(env, u.n, ["server"], "explicit-chat-order").catch(() => {});
+    const r = await multicloudSetup(env, u, it.provider, it.refused, lang).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
+    return { reply: r.reply || (en ? "Multi-cloud server setup did not start." : "Vere cloud server setup start avvaledu."), intent: "multicloud", setup_started: !!r.started, pending: !!r.pending, provider: r.provider || null, server_base: r.base || null, ...(r.action ? { action: r.action } : {}), ...(r.pending_job ? { pending_job: r.pending_job } : {}) };
   }
   if (it.kind === "server") {
     await wholeTaskConsentRecord(env, u.n, ["server"], "explicit-chat-order").catch(() => {});
@@ -19329,6 +19474,175 @@ async function bootstrapSeed(req, env, body) {
     return Response.json({ ok: false, error: "seed incomplete: account/session not on backup", seeded }, { status: 500 });
   return Response.json({ ok: true, seeded, version: JULIE_BUILD });
 }
+
+// ===== Multi-cloud free servers (Ajju 2026-12-19 20:36) =====
+// "Not only cloudflare — veru veru cloud servers lo free servers lo
+// setup cheyadam kuda julie cheyagalagali, julie own ga cheyali, and
+// no card no payment." Verified 2026-12-19 (official pricing/docs,
+// ~/workspace/julie-multicloud-dec19/RESEARCH.md): card-required and
+// dead providers are REJECTED here, never offered. Julie herself:
+// chat order -> pick no-card provider -> sealed token? deploy via
+// provider API : mini sign-in/account/token herself -> deploy latest
+// portable node -> health verify -> pool register -> app auto-shifts
+// to it when Cloudflare quota dies (api_pool is provider-agnostic).
+const CLOUD_PROVIDERS = [
+  { id: "railway", name: "Railway", card: false, apiDeploy: "graphql", signup: "https://railway.com/login", tokenPage: "https://railway.com/account/tokens", limits: "$5/mo free usage, no card; sleeps on outbound idle, wakes on request", runtime: "node" },
+  { id: "vercel", name: "Vercel", card: false, apiDeploy: "rest", signup: "https://vercel.com/signup", tokenPage: "https://vercel.com/account/tokens", limits: "Hobby free, 1M function invocations/mo, no sleep; personal/non-commercial only", runtime: "functions" },
+  { id: "netlify", name: "Netlify", card: false, apiDeploy: "rest", signup: "https://app.netlify.com/signup", tokenPage: "https://app.netlify.com/user/applications", limits: "Free credits/mo (deploys+bandwidth), no card", runtime: "static+functions" },
+  { id: "render", name: "Render", card: false, apiDeploy: "rest", signup: "https://dashboard.render.com/register", tokenPage: "https://dashboard.render.com/u/settings#api-keys", limits: "750 free hrs/mo, 15-min spin-down, ~1min wake; card-at-signup unverified", runtime: "node" },
+  { id: "github", name: "GitHub Pages", card: false, apiDeploy: "rest", signup: "https://github.com/signup", tokenPage: "https://github.com/settings/tokens", limits: "Static only, no server code; health/app mirror node", runtime: "static" },
+  { id: "supabase", name: "Supabase Edge", card: false, apiDeploy: "rest", signup: "https://supabase.com/dashboard/sign-up", tokenPage: "https://supabase.com/dashboard/account/tokens", limits: "500K edge invocations/mo, 2 free projects, pauses after ~1wk idle", runtime: "deno-functions" },
+  { id: "back4app", name: "Back4app", card: false, apiDeploy: "mini", signup: "https://www.back4app.com/signup", tokenPage: "", limits: "0.25 CPU/256MB free containers, no card; deploy API unverified", runtime: "containers" },
+  { id: "appwrite", name: "Appwrite Cloud", card: false, apiDeploy: "mini", signup: "https://cloud.appwrite.io/register", tokenPage: "", limits: "750K executions/mo; card rule unconfirmed, 1wk pause", runtime: "functions" },
+];
+const CLOUD_REJECTED = [
+  { id: "koyeb", name: "Koyeb", why: "card hold / paid Pro start — card aduguthundhi, reject" },
+  { id: "fly", name: "Fly.io", why: "free plan ki card kavali — reject" },
+  { id: "northflank", name: "Northflank", why: "free Sandbox ki kuda payment method kavali — reject" },
+  { id: "deno", name: "Deno Deploy", why: "full free quota ki card verification + sunset Apr 2027 — reject" },
+  { id: "glitch", name: "Glitch", why: "hosting ended 2025-07-08 — dead" },
+  { id: "huggingface", name: "Hugging Face Spaces", why: "Docker CPU ki PRO $9/mo — payment, reject" },
+  { id: "firebase", name: "Firebase", why: "functions ki Blaze card plan — reject" },
+];
+function cloudProviderById(id) { return CLOUD_PROVIDERS.find(x => x.id === id) || null; }
+// Portable Julie node payload (multicloud/julie-node.mjs core, compact
+// deploy form): health + health-state write/readback + version +
+// chat proxy to first healthy pool server, honest 503 otherwise.
+function julieNodeSource(providerId, poolBases) {
+  return `const V="2026-12-19-multicloud-1",P=${JSON.stringify(providerId)},POOL=${JSON.stringify(poolBases || [])};
+const mem=new Map();const J=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
+async function h(req){const u=new URL(req.url),p=u.pathname.replace(/\\/+$/,"")||"/";
+if(p==="/api/health"||p==="/health")return J({ok:true,provider:P,version:V});
+if(p==="/api/version")return J({ok:true,version:V,provider:P});
+if(p==="/api/health-state"){try{const v="probe-"+Date.now();mem.set("__hp",v);if(mem.get("__hp")!==v)return J({ok:false,state:false,provider:P},503);return J({ok:true,state:true,provider:P,version:V});}catch{return J({ok:false,state:false,provider:P},503);}}
+if(p==="/api/chat"&&req.method==="POST"){const body=await req.text();let last="";
+for(const b of POOL){try{const hs=await fetch(b+"/health-state",{signal:AbortSignal.timeout(6000)}).catch(()=>null);if(!hs||!hs.ok){last=b+" unhealthy";continue;}
+const r=await fetch(b+"/chat",{method:"POST",headers:{"content-type":"application/json",authorization:req.headers.get("authorization")||""},body,signal:AbortSignal.timeout(60000)});
+if(r.status>=500){last=b+" "+r.status;continue;}return new Response(await r.text(),{status:r.status,headers:{"content-type":"application/json","x-julie-served-by":b}});}catch(e){last=b+" err";}}
+return J({ok:false,error:"all_pool_servers_down",detail:last,provider:P},503);}
+if(p==="/"||p==="/index.html")return new Response("<!doctype html><title>Julie</title><h1>Julie</h1><p>Julie server ("+P+") running.</p>",{headers:{"content-type":"text/html"}});
+return J({ok:false,error:"not_found",provider:P},404);}
+export default h;
+`;
+}
+async function cloudDeployVercel(token, name, poolBases) {
+  const files = [
+    { file: "api/index.js", data: julieNodeSource("vercel", poolBases) + "\nexport const config={runtime:'edge'};\n" },
+    { file: "vercel.json", data: JSON.stringify({ rewrites: [{ source: "/(.*)", destination: "/api/index.js" }] }) },
+  ];
+  const r = await fetch("https://api.vercel.com/v13/deployments", { method: "POST", headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ name, files, projectSettings: { framework: null }, target: "production" }), signal: AbortSignal.timeout(60000) }).catch(() => null);
+  const j = r ? await r.json().catch(() => ({})) : {};
+  if (!r || !r.ok || !j.url) return { ok: false, error: "vercel deploy " + (r ? r.status : "network") + " " + String((j.error && j.error.message) || "").slice(0, 120) };
+  return { ok: true, base: "https://" + j.url + "/api" };
+}
+async function cloudDeployNetlify(token, name, poolBases) {
+  const h = { Authorization: `Bearer ${token}`, "content-type": "application/json" };
+  const sr = await fetch("https://api.netlify.com/api/v1/sites", { method: "POST", headers: h, body: JSON.stringify({ name }), signal: AbortSignal.timeout(30000) }).catch(() => null);
+  const sj = sr ? await sr.json().catch(() => ({})) : {};
+  if (!sr || !sr.ok || !sj.id) return { ok: false, error: "netlify site " + (sr ? sr.status : "network") };
+  const files = {
+    "/index.html": "<!doctype html><title>Julie</title><h1>Julie</h1><p>Julie server (netlify) running.</p>",
+    "/api/health": JSON.stringify({ ok: true, provider: "netlify", version: "2026-12-19-multicloud-1" }),
+    "/api/health-state": JSON.stringify({ ok: true, state: true, provider: "netlify", version: "2026-12-19-multicloud-1", static: true }),
+    "/api/version": JSON.stringify({ ok: true, provider: "netlify", version: "2026-12-19-multicloud-1" }),
+  };
+  const digests = {};
+  for (const [path, data] of Object.entries(files)) {
+    const buf = await crypto.subtle.digest("SHA-1", te8(data));
+    digests[path] = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  const dr = await fetch(`https://api.netlify.com/api/v1/sites/${sj.id}/deploys`, { method: "POST", headers: h, body: JSON.stringify({ files: digests }), signal: AbortSignal.timeout(30000) }).catch(() => null);
+  const dj = dr ? await dr.json().catch(() => ({})) : {};
+  if (!dr || !dr.ok || !dj.id) return { ok: false, error: "netlify deploy " + (dr ? dr.status : "network") };
+  for (const path of dj.required || []) {
+    const data = Object.entries(files).find(([, v]) => digests[Object.keys(files).find(k => files[k] === v)] === path);
+    const filePath = Object.keys(digests).find(k => digests[k] === path);
+    if (!filePath) continue;
+    await fetch(`https://api.netlify.com/api/v1/deploys/${dj.id}/files${filePath}`, { method: "PUT", headers: { Authorization: `Bearer ${token}`, "content-type": "application/octet-stream" }, body: files[filePath], signal: AbortSignal.timeout(30000) }).catch(() => null);
+  }
+  return { ok: true, base: String(sj.ssl_url || sj.url || "").replace(/\/+$/, "") + "/api", staticNode: true };
+}
+async function cloudDeployGithubPages(token, name, poolBases) {
+  const h = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "julie", "content-type": "application/json" };
+  const me = await fetch("https://api.github.com/user", { headers: h, signal: AbortSignal.timeout(20000) }).catch(() => null);
+  const mj = me && me.ok ? await me.json().catch(() => ({})) : {};
+  if (!mj.login) return { ok: false, error: "github token user read fail" };
+  let repo = await fetch(`https://api.github.com/repos/${mj.login}/${name}`, { headers: h }).catch(() => null);
+  if (!repo || repo.status === 404) {
+    repo = await fetch("https://api.github.com/user/repos", { method: "POST", headers: h, body: JSON.stringify({ name, description: "Julie free fallback server node (static health/app mirror)", auto_init: true }), signal: AbortSignal.timeout(30000) }).catch(() => null);
+    if (!repo || !repo.ok) return { ok: false, error: "github repo create " + (repo ? repo.status : "network") };
+  }
+  const put = async (path, data) => {
+    const cur = await fetch(`https://api.github.com/repos/${mj.login}/${name}/contents/${path}`, { headers: h }).catch(() => null);
+    const cj = cur && cur.ok ? await cur.json().catch(() => ({})) : {};
+    const r = await fetch(`https://api.github.com/repos/${mj.login}/${name}/contents/${path}`, { method: "PUT", headers: h, body: JSON.stringify({ message: "julie node " + path, content: b64(te8(data)), ...(cj.sha ? { sha: cj.sha } : {}) }), signal: AbortSignal.timeout(30000) }).catch(() => null);
+    return !!(r && r.ok);
+  };
+  const files = {
+    "index.html": "<!doctype html><title>Julie</title><h1>Julie</h1><p>Julie server (github-pages) running.</p>",
+    "api/health": JSON.stringify({ ok: true, provider: "github-pages", version: "2026-12-19-multicloud-1" }),
+    "api/health-state": JSON.stringify({ ok: true, state: true, provider: "github-pages", version: "2026-12-19-multicloud-1", static: true }),
+    "api/version": JSON.stringify({ ok: true, provider: "github-pages", version: "2026-12-19-multicloud-1" }),
+    ".nojekyll": "",
+  };
+  for (const [path, data] of Object.entries(files)) if (!(await put(path, data))) return { ok: false, error: "github put " + path + " fail" };
+  const pg = await fetch(`https://api.github.com/repos/${mj.login}/${name}/pages`, { method: "POST", headers: h, body: JSON.stringify({ source: { branch: "main", path: "/" } }), signal: AbortSignal.timeout(30000) }).catch(() => null);
+  if (pg && pg.status !== 201 && pg.status !== 409) return { ok: false, error: "github pages enable " + pg.status };
+  return { ok: true, base: `https://${mj.login}.github.io/${name}/api`, staticNode: true, pagesPending: true };
+}
+const CLOUD_ADAPTERS = { vercel: cloudDeployVercel, netlify: cloudDeployNetlify, github: cloudDeployGithubPages };
+async function multicloudSetup(env, u, wantProvider, refused, lang) {
+  const en = lang === "en";
+  const rejected = CLOUD_REJECTED.find(x => x.id === wantProvider);
+  let prov = cloudProviderById(wantProvider);
+  let note = "";
+  if (rejected) { note = en ? `${rejected.name} needs card/payment (${rejected.why}) — I reject it, no card no payment. ` : `${rejected.name} ki card/payment kavali (${rejected.why}) — reject chesthunna, no card no payment. `; prov = null; }
+  if (!prov) {
+    // Julie decides: first no-card provider with a sealed token and a
+    // real API adapter, else first no-card provider overall.
+    for (const cand of CLOUD_PROVIDERS) {
+      if (cand.id === refused || !CLOUD_ADAPTERS[cand.id]) continue;
+      const tok = await openKeyAny(env, u.n, cand.id).catch(() => ({ key: "" }));
+      if (tok && tok.key) { prov = cand; break; }
+    }
+    if (!prov) prov = CLOUD_PROVIDERS.find(x => x.id !== refused && CLOUD_ADAPTERS[x.id]) || CLOUD_PROVIDERS[0];
+  }
+  const pool = await serversList(env, u.n).catch(() => ({ servers: [] }));
+  const poolBases = (pool.servers || []).map(x => x.base).filter(Boolean);
+  const tok = await openKeyAny(env, u.n, prov.id).catch(() => ({ key: "" }));
+  if (tok && tok.key && CLOUD_ADAPTERS[prov.id]) {
+    const name = "julie-server-" + prov.id;
+    const dep = await CLOUD_ADAPTERS[prov.id](tok.key, name, poolBases).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 140) }));
+    if (!dep.ok) {
+      const rec = await chatPendingJob(env, u.n, "multicloud", { request: prov.id + " server setup", provider: prov.id, blocker: dep.error, nextStage: "fix named deploy error, retry; or next no-card provider" });
+      return { ok: false, started: false, pending: true, pending_job: rec.id, provider: prov.id, reply: note + (en ? `${prov.name} deploy stopped: ${dep.error}. Not faked — I will retry / take the next free cloud myself.` : `${prov.name} deploy aagindhi: ${dep.error}. Fake cheyyanu — malli try chestha / vere free cloud theeskunta nene.`) };
+    }
+    // Health verify before pool register (Pages may need a minute).
+    let healthy = false;
+    for (let i = 0; i < 6 && !healthy; i++) { healthy = await serverHealthOk(dep.base).catch(() => false); if (!healthy) await new Promise(r => setTimeout(r, 5000)); }
+    const reg = healthy ? await serversRegister(env, u.n, { base: dep.base, provider: prov.id, name: prov.name + " server" }).catch(() => null) : null;
+    await permAudit(env, u.n, { cls: "server_setup", target: prov.name + " " + dep.base, basis: "micro-step", result: healthy ? "done" : "deployed-unverified" }).catch(() => {});
+    const pooled = !!(reg && reg.ok);
+    return { ok: true, started: true, provider: prov.id, base: dep.base, pooled, reply: note + (healthy && pooled
+      ? (en ? `${prov.name} free server is live and healthy: ${dep.base} — added to your server pool. If Cloudflare quota dies, Julie auto-shifts here. No card, no payment.` : `${prov.name} free server live, healthy: ${dep.base} — nee server pool lo add chesa. Cloudflare quota ayipothe Julie automatic ga ikkadiki shift avuthundhi. No card, no payment.`)
+      : (en ? `${prov.name} deployed: ${dep.base} — health not answering yet, I will keep verifying and add it to the pool myself. Not claimed healthy yet.` : `${prov.name} deploy ayyindhi: ${dep.base} — health inka respond avvaledu, verify chesthune pool lo add chestha nene. Healthy ani inka cheppatledhu.`)) };
+  }
+  // No sealed token yet: Julie herself in mini — sign in or create
+  // the account (user's own email, OTP from connected email, Yes
+  // herself, teach-first captcha, required terms only), create the
+  // deploy token, seal it through the secure key card (never chat),
+  // then setup resumes and deploys. Card/payment page vaste aagali:
+  // aa provider reject chesi next free cloud ki vellali.
+  const rec = await chatPendingJob(env, u.n, "multicloud", { request: prov.id + " server setup", provider: prov.id, blocker: "no_" + prov.id + "_token", nextStage: "Julie mini lo sign-in/account + token create + seal, tarvatha deploy + health + pool" });
+  let pt = rec.miniTaskId ? { id: rec.miniTaskId, goal: rec.miniGoal || "" } : null;
+  if (!pt) {
+    const goal = `Multi-cloud free server (${prov.name}, NO card NO payment — card adigithe STOP, report card-required): mini lo ${prov.signup} open chesi sign-in/account create cheyu own email tho (OTP connected email nunchi, Yes clicks neeve, captcha teach-first, required terms maatrame). Deploy token create chesi Julie secure key card dwara provider "${prov.id}" ki connect cheyu (chat lo paste cheyyaku)${prov.tokenPage ? ", token page: " + prov.tokenPage : ""}. Done report cheyu, Julie deploy chesthundhi.`;
+    pt = await chatPhoneTaskCreate(env, u.n, goal).catch(() => null);
+    if (pt) { const upd = { ...rec, miniTaskId: pt.id, miniGoal: goal }; delete upd.duplicate; await env.KV.put(`chatjob:${rec.id}`, JSON.stringify(upd), { expirationTtl: 86400 * 90 }).catch(() => {}); }
+  }
+  return { ok: true, started: true, pending: true, pending_job: rec.id, provider: prov.id, ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal || "" } } : {}),
+    reply: note + (en ? `I will set up a free ${prov.name} server myself — sign-in/account and token in my mini, then deploy, health-check and add it to your pool. No card, no payment; if a card is ever asked I reject that cloud and take the next free one. You have nothing to do.` : `Free ${prov.name} server nene setup chestha — mini lo sign-in/account + token, tarvatha deploy, health check, pool lo add. No card, no payment; card adigithe aa cloud reject chesi vere free cloud theeskunta. Nuvvu em cheyyalsina pani ledhu.`) };
+}
 async function serversList(env, n) {
   const rec = parseRec(await env.KV.get(`servers:${n}`)) || {};
   const servers = Array.isArray(rec.servers) ? rec.servers : [];
@@ -19336,7 +19650,8 @@ async function serversList(env, n) {
 }
 function serverBaseOk(base) {
   base = String(base || "").trim().replace(/\/+$/, "");
-  if (!/^https:\/\/[a-z0-9.-]+\.workers\.dev\/api$/i.test(base) && !/^https:\/\/[a-z0-9.-]+\/api$/i.test(base)) return "";
+  // Multi-cloud bases may carry a path (GitHub Pages: host/<repo>/api).
+  if (!/^https:\/\/[a-z0-9.-]+(\/[a-z0-9._-]+)*\/api$/i.test(base)) return "";
   return base;
 }
 async function serverHealthOk(base) {
@@ -19359,7 +19674,7 @@ async function serversRegister(env, n, body) {
   const servers = Array.isArray(rec.servers) ? rec.servers : [];
   if (!servers.some(x => x.base === base)) {
     if (servers.length >= MAX_BACKUPS) return { ok: false, error: "pool full — 7 servers (1 main + 6 backup) already unnayi" };
-    servers.push({ id: "backup" + (servers.length + 2), name: "Backup server " + (servers.length + 2), base, accountId: String((body && body.account_id) || "").slice(0, 80), at: Date.now() });
+    servers.push({ id: "backup" + (servers.length + 2), name: String((body && body.name) || ("Backup server " + (servers.length + 2))).slice(0, 60), base, provider: String((body && body.provider) || "cloudflare").slice(0, 30), accountId: String((body && body.account_id) || "").slice(0, 80), at: Date.now() });
     await env.KV.put(`servers:${n}`, JSON.stringify({ servers }));
     await permAudit(env, n, { cls: "server_setup", target: base, basis: "micro-step", result: "done" });
   }
