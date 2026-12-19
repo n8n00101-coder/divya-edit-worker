@@ -7397,11 +7397,18 @@ function waStatusKind(text) {
   text = normTe(text); // v126: spelling variants (ayyindha, mottham...) read the same
   const t = String(text || "").toLowerCase();
   if (isCreateOrder(t) || isNoVideoEditOrder(t)) return null;
-  if (waStateKind(t) || isSetupQuestion(t)) return null;
+  // dec19 loop probe: "em ayindhi" never matched (normTe maps
+  // ayindi->ayindhi, the regex wanted ayindi) and fell to the brain;
+  // "status vaddu/cheppaku" still answered status; "setup status
+  // cheppu" armed the setup allow instead of reporting. Negation
+  // after the last status mention (no other kind between) refuses.
+  const STAT_RX = /(percent|%|chesava|cheysava|chesaava|ayindha|ayyindha|ayipoyindha|vachindha|status|progress|complete|ekkada\s*varaku|entha\s*dooram|inka\s*entha|em\s*ayindhi|emayindhi|em\s*ayindi|emayindi|done\s*ah|ready\s*ah)/i;
+  if (!STAT_RX.test(t)) return null;
+  if (negAfterMention(t, new RegExp(STAT_RX.source, "gi"))) return null;
+  if (waStateKind(t)) return null;
   if (waCountKind(t)) return null; // v110: count questions have their own reporter
-  if (/\bpercent\b|%/.test(t)) return "status";
-  if (/(chesava|cheysava|chesaava|ayindha|ayyindha|ayipoyindha|vachindha|status|progress|complete|ekkada\s*varaku|entha\s*dooram|inka\s*entha|em\s*ayindi|emayindi|done\s*ah|ready\s*ah)/i.test(t)) return "status";
-  return null;
+  if (isSetupQuestion(t) && !/\b(status|progress)\b/.test(t)) return null;
+  return "status";
 }
 // THE status reporter for the WA surface (the app got one in v67;
 // WhatsApp never did — that asymmetry is the W2/W3 root cause). It
@@ -7755,8 +7762,14 @@ function waRetryKind(text) {
   const t = String(text || "").toLowerCase();
   if (isCreateOrder(t) || isNoVideoEditOrder(t)) return null;
   if (!/(malli\s*try|retry|re-?try|try\s*again)/i.test(t)) return null;
+  // dec19 loop probe: "failed vi malli try cheyyaku/vaddu", "setup
+  // malli try vaddu", "keys retry vaddu" still armed the retry
+  // offer; "retry cheyu server vaddu" (cross-kind refusal) and
+  // "retry vaddu retry cheyu" (last mention) never fired.
+  if (negAfterMention(t, /(malli\s*try|retry|re-?try|try\s*again)/gi)) return null;
   if (/(fail|setup|provider|keys?|accounts?|anni|veetini|vaatini|groq|cohere|together|fireworks|serper|deepgram)/i.test(t)) return "retry";
   if (/^\s*(malli\s*try|retry)(\s+cheyu|\s+cheyyi)?\s*[.!]*\s*$/i.test(t)) return "retry";
+  if (/(malli\s*try|retry|re-?try|try\s*again)\s+(cheyu|cheyyi|chey)\b/i.test(t)) return "retry";
   return null;
 }
 async function waRetryOffer(env, user, collect) {
@@ -7792,11 +7805,39 @@ async function waRetryOffer(env, user, collect) {
 // mechanism setupPauseSkip uses) — and v115's sticky-terminal relay
 // swallows its late posts.
 const WA_PROVIDER_RX = /\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels)\b/gi;
+// dec19 loop probe (retry/status/rest/skip negation): a negation
+// AFTER the last mention of the thing being ordered refuses THAT
+// thing — unless another kind is named between mention and
+// negation, in which case the refusal belongs to that kind
+// ("retry cheyu server vaddu" still retries; "failed vi malli try
+// cheyyaku" never arms). Last mention wins.
+function negAfterMention(t, mentionRx) {
+  let lastEnd = -1, m;
+  const rx = new RegExp(mentionRx.source, "gi");
+  while ((m = rx.exec(t))) { lastEnd = m.index + m[0].length; if (!m[0]) rx.lastIndex++; }
+  if (lastEnd < 0) return false;
+  const negRx = /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|cheppaku|cheppoddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|stop|cancel)\b/gi;
+  while ((m = negRx.exec(t))) {
+    if (m.index < lastEnd) continue;
+    const between = t.slice(lastEnd, m.index);
+    if (!/\b(app|application|servers?|keys?|supabase|video|reel|short|mini|voice|account|youtube|instagram|plugin|frontend|backend|database)\b/.test(between)) return true;
+  }
+  return false;
+}
 function waSkipKind(text) {
   const t = String(text || "").toLowerCase();
   if (isCreateOrder(t) || isNoVideoEditOrder(t)) return null;
   if (!/(skip|vaddu|vadilesey|vadile|vadali|leave|next\s*(ki|provider|di)|inkoti\s+try|vere\s+provider)/i.test(t)) return null;
+  // dec19 loop probe: "groq skip cheyyaku" / "skip vaddu" still
+  // settled the current provider; "app test vaddu" / "status
+  // vaddu" / "server vaddu" (a refusal naming another kind, no
+  // provider named) also settled it. Bare "vaddu", "provider
+  // vaddu" and "groq vaddu" still skip.
+  if (negAfterMention(t, /(skip|vadilesey|vadile|vadali|leave|next\s*(ki|provider|di)|inkoti\s+try|vere\s+provider)/gi)) return null;
   const pm = t.match(new RegExp(WA_PROVIDER_RX.source, "i"));
+  if (!pm && /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey)\b/.test(t)
+    && /\b(app|application|servers?|keys?|supabase|video|reel|short|mini|voice|account|youtube|instagram|plugin|status|retry|test|check|frontend|backend|database)\b/.test(t)
+    && !/\b(skip|leave|next|providers?)\b/.test(t)) return null;
   return { provider: pm ? pm[1].toLowerCase() : null };
 }
 async function waSkipCurrent(env, user, named) {
@@ -7848,6 +7889,9 @@ function waRunRestKind(text) {
     || /(try|start|connect|conncet|cheyu|cheyyi)\s+(verey|vere|migatha|other|rest)/i.test(t)
     || /run\s+the\s+rest/i.test(t);
   if (!rest) return null;
+  // dec19 loop probe: "migatha try cheyyaku" / "vere models try
+  // vaddu" still started the retry set.
+  if (negAfterMention(t, /(verey|vere|migatha|migilina|other|rest|remaining)/gi)) return null;
   const exclude = [];
   if (/(kakunda|lekunda|vadilesi|vadili|without|skip|leave|exclude)/i.test(t)) {
     const rx = new RegExp(WA_PROVIDER_RX.source, "gi");
@@ -12965,7 +13009,7 @@ function explicitChatIntent(text) {
       // cheyu server/app/keys ni" split at the object left both
       // halves clean and routed SETUP/BUILD (2026-12-19 probes).
       clauses = clauses.flatMap(c => DROP(c)
-        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?|youtube|yt|instagram|insta|video|reel|short|mini|voice)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapey)\b|(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+){2,}(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapey)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?:frontend|front-end|backend|database)\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapey|setup|build|create|connect|cheyu|cheyyi|kavali)\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
+        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?|youtube|yt|instagram|insta|video|reel|short|mini|voice|retry|status|progress|test|check|resume|continue)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapey)\b|(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+){2,}(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapey)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?:frontend|front-end|backend|database)\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapey|setup|build|create|connect|cheyu|cheyyi|kavali)\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
         : [c]);
       const kept = [];
       // Last explicit mention wins (2026-12-19 loop probe): "app
@@ -13045,6 +13089,15 @@ function explicitChatIntent(text) {
       if (!t) return null;
     }
   }
+  // Test/check is NOT build/setup/creation (2026-12-19 loop probe:
+  // "app test/check cheyu" started an app BUILD, "keys/server/
+  // supabase test cheyu" started creation/setup, "app test cheyu
+  // server setup cheyu" staged frontend+server). Drop the test
+  // clause; only a real remaining order may route. A test FEATURE
+  // answer ("app test feature kavali") is not a test order.
+  t = t.replace(/\b(?:app|application|servers?|supabase|api\s+keys?|keys)\s+(?:ni\s+)?(?:malli\s+)?(?:test|check)\b(?!\s+(?:feature|option|button))\s*(?:cheyu|cheyyi|chey)?\b/g, " ")
+       .replace(/\b(?:test|check)\s+(?:cheyu|cheyyi|chey)\s+(?:app|application|servers?|supabase|keys)\b\s*(?:ni)?\b/g, " ");
+  if (!t.trim()) return null;
   // "supabase laaga app build cheyu": supabase is a REFERENCE, not a
   // stage order (same law as reel-laaga video-create).
   const sbRef = /\bsupabase\s+(laaga|laanti|lane|la)\b/.test(t);
@@ -13086,7 +13139,15 @@ function explicitChatIntent(text) {
       }
     }
   }
-  if (/\b(ayindha|ayyindha|ayipoyindha|status|progress|enni|unnaya|unnayi|undha|ela|enti|emiti|enduku)\b/.test(t)) return null;
+  // A status/progress word must not kill a positive order in the
+  // same message (2026-12-19 loop probe: "status cheppu server
+  // setup cheyu" and "setup cheyu status cheppu" routed nowhere).
+  // Question words (ela/enti/ayindha...) still refuse outright.
+  if (/\b(ayindha|ayyindha|ayipoyindha|status|progress|enni|unnaya|unnayi|undha|ela|enti|emiti|enduku)\b/.test(t)) {
+    const qWord = /\b(ayindha|ayyindha|ayipoyindha|enni|unnaya|unnayi|undha|ela|enti|emiti|enduku)\b/.test(t);
+    const kindOrder = /\b(app|application|servers?|supabase|backend|database|api\s*keys?|keys|plugins?)\b[^.?!]{0,40}\b(build|create|make|develop|setup|provision|start|cheyu|cheyyi|kavali|connect|install)\b|\bsetup\s+(cheyu|cheyyi)\b/.test(t);
+    if (qWord || !kindOrder) return null;
+  }
   if (/^\s*(how|what|why|when|where|eppudu)\b/.test(t) || /\bhow\s+to\b/.test(t)) return null;
   const order = /\b(cheyu|cheyyi|chey|chesi|chesko|cheyandi|cheyyandi|add|create|setup|connect|conncet|build|make|develop|start|provision|install|kavali|theesko|teeskoni)\b|\bset\s+up\b/.test(t);
   if (!order) return null;
@@ -13119,7 +13180,7 @@ function explicitChatIntent(text) {
   if (/\b(backend|database|db)\b/.test(t) && /\b(setup|create|connect|cheyu|cheyyi|kavali|provision|start)\b/.test(t) && !/\b(video|reel|short)\b/.test(t) && !negStages.has("supabase")) return { kind: "supabase" };
   if (/(\b(6|six|aaru)\b[^.?!]{0,30}\bservers?\b|\bservers?\s+(anni|all)\b|\b(anni|all)\s+servers?\b)/.test(t)) return { kind: "six-servers" };
   if (/\bservers?\b/.test(t) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(t) && !existingDeploy && !negStages.has("server")) return { kind: "server" };
-  if (/^\s*(setup|start)\s+(cheyu|cheyyi|chey)\s*[.!]*$/.test(t) && !(negStages.has("keys") && refusedAt.keys !== undefined)) return { kind: "keys", provider: null, exclude: [...negProviders] };
+  if (/^\s*(?:(?:status|progress)\s+(?:cheppu|cheppandi)\s+)?(setup|start)\s+(cheyu|cheyyi|chey)(?:\s+(?:status|progress)\s+(?:cheppu|cheppandi))?\s*[.!]*$/.test(t) && !(negStages.has("keys") && refusedAt.keys !== undefined)) return { kind: "keys", provider: null, exclude: [...negProviders] };
   let provider = setupProviderInText(t);
   if (provider && negProviders.has(provider)) provider = null; // negated provider never selected ("gemini groq vaddu")
   const exclude = [...negProviders];
