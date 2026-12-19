@@ -5150,7 +5150,7 @@ async function appApi(req, env, url, ctx) {
     return appJson(req, { ok: true, token: t, number: n, owner: appAllowed(env, n).owner, pubid: await pubIdForIdentity(env, { n }) });
   }
   if (p === "health") return appJson(req, { ok: true });
-  if (p === "health-state") { try { await env.KV.get("health:probe"); return appJson(req, { ok: true, state: true }); } catch (e) { return appJson(req, { ok: false, state: false, err: String((e && e.message) || e).slice(0, 160) }, 503); } } // failover probe: touches the state store, so a quota-dead server is not "healthy"
+  if (p === "health-state") { try { if (globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil) return appJson(req, { ok: false, state: false, err: "state write quota exhausted" }, 503); await env.KV.get("health:probe"); return appJson(req, { ok: true, state: true }); } catch (e) { return appJson(req, { ok: false, state: false, err: String((e && e.message) || e).slice(0, 160) }, 503); } } // failover probe: touches the state store, so a quota-dead server is not "healthy" (2026-12-19: KV GET stays green while DO+KV writes are quota-dead — a recent double write failure makes the probe honest 503 so the app pool shifts to a healthy backup instead of trusting a green lie)
   if (p.startsWith("auth/") && req.method === "POST") return acctPublic(req, env, p, body);
   if (p === "bootstrap/seed" && req.method === "POST") return bootstrapSeed(req, env, body); // host failover: runner-only (x-runner-key), seeds a fresh backup server
   if (p.startsWith("runner/")) return appRunner(req, env, p, url, body);
@@ -21169,7 +21169,7 @@ function wrapEnv(env) {
         await real.put(key, body.value, opts && (opts.expirationTtl || opts.expiration) ? opts : undefined);
         memo.set(key, body.value);
         return;
-      } catch (e2) { throw new Error(String((lastErr && lastErr.message) || lastErr) + " | kv-fallback: " + String((e2 && e2.message) || e2).slice(0, 120) + " | key:" + key); }
+      } catch (e2) { try { globalThis.__julieQuotaDeadUntil = Date.now() + 600000; } catch {} throw new Error(String((lastErr && lastErr.message) || lastErr) + " | kv-fallback: " + String((e2 && e2.message) || e2).slice(0, 120) + " | key:" + key); }
       throw lastErr || new Error("state put failed: " + key);
     },
     async delete(key) {

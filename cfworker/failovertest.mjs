@@ -290,5 +290,39 @@ await w.kv.put(`em:t@test.dev`, "u1");
   check("B7 changed heartbeat writes", r2.d.ok === true && !r2.d.throttled && w.kv.puts > putsBefore, JSON.stringify(r2.d));
 }
 
+{ // A9 (2026-12-19): seeded-session fallback — backup has no own
+  // token stored in the app, primary 500s, pool must still try the
+  // backup with the primary session token (seeded at provision).
+  const seen = {};
+  const w = poolWorld({
+    "s1.test": down500,
+    "s2.test": (url, o) => { seen.s2 = o && o.headers && o.headers.authorization; return chatOk("server 2")(url); },
+    "s3.test": chatOk("server 3"), "s4.test": chatOk("server 4"),
+  });
+  // poolWorld fetchImpl drops opts; wrap: recreate with opts capture
+  const pool2 = createJulieApiPool({ servers: SERVERS, onStatus: () => {}, fetchImpl: async (url, o) => {
+    const host = new URL(url).host;
+    if (host === "s1.test") return down500();
+    seen[host] = o && o.headers && o.headers.authorization;
+    return chatOk(host)(url);
+  }});
+  const r = await pool2.request("chat", { method: "POST", requiresAuth: true, authForServer: id => id === "primary" ? "tok-seeded" : "", authFallback: "tok-seeded" });
+  check("A9 shift to backup with seeded session token", r.server.id === "backup2" && r.shifted === true, r.server.id);
+  check("A9 backup received the seeded token", seen["s2.test"] === "Bearer tok-seeded", String(seen["s2.test"]));
+}
+{ // A10: fallback 401 on backup2 (never seeded) continues to backup3,
+  // never returns the 401 as a logout, never cools the healthy server.
+  const pool3 = createJulieApiPool({ servers: SERVERS, onStatus: () => {}, fetchImpl: async (url) => {
+    const host = new URL(url).host;
+    if (host === "s1.test") return down500();
+    if (host === "s2.test") return url.includes("health") ? fakeResp(200, { ok: true, state: true }) : fakeResp(401, { ok: false, session_invalid: true });
+    return chatOk(host)(url);
+  }});
+  const r = await pool3.request("chat", { method: "POST", requiresAuth: true, authForServer: id => id === "primary" ? "tok-x" : "", authFallback: "tok-x" });
+  check("A10 fallback 401 continues to next server", r.server.id === "backup3", r.server.id);
+  check("A10 attempt recorded as auth", r.attempts.some(a => a.server === "backup2" && a.kind === "auth"), JSON.stringify(r.attempts));
+  check("A10 healthy backup2 not cooled down", pool3.getState().servers.find(s => s.id === "backup2").down === false);
+}
+
 console.log(`\nfailovertest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

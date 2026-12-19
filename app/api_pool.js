@@ -191,14 +191,24 @@
        logout), and requiresAuth skips servers holding no session. */
     function optionsFor(o, server) {
       const src = o || {}, out = {};
-      for (const k of Object.keys(src)) if (k !== "authForServer" && k !== "requiresAuth") out[k] = src[k];
-      let token = "";
+      for (const k of Object.keys(src)) if (k !== "authForServer" && k !== "requiresAuth" && k !== "authFallback") out[k] = src[k];
+      let token = "", fallback = false;
       if (typeof src.authForServer === "function") {
         token = String(src.authForServer(server.id) || "");
+        // 2026-12-19 fallback fix (Ajju: automatic ga healthy server ki
+        // connect avvali): a backup server is SEEDED at provision with
+        // the SAME account + SAME session token as the primary, but the
+        // app only stored per-server tokens after a login ON that
+        // backup — chicken-and-egg: requiresAuth skipped every backup,
+        // so a quota-dead primary meant all-down while healthy backups
+        // sat unused (live repro Dec 19: primary chat 500, backup-4
+        // never tried). authFallback = the primary session token; it
+        // rides to a backup only when that backup has no own token.
+        if (!token && server.id !== "primary" && src.authFallback) { token = String(src.authFallback); fallback = !!token; }
         out.headers = { ...(src.headers || {}) };
         if (token) out.headers.authorization = "Bearer " + token; else delete out.headers.authorization;
       }
-      return { opts: out, token };
+      return { opts: out, token, fallback };
     }
     function eligible(o, server) { return !(o && o.requiresAuth) || !!optionsFor(o, server).token; }
     async function request(path, o) {
@@ -232,6 +242,15 @@
         for (const base of server.bases) {
           try {
             const r = await fetchWithTimeout(base + "/" + path, prep.opts);
+            // Fallback-token 401 on a backup = that backup was never
+            // seeded with this session (or seed aged out). It is NOT a
+            // logout and NOT this server being down: record the attempt
+            // and continue to the next healthy server.
+            if (r.status === 401 && prep.fallback && server.id !== "primary") {
+              attempts.push({ server: server.id, base, reason: "http 401 no seeded session", kind: "auth" });
+              serverReason = ""; serverKind = "auth";
+              continue;
+            }
             const is1101 = r.status >= 400 && await bodySays1101(r);
             if (isFailoverStatus(r.status) || is1101) {
               serverReason = "http " + r.status;
@@ -252,6 +271,7 @@
             attempts.push({ server: server.id, base, reason: serverReason, kind: "network" });
           }
         }
+        if (serverKind === "auth" && !serverReason) continue; // healthy server, just no seeded session — never cooldown it
         markFail(server, serverReason, serverKind);
         onStatus({ type: "server-down", server: server.id, name: server.name, reason: serverReason, kind: serverKind });
       }

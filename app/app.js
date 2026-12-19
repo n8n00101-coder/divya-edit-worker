@@ -3087,7 +3087,7 @@ async function apiOnce(path, { method = "GET", json, form, primary = false } = {
   const sep = path.includes("?") ? "&" : "?";
   let r;
   try {
-    r = await apiFetch(path + (method === "GET" ? `${sep}lang=${S.lang}` : ""), { method, headers: h, body, requiresAuth: !isPublic, authForServer: (id) => isPublic ? "" : tokenForServer(id) }, primary);
+    r = await apiFetch(path + (method === "GET" ? `${sep}lang=${S.lang}` : ""), { method, headers: h, body, requiresAuth: !isPublic, authForServer: (id) => isPublic ? "" : tokenForServer(id), authFallback: isPublic ? "" : S.token }, primary);
   } catch (e) {
     if (e && e.kind === "auth") throw new Error("login");
     throw e;
