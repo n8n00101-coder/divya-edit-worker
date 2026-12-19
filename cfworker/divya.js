@@ -451,6 +451,7 @@ function isStopIntent(text) {
   if (!/\b(stop|aapu|aapeyi|aapeyyi|aapey|aapandi|cancel|bandh|cheyaku|cheyyaku|cheyakandi)\b/.test(t)
     && (/\b(continue|resume|retry|status|progress|skip)\b/.test(t)
       || /\bmalli\s*try\b/.test(t)
+      || /\b(repeat|redo|malli)\b/.test(t)
       || /\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels)\b/.test(t))) return false;
   // "music aapu" names a production element — that is an AMENDMENT to
   // the running video, not a stop (unless the whole video is named:
@@ -1292,6 +1293,10 @@ async function handle(env, m) {
     // wins over a trailing status ask.
     { const rk2 = waResumeKind(text);
       if (rk2) { const a2 = await waResumeReply(env, user).catch(() => null); if (a2) { const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); } } }
+    // dec19 loop: bare repeat ("malli cheyu") — already-running
+    // answer / paused resume, never a duplicate start, never brain.
+    { const rp2 = waRepeatKind(text);
+      if (rp2) { const rr2 = await repeatReply(env, user, "te").catch(() => null); if (rr2) { const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: rr2.reply }); await remember(env, user, hh); return say(env, user, rr2.reply); } } }
     // v115: a bare speed emphasis ("Fasst") while a chain is live is
     // a status nudge — the progress line, deterministically. Never a
     // new order, never a brain guess.
@@ -7855,7 +7860,7 @@ function waSkipKind(text) {
   if (negAfterMention(t, /(skip|vadilesey|vadile|vadali|leave|next\s*(ki|provider|di)|inkoti\s+try|vere\s+provider)/gi)) return null;
   const pm = t.match(new RegExp(WA_PROVIDER_RX.source, "i"));
   if (!pm && /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey)\b/.test(t)
-    && /\b(app|application|servers?|keys?|supabase|video|reel|short|mini|voice|account|youtube|instagram|plugin|status|retry|test|check|resume|continue|frontend|backend|database)\b/.test(t)
+    && /\b(app|application|servers?|keys?|supabase|video|reel|short|mini|voice|account|youtube|instagram|plugin|status|retry|test|check|resume|continue|repeat|malli|frontend|backend|database)\b/.test(t)
     && !/\b(skip|leave|next|providers?)\b/.test(t)) return null;
   return { provider: pm ? pm[1].toLowerCase() : null };
 }
@@ -7946,6 +7951,61 @@ async function waResumeReply(env, user) {
   if (found && found.j && ["running", "queued"].includes(found.j.state)) return waJobStatusReply(env, user);
   if (await env.KV.get(`setupchain:${user}`).catch(() => null)) return waJobStatusReply(env, user);
   return "Continue cheyadaniki paused job em ledu. Kotha pani start cheyala ante cheppu — setup, keys, server, app, edi ayina ikkade start chestha.";
+}
+// dec19 loop probe (duplicate/repeat orders): a bare "malli cheyu /
+// repeat cheyu / same malli cheyu / adhe pani malli cheyu / do it
+// again / redo cheyu" reached NO handler (brain claim only), and
+// "repeat vaddu / malli vaddu" settled the current provider (skip)
+// and stopped everything (WA stop runs first). Kind-named repeats
+// ("malli app build cheyu") keep their explicit route — the
+// duplicate guards there (live chain, agent busy, alreadyRunning,
+// chatPendingJob/keysQueue dedupe) answer already-running instead
+// of starting a second job. Bare repeat is deterministic here:
+// paused job resumes, live work reports already-running (NO
+// duplicate start), nothing live asks which work — never a claim.
+function waRepeatKind(text) {
+  const t = String(text || "").toLowerCase().trim();
+  if (isCreateOrder(t) || isNoVideoEditOrder(t)) return null;
+  if (/\b(video|reel|short|youtube|instagram|upload|post)\b/.test(t)) return null;
+  if (/\b(repeat|redo)\s+(feature|option|button)\b/.test(t)) return null;
+  if (/\b(ela|enti|enduku|cheyala|cheyyala|avdha|avuthundha)\b/.test(t) && !/\b(malli|repeat|redo|again)\b[^.?!]{0,16}\b(cheyu|cheyyi|chey)\b/.test(t)) return null;
+  if (/\b(app|application|servers?|supabase|api\s*keys?|keys|plugin|frontend|backend|database|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels)\b/.test(t)) return null; // kind-named repeat = explicit route
+  if (/\bmalli\s*try\b|\bretry\b/.test(t)) return null; // retry owns it
+  const m = /^\s*(malli|repeat|redo|again|same|adhe|ade)(\s+(pani|adhe|ade|same|malli))?\s*(cheyu|cheyyi|chey)?\s*[.!]*\s*$/.test(t)
+    || /\b(malli|repeat|redo)\s+(cheyu|cheyyi|chey)\b/.test(t)
+    || /\bdo\s+it\s+again\b/.test(t)
+    || /\b(same|adhe|ade)\s+(pani\s+)?(malli\s+)?(cheyu|cheyyi|chey)\b/.test(t)
+    || /^\s*(restart|malli\s+start)\s*(cheyu|cheyyi|chey)?\s*[.!]*\s*$/.test(t);
+  if (!m) return null;
+  if (negAfterMention(t, /(malli|repeat|redo|again|same|adhe|ade|restart)/gi)) return null;
+  return "repeat";
+}
+async function repeatReply(env, user, lang) {
+  const en = lang === "en";
+  const found = await waBrowserJobFor(env, user).catch(() => null);
+  if (found && found.j && found.j.state === "paused") {
+    const r = await waContinueBrowserJob(env, user).catch(() => null);
+    return { reply: en ? "That work was paused — I resumed the same job, no duplicate started. I will report here when it finishes." : (r || "Aagipoina pani malli start chesa — duplicate start cheyyaledhu. Ayyaka ikkade cheptha."), intent: "repeat", pending: true, duplicate: false, resumed: true };
+  }
+  const live = [];
+  if (found && found.j && ["running", "queued"].includes(found.j.state)) live.push(en ? "setup/browse job" : "setup/browse pani");
+  else if (await env.KV.get(`setupchain:${user}`).catch(() => null)) live.push(en ? "keys/server setup" : "keys/server setup");
+  const aj = await agentJobFor(env, user).catch(() => null);
+  if (aj && ["queued", "running"].includes(aj.state)) live.push(en ? "app/agent job" : "app/agent pani");
+  const kq = parseRec(await env.KV.get(`keysqueue:${user}`).catch(() => null));
+  if (kq && kq.current && !kq.finishedAt) live.push(en ? "keys queue" : "keys queue");
+  for (const k of ["fullstack", "wholetask", "server", "supabase", "app", "screen-task", "desktop-task", "video-link-setup", "six-servers"]) {
+    const pid = await env.KV.get(`chatpending:${user}:${k}`).catch(() => null);
+    if (!pid) continue;
+    const rec = parseRec(await env.KV.get(`chatjob:${pid}`).catch(() => null));
+    if (rec && ["pending", "running"].includes(rec.state || "pending")) live.push(k);
+  }
+  if (await env.KV.get(`busy:${user}`).catch(() => null)) live.push(en ? "video job" : "video pani");
+  if (live.length) {
+    const names = [...new Set(live)].join(", ");
+    return { reply: en ? `Already running — ${names}. I did not start a duplicate; the same work continues and I will report here. Say "status" for progress.` : `Already nadusthundhi — ${names}. Duplicate start cheyyaledhu; adhe pani continue avuthundhi, ayyaka ikkade cheptha. Progress kavali ante 'status' ani cheppu.`, intent: "repeat", pending: true, duplicate: true };
+  }
+  return { reply: en ? "Nothing is running right now, so there is no live work to repeat. Tell me which work to do again — app, server, keys, Supabase or video — and I will start that one myself." : "Ippudu em pani run avvatledhu, repeat cheyadaniki live pani ledu. Ey pani malli cheyalo cheppu — app, server, keys, Supabase leda video — adhe nene start chestha.", intent: "repeat", pending: false, duplicate: false };
 }
 async function waRunRestStart(env, user, kind) {
   const r = await waRetryableFailed(env, user);
@@ -13239,7 +13299,7 @@ function explicitChatIntent(text) {
   if (/\b(backend|database|db)\b/.test(t) && /\b(setup|create|connect|cheyu|cheyyi|kavali|provision|start)\b/.test(t) && !/\b(video|reel|short)\b/.test(t) && !negStages.has("supabase")) return { kind: "supabase" };
   if (/(\b(6|six|aaru)\b[^.?!]{0,30}\bservers?\b|\bservers?\s+(anni|all)\b|\b(anni|all)\s+servers?\b)/.test(t)) return { kind: "six-servers" };
   if (/\bservers?\b/.test(t) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(t) && !existingDeploy && !negStages.has("server")) return { kind: "server" };
-  if (/^\s*(?:(?:status|progress)\s+(?:cheppu|cheppandi)\s+)?(setup|start)\s+(cheyu|cheyyi|chey)(?:\s+(?:status|progress)\s+(?:cheppu|cheppandi))?\s*[.!]*$/.test(t) && !(negStages.has("keys") && refusedAt.keys !== undefined)) return { kind: "keys", provider: null, exclude: [...negProviders] };
+  if ((/^\s*(?:(?:status|progress)\s+(?:cheppu|cheppandi)\s+)?(?:(?:malli|repeat|again|restart)\s+)?(setup|start)(?:\s+(?:malli|repeat|again))?\s+(cheyu|cheyyi|chey)(?:\s+(?:status|progress)\s+(?:cheppu|cheppandi))?\s*[.!]*$/.test(t) || /^\s*(?:setup\s+restart|restart\s+setup)\s*(?:cheyu|cheyyi|chey)?\s*[.!]*$/.test(t)) && !(negStages.has("keys") && refusedAt.keys !== undefined)) return { kind: "keys", provider: null, exclude: [...negProviders] };
   let provider = setupProviderInText(t);
   if (provider && negProviders.has(provider)) provider = null; // negated provider never selected ("gemini groq vaddu")
   const exclude = [...negProviders];
@@ -13252,6 +13312,22 @@ function explicitChatIntent(text) {
   return null;
 }
 async function chatPendingJob(env, n, kind, data) {
+  // dec19 loop probe (duplicate orders): the same order again while
+  // its pending record is live created a SECOND record and moved
+  // the chatpending pointer, orphaning the first (server/supabase/
+  // app/fullstack repeats). Same kind + same request/url + still
+  // pending/running = the same work: return the existing record.
+  // A different request is a changed order and gets a fresh record;
+  // a done/blocked record never blocks a genuine repeat.
+  try {
+    const prevId = await env.KV.get(`chatpending:${n}:${kind}`);
+    if (prevId) {
+      const prev = parseRec(await env.KV.get(`chatjob:${prevId}`));
+      const norm = x => String(x || "").toLowerCase().replace(/\s+/g, " ").trim();
+      const sameReq = prev && ((data && data.request && norm(prev.request) === norm(data.request)) || (data && data.url && prev.url === data.url));
+      if (prev && sameReq && ["pending", "running"].includes(prev.state || "pending") && prev.at && Date.now() - prev.at < 7 * 86400e3) return { ...prev, duplicate: true };
+    }
+  } catch {}
   const id = setupJobId();
   const rec = { id, user: n, kind, state: "pending", ...(data || {}), at: Date.now(), upd: Date.now() };
   await env.KV.put(`chatjob:${id}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 });
@@ -13280,6 +13356,18 @@ function keysQueueGoal(prov) {
 }
 async function keysQueueStart(env, n, providers) {
   const ids = [...new Set((providers && providers.length ? providers : WA_SETUP_PROVIDERS.filter(id => id !== "cloudflare")))].filter(id => SETUP_PROVIDERS[id]);
+  // dec19 loop probe (duplicate orders): repeating the keys order
+  // while the queue was live reset done/failed and created a second
+  // mini task for the same provider. An unfinished queue for the
+  // same provider set is the same work — advance/return it as-is.
+  try {
+    const prevQ = parseRec(await env.KV.get(`keysqueue:${n}`));
+    if (prevQ && Array.isArray(prevQ.providers) && !prevQ.finishedAt
+      && JSON.stringify([...prevQ.providers].sort()) === JSON.stringify([...ids].sort())) {
+      if (prevQ.current) return { queue: prevQ, task: prevQ.currentTask ? { id: prevQ.currentTask, goal: keysQueueGoal(prevQ.current) } : null, duplicate: true };
+      return keysQueueAdvance(env, n, prevQ);
+    }
+  } catch {}
   const q = { providers: ids, done: [], failed: {}, current: null, currentTask: null, at: Date.now(), upd: Date.now() };
   await env.KV.put(`keysqueue:${n}`, JSON.stringify(q), { expirationTtl: 86400 * 30 });
   return keysQueueAdvance(env, n, q);
@@ -14393,6 +14481,10 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     return { reply: (en ? "Fullstack plan stages:\n" : "Fullstack plan stages:\n") + fullstackStageLine(plan, en) + fullstackDeliveryLine(plan, en), delivery: (plan.stages.find(x=>x.id==="frontend")||{}).delivery || null, intent: "fullstack", pending: !["done", "blocked"].includes(plan.state), pending_job: plan.id, stages: plan.stages };
     }
   }
+  // dec19 loop: bare repeat parity — app chat gets the same
+  // already-running / paused-resume answer as WhatsApp, never a
+  // duplicate start and never the brain.
+  if (waRepeatKind(raw)) return repeatReply(env, u.n, lang);
   const it = explicitChatIntent(raw);
   // App-build intake (Ajju 2026-12-19): vague app order -> clear
   // questions first, plan, one Allow, build. "Nuvve build cheyu"
@@ -14491,7 +14583,14 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     const token = await supabaseTokenFor(env, u.n);
     if (!token) {
       const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: "no_supabase_token", nextStage: "Julie signs in herself in mini (OTP from connected email, teach-first captcha), creates the access token and connects it in the secure card — never in chat — then project + schema/Auth/RLS/storage + env + probe" });
-      const pt = await chatPhoneTaskCreate(env, u.n, "Supabase setup: open supabase.com in mini, sign in or create account with the user's own email (OTP from connected email, Yes clicks yours, captcha: no-captcha route first, else show in chat and teach simple Telugu first, never solve it yourself), create an access token and connect it through Julie's secure Supabase card (never paste it in chat), then report done so setup continues").catch(() => null);
+      // dec19 loop probe: repeating the Supabase order created a
+      // fresh mini task every time. The pending record carries its
+      // mini task — a duplicate order reuses it, no second task.
+      let pt = rec.miniTaskId ? { id: rec.miniTaskId, goal: rec.miniGoal || "" } : null;
+      if (!pt) {
+        pt = await chatPhoneTaskCreate(env, u.n, "Supabase setup: open supabase.com in mini, sign in or create account with the user's own email (OTP from connected email, Yes clicks yours, captcha: no-captcha route first, else show in chat and teach simple Telugu first, never solve it yourself), create an access token and connect it through Julie's secure Supabase card (never paste it in chat), then report done so setup continues").catch(() => null);
+        if (pt) { const upd = { ...rec, miniTaskId: pt.id, miniGoal: pt.goal || "" }; delete upd.duplicate; await env.KV.put(`chatjob:${rec.id}`, JSON.stringify(upd), { expirationTtl: 86400 * 90 }).catch(() => {}); }
+      }
       return { reply: en ? "This is my work now, saved as pending — I will connect the data place myself in my mini. OTP from your connected email and Yes clicks are mine too; never send any token or password in chat. Nothing is configured yet and I won't fake it." : "Idhi naa pani ippudu, pending ga save chesa — data save ayye chotu nene mini lo connect chestha. OTP connected email nunchi nene chadivi enter chestha, Yes clicks kuda naave; token, password chat lo eppudu pampaku. Inka emi configure avvaledu, fake ga cheppanu.", intent: "supabase", pending: true, pending_job: rec.id, blocker: "no_supabase_token", ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
     }
     const template = /\btodo\b/i.test(raw) ? "todo" : "app_basics";
