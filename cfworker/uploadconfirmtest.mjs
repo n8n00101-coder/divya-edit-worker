@@ -28,7 +28,7 @@ const code = [
  fn("parseRec"), fn("pendNewestAsk"), fn("uploadConfirmText"), fn("chatUploadPick"), fn("chatUpload"), fn("runUpload"),
  grab(/const STOP_PROD_RX = [^;]+;/), fn("isNegatedStop"), fn("isStopIntent"), fn("isBareStop"), fn("waStopKind"),
  "const cancelActiveJob = async()=>globalThis.__cxl||null; const waStopBrowserJob = async()=>globalThis.__bst||null; const stopReply = ()=> 'stopped';",
- fn("stopKindReply"),
+ fn("disarmSetupAsks"), fn("stopKindReply"),
 ].join("\n");
 let F;
 try { F = new Function(code + "; return {chatUpload, stopKindReply}")(); }

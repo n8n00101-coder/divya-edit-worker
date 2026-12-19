@@ -123,7 +123,7 @@ ck("server status ready", /setup ayyi undhi/.test(await kstat("server", async e 
 ck("app status intake plan", /Allow kosam wait/.test(await kstat("app", async e => { await e.KV.put("appintake:u1", JSON.stringify({ step: 3, at: Date.now() })); })), "intake");
 
 // wiring: app parity + intake + WA always-decline revoke
-const exBody = src.slice(src.indexOf("async function explicitChatReply"), src.indexOf("async function explicitChatReply") + 12000);
+const exBody = src.slice(src.indexOf("async function explicitChatReply"), src.indexOf("async function explicitChatReply") + 17000);
 for (const w of ["isAllowAffirmation(raw)", "isAllowDecline(raw)", "allowMismatchReply(\"keys\"", "allowMismatchReply(\"wholetask\"", "kindStatusKind(raw)", "kindStatusReply(env, u.n, ks, lang)", "pending Allow em ledhu", "waSetupProgressLine(env, u.n, chain)"])
   ck("app wiring " + w, exBody.includes(w), w);
 const ihBody = src.slice(src.indexOf("async function appIntakeHandle"), src.indexOf("async function appIntakeStart"));

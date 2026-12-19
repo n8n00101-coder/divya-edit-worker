@@ -2061,7 +2061,7 @@ async function pendNewestAsk(env, user) {
   const pend = crt && ed ? ((crt.at || 0) >= (ed.at || 0) ? { which: "crt", rec: crt } : { which: "ed", rec: ed })
     : crt ? { which: "crt", rec: crt } : ed ? { which: "ed", rec: ed } : null;
   if (!pend) return null;
-  for (const k of ["appintake", "uppend", "uppick", "chatsetupask"]) {
+  for (const k of ["appintake", "uppend", "uppick", "chatsetupask", "wasetupask", "waretrypend"]) {
     const o = parseRec(await env.KV.get(`${k}:${user}`).catch(() => null));
     if (o && (o.at || 0) > (pend.rec.at || 0)) return null;
   }
@@ -3514,6 +3514,13 @@ async function chatUpload(env, u, text, lang, opts = {}) {
   if (pend && act && !act.labelled && (act.action === "confirm" || act.action === "decline")) {
     const ik = parseRec(await env.KV.get(`appintake:${u.n}`).catch(() => null));
     if (ik && (ik.at || 0) > (pend.at || 0) && Date.now() - (ik.at || 0) <= 86400000) return null;
+    // dec19 setup-ask wrong-kind: same for a NEWER setup Allow ask —
+    // WA reaches chatUpload before waAllowFlow, so a bare vaddu meant
+    // for the setup ask declined the older upload instead.
+    for (const k of ["wasetupask", "chatsetupask"]) {
+      const sa = parseRec(await env.KV.get(`${k}:${u.n}`).catch(() => null));
+      if (sa && freshPendingAsk(sa) && (sa.at || 0) > (pend.at || 0)) return null;
+    }
   }
   if (pend && act && (act.num === null || act.num === pend.num)) {
     const tNames = ts => ts.map(x => x === "yt" ? "YouTube" : "Instagram").join(" + ");
@@ -7939,6 +7946,35 @@ async function waProcessReply(env, user, mode) {
   if (!sentImg && j.state === "queued") return `${line} — screen inka raledhu, machine start avuthondhi; konchem sepu lo frame vasthundhi.`;
   return line;
 }
+// dec19 setup-ask wrong-kind: a negated setup answer ("setup vaddu /
+// keys cheyyaku / retry vaddu") declines THAT ask — pre-fix it fell
+// to the brain (app) or the WA sensitive gate ("keys vaddu") and the
+// ask stayed armed for a stray "sare"; over a live chain "setup
+// vaddu" settled ONE provider as skipped and the chain ran on. A
+// provider-named refusal ("groq vaddu") stays a skip; another kind
+// named ("server vaddu", "app allow vaddu") is not this decline.
+function setupDeclineKind(text) {
+  const t = String(text || "").trim().toLowerCase();
+  if (!t || t.split(/\s+/).length > 5) return null;
+  if (!/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu)\b/.test(t)) return null;
+  if (/\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels)\b/i.test(t)) return null;
+  if (/\b(app|application|video|reel|short|servers?|supabase|upload|post|plugin|voice|youtube|instagram|account|frontend|backend|database|mini|status|resume|continue|repeat|allow|sare|sari|ok|okay|avunu)\b/.test(t)) return null;
+  if (/\b(setup|set\s*up|keys?)\b/.test(t)) return "setup";
+  if (/\bretry\b/.test(t)) return "retry";
+  return null;
+}
+// Disarm every waiting setup ask record for this user. A setup-kind
+// stop keeps a whole-task ask (its stages are wider than setup);
+// anni/bare stop (all=true) disarms that too. Returns had-any.
+async function disarmSetupAsks(env, user, all) {
+  let had = false;
+  for (const k of ["wasetupask", "waretrypend", "wasetupmail"]) {
+    if (await env.KV.get(`${k}:${user}`).catch(() => null)) { had = true; await env.KV.delete(`${k}:${user}`).catch(() => {}); }
+  }
+  const ca = parseRec(await env.KV.get(`chatsetupask:${user}`).catch(() => null));
+  if (ca && (all || !ca.kind || ca.kind === "keys")) { had = true; await env.KV.delete(`chatsetupask:${user}`).catch(() => {}); }
+  return had;
+}
 // The app's shared Stop (setup/stop) mirrored for WA: it halts the
 // setup chain AND a running browse, recording the chain outcome
 // BEFORE the chain record goes (the v104 retention rule). A WA
@@ -8030,11 +8066,19 @@ async function stopKindReply(env, user, text, lang) {
     const bst = await waStopBrowserJob(env, user, kind).catch(() => null);
     if (bst) return bst;
     if (onlyCheyyaku) return null;
+    // dec19 setup-ask wrong-kind: "setup aapu" with only the Allow
+    // ask armed (no chain) said "em run avvatledhu" and left the ask
+    // armed for a stray "sare". A setup stop disarms the waiting ask.
+    if (kind === "setup" && await disarmSetupAsks(env, user, false).catch(() => false))
+      return en ? "Okay — stopped. The waiting setup Allow is cancelled too; nothing will start." : "Sare — aapesa. Wait chesthunna setup Allow kuda cancel chesa; em start avvadu.";
     const label = kind === "setup" ? (en ? "setup" : "setup") : kind === "browse" ? "browse" : (en ? "app/agent job" : "app/agent pani");
     return en ? `No ${label} is running — I did not stop anything else.` : `${label} em run avvatledhu — vere pani em aapaledhu.`;
   }
   const cxl = await cancelActiveJob(env, user).catch(() => null);
   const bst = await waStopBrowserJob(env, user, "all").catch(() => null);
+  // dec19 setup-ask wrong-kind: anni/bare stop disarms a waiting
+  // setup ask/retry/mail ask too (same stray-"sare" trap).
+  const hadAsk = !onlyCheyyaku && await disarmSetupAsks(env, user, true).catch(() => false);
   if (!onlyCheyyaku) await env.KV.delete(`appintake:${user}`).catch(() => {}); // anni/bare stop closes the intake too
   // dec19 pend wrong-kind: anni/bare stop closes crtpend/edpend too.
   const hadPend = !onlyCheyyaku && !!((await env.KV.get(`crtpend:${user}`).catch(() => null)) || (await env.KV.get(`edpend:${user}`).catch(() => null)));
@@ -8047,6 +8091,7 @@ async function stopKindReply(env, user, text, lang) {
   if (cxl) return stopReply(cxl, redo) + upNote;
   if (hadUp && !onlyCheyyaku) return en ? "Okay — upload cancelled, I won't post it." : "Sare — upload cancel chesa, post cheyanu.";
   if (hadPend) return en ? "Okay — stopped. The waiting video question is cancelled too; nothing will start." : "Sare — aapesa. Wait chesthunna video question kuda cancel chesa; em start avvadu.";
+  if (hadAsk) return en ? "Okay — stopped. The waiting setup Allow is cancelled too; nothing will start." : "Sare — aapesa. Wait chesthunna setup Allow kuda cancel chesa; em start avvadu.";
   if (onlyCheyyaku) return null;
   if (isBareStop(text)) return stopReply(cxl, redo);
   return null;
@@ -8295,7 +8340,7 @@ function waSkipKind(text) {
   if (negAfterMention(t, /(skip|vadilesey|vadile|vadali|leave|next\s*(ki|provider|di)|inkoti\s+try|vere\s+provider)/gi)) return null;
   const pm = t.match(new RegExp(WA_PROVIDER_RX.source, "i"));
   if (!pm && /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey)\b/.test(t)
-    && /\b(app|application|servers?|keys?|supabase|video|reel|short|mini|voice|account|youtube|instagram|plugin|status|retry|test|check|resume|continue|repeat|malli|frontend|backend|database|stop|aapu|aapeyi|aapeyyi|cancel)\b/.test(t)
+    && /\b(app|application|servers?|keys?|setup|supabase|video|reel|short|mini|voice|account|youtube|instagram|plugin|status|retry|test|check|resume|continue|repeat|malli|frontend|backend|database|stop|aapu|aapeyi|aapeyyi|cancel)\b/.test(t)
     && !/\b(skip|leave|next|providers?)\b/.test(t)) return null;
   return { provider: pm ? pm[1].toLowerCase() : null };
 }
@@ -8810,6 +8855,13 @@ async function waAllowFlow(env, user, text) {
     // waiting job (the census's cross-ask hijack).
     { const open = await awaitingJobFor(env, user).catch(() => null);
       if (open && open.j && open.j.awaiting && open.j.state === "paused" && open.j.awaiting.expires && Date.now() <= open.j.awaiting.expires) return null; }
+    // dec19 setup-ask wrong-kind: declining the email ask ("vaddu /
+    // setup vaddu") disarms it — pre-fix bare vaddu got the context
+    // reply and the mail ask stayed armed for a stray email.
+    if (setupDeclineKind(t) || /^\s*(vaddu|vaddhu|oddu|ledhu|ledu|kaadhu|kadhu|no|nope)\s*[.!?]*\s*$/i.test(t)) {
+      await disarmSetupAsks(env, user, false).catch(() => {});
+      return "Sare, setup start cheyyaledhu. Kavali ante 'setup cheyu' ani cheppu, ikkade adugutha.";
+    }
     if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t) && t.length <= 120) {
       await env.KV.delete(`wasetupmail:${user}`); await env.KV.delete(`wasetupask:${user}`);
       return waSetupStart(env, user, t.toLowerCase(), mailPend.providers || null, { scopedConsent: scopedChatConsent("keys", { source: "fresh-pending-ask", providers: mailPend.providers || null }) });
@@ -8823,15 +8875,36 @@ async function waAllowFlow(env, user, text) {
   // sare cheyyaku / allow ivvanu", bare vaddu/ledhu) disarms THAT ask
   // only — pre-fix it skipped the current provider, stopped
   // everything, or left the ask armed for a later stray "sare".
-  if (ask && (isAllowDecline(t) || /^\s*(vaddu|vaddhu|oddu|ledhu|ledu|kaadhu|kadhu|no|nope)\s*[.!?]*\s*$/i.test(t))) {
-    await env.KV.delete(`wasetupask:${user}`).catch(() => {}); await env.KV.delete(`waretrypend:${user}`).catch(() => {});
-    return "Sare, setup start cheyyaledhu. Kavali ante 'setup cheyu' ani cheppu, ikkade adugutha.";
-  }
+  { const dec = isAllowDecline(t);
+    // dec19 setup-ask wrong-kind: a decline naming ANOTHER kind
+    // ("app allow vaddu") never disarms this setup ask.
+    if (ask && dec && dec.kinds.some(k => k !== "keys" && k !== "setup"))
+      return allowMismatchReply("keys", dec.kinds.filter(k => k !== "keys" && k !== "setup"), false);
+    if (ask && (dec || /^\s*(vaddu|vaddhu|oddu|ledhu|ledu|kaadhu|kadhu|no|nope)\s*[.!?]*\s*$/i.test(t))) {
+      // dec19 setup-ask wrong-kind: a BARE vaddu while a newer
+      // crtpend/edpend waits belongs to that ask, not this one.
+      if (!dec) {
+        for (const k of ["crtpend", "edpend"]) {
+          const p = parseRec(await env.KV.get(`${k}:${user}`).catch(() => null));
+          if (p && (p.at || 0) > (ask.at || 0)) return null;
+        }
+      }
+      await env.KV.delete(`wasetupask:${user}`).catch(() => {}); await env.KV.delete(`waretrypend:${user}`).catch(() => {});
+      return "Sare, setup start cheyyaledhu. Kavali ante 'setup cheyu' ani cheppu, ikkade adugutha.";
+    } }
   // v110: a typed "always allow" while the ask is armed = the card's
   // Always-allow button: standing grant recorded, then the grant.
   // dec19: multi-word affirmations grant too; a kind named other
   // than keys/setup never grants this ask and starts nothing.
   { const aff = isAllowAffirmation(t);
+    // dec19 setup-ask wrong-kind: a bare sare while a newer
+    // crtpend/edpend waits is that ask's answer, never this grant.
+    if (ask && aff && !aff.kinds.length) {
+      for (const k of ["crtpend", "edpend"]) {
+        const p = parseRec(await env.KV.get(`${k}:${user}`).catch(() => null));
+        if (p && (p.at || 0) > (ask.at || 0)) return null;
+      }
+    }
     if (ask && aff) {
       const wrong = aff.kinds.filter(k => k !== "keys" && k !== "setup");
       if (wrong.length) return allowMismatchReply("keys", wrong, false);
@@ -11423,6 +11496,11 @@ function waSelfIntent(t) {
   // is redacted/blocked again in handle()).
   { const ex = explicitChatIntent(t); if (ex && ex.kind !== "key-value-question" && !/(payment|password|delete|merchant|secret)/.test(t)) return ""; }
   if (isKeysCountQuestion(t) || waSkipKind(t) || waRunRestKind(t)) return ""; // a count (never a value) and setup job control keep their real routes
+  // dec19 setup-ask wrong-kind: "keys vaddu / keys aapu" declines or
+  // stops the setup ask/chain — the sensitive gate stole it ("app
+  // lone cheyyali") and the ask stayed armed. Delete/password/
+  // payment forms stay sensitive below.
+  if (t.split(/\s+/).length <= 5 && /\b(setup|keys?)\b/.test(t) && /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|stop|cancel)\b/.test(t) && !/(delete|password|payment|merchant|secret)/.test(t)) return "";
   if (/\btokens?\b/.test(t) && /(enni|entha|unnay|unnaya|migilayi|ayindha)/.test(t)) return ""; // "tokens enni unnay" is a state question for waStateReply (phone-identity balance), not the linked-account self command — never answer it with the connect prompt
   if (/(payment|pay|keys?|password|delete|merchant|secret)/.test(t)) return "sensitive";
   if (/\b(help|commands)\b/.test(t)) return "help";
@@ -15184,6 +15262,12 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
       await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
       return wholeTaskStart(env, u, lang, wtAsk.request || "", wtAsk.stages, "chat-allow");
     }
+    { const dec = isAllowDecline(raw);
+      if (wtAsk && dec) {
+        const stageOf = { server: "server", keys: "keys", setup: "keys", supabase: "supabase", app: "frontend" };
+        const wrong = dec.kinds.filter(k => !stageOf[k] || !wtAsk.stages.includes(stageOf[k]));
+        if (wrong.length) return { reply: allowMismatchReply("wholetask", wrong, en), intent: "wholetask", pending: true, needs_allow: true };
+      } }
     if (wtAsk && (isAllowDecline(raw) || /^\s*(vaddu|vaddhu|oddu|ledhu|ledu|kaadhu|kadhu|no|nope|aapu|aapeyi|aapeyyi|stop|cancel)\s*[.!?]*\s*$/i.test(raw)
       || (raw.split(/\s+/).length <= 4 && /\b(vaddu|aapu|aapeyi|aapeyyi|stop|cancel)\b/i.test(raw) && !allowKindsInText(raw).length))) {
       await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
@@ -15198,11 +15282,32 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     // dec19 allow-route probe (app parity with WA): declining the
     // armed keys ask disarms it; a kind-named allow for another kind
     // starts nothing; multi-word affirmations grant this ask.
-    if (ask && (isAllowDecline(raw) || /^\s*(vaddu|vaddhu|oddu|ledhu|ledu|kaadhu|kadhu|no|nope)\s*[.!?]*\s*$/i.test(raw))) {
-      await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
-      return { reply: en ? "Okay, I did not start the setup. Say \"setup cheyu\" whenever you want it and I will ask here." : "Sare, setup start cheyyaledhu. Kavali ante 'setup cheyu' ani cheppu, ikkade adugutha.", intent: "keys", pending: false };
-    }
+    { const dec = isAllowDecline(raw);
+      // dec19 setup-ask wrong-kind: a decline naming ANOTHER kind
+      // ("app allow vaddu") never disarms this keys ask.
+      if (ask && dec && dec.kinds.some(k => k !== "keys" && k !== "setup"))
+        return { reply: allowMismatchReply("keys", dec.kinds.filter(k => k !== "keys" && k !== "setup"), en), intent: "keys", pending: true, needs_allow: true };
+      if (ask && (dec || /^\s*(vaddu|vaddhu|oddu|ledhu|ledu|kaadhu|kadhu|no|nope)\s*[.!?]*\s*$/i.test(raw))) {
+        // dec19 setup-ask wrong-kind: a BARE vaddu while a newer
+        // upload confirm/pick waits belongs to that ask (chatUpload).
+        if (!dec) {
+          for (const k of ["uppend", "uppick"]) {
+            const p = parseRec(await env.KV.get(`${k}:${u.n}`).catch(() => null));
+            if (p && (p.at || 0) > (ask.at || 0)) return null;
+          }
+        }
+        await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
+        return { reply: en ? "Okay, I did not start the setup. Say \"setup cheyu\" whenever you want it and I will ask here." : "Sare, setup start cheyyaledhu. Kavali ante 'setup cheyu' ani cheppu, ikkade adugutha.", intent: "keys", pending: false };
+      } }
     { const aff = isAllowAffirmation(raw);
+      // dec19 setup-ask wrong-kind: a bare sare while a newer upload
+      // confirm/pick waits is that confirm, never this keys grant.
+      if (ask && aff && !aff.kinds.length) {
+        for (const k of ["uppend", "uppick"]) {
+          const p = parseRec(await env.KV.get(`${k}:${u.n}`).catch(() => null));
+          if (p && (p.at || 0) > (ask.at || 0)) return null;
+        }
+      }
       if (aff && (aff.allowWord || ask) && !aff.kinds.length) {
         if (!ask) {
           // dec19 upload-confirm parity: a bare allow while an upload
@@ -15232,6 +15337,24 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
         return chatStartKeys(env, u, lang, ask.providers || null, null, scopedChatConsent("keys", { source: "fresh-pending-ask", providers: ask.providers || null }));
       } }
   }
+  // dec19 setup-ask wrong-kind: a negated setup answer disarms the
+  // waiting ask (WA wasetupask/retry/mail + app chatsetupask) or
+  // stops the live chain — never brain, never a provider skip, never
+  // left armed for a stray "sare". A retry-only decline with no retry
+  // pend waiting is not this ask's answer and flows on.
+  { const sd = setupDeclineKind(raw);
+    if (sd) {
+      const rp = parseRec(await env.KV.get(`waretrypend:${u.n}`).catch(() => null));
+      if (sd !== "retry" || rp) {
+        const chain = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null));
+        const hadAsk = await disarmSetupAsks(env, u.n, false).catch(() => false);
+        if (chain) {
+          const bst = await waStopBrowserJob(env, u.n, "setup").catch(() => null);
+          if (bst) return { reply: bst, intent: "stop", pending: false };
+        }
+        if (hadAsk) return { reply: en ? "Okay, I did not start the setup. Say \"setup cheyu\" whenever you want it and I will ask here." : "Sare, setup start cheyyaledhu. Kavali ante 'setup cheyu' ani cheppu, ikkade adugutha.", intent: "keys", pending: false };
+      }
+    } }
   // dec19 loop app-chat parity: stop / skip / resume / retry /
   // status during setup existed on WA only — in app chat "aapu"
   // stopped at most browse/agent (never the chain/video), typed
