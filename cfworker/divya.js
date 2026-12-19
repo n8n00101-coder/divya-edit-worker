@@ -12794,6 +12794,29 @@ function agentPublic(j) {
 // record), and a tech-video link goes through vgAnalyze() below
 // (official metadata, source verification and a text-only safety
 // scan, never execution) with an honest reply.
+// Named built-in plugin in chat text (2026-12-19 loop probe: plugin
+// install/use/remove orders lost WHICH plugin, and remove/use fell
+// into the plugin-BUILD rule because it only checked plugin+cheyu —
+// "transcribe plugin remove cheyu" started an app build, the exact
+// opposite work). Aliases map to the v179 registry ids above.
+function pluginNameInText(t) {
+  const s = " " + String(t || "").toLowerCase() + " ";
+  const styleM = s.match(/\bstyle\s*[:\-]?\s*([a-x])\b/);
+  if (styleM && PLUGIN_STYLES[styleM[1].toUpperCase()]) { const c = styleM[1].toUpperCase(); return { id: "style:" + c, label: PLUGIN_STYLES[c] }; }
+  const alias = [
+    [/voice\s*clone/, "tool:voice_clone_speak"], [/voice\s*presets?/, "tool:voice_presets"],
+    [/voice\s*gallery/, "tool:voice_gallery"], [/transcri(be|ption|pt)/, "tool:transcribe"],
+    [/\bdub(bing)?\b/, "tool:dub_video"], [/narrat(e|ion|or)/, "tool:narrate_longform"],
+    [/mind\s*map/, "style:E"], [/whiteboard/, "style:C"], [/flow\s*chart/, "style:F"],
+    [/time\s*line/, "style:G"], [/\bvenn\b/, "style:H"], [/pyramid/, "style:J"],
+    [/comic/, "style:L"], [/kinetic/, "style:R"], [/paper\s*cut/, "style:S"],
+    [/split\s*screen/, "style:T"], [/sketchnote/, "style:B"], [/stick\s*-?\s*man/, "style:A"],
+    [/map\s*(journey|path|story)/, "style:U"],
+  ];
+  for (const [re, id] of alias) if (re.test(s))
+    return id.startsWith("style:") ? { id, label: PLUGIN_STYLES[id.slice(6)] } : { id, label: PLUGIN_TOOLS[id.slice(5)] };
+  return null;
+}
 function explicitChatIntent(text) {
   const raw = String(text || "").trim();
   let t = raw.toLowerCase();
@@ -12823,7 +12846,7 @@ function explicitChatIntent(text) {
       let clauses = t.split(/[,;]|\bkaani\b/);
       // "keys vaddu server setup cheyu" (no comma): split at kind starts
       clauses = clauses.flatMap(c => NEG.test(c)
-        ? c.split(/\s+(?=(?:api\s+keys?|keys|servers?|supabase|app|plugin|full[\s-]?stack)\b)/)
+        ? c.split(/\s+(?=(?:api\s+keys?|keys|servers?|supabase|app|full[\s-]?stack)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
         : [c]);
       const kept = [];
       for (const c of clauses) {
@@ -12838,6 +12861,30 @@ function explicitChatIntent(text) {
   }
   // A key VALUE is never shown and never starts anything.
   if (/\b(api\s*)?keys?\b/.test(t) && /\b(enti|emiti|what|show|chupinchu|cheppu)\b/.test(t) && !/\b(setup|create|add|connect|cheyu|cheyyi|kavali)\b/.test(t)) return { kind: "key-value-question" };
+  // Plugin install/use/remove/list (2026-12-19 loop probe): these
+  // are NOT plugin builds. Before this, "plugin remove/uninstall
+  // cheyu" and "style B plugin use cheyu" hit the plugin+cheyu
+  // build rule and started an app build; English "install the
+  // transcribe plugin", Telugu "ee plugin teeseyyi" and every list
+  // ask returned null. A combined order naming another stage
+  // (server/keys/Supabase/app build) keeps its staged route, and
+  // "app lo plugin add cheyu" is an app feature, not a plugin add.
+  if (/\bplugins?\b/.test(t) && !/\bapp\s+lo\b/.test(t)) {
+    const named = pluginNameInText(t);
+    const otherStage = /\b(servers?|supabase|api\s*keys?|keys)\b/.test(t) || (/\bapp\b/.test(t) && /\b(build|create|make|develop)\b/.test(t));
+    if (!otherStage) {
+      if (/\bplugins?\s+(list|enni|unnayi|chupinchu|cheppu|enti)\b|\b(list|enni|naa|na)\b[^.?!]{0,20}\bplugins?\b/.test(t) && !/\bante\b/.test(t))
+        return { kind: "plugin", action: "list", plugin: named };
+      if (!/\b(ayindha|ayyindha|status|ela|enduku|avdha|avuthundha|enti|emiti)\b/.test(t)) {
+        if (/\b(remove|uninstall|delete|disable|teeseyyi|theeseyyi|teeseyi|tiseseyyi)\b|\bteesi\s+(pettu|veyyi)\b/.test(t))
+          return { kind: "plugin", action: "remove", plugin: named };
+        if (/\b(install|add|enable|activate)\b/.test(t))
+          return { kind: "plugin", action: "install", plugin: named };
+        if (/\b(use|vaadu|vaduko|vaaduko)\b/.test(t) && !/\b(video|reel|short)\b/.test(t))
+          return { kind: "plugin", action: "use", plugin: named };
+      }
+    }
+  }
   if (/\b(ayindha|ayyindha|ayipoyindha|status|progress|enni|unnaya|unnayi|undha|ela|enti|emiti|enduku)\b/.test(t)) return null;
   if (/^\s*(how|what|why|when|where|eppudu)\b/.test(t) || /\bhow\s+to\b/.test(t)) return null;
   const order = /\b(cheyu|cheyyi|chey|chesi|chesko|cheyandi|cheyyandi|add|create|setup|connect|conncet|build|make|develop|start|provision|install|kavali|theesko|teeskoni)\b|\bset\s+up\b/.test(t);
@@ -13981,6 +14028,23 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     // on file. Durable pending record + the one-authorized-account route.
     const rec = await chatPendingJob(env, u.n, "six-servers", { request: raw.slice(0, 600), disabled: true, nextStage: "one server on the owner's own existing Cloudflare account with a securely saved authorized token" });
     return { reply: multiAccountDisabledReply(en), intent: "six-servers", pending: true, disabled: true, pending_job: rec.id, setup_started: false };
+  }
+  if (it.kind === "plugin") {
+    // Built-in registry plugins (v179): nothing to install or
+    // remove separately — say exactly that, never fake an install/
+    // remove. Naming one with the work (or picking it from the [+]
+    // Plugins menu) is how it gets used.
+    const reg = pluginRegistry();
+    const tools = reg.filter(p => p.group === "voice").map(p => p.label).join(", ");
+    const styles = reg.filter(p => p.group === "styles").map(p => p.label).join(", ");
+    const named = it.plugin ? `${it.plugin.label} (${it.plugin.id})` : "";
+    if (it.action === "list")
+      return { reply: en ? `My built-in plugins — voice tools: ${tools}. Visual styles: ${styles}. Name one with your work, or pick it from the [+] Plugins menu, and I will use it.` : `Naa built-in plugins — voice tools: ${tools}. Visual styles: ${styles}. Pani tho paatu peru cheppu, leda [+] Plugins menu lo pick cheyu, nene vaadatha.`, intent: "plugin", plugin_action: "list", pending: false };
+    if (it.action === "remove")
+      return { reply: en ? `${named ? named + " is" : "These plugins are"} built into me, not installed separately, so there is nothing to remove — I simply won't use ${named ? "it" : "them"} unless you name it. Say the work and I will do it without it.` : `${named ? named + " naa lopalane" : "Ee plugins naa lopalane"} unnayi, separate ga install avvaledu, teeseyyadaniki em ledhu — nuvvu peru cheppakapothe nene vaadanu. Pani cheppu, adhi lekunda chestha.`, intent: "plugin", plugin_action: "remove", plugin: it.plugin, pending: false };
+    if (it.action === "install")
+      return { reply: named ? (en ? `${named} is already built into me — no install needed. Tell me the work and I will use it right away.` : `${named} already naa lopalane undhi — install cheyyalsina pani ledhu. Pani cheppu, ventane vaadi chestha.`) : (en ? `My plugins are built in, nothing to install. Which one do you want — voice tools: ${tools}; or a visual style like Mind map / Whiteboard? Name it with the work and I will use it.` : `Naa plugins built-in ye, install em ledhu. Edhi kavali — voice tools: ${tools}; leda Mind map / Whiteboard lanti visual style aa? Pani tho peru cheppu, vaadatha.`), intent: "plugin", plugin_action: "install", plugin: it.plugin, pending: false };
+    return { reply: named ? (en ? `Ready — I will use ${named}. Tell me the work for it.` : `Ready — ${named} vaadatha. Daanitho em pani cheyyalo cheppu.`) : (en ? `Which plugin shall I use — voice tools: ${tools}; or a visual style like Mind map / Whiteboard? Name it and I will use it.` : `Ey plugin vaadamantav — voice tools: ${tools}; leda Mind map / Whiteboard lanti visual style aa? Peru cheppu, vaadatha.`), intent: "plugin", plugin_action: "use", plugin: it.plugin, pending: false };
   }
   if (it.kind === "app") {
     const wants = [];
