@@ -1221,7 +1221,7 @@ async function handle(env, m) {
       const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
       return say(env, user, a2);
     }
-    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text) && !paymailTestKind(text) && !remplanTestKind(text) && !histprofTestKind(text) && !memnotifTestKind(text) && !srchhelpTestKind(text) && !legalTestKind(text) && !supportTestKind(text) && !inviteTestKind(text) && !onboardTestKind(text) && !promoTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
+    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text) && !paymailTestKind(text) && !remplanTestKind(text) && !histprofTestKind(text) && !memnotifTestKind(text) && !srchhelpTestKind(text) && !legalTestKind(text) && !supportTestKind(text) && !inviteTestKind(text) && !onboardTestKind(text) && !promoTestKind(text) && !commerceTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
       const a2 = await stopKindReply(env, user, text, "te").catch(() => null);
       if (a2) {
         const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
@@ -11328,6 +11328,7 @@ function ruleIntent(text) {
   if (typeof inviteTestKind === "function" && inviteTestKind(text)) return null; // dec19: "invite test cheyu" is a record probe, never an invite sent
   if (typeof onboardTestKind === "function" && onboardTestKind(text)) return null; // dec19: "welcome test cheyu" is a record probe, never a welcome sent
   if (typeof promoTestKind === "function" && promoTestKind(text)) return null; // dec19: "keyword test cheyu" is a record probe, never a keyword reply sent
+  if (typeof commerceTestKind === "function" && commerceTestKind(text)) return null; // dec19: "order test cheyu" is a template probe, never an order placed
   // Last mention wins (2026-12-19 routneg probe): "mini vaddu mini
   // open cheyu" opened a target literally named "mini vaddu mini".
   // Drop a leading refused clause when its subject is named again
@@ -11839,6 +11840,7 @@ function waSelfIntent(t) {
   if (typeof inviteTestKind === "function" && inviteTestKind(t)) return ""; // dec19: invite/faq/tutorial test is a real record-probe order (nothing sent/created), not a self command
   if (typeof onboardTestKind === "function" && onboardTestKind(t)) return ""; // dec19: onboarding/welcome/coupon/offer test is a real record-probe order (nothing sent/created/redeemed), not a self command
   if (typeof promoTestKind === "function" && promoTestKind(t)) return ""; // dec19: discount/promo/reward/keyword test is a real record-probe order (nothing sent/created/redeemed/credited), not a self command
+  if (typeof commerceTestKind === "function" && commerceTestKind(t)) return ""; // dec19: cart/checkout/order/delivery test is a real template-probe order (nothing placed/paid/sent), not a self command
   // dec19 setup-ask wrong-kind: "keys vaddu / keys aapu" declines or
   // stops the setup ask/chain — the sensitive gate stole it ("app
   // lone cheyyali") and the ask stayed armed. Delete/password/
@@ -17604,7 +17606,7 @@ function promoTestKind(raw) {
   if (kinds.length !== 1) return null;
   const kind = kinds[0];
   if (!new RegExp(`\\b${kind}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kind}\\b`).test(t)) return null;
-  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|privacy|terms|contact|feedback|support|report|bug|rate|invite|faq|tutorial|onboarding|welcome|coupon|offer|message|friend|aapaku|aapoddu)\b/.test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|privacy|terms|contact|feedback|support|report|bug|rate|invite|faq|tutorial|onboarding|welcome|coupon|offer|cart|checkout|order|delivery|message|friend|aapaku|aapoddu)\b/.test(t)) return null;
   let action = "run";
   if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
   else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
@@ -17703,6 +17705,93 @@ async function promoTestReply(env, u, raw, lang) {
   if (otherLive) return pendingLine(en ? "keyword setup" : "keyword setup");
   return noRecord(en ? " — no keyword rules are on record yet" : " — keyword rules record lo inka levu");
 }
+// Cart/checkout/order/delivery test orders (dec19 probe):
+// typed orders dropped to the brain ("Sare."), "order test
+// cheyu" started a whole-task app plan ask, "checkout test
+// aapu" cancelled the upload confirm, "cart test aapu"
+// cancelled the whole-task ask, WA "checkout test aapu"
+// cancelled the mini pend; the real shop template was never
+// probed. Run now really probes the built-in shop app
+// template in memory only: cart = cartView/cartList/
+// cartTotal/cartBar + cartSum, checkout = checkoutForm +
+// paymentOptions + placeOrderBtn, order = ordersView/
+// orderList + orderTracking steps, delivery = FREE delivery
+// line + Cash on delivery + delivered tracking step.
+// Nothing is placed, paid, created or sent; missing template
+// content is a fail. Declining/stopping the TEST never
+// touches other work. "... test feature kavali" is not a run.
+function commerceTestKind(raw) {
+  const t = String(raw || "").toLowerCase().trim();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  if (!/\b(?:test|check)\b/.test(t)) return null;
+  const kinds = [];
+  if (/\bcart\b/.test(t)) kinds.push("cart");
+  if (/\bcheckout\b/.test(t)) kinds.push("checkout");
+  if (/\border\b/.test(t)) kinds.push("order");
+  if (/\bdelivery\b/.test(t)) kinds.push("delivery");
+  if (kinds.length !== 1) return null;
+  const kind = kinds[0];
+  if (!new RegExp(`\\b${kind}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kind}\\b`).test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|privacy|terms|contact|feedback|support|report|bug|rate|invite|faq|tutorial|onboarding|welcome|coupon|offer|discount|promo|reward|keyword|message|friend|aapaku|aapoddu)\b/.test(t)) return null;
+  let action = "run";
+  if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
+  else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
+  else if (/\b(?:aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/.test(t)) action = "stop";
+  else if (/\b(?:enti|emiti|ela|enduku|enni|entha)\b/.test(t)) return null;
+  return { kind, action };
+}
+async function commerceTestReply(env, u, raw, lang) {
+  const hit = commerceTestKind(raw);
+  if (!hit) return null;
+  const { kind, action } = hit;
+  const en = lang === "en";
+  const record = async (state, detail) => { await env.KV.put(`commercetest:${u.n}:${kind}`, JSON.stringify({ state, detail: detail || "", at: Date.now() }), { expirationTtl: 86400 * 90 }).catch(() => {}); };
+  const busy = !!(await env.KV.get(`busy:${u.n}`).catch(() => null));
+  const uppend = parseRec(await env.KV.get(`uppend:${u.n}`).catch(() => null));
+  const ask = parseRec(await env.KV.get(`chatsetupask:${u.n}`).catch(() => null));
+  let pendLive = false;
+  for (const k of ["screen-task", "app", "wholetask", "server", "supabase"]) {
+    const id = await env.KV.get(`chatpending:${u.n}:${k}`).catch(() => null);
+    const rec = id ? parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null)) : null;
+    if (rec && ["pending", "running"].includes(rec.state || "pending")) pendLive = true;
+  }
+  const otherLive = busy || !!uppend || freshPendingAsk(ask) || pendLive;
+  if (action === "decline" || action === "stop") {
+    await record(action === "stop" ? "stopped" : "declined");
+    const head = action === "stop"
+      ? (en ? `Okay, I stopped the ${kind} test — nothing was tested.` : `Sare, ${kind} test aapesa — em test cheyyaledhu.`)
+      : (en ? `Okay, I did not run the ${kind} test.` : `Sare, ${kind} test cheyyaledhu.`);
+    const tail = otherLive ? (en ? " The other work itself is still going — I did not stop that." : " Vere pani alaage undhi — adhi aapaledhu.") : "";
+    return { reply: head + tail, intent: "commercetest", pending: false };
+  }
+  if (action === "status") {
+    const rec = parseRec(await env.KV.get(`commercetest:${u.n}:${kind}`).catch(() => null));
+    if (!rec || !rec.state) return { reply: en ? `I have not run a ${kind} test yet — say '${kind} test cheyu' and I will probe the template myself.` : `Inka ${kind} test run cheyyaledhu — '${kind} test cheyu' ani cheppu, nene template probe chestha.`, intent: "commercetest", pending: false };
+    const line = rec.state === "pass" ? `Last ${kind} test: pass ✓`
+      : rec.state === "fail" ? (en ? `Last ${kind} test: fail ✗ — ${rec.detail || "probe failed"}` : `Last ${kind} test: fail ✗ — ${rec.detail || "probe fail ayyindhi"}`)
+      : (en ? `Last ${kind} test: ${rec.state} — nothing was tested.` : `Last ${kind} test: ${rec.state} — em test cheyyaledhu.`);
+    return { reply: line, intent: "commercetest", pending: false };
+  }
+  const failLine = detail => ({ reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. I will not call it ready until this passes.` : `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. Idhi pass ayye varaku ready ani cheppanu.`, intent: "commercetest", pending: false });
+  let shop = "";
+  try { shop = String(shopAppHtml("Shop app", "probe") || ""); } catch {}
+  const checks = {
+    cart: ['id="cartView"', 'id="cartList"', 'id="cartTotal"', 'id="cartBar"', "function cartSum()", "function renderCart()"],
+    checkout: ['id="checkoutForm"', 'id="paymentOptions"', 'id="placeOrderBtn"', 'id="customerName"', 'id="customerAddress"'],
+    order: ['id="ordersView"', 'id="orderList"', "orderTracking", "'new','confirmed','preparing','delivered'"],
+    delivery: ["FREE delivery", "Cash on delivery", "Delivery details", "<span>Delivered</span>", "Delivery time: 30-45 minutes"],
+  };
+  const missing = (checks[kind] || []).filter(n => !shop.includes(n));
+  if (shop.length > 200 && !missing.length) {
+    await record("pass", `built-in shop template ${kind}`);
+    const what = { cart: en ? "cart view, list, total and cart bar" : "cart view, list, total, cart bar", checkout: en ? "checkout form, payment options and place-order button" : "checkout form, payment options, place-order button", order: en ? "orders view, order list and tracking steps" : "orders view, order list, tracking steps", delivery: en ? "free-delivery line, cash on delivery and delivered step" : "free-delivery line, cash on delivery, delivered step" }[kind];
+    return { reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — the built-in shop app template holds the ${what}. This test placed, paid and sent nothing.` : `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — built-in shop app template lo ${what} unnayi. Ee test lo em place/pay/send cheyyaledhu.`, intent: "commercetest", pending: false };
+  }
+  const detail = en ? `the built-in ${kind} content is missing (${missing.join(", ") || "template empty"}), so ${kind} cannot be trusted` : `built-in ${kind} content ledu (${missing.join(", ") || "template empty"}), ${kind} ni nammalenu`;
+  await record("fail", detail);
+  return failLine(detail);
+}
+
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
@@ -17737,6 +17826,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   { const iv = await inviteTestReply(env, u, raw, lang).catch(() => null); if (iv) return iv; }
   { const ob = await onboardTestReply(env, u, raw, lang).catch(() => null); if (ob) return ob; }
   { const pr = await promoTestReply(env, u, raw, lang).catch(() => null); if (pr) return pr; }
+  { const cm = await commerceTestReply(env, u, raw, lang).catch(() => null); if (cm) return cm; }
   // App-chat pending consent: bare sare/allow grants ONLY Julie's
   // own fresh chatsetupask (30 min, timestamp checked). Unfinished
   // onboarding/missing keys/old asks are state, never consent.
