@@ -1217,7 +1217,7 @@ async function handle(env, m) {
       const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
       return say(env, user, a2);
     }
-    if (isStopIntent(text) && !appTestKind(text)) { // app-test stop is the test only, never the build (dec19)
+    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
       const a2 = await stopKindReply(env, user, text, "te").catch(() => null);
       if (a2) {
         const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
@@ -11766,6 +11766,7 @@ function waSelfIntent(t) {
   // is redacted/blocked again in handle()).
   { const ex = explicitChatIntent(t); if (ex && ex.kind !== "key-value-question" && !/(payment|password|delete|merchant|secret)/.test(t)) return ""; }
   if (isKeysCountQuestion(t) || waSkipKind(t) || waRunRestKind(t)) return ""; // a count (never a value) and setup job control keep their real routes
+  if (typeof svcTestKind === "function" && svcTestKind(t)) return ""; // dec19: "keys test cheyu" is a real probe order (counts/names only, never values), not a secret ask
   // dec19 setup-ask wrong-kind: "keys vaddu / keys aapu" declines or
   // stops the setup ask/chain — the sensitive gate stole it ("app
   // lone cheyyali") and the ask stayed armed. Delete/password/
@@ -15569,6 +15570,120 @@ async function appTestReply(env, u, raw, lang) {
     : (en ? `App test fail ✗ — ${detail}. I will not call it ready until this passes.` : `App test fail ✗ — ${detail}. Idhi pass ayye varaku ready ani cheppanu.`),
     intent: "apptest", pending: false, delivery };
 }
+// Server/keys/supabase test-order handler (2026-12-19 loop probe,
+// same family as app-test): "server test cheyu" fell to the
+// deploy-missing line, "keys/supabase test cheyu" to the brain,
+// and "server/supabase test vaddu/aapu" CANCELLED the waiting
+// setup pending (pendDecline/stop read only the kind word); WA
+// "keys test cheyu" hit the sensitive gate. A test order now
+// really probes: each own server's health-state, each saved
+// key's provider test (names/counts only, never values), the
+// Supabase project's auth health. Nothing on record / setup
+// still pending = honest line, never a setup start, never fake
+// pass. Declining/stopping the TEST never touches setup.
+// "server setup chesi test cheyu" stays a setup order.
+function svcTestKind(raw) {
+  const t = String(raw || "").toLowerCase().trim();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  if (!/\b(?:test|check)\b/.test(t)) return null;
+  const kinds = [];
+  if (/\bservers?\b/.test(t)) kinds.push("server");
+  if (/\bkeys?\b/.test(t)) kinds.push("keys");
+  if (/\bsupabase\b/.test(t)) kinds.push("supabase");
+  if (kinds.length !== 1) return null;
+  const kw = kinds[0] === "server" ? "servers?" : kinds[0] === "keys" ? "keys?" : "supabase";
+  if (!new RegExp(`\\b(?:${kw})\\b[^.?!]{0,20}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,20}\\b(?:${kw})\\b`).test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|kavali|app|application|video|reel|plugin|aapaku|aapoddu)\b/.test(t)) return null;
+  let action = "run";
+  if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
+  else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
+  else if (/\b(?:aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/.test(t)) action = "stop";
+  else if (/\b(?:enti|emiti|ela|enduku)\b/.test(t)) return null;
+  return { kind: kinds[0], action };
+}
+async function svcTestReply(env, u, raw, lang) {
+  const hit = svcTestKind(raw);
+  if (!hit) return null;
+  const { kind, action } = hit;
+  const en = lang === "en";
+  const label = kind === "keys" ? "keys" : kind;
+  const pendId = kind === "keys" ? null : await env.KV.get(`chatpending:${u.n}:${kind}`).catch(() => null);
+  const pend = pendId ? parseRec(await env.KV.get(`chatjob:${pendId}`).catch(() => null)) : null;
+  const ask = parseRec(await env.KV.get(`chatsetupask:${u.n}`).catch(() => null));
+  const setupLive = !!((pend && ["pending", "running"].includes(pend.state || "pending"))
+    || (freshPendingAsk(ask) && (kind === "keys" ? ["keys", "wholetask"].includes(ask.kind || "keys") : ask.kind === "wholetask")));
+  const record = async (state, detail) => { await env.KV.put(`svctest:${u.n}:${kind}`, JSON.stringify({ state, detail: detail || "", at: Date.now() }), { expirationTtl: 86400 * 90 }).catch(() => {}); };
+  if (action === "decline" || action === "stop") {
+    await record(action === "stop" ? "stopped" : "declined");
+    const head = action === "stop"
+      ? (en ? `Okay, I stopped the ${label} test — nothing was tested.` : `Sare, ${label} test aapesa — em test cheyyaledhu.`)
+      : (en ? `Okay, I did not run the ${label} test.` : `Sare, ${label} test cheyyaledhu.`);
+    const tail = setupLive ? (en ? " The setup itself is still waiting — I did not stop that." : " Setup pani alaage undhi — adhi aapaledhu.") : "";
+    return { reply: head + tail, intent: "svctest", pending: false };
+  }
+  if (action === "status") {
+    const rec = parseRec(await env.KV.get(`svctest:${u.n}:${kind}`).catch(() => null));
+    if (!rec || !rec.state) return { reply: en ? `I have not run a ${label} test yet — say '${label} test cheyu' and I will probe it myself.` : `Inka ${label} test run cheyyaledhu — '${label} test cheyu' ani cheppu, nene probe chestha.`, intent: "svctest", pending: false };
+    const line = rec.state === "pass" ? (en ? `Last ${label} test: pass ✓` : `Last ${label} test: pass ✓`)
+      : rec.state === "fail" ? (en ? `Last ${label} test: fail ✗ — ${rec.detail || "probe failed"}` : `Last ${label} test: fail ✗ — ${rec.detail || "probe fail ayyindhi"}`)
+      : (en ? `Last ${label} test: ${rec.state} — nothing was tested.` : `Last ${label} test: ${rec.state} — em test cheyyaledhu.`);
+    return { reply: line, intent: "svctest", pending: false };
+  }
+  const pendingLine = () => ({ reply: en ? `The ${label} setup is still pending — it is not ready yet, so I cannot test it now. Once it is ready, say '${label} test cheyu' and I will probe it at once.` : `${label} setup inka pending lo undhi — ready avvaledu, anduke ippudu test cheyyalenu. Ready ayyaka '${label} test cheyu' ani cheppu, ventane nene probe chestha.`, intent: "svctest", pending: true });
+  if (kind === "server") {
+    const srv = await serversList(env, u.n).catch(() => ({ servers: [] }));
+    if (!srv.servers.length) {
+      if (setupLive) return pendingLine();
+      return { reply: en ? "There is no server to test yet — say 'server setup cheyu' and I will set up your own server myself, then test it." : "Test cheyadaniki server ledu — 'server setup cheyu' ani cheppu, nee own server nene setup chesi test chestha.", intent: "svctest", pending: false };
+    }
+    let healthy = 0;
+    for (const s of srv.servers) { if (await serverHealthOk(String(s.base || "").replace(/\/+$/, "")).catch(() => false)) healthy++; }
+    const total = srv.servers.length, ok = healthy === total;
+    await record(ok ? "pass" : "fail", `${healthy}/${total} healthy`);
+    return { reply: ok
+      ? (en ? `Server test pass ✓ — ${healthy}/${total} servers healthy (health-state probe).` : `Server test pass ✓ — ${healthy}/${total} servers healthy (health-state probe).`)
+      : (en ? `Server test fail ✗ — only ${healthy}/${total} servers healthy. I will not call it ready until this passes.` : `Server test fail ✗ — ${healthy}/${total} servers maatrame healthy. Idhi pass ayye varaku ready ani cheppanu.`),
+      intent: "svctest", pending: false };
+  }
+  if (kind === "keys") {
+    const list = await setupKeyList(env, u.n).catch(() => ({ keys: [] }));
+    const rows = (list.keys || []).filter(r => KEYPROV[r.id]);
+    if (!rows.length) {
+      if (setupLive) return pendingLine();
+      return { reply: en ? "There are no keys to test yet — say 'keys setup cheyu' and I will create your own keys myself, then test them." : "Test cheyadaniki keys levu — 'keys setup cheyu' ani cheppu, nee own keys nene create chesi test chestha.", intent: "svctest", pending: false };
+    }
+    const failed = []; let tested = 0, limited = false;
+    for (const row of rows) {
+      const opened = await openKeyAny(env, u.n, row.id).catch(() => ({ key: "" }));
+      if (!opened.key) { failed.push(row.name); continue; }
+      const res = await KEYPROV[row.id].test(opened.key).catch(() => ({ ok: false, status: 0 }));
+      tested++;
+      if (!res.ok) failed.push(row.name);
+      if (res.status === 429) { limited = true; break; } // quota: stop probing, never retry-loop
+    }
+    const ok = !failed.length && tested > 0 && !limited;
+    await record(ok ? "pass" : "fail", failed.length ? failed.join(", ") : (limited ? "rate limited" : ""));
+    return { reply: ok
+      ? (en ? `Keys test pass ✓ — ${tested} keys passed their provider test (values are never shown).` : `Keys test pass ✓ — ${tested} keys provider test pass (values chupinchanu).`)
+      : (en ? `Keys test fail ✗ — ${failed.length ? failed.join(", ") + " did not pass" : "provider rate limit hit, stopped probing"}. I will not call them ready until this passes.` : `Keys test fail ✗ — ${failed.length ? failed.join(", ") + " pass avvaledu" : "provider rate limit vachindhi, probe aapesa"}. Idhi pass ayye varaku ready ani cheppanu.`),
+      intent: "svctest", pending: false };
+  }
+  const wiring = await supabaseWiring(env, u.n).catch(() => null);
+  if (!wiring) {
+    if (setupLive) return pendingLine();
+    return { reply: en ? "There is no Supabase to test yet — say 'supabase setup cheyu' and I will set up your own backend myself, then test it." : "Test cheyadaniki supabase ledu — 'supabase setup cheyu' ani cheppu, nee own backend nene setup chesi test chestha.", intent: "svctest", pending: false };
+  }
+  let ok = false;
+  try {
+    const r = await fetch(`${wiring.url}/auth/v1/health`, { headers: { apikey: wiring.publishableKey, Authorization: `Bearer ${wiring.publishableKey}` }, signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+    ok = !!(r && r.ok);
+  } catch { ok = false; }
+  await record(ok ? "pass" : "fail", ok ? "" : "project health probe failed");
+  return { reply: ok
+    ? (en ? `Supabase test pass ✓ — project ${wiring.name || wiring.ref} answered its health probe.` : `Supabase test pass ✓ — project ${wiring.name || wiring.ref} health probe ki respond ayyindhi.`)
+    : (en ? `Supabase test fail ✗ — project ${wiring.name || wiring.ref} did not answer its health probe. I will not call it ready until this passes.` : `Supabase test fail ✗ — project ${wiring.name || wiring.ref} health probe ki respond avvaledu. Idhi pass ayye varaku ready ani cheppanu.`),
+    intent: "svctest", pending: false };
+}
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
@@ -15581,6 +15696,9 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // App-test orders own their route before whole-task/setup/pend
   // declines read only "app" and cancel the build (dec19 probe).
   { const at = await appTestReply(env, u, raw, lang).catch(() => null); if (at) return at; }
+  // Server/keys/supabase test orders likewise own their route
+  // before whole-task/setup/pend declines cancel the setup (dec19).
+  { const st = await svcTestReply(env, u, raw, lang).catch(() => null); if (st) return st; }
   // App-chat pending consent: a bare sare/allow grants ONLY Julie's
   // own fresh chatsetupask (30 minutes; the timestamp is checked, not
   // just KV TTL). Unfinished onboarding, missing keys and old asks are

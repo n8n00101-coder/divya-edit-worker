@@ -1,0 +1,165 @@
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+const HERE = path.dirname(new URL(import.meta.url).pathname);
+let fails = 0, passes = 0;
+function check(cond, label, extra) {
+  console.log((cond ? "PASS " : "FAIL ") + label + (!cond && extra !== undefined ? " — " + JSON.stringify(extra).slice(0, 300) : ""));
+  if (cond) passes++; else fails++;
+}
+const store = new Map();
+const KV = {
+  async get(k) { return store.has(k) ? store.get(k) : null; },
+  async put(k, v) { store.set(k, String(v)); },
+  async delete(k) { store.delete(k); },
+  async list({ prefix = "" } = {}) { return { keys: [...store.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })) }; },
+  async mget(keys) { const o = {}; for (const k of keys) o[k] = store.has(k) ? store.get(k) : null; return o; },
+};
+let dispatches = [], outbox = [], fetched = [];
+let groqOk = true, sbOk = true;
+globalThis.fetch = async (url, opts) => {
+  const u = String(url); fetched.push(u);
+  if (u.includes("generativelanguage.googleapis.com")) return Response.json({ candidates: [{ content: { parts: [{ text: "Sare." }] } }] });
+  if (u.includes("api.groq.com")) return groqOk ? Response.json({ data: [{ id: "m1" }] }) : new Response("bad key", { status: 401 });
+  if (u.includes(".workers.dev/api/health-state")) return u.includes("down") ? Response.json({ ok: false, state: false }, { status: 503 }) : Response.json({ ok: true, state: true });
+  if (u.includes(".supabase.co/")) return sbOk ? Response.json({ status: "ok" }) : new Response("down", { status: 503 });
+  if (u.includes("api.github.com")) { dispatches.push(u); return new Response(null, { status: 204 }); }
+  if (u.includes("graph.facebook.com")) {
+    let body = {}; try { body = JSON.parse((opts && opts.body) || "{}"); } catch {}
+    outbox.push(body);
+    return Response.json({ messages: [{ id: "wamid.test" }] });
+  }
+  return new Response("stub-404", { status: 404 });
+};
+let seqUser = 0;
+function freshUser() {
+  seqUser++;
+  const num = "91980000" + String(2000 + seqUser);
+  const uid = "us" + seqUser;
+  const tok = (seqUser.toString(16).padStart(4, "0") + "fedcba").padEnd(48, "0");
+  store.set(`acct:${uid}`, JSON.stringify({ uid, name: "Test", email: `svc${seqUser}@example.com`, phone: num, pwv: 1, created: 1 }));
+  store.set(`sess:${tok}`, `a:${uid}:1`);
+  store.set(`ph:${num}`, uid);
+  return { num, uid, tok };
+}
+const OWNERS = ["910000000011", "910000000012", "910000000013", "910000000014"];
+OWNERS.forEach((num, i) => {
+  const uid = "uswa" + i;
+  store.set(`acct:${uid}`, JSON.stringify({ uid, name: "WA", email: `svcwa${i}@example.com`, phone: num, pwv: 1, created: 1 }));
+  store.set(`ph:${num}`, uid); store.set(`walink:${num}`, uid);
+});
+const env = { KV, APP_KEK: Buffer.alloc(32, 7).toString("base64"), RUNNER_KEY: "test-runner", GH_TOKEN: "ghp_test", GH_REPO: "owner/repo", OWNERS: OWNERS.join(","), FRIENDS: "", GROQ_KEY: "", GEMINI_KEY: "test-gemini", WA_TOKEN: "wa-test", PHONE_ID: "1555000111" };
+const worker = (await import(pathToFileURL(path.join(HERE, "divya.js")).href)).default;
+async function call(method, p, body, headers = {}) {
+  const r = await worker.fetch(new Request("https://divya.test" + p, { method, headers: { "content-type": "application/json", ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }), env, { waitUntil() {}, passThroughOnException() {} });
+  const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch {}
+  return { status: r.status, json, text };
+}
+const chat = (u, text) => call("POST", "/api/chat", { text, lang: "te" }, { authorization: `Bearer ${u.tok}` });
+const rec = k => { try { return JSON.parse(store.get(k) || "null"); } catch { return null; } };
+const pendingOf = (n, kind) => { const id = store.get(`chatpending:${n}:${kind}`); return id ? rec(`chatjob:${id}`) : null; };
+let seq = 0;
+async function waSend(from, text) {
+  const before = outbox.length, ps = [];
+  const body = { entry: [{ changes: [{ field: "messages", value: { messages: [{ from, id: "m" + (++seq), type: "text", text: { body: text } }] } }] }] };
+  await worker.fetch(new Request("https://divya.test/webhook", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), env, { waitUntil(p) { ps.push(Promise.resolve(p)); }, passThroughOnException() {} });
+  for (let i = 0; i < 6; i++) { const q = ps.splice(0); if (!q.length) break; await Promise.all(q); }
+  return outbox.slice(before);
+}
+const waTexts = ms => ms.filter(m => m.type === "text").map(m => m.text.body).join("\n");
+
+// server/keys/supabase test-order handler probe (main tests dec19):
+// app-test got a real handler last slice; the same family for
+// "server test cheyu" / "keys test cheyu" / "supabase test cheyu"
+// must not drop the test clause to the brain, and "server test
+// vaddu/aapu" must decline the TEST only — never cancel a waiting
+// setup pending / keys ask / whole-task ask. A run order really
+// probes: server health-state, each saved key's provider test,
+// Supabase project health. Nothing on record = honest line, never
+// a setup start, never fake pass. WA + app parity.
+// Run: node cfworker/svctestroutetest.mjs
+const ck = (label, cond, extra) => check(cond, label, extra);
+function seedPend(n, kind) {
+  const id = kind + "pend" + n.slice(-4);
+  store.set(`chatjob:${id}`, JSON.stringify({ id, user: n, kind, state: "pending", request: kind + " setup cheyu", at: Date.now(), upd: Date.now() }));
+  store.set(`chatpending:${n}:${kind}`, id); return id;
+}
+const pendKept = (n, kind, id) => { const p = pendingOf(n, kind); return !!p && p.id === id && ["pending", "running"].includes(p.state || "pending"); };
+function seedServers(n, bases) {
+  store.set(`servers:${n}`, JSON.stringify({ servers: bases.map((base, i) => ({ id: "backup" + (i + 2), name: "Backup server " + (i + 2), base, at: Date.now() })) }));
+}
+async function seedKey(n, prov, plain) {
+  const kek = await crypto.subtle.importKey("raw", Buffer.alloc(32, 7), "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(`${n}:${prov}`) }, kek, new TextEncoder().encode(plain));
+  const b64 = b => Buffer.from(b).toString("base64");
+  store.set(`ukey:${n}:${prov}`, JSON.stringify({ ct: b64(iv) + "." + b64(new Uint8Array(ct)), ok: true, at: Date.now(), who: prov, source: "divya" }));
+}
+function seedSupabase(n) {
+  const ref = "abcdefghijklmnopqrst";
+  store.set(`usupabase:${n}`, JSON.stringify({ ref, name: "mana-app", url: `https://${ref}.supabase.co`, publishableKey: "sb_publishable_test", at: Date.now() }));
+}
+const resetWa = n => { for (const k of ["wasetupask","waretrypend","wasetupmail","setupchain","setupdone","setuphist","setupconsent","setupstop","crtpend","edpend","uppend","uppick","appintake","chatsetupask","busy","appjob","h","wholetaskconsent","keysqueue","apptest","servers","usupabase"]) store.delete(`${k}:${n}`); for (const k of ["fullstack","wholetask","server","supabase","app","screen-task","desktop-task","video-link-setup","six-servers"]) store.delete(`chatpending:${n}:${k}`); for (const k of [...store.keys()]) if (k.startsWith(`ukey:${n}:`) || k.startsWith(`svctest:${n}:`)) store.delete(k); };
+let waIdx = 0;
+async function waCase(text, seed) { const n = OWNERS[waIdx++ % OWNERS.length]; resetWa(n); const s = seed ? await seed(n) : null; const ms = await waSend(n, text); return { n, s, txt: waTexts(ms) }; }
+
+// --- A. nothing on record: honest, no setup start, no brain ---
+for (const [w, re] of [["server test cheyu", /test cheyadaniki server ledu/i], ["server ni test cheyu", /test cheyadaniki server ledu/i], ["keys test cheyu", /test cheyadaniki keys levu/i], ["api keys check cheyu", /test cheyadaniki keys levu/i], ["supabase test cheyu", /test cheyadaniki supabase ledu/i]]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> honest, nothing started`, re.test(reply) && reply.trim() !== "Sare." && !pendingOf(u.num, "server") && !pendingOf(u.num, "supabase") && !store.get(`chatsetupask:${u.num}`), r.json);
+}
+for (const w of ["server test vaddu", "keys test cheyyaku", "supabase test aapu"]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline ack only`, /test cheyyaledhu|test aapesa/i.test(reply), r.json);
+}
+// --- B. setup pending / ask live: run+decline+stop preserve it ---
+for (const [kind, w] of [["server", "server test cheyu"], ["supabase", "supabase test cheyu"]]) {
+  const u = freshUser(); const id = seedPend(u.num, kind); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app ${kind} pend "${w}" -> pending honest, kept, no pass`, /pending|ready avvaledu/i.test(reply) && pendKept(u.num, kind, id) && !/test pass/i.test(reply), r.json);
+}
+for (const [kind, w] of [["server", "server test vaddu"], ["server", "server test aapu"], ["supabase", "supabase test vaddu"], ["supabase", "supabase test stop cheyu"]]) {
+  const u = freshUser(); const id = seedPend(u.num, kind); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app ${kind} pend "${w}" -> test decline only, pend kept`, /test cheyyaledhu|test aapesa/i.test(reply) && pendKept(u.num, kind, id), r.json);
+}
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "keys", providers: ["groq"], at: Date.now() }));
+  const r = await chat(u, "keys test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`app keys ask "keys test vaddu" -> decline only, ask kept`, /test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`), r.json); }
+{ const u = freshUser(); const id = seedPend(u.num, "wholetask");
+  store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys", "supabase"], request: "motham setup cheyu", at: Date.now() }));
+  const r = await chat(u, "server test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`app wholetask ask "server test aapu" -> test stop only, ask+pend kept`, /test aapesa/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+// --- C. real records: REAL probe ---
+{ const u = freshUser(); seedServers(u.num, ["https://mana-one.workers.dev/api", "https://mana-two.workers.dev/api"]);
+  const r = await chat(u, "server test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`servers healthy -> server test pass with count`, /server test pass/i.test(reply) && /2\/2/.test(reply), r.json);
+  const r2 = await chat(u, "server test status enti"); const reply2 = (r2.json && r2.json.reply) || "";
+  ck(`after pass "server test status" -> last result`, /pass/i.test(reply2), r2.json); }
+{ const u = freshUser(); seedServers(u.num, ["https://mana-down.workers.dev/api"]);
+  const r = await chat(u, "server test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`server down -> server test fail, no fake pass`, /server test fail/i.test(reply) && !/test pass/i.test(reply), r.json); }
+{ const u = freshUser(); await seedKey(u.num, "groq", "gsk_testkey123"); groqOk = true;
+  const r = await chat(u, "keys test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`groq key ok -> keys test pass, no value leaked`, /keys test pass/i.test(reply) && !reply.includes("gsk_testkey123"), r.json); }
+{ const u = freshUser(); await seedKey(u.num, "groq", "gsk_badkey123"); groqOk = false;
+  const r = await chat(u, "keys test cheyu"); const reply = (r.json && r.json.reply) || ""; groqOk = true;
+  ck(`groq key bad -> keys test fail named, no fake pass`, /keys test fail/i.test(reply) && /groq/i.test(reply) && !/test pass/i.test(reply), r.json); }
+{ const u = freshUser(); seedSupabase(u.num); sbOk = true;
+  const r = await chat(u, "supabase test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`supabase healthy -> supabase test pass`, /supabase test pass/i.test(reply), r.json); }
+{ const u = freshUser(); seedSupabase(u.num); sbOk = false;
+  const r = await chat(u, "supabase test cheyu"); const reply = (r.json && r.json.reply) || ""; sbOk = true;
+  ck(`supabase down -> supabase test fail, no fake pass`, /supabase test fail/i.test(reply) && !/test pass/i.test(reply), r.json); }
+{ const u = freshUser(); const r = await chat(u, "keys test status enti"); const reply = (r.json && r.json.reply) || "";
+  ck(`never ran "keys test status" -> honest not-run`, /run cheyyaledhu/i.test(reply), r.json); }
+// --- D. neighbours keep their routes ---
+{ const u = freshUser(); const r = await chat(u, "server test feature kavali"); const reply = (r.json && r.json.reply) || "";
+  ck(`"server test feature kavali" -> not a test run`, !/test cheyadaniki server ledu|server test pass/i.test(reply), r.json); }
+{ const u = freshUser(); const r = await chat(u, "app test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"app test cheyu" -> still app-test handler`, /test cheyadaniki app ledu/i.test(reply), r.json); }
+// --- E. WA parity ---
+{ const { txt } = await waCase("server test cheyu"); ck(`WA no-server test -> honest`, /test cheyadaniki server ledu/i.test(txt), txt); }
+{ const { n, s, txt } = await waCase("supabase test vaddu", n2 => seedPend(n2, "supabase")); ck(`WA supabase pend test vaddu -> decline only, pend kept`, /test cheyyaledhu/i.test(txt) && pendKept(n, "supabase", s), txt); }
+{ const { n, s, txt } = await waCase("server test aapu", n2 => seedPend(n2, "server")); ck(`WA server pend test aapu -> test stop only, pend kept`, /test aapesa/i.test(txt) && pendKept(n, "server", s), txt); }
+{ const { txt } = await waCase("keys test cheyu", async n2 => { await seedKey(n2, "groq", "gsk_wakey123"); }); ck(`WA groq key -> keys test pass`, /keys test pass/i.test(txt), txt); }
+
+console.log(`\n${passes}/${passes + fails} passed`);
+process.exit(fails ? 1 : 0);
