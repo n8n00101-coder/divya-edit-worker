@@ -25,7 +25,7 @@ const code = [
  "const doPostInstagram = async()=>{ globalThis.__runs.ig++; if(globalThis.__delay) await new Promise(r=>setTimeout(r,30)); return globalThis.__fail?{ok:false,error:'boom'}:{ok:true,url:'https://ig/x'}; };",
  grab(/const UPLOAD_OK_RX = [^;]+;/), grab(/const uploadRunningNow = [^;]+;/), fn("uploadPendAction"),
  src.slice(src.indexOf("function uploadTargets"), src.indexOf("function uploadConfirmText")),
- fn("parseRec"), fn("uploadConfirmText"), fn("chatUploadPick"), fn("chatUpload"), fn("runUpload"),
+ fn("parseRec"), fn("pendNewestAsk"), fn("uploadConfirmText"), fn("chatUploadPick"), fn("chatUpload"), fn("runUpload"),
  grab(/const STOP_PROD_RX = [^;]+;/), fn("isNegatedStop"), fn("isStopIntent"), fn("isBareStop"), fn("waStopKind"),
  "const cancelActiveJob = async()=>globalThis.__cxl||null; const waStopBrowserJob = async()=>globalThis.__bst||null; const stopReply = ()=> 'stopped';",
  fn("stopKindReply"),

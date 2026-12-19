@@ -1320,7 +1320,8 @@ async function handle(env, m) {
       const ask = parseRec(await env.KV.get(`wasetupask:${user}`).catch(() => null));
       return !((pend && (pend.at || 0) > (ik.at || 0)) || (ask && freshPendingAsk(ask) && (ask.at || 0) > (ik.at || 0)));
     })().catch(() => false);
-    if (isBareNegation(text) && !bareNegIntake) {
+    const bareNegPend = isBareNegation(text) && !!(await pendNewestAsk(env, user).catch(() => null));
+    if (isBareNegation(text) && !bareNegIntake && !bareNegPend) {
       let a2 = null;
       if ((await env.KV.get(`wasetupask:${user}`)) || (await env.KV.get(`waretrypend:${user}`))) {
         await env.KV.delete(`wasetupask:${user}`).catch(() => {}); await env.KV.delete(`waretrypend:${user}`).catch(() => {});
@@ -2032,6 +2033,81 @@ function isPendAnswer(text, kind) {
   if (words.length <= 4 && /\b(telugu|hindi|english|male|female|voice)\b/i.test(t)) return true;
   return false;
 }
+// dec19 pend wrong-kind: parse a kind answer with negation/correction.
+// "short vaddu" is NOT a short answer; "short kaadhu, long cheyu"
+// chooses long. Returns {choice} | {negated:true} | null.
+function pendKindChoice(text, kind) {
+  const t = String(text || "").trim().toLowerCase();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  const kinds = kind === "edit" ? ["short", "long", "face"] : ["short", "long"];
+  let choice = null, negated = false;
+  for (const k of kinds) {
+    const re = new RegExp("\\b" + k + "\\b", "g"); let m;
+    while ((m = re.exec(t))) {
+      const after = t.slice(m.index + k.length, m.index + k.length + 30);
+      if (/^\s*(video\s*)?(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|ledhu|ledu|no\b|not\b)/.test(after)) negated = true;
+      else if (m.index === 0 || /^\s*(video\s*)?(cheyu|cheyyi|chey|kavali|ok|sare|please)?\s*[.!?]*$/.test(after) || /\b(cheyu|cheyyi|kavali)\b/.test(after)) choice = k;
+    }
+  }
+  if (choice) return { choice };
+  if (negated) return { negated: true };
+  return null;
+}
+// dec19 pend wrong-kind: is a crtpend/edpend the NEWEST pending ask?
+// Bare confirm/decline belongs to the newest ask (intake parity).
+async function pendNewestAsk(env, user) {
+  const crt = parseRec(await env.KV.get(`crtpend:${user}`).catch(() => null));
+  const ed = parseRec(await env.KV.get(`edpend:${user}`).catch(() => null));
+  const pend = crt && ed ? ((crt.at || 0) >= (ed.at || 0) ? { which: "crt", rec: crt } : { which: "ed", rec: ed })
+    : crt ? { which: "crt", rec: crt } : ed ? { which: "ed", rec: ed } : null;
+  if (!pend) return null;
+  for (const k of ["appintake", "uppend", "uppick", "chatsetupask"]) {
+    const o = parseRec(await env.KV.get(`${k}:${user}`).catch(() => null));
+    if (o && (o.at || 0) > (pend.rec.at || 0)) return null;
+  }
+  return pend;
+}
+// dec19 pend wrong-kind: bare confirm/decline + negated kind answer +
+// video/edit decline while crtpend/edpend waits. Runs at the top of
+// explicitChatReply (both surfaces) so a newer pend is never eaten by
+// intake/wholetask/keys/upload asks, and a negated answer never
+// starts the video/edit it refused.
+async function pendBareReply(env, user, text, lang) {
+  const en = lang === "en";
+  const raw = String(text || "").trim();
+  const words = raw.split(/\s+/).filter(Boolean).length;
+  const crt = parseRec(await env.KV.get(`crtpend:${user}`).catch(() => null));
+  const ed = parseRec(await env.KV.get(`edpend:${user}`).catch(() => null));
+  if (!crt && !ed) return null;
+  const askLine = ed && !crt
+    ? (en ? "Short (30s), long, or face video? Say one word and I'll start the edit." : "Short (30s) na, long na, face video na? Okka maata cheppu, edit start chestha.")
+    : (en ? "Short (30s) or long video? Say one word and I'll start." : "Short (30s) na, long video na? Okka maata cheppu, start chestha.");
+  // negated kind answer only ("short vaddu", "face cheyyaku"): ack,
+  // pend kept, nothing starts. Correction forms carry a choice and
+  // fall through to the resume path in appTalk.
+  if (words <= 4) {
+    const pc = pendKindChoice(raw, ed && !crt ? "edit" : "create");
+    if (pc && pc.negated) return { reply: (en ? "Okay, not that one. " : "Sare, adhi kaadhu. ") + askLine, intent: "video", pending: true };
+    if (crt && /^(video|reel|short|long)(\s+video)?\s+(vaddu|vaddhu|oddu|cheyyaku|cheyaku)\s*[.!?]*$/i.test(raw) && !/^(short|long)\b/i.test(raw)) {
+      await env.KV.delete(`crtpend:${user}`).catch(() => {});
+      return { reply: en ? "Okay — video cancelled, nothing started." : "Sare — video cancel chesa, em start cheyyaledhu.", intent: "video", pending: false };
+    }
+    if (ed && /^edit\s+(vaddu|vaddhu|oddu|cheyyaku|cheyaku)\s*[.!?]*$/i.test(raw)) {
+      await env.KV.delete(`edpend:${user}`).catch(() => {});
+      return { reply: en ? "Okay — edit cancelled, nothing started." : "Sare — edit cancel chesa, em start cheyyaledhu.", intent: "video", pending: false };
+    }
+  }
+  const bareOk = /^(cheyu|cheyyi|chey|yes|yeah|ok|okay|sare|avunu|haa|allow|proceed|start|go)\s*[.!?]*$/i.test(raw);
+  const bareNo = /^(vaddu|vaddhu|oddu|ledhu|ledu|kaadhu|kadhu|no|nope|cheyyaku|cheyaku)\s*[.!?]*$/i.test(raw);
+  if (!bareOk && !bareNo) return null;
+  const newest = await pendNewestAsk(env, user).catch(() => null);
+  if (!newest) return null; // a newer ask owns the bare word
+  if (bareNo) {
+    await env.KV.delete(`${newest.which}pend:${user}`).catch(() => {});
+    return { reply: en ? "Okay — cancelled, nothing started. Tell me again whenever you want it." : "Sare — cancel chesa, em start cheyyaledhu. Malli kavali ante cheppu.", intent: "video", pending: false };
+  }
+  return { reply: askLine, intent: "video", pending: true };
+}
 // v93: does a reply read as the short/long (or edit-kind) PITCH for a
 // parked video? Backstop for parked turns only — the brain paraphrases
 // the pitch, so the v51 verbatim anti-repeat guard never catches it;
@@ -2419,9 +2495,13 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   let resumeBrief = null;
   let pendParked = false, parkedTopic = ""; // v93: a pending intent yielding this turn
   const crtPend = JSON.parse((await env.KV.get(`crtpend:${u.n}`)) || "null");
-  if (crtPend && /^\s*(short|long)\b/i.test(cleanText)) {
+  const crtChoice = crtPend ? pendKindChoice(cleanText, "create") : null;
+  const crtDur = crtPend && cleanText.split(/\s+/).length <= 4 ? cleanText.match(/^\s*(\d+)\s*(sec|secs|second|seconds|s|min|mins|minute|minutes|m)\b/i) : null;
+  if (crtPend && ((crtChoice && crtChoice.choice) || crtDur)) {
     await env.KV.delete(`crtpend:${u.n}`);
-    const kw = /^\s*short/i.test(cleanText) ? "short (30s, 9:16)" : "long (up to 60 min, 16:9)";
+    const kw = crtChoice && crtChoice.choice
+      ? (crtChoice.choice === "short" ? "short (30s, 9:16)" : "long (up to 60 min, 16:9)")
+      : `${crtDur[1]} ${/^(s|sec)/i.test(crtDur[2]) ? "seconds" : "minutes"} (${(+crtDur[1] <= 1 && !/^(s|sec)/i.test(crtDur[2])) || /^(s|sec)/i.test(crtDur[2]) ? "short, 9:16" : "long, 16:9"})`;
     resumeBrief = `${crtPend.brief || "AUTO"} Length: ${kw}.`;
   }
   else if (crtPend && !isPendAnswer(cleanText, "create") && !isCreateOrder(cleanText) && !isNewTopicOrder(cleanText)) {
@@ -2444,9 +2524,9 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
       edJob = edPend.job; edText = cleanText;
       await env.KV.delete(`edpend:${u.n}`);
     }
-    else if (edPend && /^\s*(short|long|face)\b/i.test(cleanText)) {
+    else if (edPend && pendKindChoice(cleanText, "edit") && pendKindChoice(cleanText, "edit").choice) {
       edJob = edPend.job; edText = edPend.text;
-      edKind = /^\s*short/i.test(cleanText) ? "short" : /^\s*long/i.test(cleanText) ? "long" : "face";
+      edKind = pendKindChoice(cleanText, "edit").choice;
       await env.KV.delete(`edpend:${u.n}`);
     }
     else if (edPend && !isPendAnswer(cleanText, "edit") && !isCreateOrder(cleanText) && !isNewTopicOrder(cleanText)) {
@@ -3426,6 +3506,11 @@ async function chatUpload(env, u, text, lang, opts = {}) {
   // dec19 intake wrong-kind: an unlabelled confirm/decline while a
   // NEWER app intake waits is that intake's answer (plan Allow /
   // decline), not this pend's — WA reaches chatUpload first.
+  // dec19 pend wrong-kind: same for a NEWER crtpend/edpend ask.
+  if (pend && act && !act.labelled && (act.action === "confirm" || act.action === "decline")) {
+    const newest = await pendNewestAsk(env, u.n).catch(() => null);
+    if (newest) return null;
+  }
   if (pend && act && !act.labelled && (act.action === "confirm" || act.action === "decline")) {
     const ik = parseRec(await env.KV.get(`appintake:${u.n}`).catch(() => null));
     if (ik && (ik.at || 0) > (pend.at || 0) && Date.now() - (ik.at || 0) <= 86400000) return null;
@@ -7921,8 +8006,17 @@ async function stopKindReply(env, user, text, lang) {
   const onlyCheyyaku = !/\b(stop|aapu|aapeyi|aapeyyi|aapey|aapandi|cancel|bandh)\b/i.test(text);
   if (kind === "video") {
     const cxl = await cancelActiveJob(env, user).catch(() => null);
+    // dec19 pend wrong-kind: a video stop also closes the waiting
+    // short/long / edit-kind ask — else a stray "short" later starts
+    // the video the user just stopped.
+    let hadPend = false;
+    if (!onlyCheyyaku) {
+      hadPend = !!((await env.KV.get(`crtpend:${user}`).catch(() => null)) || (await env.KV.get(`edpend:${user}`).catch(() => null)));
+      if (hadPend) { await env.KV.delete(`crtpend:${user}`).catch(() => {}); await env.KV.delete(`edpend:${user}`).catch(() => {}); }
+    }
     if (cxl) return stopReply(cxl, redo);
     if (onlyCheyyaku) return null;
+    if (hadPend) return en ? "Okay — stopped. The waiting video question is cancelled too; nothing will start." : "Sare — aapesa. Wait chesthunna video question kuda cancel chesa; em start avvadu.";
     return en ? "No video is running — I did not stop any setup/app work." : "Video em run avvatledhu — setup/app pani aapaledhu.";
   }
   if (kind === "setup" || kind === "browse" || kind === "app") {
@@ -7942,6 +8036,9 @@ async function stopKindReply(env, user, text, lang) {
   const cxl = await cancelActiveJob(env, user).catch(() => null);
   const bst = await waStopBrowserJob(env, user, "all").catch(() => null);
   if (!onlyCheyyaku) await env.KV.delete(`appintake:${user}`).catch(() => {}); // anni/bare stop closes the intake too
+  // dec19 pend wrong-kind: anni/bare stop closes crtpend/edpend too.
+  const hadPend = !onlyCheyyaku && !!((await env.KV.get(`crtpend:${user}`).catch(() => null)) || (await env.KV.get(`edpend:${user}`).catch(() => null)));
+  if (hadPend) { await env.KV.delete(`crtpend:${user}`).catch(() => {}); await env.KV.delete(`edpend:${user}`).catch(() => {}); }
   const hadUp = (await env.KV.get(`uppend:${user}`).catch(() => null)) || (await env.KV.get(`uppick:${user}`).catch(() => null));
   if (hadUp && (cxl || bst || !onlyCheyyaku)) { await env.KV.delete(`uppend:${user}`).catch(() => {}); await env.KV.delete(`uppick:${user}`).catch(() => {}); }
   const upNote = hadUp && (cxl || bst) ? (en ? " The pending upload confirm is cancelled too — it will not post." : " Pending upload confirm kuda cancel chesa — post avvadu.") : "";
@@ -7949,6 +8046,7 @@ async function stopKindReply(env, user, text, lang) {
   if (bst) return bst + upNote;
   if (cxl) return stopReply(cxl, redo) + upNote;
   if (hadUp && !onlyCheyyaku) return en ? "Okay — upload cancelled, I won't post it." : "Sare — upload cancel chesa, post cheyanu.";
+  if (hadPend) return en ? "Okay — stopped. The waiting video question is cancelled too; nothing will start." : "Sare — aapesa. Wait chesthunna video question kuda cancel chesa; em start avvadu.";
   if (onlyCheyyaku) return null;
   if (isBareStop(text)) return stopReply(cxl, redo);
   return null;
@@ -15059,6 +15157,9 @@ function screenTaskOrder(raw) {
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
+  // dec19 pend wrong-kind: crtpend/edpend bare/negated answers first
+  // (claims only when the pend is the newest ask / negated kind).
+  { const pb = await pendBareReply(env, u.n, raw, lang).catch(() => null); if (pb) return pb; }
   // App-build intake answers/plan-Allow come first (Ajju 2026-12-19):
   // a bare allow here grants the app plan, never another ask.
   { const ih = await appIntakeHandle(env, u, raw, lang).catch(() => null); if (ih && ih.__yield) return null; if (ih) return ih; }
