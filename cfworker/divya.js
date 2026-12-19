@@ -1217,7 +1217,7 @@ async function handle(env, m) {
       const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
       return say(env, user, a2);
     }
-    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
+    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
       const a2 = await stopKindReply(env, user, text, "te").catch(() => null);
       if (a2) {
         const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
@@ -11767,6 +11767,7 @@ function waSelfIntent(t) {
   { const ex = explicitChatIntent(t); if (ex && ex.kind !== "key-value-question" && !/(payment|password|delete|merchant|secret)/.test(t)) return ""; }
   if (isKeysCountQuestion(t) || waSkipKind(t) || waRunRestKind(t)) return ""; // a count (never a value) and setup job control keep their real routes
   if (typeof svcTestKind === "function" && svcTestKind(t)) return ""; // dec19: "keys test cheyu" is a real probe order (counts/names only, never values), not a secret ask
+  if (typeof medTestKind === "function" && medTestKind(t)) return ""; // dec19: video/plugin/voice test is a real probe order, not a secret ask
   // dec19 setup-ask wrong-kind: "keys vaddu / keys aapu" declines or
   // stops the setup ask/chain — the sensitive gate stole it ("app
   // lone cheyyali") and the ask stayed armed. Delete/password/
@@ -15684,6 +15685,106 @@ async function svcTestReply(env, u, raw, lang) {
     : (en ? `Supabase test fail ✗ — project ${wiring.name || wiring.ref} did not answer its health probe. I will not call it ready until this passes.` : `Supabase test fail ✗ — project ${wiring.name || wiring.ref} health probe ki respond avvaledu. Idhi pass ayye varaku ready ani cheppanu.`),
     intent: "svctest", pending: false };
 }
+// Video/plugin/voice test-order handler (2026-12-19 loop probe,
+// same family as app/svc-test): "video/voice test cheyu" fell to
+// the brain / voice-note line, "plugin test cheyu" STARTED an app
+// build (plugin+cheyu build rule), and "video/voice test aapu"
+// hit the generic stop handler. A test order now really probes:
+// the last video job record, the built-in plugin registry, the
+// saved reference-voice record. Nothing on record / still
+// pending = honest line, never a build/render start, never fake
+// pass. Declining/stopping the TEST never touches other work.
+// "video chesi test cheyu" stays a video order.
+function medTestKind(raw) {
+  const t = String(raw || "").toLowerCase().trim();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  if (!/\b(?:test|check)\b/.test(t)) return null;
+  let kind = null;
+  if (/\bplugins?\b/.test(t)) kind = "plugin"; // "voice clone plugin test" is the plugin
+  else if (/\bvoice\b/.test(t) && /\bvideo\b/.test(t)) return null;
+  else if (/\bvoice\b/.test(t)) kind = "voice";
+  else if (/\bvideo\b/.test(t)) kind = "video";
+  if (!kind) return null;
+  const kw = kind === "plugin" ? "plugins?" : kind;
+  if (!new RegExp(`\\b(?:${kw})\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b(?:${kw})\\b`).test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|install|use|remove|list|kavali|chesi|chesko|app|application|servers?|keys?|supabase|upload|post|youtube|instagram|aapaku|aapoddu)\b/.test(t)) return null;
+  let action = "run";
+  if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
+  else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
+  else if (/\b(?:aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/.test(t)) action = "stop";
+  else if (/\b(?:enti|emiti|ela|enduku)\b/.test(t)) return null;
+  return { kind, action };
+}
+async function medTestReply(env, u, raw, lang) {
+  const hit = medTestKind(raw);
+  if (!hit) return null;
+  const { kind, action } = hit;
+  const en = lang === "en";
+  const record = async (state, detail) => { await env.KV.put(`medtest:${u.n}:${kind}`, JSON.stringify({ state, detail: detail || "", at: Date.now() }), { expirationTtl: 86400 * 90 }).catch(() => {}); };
+  // Is other real work live that a test decline/stop must not touch?
+  const busy = !!(await env.KV.get(`busy:${u.n}`).catch(() => null));
+  const appPendId = await env.KV.get(`chatpending:${u.n}:app`).catch(() => null);
+  const appPend = appPendId ? parseRec(await env.KV.get(`chatjob:${appPendId}`).catch(() => null)) : null;
+  const ask = parseRec(await env.KV.get(`chatsetupask:${u.n}`).catch(() => null));
+  const cand = await refCandFresh(env, u.n).catch(() => false);
+  const otherLive = busy || !!(appPend && ["pending", "running"].includes(appPend.state || "pending")) || freshPendingAsk(ask) || cand;
+  if (action === "decline" || action === "stop") {
+    await record(action === "stop" ? "stopped" : "declined");
+    const head = action === "stop"
+      ? (en ? `Okay, I stopped the ${kind} test — nothing was tested.` : `Sare, ${kind} test aapesa — em test cheyyaledhu.`)
+      : (en ? `Okay, I did not run the ${kind} test.` : `Sare, ${kind} test cheyyaledhu.`);
+    const tail = otherLive ? (en ? " The other work itself is still going — I did not stop that." : " Vere pani alaage undhi — adhi aapaledhu.") : "";
+    return { reply: head + tail, intent: "medtest", pending: false };
+  }
+  if (action === "status") {
+    const rec = parseRec(await env.KV.get(`medtest:${u.n}:${kind}`).catch(() => null));
+    if (!rec || !rec.state) return { reply: en ? `I have not run a ${kind} test yet — say '${kind} test cheyu' and I will probe it myself.` : `Inka ${kind} test run cheyyaledhu — '${kind} test cheyu' ani cheppu, nene probe chestha.`, intent: "medtest", pending: false };
+    const line = rec.state === "pass" ? `Last ${kind} test: pass ✓`
+      : rec.state === "fail" ? (en ? `Last ${kind} test: fail ✗ — ${rec.detail || "probe failed"}` : `Last ${kind} test: fail ✗ — ${rec.detail || "probe fail ayyindhi"}`)
+      : (en ? `Last ${kind} test: ${rec.state} — nothing was tested.` : `Last ${kind} test: ${rec.state} — em test cheyyaledhu.`);
+    return { reply: line, intent: "medtest", pending: false };
+  }
+  if (kind === "video") {
+    const list = await histList(env, u.n, 1).catch(() => []);
+    const last = list && list[0] ? list[0] : null;
+    const live = busy || (last && ["editing", "queued", "running", "pending"].includes(last.state || ""));
+    if (live) return { reply: en ? "The video is still being made/pending — it is not ready yet, so I cannot test it now. Once it is ready, say 'video test cheyu' and I will probe the record at once." : "Video inka tayaru avuthondi/pending lo undhi — ready avvaledu, anduke ippudu test cheyyalenu. Ready ayyaka 'video test cheyu' ani cheppu, ventane record probe chestha.", intent: "medtest", pending: true };
+    if (!last) return { reply: en ? "There is no video to test yet — tell me the video in one line and I will make it and test it myself." : "Test cheyadaniki video ledu — video enti okka line lo cheppu, chesi test kuda nene chestha.", intent: "medtest", pending: false };
+    const ok = last.state === "done" && !!last.has_result;
+    const detail = ok ? "" : (last.state === "done" ? "done record undhi kaani result ledu" : `last job state: ${last.state || "unknown"}`);
+    await record(ok ? "pass" : "fail", detail);
+    return { reply: ok
+      ? (en ? `Video test pass ✓ — last video "${last.title || "video"}" record is done with its result ready in History.` : `Video test pass ✓ — last video "${last.title || "video"}" record done, result History lo ready ga undhi.`)
+      : (en ? `Video test fail ✗ — ${detail}. I will not call it ready until this passes.` : `Video test fail ✗ — ${detail}. Idhi pass ayye varaku ready ani cheppanu.`),
+      intent: "medtest", pending: false };
+  }
+  if (kind === "plugin") {
+    const named = pluginNameInText(String(raw || "").toLowerCase());
+    const reg = pluginRegistry();
+    const found = named ? reg.find(p => p.id === named.id) : null;
+    const ok = named ? !!found : reg.length > 0;
+    await record(ok ? "pass" : "fail", named ? named.id : `${reg.length} plugins`);
+    return { reply: ok
+      ? (named
+        ? (en ? `Plugin test pass ✓ — ${found.label} (${found.id}) is in my built-in registry and ready to use.` : `Plugin test pass ✓ — ${found.label} (${found.id}) naa built-in registry lo undhi, vaadadaniki ready.`)
+        : (en ? `Plugin test pass ✓ — ${reg.length} built-in plugins in the registry (visual styles + voice tools), all ready to use.` : `Plugin test pass ✓ — registry lo ${reg.length} built-in plugins unnayi (visual styles + voice tools), anni vaadadaniki ready.`))
+      : (en ? `Plugin test fail ✗ — ${named.label} is not in my registry. I will not call it ready.` : `Plugin test fail ✗ — ${named.label} naa registry lo ledu. Ready ani cheppanu.`),
+      intent: "medtest", pending: false };
+  }
+  const meta = await refVoiceMeta(env, u.n).catch(() => null);
+  if (!meta) {
+    if (cand) return { reply: en ? "Your voice sample is still pending confirmation — it is not saved yet, so I cannot test it now. Once it is saved, say 'voice test cheyu' and I will probe it at once." : "Nee voice sample inka confirmation pending lo undhi — save avvaledu, ready avvaledu, anduke ippudu test cheyyalenu. Save ayyaka 'voice test cheyu' ani cheppu, ventane probe chestha.", intent: "medtest", pending: true };
+    return { reply: en ? "There is no saved voice sample to test yet — send a voice note and I will save it and test it myself. (The default voice route exists, but that is not your voice.)" : "Test cheyadaniki voice sample ledu — voice note pampu, save chesi test kuda nene chestha. (Default voice route undhi, kaani adhi nee voice kaadhu.)", intent: "medtest", pending: false };
+  }
+  const bytes = await env.KV.get(`refvoice:${u.n}`, "arrayBuffer").catch(() => null);
+  const size = bytes ? (bytes.byteLength || bytes.length || 0) : 0;
+  const ok = size > 0;
+  await record(ok ? "pass" : "fail", ok ? "" : "voice meta undhi kaani audio ledu");
+  return { reply: ok
+    ? (en ? `Voice test pass ✓ — your saved reference voice record is present (${meta.lang || "voice"}${meta.wpm ? ", " + meta.wpm + " wpm" : ""}, audio stored). Ear-quality is still your verdict.` : `Voice test pass ✓ — nee saved reference voice record undhi (${meta.lang || "voice"}${meta.wpm ? ", " + meta.wpm + " wpm" : ""}, audio store ayyindhi). Sound quality verdict needhe.`)
+    : (en ? "Voice test fail ✗ — the voice record exists but its audio is missing. I will not call it ready until this passes." : "Voice test fail ✗ — voice record undhi kaani audio ledu. Idhi pass ayye varaku ready ani cheppanu."),
+    intent: "medtest", pending: false };
+}
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
@@ -15699,6 +15800,9 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // Server/keys/supabase test orders likewise own their route
   // before whole-task/setup/pend declines cancel the setup (dec19).
   { const st = await svcTestReply(env, u, raw, lang).catch(() => null); if (st) return st; }
+  // Video/plugin/voice test orders likewise (dec19): plugin test
+  // must never start a build, test stop never stops other work.
+  { const mt = await medTestReply(env, u, raw, lang).catch(() => null); if (mt) return mt; }
   // App-chat pending consent: a bare sare/allow grants ONLY Julie's
   // own fresh chatsetupask (30 minutes; the timestamp is checked, not
   // just KV TTL). Unfinished onboarding, missing keys and old asks are
