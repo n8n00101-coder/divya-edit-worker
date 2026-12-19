@@ -27,3 +27,26 @@ Nerchukoo Julie: **app ante REAL app.** Zomato/Swiggy level undali.
   cartBar/checkoutForm/orderList/bottomNav/prices/logo/productView/
   profileView/orderTracking.
 - Template `shopAppHtml` implements the full shape (Mana Shop/Mana Food).
+
+## Intake process (Ajju 2026-12-19 08:20)
+User ela adigithe ala. Proper app process:
+1. Vague app order vaste Julie FIRST clear ga aduguthundhi, simple
+   Telugu, few questions at a time, easy choices: idea enti, ey type
+   app (shop/food/booking), evarikosam, app peru, em em features
+   (products/cart/payment/orders/login), design/reference app undha
+   (Zomato/Swiggy laga na, colours), data save avvala, online undala.
+2. Answers tarvatha proper plan chupisthundhi (screens, features,
+   design, data) -> one Allow -> build -> test -> app link + proof.
+   Plan lekunda build start cheyyakudadhu.
+3. User "nuvve decide cheyu / nuvve build cheyu / questions adagaku"
+   ante questions aapi, Julie ye decide chesi plan cheskoni build
+   chesthundhi.
+4. Already-clear order (features + data/online cheppesina) malli
+   questions adagakudadhu — adhi headache.
+5. Reference app as-it-is order: major landmarks/options same
+   unchali, places change cheyali, option boxes sizes different ga
+   pettamante ala pettatam. Layout instruction follow avvali, kaani
+   own app name/content; copied brand/logo eppudu vaddu.
+- Enforcement: `appIntakeNeeded/appIntakeHandle/appIntakeStart` +
+  `appintake:<user>` state in `cfworker/divya.js`;
+  `cfworker/appintaketest.mjs` 9/9.

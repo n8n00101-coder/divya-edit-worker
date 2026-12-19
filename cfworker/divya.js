@@ -12035,11 +12035,11 @@ function isShopOrder(order) { return /\b(shop|store|customers?|orders?|booking|b
 // 9. Data real ga save avvali, reload/vere phone lo kanipinchali.
 //    Add/list/status/delete test chesi proof tho ivvali.
 // htmlAppCheck ee rules anni gate chesthundhi; fail aithe app done kaadhu.
-const APP_BUILD_RULES = "APP BUILD PROCEDURE (permanent, Ajju 2026-12-19): app ante REAL app, Zomato/Swiggy level. Proper short app name + logo, NEVER the user order text as title/heading. Shop/food app MUST have: header, search, categories, product cards with pic/name/unit/price/ADD, product page, cart with quantity+total, checkout (name/phone/address/place order), orders list with status + tracking steps, profile page, bottom navigation (Home/Cart/Orders/Profile), clean professional mobile-first design. Form-only or list-only app = FAIL. NEVER show technical info in app UI: no backend/frontend/database/server/connected/where-data-saves text anywhere visible. Data must really save and show after reload/on another phone; test add/list/status/delete and report proof. html_app_check gates all of this.";
+const APP_BUILD_RULES = "APP BUILD PROCEDURE (permanent, Ajju 2026-12-19): app ante REAL app, Zomato/Swiggy level. Proper short app name + logo, NEVER the user order text as title/heading. Shop/food app MUST have: header, search, categories, product cards with pic/name/unit/price/ADD, product page, cart with quantity+total, checkout (name/phone/address/place order), orders list with status + tracking steps, profile page, bottom navigation (Home/Cart/Orders/Profile), clean professional mobile-first design. Form-only or list-only app = FAIL. NEVER show technical info in app UI: no backend/frontend/database/server/connected/where-data-saves text anywhere visible. Data must really save and show after reload/on another phone; test add/list/status/delete and report proof. html_app_check gates all of this. INTAKE: vague order -> questions first (idea/type/peru/features/design/data), plan, one Allow, build; nuvve build cheyu -> Julie decides. Reference as-it-is: landmarks/options same, places change, box sizes different, own name/content, no copied brand/logo.";
 
 function shopAppName(order) {
   const t = orderText(order);
-  const m = t.match(/(?:shop|store|hotel|restaurant)\s+(?:name|peru)\s*[:\-]?\s*([A-Za-z][A-Za-z0-9 ]{1,28})/i);
+  const m = t.match(/(?:shop|store|hotel|restaurant|app)\s+(?:name|peru)\s*[:\-]?\s*([A-Za-z][A-Za-z0-9 ]{1,28})/i) || t.match(/\bperu\s*[:\-]\s*([A-Za-z][A-Za-z0-9 ]{1,28})/i);
   if (m) return m[1].trim().replace(/\s+/g,' ');
   if (/\b(food|hotel|restaurant|biryani|tiffin|meals?)\b/i.test(t)) return 'Mana Food';
   return 'Mana Shop';
@@ -13171,6 +13171,87 @@ async function wholeTaskStart(env, u, lang, request, stages, source) {
     : "Allow theeskunna — pani motham naadhe ippudu. Ayye varaku chesi test chesi ikkade cheptha. Nuvvu technical ga em cheyyalsina pani ledhu:\n";
   return { reply: head + wholeTaskProgressLine(p2, en) + fullstackDeliveryLine(p2, en), delivery: (p2.stages.find(x=>x.id==="frontend")||{}).delivery || null, intent: "wholetask", pending: ![ "done", "blocked" ].includes(p2.state), pending_job: p2.id, stages: p2.stages, whole_task: true, setup_started: p2.stages.some(x => (x.id === "server" || x.id === "keys") && x.status === "running"), agent_started: p2.stages.some(x => x.id === "frontend" && x.status === "running") };
 }
+
+// ===== App-build intake (Ajju 2026-12-19 08:20) =====
+// User ela adigithe ala: vague app order -> Julie FIRST clear ga
+// aduguthundhi (idea, type, peru, evarikosam, features, design/
+// reference, data/online), few questions at a time, easy choices.
+// Answers tarvatha proper plan chupinchi one Allow -> build -> test
+// -> deliver. Plan lekunda build start cheyyakudadhu. User "nuvve
+// decide/build cheyu, questions adagaku" ante questions aapi Julie
+// ye decide chesi plan cheskoni build chesthundhi. Reference app
+// as-it-is: major landmarks/options same, places change, box sizes
+// different — own name/content, copied brand/logo vaddu.
+function appSelfDecide(raw) {
+  return /\b(nuvve|nuve|nuvvu)\s+(decide|build|chesko|cheyu|cheyyi)\b|\bquestions?\s+(vaddu|adagaku|adagakandi)\b|\bnee\s+istam\b|\bmotham\s+nuve\b|\bgo\s*head\b/i.test(String(raw || ""));
+}
+function appIntakeNeeded(raw, it) {
+  const t = String(raw || "").toLowerCase();
+  if (!t || /https?:\/\//.test(t) || appSelfDecide(raw)) return false;
+  if (it && it.kind === "fullstack") return false; // technical order already clear
+  const appIdea = /\b(app|application|website|site)\b/.test(t) && /\b(kavali|undali|ready)\b/.test(t);
+  if (!appIdea) return false;
+  if (/\b(build|create|make|develop)\b/.test(t)) return false; // direct build order
+  // Already-clear order (features + data/online named) keeps the
+  // whole-task Allow flow — malli questions adagatam headache.
+  const rich = /\b(order|orders|cart|payment|booking|login|products?|customers?)\b/.test(t)
+    && /\b(data\s+save|save\s+avvali|online|backend|frontend)\b/.test(t);
+  return !rich;
+}
+const APP_INTAKE_Q = [
+  { te: "Sare, proper ga plan chesi build chestha. Mundhu konni chinna questions, easy ga cheppu:\n1. App idea enti, ey type app kavali? (shop / food / booking / vere type)\n2. Evarikosam — customers kosama, nee shop kosama, iddarikosama?",
+    en: "Okay, I will plan it properly first. A few small questions:\n1. What is the idea, what type of app? (shop / food / booking / other)\n2. Who is it for — customers, your shop, or both?" },
+  { te: "Artham ayindhi ✓\n1. App peru em pettamantav? (peru lekapothe nene manchi peru pedatha)\n2. Em em features undali? (products, cart, payment, orders, login — kavalsinavi cheppu)",
+    en: "Got it ✓\n1. What should the app name be? (or I will pick a good one)\n2. Which features? (products, cart, payment, orders, login)" },
+  { te: "Last questions:\n1. Design ela undali — Zomato/Swiggy lanti reference app undha, leda nee istam colours unnaya?\n2. Data save avvala, online undala? Payment, login kavalna?",
+    en: "Last questions:\n1. Design — any reference app like Zomato/Swiggy, or colours you like?\n2. Should data save online? Payment, login needed?" },
+];
+function appIntakePlanText(rec, en) {
+  const all = [rec.request, ...(rec.answers || [])].join(" ");
+  const nameM = all.match(/(?:app\s+)?peru\s*[:\-]?\s*([A-Za-z][A-Za-z0-9 ]{1,28})/i);
+  const ref = /\b(zomato|swiggy)\b/i.test(all) ? (en ? "reference-app layout: same major options/landmarks, places changed, box sizes different, own name and content" : "reference app layout: major options/landmarks same, places change, box sizes different, mana peru/content") : (en ? "clean professional design" : "clean professional design");
+  const feats = ["products", "cart", "payment", "orders", "login", "search", "booking"].filter(f => new RegExp("\\b" + f + "\\b", "i").test(all));
+  const data = /\b(data|save|online|orders?)\b/i.test(all);
+  return en
+    ? `Your app plan ✓\n• Name: ${nameM ? nameM[1].trim() : "I will pick a good name"}\n• Screens: Home, details, cart, checkout, orders, profile (bottom menu)\n• Features: ${feats.length ? feats.join(", ") : "products, cart, orders"}\n• Design: ${ref}\n• Data: ${data ? "saves online, shows on any phone" : "as you said"}\nI build it, test everything myself, then give you the app link. Say "allow" once — that one Allow covers the whole work until finished and tested. Change emaina unte cheppu.`
+    : `Nee app plan ✓\n• Peru: ${nameM ? nameM[1].trim() : "manchi peru nene pedatha"}\n• Screens: Home, details, cart, checkout, orders, profile (kindha menu)\n• Features: ${feats.length ? feats.join(", ") : "products, cart, orders"}\n• Design: ${ref}\n• Data: ${data ? "online save avuthundhi, ey phone lo aina kanipisthundhi" : "nuvvu cheppinattu"}\nNene build chesi, anni test chesi, app link istha. Okkasari "allow" cheppu — aa okka Allow pani motham ayyi test ayye varaku saripothundhi. Change emaina unte cheppu.`;
+}
+async function appIntakeBuild(env, u, lang, rec, source) {
+  const answers = (rec.answers || []).join("\n");
+  const request = (rec.request + "\nUser answers:\n" + answers).slice(0, 1200);
+  let stages = wholeTaskIdeaStages(request) || (isShopOrder(request) || /\b(data|save|online|orders?)\b/i.test(request) ? ["supabase", "frontend"] : ["frontend"]);
+  await env.KV.delete(`appintake:${u.n}`).catch(() => {});
+  return wholeTaskStart(env, u, lang, request, stages, source || "app-intake-allow");
+}
+async function appIntakeHandle(env, u, raw, lang) {
+  const en = lang === "en";
+  const rec = parseRec(await env.KV.get(`appintake:${u.n}`).catch(() => null));
+  if (!rec || Date.now() - (rec.at || 0) > 86400000) return null;
+  if (/^\s*(vaddu|aapu|stop|cancel|oddu)\s*[.!]*$/i.test(raw)) {
+    await env.KV.delete(`appintake:${u.n}`).catch(() => {});
+    return { reply: en ? "Okay, stopped — nothing started. Tell me again whenever you want the app." : "Sare, aapesa — em start cheyyaledhu. App malli kavali ante cheppu.", intent: "app-intake", pending: false };
+  }
+  if (appSelfDecide(raw)) return appIntakeBuild(env, u, lang, rec, "app-intake-self-decide");
+  if (rec.step >= APP_INTAKE_Q.length) { // plan shown, waiting Allow/change
+    if (/^(sare|sari|allow|avunu|ok|okay|yes|go\s*head|cheyu|cheyyi|build\s+cheyu)\s*[.!]*$/i.test(raw)) return appIntakeBuild(env, u, lang, rec);
+    rec.answers = [...(rec.answers || []), raw.slice(0, 600)]; rec.at = Date.now();
+    await env.KV.put(`appintake:${u.n}`, JSON.stringify(rec), { expirationTtl: 86400 });
+    return { reply: appIntakePlanText(rec, en), intent: "app-intake", pending: true, needs_allow: true, app_plan: true };
+  }
+  rec.answers = [...(rec.answers || []), raw.slice(0, 600)];
+  rec.step = (rec.step || 0) + 1; rec.at = Date.now();
+  await env.KV.put(`appintake:${u.n}`, JSON.stringify(rec), { expirationTtl: 86400 });
+  if (rec.step < APP_INTAKE_Q.length)
+    return { reply: APP_INTAKE_Q[rec.step][en ? "en" : "te"], intent: "app-intake", pending: true, app_intake_step: rec.step };
+  return { reply: appIntakePlanText(rec, en), intent: "app-intake", pending: true, needs_allow: true, app_plan: true };
+}
+async function appIntakeStart(env, u, raw, lang) {
+  const en = lang === "en";
+  const rec = { request: raw.slice(0, 600), answers: [], step: 0, at: Date.now() };
+  await env.KV.put(`appintake:${u.n}`, JSON.stringify(rec), { expirationTtl: 86400 });
+  return { reply: APP_INTAKE_Q[0][en ? "en" : "te"] + (en ? "\n(Or say \"you decide, build it\" and I will decide everything myself.)" : "\n(Leda \"nuvve decide chesi build cheyu\" ante anni nene decide chesi build chestha.)"), intent: "app-intake", pending: true, app_intake_step: 0 };
+}
+
 // ===== Task-surface routing (Ajju 2026-12-18 18:05) =====
 // Julie runs on the user's own server / laptop / Mac / Windows /
 // Linux. Per task Julie HERSELF decides the surface: API/server route
@@ -13256,6 +13337,9 @@ function screenTaskOrder(raw) {
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
+  // App-build intake answers/plan-Allow come first (Ajju 2026-12-19):
+  // a bare allow here grants the app plan, never another ask.
+  { const ih = await appIntakeHandle(env, u, raw, lang).catch(() => null); if (ih) return ih; }
   // App-chat pending consent: a bare sare/allow grants ONLY Julie's
   // own fresh chatsetupask (30 minutes; the timestamp is checked, not
   // just KV TTL). Unfinished onboarding, missing keys and old asks are
@@ -13302,6 +13386,14 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     return { reply: (en ? "Fullstack plan stages:\n" : "Fullstack plan stages:\n") + fullstackStageLine(plan, en) + fullstackDeliveryLine(plan, en), delivery: (plan.stages.find(x=>x.id==="frontend")||{}).delivery || null, intent: "fullstack", pending: !["done", "blocked"].includes(plan.state), pending_job: plan.id, stages: plan.stages };
   }
   const it = explicitChatIntent(raw);
+  // App-build intake (Ajju 2026-12-19): vague app order -> clear
+  // questions first, plan, one Allow, build. "Nuvve build cheyu"
+  // skips questions; Julie decides and builds.
+  if (appIntakeNeeded(raw, it)) return appIntakeStart(env, u, raw, lang);
+  if (appSelfDecide(raw) && /\b(app|application|website|site)\b/i.test(raw) && /\b(kavali|undali|build|cheyu|cheyyi)\b/i.test(raw) && !(it && it.kind === "fullstack")) {
+    const stages = wholeTaskIdeaStages(raw) || (isShopOrder(raw) ? ["supabase", "frontend"] : ["frontend"]);
+    return wholeTaskStart(env, u, lang, raw, stages, "app-self-decide");
+  }
   // Idea order: user said only the idea; Julie decides the stages and
   // asks ONE Allow for the whole task. An order that already carries
   // "go head / motham nuve chesko" is that Allow — start at once.
