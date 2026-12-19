@@ -575,5 +575,42 @@ for (const [w, kind] of [["order history", "order-history"], ["invoice", "invoic
 { const { n, s, txt } = await waCase("invoice test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
   ck(`WA upload+mini pend invoice test aapu -> test stop only, both kept`, /invoice test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
+// --- Q. return/refund + stock (dec20 loop) ---
+for (const [w, kind] of [["return test cheyu", "return-refund"], ["refund test cheyu", "return-refund"], ["order return check cheyyi", "return-refund"], ["stock test cheyu", "stock"], ["availability test cheyu", "stock"], ["out of stock test cheyu", "stock"]]) {
+  const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:${kind}`);
+  ck(`app "${w}" -> ${kind} built-in pass, nothing changed`, new RegExp(`${kind} test pass`, "i").test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json);
+}
+for (const [w, kind] of [["return test vaddu", "return-refund"], ["return/refund test aapu", "return-refund"], ["stock test vaddu", "stock"], ["stock test aapu", "stock"]]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, new RegExp(`${kind} test (cheyyaledhu|aapesa)`, "i").test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "refund test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "refund test aapu" -> test stop only, both kept`, /return-refund test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "availability test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "availability test vaddu" -> decline only, ask+pend kept`, /stock test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+for (const [w, kind] of [["return", "return-refund"], ["stock", "stock"]]) {
+  const u = freshUser(); await chat(u, `${w} test cheyu`);
+  const r = await chat(u, `${w} test status enti`); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "${w} test status" -> last pass`, new RegExp(`${kind} test: pass`, "i").test(reply), r.json);
+  const u2 = freshUser(); const r2 = await chat(u2, `${w} test status enti`); const reply2 = (r2.json && r2.json.reply) || "";
+  ck(`never ran "${w} test status" -> honest not-run`, new RegExp(`${kind} test run cheyyaledhu`, "i").test(reply2), r2.json);
+  const u3 = freshUser(); const r3 = await chat(u3, `${w} test feature kavali`); const reply3 = (r3.json && r3.json.reply) || "";
+  ck(`"${w} test feature kavali" -> not a test run`, !new RegExp(`${kind} test (pass|fail)`).test(reply3) && !store.get(`shoptest:${u3.num}:${kind}`), r3.json);
+}
+{ const u = freshUser(); const r = await chat(u, "order test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"order test cheyu" -> still commerce order (return-refund/stock kaadhu)`, /order test pass/i.test(reply) && !/return-refund|stock test/i.test(reply) && !store.get(`shoptest:${u.num}:stock`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "invoice test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"invoice test cheyu" -> still invoice (return-refund kaadhu)`, /invoice test pass/i.test(reply) && !store.get(`shoptest:${u.num}:return-refund`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "return feature kavali"); const reply = (r.json && r.json.reply) || "";
+  ck(`"return feature kavali" -> not a test run`, !/return-refund test (pass|fail)/i.test(reply) && !store.get(`shoptest:${u.num}:return-refund`), r.json); }
+{ const { txt } = await waCase("return test cheyu"); ck(`WA return test -> built-in pass`, /return-refund test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("stock test cheyu"); ck(`WA stock test -> built-in pass`, /stock test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("refund test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend refund test aapu -> test stop only, both kept`, /return-refund test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);

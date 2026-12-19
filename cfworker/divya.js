@@ -13515,16 +13515,16 @@ input,textarea{width:100%;padding:13px;border:1px solid #d7d7e0;border-radius:12
 <script>
 var API='/appdata/${appId}/records';
 var PRODUCTS=[
- {id:'tomato',name:'Tomato',unit:'1 kg',price:40,pic:'🍅',rating:4.5,reviews:128,cat:'Vegetables'},
- {id:'onion',name:'Onion',unit:'1 kg',price:35,pic:'🧅',rating:4.3,reviews:96,cat:'Vegetables'},
- {id:'mirchi',name:'Mirchi',unit:'250 g',price:20,pic:'🌶️',rating:4.6,reviews:74,cat:'Vegetables'},
- {id:'banana',name:'Banana',unit:'1 dozen',price:60,pic:'🍌',rating:4.4,reviews:112,cat:'Fruits'},
- {id:'apple',name:'Apple',unit:'4 pieces',price:120,pic:'🍎',rating:4.7,reviews:203,cat:'Fruits'},
- {id:'milk',name:'Milk',unit:'500 ml',price:30,pic:'🥛',rating:4.8,reviews:341,cat:'Daily'},
- {id:'eggs',name:'Eggs',unit:'12 pieces',price:84,pic:'🥚',rating:4.5,reviews:167,cat:'Daily'},
- {id:'bread',name:'Bread',unit:'400 g',price:35,pic:'🍞',rating:4.2,reviews:88,cat:'Daily'},
- {id:'rice',name:'Rice',unit:'5 kg',price:320,pic:'🍚',rating:4.6,reviews:259,cat:'Groceries'},
- {id:'oil',name:'Sunflower Oil',unit:'1 litre',price:140,pic:'🫙',rating:4.4,reviews:141,cat:'Groceries'}
+ {id:'tomato',name:'Tomato',unit:'1 kg',price:40,stock:25,pic:'🍅',rating:4.5,reviews:128,cat:'Vegetables'},
+ {id:'onion',name:'Onion',unit:'1 kg',price:35,stock:30,pic:'🧅',rating:4.3,reviews:96,cat:'Vegetables'},
+ {id:'mirchi',name:'Mirchi',unit:'250 g',price:20,stock:0,pic:'🌶️',rating:4.6,reviews:74,cat:'Vegetables'},
+ {id:'banana',name:'Banana',unit:'1 dozen',price:60,stock:18,pic:'🍌',rating:4.4,reviews:112,cat:'Fruits'},
+ {id:'apple',name:'Apple',unit:'4 pieces',price:120,stock:12,pic:'🍎',rating:4.7,reviews:203,cat:'Fruits'},
+ {id:'milk',name:'Milk',unit:'500 ml',price:30,stock:40,pic:'🥛',rating:4.8,reviews:341,cat:'Daily'},
+ {id:'eggs',name:'Eggs',unit:'12 pieces',price:84,stock:0,pic:'🥚',rating:4.5,reviews:167,cat:'Daily'},
+ {id:'bread',name:'Bread',unit:'400 g',price:35,stock:15,pic:'🍞',rating:4.2,reviews:88,cat:'Daily'},
+ {id:'rice',name:'Rice',unit:'5 kg',price:320,stock:9,pic:'🍚',rating:4.6,reviews:259,cat:'Groceries'},
+ {id:'oil',name:'Sunflower Oil',unit:'1 litre',price:140,stock:7,pic:'🫙',rating:4.4,reviews:141,cat:'Groceries'}
 ];
 var cart={},cat='All',query='',sortBy='popular';
 var wishlist={};try{wishlist=JSON.parse(localStorage.getItem('wishlist')||'{}')}catch(e){wishlist={}}
@@ -13538,6 +13538,7 @@ function myReviews(p){return reviews[p.id]||[]}
 function ratingOf(p){var mine=myReviews(p),sum=mine.reduce(function(a,r){return a+(r.stars||0)},0),cnt=(p.reviews||0)+mine.length;return cnt?Math.round(((p.rating||0)*(p.reviews||0)+sum)/cnt*10)/10:0}
 function reviewCount(p){return (p.reviews||0)+myReviews(p).length}
 function ratingLine(p){return '<p class="rating">★ '+ratingOf(p)+' ('+reviewCount(p)+' reviews)</p>'}
+function stockBadge(p){return '<p class="stockBadge '+(p.stock?'inStock':'outOfStock')+'" style="font-size:13px;margin:4px 0;color:'+(p.stock?'#1a7f37':'#c0392b')+'">'+(p.stock?'In stock':'Out of stock')+'</p>'}
 var recentlyViewed=[];try{recentlyViewed=JSON.parse(localStorage.getItem('recentlyViewed')||'[]')}catch(e){recentlyViewed=[]}
 function saveRecentlyViewed(){try{localStorage.setItem('recentlyViewed',JSON.stringify(recentlyViewed))}catch(e){}}
 function markViewed(id){recentlyViewed=[id].concat(recentlyViewed.filter(function(x){return x!==id})).slice(0,10);saveRecentlyViewed();renderRecentlyViewed()}
@@ -13580,9 +13581,10 @@ function renderProducts(){var g=document.getElementById('productGrid');
  else if(sortBy==='price-high')items=items.slice().sort(function(a,b){return b.price-a.price});
  else if(sortBy==='name')items=items.slice().sort(function(a,b){return a.name.localeCompare(b.name)});
  g.innerHTML=items.length?items.map(function(p){var q=cart[p.id]||0;
-  var ctl=q?'<span class="qty"><button type="button" data-dec="'+p.id+'">−</button>'+q+'<button type="button" data-inc="'+p.id+'">+</button></span>'
+  var ctl=!p.stock?'<button type="button" class="addBtn" data-out-of-stock="'+p.id+'" disabled>Out of stock</button>'
+           :q?'<span class="qty"><button type="button" data-dec="'+p.id+'">−</button>'+q+'<button type="button" data-inc="'+p.id+'">+</button></span>'
            :'<button type="button" class="addBtn" data-add="'+p.id+'">ADD</button>';
-  return '<div class="card" data-open="'+p.id+'"><div class="topRow"><div class="pic">'+p.pic+'</div>'+wishBtn(p)+'</div><h3>'+esc(p.name)+'</h3><p class="unit">'+esc(p.unit)+'</p>'+ratingLine(p)+'<div class="row"><span class="price">₹'+p.price+'</span>'+ctl+'</div></div>'}).join('')
+  return '<div class="card" data-open="'+p.id+'"><div class="topRow"><div class="pic">'+p.pic+'</div>'+wishBtn(p)+'</div><h3>'+esc(p.name)+'</h3><p class="unit">'+esc(p.unit)+'</p>'+ratingLine(p)+stockBadge(p)+'<div class="row"><span class="price">₹'+p.price+'</span>'+ctl+'</div></div>'}).join('')
   :'<div class="empty">Items dorakaledhu</div>';
  renderCartBar()}
 function renderCartBar(){var n=cartCount(),bar=document.getElementById('cartBar');
@@ -13594,9 +13596,10 @@ function renderCart(){var box=document.getElementById('cartList');var rows=PRODU
  document.getElementById('cartTotal').textContent='₹'+payableTotal();renderCoupon();renderCartBar()}
 function renderWishlist(){var g=document.getElementById('wishlistGrid');var items=PRODUCTS.filter(function(p){return wishlist[p.id]});
  g.innerHTML=items.length?'<div id="productGrid2" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">'+items.map(function(p){var q=cart[p.id]||0;
-  var ctl=q?'<span class="qty"><button type="button" data-dec="'+p.id+'">−</button>'+q+'<button type="button" data-inc="'+p.id+'">+</button></span>'
+  var ctl=!p.stock?'<button type="button" class="addBtn" data-out-of-stock="'+p.id+'" disabled>Out of stock</button>'
+           :q?'<span class="qty"><button type="button" data-dec="'+p.id+'">−</button>'+q+'<button type="button" data-inc="'+p.id+'">+</button></span>'
            :'<button type="button" class="addBtn" data-add="'+p.id+'">ADD</button>';
-  return '<div class="card" data-open="'+p.id+'"><div class="topRow"><div class="pic">'+p.pic+'</div>'+wishBtn(p)+'</div><h3>'+esc(p.name)+'</h3><p class="unit">'+esc(p.unit)+'</p>'+ratingLine(p)+'<div class="row"><span class="price">₹'+p.price+'</span>'+ctl+'</div></div>'}).join('')+'</div>'
+  return '<div class="card" data-open="'+p.id+'"><div class="topRow"><div class="pic">'+p.pic+'</div>'+wishBtn(p)+'</div><h3>'+esc(p.name)+'</h3><p class="unit">'+esc(p.unit)+'</p>'+ratingLine(p)+stockBadge(p)+'<div class="row"><span class="price">₹'+p.price+'</span>'+ctl+'</div></div>'}).join('')+'</div>'
   :'<div class="empty">Wishlist khaali ga undhi — nachina item meedha ❤️ nokku</div>'}
 function show(id){document.querySelectorAll('section.view').forEach(function(v){v.classList.toggle('on',v.id===id)});
  document.querySelectorAll('#bottomNav button').forEach(function(b){b.classList.toggle('on',b.dataset.view===id)});
@@ -13638,12 +13641,28 @@ async function loadOrders(){var box=document.getElementById('orderList');
     +(d.coupon?'<p>Coupon: '+esc(d.coupon)+'</p>':'')+(d.customer?'<p>Customer: '+esc(d.customer)+'</p>':'');
    var ib=document.createElement('button');ib.className='del';ib.type='button';ib.textContent='Invoice';ib.setAttribute('data-invoice',rec.id);
    ib.addEventListener('click',function(){inv.style.display=inv.style.display==='none'?'block':'none'});
-   div.appendChild(db);div.appendChild(document.createTextNode(' '));div.appendChild(rb);div.appendChild(document.createTextNode(' '));div.appendChild(ib);div.appendChild(document.createTextNode(' '));
-   div.appendChild(del);div.appendChild(det);div.appendChild(inv);box.appendChild(div)});
+   var ret=document.createElement('div');ret.className='returnView';ret.style.display='none';
+   var savedRet={};try{savedRet=JSON.parse(localStorage.getItem('returns')||'{}')}catch(e2){savedRet={}}
+   var myRet=savedRet[rec.id];
+   ret.innerHTML='<p><b>Return / refund</b></p><label>Reason <select class="returnReason"><option>Item damage ayindhi</option><option>Wrong item vachindhi</option><option>Quality bagoledu</option><option>Vere reason</option></select></label>'
+    +'<p>Refund amount: ₹'+esc(d.amount||0)+'</p><label>Refund method <select class="refundMethod"><option>UPI</option><option>Cash</option><option>Shop credit</option></select></label>'
+    +'<p class="returnStatus">'+(myRet?'Return status: '+esc(myRet.status)+' — refund ₹'+esc(myRet.amount)+' ('+esc(myRet.method)+')':'Inka return request ledu')+'</p>'
+    +'<button type="button" class="bigBtn" data-return-submit="'+rec.id+'">Return request pampu</button>';
+   ret.querySelector('[data-return-submit]').addEventListener('click',function(){
+    var all={};try{all=JSON.parse(localStorage.getItem('returns')||'{}')}catch(e3){all={}}
+    all[rec.id]={reason:ret.querySelector('.returnReason').value,amount:d.amount||0,method:ret.querySelector('.refundMethod').value,status:'requested',at:Date.now()};
+    try{localStorage.setItem('returns',JSON.stringify(all))}catch(e4){}
+    ret.querySelector('.returnStatus').textContent='Return status: requested — refund ₹'+(d.amount||0)+' ('+all[rec.id].method+')';
+    toast('Return request save ayindhi ✓')});
+   var rtb=document.createElement('button');rtb.className='del';rtb.type='button';rtb.textContent='Return / refund';rtb.setAttribute('data-return-refund',rec.id);
+   rtb.addEventListener('click',function(){ret.style.display=ret.style.display==='none'?'block':'none'});
+   div.appendChild(db);div.appendChild(document.createTextNode(' '));div.appendChild(rb);div.appendChild(document.createTextNode(' '));div.appendChild(ib);div.appendChild(document.createTextNode(' '));div.appendChild(rtb);div.appendChild(document.createTextNode(' '));
+   div.appendChild(del);div.appendChild(det);div.appendChild(inv);div.appendChild(ret);box.appendChild(div)});
  }catch(e){box.innerHTML='<div class="empty">Orders load avvaledu, malli try cheyu</div>'}}
 function openProduct(id){var p=PRODUCTS.find(function(x){return x.id===id});if(!p)return;var q=cart[p.id]||0;selectedStars=0;markViewed(id);
- document.getElementById('productDetail').innerHTML='<div style="font-size:96px;text-align:center">'+p.pic+'</div><h2>'+esc(p.name)+'</h2><p class="unit">'+esc(p.unit)+' · '+esc(p.cat)+'</p><p class="price" style="font-size:24px">₹'+p.price+'</p><p>Fresh ga, quality ga mee intiki delivery chestham.</p><p>'+wishBtn(p)+' Wishlist</p>'
-  +(q?'<span class="qty"><button type="button" data-dec="'+p.id+'">−</button>'+q+'<button type="button" data-inc="'+p.id+'">+</button></span>'
+ document.getElementById('productDetail').innerHTML='<div style="font-size:96px;text-align:center">'+p.pic+'</div><h2>'+esc(p.name)+'</h2><p class="unit">'+esc(p.unit)+' · '+esc(p.cat)+'</p><p class="price" style="font-size:24px">₹'+p.price+'</p>'+stockBadge(p)+'<p>Fresh ga, quality ga mee intiki delivery chestham.</p><p>'+wishBtn(p)+' Wishlist</p>'
+  +(!p.stock?'<button type="button" class="bigBtn" data-out-of-stock="'+p.id+'" disabled>Out of stock</button>'
+    :q?'<span class="qty"><button type="button" data-dec="'+p.id+'">−</button>'+q+'<button type="button" data-inc="'+p.id+'">+</button></span>'
     :'<button type="button" class="bigBtn" data-add="'+p.id+'">Cart lo veyyi</button>')
  +renderReviews(p);
  show('productView')}
@@ -13679,8 +13698,8 @@ document.addEventListener('click',function(e){var t=e.target;
  if(wish){if(wishlist[wish])delete wishlist[wish];else wishlist[wish]=1;saveWishlist();renderProducts();renderWishlist();toast(wishlist[wish]?'Wishlist lo save ayindhi ❤️':'Wishlist nunchi teesesa');if(document.getElementById('productView').classList.contains('on'))openProduct(wish);return}
  if(card&&!(t.dataset&&(t.dataset.add||t.dataset.inc||t.dataset.dec))){openProduct(card.dataset.open);return}
  var add=t.dataset&&t.dataset.add,inc=t.dataset&&t.dataset.inc,dec=t.dataset&&t.dataset.dec,c=t.dataset&&t.dataset.cat;
- if(add){cart[add]=(cart[add]||0)+1;renderProducts();if(document.getElementById('productView').classList.contains('on'))openProduct(add)}
- if(inc){cart[inc]++;renderProducts();renderCart();if(document.getElementById('productView').classList.contains('on'))openProduct(inc)}
+ if(add){var ap=PRODUCTS.find(function(x){return x.id===add});if(ap&&!ap.stock){toast('Ee item out of stock');return}cart[add]=(cart[add]||0)+1;renderProducts();if(document.getElementById('productView').classList.contains('on'))openProduct(add)}
+ if(inc){var ip=PRODUCTS.find(function(x){return x.id===inc});if(ip&&!ip.stock){toast('Ee item out of stock');return}cart[inc]++;renderProducts();renderCart();if(document.getElementById('productView').classList.contains('on'))openProduct(inc)}
  if(dec){cart[dec]--;if(cart[dec]<=0)delete cart[dec];renderProducts();renderCart();if(document.getElementById('productView').classList.contains('on'))openProduct(dec)}
  if(c){cat=c;renderChips();renderProducts()}});
 document.getElementById('searchInput').addEventListener('input',function(e){query=e.target.value.trim().toLowerCase();renderProducts()});
@@ -17857,6 +17876,7 @@ function commerceTestKind(raw) {
   if (/\border\b/.test(t) && (/\bcancel\b/.test(t) || /\b(?:status|tracking|track)\b[^.?!]{0,24}\b(?:test|check)\b/.test(t))) return null; // dec20: order-status/cancel-order are shop's probes; "order test status" stays commerce's status query
   if (/\b(?:reorder|re-order)\b/.test(t) || /\border\s+again\b/.test(t) || (/\border\b/.test(t) && /\bdetails?\b/.test(t))) return null; // dec20: reorder/order-detail are shop's probes; plain "order test" stays commerce's
   if (/\b(?:invoice|bill)\b/.test(t) || (/\borders?\b/.test(t) && /\bhistory\b/.test(t)) || /\bpast\s+orders?\b/.test(t)) return null; // dec20: order-history/invoice are shop's probes
+  if (/\b(?:return|refund|stock|availability)\b/.test(t)) return null; // dec20: return/refund + stock are shop's probes; plain "order test" stays commerce's
   if (!/\b(?:test|check)\b/.test(t)) return null;
   const kinds = [];
   if (/\bcart\b/.test(t)) kinds.push("cart");
@@ -18051,11 +18071,13 @@ function shopTestKind(raw) {
   if (/\border\b/.test(t) && /\bdetails?\b/.test(t)) kinds.push("order-detail"); // dec20: items/total/status detail view
   if ((/\borders?\b/.test(t) && /\bhistory\b/.test(t)) || /\bpast\s+orders?\b/.test(t)) kinds.push("order-history"); // dec20: past orders list view
   if (/\b(?:invoice|bill)\b/.test(t)) kinds.push("invoice"); // dec20: per-order invoice/bill view
+  if (/\b(?:return|refund)\b/.test(t)) kinds.push("return-refund"); // dec20: per-order return/refund request
+  if (/\b(?:stock|availability)\b/.test(t)) kinds.push("stock"); // dec20: in/out-of-stock badge + add block
   if (kinds.length !== 1) return null;
   const kind = kinds[0];
-  const word = kind === "banner" ? "(?:banner|hero)" : kind === "wishlist" ? "(?:wishlist|favourites?|favorites?)" : kind === "review" ? "reviews?" : kind === "recently-viewed" ? "(?:recently[\\s-]+viewed|recent)" : kind === "quantity" ? "(?:quantity|qty|plus[\\s-]*minus)" : kind === "address" ? "(?:address|profile[\\s-]+(?:edit|update|change)|(?:edit|update)[\\s-]+profile)" : kind === "coupon-apply" ? "coupon" : kind === "delivery-slot" ? "slot" : kind === "payment-method" ? "payment" : kind === "order-status" ? "(?:order|status|tracking)" : kind === "cancel-order" ? "(?:cancel|order)" : kind === "reorder" ? "(?:reorder|re-order|order\\s+again)" : kind === "order-detail" ? "(?:order|details?)" : kind === "order-history" ? "(?:orders?\\s+history|past\\s+orders?)" : kind === "invoice" ? "(?:invoice|bill)" : kind;
+  const word = kind === "banner" ? "(?:banner|hero)" : kind === "wishlist" ? "(?:wishlist|favourites?|favorites?)" : kind === "review" ? "reviews?" : kind === "recently-viewed" ? "(?:recently[\\s-]+viewed|recent)" : kind === "quantity" ? "(?:quantity|qty|plus[\\s-]*minus)" : kind === "address" ? "(?:address|profile[\\s-]+(?:edit|update|change)|(?:edit|update)[\\s-]+profile)" : kind === "coupon-apply" ? "coupon" : kind === "delivery-slot" ? "slot" : kind === "payment-method" ? "payment" : kind === "order-status" ? "(?:order|status|tracking)" : kind === "cancel-order" ? "(?:cancel|order)" : kind === "reorder" ? "(?:reorder|re-order|order\\s+again)" : kind === "order-detail" ? "(?:order|details?)" : kind === "order-history" ? "(?:orders?\\s+history|past\\s+orders?)" : kind === "invoice" ? "(?:invoice|bill)" : kind === "return-refund" ? "(?:return|refund)" : kind === "stock" ? "(?:stock|availability)" : kind;
   if (!new RegExp(`\\b${word}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${word}\\b`).test(t)) return null;
-  const blockText = kind === "order-history" ? t.replace(/\b(?:orders?|history|past)\b/g, "") : kind === "invoice" ? t.replace(/\b(?:invoice|bill|orders?)\b/g, "") : kind === "reorder" ? t.replace(/\b(?:reorder|re-order|orders?|again)\b/g, "") : kind === "order-detail" ? t.replace(/\b(?:orders?|details?)\b/g, "") : kind === "order-status" ? t.replace(/\b(?:orders?|status|tracking|track|change)\b/g, "") : kind === "cancel-order" ? t.replace(/\b(?:cancel|orders?)\b/g, "") : kind === "payment-method" ? t.replace(/\b(?:payment|method|options?|checkout)\b/g, "") : kind === "delivery-slot" ? t.replace(/\b(?:delivery|slot|time|checkout)\b/g, "") : kind === "coupon-apply" ? t.replace(/\b(?:coupon|apply|cart|checkout)\b/g, "") : kind === "address" ? t.replace(/\b(?:profile|edit|update|change|delivery|checkout)\b/g, "") : (kind === "recently-viewed" && /\brecently[\s-]+viewed\b/.test(t)) ? t.replace(/\bhistory\b/g, "") : t;
+  const blockText = kind === "return-refund" ? t.replace(/\b(?:return|refund|orders?)\b/g, "") : kind === "stock" ? t.replace(/\b(?:stock|availability|out|of)\b/g, "") : kind === "order-history" ? t.replace(/\b(?:orders?|history|past)\b/g, "") : kind === "invoice" ? t.replace(/\b(?:invoice|bill|orders?)\b/g, "") : kind === "reorder" ? t.replace(/\b(?:reorder|re-order|orders?|again)\b/g, "") : kind === "order-detail" ? t.replace(/\b(?:orders?|details?)\b/g, "") : kind === "order-status" ? t.replace(/\b(?:orders?|status|tracking|track|change)\b/g, "") : kind === "cancel-order" ? t.replace(/\b(?:cancel|orders?)\b/g, "") : kind === "payment-method" ? t.replace(/\b(?:payment|method|options?|checkout)\b/g, "") : kind === "delivery-slot" ? t.replace(/\b(?:delivery|slot|time|checkout)\b/g, "") : kind === "coupon-apply" ? t.replace(/\b(?:coupon|apply|cart|checkout)\b/g, "") : kind === "address" ? t.replace(/\b(?:profile|edit|update|change|delivery|checkout)\b/g, "") : (kind === "recently-viewed" && /\brecently[\s-]+viewed\b/.test(t)) ? t.replace(/\bhistory\b/g, "") : t;
   if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|uploads?|posts?|login|youtube|instagram|videos?|reels?|accounts?|mini|downloads?|share|backup|otp|verify|payments?|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|privacy|terms|contact|feedback|support|report|bug|rate|stars?|invite|faq|tutorial|onboarding|welcome|coupon|offer|discount|promo|reward|keyword|cart|checkout|orders?|delivery|menu|category|product|price|message|friend|aapaku|aapoddu)\b/.test(blockText)) return null;
   let action = "run";
   // dec20: kind words status/cancel are the feature, not the action —
@@ -18122,12 +18144,14 @@ async function shopTestReply(env, u, raw, lang) {
     "order-detail": ["data-order-detail", "Order details", "det.className='orderDetail'", "Order total: ₹", "Items: ", "Status: "],
     "order-history": ['id="ordersView"', 'class="orderHistory"', "Order history", 'id="orderList"', "Inka orders levu", "async function loadOrders()"],
     invoice: ["data-invoice", "textContent='Invoice'", "inv.className='invoiceView'", "Invoice total: ₹", "Invoice items: ", "Payment: "],
+    "return-refund": ["data-return-refund", "textContent='Return / refund'", "ret.className='returnView'", "returnReason", "Refund amount: ₹", "refundMethod", "data-return-submit", "Return request save ayindhi", "localStorage.setItem('returns'"],
+    stock: ["stock:0", "function stockBadge(p)", "In stock", "Out of stock", "data-out-of-stock", "disabled>Out of stock</button>", "stockBadge(p)"],
     "coupon-apply": ['id="couponInput"', 'id="couponApplyBtn"', 'id="couponRemoveBtn"', 'id="couponMsg"', 'id="discountRow"', "var COUPONS={FIRST10:10}", "function applyCoupon()", "function removeCoupon()", "function couponDiscount()", "function payableTotal()", "appliedCoupon"],
   };
   const missing = (checks[kind] || []).filter(n => !shop.includes(n));
   if (shop.length > 200 && !missing.length) {
     await record("pass", `built-in shop template ${kind}`);
-    const what = { filter: en ? "filter chips, category/query filter logic and search input" : "filter chips, category/query filter logic, search input", sort: en ? "sort control and sort logic" : "sort control, sort logic", banner: en ? "offers banner with the offers line" : "offers line tho offers banner", wishlist: en ? "heart wishlist toggle, wishlist view and saved wishlist" : "heart wishlist toggle, wishlist view, save ayye wishlist", rating: en ? "rating stars on cards, reviews list and write-a-review" : "cards meedha rating stars, reviews list, review raase option", review: en ? "reviews list, star picker and write-a-review" : "reviews list, star picker, review raase option", "recently-viewed": en ? "recently-viewed section on home and the saved viewed list" : "home lo recently-viewed section, save ayye viewed list", quantity: en ? "plus/minus quantity stepper on cards, product and cart, with count and total" : "cards, product, cart lo plus/minus quantity stepper, count, total", address: en ? "profile edit form (name/phone/address), saved address card with edit button, and checkout prefill from the saved address" : "profile edit form (peru/phone/address), edit button tho saved address card, saved address tho checkout prefill", "delivery-slot": en ? "delivery slot picker in checkout (now, evening, tomorrow morning) and the selected slot saved on the order" : "checkout lo delivery slot picker (ippude, evening, repu morning), select chesina slot order meedha save", "payment-method": en ? "payment method picker in checkout (cash on delivery, UPI) and the selected payment saved on the order" : "checkout lo payment method picker (cash on delivery, UPI), select chesina payment order meedha save", "coupon-apply": en ? "coupon input and apply button in the cart, valid-code discount in the total, invalid-code message and remove coupon" : "cart lo coupon input, apply button, valid code discount total lo, invalid code message, remove coupon", "order-status": en ? "order tracking steps, status badge and status-change select that saves by PATCH" : "order tracking steps, status badge, PATCH tho save ayye status-change select", "cancel-order": en ? "cancel order button (hidden once delivered/cancelled) that saves status cancelled" : "cancel order button (delivered/cancelled ayyaka kanipinchadhu), status cancelled ga save", reorder: en ? "reorder button on past orders that re-adds the order items to the cart" : "past orders meedha reorder button, order items malli cart loki add chesthundhi", "order-detail": en ? "order details button and detail view showing items, total and status" : "order details button, items/total/status chupinche detail view", "order-history": en ? "order history section listing past orders with an empty-state message" : "past orders chupinche order history section, orders lekunte empty message", invoice: en ? "invoice button and invoice view showing items, total and payment" : "invoice button, items/total/payment chupinche invoice view" }[kind];
+    const what = { filter: en ? "filter chips, category/query filter logic and search input" : "filter chips, category/query filter logic, search input", sort: en ? "sort control and sort logic" : "sort control, sort logic", banner: en ? "offers banner with the offers line" : "offers line tho offers banner", wishlist: en ? "heart wishlist toggle, wishlist view and saved wishlist" : "heart wishlist toggle, wishlist view, save ayye wishlist", rating: en ? "rating stars on cards, reviews list and write-a-review" : "cards meedha rating stars, reviews list, review raase option", review: en ? "reviews list, star picker and write-a-review" : "reviews list, star picker, review raase option", "recently-viewed": en ? "recently-viewed section on home and the saved viewed list" : "home lo recently-viewed section, save ayye viewed list", quantity: en ? "plus/minus quantity stepper on cards, product and cart, with count and total" : "cards, product, cart lo plus/minus quantity stepper, count, total", address: en ? "profile edit form (name/phone/address), saved address card with edit button, and checkout prefill from the saved address" : "profile edit form (peru/phone/address), edit button tho saved address card, saved address tho checkout prefill", "delivery-slot": en ? "delivery slot picker in checkout (now, evening, tomorrow morning) and the selected slot saved on the order" : "checkout lo delivery slot picker (ippude, evening, repu morning), select chesina slot order meedha save", "payment-method": en ? "payment method picker in checkout (cash on delivery, UPI) and the selected payment saved on the order" : "checkout lo payment method picker (cash on delivery, UPI), select chesina payment order meedha save", "coupon-apply": en ? "coupon input and apply button in the cart, valid-code discount in the total, invalid-code message and remove coupon" : "cart lo coupon input, apply button, valid code discount total lo, invalid code message, remove coupon", "order-status": en ? "order tracking steps, status badge and status-change select that saves by PATCH" : "order tracking steps, status badge, PATCH tho save ayye status-change select", "cancel-order": en ? "cancel order button (hidden once delivered/cancelled) that saves status cancelled" : "cancel order button (delivered/cancelled ayyaka kanipinchadhu), status cancelled ga save", reorder: en ? "reorder button on past orders that re-adds the order items to the cart" : "past orders meedha reorder button, order items malli cart loki add chesthundhi", "order-detail": en ? "order details button and detail view showing items, total and status" : "order details button, items/total/status chupinche detail view", "order-history": en ? "order history section listing past orders with an empty-state message" : "past orders chupinche order history section, orders lekunte empty message", invoice: en ? "invoice button and invoice view showing items, total and payment" : "invoice button, items/total/payment chupinche invoice view", "return-refund": en ? "return/refund button and return view with reason, refund amount/method and a saved request status" : "return/refund button, reason/refund amount/method tho return view, save ayye request status", stock: en ? "in-stock/out-of-stock badges and out-of-stock items blocked from add to cart" : "in-stock/out-of-stock badges, out-of-stock items cart loki add avvakunda block" }[kind];
     return { reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — the built-in shop app template holds the ${what}. This test created, changed and sent nothing.` : `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — built-in shop app template lo ${what} unnayi. Ee test lo em create/change/send cheyyaledhu.`, intent: "shoptest", pending: false };
   }
   const detail = en ? `the built-in ${kind} content is missing (${missing.join(", ") || "template empty"}), so ${kind} cannot be trusted` : `built-in ${kind} content ledu (${missing.join(", ") || "template empty"}), ${kind} ni nammalenu`;
