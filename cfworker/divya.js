@@ -344,9 +344,16 @@ function isVoiceSaveIntent(t, freshCand) {
   const s = String(t || "").toLowerCase();
   if (!s.trim()) return false;
   const voiceWord = /\b(voice|voices|voice\s*note|audio|awaaz|gonthu)\b/.test(s);
-  const saveWord = /\b(save|store|keep|use|vaddu|vaadu)\b/.test(s) || /\bsave\s*(chesko|cheskoni|cheyyi|chey|chesey)\b/.test(s);
+  // "vaddu" is a refusal, not vaadu (use) — "voice vaddu" alone
+  // saved the voice (2026-12-19 routneg probe). Last mention wins:
+  // "voice save cheyu voice vaddu" saves nothing, "voice vaddu
+  // voice save cheyu" saves.
+  const saveRe = /\b(save|store|keep|use|vaadu|vaduko|vaaduko)\b/g;
+  const negRe = /\b(voice|voices|audio|awaaz|gonthu)\b(?:(?!\b(?:voice|voices|audio|awaaz|gonthu|save|store|keep)\b)[^.?!]){0,20}\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku)\b|\b(vaddu|vaddhu|oddu)\b(?:(?!\b(?:voice|voices|audio|awaaz|gonthu|save|store|keep)\b)[^.?!]){0,20}\b(voice|voices|audio|awaaz|gonthu)\b/g;
+  const lastIdx = re => { let m, last = -1; while ((m = re.exec(s))) last = m.index; return last; };
+  const saveWord = lastIdx(saveRe) > lastIdx(negRe) || /\bsave\s*(chesko|cheskoni|cheyyi|chey|chesey)\b/.test(s) && lastIdx(negRe) < 0;
   if (voiceWord && saveWord) return true;
-  if (freshCand && /\bsave\s*(chesko|cheskoni|cheyyi|chey|chesey)\b/.test(s)) return true;
+  if (freshCand && /\bsave\s*(chesko|cheskoni|cheyyi|chey|chesey)\b/.test(s) && lastIdx(negRe) < lastIdx(saveRe)) return true;
   return false;
 }
 
@@ -1824,6 +1831,17 @@ async function appAuth(env, req) {
 function isCreateOrder(text) {
   const t = String(text || "").toLowerCase();
   if (/(naa\s+video\s*ni|ee\s+video\s*ni|upload\s*chesa(nu)?|link\s*pampanu|nenu\s*pampina|nenu\s*upload)/i.test(t)) return false;
+  // Last mention wins (2026-12-19 routneg probe): "video create
+  // cheyu video vaddu" / "video create cheyyaku" / "video vaddu app
+  // build cheyu" all started a create. If the LAST video/reel/short
+  // mention is itself refused, there is no create order; a later
+  // positive mention ("video vaddu video create cheyu") still is.
+  const vOcc = [...t.matchAll(/\b(video|reel|short)\b/g)];
+  if (vOcc.length) {
+    const lastV = vOcc[vOcc.length - 1];
+    const vAfter = t.slice(lastV.index + lastV[0].length);
+    if (/^\s*(?:lo\s+)?(?:create\s+|make\s+)?(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu)\b/.test(vAfter)) return false;
+  }
   // v107: bare "ledhu/ledu" anywhere is NOT a create order — it is
   // usually a NEGATION ("AI pani cheyyatLEDU" = AI is NOT working),
   // and reading a complaint as an order both armed the CREATE gate
@@ -3111,14 +3129,38 @@ function uploadTargets(low) {
 // production vaddu" also defaulted the only connected channel.
 function uploadPlan(low) {
   let targets = uploadTargets(low);
-  const gap = "(?:(?!(youtube|instagram|insta|\\byt\\b))[^.,;]){0,24}";
   // Dec19 YT/IG probe: "instagram kaadhu youtube lo upload cheyu"
   // kept BOTH targets (kaadhu missing) and "don't post on
   // instagram" kept IG (don't missing before the name) — the
   // negated platform would have published. Kaadhu only negates the
   // name BEFORE it ("X kaadhu Y" = not X, do Y), never after.
-  const neg = (name) => new RegExp(name + gap + "(vaddu|vaddhu|cheyaku|cheyyaku|cheyyoddu|cheyoddu|oddu|kaadhu|kadhu|dont|don't|do not|never)").test(low)
-    || new RegExp("(vaddu|vaddhu|cheyaku|cheyyaku|oddu|dont|don't|do not|never)" + gap + name).test(low);
+  // Last mention wins (2026-12-19 routneg probe): "youtube vaddu
+  // youtube lo upload cheyu" uploaded NOWHERE (leading vaddu killed
+  // the later positive) and "youtube lo upload cheyu app vaddu"
+  // dropped youtube (the vaddu belonged to app). The LAST mention
+  // of a platform decides; a vaddu across another kind/platform
+  // word is not this platform's negation.
+  const gap = "(?:(?!(youtube|instagram|insta|\\byt\\b|\\bapp\\b|\\baccounts?\\b|\\bkeys\\b|\\bservers?\\b|\\bsupabase\\b|\\bplugins?\\b))[^.,;]){0,24}";
+  const neg = (name) => {
+    const occ = [...low.matchAll(new RegExp(name, "g"))];
+    if (!occ.length) return false;
+    const last = occ[occ.length - 1];
+    const after = low.slice(last.index + last[0].length);
+    const before = low.slice(0, last.index);
+    const negAfter = new RegExp("^" + gap + "(vaddu|vaddhu|cheyaku|cheyyaku|cheyyoddu|cheyoddu|oddu|kaadhu|kadhu|dont|don't|do not|never)").test(after);
+    const negBefore = new RegExp("(vaddu|vaddhu|cheyaku|cheyyaku|oddu|dont|don't|do not|never)" + gap + "$").test(before);
+    // "youtube vaddu youtube lo upload cheyu": the last mention
+    // carries its own positive order — it wins over the earlier
+    // vaddu still sitting before it.
+    const posAfter = /^\s*(lo|ki|meedha|la)?\s*[^.,;]{0,16}\b(upload|post|pettu|share)\b/.test(after) && !negAfter;
+    if (posAfter) return false;
+    if (negAfter || negBefore) return true;
+    // "youtube instagram vaddu": a bare platform name right before
+    // the negated one shares that vaddu (kind-sequence law).
+    const tail = after.match(/^\s*(and|lo|ki)?\s*(youtube|instagram|insta|yt)\b/);
+    if (tail && new RegExp("^\\s*(and|lo|ki)?\\s*" + (tail[2].startsWith("y") ? "(youtube|yt)" : "(instagram|insta)") + gap + "(vaddu|vaddhu|cheyaku|cheyyaku|cheyyoddu|cheyoddu|oddu|kaadhu|kadhu)").test(after)) return true;
+    return false;
+  };
   // A lone negated upload order ("video 1 upload cheyyaku") uploads
   // nowhere — before, default both targets reached the confirm.
   if (!/[,;]|\bkaani\b/.test(low) && /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|never)\b|don't|\bdo\s+not\b/.test(low) && !/\b(cheyu|cheyyi|cheyandi|cheyyandi)\b/.test(low))
@@ -10091,7 +10133,13 @@ async function rremSweep(env, nowMs) {
 }
 
 function ruleIntent(text) {
-  const t = text.trim().replace(/[.!?।]+$/, ""); let m;
+  let t = text.trim().replace(/[.!?।]+$/, ""); let m;
+  // Last mention wins (2026-12-19 routneg probe): "mini vaddu mini
+  // open cheyu" opened a target literally named "mini vaddu mini".
+  // Drop a leading refused clause when its subject is named again
+  // in the positive remainder.
+  const leadNeg = t.match(/^(.+?)\b(?:vaddu|vaddhu|oddu|kaadhu|kadhu)\s+(.+)$/i);
+  if (leadNeg && leadNeg[1].trim().split(/\s+/).some(w => w.length > 2 && new RegExp("\\b" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(leadNeg[2]))) t = leadNeg[2].trim();
   const waSend = waOpenSendIntent(t);
   if (waSend) return waSend;
   const rr = rremIntent(t);
@@ -12913,7 +12961,7 @@ function explicitChatIntent(text) {
       // cheyu server/app/keys ni" split at the object left both
       // halves clean and routed SETUP/BUILD (2026-12-19 probes).
       clauses = clauses.flatMap(c => DROP(c)
-        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b|(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+){2,}(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?:frontend|front-end|backend|database)\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|setup|build|create|connect|cheyu|cheyyi|kavali)\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
+        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?|youtube|yt|instagram|insta|video|reel|short|mini|voice)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b|(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+){2,}(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?:frontend|front-end|backend|database)\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|setup|build|create|connect|cheyu|cheyyi|kavali)\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
         : [c]);
       const kept = [];
       // Last explicit mention wins (2026-12-19 loop probe): "app
@@ -14103,18 +14151,36 @@ function screenTaskOrder(raw) {
     // "account create cheyu keys setup cheyyaku": split at kind
     // starts so the negated tail cannot kill the positive head.
     const parts = t.split(/[,;]|\bkaani\b/).flatMap(c => NEG.test(c)
-      ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:gemini|groq|cloudflare|ai\s+studio)\s+)(?:api\s+keys?|keys|servers?|supabase|accounts?|app|application)\b|(?:gemini|groq|cloudflare|ai\s+studio)\s+(?:setup|connect|keys?|account|kavali)\b)/)
+      ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:gemini|groq|cloudflare|ai\s+studio)\s+)(?:api\s+keys?|keys|servers?|supabase|accounts?|app|application|instagram|insta|youtube|yt)\b|(?:gemini|groq|cloudflare|ai\s+studio)\s+(?:setup|connect|keys?|account|kavali)\b)/)
       : [c]);
-    for (const c of parts) {
-      if (!NEG.test(c)) { kept.push(c); continue; }
+    // Last mention wins (2026-12-19 routneg probe): "instagram vaddu
+    // instagram lo post cheyu" started nothing (leading vaddu killed
+    // the positive) while "account create cheyu account vaddu" still
+    // entered mini (trailing vaddu ignored). A negated kind cancels
+    // only an EARLIER positive clause of the same kind.
+    const negKindAt = {};
+    const keptAt = [];
+    let loneCancel = false;
+    parts.forEach((c, i) => {
+      if (!NEG.test(c)) { kept.push(c); keptAt.push(i); return; }
+      if (/\baccounts?\b/.test(c)) negKindAt.account = i;
+      if (/\b(instagram|insta)\b/.test(c)) negKindAt.instagram = i;
+      if (/\b(youtube|yt)\b/.test(c)) negKindAt.youtube = i;
       // "youtube kaadhu instagram lo pettu" (no comma): the part
       // after kaadhu is the real order, the part before is negated.
       const corr = c.match(/^.+?\b(?:kaadhu|kadhu)\b\s+(.+)$/);
-      if (corr && /\b(cheyu|cheyyi|pettu|post|upload|share|pampu)\b/.test(corr[1]) && !NEG.test(corr[1])) { kept.push(corr[1]); continue; }
+      if (corr && /\b(cheyu|cheyyi|pettu|post|upload|share|pampu)\b/.test(corr[1]) && !NEG.test(corr[1])) { kept.push(corr[1]); keptAt.push(i); return; }
       const rest = c.replace(new RegExp(NEG.source, "g"), " ").replace(/\b(cheyu|cheyyi|chey|please|inkaa|inka)\b/g, " ").trim();
-      if (!rest) return null; // lone negation cancels all
+      if (!rest) { loneCancel = true; return; } // lone negation cancels all
       const pm = c.match(/\b(instagram|insta|youtube|yt)\b/);
       if (pm) droppedPlatform = pm[1];
+    });
+    if (loneCancel) return null;
+    for (let k = kept.length - 1; k >= 0; k--) {
+      const c = kept[k];
+      if ((/\baccounts?\b/.test(c) && negKindAt.account > keptAt[k])
+        || (/\b(instagram|insta)\b/.test(c) && negKindAt.instagram > keptAt[k])
+        || (/\b(youtube|yt)\b/.test(c) && negKindAt.youtube > keptAt[k])) kept.splice(k, 1);
     }
     // "instagram lo post cheyyaku kaani story pettu": the surviving
     // clause inherits the platform it was correcting within.
