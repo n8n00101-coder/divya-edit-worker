@@ -12530,7 +12530,14 @@ function explicitChatIntent(text) {
   const urlM = raw.match(/https?:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be|instagram\.com)\/[^\s)]+/i);
   if (urlM) {
     const rest = t.replace(urlM[0].toLowerCase(), " ");
-    if (/\bsetup\b|\bset\s+up\b|\bdo\s+this\b|\binstall\b|\bdeploy\s+this\b|\bidi\s+(cheyu|cheyyi)\b|\btool\b[^.?!]{0,40}\b(cheyu|cheyyi|connect|chesko)\b/.test(rest)) return { kind: "video-link-setup", url: urlM[0] };
+    // Reel-to-setup (Ajju 2026-12-19): "indhulo unna setup chesi
+    // pettu / use cheyu / ila cheyu / naaku chesi pettu" is an ORDER
+    // for Julie herself to do the whole reference-to-implementation.
+    // Negated order never starts; a question ("use avdha?") is not
+    // an order; a bare link stays browse.
+    if (/\b(vaddu|vaddhu|cheyyaku|cheyaku|cheyyoddu|aapu|stop|cancel|never)\b|don't|\bdo\s+not\b/.test(rest)) return null;
+    if (/\b(avdha|avuthundha|use\s+av|enti|emiti|ela|enduku)\b/.test(rest) && !/\b(cheyu|cheyyi|chesi\s+pettu|pettu|use\s+cheyu)\b/.test(rest)) return null;
+    if (/\bsetup\b|\bset\s+up\b|\bdo\s+this\b|\binstall\b|\bdeploy\s+this\b|\bidi\s+(cheyu|cheyyi)\b|\btool\b[^.?!]{0,40}\b(cheyu|cheyyi|connect|chesko)\b|\bindhulo\b[^.?!]{0,60}\b(cheyu|cheyyi|chesi\s+pettu|pettu|use\s+cheyu|kavali)\b|\buse\s+cheyu\b|\bila\s+(cheyu|cheyyi|chesi)\b|\bchesi\s+pettu\b|\bnaaku\s+chesi\b|\bimplement\b|\breverse\b|\bmobile\s+ki\s+set\b|\bee\s+setup\s+kavali\b/.test(rest)) return { kind: "video-link-setup", url: urlM[0] };
     return null; // a bare / read-this link stays browse
   }
   if (/https?:\/\//.test(t)) return null; // repo/site links keep deploy/browse
@@ -12896,6 +12903,44 @@ async function vgGithubScan(env, cand) {
     scanLimits: "metadata, tree and root manifests as text only; source code was not audited and nothing was executed, so this is not a safety proof",
   };
 }
+const REEL_TO_SETUP_RULES = "REEL-TO-SETUP (permanent, Ajju 2026-12-19): user reel/video ichi setup chesi pettu/use cheyu ante Julie herself: watch/read, identify tool/style, original source, safety/license scan (risky held, clean parts maatrame), desktop/heavy aithe mobile-fit reverse engineering (core pattern, heavy server, light phone), own code tho implement, test, proof report. Fake pass vaddu, pending ni done ani cheppakudadhu.";
+function vgIdentify(title, guide, scan) {
+  const text = String(title || "").toLowerCase();
+  const cat = /editor|edit|timeline|caption|video/.test(text) ? "video-editor"
+    : /agent|ai\b|chatbot|assistant/.test(text) ? "ai-agent"
+    : /app|clone|ui\b/.test(text) ? "app"
+    : /setup|install|tool|guide|tutorial/.test(text) ? "tool-setup" : "unknown";
+  const tool = (scan && scan.fullName) || ((guide && guide.packages && guide.packages[0]) ? guide.packages[0].name : null)
+    || (String(title || "").split(/[-|:]/)[0].trim().slice(0, 60) || null);
+  return { tool: tool || null, category: cat, basis: "title/description/repo metadata maatrame; video frames/transcript chudaledhu" };
+}
+function vgMobileFit(guide, identify) {
+  const heavy = ((guide && guide.prerequisites) || []).map(x => x.name).filter(x => ["Docker", "Java", "Rust", "Go"].includes(x));
+  return {
+    needed: heavy.length > 0 || (identify && identify.category === "video-editor"),
+    heavyParts: heavy,
+    plan: "core pattern maatrame theeskovali; heavy pani server meedha, phone meedha light preview/control; motham desktop tool ni phone loki copy cheyyakudadhu; low-end phone lo lag rakudadhu",
+    status: "planned-not-built",
+  };
+}
+function vgStages(rec) {
+  const scan = rec.sourceScan;
+  const st = (id, status, note) => ({ id, status, note: note || "" });
+  return [
+    st("watch-read", rec.platform === "instagram" ? (rec.miniTaskId ? "running-mini" : "pending-mini") : rec.fetched ? "done-metadata" : "blocked", rec.platform === "instagram" ? "Julie herself mini lo reel chaduvuthundhi" : "official metadata maatrame, frames/transcript ledhu"),
+    st("identify", rec.identify && rec.identify.tool ? "done" : "pending", (rec.identify && rec.identify.tool) || ""),
+    st("source", scan && scan.status === "scanned" ? "done" : "pending", (scan && scan.fullName) || ""),
+    st("safety-license-scan", scan && scan.status === "scanned" ? (scan.blockers.length ? "blocked" : "done-clean") : "pending", scan ? `licence ${scan.licence || "clear ledhu"}` : ""),
+    st("mobile-fit-reverse", rec.mobileFit ? "planned" : "pending", rec.mobileFit && rec.mobileFit.needed ? "heavy parts server, light phone" : ""),
+    st("implement", rec.agentJob ? "running" : rec.state === "blocked-safety" ? "held-risky" : "pending", rec.agentJob || ""),
+    st("test", "pending", "build ayyaka test proof"),
+    st("proof-report", "pending", "anni stages honest ga chat lo"),
+  ];
+}
+function vgStageLine(rec, en) {
+  const names = { "watch-read": en ? "watch/read" : "chudadam/chadavadam", identify: "identify", source: "source", "safety-license-scan": "safety/license scan", "mobile-fit-reverse": "mobile-fit reverse", implement: "implement", test: "test", "proof-report": "proof report" };
+  return vgStages(rec).map((x, i) => `${i + 1}. ${names[x.id]} — ${x.status}`).join("\n");
+}
 async function vgAnalyze(env, n, url) {
   const parsed = vgParseVideoUrl(url);
   const base = { executed: false, installed: false, setupDone: false, untrustedSource: true };
@@ -12904,7 +12949,9 @@ async function vgAnalyze(env, n, url) {
     ...base, state: "blocked", fetched: false, platform: "instagram", postKind: parsed.kind, postCode: parsed.code || null,
     blockers: ["Instagram's official oEmbed/Graph routes need a Meta app token and app review; Julie does not scrape Instagram or bypass its login/captcha wall"],
     transcript: { status: "not-run" }, frames: { status: "not-run" },
-    nextStage: "phone-browser reading on the user's own phone, or the tool name / official link sent in chat; then the same source verification and safety scan",
+    identify: { tool: null, category: "unknown", basis: "reel inka chadavadam avvaledu" },
+    mobileFit: vgMobileFit(null, null),
+    nextStage: "Julie herself mini lo user phone meedha reel open chesi caption/tool peru chaduvuthundhi; tarvatha source verification + safety scan + mobile-fit implement + test + proof",
   };
   const id = parsed.videoId, sources = [];
   let title = "", author = "", thumbnail = "", description = "", duration = "", publishedAt = "", privacy = "", descriptionVia = "";
@@ -12963,6 +13010,7 @@ async function vgAnalyze(env, n, url) {
     transcript: captions,
     frames: { status: "not-run", reason: "the video was not downloaded (YouTube terms); only the oEmbed thumbnail URL is known, and no OCR was run" },
     links, unverifiedShorteners: shorteners, repoCandidates: candidates, commandsFromDescription: commands, guide,
+    identify: vgIdentify(title, guide, scan), mobileFit: vgMobileFit(guide, vgIdentify(title, guide, scan)),
     sourceScan: scan, blockers,
     sandboxPlan: state === "pending-sandbox" ? {
       pinnedCommit: scan.pinnedCommit, environment: "scrubbed: no user keys, no Julie tokens, no runner secrets",
@@ -12979,9 +13027,15 @@ async function vgAnalyze(env, n, url) {
 }
 function vgReply(rec, en) {
   const scan = rec.sourceScan, v = rec.video || {};
+  const plan = "\n" + (en ? "Reel-to-setup plan (Julie herself, one Allow, whole task):\n" : "Reel-to-setup plan (Julie herself, okka Allow, motham pani naadhe):\n") + vgStageLine(rec, en);
+  const base = vgReplyBase(rec, en);
+  return base + plan + (rec.agentJob ? (en ? "\nImplement job started — I will test it and report proof here; it is not done yet." : "\nImplement job start chesa — test chesi proof ikkade cheptha; inka done kaadhu.") : "") + (rec.miniTaskId ? (en ? "\nI am entering my mini to read the reel myself — you have nothing to do." : "\nNene mini loki velli reel chaduvutha — nuvvu em cheyyalsina pani ledhu.") : "");
+}
+function vgReplyBase(rec, en) {
+  const scan = rec.sourceScan, v = rec.video || {};
   if (rec.platform === "instagram") return en
-    ? "Instagram link saved as pending — I did not fetch it. Instagram's official route needs a Meta app token and review, and I won't scrape it or bypass a login wall. Send the tool name or its official link and I'll verify and safety-scan that source; nothing is set up."
-    : "Instagram link pending ga save chesa — fetch cheyyaledhu. Instagram official route ki Meta app token + review kavali, scrape cheyyanu, login wall bypass cheyyanu. Tool peru leda official link pampu, aa source ni verify chesi safety scan chestha; inka emi setup avvaledu.";
+    ? "Got the Instagram reel — I won't fetch or scrape it from the server or bypass a login wall. I will enter my mini on your phone, open the reel myself, read the caption and tool name, find the source, safety-scan it, build a mobile-fit version, test it and report proof. Nothing is set up yet."
+    : "Instagram reel theeskunna — server nunchi fetch cheyyanu, scrape cheyyanu, login wall bypass cheyyanu. Nene mini loki velli nee phone meedha reel open chesi caption, tool peru chadivi, source kandukoni safety scan chesi, mobile ki set ayyela build chesi test chesi proof istha. Inka emi setup avvaledu, fake ga cheppanu.";
   if (scan && scan.status === "scanned") {
     const n = (scan.blockers || []).length, w = (scan.warnings || []).length;
     return en
@@ -13500,10 +13554,33 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     const rec = await chatPendingJob(env, u.n, "video-link-setup", { url: it.url, request: raw.slice(0, 600), fetched: false, nextStage: "video understanding + official-source verification + safety scan" });
     const analysis = await vgAnalyze(env, u.n, it.url).catch(() => ({ state: "pending", fetched: false, executed: false, installed: false, setupDone: false, blockers: ["video-guide analysis failed safely; nothing was fetched further or run"] }));
     const updated = { ...rec, ...analysis, upd: Date.now() };
+    await wholeTaskConsentRecord(env, u.n, ["reel-setup"], "explicit-chat-order").catch(() => {});
+    // Reel-to-setup stage advance (Ajju 2026-12-19): Instagram /
+    // source-missing -> Julie herself reads it in mini (phone task),
+    // never asks the user. Clean safety scan -> Julie agent builds
+    // the mobile-fit pattern herself (own code; repo code never run
+    // or copied; risky parts held). Blocked-safety -> held, no build.
+    let action = null;
+    if (updated.platform === "instagram" || updated.state === "pending-source") {
+      const goal = `Reel-to-setup: open this ${updated.platform === "instagram" ? "Instagram reel" : "video"} in mini yourself and read it: ${it.url} — read the caption, comments and on-screen text, identify the tool/style/setup name and any official link shown, then report exactly what was visible. Do not install anything, do not enter any password or code, do not solve any captcha yourself (teach-first rule).`;
+      const pt = await chatPhoneTaskCreate(env, u.n, goal).catch(() => null);
+      if (pt) {
+        updated.miniTaskId = pt.id;
+        try { const t2 = await sixPhoneTaskGet(env, u.n, pt.id); if (t2) { t2.reelJobId = rec.id; await sixPhoneTaskPut(env, u.n, t2); } } catch {}
+        action = { type: "phonetask", id: pt.id, goal };
+      }
+    } else if (updated.state === "pending-sandbox" && updated.sourceScan && !updated.sourceScan.blockers.length) {
+      const sc = updated.sourceScan;
+      const task = `Reel-to-setup implement (Julie herself): the user gave a video guide for ${(updated.identify && updated.identify.tool) || sc.fullName} (${sc.fullName}, licence ${sc.licence}, pinned commit ${String(sc.pinnedCommit || "").slice(0, 12)}). Safety scan clean; warnings held: ${(sc.warnings || []).join("; ") || "none"}. NEVER run, install or copy the repository code. Reverse-engineer only the core pattern into a MOBILE-FIT version with your OWN code: heavy parts belong on the server, phone gets light preview/control, low-end phone must not lag. Build ONE self-contained index.html app, test it with html_app_check, call publish_app, and report the app link plus your function test proof and what you held back. ${REEL_TO_SETUP_RULES} ${APP_BUILD_RULES}`;
+      const r = await chatStartAgentJob(env, u.n, task, lang, {}).catch(() => ({ ok: false, error: "dispatch" }));
+      if (r.ok) { updated.agentJob = r.job; updated.state = "implementing"; }
+      else updated.implementBlocker = r.error || "dispatch";
+    }
+    updated.stages = vgStages(updated);
     // YouTube API data: 30 days at most, not the generic 90.
     await env.KV.put(`chatjob:${rec.id}`, JSON.stringify(updated), { expirationTtl: 86400 * 30 });
     await env.KV.put(`chatpending:${u.n}:video-link-setup`, rec.id, { expirationTtl: 86400 * 30 });
-    return { reply: vgReply(updated, en), intent: "video-link-setup", pending: true, pending_job: rec.id, video_guide_state: updated.state };
+    return { reply: vgReply(updated, en), intent: "video-link-setup", pending: true, pending_job: rec.id, video_guide_state: updated.state, stages: updated.stages, ...(action ? { action } : {}), ...(updated.agentJob ? { agent_started: true, agent_job: updated.agentJob } : {}) };
   }
   if (it.kind === "supabase") {
     // Explicit chat order = whole-task Allow for this stage (Ajju
@@ -16046,7 +16123,7 @@ async function chatPhoneTaskStep(env, u, body) {
   const action = await chatPhoneBrain(env, n, task, snap, last).catch(() => null);
   if (!action || typeof action.action !== "string") { task.failReason = "brain gave no usable action"; await sixPhoneTaskPut(env, n, task); return { ok: false, error: "brain" }; }
   const a = String(action.action);
-  if (a === "done") { task.state = "done"; task.step = "done"; task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "done", answer: String(action.answer || "").slice(0, 300) } }; }
+  if (a === "done") { task.state = "done"; task.step = "done"; task.driver = ""; task.driverAt = 0; task.answer = vgClean(action.answer || "", 500); await sixPhoneTaskPut(env, n, task); await vgMiniDone(env, n, task).catch(() => {}); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "done", answer: String(action.answer || "").slice(0, 300) } }; }
   if (a === "fail") { task.state = "failed"; task.failReason = String(action.reason || "failed").slice(0, 200); task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
   if (a === "ask_human") { task.step = "ask_human"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "ask_human", prompt: String(action.prompt || "A human check appeared — say yes by voice to continue.").slice(0, 300) } }; }
   if (a === "type_otp") { const act = await otpActionFor(env, n, task, action.provider); return { ok: true, task: chatPhoneTaskPublic(task), action: act }; }
@@ -16055,6 +16132,21 @@ async function chatPhoneTaskStep(env, u, body) {
     return { ok: true, task: chatPhoneTaskPublic(task), action: { action: a, text: String(action.text || "").slice(0, 500), dir: String(action.dir || "down"), ms: Math.max(0, Math.min(10000, Math.floor(+action.ms || 0))) } };
   }
   return { ok: false, error: "unknown action" };
+}
+async function vgMiniDone(env, n, task) {
+  // Mini reel reading finished: record what Julie herself saw
+  // (untrusted, cleaned, capped) and advance identify/source stages
+  // honestly — source verification + scan still have to run.
+  if (!task || !task.reelJobId) return;
+  const rec = parseRec(await env.KV.get(`chatjob:${task.reelJobId}`));
+  if (!rec || rec.kind !== "video-link-setup") return;
+  rec.miniReport = vgClean(task.answer || "", 500);
+  rec.identify = { tool: null, category: "unknown", basis: "mini lo Julie chadivina caption/screen text; source inka verify avvaledu", reported: rec.miniReport };
+  rec.state = "pending-source";
+  rec.nextStage = "identify tool from mini report, find official source, safety/license scan, mobile-fit implement, test, proof";
+  rec.stages = vgStages(rec);
+  rec.upd = Date.now();
+  await env.KV.put(`chatjob:${rec.id}`, JSON.stringify(rec), { expirationTtl: 86400 * 30 });
 }
 async function chatPhoneTaskResult(env, n, body) {
   const id = String((body && body.id) || "").replace(/[^a-z0-9-]/g, "");
@@ -16066,7 +16158,7 @@ async function chatPhoneTaskResult(env, n, body) {
   task.driver = ""; task.driverAt = 0;
   if (state === "failed") task.failReason = String((body && body.detail) || "phone task failed").slice(0, 200);
   await sixPhoneTaskPut(env, n, task);
-  if (state === "done") { try { await fullstackAdvance(env, n); } catch {} } // token sealed in mini -> backend stage retries + rewires
+  if (state === "done") { task.answer = vgClean((body && body.detail) || task.answer || "", 500); await sixPhoneTaskPut(env, n, task); await vgMiniDone(env, n, task).catch(() => {}); try { await fullstackAdvance(env, n); } catch {} } // token sealed in mini -> backend stage retries + rewires
   return { ok: true, task: chatPhoneTaskPublic(task) };
 }
 // ===== v198 notifications (bell) — server half =====

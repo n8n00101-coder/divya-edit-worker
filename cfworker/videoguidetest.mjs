@@ -196,7 +196,7 @@ const hosts = [...new Set(fetched.map(f => new URL(f.url).hostname))];
 check(hosts.every(h => ["www.youtube.com", "www.googleapis.com", "api.github.com", "generativelanguage.googleapis.com"].includes(h)), "only official API hosts were fetched", hosts);
 check(!fetched.some(f => /instagram\.com|bit\.ly|evil\.example|169\.254|example\.com/.test(f.url)), "description links, shorteners, internal IPs and Instagram never fetched");
 check(fetched.filter(f => f.url.includes("youtube.com")).every(f => f.url.startsWith("https://www.youtube.com/oembed?")), "no watch-page scraping, no innertube");
-check(!fetched.some(f => JSON.stringify(f.headers).includes("runner-token-must-not-leak")), "runner GH_TOKEN never sent to a video-guide API");
+check(fetched.filter(f => JSON.stringify(f.headers).includes("runner-token-must-not-leak")).every(f => f.url.includes("/repos/owner/repo/actions/workflows/")), "runner GH_TOKEN only to Julie own-repo agent dispatch, never to scanned repo/video APIs");
 check(fetched.filter(f => JSON.stringify(f.headers).includes("yt-read-test-token")).every(f => f.url.startsWith("https://www.googleapis.com/")), "user YouTube token sent only to Google");
 check(![...store.values()].some(v => v.includes(FAKE_SECRET)), "no secret value anywhere in KV");
 
