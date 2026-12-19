@@ -13405,7 +13405,8 @@ header{background:linear-gradient(135deg,#fc8019,#e23744);color:#fff;padding:18p
 header h1{margin:0;font-size:26px;letter-spacing:.2px}header p{margin:4px 0 12px;opacity:.92;font-size:14px}
 #searchInput{width:100%;padding:13px 14px;border:0;border-radius:12px;font-size:16px}
 main{max-width:640px;margin:0 auto;padding:14px}
-.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 12px}.chip{background:#fff;border:1px solid #e3e3ea;border-radius:999px;padding:8px 14px;font-size:14px;white-space:nowrap;cursor:pointer}.chip.on{background:#1c1c28;color:#fff}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 12px}
+.sortRow{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 2px 12px}.sortRow h2{margin:0}#sortSelect{padding:9px 10px;border:1px solid #e3e3ea;border-radius:10px;background:#fff;font-size:14px;max-width:56%}.chip{background:#fff;border:1px solid #e3e3ea;border-radius:999px;padding:8px 14px;font-size:14px;white-space:nowrap;cursor:pointer}.chip.on{background:#1c1c28;color:#fff}
 h2{font-size:19px;margin:8px 2px 12px}
 #productGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .card{background:#fff;border-radius:16px;padding:14px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
@@ -13441,7 +13442,7 @@ input,textarea{width:100%;padding:13px;border:1px solid #d7d7e0;border-radius:12
 <section id="homeView" class="view on">
 <div id="offersBanner" class="panel" style="background:linear-gradient(135deg,#fff3e0,#ffe0e6);margin-bottom:12px"><b>🎉 Offers</b><p style="margin:6px 0 0">₹499 paina FREE delivery · First order ki 10% off, code: FIRST10</p></div>
 <div class="chips" id="chips"></div>
-<h2>Popular items</h2>
+<div class="sortRow"><h2>Popular items</h2><label style="font-size:14px;color:#6b6b7a">Sort <select id="sortSelect" aria-label="Sort items"><option value="popular">Popular</option><option value="price-low">Price: takkuva nunchi ekkuva</option><option value="price-high">Price: ekkuva nunchi takkuva</option><option value="name">Peru (A-Z)</option></select></label></div>
 <div id="productGrid"></div>
 </section>
 <section id="cartView" class="view">
@@ -13501,7 +13502,7 @@ var PRODUCTS=[
  {id:'rice',name:'Rice',unit:'5 kg',price:320,pic:'🍚',cat:'Groceries'},
  {id:'oil',name:'Sunflower Oil',unit:'1 litre',price:140,pic:'🫙',cat:'Groceries'}
 ];
-var cart={},cat='All',query='';
+var cart={},cat='All',query='',sortBy='popular';
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function toast(t){var e=document.getElementById('toast');e.textContent=t;e.style.display='block';setTimeout(function(){e.style.display='none'},2600)}
 function cartCount(){return Object.values(cart).reduce(function(a,b){return a+b},0)}
@@ -13510,6 +13511,9 @@ function renderChips(){var cats=['All'].concat([...new Set(PRODUCTS.map(function
  document.getElementById('chips').innerHTML=cats.map(function(c){return '<button type="button" class="chip'+(c===cat?' on':'')+'" data-cat="'+esc(c)+'">'+esc(c)+'</button>'}).join('')}
 function renderProducts(){var g=document.getElementById('productGrid');
  var items=PRODUCTS.filter(function(p){return (cat==='All'||p.cat===cat)&&p.name.toLowerCase().includes(query)});
+ if(sortBy==='price-low')items=items.slice().sort(function(a,b){return a.price-b.price});
+ else if(sortBy==='price-high')items=items.slice().sort(function(a,b){return b.price-a.price});
+ else if(sortBy==='name')items=items.slice().sort(function(a,b){return a.name.localeCompare(b.name)});
  g.innerHTML=items.length?items.map(function(p){var q=cart[p.id]||0;
   var ctl=q?'<span class="qty"><button type="button" data-dec="'+p.id+'">−</button>'+q+'<button type="button" data-inc="'+p.id+'">+</button></span>'
            :'<button type="button" class="addBtn" data-add="'+p.id+'">ADD</button>';
@@ -13564,6 +13568,7 @@ document.addEventListener('click',function(e){var t=e.target;
  if(dec){cart[dec]--;if(cart[dec]<=0)delete cart[dec];renderProducts();renderCart();if(document.getElementById('productView').classList.contains('on'))openProduct(dec)}
  if(c){cat=c;renderChips();renderProducts()}});
 document.getElementById('searchInput').addEventListener('input',function(e){query=e.target.value.trim().toLowerCase();renderProducts()});
+document.getElementById('sortSelect').addEventListener('change',function(e){sortBy=e.target.value;renderProducts()});
 document.getElementById('cartBar').addEventListener('click',function(){show('cartView')});
 document.querySelectorAll('#bottomNav button').forEach(function(b){b.addEventListener('click',function(){show(b.dataset.view)})});
 document.getElementById('checkoutForm').addEventListener('submit',async function(e){e.preventDefault();
@@ -17892,8 +17897,9 @@ async function menuTestReply(env, u, raw, lang) {
 // probe.) Run now really probes the built-in shop app
 // template in memory only: filter = chips + renderChips +
 // PRODUCTS.filter cat/query logic + search input listener,
-// sort = sort control/logic (absent in the template today =
-// honest fail, never a fake pass), banner = offersBanner +
+// sort = sortSelect control + sortBy price/name sort logic +
+// change listener (added dec19 22:04 loop; missing = honest
+// fail, never a fake pass), banner = offersBanner +
 // offers line. Nothing is created, changed, placed, paid or
 // sent. Declining/stopping the TEST never touches other
 // work. "... test feature kavali" is not a run.
@@ -17954,7 +17960,7 @@ async function shopTestReply(env, u, raw, lang) {
   try { shop = String(shopAppHtml("Shop app", "probe") || ""); } catch {}
   const checks = {
     filter: ['id="chips"', "function renderChips()", "PRODUCTS.filter(function(p){return (cat==='All'||p.cat===cat)&&p.name.toLowerCase().includes(query)})", 'id="searchInput"', "getElementById('searchInput').addEventListener('input'"],
-    sort: ['id="sortSelect"', ".sort(function", "sortBy"],
+    sort: ['id="sortSelect"', ".sort(function", "sortBy", "getElementById('sortSelect').addEventListener('change'", "value=\"price-low\"", "value=\"price-high\""],
     banner: ['id="offersBanner"', "🎉 Offers", "FREE delivery", "code: FIRST10"],
   };
   const missing = (checks[kind] || []).filter(n => !shop.includes(n));

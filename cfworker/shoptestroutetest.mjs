@@ -73,8 +73,9 @@ const waTexts = ms => ms.filter(m => m.type === "text").map(m => m.text.body).jo
 // must not drop to brain or cancel other work on
 // decline/stop. Run probes the built-in shop app template in
 // memory only: filter = chips + renderChips + PRODUCTS.filter
-// cat/query logic, sort = sort control/logic (template lo
-// lekapothe honest FAIL, fake pass kaadhu), banner =
+// cat/query logic, sort = sortSelect + sortBy price/name
+// logic + change listener (dec19 22:04 loop lo template ki
+// add chesa; lekapothe honest FAIL), banner =
 // offersBanner + offers line (nothing created/changed/
 // placed/paid/sent). WA+app parity.
 // Run: node cfworker/shoptestroutetest.mjs
@@ -101,7 +102,7 @@ for (const w of ["filter", "banner"]) {
   ck(`app "banner check cheyu" -> built-in pass`, /banner test pass/i.test(reply) && noShopSideEffects(), r.json); }
 { const u = freshUser(); const r = await chat(u, "sort test cheyu"); const reply = (r.json && r.json.reply) || "";
   const recd = rec(`shoptest:${u.num}:sort`);
-  ck(`app "sort test cheyu" -> honest fail (template lo sort ledu), fake pass kaadhu`, /sort test fail/i.test(reply) && reply.trim() !== "Sare." && recd && recd.state === "fail" && noShopSideEffects(), r.json); }
+  ck(`app "sort test cheyu" -> built-in pass (sortSelect+sortBy), nothing created`, /sort test pass/i.test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && noShopSideEffects(), r.json); }
 { const u = freshUser(); const r = await chat(u, "search test cheyu"); const reply = (r.json && r.json.reply) || "";
   ck(`app "search test cheyu" -> srchhelp honest (brain kaadhu, shop kaadhu)`, reply.trim() !== "Sare." && /search/i.test(reply) && !store.get(`shoptest:${u.num}:search`), r.json); }
 for (const w of ["filter test vaddu", "sort test cheyyaku", "banner test aapu"]) {
@@ -131,7 +132,7 @@ for (const w of ["filter", "banner"]) {
 }
 { const u = freshUser(); await chat(u, "sort test cheyu");
   const r = await chat(u, "sort test status enti"); const reply = (r.json && r.json.reply) || "";
-  ck(`after fail "sort test status" -> last fail honest`, /sort test: fail|sort test fail/i.test(reply), r.json); }
+  ck(`after pass "sort test status" -> last pass`, /sort test: pass/i.test(reply), r.json); }
 { const u = freshUser(); const r = await chat(u, "banner test status enti"); const reply = (r.json && r.json.reply) || "";
   ck(`never ran "banner test status" -> honest not-run`, /run cheyyaledhu/i.test(reply), r.json); }
 // --- D. neighbours keep their routes ---
@@ -149,7 +150,7 @@ for (const kind of ["filter", "sort", "banner"]) {
 for (const w of ["filter", "banner"]) {
   const { txt } = await waCase(`${w} test cheyu`); ck(`WA ${w} test -> built-in pass`, new RegExp(`${w} test pass`, "i").test(txt) && noShopSideEffects(), txt);
 }
-{ const { txt } = await waCase("sort test cheyu"); ck(`WA sort test -> honest fail`, /sort test fail/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("sort test cheyu"); ck(`WA sort test -> built-in pass`, /sort test pass/i.test(txt) && noShopSideEffects(), txt); }
 { const { txt } = await waCase("search test cheyu"); ck(`WA search test -> srchhelp honest`, /search/i.test(txt) && txt.trim() !== "Sare.", txt); }
 { const { n, s, txt } = await waCase("filter test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
   ck(`WA upload pend+mini pend filter test aapu -> test stop only, both kept`, /test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
