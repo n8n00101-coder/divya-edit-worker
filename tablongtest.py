@@ -153,6 +153,29 @@ for _o,_d in (("Love 10 nimishalu kaadhu, 5 nimishalu Telugu long "
                "voice documentary",1200.0)):
  _c=spec_engine.resolve_render_config(spec_engine.extract_spec(_o),"long")
  check(f"duration correction {_o[:24]}", _c["duration_s"]==_d,str(_c))
+# Teen/English word durations: "padhihenu nimishalu" (15 min) and
+# "fifteen minutes" dropped to None; correction with a teen word
+# must keep only the replacement, not sum or drop both.
+for _o,_d in (("padhihenu nimishalu Telugu long video love "
+               "female voice documentary",900.0),
+              ("padakondu nimishalu Telugu long video love "
+               "female voice documentary",660.0),
+              ("pannendu nimishalu Telugu long video love "
+               "female voice documentary",720.0),
+              ("padhinaalugu nimishalu Telugu long video love "
+               "female voice documentary",840.0),
+              ("fifteen minutes Telugu long video love female "
+               "voice documentary",900.0),
+              ("padhihenu nimishalu kaadhu, padhi nimishalu "
+               "Telugu long video love female voice "
+               "documentary",600.0),
+              ("padhi nimishalu kaadhu, padhihenu nimishalu "
+               "Telugu long video love female voice "
+               "documentary",900.0),
+              ("padhihenu sekandlu Telugu long video love "
+               "female voice documentary",15.0)):
+ _c=spec_engine.resolve_render_config(spec_engine.extract_spec(_o),"long")
+ check(f"teen duration {_o[:24]}", _c["duration_s"]==_d,str(_c))
 # Language/voice correction is not first-mention-wins: a negated
 # mention ("Telugu kaadhu, Hindi lo", "female voice kaadhu, male
 # voice") must not render; the replacement must.

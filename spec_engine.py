@@ -264,10 +264,27 @@ def extract_deterministic(text):
                               "gantalu", "gantala", "ganta")},
     }
     _word_n = {"oka": 1, "okati": 1, "rendu": 2, "moodu": 3,
-               "nalugu": 4, "aidu": 5, "aaru": 6, "edu": 7,
-               "enimidi": 8, "tommidi": 9, "pathi": 10,
+               "nalugu": 4, "naalugu": 4, "aidu": 5, "aidhu": 5,
+               "aaru": 6, "edu": 7, "enimidi": 8, "enimithi": 8,
+               "tommidi": 9, "thommidi": 9, "pathi": 10,
                "padi": 10, "padhi": 10, "iruvai": 20,
-               "muppai": 30, "ardha": 0.5}
+               "muppai": 30, "ardha": 0.5,
+               # Teen word durations dropped silently ("padhihenu
+               # nimishalu" = 15 min -> None) while chapters
+               # already parsed them; English words too
+               # ("fifteen minutes" -> None).
+               "padakondu": 11, "pannendu": 12, "padamoodu": 13,
+               "padhimoodu": 13, "padnaalugu": 14,
+               "padhinaalugu": 14, "padhihenu": 15,
+               "padahaaru": 16, "padhaharu": 16, "padihedu": 17,
+               "padhihedu": 17, "padhenimidi": 18,
+               "panthommidi": 19,
+               "one": 1, "two": 2, "three": 3, "four": 4,
+               "five": 5, "six": 6, "seven": 7, "eight": 8,
+               "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+               "thirteen": 13, "fourteen": 14, "fifteen": 15,
+               "sixteen": 16, "seventeen": 17, "eighteen": 18,
+               "nineteen": 19, "twenty": 20, "thirty": 30}
     _units = "|".join(sorted(_unit_s, key=len, reverse=True))
     _parts, _spans = [], []
     for _pat, _conv in (
