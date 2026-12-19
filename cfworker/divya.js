@@ -1217,7 +1217,7 @@ async function handle(env, m) {
       const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
       return say(env, user, a2);
     }
-    if (isStopIntent(text)) {
+    if (isStopIntent(text) && !appTestKind(text)) { // app-test stop is the test only, never the build (dec19)
       const a2 = await stopKindReply(env, user, text, "te").catch(() => null);
       if (a2) {
         const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
@@ -15502,6 +15502,73 @@ function screenTaskOrder(raw) {
   r.goal = NEG.test(String(raw || "").toLowerCase()) ? t : String(raw || "").trim();
   return r;
 }
+// App-test real handler (2026-12-19 loop probe): "app test cheyu"
+// had NO handler — setupOrderKind dropped the test clause and the
+// order fell to the brain, and "app test vaddu/aapu" while an app
+// build waited CANCELLED the build pending (pendDecline/stop read
+// only "app"). A test order now tests the real delivered app:
+// stored page HTML + htmlAppCheck + backend CRUD probe, recorded
+// under apptest:<n>. No app / still building = honest line, never
+// a build start, never a fake pass. Declining/stopping the TEST
+// never touches the build. "app build chesi test cheyu" stays a
+// build order; a test FEATURE answer is not a test order.
+function appTestKind(raw) {
+  const t = String(raw || "").toLowerCase().trim();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  if (!/\b(?:app|application)\b[^.?!]{0,20}\b(?:test|check)\b|\b(?:test|check)\b[^.?!]{0,20}\b(?:app|application)\b/.test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|kavali|server|servers|supabase|keys|video|reel|plugin|aapaku|aapoddu)\b/.test(t)) return null;
+  if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) return "status";
+  if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) return "decline";
+  if (/\b(?:aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/.test(t)) return "stop";
+  if (/\b(?:enti|emiti|ela|enduku)\b/.test(t)) return null;
+  return "run";
+}
+async function appTestReply(env, u, raw, lang) {
+  const kind = appTestKind(raw);
+  if (!kind) return null;
+  const en = lang === "en";
+  const appPendId = await env.KV.get(`chatpending:${u.n}:app`).catch(() => null);
+  const appPend = appPendId ? parseRec(await env.KV.get(`chatjob:${appPendId}`).catch(() => null)) : null;
+  const buildLive = !!(appPend && ["pending", "running"].includes(appPend.state || "pending"));
+  if (kind === "decline" || kind === "stop") {
+    await env.KV.put(`apptest:${u.n}`, JSON.stringify({ state: kind === "stop" ? "stopped" : "declined", at: Date.now() }), { expirationTtl: 86400 * 90 }).catch(() => {});
+    const head = kind === "stop"
+      ? (en ? "Okay, I stopped the app test — nothing was tested." : "Sare, app test aapesa — em test cheyyaledhu.")
+      : (en ? "Okay, I did not run the app test." : "Sare, app test cheyyaledhu.");
+    const tail = buildLive ? (en ? " The app build itself is still going — I did not stop that." : " App build pani alaage undhi — adhi aapaledhu.") : "";
+    return { reply: head + tail, intent: "apptest", pending: false };
+  }
+  if (kind === "status") {
+    const rec = parseRec(await env.KV.get(`apptest:${u.n}`).catch(() => null));
+    if (!rec || !rec.state) return { reply: en ? "I have not run an app test yet — say 'app test cheyu' and I will test the delivered app myself." : "Inka app test run cheyyaledhu — 'app test cheyu' ani cheppu, delivered app ni nene test chestha.", intent: "apptest", pending: false };
+    const line = rec.state === "pass" ? (en ? "Last app test: pass ✓" : "Last app test: pass ✓")
+      : rec.state === "fail" ? (en ? `Last app test: fail ✗ — ${rec.detail || "check failed"}` : `Last app test: fail ✗ — ${rec.detail || "check fail ayyindhi"}`)
+      : (en ? `Last app test: ${rec.state} — nothing was tested.` : `Last app test: ${rec.state} — em test cheyyaledhu.`);
+    return { reply: line + (rec.url ? " " + rec.url : ""), intent: "apptest", pending: false };
+  }
+  const plan = await fullstackPlanGet(env, u.n).catch(() => null);
+  const fe = plan && Array.isArray(plan.stages) ? plan.stages.find(x => x.id === "frontend") : null;
+  const delivery = fe && fe.delivery && fe.delivery.appId ? fe.delivery : null;
+  if (!delivery) {
+    if (buildLive || (fe && ["pending", "running", "blocked"].includes(fe.status)))
+      return { reply: en ? "The app is still building/pending — it is not ready yet, so I cannot test it now. Once it is ready, say 'app test cheyu' and I will test it at once." : "App inka build/pending lo undhi — ready avvaledu, anduke ippudu test cheyyalenu. Ready ayyaka 'app test cheyu' ani cheppu, ventane nene test chestha.", intent: "apptest", pending: true };
+    return { reply: en ? "There is no app to test yet — tell me the app in one line (for example 'shop app build cheyu') and I will build it and test it myself." : "Test cheyadaniki app ledu — app enti okka line lo cheppu (example 'shop app build cheyu'), build chesi test kuda nene chestha.", intent: "apptest", pending: false };
+  }
+  const html = await env.KV.get(`page:${delivery.appId}`).catch(() => null);
+  let detail = "", ok = false;
+  if (!html) detail = en ? "the delivered page record is missing" : "delivered page record ledu";
+  else {
+    const check = htmlAppCheck(html, plan.request || "");
+    const probe = await appBackendProbe(env, delivery.appId).catch(() => ({ ok: false }));
+    ok = !!(check.ok && probe.ok);
+    if (!ok) detail = [!check.ok ? (en ? "app check: " : "app check: ") + check.errors.join("; ") : "", !probe.ok ? (en ? "backend add/list/status/delete probe failed" : "backend add/list/status/delete probe fail ayyindhi") : ""].filter(Boolean).join(" · ");
+  }
+  await env.KV.put(`apptest:${u.n}`, JSON.stringify({ state: ok ? "pass" : "fail", detail, url: delivery.url || "", appId: delivery.appId, at: Date.now() }), { expirationTtl: 86400 * 90 }).catch(() => {});
+  return { reply: ok
+    ? (en ? `App test pass ✓ — page is live, app check passed, backend add/list/status/delete probe passed. ${delivery.url || ""}` : `App test pass ✓ — page undhi, app check pass, backend add/list/status/delete probe pass. ${delivery.url || ""}`)
+    : (en ? `App test fail ✗ — ${detail}. I will not call it ready until this passes.` : `App test fail ✗ — ${detail}. Idhi pass ayye varaku ready ani cheppanu.`),
+    intent: "apptest", pending: false, delivery };
+}
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
@@ -15511,6 +15578,9 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // App-build intake answers/plan-Allow come first (Ajju 2026-12-19):
   // a bare allow here grants the app plan, never another ask.
   { const ih = await appIntakeHandle(env, u, raw, lang).catch(() => null); if (ih && ih.__yield) return null; if (ih) return ih; }
+  // App-test orders own their route before whole-task/setup/pend
+  // declines read only "app" and cancel the build (dec19 probe).
+  { const at = await appTestReply(env, u, raw, lang).catch(() => null); if (at) return at; }
   // App-chat pending consent: a bare sare/allow grants ONLY Julie's
   // own fresh chatsetupask (30 minutes; the timestamp is checked, not
   // just KV TTL). Unfinished onboarding, missing keys and old asks are
