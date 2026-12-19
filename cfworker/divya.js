@@ -1217,7 +1217,7 @@ async function handle(env, m) {
       const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
       return say(env, user, a2);
     }
-    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text) && !paymailTestKind(text) && !remplanTestKind(text) && !histprofTestKind(text) && !memnotifTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
+    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text) && !paymailTestKind(text) && !remplanTestKind(text) && !histprofTestKind(text) && !memnotifTestKind(text) && !srchhelpTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
       const a2 = await stopKindReply(env, user, text, "te").catch(() => null);
       if (a2) {
         const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
@@ -11274,6 +11274,7 @@ function ruleIntent(text) {
   if (typeof remplanTestKind === "function" && remplanTestKind(text)) return null; // dec19: "reminder test cheyu" is a record probe, never a reminder set/stop
   if (typeof histprofTestKind === "function" && histprofTestKind(text)) return null; // dec19: "history test cheyu" is a record probe, never a history delete/show
   if (typeof memnotifTestKind === "function" && memnotifTestKind(text)) return null; // dec19: "memory test cheyu" is a record probe, never a forget/show
+  if (typeof srchhelpTestKind === "function" && srchhelpTestKind(text)) return null; // dec19: "search test cheyu" is a record probe, never a real search
   // Last mention wins (2026-12-19 routneg probe): "mini vaddu mini
   // open cheyu" opened a target literally named "mini vaddu mini".
   // Drop a leading refused clause when its subject is named again
@@ -11779,6 +11780,7 @@ function waSelfIntent(t) {
   if (typeof remplanTestKind === "function" && remplanTestKind(t)) return ""; // dec19: reminder/calendar/drive/referral/plan/premium test is a real record-probe order (nothing created/granted), not a plan answer
   if (typeof histprofTestKind === "function" && histprofTestKind(t)) return ""; // dec19: history/settings/language/profile test is a real record-probe order (nothing deleted/changed), not a self command
   if (typeof memnotifTestKind === "function" && memnotifTestKind(t)) return ""; // dec19: memory/notes/notification/theme test is a real record-probe order (nothing forgotten/sent/changed), not a self command
+  if (typeof srchhelpTestKind === "function" && srchhelpTestKind(t)) return ""; // dec19: search/help/about test is a real record-probe order (nothing searched/opened/sent), not the WA help command
   // dec19 setup-ask wrong-kind: "keys vaddu / keys aapu" declines or
   // stops the setup ask/chain — the sensitive gate stole it ("app
   // lone cheyyali") and the ask stayed armed. Delete/password/
@@ -16922,6 +16924,112 @@ async function memnotifTestReply(env, u, raw, lang) {
   if (otherLive) return pendingLine(en ? "theme setup" : "theme setup");
   return noRecord(en ? " — theme lives in the app on your phone, no theme is saved on the server record" : " — theme nee phone app lone undhi, server record lo theme save avvaledu");
 }
+// Search/help/about test orders (dec19 probe): typed orders
+// dropped to the brain ("Sare."), "search/about test aapu"
+// cancelled the upload confirm, and WA "help test cheyu" fired
+// the WA help command; real records were never probed. Run now
+// really probes existing records/content only: h:<n> chat
+// history (search — corrupt/unusable entry is a fail, no real
+// search is run and nothing is sent), the built-in WA help
+// route (help — waSelfIntent("help") must answer "help"; the
+// help text itself is built-in, no per-user record, and the
+// test opens/sends nothing), the built-in landing/privacy/
+// terms pages (about — must name Julie; nothing is opened or
+// sent). Voice-note test already belongs to medTestReply.
+// Nothing on record / still pending = honest line (search).
+// Declining/stopping the TEST never touches other work.
+// "... test feature kavali" is not a run.
+function srchhelpTestKind(raw) {
+  const t = String(raw || "").toLowerCase().trim();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  if (!/\b(?:test|check)\b/.test(t)) return null;
+  const kinds = [];
+  if (/\bsearch\b/.test(t)) kinds.push("search");
+  if (/\bhelp\b/.test(t)) kinds.push("help");
+  if (/\babout\b/.test(t)) kinds.push("about");
+  if (kinds.length !== 1) return null;
+  const kind = kinds[0];
+  if (!new RegExp(`\\b${kind}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kind}\\b`).test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|aapaku|aapoddu)\b/.test(t)) return null;
+  let action = "run";
+  if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
+  else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
+  else if (/\b(?:aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/.test(t)) action = "stop";
+  else if (/\b(?:enti|emiti|ela|enduku|enni|entha)\b/.test(t)) return null;
+  return { kind, action };
+}
+async function srchhelpTestReply(env, u, raw, lang) {
+  const hit = srchhelpTestKind(raw);
+  if (!hit) return null;
+  const { kind, action } = hit;
+  const en = lang === "en";
+  const record = async (state, detail) => { await env.KV.put(`srchhelptest:${u.n}:${kind}`, JSON.stringify({ state, detail: detail || "", at: Date.now() }), { expirationTtl: 86400 * 90 }).catch(() => {}); };
+  const busy = !!(await env.KV.get(`busy:${u.n}`).catch(() => null));
+  const uppend = parseRec(await env.KV.get(`uppend:${u.n}`).catch(() => null));
+  const ask = parseRec(await env.KV.get(`chatsetupask:${u.n}`).catch(() => null));
+  let pendLive = false;
+  for (const k of ["screen-task", "app", "wholetask", "server", "supabase"]) {
+    const id = await env.KV.get(`chatpending:${u.n}:${k}`).catch(() => null);
+    const rec = id ? parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null)) : null;
+    if (rec && ["pending", "running"].includes(rec.state || "pending")) pendLive = true;
+  }
+  const otherLive = busy || !!uppend || freshPendingAsk(ask) || pendLive;
+  if (action === "decline" || action === "stop") {
+    await record(action === "stop" ? "stopped" : "declined");
+    const head = action === "stop"
+      ? (en ? `Okay, I stopped the ${kind} test — nothing was tested.` : `Sare, ${kind} test aapesa — em test cheyyaledhu.`)
+      : (en ? `Okay, I did not run the ${kind} test.` : `Sare, ${kind} test cheyyaledhu.`);
+    const tail = otherLive ? (en ? " The other work itself is still going — I did not stop that." : " Vere pani alaage undhi — adhi aapaledhu.") : "";
+    return { reply: head + tail, intent: "srchhelptest", pending: false };
+  }
+  if (action === "status") {
+    const rec = parseRec(await env.KV.get(`srchhelptest:${u.n}:${kind}`).catch(() => null));
+    if (!rec || !rec.state) return { reply: en ? `I have not run a ${kind} test yet — say '${kind} test cheyu' and I will probe the record myself.` : `Inka ${kind} test run cheyyaledhu — '${kind} test cheyu' ani cheppu, nene record probe chestha.`, intent: "srchhelptest", pending: false };
+    const line = rec.state === "pass" ? `Last ${kind} test: pass ✓`
+      : rec.state === "fail" ? (en ? `Last ${kind} test: fail ✗ — ${rec.detail || "probe failed"}` : `Last ${kind} test: fail ✗ — ${rec.detail || "probe fail ayyindhi"}`)
+      : (en ? `Last ${kind} test: ${rec.state} — nothing was tested.` : `Last ${kind} test: ${rec.state} — em test cheyyaledhu.`);
+    return { reply: line, intent: "srchhelptest", pending: false };
+  }
+  const pendingLine = what => ({ reply: en ? `The ${what} is still pending — it is not ready yet, so I cannot test it now. Once it is ready, say '${kind} test cheyu' and I will probe the record at once.` : `${what} inka pending lo undhi — ready avvaledu, anduke ippudu test cheyyalenu. Ready ayyaka '${kind} test cheyu' ani cheppu, ventane record probe chestha.`, intent: "srchhelptest", pending: true });
+  const failLine = detail => ({ reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. I will not call it ready until this passes.` : `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. Idhi pass ayye varaku ready ani cheppanu.`, intent: "srchhelptest", pending: false });
+  const noRecord = hint => ({ reply: en ? `There is no ${kind} record to test yet${hint || ""}. This test changed nothing.` : `Test cheyadaniki ${kind} record ledu${hint || ""}. Ee test lo em marchaledhu.`, intent: "srchhelptest", pending: false });
+  if (kind === "search") {
+    const rawH = await env.KV.get(`h:${u.n}`).catch(() => null);
+    let h = null;
+    if (rawH != null && String(rawH).trim() !== "") {
+      try { h = JSON.parse(rawH); } catch {}
+      if (!Array.isArray(h) || h.some(x => !x || typeof x !== "object" || typeof x.content !== "string" || !x.content.trim())) {
+        const detail = en ? "the searchable history record is corrupt, so search cannot be trusted" : "search cheyagala history record corrupt ga undhi, search ni nammalenu";
+        await record("fail", detail);
+        return failLine(detail);
+      }
+    }
+    if (h && h.length) {
+      await record("pass", `${h.length} entries`);
+      return { reply: en ? `Search test pass ✓ — your searchable history record holds ${h.length} entries, all readable. No real search was run for this test.` : `Search test pass ✓ — nee search cheyagala history record lo ${h.length} entries unnayi, anni chadavagalanu. Ee test kosam real search em run cheyyaledhu.`, intent: "srchhelptest", pending: false };
+    }
+    if (otherLive) return pendingLine(en ? "search setup" : "search setup");
+    return noRecord(en ? " — no chat history is on record to search yet" : " — search cheyadaniki chat history record lo ledu");
+  }
+  if (kind === "help") {
+    if (typeof waSelfIntent === "function" && waSelfIntent("help") === "help") {
+      await record("pass", "built-in help route");
+      return { reply: en ? "Help test pass ✓ — the built-in help route answers on record. This test opened and sent nothing." : "Help test pass ✓ — built-in help route record lo answer isthundhi. Ee test lo em open/send cheyyaledhu.", intent: "srchhelptest", pending: false };
+    }
+    const detail = en ? "the built-in help route does not answer, so help cannot be trusted" : "built-in help route answer ivvaledu, help ni nammalenu";
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  // about: built-in landing/privacy/terms pages only, read-only.
+  const pages = [typeof LANDING_HTML === "string" ? LANDING_HTML : "", typeof PRIVACY_HTML === "string" ? PRIVACY_HTML : "", typeof TERMS_HTML === "string" ? TERMS_HTML : ""];
+  if (pages.every(x => x.length > 200 && /Julie/.test(x))) {
+    await record("pass", "built-in about pages");
+    return { reply: en ? "About test pass ✓ — the built-in about/privacy/terms pages are present and name Julie. This test opened and sent nothing." : "About test pass ✓ — built-in about/privacy/terms pages unnayi, Julie peru undhi. Ee test lo em open/send cheyyaledhu.", intent: "srchhelptest", pending: false };
+  }
+  const detail = en ? "a built-in about page is missing or unusable, so about cannot be trusted" : "oka built-in about page ledu/panikiradhu, about ni nammalenu";
+  await record("fail", detail);
+  return failLine(detail);
+}
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
@@ -16964,11 +17072,10 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // (dec19): language test must never save a preference, history
   // test stop never deletes history or cancels other work.
   { const ht = await histprofTestReply(env, u, raw, lang).catch(() => null); if (ht) return ht; }
-  // Memory/notes/notification/theme test orders likewise
-  // (dec19): notes test must never start an agent task, memory
-  // test stop never cancels other work, notification test
-  // never sends/allows/dismisses anything.
+  // Memory/notes/notification/theme test orders (dec19).
   { const mn = await memnotifTestReply(env, u, raw, lang).catch(() => null); if (mn) return mn; }
+  // Search/help/about test orders likewise (dec19).
+  { const sh = await srchhelpTestReply(env, u, raw, lang).catch(() => null); if (sh) return sh; }
   // App-chat pending consent: a bare sare/allow grants ONLY Julie's
   // own fresh chatsetupask (30 minutes; the timestamp is checked, not
   // just KV TTL). Unfinished onboarding, missing keys and old asks are
