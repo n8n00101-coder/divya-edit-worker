@@ -12826,6 +12826,19 @@ function pluginNameInText(t) {
     return id.startsWith("style:") ? { id, label: PLUGIN_STYLES[id.slice(6)] } : { id, label: PLUGIN_TOOLS[id.slice(5)] };
   return null;
 }
+// Provider exclusion (2026-12-19 loop probe): "keys setup cheyu
+// gemini vaddu" used to drop the negation and queue EVERY provider
+// including gemini. explicitChatIntent now carries exclude:[...];
+// a generic keys order becomes the explicit WA list minus the
+// excluded providers (cloudflare stays server-only, as in the
+// generic default), so consent, chatsetupask, waSetupStart and
+// keysQueueStart all see the same filtered list.
+function keysProvidersForIntent(it) {
+  if (!it) return null;
+  if (it.provider) return [it.provider];
+  const ex = Array.isArray(it.exclude) ? it.exclude : [];
+  return ex.length ? WA_SETUP_PROVIDERS.filter(id => id !== "cloudflare" && !ex.includes(id)) : null;
+}
 function explicitChatIntent(text) {
   const raw = String(text || "").trim();
   let t = raw.toLowerCase();
@@ -12851,6 +12864,8 @@ function explicitChatIntent(text) {
   // negation clause cancels the whole message (fail-closed).
   const negStages = new Set();
   const delStages = new Set();
+  const negProviders = new Set(); // providers named in a negated/destructive clause: never queued
+  const provId = m => m.replace(/\s+/g, " ") === "ai studio" ? "gemini" : m.replace(/\s+/g, " ") === "hugging face" ? "huggingface" : m;
   // Feature answers are NOT destructive orders (2026-12-19 loop
   // probe guard): "app lo delete feature kavali", "delete feature
   // unna app build cheyu", "keys delete feature unna app" must
@@ -12890,14 +12905,14 @@ function explicitChatIntent(text) {
       // delete..server). Mark the boundary; a delete-FIRST order
       // ("delete cheyu app ni") has no object before the verb, so
       // no boundary is marked and the object stays with the verb.
-      t = t.replace(/(\b(?:app|application|api\s+keys?|keys?|servers?|supabase|accounts?)\b[^,;]{0,40}?\b(?:delete|remove|disconnect|uninstall|drop|revoke|teeseyyi|theeseyyi|teeseyi)\b\s+(?:(?:cheyu|cheyyi|chey)\s+)?)(?=(?:api\s+keys?|keys|app|application|servers?|supabase|accounts?|full[\s-]?stack)\b|(?:gemini|groq|cloudflare|ai\s+studio)\s+(?:setup|connect|keys?|account|kavali)\b)/g, "$1, ");
+      t = t.replace(/(\b(?:app|application|api\s+keys?|keys?|servers?|supabase|accounts?)\b[^,;]{0,40}?\b(?:delete|remove|disconnect|uninstall|drop|revoke|teeseyyi|theeseyyi|teeseyi)\b\s+(?:(?:cheyu|cheyyi|chey)\s+)?)(?=(?:api\s+keys?|keys|app|application|servers?|supabase|accounts?|full[\s-]?stack)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b)/g, "$1, ");
       let clauses = t.split(/[,;]|\bkaani\b/);
       // "keys vaddu server setup cheyu" (no comma): split at kind starts
       // Never split a destructive verb from its object: "delete
       // cheyu server/app/keys ni" split at the object left both
       // halves clean and routed SETUP/BUILD (2026-12-19 probes).
       clauses = clauses.flatMap(c => DROP(c)
-        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:gemini|groq|cloudflare|ai\s+studio)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?)\b|(?:gemini|groq|cloudflare|ai\s+studio)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
+        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b|(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+){2,}(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
         : [c]);
       const kept = [];
       // Last explicit mention wins (2026-12-19 loop probe): "app
@@ -12909,18 +12924,28 @@ function explicitChatIntent(text) {
       const delAt = {};
       let loneCancel = false;
       clauses.forEach((c, i) => {
+        // "gemini groq vaddu": the split leaves bare provider clauses
+        // before the negated one — they share that negation, they
+        // are not a positive order (2026-12-19 probe selected gemini).
+        if (new RegExp("^\\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s*)+$").test(c)) {
+          let j = i + 1;
+          while (j < clauses.length && new RegExp("^\\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s*)+$").test(clauses[j])) j++;
+          if (j < clauses.length && NEG.test(clauses[j])) { for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0])); return; }
+        }
         if (!DROP(c)) {
           const fs = /\bfull[\s-]?stack\b/.test(c);
           const orders = {
             frontend: fs || (/\b(app|application|frontend|front-end)\b/.test(c) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(c)),
-            keys: fs || /\b(api\s*keys?|keys)\b/.test(c) || /\b(gemini|groq|cloudflare|ai\s+studio)\s+(setup|connect|keys?|account|kavali)\b/.test(c),
+            keys: fs || /\b(api\s*keys?|keys)\b/.test(c) || /\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+(setup|connect|keys?|account|kavali)\b/.test(c),
             server: fs || (/\bservers?\b/.test(c) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(c)),
             supabase: fs || /\bsupabase\b/.test(c),
           };
           for (const k of Object.keys(orders))
             if (orders[k] && delAt[k] !== undefined && delAt[k] < i) { delStages.delete(k); negStages.delete(k); }
+          for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b/g)) negProviders.delete(provId(m[0].replace(/\s+(?:setup|connect|keys?|account|kavali)$/, "")));
           kept.push(c); return;
         }
+        for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0]));
         if (APP_DEL.test(c)) delAt.frontend = i;
         if (KEYS_DEL.test(c)) delAt.keys = i;
         if (SRV_DEL.test(c)) delAt.server = i;
@@ -13005,21 +13030,26 @@ function explicitChatIntent(text) {
     if (fsWord) { st.server = st.keys = st.supabase = st.frontend = true; }
     for (const k of negStages) st[k] = false; // refused stage never re-added
     const stages = ["server", "keys", "supabase", "frontend"].filter(k => st[k]);
-    if (stages.length >= 2) return { kind: "fullstack", stages };
+    if (stages.length >= 2) return { kind: "fullstack", stages, exclude: [...negProviders] };
   }
-  if (/\b(app|application)\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !existingDeploy && !delStages.has("frontend") && !(appRef && (t.match(/\b(app|application)\b/g) || []).length === 1 && !/\b(build|create|make|develop)\b/.test(t)) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase") };
-  if (/\bplugin\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", plugin: true, supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase") }; // rig 2026-12-16: plugin build is an app build, not a video note
+  if (/\b(app|application)\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !existingDeploy && !delStages.has("frontend") && !(appRef && (t.match(/\b(app|application)\b/g) || []).length === 1 && !/\b(build|create|make|develop)\b/.test(t)) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase"), exclude: [...negProviders] };
+  if (/\bplugin\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", plugin: true, supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase"), exclude: [...negProviders] }; // rig 2026-12-16: plugin build is an app build, not a video note
   if (/\bsupabase\b/.test(t) && !negStages.has("supabase")) return { kind: "supabase" };
   // "backend setup cheyu" / "database setup cheyu" alone was lost to
   // the brain (2026-12-19 probe); Julie's backend stage IS Supabase.
   if (/\b(backend|database|db)\b/.test(t) && /\b(setup|create|connect|cheyu|cheyyi|kavali|provision|start)\b/.test(t) && !/\b(video|reel|short)\b/.test(t) && !negStages.has("supabase")) return { kind: "supabase" };
   if (/(\b(6|six|aaru)\b[^.?!]{0,30}\bservers?\b|\bservers?\s+(anni|all)\b|\b(anni|all)\s+servers?\b)/.test(t)) return { kind: "six-servers" };
   if (/\bservers?\b/.test(t) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(t) && !existingDeploy && !negStages.has("server")) return { kind: "server" };
-  if (/^\s*(setup|start)\s+(cheyu|cheyyi|chey)\s*[.!]*$/.test(t)) return { kind: "keys", provider: null };
-  const provider = setupProviderInText(t);
-  if (/\b(api\s*keys?|ai\s+model\s+keys?|model\s+keys?|keys)\b/.test(t) && !delStages.has("keys")) return { kind: "keys", provider: provider || null };
-  if (/\bkey\b/.test(t) && /\b(api|ai|model|setup|create|add|connect)\b/.test(t) && !delStages.has("keys")) return { kind: "keys", provider: provider || null };
-  if (provider && /\b(setup|connect|conncet|account|kavali)\b/.test(t) && !delStages.has("keys") && !/\b(video|reel|short)\b/.test(t)) return { kind: "keys", provider }; // "gemini kavali" alone / after a delete clause is a provider keys order (2026-12-19 probe: fell to brain)
+  if (/^\s*(setup|start)\s+(cheyu|cheyyi|chey)\s*[.!]*$/.test(t)) return { kind: "keys", provider: null, exclude: [...negProviders] };
+  let provider = setupProviderInText(t);
+  if (provider && negProviders.has(provider)) provider = null; // negated provider never selected ("gemini groq vaddu")
+  const exclude = [...negProviders];
+  // Every queueable provider refused: nothing left to start, and an
+  // empty explicit list must never fall back to "all providers".
+  if (!provider && exclude.length && WA_SETUP_PROVIDERS.filter(id => id !== "cloudflare").every(id => negProviders.has(id))) return null;
+  if (/\b(api\s*keys?|ai\s+model\s+keys?|model\s+keys?|keys)\b/.test(t) && !delStages.has("keys")) return { kind: "keys", provider: provider || null, exclude };
+  if (/\bkey\b/.test(t) && /\b(api|ai|model|setup|create|add|connect)\b/.test(t) && !delStages.has("keys")) return { kind: "keys", provider: provider || null, exclude };
+  if (provider && /\b(setup|connect|conncet|account|kavali)\b/.test(t) && !delStages.has("keys") && !/\b(video|reel|short)\b/.test(t)) return { kind: "keys", provider, exclude }; // "gemini kavali" alone / after a delete clause is a provider keys order (2026-12-19 probe: fell to brain)
   return null;
 }
 async function chatPendingJob(env, n, kind, data) {
@@ -13091,6 +13121,7 @@ async function keysQueueTaskDone(env, n, task) {
 }
 async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConsent, rawText) {
   const en = lang === "en";
+  if (Array.isArray(providers) && !providers.length) return { reply: en ? "Every provider was refused in that order — nothing started." : "Aa order lo anni providers vaddu annav — em start cheyyaledhu.", intent: "keys", setup_started: false }; // empty explicit list is NOT "all providers" 
   if (!validScopedChatConsent(scopedConsent, "keys")) return { reply: en ? "That setup order is stale or unclear — nothing started. Say 'API keys setup cheyu' again if you want it." : "Ee setup order pathadhi leda clear ga ledu — em start cheyyaledhu. Kavali ante 'API keys setup cheyu' ani malli cheppu.", intent: "keys", setup_started: false };
   // Named provider: true state first (2026-12-17 replytest R8-R10).
   // Connected/paused/running/queued must never be answered with a
@@ -13583,7 +13614,7 @@ async function fullstackRunStage(env, u, lang, plan, stage) {
     if (await env.KV.get(`setupchain:${u.n}`).catch(() => null)) return { status: "running", note: "setup chain already running" };
     const have = await setupKeyList(env, u.n).catch(() => ({ count: 0 }));
     if (Number(have.count || 0) > 0) return { status: "done", note: have.count + " working keys already sealed" }; // rig 2026-12-16: never re-run/block when keys already work
-    const r = await chatStartKeys(env, u, lang, null, null, scopedChatConsent("keys", {})).catch(e => ({ setup_started: false, reply: String((e && e.message) || e).slice(0, 160) }));
+    const exP = Array.isArray(plan.excludeProviders) ? plan.excludeProviders : []; const provs = exP.length ? WA_SETUP_PROVIDERS.filter(id => id !== "cloudflare" && !exP.includes(id)) : null; const r = await chatStartKeys(env, u, lang, provs, null, scopedChatConsent("keys", { providers: provs })).catch(e => ({ setup_started: false, reply: String((e && e.message) || e).slice(0, 160) }));
     if (r && r.setup_started) return { status: "running" };
     const have2 = await setupKeyList(env, u.n).catch(() => ({ count: 0 }));
     if (Number(have2.count || 0) > 0) return { status: "done", note: have2.count + " working keys verified" };
@@ -13812,7 +13843,7 @@ function wholeTaskProgressLine(plan, en) {
 async function wholeTaskStart(env, u, lang, request, stages, source) {
   const en = lang === "en";
   await wholeTaskConsentRecord(env, u.n, stages, source);
-  const plan = await chatPendingJob(env, u.n, "fullstack", { request: String(request || "").slice(0, 1200), lang, wholeTask: true, stages: stages.map(id => ({ id, status: "pending" })) });
+  const plan = await chatPendingJob(env, u.n, "fullstack", { request: String(request || "").slice(0, 1200), lang, wholeTask: true, excludeProviders: (explicitChatIntent(request) || {}).exclude || [], stages: stages.map(id => ({ id, status: "pending" })) });
   const advanced = await fullstackAdvance(env, u.n, u, lang).catch(() => plan);
   const p2 = advanced || plan;
   const head = en
@@ -14192,7 +14223,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   if (!it) return null;
   if (it.kind === "fullstack") {
     await wholeTaskConsentRecord(env, u.n, it.stages, "explicit-chat-order").catch(() => {});
-    const plan = await chatPendingJob(env, u.n, "fullstack", { request: raw.slice(0, 1200), lang, stages: it.stages.map(id => ({ id, status: "pending" })) });
+    const plan = await chatPendingJob(env, u.n, "fullstack", { request: raw.slice(0, 1200), lang, excludeProviders: it.exclude || [], stages: it.stages.map(id => ({ id, status: "pending" })) });
     const advanced = await fullstackAdvance(env, u.n, u, lang).catch(() => plan);
     const p2 = advanced || plan;
     const fe = p2.stages.find(x => x.id === "frontend");
@@ -14257,7 +14288,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   }
   if (it.kind === "keys") {
     await wholeTaskConsentRecord(env, u.n, ["keys"], "explicit-chat-order").catch(() => {});
-    const providers = it.provider ? [it.provider] : null;
+    const providers = keysProvidersForIntent(it);
     const scopedConsent = scopedChatConsent("keys", { providers });
     if (surface === "wa") return { reply: await waSetupRespond(env, u.n, collect, { explicit: true, providers, scopedConsent }), intent: "keys" };
     return chatStartKeys(env, u, lang, providers, null, scopedConsent, raw);
