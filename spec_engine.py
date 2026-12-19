@@ -300,16 +300,34 @@ def extract_deterministic(text):
     # (1.5h) -> None, "oka ganta ardham" -> 3600 (half lost),
     # "one and a half hours"/"half hour" -> None. Claim the
     # whole span first so the plain patterns cannot double it.
+    # Number >1 too: "rendu gantalu ardham" read 5400 (the
+    # pre-pass claimed "gantalu ardham", rendu lost) and
+    # "2 hours and a half" 7200; pavu/mupavu (quarter/three-
+    # quarter) forms "pavu ganta"/"ganta mupavu" -> None.
+    _frac = {"ardham": 0.5, "ardha": 0.5, "half": 0.5,
+             "pavu": 0.25, "quarter": 0.25, "mupavu": 0.75}
+    _num = r"(?:\d+(?:\.\d+)?|%s)" % "|".join(
+        k for k in _word_n if k != "ardha")
+    _funit = r"(ganta|gantalu|hours?|nimishalu|nimisham|minutes?)"
     for _m in re.finditer(
-            r"\b(?:(oka|okati|one)\s+(?:and\s+(?:a\s+)?)?)?"
-            r"(ganta|gantalu|hours?|nimishalu|nimisham|minutes?)"
-            r"\s+(?:ardham|ardha|half)\b"
-            r"|\b(?:oka|okati|one)\s+and\s+(?:a\s+)?half\s+"
-            r"(ganta|gantalu|hours?|nimishalu|minutes?)\b"
-            r"|\bhalf\s+(?:an?\s+)?"
-            r"(ganta|gantalu|hours?|nimishalu|minutes?)\b", low):
-        _u = _m.group(2) or _m.group(3) or _m.group(4)
-        _n = 1.5 if _m.group(2) or _m.group(3) else 0.5
+            r"\b(?:(%s)\s+)?%s\s+(?:and\s+(?:a\s+)?)?"
+            r"(ardham|ardha|half|pavu|mupavu|quarter)\b"
+            r"|\b(%s)\s+and\s+(?:a\s+)?"
+            r"(half|quarter)\s+%s\b"
+            r"|\b(half|pavu|mupavu|quarter)\s+(?:an?\s+)?%s\b"
+            % (_num, _funit, _num, _funit, _funit), low):
+        if _m.group(2):
+            _u, _f = _m.group(2), _frac[_m.group(3)]
+            _base = _m.group(1)
+            _n = (float(_base) if _base and _base[0].isdigit()
+                  else _word_n.get(_base, 1)) + _f
+        elif _m.group(4):
+            _u = _m.group(6)
+            _base = _m.group(4)
+            _n = (float(_base) if _base[0].isdigit()
+                  else _word_n[_base]) + _frac[_m.group(5)]
+        else:
+            _u, _n = _m.group(8), _frac[_m.group(7)]
         _spans.append((_m.start(), _m.end()))
         _parts.append((_m, _n * _unit_s[_u]))
     for _pat, _conv in (

@@ -488,5 +488,20 @@ for _o,_s in (
  _d=spec_engine.spec_duration_s(
   spec_engine.extract_deterministic(_o))
  check(f"half/tens duration {_o}",_d==_s,str(_d))
+# Number>1 half + pavu/mupavu: "rendu gantalu ardham" 5400
+# (rendu lost), "2 hours and a half" 7200, "pavu ganta"/
+# "ganta mupavu"/"quarter hour" None.
+for _o,_s in (
+ ("rendu gantalu ardham video",9000),
+ ("moodu gantalu ardham video",12600),
+ ("2 hours and a half video",9000),
+ ("rendu nimishalu ardham video",150),
+ ("pavu ganta video",900),("mupavu ganta video",2700),
+ ("ganta pavu video",4500),("ganta mupavu video",6300),
+ ("quarter hour video",900),
+ ("rendu gantalu ardham kaadhu, pavu ganta",900)):
+ _d=spec_engine.spec_duration_s(
+  spec_engine.extract_deterministic(_o))
+ check(f"pavu/half duration {_o}",_d==_s,str(_d))
 print("workdir",wd,"contact",qc.get("contact_sheet"))
 print(f"{P} pass, {F} fail"); sys.exit(1 if F else 0)
