@@ -22639,7 +22639,22 @@ function wrapEnv(env) {
     async list(opts) {
       const prefix = (opts && opts.prefix) || "";
       if (!toState(prefix)) return real.list(opts);
-      if (quotaDead()) return real.list(opts);
+      if (quotaDead()) {
+        // Ajju 20:30: quota-dead appudu KV-only list DO-lo unna consent/
+        // pool records ni miss chesindhi, autobackup sweep blind ayindhi.
+        // DO list okkasari try chesi KV tho merge cheyu (fail aithe KV).
+        try {
+          const r = await call({ op: "list", prefix, limit: (opts && opts.limit) || 1000 });
+          if (r && r.status < 500) {
+            const dj = await r.json().catch(() => null);
+            const kv = await real.list(opts).catch(() => ({ keys: [] }));
+            const seen = new Set(((dj && dj.keys) || []).map(k => k.name));
+            const keys = [...((dj && dj.keys) || []), ...((kv && kv.keys) || []).filter(k => !seen.has(k.name))];
+            return { keys, list_complete: true };
+          }
+        } catch {}
+        return real.list(opts);
+      }
       try {
         const r = await call({ op: "list", prefix, limit: (opts && opts.limit) || 1000 });
         if (r && r.status >= 500) { const et = await r.clone().text().catch(() => ""); if (/exceeded allowed volume|free tier/i.test(et)) { noteQuotaErr(new Error("Exceeded allowed volume of requests in Durable Objects free tier")); return real.list(opts); } }
