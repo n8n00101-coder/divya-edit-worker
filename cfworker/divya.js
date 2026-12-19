@@ -1321,7 +1321,18 @@ async function handle(env, m) {
       return !((pend && (pend.at || 0) > (ik.at || 0)) || (ask && freshPendingAsk(ask) && (ask.at || 0) > (ik.at || 0)));
     })().catch(() => false);
     const bareNegPend = isBareNegation(text) && !!(await pendNewestAsk(env, user).catch(() => null));
-    if (isBareNegation(text) && !bareNegIntake && !bareNegPend) {
+    // dec19 wholetask wrong-kind: a bare "vaddu" while Julie's
+    // whole-task Allow ask waits (and no newer upload/setup ask)
+    // declines THAT ask — explicitChatReply below owns it, not the
+    // context reply that left the ask armed for a stray "sare".
+    const bareNegWt = isBareNegation(text) && await (async () => {
+      const ca = parseRec(await env.KV.get(`chatsetupask:${user}`).catch(() => null));
+      if (!ca || ca.kind !== "wholetask" || !freshPendingAsk(ca)) return false;
+      const pend = parseRec(await env.KV.get(`uppend:${user}`).catch(() => null));
+      const ask = parseRec(await env.KV.get(`wasetupask:${user}`).catch(() => null));
+      return !((pend && (pend.at || 0) > (ca.at || 0)) || (ask && freshPendingAsk(ask) && (ask.at || 0) > (ca.at || 0)));
+    })().catch(() => false);
+    if (isBareNegation(text) && !bareNegIntake && !bareNegPend && !bareNegWt) {
       let a2 = null;
       if ((await env.KV.get(`wasetupask:${user}`)) || (await env.KV.get(`waretrypend:${user}`))) {
         await env.KV.delete(`wasetupask:${user}`).catch(() => {}); await env.KV.delete(`waretrypend:${user}`).catch(() => {});
@@ -7963,6 +7974,50 @@ function setupDeclineKind(text) {
   if (/\bretry\b/.test(t)) return "retry";
   return null;
 }
+// dec19 wholetask wrong-kind: close the awaitingAllow chatpending
+// record when its Allow ask is granted/declined/stopped/stale —
+// pre-fix only the ask was deleted, so the zombie pending made
+// repeat say "already running — wholetask" while nothing had
+// started and status contradict it. Pointer goes, job is terminal.
+async function closeWholeTaskPend(env, user, state) {
+  try {
+    const pid = await env.KV.get(`chatpending:${user}:wholetask`).catch(() => null);
+    if (!pid) return false;
+    const rec = parseRec(await env.KV.get(`chatjob:${pid}`).catch(() => null));
+    if (rec) { rec.state = state || "cancelled"; rec.awaitingAllow = false; rec.upd = Date.now(); await env.KV.put(`chatjob:${pid}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }).catch(() => {}); }
+    await env.KV.delete(`chatpending:${user}:wholetask`).catch(() => {});
+    return true;
+  } catch { return false; }
+}
+// dec19 wholetask wrong-kind: is a short negated/stop line THIS
+// whole-task ask's answer ("own": bare, motham/pani/allow, or a
+// stage the plan includes), another kind's ("other": video/upload/
+// plugin/voice/keys-when-no-keys-stage...), or neither (null)?
+// allowKindsInText cannot decide this — it drops a kind followed
+// by vaddu, so "video vaddu" read as a bare decline and disarmed
+// the whole-task ask; upload/plugin are not allow kinds at all.
+function wholeTaskAnswerKind(text, stages) {
+  const t = String(text || "").trim().toLowerCase();
+  if (!t || t.split(/\s+/).length > 6) return null;
+  if (/\b(aapaku|aapoddu|aapeyaku|aapeyoddu)\b/.test(t)) return null;
+  const neg = /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu|ledhu|ledu|ivvanu|ivvalenu)\b/.test(t);
+  const stop = /\b(aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/.test(t);
+  if (!neg && !stop) return null;
+  if (stop && /\b(aapu|aapeyi|aapeyyi|aapey|stop|cancel)\s+(vaddu|vaddhu|oddu|cheyyaku|cheyaku)\b/.test(t)) return null;
+  const st = Array.isArray(stages) ? stages : [];
+  const named = [];
+  if (/\bservers?\b|\bcloudflare\b/.test(t)) named.push("server");
+  if (/\bsupabase\b|\bdatabase\b|\bbackend\b/.test(t)) named.push("supabase");
+  if (/\b(app|application|frontend)\b/.test(t)) named.push("frontend");
+  if (/\b(api\s*)?keys?\b|\bsetup\b|\bset\s*up\b/.test(t)) named.push("keys");
+  const other = /\b(video|reel|short|upload|post|plugin|voice|youtube|instagram|insta|account|mini|retry|status|resume|continue|repeat|browse|browser|music|reminder)\b/.test(t);
+  const whole = /\b(motham|mottham|pani|allow)\b/.test(t) || /\bwhole\s*task\b/.test(t) || (stop && /\b(anni|everything|all)\b/.test(t));
+  if (other && !whole && !named.some(s => st.includes(s))) return "other";
+  if (named.length && !whole && !named.some(s => st.includes(s))) return "other";
+  if (whole || named.some(s => st.includes(s))) return "own";
+  const rest = t.replace(/[.!?]/g, " ").split(/\s+/).filter(w => w && !["vaddu","vaddhu","oddu","cheyyaku","cheyaku","cheyyoddu","cheyoddu","kaadhu","kadhu","ledhu","ledu","ivvanu","aapu","aapeyi","aapeyyi","aapey","stop","cancel","bandh","sare","sari","ok","okay","avunu","please","cheyu","cheyyi","adhi","idi","anni"].includes(w));
+  return rest.length ? "other" : "own";
+}
 // Disarm every waiting setup ask record for this user. A setup-kind
 // stop keeps a whole-task ask (its stages are wider than setup);
 // anni/bare stop (all=true) disarms that too. Returns had-any.
@@ -7972,7 +8027,7 @@ async function disarmSetupAsks(env, user, all) {
     if (await env.KV.get(`${k}:${user}`).catch(() => null)) { had = true; await env.KV.delete(`${k}:${user}`).catch(() => {}); }
   }
   const ca = parseRec(await env.KV.get(`chatsetupask:${user}`).catch(() => null));
-  if (ca && (all || !ca.kind || ca.kind === "keys")) { had = true; await env.KV.delete(`chatsetupask:${user}`).catch(() => {}); }
+  if (ca && (all || !ca.kind || ca.kind === "keys")) { had = true; await env.KV.delete(`chatsetupask:${user}`).catch(() => {}); if (ca.kind === "wholetask") await closeWholeTaskPend(env, user, "cancelled"); }
   return had;
 }
 // The app's shared Stop (setup/stop) mirrored for WA: it halts the
@@ -8035,6 +8090,26 @@ async function stopKindReply(env, user, text, lang) {
       ? (en ? "Okay — upload cancelled, I won't post it. Nothing else was stopped." : "Sare — upload cancel chesa, post cheyanu. Vere pani em aapaledhu.")
       : (en ? "No upload is waiting right now — nothing else was stopped." : "Ippudu upload emi wait cheyatledhu — vere pani em aapaledhu.");
   }
+  // dec19 wholetask wrong-kind: a plugin/voice/account/mini-named
+  // stop is that kind's alone — waStopKind read it as stop-any and
+  // disarmed a waiting whole-task Allow ask. Nothing else stops.
+  if (/\b(plugin|voice|account|mini)\b/i.test(text) && /\b(aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/i.test(text) && !/\b(anni|motham|mottham|everything)\b/i.test(text)) {
+    const lbl = (text.match(/\b(plugin|voice|account|mini)\b/i) || [])[1] || "plugin";
+    return en ? `No ${lbl} work is running — I did not stop anything else.` : `${lbl} pani em run avvatledhu — vere pani em aapaledhu.`;
+  }
+  // dec19 wholetask wrong-kind: a stage-named stop ("app aapu /
+  // server aapu") while the whole-task Allow ask waits declines
+  // THAT ask (nothing started yet) and stops that stage's running
+  // work if any — pre-fix it said "run avvatledhu" and left the
+  // ask armed for a stray "sare" (WA stop runs before explicit).
+  { const ca = parseRec(await env.KV.get(`chatsetupask:${user}`).catch(() => null));
+    if (ca && ca.kind === "wholetask" && Array.isArray(ca.stages) && wholeTaskAnswerKind(text, ca.stages) === "own"
+      && /\b(app|application|frontend|servers?|supabase|database|backend|keys?|setup)\b/i.test(text)) {
+      await env.KV.delete(`chatsetupask:${user}`).catch(() => {});
+      await closeWholeTaskPend(env, user, "cancelled");
+      const bst = await waStopBrowserJob(env, user, kind === "app" ? "app" : "setup").catch(() => null);
+      return bst || (en ? "Okay, I stopped — nothing started. Tell me again whenever you want it." : "Sare, aapesa — em start cheyyaledhu. Malli kavali ante cheppu.");
+    } }
   const redo = /\b(malli|redo|again)\b/i.test(text);
   // "server setup cheyyaku" is a negated ORDER (don't do it), not a
   // stop of running work: with nothing of that kind running it
@@ -8497,6 +8572,9 @@ async function repeatReply(env, user, lang) {
     const pid = await env.KV.get(`chatpending:${user}:${k}`).catch(() => null);
     if (!pid) continue;
     const rec = parseRec(await env.KV.get(`chatjob:${pid}`).catch(() => null));
+    // dec19 wholetask wrong-kind: an awaitingAllow whole-task
+    // record is waiting for consent, not running work.
+    if (rec && rec.awaitingAllow) continue;
     if (rec && ["pending", "running"].includes(rec.state || "pending")) live.push(k);
   }
   if (await env.KV.get(`busy:${user}`).catch(() => null)) live.push(en ? "video job" : "video pani");
@@ -15251,33 +15329,62 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   {
     const wtAsk0 = parseRec(await env.KV.get(`chatsetupask:${u.n}`));
     const wtAsk = freshPendingAsk(wtAsk0) && wtAsk0.kind === "wholetask" && Array.isArray(wtAsk0.stages) ? wtAsk0 : null;
-    // dec19 allow-route probe: multi-word affirmations grant, a
-    // kind named outside the plan's stages grants nothing and
-    // starts nothing, and declining disarms only this ask.
-    if (wtAsk && isAllowAffirmation(raw)) {
-      const aff = isAllowAffirmation(raw);
+    // dec19 wholetask wrong-kind: a stale whole-task ask closes its
+    // awaitingAllow pending too, never a zombie record.
+    if (wtAsk0 && wtAsk0.kind === "wholetask" && !wtAsk) { await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {}); await closeWholeTaskPend(env, u.n, "cancelled"); }
+    if (wtAsk) {
       const stageOf = { server: "server", keys: "keys", setup: "keys", supabase: "supabase", app: "frontend" };
-      const wrong = aff.kinds.filter(k => !stageOf[k] || !wtAsk.stages.includes(stageOf[k]));
-      if (wrong.length) return { reply: allowMismatchReply("wholetask", wrong, en), intent: "wholetask", pending: true, needs_allow: true };
-      await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
-      return wholeTaskStart(env, u, lang, wtAsk.request || "", wtAsk.stages, "chat-allow");
-    }
-    { const dec = isAllowDecline(raw);
-      if (wtAsk && dec) {
-        const stageOf = { server: "server", keys: "keys", setup: "keys", supabase: "supabase", app: "frontend" };
+      const aff = isAllowAffirmation(raw);
+      const dec = isAllowDecline(raw);
+      const bareWord = (aff && !aff.kinds.length) || (!dec && /^\s*(vaddu|vaddhu|oddu|ledhu|ledu|kaadhu|kadhu|no|nope)\s*[.!?]*\s*$/i.test(raw));
+      // Bare sare/vaddu belongs to the NEWEST ask: a newer upload
+      // confirm/pick owns it (chatUpload below), never this grant.
+      if (bareWord) {
+        for (const k of ["uppend", "uppick"]) {
+          const p = parseRec(await env.KV.get(`${k}:${u.n}`).catch(() => null));
+          if (p && (p.at || 0) > (wtAsk.at || 0)) return null;
+        }
+      }
+      // dec19 allow-route probe: multi-word affirmations grant, a
+      // kind named outside the plan's stages grants nothing and
+      // starts nothing, and declining disarms only this ask.
+      if (aff) {
+        const wrong = aff.kinds.filter(k => !stageOf[k] || !wtAsk.stages.includes(stageOf[k]));
+        if (wrong.length) return { reply: allowMismatchReply("wholetask", wrong, en), intent: "wholetask", pending: true, needs_allow: true };
+        await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
+        await closeWholeTaskPend(env, u.n, "superseded");
+        return wholeTaskStart(env, u, lang, wtAsk.request || "", wtAsk.stages, "chat-allow");
+      }
+      if (dec) {
         const wrong = dec.kinds.filter(k => !stageOf[k] || !wtAsk.stages.includes(stageOf[k]));
         if (wrong.length) return { reply: allowMismatchReply("wholetask", wrong, en), intent: "wholetask", pending: true, needs_allow: true };
-      } }
-    if (wtAsk && (isAllowDecline(raw) || /^\s*(vaddu|vaddhu|oddu|ledhu|ledu|kaadhu|kadhu|no|nope|aapu|aapeyi|aapeyyi|stop|cancel)\s*[.!?]*\s*$/i.test(raw)
-      || (raw.split(/\s+/).length <= 4 && /\b(vaddu|aapu|aapeyi|aapeyyi|stop|cancel)\b/i.test(raw) && !allowKindsInText(raw).length))) {
-      await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
-      return { reply: en ? "Okay, I stopped — nothing started. Tell me again whenever you want it." : "Sare, aapesa — em start cheyyaledhu. Malli kavali ante cheppu.", intent: "wholetask", pending: false };
+      }
+      // Own/stage negated answer or stop disarms + closes the
+      // pending; another kind's ("video vaddu", "upload aapu",
+      // "plugin aapu") falls through to its own handler, ask kept.
+      if (dec || wholeTaskAnswerKind(raw, wtAsk.stages) === "own") {
+        await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
+        await closeWholeTaskPend(env, u.n, "cancelled");
+        return { reply: en ? "Okay, I stopped — nothing started. Tell me again whenever you want it." : "Sare, aapesa — em start cheyyaledhu. Malli kavali ante cheppu.", intent: "wholetask", pending: false };
+      }
+      // Bare status/repeat/resume while waiting: the honest state
+      // is "waiting for your one Allow" — never "already running"
+      // (zombie pending) or "nothing running" (ask forgotten).
+      if (raw.split(/\s+/).length <= 4 && !allowKindsInText(raw).length
+        && !/\b(video|reel|short|upload|plugin|voice|youtube|instagram|account|mini|retry)\b/i.test(raw)
+        && (waStatusKind(raw) || waRepeatKind(raw) || waResumeKind(raw))) {
+        return { reply: en ? "I am waiting for your one Allow for this whole task — nothing has started yet. Say \"allow\" and I will do everything myself until it is finished and tested; say \"vaddu\" and I will drop it." : "Ee motham pani kosam nee okka Allow kosam wait chesthunna — inka em start avvaledu. 'allow' ani cheppu, ayyi test ayye varaku motham nene chestha; 'vaddu' ante vadilestha.", intent: "wholetask", pending: true, needs_allow: true };
+      }
     }
   }
   if (surface !== "wa") {
     const ask0 = parseRec(await env.KV.get(`chatsetupask:${u.n}`));
     const ask = freshPendingAsk(ask0) && (!ask0.kind || ask0.kind === "keys") && (!ask0.scope || ask0.scope === "keys") ? ask0 : null;
-    if (ask0 && !ask) await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
+    // dec19 wholetask wrong-kind: this cleanup deleted a waiting
+    // WHOLE-TASK ask on any app message it did not claim (status,
+    // video order, plugin...) — the Allow ask vanished and only
+    // the zombie pending remained. Whole-task asks are owned above.
+    if (ask0 && !ask && ask0.kind !== "wholetask") await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
     if (ask && ask.needsEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) && raw.length <= 120) return chatStartKeys(env, u, lang, ask.providers || null, raw.toLowerCase(), scopedChatConsent("keys", { source: "fresh-pending-ask", providers: ask.providers || null }));
     // dec19 allow-route probe (app parity with WA): declining the
     // armed keys ask disarms it; a kind-named allow for another kind

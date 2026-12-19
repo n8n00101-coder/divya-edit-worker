@@ -37,7 +37,7 @@ const code = [
  "const browseJobFor=async()=>globalThis.__st.browse||null;",
  "const agentJobFor=async()=>globalThis.__st.agent||null;",
  "const setupJournal=async()=>{}; const putSetupDone=async()=>true;",
- fn("waStopBrowserJob"), fn("disarmSetupAsks"), fn("stopKindReply"), fn("negStopReply"),
+ fn("waStopBrowserJob"), fn("closeWholeTaskPend"), fn("wholeTaskAnswerKind"), fn("disarmSetupAsks"), fn("stopKindReply"), fn("negStopReply"),
 ].join("\n");
 const F = new Function(code + "; return {explicitChatIntent,waRetryKind,waSkipKind,waResumeKind,waRepeatKind,isStopIntent,isBareStop,isNegatedStop,waStopKind,waStatusKind,waStateKind,stopKindReply,negStopReply}")();
 let pass = 0, fail = 0; const fails = [];
