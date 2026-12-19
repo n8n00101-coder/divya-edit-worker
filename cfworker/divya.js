@@ -12863,6 +12863,7 @@ function explicitChatIntent(text) {
   // negated clause; only the positive remainder may route. A lone
   // negation clause cancels the whole message (fail-closed).
   const negStages = new Set();
+  const refusedAt = {}; // negAt copy: explicit vaddu refusal, not laaga reference
   const delStages = new Set();
   const negProviders = new Set(); // providers named in a negated/destructive clause: never queued
   const provId = m => m.replace(/\s+/g, " ") === "ai studio" ? "gemini" : m.replace(/\s+/g, " ") === "hugging face" ? "huggingface" : m;
@@ -12922,6 +12923,7 @@ function explicitChatIntent(text) {
       // preserved). A delete clause AFTER the positive clause
       // still wins (fail-closed null / stage excluded).
       const delAt = {};
+      const negAt = {}; // clause index where a stage was refused (last mention wins)
       let loneCancel = false;
       clauses.forEach((c, i) => {
         // "gemini groq vaddu": the split leaves bare provider clauses
@@ -12932,6 +12934,23 @@ function explicitChatIntent(text) {
           while (j < clauses.length && new RegExp("^\\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s*)+$").test(clauses[j])) j++;
           if (j < clauses.length && NEG.test(clauses[j])) { for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0])); return; }
         }
+        // "server app vaddu keys setup cheyu": same law for KIND
+        // sequences — the split leaves bare kind clauses ("server")
+        // before the negated one ("app vaddu"); they share that
+        // negation, they are not a positive stage (2026-12-19 probe
+        // staged server+keys / keys+frontend / server+frontend).
+        const BARE_KIND = /^\s*(?:(?:servers?|app|application|api\s+keys?|keys|supabase|backend|database|frontend|front-end)\s*)+$/;
+        if (BARE_KIND.test(c)) {
+          let j = i + 1;
+          while (j < clauses.length && (BARE_KIND.test(clauses[j]) || /^\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s*)+$/.test(clauses[j]))) j++;
+          if (j < clauses.length && NEG.test(clauses[j])) {
+            if (/\bservers?\b/.test(c)) { negStages.add("server"); negAt.server = i; }
+            if (/\b(api\s*keys?|keys)\b/.test(c)) { negStages.add("keys"); negAt.keys = i; }
+            if (/\b(supabase|backend|database)\b/.test(c)) { negStages.add("supabase"); negAt.supabase = i; negProviders.add("supabase"); }
+            if (/\b(app|application|frontend|front-end)\b/.test(c)) { negStages.add("frontend"); negAt.frontend = i; }
+            return;
+          }
+        }
         if (!DROP(c)) {
           const fs = /\bfull[\s-]?stack\b/.test(c);
           const orders = {
@@ -12941,7 +12960,7 @@ function explicitChatIntent(text) {
             supabase: fs || /\bsupabase\b/.test(c),
           };
           for (const k of Object.keys(orders))
-            if (orders[k] && delAt[k] !== undefined && delAt[k] < i) { delStages.delete(k); negStages.delete(k); }
+            if (orders[k] && ((delAt[k] !== undefined && delAt[k] < i) || (negAt[k] !== undefined && negAt[k] < i))) { delStages.delete(k); negStages.delete(k); }
           for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b/g)) negProviders.delete(provId(m[0].replace(/\s+(?:setup|connect|keys?|account|kavali)$/, "")));
           kept.push(c); return;
         }
@@ -12952,16 +12971,17 @@ function explicitChatIntent(text) {
         if (SB_DEL.test(c)) delAt.supabase = i;
         // Remember WHICH stage was refused: "fullstack app build
         // cheyu supabase vaddu" must not re-add supabase via fsWord.
-        if (/\bservers?\b/.test(c)) negStages.add("server");
-        if (/\b(api\s*keys?|keys)\b/.test(c)) negStages.add("keys");
-        if (/\b(supabase|backend|database)\b/.test(c)) negStages.add("supabase");
-        if (/\b(app|frontend|front-end)\b/.test(c) && !/\b(servers?|supabase|keys)\b/.test(c)) negStages.add("frontend");
+        if (/\bservers?\b/.test(c)) { negStages.add("server"); negAt.server = i; }
+        if (/\b(api\s*keys?|keys)\b/.test(c)) { negStages.add("keys"); negAt.keys = i; }
+        if (/\b(supabase|backend|database)\b/.test(c)) { negStages.add("supabase"); negAt.supabase = i; }
+        if (/\b(app|application|frontend|front-end)\b/.test(c)) { negStages.add("frontend"); negAt.frontend = i; }
         if (APP_DEL.test(c)) delStages.add("frontend");
         if (KEYS_DEL.test(c)) delStages.add("keys");
         const rest = c.replace(new RegExp(NEG.source, "g"), " ").replace(/\b(cheyu|cheyyi|chey|setup|please|inkaa|inka)\b/g, " ").trim();
         if (!rest && !SB_DEL.test(c) && !SRV_DEL.test(c) && !APP_DEL.test(c) && !KEYS_DEL.test(c)) loneCancel = true; // lone "vaddu/cheyyaku" cancels all
         // negated/destructive clause dropped; positive clauses survive
       });
+      Object.assign(refusedAt, negAt);
       if (loneCancel) return null;
       t = kept.join(" , ").trim();
       if (!t) return null;
@@ -13032,7 +13052,7 @@ function explicitChatIntent(text) {
     const stages = ["server", "keys", "supabase", "frontend"].filter(k => st[k]);
     if (stages.length >= 2) return { kind: "fullstack", stages, exclude: [...negProviders] };
   }
-  if (/\b(app|application)\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !existingDeploy && !delStages.has("frontend") && !(appRef && (t.match(/\b(app|application)\b/g) || []).length === 1 && !/\b(build|create|make|develop)\b/.test(t)) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase"), exclude: [...negProviders] };
+  if (/\b(app|application)\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !existingDeploy && !delStages.has("frontend") && !(negStages.has("frontend") && refusedAt.frontend !== undefined) && !(appRef && (t.match(/\b(app|application)\b/g) || []).length === 1 && !/\b(build|create|make|develop)\b/.test(t)) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase"), exclude: [...negProviders] };
   if (/\bplugin\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", plugin: true, supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase"), exclude: [...negProviders] }; // rig 2026-12-16: plugin build is an app build, not a video note
   if (/\bsupabase\b/.test(t) && !negStages.has("supabase")) return { kind: "supabase" };
   // "backend setup cheyu" / "database setup cheyu" alone was lost to
@@ -13040,16 +13060,16 @@ function explicitChatIntent(text) {
   if (/\b(backend|database|db)\b/.test(t) && /\b(setup|create|connect|cheyu|cheyyi|kavali|provision|start)\b/.test(t) && !/\b(video|reel|short)\b/.test(t) && !negStages.has("supabase")) return { kind: "supabase" };
   if (/(\b(6|six|aaru)\b[^.?!]{0,30}\bservers?\b|\bservers?\s+(anni|all)\b|\b(anni|all)\s+servers?\b)/.test(t)) return { kind: "six-servers" };
   if (/\bservers?\b/.test(t) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(t) && !existingDeploy && !negStages.has("server")) return { kind: "server" };
-  if (/^\s*(setup|start)\s+(cheyu|cheyyi|chey)\s*[.!]*$/.test(t)) return { kind: "keys", provider: null, exclude: [...negProviders] };
+  if (/^\s*(setup|start)\s+(cheyu|cheyyi|chey)\s*[.!]*$/.test(t) && !(negStages.has("keys") && refusedAt.keys !== undefined)) return { kind: "keys", provider: null, exclude: [...negProviders] };
   let provider = setupProviderInText(t);
   if (provider && negProviders.has(provider)) provider = null; // negated provider never selected ("gemini groq vaddu")
   const exclude = [...negProviders];
   // Every queueable provider refused: nothing left to start, and an
   // empty explicit list must never fall back to "all providers".
   if (!provider && exclude.length && WA_SETUP_PROVIDERS.filter(id => id !== "cloudflare").every(id => negProviders.has(id))) return null;
-  if (/\b(api\s*keys?|ai\s+model\s+keys?|model\s+keys?|keys)\b/.test(t) && !delStages.has("keys")) return { kind: "keys", provider: provider || null, exclude };
-  if (/\bkey\b/.test(t) && /\b(api|ai|model|setup|create|add|connect)\b/.test(t) && !delStages.has("keys")) return { kind: "keys", provider: provider || null, exclude };
-  if (provider && /\b(setup|connect|conncet|account|kavali)\b/.test(t) && !delStages.has("keys") && !/\b(video|reel|short)\b/.test(t)) return { kind: "keys", provider, exclude }; // "gemini kavali" alone / after a delete clause is a provider keys order (2026-12-19 probe: fell to brain)
+  if (/\b(api\s*keys?|ai\s+model\s+keys?|model\s+keys?|keys)\b/.test(t) && !delStages.has("keys") && !(negStages.has("keys") && refusedAt.keys !== undefined)) return { kind: "keys", provider: provider || null, exclude };
+  if (/\bkey\b/.test(t) && /\b(api|ai|model|setup|create|add|connect)\b/.test(t) && !delStages.has("keys") && !(negStages.has("keys") && refusedAt.keys !== undefined)) return { kind: "keys", provider: provider || null, exclude };
+  if (provider && /\b(setup|connect|conncet|account|kavali)\b/.test(t) && !delStages.has("keys") && !(negStages.has("keys") && refusedAt.keys !== undefined) && !/\b(video|reel|short)\b/.test(t)) return { kind: "keys", provider, exclude }; // "gemini kavali" alone / after a delete clause is a provider keys order (2026-12-19 probe: fell to brain)
   return null;
 }
 async function chatPendingJob(env, n, kind, data) {
