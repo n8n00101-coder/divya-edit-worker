@@ -112,7 +112,7 @@ check(page.status===200 && page.text.includes("/appdata/") && page.text.includes
 // App UI quality (Ajju 2026-12-19): proper name, Zomato/Swiggy shape,
 // no order text, no technical info visible to app user.
 check(/<title>Mana Shop<\/title>/.test(page.text), "proper app name title", page.text.slice(0,200));
-for (const el of ["searchInput","productGrid","data-add","cartBar","checkoutForm","bottomNav","₹"]) check(page.text.includes(el), "shop UI element "+el);
+for (const el of ["searchInput","productGrid","data-add","cartBar","checkoutForm","bottomNav","₹","appLogo","productView","profileView","orderTracking"]) check(page.text.includes(el), "shop UI element "+el);
 const visible = page.text.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]+>/g," ");
 check(!/backend|frontend|database|server connected|data save|save avuthayi/i.test(visible), "no technical text in app UI", visible.slice(0,300));
 check(!/naa shop kosam app kavali/i.test(visible), "order text not in app UI");
