@@ -1217,7 +1217,7 @@ async function handle(env, m) {
       const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
       return say(env, user, a2);
     }
-    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
+    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
       const a2 = await stopKindReply(env, user, text, "te").catch(() => null);
       if (a2) {
         const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
@@ -5150,7 +5150,7 @@ async function appApi(req, env, url, ctx) {
     return appJson(req, { ok: true, token: t, number: n, owner: appAllowed(env, n).owner, pubid: await pubIdForIdentity(env, { n }) });
   }
   if (p === "health") return appJson(req, { ok: true });
-  if (p === "health-state") { try { await env.KV.get("health:probe"); return appJson(req, { ok: true, state: true }); } catch { return appJson(req, { ok: false, state: false }, 503); } } // failover probe: touches the state store, so a quota-dead server is not "healthy"
+  if (p === "health-state") { try { await env.KV.get("health:probe"); return appJson(req, { ok: true, state: true }); } catch (e) { return appJson(req, { ok: false, state: false, err: String((e && e.message) || e).slice(0, 160) }, 503); } } // failover probe: touches the state store, so a quota-dead server is not "healthy"
   if (p.startsWith("auth/") && req.method === "POST") return acctPublic(req, env, p, body);
   if (p === "bootstrap/seed" && req.method === "POST") return bootstrapSeed(req, env, body); // host failover: runner-only (x-runner-key), seeds a fresh backup server
   if (p.startsWith("runner/")) return appRunner(req, env, p, url, body);
@@ -11768,6 +11768,7 @@ function waSelfIntent(t) {
   if (isKeysCountQuestion(t) || waSkipKind(t) || waRunRestKind(t)) return ""; // a count (never a value) and setup job control keep their real routes
   if (typeof svcTestKind === "function" && svcTestKind(t)) return ""; // dec19: "keys test cheyu" is a real probe order (counts/names only, never values), not a secret ask
   if (typeof medTestKind === "function" && medTestKind(t)) return ""; // dec19: video/plugin/voice test is a real probe order, not a secret ask
+  if (typeof acctTestKind === "function" && acctTestKind(t)) return ""; // dec19: youtube/instagram/mini/account test is a real record-probe order, not a secret ask
   // dec19 setup-ask wrong-kind: "keys vaddu / keys aapu" declines or
   // stops the setup ask/chain — the sensitive gate stole it ("app
   // lone cheyyali") and the ask stayed armed. Delete/password/
@@ -15785,6 +15786,145 @@ async function medTestReply(env, u, raw, lang) {
     : (en ? "Voice test fail ✗ — the voice record exists but its audio is missing. I will not call it ready until this passes." : "Voice test fail ✗ — voice record undhi kaani audio ledu. Idhi pass ayye varaku ready ani cheppanu."),
     intent: "medtest", pending: false };
 }
+// YouTube/Instagram/mini/account test-order handler (2026-12-19
+// loop probe, same family as app/svc/med-test): "youtube/
+// instagram/mini test cheyu" fell to the brain, "account test
+// cheyu" STARTED the mini account-creation flow (opposite work),
+// "youtube test aapu" CANCELLED the waiting upload confirm and
+// "mini/account test aapu" hit the generic stop handler. A test
+// order now really probes existing records only: the gaccts
+// YouTube channel record, the tok instagram igAccounts record,
+// the latest mini phonetask/screen-task record, the connected-
+// account records. Nothing on record / still pending = honest
+// line, never an upload/post/account-creation/mini-control start,
+// never fake pass. Declining/stopping the TEST never touches
+// upload/mini/setup/other work. "youtube lo upload cheyu" and
+// "youtube test feature kavali" keep their routes.
+function acctTestKind(raw) {
+  const t = String(raw || "").toLowerCase().trim();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  if (!/\b(?:test|check)\b/.test(t)) return null;
+  let kind = null, kw = "";
+  if (/\b(?:youtube|yt)\b/.test(t)) { kind = "youtube"; kw = "youtube|yt"; }
+  else if (/\b(?:instagram|insta|ig)\b/.test(t)) { kind = "instagram"; kw = "instagram|insta|ig"; }
+  else if (/\bmini\b/.test(t)) { kind = "mini"; kw = "mini"; }
+  else if (/\baccounts?\b/.test(t)) { kind = "account"; kw = "accounts?"; }
+  if (!kind) return null;
+  if (!new RegExp(`\\b(?:${kw})\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b(?:${kw})\\b`).test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|list|kavali|chesi|chesko|upload|post|pettu|pampinchu|app|application|video|reel|plugin|voice|servers?|keys?|supabase|aapaku|aapoddu)\b/.test(t)) return null;
+  let action = "run";
+  if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
+  else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
+  else if (/\b(?:aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/.test(t)) action = "stop";
+  else if (/\b(?:enti|emiti|ela|enduku)\b/.test(t)) return null;
+  return { kind, action };
+}
+async function acctTestReply(env, u, raw, lang) {
+  const hit = acctTestKind(raw);
+  if (!hit) return null;
+  const { kind, action } = hit;
+  const en = lang === "en";
+  const record = async (state, detail) => { await env.KV.put(`accttest:${u.n}:${kind}`, JSON.stringify({ state, detail: detail || "", at: Date.now() }), { expirationTtl: 86400 * 90 }).catch(() => {}); };
+  // Is other real work live that a test decline/stop must not touch?
+  const busy = !!(await env.KV.get(`busy:${u.n}`).catch(() => null));
+  const uppend = !!(await env.KV.get(`uppend:${u.n}`).catch(() => null));
+  const ask = parseRec(await env.KV.get(`chatsetupask:${u.n}`).catch(() => null));
+  let pendLive = false;
+  for (const k of ["screen-task", "app", "wholetask", "server", "supabase"]) {
+    const id = await env.KV.get(`chatpending:${u.n}:${k}`).catch(() => null);
+    const rec = id ? parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null)) : null;
+    if (rec && ["pending", "running"].includes(rec.state || "pending")) pendLive = true;
+  }
+  const otherLive = busy || uppend || freshPendingAsk(ask) || pendLive;
+  if (action === "decline" || action === "stop") {
+    await record(action === "stop" ? "stopped" : "declined");
+    const head = action === "stop"
+      ? (en ? `Okay, I stopped the ${kind} test — nothing was tested.` : `Sare, ${kind} test aapesa — em test cheyyaledhu.`)
+      : (en ? `Okay, I did not run the ${kind} test.` : `Sare, ${kind} test cheyyaledhu.`);
+    const tail = otherLive ? (en ? " The other work itself is still going — I did not stop that." : " Vere pani alaage undhi — adhi aapaledhu.") : "";
+    return { reply: head + tail, intent: "accttest", pending: false };
+  }
+  if (action === "status") {
+    const rec = parseRec(await env.KV.get(`accttest:${u.n}:${kind}`).catch(() => null));
+    if (!rec || !rec.state) return { reply: en ? `I have not run a ${kind} test yet — say '${kind} test cheyu' and I will probe the record myself.` : `Inka ${kind} test run cheyyaledhu — '${kind} test cheyu' ani cheppu, nene record probe chestha.`, intent: "accttest", pending: false };
+    const line = rec.state === "pass" ? `Last ${kind} test: pass ✓`
+      : rec.state === "fail" ? (en ? `Last ${kind} test: fail ✗ — ${rec.detail || "probe failed"}` : `Last ${kind} test: fail ✗ — ${rec.detail || "probe fail ayyindhi"}`)
+      : (en ? `Last ${kind} test: ${rec.state} — nothing was tested.` : `Last ${kind} test: ${rec.state} — em test cheyyaledhu.`);
+    return { reply: line, intent: "accttest", pending: false };
+  }
+  const pendingLine = what => ({ reply: en ? `The ${what} is still pending — it is not ready yet, so I cannot test it now. Once it is ready, say '${kind} test cheyu' and I will probe the record at once.` : `${what} inka pending lo undhi — ready avvaledu, anduke ippudu test cheyyalenu. Ready ayyaka '${kind} test cheyu' ani cheppu, ventane record probe chestha.`, intent: "accttest", pending: true });
+  const failLine = detail => ({ reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. I will not call it ready until this passes.` : `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. Idhi pass ayye varaku ready ani cheppanu.`, intent: "accttest", pending: false });
+  if (kind === "youtube" || kind === "account") {
+    const idx = await gAccts(env, u.n).catch(() => ({ list: [] }));
+    const yt = (idx.list || []).filter(a => a && a.yt);
+    const igTok = parseRec(await env.KV.get(`tok:${u.n}:instagram`).catch(() => null));
+    const igAccts = igTok && Array.isArray(igTok.igAccounts) ? igTok.igAccounts.filter(a => a && a.id) : [];
+    if (kind === "youtube") {
+      if (!yt.length) {
+        if (otherLive) return pendingLine(en ? "youtube account setup" : "youtube account setup");
+        return { reply: en ? "There is no youtube account to test yet — say 'youtube connect cheyu' and I will connect it myself, then test it. Nothing was uploaded." : "Test cheyadaniki youtube account ledu — 'youtube connect cheyu' ani cheppu, nene connect chesi test chestha. Em upload cheyyaledhu.", intent: "accttest", pending: false };
+      }
+      const good = yt.find(a => a.ytChannelId && a.state !== "expired");
+      if (good) {
+        await record("pass", good.ytChannel || good.ytChannelId);
+        return { reply: en ? `Youtube test pass ✓ — channel "${good.ytChannel || good.ytChannelId}" record is connected and ready. Nothing was uploaded.` : `Youtube test pass ✓ — channel "${good.ytChannel || good.ytChannelId}" record connect ayyi ready ga undhi. Em upload cheyyaledhu.`, intent: "accttest", pending: false };
+      }
+      const detail = yt.some(a => a.state === "expired") ? (en ? "the saved youtube grant is expired" : "saved youtube grant expired ayyindhi")
+        : yt.some(a => a.ytWall) ? (en ? "the last youtube probe hit an API wall" : "last youtube probe API wall ki tagilindhi")
+        : (en ? "the connected account has no youtube channel on record" : "connect aina account lo youtube channel record ledu");
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    const goodYt = yt.filter(a => a.ytChannelId && a.state !== "expired").length;
+    const total = goodYt + igAccts.length;
+    const anyRecord = yt.length > 0 || !!igTok;
+    if (!anyRecord) {
+      if (otherLive) return pendingLine(en ? "account setup" : "account setup");
+      return { reply: en ? "There is no account to test yet — say which account you want and I will set it up myself, then test it. Nothing was created." : "Test cheyadaniki account ledu — e account kavalo cheppu, nene setup chesi test chestha. Em create cheyyaledhu.", intent: "accttest", pending: false };
+    }
+    if (total > 0) {
+      await record("pass", `${total} connected`);
+      return { reply: en ? `Account test pass ✓ — ${total} connected account record(s) ready (youtube ${goodYt}, instagram ${igAccts.length}). Nothing was created or posted.` : `Account test pass ✓ — ${total} connected account record(s) ready (youtube ${goodYt}, instagram ${igAccts.length}). Em create/post cheyyaledhu.`, intent: "accttest", pending: false };
+    }
+    const detail = en ? "account records exist but none is usable (expired / no channel / no linked instagram)" : "account records unnayi kaani okkati kuda vaadadaniki ready ga ledu (expired / channel ledu / instagram link ledu)";
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  if (kind === "instagram") {
+    const tok = parseRec(await env.KV.get(`tok:${u.n}:instagram`).catch(() => null));
+    if (!tok || !tok.access_token) {
+      if (otherLive) return pendingLine(en ? "instagram account setup" : "instagram account setup");
+      return { reply: en ? "There is no instagram account to test yet — say 'instagram connect cheyu' and I will connect it myself, then test it. Nothing was posted." : "Test cheyadaniki instagram account ledu — 'instagram connect cheyu' ani cheppu, nene connect chesi test chestha. Em post cheyyaledhu.", intent: "accttest", pending: false };
+    }
+    const accts = Array.isArray(tok.igAccounts) ? tok.igAccounts.filter(a => a && a.id) : [];
+    if (accts.length) {
+      const names = accts.map(a => "@" + (a.username || a.id)).join(", ");
+      await record("pass", names);
+      return { reply: en ? `Instagram test pass ✓ — ${names} record is connected and ready. Nothing was posted.` : `Instagram test pass ✓ — ${names} record connect ayyi ready ga undhi. Em post cheyyaledhu.`, intent: "accttest", pending: false };
+    }
+    const detail = en ? "facebook is connected but no instagram professional account is linked on record" : "facebook connect ayyindhi kaani instagram professional account link record ledu";
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  // mini: latest phonetask record + screen-task pending, read-only.
+  let tasks = [];
+  try {
+    const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 });
+    for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name).catch(() => null)); if (t && t.id) tasks.push(t); }
+  } catch {}
+  tasks.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+  const last = tasks[0] || null;
+  const screenId = await env.KV.get(`chatpending:${u.n}:screen-task`).catch(() => null);
+  const screen = screenId ? parseRec(await env.KV.get(`chatjob:${screenId}`).catch(() => null)) : null;
+  const screenLive = !!(screen && ["pending", "running"].includes(screen.state || "pending"));
+  if (screenLive || (last && !["done", "failed"].includes(last.state || ""))) return pendingLine(en ? "mini task" : "mini pani");
+  if (!last) return { reply: en ? "There is no mini record to test yet — give me a mini task and I will do it myself, then test the record. I did not open or control the mini." : "Test cheyadaniki mini record ledu — mini pani cheppu, nene chesi record test chestha. Mini open/control cheyyaledhu.", intent: "accttest", pending: false };
+  const ok = last.state === "done";
+  await record(ok ? "pass" : "fail", ok ? "" : `last mini task state: ${last.state || "unknown"}`);
+  return ok
+    ? { reply: en ? "Mini test pass ✓ — the last mini task record is done. I did not open or control the mini for this test." : "Mini test pass ✓ — last mini task record done ga undhi. Ee test kosam mini open/control cheyyaledhu.", intent: "accttest", pending: false }
+    : failLine(en ? `the last mini task record is ${last.state || "unknown"}` : `last mini task record ${last.state || "unknown"} ga undhi`);
+}
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
@@ -15803,6 +15943,10 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // Video/plugin/voice test orders likewise (dec19): plugin test
   // must never start a build, test stop never stops other work.
   { const mt = await medTestReply(env, u, raw, lang).catch(() => null); if (mt) return mt; }
+  // YouTube/Instagram/mini/account test orders likewise (dec19):
+  // account test must never start account creation, youtube test
+  // stop never cancels the upload confirm.
+  { const at2 = await acctTestReply(env, u, raw, lang).catch(() => null); if (at2) return at2; }
   // App-chat pending consent: a bare sare/allow grants ONLY Julie's
   // own fresh chatsetupask (30 minutes; the timestamp is checked, not
   // just KV TTL). Unfinished onboarding, missing keys and old asks are
@@ -20958,7 +21102,18 @@ function wrapEnv(env) {
         return v;
       };
       if (memo.has(key)) return conv(memo.get(key));
-      const r = await call({ op: "get", key });
+      let r;
+      try { r = await call({ op: "get", key }); }
+      catch (e) {
+        // 2026-12-19: DO free-tier request volume exhausted live
+        // (health-state 503 "Exceeded allowed volume of requests in
+        // Durable Objects free tier"). KV fallback keeps the primary
+        // serving until the daily reset; records written to KV in the
+        // outage backfill into the DO on later reads (putnx path).
+        const kv = await real.get(key, opts);
+        memo.set(key, kv == null ? null : (type === "json" ? JSON.stringify(kv) : String(kv)));
+        return kv;
+      }
       const d = await r.json().catch(() => ({ v: null }));
       if (d.v != null) {
         memo.set(key, d.v);
@@ -21007,12 +21162,20 @@ function wrapEnv(env) {
         } catch (e) { lastErr = e; }
         if (i < 2) await new Promise(res => setTimeout(res, 40 * (i + 1)));
       }
+      // DO quota-dead (2026-12-19): land the write in KV instead of
+      // losing it; it backfills into the DO after the daily reset.
+      // Only when KV also fails does the throw contract fire.
+      try {
+        await real.put(key, body.value, opts && (opts.expirationTtl || opts.expiration) ? opts : undefined);
+        memo.set(key, body.value);
+        return;
+      } catch (e2) { throw new Error(String((lastErr && lastErr.message) || lastErr) + " | kv-fallback: " + String((e2 && e2.message) || e2).slice(0, 120) + " | key:" + key); }
       throw lastErr || new Error("state put failed: " + key);
     },
     async delete(key) {
       if (!toState(key)) return real.delete(key);
       memo.delete(key); // v95: a delete evicts the memo
-      await call({ op: "del", key });
+      await call({ op: "del", key }).catch(() => {}); // DO quota-dead: KV delete below still clears the fallback copy
       await real.delete(key).catch(() => {}); // clear any stale pre-migration copy so it cannot resurrect
     },
     async mget(keys) {
@@ -21045,8 +21208,10 @@ function wrapEnv(env) {
     async list(opts) {
       const prefix = (opts && opts.prefix) || "";
       if (!toState(prefix)) return real.list(opts);
-      const r = await call({ op: "list", prefix, limit: (opts && opts.limit) || 1000 });
-      return r.json();
+      try {
+        const r = await call({ op: "list", prefix, limit: (opts && opts.limit) || 1000 });
+        return await r.json();
+      } catch { return real.list(opts); } // DO quota-dead fallback (2026-12-19)
     },
   };
   return new Proxy(env, { get(t, p) { if (p === "KV") return facade; const v = t[p]; return typeof v === "function" ? v.bind(t) : v; } });
@@ -21126,7 +21291,7 @@ export default {
       // v50: last-resort guard — an unexpected throw inside the app API
       // must surface as a clean JSON 500, never a bare error-1101 page.
       try { return await appApi(req, env, url, ctx); }
-      catch (e) { console.log("appApi error", String((e && e.message) || e)); return new Response(JSON.stringify({ ok: false, error: "server error — malli try cheyyi" }), { status: 500, headers: { "content-type": "application/json" } }); }
+      catch (e) { console.log("appApi error", String((e && e.message) || e)); return new Response(JSON.stringify({ ok: false, error: "server error — malli try cheyyi", err: String((e && e.message) || e).slice(0, 200) }), { status: 500, headers: { "content-type": "application/json" } }); }
     }
     if (url.pathname === "/webhook" && req.method === "GET") {
       if (url.searchParams.get("hub.mode") === "subscribe" && url.searchParams.get("hub.verify_token") === env.VERIFY_TOKEN)
