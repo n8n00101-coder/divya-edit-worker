@@ -12035,7 +12035,7 @@ function isShopOrder(order) { return /\b(shop|store|customers?|orders?|booking|b
 // 9. Data real ga save avvali, reload/vere phone lo kanipinchali.
 //    Add/list/status/delete test chesi proof tho ivvali.
 // htmlAppCheck ee rules anni gate chesthundhi; fail aithe app done kaadhu.
-const APP_BUILD_RULES = "APP BUILD PROCEDURE (permanent, Ajju 2026-12-19): app ante REAL app, Zomato/Swiggy level. Proper short app name + logo, NEVER the user order text as title/heading. Shop/food app MUST have: header, search, categories, product cards with pic/name/unit/price/ADD, product page, cart with quantity+total, checkout (name/phone/address/place order), orders list with status + tracking steps, profile page, bottom navigation (Home/Cart/Orders/Profile), clean professional mobile-first design. Form-only or list-only app = FAIL. NEVER show technical info in app UI: no backend/frontend/database/server/connected/where-data-saves text anywhere visible. Data must really save and show after reload/on another phone; test add/list/status/delete and report proof. html_app_check gates all of this. INTAKE: vague order -> questions first (idea/type/peru/features/design/data), plan, one Allow, build; nuvve build cheyu -> Julie decides. Reference as-it-is: landmarks/options same, places change, box sizes different, own name/content, no copied brand/logo.";
+const APP_BUILD_RULES = "APP BUILD PROCEDURE (permanent, Ajju 2026-12-19): app ante REAL app, Zomato/Swiggy level. Proper short app name + logo, NEVER the user order text as title/heading. Shop/food app MUST have: header, search, categories, product cards with pic/name/unit/price/ADD, product page, cart with quantity+total, checkout (name/phone/address/place order), orders list with status + tracking steps, profile page, bottom navigation (Home/Cart/Orders/Profile), clean professional mobile-first design. Form-only or list-only app = FAIL. NEVER show technical info in app UI: no backend/frontend/database/server/connected/where-data-saves text anywhere visible. Data must really save and show after reload/on another phone; test add/list/status/delete and report proof. html_app_check gates all of this. INTAKE: vague order -> questions first (idea/type/peru/features/design/data), plan, one Allow, build; nuvve build cheyu -> Julie decides. Reference as-it-is: landmarks/options same, places change, box sizes different, own name/content, no copied brand/logo. User same-as-it-is ante same screens/options/flow, colours maatrame change, options boxes sizes maatrame change. Ride app (Rapido shape) MUST have: home map area, pickup/drop, saved places, ride types bike/auto/cab with price+ETA, offers, book ride, driver details+OTP, ride tracking/status, payment option, ride history, profile, notifications, help/safety, bottom navigation.";
 
 // Category professional checklist (Ajju 2026-12-19 08:23): user
 // idea category lo professional apps ki unde anni options/features
@@ -12044,10 +12044,12 @@ const APP_BUILD_RULES = "APP BUILD PROCEDURE (permanent, Ajju 2026-12-19): app a
 const APP_CATEGORY_CHECKLIST = {
   shop: ["search","categories","products","offers","cart","checkout","payment option","orders tracking","profile","address","notifications","help"],
   booking: ["search","categories","services","offers","booking","checkout","payment option","bookings tracking","profile","address","notifications","help"],
+  ride: ["home map","pickup/drop locations","saved places","ride types bike/auto/cab prices tho","offers","book ride","driver details","ride tracking/status","payment option","ride history","profile","notifications","help/safety"],
   generic: ["search","categories","items","offers","cart","checkout","payment option","orders tracking","profile","address","notifications","help"],
 };
 function appCategoryOf(text) {
   const t = String(text || "").toLowerCase();
+  if (/\b(rapido|uber|ola|ride|rides|bike taxi|cab booking|auto booking|taxi app|driver app)\b/.test(t)) return "ride";
   if (/\b(booking|appointment|salon|clinic|ticket|hotel room)\b/.test(t)) return "booking";
   return "shop";
 }
@@ -12246,6 +12248,193 @@ document.getElementById('checkoutForm').addEventListener('submit',async function
 renderChips();renderProducts();renderCart();
 </script></body></html>`;
 }
+function isRideOrder(order) { return /\b(rapido|uber|ola|ride|rides|bike taxi|cab booking|auto booking|taxi app|driver app)\b/i.test(orderText(order)); }
+function rideAppName(order) {
+  const t = orderText(order);
+  const m = t.match(/(?:app\s+)?peru\s*[:\-]\s*([A-Za-z][A-Za-z0-9 ]{1,28})/i);
+  if (m && !/rapido|uber|ola/i.test(m[1])) return m[1].trim().replace(/\s+/g, ' ');
+  return 'Mana Ride';
+}
+function rideAppHtml(order, appId) {
+  // Rapido-shape ride app (Ajju 2026-12-19 08:30): same screens,
+  // same options, same flow — colours maatrame change, options
+  // boxes sizes maatrame change, peru/logo manadhi. No copied
+  // brand/logo, no technical info in app UI.
+  const name = escapeHtml(rideAppName(order));
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name}</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Arial,sans-serif;background:#eef6f5;color:#10201e;padding-bottom:84px}
+header{background:#0b5563;color:#fff;padding:14px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:23px;flex:1}header .loc{font-size:13px;opacity:.9}
+.iconBtn{background:rgba(255,255,255,.16);border:0;color:#fff;border-radius:12px;width:42px;height:42px;font-size:19px;cursor:pointer}
+main{max-width:640px;margin:0 auto}
+#mapArea{height:250px;position:relative;overflow:hidden;background:linear-gradient(160deg,#cfe8dd,#e8f3e2 55%,#d7e9f2)}
+#mapArea:before,#mapArea:after{content:"";position:absolute;background:#fff;opacity:.85;border-radius:99px}
+#mapArea:before{width:130%;height:26px;left:-15%;top:96px;transform:rotate(-14deg)}
+#mapArea:after{width:26px;height:130%;left:58%;top:-15%;transform:rotate(18deg)}
+.road{position:absolute;background:#fff;opacity:.7;border-radius:99px}
+.pin{position:absolute;font-size:30px;z-index:2}.pin small{display:block;font-size:11px;background:#10201e;color:#fff;border-radius:8px;padding:2px 7px;text-align:center}
+.routeLine{position:absolute;left:24%;top:62%;width:46%;border-top:5px dotted #0b9b8a;transform:rotate(-24deg);z-index:1}
+.sheet{background:#fff;border-radius:24px 24px 0 0;margin-top:-26px;position:relative;z-index:3;padding:18px 16px 8px;box-shadow:0 -4px 18px rgba(0,0,0,.08)}
+h2{font-size:20px;margin:4px 0 12px}
+.whereBox{border:1.5px solid #d8e4e1;border-radius:16px;padding:6px 14px}
+.whereBox label{display:flex;align-items:center;gap:10px;padding:10px 0}
+.whereBox label+label{border-top:1px solid #edf2f0}
+.whereBox input{border:0;outline:0;font-size:16px;width:100%;font-family:inherit}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}.dot.g{background:#0b9b8a}.dot.r{background:#e2483d;border-radius:3px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0 2px}
+.chip{background:#eef6f5;border:1px solid #d8e4e1;border-radius:999px;padding:9px 15px;font-size:14px;white-space:nowrap;cursor:pointer}
+#offersBanner{background:linear-gradient(120deg,#e6f7f2,#e3ecff);border-radius:16px;padding:13px 15px;margin:14px 0}
+.rideCard{display:flex;align-items:center;gap:13px;border:2px solid #e2ebe8;border-radius:18px;padding:15px;margin-bottom:10px;cursor:pointer;background:#fff}
+.rideCard.on{border-color:#0b9b8a;background:#f2fbf8}
+.rideCard .pic{font-size:38px}.rideCard .mid{flex:1}.rideCard h3{margin:0;font-size:17px}.rideCard p{margin:3px 0 0;color:#5c6f6b;font-size:13px}
+.rideCard .price{font-weight:800;font-size:17px;text-align:right}.rideCard .eta{color:#0b9b8a;font-weight:700;font-size:13px}
+.bigBtn{width:100%;background:#0b9b8a;color:#fff;border:0;border-radius:15px;padding:16px;font-size:17px;font-weight:800;cursor:pointer;margin:8px 0 16px}
+.panel{background:#fff;border-radius:18px;padding:16px;margin:14px 16px;box-shadow:0 1px 5px rgba(0,0,0,.06)}
+section.view{display:none}section.view.on{display:block}
+#paymentOptions{display:flex;gap:8px;margin:4px 0 6px}
+.pay{flex:1;border:1.5px solid #d8e4e1;border-radius:13px;padding:11px;text-align:center;cursor:pointer;font-size:14px}
+.pay.on{border-color:#0b9b8a;background:#f2fbf8;font-weight:700}
+#driverCard{display:none;background:#10201e;color:#fff;border-radius:18px;padding:16px;margin:0 0 14px}
+#driverCard .row{display:flex;align-items:center;gap:13px}
+.avatar{width:54px;height:54px;border-radius:50%;background:#0b9b8a;display:flex;align-items:center;justify-content:center;font-size:27px}
+.otp{background:#fff;color:#10201e;border-radius:11px;padding:8px 13px;font-weight:800;letter-spacing:3px}
+.track{display:flex;gap:4px;margin:12px 0 4px}.track span{flex:1;height:5px;border-radius:99px;background:#e2ebe8}.track span.done{background:#0b9b8a}
+.trackLbl{display:flex;justify-content:space-between;font-size:11px;color:#5c6f6b}
+.rideHist{background:#fff;border-radius:16px;padding:14px;margin:0 16px 12px;box-shadow:0 1px 5px rgba(0,0,0,.06)}
+.badge{background:#e6f7f2;color:#0b6e5f;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:750;text-transform:capitalize}
+.rideHist select{padding:8px;border:1px solid #d8e4e1;border-radius:10px;font-size:14px}
+.del{background:#fee2e2;color:#991b1b;border:0;border-radius:10px;padding:8px 12px;cursor:pointer}
+.empty{text-align:center;color:#5c6f6b;padding:34px 10px}
+input.txt{width:100%;padding:13px;border:1px solid #d8e4e1;border-radius:12px;font-size:16px;margin:6px 0;font-family:inherit}
+#bottomNav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #e2ebe8;display:flex;z-index:6}
+#bottomNav button{flex:1;background:none;border:0;padding:10px 0 12px;font-size:13px;color:#5c6f6b;cursor:pointer}
+#bottomNav button.on{color:#0b9b8a;font-weight:800}#bottomNav .ic{display:block;font-size:21px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:104px;background:#10201e;color:#fff;border-radius:12px;padding:12px 18px;display:none;z-index:9;font-size:15px;max-width:90%}
+</style></head><body>
+<header><h1><span id="appLogo">🛵</span> ${name}</h1><span class="loc">📍 Mee area</span>
+<button class="iconBtn" id="notifBtn" type="button" aria-label="Notifications">🔔</button></header>
+<main>
+<section id="homeView" class="view on">
+<div id="mapArea">
+<div class="road" style="width:110%;height:16px;left:-5%;top:170px;transform:rotate(9deg)"></div>
+<div class="road" style="width:16px;height:120%;left:24%;top:-10%;transform:rotate(-12deg)"></div>
+<div class="routeLine"></div>
+<div class="pin" style="left:20%;top:56%">📍<small>Pickup</small></div>
+<div class="pin" style="left:66%;top:22%">🏁<small>Drop</small></div>
+</div>
+<div class="sheet">
+<h2>Ekkadiki vellali?</h2>
+<div class="whereBox">
+<label><span class="dot g"></span><input id="pickupInput" placeholder="Pickup location" value="Mee current location"></label>
+<label><span class="dot r"></span><input id="dropInput" placeholder="Drop location ekkada?"></label>
+</div>
+<div class="chips" id="savedPlaces">
+<button type="button" class="chip" data-place="Home">🏠 Home</button>
+<button type="button" class="chip" data-place="Work">💼 Work</button>
+<button type="button" class="chip" data-place="Bus stand">🚌 Bus stand</button>
+<button type="button" class="chip" data-place="Railway station">🚆 Railway station</button>
+<button type="button" class="chip" data-place="Market">🛍️ Market</button>
+</div>
+<div id="offersBanner"><b>🎉 Offers</b><p style="margin:6px 0 0">First ride ki 50% off, code: FIRST50 · Bike rides ₹49 nunchi start</p></div>
+<h2>Ride choose cheyu</h2>
+<div id="rideOptions"></div>
+<b>Payment option</b>
+<div id="paymentOptions">
+<div class="pay on" data-pay="Cash">💵 Cash</div>
+<div class="pay" data-pay="UPI">📱 UPI</div>
+<div class="pay" data-pay="Wallet">👛 Wallet</div>
+</div>
+<div id="driverCard"></div>
+<button class="bigBtn" id="bookRideBtn" type="button">Bike book cheyu · ₹49</button>
+<div id="safetyBox" style="background:#fff7e6;border-radius:14px;padding:12px 14px;margin-bottom:16px"><b>🛡️ Safety</b><p style="margin:6px 0 0">Ride OTP driver ki cheppaka ne ride start avuthundhi. Trip family tho share cheyochu.</p></div>
+</div>
+</section>
+<section id="ridesView" class="view">
+<h2 style="margin:18px 16px 12px">Mee rides</h2>
+<div id="rideHistory"></div>
+</section>
+<section id="profileView" class="view">
+<h2 style="margin:18px 16px 4px">Profile</h2>
+<form id="profileForm" class="panel">
+<div style="font-size:52px;text-align:center">👤</div>
+<input class="txt" id="profileName" placeholder="Mee peru">
+<input class="txt" id="profilePhone" placeholder="Phone number" inputmode="tel">
+<button class="bigBtn" type="submit">Save cheyu</button>
+</form>
+<div id="notifications" class="panel"><b>🔔 Notifications</b><p>Ride updates, offers ikkada vastayi</p><label><input type="checkbox" id="notifToggle" checked> Notifications ON</label></div>
+<div id="helpSupport" class="panel"><b>❓ Help</b><p style="margin:6px 0 0">Ride problem unte ikkada message pampu, leda support ki call cheyu. 24x7 help undhi.</p></div>
+</section>
+</main>
+<nav id="bottomNav">
+<button type="button" data-view="homeView" class="on"><span class="ic">⌂</span>Home</button>
+<button type="button" data-view="ridesView"><span class="ic">🧾</span>My Rides</button>
+<button type="button" data-view="profileView"><span class="ic">👤</span>Profile</button>
+</nav>
+<div id="toast" role="status"></div>
+<script>
+var API='/appdata/${appId}/records';
+var RIDES=[
+ {id:'bike',name:'Bike',pic:'🛵',desc:'Okka person ki, traffic lo fast',price:49,eta:'2 min'},
+ {id:'auto',name:'Auto',pic:'🛺',desc:'2-3 persons ki comfortable',price:79,eta:'4 min'},
+ {id:'cab',name:'Cab',pic:'🚗',desc:'AC car, family ki best',price:129,eta:'6 min'}
+];
+var sel='bike',pay='Cash';
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function toast(t){var e=document.getElementById('toast');e.textContent=t;e.style.display='block';setTimeout(function(){e.style.display='none'},3000)}
+function renderRides(){document.getElementById('rideOptions').innerHTML=RIDES.map(function(r){
+ return '<div class="rideCard'+(r.id===sel?' on':'')+'" data-ride="'+r.id+'"><div class="pic">'+r.pic+'</div><div class="mid"><h3>'+r.name+'</h3><p>'+r.desc+'</p><p class="eta">'+r.eta+' lo vasthundhi</p></div><div class="price">₹'+r.price+'</div></div>'}).join('');
+ var cur=RIDES.find(function(r){return r.id===sel});
+ document.getElementById('bookRideBtn').textContent=cur.name+' book cheyu · ₹'+cur.price}
+function show(id){document.querySelectorAll('section.view').forEach(function(v){v.classList.toggle('on',v.id===id)});
+ document.querySelectorAll('#bottomNav button').forEach(function(b){b.classList.toggle('on',b.dataset.view===id)});
+ if(id==='ridesView')loadRides();window.scrollTo(0,0)}
+async function loadRides(){var box=document.getElementById('rideHistory');
+ try{var r=await fetch(API);var j=await r.json();var recs=j.records||[];
+  box.innerHTML=recs.length?'':'<div class="empty">Inka rides levu</div>';
+  recs.forEach(function(rec){var d=rec.data||{};var div=document.createElement('div');div.className='rideHist';
+   var steps=['booked','driver coming','on trip','completed'];var cur=steps.indexOf(rec.status);
+   div.innerHTML='<div style="display:flex;justify-content:space-between"><b>'+esc(d.ride||'Ride')+' · ₹'+esc(d.amount||0)+'</b><span class="badge">'+esc(rec.status)+'</span></div>'
+    +'<div class="rideTracking"><div class="track">'+steps.map(function(st,i){return '<span class="'+(i<=cur?'done':'')+'"></span>'}).join('')+'</div>'
+    +'<div class="trackLbl"><span>Booked</span><span>Driver</span><span>Trip</span><span>Done</span></div></div>'
+    +'<p>📍 '+esc(d.pickup||'')+' → 🏁 '+esc(d.drop||'')+'</p><p>'+esc(d.payment||'Cash')+(d.driver?' · Driver: '+esc(d.driver):'')+'</p>';
+   var selEl=document.createElement('select');steps.concat(['cancelled']).forEach(function(st){
+    var o=document.createElement('option');o.value=st;o.textContent=st;if(st===rec.status)o.selected=true;selEl.appendChild(o)});
+   selEl.addEventListener('change',async function(){await fetch(API+'/'+rec.id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({status:selEl.value})});toast('Ride status update ayindhi');loadRides()});
+   var del=document.createElement('button');del.className='del';del.type='button';del.textContent='Delete';
+   del.addEventListener('click',async function(){await fetch(API+'/'+rec.id,{method:'DELETE'});toast('Ride delete ayindhi');loadRides()});
+   div.appendChild(selEl);div.appendChild(document.createTextNode(' '));div.appendChild(del);box.appendChild(div)});
+ }catch(e){box.innerHTML='<div class="empty">Rides load avvaledu, malli try cheyu</div>'}}
+document.addEventListener('click',function(e){var t=e.target;
+ var card=t.closest?t.closest('[data-ride]'):null;
+ if(card){sel=card.dataset.ride;renderRides();return}
+ var place=t.dataset&&t.dataset.place;
+ if(place){document.getElementById('dropInput').value=place;toast('Drop: '+place)}
+ var p=t.closest?t.closest('[data-pay]'):null;
+ if(p){pay=p.dataset.pay;document.querySelectorAll('.pay').forEach(function(x){x.classList.toggle('on',x===p)})}});
+document.getElementById('bookRideBtn').addEventListener('click',async function(){
+ var pickup=document.getElementById('pickupInput').value.trim();
+ var drop=document.getElementById('dropInput').value.trim();
+ if(!drop){toast('Drop location cheppu');document.getElementById('dropInput').focus();return}
+ var cur=RIDES.find(function(r){return r.id===sel});
+ var otp=String(Math.floor(1000+Math.random()*9000));
+ var btn=this;btn.disabled=true;btn.textContent='Driver ni vethukuthunna…';
+ try{var r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({data:{ride:cur.name,pickup:pickup,drop:drop,amount:cur.price,payment:pay,driver:'Ravi Kumar',status:'booked'}})});
+  if(!r.ok)throw new Error('bad');
+  var dc=document.getElementById('driverCard');dc.style.display='block';
+  dc.innerHTML='<div class="row"><div class="avatar">🧑</div><div style="flex:1"><b>Ravi Kumar</b><p style="margin:3px 0">⭐ 4.8 · '+cur.name+' · TS 09 AB 1234</p><p style="margin:3px 0">'+cur.eta+' lo pickup ki vasthadu</p></div><div class="otp">'+otp+'</div></div>'
+   +'<div class="rideTracking"><div class="track"><span class="done"></span><span class="done"></span><span></span><span></span></div>'
+   +'<div class="trackLbl" style="color:#cfe8dd"><span>Booked</span><span>Driver</span><span>Trip</span><span>Done</span></div></div>'
+   +'<p style="margin:8px 0 0">Ee OTP driver ki cheppu, ride start avuthundhi</p>';
+  toast('Ride book ayindhi ✓ Driver vasthunnadu');
+ }catch(err){toast('Booking avvaledu, malli try cheyu')}
+ btn.disabled=false;renderRides()});
+document.getElementById('notifBtn').addEventListener('click',function(){show('profileView')});
+document.getElementById('profileForm').addEventListener('submit',function(e){e.preventDefault();toast('Profile save ayindhi ✓')});
+document.querySelectorAll('#bottomNav button').forEach(function(b){b.addEventListener('click',function(){show(b.dataset.view)})});
+renderRides();
+</script></body></html>`;
+}
 async function appBackendProbe(env, appId) {
   // Julie tests the delivered app backend herself: add -> list ->
   // status change -> delete, on the real records store.
@@ -12297,7 +12486,7 @@ function htmlAppCheck(html, order) {
     [/<(?:a|form)[^>]+\b(?:href|action)\s*=\s*["'](?:https?:)?\/\//i, 'external link/action URL'],
     [/@import\b/i, 'CSS @import'],
     [/\burl\s*\(/i, 'CSS url() resource'],
-    ...(isShopOrder(order) ? [] : [[/\b(?:fetch|XMLHttpRequest|WebSocket)\s*\(/, 'network call in script']]),
+    ...((isShopOrder(order) || isRideOrder(order)) ? [] : [[/\b(?:fetch|XMLHttpRequest|WebSocket)\s*\(/, 'network call in script']]),
   ];
   for (const [pattern, label] of externalPatterns) {
     if (pattern.test(source)) errors.push(label + ' is not allowed');
@@ -12419,6 +12608,20 @@ function htmlAppCheck(html, order) {
       if (!source.includes(needle)) errors.push('missing shop app element: ' + label);
     }
 
+  }
+  if (isRideOrder(order)) {
+    if (!/\/appdata\/[a-z0-9]+\/records/.test(source) && !/supabase\.co/.test(source)) errors.push('missing backend-connected data (own-server /appdata or Supabase)');
+    if (!/fetch\s*\(/.test(source)) errors.push('missing backend fetch');
+    if (!/method:\s*['"]POST['"]/.test(source)) errors.push('missing booking add (POST)');
+    if (!/method:\s*['"]DELETE['"]/.test(source)) errors.push('missing delete function');
+    if (!/method:\s*['"]PATCH['"]/.test(source) || !/status/i.test(source)) errors.push('missing status change function');
+    if (/localStorage/.test(source) && !/\/appdata\//.test(source)) errors.push('localStorage-only is not backend persist');
+    // Rapido shape: same screens/options/flow, own name/colours.
+    for (const [needle, label] of [['id="mapArea"','home map area'],['id="pickupInput"','pickup location'],['id="dropInput"','drop location'],['id="savedPlaces"','saved places'],['id="rideOptions"','ride types'],['data-ride','ride type cards'],['₹','ride prices'],['id="offersBanner"','offers'],['id="bookRideBtn"','book ride'],['id="driverCard"','driver details'],['rideTracking','ride tracking'],['id="paymentOptions"','payment option'],['id="rideHistory"','ride history'],['id="profileView"','profile page'],['id="notifications"','notifications'],['id="helpSupport"','help'],['id="safetyBox"','safety'],['id="bottomNav"','bottom navigation'],['id="appLogo"','app logo']]) {
+      if (!source.includes(needle)) errors.push('missing ride app element: ' + label);
+    }
+    for (const w of ['Bike','Auto','Cab']) if (!source.includes(w)) errors.push('missing ride type: ' + w);
+    if (/\brapido\b/i.test(source.replace(/<script[\s\S]*?<\/script>/gi,' '))) errors.push('copied brand name in app UI');
   }
   return { ok: errors.length === 0, errors };
 }
@@ -13115,16 +13318,16 @@ async function fullstackRunStage(env, u, lang, plan, stage) {
     return { status: "blocked", blocker: done.blocker || ("provider_" + ((done.provider && done.provider.status) || "network")), note: "stopped at " + (done.stage || "setup") };
   }
   // frontend
-  if (isShopOrder(plan.request || "") && !(await supabaseWiring(env, u.n).catch(() => null))) {
+  if ((isShopOrder(plan.request || "") || isRideOrder(plan.request || "")) && !(await supabaseWiring(env, u.n).catch(() => null))) {
     const appId = String(plan.id || "").replace(/[^a-z0-9]/g, "").slice(0, 40) || "julieapp";
-    const html = shopAppHtml(plan.request || "Shop app", appId);
+    const html = isRideOrder(plan.request || "") ? rideAppHtml(plan.request || "Ride app", appId) : shopAppHtml(plan.request || "Shop app", appId);
     const check = htmlAppCheck(html, plan.request || "shop orders");
     if (!check.ok) return { status: "blocked", blocker: "app_check_failed", note: check.errors.join("; ") };
     await env.KV.put(`page:${appId}`, html, { expirationTtl: 86400 * 90 });
     const proof = await appBackendProbe(env, appId);
     if (!proof.ok) return { status: "blocked", blocker: "backend_probe_failed", note: JSON.stringify(proof) };
     const sbStage = plan.stages.find(x => x.id === "supabase");
-    return { status: "done", note: "backend-connected shop app delivered + tested (template)", delivery: { url: `https://divya.n8n00101.workers.dev/p/${appId}`, appId, source: "built-in-template", backend: "own-server", proof, supabase: sbStage ? sbStage.status : "not-requested" } };
+    return { status: "done", note: "backend-connected app delivered + tested (template)", delivery: { url: `https://divya.n8n00101.workers.dev/p/${appId}`, appId, source: "built-in-template", backend: "own-server", proof, category: appCategoryOf(plan.request || ""), supabase: sbStage ? sbStage.status : "not-requested" } };
   }
   const sbWired = await supabaseWiring(env, u.n).catch(() => null);
   const sbSetup = sbWired ? await supabaseSetupState(env, u.n, sbWired.ref).catch(() => null) : null;
@@ -13193,9 +13396,10 @@ function fullstackDeliveryLine(plan, en) {
   // reading "mini lo nadusthundhi" forever (2026-12-19).
   const sbNow = (plan.stages.find(x => x.id === "supabase") || {}).status || d.supabase;
   const p = d.proof || {};
+  const checklist = (APP_CATEGORY_CHECKLIST[d.category] || APP_CATEGORY_CHECKLIST.shop).join(", ");
   return en
-    ? `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data saves online, reload/vere phone lo kuda kanipisthundhi). Checklist verify ✓ (search, categories, products, offers, cart, checkout, payment, orders tracking, profile, address, notifications, help). Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${sbNow && sbNow !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : sbNow === "done" ? " Supabase backend kuda ready ✓." : ""}`
-    : `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data online save avuthundhi, reload chesina vere phone lo open chesina kanipisthundhi). Checklist verify ✓ (search, categories, products, offers, cart, checkout, payment, orders tracking, profile, address, notifications, help). Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${sbNow && sbNow !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : sbNow === "done" ? " Supabase backend kuda ready ✓." : ""}`;
+    ? `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data saves online, reload/vere phone lo kuda kanipisthundhi). Checklist verify ✓ (${checklist}). Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${sbNow && sbNow !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : sbNow === "done" ? " Supabase backend kuda ready ✓." : ""}`
+    : `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data online save avuthundhi, reload chesina vere phone lo open chesina kanipisthundhi). Checklist verify ✓ (${checklist}). Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${sbNow && sbNow !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : sbNow === "done" ? " Supabase backend kuda ready ✓." : ""}`;
 }
 function fullstackStageLine(plan, en) {
   const names = { server: en ? "server" : "server", keys: en ? "API keys" : "API keys", supabase: "Supabase backend", frontend: en ? "frontend app" : "frontend app" };
@@ -13227,12 +13431,12 @@ function wholeTaskIdeaStages(raw) {
   if (/^\s*(how|what|why|when|where|eppudu)\b/.test(t) || /\bhow\s+to\b/.test(t)) return null;
   if (/\b(video|reel|short|thumbnail)\b/.test(t)) return null;
   const appIdea = /\b(app|application|website|site|tool)\b/.test(t) && /\b(kavali|build|create|make|develop|cheyu|cheyyi|chesko|undali|ready)\b/.test(t);
-  const bizIdea = /\b(shop|store|business|customers?|orders?|booking|expense|todo|billing|stock)\b/.test(t) && /\b(kavali|cheyu|cheyyi|chesko|undali|app)\b/.test(t);
+  const bizIdea = /\b(shop|store|business|customers?|orders?|booking|expense|todo|billing|stock|rapido|uber|ola|ride|rides)\b/.test(t) && /\b(kavali|cheyu|cheyyi|chesko|undali|app)\b/.test(t);
   if (!appIdea && !bizIdea) return null;
   const st = {
     server: /\b(online|deploy|public|customers?|users?|andharu|everyone)\b/.test(t),
     keys: /\b(ai|chat|smart|voice|photo|image)\b/.test(t),
-    supabase: /\b(data|save|login|users?|customers?|orders?|database|db|records?|history)\b/.test(t),
+    supabase: /\b(data|save|login|users?|customers?|orders?|database|db|records?|history|rapido|uber|ola|ride|rides|booking)\b/.test(t),
     frontend: true,
   };
   const stages = ["server", "keys", "supabase", "frontend"].filter(k => st[k]);
@@ -13316,7 +13520,7 @@ const APP_INTAKE_Q = [
 function appIntakePlanText(rec, en) {
   const all = [rec.request, ...(rec.answers || [])].join(" ");
   const nameM = all.match(/(?:app\s+)?peru\s*[:\-]?\s*([A-Za-z][A-Za-z0-9 ]{1,28})/i);
-  const ref = /\b(zomato|swiggy)\b/i.test(all) ? (en ? "reference-app layout: same major options/landmarks, places changed, box sizes different, own name and content" : "reference app layout: major options/landmarks same, places change, box sizes different, mana peru/content") : (en ? "clean professional design" : "clean professional design");
+  const ref = /\b(zomato|swiggy|rapido|uber|ola)\b/i.test(all) ? (en ? "reference-app layout: same major options/landmarks, places changed, box sizes different, own name and content" : "reference app layout: major options/landmarks same, places change, box sizes different, mana peru/content") : (en ? "clean professional design" : "clean professional design");
   const feats = ["products", "cart", "payment", "orders", "login", "search", "booking"].filter(f => new RegExp("\\b" + f + "\\b", "i").test(all));
   const data = /\b(data|save|online|orders?)\b/i.test(all);
   const checklist = APP_CATEGORY_CHECKLIST[appCategoryOf(all)].join(', ');
@@ -13327,7 +13531,7 @@ function appIntakePlanText(rec, en) {
 async function appIntakeBuild(env, u, lang, rec, source) {
   const answers = (rec.answers || []).join("\n");
   const request = (rec.request + "\nUser answers:\n" + answers).slice(0, 1200);
-  let stages = wholeTaskIdeaStages(request) || (isShopOrder(request) || /\b(data|save|online|orders?)\b/i.test(request) ? ["supabase", "frontend"] : ["frontend"]);
+  let stages = wholeTaskIdeaStages(request) || (isShopOrder(request) || isRideOrder(request) || /\b(data|save|online|orders?)\b/i.test(request) ? ["supabase", "frontend"] : ["frontend"]);
   await env.KV.delete(`appintake:${u.n}`).catch(() => {});
   return wholeTaskStart(env, u, lang, request, stages, source || "app-intake-allow");
 }
@@ -13499,7 +13703,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // skips questions; Julie decides and builds.
   if (appIntakeNeeded(raw, it)) return appIntakeStart(env, u, raw, lang);
   if (appSelfDecide(raw) && /\b(app|application|website|site)\b/i.test(raw) && /\b(kavali|undali|build|cheyu|cheyyi)\b/i.test(raw) && !(it && it.kind === "fullstack")) {
-    const stages = wholeTaskIdeaStages(raw) || (isShopOrder(raw) ? ["supabase", "frontend"] : ["frontend"]);
+    const stages = wholeTaskIdeaStages(raw) || ((isShopOrder(raw) || isRideOrder(raw)) ? ["supabase", "frontend"] : ["frontend"]);
     return wholeTaskStart(env, u, lang, raw, stages, "app-self-decide");
   }
   // Idea order: user said only the idea; Julie decides the stages and

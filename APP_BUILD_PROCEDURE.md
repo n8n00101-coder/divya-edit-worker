@@ -60,3 +60,17 @@ Plan lo checklist chupinchali, build tarvatha checklist verify chesi
 deliver cheyyali. Enforcement: `APP_CATEGORY_CHECKLIST` +
 htmlAppCheck gates (offersBanner/paymentOptions/notifications/
 helpSupport/addressBook/chips) + template sections + delivery line.
+
+## Ride app — Rapido shape (Ajju 2026-12-19 08:30)
+"Rapido app lantidhi, same as it is undali, colours maatrame change,
+options boxes sizes maatrame change, peru/logo maatrame manadhi."
+Same screens, same options, same flow: home map area, pickup/drop,
+saved places, ride types (bike/auto/cab, price + ETA), offers,
+payment option, book ride, driver details + OTP, ride tracking/
+status (booked → driver coming → on trip → completed), ride
+history, profile, notifications, help/safety, bottom navigation
+(Home / My Rides / Profile). Colours different (Rapido yellow kaadhu),
+box sizes different, own name/logo (Mana Ride), copied brand vaddu.
+Booking data backend lo save avvali; add/list/status/delete proof.
+Enforcement: `isRideOrder` + `rideAppHtml` + htmlAppCheck ride gates
++ APP_CATEGORY_CHECKLIST.ride + fullstack delivery.

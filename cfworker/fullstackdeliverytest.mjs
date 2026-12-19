@@ -125,5 +125,29 @@ check(!/backend|frontend|database|save avuthayi|save avuthundhi|online save/i.te
 { const p2 = pendingOf(u.num, "fullstack"); p2.stages.find(x=>x.id==="supabase").status = "done"; delete p2.stages.find(x=>x.id==="supabase").blocker; store.set(`chatjob:${p2.id}`, JSON.stringify(p2));
   const rs = await chat(u, "fullstack status entha ayindhi");
   check(!/mini lo nadusthundhi/.test(rs.json.reply||"") && /Supabase backend kuda ready/.test(rs.json.reply||""), "supabase-done delivery line not stale", rs.json.reply); }
+
+// Rapido-shape ride app (Ajju 2026-12-19 08:30): same screens/options/
+// flow, colours + box sizes maatrame change, peru/logo manadhi.
+{ const u2 = freshUser();
+  let r2 = await chat(u2, "Rapido app lantidhi build cheyu, same as it is undali, same screens same options same flow, colours maatrame change, options boxes sizes maatrame change, peru logo maatrame manadhi. Nuvve decide chesi build cheyu, questions adagaku, backend frontend anni nuvve cheyu, data save avvali, online undali, test chesi ivvu");
+  if (r2.json && r2.json.needs_allow) r2 = await chat(u2, "allow");
+  console.log("ride reply:", r2.json && r2.json.reply);
+  const plan2 = pendingOf(u2.num, "fullstack");
+  const fe2 = plan2 && plan2.stages.find(x=>x.id==="frontend");
+  check(fe2 && fe2.status==="done" && fe2.delivery && fe2.delivery.url.includes("/p/"), "ride frontend delivered with link", fe2);
+  check(fe2 && fe2.delivery.proof.ok, "ride Julie CRUD proof ok", fe2 && fe2.delivery);
+  check(/App ready/.test(r2.json.reply||"") && /ride types/.test(r2.json.reply||""), "ride chat delivery + checklist", r2.json.reply);
+  const page2 = await call("GET", `/p/${fe2.delivery.appId}`);
+  check(page2.status===200 && /<title>Mana Ride<\/title>/.test(page2.text), "ride proper app name", page2.text.slice(0,200));
+  for (const el of ["mapArea","pickupInput","dropInput","savedPlaces","rideOptions","data-ride","offersBanner","bookRideBtn","driverCard","rideTracking","paymentOptions","rideHistory","profileView","notifications","helpSupport","safetyBox","bottomNav","Bike","Auto","Cab","₹49"]) check(page2.text.includes(el), "ride UI element "+el);
+  const vis2 = page2.text.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]+>/g," ");
+  check(!/backend|frontend|database|server connected|rapido/i.test(vis2), "ride no technical/brand text in UI", vis2.slice(0,300));
+  const a2 = await call("POST", `/appdata/${fe2.delivery.appId}/records`, {data:{ride:"Bike",pickup:"Home",drop:"Market",amount:49}});
+  check(a2.status===201, "ride booking add", a2);
+  const pa2 = await call("PATCH", `/appdata/${fe2.delivery.appId}/records/${a2.json.record.id}`, {status:"completed"});
+  check(pa2.json.record.status==="completed", "ride status", pa2.json);
+  const d2 = await call("DELETE", `/appdata/${fe2.delivery.appId}/records/${a2.json.record.id}`);
+  check(d2.json.ok, "ride delete", d2.json);
+}
 console.log(`\n${passes} pass, ${fails} fail`);
 process.exit(fails?1:0);
