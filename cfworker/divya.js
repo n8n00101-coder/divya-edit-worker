@@ -22752,18 +22752,17 @@ async function cfDirectDeploy(env, n, email, serverName, curServers) {
 // cron, no session/user step needed. Bounded attempts + throttle.
 async function ownServerRetrySweep(env) {
   let keys = [];
-  try { keys = ((await env.KV.list({ prefix: "setupconsent:", limit: 50 })).keys || []).map(k => k.name); } catch { return; }
+  try { keys = ((await env.KV.list({ prefix: "setupconsent:", limit: 200 })).keys || []).map(k => k.name); } catch { return; }
   for (const k of keys) {
     const n = k.slice("setupconsent:".length);
     try {
       const consent = parseRec(await env.KV.get(k));
       const dbg = async (why) => { try { const prev = parseRec(await env.KV.get(`ownretrydbg:${n}`)); if (prev && prev.why === why && Date.now() - (prev.at || 0) < 6 * 3600000) return; await env.KV.put(`ownretrydbg:${n}`, JSON.stringify({ why, at: Date.now() }), { expirationTtl: 86400 }); } catch {} }; // quota audit: was a DO write per consent user per */15 cron + per /health sweep, same why forever
       if (!consent || !/server/.test(String(consent.scope || ""))) { await dbg("no-server-consent"); continue; }
-      if (!consent.at || Date.now() - consent.at > 86400 * 7 * 1000) { await dbg("consent-stale"); continue; }
+      if (!consent.at || Date.now() - consent.at > 86400 * 30 * 1000) { await dbg("consent-stale"); continue; } // one Allow standing: 7d stale autobackup ni aapedhi
       const email = String(consent.email || "").trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { await dbg("no-email"); continue; }
       const marker = parseRec(await env.KV.get(`ownretry:${n}`)) || { attempts: 0, at: 0 };
-      if (marker.attempts >= 6 || Date.now() - (marker.at || 0) < 3 * 60000) { await dbg("throttled-" + (marker.attempts || 0)); continue; }
       const cf = await openKeyAny(env, n, "cloudflare", email).catch(() => ({ key: "" }));
       if (!cf.key) { const t = await ownServerPhoneTaskCreate(env, { n, acct: { email } }, email, "julie-own-test").catch(() => null); await dbg(t ? ("mini-task-created-" + t.id) : "mini-task-not-created"); continue; }
       const cur = await serversList(env, n).catch(() => ({ servers: [] }));
@@ -22816,6 +22815,7 @@ async function ownServerRetrySweep(env) {
         } catch {}
         await dbg("healthy-exists:" + cur.servers.map(sv => String(sv.base || "")).join(",")); continue;
       }
+      if (marker.attempts >= 6 || Date.now() - (marker.at || 0) < 3 * 60000) { await dbg("throttled-" + (marker.attempts || 0)); continue; }
       const chain = parseRec(await env.KV.get(`setupchain:${n}`));
       if (chain && chain.current) { const cj = parseRec(await env.KV.get(`setupjob:${chain.current}`)); if (cj && ["queued", "running", "paused"].includes(cj.state)) { await dbg("chain-live-" + cj.state); continue; } }
       await env.KV.put(`ownretry:${n}`, JSON.stringify({ attempts: (marker.attempts || 0) + 1, at: Date.now() }), { expirationTtl: 86400 * 7 });
