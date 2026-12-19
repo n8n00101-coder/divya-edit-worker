@@ -28,7 +28,10 @@ const code = [
  fn("parseRec"), fn("pendNewestAsk"), fn("uploadConfirmText"), fn("chatUploadPick"), fn("chatUpload"), fn("runUpload"),
  grab(/const STOP_PROD_RX = [^;]+;/), fn("isNegatedStop"), fn("isStopIntent"), fn("isBareStop"), fn("waStopKind"),
  "const cancelActiveJob = async()=>globalThis.__cxl||null; const waStopBrowserJob = async()=>globalThis.__bst||null; const stopReply = ()=> 'stopped';",
- fn("closeWholeTaskPend"), fn("wholeTaskAnswerKind"), fn("disarmSetupAsks"), fn("stopKindReply"),
+ fn("closeWholeTaskPend"), fn("wholeTaskAnswerKind"),
+ grab(/const PEND_KINDS = \[[^\]]*\];/), fn("pendKindsInText"), fn("pendStagesInText"), fn("closeChatPend"),
+ "const fullstackPlanSave=async(env,plan)=>plan;", fn("closeFullstackStage"), fn("onlyCheyyakuStop"),
+ fn("disarmSetupAsks"), fn("stopKindReply"),
 ].join("\n");
 let F;
 try { F = new Function(code + "; return {chatUpload, stopKindReply}")(); }

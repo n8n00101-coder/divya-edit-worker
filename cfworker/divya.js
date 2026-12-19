@@ -7828,6 +7828,11 @@ async function waJobStatusReply(env, user) {
       const topic = appjob && appjob.brief ? String(appjob.brief).replace(/^(AUTO|topic[:\s]*)/i, "").slice(0, 80) : "";
       return `Nee video inka tayaru avuthondi${topic ? ` — ${topic}` : ""}. Start ayyi ${mins} min ayindhi. Ready ayina ventane ikkade pampistha.`;
     }
+    // dec19 pend-kind parity: pending fullstack/server/supabase/app
+    // work is live state — generic status must name it, never
+    // "em job run avvatledhu" while repeat says already-running.
+    const pendLive = await pendLiveKinds(env, user).catch(() => []);
+    if (pendLive.length) return `Pending pani undhi — ${pendLive.join(", ")} naa pani ga save ayyindhi, inka finish avvaledu. Ayyaka ikkade cheptha; aapali ante '${pendLive[0]} aapu' ani cheppu.`;
     const fin = parseRec(await env.KV.get(`setupdone:${user}`));
     if (fin && fin.at && Date.now() - fin.at < 86400e3) return waSetupDoneLine(fin);
     const last = (await histList(env, user, 1).catch(() => []))[0];
@@ -8018,6 +8023,108 @@ function wholeTaskAnswerKind(text, stages) {
   const rest = t.replace(/[.!?]/g, " ").split(/\s+/).filter(w => w && !["vaddu","vaddhu","oddu","cheyyaku","cheyaku","cheyyoddu","cheyoddu","kaadhu","kadhu","ledhu","ledu","ivvanu","aapu","aapeyi","aapeyyi","aapey","stop","cancel","bandh","sare","sari","ok","okay","avunu","please","cheyu","cheyyi","adhi","idi","anni"].includes(w));
   return rest.length ? "other" : "own";
 }
+
+// dec19 pend-kind parity: chatpending fullstack/server/supabase/app
+// records are pending WORK, not asks. Pre-fix an own-kind stop or
+// decline ("server aapu", "app vaddu", bare/anni aapu) never closed
+// them — the reply said "em run avvatledhu" while repeat/status kept
+// calling the zombie pending already-running/pending, and a decline
+// fell to the brain. Wrong-kind messages must preserve them; an
+// own-kind stop/decline closes exactly that kind; a stage stop
+// inside a fullstack plan closes only that stage.
+const PEND_KINDS = ["fullstack", "server", "supabase", "app"];
+function pendKindsInText(text) {
+  const t = String(text || "").toLowerCase();
+  const kinds = [];
+  if (/\bfull[\s-]?stack\b/.test(t)) kinds.push("fullstack");
+  if (/\bservers?\b|\bcloudflare\b/.test(t)) kinds.push("server");
+  if (/\bsupabase\b|\bbackend\b|\bdatabase\b/.test(t)) kinds.push("supabase");
+  if (/\b(app|application|frontend)\b/.test(t)) kinds.push("app");
+  return kinds;
+}
+function pendStagesInText(text) {
+  const t = String(text || "").toLowerCase();
+  const st = [];
+  if (/\bservers?\b|\bcloudflare\b/.test(t)) st.push("server");
+  if (/\b(api\s*)?keys?\b/.test(t)) st.push("keys");
+  if (/\bsupabase\b|\bbackend\b|\bdatabase\b/.test(t)) st.push("supabase");
+  if (/\b(app|application|frontend)\b/.test(t)) st.push("frontend");
+  return st;
+}
+async function closeChatPend(env, user, kinds) {
+  const closed = [];
+  for (const kind of kinds || []) {
+    try {
+      const pid = await env.KV.get(`chatpending:${user}:${kind}`).catch(() => null);
+      if (!pid) continue;
+      const rec = parseRec(await env.KV.get(`chatjob:${pid}`).catch(() => null));
+      if (!rec || !["pending", "running", "blocked"].includes(rec.state || "pending")) continue;
+      rec.state = "cancelled"; rec.upd = Date.now();
+      if (Array.isArray(rec.stages)) rec.stages = rec.stages.map(x => ["pending", "running", "blocked"].includes(x.status) ? { ...x, status: "cancelled" } : x);
+      await env.KV.put(`chatjob:${pid}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 }).catch(() => {});
+      await env.KV.delete(`chatpending:${user}:${kind}`).catch(() => {});
+      closed.push(kind);
+    } catch {}
+  }
+  return closed;
+}
+async function closeFullstackStage(env, user, stage) {
+  try {
+    const pid = await env.KV.get(`chatpending:${user}:fullstack`).catch(() => null);
+    if (!pid) return false;
+    const plan = parseRec(await env.KV.get(`chatjob:${pid}`).catch(() => null));
+    if (!plan || !Array.isArray(plan.stages)) return false;
+    const st = plan.stages.find(x => x.id === stage);
+    if (!st || !["pending", "running", "blocked"].includes(st.status)) return false;
+    st.status = "cancelled"; delete st.blocker;
+    // Last live stage cancelled = the plan itself is closed, never a
+    // zombie pointer repeat/status keep calling running.
+    if (!plan.stages.some(x => ["pending", "running", "blocked"].includes(x.status))) {
+      return (await closeChatPend(env, user, ["fullstack"])).length > 0;
+    }
+    await fullstackPlanSave(env, plan);
+    return true;
+  } catch { return false; }
+}
+async function pendLiveKinds(env, user) {
+  const live = [];
+  for (const kind of PEND_KINDS) {
+    try {
+      const pid = await env.KV.get(`chatpending:${user}:${kind}`).catch(() => null);
+      if (!pid) continue;
+      const rec = parseRec(await env.KV.get(`chatjob:${pid}`).catch(() => null));
+      if (rec && ["pending", "running", "blocked"].includes(rec.state || "pending")) live.push(kind);
+    } catch {}
+  }
+  return live;
+}
+// A short kind-named decline ("server vaddu", "app allow vaddu",
+// "supabase cheyyaku", "keys vaddu" over a fullstack plan) closes
+// THAT pending work/stage. Another kind named, a positive order, or
+// nothing of that kind pending = not this handler (null).
+function onlyCheyyakuStop(text) { return !/\b(stop|aapu|aapeyi|aapeyyi|aapey|aapandi|cancel|bandh)\b/i.test(String(text || "")); }
+async function pendDeclineReply(env, user, text, lang) {
+  const en = lang === "en";
+  const t = String(text || "").trim().toLowerCase();
+  if (!t || t.split(/\s+/).length > 6) return null;
+  if (/\b(aapaku|aapoddu|aapeyaku|aapeyoddu)\b/.test(t)) return null;
+  if (!/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu|ivvanu|ivvalenu)\b/.test(t)) return null;
+  if (/\b(video|reel|short|upload|post|plugin|voice|youtube|instagram|insta|account|mini|status|resume|continue|repeat|retry|browse|browser|reminder)\b/.test(t)) return null;
+  if (/\b(cheyu|cheyyi|chey|create|start)\b/.test(t)) return null;
+  const kinds = pendKindsInText(t);
+  const stages = pendStagesInText(t);
+  if (!kinds.length && !stages.includes("keys")) return null;
+  const closed = await closeChatPend(env, user, kinds);
+  const stageClosed = [];
+  if (!closed.includes("fullstack")) {
+    for (const st of stages) if (await closeFullstackStage(env, user, st)) stageClosed.push(st);
+  }
+  if (!closed.length && !stageClosed.length) return null;
+  const names = [...closed, ...stageClosed.map(x => "fullstack " + x + " stage")].join(", ");
+  return en
+    ? `Okay, stopped — I cancelled the pending ${names} work. Nothing else was stopped; tell me again whenever you want it.`
+    : `Sare, aapesa — pending ${names} pani cancel chesa. Vere pani em aapaledhu; malli kavali ante cheppu.`;
+}
 // Disarm every waiting setup ask record for this user. A setup-kind
 // stop keeps a whole-task ask (its stages are wider than setup);
 // anni/bare stop (all=true) disarms that too. Returns had-any.
@@ -8110,6 +8217,41 @@ async function stopKindReply(env, user, text, lang) {
       const bst = await waStopBrowserJob(env, user, kind === "app" ? "app" : "setup").catch(() => null);
       return bst || (en ? "Okay, I stopped — nothing started. Tell me again whenever you want it." : "Sare, aapesa — em start cheyyaledhu. Malli kavali ante cheppu.");
     } }
+  // dec19 pend-kind parity: a kind/stage-named stop closes exactly
+  // that pending work (and that stage inside a fullstack plan) plus
+  // its running machinery — pre-fix "server/app/supabase/fullstack
+  // aapu" said "em run avvatledhu" and left the pending record a
+  // zombie. Nothing of that kind live = fall through to the
+  // established branches (setup-ask disarm, honest not-running).
+  { const named = pendKindsInText(text);
+    const stages = pendStagesInText(text);
+    if ((named.length || stages.includes("keys")) && !/\b(anni|motham|mottham|everything|all)\b/i.test(text)) {
+      const closed = await closeChatPend(env, user, named).catch(() => []);
+      const stageClosed = [];
+      if (!closed.includes("fullstack")) {
+        for (const st of stages) if (await closeFullstackStage(env, user, st).catch(() => false)) stageClosed.push(st);
+      }
+      let hadIntake = false;
+      if (named.includes("app") && !onlyCheyyakuStop(text) && (await env.KV.get(`appintake:${user}`).catch(() => null))) {
+        await env.KV.delete(`appintake:${user}`).catch(() => {}); hadIntake = true;
+      }
+      const bstParts = [];
+      if (/\b(video|reel|short)\b/i.test(text)) { const c = await cancelActiveJob(env, user).catch(() => null); if (c) bstParts.push(stopReply(c, false)); }
+      const scopes = [];
+      if (named.some(k => ["server", "supabase"].includes(k)) || stages.includes("keys")) scopes.push("setup");
+      if (named.includes("app")) scopes.push("app");
+      for (const sc of scopes) { const b = await waStopBrowserJob(env, user, sc).catch(() => null); if (b) bstParts.push(b); }
+      if (closed.length || stageClosed.length || hadIntake || bstParts.length) {
+        const names = [...closed, ...stageClosed.map(x => "fullstack " + x + " stage")].join(", ");
+        const note = names
+          ? (en ? ` I cancelled the pending ${names} work too.` : ` Pending ${names} pani kuda cancel chesa.`)
+          : hadIntake ? (en ? " The waiting app question is cancelled too." : " Wait chesthunna app question kuda cancel chesa.") : "";
+        if (bstParts.length) return bstParts.join(" ") + note;
+        return en
+          ? `Okay, stopped —${names ? ` I cancelled the pending ${names} work.` : " nothing started."} Nothing else was stopped; tell me again whenever you want it.`
+          : `Sare, aapesa —${names ? ` pending ${names} pani cancel chesa.` : " em start cheyyaledhu."} Vere pani em aapaledhu; malli kavali ante cheppu.`;
+      }
+    } }
   const redo = /\b(malli|redo|again)\b/i.test(text);
   // "server setup cheyyaku" is a negated ORDER (don't do it), not a
   // stop of running work: with nothing of that kind running it
@@ -8151,6 +8293,10 @@ async function stopKindReply(env, user, text, lang) {
   }
   const cxl = await cancelActiveJob(env, user).catch(() => null);
   const bst = await waStopBrowserJob(env, user, "all").catch(() => null);
+  // dec19 pend-kind parity: bare/anni stop closes every pending
+  // fullstack/server/supabase/app record too — no zombie pending.
+  const closedPend = await closeChatPend(env, user, PEND_KINDS).catch(() => []);
+  const pendNote = closedPend.length ? (en ? ` I cancelled the pending ${closedPend.join(", ")} work too.` : ` Pending ${closedPend.join(", ")} pani kuda cancel chesa.`) : "";
   // dec19 setup-ask wrong-kind: anni/bare stop disarms a waiting
   // setup ask/retry/mail ask too (same stray-"sare" trap).
   const hadAsk = !onlyCheyyaku && await disarmSetupAsks(env, user, true).catch(() => false);
@@ -8161,9 +8307,10 @@ async function stopKindReply(env, user, text, lang) {
   const hadUp = (await env.KV.get(`uppend:${user}`).catch(() => null)) || (await env.KV.get(`uppick:${user}`).catch(() => null));
   if (hadUp && (cxl || bst || !onlyCheyyaku)) { await env.KV.delete(`uppend:${user}`).catch(() => {}); await env.KV.delete(`uppick:${user}`).catch(() => {}); }
   const upNote = hadUp && (cxl || bst) ? (en ? " The pending upload confirm is cancelled too — it will not post." : " Pending upload confirm kuda cancel chesa — post avvadu.") : "";
-  if (cxl && bst) return stopReply(cxl, redo) + " " + bst + upNote;
-  if (bst) return bst + upNote;
-  if (cxl) return stopReply(cxl, redo) + upNote;
+  if (cxl && bst) return stopReply(cxl, redo) + " " + bst + upNote + pendNote;
+  if (bst) return bst + upNote + pendNote;
+  if (cxl) return stopReply(cxl, redo) + upNote + pendNote;
+  if (closedPend.length) return (en ? `Okay, stopped — I cancelled the pending ${closedPend.join(", ")} work. Tell me again whenever you want it.` : `Sare, aapesa — pending ${closedPend.join(", ")} pani cancel chesa. Malli kavali ante cheppu.`) + upNote;
   if (hadUp && !onlyCheyyaku) return en ? "Okay — upload cancelled, I won't post it." : "Sare — upload cancel chesa, post cheyanu.";
   if (hadPend) return en ? "Okay — stopped. The waiting video question is cancelled too; nothing will start." : "Sare — aapesa. Wait chesthunna video question kuda cancel chesa; em start avvadu.";
   if (hadAsk) return en ? "Okay — stopped. The waiting setup Allow is cancelled too; nothing will start." : "Sare — aapesa. Wait chesthunna setup Allow kuda cancel chesa; em start avvadu.";
@@ -8178,6 +8325,7 @@ async function negStopReply(env, user, lang) {
   let live = false;
   try { live = !!(await env.KV.get(`setupchain:${user}`)) || !!(await env.KV.get(`busy:${user}`)); } catch {}
   if (!live) { try { const aj = await agentJobFor(env, user).catch(() => null); live = !!(aj && ["queued", "running"].includes(aj.state)); } catch {} }
+  if (!live) { try { live = (await pendLiveKinds(env, user)).length > 0; } catch {} }
   if (live) return en ? "Okay, I won't stop it — the running work continues as it is." : "Sare, aapaledhu — nadusthunna pani alaage continue avuthundhi.";
   return en ? "Okay, nothing is running right now to stop." : "Sare — ippudu run avuthunna pani em ledu, aapadaniki em ledu.";
 }
@@ -8505,6 +8653,13 @@ async function waResumeReply(env, user, lang) {
   if (found && found.j && found.j.state === "paused") return waContinueBrowserJob(env, user);
   if (found && found.j && ["running", "queued"].includes(found.j.state)) return waJobStatusReply(env, user);
   if (await env.KV.get(`setupchain:${user}`).catch(() => null)) return waJobStatusReply(env, user);
+  // dec19 pend-kind parity: pending work is not paused — resume
+  // names it and continues the same record, no duplicate, never
+  // "paused job em ledu" while the pending kind waits.
+  const pendLive = await pendLiveKinds(env, user).catch(() => []);
+  if (pendLive.length) return lang === "en"
+    ? `Your pending ${pendLive.join(", ")} work is saved and continues as the same work — no duplicate started. I will report here when it finishes.`
+    : `Nee pending ${pendLive.join(", ")} pani save ayyi undhi, adhe pani continue avuthundhi — duplicate start cheyyaledhu. Ayyaka ikkade cheptha.`;
   return lang === "en" ? "There is no paused job to continue. Tell me the new work — setup, keys, server, app — and I will start it here myself." : "Continue cheyadaniki paused job em ledu. Kotha pani start cheyala ante cheppu — setup, keys, server, app, edi ayina ikkade start chestha.";
 }
 // dec19 app-chat parity: typed retry in APP chat reached no handler
@@ -15462,6 +15617,13 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
         if (hadAsk) return { reply: en ? "Okay, I did not start the setup. Say \"setup cheyu\" whenever you want it and I will ask here." : "Sare, setup start cheyyaledhu. Kavali ante 'setup cheyu' ani cheppu, ikkade adugutha.", intent: "keys", pending: false };
       }
     } }
+  // dec19 pend-kind parity: a kind-named decline closes that
+  // pending fullstack/server/supabase/app work (or fullstack stage)
+  // — after whole-task/setup/intake asks (their decline wins), never
+  // the brain, never a zombie pending. WA reaches this via explicit;
+  // app cheyyaku forms are claimed here too, same close.
+  { const pd = await pendDeclineReply(env, u.n, raw, lang).catch(() => null);
+    if (pd) return { reply: pd, intent: "stop", pending: false }; }
   // dec19 loop app-chat parity: stop / skip / resume / retry /
   // status during setup existed on WA only — in app chat "aapu"
   // stopped at most browse/agent (never the chain/video), typed

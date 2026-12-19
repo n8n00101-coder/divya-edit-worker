@@ -37,7 +37,10 @@ const code = [
  "const browseJobFor=async()=>globalThis.__st.browse||null;",
  "const agentJobFor=async()=>globalThis.__st.agent||null;",
  "const setupJournal=async()=>{}; const putSetupDone=async()=>true;",
- fn("waStopBrowserJob"), fn("closeWholeTaskPend"), fn("wholeTaskAnswerKind"), fn("disarmSetupAsks"), fn("stopKindReply"), fn("negStopReply"),
+ fn("waStopBrowserJob"), fn("closeWholeTaskPend"), fn("wholeTaskAnswerKind"),
+ grab(/const PEND_KINDS = \[[^\]]*\];/), fn("pendKindsInText"), fn("pendStagesInText"), fn("closeChatPend"),
+ "const fullstackPlanSave=async(env,plan)=>plan;", fn("closeFullstackStage"), fn("pendLiveKinds"), fn("onlyCheyyakuStop"),
+ fn("disarmSetupAsks"), fn("stopKindReply"), fn("negStopReply"),
 ].join("\n");
 const F = new Function(code + "; return {explicitChatIntent,waRetryKind,waSkipKind,waResumeKind,waRepeatKind,isStopIntent,isBareStop,isNegatedStop,waStopKind,waStatusKind,waStateKind,stopKindReply,negStopReply}")();
 let pass = 0, fail = 0; const fails = [];
