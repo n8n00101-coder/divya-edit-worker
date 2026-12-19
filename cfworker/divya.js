@@ -1217,7 +1217,7 @@ async function handle(env, m) {
       const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
       return say(env, user, a2);
     }
-    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
+    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text) && !paymailTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
       const a2 = await stopKindReply(env, user, text, "te").catch(() => null);
       if (a2) {
         const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
@@ -11270,6 +11270,7 @@ async function rremSweep(env, nowMs) {
 
 function ruleIntent(text) {
   let t = text.trim().replace(/[.!?।]+$/, ""); let m;
+  if (typeof paymailTestKind === "function" && paymailTestKind(text)) return null; // dec19: "whatsapp test cheyu" is a record probe, never a message to "test" 
   // Last mention wins (2026-12-19 routneg probe): "mini vaddu mini
   // open cheyu" opened a target literally named "mini vaddu mini".
   // Drop a leading refused clause when its subject is named again
@@ -11771,6 +11772,7 @@ function waSelfIntent(t) {
   if (typeof acctTestKind === "function" && acctTestKind(t)) return ""; // dec19: youtube/instagram/mini/account test is a real record-probe order, not a secret ask
   if (typeof uploginTestKind === "function" && uploginTestKind(t)) return ""; // dec19: upload/post/login test is a real record-probe order, not a secret ask
   if (typeof dlshareTestKind === "function" && dlshareTestKind(t)) return ""; // dec19: download/share/backup/otp/verify test is a real record-probe order (no code sent/shown), not a secret ask
+  if (typeof paymailTestKind === "function" && paymailTestKind(t)) return ""; // dec19: payment/token/balance/gmail/whatsapp test is a real record-probe order (no order/mail/message), not a secret ask
   // dec19 setup-ask wrong-kind: "keys vaddu / keys aapu" declines or
   // stops the setup ask/chain — the sensitive gate stole it ("app
   // lone cheyyali") and the ask stayed armed. Delete/password/
@@ -16218,6 +16220,158 @@ async function dlshareTestReply(env, u, raw, lang) {
   await record("pass", acct.name || uid);
   return { reply: en ? `Verify test pass ✓ — your verified phone record${acct.name ? ` (${acct.name})` : ""} and its link record match. No verification was started for this test.` : `Verify test pass ✓ — nee verified phone record${acct.name ? ` (${acct.name})` : ""} mariyu link record match avuthunnayi. Ee test kosam verification em start cheyyaledhu.`, intent: "dlsharetest", pending: false };
 }
+// dec19 payment/token/balance/gmail/whatsapp test-order handler:
+// same family as dlshare test — typed test orders used to drop
+// to brain, the WA sensitive gate ("payment"), the WA balance
+// answer ("token/balance test") or the WhatsApp-message route
+// ("whatsapp test cheyu" -> message to "test"), and a test
+// decline could cancel other work. Run now really probes
+// existing records only: paylast+payorder / gateway config
+// (payment — no order is ever made, key material never shown),
+// tokBalance records (token/balance — a corrupt pool record is
+// a fail, counts are the user's own), gaccts gmail record
+// (gmail — expired is a fail, unknown state is pending-honest,
+// no mail is read), walink record (whatsapp — an account with
+// no link is a fail, no message/mini is started). Nothing on
+// record / still pending = honest line, never fake pass.
+// Declining/stopping the TEST never touches other work.
+// "... test feature kavali" is not a test run.
+function paymailTestKind(raw) {
+  const t = String(raw || "").toLowerCase().trim();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  if (!/\b(?:test|check)\b/.test(t)) return null;
+  const kinds = [];
+  if (/\bpayment\b/.test(t)) kinds.push("payment");
+  if (/\btokens?\b/.test(t)) kinds.push("token");
+  if (/\bbalance\b/.test(t)) kinds.push("balance");
+  if (/\bgmail\b/.test(t)) kinds.push("gmail");
+  if (/\bwhatsapp\b/.test(t)) kinds.push("whatsapp");
+  if (kinds.length !== 1) return null;
+  const kind = kinds[0];
+  const kw = kind === "token" ? "tokens?" : kind;
+  if (!new RegExp(`\\b${kw}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kw}\\b`).test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|list|open|kavali|chesi|chesko|pettu|pampu|pampinchu|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|aapaku|aapoddu)\b/.test(t)) return null;
+  let action = "run";
+  if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
+  else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
+  else if (/\b(?:aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/.test(t)) action = "stop";
+  else if (/\b(?:enti|emiti|ela|enduku|enni|entha)\b/.test(t)) return null;
+  return { kind, action };
+}
+async function paymailTestReply(env, u, raw, lang) {
+  const hit = paymailTestKind(raw);
+  if (!hit) return null;
+  const { kind, action } = hit;
+  const en = lang === "en";
+  const record = async (state, detail) => { await env.KV.put(`paymailtest:${u.n}:${kind}`, JSON.stringify({ state, detail: detail || "", at: Date.now() }), { expirationTtl: 86400 * 90 }).catch(() => {}); };
+  const busy = !!(await env.KV.get(`busy:${u.n}`).catch(() => null));
+  const uppend = parseRec(await env.KV.get(`uppend:${u.n}`).catch(() => null));
+  const ask = parseRec(await env.KV.get(`chatsetupask:${u.n}`).catch(() => null));
+  let pendLive = false;
+  for (const k of ["screen-task", "app", "wholetask", "server", "supabase"]) {
+    const id = await env.KV.get(`chatpending:${u.n}:${k}`).catch(() => null);
+    const rec = id ? parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null)) : null;
+    if (rec && ["pending", "running"].includes(rec.state || "pending")) pendLive = true;
+  }
+  const otherLive = busy || !!uppend || freshPendingAsk(ask) || pendLive;
+  if (action === "decline" || action === "stop") {
+    await record(action === "stop" ? "stopped" : "declined");
+    const head = action === "stop"
+      ? (en ? `Okay, I stopped the ${kind} test — nothing was tested.` : `Sare, ${kind} test aapesa — em test cheyyaledhu.`)
+      : (en ? `Okay, I did not run the ${kind} test.` : `Sare, ${kind} test cheyyaledhu.`);
+    const tail = otherLive ? (en ? " The other work itself is still going — I did not stop that." : " Vere pani alaage undhi — adhi aapaledhu.") : "";
+    return { reply: head + tail, intent: "paymailtest", pending: false };
+  }
+  if (action === "status") {
+    const rec = parseRec(await env.KV.get(`paymailtest:${u.n}:${kind}`).catch(() => null));
+    if (!rec || !rec.state) return { reply: en ? `I have not run a ${kind} test yet — say '${kind} test cheyu' and I will probe the record myself.` : `Inka ${kind} test run cheyyaledhu — '${kind} test cheyu' ani cheppu, nene record probe chestha.`, intent: "paymailtest", pending: false };
+    const line = rec.state === "pass" ? `Last ${kind} test: pass ✓`
+      : rec.state === "fail" ? (en ? `Last ${kind} test: fail ✗ — ${rec.detail || "probe failed"}` : `Last ${kind} test: fail ✗ — ${rec.detail || "probe fail ayyindhi"}`)
+      : (en ? `Last ${kind} test: ${rec.state} — nothing was tested.` : `Last ${kind} test: ${rec.state} — em test cheyyaledhu.`);
+    return { reply: line, intent: "paymailtest", pending: false };
+  }
+  const pendingLine = what => ({ reply: en ? `The ${what} is still pending — it is not ready yet, so I cannot test it now. Once it is ready, say '${kind} test cheyu' and I will probe the record at once.` : `${what} inka pending lo undhi — ready avvaledu, anduke ippudu test cheyyalenu. Ready ayyaka '${kind} test cheyu' ani cheppu, ventane record probe chestha.`, intent: "paymailtest", pending: true });
+  const failLine = detail => ({ reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. I will not call it ready until this passes.` : `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. Idhi pass ayye varaku ready ani cheppanu.`, intent: "paymailtest", pending: false });
+  const noRecord = hint => ({ reply: en ? `There is no ${kind} record to test yet${hint || ""}. This test started nothing.` : `Test cheyadaniki ${kind} record ledu${hint || ""}. Ee test lo em start cheyyaledhu.`, intent: "paymailtest", pending: false });
+  if (kind === "payment") {
+    let latest = null;
+    for (const planId of Object.keys(PLANS)) {
+      const last = parseRec(await env.KV.get(`paylast:${u.n}:${planId}`).catch(() => null));
+      if (!last || !last.orderId) continue;
+      const ord = parseRec(await env.KV.get(`payorder:${last.orderId}`).catch(() => null));
+      if (ord && ord.n === u.n && (!latest || (ord.ts || 0) > (latest.ts || 0))) latest = ord;
+    }
+    if (latest && latest.status === "created") return pendingLine(en ? "payment order" : "payment order");
+    if (latest && latest.status === "paid") {
+      await record("pass", latest.plan || "");
+      return { reply: en ? `Payment test pass ✓ — your last payment order (${latest.plan || "plan"}) is on record as paid. No payment was started for this test.` : `Payment test pass ✓ — nee last payment order (${latest.plan || "plan"}) paid ani record lo undhi. Ee test kosam payment em start cheyyaledhu.`, intent: "paymailtest", pending: false };
+    }
+    if (latest && ["failed", "expired", "refunded", "refund_pending"].includes(latest.status || "")) {
+      const detail = en ? `your last payment order is on record as ${latest.status}, so the payment record is not usable as ready` : `nee last payment order ${latest.status} ani record lo undhi, payment ready ani cheppalenu`;
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    const rzp = await payCfgFor(env).catch(() => ({ configured: false }));
+    const cf = await cfCfgFor(env).catch(() => ({ configured: false }));
+    if (rzp.configured || cf.configured) {
+      const gw = rzp.configured ? `razorpay (${rzp.mode || "test"} mode)` : "cashfree";
+      await record("pass", gw);
+      return { reply: en ? `Payment test pass ✓ — the ${gw} gateway is configured on record. No payment was started for this test.` : `Payment test pass ✓ — ${gw} gateway record lo configured ga undhi. Ee test kosam payment em start cheyyaledhu.`, intent: "paymailtest", pending: false };
+    }
+    if (otherLive) return pendingLine(en ? "payment setup" : "payment setup");
+    return noRecord(en ? " — no payment order is on record and no gateway is configured yet" : " — payment order record ledu, gateway inka configure avvaledu");
+  }
+  if (kind === "token" || kind === "balance") {
+    const poolRaw = await env.KV.get(`tokp:${u.n}`).catch(() => null);
+    if (poolRaw != null && String(poolRaw).trim() !== "" && !/^\d+$/.test(String(poolRaw).trim())) {
+      const detail = en ? "the permanent token pool record is corrupt, so the balance cannot be trusted" : "permanent token pool record corrupt ga undhi, balance ni nammalenu";
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    const bal = await tokBalance(env, u.n).catch(() => null);
+    if (!bal || ![bal.weekLeft, bal.pool, bal.planLeft].every(v => Number.isFinite(v) && v >= 0)) {
+      const detail = en ? "the token balance records did not read back as sane numbers" : "token balance records sarigga chadavaledhu";
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    await record("pass", `week ${bal.weekLeft} pool ${bal.pool}`);
+    return { reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — week ${bal.weekLeft.toLocaleString("en-IN")} left, permanent pool ${bal.pool.toLocaleString("en-IN")}, plan ${bal.planLeft.toLocaleString("en-IN")} (records read back clean). No tokens were cut for this test.` : `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — week ${bal.weekLeft.toLocaleString("en-IN")} migilayi, permanent pool ${bal.pool.toLocaleString("en-IN")}, plan ${bal.planLeft.toLocaleString("en-IN")} (records clean ga chadivanu). Ee test kosam tokens em cut cheyyaledhu.`, intent: "paymailtest", pending: false };
+  }
+  if (kind === "gmail") {
+    const idx = await gAccts(env, u.n).catch(() => ({ list: [] }));
+    const gm = (idx.list || []).filter(a => a && a.gmail);
+    const ok = gm.find(a => a.state === "ok");
+    if (ok) {
+      await record("pass", ok.email || "");
+      return { reply: en ? `Gmail test pass ✓ — your connected Gmail record (${ok.email || "account"}) is on record as ok. No mail was read for this test.` : `Gmail test pass ✓ — nee connect aina Gmail record (${ok.email || "account"}) ok ani undhi. Ee test kosam mail em chadavaledhu.`, intent: "paymailtest", pending: false };
+    }
+    const exp = gm.find(a => a.state === "expired");
+    if (exp) {
+      const detail = en ? `the connected Gmail record (${exp.email || "account"}) is expired, so mail cannot be read until it is reconnected` : `connect aina Gmail record (${exp.email || "account"}) expire ayyindhi, reconnect ayye varaku mail chadavaledhu`;
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    if (gm.length) return pendingLine(en ? "gmail connection state" : "gmail connection state");
+    if (otherLive) return pendingLine(en ? "gmail setup" : "gmail setup");
+    return noRecord(en ? " — no Gmail account is connected on record" : " — Gmail account record lo connect avvaledu");
+  }
+  // whatsapp: link record only, read-only.
+  const walink = await env.KV.get(`walink:${u.n}`).catch(() => null);
+  if (walink) {
+    await record("pass", "");
+    return { reply: en ? `Whatsapp test pass ✓ — your WhatsApp link record is present. No message was sent for this test.` : `Whatsapp test pass ✓ — nee WhatsApp link record undhi. Ee test kosam message em pampaledhu.`, intent: "paymailtest", pending: false };
+  }
+  let acct = (u && u.acct) || null, uid = acct && acct.uid ? String(acct.uid) : "";
+  if (!uid) uid = String((await env.KV.get(`ph:${u.n}`).catch(() => null)) || "");
+  if (uid && !acct) acct = parseRec(await env.KV.get(`acct:${uid}`).catch(() => null));
+  if (acct || uid) {
+    const detail = en ? "your account record has no WhatsApp link yet, so WhatsApp is not connected on record" : "nee account record ki WhatsApp link inka ledu, WhatsApp record lo connect avvaledu";
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  if (otherLive) return pendingLine(en ? "whatsapp setup" : "whatsapp setup");
+  return noRecord(en ? " — this number/account is not linked on record" : " — ee number/account record lo link avvaledu");
+}
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
@@ -16248,6 +16402,10 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // (dec19): otp test must never start the mini flow or send a
   // code, download/backup test stop never cancels other work.
   { const dt = await dlshareTestReply(env, u, raw, lang).catch(() => null); if (dt) return dt; }
+  // Payment/token/balance/gmail/whatsapp test orders likewise
+  // (dec19): payment test must never hit the sensitive gate or
+  // start an order, whatsapp test never sends a message.
+  { const pt = await paymailTestReply(env, u, raw, lang).catch(() => null); if (pt) return pt; }
   // App-chat pending consent: a bare sare/allow grants ONLY Julie's
   // own fresh chatsetupask (30 minutes; the timestamp is checked, not
   // just KV TTL). Unfinished onboarding, missing keys and old asks are
