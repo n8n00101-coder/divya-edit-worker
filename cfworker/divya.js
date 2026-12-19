@@ -1217,7 +1217,7 @@ async function handle(env, m) {
       const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
       return say(env, user, a2);
     }
-    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
+    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
       const a2 = await stopKindReply(env, user, text, "te").catch(() => null);
       if (a2) {
         const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
@@ -11769,6 +11769,7 @@ function waSelfIntent(t) {
   if (typeof svcTestKind === "function" && svcTestKind(t)) return ""; // dec19: "keys test cheyu" is a real probe order (counts/names only, never values), not a secret ask
   if (typeof medTestKind === "function" && medTestKind(t)) return ""; // dec19: video/plugin/voice test is a real probe order, not a secret ask
   if (typeof acctTestKind === "function" && acctTestKind(t)) return ""; // dec19: youtube/instagram/mini/account test is a real record-probe order, not a secret ask
+  if (typeof uploginTestKind === "function" && uploginTestKind(t)) return ""; // dec19: upload/post/login test is a real record-probe order, not a secret ask
   // dec19 setup-ask wrong-kind: "keys vaddu / keys aapu" declines or
   // stops the setup ask/chain — the sensitive gate stole it ("app
   // lone cheyyali") and the ask stayed armed. Delete/password/
@@ -15925,6 +15926,131 @@ async function acctTestReply(env, u, raw, lang) {
     ? { reply: en ? "Mini test pass ✓ — the last mini task record is done. I did not open or control the mini for this test." : "Mini test pass ✓ — last mini task record done ga undhi. Ee test kosam mini open/control cheyyaledhu.", intent: "accttest", pending: false }
     : failLine(en ? `the last mini task record is ${last.state || "unknown"}` : `last mini task record ${last.state || "unknown"} ga undhi`);
 }
+// Upload/post/login test-order handler (2026-12-19 loop probe,
+// same family as app/svc/med/acct-test): "upload/post test cheyu"
+// fell to the brain, "youtube upload test cheyu" hit the upload
+// route, "instagram post test cheyu" and "login test cheyu"
+// STARTED the mini flow (opposite work), "upload test aapu"
+// CANCELLED the waiting upload confirm and "login test aapu"
+// cancelled the whole-task ask. A test order now really probes
+// existing records only: the last hist yt/ig posted record plus
+// the youtube channel / instagram account record still usable,
+// the own sess/acct (app) or ph->acct (WA) record usable.
+// Nothing on record / still pending = honest line, never a
+// production upload/post, never a login/account-creation start,
+// never fake pass. Declining/stopping the TEST never touches
+// upload/mini/setup/other work. "youtube lo upload cheyu" and
+// "upload test feature kavali" keep their routes.
+function uploginTestKind(raw) {
+  const t = String(raw || "").toLowerCase().trim();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  if (!/\b(?:test|check)\b/.test(t)) return null;
+  let kind = null, kw = "";
+  if (/\bupload\b/.test(t)) { kind = "upload"; kw = "upload"; }
+  else if (/\bpost\b/.test(t)) { kind = "post"; kw = "post"; }
+  else if (/\b(?:login|log-in|signin|sign-in)\b/.test(t)) { kind = "login"; kw = "login|log-in|signin|sign-in"; }
+  if (!kind) return null;
+  if (!new RegExp(`\\b(?:${kw})\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b(?:${kw})\\b`).test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|list|kavali|chesi|chesko|pettu|pampinchu|app|application|plugin|voice|servers?|keys?|supabase|password|otp|aapaku|aapoddu)\b/.test(t)) return null;
+  if (kind === "upload" && /\b(?:post|login)\b/.test(t)) return null;
+  if (kind === "post" && /\blogin\b/.test(t)) return null;
+  let action = "run";
+  if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
+  else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
+  else if (/\b(?:aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/.test(t)) action = "stop";
+  else if (/\b(?:enti|emiti|ela|enduku)\b/.test(t)) return null;
+  return { kind, action };
+}
+async function uploginTestReply(env, u, raw, lang) {
+  const hit = uploginTestKind(raw);
+  if (!hit) return null;
+  const { kind, action } = hit;
+  const en = lang === "en";
+  const record = async (state, detail) => { await env.KV.put(`uplogintest:${u.n}:${kind}`, JSON.stringify({ state, detail: detail || "", at: Date.now() }), { expirationTtl: 86400 * 90 }).catch(() => {}); };
+  // Is other real work live that a test decline/stop must not touch?
+  const busy = !!(await env.KV.get(`busy:${u.n}`).catch(() => null));
+  const uppend = parseRec(await env.KV.get(`uppend:${u.n}`).catch(() => null));
+  const ask = parseRec(await env.KV.get(`chatsetupask:${u.n}`).catch(() => null));
+  let pendLive = false;
+  for (const k of ["screen-task", "app", "wholetask", "server", "supabase"]) {
+    const id = await env.KV.get(`chatpending:${u.n}:${k}`).catch(() => null);
+    const rec = id ? parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null)) : null;
+    if (rec && ["pending", "running"].includes(rec.state || "pending")) pendLive = true;
+  }
+  const otherLive = busy || !!uppend || freshPendingAsk(ask) || pendLive;
+  if (action === "decline" || action === "stop") {
+    await record(action === "stop" ? "stopped" : "declined");
+    const head = action === "stop"
+      ? (en ? `Okay, I stopped the ${kind} test — nothing was tested.` : `Sare, ${kind} test aapesa — em test cheyyaledhu.`)
+      : (en ? `Okay, I did not run the ${kind} test.` : `Sare, ${kind} test cheyyaledhu.`);
+    const tail = otherLive ? (en ? " The other work itself is still going — I did not stop that." : " Vere pani alaage undhi — adhi aapaledhu.") : "";
+    return { reply: head + tail, intent: "uplogintest", pending: false };
+  }
+  if (action === "status") {
+    const rec = parseRec(await env.KV.get(`uplogintest:${u.n}:${kind}`).catch(() => null));
+    if (!rec || !rec.state) return { reply: en ? `I have not run a ${kind} test yet — say '${kind} test cheyu' and I will probe the record myself.` : `Inka ${kind} test run cheyyaledhu — '${kind} test cheyu' ani cheppu, nene record probe chestha.`, intent: "uplogintest", pending: false };
+    const line = rec.state === "pass" ? `Last ${kind} test: pass ✓`
+      : rec.state === "fail" ? (en ? `Last ${kind} test: fail ✗ — ${rec.detail || "probe failed"}` : `Last ${kind} test: fail ✗ — ${rec.detail || "probe fail ayyindhi"}`)
+      : (en ? `Last ${kind} test: ${rec.state} — nothing was tested.` : `Last ${kind} test: ${rec.state} — em test cheyyaledhu.`);
+    return { reply: line, intent: "uplogintest", pending: false };
+  }
+  const pendingLine = what => ({ reply: en ? `The ${what} is still pending — it is not ready yet, so I cannot test it now. Once it is ready, say '${kind} test cheyu' and I will probe the record at once.` : `${what} inka pending lo undhi — ready avvaledu, anduke ippudu test cheyyalenu. Ready ayyaka '${kind} test cheyu' ani cheppu, ventane record probe chestha.`, intent: "uplogintest", pending: true });
+  const failLine = detail => ({ reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. I will not call it ready until this passes.` : `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. Idhi pass ayye varaku ready ani cheppanu.`, intent: "uplogintest", pending: false });
+  if (kind === "upload" || kind === "post") {
+    if (uppend) return pendingLine(en ? "upload/post confirmation" : "upload/post confirmation");
+    const list = await histList(env, u.n, 20).catch(() => []);
+    if (kind === "upload") {
+      const posted = (list || []).find(e => e && e.yt && (e.yt.videoId || e.yt.url));
+      const idx = await gAccts(env, u.n).catch(() => ({ list: [] }));
+      const yt = (idx.list || []).filter(a => a && a.yt);
+      const good = yt.find(a => a.ytChannelId && a.state !== "expired");
+      if (!posted) {
+        if (otherLive) return pendingLine(en ? "upload" : "upload pani");
+        return { reply: en ? `There is no upload record to test yet${good ? ` — channel "${good.ytChannel || good.ytChannelId}" is connected, but nothing was ever uploaded on record` : ""}. Say 'youtube lo upload cheyu' when you want a real upload; this test uploaded nothing.` : `Test cheyadaniki upload record ledu${good ? ` — channel "${good.ytChannel || good.ytChannelId}" connect ayyindhi kaani record lo upload eppudu jaragaledhu` : ""}. Nijanga upload kavali ante 'youtube lo upload cheyu' ani cheppu; ee test lo em upload cheyyaledhu.`, intent: "uplogintest", pending: false };
+      }
+      if (good) {
+        await record("pass", posted.title || good.ytChannel || "");
+        return { reply: en ? `Upload test pass ✓ — last upload "${posted.title || "video"}" is on record and channel "${good.ytChannel || good.ytChannelId}" is still connected and ready. Nothing was uploaded for this test.` : `Upload test pass ✓ — last upload "${posted.title || "video"}" record lo undhi, channel "${good.ytChannel || good.ytChannelId}" inka connect ayyi ready ga undhi. Ee test kosam em upload cheyyaledhu.`, intent: "uplogintest", pending: false };
+      }
+      const detail = yt.some(a => a.state === "expired") ? (en ? "an upload is on record but the saved youtube grant is expired" : "upload record undhi kaani saved youtube grant expired ayyindhi")
+        : (en ? "an upload is on record but no usable youtube channel record is connected now" : "upload record undhi kaani ippudu vaadadaniki ready youtube channel record ledu");
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    const posted = (list || []).find(e => e && e.ig && (e.ig.mediaId || e.ig.url));
+    const tok = parseRec(await env.KV.get(`tok:${u.n}:instagram`).catch(() => null));
+    const accts = tok && Array.isArray(tok.igAccounts) ? tok.igAccounts.filter(a => a && a.id) : [];
+    if (!posted) {
+      if (otherLive) return pendingLine(en ? "post" : "post pani");
+      return { reply: en ? `There is no post record to test yet${accts.length ? ` — @${accts[0].username || accts[0].id} is connected, but nothing was ever posted on record` : ""}. Say 'instagram lo post cheyu' when you want a real post; this test posted nothing.` : `Test cheyadaniki post record ledu${accts.length ? ` — @${accts[0].username || accts[0].id} connect ayyindhi kaani record lo post eppudu jaragaledhu` : ""}. Nijanga post kavali ante 'instagram lo post cheyu' ani cheppu; ee test lo em post cheyyaledhu.`, intent: "uplogintest", pending: false };
+    }
+    if (tok && tok.access_token && accts.length) {
+      const names = accts.map(a => "@" + (a.username || a.id)).join(", ");
+      await record("pass", posted.title || names);
+      return { reply: en ? `Post test pass ✓ — last post "${posted.title || "video"}" is on record and ${names} is still connected and ready. Nothing was posted for this test.` : `Post test pass ✓ — last post "${posted.title || "video"}" record lo undhi, ${names} inka connect ayyi ready ga undhi. Ee test kosam em post cheyyaledhu.`, intent: "uplogintest", pending: false };
+    }
+    const detail = en ? "a post is on record but no usable instagram account record is connected now" : "post record undhi kaani ippudu vaadadaniki ready instagram account record ledu";
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  // login: own session/account record only, read-only. App surface
+  // carries u.acct + sessVal (a:<uid>:<pwv>); WA resolves ph->acct.
+  let acct = (u && u.acct) || null, uid = acct && acct.uid ? String(acct.uid) : "";
+  if (!uid) { uid = String((await env.KV.get(`ph:${u.n}`).catch(() => null)) || ""); }
+  if (uid) acct = parseRec(await env.KV.get(`acct:${uid}`).catch(() => null));
+  if (!uid && !acct) {
+    if (otherLive) return pendingLine(en ? "login setup" : "login setup");
+    return { reply: en ? "There is no login record to test yet — this number/account is not linked on record. I did not start a login or account creation." : "Test cheyadaniki login record ledu — ee number/account record lo link avvaledu. Login/account creation em start cheyyaledhu.", intent: "uplogintest", pending: false };
+  }
+  const sessPwv = u && u.sessVal && String(u.sessVal).startsWith("a:") ? String(u.sessVal).split(":")[2] : "";
+  if (!acct || (sessPwv && String(acct.pwv) !== sessPwv)) {
+    const detail = en ? "the linked account record is missing or its session version no longer matches" : "link aina account record ledu leda session version match avvatledhu";
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  await record("pass", acct.name || uid);
+  return { reply: en ? `Login test pass ✓ — your account record${acct.name ? ` (${acct.name})` : ""} is present and this session/link is usable. I did not start a new login.` : `Login test pass ✓ — nee account record${acct.name ? ` (${acct.name})` : ""} undhi, ee session/link vaadadaniki ready ga undhi. Kotha login em start cheyyaledhu.`, intent: "uplogintest", pending: false };
+}
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
@@ -15947,6 +16073,10 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // account test must never start account creation, youtube test
   // stop never cancels the upload confirm.
   { const at2 = await acctTestReply(env, u, raw, lang).catch(() => null); if (at2) return at2; }
+  // Upload/post/login test orders likewise (dec19): login test
+  // must never start the mini login flow, upload test stop never
+  // cancels the upload confirm.
+  { const ut = await uploginTestReply(env, u, raw, lang).catch(() => null); if (ut) return ut; }
   // App-chat pending consent: a bare sare/allow grants ONLY Julie's
   // own fresh chatsetupask (30 minutes; the timestamp is checked, not
   // just KV TTL). Unfinished onboarding, missing keys and old asks are
