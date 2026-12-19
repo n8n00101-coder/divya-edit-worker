@@ -928,7 +928,7 @@ for (const [w, kind] of [["notify me", "notify"], ["subscription", "subscription
   ck(`WA upload+mini pend subscription test aapu -> test stop only, both kept`, /subscription test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
 // --- Z. express-delivery/same-day + gift-wrap/greeting (dec20 loop) ---
-for (const [w, kind] of [["express delivery test cheyu", "express-delivery"], ["express-delivery check cheyyi", "express-delivery"], ["same day delivery test cheyu", "express-delivery"], ["same-day test cheyu", "express-delivery"], ["fast delivery test cheyu", "express-delivery"], ["express test cheyu", "express-delivery"], ["express delivery slot test cheyu", "express-delivery"], ["gift wrap test cheyu", "gift-wrap"], ["gift-wrap check cheyyi", "gift-wrap"], ["wrap test cheyu", "gift-wrap"], ["gift test cheyu", "gift-wrap"], ["greeting message test cheyu", "gift-wrap"], ["gift message test cheyu", "gift-wrap"], ["greeting card test cheyu", "gift-wrap"]]) {
+for (const [w, kind] of [["express delivery test cheyu", "express-delivery"], ["express-delivery check cheyyi", "express-delivery"], ["same day delivery test cheyu", "express-delivery"], ["same-day test cheyu", "express-delivery"], ["fast delivery test cheyu", "express-delivery"], ["express test cheyu", "express-delivery"], ["express delivery slot test cheyu", "express-delivery"], ["gift wrap test cheyu", "gift-wrap"], ["gift-wrap check cheyyi", "gift-wrap"], ["wrap test cheyu", "gift-wrap"], ["gift test cheyu", "gift-wrap"], ["greeting message test cheyu", "gift-wrap"], ["gift message test cheyu", "gift-message"], ["greeting card test cheyu", "gift-wrap"]]) {
   const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
   const recd = rec(`shoptest:${u.num}:${kind}`);
   ck(`app "${w}" -> ${kind} built-in pass, nothing changed/paid/sent`, new RegExp(`${kind} test pass`, "i").test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json);
@@ -1236,6 +1236,47 @@ for (const [w, kind] of [["open box delivery", "open-box"], ["buy now pay later"
 { const { txt } = await waCase("buy now pay later test cheyu"); ck(`WA buy now pay later test -> built-in pass`, /pay-later test pass/i.test(txt) && noShopSideEffects(), txt); }
 { const { n, s, txt } = await waCase("buy now pay later test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
   ck(`WA upload+mini pend buy now pay later test aapu -> test stop only, both kept`, /pay-later test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
+
+
+// --- AH. delivery instructions + gift message (dec20 loop) ---
+for (const [w, kind] of [["delivery instructions test cheyu", "delivery-instructions"], ["delivery-instructions check cheyyi", "delivery-instructions"], ["leave at door test cheyu", "delivery-instructions"], ["ring the bell test cheyu", "delivery-instructions"], ["gift message test cheyu", "gift-message"], ["gift-message check cheyyi", "gift-message"], ["gift note test cheyu", "gift-message"], ["gift message option test cheyu", "gift-message"]]) {
+  const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:${kind}`);
+  ck(`app "${w}" -> ${kind} built-in pass, nothing changed/paid/sent`, new RegExp(`${kind} test pass`, "i").test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json);
+}
+for (const [w, kind] of [["delivery instructions test vaddu", "delivery-instructions"], ["leave at door test aapeyi", "delivery-instructions"], ["gift message test aapu", "gift-message"], ["gift note test vaddu", "gift-message"]]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, new RegExp(`${kind} test (cheyyaledhu|aapesa)`, "i").test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "delivery instructions test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "delivery instructions test aapu" -> test stop only, both kept`, /delivery-instructions test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "gift message test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "gift message test vaddu" -> decline only, ask+pend kept`, /gift-message test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+for (const [w, kind] of [["delivery instructions", "delivery-instructions"], ["gift message", "gift-message"]]) {
+  const u = freshUser(); await chat(u, `${w} test cheyu`);
+  const r = await chat(u, `${w} test status enti`); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "${w} test status" -> last pass`, new RegExp(`${kind} test: pass`, "i").test(reply), r.json);
+  const u2 = freshUser(); const r2 = await chat(u2, `${w} test status enti`); const reply2 = (r2.json && r2.json.reply) || "";
+  ck(`never ran "${w} test status" -> honest not-run`, new RegExp(`${kind} test run cheyyaledhu`, "i").test(reply2), r2.json);
+  const u3 = freshUser(); const r3 = await chat(u3, `${w} test feature kavali`); const reply3 = (r3.json && r3.json.reply) || "";
+  ck(`"${w} test feature kavali" -> not a test run`, !new RegExp(`${kind} test (pass|fail)`).test(reply3) && !store.get(`shoptest:${u3.num}:${kind}`), r3.json);
+}
+{ const u = freshUser(); const r = await chat(u, "delivery test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "delivery test cheyu" -> delivery-instructions kaadhu`, !/delivery-instructions test pass/i.test(reply) && !store.get(`shoptest:${u.num}:delivery-instructions`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "door test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "door test cheyu" -> delivery-instructions kaadhu`, !/delivery-instructions test pass/i.test(reply) && !store.get(`shoptest:${u.num}:delivery-instructions`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "gift test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "gift test cheyu" -> gift-message kaadhu`, !/gift-message test pass/i.test(reply) && !store.get(`shoptest:${u.num}:gift-message`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "message test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "message test cheyu" -> gift-message kaadhu`, !/gift-message test pass/i.test(reply) && !store.get(`shoptest:${u.num}:gift-message`), r.json); }
+{ const { txt } = await waCase("delivery instructions test cheyu"); ck(`WA delivery instructions test -> built-in pass`, /delivery-instructions test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("gift message test cheyu"); ck(`WA gift message test -> built-in pass`, /gift-message test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("gift message test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend gift message test aapu -> test stop only, both kept`, /gift-message test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
 
 console.log(`\n${passes}/${passes + fails} passed`);
