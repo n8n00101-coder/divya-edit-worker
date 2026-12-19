@@ -12295,7 +12295,20 @@ function htmlAppCheck(html, order) {
       .replace(/<style[\s\S]*?<\/style>/gi, ' ')
       .replace(/<[^>]+>/g, ' ')
       .replace(/\s+/g, ' ').trim();
-    const tech = visible.match(/\b(backend|frontend|database|server connected|backend connected|data save|save avuthayi|built-in template|template fallback|localstorage|supabase|api key)\b/i);
+    // JS-injected text is visible too: the rejected shop app showed
+    // 'Backend connected ✓' via textContent, which the strip above
+    // removed. Scan script string literals + user-facing attributes
+    // (placeholder/title/alt/aria-label) as visible text as well.
+    // URL/path/key-like strings are wiring, not UI — skip those.
+    const scriptText = [...source.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]).join('\n');
+    const jsStrings = [...scriptText.matchAll(/'([^'\\\n]{2,})'|"([^"\\\n]{2,})"|`([^`\\]{2,})`/g)]
+      .map(m => m[1] || m[2] || m[3] || '')
+      .filter(s => !/^(https?:)?\/\//.test(s) && !/^\/[a-z0-9/_-]+$/i.test(s) && !/supabase\.co/.test(s))
+      .join(' ');
+    const attrText = [...source.matchAll(/\b(?:placeholder|title|alt|aria-label)\s*=\s*"([^"]*)"|\b(?:placeholder|title|alt|aria-label)\s*=\s*'([^']*)'/gi)]
+      .map(m => m[1] || m[2] || '').join(' ');
+    const shown = (visible + ' ' + jsStrings + ' ' + attrText).replace(/\s+/g, ' ').trim();
+    const tech = shown.match(/\b(backend|frontend|database|server connected|backend connected|data save|save avuthayi|save avuthundhi|online save|data online|built-in template|template fallback|localstorage|supabase|api key)\b/i);
     if (tech) errors.push('technical info visible in app UI: ' + tech[1]);
     const ord = orderText(order).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
     const tit = title ? title[1].toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim() : '';
@@ -12304,7 +12317,7 @@ function htmlAppCheck(html, order) {
     if (tit.length > 42) errors.push('app title too long (order text as title?)');
     if (ord && tit && ord.includes(tit) && tit.split(' ').length >= 4) errors.push('order text used as app title');
     if (ord && h1n && ord.includes(h1n) && h1n.split(' ').length >= 4) errors.push('order text used as app heading');
-    if (visible.toLowerCase().includes(ord) && ord.split(' ').length >= 5) errors.push('order text visible in app UI');
+    if (shown.toLowerCase().includes(ord) && ord.split(' ').length >= 5) errors.push('order text visible in app UI');
   }
 
   if (isTimerOrder(order)) {
