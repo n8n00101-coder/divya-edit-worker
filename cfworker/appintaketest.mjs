@@ -94,7 +94,7 @@ const waTexts = ms => ms.filter(m => m.type === "text").map(m => m.text.body).jo
   check(r3.json.intent === "app-intake" && /Design ela/.test(r3.json.reply) && /Data save/.test(r3.json.reply), "answer -> design/data questions", r3.json);
   const r4 = await chat(u, "Zomato laga design, options places change chesi box sizes different ga pettu, data save avvali online undali");
   check(r4.json.intent === "app-intake" && r4.json.app_plan && /Fresh Mart/.test(r4.json.reply) && /plan/.test(r4.json.reply)
-    && /major options\/landmarks same/.test(r4.json.reply) && /allow/.test(r4.json.reply) && !pendingOf(u.num, "fullstack"),
+    && /major options\/landmarks same/.test(r4.json.reply) && /Professional checklist/.test(r4.json.reply) && /offers/.test(r4.json.reply) && /notifications/.test(r4.json.reply) && /help/.test(r4.json.reply) && /allow/.test(r4.json.reply) && !pendingOf(u.num, "fullstack"),
     "answers -> proper plan + one Allow ask, inka build start avvaledu", r4.json);
   const r5 = await chat(u, "allow");
   const fs = pendingOf(u.num, "fullstack");

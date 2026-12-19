@@ -12037,6 +12037,20 @@ function isShopOrder(order) { return /\b(shop|store|customers?|orders?|booking|b
 // htmlAppCheck ee rules anni gate chesthundhi; fail aithe app done kaadhu.
 const APP_BUILD_RULES = "APP BUILD PROCEDURE (permanent, Ajju 2026-12-19): app ante REAL app, Zomato/Swiggy level. Proper short app name + logo, NEVER the user order text as title/heading. Shop/food app MUST have: header, search, categories, product cards with pic/name/unit/price/ADD, product page, cart with quantity+total, checkout (name/phone/address/place order), orders list with status + tracking steps, profile page, bottom navigation (Home/Cart/Orders/Profile), clean professional mobile-first design. Form-only or list-only app = FAIL. NEVER show technical info in app UI: no backend/frontend/database/server/connected/where-data-saves text anywhere visible. Data must really save and show after reload/on another phone; test add/list/status/delete and report proof. html_app_check gates all of this. INTAKE: vague order -> questions first (idea/type/peru/features/design/data), plan, one Allow, build; nuvve build cheyu -> Julie decides. Reference as-it-is: landmarks/options same, places change, box sizes different, own name/content, no copied brand/logo.";
 
+// Category professional checklist (Ajju 2026-12-19 08:23): user
+// idea category lo professional apps ki unde anni options/features
+// pakkaga undali, okkati miss aina FAIL. Plan lo checklist
+// chupinchali, build tarvatha verify chesi deliver cheyyali.
+const APP_CATEGORY_CHECKLIST = {
+  shop: ["search","categories","products","offers","cart","checkout","payment option","orders tracking","profile","address","notifications","help"],
+  booking: ["search","categories","services","offers","booking","checkout","payment option","bookings tracking","profile","address","notifications","help"],
+  generic: ["search","categories","items","offers","cart","checkout","payment option","orders tracking","profile","address","notifications","help"],
+};
+function appCategoryOf(text) {
+  const t = String(text || "").toLowerCase();
+  if (/\b(booking|appointment|salon|clinic|ticket|hotel room)\b/.test(t)) return "booking";
+  return "shop";
+}
 function shopAppName(order) {
   const t = orderText(order);
   const m = t.match(/(?:shop|store|hotel|restaurant|app)\s+(?:name|peru)\s*[:\-]?\s*([A-Za-z][A-Za-z0-9 ]{1,28})/i) || t.match(/\bperu\s*[:\-]\s*([A-Za-z][A-Za-z0-9 ]{1,28})/i);
@@ -12089,6 +12103,7 @@ input,textarea{width:100%;padding:13px;border:1px solid #d7d7e0;border-radius:12
 <input id="searchInput" type="search" placeholder="Search items…" aria-label="Search items"></header>
 <main>
 <section id="homeView" class="view on">
+<div id="offersBanner" class="panel" style="background:linear-gradient(135deg,#fff3e0,#ffe0e6);margin-bottom:12px"><b>🎉 Offers</b><p style="margin:6px 0 0">₹499 paina FREE delivery · First order ki 10% off, code: FIRST10</p></div>
 <div class="chips" id="chips"></div>
 <h2>Popular items</h2>
 <div id="productGrid"></div>
@@ -12102,6 +12117,7 @@ input,textarea{width:100%;padding:13px;border:1px solid #d7d7e0;border-radius:12
 <input id="customerName" placeholder="Mee peru" required>
 <input id="customerPhone" placeholder="Phone number" inputmode="tel">
 <textarea id="customerAddress" placeholder="Delivery address" rows="2"></textarea>
+<div id="paymentOptions"><b>Payment option</b><label style="display:block;margin:8px 0"><input type="radio" name="pay" value="Cash on delivery" checked> Cash on delivery</label><label style="display:block;margin:8px 0"><input type="radio" name="pay" value="UPI"> UPI</label></div>
 <button class="bigBtn" id="placeOrderBtn" type="submit">Order cheyu</button>
 </form>
 </section>
@@ -12122,6 +12138,9 @@ input,textarea{width:100%;padding:13px;border:1px solid #d7d7e0;border-radius:12
 <textarea id="profileAddress" placeholder="Delivery address" rows="2"></textarea>
 <button class="bigBtn" type="submit">Save cheyu</button>
 </form>
+<div id="addressBook" class="panel" style="margin-top:12px"><b>🏠 Naa address</b><p id="savedAddress" style="margin:6px 0 0">Address save cheste ikkada kanipisthundhi</p></div>
+<div id="notifications" class="panel" style="margin-top:12px"><b>🔔 Notifications</b><p style="margin:6px 0">Order updates, offers ikkada vastayi</p><label><input type="checkbox" id="notifToggle" checked> Notifications ON</label></div>
+<div id="helpSupport" class="panel" style="margin-top:12px"><b>❓ Help</b><p style="margin:6px 0 0">Order problem unte shop ki call cheyu, leda ikkada message pampu. Delivery time: 30-45 minutes.</p></div>
 </section>
 </main>
 <button id="cartBar" type="button"><span id="cartBarText"></span><span>Cart chudu →</span></button>
@@ -12300,14 +12319,29 @@ function htmlAppCheck(html, order) {
     // removed. Scan script string literals + user-facing attributes
     // (placeholder/title/alt/aria-label) as visible text as well.
     // URL/path/key-like strings are wiring, not UI — skip those.
-    const scriptText = [...source.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]).join('\n');
+    // 'Back'+'end connected' concatenation and \x62ackend escapes are
+    // the same visible text once the browser runs them — collapse
+    // string joins and decode escapes before scanning.
+    const decodeEsc = s => s
+      .replace(/\\x([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
+      .replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+    const scriptText = decodeEsc([...source.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]).join('\n'))
+      .replace(/'\s*\+\s*'/g, '').replace(/"\s*\+\s*"/g, '').replace(/`\s*\+\s*`/g, '');
     const jsStrings = [...scriptText.matchAll(/'([^'\\\n]{2,})'|"([^"\\\n]{2,})"|`([^`\\]{2,})`/g)]
       .map(m => m[1] || m[2] || m[3] || '')
       .filter(s => !/^(https?:)?\/\//.test(s) && !/^\/[a-z0-9/_-]+$/i.test(s) && !/supabase\.co/.test(s))
       .join(' ');
-    const attrText = [...source.matchAll(/\b(?:placeholder|title|alt|aria-label)\s*=\s*"([^"]*)"|\b(?:placeholder|title|alt|aria-label)\s*=\s*'([^']*)'/gi)]
+    const attrText = [...source.matchAll(/\b(?:placeholder|title|alt|aria-label|value)\s*=\s*"([^"]*)"|\b(?:placeholder|title|alt|aria-label|value)\s*=\s*'([^']*)'/gi)]
       .map(m => m[1] || m[2] || '').join(' ');
-    const shown = (visible + ' ' + jsStrings + ' ' + attrText).replace(/\s+/g, ' ').trim();
+    // CSS ::after{content:"Backend connected"} renders as visible
+    // text too, and Back&#101;nd renders as Backend — scan both.
+    const cssText = [...source.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(m => m[1]).join('\n');
+    const cssStrings = [...cssText.matchAll(/content\s*:\s*"([^"]*)"|content\s*:\s*'([^']*)'/gi)]
+      .map(m => m[1] || m[2] || '').join(' ');
+    const decode = s => s
+      .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+      .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
+    const shown = decode(visible + ' ' + jsStrings + ' ' + attrText + ' ' + cssStrings).replace(/\s+/g, ' ').trim();
     const tech = shown.match(/\b(backend|frontend|database|server connected|backend connected|data save|save avuthayi|save avuthundhi|online save|data online|built-in template|template fallback|localstorage|supabase|api key)\b/i);
     if (tech) errors.push('technical info visible in app UI: ' + tech[1]);
     const ord = orderText(order).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -12362,7 +12396,7 @@ function htmlAppCheck(html, order) {
     if (!/method:\s*['"]PATCH['"]/.test(source) || !/status/i.test(source)) errors.push('missing status change function');
     if (/localStorage/.test(source) && !/\/appdata\//.test(source)) errors.push('localStorage-only is not backend persist');
     // Real shop app look (Zomato/Swiggy shape), not a bare form.
-    for (const [needle, label] of [['id="searchInput"','search bar'],['id="productGrid"','product cards'],['data-add','add to cart'],['id="cartBar"','cart bar'],['id="checkoutForm"','checkout form'],['id="orderList"','orders list'],['id="bottomNav"','bottom navigation'],['₹','product prices'],['id="appLogo"','app logo'],['id="productView"','product page'],['id="profileView"','profile page'],['orderTracking','order tracking']]) {
+    for (const [needle, label] of [['id="searchInput"','search bar'],['id="productGrid"','product cards'],['data-add','add to cart'],['id="cartBar"','cart bar'],['id="checkoutForm"','checkout form'],['id="orderList"','orders list'],['id="bottomNav"','bottom navigation'],['₹','product prices'],['id="appLogo"','app logo'],['id="productView"','product page'],['id="profileView"','profile page'],['orderTracking','order tracking'],['id="offersBanner"','offers'],['id="paymentOptions"','payment option'],['id="notifications"','notifications'],['id="helpSupport"','help'],['id="addressBook"','address book'],['id="chips"','categories']]) {
       if (!source.includes(needle)) errors.push('missing shop app element: ' + label);
     }
 
@@ -13087,8 +13121,8 @@ function fullstackDeliveryLine(plan, en) {
   const sbNow = (plan.stages.find(x => x.id === "supabase") || {}).status || d.supabase;
   const p = d.proof || {};
   return en
-    ? `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data saves online, reload/vere phone lo kuda kanipisthundhi). Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${sbNow && sbNow !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : sbNow === "done" ? " Supabase backend kuda ready ✓." : ""}`
-    : `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data online save avuthundhi, reload chesina vere phone lo open chesina kanipisthundhi). Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${sbNow && sbNow !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : sbNow === "done" ? " Supabase backend kuda ready ✓." : ""}`;
+    ? `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data saves online, reload/vere phone lo kuda kanipisthundhi). Checklist verify ✓ (search, categories, products, offers, cart, checkout, payment, orders tracking, profile, address, notifications, help). Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${sbNow && sbNow !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : sbNow === "done" ? " Supabase backend kuda ready ✓." : ""}`
+    : `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data online save avuthundhi, reload chesina vere phone lo open chesina kanipisthundhi). Checklist verify ✓ (search, categories, products, offers, cart, checkout, payment, orders tracking, profile, address, notifications, help). Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${sbNow && sbNow !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : sbNow === "done" ? " Supabase backend kuda ready ✓." : ""}`;
 }
 function fullstackStageLine(plan, en) {
   const names = { server: en ? "server" : "server", keys: en ? "API keys" : "API keys", supabase: "Supabase backend", frontend: en ? "frontend app" : "frontend app" };
@@ -13212,9 +13246,10 @@ function appIntakePlanText(rec, en) {
   const ref = /\b(zomato|swiggy)\b/i.test(all) ? (en ? "reference-app layout: same major options/landmarks, places changed, box sizes different, own name and content" : "reference app layout: major options/landmarks same, places change, box sizes different, mana peru/content") : (en ? "clean professional design" : "clean professional design");
   const feats = ["products", "cart", "payment", "orders", "login", "search", "booking"].filter(f => new RegExp("\\b" + f + "\\b", "i").test(all));
   const data = /\b(data|save|online|orders?)\b/i.test(all);
+  const checklist = APP_CATEGORY_CHECKLIST[appCategoryOf(all)].join(', ');
   return en
-    ? `Your app plan ✓\n• Name: ${nameM ? nameM[1].trim() : "I will pick a good name"}\n• Screens: Home, details, cart, checkout, orders, profile (bottom menu)\n• Features: ${feats.length ? feats.join(", ") : "products, cart, orders"}\n• Design: ${ref}\n• Data: ${data ? "saves online, shows on any phone" : "as you said"}\nI build it, test everything myself, then give you the app link. Say "allow" once — that one Allow covers the whole work until finished and tested. Change emaina unte cheppu.`
-    : `Nee app plan ✓\n• Peru: ${nameM ? nameM[1].trim() : "manchi peru nene pedatha"}\n• Screens: Home, details, cart, checkout, orders, profile (kindha menu)\n• Features: ${feats.length ? feats.join(", ") : "products, cart, orders"}\n• Design: ${ref}\n• Data: ${data ? "online save avuthundhi, ey phone lo aina kanipisthundhi" : "nuvvu cheppinattu"}\nNene build chesi, anni test chesi, app link istha. Okkasari "allow" cheppu — aa okka Allow pani motham ayyi test ayye varaku saripothundhi. Change emaina unte cheppu.`;
+    ? `Your app plan ✓\n• Name: ${nameM ? nameM[1].trim() : "I will pick a good name"}\n• Screens: Home, details, cart, checkout, orders, profile (bottom menu)\n• Features: ${feats.length ? feats.join(", ") : "products, cart, orders"}\n• Professional checklist (anni pakkaga untayi, okkati miss avvadhu): ${checklist}\n• Design: ${ref}\n• Data: ${data ? "saves online, shows on any phone" : "as you said"}\nI build it, test everything myself, then give you the app link. Say "allow" once — that one Allow covers the whole work until finished and tested. Change emaina unte cheppu.`
+    : `Nee app plan ✓\n• Peru: ${nameM ? nameM[1].trim() : "manchi peru nene pedatha"}\n• Screens: Home, details, cart, checkout, orders, profile (kindha menu)\n• Features: ${feats.length ? feats.join(", ") : "products, cart, orders"}\n• Professional checklist (anni pakkaga untayi, okkati miss avvadhu): ${checklist}\n• Design: ${ref}\n• Data: ${data ? "online save avuthundhi, ey phone lo aina kanipisthundhi" : "nuvvu cheppinattu"}\nNene build chesi, anni test chesi, app link istha. Okkasari "allow" cheppu — aa okka Allow pani motham ayyi test ayye varaku saripothundhi. Change emaina unte cheppu.`;
 }
 async function appIntakeBuild(env, u, lang, rec, source) {
   const answers = (rec.answers || []).join("\n");

@@ -50,3 +50,13 @@ User ela adigithe ala. Proper app process:
 - Enforcement: `appIntakeNeeded/appIntakeHandle/appIntakeStart` +
   `appintake:<user>` state in `cfworker/divya.js`;
   `cfworker/appintaketest.mjs` 9/9.
+
+## Category professional checklist (Ajju 2026-12-19 08:23)
+User ichina idea category lo professional apps ki em em untayo anni
+options/features pakkaga undali. Shop/food: search, categories,
+products, offers, cart, checkout, payment option, orders tracking,
+profile, address, notifications, help. Okkati miss aina FAIL.
+Plan lo checklist chupinchali, build tarvatha checklist verify chesi
+deliver cheyyali. Enforcement: `APP_CATEGORY_CHECKLIST` +
+htmlAppCheck gates (offersBanner/paymentOptions/notifications/
+helpSupport/addressBook/chips) + template sections + delivery line.
