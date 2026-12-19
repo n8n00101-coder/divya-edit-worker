@@ -630,6 +630,23 @@ async function memContext(env, user, query = "") {
   } catch {}
   return out;
 }
+// Negated-choice guard (main tests dec19): "female voice vaddu, male
+// voice kavali" / "10 minutes vaddu 1 minute chaalu" — the FIRST named
+// option is the rejected one. Telugu negation follows its target
+// ("X vaddu/kaadhu"); English negation precedes it ("not X"). A match
+// is negated only when the negation hugs it, so the wanted option
+// after the comma is never swallowed.
+function negNear(t, idx, len) {
+  const tail = String(t).slice(idx + len, idx + len + 30);
+  if (/^[\s,]*(?:voice|sound|video|reel)?[\s,]*(?:vaddu|vaddhu|vadhu|kaadhu|kadhu|cheyaku|pettaku)\b/.test(tail)) return true;
+  const head = String(t).slice(Math.max(0, idx - 14), idx);
+  return /\b(?:not|no|never)\s*$/.test(head);
+}
+function firstNonNegated(t, re) {
+  const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g");
+  let m; while ((m = g.exec(t))) { if (!negNear(t, m.index, m[0].length)) return m; }
+  return null;
+}
 async function recordDurableFacts(env, n, text) {
   const t = String(text || "");
   const nameM = t.match(/(?:naa peru|my name is)\s+([A-Za-z][A-Za-z .]{1,30})/i);
@@ -642,9 +659,9 @@ async function recordDurableFacts(env, n, text) {
     let dirty = false;
     if (nameM) { const nm = nameM[1].trim().split(/\s+/).slice(0, 2).join(" "); if (nm && nm !== um.name) { um.name = nm; dirty = true; } }
     if (always) {
-      const vM = t.match(/(female|male|aada|maga)\s*(voice|sound)?/i);
+      const vM = firstNonNegated(t, /(female|male|aada|maga)\s*(voice|sound)?/i);
       if (vM && /(voice|sound)/i.test(t)) { const g = /female|aada/i.test(vM[1]) ? "female" : "male"; if (um.voice !== g) { um.voice = g; dirty = true; } }
-      const lM = t.match(/(telugu|hindi|english)/i);
+      const lM = firstNonNegated(t, /(telugu|hindi|english)/i);
       if (lM) { const lg = lM[1][0].toUpperCase() + lM[1].slice(1).toLowerCase(); if (um.lang !== lg) { um.lang = lg; dirty = true; } }
     }
     if (replyM) { const lg = replyM[1][0].toUpperCase() + replyM[1].slice(1).toLowerCase(); if (um.replyLang !== lg) { um.replyLang = lg; dirty = true; } }
@@ -8619,10 +8636,12 @@ function parseJobSpec(text, base = {}) {
   if (/divi/i.test(t)) parsed.voiceTool = "Divi";
   const vm = t.match(/(?:voice\s*-?\s*over|voice)[^.]{0,60}?\b(telguu|telugu|hindi|english)\b/i) || t.match(/\b(telguu|telugu|hindi|english)\b[^.]{0,40}?\b(?:voice\s*-?\s*over|voice)\b/i);
   if (vm) parsed.voiceLang = specLangName(vm[1]);
-  if (/\b(female|girl|aada)\b/i.test(t) && /voice|sound/i.test(t)) parsed.voiceGender = "female";
-  else if (/\b(male|boy|maga)\b/i.test(t) && /voice|sound/i.test(t)) parsed.voiceGender = "male";
-  else if (/voice|sound/i.test(t) && /\b(chinni|bunny|anu|meera|isha|tara|priya|lakshmi|ammamma|bamma|julie)\b/i.test(t)) parsed.voiceGender = "female";
-  else if (/voice|sound/i.test(t) && /\b(chintu|bunty|arjun|rahul|vikram|kabir|ravi|kiran|tatayya|pedda nanna)\b/i.test(t)) parsed.voiceGender = "male";
+  // Negation-aware (dec19): "female voice vaddu, male voice kavali"
+  // must land male — first-named-wins inverted the user's correction.
+  const gM = /voice|sound/i.test(t) ? firstNonNegated(t, /\b(female|male|girl|boy|aada|maga)\b/i) : null;
+  if (gM) parsed.voiceGender = /female|girl|aada/i.test(gM[1]) ? "female" : "male";
+  else if (/voice|sound/i.test(t) && firstNonNegated(t, /\b(chinni|bunny|anu|meera|isha|tara|priya|lakshmi|ammamma|bamma|julie)\b/i)) parsed.voiceGender = "female";
+  else if (/voice|sound/i.test(t) && firstNonNegated(t, /\b(chintu|bunty|arjun|rahul|vikram|kabir|ravi|kiran|tatayya|pedda nanna)\b/i)) parsed.voiceGender = "male";
   const tm = t.match(/(?:words?|text|captions?|subtitles?|chupinchadam|chupistham|screen)[^.]{0,60}?\b(telguu|telugu|hindi|english)\b/i) || t.match(/\b(telguu|telugu|hindi|english)\b[^.]{0,40}?\b(?:words?|text|captions?|subtitles?|chupinchadam|chupistham)\b/i);
   if (tm) parsed.textLang = specLangName(tm[1]);
   const colorMap = { pasupu: "yellow", telupu: "white", erupu: "red", aakupacha: "green", neelam: "blue", nallapu: "black" };
@@ -8632,8 +8651,8 @@ function parseJobSpec(text, base = {}) {
   if (pm) parsed.captionPosition = { kinda: "bottom", paina: "top", madhyalo: "center", middle: "center" }[pm[1].toLowerCase()] || pm[1].toLowerCase();
   if (/(music|bgm)/i.test(t)) parsed.music = /(vaddu|off|no music|music vaddu)/i.test(t) ? "off" : /(calm|peaceful|slow|soft)/i.test(t) ? "calm" : /(energetic|fast|upbeat)/i.test(t) ? "energetic" : "on";
   if (/(sfx|sound\s*effects?)/i.test(t)) parsed.sfx = /(vaddu|off|no sfx|no sound effects)/i.test(t) ? "off" : "on";
-  if (/9\s*:\s*16/.test(t)) parsed.format = "9:16";
-  else if (/16\s*:\s*9/.test(t)) parsed.format = "16:9";
+  const fM = firstNonNegated(t, /(9\s*:\s*16|16\s*:\s*9)/);
+  if (fM) parsed.format = fM[1].replace(/\s/g, "");
   if (/(topic\s*marchaku|topic\s*change\s*cheyaku|same\s+topic)/i.test(t)) parsed.topicLocked = "yes";
   if (/(topic\s*adagaku|malli\s*topic\s*adagaku|do not ask.*topic|don't ask.*topic)/i.test(t)) parsed.noTopicAsk = "yes";
   const rm = t.match(/(?:reply|answer|respond)[^.]{0,50}?\b(telguu|telugu|hindi|english)\b/i);
@@ -9019,7 +9038,25 @@ const parseMins = s => { const m = String(s || "").match(/(\d+)\s*(?:min|mins|mi
 // first film was priced and targeted at 3 minutes because the chat
 // brain's brief contained "3 minutes" before "10 minutes", while
 // the user's own spec said 600s.)
-const specDurationS = t => { const s = String(t || "").toLowerCase(); let m = s.match(/\b(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)\b/); if (m) return Math.round(parseFloat(m[1])); m = s.match(/\b(\d+(?:\.\d+)?)\s*(?:minutes?|mins?|mints)\b/); return m ? Math.round(parseFloat(m[1]) * 60) : null; };
+const specDurationS = t => {
+  const s = String(t || "").toLowerCase();
+  // Negation + combined + Telugu unit (dec19): "10 minutes vaddu
+  // 1 minute chaalu" priced/targeted 10 min; "10 minutes 30 seconds"
+  // returned 30s (seconds pattern ran first); "10 nimishalu" was
+  // invisible here (parseMins knew it, this did not). Negated mentions
+  // drop out, an adjacent minutes+seconds pair sums, otherwise the
+  // last stated duration wins (a correction restates the length).
+  const mins = [...s.matchAll(/\b(\d+(?:\.\d+)?)\s*(?:minutes?|mins?|mints|nimishalu|nimisham)\b/g)].filter(m => !negNear(s, m.index, m[0].length));
+  const secs = [...s.matchAll(/\b(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)\b/g)].filter(m => !negNear(s, m.index, m[0].length));
+  const min = mins[mins.length - 1], sec = secs[secs.length - 1];
+  if (min && sec) {
+    const gap = min.index < sec.index ? s.slice(min.index + min[0].length, sec.index) : s.slice(sec.index + sec[0].length, min.index);
+    if (/^[\s,]*(and\s*)?$/.test(gap)) return Math.round(parseFloat(min[1]) * 60 + parseFloat(sec[1]));
+    return min.index > sec.index ? Math.round(parseFloat(min[1]) * 60) : Math.round(parseFloat(sec[1]));
+  }
+  if (min) return Math.round(parseFloat(min[1]) * 60);
+  return sec ? Math.round(parseFloat(sec[1])) : null;
+};
 const lengthMins = (userText, briefText) => { const s = specDurationS(userText); return s ? Math.max(1, Math.ceil(s / 60)) : parseMins(briefText); };
 const PLANS = {
   free:    { name: "Free",    monthly: 0,   grant: 0,           voice: true },
