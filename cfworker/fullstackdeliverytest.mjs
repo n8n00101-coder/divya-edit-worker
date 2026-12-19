@@ -116,6 +116,10 @@ for (const el of ["searchInput","productGrid","data-add","cartBar","checkoutForm
 const visible = page.text.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]+>/g," ");
 check(!/backend|frontend|database|server connected|data save|save avuthayi/i.test(visible), "no technical text in app UI", visible.slice(0,300));
 check(!/naa shop kosam app kavali/i.test(visible), "order text not in app UI");
+// JS-injected text is visible too ('Backend connected' via textContent
+// was the rejected app's exact pattern) — scan script strings as well.
+const jsStrings = [...page.text.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).join("\n");
+check(!/backend|frontend|database|save avuthayi|save avuthundhi|online save/i.test(jsStrings), "no technical text in app JS strings", jsStrings.slice(0,300));
 // Supabase finishing after delivery: status reply must not keep the
 // stale "mini lo nadusthundhi" line (delivery-time snapshot).
 { const p2 = pendingOf(u.num, "fullstack"); p2.stages.find(x=>x.id==="supabase").status = "done"; delete p2.stages.find(x=>x.id==="supabase").blocker; store.set(`chatjob:${p2.id}`, JSON.stringify(p2));
