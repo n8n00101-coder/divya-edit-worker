@@ -12327,7 +12327,9 @@ function htmlAppCheck(html, order) {
       .replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
     const scriptText = decodeEsc([...source.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]).join('\n'))
       .replace(/'\s*\+\s*'/g, '').replace(/"\s*\+\s*"/g, '').replace(/`\s*\+\s*`/g, '');
-    const jsStrings = [...scriptText.matchAll(/'([^'\\\n]{2,})'|"([^"\\\n]{2,})"|`([^`\\]{2,})`/g)]
+    // {2,} here broke quote pairing after a 1-char string ('s'),
+    // swallowing the next real string — scan every literal.
+    const jsStrings = [...scriptText.matchAll(/'([^'\\\n]*)'|"([^"\\\n]*)"|`([^`\\]*)`/g)]
       .map(m => m[1] || m[2] || m[3] || '')
       .filter(s => !/^(https?:)?\/\//.test(s) && !/^\/[a-z0-9/_-]+$/i.test(s) && !/supabase\.co/.test(s))
       .join(' ');
