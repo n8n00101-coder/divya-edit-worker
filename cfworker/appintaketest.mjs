@@ -123,5 +123,18 @@ const waTexts = ms => ms.filter(m => m.type === "text").map(m => m.text.body).jo
   check(r.json.intent === "wholetask" && r.json.needs_allow && !rec(`appintake:${u.num}`),
     "already-clear order -> malli questions levu, whole-task Allow", r.json);
 }
+{ const u = freshUser();
+  await chat(u, "oka food app kavali");
+  const r = await chat(u, "nuvve build cheyyaku");
+  check(/aapesa/.test(r.json.reply) && !rec(`appintake:${u.num}`) && !pendingOf(u.num, "fullstack") && !rec(`wholetaskconsent:${u.num}`),
+    "intake lo nuvve build cheyyaku -> build start avvaledu, consent ledhu", r.json);
+}
+for (const w of ["aapeyyi", "cancel cheyu", "vaddu le"]) {
+  const u = freshUser();
+  await chat(u, "oka food app kavali");
+  const r = await chat(u, w);
+  check(/aapesa/.test(r.json.reply) && !rec(`appintake:${u.num}`) && !pendingOf(u.num, "fullstack"),
+    `intake cancel "${w}" -> em start avvaledu`, r.json);
+}
 console.log(`\nappintake: ${passes} PASS, ${fails} FAIL`);
 process.exit(fails ? 1 : 0);

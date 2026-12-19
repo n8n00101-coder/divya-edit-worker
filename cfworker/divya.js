@@ -13494,7 +13494,12 @@ async function wholeTaskStart(env, u, lang, request, stages, source) {
 // as-it-is: major landmarks/options same, places change, box sizes
 // different — own name/content, copied brand/logo vaddu.
 function appSelfDecide(raw) {
-  return /\b(nuvve|nuve|nuvvu)\s+(decide|build|chesko|cheyu|cheyyi)\b|\bquestions?\s+(vaddu|adagaku|adagakandi)\b|\bnee\s+istam\b|\bmotham\s+nuve\b|\bgo\s*head\b/i.test(String(raw || ""));
+  const t = String(raw || "");
+  // Negated build/decide is NOT self-decide: "nuvve build cheyyaku"
+  // must never start a build (found 2026-12-19 loop probe).
+  if (/\b(build|decide|chesko|cheyu|cheyyi|go\s*head)\s+(cheyyaku|cheyaku|cheyyakandi|cheyyoddu|cheyoddu)\b/i.test(t)) return false;
+  if (/\bgo\s*head\s+(vaddu|oddu)\b/i.test(t)) return false;
+  return /\b(nuvve|nuve|nuvvu)\s+(decide|build|chesko|cheyu|cheyyi)\b|\bquestions?\s+(vaddu|adagaku|adagakandi)\b|\bnee\s+istam\b|\bmotham\s+nuve\b|\bgo\s*head\b/i.test(t);
 }
 function appIntakeNeeded(raw, it) {
   const t = String(raw || "").toLowerCase();
@@ -13539,7 +13544,9 @@ async function appIntakeHandle(env, u, raw, lang) {
   const en = lang === "en";
   const rec = parseRec(await env.KV.get(`appintake:${u.n}`).catch(() => null));
   if (!rec || Date.now() - (rec.at || 0) > 86400000) return null;
-  if (/^\s*(vaddu|aapu|stop|cancel|oddu)\s*[.!]*$/i.test(raw)) {
+  if (/^\s*(vaddu|aapu|aapeyyi|aapey|aapandi|stop|cancel|oddu)(\s+(le|cheyu|cheyyi|cheyyandi))?\s*[.!]*$/i.test(raw)
+    || /^\s*(app\s+)?(build\s+)?(cheyyaku|cheyaku|cheyyakandi)\s*[.!]*$/i.test(raw)
+    || /^\s*(nuvve|nuve|nuvvu)\s+(build|decide|chesko|cheyu|cheyyi)\s+(cheyyaku|cheyaku|cheyyakandi)\s*[.!]*$/i.test(raw)) {
     await env.KV.delete(`appintake:${u.n}`).catch(() => {});
     return { reply: en ? "Okay, stopped — nothing started. Tell me again whenever you want the app." : "Sare, aapesa — em start cheyyaledhu. App malli kavali ante cheppu.", intent: "app-intake", pending: false };
   }
