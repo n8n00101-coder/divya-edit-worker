@@ -1217,7 +1217,7 @@ async function handle(env, m) {
       const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
       return say(env, user, a2);
     }
-    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text) && !paymailTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
+    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text) && !paymailTestKind(text) && !remplanTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
       const a2 = await stopKindReply(env, user, text, "te").catch(() => null);
       if (a2) {
         const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
@@ -11270,7 +11270,8 @@ async function rremSweep(env, nowMs) {
 
 function ruleIntent(text) {
   let t = text.trim().replace(/[.!?।]+$/, ""); let m;
-  if (typeof paymailTestKind === "function" && paymailTestKind(text)) return null; // dec19: "whatsapp test cheyu" is a record probe, never a message to "test" 
+  if (typeof paymailTestKind === "function" && paymailTestKind(text)) return null; // dec19: "whatsapp test cheyu" is a record probe, never a message to "test"
+  if (typeof remplanTestKind === "function" && remplanTestKind(text)) return null; // dec19: "reminder test cheyu" is a record probe, never a reminder set/stop
   // Last mention wins (2026-12-19 routneg probe): "mini vaddu mini
   // open cheyu" opened a target literally named "mini vaddu mini".
   // Drop a leading refused clause when its subject is named again
@@ -11773,6 +11774,7 @@ function waSelfIntent(t) {
   if (typeof uploginTestKind === "function" && uploginTestKind(t)) return ""; // dec19: upload/post/login test is a real record-probe order, not a secret ask
   if (typeof dlshareTestKind === "function" && dlshareTestKind(t)) return ""; // dec19: download/share/backup/otp/verify test is a real record-probe order (no code sent/shown), not a secret ask
   if (typeof paymailTestKind === "function" && paymailTestKind(t)) return ""; // dec19: payment/token/balance/gmail/whatsapp test is a real record-probe order (no order/mail/message), not a secret ask
+  if (typeof remplanTestKind === "function" && remplanTestKind(t)) return ""; // dec19: reminder/calendar/drive/referral/plan/premium test is a real record-probe order (nothing created/granted), not a plan answer
   // dec19 setup-ask wrong-kind: "keys vaddu / keys aapu" declines or
   // stops the setup ask/chain — the sensitive gate stole it ("app
   // lone cheyyali") and the ask stayed armed. Delete/password/
@@ -16372,6 +16374,190 @@ async function paymailTestReply(env, u, raw, lang) {
   if (otherLive) return pendingLine(en ? "whatsapp setup" : "whatsapp setup");
   return noRecord(en ? " — this number/account is not linked on record" : " — ee number/account record lo link avvaledu");
 }
+// dec19 reminder/calendar/drive/referral/plan/premium test-order
+// handler: same family as paymail test — typed test orders used to
+// drop to brain, the WA plan answer ("plan/premium test"), the
+// reminder-stop route ("reminder test vaddu/aapu") or even start
+// an agent task ("plan test cheyu"), and a test stop could cancel
+// other work. Run now really probes existing records only: rrem
+// presets (reminder — unusable preset is a fail, nothing is set
+// or fired), gaccts google record (calendar/drive — expired is a
+// fail, unknown state is pending-honest, no event/file is touched),
+// ref:<code> registration + refcount/refearned (referral — a code
+// pointing elsewhere or a corrupt count is a fail, nothing is
+// registered or redeemed), plan:<n> + tokplan records (plan — a
+// corrupt plan/grant record is a fail, plan never changes),
+// tier:<n> record (premium — free is a fail, corrupt is a fail,
+// premium is never granted). Nothing on record / still pending =
+// honest line, never fake pass. Declining/stopping the TEST never
+// touches other work. "... test feature kavali" is not a test run.
+function remplanTestKind(raw) {
+  const t = String(raw || "").toLowerCase().trim();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  if (!/\b(?:test|check)\b/.test(t)) return null;
+  const kinds = [];
+  if (/\breminders?\b/.test(t)) kinds.push("reminder");
+  if (/\bcalendar\b/.test(t)) kinds.push("calendar");
+  if (/\bdrive\b/.test(t)) kinds.push("drive");
+  if (/\breferral\b/.test(t)) kinds.push("referral");
+  if (/\bplan\b/.test(t)) kinds.push("plan");
+  if (/\bpremium\b/.test(t)) kinds.push("premium");
+  if (kinds.length === 2 && kinds.includes("plan") && kinds.includes("premium")) kinds.splice(kinds.indexOf("plan"), 1);
+  if (kinds.length !== 1) return null;
+  const kind = kinds[0];
+  const kw = kind === "reminder" ? "reminders?" : kind;
+  if (!new RegExp(`\\b${kw}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kw}\\b`).test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|list|open|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|redeem|upgrade|buy|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|aapaku|aapoddu)\b/.test(t)) return null;
+  let action = "run";
+  if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
+  else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
+  else if (/\b(?:aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/.test(t)) action = "stop";
+  else if (/\b(?:enti|emiti|ela|enduku|enni|entha)\b/.test(t)) return null;
+  return { kind, action };
+}
+async function remplanTestReply(env, u, raw, lang) {
+  const hit = remplanTestKind(raw);
+  if (!hit) return null;
+  const { kind, action } = hit;
+  const en = lang === "en";
+  const record = async (state, detail) => { await env.KV.put(`remplantest:${u.n}:${kind}`, JSON.stringify({ state, detail: detail || "", at: Date.now() }), { expirationTtl: 86400 * 90 }).catch(() => {}); };
+  const busy = !!(await env.KV.get(`busy:${u.n}`).catch(() => null));
+  const uppend = parseRec(await env.KV.get(`uppend:${u.n}`).catch(() => null));
+  const ask = parseRec(await env.KV.get(`chatsetupask:${u.n}`).catch(() => null));
+  let pendLive = false;
+  for (const k of ["screen-task", "app", "wholetask", "server", "supabase"]) {
+    const id = await env.KV.get(`chatpending:${u.n}:${k}`).catch(() => null);
+    const rec = id ? parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null)) : null;
+    if (rec && ["pending", "running"].includes(rec.state || "pending")) pendLive = true;
+  }
+  const otherLive = busy || !!uppend || freshPendingAsk(ask) || pendLive;
+  if (action === "decline" || action === "stop") {
+    await record(action === "stop" ? "stopped" : "declined");
+    const head = action === "stop"
+      ? (en ? `Okay, I stopped the ${kind} test — nothing was tested.` : `Sare, ${kind} test aapesa — em test cheyyaledhu.`)
+      : (en ? `Okay, I did not run the ${kind} test.` : `Sare, ${kind} test cheyyaledhu.`);
+    const tail = otherLive ? (en ? " The other work itself is still going — I did not stop that." : " Vere pani alaage undhi — adhi aapaledhu.") : "";
+    return { reply: head + tail, intent: "remplantest", pending: false };
+  }
+  if (action === "status") {
+    const rec = parseRec(await env.KV.get(`remplantest:${u.n}:${kind}`).catch(() => null));
+    if (!rec || !rec.state) return { reply: en ? `I have not run a ${kind} test yet — say '${kind} test cheyu' and I will probe the record myself.` : `Inka ${kind} test run cheyyaledhu — '${kind} test cheyu' ani cheppu, nene record probe chestha.`, intent: "remplantest", pending: false };
+    const line = rec.state === "pass" ? `Last ${kind} test: pass ✓`
+      : rec.state === "fail" ? (en ? `Last ${kind} test: fail ✗ — ${rec.detail || "probe failed"}` : `Last ${kind} test: fail ✗ — ${rec.detail || "probe fail ayyindhi"}`)
+      : (en ? `Last ${kind} test: ${rec.state} — nothing was tested.` : `Last ${kind} test: ${rec.state} — em test cheyyaledhu.`);
+    return { reply: line, intent: "remplantest", pending: false };
+  }
+  const pendingLine = what => ({ reply: en ? `The ${what} is still pending — it is not ready yet, so I cannot test it now. Once it is ready, say '${kind} test cheyu' and I will probe the record at once.` : `${what} inka pending lo undhi — ready avvaledu, anduke ippudu test cheyyalenu. Ready ayyaka '${kind} test cheyu' ani cheppu, ventane record probe chestha.`, intent: "remplantest", pending: true });
+  const failLine = detail => ({ reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. I will not call it ready until this passes.` : `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. Idhi pass ayye varaku ready ani cheppanu.`, intent: "remplantest", pending: false });
+  const noRecord = hint => ({ reply: en ? `There is no ${kind} record to test yet${hint || ""}. This test started nothing.` : `Test cheyadaniki ${kind} record ledu${hint || ""}. Ee test lo em start cheyyaledhu.`, intent: "remplantest", pending: false });
+  if (kind === "reminder") {
+    const rawRec = await env.KV.get(`rrem:${u.n}`).catch(() => null);
+    if (rawRec != null && String(rawRec).trim() !== "") {
+      const rec = parseRec(rawRec);
+      if (!rec || !rec.presets || typeof rec.presets !== "object") {
+        const detail = en ? "the reminder record is corrupt, so no reminder can be trusted to fire" : "reminder record corrupt ga undhi, reminder fire avuthundhi ani nammalenu";
+        await record("fail", detail);
+        return failLine(detail);
+      }
+      const names = Object.keys(rec.presets);
+      if (names.length) {
+        const bad = names.find(nm => { const pr = rec.presets[nm]; return !pr || typeof pr !== "object" || !["water", "lunch", "bills"].includes(pr.kind || nm) || !Number.isFinite(pr.nextAt) || pr.nextAt <= 0; });
+        if (bad) {
+          const detail = en ? `the ${bad} reminder record is unusable (no valid next time), so it cannot be trusted to fire` : `${bad} reminder record vaadadaniki panikiradhu (valid next time ledu), fire avuthundhi ani nammalenu`;
+          await record("fail", detail);
+          return failLine(detail);
+        }
+        await record("pass", names.join(","));
+        return { reply: en ? `Reminder test pass ✓ — your ${names.join(", ")} reminder record is present with a valid next time. No reminder was set or fired for this test.` : `Reminder test pass ✓ — nee ${names.join(", ")} reminder record valid next time tho undhi. Ee test kosam reminder em pettale, fire cheyyale.`, intent: "remplantest", pending: false };
+      }
+    }
+    if (otherLive) return pendingLine(en ? "reminder setup" : "reminder setup");
+    return noRecord(en ? " — say 'water reminder pettu' and I will set one myself, then test it" : " — 'water reminder pettu' ani cheppu, nene petti test chestha");
+  }
+  if (kind === "calendar" || kind === "drive") {
+    const idx = await gAccts(env, u.n).catch(() => ({ list: [] }));
+    const gm = (idx.list || []).filter(a => a && a.gmail);
+    const ok = gm.find(a => a.state === "ok");
+    if (ok) {
+      await record("pass", ok.email || "");
+      return { reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — your connected Google record (${ok.email || "account"}) is on record as ok. No ${kind === "calendar" ? "event was created or read" : "file was uploaded or listed"} for this test.` : `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — nee connect aina Google record (${ok.email || "account"}) ok ani undhi. Ee test kosam ${kind === "calendar" ? "event em create cheyyale, chadavale" : "file em upload cheyyale, list cheyyale"}.`, intent: "remplantest", pending: false };
+    }
+    const exp = gm.find(a => a.state === "expired");
+    if (exp) {
+      const detail = en ? `the connected Google record (${exp.email || "account"}) is expired, so ${kind} cannot be reached until it is reconnected` : `connect aina Google record (${exp.email || "account"}) expire ayyindhi, reconnect ayye varaku ${kind} reach avvalenu`;
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    if (gm.length) return pendingLine(en ? "google connection state" : "google connection state");
+    if (otherLive) return pendingLine(en ? `${kind} setup` : `${kind} setup`);
+    return noRecord(en ? " — no Google account is connected on record" : " — Google account record lo connect avvaledu");
+  }
+  if (kind === "referral") {
+    const code = refCodeFor(u.n);
+    const owner = await env.KV.get(`ref:${code}`).catch(() => null);
+    if (owner && String(owner) !== String(u.n)) {
+      const detail = en ? "your referral code record points at a different account, so invites would not credit you" : "nee referral code record vere account ki point chesthundhi, invites neeku credit avvavu";
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    if (owner) {
+      const cntRaw = await env.KV.get(`refcount:${u.n}`).catch(() => null);
+      const earnRaw = await env.KV.get(`refearned:${u.n}`).catch(() => null);
+      const badNum = v => v != null && String(v).trim() !== "" && !/^\d+$/.test(String(v).trim());
+      if (badNum(cntRaw) || badNum(earnRaw)) {
+        const detail = en ? "the referral count record is corrupt, so invite counts cannot be trusted" : "referral count record corrupt ga undhi, invite counts ni nammalenu";
+        await record("fail", detail);
+        return failLine(detail);
+      }
+      const invites = await tokNum(env, `refcount:${u.n}`).catch(() => 0);
+      const earned = await tokNum(env, `refearned:${u.n}`).catch(() => 0);
+      await record("pass", `${invites} invites`);
+      return { reply: en ? `Referral test pass ✓ — your referral record is present (${invites} invites, ${earned.toLocaleString("en-IN")} tokens earned on record). Nothing was redeemed for this test.` : `Referral test pass ✓ — nee referral record undhi (${invites} invites, ${earned.toLocaleString("en-IN")} tokens earned record lo). Ee test kosam em redeem cheyyaledhu.`, intent: "remplantest", pending: false };
+    }
+    if (otherLive) return pendingLine(en ? "referral setup" : "referral setup");
+    return noRecord(en ? " — your referral code is not registered on record yet" : " — nee referral code record lo inka register avvaledu");
+  }
+  if (kind === "plan") {
+    const rawPlan = await env.KV.get(`plan:${u.n}`).catch(() => null);
+    if (rawPlan != null && String(rawPlan).trim() !== "" && !PLANS[String(rawPlan).trim()]) {
+      const detail = en ? `the plan record ("${String(rawPlan).trim()}") is not a known plan, so the plan cannot be trusted` : `plan record ("${String(rawPlan).trim()}") telisina plan kaadhu, plan ni nammalenu`;
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    const grantRaw = await env.KV.get(`tokplan:${u.n}:${istMonth()}`).catch(() => null);
+    if (grantRaw != null && String(grantRaw).trim() !== "" && !/^\d+$/.test(String(grantRaw).trim())) {
+      const detail = en ? "the plan token record is corrupt, so the plan balance cannot be trusted" : "plan token record corrupt ga undhi, plan balance ni nammalenu";
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    const pid = await tokPlanId(env, u.n).catch(() => "free");
+    const planLeft = await tokNum(env, `tokplan:${u.n}:${istMonth()}`).catch(() => 0);
+    await record("pass", pid);
+    return { reply: en ? `Plan test pass ✓ — your plan record reads ${pid} (plan tokens left ${planLeft.toLocaleString("en-IN")}). Your plan was not changed for this test.` : `Plan test pass ✓ — nee plan record ${pid} ani undhi (plan tokens migilayi ${planLeft.toLocaleString("en-IN")}). Ee test kosam nee plan em marchaledhu.`, intent: "remplantest", pending: false };
+  }
+  // premium: tier record only, read-only. Never granted here.
+  const tier = await env.KV.get(`tier:${u.n}`).catch(() => null);
+  if (tier === "premium") {
+    await record("pass", "premium");
+    return { reply: en ? `Premium test pass ✓ — your premium record is active on record. Nothing was changed for this test.` : `Premium test pass ✓ — nee premium record active ga undhi. Ee test kosam em marchaledhu.`, intent: "remplantest", pending: false };
+  }
+  if (tier === "free") {
+    const detail = en ? "your tier record reads free, so premium is not active on record" : "nee tier record free ani undhi, premium record lo active ga ledu";
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  if (tier != null && String(tier).trim() !== "") {
+    const detail = en ? `the tier record ("${String(tier).trim()}") is not a known tier, so premium state cannot be trusted` : `tier record ("${String(tier).trim()}") telisina tier kaadhu, premium state ni nammalenu`;
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  if (await isPremium(env, u.n).catch(() => false)) {
+    await record("pass", "owner");
+    return { reply: en ? `Premium test pass ✓ — premium is active for this number on record. Nothing was changed for this test.` : `Premium test pass ✓ — ee number ki premium record lo active ga undhi. Ee test kosam em marchaledhu.`, intent: "remplantest", pending: false };
+  }
+  if (otherLive) return pendingLine(en ? "premium setup" : "premium setup");
+  return noRecord(en ? " — premium is not active on record for this number" : " — ee number ki premium record lo active ga ledu");
+}
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
@@ -16406,6 +16592,10 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // (dec19): payment test must never hit the sensitive gate or
   // start an order, whatsapp test never sends a message.
   { const pt = await paymailTestReply(env, u, raw, lang).catch(() => null); if (pt) return pt; }
+  // Reminder/calendar/drive/referral/plan/premium test orders
+  // likewise (dec19): plan test must never start an agent task,
+  // reminder test stop never touches the reminders or other work.
+  { const rt = await remplanTestReply(env, u, raw, lang).catch(() => null); if (rt) return rt; }
   // App-chat pending consent: a bare sare/allow grants ONLY Julie's
   // own fresh chatsetupask (30 minutes; the timestamp is checked, not
   // just KV TTL). Unfinished onboarding, missing keys and old asks are
