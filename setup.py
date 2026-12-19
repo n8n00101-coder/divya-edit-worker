@@ -1581,6 +1581,10 @@ def cf_deploy_worker(token, account_id, script, script_name=None, kv_title="juli
     metadata = {
         "main_module": "worker.js",
         "compatibility_date": "2024-11-01",
+        # Audit-C (binding strip): without keep_bindings a redeploy
+        # silently stripped every secret/plain var on the backup
+        # (only RUNNER_KEY/APP_KEK were re-set by the seed step).
+        "keep_bindings": ["secret_text", "plain_text"],
         "bindings": [
             {"type": "kv_namespace", "name": "KV", "namespace_id": ns_id},
             {"type": "durable_object_namespace", "name": "STATE", "class_name": "JulieState"},
@@ -1691,6 +1695,13 @@ def cf_deploy_worker(token, account_id, script, script_name=None, kv_title="juli
         return False, "Worker deployed but /health respond avvatledu", ""
     if not ok_state:
         return False, "Worker deployed but state store (health-state) respond avvatledu", ""
+    # Audit-C: success requires the bindings to READ BACK (KV/STATE/AI)
+    # — a deploy that stripped one must fail here, not at failover time.
+    _set = cf_api(token, "GET", f"/accounts/{account_id}/workers/scripts/{name}/settings")
+    _names = {(_b.get("name"), _b.get("type")) for _b in (((_set or {}).get("result") or {}).get("bindings") or [])}
+    _missing = [n for n, t in [("KV", "kv_namespace"), ("STATE", "durable_object_namespace"), ("AI", "ai")] if (n, t) not in _names]
+    if _missing:
+        return False, f"Worker deployed but bindings missing after deploy: {','.join(_missing)}", ""
     return True, "", base + "/api"
 
 
@@ -3048,8 +3059,10 @@ def _cf_deploy_and_seed(job, token, account_id, missing):
         progress("running", "seed", "Backup server ki nee account + chat seed chesthunna.", "")
         seeded = False
         try:
-            cf_set_secret(token, account_id, "RUNNER_KEY", seed.get("runnerKey") or "", script_name=_name)
-            cf_set_secret(token, account_id, "APP_KEK", seed.get("appKek") or "", script_name=_name)
+            _sec_ok = cf_set_secret(token, account_id, "RUNNER_KEY", seed.get("runnerKey") or "", script_name=_name)
+            _sec_ok = cf_set_secret(token, account_id, "APP_KEK", seed.get("appKek") or "", script_name=_name) and _sec_ok
+            if not _sec_ok:
+                extra["seed_error"] = "backup secret set failed (RUNNER_KEY/APP_KEK) — seed cannot authenticate"
             rs = httpx.post(server_url + "/bootstrap/seed",
                             headers={"x-runner-key": seed.get("runnerKey") or ""},
                             json={"seed": seed}, timeout=30)

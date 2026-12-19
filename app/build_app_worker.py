@@ -30,11 +30,12 @@ out = os.path.join(os.path.dirname(D), "divya-app-worker.js")
 open(out, "w").write(js)
 print("bundle", out, len(js))
 if "--deploy" in sys.argv:
-    A = "ba39b7fb8bae4e32999a8a77c8e04039"
-    r = subprocess.run(["curl", "-s", "-X", "PUT", f"https://api.cloudflare.com/client/v4/accounts/{A}/workers/scripts/divya-app",
-        "-F", 'metadata={"main_module":"worker.js","compatibility_date":"2024-11-01"};type=application/json',
-        "-F", f"worker.js=@{out};filename=worker.js;type=application/javascript+module"], capture_output=True, text=True)
-    j = json.loads(r.stdout); print("deploy", j["success"], j.get("errors"))
-    r = subprocess.run(["curl", "-s", "-X", "POST", f"https://api.cloudflare.com/client/v4/accounts/{A}/workers/scripts/divya-app/subdomain",
-        "-H", "content-type: application/json", "-d", '{"enabled":true,"previews_enabled":false}'], capture_output=True, text=True)
-    print("subdomain", r.stdout[:160].replace("\n", " "))
+    # Audit-C (binding strip): this script used to PUT divya-app with a
+    # raw unauthenticated curl and NO bindings — a successful call
+    # would strip the API service binding (app->api proxy dead) and
+    # every secret/var. Deploy only through the safe helper, which
+    # sends the API binding + keep_bindings and verifies readback.
+    helper = os.path.expanduser("~/workspace/custom-connectors/custom.cloudflare/bin/deploy_worker.py")
+    app_dir = os.path.dirname(os.path.abspath(__file__))
+    print("delegating to safe deploy helper:", helper)
+    sys.exit(subprocess.run([sys.executable, helper, "deploy-app", "--app-dir", app_dir]).returncode)

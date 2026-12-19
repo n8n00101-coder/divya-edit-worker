@@ -2,6 +2,12 @@
 # (deployed via API metadata: main worker.js, compatibility_date 2024-11-01,
 # STATE Durable Object JulieState v66-state + Workers AI + */15 cron).
 # No compatibility flags are used by the live Worker.
+# AUDIT-C WARNING: deploying from this file (wrangler / Workers Builds
+# auto-deploy on git push) STRIPS the KV binding and every secret/var
+# not declared here — the server then 503s health-state. Builds
+# auto-deploy must stay DISABLED on every backup (sixCfDeleteBuilds);
+# real deploys go through deploy_worker.py / cf_deploy_worker, which
+# send KV+STATE+AI+keep_bindings and verify readback.
 # KV is deliberately NOT declared here: every backup account has its own
 # "julie-kv" namespace id, so the KV binding is added manually in the
 # dashboard Settings after import (blind account's id 7ab31f69... must

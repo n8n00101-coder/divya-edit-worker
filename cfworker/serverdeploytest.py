@@ -61,6 +61,12 @@ class FakeHttpx:
             return FakeResp(200, {"success": True, "result": [{"id": "ns1", "title": "julie-kv"}] if self.kv_exists else []})
         if "/storage/kv/namespaces" in url and method == "POST":
             return FakeResp(200, {"success": True, "result": {"id": "ns1", "title": "julie-kv"}})
+        if "/workers/scripts/" in url and url.endswith("/settings") and method == "GET":
+            # Audit-C: post-deploy binding readback (KV/STATE/AI must read back)
+            return FakeResp(200, {"success": True, "result": {"bindings": [
+                {"name": "KV", "type": "kv_namespace", "namespace_id": "ns1"},
+                {"name": "STATE", "type": "durable_object_namespace", "class_name": "JulieState"},
+                {"name": "AI", "type": "ai"}]}})
         if "/workers/scripts/" in url and method == "PUT" and "/schedules" not in url and "/secrets" not in url:
             return FakeResp(200, {"success": self.deploy_ok, "errors": [] if self.deploy_ok else [{"message": "boom"}]})
         if "/subdomain" in url and method == "PATCH":
