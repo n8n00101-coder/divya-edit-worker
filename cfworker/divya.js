@@ -440,6 +440,18 @@ function isStopIntent(text) {
   // A named reminder stop ("water reminder aapu") is a reminder op,
   // never a job stop — the recurring-reminder route owns it.
   if (/\breminders?\b/.test(t)) return false;
+  // dec19 loop probe (resume routing): a vaddu that refuses ONE named
+  // control thing \u2014 "resume vaddu", "retry vaddu", "status vaddu",
+  // "groq vaddu" (the provider skip), "continue cheyu server vaddu"
+  // (a positive resume + a cross-kind refusal) \u2014 is NOT a stop of
+  // everything. This handler runs FIRST on WA, so pre-fix those
+  // cancelled the video job / stopped the whole setup chain instead
+  // of reaching skip/resume/retry/status. A real stop word
+  // (aapu/stop/cancel/cheyyaku) still stops.
+  if (!/\b(stop|aapu|aapeyi|aapeyyi|aapey|aapandi|cancel|bandh|cheyaku|cheyyaku|cheyakandi)\b/.test(t)
+    && (/\b(continue|resume|retry|status|progress|skip)\b/.test(t)
+      || /\bmalli\s*try\b/.test(t)
+      || /\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels)\b/.test(t))) return false;
   // "music aapu" names a production element — that is an AMENDMENT to
   // the running video, not a stop (unless the whole video is named:
   // "video aapu" / "anni aapu" stay stops).
@@ -1273,6 +1285,13 @@ async function handle(env, m) {
     // the in-chat Allow card via waSetupRespond.
     { const coll = {}; const ex = await explicitChatReply(env, { n: user }, text, "te", "wa", coll);
       if (ex) { const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: ex.reply }); await remember(env, user, hh); if (coll.card) { try { await wa(env, user, coll.card); } catch {} } return say(env, user, ex.reply); } }
+    // dec19 loop: typed resume ("continue cheyu") — the paused job
+    // resumes here, deterministically (the button's typed twin).
+    // After explicit orders, so "continue cheyu server setup cheyu"
+    // still runs the explicit order; before status, so the action
+    // wins over a trailing status ask.
+    { const rk2 = waResumeKind(text);
+      if (rk2) { const a2 = await waResumeReply(env, user).catch(() => null); if (a2) { const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); } } }
     // v115: a bare speed emphasis ("Fasst") while a chain is live is
     // a status nudge — the progress line, deterministically. Never a
     // new order, never a brain guess.
@@ -7836,7 +7855,7 @@ function waSkipKind(text) {
   if (negAfterMention(t, /(skip|vadilesey|vadile|vadali|leave|next\s*(ki|provider|di)|inkoti\s+try|vere\s+provider)/gi)) return null;
   const pm = t.match(new RegExp(WA_PROVIDER_RX.source, "i"));
   if (!pm && /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey)\b/.test(t)
-    && /\b(app|application|servers?|keys?|supabase|video|reel|short|mini|voice|account|youtube|instagram|plugin|status|retry|test|check|frontend|backend|database)\b/.test(t)
+    && /\b(app|application|servers?|keys?|supabase|video|reel|short|mini|voice|account|youtube|instagram|plugin|status|retry|test|check|resume|continue|frontend|backend|database)\b/.test(t)
     && !/\b(skip|leave|next|providers?)\b/.test(t)) return null;
   return { provider: pm ? pm[1].toLowerCase() : null };
 }
@@ -7898,6 +7917,35 @@ function waRunRestKind(text) {
     let m; while ((m = rx.exec(t))) exclude.push(m[1].toLowerCase());
   }
   return { exclude: [...new Set(exclude)] };
+}
+// dec19 loop probe (resume routing): a chat "continue cheyu /
+// resume cheyu / aapina pani continue cheyu / setup continue cheyu"
+// reached NO handler — the paused job only resumed from the
+// waproc:continue BUTTON, so typed resume fell to the brain, which
+// could only claim. Kind+continue ("keys setup continue cheyu")
+// even started a FRESH setup (explicitChatIntent drops that clause
+// now). This is the typed twin of the button: same record write
+// (waContinueBrowserJob), deterministic, never the brain. A negated
+// resume ("continue cheyyaku", "resume vaddu") never fires; a
+// cross-kind refusal ("continue cheyu server vaddu") still resumes;
+// video/upload continue is not a browser job and flows on.
+function waResumeKind(text) {
+  const t = String(text || "").toLowerCase();
+  if (isCreateOrder(t) || isNoVideoEditOrder(t)) return null;
+  if (/\b(video|reel|short|youtube|instagram|upload|post)\b[^.?!]{0,20}\b(continue|resume)\b|\b(continue|resume)\b[^.?!]{0,20}\b(video|reel|short|youtube|instagram|upload|post)\b/.test(t)) return null;
+  if (/\b(continue|resume)\s+(feature|option|button)\b/.test(t)) return null;
+  if (/\b(ela|enti|enduku|cheyala|cheyyala|avdha|avuthundha)\b/.test(t) && !/\b(continue|resume)\s+(cheyu|cheyyi|chey)\b/.test(t)) return null;
+  const m = /\b(continue|resume)\b/.test(t) || /\b(aapina|aagipoina|aagipoyina|paused)\b[^.?!]{0,20}\b(malli\s*start|start\s*cheyu|continue|resume)\b/.test(t) || /^\s*(malli\s*start|start)\s*(cheyu|cheyyi)?\s*[.!]*\s*$/.test(t);
+  if (!m) return null;
+  if (negAfterMention(t, /(continue|resume|malli\s*start)/gi)) return null;
+  return "resume";
+}
+async function waResumeReply(env, user) {
+  const found = await waBrowserJobFor(env, user).catch(() => null);
+  if (found && found.j && found.j.state === "paused") return waContinueBrowserJob(env, user);
+  if (found && found.j && ["running", "queued"].includes(found.j.state)) return waJobStatusReply(env, user);
+  if (await env.KV.get(`setupchain:${user}`).catch(() => null)) return waJobStatusReply(env, user);
+  return "Continue cheyadaniki paused job em ledu. Kotha pani start cheyala ante cheppu — setup, keys, server, app, edi ayina ikkade start chestha.";
 }
 async function waRunRestStart(env, user, kind) {
   const r = await waRetryableFailed(env, user);
@@ -13097,6 +13145,17 @@ function explicitChatIntent(text) {
   // answer ("app test feature kavali") is not a test order.
   t = t.replace(/\b(?:app|application|servers?|supabase|api\s+keys?|keys)\s+(?:ni\s+)?(?:malli\s+)?(?:test|check)\b(?!\s+(?:feature|option|button))\s*(?:cheyu|cheyyi|chey)?\b/g, " ")
        .replace(/\b(?:test|check)\s+(?:cheyu|cheyyi|chey)\s+(?:app|application|servers?|supabase|keys)\b\s*(?:ni)?\b/g, " ");
+  if (!t.trim()) return null;
+  // Resume is NOT a fresh build/setup/creation (2026-12-19 loop
+  // probe: "app continue cheyu" started a new app BUILD, "keys/server
+  // setup continue cheyu" and "supabase continue cheyu" started fresh
+  // creation/setup + consent, while a bare "continue cheyu" reached
+  // no handler at all). Drop the resume clause; only a real remaining
+  // order may route ("continue cheyu server setup cheyu" still sets
+  // up the server). The WA resume handler owns the paused job.
+  t = t.replace(/\b(?:app|application|servers?|supabase|api\s+keys?|keys|setup|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels)(?:\s+(?:build|setup|create))?\s+(?:ni\s+)?(?:continue|resume)\b\s*(?:cheyu|cheyyi|chey)?\b/g, " ")
+       .replace(/\b(?:continue|resume)\s+(?:cheyu|cheyyi|chey)\s+(?:app|application|servers?|supabase|keys|setup)\b(?!\s+(?:setup|build|create|cheyu|cheyyi)\b)\s*(?:ni)?\b/g, " ")
+       .replace(/\b(?:continue|resume)\b(?!\s+(?:feature|option|button))\s*(?:cheyu|cheyyi|chey)?\b/g, " ");
   if (!t.trim()) return null;
   // "supabase laaga app build cheyu": supabase is a REFERENCE, not a
   // stage order (same law as reel-laaga video-create).
