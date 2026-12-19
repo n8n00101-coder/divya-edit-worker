@@ -1,0 +1,21 @@
+// Dec19: upload negation/container/test-channel plan, extracted real code.
+import { readFileSync } from "fs";
+const SRC = readFileSync(new URL("./divya.js", import.meta.url), "utf8");
+const seg = SRC.slice(SRC.indexOf("function uploadTargets"), SRC.indexOf("function topicQuery"));
+const { uploadPlan } = new Function(seg + "\nreturn { uploadPlan };")();
+let pass = 0, fail = 0;
+const ck = (n, c) => { if (c) pass++; else { fail++; console.log("FAIL", n); } };
+const t = (s) => uploadPlan(s.toLowerCase());
+ck("plain both", JSON.stringify(t("upload video 1 to youtube and instagram").targets) === '["yt","ig"]');
+ck("container only", t("instagram test page ki container maatrame create cheyu publish cheyaku").containerOnly === true);
+ck("publish vaddu", t("instagram lo upload cheyu publish vaddu").containerOnly === true);
+ck("normal ig publishes", t("upload video 1 to instagram").containerOnly === false);
+ck("ig negated", JSON.stringify(t("youtube lo upload cheyu, instagram ki vaddu").targets) === '["yt"]');
+ck("yt negated", JSON.stringify(t("instagram lo post cheyu youtube vaddu").targets) === '["ig"]');
+ck("both negated", t("youtube vaddu instagram vaddu upload cheyaku").targets.length === 0);
+ck("test channel only", t("designated test channel ki private test video upload cheyu production channel vaddu").testOnly === true);
+ck("normal not testOnly", t("upload video 1 to youtube").testOnly === false);
+ck("pend carries containerOnly", SRC.includes("containerOnly: plan.containerOnly") && SRC.includes("containerOnly: !!pend.containerOnly"));
+ck("pick keeps privacy", SRC.includes("privacy: pick.privacy || \"unlisted\""));
+console.log(`uploadneg ${pass}/${pass + fail} ${fail ? "FAIL" : "PASS"}`);
+process.exit(fail ? 1 : 0);

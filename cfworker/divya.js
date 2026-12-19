@@ -3088,6 +3088,21 @@ function uploadTargets(low) {
   if (yt) return ["yt"];
   return ["yt", "ig"];
 }
+// Dec19 main-test bug: "container maatrame, publish cheyaku" and a
+// negated target ("Instagram ki vaddu") were ignored — IG would
+// publish and both targets ran. "test/designated channel maatrame,
+// production vaddu" also defaulted the only connected channel.
+function uploadPlan(low) {
+  let targets = uploadTargets(low);
+  const gap = "(?:(?!(youtube|instagram|insta|\\byt\\b))[^.,;]){0,24}";
+  const neg = (name) => new RegExp(name + gap + "(vaddu|cheyaku|cheyyaku|cheyyoddu|oddu|dont|don't|do not|never)").test(low)
+    || new RegExp("(vaddu|cheyaku|cheyyaku|oddu)" + gap + name).test(low);
+  if (neg("(instagram|insta)")) targets = targets.filter(t => t !== "ig");
+  if (neg("(youtube|yt)")) targets = targets.filter(t => t !== "yt");
+  const containerOnly = /container[^.,;]{0,20}(maatrame|matrame|only)|publish[^.,;]{0,16}(cheyaku|cheyyaku|cheyyoddu|vaddu|oddu|dont|don't|do not|never)|publish cheyyoddu/.test(low);
+  const testOnly = /(test|designated)[^.,;]{0,20}(channel|page|account)|production[^.,;]{0,16}(vaddu|cheyaku|oddu|dont|don't|do not|never)/.test(low);
+  return { targets, containerOnly, testOnly };
+}
 function topicQuery(text) {
   return text.toLowerCase().replace(/upload|post|cheyu|cheyyi|chey|video|youtube|instagram|insta|yt|both|renditlo|rendu|idhariki|iddariki|ni|lo|ki|ku|please|cheyandi|cheyyandi|\bthe\b|\bto\b|\ba\b|\ban\b|\bon\b|\bin\b|\bof\b|\bfor\b|\bwith\b|\band\b|\bthat\b|\bthis\b|\bee\b|\baa\b|\boka\b/g, " ").replace(/[^a-z0-9\u0c00-\u0c7f\u0900-\u097f ]/g, " ").replace(/\s+/g, " ").trim();
 }
@@ -3097,7 +3112,7 @@ function topicQuery(text) {
 // stated default) and the channel. Pre-fix only the title + IG
 // caption showed; description/tags were invisible and privacy was
 // hardcoded unlisted without ever being mentioned.
-function uploadConfirmText(e, copy, targets, privacy, ytLabel, en) {
+function uploadConfirmText(e, copy, targets, privacy, ytLabel, en, containerOnly = false) {
   const tNames = targets.map(t => t === "yt" ? "YouTube" : "Instagram").join(" + ");
   const lines = [`Video ${e.n} — ${inspectVideo(e)}.`];
   if (targets.includes("yt")) {
@@ -3107,7 +3122,7 @@ function uploadConfirmText(e, copy, targets, privacy, ytLabel, en) {
     lines.push(`Tags: ${(copy.yt_tags || []).length} · Privacy: ${privacy}`);
     if (ytLabel) lines.push(`YouTube channel: ${ytLabel}`);
   }
-  if (targets.includes("ig")) lines.push(`Instagram caption: ${copy.ig_caption.slice(0, 200)}${copy.ig_caption.length > 200 ? "…" : ""}`);
+  if (targets.includes("ig")) lines.push(`Instagram caption: ${copy.ig_caption.slice(0, 200)}${copy.ig_caption.length > 200 ? "…" : ""}${containerOnly ? (en ? " (container only — will NOT publish)" : " (container maatrame — publish cheyanu)") : ""}`);
   lines.push(en ? `Upload to ${tNames}? Say "cheyu" to post — or say "public"/"private" for the privacy, "title marchu: …" to change the title.` : `${tNames} lo upload cheyala? "cheyu" ani cheppu — privacy kosam "public"/"private" ani cheppu, title kosam "title marchu: …" ani cheppu.`);
   return lines.join("\n");
 }
@@ -3123,8 +3138,8 @@ async function chatUploadPick(env, u, acctId, lang, via) {
   const e = await histGet(env, u.n, pick.num);
   if (!e) return { reply: en ? "That video is no longer there." : "Aa video ippudu kanipinchaledhu." };
   const copy = await genUploadCopy(env, u, e, lang);
-  await env.KV.put(`uppend:${u.n}`, JSON.stringify({ num: e.n, job: e.job, mediaId: e.mediaId || "", size: e.size || 0, targets: pick.targets, copy, privacy: "unlisted", ytAcct: chosen.id, ytLabel: chosen.channel || "", ytEmail: chosen.email || "", at: Date.now() }), { expirationTtl: 1800 });
-  return { reply: uploadConfirmText(e, copy, pick.targets, "unlisted", chosen.channel || "", en) };
+  await env.KV.put(`uppend:${u.n}`, JSON.stringify({ num: e.n, job: e.job, mediaId: e.mediaId || "", size: e.size || 0, targets: pick.targets, copy, privacy: pick.privacy || "unlisted", containerOnly: !!pick.containerOnly, ytAcct: chosen.id, ytLabel: chosen.channel || "", ytEmail: chosen.email || "", at: Date.now() }), { expirationTtl: 1800 });
+  return { reply: uploadConfirmText(e, copy, pick.targets, pick.privacy || "unlisted", chosen.channel || "", en, !!pick.containerOnly) };
 }
 // v113: WA side-sends a chatUpload result can ask for — the connect
 // card (no-channel / expired outcomes) or the channel picker card.
@@ -3167,7 +3182,7 @@ async function chatUpload(env, u, text, lang, opts = {}) {
       pend.at = Date.now();
       await env.KV.put(`uppend:${u.n}`, JSON.stringify(pend), { expirationTtl: 1800 });
       const e2 = await histGet(env, u.n, pend.num);
-      return { reply: uploadConfirmText(e2 || { n: pend.num }, pend.copy, pend.targets, pend.privacy, pend.ytLabel, en) };
+      return { reply: uploadConfirmText(e2 || { n: pend.num }, pend.copy, pend.targets, pend.privacy, pend.ytLabel, en, !!pend.containerOnly) };
     }
   }
   // v113 (audit #3): a channel pick is waiting and this is not a new
@@ -3202,7 +3217,9 @@ async function chatUpload(env, u, text, lang, opts = {}) {
     if (["failed", "error", "cancelled"].includes(String(e.state || ""))) return { reply: en ? `Video ${e.n} didn't finish — its job stopped, so there is nothing to upload yet. Say "finish cheyu" and I'll restart the same topic.` : `Video ${e.n} finish avvaledhu — job aagipoyindhi, upload cheyataniki inka emi ledhu. "Finish cheyu" ani cheppu, adhe topic malli start chestha.` };
     return { reply: en ? `Video ${e.n} is still being edited. I'll tell you when it's ready.` : `Video ${e.n} inka edit avthondi. Ready ayyaka cheptha.` };
   }
-  const targets = uploadTargets(low);
+  const plan = uploadPlan(low);
+  const targets = plan.targets;
+  if (!targets.length) return { reply: en ? "Okay — I won't upload it anywhere." : "Sare — ekkadiki upload cheyanu." };
   // v97 (MULTI-ACCOUNT): pick the YouTube account EXPLICITLY — a channel
   // name or account email named in the message wins; otherwise the
   // default account — and the confirmation NAMES the channel so
@@ -3230,8 +3247,8 @@ async function chatUpload(env, u, text, lang, opts = {}) {
       const names = ytAccts.map(a => a.email).filter(Boolean).join(", ");
       return { reply: en ? `No connected account has a YouTube channel (${names}) — I re-checked just now. Create a channel on one of them, or connect the account that holds your channel; then say "upload" again.` : `Connect aina account okka daniki kuda YouTube channel ledhu (${names}) — ippude malli check chesa. Oka account lo channel create cheyyi, leda nee channel unna account connect cheyyi; tarvatha "upload" ani malli cheppu.`, card: "connect" };
     }
-    if (!hinted && bearing.length > 1) {
-      await env.KV.put(`uppick:${u.n}`, JSON.stringify({ num: e.n, targets, channels: bearing.map(a => ({ id: a.id, channel: a.ytChannel, email: a.email })), at: Date.now() }), { expirationTtl: 1800 });
+    if (!hinted && (bearing.length > 1 || plan.testOnly)) {
+      await env.KV.put(`uppick:${u.n}`, JSON.stringify({ num: e.n, targets, privacy: /\bpublic\b/.test(low) ? "public" : /\bprivate\b/.test(low) ? "private" : "unlisted", containerOnly: plan.containerOnly, channels: bearing.map(a => ({ id: a.id, channel: a.ytChannel, email: a.email })), at: Date.now() }), { expirationTtl: 1800 });
       const listTxt = bearing.map((a, i) => `${i + 1}. ${a.ytChannel} (${a.email})`).join("\n");
       return { reply: en ? `Video ${e.n} — which channel?\n${listTxt}\nSay the number or the channel name.` : `Video ${e.n} — ye channel ki upload cheyyali?\n${listTxt}\nNumber leda channel peru cheppu.`, pickCard: bearing.map(a => ({ id: a.id, channel: a.ytChannel, email: a.email })) };
     }
@@ -3240,8 +3257,8 @@ async function chatUpload(env, u, text, lang, opts = {}) {
   }
   const copy = await genUploadCopy(env, u, e, lang);
   const privacy = /\bpublic\b/.test(low) ? "public" : /\bprivate\b/.test(low) ? "private" : "unlisted";
-  await env.KV.put(`uppend:${u.n}`, JSON.stringify({ num: e.n, job: e.job, mediaId: e.mediaId || "", size: e.size || 0, targets, copy, privacy, ytAcct, ytLabel, ytEmail, at: Date.now() }), { expirationTtl: 1800 });
-  return { reply: uploadConfirmText(e, copy, targets, privacy, ytLabel, en) };
+  await env.KV.put(`uppend:${u.n}`, JSON.stringify({ num: e.n, job: e.job, mediaId: e.mediaId || "", size: e.size || 0, targets, copy, privacy, containerOnly: plan.containerOnly, ytAcct, ytLabel, ytEmail, at: Date.now() }), { expirationTtl: 1800 });
+  return { reply: uploadConfirmText(e, copy, targets, privacy, ytLabel, en, plan.containerOnly) };
 }
 async function runUpload(env, u, pend, lang) {
   const en = lang === "en";
@@ -3265,7 +3282,7 @@ async function runUpload(env, u, pend, lang) {
     }
   }
   if (pend.targets.includes("ig")) {
-    const r = await doPostInstagram(env, u.n, { job: pend.job, caption: pend.copy.ig_caption + (pend.copy.ig_hashtags.length ? "\n" + pend.copy.ig_hashtags.join(" ") : ""), _permMicro: true }, en); // P1: same chat-confirm micro-step
+    const r = await doPostInstagram(env, u.n, { job: pend.job, containerOnly: !!pend.containerOnly, caption: pend.copy.ig_caption + (pend.copy.ig_hashtags.length ? "\n" + pend.copy.ig_hashtags.join(" ") : ""), _permMicro: true }, en); // P1: same chat-confirm micro-step
     if (!r.ok && !r.pending) allOk = false;
     if (r.pending) { pending = true; extendTtl = true; }
     out.push(r.pending ? `Instagram: processing (container ${r.container}) — inka publish avvaledu.` : r.ok ? `Instagram ✓ ${r.url}` : `Instagram ✗ ${r.error || ""}` + (r.guide && r.guide.length ? "\n" + r.guide.map((g, i) => (i + 1) + ". " + g).join("\n") : ""));
