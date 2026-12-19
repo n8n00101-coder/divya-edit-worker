@@ -374,7 +374,9 @@ def extract_deterministic(text):
         r"(?:off|disable)\s+cheyyi|"
         # "music play cheyyaku" / "captions add cheyyaku" /
         # "zoom start cheyyaku" (don't play/add/start) dropped.
-        r"(?:play|add|start|enable|on)\s+cheyyaku|"
+        r"(?:play|add|start|enable|on|continue)\s+cheyyaku|"
+        # "music play avvakudadhu" / "music avvakudadhu" dropped.
+        r"(?:play\s+)?avvakudadhu|"
         r"(?:off|disable)\s+cheyu|off)\b")
     _en_off = (r"\b(?:turn\s+off|switch\s+off|disable)\s+"
                r"(?:the\s+)?")
@@ -392,9 +394,16 @@ def extract_deterministic(text):
               # were dropped, so "no music, music start cheyyi"
               # wrongly stayed OFF.
               r"choopinchali|choopinchandi|choopinchu|"
-              r"(?:add|on|enable|start|play)\s+cheyyandi|"
-              r"(?:add|on|enable|start|play)\s+cheyyi|"
-              r"(?:add|on|enable|start|play)\s+cheyu)\b")
+              # "music continue cheyyi" / "music play avvali" /
+              # "captions kanipisthu undali" / "music aapaku"
+              # (don't stop = ON) were dropped, so "no music,
+              # music continue cheyyi" wrongly stayed OFF.
+              r"(?:kanipisthu|vinipisthu|vastune|vastu)\s+undali|"
+              r"aapakunda|aapakandi|aapaku|aapoddu|"
+              r"(?:add|on|enable|start|play|continue)\s+cheyyandi|"
+              r"(?:add|on|enable|start|play|continue)\s+cheyyi|"
+              r"play\s+avvali|"
+              r"(?:add|on|enable|start|play|continue)\s+cheyu)\b")
     _en_on = (r"\b(?:turn\s+on|switch\s+on|enable|add)\s+"
               r"(?:the\s+)?")
     for pat, rtype, value, noun, on_type, on_value in (
