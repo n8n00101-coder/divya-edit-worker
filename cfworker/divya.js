@@ -12326,15 +12326,32 @@ function htmlAppCheck(html, order) {
       .replace(/\\x([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
       .replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
     const scriptText = decodeEsc([...source.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]).join('\n'))
-      .replace(/'\s*\+\s*'/g, '').replace(/"\s*\+\s*"/g, '').replace(/`\s*\+\s*`/g, '');
+      .replace(/'\s*\+\s*'/g, '').replace(/"\s*\+\s*"/g, '').replace(/`\s*\+\s*`/g, '')
+      // `Back${'end'} connected` and ['Back','end'].join('') render
+      // as one visible word — collapse those joins too.
+      .replace(/\$\{\s*'([^']*)'\s*\}/g, '$1').replace(/\$\{\s*"([^"]*)"\s*\}/g, '$1')
+      .replace(/'\s*,\s*'/g, '').replace(/"\s*,\s*"/g, '');
+    // String.fromCharCode(66,97,...) and atob('QmFja2VuZA==') hide
+    // the same visible text from literal scanning — decode both.
+    const decodedJs = [
+      ...[...scriptText.matchAll(/fromCharCode\s*\(([0-9,\s]+)\)/g)]
+        .map(m => m[1].split(',').map(n => String.fromCharCode(+n.trim() || 0)).join('')),
+      ...[...scriptText.matchAll(/atob\s*\(\s*['"]([A-Za-z0-9+/=]+)['"]\s*\)/g)]
+        .map(m => { try { return atob(m[1]); } catch { return ''; } }),
+    ].join(' ');
     // {2,} here broke quote pairing after a 1-char string ('s'),
     // swallowing the next real string — scan every literal.
     const jsStrings = [...scriptText.matchAll(/'([^'\\\n]*)'|"([^"\\\n]*)"|`([^`\\]*)`/g)]
       .map(m => m[1] || m[2] || m[3] || '')
       .filter(s => !/^(https?:)?\/\//.test(s) && !/^\/[a-z0-9/_-]+$/i.test(s) && !/supabase\.co/.test(s))
       .join(' ');
-    const attrText = [...source.matchAll(/\b(?:placeholder|title|alt|aria-label|value)\s*=\s*"([^"]*)"|\b(?:placeholder|title|alt|aria-label|value)\s*=\s*'([^']*)'/gi)]
-      .map(m => m[1] || m[2] || '').join(' ');
+    const attrText = [...source.matchAll(/\b(?:placeholder|title|alt|aria-label|value)\s*=\s*"([^"]*)"|\b(?:placeholder|title|alt|aria-label|value)\s*=\s*'([^']*)'|\b(?:placeholder|title|alt|aria-label|value)\s*=\s*([^\s>]+)/gi)]
+      .map(m => m[1] || m[2] || m[3] || '').join(' ');
+    // content:attr(data-x) renders the data attribute as visible text.
+    const dataAttrText = /content\s*:\s*attr\(/i.test(source)
+      ? [...source.matchAll(/\bdata-[a-z0-9-]+\s*=\s*"([^"]*)"|\bdata-[a-z0-9-]+\s*=\s*'([^']*)'/gi)]
+          .map(m => m[1] || m[2] || '').join(' ')
+      : '';
     // CSS ::after{content:"Backend connected"} renders as visible
     // text too, and Back&#101;nd renders as Backend — scan both.
     const cssText = [...source.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(m => m[1]).join('\n');
@@ -12343,7 +12360,7 @@ function htmlAppCheck(html, order) {
     const decode = s => s
       .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
       .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
-    const shown = decode(visible + ' ' + jsStrings + ' ' + attrText + ' ' + cssStrings).replace(/\s+/g, ' ').trim();
+    const shown = decode(visible + ' ' + jsStrings + ' ' + decodedJs + ' ' + attrText + ' ' + dataAttrText + ' ' + cssStrings).replace(/\s+/g, ' ').trim();
     const tech = shown.match(/\b(backend|frontend|database|server connected|backend connected|data save|save avuthayi|save avuthundhi|online save|data online|built-in template|template fallback|localstorage|supabase|api key)\b/i);
     if (tech) errors.push('technical info visible in app UI: ' + tech[1]);
     const ord = orderText(order).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
