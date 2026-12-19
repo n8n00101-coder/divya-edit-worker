@@ -335,7 +335,21 @@ for _o,_present,_absent in (
  ("music vinipinchali kaadhu, music vaddu",
   ("music","music OFF"),("music","music ON")),
  ("music off cheyyi",
-  ("music","music OFF"),("music","music ON"))):
+  ("music","music OFF"),("music","music ON")),
+ # undakudadhu/raakudadhu/choopinchali/start-cheyyi forms
+ # were dropped: "no music, music start cheyyi" stayed OFF.
+ ("no music, music start cheyyi",
+  ("music","music ON"),("music","music OFF")),
+ ("captions choopinchali, zoom choopinchu",
+  ("captions","captions ON"),None),
+ ("music undakudadhu, captions raakudadhu",
+  ("music","music OFF"),("music","music ON")),
+ ("zoom choopinchaku, music aagipovali",
+  ("music","music OFF"),("music","music ON")),
+ ("captions choopinchali kaadhu, captions vaddu",
+  ("captions","captions OFF"),("captions","captions ON")),
+ ("music play cheyyi, music veyyoddu kaadhu",
+  ("music","music ON"),("music","music OFF"))):
  _got={(r["type"],r["value"]) for r in
        spec_engine.extract_deterministic(_o)}
  check(f"telugu switch-off {_o[:30]}",

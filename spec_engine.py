@@ -364,6 +364,10 @@ def extract_deterministic(text):
     _te_off = _te_off[:-3] + (
         r"|teesey|aapey|teesi\s+veyyandi|teesi\s+veyyi|"
         r"kanipinchakudadhu|vinipinchakudadhu|cheyyaku|aagali|"
+        # "music undakudadhu" / "captions raakudadhu" / "zoom
+        # choopinchaku" / "music aagipovali" were dropped too.
+        r"undakudadhu|raakudadhu|undoddu|veyyoddu|"
+        r"choopinchakudadhu|choopinchaku|aagipovali|"
         r"(?:off|disable)\s+cheyyandi|"
         r"(?:off|disable)\s+cheyyi|"
         r"(?:off|disable)\s+cheyu|off)\b")
@@ -377,9 +381,13 @@ def extract_deterministic(text):
     # negation on the ON match.
     _te_on = (r"\s+(?:undali|kavali|pettandi|pettali|pettu|veyyandi|veyyi|veyyali|ravali|"
               r"kanipinchali|vinipinchali|cheyyandi|cheyyi|cheyu|"
-              r"(?:add|on|enable)\s+cheyyandi|"
-              r"(?:add|on|enable)\s+cheyyi|"
-              r"(?:add|on|enable)\s+cheyu)\b")
+              # "captions choopinchali" / "music start cheyyi"
+              # were dropped, so "no music, music start cheyyi"
+              # wrongly stayed OFF.
+              r"choopinchali|choopinchandi|choopinchu|"
+              r"(?:add|on|enable|start|play)\s+cheyyandi|"
+              r"(?:add|on|enable|start|play)\s+cheyyi|"
+              r"(?:add|on|enable|start|play)\s+cheyu)\b")
     _en_on = (r"\b(?:turn\s+on|switch\s+on|enable|add)\s+"
               r"(?:the\s+)?")
     for pat, rtype, value, noun, on_type, on_value in (
