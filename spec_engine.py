@@ -562,10 +562,36 @@ def extract_deterministic(text):
 
     # chapters: "8 chapters", "8-9 chapters" — correction wins:
     # "8 chapters kaadhu, 5 chapters" is 5, not first-match 8.
-    _live = _live_matches(
-        re.finditer(r"\b(\d+)\s*(?:-\s*\d+\s*)?chapters?\b", low), low)
+    # Number WORDS count too: "aidu chapters" / "padhi chapters"
+    # / "iruvai chapters" (and English "five chapters") were
+    # silently dropped — only digits parsed, so a corrected
+    # "5 chapters kaadhu aidu chapters" lost both mentions.
+    _chap_n = {k: int(v) for k, v in _word_n.items() if v >= 1}
+    _chap_n.update({
+        "aidhu": 5, "naalugu": 4, "enimithi": 8, "thommidi": 9,
+        "padakondu": 11, "pannendu": 12, "padamoodu": 13,
+        "padnaalugu": 14, "padhihenu": 15, "padahaaru": 16,
+        "padihedu": 17, "padhenimidi": 18, "panthommidi": 19,
+        "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+        "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+        "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20,
+        "thirty": 30})
+    _chap_words = "|".join(sorted(_chap_n, key=len, reverse=True))
+    _chap = {}
+    for _pat in (r"\b(\d+)\s*(?:-\s*\d+\s*)?chapters?\b",
+                 r"\b(%s)\s+chapters?\b" % _chap_words,
+                 r"\bchapters?\s*[:=]?\s+(\d+|%s)\b" % _chap_words):
+        for _m in re.finditer(_pat, low):
+            if any(_m.start() < _e and _s < _m.end()
+                   for _s, _e in _chap):
+                continue    # "5 chapters aidu nimishalu": one ask
+            _chap[(_m.start(), _m.end())] = (
+                _m, str(_chap_n.get(_m.group(1),
+                                    _m.group(1))))
+    _live = _live_matches([_m for _m, _ in _chap.values()], low)
     if _live:
-        grab("chapters", _live[0].group(1), _live[0])
+        _m = _live[0]
+        grab("chapters", _chap[(_m.start(), _m.end())][1], _m)
 
     # voice speed: "voice speed 1.07" / "speed 1.07x" / "1.07
     # speed lo" / "1.07x" (Ajju's standing 1.07) was silently

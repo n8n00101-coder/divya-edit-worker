@@ -436,5 +436,20 @@ for _o,_t,_v in (
        spec_engine.extract_deterministic(_o)}
  check(f"comma-kaadhu replacement {_o[:28]}",
   (_t,_v) in _got,str(_got))
+# Telugu/English number-WORD chapters were silently dropped:
+# "aidu chapters" parsed no chapters at all, and a corrected
+# "5 chapters kaadhu aidu chapters" lost both mentions.
+for _o,_ch in (
+ ("aidu chapters",5),("padhi chapters",10),
+ ("iruvai chapters",20),("pathi chapters",10),
+ ("muppai chapters",30),("padhihenu chapters",15),
+ ("five chapters",5),("aidu chapter",5),("chapters aidu",5),
+ ("aidu chapters kaadhu, padhi chapters",10),
+ ("5 chapters kaadhu aidu chapters",5),
+ ("aidu chapters, kaadhu padhi chapters",10)):
+ _c=spec_engine.resolve_render_config(spec_engine.extract_spec(
+  "Love 10 nimishalu Telugu long video documentary "+_o),"long")
+ check(f"word chapters {_o}",_c["chapters"]==_ch
+  and _c["duration_s"]==600.0,str(_c))
 print("workdir",wd,"contact",qc.get("contact_sheet"))
 print(f"{P} pass, {F} fail"); sys.exit(1 if F else 0)
