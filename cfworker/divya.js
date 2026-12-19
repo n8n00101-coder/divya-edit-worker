@@ -3112,8 +3112,17 @@ function uploadTargets(low) {
 function uploadPlan(low) {
   let targets = uploadTargets(low);
   const gap = "(?:(?!(youtube|instagram|insta|\\byt\\b))[^.,;]){0,24}";
-  const neg = (name) => new RegExp(name + gap + "(vaddu|cheyaku|cheyyaku|cheyyoddu|oddu|dont|don't|do not|never)").test(low)
-    || new RegExp("(vaddu|cheyaku|cheyyaku|oddu)" + gap + name).test(low);
+  // Dec19 YT/IG probe: "instagram kaadhu youtube lo upload cheyu"
+  // kept BOTH targets (kaadhu missing) and "don't post on
+  // instagram" kept IG (don't missing before the name) — the
+  // negated platform would have published. Kaadhu only negates the
+  // name BEFORE it ("X kaadhu Y" = not X, do Y), never after.
+  const neg = (name) => new RegExp(name + gap + "(vaddu|vaddhu|cheyaku|cheyyaku|cheyyoddu|cheyoddu|oddu|kaadhu|kadhu|dont|don't|do not|never)").test(low)
+    || new RegExp("(vaddu|vaddhu|cheyaku|cheyyaku|oddu|dont|don't|do not|never)" + gap + name).test(low);
+  // A lone negated upload order ("video 1 upload cheyyaku") uploads
+  // nowhere — before, default both targets reached the confirm.
+  if (!/[,;]|\bkaani\b/.test(low) && /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|never)\b|don't|\bdo\s+not\b/.test(low) && !/\b(cheyu|cheyyi|cheyandi|cheyyandi)\b/.test(low))
+    return { targets: [], containerOnly: false, testOnly: false };
   if (neg("(instagram|insta)")) targets = targets.filter(t => t !== "ig");
   if (neg("(youtube|yt)")) targets = targets.filter(t => t !== "yt");
   const containerOnly = /container[^.,;]{0,20}(maatrame|matrame|only)|publish[^.,;]{0,16}(cheyaku|cheyyaku|cheyyoddu|vaddu|oddu|dont|don't|do not|never)|publish cheyyoddu/.test(low);
@@ -13883,6 +13892,15 @@ function taskSurfaceRoute(raw) {
     return { ...base, route: "desktop", surface: "linux-desktop", needsScreen: true, reason: "user named desktop surface" };
   if (/\b(insta|instagram)\b/.test(t) && /\b(reel|post|upload|story|photo)\b/.test(t) && /\b(post|upload|cheyu|cheyyi|pettu|share)\b/.test(t))
     return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "app posting needs screen" };
+  // Dec19 YT/IG probe: DM/comment/follow and YouTube
+  // search/subscribe/comment/delete orders routed NOWHERE (brain
+  // answered, Julie never entered mini). They are screen work —
+  // Julie herself in mini, same as IG posting. Bare "instagram lo
+  // pettu" (correction remainder) counts too.
+  if (/\b(insta|instagram)\b/.test(t) && (/\b(dm|message|comment|follow)\b/.test(t) && /\b(pampu|pampinchu|pettu|cheyu|cheyyi|send|reply)\b/.test(t) || /\b(insta|instagram)\s+lo\s+(pettu|post|share)\b/.test(t)))
+    return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "instagram action needs screen" };
+  if (/\b(youtube|yt)\b/.test(t) && /\b(search|subscribe|comment|delete|like)\b/.test(t) && /\b(cheyu|cheyyi|pettu|search|subscribe|delete)\b/.test(t))
+    return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "youtube action needs screen" };
   if (/\b(otp|verification code|code enter|yes click|yes nokku|consent|sign[- ]?in|login)\b/.test(t) && /\b(cheyu|cheyyi|enter|click|nokku|chesko|complete)\b/.test(t))
     return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "sign-in/Yes/OTP needs screen" };
   if (/\b(translate|translation|bhasha marchu|language marchu)\b/.test(t) && /\b(app lo|insta|instagram|youtube|whatsapp|screen|mini)\b/.test(t))
@@ -13905,15 +13923,57 @@ function taskSurfaceRoute(raw) {
   return { ...base, route: "api", surface: "own-server", needsScreen: false, reason: "default API/server route" };
 }
 function screenTaskOrder(raw) {
-  const t = String(raw || "").toLowerCase();
+  let t = String(raw || "").toLowerCase();
   if (!t || /https?:\/\//.test(t)) return null;
-  if (/\b(vaddu|aapu|stop|cancel|never)\b|don't/.test(t)) return null;
-  if (/\b(ayindha|status|progress|enti|emiti|enduku|ela)\b/.test(t) && !/\b(cheyu|cheyyi|post|enter|click)\b/.test(t)) return null;
-  const r = taskSurfaceRoute(raw);
+  // Dec19 YT/IG probe: "instagram lo post cheyyaku" / "insta lo
+  // post oddu" STARTED a mini post task (cheyyaku/oddu/kaadhu were
+  // missing from the negation list — opposite pani). Drop negated
+  // clauses like explicitChatIntent; only the positive remainder
+  // may route ("post cheyyaku kaani story pettu" -> story only),
+  // and the mini goal carries that remainder, never the negation.
+  const NEG = /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyakandi|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapey|aapeyyi|stop|cancel|never)\b|don't|\bdo\s+not\b/;
+  if (NEG.test(t)) {
+    const kept = [];
+    let droppedPlatform = "";
+    for (const c of t.split(/[,;]|\bkaani\b/)) {
+      if (!NEG.test(c)) { kept.push(c); continue; }
+      // "youtube kaadhu instagram lo pettu" (no comma): the part
+      // after kaadhu is the real order, the part before is negated.
+      const corr = c.match(/^.+?\b(?:kaadhu|kadhu)\b\s+(.+)$/);
+      if (corr && /\b(cheyu|cheyyi|pettu|post|upload|share|pampu)\b/.test(corr[1]) && !NEG.test(corr[1])) { kept.push(corr[1]); continue; }
+      const rest = c.replace(new RegExp(NEG.source, "g"), " ").replace(/\b(cheyu|cheyyi|chey|please|inkaa|inka)\b/g, " ").trim();
+      if (!rest) return null; // lone negation cancels all
+      const pm = c.match(/\b(instagram|insta|youtube|yt)\b/);
+      if (pm) droppedPlatform = pm[1];
+    }
+    // "instagram lo post cheyyaku kaani story pettu": the surviving
+    // clause inherits the platform it was correcting within.
+    if (droppedPlatform && kept.length && !/\b(instagram|insta|youtube|yt)\b/.test(kept.join(" ")))
+      kept[0] = droppedPlatform + " lo " + kept[0].trim();
+    t = kept.join(" , ").trim();
+    if (!t) return null;
+  }
+  if (/\b(ayindha|ayyindha|status|progress|enti|emiti|enduku|ela|enni|undha|unnaya|unnayi)\b/.test(t) && !/\b(cheyu|cheyyi|post|enter|click)\b/.test(t)) return null;
+  // Uploads of Julie's own video belong to chatUpload (connected
+  // account API + confirm gate + container/test-channel guards) —
+  // before, "upload video 1 to instagram" was hijacked into a mini
+  // task here and every one of those guards was bypassed.
+  if (/\bupload\b/.test(t) && /\b(video|youtube|instagram|insta)\b/.test(t)) return null;
+  if (/\b(video\s*\d+|ee video|aa video)\b/.test(t) && /\b(post|upload)\b/.test(t)) return null;
+  // App/video feature asks are not screen tasks ("app lo instagram
+  // post feature pettu", "video lo youtube logo pettu" went mini).
+  if (/\b(app|video)\s+lo\b/.test(t) && /\b(feature|logo|link|feed|button)\b/.test(t)) return null;
+  // "instagram reel laaga video cheyu" is a video-create order, not
+  // a posting task.
+  if (/\b(laaga|laanti|ilanti|ilaanti)\b/.test(t) && /\b(video|reel|short)\b/.test(t) && /\b(cheyu|cheyyi|make|create)\b/.test(t)) return null;
+  const r = taskSurfaceRoute(t);
   if (!r.needsScreen) return null;
   // server/keys/app orders keep their own machinery (which itself
   // enters mini for the sign-in/token screen step when needed)
   if (/\b(server setup|api keys?|keys setup|app build)\b/.test(t)) return null;
+  // No negation dropped -> original wording/case is the goal;
+  // a dropped clause -> only the cleaned positive remainder.
+  r.goal = NEG.test(String(raw || "").toLowerCase()) ? t : String(raw || "").trim();
   return r;
 }
 async function explicitChatReply(env, u, text, lang, surface, collect) {
@@ -14009,10 +14069,10 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
       const rec = await chatPendingJob(env, u.n, "desktop-task", { request: raw.slice(0, 600), route: scr.route, surface: scr.surface, otp: scr.otp, yes: scr.yes, captcha: scr.captcha, signinRoutes: scr.signinRoutes, captchaFallback: scr.captchaFallback });
       return { reply: en ? "I will do this myself on your Linux/desktop surface — you don't need to open or do anything. If an OTP comes to your connected email I will read and enter it myself; Yes clicks are mine too. If a captcha comes, first I take a way without it; if unavoidable I will show it here in chat, teach you in simple words first, then ask again; if you still cannot I will take another way myself." : "Idhi nee Linux/desktop lo nene chestha — nuvvu open cheyyalsina pani ledhu, em cheyyalsina pani ledhu. OTP nee connected email ki vaste nene chadivi enter chestha; Yes clicks kuda naave. Captcha vaste modata captcha leni vidhanam chestha; tappakapothe ikkade chat lo chupinchi modata simple Telugu lo nerpinchi malli adugutha, ayina raadhu ante nene vere vidhanam chestha.", intent: "screentask", route: scr.route, surface: scr.surface, pending: true, pending_job: rec.id };
     }
-    const pt = await chatPhoneTaskCreate(env, u.n, raw).catch(() => null);
+    const pt = await chatPhoneTaskCreate(env, u.n, scr.goal || raw).catch(() => null); // goal = positive remainder only, negated clause never reaches mini
     if (pt) {
       try { const t2 = await sixPhoneTaskGet(env, u.n, pt.id); if (t2) { t2.route = scr.route; t2.surface = scr.surface; t2.otp = scr.otp; t2.yes = scr.yes; t2.captcha = scr.captcha; t2.signinRoutes = scr.signinRoutes; t2.captchaFallback = scr.captchaFallback; t2.humanized = !!scr.humanized; await sixPhoneTaskPut(env, u.n, t2); } } catch {}
-      return { reply: en ? "I am entering my mini and doing this myself — you don't need to open or do anything, your main screen stays yours. If an OTP comes to your connected email I will read and enter it myself; Yes clicks are mine too. If a captcha comes, first I take a way without it; if unavoidable I will show it here in chat, teach you in simple words first, then ask again; if you still cannot I will take another way myself." : "Nene mini loki velli idhi chesthunna — nuvvu open cheyyalsina pani ledhu, em cheyyalsina pani ledhu, nee main screen needhe. OTP nee connected email ki vaste nene chadivi enter chestha; Yes clicks kuda naave. Captcha vaste modata captcha leni vidhanam chestha; tappakapothe ikkade chat lo chupinchi modata simple Telugu lo nerpinchi malli adugutha, ayina raadhu ante nene vere vidhanam chestha.", intent: "screentask", route: scr.route, surface: scr.surface, pending: true, pending_job: pt.id, action: { type: "phonetask", id: pt.id, goal: raw } };
+      return { reply: en ? "I am entering my mini and doing this myself — you don't need to open or do anything, your main screen stays yours. If an OTP comes to your connected email I will read and enter it myself; Yes clicks are mine too. If a captcha comes, first I take a way without it; if unavoidable I will show it here in chat, teach you in simple words first, then ask again; if you still cannot I will take another way myself." : "Nene mini loki velli idhi chesthunna — nuvvu open cheyyalsina pani ledhu, em cheyyalsina pani ledhu, nee main screen needhe. OTP nee connected email ki vaste nene chadivi enter chestha; Yes clicks kuda naave. Captcha vaste modata captcha leni vidhanam chestha; tappakapothe ikkade chat lo chupinchi modata simple Telugu lo nerpinchi malli adugutha, ayina raadhu ante nene vere vidhanam chestha.", intent: "screentask", route: scr.route, surface: scr.surface, pending: true, pending_job: pt.id, action: { type: "phonetask", id: pt.id, goal: scr.goal || raw } };
     }
     const rec = await chatPendingJob(env, u.n, "screen-task", { request: raw.slice(0, 600), route: scr.route, surface: scr.surface });
     return { reply: en ? "This is my work, saved — I will enter my mini and do it myself. You have nothing to do." : "Idhi naa pani, save chesa — nene mini loki velli chestha. Nuvvu em cheyyalsina pani ledhu.", intent: "screentask", route: scr.route, pending: true, pending_job: rec.id };
