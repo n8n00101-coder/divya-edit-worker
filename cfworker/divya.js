@@ -22650,6 +22650,87 @@ function wrapEnv(env) {
   return new Proxy(env, { get(t, p) { if (p === "KV") return facade; const v = t[p]; return typeof v === "function" ? v.bind(t) : v; } });
 }
 
+
+// Direct CF deploy (Ajju 2026-12-19 20:30 no-wait): primary quota-dead
+// aithe setupchain write kuda fail avuthundhi, runner dispatch start
+// avvaledhu — "repu 5am wait" adhe root. Julie herself sealed token tho
+// Cloudflare API direct ga latest code deploy chesthundhi: old-code
+// backup update leda kotha backup server, seed tho, verify tho.
+// Primary writes meedha depend avvaledhu (marker/registration
+// best-effort, seed lo servers list velthundhi).
+async function cfDirectDeploy(env, n, email, serverName, curServers) {
+  const cf = await openKeyAny(env, n, "cloudflare", email).catch(() => ({ key: "" }));
+  if (!cf.key) return { ok: false, error: "no sealed cloudflare token" };
+  const tok = cf.key;
+  const api = async (method, path, body) => {
+    const r = await fetch("https://api.cloudflare.com/client/v4" + path, { method, headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined }).catch(() => null);
+    return r ? await r.json().catch(() => null) : null;
+  };
+  const accts = await api("GET", "/accounts?per_page=5");
+  const accountId = accts && accts.result && accts.result[0] && accts.result[0].id;
+  if (!accountId) return { ok: false, error: "cloudflare account id dorakaledhu" };
+  // Latest code: GitHub branch raw (runner checkout adhe ref).
+  let script = "";
+  try {
+    const ref = env.SETUP_REF || "chat-allow-whole-task-dec18";
+    const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/contents/cfworker/divya.js?ref=${encodeURIComponent(ref)}`, { headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github.raw+json" } });
+    if (r && r.ok) script = await r.text();
+  } catch {}
+  if (!script || script.length < 100000 || !script.includes("JULIE_BUILD")) return { ok: false, error: "latest code fetch avvaledu" };
+  const kvTitle = serverName + "-kv";
+  let nsId = "";
+  const nss = await api("GET", `/accounts/${accountId}/storage/kv/namespaces?per_page=100`);
+  for (const ns of ((nss && nss.result) || [])) if (ns.title === kvTitle) nsId = ns.id;
+  if (!nsId) { const c = await api("POST", `/accounts/${accountId}/storage/kv/namespaces`, { title: kvTitle }); nsId = c && c.result && c.result.id; }
+  if (!nsId) return { ok: false, error: "KV namespace create avvaledu" };
+  const cur = await api("GET", `/accounts/${accountId}/workers/scripts/${serverName}/settings`);
+  if (cur && cur.success) for (const b of ((cur.result && cur.result.bindings) || []))
+    if (b.type === "kv_namespace" && b.name === "KV" && b.namespace_id && b.namespace_id !== nsId)
+      return { ok: false, error: "existing server different KV — overwrite refuse" };
+  const meta = { main_module: "worker.js", compatibility_date: "2024-11-01", keep_bindings: ["secret_text", "plain_text"], bindings: [{ type: "kv_namespace", name: "KV", namespace_id: nsId }, { type: "durable_object_namespace", name: "STATE", class_name: "JulieState" }, { type: "ai", name: "AI" }], migrations: { new_tag: "v66-state", new_sqlite_classes: ["JulieState"] } };
+  const put = async (m) => {
+    const fd = new FormData();
+    fd.append("metadata", new Blob([JSON.stringify(m)], { type: "application/json" }));
+    fd.append("worker.js", new Blob([script], { type: "application/javascript+module" }), "worker.js");
+    const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${serverName}`, { method: "PUT", headers: { Authorization: "Bearer " + tok }, body: fd }).catch(() => null);
+    return r ? await r.json().catch(() => null) : null;
+  };
+  let j = await put(meta);
+  if (!j || !j.success) { const m2 = { ...meta }; delete m2.migrations; j = await put(m2); }
+  if (!j || !j.success) return { ok: false, error: "script upload fail: " + JSON.stringify((j && j.errors) || []).slice(0, 200) };
+  await api("POST", `/accounts/${accountId}/workers/scripts/${serverName}/subdomain`, { enabled: true }).catch(() => null);
+  await api("PUT", `/accounts/${accountId}/workers/scripts/${serverName}/schedules`, [{ cron: "*/15 * * * *" }]).catch(() => null);
+  const subJ = await api("GET", `/accounts/${accountId}/workers/subdomain`);
+  const sub = subJ && subJ.result && subJ.result.subdomain;
+  if (!sub) return { ok: false, error: "account subdomain dorakaledhu" };
+  const base = `https://${serverName}.${sub}.workers.dev`;
+  // Seed: account/session/keys/pool so shift ayina login/chat continue.
+  const seed = { user: n, acct: { email, name: "", phone: "" }, sessTok: "", sessVal: "", keys: {}, umodel: (await env.KV.get(`umodel:${n}`).catch(() => null)) || "", umem: (await env.KV.get(`umem:${n}`).catch(() => null)) || "", h: "", hmem: (await env.KV.get(`hmem:${n}`).catch(() => null)) || "", instr: (await env.KV.get(`instr:${n}`).catch(() => null)) || "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "" };
+  for (const [prov] of KEYLIST_PROVIDERS) { const f = await openKeyAny(env, n, prov, email).catch(() => ({ key: "" })); if (f.key) seed.keys[prov] = f.key; }
+  const pool = [...(curServers || [])];
+  if (!pool.some(sv => String(sv.base || "").includes("://" + serverName + "."))) pool.push({ base: base + "/api", name: serverName, accountId });
+  seed.servers = JSON.stringify({ servers: pool });
+  seed.consent = (await env.KV.get(`setupconsent:${n}`).catch(() => null)) || "";
+  seed.plan = (await env.KV.get(`plan:${n}`).catch(() => null)) || "";
+  seed.tokpool = (await env.KV.get(`tokp:${n}`).catch(() => null)) || "";
+  if (env.RUNNER_KEY) await api("PUT", `/accounts/${accountId}/workers/scripts/${serverName}/secrets`, { name: "RUNNER_KEY", type: "secret_text", text: env.RUNNER_KEY }).catch(() => null);
+  if (env.APP_KEK) await api("PUT", `/accounts/${accountId}/workers/scripts/${serverName}/secrets`, { name: "APP_KEK", type: "secret_text", text: env.APP_KEK }).catch(() => null);
+  let seeded = false;
+  try {
+    const rs = await fetch(base + "/api/bootstrap/seed", { method: "POST", headers: { "x-runner-key": env.RUNNER_KEY || "", "Content-Type": "application/json" }, body: JSON.stringify({ seed }) });
+    const dj = await rs.json().catch(() => null);
+    seeded = !!(rs.ok && dj && dj.ok);
+  } catch {}
+  // Register pool lo (primary write quota-dead aithe seed list carry).
+  try { await env.KV.put(`servers:${n}`, JSON.stringify({ servers: pool })); } catch {}
+  let version = "", healthy = false;
+  for (let i = 0; i < 6 && !healthy; i++) {
+    try { const r = await fetch(base + "/api/health-state"); const d = await r.json().catch(() => null); healthy = !!(r.ok && d && d.ok === true); version = (d && d.version) || ""; } catch {}
+    if (!healthy) await new Promise(res => setTimeout(res, 4000));
+  }
+  return { ok: healthy, serverName, base, version, seeded, error: healthy ? "" : "deployed but health-state respond avvatledu" };
+}
+
 // Own-server retry sweep (2026-12-18): token sealed + standing server
 // consent on file + no healthy own server + no live chain => Julie
 // herself re-dispatches provision (serverName julie-own-test) on the
@@ -22698,15 +22779,22 @@ async function ownServerRetrySweep(env) {
               } catch {}
             }
             const primaryDead = !!(globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil);
-            let action = "", body = null;
-            if (oldCode.length) { action = "update:" + oldCode[0]; body = { update: true, serverName: oldCode[0] }; }
-            else if ((healthyCount < 2 || primaryDead) && cur.servers.length < 6) { action = "add-backup"; body = { backup: true }; }
+            let action = "", target = "";
+            if (oldCode.length) { action = "update:" + oldCode[0]; target = oldCode[0]; }
+            else if ((healthyCount < 2 || primaryDead) && cur.servers.length < 6) {
+              let i = cur.servers.length + 2; const taken = nm => cur.servers.some(sv => String(sv.base || "").includes("://" + nm + "."));
+              while (taken("julie-backup-" + i)) i++;
+              target = "julie-backup-" + i; action = "add:" + target;
+            }
             if (action) {
-              const mk = parseRec(await env.KV.get(`autobackup:${n}`)) || {};
-              if (!(mk.action === action && Date.now() - (mk.at || 0) < 15 * 60000)) {
-                await env.KV.put(`autobackup:${n}`, JSON.stringify({ action, at: Date.now() }), { expirationTtl: 86400 * 7 });
-                const pr = await serversProvision(env, { n, acct: { email, name: "", phone: "" } }, body, "te").catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 120) }));
-                await dbg("autobackup-" + action + "-" + (pr && pr.ok ? ("dispatched-" + (pr.job || "") + "-" + (pr.serverName || "")) : ("fail-" + String((pr && (pr.blocker || pr.error)) || "unknown").slice(0, 100))));
+              const mk = parseRec(await env.KV.get(`autobackup:${n}`).catch(() => null)) || {};
+              const isoKey = "__autobackup_" + n + "_" + action;
+              const isoAt = globalThis[isoKey] || 0;
+              if (!(mk.action === action && Date.now() - (mk.at || 0) < 15 * 60000) && Date.now() - isoAt >= 15 * 60000) {
+                globalThis[isoKey] = Date.now();
+                try { await env.KV.put(`autobackup:${n}`, JSON.stringify({ action, at: Date.now() }), { expirationTtl: 86400 * 7 }); } catch {}
+                const pr = await cfDirectDeploy(env, n, email, target, cur.servers).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
+                await dbg("autobackup-" + action + "-" + (pr && pr.ok ? ("done-" + (pr.base || "") + "-" + (pr.version || "") + "-seeded:" + !!pr.seeded) : ("fail-" + String((pr && pr.error) || "unknown").slice(0, 140))));
               }
             }
           }
@@ -23102,7 +23190,7 @@ export default {
     if (svf !== undefined) return new Response(svf, { headers: { "content-type": "text/html; charset=utf-8" } });
     if (url.pathname === "/health" && url.searchParams.get("ownretry") === "1") { const out = []; try { const ks = ((await env.KV.list({ prefix: "ownretrydbg:", limit: 20 })).keys || []); for (const kk of ks) { const v = parseRec(await env.KV.get(kk.name)); if (v) out.push(v); } } catch {} return Response.json({ ok: true, ownretry: out }); }
     if (url.pathname === "/version") return Response.json({ ok: true, name: "divya", version: JULIE_BUILD });
-    if (url.pathname === "/health") { try { if (!globalThis.__julieSweepCheckAt || Date.now() - globalThis.__julieSweepCheckAt > 2 * 60000) { globalThis.__julieSweepCheckAt = Date.now(); const last = parseInt((await env.KV.get("ownretry:__sweep")) || "0", 10) || 0; if (Date.now() - last > 2 * 60000) { await env.KV.put("ownretry:__sweep", String(Date.now()), { expirationTtl: 86400 }); ctx.waitUntil(ownServerRetrySweep(env).catch(e => sweepTrace(env, "ownretry", e))); } } } catch {} const hs = await healthStateProbe(env); return Response.json({ ok: hs.ok, name: "divya", version: JULIE_BUILD, state: hs.state, degraded: !!hs.degraded, bindings: hs.bindings, ...(hs.err ? { err: hs.err } : {}) }, { status: hs.ok ? 200 : 503 }); }
+    if (url.pathname === "/health") { try { if (!globalThis.__julieSweepCheckAt || Date.now() - globalThis.__julieSweepCheckAt > 2 * 60000) { globalThis.__julieSweepCheckAt = Date.now(); const last = parseInt((await env.KV.get("ownretry:__sweep")) || "0", 10) || 0; if (Date.now() - last > 2 * 60000) { try { await env.KV.put("ownretry:__sweep", String(Date.now()), { expirationTtl: 86400 }); } catch {} ctx.waitUntil(ownServerRetrySweep(env).catch(e => sweepTrace(env, "ownretry", e))); } } } catch {} const hs = await healthStateProbe(env); return Response.json({ ok: hs.ok, name: "divya", version: JULIE_BUILD, state: hs.state, degraded: !!hs.degraded, bindings: hs.bindings, ...(hs.err ? { err: hs.err } : {}) }, { status: hs.ok ? 200 : 503 }); }
     return new Response("Julie is awake.");
   },
 };
