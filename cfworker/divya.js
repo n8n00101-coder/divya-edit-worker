@@ -1310,7 +1310,17 @@ async function handle(env, m) {
     // upload. With NOTHING pending it must never become the brain's
     // "Okay, no changes then." — the last fact is confirmed plainly or
     // the user is asked what the "no" refers to (bareNegationContextReply).
-    if (isBareNegation(text)) {
+    // dec19 intake wrong-kind: a bare "vaddu" while an app intake
+    // waits (and no newer upload/setup ask) declines the INTAKE —
+    // explicitChatReply below owns it, not the context reply.
+    const bareNegIntake = isBareNegation(text) && await (async () => {
+      const ik = parseRec(await env.KV.get(`appintake:${user}`).catch(() => null));
+      if (!ik || Date.now() - (ik.at || 0) > 86400000) return false;
+      const pend = parseRec(await env.KV.get(`uppend:${user}`).catch(() => null));
+      const ask = parseRec(await env.KV.get(`wasetupask:${user}`).catch(() => null));
+      return !((pend && (pend.at || 0) > (ik.at || 0)) || (ask && freshPendingAsk(ask) && (ask.at || 0) > (ik.at || 0)));
+    })().catch(() => false);
+    if (isBareNegation(text) && !bareNegIntake) {
       let a2 = null;
       if ((await env.KV.get(`wasetupask:${user}`)) || (await env.KV.get(`waretrypend:${user}`))) {
         await env.KV.delete(`wasetupask:${user}`).catch(() => {}); await env.KV.delete(`waretrypend:${user}`).catch(() => {});
@@ -2236,6 +2246,12 @@ async function setupAwaitingReply(env, u, text, lang) {
     // while name/phone waits, a bare code while email/name waits)
     // are not this field's answer — they flow on, ask stays open.
     if (isAwaitingNonAnswer(t)) return null;
+    // dec19 intake wrong-kind: an intake newer than this field ask
+    // owns an app-shaped answer ("shop app, customers kosam" was
+    // entered as the user's name); the ask stays open.
+    { const ik = parseRec(await env.KV.get(`appintake:${u.n}`).catch(() => null));
+      if (ik && (ik.at || 0) > (j.pausedAt || 0) && Date.now() - (ik.at || 0) <= 86400000
+        && /\b(app|shop|food|booking|customers?|features?|cart|peru|products?|orders?)\b/i.test(t)) return null; }
     if (emailShape && aw.field !== "email") return null;
     if (/^[0-9][0-9\s-]{2,12}$/.test(t) && aw.field !== "phone") return null;
     const r = await setupDeliverUserInput(env, u.n, t);
@@ -3407,6 +3423,13 @@ async function chatUpload(env, u, text, lang, opts = {}) {
   const via = opts.via || "";
   const pend = JSON.parse((await env.KV.get(`uppend:${u.n}`)) || "null");
   const act = uploadPendAction(text);
+  // dec19 intake wrong-kind: an unlabelled confirm/decline while a
+  // NEWER app intake waits is that intake's answer (plan Allow /
+  // decline), not this pend's — WA reaches chatUpload first.
+  if (pend && act && !act.labelled && (act.action === "confirm" || act.action === "decline")) {
+    const ik = parseRec(await env.KV.get(`appintake:${u.n}`).catch(() => null));
+    if (ik && (ik.at || 0) > (pend.at || 0) && Date.now() - (ik.at || 0) <= 86400000) return null;
+  }
   if (pend && act && (act.num === null || act.num === pend.num)) {
     const tNames = ts => ts.map(x => x === "yt" ? "YouTube" : "Instagram").join(" + ");
     if (act.action === "status")
@@ -3494,11 +3517,18 @@ async function chatUpload(env, u, text, lang, opts = {}) {
   // control for another kind flows on untouched with the pick kept
   // (pre-fix "server setup cheyu / status enti / allow cheyu" all
   // got the channel re-ask and the order vanished).
-  if (pick && act && act.action === "decline" && !act.platforms.length) {
+  if (pick && act && act.action === "decline" && !act.platforms.length
+    && await (async () => { // bare decline belongs to the newest ask
+      if (act.labelled) return true;
+      const ik = parseRec(await env.KV.get(`appintake:${u.n}`).catch(() => null));
+      return !(ik && (ik.at || 0) > (pick.at || 0) && Date.now() - (ik.at || 0) <= 86400000);
+    })().catch(() => true)) {
     await env.KV.delete(`uppick:${u.n}`);
     return { reply: en ? "Okay — I won't post it. Say \"upload\" again whenever you want it posted." : "Sare, upload cheyyaledhu. Post cheyali anukunte malli 'upload cheyu' ani cheppu." };
   }
   if (pick && !/(upload|post)/i.test(low)) {
+    { const ik = parseRec(await env.KV.get(`appintake:${u.n}`).catch(() => null));
+      if (ik && (ik.at || 0) > (pick.at || 0) && Date.now() - (ik.at || 0) <= 86400000) return null; }
     const numM2 = low.match(/^\s*(?:channel\s*)?(\d)\s*$/);
     const byName = (pick.channels || []).find(c => (c.channel && low.includes(c.channel.toLowerCase())) || (c.email && low.includes(c.email.toLowerCase())));
     const byNum = numM2 ? (pick.channels || [])[parseInt(numM2[1], 10) - 1] : null;
@@ -7896,6 +7926,13 @@ async function stopKindReply(env, user, text, lang) {
     return en ? "No video is running — I did not stop any setup/app work." : "Video em run avvatledhu — setup/app pani aapaledhu.";
   }
   if (kind === "setup" || kind === "browse" || kind === "app") {
+    // dec19 intake wrong-kind: an app-named stop closes the waiting
+    // intake too (WA stop runs before explicit/intake).
+    if (kind === "app" && !onlyCheyyaku && (await env.KV.get(`appintake:${user}`).catch(() => null))) {
+      await env.KV.delete(`appintake:${user}`).catch(() => {});
+      const bst0 = await waStopBrowserJob(env, user, kind).catch(() => null);
+      return bst0 || (en ? "Okay, stopped — nothing started. Tell me again whenever you want the app." : "Sare, aapesa — em start cheyyaledhu. App malli kavali ante cheppu.");
+    }
     const bst = await waStopBrowserJob(env, user, kind).catch(() => null);
     if (bst) return bst;
     if (onlyCheyyaku) return null;
@@ -7904,6 +7941,7 @@ async function stopKindReply(env, user, text, lang) {
   }
   const cxl = await cancelActiveJob(env, user).catch(() => null);
   const bst = await waStopBrowserJob(env, user, "all").catch(() => null);
+  if (!onlyCheyyaku) await env.KV.delete(`appintake:${user}`).catch(() => {}); // anni/bare stop closes the intake too
   const hadUp = (await env.KV.get(`uppend:${user}`).catch(() => null)) || (await env.KV.get(`uppick:${user}`).catch(() => null));
   if (hadUp && (cxl || bst || !onlyCheyyaku)) { await env.KV.delete(`uppend:${user}`).catch(() => {}); await env.KV.delete(`uppick:${user}`).catch(() => {}); }
   const upNote = hadUp && (cxl || bst) ? (en ? " The pending upload confirm is cancelled too — it will not post." : " Pending upload confirm kuda cancel chesa — post avvadu.") : "";
@@ -8654,6 +8692,15 @@ async function kindStatusReply(env, user, kind, lang) {
 // Julie's reply, or null when the message is not part of the flow.
 async function waAllowFlow(env, user, text) {
   const t = String(text || "").trim();
+  // dec19 intake wrong-kind: a bare allow/decline while a newer app
+  // intake waits belongs to the intake (plan Allow / decline /
+  // questions), never to this setup ask or the no-pending line.
+  { const ik = parseRec(await env.KV.get(`appintake:${user}`).catch(() => null));
+    if (ik && Date.now() - (ik.at || 0) <= 86400000
+      && (isAllowAffirmation(t) || isAllowDecline(t) || /^\s*(vaddu|vaddhu|oddu|ledhu|ledu|kaadhu|kadhu|no|nope)\s*[.!?]*\s*$/i.test(t))) {
+      const ask0 = parseRec(await env.KV.get(`wasetupask:${user}`).catch(() => null));
+      if (!ask0 || !freshPendingAsk(ask0) || (ik.at || 0) > (ask0.at || 0)) return null;
+    } }
   const mailPend0 = parseRec(await env.KV.get(`wasetupmail:${user}`));
   const mailPend = freshPendingAsk(mailPend0) ? mailPend0 : null;
   if (mailPend0 && !mailPend) await env.KV.delete(`wasetupmail:${user}`).catch(() => {});
@@ -14695,17 +14742,87 @@ async function appIntakeHandle(env, u, raw, lang) {
   const en = lang === "en";
   const rec = parseRec(await env.KV.get(`appintake:${u.n}`).catch(() => null));
   if (!rec || Date.now() - (rec.at || 0) > 86400000) return null;
-  // dec19 allow/status probe: a kind-named status mid-intake was
-  // swallowed as an intake answer — it falls through to the status
-  // reporter and the intake stays open.
-  if (kindStatusKind(raw)) return null;
+  // dec19 intake wrong-kind probe: while the intake waits, another
+  // kind's order/control was swallowed as an intake answer (status,
+  // resume/retry/repeat, kind stop, allow, negated orders, plugin/
+  // connect/voice orders all advanced the questions or appended a
+  // fake plan change), and a waiting upload/pick/keys/whole-task
+  // ask lost its own answer to the intake. Rules: a labelled answer
+  // belongs to its own ask; a bare confirm/decline belongs to the
+  // NEWEST ask; controls and negations route on with the intake
+  // kept; a clear new order closes the intake and routes (existing
+  // switch law). A feature answer is always an intake answer.
+  const featureAnswer = /\b(feature|features)\b/i.test(raw);
+  const YIELD = { __yield: true }; // explicitChatReply returns null: the owning handler runs
+  if (!featureAnswer) {
+    const pend = parseRec(await env.KV.get(`uppend:${u.n}`).catch(() => null));
+    const pick = parseRec(await env.KV.get(`uppick:${u.n}`).catch(() => null));
+    const ask = parseRec(await env.KV.get(`chatsetupask:${u.n}`).catch(() => null));
+    const act = uploadPendAction(raw);
+    // Labelled upload confirm/decline/status/resume is the pend's,
+    // never an intake answer or a fresh video order.
+    if (pend && act && act.labelled) return YIELD;
+    if (pick && act && act.action === "decline" && act.labelled) return YIELD;
+    // Channel-pick answer (number/name) while the pick is the newer ask.
+    if (pick && (pick.at || 0) > (rec.at || 0)
+      && (/^\s*(?:channel\s*)?\d\s*$/.test(raw)
+        || (pick.channels || []).some(c => (c.channel && raw.toLowerCase().includes(c.channel.toLowerCase())) || (c.email && raw.toLowerCase().includes(c.email.toLowerCase())))))
+      return YIELD;
+    // Email answer for a waiting keys ask is that ask's, not intake's.
+    if (ask && freshPendingAsk(ask) && ask.needsEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw.trim()) && raw.trim().length <= 120) return null; // keys-ask block below in explicitChatReply owns it
+    // Bare confirm/decline: the newest ask owns it.
+    const bareAff = isAllowAffirmation(raw);
+    const bareDecline = isAllowDecline(raw) || /^\s*(vaddu|vaddhu|oddu|ledhu|ledu|kaadhu|kadhu|no|nope)\s*[.!?]*\s*$/i.test(raw);
+    if ((bareAff && !bareAff.kinds.length) || bareDecline) {
+      if ([pend, pick].some(x => x && (x.at || 0) > (rec.at || 0))) return YIELD;
+      if (ask && freshPendingAsk(ask) && (ask.at || 0) > (rec.at || 0)) return null; // whole-task/keys ask block below owns it
+    }
+    // Kind-named and bare status answer from records, intake kept.
+    if (kindStatusKind(raw)) return null;
+    if (/^\s*(status|progress|em\s+ayindhi|ayindha|ayyindha|ayipoyindha|enti\s+status)\s*(enti|emiti)?\s*[.!?]*$/i.test(raw)) return null;
+    // Job controls route to their handlers, intake kept.
+    if (isNegatedStop(raw) && raw.trim().split(/\s+/).length <= 6) return null;
+    if (waResumeKind(raw) || waRetryKind(raw) || waRepeatKind(raw)) return null;
+    // Negated other-kind order ("server setup cheyyaku", "youtube
+    // upload cheyyaku", "plugin install cheyyaku"): acked, nothing
+    // starts, intake kept — never an answer. A negated feature
+    // ("payment vaddu, cart kavali") carries no kind+order verb and
+    // stays an answer below.
+    if (/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu|never)\b|don't/i.test(raw)
+      && ((/\b(servers?|keys?|supabase|youtube|instagram|insta|video|reel|short|accounts?|plugins?|voice|setup)\b/i.test(raw)
+        && /\b(setup|set\s*up|upload|post|install|create|connect|build|use|cheyu|cheyyi|sample)\b/i.test(raw))
+        || /^\s*(servers?|keys?|supabase|youtube|instagram|insta|video|reel|short|accounts?|plugins?|voice)\s+(kaadhu|kadhu|vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\s*[.!]*$/i.test(raw))
+      && !/\b(cheyu|cheyyi)\s*$/.test(raw.trim().toLowerCase().replace(/\b(vaddu|cheyyaku|kaadhu)\b/g, "").trim())) {
+      return { reply: en ? "Okay, I won't do that — nothing started. Your app questions are still open; answer when ready." : "Sare, adhi cheyyanu — em start cheyyaledhu. Nee app questions alaage unnayi; ready ayinappudu answer cheppu.", intent: "negorder", pending: true };
+    }
+    // Stops: kind-named other-kind stop routes on (intake kept);
+    // anni/app stop closes the intake AND stops the work.
+    if (isStopIntent(raw) && !/^\s*(vaddu|vaddhu|aapu|aapeyi|aapeyyi|aapey|aapandi|stop|cancel|oddu)(\s+(le|cheyu|cheyyi|cheyyandi))?\s*[.!]*$/i.test(raw)) {
+      const sk = waStopKind(raw);
+      if (sk === "all" || sk === "app") { await env.KV.delete(`appintake:${u.n}`).catch(() => {}); return null; }
+      if (sk && sk !== "any") return null; // video/setup/browse: stop handler owns it
+      if (sk === "any" && /\b(stop|aapu|aapeyi|aapeyyi|aapey|aapandi|cancel|bandh)\b/i.test(raw)) return null;
+    }
+  }
   if (/^\s*(vaddu|vaddhu|aapu|aapeyi|aapeyyi|aapey|aapandi|stop|cancel|oddu)(\s+(le|cheyu|cheyyi|cheyyandi))?\s*[.!]*$/i.test(raw)
     || /^\s*(app\s+)?(build\s+)?(cheyyaku|cheyaku|cheyyakandi)\s*[.!]*$/i.test(raw)
-    || /^\s*(nuvve|nuve|nuvvu)\s+(build|decide|chesko|cheyu|cheyyi)\s+(cheyyaku|cheyaku|cheyyakandi)\s*[.!]*$/i.test(raw)) {
+    || /^\s*(nuvve|nuve|nuvvu)\s+(build|decide|chesko|cheyu|cheyyi)\s+(cheyyaku|cheyaku|cheyyakandi)\s*[.!]*$/i.test(raw)
+    || (!featureAnswer && (isAllowDecline(raw) || /^\s*(app\s+)?build\s+(vaddu|vaddhu|oddu)\s*[.!]*$/i.test(raw)))) {
     await env.KV.delete(`appintake:${u.n}`).catch(() => {});
     return { reply: en ? "Okay, stopped — nothing started. Tell me again whenever you want the app." : "Sare, aapesa — em start cheyyaledhu. App malli kavali ante cheppu.", intent: "app-intake", pending: false };
   }
   if (appSelfDecide(raw)) return appIntakeBuild(env, u, lang, rec, "app-intake-self-decide");
+  if (!featureAnswer) {
+    // Allow before the plan exists never advances the questions and
+    // never builds plan-less; a kind-named allow is a mismatch here
+    // exactly as at plan stage (clear order switches, allow doesn't).
+    const aff = isAllowAffirmation(raw);
+    if (aff && rec.step < APP_INTAKE_Q.length) {
+      const wrong = aff.kinds.filter(k => k !== "app" && k !== "setup");
+      if (wrong.length) return { reply: allowMismatchReply("app", wrong, en), intent: "app-intake", pending: true };
+      return { reply: en ? "Allow noted — first answer my questions, I will show the plan, then that one Allow builds it. Nothing started yet." : "Allow theeskunna — mundhu naa questions ki answer cheppu, plan chupistha, tarvatha aa okka Allow tho build chestha. Inka em start avvaledu.", intent: "app-intake", pending: true, app_intake_step: rec.step };
+    }
+  }
   // Clear NEW task order mid-intake ("server setup cheyu", keys,
   // reel-setup link, screen task) is not an intake answer: close the
   // intake and let explicit routing run it (2026-12-19 loop probe:
@@ -14714,21 +14831,25 @@ async function appIntakeHandle(env, u, raw, lang) {
   // answers — kind app / bare supabase mention never switches.
   { const sw = explicitChatIntent(raw);
     const switchKind = sw && (["server", "six-servers", "keys", "video-link-setup"].includes(sw.kind)
-      || ((sw.kind === "supabase" || sw.kind === "fullstack") && /\b(setup|set\s*up|create|start|provision)\b/i.test(raw)));
+      || ((sw.kind === "supabase" || sw.kind === "fullstack") && /\b(setup|set\s*up|create|start|provision|kavali)\b/i.test(raw)));
     const videoSwitch = !/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|cancel|never)\b|don't/i.test(raw)
       && !/\b(app|feature|features)\b/i.test(raw)
-      && ((/\b(youtube|instagram|insta)\b/i.test(raw) && /\b(upload|post|pettu|pampinchu)\b/i.test(raw))
+      && ((/\b(youtube|instagram|insta)\b/i.test(raw) && /\b(upload|post|pettu|pampinchu|connect)\b/i.test(raw))
         || (/\b(video|reel|short)\b/i.test(raw) && /\b(cheyu|cheyyi|make|create|kavali)\b/i.test(raw)));
     // Account/image/WhatsApp clear orders mid-intake also switch
     // (2026-12-19 loop probe: swallowed as answers). A feature
     // answer ("app lo account create feature kavali") is NOT an
     // order — it must never start account creation/screen task.
-    const featureAnswer = /\b(feature|features)\b/i.test(raw);
+    // Plugin and voice orders switch the same way (dec19 wrong-kind
+    // probe: "plugin install cheyu" / "telugu voice sample cheyu"
+    // advanced the intake questions).
     const taskSwitch = !featureAnswer
       && !/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|cancel|never)\b|don't/i.test(raw)
       && ((/\b(account|signup|sign\s*up)\b/i.test(raw) && /\b(create|cheyu|cheyyi|open|kavali)\b/i.test(raw))
         || (/\b(image|photo|picture|poster|thumbnail)\b/i.test(raw) && /\b(create|generate|cheyu|cheyyi|make|kavali)\b/i.test(raw))
-        || (/\bwhatsapp\b/i.test(raw) && /\b(message|msg)\b/i.test(raw) && /\b(pampu|pampinchu|send|cheyu|cheyyi)\b/i.test(raw)));
+        || (/\bwhatsapp\b/i.test(raw) && /\b(message|msg)\b/i.test(raw) && /\b(pampu|pampinchu|send|cheyu|cheyyi)\b/i.test(raw))
+        || (/\bplugins?\b/i.test(raw) && /\b(install|use|build|create|setup|remove|uninstall|cheyu|cheyyi|kavali)\b/i.test(raw) && !/\bapp\s+lo\b/i.test(raw))
+        || (/\bvoice\b/i.test(raw) && /\b(sample|kavali|cheyu|cheyyi|create|generate)\b/i.test(raw)));
     if (!featureAnswer && (switchKind || videoSwitch || taskSwitch || screenTaskOrder(raw))) {
       await env.KV.delete(`appintake:${u.n}`).catch(() => {});
       return null;
@@ -14940,7 +15061,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   const raw = String(text || "").trim();
   // App-build intake answers/plan-Allow come first (Ajju 2026-12-19):
   // a bare allow here grants the app plan, never another ask.
-  { const ih = await appIntakeHandle(env, u, raw, lang).catch(() => null); if (ih) return ih; }
+  { const ih = await appIntakeHandle(env, u, raw, lang).catch(() => null); if (ih && ih.__yield) return null; if (ih) return ih; }
   // App-chat pending consent: a bare sare/allow grants ONLY Julie's
   // own fresh chatsetupask (30 minutes; the timestamp is checked, not
   // just KV TTL). Unfinished onboarding, missing keys and old asks are

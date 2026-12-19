@@ -126,7 +126,7 @@ ck("app status intake plan", /Allow kosam wait/.test(await kstat("app", async e 
 const exBody = src.slice(src.indexOf("async function explicitChatReply"), src.indexOf("async function explicitChatReply") + 12000);
 for (const w of ["isAllowAffirmation(raw)", "isAllowDecline(raw)", "allowMismatchReply(\"keys\"", "allowMismatchReply(\"wholetask\"", "kindStatusKind(raw)", "kindStatusReply(env, u.n, ks, lang)", "pending Allow em ledhu", "waSetupProgressLine(env, u.n, chain)"])
   ck("app wiring " + w, exBody.includes(w), w);
-const ihBody = src.slice(src.indexOf("async function appIntakeHandle"), src.indexOf("async function appIntakeHandle") + 6000);
+const ihBody = src.slice(src.indexOf("async function appIntakeHandle"), src.indexOf("async function appIntakeStart"));
 for (const w of ["kindStatusKind(raw)", "isAllowDecline(raw)", "isAllowAffirmation(raw)", "allowMismatchReply(\"app\""])
   ck("intake wiring " + w, ihBody.includes(w), w);
 ck("WA always decline revoke", /always\\s\*allow\\s\*\(cancel\|revoke\|aapu\|stop\|off\|remove\|teesi\|tey\|vaddu/.test(src), "revoke");
