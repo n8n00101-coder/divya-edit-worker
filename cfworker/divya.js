@@ -12858,12 +12858,22 @@ function explicitChatIntent(text) {
     // Drop that clause like a negation; no handler deletes a user's
     // Supabase from chat, so it must never become setup.
     const SB_DEL = /\bsupabase\b[^.?!]{0,40}\b(delete|remove|disconnect|uninstall|drop|teeseyyi|theeseyyi|teeseyi)\b|\b(delete|remove|disconnect)\b[^.?!]{0,20}\bsupabase\b/;
-    const DROP = c => NEG.test(c) || SB_DEL.test(c);
+    // Same law for the own server (2026-12-19 loop probe: "server
+    // delete/remove/disconnect cheyu", "own/cloudflare/backup server
+    // delete cheyu", "server lo data delete cheyu" all started server
+    // SETUP + consent — the exact opposite work; combined orders
+    // re-added the server stage, even under fullstack). No handler
+    // deletes a user's server from chat, so it must never be setup.
+    const SRV_DEL = /\bservers?\b[^.?!]{0,40}\b(delete|remove|disconnect|uninstall|drop|teeseyyi|theeseyyi|teeseyi)\b|\b(delete|remove|disconnect)\b[^.?!]{0,20}\bservers?\b/;
+    const DROP = c => NEG.test(c) || SB_DEL.test(c) || SRV_DEL.test(c);
     if (DROP(t)) {
       let clauses = t.split(/[,;]|\bkaani\b/);
       // "keys vaddu server setup cheyu" (no comma): split at kind starts
+      // Never split a destructive verb from its object: "delete
+      // cheyu server ni" split at server left both halves clean and
+      // routed server SETUP (2026-12-19 probe; same for supabase).
       clauses = clauses.flatMap(c => DROP(c)
-        ? c.split(/\s+(?=(?:api\s+keys?|keys|servers?|supabase|app|full[\s-]?stack)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
+        ? c.split(/\s+(?=(?:api\s+keys?|keys|app|full[\s-]?stack)\b|(?<!\b(?:delete|remove|disconnect|uninstall|drop)\s+(?:cheyu|cheyyi|chey)\s+)(?:servers?|supabase)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
         : [c]);
       const kept = [];
       for (const c of clauses) {
@@ -12875,7 +12885,7 @@ function explicitChatIntent(text) {
         if (/\b(supabase|backend|database)\b/.test(c)) negStages.add("supabase");
         if (/\b(app|frontend|front-end)\b/.test(c) && !/\b(servers?|supabase|keys)\b/.test(c)) negStages.add("frontend");
         const rest = c.replace(new RegExp(NEG.source, "g"), " ").replace(/\b(cheyu|cheyyi|chey|setup|please|inkaa|inka)\b/g, " ").trim();
-        if (!rest && !SB_DEL.test(c)) return null; // lone "vaddu/cheyyaku" cancels all
+        if (!rest && !SB_DEL.test(c) && !SRV_DEL.test(c)) return null; // lone "vaddu/cheyyaku" cancels all
         // negated/destructive clause dropped; positive clauses survive
       }
       t = kept.join(" , ").trim();
@@ -12886,6 +12896,10 @@ function explicitChatIntent(text) {
   // stage order (same law as reel-laaga video-create).
   const sbRef = /\bsupabase\s+(laaga|laanti|lane|la)\b/.test(t);
   if (sbRef) negStages.add("supabase");
+  // "server laaga app build cheyu": server is a REFERENCE, not a
+  // stage order (2026-12-19 probe staged server+frontend).
+  const srvRef = /\bservers?\s+(laaga|laanti|lane|la)\b/.test(t);
+  if (srvRef) negStages.add("server");
   // A key VALUE is never shown and never starts anything.
   if (/\b(api\s*)?keys?\b/.test(t) && /\b(enti|emiti|what|show|chupinchu|cheppu)\b/.test(t) && !/\b(setup|create|add|connect|cheyu|cheyyi|kavali)\b/.test(t)) return { kind: "key-value-question" };
   // Plugin install/use/remove/list (2026-12-19 loop probe): these
@@ -12943,7 +12957,7 @@ function explicitChatIntent(text) {
   // the brain (2026-12-19 probe); Julie's backend stage IS Supabase.
   if (/\b(backend|database|db)\b/.test(t) && /\b(setup|create|connect|cheyu|cheyyi|kavali|provision|start)\b/.test(t) && !/\b(video|reel|short)\b/.test(t) && !negStages.has("supabase")) return { kind: "supabase" };
   if (/(\b(6|six|aaru)\b[^.?!]{0,30}\bservers?\b|\bservers?\s+(anni|all)\b|\b(anni|all)\s+servers?\b)/.test(t)) return { kind: "six-servers" };
-  if (/\bservers?\b/.test(t) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(t) && !existingDeploy) return { kind: "server" };
+  if (/\bservers?\b/.test(t) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(t) && !existingDeploy && !negStages.has("server")) return { kind: "server" };
   if (/^\s*(setup|start)\s+(cheyu|cheyyi|chey)\s*[.!]*$/.test(t)) return { kind: "keys", provider: null };
   const provider = setupProviderInText(t);
   if (/\b(api\s*keys?|ai\s+model\s+keys?|model\s+keys?|keys)\b/.test(t)) return { kind: "keys", provider: provider || null };
