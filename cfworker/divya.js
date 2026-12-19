@@ -12913,7 +12913,7 @@ function explicitChatIntent(text) {
       // cheyu server/app/keys ni" split at the object left both
       // halves clean and routed SETUP/BUILD (2026-12-19 probes).
       clauses = clauses.flatMap(c => DROP(c)
-        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b|(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+){2,}(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
+        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b|(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+){2,}(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?:frontend|front-end|backend|database)\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|setup|build|create|connect|cheyu|cheyyi|kavali)\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
         : [c]);
       const kept = [];
       // Last explicit mention wins (2026-12-19 loop probe): "app
@@ -12954,13 +12954,14 @@ function explicitChatIntent(text) {
         if (!DROP(c)) {
           const fs = /\bfull[\s-]?stack\b/.test(c);
           const orders = {
-            frontend: fs || (/\b(app|application|frontend|front-end)\b/.test(c) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(c)),
+            frontend: fs || (/\b(app|application|frontend|front-end|plugins?)\b/.test(c) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali|setup|install|use)\b/.test(c)),
             keys: fs || /\b(api\s*keys?|keys)\b/.test(c) || /\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+(setup|connect|keys?|account|kavali)\b/.test(c),
             server: fs || (/\bservers?\b/.test(c) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(c)),
-            supabase: fs || /\bsupabase\b/.test(c),
+            supabase: fs || /\b(supabase|backend|database)\b/.test(c),
           };
           for (const k of Object.keys(orders))
             if (orders[k] && ((delAt[k] !== undefined && delAt[k] < i) || (negAt[k] !== undefined && negAt[k] < i))) { delStages.delete(k); negStages.delete(k); }
+          if (/\bplugins?\b/.test(c) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali|setup|install|use)\b/.test(c)) delete negAt.plugin;
           for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b/g)) negProviders.delete(provId(m[0].replace(/\s+(?:setup|connect|keys?|account|kavali)$/, "")));
           kept.push(c); return;
         }
@@ -12973,8 +12974,13 @@ function explicitChatIntent(text) {
         // cheyu supabase vaddu" must not re-add supabase via fsWord.
         if (/\bservers?\b/.test(c)) { negStages.add("server"); negAt.server = i; }
         if (/\b(api\s*keys?|keys)\b/.test(c)) { negStages.add("keys"); negAt.keys = i; }
-        if (/\b(supabase|backend|database)\b/.test(c)) { negStages.add("supabase"); negAt.supabase = i; }
+        if (/\b(supabase|backend|database)\b/.test(c)) { negStages.add("supabase"); negAt.supabase = i; negProviders.add("supabase"); }
         if (/\b(app|application|frontend|front-end)\b/.test(c)) { negStages.add("frontend"); negAt.frontend = i; }
+        // "plugin setup cheyu plugin vaddu": trailing plugin vaddu
+        // was ignored and the build/install/use still started
+        // (2026-12-19 probe). Plugin refusal is its own last-mention
+        // flag: "app build cheyu plugin vaddu" still builds the app.
+        if (/\bplugins?\b/.test(c) && NEG.test(c)) negAt.plugin = i;
         if (APP_DEL.test(c)) delStages.add("frontend");
         if (KEYS_DEL.test(c)) delStages.add("keys");
         const rest = c.replace(new RegExp(NEG.source, "g"), " ").replace(/\b(cheyu|cheyyi|chey|setup|please|inkaa|inka)\b/g, " ").trim();
@@ -13012,7 +13018,7 @@ function explicitChatIntent(text) {
   // ask returned null. A combined order naming another stage
   // (server/keys/Supabase/app build) keeps its staged route, and
   // "app lo plugin add cheyu" is an app feature, not a plugin add.
-  if (/\bplugins?\b/.test(t) && !/\bapp\s+lo\b/.test(t)) {
+  if (/\bplugins?\b/.test(t) && !/\bapp\s+lo\b/.test(t) && refusedAt.plugin === undefined) {
     const named = pluginNameInText(t);
     const otherStage = /\b(servers?|supabase|api\s*keys?|keys)\b/.test(t) || (/\bapp\b/.test(t) && /\b(build|create|make|develop)\b/.test(t));
     if (!otherStage) {
@@ -13049,11 +13055,12 @@ function explicitChatIntent(text) {
     };
     if (fsWord) { st.server = st.keys = st.supabase = st.frontend = true; }
     for (const k of negStages) st[k] = false; // refused stage never re-added
+    if (refusedAt.plugin !== undefined && !/\b(app|application|frontend|front-end)\b/.test(t)) st.frontend = false;
     const stages = ["server", "keys", "supabase", "frontend"].filter(k => st[k]);
     if (stages.length >= 2) return { kind: "fullstack", stages, exclude: [...negProviders] };
   }
-  if (/\b(app|application)\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !existingDeploy && !delStages.has("frontend") && !(negStages.has("frontend") && refusedAt.frontend !== undefined) && !(appRef && (t.match(/\b(app|application)\b/g) || []).length === 1 && !/\b(build|create|make|develop)\b/.test(t)) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase"), exclude: [...negProviders] };
-  if (/\bplugin\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", plugin: true, supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase"), exclude: [...negProviders] }; // rig 2026-12-16: plugin build is an app build, not a video note
+  if ((/\b(app|application)\b/.test(t) || (/\b(frontend|front-end)\b/.test(t) && /\b(build|create|make|develop)\b/.test(t) && !negStages.has("frontend"))) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && !existingDeploy && !delStages.has("frontend") && !(negStages.has("frontend") && refusedAt.frontend !== undefined) && !(appRef && (t.match(/\b(app|application)\b/g) || []).length === 1 && !/\b(build|create|make|develop)\b/.test(t)) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase"), exclude: [...negProviders] };
+  if (/\bplugin\b/.test(t) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali)\b/.test(t) && refusedAt.plugin === undefined && !(negStages.has("frontend") && refusedAt.frontend !== undefined) && !/\b(video|reel|short)\b/.test(t)) return { kind: "app", plugin: true, supabase: /\bsupabase\b/.test(t) && !negStages.has("supabase"), exclude: [...negProviders] }; // rig 2026-12-16: plugin build is an app build, not a video note
   if (/\bsupabase\b/.test(t) && !negStages.has("supabase")) return { kind: "supabase" };
   // "backend setup cheyu" / "database setup cheyu" alone was lost to
   // the brain (2026-12-19 probe); Julie's backend stage IS Supabase.
