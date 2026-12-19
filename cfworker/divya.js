@@ -1217,7 +1217,7 @@ async function handle(env, m) {
       const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
       return say(env, user, a2);
     }
-    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text) && !paymailTestKind(text) && !remplanTestKind(text) && !histprofTestKind(text) && !memnotifTestKind(text) && !srchhelpTestKind(text) && !legalTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
+    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text) && !paymailTestKind(text) && !remplanTestKind(text) && !histprofTestKind(text) && !memnotifTestKind(text) && !srchhelpTestKind(text) && !legalTestKind(text) && !supportTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
       const a2 = await stopKindReply(env, user, text, "te").catch(() => null);
       if (a2) {
         const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
@@ -11276,6 +11276,7 @@ function ruleIntent(text) {
   if (typeof memnotifTestKind === "function" && memnotifTestKind(text)) return null; // dec19: "memory test cheyu" is a record probe, never a forget/show
   if (typeof srchhelpTestKind === "function" && srchhelpTestKind(text)) return null; // dec19: "search test cheyu" is a record probe, never a real search
   if (typeof legalTestKind === "function" && legalTestKind(text)) return null; // dec19: "privacy test cheyu" is a record probe, never a page open/send
+  if (typeof supportTestKind === "function" && supportTestKind(text)) return null; // dec19: "report test cheyu" is a record probe, never an agent task/report filed
   // Last mention wins (2026-12-19 routneg probe): "mini vaddu mini
   // open cheyu" opened a target literally named "mini vaddu mini".
   // Drop a leading refused clause when its subject is named again
@@ -11783,6 +11784,7 @@ function waSelfIntent(t) {
   if (typeof memnotifTestKind === "function" && memnotifTestKind(t)) return ""; // dec19: memory/notes/notification/theme test is a real record-probe order (nothing forgotten/sent/changed), not a self command
   if (typeof srchhelpTestKind === "function" && srchhelpTestKind(t)) return ""; // dec19: search/help/about test is a real record-probe order (nothing searched/opened/sent), not the WA help command
   if (typeof legalTestKind === "function" && legalTestKind(t)) return ""; // dec19: privacy/terms/contact/feedback test is a real record-probe order (nothing opened/sent), not a self command
+  if (typeof supportTestKind === "function" && supportTestKind(t)) return ""; // dec19: support/report/bug/rate test is a real record-probe order (nothing sent/filed/rated), not a self command
   // dec19 setup-ask wrong-kind: "keys vaddu / keys aapu" declines or
   // stops the setup ask/chain — the sensitive gate stole it ("app
   // lone cheyyali") and the ask stayed armed. Delete/password/
@@ -16952,7 +16954,7 @@ function srchhelpTestKind(raw) {
   if (kinds.length !== 1) return null;
   const kind = kinds[0];
   if (!new RegExp(`\\b${kind}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kind}\\b`).test(t)) return null;
-  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|privacy|terms|contact|feedback|aapaku|aapoddu)\b/.test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|privacy|terms|contact|feedback|support|report|bug|rate|aapaku|aapoddu)\b/.test(t)) return null;
   let action = "run";
   if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
   else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
@@ -17057,7 +17059,7 @@ function legalTestKind(raw) {
   if (kinds.length !== 1) return null;
   const kind = kinds[0];
   if (!new RegExp(`\\b${kind}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kind}\\b`).test(t)) return null;
-  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|aapaku|aapoddu)\b/.test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|support|report|bug|rate|aapaku|aapoddu)\b/.test(t)) return null;
   let action = "run";
   if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
   else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
@@ -17139,6 +17141,105 @@ async function legalTestReply(env, u, raw, lang) {
   await record("fail", detail);
   return failLine(detail);
 }
+// Support/report/bug/rate test orders (dec19 probe): typed
+// orders dropped to the brain ("Sare."), "report test cheyu"
+// even started an agent task, "support test aapu" cancelled the
+// upload confirm, "bug test aapu" cancelled the whole-task ask,
+// WA "support test aapu" cancelled the mini pend; real records
+// were never probed. Run now really probes existing content/
+// records only: built-in contact mailto route on the legal/
+// landing pages (support — nothing is sent), report:<n> and
+// bug:<n> records (text entries, corrupt/unusable is a fail,
+// nothing is filed), rate:<n> record (stars 1-5 entries,
+// out-of-range is a fail, nothing is rated). Nothing on record
+// / still pending = honest line. Declining/stopping the TEST
+// never touches other work. "... test feature kavali" and
+// "bug report cheyu" are not runs.
+function supportTestKind(raw) {
+  const t = String(raw || "").toLowerCase().trim();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  if (!/\b(?:test|check)\b/.test(t)) return null;
+  const kinds = [];
+  if (/\bsupport\b/.test(t)) kinds.push("support");
+  if (/\breport\b/.test(t)) kinds.push("report");
+  if (/\bbug\b/.test(t)) kinds.push("bug");
+  if (/\brate\b/.test(t)) kinds.push("rate");
+  if (kinds.length !== 1) return null;
+  const kind = kinds[0];
+  if (!new RegExp(`\\b${kind}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kind}\\b`).test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|cheppu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|julie|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|memory|notes?|notifications?|theme|search|help|about|privacy|terms|contact|feedback|stars?|aapaku|aapoddu)\b/.test(t)) return null;
+  let action = "run";
+  if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
+  else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
+  else if (/\b(?:aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/.test(t)) action = "stop";
+  else if (/\b(?:enti|emiti|ela|enduku|enni|entha)\b/.test(t)) return null;
+  return { kind, action };
+}
+async function supportTestReply(env, u, raw, lang) {
+  const hit = supportTestKind(raw);
+  if (!hit) return null;
+  const { kind, action } = hit;
+  const en = lang === "en";
+  const record = async (state, detail) => { await env.KV.put(`supporttest:${u.n}:${kind}`, JSON.stringify({ state, detail: detail || "", at: Date.now() }), { expirationTtl: 86400 * 90 }).catch(() => {}); };
+  const busy = !!(await env.KV.get(`busy:${u.n}`).catch(() => null));
+  const uppend = parseRec(await env.KV.get(`uppend:${u.n}`).catch(() => null));
+  const ask = parseRec(await env.KV.get(`chatsetupask:${u.n}`).catch(() => null));
+  let pendLive = false;
+  for (const k of ["screen-task", "app", "wholetask", "server", "supabase"]) {
+    const id = await env.KV.get(`chatpending:${u.n}:${k}`).catch(() => null);
+    const rec = id ? parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null)) : null;
+    if (rec && ["pending", "running"].includes(rec.state || "pending")) pendLive = true;
+  }
+  const otherLive = busy || !!uppend || freshPendingAsk(ask) || pendLive;
+  if (action === "decline" || action === "stop") {
+    await record(action === "stop" ? "stopped" : "declined");
+    const head = action === "stop"
+      ? (en ? `Okay, I stopped the ${kind} test — nothing was tested.` : `Sare, ${kind} test aapesa — em test cheyyaledhu.`)
+      : (en ? `Okay, I did not run the ${kind} test.` : `Sare, ${kind} test cheyyaledhu.`);
+    const tail = otherLive ? (en ? " The other work itself is still going — I did not stop that." : " Vere pani alaage undhi — adhi aapaledhu.") : "";
+    return { reply: head + tail, intent: "supporttest", pending: false };
+  }
+  if (action === "status") {
+    const rec = parseRec(await env.KV.get(`supporttest:${u.n}:${kind}`).catch(() => null));
+    if (!rec || !rec.state) return { reply: en ? `I have not run a ${kind} test yet — say '${kind} test cheyu' and I will probe the record myself.` : `Inka ${kind} test run cheyyaledhu — '${kind} test cheyu' ani cheppu, nene record probe chestha.`, intent: "supporttest", pending: false };
+    const line = rec.state === "pass" ? `Last ${kind} test: pass ✓`
+      : rec.state === "fail" ? (en ? `Last ${kind} test: fail ✗ — ${rec.detail || "probe failed"}` : `Last ${kind} test: fail ✗ — ${rec.detail || "probe fail ayyindhi"}`)
+      : (en ? `Last ${kind} test: ${rec.state} — nothing was tested.` : `Last ${kind} test: ${rec.state} — em test cheyyaledhu.`);
+    return { reply: line, intent: "supporttest", pending: false };
+  }
+  const pendingLine = what => ({ reply: en ? `The ${what} is still pending — it is not ready yet, so I cannot test it now. Once it is ready, say '${kind} test cheyu' and I will probe the record at once.` : `${what} inka pending lo undhi — ready avvaledu, anduke ippudu test cheyyalenu. Ready ayyaka '${kind} test cheyu' ani cheppu, ventane record probe chestha.`, intent: "supporttest", pending: true });
+  const failLine = detail => ({ reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. I will not call it ready until this passes.` : `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. Idhi pass ayye varaku ready ani cheppanu.`, intent: "supporttest", pending: false });
+  const noRecord = hint => ({ reply: en ? `There is no ${kind} record to test yet${hint || ""}. This test changed nothing.` : `Test cheyadaniki ${kind} record ledu${hint || ""}. Ee test lo em marchaledhu.`, intent: "supporttest", pending: false });
+  if (kind === "support") {
+    const pages = [typeof PRIVACY_HTML === "string" ? PRIVACY_HTML : "", typeof TERMS_HTML === "string" ? TERMS_HTML : "", typeof LANDING_HTML === "string" ? LANDING_HTML : ""];
+    if (pages.every(x => /mailto:[^"'\s]+@[^"'\s]+/.test(x))) {
+      await record("pass", "built-in support route");
+      return { reply: en ? "Support test pass ✓ — the built-in support route is present on the pages. This test sent nothing." : "Support test pass ✓ — built-in support route pages lo undhi. Ee test lo em pampaledhu.", intent: "supporttest", pending: false };
+    }
+    const detail = en ? "the built-in support route is missing, so support cannot be trusted" : "built-in support route ledu, support ni nammalenu";
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  const rawR = await env.KV.get(`${kind}:${u.n}`).catch(() => null);
+  let f = null;
+  if (rawR != null && String(rawR).trim() !== "") {
+    try { f = JSON.parse(rawR); } catch {}
+    const bad = !Array.isArray(f) || f.some(x => !x || typeof x !== "object" || (kind === "rate"
+      ? !(Number.isFinite(x.stars) && x.stars >= 1 && x.stars <= 5)
+      : !(typeof x.text === "string" && x.text.trim())));
+    if (bad) {
+      const detail = en ? `the ${kind} record is corrupt, so ${kind} cannot be trusted` : `${kind} record corrupt ga undhi, ${kind} ni nammalenu`;
+      await record("fail", detail);
+      return failLine(detail);
+    }
+  }
+  if (f && f.length) {
+    await record("pass", `${f.length} entries`);
+    return { reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — your ${kind} record holds ${f.length} entries, all readable. Nothing was filed or rated for this test.` : `${kind[0].toUpperCase() + kind.slice(1)} test pass ✓ — nee ${kind} record lo ${f.length} entries unnayi, anni chadavagalanu. Ee test kosam em file/rate cheyyaledhu.`, intent: "supporttest", pending: false };
+  }
+  if (otherLive) return pendingLine(en ? `${kind} setup` : `${kind} setup`);
+  return noRecord(en ? ` — no ${kind} is on record yet` : ` — ${kind} record lo inka ledu`);
+}
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
@@ -17181,18 +17282,16 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // (dec19): language test must never save a preference, history
   // test stop never deletes history or cancels other work.
   { const ht = await histprofTestReply(env, u, raw, lang).catch(() => null); if (ht) return ht; }
-  // Memory/notes/notification/theme, search/help/about,
-  // privacy/terms/contact/feedback test orders (dec19).
+  // Memory/search/privacy/support test orders (dec19).
   { const mn = await memnotifTestReply(env, u, raw, lang).catch(() => null); if (mn) return mn; }
   { const sh = await srchhelpTestReply(env, u, raw, lang).catch(() => null); if (sh) return sh; }
   { const lg = await legalTestReply(env, u, raw, lang).catch(() => null); if (lg) return lg; }
-  // App-chat pending consent: a bare sare/allow grants ONLY Julie's
-  // own fresh chatsetupask (30 minutes; the timestamp is checked, not
-  // just KV TTL). Unfinished onboarding, missing keys and old asks are
-  // state, never consent. The ask's providers bound the grant.
-  // Whole-task Allow reply: the bare allow grants Julie's own fresh
-  // whole-task ask (all stages, until finished+tested) — one Allow,
-  // never re-asked per step.
+  { const sp = await supportTestReply(env, u, raw, lang).catch(() => null); if (sp) return sp; }
+  // App-chat pending consent: bare sare/allow grants ONLY Julie's
+  // own fresh chatsetupask (30 min, timestamp checked). Unfinished
+  // onboarding/missing keys/old asks are state, never consent.
+  // Whole-task Allow: bare allow grants the fresh whole-task ask
+  // (all stages, until finished+tested) — one Allow, never re-asked.
   {
     const wtAsk0 = parseRec(await env.KV.get(`chatsetupask:${u.n}`));
     const wtAsk = freshPendingAsk(wtAsk0) && wtAsk0.kind === "wholetask" && Array.isArray(wtAsk0.stages) ? wtAsk0 : null;
