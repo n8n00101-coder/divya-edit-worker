@@ -6,6 +6,10 @@
 // KV binding: KV
 
 const G = "https://graph.facebook.com/v21.0";
+// Audit-C 2026-12-19: every server must be able to SAY which code it
+// runs (backup-4 ran old code silently; no version endpoint existed).
+// Bump on every deploy-worthy change; /api/version + health report it.
+const JULIE_BUILD = "2026-12-19-audit-c1";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -1109,7 +1113,7 @@ async function handle(env, m) {
     // grant) but every piece of work is still reported in chat.
     if (id === "waallow:always") { const armed = freshPendingAsk(parseRec(await env.KV.get(`wasetupask:${user}`))) || freshPendingAsk(parseRec(await env.KV.get(`waretrypend:${user}`))) || (await env.KV.get(`setupchain:${user}`));
       if (!armed) return say(env, user, "Ee card pathadhi — ippudu pending setup ask em ledu, em start cheyyaledhu. Setup kavali ante 'setup cheyu' ani cheppu.");
-      await waSetAlwaysGrant(env, user).catch(() => {}); const r = await waGrantSetup(env, user).catch(() => "Setup start cheyyaleka poyanu — 'setup cheyu' ani malli cheppu."); return say(env, user, `Always allow pettukunna ✓ — future lo setup/deploy asks malli adagakunda chestha, ayyina prathi pani ikkade cheptha.\n${r}`); }
+      const _grantOk = await waSetAlwaysGrant(env, user).then(() => true).catch(() => false); const r = await waGrantSetup(env, user).catch(() => "Setup start cheyyaleka poyanu — 'setup cheyu' ani malli cheppu."); return say(env, user, _grantOk ? `Always allow pettukunna ✓ — future lo setup/deploy asks malli adagakunda chestha, ayyina prathi pani ikkade cheptha.\n${r}` : `Always allow save avvaledu — server state pani cheyyatledu, konchem sepu tarvatha malli try cheyyi.\n${r}`); }
     if (id === "waallow:no") { await env.KV.delete(`wasetupask:${user}`).catch(() => {}); await env.KV.delete(`waretrypend:${user}`).catch(() => {}); await waClearAlwaysGrant(env, user).catch(() => {}); // W3 / C-15: "Don't allow" also revokes a standing Always-allow grant — the card's three options keep the symmetry they promise
       return say(env, user, "Sare, setup start cheyyaledhu. Always-allow emaina unte adhi kuda teesesa. Kavali ante 'setup cheyu' ani cheppu, ikkade adugutha."); }
     // v111: the process view's action buttons — the same state
@@ -1201,7 +1205,7 @@ async function handle(env, m) {
     // generic stop path would swallow the phrase) and before
     // waAllowFlow (whose armed-ask branch would read "allow" as
     // SETTING the grant).
-    if (/always\s*allow\s*(cancel|revoke|aapu|stop|off|remove|teesi|tey|vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|ivvanu)|standing\s*allow\s*(cancel|aapu|stop|vaddu|cheyyaku)/i.test(text)) { await waClearAlwaysGrant(env, user).catch(() => {}); await env.KV.delete(`wasetupask:${user}`).catch(() => {}); await env.KV.delete(`waretrypend:${user}`).catch(() => {}); const a2 = "Always allow cancel chesa ✓ — next setup/deploy ki malli nee Allow adugutha."; const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
+    if (/always\s*allow\s*(cancel|revoke|aapu|stop|off|remove|teesi|tey|vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|ivvanu)|standing\s*allow\s*(cancel|aapu|stop|vaddu|cheyyaku)/i.test(text)) { let _revOk = true; try { await waClearAlwaysGrant(env, user); await env.KV.delete(`wasetupask:${user}`); await env.KV.delete(`waretrypend:${user}`); const _chk = await env.KV.get(`setupalways:${user}`); if (_chk) _revOk = false; } catch { _revOk = false; } const a2 = _revOk ? "Always allow cancel chesa ✓ — next setup/deploy ki malli nee Allow adugutha." : "Always allow cancel avvaledu — server state pani cheyyatledu, malli try cheyyi."; const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
     // v99 (WA discipline): STOP is structural — handled here, before
     // every conversational flow, never by the brain. It cancels the
     // running create (flag + refund + pointers + History), and the
@@ -5116,6 +5120,38 @@ async function lingerModelProxy(req, env, p, body) {
   return Response.json({ error: { message: "all free providers failed", type: "upstream", attempts } }, { status: 502 });
 }
 
+// Audit-C 2026-12-19 (false health): the old health-state only did a
+// KV GET — reads stay green while DO+KV WRITES are quota-dead, and the
+// quota-dead flag is isolate-local (a fresh isolate lied green again).
+// This probe does a real state write+readback, cached per isolate
+// (success 5 min, failure 60s) so probing cannot burn the quota it
+// guards, and reports bindings + build version honestly. Degraded
+// (KV-fallback serving, STATE/AI binding missing) is named, never
+// dressed as fully healthy; ok:false only when the store cannot
+// accept a write at all or KV binding is gone.
+async function healthStateProbe(env) {
+  const bindings = { kv: !!env.KV, state: !!env.STATE, ai: !!env.AI };
+  const base = { version: JULIE_BUILD, bindings };
+  if (!env.KV) return { ...base, ok: false, state: false, err: "KV binding missing" };
+  const now = Date.now();
+  if (globalThis.__julieQuotaDeadUntil && now < globalThis.__julieQuotaDeadUntil)
+    return { ...base, ok: false, state: false, err: "state write quota exhausted" };
+  const cache = globalThis.__julieHealthProbe;
+  if (cache && now - cache.at < (cache.ok ? 300000 : 60000)) return { ...base, ...cache.res, cached: true };
+  let res;
+  try {
+    const v = String(now);
+    await env.KV.put("health:probe", v, { expirationTtl: 86400 });
+    const back = await env.KV.get("health:probe");
+    if (String(back) !== v) throw new Error("state probe readback mismatch");
+    const degraded = !bindings.state || !bindings.ai || !!(globalThis.__julieStateDegradedUntil && now < globalThis.__julieStateDegradedUntil);
+    res = { ok: true, state: true, degraded, state_store: bindings.state ? (degraded && globalThis.__julieStateDegradedUntil > now ? "kv-fallback" : "do") : "kv-only" };
+  } catch (e) {
+    res = { ok: false, state: false, err: String((e && e.message) || e).slice(0, 160) };
+  }
+  try { globalThis.__julieHealthProbe = { at: now, ok: res.ok, res }; } catch {}
+  return { ...base, ...res };
+}
 async function appApi(req, env, url, ctx) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: appCors(req) });
   const p = url.pathname.slice(5);
@@ -5149,8 +5185,9 @@ async function appApi(req, env, url, ctx) {
     await env.KV.put(`sess:${t}`, n, { expirationTtl: 86400 * 30 });
     return appJson(req, { ok: true, token: t, number: n, owner: appAllowed(env, n).owner, pubid: await pubIdForIdentity(env, { n }) });
   }
-  if (p === "health") return appJson(req, { ok: true });
-  if (p === "health-state") { try { if (globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil) return appJson(req, { ok: false, state: false, err: "state write quota exhausted" }, 503); await env.KV.get("health:probe"); return appJson(req, { ok: true, state: true }); } catch (e) { return appJson(req, { ok: false, state: false, err: String((e && e.message) || e).slice(0, 160) }, 503); } } // failover probe: touches the state store, so a quota-dead server is not "healthy" (2026-12-19: KV GET stays green while DO+KV writes are quota-dead — a recent double write failure makes the probe honest 503 so the app pool shifts to a healthy backup instead of trusting a green lie)
+  if (p === "version") return appJson(req, { ok: true, name: "divya", version: JULIE_BUILD });
+  if (p === "health") { const hs = await healthStateProbe(env); return appJson(req, { ok: hs.ok, name: "divya", version: JULIE_BUILD, state: hs.state, degraded: !!hs.degraded, bindings: hs.bindings, ...(hs.err ? { err: hs.err } : {}) }, hs.ok ? 200 : 503); }
+  if (p === "health-state") { const hs = await healthStateProbe(env); return appJson(req, hs, hs.ok ? 200 : 503); } // Audit-C: real write+readback probe (see healthStateProbe) — a quota-dead or KV-stripped server must never report healthy
   if (p.startsWith("auth/") && req.method === "POST") return acctPublic(req, env, p, body);
   if (p === "bootstrap/seed" && req.method === "POST") return bootstrapSeed(req, env, body); // host failover: runner-only (x-runner-key), seeds a fresh backup server
   if (p.startsWith("runner/")) return appRunner(req, env, p, url, body);
@@ -5176,7 +5213,8 @@ async function appApi(req, env, url, ctx) {
   }
   if (p === "servers" && req.method === "GET") return appJson(req, await serversList(env, u.n));
   if (p === "servers/register" && req.method === "POST") return appJson(req, await serversRegister(env, u.n, body));
-  if (p === "servers/provision" && req.method === "POST") return appJson(req, await serversProvision(env, u, { consent: body.consent === true, autoAdd: body.autoAdd === true, backup: body.backup === true, serverName: body.serverName }, lang)); // internal scopedConsent is never accepted from request JSON
+  if (p === "servers/provision" && req.method === "POST") return appJson(req, await serversProvision(env, u, { consent: body.consent === true, autoAdd: body.autoAdd === true, backup: body.backup === true, update: body.update === true, serverName: body.serverName }, lang)); // internal scopedConsent is never accepted from request JSON
+  if (p === "servers/update" && req.method === "POST") return appJson(req, await serversProvision(env, u, { consent: body.consent === true, update: true, serverName: body.serverName }, lang)); // audit-A: code update of an EXISTING registered backup — same script name + same KV (data preserved), sealed token only, healthy servers are NOT refused
   if (p.startsWith("setup/servers/")) return await appSixServers(req, env, u, p, body, lang, url); // six-card 6-server loop (returns its own appJson Responses)
   if (p === "notifications" && req.method === "GET") return appJson(req, await notifList(env, u.n)); // v198 bell panel
   if (p === "notifications/allow" && req.method === "POST") return appJson(req, await notifAllow(env, u, body, lang));
@@ -5195,14 +5233,14 @@ async function appApi(req, env, url, ctx) {
   if (p === "training/feed" && req.method === "GET") { const r = await trainFeedHandler(env, u); return appJson(req, r, r.ok ? 200 : 403); }
   if (p === "learn/video" && req.method === "POST") { const r = await videoLearnExtract(env, u, body, lang); return appJson(req, r, r.ok ? 200 : (r.error === "cap" || r.error === "too_fast" ? 429 : r.error === "bad_frames" || r.error === "bad_image" ? 400 : 503)); }
   if (p === "learn/video/task" && req.method === "POST") { const t = await videoLearnTaskCreate(env, u.n, (body && body.steps) || [], (body && body.source) || ""); if (!t) return appJson(req, { ok: false, error: "bad_steps" }, 400); return appJson(req, { ok: true, task: videoLearnTaskPublic(t) }); }
-  if (p === "learn/video/task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await videoLearnTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "video-learn") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: videoLearnTaskPublic(t) }); } let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 50 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.id && t.kind === "video-learn") tasks.push(t); } } catch {} tasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); const active = tasks.find(t => t.state !== "done" && t.state !== "failed") || tasks[tasks.length - 1] || null; return appJson(req, { ok: true, task: videoLearnTaskPublic(active) }); }
+  if (p === "learn/video/task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await videoLearnTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "video-learn") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: videoLearnTaskPublic(t) }); } let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 50 }); const names = (l.keys || []).map(k => k.name); const got = env.KV.mget ? await env.KV.mget(names) : {}; for (const nm of names) { const t = parseRec(got[nm] != null ? got[nm] : await env.KV.get(nm)); if (t && t.id && t.kind === "video-learn") tasks.push(t); } } catch {} tasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); const active = tasks.find(t => t.state !== "done" && t.state !== "failed") || tasks[tasks.length - 1] || null; return appJson(req, { ok: true, task: videoLearnTaskPublic(active) }); }
   if (p === "learn/video/task/step" && req.method === "POST") { const r = await videoLearnTaskStep(env, u, body); return appJson(req, r, r.ok ? 200 : 400); }
   if (p === "learn/video/task/result" && req.method === "POST") { const r = await videoLearnTaskResult(env, u.n, body); return appJson(req, r, r.ok ? 200 : 400); }
   // CHAT phone task (Ajju 2026-12-08): a multi-step phone request from
   // chat ("open Insta and search ... and show me") becomes a phone task
   // driven by the bubble driver loop — not a one-shot "open" action.
   if (p === "phone-task" && req.method === "POST") { const t = await chatPhoneTaskCreate(env, u.n, (body && body.goal) || ""); if (!t) return appJson(req, { ok: false, error: "bad_goal" }, 400); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); }
-  if (p === "phone-task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await sixPhoneTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "chat") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); } let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.id && t.kind === "chat") tasks.push(t); } } catch {} tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); const active = tasks.find(t => t.state !== "done" && t.state !== "failed") || tasks[0] || null; return appJson(req, { ok: true, task: chatPhoneTaskPublic(active) }); }
+  if (p === "phone-task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await sixPhoneTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "chat") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); } const anyKind = url.searchParams.get("any") === "1"; let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); const names = (l.keys || []).map(k => k.name); const got = env.KV.mget ? await env.KV.mget(names) : {}; for (const nm of names) { const t = parseRec(got[nm] != null ? got[nm] : await env.KV.get(nm)); if (t && t.id && (anyKind ? t.kind !== "video-learn" : t.kind === "chat")) tasks.push(t); } } catch {} tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); const active = tasks.find(t => t.state !== "done" && t.state !== "failed") || (anyKind ? null : tasks[0] || null); const base = active && (active.kind === "cf-prepare" || active.kind === "cf-own-server") ? "setup/servers/phone-task" : "phone-task"; return appJson(req, { ok: true, task: base === "phone-task" ? chatPhoneTaskPublic(active) : sixPhoneTaskPublic(active), base }); } // 2026-12-19 quota audit: mget batch (was list + up to 20 single DO gets per poll, x2 endpoints every 15s idle) + ?any=1 combined poll so the app makes ONE call with a base hint
   if (p === "phone-task/step" && req.method === "POST") { const r = await chatPhoneTaskStep(env, u, body); return appJson(req, r, r.ok ? 200 : 400); }
   if (p === "phone-task/result" && req.method === "POST") { const r = await chatPhoneTaskResult(env, u.n, body); return appJson(req, r, r.ok ? 200 : 400); }
   if (p === "session/refresh" && req.method === "POST") { await env.KV.put(`sess:${u.tok}`, u.sessVal, { expirationTtl: 86400 * 30 }); return appJson(req, { ok: true, ttl_days: 30 }); } // v220 sliding session: active users never hit a fixed 30-day wall (client calls at most daily)
@@ -7482,7 +7520,7 @@ async function waSetupStatusLine(env, user) {
   if (fin && fin.state === "done") return `Setup complete ayyindhi ✓ — ${(fin.done || []).length} providers ready, keys anni save ayyayi.`;
   if (fin && ["failed", "stalled", "stopped"].includes(fin.state)) return `Setup complete avvaledu — ${(fin.done || []).length} providers ayyayi. Malli start cheyala? 'setup cheyu' ani cheppu, ikkade nunchi chestha.`;
   const kl = await setupKeyList(env, user).catch(() => ({ count: 0 }));
-  if (kl.count) return `Setup complete ayyindhi ✓ — nee ${kl.count} keys ready ga unnayi.`;
+  if (kl.count) return `Nee ${kl.count} keys ready ga unnayi ✓ — setup motham complete ani kaadhu, migatha providers kosam 'setup cheyu' ani cheppu.`; // Audit-C: 1 key is not "setup complete"
   return null; // not started, no keys
 }
 async function waStateReply(env, user, kind) {
@@ -8858,7 +8896,7 @@ async function waSetAlwaysGrant(env, user) {
 // later card and the WA phrase "always allow cancel" both land here.
 // Deletes the grant under the user AND every linked identity.
 async function waClearAlwaysGrant(env, user) {
-  await env.KV.delete(`setupalways:${user}`).catch(() => {});
+  await env.KV.delete(`setupalways:${user}`); // Audit-C: revoke failure must surface, not fake-cancel
   try { for (const id of await linkedUserIds(env, user)) { if (id !== user) await env.KV.delete(`setupalways:${id}`).catch(() => {}); } } catch {}
 }
 // The setup-need responder for the WA surface: state first (never
@@ -14305,7 +14343,7 @@ function explicitChatIntent(text) {
   // the brain (2026-12-19 probe); Julie's backend stage IS Supabase.
   if (/\b(backend|database|db)\b/.test(t) && /\b(setup|create|connect|cheyu|cheyyi|kavali|provision|start)\b/.test(t) && !/\b(video|reel|short)\b/.test(t) && !negStages.has("supabase")) return { kind: "supabase" };
   if (/(\b(6|six|aaru)\b[^.?!]{0,30}\bservers?\b|\bservers?\s+(anni|all)\b|\b(anni|all)\s+servers?\b)/.test(t)) return { kind: "six-servers" };
-  if (/\bservers?\b/.test(t) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(t) && !existingDeploy && !negStages.has("server")) return { kind: "server" };
+  if (/\bservers?\b/.test(t) && /\b(setup|provision|create|cheyu|cheyyi|start|update|upgrade|redeploy)\b/.test(t) && !existingDeploy && !negStages.has("server")) return { kind: "server" };
   if ((/^\s*(?:(?:status|progress)\s+(?:cheppu|cheppandi)\s+)?(?:(?:malli|repeat|again|restart)\s+)?(setup|start)(?:\s+(?:malli|repeat|again))?\s+(cheyu|cheyyi|chey)(?:\s+(?:status|progress)\s+(?:cheppu|cheppandi))?\s*[.!]*$/.test(t) || /^\s*(?:setup\s+restart|restart\s+setup)\s*(?:cheyu|cheyyi|chey)?\s*[.!]*$/.test(t)) && !(negStages.has("keys") && refusedAt.keys !== undefined)) return { kind: "keys", provider: null, exclude: [...negProviders] };
   let provider = setupProviderInText(t);
   if (provider && negProviders.has(provider)) provider = null; // negated provider never selected ("gemini groq vaddu")
@@ -14371,7 +14409,7 @@ async function keysQueueStart(env, n, providers) {
     const prevQ = parseRec(await env.KV.get(`keysqueue:${n}`));
     if (prevQ && Array.isArray(prevQ.providers) && !prevQ.finishedAt
       && JSON.stringify([...prevQ.providers].sort()) === JSON.stringify([...ids].sort())) {
-      if (prevQ.current) return { queue: prevQ, task: prevQ.currentTask ? { id: prevQ.currentTask, goal: keysQueueGoal(prevQ.current) } : null, duplicate: true };
+      if (prevQ.current) { const ct = prevQ.currentTask ? parseRec(await env.KV.get(`phonetask:${n}:${prevQ.currentTask}`)) : null; if (ct && !["done", "failed"].includes(ct.state)) return { queue: prevQ, task: { id: prevQ.currentTask, goal: keysQueueGoal(prevQ.current) }, duplicate: true }; if (ct) await keysQueueTaskDone(env, n, ct).catch(() => {}); else { prevQ.failed[prevQ.current] = "mini task record lost — moving on"; prevQ.current = null; prevQ.currentTask = null; } return keysQueueAdvance(env, n, parseRec(await env.KV.get(`keysqueue:${n}`)) || prevQ); } // Audit-C: never claim "started" on a dead task
       return keysQueueAdvance(env, n, prevQ);
     }
   } catch {}
@@ -17636,8 +17674,15 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     if (!email) { const rec = await chatPendingJob(env, u.n, "server", { request: raw.slice(0, 600), missing: ["account email"] }); return { reply: en ? "This is my work now — your account details are not with me yet, I will enter my mini and set up the server myself, OTP from your connected email and Yes clicks included; you don't need to send any email or password." : "Idhi naa pani ippudu — nee account details inka naa daggara levu, nene mini loki velli server setup motham chestha, OTP connected email nunchi nene, Yes clicks kuda naave; email, password em pampalsina pani ledhu.", intent: "server", pending: true, pending_job: rec.id }; }
     const acct = { ...((u && u.acct) || {}), email };
     const wantBackup = /\b(backup|inkoka|inkokati|another|extra|second|rendova|moodova)\b/i.test(raw);
-    const r = await serversProvision(env, { n: u.n, acct, tok: u.tok || "" }, { scopedConsent: scopedChatConsent("server"), backup: wantBackup }, lang).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
-    if (r && r.ok) return { reply: en ? `Server setup started — I am building ${r.serverName || "the server"} on your own Cloudflare account myself (separate script + storage). I'll report here when it finishes; you don't need to do anything.` : `Server setup start chesa — nee own Cloudflare account lo ${r.serverName || "server"} nene build chesthunna (separate script + storage). Ayyaka ikkade cheptha; nuvvu em cheyyalsina pani ledhu.`, intent: "server", setup_started: true, setup_job: r.job || null, server_name: r.serverName || null };
+    const wantUpdate = /\b(update|upgrade|redeploy)\b/i.test(raw) && !/\b(inkoka|inkokati|another|extra|kotha|new)\b/i.test(raw);
+    let updateName = "";
+    if (wantUpdate) {
+      const named = (raw.toLowerCase().match(/\b(julie-[a-z0-9-]{2,40})\b/) || [])[1] || "";
+      if (named) updateName = named;
+      else { const pool = await serversList(env, u.n).catch(() => ({ servers: [] })); const first = (pool.servers || [])[0]; const m = first && String(first.base || "").match(/:\/\/([a-z][a-z0-9-]*)\./); if (m) updateName = m[1]; }
+    }
+    const r = await serversProvision(env, { n: u.n, acct, tok: u.tok || "" }, { scopedConsent: scopedChatConsent("server"), backup: wantBackup, update: wantUpdate, serverName: updateName || undefined }, lang).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
+    if (r && r.ok) return { reply: r.update ? (en ? `Server code update started — I am redeploying the latest code to ${r.serverName || "the backup server"} myself with the same storage, so its data stays. I'll report here when it finishes; you don't need to do anything.` : `Server code update start chesa — ${r.serverName || "backup server"} ki latest code nene malli deploy chesthunna, adhe storage tho, data alage untundhi. Ayyaka ikkade cheptha; nuvvu em cheyyalsina pani ledhu.`) : (en ? `Server setup started — I am building ${r.serverName || "the server"} on your own Cloudflare account myself (separate script + storage). I'll report here when it finishes; you don't need to do anything.` : `Server setup start chesa — nee own Cloudflare account lo ${r.serverName || "server"} nene build chesthunna (separate script + storage). Ayyaka ikkade cheptha; nuvvu em cheyyalsina pani ledhu.`), intent: "server", setup_started: true, setup_job: r.job || null, server_name: r.serverName || null, update: !!r.update };
     // 2026-12-15: "pending" must be a durable record, not just a flag
     // in this reply (needs-token / dispatch-failed were lost on reload).
     const pend = r && r.pending ? await chatPendingJob(env, u.n, "server", { request: raw.slice(0, 600), blocker: r.blocker || (r.needsToken ? "no_saved_account_details" : "setup_not_started"), needsToken: !!r.needsToken, nextStage: r.phoneTask ? "Julie signs in with saved account details in mini, creates+seals token, provision resumes" : r.needsToken ? "Julie obtains saved account details via identity micro-step, then signs in herself" : "retry the one authorized server setup" }) : null;
@@ -19266,8 +19311,23 @@ async function bootstrapSeed(req, env, body) {
     if (seed.h) { await env.KV.put(`h:${n}`, seed.h); seeded.push("history"); }
     if (seed.hmem) { await env.KV.put(`hmem:${n}`, seed.hmem); seeded.push("summary"); }
     if (seed.instr) { await env.KV.put(`instr:${n}`, seed.instr); seeded.push("instructions"); }
+    // Audit-C (carry gaps): pool + consent + plan/balance snapshot ride
+    // too — a backup that does not know the pool or the user's plan
+    // strands them. Balance is a provision-time snapshot; spending on
+    // the backup then cycling back can diverge (named in audit report,
+    // needs a sync design — a zero balance on shift is worse).
+    for (const [field, key] of [["servers", `servers:${n}`], ["consent", `setupconsent:${n}`], ["plan", `plan:${n}`], ["tokpool", `tokp:${n}`], ["tokweek", seed.tokweekKey || ""]]) {
+      if (field === "tokweek") { if (seed.tokweekKey && seed.tokweek) { await env.KV.put(seed.tokweekKey, seed.tokweek); seeded.push(field); } continue; }
+      if (seed[field]) { await env.KV.put(key, seed[field]); seeded.push(field); }
+    }
   } catch (e) { return Response.json({ ok: false, error: String((e && e.message) || e).slice(0, 200), seeded }, { status: 500 }); }
-  return Response.json({ ok: true, seeded });
+  // Audit-C (false pass): an empty seed used to return ok:true, so the
+  // runner marked seeded=true while no account/session existed on the
+  // backup and failover 401'd. Verify account+session really landed.
+  const sessBack = seed.sessTok ? await env.KV.get(`sess:${seed.sessTok}`).catch(() => null) : null;
+  if (!seeded.includes("account") || !sessBack)
+    return Response.json({ ok: false, error: "seed incomplete: account/session not on backup", seeded }, { status: 500 });
+  return Response.json({ ok: true, seeded, version: JULIE_BUILD });
 }
 async function serversList(env, n) {
   const rec = parseRec(await env.KV.get(`servers:${n}`)) || {};
@@ -19859,7 +19919,7 @@ async function appSixServers(req, env, u, p, body, lang, url) {
     // No id: the latest non-terminal task (the app polls this while a
     // loop is running, to find the phone task the loop created).
     let tasks = [];
-    try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.id) tasks.push(t); } } catch {}
+    try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); const names = (l.keys || []).map(k => k.name); const got = env.KV.mget ? await env.KV.mget(names) : {}; for (const nm of names) { const t = parseRec(got[nm] != null ? got[nm] : await env.KV.get(nm)); if (t && t.id) tasks.push(t); } } catch {} // quota audit: mget batch
     tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     const active = tasks.find(t => t.state !== "done" && t.state !== "failed") || tasks[0] || null;
     return appJson(req, { ok: true, task: sixPhoneTaskPublic(active) });
@@ -19926,7 +19986,7 @@ async function ownServerPhoneTaskCreate(env, u, email, serverName) {
   // Reuse a live task instead of stacking duplicates on repeat orders.
   try {
     const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 });
-    for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.kind === "cf-own-server" && t.state !== "done" && t.state !== "failed") return t; }
+    for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.kind === "cf-own-server" && t.state !== "done" && t.state !== "failed") { if (Date.now() - (t.updatedAt || t.createdAt || 0) < 6 * 3600e3 || t.step === "ask_human") return t; t.state = "failed"; t.failReason = "stuck timeout — superseded by a fresh order"; await sixPhoneTaskPut(env, u.n, t).catch(() => {}); } } // Audit-C: a dead task is not "already running"
   } catch {}
   const t = { id: sixPhoneTaskId(), kind: "cf-own-server", accountIdx: -1, accountId: "own", sub, email: creds.email, credSource: creds.source, state: "queued", step: "", steps: [], failReason: "", createdAt: Date.now(), updatedAt: Date.now() };
   await env.KV.put(`phonetask:${u.n}:${t.id}`, JSON.stringify(t), { expirationTtl: 86400 * 7 });
@@ -20344,12 +20404,15 @@ async function serversProvision(env, u, body, lang) {
     if (!cur.servers.length) serverName = "julie-own-test";
     else { let i = cur.servers.length + 2; while (nameTaken("julie-backup-" + i)) i++; serverName = "julie-backup-" + i; }
   }
-  if (wantName && nameTaken(wantName)) {
+  const wantUpdate = !!(body && body.update);
+  if (wantUpdate && !(wantName && nameTaken(wantName)))
+    return { ok: false, allowSaved: true, error: en ? "That server is not in your registered server list — nothing was updated. Name a registered backup server to update its code." : "Aa server nee registered server list lo ledhu — emi update cheyyaledhu. Code update kosam registered backup server peru cheppu." };
+  if (wantName && nameTaken(wantName) && !wantUpdate) {
     const sv = cur.servers.find(x => String(x.base || "").includes("://" + wantName + "."));
     if (sv && await serverHealthOk(String(sv.base || "").replace(/\/+$/, "")).catch(() => false))
       return { ok: false, alreadyRunning: false, allowSaved: true, alreadySetUp: true, serverName: wantName, error: en ? `Server ${wantName} is already set up and healthy.` : `${wantName} server already setup ayyi healthy ga undhi.` };
     // registered but down: fall through, re-provision heals/rebinds it
-  } else if (cur.servers.length >= cap) {
+  } else if (!wantUpdate && cur.servers.length >= cap) {
     return { ok: false, alreadyRunning: false, allowSaved: true, alreadySetUp: true, error: en ? `You already have ${cap} backup servers on your own account — that is the full set.` : `Nee own account lo already ${cap} backup servers unnayi — adhe full set.` };
   }
   const prev = parseRec(await env.KV.get(`setupchain:${u.n}`));
@@ -20400,10 +20463,18 @@ async function serversProvision(env, u, body, lang) {
   // does not carry over. The bundle rides the runner channel only
   // (setup/runner/job) and is stripped from every app response.
   const seed = { user: u.n, acct: u.acct || null, sessTok: u.tok || "", sessVal: u.tok ? (await env.KV.get(`sess:${u.tok}`)) || "" : "", keys: {}, umodel: (await env.KV.get(`umodel:${u.n}`)) || "", umem: (await env.KV.get(`umem:${u.n}`)) || "", h: (await env.KV.get(`h:${u.n}`)) || "", hmem: (await env.KV.get(`hmem:${u.n}`)) || "", instr: (await env.KV.get(`instr:${u.n}`)) || "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "" };
-  for (const prov of ["groq", "openrouter", "gemini", "custom"]) { const f = await openKeyAny(env, u.n, prov, email).catch(() => ({ key: "" })); if (f.key) seed.keys[prov] = f.key; }
-  if (seed.h && seed.h.length > 500000) seed.h = "";
+  // Audit-C (carry gaps): seed EVERY provider key the user sealed, not
+  // just 4 — a backup missing the user's cerebras/cloudflare/supabase
+  // keys silently downgrades or re-asks setup after a shift.
+  for (const [prov] of KEYLIST_PROVIDERS) { const f = await openKeyAny(env, u.n, prov, email).catch(() => ({ key: "" })); if (f.key) seed.keys[prov] = f.key; }
+  { const f = await openKeyAny(env, u.n, "custom", email).catch(() => ({ key: "" })); if (f.key) seed.keys.custom = f.key; }
+  seed.servers = (await env.KV.get(`servers:${u.n}`).catch(() => null)) || "";
+  seed.consent = (await env.KV.get(`setupconsent:${u.n}`).catch(() => null)) || "";
+  seed.plan = (await env.KV.get(`plan:${u.n}`).catch(() => null)) || "";
+  seed.tokpool = (await env.KV.get(`tokp:${u.n}`).catch(() => null)) || "";
+  if (seed.h && seed.h.length > 500000) { seed.h = ""; seed.historyDropped = true; } // named, never silent
   const storedPassS = await openSetupPass(env, u.n).catch(() => "");
-  const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email, serverName, pass: storedPassS || setupPass(), at: Date.now(), browser: "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && (u.acct.phone || u.acct.pphone)) || "", startId: null, serverOnly: true, noAccountCreate: true, autoAdd, seed };
+  const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email, serverName, update: wantUpdate, pass: storedPassS || setupPass(), at: Date.now(), browser: "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && (u.acct.phone || u.acct.pphone)) || "", startId: null, serverOnly: true, noAccountCreate: true, autoAdd, seed };
   await env.KV.put(`setupchain:${u.n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
   // Auto-add episode: 3 extra servers, one per registration (see
   // onboardAdvance). Set only when the count is exactly 6 — the first
@@ -20417,7 +20488,7 @@ async function serversProvision(env, u, body, lang) {
   // cloudflare failed, then the chain finalizes). That is NOT a
   // started setup — chat used to claim "chain is running" with no job.
   if (!next.job) return { ok: false, pending: true, blocker: "dispatch_failed", error: en ? "Server setup did not start — the setup machine could not be dispatched. Nothing was deployed; it stays pending, try again." : "Server setup start avvaledu — setup machine dispatch avvaledu. Emi deploy avvaledu; pending lone undhi, malli try cheyyi." };
-  return { ok: true, job: next.job, provider: next.provider, serverName };
+  return { ok: true, job: next.job, provider: next.provider, serverName, update: wantUpdate };
 }
 async function appSetupUser(req, env, u, p, body, lang) {
   const en = lang === "en";
@@ -22429,9 +22500,17 @@ function wrapEnv(env) {
   // read-after-write inside the same request still sees the new value.
   // list() is NOT memoized: a put of a new key mid-request must show up.
   const memo = new Map();
+  // 2026-12-19 quota audit circuit breaker: once the DO free-tier
+  // volume error is seen, stop calling the DO for 10 min (every retry
+  // is another counted DO request against a dead budget, and put()
+  // retried 3x). KV fallback serves meanwhile; after the window one
+  // real call re-tests the DO (daily reset recovery is automatic).
+  const quotaDead = () => !!(globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil);
+  const noteQuotaErr = e => { if (/exceeded allowed volume|free tier|quota/i.test(String((e && e.message) || e))) { try { globalThis.__julieQuotaDeadUntil = Date.now() + 600000; globalThis.__julieHealthOkAt = 0; } catch {} return true; } return false; };
   const facade = {
     async get(key, opts) {
       if (!toState(key)) return real.get(key, opts);
+      if (quotaDead()) { const kv = await real.get(key, opts); const t2 = typeof opts === "string" ? opts : (opts && opts.type) || "text"; memo.set(key, kv == null ? null : (t2 === "json" ? JSON.stringify(kv) : String(kv))); return kv; }
       const type = typeof opts === "string" ? opts : (opts && opts.type) || "text";
       const conv = v => {
         if (v == null) return null;
@@ -22441,8 +22520,8 @@ function wrapEnv(env) {
       };
       if (memo.has(key)) return conv(memo.get(key));
       let r;
-      try { r = await call({ op: "get", key }); }
-      catch (e) {
+      try { r = await call({ op: "get", key }); if (r && r.status >= 500) { const et = await r.clone().text().catch(() => ""); if (/exceeded allowed volume|free tier/i.test(et)) throw new Error("Exceeded allowed volume of requests in Durable Objects free tier"); } }
+      catch (e) { noteQuotaErr(e);
         // 2026-12-19: DO free-tier request volume exhausted live
         // (health-state 503 "Exceeded allowed volume of requests in
         // Durable Objects free tier"). KV fallback keeps the primary
@@ -22477,6 +22556,10 @@ function wrapEnv(env) {
     },
     async put(key, value, opts) {
       if (!toState(key)) return real.put(key, value, opts);
+      // Write-only-on-change: same value already read/written in this
+      // request and no TTL to slide => the DO row write is pure burn.
+      if (!(opts && (opts.expirationTtl || opts.expiration)) && memo.has(key) && memo.get(key) === (typeof value === "string" ? value : new TextDecoder().decode(value))) return;
+      if (quotaDead()) { await real.put(key, typeof value === "string" ? value : new TextDecoder().decode(value), opts && (opts.expirationTtl || opts.expiration) ? opts : undefined); memo.set(key, typeof value === "string" ? value : new TextDecoder().decode(value)); return; }
       const exp = opts && opts.expirationTtl ? Date.now() + opts.expirationTtl * 1000 : (opts && opts.expiration ? opts.expiration * 1000 : 0);
       const body = { op: "put", key, value: typeof value === "string" ? value : new TextDecoder().decode(value), exp };
       // v77: VERIFY the write landed, retrying transient failures, and
@@ -22496,8 +22579,9 @@ function wrapEnv(env) {
           const r = await call(body);
           const d = await r.json().catch(() => null);
           if (r.ok && d && d.ok) { memo.set(key, body.value); return; } // v95: a write updates the memo — a later get in this request sees it
-          lastErr = new Error("state put not ok (status " + r.status + ")");
-        } catch (e) { lastErr = e; }
+          lastErr = new Error("state put not ok (status " + r.status + ")" + (d && d.error ? " " + String(d.error).slice(0, 120) : ""));
+          if (r.status >= 500) { const et = JSON.stringify(d || ""); if (/exceeded allowed volume|free tier/i.test(et)) { noteQuotaErr(new Error("Exceeded allowed volume of requests in Durable Objects free tier")); break; } }
+        } catch (e) { lastErr = e; if (noteQuotaErr(e)) break; } // quota audit: never retry a quota-dead DO 3x — each attempt counts
         if (i < 2) await new Promise(res => setTimeout(res, 40 * (i + 1)));
       }
       // DO quota-dead (2026-12-19): land the write in KV instead of
@@ -22506,6 +22590,7 @@ function wrapEnv(env) {
       try {
         await real.put(key, body.value, opts && (opts.expirationTtl || opts.expiration) ? opts : undefined);
         memo.set(key, body.value);
+        try { globalThis.__julieStateDegradedUntil = Date.now() + 600000; } catch {} // Audit-C: health must name kv-fallback serving as degraded
         return;
       } catch (e2) { try { globalThis.__julieQuotaDeadUntil = Date.now() + 600000; } catch {} throw new Error(String((lastErr && lastErr.message) || lastErr) + " | kv-fallback: " + String((e2 && e2.message) || e2).slice(0, 120) + " | key:" + key); }
       throw lastErr || new Error("state put failed: " + key);
@@ -22513,8 +22598,16 @@ function wrapEnv(env) {
     async delete(key) {
       if (!toState(key)) return real.delete(key);
       memo.delete(key); // v95: a delete evicts the memo
-      await call({ op: "del", key }).catch(() => {}); // DO quota-dead: KV delete below still clears the fallback copy
-      await real.delete(key).catch(() => {}); // clear any stale pre-migration copy so it cannot resurrect
+      // Audit-C (false pass): both deletes used to be swallowed, so
+      // logout / device-revoke / grant-revoke reported success while
+      // the record lived on. A delete now throws when NEITHER store
+      // accepted it; callers that cannot tolerate a throw already
+      // catch, and the ones that claim success to the user must not.
+      let doOk = false, kvOk = false, lastErr = null;
+      if (!quotaDead()) { try { const r = await call({ op: "del", key }); doOk = !!(r && r.ok); if (!doOk) lastErr = new Error("state del status " + (r && r.status)); } catch (e) { noteQuotaErr(e); lastErr = e; } }
+      try { await real.delete(key); kvOk = true; } catch (e) { lastErr = e; } // clear any stale pre-migration copy so it cannot resurrect
+      if (!doOk && !kvOk) throw lastErr || new Error("state delete failed: " + key);
+      if (!doOk) { try { globalThis.__julieStateDegradedUntil = Date.now() + 600000; } catch {} }
     },
     async mget(keys) {
       // v95 (DO-burn): batch read — one DO request for many keys (raw
@@ -22546,10 +22639,12 @@ function wrapEnv(env) {
     async list(opts) {
       const prefix = (opts && opts.prefix) || "";
       if (!toState(prefix)) return real.list(opts);
+      if (quotaDead()) return real.list(opts);
       try {
         const r = await call({ op: "list", prefix, limit: (opts && opts.limit) || 1000 });
+        if (r && r.status >= 500) { const et = await r.clone().text().catch(() => ""); if (/exceeded allowed volume|free tier/i.test(et)) { noteQuotaErr(new Error("Exceeded allowed volume of requests in Durable Objects free tier")); return real.list(opts); } }
         return await r.json();
-      } catch { return real.list(opts); } // DO quota-dead fallback (2026-12-19)
+      } catch (e) { noteQuotaErr(e); return real.list(opts); } // DO quota-dead fallback (2026-12-19)
     },
   };
   return new Proxy(env, { get(t, p) { if (p === "KV") return facade; const v = t[p]; return typeof v === "function" ? v.bind(t) : v; } });
@@ -22566,7 +22661,7 @@ async function ownServerRetrySweep(env) {
     const n = k.slice("setupconsent:".length);
     try {
       const consent = parseRec(await env.KV.get(k));
-      const dbg = async (why) => { try { await env.KV.put(`ownretrydbg:${n}`, JSON.stringify({ why, at: Date.now() }), { expirationTtl: 86400 }); } catch {} };
+      const dbg = async (why) => { try { const prev = parseRec(await env.KV.get(`ownretrydbg:${n}`)); if (prev && prev.why === why && Date.now() - (prev.at || 0) < 6 * 3600000) return; await env.KV.put(`ownretrydbg:${n}`, JSON.stringify({ why, at: Date.now() }), { expirationTtl: 86400 }); } catch {} }; // quota audit: was a DO write per consent user per */15 cron + per /health sweep, same why forever
       if (!consent || !/server/.test(String(consent.scope || ""))) { await dbg("no-server-consent"); continue; }
       if (!consent.at || Date.now() - consent.at > 86400 * 7 * 1000) { await dbg("consent-stale"); continue; }
       const email = String(consent.email || "").trim();
@@ -22578,7 +22673,46 @@ async function ownServerRetrySweep(env) {
       const cur = await serversList(env, n).catch(() => ({ servers: [] }));
       let healthy = false;
       for (const sv of cur.servers) { if (String(sv.base || "").includes("julie-own-test") && await serverHealthOk(String(sv.base || "").replace(/\/+$/, "")).catch(() => false)) { healthy = true; break; } }
-      if (healthy) { await dbg("healthy-exists:" + cur.servers.map(sv => String(sv.base || "")).join(",")); continue; }
+      if (healthy) {
+        // Ajju 2026-12-19 20:30: "server time ayipothe instant ga server
+        // setup chesi continue cheyali, repu 5am varaku wait vaddu."
+        // Healthy own-test unna sweep aagipoyedhi — backup old code meedha
+        // unna, pool lo healthy backup okkate unna, primary quota-dead
+        // ayina kotha server add avvaledhu. Ippudu: pool probe chesi
+        // (health+version), old-code backup ni latest code ki update,
+        // healthy backups <2 aithe kotha backup provision — sealed token
+        // + standing consent tho Julie herself, user step ledhu.
+        // Throttle: marker 15 min/action, live chain unte skip.
+        try {
+          const chain0 = parseRec(await env.KV.get(`setupchain:${n}`));
+          const cj0 = chain0 && chain0.current ? parseRec(await env.KV.get(`setupjob:${chain0.current}`)) : null;
+          if (!(cj0 && ["queued", "running", "paused"].includes(cj0.state))) {
+            let healthyCount = 0; const oldCode = [];
+            for (const sv of cur.servers) {
+              const base = String(sv.base || "").replace(/\/+$/, "");
+              if (!base) continue;
+              try {
+                const r = await fetch(base + "/health-state", { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+                const d = r ? await r.json().catch(() => null) : null;
+                if (r && r.ok && d && d.ok === true) { healthyCount++; if (String(d.version || "") !== JULIE_BUILD) { const m = base.match(/:\/\/([a-z][a-z0-9-]*)\./); if (m) oldCode.push(m[1]); } }
+              } catch {}
+            }
+            const primaryDead = !!(globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil);
+            let action = "", body = null;
+            if (oldCode.length) { action = "update:" + oldCode[0]; body = { update: true, serverName: oldCode[0] }; }
+            else if ((healthyCount < 2 || primaryDead) && cur.servers.length < 6) { action = "add-backup"; body = { backup: true }; }
+            if (action) {
+              const mk = parseRec(await env.KV.get(`autobackup:${n}`)) || {};
+              if (!(mk.action === action && Date.now() - (mk.at || 0) < 15 * 60000)) {
+                await env.KV.put(`autobackup:${n}`, JSON.stringify({ action, at: Date.now() }), { expirationTtl: 86400 * 7 });
+                const pr = await serversProvision(env, { n, acct: { email, name: "", phone: "" } }, body, "te").catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 120) }));
+                await dbg("autobackup-" + action + "-" + (pr && pr.ok ? ("dispatched-" + (pr.job || "") + "-" + (pr.serverName || "")) : ("fail-" + String((pr && (pr.blocker || pr.error)) || "unknown").slice(0, 100))));
+              }
+            }
+          }
+        } catch {}
+        await dbg("healthy-exists:" + cur.servers.map(sv => String(sv.base || "")).join(",")); continue;
+      }
       const chain = parseRec(await env.KV.get(`setupchain:${n}`));
       if (chain && chain.current) { const cj = parseRec(await env.KV.get(`setupjob:${chain.current}`)); if (cj && ["queued", "running", "paused"].includes(cj.state)) { await dbg("chain-live-" + cj.state); continue; } }
       await env.KV.put(`ownretry:${n}`, JSON.stringify({ attempts: (marker.attempts || 0) + 1, at: Date.now() }), { expirationTtl: 86400 * 7 });
@@ -22586,41 +22720,114 @@ async function ownServerRetrySweep(env) {
     } catch {}
   }
 }
+// Audit-C 2026-12-19 (stuck tasks): phone tasks, chatpending records
+// and the keys queue had NO timeout — a mini task whose driver never
+// ran stayed "queued/running" for its whole 7-day TTL, dedupe kept
+// returning the dead task, the keys queue never advanced, and a
+// pending chatjob blocked repeats for 7 days while nothing advanced
+// it. This cron sweep (bounded lists) expires them honestly:
+// phone task stale >6h (ask_human waiting on the user: >48h) ->
+// failed + queue/loop advance; keysqueue current task gone/terminal
+// -> advance; chatpending pending/running untouched >7d -> stale +
+// pointer cleared so a fresh order can start.
+async function stuckTaskSweep(env) {
+  const now = Date.now();
+  try {
+    const l = await env.KV.list({ prefix: "phonetask:", limit: 100 });
+    for (const k of (l.keys || [])) {
+      try {
+        const t = parseRec(await env.KV.get(k.name));
+        if (!t || ["done", "failed"].includes(t.state)) continue;
+        const age = now - (t.updatedAt || t.createdAt || 0);
+        const limit = t.step === "ask_human" ? 48 * 3600e3 : 6 * 3600e3;
+        if (age < limit) continue;
+        const n = k.name.split(":")[1] || "";
+        t.state = "failed"; t.failReason = "stuck timeout — mini task driver never finished it; order again and I will retry"; t.driver = ""; t.driverAt = 0;
+        await sixPhoneTaskPut(env, n, t);
+        await keysQueueTaskDone(env, n, t).catch(() => {});
+        await sixPhoneTaskFailLoop(env, n, t).catch(() => {});
+      } catch {}
+    }
+  } catch {}
+  try {
+    const l = await env.KV.list({ prefix: "keysqueue:", limit: 50 });
+    for (const k of (l.keys || [])) {
+      try {
+        const n = k.name.slice("keysqueue:".length);
+        const q = parseRec(await env.KV.get(k.name));
+        if (!q || q.finishedAt || !q.current) continue;
+        const t = q.currentTask ? parseRec(await env.KV.get(`phonetask:${n}:${q.currentTask}`)) : null;
+        if (!t || ["done", "failed"].includes(t.state)) {
+          if (t) await keysQueueTaskDone(env, n, t).catch(() => {});
+          else { q.failed[q.current] = "mini task record lost — moving on"; q.current = null; q.currentTask = null; q.upd = now; await env.KV.put(k.name, JSON.stringify(q), { expirationTtl: 86400 * 30 }); await keysQueueAdvance(env, n, q).catch(() => null); }
+        }
+      } catch {}
+    }
+  } catch {}
+  try {
+    const l = await env.KV.list({ prefix: "chatpending:", limit: 100 });
+    for (const k of (l.keys || [])) {
+      try {
+        const id = await env.KV.get(k.name);
+        const rec = id ? parseRec(await env.KV.get(`chatjob:${id}`)) : null;
+        if (!rec) { await env.KV.delete(k.name).catch(() => {}); continue; }
+        if (["pending", "running"].includes(rec.state || "pending") && now - (rec.upd || rec.at || 0) > 7 * 86400e3) {
+          rec.state = "stale"; rec.staleAt = now; rec.nextStage = "expired after 7 days untouched — order again to restart";
+          await env.KV.put(`chatjob:${id}`, JSON.stringify(rec), { expirationTtl: 86400 * 90 });
+          await env.KV.delete(k.name).catch(() => {});
+        }
+      } catch {}
+    }
+  } catch {}
+}
+// Audit-C (silent swallow): every cron sweep used .catch(()=>{}) — a
+// sweep dying on every tick was invisible forever. Trace failures to
+// dbg:sweep:<name>, throttled in-isolate to 1/hour/name.
+function sweepTrace(env, name, e) {
+  try {
+    const now = Date.now();
+    globalThis.__julieSweepTrace = globalThis.__julieSweepTrace || {};
+    if (now - (globalThis.__julieSweepTrace[name] || 0) < 3600e3) return Promise.resolve();
+    globalThis.__julieSweepTrace[name] = now;
+    return env.KV.put(`dbg:sweep:${name}`, `${new Date(now).toISOString()} ${String((e && e.message) || e).slice(0, 200)}`, { expirationTtl: 86400 * 2 }).catch(() => {});
+  } catch { return Promise.resolve(); }
+}
 export default {
   // Cron ping of the call server (the Worker cron runs */15 since
   // 2026-11-21; it ran every minute before that — see the DO-burn fix).
   async scheduled(ev, env, ctx) {
     env = wrapEnv(env);
-    ctx.waitUntil(fetch((env.CALL_URL || CALL_URL) + "/health").then(r => env.KV.put("dbg:callping", `${new Date().toISOString()} ${r.status}`, { expirationTtl: 86400 * 2 })).catch(() => {}));
+    ctx.waitUntil(fetch((env.CALL_URL || CALL_URL) + "/health").then(r => r.ok ? null : env.KV.put("dbg:callping", `${new Date().toISOString()} ${r.status}`, { expirationTtl: 86400 * 2 })).catch(e => env.KV.put("dbg:callping", `${new Date().toISOString()} err ${String((e && e.message) || e).slice(0, 80)}`, { expirationTtl: 86400 * 2 }).catch(() => {}))); // quota audit: success ping was an unconditional DO write every */15 cron; only failures are news
     // v39 Phase 2: autonomous key-health + usage check for every user with
     // a one-tap allow on file (throttled inside maybeAutoCheck). Fires on
     // the Worker cron (*/15 since 2026-11-21); the setup/status
     // opportunistic trigger covers the gaps between ticks.
-    ctx.waitUntil(autoCheckAll(env).catch(() => {}));
+    ctx.waitUntil(autoCheckAll(env).catch(e => sweepTrace(env, "autoCheckAll", e)));
     // W4 / C-10: the supervisor sweep — watchdog + pause-skip for
     // every live chain, plus the verify:awaiting recompute (C-21).
     // Runs BEFORE the feed sweep so the marker it writes is fresh
     // when the feed decides whether to scan.
-    ctx.waitUntil(setupSupervisorSweep(env).catch(() => {}));
+    ctx.waitUntil(setupSupervisorSweep(env).catch(e => sweepTrace(env, "setupSupervisorSweep", e)));
     // v92: Gmail self-heal sweep — feed verification links to every
     // setup job still waiting on one, app open or not.
-    ctx.waitUntil(feedAwaitingVerifyLinks(env).catch(() => {}));
+    ctx.waitUntil(feedAwaitingVerifyLinks(env).catch(e => sweepTrace(env, "feedAwaitingVerifyLinks", e)));
     // v169: self-improvement research sweep — proposals only;
     // Julie messages the admin on WhatsApp and changes nothing
     // without admin permission.
-    ctx.waitUntil(selfImproveSweep(env).catch(() => {}));
+    ctx.waitUntil(selfImproveSweep(env).catch(e => sweepTrace(env, "selfImproveSweep", e)));
     // Recurring reminder presets (water/lunch/bills): fire due slots
     // on this same */15 cron — rremSweep is marker-gated, so an idle
     // sweep costs one read and never lists.
-    ctx.waitUntil(rremSweep(env, ev && ev.scheduledTime ? ev.scheduledTime : Date.now()).catch(() => {}));
+    ctx.waitUntil(rremSweep(env, ev && ev.scheduledTime ? ev.scheduledTime : Date.now()).catch(e => sweepTrace(env, "rremSweep", e)));
+    ctx.waitUntil(stuckTaskSweep(env).catch(e => sweepTrace(env, "stuckTaskSweep", e))); // Audit-C: phone/keys/chatpending timeouts
     // Six-card 6-server loop backstop: advance every running loop
     // (deploy/verify/repair are server-side; the app poll drives it
     // faster while Setup is open). Throttled inside (90s).
-    ctx.waitUntil(sixLoopSweep(env).catch(() => {}));
-    ctx.waitUntil(ownServerRetrySweep(env).catch(() => {}));
+    ctx.waitUntil(sixLoopSweep(env).catch(e => sweepTrace(env, "sixLoopSweep", e)));
+    ctx.waitUntil(ownServerRetrySweep(env).catch(e => sweepTrace(env, "ownServerRetrySweep", e)));
     // Task resilience: stuck agent/video jobs recover on the cron too,
     // app closed or not (bounded attempts, checkpointed backoff).
-    ctx.waitUntil(resilienceSweep(env).catch(() => {}));
+    ctx.waitUntil(resilienceSweep(env).catch(e => sweepTrace(env, "resilienceSweep", e)));
   },
   async fetch(req, env, ctx) {
     env = wrapEnv(env);
@@ -22866,9 +23073,9 @@ export default {
           const ref = job ? await histNumForJob(env, job) : null;
           if (ref) { const e = await histGet(env, ref.n, ref.num); if (e) { e.title = String(topic).slice(0, 80); e.topic = String(topic).slice(0, 200); if (e.has_result && e.state !== "done") { e.state = "done"; e.doneAt = Date.now(); /* v39 (D8) */ } await histPut(env, ref.n, e); } }
           else { const num = await histNext(env, to); await histPut(env, to, { n: num, job: "", title: String(topic).slice(0, 80), topic: String(topic).slice(0, 200), kind: "create", lang: "", length: "", at: Date.now(), state: "done", doneAt: Date.now(), name: String(topic).slice(0, 80), src: "create", template: "", notes: "", has_result: false, yt: null, ig: null }); }
-        } catch {}
+        } catch (e) { return Response.json({ ok: false, error: "history update failed: " + String((e && e.message) || e).slice(0, 160) }, { status: 500 }); } // Audit-C: runner must not hear ok when History never updated
       }
-      return Response.json({ ok: true });
+      return Response.json({ ok: true, version: JULIE_BUILD });
     }
     // Public video URL for Instagram publishing: /v/<job> serves the uploaded video (random job id).
     if (url.pathname.startsWith("/v/") && req.method === "GET") {
@@ -22894,7 +23101,8 @@ export default {
     const svf = SITE_VERIFY_FILES[url.pathname.slice(1)];
     if (svf !== undefined) return new Response(svf, { headers: { "content-type": "text/html; charset=utf-8" } });
     if (url.pathname === "/health" && url.searchParams.get("ownretry") === "1") { const out = []; try { const ks = ((await env.KV.list({ prefix: "ownretrydbg:", limit: 20 })).keys || []); for (const kk of ks) { const v = parseRec(await env.KV.get(kk.name)); if (v) out.push(v); } } catch {} return Response.json({ ok: true, ownretry: out }); }
-    if (url.pathname === "/health") { try { const last = parseInt((await env.KV.get("ownretry:__sweep")) || "0", 10) || 0; if (Date.now() - last > 2 * 60000) { await env.KV.put("ownretry:__sweep", String(Date.now()), { expirationTtl: 86400 }); ctx.waitUntil(ownServerRetrySweep(env).catch(() => {})); } } catch {} return Response.json({ ok: true, name: "divya" }); }
+    if (url.pathname === "/version") return Response.json({ ok: true, name: "divya", version: JULIE_BUILD });
+    if (url.pathname === "/health") { try { if (!globalThis.__julieSweepCheckAt || Date.now() - globalThis.__julieSweepCheckAt > 2 * 60000) { globalThis.__julieSweepCheckAt = Date.now(); const last = parseInt((await env.KV.get("ownretry:__sweep")) || "0", 10) || 0; if (Date.now() - last > 2 * 60000) { await env.KV.put("ownretry:__sweep", String(Date.now()), { expirationTtl: 86400 }); ctx.waitUntil(ownServerRetrySweep(env).catch(e => sweepTrace(env, "ownretry", e))); } } } catch {} const hs = await healthStateProbe(env); return Response.json({ ok: hs.ok, name: "divya", version: JULIE_BUILD, state: hs.state, degraded: !!hs.degraded, bindings: hs.bindings, ...(hs.err ? { err: hs.err } : {}) }, { status: hs.ok ? 200 : 503 }); }
     return new Response("Julie is awake.");
   },
 };

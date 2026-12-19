@@ -8764,6 +8764,7 @@ async function send(text, opts) {
   }
   busy = false;
   saveChat();
+  if (typeof phonePollKick === "function") phonePollKick(); // quota audit: a chat order may have just queued a phone task — poll now, not after idle backoff
   flushOfflineQueue();
   if (sendQueue.length) drainQueue();
 }
@@ -8821,7 +8822,7 @@ async function pollChatVideo(num, job) {
     } finally {
       tickBusy = false;
     }
-    if (!stopped && gen === chatPollGen) chatPoll = setTimeout(tick, Math.min(1e4 * Math.pow(2, fails), 3e5));
+    if (!stopped && gen === chatPollGen) chatPoll = setTimeout(tick, document.hidden ? 6e4 : Math.min(15e3 * Math.pow(2, fails), 3e5)); // quota audit: was 10s
   };
   const tickBody = async () => {
     var _a2;
@@ -9392,7 +9393,7 @@ function openLive(control) {
   }
   const loop = async () => {
     await fetchF();
-    if (!v.hidden) livePoll = setTimeout(loop, liveCtl ? 500 : 1200);
+    if (!v.hidden) livePoll = setTimeout(loop, document.hidden ? 5e3 : liveCtl ? 800 : 2e3); // quota audit: was 500/1200ms setup/tc (auth+chain+frame reads each)
   };
   loop();
 }
@@ -9543,14 +9544,19 @@ async function pollSetup() {
     }
     if (!stopped && gen === setupPollGen) setupPoll = setTimeout(tick, Math.min(1e4 * Math.pow(2, fails), 3e5));
   };
+  let setupTickN = 0;
   const tickBody = async () => {
     if (Date.now() - startedAt > 30 * 6e4) {
       stopSetupPoll();
       setupShowStalled();
       return;
     }
+    if (document.hidden) return; // quota audit: no setup/status burn while hidden; next visible tick refreshes
     let d = null;
-    try {
+    // Quota audit: setup/status already carries the agent record, so the
+    // separate agent/status pre-call runs only every 4th tick (it exists
+    // so an agent card survives a setup/status tail failure).
+    if (setupTickN++ % 4 === 0) try {
       const a = await api("agent/status", { primary: true });
       if (a && a.ok && agentNeedsCard(a.agent)) {
         fails = 0;
@@ -10408,7 +10414,7 @@ async function loadVideos() {
     lecs.forEach((L) => {
       if (L.render && L.render.has_result && lecAutoDl.delete(L.id)) watchJob(L.render.job);
     });
-    if (stillMaking && cur === "history") actPollT = setTimeout(loadVideos, 8e3);
+    if (stillMaking && cur === "history") actPollT = setTimeout(loadVideos, 15e3); // quota audit: was 8s
   } catch {
   }
 }
@@ -10576,14 +10582,14 @@ async function loadStatus() {
       store.set("tok", d.tok);
       showQuota();
     }
-    api("prefs").then((pr) => {
+    if (!loadStatus._prefsAt || Date.now() - loadStatus._prefsAt > 3e5) { loadStatus._prefsAt = Date.now(); api("prefs").then((pr) => { // quota audit: prefs rode every status poll
       if (pr && pr.ok && pr.prefs && typeof pr.prefs.lvMini === "boolean" && pr.prefs.lvMini !== S.lvMini) {
         S.lvMini = pr.prefs.lvMini;
         store.set("lvMini", S.lvMini);
         applyLvMini();
       }
     }).catch(() => {
-    });
+    }); }
     const ago = (ts) => {
       const m = Math.max(0, Math.round((Date.now() - new Date(ts)) / 6e4));
       return m < 60 ? `${m} min` : `${Math.round(m / 60)} h`;
@@ -10606,7 +10612,7 @@ async function loadStatus() {
         setJob("run", t("jobStartedAgo", ago(lv.at)));
       }
     } else setJob(null);
-    if (cur === "home" && active) statusTimer = setTimeout(loadStatus, 1e4);
+    if (cur === "home" && active) statusTimer = setTimeout(loadStatus, 15e3); // quota audit: was 10s
   } catch (e) {
     tokUnavailable();
     statusFails++;
@@ -11127,33 +11133,39 @@ $("#cfTokenDelBtn") && ($("#cfTokenDelBtn").onclick = async () => {
   loadKeys();
   loadModelHealth();
 });
-let phonePollTimer = 0, phoneRunning = false;
+let phonePollTimer = 0, phoneRunning = false, phonePollIdle = 0;
 const phoneTaskUserClosed = /* @__PURE__ */ new Set();
+// 2026-12-19 quota audit: this poll ran 2 endpoints every 15s forever
+// (each a list + up to 20 state reads server-side) — an idle phone
+// alone could burn the DO free budget in hours. Now ONE combined
+// ?any=1 call (server batches reads + returns the driver base), idle
+// backoff 15s -> 30s -> 60s cap, 60s while hidden, and a kick on
+// focus/visibility/chat-send so a just-created task starts fast.
+function phonePollSchedule() {
+  if (phonePollTimer) clearTimeout(phonePollTimer);
+  const wait = document.hidden ? 6e4 : Math.min(15e3 * Math.pow(2, phonePollIdle), 6e4);
+  phonePollTimer = setTimeout(() => { phonePollTimer = 0; phonePollTick().catch(() => {}); }, wait);
+}
+function phonePollKick() { phonePollIdle = 0; if (!phoneRunning) { if (phonePollTimer) clearTimeout(phonePollTimer); phonePollTimer = 0; phonePollTick().catch(() => {}); } }
 function phonePollStart() {
   if (phonePollTimer) return;
-  phonePollTimer = setInterval(() => {
-    phonePollTick().catch(() => {
-    });
-  }, 15e3);
   phonePollTick().catch(() => {
   });
 }
 function phonePollStop() {
   if (phonePollTimer) {
-    clearInterval(phonePollTimer);
+    clearTimeout(phonePollTimer);
     phonePollTimer = 0;
   }
 }
 async function phonePollTick() {
-  if (phoneRunning || !divyaPlugin() || !divyaPlugin().phoneControl) return;
-  // A-to-Z server setup (2026-12-19): the cf-own-server mini task must
-  // be driven by the app too — polling only chat tasks left Julie's
-  // server setup queued forever on a real phone.
-  const st = await api("setup/servers/phone-task").catch(() => null);
-  if (st && st.ok && st.task && st.task.state !== "done" && st.task.state !== "failed") { runPhoneTask(st.task.id, "setup/servers/phone-task").catch(() => {}); return; }
-  const ct = await api("phone-task").catch(() => null);
-  if (ct && ct.ok && ct.task && ct.task.state !== "done" && ct.task.state !== "failed") runPhoneTask(ct.task.id, "phone-task").catch(() => {
-  });
+  if (phoneRunning || !divyaPlugin() || !divyaPlugin().phoneControl) { phonePollSchedule(); return; }
+  // A-to-Z server setup (2026-12-19): cf-own-server + chat tasks both
+  // ride the one combined poll; base tells the driver which step API.
+  const ct = await api("phone-task?any=1").catch(() => null);
+  if (ct && ct.ok && ct.task && ct.task.state !== "done" && ct.task.state !== "failed") { phonePollIdle = 0; runPhoneTask(ct.task.id, ct.base || "phone-task").catch(() => {}); }
+  else phonePollIdle = Math.min(phonePollIdle + 1, 2);
+  phonePollSchedule();
 }
 function phoneChromeIntent(url) {
   try {
@@ -11998,8 +12010,18 @@ function maybeAskBackup(backupCount) {
   };
   sheet(t("serverSetupAsk"), [{ label: t("allow") || "Allow", primary: true, fn: go2 }, { label: t("later") }], { text: t("serverSetupAsk") + " " + t("voiceAllowHint"), onYes: go2 });
 }
+let autoAddAt = 0;
 async function maybeAutoAddServers() {
-  return;
+  // Ajju 2026-12-19 20:30: pool exhausted/quota-dead aithe wait vaddu,
+  // instant ga kotha server setup chesi continue cheyali. Idhi empty
+  // return undedhi — auto-add eppudu jaragaledhu. Ippudu pool dwara
+  // (answer chese healthy server ki) backup provision order velthundhi;
+  // sealed token + standing one-Allow server-side check avuthayi,
+  // user step ledhu. 10 min throttle, fail aithe silent (next
+  // pool-exhausted / server sweep malli try chesthundhi).
+  if (Date.now() - autoAddAt < 10 * 60000) return;
+  autoAddAt = Date.now();
+  try { await api("servers/provision", { method: "POST", json: { backup: true } }); } catch {}
 }
 function renderServerPool() {
   const list = $("#serverPoolList");
@@ -13553,6 +13575,6 @@ function phoneBgWatchStart() {
 }
 phoneBgWatchStart();
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) phoneBgTryStart();
+  if (!document.hidden) { phoneBgTryStart(); if (typeof phonePollKick === "function") phonePollKick(); }
 });
-window.addEventListener("focus", phoneBgTryStart);
+window.addEventListener("focus", () => { phoneBgTryStart(); if (typeof phonePollKick === "function") phonePollKick(); });

@@ -130,14 +130,15 @@
       // read, and probing on every call is part of how the quota died.
       const hit = probeCache[server.id];
       if (!force && hit && now() - hit.at < probeCacheMs) return hit.res;
-      let sawServer = false;
+      let sawServer = false, sawLegacy404 = false;
       for (const base of server.bases) {
         try {
           const r = await fetchWithTimeout(base + "/health-state", { cache: "no-store" }, 8000);
           if (r && r.status === 503) { const res = { ok: false, kind: "serverLimit" }; probeCache[server.id] = { at: now(), res }; return res; }
+          if (r && r.status === 404) { sawLegacy404 = true; continue; } // Audit-C: ONLY a legacy 404 may fall back to /health
           if (r && r.status < 500) {
-            try { const d = await r.clone().json(); if (d && d.ok === true) { const res = { ok: true, kind: "ok" }; probeCache[server.id] = { at: now(), res }; return res; } } catch {}
-            continue;
+            try { const d = await r.clone().json(); if (d && d.ok === true) { const res = { ok: true, kind: "ok", version: d.version || "" }; probeCache[server.id] = { at: now(), res }; return res; } } catch {}
+            sawServer = true; continue; // health-state answered not-ok: definitive, /health must not override
           }
           if (r) sawServer = true;
         } catch {}
@@ -146,7 +147,10 @@
       // /health — that stays green while the state store is down, and
       // reading it as healthy is how a sick store logged people out.
       if (strict) { const res = { ok: false, kind: sawServer ? "server" : "network" }; probeCache[server.id] = { at: now(), res }; return res; }
-      // Older servers without health-state fall back to /health.
+      // Older servers without health-state (404) fall back to /health.
+      // Audit-C (false health): a 500/401 from health-state used to fall
+      // through to a green /health and call a sick server healthy.
+      if (!sawLegacy404) { const res = { ok: false, kind: sawServer ? "server" : "network" }; probeCache[server.id] = { at: now(), res }; return res; }
       for (const base of server.bases) {
         try {
           const r = await fetchWithTimeout(base + "/health", { cache: "no-store" }, 8000);
@@ -261,7 +265,11 @@
                 try { const pd = await probeDetail(server); if (pd.kind === "serverLimit") serverKind = "serverLimit"; } catch {}
               }
               attempts.push({ server: server.id, base, reason: serverReason, kind: serverKind });
-              continue; // next door of the same server, then next server
+              // 2026-12-19 quota audit: doors of one server are the SAME
+              // Worker/state store — a 5xx/quota answer from door 1 will
+              // repeat on door 2 and double the DO burn. Only network
+              // failures (ISP/DNS door problems) try the next door.
+              break;
             }
             markOk(server);
             setActive(i, attempts.length ? "shifted after failure" : "");
