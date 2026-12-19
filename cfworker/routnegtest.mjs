@@ -8,6 +8,7 @@ const src = readFileSync(new URL("./divya.js", import.meta.url), "utf8");
 const grab = re => src.match(re)[0];
 const WA = ["groq", "openrouter", "gemini", "cloudflare", "cohere", "together", "sambanova", "fireworks", "cerebras", "nvidia", "mistral", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "jina", "kaggle", "pexels"];
 const code = [
+ grab(/function isNegatedStop\(text\) \{[\s\S]*?\n\}/),
   `const WA_SETUP_PROVIDERS=${JSON.stringify(WA)}; const SETUP_PROVIDERS={supabase:1,${WA.map(p => p + ":1").join(",")}}; const SETUP_PROVIDER_ALIASES={'ai studio':'gemini','google ai studio':'gemini','hugging face':'huggingface'};`,
   "const signinRoutePlan = () => []; const captchaFallbackChain = () => [];",
   grab(/const PLUGIN_STYLES = \{[^}]*\};/),

@@ -29,7 +29,7 @@ const code = [
  "const waOpenSendIntent = () => null; const rremIntent = () => null;",
  grab(/function ruleIntent\(text\) \{[\s\S]*?\n\}/),
  grab(/const STOP_PROD_RX = [^;]+;/),
- grab(/function isStopIntent\(text\) \{[\s\S]*?\n\}/),
+ grab(/function isNegatedStop\(text\) \{[\s\S]*?\n\}/), grab(/function isStopIntent\(text\) \{[\s\S]*?\n\}/),
  grab(/function isBareStop\(text\) \{[\s\S]*?\n\}/),
  grab(/function hasNegatedOrder\(text\) \{[\s\S]*?\n\}/),
  grab(/function wholeTaskIdeaStages\(raw\) \{[\s\S]*?\n\}/),

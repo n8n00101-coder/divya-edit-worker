@@ -430,9 +430,32 @@ function amendReplyLine(lang, text) {
 // "cancelled". The runner halts at its next progress send/checkpoint
 // and goes silent (runner.py v99 note gate).
 const STOP_PROD_RX = /(music|bgm|sfx|sound\s*effects?|captions?|subtitles?|footage|b[-\s]?roll|broll|transitions?|animations?|visual\s*effects?|\beffects?\b|zoom|background|graphics?|\bstyle\b|\blook\b)/i;
+// dec19 loop probe (aapu/status during setup): a NEGATED stop —
+// "aapu vaddu / stop vaddu / cancel cheyyaku / stop cheyyaku /
+// setup aapu vaddu / aapaku / aapoddu" (don't stop) — was
+// isStopIntent=true, so WA stopped EVERYTHING when the user said
+// keep going. A stop word refused by vaddu/cheyyaku right after it,
+// or the aapaku/aapoddu form itself, is never a stop. ("cheyyaku"
+// alone stays a stop: don't do it.)
+function isNegatedStop(text) {
+  const t = String(text || "").trim().toLowerCase();
+  return /\b(aapaku|aapoddu|aapeyaku|aapeyoddu|aapavoddu)\b/.test(t)
+    || /\b(stop|aapu|aapeyi|aapeyyi|aapey|aapandi|cancel|bandh)\s+(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyoddu|cheyyoddu|cheyakandi)\b/.test(t);
+}
 function isStopIntent(text) {
   const t = String(text || "").trim().toLowerCase();
-  if (!t || t.split(/\s+/).length > 6) return false;
+  if (!t || isNegatedStop(t)) return false;
+  // dec19: a longer kind-named stop ("please server setup pani
+  // motham ippude aapu", 7 words) fell past the 6-word cap to the
+  // brain and nothing stopped. Up to 10 words still stops when a
+  // stop word names a work kind and it is not a question or a
+  // continue-other order.
+  if (t.split(/\s+/).length > 6
+    && !(t.split(/\s+/).length <= 10
+      && /\b(stop|aapu|aapeyi|aapeyyi|aapey|aapandi|cancel|bandh)\b/.test(t)
+      && /\b(setup|servers?|keys?|app|supabase|video|reel|pani|anni|motham|mottham|agent|browse|frontend|backend|database)\b/.test(t)
+      && !(STOP_PROD_RX.test(t) && !/\b(anni|everything|mottham|motham)\b/.test(t))
+      && !/\b(ela|enti|enduku|cheyala|cheyyala|avuthundha|continue|resume)\b/.test(t))) return false;
   // v102: "cheyaku / cheyyaku" (don't do it) is the natural Telugu stop
   // after a start claim — it was missing, so Ajju's "Cheyaku" on
   // 2026-11-16 22:16 fell through to the brain and nothing cancelled.
@@ -465,7 +488,33 @@ function isStopIntent(text) {
 // job it falls through to the normal flow.
 function isBareStop(text) {
   const t = String(text || "").trim().toLowerCase();
-  return t.split(/\s+/).length <= 6 && /\b(stop|aapu|aapeyi|aapeyyi|aapey|aapandi|cancel|bandh|cheyaku|cheyyaku)\b/.test(t) && !STOP_PROD_RX.test(t) && !/\breminders?\b/.test(t);
+  return isStopIntent(t) && /\b(stop|aapu|aapeyi|aapeyyi|aapey|aapandi|cancel|bandh|cheyaku|cheyyaku)\b/.test(t) && !STOP_PROD_RX.test(t) && !/\breminders?\b/.test(t);
+}
+// dec19 loop probe: WHICH work a stop names. Pre-fix every stop ran
+// cancelActiveJob (video) first and, with no video, waStopBrowserJob
+// killed chain+browse+agent together — "server setup aapu" cancelled
+// the video while setup kept running, "video aapu" with no video
+// stopped the setup chain, "app build aapu" killed the keys chain.
+// A kind-named stop now stops ONLY that kind; anni/motham and a bare
+// aapu stop everything running. A kind refused with vaddu
+// ("server aapu video vaddu") is not the target.
+function waStopKind(text) {
+  const t = String(text || "").trim().toLowerCase();
+  if (!isStopIntent(t)) return null;
+  // A lone "vaddu" (no real stop word) is a natural "no" to other
+  // questions — it must never cancel a running job by itself.
+  if (!/\b(stop|aapu|aapeyi|aapeyyi|aapey|aapandi|cancel|bandh|cheyaku|cheyyaku|cheyakandi)\b/.test(t)) return null;
+  if (/\b(anni|motham|mottham|everything|all)\b/.test(t)) return "all";
+  const kinds = [];
+  const named = (kind, rx) => { const m = t.match(rx); if (m && !/^\s*(vaddu|vaddhu|cheyyaku|cheyaku)\b/.test(t.slice(m.index + m[0].length))) kinds.push(kind); };
+  named("video", /\b(video|reel|short)\b/);
+  named("app", /\b(app|application|agent|frontend)\b/);
+  named("browse", /\b(browse|browser)\b/);
+  named("setup", /\b(setup|servers?|keys?|supabase|accounts?|backend|database|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels)\b/);
+  const uniq = [...new Set(kinds)];
+  if (uniq.length === 1) return uniq[0];
+  if (uniq.length > 1) return "all";
+  return "any";
 }
 async function cancelActiveJob(env, user) {
   let job = await runningJob(env, user);
@@ -1153,16 +1202,17 @@ async function handle(env, m) {
     // With nothing running, a bare stop gets the plain "nothing to
     // cancel" line; a lone "vaddu" (a natural "no" elsewhere) falls
     // through to the normal flow untouched.
+    // dec19: scoped stop (stopKindReply) — a kind-named aapu stops
+    // only that kind; bare/anni stops everything running. A negated
+    // stop ("aapu vaddu / aapaku") stops nothing and is acked.
+    if (isNegatedStop(text) && text.trim().split(/\s+/).length <= 6) {
+      const a2 = await negStopReply(env, user, "te");
+      const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
+      return say(env, user, a2);
+    }
     if (isStopIntent(text)) {
-      const cxl = await cancelActiveJob(env, user).catch(() => null);
-      // v111: no video job to cancel — a running SETUP CHAIN or
-      // BROWSE is a browser job, and the app's Stop halts those too
-      // (setup/stop). Pre-fix a WA stop over a chain answered "emi
-      // run avvatledhu" while the chain kept running.
-      if (!cxl) { const bst = await waStopBrowserJob(env, user).catch(() => null);
-        if (bst) { const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: bst }); await remember(env, user, hh); return say(env, user, bst); } }
-      if (cxl || isBareStop(text)) {
-        const a2 = stopReply(cxl, /\b(malli|redo|again)\b/i.test(text));
+      const a2 = await stopKindReply(env, user, text, "te").catch(() => null);
+      if (a2) {
         const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
         return say(env, user, a2);
       }
@@ -7100,6 +7150,9 @@ const WA_SETUP_PROVIDERS = ["groq", "openrouter", "gemini", "cloudflare", "coher
 function waStateKind(text) {
   const t = String(text || "").toLowerCase();
   if (isCreateOrder(t) || isNoVideoEditOrder(t)) return null; // an order is an order
+  // dec19: "setup status vaddu / keys status cheppaku" still answered
+  // state — a negation after the last state mention refuses it.
+  if (negAfterMention(t, /(status|enni|entha|unnay|unnaya|ayindha|setup|keys?|tokens?|models?)/gi)) return null;
   const q = /(enni|entha|ayindha|ayinda|status|unnay|unnaya|migilayi)/.test(t) || /\?\s*$/.test(t.trim());
   if (!q) return null;
   if (/\btokens?\b/.test(t)) return "tokens";
@@ -7600,9 +7653,12 @@ async function waProcessReply(env, user, mode) {
 // BEFORE the chain record goes (the v104 retention rule). A WA
 // "stop" pre-fix reached only cancelActiveJob (video records), so a
 // running chain/browse was unstoppable from WhatsApp.
-async function waStopBrowserJob(env, user) {
+async function waStopBrowserJob(env, user, scope) {
+  // dec19: scope limits the stop to the named kind ("app build
+  // aapu" must not kill the keys chain); no scope = all (bare aapu).
+  const want = s => !scope || scope === "all" || scope === "any" || scope === s;
   let did = "";
-  const chain = parseRec(await env.KV.get(`setupchain:${user}`));
+  const chain = want("setup") ? parseRec(await env.KV.get(`setupchain:${user}`)) : null;
   if (chain) {
     if (chain.current) { const j = parseRec(await env.KV.get(`setupjob:${chain.current}`)); if (j && ["queued", "running", "paused"].includes(j.state)) { j.state = "stopped"; j.upd = Date.now(); await env.KV.put(`setupjob:${chain.current}`, JSON.stringify(j), { expirationTtl: 86400 * 2 }); } }
     try { const cj = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`)) : null; const finRec = { state: "stopped", done: chain.done || [], failed: chain.failed || [], skipped: chain.skipped || null, provider: (cj && cj.provider) || null, note: "User stopped the setup.", at: Date.now(), failReason: chain.failReason || null }; await setupJournal(env, user, finRec); await putSetupDone(env, user, finRec); } catch {}
@@ -7616,18 +7672,65 @@ async function waStopBrowserJob(env, user) {
     await env.KV.delete(`waretrypend:${user}`).catch(() => {});
     did = "setup";
   }
-  const bj = await browseJobFor(env, user).catch(() => null);
+  const bj = want("browse") ? await browseJobFor(env, user).catch(() => null) : null;
   if (bj && ["queued", "running", "paused"].includes(bj.state)) { bj.state = "stopped"; bj.upd = Date.now(); await env.KV.put(`setupjob:${bj.job}`, JSON.stringify(bj), { expirationTtl: 86400 * 2 }); did = did ? "both" : "browse"; }
   // Agent routing: the same WA stop also halts a running AGENT job
   // (the shared setup/stop rule) — its loop polls this state.
   let agentStopped = false;
-  const aj = await agentJobFor(env, user).catch(() => null);
+  const aj = want("app") ? await agentJobFor(env, user).catch(() => null) : null;
   if (aj && ["queued", "running"].includes(aj.state)) { aj.state = "stopped"; aj.upd = Date.now(); await env.KV.put(`setupjob:${aj.job}`, JSON.stringify(aj), { expirationTtl: 86400 * 2 }); agentStopped = true; }
   if (!did && !agentStopped) return null;
   await env.KV.delete(`wafeed:${user}`).catch(() => {});
   if (agentStopped && !did) return "Aapesa — agent job stop chesa. Inka progress messages raavu.";
   const base = did === "browse" ? "Aapesa — browse job stop chesa. Inka progress messages raavu." : "Aapesa — setup stop chesa. Inthavaraku ayinavi alaage unnayi; malli start cheyala ante 'setup cheyu' leda 'failed vi malli try cheyu' ani cheppu.";
   return agentStopped ? base + " Agent job kuda stop chesa." : base;
+}
+// dec19 loop: ONE scoped stop executor for WA + app chat (parity).
+// Kind-named stop stops only that kind and says so; bare/anni stops
+// everything running (video AND chain/browse/agent — pre-fix a bare
+// aapu with both running cancelled only the video). Returns the
+// reply line, or null to fall through (lone vaddu with nothing
+// cancelled keeps its natural-no meaning elsewhere).
+async function stopKindReply(env, user, text, lang) {
+  const en = lang === "en";
+  const kind = waStopKind(text);
+  if (!kind) return null;
+  const redo = /\b(malli|redo|again)\b/i.test(text);
+  // "server setup cheyyaku" is a negated ORDER (don't do it), not a
+  // stop of running work: with nothing of that kind running it
+  // falls through to the negated-order reply; running work stops.
+  const onlyCheyyaku = !/\b(stop|aapu|aapeyi|aapeyyi|aapey|aapandi|cancel|bandh)\b/i.test(text);
+  if (kind === "video") {
+    const cxl = await cancelActiveJob(env, user).catch(() => null);
+    if (cxl) return stopReply(cxl, redo);
+    if (onlyCheyyaku) return null;
+    return en ? "No video is running — I did not stop any setup/app work." : "Video em run avvatledhu — setup/app pani aapaledhu.";
+  }
+  if (kind === "setup" || kind === "browse" || kind === "app") {
+    const bst = await waStopBrowserJob(env, user, kind).catch(() => null);
+    if (bst) return bst;
+    if (onlyCheyyaku) return null;
+    const label = kind === "setup" ? (en ? "setup" : "setup") : kind === "browse" ? "browse" : (en ? "app/agent job" : "app/agent pani");
+    return en ? `No ${label} is running — I did not stop anything else.` : `${label} em run avvatledhu — vere pani em aapaledhu.`;
+  }
+  const cxl = await cancelActiveJob(env, user).catch(() => null);
+  const bst = await waStopBrowserJob(env, user, "all").catch(() => null);
+  if (cxl && bst) return stopReply(cxl, redo) + " " + bst;
+  if (bst) return bst;
+  if (cxl) return stopReply(cxl, redo);
+  if (onlyCheyyaku) return null;
+  if (isBareStop(text)) return stopReply(cxl, redo);
+  return null;
+}
+// "aapu vaddu / aapaku" acknowledgement: nothing stops, and the line
+// claims continuation only when work is actually on record.
+async function negStopReply(env, user, lang) {
+  const en = lang === "en";
+  let live = false;
+  try { live = !!(await env.KV.get(`setupchain:${user}`)) || !!(await env.KV.get(`busy:${user}`)); } catch {}
+  if (!live) { try { const aj = await agentJobFor(env, user).catch(() => null); live = !!(aj && ["queued", "running"].includes(aj.state)); } catch {} }
+  if (live) return en ? "Okay, I won't stop it — the running work continues as it is." : "Sare, aapaledhu — nadusthunna pani alaage continue avuthundhi.";
+  return en ? "Okay, nothing is running right now to stop." : "Sare — ippudu run avuthunna pani em ledu, aapadaniki em ledu.";
 }
 // The app's setup/continue mirrored for WA: a paused job flips back
 // to running and the runner resumes on its next poll — the same
@@ -7860,7 +7963,7 @@ function waSkipKind(text) {
   if (negAfterMention(t, /(skip|vadilesey|vadile|vadali|leave|next\s*(ki|provider|di)|inkoti\s+try|vere\s+provider)/gi)) return null;
   const pm = t.match(new RegExp(WA_PROVIDER_RX.source, "i"));
   if (!pm && /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey)\b/.test(t)
-    && /\b(app|application|servers?|keys?|supabase|video|reel|short|mini|voice|account|youtube|instagram|plugin|status|retry|test|check|resume|continue|repeat|malli|frontend|backend|database)\b/.test(t)
+    && /\b(app|application|servers?|keys?|supabase|video|reel|short|mini|voice|account|youtube|instagram|plugin|status|retry|test|check|resume|continue|repeat|malli|frontend|backend|database|stop|aapu|aapeyi|aapeyyi|cancel)\b/.test(t)
     && !/\b(skip|leave|next|providers?)\b/.test(t)) return null;
   return { provider: pm ? pm[1].toLowerCase() : null };
 }
@@ -7945,12 +8048,31 @@ function waResumeKind(text) {
   if (negAfterMention(t, /(continue|resume|malli\s*start)/gi)) return null;
   return "resume";
 }
-async function waResumeReply(env, user) {
+async function waResumeReply(env, user, lang) {
   const found = await waBrowserJobFor(env, user).catch(() => null);
   if (found && found.j && found.j.state === "paused") return waContinueBrowserJob(env, user);
   if (found && found.j && ["running", "queued"].includes(found.j.state)) return waJobStatusReply(env, user);
   if (await env.KV.get(`setupchain:${user}`).catch(() => null)) return waJobStatusReply(env, user);
-  return "Continue cheyadaniki paused job em ledu. Kotha pani start cheyala ante cheppu — setup, keys, server, app, edi ayina ikkade start chestha.";
+  return lang === "en" ? "There is no paused job to continue. Tell me the new work — setup, keys, server, app — and I will start it here myself." : "Continue cheyadaniki paused job em ledu. Kotha pani start cheyala ante cheppu — setup, keys, server, app, edi ayina ikkade start chestha.";
+}
+// dec19 app-chat parity: typed retry in APP chat reached no handler
+// (WA-only waRetryOffer, whose Allow card is a WA payload). The chat
+// order itself is the Allow (explicit-order rule), so app retry
+// starts the same waRetryStart directly; door providers without a
+// Google grant get the honest connect line, never a WA card here.
+async function appRetryReply(env, user, lang) {
+  const en = lang === "en";
+  const r = await waRetryableFailed(env, user).catch(() => null);
+  if (!r) {
+    if (await env.KV.get(`setupchain:${user}`).catch(() => null)) return waJobStatusReply(env, user);
+    return en ? "There is no failed setup set to retry right now. Say \"setup\" and I will start it myself." : "Retry cheyadaniki fail ayina setup set ippudu ledu. 'setup cheyu' ani cheppu, nene start chestha.";
+  }
+  if (r.door.length) {
+    let hasGrant = false;
+    try { for (const id of await linkedUserIds(env, user)) { if (await env.KV.get(`tok:${id}:google`)) { hasGrant = true; break; } const idx = await gAccts(env, id); if ((idx.list || []).length > 0) { hasGrant = true; break; } } } catch {}
+    if (!hasGrant) return en ? `Failed providers: ${setupProvNames(r.ids)}. ${r.door.map(setupProvName).join(", ")} need your Google connect first — connect Google in the app, then say "retry" and I will start it here.` : `Fail ayina providers: ${setupProvNames(r.ids)}. Veetilo ${r.door.map(setupProvName).join(", ")} ki nee Google connect kavali — app lo Google connect chesi 'retry cheyu' ani cheppu, ikkade start chestha.`;
+  }
+  return waRetryStart(env, user, r.ids);
 }
 // dec19 loop probe (duplicate/repeat orders): a bare "malli cheyu /
 // repeat cheyu / same malli cheyu / adhe pani malli cheyu / do it
@@ -13047,6 +13169,9 @@ function explicitChatIntent(text) {
   const raw = String(text || "").trim();
   let t = raw.toLowerCase();
   if (!t) return null;
+  // dec19: "server setup aapaku" (don't stop) routed as a FRESH
+  // server order in app chat. A negated stop is never a fresh order.
+  if (isNegatedStop(t)) return null;
   const urlM = raw.match(/https?:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be|instagram\.com)\/[^\s)]+/i);
   if (urlM) {
     const rest = t.replace(urlM[0].toLowerCase(), " ");
@@ -14469,6 +14594,26 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
       return chatStartKeys(env, u, lang, ask.providers || null, null, scopedChatConsent("keys", { source: "fresh-pending-ask", providers: ask.providers || null }));
     }
   }
+  // dec19 loop app-chat parity: stop / skip / resume / retry /
+  // status during setup existed on WA only — in app chat "aapu"
+  // stopped at most browse/agent (never the chain/video), typed
+  // "continue cheyu" and "failed vi malli try cheyu" reached no
+  // handler (brain claim), and "status em ayindhi" over a live keys
+  // chain got the video line or a setup lecture. Same deterministic
+  // handlers as WA now, app surface only (WA runs its own blocks
+  // before explicitChatReply). Negated forms stay refused by the
+  // kind functions; a negated stop is acked, nothing stops.
+  if (surface !== "wa") {
+    if (isNegatedStop(raw) && raw.trim().split(/\s+/).length <= 6) return { reply: await negStopReply(env, u.n, lang), intent: "stop", pending: false };
+    if (isStopIntent(raw)) { const sr = await stopKindReply(env, u.n, raw, lang).catch(() => null); if (sr) return { reply: sr, intent: "stop", pending: false }; }
+    { const skp = waSkipKind(raw);
+      if (skp && (skp.provider || /\b(skip|leave|next|vadilesey|vadile)\b/i.test(raw))) {
+        const a2 = await waSkipCurrent(env, u.n, skp.provider).catch(() => null);
+        return { reply: a2 || (en ? "No setup is running right now, so there is no provider to skip." : "Ippudu setup run avvatledhu — skip cheyadaniki provider ledu."), intent: "skip", pending: !!a2 };
+      } }
+    if (waResumeKind(raw)) return { reply: await waResumeReply(env, u.n, lang), intent: "resume", pending: true };
+    if (waRetryKind(raw)) return { reply: await appRetryReply(env, u.n, lang), intent: "retry", pending: true };
+  }
   // Fullstack status ask reads the staged plan record, never the brain.
   // Natural wording counts too (2026-12-19: "App status enti?
   // Ayindha?" fell through to a lecture card while the app job was
@@ -14480,6 +14625,12 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     if (plan) {
     return { reply: (en ? "Fullstack plan stages:\n" : "Fullstack plan stages:\n") + fullstackStageLine(plan, en) + fullstackDeliveryLine(plan, en), delivery: (plan.stages.find(x=>x.id==="frontend")||{}).delivery || null, intent: "fullstack", pending: !["done", "blocked"].includes(plan.state), pending_job: plan.id, stages: plan.stages };
     }
+  }
+  // dec19 app status parity (after fullstack-plan status above):
+  // a live setup chain answers from its own record in app chat too.
+  if (surface !== "wa" && (waStatusKind(raw) || waStateKind(raw) === "setup") && !setupProviderInText(raw)) {
+    const chainLive = await env.KV.get(`setupchain:${u.n}`).catch(() => null);
+    if (chainLive || lang !== "en") return { reply: await waJobStatusReply(env, u.n), intent: "status", pending: !!chainLive };
   }
   // dec19 loop: bare repeat parity — app chat gets the same
   // already-running / paused-resume answer as WhatsApp, never a

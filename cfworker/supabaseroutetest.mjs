@@ -8,6 +8,7 @@ import { readFileSync } from "fs";
 const src = readFileSync(new URL("./divya.js", import.meta.url), "utf8");
 const grab = re => src.match(re)[0];
 const code = [
+ grab(/function isNegatedStop\(text\) \{[\s\S]*?\n\}/),
   "const SETUP_PROVIDERS={supabase:1,gemini:1,groq:1}; const WA_SETUP_PROVIDERS=['groq','gemini']; const SETUP_PROVIDER_ALIASES={'ai studio':'gemini'};",
   grab(/const PLUGIN_STYLES = \{[^}]*\};/),
   grab(/const PLUGIN_TOOLS = \{[^}]*\};/),

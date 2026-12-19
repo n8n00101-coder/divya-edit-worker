@@ -8,6 +8,7 @@ import { readFileSync } from "fs";
 const src = readFileSync(new URL("./divya.js", import.meta.url), "utf8");
 const grab = re => src.match(re)[0];
 const code = [
+ grab(/function isNegatedStop\(text\) \{[\s\S]*?\n\}/),
   grab(/const PLUGIN_STYLES = \{[\s\S]*?\};/),
   grab(/const PLUGIN_TOOLS = \{[\s\S]*?\};/),
   "const setupProviderInText = () => null;",

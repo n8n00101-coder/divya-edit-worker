@@ -20,7 +20,7 @@ const code = [
  grab(/const PLUGIN_STYLES = \{[^}]*\};/), grab(/const PLUGIN_TOOLS = \{[^}]*\};/),
  fn("setupProviderInText"), fn("pluginNameInText"),
  grab(/const CHAT_CONSENT_SCOPE = \{[^}]*\};/),
- fn("scopedChatConsent"), fn("keysProvidersForIntent"), fn("explicitChatIntent"),
+ fn("scopedChatConsent"), fn("keysProvidersForIntent"), fn("isNegatedStop"), fn("explicitChatIntent"),
  fn("taskSurfaceRoute"), fn("screenTaskOrder"),
  src.slice(src.indexOf("function uploadTargets"), src.indexOf("function topicQuery")),
  fn("isCreateOrder"), fn("isVoiceSaveIntent"),
