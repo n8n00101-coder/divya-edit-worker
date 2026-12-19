@@ -424,5 +424,47 @@ for (const w of ["delivery slot test vaddu", "slot test cheyyaku", "delivery slo
 { const { n, s, txt } = await waCase("delivery slot test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
   ck(`WA upload+mini pend delivery slot test aapu -> test stop only, both kept`, /delivery-slot test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
+
+// --- M. payment-method in checkout (dec20 00:04 loop) ---
+{ const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, "payment method test cheyu"); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:payment-method`);
+  ck(`app "payment method test cheyu" -> built-in pass (payment picker+selected payment in order), nothing paid`, /payment-method test pass/i.test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json); }
+{ const u = freshUser(); const r = await chat(u, "checkout payment test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`app "checkout payment test cheyu" -> payment-method pass`, /payment-method test pass/i.test(reply) && noShopSideEffects(), r.json); }
+{ const u = freshUser(); const r = await chat(u, "payment option check cheyyi"); const reply = (r.json && r.json.reply) || "";
+  ck(`app "payment option check cheyyi" -> payment-method pass`, /payment-method test pass/i.test(reply) && noShopSideEffects(), r.json); }
+{ const u = freshUser(); const r = await chat(u, "payment method check cheyyi"); const reply = (r.json && r.json.reply) || "";
+  ck(`app "payment method check cheyyi" -> payment-method pass`, /payment-method test pass/i.test(reply) && noShopSideEffects(), r.json); }
+for (const w of ["payment method test vaddu", "payment method test cheyyaku", "payment method test aapu", "checkout payment test aapeyi"]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, /payment-method test (cheyyaledhu|aapesa)/i.test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "payment method test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "payment method test aapu" -> test stop only, both kept`, /payment-method test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "payment method test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "payment method test vaddu" -> decline only, ask+pend kept`, /payment-method test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+{ const u = freshUser(); await chat(u, "payment method test cheyu");
+  const r = await chat(u, "payment method test status enti"); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "payment method test status" -> last pass`, /payment-method test: pass/i.test(reply), r.json); }
+{ const u = freshUser(); const r = await chat(u, "payment method test status enti"); const reply = (r.json && r.json.reply) || "";
+  ck(`never ran "payment method test status" -> honest not-run`, /payment-method test run cheyyaledhu/i.test(reply), r.json); }
+{ const u = freshUser(); const r = await chat(u, "payment method test feature kavali"); const reply = (r.json && r.json.reply) || "";
+  ck(`"payment method test feature kavali" -> not a test run`, !/payment-method test (pass|fail)/.test(reply) && !store.get(`shoptest:${u.num}:payment-method`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "payment test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"payment test cheyu" -> still paymail payment (payment-method kaadhu)`, /payment record/i.test(reply) && !/payment-method/i.test(reply) && !store.get(`shoptest:${u.num}:payment-method`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "checkout test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"checkout test cheyu" -> still commerce checkout (payment-method kaadhu)`, /checkout test pass/i.test(reply) && !store.get(`shoptest:${u.num}:payment-method`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "delivery slot test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"delivery slot test cheyu" -> still delivery-slot (payment-method kaadhu)`, /delivery-slot test pass/i.test(reply) && !store.get(`shoptest:${u.num}:payment-method`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "coupon apply test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"coupon apply test cheyu" -> still coupon-apply (payment-method kaadhu)`, /coupon-apply test pass/i.test(reply) && !store.get(`shoptest:${u.num}:payment-method`), r.json); }
+{ const { txt } = await waCase("payment method test cheyu"); ck(`WA payment method test -> built-in pass`, /payment-method test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("checkout payment check cheyyi"); ck(`WA checkout payment check -> payment-method pass`, /payment-method test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("payment method test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend payment method test aapu -> test stop only, both kept`, /payment-method test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);
