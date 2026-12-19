@@ -1217,7 +1217,7 @@ async function handle(env, m) {
       const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
       return say(env, user, a2);
     }
-    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text) && !paymailTestKind(text) && !remplanTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
+    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text) && !paymailTestKind(text) && !remplanTestKind(text) && !histprofTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
       const a2 = await stopKindReply(env, user, text, "te").catch(() => null);
       if (a2) {
         const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
@@ -11272,6 +11272,7 @@ function ruleIntent(text) {
   let t = text.trim().replace(/[.!?।]+$/, ""); let m;
   if (typeof paymailTestKind === "function" && paymailTestKind(text)) return null; // dec19: "whatsapp test cheyu" is a record probe, never a message to "test"
   if (typeof remplanTestKind === "function" && remplanTestKind(text)) return null; // dec19: "reminder test cheyu" is a record probe, never a reminder set/stop
+  if (typeof histprofTestKind === "function" && histprofTestKind(text)) return null; // dec19: "history test cheyu" is a record probe, never a history delete/show
   // Last mention wins (2026-12-19 routneg probe): "mini vaddu mini
   // open cheyu" opened a target literally named "mini vaddu mini".
   // Drop a leading refused clause when its subject is named again
@@ -11775,6 +11776,7 @@ function waSelfIntent(t) {
   if (typeof dlshareTestKind === "function" && dlshareTestKind(t)) return ""; // dec19: download/share/backup/otp/verify test is a real record-probe order (no code sent/shown), not a secret ask
   if (typeof paymailTestKind === "function" && paymailTestKind(t)) return ""; // dec19: payment/token/balance/gmail/whatsapp test is a real record-probe order (no order/mail/message), not a secret ask
   if (typeof remplanTestKind === "function" && remplanTestKind(t)) return ""; // dec19: reminder/calendar/drive/referral/plan/premium test is a real record-probe order (nothing created/granted), not a plan answer
+  if (typeof histprofTestKind === "function" && histprofTestKind(t)) return ""; // dec19: history/settings/language/profile test is a real record-probe order (nothing deleted/changed), not a self command
   // dec19 setup-ask wrong-kind: "keys vaddu / keys aapu" declines or
   // stops the setup ask/chain — the sensitive gate stole it ("app
   // lone cheyyali") and the ask stayed armed. Delete/password/
@@ -16558,6 +16560,206 @@ async function remplanTestReply(env, u, raw, lang) {
   if (otherLive) return pendingLine(en ? "premium setup" : "premium setup");
   return noRecord(en ? " — premium is not active on record for this number" : " — ee number ki premium record lo active ga ledu");
 }
+// History/settings/language/profile test orders (dec19 probe):
+// typed orders dropped to the brain ("Sare."), the WA video-
+// history list ("history test cheyu"), a next-video preference
+// save ("language test cheyu" -> "Note chesa"), the generic stop
+// route ("history test aapu" cancelled the upload confirm,
+// "language test aapu" cancelled the whole-task ask), and real
+// records were never probed. Run now really probes existing
+// records only: h:<n> chat entries + hmem:<n> summaries (history
+// — corrupt/unusable entry is a fail, history is never deleted),
+// umem:<n> durable prefs + nextpref:<n> (settings — corrupt or
+// invalid field is a fail, nothing is changed), umem lang/
+// replyLang (language — unknown value is a fail, language is
+// never changed), ph/walink -> acct:<uid> (profile — missing/
+// corrupt acct or a phone mismatch is a fail, profile is never
+// edited). Nothing on record / still pending = honest line, never
+// fake pass. Declining/stopping the TEST never touches other
+// work. "... test feature kavali" is not a test run.
+function histprofTestKind(raw) {
+  const t = String(raw || "").toLowerCase().trim();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  if (!/\b(?:test|check)\b/.test(t)) return null;
+  const kinds = [];
+  if (/\bhistory\b/.test(t)) kinds.push("history");
+  if (/\bsettings?\b/.test(t)) kinds.push("settings");
+  if (/\blanguage\b/.test(t)) kinds.push("language");
+  if (/\bprofile\b/.test(t)) kinds.push("profile");
+  if (kinds.length !== 1) return null;
+  const kind = kinds[0];
+  const kw = kind === "settings" ? "settings?" : kind;
+  if (!new RegExp(`\\b${kw}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kw}\\b`).test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|aapaku|aapoddu)\b/.test(t)) return null;
+  let action = "run";
+  if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
+  else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
+  else if (/\b(?:aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/.test(t)) action = "stop";
+  else if (/\b(?:enti|emiti|ela|enduku|enni|entha)\b/.test(t)) return null;
+  return { kind, action };
+}
+async function histprofTestReply(env, u, raw, lang) {
+  const hit = histprofTestKind(raw);
+  if (!hit) return null;
+  const { kind, action } = hit;
+  const en = lang === "en";
+  const record = async (state, detail) => { await env.KV.put(`histproftest:${u.n}:${kind}`, JSON.stringify({ state, detail: detail || "", at: Date.now() }), { expirationTtl: 86400 * 90 }).catch(() => {}); };
+  const busy = !!(await env.KV.get(`busy:${u.n}`).catch(() => null));
+  const uppend = parseRec(await env.KV.get(`uppend:${u.n}`).catch(() => null));
+  const ask = parseRec(await env.KV.get(`chatsetupask:${u.n}`).catch(() => null));
+  let pendLive = false;
+  for (const k of ["screen-task", "app", "wholetask", "server", "supabase"]) {
+    const id = await env.KV.get(`chatpending:${u.n}:${k}`).catch(() => null);
+    const rec = id ? parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null)) : null;
+    if (rec && ["pending", "running"].includes(rec.state || "pending")) pendLive = true;
+  }
+  const otherLive = busy || !!uppend || freshPendingAsk(ask) || pendLive;
+  if (action === "decline" || action === "stop") {
+    await record(action === "stop" ? "stopped" : "declined");
+    const head = action === "stop"
+      ? (en ? `Okay, I stopped the ${kind} test — nothing was tested.` : `Sare, ${kind} test aapesa — em test cheyyaledhu.`)
+      : (en ? `Okay, I did not run the ${kind} test.` : `Sare, ${kind} test cheyyaledhu.`);
+    const tail = otherLive ? (en ? " The other work itself is still going — I did not stop that." : " Vere pani alaage undhi — adhi aapaledhu.") : "";
+    return { reply: head + tail, intent: "histproftest", pending: false };
+  }
+  if (action === "status") {
+    const rec = parseRec(await env.KV.get(`histproftest:${u.n}:${kind}`).catch(() => null));
+    if (!rec || !rec.state) return { reply: en ? `I have not run a ${kind} test yet — say '${kind} test cheyu' and I will probe the record myself.` : `Inka ${kind} test run cheyyaledhu — '${kind} test cheyu' ani cheppu, nene record probe chestha.`, intent: "histproftest", pending: false };
+    const line = rec.state === "pass" ? `Last ${kind} test: pass ✓`
+      : rec.state === "fail" ? (en ? `Last ${kind} test: fail ✗ — ${rec.detail || "probe failed"}` : `Last ${kind} test: fail ✗ — ${rec.detail || "probe fail ayyindhi"}`)
+      : (en ? `Last ${kind} test: ${rec.state} — nothing was tested.` : `Last ${kind} test: ${rec.state} — em test cheyyaledhu.`);
+    return { reply: line, intent: "histproftest", pending: false };
+  }
+  const pendingLine = what => ({ reply: en ? `The ${what} is still pending — it is not ready yet, so I cannot test it now. Once it is ready, say '${kind} test cheyu' and I will probe the record at once.` : `${what} inka pending lo undhi — ready avvaledu, anduke ippudu test cheyyalenu. Ready ayyaka '${kind} test cheyu' ani cheppu, ventane record probe chestha.`, intent: "histproftest", pending: true });
+  const failLine = detail => ({ reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. I will not call it ready until this passes.` : `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. Idhi pass ayye varaku ready ani cheppanu.`, intent: "histproftest", pending: false });
+  const noRecord = hint => ({ reply: en ? `There is no ${kind} record to test yet${hint || ""}. This test changed nothing.` : `Test cheyadaniki ${kind} record ledu${hint || ""}. Ee test lo em marchaledhu.`, intent: "histproftest", pending: false });
+  const KNOWN_LANGS = ["telugu", "hindi", "english", "tamil", "kannada", "malayalam", "marathi", "bengali", "gujarati", "punjabi", "odia", "assamese", "urdu"];
+  const langOk = v => typeof v === "string" && KNOWN_LANGS.includes(v.trim().toLowerCase());
+  if (kind === "history") {
+    const rawH = await env.KV.get(`h:${u.n}`).catch(() => null);
+    const rawM = await env.KV.get(`hmem:${u.n}`).catch(() => null);
+    if (rawM != null && String(rawM).trim() !== "") {
+      let hm = null; try { hm = JSON.parse(rawM); } catch {}
+      if (!Array.isArray(hm)) {
+        const detail = en ? "the long-term history record is corrupt, so old conversation cannot be trusted to be remembered" : "long-term history record corrupt ga undhi, patha conversation gurthu undhi ani nammalenu";
+        await record("fail", detail);
+        return failLine(detail);
+      }
+    }
+    if (rawH != null && String(rawH).trim() !== "") {
+      let h = null; try { h = JSON.parse(rawH); } catch {}
+      if (!Array.isArray(h)) {
+        const detail = en ? "the chat history record is corrupt, so the conversation cannot be trusted to be remembered" : "chat history record corrupt ga undhi, conversation gurthu undhi ani nammalenu";
+        await record("fail", detail);
+        return failLine(detail);
+      }
+      if (h.length) {
+        const bad = h.find(m => !m || typeof m !== "object" || !["user", "assistant", "system"].includes(m.role) || typeof m.content !== "string");
+        if (bad) {
+          const detail = en ? "a chat history entry is unusable (missing role or text), so the conversation cannot be trusted to be remembered" : "oka chat history entry vaadadaniki panikiradhu (role/text ledu), conversation gurthu undhi ani nammalenu";
+          await record("fail", detail);
+          return failLine(detail);
+        }
+        await record("pass", `${h.length} entries`);
+        return { reply: en ? `History test pass ✓ — your chat history record holds ${h.length} entries, all readable. Nothing was deleted for this test.` : `History test pass ✓ — nee chat history record lo ${h.length} entries unnayi, anni chadavagalanu. Ee test kosam em delete cheyyaledhu.`, intent: "histproftest", pending: false };
+      }
+    }
+    if (otherLive) return pendingLine(en ? "history setup" : "history setup");
+    return noRecord(en ? " — no chat history is saved on record yet" : " — chat history inka record lo save avvaledu");
+  }
+  if (kind === "settings" || kind === "language") {
+    const rawU = await env.KV.get(`umem:${u.n}`).catch(() => null);
+    let um = null;
+    if (rawU != null && String(rawU).trim() !== "") {
+      try { um = JSON.parse(rawU); } catch {}
+      if (!um || typeof um !== "object" || Array.isArray(um)) {
+        const detail = en ? `the ${kind} record is corrupt, so saved ${kind === "language" ? "language" : "settings"} cannot be trusted` : `${kind} record corrupt ga undhi, save aina ${kind === "language" ? "language" : "settings"} ni nammalenu`;
+        await record("fail", detail);
+        return failLine(detail);
+      }
+    }
+    if (kind === "language") {
+      const vals = um ? [um.lang, um.replyLang].filter(v => v != null && String(v).trim() !== "") : [];
+      const bad = vals.find(v => !langOk(v));
+      if (bad !== undefined) {
+        const detail = en ? `the language record ("${String(bad).trim()}") is not a known language, so the saved language cannot be trusted` : `language record ("${String(bad).trim()}") telisina language kaadhu, save aina language ni nammalenu`;
+        await record("fail", detail);
+        return failLine(detail);
+      }
+      if (vals.length) {
+        await record("pass", vals.join(","));
+        return { reply: en ? `Language test pass ✓ — your language record reads ${vals.join(", ")}. Your language was not changed for this test.` : `Language test pass ✓ — nee language record ${vals.join(", ")} ani undhi. Ee test kosam nee language em marchaledhu.`, intent: "histproftest", pending: false };
+      }
+      if (otherLive) return pendingLine(en ? "language setup" : "language setup");
+      return noRecord(en ? " — no language preference is saved on record yet, replies mirror your message" : " — language preference inka record lo save avvaledu, replies nee message language lone vasthayi");
+    }
+    // settings: umem durable prefs (+ nextpref when present)
+    const rawNp = await env.KV.get(`nextpref:${u.n}`).catch(() => null);
+    let np = null;
+    if (rawNp != null && String(rawNp).trim() !== "") {
+      try { np = JSON.parse(rawNp); } catch {}
+      if (!np || typeof np !== "object" || Array.isArray(np) || (np.gender && !["female", "male"].includes(String(np.gender).toLowerCase())) || (np.langName && !langOk(np.langName))) {
+        const detail = en ? "the next-video settings record is corrupt, so saved settings cannot be trusted" : "next-video settings record corrupt ga undhi, save aina settings ni nammalenu";
+        await record("fail", detail);
+        return failLine(detail);
+      }
+    }
+    if (um) {
+      const badField = (um.voice != null && String(um.voice).trim() !== "" && !["female", "male"].includes(String(um.voice).trim().toLowerCase())) ? "voice"
+        : (um.lang != null && String(um.lang).trim() !== "" && !langOk(um.lang)) ? "language"
+        : (um.replyLang != null && String(um.replyLang).trim() !== "" && !langOk(um.replyLang)) ? "reply language"
+        : (um.notes != null && !Array.isArray(um.notes)) ? "notes"
+        : (um.name != null && typeof um.name !== "string") ? "name" : null;
+      if (badField) {
+        const detail = en ? `the saved ${badField} setting is unusable, so settings cannot be trusted` : `save aina ${badField} setting vaadadaniki panikiradhu, settings ni nammalenu`;
+        await record("fail", detail);
+        return failLine(detail);
+      }
+      const fields = ["name", "voice", "lang", "replyLang", "notes"].filter(f => um[f] != null && String(um[f]).trim() !== "" && !(Array.isArray(um[f]) && !um[f].length));
+      if (fields.length) {
+        await record("pass", fields.join(","));
+        return { reply: en ? `Settings test pass ✓ — your settings record holds ${fields.join(", ")}, all readable. Nothing was changed for this test.` : `Settings test pass ✓ — nee settings record lo ${fields.join(", ")} unnayi, anni chadavagalanu. Ee test kosam em marchaledhu.`, intent: "histproftest", pending: false };
+      }
+    }
+    if (np && (np.gender || np.langName)) {
+      await record("pass", "nextpref");
+      return { reply: en ? `Settings test pass ✓ — your next-video settings record is readable. Nothing was changed for this test.` : `Settings test pass ✓ — nee next-video settings record chadavagalanu. Ee test kosam em marchaledhu.`, intent: "histproftest", pending: false };
+    }
+    if (otherLive) return pendingLine(en ? "settings setup" : "settings setup");
+    return noRecord(en ? " — no settings are saved on record yet, defaults are in use" : " — settings inka record lo save avvaledu, defaults vaaduthunnam");
+  }
+  // profile: ph/walink -> acct record only, read-only. Never edited.
+  let uid = (u.acct && u.acct.uid) || "";
+  if (!uid) uid = String((await env.KV.get(`walink:${u.n}`).catch(() => null)) || (await env.KV.get(`ph:${u.n}`).catch(() => null)) || "");
+  if (!uid) {
+    if (otherLive) return pendingLine(en ? "profile setup" : "profile setup");
+    return noRecord(en ? " — no profile is linked to this number on record" : " — ee number ki profile record lo link avvaledu");
+  }
+  const rawA = await env.KV.get(`acct:${uid}`).catch(() => null);
+  if (rawA == null || String(rawA).trim() === "") {
+    const detail = en ? "the profile index points at a missing account record, so the profile cannot be trusted" : "profile index leni account record ki point chesthundhi, profile ni nammalenu";
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  let acct = null; try { acct = JSON.parse(rawA); } catch {}
+  if (!acct || typeof acct !== "object" || Array.isArray(acct)) {
+    const detail = en ? "the profile record is corrupt, so the profile cannot be trusted" : "profile record corrupt ga undhi, profile ni nammalenu";
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  if (!String(acct.name || "").trim() && !String(acct.email || "").trim()) {
+    const detail = en ? "the profile record has no name or email, so the profile is unusable" : "profile record lo peru/email ledu, profile vaadadaniki panikiradhu";
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  if (acct.phone && /^\d{7,15}$/.test(String(u.n)) && String(acct.phone) !== String(u.n)) {
+    const detail = en ? "the profile record phone does not match this number, so the profile cannot be trusted" : "profile record phone ee number tho match avvaledu, profile ni nammalenu";
+    await record("fail", detail);
+    return failLine(detail);
+  }
+  await record("pass", String(acct.name || acct.email || ""));
+  return { reply: en ? `Profile test pass ✓ — your profile record (${acct.name || acct.email}) is present and matches this number. Nothing was edited for this test.` : `Profile test pass ✓ — nee profile record (${acct.name || acct.email}) undhi, ee number tho match avuthundhi. Ee test kosam em edit cheyyaledhu.`, intent: "histproftest", pending: false };
+}
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
@@ -16596,6 +16798,10 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // likewise (dec19): plan test must never start an agent task,
   // reminder test stop never touches the reminders or other work.
   { const rt = await remplanTestReply(env, u, raw, lang).catch(() => null); if (rt) return rt; }
+  // History/settings/language/profile test orders likewise
+  // (dec19): language test must never save a preference, history
+  // test stop never deletes history or cancels other work.
+  { const ht = await histprofTestReply(env, u, raw, lang).catch(() => null); if (ht) return ht; }
   // App-chat pending consent: a bare sare/allow grants ONLY Julie's
   // own fresh chatsetupask (30 minutes; the timestamp is checked, not
   // just KV TTL). Unfinished onboarding, missing keys and old asks are
