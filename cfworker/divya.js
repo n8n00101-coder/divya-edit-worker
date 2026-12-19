@@ -1217,7 +1217,7 @@ async function handle(env, m) {
       const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
       return say(env, user, a2);
     }
-    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text) && !paymailTestKind(text) && !remplanTestKind(text) && !histprofTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
+    if (isStopIntent(text) && !appTestKind(text) && !svcTestKind(text) && !medTestKind(text) && !acctTestKind(text) && !uploginTestKind(text) && !dlshareTestKind(text) && !paymailTestKind(text) && !remplanTestKind(text) && !histprofTestKind(text) && !memnotifTestKind(text)) { // app/svc-test stop is the test only, never the build/setup (dec19)
       const a2 = await stopKindReply(env, user, text, "te").catch(() => null);
       if (a2) {
         const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh);
@@ -11273,6 +11273,7 @@ function ruleIntent(text) {
   if (typeof paymailTestKind === "function" && paymailTestKind(text)) return null; // dec19: "whatsapp test cheyu" is a record probe, never a message to "test"
   if (typeof remplanTestKind === "function" && remplanTestKind(text)) return null; // dec19: "reminder test cheyu" is a record probe, never a reminder set/stop
   if (typeof histprofTestKind === "function" && histprofTestKind(text)) return null; // dec19: "history test cheyu" is a record probe, never a history delete/show
+  if (typeof memnotifTestKind === "function" && memnotifTestKind(text)) return null; // dec19: "memory test cheyu" is a record probe, never a forget/show
   // Last mention wins (2026-12-19 routneg probe): "mini vaddu mini
   // open cheyu" opened a target literally named "mini vaddu mini".
   // Drop a leading refused clause when its subject is named again
@@ -11777,6 +11778,7 @@ function waSelfIntent(t) {
   if (typeof paymailTestKind === "function" && paymailTestKind(t)) return ""; // dec19: payment/token/balance/gmail/whatsapp test is a real record-probe order (no order/mail/message), not a secret ask
   if (typeof remplanTestKind === "function" && remplanTestKind(t)) return ""; // dec19: reminder/calendar/drive/referral/plan/premium test is a real record-probe order (nothing created/granted), not a plan answer
   if (typeof histprofTestKind === "function" && histprofTestKind(t)) return ""; // dec19: history/settings/language/profile test is a real record-probe order (nothing deleted/changed), not a self command
+  if (typeof memnotifTestKind === "function" && memnotifTestKind(t)) return ""; // dec19: memory/notes/notification/theme test is a real record-probe order (nothing forgotten/sent/changed), not a self command
   // dec19 setup-ask wrong-kind: "keys vaddu / keys aapu" declines or
   // stops the setup ask/chain — the sensitive gate stole it ("app
   // lone cheyyali") and the ask stayed armed. Delete/password/
@@ -16590,7 +16592,7 @@ function histprofTestKind(raw) {
   const kind = kinds[0];
   const kw = kind === "settings" ? "settings?" : kind;
   if (!new RegExp(`\\b${kw}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kw}\\b`).test(t)) return null;
-  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|aapaku|aapoddu)\b/.test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|memory|notes?|notifications?|theme|aapaku|aapoddu)\b/.test(t)) return null;
   let action = "run";
   if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
   else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
@@ -16760,6 +16762,166 @@ async function histprofTestReply(env, u, raw, lang) {
   await record("pass", String(acct.name || acct.email || ""));
   return { reply: en ? `Profile test pass ✓ — your profile record (${acct.name || acct.email}) is present and matches this number. Nothing was edited for this test.` : `Profile test pass ✓ — nee profile record (${acct.name || acct.email}) undhi, ee number tho match avuthundhi. Ee test kosam em edit cheyyaledhu.`, intent: "histproftest", pending: false };
 }
+// Memory/notes/notification/theme test orders (dec19 probe):
+// typed orders dropped to the brain ("Sare."), "notes test cheyu"
+// started an agent task, and "memory test aapu" cancelled the
+// upload confirm; real records were never probed. Run now really
+// probes existing records only: umem:<n> facts/notes + hmem:<n>
+// summaries (memory — corrupt/unusable entry is a fail, nothing
+// is forgotten), umem notes (notes — corrupt/non-text note is a
+// fail, notes are never edited), notif:<n>:* bell items
+// (notification — corrupt/mismatched item is a fail; the test
+// never creates, allows or dismisses a notification), prefs:<n>
+// theme (theme — invalid value is a fail; theme itself lives
+// app-local, so no server record is an honest line, never a fake
+// pass, and the theme is never changed). Nothing on record /
+// still pending = honest line. Declining/stopping the TEST never
+// touches other work. "... test feature kavali" is not a run.
+function memnotifTestKind(raw) {
+  const t = String(raw || "").toLowerCase().trim();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  if (!/\b(?:test|check)\b/.test(t)) return null;
+  const kinds = [];
+  if (/\bmemory\b/.test(t)) kinds.push("memory");
+  if (/\bnotes?\b/.test(t)) kinds.push("notes");
+  if (/\bnotifications?\b/.test(t)) kinds.push("notification");
+  if (/\btheme\b/.test(t)) kinds.push("theme");
+  if (kinds.length !== 1) return null;
+  const kind = kinds[0];
+  const kw = kind === "notes" ? "notes?" : kind === "notification" ? "notifications?" : kind;
+  if (!new RegExp(`\\b${kw}\\b[^.?!]{0,24}\\b(?:test|check)\\b|\\b(?:test|check)\\b[^.?!]{0,24}\\b${kw}\\b`).test(t)) return null;
+  if (/\b(?:feature|option|button|build|create|make|setup|connect|install|use|remove|delete|clear|list|open|show|chupinchu|chupu|kavali|chesi|chesko|pettu|petu|set|start|pampu|pampinchu|marchu|change|update|edit|forget|remember|dark|light|app|application|plugin|voice|servers?|keys?|supabase|password|upload|post|login|youtube|instagram|video|reel|account|mini|download|share|backup|otp|verify|payment|tokens?|balance|gmail|whatsapp|reminder|calendar|drive|referral|plan|premium|history|settings?|language|profile|aapaku|aapoddu)\b/.test(t)) return null;
+  let action = "run";
+  if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) action = "status";
+  else if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) action = "decline";
+  else if (/\b(?:aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/.test(t)) action = "stop";
+  else if (/\b(?:enti|emiti|ela|enduku|enni|entha)\b/.test(t)) return null;
+  return { kind, action };
+}
+async function memnotifTestReply(env, u, raw, lang) {
+  const hit = memnotifTestKind(raw);
+  if (!hit) return null;
+  const { kind, action } = hit;
+  const en = lang === "en";
+  const record = async (state, detail) => { await env.KV.put(`memnotiftest:${u.n}:${kind}`, JSON.stringify({ state, detail: detail || "", at: Date.now() }), { expirationTtl: 86400 * 90 }).catch(() => {}); };
+  const busy = !!(await env.KV.get(`busy:${u.n}`).catch(() => null));
+  const uppend = parseRec(await env.KV.get(`uppend:${u.n}`).catch(() => null));
+  const ask = parseRec(await env.KV.get(`chatsetupask:${u.n}`).catch(() => null));
+  let pendLive = false;
+  for (const k of ["screen-task", "app", "wholetask", "server", "supabase"]) {
+    const id = await env.KV.get(`chatpending:${u.n}:${k}`).catch(() => null);
+    const rec = id ? parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null)) : null;
+    if (rec && ["pending", "running"].includes(rec.state || "pending")) pendLive = true;
+  }
+  const otherLive = busy || !!uppend || freshPendingAsk(ask) || pendLive;
+  if (action === "decline" || action === "stop") {
+    await record(action === "stop" ? "stopped" : "declined");
+    const head = action === "stop"
+      ? (en ? `Okay, I stopped the ${kind} test — nothing was tested.` : `Sare, ${kind} test aapesa — em test cheyyaledhu.`)
+      : (en ? `Okay, I did not run the ${kind} test.` : `Sare, ${kind} test cheyyaledhu.`);
+    const tail = otherLive ? (en ? " The other work itself is still going — I did not stop that." : " Vere pani alaage undhi — adhi aapaledhu.") : "";
+    return { reply: head + tail, intent: "memnotiftest", pending: false };
+  }
+  if (action === "status") {
+    const rec = parseRec(await env.KV.get(`memnotiftest:${u.n}:${kind}`).catch(() => null));
+    if (!rec || !rec.state) return { reply: en ? `I have not run a ${kind} test yet — say '${kind} test cheyu' and I will probe the record myself.` : `Inka ${kind} test run cheyyaledhu — '${kind} test cheyu' ani cheppu, nene record probe chestha.`, intent: "memnotiftest", pending: false };
+    const line = rec.state === "pass" ? `Last ${kind} test: pass ✓`
+      : rec.state === "fail" ? (en ? `Last ${kind} test: fail ✗ — ${rec.detail || "probe failed"}` : `Last ${kind} test: fail ✗ — ${rec.detail || "probe fail ayyindhi"}`)
+      : (en ? `Last ${kind} test: ${rec.state} — nothing was tested.` : `Last ${kind} test: ${rec.state} — em test cheyyaledhu.`);
+    return { reply: line, intent: "memnotiftest", pending: false };
+  }
+  const pendingLine = what => ({ reply: en ? `The ${what} is still pending — it is not ready yet, so I cannot test it now. Once it is ready, say '${kind} test cheyu' and I will probe the record at once.` : `${what} inka pending lo undhi — ready avvaledu, anduke ippudu test cheyyalenu. Ready ayyaka '${kind} test cheyu' ani cheppu, ventane record probe chestha.`, intent: "memnotiftest", pending: true });
+  const failLine = detail => ({ reply: en ? `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. I will not call it ready until this passes.` : `${kind[0].toUpperCase() + kind.slice(1)} test fail ✗ — ${detail}. Idhi pass ayye varaku ready ani cheppanu.`, intent: "memnotiftest", pending: false });
+  const noRecord = hint => ({ reply: en ? `There is no ${kind} record to test yet${hint || ""}. This test changed nothing.` : `Test cheyadaniki ${kind} record ledu${hint || ""}. Ee test lo em marchaledhu.`, intent: "memnotiftest", pending: false });
+  if (kind === "memory" || kind === "notes") {
+    const rawU = await env.KV.get(`umem:${u.n}`).catch(() => null);
+    let um = null;
+    if (rawU != null && String(rawU).trim() !== "") {
+      try { um = JSON.parse(rawU); } catch {}
+      if (!um || typeof um !== "object" || Array.isArray(um)) {
+        const detail = en ? `the ${kind} record is corrupt, so saved ${kind} cannot be trusted` : `${kind} record corrupt ga undhi, save aina ${kind} ni nammalenu`;
+        await record("fail", detail);
+        return failLine(detail);
+      }
+    }
+    const notes = um && um.notes != null ? um.notes : null;
+    if (notes != null && (!Array.isArray(notes) || notes.some(x => typeof x !== "string" || !x.trim()))) {
+      const detail = en ? "a saved note is unusable (not readable text), so memory cannot be trusted" : "oka save aina note vaadadaniki panikiradhu (chadive text kaadhu), memory ni nammalenu";
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    if (kind === "notes") {
+      if (notes && notes.length) {
+        await record("pass", `${notes.length} notes`);
+        return { reply: en ? `Notes test pass ✓ — your notes record holds ${notes.length} notes, all readable. Nothing was edited for this test.` : `Notes test pass ✓ — nee notes record lo ${notes.length} notes unnayi, anni chadavagalanu. Ee test kosam em edit cheyyaledhu.`, intent: "memnotiftest", pending: false };
+      }
+      if (otherLive) return pendingLine(en ? "notes setup" : "notes setup");
+      return noRecord(en ? " — no notes are saved on record yet" : " — notes inka record lo save avvaledu");
+    }
+    const rawM = await env.KV.get(`hmem:${u.n}`).catch(() => null);
+    let hm = null;
+    if (rawM != null && String(rawM).trim() !== "") {
+      try { hm = JSON.parse(rawM); } catch {}
+      if (!Array.isArray(hm) || hm.some(x => typeof x !== "string" || !x.trim())) {
+        const detail = en ? "the long-term memory record is corrupt, so old conversation cannot be trusted to be remembered" : "long-term memory record corrupt ga undhi, patha conversation gurthu undhi ani nammalenu";
+        await record("fail", detail);
+        return failLine(detail);
+      }
+    }
+    const facts = um ? ["name", "voice", "lang", "replyLang"].filter(f => um[f] != null && String(um[f]).trim() !== "").length : 0;
+    const total = facts + (notes ? notes.length : 0) + (hm ? hm.length : 0);
+    if (total) {
+      await record("pass", `${total} entries`);
+      return { reply: en ? `Memory test pass ✓ — your memory record holds ${total} entries (${facts} facts, ${notes ? notes.length : 0} notes, ${hm ? hm.length : 0} summaries), all readable. Nothing was forgotten for this test.` : `Memory test pass ✓ — nee memory record lo ${total} entries unnayi (${facts} facts, ${notes ? notes.length : 0} notes, ${hm ? hm.length : 0} summaries), anni chadavagalanu. Ee test kosam em marchaledhu.`, intent: "memnotiftest", pending: false };
+    }
+    if (otherLive) return pendingLine(en ? "memory setup" : "memory setup");
+    return noRecord(en ? " — nothing is saved in memory on record yet" : " — memory lo inka em save avvaledu");
+  }
+  if (kind === "notification") {
+    const listed = await env.KV.list({ prefix: `notif:${u.n}:`, limit: 100 }).catch(() => ({ keys: [] }));
+    const keys = (listed.keys || []).map(k => k.name).filter(Boolean);
+    if (!keys.length) {
+      if (otherLive) return pendingLine(en ? "notification setup" : "notification setup");
+      return noRecord(en ? " — no notification is on record for this number; this test sent none" : " — ee number ki notification record lo ledu; ee test lo em pampaledhu");
+    }
+    for (const key of keys) {
+      const rawN = await env.KV.get(key).catch(() => null);
+      let it = null; try { it = JSON.parse(rawN); } catch {}
+      const suffix = key.slice(`notif:${u.n}:`.length);
+      if (!it || typeof it !== "object" || Array.isArray(it) || String(it.id || "") !== suffix || !["servers", "models"].includes(it.kind) || it.status !== "pending" || !(+it.expiresAt > 0) || !(+it.createdAt > 0)) {
+        const detail = en ? "a notification record is corrupt or mismatched, so the bell cannot be trusted" : "oka notification record corrupt/mismatch ga undhi, bell ni nammalenu";
+        await record("fail", detail);
+        return failLine(detail);
+      }
+    }
+    await record("pass", `${keys.length} notifications`);
+    return { reply: en ? `Notification test pass ✓ — ${keys.length} notification record(s) on file, all readable. This test created, allowed and dismissed none.` : `Notification test pass ✓ — ${keys.length} notification record(s) unnayi, anni chadavagalanu. Ee test lo em create/allow/dismiss cheyyaledhu.`, intent: "memnotiftest", pending: false };
+  }
+  // theme: prefs:<n> theme when present; the theme itself is
+  // app-local, so absence is honest, never a fake pass.
+  const rawP = await env.KV.get(`prefs:${u.n}`).catch(() => null);
+  let pr = null;
+  if (rawP != null && String(rawP).trim() !== "") {
+    try { pr = JSON.parse(rawP); } catch {}
+    if (!pr || typeof pr !== "object" || Array.isArray(pr)) {
+      const detail = en ? "the theme record is corrupt, so the saved theme cannot be trusted" : "theme record corrupt ga undhi, save aina theme ni nammalenu";
+      await record("fail", detail);
+      return failLine(detail);
+    }
+  }
+  const theme = pr && pr.theme != null ? String(pr.theme).trim().toLowerCase() : "";
+  if (theme) {
+    if (!["light", "dark", "auto"].includes(theme)) {
+      const detail = en ? `the theme record ("${theme}") is not a known theme, so the saved theme cannot be trusted` : `theme record ("${theme}") telisina theme kaadhu, save aina theme ni nammalenu`;
+      await record("fail", detail);
+      return failLine(detail);
+    }
+    await record("pass", theme);
+    return { reply: en ? `Theme test pass ✓ — your theme record reads ${theme}. Your theme was not changed for this test.` : `Theme test pass ✓ — nee theme record ${theme} ani undhi. Ee test kosam nee theme em marchaledhu.`, intent: "memnotiftest", pending: false };
+  }
+  if (otherLive) return pendingLine(en ? "theme setup" : "theme setup");
+  return noRecord(en ? " — theme lives in the app on your phone, no theme is saved on the server record" : " — theme nee phone app lone undhi, server record lo theme save avvaledu");
+}
 async function explicitChatReply(env, u, text, lang, surface, collect) {
   const en = lang === "en";
   const raw = String(text || "").trim();
@@ -16802,6 +16964,11 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // (dec19): language test must never save a preference, history
   // test stop never deletes history or cancels other work.
   { const ht = await histprofTestReply(env, u, raw, lang).catch(() => null); if (ht) return ht; }
+  // Memory/notes/notification/theme test orders likewise
+  // (dec19): notes test must never start an agent task, memory
+  // test stop never cancels other work, notification test
+  // never sends/allows/dismisses anything.
+  { const mn = await memnotifTestReply(env, u, raw, lang).catch(() => null); if (mn) return mn; }
   // App-chat pending consent: a bare sare/allow grants ONLY Julie's
   // own fresh chatsetupask (30 minutes; the timestamp is checked, not
   // just KV TTL). Unfinished onboarding, missing keys and old asks are
