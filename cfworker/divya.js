@@ -4761,7 +4761,7 @@ async function appApi(req, env, url, ctx) {
   if (p === "training/feed" && req.method === "GET") { const r = await trainFeedHandler(env, u); return appJson(req, r, r.ok ? 200 : 403); }
   if (p === "learn/video" && req.method === "POST") { const r = await videoLearnExtract(env, u, body, lang); return appJson(req, r, r.ok ? 200 : (r.error === "cap" || r.error === "too_fast" ? 429 : r.error === "bad_frames" || r.error === "bad_image" ? 400 : 503)); }
   if (p === "learn/video/task" && req.method === "POST") { const t = await videoLearnTaskCreate(env, u.n, (body && body.steps) || [], (body && body.source) || ""); if (!t) return appJson(req, { ok: false, error: "bad_steps" }, 400); return appJson(req, { ok: true, task: videoLearnTaskPublic(t) }); }
-  if (p === "learn/video/task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await videoLearnTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "video-learn") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: videoLearnTaskPublic(t) }); } let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.id && t.kind === "video-learn") tasks.push(t); } } catch {} tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); const active = tasks.find(t => t.state !== "done" && t.state !== "failed") || tasks[0] || null; return appJson(req, { ok: true, task: videoLearnTaskPublic(active) }); }
+  if (p === "learn/video/task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await videoLearnTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "video-learn") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: videoLearnTaskPublic(t) }); } let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 50 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.id && t.kind === "video-learn") tasks.push(t); } } catch {} tasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); const active = tasks.find(t => t.state !== "done" && t.state !== "failed") || tasks[tasks.length - 1] || null; return appJson(req, { ok: true, task: videoLearnTaskPublic(active) }); }
   if (p === "learn/video/task/step" && req.method === "POST") { const r = await videoLearnTaskStep(env, u, body); return appJson(req, r, r.ok ? 200 : 400); }
   if (p === "learn/video/task/result" && req.method === "POST") { const r = await videoLearnTaskResult(env, u.n, body); return appJson(req, r, r.ok ? 200 : 400); }
   // CHAT phone task (Ajju 2026-12-08): a multi-step phone request from
@@ -12934,6 +12934,59 @@ async function chatUserEmail(env, u) {
   try { const a = await acctFind(env, u.n); if (a && a.email) cands.push(a.email); } catch {}
   return cands.map(x => String(x || "").trim().toLowerCase()).find(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)) || "";
 }
+
+// 2026-12-19 keys test (Ajju: anni providers test cheyu): an
+// all-providers order used to create ONE Groq mini task and mark
+// every other provider failed with no continuation — Julie never
+// even tried them. Now the order becomes a durable queue: one mini
+// task at a time, advance on done/failed, a provider counts done
+// ONLY when its sealed key is really present+verified, failures are
+// named per provider and the queue moves on (aagakudadhu).
+function keysQueueGoal(prov) {
+  const name = (SETUP_PROVIDERS[prov] && SETUP_PROVIDERS[prov].name) || prov;
+  const url = (SETUP_PROVIDERS[prov] && SETUP_PROVIDERS[prov].url) || "";
+  return `API key setup: open ${name}${url ? " (" + url + ")" : ""} in mini, sign in or create account with the user's own email (OTP from connected email, Yes clicks yours, captcha: no-captcha route first, else show in chat and teach simple Telugu first, never solve it yourself), create an API key and connect it through Julie's secure key card (never paste it in chat), then report done so Julie verifies and uses it`;
+}
+async function keysQueueStart(env, n, providers) {
+  const ids = [...new Set((providers && providers.length ? providers : WA_SETUP_PROVIDERS.filter(id => id !== "cloudflare")))].filter(id => SETUP_PROVIDERS[id]);
+  const q = { providers: ids, done: [], failed: {}, current: null, currentTask: null, at: Date.now(), upd: Date.now() };
+  await env.KV.put(`keysqueue:${n}`, JSON.stringify(q), { expirationTtl: 86400 * 30 });
+  return keysQueueAdvance(env, n, q);
+}
+async function keysQueueAdvance(env, n, q) {
+  q = q || parseRec(await env.KV.get(`keysqueue:${n}`));
+  if (!q || !Array.isArray(q.providers)) return null;
+  for (const prov of q.providers) {
+    if (q.done.includes(prov) || q.failed[prov]) continue;
+    // Already sealed+verified key counts done without a mini task.
+    const chk = await storedModelKeyCheck(env, n, prov, "").catch(() => null);
+    if (chk && chk.present && chk.valid) { q.done.push(prov); continue; }
+    const pt = await chatPhoneTaskCreate(env, n, keysQueueGoal(prov), { keysProvider: prov }).catch(() => null);
+    if (!pt) { q.failed[prov] = "mini task create avvaledu"; continue; }
+    q.current = prov; q.currentTask = pt.id; q.upd = Date.now();
+    await env.KV.put(`keysqueue:${n}`, JSON.stringify(q), { expirationTtl: 86400 * 30 });
+    return { queue: q, task: pt };
+  }
+  q.current = null; q.currentTask = null; q.upd = Date.now(); q.finishedAt = Date.now();
+  await env.KV.put(`keysqueue:${n}`, JSON.stringify(q), { expirationTtl: 86400 * 30 });
+  return { queue: q, task: null };
+}
+async function keysQueueTaskDone(env, n, task) {
+  if (!task || !task.keysProvider) return;
+  const q = parseRec(await env.KV.get(`keysqueue:${n}`));
+  if (!q || q.current !== task.keysProvider) return;
+  const prov = task.keysProvider;
+  if (task.state === "done") {
+    const chk = await storedModelKeyCheck(env, n, prov, "").catch(() => null);
+    if (chk && chk.present && chk.valid) { if (!q.done.includes(prov)) q.done.push(prov); }
+    else q.failed[prov] = chk && chk.present ? "key save ayindhi kaani verify avvaledu" : "mini done annadhi kaani key seal avvaledu";
+  } else {
+    q.failed[prov] = String(task.failReason || "mini task fail ayyindhi").slice(0, 160);
+  }
+  q.current = null; q.currentTask = null; q.upd = Date.now();
+  await env.KV.put(`keysqueue:${n}`, JSON.stringify(q), { expirationTtl: 86400 * 30 });
+  await keysQueueAdvance(env, n, q).catch(() => null);
+}
 async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConsent, rawText) {
   const en = lang === "en";
   if (!validScopedChatConsent(scopedConsent, "keys")) return { reply: en ? "That setup order is stale or unclear — nothing started. Say 'API keys setup cheyu' again if you want it." : "Ee setup order pathadhi leda clear ga ledu — em start cheyyaledhu. Kavali ante 'API keys setup cheyu' ani malli cheppu.", intent: "keys", setup_started: false };
@@ -12981,8 +13034,16 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
   // user's own email, OTP/Yes hers, key sealed via secure card.
   let pt = null;
   if (/save ayina authorized keys levu|no saved authorized keys/i.test(line)) {
-    const provName = providers && providers.length === 1 && SETUP_PROVIDERS[providers[0]] ? SETUP_PROVIDERS[providers[0]].name : "Groq";
-    pt = await chatPhoneTaskCreate(env, u.n, `API key setup: open ${provName} in mini, sign in or create account with the user's own email (OTP from connected email, Yes clicks yours, captcha: no-captcha route first, else show in chat and teach simple Telugu first, never solve it yourself), create an API key and connect it through Julie's secure key card (never paste it in chat), then report done so Julie verifies and uses it`).catch(() => null);
+    const started = await keysQueueStart(env, u.n, providers || null).catch(() => null);
+    pt = started && started.task;
+    if (started && started.queue) {
+      const q = started.queue;
+      const total = q.providers.length;
+      const reply = pt
+        ? (en ? `Started ✓ — I will get keys from ${total} providers one by one myself in my mini: account sign-in/create, OTP from your connected email, Yes clicks, key sealed and verified. First: ${(SETUP_PROVIDERS[q.current] || {}).name || q.current}. You don't need to do anything; I will report each provider pass/fail here.` : `Start chesa ✓ — ${total} providers nunchi okkoati ga nene mini lo keys thechukuntunna: account sign-in/create, OTP connected email nunchi nene, Yes clicks kuda naave, key sealed ga save chesi verify chestha. Modata: ${(SETUP_PROVIDERS[q.current] || {}).name || q.current}. Nuvvu em cheyyalsina pani ledhu; prathi provider pass/fail ikkade cheptha.`)
+        : (en ? `Checked ✓ — ${q.done.length}/${total} provider keys already ready and verified.` : `Check chesa ✓ — ${q.done.length}/${total} providers keys already ready ga verify ayyi unnayi.`);
+      return { reply, intent: "keys", pending: !!pt, setup_started: !!pt, keysQueue: { total, done: q.done, failed: q.failed, current: q.current }, ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
+    }
   }
   return { reply: line, intent: "keys", pending: !!pt, setup_started: !!(await env.KV.get(`setupchain:${u.n}`)), ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
 }
@@ -13443,6 +13504,11 @@ async function fullstackRunStage(env, u, lang, plan, stage) {
     return { status: "blocked", blocker: done.blocker || ("provider_" + ((done.provider && done.provider.status) || "network")), note: "stopped at " + (done.stage || "setup") };
   }
   // frontend
+  // Re-entrant advance (keys chain finalize -> onboard -> advance)
+  // may already have started this frontend agent; never overwrite
+  // running with agent_busy pending.
+  { const aj0 = await agentJobFor(env, u.n).catch(() => null);
+    if (aj0 && ["queued", "running"].includes(aj0.state) && /FRONTEND stage of a staged fullstack plan/.test(String(aj0.task || ""))) return { status: "running", job: aj0.job }; }
   if ((isShopOrder(plan.request || "") || isRideOrder(plan.request || "")) && !(await supabaseWiring(env, u.n).catch(() => null))) {
     const appId = String(plan.id || "").replace(/[^a-z0-9]/g, "").slice(0, 40) || "julieapp";
     const html = isRideOrder(plan.request || "") ? rideAppHtml(plan.request || "Ride app", appId) : shopAppHtml(plan.request || "Shop app", appId);
@@ -13500,6 +13566,20 @@ async function fullstackAdvance(env, n, u0, lang0) {
   for (const st of plan.stages) {
     if (st.status !== "running") continue;
     if (st.id === "server" || st.id === "keys") {
+      // Keys mini queue runs in parallel on the phone — it must not
+      // block supabase/frontend (aagakudadhu). Queue finished ->
+      // reconcile by real sealed count; still current -> stays
+      // running and later stages proceed below.
+      if (st.id === "keys") {
+        const kq = parseRec(await env.KV.get(`keysqueue:${n}`).catch(() => null));
+        if (kq && kq.current) continue;
+        if (kq && kq.finishedAt) {
+          const kl2 = await setupKeyList(env, n).catch(() => ({ count: 0 }));
+          if (Number(kl2.count || 0) > 0) { st.status = "done"; delete st.blocker; st.note = kl2.count + " working keys"; }
+          else { st.status = "blocked"; st.blocker = "keys_not_created"; }
+          continue;
+        }
+      }
       if (await env.KV.get(`setupchain:${n}`).catch(() => null)) return fullstackPlanSave(env, plan);
       if (st.id === "server") {
         const cur = await serversList(env, n).catch(() => ({ servers: [] }));
@@ -13532,7 +13612,7 @@ async function fullstackAdvance(env, n, u0, lang0) {
     const r = await fullstackRunStage(env, u, lang, plan, st.id).catch(e => ({ status: "blocked", blocker: "stage_error", note: String((e && e.message) || e).slice(0, 160) }));
     st.status = r.status; st.blocker = r.blocker || undefined; st.note = r.note || undefined; st.job = r.job || undefined; st.phoneTask = r.phoneTask || st.phoneTask || undefined; st.delivery = r.delivery || st.delivery || undefined; st.at = Date.now();
     await fullstackPlanSave(env, plan);
-    if (st.status === "running" || st.status === "pending") break; // sequential: wait for this stage
+    if ((st.status === "running" && st.id !== "keys") || st.status === "pending") break; // sequential, except keys mini queue runs parallel
   }
   const sbSt = plan.stages.find(x => x.id === "supabase"), feSt = plan.stages.find(x => x.id === "frontend");
   if (sbSt && feSt && feSt.delivery) feSt.delivery.supabase = sbSt.status;
@@ -16399,7 +16479,7 @@ async function sixPhoneTaskStep(env, u, body) {
   if (!action || typeof action.action !== "string") { task.failReason = "brain gave no usable action"; await sixPhoneTaskPut(env, n, task); return { ok: false, error: "brain" }; }
   const a = String(action.action);
   if (a === "done") { task.state = "done"; task.step = "done"; task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "done", answer: String(action.answer || "").slice(0, 300) } }; }
-  if (a === "fail") { task.state = "failed"; task.failReason = String(action.reason || "failed").slice(0, 200); task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); await sixPhoneTaskFailLoop(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
+  if (a === "fail") { task.state = "failed"; task.failReason = String(action.reason || "failed").slice(0, 200); task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); await keysQueueTaskDone(env, n, task).catch(() => {}); await sixPhoneTaskFailLoop(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
   if (a === "token_ready") { task.step = "token_ready"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "token_ready" } }; }
   if (a === "ask_human") { task.step = "ask_human"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: sixPhoneTaskPublic(task), action: { action: "ask_human", prompt: String(action.prompt || "A human check appeared — say yes by voice to continue.").slice(0, 300) } }; }
   if (a === "type_otp") { const act = await otpActionFor(env, n, task, action.provider); return { ok: true, task: sixPhoneTaskPublic(task), action: act }; }
@@ -16476,21 +16556,24 @@ async function sixPhoneTaskResult(env, n, body) {
 const CHAT_PHONE_MAX_STEPS = 60;
 function chatPhoneTaskPublic(t) {
   if (!t) return null;
-  return { id: t.id, kind: t.kind, goal: t.goal || "", state: t.state, step: t.step || "", failReason: t.failReason || "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
+  return { id: t.id, kind: t.kind, goal: t.goal || "", keysProvider: t.keysProvider || null, state: t.state, step: t.step || "", failReason: t.failReason || "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
 }
-async function chatPhoneTaskCreate(env, n, goal) {
+async function chatPhoneTaskCreate(env, n, goal, extra) {
   const g = String(goal || "").trim().slice(0, 500);
   if (!g) return null;
-  // One active chat phone task at a time — an older active task is
-  // superseded (failed honestly) so the driver never works on two.
+  // One driven task at a time, FIFO queue: a newer ordinary request
+  // supersedes an older ordinary one, but keys-queue tasks are
+  // never superseded (2026-12-19: Supabase mini task killed the
+  // Groq keys task, queue stalled forever) and creating a keys
+  // task supersedes nothing — the driver takes the oldest active.
   try {
-    const l = await env.KV.list({ prefix: `phonetask:${n}:`, limit: 20 });
+    const l = await env.KV.list({ prefix: `phonetask:${n}:`, limit: 50 });
     for (const k of (l.keys || [])) {
       const t = parseRec(await env.KV.get(k.name));
-      if (t && t.kind === "chat" && t.state !== "done" && t.state !== "failed") { t.state = "failed"; t.failReason = "superseded by a new request"; t.driver = ""; t.driverAt = 0; await sixPhoneTaskPut(env, n, t); }
+      if (t && t.kind === "chat" && !t.keysProvider && !(extra && extra.keysProvider) && t.state !== "done" && t.state !== "failed") { t.state = "failed"; t.failReason = "superseded by a new request"; t.driver = ""; t.driverAt = 0; await sixPhoneTaskPut(env, n, t); }
     }
   } catch {}
-  const t = { id: sixPhoneTaskId(), kind: "chat", goal: g, state: "queued", step: "", steps: [], failReason: "", createdAt: Date.now(), updatedAt: Date.now() };
+  const t = { id: sixPhoneTaskId(), kind: "chat", goal: g, state: "queued", step: "", steps: [], failReason: "", createdAt: Date.now(), updatedAt: Date.now(), ...(extra && extra.keysProvider ? { keysProvider: String(extra.keysProvider) } : {}) };
   await sixPhoneTaskPut(env, n, t);
   return t;
 }
@@ -16541,7 +16624,7 @@ async function chatPhoneTaskStep(env, u, body) {
   const action = await chatPhoneBrain(env, n, task, snap, last).catch(() => null);
   if (!action || typeof action.action !== "string") { task.failReason = "brain gave no usable action"; await sixPhoneTaskPut(env, n, task); return { ok: false, error: "brain" }; }
   const a = String(action.action);
-  if (a === "done") { task.state = "done"; task.step = "done"; task.driver = ""; task.driverAt = 0; task.answer = vgClean(action.answer || "", 500); await sixPhoneTaskPut(env, n, task); await vgMiniDone(env, n, task).catch(() => {}); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "done", answer: String(action.answer || "").slice(0, 300) } }; }
+  if (a === "done") { task.state = "done"; task.step = "done"; task.driver = ""; task.driverAt = 0; task.answer = vgClean(action.answer || "", 500); await sixPhoneTaskPut(env, n, task); await vgMiniDone(env, n, task).catch(() => {}); await keysQueueTaskDone(env, n, task).catch(() => {}); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "done", answer: String(action.answer || "").slice(0, 300) } }; }
   if (a === "fail") { task.state = "failed"; task.failReason = String(action.reason || "failed").slice(0, 200); task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
   if (a === "ask_human") { task.step = "ask_human"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "ask_human", prompt: String(action.prompt || "A human check appeared — say yes by voice to continue.").slice(0, 300) } }; }
   if (a === "type_otp") { const act = await otpActionFor(env, n, task, action.provider); return { ok: true, task: chatPhoneTaskPublic(task), action: act }; }
@@ -16577,6 +16660,7 @@ async function chatPhoneTaskResult(env, n, body) {
   if (state === "failed") task.failReason = String((body && body.detail) || "phone task failed").slice(0, 200);
   await sixPhoneTaskPut(env, n, task);
   if (state === "done") { task.answer = vgClean((body && body.detail) || task.answer || "", 500); await sixPhoneTaskPut(env, n, task); await vgMiniDone(env, n, task).catch(() => {}); try { await fullstackAdvance(env, n); } catch {} } // token sealed in mini -> backend stage retries + rewires
+  await keysQueueTaskDone(env, n, task).catch(() => {});
   return { ok: true, task: chatPhoneTaskPublic(task) };
 }
 // ===== v198 notifications (bell) — server half =====
@@ -16874,7 +16958,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
       try { auto = await maybeAutoCheck(env, u.n, (u.acct && u.acct.email) || "", false); } catch {}
       try { await scoutSweep(env, false); } catch {} // v91: model scout piggyback (24h global throttle inside)
       const autoLog = await autoLogRead(env, u.n).catch(() => []);
-      return { ok: true, active: !!(browse && browse.active), consent: !!consent, finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
+      return { ok: true, active: !!(browse && browse.active), consent: !!consent, keysQueue: parseRec(await env.KV.get(`keysqueue:${u.n}`).catch(() => null)), finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
     }
     let cur = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`)) : null;
     // v40 (R19): paused on email verification — try feeding the magic link

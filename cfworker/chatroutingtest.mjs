@@ -82,6 +82,18 @@ for (const msg of ["API keys add cheyu", "setup cheyyi", "naaku kotha AI model k
   const fin=rec(`setupdone:${u.num}`);
   check(r.json && r.json.intent === "keys" && !rec(`setupchain:${u.num}`) && fin && Object.values(fin.failReason||{}).some(x=>/official-account-required/.test(x)) && dispatches.length===d0 && /OTP connected email nunchi nene|Yes\/OTP maatrame tap/.test(r.json.reply) && !/create cheyyanu/.test(r.json.reply) && r.json.action && r.json.action.type === "phonetask" && [...store.keys()].some(k => k.startsWith(`phonetask:${u.num}:`)), `keys order safe-pending + REAL mini task created, Julie drives account in mini, OTP/Yes Julie herself: ${msg}`, {r:r.json,fin});
 }
+// 2026-12-19 keys queue: anni providers order = durable queue, one
+// mini task at a time, advance on fail, done-without-seal = failed.
+{ const u = freshUser(); const r = await chat(u, "Naaku API keys thechukoni pettuko, anni providers, nuvve cheyu");
+  const q = rec(`keysqueue:${u.num}`);
+  check(r.json.intent === "keys" && q && q.providers.length >= 20 && q.current === "groq" && /Start chesa/.test(r.json.reply) && !/emi start cheyyaledhu/.test(r.json.reply), "anni providers: queue start, honest reply", { r: r.json, q });
+  const t1 = q.currentTask;
+  await call("POST", "/api/phone-task/result", { id: t1, state: "failed", detail: "test fail" }, { authorization: `Bearer ${u.tok}` });
+  const q2 = rec(`keysqueue:${u.num}`);
+  check(q2.current === "openrouter" && q2.failed.groq, "queue advances groq fail -> openrouter", q2);
+  await call("POST", "/api/phone-task/result", { id: q2.currentTask, state: "done", detail: "done" }, { authorization: `Bearer ${u.tok}` });
+  const q3 = rec(`keysqueue:${u.num}`);
+  check(q3.current === "gemini" && /seal avvaledu/.test(q3.failed.openrouter || "") && !q3.done.includes("openrouter"), "done without sealed key = failed named, advance", q3); }
 { const u = freshUser(); const r = await chat(u, "Groq api key create chesi connect chesko");
   const fin=rec(`setupdone:${u.num}`); const consent=rec(`setupconsent:${u.num}`);
   check(r.json.intent === "keys" && consent && JSON.stringify(consent.providers) === '["groq"]' && fin && /official-account-required/.test((fin.failReason||{}).groq||""), "named provider = scoped safe pending", { r: r.json, consent, fin }); }
@@ -155,7 +167,7 @@ for (const msg of ["Supabase setup cheyu", "Supabase database setup cheyu"]) {
   const plan = pendingOf(u.num, "fullstack"); const j = jobsOf(u.num, "agent")[0];
   check(r.json.intent === "fullstack" && plan && JSON.stringify(plan.stages.map(x => x.id)) === '["server","keys","supabase","frontend"]'
     && plan.stages[0].status === "blocked" && plan.stages[0].blocker === "julie_creating_token_from_saved_login"
-    && plan.stages[1].status === "blocked" && plan.stages[1].blocker === "official_account_required"
+    && plan.stages[1].status === "running" && rec(`keysqueue:${u.num}`) && rec(`keysqueue:${u.num}`).providers.length >= 20
     && plan.stages[2].status === "blocked" && plan.stages[2].blocker === "no_supabase_token"
     && plan.stages[3].status === "running" && r.json.agent_started && j && /fullstack plan/.test(j.task) && /Do not fake/.test(j.task)
     && plan.state === "running" && /server/.test(r.json.reply) && /Supabase/.test(r.json.reply),
@@ -173,7 +185,7 @@ for (const msg of ["Supabase setup cheyu", "Supabase database setup cheyu"]) {
   const r = await chat(u, "fullstack ayindha?");
   const plan = pendingOf(u.num, "fullstack");
   check(r.json.intent === "fullstack" && plan.stages[0].status === "blocked" && plan.stages[0].blocker === "server_not_provisioned"
-    && plan.stages[1].status === "blocked" && plan.stages[2].status === "blocked" && plan.stages[3].status === "running"
+    && plan.stages[1].status === "running" && plan.stages[2].status === "blocked" && plan.stages[3].status === "running"
     && jobsOf(u.num, "agent").length === 1, "fullstack status ask reconciles + continues remaining stages", { r: r.json, plan }); }
 
 // Agent data-app delivery (2026-12-19 live habit-tracker failure):
