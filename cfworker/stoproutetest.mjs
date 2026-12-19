@@ -73,7 +73,7 @@ ck("resume kind", F.waResumeKind("continue cheyu") === "resume", F.waResumeKind(
 ck("retry kind", F.waRetryKind("failed vi malli try cheyu") === "retry", F.waRetryKind("failed vi malli try cheyu"));
 ck("repeat kind", F.waRepeatKind("malli cheyu") === "repeat", F.waRepeatKind("malli cheyu"));
 ck("skip kind", (F.waSkipKind("groq skip cheyu")||{}).provider === "groq", F.waSkipKind("groq skip cheyu"));
-const exBody = src.slice(src.indexOf("async function explicitChatReply"), src.indexOf("async function explicitChatReply") + 9000);
+const exBody = src.slice(src.indexOf("async function explicitChatReply"), src.indexOf("async function explicitChatReply") + 14000);
 for (const w of ["stopKindReply(env, u.n, raw, lang)", "waSkipCurrent(env, u.n, skp.provider)", "waResumeReply(env, u.n, lang)", "appRetryReply(env, u.n, lang)", "waJobStatusReply(env, u.n)", "negStopReply(env, u.n, lang)"])
   ck("app wiring " + w, exBody.includes(w), w);
 ck("app wiring surface guard", exBody.includes('surface !== "wa"'), "guard");

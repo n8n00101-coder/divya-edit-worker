@@ -445,6 +445,13 @@ function isNegatedStop(text) {
 function isStopIntent(text) {
   const t = String(text || "").trim().toLowerCase();
   if (!t || isNegatedStop(t)) return false;
+  // dec19 allow-route probe: declining an Allow ("allow cheyyaku /
+  // sare vaddu / server allow vaddu") is not stopping running work —
+  // pre-fix "allow cheyyaku" stopped EVERYTHING (video+chain+agent)
+  // and "allow vaddu" fell to the provider-skip. The decline is
+  // owned by the allow flow (ask disarmed, nothing else touched).
+  if (/\b(always\s+)?(allow|sare|sari|ok|okay|avunu)\b[^.?!]{0,24}\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu|ledhu|ledu|ivvanu|ivvalenu)\b/.test(t)
+    && !/\b(aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/.test(t)) return false;
   // dec19: a longer kind-named stop ("please server setup pani
   // motham ippude aapu", 7 words) fell past the 6-word cap to the
   // brain and nothing stopped. Up to 10 words still stops when a
@@ -1194,7 +1201,7 @@ async function handle(env, m) {
     // generic stop path would swallow the phrase) and before
     // waAllowFlow (whose armed-ask branch would read "allow" as
     // SETTING the grant).
-    if (/always\s*allow\s*(cancel|revoke|aapu|stop|off|remove|teesi|tey)|standing\s*allow\s*(cancel|aapu|stop)/i.test(text)) { await waClearAlwaysGrant(env, user).catch(() => {}); await env.KV.delete(`wasetupask:${user}`).catch(() => {}); const a2 = "Always allow cancel chesa ✓ — next setup/deploy ki malli nee Allow adugutha."; const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
+    if (/always\s*allow\s*(cancel|revoke|aapu|stop|off|remove|teesi|tey|vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|ivvanu)|standing\s*allow\s*(cancel|aapu|stop|vaddu|cheyyaku)/i.test(text)) { await waClearAlwaysGrant(env, user).catch(() => {}); await env.KV.delete(`wasetupask:${user}`).catch(() => {}); await env.KV.delete(`waretrypend:${user}`).catch(() => {}); const a2 = "Always allow cancel chesa ✓ — next setup/deploy ki malli nee Allow adugutha."; const hh = await history(env, user); hh.push({ role: "user", content: text }, { role: "assistant", content: a2 }); await remember(env, user, hh); return say(env, user, a2); }
     // v99 (WA discipline): STOP is structural — handled here, before
     // every conversational flow, never by the brain. It cancels the
     // running create (flag + refund + pointers + History), and the
@@ -7193,7 +7200,7 @@ async function waStateReply(env, user, kind) {
     }
     const st = await waSetupStatusLine(env, user);
     if (st) return st;
-    return "Setup inka start avvaledu. Start cheyala? 'sare' ani cheppu — allow ikkade theeskoni nene start chestha.";
+    return "Setup inka start avvaledu. Start cheyala ante 'setup cheyu' ani cheppu — ikkade allow adigi nene start chestha.";
   } catch { return "Ippudu state check cheyyaleka pothunna — konchem sepu tarvatha malli adugu."; }
 }
 // ===== v109: REPLY-TRUTH SYSTEM (Ajju, 2026-11-17) =====
@@ -7954,6 +7961,9 @@ function negAfterMention(t, mentionRx) {
 function waSkipKind(text) {
   const t = String(text || "").toLowerCase();
   if (isCreateOrder(t) || isNoVideoEditOrder(t)) return null;
+  // dec19 allow-route probe: "allow vaddu / sare vaddu" settled the
+  // current provider as skipped — declining an Allow never skips.
+  if (/\b(always\s+)?(allow|sare|sari|ok|okay|avunu)\b[^.?!]{0,24}\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|ledhu|ledu|ivvanu)\b/.test(t)) return null;
   if (!/(skip|vaddu|vadilesey|vadile|vadali|leave|next\s*(ki|provider|di)|inkoti\s+try|vere\s+provider)/i.test(t)) return null;
   // dec19 loop probe: "groq skip cheyyaku" / "skip vaddu" still
   // settled the current provider; "app test vaddu" / "status
@@ -8304,6 +8314,153 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   return "Allow theeskunna ✓ Setup start chesa — motham nene chestha. Account kavali ante mini lo nene drive chestha — OTP connected email nunchi nene, Yes clicks kuda naave. Progress ikkade cheptha.";
 }
 const WA_ALLOW_RX = /^\s*(sare|sari|ok|okay|allow|avunu|haa|cheyu|cheyyi|start\s*cheyu|proceed|yes)\s*[.!]*\s*$/i;
+
+// dec19 allow/status routing probe: the grant was ONE bare word only
+// (WA_ALLOW_RX / app regexes) — "ok allow cheyu", "allow cheyu",
+// "sare cheyu" and long affirmations granted NOTHING on either
+// surface and fell to the brain while the ask stayed armed;
+// "always allow vaddu/cheyyaku" SET the standing grant and started
+// setup; a kind-named allow ("server setup allow cheyu") fresh-
+// started that kind while a different ask was pending; kind-named
+// status ("video status" over a keys chain, "app build status"
+// starting a fresh build, "keys status enti" getting the key-value
+// refusal) answered for the wrong kind or started work. One shared
+// affirmation/decline/status-kind reader for WA + app chat now.
+function allowKindsInText(text) {
+  const t = String(text || "").toLowerCase();
+  const kinds = [];
+  const named = (kind, rx) => { const m = t.match(rx); if (m && !/^\s*(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu)\b/.test(t.slice(m.index + m[0].length))) kinds.push(kind); };
+  named("supabase", /\bsupabase\b/);
+  named("server", /\bservers?\b|\bcloudflare\b/);
+  named("app", /\b(app|application|frontend)\b/);
+  named("video", /\b(video|reel|short)\b/);
+  named("keys", /\b(api\s*)?keys?\b|\b(groq|openrouter|gemini|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels)\b/);
+  named("setup", /\bsetup\b|\bset\s*up\b/);
+  return [...new Set(kinds)];
+}
+function isAllowDecline(text) {
+  const t = String(text || "").trim().toLowerCase();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  const m = t.match(/\b(always\s+)?(allow|sare|sari|ok|okay|avunu)\b([^.?!]*)$/);
+  if (!m) return null;
+  const rest = m[3] || "";
+  const neg = rest.match(/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu|ledhu|ledu|ivvanu|ivvalenu|never)\b|don't|\bdo\s+not\b/);
+  if (!neg) return null;
+  // a fresh affirmation AFTER the negation is the last word
+  if (/\b(allow|sare|sari|ok|okay|avunu|yes)\b/.test(rest.slice(neg.index + neg[0].length))) return null;
+  return { kinds: allowKindsInText(t), always: /\balways\s+allow\b/.test(t) };
+}
+function isAllowAffirmation(text) {
+  const t = String(text || "").trim().toLowerCase();
+  if (!t || t.split(/\s+/).length > 10 || /\?/.test(t)) return null;
+  if (isAllowDecline(t)) return null;
+  if (/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu|ledhu|ledu|ivvanu|aapu|aapeyi|aapeyyi|aapey|stop|cancel|never|enti|ela|enduku|ayindha|ayyindha|status|progress)\b|don't/.test(t)) return null;
+  const allowWord = /\b(allow|sare|sari|ok|okay|avunu|haa|yes)\b/.test(t);
+  const bareGo = /^(cheyu|cheyyi|chey|build\s+cheyu|build\s+cheyyi|start\s+cheyu|start\s+cheyyi|go\s+head|go\s+head\s+cheyu)\s*[.!]*$/.test(t);
+  if (!allowWord && !bareGo) return null;
+  const FILL = new Set(["sare","sari","ok","okay","avunu","haa","yes","allow","cheyu","cheyyi","chey","start","proceed","go","ahead","head","please","chesthunna","chestha","isthunna","istha","undhi","naa","neeku","ivvachu","app","application","frontend","build","setup","set","up","server","servers","keys","key","api","supabase","video","reel","short","always","grant","permission","okkasari","ippudu","ventane","cloudflare"]);
+  const rest = t.replace(/[.!]/g, " ").split(/\s+/).filter(w => w && !FILL.has(w) && !WA_SETUP_PROVIDERS.includes(w));
+  if (rest.length) return null;
+  // "sare video cheyu / ok app build cheyu" is a fresh ORDER for
+  // that kind, not an Allow for a pending ask — a kind-named
+  // affirmation carries the allow word itself.
+  const kinds0 = allowKindsInText(t);
+  if (kinds0.length && /\b(cheyu|cheyyi|chey|build)\b/.test(t) && !/\ballow\b/.test(t)) return null;
+  return { kinds: allowKindsInText(t), always: /\balways\s+allow\b/.test(t), allowWord };
+}
+function allowKindLabel(kind, en) {
+  const L = { keys: en ? "API keys setup" : "API keys setup", setup: "setup", server: en ? "server setup" : "server setup", app: en ? "app build" : "app build", supabase: "Supabase setup", video: "video", wholetask: en ? "the whole task" : "motham pani" };
+  return L[kind] || kind;
+}
+function allowMismatchReply(pendingKind, namedKinds, en) {
+  const named = namedKinds.map(k => allowKindLabel(k, en)).join(", ");
+  return en
+    ? `I did not start ${named} — the Allow I am waiting for is for ${allowKindLabel(pendingKind, en)}. Say "sare" for that, or give the ${named} order clearly as its own order.`
+    : `${named} start cheyyaledhu — nenu wait chesthunna Allow ${allowKindLabel(pendingKind, en)} kosam. Daaniki 'sare' cheppu, leda ${named} order ni separate order ga clear ga cheppu.`;
+}
+function kindStatusKind(text) {
+  const t = String(text || "").trim().toLowerCase();
+  if (!t || t.split(/\s+/).length > 8) return null;
+  if (isCreateOrder(t) || isNoVideoEditOrder(t)) return null;
+  const STAT = /(status|progress|ayindha|ayyindha|ayipoyindha|em\s+ayindhi|complete|ekkada\s+varaku|entha\s+percent|percent|ready\s+ah|done\s+ah)/i;
+  if (!STAT.test(t)) return null;
+  if (negAfterMention(t, new RegExp(STAT.source, "gi"))) return null;
+  if (/\b(cheyu|cheyyi|create|make|build\s+cheyu|start)\b/.test(t) && !/\bstatus\b/.test(t)) return null;
+  const kinds = allowKindsInText(t).filter(k => k !== "setup" || !allowKindsInText(t).some(x => x !== "setup"));
+  if (!kinds.length) return null;
+  return kinds[0];
+}
+// Kind-specific status: the ASKED kind answers from its own record —
+// never another running kind dressed as the answer, and a kind that
+// is not running says so plainly (naming what IS running, if any).
+async function kindStatusReply(env, user, kind, lang) {
+  const en = lang === "en";
+  const pend = async k => { const id = await env.KV.get(`chatpending:${user}:${k}`).catch(() => null); return id ? parseRec(await env.KV.get(`chatjob:${id}`).catch(() => null)) : null; };
+  const chain = parseRec(await env.KV.get(`setupchain:${user}`).catch(() => null));
+  const otherLive = async () => {
+    const live = [];
+    if (chain && kind !== "keys" && kind !== "setup" && !(kind === "server" && chain.serverOnly)) live.push(chain.serverOnly ? "server setup" : "keys setup");
+    const aj = await agentJobFor(env, user).catch(() => null);
+    if (aj && ["queued", "running"].includes(aj.state) && kind !== "app") live.push("app build");
+    if ((await env.KV.get(`busy:${user}`).catch(() => null)) && kind !== "video") live.push("video");
+    return live.length ? (en ? ` Running now: ${[...new Set(live)].join(", ")}.` : ` Ippudu nadusthundhi: ${[...new Set(live)].join(", ")}.`) : "";
+  };
+  const notRunning = async label => (en ? `${label} is not running right now — nothing of that kind is in progress.` : `${label} ippudu run avvatledhu — aa pani progress lo ledhu.`) + await otherLive();
+  try {
+    if (kind === "keys" || kind === "setup") {
+      if (chain && chain.serverOnly && kind === "keys") return notRunning("API keys setup");
+      return waStateReply(env, user, kind === "keys" ? "keys" : "setup");
+    }
+    if (kind === "server") {
+      if (chain && chain.serverOnly) return waSetupProgressLine(env, user, chain);
+      const rec = await pend("server");
+      if (rec && ["pending", "running"].includes(rec.state || "pending")) return (en ? `Server setup is pending${rec.blocker ? ` (${rec.blocker})` : ""} — it is my work, saved, not finished yet. I will report here.` : `Server setup pending lo undhi${rec.blocker ? ` (${rec.blocker})` : ""} — adhi naa pani, save ayyindhi, inka finish avvaledu. Ayyaka ikkade cheptha.`);
+      const plan = await fullstackPlanGet(env, user).catch(() => null);
+      const st = plan && (plan.stages || []).find(x => x.id === "server");
+      if (st && ["pending", "running", "blocked"].includes(st.status)) return en ? `Server stage of your fullstack plan: ${st.status}${st.blocker ? ` (${st.blocker})` : ""}.` : `Fullstack plan lo server stage: ${st.status}${st.blocker ? ` (${st.blocker})` : ""}.`;
+      const sl = await serversList(env, user).catch(() => ({ servers: [] }));
+      if (sl.servers && sl.servers.length) return (en ? `Your server is set up (${sl.servers.map(x => x.name || x.id).join(", ")}) — no server setup is running now.` : `Nee server setup ayyi undhi (${sl.servers.map(x => x.name || x.id).join(", ")}) — ippudu server setup run avvatledhu.`) + await otherLive();
+      return notRunning(en ? "Server setup" : "Server setup");
+    }
+    if (kind === "supabase") {
+      const rec = await pend("supabase");
+      if (rec && ["pending", "running"].includes(rec.state || "pending")) return en ? `Supabase setup is pending${rec.blocker ? ` (${rec.blocker})` : ""} — saved as my work, not configured yet, I won't fake it.` : `Supabase setup pending lo undhi${rec.blocker ? ` (${rec.blocker})` : ""} — naa pani ga save ayyindhi, inka configure avvaledu, fake cheppanu.`;
+      const w = await supabaseWiring(env, user).catch(() => null);
+      if (w) return (en ? `Supabase is connected (project ${w.name || w.ref}) — no Supabase setup is running now.` : `Supabase connect ayyi undhi (project ${w.name || w.ref}) — ippudu Supabase setup run avvatledhu.`) + await otherLive();
+      return notRunning("Supabase setup");
+    }
+    if (kind === "app") {
+      const aj = await agentJobFor(env, user).catch(() => null);
+      if (aj && ["queued", "running"].includes(aj.state)) return agentStatusLine(aj, lang);
+      const intake = parseRec(await env.KV.get(`appintake:${user}`).catch(() => null));
+      if (intake && Date.now() - (intake.at || 0) <= 86400000) return intake.step >= 3
+        ? (en ? "Your app plan is ready and waiting for your one Allow — say \"allow\" and I build it myself." : "Nee app plan ready, nee okka Allow kosam wait chesthundhi — 'allow' cheppu, nene build chestha.")
+        : (en ? "App build has not started — I am still collecting your answers for the plan. Answer the last question and I will show the plan." : "App build inka start avvaledu — plan kosam nee answers theeskuntunna. Last question ki answer cheppu, plan chupistha.");
+      const plan = await fullstackPlanGet(env, user).catch(() => null);
+      const fst = plan && (plan.stages || []).find(x => x.id === "frontend");
+      if (fst && ["pending", "running", "blocked"].includes(fst.status)) return en ? `App stage of your fullstack plan: ${fst.status}${fst.blocker ? ` (${fst.blocker})` : ""}.` : `Fullstack plan lo app stage: ${fst.status}${fst.blocker ? ` (${fst.blocker})` : ""}.`;
+      const rec = await pend("app");
+      if (rec && ["pending", "running"].includes(rec.state || "pending")) return en ? "App build is pending — saved as my work, not started yet. I will report here." : "App build pending lo undhi — naa pani ga save ayyindhi, inka start avvaledu. Ayyaka ikkade cheptha.";
+      if (aj) return agentStatusLine(aj, lang);
+      return notRunning(en ? "App build" : "App build");
+    }
+    if (kind === "video") {
+      const busyNow = await env.KV.get(`busy:${user}`).catch(() => null);
+      const appjob = parseRec(await env.KV.get(`appjob:${user}`).catch(() => null));
+      if (busyNow || appjob) {
+        const mins = appjob && appjob.at ? Math.max(0, Math.round((Date.now() - appjob.at) / 60000)) : 0;
+        const topic = appjob && appjob.brief ? String(appjob.brief).replace(/^(AUTO|topic[:\s]*)/i, "").slice(0, 80) : "";
+        return en ? `Your video is still being made${topic ? ` — ${topic}` : ""}. Started ${mins} min ago; I will send it here when ready.` : `Nee video inka tayaru avuthondi${topic ? ` — ${topic}` : ""}. Start ayyi ${mins} min ayindhi. Ready ayina ventane ikkade pampistha.`;
+      }
+      const last = (await histList(env, user, 1).catch(() => []))[0];
+      if (last && last.state === "done") return (en ? "Your last video is ready — it is in History." : "Nee last video ready ayyindhi — History lo undhi, akkada nunchi chudachu.") + await otherLive();
+      if (last && last.state === "failed") return (en ? "The last video failed on the machine. Say the word and I start it again." : "Last video machine daggara fail ayyindhi. Cheppu, malli start chestha.") + await otherLive();
+      if (last && last.state === "cancelled") return (en ? "The last video was cancelled — tell me a topic for a new one." : "Last video cancel ayyindhi — kotthadhi kavali ante topic cheppu.") + await otherLive();
+      return notRunning("Video");
+    }
+  } catch {}
+  return waJobStatusReply(env, user);
+}
 // The WA allow flow: Julie asked the allow in this chat -> the user's
 // bare "sare/ok/allow" IS the grant (recorded as setupconsent, the
 // one allow) -> the chain starts. If no email is on file, that ONE
@@ -8331,10 +8488,37 @@ async function waAllowFlow(env, user, text) {
   const ask0 = parseRec(await env.KV.get(`wasetupask:${user}`));
   const ask = freshPendingAsk(ask0) ? ask0 : null;
   if (ask0 && !ask) await env.KV.delete(`wasetupask:${user}`).catch(() => {});
+  // dec19 allow-route probe: declining the armed ask ("allow vaddu /
+  // sare cheyyaku / allow ivvanu", bare vaddu/ledhu) disarms THAT ask
+  // only — pre-fix it skipped the current provider, stopped
+  // everything, or left the ask armed for a later stray "sare".
+  if (ask && (isAllowDecline(t) || /^\s*(vaddu|vaddhu|oddu|ledhu|ledu|kaadhu|kadhu|no|nope)\s*[.!?]*\s*$/i.test(t))) {
+    await env.KV.delete(`wasetupask:${user}`).catch(() => {}); await env.KV.delete(`waretrypend:${user}`).catch(() => {});
+    return "Sare, setup start cheyyaledhu. Kavali ante 'setup cheyu' ani cheppu, ikkade adugutha.";
+  }
   // v110: a typed "always allow" while the ask is armed = the card's
   // Always-allow button: standing grant recorded, then the grant.
-  if (ask && /always\s*allow/i.test(t) && !/(cancel|revoke|aapu|stop|off|remove|teesi|tey)/i.test(t)) { await waSetAlwaysGrant(env, user).catch(() => {}); const r = await waGrantSetup(env, user); return `Always allow pettukunna ✓ — future lo setup/deploy asks malli adagakunda chestha, ayyina prathi pani ikkade cheptha.\n${r}`; }
-  if (ask && WA_ALLOW_RX.test(t)) return waGrantSetup(env, user);
+  // dec19: multi-word affirmations grant too; a kind named other
+  // than keys/setup never grants this ask and starts nothing.
+  { const aff = isAllowAffirmation(t);
+    if (ask && aff) {
+      const wrong = aff.kinds.filter(k => k !== "keys" && k !== "setup");
+      if (wrong.length) return allowMismatchReply("keys", wrong, false);
+      if (aff.always) { await waSetAlwaysGrant(env, user).catch(() => {}); const r = await waGrantSetup(env, user); return `Always allow pettukunna ✓ — future lo setup/deploy asks malli adagakunda chestha, ayyina prathi pani ikkade cheptha.\n${r}`; }
+      return waGrantSetup(env, user);
+    }
+    if (!ask && aff && aff.allowWord && !aff.kinds.length) {
+      // No armed ask: an allow-word is answered from records, never
+      // the brain inventing a grant — but a bare sare/ok in ordinary
+      // chat (answering Julie's own question) is not hijacked unless
+      // work is live or the last reply was itself an allow ask.
+      if (await env.KV.get(`setupchain:${user}`)) return waJobStatusReply(env, user);
+      const fin0 = parseRec(await env.KV.get(`setupdone:${user}`));
+      if (fin0 && fin0.at && Date.now() - fin0.at < 10 * 60000) return waJobStatusReply(env, user);
+      if (/\ballow\b/i.test(t)) return "Ippudu pending Allow em ledhu — em pani cheyalo cheppu (setup, keys, server, app, video), adhe nene start chestha.";
+      try { const hh = await history(env, user); const lastA = [...hh].reverse().find(x => x.role === "assistant");
+        if (lastA && /allow|sare/i.test(String(lastA.content || ""))) return "Aa Allow ippudu pending lo ledhu — em pani cheyalo malli okka line lo cheppu, adhe nene start chestha."; } catch {}
+    } }
   // v115 (consent is a SINGLE edge): after "start chesa", a stray
   // acknowledgement ("sare", "ok", "K", "dheeniki ok chepa anthe") is
   // NOT a new gate — pre-fix it fell through to the brain, which
@@ -14325,6 +14509,10 @@ async function appIntakeHandle(env, u, raw, lang) {
   const en = lang === "en";
   const rec = parseRec(await env.KV.get(`appintake:${u.n}`).catch(() => null));
   if (!rec || Date.now() - (rec.at || 0) > 86400000) return null;
+  // dec19 allow/status probe: a kind-named status mid-intake was
+  // swallowed as an intake answer — it falls through to the status
+  // reporter and the intake stays open.
+  if (kindStatusKind(raw)) return null;
   if (/^\s*(vaddu|vaddhu|aapu|aapeyi|aapeyyi|aapey|aapandi|stop|cancel|oddu)(\s+(le|cheyu|cheyyi|cheyyandi))?\s*[.!]*$/i.test(raw)
     || /^\s*(app\s+)?(build\s+)?(cheyyaku|cheyaku|cheyyakandi)\s*[.!]*$/i.test(raw)
     || /^\s*(nuvve|nuve|nuvvu)\s+(build|decide|chesko|cheyu|cheyyi)\s+(cheyyaku|cheyaku|cheyyakandi)\s*[.!]*$/i.test(raw)) {
@@ -14360,7 +14548,19 @@ async function appIntakeHandle(env, u, raw, lang) {
       return null;
     } }
   if (rec.step >= APP_INTAKE_Q.length) { // plan shown, waiting Allow/change
-    if (/^(sare|sari|allow|avunu|ok|okay|yes|go\s*head|cheyu|cheyyi|build\s+cheyu)\s*[.!]*$/i.test(raw)) return appIntakeBuild(env, u, lang, rec);
+    // dec19 allow-route probe: "ok allow cheyu" was appended as a
+    // plan change (no build), "allow vaddu" kept the plan armed,
+    // and "server setup allow cheyu" could not grant this plan.
+    if (isAllowDecline(raw) || /^\s*(vaddu|vaddhu|oddu|ledhu|ledu|kaadhu|kadhu|no|nope)\s*[.!?]*\s*$/i.test(raw)) {
+      await env.KV.delete(`appintake:${u.n}`).catch(() => {});
+      return { reply: en ? "Okay, stopped — nothing started. Tell me again whenever you want the app." : "Sare, aapesa — em start cheyyaledhu. App malli kavali ante cheppu.", intent: "app-intake", pending: false };
+    }
+    { const aff = isAllowAffirmation(raw);
+      if (aff) {
+        const wrong = aff.kinds.filter(k => k !== "app" && k !== "setup");
+        if (wrong.length) return { reply: allowMismatchReply("app", wrong, en), intent: "app-intake", pending: true, needs_allow: true, app_plan: true };
+        return appIntakeBuild(env, u, lang, rec);
+      } }
     rec.answers = [...(rec.answers || []), raw.slice(0, 600)]; rec.at = Date.now();
     await env.KV.put(`appintake:${u.n}`, JSON.stringify(rec), { expirationTtl: 86400 });
     return { reply: appIntakePlanText(rec, en), intent: "app-intake", pending: true, needs_allow: true, app_plan: true };
@@ -14565,11 +14765,19 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   {
     const wtAsk0 = parseRec(await env.KV.get(`chatsetupask:${u.n}`));
     const wtAsk = freshPendingAsk(wtAsk0) && wtAsk0.kind === "wholetask" && Array.isArray(wtAsk0.stages) ? wtAsk0 : null;
-    if (wtAsk && /^(sare|sari|allow|avunu|ok|okay|yes|go\s*head|cheyu|cheyyi)\s*[.!]*$/i.test(raw)) {
+    // dec19 allow-route probe: multi-word affirmations grant, a
+    // kind named outside the plan's stages grants nothing and
+    // starts nothing, and declining disarms only this ask.
+    if (wtAsk && isAllowAffirmation(raw)) {
+      const aff = isAllowAffirmation(raw);
+      const stageOf = { server: "server", keys: "keys", setup: "keys", supabase: "supabase", app: "frontend" };
+      const wrong = aff.kinds.filter(k => !stageOf[k] || !wtAsk.stages.includes(stageOf[k]));
+      if (wrong.length) return { reply: allowMismatchReply("wholetask", wrong, en), intent: "wholetask", pending: true, needs_allow: true };
       await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
       return wholeTaskStart(env, u, lang, wtAsk.request || "", wtAsk.stages, "chat-allow");
     }
-    if (wtAsk && /\b(vaddu|aapu|stop|cancel)\b/i.test(raw)) {
+    if (wtAsk && (isAllowDecline(raw) || /^\s*(vaddu|vaddhu|oddu|ledhu|ledu|kaadhu|kadhu|no|nope|aapu|aapeyi|aapeyyi|stop|cancel)\s*[.!?]*\s*$/i.test(raw)
+      || (raw.split(/\s+/).length <= 4 && /\b(vaddu|aapu|aapeyi|aapeyyi|stop|cancel)\b/i.test(raw) && !allowKindsInText(raw).length))) {
       await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
       return { reply: en ? "Okay, I stopped — nothing started. Tell me again whenever you want it." : "Sare, aapesa — em start cheyyaledhu. Malli kavali ante cheppu.", intent: "wholetask", pending: false };
     }
@@ -14579,20 +14787,37 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     const ask = freshPendingAsk(ask0) && (!ask0.kind || ask0.kind === "keys") && (!ask0.scope || ask0.scope === "keys") ? ask0 : null;
     if (ask0 && !ask) await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
     if (ask && ask.needsEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) && raw.length <= 120) return chatStartKeys(env, u, lang, ask.providers || null, raw.toLowerCase(), scopedChatConsent("keys", { source: "fresh-pending-ask", providers: ask.providers || null }));
-    if (/^(sare|sari|allow|avunu|ok|okay|yes)\s*[.!]*$/i.test(raw)) {
-      if (!ask) {
-        // Bare Allow after a chat order (2026-12-19): the order itself
-        // was the one whole-task Allow, already saved. Answer instantly
-        // from records — never fall through to the brain (slow model
-        // call timed out, app retried, message stuck Sending + false
-        // can't-reach banner while the server was healthy).
-        const pendId = await env.KV.get(`chatpending:${u.n}:server`).catch(() => null);
-        const chain = await env.KV.get(`setupchain:${u.n}`).catch(() => null);
-        if (chain || pendId) return { reply: en ? "Allow saved ✓ — that one Allow covers the whole task until it is finished and tested. The server work is mine and already running; you don't need to do anything." : "Allow save ayyindhi ✓ — aa okka Allow motham pani finish ayyi test ayye varaku saripothundhi. Server pani naadhe, already nadusthundhi; nuvvu em cheyyalsina pani ledhu.", intent: "server", pending: true };
-        return { reply: en ? "Allow saved ✓ — tell me the work in one line and I will do the whole thing myself." : "Allow save ayyindhi ✓ — pani okka line lo cheppu, motham nene chestha.", intent: "allow", pending: false };
-      }
-      return chatStartKeys(env, u, lang, ask.providers || null, null, scopedChatConsent("keys", { source: "fresh-pending-ask", providers: ask.providers || null }));
+    // dec19 allow-route probe (app parity with WA): declining the
+    // armed keys ask disarms it; a kind-named allow for another kind
+    // starts nothing; multi-word affirmations grant this ask.
+    if (ask && (isAllowDecline(raw) || /^\s*(vaddu|vaddhu|oddu|ledhu|ledu|kaadhu|kadhu|no|nope)\s*[.!?]*\s*$/i.test(raw))) {
+      await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
+      return { reply: en ? "Okay, I did not start the setup. Say \"setup cheyu\" whenever you want it and I will ask here." : "Sare, setup start cheyyaledhu. Kavali ante 'setup cheyu' ani cheppu, ikkade adugutha.", intent: "keys", pending: false };
     }
+    { const aff = isAllowAffirmation(raw);
+      if (aff && (aff.allowWord || ask) && !aff.kinds.length) {
+        if (!ask) {
+          // Bare Allow after a chat order (2026-12-19): answer
+          // instantly from records, never the brain. dec19 probe:
+          // the old line claimed "Allow saved / server running" for
+          // a KEYS chain and with nothing pending at all — the
+          // reply now names the work actually on record, and with
+          // nothing pending an allow-word says so plainly while a
+          // bare sare/ok stays ordinary chat for the brain.
+          const pendId = await env.KV.get(`chatpending:${u.n}:server`).catch(() => null);
+          const chain = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null));
+          if ((chain && chain.serverOnly) || pendId) return { reply: en ? "Allow saved ✓ — that one Allow covers the whole task until it is finished and tested. The server work is mine and already running; you don't need to do anything." : "Allow save ayyindhi ✓ — aa okka Allow motham pani finish ayyi test ayye varaku saripothundhi. Server pani naadhe, already nadusthundhi; nuvvu em cheyyalsina pani ledhu.", intent: "server", pending: true };
+          if (chain) return { reply: (en ? "Allow noted ✓ — the keys setup is already running; that one Allow covers it until finished. " : "Allow theeskunna ✓ — keys setup already nadusthundhi; aa okka Allow finish ayye varaku saripothundhi. ") + await waSetupProgressLine(env, u.n, chain), intent: "keys", pending: true };
+          if (/\ballow\b/i.test(raw)) return { reply: en ? "There is no pending Allow right now — tell me the work in one line (setup, keys, server, app, video) and I will do the whole thing myself." : "Ippudu pending Allow em ledhu — pani okka line lo cheppu (setup, keys, server, app, video), motham nene chestha.", intent: "allow", pending: false };
+          return null;
+        }
+        return chatStartKeys(env, u, lang, ask.providers || null, null, scopedChatConsent("keys", { source: "fresh-pending-ask", providers: ask.providers || null }));
+      }
+      if (ask && aff && aff.kinds.length) {
+        const wrong = aff.kinds.filter(k => k !== "keys" && k !== "setup");
+        if (wrong.length) return { reply: allowMismatchReply("keys", wrong, en), intent: "keys", pending: true, needs_allow: true };
+        return chatStartKeys(env, u, lang, ask.providers || null, null, scopedChatConsent("keys", { source: "fresh-pending-ask", providers: ask.providers || null }));
+      } }
   }
   // dec19 loop app-chat parity: stop / skip / resume / retry /
   // status during setup existed on WA only — in app chat "aapu"
@@ -14614,12 +14839,36 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     if (waResumeKind(raw)) return { reply: await waResumeReply(env, u.n, lang), intent: "resume", pending: true };
     if (waRetryKind(raw)) return { reply: await appRetryReply(env, u.n, lang), intent: "retry", pending: true };
   }
+  // dec19 allow-route probe: a kind-named allow with NO pending ask
+  // is that kind's order+Allow in one line — setup/provider allow
+  // starts the keys work directly (no second card), video allow
+  // with no pending video ask starts nothing and says so. Server/
+  // app/supabase allow keep the explicit-order routes below.
+  { const aff = isAllowAffirmation(raw);
+    if (aff && aff.kinds.length && !aff.kinds.some(k => ["server", "app", "supabase"].includes(k))) {
+      if (aff.kinds.every(k => k === "video")) return { reply: en ? "There is no pending video Allow — tell me the video topic and I will start it myself." : "Pending video Allow em ledhu — video topic cheppu, nene start chestha.", intent: "allow", pending: false };
+      const prov = setupProviderInText(raw);
+      const providers = prov ? [prov] : null;
+      if (surface === "wa") return { reply: await waGrantSetup(env, u.n, { providers, scopedConsent: scopedChatConsent("keys", { providers }) }), intent: "keys" };
+      return chatStartKeys(env, u, lang, providers, null, scopedChatConsent("keys", { providers }), raw);
+    } }
+  // dec19 kind-specific status (both surfaces, before explicit
+  // orders): "app build status" fresh-started a build on WA,
+  // "keys status enti" got the key-value refusal, and "video/
+  // server/supabase status" answered whichever kind was running.
+  // The asked kind answers from its own record now.
+  { const ks = kindStatusKind(raw);
+    // a provider-named status ("Cerebras setup em ayindhi") keeps
+    // the provider pause route; app status over a fullstack plan
+    // keeps the plan+delivery reporter below.
+    if (ks && !setupProviderInText(raw) && !(ks === "app" && await fullstackPlanGet(env, u.n).catch(() => null)))
+      return { reply: await kindStatusReply(env, u.n, ks, lang), intent: "status", pending: false }; }
   // Fullstack status ask reads the staged plan record, never the brain.
   // Natural wording counts too (2026-12-19: "App status enti?
   // Ayindha?" fell through to a lecture card while the app job was
   // running) — but only intercept when a plan actually exists, so
   // unrelated status questions keep their normal route.
-  if (/\b(ayindha|ayyindha|ayipoyindha|status|progress|ekkada|entha|ready)\b/i.test(raw) && /\b(full[\s-]?stack|app|pani|task|server|keys|supabase|build)\b/i.test(raw)) {
+  if (/\b(ayindha|ayyindha|ayipoyindha|status|progress|ekkada|entha|ready)\b/i.test(raw) && /\b(full[\s-]?stack|app|pani|task|build)\b/i.test(raw)) {
     const plan = await fullstackAdvance(env, u.n, u, lang).catch(() => null);
     if (!plan && /\bfull[\s-]?stack\b/i.test(raw)) return { reply: en ? "No fullstack plan is on record yet — say the full order (server + Supabase + app) and I'll stage it." : "Fullstack plan inka record lo ledhu — full order cheppu (server + Supabase + app), stages ga start chestha.", intent: "fullstack", pending: true };
     if (plan) {
