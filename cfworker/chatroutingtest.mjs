@@ -80,7 +80,7 @@ const waTexts = ms => ms.filter(m => m.type === "text").map(m => m.text.body).jo
 for (const msg of ["API keys add cheyu", "setup cheyyi", "naaku kotha AI model keys kavali", "keys setup cheyu", "setup cheyu"]) {
   const u = freshUser(); const d0=dispatches.length; const r = await chat(u, msg);
   const fin=rec(`setupdone:${u.num}`);
-  check(r.json && r.json.intent === "keys" && !rec(`setupchain:${u.num}`) && fin && Object.values(fin.failReason||{}).some(x=>/official-account-required/.test(x)) && dispatches.length===d0 && /OTP connected email nunchi nene|Yes\/OTP maatrame tap/.test(r.json.reply) && !/create cheyyanu/.test(r.json.reply), `keys order safe-pending, Julie drives account in mini, OTP/Yes Julie herself: ${msg}`, {r:r.json,fin});
+  check(r.json && r.json.intent === "keys" && !rec(`setupchain:${u.num}`) && fin && Object.values(fin.failReason||{}).some(x=>/official-account-required/.test(x)) && dispatches.length===d0 && /OTP connected email nunchi nene|Yes\/OTP maatrame tap/.test(r.json.reply) && !/create cheyyanu/.test(r.json.reply) && r.json.action && r.json.action.type === "phonetask" && [...store.keys()].some(k => k.startsWith(`phonetask:${u.num}:`)), `keys order safe-pending + REAL mini task created, Julie drives account in mini, OTP/Yes Julie herself: ${msg}`, {r:r.json,fin});
 }
 { const u = freshUser(); const r = await chat(u, "Groq api key create chesi connect chesko");
   const fin=rec(`setupdone:${u.num}`); const consent=rec(`setupconsent:${u.num}`);
