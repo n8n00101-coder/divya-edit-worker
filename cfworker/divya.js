@@ -8032,18 +8032,33 @@ function wholeTaskAnswerKind(text, stages) {
 // fell to the brain. Wrong-kind messages must preserve them; an
 // own-kind stop/decline closes exactly that kind; a stage stop
 // inside a fullstack plan closes only that stage.
-const PEND_KINDS = ["fullstack", "server", "supabase", "app"];
+// dec19 pend-kind2 parity: screen-task/desktop-task/video-link-
+// setup/six-servers are real chatpending records too (chatPendingJob)
+// — pre-fix they were outside PEND_KINDS, so own/bare/anni stop and
+// own decline never closed them (zombie repeat), generic status/
+// resume said nothing running, "six servers aapu" closed the plain
+// server record instead, and "video link setup aapu" read as
+// stop-all and closed the app record.
+const PEND_KINDS = ["fullstack", "server", "supabase", "app", "screen-task", "desktop-task", "video-link-setup", "six-servers"];
+const PEND_NEW_KINDS = ["screen-task", "desktop-task", "video-link-setup", "six-servers"];
 function pendKindsInText(text) {
   const t = String(text || "").toLowerCase();
   const kinds = [];
   if (/\bfull[\s-]?stack\b/.test(t)) kinds.push("fullstack");
-  if (/\bservers?\b|\bcloudflare\b/.test(t)) kinds.push("server");
+  if (/\b(6|six|aaru)[\s-]+servers?\b|\bsix-servers\b/.test(t)) kinds.push("six-servers");
+  // "six servers" is its own kind, never the plain server record.
+  const tNoSix = t.replace(/\b(6|six|aaru)[\s-]+servers?\b/g, " ");
+  if (/\bservers?\b|\bcloudflare\b/.test(tNoSix)) kinds.push("server");
   if (/\bsupabase\b|\bbackend\b|\bdatabase\b/.test(t)) kinds.push("supabase");
   if (/\b(app|application|frontend)\b/.test(t)) kinds.push("app");
+  if (/\bscreen[\s-]task\b|\bmini\s+(task|pani)\b/.test(t)) kinds.push("screen-task");
+  if (/\bdesktop[\s-](task|pani)\b/.test(t)) kinds.push("desktop-task");
+  if (/\b(video|reel)[\s-]link[\s-]setup\b|\blink\s+setup\b|\breel\s+setup\b/.test(t)) kinds.push("video-link-setup");
   return kinds;
 }
 function pendStagesInText(text) {
-  const t = String(text || "").toLowerCase();
+  // "six servers" never names the fullstack server stage.
+  const t = String(text || "").toLowerCase().replace(/\b(6|six|aaru)[\s-]+servers?\b/g, " ");
   const st = [];
   if (/\bservers?\b|\bcloudflare\b/.test(t)) st.push("server");
   if (/\b(api\s*)?keys?\b/.test(t)) st.push("keys");
@@ -8109,9 +8124,15 @@ async function pendDeclineReply(env, user, text, lang) {
   if (!t || t.split(/\s+/).length > 6) return null;
   if (/\b(aapaku|aapoddu|aapeyaku|aapeyoddu)\b/.test(t)) return null;
   if (!/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu|ivvanu|ivvalenu)\b/.test(t)) return null;
-  if (/\b(video|reel|short|upload|post|plugin|voice|youtube|instagram|insta|account|mini|status|resume|continue|repeat|retry|browse|browser|reminder)\b/.test(t)) return null;
-  if (/\b(cheyu|cheyyi|chey|create|start)\b/.test(t)) return null;
   const kinds = pendKindsInText(t);
+  // "video link setup vaddu" / "mini task vaddu" name their own
+  // pending kind — the video/mini words are part of that name, not
+  // another kind's decline.
+  const otherWord = /\b(video|reel|short|upload|post|plugin|voice|youtube|instagram|insta|account|mini|status|resume|continue|repeat|retry|browse|browser|reminder)\b/.test(t)
+    && !(kinds.includes("video-link-setup") && !/\b(short|upload|post|plugin|voice|youtube|instagram|insta|account|mini|status|resume|continue|repeat|retry|browse|browser|reminder)\b/.test(t))
+    && !(kinds.includes("screen-task") && !/\b(video|reel|short|upload|post|plugin|voice|youtube|instagram|insta|account|status|resume|continue|repeat|retry|browse|browser|reminder)\b/.test(t));
+  if (otherWord) return null;
+  if (/\b(cheyu|cheyyi|chey|create|start)\b/.test(t)) return null;
   const stages = pendStagesInText(t);
   if (!kinds.length && !stages.includes("keys")) return null;
   const closed = await closeChatPend(env, user, kinds);
@@ -8200,7 +8221,7 @@ async function stopKindReply(env, user, text, lang) {
   // dec19 wholetask wrong-kind: a plugin/voice/account/mini-named
   // stop is that kind's alone — waStopKind read it as stop-any and
   // disarmed a waiting whole-task Allow ask. Nothing else stops.
-  if (/\b(plugin|voice|account|mini)\b/i.test(text) && /\b(aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/i.test(text) && !/\b(anni|motham|mottham|everything)\b/i.test(text)) {
+  if (/\b(plugin|voice|account|mini)\b/i.test(text) && /\b(aapu|aapeyi|aapeyyi|aapey|stop|cancel|bandh)\b/i.test(text) && !/\b(anni|motham|mottham|everything)\b/i.test(text) && !pendKindsInText(text).some(k => PEND_NEW_KINDS.includes(k))) {
     const lbl = (text.match(/\b(plugin|voice|account|mini)\b/i) || [])[1] || "plugin";
     return en ? `No ${lbl} work is running — I did not stop anything else.` : `${lbl} pani em run avvatledhu — vere pani em aapaledhu.`;
   }
@@ -8210,7 +8231,7 @@ async function stopKindReply(env, user, text, lang) {
   // work if any — pre-fix it said "run avvatledhu" and left the
   // ask armed for a stray "sare" (WA stop runs before explicit).
   { const ca = parseRec(await env.KV.get(`chatsetupask:${user}`).catch(() => null));
-    if (ca && ca.kind === "wholetask" && Array.isArray(ca.stages) && wholeTaskAnswerKind(text, ca.stages) === "own"
+    if (ca && ca.kind === "wholetask" && Array.isArray(ca.stages) && !pendKindsInText(text).some(k => PEND_NEW_KINDS.includes(k)) && wholeTaskAnswerKind(text, ca.stages) === "own"
       && /\b(app|application|frontend|servers?|supabase|database|backend|keys?|setup)\b/i.test(text)) {
       await env.KV.delete(`chatsetupask:${user}`).catch(() => {});
       await closeWholeTaskPend(env, user, "cancelled");
@@ -8236,7 +8257,7 @@ async function stopKindReply(env, user, text, lang) {
         await env.KV.delete(`appintake:${user}`).catch(() => {}); hadIntake = true;
       }
       const bstParts = [];
-      if (/\b(video|reel|short)\b/i.test(text)) { const c = await cancelActiveJob(env, user).catch(() => null); if (c) bstParts.push(stopReply(c, false)); }
+      if (/\b(video|reel|short)\b/i.test(text) && !named.includes("video-link-setup")) { const c = await cancelActiveJob(env, user).catch(() => null); if (c) bstParts.push(stopReply(c, false)); }
       const scopes = [];
       if (named.some(k => ["server", "supabase"].includes(k)) || stages.includes("keys")) scopes.push("setup");
       if (named.includes("app")) scopes.push("app");
@@ -8250,6 +8271,13 @@ async function stopKindReply(env, user, text, lang) {
         return en
           ? `Okay, stopped —${names ? ` I cancelled the pending ${names} work.` : " nothing started."} Nothing else was stopped; tell me again whenever you want it.`
           : `Sare, aapesa —${names ? ` pending ${names} pani cancel chesa.` : " em start cheyyaledhu."} Vere pani em aapaledhu; malli kavali ante cheppu.`;
+      }
+      // dec19 pend-kind2: a new-kind stop with nothing of that kind
+      // live is scoped — never fall through to stop-all/setup-ask
+      // disarm ("screen task aapu" killing the server pending).
+      if (named.length && named.every(k => PEND_NEW_KINDS.includes(k)) && !onlyCheyyakuStop(text)) {
+        const lbl = named.join(", ");
+        return en ? `No ${lbl} work is running — I did not stop anything else.` : `${lbl} pani em run avvatledhu — vere pani em aapaledhu.`;
       }
     } }
   const redo = /\b(malli|redo|again)\b/i.test(text);
@@ -8986,6 +9014,10 @@ function kindStatusKind(text) {
   if (!STAT.test(t)) return null;
   if (negAfterMention(t, new RegExp(STAT.source, "gi"))) return null;
   if (/\b(cheyu|cheyyi|create|make|build\s+cheyu|start)\b/.test(t) && !/\bstatus\b/.test(t)) return null;
+  // dec19 pend-kind2: "video link setup status" is that pending
+  // kind, not the video job; "six servers status" is not server.
+  const pk = pendKindsInText(t).filter(k => PEND_NEW_KINDS.includes(k));
+  if (pk.length) return pk[0];
   const kinds = allowKindsInText(t).filter(k => k !== "setup" || !allowKindsInText(t).some(x => x !== "setup"));
   if (!kinds.length) return null;
   return kinds[0];
@@ -9007,6 +9039,11 @@ async function kindStatusReply(env, user, kind, lang) {
   };
   const notRunning = async label => (en ? `${label} is not running right now — nothing of that kind is in progress.` : `${label} ippudu run avvatledhu — aa pani progress lo ledhu.`) + await otherLive();
   try {
+    if (PEND_NEW_KINDS.includes(kind)) {
+      const rec = await pend(kind);
+      if (rec && ["pending", "running", "blocked"].includes(rec.state || "pending")) return en ? `${kind} work is pending${rec.blocker ? ` (${rec.blocker})` : ""} — it is my work, saved, not finished yet. I will report here.` : `${kind} pani pending lo undhi${rec.blocker ? ` (${rec.blocker})` : ""} — adhi naa pani, save ayyindhi, inka finish avvaledu. Ayyaka ikkade cheptha.`;
+      return notRunning(kind);
+    }
     if (kind === "keys" || kind === "setup") {
       if (chain && chain.serverOnly && kind === "keys") return notRunning("API keys setup");
       return waStateReply(env, user, kind === "keys" ? "keys" : "setup");

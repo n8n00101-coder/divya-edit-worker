@@ -33,6 +33,7 @@ const code = [
  fn("negAfterMention"), fn("waSkipKind"), fn("waRunRestKind"), fn("waResumeKind"), fn("waRepeatKind"),
  fn("parseRec"),
  grab(/const WA_ALLOW_RX = [^;]+;/),
+ grab(/const PEND_NEW_KINDS = \[[^\]]*\];/), fn("pendKindsInText"),
  fn("allowKindsInText"), fn("isAllowDecline"), fn("isAllowAffirmation"), fn("kindStatusKind"),
  fn("isDeployOrder"), fn("isBrowseOrder"),
  "const browseJobFor=async()=>globalThis.__st.browse||null;",

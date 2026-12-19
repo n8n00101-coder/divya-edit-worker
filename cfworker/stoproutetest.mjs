@@ -38,7 +38,7 @@ const code = [
  "const agentJobFor=async()=>globalThis.__st.agent||null;",
  "const setupJournal=async()=>{}; const putSetupDone=async()=>true;",
  fn("waStopBrowserJob"), fn("closeWholeTaskPend"), fn("wholeTaskAnswerKind"),
- grab(/const PEND_KINDS = \[[^\]]*\];/), fn("pendKindsInText"), fn("pendStagesInText"), fn("closeChatPend"),
+ grab(/const PEND_KINDS = \[[^\]]*\];/), grab(/const PEND_NEW_KINDS = \[[^\]]*\];/), fn("pendKindsInText"), fn("pendStagesInText"), fn("closeChatPend"),
  "const fullstackPlanSave=async(env,plan)=>plan;", fn("closeFullstackStage"), fn("pendLiveKinds"), fn("onlyCheyyakuStop"),
  fn("disarmSetupAsks"), fn("stopKindReply"), fn("negStopReply"),
 ].join("\n");

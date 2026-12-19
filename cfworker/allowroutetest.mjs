@@ -24,6 +24,7 @@ const code = [
  fn("parseRec"), grab(/const PENDING_ASK_FRESH_MS = [^;]+;/), fn("freshPendingAsk"),
  grab(/const WA_ALLOW_RX = [^;]+;/),
  fn("allowKindsInText"), fn("isAllowDecline"), fn("isAllowAffirmation"),
+ grab(/const PEND_NEW_KINDS = \[[^\]]*\];/), fn("pendKindsInText"),
  fn("allowKindLabel"), fn("allowMismatchReply"), fn("kindStatusKind"),
  // status/allow executor stubs via globalThis.__st
  "const waStateReply=async(env,user,kind)=>'STATE:'+kind;",
