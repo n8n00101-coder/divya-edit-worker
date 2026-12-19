@@ -3061,6 +3061,15 @@ def _cf_deploy_and_seed(job, token, account_id, missing):
         try:
             _sec_ok = cf_set_secret(token, account_id, "RUNNER_KEY", seed.get("runnerKey") or "", script_name=_name)
             _sec_ok = cf_set_secret(token, account_id, "APP_KEK", seed.get("appKek") or "", script_name=_name) and _sec_ok
+            # Backup nunchi kuda provision dispatch avvali ante GH creds
+            # kavali (backup-4 root 2026-12-19: GH_TOKEN lekapothe
+            # "setup machine ready ledu" ani aagipothundhi).
+            if seed.get("ghToken"):
+                cf_set_secret(token, account_id, "GH_TOKEN", seed.get("ghToken") or "", script_name=_name)
+            if seed.get("ghRepo"):
+                cf_set_secret(token, account_id, "GH_REPO", seed.get("ghRepo") or "", script_name=_name)
+            if seed.get("setupRef"):
+                cf_set_secret(token, account_id, "SETUP_REF", seed.get("setupRef") or "", script_name=_name)
             if not _sec_ok:
                 extra["seed_error"] = "backup secret set failed (RUNNER_KEY/APP_KEK) — seed cannot authenticate"
             rs = httpx.post(server_url + "/bootstrap/seed",

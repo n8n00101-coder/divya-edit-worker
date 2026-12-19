@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-19-multicloud-1";
+const JULIE_BUILD = "2026-12-19-newserver-1";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -20777,7 +20777,7 @@ async function serversProvision(env, u, body, lang) {
   // continues on the backup with the SAME login. Video job history
   // does not carry over. The bundle rides the runner channel only
   // (setup/runner/job) and is stripped from every app response.
-  const seed = { user: u.n, acct: u.acct || null, sessTok: u.tok || "", sessVal: u.tok ? (await env.KV.get(`sess:${u.tok}`)) || "" : "", keys: {}, umodel: (await env.KV.get(`umodel:${u.n}`)) || "", umem: (await env.KV.get(`umem:${u.n}`)) || "", h: (await env.KV.get(`h:${u.n}`)) || "", hmem: (await env.KV.get(`hmem:${u.n}`)) || "", instr: (await env.KV.get(`instr:${u.n}`)) || "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "" };
+  const seed = { user: u.n, acct: u.acct || null, sessTok: u.tok || "", sessVal: u.tok ? (await env.KV.get(`sess:${u.tok}`)) || "" : "", keys: {}, umodel: (await env.KV.get(`umodel:${u.n}`)) || "", umem: (await env.KV.get(`umem:${u.n}`)) || "", h: (await env.KV.get(`h:${u.n}`)) || "", hmem: (await env.KV.get(`hmem:${u.n}`)) || "", instr: (await env.KV.get(`instr:${u.n}`)) || "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "", ghToken: env.GH_TOKEN || "", ghRepo: env.GH_REPO || "", setupRef: env.SETUP_REF || "" };
   // Audit-C (carry gaps): seed EVERY provider key the user sealed, not
   // just 4 — a backup missing the user's cerebras/cloudflare/supabase
   // keys silently downgrades or re-asks setup after a shift.
@@ -23035,7 +23035,7 @@ async function cfDirectDeploy(env, n, email, serverName, curServers) {
   if (!sub) return { ok: false, error: "account subdomain dorakaledhu" };
   const base = `https://${serverName}.${sub}.workers.dev`;
   // Seed: account/session/keys/pool so shift ayina login/chat continue.
-  const seed = { user: n, acct: { email, name: "", phone: "" }, sessTok: "", sessVal: "", keys: {}, umodel: (await env.KV.get(`umodel:${n}`).catch(() => null)) || "", umem: (await env.KV.get(`umem:${n}`).catch(() => null)) || "", h: "", hmem: (await env.KV.get(`hmem:${n}`).catch(() => null)) || "", instr: (await env.KV.get(`instr:${n}`).catch(() => null)) || "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "" };
+  const seed = { user: n, acct: { email, name: "", phone: "" }, sessTok: "", sessVal: "", keys: {}, umodel: (await env.KV.get(`umodel:${n}`).catch(() => null)) || "", umem: (await env.KV.get(`umem:${n}`).catch(() => null)) || "", h: "", hmem: (await env.KV.get(`hmem:${n}`).catch(() => null)) || "", instr: (await env.KV.get(`instr:${n}`).catch(() => null)) || "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "", ghToken: env.GH_TOKEN || "", ghRepo: env.GH_REPO || "", setupRef: env.SETUP_REF || "" };
   for (const [prov] of KEYLIST_PROVIDERS) { const f = await openKeyAny(env, n, prov, email).catch(() => ({ key: "" })); if (f.key) seed.keys[prov] = f.key; }
   const pool = [...(curServers || [])];
   if (!pool.some(sv => String(sv.base || "").includes("://" + serverName + "."))) pool.push({ base: base + "/api", name: serverName, accountId });
@@ -23045,6 +23045,12 @@ async function cfDirectDeploy(env, n, email, serverName, curServers) {
   seed.tokpool = (await env.KV.get(`tokp:${n}`).catch(() => null)) || "";
   if (env.RUNNER_KEY) await api("PUT", `/accounts/${accountId}/workers/scripts/${serverName}/secrets`, { name: "RUNNER_KEY", type: "secret_text", text: env.RUNNER_KEY }).catch(() => null);
   if (env.APP_KEK) await api("PUT", `/accounts/${accountId}/workers/scripts/${serverName}/secrets`, { name: "APP_KEK", type: "secret_text", text: env.APP_KEK }).catch(() => null);
+  // Backup kuda provision dispatch cheyyali ante GH_TOKEN/GH_REPO kavali —
+  // seed cheyyakapothe backup "setup machine ready ledu" ani aagipothundhi
+  // (backup-4 live root, 2026-12-19). Same trust: runner-key seed route.
+  if (env.GH_TOKEN) await api("PUT", `/accounts/${accountId}/workers/scripts/${serverName}/secrets`, { name: "GH_TOKEN", type: "secret_text", text: env.GH_TOKEN }).catch(() => null);
+  if (env.GH_REPO) await api("PUT", `/accounts/${accountId}/workers/scripts/${serverName}/secrets`, { name: "GH_REPO", type: "secret_text", text: env.GH_REPO }).catch(() => null);
+  if (env.SETUP_REF) await api("PUT", `/accounts/${accountId}/workers/scripts/${serverName}/secrets`, { name: "SETUP_REF", type: "secret_text", text: env.SETUP_REF }).catch(() => null);
   let seeded = false;
   try {
     const rs = await fetch(base + "/api/bootstrap/seed", { method: "POST", headers: { "x-runner-key": env.RUNNER_KEY || "", "Content-Type": "application/json" }, body: JSON.stringify({ seed }) });
