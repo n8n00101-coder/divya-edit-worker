@@ -379,6 +379,21 @@ for _o,_present,_absent in (
  ("music continue cheyyaku, captions play avvakudadhu",
   ("music","music OFF"),("music","music ON")),
  ("music continue cheyyi kaadhu, music vaddu",
+  ("music","music OFF"),("music","music ON")),
+ # aagakudadhu/aagakunda-undali/nadusthu-undali (must not
+ # stop / keep running = ON) forms were dropped:
+ # "no music, music aagakudadhu" stayed OFF.
+ ("no music, music aagakudadhu",
+  ("music","music ON"),("music","music OFF")),
+ ("music aagakunda undali, captions aagipokudadhu",
+  ("music","music ON"),("music","music OFF")),
+ ("music nadusthu undali, captions nadavali",
+  ("music","music ON"),("music","music OFF")),
+ ("no music, music nadustune undali",
+  ("music","music ON"),("music","music OFF")),
+ ("music aagipokunda undali",
+  ("music","music ON"),("music","music OFF")),
+ ("music aagakudadhu kaadhu, music vaddu",
   ("music","music OFF"),("music","music ON"))):
  _got={(r["type"],r["value"]) for r in
        spec_engine.extract_deterministic(_o)}

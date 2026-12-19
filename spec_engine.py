@@ -400,6 +400,14 @@ def extract_deterministic(text):
               # music continue cheyyi" wrongly stayed OFF.
               r"(?:kanipisthu|vinipisthu|vastune|vastu)\s+undali|"
               r"aapakunda|aapakandi|aapaku|aapoddu|"
+              # "music aagakudadhu" / "music aagakunda undali"
+              # / "music nadusthu undali" (must not stop / keep
+              # running = ON) were dropped, so "no music,
+              # music aagakudadhu" wrongly stayed OFF.
+              r"aagakudadhu|aagipokudadhu|"
+              r"(?:aagakunda|aagipokunda)\s+"
+              r"(?:undali|kanipinchali|vinipinchali)|"
+              r"(?:nadusthu|nadustune)\s+undali|nadavali|"
               r"(?:add|on|enable|start|play|continue)\s+cheyyandi|"
               r"(?:add|on|enable|start|play|continue)\s+cheyyi|"
               r"play\s+avvali|"
