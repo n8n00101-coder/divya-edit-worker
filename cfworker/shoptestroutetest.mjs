@@ -1003,5 +1003,43 @@ for (const [w, kind] of [["pre-order", "pre-order"], ["bulk order", "bulk-order"
 { const { n, s, txt } = await waCase("bulk order test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
   ck(`WA upload+mini pend bulk order test aapu -> test stop only, both kept`, /bulk-order test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
+// --- AB. size-guide/size chart + try-at-home/home trial (dec20 loop) ---
+for (const [w, kind] of [["size-guide test cheyu", "size-guide"], ["size guide check cheyyi", "size-guide"], ["size chart test cheyu", "size-guide"], ["size-chart check cheyyi", "size-guide"], ["try-at-home test cheyu", "try-at-home"], ["try at home check cheyyi", "try-at-home"], ["home trial test cheyu", "try-at-home"], ["try home test cheyu", "try-at-home"]]) {
+  const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:${kind}`);
+  ck(`app "${w}" -> ${kind} built-in pass, nothing changed/paid/sent`, new RegExp(`${kind} test pass`, "i").test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json);
+}
+for (const [w, kind] of [["size guide test vaddu", "size-guide"], ["size chart test aapeyi", "size-guide"], ["try at home test aapu", "try-at-home"], ["home trial test vaddu", "try-at-home"]]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, new RegExp(`${kind} test (cheyyaledhu|aapesa)`, "i").test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "size guide test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "size guide test aapu" -> test stop only, both kept`, /size-guide test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "home trial test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "home trial test vaddu" -> decline only, ask+pend kept`, /try-at-home test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+for (const [w, kind] of [["size guide", "size-guide"], ["try at home", "try-at-home"]]) {
+  const u = freshUser(); await chat(u, `${w} test cheyu`);
+  const r = await chat(u, `${w} test status enti`); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "${w} test status" -> last pass`, new RegExp(`${kind} test: pass`, "i").test(reply), r.json);
+  const u2 = freshUser(); const r2 = await chat(u2, `${w} test status enti`); const reply2 = (r2.json && r2.json.reply) || "";
+  ck(`never ran "${w} test status" -> honest not-run`, new RegExp(`${kind} test run cheyyaledhu`, "i").test(reply2), r2.json);
+  const u3 = freshUser(); const r3 = await chat(u3, `${w} test feature kavali`); const reply3 = (r3.json && r3.json.reply) || "";
+  ck(`"${w} test feature kavali" -> not a test run`, !new RegExp(`${kind} test (pass|fail)`).test(reply3) && !store.get(`shoptest:${u3.num}:${kind}`), r3.json);
+}
+{ const u = freshUser(); const r = await chat(u, "order test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`"order test cheyu" -> still commerce order (size/try kaadhu)`, /order test pass/i.test(reply) && !store.get(`shoptest:${u.num}:size-guide`) && !store.get(`shoptest:${u.num}:try-at-home`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "size test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "size test cheyu" -> size-guide kaadhu`, !/size-guide test pass/i.test(reply) && !store.get(`shoptest:${u.num}:size-guide`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "trial test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "trial test cheyu" -> try-at-home kaadhu`, !/try-at-home test pass/i.test(reply) && !store.get(`shoptest:${u.num}:try-at-home`), r.json); }
+{ const { txt } = await waCase("size chart test cheyu"); ck(`WA size chart test -> built-in pass`, /size-guide test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("home trial test cheyu"); ck(`WA home trial test -> built-in pass`, /try-at-home test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("try at home test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend try at home test aapu -> test stop only, both kept`, /try-at-home test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);
