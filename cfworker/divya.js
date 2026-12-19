@@ -3244,6 +3244,55 @@ async function genUploadCopy(env, u, e, lang) {
 // R23 chat upload (owner-OK gate is HARD: nothing posts without an explicit per-upload
 // "cheyu"/"yes" AFTER Julie shows the copy. The pending upload lives 30 min in KV.)
 const UPLOAD_OK_RX = /^(cheyu|cheyyi|chey|yes|ok|sare|upload cheyu|post cheyu|cheyandi|cheyyandi|avunu|haan|ha)\s*[.!?]*$/i;
+// dec19 upload-confirm probe: the confirm was ONE bare word only
+// (UPLOAD_OK_RX) — "sare cheyu / allow cheyu / confirm cheyu /
+// youtube lo upload cheyu" never posted and fell to the brain while
+// the pend stayed armed; a decline ("upload vaddu / cheyyaku /
+// allow vaddu / video 1 upload cheyyaku") also left the pend armed,
+// so a later stray "sare" posted against the owner's no; a
+// wrong-platform confirm got the video-list line; "youtube upload
+// status enti" re-entered the fresh-upload flow; "public vaddu
+// private cheyu" set PUBLIC (first privacy word won); two confirms
+// at once posted twice. One shared reader for the pending-confirm
+// answer (WA + app chat both land in chatUpload): confirm / decline
+// / labelled status / resume, with the platforms and video number
+// the line names. Other-kind lines (server/app/keys allow) carry
+// words outside the fill set and return null — they flow on.
+const uploadRunningNow = new Set();
+function uploadPendAction(text) {
+  const t = String(text || "").trim().toLowerCase().replace(/[.!?]+$/, "");
+  if (!t || t.split(/\s+/).length > 8) return null;
+  const platforms = [];
+  if (/\b(youtube|yt)\b/.test(t)) platforms.push("yt");
+  if (/\b(instagram|insta|ig)\b/.test(t)) platforms.push("ig");
+  const numM = t.match(/\bvideo\s*(\d+)\b/);
+  const num = numM ? parseInt(numM[1], 10) : null;
+  const labelled = /\b(upload|post|confirm)\b/.test(t) || platforms.length > 0;
+  const words = t.replace(/[:;,]/g, " ").split(/\s+/).filter(Boolean);
+  const FILL = new Set(["sare","sari","ok","okay","avunu","haa","haan","ha","yes","allow","confirm","cheyu","cheyyi","chey","cheyandi","cheyyandi","upload","post","proceed","go","ahead","please","ippudu","ventane","youtube","yt","instagram","insta","ig","lo","ki","meedha","ga","video","reel","short","anni","channel"]);
+  const NEG = new Set(["vaddu","vaddhu","oddu","cheyyaku","cheyaku","cheyyoddu","cheyoddu","kaadhu","kadhu","ledhu","ledu","ivvanu","never","no","nope"]);
+  const STOP = new Set(["aapu","aapeyi","aapeyyi","aapey","stop","cancel","bandh"]);
+  const hasNeg = words.some(w => NEG.has(w)) || /\bdon't\b|\bdo\s+not\b/.test(t);
+  const hasStop = words.some(w => STOP.has(w));
+  const rest = words.filter(w => !FILL.has(w) && !NEG.has(w) && !STOP.has(w) && !/^\d+$/.test(w) && w !== "don't" && w !== "do" && w !== "not");
+  if (/\b(status|progress|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) {
+    if (!labelled) return null;
+    const r2 = rest.filter(w => !["status","progress","ayindha","ayyindha","enti","em","ayindhi","ready","ah"].includes(w));
+    return r2.length ? null : { action: "status", platforms, num, labelled };
+  }
+  if (/\b(resume|continue)\b/.test(t)) {
+    const r2 = rest.filter(w => !["resume","continue"].includes(w));
+    return (r2.length || hasNeg || hasStop) ? null : { action: "resume", platforms, num, labelled };
+  }
+  if (hasNeg || hasStop) {
+    if (rest.length) return null;
+    if (!labelled && !hasStop && words.length > 2 && !words.some(w => ["sare","sari","ok","okay","allow","avunu","yes"].includes(w))) return null;
+    return { action: "decline", platforms, num, labelled };
+  }
+  if (rest.length || /\?/.test(String(text || ""))) return null;
+  if (!words.some(w => ["sare","sari","ok","okay","avunu","haa","haan","ha","yes","allow","confirm","cheyu","cheyyi","chey","cheyandi","cheyyandi","proceed","go"].includes(w))) return null;
+  return { action: "confirm", platforms, num, labelled };
+}
 function uploadTargets(low) {
   const yt = /youtube|yt\b/.test(low), ig = /instagram|insta/.test(low), both = /both|renditlo|rendu|idhariki|iddariki/.test(low);
   if (both) return ["yt", "ig"];
@@ -3357,25 +3406,78 @@ async function chatUpload(env, u, text, lang, opts = {}) {
   const en = lang === "en";
   const via = opts.via || "";
   const pend = JSON.parse((await env.KV.get(`uppend:${u.n}`)) || "null");
-  if (pend && UPLOAD_OK_RX.test(low)) {
-    // v113 (audit #10): on WhatsApp the transfer announces its start
-    // BEFORE the result line — no silent gap while the bytes move.
-    if (via === "wa" && pend.targets.includes("yt")) { try { await say(env, u.n, `Upload start chesa — ${pend.ytLabel || pend.ytEmail || "YouTube"}`); } catch {} }
-    // v24: keep the pending upload when the upload FAILS, so "cheyu" retries it
-    // instead of the brain inventing a success. Delete only on full success.
-    const res = await runUpload(env, u, pend, lang);
-    if (res.ok) await env.KV.delete(`uppend:${u.n}`);
-    else if (res.extendTtl) { try { await env.KV.put(`uppend:${u.n}`, JSON.stringify(pend), { expirationTtl: 21600 }); } catch {} }
-    return res;
+  const act = uploadPendAction(text);
+  if (pend && act && (act.num === null || act.num === pend.num)) {
+    const tNames = ts => ts.map(x => x === "yt" ? "YouTube" : "Instagram").join(" + ");
+    if (act.action === "status")
+      return { reply: en ? `Not posted yet — the ${tNames(pend.targets)} upload is waiting for your confirm. Say "cheyu" to post, "vaddu" to cancel.` : `Inka post avvaledu — ${tNames(pend.targets)} upload nee confirm kosam wait chesthundhi. "cheyu" ante post chestha, "vaddu" ante cancel chestha.` };
+    if (act.action === "resume") {
+      const e2 = await histGet(env, u.n, pend.num);
+      return { reply: uploadConfirmText(e2 || { n: pend.num }, pend.copy, pend.targets, pend.privacy, pend.ytLabel, en, !!pend.containerOnly) };
+    }
+    if (act.action === "decline") {
+      const named = act.platforms.filter(p => pend.targets.includes(p));
+      if (act.platforms.length && !named.length)
+        return { reply: en ? `Nothing is waiting to post to ${tNames(act.platforms)} — the upload waiting for your confirm is ${tNames(pend.targets)}. Say "cheyu" to post that, "vaddu" to cancel it.` : `${tNames(act.platforms)} ki post cheyadaniki em wait cheyatledhu — nee confirm kosam wait chesthunna upload ${tNames(pend.targets)}. Daaniki "cheyu" ante post chestha, "vaddu" ante cancel chestha.` };
+      const remain = named.length ? pend.targets.filter(p => !named.includes(p)) : [];
+      if (remain.length) {
+        pend.targets = remain; pend.at = Date.now();
+        await env.KV.put(`uppend:${u.n}`, JSON.stringify(pend), { expirationTtl: 1800 });
+        return { reply: en ? `Okay, I won't post to ${tNames(named)}. Still waiting for your confirm: ${tNames(remain)} — say "cheyu" to post, "vaddu" to cancel.` : `Sare, ${tNames(named)} lo post cheyanu. Inka nee confirm kosam wait chesthundhi: ${tNames(remain)} — "cheyu" ante post chestha, "vaddu" ante cancel.` };
+      }
+      await env.KV.delete(`uppend:${u.n}`);
+      return { reply: en ? "Okay — I won't post it. Say \"upload\" again whenever you want it posted." : "Sare, upload cheyyaledhu. Post cheyali anukunte malli 'upload cheyu' ani cheppu." };
+    }
+    // confirm: a platform named outside the pend posts nothing; a
+    // platform named inside it posts ONLY that one, the rest stays
+    // waiting for its own confirm.
+    if (act.platforms.length && act.platforms.some(p => !pend.targets.includes(p)))
+      return { reply: en ? `Nothing is waiting to post to ${tNames(act.platforms)} — the upload waiting for your confirm is ${tNames(pend.targets)}. Say "cheyu" to post that, "vaddu" to cancel it.` : `${tNames(act.platforms)} ki post cheyadaniki em wait cheyatledhu — nee confirm kosam wait chesthunna upload ${tNames(pend.targets)}. Daaniki "cheyu" ante post chestha, "vaddu" ante cancel chestha.` };
+    if (uploadRunningNow.has(u.n) || (pend.claimAt && Date.now() - pend.claimAt < 600000))
+      return { reply: en ? "That upload is already posting — I won't post it twice. I'll report here when it lands." : "Aa upload already post avuthondi — rendu saarlu post cheyanu. Ayipogane ikkade cheptha." };
+    uploadRunningNow.add(u.n); // synchronous claim: a duplicate confirm in the same tick sees it
+    try {
+      const runPend = act.platforms.length && act.platforms.length < pend.targets.length ? { ...pend, targets: act.platforms } : pend;
+      const remain = pend.targets.filter(p => !runPend.targets.includes(p));
+      pend.claimAt = Date.now();
+      try { await env.KV.put(`uppend:${u.n}`, JSON.stringify(pend), { expirationTtl: 21600 }); } catch {}
+      // v113 (audit #10): on WhatsApp the transfer announces its start
+      // BEFORE the result line — no silent gap while the bytes move.
+      if (via === "wa" && runPend.targets.includes("yt")) { try { await say(env, u.n, `Upload start chesa — ${pend.ytLabel || pend.ytEmail || "YouTube"}`); } catch {} }
+      // v24: keep the pending upload when the upload FAILS, so "cheyu" retries it
+      // instead of the brain inventing a success. Delete only on full success.
+      const res = await runUpload(env, u, runPend, lang);
+      if (res.ok) {
+        if (remain.length) {
+          const np = { ...pend, targets: remain, at: Date.now() }; delete np.claimAt;
+          await env.KV.put(`uppend:${u.n}`, JSON.stringify(np), { expirationTtl: 1800 });
+          res.reply += en ? `\nStill waiting for your confirm: ${tNames(remain)} — say "cheyu" to post, "vaddu" to cancel.` : `\nInka nee confirm kosam wait chesthundhi: ${tNames(remain)} — "cheyu" ante post chestha, "vaddu" ante cancel.`;
+        } else await env.KV.delete(`uppend:${u.n}`);
+      } else {
+        const np = { ...pend }; if (!res.pending) delete np.claimAt; // a plain failure retries on the next "cheyu"; a processing container keeps its claim
+        try { await env.KV.put(`uppend:${u.n}`, JSON.stringify(np), { expirationTtl: res.extendTtl ? 21600 : 1800 }); } catch {}
+      }
+      return res;
+    } finally { uploadRunningNow.delete(u.n); }
   }
-  if (pend) {
+  if (pend && (!act || act.num === null || act.num === pend.num)) {
     // v113 (audit #6): pre-post corrections patch the pending copy —
     // a privacy word or "title marchu: …" — and re-show the summary.
-    const privM = low.match(/\b(public|private|unlisted)\b/);
+    // dec19: a negated privacy word never applies ("public vaddu
+    // private cheyu" set public; "private vaddu" set private) — the
+    // last un-negated word wins, and "title marchu vaddu" renames
+    // nothing.
+    const privWords = [...low.matchAll(/\b(public|private|unlisted)\b/g)];
+    let priv = null;
+    for (const m of privWords) {
+      const after = low.slice(m.index + m[0].length).trim().split(/\s+/).slice(0, 2);
+      if (!after.some(w => /^(vaddu|vaddhu|oddu|kaadhu|kadhu|ledhu|ledu)$/.test(w))) priv = m[1];
+    }
     const titleM = text.match(/title\s*(?:marchu|change|marchandi)\s*[:\-]?\s*(.+)/i) || text.match(/title\s*[:=]\s*(.+)/i);
-    if (privM || titleM) {
-      if (privM) pend.privacy = privM[1];
-      if (titleM && titleM[1]) pend.copy.yt_title = titleM[1].trim().slice(0, 100);
+    const titleVal = titleM && titleM[1] ? titleM[1].trim() : "";
+    if (privWords.length || titleM) {
+      if (priv) pend.privacy = priv;
+      if (titleVal && !/^(vaddu|vaddhu|oddu|kaadhu|kadhu|ledhu|ledu|cheyyaku|cheyaku)$/i.test(titleVal)) pend.copy.yt_title = titleVal.slice(0, 100);
       pend.at = Date.now();
       await env.KV.put(`uppend:${u.n}`, JSON.stringify(pend), { expirationTtl: 1800 });
       const e2 = await histGet(env, u.n, pend.num);
@@ -3385,15 +3487,34 @@ async function chatUpload(env, u, text, lang, opts = {}) {
   // v113 (audit #3): a channel pick is waiting and this is not a new
   // upload request — a channel name / email / number picks it, on
   // both surfaces (the WA card tap lands in chatUploadPick directly).
-  const pick = JSON.parse((await env.KV.get(`uppick:${u.n}`)) || "null");
+  let pick = JSON.parse((await env.KV.get(`uppick:${u.n}`)) || "null");
+  if (pick && Date.now() - (pick.at || 0) > 1800000) { await env.KV.delete(`uppick:${u.n}`).catch(() => {}); pick = null; }
+  // dec19: declining while the channel pick waits cancels the pick
+  // (pre-fix "vaddu" re-asked the channel forever); an order or
+  // control for another kind flows on untouched with the pick kept
+  // (pre-fix "server setup cheyu / status enti / allow cheyu" all
+  // got the channel re-ask and the order vanished).
+  if (pick && act && act.action === "decline" && !act.platforms.length) {
+    await env.KV.delete(`uppick:${u.n}`);
+    return { reply: en ? "Okay — I won't post it. Say \"upload\" again whenever you want it posted." : "Sare, upload cheyyaledhu. Post cheyali anukunte malli 'upload cheyu' ani cheppu." };
+  }
   if (pick && !/(upload|post)/i.test(low)) {
     const numM2 = low.match(/^\s*(?:channel\s*)?(\d)\s*$/);
     const byName = (pick.channels || []).find(c => (c.channel && low.includes(c.channel.toLowerCase())) || (c.email && low.includes(c.email.toLowerCase())));
     const byNum = numM2 ? (pick.channels || [])[parseInt(numM2[1], 10) - 1] : null;
     if (byName || byNum) return chatUploadPick(env, u, (byName || byNum).id, lang, via);
+    if (/\b(servers?|keys?|setup|app|supabase|plugin|status|allow|resume|retry|skip|continue|video|reel|short|account|browser|browse|youtube|instagram|insta)\b/.test(low) || low.split(/\s+/).length > 5) return null;
     return { reply: en ? `Which channel? ${pick.channels.map((c, i) => `${i + 1}. ${c.channel || c.email}`).join("  ")} — say the number or the channel name.` : `Ye channel? ${pick.channels.map((c, i) => `${i + 1}. ${c.channel || c.email}`).join("  ")} — number leda channel peru cheppu.` };
   }
-  if (!/(upload|post)/i.test(low) || !/video|youtube|instagram|insta/i.test(low)) { if (pick) await env.KV.delete(`uppick:${u.n}`); return null; }
+  // dec19: a labelled confirm/decline with nothing waiting is
+  // answered from the record (WA had no such gate — "upload cheyu"
+  // after a finished post reached the brain); a bare sare/allow/
+  // cheyu still flows on to whichever ask owns it.
+  if (!pend && act && act.labelled && !act.platforms.length && act.num === null && (act.action === "confirm" || act.action === "decline") && /\b(upload|post)\b/.test(low)) {
+    if (pick) await env.KV.delete(`uppick:${u.n}`);
+    return { reply: en ? "No upload is waiting right now. Say \"upload video 1 to YouTube\" to start one." : "Ippudu upload emi wait cheyatledhu. \"upload video 1 to YouTube\" ani cheppu, appudu start chestha." };
+  }
+  if (!/(upload|post)/i.test(low) || !/video|youtube|instagram|insta/i.test(low)) return null;
   if (pick) await env.KV.delete(`uppick:${u.n}`); // a fresh upload request supersedes a stale pick (the picker below re-arms it when needed)
   const numM = low.match(/video\s*(\d+)/);
   let e = null;
@@ -7136,7 +7257,7 @@ function truthOutputGuard(ans, text, lang) {
 // appTalk): pending -> decline THAT ask; nothing pending -> confirm
 // the last fact plainly (when the last exchange was the Claude truth
 // answer) or ask what the "no" refers to. Never a change claim.
-const BARE_NEG_RX = /^\s*(ledha|ledhu|ledu|kaadhu|kadhu|kaadu|no|nope|vadhu|vaddhu)\s*[.!?]*\s*$/i;
+const BARE_NEG_RX = /^\s*(ledha|ledhu|ledu|kaadhu|kadhu|kaadu|no|nope|vadhu|vaddhu|vaddu|oddu)\s*[.!?]*\s*$/i;
 function isBareNegation(text) { return BARE_NEG_RX.test(String(text || "").trim()); }
 function bareNegationContextReply(hist, text, forceLang) {
   let prevUser = "", lastAsst = "";
@@ -7750,6 +7871,19 @@ async function stopKindReply(env, user, text, lang) {
   const en = lang === "en";
   const kind = waStopKind(text);
   if (!kind) return null;
+  // dec19 upload-confirm probe: "upload aapu / post cancel cheyu"
+  // read as a stop-ANY — it cancelled the video/setup work and left
+  // the pending upload armed for a later stray "sare". An
+  // upload-named stop declines only the pending upload/pick; a
+  // bare/anni stop clears them too (stop everything includes the
+  // un-confirmed post), a kind-named stop never touches them.
+  if (/\b(upload|post)\b/i.test(text) && !/\b(video|reel|short|app|setup|servers?|keys?|supabase)\b/i.test(text)) {
+    const hadUp = (await env.KV.get(`uppend:${user}`).catch(() => null)) || (await env.KV.get(`uppick:${user}`).catch(() => null));
+    if (hadUp) { await env.KV.delete(`uppend:${user}`).catch(() => {}); await env.KV.delete(`uppick:${user}`).catch(() => {}); }
+    return hadUp
+      ? (en ? "Okay — upload cancelled, I won't post it. Nothing else was stopped." : "Sare — upload cancel chesa, post cheyanu. Vere pani em aapaledhu.")
+      : (en ? "No upload is waiting right now — nothing else was stopped." : "Ippudu upload emi wait cheyatledhu — vere pani em aapaledhu.");
+  }
   const redo = /\b(malli|redo|again)\b/i.test(text);
   // "server setup cheyyaku" is a negated ORDER (don't do it), not a
   // stop of running work: with nothing of that kind running it
@@ -7770,9 +7904,13 @@ async function stopKindReply(env, user, text, lang) {
   }
   const cxl = await cancelActiveJob(env, user).catch(() => null);
   const bst = await waStopBrowserJob(env, user, "all").catch(() => null);
-  if (cxl && bst) return stopReply(cxl, redo) + " " + bst;
-  if (bst) return bst;
-  if (cxl) return stopReply(cxl, redo);
+  const hadUp = (await env.KV.get(`uppend:${user}`).catch(() => null)) || (await env.KV.get(`uppick:${user}`).catch(() => null));
+  if (hadUp && (cxl || bst || !onlyCheyyaku)) { await env.KV.delete(`uppend:${user}`).catch(() => {}); await env.KV.delete(`uppick:${user}`).catch(() => {}); }
+  const upNote = hadUp && (cxl || bst) ? (en ? " The pending upload confirm is cancelled too — it will not post." : " Pending upload confirm kuda cancel chesa — post avvadu.") : "";
+  if (cxl && bst) return stopReply(cxl, redo) + " " + bst + upNote;
+  if (bst) return bst + upNote;
+  if (cxl) return stopReply(cxl, redo) + upNote;
+  if (hadUp && !onlyCheyyaku) return en ? "Okay — upload cancelled, I won't post it." : "Sare — upload cancel chesa, post cheyanu.";
   if (onlyCheyyaku) return null;
   if (isBareStop(text)) return stopReply(cxl, redo);
   return null;
@@ -14845,6 +14983,11 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     { const aff = isAllowAffirmation(raw);
       if (aff && (aff.allowWord || ask) && !aff.kinds.length) {
         if (!ask) {
+          // dec19 upload-confirm parity: a bare allow while an upload
+          // confirm waits is THAT confirm (chatUpload, below in
+          // appTalk) — pre-fix app chat answered "no pending Allow"
+          // and the post never happened.
+          if (await env.KV.get(`uppend:${u.n}`).catch(() => null)) return null;
           // Bare Allow after a chat order (2026-12-19): answer
           // instantly from records, never the brain. dec19 probe:
           // the old line claimed "Allow saved / server running" for
@@ -14884,7 +15027,12 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
         const a2 = await waSkipCurrent(env, u.n, skp.provider).catch(() => null);
         return { reply: a2 || (en ? "No setup is running right now, so there is no provider to skip." : "Ippudu setup run avvatledhu — skip cheyadaniki provider ledu."), intent: "skip", pending: !!a2 };
       } }
-    if (waResumeKind(raw)) return { reply: await waResumeReply(env, u.n, lang), intent: "resume", pending: true };
+    if (waResumeKind(raw)) {
+      // dec19: resume while an upload confirm waits re-shows that
+      // confirm (chatUpload) instead of the setup-resume line.
+      if (await env.KV.get(`uppend:${u.n}`).catch(() => null)) return null;
+      return { reply: await waResumeReply(env, u.n, lang), intent: "resume", pending: true };
+    }
     if (waRetryKind(raw)) return { reply: await appRetryReply(env, u.n, lang), intent: "retry", pending: true };
   }
   // dec19 allow-route probe: a kind-named allow with NO pending ask
