@@ -1755,5 +1755,44 @@ for (const [w, kind] of [["high contrast", "high-contrast"], ["reduce motion", "
 { const { n, s, txt } = await waCase("reduce motion test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
   ck(`WA upload+mini pend reduce motion test aapu -> test stop only, both kept`, /reduce-motion test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
+// --- AU. larger tap targets + one-hand mode (dec20 loop) ---
+for (const [w, kind] of [["larger tap targets test cheyu", "larger-tap-targets"], ["larger-tap-targets check cheyyi", "larger-tap-targets"], ["tap target size test cheyu", "larger-tap-targets"], ["larger tap targets option test cheyu", "larger-tap-targets"], ["one-hand mode test cheyu", "one-hand-mode"], ["one-hand-mode check cheyyi", "one-hand-mode"], ["one hand mode test cheyu", "one-hand-mode"], ["one-hand mode option test cheyu", "one-hand-mode"]]) {
+  const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:${kind}`);
+  ck(`app "${w}" -> ${kind} built-in pass, nothing changed/paid/sent`, new RegExp(`${kind} test pass`, "i").test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json);
+}
+for (const [w, kind] of [["larger tap targets test vaddu", "larger-tap-targets"], ["tap target size test aapeyi", "larger-tap-targets"], ["one-hand mode test aapu", "one-hand-mode"], ["one hand mode test vaddu", "one-hand-mode"]]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, new RegExp(`${kind} test (cheyyaledhu|aapesa)`, "i").test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "larger tap targets test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "larger tap targets test aapu" -> test stop only, both kept`, /larger-tap-targets test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "one-hand mode test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "one-hand mode test vaddu" -> decline only, ask+pend kept`, /one-hand-mode test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+for (const [w, kind] of [["larger tap targets", "larger-tap-targets"], ["one-hand mode", "one-hand-mode"]]) {
+  const u = freshUser(); await chat(u, `${w} test cheyu`);
+  const r = await chat(u, `${w} test status enti`); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "${w} test status" -> last pass`, new RegExp(`${kind} test: pass`, "i").test(reply), r.json);
+  const u2 = freshUser(); const r2 = await chat(u2, `${w} test status enti`); const reply2 = (r2.json && r2.json.reply) || "";
+  ck(`never ran "${w} test status" -> honest not-run`, new RegExp(`${kind} test run cheyyaledhu`, "i").test(reply2), r2.json);
+  const u3 = freshUser(); const r3 = await chat(u3, `${w} test feature kavali`); const reply3 = (r3.json && r3.json.reply) || "";
+  ck(`"${w} test feature kavali" -> not a test run`, !new RegExp(`${kind} test (pass|fail)`).test(reply3) && !store.get(`shoptest:${u3.num}:${kind}`), r3.json);
+}
+{ const u = freshUser(); const r = await chat(u, "tap test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "tap test cheyu" -> larger-tap-targets kaadhu`, !/larger-tap-targets test pass/i.test(reply) && !store.get(`shoptest:${u.num}:larger-tap-targets`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "larger test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "larger test cheyu" -> larger-tap-targets kaadhu`, !/larger-tap-targets test pass/i.test(reply) && !store.get(`shoptest:${u.num}:larger-tap-targets`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "hand test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "hand test cheyu" -> one-hand-mode kaadhu`, !/one-hand-mode test pass/i.test(reply) && !store.get(`shoptest:${u.num}:one-hand-mode`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "mode test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "mode test cheyu" -> one-hand-mode kaadhu`, !/one-hand-mode test pass/i.test(reply) && !store.get(`shoptest:${u.num}:one-hand-mode`), r.json); }
+{ const { txt } = await waCase("larger tap targets test cheyu"); ck(`WA larger tap targets test -> built-in pass`, /larger-tap-targets test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("one-hand mode test cheyu"); ck(`WA one-hand mode test -> built-in pass`, /one-hand-mode test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("one-hand mode test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend one-hand mode test aapu -> test stop only, both kept`, /one-hand-mode test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);
