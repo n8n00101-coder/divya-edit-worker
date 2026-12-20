@@ -15016,7 +15016,14 @@ async function keysQueueStart(env, n, providers) {
     const prevQ = parseRec(await env.KV.get(`keysqueue:${n}`));
     if (prevQ && Array.isArray(prevQ.providers) && !prevQ.finishedAt
       && JSON.stringify([...prevQ.providers].sort()) === JSON.stringify([...ids].sort())) {
-      if (prevQ.current) { const ct = prevQ.currentTask ? parseRec(await env.KV.get(`phonetask:${n}:${prevQ.currentTask}`)) : null; if (ct && !["done", "failed"].includes(ct.state)) return { queue: prevQ, task: { id: prevQ.currentTask, goal: keysQueueGoal(prevQ.current) }, duplicate: true }; if (ct) await keysQueueTaskDone(env, n, ct).catch(() => {}); else { prevQ.failed[prevQ.current] = "mini task record lost — moving on"; prevQ.current = null; prevQ.currentTask = null; } return keysQueueAdvance(env, n, parseRec(await env.KV.get(`keysqueue:${n}`)) || prevQ); } // Audit-C: never claim "started" on a dead task
+      if (prevQ.current) { const ct = prevQ.currentTask ? parseRec(await env.KV.get(`phonetask:${n}:${prevQ.currentTask}`)) : null;
+        // dec20 loop BL: mini driver never came (fresh/web user, no
+        // phone mini connected) — task sat queued forever, queue
+        // never advanced, own keys stayed 0 with a false "Start
+        // chesa" promise. Queued >10min with zero steps = stalled:
+        // fail that provider honestly and advance (aagakudadhu).
+        if (ct && ct.state === "queued" && !(ct.steps || []).length && Date.now() - (ct.createdAt || 0) > 600000) { ct.state = "failed"; ct.failReason = "mini open avvaledu — driver raledhu (phone mini connect avvaledu)"; ct.updatedAt = Date.now(); await sixPhoneTaskPut(env, n, ct).catch(() => {}); await keysQueueTaskDone(env, n, ct).catch(() => {}); const q2 = parseRec(await env.KV.get(`keysqueue:${n}`)) || prevQ; return q2.current ? { queue: q2, task: { id: q2.currentTask, goal: keysQueueGoal(q2.current) } } : { queue: q2, task: null }; }
+        if (ct && !["done", "failed"].includes(ct.state)) return { queue: prevQ, task: { id: prevQ.currentTask, goal: keysQueueGoal(prevQ.current) }, duplicate: true }; if (ct) await keysQueueTaskDone(env, n, ct).catch(() => {}); else { prevQ.failed[prevQ.current] = "mini task record lost — moving on"; prevQ.current = null; prevQ.currentTask = null; } return keysQueueAdvance(env, n, parseRec(await env.KV.get(`keysqueue:${n}`)) || prevQ); } // Audit-C: never claim "started" on a dead task
       return keysQueueAdvance(env, n, prevQ);
     }
   } catch {}
@@ -15113,7 +15120,10 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
     if (started && started.queue) {
       const q = started.queue;
       const total = q.providers.length;
-      const reply = pt
+      const failedNames = Object.keys(q.failed || {});
+      const reply = pt && started.duplicate
+        ? (en ? `Keys work is already running — waiting for my mini to drive ${(SETUP_PROVIDERS[q.current] || {}).name || q.current} (${q.done.length}/${total} done${failedNames.length ? ", failed: " + failedNames.join(", ") : ""}). If the mini does not open, I will mark it failed myself and move to the next provider — you don't need to do anything.` : `Keys pani already nadusthundhi — ${(SETUP_PROVIDERS[q.current] || {}).name || q.current} kosam naa mini drive cheyyali ani wait chesthunna (${q.done.length}/${total} done${failedNames.length ? ", fail: " + failedNames.join(", ") : ""}). Mini open avvakapothe nene fail ga mark chesi next provider ki veltha — nuvvu em cheyyalsina pani ledhu.`)
+        : pt
         ? (en ? `Started ✓ — I will get keys from ${total} providers one by one myself in my mini: account sign-in/create, OTP from your connected email, Yes clicks, key sealed and verified. First: ${(SETUP_PROVIDERS[q.current] || {}).name || q.current}. You don't need to do anything; I will report each provider pass/fail here.` : `Start chesa ✓ — ${total} providers nunchi okkoati ga nene mini lo keys thechukuntunna: account sign-in/create, OTP connected email nunchi nene, Yes clicks kuda naave, key sealed ga save chesi verify chestha. Modata: ${(SETUP_PROVIDERS[q.current] || {}).name || q.current}. Nuvvu em cheyyalsina pani ledhu; prathi provider pass/fail ikkade cheptha.`)
         : (Object.keys(q.failed || {}).length && !q.done.length
           ? (en ? `I tried to start the mini keys work but could not save it right now (server state quota) — no keys were created yet. Say 'API keys setup cheyu' again in a little while and I will retry myself.` : `Mini keys pani start cheyyalani try chesa kaani ippudu save avvaledu (server state quota) — inka keys emi create avvaledu. Konchem sepu tarvatha 'API keys setup cheyu' ani cheppu, nene malli try chestha.`)
