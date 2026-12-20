@@ -39,5 +39,13 @@ T("plain 30s", specDurationS("30 seconds reel"), 30);
 T("600s", specDurationS("600 seconds video"), 600);
 T("restated correction last wins", specDurationS("5 minutes anukunna, 10 minutes cheyu"), 600);
 T("no duration", specDurationS("Love topic video cheyu"), null);
+// word-number durations (dec20: JS mirror missed spec_engine word map)
+T("padhi nimishalu", specDurationS("prema gurinchi padhi nimishalu Telugu long video"), 600);
+T("rendu nimishalu", specDurationS("rendu nimishalu video"), 120);
+T("oka nimisham", specDurationS("oka nimisham reel"), 60);
+T("ten minutes word", specDurationS("ten minutes love video"), 600);
+T("padhihenu nimishalu", specDurationS("padhihenu nimishalu long video"), 900);
+T("padhi vaddu aidu", specDurationS("padhi nimishalu vaddu, aidu nimishalu chaalu"), 300);
+T("muppai sekandlu", specDurationS("muppai sekandlu reel"), 30);
 console.log(`voicelongneg: ${pass}/${pass + fail}`);
 process.exit(fail ? 1 : 0);

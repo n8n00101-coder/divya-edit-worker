@@ -10290,16 +10290,24 @@ const specDurationS = t => {
   // invisible here (parseMins knew it, this did not). Negated mentions
   // drop out, an adjacent minutes+seconds pair sums, otherwise the
   // last stated duration wins (a correction restates the length).
-  const mins = [...s.matchAll(/\b(\d+(?:\.\d+)?)\s*(?:minutes?|mins?|mints|nimishalu|nimisham)\b/g)].filter(m => !negNear(s, m.index, m[0].length));
-  const secs = [...s.matchAll(/\b(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)\b/g)].filter(m => !negNear(s, m.index, m[0].length));
+  // Word numbers (dec20 Love long probe): "padhi nimishalu" (10 min
+  // in Telugu words) returned null here while spec_engine.py parsed
+  // 600s — the mirror had drifted, so a word-number order priced/
+  // targeted the brief's length instead of the user's. Same word map
+  // as spec_engine._word_n (ardha excluded: fraction, not a count).
+  const WN = { oka: 1, okati: 1, rendu: 2, moodu: 3, nalugu: 4, naalugu: 4, aidu: 5, aidhu: 5, aaru: 6, edu: 7, enimidi: 8, enimithi: 8, tommidi: 9, thommidi: 9, pathi: 10, padi: 10, padhi: 10, iruvai: 20, muppai: 30, padakondu: 11, pannendu: 12, padamoodu: 13, padhimoodu: 13, padnaalugu: 14, padhinaalugu: 14, padhihenu: 15, padahaaru: 16, padhaharu: 16, padihedu: 17, padhihedu: 17, padhenimidi: 18, panthommidi: 19, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, nalabai: 40, yaabai: 50, aravai: 60, debbai: 70, enabai: 80, tombai: 90, nooru: 100, vanda: 100, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100 };
+  const NUM = `(?:\\d+(?:\\.\\d+)?|${Object.keys(WN).sort((a, b) => b.length - a.length).join("|")})`;
+  const val = m => /^\d/.test(m[1]) ? parseFloat(m[1]) : WN[m[1]];
+  const mins = [...s.matchAll(new RegExp(`\\b(${NUM})\\s*(?:minutes?|mins?|mints|nimishalu|nimishaalu|nimishala|nimishaala|nimisham)\\b`, "g"))].filter(m => !negNear(s, m.index, m[0].length));
+  const secs = [...s.matchAll(new RegExp(`\\b(${NUM})\\s*(?:seconds?|secs?|sekandlu|sekandla|sekandulu|secondlu|secondla|s)\\b`, "g"))].filter(m => !negNear(s, m.index, m[0].length));
   const min = mins[mins.length - 1], sec = secs[secs.length - 1];
   if (min && sec) {
     const gap = min.index < sec.index ? s.slice(min.index + min[0].length, sec.index) : s.slice(sec.index + sec[0].length, min.index);
-    if (/^[\s,]*(and\s*)?$/.test(gap)) return Math.round(parseFloat(min[1]) * 60 + parseFloat(sec[1]));
-    return min.index > sec.index ? Math.round(parseFloat(min[1]) * 60) : Math.round(parseFloat(sec[1]));
+    if (/^[\s,]*(and\s*)?$/.test(gap)) return Math.round(val(min) * 60 + val(sec));
+    return min.index > sec.index ? Math.round(val(min) * 60) : Math.round(val(sec));
   }
-  if (min) return Math.round(parseFloat(min[1]) * 60);
-  return sec ? Math.round(parseFloat(sec[1])) : null;
+  if (min) return Math.round(val(min) * 60);
+  return sec ? Math.round(val(sec)) : null;
 };
 const lengthMins = (userText, briefText) => { const s = specDurationS(userText); return s ? Math.max(1, Math.ceil(s / 60)) : parseMins(briefText); };
 const PLANS = {
