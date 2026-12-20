@@ -11208,7 +11208,9 @@ function miniSiteForName(name) {
   return MINI_SITES[key] || null;
 }
 function miniSurfaceForGoal(goal, targets) {
-  return "main";
+  // dec20 route-C: API-key setup runs in Julie's mini (her pane), not
+  // the user's main screen — goto/key_ready only work on mini surface.
+  return /^API key setup\b/i.test(String(goal || "")) ? "mini" : "main";
 }
 async function phoneScreenInfo(owner, priority, surface) {
   const p = divyaPlugin();
@@ -11318,6 +11320,21 @@ async function execPhoneAction(action, ctx) {
     url: String(r && r.url || "")
   });
   try {
+    if (action.action === "key_ready") {
+      // dec20 route-C seal callback: extract the created key LOCALLY
+      // from the unredacted screen by provider pattern and post it
+      // straight to keys/save (Worker tests, then seals). The value
+      // never reaches chat/history/logs; snapshot stays redacted.
+      const prov = String(action.provider || ctx.keysProvider || "");
+      const info = await screen();
+      const raw = String(info && info.text || "");
+      const pats = { groq: /gsk_[A-Za-z0-9]{20,}/, openrouter: /sk-or-(?:v1-)?[A-Za-z0-9\-]{20,}/, gemini: /AIza[A-Za-z0-9_\-]{20,}/, cerebras: /csk-[A-Za-z0-9_\-]{20,}/, nvidia: /nvapi-[A-Za-z0-9_\-]{20,}/, tavily: /tvly-[A-Za-z0-9\-]{16,}/, jina: /jina_[A-Za-z0-9]{32,}/ };
+      const m = pats[prov] ? raw.match(pats[prov]) : null;
+      const cand = m ? m[0] : "";
+      if (!prov || !cand) return { ok: false, detail: "key-not-on-screen", screenText: phoneRedactSnapshot(raw) };
+      const d = await api("keys/save", { method: "POST", json: { provider: prov, key: cand, consent: true } }).catch(() => null);
+      return { ok: !!(d && d.ok), detail: d && d.ok ? "key sealed+verified" : "key save failed", screenText: phoneRedactSnapshot(raw) };
+    }
     if (surface === "mini") {
       if (action.action === "goto") {
         const r = await phoneCtl("mini_open", JSON.stringify({
@@ -11476,7 +11493,7 @@ async function runPhoneTask(taskId, base) {
   const owner = (isCf ? "server:" : "chat:") + taskId;
   const priority = 80;
   const surface = isCf ? "mini" : miniSurfaceForGoal(goal, targets);
-  const ctx = { owner, priority, surface, goal, targets, accountId: tk.accountId || (isCf ? "own" : ""), sub: tk.sub || "" };
+  const ctx = { owner, priority, surface, goal, targets, accountId: tk.accountId || (isCf ? "own" : ""), sub: tk.sub || "", keysProvider: tk.keysProvider || "" };
   currentPhoneOwner = owner;
   currentPhonePriority = priority;
   currentPhoneSurface = surface;

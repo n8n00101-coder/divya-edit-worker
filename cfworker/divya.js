@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-20-routeb-groq-9";
+const JULIE_BUILD = "2026-12-20-routeb-groq-10";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -15089,7 +15089,15 @@ function keysQueueLive(q, task) {
 function keysQueueGoal(prov) {
   const name = (SETUP_PROVIDERS[prov] && SETUP_PROVIDERS[prov].name) || prov;
   const url = (SETUP_PROVIDERS[prov] && SETUP_PROVIDERS[prov].url) || "";
-  return `API key setup: open ${name}${url ? " (" + url + ")" : ""} in mini, sign in or create account with the user's own email (OTP from connected email, Yes clicks yours, captcha: no-captcha route first, else show in chat and teach simple Telugu first, never solve it yourself), create an API key and connect it through Julie's secure key card (never paste it in chat), then report done so Julie verifies and uses it`;
+  // dec20 route-C: the generic one-liner gave the mini brain no exact
+  // steps, no goto and no seal callback, so a Groq task could never
+  // finish even with a driver. Groq doors (verified): Continue with
+  // Google / GitHub / SSO / email magic link (no password, no card);
+  // key page console.groq.com/keys -> Create API Key -> name -> Submit
+  // -> gsk_ key shown once -> key_ready seals it via keys/save
+  // (test-then-seal). Goal stays under the 500-char task cap.
+  if (prov === "groq") return "API key setup Groq: goto https://console.groq.com/keys in mini. If sign-in page: tap Continue with Google first (Yes/consent clicks yours; account picker = user's own account), else Continue with email + user's own email (magic link/OTP from connected email, type_otp). Never type a password, never solve captcha (teach-first). On API Keys page tap Create API Key, name it Julie, tap Submit/Create. When the gsk_ key shows, reply key_ready (seals+verifies, never paste in chat), then done.";
+  return `API key setup: goto ${url || name} in mini, sign in or create account with the user's own email (Google door first, OTP from connected email, Yes clicks yours, captcha: no-captcha route first, else teach simple Telugu first, never solve it yourself, never type a password), create an API key, when the key shows reply key_ready (seals+verifies, never paste in chat), then done.`;
 }
 async function keysQueueStart(env, n, providers) {
   const ids = [...new Set((providers && providers.length ? providers : WA_SETUP_PROVIDERS.filter(id => id !== "cloudflare")))].filter(id => SETUP_PROVIDERS[id]);
@@ -21974,7 +21982,7 @@ async function chatPhoneBrain(env, n, task, snapshot, last) {
   const snap = snapshot || {};
   const hist = (task.steps || []).slice(-8).map(h => `- ${h.op} => ${h.ok ? "ok" : "failed"}${h.note ? " (" + String(h.note).slice(0, 80) + ")" : ""}`).join("\n") || "(start of task)";
   const chooser = snap.chooser && snap.chooser.isChooser ? `\n\nAPP CHOOSER ON SCREEN — options: ${(snap.chooser.options || []).join(" | ")}. Follow the APP CHOOSER RULE in the system prompt: pick the MAIN app yourself, never ask.` : "";
-  const sys = "You are Julie's phone driver. You operate the user's own phone ONE step at a time to complete the user's task. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"open_app\",\"text\":\"Instagram\"} | {\"action\":\"tap_text\",\"text\":\"...\"} | {\"action\":\"type\",\"text\":\"...\"} | {\"action\":\"type_otp\",\"provider\":\"generic\"} | {\"action\":\"scroll\",\"dir\":\"down\"|\"up\"} | {\"action\":\"back\"} | {\"action\":\"wait\",\"ms\":1500} | {\"action\":\"screen\"} | {\"action\":\"ask_human\",\"prompt\":\"...\"} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. Rules: use ONLY the visible text shown; never invent links, page content or facts — the done answer may only state what the VISIBLE TEXT actually showed; prefer the fewest steps; open an app with open_app (the app name), never with a web link — a link opens a chooser when two apps can handle it. SURFACE RULE: Phone apps open as native phone apps in Julie\u0027s split/mini pane while the user keeps the main pane; never open .com/browser pages for phone apps. The snapshot is Julie\u0027s pane. If foregroundPackage is not the goal app, wait instead of acting in the user\u0027s app. GOAL RULE: opening the app is only the first step, not completion. Continue step by step until every part of the goal is visibly done; reply done only when the visible text proves the full goal, not merely that the app opened. APP CHOOSER RULE: If the screen shows an app chooser (\"Open with\", \"Choose an app\", \"Complete action using\", \"Just once\", \"Always\", or two app options for the same app), tap the MAIN app yourself — NEVER ask the user to pick. Prefer the first option, or the one that is NOT a dual / clone / parallel / second / work copy (if one option says \"dual\", \"clone\", \"parallel\", \"second\" or \"work\", tap the OTHER one). If the chooser offers \"Just once\" / \"Always\", tap \"Always\" so it never asks again. YES/OTP RULE: click Yes/Allow/consent yourself under the whole-task Allow — never ask the user. If an OTP/verification-code field appears, reply {\"action\":\"type_otp\",\"provider\":\"generic\"} — the code is read from the connected email and filled for you; never type a code yourself, never ask the user for it. CAPTCHA RULE: NEVER solve a captcha yourself. First look on the screen for a captcha-free way (saved login, phone OTP, email code/link, Google/Apple sign-in, passkey) and take it. Only if a captcha is unavoidable, TEACH first in the prompt (what the screen is, what to look/listen for, how to answer, small example different from the challenge; blind voice-first, audio slow/repeat, letters with example words), then ask again how to solve it; reply {\"action\":\"ask_human\",\"prompt\":\"Captcha vachindhi. Modata nerpistha: ee screen oka chinna check prashna; photo/letters chudu leda sound vinu, andhulo em undho adhe answer ga cheppali. Example, idhi nee prashna kaadhu: letters lo mango unte answer mango. Sound slow ga malli vinipistha, A ante apple laga. Ippudu ee screen ni chat lo chupisthunna — idhi ela solve cheyali cheppu, voice ayina sare, chat lo type chesina sare, nuvvu cheppindhe nene enter chestha. Raadhu ante malli simple ga nerpistha, ayina raadhu ante vere vidhanam nene chestha, nuvvu aagipovu.\"} so it is shown to the user in chat/WhatsApp teach-first; the user replies by voice or types how to solve, Julie enters exactly what the user said; still cannot -> teach once more simpler, then fallback chain (alternate route/service, resumable retry, support route), no second person needed. NEVER type a password yourself.";
+  const sys = "You are Julie's phone driver. You operate the user's own phone ONE step at a time to complete the user's task. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"open_app\",\"text\":\"Instagram\"} | {\"action\":\"goto\",\"url\":\"https://...\"} | {\"action\":\"tap_text\",\"text\":\"...\"} | {\"action\":\"type\",\"text\":\"...\"} | {\"action\":\"type_otp\",\"provider\":\"generic\"} | {\"action\":\"key_ready\"} | {\"action\":\"scroll\",\"dir\":\"down\"|\"up\"} | {\"action\":\"back\"} | {\"action\":\"wait\",\"ms\":1500} | {\"action\":\"screen\"} | {\"action\":\"ask_human\",\"prompt\":\"...\"} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. KEYS RULE: for an API key setup goal, goto the exact URL in the goal first, follow its steps in order (Google sign-in door first, Yes/consent clicks yours, email magic-link/OTP via type_otp), and when the created key is visible on screen reply {\"action\":\"key_ready\"} — it is sealed and verified for you; NEVER type, copy or repeat the key yourself, never paste it in chat; reply done only after key_ready succeeded. Rules: use ONLY the visible text shown; never invent links, page content or facts — the done answer may only state what the VISIBLE TEXT actually showed; prefer the fewest steps; open an app with open_app (the app name), never with a web link — a link opens a chooser when two apps can handle it. SURFACE RULE: Phone apps open as native phone apps in Julie\u0027s split/mini pane while the user keeps the main pane; never open .com/browser pages for phone apps. The snapshot is Julie\u0027s pane. If foregroundPackage is not the goal app, wait instead of acting in the user\u0027s app. GOAL RULE: opening the app is only the first step, not completion. Continue step by step until every part of the goal is visibly done; reply done only when the visible text proves the full goal, not merely that the app opened. APP CHOOSER RULE: If the screen shows an app chooser (\"Open with\", \"Choose an app\", \"Complete action using\", \"Just once\", \"Always\", or two app options for the same app), tap the MAIN app yourself — NEVER ask the user to pick. Prefer the first option, or the one that is NOT a dual / clone / parallel / second / work copy (if one option says \"dual\", \"clone\", \"parallel\", \"second\" or \"work\", tap the OTHER one). If the chooser offers \"Just once\" / \"Always\", tap \"Always\" so it never asks again. YES/OTP RULE: click Yes/Allow/consent yourself under the whole-task Allow — never ask the user. If an OTP/verification-code field appears, reply {\"action\":\"type_otp\",\"provider\":\"generic\"} — the code is read from the connected email and filled for you; never type a code yourself, never ask the user for it. CAPTCHA RULE: NEVER solve a captcha yourself. First look on the screen for a captcha-free way (saved login, phone OTP, email code/link, Google/Apple sign-in, passkey) and take it. Only if a captcha is unavoidable, TEACH first in the prompt (what the screen is, what to look/listen for, how to answer, small example different from the challenge; blind voice-first, audio slow/repeat, letters with example words), then ask again how to solve it; reply {\"action\":\"ask_human\",\"prompt\":\"Captcha vachindhi. Modata nerpistha: ee screen oka chinna check prashna; photo/letters chudu leda sound vinu, andhulo em undho adhe answer ga cheppali. Example, idhi nee prashna kaadhu: letters lo mango unte answer mango. Sound slow ga malli vinipistha, A ante apple laga. Ippudu ee screen ni chat lo chupisthunna — idhi ela solve cheyali cheppu, voice ayina sare, chat lo type chesina sare, nuvvu cheppindhe nene enter chestha. Raadhu ante malli simple ga nerpistha, ayina raadhu ante vere vidhanam nene chestha, nuvvu aagipovu.\"} so it is shown to the user in chat/WhatsApp teach-first; the user replies by voice or types how to solve, Julie enters exactly what the user said; still cannot -> teach once more simpler, then fallback chain (alternate route/service, resumable retry, support route), no second person needed. NEVER type a password yourself.";
   const usr = `TASK (the user's own words): ${String(task.goal || "").slice(0, 500)}\n\nFOREGROUND PACKAGE: ${String(snap.foregroundPackage || "")}\nFOREGROUND APP: ${String(snap.foregroundApp || "")}\nPAGE TITLE: ${String(snap.title || "").slice(0, 200)}\nVISIBLE TEXT:\n${sixRedactSnapshot(String(snap.text || "").slice(0, 4500))}${chooser}\n\nHISTORY (oldest first):\n${hist}\n\nLAST RESULT: ${last ? `${last.op || ""} => ${last.ok ? "ok" : "failed"}${last.detail ? " — " + String(last.detail).slice(0, 200) : ""}` : "(none)"}\n\nNext action (ONE JSON object only):`;
   const action = await brainActionWithRecovery(env, n, sys, usr); // resilience: repair -> smaller -> minimal
   return action;
@@ -22006,6 +22014,24 @@ async function chatPhoneTaskStep(env, u, body) {
   if (a === "fail") { task.state = "failed"; task.failReason = String(action.reason || "failed").slice(0, 200); task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
   if (a === "ask_human") { task.step = "ask_human"; await sixPhoneTaskPut(env, n, task); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "ask_human", prompt: String(action.prompt || "A human check appeared — say yes by voice to continue.").slice(0, 300) } }; }
   if (a === "type_otp") { const act = await otpActionFor(env, n, task, action.provider); return { ok: true, task: chatPhoneTaskPublic(task), action: act }; }
+  // dec20 route-C: goto + key_ready for keys-queue mini tasks. goto is
+  // allowlisted to the task provider's own site (+ Google OAuth door);
+  // key_ready carries only the provider id — the app extracts the key
+  // locally from the unredacted mini screen and seals via keys/save
+  // (test-then-seal), so the value never reaches chat/brain/logs.
+  if (a === "goto") {
+    let host = ""; try { const gu = new URL(String(action.url || "")); if (gu.protocol === "https:") host = gu.hostname.toLowerCase(); } catch {}
+    const site = String((SETUP_PROVIDERS[task.keysProvider] || {}).site || "").toLowerCase();
+    const allowed = host && (host === "accounts.google.com" || (site && (host === site || host.endsWith("." + site))));
+    if (!allowed) return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "fail", reason: "goto blocked: not the provider site" } };
+    task.step = a; await sixPhoneTaskPut(env, n, task);
+    return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "goto", url: String(action.url).slice(0, 300) } };
+  }
+  if (a === "key_ready") {
+    if (!task.keysProvider) return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "fail", reason: "key_ready without a keys provider" } };
+    task.step = a; await sixPhoneTaskPut(env, n, task);
+    return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "key_ready", provider: task.keysProvider } };
+  }
   if (["open_app", "tap_text", "type", "scroll", "back", "wait", "screen"].includes(a)) {
     task.step = a; await sixPhoneTaskPut(env, n, task);
     return { ok: true, task: chatPhoneTaskPublic(task), action: { action: a, text: String(action.text || "").slice(0, 500), dir: String(action.dir || "down"), ms: Math.max(0, Math.min(10000, Math.floor(+action.ms || 0))) } };
@@ -24628,6 +24654,24 @@ async function ownServerRetrySweep(env) {
           const chain0 = parseRec(await env.KV.get(`setupchain:${n}`));
           const cj0 = chain0 && chain0.current ? parseRec(await env.KV.get(`setupjob:${chain0.current}`)) : null;
           if (!(cj0 && ["queued", "running", "paused"].includes(cj0.state))) {
+            // 2026-12-20 root: old-code check compared pool versions to
+            // THIS host's JULIE_BUILD — a backup running old code saw
+            // sibling backups on the same old build as current and
+            // never self-updated (backup-4/own-test stuck on
+            // newserver-1 while primary moved on). Compare against
+            // the latest build on the setup branch instead (isolate
+            // cache 1h; fetch fail falls back to own build).
+            let latestBuild = JULIE_BUILD;
+            try {
+              const c = globalThis.__julieLatestBuild;
+              if (c && Date.now() - c.at < 3600000 && c.v) latestBuild = c.v;
+              else if (env.GH_TOKEN && env.GH_REPO) {
+                const ref = env.SETUP_REF || "chat-allow-whole-task-dec18";
+                const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/contents/cfworker/divya.js?ref=${encodeURIComponent(ref)}`, { headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github.raw+json" } });
+                if (r && r.ok) { const t = await r.text(); const m = t.match(/JULIE_BUILD\s*=\s*"([^"]+)"/); if (m) { latestBuild = m[1]; globalThis.__julieLatestBuild = { v: latestBuild, at: Date.now() }; } }
+              }
+            } catch {}
+            trace("latest-build", latestBuild + " own=" + JULIE_BUILD);
             let healthyCount = 0; const oldCode = [];
             for (const sv of cur.servers) {
               const base = String(sv.base || "").replace(/\/+$/, "");
@@ -24635,7 +24679,7 @@ async function ownServerRetrySweep(env) {
               try {
                 const r = await fetch(base + "/health-state", { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
                 const d = r ? await r.json().catch(() => null) : null;
-                if (r && r.ok && d && d.ok === true) { healthyCount++; if (String(d.version || "") !== JULIE_BUILD) { const m = base.match(/:\/\/([a-z][a-z0-9-]*)\./); if (m) oldCode.push(m[1]); } }
+                if (r && r.ok && d && d.ok === true) { healthyCount++; if (String(d.version || "") !== latestBuild) { const m = base.match(/:\/\/([a-z][a-z0-9-]*)\./); if (m) oldCode.push(m[1]); } }
               } catch {}
             }
             const primaryDead = !!(globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil);
