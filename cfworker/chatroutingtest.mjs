@@ -96,7 +96,8 @@ for (const msg of ["API keys add cheyu", "setup cheyyi", "naaku kotha AI model k
   check(q3.current === "gemini" && /seal avvaledu/.test(q3.failed.openrouter || "") && !q3.done.includes("openrouter"), "done without sealed key = failed named, advance", q3); }
 { const u = freshUser(); const r = await chat(u, "Groq api key create chesi connect chesko");
   const fin=rec(`setupdone:${u.num}`); const consent=rec(`setupconsent:${u.num}`);
-  check(r.json.intent === "keys" && consent && JSON.stringify(consent.providers) === '["groq"]' && fin && /official-account-required/.test((fin.failReason||{}).groq||""), "named provider = scoped safe pending", { r: r.json, consent, fin }); }
+  const chainB=rec(`setupchain:${u.num}`); const jobB=chainB && chainB.current ? rec(`setupjob:${chainB.current}`) : null;
+  check(r.json.intent === "keys" && consent && JSON.stringify(consent.providers) === '["groq"]' && r.json.executor === "setup-runner" && r.json.setup_started === true && jobB && jobB.provider === "groq" && !(fin && /official-account-required/.test((fin.failReason||{}).groq||"")), "named groq one-provider = scoped consent + setup-runner dispatch (route-B)", { r: r.json, consent, fin, chainB, jobB }); }
 { const u = freshUser(); const r = await chat(u, "API keys ela setup cheyu?");
   check(!rec(`setupchain:${u.num}`), "how-question starts nothing", r.json);
   const r2 = await chat(u, "sare");

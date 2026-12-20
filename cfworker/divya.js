@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-20-keysstatus-6";
+const JULIE_BUILD = "2026-12-20-routeb-groq-9";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -9047,7 +9047,7 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   try { await env.KV.put(`upass:${user}`, JSON.stringify({ ct: await sealKey(env, user, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {}
   const idn = await waIdentityFor(env, user, email).catch(() => ({ name: "", phone: "" }));
   const wtConsent = parseRec(await env.KV.get(`wholetaskconsent:${user}`).catch(() => null));
-  const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, startId: null, via: "wa", reportInline: true, termsConsent: !!(wtConsent && wtConsent.termsConsent === true) };
+  const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, startId: null, via: "wa", reportInline: true, termsConsent: !!(wtConsent && wtConsent.termsConsent === true), explicitSingle: !!(opts.runnerSingle && ids.length === 1 && ids[0] === "groq") }; // dec20 route-B: one-provider explicit order (Ajju okkoatiga) may drive the server-side setup browser; multi-provider chains stay safe-gated
   await env.KV.put(`setupchain:${user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {}); // dec20 KV-quota guard
   await linkIdentities(env, { anyId: user, email }); // W2: phone + chain email are both known here — write the identity link
   await env.KV.delete(`wafeed:${user}`).catch(() => {}); // v111: a new job starts quiet — a feed never carries over
@@ -9055,7 +9055,8 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   if (!next.ok) { await env.KV.delete(`setupchain:${user}`).catch(() => {}); return "Setup check ayyindhi — save ayina authorized keys levu (setup machine start avvaledu, state save block ayyi undachu)."; } // dec20: arm the mini keys queue instead of a dead-end retry line
   if (next.done) { const fin = parseRec(await env.KV.get(`setupdone:${user}`)); const okN = fin && fin.keys ? Object.keys(fin.keys).length : 0;
     return okN ? `Setup check ayyindhi ✓ — save ayina authorized keys verify chesa (${okN} unnayi). Migatha providers ki nee own account sign-in okkasari nee phone lone cheyyi (password chat lo kaadhu); key nene theeskoni sealed ga save chesi verify chesi vadatha. Nenu provider accounts create cheyyanu.` : "Setup check ayyindhi — save ayina authorized keys levu, andhuke emi start cheyyaledhu. Nee own account sign-in okkasari nee phone lone cheyyi (password chat lo kaadhu); key nene theeskoni sealed ga save chesi verify chesi vadatha. Nenu provider accounts create cheyyanu."; }
-  return "Allow theeskunna ✓ Setup start chesa — save ayina authorized keys verify chesthunna. Kottha provider account nenu create cheyyanu; nee own account sign-in kavalsi vasthe nee phone lone cheyyi, key nene sealed ga save chesi verify chestha. Progress ikkade cheptha.";
+  if (opts.runnerSingle && ids.length === 1) return "Start chesa \u2713 — Groq okkate target. Naa setup browser lo nene Groq account create/sign-in chesi, API key create chesi, sealed ga save chesi verify chestha. OTP/magic link connected email nunchi nene, captcha vasthe teach-first ga ikkade adugutha, nene solve cheyyanu. Nuvvu em cheyyalsina pani ledhu; progress ikkade cheptha.";
+  return "Allow theeskunna \u2713 Setup start chesa — save ayina authorized keys verify chesthunna. Kottha provider account nenu create cheyyanu; nee own account sign-in kavalsi vasthe nee phone lone cheyyi, key nene sealed ga save chesi verify chestha. Progress ikkade cheptha.";
 }
 const WA_ALLOW_RX = /^\s*(sare|sari|ok|okay|allow|avunu|haa|cheyu|cheyyi|start\s*cheyu|proceed|yes)\s*[.!]*\s*$/i;
 
@@ -15190,7 +15191,8 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
   }
   await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
   let line = "";
-  try { line = await waSetupStart(env, u.n, email, providers || null, { scopedConsent }); }
+  const runnerSingle = Array.isArray(providers) && providers.length === 1 && providers[0] === "groq"; // dec20 route-B: fresh/web user has NO device mini executor (app phonePollTick needs the native shell), so a one-provider Groq order drives Julie's server-side setup browser (setup.py runner) instead of queueing a mini task nobody claims
+  try { line = await waSetupStart(env, u.n, email, providers || null, { scopedConsent, runnerSingle }); }
   catch (e) { line = "Setup check ayyindhi — save ayina authorized keys levu (server state save quota block ayyindhi, " + String((e && e.message) || e).slice(0, 80) + ")."; } // dec20: KV PUT 429 used to 500 the whole keys order; fall through to the mini queue instead
   // 2026-12-19 main-test root fix: no saved authorized key used to
   // end with a promise ("mini lo nene drive chestha") but NO phone
@@ -15215,7 +15217,8 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
       return { reply, intent: "keys", pending: !!pt, setup_started: !!pt, keysQueue: { total, done: q.done, failed: q.failed, current: q.current }, ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
     }
   }
-  return { reply: line, intent: "keys", pending: !!pt, setup_started: !!(await env.KV.get(`setupchain:${u.n}`).catch(() => null)), ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
+  const chainNow = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null));
+  return { reply: line, intent: "keys", pending: !!pt || !!(chainNow && chainNow.current), setup_started: !!chainNow, ...(runnerSingle ? { keysQueue: { total: 1, done: (chainNow && chainNow.done) || [], failed: {}, current: "groq" }, executor: chainNow && chainNow.current ? "setup-runner" : "mini-fallback" } : {}), ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
 }
 // ===== Video-guide link, stage 2 (2026-12-13, audit build order 7) =====
 // A YouTube/Instagram "setup this" order used to stop at a stored URL.
@@ -19283,7 +19286,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     // 2026-12-15: "pending" must be a durable record, not just a flag
     // in this reply (needs-token / dispatch-failed were lost on reload).
     const pend = r && r.pending ? await chatPendingJob(env, u.n, "server", { request: raw.slice(0, 600), blocker: r.blocker || (r.needsToken ? "no_saved_account_details" : "setup_not_started"), needsToken: !!r.needsToken, nextStage: r.phoneTask ? "Julie signs in with saved account details in mini, creates+seals token, provision resumes" : r.needsToken ? "Julie obtains saved account details via identity micro-step, then signs in herself" : "retry the one authorized server setup" }) : null;
-    return { reply: (r && r.error) || (en ? "Server setup did not start." : "Server setup start avvaledu."), intent: "server", setup_started: false, pending: !!(r && r.pending), ...(pend ? { pending_job: pend.id } : {}), needs_token: !!(r && r.needsToken), already_running: !!(r && r.alreadyRunning) };
+    return { reply: (r && r.error) || (en ? "Server setup did not start." : "Server setup start avvaledu."), intent: "server", setup_started: !!(r && r.phoneTask), pending: !!(r && r.pending), ...(pend ? { pending_job: pend.id } : {}), needs_token: !!(r && r.needsToken), already_running: !!(r && r.alreadyRunning), ...(r && r.phoneTask ? { action: { type: "phonetask", id: r.phoneTask, goal: "Cloudflare server setup: sign in with saved account details in mini, create+seal token, provision resumes" } } : {}) }; // dec20 route-B: server chat return dropped the phoneTask action (keys path included it), so the mini never received the task
   }
   if (it.kind === "six-servers") {
     // SAFE DEPLOY: never start the six-account loop, even with logins
@@ -22954,7 +22957,7 @@ async function setupStartNext(env, n) {
   // Everything else is recorded honestly as needing the official
   // account + securely saved key, and the chain moves on.
   {
-    let safeOk = nextId === "gemini";
+    let safeOk = nextId === "gemini" || !!(chain.explicitSingle && chain.termsConsent && chain.providers.length === 1 && nextId === "groq"); // dec20 route-B: explicit one-provider Groq order only; every other provider/chain stays safe-gated
     if (nextId === "cloudflare") { const f = await openKeyAny(env, n, "cloudflare", chain.email).catch(() => ({ key: "" })); safeOk = !!f.key; }
     if (!safeOk) {
       // dec20: batch every remaining safe-blocked provider (no stored
@@ -22966,7 +22969,7 @@ async function setupStartNext(env, n) {
       chain.failReason = chain.failReason || {};
       for (const id of chain.providers) {
         if (chain.done.includes(id) || chain.failed.includes(id) || skippedIds(chain).includes(id)) continue;
-        if (id === "gemini" || id === "cloudflare") continue;
+        if (id === "gemini" || id === "cloudflare" || (chain.explicitSingle && id === "groq")) continue;
         const snapB = (chain.storedKeys && chain.storedKeys[id]) || null;
         if (snapB && snapB.present) continue;
         chain.failed.push(id);
