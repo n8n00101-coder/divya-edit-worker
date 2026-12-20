@@ -1515,5 +1515,45 @@ for (const [w, kind] of [["quick view", "quick-view"], ["barcode scan", "barcode
   ck(`WA upload+mini pend barcode scan test aapu -> test stop only, both kept`, /barcode-scan test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
 
+// --- AO. voice search + image search (dec20 loop) ---
+for (const [w, kind] of [["voice search test cheyu", "voice-search"], ["voice-search check cheyyi", "voice-search"], ["search by voice test cheyu", "voice-search"], ["voice search option test cheyu", "voice-search"], ["image search test cheyu", "image-search"], ["image-search check cheyyi", "image-search"], ["search by image test cheyu", "image-search"], ["photo search test cheyu", "image-search"]]) {
+  const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:${kind}`);
+  ck(`app "${w}" -> ${kind} built-in pass, nothing changed/paid/sent`, new RegExp(`${kind} test pass`, "i").test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json);
+}
+for (const [w, kind] of [["voice search test vaddu", "voice-search"], ["search by voice test aapeyi", "voice-search"], ["image search test aapu", "image-search"], ["photo search test vaddu", "image-search"]]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, new RegExp(`${kind} test (cheyyaledhu|aapesa)`, "i").test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "voice search test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "voice search test aapu" -> test stop only, both kept`, /voice-search test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "image search test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "image search test vaddu" -> decline only, ask+pend kept`, /image-search test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+for (const [w, kind] of [["voice search", "voice-search"], ["image search", "image-search"]]) {
+  const u = freshUser(); await chat(u, `${w} test cheyu`);
+  const r = await chat(u, `${w} test status enti`); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "${w} test status" -> last pass`, new RegExp(`${kind} test: pass`, "i").test(reply), r.json);
+  const u2 = freshUser(); const r2 = await chat(u2, `${w} test status enti`); const reply2 = (r2.json && r2.json.reply) || "";
+  ck(`never ran "${w} test status" -> honest not-run`, new RegExp(`${kind} test run cheyyaledhu`, "i").test(reply2), r2.json);
+  const u3 = freshUser(); const r3 = await chat(u3, `${w} test feature kavali`); const reply3 = (r3.json && r3.json.reply) || "";
+  ck(`"${w} test feature kavali" -> not a test run`, !new RegExp(`${kind} test (pass|fail)`).test(reply3) && !store.get(`shoptest:${u3.num}:${kind}`), r3.json);
+}
+{ const u = freshUser(); const r = await chat(u, "voice test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "voice test cheyu" -> voice-search kaadhu`, !/voice-search test pass/i.test(reply) && !store.get(`shoptest:${u.num}:voice-search`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "search test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "search test cheyu" -> voice/image-search kaadhu`, !/(voice|image)-search test pass/i.test(reply) && !store.get(`shoptest:${u.num}:voice-search`) && !store.get(`shoptest:${u.num}:image-search`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "image test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "image test cheyu" -> image-search kaadhu`, !/image-search test pass/i.test(reply) && !store.get(`shoptest:${u.num}:image-search`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "photo test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "photo test cheyu" -> image-search kaadhu`, !/image-search test pass/i.test(reply) && !store.get(`shoptest:${u.num}:image-search`), r.json); }
+{ const { txt } = await waCase("voice search test cheyu"); ck(`WA voice search test -> built-in pass`, /voice-search test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("image search test cheyu"); ck(`WA image search test -> built-in pass`, /image-search test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("image search test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend image search test aapu -> test stop only, both kept`, /image-search test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);
