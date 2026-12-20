@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-20-consentmerge-1";
+const JULIE_BUILD = "2026-12-20-consentmerge-2";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -24558,6 +24558,11 @@ async function ownServerRetrySweep(env) {
     const owners = String(env.OWNERS || "").split(",").map(s => s.trim()).filter(Boolean);
     keys = owners.map(o => "setupconsent:" + o);
     for (const o of owners) { try { const a = await acctFind(env, o); if (a && a.uid) keys.push("setupconsent:u_" + a.uid); } catch {} }
+    // 2026-12-20: owner phone is not in the verified ph: index, so
+    // acctFind found no uid and the sweep probed one empty consent
+    // record forever (scope=none) while the real grant sits under
+    // u_<uid>. Expand through the verified identity links instead.
+    for (const o of owners) { try { for (const id of await linkedUserIds(env, o)) { const k = "setupconsent:" + id; if (!keys.includes(k)) keys.push(k); } } catch {} }
     trace("list-empty-owner-probe", keys.length + " candidates");
   }
   for (const k of keys) {
