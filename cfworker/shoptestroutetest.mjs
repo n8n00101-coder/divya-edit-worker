@@ -1794,5 +1794,45 @@ for (const [w, kind] of [["larger tap targets", "larger-tap-targets"], ["one-han
 { const { n, s, txt } = await waCase("one-hand mode test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
   ck(`WA upload+mini pend one-hand mode test aapu -> test stop only, both kept`, /one-hand-mode test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
+
+// --- AV. keyboard navigation + focus indicator (dec20 loop) ---
+for (const [w, kind] of [["keyboard navigation test cheyu", "keyboard-navigation"], ["keyboard-navigation check cheyyi", "keyboard-navigation"], ["keyboard nav test cheyu", "keyboard-navigation"], ["keyboard navigation option test cheyu", "keyboard-navigation"], ["focus indicator test cheyu", "focus-indicator"], ["focus-indicator check cheyyi", "focus-indicator"], ["visible focus test cheyu", "focus-indicator"], ["focus indicator option test cheyu", "focus-indicator"]]) {
+  const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:${kind}`);
+  ck(`app "${w}" -> ${kind} built-in pass, nothing changed/paid/sent`, new RegExp(`${kind} test pass`, "i").test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json);
+}
+for (const [w, kind] of [["keyboard navigation test vaddu", "keyboard-navigation"], ["keyboard nav test aapeyi", "keyboard-navigation"], ["focus indicator test aapu", "focus-indicator"], ["visible focus test vaddu", "focus-indicator"]]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, new RegExp(`${kind} test (cheyyaledhu|aapesa)`, "i").test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "keyboard navigation test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "keyboard navigation test aapu" -> test stop only, both kept`, /keyboard-navigation test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "focus indicator test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "focus indicator test vaddu" -> decline only, ask+pend kept`, /focus-indicator test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+for (const [w, kind] of [["keyboard navigation", "keyboard-navigation"], ["focus indicator", "focus-indicator"]]) {
+  const u = freshUser(); await chat(u, `${w} test cheyu`);
+  const r = await chat(u, `${w} test status enti`); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "${w} test status" -> last pass`, new RegExp(`${kind} test: pass`, "i").test(reply), r.json);
+  const u2 = freshUser(); const r2 = await chat(u2, `${w} test status enti`); const reply2 = (r2.json && r2.json.reply) || "";
+  ck(`never ran "${w} test status" -> honest not-run`, new RegExp(`${kind} test run cheyyaledhu`, "i").test(reply2), r2.json);
+  const u3 = freshUser(); const r3 = await chat(u3, `${w} test feature kavali`); const reply3 = (r3.json && r3.json.reply) || "";
+  ck(`"${w} test feature kavali" -> not a test run`, !new RegExp(`${kind} test (pass|fail)`).test(reply3) && !store.get(`shoptest:${u3.num}:${kind}`), r3.json);
+}
+{ const u = freshUser(); const r = await chat(u, "keyboard test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "keyboard test cheyu" -> keyboard-navigation kaadhu`, !/keyboard-navigation test pass/i.test(reply) && !store.get(`shoptest:${u.num}:keyboard-navigation`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "navigation test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "navigation test cheyu" -> keyboard-navigation kaadhu`, !/keyboard-navigation test pass/i.test(reply) && !store.get(`shoptest:${u.num}:keyboard-navigation`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "focus test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "focus test cheyu" -> focus-indicator kaadhu`, !/focus-indicator test pass/i.test(reply) && !store.get(`shoptest:${u.num}:focus-indicator`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "indicator test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "indicator test cheyu" -> focus-indicator kaadhu`, !/focus-indicator test pass/i.test(reply) && !store.get(`shoptest:${u.num}:focus-indicator`), r.json); }
+{ const { txt } = await waCase("keyboard navigation test cheyu"); ck(`WA keyboard navigation test -> built-in pass`, /keyboard-navigation test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("focus indicator test cheyu"); ck(`WA focus indicator test -> built-in pass`, /focus-indicator test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("focus indicator test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend focus indicator test aapu -> test stop only, both kept`, /focus-indicator test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);
