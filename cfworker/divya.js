@@ -14870,9 +14870,17 @@ function explicitChatIntent(text) {
       if (/\bplugins?\s+(list|enni|unnayi|chupinchu|cheppu|enti)\b|\b(list|enni|naa|na)\b[^.?!]{0,20}\bplugins?\b/.test(t) && !/\bante\b/.test(t))
         return { kind: "plugin", action: "list", plugin: named };
       if (!/\b(ayindha|ayyindha|status|ela|enduku|avdha|avuthundha|enti|emiti)\b/.test(t)) {
-        if (/\b(remove|uninstall|delete|disable|teeseyyi|theeseyyi|teeseyi|tiseseyyi)\b|\bteesi\s+(pettu|veyyi)\b/.test(t))
+        // dec20 loop BE probe: "plugin update/off/on cheyu", "plugin
+        // pani cheyyatledhu fix cheyu", "plugin settings open cheyu"
+        // all hit plugin+cheyu and started an app BUILD. Maintenance
+        // verbs are plugin actions, never a build.
+        if (/\b(update|upgrade|fix|repair)\b|\bpani\s+cheyyatledhu\b/.test(t))
+          return { kind: "plugin", action: "update", plugin: named };
+        if (/\bsettings?\b/.test(t))
+          return { kind: "plugin", action: "list", plugin: named };
+        if (/\b(remove|uninstall|delete|disable|teeseyyi|theeseyyi|teeseyi|tiseseyyi)\b|\bteesi\s+(pettu|veyyi)\b|\bplugins?\s+off\b|\boff\s+cheyu\b/.test(t))
           return { kind: "plugin", action: "remove", plugin: named };
-        if (/\b(install|add|enable|activate)\b/.test(t))
+        if (/\b(install|add|enable|activate)\b|\bplugins?\s+on\b|\bon\s+cheyu\b/.test(t))
           return { kind: "plugin", action: "install", plugin: named };
         if (/\b(use|vaadu|vaduko|vaaduko)\b/.test(t) && !/\b(video|reel|short)\b/.test(t))
           return { kind: "plugin", action: "use", plugin: named };
@@ -19132,6 +19140,8 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
       return { reply: en ? `My built-in plugins — voice tools: ${tools}. Visual styles: ${styles}. Name one with your work, or pick it from the [+] Plugins menu, and I will use it.` : `Naa built-in plugins — voice tools: ${tools}. Visual styles: ${styles}. Pani tho paatu peru cheppu, leda [+] Plugins menu lo pick cheyu, nene vaadatha.`, intent: "plugin", plugin_action: "list", pending: false };
     if (it.action === "remove")
       return { reply: en ? `${named ? named + " is" : "These plugins are"} built into me, not installed separately, so there is nothing to remove — I simply won't use ${named ? "it" : "them"} unless you name it. Say the work and I will do it without it.` : `${named ? named + " naa lopalane" : "Ee plugins naa lopalane"} unnayi, separate ga install avvaledu, teeseyyadaniki em ledhu — nuvvu peru cheppakapothe nene vaadanu. Pani cheppu, adhi lekunda chestha.`, intent: "plugin", plugin_action: "remove", plugin: it.plugin, pending: false };
+    if (it.action === "update")
+      return { reply: en ? `${named || "These plugins"} ${named ? "is" : "are"} built into me and always on my latest version — nothing separate to update or fix. Tell me the work and I will use it; if something failed, tell me what happened and I will check that exact step.` : `${named || "Ee plugins"} naa lopalane unnayi, eppudu naa latest version lone untayi — separate ga update/fix cheyyalsindhi em ledhu. Pani cheppu, vaadi chestha; edhaina fail ayithe em jarigindho cheppu, aa step ye check chestha.`, intent: "plugin", plugin_action: "update", plugin: it.plugin, pending: false };
     if (it.action === "install")
       return { reply: named ? (en ? `${named} is already built into me — no install needed. Tell me the work and I will use it right away.` : `${named} already naa lopalane undhi — install cheyyalsina pani ledhu. Pani cheppu, ventane vaadi chestha.`) : (en ? `My plugins are built in, nothing to install. Which one do you want — voice tools: ${tools}; or a visual style like Mind map / Whiteboard? Name it with the work and I will use it.` : `Naa plugins built-in ye, install em ledhu. Edhi kavali — voice tools: ${tools}; leda Mind map / Whiteboard lanti visual style aa? Pani tho peru cheppu, vaadatha.`), intent: "plugin", plugin_action: "install", plugin: it.plugin, pending: false };
     return { reply: named ? (en ? `Ready — I will use ${named}. Tell me the work for it.` : `Ready — ${named} vaadatha. Daanitho em pani cheyyalo cheppu.`) : (en ? `Which plugin shall I use — voice tools: ${tools}; or a visual style like Mind map / Whiteboard? Name it and I will use it.` : `Ey plugin vaadamantav — voice tools: ${tools}; leda Mind map / Whiteboard lanti visual style aa? Peru cheppu, vaadatha.`), intent: "plugin", plugin_action: "use", plugin: it.plugin, pending: false };

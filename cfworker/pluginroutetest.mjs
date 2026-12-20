@@ -65,6 +65,12 @@ T("app lo plugin add", "app lo plugin add cheyu", "app");
 T("plugin use chesi app build", "plugin use chesi app build cheyu", "app");
 T("reel setup plugin", "reel setup plugin cheyu", null);
 T("video ki plugin pettu", "video ki plugin pettu", null);
+// dec20 BE: maintenance verbs are plugin actions, never app build
+T("plugin update", "plugin update cheyu", "plugin", "update", null);
+T("plugin off", "plugin off cheyu", "plugin", "remove", null);
+T("plugin on", "plugin on cheyu", "plugin", "install", null);
+T("plugin fix", "plugin pani cheyyatledhu fix cheyu", "plugin", "update", null);
+T("plugin settings", "plugin settings open cheyu", "plugin", "list", null);
 // handler wiring: honest built-in replies, no fake install/remove
 const wire = src.includes('it.kind === "plugin"') && src.includes("nothing to remove") && src.includes("no install needed");
 if (wire) { pass++; console.log("PASS handler wiring"); } else { fail++; console.log("FAIL handler wiring"); }
