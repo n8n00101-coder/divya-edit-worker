@@ -11362,7 +11362,10 @@ function ruleIntent(text) {
   if (waSend) return waSend;
   const rr = rremIntent(t);
   if (rr) return rr;
-  if ((m = t.match(/^(?:please\s+)?(?:call|phone|dial|కాల్ చేయి|కాల్)\s+(.+)$/i)) || (m = t.match(/^(.+?)\s+(?:ki|ku|కి|కు)\s+(?:call|phone|కాల్)\s*(?:cheyyi|chey|chei|cheyu|చేయి|చెయ్యి)?$/i))) return { intent: "call", name: m[1].trim() };
+  // dec20 loop BD: "phone lo whatsapp open chesi..." — "phone lo" means
+  // IN the phone, not the verb phone; it opened the dialer for a target
+  // named "lo whatsapp...". A negated call/send is never a call either.
+  if (!/\b(cheyyaku|cheyaku|pampaku|vaddu|vaddhu|oddu)\b/i.test(t) && ((m = t.match(/^(?:please\s+)?(?:call|dial|కాల్ చేయి|కాల్)\s+(.+)$/i)) || (m = t.match(/^(?:please\s+)?phone\s+(?!lo\b)(.+)$/i)) || (m = t.match(/^(.+?)\s+(?:ki|ku|కి|కు)\s+(?:call|phone|కాల్)\s*(?:cheyyi|chey|chei|cheyu|చేయి|చెయ్యి)?$/i)))) return { intent: "call", name: m[1].trim() };
   if ((m = t.match(/^(?:whats\s?app|wa|వాట్సాప్)\s+(?:to\s+)?(\+?[\d\s-]{7,}|\S+)\s+(?:that\s+|saying\s+)?(.+)$/i))) return { intent: "whatsapp", name: m[1].trim(), message: m[2].trim() };
   if ((m = t.match(/^(?:send\s+)?(?:a\s+)?(?:whats\s?app|message|msg|text)\s+(?:to\s+)(\S+)\s+(?:that\s+|saying\s+)?(.+)$/i))) return { intent: "whatsapp", name: m[1].trim(), message: m[2].trim() };
   if ((m = t.match(/(?:play|open|choodu|chudu|petu|pettu|veyyi|veyi)\s+(?:the\s+)?latest\s+video\s+(?:of|from)\s+(.+)/i)) || (m = t.match(/^(.+?)\s+(?:channel\s+)?(?:latest|kotha)\s+video\s*(?:play|open)?\s*(?:cheyyi|chey|cheyu|petu|pettu|veyyi)?$/i))) return { intent: "playLatest", target: m[1].trim() };
@@ -21782,7 +21785,13 @@ function chatPhoneIsMultiStep(text) {
   const window = t.slice(Math.max(0, openIdx - 40), openIdx + 45);
   if (!/\b(instagram|insta|youtube|whatsapp|facebook|telegram|spotify|gmail|chrome|maps)\b/i.test(window)) return false;
   const rest = t.slice(openIdx + 4);
-  return /\b(search|search\s+chesi|chupinchu|chudu|show|type|tap|play|send|message|call|scroll)\b/i.test(rest);
+  // dec20 loop BD: a negated multi-step order ("insta open cheyyaku,
+  // search kuda cheyyaku") created a real phone task — negation after
+  // the open verb refuses the whole task. Telugu send/type verbs
+  // (pampu/rayi/nokku) are second steps too ("whatsapp open chesi
+  // amma ki hi pampu" stalled as a one-shot open).
+  if (/\b(cheyyaku|cheyaku|cheyyoddu|cheyoddu|pampaku|pampoddu|vaddu|vaddhu|oddu)\b/i.test(rest)) return false;
+  return /\b(search|search\s+chesi|chupinchu|chudu|show|type|tap|play|send|message|call|scroll|pampu|pampinchu|rayi|raayi|nokku)\b/i.test(rest);
 }
 async function chatPhoneBrain(env, n, task, snapshot, last) {
   const snap = snapshot || {};

@@ -207,5 +207,21 @@ let taskId = "";
   check("C9c reply names Julie mini screen", r.json && /mini screen/.test(r.json.reply || ""), JSON.stringify(r.json && r.json.reply));
 }
 
+// ---- C10: dec20 loop BD — negated mini order + "phone lo" hijack ----
+{
+  const neg = await call("POST", "/api/assist", { text: "insta open cheyyaku, search kuda cheyyaku", tz: "Asia/Kolkata" }, U.tok);
+  await drain();
+  check("C10a negated multi-step creates NO phonetask", !(neg.json && neg.json.action && neg.json.action.type === "phonetask"), JSON.stringify(neg.json && neg.json.action));
+  const ph = await call("POST", "/api/assist", { text: "phone lo whatsapp open chesi amma ki hi pampaku", tz: "Asia/Kolkata" }, U.tok);
+  await drain();
+  check("C10b 'phone lo ... pampaku' is NOT a dialer call", !(ph.json && ph.json.action && ph.json.action.type === "call"), JSON.stringify(ph.json));
+  const pos = await call("POST", "/api/assist", { text: "whatsapp open chesi amma ki hi pampu", tz: "Asia/Kolkata" }, U.tok);
+  await drain();
+  check("C10c Telugu pampu second step IS a phonetask", pos.json && pos.json.action && pos.json.action.type === "phonetask", JSON.stringify(pos.json && pos.json.action));
+  const callPos = await call("POST", "/api/assist", { text: "phone amma", tz: "Asia/Kolkata" }, U.tok);
+  await drain();
+  check("C10d plain 'phone amma' still a call", callPos.json && callPos.json.action && callPos.json.action.type === "call", JSON.stringify(callPos.json));
+}
+
 console.log(`\nchatphonetasktest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
