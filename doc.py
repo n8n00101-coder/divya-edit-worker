@@ -4664,7 +4664,7 @@ async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=
     # needs no user ref — its reference is the house sample).
     for i, s in enumerate(p["scenes"]):
         a = f"{wd}/vo{i}.mp3"
-        if ref_voice or voice in CLONE_VOICES:
+        if ref_voice or voice in CLONE_VOICES or voice == "alia":
             s["words"], voice = await synth_voice(s["vo"], voice, s["mood"], a, ref_voice or {"lang": p["lang"]})  # plan lang: Romanized Telugu has no Telugu script, must not fall to missing English clone ref
         elif p.get("voice_rate_add"):
             # v79 (FIX 4): an edit's "slow the voice a little" — a rate
