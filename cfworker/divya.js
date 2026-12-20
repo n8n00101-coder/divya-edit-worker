@@ -16056,7 +16056,10 @@ function taskSurfaceRoute(raw) {
   // finishes on that phone without the user.
   if (/\b(account|signup|sign[- ]?up|register|registration)\b/.test(t) && /\b(create|cheyu|cheyyi|open|chesko|start|kavali)\b/.test(t)
       && !/\baccounts?\b[^.?!]{0,30}\b(delete|remove|disconnect|close|teeseyyi|theeseyyi)\b|\b(delete|remove|disconnect|close)\b[^.?!]{0,20}\baccounts?\b/.test(t)
-      && !/\baccounts?\b[^.?!]{0,30}\b(cheyyaku|cheyaku|vaddu|vaddhu|oddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey)\b|\b(cheyyaku|cheyaku|vaddu|vaddhu|oddu|aapu|aapeyi|aapeyyi|aapey)\b[^.?!]{0,20}\baccounts?\b/.test(t)
+      && !/\baccounts?\b[^.?!]{0,30}\b(cheyyaku|cheyaku|cheyyoddu|cheyoddu|vaddu|vaddhu|oddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey)\b|\b(cheyyaku|cheyaku|cheyyoddu|cheyoddu|vaddu|vaddhu|oddu|aapu|aapeyi|aapeyyi|aapey)\b[^.?!]{0,20}\baccounts?\b/.test(t)
+      && !/(?:don't|\bdo\s+not\b|\bnever\b)[^.?!]{0,25}\b(create|open|signup|sign[- ]?up|register|accounts?)\b/.test(t)
+      && !/\baccounts?\b[^.?!]{0,30}\b(deactivate|password\s+(change|marchu|reset))\b|\b(deactivate|password\s+(change|marchu|reset))\b[^.?!]{0,20}\baccounts?\b/.test(t)
+      && !/\bbank\b[^.?!]{0,20}\baccounts?\b|\baccounts?\b[^.?!]{0,20}\bbank\b/.test(t)
       && !/\b(feature|features)\b/.test(t)
       && !(/\b(app|application)\b/.test(t) && /\b(build|create|make|develop)\b/.test(t) && !/\bapp\s+lo\b/.test(t))) {
     // "account delete cheyu" / negated / app-feature answers are NOT

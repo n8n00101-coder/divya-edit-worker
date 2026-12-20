@@ -76,5 +76,16 @@ ck("account create + keys cheyyaku mini", scr("account create cheyu keys setup c
 ck("api tho account api route", scr("api tho account create cheyu") === null && taskSurfaceRoute("api tho account create cheyu").route === "api");
 ck("phone lo account mini", scr("phone lo account create cheyu yes prompt vasthe nuve click cheyu") === "mini");
 
+// (d) dec20 BH: negated creation (cheyyoddu/don't/never) never routes
+// mini; deactivate/password-change/bank-account are not creation.
+ck("account create cheyyoddu nothing", scr("account create cheyyoddu") === null && taskSurfaceRoute("account create cheyyoddu").route === "api");
+ck("dont create account nothing", scr("don't create an account") === null && taskSurfaceRoute("don't create an account").route === "api");
+ck("never create account nothing", scr("never create account") === null && taskSurfaceRoute("never create account").route === "api");
+ck("account deactivate not creation", scr("account deactivate cheyu") === null && taskSurfaceRoute("account deactivate cheyu").route === "api");
+ck("account password change not creation", scr("account password change cheyu") === null && taskSurfaceRoute("account password change cheyu").route === "api");
+ck("bank account not creation", scr("bank account open cheyu") === null && taskSurfaceRoute("bank account open cheyu").route === "api");
+ck("signup still mini", scr("signup cheyu") === "mini");
+ck("account create still mini", scr("account create cheyu") === "mini");
+
 console.log(`provnegacct ${pass}/${pass + fail} ${fail ? "FAIL" : "PASS"}`);
 if (fail) process.exit(1);
