@@ -19041,6 +19041,14 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // captcha-free route first, else shown in chat/WhatsApp with a
   // simple Telugu guide, user's answer entered by Julie, cannot
   // solve -> Julie's fallback chain. Never a dead end.
+  // dec20 loop BM live bug: "oka kotha account create cheyu" (no
+  // service named) created a vague queued mini task that can never
+  // run. Ask which service first; no phone task until named.
+  { const lt = String(raw || "").toLowerCase();
+    if (/\baccounts?\b/.test(lt) && /\b(create|open|signup|sign\s*up|register|kotha)\b/.test(lt)
+      && !/\b(cloudflare|supabase|github|groq|gemini|instagram|insta|youtube|yt|gmail|google|facebook|whatsapp|telegram|twitter|vercel|netlify|render|kaggle|hugging\s*face|openrouter|cerebras|mistral|cohere|together|fireworks|deepseek|openai|anthropic|claude|chatgpt|spotify|amazon|flipkart|zomato|swiggy|paytm|phonepe|bank)\b/.test(lt)
+      && !/\b(vaddu|oddu|cheyyaku|cheyyoddu|kaadhu|stop|cancel|never|status|ayindha)\b|don't/.test(lt))
+      return { reply: en ? "Which service account should I create? Tell me the name (for example Cloudflare, Supabase, GitHub, Instagram) — then I will do the whole signup myself in my mini, you have nothing to do." : "Ye service account create cheyyali? Peru cheppu (example Cloudflare, Supabase, GitHub, Instagram) — tharvatha signup motham nene mini lo chestha, nuvvu em cheyyalsina pani ledhu.", intent: "account-which", pending: false }; }
   const scr = screenTaskOrder(raw);
   if (scr && (!it || it.kind === "app")) {
     await wholeTaskConsentRecord(env, u.n, ["screen"], "chat-order-allow").catch(() => {});
