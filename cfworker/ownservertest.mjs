@@ -106,7 +106,7 @@ const tasksOf = n => [...store.keys()].filter(k => k.startsWith(`phonetask:${n}:
   // typing, local token extraction + seal. Static app.js assertions.
   const fs = await import("node:fs");
   const app = fs.readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
-  check(app.includes('api("setup/servers/phone-task")') && app.includes('runPhoneTask(st.task.id, "setup/servers/phone-task")'),
+  check(app.includes('api("phone-task?any=1")') && app.includes('runPhoneTask(ct.task.id, ct.base'),
     "app polls + drives cf-own-server mini task");
   check(app.includes('base === "setup/servers/phone-task"') && !app.includes('const B = "phone-task";'),
     "runPhoneTask respects task base (no hardcoded chat base)");

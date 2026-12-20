@@ -22310,7 +22310,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
     await env.KV.put(`setupchain:${u.n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
     const next = await setupStartNext(env, u.n);
     if (!next.ok) return next;
-    return { ok: true, job: next.job, provider: next.provider, serverName };
+    return { ok: true, job: next.job, provider: next.provider, serverName: chain.serverName || "" };
   }
   // v127 (Muse-easy account pipeline): the SECURE PASSWORD CARD.
   // The user's own provider password is entered ONLY here (Setup
