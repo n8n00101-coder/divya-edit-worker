@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-20-brain-alia-3";
+const JULIE_BUILD = "2026-12-20-consentmerge-1";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -8933,7 +8933,7 @@ async function waRetryStart(env, user, ids, label) {
   try { const c = parseRec(await env.KV.get(`setupconsent:${user}`)); if (c && c.email) email = c.email; } catch {}
   if (!email) { try { const a = await acctFind(env, user); if (a && a.email) email = a.email; } catch {} }
   if (!email) return "Retry kosam nee email dorakaledhu — 'setup cheyu' ani cheppu, akkada nunchi motham malli clear ga start chestha.";
-  await env.KV.put(`setupconsent:${user}`, JSON.stringify({ at: Date.now(), scope: "keys", kind: "keys", scoped: true, via: "fresh-pending-ask", providers: [...prevDone, ...retryIds], email }), { expirationTtl: 86400 * 7 });
+  await env.KV.put(`setupconsent:${user}`, JSON.stringify({ at: Date.now(), scope: mergeConsentScope(parseRec(await env.KV.get(`setupconsent:${user}`).catch(() => null))?.scope, "keys"), kind: "keys", scoped: true, via: "fresh-pending-ask", providers: [...prevDone, ...retryIds], email }), { expirationTtl: 86400 * 7 });
   const pass = (await openSetupPass(env, user).catch(() => "")) || setupPass();
   try { await env.KV.put(`upass:${user}`, JSON.stringify({ ct: await sealKey(env, user, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {}
   const idn = await waIdentityFor(env, user, email).catch(() => ({ name: "", phone: "" }));
@@ -9042,7 +9042,7 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   const ids = wanted.filter(id => SETUP_PROVIDERS[id]);
   if (scoped && !validScopedChatConsent(scoped, "keys")) return "Ee setup order pathadhi leda clear ga ledu — em start cheyyaledhu. Kavali ante 'API keys setup cheyu' ani malli cheppu.";
   if (scoped && Array.isArray(scoped.providers) && scoped.providers.length && JSON.stringify(scoped.providers.filter(id => SETUP_PROVIDERS[id])) !== JSON.stringify(ids)) return "Ee setup order lo unna providers clear ga levu — em start cheyyaledhu.";
-  await env.KV.put(`setupconsent:${user}`, JSON.stringify(scoped ? { at: Date.now(), scope: "keys", kind: "keys", scoped: true, via: scoped.source, providers: ids, email } : { at: Date.now(), scope: "accounts+keys+captchas+server", providers: ids, email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 }).catch(() => {}); // dec20: KV quota 429 must not 500 the keys order
+  await env.KV.put(`setupconsent:${user}`, JSON.stringify(scoped ? { at: Date.now(), scope: mergeConsentScope(parseRec(await env.KV.get(`setupconsent:${user}`).catch(() => null))?.scope, "keys"), kind: "keys", scoped: true, via: scoped.source, providers: ids, email } : { at: Date.now(), scope: "accounts+keys+captchas+server", providers: ids, email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 }).catch(() => {}); // dec20: KV quota 429 must not 500 the keys order
   const pass = (await openSetupPass(env, user).catch(() => "")) || setupPass();
   try { await env.KV.put(`upass:${user}`, JSON.stringify({ ct: await sealKey(env, user, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {}
   const idn = await waIdentityFor(env, user, email).catch(() => ({ name: "", phone: "" }));
@@ -12764,6 +12764,16 @@ async function appRunner(req, env, p, url, body) {
 // Cloudflare
 // (server) is the last step of the chain, after the API-key providers —
 // the runner-side flow_cloudflare() posts its token back via setup/runner/key.
+// 2026-12-20 consent-clobber root: a scoped keys grant overwrote the
+// whole setupconsent record (scope "keys"), erasing an earlier server
+// grant — ownServerRetrySweep then saw "no-server-consent" and the
+// old-code backups never auto-updated while primary was quota-dead.
+// Union of scopes only: preserves grants already given, invents none.
+function mergeConsentScope(prevScope, newScope) {
+  const parts = [];
+  for (const v of [prevScope, newScope]) for (const x of String(v || "").split("+")) { const t = x.trim(); if (t && !parts.includes(t)) parts.push(t); }
+  return parts.join("+");
+}
 function parseRec(s) {
   // v50: defensive KV-record parse for the setup/gmail paths. A record
   // that is missing, unparseable, or not an object reads as ABSENT —
@@ -22132,7 +22142,7 @@ async function serversProvision(env, u, body, lang) {
   // saved yet) never loses it and never asks again. A broader
   // standing scope is preserved, never narrowed.
   const allowEmail = String((u.acct && u.acct.email) || (standing && standing.email) || "").trim().slice(0, 120);
-  try { await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: "server", kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email: allowEmail } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true, single: true }), providers: ["cloudflare"], email: allowEmail }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 }); } catch {}
+  try { await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: mergeConsentScope(standing && standing.scope, "server"), kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email: allowEmail } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true, single: true }), providers: ["cloudflare"], email: allowEmail }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 }); } catch {}
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, pending: true, allowSaved: true, error: en ? "Your Allow is saved. The setup machine isn't set up yet — server setup stays pending, nothing is ready yet." : "Nee Allow save ayyindhi. Setup machine inka ready ledu — server setup pending lone undhi, inka emi ready kaaledhu." };
   const cur = await serversList(env, u.n);
   // Cycle auto-add (Ajju 2026-12-07): normal onboarding fills to 6;
@@ -22202,7 +22212,7 @@ async function serversProvision(env, u, body, lang) {
     if (task) return { ok: false, pending: true, needsToken: false, allowSaved: true, phoneTask: task.id, serverName, blocker: "julie_creating_token_from_saved_login", error: en ? "Server setup is my work — I am using the account details already saved with me, signing in myself in my mini, creating the token and sealing it, then I will build the server. You don't need to do anything; OTP from your connected email and Yes clicks are mine too." : "Server setup naa pani — naa daggara already save ayina nee account details tho nene mini lo sign-in chesi, token create chesi sealed ga save chesi, server build chestha. Nuvvu em cheyyalsina pani ledhu; OTP connected email nunchi nene chadivi enter chestha, Yes clicks kuda naave." };
     return { ok: false, pending: true, needsToken: true, allowSaved: true, blocker: "mini_task_not_created", error: en ? "Server setup did not start yet — I could not create my mini task just now, so nothing is running and I won't fake it. It stays saved as my work and I retry myself; you don't need to do anything." : "Server setup inka start avvaledu — naa mini task ippudu create avvaledu, andhuke emi nadavatledhu, fake cheppanu. Idhi naa pani ga save ayyindhi, nene malli try chestha; nuvvu em cheyyalsina pani ledhu." };
   }
-  await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: "server", kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true }), providers: ["cloudflare"], email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 });
+  await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: mergeConsentScope(standing && standing.scope, "server"), kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true }), providers: ["cloudflare"], email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 });
   // serverOnly + noAccountCreate: the runner signs in to the user's
   // EXISTING free Cloudflare account (Take Control pause) — it never
   // creates an account for the user.
@@ -24534,7 +24544,7 @@ async function cfDirectDeploy(env, n, email, serverName, curServers) {
 // herself re-dispatches provision (serverName julie-own-test) on the
 // cron, no session/user step needed. Bounded attempts + throttle.
 async function ownServerRetrySweep(env) {
-  const trace = (step, why) => { try { globalThis.__julieSweepTrace = { at: Date.now(), step, why: String(why || "").slice(0, 200) }; } catch {} };
+  const trace = (step, why) => { try { const prev = globalThis.__julieSweepTrace; const log = (prev && prev.at && Date.now() - prev.at < 60000 && Array.isArray(prev.log)) ? prev.log : []; log.push(String(step) + ":" + String(why || "").slice(0, 160)); globalThis.__julieSweepTrace = { at: Date.now(), step, why: String(why || "").slice(0, 200), log: log.slice(-12) }; } catch {} };
   let keys = [];
   try { keys = ((await env.KV.list({ prefix: "setupconsent:", limit: 200 })).keys || []).map(k => k.name); } catch (e) { trace("list-fail", (e && e.message) || e); }
   // 2026-12-20 route-around: DO volume + KV list/put quotas all dead on
@@ -24555,7 +24565,7 @@ async function ownServerRetrySweep(env) {
     try {
       const consent = parseRec(await env.KV.get(k));
       const dbg = async (why) => { trace("dbg", why); try { const prev = parseRec(await env.KV.get(`ownretrydbg:${n}`)); if (prev && prev.why === why && Date.now() - (prev.at || 0) < 6 * 3600000) return; await env.KV.put(`ownretrydbg:${n}`, JSON.stringify({ why, at: Date.now() }), { expirationTtl: 86400 }); } catch {} }; // quota audit: was a DO write per consent user per */15 cron + per /health sweep, same why forever
-      if (!consent || !/server/.test(String(consent.scope || ""))) { await dbg("no-server-consent"); continue; }
+      if (!consent || !/server/.test(String(consent.scope || ""))) { trace("candidate", "scope=" + String((consent && consent.scope) || "none").slice(0, 60)); await dbg("no-server-consent"); continue; }
       if (!consent.at || Date.now() - consent.at > 86400 * 30 * 1000) { await dbg("consent-stale"); continue; } // one Allow standing: 7d stale autobackup ni aapedhi
       const email = String(consent.email || "").trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { await dbg("no-email"); continue; }
