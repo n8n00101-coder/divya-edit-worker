@@ -24,10 +24,12 @@ const code = [
   src.slice(src.indexOf("function uploadTargets"), src.indexOf("function topicQuery")),
   grab(/function isCreateOrder\(text\) \{[\s\S]*?\n\}/),
   grab(/function isVoiceSaveIntent\(t, freshCand\) \{[\s\S]*?\n\}/),
+ grab(/function isNoVideoEditOrder\(text\) \{[\s\S]*?\n\}/),
+ grab(/function isKeysCountQuestion\(text\) \{[\s\S]*?\n\}/),
   "const waOpenSendIntent = () => null; const rremIntent = () => null;",
   grab(/function ruleIntent\(text\) \{[\s\S]*?\n\}/),
 ].join("\n");
-const F = new Function(code + "; return {explicitChatIntent, screenTaskOrder, uploadPlan, isCreateOrder, isVoiceSaveIntent, ruleIntent}")();
+const F = new Function(code + "; return {explicitChatIntent, screenTaskOrder, uploadPlan, isCreateOrder, isVoiceSaveIntent, ruleIntent, isKeysCountQuestion}")();
 let pass = 0, fail = 0;
 const ck = (n, c, got) => { if (c) pass++; else { fail++; console.log("FAIL", n, "got", JSON.stringify(got)); } };
 const plan = s => F.uploadPlan(s.toLowerCase()).targets.join(",");
@@ -92,6 +94,15 @@ ck("voice store cheyyaku", F.isVoiceSaveIntent("voice store cheyyaku", true) ===
 ck("dont save voice", F.isVoiceSaveIntent("don't save my voice", true) === false, F.isVoiceSaveIntent("don't save my voice", true));
 ck("voice test save cheyyaku", F.isVoiceSaveIntent("voice test cheyu save cheyyaku", true) === false, F.isVoiceSaveIntent("voice test cheyu save cheyyaku", true));
 ck("neg then save wins", F.isVoiceSaveIntent("voice save cheyyaku voice save cheyu", true) === true, F.isVoiceSaveIntent("voice save cheyyaku voice save cheyu", true));
+
+// keys count: negated tell + physical keys never answer API count
+ck("keys count plain", F.isKeysCountQuestion("enni keys unnay") === true, F.isKeysCountQuestion("enni keys unnay"));
+ck("keys count cheppaku", F.isKeysCountQuestion("enni keys unnayo cheppaku") === false, F.isKeysCountQuestion("enni keys unnayo cheppaku"));
+ck("keys count dont tell", F.isKeysCountQuestion("don't tell me how many keys") === false, F.isKeysCountQuestion("don't tell me how many keys"));
+ck("keyboard keys", F.isKeysCountQuestion("keyboard lo enni keys unnay") === false, F.isKeysCountQuestion("keyboard lo enni keys unnay"));
+ck("car keys", F.isKeysCountQuestion("car keys enni unnay") === false, F.isKeysCountQuestion("car keys enni unnay"));
+ck("neg create count ok", F.isKeysCountQuestion("keys create cheyyaku, enni keys unnay") === true, F.isKeysCountQuestion("keys create cheyyaku, enni keys unnay"));
+ck("api keys count", F.isKeysCountQuestion("how many api keys do i have") === true, F.isKeysCountQuestion("how many api keys do i have"));
 
 console.log(`routneg ${pass}/${pass + fail} ${fail ? "FAIL" : "PASS"}`);
 process.exit(fail ? 1 : 0);

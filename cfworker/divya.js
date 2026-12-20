@@ -7257,6 +7257,13 @@ function isSetupQuestion(text) {
 function isKeysCountQuestion(text) {
   const t = String(text || "").toLowerCase();
   if (isCreateOrder(t) || isNoVideoEditOrder(t)) return false;
+  // dec20 loop BG: a negated count ("enni keys unnayo cheppaku",
+  // "don't tell me how many keys") must not answer the count, and
+  // physical keys (keyboard/piano/car/inti) are not API keys. A
+  // negated CREATE ("keys create cheyyaku, enni keys unnay") still
+  // asks the count, so only tell/count negation blocks here.
+  if (/\b(cheppaku|cheppakandi|cheppoddu|cheppavoddu)\b|don'?t\s+tell|do\s+not\s+tell|\bcount\s+(vaddu|vaddhu|oddu)\b/.test(t)) return false;
+  if (/\b(keyboard|piano|car|bike|inti|illu|door|lock|gate)\b/.test(t) && !/\bapi\b|\b(groq|openrouter|gemini|cloudflare|cohere|provider)/.test(t)) return false;
   return /\b(enni|how many|count|total)\b[^.?!]{0,40}\b(api\s*)?keys?\b/.test(t) || /\b(api\s*)?keys?\b[^.?!]{0,40}\b(enni|unnay|unnaya|unnayi|count|total)\b/.test(t);
 }
 async function keysCountReply(env, n, lang, text) {
