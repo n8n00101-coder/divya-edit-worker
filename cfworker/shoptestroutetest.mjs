@@ -1279,5 +1279,46 @@ for (const [w, kind] of [["delivery instructions", "delivery-instructions"], ["g
   ck(`WA upload+mini pend gift message test aapu -> test stop only, both kept`, /gift-message test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
 
+
+// --- AI. scheduled delivery date + delivery tip (dec20 loop) ---
+for (const [w, kind] of [["scheduled delivery date test cheyu", "scheduled-delivery-date"], ["scheduled-delivery-date check cheyyi", "scheduled-delivery-date"], ["delivery date schedule test cheyu", "scheduled-delivery-date"], ["schedule delivery test cheyu", "scheduled-delivery-date"], ["delivery tip test cheyu", "delivery-tip"], ["delivery-tip check cheyyi", "delivery-tip"], ["tip for delivery test cheyu", "delivery-tip"], ["rider tip test cheyu", "delivery-tip"]]) {
+  const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:${kind}`);
+  ck(`app "${w}" -> ${kind} built-in pass, nothing changed/paid/sent`, new RegExp(`${kind} test pass`, "i").test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json);
+}
+for (const [w, kind] of [["scheduled delivery date test vaddu", "scheduled-delivery-date"], ["schedule delivery test aapeyi", "scheduled-delivery-date"], ["delivery tip test aapu", "delivery-tip"], ["rider tip test vaddu", "delivery-tip"]]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, new RegExp(`${kind} test (cheyyaledhu|aapesa)`, "i").test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "scheduled delivery date test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "scheduled delivery date test aapu" -> test stop only, both kept`, /scheduled-delivery-date test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "delivery tip test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "delivery tip test vaddu" -> decline only, ask+pend kept`, /delivery-tip test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+for (const [w, kind] of [["scheduled delivery date", "scheduled-delivery-date"], ["delivery tip", "delivery-tip"]]) {
+  const u = freshUser(); await chat(u, `${w} test cheyu`);
+  const r = await chat(u, `${w} test status enti`); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "${w} test status" -> last pass`, new RegExp(`${kind} test: pass`, "i").test(reply), r.json);
+  const u2 = freshUser(); const r2 = await chat(u2, `${w} test status enti`); const reply2 = (r2.json && r2.json.reply) || "";
+  ck(`never ran "${w} test status" -> honest not-run`, new RegExp(`${kind} test run cheyyaledhu`, "i").test(reply2), r2.json);
+  const u3 = freshUser(); const r3 = await chat(u3, `${w} test feature kavali`); const reply3 = (r3.json && r3.json.reply) || "";
+  ck(`"${w} test feature kavali" -> not a test run`, !new RegExp(`${kind} test (pass|fail)`).test(reply3) && !store.get(`shoptest:${u3.num}:${kind}`), r3.json);
+}
+{ const u = freshUser(); const r = await chat(u, "date test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "date test cheyu" -> scheduled-delivery-date kaadhu`, !/scheduled-delivery-date test pass/i.test(reply) && !store.get(`shoptest:${u.num}:scheduled-delivery-date`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "schedule test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "schedule test cheyu" -> scheduled-delivery-date kaadhu`, !/scheduled-delivery-date test pass/i.test(reply) && !store.get(`shoptest:${u.num}:scheduled-delivery-date`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "tip test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "tip test cheyu" -> delivery-tip kaadhu`, !/delivery-tip test pass/i.test(reply) && !store.get(`shoptest:${u.num}:delivery-tip`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "rider test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "rider test cheyu" -> delivery-tip kaadhu`, !/delivery-tip test pass/i.test(reply) && !store.get(`shoptest:${u.num}:delivery-tip`), r.json); }
+{ const { txt } = await waCase("scheduled delivery date test cheyu"); ck(`WA scheduled delivery date test -> built-in pass`, /scheduled-delivery-date test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("delivery tip test cheyu"); ck(`WA delivery tip test -> built-in pass`, /delivery-tip test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("delivery tip test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend delivery tip test aapu -> test stop only, both kept`, /delivery-tip test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);
