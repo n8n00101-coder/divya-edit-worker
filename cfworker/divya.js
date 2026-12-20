@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-20-brain-alia-2";
+const JULIE_BUILD = "2026-12-20-brain-alia-3";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -24521,6 +24521,7 @@ async function ownServerRetrySweep(env) {
   if (!keys.length) {
     const owners = String(env.OWNERS || "").split(",").map(s => s.trim()).filter(Boolean);
     keys = owners.map(o => "setupconsent:" + o);
+    for (const o of owners) { try { const a = await acctFind(env, o); if (a && a.uid) keys.push("setupconsent:u_" + a.uid); } catch {} }
     trace("list-empty-owner-probe", keys.length + " candidates");
   }
   for (const k of keys) {
@@ -24973,6 +24974,7 @@ export default {
     if (url.pathname === "/") return landingPage();
     const svf = SITE_VERIFY_FILES[url.pathname.slice(1)];
     if (svf !== undefined) return new Response(svf, { headers: { "content-type": "text/html; charset=utf-8" } });
+    if (url.pathname === "/health" && url.searchParams.get("sweep") === "1") { await ownServerRetrySweep(env).catch(e => { try { globalThis.__julieSweepTrace = { at: Date.now(), step: "sweep-throw", why: String((e && e.message) || e).slice(0, 200) }; } catch {} }); return Response.json({ ok: true, version: JULIE_BUILD, sweep_trace: globalThis.__julieSweepTrace || null }); }
     if (url.pathname === "/health" && url.searchParams.get("ownretry") === "1") { const out = []; try { const ks = ((await env.KV.list({ prefix: "ownretrydbg:", limit: 20 })).keys || []); for (const kk of ks) { const v = parseRec(await env.KV.get(kk.name)); if (v) out.push(v); } } catch {} return Response.json({ ok: true, ownretry: out }); }
     if (url.pathname === "/version") return Response.json({ ok: true, name: "divya", version: JULIE_BUILD });
     if (url.pathname === "/health") { try { if (!globalThis.__julieSweepCheckAt || Date.now() - globalThis.__julieSweepCheckAt > 2 * 60000) { globalThis.__julieSweepCheckAt = Date.now(); const last = parseInt((await env.KV.get("ownretry:__sweep")) || "0", 10) || 0; if (Date.now() - last > 2 * 60000) { try { await env.KV.put("ownretry:__sweep", String(Date.now()), { expirationTtl: 86400 }); } catch {} ctx.waitUntil(ownServerRetrySweep(env).catch(e => sweepTrace(env, "ownretry", e))); } } } catch {} const hs = await healthStateProbe(env); return Response.json({ ok: hs.ok, name: "divya", version: JULIE_BUILD, state: hs.state, degraded: !!hs.degraded, bindings: hs.bindings, ...(hs.err ? { err: hs.err } : {}), ...(globalThis.__julieSweepTrace ? { sweep_trace: globalThis.__julieSweepTrace } : {}) }, { status: hs.ok ? 200 : 503 }); }
