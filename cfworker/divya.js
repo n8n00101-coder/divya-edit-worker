@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-20-consentmerge-5";
+const JULIE_BUILD = "2026-12-20-keysstatus-6";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -15069,6 +15069,12 @@ async function chatUserEmail(env, u) {
 // task at a time, advance on done/failed, a provider counts done
 // ONLY when its sealed key is really present+verified, failures are
 // named per provider and the queue moves on (aagakudadhu).
+function keysQueueLive(q, task) {
+  // dec20 keys live: auto-chain setupdone "failed" (official-account-
+  // required) kaani keys mini task queued undhi — status failed/active
+  // false abaddham. Queue current + task unfinished = nijanga running.
+  return !!(q && q.current && !q.finishedAt && task && task.state !== "done" && task.state !== "failed");
+}
 function keysQueueGoal(prov) {
   const name = (SETUP_PROVIDERS[prov] && SETUP_PROVIDERS[prov].name) || prov;
   const url = (SETUP_PROVIDERS[prov] && SETUP_PROVIDERS[prov].url) || "";
@@ -22339,6 +22345,10 @@ async function appSetupUser(req, env, u, p, body, lang) {
       let serverTask = null;
       try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && (t.kind === "cf-own-server" || t.kind === "cf-prepare") && t.state !== "done" && t.state !== "failed") { serverTask = t; break; } } } catch {}
       if (serverTask) state = "running";
+      const keysQueue = parseRec(await env.KV.get(`keysqueue:${u.n}`).catch(() => null));
+      let keysTask = null;
+      try { if (keysQueue && keysQueue.currentTask) keysTask = parseRec(await env.KV.get(`phonetask:${u.n}:${keysQueue.currentTask}`)); } catch {}
+      if (keysQueueLive(keysQueue, keysTask)) state = "running"; else keysTask = null;
       // v39 Phase 2: opportunistic autonomous check (throttled to one
       // check per user per 6h, never while a run is active). Best-effort
       // — a failure here never breaks setup/status.
@@ -22346,7 +22356,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
       try { auto = await maybeAutoCheck(env, u.n, (u.acct && u.acct.email) || "", false); } catch {}
       try { await scoutSweep(env, false); } catch {} // v91: model scout piggyback (24h global throttle inside)
       const autoLog = await autoLogRead(env, u.n).catch(() => []);
-      return { ok: true, active: !!((browse && browse.active) || serverTask), serverTask: serverTask ? sixPhoneTaskPublic(serverTask) : null, consent: !!consent, keysQueue: parseRec(await env.KV.get(`keysqueue:${u.n}`).catch(() => null)), finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
+      return { ok: true, active: !!((browse && browse.active) || serverTask || keysTask), serverTask: serverTask ? sixPhoneTaskPublic(serverTask) : null, keysTask: keysTask ? sixPhoneTaskPublic(keysTask) : null, consent: !!consent, keysQueue, finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
     }
     let cur = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`)) : null;
     // v40 (R19): paused on email verification — try feeding the magic link
