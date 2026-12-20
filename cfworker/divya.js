@@ -15121,7 +15121,7 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
       return { reply, intent: "keys", pending: !!pt, setup_started: !!pt, keysQueue: { total, done: q.done, failed: q.failed, current: q.current }, ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
     }
   }
-  return { reply: line, intent: "keys", pending: !!pt, setup_started: !!(await env.KV.get(`setupchain:${u.n}`)), ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
+  return { reply: line, intent: "keys", pending: !!pt, setup_started: !!(await env.KV.get(`setupchain:${u.n}`).catch(() => null)), ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
 }
 // ===== Video-guide link, stage 2 (2026-12-13, audit build order 7) =====
 // A YouTube/Instagram "setup this" order used to stop at a stored URL.
@@ -22726,7 +22726,7 @@ async function setupStartNext(env, n) {
   // v24: record the outcome before deleting the chain — otherwise the app has
   // nothing to show when the setup ends (the mini-box just vanished).
   // v38 merge fix: if NO provider produced a key, the run failed (not done).
-  if (!nextId) { const fin = await setupFinalize(env, n, chain.done); const anyKey = fin.keys && Object.keys(fin.keys).length > 0; const finRec = { state: anyKey ? "done" : "failed", done: chain.done, failed: chain.failed, skipped: chain.skipped || null, at: Date.now(), geminiVerify: chain.geminiNeedsVerify || null, failReason: chain.failReason || null, storedSkipped: chain.storedSkipped || null, storedInvalid: chain.storedInvalid || null, ...fin };
+  if (!nextId) { const fin = await setupFinalize(env, n, chain.done).catch(() => ({})); const anyKey = fin.keys && Object.keys(fin.keys).length > 0; const finRec = { state: anyKey ? "done" : "failed", done: chain.done, failed: chain.failed, skipped: chain.skipped || null, at: Date.now(), geminiVerify: chain.geminiNeedsVerify || null, failReason: chain.failReason || null, storedSkipped: chain.storedSkipped || null, storedInvalid: chain.storedInvalid || null, ...fin };
     // v114: journal FIRST (durable second copy, 30-day TTL), then the
     // finalize record VERIFIED — written, read back, and rewritten
     // once on any mismatch, so a lost write is caught HERE instead
@@ -22814,9 +22814,21 @@ async function setupStartNext(env, n) {
     let safeOk = nextId === "gemini";
     if (nextId === "cloudflare") { const f = await openKeyAny(env, n, "cloudflare", chain.email).catch(() => ({ key: "" })); safeOk = !!f.key; }
     if (!safeOk) {
-      if (!chain.failed.includes(nextId)) chain.failed.push(nextId);
+      // dec20: batch every remaining safe-blocked provider (no stored
+      // key in the snapshot) in ONE pass — recursing per provider
+      // burned the Worker's per-invocation subrequest limit and the
+      // keys order 500'd ("Too many API requests by single Worker
+      // invocation") after ~15 providers. Gemini/Cloudflare and
+      // stored-key providers still advance one by one as before.
       chain.failReason = chain.failReason || {};
-      chain.failReason[nextId] = "official-account-required: save an authorized key in Setup";
+      for (const id of chain.providers) {
+        if (chain.done.includes(id) || chain.failed.includes(id) || skippedIds(chain).includes(id)) continue;
+        if (id === "gemini" || id === "cloudflare") continue;
+        const snapB = (chain.storedKeys && chain.storedKeys[id]) || null;
+        if (snapB && snapB.present) continue;
+        chain.failed.push(id);
+        chain.failReason[id] = "official-account-required: save an authorized key in Setup";
+      }
       chain.current = null;
       await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {});
       return setupStartNext(env, n);
