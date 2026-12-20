@@ -15,6 +15,11 @@ on:
         required: false
         type: string
         default: "ephemeral"
+      worker_url:
+        description: "Dispatching Julie host for runner callbacks (job record lives there); empty = vars.WORKER_URL"
+        required: false
+        type: string
+        default: ""
 jobs:
   setup:
     runs-on: ubuntu-latest
@@ -33,7 +38,7 @@ jobs:
           playwright install --with-deps chromium
       - name: Run setup driver
         env:
-          WORKER_URL: ${{ vars.WORKER_URL }}
+          WORKER_URL: ${{ inputs.worker_url != '' && inputs.worker_url || vars.WORKER_URL }}
           RUNNER_KEY: ${{ secrets.RUNNER_KEY }}
           JOB: ${{ inputs.job }}
           PROVIDER: ${{ inputs.provider }}

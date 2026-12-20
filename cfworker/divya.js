@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-20-routed-gemini-11";
+const JULIE_BUILD = "2026-12-20-routee-callback-12";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -5172,8 +5172,10 @@ async function healthStateProbe(env) {
   const base = { version: JULIE_BUILD, bindings };
   if (!env.KV) return { ...base, ok: false, state: false, err: "KV binding missing" };
   const now = Date.now();
-  if (globalThis.__julieQuotaDeadUntil && now < globalThis.__julieQuotaDeadUntil)
-    return { ...base, ok: false, state: false, err: "state write quota exhausted" };
+  // 2026-12-20 route-E: DO quota-dead flag alone is NOT death — the
+  // facade serves via KV fallback then. Short-circuiting here lied
+  // ok:false on hosts whose KV store still accepts writes. Probe for
+  // real (60s fail cache + 15min read-first guard bound the burn).
   const cache = globalThis.__julieHealthProbe;
   if (cache && now - cache.at < (cache.ok ? 300000 : 60000)) return { ...base, ...cache.res, cached: true };
   let res;
@@ -12843,6 +12845,10 @@ async function setupDispatch(env, job, provider, browser) {
   // "ephemeral" (the original throwaway headless contexts).
   const inputs = { job, provider };
   if (browser) inputs.browser = browser;
+  // 2026-12-20 route-E: runner callbacks must return to the DISPATCHING
+  // host (job record lives there), not the static WORKER_URL var (cache
+  // host) — backup dispatch used to report into the wrong state store.
+  if (env.WORKER_URL && /^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(String(env.WORKER_URL))) inputs.worker_url = String(env.WORKER_URL);
   const t0 = Date.now();
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/setup.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: env.SETUP_REF || "chat-allow-whole-task-dec18", inputs }) }).catch(() => null);
   if (!r || r.status !== 204) return { ok: false };
@@ -24538,7 +24544,10 @@ async function cfDirectDeploy(env, n, email, serverName, curServers) {
   if (cur && cur.success) for (const b of ((cur.result && cur.result.bindings) || []))
     if (b.type === "kv_namespace" && b.name === "KV" && b.namespace_id && b.namespace_id !== nsId)
       return { ok: false, error: "existing server different KV — overwrite refuse" };
-  const meta = { main_module: "worker.js", compatibility_date: "2024-11-01", keep_bindings: ["secret_text", "plain_text"], bindings: [{ type: "kv_namespace", name: "KV", namespace_id: nsId }, { type: "durable_object_namespace", name: "STATE", class_name: "JulieState" }, { type: "ai", name: "AI" }], migrations: { new_tag: "v66-state", new_sqlite_classes: ["JulieState"] } };
+  const subPre = await api("GET", `/accounts/${accountId}/workers/subdomain`);
+  const subName = subPre && subPre.result && subPre.result.subdomain;
+  const selfUrl = subName ? `https://${serverName}.${subName}.workers.dev` : "";
+  const meta = { main_module: "worker.js", compatibility_date: "2024-11-01", keep_bindings: ["secret_text", "plain_text"], bindings: [{ type: "kv_namespace", name: "KV", namespace_id: nsId }, { type: "durable_object_namespace", name: "STATE", class_name: "JulieState" }, { type: "ai", name: "AI" }, ...(selfUrl ? [{ type: "plain_text", name: "WORKER_URL", text: selfUrl }] : []), ...(env.GH_REPO ? [{ type: "plain_text", name: "GH_REPO", text: String(env.GH_REPO) }] : []), ...(env.SETUP_REF ? [{ type: "plain_text", name: "SETUP_REF", text: String(env.SETUP_REF) }] : [])], migrations: { new_tag: "v66-state", new_sqlite_classes: ["JulieState"] } };
   const put = async (m) => {
     const fd = new FormData();
     fd.append("metadata", new Blob([JSON.stringify(m)], { type: "application/json" }));
