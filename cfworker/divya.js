@@ -16529,6 +16529,30 @@ async function medTestReply(env, u, raw, lang) {
     : (en ? "Voice test fail ✗ — the voice record exists but its audio is missing. I will not call it ready until this passes." : "Voice test fail ✗ — voice record undhi kaani audio ledu. Idhi pass ayye varaku ready ani cheppanu."),
     intent: "medtest", pending: false };
 }
+// Realistic-voice create/sample order (2026-12-20 loop live probe):
+// "realistic Telugu female voice kavali, create chesi sample pampu"
+// fell to the brain on both healthy backups; brain down = dead
+// fallback, no task, no honest route. Structural reply only: a
+// human-grade realistic Telugu voice is NOT ready on the free
+// route, so never fake a sample/pass. Clean default female voice
+// for video voiceover and save-my-voice matching are the real
+// routes. Video orders mentioning voice, voice-save, voice test
+// (medTestReply, earlier) and negated orders keep their routes.
+function voiceCreateReply(raw, lang) {
+  const t = String(raw || "").toLowerCase().trim();
+  if (!t || !/\b(voice|gonthu|awaaz)\b/.test(t)) return null;
+  if (/\b(video|reel|short|documentary|upload|post|youtube|instagram|plugin|test|check|save|store|clone\s+plugin)\b/.test(t)) return null;
+  if (/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|aapu|stop|cancel)\b/.test(t)) return null;
+  if (/\b(don'?t|do not|never|no)\b[^.?!]{0,20}\b(create|make|send|give)\b/.test(t)) return null;
+  const want = /\b(realistic|human|natural|native|sample|create|make|kavali|ivvu|pampu|ready|female|telugu)\b/.test(t);
+  const order = /\b(create|make|kavali|ivvu|pampu|sample|cheyu|cheyyi|tayaru)\b/.test(t);
+  if (!want || !order) return null;
+  const en = lang === "en";
+  return { reply: en
+    ? "Honest ga: a human-grade realistic Telugu voice is not ready yet on my free route — I will not fake a sample. What I can do now: a clean female default voice for your video voiceover, or send me a voice note and I will save it and match its pace in videos. The realistic voice stays pending until it truly passes an ear test."
+    : "Nijam chepthunna: human laanti realistic Telugu voice inka naa free route lo ready kaaledhu — sample ready ani abaddham cheppanu. Ippudu cheyagaligindhi: nee video voiceover ki clean female default voice vaadatha, leda nee voice note pampu, save chesi aa pace ki match chestha. Realistic voice nijanga ear test pass ayye varaku pending ye.",
+    intent: "voicecreate", pending: false };
+}
 // YouTube/Instagram/mini/account test-order handler (2026-12-19
 // loop probe, same family as app/svc/med-test): "youtube/
 // instagram/mini test cheyu" fell to the brain, "account test
@@ -18834,6 +18858,8 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   { const st = await svcTestReply(env, u, raw, lang).catch(() => null); if (st) return st; }
   // Video/plugin/voice test orders likewise (dec19).
   { const mt = await medTestReply(env, u, raw, lang).catch(() => null); if (mt) return mt; }
+  // Realistic-voice create/sample orders: honest structural route (dec20).
+  { const vc = voiceCreateReply(raw, lang); if (vc) return vc; }
   // YouTube/Instagram/mini/account test orders likewise (dec19).
   { const at2 = await acctTestReply(env, u, raw, lang).catch(() => null); if (at2) return at2; }
   // Upload/post/login test orders likewise (dec19).
