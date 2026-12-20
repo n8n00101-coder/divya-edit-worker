@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-20-keysstatus-6";
+const JULIE_BUILD = "2026-12-20-backupselfupdate-7";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -24651,6 +24651,24 @@ async function ownServerRetrySweep(env) {
           const chain0 = parseRec(await env.KV.get(`setupchain:${n}`));
           const cj0 = chain0 && chain0.current ? parseRec(await env.KV.get(`setupjob:${chain0.current}`)) : null;
           if (!(cj0 && ["queued", "running", "paused"].includes(cj0.state))) {
+            // 2026-12-20 root: old-code check compared pool versions to
+            // THIS host's JULIE_BUILD — a backup running old code saw
+            // sibling backups on the same old build as current and
+            // never self-updated (backup-4/own-test stuck on
+            // newserver-1 while primary moved on). Compare against
+            // the latest build on the setup branch instead (isolate
+            // cache 1h; fetch fail falls back to own build).
+            let latestBuild = JULIE_BUILD;
+            try {
+              const c = globalThis.__julieLatestBuild;
+              if (c && Date.now() - c.at < 3600000 && c.v) latestBuild = c.v;
+              else if (env.GH_TOKEN && env.GH_REPO) {
+                const ref = env.SETUP_REF || "chat-allow-whole-task-dec18";
+                const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/contents/cfworker/divya.js?ref=${encodeURIComponent(ref)}`, { headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github.raw+json" } });
+                if (r && r.ok) { const t = await r.text(); const m = t.match(/JULIE_BUILD\s*=\s*"([^"]+)"/); if (m) { latestBuild = m[1]; globalThis.__julieLatestBuild = { v: latestBuild, at: Date.now() }; } }
+              }
+            } catch {}
+            trace("latest-build", latestBuild + " own=" + JULIE_BUILD);
             let healthyCount = 0; const oldCode = [];
             for (const sv of cur.servers) {
               const base = String(sv.base || "").replace(/\/+$/, "");
@@ -24658,7 +24676,7 @@ async function ownServerRetrySweep(env) {
               try {
                 const r = await fetch(base + "/health-state", { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
                 const d = r ? await r.json().catch(() => null) : null;
-                if (r && r.ok && d && d.ok === true) { healthyCount++; if (String(d.version || "") !== JULIE_BUILD) { const m = base.match(/:\/\/([a-z][a-z0-9-]*)\./); if (m) oldCode.push(m[1]); } }
+                if (r && r.ok && d && d.ok === true) { healthyCount++; if (String(d.version || "") !== latestBuild) { const m = base.match(/:\/\/([a-z][a-z0-9-]*)\./); if (m) oldCode.push(m[1]); } }
               } catch {}
             }
             const primaryDead = !!(globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil);
