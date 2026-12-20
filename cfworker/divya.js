@@ -5514,6 +5514,7 @@ async function appApi(req, env, url, ctx) {
     const text = String(body.text || "").trim().slice(0, 4000);
     if (!text) return appJson(req, { ok: false, error: "empty" }, 400);
     const tk = await tokSpend(env, u.n, TOK.COST.chat); if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
+    try { u.origin = new URL(req.url).origin; } catch {}
     return appJson(req, { ok: true, ...(await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs })) });
   }
   if (p === "voice" && req.method === "POST") {
@@ -15572,6 +15573,7 @@ async function fullstackPlanSave(env, plan) {
   await env.KV.put(`chatpending:${plan.user}:fullstack`, plan.id, { expirationTtl: 86400 * 90 });
   return plan;
 }
+function appPageUrl(plan, appId) { const o = String((plan && plan.origin) || ""); return (/^https:\/\/[a-z0-9.-]+$/i.test(o) ? o : "https://divya.n8n00101.workers.dev") + "/p/" + appId; }
 async function fullstackRunStage(env, u, lang, plan, stage) {
   const en = lang === "en";
   if (stage === "server") {
@@ -15626,7 +15628,7 @@ async function fullstackRunStage(env, u, lang, plan, stage) {
     const proof = await appBackendProbe(env, appId);
     if (!proof.ok) return { status: "blocked", blocker: "backend_probe_failed", note: JSON.stringify(proof) };
     const sbStage = plan.stages.find(x => x.id === "supabase");
-    return { status: "done", note: "backend-connected app delivered + tested (template)", delivery: { url: `https://divya.n8n00101.workers.dev/p/${appId}`, appId, source: "built-in-template", backend: "own-server", proof, category: appCategoryOf(plan.request || ""), supabase: sbStage ? sbStage.status : "not-requested" } };
+    return { status: "done", note: "backend-connected app delivered + tested (template)", delivery: { url: appPageUrl(plan, appId), appId, source: "built-in-template", backend: "own-server", proof, category: appCategoryOf(plan.request || ""), supabase: sbStage ? sbStage.status : "not-requested" } };
   }
   const sbWired = await supabaseWiring(env, u.n).catch(() => null);
   const sbSetup = sbWired ? await supabaseSetupState(env, u.n, sbWired.ref).catch(() => null) : null;
@@ -15659,7 +15661,7 @@ async function frontendDeliveryAttach(env, plan) {
   await env.KV.put(`page:${appId}`, html, { expirationTtl: 86400 * 90 });
   const proof = await appBackendProbe(env, appId).catch(() => ({ ok: false }));
   const sbStage = plan.stages.find(x => x.id === "supabase");
-  fe.delivery = { url: `https://divya.n8n00101.workers.dev/p/${appId}`, appId, source: (aj && aj.output && aj.output.source) || "agent", backend: "own-server", proof, category: appCategoryOf(plan.request || ""), supabase: sbStage ? sbStage.status : "not-requested" };
+  fe.delivery = { url: appPageUrl(plan, appId), appId, source: (aj && aj.output && aj.output.source) || "agent", backend: "own-server", proof, category: appCategoryOf(plan.request || ""), supabase: sbStage ? sbStage.status : "not-requested" };
   return fullstackPlanSave(env, plan);
 }
 async function fullstackAdvance(env, n, u0, lang0) {
@@ -15818,7 +15820,7 @@ function wholeTaskProgressLine(plan, en) {
 async function wholeTaskStart(env, u, lang, request, stages, source) {
   const en = lang === "en";
   await wholeTaskConsentRecord(env, u.n, stages, source);
-  const plan = await chatPendingJob(env, u.n, "fullstack", { request: String(request || "").slice(0, 1200), lang, wholeTask: true, excludeProviders: (explicitChatIntent(request) || {}).exclude || [], stages: stages.map(id => ({ id, status: "pending" })) });
+  const plan = await chatPendingJob(env, u.n, "fullstack", { request: String(request || "").slice(0, 1200), lang, wholeTask: true, excludeProviders: (explicitChatIntent(request) || {}).exclude || [], origin: (u && u.origin) || "", stages: stages.map(id => ({ id, status: "pending" })) });
   const advanced = await fullstackAdvance(env, u.n, u, lang).catch(() => plan);
   const p2 = advanced || plan;
   const head = en
