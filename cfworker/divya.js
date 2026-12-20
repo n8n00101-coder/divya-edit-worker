@@ -16090,6 +16090,11 @@ function taskSurfaceRoute(raw) {
     return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "instagram action needs screen" };
   if (/\b(youtube|yt)\b/.test(t) && /\b(search|subscribe|comment|delete|like)\b/.test(t) && /\b(cheyu|cheyyi|pettu|search|subscribe|delete)\b/.test(t))
     return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "youtube action needs screen" };
+  // Dec20 loop BQ live: "YouTube mariyu Instagram accounts connect
+  // cheyu" routed NOWHERE and the brain started a VIDEO. Connecting
+  // YT/IG is sign-in screen work — Julie herself in mini.
+  if (/\b(youtube|yt|instagram|insta)\b/.test(t) && /\bconnect\b/.test(t) && !/\bdisconnect\b/.test(t) && /\b(cheyu|cheyyi|chesko|kavali|please)\b/.test(t))
+    return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, humanized: true, reason: "youtube/instagram connect is sign-in screen work — humanized mini, Julie herself" };
   if (/\b(otp|verification code|code enter|yes click|yes nokku|consent|sign[- ]?in|login)\b/.test(t) && /\b(cheyu|cheyyi|enter|click|nokku|chesko|complete)\b/.test(t))
     return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "sign-in/Yes/OTP needs screen" };
   if (/\b(translate|translation|bhasha marchu|language marchu)\b/.test(t) && /\b(app lo|insta|instagram|youtube|whatsapp|screen|mini)\b/.test(t))

@@ -81,5 +81,10 @@ ck("plan ig only", plan("upload video 1 to instagram") === "ig");
 // Mini goal wiring: positive remainder only
 ck("goal wiring", src.includes("chatPhoneTaskCreate(env, u.n, scr.goal || raw)"));
 
+// Dec20 loop BQ live: connect order went to brain -> video started
+ck("yt+ig connect mini", !!scr("Naaku YouTube mariyu Instagram accounts connect cheyu, nuvve cheyu. Connect maatrame cheyu."));
+ck("ig connect mini", !!scr("instagram connect cheyu nuvve cheyu"));
+ck("yt disconnect not mini", scr("youtube disconnect cheyu") === null);
+ck("yt connect cheyyaku null", scr("youtube connect cheyyaku") === null);
 console.log(`ytigroute ${pass}/${pass + fail} ${fail ? "FAIL" : "PASS"}`);
 process.exit(fail ? 1 : 0);
