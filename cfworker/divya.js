@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-20-brain-alia-1";
+const JULIE_BUILD = "2026-12-20-brain-alia-2";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -24508,13 +24508,26 @@ async function cfDirectDeploy(env, n, email, serverName, curServers) {
 // herself re-dispatches provision (serverName julie-own-test) on the
 // cron, no session/user step needed. Bounded attempts + throttle.
 async function ownServerRetrySweep(env) {
+  const trace = (step, why) => { try { globalThis.__julieSweepTrace = { at: Date.now(), step, why: String(why || "").slice(0, 200) }; } catch {} };
   let keys = [];
-  try { keys = ((await env.KV.list({ prefix: "setupconsent:", limit: 200 })).keys || []).map(k => k.name); } catch { return; }
+  try { keys = ((await env.KV.list({ prefix: "setupconsent:", limit: 200 })).keys || []).map(k => k.name); } catch (e) { trace("list-fail", (e && e.message) || e); }
+  // 2026-12-20 route-around: DO volume + KV list/put quotas all dead on
+  // primary same day, so the list above throws/empties and the sweep
+  // exited before ever reading consent/sealed token — backups stayed
+  // old-code brain:"none" while primary was quota-dead (Ajju no-wait
+  // law). Direct gets still serve via KV-read fallback, so when the
+  // list yields nothing, probe the owner identities' consent records
+  // by exact key instead of listing.
+  if (!keys.length) {
+    const owners = String(env.OWNERS || "").split(",").map(s => s.trim()).filter(Boolean);
+    keys = owners.map(o => "setupconsent:" + o);
+    trace("list-empty-owner-probe", keys.length + " candidates");
+  }
   for (const k of keys) {
     const n = k.slice("setupconsent:".length);
     try {
       const consent = parseRec(await env.KV.get(k));
-      const dbg = async (why) => { try { const prev = parseRec(await env.KV.get(`ownretrydbg:${n}`)); if (prev && prev.why === why && Date.now() - (prev.at || 0) < 6 * 3600000) return; await env.KV.put(`ownretrydbg:${n}`, JSON.stringify({ why, at: Date.now() }), { expirationTtl: 86400 }); } catch {} }; // quota audit: was a DO write per consent user per */15 cron + per /health sweep, same why forever
+      const dbg = async (why) => { trace("dbg", why); try { const prev = parseRec(await env.KV.get(`ownretrydbg:${n}`)); if (prev && prev.why === why && Date.now() - (prev.at || 0) < 6 * 3600000) return; await env.KV.put(`ownretrydbg:${n}`, JSON.stringify({ why, at: Date.now() }), { expirationTtl: 86400 }); } catch {} }; // quota audit: was a DO write per consent user per */15 cron + per /health sweep, same why forever
       if (!consent || !/server/.test(String(consent.scope || ""))) { await dbg("no-server-consent"); continue; }
       if (!consent.at || Date.now() - consent.at > 86400 * 30 * 1000) { await dbg("consent-stale"); continue; } // one Allow standing: 7d stale autobackup ni aapedhi
       const email = String(consent.email || "").trim();
@@ -24962,7 +24975,7 @@ export default {
     if (svf !== undefined) return new Response(svf, { headers: { "content-type": "text/html; charset=utf-8" } });
     if (url.pathname === "/health" && url.searchParams.get("ownretry") === "1") { const out = []; try { const ks = ((await env.KV.list({ prefix: "ownretrydbg:", limit: 20 })).keys || []); for (const kk of ks) { const v = parseRec(await env.KV.get(kk.name)); if (v) out.push(v); } } catch {} return Response.json({ ok: true, ownretry: out }); }
     if (url.pathname === "/version") return Response.json({ ok: true, name: "divya", version: JULIE_BUILD });
-    if (url.pathname === "/health") { try { if (!globalThis.__julieSweepCheckAt || Date.now() - globalThis.__julieSweepCheckAt > 2 * 60000) { globalThis.__julieSweepCheckAt = Date.now(); const last = parseInt((await env.KV.get("ownretry:__sweep")) || "0", 10) || 0; if (Date.now() - last > 2 * 60000) { try { await env.KV.put("ownretry:__sweep", String(Date.now()), { expirationTtl: 86400 }); } catch {} ctx.waitUntil(ownServerRetrySweep(env).catch(e => sweepTrace(env, "ownretry", e))); } } } catch {} const hs = await healthStateProbe(env); return Response.json({ ok: hs.ok, name: "divya", version: JULIE_BUILD, state: hs.state, degraded: !!hs.degraded, bindings: hs.bindings, ...(hs.err ? { err: hs.err } : {}) }, { status: hs.ok ? 200 : 503 }); }
+    if (url.pathname === "/health") { try { if (!globalThis.__julieSweepCheckAt || Date.now() - globalThis.__julieSweepCheckAt > 2 * 60000) { globalThis.__julieSweepCheckAt = Date.now(); const last = parseInt((await env.KV.get("ownretry:__sweep")) || "0", 10) || 0; if (Date.now() - last > 2 * 60000) { try { await env.KV.put("ownretry:__sweep", String(Date.now()), { expirationTtl: 86400 }); } catch {} ctx.waitUntil(ownServerRetrySweep(env).catch(e => sweepTrace(env, "ownretry", e))); } } } catch {} const hs = await healthStateProbe(env); return Response.json({ ok: hs.ok, name: "divya", version: JULIE_BUILD, state: hs.state, degraded: !!hs.degraded, bindings: hs.bindings, ...(hs.err ? { err: hs.err } : {}), ...(globalThis.__julieSweepTrace ? { sweep_trace: globalThis.__julieSweepTrace } : {}) }, { status: hs.ok ? 200 : 503 }); }
     return new Response("Julie is awake.");
   },
 };
