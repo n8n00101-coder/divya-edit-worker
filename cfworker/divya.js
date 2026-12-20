@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-20-consentmerge-3";
+const JULIE_BUILD = "2026-12-20-consentmerge-4";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -24569,16 +24569,24 @@ async function ownServerRetrySweep(env) {
     trace("list-empty-owner-probe", keys.length + " candidates");
   }
   for (const k of keys) {
-    const n = k.slice("setupconsent:".length);
+    let n = k.slice("setupconsent:".length);
     try {
       const consent = parseRec(await env.KV.get(k));
       const dbg = async (why) => { trace("dbg", why); try { const prev = parseRec(await env.KV.get(`ownretrydbg:${n}`)); if (prev && prev.why === why && Date.now() - (prev.at || 0) < 6 * 3600000) return; await env.KV.put(`ownretrydbg:${n}`, JSON.stringify({ why, at: Date.now() }), { expirationTtl: 86400 }); } catch {} }; // quota audit: was a DO write per consent user per */15 cron + per /health sweep, same why forever
       if (!consent || !/server/.test(String(consent.scope || ""))) { trace("candidate", "scope=" + String((consent && consent.scope) || "none").slice(0, 60)); await dbg("no-server-consent"); continue; }
       if (!consent.at || Date.now() - consent.at > 86400 * 30 * 1000) { await dbg("consent-stale"); continue; } // one Allow standing: 7d stale autobackup ni aapedhi
-      const email = String(consent.email || "").trim();
+      let email = String(consent.email || "").trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { await dbg("no-email"); continue; }
       const marker = parseRec(await env.KV.get(`ownretry:${n}`)) || { attempts: 0, at: 0 };
-      const cf = await openKeyAny(env, n, "cloudflare", email).catch(() => ({ key: "" }));
+      let cf = await openKeyAny(env, n, "cloudflare", email).catch(() => ({ key: "" }));
+      if (!cf.key) {
+        // 2026-12-20: server consent and the sealed CF token sit under
+        // different owner identities (unlinked). Owner-email identities
+        // only — the consent gate above already passed.
+        for (const e of String(env.OWNER_EMAILS || "").split(",").map(x => x.trim()).filter(Boolean)) {
+          try { const a = await acctFind(env, e); if (!a || !a.uid) continue; const c2 = await openKeyAny(env, "u_" + a.uid, "cloudflare", e).catch(() => ({ key: "" })); if (c2.key) { cf = c2; n = "u_" + a.uid; email = e; trace("token-identity", "owner-email"); break; } } catch {}
+        }
+      }
       if (!cf.key) { const t = await ownServerPhoneTaskCreate(env, { n, acct: { email } }, email, "julie-own-test").catch(() => null); await dbg(t ? ("mini-task-created-" + t.id) : "mini-task-not-created"); continue; }
       const cur = await serversList(env, n).catch(() => ({ servers: [] }));
       let healthy = false;
