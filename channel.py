@@ -195,6 +195,14 @@ def _slots():
                 if isinstance(m, str) and m and m not in ms:
                     ms.append(m)
             out.append((name, keys, base, ms))
+    # Dec 20 route-around: Workers AI brain leg via the Worker's
+    # runner-key proxy (no provider keys held -> film still plans).
+    _wu = os.environ.get("WORKER_URL", "").rstrip("/")
+    _rk = os.environ.get("RUNNER_KEY", "")
+    if _wu and _rk:
+        out.append(("workersai", [_rk], _wu + "/api/runner/ai/v1",
+                    ["@cf/openai/gpt-oss-120b",
+                     "@cf/meta/llama-3.3-70b-instruct-fp8-fast"]))
     cm = _custom_model()
     if cm:
         out.append(("custom", [str(cm["key"])],

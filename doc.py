@@ -1610,6 +1610,44 @@ async def synth_voice(text, voice, mood, out, ref=None):
         import spec_engine as _se
         raise RuntimeError(_se.DIVI_VOICE_BLOCKER + "; alternative: "
                            + _se.DIVI_VOICE_ALTERNATIVE)
+    if voice == "alia":
+        # Registered named voice Alia: ClipUtils te_alia route exactly
+        # as proven (2 parts/request handled per line here, speed
+        # 1.2 te / 1.1 en, loudnorm -16, never substitute).
+        import base64 as _b64, json as _json, subprocess as _sp, time as _time
+        _te = any("\u0c00" <= ch <= "\u0c7f" for ch in text)
+        _speed = 1.2 if _te else 1.1
+        _raw = out + ".alia.mp3"
+        _last = None
+        for _attempt in range(20):
+            try:
+                _body = _json.dumps({"voice": "te_alia", "speed": _speed,
+                                     "parts": [text]})
+                _r = _sp.run(["curl", "-sS", "--retry", "2", "-X", "POST",
+                              "https://www.cliputils.com/api/tts/speak",
+                              "-H", "Content-Type: application/json",
+                              "-H", "x-page: telugu-text-to-speech",
+                              "-H", "Origin: https://www.cliputils.com",
+                              "-H", "Referer: https://www.cliputils.com/telugu-text-to-speech",
+                              "-H", "User-Agent: Mozilla/5.0", "-d", _body],
+                             capture_output=True, text=True, timeout=120)
+                _clips = _json.loads(_r.stdout)["clips"]
+                open(_raw, "wb").write(_b64.b64decode(_clips[0].split(",")[-1]))
+                break
+            except Exception as e:  # busy/503: retry SAME voice
+                _last = e
+                await asyncio.sleep(8)
+        else:
+            raise RuntimeError(f"Alia ClipUtils route failed: {_last}")
+        _sp.run(["ffmpeg", "-y", "-v", "error", "-i", _raw, "-af",
+                 "silenceremove=start_periods=1:start_threshold=-42dB:start_silence=0.05,areverse,silenceremove=start_periods=1:start_threshold=-42dB:start_silence=0.05,areverse,loudnorm=I=-16:TP=-1.5:LRA=11",
+                 "-ar", "44100", "-ac", "1", out], check=True, timeout=120)
+        _dur = float(_sp.check_output(["ffprobe", "-v", "error",
+                     "-show_entries", "format=duration", "-of",
+                     "csv=p=0", out]))
+        _ws = text.split()
+        _step = _dur / max(1, len(_ws))
+        return ([(i * _step, _step, w) for i, w in enumerate(_ws)], "alia")
     if voice in CLONE_VOICES:
         # Language of THIS line: the script it is written in wins
         # (a Telugu-script line is a Telugu line, whatever a stale
