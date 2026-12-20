@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-20-consentmerge-4";
+const JULIE_BUILD = "2026-12-20-consentmerge-5";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -24584,7 +24584,7 @@ async function ownServerRetrySweep(env) {
         // different owner identities (unlinked). Owner-email identities
         // only — the consent gate above already passed.
         for (const e of String(env.OWNER_EMAILS || "").split(",").map(x => x.trim()).filter(Boolean)) {
-          try { const a = await acctFind(env, e); if (!a || !a.uid) continue; const c2 = await openKeyAny(env, "u_" + a.uid, "cloudflare", e).catch(() => ({ key: "" })); if (c2.key) { cf = c2; n = "u_" + a.uid; email = e; trace("token-identity", "owner-email"); break; } } catch {}
+          try { const a = await acctFind(env, e); trace("token-probe", e.split("@")[0].slice(0, 4) + " acct=" + !!(a && a.uid)); if (!a || !a.uid) continue; const present = await keyPresentAny(env, "u_" + a.uid, "cloudflare", e).catch(() => false); const c2 = await openKeyAny(env, "u_" + a.uid, "cloudflare", e).catch(() => ({ key: "" })); trace("token-probe", "present=" + present + " open=" + !!c2.key); if (c2.key) { cf = c2; n = "u_" + a.uid; email = e; trace("token-identity", "owner-email"); break; } } catch {}
         }
       }
       if (!cf.key) { const t = await ownServerPhoneTaskCreate(env, { n, acct: { email } }, email, "julie-own-test").catch(() => null); await dbg(t ? ("mini-task-created-" + t.id) : "mini-task-not-created"); continue; }
