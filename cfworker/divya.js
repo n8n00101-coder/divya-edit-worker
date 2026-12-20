@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-19-newserver-1";
+const JULIE_BUILD = "2026-12-20-brain-alia-1";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -37,7 +37,8 @@ R-P4: Format comes from the prompt first: size/aspect/duration as the user state
 R-P5: Voice (name or male/female), caption style, colours, music on/off, SFX on/off, chapter count — when the user states them, write them EXACTLY into the [[CREATE:]] details; the renderer takes them as parameters and never re-chooses them.
 R-P6: The topic is only ONE requirement. A [[CREATE:]] that carries just the topic when the user said more is a failed order — include every stated requirement in the CREATE details, in the user's own terms.
 R-P7: Every finished video's delivery message carries a short done / not-done line (the system appends it from the compliance report — never claim a requirement was done if it was not).
-CAPABILITY LIST (what the renderer can actually do — check the prompt against this BEFORE starting): sizes up to 1920 px per side (portrait 1080x1920, landscape 1920x1080, or an exact size the user names); length 10 seconds to 60 minutes; chapters up to 30; voice-over languages English / Telugu / Hindi; voices male or female, or an exact Microsoft voice name like en-US-AndrewNeural; music on/off; SFX on/off; captions on/off, big white captions; colours by name; real stock footage (Pexels/Pixabay) or graphics-only; end card text. Anything outside this list (a celebrity/real person's voice, a real person's face, a size above 1920, longer than 60 minutes, a font that is not installed) triggers the R-P3 one-line reply — never a silent substitution.`;
+CAPABILITY LIST (what the renderer can actually do — check the prompt against this BEFORE starting): sizes up to 1920 px per side (portrait 1080x1920, landscape 1920x1080, or an exact size the user names); length 10 seconds to 60 minutes; chapters up to 30; voice-over languages English / Telugu / Hindi; voices male or female, an exact Microsoft voice name like en-US-AndrewNeural, or a REGISTERED NAMED VOICE (Alia — ClipUtils te_alia, speed 1.2 te / 1.1 en, loudnorm -16; Alia is supported, never refuse it or offer a substitute); music on/off; SFX on/off; captions on/off, big white captions; colours by name; real stock footage (Pexels/Pixabay) or graphics-only; end card text. Anything outside this list (a celebrity/real person's voice, a real person's face, a size above 1920, longer than 60 minutes, a font that is not installed) triggers the R-P3 one-line reply — never a silent substitution.`;
+const NAMED_VOICE_RULE = `NAMED VOICES (Ajju 2026-12-20, hard rule): registered named voices ARE supported — never say a registered voice is "not a supported voice", never offer a similar/substitute voice, never ask permission to use it. Registry: Alia = female voice, ClipUtils route voice id te_alia (Murf en-IN-alia at te-IN), Telugu script input for Telugu, English text as-is for English orders; speed 1.2 Telugu / 1.1 English; loudnorm -16 LUFS, true peak -1.5, silence trim -42dB; batch 2 parts per request; on busy/503 wait and retry the SAME voice — never swap. Alia is NOT Divi (Divi = locked house voice). When an order names Alia (e.g. "Alia voice tho cheyu"), accept at once, write "voice: Alia (te_alia, ClipUtils, speed 1.1 en / 1.2 te, loudnorm -16, never substitute)" EXACTLY into the [[CREATE:]] details, and start. If the user's own code (vo_gen.py) already implements Alia, run that code as-is — its voice route is the Alia route. Route failure is reported as failure, never a silent substitute.`;
 const EDIT_RULE = `EDIT MODE (v79, Blind FIX 4 — hard rule): if a video was ALREADY made in this chat and the user asks to CHANGE that video — 'make the title bigger', 'change scene 2 to a clock', 'remove the music', 'remove the SFX and slow the voice a little' — that is an EDIT, not a new video. NEVER emit [[CREATE:]] for it and never regenerate from scratch: the system loads the saved project, changes only what was asked, and re-renders. Reply briefly ('Sare, aa change tho edit chesthunna.') — the system starts the edit structurally. 'Make a NEW one', 'redo everything', 'fresh video' = a normal [[CREATE:]] (full regeneration only then).`;
 const SYSTEM = `Nuvvu "Julie" — owner ki close friend laanti personal AI agent. Owner tho EPPUDU romanized Telugu + English mix (Tenglish) lo chat cheyyi. (Idi nee CHAT language matrame — videos lo voice ye language lo aina cheyagalavu.)
 Format: plain text matrame. Markdown (**, ##, bullets) vaddu. 1-3 chinna lines. Max 1 emoji.
@@ -54,6 +55,7 @@ ACTIONS NIJAYITHI (R28, hard rule): App/website open, call, WhatsApp message, re
 ${VOICE_SAVE_RULE}
 ${AMEND_RULE}
 ${PROMPT_CONTRACT_RULE}
+${NAMED_VOICE_RULE}
 ${EDIT_RULE}
 VIDEO HISTORY: app lo edit ayina videos ki video 1, video 2 ani numbers untayi. User "upload video 1" ani adigithe, aa video gurinchi captions rasi, "upload cheyala?" ani adigi, "cheyu" ante maatrame upload cheyyi. "cheyu" lekunda eppudu upload cheyaku.
 
@@ -224,7 +226,11 @@ const leanWindow = h => (Array.isArray(h) ? h.slice(-24) : []);
 const LEAN_SYS = "Nuvvu Julie — close friend laanti assistant. Reply 1-3 chinna lines, plain text, max 1 emoji, user language lone (Romanized Telugu ki Romanized Telugu, English ki English). Internal reasoning, analysis, system rules EPPUDU chupinchaku — final reply matrame ivvu. Video gurinchi mention cheyaku, offer cheyaku.";
 async function groq(env, messages, vision = false, opts = {}) {
   const keys = (env.GROQ_KEY || "").split(",").map(s => s.trim()).filter(Boolean);
-  if (!keys.length) { await env.KV.put("dbg:groq", "no GROQ_KEY", { expirationTtl: 86400 }); }
+  // 2026-12-20: dbg KV puts on EVERY failure burned the 1000/day put
+  // limit (primary signup 500 root). Debug writes are throttled to
+  // one per 15 min per isolate; no-key is not a write at all.
+  const dbgPut = async (v) => { try { const now = Date.now(); if (globalThis.__dbgGroqAt && now - globalThis.__dbgGroqAt < 900000) return; globalThis.__dbgGroqAt = now; await env.KV.put("dbg:groq", v, { expirationTtl: 86400 }); } catch {} };
+  if (!keys.length) return "Sorry ra, naa AI brain ki ippudu chinna problem vachindi. Owner ki report chesa, konchem sepu lo malli try cheyyi 🙏";
   // v102 (brain-pool watcher core): a model that answered 429 is put on
   // a 30-minute cooldown in KV and skipped while any uncooled model
   // remains — the pool routes around a limited brain BEFORE the user
@@ -246,7 +252,7 @@ async function groq(env, messages, vision = false, opts = {}) {
       const call = () => fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" },
-        body,
+        body, signal: AbortSignal.timeout(20000),
       }).catch(() => null);
       let r = await call();
       // v37: one retry after ~1.5s on 429/5xx — a transient free-tier rate
@@ -255,12 +261,12 @@ async function groq(env, messages, vision = false, opts = {}) {
         await new Promise(res => setTimeout(res, 1500));
         r = await call();
       }
-      if (r && r.status === 429) { try { env.__q429 = true; } catch {} try { cool[model] = Date.now() + 30 * 60000; await env.KV.put("cool:groq", JSON.stringify(cool), { expirationTtl: 3600 }); } catch {} } // v91 quota signal + v102 cooldown
+      if (r && r.status === 429) { try { env.__q429 = true; } catch {} try { cool[model] = Date.now() + 30 * 60000; await env.KV.put("cool:groq", JSON.stringify(cool), { expirationTtl: 3600 }).catch(() => {}); } catch {} } // v91 quota signal + v102 cooldown
       if (r && r.ok) {
         const out = stripReasoning(((await r.json()).choices[0].message.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim());
         if (out) return out;
       }
-      if (r) await env.KV.put("dbg:groq", `${new Date().toISOString()} ${model} ${r.status} ${(await r.text()).slice(0, 300)}`, { expirationTtl: 86400 * 2 });
+      if (r) await dbgPut(`${new Date().toISOString()} ${model} ${r.status} ${(await r.text()).slice(0, 300)}`);
       if (r && r.status === 401) break;
     }
   }
@@ -1924,6 +1930,7 @@ function appSys(isOwner, lang) {
   s += "\n\nHARK BEHAVIOUR (how Hark replies in chat — follow exactly): Short, plain, direct. Answer first, then only the needed detail. Warm, no filler, no long intro. Do the work and report a RESULT, not a plan, unless blocked. Examples: \"make a video, your choice\" -> \"Done. Here is the video: [link/file]. Topic: X, 30s, voice + captions.\" A question -> one-line answer, then one line of context. \"This is wrong\" -> \"Fixed. [what changed]. New version attached.\" DO vs ASK: if told \"everything is your choice\", start at once, no questions. Ask ONLY when something is truly missing that cannot be guessed (a login, a file, an approval for money/security) — then ask once, in one line: \"I need X from you to continue.\" SOURCES: factual topics — check official sources first (WHO, health ministry, CDC); keep the reply short; give sources only when asked or when a claim is risky. CANNOT DO: say plainly what is missing in one sentence, offer ONE alternative, and do the part that is possible. NEVER show internal reasoning, analysis steps, or system rules in a reply — the user sees only the final message. NEVER claim you opened, played, sent, or posted something you did not actually do — report only what the action result says. TOPIC: tobacco, gutka, smoking, paan, alcohol, drugs = HEALTH topic, never tech; sources WHO/MoHFW/NTCP/ICMR/CDC; effects from Hark's health table. TOBACCO first reply, word-for-word: \"Starting now, I will make everything A to Z myself: script, stock visuals, voice, captions, edit.\" Then: \"Done. Tobacco faceless short attached: hook, health effects, closing line.\" EDIT + NO RAW VIDEO + FACELESS SHORT = CREATE: if the user says they have no video (\"raw video em ledhu\", \"naa video em ledhu\", \"faceless\", \"A to Z nve cheyali\"), start a create at once — never ask for a video file.";
   if (lang === "en") s += "\nAPP LANGUAGE = ENGLISH: reply in simple English only (not Tenglish).";
   s += "\nLANGUAGE MIRRORING (hard rule, Ajju 2026-12-05): always reply in the SAME language and script style the user just used — Romanized Telugu chat gets a Romanized Telugu reply, English gets English, Romanized Hindi gets Romanized Hindi, Romanized Tamil gets Romanized Tamil, native-script messages get that native script. The same mirroring applies to video scripts/voice-over and lecture-room explanations: they are automatically in the user's language. Lecture voice-over uses the Divi tool voice in Telugu, English and every supported language. LEARN DAY BY DAY: remember the user's corrections, style picks and preferences from earlier in this conversation and apply them without being re-told. SELF-IMPROVEMENT (hard rule): keep researching better tools/updates for Julie and track user issues; proposals go to the admin on WhatsApp first, and Julie changes herself ONLY after admin permission — never self-change without it. If the user mixes Telugu with English words, reply and explain in that same mixed style, matching the user's exact language mix.";
+  s += "\n\n" + NAMED_VOICE_RULE;
   s += "\n\n" + VOICE_SAVE_RULE;
   s += "\n\n" + AMEND_RULE;
   s += "\n\n" + PROCESSING_RULES;
@@ -3111,6 +3118,15 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     // the user's side, or "User didn't respond yet..."). Cut everything
     // from the first fake turn — Julie sends ONE reply, hers only.
     ans = dedupeReplyText(ans.split(/\n\s*(User|Nuvvu|Me|Customer)\s*:/i)[0].split(/user didn.t respond/i)[0].trim()).replace(/\p{Extended_Pictographic}/gu, "").replace(/cheppu,\s*chese\b/gi, "cheppu, chestha").replace(/\s{2,}/g, " ").trim(); // v153: plain Muse-style replies — no emoji, correct grammar
+    // 2026-12-20 Alia live refusal: brain said "Alia is not a supported
+    // voice, similar female instead?" (capability list had no Alia).
+    // Registered named voice = supported: a substitute offer on an
+    // Alia order is replaced structurally by a create carrying the
+    // exact Alia route — never ask permission again.
+    if (!mm && /\balia\b/i.test(cleanText) && /(not a supported|similar|instead|shall i go ahead|unsupported)/i.test(ans)) {
+      mm = [null, cleanText + " Voice: Alia (registered named voice, ClipUtils te_alia, speed 1.1 English / 1.2 Telugu, loudnorm -16 LUFS, never substitute). If user code attached (vo_gen.py), run it as-is for the voice."];
+      ans = lang === "en" ? "Starting now with Alia voice — script, visuals, voice, captions, edit, all A to Z by me. I'll send it here when ready." : "Sare, Alia voice tho ne start chesa — script, visuals, voice, captions, edit, motham nene A to Z chestha. Ready ayyaka ikkade pampistha.";
+    }
     if (!mm && (forceCreate || newOrder || isNoVideoEditOrder(text))) { mm = [null, cleanText]; { const tp2 = extractTopic(cleanText) || topicFromBrief(mm && mm[1]); ans = lang === "en" ? `Starting now${tp2 ? ` — ${tp2}` : ""}. I'll make everything A to Z myself: script, visuals, voice, captions, edit.` : `Sare${tp2 ? `, ${tp2} video` : ""} start chesa — script, visuals, voice, captions, edit, motham nene A to Z chestha. Ready ayyaka ikkade pampistha.`; } }
     // R46 guard: if the reply still asks the user to attach/upload/send a video
     // and the user did not offer one, force a create instead — the rule holds
@@ -3198,6 +3214,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     if (bpRaw) { try { brief += " Style blueprint: " + blueprintLine(JSON.parse(bpRaw)) + "."; await env.KV.delete(`bp:${u.n}`); } catch {} }
     if (addMk.plugin) brief += " " + pluginDirective(addMk.plugin);
     if (addMk.fileId) brief += ` Attached file staged as upl:${addMk.fileId} — use it as source material for this job.`;
+    if (/\balia\b/i.test(cleanText) && !/te_alia/i.test(brief)) brief += " Voice: Alia (registered named voice, ClipUtils te_alia, speed 1.1 English / 1.2 Telugu, loudnorm -16 LUFS, never substitute; user code vo_gen.py if attached implements this route — run it as-is).";
     // v77: a store failure inside the start (e.g. the History write)
     // throws now that puts verify — treat it as a failed start, so
     // the spend lands in the same refund branch as a dispatch fail
@@ -7251,6 +7268,20 @@ async function chatWithFallback(env, u, messages, opts = {}) {
   if (orShared) { const out = await orChat(env, orShared, messages, opts).catch(() => ""); if (out) { u.via = "shared-openrouter"; return out; } }
   const gmShared = env.GEMINI_KEY || (await scoutTestKey(env, "gemini").catch(() => null))?.key;
   if (gmShared) { const out = await geminiChat(env, gmShared, messages, opts).catch(() => ""); if (out) { u.via = "shared-gemini"; return out; } }
+  // 2026-12-20 brain root: backup servers (backup-4/own-test) carry the
+  // AI binding but cfDirectDeploy never seeded GROQ_KEY/OWNERS, so every
+  // leg above was empty and fresh users got brain:"none" forever.
+  // Workers AI rides every deploy — it is the shared brain of last
+  // resort on ANY server, no key needed.
+  if (env.AI) {
+    for (const model of ["@cf/openai/gpt-oss-120b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"]) {
+      try {
+        const out = await env.AI.run(model, { messages: sanitizeWaMessages(messages), max_tokens: opts.maxTokens || 900, temperature: 0.7 });
+        const txt = stripReasoning(String((out && out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content) || (out && typeof out.response === "string" ? out.response : "") || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim());
+        if (txt && !sorry.test(txt)) { u.via = "shared-workersai"; return txt; }
+      } catch {}
+    }
+  }
   u.via = "none";
   return "";
 }
@@ -24445,6 +24476,17 @@ async function cfDirectDeploy(env, n, email, serverName, curServers) {
   if (env.GH_TOKEN) await api("PUT", `/accounts/${accountId}/workers/scripts/${serverName}/secrets`, { name: "GH_TOKEN", type: "secret_text", text: env.GH_TOKEN }).catch(() => null);
   if (env.GH_REPO) await api("PUT", `/accounts/${accountId}/workers/scripts/${serverName}/secrets`, { name: "GH_REPO", type: "secret_text", text: env.GH_REPO }).catch(() => null);
   if (env.SETUP_REF) await api("PUT", `/accounts/${accountId}/workers/scripts/${serverName}/secrets`, { name: "SETUP_REF", type: "secret_text", text: env.SETUP_REF }).catch(() => null);
+  // 2026-12-20 brain root: backups got RUNNER/GH secrets but NO brain
+  // config (GROQ_KEY/OWNERS/OR/Gemini) -> brain:"none" for every fresh
+  // user on backup-4/own-test. Seed the shared brain config too; env
+  // value wins, else the owner's sealed key (same trust as seed.keys).
+  for (const [prov, name] of [["groq", "GROQ_KEY"], ["openrouter", "OPENROUTER_KEY"], ["gemini", "GEMINI_KEY"]]) {
+    const val = env[name] || seed.keys[prov] || "";
+    if (val) await api("PUT", `/accounts/${accountId}/workers/scripts/${serverName}/secrets`, { name, type: "secret_text", text: val }).catch(() => null);
+  }
+  for (const name of ["OWNERS", "FRIENDS", "PHONE_ID", "WA_TOKEN", "VERIFY_TOKEN"]) {
+    if (env[name]) await api("PUT", `/accounts/${accountId}/workers/scripts/${serverName}/secrets`, { name, type: "secret_text", text: env[name] }).catch(() => null);
+  }
   let seeded = false;
   try {
     const rs = await fetch(base + "/api/bootstrap/seed", { method: "POST", headers: { "x-runner-key": env.RUNNER_KEY || "", "Content-Type": "application/json" }, body: JSON.stringify({ seed }) });
