@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-20-routef-jina-13";
+const JULIE_BUILD = "2026-12-21-routea-chain-15";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -6182,6 +6182,18 @@ const KEYPROV = {
   vercel: { name: "Vercel", test: async k => { const r = await fetch("https://api.vercel.com/v2/user", { headers: { Authorization: `Bearer ${k}` } }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; return { ok: !!(r && r.ok), status: r ? r.status : 0, who: (j.user && (j.user.username || j.user.email)) || "" }; } },
   netlify: { name: "Netlify", test: async k => { const r = await fetch("https://api.netlify.com/api/v1/user", { headers: { Authorization: `Bearer ${k}` } }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; return { ok: !!(r && r.ok), status: r ? r.status : 0, who: j.email || j.full_name || "" }; } },
   render: { name: "Render", test: async k => { const r = await fetch("https://api.render.com/v1/owners?limit=1", { headers: { Authorization: `Bearer ${k}`, Accept: "application/json" } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Render" : "" }; } },
+  // dec21 route-A: 10 KEYLIST providers had no KEYPROV test (jina
+  // included) — keys/save+test rejected them, sealed key unverifiable.
+  pexels: { name: "Pexels", test: async k => { const r = await fetch("https://api.pexels.com/v1/curated?per_page=1", { headers: { Authorization: k } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Pexels" : "" }; } },
+  voyage: { name: "Voyage AI", test: async k => { const r = await fetch("https://api.voyageai.com/v1/embeddings", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ input: "hi", model: "voyage-4-lite" }) }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Voyage AI" : "" }; } },
+  tavily: { name: "Tavily", test: async k => { const r = await fetch("https://api.tavily.com/search", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ query: "hello", max_results: 1 }) }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Tavily" : "" }; } },
+  serper: { name: "Serper", test: async k => { const r = await fetch("https://api.serper.dev/search", { method: "POST", headers: { "X-API-KEY": k, "content-type": "application/json" }, body: JSON.stringify({ q: "hello" }) }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Serper" : "" }; } },
+  exa: { name: "Exa", test: async k => { const r = await fetch("https://api.exa.ai/search", { method: "POST", headers: { "x-api-key": k, "content-type": "application/json" }, body: JSON.stringify({ query: "hello", numResults: 1 }) }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Exa" : "" }; } },
+  deepgram: { name: "Deepgram", test: async k => { const r = await fetch("https://api.deepgram.com/v1/projects", { headers: { Authorization: `Token ${k}` } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Deepgram" : "" }; } },
+  assemblyai: { name: "AssemblyAI", test: async k => { const r = await fetch("https://api.assemblyai.com/v2/transcript?limit=1", { headers: { Authorization: k } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "AssemblyAI" : "" }; } },
+  elevenlabs: { name: "ElevenLabs", test: async k => { const r = await fetch("https://api.elevenlabs.io/v1/user", { headers: { "xi-api-key": k } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "ElevenLabs" : "" }; } },
+  stability: { name: "Stability AI", test: async k => { const r = await fetch("https://api.stability.ai/v1/user/balance", { headers: { Authorization: `Bearer ${k}` } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Stability AI" : "" }; } },
+  jina: { name: "Jina AI", test: async k => { const r = await fetch("https://api.jina.ai/v1/embeddings", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ model: "jina-embeddings-v3", input: ["hi"] }) }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Jina AI" : "" }; } },
   railway: { name: "Railway", test: async k => { const r = await fetch("https://backboard.railway.com/graphql/v2", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ query: "{ me { email } }" }) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; return { ok: !!(j.data && j.data.me), status: r ? r.status : 0, who: (j.data && j.data.me && j.data.me.email) || "" }; } },
 };
 const te8 = s => new TextEncoder().encode(s);
@@ -9035,7 +9047,20 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   // grant (double-tap, a second "sare") reports the running chain's
   // progress instead of starting a duplicate chain.
   const live115 = parseRec(await env.KV.get(`setupchain:${user}`));
-  if (live115) return waSetupProgressLine(env, user, live115);
+  if (live115) {
+    // dec21 route-A: chain with missing/terminal current job is NOT
+    // live — progress-only replies stranded re-orders at steps 0.
+    const cj115 = live115.current ? parseRec(await env.KV.get(`setupjob:${live115.current}`).catch(() => null)) : null;
+    if (cj115 && ["queued", "running", "paused"].includes(cj115.state)) return waSetupProgressLine(env, user, live115);
+    const pending115 = Array.isArray(live115.providers) && live115.providers.some(id => !(live115.done || []).includes(id) && !(live115.failed || []).includes(id));
+    if (!pending115 && !(cj115 && ["done", "failed"].includes(cj115.state))) return waSetupProgressLine(env, user, live115);
+    if (live115.current && !cj115) { live115.current = null; await env.KV.put(`setupchain:${user}`, JSON.stringify(live115), { expirationTtl: 86400 * 7 }).catch(() => {}); }
+    await setupStartNext(env, user).catch(() => null);
+    const after115 = parseRec(await env.KV.get(`setupchain:${user}`).catch(() => null));
+    if (after115) return waSetupProgressLine(env, user, after115);
+    const fin115 = parseRec(await env.KV.get(`setupdone:${user}`).catch(() => null));
+    if (fin115 && fin115.keys && Object.keys(fin115.keys).length) return waSetupProgressLine(env, user, { providers: fin115.done || [], done: fin115.done || [], failed: fin115.failed || [], current: null });
+  }
   await env.KV.delete(`setupstop:${user}`).catch(() => {}); // W3 / C-13: a fresh manual Allow clears the stop suppression
   const scoped = opts.scopedConsent || null;
   // A generic keys grant is keys-only in the CHAIN too: Cloudflare in
@@ -9049,7 +9074,7 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   try { await env.KV.put(`upass:${user}`, JSON.stringify({ ct: await sealKey(env, user, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {}
   const idn = await waIdentityFor(env, user, email).catch(() => ({ name: "", phone: "" }));
   const wtConsent = parseRec(await env.KV.get(`wholetaskconsent:${user}`).catch(() => null));
-  const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, startId: null, via: "wa", reportInline: true, termsConsent: !!(wtConsent && wtConsent.termsConsent === true), explicitSingle: !!(opts.runnerSingle && ids.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(ids[0])) }; // dec20 route-B/F: one-provider explicit order (Ajju okkoatiga) may drive the server-side setup browser; multi-provider chains stay safe-gated
+  const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, startId: null, via: "wa", reportInline: true, termsConsent: !!((wtConsent && wtConsent.termsConsent === true) || (opts.runnerSingle && ids.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(ids[0]) && scoped && validScopedChatConsent(scoped, "keys"))), explicitSingle: !!(opts.runnerSingle && ids.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(ids[0])), hostOrigin: String(opts.hostOrigin || globalThis.__julieSelfOrigin || "") }; // dec21 route-D: dispatch host rides the chain so runner callbacks return here // dec20 route-B/F: one-provider explicit order (Ajju okkoatiga) may drive the server-side setup browser; multi-provider chains stay safe-gated
   await env.KV.put(`setupchain:${user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {}); // dec20 KV-quota guard
   await linkIdentities(env, { anyId: user, email }); // W2: phone + chain email are both known here — write the identity link
   await env.KV.delete(`wafeed:${user}`).catch(() => {}); // v111: a new job starts quiet — a feed never carries over
@@ -9254,7 +9279,7 @@ async function waAllowFlow(env, user, text) {
     }
     if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t) && t.length <= 120) {
       await env.KV.delete(`wasetupmail:${user}`); await env.KV.delete(`wasetupask:${user}`);
-      return waSetupStart(env, user, t.toLowerCase(), mailPend.providers || null, { scopedConsent: scopedChatConsent("keys", { source: "fresh-pending-ask", providers: mailPend.providers || null }) });
+      return waSetupStart(env, user, t.toLowerCase(), mailPend.providers || null, { scopedConsent: scopedChatConsent("keys", { source: "fresh-pending-ask", providers: mailPend.providers || null }), runnerSingle: Array.isArray(mailPend.providers) && mailPend.providers.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(mailPend.providers[0]) }); // dec21 route-A
     }
     return null; // not an email — flows on untouched; the ask stays open
   }
@@ -9347,7 +9372,7 @@ async function waGrantSetup(env, user, opts) {
   const consent = parseRec(await env.KV.get(`setupconsent:${user}`));
   let email = (consent && consent.email) || "";
   if (!email) { try { const a = await acctFind(env, user); if (a && a.email) email = a.email; } catch {} }
-  if (email) return waSetupStart(env, user, email, providers, scopedConsent ? { scopedConsent } : {});
+  if (email) return waSetupStart(env, user, email, providers, scopedConsent ? { scopedConsent, runnerSingle: Array.isArray(providers) && providers.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(providers[0]) } : {}); // dec21 route-A WA runner-single
   await env.KV.put(`wasetupmail:${user}`, JSON.stringify({ at: Date.now(), kind: "keys", scope: "keys", providers }), { expirationTtl: 1800 });
   return "Allow theeskunna ✓ — okka detail kavali: kotha accounts kosam nee email ikkade pampu, danitho setup start chestha.";
 }
@@ -12848,7 +12873,7 @@ const SETUP_PROVIDERS = {
 const RUNNER_SINGLE_PROVIDERS = ["groq", "jina"];
 function setupJobId() { return [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, "0")).join(""); }
 function setupPass() { const c = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789!@#"; const r = crypto.getRandomValues(new Uint8Array(16)); const out = [...r].map(b => c[b % c.length]); const D = "23456789", S = "!@#"; const p1 = r[0] % 16, p2 = (p1 + 1 + (r[1] % 15)) % 16; out[p1] = D[r[2] % D.length]; out[p2] = S[r[3] % S.length]; return out.join(""); } // v94 (F7): force one digit + one symbol at two distinct positions — signup checklists (Resend: letters+numbers+symbols) silently rejected symbol-less draws
-async function setupDispatch(env, job, provider, browser) {
+async function setupDispatch(env, job, provider, browser, hostOrigin) {
   // v47 (R51): `browser` selects the runner's browser mode — "profile"
   // (persistent-profile real browser, session restored from KV) or
   // "ephemeral" (the original throwaway headless contexts).
@@ -12857,10 +12882,14 @@ async function setupDispatch(env, job, provider, browser) {
   // 2026-12-20 route-E: runner callbacks must return to the DISPATCHING
   // host (job record lives there), not the static WORKER_URL var (cache
   // host) — backup dispatch used to report into the wrong state store.
-  if (env.WORKER_URL && /^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(String(env.WORKER_URL))) inputs.worker_url = String(env.WORKER_URL);
+  const cbHost = [env.WORKER_URL, hostOrigin, globalThis.__julieSelfOrigin].map(x => String(x || "")).find(x => /^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(x)) || "";
+  if (cbHost) inputs.worker_url = cbHost;
+  if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, reason: "setup machine config ledhu (GH_TOKEN/GH_REPO binding missing)", callbackHost: cbHost || "vars-fallback" };
   const t0 = Date.now();
-  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/setup.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: env.SETUP_REF || "chat-allow-whole-task-dec18", inputs }) }).catch(() => null);
-  if (!r || r.status !== 204) return { ok: false };
+  const dispA = async (inp) => fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/setup.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: env.SETUP_REF || "chat-allow-whole-task-dec18", inputs: inp }) }).catch(() => null);
+  let r = await dispA(inputs);
+  if (r && r.status === 422 && inputs.worker_url) { const inp2 = { ...inputs }; delete inp2.worker_url; r = await dispA(inp2); } // dec21 route-A: old workflow ref lacks worker_url input
+  if (!r || r.status !== 204) return { ok: false, reason: "dispatch failed" + (r ? " (GitHub " + r.status + ")" : " (network)"), callbackHost: cbHost || "vars-fallback" };
   // v104 (chain robustness): capture WHICH run this dispatch created,
   // so the watchdog can tell "still queued in GitHub" from "runner
   // silent" — live 2026-11-16 a job queued 36 min was declared
@@ -12871,10 +12900,10 @@ async function setupDispatch(env, job, provider, browser) {
     if (lr.ok) {
       const runs = (await lr.json()).workflow_runs || [];
       const mine = runs.find((x) => Date.parse(x.created_at || "") >= t0 - 10000);
-      if (mine) return { ok: true, runId: mine.id, runAt: Date.parse(mine.created_at) || t0 };
+      if (mine) return { ok: true, runId: mine.id, runAt: Date.parse(mine.created_at) || t0, callbackHost: cbHost || "vars-fallback" };
     }
   } catch (e) { /* run capture is best-effort */ }
-  return { ok: true };
+  return { ok: true, callbackHost: cbHost || "vars-fallback" };
 }
 
 // v104: the dispatched GitHub run's real state, for the watchdog.
@@ -15117,6 +15146,7 @@ function keysQueueGoal(prov) {
   // key page + steps, not the generic one-liner (live own-test:
   // total 1 gemini, failReason no-google-token, then queued mini).
   if (prov === "gemini") return "API key setup Gemini: goto https://aistudio.google.com/app/apikey in mini. If sign-in page: tap the user's own Google account in the picker (Yes/consent clicks yours; never type a password, never solve captcha, teach-first). If AI Studio terms/Continue shows, tap it. On the API Keys page tap Create API key; if a project picker shows, pick the existing project or Create project. When the AIza key shows, reply key_ready (seals+verifies, never paste in chat), then done.";
+  if (prov === "jina") return "API key setup Jina: goto https://jina.ai/reader/ in mini. Jina auto-issues a free API key on the product page (no account/signup). Find the API KEY panel, tap copy/show if needed. If a sign-in wall shows, never type a password and never solve captcha (teach-first). When the jina_ key shows, reply key_ready (seals+verifies, never paste in chat), then done."; // dec21 route-D: exact mini fallback goal, generic one-liner could never finish
   if (prov === "groq") return "API key setup Groq: goto https://console.groq.com/keys in mini. If sign-in page: tap Continue with Google first (Yes/consent clicks yours; account picker = user's own account), else Continue with email + user's own email (magic link/OTP from connected email, type_otp). Never type a password, never solve captcha (teach-first). On API Keys page tap Create API Key, name it Julie, tap Submit/Create. When the gsk_ key shows, reply key_ready (seals+verifies, never paste in chat), then done.";
   return `API key setup: goto ${url || name} in mini, sign in or create account with the user's own email (Google door first, OTP from connected email, Yes clicks yours, captcha: no-captcha route first, else teach simple Telugu first, never solve it yourself, never type a password), create an API key, when the key shows reply key_ready (seals+verifies, never paste in chat), then done.`;
 }
@@ -15221,6 +15251,7 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
   await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
   let line = "";
   const runnerSingle = Array.isArray(providers) && providers.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(providers[0]); // dec20 route-B/F: fresh/web user has NO device mini executor (app phonePollTick needs the native shell), so a one-provider Groq/Jina order drives Julie's server-side setup browser (setup.py runner) instead of queueing a mini task nobody claims
+  if (runnerSingle) await wholeTaskConsentRecord(env, u.n, ["keys"], "explicit-chat-order").catch(() => {}); // dec21 route-A consent on every entry path
   try { line = await waSetupStart(env, u.n, email, providers || null, { scopedConsent, runnerSingle }); }
   catch (e) { line = "Setup check ayyindhi — save ayina authorized keys levu (server state save quota block ayyindhi, " + String((e && e.message) || e).slice(0, 80) + ")."; } // dec20: KV PUT 429 used to 500 the whole keys order; fall through to the mini queue instead
   // 2026-12-19 main-test root fix: no saved authorized key used to
@@ -15252,7 +15283,7 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
     }
   }
   const chainNow = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null));
-  return { reply: line, intent: "keys", pending: !!pt || !!(chainNow && chainNow.current), setup_started: !!chainNow, ...(runnerSingle ? { keysQueue: { total: 1, done: (chainNow && chainNow.done) || [], failed: {}, current: providers[0] }, executor: chainNow && chainNow.current ? "setup-runner" : "mini-fallback" } : {}), ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
+  return { reply: line, intent: "keys", pending: !!pt || !!(chainNow && chainNow.current), setup_started: !!(pt || (chainNow && chainNow.current)), ...(runnerSingle ? { keysQueue: { total: 1, done: (chainNow && chainNow.done) || [], failed: (chainNow && chainNow.failReason) || {}, current: providers[0] }, executor: chainNow && chainNow.current ? "setup-runner" : pt ? "mini-fallback" : "none" } : {}), ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
 }
 // ===== Video-guide link, stage 2 (2026-12-13, audit build order 7) =====
 // A YouTube/Instagram "setup this" order used to stop at a stored URL.
@@ -20961,8 +20992,14 @@ async function bootstrapSeed(req, env, body) {
   // runner marked seeded=true while no account/session existed on the
   // backup and failover 401'd. Verify account+session really landed.
   const sessBack = seed.sessTok ? await env.KV.get(`sess:${seed.sessTok}`).catch(() => null) : null;
-  if (!seeded.includes("account") || !sessBack)
-    return Response.json({ ok: false, error: "seed incomplete: account/session not on backup", seeded }, { status: 500 });
+  // dec21 route-D: cfDirectDeploy seeds pool/consent/keys with NO uid/
+  // session by design — demanding account+session made every such seed
+  // report seeded=false (500) even though consent+servers landed, so
+  // sweep retries/dbg lied about the backup state. Require only what
+  // the seed actually claimed; a pool/consent seed must land both.
+  const claimedAcct = !!(seed.acct && seed.acct.uid), claimedSess = !!seed.sessTok;
+  if ((claimedAcct && !seeded.includes("account")) || (claimedSess && !sessBack) || (!claimedAcct && !claimedSess && !(seeded.includes("servers") && seeded.includes("consent"))))
+    return Response.json({ ok: false, error: "seed incomplete: claimed records not on backup", seeded }, { status: 500 });
   return Response.json({ ok: true, seeded, version: JULIE_BUILD });
 }
 
@@ -23120,7 +23157,7 @@ async function setupStartNext(env, n) {
     return setupStartNext(env, n); // advance to the next provider
   }
   if (chain.reportInline) { chain.reportInline = false; await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {}); } // a real async job now runs — its finalize reports in WA as usual
-  const dsp = await setupDispatch(env, job, nextId, rec.browser);
+  const dsp = await setupDispatch(env, job, nextId, rec.browser, chain.hostOrigin);
   if (!dsp.ok) {
     // v74: a failed dispatch must not strand the chain — chain.current
     // already points at this (now deleted) job, and the provider was
@@ -23132,19 +23169,20 @@ async function setupStartNext(env, n) {
     await env.KV.delete(`setupjob:${job}`);
     if (!chain.failed.includes(nextId)) chain.failed.push(nextId);
     chain.failReason = chain.failReason || {};
-    chain.failReason[nextId] = "dispatch failed";
+    chain.failReason[nextId] = String(dsp.reason || "dispatch failed").slice(0, 120); // dec21 route-D: named dispatch wall, not a bare generic
     chain.current = null;
     await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {});
     await permAudit(env, n, { cls: permCls, target: setupProvName(nextId), basis: pg.basis, result: "failed" });
     return setupStartNext(env, n);
   }
   await permAudit(env, n, { cls: permCls, target: setupProvName(nextId), basis: pg.basis, result: "started" });
+  rec.callbackHost = dsp.callbackHost || "";
   if (dsp.runId) {
     // v104: remember the GitHub run so the watchdog can distinguish
     // "queued in GitHub" from "runner silent" (see setupWatchdog).
     rec.ghRun = { id: dsp.runId, at: dsp.runAt || Date.now() };
     await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
-  }
+  } else if (rec.callbackHost) await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 }).catch(() => {});
   return { ok: true, job, provider: nextId };
 }
 async function appVoiceRunner(req, env, p, url, body) {
@@ -24761,10 +24799,14 @@ async function stuckTaskSweep(env) {
         const t = parseRec(await env.KV.get(k.name));
         if (!t || ["done", "failed"].includes(t.state)) continue;
         const age = now - (t.updatedAt || t.createdAt || 0);
-        const limit = t.step === "ask_human" ? 48 * 3600e3 : 6 * 3600e3;
+        // dec21 route-D: a keys mini task queued >10min with ZERO steps
+        // has no driver (fresh/web user, native shell absent —
+        // app.js phonePollTick returns without divyaPlugin().phoneControl).
+        // Fail+advance on the */15 sweep instead of stranding it 6h.
+        const limit = t.step === "ask_human" ? 48 * 3600e3 : (t.keysProvider && t.state === "queued" && !(t.steps || []).length ? 600000 : 6 * 3600e3);
         if (age < limit) continue;
         const n = k.name.split(":")[1] || "";
-        t.state = "failed"; t.failReason = "stuck timeout — mini task driver never finished it; order again and I will retry"; t.driver = ""; t.driverAt = 0;
+        t.state = "failed"; t.failReason = (t.keysProvider && t.state === "queued" && !(t.steps || []).length) ? "mini open avvaledu — driver raledhu (phone mini connect avvaledu)" : "stuck timeout — mini task driver never finished it; order again and I will retry"; t.driver = ""; t.driverAt = 0;
         await sixPhoneTaskPut(env, n, t);
         await keysQueueTaskDone(env, n, t).catch(() => {});
         await sixPhoneTaskFailLoop(env, n, t).catch(() => {});
@@ -24854,6 +24896,13 @@ export default {
   async fetch(req, env, ctx) {
     env = wrapEnv(env);
     const url = new URL(req.url);
+    // dec21 route-D gap fix: remember THIS deployment's own origin so a
+    // setup dispatch can send runner callbacks back here even when the
+    // WORKER_URL plain_text binding was never set on this host (primary
+    // manual deploy) — before, inputs.worker_url was absent and the
+    // runner fell back to the static GH vars host (cache-test), where
+    // the job record does not live: dispatch looked started, steps 0.
+    try { if (/^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(url.origin)) globalThis.__julieSelfOrigin = url.origin; } catch {}
     if (url.pathname.startsWith("/api/")) {
       // v50: last-resort guard — an unexpected throw inside the app API
       // must surface as a clean JSON 500, never a bare error-1101 page.

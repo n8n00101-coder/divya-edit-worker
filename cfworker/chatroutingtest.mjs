@@ -102,6 +102,10 @@ for (const msg of ["API keys add cheyu", "setup cheyyi", "naaku kotha AI model k
   const fin=rec(`setupdone:${u.num}`); const consent=rec(`setupconsent:${u.num}`);
   const chainB=rec(`setupchain:${u.num}`); const jobB=chainB && chainB.current ? rec(`setupjob:${chainB.current}`) : null;
   check(r.json.intent === "keys" && consent && JSON.stringify(consent.providers) === '["jina"]' && r.json.executor === "setup-runner" && r.json.keysQueue && r.json.keysQueue.current === "jina" && r.json.setup_started === true && jobB && jobB.provider === "jina" && !(fin && /official-account-required/.test((fin.failReason||{}).jina||"")), "named jina one-provider = scoped consent + setup-runner dispatch (route-F)", { r: r.json, consent, fin, chainB, jobB }); }
+{ const u = freshUser(); const r = await chat(u, "groq allow cheyu");
+  const fin=rec(`setupdone:${u.num}`); const chainB=rec(`setupchain:${u.num}`);
+  const jobB=chainB && chainB.current ? rec(`setupjob:${chainB.current}`) : null;
+  check(r.json.intent === "keys" && r.json.executor === "setup-runner" && jobB && jobB.provider === "groq" && chainB.termsConsent === true && !(fin && /official-account-required/.test((fin.failReason||{}).groq||"")), "route-A: groq allow-affirmation = terms consent + setup-runner (no wholetask pre-record)", { r: r.json, fin, chainB, jobB }); }
 { const u = freshUser(); const r = await chat(u, "API keys ela setup cheyu?");
   check(!rec(`setupchain:${u.num}`), "how-question starts nothing", r.json);
   const r2 = await chat(u, "sare");
