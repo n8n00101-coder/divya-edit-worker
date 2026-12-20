@@ -1636,5 +1636,45 @@ for (const [w, kind] of [["contactless delivery", "contactless-delivery"], ["cur
   ck(`WA upload+mini pend curbside pickup test aapu -> test stop only, both kept`, /curbside-pickup test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
 
+// --- AR. dark mode + language switch (dec20 loop) ---
+for (const [w, kind] of [["dark mode test cheyu", "dark-mode"], ["dark-mode check cheyyi", "dark-mode"], ["night mode test cheyu", "dark-mode"], ["dark mode option test cheyu", "dark-mode"], ["language switch test cheyu", "language-switch"], ["language-switch check cheyyi", "language-switch"], ["switch language test cheyu", "language-switch"], ["language switch option test cheyu", "language-switch"]]) {
+  const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:${kind}`);
+  ck(`app "${w}" -> ${kind} built-in pass, nothing changed/paid/sent`, new RegExp(`${kind} test pass`, "i").test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json);
+}
+for (const [w, kind] of [["dark mode test vaddu", "dark-mode"], ["night mode test aapeyi", "dark-mode"], ["language switch test aapu", "language-switch"], ["switch language test vaddu", "language-switch"]]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, new RegExp(`${kind} test (cheyyaledhu|aapesa)`, "i").test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "dark mode test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "dark mode test aapu" -> test stop only, both kept`, /dark-mode test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "language switch test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "language switch test vaddu" -> decline only, ask+pend kept`, /language-switch test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+for (const [w, kind] of [["dark mode", "dark-mode"], ["language switch", "language-switch"]]) {
+  const u = freshUser(); await chat(u, `${w} test cheyu`);
+  const r = await chat(u, `${w} test status enti`); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "${w} test status" -> last pass`, new RegExp(`${kind} test: pass`, "i").test(reply), r.json);
+  const u2 = freshUser(); const r2 = await chat(u2, `${w} test status enti`); const reply2 = (r2.json && r2.json.reply) || "";
+  ck(`never ran "${w} test status" -> honest not-run`, new RegExp(`${kind} test run cheyyaledhu`, "i").test(reply2), r2.json);
+  const u3 = freshUser(); const r3 = await chat(u3, `${w} test feature kavali`); const reply3 = (r3.json && r3.json.reply) || "";
+  ck(`"${w} test feature kavali" -> not a test run`, !new RegExp(`${kind} test (pass|fail)`).test(reply3) && !store.get(`shoptest:${u3.num}:${kind}`), r3.json);
+}
+{ const u = freshUser(); const r = await chat(u, "dark test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "dark test cheyu" -> dark-mode kaadhu`, !/dark-mode test pass/i.test(reply) && !store.get(`shoptest:${u.num}:dark-mode`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "mode test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "mode test cheyu" -> dark-mode kaadhu`, !/dark-mode test pass/i.test(reply) && !store.get(`shoptest:${u.num}:dark-mode`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "language test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "language test cheyu" -> language-switch kaadhu`, !/language-switch test pass/i.test(reply) && !store.get(`shoptest:${u.num}:language-switch`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "switch test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "switch test cheyu" -> language-switch kaadhu`, !/language-switch test pass/i.test(reply) && !store.get(`shoptest:${u.num}:language-switch`), r.json); }
+{ const { txt } = await waCase("dark mode test cheyu"); ck(`WA dark mode test -> built-in pass`, /dark-mode test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("language switch test cheyu"); ck(`WA language switch test -> built-in pass`, /language-switch test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("language switch test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend language switch test aapu -> test stop only, both kept`, /language-switch test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);
