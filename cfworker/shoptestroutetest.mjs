@@ -1555,5 +1555,46 @@ for (const [w, kind] of [["voice search", "voice-search"], ["image search", "ima
   ck(`WA upload+mini pend image search test aapu -> test stop only, both kept`, /image-search test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
 
+
+// --- AP. minimum order + delivery fee (dec20 loop) ---
+for (const [w, kind] of [["minimum order test cheyu", "minimum-order"], ["minimum-order check cheyyi", "minimum-order"], ["min order value test cheyu", "minimum-order"], ["minimum order option test cheyu", "minimum-order"], ["delivery fee test cheyu", "delivery-fee"], ["delivery-fee check cheyyi", "delivery-fee"], ["delivery charge test cheyu", "delivery-fee"], ["delivery fees test cheyu", "delivery-fee"]]) {
+  const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:${kind}`);
+  ck(`app "${w}" -> ${kind} built-in pass, nothing changed/paid/sent`, new RegExp(`${kind} test pass`, "i").test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json);
+}
+for (const [w, kind] of [["minimum order test vaddu", "minimum-order"], ["min order value test aapeyi", "minimum-order"], ["delivery fee test aapu", "delivery-fee"], ["delivery charge test vaddu", "delivery-fee"]]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, new RegExp(`${kind} test (cheyyaledhu|aapesa)`, "i").test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "minimum order test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "minimum order test aapu" -> test stop only, both kept`, /minimum-order test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "delivery fee test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "delivery fee test vaddu" -> decline only, ask+pend kept`, /delivery-fee test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+for (const [w, kind] of [["minimum order", "minimum-order"], ["delivery fee", "delivery-fee"]]) {
+  const u = freshUser(); await chat(u, `${w} test cheyu`);
+  const r = await chat(u, `${w} test status enti`); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "${w} test status" -> last pass`, new RegExp(`${kind} test: pass`, "i").test(reply), r.json);
+  const u2 = freshUser(); const r2 = await chat(u2, `${w} test status enti`); const reply2 = (r2.json && r2.json.reply) || "";
+  ck(`never ran "${w} test status" -> honest not-run`, new RegExp(`${kind} test run cheyyaledhu`, "i").test(reply2), r2.json);
+  const u3 = freshUser(); const r3 = await chat(u3, `${w} test feature kavali`); const reply3 = (r3.json && r3.json.reply) || "";
+  ck(`"${w} test feature kavali" -> not a test run`, !new RegExp(`${kind} test (pass|fail)`).test(reply3) && !store.get(`shoptest:${u3.num}:${kind}`), r3.json);
+}
+{ const u = freshUser(); const r = await chat(u, "minimum test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "minimum test cheyu" -> minimum-order kaadhu`, !/minimum-order test pass/i.test(reply) && !store.get(`shoptest:${u.num}:minimum-order`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "order test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "order test cheyu" -> minimum-order kaadhu`, !/minimum-order test pass/i.test(reply) && !store.get(`shoptest:${u.num}:minimum-order`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "delivery test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "delivery test cheyu" -> delivery-fee kaadhu`, !/delivery-fee test pass/i.test(reply) && !store.get(`shoptest:${u.num}:delivery-fee`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "fee test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "fee test cheyu" -> delivery-fee kaadhu`, !/delivery-fee test pass/i.test(reply) && !store.get(`shoptest:${u.num}:delivery-fee`), r.json); }
+{ const { txt } = await waCase("minimum order test cheyu"); ck(`WA minimum order test -> built-in pass`, /minimum-order test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("delivery fee test cheyu"); ck(`WA delivery fee test -> built-in pass`, /delivery-fee test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("delivery fee test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend delivery fee test aapu -> test stop only, both kept`, /delivery-fee test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);
