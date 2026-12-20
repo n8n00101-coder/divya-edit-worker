@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-20-routeb-groq-10";
+const JULIE_BUILD = "2026-12-20-routed-gemini-11";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -15096,6 +15096,12 @@ function keysQueueGoal(prov) {
   // key page console.groq.com/keys -> Create API Key -> name -> Submit
   // -> gsk_ key shown once -> key_ready seals it via keys/save
   // (test-then-seal). Goal stays under the 500-char task cap.
+  // dec20 route-D Gemini: server-side provisionGeminiKey already ran
+  // first and failed no-google-token (no connected Google grant), so
+  // this mini task is the fallback — it needs the exact AI Studio
+  // key page + steps, not the generic one-liner (live own-test:
+  // total 1 gemini, failReason no-google-token, then queued mini).
+  if (prov === "gemini") return "API key setup Gemini: goto https://aistudio.google.com/app/apikey in mini. If sign-in page: tap the user's own Google account in the picker (Yes/consent clicks yours; never type a password, never solve captcha, teach-first). If AI Studio terms/Continue shows, tap it. On the API Keys page tap Create API key; if a project picker shows, pick the existing project or Create project. When the AIza key shows, reply key_ready (seals+verifies, never paste in chat), then done.";
   if (prov === "groq") return "API key setup Groq: goto https://console.groq.com/keys in mini. If sign-in page: tap Continue with Google first (Yes/consent clicks yours; account picker = user's own account), else Continue with email + user's own email (magic link/OTP from connected email, type_otp). Never type a password, never solve captcha (teach-first). On API Keys page tap Create API Key, name it Julie, tap Submit/Create. When the gsk_ key shows, reply key_ready (seals+verifies, never paste in chat), then done.";
   return `API key setup: goto ${url || name} in mini, sign in or create account with the user's own email (Google door first, OTP from connected email, Yes clicks yours, captcha: no-captcha route first, else teach simple Telugu first, never solve it yourself, never type a password), create an API key, when the key shows reply key_ready (seals+verifies, never paste in chat), then done.`;
 }
@@ -15215,13 +15221,18 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
       const q = started.queue;
       const total = q.providers.length;
       const failedNames = Object.keys(q.failed || {});
-      const reply = pt && started.duplicate
+      // dec20 route-D: Gemini server-side provision ran FIRST inside
+      // waSetupStart; when it failed no-google-token the reply must
+      // name that wall before the mini fallback, never a bare
+      // "Start chesa" that hides why the official route stopped.
+      const gemWall = q.current === "gemini" ? (en ? "Server-side Gemini key creation stopped: no connected Google grant (no-google-token). So I am doing it myself in my mini on AI Studio instead. " : "Server-side Gemini key create aagindhi: connected Google grant ledhu (no-google-token). Andhuke nene mini lo AI Studio nunchi chesthunna. ") : "";
+      const reply = gemWall + (pt && started.duplicate
         ? (en ? `Keys work is already running — waiting for my mini to drive ${(SETUP_PROVIDERS[q.current] || {}).name || q.current} (${q.done.length}/${total} done${failedNames.length ? ", failed: " + failedNames.join(", ") : ""}). If the mini does not open, I will mark it failed myself and move to the next provider — you don't need to do anything.` : `Keys pani already nadusthundhi — ${(SETUP_PROVIDERS[q.current] || {}).name || q.current} kosam naa mini drive cheyyali ani wait chesthunna (${q.done.length}/${total} done${failedNames.length ? ", fail: " + failedNames.join(", ") : ""}). Mini open avvakapothe nene fail ga mark chesi next provider ki veltha — nuvvu em cheyyalsina pani ledhu.`)
         : pt
         ? (en ? `Started ✓ — I will get keys from ${total} providers one by one myself in my mini: account sign-in/create, OTP from your connected email, Yes clicks, key sealed and verified. First: ${(SETUP_PROVIDERS[q.current] || {}).name || q.current}. You don't need to do anything; I will report each provider pass/fail here.` : `Start chesa ✓ — ${total} providers nunchi okkoati ga nene mini lo keys thechukuntunna: account sign-in/create, OTP connected email nunchi nene, Yes clicks kuda naave, key sealed ga save chesi verify chestha. Modata: ${(SETUP_PROVIDERS[q.current] || {}).name || q.current}. Nuvvu em cheyyalsina pani ledhu; prathi provider pass/fail ikkade cheptha.`)
         : (Object.keys(q.failed || {}).length && !q.done.length
           ? (en ? `I tried to start the mini keys work but could not save it right now (server state quota) — no keys were created yet. Say 'API keys setup cheyu' again in a little while and I will retry myself.` : `Mini keys pani start cheyyalani try chesa kaani ippudu save avvaledu (server state quota) — inka keys emi create avvaledu. Konchem sepu tarvatha 'API keys setup cheyu' ani cheppu, nene malli try chestha.`)
-          : (en ? `Checked ✓ — ${q.done.length}/${total} provider keys already ready and verified.` : `Check chesa ✓ — ${q.done.length}/${total} providers keys already ready ga verify ayyi unnayi.`));
+          : (en ? `Checked ✓ — ${q.done.length}/${total} provider keys already ready and verified.` : `Check chesa ✓ — ${q.done.length}/${total} providers keys already ready ga verify ayyi unnayi.`)));
       return { reply, intent: "keys", pending: !!pt, setup_started: !!pt, keysQueue: { total, done: q.done, failed: q.failed, current: q.current }, ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
     }
   }
