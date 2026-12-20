@@ -197,6 +197,8 @@ def _slots():
             out.append((name, keys, base, ms))
     # Dec 20 route-around: Workers AI brain leg via the Worker's
     # runner-key proxy (no provider keys held -> film still plans).
+    out.append(("pollinations", ["anonymous"],
+                "https://text.pollinations.ai", ["openai"]))
     _wu = os.environ.get("WORKER_URL", "").rstrip("/")
     _rk = os.environ.get("RUNNER_KEY", "")
     if _wu and _rk:
