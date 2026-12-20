@@ -718,6 +718,14 @@ def _salvage_json(raw):
 
 
 def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=None, cfg=None):
+    # Brief pollution guard (2026-12-20): appended non-order chat
+    # context (probe greetings, small talk) is never planner
+    # material — the brief is order text + staged file info only.
+    try:
+        import topic_lock as _tl_clean
+        brief = _tl_clean.clean_brief_text(brief)
+    except Exception:
+        pass
     # v25: the TOPIC MOOD picks the design system (A/B/C/D) FIRST, so the LLM
     # designs every scene for that look — never one fixed style.
     # v27 (Hark kit style plan): the look also carries a motion personality +
@@ -757,7 +765,7 @@ def plan(brief, chat, recent="", recent_styles=None, recent_families=(), spec=No
             import topic_lock as _tl_prompt
             _ord_prompt = _tl_prompt.ordered_topic(brief, spec=spec)
             _anchors_prompt = sorted(
-                _tl_prompt.content_words(_ord_prompt))
+                _tl_prompt.topic_words(_ord_prompt))
             if _ord_prompt and _anchors_prompt:
                 _topic_line = (
                     f" The ordered topic is '{_ord_prompt}'. The "
@@ -4438,6 +4446,13 @@ def _det_render(p, wd, starts, total, brief):
 
 async def make_video(brief, chat, notify=None, workdir=None, recent="", workers=None, recent_styles=None, recent_families=(), preview=False, ref_voice=None, amendments=None, spec=None, cfg=None, footage_pool=None, plan_override=None):
     global _P, W, H
+    # Brief pollution guard (2026-12-20): cut appended non-order
+    # chat context before any planner/gate reads the brief.
+    try:
+        import topic_lock as _tl_clean_mv
+        brief = _tl_clean_mv.clean_brief_text(brief)
+    except Exception:
+        pass
     CLONE_PACE_RECORDS.clear()  # v83: this video's pace log starts empty
     wd = workdir or tempfile.mkdtemp(prefix="doc_")
     # Best-method 2026-12-04: the runner reads LAST_WORKDIR on

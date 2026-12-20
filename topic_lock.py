@@ -228,6 +228,165 @@ _ABOUT_RX = re.compile(
     r"(?i)\babout\s+(.+?)(?=(?:\.\s|$|\benglish\b|\bhindi\b|\btelugu\b|"
     r"\bstart now\b|\bvoice\b|\bcaptions\b|\bwith\b))")
 
+# Brief pollution (2026-12-20): startCreate appended the last user
+# chat messages to the film brief as "Chat context ONLY …" — the
+# current order is not in KV history yet at that point, so a probe
+# greeting ("Hi Julie, ok na? Okka chinna reply ivvu.") rode into
+# the brief, the planner read it as material, and this gate judged
+# on-topic AI-updates scenes against the greeting (2/9, blocked).
+# The Worker no longer appends chat history; this is the runner
+# defense-in-depth for briefs already stored that way: everything
+# from the chat-context marker on is non-order chat, never a
+# topic, a fact source, or planner material.
+_CHAT_CONTEXT_RX = re.compile(r"(?im)^\s*Chat context ONLY\b.*$",
+                              re.S)
+
+
+def clean_brief_text(text):
+    """Brief with any appended non-order chat context cut off.
+    The order text and staged-file info before the marker stay."""
+    return _CHAT_CONTEXT_RX.sub("", str(text or "")).rstrip()
+
+
+# Words that can only be greeting/probe/test chat, never a film
+# subject on their own. A "topic" made only of these is a polluted
+# seed, not an order ("Julie app" still binds — app is not here).
+_GREETING_WORDS = {
+    "hi", "hello", "hey", "helo", "hai", "namaste", "julie",
+    "divya", "ajju", "ok", "okay", "na", "okka", "chinna",
+    "reply", "ivvu", "ela", "unnav", "unna", "bagunnanu",
+    "bagunna", "thanks", "thank", "bye", "yes", "no", "test",
+    "sare", "cheppu", "em", "kavali", "good", "morning",
+    "afternoon", "evening", "night", "there",
+}
+# Production/code-run words: instructions about HOW to make the
+# film, not WHAT it is about. A code-run order's subject lives in
+# the staged code/script; binding the gate to zip/code/render
+# words false-blocks the real subject's scenes.
+_PRODUCTION_WORDS = {
+    "code", "zip", "file", "folder", "render", "run", "setup",
+    "output", "same", "staged", "attached", "source", "material",
+    "job", "video", "reel", "short", "long", "vertical",
+    "horizontal", "faceless", "voice", "voiceover", "caption",
+    "captions", "edit", "create", "make", "english", "telugu",
+    "hindi", "female", "male", "hark", "tab", "style", "allow",
+    "cheyyi", "cheyu", "chey", "chesi", "ivvu", "undhi", "naa",
+    "adhe", "ade", "topic",
+    "nee", "nenu", "nuvve", "emi", "cheyyanu", "lo", "tho",
+    "as", "it", "is",
+}
+
+
+def is_non_order_topic(text):
+    """True when a candidate topic is greeting/probe chat or
+    production/code-run instruction, not a film subject. Such a
+    seed must never bind the lock (fall through to the real order
+    topic, or stay unbound when the order names none)."""
+    t = str(text or "").strip().strip("\"'")
+    if not t or t.upper() == "AUTO":
+        return True
+    if re.search(r"\.(py|zip|mp4|mov|json|md)\b|\bupl:|\bstaged\b",
+                 t, re.I):
+        return True
+    words = re.findall(r"[a-z0-9']+", t.lower())
+    if not words:
+        return True
+    if all(w in _GREETING_WORDS for w in words):
+        return True
+    if all(w in _PRODUCTION_WORDS or w in _GREETING_WORDS
+           or (len(w) <= 2 and w not in _SHORT_SUBJECT_WORDS)
+           for w in words):
+        return True
+    # A whole order sentence pinned as the "topic" (brain/extract
+    # fallback) carries production verbs; a real topic line is a
+    # short subject phrase.
+    if len(words) > 10 and any(
+            w in _PRODUCTION_WORDS for w in words):
+        return True
+    return False
+
+
+# "<subject> reel/video/short" in the order itself ("1080x1920 AI
+# updates reel, English female voiceover") names the subject even
+# when there is no topic: line and no about-clause — the code-run
+# order shape. Production phrases ("same video", "render chesi
+# video") are rejected match by match.
+_SUBJECT_MEDIA_RX = re.compile(
+    r"(?i)\b([a-z][a-z0-9'&-]*(?:\s+[a-z][a-z0-9'&-]*){0,3})\s+"
+    r"(?:reel|video|short|documentary|film)\b")
+
+
+def _subject_media_topic(text):
+    for m in _SUBJECT_MEDIA_RX.finditer(str(text or "")):
+        words = m.group(1).lower().split()
+        while words and (words[0] in _PRODUCTION_WORDS
+                         or words[0] in _GREETING_WORDS
+                         or words[0] in _STOP):
+            words.pop(0)
+        words = words[-3:]
+        if not words:
+            continue
+        if any(w in _PRODUCTION_WORDS or w in _GREETING_WORDS
+               for w in words):
+            continue
+        cand = " ".join(words)
+        # Preserve the order's own casing for the subject words
+        # ("AI updates", not "ai updates") where it appears.
+        cm = re.search(re.escape(cand), str(text or ""), re.I)
+        cand = cm.group(0) if cm else cand
+        if not is_non_order_topic(cand) and topic_words(cand):
+            return cand
+    return ""
+
+
+# Meaningful short subject tokens content_words drops for length.
+_SHORT_SUBJECT_WORDS = {"ai", "ml", "ev", "5g", "3d"}
+# Subject expansions for judging: a film about AI updates names
+# models/products (Gemini, OpenAI, ChatGPT, tokens, agents) in
+# most scenes and repeats the literal words "AI updates" in only
+# 2 of 9 — exact-anchor judging false-blocked it at 2/9 even with
+# a clean topic. Scenes touching the subject's own vocabulary
+# count as on-topic; unrelated scenes still share nothing.
+_TOPIC_EXPANSIONS = {
+    "ai": {
+        "artificial", "intelligence", "model", "llm", "chatbot",
+        "chatgpt", "gpt", "gemini", "claude", "openai",
+        "anthropic", "token", "agent", "neural", "copilot",
+        "llama", "grok", "deepseek", "perplexity", "sora",
+        "midjourney", "diffusion", "transformer", "parameter",
+        "muse",
+    },
+}
+
+
+def topic_words(text):
+    """Subject words of a topic, keeping meaningful short tokens
+    ("AI" in "AI updates") that content_words drops."""
+    words = content_words(text)
+    for w in re.findall(r"[a-z0-9']+", str(text or "").lower()):
+        if w in _SHORT_SUBJECT_WORDS:
+            words.add(w)
+    return words
+
+
+def topic_anchor_words(ordered):
+    """Anchors the gate judges scenes/title against: the topic's
+    own subject words plus its subject-vocabulary expansion."""
+    anchors = topic_words(ordered)
+    for w in list(anchors):
+        anchors |= _TOPIC_EXPANSIONS.get(w, set())
+    if {"artificial", "intelligence"} <= anchors:
+        anchors |= _TOPIC_EXPANSIONS["ai"] | {"ai"}
+    return anchors
+
+
+def _scene_words(text):
+    words = content_words(text)
+    for w in re.findall(r"[a-z0-9']+", str(text or "").lower()):
+        if w in _SHORT_SUBJECT_WORDS:
+            words.add(w)
+    return words
+
 
 def _spec_topic(spec):
     """Ordered topic carried by a prompt spec, in dict or list
@@ -236,13 +395,13 @@ def _spec_topic(spec):
     if isinstance(spec, dict):
         for k in ("topic", "title", "subject"):
             v = str(spec.get(k) or "").strip()
-            if v and v.upper() != "AUTO" and content_words(v):
+            if v and not is_non_order_topic(v) and topic_words(v):
                 return v
         # Prompt-spec items carry {type, value, quote}.
         if str(spec.get("type") or "").strip().lower() in (
                 "topic", "subject"):
             v = str(spec.get("value") or "").strip()
-            if v and v.upper() != "AUTO" and content_words(v):
+            if v and not is_non_order_topic(v) and topic_words(v):
                 return v
         return ""
     if isinstance(spec, (list, tuple)):
@@ -252,8 +411,9 @@ def _spec_topic(spec):
             if t:
                 return t
             if isinstance(item, str):
-                m = _TOPIC_LINE_RX.search(item)
-                if m and content_words(m.group(1)):
+                m = _TOPIC_LINE_RX.search(clean_brief_text(item))
+                if m and not is_non_order_topic(m.group(1)) \
+                        and topic_words(m.group(1)):
                     return m.group(1).strip().strip("\"'")
     return ""
 
@@ -262,30 +422,32 @@ def ordered_topic(brief, spec=None):
     """The topic the user ordered, verbatim-ish, or "" when the
     order left the topic open (AUTO). Authority order: pinned
     `topic:` line (Worker brief authority), then the prompt
-    spec's topic (dict or list form), then an "about …" clause
-    in the brief. AUTO/open orders return "" and the lock does
-    not bind (the pick is Julie's to make)."""
-    text = str(brief or "")
+    spec's topic (dict or list form), then an "about …" clause,
+    then a "<subject> reel/video" phrase in the order itself.
+    Appended non-order chat context is cut first, and a greeting/
+    probe or production/code-run seed never binds — it falls
+    through to the real order topic. AUTO/open orders (and
+    code-run orders naming no subject — it lives in the staged
+    code) return "" and the lock does not bind."""
+    text = clean_brief_text(brief)
     m = _TOPIC_LINE_RX.search(text)
     if m:
         t = m.group(1).strip().strip("\"'")
-        if t and t.upper() != "AUTO":
+        if t and not is_non_order_topic(t):
             return t
-        # A pinned AUTO must not veto an explicit topic in the
-        # spec or the order's own about-clause (pilot a1388d9f:
-        # lock bound on attempt 1, unbound on re-plans).
-        t2 = _spec_topic(spec)
-        if t2:
-            return t2
+        # A pinned AUTO (or polluted greeting seed) must not veto
+        # an explicit topic in the spec or the order itself
+        # (pilot a1388d9f: lock bound on attempt 1, unbound on
+        # re-plans; 2026-12-20: probe greeting pinned as topic).
     t = _spec_topic(spec)
     if t:
         return t
     m = _ABOUT_RX.search(text)
     if m:
         t = re.sub(r"\s+", " ", m.group(1)).strip(" .\"'")
-        if len(content_words(t)) >= 1:
+        if topic_words(t) and not is_non_order_topic(t):
             return t
-    return ""
+    return _subject_media_topic(text)
 
 
 def _stem(w):
@@ -310,9 +472,12 @@ def script_topic_report(title, vos, ordered):
     scene_share, anchors, detail}. `checked` False when no
     ordered topic exists (AUTO orders are not locked)."""
     ordered = str(ordered or "").strip()
-    anchors = content_words(ordered)
+    anchors = topic_anchor_words(ordered)
     vos = [str(v or "") for v in (vos or [])]
-    if not ordered or not anchors or not vos:
+    if not ordered or not anchors or not vos \
+            or is_non_order_topic(ordered):
+        # A greeting/probe or production seed is not an ordered
+        # topic — never judge scenes against it (2026-12-20).
         return {"checked": False, "ok": True, "title_ok": True,
                 "scene_share": 0.0, "anchors": sorted(anchors),
                 "detail": "no ordered topic — lock not bound"}
@@ -323,10 +488,10 @@ def script_topic_report(title, vos, ordered):
     # scenes is on-topic. A drifted title shares zero anchors and
     # still blocks (pilot 47322038743).
     if not title_ok:
-        title_ok = bool({_stem(w) for w in content_words(str(title or ""))}
+        title_ok = bool({_stem(w) for w in _scene_words(str(title or ""))}
                         & stemmed)
     hits = sum(1 for v in vos
-               if {_stem(w) for w in content_words(v)} & stemmed)
+               if {_stem(w) for w in _scene_words(v)} & stemmed)
     share = hits / len(vos)
     ok = bool(title_ok and share >= 0.30)
     detail = (f"title {'matches' if title_ok else 'DRIFTED from'} "

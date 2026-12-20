@@ -1492,12 +1492,28 @@ _GREETING_SEED_RX = re.compile(
 
 def _sanitize_topic_seed(brief):
     """Rewrite a junk `topic: X` seed line in the brief to
-    `topic: AUTO`. Returns the (possibly rewritten) brief."""
+    `topic: AUTO`. Returns the (possibly rewritten) brief.
+    Also cuts appended non-order chat context (2026-12-20 brief
+    pollution: a probe greeting in chat history rode into the
+    brief and the topic-lock gate judged scenes against it) —
+    the brief is the order text + staged file info only."""
+    try:
+        import topic_lock as _tl_clean
+        brief = _tl_clean.clean_brief_text(brief)
+    except Exception:
+        pass
     m = re.search(r"^topic:\s*(.+)$", str(brief or ""), re.M | re.I)
     if not m:
         return brief
     seed = m.group(1).strip()
-    if len(seed) < 3 or _GREETING_SEED_RX.match(seed):
+    junk = len(seed) < 3 or _GREETING_SEED_RX.match(seed)
+    if not junk:
+        try:
+            import topic_lock as _tl_seed
+            junk = _tl_seed.is_non_order_topic(seed)
+        except Exception:
+            junk = False
+    if junk:
         print(f"topic tripwire: seed {seed!r} is a greeting/empty — "
               f"rewritten to AUTO (R47 picks a real topic)")
         return (brief[:m.start(1)] + "AUTO" + brief[m.end(1):])
@@ -1852,11 +1868,21 @@ async def create_job(j, wa, note):
                 _ordered_pin = _tl_pin.ordered_topic(
                     str(j.get("user_prompt") or _brief_run),
                     spec=_spec)
-                if _ordered_pin and not _tl_pin._TOPIC_LINE_RX.search(
-                        _brief_run):
+                _pin_m = _tl_pin._TOPIC_LINE_RX.search(_brief_run)
+                if _ordered_pin and not _pin_m:
                     _brief_run = (f"topic: {_ordered_pin}\n"
                                   + _brief_run)
                     print("topic pinned for job:", _ordered_pin[:80])
+                elif _ordered_pin and _pin_m and \
+                        _tl_pin.is_non_order_topic(_pin_m.group(1)):
+                    # AUTO/greeting seed in the brief must not veto
+                    # the actual order topic (2026-12-20: probe
+                    # greeting pinned, AI-updates scenes blocked).
+                    _brief_run = (_brief_run[:_pin_m.start(1)]
+                                  + _ordered_pin
+                                  + _brief_run[_pin_m.end(1):])
+                    print("topic pin replaced junk seed:",
+                          _ordered_pin[:80])
             except Exception as _e_pin:
                 print("topic pin failed:", str(_e_pin)[:100])
             _DOE = getattr(create, "DurationOverrunError", None)
