@@ -1834,5 +1834,44 @@ for (const [w, kind] of [["keyboard navigation", "keyboard-navigation"], ["focus
 { const { n, s, txt } = await waCase("focus indicator test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
   ck(`WA upload+mini pend focus indicator test aapu -> test stop only, both kept`, /focus-indicator test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
+// --- AW. alt text + color blind mode (dec20 loop) ---
+for (const [w, kind] of [["alt text test cheyu", "alt-text"], ["alt-text check cheyyi", "alt-text"], ["image descriptions test cheyu", "alt-text"], ["alt text option test cheyu", "alt-text"], ["color blind mode test cheyu", "color-blind-mode"], ["color-blind-mode check cheyyi", "color-blind-mode"], ["colorblind friendly test cheyu", "color-blind-mode"], ["color blind mode option test cheyu", "color-blind-mode"]]) {
+  const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:${kind}`);
+  ck(`app "${w}" -> ${kind} built-in pass, nothing changed/paid/sent`, new RegExp(`${kind} test pass`, "i").test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json);
+}
+for (const [w, kind] of [["alt text test vaddu", "alt-text"], ["image descriptions test aapeyi", "alt-text"], ["color blind mode test aapu", "color-blind-mode"], ["colorblind friendly test vaddu", "color-blind-mode"]]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, new RegExp(`${kind} test (cheyyaledhu|aapesa)`, "i").test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "alt text test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "alt text test aapu" -> test stop only, both kept`, /alt-text test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "color blind mode test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "color blind mode test vaddu" -> decline only, ask+pend kept`, /color-blind-mode test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+for (const [w, kind] of [["alt text", "alt-text"], ["color blind mode", "color-blind-mode"]]) {
+  const u = freshUser(); await chat(u, `${w} test cheyu`);
+  const r = await chat(u, `${w} test status enti`); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "${w} test status" -> last pass`, new RegExp(`${kind} test: pass`, "i").test(reply), r.json);
+  const u2 = freshUser(); const r2 = await chat(u2, `${w} test status enti`); const reply2 = (r2.json && r2.json.reply) || "";
+  ck(`never ran "${w} test status" -> honest not-run`, new RegExp(`${kind} test run cheyyaledhu`, "i").test(reply2), r2.json);
+  const u3 = freshUser(); const r3 = await chat(u3, `${w} test feature kavali`); const reply3 = (r3.json && r3.json.reply) || "";
+  ck(`"${w} test feature kavali" -> not a test run`, !new RegExp(`${kind} test (pass|fail)`).test(reply3) && !store.get(`shoptest:${u3.num}:${kind}`), r3.json);
+}
+{ const u = freshUser(); const r = await chat(u, "alt test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "alt test cheyu" -> alt-text kaadhu`, !/alt-text test pass/i.test(reply) && !store.get(`shoptest:${u.num}:alt-text`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "image test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "image test cheyu" -> alt-text kaadhu`, !/alt-text test pass/i.test(reply) && !store.get(`shoptest:${u.num}:alt-text`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "color test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "color test cheyu" -> color-blind-mode kaadhu`, !/color-blind-mode test pass/i.test(reply) && !store.get(`shoptest:${u.num}:color-blind-mode`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "blind test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "blind test cheyu" -> color-blind-mode kaadhu`, !/color-blind-mode test pass/i.test(reply) && !store.get(`shoptest:${u.num}:color-blind-mode`), r.json); }
+{ const { txt } = await waCase("alt text test cheyu"); ck(`WA alt text test -> built-in pass`, /alt-text test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("color blind mode test cheyu"); ck(`WA color blind mode test -> built-in pass`, /color-blind-mode test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("color blind mode test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend color blind mode test aapu -> test stop only, both kept`, /color-blind-mode test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);
