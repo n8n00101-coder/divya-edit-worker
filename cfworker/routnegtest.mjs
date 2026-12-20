@@ -86,6 +86,12 @@ ck("voice trail", F.isVoiceSaveIntent("voice save cheyu voice vaddu", true) === 
 ck("voice lead", F.isVoiceSaveIntent("voice vaddu voice save cheyu", true) === true, F.isVoiceSaveIntent("voice vaddu voice save cheyu", true));
 ck("voice plain save", F.isVoiceSaveIntent("voice save cheyu", true) === true, F.isVoiceSaveIntent("voice save cheyu", true));
 ck("voice vaadu use", F.isVoiceSaveIntent("ee voice vaadu", true) === true, F.isVoiceSaveIntent("ee voice vaadu", true));
+ck("voice save cheyyaku", F.isVoiceSaveIntent("voice save cheyyaku", true) === false, F.isVoiceSaveIntent("voice save cheyyaku", true));
+ck("voice use cheyyaku", F.isVoiceSaveIntent("voice use cheyyaku", true) === false, F.isVoiceSaveIntent("voice use cheyyaku", true));
+ck("voice store cheyyaku", F.isVoiceSaveIntent("voice store cheyyaku", true) === false, F.isVoiceSaveIntent("voice store cheyyaku", true));
+ck("dont save voice", F.isVoiceSaveIntent("don't save my voice", true) === false, F.isVoiceSaveIntent("don't save my voice", true));
+ck("voice test save cheyyaku", F.isVoiceSaveIntent("voice test cheyu save cheyyaku", true) === false, F.isVoiceSaveIntent("voice test cheyu save cheyyaku", true));
+ck("neg then save wins", F.isVoiceSaveIntent("voice save cheyyaku voice save cheyu", true) === true, F.isVoiceSaveIntent("voice save cheyyaku voice save cheyu", true));
 
 console.log(`routneg ${pass}/${pass + fail} ${fail ? "FAIL" : "PASS"}`);
 process.exit(fail ? 1 : 0);

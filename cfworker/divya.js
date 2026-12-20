@@ -353,11 +353,15 @@ function isVoiceSaveIntent(t, freshCand) {
   // "voice save cheyu voice vaddu" saves nothing, "voice vaddu
   // voice save cheyu" saves.
   const saveRe = /\b(save|store|keep|use|vaadu|vaduko|vaaduko)\b/g;
-  const negRe = /\b(voice|voices|audio|awaaz|gonthu)\b(?:(?!\b(?:voice|voices|audio|awaaz|gonthu|save|store|keep)\b)[^.?!]){0,20}\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey)\b|\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey)\b(?:(?!\b(?:voice|voices|audio|awaaz|gonthu|save|store|keep)\b)[^.?!]){0,20}\b(voice|voices|audio|awaaz|gonthu)\b/g;
+  // Negation can also trail the save verb itself ("voice save
+  // cheyyaku", "voice use cheyyaku") or lead it in English ("don't
+  // save my voice") — 2026-12-20 voice probe: all three saved.
+  const negRe = /\b(voice|voices|audio|awaaz|gonthu)\b(?:(?!\b(?:voice|voices|audio|awaaz|gonthu|save|store|keep)\b)[^.?!]){0,20}\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey)\b|\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey)\b(?:(?!\b(?:voice|voices|audio|awaaz|gonthu|save|store|keep)\b)[^.?!]){0,20}\b(voice|voices|audio|awaaz|gonthu)\b|\b(save|store|keep|use|vaadu|vaduko|vaaduko)\b[^.?!]{0,20}\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu)\b|\b(don'?t|do not|never|no)\b[^.?!]{0,16}\b(save|store|keep|use)\b/g;
   const lastIdx = re => { let m, last = -1; while ((m = re.exec(s))) last = m.index; return last; };
-  const saveWord = lastIdx(saveRe) > lastIdx(negRe) || /\bsave\s*(chesko|cheskoni|cheyyi|chey|chesey)\b/.test(s) && lastIdx(negRe) < 0;
+  const lastNegEnd = () => { let m, last = -1; while ((m = negRe.exec(s))) last = m.index + m[0].length; return last; };
+  const saveWord = lastIdx(saveRe) >= lastNegEnd() && lastIdx(saveRe) >= 0 || /\bsave\s*(chesko|cheskoni|cheyyi|chey|chesey)\b/.test(s) && lastNegEnd() < 0;
   if (voiceWord && saveWord) return true;
-  if (freshCand && /\bsave\s*(chesko|cheskoni|cheyyi|chey|chesey)\b/.test(s) && lastIdx(negRe) < lastIdx(saveRe)) return true;
+  if (freshCand && /\bsave\s*(chesko|cheskoni|cheyyi|chey|chesey)\b/.test(s) && lastNegEnd() <= lastIdx(saveRe)) return true;
   return false;
 }
 
