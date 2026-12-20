@@ -1396,5 +1396,44 @@ for (const [w, kind] of [["bundle offer", "bundle-offer"], ["save for later", "s
   ck(`WA upload+mini pend save for later test aapu -> test stop only, both kept`, /save-for-later test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
 
 
+
+// --- AL. store credit + cashback (dec20 loop) ---
+for (const [w, kind] of [["store credit test cheyu", "store-credit"], ["store-credit check cheyyi", "store-credit"], ["shop credit test cheyu", "store-credit"], ["store credit option test cheyu", "store-credit"], ["cashback test cheyu", "cashback"], ["cash-back check cheyyi", "cashback"], ["cash back test cheyu", "cashback"], ["cashback option test cheyu", "cashback"]]) {
+  const u = freshUser(); const d0 = dispatches.length; const o0 = outbox.length; const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  const recd = rec(`shoptest:${u.num}:${kind}`);
+  ck(`app "${w}" -> ${kind} built-in pass, nothing changed/paid/sent`, new RegExp(`${kind} test pass`, "i").test(reply) && reply.trim() !== "Sare." && recd && recd.state === "pass" && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects() && dispatches.length === d0 && outbox.length === o0, r.json);
+}
+for (const [w, kind] of [["store credit test vaddu", "store-credit"], ["shop credit test aapeyi", "store-credit"], ["cashback test aapu", "cashback"], ["cash-back test vaddu", "cashback"]]) {
+  const u = freshUser(); const r = await chat(u, w); const reply = (r.json && r.json.reply) || "";
+  ck(`app empty "${w}" -> decline/stop ack only, no task`, new RegExp(`${kind} test (cheyyaledhu|aapesa)`, "i").test(reply) && !store.get(`busy:${u.num}`) && noMiniStarted(u.num) && noShopSideEffects(), r.json);
+}
+{ const u = freshUser(); seedUppend(u.num); const id = seedPend(u.num, "screen-task");
+  const r = await chat(u, "store credit test aapu"); const reply = (r.json && r.json.reply) || "";
+  ck(`upload+mini pend "store credit test aapu" -> test stop only, both kept`, /store-credit test aapesa/i.test(reply) && !!store.get(`uppend:${u.num}`) && pendKept(u.num, "screen-task", id), r.json); }
+{ const u = freshUser(); store.set(`chatsetupask:${u.num}`, JSON.stringify({ kind: "wholetask", stages: ["server", "keys"], request: "motham setup cheyu", at: Date.now() }));
+  const id = seedPend(u.num, "wholetask");
+  const r = await chat(u, "cashback test vaddu"); const reply = (r.json && r.json.reply) || "";
+  ck(`wholetask ask "cashback test vaddu" -> decline only, ask+pend kept`, /cashback test cheyyaledhu/i.test(reply) && !!store.get(`chatsetupask:${u.num}`) && pendKept(u.num, "wholetask", id), r.json); }
+for (const [w, kind] of [["store credit", "store-credit"], ["cashback", "cashback"]]) {
+  const u = freshUser(); await chat(u, `${w} test cheyu`);
+  const r = await chat(u, `${w} test status enti`); const reply = (r.json && r.json.reply) || "";
+  ck(`after pass "${w} test status" -> last pass`, new RegExp(`${kind} test: pass`, "i").test(reply), r.json);
+  const u2 = freshUser(); const r2 = await chat(u2, `${w} test status enti`); const reply2 = (r2.json && r2.json.reply) || "";
+  ck(`never ran "${w} test status" -> honest not-run`, new RegExp(`${kind} test run cheyyaledhu`, "i").test(reply2), r2.json);
+  const u3 = freshUser(); const r3 = await chat(u3, `${w} test feature kavali`); const reply3 = (r3.json && r3.json.reply) || "";
+  ck(`"${w} test feature kavali" -> not a test run`, !new RegExp(`${kind} test (pass|fail)`).test(reply3) && !store.get(`shoptest:${u3.num}:${kind}`), r3.json);
+}
+{ const u = freshUser(); const r = await chat(u, "credit test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "credit test cheyu" -> store-credit kaadhu`, !/store-credit test pass/i.test(reply) && !store.get(`shoptest:${u.num}:store-credit`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "store test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "store test cheyu" -> store-credit kaadhu`, !/store-credit test pass/i.test(reply) && !store.get(`shoptest:${u.num}:store-credit`), r.json); }
+{ const u = freshUser(); const r = await chat(u, "cash test cheyu"); const reply = (r.json && r.json.reply) || "";
+  ck(`plain "cash test cheyu" -> cashback kaadhu`, !/cashback test pass/i.test(reply) && !store.get(`shoptest:${u.num}:cashback`), r.json); }
+{ const { txt } = await waCase("store credit test cheyu"); ck(`WA store credit test -> built-in pass`, /store-credit test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { txt } = await waCase("cashback test cheyu"); ck(`WA cashback test -> built-in pass`, /cashback test pass/i.test(txt) && noShopSideEffects(), txt); }
+{ const { n, s, txt } = await waCase("cashback test aapu", n2 => { seedUppend(n2); return seedPend(n2, "screen-task"); });
+  ck(`WA upload+mini pend cashback test aapu -> test stop only, both kept`, /cashback test aapesa/i.test(txt) && !!store.get(`uppend:${n}`) && pendKept(n, "screen-task", s), txt); }
+
+
 console.log(`\n${passes}/${passes + fails} passed`);
 process.exit(fails ? 1 : 0);
