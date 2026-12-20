@@ -5157,10 +5157,19 @@ async function healthStateProbe(env) {
   if (cache && now - cache.at < (cache.ok ? 300000 : 60000)) return { ...base, ...cache.res, cached: true };
   let res;
   try {
-    const v = String(now);
-    await env.KV.put("health:probe", v, { expirationTtl: 86400 });
-    const back = await env.KV.get("health:probe");
-    if (String(back) !== v) throw new Error("state probe readback mismatch");
+    // 2026-12-20 quota-burn root fix: per-isolate cache alone still meant
+    // every fresh isolate (app pool probes + loop checks) did a KV PUT,
+    // burning the 1000/day free put limit. Read first: a probe value
+    // written <15 min ago already proves a recent successful write, so
+    // skip the put. Max ~96 puts/day/host no matter how many isolates.
+    const prev = await env.KV.get("health:probe");
+    const prevAt = Number(prev) || 0;
+    if (!prevAt || now - prevAt > 900000) {
+      const v = String(now);
+      await env.KV.put("health:probe", v, { expirationTtl: 86400 });
+      const back = await env.KV.get("health:probe");
+      if (String(back) !== v) throw new Error("state probe readback mismatch");
+    }
     const degraded = !bindings.state || !bindings.ai || !!(globalThis.__julieStateDegradedUntil && now < globalThis.__julieStateDegradedUntil);
     res = { ok: true, state: true, degraded, state_store: bindings.state ? (degraded && globalThis.__julieStateDegradedUntil > now ? "kv-fallback" : "do") : "kv-only" };
   } catch (e) {
