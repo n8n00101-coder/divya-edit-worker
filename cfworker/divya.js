@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-20-consentmerge-2";
+const JULIE_BUILD = "2026-12-20-consentmerge-3";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -24563,6 +24563,9 @@ async function ownServerRetrySweep(env) {
     // record forever (scope=none) while the real grant sits under
     // u_<uid>. Expand through the verified identity links instead.
     for (const o of owners) { try { for (const id of await linkedUserIds(env, o)) { const k = "setupconsent:" + id; if (!keys.includes(k)) keys.push(k); } } catch {} }
+    // Owner email identities (OWNER_EMAILS var): acctFind by email
+    // resolves u_<uid> even when the phone was never verified-indexed.
+    for (const e of String(env.OWNER_EMAILS || "").split(",").map(x => x.trim()).filter(Boolean)) { try { const a = await acctFind(env, e); if (a && a.uid) { const k = "setupconsent:u_" + a.uid; if (!keys.includes(k)) keys.push(k); } } catch {} }
     trace("list-empty-owner-probe", keys.length + " candidates");
   }
   for (const k of keys) {
