@@ -14,6 +14,7 @@ const code = [
   grab(/const PLUGIN_TOOLS = \{[^}]*\};/),
   grab(/function setupProviderInText\(text\) \{[\s\S]*?\n\}/),
   grab(/function pluginNameInText\(t\) \{[\s\S]*?\n\}/),
+  grab(/function isNegatedStop\(text\) \{[\s\S]*?\n\}/),
   grab(/function explicitChatIntent\(text\) \{[\s\S]*?\n\}/),
   grab(/const SIGNIN_ROUTE_EST_S = \{[^}]*\};/),
   grab(/function signinRoutePlan\(available\) \{[\s\S]*?\n\}/),
