@@ -3668,7 +3668,11 @@ async function chatUpload(env, u, text, lang, opts = {}) {
     if (pick) await env.KV.delete(`uppick:${u.n}`);
     return { reply: en ? "No upload is waiting right now. Say \"upload video 1 to YouTube\" to start one." : "Ippudu upload emi wait cheyatledhu. \"upload video 1 to YouTube\" ani cheppu, appudu start chestha." };
   }
-  if (!/(upload|post)/i.test(low) || !/video|youtube|instagram|insta/i.test(low)) return null;
+  // dec20 loop BQ: negated upload/post ("video upload cheyyoddu, post
+  // cheyyoddu, connect maatrame cheyu") is NOT an upload order — strip
+  // negated clauses before the gate so connect orders reach their route.
+  const lowPos = low.replace(/\b(upload|post)\b[^.,;]{0,30}?\b(cheyyoddu|cheyoddu|cheyyaku|cheyaku|vaddu|vaddhu|oddu)\b/g, " ").replace(/\b(don't|dont|do not|never)\b[^.,;]{0,20}?\b(upload|post)\b/g, " ");
+  if (!/(upload|post)/i.test(lowPos) || !/video|youtube|instagram|insta/i.test(low)) return null;
   if (pick) await env.KV.delete(`uppick:${u.n}`); // a fresh upload request supersedes a stale pick (the picker below re-arms it when needed)
   const numM = low.match(/video\s*(\d+)/);
   let e = null;
