@@ -58,6 +58,12 @@ ck("sb cheyyaku app", k("supabase setup cheyyaku kaani app build cheyu") === "ap
 ck("keys sb vaddu", k("keys setup cheyu supabase vaddu") === "keys");
 ck("video sb logo null", k("video lo supabase logo pettu") === null);
 ck("sb status null", k("supabase setup ayindha") === null);
+// dec20 loop BO: backend/database delete + supabase ops are not setup
+ck("database delete null", k("database delete cheyu") === null);
+ck("backend delete null", k("backend delete cheyu") === null);
+ck("sb pause null", k("supabase pause cheyu") === null);
+ck("sb restart null", k("supabase restart cheyu") === null);
+ck("sb password change null", k("supabase password change cheyu") === null);
 
 console.log(`supabaseroute ${pass}/${pass + fail} ${fail ? "FAIL" : "PASS"}`);
 process.exit(fail ? 1 : 0);

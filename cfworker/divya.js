@@ -14717,7 +14717,7 @@ function explicitChatIntent(text) {
     // data delete cheyu" all started supabase SETUP + consent).
     // Drop that clause like a negation; no handler deletes a user's
     // Supabase from chat, so it must never become setup.
-    const SB_DEL = /\bsupabase\b[^.?!]{0,40}\b(delete|remove|disconnect|uninstall|drop|teeseyyi|theeseyyi|teeseyi)\b|\b(delete|remove|disconnect)\b[^.?!]{0,20}\bsupabase\b/;
+    const SB_DEL = /\b(supabase|backend|database)\b[^.?!]{0,40}\b(delete|remove|disconnect|uninstall|drop|teeseyyi|theeseyyi|teeseyi)\b|\b(delete|remove|disconnect)\b[^.?!]{0,20}\b(supabase|backend|database)\b/;
     // Same law for the own server (2026-12-19 loop probe: "server
     // delete/remove/disconnect cheyu", "own/cloudflare/backup server
     // delete cheyu", "server lo data delete cheyu" all started server
@@ -14860,6 +14860,15 @@ function explicitChatIntent(text) {
        .replace(/\b(?:restart|reboot)\s+(?:cheyu|cheyyi|chey)\s+servers?\b\s*(?:ni)?\b/g, " ")
        .replace(/\bservers?\s+password\s+(?:change|marchu|reset)\b\s*(?:cheyu|cheyyi|chey)?\b/g, " ")
        .replace(/\bpassword\s+(?:change|marchu|reset)\s+(?:cheyu|cheyyi|chey)\s+servers?\b\s*(?:ni)?\b/g, " ");
+  if (!t.trim()) return null;
+  // Supabase OPS orders are NOT Supabase SETUP (2026-12-20 loop
+  // probe: "supabase pause/restart cheyu", "supabase password
+  // change cheyu" all started setup + consent). Drop that clause;
+  // only a real remaining order may route.
+  t = t.replace(/\b(?:supabase|backend|database)\s+(?:ni\s+)?(?:pause|restart|reboot)\b\s*(?:cheyu|cheyyi|chey)?\b/g, " ")
+       .replace(/\b(?:pause|restart|reboot)\s+(?:cheyu|cheyyi|chey)\s+(?:supabase|backend|database)\b\s*(?:ni)?\b/g, " ")
+       .replace(/\b(?:supabase|backend|database)\s+password\s+(?:change|marchu|reset)\b\s*(?:cheyu|cheyyi|chey)?\b/g, " ")
+       .replace(/\bpassword\s+(?:change|marchu|reset)\s+(?:cheyu|cheyyi|chey)\s+(?:supabase|backend|database)\b\s*(?:ni)?\b/g, " ");
   if (!t.trim()) return null;
   // "supabase laaga app build cheyu": supabase is a REFERENCE, not a
   // stage order (same law as reel-laaga video-create).
