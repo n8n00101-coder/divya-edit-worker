@@ -14849,6 +14849,18 @@ function explicitChatIntent(text) {
        .replace(/\b(?:continue|resume)\s+(?:cheyu|cheyyi|chey)\s+(?:app|application|servers?|supabase|keys|setup)\b(?!\s+(?:setup|build|create|cheyu|cheyyi)\b)\s*(?:ni)?\b/g, " ")
        .replace(/\b(?:continue|resume)\b(?!\s+(?:feature|option|button))\s*(?:cheyu|cheyyi|chey)?\b/g, " ");
   if (!t.trim()) return null;
+  // Server OPS / other-server orders are NOT own-server SETUP
+  // (2026-12-20 loop probe: "server restart cheyu", "server
+  // password change cheyu", "minecraft/game server setup cheyu"
+  // all started own-server setup + consent). Drop that clause;
+  // only a real remaining order may route. "server update cheyu"
+  // stays — the update/redeploy flow owns it.
+  t = t.replace(/\b(?:minecraft|game|gaming|discord|teamspeak|terraria|roblox)\s+servers?\b[^,;]{0,30}?\b(?:setup|create|build|cheyu|cheyyi|chey|start)\b/g, " ")
+       .replace(/\bservers?\s+(?:ni\s+)?(?:restart|reboot)\b\s*(?:cheyu|cheyyi|chey)?\b/g, " ")
+       .replace(/\b(?:restart|reboot)\s+(?:cheyu|cheyyi|chey)\s+servers?\b\s*(?:ni)?\b/g, " ")
+       .replace(/\bservers?\s+password\s+(?:change|marchu|reset)\b\s*(?:cheyu|cheyyi|chey)?\b/g, " ")
+       .replace(/\bpassword\s+(?:change|marchu|reset)\s+(?:cheyu|cheyyi|chey)\s+servers?\b\s*(?:ni)?\b/g, " ");
+  if (!t.trim()) return null;
   // "supabase laaga app build cheyu": supabase is a REFERENCE, not a
   // stage order (same law as reel-laaga video-create).
   const sbRef = /\bsupabase\s+(laaga|laanti|lane|la)\b/.test(t);

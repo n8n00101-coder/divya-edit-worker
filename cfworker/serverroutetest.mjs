@@ -78,5 +78,17 @@ ck("sb delete + server = server", k("server setup cheyu supabase delete cheyu") 
 ck("fullstack anni stages", stages("fullstack app build cheyu") === "server,keys,supabase,frontend");
 ck("6 servers", k("6 servers setup cheyu") === "six-servers");
 
+// Server ops / other-server orders are not own-server setup (dec20)
+ck("restart null", k("server restart cheyu") === null);
+ck("reboot null", k("own server reboot cheyu") === null);
+ck("restart-first null", k("restart cheyu server ni") === null);
+ck("password change null", k("server password change cheyu") === null);
+ck("minecraft null", k("minecraft server setup cheyu") === null);
+ck("game server null", k("game server create cheyu") === null);
+ck("restart + keys = keys", k("server restart cheyu, keys setup cheyu") === "keys");
+ck("minecraft + sb = sb", k("minecraft server setup cheyu supabase setup cheyu") === "supabase");
+ck("server update still routes", k("server update cheyu") === "server");
+ck("own setup still routes", k("naa own server setup cheyu") === "server");
+
 console.log(`serverroute ${pass}/${pass + fail} ${fail ? "FAIL" : "PASS"}`);
 process.exit(fail ? 1 : 0);
