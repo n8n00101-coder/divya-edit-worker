@@ -8994,17 +8994,17 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   const ids = wanted.filter(id => SETUP_PROVIDERS[id]);
   if (scoped && !validScopedChatConsent(scoped, "keys")) return "Ee setup order pathadhi leda clear ga ledu — em start cheyyaledhu. Kavali ante 'API keys setup cheyu' ani malli cheppu.";
   if (scoped && Array.isArray(scoped.providers) && scoped.providers.length && JSON.stringify(scoped.providers.filter(id => SETUP_PROVIDERS[id])) !== JSON.stringify(ids)) return "Ee setup order lo unna providers clear ga levu — em start cheyyaledhu.";
-  await env.KV.put(`setupconsent:${user}`, JSON.stringify(scoped ? { at: Date.now(), scope: "keys", kind: "keys", scoped: true, via: scoped.source, providers: ids, email } : { at: Date.now(), scope: "accounts+keys+captchas+server", providers: ids, email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 });
+  await env.KV.put(`setupconsent:${user}`, JSON.stringify(scoped ? { at: Date.now(), scope: "keys", kind: "keys", scoped: true, via: scoped.source, providers: ids, email } : { at: Date.now(), scope: "accounts+keys+captchas+server", providers: ids, email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 }).catch(() => {}); // dec20: KV quota 429 must not 500 the keys order
   const pass = (await openSetupPass(env, user).catch(() => "")) || setupPass();
   try { await env.KV.put(`upass:${user}`, JSON.stringify({ ct: await sealKey(env, user, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {}
   const idn = await waIdentityFor(env, user, email).catch(() => ({ name: "", phone: "" }));
   const wtConsent = parseRec(await env.KV.get(`wholetaskconsent:${user}`).catch(() => null));
   const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, startId: null, via: "wa", reportInline: true, termsConsent: !!(wtConsent && wtConsent.termsConsent === true) };
-  await env.KV.put(`setupchain:${user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+  await env.KV.put(`setupchain:${user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {}); // dec20 KV-quota guard
   await linkIdentities(env, { anyId: user, email }); // W2: phone + chain email are both known here — write the identity link
   await env.KV.delete(`wafeed:${user}`).catch(() => {}); // v111: a new job starts quiet — a feed never carries over
   const next = await setupStartNext(env, user);
-  if (!next.ok) { await env.KV.delete(`setupchain:${user}`).catch(() => {}); return "Setup machine start avvaledu — konchem sepu tarvatha malli 'setup cheyu' ani cheppu."; }
+  if (!next.ok) { await env.KV.delete(`setupchain:${user}`).catch(() => {}); return "Setup check ayyindhi — save ayina authorized keys levu (setup machine start avvaledu, state save block ayyi undachu)."; } // dec20: arm the mini keys queue instead of a dead-end retry line
   if (next.done) { const fin = parseRec(await env.KV.get(`setupdone:${user}`)); const okN = fin && fin.keys ? Object.keys(fin.keys).length : 0;
     return okN ? `Setup check ayyindhi ✓ — save ayina authorized keys verify chesa (${okN} unnayi). Migatha providers ki nee own account sign-in okkasari nee phone lone cheyyi (password chat lo kaadhu); key nene theeskoni sealed ga save chesi verify chesi vadatha. Nenu provider accounts create cheyyanu.` : "Setup check ayyindhi — save ayina authorized keys levu, andhuke emi start cheyyaledhu. Nee own account sign-in okkasari nee phone lone cheyyi (password chat lo kaadhu); key nene theeskoni sealed ga save chesi verify chesi vadatha. Nenu provider accounts create cheyyanu."; }
   return "Allow theeskunna ✓ Setup start chesa — save ayina authorized keys verify chesthunna. Kottha provider account nenu create cheyyanu; nee own account sign-in kavalsi vasthe nee phone lone cheyyi, key nene sealed ga save chesi verify chestha. Progress ikkade cheptha.";
@@ -15021,7 +15021,7 @@ async function keysQueueStart(env, n, providers) {
     }
   } catch {}
   const q = { providers: ids, done: [], failed: {}, current: null, currentTask: null, at: Date.now(), upd: Date.now() };
-  await env.KV.put(`keysqueue:${n}`, JSON.stringify(q), { expirationTtl: 86400 * 30 });
+  await env.KV.put(`keysqueue:${n}`, JSON.stringify(q), { expirationTtl: 86400 * 30 }).catch(() => {}); // dec20 KV-quota guard
   return keysQueueAdvance(env, n, q);
 }
 async function keysQueueAdvance(env, n, q) {
@@ -15035,11 +15035,11 @@ async function keysQueueAdvance(env, n, q) {
     const pt = await chatPhoneTaskCreate(env, n, keysQueueGoal(prov), { keysProvider: prov }).catch(() => null);
     if (!pt) { q.failed[prov] = "mini task create avvaledu"; continue; }
     q.current = prov; q.currentTask = pt.id; q.upd = Date.now();
-    await env.KV.put(`keysqueue:${n}`, JSON.stringify(q), { expirationTtl: 86400 * 30 });
+    await env.KV.put(`keysqueue:${n}`, JSON.stringify(q), { expirationTtl: 86400 * 30 }).catch(() => {}); // dec20 KV-quota guard
     return { queue: q, task: pt };
   }
   q.current = null; q.currentTask = null; q.upd = Date.now(); q.finishedAt = Date.now();
-  await env.KV.put(`keysqueue:${n}`, JSON.stringify(q), { expirationTtl: 86400 * 30 });
+  await env.KV.put(`keysqueue:${n}`, JSON.stringify(q), { expirationTtl: 86400 * 30 }).catch(() => {}); // dec20 KV-quota guard
   return { queue: q, task: null };
 }
 async function keysQueueTaskDone(env, n, task) {
@@ -15098,7 +15098,9 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
     return { reply: stateLine ? stateLine + " " + ask : ask, intent: "keys", pending: true };
   }
   await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
-  const line = await waSetupStart(env, u.n, email, providers || null, { scopedConsent });
+  let line = "";
+  try { line = await waSetupStart(env, u.n, email, providers || null, { scopedConsent }); }
+  catch (e) { line = "Setup check ayyindhi — save ayina authorized keys levu (server state save quota block ayyindhi, " + String((e && e.message) || e).slice(0, 80) + ")."; } // dec20: KV PUT 429 used to 500 the whole keys order; fall through to the mini queue instead
   // 2026-12-19 main-test root fix: no saved authorized key used to
   // end with a promise ("mini lo nene drive chestha") but NO phone
   // task, so nothing ever drove. Create the real mini task now:
@@ -15113,7 +15115,9 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
       const total = q.providers.length;
       const reply = pt
         ? (en ? `Started ✓ — I will get keys from ${total} providers one by one myself in my mini: account sign-in/create, OTP from your connected email, Yes clicks, key sealed and verified. First: ${(SETUP_PROVIDERS[q.current] || {}).name || q.current}. You don't need to do anything; I will report each provider pass/fail here.` : `Start chesa ✓ — ${total} providers nunchi okkoati ga nene mini lo keys thechukuntunna: account sign-in/create, OTP connected email nunchi nene, Yes clicks kuda naave, key sealed ga save chesi verify chestha. Modata: ${(SETUP_PROVIDERS[q.current] || {}).name || q.current}. Nuvvu em cheyyalsina pani ledhu; prathi provider pass/fail ikkade cheptha.`)
-        : (en ? `Checked ✓ — ${q.done.length}/${total} provider keys already ready and verified.` : `Check chesa ✓ — ${q.done.length}/${total} providers keys already ready ga verify ayyi unnayi.`);
+        : (Object.keys(q.failed || {}).length && !q.done.length
+          ? (en ? `I tried to start the mini keys work but could not save it right now (server state quota) — no keys were created yet. Say 'API keys setup cheyu' again in a little while and I will retry myself.` : `Mini keys pani start cheyyalani try chesa kaani ippudu save avvaledu (server state quota) — inka keys emi create avvaledu. Konchem sepu tarvatha 'API keys setup cheyu' ani cheppu, nene malli try chestha.`)
+          : (en ? `Checked ✓ — ${q.done.length}/${total} provider keys already ready and verified.` : `Check chesa ✓ — ${q.done.length}/${total} providers keys already ready ga verify ayyi unnayi.`));
       return { reply, intent: "keys", pending: !!pt, setup_started: !!pt, keysQueue: { total, done: q.done, failed: q.failed, current: q.current }, ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
     }
   }
@@ -22729,7 +22733,7 @@ async function setupStartNext(env, n) {
     // of being discovered later as a silently dead retry arm.
     await setupJournal(env, n, finRec);
     await putSetupDone(env, n, finRec); // W4 / C-16: the v114 verified write, now the shared helper
-    await env.KV.delete(`setupchain:${n}`);
+    await env.KV.delete(`setupchain:${n}`).catch(() => {});
     try { await onboardAdvance(env, n); } catch {} // chain gone: the server leg can dispatch now
     // v107: a WhatsApp-started chain reports its outcome IN the
     // WhatsApp chat (the owner id is the phone number) — the WA user
@@ -22753,7 +22757,7 @@ async function setupStartNext(env, n) {
   // is paused a needless run could only end "unavailable".)
   if (nextId === "pexels" && (await keyPresentAny(env, n, "pexels", chain.email).catch(() => false))) {
     chain.done.push("pexels");
-    await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+    await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {});
     return setupStartNext(env, n);
   }
   // v103: Kaggle is one-account-per-person — when a key is already
@@ -22762,7 +22766,7 @@ async function setupStartNext(env, n) {
   // shape as the Pexels skip above).
   if (nextId === "kaggle" && (await keyPresentAny(env, n, "kaggle", chain.email).catch(() => false))) {
     chain.done.push("kaggle");
-    await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+    await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {});
     return setupStartNext(env, n);
   }
   // MODELS FIX: stored-keys-first, from the snapshot taken when the
@@ -22778,7 +22782,7 @@ async function setupStartNext(env, n) {
   // and persisted.
   if (nextId !== "cloudflare") {
     if (!chain.storedKeys) {
-      try { chain.storedKeys = await storedKeysSnapshot(env, n, chain.providers, chain.email); await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); } catch {}
+      try { chain.storedKeys = await storedKeysSnapshot(env, n, chain.providers, chain.email); await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {}); } catch {}
     }
     const snap = (chain.storedKeys && chain.storedKeys[nextId]) || null;
     if (snap && snap.present) {
@@ -22788,12 +22792,12 @@ async function setupStartNext(env, n) {
           if (!chain.done.includes(nextId)) chain.done.push(nextId);
           chain.storedSkipped = chain.storedSkipped || {};
           chain.storedSkipped[nextId] = "stored key";
-          await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+          await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {});
           return setupStartNext(env, n);
         }
         chain.storedInvalid = chain.storedInvalid || {};
         chain.storedInvalid[nextId] = String(stored.detail || "invalid").slice(0, 80);
-        await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+        await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {});
         try { await autoLogAppend(env, n, { provider: nextId, action: "stored-key-invalid", why: String(stored.detail || "stored key invalid"), result: "failed" }); } catch {}
       }
     }
@@ -22814,7 +22818,7 @@ async function setupStartNext(env, n) {
       chain.failReason = chain.failReason || {};
       chain.failReason[nextId] = "official-account-required: save an authorized key in Setup";
       chain.current = null;
-      await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+      await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {});
       return setupStartNext(env, n);
     }
   }
@@ -22857,7 +22861,7 @@ async function setupStartNext(env, n) {
   if (nextId === "cloudflare") { const found = await openKeyAny(env, n, "cloudflare", chain.email).catch(() => ({ key: "", from: "" })); if (found.key) { rec.cfToken = found.key; if (found.from && found.from !== String(n)) { try { await storeKey(env, n, "cloudflare", found.key, { source: (found.rec && found.rec.source) || "divya", who: (found.rec && found.rec.who) || "", ok: !!(found.rec && found.rec.ok) }); } catch {} } } const sv = await serversList(env, n).catch(() => ({ servers: [] })); rec.poolAccountIds = sv.servers.map(x => String(x.accountId || "")).filter(Boolean); }
   await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
   chain.current = job;
-  await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+  await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {});
   // P1 broker: dispatching the next provider (browser signup / key
   // creation / server leg) needs a basis. A live chain is the Allow
   // edge's artifact (setup/start tap, WA grant, provision consent —
@@ -22867,7 +22871,7 @@ async function setupStartNext(env, n) {
   // and clears current, leaving the chain ready for a fresh Allow.
   const permCls = chain.serverOnly ? "server_setup" : "key_setup";
   const pg = await permCheck(env, n, permCls, { taskId: job, target: setupProvName(nextId), action: "create a " + setupProvName(nextId) + " account + API key" });
-  if (!pg.allowed) { await env.KV.delete(`setupjob:${job}`); chain.current = null; await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); await permAudit(env, n, { cls: permCls, target: setupProvName(nextId), basis: pg.basis, result: "denied" }); return { ok: false, needsAllow: true, error: pg.ask.prompt }; }
+  if (!pg.allowed) { await env.KV.delete(`setupjob:${job}`); chain.current = null; await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {}); await permAudit(env, n, { cls: permCls, target: setupProvName(nextId), basis: pg.basis, result: "denied" }); return { ok: false, needsAllow: true, error: pg.ask.prompt }; }
   // v40: Gemini is provisioned SERVER-SIDE here — the runner's flow_google
   // is a dead end (no Google session in the headless runner), so NO GitHub
   // dispatch for gemini. On success the key is sealed in the KV slot and
@@ -22901,11 +22905,11 @@ async function setupStartNext(env, n) {
       chain.failReason.gemini = String(prov.reason || "failed").slice(0, 80);
     }
     await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
-    await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+    await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {});
     await permAudit(env, n, { cls: permCls, target: setupProvName(nextId), basis: pg.basis, result: rec.state === "done" ? "done" : "failed" });
     return setupStartNext(env, n); // advance to the next provider
   }
-  if (chain.reportInline) { chain.reportInline = false; await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); } // a real async job now runs — its finalize reports in WA as usual
+  if (chain.reportInline) { chain.reportInline = false; await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {}); } // a real async job now runs — its finalize reports in WA as usual
   const dsp = await setupDispatch(env, job, nextId, rec.browser);
   if (!dsp.ok) {
     // v74: a failed dispatch must not strand the chain — chain.current
@@ -22920,7 +22924,7 @@ async function setupStartNext(env, n) {
     chain.failReason = chain.failReason || {};
     chain.failReason[nextId] = "dispatch failed";
     chain.current = null;
-    await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+    await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {});
     await permAudit(env, n, { cls: permCls, target: setupProvName(nextId), basis: pg.basis, result: "failed" });
     return setupStartNext(env, n);
   }
