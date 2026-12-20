@@ -290,7 +290,8 @@ def _try_provider(name, keys, base, models, messages):
     for key in keys:
         for model in ordered:
             body = {"model": model, "messages": messages,
-                    "temperature": 0.8, "max_tokens": 2500}
+                    "temperature": 0.8,
+                    "max_tokens": 6000 if name == "workersai" else 2500}
             if "gpt-oss" in model:
                 body["reasoning_effort"] = "low"
             if name not in ("cohere",):
