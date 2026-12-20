@@ -98,6 +98,10 @@ for (const msg of ["API keys add cheyu", "setup cheyyi", "naaku kotha AI model k
   const fin=rec(`setupdone:${u.num}`); const consent=rec(`setupconsent:${u.num}`);
   const chainB=rec(`setupchain:${u.num}`); const jobB=chainB && chainB.current ? rec(`setupjob:${chainB.current}`) : null;
   check(r.json.intent === "keys" && consent && JSON.stringify(consent.providers) === '["groq"]' && r.json.executor === "setup-runner" && r.json.setup_started === true && jobB && jobB.provider === "groq" && !(fin && /official-account-required/.test((fin.failReason||{}).groq||"")), "named groq one-provider = scoped consent + setup-runner dispatch (route-B)", { r: r.json, consent, fin, chainB, jobB }); }
+{ const u = freshUser(); const r = await chat(u, "Jina api key create chesi connect chesko, vere provider vaddu");
+  const fin=rec(`setupdone:${u.num}`); const consent=rec(`setupconsent:${u.num}`);
+  const chainB=rec(`setupchain:${u.num}`); const jobB=chainB && chainB.current ? rec(`setupjob:${chainB.current}`) : null;
+  check(r.json.intent === "keys" && consent && JSON.stringify(consent.providers) === '["jina"]' && r.json.executor === "setup-runner" && r.json.keysQueue && r.json.keysQueue.current === "jina" && r.json.setup_started === true && jobB && jobB.provider === "jina" && !(fin && /official-account-required/.test((fin.failReason||{}).jina||"")), "named jina one-provider = scoped consent + setup-runner dispatch (route-F)", { r: r.json, consent, fin, chainB, jobB }); }
 { const u = freshUser(); const r = await chat(u, "API keys ela setup cheyu?");
   check(!rec(`setupchain:${u.num}`), "how-question starts nothing", r.json);
   const r2 = await chat(u, "sare");

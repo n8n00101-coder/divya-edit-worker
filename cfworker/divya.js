@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-20-routee-callback-12";
+const JULIE_BUILD = "2026-12-20-routef-jina-13";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -9049,7 +9049,7 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   try { await env.KV.put(`upass:${user}`, JSON.stringify({ ct: await sealKey(env, user, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {}
   const idn = await waIdentityFor(env, user, email).catch(() => ({ name: "", phone: "" }));
   const wtConsent = parseRec(await env.KV.get(`wholetaskconsent:${user}`).catch(() => null));
-  const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, startId: null, via: "wa", reportInline: true, termsConsent: !!(wtConsent && wtConsent.termsConsent === true), explicitSingle: !!(opts.runnerSingle && ids.length === 1 && ids[0] === "groq") }; // dec20 route-B: one-provider explicit order (Ajju okkoatiga) may drive the server-side setup browser; multi-provider chains stay safe-gated
+  const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, startId: null, via: "wa", reportInline: true, termsConsent: !!(wtConsent && wtConsent.termsConsent === true), explicitSingle: !!(opts.runnerSingle && ids.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(ids[0])) }; // dec20 route-B/F: one-provider explicit order (Ajju okkoatiga) may drive the server-side setup browser; multi-provider chains stay safe-gated
   await env.KV.put(`setupchain:${user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {}); // dec20 KV-quota guard
   await linkIdentities(env, { anyId: user, email }); // W2: phone + chain email are both known here — write the identity link
   await env.KV.delete(`wafeed:${user}`).catch(() => {}); // v111: a new job starts quiet — a feed never carries over
@@ -9057,6 +9057,7 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   if (!next.ok) { await env.KV.delete(`setupchain:${user}`).catch(() => {}); return "Setup check ayyindhi — save ayina authorized keys levu (setup machine start avvaledu, state save block ayyi undachu)."; } // dec20: arm the mini keys queue instead of a dead-end retry line
   if (next.done) { const fin = parseRec(await env.KV.get(`setupdone:${user}`)); const okN = fin && fin.keys ? Object.keys(fin.keys).length : 0;
     return okN ? `Setup check ayyindhi ✓ — save ayina authorized keys verify chesa (${okN} unnayi). Migatha providers ki nee own account sign-in okkasari nee phone lone cheyyi (password chat lo kaadhu); key nene theeskoni sealed ga save chesi verify chesi vadatha. Nenu provider accounts create cheyyanu.` : "Setup check ayyindhi — save ayina authorized keys levu, andhuke emi start cheyyaledhu. Nee own account sign-in okkasari nee phone lone cheyyi (password chat lo kaadhu); key nene theeskoni sealed ga save chesi verify chesi vadatha. Nenu provider accounts create cheyyanu."; }
+  if (opts.runnerSingle && ids.length === 1 && ids[0] === "jina") return "Start chesa \u2713 — Jina okkate target. Jina ki account/signup avasaram ledhu: naa setup browser lo nene jina.ai page open chesi, auto-issue aina free API key theeskoni, sealed ga save chesi real embedding call tho verify chestha. Sign-in/captcha wall vasthe teach-first ga ikkade adugutha, nene solve cheyyanu. Nuvvu em cheyyalsina pani ledhu; progress ikkade cheptha.";
   if (opts.runnerSingle && ids.length === 1) return "Start chesa \u2713 — Groq okkate target. Naa setup browser lo nene Groq account create/sign-in chesi, API key create chesi, sealed ga save chesi verify chestha. OTP/magic link connected email nunchi nene, captcha vasthe teach-first ga ikkade adugutha, nene solve cheyyanu. Nuvvu em cheyyalsina pani ledhu; progress ikkade cheptha.";
   return "Allow theeskunna \u2713 Setup start chesa — save ayina authorized keys verify chesthunna. Kottha provider account nenu create cheyyanu; nee own account sign-in kavalsi vasthe nee phone lone cheyyi, key nene sealed ga save chesi verify chestha. Progress ikkade cheptha.";
 }
@@ -12837,6 +12838,14 @@ const SETUP_PROVIDERS = {
   // card (keys/kaggle) uses. Never counted by needsSetup.
   kaggle: { name: "Kaggle (GPU compute)", site: "kaggle.com", url: "https://www.kaggle.com/account/login", flow: "kaggle" },
 };
+// dec20 route-F: explicit ONE-provider orders that may drive Julie's
+// server-side setup browser (setup.py runner) instead of the mini
+// queue a fresh/web user cannot claim. Groq (route-B: magic-link
+// signup) + Jina (route-F: no account at all — jina.ai auto-issues a
+// free key on the product page, flow_jina reads it, test_key proves
+// it with a real embedding call, runner callback seals it). Every
+// other provider / multi-provider chain stays SAFE-gated.
+const RUNNER_SINGLE_PROVIDERS = ["groq", "jina"];
 function setupJobId() { return [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, "0")).join(""); }
 function setupPass() { const c = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789!@#"; const r = crypto.getRandomValues(new Uint8Array(16)); const out = [...r].map(b => c[b % c.length]); const D = "23456789", S = "!@#"; const p1 = r[0] % 16, p2 = (p1 + 1 + (r[1] % 15)) % 16; out[p1] = D[r[2] % D.length]; out[p2] = S[r[3] % S.length]; return out.join(""); } // v94 (F7): force one digit + one symbol at two distinct positions — signup checklists (Resend: letters+numbers+symbols) silently rejected symbol-less draws
 async function setupDispatch(env, job, provider, browser) {
@@ -15211,7 +15220,7 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
   }
   await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
   let line = "";
-  const runnerSingle = Array.isArray(providers) && providers.length === 1 && providers[0] === "groq"; // dec20 route-B: fresh/web user has NO device mini executor (app phonePollTick needs the native shell), so a one-provider Groq order drives Julie's server-side setup browser (setup.py runner) instead of queueing a mini task nobody claims
+  const runnerSingle = Array.isArray(providers) && providers.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(providers[0]); // dec20 route-B/F: fresh/web user has NO device mini executor (app phonePollTick needs the native shell), so a one-provider Groq/Jina order drives Julie's server-side setup browser (setup.py runner) instead of queueing a mini task nobody claims
   try { line = await waSetupStart(env, u.n, email, providers || null, { scopedConsent, runnerSingle }); }
   catch (e) { line = "Setup check ayyindhi — save ayina authorized keys levu (server state save quota block ayyindhi, " + String((e && e.message) || e).slice(0, 80) + ")."; } // dec20: KV PUT 429 used to 500 the whole keys order; fall through to the mini queue instead
   // 2026-12-19 main-test root fix: no saved authorized key used to
@@ -15243,7 +15252,7 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
     }
   }
   const chainNow = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null));
-  return { reply: line, intent: "keys", pending: !!pt || !!(chainNow && chainNow.current), setup_started: !!chainNow, ...(runnerSingle ? { keysQueue: { total: 1, done: (chainNow && chainNow.done) || [], failed: {}, current: "groq" }, executor: chainNow && chainNow.current ? "setup-runner" : "mini-fallback" } : {}), ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
+  return { reply: line, intent: "keys", pending: !!pt || !!(chainNow && chainNow.current), setup_started: !!chainNow, ...(runnerSingle ? { keysQueue: { total: 1, done: (chainNow && chainNow.done) || [], failed: {}, current: providers[0] }, executor: chainNow && chainNow.current ? "setup-runner" : "mini-fallback" } : {}), ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
 }
 // ===== Video-guide link, stage 2 (2026-12-13, audit build order 7) =====
 // A YouTube/Instagram "setup this" order used to stop at a stored URL.
@@ -23000,7 +23009,7 @@ async function setupStartNext(env, n) {
   // Everything else is recorded honestly as needing the official
   // account + securely saved key, and the chain moves on.
   {
-    let safeOk = nextId === "gemini" || !!(chain.explicitSingle && chain.termsConsent && chain.providers.length === 1 && nextId === "groq"); // dec20 route-B: explicit one-provider Groq order only; every other provider/chain stays safe-gated
+    let safeOk = nextId === "gemini" || !!(chain.explicitSingle && chain.termsConsent && chain.providers.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(nextId)); // dec20 route-B/F: explicit one-provider Groq/Jina order only; every other provider/chain stays safe-gated
     if (nextId === "cloudflare") { const f = await openKeyAny(env, n, "cloudflare", chain.email).catch(() => ({ key: "" })); safeOk = !!f.key; }
     if (!safeOk) {
       // dec20: batch every remaining safe-blocked provider (no stored
@@ -23012,7 +23021,7 @@ async function setupStartNext(env, n) {
       chain.failReason = chain.failReason || {};
       for (const id of chain.providers) {
         if (chain.done.includes(id) || chain.failed.includes(id) || skippedIds(chain).includes(id)) continue;
-        if (id === "gemini" || id === "cloudflare" || (chain.explicitSingle && id === "groq")) continue;
+        if (id === "gemini" || id === "cloudflare" || (chain.explicitSingle && RUNNER_SINGLE_PROVIDERS.includes(id))) continue;
         const snapB = (chain.storedKeys && chain.storedKeys[id]) || null;
         if (snapB && snapB.present) continue;
         chain.failed.push(id);
