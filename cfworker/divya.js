@@ -14769,6 +14769,16 @@ function explicitChatIntent(text) {
   t = t.replace(/\b(?:api\s+)?keys?\s+(?:delete|remove)\s+(?:feature|option|button|functionality|function)\b/g, "deletefeature")
        .replace(/\b(?:delete|remove)\s+(?:cheyyadaniki|cheyadaniki|cheyyataniki|cheyataniki|chese|chesey)\s+(?:feature|option|button)\b/g, "deletefeature")
        .replace(/\b(?:delete|remove)\s+(?:feature|option|button|functionality|function)\b/g, "deletefeature");
+  // One-provider target (Ajju 2026-12-20 19:18: okkoatiga, first
+  // okkate): "Groq okkate target... vere provider vaddu" is a
+  // single-provider order, NOT a keys refusal. The vaddu clause
+  // also carried "keys lo add cheyu", so the clause drop marked
+  // keys refused and the whole order fell to the brain. When a
+  // provider is named, fold the generic other-provider refusal;
+  // the named provider stays the only target (provider-only queue).
+  if (/\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|pexels)\b/.test(t))
+    t = t.replace(/\b(?:vere|other|inko|inkoka|migilina|remaining)\s+providers?\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b/g, " ")
+         .replace(/\bno\s+other\s+providers?\b/g, " ");
   {
     const NEG = /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyakandi|cheyakandi|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|aapandi|stop|cancel|never|no|not)\b|don't|\bdo\s+not\b/;
     // Destructive Supabase orders are NOT setup (2026-12-19 loop

@@ -18,6 +18,7 @@ const code = [
   grab(/function pluginNameInText\(t\) \{[\s\S]*?\n\}/),
   grab(/const CHAT_CONSENT_SCOPE = \{[^}]*\};/),
   grab(/function scopedChatConsent\(kind, opts = \{\}\) \{[\s\S]*?\n\}/),
+  grab(/function isNegatedStop\(text\) \{[\s\S]*?\n\}/),
   grab(/function keysProvidersForIntent\(it\) \{[\s\S]*?\n\}/),
   grab(/function explicitChatIntent\(text\) \{[\s\S]*?\n\}/),
 ].join("\n");
@@ -87,6 +88,15 @@ ck("caller uses keysProvidersForIntent", /const providers = keysProvidersForInte
 ck("chatsetupask carries providers", /chatsetupask:\$\{u\.n\}`[\s\S]{0,160}providers: providers \|\| null, needsEmail: true/.test(src));
 ck("fullstack plan carries excludeProviders", /excludeProviders: it\.exclude \|\| \[\]/.test(src) && /plan\.excludeProviders/.test(src));
 ck("empty explicit list fail-closed", /Array\.isArray\(providers\) && !providers\.length/.test(src));
+
+// (g) one-provider target (Ajju 2026-12-20 19:18 okkoatiga):
+// "vere provider vaddu" with a named provider = that provider ONLY,
+// never a keys refusal (live backup-4 order fell to brain-unavailable).
+const groqOne = "Groq okkate target. Nuvve Groq account create chesi, API key create chesi, seal chesi, verify chesi naa keys lo add cheyu. Vere provider vaddu.";
+ck("groq one target", it(groqOne).kind === "keys" && it(groqOne).provider === "groq" && JSON.stringify(queue(groqOne)) === '["groq"]');
+ck("gemini one target", it("gemini okkate target, account create chesi key add cheyu, vere provider vaddu").provider === "gemini");
+ck("no other provider", it("groq account create chesi api key add cheyu, no other provider").provider === "groq");
+ck("generic vere vaddu unchanged", explicitChatIntent("vere provider vaddu") === null);
 
 console.log(`provexcl ${pass}/${pass + fail} ${fail ? "FAIL" : "PASS"}`);
 if (fail) process.exit(1);
