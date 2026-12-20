@@ -5513,7 +5513,10 @@ async function appApi(req, env, url, ctx) {
   if (p === "chat" && req.method === "POST") {
     const text = String(body.text || "").trim().slice(0, 4000);
     if (!text) return appJson(req, { ok: false, error: "empty" }, 400);
-    const tk = await tokSpend(env, u.n, TOK.COST.chat); if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
+    // dec20: a video-create order pays the video cost inside appTalk;
+    // charging the 5,000 chat fee first made an exactly-10-lakh free
+    // balance 9,95,000 and blocked the 10-min long it should cover.
+    const tk = isCreateOrder(text) ? { ok: true } : await tokSpend(env, u.n, TOK.COST.chat); if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
     try { u.origin = new URL(req.url).origin; } catch {}
     return appJson(req, { ok: true, ...(await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs })) });
   }
@@ -10285,14 +10288,15 @@ async function userBrain(env, u, messages, lang = "te") {
 // Free plan: FREE_EDITS (default 10) video edits per calendar month (IST). Owner + friend numbers: unlimited.
 const istMonth = () => new Date(Date.now() + 19800000).toISOString().slice(0, 7);
 // ---- Julie token system (Muse-style): weekly free + bonus pool + plan grants ----
-// Rate: 100,000 tokens per minute of video. Weekly free 500,000 (5 lakh, IST week, Monday reset) — used first.
+// Rate: 100,000 tokens per minute of video. Weekly free 1,000,000 (10 lakh free tier, Ajju 2026-12-10; IST week, Monday reset) — used first.
+// dec20 Love-long live fail: weekly free was 500,000 while a 10-min video costs 1,000,000, so a fresh free user could NEVER start a 10-min long.
 // Bonus pool (referral etc.) never expires — used after weekly. Plan grants (monthly) last.
 // Owners + friends: unlimited. Referral: 1,000,000 both sides, 48h window, never expires.
 // Costs: chat 5,000 · assist 10,000 · agent job 10,000 · voice 25,000/min · image 50,000 · video 100,000/min (short = 100K, 10-min = 1M).
 // Rupee rate: 1M tokens = ₹19 (100K = ₹1.9 ≈ ₹2). Packs: ₹19→1M, ₹38→2M, ₹95→5M, ₹190→10M (one-time, never expire).
 // Plans (25% below pack value): Starter ₹29, Creator ₹129, Studio ₹319 — voice assistant included in every plan (v37, was +₹49/mo add-on).
 const TOK = {
-  WEEKLY_FREE: 500_000, PRO_WEEKLY: 2_500_000, REF_REWARD: 1_000_000,
+  WEEKLY_FREE: 1_000_000, PRO_WEEKLY: 2_500_000, REF_REWARD: 1_000_000,
   COST: { chat: 5000, assist: 10000, agent: 10000, voice: 25000, image: 50000, video_edit: 100000, video_create: 100000 },
   PER_MIN: 100_000,
 };
