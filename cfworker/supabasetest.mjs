@@ -182,7 +182,7 @@ const u = freshUser();
 // --- Chat ---
 { const u5 = freshUser(); const r = await chat(u5, "Supabase setup cheyu");
   const id = store.get(`chatpending:${u5.num}:supabase`);
-  check(r.json.intent === "supabase" && r.json.pending && r.json.blocker === "no_supabase_token" && id && /pending/.test(r.json.reply), "chat without token: pending + exact blocker", r.json); }
+  check(r.json.intent === "supabase" && r.json.pending && r.json.blocker === "no_supabase_token" && id && r.json.setup_started && r.json.executor === "setup-runner" && /setup browser/.test(r.json.reply) && /fake/.test(r.json.reply), "chat without token: setup-runner job started + exact blocker, not faked", r.json); }
 { const r = await chat(u, "Supabase setup cheyu");
   check(r.json.intent === "supabase" && r.json.connected && r.json.pending === false && r.json.setup && r.json.setup.verified && r.json.project.ref === REF1 && !r.text.includes(GOOD), "chat order + token: Julie herself wires healthy project + verified setup, no user ask", r.json); }
 { const r = await chat(u, "create a todo app with Supabase database");

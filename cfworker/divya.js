@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-21-honestkeys-19";
+const JULIE_BUILD = "2026-12-21-supabase-runner-21";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -5912,9 +5912,13 @@ async function appApi(req, env, url, ctx) {
 // Real integration, API-first, through Supabase's OFFICIAL Management
 // API (https://api.supabase.com/v1) with the USER'S OWN authorized
 // access token (personal access token / OAuth token they connected
-// through the secure key card). Julie never creates a Supabase
-// account, never automates signup, never solves a captcha and never
-// takes the token in chat: it is tested, then sealed with the same
+// through the secure key card, OR — dec21 supabase-runner — one Julie
+// herself creates in her setup browser under an explicit Supabase/
+// fullstack order + recorded terms consent, in the user's own
+// designated identity: saved login first, else sign-up; required
+// terms only, teach-first captcha pause, never a fake identity,
+// never a solved hard captcha). The token is never taken in chat:
+// it is tested, then sealed with the same
 // app KEK as every other key (ukey:<user>:supabase), opened only
 // inside these calls, and never logged, echoed or returned. Project
 // database passwords are generated server-side and sealed per project.
@@ -9083,6 +9087,7 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   if (next.done) { const fin = parseRec(await env.KV.get(`setupdone:${user}`)); const okN = fin && fin.keys ? Object.keys(fin.keys).length : 0;
     return okN ? `Setup check ayyindhi ✓ — save ayina authorized keys verify chesa (${okN} unnayi). Migatha providers ki nee own account sign-in okkasari nee phone lone cheyyi (password chat lo kaadhu); key nene theeskoni sealed ga save chesi verify chesi vadatha. Nenu provider accounts create cheyyanu.` : "Setup check ayyindhi — save ayina authorized keys levu, andhuke emi start cheyyaledhu. Nee own account sign-in okkasari nee phone lone cheyyi (password chat lo kaadhu); key nene theeskoni sealed ga save chesi verify chesi vadatha. Nenu provider accounts create cheyyanu."; }
   if (opts.runnerSingle && ids.length === 1 && ids[0] === "jina") return "Start chesa \u2713 — Jina okkate target. naa setup browser lo nene jina.ai pages anni open chesi, account lekunda auto-issue aina free API key dorukuthundha ani try chesi, dorikithe sealed ga save chesi real embedding call tho verify chestha. Sign-in/captcha wall vasthe aa okka step teach-first ga ikkade cheptha, nene solve cheyyanu; progress ikkade cheptha.";
+  if (opts.runnerSingle && ids.length === 1 && ids[0] === "supabase") return "Start chesa \u2713 — Supabase okkate target. Naa setup browser lo nene nee own email tho Supabase sign-in/create chesi, access token create chesi sealed ga save chesi verify chestha; tharvatha project + schema/Auth/RLS/storage + env wiring kuda nene chestha. OTP/confirmation link kosam nee Gmail connect ayyi unte nene theestha, connect lekapothe exact ga ikkade cheptha; captcha vasthe teach-first ga adugutha, nene solve cheyyanu. Progress ikkade cheptha.";
   if (opts.runnerSingle && ids.length === 1) return "Start chesa \u2713 — Groq okkate target. Naa setup browser lo nene Groq account create/sign-in chesi, API key create chesi, sealed ga save chesi verify chestha. OTP/magic link kosam nee Gmail connect ayyi unte nene theestha, connect lekapothe exact ga ikkade cheptha; captcha vasthe teach-first ga adugutha, nene solve cheyyanu. Progress ikkade cheptha.";
   return "Allow theeskunna \u2713 Setup start chesa — save ayina authorized keys verify chesthunna. Kottha provider account nenu create cheyyanu; nee own account sign-in kavalsi vasthe nee phone lone cheyyi, key nene sealed ga save chesi verify chestha. Progress ikkade cheptha.";
 }
@@ -12862,6 +12867,15 @@ const SETUP_PROVIDERS = {
   // payload into ukey:<n>:kaggle — the same slot the manual Kaggle
   // card (keys/kaggle) uses. Never counted by needsSetup.
   kaggle: { name: "Kaggle (GPU compute)", site: "kaggle.com", url: "https://www.kaggle.com/account/login", flow: "kaggle" },
+  // dec21 supabase-runner: explicit Supabase/fullstack order only —
+  // never in WA_SETUP_PROVIDERS/CHAIN_ORDER, never counted by
+  // needsSetup. flow_supabase (setup.py) signs in / creates the
+  // account in the user's own designated identity, creates an access
+  // token, test_key proves it on the Management API, and the runner
+  // callback seals it into ukey:<n>:supabase — the same slot
+  // supabaseTokenFor() reads, so project/schema/Auth/RLS/storage/env
+  // wiring (supabaseEnsureSetup) then runs server-side as before.
+  supabase: { name: "Supabase", site: "supabase.com", url: "https://supabase.com/dashboard/sign-up", flow: "supabase" },
 };
 // dec20 route-F: explicit ONE-provider orders that may drive Julie's
 // server-side setup browser (setup.py runner) instead of the mini
@@ -12870,7 +12884,7 @@ const SETUP_PROVIDERS = {
 // free key on the product page, flow_jina reads it, test_key proves
 // it with a real embedding call, runner callback seals it). Every
 // other provider / multi-provider chain stays SAFE-gated.
-const RUNNER_SINGLE_PROVIDERS = ["groq", "jina"];
+const RUNNER_SINGLE_PROVIDERS = ["groq", "jina", "supabase"]; // dec21: + Supabase explicit order (fresh web user has no mini executor)
 function setupJobId() { return [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, "0")).join(""); }
 function setupPass() { const c = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789!@#"; const r = crypto.getRandomValues(new Uint8Array(16)); const out = [...r].map(b => c[b % c.length]); const D = "23456789", S = "!@#"; const p1 = r[0] % 16, p2 = (p1 + 1 + (r[1] % 15)) % 16; out[p1] = D[r[2] % D.length]; out[p2] = S[r[3] % S.length]; return out.join(""); } // v94 (F7): force one digit + one symbol at two distinct positions — signup checklists (Resend: letters+numbers+symbols) silently rejected symbol-less draws
 async function setupDispatch(env, job, provider, browser, hostOrigin) {
@@ -15709,6 +15723,37 @@ async function fullstackPlanSave(env, plan) {
   return plan;
 }
 function appPageUrl(plan, appId) { const o = String((plan && plan.origin) || ""); return (/^https:\/\/[a-z0-9.-]+$/i.test(o) ? o : "https://divya.n8n00101.workers.dev") + "/p/" + appId; }
+
+// dec21 supabase-runner: start Julie's OWN setup-browser Supabase job
+// (flow_supabase) for an explicit Supabase/fullstack order. Returns
+// {ok:true, job, line} only when a real queued/running/paused runner
+// job for supabase exists; every other outcome is an exact named
+// blocker (no email / another chain busy / dispatch failed) so the
+// caller can surface it + the alternate route — never a silent stall
+// or a mini promise nobody can drive.
+async function supabaseRunnerStart(env, u, lang) {
+  const email = await chatUserEmail(env, u).catch(() => "");
+  if (!email) return { ok: false, blocker: "no_account_email", note: "account email naa daggara ledhu — setup browser start avvaledu" };
+  const chain0 = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null));
+  if (chain0 && chain0.current) {
+    const cj = parseRec(await env.KV.get(`setupjob:${chain0.current}`).catch(() => null));
+    if (cj && ["queued", "running", "paused"].includes(cj.state)) {
+      if (cj.provider === "supabase") return { ok: true, job: cj.job, duplicate: true, line: "" };
+      return { ok: false, blocker: "setup_chain_busy", note: `setup browser ippudu ${cj.provider} pani lo undhi — Supabase job inka start avvaledu, aa pani ayyaka malli order cheppu leda nene retry chestha` };
+    }
+  }
+  await wholeTaskConsentRecord(env, u.n, ["supabase"], "explicit-chat-order").catch(() => {});
+  let line = "";
+  try { line = await waSetupStart(env, u.n, email, ["supabase"], { scopedConsent: scopedChatConsent("keys", { providers: ["supabase"] }), runnerSingle: true, hostOrigin: String(globalThis.__julieSelfOrigin || "") }); }
+  catch (e) { return { ok: false, blocker: "runner_not_started", note: "setup browser start error: " + String((e && e.message) || e).slice(0, 120) }; }
+  if (await supabaseTokenFor(env, u.n).catch(() => "")) return { ok: true, job: null, tokenReady: true, line };
+  const chain = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null));
+  const cj = chain && chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`).catch(() => null)) : null;
+  if (cj && cj.provider === "supabase" && ["queued", "running", "paused"].includes(cj.state)) return { ok: true, job: cj.job, line };
+  const fin = parseRec(await env.KV.get(`setupdone:${u.n}`).catch(() => null));
+  const why = (fin && fin.failReason && fin.failReason.supabase) || "";
+  return { ok: false, blocker: "runner_not_started", note: (why ? `setup browser job start avvaledu (${String(why).slice(0, 120)})` : "setup browser job start avvaledu (dispatch/state save block ayyi undachu)") + (line ? " — " + String(line).slice(0, 160) : "") };
+}
 async function fullstackRunStage(env, u, lang, plan, stage) {
   const en = lang === "en";
   if (stage === "server") {
@@ -15737,12 +15782,19 @@ async function fullstackRunStage(env, u, lang, plan, stage) {
   if (stage === "supabase") {
     const token = await supabaseTokenFor(env, u.n);
     if (!token) {
-      // Fullstack blocked stage must CREATE the mini task, not just
-      // say mini (2026-12-19 order-only failure). Frontend proceeds
-      // on Julie's own-server backend meanwhile; when the token is
-      // sealed, fullstackAdvance retries this stage and rewires.
+      // dec21 supabase-runner: a fresh web user has NO mini executor,
+      // so the mini-only stage stalled at phoneTask null (live
+      // 2026-12-21 10:34). Julie's setup browser (flow_supabase) is
+      // the primary route now; mini is only the alternate when the
+      // runner cannot start, and BOTH outcomes are named exactly —
+      // phoneTask null is surfaced with its reason + retry route,
+      // never a silent stall. Frontend proceeds meanwhile; when the
+      // token seals, fullstackAdvance retries this stage + rewires.
+      const rs = await supabaseRunnerStart(env, u, lang).catch(e => ({ ok: false, blocker: "runner_not_started", note: String((e && e.message) || e).slice(0, 120) }));
+      if (rs.ok && rs.tokenReady) return fullstackRunStage(env, u, lang, plan, stage);
+      if (rs.ok) return { status: "running", job: rs.job || null, executor: "setup-runner", phoneTask: null, note: en ? "Julie is signing in / creating the Supabase account herself in her setup browser and will seal + verify the access token, then wire project/schema/Auth/RLS/storage/env (phone task: none needed — setup-runner is driving)" : "Julie ne setup browser lo Supabase sign-in/create chesi access token sealed ga save chesi verify chesthundhi, tharvatha project/schema/Auth/RLS/storage/env wiring kuda thanadhe (phone task: avasaram ledhu — setup-runner drive chesthundhi)" };
       const pt = await chatPhoneTaskCreate(env, u.n, "Supabase setup: open supabase.com in mini, sign in or create account with the user's own email (OTP from connected email, Yes clicks yours, captcha: no-captcha route first, else show in chat and teach simple Telugu first, never solve it yourself), create an access token and connect it through Julie's secure Supabase card (never paste it in chat), then report done so backend setup continues").catch(() => null);
-      return { status: "blocked", blocker: "no_supabase_token", phoneTask: pt ? pt.id : null, note: en ? "Julie connects it herself in mini (task created); OTP from connected email and Yes clicks are hers" : "Julie ne mini lo connect chesthundhi (task create chesa); OTP connected email nunchi, Yes clicks kuda thanave" };
+      return { status: "blocked", blocker: "no_supabase_token", phoneTask: pt ? pt.id : null, executor: pt ? "mini-fallback" : "none", note: `${rs.note || rs.blocker}; alternate route: ${pt ? "mini task create chesa (" + pt.id + ") — mini open ayithe Julie akkada connect chesthundhi" : "phone task kuda create avvaledu (phoneTask null) — mini executor ledhu, secure Supabase card lo token connect cheyyi leda konchem sepu tarvatha malli order cheppu, nene setup browser tho retry chestha"}` };
     }
     const done = await supabaseEnsureSetup(env, u.n, token, /\btodo\b/i.test(plan.request || "") ? "todo" : "app_basics");
     if (done.ok) return { status: "done", note: `schema/Auth/RLS verified (${done.setup.template})` };
@@ -15835,6 +15887,22 @@ async function fullstackAdvance(env, n, u0, lang0) {
         if (Number(kl.count || 0) > 0) { st.status = "done"; delete st.blocker; st.note = kl.count + " working keys"; }
         else { st.status = "blocked"; st.blocker = "keys_not_created"; }
       }
+    } else if (st.id === "supabase") {
+      // dec21: runner sealed the token -> stage re-runs server-side
+      // wiring; runner finished without a token -> blocked with the
+      // exact recorded reason; job still live -> stays running and
+      // frontend proceeds in parallel (never a silent stall).
+      if (await supabaseTokenFor(env, n).catch(() => "")) { st.status = "pending"; delete st.blocker; st.note = "access token sealed — project/schema wiring ippudu chesthunna"; }
+      else {
+        const ch = parseRec(await env.KV.get(`setupchain:${n}`).catch(() => null));
+        const cj = ch && ch.current ? parseRec(await env.KV.get(`setupjob:${ch.current}`).catch(() => null)) : (st.job ? parseRec(await env.KV.get(`setupjob:${st.job}`).catch(() => null)) : null);
+        if (!(cj && cj.provider === "supabase" && ["queued", "running", "paused"].includes(cj.state))) {
+          const fin = parseRec(await env.KV.get(`setupdone:${n}`).catch(() => null));
+          const why = (fin && fin.failReason && fin.failReason.supabase) || (cj && cj.note) || "setup browser job token seal cheyyakunda aagindhi";
+          st.status = "blocked"; st.blocker = "no_supabase_token"; st.executor = "none"; st.phoneTask = st.phoneTask || null;
+          st.note = `${String(why).slice(0, 200)}; alternate route: malli order cheppu (setup browser retry) leda secure Supabase card lo token connect cheyyi`;
+        }
+      }
     } else if (st.id === "frontend") {
       let aj = st.job ? parseRec(await env.KV.get(`setupjob:${st.job}`).catch(() => null)) : await agentJobFor(env, n).catch(() => null);
       if (st.job && (!aj || aj.provider !== "agent" || aj.user !== n)) { st.status = "blocked"; st.blocker = "agent_record_missing"; } // rig 2026-12-16: never steal another job, never hang running
@@ -15855,9 +15923,9 @@ async function fullstackAdvance(env, n, u0, lang0) {
     if (st.id === "supabase" && st.status === "blocked" && st.blocker === "no_supabase_token" && await supabaseTokenFor(env, n).catch(() => "")) { st.status = "pending"; delete st.blocker; }
     if (st.status !== "pending") continue;
     const r = await fullstackRunStage(env, u, lang, plan, st.id).catch(e => ({ status: "blocked", blocker: "stage_error", note: String((e && e.message) || e).slice(0, 160) }));
-    st.status = r.status; st.blocker = r.blocker || undefined; st.note = r.note || undefined; st.job = r.job || undefined; st.phoneTask = r.phoneTask || st.phoneTask || undefined; st.delivery = r.delivery || st.delivery || undefined; st.at = Date.now();
+    st.status = r.status; st.blocker = r.blocker || undefined; st.note = r.note || undefined; st.job = r.job || undefined; st.phoneTask = ("phoneTask" in r ? r.phoneTask : st.phoneTask) || undefined; st.executor = r.executor || st.executor || undefined; st.delivery = r.delivery || st.delivery || undefined; st.at = Date.now();
     await fullstackPlanSave(env, plan);
-    if ((st.status === "running" && st.id !== "keys") || st.status === "pending") break; // sequential, except keys mini queue runs parallel
+    if ((st.status === "running" && st.id !== "keys" && st.id !== "supabase") || st.status === "pending") break; // sequential, except keys mini queue + supabase setup-runner run parallel (frontend proceeds, rewires when token seals)
   }
   const sbSt = plan.stages.find(x => x.id === "supabase"), feSt = plan.stages.find(x => x.id === "frontend");
   if (sbSt && feSt && feSt.delivery) feSt.delivery.supabase = sbSt.status;
@@ -15884,7 +15952,7 @@ function fullstackDeliveryLine(plan, en) {
 }
 function fullstackStageLine(plan, en) {
   const names = { server: en ? "server" : "server", keys: en ? "API keys" : "API keys", supabase: "Supabase backend", frontend: en ? "frontend app" : "frontend app" };
-  return plan.stages.map((x, i) => `${i + 1}. ${names[x.id]} — ${x.status}${x.blocker ? " (" + x.blocker + ")" : ""}`).join("\n");
+  return plan.stages.map((x, i) => `${i + 1}. ${names[x.id]} — ${x.status}${x.blocker ? " (" + x.blocker + ")" : ""}${x.id === "supabase" && x.note ? " — " + x.note : ""}`).join("\n"); // dec21: supabase exact reason/alternate route in the reply, never bare blocked
 }
 
 // ===== Whole-task chat Allow (Ajju 2026-12-18 correction) =====
@@ -19305,18 +19373,30 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     // connected email, teach-first captcha), then project -> schema/
     // Auth/RLS/storage -> env -> probe. User is never asked again.
     await wholeTaskConsentRecord(env, u.n, ["supabase"], "explicit-chat-order").catch(() => {});
-    const token = await supabaseTokenFor(env, u.n);
+    let token = await supabaseTokenFor(env, u.n);
     if (!token) {
-      const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: "no_supabase_token", nextStage: "Julie signs in herself in mini (OTP from connected email, teach-first captcha), creates the access token and connects it in the secure card — never in chat — then project + schema/Auth/RLS/storage + env + probe" });
-      // dec19 loop probe: repeating the Supabase order created a
-      // fresh mini task every time. The pending record carries its
-      // mini task — a duplicate order reuses it, no second task.
-      let pt = rec.miniTaskId ? { id: rec.miniTaskId, goal: rec.miniGoal || "" } : null;
-      if (!pt) {
-        pt = await chatPhoneTaskCreate(env, u.n, "Supabase setup: open supabase.com in mini, sign in or create account with the user's own email (OTP from connected email, Yes clicks yours, captcha: no-captcha route first, else show in chat and teach simple Telugu first, never solve it yourself), create an access token and connect it through Julie's secure Supabase card (never paste it in chat), then report done so setup continues").catch(() => null);
-        if (pt) { const upd = { ...rec, miniTaskId: pt.id, miniGoal: pt.goal || "" }; delete upd.duplicate; await env.KV.put(`chatjob:${rec.id}`, JSON.stringify(upd), { expirationTtl: 86400 * 90 }).catch(() => {}); }
+      // dec21 supabase-runner: setup browser first (fresh web user has
+      // no mini executor — mini-only stalled at phoneTask null live
+      // 2026-12-21 10:34). Mini only as alternate when the runner
+      // cannot start; both outcomes named exactly, phoneTask null
+      // surfaced with reason + retry/alternate route.
+      const rs = await supabaseRunnerStart(env, u, lang).catch(e => ({ ok: false, blocker: "runner_not_started", note: String((e && e.message) || e).slice(0, 120) }));
+      if (rs.ok && !rs.tokenReady) {
+        const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: "no_supabase_token", executor: "setup-runner", setupJob: rs.job || null, nextStage: "setup browser signs in/creates Supabase account in user's own identity, seals+verifies access token; then project + schema/Auth/RLS/storage + env + probe (re-order/status advances it)" });
+        return { reply: en ? "Started \u2713 — I am signing in / creating your Supabase account myself in my setup browser with your own email, then I will create the access token, seal + verify it, and wire the project, schema, Auth, RLS, private storage and env. Never send any token or password in chat. If a confirmation link/OTP or captcha step comes I will say exactly that here (teach-first for captcha, I never solve it myself). Nothing is configured yet and I won't fake it." : "Start chesa \u2713 — nee own email tho nene setup browser lo Supabase sign-in/create chesi, access token create chesi sealed ga save chesi verify chestha, tharvatha project, schema, Auth, RLS, private storage, env wiring kuda nene chestha. Token, password chat lo eppudu pampaku. Confirmation link/OTP leda captcha step vasthe exact ga ikkade cheptha (captcha teach-first, nene solve cheyyanu). Inka emi configure avvaledu, fake ga cheppanu.", intent: "supabase", pending: true, pending_job: rec.id, blocker: "no_supabase_token", setup_started: true, executor: "setup-runner", setup_job: rs.job || null };
       }
-      return { reply: en ? "This is my work now, saved as pending — I will connect the data place myself in my mini. OTP from your connected email and Yes clicks are mine too; never send any token or password in chat. Nothing is configured yet and I won't fake it." : "Idhi naa pani ippudu, pending ga save chesa — data save ayye chotu nene mini lo connect chestha. OTP connected email nunchi nene chadivi enter chestha, Yes clicks kuda naave; token, password chat lo eppudu pampaku. Inka emi configure avvaledu, fake ga cheppanu.", intent: "supabase", pending: true, pending_job: rec.id, blocker: "no_supabase_token", ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
+      if (!(rs.ok && rs.tokenReady)) {
+        const rec = await chatPendingJob(env, u.n, "supabase", { request: raw.slice(0, 600), blocker: "no_supabase_token", executor: "none", runnerNote: rs.note || rs.blocker, nextStage: "retry setup-browser Supabase job on re-order, or mini/secure-card alternate; then project + schema/Auth/RLS/storage + env + probe" });
+        let pt = rec.miniTaskId ? { id: rec.miniTaskId, goal: rec.miniGoal || "" } : null;
+        if (!pt) {
+          pt = await chatPhoneTaskCreate(env, u.n, "Supabase setup: open supabase.com in mini, sign in or create account with the user's own email (OTP from connected email, Yes clicks yours, captcha: no-captcha route first, else show in chat and teach simple Telugu first, never solve it yourself), create an access token and connect it through Julie's secure Supabase card (never paste it in chat), then report done so setup continues").catch(() => null);
+          if (pt) { const upd = { ...rec, miniTaskId: pt.id, miniGoal: pt.goal || "" }; delete upd.duplicate; await env.KV.put(`chatjob:${rec.id}`, JSON.stringify(upd), { expirationTtl: 86400 * 90 }).catch(() => {}); }
+        }
+        const alt = pt ? (en ? `Alternate route: I created a mini task (${pt.id}) — when the mini opens I connect it there myself.` : `Alternate route: mini task create chesa (${pt.id}) — mini open ayithe akkada nene connect chesthundhi.`) : (en ? "Alternate route: the phone task also could not be created (phoneTask null — no mini executor on this account); connect the token in the secure Supabase card, or say the order again in a little while and I retry the setup browser myself." : "Alternate route: phone task kuda create avvaledu (phoneTask null — ee account ki mini executor ledhu); secure Supabase card lo token connect cheyyi, leda konchem sepu tarvatha malli order cheppu, setup browser tho nene retry chestha.");
+        return { reply: (en ? `Supabase setup browser could not start yet — exact reason: ${rs.note || rs.blocker}. Nothing is configured yet and I won't fake it. ` : `Supabase setup browser inka start avvaledu — exact reason: ${rs.note || rs.blocker}. Inka emi configure avvaledu, fake ga cheppanu. `) + alt, intent: "supabase", pending: true, pending_job: rec.id, blocker: "no_supabase_token", setup_started: false, executor: pt ? "mini-fallback" : "none", phoneTask: pt ? pt.id : null, ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
+      }
+      // tokenReady: fall through to server-side wiring below.
+      token = await supabaseTokenFor(env, u.n);
     }
     const template = /\btodo\b/i.test(raw) ? "todo" : "app_basics";
     const done = await supabaseEnsureSetup(env, u.n, token, template);
