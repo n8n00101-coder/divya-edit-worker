@@ -13630,6 +13630,7 @@ function shopAppName(order) {
   if (/\b(gym|fitness)\b/i.test(t)) return 'Mana Gym'; // dec21 loop live: gym fitness app got no link/proof on honestkeys-19
   if (/\bbakery\b/i.test(t)) return 'Mana Bakery'; // dec21 loop live: bakery cake order app got no link/proof on honestkeys-19
   if (/\b(tailor|boutique)\b/i.test(t)) return 'Mana Tailor'; // dec21 loop live: tailor boutique dress order app got no link/proof on honestkeys-19
+  if (/\b(florist|flowers?)\b/i.test(t)) return 'Mana Florist'; // dec21 loop live: florist flower shop order app got no link/proof on honestkeys-19
   if (/\b(food|hotel|restaurant|biryani|tiffin|meals?)\b/i.test(t)) return 'Mana Food';
   return 'Mana Shop';
 }
@@ -19459,7 +19460,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     if (!(it && ["server","six-servers","fullstack","supabase","keys","multicloud"].includes(it.kind))
       && !(/\bservers?\b/.test(lt) && /\b(setup|provision|create|cheyu|cheyyi|start|ready)\b/.test(lt) && !/\b(minecraft|game|gaming|discord|terraria|roblox)\b/.test(lt))
       && /\baccounts?\b/.test(lt) && /\b(create|open|signup|sign\s*up|register|kotha)\b/.test(lt)
-      && !/\b(cloudflare|supabase|github|gitlab|codeberg|bitbucket|notion|figma|canva|discord|slack|zoom|dropbox|trello|airtable|shopify|wordpress|medium|substack|patreon|behance|dribbble|reddit|linkedin|pinterest|snapchat|threads|groq|gemini|instagram|insta|youtube|yt|gmail|google|facebook|whatsapp|telegram|twitter|vercel|netlify|render|kaggle|hugging\s*face|openrouter|cerebras|mistral|cohere|together|fireworks|deepseek|openai|anthropic|claude|chatgpt|spotify|amazon|flipkart|zomato|swiggy|paytm|phonepe|bank)\b/.test(lt)
+      && !/\b(cloudflare|supabase|github|gitlab|codeberg|bitbucket|notion|figma|canva|discord|slack|zoom|dropbox|trello|airtable|shopify|wordpress|medium|substack|patreon|behance|dribbble|flickr|reddit|linkedin|pinterest|snapchat|threads|groq|gemini|instagram|insta|youtube|yt|gmail|google|facebook|whatsapp|telegram|twitter|vercel|netlify|render|kaggle|hugging\s*face|openrouter|cerebras|mistral|cohere|together|fireworks|deepseek|openai|anthropic|claude|chatgpt|spotify|amazon|flipkart|zomato|swiggy|paytm|phonepe|bank)\b/.test(lt)
       && !/\b(vaddu|oddu|cheyyaku|cheyyoddu|kaadhu|stop|cancel|never|status|ayindha)\b|don't/.test(lt))
       return { reply: en ? "Which service account should I create? Tell me the name (for example Cloudflare, Supabase, GitHub, Instagram) — then I will do the whole signup myself in my mini, you have nothing to do." : "Ye service account create cheyyali? Peru cheppu (example Cloudflare, Supabase, GitHub, Instagram) — tharvatha signup motham nene mini lo chestha, nuvvu em cheyyalsina pani ledhu.", intent: "account-which", pending: false }; }
   const scr = screenTaskOrder(raw);
