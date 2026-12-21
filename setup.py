@@ -2883,7 +2883,8 @@ def flow_email_signup(page, job, cfg):
                     # dec21 tavily2249: Auth0 security-challenge load
                     # fail leaves the identifier page unchanged — name
                     # that exact wall, not a generic missing field.
-                    if _page_says(page, ["security challenge",
+                    if _page_says(page, ["complete the verification challenge",
+                                         "security challenge",
                                          "couldn't load the security",
                                          "couldn’t load the security"]):
                         return _fail(f"{name} signup security challenge load avvaledu — captcha/security check wall (step: signup form, security challenge). Vere route/runner egress tho malli try cheyyali.")
@@ -5007,8 +5008,11 @@ FLOWS = {
                "login_url": "https://serper.dev/login",
                "keys_url": "https://serper.dev/dashboard", "flow": "email",
                "key_patterns": [r"\b([0-9a-f]{40})\b"]},
-    "exa": {"name": "Exa", "url": "https://dashboard.exa.ai/sign-up",
-            "login_url": "https://dashboard.exa.ai/login",
+    # dec21 exa2249: /sign-up + /login are Page-not-found now; the
+    # dashboard root redirects to auth.exa.ai (email field + Continue
+    # with email submit, enabled after fill).
+    "exa": {"name": "Exa", "url": "https://dashboard.exa.ai/",
+            "login_url": "https://dashboard.exa.ai/",
             "keys_url": "https://dashboard.exa.ai/api-keys", "flow": "email",
             "key_patterns": [r"\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b"]},
     # Media keys.
