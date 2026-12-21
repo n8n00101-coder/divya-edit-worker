@@ -81,5 +81,15 @@ const ck = (label, cond, extra) => check(cond, label, extra);
   const r = await chat(u, "app test cheyu");
   ck("no app -> honest no-app (unchanged)", /test cheyadaniki app ledu/i.test((r.json||{}).reply||""), r.json);
 }
+{ const u = freshUser();
+  let r = await chat(u, "ride booking app build cheyu");
+  if (r.json && r.json.needs_allow) r = await chat(u, "allow");
+  const reply = (r.json && r.json.reply) || "";
+  const d = rec(`appdelivery:${u.num}`);
+  ck("ride booking order -> link+proof in reply (not shop-check blocked)", /\/p\/[a-z0-9]+/.test(reply) && /test proof/.test(reply), r.json);
+  ck("ride delivery record ready", d && d.state === "ready" && d.proof && d.proof.ok && d.appId, d);
+  const page = await call("GET", `/p/${d.appId}`);
+  ck("ride page serves Mana Ride, no tech wording", page.status === 200 && /<title>Mana Ride<\/title>/.test(page.text) && !/save avuthundhi|wa\.me/.test(page.text), page.status);
+}
 console.log(`\n${passes}/${passes + fails} passed`);
 if (fails) process.exit(1);

@@ -13526,7 +13526,7 @@ async function appDataHandle(env, req, url) {
   if (req.method === 'DELETE') { await env.KV.delete(key); return J({ ok:true, deleted: rid }); }
   return J({ ok:false, error:'method' }, 405);
 }
-function isShopOrder(order) { return /\b(shop|store|customers?|orders?|booking|billing|stock)\b/i.test(orderText(order)); }
+function isShopOrder(order) { return !isRideOrder(order) && /\b(shop|store|customers?|orders?|booking|billing|stock)\b/i.test(orderText(order)); } // dec21 live: "ride booking app" hit shop via "booking", htmlAppCheck demanded shop elements, ride frontend blocked app_check_failed
 
 // ===== APP BUILD PROCEDURE — Julie training (Ajju 2026-12-19) =====
 // Nerchukoo Julie: app ante REAL app. Zomato/Swiggy level undali.
