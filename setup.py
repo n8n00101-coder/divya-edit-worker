@@ -4528,40 +4528,64 @@ def flow_kaggle(page, job, cfg):
     return _ok(key=payload, extra={"created": True})
 
 
-def flow_jina(page, job, cfg):
-    """v81 Jina: there is no signup form to fill — a fresh API key with
-    10M free tokens is generated automatically on the product pages.
-    Read it off the page, and the standard submit path verifies it
-    with a real embedding call before it is ever listed as working.
-    If the page withholds the key behind a sign-in, that step is the
-    user's (Take Control / sign-in pause), never bypassed."""
-    name = cfg["name"]
-    progress("running", "api-key", f"{name} — free API key page open chesthunna.", cfg["url"])
-    if not goto(page, cfg["url"]):
-        return _fail(f"{name} page load avvaledu — site open avvaledu (step: API key page, {cfg['url']}). Take Control tho try cheyyi.")
-    page.wait_for_timeout(3000)
-    if check_stop():
-        return _stopped()
-    maybe_captcha(page)
-    key = extract_key(page, cfg["key_patterns"])
-    if not key:
-        # The key lives in the page's API KEY panel — open it first.
-        click(page, ["text=API KEY & BILLING", "text=API KEY", "button:has-text('Get API Key')", "button:has-text('API Key')"])
-        page.wait_for_timeout(3500)
-        key = extract_key(page, cfg["key_patterns"])
-    if not key:
-        try:
-            m = re.search(r"(jina_[A-Za-z0-9]{32,})", page.inner_text("body") or "")
-            if m:
-                key = m.group(1)
-        except Exception:
-            pass
+def _jina_scan(page, patterns):
+    """Dec21: key may sit in page HTML, visible text, or web storage
+    (the auto-issued key is cached client-side on some pages)."""
+    key = extract_key(page, patterns)
     if key:
-        return _ok(key=key)
-    # No key on display — the page may want a sign-in first.
-    # v112: login detection widened — today's run found no key AND
-    # missed the page's actual login control (href-based / "Log In"
-    # casing), so it dead-ended instead of taking the sign-in branch.
+        return key
+    try:
+        m = re.search(r"(jina_[A-Za-z0-9]{32,})", page.inner_text("body") or "")
+        if m:
+            return m.group(1)
+    except Exception:
+        pass
+    try:
+        blob = page.evaluate(
+            "() => { let out=''; try{for(const s of [localStorage,sessionStorage])"
+            "{for(let i=0;i<s.length;i++){const k=s.key(i);out+=k+'='+(s.getItem(k)||'')+' ';}}}catch(e){} return out; }")
+        m = re.search(r"(jina_[A-Za-z0-9]{32,})", blob or "")
+        if m:
+            return m.group(1)
+    except Exception:
+        pass
+    return None
+
+
+def flow_jina(page, job, cfg):
+    """Jina: no signup form — a fresh API key with free tokens is
+    generated automatically on the product pages. Dec21 live proof:
+    /embeddings alone withheld the key behind sign-in in the runner
+    browser, so try every product page that carries the API KEY
+    panel (embeddings, reader, reranker, home) with a longer settle
+    + storage scan before ever asking the user to sign in. If every
+    page withholds it, that step is the user's (sign-in pause),
+    never bypassed."""
+    name = cfg["name"]
+    pages = [cfg["url"], "https://jina.ai/reader", "https://jina.ai/reranker",
+             "https://jina.ai/"]
+    seen = []
+    for url in pages:
+        if url in seen:
+            continue
+        seen.append(url)
+        progress("running", "api-key", f"{name} — free API key page open chesthunna.", url)
+        if not goto(page, url):
+            continue
+        page.wait_for_timeout(4000)
+        if check_stop():
+            return _stopped()
+        maybe_captcha(page)
+        key = _jina_scan(page, cfg["key_patterns"])
+        if not key:
+            click(page, ["text=API KEY & BILLING", "text=API KEY",
+                         "button:has-text('Get API Key')", "button:has-text('API Key')",
+                         "a:has-text('Get API Key')", "a:has-text('API Key')"])
+            page.wait_for_timeout(4000)
+            key = _jina_scan(page, cfg["key_patterns"])
+        if key:
+            return _ok(key=key)
+    # No key on any product page — sign-in branch (user's step).
     _JINA_LOGIN = ["a:has-text('Log in')", "button:has-text('Log in')", "a:has-text('Sign in')", "button:has-text('Sign in')",
                    "a:has-text('Log In')", "button:has-text('Log In')", "a:has-text('Login')", "button:has-text('Login')",
                    "a[href*='login']", "a[href*='sign-in']", "a[href*='signin']"]
@@ -4574,16 +4598,16 @@ def flow_jina(page, job, cfg):
         else:
             resumed = pause_for_signin(page, cfg)
         if not resumed:
-            return _fail(f"{name} sign-in complete avvaledu — key theesukoledu (step: sign-in).", extra={"no_retry": True})
+            return _fail(f"{name} sign-in complete avvaledu — key theesukoledu (step: sign-in; pages tried: {', '.join(seen)}).", extra={"no_retry": True})
         if check_stop():
             return _stopped()
-        goto(page, cfg["url"])
-        page.wait_for_timeout(3000)
-        key = extract_key(page, cfg["key_patterns"])
-        if key:
-            return _ok(key=key)
-    return _fail(f"{name} key kanipinchaledu — page meedha auto-generate aina key display avvaledu (step: API key page). Take Control tho try cheyyi.")
-
+        for url in pages[:2]:
+            if goto(page, url):
+                page.wait_for_timeout(3000)
+                key = _jina_scan(page, cfg["key_patterns"])
+                if key:
+                    return _ok(key=key)
+    return _fail(f"{name} key kanipinchaledu — auto-generate aina key display avvaledu (step: API key page; pages tried: {', '.join(seen)}; last url: {page.url}). Take Control tho try cheyyi.")
 
 FLOWS = {
     "groq": {"name": "Groq", "url": "https://console.groq.com/signup",
