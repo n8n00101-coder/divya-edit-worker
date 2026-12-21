@@ -6249,7 +6249,7 @@ const KEYPROV = {
 };
 const te8 = s => new TextEncoder().encode(s);
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-async function appKek(env) { if (!env.APP_KEK) return null; return crypto.subtle.importKey("raw", unb64(env.APP_KEK), "AES-GCM", false, ["encrypt", "decrypt"]); }
+async function appKek(env) { if (!env.APP_KEK) return null; const raw = /^[0-9a-f]{64}$/i.test(env.APP_KEK) ? Uint8Array.from(env.APP_KEK.match(/../g), h => parseInt(h, 16)) : unb64(env.APP_KEK); return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]); } // dec21 loop2234: builder host APP_KEK hex format lo undhi, base64 ga decode aithe 48 bytes vachi AES import fail -> profile save 500 + key sealing motham fail; hex 64 ni bytes ga theesko
 async function sealKey(env, n, prov, plain) {
   const k = await appKek(env); if (!k) throw new Error("no kek");
   const iv = crypto.getRandomValues(new Uint8Array(12));

@@ -1818,7 +1818,19 @@ def test_key(provider, key):
         # ---- v81 providers -------------------------------------------
         if provider == "cohere":
             # Trial key, auto-issued at signup (free evaluation quota).
-            return _bearer_models("https://api.cohere.com/v1/models", key)
+            # dec21 loop2234: verify fail ayina status kanipinchaledhu —
+            # status + key length maatrame log (key eppudu print kaadhu),
+            # rendu endpoints try (native + compatibility, worker vaadedhi).
+            for _u in ("https://api.cohere.com/v1/models",
+                       "https://api.cohere.ai/compatibility/v1/models"):
+                try:
+                    _r = httpx.get(_u, headers={"Authorization": f"Bearer {key}"}, timeout=20)
+                    print(f"cohere verify {_u.split('/')[2]} status={_r.status_code} keylen={len(key)}", flush=True)
+                    if _r.status_code == 200:
+                        return True
+                except Exception as _e:
+                    print(f"cohere verify {_u.split('/')[2]} error={type(_e).__name__} keylen={len(key)}", flush=True)
+            return False
         if provider == "together":
             # Signup credit / free-model pool varies — prove a REAL chat
             # on a free model, never just the auth-level models list.
@@ -2908,7 +2920,11 @@ def flow_email_signup(page, job, cfg):
     if check_stop():
         return _stopped()
     progress("running", "api-key", "API key create chesthunna.", page.url)
-    goto(page, cfg["keys_url"])
+    # dec21 loop2234 SambaNova: keys page goto anni tries fail ayina
+    # flow wrong page meedha loose key pattern extract chesi "done"
+    # annadhi, verify fail. Keys page load avvakapothe exact step fail.
+    if not goto(page, cfg["keys_url"]):
+        return _fail(f"{cfg['name']} API keys page load avvaledu — site open avvaledu (step: api-key page, {cfg['keys_url']}). Take Control tho try cheyyi.")
     page.wait_for_timeout(2500)
     # v81 (proof-driven): some consoles (Deepgram) create the account
     # without holding the session — the keys URL lands back on a login
@@ -2989,7 +3005,11 @@ def flow_google(page, job, cfg):
     if check_stop():
         return _stopped()
     progress("running", "api-key", "API key create chesthunna.", page.url)
-    goto(page, cfg["keys_url"])
+    # dec21 loop2234 SambaNova: keys page goto anni tries fail ayina
+    # flow wrong page meedha loose key pattern extract chesi "done"
+    # annadhi, verify fail. Keys page load avvakapothe exact step fail.
+    if not goto(page, cfg["keys_url"]):
+        return _fail(f"{cfg['name']} API keys page load avvaledu — site open avvaledu (step: api-key page, {cfg['keys_url']}). Take Control tho try cheyyi.")
     page.wait_for_timeout(2500)
     click(page, ["button:has-text('Create API key')", "button:has-text('Get API key')", "button:has-text('Create')"])
     page.wait_for_timeout(4000)
