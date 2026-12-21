@@ -857,6 +857,7 @@ async def samecode_job(j, wa, note):
 async def _run_job(j):
     import whatsapp as wa, autoedit  # import after env is set (config reads env)
     to = j["to"]
+    print("job mode", j.get("mode"), "cancelled", bool(j.get("cancelled")), "brief_head", str(j.get("brief") or "")[:220].replace("\n"," | "), flush=True)
     # v99: the job was stopped before this runner even started (the
     # flag rides the /job record) — report cancelled and send nothing.
     if j.get("cancelled"):
