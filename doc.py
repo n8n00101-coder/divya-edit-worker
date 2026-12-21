@@ -3508,7 +3508,7 @@ def write_ass(p, path):
     import compliance as _comp
     cfg = p.get("render_config") or {}
     cspec = cfg.get("caption_spec") or {}
-    wmin, wmax = cspec.get("words") or ((4, 7) if cfg.get("kind") == "long" else (2, 4))
+    wmin, wmax = cspec.get("words") or ((3, 5) if cfg.get("kind") == "long" else (2, 4))
     size = 72 if (p["lang"] == "te" and _native) else 96
     size = max(40, int(round(size * (H / 1920.0) * float(cspec.get("size_scale") or 1.0))))
     _col = cspec.get("colour")
