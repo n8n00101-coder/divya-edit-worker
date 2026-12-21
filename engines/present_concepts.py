@@ -373,6 +373,173 @@ def scene_whitestair(t, beats, total, title):
     return img
 
 
+# ---------- Dec-21 gap scenes (test-first gate, original) ----------
+# exploded_view / billboard / diorama: Kanika Dec-21 ChatGPT-trick
+# patterns recreated originally (no copied art/trademarks).
+# Palette law: 1 bg + 1 accent (ACCENT) + 1 text colour per scene.
+def scene_exploded(t, beats, total, title):
+    """Product exploded-view: 4 plates axis-spread easeOutExpo
+    0.9s, leader-line labels, active plate accent per beat,
+    gentle float. Where: how-it-works/product-inside beat,
+    max 1 section/video. DON'T: real brand art, >5 plates."""
+    img = make_bg((16, 17, 22), (9, 10, 14), glow=(60, 70, 110))
+    _headline(img, title, 280, size=78)
+    idx, b = _beat(beats, t)
+    spread = eo(seg(t, 0.15, 1.15))
+    parts = [("SCREEN", (52, 58, 72)), ("CHIP", (38, 44, 58)),
+             ("BATTERY", (44, 50, 64)), ("BODY", (30, 34, 46))]
+    cx, cy0, pw, ph, gap = 470, 620, 430, 300, 205
+    d = ImageDraw.Draw(img)
+    # dashed centre axis
+    for y in range(500, 1520, 34):
+        d.line([(cx, y), (cx, y + 18)], fill=(110, 118, 140, 255), width=4)
+    for i, (lab, fill) in enumerate(parts):
+        cy = cy0 + i * gap * (0.35 + 0.65 * spread) + 8 * math.sin(t * 1.3 + i)
+        active = i == idx % len(parts)
+        skew = 46
+        plate = [(cx - pw / 2 + skew, cy - ph / 2), (cx + pw / 2 + skew, cy - ph / 2),
+                 (cx + pw / 2 - skew, cy + ph / 2), (cx - pw / 2 - skew, cy + ph / 2)]
+        sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ImageDraw.Draw(sh).polygon([(x, y + 26) for x, y in plate],
+                                   fill=(0, 0, 0, 150))
+        img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(22)))
+        d = ImageDraw.Draw(img)
+        d.polygon(plate, fill=(ACCENT if active else fill) + (255,),
+                  outline=(255, 255, 255, 255), width=4)
+        if i == 0:  # screen UI lines
+            for k in range(3):
+                y = cy - 70 + k * 62
+                d.rounded_rectangle([cx - 140, y, cx + 150 - k * 46, y + 30],
+                                    radius=15, fill=(255, 255, 255, 210))
+        elif i == 1:  # chip pins
+            d.rounded_rectangle([cx - 95, cy - 70, cx + 95, cy + 70],
+                                radius=16, fill=(18, 20, 28, 255))
+            for k in range(-2, 3):
+                d.line([(cx + k * 42, cy - 70), (cx + k * 42, cy - 108)],
+                       fill=(255, 255, 255, 255), width=7)
+                d.line([(cx + k * 42, cy + 70), (cx + k * 42, cy + 108)],
+                       fill=(255, 255, 255, 255), width=7)
+        elif i == 2:  # battery charge bar
+            d.rounded_rectangle([cx - 150, cy - 42, cx + 150, cy + 42],
+                                radius=20, outline=(255, 255, 255, 255), width=6)
+            frac = 0.25 + 0.7 * _prog(b, t) if active else 0.65
+            d.rounded_rectangle([cx - 138, cy - 30, cx - 138 + 276 * clamp(frac),
+                                 cy + 30], radius=14, fill=(255, 255, 255, 255))
+        # leader line + label in empty right space
+        lx = cx + pw / 2 + 90
+        d.line([(cx + pw / 2 + 10, cy), (lx, cy)],
+               fill=(ACCENT if active else (150, 158, 180)) + (255,), width=5)
+        d.ellipse([lx - 9, cy - 9, lx + 9, cy + 9], fill=ACCENT + (255,))
+        paste_c(img, text_layer(lab, XB_F, 40,
+                                (255, 255, 255) if active else (170, 178, 200)),
+                lx + 118, cy)
+    return img
+
+
+def scene_billboard(t, beats, total, title):
+    """Billboard mockup: original ad art on perspective panel,
+    city silhouette, slow push, drifting clouds. Where: brand/
+    launch/announcement beat, max 1/video. DON'T: real logos,
+    trademark art, busy street detail over caption zone."""
+    img = make_bg((24, 32, 54), (12, 16, 30), glow=(255, 140, 80))
+    idx, b = _beat(beats, t)
+    d = ImageDraw.Draw(img)
+    cloud = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    cd = ImageDraw.Draw(cloud)
+    for i in range(5):  # soft clouds drift continuously
+        x = ((i * 300 + t * 26) % 1300) - 120
+        y = 200 + (i % 3) * 110
+        for dx, dy, r in [(0, 26, 62), (66, 0, 84), (150, 22, 66)]:
+            cd.ellipse([x + dx, y + dy, x + dx + 2 * r, y + dy + r],
+                       fill=(255, 255, 255, 46))
+    img.alpha_composite(cloud.filter(ImageFilter.GaussianBlur(18)))
+    d = ImageDraw.Draw(img)
+    push = 1.0 + 0.05 * (t / max(total, 0.01))
+    bw, bh, cx, cy = 860 * push, 620 * push, W / 2, 800
+    skew = 34
+    panel = [(cx - bw / 2, cy - bh / 2 + skew), (cx + bw / 2, cy - bh / 2 - skew),
+             (cx + bw / 2, cy + bh / 2 - skew), (cx - bw / 2, cy + bh / 2 + skew)]
+    sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(sh).polygon([(x, y + 34) for x, y in panel], fill=(0, 0, 0, 160))
+    img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(26)))
+    d = ImageDraw.Draw(img)
+    for px in (cx - 260, cx + 260):  # poles
+        d.rectangle([px - 16, cy + bh / 2 - 10, px + 16, 1560],
+                    fill=(30, 34, 48, 255))
+    d.polygon(panel, fill=(248, 244, 234, 255), outline=INK + (255,), width=8)
+    # original ad art: accent sun disc + title + serif line
+    r = 120 + 10 * math.sin(t * 1.6)
+    d.ellipse([cx - r, cy - 250, cx + r, cy - 250 + 2 * r], fill=ACCENT + (255,))
+    _headline(img, title, cy + 66, size=84, color=INK)
+    paste_c(img, text_layer("okka look, full story", SERIF_F, 52, (90, 90, 100)),
+            cx, cy + 196)
+    # city silhouette, caption zone kept clear below
+    heights = [190, 300, 230, 360, 260, 320, 210]
+    x = 0
+    for i, hh in enumerate(heights):
+        wdt = 170
+        d.rectangle([x, 1620 - hh, x + wdt, 1620], fill=(10, 12, 20, 255))
+        for wy in range(1620 - hh + 36, 1580, 58):
+            if (i * 7 + wy) % 3:
+                d.rectangle([x + 34, wy, x + 58, wy + 30],
+                            fill=(255, 205, 110, 230))
+        x += wdt - 14
+    d.rectangle([0, 1620, W, H], fill=(8, 10, 16, 255))
+    return img
+
+
+def scene_diorama(t, beats, total, title):
+    """Miniature diorama: saturated tiny island town, tilt-shift
+    blur top/bottom thirds, slow drift. Where: place/story/
+    journey-feel beat, max 1 section/video. DON'T: childish
+    clip-art clutter, text over the miniature."""
+    img = make_bg((96, 170, 220), (150, 205, 235), glow=(255, 230, 160))
+    idx, b = _beat(beats, t)
+    _headline(img, title, 300, size=82, color=(255, 255, 255))
+    drift = 18 * math.sin(t * 0.45)
+    d = ImageDraw.Draw(img)
+    d.ellipse([820, 430, 980, 590], fill=(255, 205, 80, 255))  # sun
+    # island base with depth shadow
+    sh = shadow_layer(940, 760, r=180, alpha=130, blur=40)
+    img.alpha_composite(sh, (int(W / 2 - sh.width / 2 + drift), 760))
+    d = ImageDraw.Draw(img)
+    d.ellipse([70 + drift, 760, 1010 + drift, 1520], fill=(58, 116, 64, 255))
+    d.rectangle([70 + drift, 1080, 1010 + drift, 1140], fill=(58, 116, 64, 255))
+    d.ellipse([70 + drift, 700, 1010 + drift, 1460], fill=(86, 170, 92, 255))
+    d.ellipse([70 + drift, 700, 1010 + drift, 1380], fill=(112, 196, 108, 255))
+    # winding road
+    pts = [(540 + drift + 190 * math.sin(k * 1.15), 760 + k * 96) for k in range(8)]
+    d.line(pts, fill=(240, 232, 210, 255), width=54, joint="curve")
+    d.line(pts, fill=(200, 190, 165, 255), width=6, joint="curve")
+    houses = [(300, 900), (720, 860), (250, 1160), (780, 1140), (520, 1010)]
+    for i, (hx, hy) in enumerate(houses):
+        hx += drift
+        active = i == idx % len(houses)
+        bob = 6 * math.sin(t * 1.8 + i * 1.3) if active else 0
+        d.rounded_rectangle([hx - 78, hy - 60 + bob, hx + 78, hy + 70 + bob],
+                            radius=12, fill=(252, 248, 238, 255))
+        d.polygon([(hx - 96, hy - 56 + bob), (hx + 96, hy - 56 + bob),
+                   (hx, hy - 150 + bob)],
+                  fill=(ACCENT if active else (176, 84, 62)) + (255,))
+        d.rounded_rectangle([hx - 26, hy + 2 + bob, hx + 26, hy + 70 + bob],
+                            radius=10, fill=(70, 52, 40, 255))
+    for i, (tx, ty) in enumerate([(420, 820), (640, 1240), (360, 1300),
+                                   (860, 980), (180, 1000)]):
+        tx += drift
+        d.rectangle([tx - 9, ty, tx + 9, ty + 64], fill=(96, 66, 44, 255))
+        d.ellipse([tx - 58, ty - 118, tx + 58, ty + 6], fill=(52, 140, 74, 255))
+    # tilt-shift: blur top + bottom thirds, centre stays sharp
+    blur = img.filter(ImageFilter.GaussianBlur(9))
+    mask = Image.new("L", (W, H), 0)
+    md = ImageDraw.Draw(mask)
+    md.rectangle([0, 0, W, 520], fill=200)
+    md.rectangle([0, 1500, W, H], fill=220)
+    mask = mask.filter(ImageFilter.GaussianBlur(90))
+    img = Image.composite(blur, img, mask)
+    _headline(img, title, 300, size=82, color=(255, 255, 255))
+    return img
+
+
 SCENES = {
     "chat": scene_chat, "kinetic": scene_kinetic,
     "before_after": scene_before_after, "journey": scene_journey,
@@ -381,9 +548,11 @@ SCENES = {
     "vox": scene_vox, "clean_intro": scene_clean_intro,
     "retro": scene_retro, "whitestair": scene_whitestair,
     "prompt_motion": scene_kinetic,
+    "exploded": scene_exploded, "billboard": scene_billboard,
+    "diorama": scene_diorama,
 }
 DARK_CAPTION = {"kinetic", "swiss_shadow", "paper", "vox",
-                "clean_intro", "whitestair"}
+                "clean_intro", "whitestair", "diorama"}
 
 
 def render(concept, title, beats, total, voice_wav, out):
