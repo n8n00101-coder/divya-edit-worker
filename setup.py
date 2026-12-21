@@ -1510,7 +1510,17 @@ def _submit_error(page):
                         continue
                     if el.is_visible():
                         t = (el.inner_text() or "").strip()
-                        if t:
+                        # dec22 assemblyai0034: an [class*=error]
+                        # container wrapping the OAuth button made
+                        # "Continue with Google" read as a signup
+                        # error and killed a correct email-first
+                        # flow. OAuth/SSO button labels are never
+                        # errors — skip them and keep scanning.
+                        if t and not re.fullmatch(
+                                r"(?i)(continue|sign in|sign up|log in)"
+                                r" with (google|github|microsoft|apple"
+                                r"|gitlab|sso|facebook|twitter|x)\.?",
+                                t):
                             return t[:200]
                 except Exception:
                     continue
