@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-21-serverfix-22";
+const JULIE_BUILD = "2026-12-21-samecode-23";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -1574,7 +1574,7 @@ async function handle(env, m) {
     // caller substitutes brainDownReply — never a limit/state claim.
     let ans = await waChatAnswer(env, user, [{ role: "system", content: SYS }, { role: "system", content: JULIE_TRUTH_SYS }, { role: "system", content: PROCESSING_RULES }, ...(await memContext(env, user, text)), ...(waLongPlan ? [checklistContext(waLongPlan)] : []), ...leanWindow(h)]);
     let mm = ans.match(/\[\[\s*CREATE\s*:\s*([^\]]*)\]\]/i);
-    if (!mm && (forceCreateWA || isNoVideoEditOrder(text))) { mm = [null, text]; ans = "Sare, start chesa — script, visuals, voice, captions, edit, motham nene A to Z chestha. Ready ayyaka ikkade pampistha."; }
+    if (!mm && (forceCreateWA || isCreateOrder(text) || isNoVideoEditOrder(text))) { mm = [null, text]; ans = "Sare, start chesa — script, visuals, voice, captions, edit, motham nene A to Z chestha. Ready ayyaka ikkade pampistha."; }
     ans = ans.replace(/\[\[[^\]]*\]\]/g, "").replace(/\*\*|__|^#+\s*/gm, "").trim();
     // R46 guard: if the reply still asks the user to send/attach a video and the
     // user did not offer one, force a create instead.
@@ -3127,7 +3127,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
       mm = [null, cleanText + " Voice: Alia (registered named voice, ClipUtils te_alia, speed 1.1 English / 1.2 Telugu, loudnorm -16 LUFS, never substitute). If user code attached (vo_gen.py), run it as-is for the voice."];
       ans = lang === "en" ? "Starting now with Alia voice — script, visuals, voice, captions, edit, all A to Z by me. I'll send it here when ready." : "Sare, Alia voice tho ne start chesa — script, visuals, voice, captions, edit, motham nene A to Z chestha. Ready ayyaka ikkade pampistha.";
     }
-    if (!mm && (forceCreate || newOrder || isNoVideoEditOrder(text))) { mm = [null, cleanText]; { const tp2 = extractTopic(cleanText) || topicFromBrief(mm && mm[1]); ans = lang === "en" ? `Starting now${tp2 ? ` — ${tp2}` : ""}. I'll make everything A to Z myself: script, visuals, voice, captions, edit.` : `Sare${tp2 ? `, ${tp2} video` : ""} start chesa — script, visuals, voice, captions, edit, motham nene A to Z chestha. Ready ayyaka ikkade pampistha.`; } }
+    if (!mm && (forceCreate || newOrder || isCreateOrder(cleanText) || isNoVideoEditOrder(text))) { mm = [null, cleanText]; { const tp2 = extractTopic(cleanText) || topicFromBrief(mm && mm[1]); ans = lang === "en" ? `Starting now${tp2 ? ` — ${tp2}` : ""}. I'll make everything A to Z myself: script, visuals, voice, captions, edit.` : `Sare${tp2 ? `, ${tp2} video` : ""} start chesa — script, visuals, voice, captions, edit, motham nene A to Z chestha. Ready ayyaka ikkade pampistha.`; } }
     // R46 guard: if the reply still asks the user to attach/upload/send a video
     // and the user did not offer one, force a create instead — the rule holds
     // even if the model disobeys the prompt.
@@ -3176,9 +3176,9 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   if (mm && askOnly) ans = lang === "en" ? "I can — shorts and long videos up to 60 min. Tell me topic, length and language and I'll start." : "Cheyagalanu — shorts mariyu 60 min varaku long videos kuda. Topic, length, language cheppu, appudu start chestha.";
   // v51 (G1): a new-topic order starts NOW — the short/long question
   // never stalls it; a sensible default length rides on the brief.
-  if (go && newOrder && !/(short|long|reel|9:16|16:9|30s|60s|\b3\s?min|\b10\s?min|documentary|face)/i.test(mm[1] || "")) mm = [mm[0], `${(mm[1] || cleanText).trim()} — short video (30s, 9:16), Julie voice-over, A to Z by Julie.`];
+  if (go && newOrder && !/(short|long|reel|9:16|16:9|1080\s?x\s?1920|1920\s?x\s?1080|30s|60s|\b3\s?min|\b10\s?min|documentary|face)/i.test(mm[1] || "")) mm = [mm[0], `${(mm[1] || cleanText).trim()} — short video (30s, 9:16), Julie voice-over, A to Z by Julie.`];
   // R40: a create order without short/long waits — ask ONCE, resume on the answer.
-  if (go && !/(short|long|reel|9:16|16:9|30s|60s|\b3\s?min|\b10\s?min|documentary|face)/i.test(mm[1] || "")) {
+  if (go && !/(short|long|reel|9:16|16:9|1080\s?x\s?1920|1920\s?x\s?1080|30s|60s|\b3\s?min|\b10\s?min|documentary|face)/i.test(mm[1] || "")) {
     await env.KV.put(`crtpend:${u.n}`, JSON.stringify({ brief: mm[1], at: Date.now() }), { expirationTtl: 3600 });
     ans = lang === "en" ? "Short (30s, 9:16) or long (up to 60 min, 16:9)? Say short or long and I'll start." : "Short (30s, 9:16) na, long (60 min varaku, 16:9) na? Short/long ani cheppu, start chestha.";
     go = false;
@@ -3214,6 +3214,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     if (bpRaw) { try { brief += " Style blueprint: " + blueprintLine(JSON.parse(bpRaw)) + "."; await env.KV.delete(`bp:${u.n}`); } catch {} }
     if (addMk.plugin) brief += " " + pluginDirective(addMk.plugin);
     if (addMk.fileId) brief += ` Attached file staged as upl:${addMk.fileId} — use it as source material for this job.`;
+    if (addMk.fileId && /(code|zip|script)/i.test(cleanText) && /(run|as[- ]?it[- ]?is|same output|execute)/i.test(cleanText)) brief += ` SAMECODE upl:${addMk.fileId} — run the attached code as-is, do not invent a new edit; deliver its exact outputs.`;
     if (/\balia\b/i.test(cleanText) && !/te_alia/i.test(brief)) brief += " Voice: Alia (registered named voice, ClipUtils te_alia, speed 1.1 English / 1.2 Telugu, loudnorm -16 LUFS, never substitute; user code vo_gen.py if attached implements this route — run it as-is).";
     // v77: a store failure inside the start (e.g. the History write)
     // throws now that puts verify — treat it as a failed start, so
@@ -12539,7 +12540,8 @@ async function appLectureRender(req, env, u, lang, body) {
 async function appResult(req, env, u, url) {
   const job = String(url.searchParams.get("job") || "").replace(/[^a-z0-9]/g, "");
   if (!job || (await env.KV.get(`jobown:${job}`)) !== u.n) return appJson(req, { ok: false, error: "not found" }, 404);
-  const b = await env.KV.get(`res:${job}`, "arrayBuffer");
+  const outName = String(url.searchParams.get("name") || "").replace(/[^a-z0-9-]/gi, "").slice(0, 60);
+  const b = await env.KV.get(outName ? `res:${job}:${outName}` : `res:${job}`, "arrayBuffer");
   if (!b) return appJson(req, { ok: false, error: "expired" }, 404);
   // v231: Range support — a 7.5 MB result truncated at ~2 MB on every
   // whole-body download (live job 3039ed05, both doors); players and
@@ -12575,6 +12577,7 @@ async function appRunner(req, env, p, url, body) {
   // v73: every runner poll also rescues the owner's OTHER stuck jobs
   // (this job is alive by definition — it is excluded).
   await rescueStuckJobs(env, n, job);
+  if (p === "runner/staged") { const fid = String(url.searchParams.get("file") || "").replace(/[^0-9a-z]/gi, ""); const fm = fid ? JSON.parse((await env.KV.get(`filemeta:${fid}`)) || "null") : null; if (!fm || fm.owner !== n) return new Response("gone", { status: 404 }); const b = await env.KV.get(`upl:${fid}`, "arrayBuffer"); return b ? new Response(b, { headers: { "content-type": "application/octet-stream" } }) : new Response("gone", { status: 404 }); }
   if (p === "runner/src") { const b = await env.KV.get(`upl:${job}`, "arrayBuffer"); return b ? new Response(b, { headers: { "content-type": "application/octet-stream" } }) : new Response("gone", { status: 404 }); }
   // v71: the job owner's saved reference-voice bytes (job-scoped, same
   // x-runner-key + jobown gate as runner/src). 404 when none is saved.
@@ -12741,7 +12744,9 @@ async function appRunner(req, env, p, url, body) {
     // the user stopped it, the video is never stored as done/delivered.
     if (await env.KV.get(`cancel:${job}`)) return Response.json({ ok: false, cancelled: true }, { status: 409 });
     const b = await req.arrayBuffer(); if (b.byteLength > EDIT_MAX) return new Response("too big", { status: 413 });
-    await env.KV.put(`res:${job}`, b, { expirationTtl: 86400 * 3 });
+    const outName = String(url.searchParams.get("name") || "").replace(/[^a-z0-9-]/gi, "").slice(0, 60);
+    if (outName) await env.KV.put(`res:${job}:${outName}`, b, { expirationTtl: 86400 * 3 });
+    if (!outName || !(await env.KV.get(`res:${job}`, "arrayBuffer").catch(() => null))) await env.KV.put(`res:${job}`, b, { expirationTtl: 86400 * 3 });
     await save({ state: "done", has_result: true, size: b.byteLength, note: String(url.searchParams.get("note") || "").slice(0, 300) });
     const ref = st?.num ? { n, num: st.num } : await histNumForJob(env, job);
     const e2 = ref ? await histGet(env, ref.n, ref.num) : null;
@@ -12755,6 +12760,7 @@ async function appRunner(req, env, p, url, body) {
       const _wasRescued = e2.state === "failed" && !!e2.rescued;
       const _runnerNote = String(url.searchParams.get("note") || "").slice(0, 300);
       e2.state = "done"; e2.doneAt = Date.now(); /* v39 (D8): completion time, so "ready X ago" is honest */ e2.size = b.byteLength; e2.has_result = true;
+      if (outName) { e2.outputs = [...new Set([...(Array.isArray(e2.outputs) ? e2.outputs : []), outName])]; }
       if (_wasRescued) {
         e2.late_result = true;
         e2.note = ("⏰ Video late ga ready ayyindhi — expected time kante ekkuva pattindhi. Mundu failed ani cheppesi tokens refund chesa; refund alaage untundhi, video kuda vachindhi. " + _runnerNote).slice(0, 300);
