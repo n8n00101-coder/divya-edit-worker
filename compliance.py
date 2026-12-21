@@ -571,6 +571,8 @@ def chunk_caption_words(words, wmin=2, wmax=4):
     word (a/the/and/how/of...) and never splits a number from its
     unit (the unit word stays with the number)."""
     words = list(words or [])
+    wmax = min(int(wmax), 5)  # Ajju Dec 20: max 3-5 words on screen
+    wmin = min(int(wmin), wmax)
     chunks, i = [], 0
     n = len(words)
     while i < n:

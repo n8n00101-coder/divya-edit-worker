@@ -680,6 +680,102 @@ async def ytupload_job(j, wa):
 
 
 
+async def template_job(j, wa, note):
+    """Template-brain order (Ajju Dec 21): topic-only motion-graphics
+    order — Julie selects the presentation concept + per-beat Kanika
+    features herself from template_registry, writes a casual script,
+    synthesizes Alia (te_alia 1.2, never substitute) runner-native,
+    renders the concept engine, uploads. Held NEVER picks refused."""
+    import hashlib
+    brief = str(j.get("brief") or "")
+    user_prompt = str(j.get("user_prompt") or "")
+    import template_registry as treg
+    held = treg.held_hit(user_prompt)
+    print("template held check", held, flush=True)
+    if held:
+        app_state("failed", f"Adhi cheyyalenu — {held} held/never list lo undhi. "
+                            "Original motion-graphics style lo chestha, topic cheppu.")
+        return
+    m_topic = re.search(r"^topic:\s*(.+)$", brief, re.I | re.M)
+    topic = (m_topic.group(1).strip() if m_topic else user_prompt[:120]).strip()
+    m_concept = re.search(r"CONCEPT:([a-z_]+)", brief)
+    m_last = re.search(r"LASTCONCEPT:([a-z_]+)", brief)
+    concept = treg.pick_concept(topic, brief,
+                                last_concept=m_last.group(1) if m_last else "",
+                                named=m_concept.group(1) if m_concept and m_concept.group(1) != "auto" else "")
+    picks = treg.pick_beat_features(brief + " " + user_prompt)
+    variant = treg.layout_variant(topic)
+    print("template concept", concept, "variant", variant, "picks", picks, flush=True)
+    app_state("running", f"Motion-graphics concept nene select chesa: {concept} "
+                         f"(layout {variant}) — script + Alia voice start")
+    # Casual script: groq brain, deterministic fallback. Lines carry
+    # Romanized caption + Telugu-script TTS for Alia te_alia.
+    title, lines = None, None
+    try:
+        out = groq_chat([
+            {"role": "system", "content":
+             "You write SHORT casual Romanized-Telugu motion-graphics scripts. "
+             "Casual conversational tone like talking to a friend — NEVER formal/book-like. "
+             "Basic English words mixed naturally, numbers in English. "
+             "Reply ONLY JSON: {\"title\": \"2-4 word title\", \"lines\": "
+             "[{\"caption\": \"romanized telugu line max 7 words\", "
+             "\"tts\": \"same line in Telugu script\"}]} with exactly 6 lines: "
+             "hook first, then value beats, last line a friendly CTA."},
+            {"role": "user", "content": f"Topic: {topic}\nOrder: {user_prompt[:400]}"}])
+        mm = re.search(r"\{.*\}", out, re.S)
+        data = json.loads(mm.group(0))
+        title = str(data["title"])[:40]
+        lines = [{"caption": str(x["caption"])[:80], "tts": str(x["tts"])[:120]}
+                 for x in data["lines"]][:7]
+        assert len(lines) >= 4
+    except Exception as e:
+        print("template script fallback:", str(e)[:160], flush=True)
+        title = topic.title()[:32] or "Julie"
+        lines = [
+            {"caption": f"{title} gurinchi telusa?", "tts": "దీని గురించి తెలుసా?"},
+            {"caption": "Simple ga cheptha, vinu.", "tts": "సింపుల్‌గా చెప్తా, విను."},
+            {"caption": "Idhi chaala use avthundhi.", "tts": "ఇది చాలా యూస్ అవుతుంది."},
+            {"caption": "Time kuda save avthundhi.", "tts": "టైమ్ కూడా సేవ్ అవుతుంది."},
+            {"caption": "Try chesi chudu okkasari.", "tts": "ట్రై చేసి చూడు ఒక్కసారి."},
+            {"caption": "Nachithe share cheyyi!", "tts": "నచ్చితే షేర్ చెయ్యి!"},
+        ]
+    wd = os.path.join(os.environ.get("DATA_DIR", "/tmp/divya"), f"template_{JOB}")
+    os.makedirs(wd, exist_ok=True)
+    from engines.alia_voice import synth as alia_synth
+    voice, beats, total = alia_synth([x["tts"] for x in lines],
+                                     os.path.join(wd, "vo"), speed=1.2)
+    for b, x in zip(beats, lines):
+        b["caption"] = x["caption"]
+    app_state("running", f"Alia voice ready ({total:.0f}s) — {concept} render start")
+    from engines.present_concepts import render as concept_render
+    out_path = os.path.join(wd, f"template-{concept}.mp4")
+    concept_render(concept, title, beats, total, voice, out_path)
+    sha = hashlib.sha256(open(out_path, "rb").read()).hexdigest()[:16]
+    up = fit_size(out_path, 23)
+    note_txt = (f"Template brain: concept={concept} variant={variant} "
+                f"picks={','.join(picks)} voice=Alia te_alia 1.2 "
+                f"captions<=4words script=casual sha256:{sha}")[:290]
+    rr = httpx.post(f"{WORKER}/api/runner/result",
+                    params={"job": JOB, "name": f"template-{concept}",
+                            "note": note_txt},
+                    content=open(up, "rb").read(),
+                    headers={"x-runner-key": KEY, "content-type": "video/mp4"},
+                    timeout=300)
+    print("template upload", rr.status_code, note_txt, flush=True)
+    if rr.status_code != 200:
+        app_state("failed", f"Render ready ayyindi kaani upload fail ({rr.status_code}).")
+        return
+    mark_result_delivered()
+    app_state("done", f"Motion-graphics video ready — concept {concept}, Alia voice tho. "
+                      f"Script: {' | '.join(x['caption'] for x in lines)}"[:290])
+    to = str(j.get("to") or "")
+    if re.fullmatch(r"\d{7,15}", to):
+        try:
+            await wa.send_text(to, f"Motion-graphics video ready ({concept} concept, Alia voice) — app History lo undhi.")
+        except Exception:
+            pass
+
+
 async def samecode_job(j, wa, note):
     """Same-code order (Ajju Dec 21): user attached code zip + run as-is.
     Download staged bundle, safe-unzip, run its run_all.py in this
@@ -762,6 +858,7 @@ async def samecode_job(j, wa, note):
 async def _run_job(j):
     import whatsapp as wa, autoedit  # import after env is set (config reads env)
     to = j["to"]
+    print("job mode", j.get("mode"), "cancelled", bool(j.get("cancelled")), "brief_head", str(j.get("brief") or "")[:220].replace("\n"," | "), flush=True)
     # v99: the job was stopped before this runner even started (the
     # flag rides the /job record) — report cancelled and send nothing.
     if j.get("cancelled"):
@@ -793,6 +890,8 @@ async def _run_job(j):
             return await edit_create_job(j, wa, note)
         if j.get("mode") == "create" and "SAMECODE" in str(j.get("brief") or ""):
             return await samecode_job(j, wa, note)
+        if j.get("mode") == "create" and "TEMPLATES:on" in str(j.get("brief") or ""):
+            return await template_job(j, wa, note)
         if j.get("mode") == "create":
             return await create_job(j, wa, note)
         if j.get("app"):

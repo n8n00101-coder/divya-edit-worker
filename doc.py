@@ -3794,7 +3794,7 @@ def write_ass(p, path):
     # MarginL/R 80 keeps the 40 px side margin with room.
     # v79 (R-P5 + R7 + mail 1 Part 3): the caption spec is a RENDERER
     # PARAMETER from prompt_spec — chunk bounds (short 2-4 words, long
-    # 4-7), size and colour come from p["render_config"], and chunks
+    # 3-5; Ajju Dec 20 max 3-5 words on screen, never more), size and colour come from p["render_config"], and chunks
     # break on PHRASE BOUNDARIES (compliance.chunk_caption_words),
     # never mid-phrase on a fixed word count. PlayRes follows the
     # actual frame size. Long videos get the dark band behind the
@@ -3802,7 +3802,7 @@ def write_ass(p, path):
     import compliance as _comp
     cfg = p.get("render_config") or {}
     cspec = cfg.get("caption_spec") or {}
-    wmin, wmax = cspec.get("words") or ((4, 7) if cfg.get("kind") == "long" else (2, 4))
+    wmin, wmax = cspec.get("words") or ((3, 5) if cfg.get("kind") == "long" else (2, 4))
     size = 72 if (p["lang"] == "te" and _native) else 96
     size = max(40, int(round(size * (H / 1920.0) * float(cspec.get("size_scale") or 1.0))))
     _col = cspec.get("colour")
