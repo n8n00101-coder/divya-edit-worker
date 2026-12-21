@@ -575,10 +575,18 @@ def open_context(browser):
     """One browser context for a provider attempt. Profile mode: the
     user's configuration + saved session (above). Ephemeral mode:
     exactly the old throwaway context."""
+    # dec21 builder-route: local runner oka MITM egress proxy venaka unte
+    # (builder VM) Chromium aa proxy CA ni trust cheyyadhu — local proxy
+    # bridge (127.0.0.1) + SETUP_IGNORE_HTTPS_ERRORS=1 explicit env unte
+    # maatrame ignore; default off, production runner ki effect ledhu.
+    _ign = os.environ.get("SETUP_IGNORE_HTTPS_ERRORS") == "1"
     if PROFILE_MODE:
-        ctx = browser.new_context(**profile_context_kwargs())
+        _kw = profile_context_kwargs()
+        if _ign:
+            _kw["ignore_https_errors"] = True
+        ctx = browser.new_context(**_kw)
     else:
-        ctx = browser.new_context(viewport={"width": 1280, "height": 800})  # v96: desktop, same as profile mode
+        ctx = browser.new_context(viewport={"width": 1280, "height": 800}, ignore_https_errors=_ign)  # v96: desktop, same as profile mode
     try:
         ctx.add_init_script(CURSOR_JS)  # v68: visible agent cursor in the live view
     except Exception:
