@@ -686,7 +686,10 @@ async def template_job(j, wa, note):
     brief = str(j.get("brief") or "")
     user_prompt = str(j.get("user_prompt") or "")
     import template_registry as treg
-    held = treg.held_hit(user_prompt) or treg.held_hit(brief)
+    # held gate reads ONLY the user's own words: brief carries chat
+    # context + stamps that may quote a refused held order.
+    held = treg.held_hit(user_prompt)
+    print("template held check", held, flush=True)
     if held:
         app_state("failed", f"Adhi cheyyalenu — {held} held/never list lo undhi. "
                             "Original motion-graphics style lo chestha, topic cheppu.")
