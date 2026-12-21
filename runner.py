@@ -735,11 +735,16 @@ async def samecode_job(j, wa, note):
         name = re.sub(r"[^a-z0-9-]", "", os.path.splitext(os.path.basename(path))[0].lower())[:60]
         sha = hashlib.sha256(open(path, "rb").read()).hexdigest()[:16]
         up = fit_size(path, 23)
-        rr = httpx.post(f"{WORKER}/api/runner/result",
-                        params={"job": JOB, "name": name,
-                                "note": f"Same-code output {i+1}/{len(outs)}: {name}.mp4 sha256:{sha} — nee code as-it-is run chesa."[:290]},
-                        content=open(up, "rb").read(),
-                        headers={"x-runner-key": KEY, "content-type": "video/mp4"}, timeout=300)
+        rr = None
+        for _try in range(3):
+            rr = httpx.post(f"{WORKER}/api/runner/result",
+                            params={"job": JOB, "name": name,
+                                    "note": f"Same-code output {i+1}/{len(outs)}: {name}.mp4 sha256:{sha} — nee code as-it-is run chesa."[:290]},
+                            content=open(up, "rb").read(),
+                            headers={"x-runner-key": KEY, "content-type": "video/mp4"}, timeout=300)
+            if rr.status_code == 200:
+                break
+            time.sleep(20)
         print("samecode upload", name, rr.status_code, sha)
         if rr.status_code == 200:
             delivered.append(name); mark_result_delivered()
