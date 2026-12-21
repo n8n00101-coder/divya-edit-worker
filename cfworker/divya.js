@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-21-routea-chain-15";
+const JULIE_BUILD = "2026-12-21-runnerclaim-16";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -12895,14 +12895,20 @@ async function setupDispatch(env, job, provider, browser, hostOrigin) {
   // silent" — live 2026-11-16 a job queued 36 min was declared
   // stalled and its chain deleted while the run waited legitimately.
   // Best-effort: any failure here leaves the old upd-clock behaviour.
-  try {
-    const lr = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/setup.yml/runs?event=workflow_dispatch&per_page=10`, { headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" } });
-    if (lr.ok) {
-      const runs = (await lr.json()).workflow_runs || [];
-      const mine = runs.find((x) => Date.parse(x.created_at || "") >= t0 - 10000);
-      if (mine) return { ok: true, runId: mine.id, runAt: Date.parse(mine.created_at) || t0, callbackHost: cbHost || "vars-fallback" };
-    }
-  } catch (e) { /* run capture is best-effort */ }
+  // dec21 runnerclaim: run list immediate ga kanipinchakapovachu (live
+  // Dec21 rendu Jina jobs ghRun null, runner fail ayina status queued
+  // lone strand) — bounded retry tho capture cheyu.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      if (attempt) await new Promise((s) => setTimeout(s, 1500));
+      const lr = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/setup.yml/runs?event=workflow_dispatch&per_page=5`, { headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" } });
+      if (lr.ok) {
+        const runs = (await lr.json()).workflow_runs || [];
+        const mine = runs.find((x) => Date.parse(x.created_at || "") >= t0 - 10000);
+        if (mine) return { ok: true, runId: mine.id, runAt: Date.parse(mine.created_at) || t0, callbackHost: cbHost || "vars-fallback" };
+      }
+    } catch (e) { /* run capture is best-effort */ }
+  }
   return { ok: true, callbackHost: cbHost || "vars-fallback" };
 }
 
@@ -19619,7 +19625,15 @@ async function setupWatchdog(env, n, chain) {
   if (!cur) return null;
   const last = cur.upd || cur.at || 0;
   const limit = cur.state === "paused" ? SETUP_STALE_PAUSED_MS : SETUP_STALE_RUNNING_MS;
-  if (Date.now() - last < limit) return null;
+  // dec21 runnerclaim: dispatched GitHub run completed-failure ayyi job
+  // inka queued/starting lone unte runner claim cheyyaledhu — 30-min
+  // stall varaku strand cheyyakunda ventane exact reason tho finalize.
+  let runDead = false;
+  if (cur.ghRun && cur.ghRun.id && ["queued", "running"].includes(cur.state) && (cur.upd || 0) <= (cur.at || 0) + 5000) {
+    const rs0 = await ghRunState(env, cur.ghRun.id).catch(() => null);
+    if (rs0 && rs0.status === "completed" && rs0.conclusion && rs0.conclusion !== "success") runDead = true;
+  }
+  if (!runDead && Date.now() - last < limit) return null;
   // v104 (chain robustness): before declaring a stall, ask GitHub
   // what the dispatched run is actually doing. A run still QUEUED
   // (repo congestion — live 2026-11-16: 36 min queued) is not a
@@ -19636,7 +19650,7 @@ async function setupWatchdog(env, n, chain) {
   }
   const mins = Math.max(1, Math.round((Date.now() - last) / 60000));
   const fin = { state: "stalled", done: chain.done || [], failed: chain.failed || [], skipped: (chain && chain.skipped) || null,
-    provider: cur.provider, note: (cur.note || "") + ` — runner nunchi ${mins} min nunchi update ledu (setup aagipoyindhi).`,
+    provider: cur.provider, note: (cur.note || "") + (runDead ? ` — runner-run-failed: GitHub setup run fail ayyindhi, job claim avvaledhu (run ${cur.ghRun.id}).` : ` — runner nunchi ${mins} min nunchi update ledu (setup aagipoyindhi).`),
     lastStep: cur.step || "", lastUrl: cur.url || "", at: Date.now(), geminiVerify: (chain && chain.geminiNeedsVerify) || null, failReason: (chain && chain.failReason) || null };
   // v50: persistence is best-effort. When the daily KV write quota is
   // exhausted, put() THROWS — that throw escaped setup/status as an

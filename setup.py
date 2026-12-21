@@ -115,7 +115,7 @@ WORKER = os.environ["WORKER_URL"].rstrip("/")
 KEY = os.environ["RUNNER_KEY"]
 JOB = os.environ["JOB"]
 PROVIDER = os.environ["PROVIDER"]
-H = {"x-runner-key": KEY}
+H = {"x-runner-key": KEY, "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"}  # dec21 runnerclaim: python UA ki workers.dev bot-block (403/1010) — runner job fetch/progress reach avvaledhu, job queued lone strand
 
 # v81 chain order: the original brain providers + server first (their
 # proven order), then more free chat/vision providers, then search
