@@ -115,5 +115,34 @@ const tasksOf = n => [...store.keys()].filter(k => k.startsWith(`phonetask:${n}:
   check((app.match(/action\.action === "token_ready"/g) || []).length >= 2 && app.includes('"setup/servers/token"'),
     "executor extracts token locally + seals via token endpoint");
 }
+{ const u = freshUser();
+  // dec21 serverfix live root 1: account-create wording + server order,
+  // no service named -> Cloudflare own-server, never account-which.
+  const r = await chat(u, "Naa kosam oka own server setup cheyu A to Z, nuvve account create chesi server ready chesi naaku connect cheyu, nenu em cheyyanu");
+  const ts = tasksOf(u.num).filter(t => t.kind === "cf-own-server");
+  check(r.json.intent === "server" && r.json.setup_started === true && r.json.executor === "mini" && !!r.json.phone_task && ts.length === 1 && ts[0].executor === "mini",
+    "server+account-create order -> server intent, mini executor named, task created", r.json);
+  const pt = await call("GET", "/api/phone-task", undefined, { authorization: `Bearer ${u.tok}` });
+  check(pt.json.task && pt.json.task.kind === "cf-own-server" && pt.json.task.executor === "mini" && pt.json.task.waitingReason === "waiting-for-mini-executor",
+    "plain phone-task poll sees cf-own-server task + executor + waiting reason", pt.json);
+  // dec21 serverfix live root 2: mini never claims (8+ min, no steps)
+  // -> setup/status dispatches setup-runner route, job is real.
+  const t0 = ts[0]; t0.createdAt = Date.now() - 9 * 60000;
+  store.set(`phonetask:${u.num}:${t0.id}`, JSON.stringify(t0));
+  const st = await call("GET", "/api/setup/status", undefined, { authorization: `Bearer ${u.tok}` });
+  const jobs = jobsOf(u.num, "cloudflare");
+  check(st.json.executor === "setup-runner" && !!st.json.runnerJob && jobs.length === 1 && jobs[0].serverOnly === true && jobs[0].noAccountCreate === false,
+    "unclaimed mini task -> runner fallback job dispatched, executor surfaced", { st: { executor: st.json.executor, runnerJob: st.json.runnerJob, state: st.json.state }, jobs: jobs.map(j => j.state) });
+  const t1 = rec(`phonetask:${u.num}:${t0.id}`);
+  check(t1.state === "failed" && /superseded-by-setup-runner/.test(t1.failReason || ""), "mini task superseded only after runner job exists", t1);
+}
+{ const u = freshUser();
+  const r = await chat(u, "oka kotha account create cheyu");
+  check(r.json.intent === "account-which" && tasksOf(u.num).length === 0, "bare account-create still asks which service", r.json);
+  const r2 = await chat(u, "server setup cheyyaku");
+  check(r2.json.intent !== "server" && tasksOf(u.num).filter(t => t.kind === "cf-own-server").length === 0, "negated server order starts nothing", r2.json);
+  const r3 = await chat(u, "minecraft server setup cheyu");
+  check(r3.json.intent !== "server" && tasksOf(u.num).filter(t => t.kind === "cf-own-server").length === 0, "game server order starts no own-server setup", r3.json);
+}
 console.log(`\nownserver: ${passes} PASS, ${fails} FAIL`);
 process.exit(fails ? 1 : 0);

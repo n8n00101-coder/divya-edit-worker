@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-21-agentmail-20";
+const JULIE_BUILD = "2026-12-21-serverfix-21";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -5289,7 +5289,8 @@ async function appApi(req, env, url, ctx) {
   // chat ("open Insta and search ... and show me") becomes a phone task
   // driven by the bubble driver loop — not a one-shot "open" action.
   if (p === "phone-task" && req.method === "POST") { const t = await chatPhoneTaskCreate(env, u.n, (body && body.goal) || ""); if (!t) return appJson(req, { ok: false, error: "bad_goal" }, 400); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); }
-  if (p === "phone-task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await sixPhoneTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "chat") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); } const anyKind = url.searchParams.get("any") === "1"; let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); const names = (l.keys || []).map(k => k.name); const got = env.KV.mget ? await env.KV.mget(names) : {}; for (const nm of names) { const t = parseRec(got[nm] != null ? got[nm] : await env.KV.get(nm)); if (t && t.id && (anyKind ? t.kind !== "video-learn" : t.kind === "chat")) tasks.push(t); } } catch {} tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); const active = tasks.find(t => t.state !== "done" && t.state !== "failed") || (anyKind ? null : tasks[0] || null); const base = active && (active.kind === "cf-prepare" || active.kind === "cf-own-server") ? "setup/servers/phone-task" : "phone-task"; return appJson(req, { ok: true, task: base === "phone-task" ? chatPhoneTaskPublic(active) : sixPhoneTaskPublic(active), base }); } // 2026-12-19 quota audit: mget batch (was list + up to 20 single DO gets per poll, x2 endpoints every 15s idle) + ?any=1 combined poll so the app makes ONE call with a base hint
+  if (p === "phone-task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await sixPhoneTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "chat") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); } const anyKind = url.searchParams.get("any") === "1"; let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); const names = (l.keys || []).map(k => k.name); const got = env.KV.mget ? await env.KV.mget(names) : {}; for (const nm of names) { const t = parseRec(got[nm] != null ? got[nm] : await env.KV.get(nm)); if (t && t.id && (anyKind ? t.kind !== "video-learn" : (t.kind === "chat" || t.kind === "cf-own-server" || t.kind === "cf-prepare"))) tasks.push(t); } } catch {} tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); const active = tasks.find(t => t.kind === "chat" && t.state !== "done" && t.state !== "failed") || tasks.find(t => t.state !== "done" && t.state !== "failed") || (anyKind ? null : tasks.find(t => t.kind === "chat") || null); // dec21 serverfix: plain poll hid cf-own-server tasks (phoneTask null while queued) — chat keeps priority, server task is visible with its executor
+  const base = active && (active.kind === "cf-prepare" || active.kind === "cf-own-server") ? "setup/servers/phone-task" : "phone-task"; return appJson(req, { ok: true, task: base === "phone-task" ? chatPhoneTaskPublic(active) : sixPhoneTaskPublic(active), base }); } // 2026-12-19 quota audit: mget batch (was list + up to 20 single DO gets per poll, x2 endpoints every 15s idle) + ?any=1 combined poll so the app makes ONE call with a base hint
   if (p === "phone-task/step" && req.method === "POST") { const r = await chatPhoneTaskStep(env, u, body); return appJson(req, r, r.ok ? 200 : 400); }
   if (p === "phone-task/result" && req.method === "POST") { const r = await chatPhoneTaskResult(env, u.n, body); return appJson(req, r, r.ok ? 200 : 400); }
   if (p === "session/refresh" && req.method === "POST") { await env.KV.put(`sess:${u.tok}`, u.sessVal, { expirationTtl: 86400 * 30 }); return appJson(req, { ok: true, ttl_days: 30 }); } // v220 sliding session: active users never hit a fixed 30-day wall (client calls at most daily)
@@ -19245,7 +19246,14 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // service named) created a vague queued mini task that can never
   // run. Ask which service first; no phone task until named.
   { const lt = String(raw || "").toLowerCase();
-    if (/\baccounts?\b/.test(lt) && /\b(create|open|signup|sign\s*up|register|kotha)\b/.test(lt)
+    // dec21 serverfix: "own server setup cheyu, account create chesi
+    // ready cheyu" (no service named) hit account-which and setup
+    // never started. A server order defaults to Cloudflare own-server
+    // setup — the account in it is Julie's to create there, never a
+    // which-service question. Same for any explicit setup kind.
+    if (!(it && ["server","six-servers","fullstack","supabase","keys","multicloud"].includes(it.kind))
+      && !(/\bservers?\b/.test(lt) && /\b(setup|provision|create|cheyu|cheyyi|start|ready)\b/.test(lt) && !/\b(minecraft|game|gaming|discord|terraria|roblox)\b/.test(lt))
+      && /\baccounts?\b/.test(lt) && /\b(create|open|signup|sign\s*up|register|kotha)\b/.test(lt)
       && !/\b(cloudflare|supabase|github|groq|gemini|instagram|insta|youtube|yt|gmail|google|facebook|whatsapp|telegram|twitter|vercel|netlify|render|kaggle|hugging\s*face|openrouter|cerebras|mistral|cohere|together|fireworks|deepseek|openai|anthropic|claude|chatgpt|spotify|amazon|flipkart|zomato|swiggy|paytm|phonepe|bank)\b/.test(lt)
       && !/\b(vaddu|oddu|cheyyaku|cheyyoddu|kaadhu|stop|cancel|never|status|ayindha)\b|don't/.test(lt))
       return { reply: en ? "Which service account should I create? Tell me the name (for example Cloudflare, Supabase, GitHub, Instagram) — then I will do the whole signup myself in my mini, you have nothing to do." : "Ye service account create cheyyali? Peru cheppu (example Cloudflare, Supabase, GitHub, Instagram) — tharvatha signup motham nene mini lo chestha, nuvvu em cheyyalsina pani ledhu.", intent: "account-which", pending: false }; }
@@ -19367,7 +19375,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     // 2026-12-15: "pending" must be a durable record, not just a flag
     // in this reply (needs-token / dispatch-failed were lost on reload).
     const pend = r && r.pending ? await chatPendingJob(env, u.n, "server", { request: raw.slice(0, 600), blocker: r.blocker || (r.needsToken ? "no_saved_account_details" : "setup_not_started"), needsToken: !!r.needsToken, nextStage: r.phoneTask ? "Julie signs in with saved account details in mini, creates+seals token, provision resumes" : r.needsToken ? "Julie obtains saved account details via identity micro-step, then signs in herself" : "retry the one authorized server setup" }) : null;
-    return { reply: (r && r.error) || (en ? "Server setup did not start." : "Server setup start avvaledu."), intent: "server", setup_started: !!(r && r.phoneTask), pending: !!(r && r.pending), ...(pend ? { pending_job: pend.id } : {}), needs_token: !!(r && r.needsToken), already_running: !!(r && r.alreadyRunning), ...(r && r.phoneTask ? { action: { type: "phonetask", id: r.phoneTask, goal: "Cloudflare server setup: sign in with saved account details in mini, create+seal token, provision resumes" } } : {}) }; // dec20 route-B: server chat return dropped the phoneTask action (keys path included it), so the mini never received the task
+    return { reply: (r && r.error) || (en ? "Server setup did not start." : "Server setup start avvaledu."), intent: "server", setup_started: !!(r && r.phoneTask), executor: (r && r.phoneTask) ? "mini" : "none", phone_task: (r && r.phoneTask) || null, waiting_reason: (r && r.phoneTask) ? "waiting-for-mini-executor" : ((r && r.blocker) || "setup_not_started"), pending: !!(r && r.pending), ...(pend ? { pending_job: pend.id } : {}), needs_token: !!(r && r.needsToken), already_running: !!(r && r.alreadyRunning), ...(r && r.phoneTask ? { action: { type: "phonetask", id: r.phoneTask, goal: "Cloudflare server setup: sign in with saved account details in mini, create+seal token, provision resumes" } } : {}) }; // dec20 route-B: server chat return dropped the phoneTask action (keys path included it), so the mini never received the task
   }
   if (it.kind === "six-servers") {
     // SAFE DEPLOY: never start the six-account loop, even with logins
@@ -21858,9 +21866,41 @@ async function ownServerPhoneTaskCreate(env, u, email, serverName) {
     const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 });
     for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.kind === "cf-own-server" && t.state !== "done" && t.state !== "failed") { if (Date.now() - (t.updatedAt || t.createdAt || 0) < 6 * 3600e3 || t.step === "ask_human") return t; t.state = "failed"; t.failReason = "stuck timeout — superseded by a fresh order"; await sixPhoneTaskPut(env, u.n, t).catch(() => {}); } } // Audit-C: a dead task is not "already running"
   } catch {}
-  const t = { id: sixPhoneTaskId(), kind: "cf-own-server", accountIdx: -1, accountId: "own", sub, email: creds.email, credSource: creds.source, state: "queued", step: "", steps: [], failReason: "", createdAt: Date.now(), updatedAt: Date.now() };
+  const t = { id: sixPhoneTaskId(), kind: "cf-own-server", accountIdx: -1, accountId: "own", sub, email: creds.email, credSource: creds.source, state: "queued", step: "", steps: [], failReason: "", executor: "mini", waitingReason: "waiting-for-mini-executor", createdAt: Date.now(), updatedAt: Date.now() }; // dec21 serverfix: executor named on the record — queued mini work is never an anonymous stall
   await env.KV.put(`phonetask:${u.n}:${t.id}`, JSON.stringify(t), { expirationTtl: 86400 * 7 });
   return t;
+}
+// dec21 serverfix (Ajju: ekkada aagina solution tho malli try):
+// mini task queued with NO step for 8+ min = no mini executor claimed
+// it (fresh/web user has no native shell). Never sit stalled: Julie
+// herself dispatches the setup-runner Cloudflare flow as the next
+// route (explicit own-server order + recorded server consent =
+// termsConsent; account create/sign-in with the sealed setup
+// password, token create, deploy, register). Mini task is superseded
+// only when a real runner job exists. Throttled one attempt/30min.
+async function ownServerRunnerFallback(env, n, email, serverName, task) {
+  try {
+    if (!env.GH_TOKEN || !env.GH_REPO) return null;
+    const chain0 = parseRec(await env.KV.get(`setupchain:${n}`));
+    const cj0 = chain0 && chain0.current ? parseRec(await env.KV.get(`setupjob:${chain0.current}`)) : null;
+    if (cj0 && ["queued", "running", "paused"].includes(cj0.state)) return null;
+    const marker = parseRec(await env.KV.get(`ownrunner:${n}`)) || {};
+    if (marker.at && Date.now() - marker.at < 30 * 60000) return null;
+    const consent = parseRec(await env.KV.get(`setupconsent:${n}`));
+    if (!consent || !/server/.test(String(consent.scope || ""))) return null;
+    const creds = await ownServerCreds(env, { n, acct: { email } }, email).catch(() => null);
+    if (!creds) return null;
+    const seed = { user: n, acct: { email: creds.email }, sessTok: "", sessVal: "", keys: {}, umodel: "", umem: "", h: "", hmem: "", instr: "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "", ghToken: env.GH_TOKEN || "", ghRepo: env.GH_REPO || "", setupRef: env.SETUP_REF || "", servers: (await env.KV.get(`servers:${n}`).catch(() => null)) || "", consent: (await env.KV.get(`setupconsent:${n}`).catch(() => null)) || "", plan: "", tokpool: "" };
+    const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email: creds.email, serverName: serverName || "julie-own-test", update: false, pass: creds.pass, at: Date.now(), browser: "profile", userName: "", userPhone: "", startId: null, serverOnly: true, noAccountCreate: false, explicitSingle: true, termsConsent: true, hostOrigin: String(globalThis.__julieSelfOrigin || ""), seed };
+    await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+    await env.KV.put(`ownrunner:${n}`, JSON.stringify({ at: Date.now(), via: "mini-unclaimed-fallback" }), { expirationTtl: 86400 });
+    const next = await setupStartNext(env, n).catch(() => null);
+    if (next && next.job) {
+      if (task && task.id) { try { const t2 = await sixPhoneTaskGet(env, n, task.id); if (t2 && t2.state !== "done" && t2.state !== "failed" && !(t2.steps || []).length) { t2.state = "failed"; t2.failReason = "superseded-by-setup-runner (mini executor claim cheyyaledhu, runner route start chesa)"; t2.waitingReason = ""; await sixPhoneTaskPut(env, n, t2); } } catch {} }
+      return next.job;
+    }
+    return null;
+  } catch { return null; }
 }
 async function sixPhoneTaskCreate(env, n, idx) {
   if (MULTI_ACCOUNT_SETUP_DISABLED) return null;
@@ -21875,7 +21915,7 @@ async function sixPhoneTaskGet(env, n, id) { return parseRec(await env.KV.get(`p
 async function sixPhoneTaskPut(env, n, t) { t.updatedAt = Date.now(); await env.KV.put(`phonetask:${n}:${t.id}`, JSON.stringify(t), { expirationTtl: 86400 * 7 }); }
 function sixPhoneTaskPublic(t) {
   if (!t) return null;
-  return { id: t.id, kind: t.kind, accountIdx: t.accountIdx, accountId: t.accountId || "", sub: t.sub, email: t.email || "", state: t.state, step: t.step || "", failReason: t.failReason || "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
+  return { id: t.id, kind: t.kind, accountIdx: t.accountIdx, accountId: t.accountId || "", sub: t.sub, email: t.email || "", state: t.state, step: t.step || "", failReason: t.failReason || "", executor: t.executor || "mini", waitingReason: (t.state === "queued" && !(t.steps || []).length) ? (t.waitingReason || "waiting-for-mini-executor") : "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
 }
 function sixRedactSnapshot(text) {
   // Belt and braces (the app redacts first): a token-like string must
@@ -22344,7 +22384,7 @@ async function serversProvision(env, u, body, lang) {
     // it, and provision resumes automatically. User involvement: none,
     // except a true identity Yes/OTP if Cloudflare itself demands it.
     const task = await ownServerPhoneTaskCreate(env, u, email, serverName).catch(() => null);
-    if (task) return { ok: false, pending: true, needsToken: false, allowSaved: true, phoneTask: task.id, serverName, blocker: "julie_creating_token_from_saved_login", error: en ? "Server setup is my work — I am using the account details already saved with me, signing in myself in my mini, creating the token and sealing it, then I will build the server. You don't need to do anything; OTP from your connected email and Yes clicks are mine too." : "Server setup naa pani — naa daggara already save ayina nee account details tho nene mini lo sign-in chesi, token create chesi sealed ga save chesi, server build chestha. Nuvvu em cheyyalsina pani ledhu; OTP connected email nunchi nene chadivi enter chestha, Yes clicks kuda naave." };
+    if (task) return { ok: false, pending: true, needsToken: false, allowSaved: true, phoneTask: task.id, executor: "mini", waitingReason: "waiting-for-mini-executor", serverName, blocker: "julie_creating_token_from_saved_login", error: en ? "Server setup is my work — I am using the account details already saved with me, signing in myself in my mini, creating the token and sealing it, then I will build the server. You don't need to do anything; OTP from your connected email and Yes clicks are mine too." : "Server setup naa pani — naa daggara already save ayina nee account details tho nene mini lo sign-in chesi, token create chesi sealed ga save chesi, server build chestha. Nuvvu em cheyyalsina pani ledhu; OTP connected email nunchi nene chadivi enter chestha, Yes clicks kuda naave." };
     return { ok: false, pending: true, needsToken: true, allowSaved: true, blocker: "mini_task_not_created", error: en ? "Server setup did not start yet — I could not create my mini task just now, so nothing is running and I won't fake it. It stays saved as my work and I retry myself; you don't need to do anything." : "Server setup inka start avvaledu — naa mini task ippudu create avvaledu, andhuke emi nadavatledhu, fake cheppanu. Idhi naa pani ga save ayyindhi, nene malli try chestha; nuvvu em cheyyalsina pani ledhu." };
   }
   await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: mergeConsentScope(standing && standing.scope, "server"), kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true }), providers: ["cloudflare"], email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 });
@@ -22474,6 +22514,13 @@ async function appSetupUser(req, env, u, p, body, lang) {
       let serverTask = null;
       try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && (t.kind === "cf-own-server" || t.kind === "cf-prepare") && t.state !== "done" && t.state !== "failed") { serverTask = t; break; } } } catch {}
       if (serverTask) state = "running";
+      // dec21 serverfix: queued mini task, no step, 8+ min = executor
+      // never claimed. Dispatch the runner route right here (throttled
+      // inside) instead of reporting "running" forever; status then
+      // shows the real job, or the honest waiting reason.
+      let runnerJob = null;
+      if (serverTask && serverTask.state === "queued" && !(serverTask.steps || []).length && Date.now() - (serverTask.createdAt || 0) > 8 * 60000)
+        runnerJob = await ownServerRunnerFallback(env, u.n, serverTask.email || (u.acct && u.acct.email) || "", serverTask.sub || "julie-own-test", serverTask).catch(() => null);
       const keysQueue = parseRec(await env.KV.get(`keysqueue:${u.n}`).catch(() => null));
       let keysTask = null;
       try { if (keysQueue && keysQueue.currentTask) keysTask = parseRec(await env.KV.get(`phonetask:${u.n}:${keysQueue.currentTask}`)); } catch {}
@@ -22485,7 +22532,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
       try { auto = await maybeAutoCheck(env, u.n, (u.acct && u.acct.email) || "", false); } catch {}
       try { await scoutSweep(env, false); } catch {} // v91: model scout piggyback (24h global throttle inside)
       const autoLog = await autoLogRead(env, u.n).catch(() => []);
-      return { ok: true, active: !!((browse && browse.active) || serverTask || keysTask), serverTask: serverTask ? sixPhoneTaskPublic(serverTask) : null, keysTask: keysTask ? sixPhoneTaskPublic(keysTask) : null, consent: !!consent, keysQueue, finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
+      return { ok: true, active: !!((browse && browse.active) || serverTask || keysTask), executor: runnerJob ? "setup-runner" : serverTask ? "mini" : keysTask ? "mini" : null, runnerJob: runnerJob || null, waitingReason: runnerJob ? "" : serverTask && serverTask.state === "queued" && !(serverTask.steps || []).length ? "waiting-for-mini-executor" : "", serverTask: serverTask ? sixPhoneTaskPublic(serverTask) : null, keysTask: keysTask ? sixPhoneTaskPublic(keysTask) : null, consent: !!consent, keysQueue, finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
     }
     let cur = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`)) : null;
     // v40 (R19): paused on email verification — try feeding the magic link
@@ -23074,7 +23121,7 @@ async function setupStartNext(env, n) {
   // account + securely saved key, and the chain moves on.
   {
     let safeOk = nextId === "gemini" || !!(chain.explicitSingle && chain.termsConsent && chain.providers.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(nextId)); // dec20 route-B/F: explicit one-provider Groq/Jina order only; every other provider/chain stays safe-gated
-    if (nextId === "cloudflare") { const f = await openKeyAny(env, n, "cloudflare", chain.email).catch(() => ({ key: "" })); safeOk = !!f.key; }
+    if (nextId === "cloudflare") { const f = await openKeyAny(env, n, "cloudflare", chain.email).catch(() => ({ key: "" })); safeOk = !!f.key || !!(chain.explicitSingle && chain.termsConsent && chain.serverOnly && chain.providers.length === 1); } // dec21 serverfix: explicit own-server order + recorded consent may drive the runner Cloudflare flow when mini never claims; every other chain stays token-only
     if (!safeOk) {
       // dec20: batch every remaining safe-blocked provider (no stored
       // key in the snapshot) in ONE pass — recursing per provider
