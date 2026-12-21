@@ -709,6 +709,7 @@ async def template_job(j, wa, note):
     # Casual script: groq brain, deterministic fallback. Lines carry
     # Romanized caption + Telugu-script TTS for Alia te_alia.
     title, lines = None, None
+    print("template script start", flush=True)
     try:
         import concurrent.futures as _cf
         _ex = _cf.ThreadPoolExecutor(max_workers=1)
@@ -741,6 +742,7 @@ async def template_job(j, wa, note):
         ]
     wd = os.path.join(os.environ.get("DATA_DIR", "/tmp/divya"), f"template_{JOB}")
     os.makedirs(wd, exist_ok=True)
+    print("template script ready", title, len(lines), flush=True)
     from engines.alia_voice import synth as alia_synth
     voice, beats, total = alia_synth([x["tts"] for x in lines],
                                      os.path.join(wd, "vo"), speed=1.2)
