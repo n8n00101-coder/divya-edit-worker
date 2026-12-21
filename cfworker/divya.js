@@ -13526,7 +13526,7 @@ async function appDataHandle(env, req, url) {
   if (req.method === 'DELETE') { await env.KV.delete(key); return J({ ok:true, deleted: rid }); }
   return J({ ok:false, error:'method' }, 405);
 }
-function isShopOrder(order) { return !isRideOrder(order) && /\b(shop|store|customers?|orders?|booking|billing|stock|food|grocery|groceries|restaurant|pharmacy|kirana|tiffin|biryani|meals?)\b/i.test(orderText(order)); } // dec21 live: "ride booking app" hit shop via "booking", htmlAppCheck demanded shop elements, ride frontend blocked app_check_failed; dec21 loop live: "food delivery app" never qualified for template delivery, stayed building with no link/proof — catalog apps (food/grocery/restaurant/pharmacy) are shop-shaped
+function isShopOrder(order) { return !isRideOrder(order) && /\b(shop|store|customers?|orders?|booking|billing|stock|food|grocery|groceries|restaurant|pharmacy|clinic|doctor|hospital|kirana|tiffin|biryani|meals?)\b/i.test(orderText(order)); } // dec21 live: "ride booking app" hit shop via "booking", htmlAppCheck demanded shop elements, ride frontend blocked app_check_failed; dec21 loop live: "food delivery app" never qualified for template delivery, stayed building with no link/proof — catalog apps (food/grocery/restaurant/pharmacy) are shop-shaped
 
 // ===== APP BUILD PROCEDURE — Julie training (Ajju 2026-12-19) =====
 // Nerchukoo Julie: app ante REAL app. Zomato/Swiggy level undali.
@@ -13578,6 +13578,7 @@ function shopAppName(order) {
   if (/\b(movie|cinema|ticket)\b/i.test(t)) return 'Mana Tickets';
   if (/\b(grocery|groceries|kirana)\b/i.test(t)) return 'Mana Grocery';
   if (/\bpharmacy\b/i.test(t)) return 'Mana Pharmacy';
+  if (/\b(clinic|doctor|hospital)\b/i.test(t)) return 'Mana Clinic'; // dec21 loop live: doctor appointment clinic app got no category name
   if (/\b(food|hotel|restaurant|biryani|tiffin|meals?)\b/i.test(t)) return 'Mana Food';
   return 'Mana Shop';
 }
