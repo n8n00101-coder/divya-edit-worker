@@ -5033,6 +5033,92 @@ def flow_agentmail(page, job, cfg):
     return _fail(f"AgentMail agent signup avvaledu — {last}", extra={"no_retry": True})
 
 
+def _github_username(job, email):
+    """Deterministic designated username from the job email local part
+    (plus-alias stripped) + job suffix — same job retries reuse it, so
+    a partial signup is resumed, not duplicated. GitHub rules: 1-39
+    chars, alphanumerics/single hyphens, no leading/trailing hyphen."""
+    base = re.sub(r"[^a-z0-9]+", "-", str(email or "").split("@")[0].split("+")[0].lower()).strip("-")
+    base = re.sub(r"-{2,}", "-", base)[:24].strip("-") or "julie-user"
+    suffix = re.sub(r"[^a-z0-9]", "", str(job.get("job") or "").lower())[:6]
+    return (base + ("-" + suffix if suffix else ""))[:39].strip("-")
+
+
+def flow_github(page, job, cfg):
+    """GitHub account-only (dec22 githubacct): Julie herself creates
+    the account in the user's OWN designated identity (job email +
+    sealed setup password riding the job; password never printed/
+    logged/saved here) on github.com/signup — email -> password ->
+    username -> email-preferences steps. The verify step (Octocaptcha
+    puzzle / captcha) is NEVER solved: maybe_captcha teach-first pause
+    first, puzzle text = labelled captcha:fallback wall. Email
+    confirmation = pause_for_email_verify (Worker feeds the link from
+    the connected inbox). No API key/token is created — account only,
+    _ok carries the username in extra. Existing account (email taken)
+    = sign-in route with the same sealed password."""
+    name = cfg["name"]
+    email = str(job.get("email") or "").strip()
+    password = str(job.get("pass") or "")
+    if not email or "@" not in email or not password:
+        return _fail(f"{name} — designated account email/password job lo ledhu, account create cheyyaledhu (step: identity). Nee own email tho malli order cheppu.",
+                     extra={"no_retry": True})
+    username = _github_username(job, email)
+    progress("running", "signup", f"{name} — nee own email tho account create chesthunna.", cfg["url"])
+    if not goto(page, cfg["url"]):
+        return _fail(f"{name} sign-up page load avvaledu — site open avvaledu (step: sign-up page, {cfg['url']}). Malli order cheppu, nene retry chestha.")
+    page.wait_for_timeout(3000)
+    for step in range(10):
+        if check_stop():
+            return _stopped()
+        maybe_captcha(page)  # teach-first pause; never solved here
+        url = (page.url or "").split("?")[0]
+        if _page_says(page, ["verify your account", "please verify", "solve this puzzle",
+                             "verify that you are human", "are you a robot"]):
+            # Octocaptcha-style puzzle: teach-first ask, then labelled
+            # fallback wall — no solver, no bypass.
+            r = await_user_input(page, "captcha",
+                                 "GitHub verify puzzle vachindhi — idhi captcha laantidhi, nene solve cheyyanu. Modata nerpistha: screen lo chupinche puzzle ki correct answer okkati select cheyyali. Nuvvu answer cheppina nene enter chestha; raadhu ante 'raadhu' cheppu, nene vere vidhanam try chestha.")
+            raise SetupSafetyStop("captcha:fallback",
+                                  "GitHub verify puzzle wall — teach-first ask tarvatha kuda complete avvaledu, account create avvaledu. Malli order cheppu, nene vere vidhanam try chestha.")
+        if _page_says(page, ["verify your email", "check your email", "confirm your email",
+                             "we sent a verification", "launch code"]):
+            progress("paused", "verify-email", f"{name} confirmation kosam wait chesthunna — connected Gmail nunchi nene theesi open chestha.", page.url, reason="email", verify_wait=True)
+            if pause_for_email_verify(page, job, cfg):
+                return _ok(extra={"created": True, "username": username})
+            return _fail(f"{name} account create ayyindhi kaani email confirmation complete avvaledu — connected Gmail grant ledhu leda link/code raaledhu (step: email confirmation). Gmail connect chesi malli order cheppu, nene sign-in tho continue chestha.",
+                         extra={"no_retry": True, "username": username})
+        if url.rstrip("/") in ("https://github.com", "https://github.com/dashboard") or "/welcome" in url or "/onboarding" in url:
+            return _ok(extra={"created": True, "username": username})
+        err = _submit_error(page)
+        if err and ("already" in err.lower() or "taken" in err.lower()):
+            if "email" in err.lower() and try_login(page, job, cfg):
+                return _ok(extra={"created": False, "existing": True, "username": username})
+            return _fail(f"{name} sign-up aagindhi: {err[:200]} (step: sign-up submit). Malli order cheppu, nene vere vidhanam try chestha.",
+                         extra={"no_retry": True})
+        filled = False
+        if _visible(page, ["input#email", "input[name='user[email]']"]):
+            filled = fill(page, ["input#email", "input[name='user[email]']"], email) or filled
+        if _visible(page, ["input#password", "input[name='user[password]']"]):
+            filled = fill(page, ["input#password", "input[name='user[password]']"], password) or filled
+        if _visible(page, ["input#login", "input[name='user[login]']"]):
+            filled = fill(page, ["input#login", "input[name='user[login]']"], username) or filled
+        # Email-preferences step: answer "n" (no marketing mail).
+        if _visible(page, ["input#opt_in"]):
+            filled = fill(page, ["input#opt_in"], "n") or filled
+        tick_consent(page, job)
+        if not click(page, ["button:has-text('Continue')", "button:has-text('Create account')",
+                            "button[type='submit']"]):
+            if filled:
+                page.wait_for_timeout(2000)
+                continue
+            return _fail(f"{name} sign-up form kanipinchaledhu (step: sign-up form, {url}). Malli order cheppu, nene vere vidhanam try chestha.",
+                         extra={"no_retry": True})
+        page.wait_for_timeout(3500)
+    return _fail(f"{name} sign-up steps complete avvaledu (step: sign-up, {(page.url or '').split('?')[0]}). Malli order cheppu, nene sign-in route tho retry chestha.",
+                 extra={"no_retry": True, "username": username})
+
+
+
 FLOWS = {
     "groq": {"name": "Groq", "url": "https://console.groq.com/signup",
              "login_url": "https://console.groq.com/login",
@@ -5169,6 +5255,11 @@ FLOWS = {
     # creates the user's own Kaggle account (their identity, OTP/captcha
     # via the in-chat ask), completes phone verification, creates the API
     # token and seals the kaggle.json payload {"user","key"} as the key.
+    # dec22 githubacct: account-only, no key — flow_github.
+    "github": {"name": "GitHub", "url": "https://github.com/signup",
+               "login_url": "https://github.com/login",
+               "keys_url": "https://github.com/settings/tokens", "flow": "github",
+               "key_patterns": [r"(ghp_[A-Za-z0-9]{20,})"]},
     "kaggle": {"name": "Kaggle", "url": "https://www.kaggle.com/account/login",
                "login_url": "https://www.kaggle.com/account/login",
                "keys_url": "https://www.kaggle.com/settings", "flow": "kaggle",
@@ -5254,7 +5345,7 @@ def run_flow(page, job, cfg):
         # and similar walls show on FIRST load. Give the page ~6s to
         # clear a managed challenge; if the wall persists, fail in
         # seconds (no_retry) instead of grinding through the whole flow.
-        if flow in ("cloudflare", "token", "email", "pexels", "mistral", "jina", "resend", "brevo", "kaggle", "supabase"):
+        if flow in ("cloudflare", "token", "email", "pexels", "mistral", "jina", "resend", "brevo", "kaggle", "supabase", "github"):
             try:
                 if not goto(page, cfg["url"], tries=1):
                     raise RuntimeError("entry preload failed")
@@ -5304,6 +5395,8 @@ def run_flow(page, job, cfg):
             return flow_brevo(page, job, cfg)
         if flow == "kaggle":
             return flow_kaggle(page, job, cfg)
+        if flow == "github":
+            return flow_github(page, job, cfg)
         return flow_email_signup(page, job, cfg)
     except WallHit as w:
         return _fail(f"{cfg['name']} security wall ({w}) — Take Control tho nuvve okkasari sign in cheyyi, tarvatha Julie ne continue chesthundhi.", extra={"no_retry": True, "wall": str(w)})

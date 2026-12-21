@@ -3929,7 +3929,7 @@ function permScopeCovers(cls, scope) {
 // invent the old broad accounts+keys+captchas+server scope.
 const PENDING_ASK_FRESH_MS = 1800 * 1000;
 const SCOPED_CONSENT_FRESH_MS = 5 * 60 * 1000;
-const CHAT_CONSENT_SCOPE = { keys: "keys", server: "server", "six-servers": "server" };
+const CHAT_CONSENT_SCOPE = { keys: "keys", server: "server", "six-servers": "server", account: "account" }; // dec22 githubacct: explicit account-only order is its own scoped consent
 function freshPendingAsk(ask) {
   const at = Number(ask && ask.at);
   const age = Date.now() - at;
@@ -7453,7 +7453,7 @@ function setupProviderInText(text) {
   const t = " " + String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, " ") + " ";
   for (const a of Object.keys(SETUP_PROVIDER_ALIASES)) if (t.includes(" " + a + " ")) return SETUP_PROVIDER_ALIASES[a];
   const ids = new Set([...Object.keys(SETUP_PROVIDERS), ...WA_SETUP_PROVIDERS]);
-  for (const id of ids) if (t.includes(" " + id + " ")) return id;
+  for (const id of ids) { if (typeof ACCOUNT_RUNNER_PROVIDERS !== "undefined" && ACCOUNT_RUNNER_PROVIDERS[id] && !/\b(keys?|token)\b/.test(t)) continue; if (t.includes(" " + id + " ")) return id; } // dec22 githubacct: account-only service name alone is not a keys order
   return null;
 }
 async function providerSetupStateReply(env, n, id, lang, text) {
@@ -9118,14 +9118,14 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   // WA_SETUP_PROVIDERS is the server step, so it runs only when named.
   const wanted = Array.isArray(onlyIds) && onlyIds.length ? onlyIds : scoped ? WA_SETUP_PROVIDERS.filter(id => id !== "cloudflare") : WA_SETUP_PROVIDERS;
   const ids = wanted.filter(id => SETUP_PROVIDERS[id]);
-  if (scoped && !validScopedChatConsent(scoped, "keys")) return "Ee setup order pathadhi leda clear ga ledu — em start cheyyaledhu. Kavali ante 'API keys setup cheyu' ani malli cheppu.";
+  if (scoped && !validScopedChatConsent(scoped, "keys") && !validScopedChatConsent(scoped, "account")) return "Ee setup order pathadhi leda clear ga ledu — em start cheyyaledhu. Kavali ante 'API keys setup cheyu' ani malli cheppu.";
   if (scoped && Array.isArray(scoped.providers) && scoped.providers.length && JSON.stringify(scoped.providers.filter(id => SETUP_PROVIDERS[id])) !== JSON.stringify(ids)) return "Ee setup order lo unna providers clear ga levu — em start cheyyaledhu.";
-  await env.KV.put(`setupconsent:${user}`, JSON.stringify(scoped ? { at: Date.now(), scope: mergeConsentScope(parseRec(await env.KV.get(`setupconsent:${user}`).catch(() => null))?.scope, "keys"), kind: "keys", scoped: true, via: scoped.source, providers: ids, email } : { at: Date.now(), scope: "accounts+keys+captchas+server", providers: ids, email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 }).catch(() => {}); // dec20: KV quota 429 must not 500 the keys order
+  await env.KV.put(`setupconsent:${user}`, JSON.stringify(scoped ? { at: Date.now(), scope: mergeConsentScope(parseRec(await env.KV.get(`setupconsent:${user}`).catch(() => null))?.scope, scoped.kind || "keys"), kind: scoped.kind || "keys", scoped: true, via: scoped.source, providers: ids, email } : { at: Date.now(), scope: "accounts+keys+captchas+server", providers: ids, email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 }).catch(() => {}); // dec20: KV quota 429 must not 500 the keys order
   const pass = (await openSetupPass(env, user).catch(() => "")) || setupPass();
   try { await env.KV.put(`upass:${user}`, JSON.stringify({ ct: await sealKey(env, user, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {}
   const idn = await waIdentityFor(env, user, email).catch(() => ({ name: "", phone: "" }));
   const wtConsent = parseRec(await env.KV.get(`wholetaskconsent:${user}`).catch(() => null));
-  const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, startId: null, via: "wa", reportInline: true, termsConsent: !!((wtConsent && wtConsent.termsConsent === true) || (opts.runnerSingle && ids.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(ids[0]) && scoped && validScopedChatConsent(scoped, "keys"))), explicitSingle: !!(opts.runnerSingle && ids.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(ids[0])), hostOrigin: String(opts.hostOrigin || globalThis.__julieSelfOrigin || "") }; // dec21 route-D: dispatch host rides the chain so runner callbacks return here // dec20 route-B/F: one-provider explicit order (Ajju okkoatiga) may drive the server-side setup browser; multi-provider chains stay safe-gated
+  const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, startId: null, via: "wa", reportInline: true, termsConsent: !!((wtConsent && wtConsent.termsConsent === true) || (opts.runnerSingle && ids.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(ids[0]) && scoped && (validScopedChatConsent(scoped, "keys") || validScopedChatConsent(scoped, "account")))), explicitSingle: !!(opts.runnerSingle && ids.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(ids[0])), hostOrigin: String(opts.hostOrigin || globalThis.__julieSelfOrigin || "") }; // dec21 route-D: dispatch host rides the chain so runner callbacks return here // dec20 route-B/F: one-provider explicit order (Ajju okkoatiga) may drive the server-side setup browser; multi-provider chains stay safe-gated
   await env.KV.put(`setupchain:${user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {}); // dec20 KV-quota guard
   await linkIdentities(env, { anyId: user, email }); // W2: phone + chain email are both known here — write the identity link
   await env.KV.delete(`wafeed:${user}`).catch(() => {}); // v111: a new job starts quiet — a feed never carries over
@@ -9133,6 +9133,7 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   if (!next.ok) { await env.KV.delete(`setupchain:${user}`).catch(() => {}); return "Setup check ayyindhi — save ayina authorized keys levu (setup machine start avvaledu, state save block ayyi undachu)."; } // dec20: arm the mini keys queue instead of a dead-end retry line
   if (next.done) { const fin = parseRec(await env.KV.get(`setupdone:${user}`)); const okN = fin && fin.keys ? Object.keys(fin.keys).length : 0;
     return okN ? `Setup check ayyindhi ✓ — save ayina authorized keys verify chesa (${okN} unnayi). Migatha providers ki nee own account sign-in okkasari nee phone lone cheyyi (password chat lo kaadhu); key nene theeskoni sealed ga save chesi verify chesi vadatha. Nenu provider accounts create cheyyanu.` : "Setup check ayyindhi — save ayina authorized keys levu, andhuke emi start cheyyaledhu. Nee own account sign-in okkasari nee phone lone cheyyi (password chat lo kaadhu); key nene theeskoni sealed ga save chesi verify chesi vadatha. Nenu provider accounts create cheyyanu."; }
+  if (opts.runnerSingle && ids.length === 1 && ids[0] === "github") return "Start chesa \u2713 — GitHub account okkate target. Naa setup browser lo nene nee own email tho GitHub account create chestha, password sealed ga naa daggare untundhi. Verify/captcha step vasthe teach-first ga ikkade cheptha, nene solve cheyyanu; progress ikkade cheptha.";
   if (opts.runnerSingle && ids.length === 1 && ids[0] === "jina") return "Start chesa \u2713 — Jina okkate target. naa setup browser lo nene jina.ai pages anni open chesi, account lekunda auto-issue aina free API key dorukuthundha ani try chesi, dorikithe sealed ga save chesi real embedding call tho verify chestha. Sign-in/captcha wall vasthe aa okka step teach-first ga ikkade cheptha, nene solve cheyyanu; progress ikkade cheptha.";
   if (opts.runnerSingle && ids.length === 1 && ids[0] === "supabase") return "Start chesa \u2713 — Supabase okkate target. Naa setup browser lo nene nee own email tho Supabase sign-in/create chesi, access token create chesi sealed ga save chesi verify chestha; tharvatha project + schema/Auth/RLS/storage + env wiring kuda nene chestha. OTP/confirmation link kosam nee Gmail connect ayyi unte nene theestha, connect lekapothe exact ga ikkade cheptha; captcha vasthe teach-first ga adugutha, nene solve cheyyanu. Progress ikkade cheptha.";
   if (opts.runnerSingle && ids.length === 1 && ids[0] === "agentmail") return "Start chesa \u2713 — AgentMail okkate target. AgentMail agent signup API tho nene naa own mailbox account create chesi (email verification/card/phone/captcha em ledhu), API key theeskoni sealed ga save chesi real inbox-list call tho verify chestha. Progress ikkade cheptha.";
@@ -12942,6 +12943,12 @@ const SETUP_PROVIDERS = {
   // supabaseTokenFor() reads, so project/schema/Auth/RLS/storage/env
   // wiring (supabaseEnsureSetup) then runs server-side as before.
   supabase: { name: "Supabase", site: "supabase.com", url: "https://supabase.com/dashboard/sign-up", flow: "supabase" },
+  // dec22 githubacct: generic account-creation provider — explicit
+  // account-only order drives setup-runner (flow_github) instead of
+  // the mini queue a fresh/web user cannot claim. Never in
+  // WA_SETUP_PROVIDERS/CHAIN_ORDER, never counted by needsSetup, no
+  // API key is created (account only, sealed setup password).
+  github: { name: "GitHub", site: "github.com", url: "https://github.com/signup", flow: "github" },
 };
 // dec20 route-F: explicit ONE-provider orders that may drive Julie's
 // server-side setup browser (setup.py runner) instead of the mini
@@ -12950,7 +12957,20 @@ const SETUP_PROVIDERS = {
 // free key on the product page, flow_jina reads it, test_key proves
 // it with a real embedding call, runner callback seals it). Every
 // other provider / multi-provider chain stays SAFE-gated.
-const RUNNER_SINGLE_PROVIDERS = ["groq", "jina", "agentmail", "supabase", "openrouter", "cohere", "sambanova", "fireworks", "nvidia", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "pexels", "resend", "brevo"]; // dec21 freekeys: Ajju anni free tiers try cheyinchu — one-by-one explicit order drives setup-runner for every no-card email-flow provider (card-wall together/cerebras + billing-wall mistral excluded) // dec21: + AgentMail + Supabase explicit orders (fresh web user has no mini executor)
+const RUNNER_SINGLE_PROVIDERS = ["github", "groq", "jina", "agentmail", "supabase", "openrouter", "cohere", "sambanova", "fireworks", "nvidia", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "pexels", "resend", "brevo"]; // dec21 freekeys: Ajju anni free tiers try cheyinchu — one-by-one explicit order drives setup-runner for every no-card email-flow provider (card-wall together/cerebras + billing-wall mistral excluded) // dec21: + AgentMail + Supabase explicit orders (fresh web user has no mini executor)
+// dec22 githubacct: generic account-only services with a setup-runner
+// flow. An explicit "<service> account create cheyu" order dispatches
+// to LOCAL_RUNNER/setup-runner when a setup machine is ready; other
+// services keep the mini route. Add a service here + flow_<id> in
+// setup.py + SETUP_PROVIDERS entry to extend — no new routing code.
+const ACCOUNT_RUNNER_PROVIDERS = { github: /\bgithub\b/ };
+function accountRunnerProvider(raw) {
+  const t = String(raw || "").toLowerCase();
+  if (!/\baccounts?\b/.test(t) || !/\b(create|open|signup|sign\s*up|register|kotha)\b/.test(t)) return null;
+  if (/\b(api\s*keys?|keys?|token|server|deploy|pages|repo|repository)\b/.test(t)) return null; // key/server orders keep their own machinery
+  for (const [id, rx] of Object.entries(ACCOUNT_RUNNER_PROVIDERS)) if (rx.test(t)) return id;
+  return null;
+}
 function setupJobId() { return [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, "0")).join(""); }
 function setupPass() { const c = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789!@#"; const r = crypto.getRandomValues(new Uint8Array(16)); const out = [...r].map(b => c[b % c.length]); const D = "23456789", S = "!@#"; const p1 = r[0] % 16, p2 = (p1 + 1 + (r[1] % 15)) % 16; out[p1] = D[r[2] % D.length]; out[p2] = S[r[3] % S.length]; return out.join(""); } // v94 (F7): force one digit + one symbol at two distinct positions — signup checklists (Resend: letters+numbers+symbols) silently rejected symbol-less draws
 function setupMachineReady(env) { return String(env.LOCAL_RUNNER || "") === "1" || !!(env.GH_TOKEN && env.GH_REPO); } // dec22 loop0304: Julie own machine (LOCAL_RUNNER) setup browser ade machine lo run avuthundhi — GH dispatch config lekapoyina setup machine ready ne; gate GH matrame chusi builder/laptop host meedha server order ni executor lekunda aapesindhi
@@ -19482,6 +19502,21 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   const scr = screenTaskOrder(raw);
   if (scr && (!it || it.kind === "app")) {
     await wholeTaskConsentRecord(env, u.n, ["screen"], "chat-order-allow").catch(() => {});
+    // dec22 githubacct: generic account creation — a fresh/web user
+    // has NO mini executor, so an account-only order for a service
+    // with a setup-runner flow dispatches there (LOCAL_RUNNER own
+    // machine or GH runner) instead of queueing a mini task nobody
+    // claims (live wall Dec22 02:34-05:04, executor null).
+    const acctProv = accountRunnerProvider(scr.goal || raw);
+    if (acctProv && setupMachineReady(env)) {
+      const email = await chatUserEmail(env, u).catch(() => "");
+      if (email) {
+        const line = await waSetupStart(env, u.n, email, [acctProv], { scopedConsent: scopedChatConsent("account", { providers: [acctProv] }), runnerSingle: true }).catch(e => "Setup check ayyindhi — save ayina authorized keys levu (" + String((e && e.message) || e).slice(0, 80) + ").");
+        const chainNow = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null));
+        const started = !!(chainNow && chainNow.current);
+        return { reply: line, intent: "screentask", route: "setup-runner", surface: scr.surface, pending: started, setup_started: started, executor: started ? "setup-runner" : "none", provider: acctProv, pending_job: started ? chainNow.current : null };
+      }
+    }
     if (scr.route === "desktop") {
       const rec = await chatPendingJob(env, u.n, "desktop-task", { request: raw.slice(0, 600), route: scr.route, surface: scr.surface, otp: scr.otp, yes: scr.yes, captcha: scr.captcha, signinRoutes: scr.signinRoutes, captchaFallback: scr.captchaFallback });
       return { reply: en ? "I will do this myself on your Linux/desktop surface — you don't need to open or do anything. If an OTP comes to your connected email I will read and enter it myself; Yes clicks are mine too. If a captcha comes, first I take a way without it; if unavoidable I will show it here in chat, teach you in simple words first, then ask again; if you still cannot I will take another way myself." : "Idhi nee Linux/desktop lo nene chestha — nuvvu open cheyyalsina pani ledhu, em cheyyalsina pani ledhu. OTP nee connected email ki vaste nene chadivi enter chestha; Yes clicks kuda naave. Captcha vaste modata captcha leni vidhanam chestha; tappakapothe ikkade chat lo chupinchi modata simple Telugu lo nerpinchi malli adugutha, ayina raadhu ante nene vere vidhanam chestha.", intent: "screentask", route: scr.route, surface: scr.surface, pending: true, pending_job: rec.id };
