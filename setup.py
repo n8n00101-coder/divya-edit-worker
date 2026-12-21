@@ -1519,7 +1519,7 @@ def _submit_error(page):
                         if t and not re.fullmatch(
                                 r"(?i)(continue|sign in|sign up|log in)"
                                 r" with (google|github|microsoft|apple"
-                                r"|gitlab|sso|facebook|twitter|x)\.?",
+                                r"|gitlab|sso|facebook|twitter|x|email)\.?",
                                 t):
                             return t[:200]
                 except Exception:
@@ -2091,12 +2091,25 @@ def wait_for_auth_form(page, cfg, timeout_s=60):
     progress("running", "signin-page", f"{cfg['name']} sign-in page load avthondhi…", page.url)
     deadline = time.time() + timeout_s
     clicked_cta = False
+    clicked_email_cta = False
     while time.time() < deadline:
         ctrls = {
             "email": _visible(page, _AUTH_EMAIL),
             "password": _visible(page, _AUTH_PASS),
             "sso": _visible(page, _AUTH_SSO),
         }
+        # dec22 assemblyai0034: AssemblyAI shows Google + "Continue
+        # with email" with NO email field until that CTA is clicked.
+        # Returning sso-only on the Google button alone dead-ends a
+        # provider that has a full email route — click the email CTA
+        # once and re-detect before calling it sso-only.
+        if ctrls["sso"] and not ctrls["email"] and not clicked_email_cta:
+            clicked_email_cta = True
+            if click(page, ["button:has-text('Continue with email')",
+                            "a:has-text('Continue with email')",
+                            "button:has-text('CONTINUE WITH EMAIL')"]):
+                page.wait_for_timeout(2500)
+                continue
         if ctrls["email"] or ctrls["password"] or ctrls["sso"]:
             return ctrls
         if check_stop():
