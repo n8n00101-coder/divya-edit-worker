@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-21-templates-25";
+const JULIE_BUILD = "2026-12-21-templates-26";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -772,7 +772,7 @@ async function startEdit(env, user, mediaId, instruction) {
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" },
-    body: JSON.stringify({ ref: "main", inputs: { job } }),
+    body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }),
   }).catch(() => null);
   // v73: a failed or throwing dispatch refunds the edit spend — the
   // user never pays for a job that never queued (this path used to
@@ -843,7 +843,7 @@ async function startEditCreate(env, user, projectJob, editText, origEntry) {
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" },
-    body: JSON.stringify({ ref: "main", inputs: { job } }),
+    body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }),
   }).catch(() => null);
   const kind = origEntry?.kind || "short";
   if (!r || r.status !== 204) {
@@ -878,7 +878,7 @@ async function startVoiceBatch(env, user, lines, lang) {
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" },
-    body: JSON.stringify({ ref: "main", inputs: { job } }),
+    body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }),
   }).catch(() => null);
   if (!r || r.status !== 204) { await env.KV.delete(`job:${job}`).catch(() => {}); return null; }
   try {
@@ -927,7 +927,7 @@ async function startVideogen(env, user, prompt, model) {
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" },
-    body: JSON.stringify({ ref: "main", inputs: { job } }),
+    body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }),
   }).catch(() => null);
   if (!r || r.status !== 204) { await env.KV.delete(`job:${job}`).catch(() => {}); return null; }
   try {
@@ -1072,7 +1072,7 @@ async function startCreate(env, user, brief, userPrompt) {
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" },
-    body: JSON.stringify({ ref: "main", inputs: { job } }),
+    body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }),
   }).catch(() => null);
   // v37 (fix F): a failed dispatch returns null and clears the busy flag —
   // the caller reports the failure in its own channel (app chat / WhatsApp),
@@ -10839,7 +10839,7 @@ function resilPublic(rec) { const r = rec && rec.resilience; return r ? { stage:
 // cron sweep) is the only thing that ever tries again.
 async function ghDispatchResil(env, workflow, job) {
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, status: 0, transient: false, hard: false, error: "machine not configured" };
-  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/${workflow}/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job } }) }).catch(() => null);
+  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/${workflow}/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }) }).catch(() => null);
   if (r && r.status === 204) return { ok: true, status: 204 };
   const status = r ? r.status : 0;
   let body1101 = false;
@@ -12519,7 +12519,7 @@ async function appEdit(req, env, u, lang, body) {
   await env.KV.put(`job:${job}`, JSON.stringify({ mode: "edit", src: f ? "upload" : "url", video_url: f ? "" : link, instruction, kind, lang: lng, length: len, voice: String(b.voice || ""), template: tplUse, sfx: String(b.sfx || ""), to: u.n, app: true, wa }), { expirationTtl: 86400 });
   await env.KV.put(`jobown:${job}`, u.n, { expirationTtl: 86400 * 3 });
   await env.KV.put(`busy:${u.n}`, "1", { expirationTtl: 5400 });
-  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job } }) }).catch(() => null);
+  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }) }).catch(() => null);
   if (!r || r.status !== 204) { await tokRefund(env, u.n, tk, videoCost(lenToMins(len))); await Promise.all([`upl:${job}`, `job:${job}`, `busy:${u.n}`].map(k => env.KV.delete(k))); return appJson(req, { ok: false, error: en ? "The edit machine didn't start. Your tokens were returned — try again in a few minutes." : "Edit machine start avvaledu. Tokens venakki ichesa — konchem sepu tarvatha try cheyyi." }, 502); }
   await recordSpend(env, job, u.n, tk, videoCost(lenToMins(len)));
   // R22: the edit takes the next video number in History (video 1, 2, 3...).
@@ -12568,7 +12568,7 @@ async function appLectureRender(req, env, u, lang, body) {
   const lng = lang === "en" ? "English" : (lang === "hi" || lang === "hi-Latn") ? "Hindi" : (lang === "ta" || lang === "ta-Latn") ? "Tamil" : "Telugu";
   await env.KV.put(`job:${job}`, JSON.stringify({ mode: "lecture", lecture: { title, model: String(v.model || v.style || "").slice(0, 40), ratio, captionStyle, captionPos, bgm, voiceGender, cards, details }, lang: lng, to: u.n, app: true, wa: false }), { expirationTtl: 86400 });
   await env.KV.put(`jobown:${job}`, u.n, { expirationTtl: 86400 * 3 });
-  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job } }) }).catch(() => null);
+  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }) }).catch(() => null);
   if (!r || r.status !== 204) { await tokRefund(env, u.n, tk, cost); await env.KV.delete(`job:${job}`); return appJson(req, { ok: false, error: en ? "The video machine didn't start. Your tokens were returned — try again in a few minutes." : "Video machine start avvaledu. Tokens venakki ichesa — konchem sepu tarvatha try cheyyi." }, 502); }
   await recordSpend(env, job, u.n, tk, cost);
   const num = await histNext(env, u.n);
@@ -12995,7 +12995,7 @@ async function ghRunState(env, runId) {
 // live card, the frame/input endpoints and the stop/pause/continue
 // fallbacks all resolve through it.
 async function browseDispatch(env, job) {
-  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/browse.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job } }) }).catch(() => null);
+  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/browse.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }) }).catch(() => null);
   return !!r && r.status === 204;
 }
 // v103 (profile-serialization guard): ONE sealed browser profile per
@@ -13074,7 +13074,7 @@ function browsePublic(j) {
 // user's current agent job — status + stop resolve through it,
 // exactly like browsecur.
 async function agentDispatch(env, job) {
-  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/agent.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job } }) }).catch(() => null);
+  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/agent.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }) }).catch(() => null);
   return !!r && r.status === 204;
 }
 async function agentJobFor(env, n) {
@@ -20507,7 +20507,7 @@ async function startYtRunnerUpload(env, n, o, t, entry, meta, en) {
   await env.KV.put(`job:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
   await env.KV.put(`jobown:${job}`, n, { expirationTtl: 86400 * 3 });
   await env.KV.put(`ytup:${job}`, JSON.stringify({ n, num: o.num || 0, channel: rec.channel.title, email: rec.account, lastStep: -1, at: Date.now() }), { expirationTtl: 86400 * 2 });
-  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job } }) }).catch(() => null);
+  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }) }).catch(() => null);
   if (!r || r.status !== 204) { await env.KV.delete(`job:${job}`).catch(() => {}); await env.KV.delete(`ytup:${job}`).catch(() => {}); await env.KV.delete(`jobown:${job}`).catch(() => {}); return { ok: false, kind: "error", code: 502, error: en ? "The upload machine didn't start. Try again." : "Upload machine start avvaledu. Malli try cheyyi." }; }
   return { ok: true, pending: true, via: "runner", job };
 }
