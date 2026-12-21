@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-21-runnerclaim-16";
+const JULIE_BUILD = "2026-12-21-runnerattempt-17";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -23343,7 +23343,30 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
   const lingerEp = p === "setup/runner/lingerpull" || p === "setup/runner/lingerreply";
   const runnerOk = !!env.RUNNER_KEY && rk === env.RUNNER_KEY;
   const bridgeOk = (ccEp && !!env.CC_BRIDGE_KEY && rk === env.CC_BRIDGE_KEY) || (lingerEp && !!env.LINGER_BRIDGE_KEY && rk === env.LINGER_BRIDGE_KEY);
-  if (!runnerOk && !bridgeOk) return new Response("no", { status: 403 });
+  if (!runnerOk && !bridgeOk) {
+    // dec21 runnerattempt: GH setup runs die in <1s with the job never
+    // claimed and the log admin-only — record WHY on the job itself so
+    // setup/status shows it: key-mismatch/no-key here means the request
+    // REACHED the worker (rotate RUNNER_KEY both sides); NO record at
+    // all means it never reached us (edge/IP block or driver env crash
+    // before the fetch). Result + path + time only, never the key.
+    // Throttled + only for a real non-terminal job: unauthenticated
+    // callers cannot burn KV writes with invented job ids.
+    try {
+      const ajob = String(url.searchParams.get("job") || (body && body.job) || "").replace(/[^a-z0-9]/gi, "").slice(0, 40);
+      if (ajob) {
+        const arec = parseRec(await env.KV.get(`setupjob:${ajob}`).catch(() => null));
+        if (arec && !["done", "failed", "stopped", "unverified"].includes(arec.state)) {
+          const prevAt = (arec.runnerAttempt && arec.runnerAttempt.at) || 0;
+          if (Date.now() - prevAt > 60000) {
+            arec.runnerAttempt = { result: !env.RUNNER_KEY ? "no-env-key" : (!rk ? "no-key" : "key-mismatch"), path: p, at: Date.now() };
+            await env.KV.put(`setupjob:${ajob}`, JSON.stringify(arec), { expirationTtl: 86400 * 2 });
+          }
+        }
+      }
+    } catch {}
+    return new Response("no", { status: 403 });
+  }
   // Claude Code mode bridge (VM poller, 2026-11-19): the only two
   // runner endpoints that do NOT belong to a setupjob record — they
   // serve the ccmsg queue (see ccRoute). Auth checked immediately
