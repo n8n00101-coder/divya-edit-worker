@@ -83,6 +83,13 @@ def detect_user_code(brief, user_prompt=""):
     text = brief + "\n" + str(user_prompt or "")
     if RUN_INTENT_RE.search(text) and CODE_MENTION_RE.search(text):
         return m.group(1)
+    # Old workers drop user_prompt and rewrite brief to "source
+    # material" (Dec 21 live job): staged attachment + Alia/code
+    # topic brief still routes here; samecode_job validates the
+    # bundle really contains code entries before running anything.
+    if "attached file staged" in brief.lower() and re.search(
+            r"alia|te_alia|code|render|script", brief, re.I):
+        return m.group(1)
     return None
 
 

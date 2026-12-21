@@ -792,6 +792,9 @@ async def samecode_job(j, wa, note):
     zpath = os.path.join(wd, "bundle.zip")
     open(zpath, "wb").write(r.content)
     print("samecode bundle bytes", len(r.content), flush=True)
+    if r.content[:2] != b"PK":
+        print("samecode: staged file is not a zip, falling back", flush=True)
+        return await create_job(j, wa, note)
     root = os.path.join(wd, "bundle")
     problems = usercode.safe_extract(zpath, root)
     if problems:
