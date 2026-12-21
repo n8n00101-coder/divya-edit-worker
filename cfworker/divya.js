@@ -13526,7 +13526,7 @@ async function appDataHandle(env, req, url) {
   if (req.method === 'DELETE') { await env.KV.delete(key); return J({ ok:true, deleted: rid }); }
   return J({ ok:false, error:'method' }, 405);
 }
-function isShopOrder(order) { return !isRideOrder(order) && /\b(shop|store|customers?|orders?|booking|billing|stock|food|grocery|groceries|restaurant|pharmacy|clinic|doctor|hospital|laundry|plumbing|plumber|electrician|carpenter|kirana|tiffin|biryani|meals?)\b/i.test(orderText(order)); } // dec21 live: "ride booking app" hit shop via "booking", htmlAppCheck demanded shop elements, ride frontend blocked app_check_failed; dec21 loop live: "food delivery app" never qualified for template delivery, stayed building with no link/proof — catalog apps (food/grocery/restaurant/pharmacy) are shop-shaped
+function isShopOrder(order) { return !isRideOrder(order) && /\b(shop|store|customers?|orders?|booking|billing|stock|food|grocery|groceries|restaurant|pharmacy|clinic|doctor|hospital|laundry|plumbing|plumber|electrician|carpenter|painter|painting|kirana|tiffin|biryani|meals?)\b/i.test(orderText(order)); } // dec21 live: "ride booking app" hit shop via "booking", htmlAppCheck demanded shop elements, ride frontend blocked app_check_failed; dec21 loop live: "food delivery app" never qualified for template delivery, stayed building with no link/proof — catalog apps (food/grocery/restaurant/pharmacy) are shop-shaped
 
 // ===== APP BUILD PROCEDURE — Julie training (Ajju 2026-12-19) =====
 // Nerchukoo Julie: app ante REAL app. Zomato/Swiggy level undali.
@@ -13583,6 +13583,7 @@ function shopAppName(order) {
   if (/\b(plumbing|plumber)\b/i.test(t)) return 'Mana Plumbing'; // dec21 loop live: plumbing home service app got no link/proof on honestkeys-19
   if (/\belectrician\b/i.test(t)) return 'Mana Electrician';
   if (/\bcarpenter\b/i.test(t)) return 'Mana Carpenter'; // dec21 loop live: carpenter home service app got no link/proof on honestkeys-19
+  if (/\b(painter|painting)\b/i.test(t)) return 'Mana Painter'; // dec21 loop live: painter home service app got no link/proof on honestkeys-19
   if (/\b(food|hotel|restaurant|biryani|tiffin|meals?)\b/i.test(t)) return 'Mana Food';
   return 'Mana Shop';
 }
