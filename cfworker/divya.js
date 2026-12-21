@@ -12957,8 +12957,13 @@ async function setupDispatch(env, job, provider, browser, hostOrigin) {
   // 2026-12-20 route-E: runner callbacks must return to the DISPATCHING
   // host (job record lives there), not the static WORKER_URL var (cache
   // host) — backup dispatch used to report into the wrong state store.
-  const cbHost = [env.WORKER_URL, hostOrigin, globalThis.__julieSelfOrigin].map(x => String(x || "")).find(x => /^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(x)) || "";
+  const cbHost = [env.WORKER_URL, hostOrigin, globalThis.__julieSelfOrigin].map(x => String(x || "")).find(x => /^https:\/\/[a-z0-9.-]+\.(workers\.dev|trycloudflare\.com)$/.test(x)) || ""; // dec21 builder-host: tunnel builder host callbacks kuda dispatching host ke ravali
   if (cbHost) inputs.worker_url = cbHost;
+  // dec21 builder-route (Ajju: we are app builders, quota reset kosam aagadam banned):
+  // Julie own machine (user laptop/server/builder host) meedha LOCAL_RUNNER=1 unte
+  // setup browser ade machine lo run avuthundhi (setup.py local claim) — GitHub
+  // dispatch/quota avasaram ledhu, job record ikkade undhi, callbacks ikkadike.
+  if (String(env.LOCAL_RUNNER || "") === "1") return { ok: true, local: true, callbackHost: cbHost || String(env.WORKER_URL || "local") };
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, reason: "setup machine config ledhu (GH_TOKEN/GH_REPO binding missing)", callbackHost: cbHost || "vars-fallback" };
   const t0 = Date.now();
   const dispA = async (inp) => fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/setup.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: env.SETUP_REF || "chat-allow-whole-task-dec18", inputs: inp }) }).catch(() => null);
@@ -15816,7 +15821,7 @@ async function fullstackPlanSave(env, plan) {
   if (feD && feD.appId) await env.KV.put(`appdelivery:${plan.user}`, JSON.stringify({ state: "ready", ...feD, request: plan.request || "", origin: plan.origin || "", at: Date.now(), upd: Date.now() }), { expirationTtl: 86400 * 90 }).catch(() => {});
   return plan;
 }
-function appPageUrl(plan, appId) { const o = String((plan && plan.origin) || ""); return (/^https:\/\/[a-z0-9.-]+$/i.test(o) ? o : "https://divya.n8n00101.workers.dev") + "/p/" + appId; }
+function appPageUrl(plan, appId) { const o = String((plan && plan.origin) || globalThis.__julieSelfOrigin || ""); return (/^(https:\/\/[a-z0-9.-]+|http:\/\/(127\.0\.0\.1|localhost)(:\d+)?)$/i.test(o) ? o : "https://divya.n8n00101.workers.dev") + "/p/" + appId; } // dec21 builder-host: app link dispatching/builder host origin, quota-dead primary kaadhu
 
 // dec21 supabase-runner: start Julie's OWN setup-browser Supabase job
 // (flow_supabase) for an explicit Supabase/fullstack order. Returns
@@ -25259,7 +25264,7 @@ export default {
     // manual deploy) — before, inputs.worker_url was absent and the
     // runner fell back to the static GH vars host (cache-test), where
     // the job record does not live: dispatch looked started, steps 0.
-    try { if (/^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(url.origin)) globalThis.__julieSelfOrigin = url.origin; } catch {}
+    try { if (/^https:\/\/[a-z0-9.-]+\.(workers\.dev|trycloudflare\.com)$/.test(url.origin) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url.origin)) globalThis.__julieSelfOrigin = url.origin; } catch {} // dec21 builder-host: local/tunnel builder host origin kuda self-origin
     if (url.pathname.startsWith("/api/")) {
       // v50: last-resort guard — an unexpected throw inside the app API
       // must surface as a clean JSON 500, never a bare error-1101 page.

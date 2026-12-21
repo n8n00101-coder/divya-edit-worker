@@ -605,14 +605,30 @@ def launch_browser(p):
     headless mode presents the browser's own normal configuration,
     unlike the stripped headless shell), falling back to the default
     build if the full one is unavailable on the runner."""
+    # dec21 builder-route: local runner proxied network lo unte Chromium ki
+    # proxy explicit ga ivvali (env proxy browser theesukodhu, ERR_TUNNEL/
+    # ERR_SSL wall). Proxy creds env lone, print cheyyamu.
+    kw = {}
+    _px = os.environ.get("SETUP_PROXY") or os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy") or ""
+    if _px:
+        try:
+            from urllib.parse import urlparse, unquote
+            _u = urlparse(_px)
+            if _u.hostname:
+                kw["proxy"] = {"server": f"{_u.scheme}://{_u.hostname}:{_u.port or 3128}",
+                               "username": unquote(_u.username or ""),
+                               "password": unquote(_u.password or ""),
+                               "bypass": "localhost,127.0.0.1"}
+        except Exception:
+            kw = {}
     if PROFILE_MODE:
         try:
-            b = p.chromium.launch(channel="chromium", headless=True)
+            b = p.chromium.launch(channel="chromium", headless=True, **kw)
             print("browser: full Chromium, profile mode", flush=True)
             return b
         except Exception as e:
             print("browser: full Chromium launch failed, default build:", e, flush=True)
-    return p.chromium.launch(headless=True)
+    return p.chromium.launch(headless=True, **kw)
 
 
 def check_stop():
