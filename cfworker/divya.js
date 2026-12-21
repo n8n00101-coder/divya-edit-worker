@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-21-integrate-29";
+const JULIE_BUILD = "2026-12-21-integrate-30";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -1068,11 +1068,12 @@ async function startCreate(env, user, brief, userPrompt) {
     : _style15 ? _style15
     : (/long|documentary|16:9/.test(_tasteText) && !/\bshort\b|reel/.test(_tasteText)) ? "wtu_long_sheet"
     : "";
-  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "create", brief: (brief === "AUTO" ? "AUTO" : brief) + durLine + healthHint + (kanikaFeaturesOn(userPrompt || brief) ? " KANIKA_FEATURES:on" : "") + (await templateStamp(env, user, brief, userPrompt)) + ctx, recent, to: user, user_prompt: String(userPrompt || "").slice(0, 2000), ...(tasteProfile ? { tasteProfile } : {}) }), { expirationTtl: 86400 });
+  const _ucM = String(brief || "").match(/SAMECODE\s+upl:([0-9a-z]+)/i);
+  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "create", ...(_ucM ? { user_code: { file: _ucM[1], run: "as-is" } } : {}), brief: (brief === "AUTO" ? "AUTO" : brief) + durLine + healthHint + (kanikaFeaturesOn(userPrompt || brief) ? " KANIKA_FEATURES:on" : "") + (await templateStamp(env, user, brief, userPrompt)) + ctx, recent, to: user, user_prompt: String(userPrompt || "").slice(0, 2000), ...(tasteProfile ? { tasteProfile } : {}) }), { expirationTtl: 86400 });
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" },
-    body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }),
+    body: JSON.stringify({ ref: String(env.RUNNER_REF || "main"), inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }),
   }).catch(() => null);
   // v37 (fix F): a failed dispatch returns null and clears the busy flag —
   // the caller reports the failure in its own channel (app chat / WhatsApp),
@@ -3254,7 +3255,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     if (bpRaw) { try { brief += " Style blueprint: " + blueprintLine(JSON.parse(bpRaw)) + "."; await env.KV.delete(`bp:${u.n}`); } catch {} }
     if (addMk.plugin) brief += " " + pluginDirective(addMk.plugin);
     if (addMk.fileId) brief += ` Attached file staged as upl:${addMk.fileId} — use it as source material for this job.`;
-    if (addMk.fileId && /(code|zip|script)/i.test(cleanText) && /(run|as[- ]?it[- ]?is|same output|execute)/i.test(cleanText)) brief += ` SAMECODE upl:${addMk.fileId} — run the attached code as-is, do not invent a new edit; deliver its exact outputs.`;
+    if (addMk.fileId && /(code|zip|script)/i.test(cleanText) && /(run|render|as[- ]?it[- ]?is|same (output|video|code)|execute)/i.test(cleanText)) brief += ` SAMECODE upl:${addMk.fileId} — run the attached code as-is, do not invent a new edit; deliver its exact outputs.`;
     if (/\balia\b/i.test(cleanText) && !/te_alia/i.test(brief)) brief += " Voice: Alia (registered named voice, ClipUtils te_alia, speed 1.1 English / 1.2 Telugu, loudnorm -16 LUFS, never substitute; user code vo_gen.py if attached implements this route — run it as-is).";
     // v77: a store failure inside the start (e.g. the History write)
     // throws now that puts verify — treat it as a failed start, so

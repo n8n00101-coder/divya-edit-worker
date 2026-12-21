@@ -120,6 +120,27 @@ SPEC_TYPES = ["duration", "language", "voice", "topic", "script",
               "captions", "speed", "aspect_ratio", "end_card", "chapters",
               "structure", "exclude", "sources"]
 
+# Footage law (2026-12-21): ONLY an explicit "only real footage"
+# order may block a job for want of a stock-footage key. Code /
+# graphics / animated orders default to animated graphics and are
+# never asked. The LLM extractor invented a footage requirement on
+# a same-code order (backup-4 retest) and capability_check blocked
+# the render — an invented or merely-mentioned footage item is not
+# a footage-only order.
+FOOTAGE_ONLY_RE = re.compile(
+    r"\bonly\s+(?:real\s+)?footage\b"
+    r"|\buse\s+only\s+(?:real\s+)?footage\b"
+    r"|\breal\s+footage\s+only\b"
+    r"|\bfootage\s+only\b", re.I)
+
+
+def explicit_footage_only(item):
+    """True only when the requirement's own quote/value carries the
+    explicit only-footage wording (the user's words, not the
+    extractor's paraphrase of a graphics/code order)."""
+    text = f"{item.get('quote', '')} {item.get('value', '')}"
+    return bool(FOOTAGE_ONLY_RE.search(text))
+
 
 class SpecImpossible(Exception):
     """A prompt requirement the engine cannot do. Carries the
@@ -749,8 +770,9 @@ _EXTRACT_SYSTEM = (
     "caption rule, structure rule, scene-content ask and every "
     "\"don't / no / remove\" (type \"exclude\") becomes its own item, "
     "with the user's EXACT words in \"quote\". Do not invent "
-    "requirements that are not in the prompt."
-)
+    "requirements that are not in the prompt. Emit a \"footage\" "
+    "item ONLY when the user explicitly says only real footage; "
+    "code/graphics/animation orders are animated by default.")
 
 
 # v79.2 (defect 3): an "exclude" whose object is a checkable switch
@@ -841,6 +863,10 @@ def extract_spec_full(prompt_text, chat=None):
                     continue
                 if q not in text and q.lower() not in text.lower():
                     continue  # a quote that is not the user's words is not evidence
+                if t == "footage" and not explicit_footage_only(
+                        {"quote": q, "value": v}):
+                    continue  # invented/mentioned footage never blocks;
+                    # graphics/code orders default animated (2026-12-21)
                 item = {"type": t, "value": v, "quote": q}
                 if t == "voice":
                     # v79.1: an LLM "voice: Telugu" item is a voice-
@@ -1216,7 +1242,10 @@ def capability_check(spec, kind="short", footage_available=True):
         problems.append({"id": e.req_id, "reason": e.reason,
                          "alternative": e.alternative})
     for r in spec or []:
-        if r.get("type") == "footage" and not footage_available:
+        # Only an EXPLICIT only-real-footage order blocks (2026-12-21);
+        # any other footage item defaults to animated graphics.
+        if r.get("type") == "footage" and not footage_available \
+                and explicit_footage_only(r):
             problems.append({
                 "id": r["id"],
                 "reason": "real footage needs a stock-footage key (Pexels/Pixabay) "

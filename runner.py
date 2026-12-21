@@ -767,18 +767,23 @@ async def template_job(j, wa, note):
 
 
 async def samecode_job(j, wa, note):
-    """Same-code order (Ajju Dec 21): user attached code zip + run as-is.
-    Download staged bundle, safe-unzip, run its run_all.py in this
-    ephemeral runner with ALL secrets stripped from child env, upload
-    every output mp4 by name. No invented edit — exact code outputs."""
-    import hashlib, subprocess, zipfile
+    """Same-code order (Ajju Dec 21): user attached code zip + run
+    as-is. Download staged bundle, safe-extract, static-scan
+    (network exfil / secrets / shell abuse rejected; PIL/numpy/
+    ffmpeg + ClipUtils TTS allowed), run vo_gen.py then render.py
+    (or run_all.py) in a secret-free child env with limits, upload
+    every new output mp4 via runner/result. No invented edit, no
+    spec/footage gate — the user's code IS the job."""
+    import hashlib
+    import usercode
     brief = str(j.get("brief") or "")
-    m = re.search(r"SAMECODE\s+upl:([0-9a-z]+)", brief, re.I)
-    if not m:
+    file_id = (j.get("user_code") or {}).get("file") or \
+        usercode.detect_user_code(brief, j.get("user_prompt") or "")
+    if not file_id:
         app_state("failed", "Same-code bundle id brief lo ledu — code run cheyyalenu.")
         return
     app_state("running", "Nee code download chesi as-it-is run chesthunna — render start")
-    r = httpx.get(f"{WORKER}/api/runner/staged", params={"job": JOB, "file": m.group(1)},
+    r = httpx.get(f"{WORKER}/api/runner/staged", params={"job": JOB, "file": file_id},
                   headers={"x-runner-key": KEY}, timeout=120)
     if r.status_code != 200 or not r.content:
         app_state("failed", f"Attached code bundle dorakaledu (runner/staged {r.status_code}).")
@@ -787,41 +792,22 @@ async def samecode_job(j, wa, note):
     os.makedirs(wd, exist_ok=True)
     zpath = os.path.join(wd, "bundle.zip")
     open(zpath, "wb").write(r.content)
-    print("samecode bundle bytes", len(r.content))
-    root = os.path.join(wd, "bundle"); os.makedirs(root, exist_ok=True)
-    with zipfile.ZipFile(zpath) as z:
-        total = 0
-        for info in z.infolist():
-            total += info.file_size
-            if total > 300 * 1024 * 1024:
-                app_state("failed", "Code bundle chaala peddadi (300MB limit)."); return
-            dest = os.path.normpath(os.path.join(root, info.filename))
-            if not dest.startswith(os.path.normpath(root) + os.sep):
-                app_state("failed", "Code bundle lo unsafe path undhi — run cheyyaledhu."); return
-        z.extractall(root)
-    entry = None
-    for cand in [os.path.join(root, "run_all.py")] + [os.path.join(root, d, "run_all.py") for d in sorted(os.listdir(root)) if os.path.isdir(os.path.join(root, d))]:
-        if os.path.exists(cand):
-            entry = cand; break
-    if not entry:
-        app_state("failed", "Bundle lo run_all.py ledu — code entry dorakaledu."); return
-    bdir = os.path.dirname(entry)
-    before = {os.path.join(dp, f) for dp, _, fs in os.walk(bdir) for f in fs if f.lower().endswith(".mp4")}
-    # Child env: no runner/worker/provider secrets reach user code.
-    child_env = {k: v for k, v in os.environ.items()
-                 if not any(x in k.upper() for x in ("KEY", "TOKEN", "SECRET", "WORKER", "PHONE_ID", "KAGGLE", "PASSWORD"))}
-    child_env["PYTHONUNBUFFERED"] = "1"
-    print("samecode run", entry)
-    proc = subprocess.run([sys.executable, entry], cwd=bdir, env=child_env,
-                          capture_output=True, text=True, timeout=2700)
-    tail = (proc.stdout or "")[-3000:] + (proc.stderr or "")[-1500:]
-    print("samecode rc", proc.returncode); print(tail[-2500:])
-    outs = sorted({os.path.join(dp, f) for dp, _, fs in os.walk(bdir) for f in fs if f.lower().endswith(".mp4")} - before)
-    if proc.returncode != 0 or not outs:
-        app_state("failed", f"Code run fail ayyindi (rc {proc.returncode}, outputs {len(outs)}): {tail[-180:]}")
+    print("samecode bundle bytes", len(r.content), flush=True)
+    root = os.path.join(wd, "bundle")
+    problems = usercode.safe_extract(zpath, root)
+    if problems:
+        app_state("failed", "Code bundle safe kaadhu — run cheyyaledhu: " + "; ".join(problems)[:220])
+        return
+    res = usercode.run_bundle(root, timeout_s=2700)
+    print("samecode entries", res["entries"], "outputs", len(res["outputs"]),
+          "problems", res["problems"], flush=True)
+    print((res["tail"] or "")[-2500:], flush=True)
+    if not res["ok"]:
+        app_state("failed", "Code run fail ayyindi: " +
+                  ("; ".join(res["problems"]) + " " + (res["tail"] or "")[-150:])[:260])
         return
     delivered = []
-    for i, path in enumerate(outs):
+    for i, path in enumerate(res["outputs"]):
         name = re.sub(r"[^a-z0-9-]", "", os.path.splitext(os.path.basename(path))[0].lower())[:60]
         sha = hashlib.sha256(open(path, "rb").read()).hexdigest()[:16]
         up = fit_size(path, 23)
@@ -829,16 +815,16 @@ async def samecode_job(j, wa, note):
         for _try in range(3):
             rr = httpx.post(f"{WORKER}/api/runner/result",
                             params={"job": JOB, "name": name,
-                                    "note": f"Same-code output {i+1}/{len(outs)}: {name}.mp4 sha256:{sha} — nee code as-it-is run chesa."[:290]},
+                                    "note": f"Same-code output {i+1}/{len(res['outputs'])}: {name}.mp4 sha256:{sha} — nee code as-it-is run chesa."[:290]},
                             content=open(up, "rb").read(),
                             headers={"x-runner-key": KEY, "content-type": "video/mp4"}, timeout=300)
             if rr.status_code == 200:
                 break
             time.sleep(20)
-        print("samecode upload", name, rr.status_code, sha)
+        print("samecode upload", name, rr.status_code, sha, flush=True)
         if rr.status_code == 200:
             delivered.append(name); mark_result_delivered()
-        app_state("running", f"Render {i+1}/{len(outs)} ready — {name}")
+        app_state("running", f"Render {i+1}/{len(res['outputs'])} ready — {name}")
     if not delivered:
         app_state("failed", "Code outputs ready ayyayi kaani upload fail ayyindi."); return
     app_state("done", f"Same-code {len(delivered)} videos ready: {', '.join(delivered)}")
@@ -883,7 +869,10 @@ async def _run_job(j):
             return await videogen_job(j, wa, note)
         if j.get("mode") == "edit_create":
             return await edit_create_job(j, wa, note)
-        if j.get("mode") == "create" and "SAMECODE" in str(j.get("brief") or ""):
+        if j.get("mode") == "create" and (
+                (j.get("user_code") or {}).get("file")
+                or __import__("usercode").detect_user_code(
+                    j.get("brief") or "", j.get("user_prompt") or "")):
             return await samecode_job(j, wa, note)
         if j.get("mode") == "create" and "TEMPLATES:on" in str(j.get("brief") or ""):
             return await template_job(j, wa, note)
