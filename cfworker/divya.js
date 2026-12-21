@@ -5627,7 +5627,7 @@ async function appApi(req, env, url, ctx) {
     if (backfilled) { list.push(backfilled); list.sort((a, b) => b.n - a.n); }
     // v24: the History list renders data-watch="${v.job}" — the map MUST carry
     // job, or every Watch/Download fetches result?job=undefined and 404s.
-    const _vp = { ok: true, videos: list.map(e => ({ n: e.n, job: e.job, title: e.title, topic: e.topic, kind: e.kind, lang: e.lang, length: e.length, at: e.at, state: e.state, name: e.name, template: e.template, has_result: !!e.has_result, yt: e.yt, ig: e.ig, doneAt: e.doneAt || null, failedAt: e.failedAt || null, pct: e.pct || 0, note: e.note || "" })) };
+    const _vp = { ok: true, videos: list.map(e => ({ n: e.n, job: e.job, title: e.title, topic: e.topic, kind: e.kind, lang: e.lang, length: e.length, at: e.at, state: e.state, name: e.name, template: e.template, has_result: !!e.has_result, yt: e.yt, ig: e.ig, doneAt: e.doneAt || null, failedAt: e.failedAt || null, pct: e.pct || 0, note: e.note || "", outputs: Array.isArray(e.outputs) ? e.outputs : [] })) };
     // v158 My activity: lecture-room history rides the same payload —
     // visuals from chat history, each with its render state if a
     // captioned lecture video was asked for.
