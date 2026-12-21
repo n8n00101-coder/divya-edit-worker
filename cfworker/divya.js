@@ -13586,6 +13586,7 @@ function shopAppName(order) {
   if (/\b(painter|painting)\b/i.test(t)) return 'Mana Painter'; // dec21 loop live: painter home service app got no link/proof on honestkeys-19
   if (/\bcleaning\b/i.test(t)) return 'Mana Cleaning'; // dec21 loop live: home cleaning service app got no link/proof on honestkeys-19
   if (/\bpest\b/i.test(t)) return 'Mana Pest Control'; // dec21 loop live: pest control service app got no link/proof on honestkeys-19
+  if (/\bac\b/i.test(t) && /\b(repair|service|servicing)\b/i.test(t)) return 'Mana AC Repair'; // dec21 loop live: AC repair service app got no link/proof on honestkeys-19
   if (/\b(food|hotel|restaurant|biryani|tiffin|meals?)\b/i.test(t)) return 'Mana Food';
   return 'Mana Shop';
 }
