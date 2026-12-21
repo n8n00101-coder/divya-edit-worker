@@ -171,5 +171,20 @@ check("goto policy-denied body is egress wall, not page",
 setup._GOTO_POLICY_DENIED[0] = False
 setup._GOTO_FAILED_HOSTS.clear()
 
+# 6. pause/ask wait cap (dec22 loop0504): PAUSE_SKIP_S signin 900 /
+# captcha 1500 exceed the 420s provider budget — waits must cap inside
+# it so the job reaches an honest labelled fail, never runner-timeout
+# stuck paused (Cloudflare paused-signin root).
+setup._PROVIDER_DEADLINE[0] = 0
+check("wait uncapped with no budget armed", setup._capped_wait_s(900) == 900)
+setup._PROVIDER_DEADLINE[0] = _time.time() + 420
+check("signin pause capped inside provider budget",
+      0 < setup._capped_wait_s(setup.PAUSE_SKIP_S["signin"]) <= 405)
+check("captcha ask capped inside provider budget",
+      0 < setup._capped_wait_s(setup.ASK_TTL["captcha"]) <= 405)
+setup._PROVIDER_DEADLINE[0] = _time.time() + 10
+check("wait zero when only reserve left", setup._capped_wait_s(900) == 0)
+setup._PROVIDER_DEADLINE[0] = 0
+
 print(f"\nkeycreationtest.py: {_total[0] - len(fails)} passed, {len(fails)} failed")
 sys.exit(1 if fails else 0)

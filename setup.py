@@ -148,6 +148,20 @@ def _budget_left_s():
     return _PROVIDER_DEADLINE[0] - time.time()
 
 
+def _capped_wait_s(requested_s, reserve_s=15):
+    """dec22 loop0504 (Cloudflare paused-signin root): a pause/ask wait
+    must fit INSIDE the provider budget. PAUSE_SKIP_S signin=900s and
+    captcha=1500s both exceed PROVIDER_DEADLINE_S=420s (and the local
+    runner's 600s kill), so the job died by runner timeout stuck
+    \"paused\" instead of reaching an honest labelled fail. Cap every
+    wait at the remaining budget minus a small reserve for the fail
+    report; no budget armed (rigs) = requested unchanged."""
+    left = _budget_left_s()
+    if left is None:
+        return requested_s
+    return max(0.0, min(float(requested_s), left - reserve_s))
+
+
 CURRENT_PROVIDER = None
 _JOB_EMAIL = ""  # v94 (F7): the setup job's account email (test_key's Resend send-proof recipient)
 
@@ -676,7 +690,7 @@ def check_stop():
     stale after 30 min, so a 30s heartbeat is far inside it, and each
     poll+heartbeat costs the Worker several Durable Object requests.
     """
-    deadline = time.time() + 1800
+    deadline = time.time() + _capped_wait_s(1800)
     pause_since = None
     last_beat = 0.0
     while True:
@@ -691,7 +705,9 @@ def check_stop():
                     or _pause_reason(LAST_PROGRESS.get("step") or "")
                     or "email")
             budget = PAUSE_SKIP_S.get(kind)
-            if budget and time.time() - pause_since > budget:
+            if budget:
+                budget = _capped_wait_s(budget)
+            if budget is not None and time.time() - pause_since > budget:
                 raise PauseExpired(kind)
             # v105: NEVER discard what this poll drained — if the user
             # is driving (tc-flagged pause, or inputs actually arrived),
@@ -705,7 +721,7 @@ def check_stop():
             if time.time() - last_beat > 29 or not driving:
                 heartbeat()
                 last_beat = time.time()
-            time.sleep(0.8 if driving else 30)
+            time.sleep(0.8 if driving else max(0.8, _capped_wait_s(30, reserve_s=0)))
             if time.time() > deadline:
                 return True
             continue
@@ -787,7 +803,7 @@ def await_user_input(page, kind, prompt, field=None, ttl_s=None, attempt=1):
         raise ValueError(f"ask attempt {attempt} exceeds the re-ask-once contract")
     if kind not in ASK_TTL:
         raise ValueError(f"unknown ask kind {kind!r}")
-    ttl = int(ttl_s or ASK_TTL[kind])
+    ttl = int(_capped_wait_s(int(ttl_s or ASK_TTL[kind])))
     provider = CURRENT_PROVIDER or PROVIDER
     ask_id = f"{provider}-{kind}-{int(time.time())}-{attempt}"
     awaiting = {"id": ask_id, "provider": provider, "kind": kind,
@@ -2453,7 +2469,7 @@ def take_control(page, job, cfg, escape_when=None):
     set_pill(page, "")
     progress("paused", "google-signin", TC_PAUSE_MSG, page.url, reason="signin", tc=True)
     tc_post_frame(page, force=True, fast=True)
-    deadline = time.time() + 1500
+    deadline = time.time() + _capped_wait_s(1500)
     last_beat = 0.0
     while time.time() < deadline:
         j = get_job()
