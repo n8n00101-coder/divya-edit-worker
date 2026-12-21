@@ -2146,7 +2146,7 @@ def detect_auth_mode(ctrls):
     return "unknown"
 
 
-def goto(page, url, timeout=60000, tries=3):
+def goto(page, url, timeout=30000, tries=2):  # dec22: 3x60s retries burned the whole 600-900s runner budget on egress-stalled hosts (Brevo/Resend CONNECT ok, no data) and the job never reached an honest fail; 2x30s still retries a transient stall
     """Navigate with retries. The egress proxy intermittently stalls a fresh
     Chromium connection (net::ERR_TIMED_OUT on the HTML itself); a fresh
     navigation usually clears it. Returns True on success, False after all
