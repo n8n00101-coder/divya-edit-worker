@@ -1786,6 +1786,11 @@ def test_key(provider, key):
             r = httpx.get("https://www.kaggle.com/api/v1/datasets/list",
                           auth=(ku, kk), timeout=20)
             return r.status_code == 200
+        if provider == "agentmail":
+            # Real authenticated call: list the account's inboxes.
+            r = httpx.get("https://api.agentmail.to/v0/inboxes",
+                          headers={"Authorization": "Bearer " + key}, timeout=20)
+            return r.status_code == 200
         # ---- v81 providers -------------------------------------------
         if provider == "cohere":
             # Trial key, auto-issued at signup (free evaluation quota).
@@ -4609,6 +4614,54 @@ def flow_jina(page, job, cfg):
                     return _ok(key=key)
     return _fail(f"{name} key kanipinchaledu — auto-generate aina key display avvaledu (step: API key page; pages tried: {', '.join(seen)}; last url: {page.url}). Take Control tho try cheyyi.")
 
+def flow_agentmail(page, job, cfg):
+    """AgentMail (dec21): the provider's OWN agent signup API.
+    POST /v0/agent/sign-up {username, referrer} with NO human_email
+    returns {api_key, inbox_id, organization_id} — a receive-only
+    inbox Julie owns. No email verification, card, phone or captcha:
+    this is the documented agent path (docs.agentmail.to
+    agent-onboarding), not a bypass. API-only, browser unused.
+    The key is returned to submit_provider_result, which verifies it
+    with a real GET /v0/inboxes call and seals it via callback; the
+    key value is never printed/logged here."""
+    import hashlib
+    seed = str(job.get("job") or "") + "|" + str(job.get("email") or "")
+    base = "julie-" + hashlib.sha256(seed.encode()).hexdigest()[:12]
+    progress("running", "api-key", "AgentMail agent signup API tho naa own mailbox create chesthunna.", "")
+    last = ""
+    for attempt in range(3):
+        username = base if attempt == 0 else f"{base}-{attempt}"
+        try:
+            r = httpx.post("https://api.agentmail.to/v0/agent/sign-up",
+                           json={"username": username,
+                                 "referrer": "https://docs.agentmail.to/agent-onboarding"},
+                           timeout=30)
+        except Exception as e:
+            last = f"network: {e}"
+            continue
+        if r.status_code in (200, 201):
+            try:
+                j = r.json()
+            except Exception:
+                j = {}
+            key = str(j.get("api_key") or "")
+            if key:
+                return _ok(key=key, extra={"inbox_id": str(j.get("inbox_id") or "")[:80]})
+            last = "signup response lo api_key ledhu"
+            continue
+        # Username taken / conflict: retry with a suffix. Other 4xx
+        # are exact walls — fail labelled, no retry storm.
+        body = ""
+        try:
+            body = str(r.json())[:200]
+        except Exception:
+            body = (r.text or "")[:200]
+        last = f"HTTP {r.status_code}: {body}"
+        if r.status_code not in (409, 422):
+            break
+    return _fail(f"AgentMail agent signup avvaledu — {last}", extra={"no_retry": True})
+
+
 FLOWS = {
     "groq": {"name": "Groq", "url": "https://console.groq.com/signup",
              "login_url": "https://console.groq.com/login",
@@ -4715,6 +4768,10 @@ FLOWS = {
     # v94 (F7): the mail channel's own key — created ONCE under the
     # project identity; the Worker mirrors it into the sys slot that
     # sendMailChannel() reads. Never in CHAIN_ORDER (not a per-user key).
+    "agentmail": {"name": "AgentMail", "url": "https://www.agentmail.to/",
+                  "login_url": "https://console.agentmail.to/",
+                  "keys_url": "https://console.agentmail.to/", "flow": "agentmail",
+                  "key_patterns": [r"(am_[A-Za-z0-9_\-]{20,})"]},
     "resend": {"name": "Resend", "url": "https://resend.com/signup",
                "login_url": "https://resend.com/login",
                "keys_url": "https://resend.com/api-keys", "flow": "resend",
@@ -4856,6 +4913,8 @@ def run_flow(page, job, cfg):
             return flow_mistral(page, job, cfg)
         if flow == "jina":
             return flow_jina(page, job, cfg)
+        if flow == "agentmail":
+            return flow_agentmail(page, job, cfg)
         if flow == "resend":
             return flow_resend(page, job, cfg)
         if flow == "brevo":
