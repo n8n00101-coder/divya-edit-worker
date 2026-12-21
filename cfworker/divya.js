@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-21-runnerattempt-17";
+const JULIE_BUILD = "2026-12-21-runnerattempt-18";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -19650,7 +19650,10 @@ async function setupWatchdog(env, n, chain) {
   }
   const mins = Math.max(1, Math.round((Date.now() - last) / 60000));
   const fin = { state: "stalled", done: chain.done || [], failed: chain.failed || [], skipped: (chain && chain.skipped) || null,
-    provider: cur.provider, note: (cur.note || "") + (runDead ? ` — runner-run-failed: GitHub setup run fail ayyindhi, job claim avvaledhu (run ${cur.ghRun.id}).` : ` — runner nunchi ${mins} min nunchi update ledu (setup aagipoyindhi).`),
+    provider: cur.provider, note: (cur.note || "") + (runDead ? ` — runner-run-failed: GitHub setup run fail ayyindhi, job claim avvaledhu (run ${cur.ghRun.id}).` : ` — runner nunchi ${mins} min nunchi update ledu (setup aagipoyindhi).`) + (cur.runnerAttempt ? ` Runner attempt: ${cur.runnerAttempt.result} (${cur.runnerAttempt.path}).` : " Runner attempt record ledu — request worker ki reach avvaledu leda driver fetch mundu crash."),
+    // dec21 runnerattempt: the attempt verdict must survive finalize —
+    // current is gone after stall, finished is all status shows.
+    runnerAttempt: cur.runnerAttempt || null,
     lastStep: cur.step || "", lastUrl: cur.url || "", at: Date.now(), geminiVerify: (chain && chain.geminiNeedsVerify) || null, failReason: (chain && chain.failReason) || null };
   // v50: persistence is best-effort. When the daily KV write quota is
   // exhausted, put() THROWS — that throw escaped setup/status as an
