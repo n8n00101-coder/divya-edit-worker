@@ -164,11 +164,11 @@ for (const msg of ["6 servers setup cheyu", "naa servers anni setup cheyu", "six
 // --- Supabase: durable pending, never faked ---
 for (const msg of ["Supabase setup cheyu", "Supabase database setup cheyu"]) {
   const u = freshUser(); const r = await chat(u, msg);
-  check(r.json.intent === "supabase" && r.json.pending && pendingOf(u.num, "supabase") && /pending/.test(r.json.reply), `supabase pending: ${msg}`, r.json);
+  check(r.json.intent === "supabase" && r.json.pending && pendingOf(u.num, "supabase") && r.json.setup_started && r.json.executor === "setup-runner" && /setup browser/.test(r.json.reply), `supabase runner started: ${msg}`, r.json);
 }
 { const u = freshUser(); const r = await chat(u, "create a todo app with Supabase database");
   const j = jobsOf(u.num, "agent")[0]; const plan = pendingOf(u.num, "fullstack");
-  check(r.json.intent === "fullstack" && r.json.agent_started && plan && JSON.stringify(plan.stages.map(x => x.id)) === '["supabase","frontend"]' && plan.stages[0].status === "blocked" && plan.stages[0].blocker === "no_supabase_token" && plan.stages[1].status === "running" && j && /Supabase/.test(j.task) && /blocked/.test(r.json.reply), "todo+Supabase: staged plan supabase(blocked, honest) -> frontend agent, not faked", { r: r.json, plan, task: j && j.task }); }
+  check(r.json.intent === "fullstack" && r.json.agent_started && plan && JSON.stringify(plan.stages.map(x => x.id)) === '["supabase","frontend"]' && plan.stages[0].status === "running" && plan.stages[0].executor === "setup-runner" && plan.stages[0].job && plan.stages[1].status === "running" && j && /Supabase/.test(j.task) && /running/.test(r.json.reply), "todo+Supabase: staged plan supabase(setup-runner running, honest) -> frontend agent, not faked", { r: r.json, plan, task: j && j.task }); }
 
 // --- Fullstack combined order (v233): ONE staged plan, no stage dropped ---
 { const u = freshUser(); const d0 = dispatches.length;
@@ -177,7 +177,7 @@ for (const msg of ["Supabase setup cheyu", "Supabase database setup cheyu"]) {
   check(r.json.intent === "fullstack" && plan && JSON.stringify(plan.stages.map(x => x.id)) === '["server","keys","supabase","frontend"]'
     && plan.stages[0].status === "blocked" && plan.stages[0].blocker === "julie_creating_token_from_saved_login"
     && plan.stages[1].status === "running" && rec(`keysqueue:${u.num}`) && rec(`keysqueue:${u.num}`).providers.length >= 20
-    && plan.stages[2].status === "blocked" && plan.stages[2].blocker === "no_supabase_token"
+    && plan.stages[2].status === "running" && plan.stages[2].executor === "setup-runner"
     && plan.stages[3].status === "running" && r.json.agent_started && j && /fullstack plan/.test(j.task) && /Do not fake/.test(j.task)
     && plan.state === "running" && /server/.test(r.json.reply) && /Supabase/.test(r.json.reply),
     "combined server+keys+Supabase+app: staged plan in order, honest blocked stages, frontend runs", { r: r.json, plan }); }
@@ -194,7 +194,7 @@ for (const msg of ["Supabase setup cheyu", "Supabase database setup cheyu"]) {
   const r = await chat(u, "fullstack ayindha?");
   const plan = pendingOf(u.num, "fullstack");
   check(r.json.intent === "fullstack" && plan.stages[0].status === "blocked" && plan.stages[0].blocker === "server_not_provisioned"
-    && plan.stages[1].status === "running" && plan.stages[2].status === "blocked" && plan.stages[3].status === "running"
+    && plan.stages[1].status === "running" && plan.stages[2].status === "running" && plan.stages[2].executor === "setup-runner" && plan.stages[3].status === "running"
     && jobsOf(u.num, "agent").length === 1, "fullstack status ask reconciles + continues remaining stages", { r: r.json, plan }); }
 
 // Agent data-app delivery (2026-12-19 live habit-tracker failure):
@@ -240,7 +240,7 @@ load();
 for (const msg of ["build a todo app for me", "naaku oka todo app cheyu", "oka app cheyu database tho", "make an app with login and database", "create an app and deploy it", "create a todo app"]) {
   const u = freshUser(); const r = await chat(u, msg); const j = jobsOf(u.num, "agent")[0];
   check((r.json.intent === "app" || r.json.intent === "wholetask") && r.json.agent_started && j && j.task.startsWith(msg), `app agent job: ${msg}`, { r: r.json, task: j && j.task });
-  if (/database|login|deploy/.test(msg)) check(/pending|aagindhi|stopped/.test(r.json.reply) && /not fake|fake cheyyakudadhu|Do not fake/.test(j.task) && !/wire cheyyi|token connect|email pampu/.test(r.json.reply), `backend honest pending, no technical ask: ${msg}`, r.json.reply);
+  if (/database|login|deploy/.test(msg)) check(/pending|aagindhi|stopped|chesthunna|doing it/.test(r.json.reply) && /not fake|fake cheyyakudadhu|Do not fake/.test(j.task) && !/wire cheyyi|token connect|email pampu/.test(r.json.reply), `backend honest pending, no technical ask: ${msg}`, r.json.reply);
 }
 
 // --- Video-link setup: official metadata only, never run, not creation/browse ---
@@ -312,6 +312,12 @@ for (const msg of ["server setup cheyyaku", "API keys setup cheyyaku", "app buil
 { const consent = rec(`setupconsent:${OWNERS[0]}`);
   check(consent && consent.scope === "keys" && consent.scoped, "WA fresh Allow records keys-only consent", consent); }
 check(fetched.filter(u => /youtube|instagram/.test(u)).every(u => u.startsWith("https://www.youtube.com/oembed?")), "still only official oEmbed after WA", fetched.filter(u => /youtube|instagram/.test(u)));
+
+// dec21 supabase-runner: dispatch down -> exact reason + alternate
+// route surfaced (mini task), never silent stall / fake start.
+{ const u = freshUser(); dispatchFails = true;
+  const r = await chat(u, "Supabase setup cheyu"); dispatchFails = false;
+  check(r.json.intent === "supabase" && r.json.setup_started === false && r.json.executor === "mini-fallback" && r.json.phoneTask && /exact reason/.test(r.json.reply) && /Alternate route/.test(r.json.reply), "supabase dispatch down: exact reason + mini alternate, no fake start", r.json); }
 
 console.log(`\n${passes} pass, ${fails} fail`);
 process.exit(fails ? 1 : 0);

@@ -1872,6 +1872,20 @@ def test_key(provider, key):
             r = httpx.post("https://api.jina.ai/v1/embeddings", json={"model": "jina-embeddings-v3", "input": ["hi"]},
                            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, timeout=30)
             return r.status_code == 200
+        if provider == "supabase":
+            # Management API organizations list is the cheap auth proof
+            # (same test the Worker KEYPROV.supabase runs); a scoped
+            # token may lack org read yet reach projects — one bounded
+            # fallback, no retries. Token never logged.
+            r = httpx.get("https://api.supabase.com/v1/organizations",
+                          headers={"Authorization": "Bearer " + key}, timeout=20)
+            if r.status_code == 200:
+                return True
+            if r.status_code == 403:
+                r = httpx.get("https://api.supabase.com/v1/projects",
+                              headers={"Authorization": "Bearer " + key}, timeout=20)
+                return r.status_code == 200
+            return False
         if provider == "brevo":
             # Was missing entirely (2026-12-15): every Brevo key fell to
             # return False, so a good key was always discarded. The
@@ -4614,6 +4628,168 @@ def flow_jina(page, job, cfg):
                     return _ok(key=key)
     return _fail(f"{name} key kanipinchaledu — auto-generate aina key display avvaledu (step: API key page; pages tried: {', '.join(seen)}; last url: {page.url}). Take Control tho try cheyyi.")
 
+
+def _supabase_signed_in(page):
+    """True when the dashboard shows a session (no auth form, account/
+    project chrome visible). Read-only check, never fills anything."""
+    try:
+        if _visible(page, _AUTH_PASS):
+            return False
+        return _page_says(page, ["new project", "your projects", "organizations",
+                                 "account settings", "access tokens", "sign out"])
+    except Exception:
+        return False
+
+
+def flow_supabase(page, job, cfg):
+    """Supabase (dec21): Julie herself, in the user's OWN designated
+    identity (job email + sealed setup password / saved login riding
+    the job), signs in — or creates the account when sign-in shows no
+    account — then creates a personal access token at
+    /dashboard/account/tokens. submit_provider_result test_key-proves
+    it on the Management API and the runner callback seals it into
+    ukey:<n>:supabase; project/schema/Auth/RLS/storage/env wiring is
+    the Worker's supabaseEnsureSetup, never duplicated here.
+
+    Guardrails, same as every creation flow: no designated email =
+    fail closed (never invented/disposable — run_flow already stops
+    disposable), required-terms boxes ticked ONLY with recorded
+    termsConsent (tick_consent raises otherwise), marketing/optional
+    boxes never touched, captcha = maybe_captcha teach-first pause
+    (never solved), confirmation link = pause_for_email_verify (the
+    Worker feeds it from the connected inbox; no grant = exact named
+    wall after the bounded wait, then alternate routes). The token
+    value is never printed/logged — only returned as the flow key."""
+    name = cfg["name"]
+    email = str(job.get("email") or "").strip()
+    password = str(job.get("pass") or "")
+    if not email or "@" not in email or not password:
+        return _fail(f"{name} — designated account email/password job lo ledhu, account create cheyyaledhu (step: identity). Nee own email tho malli order cheppu.",
+                     extra={"no_retry": True})
+    # 1) Saved session / sign-in first (existing account = no signup).
+    progress("running", "signin", f"{name} — nee own account tho sign in chesthunna.", cfg["login_url"])
+    if goto(page, cfg["login_url"]):
+        page.wait_for_timeout(3000)
+        if check_stop():
+            return _stopped()
+        maybe_captcha(page)
+        if _supabase_signed_in(page):
+            progress("running", "api-key", f"{name} session already undhi — access token create chesthunna.", page.url)
+            return _supabase_create_token(page, job, cfg)
+        if _visible(page, _AUTH_EMAIL) and _visible(page, _AUTH_PASS):
+            fill(page, _AUTH_EMAIL, email)
+            fill(page, _AUTH_PASS, password)
+            tick_consent(page, job)
+            click_submit(page)
+            page.wait_for_timeout(5000)
+            maybe_captcha(page)
+            if check_stop():
+                return _stopped()
+            if _page_says(page, VERIFY_NEEDLES) or _verify_wall(page):
+                if pause_for_email_verify(page, job, cfg):
+                    return _supabase_create_token(page, job, cfg)
+                return _fail(f"{name} confirmation link complete avvaledu — connected Gmail grant ledhu leda link raaledhu (step: email confirmation). Gmail connect chesi malli order cheppu, leda secure Supabase card lo token connect cheyyi; nene malli try chestha.",
+                             extra={"no_retry": True})
+            if _supabase_signed_in(page):
+                return _supabase_create_token(page, job, cfg)
+            # Wrong/no account yet: fall through to sign-up (same
+            # designated identity + sealed password, so a later run
+            # signs in instead of re-creating).
+            progress("running", "signup", f"{name} account inka ledhu — nee own email tho create chesthunna.", cfg["url"])
+    # 2) Sign-up in the designated identity.
+    if not goto(page, cfg["url"]):
+        return _fail(f"{name} sign-up page load avvaledu — site open avvaledu (step: sign-up page, {cfg['url']}). Malli order cheppu, nene retry chestha.")
+    page.wait_for_timeout(3000)
+    if check_stop():
+        return _stopped()
+    maybe_captcha(page)
+    if _supabase_signed_in(page):
+        return _supabase_create_token(page, job, cfg)
+    if _wait_auth_fields(page, _AUTH_EMAIL, _AUTH_PASS, "signup") != "ok":
+        # SSO-only / changed layout: exact wall + alternate route,
+        # never a blind fill or a fake pass.
+        return _fail(f"{name} sign-up form kanipinchaledhu (step: sign-up form, {page.url.split('?')[0]}). Alternate route: secure Supabase card lo token connect cheyyi, leda malli order cheppu — nene vere vidhanam try chestha.",
+                     extra={"no_retry": True})
+    fill(page, _AUTH_EMAIL, email)
+    fill(page, _AUTH_PASS, password)
+    _fill_identity_fields(page, job)
+    tick_consent(page, job)
+    maybe_captcha(page)
+    click_submit(page)
+    page.wait_for_timeout(6000)
+    maybe_captcha(page)
+    if check_stop():
+        return _stopped()
+    if _page_says(page, VERIFY_NEEDLES) or _verify_wall(page) or _page_says(page, ["confirm your email", "check your inbox"]):
+        progress("paused", "verify-email", f"{name} confirmation link kosam wait chesthunna — connected Gmail nunchi nene theesi open chestha.", page.url, reason="email", verify_wait=True)
+        if pause_for_email_verify(page, job, cfg):
+            return _supabase_create_token(page, job, cfg)
+        return _fail(f"{name} account create ayyindhi kaani confirmation link complete avvaledu — connected Gmail grant ledhu leda link raaledhu (step: email confirmation). Gmail connect chesi malli order cheppu (account already undhi, sign-in tho continue chestha), leda secure Supabase card lo token connect cheyyi.",
+                     extra={"no_retry": True})
+    err = _submit_error(page)
+    if err and not _supabase_signed_in(page):
+        # e.g. "User already registered" -> sign-in route once more.
+        if "already" in err.lower() and try_login(page, job, cfg):
+            return _supabase_create_token(page, job, cfg)
+        return _fail(f"{name} sign-up aagindhi: {err[:200]} (step: sign-up submit). Malli order cheppu, nene vere vidhanam try chestha.",
+                     extra={"no_retry": True})
+    if _supabase_signed_in(page):
+        return _supabase_create_token(page, job, cfg)
+    return _fail(f"{name} sign-up tarvatha dashboard kanipinchaledhu (step: sign-up submit, {page.url.split('?')[0]}). Malli order cheppu, nene sign-in route tho retry chestha.",
+                 extra={"no_retry": True})
+
+
+def _supabase_create_token(page, job, cfg):
+    """Signed in: create a personal access token. The sbp_ value is
+    shown once — extract it, return it as the flow key, never print."""
+    name = cfg["name"]
+    progress("running", "api-key", f"{name} access token create chesthunna.", cfg["keys_url"])
+    if not goto(page, cfg["keys_url"]):
+        return _fail(f"{name} access-tokens page load avvaledu (step: access token, {cfg['keys_url']}). Malli order cheppu, nene retry chestha.")
+    page.wait_for_timeout(3500)
+    if check_stop():
+        return _stopped()
+    maybe_captcha(page)
+    if _visible(page, _AUTH_PASS):
+        return _fail(f"{name} session ledhu — access-tokens page sign-in aduguthondhi (step: sign-in). Malli order cheppu, nene sign-in nunchi retry chestha.",
+                     extra={"no_retry": True})
+    key = extract_key(page, cfg["key_patterns"])
+    if not key:
+        click(page, ["button:has-text('Generate new token')", "button:has-text('Generate token')",
+                     "button:has-text('Create token')", "button:has-text('New token')",
+                     "button:has-text('Generate')", "a:has-text('Generate new token')"])
+        page.wait_for_timeout(2500)
+        # Name modal (required on current dashboard): a plain label,
+        # no identity data.
+        try:
+            dlg = page.locator("[role='dialog']").first
+            if dlg.count() and dlg.is_visible():
+                inp = dlg.locator("input[type='text'], input:not([type])").first
+                if inp.count() and inp.is_visible() and not (inp.input_value() or "").strip():
+                    inp.fill("Julie")
+                    page.wait_for_timeout(400)
+                btn = dlg.locator("button:has-text('Generate'), button:has-text('Create'), button:has-text('Confirm')").first
+                if btn.count() and btn.is_visible():
+                    btn.click()
+                    page.wait_for_timeout(4000)
+        except Exception:
+            pass
+        key = extract_key(page, cfg["key_patterns"])
+    if not key:
+        # Token may sit in a readonly input value, not page text.
+        try:
+            vals = page.evaluate("""() => [...document.querySelectorAll('input')].map(i => i.value || '')""")
+            for v in vals or []:
+                m = re.search(r"(sbp_[A-Za-z0-9_\-]{16,})", str(v))
+                if m:
+                    key = m.group(1)
+                    break
+        except Exception:
+            pass
+    if key:
+        return _ok(key=key)
+    return _fail(f"{name} access token kanipinchaledhu — dashboard layout marindhi (step: access token creation, {page.url.split('?')[0]}). Alternate route: secure Supabase card lo token connect cheyyi, leda malli order cheppu — nene retry chestha.",
+                 extra={"no_retry": True})
 def flow_agentmail(page, job, cfg):
     """AgentMail (dec21): the provider's OWN agent signup API.
     POST /v0/agent/sign-up {username, referrer} with NO human_email
@@ -4765,6 +4941,12 @@ FLOWS = {
              "login_url": "https://jina.ai/",
              "keys_url": "https://jina.ai/embeddings", "flow": "jina",
              "key_patterns": [r"(jina_[A-Za-z0-9]{32,})"]},
+    # dec21 supabase-runner: explicit Supabase/fullstack order only.
+    "supabase": {"name": "Supabase", "url": "https://supabase.com/dashboard/sign-up",
+                 "login_url": "https://supabase.com/dashboard/sign-in",
+                 "keys_url": "https://supabase.com/dashboard/account/tokens",
+                 "flow": "supabase",
+                 "key_patterns": [r"(sbp_[A-Za-z0-9_\-]{16,})"]},
     # v94 (F7): the mail channel's own key — created ONCE under the
     # project identity; the Worker mirrors it into the sys slot that
     # sendMailChannel() reads. Never in CHAIN_ORDER (not a per-user key).
@@ -4874,7 +5056,7 @@ def run_flow(page, job, cfg):
         # and similar walls show on FIRST load. Give the page ~6s to
         # clear a managed challenge; if the wall persists, fail in
         # seconds (no_retry) instead of grinding through the whole flow.
-        if flow in ("cloudflare", "token", "email", "pexels", "mistral", "jina", "resend", "brevo", "kaggle"):
+        if flow in ("cloudflare", "token", "email", "pexels", "mistral", "jina", "resend", "brevo", "kaggle", "supabase"):
             try:
                 page.goto(cfg["url"], wait_until="domcontentloaded", timeout=30000)
                 page.wait_for_timeout(2500)
@@ -4913,6 +5095,8 @@ def run_flow(page, job, cfg):
             return flow_mistral(page, job, cfg)
         if flow == "jina":
             return flow_jina(page, job, cfg)
+        if flow == "supabase":
+            return flow_supabase(page, job, cfg)
         if flow == "agentmail":
             return flow_agentmail(page, job, cfg)
         if flow == "resend":
