@@ -58,13 +58,38 @@ CONCEPTS = {
     "whitestair": ("whitestair", "engines.whitestair",
                    "bright ascending cards, free-template presets (22/59)",
                    "whitestair bright cards template presets"),
+    "exploded": ("kanika-dec21-tricks", "engines.present_concepts",
+                 "product-inside/how-it-works: parts axis-spread + leader labels, max 1 section",
+                 "exploded inside lopala parts diagram"),
+    "billboard": ("kanika-dec21-tricks", "engines.present_concepts",
+                  "brand/shop launch announcement mockup, original art, max 1/video",
+                  "billboard shop launch brand announcement poster mockup"),
+    "diorama": ("kanika-dec21-tricks", "engines.present_concepts",
+                "place/village/story miniature tilt-shift, max 1 section",
+                "diorama miniature village ooru place town story"),
     "prompt_motion": ("prompt-motion", "cfworker/prompt_motion.mjs",
                       "prompt-to-motion-graphics scene spec",
                       "prompt motion prompt to video scene"),
 }
-CONCEPT_ORDER = ["chat", "kinetic", "before_after", "journey",
+CONCEPT_ORDER = ["exploded", "billboard", "diorama", "chat",
+                 "kinetic", "before_after", "journey",
                  "cinematic", "swiss_shadow", "motion_sites", "paper",
                  "vox", "clean_intro", "retro", "whitestair"]
+
+# Brain rules (Kanika Dec-21 gaps, test-first PASS 2026-12-21 —
+# divya test stills qc/gaptest-dec21; where-use + effect law).
+BRAIN_RULES = {
+ "palette_lock": "1 bg + 1 accent + 1 text per video; gradient drift behind headline only; contrast-check text/bg before render; DON'T rainbow palettes (Coolors/ColorHunt = pick source, lock then stop)",
+ "icon_pop": "stroke icon 64-96px spring-pop beside caption in empty space, 1 per feature, accent stroke (Lucide/Phosphor/Heroicons/Tabler pattern, original-drawn); DON'T icon rows/clutter, brand logos",
+ "font_pairing": "Inter/Anton Black hero + ONE Instrument/Playfair serif-italic accent word + tracked small-caps micro-label; OFL/license-safe only (Google Fonts/Fontshare); DON'T personal-only fonts in commercial video",
+ "stock_photo": "photo plate full-bleed or card, headline in empty third, slow push 2-4s, captions off subject; clean sources Unsplash/Pexels/Pixabay/Coverr, attribution tracker entry, never CC BY-NC monetized; DON'T watermarked stock",
+ "mockup_scene": "device/billboard/print mockup original frame, slow push, spring glass cards outside silhouette, max 1 section (Mockuuups/Artboard pattern); DON'T copied PSD art/trademarks",
+ "exploded_fx": "parts spread easeOutExpo 0.9s on axis, leader labels empty side, active part accent per beat, float bob; max 5 plates, 1 section",
+ "billboard_fx": "perspective panel slow push 5%, accent disc pulse, city silhouette, caption zone clear; max 1/video, no real logos",
+ "diorama_fx": "miniature saturated, tilt-shift blur top/bottom thirds, slow drift, active house accent roof; max 1 section, no text over miniature",
+ "fallback_only": "AI Clap Studio (paid) + Qwen.ai = fallback generation only, never primary (zero-cost law); Julie animates plates herself",
+ "reference_only": "Behance/Dribbble/Awwwards/Mobbin/UX-pattern sites = inspiration/grammar only, never copy screens/art",
+}
 
 # styles5c shapes: layout variants UNDER a concept, never styles.
 LAYOUT_VARIANTS = ["arch", "circle", "diagonal", "iso", "blob"]
@@ -81,6 +106,8 @@ HELD = [
     ("clothes_remover", r"clothes?\s*remov|undress|nude\s*(ai|maker|chey)"),
     ("paid_template_copy", r"(paid|premium)\s+template\s*(copy|as[- ]?it[- ]?is|same)|copy\s+(the\s+)?(paid|premium)\s+template"),
     ("transitionhook_reuse", r"transitionhook\s*(clip|reuse|as[- ]?it[- ]?is)"),
+    ("png_vault_reuse", r"(cleanpng|stickpng|pngwing|pngimg|pngall|favpng|imgbin|transparent\s*png)\s*(use|reuse|download|as[- ]?it[- ]?is|same)"),
+    ("badge_export", r"(watermarked|badge|made\s+in\s+\w+)\s*(export|video)\s*(as[- ]?it[- ]?is|same|final|ivvu|ivvu)"),
 ]
 
 
@@ -120,7 +147,7 @@ def pick_concept(topic, brief="", last_concept="", named=""):
                 return cid
             break
     h = int(hashlib.sha256(text.encode()).hexdigest()[:8], 16)
-    pool = [c for c in CONCEPT_ORDER[:6] if c != last_concept]
+    pool = [c for c in CONCEPT_ORDER[:9] if c != last_concept]
     return pool[h % len(pool)]
 
 
@@ -133,9 +160,9 @@ def brain_summary():
     """Compact registry summary for briefs/reports (<2KB)."""
     fams = sorted({v[0] for v in CONCEPTS.values()})
     return (f"TEMPLATES:on families={','.join(fams)} "
-            f"kanika58=on concepts={','.join(CONCEPT_ORDER)} "
+            f"kanika58=on rules={len(BRAIN_RULES)} concepts={','.join(CONCEPT_ORDER)} "
             f"layout_variants={','.join(LAYOUT_VARIANTS)}(not styles) "
             "held_never=watermark_remover,clothes_remover,"
-            "paid_template_copy,transitionhook_reuse "
+            "paid_template_copy,transitionhook_reuse,png_vault_reuse,badge_export "
             "captions=max3-5words-small-subject-aware "
             "script=casual-conversational voice=Alia-te_alia-1.2-never-substitute")
