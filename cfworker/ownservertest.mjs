@@ -144,5 +144,14 @@ const tasksOf = n => [...store.keys()].filter(k => k.startsWith(`phonetask:${n}:
   const r3 = await chat(u, "minecraft server setup cheyu");
   check(r3.json.intent !== "server" && tasksOf(u.num).filter(t => t.kind === "cf-own-server").length === 0, "game server order starts no own-server setup", r3.json);
 }
+{ const u = freshUser();
+  const r = await chat(u, "server setup cheyu");
+  const origList = KV.list; KV.list = async () => { throw new Error("KV list() limit exceeded for the day."); };
+  const st = await call("GET", "/api/setup/status", undefined, { authorization: `Bearer ${u.tok}` });
+  const pt = await call("GET", "/api/phone-task", undefined, { authorization: `Bearer ${u.tok}` });
+  KV.list = origList;
+  check(st.json.serverTask && st.json.executor === "mini" && st.json.state === "running" && pt.json.task && pt.json.task.kind === "cf-own-server",
+    "KV list quota dead -> pointer reads still surface task+executor (live poll5 root)", { st: { state: st.json.state, executor: st.json.executor, serverTask: !!st.json.serverTask }, pt: pt.json.task && pt.json.task.kind });
+}
 console.log(`\nownserver: ${passes} PASS, ${fails} FAIL`);
 process.exit(fails ? 1 : 0);

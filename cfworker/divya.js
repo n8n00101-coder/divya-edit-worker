@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-21-serverfix-21";
+const JULIE_BUILD = "2026-12-21-serverfix-22";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -5289,7 +5289,7 @@ async function appApi(req, env, url, ctx) {
   // chat ("open Insta and search ... and show me") becomes a phone task
   // driven by the bubble driver loop — not a one-shot "open" action.
   if (p === "phone-task" && req.method === "POST") { const t = await chatPhoneTaskCreate(env, u.n, (body && body.goal) || ""); if (!t) return appJson(req, { ok: false, error: "bad_goal" }, 400); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); }
-  if (p === "phone-task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await sixPhoneTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "chat") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); } const anyKind = url.searchParams.get("any") === "1"; let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); const names = (l.keys || []).map(k => k.name); const got = env.KV.mget ? await env.KV.mget(names) : {}; for (const nm of names) { const t = parseRec(got[nm] != null ? got[nm] : await env.KV.get(nm)); if (t && t.id && (anyKind ? t.kind !== "video-learn" : (t.kind === "chat" || t.kind === "cf-own-server" || t.kind === "cf-prepare"))) tasks.push(t); } } catch {} tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); const active = tasks.find(t => t.kind === "chat" && t.state !== "done" && t.state !== "failed") || tasks.find(t => t.state !== "done" && t.state !== "failed") || (anyKind ? null : tasks.find(t => t.kind === "chat") || null); // dec21 serverfix: plain poll hid cf-own-server tasks (phoneTask null while queued) — chat keeps priority, server task is visible with its executor
+  if (p === "phone-task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await sixPhoneTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "chat") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); } const anyKind = url.searchParams.get("any") === "1"; let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); const names = (l.keys || []).map(k => k.name); const got = env.KV.mget ? await env.KV.mget(names) : {}; for (const nm of names) { const t = parseRec(got[nm] != null ? got[nm] : await env.KV.get(nm)); if (t && t.id && (anyKind ? t.kind !== "video-learn" : (t.kind === "chat" || t.kind === "cf-own-server" || t.kind === "cf-prepare"))) tasks.push(t); } } catch {} tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); let active = tasks.find(t => t.kind === "chat" && t.state !== "done" && t.state !== "failed") || tasks.find(t => t.state !== "done" && t.state !== "failed") || (anyKind ? null : tasks.find(t => t.kind === "chat") || null); if (!active) { const st0 = await ownServerTaskGet(env, u.n).catch(() => null); if (st0 && st0.state !== "done" && st0.state !== "failed") active = st0; } // dec21 serverfix: plain poll hid cf-own-server tasks; list-quota-dead reads fall back to the direct pointer
   const base = active && (active.kind === "cf-prepare" || active.kind === "cf-own-server") ? "setup/servers/phone-task" : "phone-task"; return appJson(req, { ok: true, task: base === "phone-task" ? chatPhoneTaskPublic(active) : sixPhoneTaskPublic(active), base }); } // 2026-12-19 quota audit: mget batch (was list + up to 20 single DO gets per poll, x2 endpoints every 15s idle) + ?any=1 combined poll so the app makes ONE call with a base hint
   if (p === "phone-task/step" && req.method === "POST") { const r = await chatPhoneTaskStep(env, u, body); return appJson(req, r, r.ok ? 200 : 400); }
   if (p === "phone-task/result" && req.method === "POST") { const r = await chatPhoneTaskResult(env, u.n, body); return appJson(req, r, r.ok ? 200 : 400); }
@@ -21857,17 +21857,28 @@ async function ownServerCreds(env, u, email) {
   }
   return null;
 }
+// dec21 serverfix-22: KV list() daily quota dead live (poll5 serverTask
+// null, phoneTask null, state not-started while task queued) — every
+// list-based read went blind. Direct-key pointer is the truth path;
+// list stays only as fallback.
+async function ownServerTaskGet(env, n) {
+  try { const id = await env.KV.get(`ownservertask:${n}`); if (id) { const t = parseRec(await env.KV.get(`phonetask:${n}:${id}`)); if (t && t.kind === "cf-own-server") return t; } } catch {}
+  return null;
+}
 async function ownServerPhoneTaskCreate(env, u, email, serverName) {
   const creds = await ownServerCreds(env, u, email).catch(() => null);
   if (!creds) return null;
   const sub = /^[a-z][a-z0-9-]{2,40}$/.test(String(serverName || "").trim().toLowerCase()) ? String(serverName).trim().toLowerCase() : "julie-own-test";
   // Reuse a live task instead of stacking duplicates on repeat orders.
+  { const pt0 = await ownServerTaskGet(env, u.n).catch(() => null);
+    if (pt0 && pt0.state !== "done" && pt0.state !== "failed" && (Date.now() - (pt0.updatedAt || pt0.createdAt || 0) < 6 * 3600e3 || pt0.step === "ask_human")) return pt0; }
   try {
     const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 });
     for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.kind === "cf-own-server" && t.state !== "done" && t.state !== "failed") { if (Date.now() - (t.updatedAt || t.createdAt || 0) < 6 * 3600e3 || t.step === "ask_human") return t; t.state = "failed"; t.failReason = "stuck timeout — superseded by a fresh order"; await sixPhoneTaskPut(env, u.n, t).catch(() => {}); } } // Audit-C: a dead task is not "already running"
   } catch {}
   const t = { id: sixPhoneTaskId(), kind: "cf-own-server", accountIdx: -1, accountId: "own", sub, email: creds.email, credSource: creds.source, state: "queued", step: "", steps: [], failReason: "", executor: "mini", waitingReason: "waiting-for-mini-executor", createdAt: Date.now(), updatedAt: Date.now() }; // dec21 serverfix: executor named on the record — queued mini work is never an anonymous stall
   await env.KV.put(`phonetask:${u.n}:${t.id}`, JSON.stringify(t), { expirationTtl: 86400 * 7 });
+  try { await env.KV.put(`ownservertask:${u.n}`, t.id, { expirationTtl: 86400 * 7 }); } catch {}
   return t;
 }
 // dec21 serverfix (Ajju: ekkada aagina solution tho malli try):
@@ -22511,8 +22522,9 @@ async function appSetupUser(req, env, u, p, body, lang) {
       let state = setupStateFor(null, null, fin, keys);
       // 2026-12-20 live server test: own-server mini task queued kaani
       // status "not-started" annadhi — task active unte nijam cheppali.
-      let serverTask = null;
-      try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && (t.kind === "cf-own-server" || t.kind === "cf-prepare") && t.state !== "done" && t.state !== "failed") { serverTask = t; break; } } } catch {}
+      let serverTask = await ownServerTaskGet(env, u.n).catch(() => null);
+      if (serverTask && (serverTask.state === "done" || serverTask.state === "failed")) serverTask = null;
+      if (!serverTask) try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && (t.kind === "cf-own-server" || t.kind === "cf-prepare") && t.state !== "done" && t.state !== "failed") { serverTask = t; break; } } } catch {}
       if (serverTask) state = "running";
       // dec21 serverfix: queued mini task, no step, 8+ min = executor
       // never claimed. Dispatch the runner route right here (throttled
