@@ -757,12 +757,19 @@ async def template_job(j, wa, note):
     note_txt = (f"Template brain: concept={concept} variant={variant} "
                 f"picks={','.join(picks)} voice=Alia te_alia 1.2 "
                 f"captions<=4words script=casual sha256:{sha}")[:290]
-    rr = httpx.post(f"{WORKER}/api/runner/result",
-                    params={"job": JOB, "name": f"template-{concept}",
-                            "note": note_txt},
-                    content=open(up, "rb").read(),
-                    headers={"x-runner-key": KEY, "content-type": "video/mp4"},
-                    timeout=300)
+    _body = open(up, "rb").read()
+    rr = None
+    for _try in range(4):  # cache facade chunk 503s are transient
+        rr = httpx.post(f"{WORKER}/api/runner/result",
+                        params={"job": JOB, "name": f"template-{concept}",
+                                "note": note_txt},
+                        content=_body,
+                        headers={"x-runner-key": KEY, "content-type": "video/mp4"},
+                        timeout=300)
+        if rr.status_code == 200:
+            break
+        print("template upload retry", _try, rr.status_code, flush=True)
+        time.sleep(10)
     print("template upload", rr.status_code, note_txt, flush=True)
     if rr.status_code != 200:
         app_state("failed", f"Render ready ayyindi kaani upload fail ({rr.status_code}).")
