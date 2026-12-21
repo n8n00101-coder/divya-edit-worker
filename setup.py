@@ -1440,9 +1440,23 @@ def click(page, selectors, timeout=8000):
 
 
 def extract_key(page, patterns):
-    """Find an API key on the page (shown after creation) or in page text."""
+    """Find an API key the page SHOWS the user (visible text / input
+    values). Never raw HTML: dec21 loop2349 AI21 loose 40-64 pattern
+    matched a session/asset token in page source on an unauthenticated
+    page, flow said "done", verification failed, own keys 0."""
     try:
-        body = page.content()
+        parts = []
+        try:
+            parts.append(page.inner_text("body") or "")
+        except Exception:
+            pass
+        try:
+            parts.extend(page.evaluate(
+                "() => Array.from(document.querySelectorAll('input,textarea'))"
+                ".map(e => e.value || '').filter(Boolean)") or [])
+        except Exception:
+            pass
+        body = "\n".join(parts)
         for pat in patterns:
             m = re.search(pat, body)
             if m:

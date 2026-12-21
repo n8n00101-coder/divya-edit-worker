@@ -115,5 +115,22 @@ try:
 finally:
     setup.test_key, setup.post_key_legacy, setup.report_result, setup.progress = real
 
+
+# 4. extract_key: visible text/inputs only, never raw HTML tokens
+class FakePage:
+    def __init__(self, visible="", html="", inputs=None):
+        self._v, self._h, self._i = visible, html, inputs or []
+    def content(self): return self._h
+    def inner_text(self, sel): return self._v
+    def evaluate(self, js): return self._i
+
+_ai21 = [r"\b([A-Za-z0-9_\-]{40,64})\b"]
+check("html-only token not extracted (AI21 false done)",
+      setup.extract_key(FakePage(visible="Sign in", html="<script>"+"a"*48+"</script>"), _ai21) is None)
+check("visible key extracted",
+      setup.extract_key(FakePage(visible="Key: "+"b"*48), _ai21) == "b"*48)
+check("input-value key extracted",
+      setup.extract_key(FakePage(visible="API key", inputs=["c"*48]), _ai21) == "c"*48)
+
 print(f"\nkeycreationtest.py: {_total[0] - len(fails)} passed, {len(fails)} failed")
 sys.exit(1 if fails else 0)
