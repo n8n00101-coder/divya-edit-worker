@@ -110,24 +110,70 @@ def scene_chat(t, beats, total, title):
     return img
 
 
+# pres2-grade kinetic (tastefix Dec 21): bg flips per beat
+# (ink/cream/accent), giant slam words + serif accent line,
+# alignment rotates, soft shadow depth, underline draw, drift,
+# exit through/off — never the static cream freeze Ajju called
+# boring. One accent colour only.
+_KIN_BG_CACHE = {}
+_KIN_BGS = [((24, 24, 29), (9, 9, 13), (246, 242, 233), ACCENT),
+            ((250, 246, 237), (235, 227, 211), INK, ACCENT),
+            (ACCENT, (226, 48, 20), (255, 252, 246), (18, 18, 21))]
+
+
 def scene_kinetic(t, beats, total, title):
-    img = make_bg((244, 241, 234), (232, 228, 218), glow=(255, 200, 170))
     idx, b = _beat(beats, t)
-    words = b["caption"].split()
-    p = _prog(b, t)
-    wi = min(len(words) - 1, int(p * len(words)))
-    chunk = words[max(0, wi - 1):wi + 2]
-    y = 760
-    for j, w in enumerate(chunk):
-        active = (max(0, wi - 1) + j) == wi
-        size = 150 if active else 84
-        col = ACCENT if active else INK
-        lay = text_layer(w.upper(), BLACK_F, fit_size(w.upper(), BLACK_F, 940, size), col)
-        paste_c(img, set_alpha(lay, 1.0 if active else 0.45), W / 2, y + j * 190)
+    top, bot, main_c, acc_c = _KIN_BGS[idx % 3]
+    # bg cached per palette: make_bg blur per frame was ~seconds
+    if idx % 3 not in _KIN_BG_CACHE:
+        _KIN_BG_CACHE[idx % 3] = make_bg(top, bot, glow=acc_c,
+                                         glow_xy=(0.5, 0.42), glow_a=22)
+    img = _KIN_BG_CACHE[idx % 3].copy()
+    words = b["caption"].rstrip(".").split()
+    half = max(1, (len(words) + 1) // 2)
+    rows = [(" ".join(words[:half]).upper(), BLACK_F, main_c, 320),
+            (" ".join(words[half:]), SERIF_F, acc_c, 240)]
+    lt = t - b["start"]
+    align = ("left", "centre", "right")[idx % 3]
+    # exit: last 0.22s scale-through or slide off, alternating
+    ex = seg(t, b["end"] - 0.22, b["end"] + 0.05)
+    ex_scale = 1 + 0.55 * ex * ex
+    ex_dx = (1150 if idx % 2 else -1150) * ex * ex if idx % 3 == 2 else 0
+    drift = 1 + 0.028 * eio(seg(lt, 0.35, max(0.4, b["dur"]))) \
+        + 0.006 * math.sin(t * 1.7)
+    y = 700
+    for j, (text, font, col, cap) in enumerate(rows):
+        if not text:
+            continue
+        p = spring(seg(lt, j * 0.14, j * 0.14 + 0.42))  # slam in
+        if p <= 0:
+            continue
+        size = fit_size(text, font, 940, cap)
+        lay = text_layer(text, font, size, col)
+        scale = (0.72 + 0.28 * p) * drift * ex_scale
+        w2, h2 = max(2, int(lay.width * scale)), max(2, int(lay.height * scale))
+        lay2 = lay.resize((w2, h2), Image.LANCZOS)
+        cx = (56 + w2 / 2 if align == "left" else
+              W - 56 - w2 / 2 if align == "right" else W / 2)
+        cy = y + j * 300 + 6 * math.sin(t * 0.9 + idx + j)
+        sh = Image.new("RGBA", lay2.size, (20, 12, 6, 255))
+        sh.putalpha(lay2.getchannel("A").point(lambda a: int(a * 0.32)))
+        sh = sh.filter(ImageFilter.GaussianBlur(14))
+        paste_c(img, set_alpha(sh, clamp(p * 2) * (1 - ex)), cx + ex_dx, cy + 20)
+        paste_c(img, set_alpha(lay2, clamp(p * 2.2) * (1 - ex)), cx + ex_dx, cy)
+        if j == len(rows) - 1:  # accent underline draws in
+            uw = min(880, w2) * eo(seg(lt, 0.3, 0.75))
+            d = ImageDraw.Draw(img)
+            d.rounded_rectangle([cx - uw / 2 + ex_dx, cy + h2 / 2 + 34,
+                                 cx + uw / 2 + ex_dx, cy + h2 / 2 + 48],
+                                radius=7, fill=acc_c + (255,))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([90, 1500, 90 + 900 * (t / total), 1516], radius=8,
-                        fill=ACCENT + (255,))
-    paste_c(img, text_layer(title.upper(), XB_F, 44, GREY), W / 2, 280)
+    paste_c(img, text_layer(f"{idx + 1:02d}", XB_F, 44,
+                            acc_c if idx % 3 != 2 else main_c), 110, 240)
+    paste_c(img, text_layer(title.upper(), XB_F, 40,
+                            main_c), W / 2, 240)
+    d.rounded_rectangle([90, 1560, 90 + 900 * (t / total), 1576],
+                        radius=8, fill=acc_c + (255,))
     return img
 
 
@@ -362,7 +408,14 @@ def render(concept, title, beats, total, voice_wav, out):
     for i in range(int(total * FPS)):
         t = i / FPS
         img = scene(t, beats, total, title)
-        img = draw_captions(img, t, beats, y=1740, dark_pill=dark_pill)
+        _z = 1.035 + 0.012 * math.sin(t * 0.55)
+        _big = img.resize((int(W * _z), int(H * _z)), Image.BILINEAR)
+        _ox = int((_big.width - W) / 2 + 14 * math.sin(t * 0.4))
+        _oy = int((_big.height - H) / 2 + 10 * math.cos(t * 0.33))
+        img = _big.crop((_ox, _oy, _ox + W, _oy + H))
+        # kinetic words ARE the captions — no duplicate pill
+        if concept not in ("kinetic", "prompt_motion"):
+            img = draw_captions(img, t, beats, y=1740, dark_pill=dark_pill)
         p.stdin.write(finish(img, t).convert("RGB").tobytes())
     p.stdin.close(); p.wait()
     if os.path.exists(mus):
