@@ -708,37 +708,20 @@ async def template_job(j, wa, note):
     print("template concept", concept, "variant", variant, "picks", picks, flush=True)
     app_state("running", f"Motion-graphics concept nene select chesa: {concept} "
                          f"(layout {variant}) — script + Alia voice start")
-    # Casual script: groq brain, deterministic fallback. Lines carry
-    # Romanized caption + Telugu-script TTS for Alia te_alia.
-    title, lines = None, None
+    # Casual script (tastefix Dec 21): fast brain route + repair
+    # re-prompt + topic gate in engines/template_script. Generic
+    # fallback NEVER delivered as success (Ajju: boring) — script
+    # failure fails the job honestly, no render, no upload.
+    print("template script start", flush=True)
+    from engines.template_script import write_script, ScriptFailed
     try:
-        out = groq_chat([
-            {"role": "system", "content":
-             "You write SHORT casual Romanized-Telugu motion-graphics scripts. "
-             "Casual conversational tone like talking to a friend — NEVER formal/book-like. "
-             "Basic English words mixed naturally, numbers in English. "
-             "Reply ONLY JSON: {\"title\": \"2-4 word title\", \"lines\": "
-             "[{\"caption\": \"romanized telugu line max 7 words\", "
-             "\"tts\": \"same line in Telugu script\"}]} with exactly 6 lines: "
-             "hook first, then value beats, last line a friendly CTA."},
-            {"role": "user", "content": f"Topic: {topic}\nOrder: {user_prompt[:400]}"}])
-        mm = re.search(r"\{.*\}", out, re.S)
-        data = json.loads(mm.group(0))
-        title = str(data["title"])[:40]
-        lines = [{"caption": str(x["caption"])[:80], "tts": str(x["tts"])[:120]}
-                 for x in data["lines"]][:7]
-        assert len(lines) >= 4
-    except Exception as e:
-        print("template script fallback:", str(e)[:160], flush=True)
-        title = topic.title()[:32] or "Julie"
-        lines = [
-            {"caption": f"{title} gurinchi telusa?", "tts": "దీని గురించి తెలుసా?"},
-            {"caption": "Simple ga cheptha, vinu.", "tts": "సింపుల్‌గా చెప్తా, విను."},
-            {"caption": "Idhi chaala use avthundhi.", "tts": "ఇది చాలా యూస్ అవుతుంది."},
-            {"caption": "Time kuda save avthundhi.", "tts": "టైమ్ కూడా సేవ్ అవుతుంది."},
-            {"caption": "Try chesi chudu okkasari.", "tts": "ట్రై చేసి చూడు ఒక్కసారి."},
-            {"caption": "Nachithe share cheyyi!", "tts": "నచ్చితే షేర్ చెయ్యి!"},
-        ]
+        title, lines = write_script(topic, user_prompt)
+    except ScriptFailed as e:
+        print("template script FAILED:", str(e)[:200], flush=True)
+        app_state("failed", "Script brain ippudu respond avvatledhu — "
+                            "generic boring video pampanu, malli order "
+                            f"cheyyi. ({str(e)[:120]})")
+        return
     wd = os.path.join(os.environ.get("DATA_DIR", "/tmp/divya"), f"template_{JOB}")
     os.makedirs(wd, exist_ok=True)
     from engines.alia_voice import synth as alia_synth
@@ -754,13 +737,20 @@ async def template_job(j, wa, note):
     up = fit_size(out_path, 23)
     note_txt = (f"Template brain: concept={concept} variant={variant} "
                 f"picks={','.join(picks)} voice=Alia te_alia 1.2 "
-                f"captions<=4words script=casual sha256:{sha}")[:290]
-    rr = httpx.post(f"{WORKER}/api/runner/result",
-                    params={"job": JOB, "name": f"template-{concept}",
-                            "note": note_txt},
-                    content=open(up, "rb").read(),
-                    headers={"x-runner-key": KEY, "content-type": "video/mp4"},
-                    timeout=300)
+                f"captions<=4words script=topic-casual-gated sha256:{sha}")[:290]
+    _body = open(up, "rb").read()
+    rr = None
+    for _try in range(4):  # cache facade chunk 503s are transient
+        rr = httpx.post(f"{WORKER}/api/runner/result",
+                        params={"job": JOB, "name": f"template-{concept}",
+                                "note": note_txt},
+                        content=_body,
+                        headers={"x-runner-key": KEY, "content-type": "video/mp4"},
+                        timeout=300)
+        if rr.status_code == 200:
+            break
+        print("template upload retry", _try, rr.status_code, flush=True)
+        time.sleep(10)
     print("template upload", rr.status_code, note_txt, flush=True)
     if rr.status_code != 200:
         app_state("failed", f"Render ready ayyindi kaani upload fail ({rr.status_code}).")
