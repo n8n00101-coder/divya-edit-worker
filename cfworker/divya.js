@@ -12953,6 +12953,7 @@ const SETUP_PROVIDERS = {
 const RUNNER_SINGLE_PROVIDERS = ["groq", "jina", "agentmail", "supabase", "openrouter", "cohere", "sambanova", "fireworks", "nvidia", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "pexels", "resend", "brevo"]; // dec21 freekeys: Ajju anni free tiers try cheyinchu — one-by-one explicit order drives setup-runner for every no-card email-flow provider (card-wall together/cerebras + billing-wall mistral excluded) // dec21: + AgentMail + Supabase explicit orders (fresh web user has no mini executor)
 function setupJobId() { return [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, "0")).join(""); }
 function setupPass() { const c = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789!@#"; const r = crypto.getRandomValues(new Uint8Array(16)); const out = [...r].map(b => c[b % c.length]); const D = "23456789", S = "!@#"; const p1 = r[0] % 16, p2 = (p1 + 1 + (r[1] % 15)) % 16; out[p1] = D[r[2] % D.length]; out[p2] = S[r[3] % S.length]; return out.join(""); } // v94 (F7): force one digit + one symbol at two distinct positions — signup checklists (Resend: letters+numbers+symbols) silently rejected symbol-less draws
+function setupMachineReady(env) { return String(env.LOCAL_RUNNER || "") === "1" || !!(env.GH_TOKEN && env.GH_REPO); } // dec22 loop0304: Julie own machine (LOCAL_RUNNER) setup browser ade machine lo run avuthundhi — GH dispatch config lekapoyina setup machine ready ne; gate GH matrame chusi builder/laptop host meedha server order ni executor lekunda aapesindhi
 async function setupDispatch(env, job, provider, browser, hostOrigin) {
   // v47 (R51): `browser` selects the runner's browser mode — "profile"
   // (persistent-profile real browser, session restored from KV) or
@@ -19608,7 +19609,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     // 2026-12-15: "pending" must be a durable record, not just a flag
     // in this reply (needs-token / dispatch-failed were lost on reload).
     const pend = r && r.pending ? await chatPendingJob(env, u.n, "server", { request: raw.slice(0, 600), blocker: r.blocker || (r.needsToken ? "no_saved_account_details" : "setup_not_started"), needsToken: !!r.needsToken, nextStage: r.phoneTask ? "Julie signs in with saved account details in mini, creates+seals token, provision resumes" : r.needsToken ? "Julie obtains saved account details via identity micro-step, then signs in herself" : "retry the one authorized server setup" }) : null;
-    return { reply: (r && r.error) || (en ? "Server setup did not start." : "Server setup start avvaledu."), intent: "server", setup_started: !!(r && r.phoneTask), executor: (r && r.phoneTask) ? "mini" : "none", phone_task: (r && r.phoneTask) || null, waiting_reason: (r && r.phoneTask) ? "waiting-for-mini-executor" : ((r && r.blocker) || "setup_not_started"), pending: !!(r && r.pending), ...(pend ? { pending_job: pend.id } : {}), needs_token: !!(r && r.needsToken), already_running: !!(r && r.alreadyRunning), ...(r && r.phoneTask ? { action: { type: "phonetask", id: r.phoneTask, goal: "Cloudflare server setup: sign in with saved account details in mini, create+seal token, provision resumes" } } : {}) }; // dec20 route-B: server chat return dropped the phoneTask action (keys path included it), so the mini never received the task
+    return { reply: (r && r.error) || (en ? "Server setup did not start." : "Server setup start avvaledu."), intent: "server", setup_started: !!(r && (r.phoneTask || r.setupJob)), executor: (r && r.executor) || ((r && r.phoneTask) ? "mini" : "none"), setup_job: (r && r.setupJob) || null, phone_task: (r && r.phoneTask) || null, waiting_reason: (r && r.waitingReason !== undefined && r.waitingReason !== null) ? r.waitingReason : ((r && r.phoneTask) ? "waiting-for-mini-executor" : ((r && r.blocker) || "setup_not_started")), pending: !!(r && r.pending), ...(pend ? { pending_job: pend.id } : {}), needs_token: !!(r && r.needsToken), already_running: !!(r && r.alreadyRunning), ...(r && r.phoneTask ? { action: { type: "phonetask", id: r.phoneTask, goal: "Cloudflare server setup: sign in with saved account details in mini, create+seal token, provision resumes" } } : {}) }; // dec20 route-B: server chat return dropped the phoneTask action (keys path included it), so the mini never received the task
   }
   if (it.kind === "six-servers") {
     // SAFE DEPLOY: never start the six-account loop, even with logins
@@ -22143,7 +22144,7 @@ async function ownServerPhoneTaskCreate(env, u, email, serverName) {
 async function ownServerRunnerFallback(env, n, email, serverName, task) {
   const fail = async reason => { try { await env.KV.put(`ownrunner:${n}`, JSON.stringify({ at: Date.now(), via: "mini-unclaimed-fallback", reason: String(reason).slice(0, 160) }), { expirationTtl: 86400 }); } catch {} return { job: null, reason: String(reason).slice(0, 160) }; };
   try {
-    if (!env.GH_TOKEN || !env.GH_REPO) return fail("no-gh-dispatch-config");
+    if (!setupMachineReady(env)) return fail("no-setup-machine-config");
     const chain0 = parseRec(await env.KV.get(`setupchain:${n}`));
     const cj0 = chain0 && chain0.current ? parseRec(await env.KV.get(`setupjob:${chain0.current}`)) : null;
     if (cj0 && ["queued", "running", "paused"].includes(cj0.state)) return { job: chain0.current, reason: "chain-already-live" };
@@ -22584,7 +22585,7 @@ async function serversProvision(env, u, body, lang) {
   // standing scope is preserved, never narrowed.
   const allowEmail = String((u.acct && u.acct.email) || (standing && standing.email) || "").trim().slice(0, 120);
   try { await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: mergeConsentScope(standing && standing.scope, "server"), kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email: allowEmail } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true, single: true }), providers: ["cloudflare"], email: allowEmail }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 }); } catch {}
-  if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, pending: true, allowSaved: true, error: en ? "Your Allow is saved. The setup machine isn't set up yet — server setup stays pending, nothing is ready yet." : "Nee Allow save ayyindhi. Setup machine inka ready ledu — server setup pending lone undhi, inka emi ready kaaledhu." };
+  if (!setupMachineReady(env)) return { ok: false, pending: true, allowSaved: true, error: en ? "Your Allow is saved. The setup machine isn't set up yet — server setup stays pending, nothing is ready yet." : "Nee Allow save ayyindhi. Setup machine inka ready ledu — server setup pending lone undhi, inka emi ready kaaledhu." };
   const cur = await serversList(env, u.n);
   // Cycle auto-add (Ajju 2026-12-07): normal onboarding fills to 6;
   // the 7th-9th servers only via auto-add (pool-exhausted), under the
@@ -22650,6 +22651,14 @@ async function serversProvision(env, u, body, lang) {
     // it, and provision resumes automatically. User involvement: none,
     // except a true identity Yes/OTP if Cloudflare itself demands it.
     const task = await ownServerPhoneTaskCreate(env, u, email, serverName).catch(() => null);
+    // dec22 loop0304: own-machine host (LOCAL_RUNNER) meedha mini executor
+    // claim kosam queue lo pettadam stall matrame — setup browser ade
+    // machine lo undhi, order lone runner route start cheyu (consent
+    // paina save ayyindhi). Job vaste mini task supersede avuthundhi.
+    if (task && String(env.LOCAL_RUNNER || "") === "1") {
+      const fb = await ownServerRunnerFallback(env, u.n, email, serverName, task).catch(e => ({ job: null, reason: String((e && e.message) || e).slice(0, 120) }));
+      if (fb && fb.job) return { ok: false, pending: true, needsToken: false, allowSaved: true, phoneTask: task.id, executor: "setup-runner", setupJob: fb.job, waitingReason: "", serverName, blocker: "julie_creating_token_setup_runner", error: en ? "Server setup is my work — I am signing in myself in my setup browser with the account details already saved with me, creating the token and sealing it, then I will build the server. You don't need to do anything; OTP from your connected email and Yes clicks are mine too." : "Server setup naa pani — naa daggara already save ayina account details tho nene setup browser lo sign-in chesi, token create chesi sealed ga save chesi, server build chestha. Nuvvu em cheyyalsina pani ledhu; OTP connected email nunchi nene chadivi enter chestha, Yes clicks kuda naave." };
+    }
     if (task) return { ok: false, pending: true, needsToken: false, allowSaved: true, phoneTask: task.id, executor: "mini", waitingReason: "waiting-for-mini-executor", serverName, blocker: "julie_creating_token_from_saved_login", error: en ? "Server setup is my work — I am using the account details already saved with me, signing in myself in my mini, creating the token and sealing it, then I will build the server. You don't need to do anything; OTP from your connected email and Yes clicks are mine too." : "Server setup naa pani — naa daggara already save ayina nee account details tho nene mini lo sign-in chesi, token create chesi sealed ga save chesi, server build chestha. Nuvvu em cheyyalsina pani ledhu; OTP connected email nunchi nene chadivi enter chestha, Yes clicks kuda naave." };
     return { ok: false, pending: true, needsToken: true, allowSaved: true, blocker: "mini_task_not_created", error: en ? "Server setup did not start yet — I could not create my mini task just now, so nothing is running and I won't fake it. It stays saved as my work and I retry myself; you don't need to do anything." : "Server setup inka start avvaledu — naa mini task ippudu create avvaledu, andhuke emi nadavatledhu, fake cheppanu. Idhi naa pani ga save ayyindhi, nene malli try chestha; nuvvu em cheyyalsina pani ledhu." };
   }
@@ -22787,7 +22796,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
       // inside) instead of reporting "running" forever; status then
       // shows the real job, or the honest waiting reason.
       let runnerJob = null, runnerFallbackReason = "";
-      if (serverTask && serverTask.state === "queued" && !(serverTask.steps || []).length && Date.now() - (serverTask.createdAt || 0) > 8 * 60000) {
+      if (serverTask && serverTask.state === "queued" && !(serverTask.steps || []).length && (String(env.LOCAL_RUNNER || "") === "1" || Date.now() - (serverTask.createdAt || 0) > 8 * 60000)) { // dec22 loop0304: own-machine host meedha mini claim kosam 8 min wait waste — setup browser ikkade undhi, ventane runner route
         const fb = await ownServerRunnerFallback(env, u.n, serverTask.email || (u.acct && u.acct.email) || "", serverTask.sub || "julie-own-test", serverTask).catch(e => ({ job: null, reason: String((e && e.message) || e).slice(0, 120) }));
         runnerJob = fb && fb.job; runnerFallbackReason = (fb && fb.reason) || "";
       }
@@ -22856,7 +22865,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
     return { ok: true, active: true, consent: !!consent, queued: queuedRun, providers: chain.providers, done: chain.done, current: stripJobSecrets(cur), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownKeyCount, needsSetup, sharedFallback, state, stalled, lastProgress: lastUpd || null, steps, progress: await setupProgress(env, u.n, chain, cur, null, keys, lang).catch(() => null), action, gmail, geminiVerify: chain.geminiNeedsVerify || null, autoLog: autoLog.slice(0, 10), browse, agent, videoPool: { ready: !!keys.kaggle, provider: "kaggle", models: VIDEO_MODELS, pool: VIDEO_POOL_IDS }, onboarding: obS, chatModels: cmS, servers: svS.servers.length };
   }
   if (p === "setup/start" && req.method === "POST") {
-    if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
+    if (!setupMachineReady(env)) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
     const email = String(body.email || (u.acct && u.acct.email) || "").trim().slice(0, 120);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: en ? "Give an email for the new accounts." : "Kotha accounts kosam oka email ivvu." };
     const ids = (Array.isArray(body.providers) ? body.providers : ["groq", "openrouter", "gemini", "cloudflare", "cohere", "together", "sambanova", "fireworks", "cerebras", "nvidia", "mistral", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "jina", "kaggle", "pexels", "agentmail", "resend", "brevo"]).filter(id => SETUP_PROVIDERS[id]);

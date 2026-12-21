@@ -153,5 +153,16 @@ const tasksOf = n => [...store.keys()].filter(k => k.startsWith(`phonetask:${n}:
   check(st.json.serverTask && st.json.executor === "mini" && st.json.state === "running" && pt.json.task && pt.json.task.kind === "cf-own-server",
     "KV list quota dead -> pointer reads still surface task+executor (live poll5 root)", { st: { state: st.json.state, executor: st.json.executor, serverTask: !!st.json.serverTask }, pt: pt.json.task && pt.json.task.kind });
 }
+{ const u = freshUser();
+  // dec22 loop0304: own-machine host (LOCAL_RUNNER=1, no GH_TOKEN) —
+  // server order must NOT die at the GH gate with executor none; the
+  // setup browser on the same machine is the executor, job queued now.
+  const gh = env.GH_TOKEN; delete env.GH_TOKEN; env.LOCAL_RUNNER = "1";
+  const r = await chat(u, "naa own server setup cheyu, account create chesi token create chesi server ready cheyu, nuvve cheyu");
+  const jobs = jobsOf(u.num, "cloudflare");
+  check(r.json.intent === "server" && r.json.setup_started === true && r.json.executor === "setup-runner" && jobs.length === 1,
+    "LOCAL_RUNNER no-GH server order -> setup-runner executor + cloudflare job queued (no GH gate stall)", { r: r.json, jobs: jobs.map(j => j.state) });
+  env.GH_TOKEN = gh; delete env.LOCAL_RUNNER;
+}
 console.log(`\nownserver: ${passes} PASS, ${fails} FAIL`);
 process.exit(fails ? 1 : 0);
