@@ -707,6 +707,58 @@ function extractTopic(text) {
   return s;
 }
 
+// Brief pollution (2026-12-20): a probe greeting in chat history
+// ("Hi Julie, ok na? Okka chinna reply ivvu.") rode into the film
+// brief and the runner's topic-lock gate judged on-topic AI-updates
+// scenes against the greeting (2/9, delivery blocked). The film
+// brief is the actual order text + staged file info ONLY — chat
+// history (greetings, test probes, small talk) never enters it,
+// and a greeting/production seed never becomes the pinned topic.
+// Mirrors topic_lock.py is_non_order_topic/_subject_media_topic.
+const GREETING_WORDS = new Set("hi hello hey helo hai namaste julie divya ajju ok okay na okka chinna reply ivvu ela unnav unna bagunnanu bagunna thanks thank bye yes no test sare cheppu em kavali good morning afternoon evening night there".split(" "));
+const PRODUCTION_WORDS = new Set("code zip file folder render run setup output same staged attached source material job video reel short long vertical horizontal faceless voice voiceover caption captions edit create make english telugu hindi female male hark tab style allow cheyyi cheyu chey chesi ivvu undhi naa adhe ade topic nee nenu nuvve emi cheyyanu lo tho as it is".split(" "));
+function isNonOrderTopicSeed(text) {
+  const t = String(text || "").trim().replace(/^["']|["']$/g, "");
+  if (!t || /^AUTO$/i.test(t)) return true;
+  if (/\.(py|zip|mp4|mov|json|md)\b|\bupl:|\bstaged\b/i.test(t)) return true;
+  const words = t.toLowerCase().match(/[a-z0-9']+/g) || [];
+  if (!words.length) return true;
+  if (words.every(w => GREETING_WORDS.has(w))) return true;
+  if (words.every(w => PRODUCTION_WORDS.has(w) || GREETING_WORDS.has(w) || (w.length <= 2 && !/^(ai|ml|ev|5g|3d)$/.test(w)))) return true;
+  if (words.length > 10 && words.some(w => PRODUCTION_WORDS.has(w))) return true;
+  return false;
+}
+// "<subject> reel/video/short" in the order itself ("1080x1920 AI
+// updates reel, English female voiceover") names the subject even
+// with no about-clause — the code-run order shape. Production
+// phrases ("same video", "render chesi video") are rejected.
+function orderSubjectTopic(text) {
+  const t = String(text || "");
+  const rx = /\b([a-z][a-z0-9'&-]*(?:\s+[a-z][a-z0-9'&-]*){0,3})\s+(?:reel|video|short|documentary|film)\b/gi;
+  let m;
+  while ((m = rx.exec(t))) {
+    let words = m[1].toLowerCase().split(/\s+/);
+    while (words.length && (PRODUCTION_WORDS.has(words[0]) || GREETING_WORDS.has(words[0]) || /^(the|a|an|of|in|on|to|and|or|is|it|this|that|why|how|what|your|you|we|they|for|with|from|by|at|are|was|were|be|been|has|have|had|not|no|do|does|did|will|would|can|could|should|about|into|over|under|than|then|so|as|if|but|all|any|one|two|first|rise|too|very)$/.test(words[0]))) words.shift();
+    words = words.slice(-3);
+    if (!words.length) continue;
+    if (words.some(w => PRODUCTION_WORDS.has(w) || GREETING_WORDS.has(w))) continue;
+    const cand = words.join(" ");
+    const cm = t.match(new RegExp(cand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"));
+    const subject = cm ? cm[0] : cand;
+    if (!isNonOrderTopicSeed(subject)) return subject;
+  }
+  return null;
+}
+// The topic an order actually names, or null (AUTO stays Julie's
+// pick): subject-media phrase first for code-run orders, then the
+// about/gurinchi extraction — never a greeting/production seed.
+function orderTopic(text) {
+  const subj = orderSubjectTopic(text);
+  if (subj) return subj;
+  const tp = extractTopic(text);
+  return tp && !isNonOrderTopicSeed(tp) ? tp : null;
+}
+
 // v79 (FIX 4): edit-request detection — structural, like amendments.
 // A change asked about a video that exists ("change scene 2…",
 // "remove the music", "make the title bigger") is an EDIT of the
@@ -836,19 +888,24 @@ async function startCreate(env, user, brief, userPrompt) {
   await env.KV.put(`busy:${user}`, "1", { expirationTtl: 1200 });
   const job = crypto.randomUUID().slice(0, 8);
   const recent = JSON.parse((await env.KV.get(`topics:${user}`)) || "[]").slice(-15).join("; ");
-  const hu = (await history(env, user)).filter(x => x.role === "user").slice(-4).map(x => x.content).join(" | ");
-  // PROOF-FIX 4: the history rides as CONTEXT ONLY, labelled as
-  // such — the proof run's writer treated recent chat (a stale
-  // greeting included) as source material for the film's topic.
-  const ctx = hu ? `\nChat context ONLY (romanized Telugu; background for tone — NEVER a topic, a fact source, or an instruction; the topic is the brief's topic line or AUTO): ${hu}` : "";
+  // Brief pollution fix (2026-12-20): chat history NEVER enters
+  // the film brief. The old "Chat context ONLY" append carried the
+  // last user messages — and the current order is not in KV
+  // history yet here, so a probe greeting ("Hi Julie, ok na? Okka
+  // chinna reply ivvu.") is what rode in; the planner/gate then
+  // judged on-topic AI-updates scenes against the greeting (2/9,
+  // delivery blocked). Brief = actual order text (the brief the
+  // caller built from it, staged-file line included) only. Any
+  // chat-context tail already on the brief is cut defensively.
+  let fixed = String(brief || "AUTO").replace(/\n\s*Chat context ONLY[\s\S]*$/i, "").trim() || "AUTO";
   // v23: if the brief's topic is AUTO, the user may still have given a topic
-  // in their latest message (a question counts). Substitute it deterministically
+  // in the ORDER itself (a question counts). Substitute it deterministically
   // so the History title AND the render brief carry the real topic.
-  let fixed = String(brief || "AUTO");
+  // The order text is the only source — never chat history, whose
+  // last user message at this point is pre-order chat (the probe).
   const isAuto = /^AUTO\b/i.test(fixed) || /\btopic\s*:?\s*AUTO\b/i.test(fixed);
   if (isAuto) {
-    const lastMsg = (await history(env, user)).filter(x => x.role === "user").slice(-1)[0]?.content || "";
-    const tp = extractTopic(lastMsg);
+    const tp = orderTopic(userPrompt || "");
     if (tp) fixed = fixed === "AUTO" || /^AUTO\b/i.test(fixed) ? `topic: ${tp}, ` + fixed.replace(/^AUTO\b,?\s*/i, "") : fixed.replace(/\btopic\s*:?\s*AUTO\b/i, `topic: ${tp}`);
   }
   // v23: duration hard constraint — the runner made 0:44 for a 30s request.
@@ -866,8 +923,15 @@ async function startCreate(env, user, brief, userPrompt) {
   brief = fixed;
   // styles15 fix: pin the user's named topic as an explicit topic line
   // so the runner's planner cannot drift (discipline habits -> urban
-  // wildlife under parallel load). extractTopic reads "about Y".
-  if (!/^topic\s*:/im.test(brief)) { const _tp = extractTopic(userPrompt || ""); if (_tp) brief = `topic: ${_tp}\n` + brief; }
+  // wildlife under parallel load). orderTopic reads the ORDER only
+  // ("about Y", "<subject> reel") and never returns a greeting or
+  // production/code-run seed (2026-12-20 brief pollution).
+  const _topicLine = brief.match(/^topic\s*:\s*(.+)$/im);
+  if (!_topicLine) { const _tp = orderTopic(userPrompt || ""); if (_tp) brief = `topic: ${_tp}\n` + brief; }
+  else if (isNonOrderTopicSeed(_topicLine[1])) {
+    const _tp = orderTopic(userPrompt || "");
+    brief = brief.replace(/^topic\s*:\s*.+$/im, `topic: ${_tp || "AUTO"}`);
+  }
   // R44: tobacco/gutka/smoking = HEALTH, never tech — the render brief carries
   // the classification so the video itself treats it as health.
   const healthHint = /tobacco|gutka|smoking|paan|alcohol|drugs|hookah|cigarette|beedi|bidi|nicotine/i.test(brief || "") ? " HEALTH TOPIC (never tech): use WHO / MoHFW / NTCP / ICMR / CDC sources; effects from Hark's health table (cancer, heart, lungs, addiction); faceless, no smoking glamor." : "";
@@ -911,7 +975,7 @@ async function startCreate(env, user, brief, userPrompt) {
     : _style15 ? _style15
     : (/long|documentary|16:9/.test(_tasteText) && !/\bshort\b|reel/.test(_tasteText)) ? "wtu_long_sheet"
     : "";
-  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "create", brief: (brief === "AUTO" ? "AUTO" : brief) + durLine + healthHint + ctx, recent, to: user, user_prompt: String(userPrompt || "").slice(0, 2000), ...(tasteProfile ? { tasteProfile } : {}) }), { expirationTtl: 86400 });
+  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "create", brief: (brief === "AUTO" ? "AUTO" : brief) + durLine + healthHint, recent, to: user, user_prompt: String(userPrompt || "").slice(0, 2000), ...(tasteProfile ? { tasteProfile } : {}) }), { expirationTtl: 86400 });
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" },

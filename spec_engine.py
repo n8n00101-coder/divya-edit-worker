@@ -570,6 +570,12 @@ def resolve_render_config(spec, kind="short"):
         if _vn in CLONE_VOICES:
             clone_voice, clone_req_id = _vn, r["id"]
             continue
+        # Dec 20 (Ajju): Alia is a REGISTERED named voice (ClipUtils
+        # te_alia, speed 1.2 te / 1.1 en, loudnorm -16, never
+        # substitute) — routable, never an upfront stop.
+        if _vn in ("alia", "te_alia"):
+            named_voice = "alia"
+            continue
         code = r.get("language")
         if code not in LANGUAGE_VOICES:
             code = _LANG_NAME_TO_CODE.get(str(code).lower()) if code else None
