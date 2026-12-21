@@ -15178,6 +15178,12 @@ function keysQueueLive(q, task) {
   // false abaddham. Queue current + task unfinished = nijanga running.
   return !!(q && q.current && !q.finishedAt && task && task.state !== "done" && task.state !== "failed");
 }
+function phoneTaskLive(task) {
+  // dec21 multicloud live: Render/Railway mini task queued kaani
+  // setup/status not-started/active-false — ye unfinished phone task
+  // unna (multicloud/account/YT/IG/plugin/supabase) running nijam.
+  return !!(task && task.state !== "done" && task.state !== "failed");
+}
 function keysQueueGoal(prov) {
   const name = (SETUP_PROVIDERS[prov] && SETUP_PROVIDERS[prov].name) || prov;
   const url = (SETUP_PROVIDERS[prov] && SETUP_PROVIDERS[prov].url) || "";
@@ -22705,8 +22711,9 @@ async function appSetupUser(req, env, u, p, body, lang) {
       // status "not-started" annadhi — task active unte nijam cheppali.
       let serverTask = await ownServerTaskGet(env, u.n).catch(() => null);
       if (serverTask && (serverTask.state === "done" || serverTask.state === "failed")) serverTask = null;
-      if (!serverTask) try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && (t.kind === "cf-own-server" || t.kind === "cf-prepare") && t.state !== "done" && t.state !== "failed") { serverTask = t; break; } } } catch {}
-      if (serverTask) state = "running";
+      let phoneTask = serverTask || null;
+      if (!serverTask) try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (phoneTaskLive(t)) { if (!phoneTask) phoneTask = t; if (t.kind === "cf-own-server" || t.kind === "cf-prepare") { serverTask = t; break; } } } } catch {}
+      if (serverTask || phoneTaskLive(phoneTask)) state = "running";
       // dec21 serverfix: queued mini task, no step, 8+ min = executor
       // never claimed. Dispatch the runner route right here (throttled
       // inside) instead of reporting "running" forever; status then
@@ -22727,7 +22734,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
       try { auto = await maybeAutoCheck(env, u.n, (u.acct && u.acct.email) || "", false); } catch {}
       try { await scoutSweep(env, false); } catch {} // v91: model scout piggyback (24h global throttle inside)
       const autoLog = await autoLogRead(env, u.n).catch(() => []);
-      return { ok: true, active: !!((browse && browse.active) || serverTask || keysTask), executor: runnerJob ? "setup-runner" : serverTask ? "mini" : keysTask ? "mini" : null, runnerJob: runnerJob || null, runnerFallbackReason, waitingReason: runnerJob ? "" : serverTask && serverTask.state === "queued" && !(serverTask.steps || []).length ? "waiting-for-mini-executor" : "", serverTask: serverTask ? sixPhoneTaskPublic(serverTask) : null, keysTask: keysTask ? sixPhoneTaskPublic(keysTask) : null, consent: !!consent, keysQueue, finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
+      return { ok: true, active: !!((browse && browse.active) || serverTask || keysTask || phoneTask), executor: runnerJob ? "setup-runner" : serverTask ? "mini" : keysTask ? "mini" : phoneTask ? "mini" : null, runnerJob: runnerJob || null, runnerFallbackReason, waitingReason: runnerJob ? "" : (serverTask || phoneTask) && (serverTask || phoneTask).state === "queued" && !((serverTask || phoneTask).steps || []).length ? "waiting-for-mini-executor" : "", serverTask: serverTask ? sixPhoneTaskPublic(serverTask) : null, keysTask: keysTask ? sixPhoneTaskPublic(keysTask) : null, phoneTask: phoneTask ? sixPhoneTaskPublic(phoneTask) : null, consent: !!consent, keysQueue, finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
     }
     let cur = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`)) : null;
     // v40 (R19): paused on email verification — try feeding the magic link
