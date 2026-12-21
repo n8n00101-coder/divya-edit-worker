@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-21-serverfix-24";
+const JULIE_BUILD = "2026-12-21-templates-25";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -37,8 +37,9 @@ R-P4: Format comes from the prompt first: size/aspect/duration as the user state
 R-P5: Voice (name or male/female), caption style, colours, music on/off, SFX on/off, chapter count — when the user states them, write them EXACTLY into the [[CREATE:]] details; the renderer takes them as parameters and never re-chooses them.
 R-P6: The topic is only ONE requirement. A [[CREATE:]] that carries just the topic when the user said more is a failed order — include every stated requirement in the CREATE details, in the user's own terms.
 R-P7: Every finished video's delivery message carries a short done / not-done line (the system appends it from the compliance report — never claim a requirement was done if it was not).
-CAPABILITY LIST (what the renderer can actually do — check the prompt against this BEFORE starting): sizes up to 1920 px per side (portrait 1080x1920, landscape 1920x1080, or an exact size the user names); length 10 seconds to 60 minutes; chapters up to 30; voice-over languages English / Telugu / Hindi; voices male or female, an exact Microsoft voice name like en-US-AndrewNeural, or a REGISTERED NAMED VOICE (Alia — ClipUtils te_alia, speed 1.2 te / 1.1 en, loudnorm -16; Alia is supported, never refuse it or offer a substitute); music on/off; SFX on/off; captions on/off, big white captions; colours by name; real stock footage (Pexels/Pixabay) or graphics-only; end card text. Anything outside this list (a celebrity/real person's voice, a real person's face, a size above 1920, longer than 60 minutes, a font that is not installed) triggers the R-P3 one-line reply — never a silent substitution.`;
+CAPABILITY LIST (what the renderer can actually do — check the prompt against this BEFORE starting): sizes up to 1920 px per side (portrait 1080x1920, landscape 1920x1080, or an exact size the user names); length 10 seconds to 60 minutes; chapters up to 30; voice-over languages English / Telugu / Hindi; voices male or female, an exact Microsoft voice name like en-US-AndrewNeural, or a REGISTERED NAMED VOICE (Alia — ClipUtils te_alia, speed 1.2 te / 1.1 en, loudnorm -16; Alia is supported, never refuse it or offer a substitute); music on/off; SFX on/off; captions on/off, big white captions; colours by name; real stock footage (Pexels/Pixabay) or graphics-only; end card text; motion-graphics template brain (Kanika 58 features, present5 concepts chat/kinetic/before-after/journey/cinematic, Swiss-shadow, motion-sites, PaperAnimator, Vox, clean-intro, retro, WhiteStair, Prompt Motion) — topic-only order, Julie picks concept+templates herself. Anything outside this list (a celebrity/real person's voice, a real person's face, a size above 1920, longer than 60 minutes, a font that is not installed) triggers the R-P3 one-line reply — never a silent substitution.`;
 const NAMED_VOICE_RULE = `NAMED VOICES (Ajju 2026-12-20, hard rule): registered named voices ARE supported — never say a registered voice is "not a supported voice", never offer a similar/substitute voice, never ask permission to use it. Registry: Alia = female voice, ClipUtils route voice id te_alia (Murf en-IN-alia at te-IN), Telugu script input for Telugu, English text as-is for English orders; speed 1.2 Telugu / 1.1 English; loudnorm -16 LUFS, true peak -1.5, silence trim -42dB; batch 2 parts per request; on busy/503 wait and retry the SAME voice — never swap. Alia is NOT Divi (Divi = locked house voice). When an order names Alia (e.g. "Alia voice tho cheyu"), accept at once, write "voice: Alia (te_alia, ClipUtils, speed 1.1 en / 1.2 te, loudnorm -16, never substitute)" EXACTLY into the [[CREATE:]] details, and start. If the user's own code (vo_gen.py) already implements Alia, run that code as-is — its voice route is the Alia route. Route failure is reported as failure, never a silent substitute.`;
+const TEMPLATE_BRAIN_RULE = `TEMPLATE EDIT BRAIN (Ajju 2026-12-21, hard rule): ALL motion-graphics templates live in Julie's edit brain (runner template_registry.py + engines/) — Kanika 58 beat features, Prompt Motion, motion-sites (Raylight/Swishy/Animos patterns + v2), present5 presentation concepts (chat / kinetic / before-after / journey / cinematic), Swiss-shadow orbit, WhiteStair presets, PaperAnimator paper-cut, Vox map explainer, clean-intro, retro-archival. A topic-only motion-graphics order is enough: Julie herself selects the presentation CONCEPT first (never repeat the last concept — shape change is NOT style change; arch/circle/diagonal/iso/blob are layout variants only), then per-beat features, writes the script, renders and delivers — user never picks templates, never attaches code. CAPTIONS: max 3-5 words on screen at a time, small, only in empty space, never over the main subject, text animates. SCRIPT: casual conversational, like talking to a friend — formal/book-like script is WRONG; basic English words mixed naturally. HELD NEVER (refuse plainly, offer an original alternative, never pick even when named): watermark remover, AI clothes remover, copying paid/premium templates as-it-is, direct TransitionHook clip reuse. Patterns only — original code/assets always.`;
 const EDIT_RULE = `EDIT MODE (v79, Blind FIX 4 — hard rule): if a video was ALREADY made in this chat and the user asks to CHANGE that video — 'make the title bigger', 'change scene 2 to a clock', 'remove the music', 'remove the SFX and slow the voice a little' — that is an EDIT, not a new video. NEVER emit [[CREATE:]] for it and never regenerate from scratch: the system loads the saved project, changes only what was asked, and re-renders. Reply briefly ('Sare, aa change tho edit chesthunna.') — the system starts the edit structurally. 'Make a NEW one', 'redo everything', 'fresh video' = a normal [[CREATE:]] (full regeneration only then).`;
 const SYSTEM = `Nuvvu "Julie" — owner ki close friend laanti personal AI agent. Owner tho EPPUDU romanized Telugu + English mix (Tenglish) lo chat cheyyi. (Idi nee CHAT language matrame — videos lo voice ye language lo aina cheyagalavu.)
 Format: plain text matrame. Markdown (**, ##, bullets) vaddu. 1-3 chinna lines. Max 1 emoji.
@@ -56,6 +57,7 @@ ${VOICE_SAVE_RULE}
 ${AMEND_RULE}
 ${PROMPT_CONTRACT_RULE}
 ${NAMED_VOICE_RULE}
+${TEMPLATE_BRAIN_RULE}
 ${EDIT_RULE}
 VIDEO HISTORY: app lo edit ayina videos ki video 1, video 2 ani numbers untayi. User "upload video 1" ani adigithe, aa video gurinchi captions rasi, "upload cheyala?" ani adigi, "cheyu" ante maatrame upload cheyyi. "cheyu" lekunda eppudu upload cheyaku.
 
@@ -952,6 +954,41 @@ function kanikaFeaturesOn(text) {
   const rx = new RegExp("(?:kanika|features?|effects?|animations?|motion)\\b[^.]{0,24}\\b" + neg + "\\b|\\b" + neg + "\\b[^.]{0,24}\\b(?:kanika|features?|effects?|animations?|motion)\\b|\\b(?:simple|plain)\\s+(?:ga\\s+)?(?:chey|cheyyi|video|reel)\\b|\\bonly\\s+(?:tab|hark|wtu|who taught us)\\b|\\b(?:tab|hark)\\s+(?:style\\s+)?(?:matrame|only)\\b");
   return !rx.test(t);
 }
+// Template brain (2026-12-21): motion-graphics orders ride the
+// runner template leg (TEMPLATES:on stamp). Held NEVER orders are
+// refused in chat, no job. Concept picked here avoiding the user's
+// last concept (variety law); runner registry re-checks.
+const HELD_ORDER_RX = /watermark\s*(remov|erase|strip|teey|theey)|remove\s+(the\s+)?watermark|clothes?\s*remov|undress|nude\s*(ai|maker|chey)|(paid|premium)\s+template\s*(copy|as[- ]?it[- ]?is|same)|copy\s+(the\s+)?(paid|premium)\s+template|transitionhook\s*(clip|reuse)/i;
+function heldOrderHit(text) { return HELD_ORDER_RX.test(String(text || "")); }
+function templatesOn(text) {
+  const t = String(text || "").toLowerCase();
+  if (heldOrderHit(t)) return false;
+  if (/templates?\s*:\s*off|motion\s*(graphics?\s*)?(vaddu|vaddhu|cheyaku)|simple\s+(ga\s+)?(chey|cheyyi)/.test(t)) return false;
+  return /motion\s*graphics?|motion\s*template|template\s*(style|video|reel)|present5|presentation\s*(style|concept)|kinetic\s*(type|typography|words)|swiss\s*shadow|paper\s*-?\s*cut|vox\s*(style|explainer)|clean\s*intro|retro\s*(style|archival)|whitestair|prompt\s*motion|kanika/.test(t);
+}
+const TEMPLATE_CONCEPTS = ["chat", "kinetic", "before_after", "journey", "cinematic", "swiss_shadow"];
+function pickTemplateConcept(topic, last) {
+  const t = String(topic || "").toLowerCase();
+  const kw = [["chat", /chat|app|message|conversation|whatsapp|product/],
+    ["before_after", /before|after|drain|slow|problem|fix|compare|transformation/],
+    ["journey", /journey|steps|process|timeline|ela|how/],
+    ["cinematic", /cinematic|premium|brand|luxury|emotional/],
+    ["kinetic", /kinetic|data|numbers|hook|fast/],
+    ["swiss_shadow", /swiss|shadow|orbit|showcase|cards/]];
+  for (const [cid, rx] of kw) if (rx.test(t) && cid !== last) return cid;
+  let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const pool = TEMPLATE_CONCEPTS.filter(c => c !== last);
+  return pool[h % pool.length];
+}
+async function templateStamp(env, user, brief, userPrompt) {
+  if (!templatesOn(userPrompt || brief)) return "";
+  let last = "";
+  try { last = (await env.KV.get(`tplconcept:${user}`)) || ""; } catch {}
+  const named = String(userPrompt || "").toLowerCase().match(/\b(chat|kinetic|journey|cinematic)\s+(style|concept|presentation)\b/);
+  const concept = named ? named[1] : pickTemplateConcept(`${brief} ${userPrompt}`, last);
+  try { await env.KV.put(`tplconcept:${user}`, concept, { expirationTtl: 86400 * 30 }); } catch {}
+  return ` TEMPLATES:on CONCEPT:${concept} LASTCONCEPT:${last || "none"} — template brain: Julie selects per-beat features herself, captions max 3-5 words small subject-aware, casual script, Alia te_alia 1.2 if named, held NEVER picks refused.`;
+}
 async function startCreate(env, user, brief, userPrompt) {
   await env.KV.put(`busy:${user}`, "1", { expirationTtl: 1200 });
   const job = crypto.randomUUID().slice(0, 8);
@@ -1031,7 +1068,7 @@ async function startCreate(env, user, brief, userPrompt) {
     : _style15 ? _style15
     : (/long|documentary|16:9/.test(_tasteText) && !/\bshort\b|reel/.test(_tasteText)) ? "wtu_long_sheet"
     : "";
-  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "create", brief: (brief === "AUTO" ? "AUTO" : brief) + durLine + healthHint + (kanikaFeaturesOn(userPrompt || brief) ? " KANIKA_FEATURES:on" : "") + ctx, recent, to: user, user_prompt: String(userPrompt || "").slice(0, 2000), ...(tasteProfile ? { tasteProfile } : {}) }), { expirationTtl: 86400 });
+  await env.KV.put(`job:${job}`, JSON.stringify({ mode: "create", brief: (brief === "AUTO" ? "AUTO" : brief) + durLine + healthHint + (kanikaFeaturesOn(userPrompt || brief) ? " KANIKA_FEATURES:on" : "") + (await templateStamp(env, user, brief, userPrompt)) + ctx, recent, to: user, user_prompt: String(userPrompt || "").slice(0, 2000), ...(tasteProfile ? { tasteProfile } : {}) }), { expirationTtl: 86400 });
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" },
@@ -1618,6 +1655,7 @@ async function handle(env, m) {
     if (!mm) ans = truthOutputGuard(ans, text, teMixText(text) ? "te" : "en");
     const askOnly = /(gala(va|ra|vu)|cheya(gala|lava)|chesta(va|ra)|can you|could you|possible\s*a|avuthunda)\s*\??\s*$/i.test(text) && !/\b(chey(yi|i)?|create|make)\b\s*$/i.test(text);
     let go = !!mm && !askOnly;
+    if (go && heldOrderHit(text)) { go = false; ans = "Adhi cheyyalenu — watermark/clothes remover, paid template copy naa never list lo unnayi. Topic cheppu, original motion-graphics style lo nene chestha."; }
     if (mm && askOnly) ans = "Cheyagalanu — shorts mariyu 60 min varaku long videos kuda. Topic, length, language cheppu, appudu start chestha.";
     // v51 (G1): a NEW-topic order starts even while another video
     // renders — never deferred to "next di" (app path parity).
@@ -3177,8 +3215,9 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // v51 (G1): a new-topic order starts NOW — the short/long question
   // never stalls it; a sensible default length rides on the brief.
   if (go && newOrder && !/(short|long|reel|9:16|16:9|1080\s?x\s?1920|1920\s?x\s?1080|30s|60s|\b3\s?min|\b10\s?min|documentary|face)/i.test(mm[1] || "")) mm = [mm[0], `${(mm[1] || cleanText).trim()} — short video (30s, 9:16), Julie voice-over, A to Z by Julie.`];
+  if (go && heldOrderHit(cleanText)) { go = false; ans = lang === "en" ? "That one I cannot do — watermark/clothes removers and copying paid templates are on my never list. Give me the topic and I will make an original motion-graphics video instead." : "Adhi cheyyalenu — watermark/clothes remover, paid template copy naa never list lo unnayi. Topic cheppu, original motion-graphics style lo nene chestha."; }
   // R40: a create order without short/long waits — ask ONCE, resume on the answer.
-  if (go && !/(short|long|reel|9:16|16:9|1080\s?x\s?1920|1920\s?x\s?1080|30s|60s|\b3\s?min|\b10\s?min|documentary|face)/i.test(mm[1] || "")) {
+  if (go && !templatesOn(cleanText) && !/(short|long|reel|9:16|16:9|1080\s?x\s?1920|1920\s?x\s?1080|30s|60s|\b3\s?min|\b10\s?min|documentary|face)/i.test(mm[1] || "")) {
     await env.KV.put(`crtpend:${u.n}`, JSON.stringify({ brief: mm[1], at: Date.now() }), { expirationTtl: 3600 });
     ans = lang === "en" ? "Short (30s, 9:16) or long (up to 60 min, 16:9)? Say short or long and I'll start." : "Short (30s, 9:16) na, long (60 min varaku, 16:9) na? Short/long ani cheppu, start chestha.";
     go = false;
