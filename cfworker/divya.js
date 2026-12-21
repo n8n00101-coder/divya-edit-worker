@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-21-runnerattempt-18";
+const JULIE_BUILD = "2026-12-21-honestkeys-19";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -9082,8 +9082,8 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   if (!next.ok) { await env.KV.delete(`setupchain:${user}`).catch(() => {}); return "Setup check ayyindhi — save ayina authorized keys levu (setup machine start avvaledu, state save block ayyi undachu)."; } // dec20: arm the mini keys queue instead of a dead-end retry line
   if (next.done) { const fin = parseRec(await env.KV.get(`setupdone:${user}`)); const okN = fin && fin.keys ? Object.keys(fin.keys).length : 0;
     return okN ? `Setup check ayyindhi ✓ — save ayina authorized keys verify chesa (${okN} unnayi). Migatha providers ki nee own account sign-in okkasari nee phone lone cheyyi (password chat lo kaadhu); key nene theeskoni sealed ga save chesi verify chesi vadatha. Nenu provider accounts create cheyyanu.` : "Setup check ayyindhi — save ayina authorized keys levu, andhuke emi start cheyyaledhu. Nee own account sign-in okkasari nee phone lone cheyyi (password chat lo kaadhu); key nene theeskoni sealed ga save chesi verify chesi vadatha. Nenu provider accounts create cheyyanu."; }
-  if (opts.runnerSingle && ids.length === 1 && ids[0] === "jina") return "Start chesa \u2713 — Jina okkate target. Jina ki account/signup avasaram ledhu: naa setup browser lo nene jina.ai page open chesi, auto-issue aina free API key theeskoni, sealed ga save chesi real embedding call tho verify chestha. Sign-in/captcha wall vasthe teach-first ga ikkade adugutha, nene solve cheyyanu. Nuvvu em cheyyalsina pani ledhu; progress ikkade cheptha.";
-  if (opts.runnerSingle && ids.length === 1) return "Start chesa \u2713 — Groq okkate target. Naa setup browser lo nene Groq account create/sign-in chesi, API key create chesi, sealed ga save chesi verify chestha. OTP/magic link connected email nunchi nene, captcha vasthe teach-first ga ikkade adugutha, nene solve cheyyanu. Nuvvu em cheyyalsina pani ledhu; progress ikkade cheptha.";
+  if (opts.runnerSingle && ids.length === 1 && ids[0] === "jina") return "Start chesa \u2713 — Jina okkate target. naa setup browser lo nene jina.ai pages anni open chesi, account lekunda auto-issue aina free API key dorukuthundha ani try chesi, dorikithe sealed ga save chesi real embedding call tho verify chestha. Sign-in/captcha wall vasthe aa okka step teach-first ga ikkade cheptha, nene solve cheyyanu; progress ikkade cheptha.";
+  if (opts.runnerSingle && ids.length === 1) return "Start chesa \u2713 — Groq okkate target. Naa setup browser lo nene Groq account create/sign-in chesi, API key create chesi, sealed ga save chesi verify chestha. OTP/magic link kosam nee Gmail connect ayyi unte nene theestha, connect lekapothe exact ga ikkade cheptha; captcha vasthe teach-first ga adugutha, nene solve cheyyanu. Progress ikkade cheptha.";
   return "Allow theeskunna \u2713 Setup start chesa — save ayina authorized keys verify chesthunna. Kottha provider account nenu create cheyyanu; nee own account sign-in kavalsi vasthe nee phone lone cheyyi, key nene sealed ga save chesi verify chestha. Progress ikkade cheptha.";
 }
 const WA_ALLOW_RX = /^\s*(sare|sari|ok|okay|allow|avunu|haa|cheyu|cheyyi|start\s*cheyu|proceed|yes)\s*[.!]*\s*$/i;
