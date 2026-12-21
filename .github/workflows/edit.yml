@@ -5,6 +5,10 @@ on:
       job:
         description: "Divya job id"
         required: true
+      worker_url:
+        description: "Origin worker host (job record lives there)"
+        required: false
+        default: 
 concurrency:
   group: edit-${{ inputs.job }}
 jobs:
@@ -34,7 +38,7 @@ jobs:
           pip install -q httpx==0.27.2 numpy pillow edge-tts yt-dlp
       - name: Edit
         env:
-          WORKER_URL: ${{ vars.WORKER_URL }}
+          WORKER_URL: ${{ inputs.worker_url != '' && inputs.worker_url || vars.WORKER_URL }}
           RUNNER_KEY: ${{ secrets.RUNNER_KEY }}
           DIVYA_ENGINE: ${{ vars.DIVYA_ENGINE || 'v2' }}
           PYTHONUNBUFFERED: "1"

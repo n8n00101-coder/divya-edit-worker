@@ -770,7 +770,7 @@ async function startEdit(env, user, mediaId, instruction) {
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" },
-    body: JSON.stringify({ ref: "main", inputs: { job } }),
+    body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }),
   }).catch(() => null);
   // v73: a failed or throwing dispatch refunds the edit spend — the
   // user never pays for a job that never queued (this path used to
@@ -841,7 +841,7 @@ async function startEditCreate(env, user, projectJob, editText, origEntry) {
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" },
-    body: JSON.stringify({ ref: "main", inputs: { job } }),
+    body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }),
   }).catch(() => null);
   const kind = origEntry?.kind || "short";
   if (!r || r.status !== 204) {
@@ -876,7 +876,7 @@ async function startVoiceBatch(env, user, lines, lang) {
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" },
-    body: JSON.stringify({ ref: "main", inputs: { job } }),
+    body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }),
   }).catch(() => null);
   if (!r || r.status !== 204) { await env.KV.delete(`job:${job}`).catch(() => {}); return null; }
   try {
@@ -925,7 +925,7 @@ async function startVideogen(env, user, prompt, model) {
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" },
-    body: JSON.stringify({ ref: "main", inputs: { job } }),
+    body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }),
   }).catch(() => null);
   if (!r || r.status !== 204) { await env.KV.delete(`job:${job}`).catch(() => {}); return null; }
   try {
@@ -1035,7 +1035,7 @@ async function startCreate(env, user, brief, userPrompt) {
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" },
-    body: JSON.stringify({ ref: "main", inputs: { job } }),
+    body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }),
   }).catch(() => null);
   // v37 (fix F): a failed dispatch returns null and clears the busy flag —
   // the caller reports the failure in its own channel (app chat / WhatsApp),
