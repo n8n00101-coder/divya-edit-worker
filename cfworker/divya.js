@@ -12274,7 +12274,12 @@ async function acctPublic(req, env, p, body) {
     if (raw && !phone) return appJson(req, { ok: false, field: "phone", error: en ? "Enter a valid phone number." : "Sariaina phone number ivvu." }, 400);
     const bad = pwBad(body.password, en); if (bad) return appJson(req, { ok: false, field: "password", error: bad }, 400);
     const sk = `suip:${ip}`, sc = parseInt((await env.KV.get(sk)) || "0", 10);
-    if (sc >= 10) return appJson(req, { ok: false, error: en ? "Too many sign-ups from this network. Try later." : "Ee network nunchi chala sign-ups. Tarvatha try cheyyi." }, 429);
+    // dec21 tavily2249: builder local host (LOCAL_RUNNER=1, loopback
+    // only) shares ip "0" for every fresh test user, so the production
+    // 10/hour cap strangles order-only retests. Local builder gets a
+    // high cap; production limit unchanged.
+    const suLimit = env.LOCAL_RUNNER === "1" ? 1000 : 10;
+    if (sc >= suLimit) return appJson(req, { ok: false, error: en ? "Too many sign-ups from this network. Try later." : "Ee network nunchi chala sign-ups. Tarvatha try cheyyi." }, 429);
     if (await env.KV.get(`em:${email}`)) return appJson(req, { ok: false, field: "email", error: en ? "This email already has an account. Log in instead." : "Ee email tho account already undi. Login cheyyi." }, 409);
     await env.KV.put(sk, String(sc + 1), { expirationTtl: 3600 });
     const a = { uid: hexOf(crypto.getRandomValues(new Uint8Array(12))), name, email, phone: "", pphone: phone, pw: await pwMake(String(body.password)), pwv: 1, created: Date.now() };

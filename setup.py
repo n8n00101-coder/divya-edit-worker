@@ -1481,6 +1481,19 @@ def _submit_error(page):
             for i in range(min(loc.count(), 3)):
                 el = loc.nth(i)
                 try:
+                    # dec21 tavily2249: Auth0 pre-renders validation
+                    # templates (.ulp-error-info.aria-error-check with
+                    # data-ulp-validation-*) that Playwright reports
+                    # visible before any submit — scraping them fails a
+                    # correct fill as "Please enter an email address".
+                    # Skip validation templates / hide-class / aria-hidden.
+                    skip = el.evaluate(
+                        "e => e.classList.contains('aria-error-check')"
+                        " || e.classList.contains('hide')"
+                        " || e.hasAttribute('data-ulp-validation-function')"
+                        " || e.getAttribute('aria-hidden') === 'true'")
+                    if skip:
+                        continue
                     if el.is_visible():
                         t = (el.inner_text() or "").strip()
                         if t:
@@ -2071,7 +2084,11 @@ def wait_for_auth_form(page, cfg, timeout_s=60):
             # SambaNova, NVIDIA and AI21 burned the whole 60s+30s wait
             # staring at a landing page and failed "form kanipinchaledu"
             # without ever opening the form. Click the entry CTA once.
-            click(page, ["a:has-text('Log in')", "button:has-text('Log in')",
+            # dec21 exa2249: Exa hides the form behind
+            # "Continue with email" — that CTA opens it.
+            click(page, ["button:has-text('Continue with email')",
+                         "a:has-text('Continue with email')",
+                         "a:has-text('Log in')", "button:has-text('Log in')",
                          "a:has-text('Sign in')", "button:has-text('Sign in')",
                          "a:has-text('Sign up')", "button:has-text('Sign up')",
                          "a:has-text('Get started')", "button:has-text('Get started')"])
@@ -2771,6 +2788,30 @@ def flow_email_signup(page, job, cfg):
             return _fail(f"{name} sign-in page load avvaledu — form kanipinchaledu (step: sign-in page, {cfg['url']}). Take Control tho try cheyyi.")
     if ctrls.get("stopped"):
         return _stopped()
+    # dec21 tavily2249: Auth0-style hosts (Tavily) land on a LOGIN
+    # identifier page; filling it with a fresh email dead-ends at a
+    # missing password field. The account-creation route is the
+    # page's own Sign up link (/u/signup/identifier) — take it first
+    # when the page says log-in / don't-have-an-account.
+    try:
+        _signup_href = page.evaluate(
+            "() => { const a = [...document.querySelectorAll('a')]"
+            ".find(x => /sign up/i.test(x.innerText || '')"
+            " && /signup/i.test(x.href || ''));"
+            " return a ? a.href : ''; }")
+    except Exception:
+        _signup_href = ""
+    if _signup_href and ("/login" in page.url
+                         or _page_says(page, ["don't have an account",
+                                              "log in to continue"])):
+        progress("running", "signup",
+                 f"{name} login page vachindhi — Sign up page ki velthunna.",
+                 _signup_href.split("?")[0])
+        if goto(page, _signup_href):
+            page.wait_for_timeout(1500)
+            ctrls = wait_for_auth_form(page, cfg, timeout_s=30) or ctrls
+            if ctrls.get("stopped"):
+                return _stopped()
     mode = detect_auth_mode(ctrls)
     if mode == "sso-only":
         # The page offers ONLY Google/GitHub/SSO — the runner has no
@@ -2839,6 +2880,13 @@ def flow_email_signup(page, job, cfg):
             if code is None:
                 _fill_identity_fields(page, job)
                 if not fill(page, _AUTH_PASS, password):
+                    # dec21 tavily2249: Auth0 security-challenge load
+                    # fail leaves the identifier page unchanged — name
+                    # that exact wall, not a generic missing field.
+                    if _page_says(page, ["security challenge",
+                                         "couldn't load the security",
+                                         "couldn’t load the security"]):
+                        return _fail(f"{name} signup security challenge load avvaledu — captcha/security check wall (step: signup form, security challenge). Vere route/runner egress tho malli try cheyyali.")
                     return _fail(f"{name} signup form lo password field kanipinchaledu (step: signup form). Take Control tho try cheyyi.")
                 tick_consent(page, job)
                 click_submit(page)
