@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-21-samecode-23";
+const JULIE_BUILD = "2026-12-21-serverfix-24";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -21896,28 +21896,32 @@ async function ownServerPhoneTaskCreate(env, u, email, serverName) {
 // password, token create, deploy, register). Mini task is superseded
 // only when a real runner job exists. Throttled one attempt/30min.
 async function ownServerRunnerFallback(env, n, email, serverName, task) {
+  const fail = async reason => { try { await env.KV.put(`ownrunner:${n}`, JSON.stringify({ at: Date.now(), via: "mini-unclaimed-fallback", reason: String(reason).slice(0, 160) }), { expirationTtl: 86400 }); } catch {} return { job: null, reason: String(reason).slice(0, 160) }; };
   try {
-    if (!env.GH_TOKEN || !env.GH_REPO) return null;
+    if (!env.GH_TOKEN || !env.GH_REPO) return fail("no-gh-dispatch-config");
     const chain0 = parseRec(await env.KV.get(`setupchain:${n}`));
     const cj0 = chain0 && chain0.current ? parseRec(await env.KV.get(`setupjob:${chain0.current}`)) : null;
-    if (cj0 && ["queued", "running", "paused"].includes(cj0.state)) return null;
+    if (cj0 && ["queued", "running", "paused"].includes(cj0.state)) return { job: chain0.current, reason: "chain-already-live" };
     const marker = parseRec(await env.KV.get(`ownrunner:${n}`)) || {};
-    if (marker.at && Date.now() - marker.at < 30 * 60000) return null;
+    if (marker.at && marker.job && Date.now() - marker.at < 30 * 60000) return { job: null, reason: "runner-attempt-throttled" };
+    if (marker.at && !marker.job && Date.now() - marker.at < 4 * 60000) return { job: null, reason: marker.reason || "runner-attempt-retry-wait" };
     const consent = parseRec(await env.KV.get(`setupconsent:${n}`));
-    if (!consent || !/server/.test(String(consent.scope || ""))) return null;
-    const creds = await ownServerCreds(env, { n, acct: { email } }, email).catch(() => null);
-    if (!creds) return null;
+    const wt = parseRec(await env.KV.get(`wholetaskconsent:${n}`).catch(() => null));
+    const consentOk = (consent && /server/.test(String(consent.scope || ""))) || (wt && Array.isArray(wt.stages) && wt.stages.includes("server"));
+    if (!consentOk) return fail("no-server-consent scope=" + String((consent && consent.scope) || "none").slice(0, 60));
+    const creds = await ownServerCreds(env, { n, acct: { email } }, email).catch(e => null);
+    if (!creds) return fail("no-creds");
     const seed = { user: n, acct: { email: creds.email }, sessTok: "", sessVal: "", keys: {}, umodel: "", umem: "", h: "", hmem: "", instr: "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "", ghToken: env.GH_TOKEN || "", ghRepo: env.GH_REPO || "", setupRef: env.SETUP_REF || "", servers: (await env.KV.get(`servers:${n}`).catch(() => null)) || "", consent: (await env.KV.get(`setupconsent:${n}`).catch(() => null)) || "", plan: "", tokpool: "" };
     const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email: creds.email, serverName: serverName || "julie-own-test", update: false, pass: creds.pass, at: Date.now(), browser: "profile", userName: "", userPhone: "", startId: null, serverOnly: true, noAccountCreate: false, explicitSingle: true, termsConsent: true, hostOrigin: String(globalThis.__julieSelfOrigin || ""), seed };
     await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
-    await env.KV.put(`ownrunner:${n}`, JSON.stringify({ at: Date.now(), via: "mini-unclaimed-fallback" }), { expirationTtl: 86400 });
-    const next = await setupStartNext(env, n).catch(() => null);
+    const next = await setupStartNext(env, n).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 120) }));
     if (next && next.job) {
+      try { await env.KV.put(`ownrunner:${n}`, JSON.stringify({ at: Date.now(), via: "mini-unclaimed-fallback", job: next.job }), { expirationTtl: 86400 }); } catch {}
       if (task && task.id) { try { const t2 = await sixPhoneTaskGet(env, n, task.id); if (t2 && t2.state !== "done" && t2.state !== "failed" && !(t2.steps || []).length) { t2.state = "failed"; t2.failReason = "superseded-by-setup-runner (mini executor claim cheyyaledhu, runner route start chesa)"; t2.waitingReason = ""; await sixPhoneTaskPut(env, n, t2); } } catch {} }
-      return next.job;
+      return { job: next.job, reason: "" };
     }
-    return null;
-  } catch { return null; }
+    return fail("dispatch-no-job " + String((next && (next.error || (next.done ? "chain-done" : ""))) || "").slice(0, 100));
+  } catch (e) { return fail("throw " + String((e && e.message) || e).slice(0, 120)); }
 }
 async function sixPhoneTaskCreate(env, n, idx) {
   if (MULTI_ACCOUNT_SETUP_DISABLED) return null;
@@ -22536,9 +22540,11 @@ async function appSetupUser(req, env, u, p, body, lang) {
       // never claimed. Dispatch the runner route right here (throttled
       // inside) instead of reporting "running" forever; status then
       // shows the real job, or the honest waiting reason.
-      let runnerJob = null;
-      if (serverTask && serverTask.state === "queued" && !(serverTask.steps || []).length && Date.now() - (serverTask.createdAt || 0) > 8 * 60000)
-        runnerJob = await ownServerRunnerFallback(env, u.n, serverTask.email || (u.acct && u.acct.email) || "", serverTask.sub || "julie-own-test", serverTask).catch(() => null);
+      let runnerJob = null, runnerFallbackReason = "";
+      if (serverTask && serverTask.state === "queued" && !(serverTask.steps || []).length && Date.now() - (serverTask.createdAt || 0) > 8 * 60000) {
+        const fb = await ownServerRunnerFallback(env, u.n, serverTask.email || (u.acct && u.acct.email) || "", serverTask.sub || "julie-own-test", serverTask).catch(e => ({ job: null, reason: String((e && e.message) || e).slice(0, 120) }));
+        runnerJob = fb && fb.job; runnerFallbackReason = (fb && fb.reason) || "";
+      }
       const keysQueue = parseRec(await env.KV.get(`keysqueue:${u.n}`).catch(() => null));
       let keysTask = null;
       try { if (keysQueue && keysQueue.currentTask) keysTask = parseRec(await env.KV.get(`phonetask:${u.n}:${keysQueue.currentTask}`)); } catch {}
@@ -22550,7 +22556,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
       try { auto = await maybeAutoCheck(env, u.n, (u.acct && u.acct.email) || "", false); } catch {}
       try { await scoutSweep(env, false); } catch {} // v91: model scout piggyback (24h global throttle inside)
       const autoLog = await autoLogRead(env, u.n).catch(() => []);
-      return { ok: true, active: !!((browse && browse.active) || serverTask || keysTask), executor: runnerJob ? "setup-runner" : serverTask ? "mini" : keysTask ? "mini" : null, runnerJob: runnerJob || null, waitingReason: runnerJob ? "" : serverTask && serverTask.state === "queued" && !(serverTask.steps || []).length ? "waiting-for-mini-executor" : "", serverTask: serverTask ? sixPhoneTaskPublic(serverTask) : null, keysTask: keysTask ? sixPhoneTaskPublic(keysTask) : null, consent: !!consent, keysQueue, finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
+      return { ok: true, active: !!((browse && browse.active) || serverTask || keysTask), executor: runnerJob ? "setup-runner" : serverTask ? "mini" : keysTask ? "mini" : null, runnerJob: runnerJob || null, runnerFallbackReason, waitingReason: runnerJob ? "" : serverTask && serverTask.state === "queued" && !(serverTask.steps || []).length ? "waiting-for-mini-executor" : "", serverTask: serverTask ? sixPhoneTaskPublic(serverTask) : null, keysTask: keysTask ? sixPhoneTaskPublic(keysTask) : null, consent: !!consent, keysQueue, finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
     }
     let cur = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`)) : null;
     // v40 (R19): paused on email verification — try feeding the magic link
