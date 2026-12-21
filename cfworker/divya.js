@@ -13526,7 +13526,7 @@ async function appDataHandle(env, req, url) {
   if (req.method === 'DELETE') { await env.KV.delete(key); return J({ ok:true, deleted: rid }); }
   return J({ ok:false, error:'method' }, 405);
 }
-function isShopOrder(order) { return !isRideOrder(order) && /\b(shop|store|customers?|orders?|booking|billing|stock)\b/i.test(orderText(order)); } // dec21 live: "ride booking app" hit shop via "booking", htmlAppCheck demanded shop elements, ride frontend blocked app_check_failed
+function isShopOrder(order) { return !isRideOrder(order) && /\b(shop|store|customers?|orders?|booking|billing|stock|food|grocery|groceries|restaurant|pharmacy|kirana|tiffin|biryani|meals?)\b/i.test(orderText(order)); } // dec21 live: "ride booking app" hit shop via "booking", htmlAppCheck demanded shop elements, ride frontend blocked app_check_failed; dec21 loop live: "food delivery app" never qualified for template delivery, stayed building with no link/proof — catalog apps (food/grocery/restaurant/pharmacy) are shop-shaped
 
 // ===== APP BUILD PROCEDURE — Julie training (Ajju 2026-12-19) =====
 // Nerchukoo Julie: app ante REAL app. Zomato/Swiggy level undali.
@@ -13571,6 +13571,13 @@ function shopAppName(order) {
   const t = orderText(order);
   const m = t.match(/(?:shop|store|hotel|restaurant|app)\s+(?:name|peru)\s*[:\-]?\s*([A-Za-z][A-Za-z0-9 ]{1,28})/i) || t.match(/\bperu\s*[:\-]\s*([A-Za-z][A-Za-z0-9 ]{1,28})/i);
   if (m) return m[1].trim().replace(/\s+/g,' ');
+  // dec21 loop probe: category name must match the order — hotel
+  // booking got "Mana Food", salon/movie-ticket got "Mana Shop".
+  if (/\bhotel\b/i.test(t) && /\b(booking|rooms?|stay)\b/i.test(t)) return 'Mana Stay';
+  if (/\bsalon\b/i.test(t)) return 'Mana Salon';
+  if (/\b(movie|cinema|ticket)\b/i.test(t)) return 'Mana Tickets';
+  if (/\b(grocery|groceries|kirana)\b/i.test(t)) return 'Mana Grocery';
+  if (/\bpharmacy\b/i.test(t)) return 'Mana Pharmacy';
   if (/\b(food|hotel|restaurant|biryani|tiffin|meals?)\b/i.test(t)) return 'Mana Food';
   return 'Mana Shop';
 }

@@ -69,7 +69,7 @@ const ck = (label, cond, extra) => check(cond, label, extra);
   ck("plain shop order -> link+proof+template label in reply", /App ready/.test(reply) && /\/p\/[a-z0-9]+/.test(reply) && /test proof/.test(reply) && /template/.test(reply), r.json);
   ck("delivery record ready with proof ok", d && d.state === "ready" && d.proof && d.proof.ok && d.appId, d);
   const page = await call("GET", `/p/${d.appId}`);
-  ck("delivered page serves 200 html, no order-text title, no tech wording", page.status === 200 && /<title>Mana Shop<\/title>/.test(page.text) && !/save avuthundhi|wa\.me/.test(page.text), page.status);
+  ck("delivered page serves 200 html, no order-text title, no tech wording", page.status === 200 && /<title>Mana Grocery<\/title>/.test(page.text) && !/save avuthundhi|wa\.me/.test(page.text), page.status); // kirana = grocery category name (dec21)
   const t = await chat(u, "app test cheyu"); const treply = (t.json && t.json.reply) || "";
   ck("apptest tests delivered plain app -> pass", /test pass/i.test(treply) && treply.includes(d.url), t.json);
   const st = await chat(u, "app test status enti");
@@ -90,6 +90,20 @@ const ck = (label, cond, extra) => check(cond, label, extra);
   ck("ride delivery record ready", d && d.state === "ready" && d.proof && d.proof.ok && d.appId, d);
   const page = await call("GET", `/p/${d.appId}`);
   ck("ride page serves Mana Ride, no tech wording", page.status === 200 && /<title>Mana Ride<\/title>/.test(page.text) && !/save avuthundhi|wa\.me/.test(page.text), page.status);
+}
+// dec21 loop live bug: food/grocery catalog orders never qualified
+// for template delivery (building forever, no link/proof), and
+// hotel-booking/salon/movie orders got wrong-category app names.
+for (const [order, title] of [["food delivery app build cheyu", "Mana Food"], ["grocery app build cheyu", "Mana Grocery"], ["hotel booking app build cheyu", "Mana Stay"], ["salon booking app build cheyu", "Mana Salon"]]) {
+  const u = freshUser();
+  let r = await chat(u, order);
+  if (r.json && r.json.needs_allow) r = await chat(u, "allow");
+  const reply = (r.json && r.json.reply) || "";
+  const d = rec(`appdelivery:${u.num}`);
+  ck(`${order} -> link+proof in reply`, /\/p\/[a-z0-9]+/.test(reply) && /test proof/.test(reply), r.json);
+  ck(`${order} delivery record ready`, d && d.state === "ready" && d.proof && d.proof.ok && d.appId, d);
+  const page = d && d.appId ? await call("GET", `/p/${d.appId}`) : { status: 0, text: "" };
+  ck(`${order} page title ${title}, no tech wording`, page.status === 200 && page.text.includes(`<title>${title}</title>`) && !/save avuthundhi|wa\.me/.test(page.text), page.status);
 }
 console.log(`\n${passes}/${passes + fails} passed`);
 if (fails) process.exit(1);
