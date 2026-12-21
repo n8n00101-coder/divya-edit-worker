@@ -128,6 +128,26 @@ CHAIN_ORDER = ["groq", "openrouter", "gemini", "cloudflare",
                "deepgram", "assemblyai", "elevenlabs", "stability", "jina",
                "kaggle", "pexels"]
 MAX_TRIES = 2
+# dec22 (loop 02:34, Brevo/Resend nested-burn root): one provider gets ONE
+# time budget across BOTH attempts. Attempt 2 used to re-run the whole
+# flow against the same egress-stalled host with fresh goto retries, so
+# 2 attempts x nested gotos burned the full 600-900s runner budget and
+# the job died by timeout instead of reaching an honest labelled fail.
+# goto() caps every navigation at the remaining budget, a host that
+# already failed in this provider gets one short try (no nested
+# multiplication), and attempt 2 starts only with real budget left.
+PROVIDER_DEADLINE_S = int(os.environ.get("SETUP_PROVIDER_DEADLINE_S", "420"))
+_PROVIDER_DEADLINE = [0.0]  # epoch seconds; 0 = no budget armed (rigs)
+_GOTO_FAILED_HOSTS = {}  # host -> failures this provider
+_GOTO_POLICY_DENIED = [False]  # egress proxy denied the page (dec22)
+
+
+def _budget_left_s():
+    if not _PROVIDER_DEADLINE[0]:
+        return None
+    return _PROVIDER_DEADLINE[0] - time.time()
+
+
 CURRENT_PROVIDER = None
 _JOB_EMAIL = ""  # v94 (F7): the setup job's account email (test_key's Resend send-proof recipient)
 
@@ -2151,13 +2171,42 @@ def goto(page, url, timeout=30000, tries=2):  # dec22: 3x60s retries burned the 
     Chromium connection (net::ERR_TIMED_OUT on the HTML itself); a fresh
     navigation usually clears it. Returns True on success, False after all
     tries. Callers fail clearly on False (the step is named)."""
+    from urllib.parse import urlparse
+    host = urlparse(url).netloc or url
+    if _GOTO_FAILED_HOSTS.get(host):
+        # This host already stalled/failed in this provider run: one
+        # short try only — repeating full retries against a dead host
+        # is the nested burn that ate the runner budget (dec22).
+        tries = 1
+        timeout = min(timeout, 15000)
     for attempt in range(1, tries + 1):
+        left = _budget_left_s()
+        if left is not None:
+            if left < 5:
+                print(f"goto skipped for {url}: provider budget spent")
+                _GOTO_FAILED_HOSTS[host] = _GOTO_FAILED_HOSTS.get(host, 0) + 1
+                return False
+            timeout = min(timeout, max(5000, int(left * 1000)))
         try:
             page.goto(url, wait_until="domcontentloaded", timeout=timeout)
+            # dec22: the egress proxy can answer with a policy_denied
+            # JSON body instead of the provider page. That is not a
+            # provider form that will appear by waiting — fail fast
+            # and mark it so attempt 2 does not repeat the same wall.
+            try:
+                _txt = (page.inner_text("body") or "")[:400]
+            except Exception:
+                _txt = ""
+            if '"policy_denied"' in _txt or "sentinel-policy" in _txt:
+                print(f"goto policy-denied for {url} — egress wall, not provider page")
+                _GOTO_POLICY_DENIED[0] = True
+                _GOTO_FAILED_HOSTS[host] = _GOTO_FAILED_HOSTS.get(host, 0) + 1
+                return False
             dismiss_cookie_banner(page)  # v96: standard page-prep — no consent sheet rides the run
             return True
         except Exception as e:
             print(f"goto attempt {attempt}/{tries} failed for {url}: {e}")
+            _GOTO_FAILED_HOSTS[host] = _GOTO_FAILED_HOSTS.get(host, 0) + 1
             if attempt < tries:
                 page.wait_for_timeout(2000)
     return False
@@ -5191,7 +5240,8 @@ def run_flow(page, job, cfg):
         # seconds (no_retry) instead of grinding through the whole flow.
         if flow in ("cloudflare", "token", "email", "pexels", "mistral", "jina", "resend", "brevo", "kaggle", "supabase"):
             try:
-                page.goto(cfg["url"], wait_until="domcontentloaded", timeout=30000)
+                if not goto(page, cfg["url"], tries=1):
+                    raise RuntimeError("entry preload failed")
                 page.wait_for_timeout(2500)
                 if wall_hit(page):
                     page.wait_for_timeout(4000)
@@ -5278,8 +5328,22 @@ def run_provider(browser, job, cfg, provider):
     """Run one provider with a bounded retry (max 2 tries). A failure is
     returned, never raised — the caller moves on to the next provider."""
     last = _fail(f"{cfg['name']} setup start avvaledu.")
+    _PROVIDER_DEADLINE[0] = time.time() + PROVIDER_DEADLINE_S
+    _GOTO_FAILED_HOSTS.clear()
+    _GOTO_POLICY_DENIED[0] = False
     for attempt in range(1, MAX_TRIES + 1):
         if attempt > 1:
+            if _GOTO_POLICY_DENIED[0]:
+                print(f"egress policy-denied wall — no attempt 2 for {provider}", flush=True)
+                break
+            left = _budget_left_s()
+            if left is not None and left < 90:
+                # Attempt 1 already spent the provider budget (stalled
+                # host): an honest labelled fail now beats a second
+                # full flow dying by runner timeout with the job stuck
+                # "running" (dec22 Brevo/Resend root).
+                print(f"provider budget spent ({PROVIDER_DEADLINE_S}s) — no attempt 2 for {provider}", flush=True)
+                break
             progress("running", "retry", f"{cfg['name']} malli try chesthunna (attempt {attempt}/{MAX_TRIES}).", cfg["url"])
         ctx = open_context(browser)
         page = ctx.new_page()

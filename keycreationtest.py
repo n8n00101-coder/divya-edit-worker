@@ -132,5 +132,44 @@ check("visible key extracted",
 check("input-value key extracted",
       setup.extract_key(FakePage(visible="API key", inputs=["c"*48]), _ai21) == "c"*48)
 
+# 5. goto budget/dedupe (dec22 nested-burn root): a stalled host must
+# reach an honest fail inside the provider budget, never multiply.
+import time as _time
+class GotoPage:
+    def __init__(self, fail=True):
+        self.calls = []
+        self.fail = fail
+    def goto(self, url, wait_until=None, timeout=None):
+        self.calls.append((url, timeout))
+        if self.fail:
+            raise RuntimeError("ERR_EMPTY_RESPONSE")
+    def wait_for_timeout(self, ms):
+        pass
+    def inner_text(self, sel):
+        return getattr(self, "body", "")
+setup.dismiss_cookie_banner = lambda p: None
+setup._GOTO_FAILED_HOSTS.clear()
+setup._PROVIDER_DEADLINE[0] = _time.time() + 420
+_gp = GotoPage()
+check("goto stalled host fails after 2 tries", setup.goto(_gp, "https://stall.example/signup") is False and len(_gp.calls) == 2)
+_gp2 = GotoPage()
+check("goto same failed host deduped to 1 short try",
+      setup.goto(_gp2, "https://stall.example/login") is False and len(_gp2.calls) == 1 and _gp2.calls[0][1] <= 15000)
+setup._PROVIDER_DEADLINE[0] = _time.time() + 8
+_gp3 = GotoPage()
+check("goto timeout capped by remaining budget",
+      setup.goto(_gp3, "https://other.example/x") is False and _gp3.calls and _gp3.calls[0][1] <= 8000)
+setup._PROVIDER_DEADLINE[0] = _time.time() - 1
+_gp4 = GotoPage()
+check("goto skipped when budget spent", setup.goto(_gp4, "https://late.example/x") is False and not _gp4.calls)
+setup._PROVIDER_DEADLINE[0] = 0
+setup._GOTO_FAILED_HOSTS.clear()
+_gp5 = GotoPage(fail=False)
+_gp5.body = '{"error":"policy_denied","policy":"sentinel-policy"}'
+check("goto policy-denied body is egress wall, not page",
+      setup.goto(_gp5, "https://denied.example/signup") is False and setup._GOTO_POLICY_DENIED[0] is True)
+setup._GOTO_POLICY_DENIED[0] = False
+setup._GOTO_FAILED_HOSTS.clear()
+
 print(f"\nkeycreationtest.py: {_total[0] - len(fails)} passed, {len(fails)} failed")
 sys.exit(1 if fails else 0)
