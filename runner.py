@@ -710,7 +710,9 @@ async def template_job(j, wa, note):
     # Romanized caption + Telugu-script TTS for Alia te_alia.
     title, lines = None, None
     try:
-        out = groq_chat([
+        import concurrent.futures as _cf
+        _ex = _cf.ThreadPoolExecutor(max_workers=1)
+        out = _ex.submit(groq_chat, [
             {"role": "system", "content":
              "You write SHORT casual Romanized-Telugu motion-graphics scripts. "
              "Casual conversational tone like talking to a friend — NEVER formal/book-like. "
@@ -719,7 +721,7 @@ async def template_job(j, wa, note):
              "[{\"caption\": \"romanized telugu line max 7 words\", "
              "\"tts\": \"same line in Telugu script\"}]} with exactly 6 lines: "
              "hook first, then value beats, last line a friendly CTA."},
-            {"role": "user", "content": f"Topic: {topic}\nOrder: {user_prompt[:400]}"}])
+            {"role": "user", "content": f"Topic: {topic}\nOrder: {user_prompt[:400]}"}]).result(timeout=45)
         mm = re.search(r"\{.*\}", out, re.S)
         data = json.loads(mm.group(0))
         title = str(data["title"])[:40]
