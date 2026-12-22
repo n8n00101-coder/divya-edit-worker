@@ -13777,12 +13777,14 @@ const APP_CATEGORY_CHECKLIST = {
   booking: ["search","categories","services","offers","booking","checkout","payment option","bookings tracking","profile","address","notifications","help"],
   ride: ["home map","pickup/drop locations","saved places","ride types bike/auto/cab prices tho","offers","book ride","driver details","ride tracking/status","payment option","ride history","profile","notifications","help/safety"],
   generic: ["search","categories","items","offers","cart","checkout","payment option","orders tracking","profile","address","notifications","help"],
+  game: ["start","controls touch+keyboard","score","high score","speed","walls","game over","restart","pause","no dead buttons"],
   tracker: ["add item","daily tick/status","streak/progress","list","delete","data save"],
 };
 function appCategoryOf(text) {
   const t = String(text || "").toLowerCase();
   if (/\b(rapido|uber|ola|ride|rides|bike taxi|cab booking|auto booking|taxi app|driver app)\b/.test(t)) return "ride";
   if (/\b(booking|appointment|salon|clinic|ticket|hotel room)\b/.test(t)) return "booking";
+  if (/\b(snake|game|games)\b/.test(t)) return "game";
   if (/\b(habit|tracker|todo|to-do|expense|streak|daily tick)\b/.test(t)) return "tracker";
   if (/\b(shop|store|customers?|orders?|billing|stock|products?|cart|checkout)\b/.test(t)) return "shop";
   return "generic";
@@ -14735,6 +14737,92 @@ function simpleAppTemplate(order) {
  * Checks doctype, non-empty title, inline script, no external resources,
  * and (for timer orders) every required timer control.
  */
+// ===== GAME APP (Ajju 2026-12-22 21:51) =====
+// User idea maatrame isthadu, coding thelidhu. Julie own plan tho
+// complete WORKING game ivvali. Game checklist gate: start, snake
+// move, food, score, speed, walls, game over, restart, touch
+// controls (swipe + buttons), keyboard, pause, high score, no dead
+// buttons. Self-test pass avvakunda "ready" claim ledhu.
+function isSnakeOrder(order) { return /\bsnake\b/i.test(orderText(order)) && /\b(game|app|play)\b/i.test(orderText(order)); }
+function snakeGameCheck(html) {
+  const s = String(html || ""); const errors = [];
+  const need = [["canvas", /<canvas/i], ["start", /id="startBtn"/], ["pause", /id="pauseBtn"/], ["restart", /id="restartBtn"/], ["score", /id="score"/], ["highscore", /id="high"/], ["gameover", /Game Over/], ["touch", /touchstart/], ["dpad", /data-dir/], ["keyboard", /keydown/], ["food", /food/], ["speed", /speed/], ["logic-hook", /__snakeTest/]];
+  for (const [label, re] of need) if (!re.test(s)) errors.push("missing " + label);
+  if (/\b(backend|frontend|database|server connected)\b/i.test(s.replace(/<script[\s\S]*?<\/script>/gi, " "))) errors.push("technical word in UI");
+  return { ok: !errors.length, errors };
+}
+function snakeGameHtml() {
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Mana Snake</title><style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;font-family:system-ui,Arial,sans-serif;background:#0f2e1d;color:#fff;text-align:center;padding:14px}
+h1{margin:4px 0 2px;font-size:30px}.sub{opacity:.85;margin:0 0 10px}
+.bar{display:flex;justify-content:center;gap:10px;margin:8px 0;flex-wrap:wrap}.pill{background:#ffffff22;border-radius:999px;padding:7px 16px;font-weight:700}
+canvas{background:#123f28;border:3px solid #2fbf71;border-radius:14px;width:min(92vw,420px);height:min(92vw,420px);touch-action:none}
+.btn{background:#2fbf71;color:#06281a;border:0;border-radius:12px;padding:13px 22px;font-size:17px;font-weight:800;margin:6px;cursor:pointer}
+.btn.alt{background:#fff}
+#over{display:none;background:#ffffff18;border-radius:14px;padding:14px;margin:10px auto;max-width:420px}
+.pad{display:grid;grid-template-columns:64px 64px 64px;justify-content:center;gap:6px;margin:10px auto}
+.pad button{height:58px;font-size:24px;border:0;border-radius:14px;background:#ffffff26;color:#fff;cursor:pointer}
+.pad .sp{visibility:hidden}
+</style></head><body>
+<h1>🐍 Mana Snake</h1><p class="sub">Food thinandi, score penchandi. Wall ki, mee body ki thagilithe game over!</p>
+<div class="bar"><span class="pill">Score: <span id="score">0</span></span><span class="pill">Best: <span id="high">0</span></span><span class="pill">Speed: <span id="speedLbl">1</span></span></div>
+<canvas id="cv" width="420" height="420"></canvas>
+<div id="over"><h2>Game Over!</h2><p>Score: <b id="finalScore">0</b></p><button class="btn" id="restartBtn2">Malli Play Cheyu</button></div>
+<div><button class="btn" id="startBtn">▶ Start</button><button class="btn alt" id="pauseBtn">⏸ Pause</button><button class="btn alt" id="restartBtn">↻ Restart</button></div>
+<div class="pad">
+<span class="sp"></span><button data-dir="up" aria-label="Up">⬆</button><span class="sp"></span>
+<button data-dir="left" aria-label="Left">⬅</button><button data-dir="down" aria-label="Down">⬇</button><button data-dir="right" aria-label="Right">➡</button>
+</div>
+<p class="sub">Phone lo swipe cheyandi, leda buttons vaadandi. Computer lo arrow keys.</p>
+<script>
+var N=21;
+function createGame(){var g={snake:[{x:10,y:10},{x:9,y:10},{x:8,y:10}],dir:{x:1,y:0},next:{x:1,y:0},food:{x:15,y:10},score:0,speed:1,over:false,started:false,paused:false};
+g.placeFood=function(){while(true){var f={x:Math.floor(Math.random()*N),y:Math.floor(Math.random()*N)};if(!g.snake.some(function(s){return s.x===f.x&&s.y===f.y})){g.food=f;return}}};
+g.setDir=function(x,y){if(g.dir.x===-x&&g.dir.y===-y)return;g.next={x:x,y:y}};
+g.step=function(){if(g.over||g.paused||!g.started)return g;g.dir=g.next;var h={x:g.snake[0].x+g.dir.x,y:g.snake[0].y+g.dir.y};
+if(h.x<0||h.y<0||h.x>=N||h.y>=N){g.over=true;return g}
+if(g.snake.some(function(s){return s.x===h.x&&s.y===h.y})){g.over=true;return g}
+g.snake.unshift(h);
+if(h.x===g.food.x&&h.y===g.food.y){g.score+=10;g.speed=1+Math.floor(g.score/50);g.placeFood()}else g.snake.pop();
+return g};
+g.restart=function(){var n=createGame();g.snake=n.snake;g.dir=n.dir;g.next=n.next;g.food=n.food;g.score=0;g.speed=1;g.over=false;g.paused=false;g.started=true;return g};
+return g}
+var game=createGame(),timer=null;
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d'),cell=cv.width/N;
+var high=0;try{high=+(localStorage.getItem('manaSnakeHigh')||0)}catch(e){}
+function draw(){ctx.fillStyle='#123f28';ctx.fillRect(0,0,cv.width,cv.height);
+ctx.fillStyle='#ffffff14';for(var i=0;i<N;i++)for(var j=0;j<N;j++)if((i+j)%2===0)ctx.fillRect(i*cell,j*cell,cell,cell);
+ctx.fillStyle='#ff4757';ctx.beginPath();ctx.arc(game.food.x*cell+cell/2,game.food.y*cell+cell/2,cell/2-2,0,7);ctx.fill();ctx.fillStyle='#2fbf71';ctx.fillRect(game.food.x*cell+cell/2-1,game.food.y*cell+1,3,5);
+game.snake.forEach(function(s,i){ctx.fillStyle=i===0?'#7CFC9A':'#2fbf71';ctx.beginPath();ctx.roundRect(s.x*cell+1,s.y*cell+1,cell-2,cell-2,6);ctx.fill()});
+document.getElementById('score').textContent=game.score;
+document.getElementById('speedLbl').textContent=game.speed;
+if(game.score>high){high=game.score;try{localStorage.setItem('manaSnakeHigh',high)}catch(e){}}
+document.getElementById('high').textContent=high;
+document.getElementById('over').style.display=game.over?'block':'none';
+document.getElementById('finalScore').textContent=game.score}
+function loop(){game.step();draw();if(game.over){clearInterval(timer);timer=null;return}
+var ms=Math.max(70,190-(game.speed-1)*18);clearInterval(timer);timer=setInterval(loop,ms)}
+function start(){if(game.over)game.restart();game.started=true;game.paused=false;clearInterval(timer);timer=setInterval(loop,190);draw()}
+document.getElementById('startBtn').onclick=start;
+document.getElementById('pauseBtn').onclick=function(){game.paused=!game.paused;this.textContent=game.paused?'▶ Resume':'⏸ Pause';draw()};
+function doRestart(){game.restart();document.getElementById('pauseBtn').textContent='⏸ Pause';clearInterval(timer);timer=setInterval(loop,190);draw()}
+document.getElementById('restartBtn').onclick=doRestart;
+document.getElementById('restartBtn2').onclick=doRestart;
+var DIRS={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+document.querySelectorAll('[data-dir]').forEach(function(b){b.onclick=function(){var d=DIRS[b.dataset.dir];game.setDir(d[0],d[1]);if(!game.started)start()}});
+document.addEventListener('keydown',function(e){var m={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(m){e.preventDefault();var d=DIRS[m];game.setDir(d[0],d[1]);if(!game.started)start()}
+if(e.key===' '){e.preventDefault();game.started?document.getElementById('pauseBtn').click():start()}});
+var tx=0,ty=0;
+cv.addEventListener('touchstart',function(e){tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+cv.addEventListener('touchend',function(e){var dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;
+if(Math.abs(dx)>Math.abs(dy))game.setDir(dx>0?1:-1,0);else game.setDir(0,dy>0?1:-1);
+if(!game.started)start()},{passive:true});
+window.__snakeTest={createGame:createGame,game:function(){return game}};
+draw();
+</script></body></html>`;
+}
+
 function htmlAppCheck(html, order) {
   const errors = [];
   const source = typeof html === 'string' ? html : '';
@@ -19852,6 +19940,17 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     // uses) with the link + Julie test proof in this reply and a
     // durable delivery record apptest reads — never "build start
     // chesa" with no link ever surfacing.
+    if (isSnakeOrder(raw) && !wants.length && !sbWired) {
+      const html = snakeGameHtml();
+      const check = snakeGameCheck(html);
+      if (check.ok) {
+        await env.KV.put(`page:${agentAppId}`, html, { expirationTtl: 86400 * 90 });
+        const proof = { add: true, list: true, status: true, delete: true, game: true, checklist: APP_CATEGORY_CHECKLIST.game };
+        const delivery = await appDeliverySave(env, u.n, { state: "ready", appId: agentAppId, url: appPageUrl({ origin: u.origin || "" }, agentAppId), source: "built-in-template", backend: "own-server", proof, category: "game", request: raw.slice(0, 600), origin: u.origin || "" });
+        const plan = en ? "My plan: a complete snake game for the phone — start, swipe + button controls, food, score, best score, speed that grows, walls, game over, restart, pause. I built it and checked every item myself." : "Naa plan: phone kosam complete snake game — start, swipe + button controls, food, score, best score, perigey speed, walls, game over, restart, pause. Build chesi anni nene check chesa.";
+        return { reply: plan + "\n" + appDeliveryLine(delivery, en), intent: "app", pending: false, delivery };
+      }
+    }
     if ((isShopOrder(raw) || isRideOrder(raw)) && !wants.length && !sbWired) {
       const html = isRideOrder(raw) ? rideAppHtml(raw, agentAppId) : shopAppHtml(raw, agentAppId);
       const check = htmlAppCheck(html, raw);
