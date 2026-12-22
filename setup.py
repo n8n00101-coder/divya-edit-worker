@@ -2467,6 +2467,21 @@ def test_key(provider, key):
                               headers={"Authorization": "Bearer " + key}, timeout=20)
                 return r.status_code == 200
             return False
+        if provider == "huggingface":
+            r = httpx.get("https://huggingface.co/api/whoami-v2", headers={"Authorization": f"Bearer {key}"}, timeout=20)
+            return r.status_code == 200
+        if provider == "vercel":
+            r = httpx.get("https://api.vercel.com/v2/user", headers={"Authorization": f"Bearer {key}"}, timeout=20)
+            return r.status_code == 200
+        if provider == "netlify":
+            r = httpx.get("https://api.netlify.com/api/v1/user", headers={"Authorization": f"Bearer {key}"}, timeout=20)
+            return r.status_code == 200
+        if provider == "render":
+            r = httpx.get("https://api.render.com/v1/owners?limit=1", headers={"Authorization": f"Bearer {key}", "Accept": "application/json"}, timeout=20)
+            return r.status_code == 200
+        if provider == "railway":
+            r = httpx.post("https://backboard.railway.com/graphql/v2", headers={"Authorization": f"Bearer {key}"}, json={"query": "{ me { email } }"}, timeout=20)
+            return r.status_code == 200 and bool((r.json().get("data") or {}).get("me"))
         if provider == "brevo":
             # Was missing entirely (2026-12-15): every Brevo key fell to
             # return False, so a good key was always discarded. The
@@ -5911,6 +5926,31 @@ FLOWS = {
     # via the in-chat ask), completes phone verification, creates the API
     # token and seals the kaggle.json payload {"user","key"} as the key.
     # dec22 githubacct: account-only, no key — flow_github.
+    "huggingface": {"name": "Hugging Face", "url": "https://huggingface.co/join",
+               "login_url": "https://huggingface.co/login",
+               "keys_url": "https://huggingface.co/settings/tokens", "flow": "email",
+               "keys_nav": ["Access Tokens", "New token"],
+               "key_patterns": [r"(hf_[A-Za-z0-9]{20,})"]},
+    "vercel": {"name": "Vercel", "url": "https://vercel.com/signup",
+               "login_url": "https://vercel.com/login",
+               "keys_url": "https://vercel.com/account/tokens", "flow": "email",
+               "keys_nav": ["Tokens", "Create"],
+               "key_patterns": [r"\b([A-Za-z0-9]{24,})\b"]},
+    "netlify": {"name": "Netlify", "url": "https://app.netlify.com/signup",
+               "login_url": "https://app.netlify.com/login",
+               "keys_url": "https://app.netlify.com/user/applications", "flow": "email",
+               "keys_nav": ["Personal access tokens", "New access token"],
+               "key_patterns": [r"(nfp_[A-Za-z0-9_\-]{20,})", r"\b([A-Za-z0-9_\-]{40,})\b"]},
+    "render": {"name": "Render", "url": "https://dashboard.render.com/register",
+               "login_url": "https://dashboard.render.com/login",
+               "keys_url": "https://dashboard.render.com/u/settings#api-keys", "flow": "email",
+               "keys_nav": ["API Keys", "Create API Key"],
+               "key_patterns": [r"(rnd_[A-Za-z0-9]{20,})"]},
+    "railway": {"name": "Railway", "url": "https://railway.com/login",
+               "login_url": "https://railway.com/login",
+               "keys_url": "https://railway.com/account/tokens", "flow": "email",
+               "keys_nav": ["Tokens", "Create Token"],
+               "key_patterns": [r"\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b"]},
     "github": {"name": "GitHub", "url": "https://github.com/signup",
                "login_url": "https://github.com/login",
                "keys_url": "https://github.com/settings/tokens", "flow": "github",
