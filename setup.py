@@ -5403,6 +5403,28 @@ def flow_supabase(page, job, cfg):
     maybe_captcha(page)
     if check_stop():
         return _stopped()
+    # dec22 wall-B live: hCaptcha challenge opens AFTER the Sign up
+    # click; clearing it (teach-first) does not resubmit the form —
+    # the flow then sat on the sign-up page and failed "dashboard
+    # kanipinchaledhu" although the user had answered correctly.
+    # Still on sign-up with the form filled and no confirmation
+    # text = submit once more, then captcha/verify checks again.
+    for _resubmit in range(2):
+        if _supabase_signed_in(page):
+            break
+        if _page_says(page, VERIFY_NEEDLES) or _verify_wall(page):
+            break
+        if "sign-up" not in (page.url or ""):
+            break
+        if not (_visible(page, _AUTH_EMAIL) and _visible(page, _AUTH_PASS)):
+            break
+        progress("running", "signup",
+                 f"{name} check complete ayindhi — sign-up malli submit chesthunna.", page.url)
+        click_submit(page)
+        page.wait_for_timeout(6000)
+        maybe_captcha(page)
+        if check_stop():
+            return _stopped()
     if _page_says(page, VERIFY_NEEDLES) or _verify_wall(page) or _page_says(page, ["confirm your email", "check your inbox"]):
         progress("paused", "verify-email", f"{name} confirmation link kosam wait chesthunna — connected Gmail nunchi nene theesi open chestha.", page.url, reason="email", verify_wait=True)
         if pause_for_email_verify(page, job, cfg):
@@ -5423,7 +5445,7 @@ def flow_supabase(page, job, cfg):
         _snip = _snip.replace(email, "<email>")
     except Exception:
         _snip = ""
-    return _fail(f"{name} sign-up tarvatha dashboard kanipinchaledhu (step: sign-up submit, {page.url.split('?')[0]}; page: {_snip}). Malli order cheppu, nene sign-in route tho retry chestha.",
+    return _fail(f"{name} sign-up dashboard ledhu; page: {_snip} (step: sign-up submit, {page.url.split('?')[0]}). Malli order cheppu, nene sign-in route tho retry chestha.",
                  extra={"no_retry": True})
 
 
