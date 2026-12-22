@@ -2506,7 +2506,11 @@ def submit_provider_result(provider, name, result):
 # runner waits for the rendered form, detects its mode, and surfaces a
 # sign-in pause (with the page URL) whenever the user must sign in.
 
-_AUTH_EMAIL = ["input[type='email']", "input[name='email']", "input[autocomplete='email']", "input[placeholder*='email' i]"]
+_AUTH_EMAIL = ["input[type='email']", "input[name='email']", "input[autocomplete='email']", "input[placeholder*='email' i]",
+               # dec22 samba1349: Auth0 universal login (SambaNova) email field is
+               # id/name=username, autocomplete=username, type=text — page showed
+               # "Email address *" form while detection said form kanipinchaledu.
+               "input[name='username'][autocomplete='username']", "input[id='username']"]
 _AUTH_PASS = ["input[type='password']", "input[name='password']", "input[autocomplete='current-password']", "input[autocomplete='new-password']"]
 _AUTH_SSO = ["button:has-text('Google')", "a:has-text('Google')", "button:has-text('GitHub')", "a:has-text('GitHub')", "button:has-text('SSO')", "a:has-text('SSO')"]
 
@@ -2576,6 +2580,8 @@ def wait_for_auth_form(page, cfg, timeout_s=60):
             click(page, ["button:has-text('Continue with email')",
                          "a:has-text('Continue with email')",
                          "a:has-text('Log in')", "button:has-text('Log in')",
+                         # dec22 nvidia1349: NVIDIA header CTA is "Login" (no space)
+                         "a:has-text('Login')", "button:has-text('Login')",
                          "a:has-text('Sign in')", "button:has-text('Sign in')",
                          "a:has-text('Sign up')", "button:has-text('Sign up')",
                          "a:has-text('Get started')", "button:has-text('Get started')"])
