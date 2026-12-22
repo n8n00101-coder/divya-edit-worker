@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-22-integrate-32";
+const JULIE_BUILD = "2026-12-22-integrate-33";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -20957,6 +20957,52 @@ async function linkedUserIds(env, user) {
   try { (env.__linkedCache || (env.__linkedCache = new Map())).set(String(user), { at: Date.now(), ids: [...ids] }); } catch {}
   return ids;
 }
+async function fetchVerifyLinkAgentMail(env, owners, provider, job, chainAt) {
+  // dec22 agentmail-feed: no Gmail grant (fresh user) but Julie created
+  // her own AgentMail mailbox for this user — read the verification
+  // mail from there via the sealed AgentMail key. Same matcher, recency
+  // guard and fedBad rule as the Gmail path; link/code returned only to
+  // in-Worker callers, never logged or returned to the app.
+  const m = VERIFY_PROVIDERS[String(provider || "").toLowerCase()] || VERIFY_PROVIDERS.generic;
+  const pauseStart = Math.max((job && job.at) || 0, chainAt || 0) - 60 * 1000;
+  const bad = (job && Array.isArray(job.fedBad)) ? job.fedBad : [];
+  let sawInbox = false, sawMatch = false;
+  for (const owner of owners) {
+    const rec = parseRec(await env.KV.get(`agentmailinbox:${owner}`).catch(() => null));
+    const inbox = rec && String(rec.inbox_id || "");
+    if (!inbox) continue;
+    const key = await openKey(env, owner, "agentmail").catch(() => "");
+    if (!key) continue;
+    sawInbox = true;
+    let list = null;
+    try { const r = await fetch(`https://api.agentmail.to/v0/inboxes/${encodeURIComponent(inbox)}/messages?limit=10`, { headers: { Authorization: "Bearer " + key } }); if (!r.ok) continue; list = await r.json().catch(() => null); } catch { continue; }
+    const msgs = (list && (list.messages || list.data)) || [];
+    for (const stub of msgs) {
+      let msg = stub || {};
+      const from = String(msg.from || msg.sender || "").toLowerCase();
+      const subject = String(msg.subject || "").toLowerCase();
+      const fromOk = !m.from.length || m.from.some(x => from.includes(x));
+      const subjOk = !m.subj.length || m.subj.some(x => subject.includes(x));
+      if (m.mode === "and" ? !(fromOk && subjOk) : !(fromOk || subjOk)) continue;
+      const ts = Date.parse(msg.timestamp || msg.created_at || msg.received_at || msg.date || "") || 0;
+      if (job && ts && ts <= pauseStart) continue;
+      sawMatch = true;
+      let text = [msg.text, msg.extracted_text, msg.preview, msg.html, msg.extracted_html].filter(Boolean).join("\n");
+      const mid = msg.message_id || msg.id;
+      if (mid && !/https:\/\//.test(text)) {
+        try { const r2 = await fetch(`https://api.agentmail.to/v0/inboxes/${encodeURIComponent(inbox)}/messages/${encodeURIComponent(mid)}`, { headers: { Authorization: "Bearer " + key } }); if (r2.ok) { const full = await r2.json().catch(() => null); const f = (full && (full.message || full)) || {}; text = [f.text, f.extracted_text, f.preview, f.html, f.extracted_html, text].filter(Boolean).join("\n"); } } catch {}
+      }
+      const hrefs = [...String(text).matchAll(/href\s*=\s*["'](https?:\/\/[^"'\s]+)["']/gi)].map(x => x[1].replace(/&amp;/g, "&"));
+      if (hrefs.length) text += "\n" + [...new Set(hrefs)].join("\n");
+      const link = gmailPickLink(text, m.domains);
+      if (link && !bad.includes(link)) return { ok: true, link, from: String(msg.from || ""), subject: String(msg.subject || ""), via: "agentmail" };
+      const code = gmailPickCode(text);
+      if (code && !bad.includes("code:" + code)) return { ok: true, code, from: String(msg.from || ""), subject: String(msg.subject || ""), via: "agentmail" };
+    }
+  }
+  if (!sawInbox) return null;
+  return { ok: false, reason: sawMatch ? "mail-no-link" : "no-mail-yet", via: "agentmail" };
+}
 async function fetchVerifyLink(env, n, provider, job, chainAt, opts) {
   // v112: the job's user may be the WA phone while the Gmail grant
   // lives under the linked app account — pre-fix this returned
@@ -20971,6 +21017,13 @@ async function fetchVerifyLink(env, n, provider, job, chainAt, opts) {
     const r = await fetchVerifyLinkOwn(env, owner, provider, job, chainAt, opts);
     if (r.ok || r.reason === "mail-no-link") return r;
     if (r.reason !== "no-gmail-token") last = r;
+  }
+  // dec22: Gmail dead/absent is not the end when Julie's own AgentMail
+  // mailbox exists for this user — feed from there before giving up.
+  if (!last.ok && (last.reason === "no-gmail-token" || last.reason === "gmail-expired" || last.reason === "no-mail-yet")) {
+    const am = await fetchVerifyLinkAgentMail(env, owners, provider, job, chainAt).catch(() => null);
+    if (am && (am.ok || am.reason === "mail-no-link")) return am;
+    if (am && last.reason !== "no-mail-yet") return am; // inbox live: waiting on mail, not a dead grant
   }
   return last;
 }
@@ -23503,6 +23556,19 @@ async function setupStartNext(env, n) {
   // savedLogin flag only tells the app a saved login was used.
   const savedLogin = await openSavedLogin(env, n, nextId).catch(() => null);
   if (savedLogin && savedLogin.pass) { rec.pass = savedLogin.pass; if (savedLogin.email) rec.email = savedLogin.email; rec.savedLogin = true; }
+  // dec22 agentmail-feed: no Gmail grant + Julie's own AgentMail mailbox
+  // on record -> the provider signup uses that mailbox, so the
+  // verification mail lands where Julie can read it herself
+  // (fetchVerifyLinkAgentMail). With a Gmail grant the user's own email
+  // stays exactly as before; saved-login jobs are never switched.
+  if (!rec.savedLogin && !["agentmail", "gemini", "cloudflare", "kaggle"].includes(nextId)) {
+    try {
+      const idsAm = await linkedUserIds(env, n).catch(() => [String(n)]);
+      let hasGmail = false, inboxAm = "";
+      for (const idAm of idsAm) { const idxAm = await gAccts(env, idAm).catch(() => null); if (idxAm && (idxAm.list || []).some(a => a.gmail)) hasGmail = true; if (!inboxAm) { const rAm = parseRec(await env.KV.get(`agentmailinbox:${idAm}`).catch(() => null)); if (rAm && rAm.inbox_id) inboxAm = String(rAm.inbox_id); } }
+      if (!hasGmail && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
+    } catch {}
+  }
   // Saved Cloudflare API token rides the server job (runner-only) so a
   // redeploy can go API-only with zero human steps. 2026-12-07: read it
   // across the person's identity set (openKeyAny), not the exact chain
@@ -24657,6 +24723,12 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     const status = ["done", "failed", "stopped"].includes(rawStatus) ? rawStatus : (rec.provider === "agent" && rawStatus === "unverified" ? "unverified" : "failed");
     const chain = parseRec(await env.KV.get(`setupchain:${rec.user}`));
     if (body.account_id) { rec.accountId = String(body.account_id).slice(0, 80); }
+    // dec22 agentmail-feed: setup.py flow_agentmail returns inbox_id in
+    // the result extra, but it was dropped here (only account_id kept),
+    // so Julie's own mailbox could never be read back for verification
+    // mail. Save it durably per user (inbox_id is the mailbox address,
+    // not a secret; the API key stays sealed in ukey:<user>:agentmail).
+    if (rec.provider === "agentmail" && body.inbox_id) { rec.inboxId = String(body.inbox_id).slice(0, 120); try { await env.KV.put(`agentmailinbox:${rec.user}`, JSON.stringify({ inbox_id: rec.inboxId, at: Date.now() })); } catch {} }
     if (rec.provider === "cloudflare" && status === "done" && body.server_url) { rec.serverUrl = String(body.server_url).slice(0, 200); try { await serversRegister(env, rec.user, { base: rec.serverUrl, account_id: body.account_id || "" }); } catch {} try { await onboardAdvance(env, rec.user); } catch {} } // host failover: a provisioned backup joins the user pool automatically; onboarding then queues the next backup under the same Allow
     if (body.error) rec.note = String(body.error).slice(0, 300);
     if (rec.provider === "browse" && body.answer) rec.answer = String(body.answer).slice(0, 2000); // v101: the browse result — stored on the job, reported by appTalk + setup/status

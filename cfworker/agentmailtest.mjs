@@ -28,4 +28,19 @@ ck("queue total 1 current agentmail",order.json&&order.json.keysQueue&&order.jso
 ck("dispatch provider agentmail",dispatchInputs&&dispatchInputs.provider==="agentmail",JSON.stringify(dispatchInputs));
 ck("reply honest agentmail",order.json&&/AgentMail okkate target/.test(order.json.reply||""),order.json&&order.json.reply);
 ck("KEYPROV+KEYLIST+SETUP wired in source",SRC.includes('agentmail: { name: "AgentMail", test:')&&SRC.includes('["agentmail", "AgentMail"]')&&SRC.includes('flow: "agentmail"'));
+// dec22 agentmail-feed: runner result inbox_id must be saved durably,
+// and a later Groq job (no Gmail grant) must use that mailbox as its
+// signup email so verification mail lands where Julie can read it.
+const jobId = dispatchInputs && dispatchInputs.job;
+ck("dispatch has job id", !!jobId, JSON.stringify(dispatchInputs));
+const rr = await call("POST", "/api/setup/runner/result?job=" + jobId, { provider: "agentmail", status: "done", inbox_id: "julie-test123@agentmail.to" }, "", { "x-runner-key": "test-runner" });
+ck("runner result ok", rr.status === 200, rr.text.slice(0, 200));
+const inboxRec = [...store.entries()].find(([k]) => k.startsWith("agentmailinbox:"));
+ck("inbox_id saved durably", !!inboxRec && JSON.parse(inboxRec[1]).inbox_id === "julie-test123@agentmail.to", JSON.stringify(inboxRec));
+for (const p of ctx.ps) await p;
+const groqOrder = await call("POST", "/api/chat", { text: "Groq okkate target, nuvve account create chesi API key create chesi seal chesi verify chesi naa keys lo add cheyu, vere provider vaddu", lang: "te" }, su.json.token);
+ck("groq order setup-runner", groqOrder.json && groqOrder.json.executor === "setup-runner", JSON.stringify(groqOrder.json).slice(0, 300));
+const groqJob = [...store.entries()].filter(([k]) => k.startsWith("setupjob:")).map(([, v]) => JSON.parse(v)).find(j => j.provider === "groq");
+ck("groq job email = agentmail inbox", !!groqJob && groqJob.email === "julie-test123@agentmail.to" && groqJob.mailVia === "agentmail", JSON.stringify(groqJob && { email: groqJob.email, mailVia: groqJob.mailVia }));
+ck("feed fallback wired in source", SRC.includes("fetchVerifyLinkAgentMail") && SRC.includes("agentmailinbox:"));
 console.log(`\nagentmailtest: ${pass} passed, ${fail} failed`); process.exit(fail?1:0);
