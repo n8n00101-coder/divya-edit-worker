@@ -36,7 +36,7 @@ def run_one():
         print("localqueue: empty", flush=True)
         return False
     print(f"localqueue: claimed {kind} job {job} (queued {got.get('queued')})", flush=True)
-    env = dict(os.environ, WORKER_URL=WORKER, RUNNER_KEY=KEY, JOB=job)
+    env = dict(os.environ, WORKER_URL=WORKER, RUNNER_KEY=KEY, JOB=job, PROVIDER="agent" if kind == "agent" else "")
     for k in list(env):
         if k.lower() in ("http_proxy", "https_proxy", "all_proxy") and "127.0.0.1" in WORKER:
             del env[k]
