@@ -2991,6 +2991,20 @@ def flow_email_signup(page, job, cfg):
                     tick_consent(page, job)
                     click_submit(page)
                     page.wait_for_timeout(4000)
+                    if not _visible(page, _AUTH_PASS):
+                        # dec22 loop0704 evidence: auth.tavily.com
+                        # /u/signup/identifier, Continue click advance
+                        # avvaledu rendu attempts. Auth0 form Enter key
+                        # tho submit avthundhi — ade route try cheyu.
+                        try:
+                            for _sel in _AUTH_EMAIL:
+                                _el = page.locator(_sel).first
+                                if _el.count() and _el.is_visible():
+                                    _el.press("Enter")
+                                    break
+                        except Exception:
+                            pass
+                        page.wait_for_timeout(4000)
                     maybe_captcha(page)
                     if check_stop():
                         return _stopped()
