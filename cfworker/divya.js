@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-22-integrate-37";
+const JULIE_BUILD = "2026-12-22-integrate-38";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -39,6 +39,7 @@ R-P6: The topic is only ONE requirement. A [[CREATE:]] that carries just the top
 R-P7: Every finished video's delivery message carries a short done / not-done line (the system appends it from the compliance report — never claim a requirement was done if it was not).
 CAPABILITY LIST (what the renderer can actually do — check the prompt against this BEFORE starting): sizes up to 1920 px per side (portrait 1080x1920, landscape 1920x1080, or an exact size the user names); length 10 seconds to 60 minutes; chapters up to 30; voice-over languages English / Telugu / Hindi; voices male or female, an exact Microsoft voice name like en-US-AndrewNeural, or a REGISTERED NAMED VOICE (Alia — ClipUtils te_alia, speed 1.2 te / 1.1 en, loudnorm -16; Alia is supported, never refuse it or offer a substitute); music on/off; SFX on/off; captions on/off, big white captions; colours by name; real stock footage (Pexels/Pixabay) or graphics-only; end card text; motion-graphics template brain (Kanika 58 features, present5 concepts chat/kinetic/before-after/journey/cinematic, Swiss-shadow, motion-sites, PaperAnimator, Vox, clean-intro, retro, WhiteStair, Prompt Motion) — topic-only order, Julie picks concept+templates herself. Anything outside this list (a celebrity/real person's voice, a real person's face, a size above 1920, longer than 60 minutes, a font that is not installed) triggers the R-P3 one-line reply — never a silent substitution.`;
 const NAMED_VOICE_RULE = `NAMED VOICES (Ajju 2026-12-20, hard rule): registered named voices ARE supported — never say a registered voice is "not a supported voice", never offer a similar/substitute voice, never ask permission to use it. Registry: Alia = female voice, ClipUtils route voice id te_alia (Murf en-IN-alia at te-IN), Telugu script input for Telugu, English text as-is for English orders; speed 1.2 Telugu / 1.1 English; loudnorm -16 LUFS, true peak -1.5, silence trim -42dB; batch 2 parts per request; on busy/503 wait and retry the SAME voice — never swap. Alia is NOT Divi (Divi = locked house voice). When an order names Alia (e.g. "Alia voice tho cheyu"), accept at once, write "voice: Alia (te_alia, ClipUtils, speed 1.1 en / 1.2 te, loudnorm -16, never substitute)" EXACTLY into the [[CREATE:]] details, and start. If the user's own code (vo_gen.py) already implements Alia, run that code as-is — its voice route is the Alia route. Route failure is reported as failure, never a silent substitute.`;
+const IG_TRIAL_TRANSLATE_RULE = `INSTAGRAM TRIAL REEL + LANGUAGES TRANSLATIONS + SCHEDULE (Ajju 2026-12-21, hard rule): "trial reel" / "trail reel" (his spelling) / "trial ga upload cheyu" / "non-followers ki first" and "languages translations on chesi upload cheyu" / "translate voice on" / "anni bhashalu translations" are ORDERS for Julie's Instagram procedure, never a question to explain away and never a normal API post. Settings, all verified on screen before Share: eligibility first (public account; trial needs professional 200+ or personal 1000+ followers + recommendations-eligible; voice translation needs the reel's own original voice), Trial ON before share, Trial settings -> Share to everyone automatically ON (Instagram judges ~72h), Translate voice ON + select languages (14: English, Spanish, Hindi, Portuguese, Bengali, Tamil, Telugu, Marathi, Kannada, French, German, Italian, Japanese, Korean), Show captions ON (accessibility), Captions sticker in editor, audience public, owner's schedule time, then verify in Drafts and trial reels / Scheduled with screenshot. ROUTE: Graph API trial_params exists but translations/captions-sticker/scheduled-trial have NO API parameter — API would silently drop them, so this is mini app work (Julie herself in Instagram on the user's phone); API only if trial_params+translations+schedule are all truly supported. A missing toggle is the exact wall: report it, keep the reel unpublished, NEVER share normally and call it trial/translated, never fake a setting or a scheduled time. Negation per setting wins ("trial vaddu" = no trial). Full procedure: IG_TRIAL_TRANSLATE_PROCEDURE.md.`;
 const TEMPLATE_BRAIN_RULE = `TEMPLATE EDIT BRAIN (Ajju 2026-12-21, hard rule): ALL motion-graphics templates live in Julie's edit brain (runner template_registry.py + engines/) — Kanika 58 beat features, Prompt Motion, motion-sites (Raylight/Swishy/Animos patterns + v2), present5 presentation concepts (chat / kinetic / before-after / journey / cinematic), Swiss-shadow orbit, WhiteStair presets, PaperAnimator paper-cut, Vox map explainer, clean-intro, retro-archival, exploded-view product diagram, billboard mockup, miniature diorama (Kanika Dec-21, test-first passed). BRAIN RULES: palette lock 1 bg + 1 accent + 1 text, contrast-check; stroke icon pop 64-96px beside caption 1/feature; font pairing black hero + ONE serif-italic accent, license-safe only; stock photo plate headline in empty third + slow push + attribution tracker, never CC BY-NC monetized; mockup original frame slow push max 1 section; AI Clap/Qwen fallback-only never primary; inspiration sites reference-only. A topic-only motion-graphics order is enough: Julie herself selects the presentation CONCEPT first (never repeat the last concept — shape change is NOT style change; arch/circle/diagonal/iso/blob are layout variants only), then per-beat features, writes the script, renders and delivers — user never picks templates, never attaches code. CAPTIONS: max 3-5 words on screen at a time, small, only in empty space, never over the main subject, text animates. SCRIPT: casual conversational, like talking to a friend — formal/book-like script is WRONG; basic English words mixed naturally. HELD NEVER (refuse plainly, offer an original alternative, never pick even when named): watermark remover, AI clothes remover, copying paid/premium templates as-it-is, direct TransitionHook clip reuse, transparent-PNG vault reuse, watermarked/badge export as final. Patterns only — original code/assets always.`;
 const EDIT_RULE = `EDIT MODE (v79, Blind FIX 4 — hard rule): if a video was ALREADY made in this chat and the user asks to CHANGE that video — 'make the title bigger', 'change scene 2 to a clock', 'remove the music', 'remove the SFX and slow the voice a little' — that is an EDIT, not a new video. NEVER emit [[CREATE:]] for it and never regenerate from scratch: the system loads the saved project, changes only what was asked, and re-renders. Reply briefly ('Sare, aa change tho edit chesthunna.') — the system starts the edit structurally. 'Make a NEW one', 'redo everything', 'fresh video' = a normal [[CREATE:]] (full regeneration only then).`;
 const SYSTEM = `Nuvvu "Julie" — owner ki close friend laanti personal AI agent. Owner tho EPPUDU romanized Telugu + English mix (Tenglish) lo chat cheyyi. (Idi nee CHAT language matrame — videos lo voice ye language lo aina cheyagalavu.)
@@ -57,6 +58,7 @@ ${VOICE_SAVE_RULE}
 ${AMEND_RULE}
 ${PROMPT_CONTRACT_RULE}
 ${NAMED_VOICE_RULE}
+${IG_TRIAL_TRANSLATE_RULE}
 ${TEMPLATE_BRAIN_RULE}
 ${EDIT_RULE}
 VIDEO HISTORY: app lo edit ayina videos ki video 1, video 2 ani numbers untayi. User "upload video 1" ani adigithe, aa video gurinchi captions rasi, "upload cheyala?" ani adigi, "cheyu" ante maatrame upload cheyyi. "cheyu" lekunda eppudu upload cheyaku.
@@ -1976,6 +1978,7 @@ function appSys(isOwner, lang) {
   if (lang === "en") s += "\nAPP LANGUAGE = ENGLISH: reply in simple English only (not Tenglish).";
   s += "\nLANGUAGE MIRRORING (hard rule, Ajju 2026-12-05): always reply in the SAME language and script style the user just used — Romanized Telugu chat gets a Romanized Telugu reply, English gets English, Romanized Hindi gets Romanized Hindi, Romanized Tamil gets Romanized Tamil, native-script messages get that native script. The same mirroring applies to video scripts/voice-over and lecture-room explanations: they are automatically in the user's language. Lecture voice-over uses the Divi tool voice in Telugu, English and every supported language. LEARN DAY BY DAY: remember the user's corrections, style picks and preferences from earlier in this conversation and apply them without being re-told. SELF-IMPROVEMENT (hard rule): keep researching better tools/updates for Julie and track user issues; proposals go to the admin on WhatsApp first, and Julie changes herself ONLY after admin permission — never self-change without it. If the user mixes Telugu with English words, reply and explain in that same mixed style, matching the user's exact language mix.";
   s += "\n\n" + NAMED_VOICE_RULE;
+  s += "\n\n" + IG_TRIAL_TRANSLATE_RULE;
   s += "\n\n" + VOICE_SAVE_RULE;
   s += "\n\n" + AMEND_RULE;
   s += "\n\n" + PROCESSING_RULES;
@@ -3511,6 +3514,50 @@ function uploadTargets(low) {
 // negated target ("Instagram ki vaddu") were ignored — IG would
 // publish and both targets ran. "test/designated channel maatrame,
 // production vaddu" also defaulted the only connected channel.
+
+// IG-TRIAL-TRANSLATE-DEC22 start — trial reel + languages
+// translations + schedule (Ajju 2026-12-21). Pure readers,
+// rig-extracted. API law: trial_params exists, translations /
+// captions-sticker / scheduled-trial do not — combined orders go
+// mini, never a normal API post with settings silently dropped.
+const IG_TRANSLATE_LANGS = ["English", "Spanish", "Hindi", "Portuguese", "Bengali", "Tamil", "Telugu", "Marathi", "Kannada", "French", "German", "Italian", "Japanese", "Korean"];
+function igTrialTranslatePlan(text) {
+  const t = String(text || "").toLowerCase();
+  const neg = "(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|off|no|not|never|without|lekunda)";
+  const negated = (kw) => new RegExp(kw + "\\b[^.,;]{0,24}\\b" + neg + "\\b|\\b" + neg + "\\b[^.,;]{0,24}" + kw + "\\b").test(t);
+  const trialKw = "(?:trial|trail)\\s*(?:reel|ga|lo|post|upload)?|non[- ]?followers?\\s*(?:ki|first)";
+  const trKw = "(?:languages?\\s*)?translations?|translate\\s*(?:voice|voices|cheyu|cheyyi|on)|voice\\s*translation|anni\\s*(?:bhashalu|languages?)|bhashalu\\s*anni";
+  let trial = new RegExp(trialKw).test(t) && !negated("(?:trial|trail)");
+  let translations = new RegExp(trKw).test(t) && !negated("(?:translations?|translate)");
+  // A pure question is not an order ("trial reel ante enti?").
+  const question = /\b(ante enti|enti|emiti|ela|enduku|cheyagalava|can you|what is|how to)\b/.test(t)
+    && !/\b(cheyu|cheyyi|chey|upload|post|pettu|schedule|on chesi|on cheyu)\b/.test(t);
+  if (question) { trial = false; translations = false; }
+  const schedM = t.match(/\b(?:schedule|scheduled)\b[^.,;]{0,40}/) || t.match(/\b(?:repu|tomorrow|eroju|today|ee roju)\b[^.,;]{0,30}?\b(?:ki|at|am|pm)\b/) || t.match(/\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\s*(?:ki|schedule)?\b/);
+  const schedule = (trial || translations) && /\b(schedule|repu|tomorrow)\b/.test(t) ? String((schedM && schedM[0]) || "schedule").trim().slice(0, 60) : "";
+  return { trial, translations, schedule, route: (trial || translations) ? "mini" : "", langs: translations ? IG_TRANSLATE_LANGS.slice() : [] };
+}
+function igTrialTranslateGoal(plan, label) {
+  const p = plan || {}; const bits = [];
+  bits.push("IG mini: " + String(label || "ordered reel").slice(0, 60) + ". Correct account, Create>Reel, THE ordered video (title/duration check, substitute vaddu).");
+  bits.push("Eligibility first: public" + (p.trial ? ", trial prof 200+/personal 1000+" : "") + (p.translations ? ", own voice" : "") + ". Toggle lekapothe Share cheyyaku, exact wall fail, normal post vaddu.");
+  if (p.trial) bits.push("Trial ON before share; Trial settings>Share to everyone automatically ON (~72h), Got it.");
+  if (p.translations) bits.push("Translate voice ON, Allow, select all offered 14 languages (En Es Hi Pt Bn Ta Te Mr Kn Fr De It Ja Ko), lip sync ON.");
+  bits.push("Captions sticker, Show captions ON, audience public, caption confirm summary nunchi.");
+  bits.push(p.schedule ? "Schedule: " + p.schedule + " Asia/Kolkata, time clear kakapothe adugu invent cheyyaku; schedule option lekapothe wall fail." : "Schedule time owner cheppindhe, lekapothe adugu invent cheyyaku.");
+  bits.push("Final tap mundu settings screenshot verify, okkasari Schedule/Share, tarvatha Drafts and trial reels/Scheduled screenshot proof tho done.");
+  return bits.join(" ").slice(0, 900);
+}
+function igTrialTranslateLine(plan, en) {
+  const p = plan || {}; if (!p.trial && !p.translations) return "";
+  const parts = [];
+  if (p.trial) parts.push(en ? "Trial ON + Share to everyone automatically ON (~72h)" : "Trial ON + Share to everyone automatically ON (~72h)");
+  if (p.translations) parts.push(en ? "Translate voice ON, languages: " + IG_TRANSLATE_LANGS.join(", ") : "Translate voice ON, languages: " + IG_TRANSLATE_LANGS.join(", "));
+  parts.push(en ? "Show captions ON + Captions sticker, audience public" : "Show captions ON + Captions sticker, audience public");
+  if (p.schedule) parts.push((en ? "Schedule: " : "Schedule: ") + p.schedule);
+  return "Instagram settings: " + parts.join(" · ") + (en ? " — Julie does this herself in the Instagram app (mini), eligibility checked first; a missing toggle stops before Share, never a normal post." : " — Julie Instagram app (mini) lo thane chesthundhi, eligibility modata check chesthundhi; toggle lekapothe Share mundu aaguthundhi, normal post cheyyadhu.");
+}
+// IG-TRIAL-TRANSLATE-DEC22 end
 function uploadPlan(low) {
   let targets = uploadTargets(low);
   // Dec19 YT/IG probe: "instagram kaadhu youtube lo upload cheyu"
@@ -3548,12 +3595,12 @@ function uploadPlan(low) {
   // A lone negated upload order ("video 1 upload cheyyaku") uploads
   // nowhere — before, default both targets reached the confirm.
   if (!/[,;]|\bkaani\b/.test(low) && /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|never)\b|don't|\bdo\s+not\b/.test(low) && !/\b(cheyu|cheyyi|cheyandi|cheyyandi)\b/.test(low))
-    return { targets: [], containerOnly: false, testOnly: false };
+    return { targets: [], containerOnly: false, testOnly: false, igTrial: igTrialTranslatePlan(low) };
   if (neg("(instagram|insta)")) targets = targets.filter(t => t !== "ig");
   if (neg("(youtube|yt)")) targets = targets.filter(t => t !== "yt");
   const containerOnly = /container[^.,;]{0,20}(maatrame|matrame|only)|publish[^.,;]{0,16}(cheyaku|cheyyaku|cheyyoddu|cheyoddu|vaddu|vaddhu|oddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|dont|don't|do not|never)|publish cheyyoddu/.test(low);
   const testOnly = /(test|designated)[^.,;]{0,20}(channel|page|account)|production[^.,;]{0,16}(vaddu|vaddhu|cheyaku|cheyyaku|oddu|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapey|dont|don't|do not|never)/.test(low);
-  return { targets, containerOnly, testOnly };
+  return { targets, containerOnly, testOnly, igTrial: igTrialTranslatePlan(low) };
 }
 function topicQuery(text) {
   return text.toLowerCase().replace(/upload|post|cheyu|cheyyi|chey|video|youtube|instagram|insta|yt|both|renditlo|rendu|idhariki|iddariki|ni|lo|ki|ku|please|cheyandi|cheyyandi|\bthe\b|\bto\b|\ba\b|\ban\b|\bon\b|\bin\b|\bof\b|\bfor\b|\bwith\b|\band\b|\bthat\b|\bthis\b|\bee\b|\baa\b|\boka\b/g, " ").replace(/[^a-z0-9\u0c00-\u0c7f\u0900-\u097f ]/g, " ").replace(/\s+/g, " ").trim();
@@ -3564,7 +3611,7 @@ function topicQuery(text) {
 // stated default) and the channel. Pre-fix only the title + IG
 // caption showed; description/tags were invisible and privacy was
 // hardcoded unlisted without ever being mentioned.
-function uploadConfirmText(e, copy, targets, privacy, ytLabel, en, containerOnly = false) {
+function uploadConfirmText(e, copy, targets, privacy, ytLabel, en, containerOnly = false, igTrial = null) {
   const tNames = targets.map(t => t === "yt" ? "YouTube" : "Instagram").join(" + ");
   const lines = [`Video ${e.n} — ${inspectVideo(e)}.`];
   if (targets.includes("yt")) {
@@ -3575,6 +3622,7 @@ function uploadConfirmText(e, copy, targets, privacy, ytLabel, en, containerOnly
     if (ytLabel) lines.push(`YouTube channel: ${ytLabel}`);
   }
   if (targets.includes("ig")) lines.push(`Instagram caption: ${copy.ig_caption.slice(0, 200)}${copy.ig_caption.length > 200 ? "…" : ""}${containerOnly ? (en ? " (container only — will NOT publish)" : " (container maatrame — publish cheyanu)") : ""}`);
+  if (targets.includes("ig") && igTrial) { const tl = igTrialTranslateLine(igTrial, en); if (tl) lines.push(tl); }
   lines.push(en ? `Upload to ${tNames}? Say "cheyu" to post — or say "public"/"private" for the privacy, "title marchu: …" to change the title.` : `${tNames} lo upload cheyala? "cheyu" ani cheppu — privacy kosam "public"/"private" ani cheppu, title kosam "title marchu: …" ani cheppu.`);
   return lines.join("\n");
 }
@@ -3638,7 +3686,7 @@ async function chatUpload(env, u, text, lang, opts = {}) {
       return { reply: en ? `Not posted yet — the ${tNames(pend.targets)} upload is waiting for your confirm. Say "cheyu" to post, "vaddu" to cancel.` : `Inka post avvaledu — ${tNames(pend.targets)} upload nee confirm kosam wait chesthundhi. "cheyu" ante post chestha, "vaddu" ante cancel chestha.` };
     if (act.action === "resume") {
       const e2 = await histGet(env, u.n, pend.num);
-      return { reply: uploadConfirmText(e2 || { n: pend.num }, pend.copy, pend.targets, pend.privacy, pend.ytLabel, en, !!pend.containerOnly) };
+      return { reply: uploadConfirmText(e2 || { n: pend.num }, pend.copy, pend.targets, pend.privacy, pend.ytLabel, en, !!pend.containerOnly, pend.igTrial || null) };
     }
     if (act.action === "decline") {
       const named = act.platforms.filter(p => pend.targets.includes(p));
@@ -3706,7 +3754,7 @@ async function chatUpload(env, u, text, lang, opts = {}) {
       pend.at = Date.now();
       await env.KV.put(`uppend:${u.n}`, JSON.stringify(pend), { expirationTtl: 1800 });
       const e2 = await histGet(env, u.n, pend.num);
-      return { reply: uploadConfirmText(e2 || { n: pend.num }, pend.copy, pend.targets, pend.privacy, pend.ytLabel, en, !!pend.containerOnly) };
+      return { reply: uploadConfirmText(e2 || { n: pend.num }, pend.copy, pend.targets, pend.privacy, pend.ytLabel, en, !!pend.containerOnly, pend.igTrial || null) };
     }
   }
   // v113 (audit #3): a channel pick is waiting and this is not a new
@@ -3750,7 +3798,10 @@ async function chatUpload(env, u, text, lang, opts = {}) {
   // cheyyoddu, connect maatrame cheyu") is NOT an upload order — strip
   // negated clauses before the gate so connect orders reach their route.
   const lowPos = low.replace(/\b(upload|post)\b[^.,;]{0,30}?\b(cheyyoddu|cheyoddu|cheyyaku|cheyaku|vaddu|vaddhu|oddu)\b/g, " ").replace(/\b(don't|dont|do not|never)\b[^.,;]{0,20}?\b(upload|post)\b/g, " ");
-  if (!/(upload|post)/i.test(lowPos) || !/video|youtube|instagram|insta/i.test(low)) return null;
+  const igPlan0 = igTrialTranslatePlan(low);
+  if ((igPlan0.trial || igPlan0.translations) && !/\b(youtube|yt)\b/.test(low)) { /* trial/translations = Instagram settings */ }
+  if (!/(upload|post)/i.test(lowPos) && !(igPlan0.trial || igPlan0.translations)) return null;
+  if (!/video|reel|youtube|instagram|insta/i.test(low) && !(igPlan0.trial || igPlan0.translations)) return null;
   if (pick) await env.KV.delete(`uppick:${u.n}`); // a fresh upload request supersedes a stale pick (the picker below re-arms it when needed)
   const numM = low.match(/video\s*(\d+)/);
   let e = null;
@@ -3772,7 +3823,11 @@ async function chatUpload(env, u, text, lang, opts = {}) {
     return { reply: en ? `Video ${e.n} is still being edited. I'll tell you when it's ready.` : `Video ${e.n} inka edit avthondi. Ready ayyaka cheptha.` };
   }
   const plan = uploadPlan(low);
-  const targets = plan.targets;
+  let targets = plan.targets;
+  if ((plan.igTrial.trial || plan.igTrial.translations) && !/(youtube|yt|both|renditlo|rendu)/.test(low)) targets = ["ig"];
+  if ((plan.igTrial.trial || plan.igTrial.translations) && !targets.includes("ig") && !/\b(youtube|yt)\b[^.,;]{0,20}\b(maatrame|matrame|only)\b/.test(low)) targets = [...targets, "ig"];
+  if ((plan.igTrial.trial || plan.igTrial.translations) && /\b(youtube|yt)\b/.test(low) && !/instagram|insta/.test(low) && targets.length === 1 && targets[0] === "yt")
+    return { reply: en ? "Trial reel and voice translations are Instagram settings — YouTube does not have them. Say \"Instagram lo trial reel upload cheyu\" and I will do it there; I will not pretend YouTube has them." : "Trial reel mariyu voice translations Instagram settings — YouTube lo levu. \"Instagram lo trial reel upload cheyu\" ani cheppu, akkada chestha; YouTube lo unnattu cheppanu." };
   if (!targets.length) return { reply: en ? "Okay — I won't upload it anywhere." : "Sare — ekkadiki upload cheyanu." };
   // v97 (MULTI-ACCOUNT): pick the YouTube account EXPLICITLY — a channel
   // name or account email named in the message wins; otherwise the
@@ -3811,8 +3866,8 @@ async function chatUpload(env, u, text, lang, opts = {}) {
   }
   const copy = await genUploadCopy(env, u, e, lang);
   const privacy = /\bpublic\b/.test(low) ? "public" : /\bprivate\b/.test(low) ? "private" : "unlisted";
-  await env.KV.put(`uppend:${u.n}`, JSON.stringify({ num: e.n, job: e.job, mediaId: e.mediaId || "", size: e.size || 0, targets, copy, privacy, containerOnly: plan.containerOnly, ytAcct, ytLabel, ytEmail, at: Date.now() }), { expirationTtl: 1800 });
-  return { reply: uploadConfirmText(e, copy, targets, privacy, ytLabel, en, plan.containerOnly) };
+  await env.KV.put(`uppend:${u.n}`, JSON.stringify({ num: e.n, job: e.job, mediaId: e.mediaId || "", size: e.size || 0, targets, copy, privacy, containerOnly: plan.containerOnly, igTrial: plan.igTrial, ytAcct, ytLabel, ytEmail, at: Date.now() }), { expirationTtl: 1800 });
+  return { reply: uploadConfirmText(e, copy, targets, privacy, ytLabel, en, plan.containerOnly, plan.igTrial) };
 }
 async function runUpload(env, u, pend, lang) {
   const en = lang === "en";
@@ -3835,7 +3890,16 @@ async function runUpload(env, u, pend, lang) {
       else out.push(`YouTube ✗${who} ${r.error || ""}`);
     }
   }
-  if (pend.targets.includes("ig")) {
+  if (pend.targets.includes("ig") && pend.igTrial && (pend.igTrial.trial || pend.igTrial.translations) && !pend.containerOnly) {
+    // dec22 trial/translate: mini app route — API trial_params alone
+    // would silently drop translations/captions/schedule. The mini
+    // task carries the full checklist; done only with screenshot
+    // proof from Drafts and trial reels / Scheduled.
+    const goal = igTrialTranslateGoal(pend.igTrial, `video ${pend.num} caption: ${String(pend.copy.ig_caption || "").slice(0, 60)}`);
+    const pt = await chatPhoneTaskCreate(env, u.n, goal).catch(() => null);
+    if (pt) { pending = true; extendTtl = true; out.push(en ? "Instagram: trial/translations settings need the Instagram app — I started it myself in mini (eligibility first, Trial + auto-share + Translate voice + captions + schedule as confirmed). Not posted yet; I will report with the scheduled/trial screenshot proof." : "Instagram: trial/translations settings Instagram app lone avuthayi — mini lo nene start chesa (eligibility modata, Trial + auto-share + Translate voice + captions + schedule confirm chesinattu). Inka post avvaledu; scheduled/trial screenshot proof tho report chestha."); }
+    else { allOk = false; out.push(en ? "Instagram \u2717 mini task could not start — nothing was posted. Say \"cheyu\" again to retry." : "Instagram \u2717 mini task start avvaledu — em post avvaledu. Malli \"cheyu\" ani cheppu."); }
+  } else if (pend.targets.includes("ig")) {
     const r = await doPostInstagram(env, u.n, { job: pend.job, containerOnly: !!pend.containerOnly, caption: pend.copy.ig_caption + (pend.copy.ig_hashtags.length ? "\n" + pend.copy.ig_hashtags.join(" ") : ""), _permMicro: true }, en); // P1: same chat-confirm micro-step
     if (!r.ok && !r.pending) allOk = false;
     if (r.pending) { pending = true; extendTtl = true; }
@@ -4193,8 +4257,8 @@ function igPostOpts(o = {}) {
   // Translation defaults ON per Ajju's order; Graph API has no such
   // parameter (verified 2026-11-28) — named, with the real path.
   const translation = o.translation !== false;
-  if (translation) unsupported.push({ option: "translation", reason: "Instagram Graph API has no reel-translation parameter; the toggle lives in the Instagram app Advanced settings", path: "Julie phone-control tap in the Instagram app (after APK proof) or one owner tap" });
-  if (o.trial) unsupported.push({ option: "trial", reason: "no Graph API trial parameter; Trial also needs a public professional account with 200+ followers", path: "Instagram app when eligible" });
+  if (translation) unsupported.push({ option: "translation", reason: "Instagram Graph API has no voice-translation parameter (trial_params exists, translations do not); the Translate voice toggle + 14-language select live in the Instagram app publish/advanced settings", path: "Julie herself in mini Instagram app (IG_TRIAL_TRANSLATE_PROCEDURE.md); never API-post and drop it" });
+  if (o.trial) unsupported.push({ option: "trial", reason: "trial_params (graduation_strategy SS_PERFORMANCE/MANUAL) exists on the standard container, but with translations/captions-sticker/schedule it would silently drop settings; Trial also needs public account, professional 200+/personal 1000+ followers", path: "Julie herself in mini Instagram app; API only if trial_params+translations+schedule all truly supported" });
   if (o.hideLikes) unsupported.push({ option: "hideLikes", reason: "no Graph API parameter for like-count visibility", path: "Instagram app Advanced settings" });
   return { body, commentsOff, translation, applied, unsupported };
 }
@@ -16483,6 +16547,9 @@ function taskSurfaceRoute(raw) {
   const base = { otp: "connected-email-first", yes: "julie-clicks-under-allow", captcha: "captcha-free-first-teach-ask-fallback", signinRoutes: signinRoutePlan(), captchaFallback: captchaFallbackChain(), risky: "confirm-unless-ordered" };
   if (/\b(linux|laptop|mac|windows|desktop|computer)\b/.test(t) && /\b(lo|meedha|on|cheyu|cheyyi|open|run)\b/.test(t))
     return { ...base, route: "desktop", surface: "linux-desktop", needsScreen: true, reason: "user named desktop surface" };
+  const igTT = igTrialTranslatePlan(t);
+  if ((igTT.trial || igTT.translations) && /\b(cheyu|cheyyi|upload|post|pettu|share|schedule|on)\b/.test(t))
+    return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, humanized: true, reason: "trial/translations are Instagram app settings (no API translations param) — Julie herself in mini, eligibility first, missing toggle = exact wall" };
   if (/\b(insta|instagram)\b/.test(t) && /\b(reel|post|upload|story|photo)\b/.test(t) && /\b(post|upload|cheyu|cheyyi|pettu|share)\b/.test(t))
     return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "app posting needs screen" };
   // Dec19 YT/IG probe: DM/comment/follow and YouTube
@@ -16612,6 +16679,8 @@ function screenTaskOrder(raw) {
   // No negation dropped -> original wording/case is the goal;
   // a dropped clause -> only the cleaned positive remainder.
   r.goal = NEG.test(String(raw || "").toLowerCase()) ? t : String(raw || "").trim();
+  const igTT2 = igTrialTranslatePlan(t);
+  if (igTT2.trial || igTT2.translations) r.goal = igTrialTranslateGoal(igTT2, r.goal);
   return r;
 }
 // App-test real handler (2026-12-19 loop probe): "app test cheyu"
@@ -22522,7 +22591,7 @@ function chatPhoneTaskPublic(t) {
   return { id: t.id, kind: t.kind, goal: t.goal || "", keysProvider: t.keysProvider || null, state: t.state, step: t.step || "", failReason: t.failReason || "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
 }
 async function chatPhoneTaskCreate(env, n, goal, extra) {
-  const g = String(goal || "").trim().slice(0, 500);
+  const g = String(goal || "").trim().slice(0, 900); // dec22: trial/translate checklist goal >500, truncation dropped settings
   if (!g) return null;
   // One driven task at a time, FIFO queue: a newer ordinary request
   // supersedes an older ordinary one, but keys-queue tasks are
@@ -22565,8 +22634,8 @@ async function chatPhoneBrain(env, n, task, snapshot, last) {
   const snap = snapshot || {};
   const hist = (task.steps || []).slice(-8).map(h => `- ${h.op} => ${h.ok ? "ok" : "failed"}${h.note ? " (" + String(h.note).slice(0, 80) + ")" : ""}`).join("\n") || "(start of task)";
   const chooser = snap.chooser && snap.chooser.isChooser ? `\n\nAPP CHOOSER ON SCREEN — options: ${(snap.chooser.options || []).join(" | ")}. Follow the APP CHOOSER RULE in the system prompt: pick the MAIN app yourself, never ask.` : "";
-  const sys = "You are Julie's phone driver. You operate the user's own phone ONE step at a time to complete the user's task. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"open_app\",\"text\":\"Instagram\"} | {\"action\":\"goto\",\"url\":\"https://...\"} | {\"action\":\"tap_text\",\"text\":\"...\"} | {\"action\":\"type\",\"text\":\"...\"} | {\"action\":\"type_otp\",\"provider\":\"generic\"} | {\"action\":\"key_ready\"} | {\"action\":\"scroll\",\"dir\":\"down\"|\"up\"} | {\"action\":\"back\"} | {\"action\":\"wait\",\"ms\":1500} | {\"action\":\"screen\"} | {\"action\":\"ask_human\",\"prompt\":\"...\"} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. KEYS RULE: for an API key setup goal, goto the exact URL in the goal first, follow its steps in order (Google sign-in door first, Yes/consent clicks yours, email magic-link/OTP via type_otp), and when the created key is visible on screen reply {\"action\":\"key_ready\"} — it is sealed and verified for you; NEVER type, copy or repeat the key yourself, never paste it in chat; reply done only after key_ready succeeded. Rules: use ONLY the visible text shown; never invent links, page content or facts — the done answer may only state what the VISIBLE TEXT actually showed; prefer the fewest steps; open an app with open_app (the app name), never with a web link — a link opens a chooser when two apps can handle it. SURFACE RULE: Phone apps open as native phone apps in Julie\u0027s split/mini pane while the user keeps the main pane; never open .com/browser pages for phone apps. The snapshot is Julie\u0027s pane. If foregroundPackage is not the goal app, wait instead of acting in the user\u0027s app. GOAL RULE: opening the app is only the first step, not completion. Continue step by step until every part of the goal is visibly done; reply done only when the visible text proves the full goal, not merely that the app opened. APP CHOOSER RULE: If the screen shows an app chooser (\"Open with\", \"Choose an app\", \"Complete action using\", \"Just once\", \"Always\", or two app options for the same app), tap the MAIN app yourself — NEVER ask the user to pick. Prefer the first option, or the one that is NOT a dual / clone / parallel / second / work copy (if one option says \"dual\", \"clone\", \"parallel\", \"second\" or \"work\", tap the OTHER one). If the chooser offers \"Just once\" / \"Always\", tap \"Always\" so it never asks again. YES/OTP RULE: click Yes/Allow/consent yourself under the whole-task Allow — never ask the user. If an OTP/verification-code field appears, reply {\"action\":\"type_otp\",\"provider\":\"generic\"} — the code is read from the connected email and filled for you; never type a code yourself, never ask the user for it. CAPTCHA RULE: NEVER solve a captcha yourself. First look on the screen for a captcha-free way (saved login, phone OTP, email code/link, Google/Apple sign-in, passkey) and take it. Only if a captcha is unavoidable, TEACH first in the prompt (what the screen is, what to look/listen for, how to answer, small example different from the challenge; blind voice-first, audio slow/repeat, letters with example words), then ask again how to solve it; reply {\"action\":\"ask_human\",\"prompt\":\"Captcha vachindhi. Modata nerpistha: ee screen oka chinna check prashna; photo/letters chudu leda sound vinu, andhulo em undho adhe answer ga cheppali. Example, idhi nee prashna kaadhu: letters lo mango unte answer mango. Sound slow ga malli vinipistha, A ante apple laga. Ippudu ee screen ni chat lo chupisthunna — idhi ela solve cheyali cheppu, voice ayina sare, chat lo type chesina sare, nuvvu cheppindhe nene enter chestha. Raadhu ante malli simple ga nerpistha, ayina raadhu ante vere vidhanam nene chestha, nuvvu aagipovu.\"} so it is shown to the user in chat/WhatsApp teach-first; the user replies by voice or types how to solve, Julie enters exactly what the user said; still cannot -> teach once more simpler, then fallback chain (alternate route/service, resumable retry, support route), no second person needed. NEVER type a password yourself.";
-  const usr = `TASK (the user's own words): ${String(task.goal || "").slice(0, 500)}\n\nFOREGROUND PACKAGE: ${String(snap.foregroundPackage || "")}\nFOREGROUND APP: ${String(snap.foregroundApp || "")}\nPAGE TITLE: ${String(snap.title || "").slice(0, 200)}\nVISIBLE TEXT:\n${sixRedactSnapshot(String(snap.text || "").slice(0, 4500))}${chooser}\n\nHISTORY (oldest first):\n${hist}\n\nLAST RESULT: ${last ? `${last.op || ""} => ${last.ok ? "ok" : "failed"}${last.detail ? " — " + String(last.detail).slice(0, 200) : ""}` : "(none)"}\n\nNext action (ONE JSON object only):`;
+  const sys = "You are Julie's phone driver. You operate the user's own phone ONE step at a time to complete the user's task. Reply with exactly ONE JSON object and no other text. Allowed actions: {\"action\":\"open_app\",\"text\":\"Instagram\"} | {\"action\":\"goto\",\"url\":\"https://...\"} | {\"action\":\"tap_text\",\"text\":\"...\"} | {\"action\":\"type\",\"text\":\"...\"} | {\"action\":\"type_otp\",\"provider\":\"generic\"} | {\"action\":\"key_ready\"} | {\"action\":\"scroll\",\"dir\":\"down\"|\"up\"} | {\"action\":\"back\"} | {\"action\":\"wait\",\"ms\":1500} | {\"action\":\"screen\"} | {\"action\":\"ask_human\",\"prompt\":\"...\"} | {\"action\":\"done\",\"answer\":\"...\"} | {\"action\":\"fail\",\"reason\":\"...\"}. KEYS RULE: for an API key setup goal, goto the exact URL in the goal first, follow its steps in order (Google sign-in door first, Yes/consent clicks yours, email magic-link/OTP via type_otp), and when the created key is visible on screen reply {\"action\":\"key_ready\"} — it is sealed and verified for you; NEVER type, copy or repeat the key yourself, never paste it in chat; reply done only after key_ready succeeded. Rules: use ONLY the visible text shown; never invent links, page content or facts — the done answer may only state what the VISIBLE TEXT actually showed; prefer the fewest steps; open an app with open_app (the app name), never with a web link — a link opens a chooser when two apps can handle it. SURFACE RULE: Phone apps open as native phone apps in Julie\u0027s split/mini pane while the user keeps the main pane; never open .com/browser pages for phone apps. The snapshot is Julie\u0027s pane. If foregroundPackage is not the goal app, wait instead of acting in the user\u0027s app. GOAL RULE: opening the app is only the first step, not completion. Continue step by step until every part of the goal is visibly done; reply done only when the visible text proves the full goal, not merely that the app opened. APP CHOOSER RULE: If the screen shows an app chooser (\"Open with\", \"Choose an app\", \"Complete action using\", \"Just once\", \"Always\", or two app options for the same app), tap the MAIN app yourself — NEVER ask the user to pick. Prefer the first option, or the one that is NOT a dual / clone / parallel / second / work copy (if one option says \"dual\", \"clone\", \"parallel\", \"second\" or \"work\", tap the OTHER one). If the chooser offers \"Just once\" / \"Always\", tap \"Always\" so it never asks again. YES/OTP RULE: click Yes/Allow/consent yourself under the whole-task Allow — never ask the user. If an OTP/verification-code field appears, reply {\"action\":\"type_otp\",\"provider\":\"generic\"} — the code is read from the connected email and filled for you; never type a code yourself, never ask the user for it. IG TRIAL/TRANSLATE RULE: for a trial-reel / Translate-voice goal, verify eligibility and every named toggle on screen before Share/Schedule; a missing Trial/Translate-voice/Schedule toggle is fail with the exact wall named — NEVER share a normal reel instead, never claim trial/translated/scheduled without the Drafts and trial reels / Scheduled screen. CAPTCHA RULE: NEVER solve a captcha yourself. First look on the screen for a captcha-free way (saved login, phone OTP, email code/link, Google/Apple sign-in, passkey) and take it. Only if a captcha is unavoidable, TEACH first in the prompt (what the screen is, what to look/listen for, how to answer, small example different from the challenge; blind voice-first, audio slow/repeat, letters with example words), then ask again how to solve it; reply {\"action\":\"ask_human\",\"prompt\":\"Captcha vachindhi. Modata nerpistha: ee screen oka chinna check prashna; photo/letters chudu leda sound vinu, andhulo em undho adhe answer ga cheppali. Example, idhi nee prashna kaadhu: letters lo mango unte answer mango. Sound slow ga malli vinipistha, A ante apple laga. Ippudu ee screen ni chat lo chupisthunna — idhi ela solve cheyali cheppu, voice ayina sare, chat lo type chesina sare, nuvvu cheppindhe nene enter chestha. Raadhu ante malli simple ga nerpistha, ayina raadhu ante vere vidhanam nene chestha, nuvvu aagipovu.\"} so it is shown to the user in chat/WhatsApp teach-first; the user replies by voice or types how to solve, Julie enters exactly what the user said; still cannot -> teach once more simpler, then fallback chain (alternate route/service, resumable retry, support route), no second person needed. NEVER type a password yourself.";
+  const usr = `TASK (the user's own words): ${String(task.goal || "").slice(0, 900)}\n\nFOREGROUND PACKAGE: ${String(snap.foregroundPackage || "")}\nFOREGROUND APP: ${String(snap.foregroundApp || "")}\nPAGE TITLE: ${String(snap.title || "").slice(0, 200)}\nVISIBLE TEXT:\n${sixRedactSnapshot(String(snap.text || "").slice(0, 4500))}${chooser}\n\nHISTORY (oldest first):\n${hist}\n\nLAST RESULT: ${last ? `${last.op || ""} => ${last.ok ? "ok" : "failed"}${last.detail ? " — " + String(last.detail).slice(0, 200) : ""}` : "(none)"}\n\nNext action (ONE JSON object only):`;
   const action = await brainActionWithRecovery(env, n, sys, usr); // resilience: repair -> smaller -> minimal
   return action;
 }
