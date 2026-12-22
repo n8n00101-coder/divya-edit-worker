@@ -1169,6 +1169,14 @@ def _captcha_challenge_info(page):
                           txt, re.I)
             info["question"] = (m.group(1).strip() if m else txt[:160])
             return info
+        if re.search(r"\bdrag\b", txt, re.I):
+            # dec22 wall-B live: Supabase hCaptcha round 2 is a drag
+            # puzzle ("Drag the letter to the place where it fits") —
+            # misclassified as checkbox, the user had no way to answer.
+            info["kind"] = "drag"
+            m = re.search(r"((?:drag)[^.]{0,120})", txt, re.I)
+            info["question"] = (m.group(1).strip() if m else txt[:160])
+            return info
         if info["kind"] == "unknown":
             info["kind"] = "checkbox"
             if txt and not info["question"]:
@@ -1204,6 +1212,14 @@ def _captcha_prompt(info, attempt):
             "— example, idhi nee answer kaadhu: '1 4 7'. Nuvvu cheppina "
             "numbers boxes ne nene nokki, Verify kuda nene nokkutha. "
             "Leda live screen lo nuvve photos tap cheyyi.")
+    elif kind == "drag":
+        lines.append(
+            "Idhi drag check: oka letter ni saraina chotiki jarapali. "
+            "Live screen lo aa letter ni nuvve pattukuni saraina "
+            "chotiki drag cheyyi — ayyaka nene continue chestha. "
+            "Leda chat lo drag numbers cheppu: letter ekkada undho, "
+            "ekkadiki jarapalo screen meedha 0-100 lekka lo "
+            "(example, idhi nee answer kaadhu: 'drag 80 40 55 45').")
     elif kind == "checkbox":
         lines.append(
             "Idhi chinna box check: 'nenu robot kaadhu' ane box undhi. "
@@ -1278,6 +1294,25 @@ def _enter_captcha_answer(page, info, val):
                         continue
                 break
         return clicked > 0
+    # drag puzzle: user's own from->to points (0-100 screen lekka)
+    if kind == "drag":
+        nums = [int(x) for x in re.findall(r"\d{1,3}", v)]
+        if len(nums) < 4:
+            return False
+        x1, y1, x2, y2 = [max(0, min(100, n)) for n in nums[:4]]
+        try:
+            vp = page.viewport_size or {}
+        except Exception:
+            vp = {}
+        w = int(vp.get("width") or 1280); h = int(vp.get("height") or 720)
+        try:
+            page.mouse.move(w * x1 / 100, h * y1 / 100)
+            page.mouse.down()
+            page.mouse.move(w * x2 / 100, h * y2 / 100, steps=24)
+            page.mouse.up()
+            return True
+        except Exception:
+            return False
     # checkbox: only on the user's explicit tap instruction
     if kind == "checkbox" and re.search(
             r"(?i)\b(tap|click|nokku|nokkeyyi|box)\b", v):
@@ -2729,6 +2764,11 @@ def tc_apply_inputs(page, inputs):
         try:
             if t == "click":
                 page.mouse.click(float(inp.get("x") or 0), float(inp.get("y") or 0))
+            elif t == "drag":
+                page.mouse.move(float(inp.get("x") or 0), float(inp.get("y") or 0))
+                page.mouse.down()
+                page.mouse.move(float(inp.get("x2") or 0), float(inp.get("y2") or 0), steps=24)
+                page.mouse.up()
             elif t == "type":
                 txt = str(inp.get("text") or "")
                 if txt:

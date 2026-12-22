@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-22-integrate-36";
+const JULIE_BUILD = "2026-12-22-integrate-37";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -23292,6 +23292,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
     const type = String(body.type || "");
     const inp = { type, at: Date.now() };
     if (type === "click") { inp.x = Math.max(0, Math.min(4000, Math.round(+body.x || 0))); inp.y = Math.max(0, Math.min(4000, Math.round(+body.y || 0))); }
+    else if (type === "drag") { inp.x = Math.max(0, Math.min(4000, Math.round(+body.x || 0))); inp.y = Math.max(0, Math.min(4000, Math.round(+body.y || 0))); inp.x2 = Math.max(0, Math.min(4000, Math.round(+body.x2 || 0))); inp.y2 = Math.max(0, Math.min(4000, Math.round(+body.y2 || 0))); }
     else if (type === "type") { inp.text = String(body.text || "").slice(0, 500); if (!inp.text) return { ok: false, error: "empty" }; }
     else if (type === "key") { inp.key = String(body.key || "").slice(0, 24); if (!/^[A-Za-z0-9+ ]+$/.test(inp.key)) return { ok: false, error: "bad key" }; }
     else if (type === "scroll") { inp.dy = Math.max(-2000, Math.min(2000, Math.round(+body.dy || 0))); }

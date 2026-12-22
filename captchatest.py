@@ -198,5 +198,32 @@ check("box tap cheyyi" in prompts[0][1], "checkbox: teach prompt names box + cha
 pg4 = Page(sels=set()); answers[:] = [{"value": "__cleared__"}]; prompts.clear()
 check(setup.maybe_captcha(pg4) is True, "live-screen own tap cleared -> resume")
 
+
+# drag puzzle: classified drag, user drag numbers entered exactly
+class DragFrame:
+    url = "https://newassets.hcaptcha.com/captcha/v1/challenge"
+    def inner_text(self, sel): return "Drag the letter to the place where it fits Skip"
+    def locator(self, sel):
+        class L:
+            @property
+            def first(self): return self
+            def count(self): return 0
+            def is_visible(self): return False
+        return L()
+class Mouse:
+    def __init__(self): self.events = []
+    def move(self, x, y, steps=None): self.events.append(("move", x, y))
+    def down(self): self.events.append(("down",))
+    def up(self): self.events.append(("up",))
+pg5 = Page(sels=set()); pg5.frames = [DragFrame()]; pg5.mouse = Mouse()
+pg5.viewport_size = {"width": 1000, "height": 500}
+pg5.inner_text = lambda sel: "welcome" if ("up",) in pg5.mouse.events else "verify you are human"
+answers[:] = [{"value": "drag 80 40 55 45"}]; prompts.clear()
+check(setup.maybe_captcha(pg5) is True
+      and pg5.mouse.events == [("move", 800.0, 200.0), ("down",), ("move", 550.0, 225.0), ("up",)],
+      "drag: user drag numbers entered exactly, flow continues")
+check("drag check" in prompts[0][1] and "Drag the letter" in prompts[0][1],
+      "drag: real question + drag how-to shown in chat prompt")
+
 print(f"\ncaptcha: {passes} PASS, {fails} FAIL")
 sys.exit(1 if fails else 0)
