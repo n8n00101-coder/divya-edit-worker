@@ -43,22 +43,57 @@ export function selfCheck(registry) {
   return { ok: fails.length === 0, readyCount: ready.length, fails };
 }
 
-// GREEN GATE assembler (Ajju 2026-12-22 22:44): parts okkokkati connect
-// chesthu velleppude check. Green aithe next, red aithe akkade stop —
-// ready claim ledhu, exact red part simple ga. Anni green ayyaka maatrame ready.
-export async function assembleGreen(parts) {
-  const steps = [];
-  for (const part of parts || []) {
-    let ok = false;
-    try {
-      const plugOk = !part.block || validateBlock(part.block).length === 0;
-      const testOk = plugOk && (typeof part.check !== 'function' || !!(await part.check()));
-      ok = plugOk && testOk;
-    } catch { ok = false; }
-    steps.push({ name: part.name || 'part', ok });
-    if (!ok) return { ok: false, ready: false, red: part.name || 'part', steps };
+// GREEN GATE assembler — NO FALSE GREEN (Ajju 2026-12-22 22:44 + 22:49):
+// Plan prakaram anni correct unte maatrame green. Compulsory workflow.
+// 1. No cached green: kottha block add chesinappudu mundhu blocks anni
+//    malli check (regression). Mundhu green ippudu red aithe ventane stop.
+// 2. Evidence lekunda green ledhu: check {ok:true, evidence} ivvali,
+//    leda part.evidence undali. Bare true = fake green risk = red.
+// 3. Workflow order plan tho match avvakapothe red, checks start kaavu.
+// 4. Final full recheck: anni blocks + connections + workflow
+//    end-to-end (open -> main action -> result) green ayyaka maatrame ready.
+async function runPartCheck(part) {
+  try {
+    if (part.block && validateBlock(part.block).length) return { ok: false, evidence: null };
+    if (typeof part.check !== 'function') return { ok: false, evidence: null };
+    const r = await part.check();
+    const ok = r === true || !!(r && r.ok);
+    const evidence = (r && typeof r === 'object' && r.evidence) || part.evidence || null;
+    const hasEvidence = evidence != null && String(evidence).trim().length > 0;
+    return { ok: ok && hasEvidence, evidence: hasEvidence ? String(evidence) : null };
+  } catch { return { ok: false, evidence: null }; }
+}
+export async function assembleGreen(parts, opts = {}) {
+  const list = parts || [];
+  if (!list.length) return { ok: false, ready: false, red: null, steps: [] };
+  // Compulsory workflow: plan order tappithe red.
+  if (Array.isArray(opts.plan) && opts.plan.length) {
+    const names = list.map(p => p.name || 'part');
+    if (names.length !== opts.plan.length || names.some((n, i) => n !== opts.plan[i]))
+      return { ok: false, ready: false, red: 'Workflow part', steps: [{ name: 'Workflow part', ok: false, evidence: null }] };
   }
-  return { ok: steps.length > 0, ready: steps.length > 0, red: null, steps };
+  const steps = [];
+  for (let i = 0; i < list.length; i++) {
+    // Regression: 0..i anni malli check, cached green nammakudadhu.
+    for (let j = 0; j <= i; j++) {
+      const r = await runPartCheck(list[j]);
+      steps[j] = { name: list[j].name || 'part', ok: r.ok, evidence: r.evidence };
+      if (!r.ok) return { ok: false, ready: false, red: steps[j].name, steps: steps.slice(0, i + 1) };
+    }
+  }
+  // Final full recheck + workflow end-to-end.
+  for (let j = 0; j < list.length; j++) {
+    const r = await runPartCheck(list[j]);
+    steps[j] = { name: list[j].name || 'part', ok: r.ok, evidence: r.evidence };
+    if (!r.ok) return { ok: false, ready: false, red: steps[j].name, steps };
+  }
+  if (typeof opts.workflowCheck === 'function') {
+    let wf = { ok: false, evidence: null };
+    try { const r = await opts.workflowCheck(); wf = { ok: !!(r && r.ok && r.evidence), evidence: r?.evidence ? String(r.evidence) : null }; } catch {}
+    steps.push({ name: opts.workflowName || 'Workflow part', ok: wf.ok, evidence: wf.evidence });
+    if (!wf.ok) return { ok: false, ready: false, red: opts.workflowName || 'Workflow part', steps };
+  }
+  return { ok: true, ready: true, red: null, steps };
 }
 export function greenListText(steps) {
   return (steps || []).map(g => (g.ok ? '🟢 ' : '🔴 ') + g.name).join('\n');
