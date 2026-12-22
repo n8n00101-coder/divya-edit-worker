@@ -391,6 +391,15 @@ def chat(messages):
           + f" — prompt {_n_chars} chars (~{_n_chars // 4} tok est); "
           + f"providers: {', '.join(names) or 'none configured'}")
     if not slots:
+        # loop2104: no env keys (builder/local consumer) must still
+        # reach the Worker-brain leg below — raising here made the
+        # Wave-4 fallback unreachable exactly where it is needed.
+        _wt = _worker_text_leg(messages)
+        if _wt:
+            _LOG.append({"call": call_no, "provider": "worker",
+                         "chars": _n_chars})
+            print(f"channel: call {call_no} served by worker")
+            return _wt
         raise ChannelError("no LLM provider is configured "
                            "(no keys in the environment)")
     # rotation: this call starts where the cursor points, then
