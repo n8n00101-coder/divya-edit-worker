@@ -175,29 +175,28 @@ export async function addSealedBox(sealedParts, newPart, space) {
   return { ok: true, green: newPart.name, seal: sealOf(newPart.block || { name: newPart.name }), sealedUnchanged: true };
 }
 
-// CONTROL WIRE (Ajju 2026-12-22 23:41):
-// Boxes lo main engine pipeline/workflow parts untayi. Anni boxes ki
-// okela unde UI dress option — anni boxes ki connect ga okka wire.
-// Aa wire dwara: (1) boxes situation (green/red/working/wall)
-// telusukovachu, (2) dress settings (colour/font/size) anni boxes ki
-// okkasari leda individual box ki marchukovachu.
-// Wire dress/settings maatrame — engine code touch kaadhu, seal
-// break avvakudadhu. Dress wire side store, sealed block lopala
-// kaadhu. Tappu setting vasthe wall, box padakudadhu, paatha dress
-// alage untundhi.
-export const WIRE_DRESS_FIELDS = ['colour', 'font', 'size'];
-const WIRE_FONTS = ['Anton', 'Oswald', 'Inter', 'Roboto', 'system'];
-const WIRE_STATUSES = ['green', 'red', 'working', 'wall'];
+// PLUG WIRE (Ajju 2026-12-22 23:56 correction): separate wire vadhu.
+// Connect chese plug lone direct ga wire connect avuthundhi — idhe
+// best and safe. Box connect ayinappude plug lo status + dress lines
+// untayi, extra wire ledhu, extra attack surface ledhu.
+// Plug lines: input, output, error, status, dress. Status/dress
+// plug connection side store, sealed block lopala kaadhu — seal/
+// engine touch kaadhu. Tappu setting wall, paatha dress alage.
+export const PLUG_LINES = ['input', 'output', 'error', 'status', 'dress'];
+export const PLUG_DRESS_FIELDS = ['colour', 'font', 'size'];
+const PLUG_FONTS = ['Anton', 'Oswald', 'Inter', 'Roboto', 'system'];
+const PLUG_STATUSES = ['green', 'red', 'working', 'wall'];
+const DEFAULT_DRESS = { colour: '#111111', font: 'system', size: 16 };
 export function validateDress(setting) {
   if (!setting || typeof setting !== 'object' || Array.isArray(setting)) return { ok: false, wall: WALL };
   const clean = {};
   for (const [k, v] of Object.entries(setting)) {
-    if (!WIRE_DRESS_FIELDS.includes(k)) return { ok: false, wall: WALL }; // engine field wire dwara marchakudadhu
+    if (!PLUG_DRESS_FIELDS.includes(k)) return { ok: false, wall: WALL }; // engine field plug dwara marchakudadhu
     if (k === 'colour') {
       if (typeof v !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(v)) return { ok: false, wall: WALL };
       clean.colour = v.toLowerCase();
     } else if (k === 'font') {
-      if (!WIRE_FONTS.includes(v)) return { ok: false, wall: WALL };
+      if (!PLUG_FONTS.includes(v)) return { ok: false, wall: WALL };
       clean.font = v;
     } else if (k === 'size') {
       if (!Number.isFinite(v) || v < 10 || v > 32) return { ok: false, wall: WALL };
@@ -207,56 +206,65 @@ export function validateDress(setting) {
   if (!Object.keys(clean).length) return { ok: false, wall: WALL };
   return { ok: true, clean };
 }
-export function createControlWire(boxes) {
-  const list = (boxes || []).map(b => ({ name: b.name, block: b.block || null, seal: b.seal || b.block?.seal || null, check: b.check }));
-  const names = new Set(list.map(b => b.name));
-  let globalDress = { colour: '#111111', font: 'system', size: 16 };
-  const boxDress = new Map(); // individual override, wire side maatrame
-  const status = new Map(list.map(b => [b.name, 'working']));
-  const sealsOk = () => list.every(b => !b.seal || verifySeal(b.block, b.seal));
-  const dressOf = (name) => ({ ...globalDress, ...(boxDress.get(name) || {}) });
+// Box connect: plug match aithe maatrame connection. Status + dress
+// lines ade plug lo — separate wire route ledhu.
+export function connectPlug(box) {
+  if (!box || !box.name || box.block?.edge?.plug !== PLUG)
+    return { ok: false, wall: WALL };
+  const block = box.block, seal = box.seal || block.seal || null;
+  let dress = { ...DEFAULT_DRESS };
+  let status = 'working';
+  const sealOk = () => !seal || verifySeal(block, seal);
   return {
-    // Anni boxes ki okkasari dress change wire dwara.
-    setAll(setting) {
+    ok: true, name: box.name, plug: PLUG, lines: [...PLUG_LINES],
+    sealOk,
+    status: () => status,
+    dress: () => ({ ...dress }),
+    setStatus(s) {
+      if (!PLUG_STATUSES.includes(s)) return { ok: false, wall: WALL };
+      status = s; return { ok: true, status };
+    },
+    // Dress plug line dwara maatrame; engine/seal touch kaadhu.
+    setDress(setting) {
       const v = validateDress(setting);
       if (!v.ok) return { ok: false, wall: v.wall };
-      const before = { ...globalDress };
-      globalDress = { ...globalDress, ...v.clean };
-      if (!sealsOk()) { globalDress = before; return { ok: false, wall: WALL, designBug: true }; }
-      return { ok: true, dress: Object.fromEntries(list.map(b => [b.name, dressOf(b.name)])) };
+      const before = dress;
+      dress = { ...dress, ...v.clean };
+      if (!sealOk()) { dress = before; return { ok: false, wall: WALL, designBug: true }; }
+      return { ok: true, dress: { ...dress } };
     },
-    // Individual box ki maatrame dress change, vere boxes maaravu.
-    setBox(name, setting) {
-      if (!names.has(name)) return { ok: false, wall: WALL };
-      const v = validateDress(setting);
-      if (!v.ok) return { ok: false, wall: v.wall };
-      const before = boxDress.get(name);
-      boxDress.set(name, { ...(before || {}), ...v.clean });
-      if (!sealsOk()) { if (before) boxDress.set(name, before); else boxDress.delete(name); return { ok: false, wall: WALL, designBug: true }; }
-      return { ok: true, dress: dressOf(name) };
-    },
-    dress(name) { return names.has(name) ? dressOf(name) : null; },
-    setStatus(name, s) {
-      if (!names.has(name) || !WIRE_STATUSES.includes(s)) return { ok: false, wall: WALL };
-      status.set(name, s);
-      return { ok: true, status: s };
-    },
-    // Boxes situation wire dwara check chesi update: check pass green,
-    // fail red. Evidence lekunda green ledhu.
+    // Situation plug status line dwara: evidence lekunda green ledhu.
     async refreshStatus() {
-      for (const b of list) {
-        if (typeof b.check !== 'function') continue;
-        const r = await runPartCheck(b);
-        status.set(b.name, r.ok ? 'green' : 'red');
+      if (typeof box.check === 'function') {
+        const r = await runPartCheck(box);
+        status = r.ok ? 'green' : 'red';
       }
-      return this.situation();
+      return status;
     },
+  };
+}
+// Anni boxes connect: prathi box ki dhaani plug. Anni dress marchali
+// ante prathi plug dwara — separate wire ledhu. Mundhu validate,
+// tappu aithe okka box kuda maaradhu.
+export function connectAll(boxes) {
+  const plugs = (boxes || []).map(connectPlug);
+  if (!plugs.length || plugs.some(p => !p.ok)) return { ok: false, wall: WALL, plugs: [] };
+  const byName = new Map(plugs.map(p => [p.name, p]));
+  return {
+    ok: true, plugs,
+    plug: (name) => byName.get(name) || null,
+    setAllDress(setting) {
+      const v = validateDress(setting);
+      if (!v.ok) return { ok: false, wall: v.wall };
+      for (const p of plugs) { const r = p.setDress(v.clean); if (!r.ok) return r; }
+      return { ok: true, dress: Object.fromEntries(plugs.map(p => [p.name, p.dress()])) };
+    },
+    async refreshStatus() { for (const p of plugs) await p.refreshStatus(); return this.situation(); },
     situation() {
       const icon = { green: '🟢', red: '🔴', working: '🟡', wall: '⛔' };
       const word = { green: 'ready', red: 'aagindhi', working: 'pani jaruguthundhi', wall: 'wall vachindhi' };
-      return list.map(b => ({ name: b.name, status: status.get(b.name), dress: dressOf(b.name) }))
-        .map(b => `${icon[b.status]} ${b.name} — ${word[b.status]}`).join('\n');
+      return plugs.map(p => `${icon[p.status()]} ${p.name} — ${word[p.status()]}`).join('\n');
     },
-    sealsOk,
+    sealsOk: () => plugs.every(p => p.sealOk()),
   };
 }

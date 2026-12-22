@@ -61,17 +61,22 @@ Rig: `node cfworker/sealedtest.mjs` 12/12 (attack: modifies,
 cross-space write, broken/throw, mutate sealed — 1-5 green alage;
 good 6th adapter own side green, hashes unchanged).
 
-## Control wire (Ajju 2026-12-22 23:41)
-Boxes lo main engine pipeline/workflow parts untayi. Anni boxes ki
-okela unde UI dress option — anni boxes ki connect ga okka wire.
-- Wire dwara boxes situation: green/red/working/wall simple list
-  (`createControlWire().situation()`, `refreshStatus()` evidence
-  lekunda green ledhu).
-- Wire dwara dress settings (colour/font/size): anni boxes ki
-  okkasari (`setAll`) leda individual box ki (`setBox`), vere boxes
-  maaravu individual change ki.
-- Wire dress/settings maatrame — engine code touch kaadhu, dress
-  wire side store, sealed block lopala kaadhu, seal break avvadhu.
-- Tappu setting (bad colour/font/size, engine field) vasthe wall,
-  paatha dress alage, box padadhu.
-Rig: `node cfworker/wiretest.mjs` 24/24.
+## Plug wire (Ajju 2026-12-22 23:41 + 23:56 correction)
+Separate wire vadhu. Connect chese plug lone direct ga wire
+connect avuthundhi — idhe best and safe. Extra wire ledhu, extra
+attack surface ledhu.
+- Plug lines: input, output, error, status, dress (`PLUG_LINES`).
+  Box connect ayinappude status + dress lines ade plug lo.
+- Status plug dwara: green/red/working/wall simple list
+  (`connectAll().situation()`, `refreshStatus()` evidence lekunda
+  green ledhu).
+- Dress (colour/font/size) plug dwara: anni boxes ki prathi plug
+  dwara (`setAllDress`) leda individual plug ki (`plug.setDress`),
+  vere boxes maaravu individual change ki.
+- Dress/status plug connection side store, sealed block lopala
+  kaadhu — seal/engine touch kaadhu, seal break avvadhu.
+- Plug match kaakapothe connect ledhu, wall. Tappu setting (bad
+  colour/font/size, engine field) vasthe wall, okka box kuda
+  maaradhu, paatha dress alage.
+Rig: `node cfworker/plugwiretest.mjs` 28/28 (separate wire route
+ledhu ani kuda test).
