@@ -117,6 +117,20 @@ JOB = os.environ["JOB"]
 PROVIDER = os.environ["PROVIDER"]
 H = {"x-runner-key": KEY, "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"}  # dec21 runnerclaim: python UA ki workers.dev bot-block (403/1010) — runner job fetch/progress reach avvaledhu, job queued lone strand
 
+# dec22 (loop 12:04, AgentMail builder SSL wall root): local runner lo
+# SETUP_PROXY browser ki matrame vellindhi; direct httpx API calls
+# (AgentMail agent signup, key verify, CF API) proxy env leka direct
+# TLS ki velli SSL WRONG_VERSION_NUMBER tho fail ayyayi. SETUP_PROXY
+# unte httpx trust_env kosam HTTPS_PROXY/http_proxy ga kuda set cheyu;
+# localhost worker NO_PROXY tho direct. GH runner lo SETUP_PROXY ledhu,
+# behaviour maradu.
+if os.environ.get("SETUP_PROXY") and not os.environ.get("HTTPS_PROXY"):
+    os.environ["HTTPS_PROXY"] = os.environ["SETUP_PROXY"]
+    os.environ["https_proxy"] = os.environ["SETUP_PROXY"]
+    os.environ.setdefault("http_proxy", os.environ["SETUP_PROXY"])
+    os.environ.setdefault("NO_PROXY", "127.0.0.1,localhost")
+    os.environ.setdefault("no_proxy", "127.0.0.1,localhost")
+
 # v81 chain order: the original brain providers + server first (their
 # proven order), then more free chat/vision providers, then search
 # keys, then media keys; Pexels stays last (v70: an enhancement key —
