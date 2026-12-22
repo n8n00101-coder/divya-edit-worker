@@ -1153,6 +1153,11 @@ def _captcha_challenge_info(page):
             continue
         try:
             txt = re.sub(r"\s+", " ", fr.inner_text("body") or "").strip()
+            # frame body can carry script text ("SelectorAll)return
+            # document") — the challenge prompt is the human line;
+            # drop code-shaped chunks before matching the question.
+            txt = re.sub(r"\S*[{}();=<>]\S*", " ", txt)
+            txt = re.sub(r"\s+", " ", txt).strip()
         except Exception:
             txt = ""
         tiles = 0
@@ -5440,9 +5445,27 @@ def flow_supabase(page, job, cfg):
                      extra={"no_retry": True})
     if _supabase_signed_in(page):
         return _supabase_create_token(page, job, cfg)
+    # dec22 wall-B live: sign-up submit + captcha rounds can leave the
+    # page unchanged while the account WAS created (confirmation
+    # toast expired during the teach rounds). One sign-in attempt
+    # with the same designated identity settles it honestly: signed
+    # in -> token; confirm-email wall -> email-verify pause; else
+    # the labelled fail below with page evidence.
+    progress("running", "signin",
+             f"{name} account create ayindha ani sign-in tho confirm chesthunna.", cfg["login_url"])
+    if try_login(page, job, cfg):
+        return _supabase_create_token(page, job, cfg)
+    if _page_says(page, VERIFY_NEEDLES) or _verify_wall(page):
+        progress("paused", "verify-email", f"{name} confirmation link kosam wait chesthunna — connected Gmail nunchi nene theesi open chestha.", page.url, reason="email", verify_wait=True)
+        if pause_for_email_verify(page, job, cfg):
+            return _supabase_create_token(page, job, cfg)
+        return _fail(f"{name} account create ayyindhi kaani confirmation link complete avvaledu — connected Gmail grant ledhu leda link raaledhu (step: email confirmation). Gmail connect chesi malli order cheppu, leda secure Supabase card lo token connect cheyyi.",
+                     extra={"no_retry": True})
     try:
-        _snip = re.sub(r"\s+", " ", page.inner_text("body") or "")[:220]
-        _snip = _snip.replace(email, "<email>")
+        _body = re.sub(r"\s+", " ", page.inner_text("body") or "")
+        _hits = [ln for ln in re.split(r"(?<=[.!]) ", _body)
+                 if re.search(r"error|invalid|failed|already|confirm|check your|verify|not allowed|weak", ln, re.I)]
+        _snip = (" | ".join(_hits)[:220] or _body[:220]).replace(email, "<email>")
     except Exception:
         _snip = ""
     return _fail(f"{name} sign-up dashboard ledhu; page: {_snip} (step: sign-up submit, {page.url.split('?')[0]}). Malli order cheppu, nene sign-in route tho retry chestha.",
