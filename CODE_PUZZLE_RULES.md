@@ -44,3 +44,19 @@ combo path divya.js. Rig: `node cfworker/greengatetest.mjs` 7/7
 (deliberate wrong block red gate aapesthundhi).
 Honest limit: bayata walls (company site, phone system, internet)
 green gate dhaatavu — avi red ga kanipisthayi, false green ledhu.
+
+## Sealed-box isolation (Ajju 2026-12-22 23:25)
+5 boxes green ayyaka 6th box connect chesinappudu past 1-5 boxes ki
+red asalu raakudadhu. Green chupisthe malli red avvakudadhu.
+- Green box sealed/locked: version+hash lock (`sealBlock` freeze),
+  kottha box dhaanni marchaledhu.
+- Separate space per box (`createBoxSpace`): own box maatrame write,
+  vere box data touch chesthe wall.
+- Kottha box adjust avvali: adapter/glue kottha box side maatrame
+  (`addSealedBox`), paatha boxes ki thagattu place cheyyali.
+  Paatha box marchalsi vasthe red, stop.
+- Regression recheck still untundhi, kaani design valla red
+  raakudadhu — seal break aithe adhi design bug, box seal fix.
+Rig: `node cfworker/sealedtest.mjs` 12/12 (attack: modifies,
+cross-space write, broken/throw, mutate sealed — 1-5 green alage;
+good 6th adapter own side green, hashes unchanged).
