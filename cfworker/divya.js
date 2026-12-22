@@ -9606,6 +9606,7 @@ function antiRepeatLine(text, lang) {
 function visualIntent(text) {
   const s = String(text || "").toLowerCase();
   if (s.length < 8) return null;
+  if (/(naa peru|naa gurinchi|nenu em|nenu evaru|gurthu pettuk|gurthu undha|my name|who am i|about me|naa shop|naa pani)/.test(s)) return null; // personal/memory ask, lecture kaadhu (alltests Dec23)
   const compare = /(difference between|compare|vs\.?|versus|theda|vyatyasam|antar)/.test(s);
   const timeline = /(history|timeline|when did|year|century|charitra|eppudu jarigindi)/.test(s);
   const parts = /(parts|diagram|labelled|labeled|bhagalu|parts enti|parts cheppu)/.test(s);
@@ -16760,6 +16761,13 @@ function taskSurfaceRoute(raw) {
   // YT/IG is sign-in screen work — Julie herself in mini.
   if (/\b(youtube|yt|instagram|insta)\b/.test(t) && /\bconnect\b/.test(t) && !/\bdisconnect\b/.test(t) && /\b(cheyu|cheyyi|chesko|chesi|chupinchu|chupinchi|kavali|please)\b/.test(t))
     return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, humanized: true, reason: "youtube/instagram connect is sign-in screen work — humanized mini, Julie herself" };
+  // Dec23 mini 10-app test: "Mini lo <app> open/search/play/chupinchu"
+  // orders (Chrome/WhatsApp/Gmail/Maps/Play Store/Settings/Camera/
+  // Files/Instagram-search) misrouted to brain/agent/app-build or
+  // false "open chesthunna". Any named-app action inside mini is
+  // screen work — Julie herself in mini, honest executor wall.
+  if (/\bmini\b/.test(t) && /\b(youtube|yt|instagram|insta|chrome|browser|whatsapp|gmail|maps?|play\s*store|settings|camera|files|gallery|phone|contacts|calendar|clock|notes)\b/.test(t) && /\b(open|search|play|chupinchu|chupinchi|cheyu|cheyyi|chesi|vellu|start)\b/.test(t) && !/\b(build|create|make|develop)\b[^.?!]{0,20}\bapp\b/.test(t))
+    return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, humanized: true, reason: "named app action inside mini is screen work — Julie herself, main screen untouched" };
   if (/\b(otp|verification code|code enter|yes click|yes nokku|consent|sign[- ]?in|login)\b/.test(t) && /\b(cheyu|cheyyi|enter|click|nokku|chesko|complete)\b/.test(t))
     return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "sign-in/Yes/OTP needs screen" };
   if (/\b(translate|translation|bhasha marchu|language marchu)\b/.test(t) && /\b(app lo|insta|instagram|youtube|whatsapp|screen|mini)\b/.test(t))
