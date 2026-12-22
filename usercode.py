@@ -330,6 +330,67 @@ def ensure_deps(root, base, log=print):
     return deps_dir, []
 
 
+# Fonts a bundle may reference but not ship (author machine paths).
+# Julie fetches the missing file herself from a fixed CDN allowlist;
+# user code still gets no network. Dec 22: archivo-black.ttf missing.
+FONT_SOURCES = {
+    "archivo-black.ttf": "archivo-black/latin-400-normal",
+    "archivo.ttf": "archivo/latin-400-normal",
+    "cinzel.ttf": "cinzel/latin-400-normal",
+    "inter-tight.ttf": "inter-tight/latin-400-normal",
+    "hind-guntur.ttf": "hind-guntur/latin-400-normal",
+    "noto-serif-telugu.ttf": "noto-serif-telugu/telugu-400-normal",
+    "anton.ttf": "anton/latin-400-normal",
+    "montserrat.ttf": "montserrat/latin-400-normal",
+    "oswald.ttf": "oswald/latin-400-normal",
+    "inter.ttf": "inter/latin-400-normal",
+    "roboto.ttf": "roboto/latin-400-normal",
+    "poppins.ttf": "poppins/latin-400-normal",
+    "bebas-neue.ttf": "bebas-neue/latin-400-normal",
+}
+
+
+def ensure_fonts(root, base, log=print):
+    """Download referenced-but-missing allowlisted fonts into the
+    bundle font dirs. Returns problems list."""
+    import urllib.request
+    wanted = set()
+    for dp, _dns, fns in os.walk(root):
+        for fn in fns:
+            if fn.lower().endswith(".py"):
+                txt = open(os.path.join(dp, fn), encoding="utf-8",
+                           errors="replace").read()
+                wanted.update(m.lower() for m in
+                              re.findall(r"[A-Za-z0-9_-]+\.ttf", txt))
+    have = set()
+    for dp, _dns, fns in os.walk(root):
+        have.update(f.lower() for f in fns if f.lower().endswith(".ttf"))
+    missing = sorted(w for w in wanted - have if w in FONT_SOURCES)
+    if not missing:
+        return []
+    dests = [os.path.join(base, "engines", "fonts"),
+             os.path.join(base, "fonts")]
+    for d in dests:
+        os.makedirs(d, exist_ok=True)
+    for name in missing:
+        url = ("https://cdn.jsdelivr.net/fontsource/fonts/"
+               + FONT_SOURCES[name].split("/")[0] + "@latest/"
+               + FONT_SOURCES[name].split("/", 1)[1] + ".ttf")
+        log(f"usercode font fetch {name}")
+        try:
+            req = urllib.request.Request(
+                url, headers={"User-Agent": "Mozilla/5.0"})
+            data = urllib.request.urlopen(req, timeout=60).read()
+        except Exception as e:
+            return [f"font fetch failed {name}: {str(e)[:120]}"]
+        if len(data) < 10000 or data[:4] not in (
+                b"\x00\x01\x00\x00", b"true", b"OTTO", b"ttcf"):
+            return [f"font fetch bad file {name} ({len(data)}B)"]
+        for d in dests:
+            open(os.path.join(d, name), "wb").write(data)
+    return []
+
+
 def child_env(base, root, deps_dir=None):
     """Allowlist env for user code — no secrets, bundle importable
     (render.py imports engines/ modules; its own sys.path insert
@@ -382,6 +443,10 @@ def run_bundle(root, timeout_s=2700, log=print):
     deps_dir, dep_problems = ensure_deps(root, base, log)
     if dep_problems:
         return {"ok": False, "problems": dep_problems,
+                "entries": entries, "outputs": [], "tail": ""}
+    font_problems = ensure_fonts(root, base, log)
+    if font_problems:
+        return {"ok": False, "problems": font_problems,
                 "entries": entries, "outputs": [], "tail": ""}
     env = child_env(base, root, deps_dir)
     per_entry = max(300, timeout_s // len(entries))
