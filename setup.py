@@ -2476,6 +2476,9 @@ def test_key(provider, key):
         if provider == "alphavantage":
             r = httpx.get("https://www.alphavantage.co/query", params={"function": "GLOBAL_QUOTE", "symbol": "IBM", "apikey": key}, timeout=20)
             return r.status_code == 200 and "Global Quote" in r.text
+        if provider == "firecrawl":
+            r = httpx.get("https://api.firecrawl.dev/v1/team/credit-usage", headers={"Authorization": f"Bearer {key}"}, timeout=20)
+            return r.status_code == 200
         if provider == "newsapi":
             r = httpx.get("https://newsapi.org/v2/top-headlines", params={"country": "us", "pageSize": 1}, headers={"X-Api-Key": key}, timeout=20)
             return r.status_code == 200
@@ -6005,6 +6008,12 @@ FLOWS = {
                "login_url": "https://www.alphavantage.co/support/#api-key",
                "keys_url": "https://www.alphavantage.co/support/#api-key", "flow": "email",
                "key_patterns": [r"\b([A-Z0-9]{16})\b"]},
+    # dec23 loop0349: Firecrawl free tier, no card, email signup; key
+    # on dashboard after register, verified by a real credit call.
+    "firecrawl": {"name": "Firecrawl", "url": "https://www.firecrawl.dev/signup",
+               "login_url": "https://www.firecrawl.dev/signin",
+               "keys_url": "https://www.firecrawl.dev/app/api-keys", "flow": "email",
+               "key_patterns": [r"(fc-[A-Za-z0-9_\-]{20,})"]},
     "newsapi": {"name": "NewsAPI", "url": "https://newsapi.org/register",
                "login_url": "https://newsapi.org/login",
                "keys_url": "https://newsapi.org/account", "flow": "email",
