@@ -3365,13 +3365,13 @@ def flow_email_signup(page, job, cfg):
                                          "security challenge",
                                          "couldn't load the security",
                                          "couldn’t load the security"]):
-                        return _fail(f"{name} signup security challenge load avvaledu — captcha/security check wall (step: signup form, security challenge). Vere route/runner egress tho malli try cheyyali.")
+                        return _fail(f"{name} signup security challenge load avvaledu — captcha/security check wall (step: signup form, security challenge). Vere route/runner egress tho malli try cheyyali.", extra={"no_retry": True, "wall": "security-challenge", "phone_handoff": True})
                     try:
                         _btns = [b.strip()[:40] for b in page.locator("button").all_inner_texts() if b.strip()][:12]
                         print(f"auth-page evidence {name}: url={page.url} buttons={_btns} inputs={page.locator('input').count()}", flush=True)
                     except Exception:
                         pass
-                    return _fail(f"{name} signup form lo password field kanipinchaledu — identifier page advance avvaledu (step: signup form). Take Control tho try cheyyi.")
+                    return _fail(f"{name} signup form lo password field kanipinchaledu — identifier page advance avvaledu (step: signup form). Take Control tho try cheyyi.", extra={"no_retry": True, "wall": "identifier-page advance avvaledu", "phone_handoff": True})
                 tick_consent(page, job)
                 click_submit(page)
                 page.wait_for_timeout(4000)
@@ -5033,7 +5033,7 @@ def flow_kaggle(page, job, cfg):
             if wall_hit(page):
                 w = wall_hit(page)
                 return _fail(f"Kaggle security wall ({w}) — bot check ni Julie daataledu. Take Control tho nuvve okkasari complete cheyyi.",
-                             extra={"no_retry": True, "wall": w})
+                             extra={"no_retry": True, "wall": w, "phone_handoff": True})
             # A challenge that appeared after that check, with the form
             # still unsubmitted, goes to the chat ask + Take Control.
             if _captcha_visible(page) and _visible(page, _AUTH_PASS):
@@ -5783,7 +5783,7 @@ def run_flow(page, job, cfg):
                             if not pause_for_signin(page, cfg, f"Cloudflare security wall ({w}) — Take Control tho challenge solve cheyyi (bot check okkate), tarvatha Continue nokku. Clearance save avuthundhi, migilina anni nene chestha."):
                                 return _stopped()
                         else:
-                            return _fail(f"{cfg['name']} security wall ({w}) — bot check ni Julie daggara nunchi daataledu. Take Control tho nuvve okkasari sign in cheyyi, tarvatha Julie ne continue chesthundhi.", extra={"no_retry": True, "wall": w})
+                            return _fail(f"{cfg['name']} security wall ({w}) — bot check ni Julie daggara nunchi daataledu. Take Control tho nuvve okkasari sign in cheyyi, tarvatha Julie ne continue chesthundhi.", extra={"no_retry": True, "wall": w, "phone_handoff": True})
             except WallHit:
                 raise
             except PauseExpired:
@@ -5814,7 +5814,7 @@ def run_flow(page, job, cfg):
             return flow_github(page, job, cfg)
         return flow_email_signup(page, job, cfg)
     except WallHit as w:
-        return _fail(f"{cfg['name']} security wall ({w}) — Take Control tho nuvve okkasari sign in cheyyi, tarvatha Julie ne continue chesthundhi.", extra={"no_retry": True, "wall": str(w)})
+        return _fail(f"{cfg['name']} security wall ({w}) — Take Control tho nuvve okkasari sign in cheyyi, tarvatha Julie ne continue chesthundhi.", extra={"no_retry": True, "wall": str(w), "phone_handoff": True})
     except SetupSafetyStop as ss:
         # 2026-12-15: fail closed, labelled, no retry — an unresolved
         # captcha, missing user identity, missing terms consent, or a

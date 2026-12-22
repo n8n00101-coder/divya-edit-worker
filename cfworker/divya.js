@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-22-integrate-35";
+const JULIE_BUILD = "2026-12-22-integrate-36";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -2533,6 +2533,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // this message — the user is answering Julie's question, not
   // starting something new. Non-answers return null and flow on.
   const awReply = await setupAwaitingReply(env, u, cleanText || text, lang).catch(() => null);
+  if (!awReply && /\b(ayipoyindhi|ayipoyindi|sign ?in ayyindhi|phone lo ayyindhi|done sign)/i.test(cleanText || text || "")) { const phr = await phoneHandoffResume(env, u.n, false).catch(() => null); if (phr) return { reply: phr.resumed ? "Sare, thanks — setup nene malli start chesa, migilina anni nene complete chestha. Progress ikkade cheptha." : "Sare — resume inka avvaledu, nene malli try chestha, nuvvu em cheyyalsina pani ledhu.", intent: "phone-handoff-resume", pending: !!phr.resumed, phoneHandoff: phr }; }
   if (awReply) { const li2 = h.map(m => m.role).lastIndexOf("user"); if (li2 >= 0) h[li2] = { role: "user", content: redactAwaitingAnswer(h[li2].content) }; h.push({ role: "assistant", content: awReply }); await remember(env, u.n, h); return { reply: awReply, video_started: false, premium_required: false, brain: u.via || "shared" }; }
   // Explicit setup/app/video-link orders (and a pending-consent "sare")
   // outrank image/visual/upload/browse/deploy/setup-question/create.
@@ -10304,6 +10305,7 @@ function setupPauseLine(reason, lang) {
   if (reason === "signin") return en ? "A sign-in is needed once — tap 'Take control' and sign in inside Julie's browser, and I'll do the rest." : "Sign-in okkasari kavali — 'Take control' tho Julie browser lo sign in cheyu, migilina anni nene chestha.";
   // v103: a creation flow needs one identity field the profile lacks —
   // the ask itself rides the chat; this line is the Setup-card summary.
+  if (reason === "phone") return en ? "One small step on your own phone: tap the link below, sign in / tap Yes once there, then say 'ayipoyindhi' here — Julie resumes and finishes the rest herself." : "Nee own phone lo okka chinna step: kindha link nokki, akkada sign in / Yes okkasari nokku, tarvatha ikkada 'ayipoyindhi' ani cheppu — Julie malli start chesi migilina anni thane complete chesthundhi.";
   if (reason === "field") return en ? "One detail is needed — I asked for it in chat; reply there and I'll enter it myself." : "Oka detail kavali — chat lo adiga, akkada reply cheyyi, nene enter chestha.";
   // v87 F8: ONE truthful line, same as the runner's pause message — the
   // link is opened by Julie herself (server-fed from Gmail); the user must
@@ -19947,7 +19949,7 @@ async function setupWatchdog(env, n, chain) {
   const cur = parseRec(await env.KV.get(`setupjob:${chain.current}`));
   if (!cur) return null;
   const last = cur.upd || cur.at || 0;
-  const limit = cur.state === "paused" ? SETUP_STALE_PAUSED_MS : SETUP_STALE_RUNNING_MS;
+  const limit = cur.state === "paused" ? (cur.pauseReason === "phone" ? 24 * 60 * 60 * 1000 : SETUP_STALE_PAUSED_MS) : SETUP_STALE_RUNNING_MS; // dec22 WALL-C paused-phone watchdog 24h
   // dec21 runnerclaim: dispatched GitHub run completed-failure ayyi job
   // inka queued/starting lone unte runner claim cheyyaledhu — 30-min
   // stall varaku strand cheyyakunda ventane exact reason tho finalize.
@@ -20007,7 +20009,68 @@ async function setupWatchdog(env, n, chain) {
 // the server backstop for a runner that never wakes. An "email"
 // pause is deliberately ABSENT: the server feed owns it (links and
 // codes arrive without the user) and its own machinery terminates.
-const SETUP_PAUSE_SKIP_MS = { signin: 15 * 60 * 1000, sms: 10 * 60 * 1000, captcha: 25 * 60 * 1000, field: 15 * 60 * 1000 };
+
+// dec22 WALL-C phone handoff: runner (datacenter IP) security/Turnstile/
+// Auth0 wall vaste terminal fail kaadhu. Modata API-first route undha
+// chudu (AgentMail agent-signup API, Cloudflare sealed token) — unte
+// ade route, phone avasaram ledhu. Lekapothe job paused-phone lo
+// aaguthundhi, user own phone/mini ki one-tap open link + simple
+// Telugu message vasthundhi (identity micro-step maatrame: sign-in/
+// Yes tap), 'ayipoyindhi' / complete callback vaste setup automatic
+// ga resume avuthundhi. Captcha solve/bypass cheyyamu.
+const WALL_PHONE_RX = /security wall|security challenge|verification challenge|complete the verification|just a moment|verify you are human|turnstile|attention required|checking your browser|are you a robot|unusual traffic|identifier page advance|bot check/i;
+function wallApiFirstRoute(prov) {
+  if (prov === "agentmail") return "agent-signup-api";
+  if (prov === "cloudflare") return "sealed-token-api";
+  return "";
+}
+function phoneHandoffMessage(prov, openUrl) {
+  const name = (SETUP_PROVIDERS[prov] || {}).name || prov;
+  return `${name} setup lo oka security check vachindhi — naa setup browser lo adhi daatalemu, andhuke pani aapaledhu, nee phone kosam pause chesa. Nee own phone lo ee link okkasari nokku: ${openUrl} — akkada sign in / Yes okkasari nokku, anthe. Tarvatha ikkada 'ayipoyindhi' ani cheppu, migilina anni nene complete chestha. Password/key chat lo pampaku.`;
+}
+async function phoneHandoffCreate(env, rec, note, wall) {
+  const prov = rec.provider;
+  if (!SETUP_PROVIDERS[prov] || wallApiFirstRoute(prov)) return null;
+  const openUrl = SETUP_PROVIDERS[prov].url || "";
+  const msg = phoneHandoffMessage(prov, openUrl);
+  const pt = await chatPhoneTaskCreate(env, rec.user, `API key setup ${SETUP_PROVIDERS[prov].name}: goto ${openUrl} in mini (user own phone, real device/IP — security check ikkada pass avuthundhi). Sign-in step vasthe user okka Yes/sign-in tap chesthadu; password type cheyyaku, captcha solve cheyyaku (teach-first). Sign-in ayyaka API keys page ki velli key create cheyu; key kanipisthe key_ready reply cheyu (seals+verifies, chat lo paste cheyyaku), tarvatha done.`, { keysProvider: prov }).catch(() => null);
+  const handoff = { provider: prov, job: rec.job || rec.id || "", state: "paused-phone", wall: String(wall || note || "").slice(0, 120), openUrl, message: msg, phoneTask: pt ? pt.id : null, apiFirst: "checked-none", at: Date.now(), expires: Date.now() + 24 * 60 * 60 * 1000 };
+  try { await env.KV.put(`phonehandoff:${rec.user}`, JSON.stringify(handoff), { expirationTtl: 86400 * 2 }); } catch {}
+  rec.state = "paused"; rec.pauseReason = "phone"; rec.step = "paused-phone"; rec.note = msg.slice(0, 300); rec.url = openUrl; rec.pausedAt = Date.now(); rec.phoneHandoff = handoff; rec.upd = Date.now();
+  try { await env.KV.put(`setupjob:${handoff.job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 }); } catch {}
+  const chain = parseRec(await env.KV.get(`setupchain:${rec.user}`));
+  if (chain && chain.current === handoff.job) {
+    chain.failed = (chain.failed || []).filter(x => x !== prov);
+    if (chain.failReason) delete chain.failReason[prov];
+    chain.phoneHandoff = handoff;
+    try { await env.KV.put(`setupchain:${rec.user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); } catch {}
+  }
+  try { const h = await history(env, rec.user); h.push({ role: "assistant", content: msg }); await remember(env, rec.user, h); } catch {}
+  if (/^\d{7,15}$/.test(String(rec.user || ""))) { try { await waSendText(env, String(rec.user), msg); } catch {} }
+  return handoff;
+}
+async function phoneHandoffResume(env, n, simulated) {
+  const handoff = parseRec(await env.KV.get(`phonehandoff:${n}`).catch(() => null));
+  if (!handoff) return null;
+  const prov = handoff.provider;
+  try { await env.KV.delete(`phonehandoff:${n}`); } catch {}
+  const chain = parseRec(await env.KV.get(`setupchain:${n}`));
+  const chk = await storedModelKeyCheck(env, n, prov, (chain && chain.email) || "").catch(() => null);
+  if (chk && chk.present && chk.valid) {
+    if (chain) { if (!chain.done.includes(prov)) chain.done.push(prov); chain.failed = (chain.failed || []).filter(x => x !== prov); delete chain.phoneHandoff; chain.current = null; await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); }
+    const next = await setupStartNext(env, n).catch(() => null);
+    return { ok: true, provider: prov, resumed: true, keySealed: true, simulated: !!simulated, next: next && next.provider || null };
+  }
+  if (!chain) return { ok: true, provider: prov, resumed: false, simulated: !!simulated, note: "chain ledhu — malli order cheppu, nene start chestha" };
+  chain.failed = (chain.failed || []).filter(x => x !== prov);
+  if (chain.failReason) delete chain.failReason[prov];
+  delete chain.phoneHandoff; chain.current = null;
+  if (chain.storedKeys) delete chain.storedKeys[prov];
+  await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+  const next = await setupStartNext(env, n).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 120) }));
+  return { ok: !!(next && next.ok), provider: prov, resumed: !!(next && next.ok), keySealed: false, simulated: !!simulated, job: (next && next.job) || null, next: (next && next.provider) || null, error: (next && next.error) || "" };
+}
+const SETUP_PAUSE_SKIP_MS = { signin: 15 * 60 * 1000, sms: 10 * 60 * 1000, captcha: 25 * 60 * 1000, field: 15 * 60 * 1000, phone: 24 * 60 * 60 * 1000 }; // dec22 WALL-C: phone handoff ki 24h — user phone step kosam wait, terminal fail kaadhu
 async function setupPauseSkip(env, n, chain) {
   // Returns { skipped: provider, kind } when the chain advanced past
   // an over-budget pause, else null. Never skips while a resume is in
@@ -22990,7 +23053,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
     const obS = await onboardGet(env, u.n).catch(() => null);
     const cmS = await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 }));
     const svS = await serversList(env, u.n).catch(() => ({ servers: [] }));
-    return { ok: true, active: true, consent: !!consent, queued: queuedRun, providers: chain.providers, done: chain.done, current: stripJobSecrets(cur), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownKeyCount, needsSetup, sharedFallback, state, stalled, lastProgress: lastUpd || null, steps, progress: await setupProgress(env, u.n, chain, cur, null, keys, lang).catch(() => null), action, gmail, geminiVerify: chain.geminiNeedsVerify || null, autoLog: autoLog.slice(0, 10), browse, agent, videoPool: { ready: !!keys.kaggle, provider: "kaggle", models: VIDEO_MODELS, pool: VIDEO_POOL_IDS }, onboarding: obS, chatModels: cmS, servers: svS.servers.length };
+    return { ok: true, active: true, consent: !!consent, queued: queuedRun, providers: chain.providers, done: chain.done, current: stripJobSecrets(cur), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownKeyCount, needsSetup, sharedFallback, state, stalled, lastProgress: lastUpd || null, steps, progress: await setupProgress(env, u.n, chain, cur, null, keys, lang).catch(() => null), action, phoneHandoff: chain.phoneHandoff || (cur && cur.phoneHandoff) || null, gmail, geminiVerify: chain.geminiNeedsVerify || null, autoLog: autoLog.slice(0, 10), browse, agent, videoPool: { ready: !!keys.kaggle, provider: "kaggle", models: VIDEO_MODELS, pool: VIDEO_POOL_IDS }, onboarding: obS, chatModels: cmS, servers: svS.servers.length };
   }
   if (p === "setup/start" && req.method === "POST") {
     if (!setupMachineReady(env)) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
@@ -23093,6 +23156,11 @@ async function appSetupUser(req, env, u, p, body, lang) {
   // saves that provider's existing-account login, which the chain
   // then consumes automatically (setupStartNext). Chat is never a
   // password path (see the appTalk guard).
+  if (p === "setup/phone-handoff/complete" && req.method === "POST") {
+    const r = await phoneHandoffResume(env, u.n, !!body.simulated).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 120) }));
+    if (!r) return { ok: false, error: en ? "No phone step is waiting." : "Phone step emi wait cheyyatledhu." };
+    return { ...r, reply: r.resumed ? (en ? "Thanks — I resumed the setup myself and will finish the rest." : "Sare — setup nene malli start chesa, migilina anni nene complete chestha.") : (en ? "I could not resume yet — I will retry myself." : "Inka resume avvaledu — nene malli try chestha.") };
+  }
   if (p === "setup/passcard" && req.method === "GET") {
     const chainSaved = !!(await openSetupPass(env, u.n).catch(() => ""));
     return { ok: true, chainSaved, logins: await savedLoginList(env, u.n) };
@@ -24686,6 +24754,10 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     // v38 merge fix: a failed provider must ADVANCE the chain, not end it
     // (one provider's broken signup flow must not kill the other three).
     // Only "stopped" (the user stopped the setup) ends the whole chain.
+    if (state === "failed" && (body.wall || body.phone_handoff || WALL_PHONE_RX.test(String(rec.note || "")))) {
+      const hf = await phoneHandoffCreate(env, { ...rec, job }, rec.note, body.wall).catch(() => null);
+      if (hf) return Response.json({ ok: true, state: "paused-phone", phoneHandoff: hf });
+    }
     if (state === "failed") {
       const chain = parseRec(await env.KV.get(`setupchain:${rec.user}`));
       if (chain && chain.current === job) { chain.failed = chain.failed || []; if (!chain.failed.includes(rec.provider)) chain.failed.push(rec.provider); chain.failReason = chain.failReason || {}; if (!chain.failReason[rec.provider]) chain.failReason[rec.provider] = String(rec.note || "").slice(0, 80); chain.waTold = chain.waTold || {}; const remaining110 = (chain.providers || []).filter(p => !(chain.done || []).includes(p) && !chain.failed.includes(p) && !skippedIds(chain).includes(p)); if (!chain.waTold[rec.provider] && remaining110.length && /^\d{7,15}$/.test(String(rec.user || ""))) { chain.waTold[rec.provider] = "failed"; let msg110 = waChainOutcomeText(chain, rec.provider, false, String(rec.note || "").replace(/^paused-[a-z]+\s*/i, "").slice(0, 70)); if (rec.verifyWait || rec.mailFetch) msg110 += ` Mail feed: ${waFeedReasonText(rec.mailFetch)}.`; try { await waSendText(env, String(rec.user), msg110); } catch {} if ((rec.verifyWait || rec.mailFetch === "no-gmail-token" || rec.mailFetch === "gmail-expired") && !(chain.feedCardAt && Date.now() - chain.feedCardAt < 30 * 60000)) { chain.feedCardAt = Date.now(); try { await connectMenu(env, String(rec.user)); } catch {} } } await env.KV.put(`setupchain:${rec.user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); await deferAdvance(); }
@@ -24812,6 +24884,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     if (status === "done") { if (!chain.done.includes(provider)) chain.done.push(provider); chain.waTold = chain.waTold || {}; const tellDone = waOwner && !chain.waTold[provider]; if (tellDone) chain.waTold[provider] = "done"; await env.KV.put(`setupchain:${rec.user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
       if (tellDone) { try { await waSendText(env, waOwner, waChainOutcomeText(chain, provider, true, "")); } catch {} }
       await deferAdvance(); return Response.json({ ok: true, advanced: true }); }
+    if (status === "failed" && (body.wall || body.phone_handoff || WALL_PHONE_RX.test(String(body.error || rec.note || "")))) { const hf = await phoneHandoffCreate(env, { ...rec, job }, body.error || rec.note, body.wall).catch(() => null); if (hf) return Response.json({ ok: true, advanced: false, state: "paused-phone", phoneHandoff: hf }); }
     if (status === "failed") { if (!chain.failed.includes(provider)) chain.failed.push(provider); chain.failReason = chain.failReason || {}; if (!chain.failReason[provider]) chain.failReason[provider] = String(body.error || rec.note || "").slice(0, 80); chain.waTold = chain.waTold || {}; const remaining = (chain.providers || []).filter(id => !chain.done.includes(id) && !chain.failed.includes(id)); const tellFail = waOwner && remaining.length && !chain.waTold[provider]; if (tellFail) chain.waTold[provider] = "failed"; await env.KV.put(`setupchain:${rec.user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
       if (tellFail) { try { await waSendText(env, waOwner, waChainOutcomeText(chain, provider, false, chain.failReason[provider])); } catch {} }
       await deferAdvance(); return Response.json({ ok: true, advanced: true }); }
