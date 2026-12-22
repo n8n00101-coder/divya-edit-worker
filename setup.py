@@ -1177,6 +1177,16 @@ def _captcha_challenge_info(page):
             m = re.search(r"((?:drag)[^.]{0,120})", txt, re.I)
             info["question"] = (m.group(1).strip() if m else txt[:160])
             return info
+        if re.search(r"\b(find|click|select|choose|tap)\b[^.]{0,60}\b(item|object|image|picture)\b", txt, re.I) \
+                or re.search(r"breaks the .*pattern", txt, re.I):
+            # dec22 wall-B live (backup-4 run): single-scene point
+            # checks ("Find the item powered by electricity", "Click
+            # the object that breaks the row pattern") were labelled
+            # checkbox — teach must say tap the object itself.
+            info["kind"] = "point"
+            m = re.search(r"((?:find|click|select|choose)[^.]{0,120})", txt, re.I)
+            info["question"] = (m.group(1).strip() if m else txt[:160])
+            return info
         if info["kind"] == "unknown":
             info["kind"] = "checkbox"
             if txt and not info["question"]:
@@ -1220,6 +1230,13 @@ def _captcha_prompt(info, attempt):
             "Leda chat lo drag numbers cheppu: letter ekkada undho, "
             "ekkadiki jarapalo screen meedha 0-100 lekka lo "
             "(example, idhi nee answer kaadhu: 'drag 80 40 55 45').")
+    elif kind == "point":
+        lines.append(
+            "Idhi photo lo okka vastu ni tap chese check. Live screen "
+            "lo saraina vastu ni nuvve tap cheyyi — ayyaka nene "
+            "continue chestha. Leda chat lo point numbers cheppu: "
+            "vastu screen meedha ekkada undho 0-100 lekka lo "
+            "(example, idhi nee answer kaadhu: 'point 60 55').")
     elif kind == "checkbox":
         lines.append(
             "Idhi chinna box check: 'nenu robot kaadhu' ane box undhi. "
@@ -1310,6 +1327,22 @@ def _enter_captcha_answer(page, info, val):
             page.mouse.down()
             page.mouse.move(w * x2 / 100, h * y2 / 100, steps=24)
             page.mouse.up()
+            return True
+        except Exception:
+            return False
+    # point check: user's own tap point (0-100 screen lekka)
+    if kind == "point":
+        nums = [int(x) for x in re.findall(r"\d{1,3}", v)]
+        if len(nums) < 2:
+            return False
+        x, y = [max(0, min(100, n)) for n in nums[:2]]
+        try:
+            vp = page.viewport_size or {}
+        except Exception:
+            vp = {}
+        w = int(vp.get("width") or 1280); h = int(vp.get("height") or 800)
+        try:
+            page.mouse.click(w * x / 100, h * y / 100)
             return True
         except Exception:
             return False
@@ -5385,7 +5418,12 @@ def flow_supabase(page, job, cfg):
                      extra={"no_retry": True})
     if _supabase_signed_in(page):
         return _supabase_create_token(page, job, cfg)
-    return _fail(f"{name} sign-up tarvatha dashboard kanipinchaledhu (step: sign-up submit, {page.url.split('?')[0]}). Malli order cheppu, nene sign-in route tho retry chestha.",
+    try:
+        _snip = re.sub(r"\s+", " ", page.inner_text("body") or "")[:220]
+        _snip = _snip.replace(email, "<email>")
+    except Exception:
+        _snip = ""
+    return _fail(f"{name} sign-up tarvatha dashboard kanipinchaledhu (step: sign-up submit, {page.url.split('?')[0]}; page: {_snip}). Malli order cheppu, nene sign-in route tho retry chestha.",
                  extra={"no_retry": True})
 
 

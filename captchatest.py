@@ -225,5 +225,28 @@ check(setup.maybe_captcha(pg5) is True
 check("drag check" in prompts[0][1] and "Drag the letter" in prompts[0][1],
       "drag: real question + drag how-to shown in chat prompt")
 
+
+# point check: classified point, user point numbers entered exactly
+class PointFrame:
+    url = "https://newassets.hcaptcha.com/captcha/v1/challenge"
+    def inner_text(self, sel): return "Find the item powered by electricity Skip"
+    def locator(self, sel):
+        class L:
+            @property
+            def first(self): return self
+            def count(self): return 0
+            def is_visible(self): return False
+        return L()
+pg6 = Page(sels=set()); pg6.frames = [PointFrame()]; pg6.mouse = Mouse()
+pg6.mouse.clicks = []
+pg6.mouse.click = lambda x, y: pg6.mouse.clicks.append((x, y))
+pg6.viewport_size = {"width": 1000, "height": 500}
+pg6.inner_text = lambda sel: "welcome" if pg6.mouse.clicks else "verify you are human"
+answers[:] = [{"value": "point 60 55"}]; prompts.clear()
+check(setup.maybe_captcha(pg6) is True and pg6.mouse.clicks == [(600.0, 275.0)],
+      "point: user point numbers entered exactly, flow continues")
+check("vastu ni tap" in prompts[0][1] and "powered by electricity" in prompts[0][1],
+      "point: real question + tap-object teach shown in chat prompt")
+
 print(f"\ncaptcha: {passes} PASS, {fails} FAIL")
 sys.exit(1 if fails else 0)
