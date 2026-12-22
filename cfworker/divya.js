@@ -5327,7 +5327,7 @@ function selfSafetyState() {
   for (const k of Object.keys(SS_LIMITS)) { const r = (u[k] || 0) / SS_LIMITS[k]; if (r > worst) { worst = r; worstKind = k; } }
   const dead = !!(u.quotaErrAt && Date.now() - u.quotaErrAt < 3600000) || !!(globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil);
   const level = dead ? "dead" : worst >= 0.85 ? "critical" : worst >= 0.6 ? "warning" : "ok";
-  return { level, headroomPct: Math.max(0, Math.round((1 - worst) * 100)), worstKind, usage: { kvGet: u.kvGet, kvPut: u.kvPut, kvList: u.kvList, kvDelete: u.kvDelete, doReq: u.doReq }, day: u.day };
+  return { level, headroomPct: dead ? 0 : Math.max(0, Math.round((1 - worst) * 100)), worstKind, usage: { kvGet: u.kvGet, kvPut: u.kvPut, kvList: u.kvList, kvDelete: u.kvDelete, doReq: u.doReq }, day: u.day };
 }
 // Audit-C 2026-12-19 (false health): the old health-state only did a
 // KV GET — reads stay green while DO+KV WRITES are quota-dead, and the
@@ -18136,7 +18136,7 @@ async function memnotifTestReply(env, u, raw, lang) {
   if (kind === "notification") {
     const listed = await env.KV.list({ prefix: `notif:${u.n}:`, limit: 100 }).catch(() => ({ keys: [] }));
     const keys = (listed.keys || []).map(k => k.name).filter(Boolean);
-    if (!keys.length) {
+    if (keys.length <= 0) {
       if (otherLive) return pendingLine(en ? "notification setup" : "notification setup");
       return noRecord(en ? " — no notification is on record for this number; this test sent none" : " — ee number ki notification record lo ledu; ee test lo em pampaledhu");
     }
@@ -25404,8 +25404,18 @@ async function ownServerRetrySweep(env) {
   // warning/critical/dead aithe ventane. Migilina ticks owner-probe
   // direct gets tho nadusthayi (kindha fallback).
   const ssLvl = selfSafetyState().level;
+  // self-safety default (Ajju 2026-12-22): owner identities MUNDHU
+  // direct-get probe — consent list 200 test users tho nindipoyi
+  // owner record kindha padipoyedhi, sweep blind ayyedhi (live
+  // backup-4 trace no-server-consent). List tarvatha, hourly maatrame.
+  {
+    const owners0 = String(env.OWNERS || "").split(",").map(x => x.trim()).filter(Boolean);
+    for (const o of owners0) { keys.push("setupconsent:" + o); try { for (const id of await linkedUserIds(env, o)) { const k = "setupconsent:" + id; if (!keys.includes(k)) keys.push(k); } } catch {} }
+    for (const e of String(env.OWNER_EMAILS || "").split(",").map(x => x.trim()).filter(Boolean)) { try { const a = await acctFind(env, e); if (a && a.uid) { const k = "setupconsent:u_" + a.uid; if (!keys.includes(k)) keys.push(k); } } catch {} }
+    trace("owner-first-probe", keys.length + " candidates");
+  }
   if (ssLvl !== "ok" || new Date().getMinutes() < 15) {
-    try { keys = ((await env.KV.list({ prefix: "setupconsent:", limit: 200 })).keys || []).map(k => k.name); } catch (e) { trace("list-fail", (e && e.message) || e); }
+    try { for (const k of ((await env.KV.list({ prefix: "setupconsent:", limit: 200 })).keys || []).map(x => x.name)) if (!keys.includes(k)) keys.push(k); } catch (e) { trace("list-fail", (e && e.message) || e); }
   } else trace("list-skip-burncut", ssLvl);
   // 2026-12-20 route-around: DO volume + KV list/put quotas all dead on
   // primary same day, so the list above throws/empties and the sweep
@@ -25433,7 +25443,17 @@ async function ownServerRetrySweep(env) {
     try {
       const consent = parseRec(await env.KV.get(k));
       const dbg = async (why) => { trace("dbg", why); try { const prev = parseRec(await env.KV.get(`ownretrydbg:${n}`)); if (prev && prev.why === why && Date.now() - (prev.at || 0) < 6 * 3600000) return; await env.KV.put(`ownretrydbg:${n}`, JSON.stringify({ why, at: Date.now() }), { expirationTtl: 86400 }); } catch {} }; // quota audit: was a DO write per consent user per */15 cron + per /health sweep, same why forever
-      if (!consent || !/server/.test(String(consent.scope || ""))) { trace("candidate", "scope=" + String((consent && consent.scope) || "none").slice(0, 60)); await dbg("no-server-consent"); continue; }
+      if (!consent || !/server/.test(String(consent.scope || ""))) {
+        // SELF-SAFETY DEFAULT ON (Ajju 2026-12-22): sealed Cloudflare
+        // token already undhi ante setup Allow appude icharu — server
+        // full avvakunda fallback ready cheyyadam by-default pani,
+        // malli Allow adagakudadhu. Token lekapothe maatrame skip.
+        const em0 = String((consent && consent.email) || "").trim();
+        const cf0 = em0 ? await openKeyAny(env, n, "cloudflare", em0).catch(() => ({ key: "" })) : { key: "" };
+        if (!cf0.key) { trace("candidate", "scope=" + String((consent && consent.scope) || "none").slice(0, 60)); await dbg("no-server-consent"); continue; }
+        trace("selfsafety-default", "sealed token undhi, scope=" + String(consent.scope || "").slice(0, 40));
+        consent.scope = String(consent.scope || "") + "+server"; consent.at = consent.at || Date.now();
+      }
       if (!consent.at || Date.now() - consent.at > 86400 * 30 * 1000) { await dbg("consent-stale"); continue; } // one Allow standing: 7d stale autobackup ni aapedhi
       let email = String(consent.email || "").trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { await dbg("no-email"); continue; }
