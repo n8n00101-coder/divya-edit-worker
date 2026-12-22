@@ -23748,7 +23748,7 @@ async function setupStartNext(env, n) {
       // verification (never terminal-fails on the dead grant), the
       // app shows the one-Allow Gmail connect card, and the OAuth
       // completion hook feeds the link + resumes automatically.
-      if (!hasGmail && ["openrouter"].includes(nextId)) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; }
+      if (!hasGmail && ["openrouter", "groq"].includes(nextId)) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; }
       else if (!hasGmail && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
     } catch {}
   }
