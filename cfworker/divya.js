@@ -1072,11 +1072,21 @@ async function startCreate(env, user, brief, userPrompt) {
     : "";
   const _ucM = String(brief || "").match(/SAMECODE\s+upl:([0-9a-z]+)/i);
   await env.KV.put(`job:${job}`, JSON.stringify({ mode: "create", ...(_ucM ? { user_code: { file: _ucM[1], run: "as-is" } } : {}), brief: (brief === "AUTO" ? "AUTO" : brief) + durLine + healthHint + (kanikaFeaturesOn(userPrompt || brief) ? " KANIKA_FEATURES:on" : "") + (await templateStamp(env, user, brief, userPrompt)) + ctx, recent, to: user, user_prompt: String(userPrompt || "").slice(0, 2000), ...(tasteProfile ? { tasteProfile } : {}) }), { expirationTtl: 86400 });
-  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {
-    method: "POST",
-    headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" },
-    body: JSON.stringify({ ref: String(env.RUNNER_REF || "main"), inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }),
-  }).catch(() => null);
+  // dec22 loop1604: own-machine host (LOCAL_RUNNER=1, user laptop/server/
+  // builder) meedha GH_TOKEN lekapothe video job local queue lone nilabeduthundhi
+  // — setup route laage; local runner job record claim chesi render chesthundhi.
+  // GH-only dispatch valla Love long builder lo "machine start avvaledu" aagindhi.
+  let r = null;
+  if (String(env.LOCAL_RUNNER || "") === "1" && !env.GH_TOKEN) {
+    await env.KV.put(`localvideo:${job}`, JSON.stringify({ job, user, at: Date.now(), state: "queued" }), { expirationTtl: 86400 });
+    r = { status: 204, local: true };
+  } else {
+    r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/edit.yml/dispatches`, {
+      method: "POST",
+      headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" },
+      body: JSON.stringify({ ref: String(env.RUNNER_REF || "main"), inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }),
+    }).catch(() => null);
+  }
   // v37 (fix F): a failed dispatch returns null and clears the busy flag —
   // the caller reports the failure in its own channel (app chat / WhatsApp),
   // so no false "started" is ever sent and a retry is not blocked for 20 min.
