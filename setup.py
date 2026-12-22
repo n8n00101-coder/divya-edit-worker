@@ -1364,8 +1364,28 @@ def tick_consent(page, job=None):
         if not consent:
             raise SetupSafetyStop("terms-consent-missing",
                                   "Ee site terms accept cheyyamani aduguthondhi — nee recorded consent ledu kabatti Julie tick cheyyaledhu. Setup lo Allow ichi malli try cheyyi, leda Take Control tho nuvve chusi accept cheyyi.")
-        el.check(timeout=3000)
-        ticked = True
+        # dec22 elevenlabs0734: custom-styled terms box (label overlay)
+        # made el.check() time out and killed the whole flow. Fall back
+        # label click -> force check -> JS click, verify checked; a box
+        # that still will not tick is left for the submit error to name,
+        # never a flow-killing exception.
+        done = False
+        for attempt in ("check", "label", "force", "js"):
+            try:
+                if attempt == "check":
+                    el.check(timeout=3000)
+                elif attempt == "label":
+                    el.evaluate("e => (e.closest('label') || e).click()")
+                elif attempt == "force":
+                    el.check(timeout=3000, force=True)
+                else:
+                    el.evaluate("e => e.click()")
+                if el.is_checked():
+                    done = True
+                    break
+            except Exception:
+                continue
+        ticked = ticked or done
     return ticked
 
 def fill(page, selectors, value, timeout=8000):
