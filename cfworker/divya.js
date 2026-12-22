@@ -21163,6 +21163,14 @@ async function linkedUserIds(env, user) {
   try { (env.__linkedCache || (env.__linkedCache = new Map())).set(String(user), { at: Date.now(), ids: [...ids] }); } catch {}
   return ids;
 }
+async function amFetch(env, url, key) {
+  // dec22 mail-egress: production direct fetch. MAIL_EGRESS_PROXY is set
+  // ONLY on local builder hosts whose runtime cannot reach the internet
+  // directly (workerd ignores the shell proxy) — it forwards the same
+  // AgentMail API GET through a local allowlisted forwarder.
+  if (env && env.MAIL_EGRESS_PROXY) return fetch(String(env.MAIL_EGRESS_PROXY), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url, authorization: "Bearer " + key }) });
+  return fetch(url, { headers: { Authorization: "Bearer " + key } });
+}
 async function fetchVerifyLinkAgentMail(env, owners, provider, job, chainAt) {
   // dec22 agentmail-feed: no Gmail grant (fresh user) but Julie created
   // her own AgentMail mailbox for this user — read the verification
@@ -21186,7 +21194,7 @@ async function fetchVerifyLinkAgentMail(env, owners, provider, job, chainAt) {
     // reading as "no-mail-yet" forever (Groq tries 25). Include all
     // three; matcher+recency+fedBad below still gate what gets fed.
     // An API error is its OWN reason now, never disguised as no mail.
-    try { const r = await fetch(`https://api.agentmail.to/v0/inboxes/${encodeURIComponent(inbox)}/messages?limit=20&include_spam=true&include_blocked=true&include_unauthenticated=true`, { headers: { Authorization: "Bearer " + key } }); if (!r.ok) { diag.error = "list-http-" + r.status; continue; } list = await r.json().catch(() => null); } catch { diag.error = "list-network"; continue; }
+    try { const r = await amFetch(env, `https://api.agentmail.to/v0/inboxes/${encodeURIComponent(inbox)}/messages?limit=20&include_spam=true&include_blocked=true&include_unauthenticated=true`, key); if (!r.ok) { diag.error = "list-http-" + r.status; continue; } list = await r.json().catch(() => null); } catch { diag.error = "list-network"; continue; }
     sawInbox = true;
     const msgs = (list && (list.messages || list.data)) || [];
     diag.count = msgs.length;
@@ -21204,7 +21212,7 @@ async function fetchVerifyLinkAgentMail(env, owners, provider, job, chainAt) {
       let text = [msg.text, msg.extracted_text, msg.preview, msg.html, msg.extracted_html].filter(Boolean).join("\n");
       const mid = msg.message_id || msg.id;
       if (mid) { // list items are metadata+preview only — always fetch full body, a preview link can be truncated
-        try { const r2 = await fetch(`https://api.agentmail.to/v0/inboxes/${encodeURIComponent(inbox)}/messages/${encodeURIComponent(mid)}`, { headers: { Authorization: "Bearer " + key } }); if (r2.ok) { const full = await r2.json().catch(() => null); const f = (full && (full.message || full)) || {}; text = [f.text, f.extracted_text, f.preview, f.html, f.extracted_html, text].filter(Boolean).join("\n"); } } catch {}
+        try { const r2 = await amFetch(env, `https://api.agentmail.to/v0/inboxes/${encodeURIComponent(inbox)}/messages/${encodeURIComponent(mid)}`, key); if (r2.ok) { const full = await r2.json().catch(() => null); const f = (full && (full.message || full)) || {}; text = [f.text, f.extracted_text, f.preview, f.html, f.extracted_html, text].filter(Boolean).join("\n"); } } catch {}
       }
       const hrefs = [...String(text).matchAll(/href\s*=\s*["'](https?:\/\/[^"'\s]+)["']/gi)].map(x => x[1].replace(/&amp;/g, "&"));
       if (hrefs.length) text += "\n" + [...new Set(hrefs)].join("\n");
@@ -23817,9 +23825,10 @@ async function setupStartNext(env, n) {
       // Julie's own AgentMail inbox has no plus -> use it whenever it
       // exists; else strip the alias to the user's primary email and
       // pause on Gmail-connect instead of terminal-failing.
+      // dec22 18:04 builder live: Cohere mail agentmail.to inbox count 0 tries 18+ (feed ok, domain silent-reject) -> cohere joins gmail-connect preflight below.
       if (nextId === "voyage" && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
       else if (nextId === "voyage" && /^[^@\s]+\+[^@\s]*@[^@\s]+$/.test(rec.email || "")) { rec.email = rec.email.replace(/\+[^@\s]*@/, "@"); if (!hasGmail) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; } }
-      else if (!hasGmail && ["openrouter", "groq"].includes(nextId)) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; }
+      else if (!hasGmail && ["openrouter", "groq", "cohere"].includes(nextId)) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; }
       else if (!hasGmail && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
     } catch {}
   }

@@ -47,7 +47,7 @@ for (const p of ctx.ps) await p;
 const cohereOrder = await call("POST", "/api/chat", { text: "Cohere okkate target, nuvve account create chesi API key create chesi seal chesi verify chesi naa keys lo add cheyu, vere provider vaddu", lang: "te" }, su.json.token);
 for (const p of ctx.ps) await p;
 const cohereJob = [...store.entries()].filter(([k]) => k.startsWith("setupjob:")).map(([, v]) => JSON.parse(v)).find(j => j.provider === "cohere");
-ck("cohere job email = agentmail inbox", !!cohereJob && cohereJob.email === "julie-test123@agentmail.to" && cohereJob.mailVia === "agentmail", JSON.stringify({job:cohereJob&&{email:cohereJob.email,mailVia:cohereJob.mailVia},order:cohereOrder.json}));
+ck("cohere job gmail-connect preflight (agentmail domain silent-reject live)", !!cohereJob && cohereJob.mailVia === "gmail-connect-needed", JSON.stringify({job:cohereJob&&{email:cohereJob.email,mailVia:cohereJob.mailVia},order:cohereOrder.json}));
 ck("feed fallback wired in source", SRC.includes("fetchVerifyLinkAgentMail") && SRC.includes("agentmailinbox:"));
 // dec22 voyage-plus: Voyage rejects "+" alias emails live; with an
 // AgentMail inbox on record the voyage job must use that inbox, and a
