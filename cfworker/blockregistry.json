@@ -14,7 +14,21 @@
    "purpose": "Kirana/shop app: search, categories, cards, cart, checkout, orders, bottom nav",
    "status": "ready",
    "test": "node cfworker/shoptestroutetest.mjs",
-   "version": 1
+   "version": 1,
+   "edge": {
+    "input": [
+     "order text",
+     "appId"
+    ],
+    "output": [
+     "complete HTML app",
+     "appdata records"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "node cfworker/shoptestroutetest.mjs",
+    "version": 1,
+    "plug": "codepuzzle-edge-v1"
+   }
   },
   {
    "in": [
@@ -30,7 +44,21 @@
    "purpose": "Ride booking app: pickup/drop, vehicle prices, booking, tracking",
    "status": "ready",
    "test": "node cfworker/appdeliverytest.mjs",
-   "version": 1
+   "version": 1,
+   "edge": {
+    "input": [
+     "order text",
+     "appId"
+    ],
+    "output": [
+     "complete HTML app",
+     "appdata records"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "node cfworker/appdeliverytest.mjs",
+    "version": 1,
+    "plug": "codepuzzle-edge-v1"
+   }
   },
   {
    "in": [
@@ -45,7 +73,20 @@
    "purpose": "Complete snake game: start, swipe+buttons, food, score, best, speed, walls, game over, restart, pause",
    "status": "ready",
    "test": "node cfworker/snakegametest.mjs",
-   "version": 1
+   "version": 1,
+   "edge": {
+    "input": [
+     "order text"
+    ],
+    "output": [
+     "complete HTML game",
+     "checklist proof"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "node cfworker/snakegametest.mjs",
+    "version": 1,
+    "plug": "codepuzzle-edge-v1"
+   }
   },
   {
    "in": [
@@ -59,7 +100,19 @@
    "purpose": "Expense app: add/list/delete, total",
    "status": "ready",
    "test": "node cfworker/expensetrackertest.mjs",
-   "version": 1
+   "version": 1,
+   "edge": {
+    "input": [
+     "order text"
+    ],
+    "output": [
+     "complete HTML app"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "node cfworker/expensetrackertest.mjs",
+    "version": 1,
+    "plug": "codepuzzle-edge-v1"
+   }
   },
   {
    "in": [
@@ -73,7 +126,19 @@
    "purpose": "Study timer app with controls",
    "status": "ready",
    "test": "node cfworker/studytimertest.mjs",
-   "version": 1
+   "version": 1,
+   "edge": {
+    "input": [
+     "order text"
+    ],
+    "output": [
+     "complete HTML app"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "node cfworker/studytimertest.mjs",
+    "version": 1,
+    "plug": "codepuzzle-edge-v1"
+   }
   },
   {
    "in": [
@@ -88,7 +153,20 @@
    "purpose": "Own-server app data: add/list/status/delete records",
    "status": "ready",
    "test": "node cfworker/appdeliverytest.mjs",
-   "version": 1
+   "version": 1,
+   "edge": {
+    "input": [
+     "appId",
+     "record"
+    ],
+    "output": [
+     "saved records"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "node cfworker/appdeliverytest.mjs",
+    "version": 1,
+    "plug": "codepuzzle-edge-v1"
+   }
   },
   {
    "in": [
@@ -103,7 +181,20 @@
    "purpose": "Julie signup/login, session, saved credentials",
    "status": "ready",
    "test": "node cfworker/authtest.mjs",
-   "version": 1
+   "version": 1,
+   "edge": {
+    "input": [
+     "email",
+     "password"
+    ],
+    "output": [
+     "session token"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "node cfworker/authtest.mjs",
+    "version": 1,
+    "plug": "codepuzzle-edge-v1"
+   }
   },
   {
    "in": [
@@ -117,7 +208,19 @@
    "purpose": "Order ardham cheskoni correct route ki pampadam",
    "status": "ready",
    "test": "node cfworker/chatroutingtest.mjs",
-   "version": 1
+   "version": 1,
+   "edge": {
+    "input": [
+     "user text"
+    ],
+    "output": [
+     "intent + route"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "node cfworker/chatroutingtest.mjs",
+    "version": 1,
+    "plug": "codepuzzle-edge-v1"
+   }
   },
   {
    "in": [
@@ -131,7 +234,19 @@
    "purpose": "Julie herself AgentMail account+key create, seal, verify",
    "status": "ready",
    "test": "node cfworker/agentmailtest.mjs",
-   "version": 1
+   "version": 1,
+   "edge": {
+    "input": [
+     "user"
+    ],
+    "output": [
+     "sealed verified key, ownKeyCount+1"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "node cfworker/agentmailtest.mjs",
+    "version": 1,
+    "plug": "codepuzzle-edge-v1"
+   }
   },
   {
    "in": [
@@ -145,7 +260,19 @@
    "purpose": "Manishi check: Julie nerpinchi user answer theesukoni exact ga enter chesthundhi",
    "status": "ready",
    "test": "python3 captchatest.py",
-   "version": 1
+   "version": 1,
+   "edge": {
+    "input": [
+     "captcha challenge"
+    ],
+    "output": [
+     "user answer entered"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "python3 captchatest.py",
+    "version": 1,
+    "plug": "codepuzzle-edge-v1"
+   }
   },
   {
    "in": [
@@ -159,7 +286,19 @@
    "purpose": "Server full avvak mundhe warning, fallback setup start, critical lo shift, user ki limit maata ledhu",
    "status": "ready",
    "test": "node cfworker/selfsafetytest.mjs",
-   "version": 1
+   "version": 1,
+   "edge": {
+    "input": [
+     "usage counts"
+    ],
+    "output": [
+     "level ok/warning/critical/dead + shift"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "node cfworker/selfsafetytest.mjs",
+    "version": 1,
+    "plug": "codepuzzle-edge-v1"
+   }
   },
   {
    "in": [
@@ -174,7 +313,20 @@
    "purpose": "Rendu blocks ni okka app ga assemble: tabs glue maatrame kottha code, rendu blocks checklist gate",
    "status": "ready",
    "test": "node cfworker/blocktest.mjs",
-   "version": 1
+   "version": 1,
+   "edge": {
+    "input": [
+     "block A html",
+     "block B html"
+    ],
+    "output": [
+     "one combo HTML app"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "node cfworker/blocktest.mjs",
+    "version": 1,
+    "plug": "codepuzzle-edge-v1"
+   }
   },
   {
    "in": [
@@ -188,7 +340,19 @@
    "purpose": "Phone mini screen: Julie open/tap/type/search/play, main screen touch cheyyakudadhu",
    "status": "missing",
    "test": null,
-   "version": 0
+   "version": 0,
+   "edge": {
+    "input": [
+     "phone task"
+    ],
+    "output": [
+     "mini steps proof"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "missing: gate pending, ready claim ledhu",
+    "version": 0,
+    "plug": "codepuzzle-edge-v1"
+   }
   },
   {
    "in": [
@@ -202,7 +366,19 @@
    "purpose": "User Gmail Allow tho verification link Julie herself chadivi continue",
    "status": "partial",
    "test": "node cfworker/emailwalltest.mjs",
-   "version": 1
+   "version": 1,
+   "edge": {
+    "input": [
+     "Gmail Allow"
+    ],
+    "output": [
+     "verification link"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "node cfworker/emailwalltest.mjs",
+    "version": 1,
+    "plug": "codepuzzle-edge-v1"
+   }
   },
   {
    "in": [
@@ -216,7 +392,19 @@
    "purpose": "Supabase confirmation, project, schema, Auth/RLS, storage, frontend wire",
    "status": "partial",
    "test": "node cfworker/supabasetest.mjs",
-   "version": 1
+   "version": 1,
+   "edge": {
+    "input": [
+     "account"
+    ],
+    "output": [
+     "wired project"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "node cfworker/supabasetest.mjs",
+    "version": 1,
+    "plug": "codepuzzle-edge-v1"
+   }
   },
   {
    "in": [
@@ -230,7 +418,19 @@
    "purpose": "Realistic female Telugu voice, native accent, fast, hook first",
    "status": "missing",
    "test": "node cfworker/voicetest.mjs",
-   "version": 0
+   "version": 0,
+   "edge": {
+    "input": [
+     "script"
+    ],
+    "output": [
+     "audio"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "node cfworker/voicetest.mjs",
+    "version": 0,
+    "plug": "codepuzzle-edge-v1"
+   }
   },
   {
    "in": [
@@ -245,9 +445,79 @@
    "purpose": "3-5 words small captions, subject-aware, animating motion graphics",
    "status": "partial",
    "test": null,
-   "version": 1
+   "version": 1,
+   "edge": {
+    "input": [
+     "script",
+     "visual"
+    ],
+    "output": [
+     "captioned video"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "missing: gate pending, ready claim ledhu",
+    "version": 1,
+    "plug": "codepuzzle-edge-v1"
+   }
   }
  ],
  "rule": "Idea vasthe Julie plan = tested blocks select + assemble + chinna glue maatrame kottha code. Glue kuda gate test. Block proof level kanna ekkuva claim ledhu.",
- "version": "blocks-1"
+ "version": "blocks-1",
+ "edgeStandard": {
+  "plug": "codepuzzle-edge-v1",
+  "shape": [
+   "input: user/order/data",
+   "output: result/link/proof",
+   "error: simple Telugu wall, false-done ledhu",
+   "test: gate pass avvakunda ready ledhu",
+   "version: block version"
+  ],
+  "rule": "Block connect chese mundu edge match check automatic; mismatch aithe ready claim block."
+ },
+ "mainPoints": {
+  "game": [
+   "loop",
+   "controls",
+   "score",
+   "game-over",
+   "restart"
+  ],
+  "shop": [
+   "catalog",
+   "cart",
+   "checkout",
+   "orders"
+  ],
+  "chat": [
+   "brain",
+   "memory",
+   "routing"
+  ],
+  "mini": [
+   "pane",
+   "poller",
+   "tap-type"
+  ],
+  "server": [
+   "health",
+   "headroom-watch",
+   "shift",
+   "fallback-setup"
+  ],
+  "keys": [
+   "account",
+   "verify",
+   "seal",
+   "count"
+  ],
+  "app": [
+   "login",
+   "data-crud",
+   "dress-layer"
+  ]
+ },
+ "dressLayer": {
+  "rule": "UI dress separate: colour/font/layout marchina engine blocks break avvakudadhu",
+  "proof": "rig lo oka app ki rendu dresses, engine markers same"
+ }
 }
