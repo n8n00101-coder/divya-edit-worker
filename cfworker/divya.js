@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-22-integrate-34";
+const JULIE_BUILD = "2026-12-22-integrate-35";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -20821,6 +20821,9 @@ const VERIFY_PROVIDERS = {
   // sign-in. Domain + a subject keyword stays strict.
   groq: { domains: ["groq.com", "stytch"], from: ["groq.com"], subj: ["login request", "verify", "sign in", "sign-in", "login", "groq"], q: "from:groq.com", mode: "and" },
   openrouter: { domains: ["openrouter.ai", "clerk"], from: ["openrouter"], subj: ["openrouter", "verify"], q: "OpenRouter", mode: "or" },
+  cohere: { domains: ["cohere.com", "cohere.ai"], from: ["cohere"], subj: ["cohere", "confirm", "verify", "welcome"], q: "from:cohere", mode: "or" },
+  sambanova: { domains: ["sambanova.ai"], from: ["sambanova"], subj: ["sambanova", "confirm", "verify", "welcome"], q: "from:sambanova", mode: "or" },
+  nvidia: { domains: ["nvidia.com"], from: ["nvidia"], subj: ["nvidia", "confirm", "verify", "welcome"], q: "from:nvidia", mode: "or" },
   cloudflare: { domains: ["cloudflare.com"], from: ["cloudflare"], subj: ["verify", "confirm", "cloudflare"], q: "from:cloudflare", mode: "and" },
   resend: { domains: ["resend.com"], from: ["resend.com"], subj: ["verify", "confirm", "resend", "welcome"], q: "from:resend.com", mode: "or" },
   brevo: { domains: ["brevo.com", "sendinblue.com"], from: ["brevo.com", "sendinblue.com"], subj: ["confirm", "validate", "verify", "brevo", "welcome"], q: "from:brevo.com OR from:sendinblue.com", mode: "or" },
@@ -20966,17 +20969,25 @@ async function fetchVerifyLinkAgentMail(env, owners, provider, job, chainAt) {
   const m = VERIFY_PROVIDERS[String(provider || "").toLowerCase()] || VERIFY_PROVIDERS.generic;
   const pauseStart = Math.max((job && job.at) || 0, chainAt || 0) - 60 * 1000;
   const bad = (job && Array.isArray(job.fedBad)) ? job.fedBad : [];
-  let sawInbox = false, sawMatch = false;
+  let sawInbox = false, sawMatch = false, diag = { via: "agentmail", count: 0, matched: 0, labels: [], error: "" };
   for (const owner of owners) {
     const rec = parseRec(await env.KV.get(`agentmailinbox:${owner}`).catch(() => null));
     const inbox = rec && String(rec.inbox_id || "");
     if (!inbox) continue;
     const key = await openKey(env, owner, "agentmail").catch(() => "");
-    if (!key) continue;
-    sawInbox = true;
+    if (!key) { diag.error = "no-sealed-key"; continue; }
     let list = null;
-    try { const r = await fetch(`https://api.agentmail.to/v0/inboxes/${encodeURIComponent(inbox)}/messages?limit=10`, { headers: { Authorization: "Bearer " + key } }); if (!r.ok) continue; list = await r.json().catch(() => null); } catch { continue; }
+    // dec22 WALL-A root: AgentMail list EXCLUDES spam/blocked/
+    // unauthenticated-labelled mail by default (docs labels page) —
+    // provider verification mail classified that way never appeared,
+    // reading as "no-mail-yet" forever (Groq tries 25). Include all
+    // three; matcher+recency+fedBad below still gate what gets fed.
+    // An API error is its OWN reason now, never disguised as no mail.
+    try { const r = await fetch(`https://api.agentmail.to/v0/inboxes/${encodeURIComponent(inbox)}/messages?limit=20&include_spam=true&include_blocked=true&include_unauthenticated=true`, { headers: { Authorization: "Bearer " + key } }); if (!r.ok) { diag.error = "list-http-" + r.status; continue; } list = await r.json().catch(() => null); } catch { diag.error = "list-network"; continue; }
+    sawInbox = true;
     const msgs = (list && (list.messages || list.data)) || [];
+    diag.count = msgs.length;
+    diag.labels = [...new Set(msgs.flatMap(x => Array.isArray(x && x.labels) ? x.labels : []))].slice(0, 8);
     for (const stub of msgs) {
       let msg = stub || {};
       const from = String(msg.from || msg.sender || "").toLowerCase();
@@ -20986,22 +20997,22 @@ async function fetchVerifyLinkAgentMail(env, owners, provider, job, chainAt) {
       if (m.mode === "and" ? !(fromOk && subjOk) : !(fromOk || subjOk)) continue;
       const ts = Date.parse(msg.timestamp || msg.created_at || msg.received_at || msg.date || "") || 0;
       if (job && ts && ts <= pauseStart) continue;
-      sawMatch = true;
+      sawMatch = true; diag.matched++;
       let text = [msg.text, msg.extracted_text, msg.preview, msg.html, msg.extracted_html].filter(Boolean).join("\n");
       const mid = msg.message_id || msg.id;
-      if (mid && !/https:\/\//.test(text)) {
+      if (mid) { // list items are metadata+preview only — always fetch full body, a preview link can be truncated
         try { const r2 = await fetch(`https://api.agentmail.to/v0/inboxes/${encodeURIComponent(inbox)}/messages/${encodeURIComponent(mid)}`, { headers: { Authorization: "Bearer " + key } }); if (r2.ok) { const full = await r2.json().catch(() => null); const f = (full && (full.message || full)) || {}; text = [f.text, f.extracted_text, f.preview, f.html, f.extracted_html, text].filter(Boolean).join("\n"); } } catch {}
       }
       const hrefs = [...String(text).matchAll(/href\s*=\s*["'](https?:\/\/[^"'\s]+)["']/gi)].map(x => x[1].replace(/&amp;/g, "&"));
       if (hrefs.length) text += "\n" + [...new Set(hrefs)].join("\n");
       const link = gmailPickLink(text, m.domains);
-      if (link && !bad.includes(link)) return { ok: true, link, from: String(msg.from || ""), subject: String(msg.subject || ""), via: "agentmail" };
+      if (link && !bad.includes(link)) return { ok: true, link, from: String(msg.from || ""), subject: String(msg.subject || ""), via: "agentmail", diag };
       const code = gmailPickCode(text);
-      if (code && !bad.includes("code:" + code)) return { ok: true, code, from: String(msg.from || ""), subject: String(msg.subject || ""), via: "agentmail" };
+      if (code && !bad.includes("code:" + code)) return { ok: true, code, from: String(msg.from || ""), subject: String(msg.subject || ""), via: "agentmail", diag };
     }
   }
-  if (!sawInbox) return null;
-  return { ok: false, reason: sawMatch ? "mail-no-link" : "no-mail-yet", via: "agentmail" };
+  if (!sawInbox) return diag.error ? { ok: false, reason: "agentmail-error", via: "agentmail", diag } : null;
+  return { ok: false, reason: sawMatch ? "mail-no-link" : "no-mail-yet", via: "agentmail", diag };
 }
 async function fetchVerifyLink(env, n, provider, job, chainAt, opts) {
   // v112: the job's user may be the WA phone while the Gmail grant
@@ -21022,7 +21033,7 @@ async function fetchVerifyLink(env, n, provider, job, chainAt, opts) {
   // mailbox exists for this user — feed from there before giving up.
   if (!last.ok && (last.reason === "no-gmail-token" || last.reason === "gmail-expired" || last.reason === "no-mail-yet")) {
     const am = await fetchVerifyLinkAgentMail(env, owners, provider, job, chainAt).catch(() => null);
-    if (am && (am.ok || am.reason === "mail-no-link")) return am;
+    if (am && (am.ok || am.reason === "mail-no-link" || am.reason === "agentmail-error")) return am;
     if (am && last.reason !== "no-mail-yet") return am; // inbox live: waiting on mail, not a dead grant
   }
   return last;
@@ -21156,6 +21167,7 @@ async function maybeFeedVerifyLink(env, job, chainAt) {
     const r = await fetchVerifyLink(env, job.user, job.provider, job, chainAt);
     job.mailFetchAt = Date.now();
     job.mailTries = (job.mailTries || 0) + 1; // v50 (X4): attempt count — status can show Julie is actively retrying
+    if (r.diag) job.mailDiag = r.diag;
     if (r.ok && (r.link || r.code)) {
       if (r.link) job.verifyLink = r.link;
       if (r.code) job.verifyCode = r.code;
@@ -21176,7 +21188,12 @@ async function maybeFeedVerifyLink(env, job, chainAt) {
       // count — fail the provider FAST with the class reason; the
       // runner's next poll sees the terminal state and the chain
       // advances through the normal path. Never dozens of tries.
-      if (r.reason === "no-gmail-token" || r.reason === "gmail-expired") { // W5: an expired grant is the same dead class — never a spin
+      if ((r.reason === "no-gmail-token" || r.reason === "gmail-expired") && job.needsGmailConnect) {
+        // WALL-A preflight pause: user has not connected Gmail YET —
+        // that is the one Allow we are waiting on, not a dead end.
+        // Stay paused; OAuth completion feeds + resumes (line ~1880).
+        job.mailDead = 0;
+      } else if (r.reason === "no-gmail-token" || r.reason === "gmail-expired") { // W5: an expired grant is the same dead class — never a spin
         job.mailDead = (job.mailDead || 0) + 1;
         if (job.mailDead >= 3 && job.state === "paused") {
           job.state = "failed";
@@ -23571,7 +23588,15 @@ async function setupStartNext(env, n) {
       const idsAm = await linkedUserIds(env, n).catch(() => [String(n)]);
       let hasGmail = false, inboxAm = "";
       for (const idAm of idsAm) { const idxAm = await gAccts(env, idAm).catch(() => null); if (idxAm && (idxAm.list || []).some(a => a.gmail)) hasGmail = true; if (!inboxAm) { const rAm = parseRec(await env.KV.get(`agentmailinbox:${idAm}`).catch(() => null)); if (rAm && rAm.inbox_id) inboxAm = String(rAm.inbox_id); } }
-      if (!hasGmail && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
+      // dec22 WALL-A Gmail preflight: OpenRouter rejects temporary-
+      // email domains at signup (setup.py evidence), so switching it
+      // to the AgentMail inbox can never receive a link. Keep the
+      // user's own email, mark needsGmailConnect: the job pauses on
+      // verification (never terminal-fails on the dead grant), the
+      // app shows the one-Allow Gmail connect card, and the OAuth
+      // completion hook feeds the link + resumes automatically.
+      if (!hasGmail && ["openrouter"].includes(nextId)) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; }
+      else if (!hasGmail && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
     } catch {}
   }
   // Saved Cloudflare API token rides the server job (runner-only) so a

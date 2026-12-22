@@ -1047,10 +1047,13 @@ def wait_for_fed_link(seconds=240, poll=20, page=None, name=""):
                 set_pill(page, "")
             return ""
         link = fed_verify_link(j)
-        if link or st == "running":
+        if link:
             if page is not None:
-                set_pill(page, "Link vachindhi — Julie open chesthundhi…" if link else "")
+                set_pill(page, "Link vachindhi — Julie open chesthundhi…")
             return link
+        # st == "running" with no link: NOT a resume proof (dec22
+        # WALL-A) — keep waiting; caller re-arms the pause between
+        # rounds. Only stopped/failed (above) or the deadline ends it.
         if time.time() > deadline:
             if page is not None:
                 set_pill(page, "")
@@ -2892,6 +2895,13 @@ def pause_for_email_verify(page, job, cfg, _link_retries=0):
     the link herself."""
     global LAST_VERIFY_DIAG
     LAST_VERIFY_DIAG = ""
+    # dec22 WALL-A: the 12-min mail wait + Take Control window must fit
+    # INSIDE the provider budget — PROVIDER_DEADLINE_S=420s capped
+    # take_control to ~0 and goto() after a late link was budget-skipped,
+    # so OpenRouter/Cohere died terminal in 2-3 min although the code
+    # "waits 12 min". Mail waiting is not provider work: extend once.
+    if _PROVIDER_DEADLINE[0]:
+        _PROVIDER_DEADLINE[0] = max(_PROVIDER_DEADLINE[0], time.time() + 900)
     name = cfg["name"]
     dismiss_cookie_banner(page)  # v96: the Groq screenshot's sheet covered the whole wait — clear it first
     progress("paused", "verify-email", MAGIC_LINK_PAUSE_MSG(name), page.url, reason="email", verify_wait=True)
@@ -2902,8 +2912,17 @@ def pause_for_email_verify(page, job, cfg, _link_retries=0):
         link = wait_for_fed_link(240, page=page, name=name)
         if link:
             break
-        if str(get_job().get("state") or "") in ("stopped", "running", "failed"):
+        if str(get_job().get("state") or "") in ("stopped", "failed"):
             break
+        # dec22 WALL-A wait-cut root: a bare state flip to "running"
+        # (Continue / did-it resume / heartbeat race) with NO link fed
+        # used to end the whole 12-min wait after one 60s grace —
+        # terminal fail in 2-3 min. Running-without-link is not proof
+        # of sign-in: re-arm the email pause (feed keeps working) and
+        # keep waiting the full rounds. A real session is detected
+        # after the wait / in Take Control escape, as before.
+        if str(get_job().get("state") or "") == "running" and not fed_verify_link(get_job()):
+            progress("paused", "verify-email", MAGIC_LINK_PAUSE_MSG(name), page.url, reason="email", verify_wait=True)
     if str(get_job().get("state") or "") in ("stopped", "failed"):
         return False
     if not link:
@@ -3511,6 +3530,22 @@ def flow_email_signup(page, job, cfg):
             # page ni layout ani tappu label veyyaku — site-load wall exact.
             return _fail(f"{cfg['name']} API keys page load avvaledu — site open avvaledu (step: api-key page, {cfg['keys_url']}). Take Control tho try cheyyi.", extra={"no_retry": True})
         if any(s in _u for s in ("sign-in", "sign-up", "login")) or _page_says(page, VERIFY_NEEDLES):
+            # dec22 WALL-A: keys page bouncing to sign-in usually means
+            # the account exists but email verification is pending —
+            # this used to terminal-fail at once (OpenRouter ~2 min)
+            # without ever engaging the mail feed. Engage it once:
+            # pause_for_email_verify waits for Julie's fed link, opens
+            # it, then retry the keys page extraction one time.
+            if pause_for_email_verify(page, job, cfg):
+                if goto(page, cfg["keys_url"]):
+                    page.wait_for_timeout(2500)
+                    key2 = extract_key(page, cfg["key_patterns"])
+                    if not key2:
+                        click(page, ["button:has-text('Create')", "button:has-text('New key')", "button:has-text('Generate')", "button:has-text('Create API key')", "button:has-text('Create key')"])
+                        page.wait_for_timeout(4000)
+                        key2 = extract_key(page, cfg["key_patterns"])
+                    if key2:
+                        return _ok(key=key2)
             return _fail(_verify_fail_msg(cfg["name"]), extra={"no_retry": True})
     except Exception:
         pass
