@@ -1599,8 +1599,8 @@ def _submit_error(page):
                         # check cannot save it). Requirement checklist
                         # lines are hints, never errors.
                         if t and re.search(
-                                r"(?i)password (has|must be|should be) at least \d+ characters",
-                                t):
+                                r"(?i)^password (has|must|should|contains|needs)\b",
+                                t.strip()):
                             continue
                         if t and not re.fullmatch(
                                 r"(?i)(continue|sign in|sign up|log in)"
