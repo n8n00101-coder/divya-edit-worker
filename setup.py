@@ -3190,12 +3190,16 @@ def try_login(page, job, cfg):
     maybe_captcha(page)
     if check_stop():
         return False
-    if _page_says(page, ["dashboard", "api keys", "create api key", "log out", "sign out", "api key"]):
-        return True
+    # dec22 wall-B live: "dashboard" in the URL/body (supabase.com/
+    # dashboard/sign-in) made try_login claim signed-in while still
+    # on the sign-in form — token page then failed "session ledhu".
+    # Signed in = auth form really gone and not on an auth path.
     ctrls2 = wait_for_auth_form(page, cfg, timeout_s=20)
-    if ctrls2 is None:
-        return True  # no auth form any more — signed in
-    return False
+    if ctrls2 is not None and not ctrls2.get("stopped"):
+        return False
+    if re.search(r"sign[-_]?(in|up)|/login|/auth", page.url or "", re.I):
+        return False
+    return True
 
 
 def _fill_identity_fields(page, job):
@@ -5484,8 +5488,14 @@ def _supabase_create_token(page, job, cfg):
         return _stopped()
     maybe_captcha(page)
     if _visible(page, _AUTH_PASS):
-        return _fail(f"{name} session ledhu — access-tokens page sign-in aduguthondhi (step: sign-in). Malli order cheppu, nene sign-in nunchi retry chestha.",
-                     extra={"no_retry": True})
+        # session did not carry to the tokens page — sign in once
+        # more in the same browser, then come back for the token.
+        if try_login(page, job, cfg) and goto(page, cfg["keys_url"]):
+            page.wait_for_timeout(3500)
+            maybe_captcha(page)
+        if _visible(page, _AUTH_PASS):
+            return _fail(f"{name} session ledhu — access-tokens page sign-in aduguthondhi (step: sign-in). Malli order cheppu, nene sign-in nunchi retry chestha.",
+                         extra={"no_retry": True})
     key = extract_key(page, cfg["key_patterns"])
     if not key:
         click(page, ["button:has-text('Generate new token')", "button:has-text('Generate token')",
