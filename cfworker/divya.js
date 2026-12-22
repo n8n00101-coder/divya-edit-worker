@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-21-integrate-30";
+const JULIE_BUILD = "2026-12-22-integrate-31";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -1610,7 +1610,10 @@ async function handle(env, m) {
     // help with that") is a FAILURE, not an answer: the next brain in
     // the pool answers instead. Total failure yields "" here and the
     // caller substitutes brainDownReply — never a limit/state claim.
-    let ans = await waChatAnswer(env, user, [{ role: "system", content: SYS }, { role: "system", content: JULIE_TRUTH_SYS }, { role: "system", content: PROCESSING_RULES }, ...(await memContext(env, user, text)), ...(waLongPlan ? [checklistContext(waLongPlan)] : []), ...leanWindow(h)]);
+    // dec22 CPU fix (app parity): clear create order = structural
+    // start, no brain pool chain (Worker CPU 503 on video orders).
+    const waClearCreate = !waLongPlan && !askOnlyQ(text) && !isHowQuestion(text) && (forceCreateWA || isCreateOrder(text) || isNoVideoEditOrder(text));
+    let ans = waClearCreate ? "Sare, start chesa — script, visuals, voice, captions, edit, motham nene A to Z chestha. Ready ayyaka ikkade pampistha." : await waChatAnswer(env, user, [{ role: "system", content: SYS }, { role: "system", content: JULIE_TRUTH_SYS }, { role: "system", content: PROCESSING_RULES }, ...(await memContext(env, user, text)), ...(waLongPlan ? [checklistContext(waLongPlan)] : []), ...leanWindow(h)]);
     let mm = ans.match(/\[\[\s*CREATE\s*:\s*([^\]]*)\]\]/i);
     if (!mm && (forceCreateWA || isCreateOrder(text) || isNoVideoEditOrder(text))) { mm = [null, text]; ans = "Sare, start chesa — script, visuals, voice, captions, edit, motham nene A to Z chestha. Ready ayyaka ikkade pampistha."; }
     ans = ans.replace(/\[\[[^\]]*\]\]/g, "").replace(/\*\*|__|^#+\s*/gm, "").trim();
@@ -3143,6 +3146,18 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
     }
   }
   if (resumeBrief) { ans = lang === "en" ? "Starting your video now." : "Nee video start chesthunna."; mm = [null, resumeBrief]; }
+  else if (!pendParked && !crtPend && !longPlan && !addMk.fileId && !addMk.plugin && !askOnlyQ(cleanText) && !isHowQuestion(cleanText) && (forceCreate || newOrder || isCreateOrder(cleanText) || isNoVideoEditOrder(text))) {
+    // dec22 CPU fix: a CLEAR create order never needs the brain — the
+    // huge appSys prompt + memContext + provider pool chain blew the
+    // Worker CPU limit (503 deterministic on video orders, simple
+    // chat/held fine). Structural start: brief = user's exact words
+    // (prompt=contract), runner planner does script/concept; held,
+    // length-ask, spend and dispatch gates below still apply.
+    mm = [null, cleanText];
+    ans = /\balia\b/i.test(cleanText)
+      ? (lang === "en" ? "Starting now with Alia voice — script, visuals, voice, captions, edit, all A to Z by me. I'll send it here when ready." : "Sare, Alia voice tho ne start chesa — script, visuals, voice, captions, edit, motham nene A to Z chestha. Ready ayyaka ikkade pampistha.")
+      : (lang === "en" ? "Starting now — script, visuals, voice, captions, edit, all A to Z by me. I'll send it here when ready." : "Sare, start chesa — script, visuals, voice, captions, edit, motham nene A to Z chestha. Ready ayyaka ikkade pampistha.");
+  }
   else {
     const videoish = newOrder || isCreateOrder(cleanText) || isNoVideoEditOrder(cleanText) || isJobCorrection(cleanText) || (jobHere && (activeJob || busyNow)) || pendParked || crtPend || resumeBrief || /(video|reel|short|edit|upload|voice|caption|documentary)/i.test(cleanText);
     const brainMsgs = [{ role: "system", content: videoish ? appSys(u.owner, lang) : (LEAN_SYS + "\n\n" + PROCESSING_RULES + REPLY_SYSTEM) }, ...(await memContext(env, u.n, cleanText))]; if (longPlan) brainMsgs.push(checklistContext(longPlan));
