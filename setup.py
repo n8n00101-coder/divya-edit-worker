@@ -1929,6 +1929,13 @@ def _submit_error(page):
                 # correct 16-char fill as a signup error. Only treat it
                 # as an error when no visible password field actually
                 # holds 8+ characters.
+                # dec22 loop2304 ElevenLabs: footer link "Already
+                # registered? Sign in" matched the already-registered
+                # error phrase and failed a correct 16-char signup
+                # fill (pw-lens=[16] evidence). A question-mark link
+                # is navigation, never an error.
+                if phrase == "already registered" and "?" in txt[i + len(phrase):i + len(phrase) + 3]:
+                    continue
                 if phrase == "must be at least":
                     try:
                         lens = page.evaluate(
@@ -1939,6 +1946,17 @@ def _submit_error(page):
                             continue
                     except Exception:
                         pass
+                # dec22 loop2304 ElevenLabs evidence: which phrase
+                # claimed the page, and did a password field hold a
+                # value (length only, never the value)?
+                try:
+                    _lens2 = page.evaluate(
+                        "() => [...document.querySelectorAll(\"input[type='password']\")]"
+                        ".filter(e => e.offsetParent !== null)"
+                        ".map(e => (e.value || '').length)")
+                    print(f"submit-error phrase={phrase!r} pw-lens={_lens2} ctx={txt[max(0,i-60):i+80]!r}", flush=True)
+                except Exception:
+                    pass
                 start = max(0, txt.rfind(". ", 0, i) + 2 if txt.rfind(". ", 0, i) >= 0 else max(0, i - 60))
                 return txt[start:i + 140].strip()[:200]
     except Exception:
@@ -1981,6 +1999,30 @@ def _submit_error(page):
                         if t and re.search(
                                 r"(?i)^password (has|must|should|contains|needs)\b",
                                 t.strip()):
+                            continue
+                        # dec22 loop2304 ElevenLabs: the password
+                        # REQUIREMENT checklist ("At least one number /
+                        # At least one special character") inside an
+                        # error-class container (whole form text incl.
+                        # "Sign up / Already registered?") was scraped
+                        # as the signup error, fresh + stored user
+                        # rendu attempts. Checklist lines are hints,
+                        # never errors — skip and let the flow reach
+                        # verify/key steps, which fail honestly if the
+                        # signup truly did not land.
+                        if t and re.search(
+                                r"(?i)at least one (number|special character|uppercase|lowercase)",
+                                t) and not re.search(
+                                r"(?i)(invalid|incorrect|already (exists|registered|in use)|not supported|something went wrong)",
+                                t):
+                            try:
+                                _lens = page.evaluate(
+                                    "() => [...document.querySelectorAll(\"input[type='password']\")]"
+                                    ".filter(e => e.offsetParent !== null)"
+                                    ".map(e => (e.value || '').length)")
+                                print(f"submit-error checklist-skip pw-lens={_lens} text={t[:120]!r}", flush=True)
+                            except Exception:
+                                pass
                             continue
                         if t and not re.fullmatch(
                                 r"(?i)(continue|sign in|sign up|log in)"
