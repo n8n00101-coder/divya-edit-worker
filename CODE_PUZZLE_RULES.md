@@ -60,3 +60,18 @@ red asalu raakudadhu. Green chupisthe malli red avvakudadhu.
 Rig: `node cfworker/sealedtest.mjs` 12/12 (attack: modifies,
 cross-space write, broken/throw, mutate sealed — 1-5 green alage;
 good 6th adapter own side green, hashes unchanged).
+
+## Control wire (Ajju 2026-12-22 23:41)
+Boxes lo main engine pipeline/workflow parts untayi. Anni boxes ki
+okela unde UI dress option — anni boxes ki connect ga okka wire.
+- Wire dwara boxes situation: green/red/working/wall simple list
+  (`createControlWire().situation()`, `refreshStatus()` evidence
+  lekunda green ledhu).
+- Wire dwara dress settings (colour/font/size): anni boxes ki
+  okkasari (`setAll`) leda individual box ki (`setBox`), vere boxes
+  maaravu individual change ki.
+- Wire dress/settings maatrame — engine code touch kaadhu, dress
+  wire side store, sealed block lopala kaadhu, seal break avvadhu.
+- Tappu setting (bad colour/font/size, engine field) vasthe wall,
+  paatha dress alage, box padadhu.
+Rig: `node cfworker/wiretest.mjs` 24/24.
