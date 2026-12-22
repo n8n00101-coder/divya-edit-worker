@@ -2470,6 +2470,12 @@ def test_key(provider, key):
         if provider == "huggingface":
             r = httpx.get("https://huggingface.co/api/whoami-v2", headers={"Authorization": f"Bearer {key}"}, timeout=20)
             return r.status_code == 200
+        if provider == "gnews":
+            r = httpx.get("https://gnews.io/api/v4/top-headlines", params={"max": 1, "apikey": key}, timeout=20)
+            return r.status_code == 200
+        if provider == "alphavantage":
+            r = httpx.get("https://www.alphavantage.co/query", params={"function": "GLOBAL_QUOTE", "symbol": "IBM", "apikey": key}, timeout=20)
+            return r.status_code == 200 and "Global Quote" in r.text
         if provider == "newsapi":
             r = httpx.get("https://newsapi.org/v2/top-headlines", params={"country": "us", "pageSize": 1}, headers={"X-Api-Key": key}, timeout=20)
             return r.status_code == 200
@@ -5987,6 +5993,18 @@ FLOWS = {
                "key_patterns": [r"\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b"]},
     # dec23 loop0304: NewsAPI free tier, no card, email signup; key on
     # account page after register, verified by a real headlines call.
+    # dec23 loop0334: Alpha Vantage free tier, no card, email form;
+    # key shown/emailed after submit, verified by a real quote call.
+    # dec23 loop0334: GNews free tier, no card, email signup; key on
+    # dashboard after register, verified by a real headlines call.
+    "gnews": {"name": "GNews", "url": "https://gnews.io/register",
+               "login_url": "https://gnews.io/login",
+               "keys_url": "https://gnews.io/dashboard", "flow": "email",
+               "key_patterns": [r"\b([0-9a-f]{32})\b"]},
+    "alphavantage": {"name": "Alpha Vantage", "url": "https://www.alphavantage.co/support/#api-key",
+               "login_url": "https://www.alphavantage.co/support/#api-key",
+               "keys_url": "https://www.alphavantage.co/support/#api-key", "flow": "email",
+               "key_patterns": [r"\b([A-Z0-9]{16})\b"]},
     "newsapi": {"name": "NewsAPI", "url": "https://newsapi.org/register",
                "login_url": "https://newsapi.org/login",
                "keys_url": "https://newsapi.org/account", "flow": "email",
