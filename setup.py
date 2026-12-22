@@ -2699,6 +2699,21 @@ def goto(page, url, timeout=30000, tries=2):  # dec22: 3x60s retries burned the 
     tries. Callers fail clearly on False (the step is named)."""
     from urllib.parse import urlparse
     host = urlparse(url).netloc or url
+    # dec23 loop0404 (GNews): entry preload already ee URL load chesindhi,
+    # flow malli ade URL ki goto chesthe second navigation commit stall
+    # avuthundhi (hanging subresource/connection pool, probe lo 2/3/4
+    # navigations anni timeout, first maatrame 200). Already ade URL lo
+    # real body unte re-navigate cheyyaku — loaded ga theesko.
+    try:
+        _cur = (page.url or "").rstrip("/").lower()
+        if _cur and _cur == url.rstrip("/").lower():
+            _t = (page.inner_text("body") or "").strip()
+            if len(_t) > 80 and '"policy_denied"' not in _t[:400]:
+                print(f"goto already-there for {url}: body {len(_t)} chars, re-navigation skip")
+                dismiss_cookie_banner(page)
+                return True
+    except Exception:
+        pass
     if _GOTO_FAILED_HOSTS.get(host):
         # This host already stalled/failed in this provider run: one
         # short try only — repeating full retries against a dead host
