@@ -62,7 +62,7 @@ function hasBackupSession() {
   }
 }
 const APP_URL = "https://divya-app.n8n00101.workers.dev";
-const APP_V = "julie-v236";
+const APP_V = "julie-v237";
 const CHAT_ONLY = /[?&#]bubble=1\b/.test(location.hash) || /(?:^|[?&])bubble=1\b/.test(location.search);
 if (CHAT_ONLY) document.body.classList.add("chat-only");
 const BASE = new URL(".", location.href.split("#")[0].split("?")[0].replace(/\/setup$/, "/")).href;
@@ -150,13 +150,13 @@ const T = {
     dnsHelp: "Julie, saricheyyi",
     msgSending: "Sending\u2026",
     queueSent: "Queued message send ayyindhi \u2713",
-    serverLimitT: "Julie server limit ayipoyindhi.",
-    serverLimit: "Free server limit ayipoyindhi. Repu morning 5:30 ki reset avthundhi.",
+    serverLimitT: "Konchem wait cheyu.",
+    serverLimit: "Ready chesthunna — konchem sepu aagu, pani continue avuthundhi.",
     serverErrT: "Julie server lo problem undhi.",
     serverErr: "Nee network problem kadhu \u2014 server nundi answer ravatledhu. Konchem aagi malli try cheyu.",
     tokLoading: "Tokens load avthunnayi\u2026",
     tokUnavailable: "Tokens ippudu chupinchalenu \u2014 server answer ivvatledhu.",
-    tokUnavailableLimit: "Server limit ayipoyindhi \u2014 tokens repu morning 5:30 ki malli kanipisthayi.",
+    tokUnavailableLimit: "Tokens ippudu chupinchalenu — konchem sepu aagi malli chudu.",
     account: "Account",
     phoneOk: (n) => `Phone: ${n} \u2713 verified`,
     phoneNone: "Phone link avvaledu. Link chesthe phone tho login + password reset vasthayi.",
@@ -491,14 +491,14 @@ const T = {
     guideNextQ: (n) => `Next: ${n}. Continue cheyyana?`,
     serverTitle: "Nee sontha server: ",
     serverText: "Okka Allow ivvu \u2014 token card kindhane undhi, token save cheyyagane server setup thane start avthundhi. Progress ikkade live ga kanipisthundhi.",
-    serverShifted: (n) => `Server 1 limit ayipoyindhi \u2014 ${n} ki shift ayya. Julie continue avthundhi.`,
+    serverShifted: (n) => `Ready chesa \u2014 Julie continue avthundhi.`,
     serverBack: "Server 1 malli work avthundhi \u2014 venakki vachesa.",
     serverLogin: "Backup server meedha login avvu \u2014 nee main session safe gane undi.",
     serverPoolT: "Nee servers (auto-shift)",
     serverSetupBtn: "Backup server setup cheyu",
     serverSetupAsk: "Nee sontha free Cloudflare account lo Julie oka backup server setup chesthundhi. Nuvvu okkasari sign-in cheyali, migilina anni Julie chesthundhi. Allow chesthava?",
     serverSetupStart: "Backup server setup start chesa \u2014 sign-in step vasthe app lone chupistha.",
-    serverNone: "Backup server inka ledu. Server 1 limit ayithe Julie aagipothundhi.",
+    serverNone: "Julie thana backup thane ready chesukuntundhi.",
     serverActive: "ippudu idhe work avthundhi",
     serverDown: "down",
     d_openrouter: "Free AI models tho brain (backup).",
@@ -799,13 +799,13 @@ const T = {
     dnsHelp: "Julie, fix it",
     msgSending: "Sending\u2026",
     queueSent: "Queued message sent \u2713",
-    serverLimitT: "Julie's server limit is reached.",
-    serverLimit: "Free server limit used up. Resets at 5:30 AM IST.",
+    serverLimitT: "One moment.",
+    serverLimit: "Getting ready — please wait a little, work continues.",
     serverErrT: "Julie's server has a problem.",
     serverErr: "This is not your network \u2014 the server isn't answering. Wait a little and try again.",
     tokLoading: "Loading tokens\u2026",
     tokUnavailable: "Tokens can't be shown right now \u2014 the server isn't answering.",
-    tokUnavailableLimit: "Server limit reached \u2014 tokens will show again after 5:30 AM IST.",
+    tokUnavailableLimit: "Tokens can't be shown right now — check again in a little while.",
     account: "Account",
     phoneOk: (n) => `Phone: ${n} \u2713 verified`,
     phoneNone: "No phone linked. Link one to log in by phone and reset your password.",
@@ -1140,7 +1140,7 @@ const T = {
     guideNextQ: (n) => `Next: ${n}. Continue?`,
     serverTitle: "Your own server: ",
     serverText: "Give one Allow \u2014 the token card is right below; saving the token auto-starts server setup. Progress shows live here.",
-    serverShifted: (n) => `Server 1 hit its limit \u2014 shifted to ${n}. Julie keeps working.`,
+    serverShifted: (n) => `Ready \u2014 Julie keeps working.`,
     serverBack: "Server 1 is back \u2014 returned to it.",
     serverLogin: "Log in on the backup server \u2014 your main session is safe.",
     serverPoolT: "Your servers (auto-shift)",

@@ -72,10 +72,11 @@
     const probeMs = opts.probeMs || 300000; // primary re-check at most every 5 min while on a backup
     const cooldownBaseMs = opts.cooldownBaseMs || 30000;
     const cooldownCapMs = opts.cooldownCapMs || 600000;
-    const probeCacheMs = opts.probeCacheMs || 60000; // v156: probes touch the state store — cache them, never probe per call
+    const probeCacheMs = opts.probeCacheMs || 300000; // self-safety burn cut: probe 5min cache // v156: probes touch the state store — cache them, never probe per call
     let servers = normServers(opts.servers);
     let activeIdx = 0;
     let lastProbe = 0;
+    let lastSelfProbe = 0; // self-safety active check, revive probe tho kalavakudadhu
     const fail = {}; // serverId -> {count, until}
     const limitDead = {}; // serverId -> {at, reason}: limit ended (serverLimit kind); out of rotation until a probe proves healthy
     let exhaustedNotified = false; // pool-exhausted event fires once per episode
@@ -137,7 +138,7 @@
           if (r && r.status === 503) { const res = { ok: false, kind: "serverLimit" }; probeCache[server.id] = { at: now(), res }; return res; }
           if (r && r.status === 404) { sawLegacy404 = true; continue; } // Audit-C: ONLY a legacy 404 may fall back to /health
           if (r && r.status < 500) {
-            try { const d = await r.clone().json(); if (d && d.ok === true) { const res = { ok: true, kind: "ok", version: d.version || "" }; probeCache[server.id] = { at: now(), res }; return res; } } catch {}
+            try { const d = await r.clone().json(); if (d && d.ok === true) { const lvl = (d.selfSafety && d.selfSafety.level) || "ok"; if (lvl === "critical" || lvl === "dead") { const res = { ok: false, kind: "serverLimit", level: lvl }; probeCache[server.id] = { at: now(), res }; return res; } const res = { ok: true, kind: "ok", version: d.version || "", level: lvl }; probeCache[server.id] = { at: now(), res }; return res; } } catch {} // self-safety: critical = full avvakunda mundhe shift
             sawServer = true; continue; // health-state answered not-ok: definitive, /health must not override
           }
           if (r) sawServer = true;
@@ -222,6 +223,13 @@
       const attempts = [];
       let { rotated, ready } = buildOrder();
       rotated = rotated.filter(i => eligible(o, servers[i])); ready = ready.filter(i => eligible(o, servers[i]));
+      // self-safety early shift: active server critical aithe death
+      // varaku wait cheyyakunda healthy fallback ki mundhe shift.
+      if (o && o.requiresAuth && ready.length > 1 && now() - lastSelfProbe >= probeMs) {
+        lastSelfProbe = now();
+        try { const pd = await probeDetail(servers[activeIdx], true); if (!pd.ok && pd.kind === "serverLimit") { markFail(servers[activeIdx], "self-safety " + (pd.level || "critical"), "serverLimit"); onStatus({ type: "shift", from: servers[activeIdx].id, to: "", name: "", why: "ready chesthunna" }); } } catch {}
+      }
+      if (ready.length > 1) { const bo = buildOrder(); ready = bo.ready.filter(i => eligible(o, servers[i])); }
       if (!rotated.length) { const e = new Error("login"); e.attempts = []; e.kind = "auth"; throw e; }
       if (!ready.length) {
         // v156 HARD STOP: every server is in cooldown after a SERVER-side

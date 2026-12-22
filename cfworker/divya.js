@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-22-integrate-40";
+const JULIE_BUILD = "2026-12-22-integrate-41";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -5304,6 +5304,31 @@ async function lingerModelProxy(req, env, p, body) {
   return Response.json({ error: { message: "all free providers failed", type: "upstream", attempts } }, { status: 502 });
 }
 
+// SELF-SAFETY (Ajju 2026-12-22): Julie thanani thanu kapadukovali.
+// Server full/off avvakunda MUNDHE Julie ki theliyali: own usage
+// meter (real KV get/put/list/delete + DO calls, ee isolate lo),
+// free-tier headroom estimate, warning/critical/dead levels.
+// Warning vaste fallback server mundhe setup; critical vaste app
+// mundhe healthy server ki shift. Users ki limits theliyavu —
+// simple maata maatrame. Meter isolate-local kabatti headroom
+// estimate maatrame; quota error vaste level dead (nijam signal).
+const SS_LIMITS = { kvGet: 100000, kvPut: 1000, kvList: 1000, kvDelete: 1000, doReq: 100000 };
+function ssUsage() {
+  const day = new Date().toISOString().slice(0, 10);
+  let u = globalThis.__julieUsage;
+  if (!u || u.day !== day) { u = { day, kvGet: 0, kvPut: 0, kvList: 0, kvDelete: 0, doReq: 0, quotaErrAt: 0, errAt: 0 }; globalThis.__julieUsage = u; }
+  return u;
+}
+function ssCount(kind, n) { try { const u = ssUsage(); u[kind] = (u[kind] || 0) + (n || 1); } catch {} }
+function ssNoteError(e) { try { const m = String((e && e.message) || e || ""); const u = ssUsage(); u.errAt = Date.now(); if (/limit exceeded|exceeded allowed volume|free tier|quota/i.test(m)) u.quotaErrAt = Date.now(); } catch {} }
+function selfSafetyState() {
+  const u = ssUsage();
+  let worst = 0, worstKind = "";
+  for (const k of Object.keys(SS_LIMITS)) { const r = (u[k] || 0) / SS_LIMITS[k]; if (r > worst) { worst = r; worstKind = k; } }
+  const dead = !!(u.quotaErrAt && Date.now() - u.quotaErrAt < 3600000) || !!(globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil);
+  const level = dead ? "dead" : worst >= 0.85 ? "critical" : worst >= 0.6 ? "warning" : "ok";
+  return { level, headroomPct: Math.max(0, Math.round((1 - worst) * 100)), worstKind, usage: { kvGet: u.kvGet, kvPut: u.kvPut, kvList: u.kvList, kvDelete: u.kvDelete, doReq: u.doReq }, day: u.day };
+}
 // Audit-C 2026-12-19 (false health): the old health-state only did a
 // KV GET — reads stay green while DO+KV WRITES are quota-dead, and the
 // quota-dead flag is isolate-local (a fresh isolate lied green again).
@@ -5315,7 +5340,7 @@ async function lingerModelProxy(req, env, p, body) {
 // accept a write at all or KV binding is gone.
 async function healthStateProbe(env) {
   const bindings = { kv: !!env.KV, state: !!env.STATE, ai: !!env.AI };
-  const base = { version: JULIE_BUILD, bindings };
+  const base = { version: JULIE_BUILD, bindings, selfSafety: selfSafetyState() };
   if (!env.KV) return { ...base, ok: false, state: false, err: "KV binding missing" };
   const now = Date.now();
   // 2026-12-20 route-E: DO quota-dead flag alone is NOT death — the
@@ -5333,7 +5358,7 @@ async function healthStateProbe(env) {
     // skip the put. Max ~96 puts/day/host no matter how many isolates.
     const prev = await env.KV.get("health:probe");
     const prevAt = Number(prev) || 0;
-    if (!prevAt || now - prevAt > 900000) {
+    if (!prevAt || now - prevAt > 3600000) { // self-safety burn cut: probe put max 24/day/host (was 96)
       const v = String(now);
       await env.KV.put("health:probe", v, { expirationTtl: 86400 });
       const back = await env.KV.get("health:probe");
@@ -5342,10 +5367,10 @@ async function healthStateProbe(env) {
     const degraded = !bindings.state || !bindings.ai || !!(globalThis.__julieStateDegradedUntil && now < globalThis.__julieStateDegradedUntil);
     res = { ok: true, state: true, degraded, state_store: bindings.state ? (degraded && globalThis.__julieStateDegradedUntil > now ? "kv-fallback" : "do") : "kv-only" };
   } catch (e) {
-    res = { ok: false, state: false, err: String((e && e.message) || e).slice(0, 160) };
+    ssNoteError(e); res = { ok: false, state: false, err: String((e && e.message) || e).slice(0, 160) };
   }
   try { globalThis.__julieHealthProbe = { at: now, ok: res.ok, res }; } catch {}
-  return { ...base, ...res };
+  return { ...base, ...res, selfSafety: selfSafetyState() };
 }
 async function appApi(req, env, url, ctx) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: appCors(req) });
@@ -25088,9 +25113,10 @@ export class JulieState {
 const KV_MEDIA_PREFIXES = ["upl:", "res:", "refvoice:", "refcand:", "page:"];
 function wrapEnv(env) {
   if (!env || !env.KV || !env.STATE) return env;
-  const real = env.KV;
+  const real0 = env.KV;
+  const real = { get: (...a) => { ssCount("kvGet"); return real0.get(...a); }, put: (...a) => { ssCount("kvPut"); return real0.put(...a); }, delete: (...a) => { ssCount("kvDelete"); return real0.delete(...a); }, list: (...a) => { ssCount("kvList"); return real0.list(...a); }, ...(real0.mget ? { mget: (...a) => { ssCount("kvGet", (a[0] || []).length || 1); return real0.mget(...a); } } : {}) };
   const stub = env.STATE.get(env.STATE.idFromName("julie-state-v1"));
-  const call = body => stub.fetch("https://state/op", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const call = body => { ssCount("doReq"); return stub.fetch("https://state/op", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); };
   const toState = key => !KV_MEDIA_PREFIXES.some(p => String(key).startsWith(p));
   // v95 (DO-burn): per-request read memo. One Worker request often reads
   // the same record twice (setup/status re-reads the chain; several
@@ -25106,7 +25132,7 @@ function wrapEnv(env) {
   // retried 3x). KV fallback serves meanwhile; after the window one
   // real call re-tests the DO (daily reset recovery is automatic).
   const quotaDead = () => !!(globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil);
-  const noteQuotaErr = e => { if (/exceeded allowed volume|free tier|quota/i.test(String((e && e.message) || e))) { try { globalThis.__julieQuotaDeadUntil = Date.now() + 600000; globalThis.__julieHealthOkAt = 0; } catch {} return true; } return false; };
+  const noteQuotaErr = e => { ssNoteError(e); if (/exceeded allowed volume|free tier|quota/i.test(String((e && e.message) || e))) { try { globalThis.__julieQuotaDeadUntil = Date.now() + 600000; globalThis.__julieHealthOkAt = 0; } catch {} return true; } return false; };
   const facade = {
     async get(key, opts) {
       if (!toState(key)) return real.get(key, opts);
@@ -25373,7 +25399,14 @@ async function cfDirectDeploy(env, n, email, serverName, curServers) {
 async function ownServerRetrySweep(env) {
   const trace = (step, why) => { try { const prev = globalThis.__julieSweepTrace; const log = (prev && prev.at && Date.now() - prev.at < 60000 && Array.isArray(prev.log)) ? prev.log : []; log.push(String(step) + ":" + String(why || "").slice(0, 160)); globalThis.__julieSweepTrace = { at: Date.now(), step, why: String(why || "").slice(0, 200), log: log.slice(-12) }; } catch {} };
   let keys = [];
-  try { keys = ((await env.KV.list({ prefix: "setupconsent:", limit: 200 })).keys || []).map(k => k.name); } catch (e) { trace("list-fail", (e && e.message) || e); }
+  // self-safety burn cut: KV list scarce (1000/day) — full consent
+  // list gantaki okkasari maatrame (minute<15 cron), leda ee server
+  // warning/critical/dead aithe ventane. Migilina ticks owner-probe
+  // direct gets tho nadusthayi (kindha fallback).
+  const ssLvl = selfSafetyState().level;
+  if (ssLvl !== "ok" || new Date().getMinutes() < 15) {
+    try { keys = ((await env.KV.list({ prefix: "setupconsent:", limit: 200 })).keys || []).map(k => k.name); } catch (e) { trace("list-fail", (e && e.message) || e); }
+  } else trace("list-skip-burncut", ssLvl);
   // 2026-12-20 route-around: DO volume + KV list/put quotas all dead on
   // primary same day, so the list above throws/empties and the sweep
   // exited before ever reading consent/sealed token — backups stayed
@@ -25450,20 +25483,22 @@ async function ownServerRetrySweep(env) {
               }
             } catch {}
             trace("latest-build", latestBuild + " own=" + JULIE_BUILD);
-            let healthyCount = 0; const oldCode = [];
+            let healthyCount = 0, healthyLatest = 0; const oldCode = [];
             for (const sv of cur.servers) {
               const base = String(sv.base || "").replace(/\/+$/, "");
               if (!base) continue;
               try {
                 const r = await fetch(base + "/health-state", { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
                 const d = r ? await r.json().catch(() => null) : null;
-                if (r && r.ok && d && d.ok === true) { healthyCount++; if (String(d.version || "") !== latestBuild) { const m = base.match(/:\/\/([a-z][a-z0-9-]*)\./); if (m) oldCode.push(m[1]); } }
+                if (r && r.ok && d && d.ok === true) { healthyCount++; if (String(d.version || "") === latestBuild) healthyLatest++; else { const m = base.match(/:\/\/([a-z][a-z0-9-]*)\./); if (m) oldCode.push(m[1]); } }
               } catch {}
             }
-            const primaryDead = !!(globalThis.__julieQuotaDeadUntil && Date.now() < globalThis.__julieQuotaDeadUntil);
+            const ssNow = selfSafetyState();
+            const primaryDead = ssNow.level === "dead" || ssNow.level === "critical"; // mundhu jagratha: critical lone fallback ready, death varaku wait kaadhu
+            trace("selfsafety", ssNow.level + " headroom" + ssNow.headroomPct + "% healthyLatest" + healthyLatest);
             let action = "", target = "";
             if (oldCode.length) { action = "update:" + oldCode[0]; target = oldCode[0]; }
-            else if ((healthyCount < 2 || primaryDead) && cur.servers.length < 6) {
+            else if ((healthyLatest < 2 || primaryDead || ssNow.level === "warning") && cur.servers.length < 6) { // default self-safety: warning lone kottha fallback, healthy latest-code pool min 2
               let i = cur.servers.length + 2; const taken = nm => cur.servers.some(sv => String(sv.base || "").includes("://" + nm + "."));
               while (taken("julie-backup-" + i)) i++;
               target = "julie-backup-" + i; action = "add:" + target;
@@ -25594,7 +25629,7 @@ export default {
     // on this same */15 cron — rremSweep is marker-gated, so an idle
     // sweep costs one read and never lists.
     ctx.waitUntil(rremSweep(env, ev && ev.scheduledTime ? ev.scheduledTime : Date.now()).catch(e => sweepTrace(env, "rremSweep", e)));
-    ctx.waitUntil(stuckTaskSweep(env).catch(e => sweepTrace(env, "stuckTaskSweep", e))); // Audit-C: phone/keys/chatpending timeouts
+    if (new Date().getMinutes() < 15 || selfSafetyState().level !== "ok") ctx.waitUntil(stuckTaskSweep(env).catch(e => sweepTrace(env, "stuckTaskSweep", e))); // self-safety burn cut: 3 KV lists/cron -> gantaki okkasari
     // Six-card 6-server loop backstop: advance every running loop
     // (deploy/verify/repair are server-side; the app poll drives it
     // faster while Setup is open). Throttled inside (90s).
