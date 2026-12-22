@@ -38,9 +38,9 @@ def load_job():
     # ytupload leg (runner channel only) — mask it like every secret.
     if j.get("yt_token"):
         print(f"::add-mask::{str(j['yt_token']).strip()}")
-    os.environ["WA_TOKEN"] = j["WA_TOKEN"]
-    os.environ["WA_PHONE_ID"] = j["PHONE_ID"]
-    os.environ["GROQ_KEY"] = j["GROQ_KEY"]
+    os.environ["WA_TOKEN"] = str(j.get("WA_TOKEN") or "")
+    os.environ["WA_PHONE_ID"] = str(j.get("PHONE_ID") or "")
+    os.environ["GROQ_KEY"] = str(j.get("GROQ_KEY") or "")
     # RENDERER PIVOT (Phase 1): the alternate free-provider keys +
     # scout model lists ride the job payload too — channel.py
     # rotates a film's LLM calls across ALL of them, not just Groq

@@ -24097,6 +24097,12 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
   // Love-long/plugin jobs sat queued forever (start pass, execution never).
   // Runner-key only; claim marks claimed (stale >45min re-served), done deletes.
   if (p === "setup/runner/localqueue" && req.method === "POST") {
+    if (body && body.requeue) {
+      const rj = String(body.requeue).replace(/[^a-z0-9]/gi, "").slice(0, 40);
+      const rk2 = body.kind === "agent" ? "localagent" : "localvideo";
+      if (rj) { const prev = parseRec(await env.KV.get(`${rk2}:${rj}`).catch(() => null)) || { job: rj, at: Date.now() }; prev.state = "queued"; prev.attempts = (prev.attempts || 0) + 1; prev.at = Date.now(); await env.KV.put(`${rk2}:${rj}`, JSON.stringify(prev), { expirationTtl: 86400 }); }
+      return Response.json({ ok: true, requeued: rj });
+    }
     if (body && body.done) {
       const dj = String(body.done).replace(/[^a-z0-9]/gi, "").slice(0, 40);
       const dk = body.kind === "agent" ? "localagent" : "localvideo";

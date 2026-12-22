@@ -44,7 +44,7 @@ def run_one():
     cmd = [sys.executable, "runner.py", job] if kind == "video" else [sys.executable, "agent_runner.py"]
     rc = subprocess.run(cmd, cwd=HERE, env=env).returncode
     print(f"localqueue: {kind} job {job} runner exit {rc}", flush=True)
-    api({"done": job, "kind": kind})
+    api({"done": job, "kind": kind} if rc == 0 else {"requeue": job, "kind": kind})
     return True
 
 
