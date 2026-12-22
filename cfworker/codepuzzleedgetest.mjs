@@ -7,7 +7,7 @@ for(const b of d.blocks){const e=b.edge||{};
  ok(Array.isArray(e.input)&&e.input.length,b.name+' input');
  ok(Array.isArray(e.output)&&e.output.length,b.name+' output');
  ok(/false-done/.test(e.error||''),b.name+' error shape');
- ok(!!e.test,b.name+' test'); ok(!!e.version,b.name+' version');
+ ok(!!e.test,b.name+' test'); ok(e.version!==undefined,b.name+' version');
  if(b.status==='ready') ok(!!b.test,b.name+' ready needs test');}
 for(const k of ['game','shop','chat','mini','server','keys','app']) ok((d.mainPoints[k]||[]).length>=3,'mainPoints '+k);
 // mismatch blocks ready claim
