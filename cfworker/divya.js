@@ -13264,6 +13264,12 @@ function browsePublic(j) {
 // user's current agent job — status + stop resolve through it,
 // exactly like browsecur.
 async function agentDispatch(env, job) {
+  // dec22 loop1604: own-machine host (LOCAL_RUNNER=1) GH_TOKEN lekapothe
+  // agent job local queue — local agent_runner claim chesthundhi (video laage).
+  if (String(env.LOCAL_RUNNER || "") === "1" && !env.GH_TOKEN) {
+    await env.KV.put(`localagent:${job}`, JSON.stringify({ job, at: Date.now(), state: "queued" }), { expirationTtl: 86400 });
+    return true;
+  }
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/agent.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main", inputs: { job, worker_url: String(globalThis.__julieSelfOrigin || "") } }) }).catch(() => null);
   return !!r && r.status === 204;
 }
@@ -13381,7 +13387,8 @@ function agentFilesClean(files) {
 }
 async function startAgentJob(env, n, task, opts = {}) {
   const useDevice = await deviceFresh(env, n).catch(() => false);
-  if (!useDevice && (!env.GH_TOKEN || !env.GH_REPO)) return { ok: false, error: "machine" };
+  const useLocal = String(env.LOCAL_RUNNER || "") === "1" && !env.GH_TOKEN; // dec22 loop1604 own-machine agent route
+  if (!useDevice && !useLocal && (!env.GH_TOKEN || !env.GH_REPO)) return { ok: false, error: "machine" };
   // P1 broker: agent jobs write files / run compute — same basis rule
   // as browse (explicit user order = micro-step).
   const pg = await permCheck(env, n, "agent", { microStep: !!opts.permMicro, oneTime: !!opts.oneTime, lang: opts.lang, target: task, action: opts.lang === "en" ? "run an agent job on this task" : "ee pani meedha agent job run cheyyadam" });
@@ -13398,7 +13405,7 @@ async function startAgentJob(env, n, task, opts = {}) {
   await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
   await env.KV.put(`agentcur:${n}`, JSON.stringify({ job, at: Date.now() }), { expirationTtl: 86400 * 2 });
   if (useDevice) { await permAudit(env, n, { cls: "agent", target: task, basis: pg.basis, result: "started" }); return { ok: true, job, route: "device" }; }
-  const _d = await ghDispatchResil(env, "agent.yml", job);
+  const _d = useLocal ? { ok: await agentDispatch(env, job) } : await ghDispatchResil(env, "agent.yml", job);
   if (!_d.ok && _d.transient) {
     // Resilience: a transient dispatch obstacle queues the job with a
     // checkpointed backoff — the watchdog/cron starts it, the user is
