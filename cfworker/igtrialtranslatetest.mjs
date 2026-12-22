@@ -47,7 +47,27 @@ ck("pend carries igTrial", SRC.includes("igTrial: plan.igTrial"));
 ck("runUpload mini branch", SRC.indexOf("igTrialTranslateGoal(pend.igTrial") > 0 && SRC.indexOf("igTrialTranslateGoal(pend.igTrial") < SRC.indexOf("const r = await doPostInstagram(env, u.n, { job: pend.job"));
 ck("screen goal checklist", SRC.includes("r.goal = igTrialTranslateGoal(igTT2, r.goal)"));
 ck("phone driver wall rule", SRC.includes("IG TRIAL/TRANSLATE RULE"));
-ck("build bumped", /JULIE_BUILD = "2026-12-22-integrate-38"/.test(SRC));
+ck("build bumped", /JULIE_BUILD = "2026-12-22-integrate-39"/.test(SRC));
+
+// burned captions (Ajju 2026-12-22): present -> no sticker/Show OFF,
+// absent -> add, unknown -> check first; translate stays ON always
+const bp = P("trial reel languages translations on chesi upload cheyu, captions already video lone unnayi");
+ck("burned present plan", bp.burnedCaptions === true && bp.captionsAction === "skip-double" && bp.translations === true);
+const bg = F.igTrialTranslateGoal(bp, "video 1");
+ck("burned present goal no double", bg.includes("Captions sticker VADDU") && bg.includes("Show captions OFF") && !bg.includes("Show captions ON") && bg.length <= 900);
+ck("burned present translate still ON", bg.includes("Translate voice ON") && bg.includes("separate ON"));
+const bl = F.igTrialTranslateLine(bp, false);
+ck("burned present line", bl.includes("Show captions OFF") && !bl.includes("Show captions ON") && bl.includes("Translate voice ON"));
+const ap = P("trial reel translations on chesi upload cheyu, video lo captions levu");
+ck("burned absent plan", ap.burnedCaptions === false && ap.captionsAction === "add");
+const ag = F.igTrialTranslateGoal(ap, "video 1");
+ck("burned absent goal adds", ag.includes("Captions sticker + Show captions ON") && ag.includes("Translate voice ON") && ag.length <= 900);
+const up = P("trial reel translations on chesi upload cheyu");
+ck("burned unknown check-first", up.burnedCaptions === null && up.captionsAction === "check-first");
+const ug = F.igTrialTranslateGoal(up, "video 1");
+ck("unknown goal conditional", ug.includes("burned captions unnaya chudu") && ug.includes("Show captions OFF") && ug.includes("Show captions ON") && ug.length <= 900);
+ck("rule burned law", SRC.includes("BURNED-CAPTIONS CHECK FIRST") && SRC.includes("double captions"));
+ck("phone driver burned law", SRC.includes("FIRST check the video preview for burned-in captions"));
 
 console.log(`igtrialtranslatetest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

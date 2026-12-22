@@ -53,6 +53,24 @@ posts nothing; a real post still needs the owner's per-upload
    unpublished (draft/back out), never share normally as a
    substitute, never fake the setting.
 
+## Burned-captions check FIRST (Ajju 2026-12-22 10:37)
+"Captions already in video, why again in reel?" — double captions
+are a defect. Before adding any Instagram caption layer, check
+whether the video already carries burned-in captions (owner said
+so, Julie's own render record, or the preview/frames in mini —
+word captions visible on the picture itself):
+- **Burned captions present** -> NO Captions sticker, **Show
+  captions OFF** (never ON). The burned captions are the captions.
+- **No burned captions** -> add Captions sticker (off the main
+  subject) + **Show captions ON** (accessibility).
+- **Unknown** -> look at the video preview first and decide from
+  what is visible; never add the sticker/toggle blindly.
+- Translate voice / language selection is a SEPARATE setting: it
+  stays ON in all three cases — burned captions never turn
+  translations off, and translations never justify double captions.
+- Report which branch was taken (burned present/absent) with the
+  screenshot proof.
+
 ## Settings checklist (every item, in order, mini)
 1. Open Instagram in mini (native app, never .com), correct
    account — verify username on profile before creating.
@@ -60,8 +78,9 @@ posts nothing; a real post still needs the owner's per-upload
    thumbnail against the order; if it is not on the phone, get
    Julie's delivered file onto the phone first — never substitute
    another video).
-3. Captions sticker: add Captions sticker in the editor if the
-   editor offers it for this reel; place it off the main subject.
+3. Burned-captions check (section above): preview the video.
+   Burned captions present -> NO Captions sticker. Absent -> add
+   Captions sticker in the editor if offered, off the main subject.
 4. Caption text + hashtags from the confirm summary, audience
    public (never Close Friends / private audience for trial).
 5. More options / Advanced settings:
@@ -78,21 +97,24 @@ posts nothing; a real post still needs the owner's per-upload
      if it is pre-marked Original). Lip sync ON if offered.
      Approve-before-share OFF unless the owner asked to approve
      (translations can take up to ~24h to appear).
-   - **Show captions ON** (accessibility) where the publish/
-     advanced screen offers it.
+   - **Show captions**: ON only if NO burned captions; OFF if the
+     video already has burned captions (double captions).
 6. Schedule: Schedule / Schedule this reel -> owner's date+time
    (Asia/Kolkata unless the owner said another zone; no time named
    = ask once in the confirm, never invent a time). If scheduling
    is not offered with Trial on this account, that is the wall —
    report it, do not share now instead.
 7. Screenshot-verify BEFORE final tap: Trial on, auto-share on,
-   Translate voice on + languages, captions, public, schedule
-   time all visible. Then Schedule/Share once only.
+   Translate voice on + languages, captions branch correct
+   (burned present = no sticker + Show captions off; absent =
+   sticker + Show captions on), public, schedule time all
+   visible. Then Schedule/Share once only.
 8. Verify AFTER: profile -> Reels tab -> Drafts and trial reels /
    Scheduled shows the reel with the right time; screenshot that
    as proof. Report: scheduled time, trial on, auto-share on,
-   translation languages selected, captions on — only what the
-   screenshots show. "Posted" is never claimed for a scheduled
+   translation languages selected, captions branch (burned
+   present/no double captions, or sticker+Show captions added) —
+   only what the screenshots show. "Posted" is never claimed for a scheduled
    trial; insights/share-to-everyone come later (~24h insights).
 
 ## Fallbacks
@@ -122,3 +144,6 @@ posts nothing; a real post still needs the owner's per-upload
 - "trail reel" spelling missed -> brain answered, nothing routed.
 - Claiming scheduled/trial from the tap alone without the
   Drafts-and-trial-reels / Scheduled screenshot.
+- Adding Captions sticker / Show captions ON over a video that
+  already has burned-in captions (double captions — Ajju
+  2026-12-22). Check first; translations stay ON either way.
