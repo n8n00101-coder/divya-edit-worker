@@ -1,0 +1,15 @@
+import { paidAppVerdict, verdictReplyTe } from "./paidappverdict.mjs";
+let pass = 0, fail = 0;
+const ck = (name, cond) => { if (cond) pass++; else { fail++; console.log("FAIL", name); } };
+ck("linktree YES build-free", paidAppVerdict("Linktree Pro konala?").action === "build-free");
+ck("tally YES", paidAppVerdict("tally form app build cheyu").verdict === "YES");
+ck("calendly KINDA", paidAppVerdict("Calendly laanti app").action === "build-part-honest");
+ck("shopify NOT REALLY wall", paidAppVerdict("Shopify clone build cheyu").action === "honest-wall-alternative");
+ck("chatgpt NOT REALLY", paidAppVerdict("ChatGPT build cheyu").verdict === "NOT REALLY");
+ck("unknown check site", paidAppVerdict("edo kottha app").action === "check-site-first");
+ck("empty unknown", paidAppVerdict("").verdict === "UNKNOWN");
+ck("reply YES free", verdictReplyTe(paidAppVerdict("linktree")).includes("free ga build"));
+ck("reply NOT fake ledhu", verdictReplyTe(paidAppVerdict("shopify")).includes("fake clone ivvanu"));
+ck("reply unknown check", verdictReplyTe(paidAppVerdict("x")).includes("check chestha"));
+console.log(`paidappverdict ${pass}/${pass + fail}`);
+process.exit(fail ? 1 : 0);
