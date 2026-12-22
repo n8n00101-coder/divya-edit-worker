@@ -3134,6 +3134,18 @@ def flow_email_signup(page, job, cfg):
             pass
     if key:
         return _ok(key=key)
+    # dec22 loop0534 OpenRouter: key-creation fail ki page evidence ledhu —
+    # sign-in redirect aa, layout aa teliyaledhu. URL + button texts log
+    # cheyu (secrets levu); keys page sign-in/verify ki redirect aithe
+    # honest email-verify fail, layout ani tappu label veyyaku.
+    try:
+        _u = page.url or ""
+        _btns = [b.strip()[:40] for b in page.locator("button").all_inner_texts() if b.strip()][:12]
+        print(f"key-page evidence {cfg['name']}: url={_u} buttons={_btns}", flush=True)
+        if any(s in _u for s in ("sign-in", "sign-up", "login")) or _page_says(page, VERIFY_NEEDLES):
+            return _fail(_verify_fail_msg(cfg["name"]), extra={"no_retry": True})
+    except Exception:
+        pass
     return _fail("Key kanipinchaledu — site layout marindhi (step: key creation). Take Control tho try cheyyi.")
 
 
