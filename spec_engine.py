@@ -1028,6 +1028,15 @@ def resolve_render_config(spec, kind="short"):
                 "documentary", "explainer", "narration", "story",
                 "video", "film", "style", "format")):
             continue
+        # loop2104: task words the extractor files as a voice when
+        # the order lists jobs ("script voice edit anni nuvve
+        # cheyu" -> voice "script") are not a voice ask either.
+        # Exact-value match only, so a real named voice that
+        # merely contains one of these words still stops upfront.
+        if v.lower() in ("script", "edit", "editing", "caption",
+                         "captions", "music", "thumbnail",
+                         "voiceover", "voice over", "voice"):
+            continue
         if v:
             raise SpecImpossible(r["id"],
                                  f"voice '{v}' is not a voice the engine has",
