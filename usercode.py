@@ -25,6 +25,7 @@ blocks secret paths) or exfiltrate over the network (scan blocks
 network APIs; curl is host-allowlisted).
 """
 import ast
+import importlib.util
 import os
 import re
 import signal
@@ -82,13 +83,6 @@ def detect_user_code(brief, user_prompt=""):
         return None
     text = brief + "\n" + str(user_prompt or "")
     if RUN_INTENT_RE.search(text) and CODE_MENTION_RE.search(text):
-        return m.group(1)
-    # Old workers drop user_prompt and rewrite brief to "source
-    # material" (Dec 21 live job): staged attachment + Alia/code
-    # topic brief still routes here; samecode_job validates the
-    # bundle really contains code entries before running anything.
-    if "attached file staged" in brief.lower() and re.search(
-            r"alia|te_alia|code|render|script", brief, re.I):
         return m.group(1)
     return None
 
@@ -283,11 +277,62 @@ def plan_entries(root):
     return root, []
 
 
-def child_env(base, root):
+# Bundle imports -> pip packages Julie may auto-install (fixed allowlist;
+# user code itself never gets pip/network). Dec 22 retest: render.py
+# died ModuleNotFoundError numpy — runner image has no numpy/Pillow.
+DEP_PACKAGES = {
+    "numpy": "numpy", "PIL": "Pillow", "cv2": "opencv-python-headless",
+    "matplotlib": "matplotlib", "scipy": "scipy", "imageio": "imageio",
+    "skimage": "scikit-image", "pandas": "pandas",
+}
+
+
+def ensure_deps(root, base, log=print):
+    """Install missing allowlisted bundle deps into base/.deps.
+    Returns (deps_dir or None, problems)."""
+    wanted = set()
+    for dp, _dns, fns in os.walk(root):
+        for fn in fns:
+            if not fn.lower().endswith(".py"):
+                continue
+            try:
+                tree = ast.parse(open(os.path.join(dp, fn),
+                                      encoding="utf-8",
+                                      errors="replace").read())
+            except Exception:
+                continue
+            for node in ast.walk(tree):
+                names = []
+                if isinstance(node, ast.Import):
+                    names = [a.name.split(".")[0] for a in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    names = [node.module.split(".")[0]]
+                for n in names:
+                    if n in DEP_PACKAGES:
+                        wanted.add(n)
+    missing = [DEP_PACKAGES[n] for n in sorted(wanted)
+               if importlib.util.find_spec(n) is None]
+    if not missing:
+        return None, []
+    deps_dir = os.path.join(base, ".deps")
+    log(f"usercode deps install {missing}")
+    proc = subprocess.run(
+        [sys.executable, "-m", "pip", "install", "--quiet",
+         "--disable-pip-version-check", "--target", deps_dir]
+        + missing,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        timeout=600)
+    if proc.returncode != 0:
+        return None, [f"deps install failed: {missing} "
+                      f"{(proc.stdout or '')[-500:]}"]
+    return deps_dir, []
+
+
+def child_env(base, root, deps_dir=None):
     """Allowlist env for user code — no secrets, bundle importable
     (render.py imports engines/ modules; its own sys.path insert
     points at the author's machine, so PYTHONPATH does the job)."""
-    paths = [base, os.path.join(base, "engines"), root,
+    paths = ([deps_dir] if deps_dir else []) + [base, os.path.join(base, "engines"), root,
              os.path.join(root, "engines")]
     env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
@@ -332,7 +377,11 @@ def run_bundle(root, timeout_s=2700, log=print):
                 "entries": [], "outputs": [], "tail": ""}
     before = {os.path.join(dp, f) for dp, _d, fs in os.walk(base)
               for f in fs if f.lower().endswith(".mp4")}
-    env = child_env(base, root)
+    deps_dir, dep_problems = ensure_deps(root, base, log)
+    if dep_problems:
+        return {"ok": False, "problems": dep_problems,
+                "entries": entries, "outputs": [], "tail": ""}
+    env = child_env(base, root, deps_dir)
     per_entry = max(300, timeout_s // len(entries))
     tail = ""
     for entry in entries:
