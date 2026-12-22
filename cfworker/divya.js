@@ -23795,7 +23795,14 @@ async function setupStartNext(env, n) {
       // verification (never terminal-fails on the dead grant), the
       // app shows the one-Allow Gmail connect card, and the OAuth
       // completion hook feeds the link + resumes automatically.
-      if (!hasGmail && ["openrouter", "groq"].includes(nextId)) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; }
+      // dec22 voyage-plus: Voyage signup rejects "+" alias emails
+      // outright (live builder evidence 14:34 IST, attempts 2 burned).
+      // Julie's own AgentMail inbox has no plus -> use it whenever it
+      // exists; else strip the alias to the user's primary email and
+      // pause on Gmail-connect instead of terminal-failing.
+      if (nextId === "voyage" && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
+      else if (nextId === "voyage" && /^[^@\s]+\+[^@\s]*@[^@\s]+$/.test(rec.email || "")) { rec.email = rec.email.replace(/\+[^@\s]*@/, "@"); if (!hasGmail) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; } }
+      else if (!hasGmail && ["openrouter", "groq"].includes(nextId)) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; }
       else if (!hasGmail && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
     } catch {}
   }

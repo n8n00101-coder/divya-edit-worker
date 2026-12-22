@@ -49,4 +49,18 @@ for (const p of ctx.ps) await p;
 const cohereJob = [...store.entries()].filter(([k]) => k.startsWith("setupjob:")).map(([, v]) => JSON.parse(v)).find(j => j.provider === "cohere");
 ck("cohere job email = agentmail inbox", !!cohereJob && cohereJob.email === "julie-test123@agentmail.to" && cohereJob.mailVia === "agentmail", JSON.stringify({job:cohereJob&&{email:cohereJob.email,mailVia:cohereJob.mailVia},order:cohereOrder.json}));
 ck("feed fallback wired in source", SRC.includes("fetchVerifyLinkAgentMail") && SRC.includes("agentmailinbox:"));
+// dec22 voyage-plus: Voyage rejects "+" alias emails live; with an
+// AgentMail inbox on record the voyage job must use that inbox, and a
+// plus-alias user with no inbox gets primary-email + gmail-connect pause.
+await call("POST", "/api/setup/runner/result?job=" + (dispatchInputs && dispatchInputs.job), { provider: "cohere", status: "failed", reason: "rig terminal" }, "", { "x-runner-key": "test-runner" });
+for (const p of ctx.ps) await p;
+await call("POST", "/api/chat", { text: "Voyage okkate target, nuvve account create chesi API key create chesi seal chesi verify chesi naa keys lo add cheyu, vere provider vaddu", lang: "te" }, su.json.token);
+for (const p of ctx.ps) await p;
+const voyageJob = [...store.entries()].filter(([k]) => k.startsWith("setupjob:")).map(([, v]) => JSON.parse(v)).find(j => j.provider === "voyage");
+ck("voyage job email = agentmail inbox (plus-reject wall)", !!voyageJob && voyageJob.email === "julie-test123@agentmail.to" && voyageJob.mailVia === "agentmail", JSON.stringify(voyageJob && { email: voyageJob.email, mailVia: voyageJob.mailVia }));
+const su2 = await call("POST", "/api/auth/signup", { name: "Julie Voyage Test", email: "voyage-test+alias@example.test", password: "Test-pass-12345", lang: "te" });
+await call("POST", "/api/chat", { text: "Voyage okkate target, nuvve account create chesi API key create chesi seal chesi verify chesi naa keys lo add cheyu, vere provider vaddu", lang: "te" }, su2.json.token);
+for (const p of ctx.ps) await p;
+const voyageJob2 = [...store.entries()].filter(([k]) => k.startsWith("setupjob:")).map(([, v]) => JSON.parse(v)).filter(j => j.provider === "voyage").find(j => j.email === "voyage-test@example.test");
+ck("voyage plus-alias stripped + gmail-connect pause", !!voyageJob2 && voyageJob2.mailVia === "gmail-connect-needed", JSON.stringify(voyageJob2 && { email: voyageJob2.email, mailVia: voyageJob2.mailVia }));
 console.log(`\nagentmailtest: ${pass} passed, ${fail} failed`); process.exit(fail?1:0);
