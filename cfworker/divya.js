@@ -14715,9 +14715,9 @@ async function appBackendProbe(env, appId) {
   const rec = await appDataCreate(env, appId, { customer:'Julie test', item:'probe order', amount:1 });
   proof.add = !!rec.id;
   let rows = await appDataList(env, appId); proof.list = rows.some(r=>r.id===rec.id); proof.persist = proof.list;
-  rec.status='confirmed'; rec.upd=Date.now(); await env.KV.put(`appdata:${appId}:${rec.id}`, JSON.stringify(rec));
+  rec.status='confirmed'; rec.upd=Date.now(); await env.KV.put(`appdata:${appId}:${rec.id}`, JSON.stringify(rec)); try { globalThis.__julieAppDataCache?.delete(appId); } catch {}
   rows = await appDataList(env, appId); proof.status = rows.some(r=>r.id===rec.id && r.status==='confirmed');
-  await env.KV.delete(`appdata:${appId}:${rec.id}`);
+  await env.KV.delete(`appdata:${appId}:${rec.id}`); try { globalThis.__julieAppDataCache?.delete(appId); } catch {}
   rows = await appDataList(env, appId); proof.delete = !rows.some(r=>r.id===rec.id);
   proof.ok = proof.add && proof.list && proof.status && proof.delete;
   return proof;
@@ -14820,6 +14820,39 @@ if(Math.abs(dx)>Math.abs(dy))game.setDir(dx>0?1:-1,0);else game.setDir(0,dy>0?1:
 if(!game.started)start()},{passive:true});
 window.__snakeTest={createGame:createGame,game:function(){return game}};
 draw();
+</script></body></html>`;
+}
+
+// ===== BLOCK LIBRARY COMBO ASSEMBLER (Ajju puzzle idea 2026-12-22) =====
+// Tested blocks assemble chestham, glue (tabs) maatrame kottha code.
+// Rendu blocks checklist gate pass avvakunda ready claim ledhu.
+function isComboOrder(order) { return isSnakeOrder(order) && isShopOrder(order); }
+function comboAppCheck(html) {
+  const s = String(html || ""); const errors = [];
+  const need = [["shop-tab", /id="tabShop"/], ["game-tab", /id="tabGame"/], ["shop-frame", /id="frameShop"/], ["game-frame", /id="frameGame"/], ["shop-block", /searchInput/], ["game-block", /__snakeTest/], ["cart", /cart/i], ["score", /Score/]];
+  for (const [label, re] of need) if (!re.test(s)) errors.push("missing " + label);
+  return { ok: !errors.length, errors };
+}
+function comboAppHtml(order, appId) {
+  const esc = (h) => String(h).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  const shop = esc(shopAppHtml(order, appId));
+  const game = esc(snakeGameHtml());
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mana Shop + Snake</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:#f4f4f6}
+.tabs{display:flex;position:sticky;top:0;z-index:5;background:#1c1c28}
+.tabs button{flex:1;padding:15px;border:0;background:none;color:#fff;font-size:17px;font-weight:800;cursor:pointer;opacity:.65}
+.tabs button.on{opacity:1;background:#fc8019}
+iframe{width:100%;height:calc(100vh - 54px);border:0;display:none}
+iframe.on{display:block}
+</style></head><body>
+<div class="tabs"><button id="tabShop" class="on">🛍️ Shop</button><button id="tabGame">🐍 Snake Game</button></div>
+<iframe id="frameShop" class="on" title="Shop" srcdoc="${shop}"></iframe>
+<iframe id="frameGame" title="Snake game" srcdoc="${game}"></iframe>
+<script>
+var ts=document.getElementById('tabShop'),tg=document.getElementById('tabGame'),fs=document.getElementById('frameShop'),fg=document.getElementById('frameGame');
+function show(game){ts.classList.toggle('on',!game);tg.classList.toggle('on',game);fs.classList.toggle('on',!game);fg.classList.toggle('on',game)}
+ts.onclick=function(){show(false)};tg.onclick=function(){show(true)};
+window.__comboTest={show:show};
 </script></body></html>`;
 }
 
@@ -19940,6 +19973,20 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     // uses) with the link + Julie test proof in this reply and a
     // durable delivery record apptest reads — never "build start
     // chesa" with no link ever surfacing.
+    if (isComboOrder(raw) && !wants.length && !sbWired) {
+      const html = comboAppHtml(raw, agentAppId);
+      const check = comboAppCheck(html);
+      const gameCheck = snakeGameCheck(snakeGameHtml());
+      if (check.ok && gameCheck.ok) {
+        await env.KV.put(`page:${agentAppId}`, html, { expirationTtl: 86400 * 90 });
+        const proof = await appBackendProbe(env, agentAppId).catch((e) => ({ ok: false, err: String(e && e.message || e) }));
+        if (proof.ok) {
+          const delivery = await appDeliverySave(env, u.n, { state: "ready", appId: agentAppId, url: appPageUrl({ origin: u.origin || "" }, agentAppId), source: "built-in-template", backend: "own-server", proof: { ...proof, combo: true, blocks: ["shop-app", "snake-game"] }, category: "shop", request: raw.slice(0, 600), origin: u.origin || "" });
+          const plan = en ? "My plan: two tested blocks assembled into one app — kirana shop block (search, cart, checkout, orders) + snake game block (start, controls, score, game over, restart), tabs to switch. I checked both blocks and the joining myself." : "Naa plan: rendu tested blocks ni okka app ga assemble chesa — kirana shop block (search, cart, checkout, orders) + snake game block (start, controls, score, game over, restart), tabs tho marchukovachu. Rendu blocks + kalipina chotu nene check chesa.";
+          return { reply: plan + "\n" + appDeliveryLine(delivery, en), intent: "app", pending: false, delivery };
+        }
+      }
+    }
     if (isSnakeOrder(raw) && !wants.length && !sbWired) {
       const html = snakeGameHtml();
       const check = snakeGameCheck(html);
