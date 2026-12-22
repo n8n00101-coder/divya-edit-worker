@@ -147,3 +147,22 @@ word captions visible on the picture itself):
 - Adding Captions sticker / Show captions ON over a video that
   already has burned-in captions (double captions — Ajju
   2026-12-22). Check first; translations stay ON either way.
+
+## Dec 22 fix round (integrate-40)
+- Eligibility pre-check BEFORE upload flow: followers/account
+  type/public first. @todays__ai 4 followers (professional, public)
+  = NOT trial eligible (needs 200+); who_taught_us_ 0, nyt_once 0,
+  falthuus_0 1 — no Ajju account trial-eligible yet. Below threshold:
+  state exact wall in user's language, stop, never normal-post
+  substitute without owner's word.
+- Executor honesty: no mini executor seen (shell step/result stamp)
+  = say exact wall + task queued, never promise "mini loki velli
+  chesthunna". Fresh/web user has no executor until Julie app/mini
+  connects and claims.
+- Caption carry: exact ordered caption full into mini goal
+  (1400 cap), hashtags included; 60-char truncation removed.
+- Reach guidance in goal: hook caption as ordered, cover readable
+  hook frame, alt text, public audience, no fake location/tags,
+  verified mentions only.
+- Quota: primary 500/KV-dead -> shift order to healthy backup host;
+  never hammer primary.

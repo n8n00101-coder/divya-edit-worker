@@ -26,7 +26,7 @@ ck("plain upload untouched", (() => { const p = P("video 1 youtube lo upload che
 
 // mini goal checklist fits phone-task 500 cap, carries every setting
 const goal = F.igTrialTranslateGoal(P("trial reel languages translations on chesi repu 7 ki schedule cheyu"), "video 1");
-ck("goal <=900 phone cap", goal.length <= 900 && goal.length > 500);
+ck("goal <=1400 phone cap", goal.length <= 1400 && goal.length > 500);
 for (const w of ["Eligibility first", "public", "200+", "Trial ON", "Share to everyone automatically ON", "72h", "Translate voice ON", "14 languages", "Captions sticker", "Show captions ON", "audience public", "Schedule", "Asia/Kolkata", "Drafts and trial reels", "normal post vaddu"])
   ck("goal has " + w, goal.includes(w));
 ck("goal no schedule invent", F.igTrialTranslateGoal(P("trial reel upload cheyu"), "v").includes("invent cheyyaku"));
@@ -45,29 +45,37 @@ ck("api reason honest", /trial_params/.test(o.unsupported.find(x => x.option ===
 ck("rule defined+2 prompts", (SRC.match(/IG_TRIAL_TRANSLATE_RULE/g) || []).length >= 3);
 ck("pend carries igTrial", SRC.includes("igTrial: plan.igTrial"));
 ck("runUpload mini branch", SRC.indexOf("igTrialTranslateGoal(pend.igTrial") > 0 && SRC.indexOf("igTrialTranslateGoal(pend.igTrial") < SRC.indexOf("const r = await doPostInstagram(env, u.n, { job: pend.job"));
-ck("screen goal checklist", SRC.includes("r.goal = igTrialTranslateGoal(igTT2, r.goal)"));
+ck("screen goal checklist", SRC.includes("igTrialTranslateGoal(igTT2, r.goal,"));
 ck("phone driver wall rule", SRC.includes("IG TRIAL/TRANSLATE RULE"));
-ck("build bumped", /JULIE_BUILD = "2026-12-22-integrate-39"/.test(SRC));
+ck("build bumped", /JULIE_BUILD = "2026-12-22-integrate-40"/.test(SRC));
 
 // burned captions (Ajju 2026-12-22): present -> no sticker/Show OFF,
 // absent -> add, unknown -> check first; translate stays ON always
 const bp = P("trial reel languages translations on chesi upload cheyu, captions already video lone unnayi");
 ck("burned present plan", bp.burnedCaptions === true && bp.captionsAction === "skip-double" && bp.translations === true);
 const bg = F.igTrialTranslateGoal(bp, "video 1");
-ck("burned present goal no double", bg.includes("Captions sticker VADDU") && bg.includes("Show captions OFF") && !bg.includes("Show captions ON") && bg.length <= 900);
+ck("burned present goal no double", bg.includes("Captions sticker VADDU") && bg.includes("Show captions OFF") && !bg.includes("Show captions ON") && bg.length <= 1400);
 ck("burned present translate still ON", bg.includes("Translate voice ON") && bg.includes("separate ON"));
 const bl = F.igTrialTranslateLine(bp, false);
 ck("burned present line", bl.includes("Show captions OFF") && !bl.includes("Show captions ON") && bl.includes("Translate voice ON"));
 const ap = P("trial reel translations on chesi upload cheyu, video lo captions levu");
 ck("burned absent plan", ap.burnedCaptions === false && ap.captionsAction === "add");
 const ag = F.igTrialTranslateGoal(ap, "video 1");
-ck("burned absent goal adds", ag.includes("Captions sticker + Show captions ON") && ag.includes("Translate voice ON") && ag.length <= 900);
+ck("burned absent goal adds", ag.includes("Captions sticker + Show captions ON") && ag.includes("Translate voice ON") && ag.length <= 1400);
 const up = P("trial reel translations on chesi upload cheyu");
 ck("burned unknown check-first", up.burnedCaptions === null && up.captionsAction === "check-first");
 const ug = F.igTrialTranslateGoal(up, "video 1");
-ck("unknown goal conditional", ug.includes("burned captions unnaya chudu") && ug.includes("Show captions OFF") && ug.includes("Show captions ON") && ug.length <= 900);
+ck("unknown goal conditional", ug.includes("burned captions unnaya chudu") && ug.includes("Show captions OFF") && ug.includes("Show captions ON") && ug.length <= 1400);
 ck("rule burned law", SRC.includes("BURNED-CAPTIONS CHECK FIRST") && SRC.includes("double captions"));
 ck("phone driver burned law", SRC.includes("FIRST check the video preview for burned-in captions"));
 
+// dec22 caption-carry + executor honesty + reach guidance
+const capExact = "3 AI updates you missed this week \u{1F680} Gemini Helium, GPT-Live-1.2, Muse Glimmer 1.5 #AI #AIUpdates #Gemini #ChatGPT #MetaAI";
+const cg = F.igTrialTranslateGoal(bp, "video 1", capExact);
+ck("goal full caption exact", cg.includes(capExact) && cg.length <= 1400);
+ck("goal reach guidance", cg.includes("cover readable hook") && cg.includes("alt text") && cg.includes("fake location/tag"));
+ck("executor honesty wiring", SRC.includes("miniExecutorSeen") && SRC.includes("no_mini_executor") && SRC.includes("mini executor inka connect avvaledu"));
+ck("executor stamp on step/result", SRC.includes("miniExecutorStamp(env, u.n)"));
+ck("caption extract wiring", SRC.includes("caption\\s*(?:exact)?"));
 console.log(`igtrialtranslatetest: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
