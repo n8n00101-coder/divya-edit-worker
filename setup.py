@@ -2516,12 +2516,17 @@ _AUTH_SSO = ["button:has-text('Google')", "a:has-text('Google')", "button:has-te
 
 
 def _visible(page, selectors):
-    """True if any of the selectors matches a VISIBLE element."""
+    """True if any of the selectors matches a VISIBLE element.
+    dec22 samba1419: .first maatrame chuste hidden duplicate first
+    unna Auth0 page (SambaNova "Email address * Continue" visible)
+    form kanipinchaledu ani fail ayindi — fill/click laage first 5
+    matches lo visible undha chudu."""
     for sel in selectors:
         try:
-            loc = page.locator(sel).first
-            if loc.count() and loc.is_visible():
-                return True
+            loc = page.locator(sel)
+            for i in range(min(loc.count(), 5)):
+                if loc.nth(i).is_visible():
+                    return True
         except Exception:
             pass
     return False
@@ -3432,7 +3437,27 @@ def flow_email_signup(page, job, cfg):
                     # Auth0 identifier submit okkasari advance avvakapovachu
                     # (challenge widget late load). Email malli fill chesi
                     # okka re-submit try cheyu, tarvatha ne honest fail.
-                    fill(page, _AUTH_EMAIL, email)
+                    # dec22 tavily1419: Auth0 identifier (Tavily/NVIDIA/
+                    # SambaNova) Continue click+Enter rendu advance
+                    # avvaledu — fill() JS validation trigger cheyyakapovachu,
+                    # Continue disabled ga undipothundhi. Real key events
+                    # tho type chesi re-submit cheyu.
+                    _typed = False
+                    try:
+                        for _sel in _AUTH_EMAIL:
+                            _el = page.locator(_sel).first
+                            if _el.count() and _el.is_visible():
+                                _el.click()
+                                _el.press("Control+a")
+                                _el.press_sequentially(email, delay=35)
+                                _el.press("Tab")
+                                _typed = True
+                                break
+                    except Exception:
+                        pass
+                    if not _typed:
+                        fill(page, _AUTH_EMAIL, email)
+                    page.wait_for_timeout(1200)
                     tick_consent(page, job)
                     click_submit(page)
                     page.wait_for_timeout(4000)
@@ -3470,7 +3495,10 @@ def flow_email_signup(page, job, cfg):
                         return _fail(f"{name} signup security challenge load avvaledu — captcha/security check wall (step: signup form, security challenge). Vere route/runner egress tho malli try cheyyali.", extra={"no_retry": True, "wall": "security-challenge", "phone_handoff": True})
                     try:
                         _btns = [b.strip()[:40] for b in page.locator("button").all_inner_texts() if b.strip()][:12]
-                        print(f"auth-page evidence {name}: url={page.url} buttons={_btns} inputs={page.locator('input').count()}", flush=True)
+                        _txt = " ".join((page.inner_text("body") or "").split())[:400]
+                        _ifr = page.evaluate("() => [...document.querySelectorAll('iframe')].map(f => (f.src||'').split('?')[0].slice(0,80))")
+                        _dis = page.evaluate("() => [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null).map(b => (b.innerText||'').trim().slice(0,25) + ':' + (b.disabled ? 'disabled' : 'enabled'))")
+                        print(f"auth-page evidence {name}: url={page.url} buttons={_btns} inputs={page.locator('input').count()} btnstate={_dis} iframes={_ifr} text={_txt!r}", flush=True)
                     except Exception:
                         pass
                     return _fail(f"{name} signup form lo password field kanipinchaledu — identifier page advance avvaledu (step: signup form). Take Control tho try cheyyi.", extra={"no_retry": True, "wall": "identifier-page advance avvaledu", "phone_handoff": True})
