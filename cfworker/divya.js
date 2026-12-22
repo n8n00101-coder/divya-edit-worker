@@ -19974,16 +19974,28 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     // durable delivery record apptest reads — never "build start
     // chesa" with no link ever surfacing.
     if (isComboOrder(raw) && !wants.length && !sbWired) {
+      // GREEN GATE (Ajju 2026-12-22 22:44): prathi part connect appude
+      // check, green aithe next, red aithe akkade stop, ready ledhu.
+      const greenSteps = [];
+      const step = (name, ok) => { greenSteps.push({ name, ok: !!ok }); return !!ok; };
+      const shopOk = step(en ? "Shop part" : "Shop part", htmlAppCheck(shopAppHtml(raw, agentAppId), raw).ok);
+      const gameOk = shopOk && step(en ? "Snake game part" : "Snake game part", snakeGameCheck(snakeGameHtml()).ok);
       const html = comboAppHtml(raw, agentAppId);
-      const check = comboAppCheck(html);
-      const gameCheck = snakeGameCheck(snakeGameHtml());
-      if (check.ok && gameCheck.ok) {
+      const glueOk = gameOk && step(en ? "Joining part" : "Kalipina part", comboAppCheck(html).ok);
+      const greenList = () => greenSteps.map(g => (g.ok ? "🟢 " : "🔴 ") + g.name).join("\n");
+      if (!glueOk) {
+        const red = greenSteps.find(g => !g.ok);
+        return { reply: (en ? "I stopped while joining the parts — this part is not correct yet: " : "Parts kalipetappude aagipoya — ee part inka correct kaaledhu: ") + red.name + "\n" + greenList() + "\n" + (en ? "Not ready yet. I will fix this part first." : "Inka ready kaadhu. Mundu ee part fix chestha."), intent: "app", pending: false };
+      }
+      if (glueOk) {
         await env.KV.put(`page:${agentAppId}`, html, { expirationTtl: 86400 * 90 });
         const proof = await appBackendProbe(env, agentAppId).catch((e) => ({ ok: false, err: String(e && e.message || e) }));
+        step(en ? "Data part" : "Data part", proof.ok);
+        if (!proof.ok) return { reply: (en ? "This part is not correct yet: Data part\n" : "Ee part inka correct kaaledhu: Data part\n") + greenList() + "\n" + (en ? "Not ready yet." : "Inka ready kaadhu."), intent: "app", pending: false };
         if (proof.ok) {
           const delivery = await appDeliverySave(env, u.n, { state: "ready", appId: agentAppId, url: appPageUrl({ origin: u.origin || "" }, agentAppId), source: "built-in-template", backend: "own-server", proof: { ...proof, combo: true, blocks: ["shop-app", "snake-game"] }, category: "shop", request: raw.slice(0, 600), origin: u.origin || "" });
           const plan = en ? "My plan: two tested blocks assembled into one app — kirana shop block (search, cart, checkout, orders) + snake game block (start, controls, score, game over, restart), tabs to switch. I checked both blocks and the joining myself." : "Naa plan: rendu tested blocks ni okka app ga assemble chesa — kirana shop block (search, cart, checkout, orders) + snake game block (start, controls, score, game over, restart), tabs tho marchukovachu. Rendu blocks + kalipina chotu nene check chesa.";
-          return { reply: plan + "\n" + appDeliveryLine(delivery, en), intent: "app", pending: false, delivery };
+          return { reply: plan + "\n" + greenList() + "\n" + (en ? "All parts green — ready." : "Anni parts green — ready.") + "\n" + appDeliveryLine(delivery, en), intent: "app", pending: false, delivery };
         }
       }
     }
@@ -23980,7 +23992,12 @@ async function setupStartNext(env, n) {
       // dec22 18:04 builder live: Cohere mail agentmail.to inbox count 0 tries 18+ (feed ok, domain silent-reject) -> cohere joins gmail-connect preflight below.
       if (nextId === "voyage" && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
       else if (nextId === "voyage" && /^[^@\s]+\+[^@\s]*@[^@\s]+$/.test(rec.email || "")) { rec.email = rec.email.replace(/\+[^@\s]*@/, "@"); if (!hasGmail) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; } }
-      else if (!hasGmail && ["openrouter", "groq", "cohere"].includes(nextId)) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; }
+      // dec22 22:34 builder: Groq agentmail route never actually tried
+      // (preflight assumption only; no silent-reject evidence like
+      // Cohere/OpenRouter) -> with Julie's own inbox, Groq falls
+      // through to the agentmail branch below; without an inbox it
+      // still pauses on Gmail-connect.
+      else if (!hasGmail && (["openrouter", "cohere"].includes(nextId) || (nextId === "groq" && !inboxAm))) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; }
       else if (!hasGmail && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
     } catch {}
   }
