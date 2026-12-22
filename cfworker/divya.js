@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-22-integrate-31";
+const JULIE_BUILD = "2026-12-22-integrate-32";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -1319,7 +1319,10 @@ async function handle(env, m) {
     // carry tap-links instead of false "Opening..." claims — the free-form brain must
     // never answer these (it invented "Youtube opened." with no action behind it).
     const ai = ruleIntent(text);
-    if (ai && ["open", "play", "call", "whatsapp", "reminder", "rreminder", "time", "weather"].includes(ai.intent) && !/\b(video\s*\d|watch\s+video|upload\s+video|video\s+upload)\b/i.test(text)) {
+    // dec22 loop fix: a create order is never an action intent —
+    // "Phone video cheyu" read as call(name="video cheyu") ->
+    // appAssist chatFirst -> appTalk -> infinite recursion (503 CPU).
+    if (ai && !isCreateOrder(text) && !isNoVideoEditOrder(text) && ["open", "play", "call", "whatsapp", "reminder", "rreminder", "time", "weather"].includes(ai.intent) && !/\b(video\s*\d|watch\s+video|upload\s+video|video\s+upload)\b/i.test(text)) {
       const r = await appAssist(env, { n: user }, { text, tz: "Asia/Kolkata", via: "wa" }, "te");
       return say(env, user, r.reply || "");
     }
@@ -2798,8 +2801,8 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // R28: action intents (open/play/call/whatsapp/reminder) go through the structured
   // appAssist path — never let the free-form brain answer them, or it invents
   // "opened/sent" claims with no action behind them (bubble "Youtube opened." bug).
-  const ai = ruleIntent(text);
-  if (ai && ["open", "play", "call", "whatsapp", "reminder", "rreminder", "phone"].includes(ai.intent) && !/\b(video\s*\d|watch\s+video|upload\s+video|video\s+upload)\b/i.test(text)) {
+  const ai = (opts && opts.fromAssist) ? null : ruleIntent(text);
+  if (ai && !isCreateOrder(text) && !isNoVideoEditOrder(text) && ["open", "play", "call", "whatsapp", "reminder", "rreminder", "phone"].includes(ai.intent) && !/\b(video\s*\d|watch\s+video|upload\s+video|video\s+upload)\b/i.test(text)) {
     const r = await appAssist(env, u, { text, tz: "Asia/Kolkata", surface: "wa" }, lang);
     h.push({ role: "assistant", content: r.reply }); await remember(env, u.n, h);
     return { reply: r.reply, action: r.action, intent: r.intent, video_started: false, premium_required: !!r.premium_required, brain: u.via || "shared" };
@@ -11670,7 +11673,7 @@ async function appAssist(env, u, body, lang) {
   // R23/R24/R25: chat-first video flow goes to appTalk first, so upload intents,
   // style lists, reference blueprints and topic plans are never hijacked by the
   // edit-tab redirect below.
-  if (chatFirst(text)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs }); return { ok: true, intent: "chat", free: true, ...r }; }
+  if (chatFirst(text)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs, fromAssist: true }); return { ok: true, intent: "chat", free: true, ...r }; }
   // v21: never swallow a create order here — "Make a 30s short" contains "short"
   // and used to get the edit hint instead of a video. Genuine how-to questions
   // (no order verb) still get the hint.
@@ -11680,7 +11683,7 @@ async function appAssist(env, u, body, lang) {
   // she was already given.
   if (/\b(edit|video|videos|reel|reels|short|shorts)\b|వీడియో|రీల్|ఎడిట్/i.test(text) && !isCreateOrder(text) && (/\?/.test(text) || /\b(entha sepu|eppudu|ayindha|ayinda|ready|status|inka|enduku|em ayindi|emayindi)\b/i.test(text))) {
     const hPrev = await history(env, u.n);
-    if (hPrev.some(m => /video|reel|short|topic|CREATE/i.test(String(m.content || "")))) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs }); return { ok: true, intent: "chat", free: true, ...r }; }
+    if (hPrev.some(m => /video|reel|short|topic|CREATE/i.test(String(m.content || "")))) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs, fromAssist: true }); return { ok: true, intent: "chat", free: true, ...r }; }
   }
   // v117: previous-video references resolve from real records BEFORE
   // the edit hint — Julie must not ask for a re-send of a video she
@@ -11693,7 +11696,7 @@ async function appAssist(env, u, body, lang) {
   // job-correction path — the canned edit hint must never answer it.
   if (isJobCorrection(text) && !isCreateOrder(text)) {
     const aj = await activeVideoJob(env, u.n).catch(() => null);
-    if (aj) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs }); return { ok: true, intent: "chat", free: true, ...r }; }
+    if (aj) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs, fromAssist: true }); return { ok: true, intent: "chat", free: true, ...r }; }
   }
   if (editHintRoute(text) && !isCreateOrder(text) && !isNoVideoEditOrder(text)) { const r = editHint(lang); const h = await history(env, u.n); const lastA = [...h].reverse().find(m => m.role === "assistant"); if (!lastA || String(lastA.content || "") !== r) { h.push({ role: "user", content: text }, { role: "assistant", content: r }); await remember(env, u.n, h); return { ok: true, intent: "edit", free: true, reply: r }; } /* v51 (F3): the one-line ask was already the last reply — never repeat it verbatim; fall through and let the intent/brain flow answer instead. */ }
   // v101 (R51 browser parity): a browse order delegates to appTalk's
@@ -11702,7 +11705,7 @@ async function appAssist(env, u, body, lang) {
   // it" into a search-link reply with no browser behind it (the exact
   // failure Ajju reported: the in-app browser not working like
   // Muse's). appTalk also owns the browse report/stop discipline.
-  if (isBrowseOrder(text)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs }); return { ok: true, intent: "chat", free: true, ...r }; }
+  if (isBrowseOrder(text)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs, fromAssist: true }); return { ok: true, intent: "chat", free: true, ...r }; }
   let it = ruleIntent(text);
   if (!it && (ACTION_RX.test(text) || PREMIUM_RX.test(text))) it = await llmIntent(env, u.n, text);
   if (!it) it = { intent: "chat" };
@@ -11872,17 +11875,17 @@ async function appAssist(env, u, body, lang) {
         // "coming soon" upsell must never block payable work.
         const bal = await tokBalance(env, u.n).catch(() => null);
         const have = bal ? (bal.weekLeft + bal.pool + bal.planLeft) : 0;
-        if (bal && (bal.unlimited || have > 0)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs }); return { ok: true, intent: "premium", free: false, ...r }; }
+        if (bal && (bal.unlimited || have > 0)) { const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs, fromAssist: true }); return { ok: true, intent: "premium", free: false, ...r }; }
         // v50 (T2): zero balance gets the token message (need vs have) —
         // never a subscription pitch. Tokens are the only gate.
         const needTk = TOK.PER_MIN;
         const msgTk = tokMsg(lang, { need: needTk, have });
         await log(msgTk); return { ok: true, intent: "premium", free: false, quota: true, reply: msgTk };
       }
-      const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs }); return { ok: true, intent: "premium", free: false, ...r };
+      const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs, fromAssist: true }); return { ok: true, intent: "premium", free: false, ...r };
     }
     default: {
-      const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs });
+      const r = await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs, fromAssist: true });
       return { ok: true, intent: "chat", free: !r.premium_required, ...r, ...(r.premium_required ? { action: { type: "subscribe" } } : {}) };
     }
   }
