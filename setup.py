@@ -1590,6 +1590,18 @@ def _submit_error(page):
                         # error and killed a correct email-first
                         # flow. OAuth/SSO button labels are never
                         # errors — skip them and keep scanning.
+                        # dec22 fireworks0734 retest: the password
+                        # requirement checklist item itself ("Password
+                        # has at least 8 characters") sits in an
+                        # error-class element and was scraped as the
+                        # signup error even with a correct 16-char fill
+                        # (the field clears after submit, so a length
+                        # check cannot save it). Requirement checklist
+                        # lines are hints, never errors.
+                        if t and re.search(
+                                r"(?i)password (has|must be|should be) at least \d+ characters",
+                                t):
+                            continue
                         if t and not re.fullmatch(
                                 r"(?i)(continue|sign in|sign up|log in)"
                                 r" with (google|github|microsoft|apple"
