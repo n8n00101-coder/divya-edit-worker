@@ -492,20 +492,24 @@ def get_job():
     # retries before the loud failure — run 43738326538 died 13s into
     # a Resend signup on a single get_job HTTP 500 during a stop-check
     # poll; the job itself was healthy.
+    # dec22 loop1649: paused-email poll lo Worker mail-feed (maybeFeedVerifyLink)
+    # slow host meedha 20s kanna ekkuva teesukundhi — 3 timeouts tho runner
+    # exit ayindi, job paused lone migilindhi (Groq builder evidence).
+    # Timeout 45s + 6 attempts backoff: slow feed runner ni champakudadhu.
     r = None
-    for attempt in range(3):
+    for attempt in range(6):
         try:
-            r = httpx.get(f"{WORKER}/api/setup/runner/job", params={"job": JOB}, headers=H, timeout=20)
+            r = httpx.get(f"{WORKER}/api/setup/runner/job", params={"job": JOB}, headers=H, timeout=45)
         except Exception as e:
-            if attempt == 2:
+            if attempt == 5:
                 print(f"SETUP FAIL: get_job request failed: {e}", flush=True)
                 raise SystemExit(1)
-            time.sleep(3)
+            time.sleep(5)
             continue
         if r.status_code == 200:
             break
-        if r.status_code >= 500 and attempt < 2:
-            time.sleep(3)
+        if r.status_code >= 500 and attempt < 5:
+            time.sleep(5)
             continue
         print(f"SETUP FAIL: get_job HTTP {r.status_code}: {r.text[:300]}", flush=True)
         raise SystemExit(1)
