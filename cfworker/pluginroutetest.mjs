@@ -71,6 +71,13 @@ T("plugin off", "plugin off cheyu", "plugin", "remove", null);
 T("plugin on", "plugin on cheyu", "plugin", "install", null);
 T("plugin fix", "plugin pani cheyyatledhu fix cheyu", "plugin", "update", null);
 T("plugin settings", "plugin settings open cheyu", "plugin", "list", null);
+// dec23 loop: named external plugin carries external name (not list-ask)
+{ const r = explicitChatIntent("YouTube plugin install chesi test cheyu");
+  const ok = r?.kind === "plugin" && r?.action === "install" && !r?.plugin && r?.external === "youtube";
+  if (ok) { pass++; console.log("PASS external youtube plugin"); } else { fail++; console.log("FAIL external youtube plugin", JSON.stringify(r)); } }
+{ const r = explicitChatIntent("ee plugin install cheyyi");
+  const ok = r?.kind === "plugin" && !r?.external;
+  if (ok) { pass++; console.log("PASS generic plugin no external"); } else { fail++; console.log("FAIL generic plugin", JSON.stringify(r)); } }
 // handler wiring: honest built-in replies, no fake install/remove
 const wire = src.includes('it.kind === "plugin"') && src.includes("nothing to remove") && src.includes("no install needed");
 if (wire) { pass++; console.log("PASS handler wiring"); } else { fail++; console.log("FAIL handler wiring"); }

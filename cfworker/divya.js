@@ -15418,6 +15418,12 @@ function explicitChatIntent(text) {
   // "app lo plugin add cheyu" is an app feature, not a plugin add.
   if (/\bplugins?\b/.test(t) && !/\bapp\s+lo\b/.test(t) && refusedAt.plugin === undefined) {
     const named = pluginNameInText(t);
+    // Dec23 loop 01:04 live: "YouTube plugin install chesi test
+    // cheyu" (named EXTERNAL plugin, not in registry) got the
+    // built-in list-ask. Capture the name before "plugin" so the
+    // handler can name the exact wall instead of asking the list.
+    const extM = !named && t.match(/\b([a-z][a-z0-9+.-]{1,30}(?:\s+[a-z][a-z0-9+.-]{1,30})?)\s+plugins?\b/);
+    const external = extM && !/^(ee|naa|na|oka|kotha|vere|the|a|an|my|new|install|add|enable|activate|remove|uninstall|use|ee plugin|kotha plugin)$/.test(extM[1].trim()) ? extM[1].trim() : null;
     const otherStage = /\b(servers?|supabase|api\s*keys?|keys)\b/.test(t) || (/\bapp\b/.test(t) && /\b(build|create|make|develop)\b/.test(t));
     if (!otherStage) {
       if (/\bplugins?\s+(list|enni|unnayi|chupinchu|cheppu|enti)\b|\b(list|enni|naa|na)\b[^.?!]{0,20}\bplugins?\b/.test(t) && !/\bante\b/.test(t))
@@ -15434,7 +15440,7 @@ function explicitChatIntent(text) {
         if (/\b(remove|uninstall|delete|disable|teeseyyi|theeseyyi|teeseyi|tiseseyyi)\b|\bteesi\s+(pettu|veyyi)\b|\bplugins?\s+off\b|\boff\s+cheyu\b/.test(t))
           return { kind: "plugin", action: "remove", plugin: named };
         if (/\b(install|add|enable|activate)\b|\bplugins?\s+on\b|\bon\s+cheyu\b/.test(t))
-          return { kind: "plugin", action: "install", plugin: named };
+          return { kind: "plugin", action: "install", plugin: named, external };
         if (/\b(use|vaadu|vaduko|vaaduko)\b/.test(t) && !/\b(video|reel|short)\b/.test(t))
           return { kind: "plugin", action: "use", plugin: named };
       }
@@ -16747,10 +16753,12 @@ function taskSurfaceRoute(raw) {
     return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "instagram action needs screen" };
   if (/\b(youtube|yt)\b/.test(t) && /\b(search|subscribe|comment|delete|like)\b/.test(t) && /\b(cheyu|cheyyi|pettu|search|subscribe|delete)\b/.test(t))
     return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "youtube action needs screen" };
-  // Dec20 loop BQ live: "YouTube mariyu Instagram accounts connect
+  // Dec23 loop 01:04 live: "YouTube connect chesi naa channel
+  // videos chupinchu" fell to brain-unavailable (chesi/chupinchu
+  // verbs missing). Dec20 loop BQ live: "YouTube mariyu Instagram accounts connect
   // cheyu" routed NOWHERE and the brain started a VIDEO. Connecting
   // YT/IG is sign-in screen work — Julie herself in mini.
-  if (/\b(youtube|yt|instagram|insta)\b/.test(t) && /\bconnect\b/.test(t) && !/\bdisconnect\b/.test(t) && /\b(cheyu|cheyyi|chesko|kavali|please)\b/.test(t))
+  if (/\b(youtube|yt|instagram|insta)\b/.test(t) && /\bconnect\b/.test(t) && !/\bdisconnect\b/.test(t) && /\b(cheyu|cheyyi|chesko|chesi|chupinchu|chupinchi|kavali|please)\b/.test(t))
     return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, humanized: true, reason: "youtube/instagram connect is sign-in screen work — humanized mini, Julie herself" };
   if (/\b(otp|verification code|code enter|yes click|yes nokku|consent|sign[- ]?in|login)\b/.test(t) && /\b(cheyu|cheyyi|enter|click|nokku|chesko|complete)\b/.test(t))
     return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "sign-in/Yes/OTP needs screen" };
@@ -19950,6 +19958,8 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
       return { reply: en ? `${named ? named + " is" : "These plugins are"} built into me, not installed separately, so there is nothing to remove — I simply won't use ${named ? "it" : "them"} unless you name it. Say the work and I will do it without it.` : `${named ? named + " naa lopalane" : "Ee plugins naa lopalane"} unnayi, separate ga install avvaledu, teeseyyadaniki em ledhu — nuvvu peru cheppakapothe nene vaadanu. Pani cheppu, adhi lekunda chestha.`, intent: "plugin", plugin_action: "remove", plugin: it.plugin, pending: false };
     if (it.action === "update")
       return { reply: en ? `${named || "These plugins"} ${named ? "is" : "are"} built into me and always on my latest version — nothing separate to update or fix. Tell me the work and I will use it; if something failed, tell me what happened and I will check that exact step.` : `${named || "Ee plugins"} naa lopalane unnayi, eppudu naa latest version lone untayi — separate ga update/fix cheyyalsindhi em ledhu. Pani cheppu, vaadi chestha; edhaina fail ayithe em jarigindho cheppu, aa step ye check chestha.`, intent: "plugin", plugin_action: "update", plugin: it.plugin, pending: false };
+    if (it.action === "install" && !named && it.external)
+      return { reply: en ? `${it.external} plugin is not in my built-in registry, and my external-plugin install route is not ready yet — exact wall, I have not installed or tested it and I won't fake it. Tell me the work you wanted from it and I will do it myself through my built-in tools or mini route.` : `${it.external} plugin naa built-in registry lo ledhu, external plugin install route inka ready kaaledhu — exact wall, install/test cheyyaledhu, fake ga cheppanu. Daanitho em pani kavalo cheppu, naa built-in tools leda mini route tho nene chestha.`, intent: "plugin", plugin_action: "install", plugin: null, external: it.external, pending: false, blocker: "external_plugin_install_not_ready" };
     if (it.action === "install")
       return { reply: named ? (en ? `${named} is already built into me — no install needed. Tell me the work and I will use it right away.` : `${named} already naa lopalane undhi — install cheyyalsina pani ledhu. Pani cheppu, ventane vaadi chestha.`) : (en ? `My plugins are built in, nothing to install. Which one do you want — voice tools: ${tools}; or a visual style like Mind map / Whiteboard? Name it with the work and I will use it.` : `Naa plugins built-in ye, install em ledhu. Edhi kavali — voice tools: ${tools}; leda Mind map / Whiteboard lanti visual style aa? Pani tho peru cheppu, vaadatha.`), intent: "plugin", plugin_action: "install", plugin: it.plugin, pending: false };
     return { reply: named ? (en ? `Ready — I will use ${named}. Tell me the work for it.` : `Ready — ${named} vaadatha. Daanitho em pani cheyyalo cheppu.`) : (en ? `Which plugin shall I use — voice tools: ${tools}; or a visual style like Mind map / Whiteboard? Name it and I will use it.` : `Ey plugin vaadamantav — voice tools: ${tools}; leda Mind map / Whiteboard lanti visual style aa? Peru cheppu, vaadatha.`), intent: "plugin", plugin_action: "use", plugin: it.plugin, pending: false };
