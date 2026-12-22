@@ -1827,7 +1827,10 @@ def click_submit(page):
         form = page.locator("form:has(input[type='email']), form:has(input[name*='email' i]), form:has(input[type='password'])").first
         if form.count():
             for sel in ("button[type='submit']", "button:has-text('Continue')",
-                        "button:has-text('Sign up')", "button:has-text('Create account')"):
+                        "button:has-text('Sign up')", "button:has-text('Create account')",
+                        # dec22 nvidia2134: NVIDIA modal submit is "Next"
+                        # (form-scoped only, never a global Next).
+                        "button:has-text('Next')"):
                 loc = form.locator(sel)
                 for i in range(min(loc.count(), 3)):
                     el = loc.nth(i)
@@ -1840,7 +1843,16 @@ def click_submit(page):
                         continue
     except Exception:
         pass
-    return click(page, ["button:has-text('Continue')", "button[type='submit']"])
+    # dec22 nvidia2134: NVIDIA modal is not a <form> and its submit is
+    # "Next" — allow Next only on a page with a visible email field
+    # (auth context), never as a bare global selector.
+    _sels = ["button:has-text('Continue')", "button[type='submit']"]
+    try:
+        if _visible(page, _AUTH_EMAIL):
+            _sels.append("button:has-text('Next')")
+    except Exception:
+        pass
+    return click(page, _sels)
 
 
 def click(page, selectors, timeout=8000):
@@ -3502,7 +3514,8 @@ def flow_email_signup(page, job, cfg):
                         _txt = " ".join((page.inner_text("body") or "").split())[:400]
                         _ifr = page.evaluate("() => [...document.querySelectorAll('iframe')].map(f => (f.src||'').split('?')[0].slice(0,80))")
                         _dis = page.evaluate("() => [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null).map(b => (b.innerText||'').trim().slice(0,25) + ':' + (b.disabled ? 'disabled' : 'enabled'))")
-                        print(f"auth-page evidence {name}: url={page.url} buttons={_btns} inputs={page.locator('input').count()} btnstate={_dis} iframes={_ifr} text={_txt!r}", flush=True)
+                        _inps = page.evaluate("() => [...document.querySelectorAll('input')].map(e => e.name + '/' + e.type + '/vis=' + !!e.offsetParent + '/len=' + (e.value || '').length + '/dom=' + ((e.value || '').split('@')[1] || ''))")
+                        print(f"auth-page evidence {name}: url={page.url} buttons={_btns} inputs={page.locator('input').count()} inpdetail={_inps} btnstate={_dis} iframes={_ifr} text={_txt!r}", flush=True)
                     except Exception:
                         pass
                     return _fail(f"{name} signup form lo password field kanipinchaledu — identifier page advance avvaledu (step: signup form). Take Control tho try cheyyi.", extra={"no_retry": True, "wall": "identifier-page advance avvaledu", "phone_handoff": True})
