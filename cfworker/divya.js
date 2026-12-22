@@ -5416,7 +5416,7 @@ async function appApi(req, env, url, ctx) {
     return appJson(req, { ok: true, token: t, number: n, owner: appAllowed(env, n).owner, pubid: await pubIdForIdentity(env, { n }) });
   }
   if (p === "version") return appJson(req, { ok: true, name: "divya", version: JULIE_BUILD });
-  if (p === "health") { const hs = await healthStateProbe(env); return appJson(req, { ok: hs.ok, name: "divya", version: JULIE_BUILD, state: hs.state, degraded: !!hs.degraded, bindings: hs.bindings, ...(hs.err ? { err: hs.err } : {}) }, hs.ok ? 200 : 503); }
+  if (p === "health") { const hs = await healthStateProbe(env); return appJson(req, { ok: hs.ok, name: "divya", version: JULIE_BUILD, state: hs.state, degraded: !!hs.degraded, bindings: hs.bindings }, hs.ok ? 200 : 503); }
   if (p === "health-state") { const hs = await healthStateProbe(env); return appJson(req, hs, hs.ok ? 200 : 503); } // Audit-C: real write+readback probe (see healthStateProbe) — a quota-dead or KV-stripped server must never report healthy
   if (p.startsWith("auth/") && req.method === "POST") return acctPublic(req, env, p, body);
   if (p === "bootstrap/seed" && req.method === "POST") return bootstrapSeed(req, env, body); // host failover: runner-only (x-runner-key), seeds a fresh backup server
@@ -13711,15 +13711,17 @@ function generalScaffoldHtml(order) {
 // /appdata/<appId>/records. appId is an unguessable plan/job id;
 // records persist across reloads and devices (not localStorage).
 async function appDataList(env, appId) {
+  const _c = (globalThis.__julieAppDataCache ||= new Map()).get(appId);
+  if (_c && Date.now() - _c.at < 20000) return _c.rows; // auditB: unauth list was list+200 KV gets per hit (burn)
   const out = [];
   try { const l = await env.KV.list({ prefix: `appdata:${appId}:`, limit: 200 });
     for (const k of (l.keys || [])) { const r = parseRec(await env.KV.get(k.name)); if (r && r.id) out.push(r); } } catch {}
-  out.sort((a,b)=>(b.at||0)-(a.at||0)); return out;
+  out.sort((a,b)=>(b.at||0)-(a.at||0)); try { globalThis.__julieAppDataCache.set(appId, { at: Date.now(), rows: out }); } catch {} return out;
 }
 async function appDataCreate(env, appId, data) {
   const id = hexOf(crypto.getRandomValues(new Uint8Array(8)));
   const rec = { id, data: data && typeof data === 'object' ? data : {}, status: String((data&&data.status)||'new').slice(0,40), at: Date.now(), upd: Date.now() };
-  await env.KV.put(`appdata:${appId}:${id}`, JSON.stringify(rec));
+  await env.KV.put(`appdata:${appId}:${id}`, JSON.stringify(rec)); try { globalThis.__julieAppDataCache?.delete(appId); } catch {}
   return rec;
 }
 async function appDataHandle(env, req, url) {
@@ -13740,8 +13742,8 @@ async function appDataHandle(env, req, url) {
   const key = `appdata:${appId}:${rid}`;
   const rec = parseRec(await env.KV.get(key).catch(()=>null));
   if (!rec) return J({ ok:false, error:'not_found' }, 404);
-  if (req.method === 'PATCH') { if (body.status) rec.status = String(body.status).slice(0,40); if (body.data && typeof body.data==='object') rec.data = { ...rec.data, ...body.data }; rec.upd = Date.now(); await env.KV.put(key, JSON.stringify(rec)); return J({ ok:true, record: rec }); }
-  if (req.method === 'DELETE') { await env.KV.delete(key); return J({ ok:true, deleted: rid }); }
+  if (req.method === 'PATCH') { if (body.status) rec.status = String(body.status).slice(0,40); if (body.data && typeof body.data==='object') rec.data = { ...rec.data, ...body.data }; rec.upd = Date.now(); await env.KV.put(key, JSON.stringify(rec)); try { globalThis.__julieAppDataCache?.delete(appId); } catch {} return J({ ok:true, record: rec }); }
+  if (req.method === 'DELETE') { await env.KV.delete(key); try { globalThis.__julieAppDataCache?.delete(appId); } catch {} return J({ ok:true, deleted: rid }); }
   return J({ ok:false, error:'method' }, 405);
 }
 function isShopOrder(order) { return !isRideOrder(order) && /\b(shop|store|customers?|orders?|booking|billing|stock|food|grocery|groceries|restaurant|pharmacy|clinic|doctor|hospital|laundry|plumbing|plumber|electrician|carpenter|painter|painting|kirana|tiffin|biryani|tuition|coaching|gym|fitness|bakery|tailor|boutique|meals?)\b/i.test(orderText(order)); } // dec21 live: "ride booking app" hit shop via "booking", htmlAppCheck demanded shop elements, ride frontend blocked app_check_failed; dec21 loop live: "food delivery app" never qualified for template delivery, stayed building with no link/proof — catalog apps (food/grocery/restaurant/pharmacy) are shop-shaped
@@ -21245,7 +21247,11 @@ async function fetchVerifyLink(env, n, provider, job, chainAt, opts) {
   if (!last.ok && (last.reason === "no-gmail-token" || last.reason === "gmail-expired" || last.reason === "no-mail-yet")) {
     const am = await fetchVerifyLinkAgentMail(env, owners, provider, job, chainAt).catch(() => null);
     if (am && (am.ok || am.reason === "mail-no-link" || am.reason === "agentmail-error")) return am;
-    if (am && last.reason !== "no-mail-yet") return am; // inbox live: waiting on mail, not a dead grant
+    // dec22 loop2119: job email gmail ayyi needsGmailConnect unte mail
+    // gmail ke velthundhi, agentmail inbox count 0 no-mail-yet tho
+    // no-gmail-token ni mask cheyyakudadhu — wall-A pause trigger avvali,
+    // runner 600s burn avvakudadhu (OpenRouter live).
+    if (am && last.reason !== "no-mail-yet" && !(job && job.needsGmailConnect && !/@agentmail\.to$/i.test(job.email || ""))) return am; // inbox live: waiting on mail, not a dead grant
   }
   return last;
 }
@@ -25741,7 +25747,7 @@ export default {
       // v50: last-resort guard — an unexpected throw inside the app API
       // must surface as a clean JSON 500, never a bare error-1101 page.
       try { return await appApi(req, env, url, ctx); }
-      catch (e) { console.log("appApi error", String((e && e.message) || e)); return new Response(JSON.stringify({ ok: false, error: "server error — malli try cheyyi", err: String((e && e.message) || e).slice(0, 200) }), { status: 500, headers: { "content-type": "application/json" } }); }
+      catch (e) { console.log("appApi error", String((e && e.message) || e)); return new Response(JSON.stringify({ ok: false, error: "konchem problem vachindi — malli try cheyyi" }), { status: 500, headers: { "content-type": "application/json" } }); }
     }
     if (url.pathname === "/webhook" && req.method === "GET") {
       if (url.searchParams.get("hub.mode") === "subscribe" && url.searchParams.get("hub.verify_token") === env.VERIFY_TOKEN)
@@ -26005,10 +26011,10 @@ export default {
     if (url.pathname === "/") return landingPage();
     const svf = SITE_VERIFY_FILES[url.pathname.slice(1)];
     if (svf !== undefined) return new Response(svf, { headers: { "content-type": "text/html; charset=utf-8" } });
-    if (url.pathname === "/health" && url.searchParams.get("sweep") === "1") { await ownServerRetrySweep(env).catch(e => { try { globalThis.__julieSweepTrace = { at: Date.now(), step: "sweep-throw", why: String((e && e.message) || e).slice(0, 200) }; } catch {} }); return Response.json({ ok: true, version: JULIE_BUILD, sweep_trace: globalThis.__julieSweepTrace || null }); }
-    if (url.pathname === "/health" && url.searchParams.get("ownretry") === "1") { const out = []; try { const ks = ((await env.KV.list({ prefix: "ownretrydbg:", limit: 20 })).keys || []); for (const kk of ks) { const v = parseRec(await env.KV.get(kk.name)); if (v) out.push(v); } } catch {} return Response.json({ ok: true, ownretry: out }); }
+    if (url.pathname === "/health" && url.searchParams.get("sweep") === "1" && env.RUNNER_KEY && req.headers.get("x-runner-key") === env.RUNNER_KEY) { await ownServerRetrySweep(env).catch(e => { try { globalThis.__julieSweepTrace = { at: Date.now(), step: "sweep-throw", why: String((e && e.message) || e).slice(0, 200) }; } catch {} }); return Response.json({ ok: true, version: JULIE_BUILD, sweep_trace: globalThis.__julieSweepTrace || null }); }
+    if (url.pathname === "/health" && url.searchParams.get("ownretry") === "1" && env.RUNNER_KEY && req.headers.get("x-runner-key") === env.RUNNER_KEY) { const out = []; try { const ks = ((await env.KV.list({ prefix: "ownretrydbg:", limit: 20 })).keys || []); for (const kk of ks) { const v = parseRec(await env.KV.get(kk.name)); if (v) out.push(v); } } catch {} return Response.json({ ok: true, ownretry: out }); }
     if (url.pathname === "/version") return Response.json({ ok: true, name: "divya", version: JULIE_BUILD });
-    if (url.pathname === "/health") { try { if (!globalThis.__julieSweepCheckAt || Date.now() - globalThis.__julieSweepCheckAt > 2 * 60000) { globalThis.__julieSweepCheckAt = Date.now(); const last = parseInt((await env.KV.get("ownretry:__sweep")) || "0", 10) || 0; if (Date.now() - last > 2 * 60000) { try { await env.KV.put("ownretry:__sweep", String(Date.now()), { expirationTtl: 86400 }); } catch {} ctx.waitUntil(ownServerRetrySweep(env).catch(e => sweepTrace(env, "ownretry", e))); } } } catch {} const hs = await healthStateProbe(env); return Response.json({ ok: hs.ok, name: "divya", version: JULIE_BUILD, state: hs.state, degraded: !!hs.degraded, bindings: hs.bindings, ...(hs.err ? { err: hs.err } : {}), ...(globalThis.__julieSweepTrace ? { sweep_trace: globalThis.__julieSweepTrace } : {}) }, { status: hs.ok ? 200 : 503 }); }
+    if (url.pathname === "/health") { try { if (!globalThis.__julieSweepCheckAt || Date.now() - globalThis.__julieSweepCheckAt > 2 * 60000) { globalThis.__julieSweepCheckAt = Date.now(); const last = parseInt((await env.KV.get("ownretry:__sweep")) || "0", 10) || 0; if (Date.now() - last > 2 * 60000) { try { await env.KV.put("ownretry:__sweep", String(Date.now()), { expirationTtl: 86400 }); } catch {} ctx.waitUntil(ownServerRetrySweep(env).catch(e => sweepTrace(env, "ownretry", e))); } } } catch {} const hs = await healthStateProbe(env); return Response.json({ ok: hs.ok, name: "divya", version: JULIE_BUILD, state: hs.state, degraded: !!hs.degraded, bindings: hs.bindings, ...(globalThis.__julieSweepTrace ? { sweep_trace: globalThis.__julieSweepTrace } : {}) }, { status: hs.ok ? 200 : 503 }); }
     return new Response("Julie is awake.");
   },
 };
