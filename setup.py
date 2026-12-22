@@ -747,8 +747,13 @@ def wait_pause():
 # re-asked at most ONCE (attempt 2) after the provider rejects it;
 # expiry or a second rejection fails the provider LABELLED — the
 # chain always continues. The value is never printed or logged.
-ASK_TTL = {"otp": 600, "field": 900, "captcha": 1500}
+ASK_TTL = {"otp": 600, "field": 900, "captcha": 900}
 ASK_MAX_ATTEMPTS = 2
+# dec22 wall-B: a captcha can legitimately take several user rounds
+# (checkbox -> photo grid -> second grid); each round is a NEW
+# challenge the user answers, not a re-ask of a rejected code.
+ASK_MAX_ATTEMPTS_CAPTCHA = 5
+_CAPTCHA_BUDGET_EXTENDED_S = [0.0]
 
 # v104 (chain robustness — Ajju's order after the 2026-11-16 live run):
 # a PAUSE must never hold the whole automate chain hostage. Live: 8 of
@@ -788,7 +793,8 @@ class SetupSafetyStop(Exception):
         self.message = message
 
 
-def await_user_input(page, kind, prompt, field=None, ttl_s=None, attempt=1):
+def await_user_input(page, kind, prompt, field=None, ttl_s=None, attempt=1,
+                     clear_check=None):
     """Ask the user one thing in chat and wait for the reply.
 
     kind: "otp" (a code the provider sent the user), "field" (a missing
@@ -799,10 +805,25 @@ def await_user_input(page, kind, prompt, field=None, ttl_s=None, attempt=1):
     Raises ValueError on attempt > ASK_MAX_ATTEMPTS (a flow bug — the
     re-ask-once contract is enforced here, not by callers' discipline).
     """
-    if attempt > ASK_MAX_ATTEMPTS:
-        raise ValueError(f"ask attempt {attempt} exceeds the re-ask-once contract")
+    max_attempts = ASK_MAX_ATTEMPTS_CAPTCHA if kind == "captcha" else ASK_MAX_ATTEMPTS
+    if attempt > max_attempts:
+        raise ValueError(f"ask attempt {attempt} exceeds the re-ask contract")
     if kind not in ASK_TTL:
         raise ValueError(f"unknown ask kind {kind!r}")
+    # dec22 wall-B root: the captcha ask TTL was capped by the
+    # remaining 420s provider budget, so a challenge appearing late
+    # in the flow gave the user seconds to answer, then labelled-fail
+    # "teach-first" although nobody could ever answer in time. The
+    # user's own teach/answer time is not provider work: extend the
+    # provider deadline by the ask window (total extension capped,
+    # GH setup timeout is 45 min) BEFORE capping the TTL.
+    if kind == "captcha" and _PROVIDER_DEADLINE[0]:
+        want = float(ttl_s or ASK_TTL[kind])
+        room = max(0.0, 1800.0 - _CAPTCHA_BUDGET_EXTENDED_S[0])
+        ext = min(want, room)
+        if ext > 0:
+            _PROVIDER_DEADLINE[0] += ext
+            _CAPTCHA_BUDGET_EXTENDED_S[0] += ext
     ttl = int(_capped_wait_s(int(ttl_s or ASK_TTL[kind])))
     provider = CURRENT_PROVIDER or PROVIDER
     ask_id = f"{provider}-{kind}-{int(time.time())}-{attempt}"
@@ -813,7 +834,9 @@ def await_user_input(page, kind, prompt, field=None, ttl_s=None, attempt=1):
         awaiting["field"] = str(field)[:40]
     step = {"otp": "await-otp", "field": "await-field", "captcha": "await-captcha"}[kind]
     progress("paused", step, str(prompt)[:1200], (page.url if page is not None else "") or "",
-             awaiting=awaiting)
+             tc=(kind == "captcha"), awaiting=awaiting)
+    if page is not None and kind == "captcha":
+        tc_post_frame(page, force=True, fast=True)  # fresh screen for the user
     deadline = time.time() + ttl
     last_beat = 0.0
     while True:
@@ -838,6 +861,19 @@ def await_user_input(page, kind, prompt, field=None, ttl_s=None, attempt=1):
         if page is not None:
             tc_pump(page, j)
             tc_post_frame(page, fast=True)
+        # dec22 wall-B: the user may complete the check THEMSELVES on
+        # the live screen (their own tap, pumped above) instead of
+        # answering in chat — if the challenge is really gone, resume
+        # at once instead of waiting out the ask TTL into a false
+        # labelled fail.
+        if clear_check is not None:
+            try:
+                if clear_check():
+                    progress("running", "user-input",
+                             f"{provider} — check complete ayindhi, continue chesthunna.", "")
+                    return {"value": "__cleared__"}
+            except Exception:
+                pass
         if time.time() - last_beat > 24:
             heartbeat()
             last_beat = time.time()
@@ -1075,25 +1111,246 @@ def _captcha_visible(page):
     return False
 
 
+def _captcha_challenge_info(page):
+    """What check is actually on screen, so the teach prompt can SHOW
+    the real question in chat (dec22 wall-B root: the old prompt was
+    generic — "screen chupisthunna" — but the web-chat user received
+    no question and no image, so nobody could answer; and only a
+    text-input captcha could ever be entered, so checkbox/grid
+    checks labelled-failed even with a correct user answer).
+    Returns {"kind": text|grid|checkbox|unknown, "question": str,
+    "tiles": int}. Reading the question to show the user is the
+    teach surface — Julie never answers it herself."""
+    info = {"kind": "unknown", "question": "", "tiles": 0}
+    # text-input captcha on the main page
+    for sel in ("input[name*='captcha' i]", "input[id*='captcha' i]",
+                "input[placeholder*='captcha' i]",
+                "input[aria-label*='captcha' i]"):
+        try:
+            loc = page.locator(sel).first
+            if loc.count() and loc.is_visible():
+                info["kind"] = "text"
+                break
+        except Exception:
+            continue
+    # challenge frames (hCaptcha / reCAPTCHA / Turnstile): Playwright
+    # can read their text — the grid prompt lives inside the frame.
+    try:
+        frames = list(getattr(page, "frames", []) or [])
+    except Exception:
+        frames = []
+    for fr in frames:
+        try:
+            url = str(getattr(fr, "url", "") or "").lower()
+        except Exception:
+            url = ""
+        if not any(k in url for k in ("hcaptcha", "recaptcha",
+                                      "challenges.cloudflare", "turnstile",
+                                      "arkoselabs", "funcaptcha")):
+            continue
+        try:
+            txt = re.sub(r"\s+", " ", fr.inner_text("body") or "").strip()
+        except Exception:
+            txt = ""
+        tiles = 0
+        for sel in (".task-image", ".rc-imageselect-tile",
+                    "[class*='task-image']", "td.rc-imageselect-tile"):
+            try:
+                tiles = max(tiles, fr.locator(sel).count())
+            except Exception:
+                continue
+        if tiles >= 4:
+            info["kind"] = "grid"
+            info["tiles"] = tiles
+            m = re.search(r"((?:please\s+)?(?:select|click|choose|pick)[^.]{0,120})",
+                          txt, re.I)
+            info["question"] = (m.group(1).strip() if m else txt[:160])
+            return info
+        if info["kind"] == "unknown":
+            info["kind"] = "checkbox"
+            if txt and not info["question"]:
+                info["question"] = txt[:160]
+    if info["kind"] == "unknown":
+        try:
+            txt = re.sub(r"\s+", " ", page.inner_text("body") or "")
+            m = re.search(r"((?:please\s+)?(?:select|click|choose|verify|confirm)[^.]{0,120})",
+                          txt, re.I)
+            if m:
+                info["question"] = m.group(1).strip()[:160]
+        except Exception:
+            pass
+    return info
+
+
+def _captcha_prompt(info, attempt):
+    """Teach-first prompt carrying the REAL question + exactly how to
+    answer this kind of check in chat (or by their own live-screen
+    tap). Example always different from the challenge."""
+    q = str(info.get("question") or "").strip()
+    kind = info.get("kind") or "unknown"
+    teach = CAPTCHA_TEACH_MSG if attempt <= 1 else CAPTCHA_TEACH2_MSG
+    lines = [teach]
+    if q:
+        lines.append(f"Screen lo unna prashna: \"{q}\"")
+    if kind == "grid":
+        n = int(info.get("tiles") or 9)
+        lines.append(
+            f"Idhi photo check: {n} photos unnayi. Photos ni painunchi "
+            "kindhaki, edama nunchi kudi ki 1, 2, 3 ani lekkinchu. "
+            "Prashna ki saraina photos numbers maatrame chat lo cheppu "
+            "— example, idhi nee answer kaadhu: '1 4 7'. Nuvvu cheppina "
+            "numbers boxes ne nene nokki, Verify kuda nene nokkutha. "
+            "Leda live screen lo nuvve photos tap cheyyi.")
+    elif kind == "checkbox":
+        lines.append(
+            "Idhi chinna box check: 'nenu robot kaadhu' ane box undhi. "
+            "Live screen lo aa box ni nuvve tap cheyyi — leda chat lo "
+            "'box tap cheyyi' ani cheppu, nuvvu cheppinatte nene tap "
+            "chestha. Photo prashna vasthe malli nerpinchi adugutha.")
+    elif kind == "text":
+        lines.append(
+            "Screen lo letters/numbers kanipisthayi — avi emito chat lo "
+            "type cheyyi leda voice lo cheppu, nene enter chestha.")
+    else:
+        lines.append(
+            "Live screen chudu — andhulo em cheyyalo chat lo cheppu, "
+            "leda live screen lone nuvve cheyyi; ayyaka 'chesa' ani cheppu.")
+    lines.append(CAPTCHA_ASK_MSG)
+    return " ".join(lines)[:1200]
+
+
+def _enter_captcha_answer(page, info, val):
+    """Enter EXACTLY what the user said. Returns True only when an
+    entry action really happened (text filled / user's tile numbers
+    clicked / user's box-tap instruction clicked). The caller still
+    verifies the challenge is gone (false-pass guard)."""
+    kind = info.get("kind") or "unknown"
+    v = str(val or "").strip()
+    # user says they already did it on the live screen
+    if re.match(r"(?i)^(chesa|chesanu|done|ayindhi|ayindi|complete|ok chesa)\b", v):
+        return True
+    # photo grid: user's tile numbers
+    if kind == "grid":
+        nums = []
+        for tok in re.findall(r"\d{1,2}", v):
+            n = int(tok)
+            if 1 <= n <= 25 and n not in nums:
+                nums.append(n)
+        if not nums:
+            return False
+        clicked = 0
+        try:
+            frames = list(getattr(page, "frames", []) or [])
+        except Exception:
+            frames = []
+        for fr in frames:
+            for sel in (".task-image", ".rc-imageselect-tile",
+                        "[class*='task-image']"):
+                try:
+                    loc = fr.locator(sel)
+                    if loc.count() >= 4:
+                        for n in nums:
+                            if n <= loc.count():
+                                loc.nth(n - 1).click(timeout=3000)
+                                clicked += 1
+                                try:
+                                    page.wait_for_timeout(350)
+                                except Exception:
+                                    pass
+                        break
+                except Exception:
+                    continue
+            if clicked:
+                # Verify / Next / Skip inside the challenge frame
+                for sel in ("button:has-text('Verify')",
+                            "button:has-text('Next')",
+                            "button:has-text('Skip')",
+                            ".button-submit", "#recaptcha-verify-button"):
+                    try:
+                        b = fr.locator(sel).first
+                        if b.count() and b.is_visible():
+                            b.click(timeout=3000)
+                            break
+                    except Exception:
+                        continue
+                break
+        return clicked > 0
+    # checkbox: only on the user's explicit tap instruction
+    if kind == "checkbox" and re.search(
+            r"(?i)\b(tap|click|nokku|nokkeyyi|box)\b", v):
+        try:
+            frames = list(getattr(page, "frames", []) or [])
+        except Exception:
+            frames = []
+        for fr in frames:
+            url = str(getattr(fr, "url", "") or "").lower()
+            if not any(k in url for k in ("hcaptcha", "recaptcha",
+                                          "challenges.cloudflare",
+                                          "turnstile")):
+                continue
+            for sel in ("#checkbox", ".recaptcha-checkbox",
+                        "input[type='checkbox']", "[role='checkbox']",
+                        "label", "body"):
+                try:
+                    loc = fr.locator(sel).first
+                    if loc.count() and loc.is_visible():
+                        loc.click(timeout=3000)
+                        return True
+                except Exception:
+                    continue
+        # main-page checkbox fallback
+        for sel in ("input[type='checkbox'][name*='captcha' i]",
+                    "[class*='cf-turnstile']", ".g-recaptcha",
+                    ".h-captcha"):
+            try:
+                loc = page.locator(sel).first
+                if loc.count() and loc.is_visible():
+                    loc.click(timeout=3000)
+                    return True
+            except Exception:
+                continue
+        return False
+    # text answer (also the generic fallback entry)
+    filled = False
+    for sel in ("input[name*='captcha' i]", "input[id*='captcha' i]",
+                "input[placeholder*='captcha' i]",
+                "input[aria-label*='captcha' i]",
+                "input[name*='challenge' i]", "input[id*='challenge' i]"):
+        try:
+            loc = page.locator(sel).first
+            if loc.count() and loc.is_visible():
+                loc.fill(v)
+                filled = True
+                break
+        except Exception:
+            continue
+    if filled:
+        for sel in ("button:has-text('Verify')", "button:has-text('Continue')",
+                    "button:has-text('Submit')", "button[type='submit']"):
+            try:
+                loc = page.locator(sel).first
+                if loc.count() and loc.is_visible():
+                    loc.click(timeout=3000)
+                    break
+            except Exception:
+                continue
+    return filled
+
+
 def maybe_captcha(page, fallback_est_s=CAPTCHA_FALLBACK_EST_S):
     """Captcha (Ajju 2026-12-18 19:01 + 19:06 teach-first): Julie
     NEVER solves it herself.
     1) Captcha-free alternate sign-in route on the page -> take it.
-    2) Else show the screen directly in Julie chat / WhatsApp
-       (awaiting prompt + live frame) and TEACH first in simple
-       Telugu voice+text: what this screen is, what to look/listen
-       for, how to answer, a small example different from the
-       actual challenge (blind: voice-first, audio slow/repeat,
-       letters with example words; uneducated: no technical words,
-       step by step). Then ask again: "ippudu idhi ela solve
-       cheyali cheppu" — already taught, so user replies by voice
-       or types in chat how to solve / the answer; Julie enters
-       exactly what the user said and proceeds.
-    3) Still cannot ("raadhu")/timeout/wrong -> teach once more
-       simpler / different way and ask again; still cannot ->
-       fallback chain labelled captcha:fallback (alternate route/
-       service, resumable retry, support route) — chain continues,
-       never dead-end, no second person needed."""
+    2) Else show the REAL question in chat/WhatsApp (prompt carries
+       the challenge text + a fresh live frame) and TEACH first in
+       simple Telugu, then ask again. The user answers in chat
+       (text / photo numbers / box-tap instruction) or taps it
+       themselves on the live screen; Julie enters exactly what the
+       user said and proceeds.
+    3) Raadhu/timeout twice, or entered answers that never clear the
+       check -> fallback chain labelled captcha:fallback, never a
+       dead end. Checkbox->grid->second-grid rounds each get their
+       own teach+ask (dec22 wall-B)."""
     if not _captcha_visible(page):
         return True
     if _try_alternate_signin_route(page):
@@ -1101,51 +1358,48 @@ def maybe_captcha(page, fallback_est_s=CAPTCHA_FALLBACK_EST_S):
                  "Captcha leni vere vidhanam dorikindhi — aa vidhanam lone mundhuku velthunna, nuvvu em cheyyalsina pani ledhu.",
                  page.url or "", reason="captcha")
         return True
-    prompts = (CAPTCHA_TEACH_MSG + " " + CAPTCHA_ASK_MSG, CAPTCHA_TEACH2_MSG)
-    for attempt in (1, 2):
-        r = await_user_input(page, "captcha", prompts[attempt - 1], attempt=attempt)
+    cannot = 0
+    entered = 0
+    for attempt in range(1, ASK_MAX_ATTEMPTS_CAPTCHA + 1):
+        info = _captcha_challenge_info(page)
+        try:
+            tc_post_frame(page, force=True, fast=True)
+        except Exception:
+            pass
+        r = await_user_input(
+            page, "captcha", _captcha_prompt(info, attempt),
+            attempt=attempt,
+            clear_check=lambda: not _captcha_visible(page))
         if r.get("stopped"):
             raise SetupSafetyStop("captcha:fallback",
                 "Pani save chesa. Nene vere vidhanam lo chestha — vere sign-in route, leda ade pani chese vere service. Nuvvu aagipovu.")
         val = str(r.get("value") or "").strip()
+        if val == "__cleared__":
+            return True  # user's own live-screen tap cleared it
         if r.get("timeout") or val == "__cannot__" or not val:
-            if captcha_next_step(attempt, fallback_est_s) == "teach-again":
-                # Teach once more, simpler / different way — only
-                # because it is faster than the fallback route.
+            cannot += 1
+            if cannot < 2 and captcha_next_step(cannot, fallback_est_s) == "teach-again":
                 continue
             raise SetupSafetyStop("captcha:fallback",
                 "Parledhu — chaduvu neeku addu kaakudadhu. Nene vere vidhanam lo chesthunna: vere sign-in route, leda ade pani chese vere service, leda konchem sepu tarvatha malli try. Pani save chesa, nuvvu aagipovu, ikkade cheptha.")
-        # Julie enters exactly what the USER said (voice transcribed
-        # or typed in chat) herself.
-        filled = False
-        for sel in ("input[name*='captcha' i]", "input[id*='captcha' i]",
-                    "input[placeholder*='captcha' i]", "input[aria-label*='captcha' i]"):
-            try:
-                loc = page.locator(sel).first
-                if loc.count() and loc.is_visible():
-                    loc.fill(val); filled = True; break
-            except Exception:
-                continue
-        if filled:
-            for sel in ("button:has-text('Verify')", "button:has-text('Continue')",
-                        "button:has-text('Submit')", "button[type='submit']"):
-                try:
-                    loc = page.locator(sel).first
-                    if loc.count() and loc.is_visible():
-                        loc.click(timeout=3000); break
-                except Exception:
-                    continue
-            try: page.wait_for_timeout(2500)
-            except Exception: pass
-        # False-pass guard (Ajju 19:08): pass ONLY when the user's
-        # answer was really entered AND the challenge is really gone.
-        # Answer not entered, or challenge still there = no pass,
-        # no false claim — teach again if faster, else fallback.
-        if filled and not _captcha_visible(page):
+        entered += 1
+        did_enter = _enter_captcha_answer(page, info, val)
+        try:
+            page.wait_for_timeout(3000)
+        except Exception:
+            pass
+        # False-pass guard: pass ONLY when the user's answer was
+        # really entered AND the challenge is really gone.
+        try:
+            gone = not _captcha_visible(page)
+        except SetupSafetyStop:
+            gone = False
+        if did_enter and gone:
             return True
-        if captcha_next_step(attempt, fallback_est_s) == "fallback":
+        if entered >= 4:
             break
-        # Wrong/not-entered -> loop teaches once more, simpler.
+        # Still there: a new round (grid after checkbox, second grid)
+        # or a wrong answer — teach+ask again with the fresh question.
     raise SetupSafetyStop("captcha:fallback",
         "Parledhu — nene vere vidhanam lo chesthunna: vere sign-in route, leda ade pani chese vere service. Pani save chesa, nuvvu aagipovu.")
 

@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-22-integrate-33";
+const JULIE_BUILD = "2026-12-22-integrate-34";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -22963,7 +22963,12 @@ async function appSetupUser(req, env, u, p, body, lang) {
     // v39: the exact user step, when the run is waiting on one — kind +
     // the page to open + the one plain line. The app renders this instead
     // of a bare "Setup running…". Additive field; older app builds ignore it.
-    const action = (cur && cur.state === "paused") ? { kind: cur.pauseReason || "email", url: cur.url || "", label: setupPauseLine(cur.pauseReason || "email", lang), tc: !!cur.tc } : null;
+    const action = (cur && cur.state === "paused") ? { kind: cur.pauseReason || "email", url: cur.url || "", label: setupPauseLine(cur.pauseReason || "email", lang), tc: !!cur.tc || (cur.awaiting && cur.awaiting.kind === "captcha"),
+      // dec22 wall-B: the teach-first ask itself rides status, so the
+      // app/chat surface shows the REAL question + how to answer,
+      // not only a generic "captcha" label (history/WA already get
+      // the prompt; the live frame is setup/tc).
+      awaiting: cur.awaiting ? { kind: cur.awaiting.kind, prompt: cur.awaiting.prompt || "", provider: cur.awaiting.provider || cur.provider || "", expires: cur.awaiting.expires || 0, attempts: cur.awaiting.attempts || 1 } : null } : null;
     const autoLog = await autoLogRead(env, u.n).catch(() => []);
     const obS = await onboardGet(env, u.n).catch(() => null);
     const cmS = await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 }));
