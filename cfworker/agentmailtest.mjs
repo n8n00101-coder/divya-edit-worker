@@ -41,7 +41,7 @@ for (const p of ctx.ps) await p;
 const groqOrder = await call("POST", "/api/chat", { text: "Groq okkate target, nuvve account create chesi API key create chesi seal chesi verify chesi naa keys lo add cheyu, vere provider vaddu", lang: "te" }, su.json.token);
 ck("groq order setup-runner", groqOrder.json && groqOrder.json.executor === "setup-runner", JSON.stringify(groqOrder.json).slice(0, 300));
 const groqJob = [...store.entries()].filter(([k]) => k.startsWith("setupjob:")).map(([, v]) => JSON.parse(v)).find(j => j.provider === "groq");
-ck("groq job gmail-connect preflight (wall-A: agentmail.to silent reject proven)", !!groqJob && groqJob.mailVia === "gmail-connect-needed", JSON.stringify(groqJob && { email: groqJob.email, mailVia: groqJob.mailVia }));
+ck("groq job gmail-connect preflight (dec22 22:34 live: agentmail inbox count 0 tries 23, silent-reject proven)", !!groqJob && groqJob.mailVia === "gmail-connect-needed", JSON.stringify(groqJob && { email: groqJob.email, mailVia: groqJob.mailVia }));
 await call("POST", "/api/setup/runner/result?job=" + (dispatchInputs && dispatchInputs.job), { provider: "groq", status: "failed", reason: "rig terminal" }, "", { "x-runner-key": "test-runner" });
 for (const p of ctx.ps) await p;
 const cohereOrder = await call("POST", "/api/chat", { text: "Cohere okkate target, nuvve account create chesi API key create chesi seal chesi verify chesi naa keys lo add cheyu, vere provider vaddu", lang: "te" }, su.json.token);

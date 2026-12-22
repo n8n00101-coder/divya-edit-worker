@@ -24004,12 +24004,11 @@ async function setupStartNext(env, n) {
       // dec22 18:04 builder live: Cohere mail agentmail.to inbox count 0 tries 18+ (feed ok, domain silent-reject) -> cohere joins gmail-connect preflight below.
       if (nextId === "voyage" && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
       else if (nextId === "voyage" && /^[^@\s]+\+[^@\s]*@[^@\s]+$/.test(rec.email || "")) { rec.email = rec.email.replace(/\+[^@\s]*@/, "@"); if (!hasGmail) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; } }
-      // dec22 22:34 builder: Groq agentmail route never actually tried
-      // (preflight assumption only; no silent-reject evidence like
-      // Cohere/OpenRouter) -> with Julie's own inbox, Groq falls
-      // through to the agentmail branch below; without an inbox it
-      // still pauses on Gmail-connect.
-      else if (!hasGmail && (["openrouter", "cohere"].includes(nextId) || (nextId === "groq" && !inboxAm))) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; }
+      // dec22 22:34 builder live proof: Groq agentmail route tried
+      // order-only, verification mail never landed (inbox count 0,
+      // mailTries 23) -> Groq joins OpenRouter/Cohere silent-reject
+      // evidence; Gmail-connect pause is the correct route.
+      else if (!hasGmail && ["openrouter", "groq", "cohere"].includes(nextId)) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; }
       else if (!hasGmail && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
     } catch {}
   }
