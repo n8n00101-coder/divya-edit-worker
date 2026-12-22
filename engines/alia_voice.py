@@ -24,19 +24,19 @@ def synth(sentences, workdir, speed=1.2):
     for start in range(0, len(sentences), 2):
         batch = sentences[start:start + 2]
         last = None
-        for attempt in range(8):
+        for attempt in range(5):
             try:
                 body = json.dumps({"voice": "te_alia", "speed": speed,
                                    "parts": batch})
                 r = subprocess.run(
-                    ["curl", "-sS", "--retry", "2", "-X", "POST",
+                    ["curl", "-sS", "--max-time", "40", "-X", "POST",
                      "https://www.cliputils.com/api/tts/speak",
                      "-H", "Content-Type: application/json",
                      "-H", "x-page: telugu-text-to-speech",
                      "-H", "Origin: https://www.cliputils.com",
                      "-H", "Referer: https://www.cliputils.com/telugu-text-to-speech",
                      "-H", "User-Agent: Mozilla/5.0", "-d", body],
-                    capture_output=True, text=True, timeout=60)
+                    capture_output=True, text=True, timeout=45)
                 clips = json.loads(r.stdout)["clips"]
                 assert len(clips) >= len(batch)
                 for i, c in enumerate(clips[:len(batch)]):
@@ -47,7 +47,7 @@ def synth(sentences, workdir, speed=1.2):
             except Exception as e:  # busy/503: wait, retry SAME voice
                 last = e
                 print(f"alia retry batch {start} attempt {attempt}: {e}", flush=True)
-                time.sleep(6)
+                time.sleep(5)
         else:
             raise RuntimeError(f"Alia te_alia route failed batch {start}: {last}")
     beats, t = [], 0.25
