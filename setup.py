@@ -2470,6 +2470,9 @@ def test_key(provider, key):
         if provider == "huggingface":
             r = httpx.get("https://huggingface.co/api/whoami-v2", headers={"Authorization": f"Bearer {key}"}, timeout=20)
             return r.status_code == 200
+        if provider == "newsapi":
+            r = httpx.get("https://newsapi.org/v2/top-headlines", params={"country": "us", "pageSize": 1}, headers={"X-Api-Key": key}, timeout=20)
+            return r.status_code == 200
         if provider == "vercel":
             r = httpx.get("https://api.vercel.com/v2/user", headers={"Authorization": f"Bearer {key}"}, timeout=20)
             return r.status_code == 200
@@ -2702,7 +2705,14 @@ def goto(page, url, timeout=30000, tries=2):  # dec22: 3x60s retries burned the 
                 return False
             timeout = min(timeout, max(5000, int(left * 1000)))
         try:
-            page.goto(url, wait_until="domcontentloaded", timeout=timeout)
+            # dec23 loop0304 (NewsAPI): domcontentloaded hang ayina page
+            # form render avthundhi — commit-first, domcontentloaded
+            # short wait non-fatal, body check kinda decide chesthundhi.
+            page.goto(url, wait_until="commit", timeout=timeout)
+            try:
+                page.wait_for_load_state("domcontentloaded", timeout=min(10000, timeout))
+            except Exception:
+                print(f"goto domcontentloaded hang for {url} — body check tho decide chesthunna")
             # dec22: the egress proxy can answer with a policy_denied
             # JSON body instead of the provider page. That is not a
             # provider form that will appear by waiting — fail fast
@@ -2716,10 +2726,34 @@ def goto(page, url, timeout=30000, tries=2):  # dec22: 3x60s retries burned the 
                 _GOTO_POLICY_DENIED[0] = True
                 _GOTO_FAILED_HOSTS[host] = _GOTO_FAILED_HOSTS.get(host, 0) + 1
                 return False
+            if len(_txt.strip()) < 20:
+                # commit ayindhi kaani body blank — stall, retry cheyu
+                try:
+                    page.wait_for_timeout(3000)
+                    _txt = (page.inner_text("body") or "")[:400]
+                except Exception:
+                    _txt = ""
+                if len(_txt.strip()) < 20:
+                    raise TimeoutError("blank body after commit")
             dismiss_cookie_banner(page)  # v96: standard page-prep — no consent sheet rides the run
             return True
         except Exception as e:
             print(f"goto attempt {attempt}/{tries} failed for {url}: {e}")
+            # dec23 loop0304 (NewsAPI): page HTML+form render ayindhi
+            # (curl 200, commit 200, inputs unnayi) kaani oka hanging
+            # subresource valla domcontentloaded eppudu fire avvaledu —
+            # goto timeout tho usable page ni fail chesindhi. Timeout
+            # ayina same-host page lo real body text unte loaded ga
+            # theesko; policy-denied/blank page ki ee door ledhu.
+            try:
+                _u = (page.url or "").lower()
+                _t = (page.inner_text("body") or "").strip()
+                if host.lower() in _u and len(_t) > 80 and '"policy_denied"' not in _t[:400]:
+                    print(f"goto loaded-enough for {url}: domcontentloaded hang, body {len(_t)} chars")
+                    dismiss_cookie_banner(page)
+                    return True
+            except Exception:
+                pass
             _GOTO_FAILED_HOSTS[host] = _GOTO_FAILED_HOSTS.get(host, 0) + 1
             if attempt < tries:
                 page.wait_for_timeout(2000)
@@ -5951,6 +5985,12 @@ FLOWS = {
                "keys_url": "https://railway.com/account/tokens", "flow": "email",
                "keys_nav": ["Tokens", "Create Token"],
                "key_patterns": [r"\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b"]},
+    # dec23 loop0304: NewsAPI free tier, no card, email signup; key on
+    # account page after register, verified by a real headlines call.
+    "newsapi": {"name": "NewsAPI", "url": "https://newsapi.org/register",
+               "login_url": "https://newsapi.org/login",
+               "keys_url": "https://newsapi.org/account", "flow": "email",
+               "key_patterns": [r"\b([0-9a-f]{32})\b"]},
     "github": {"name": "GitHub", "url": "https://github.com/signup",
                "login_url": "https://github.com/login",
                "keys_url": "https://github.com/settings/tokens", "flow": "github",
