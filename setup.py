@@ -2981,6 +2981,25 @@ def flow_email_signup(page, job, cfg):
                 return _stopped()
             if code is None:
                 _fill_identity_fields(page, job)
+                if mode2 == "email-first" and not ctrls2.get("password"):
+                    # dec22 loop0704 Tavily primary GH: email step tarvatha
+                    # identifier page lone undhi, password field raledhu —
+                    # Auth0 identifier submit okkasari advance avvakapovachu
+                    # (challenge widget late load). Email malli fill chesi
+                    # okka re-submit try cheyu, tarvatha ne honest fail.
+                    fill(page, _AUTH_EMAIL, email)
+                    tick_consent(page, job)
+                    click_submit(page)
+                    page.wait_for_timeout(4000)
+                    maybe_captcha(page)
+                    if check_stop():
+                        return _stopped()
+                    ctrls2 = wait_for_auth_form(page, cfg, timeout_s=20) or ctrls2
+                    if ctrls2.get("stopped"):
+                        return _stopped()
+                    err = _submit_error(page)
+                    if err:
+                        return _fail(f"{name} signup error: {err} (step: signup form).")
                 if not fill(page, _AUTH_PASS, password):
                     # dec21 tavily2249: Auth0 security-challenge load
                     # fail leaves the identifier page unchanged — name
@@ -2990,7 +3009,12 @@ def flow_email_signup(page, job, cfg):
                                          "couldn't load the security",
                                          "couldn’t load the security"]):
                         return _fail(f"{name} signup security challenge load avvaledu — captcha/security check wall (step: signup form, security challenge). Vere route/runner egress tho malli try cheyyali.")
-                    return _fail(f"{name} signup form lo password field kanipinchaledu (step: signup form). Take Control tho try cheyyi.")
+                    try:
+                        _btns = [b.strip()[:40] for b in page.locator("button").all_inner_texts() if b.strip()][:12]
+                        print(f"auth-page evidence {name}: url={page.url} buttons={_btns} inputs={page.locator('input').count()}", flush=True)
+                    except Exception:
+                        pass
+                    return _fail(f"{name} signup form lo password field kanipinchaledu — identifier page advance avvaledu (step: signup form). Take Control tho try cheyyi.")
                 tick_consent(page, job)
                 click_submit(page)
                 page.wait_for_timeout(4000)
@@ -3102,7 +3126,7 @@ def flow_email_signup(page, job, cfg):
         click(page, ["button:has-text('Create')", "button:has-text('New key')", "button:has-text('Generate')", "button:has-text('Create API key')", "button:has-text('Create key')"])
         page.wait_for_timeout(4000)
         key = extract_key(page, cfg["key_patterns"])
-    if not key and cfg.get("key_modal_name"):
+    if not key:  # dec22 loop0549 SambaNova: modal-name door cfg flag lekunda kuda — dialog unte name+confirm try cheyu
         # W9: the Create click only OPENED a modal whose key-name
         # field is required — the real Create stays disabled until a
         # name is typed, so no key ever appears (OpenRouter's
@@ -3141,7 +3165,13 @@ def flow_email_signup(page, job, cfg):
     try:
         _u = page.url or ""
         _btns = [b.strip()[:40] for b in page.locator("button").all_inner_texts() if b.strip()][:12]
-        print(f"key-page evidence {cfg['name']}: url={_u} buttons={_btns}", flush=True)
+        _inp = page.locator("input").count()
+        _dlg = page.locator("[role='dialog']").count()
+        print(f"key-page evidence {cfg['name']}: url={_u} buttons={_btns} inputs={_inp} dialogs={_dlg}", flush=True)
+        if _u.startswith("chrome-error://"):
+            # dec22 loop0549 SambaNova retest: egress stall chrome-error
+            # page ni layout ani tappu label veyyaku — site-load wall exact.
+            return _fail(f"{cfg['name']} API keys page load avvaledu — site open avvaledu (step: api-key page, {cfg['keys_url']}). Take Control tho try cheyyi.", extra={"no_retry": True})
         if any(s in _u for s in ("sign-in", "sign-up", "login")) or _page_says(page, VERIFY_NEEDLES):
             return _fail(_verify_fail_msg(cfg["name"]), extra={"no_retry": True})
     except Exception:
