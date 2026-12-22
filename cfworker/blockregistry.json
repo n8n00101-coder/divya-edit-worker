@@ -348,11 +348,11 @@
    "out": [
     "mini steps proof"
    ],
-   "proof": "none",
+   "proof": "rig",
    "purpose": "Phone mini screen: Julie open/tap/type/search/play, main screen touch cheyyakudadhu",
-   "status": "missing",
-   "test": null,
-   "version": 0,
+   "status": "partial",
+   "test": "node cfworker/minipanetest.mjs",
+   "version": 1,
    "edge": {
     "input": [
      "phone task"
@@ -361,8 +361,8 @@
      "mini steps proof"
     ],
     "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
-    "test": "missing: gate pending, ready claim ledhu",
-    "version": 0,
+    "test": "minipane rig + MiniLogic java rig 14/14; dummy/phone proof pending",
+    "version": 1,
     "plug": "codepuzzle-edge-v1"
    }
   },
@@ -502,6 +502,35 @@
     "plug": "codepuzzle-edge-v1"
    },
    "zeroError": "contract+badinput+confirm-gate+seal+plug rig 26/26 Dec23; phone proof kaadhu"
+  },
+  {
+   "in": [
+    "paid app order"
+   ],
+   "name": "paid-app-verdict",
+   "out": [
+    "verdict YES/KINDA/NOT REALLY",
+    "action build-free/build-part/honest-wall"
+   ],
+   "proof": "rig+site-scan",
+   "purpose": "Paid subscription mundhu canivibecodeit verdict check; YES free build, KINDA sagam honest, NOT REALLY wall",
+   "status": "ready",
+   "test": "node cfworker/paidappverdicttest.mjs",
+   "version": 1,
+   "edge": {
+    "input": [
+     "paid app order"
+    ],
+    "output": [
+     "verdict",
+     "action"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "node cfworker/paidappverdicttest.mjs",
+    "version": 1,
+    "plug": "codepuzzle-edge-v1"
+   },
+   "zeroError": "contract+badinput pass Dec23"
   }
  ],
  "rule": "Idea vasthe Julie plan = tested blocks select + assemble + chinna glue maatrame kottha code. Glue kuda gate test. Block proof level kanna ekkuva claim ledhu.",
