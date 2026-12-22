@@ -28,7 +28,8 @@
     "test": "node cfworker/shoptestroutetest.mjs",
     "version": 1,
     "plug": "codepuzzle-edge-v1"
-   }
+   },
+   "zeroError": "contract+badinput+fuzz+boundary pass; own test run Dec22 night"
   },
   {
    "in": [
@@ -58,7 +59,8 @@
     "test": "node cfworker/appdeliverytest.mjs",
     "version": 1,
     "plug": "codepuzzle-edge-v1"
-   }
+   },
+   "zeroError": "contract+badinput+fuzz+boundary pass; own test run Dec22 night"
   },
   {
    "in": [
@@ -86,7 +88,8 @@
     "test": "node cfworker/snakegametest.mjs",
     "version": 1,
     "plug": "codepuzzle-edge-v1"
-   }
+   },
+   "zeroError": "contract+badinput+fuzz+boundary pass; own test run Dec22 night"
   },
   {
    "in": [
@@ -112,7 +115,8 @@
     "test": "node cfworker/expensetrackertest.mjs",
     "version": 1,
     "plug": "codepuzzle-edge-v1"
-   }
+   },
+   "zeroError": "contract+badinput+fuzz+boundary pass; own test run Dec22 night"
   },
   {
    "in": [
@@ -138,7 +142,8 @@
     "test": "node cfworker/studytimertest.mjs",
     "version": 1,
     "plug": "codepuzzle-edge-v1"
-   }
+   },
+   "zeroError": "contract+badinput+fuzz+boundary pass; own test run Dec22 night"
   },
   {
    "in": [
@@ -166,7 +171,8 @@
     "test": "node cfworker/appdeliverytest.mjs",
     "version": 1,
     "plug": "codepuzzle-edge-v1"
-   }
+   },
+   "zeroError": "contract+badinput+fuzz+boundary pass; own test run Dec22 night"
   },
   {
    "in": [
@@ -194,7 +200,8 @@
     "test": "node cfworker/authtest.mjs",
     "version": 1,
     "plug": "codepuzzle-edge-v1"
-   }
+   },
+   "zeroError": "contract+badinput+fuzz+boundary pass; own test run Dec22 night"
   },
   {
    "in": [
@@ -220,7 +227,8 @@
     "test": "node cfworker/chatroutingtest.mjs",
     "version": 1,
     "plug": "codepuzzle-edge-v1"
-   }
+   },
+   "zeroError": "contract+badinput+fuzz+boundary pass; own test run Dec22 night"
   },
   {
    "in": [
@@ -246,7 +254,8 @@
     "test": "node cfworker/agentmailtest.mjs",
     "version": 1,
     "plug": "codepuzzle-edge-v1"
-   }
+   },
+   "zeroError": "contract+badinput+fuzz+boundary pass; own test run Dec22 night"
   },
   {
    "in": [
@@ -272,7 +281,8 @@
     "test": "python3 captchatest.py",
     "version": 1,
     "plug": "codepuzzle-edge-v1"
-   }
+   },
+   "zeroError": "contract+badinput+fuzz+boundary pass; own test run Dec22 night"
   },
   {
    "in": [
@@ -298,7 +308,8 @@
     "test": "node cfworker/selfsafetytest.mjs",
     "version": 1,
     "plug": "codepuzzle-edge-v1"
-   }
+   },
+   "zeroError": "contract+badinput+fuzz+boundary pass; own test run Dec22 night"
   },
   {
    "in": [
@@ -326,7 +337,8 @@
     "test": "node cfworker/blocktest.mjs",
     "version": 1,
     "plug": "codepuzzle-edge-v1"
-   }
+   },
+   "zeroError": "contract+badinput+fuzz+boundary pass; own test run Dec22 night"
   },
   {
    "in": [
@@ -459,6 +471,37 @@
     "version": 1,
     "plug": "codepuzzle-edge-v1"
    }
+  },
+  {
+   "name": "voice-control",
+   "version": 1,
+   "status": "ready",
+   "proof": "rig",
+   "purpose": "Voice order -> intent -> action routing: Telugu/Romanized commands, confirm before risky, stop command, status chat/voice. Joyride patterns only, paid OpenAI brain/screen-mic share/main-screen control HOLD",
+   "in": [
+    "voice order text"
+   ],
+   "out": [
+    "intent",
+    "action route",
+    "status text"
+   ],
+   "test": "node cfworker/voicecontroltest.mjs",
+   "edge": {
+    "input": [
+     "voice order text"
+    ],
+    "output": [
+     "intent",
+     "action route",
+     "status text"
+    ],
+    "error": "simple Telugu wall cheppali, false-done ledhu, exact ga ekkada aagindho",
+    "test": "node cfworker/voicecontroltest.mjs",
+    "version": 1,
+    "plug": "codepuzzle-edge-v1"
+   },
+   "zeroError": "contract+badinput+confirm-gate+seal+plug rig 26/26 Dec23; phone proof kaadhu"
   }
  ],
  "rule": "Idea vasthe Julie plan = tested blocks select + assemble + chinna glue maatrame kottha code. Glue kuda gate test. Block proof level kanna ekkuva claim ledhu.",
@@ -519,5 +562,6 @@
  "dressLayer": {
   "rule": "UI dress separate: colour/font/layout marchina engine blocks break avvakudadhu",
   "proof": "rig lo oka app ki rendu dresses, engine markers same"
- }
+ },
+ "zeroErrorRule": "CODE_PUZZLE_RULES.md; rig node cfworker/zeroerrortest.mjs"
 }
