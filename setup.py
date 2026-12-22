@@ -1386,6 +1386,27 @@ def fill(page, selectors, value, timeout=8000):
     return False
 
 
+def fill_passwords(page, value, timeout=8000):
+    """Fill EVERY visible password field (password + confirm).
+    dec22 fireworks0734: fill() stops at the first field, so a signup
+    form with a confirm-password box submitted with confirm empty and
+    the provider rejected it. Returns True if at least one filled."""
+    filled = False
+    try:
+        loc = page.locator("input[type='password']")
+        for i in range(min(loc.count(), 5)):
+            el = loc.nth(i)
+            try:
+                if el.is_visible():
+                    el.fill(value, timeout=timeout)
+                    filled = True
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return filled or fill(page, _AUTH_PASS, value, timeout=timeout)
+
+
 def human_move(page, x, y):
     """Move the agent cursor to (x, y) in visible steps (v88 H2 — Ajju:
     the live view must LOOK like Muse working, cursor travelling to
@@ -1521,6 +1542,23 @@ def _submit_error(page):
                        "something went wrong", "is required", "must be at least"):
             i = low.find(phrase)
             if i >= 0:
+                # dec22 fireworks0734: Clerk-style signup pages render the
+                # password REQUIREMENT checklist ("Password must be at
+                # least 8 characters") as static hint text even when the
+                # filled password satisfies it — scraping it failed a
+                # correct 16-char fill as a signup error. Only treat it
+                # as an error when no visible password field actually
+                # holds 8+ characters.
+                if phrase == "must be at least":
+                    try:
+                        lens = page.evaluate(
+                            "() => [...document.querySelectorAll(\"input[type='password']\")]"
+                            ".filter(e => e.offsetParent !== null)"
+                            ".map(e => (e.value || '').length)")
+                        if lens and max(lens) >= 8:
+                            continue
+                    except Exception:
+                        pass
                 start = max(0, txt.rfind(". ", 0, i) + 2 if txt.rfind(". ", 0, i) >= 0 else max(0, i - 60))
                 return txt[start:i + 140].strip()[:200]
     except Exception:
@@ -3014,7 +3052,7 @@ def flow_email_signup(page, job, cfg):
                     err = _submit_error(page)
                     if err:
                         return _fail(f"{name} signup error: {err} (step: signup form).")
-                if not fill(page, _AUTH_PASS, password):
+                if not fill_passwords(page, password):
                     # dec21 tavily2249: Auth0 security-challenge load
                     # fail leaves the identifier page unchanged — name
                     # that exact wall, not a generic missing field.
@@ -3036,7 +3074,7 @@ def flow_email_signup(page, job, cfg):
     elif mode == "email-password":
         _fill_identity_fields(page, job)
         ok = fill(page, _AUTH_EMAIL, email)
-        ok = fill(page, _AUTH_PASS, password) and ok
+        ok = fill_passwords(page, password) and ok
         if not ok:
             return _fail(f"{name} signup form kanipinchaledu — site layout marindhi (step: signup form). Take Control tho try cheyyi.")
         tick_consent(page, job)
