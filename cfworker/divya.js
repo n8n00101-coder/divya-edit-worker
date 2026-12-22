@@ -24092,6 +24092,35 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
   // runner endpoints that do NOT belong to a setupjob record — they
   // serve the ccmsg queue (see ccRoute). Auth checked immediately
   // above (runner key, or the bridge-only key on these two paths).
+  // dec22 loop2049: local queue discovery+claim. LOCAL_RUNNER hosts queue
+  // localvideo:/localagent: records but nothing could discover them, so
+  // Love-long/plugin jobs sat queued forever (start pass, execution never).
+  // Runner-key only; claim marks claimed (stale >45min re-served), done deletes.
+  if (p === "setup/runner/localqueue" && req.method === "POST") {
+    if (body && body.done) {
+      const dj = String(body.done).replace(/[^a-z0-9]/gi, "").slice(0, 40);
+      const dk = body.kind === "agent" ? "localagent" : "localvideo";
+      if (dj) await env.KV.delete(`${dk}:${dj}`).catch(() => {});
+      return Response.json({ ok: true, done: dj });
+    }
+    const now = Date.now(); const cand = [];
+    for (const [kind, prefix] of [["video", "localvideo:"], ["agent", "localagent:"]]) {
+      const list = await env.KV.list({ prefix }).catch(() => ({ keys: [] }));
+      for (const k of (list.keys || [])) {
+        const r0 = parseRec(await env.KV.get(k.name).catch(() => null));
+        if (!r0 || !r0.job) continue;
+        if (r0.state === "queued" || (r0.state === "claimed" && now - (r0.claimedAt || 0) > 45 * 60 * 1000)) cand.push({ kind, rec: r0 });
+      }
+    }
+    cand.sort((a, b) => (a.rec.at || 0) - (b.rec.at || 0));
+    if (!cand.length) return Response.json({ ok: true, job: null, queued: 0 });
+    const pick = cand[0];
+    if (body && body.claim) {
+      pick.rec.state = "claimed"; pick.rec.claimedAt = now;
+      await env.KV.put(`${pick.kind === "agent" ? "localagent" : "localvideo"}:${pick.rec.job}`, JSON.stringify(pick.rec), { expirationTtl: 86400 });
+    }
+    return Response.json({ ok: true, kind: pick.kind, job: pick.rec.job, queued: cand.length });
+  }
   if (p === "setup/runner/ccpull" && req.method === "POST") {
     // Oldest pending messages first; each returned message is
     // marked "picked" in the same write, so a second pull never
