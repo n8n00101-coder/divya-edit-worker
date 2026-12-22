@@ -310,8 +310,10 @@ def ensure_deps(root, base, log=print):
                 for n in names:
                     if n in DEP_PACKAGES:
                         wanted.add(n)
-    missing = [DEP_PACKAGES[n] for n in sorted(wanted)
-               if importlib.util.find_spec(n) is None]
+    # Always install into .deps: runner deps may live in user-site
+    # (~/.local) which the child's sandbox HOME cannot see (Dec 22:
+    # find_spec saw numpy, child still ModuleNotFoundError).
+    missing = [DEP_PACKAGES[n] for n in sorted(wanted)]
     if not missing:
         return None, []
     deps_dir = os.path.join(base, ".deps")
