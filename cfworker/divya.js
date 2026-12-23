@@ -7596,7 +7596,7 @@ function setupGuideReply(lang) {
 // paragraph remains only for provider-less setup questions.
 const TE_MIX_RX = /\b(chesi|chesko|chesa|unnava|unnav|unnaava|ayyi|ayi|enti|emiti|ela|eppudu|inka|ledhu|ledu|kaadhu|kadhu|tho|naaku|neeku|nenu|nuvvu|malli|ippudu|avuthund|avuthundi|chesthunna|chesthunnav|cheppu|kavali|unnaya|unnayi|ayindha|ayyindha)\b/i;
 const teMixText = t => TE_MIX_RX.test(String(t || ""));
-const SETUP_PROVIDER_ALIASES = { "hugging face": "huggingface", "google ai studio": "gemini", "ai studio": "gemini" };
+const SETUP_PROVIDER_ALIASES = { "hugging face": "huggingface", "google ai studio": "gemini", "ai studio": "gemini", "alpha vantage": "alphavantage", "news api": "newsapi", "assembly ai": "assemblyai", "eleven labs": "elevenlabs", "agent mail": "agentmail", "fire crawl": "firecrawl", "open router": "openrouter", "samba nova": "sambanova" }; // dec23 loop0919 live: "Alpha Vantage" spaced name missed -> 34-provider queue, one-by-one break
 function setupProviderInText(text) {
   const t = " " + String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, " ") + " ";
   for (const a of Object.keys(SETUP_PROVIDER_ALIASES)) if (t.includes(" " + a + " ")) return SETUP_PROVIDER_ALIASES[a];
