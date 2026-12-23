@@ -669,6 +669,11 @@ def launch_browser(p):
     # proxy explicit ga ivvali (env proxy browser theesukodhu, ERR_TUNNEL/
     # ERR_SSL wall). Proxy creds env lone, print cheyyamu.
     kw = {}
+    # dec23 loop1604: egress proxy venaka konni hosts HTTP/2 stream refuse
+    # chesthayi (weatherapi ERR_HTTP2_SERVER_REFUSED_STREAM, commit stall);
+    # --disable-http2 tho commit avthundhi. Env-gated, default off.
+    if os.environ.get("SETUP_DISABLE_HTTP2") == "1":
+        kw["args"] = ["--disable-http2"]
     _px = os.environ.get("SETUP_PROXY") or os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy") or ""
     if _px:
         try:
