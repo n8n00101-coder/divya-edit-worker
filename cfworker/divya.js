@@ -9124,14 +9124,14 @@ async function waRunRestStart(env, user, kind) {
 // the account record held all along. A WA chain's phone needs no
 // lookup at all: the user is messaging from that very number.
 async function waIdentityFor(env, user, email) {
-  let name = "", phone = "";
+  let name = "", phone = "", company = "";
   const cands = [];
   try { const a = await acctFind(env, user); if (a) cands.push(a); } catch {}
   if (email) { try { const a = await acctFind(env, email); if (a && !cands.includes(a)) cands.push(a); } catch {} }
-  for (const a of cands) { if (!name && a.name) name = String(a.name); if (!phone && (a.phone || a.pphone)) phone = String(a.phone || a.pphone); }
+  for (const a of cands) { if (!name && a.name) name = String(a.name); if (!phone && (a.phone || a.pphone)) phone = String(a.phone || a.pphone); if (!company && a.company) company = String(a.company); }
   if (!name) { try { const um = JSON.parse((await env.KV.get(`umem:${user}`)) || "null") || {}; if (um.name) name = String(um.name); } catch {} }
   if (!phone && /^\d{7,15}$/.test(String(user))) phone = String(user);
-  return { name: name.slice(0, 60), phone: phone.slice(0, 20) };
+  return { name: name.slice(0, 60), phone: phone.slice(0, 20), company: company.slice(0, 80) }; // dec23 loop0949: AlphaVantage org-required wall — user company profile nunchi runner ki vellali, invent cheyyakudadhu
 }
 async function waRetryStart(env, user, ids, label) {
   let fin = parseRec(await env.KV.get(`setupdone:${user}`));
@@ -9273,7 +9273,7 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   try { await env.KV.put(`upass:${user}`, JSON.stringify({ ct: await sealKey(env, user, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {}
   const idn = await waIdentityFor(env, user, email).catch(() => ({ name: "", phone: "" }));
   const wtConsent = parseRec(await env.KV.get(`wholetaskconsent:${user}`).catch(() => null));
-  const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, startId: null, via: "wa", reportInline: true, termsConsent: !!((wtConsent && wtConsent.termsConsent === true) || (opts.runnerSingle && ids.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(ids[0]) && scoped && (validScopedChatConsent(scoped, "keys") || validScopedChatConsent(scoped, "account")))), explicitSingle: !!(opts.runnerSingle && ids.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(ids[0])), hostOrigin: String(opts.hostOrigin || globalThis.__julieSelfOrigin || "") }; // dec21 route-D: dispatch host rides the chain so runner callbacks return here // dec20 route-B/F: one-provider explicit order (Ajju okkoatiga) may drive the server-side setup browser; multi-provider chains stay safe-gated
+  const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, userCompany: idn.company || "", startId: null, via: "wa", reportInline: true, termsConsent: !!((wtConsent && wtConsent.termsConsent === true) || (opts.runnerSingle && ids.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(ids[0]) && scoped && (validScopedChatConsent(scoped, "keys") || validScopedChatConsent(scoped, "account")))), explicitSingle: !!(opts.runnerSingle && ids.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(ids[0])), hostOrigin: String(opts.hostOrigin || globalThis.__julieSelfOrigin || "") }; // dec21 route-D: dispatch host rides the chain so runner callbacks return here // dec20 route-B/F: one-provider explicit order (Ajju okkoatiga) may drive the server-side setup browser; multi-provider chains stay safe-gated
   await env.KV.put(`setupchain:${user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {}); // dec20 KV-quota guard
   await linkIdentities(env, { anyId: user, email }); // W2: phone + chain email are both known here — write the identity link
   await env.KV.delete(`wafeed:${user}`).catch(() => {}); // v111: a new job starts quiet — a feed never carries over
@@ -23511,7 +23511,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
     // (flow_kaggle first) sign up as THIS person: profile name + the
     // verified phone from the account record, never invented data.
     // A missing field is asked in chat by the runner (kind=field).
-    const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: body.browser === "ephemeral" ? "ephemeral" : "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && (u.acct.phone || u.acct.pphone)) || "", startId: String(body.startId || "").slice(0, 64) || null };
+    const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: body.browser === "ephemeral" ? "ephemeral" : "profile", userName: (u.acct && u.acct.name) || "", userPhone: (u.acct && (u.acct.phone || u.acct.pphone)) || "", userCompany: (u.acct && u.acct.company) || "", startId: String(body.startId || "").slice(0, 64) || null };
     // v39 Phase 2: seal the generated provider-account password so a later
     // autonomous run can sign back in to the accounts this run creates
     // (replacement keys). Sealed with the app KEK, never returned by any API.
@@ -24018,7 +24018,7 @@ async function setupStartNext(env, n) {
   // Stability = 45 minutes of pauses nobody could act on in time).
   const doorBlocked = Object.values(chain.failReason || {}).some(r => /paused-signin/i.test(String(r)));
   const job = setupJobId();
-  const rec = { job, user: n, provider: nextId, site: SETUP_PROVIDERS[nextId].site, url: SETUP_PROVIDERS[nextId].url, flow: SETUP_PROVIDERS[nextId].flow, email: chain.email, pass: chain.pass, chain: chain.providers, browser: chain.browser || "ephemeral", userName: chain.userName || "", userPhone: chain.userPhone || "", doorBlocked, serverOnly: !!chain.serverOnly, noAccountCreate: !!chain.noAccountCreate || nextId === "kaggle", seed: chain.serverOnly ? (chain.seed || null) : null, serverName: chain.serverName || "", termsConsent: chain.termsConsent === true, state: "queued", step: "starting", note: "", at: Date.now(), upd: Date.now() };
+  const rec = { job, user: n, provider: nextId, site: SETUP_PROVIDERS[nextId].site, url: SETUP_PROVIDERS[nextId].url, flow: SETUP_PROVIDERS[nextId].flow, email: chain.email, pass: chain.pass, chain: chain.providers, browser: chain.browser || "ephemeral", userName: chain.userName || "", userPhone: chain.userPhone || "", userCompany: chain.userCompany || "", doorBlocked, serverOnly: !!chain.serverOnly, noAccountCreate: !!chain.noAccountCreate || nextId === "kaggle", seed: chain.serverOnly ? (chain.seed || null) : null, serverName: chain.serverName || "", termsConsent: chain.termsConsent === true, state: "queued", step: "starting", note: "", at: Date.now(), upd: Date.now() };
   // v127 (saved-login consume): a per-provider login the user saved
   // through the secure passcard rides this job instead of the chain
   // password — the runner signs in to the EXISTING account without
