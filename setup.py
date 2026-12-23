@@ -3633,6 +3633,18 @@ def flow_email_signup(page, job, cfg):
                     # avvaledu — fill() JS validation trigger cheyyakapovachu,
                     # Continue disabled ga undipothundhi. Real key events
                     # tho type chesi re-submit cheyu.
+                    # dec23 loop1204 NVIDIA: signin modal lo email fill
+                    # nilabadaledhu (len=0, Next disabled), "Create an
+                    # Account" CTA modal lone undhi — mundhu adhi click
+                    # chesi signup step ki velli, tarvatha type cheyu.
+                    try:
+                        _ca = page.locator("button:has-text('Create an Account')").first
+                        if _ca.count() and _ca.is_visible():
+                            _ca.click()
+                            page.wait_for_timeout(2500)
+                            print(f"nvmodal create-account click tarvatha url={page.url}", flush=True)
+                    except Exception:
+                        pass
                     _typed = False
                     try:
                         for _sel in _AUTH_EMAIL:
@@ -3646,6 +3658,7 @@ def flow_email_signup(page, job, cfg):
                                 break
                     except Exception:
                         pass
+                    print(f"nvmodal typed={_typed} url={page.url}", flush=True)
                     if not _typed:
                         fill(page, _AUTH_EMAIL, email)
                     page.wait_for_timeout(1200)
