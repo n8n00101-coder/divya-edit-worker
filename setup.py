@@ -2672,6 +2672,10 @@ def wait_for_auth_form(page, cfg, timeout_s=60):
                             "a:has-text('Sign up with email')",
                             "button:has-text('Use email')",
                             "a:has-text('Use email')",
+                            "button:has-text('Log in with email')",
+                            "a:has-text('Log in with email')",
+                            "button:has-text('Sign in with email')",
+                            "a:has-text('Sign in with email')",
                             "button:has-text('with email')",
                             "a:has-text('with email')"]):
                 page.wait_for_timeout(2500)
@@ -3322,6 +3326,28 @@ def _verify_signed_in(page, cfg, name):
         if not LAST_VERIFY_DIAG:
             LAST_VERIFY_DIAG = _link_error(page) or _page_snippet(page)
         print(f"verify failed for {name}: keys page still shows the auth page. {LAST_VERIFY_DIAG}", flush=True)
+        return False
+    # dec23 loop1119 (Netlify): keys page login chooser buttons body
+    # inner_text lo miss ayyi, blank/slow render signed-in ga anukoni
+    # key creation ki vellindhi ("layout marindhi" tappu fail).
+    # Button texts direct ga chudu; blank body signed-in kaadhu.
+    try:
+        _btns = page.evaluate(
+            "() => [...document.querySelectorAll('button,a')]"
+            ".map(x => (x.innerText || '').trim().toLowerCase())") or []
+    except Exception:
+        _btns = []
+    if any(any(n in b for n in ("continue with google", "continue with github",
+                                 "log in with email", "sign up with email",
+                                 "continue with email")) for b in _btns):
+        print(f"verify failed for {name}: keys page login chooser buttons {_btns[:6]}", flush=True)
+        return False
+    try:
+        _body = (page.inner_text("body") or "").strip()
+    except Exception:
+        _body = ""
+    if len(_body) < 40:
+        print(f"verify failed for {name}: keys page blank body ({len(_body)} chars) — signed-in kaadhu", flush=True)
         return False
     ctrls = wait_for_auth_form(page, cfg, timeout_s=15)
     if ctrls is None:
