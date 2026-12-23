@@ -3541,6 +3541,16 @@ def flow_email_signup(page, job, cfg):
         # signed in via Take Control, or a previous run landed it).
         # Detect the session and go straight to key creation instead of
         # failing the provider as a "form not found" miss.
+        # dec23 loop1449: form-not-found fail ki page evidence ledhu —
+        # body 223 chars enti (loading shell? wall? error?) teliyaledhu.
+        # Evidence print chesi tarvatha ne signed-in check / fail.
+        try:
+            _txt = " ".join((page.inner_text("body") or "").split())[:500]
+            _btns = [b.strip()[:40] for b in page.locator("button, a").all_inner_texts() if b.strip()][:16]
+            _ifr = page.evaluate("() => [...document.querySelectorAll('iframe')].map(f => (f.src||'').split('?')[0].slice(0,80))")
+            print(f"form-not-found evidence {name}: url={page.url} title={page.title()!r} inputs={page.locator('input').count()} buttons={_btns} iframes={_ifr} err={_submit_error(page)!r} text={_txt!r}", flush=True)
+        except Exception as _ev_e:
+            print(f"form-not-found evidence {name}: capture fail {type(_ev_e).__name__}", flush=True)
         if _verify_signed_in(page, cfg, name):
             progress("running", "api-key", f"{name} session already undhi — key create chesthunna.", page.url)
             ctrls = {"signed_in": True}
