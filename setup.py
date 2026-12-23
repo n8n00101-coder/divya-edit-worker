@@ -1919,6 +1919,7 @@ def _submit_error(page):
         for phrase in ("not supported", "already exists", "already registered",
                        "already in use", "marked as inactive", "is inactive",
                        "invalid email", "invalid password", "incorrect password",
+                       "email not confirmed", "not confirmed", "invalid login credentials",
                        "something went wrong", "is required", "must be at least"):
             i = low.find(phrase)
             if i >= 0:
@@ -5755,7 +5756,12 @@ def flow_supabase(page, job, cfg):
              f"{name} account create ayindha ani sign-in tho confirm chesthunna.", cfg["login_url"])
     if try_login(page, job, cfg):
         return _supabase_create_token(page, job, cfg)
-    if _page_says(page, VERIFY_NEEDLES) or _verify_wall(page):
+    # dec23 loop1334: sign-up submit redirects to sign-in and sign-in
+    # rejects with "Email not confirmed" — that error matched no
+    # VERIFY needle, so the flow died generic "dashboard ledhu"
+    # instead of the email-confirmation pause (Gmail feed route).
+    _lerr = (_submit_error(page) or "").lower()
+    if _page_says(page, VERIFY_NEEDLES) or _verify_wall(page) or "not confirmed" in _lerr:
         progress("paused", "verify-email", f"{name} confirmation link kosam wait chesthunna — connected Gmail nunchi nene theesi open chestha.", page.url, reason="email", verify_wait=True)
         if pause_for_email_verify(page, job, cfg):
             return _supabase_create_token(page, job, cfg)
