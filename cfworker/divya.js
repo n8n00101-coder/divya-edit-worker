@@ -7611,7 +7611,7 @@ async function providerSetupStateReply(env, n, id, lang, text) {
   if (chain) {
     const cur = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`)) : null;
     if (cur && cur.provider === id) {
-      if (cur.state === "paused") { const pl = setupPauseLine(cur.pauseReason || "email", lang); return te ? `${name} setup pause lo undhi — ${pl}` : `${name} setup is paused — ${pl}`; }
+      if (cur.state === "paused") { const pl = setupPauseLine(cur.pauseReason || "email", lang, cur.mailFetch); return te ? `${name} setup pause lo undhi — ${pl}` : `${name} setup is paused — ${pl}`; }
       return te ? `${name} setup ippudu nadusthundhi — complete ayyaka ikkade cheptha.` : `${name} setup is running right now — I'll tell you here when it finishes.`;
     }
     if (Array.isArray(chain.done) && chain.done.includes(id)) return ranNoKey;
@@ -10420,7 +10420,7 @@ async function setupDidItRecheck(env, u, lang) {
 }
 // v38 (R48): the ONLY two things the user ever has to do in setup, each as
 // one plain line — never phrased as "user work".
-function setupPauseLine(reason, lang) {
+function setupPauseLine(reason, lang, mailFetch) {
   const en = lang === "en";
   if (reason === "sms") return en ? "Type the SMS code from your phone once, and I'll do the rest." : "Nee phone ki vachina SMS code ni okkasari type cheyu, migilina anni nene chestha.";
   // v38 merge fix: last-resort pauses (image challenge with no audio
@@ -10435,6 +10435,10 @@ function setupPauseLine(reason, lang) {
   // v87 F8: ONE truthful line, same as the runner's pause message — the
   // link is opened by Julie herself (server-fed from Gmail); the user must
   // NOT tap it (the session has to land in Julie's browser).
+  // dec23 loop0734 live Voyage: mailFetch no-gmail-token unnapudu link
+  // vachindhi ani cheppadam tappu — Gmail connect lekapothe mail
+  // chadavaledu, link vachindho ledho teliyadhu ani honest ga cheppali.
+  if (mailFetch === "no-gmail-token" || mailFetch === "gmail-expired") return en ? "Email verification is waiting, but Gmail is not connected for this account, so I cannot read the mail or confirm the link arrived. Connect Google once (the card in this chat / Setup) and I will read it and open the link myself — don't tap it." : "Email verification wait chesthundhi, kaani ee account ki Gmail connect avvaledu — anduke mail chadavaledu, link vachindho ledho confirm cheyyaledu. Chat lo / Setup lo card tho Google okkasari connect cheyyi, mail nene chadivi link nene open chestha — nuvvu tap cheyyaku.";
   return en ? "The verification link was sent to your email — don't tap it. Julie will open it and sign in; if it doesn't arrive, use Take control." : "Verification link nee email ki vachindhi — link ni nuvvu tap cheyyaku, Julie ne link open chesi sign in avthundhi. Mail rakapothe Take control vadu.";
 }
 function setupMissingKeyReply(lang) {
@@ -10481,7 +10485,7 @@ async function setupProgress(env, n, chain, cur, fin, keys, lang) {
   const state = setupStateFor(chain, cur, fin, keys);
   const curStep = cur ? steps.find(s => s.id === cur.provider) : null;
   const currentStep = (cur && ["running", "paused"].includes(cur.state)) ? (cur.note || (curStep && curStep.text) || runningStep?.text || "") : runningStep ? runningStep.text : (state === "done" ? (en ? "Setup complete." : "Setup complete ayyindhi.") : failedSteps.length ? failedSteps[0].text : (en ? "Setup is not running." : "Setup run avvatledhu."));
-  const nextAction = (cur && cur.state === "paused") ? setupPauseLine(cur.pauseReason || "email", lang)
+  const nextAction = (cur && cur.state === "paused") ? setupPauseLine(cur.pauseReason || "email", lang, cur.mailFetch)
     : failedSteps.length ? (en ? "Tap Retry — Julie will redo the failed step." : "Retry nokku — fail ayina step Julie malli chesthundhi.")
     : state === "done" ? (en ? "Nothing to do — everything is set up." : "Emi cheyyalsina pani ledhu — anni set ayyayi.")
     : (en ? "Wait — Julie is working; this screen updates live." : "Wait cheyu — Julie pani chesthondhi; ee screen live ga update avthundhi.");
@@ -20503,7 +20507,7 @@ function setupStateFor(chain, cur, fin, keys) {
   }
   return (keys.groq || keys.openrouter || keys.gemini || keys.custom) ? "done" : "not-started";
 }
-function setupStepText(id, st, lang, note, kind) {
+function setupStepText(id, st, lang, note, kind, mailFetch) {
   const name = SETUP_PROVIDERS[id] ? SETUP_PROVIDERS[id].name : id;
   const en = lang === "en";
   if (st === "done") return en ? `${name} ready — key saved.` : `${name} ready — key save ayyindhi.`;
@@ -20511,7 +20515,7 @@ function setupStepText(id, st, lang, note, kind) {
   // v38 merge fix: a paused step's text is the one plain line for its kind.
   // The step state the app sees is exactly "paused"; the kind tells the
   // app which line to show (email link / SMS code / captcha / sign-in).
-  if (st === "paused") return setupPauseLine(kind || "email", lang);
+  if (st === "paused") return setupPauseLine(kind || "email", lang, mailFetch);
   if (st === "failed") return en ? `${name} setup failed${note ? " — " + note : ""}.` : `${name} setup fail ayyindhi${note ? " — " + note : ""}.`;
   if (st === "stalled") return en ? `${name} setup stalled — no progress for over 30 minutes.` : `${name} setup aagipoyindhi — 30 nimishalu nunchi progress ledu.`;
   return en ? `${name} — waiting.` : `${name} — wait chesthondhi.`;
@@ -20536,7 +20540,7 @@ function setupSteps(chain, cur, fin, keys, lang) {
       else st = cur.state === "failed" ? "failed" : "running";
     }
     else if (!chain && fin && (fin.state === "failed" || fin.state === "stalled") && fin.provider === id) st = "failed";
-    const txt = setupStepText(id, st, lang, (cur && cur.provider === id ? cur.note : "") || (fin ? fin.note || "" : "") || (chain && chain.failReason && chain.failReason[id]) || (fin && fin.failReason && fin.failReason[id]) || "", kind);
+    const txt = setupStepText(id, st, lang, (cur && cur.provider === id ? cur.note : "") || (fin ? fin.note || "" : "") || (chain && chain.failReason && chain.failReason[id]) || (fin && fin.failReason && fin.failReason[id]) || "", kind, (cur && cur.provider === id ? cur.mailFetch : ""));
     return { id, name: SETUP_PROVIDERS[id].name, state: st, kind, note: txt, text: txt };
   });
 }
@@ -23406,7 +23410,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
     // v39: the exact user step, when the run is waiting on one — kind +
     // the page to open + the one plain line. The app renders this instead
     // of a bare "Setup running…". Additive field; older app builds ignore it.
-    const action = (cur && cur.state === "paused") ? { kind: cur.pauseReason || "email", url: cur.url || "", label: setupPauseLine(cur.pauseReason || "email", lang), tc: !!cur.tc || (cur.awaiting && cur.awaiting.kind === "captcha"),
+    const action = (cur && cur.state === "paused") ? { kind: cur.pauseReason || "email", url: cur.url || "", label: setupPauseLine(cur.pauseReason || "email", lang, cur.mailFetch), tc: !!cur.tc || (cur.awaiting && cur.awaiting.kind === "captcha"),
       // dec22 wall-B: the teach-first ask itself rides status, so the
       // app/chat surface shows the REAL question + how to answer,
       // not only a generic "captcha" label (history/WA already get
