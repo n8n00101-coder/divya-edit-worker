@@ -2050,6 +2050,14 @@ function isCreateOrder(text) {
   if (/\b(cheyu|cheyyi|chey|create|make|chesko)\b.{0,60}\b(video|reel|short)\b/i.test(t)) return true;
   return false;
 }
+// dec23 loop1134: status question about own job — shared by appTalk
+// and the chat endpoint token gate. Love 10-min order weekly free
+// motham teesukuntundhi; tarvatha "status enti" adagadaniki kuda
+// 5,000 chat fee tho 429 vachindhi — own job status eppudu free.
+function isStatusQuestion(text) {
+  const t = String(text || "");
+  return /(\b(ayindha|ayyindha|ayindhi|ayyindhi|ready|status|progress|complete|completed|percent)\b|entha\s*(ayindhi|ayyindhi|percent|complete|chesav|sepu|dooram)|ekkada\s*varaku|inka\s*(entha|emi)|ayipoyindha|vachindha|done\s*ah|em\s*ayindi|emayindi)/i.test(t) && !isCreateOrder(t) && !isJobCorrection(t);
+}
 // R44: "edit + no raw video + faceless short" = CREATE, never "video file kavali".
 // Fires only when the user has NO video to edit: a no-video phrase (ledhu/ledu/no
 // near a video word), OR faceless, OR (A to Z / motham) + nve/nuve. Must NOT fire
@@ -2990,7 +2998,7 @@ async function appTalk(env, u, text, lang, voiceId, opts) {
   // v122: "Entha ayindhi" / "Entha percent complete chesav" are
   // status questions too (ayindhi/entha/percent were missing, so
   // the brain answered with a generic repeat).
-  const isStatusQ = /(\b(ayindha|ayyindha|ayindhi|ayyindhi|ready|status|progress|complete|completed|percent)\b|entha\s*(ayindhi|ayyindhi|percent|complete|chesav|sepu|dooram)|ekkada\s*varaku|inka\s*(entha|emi)|ayipoyindha|vachindha|done\s*ah|em\s*ayindi|emayindi)/i.test(cleanText) && !isCreateOrder(cleanText) && !isJobCorrection(cleanText);
+  const isStatusQ = isStatusQuestion(cleanText);
   // v73: a status question first rescues any stuck job, so the answer
   // below can never call a dead job "still being made".
   if (isStatusQ) await rescueStuckJobs(env, u.n);
@@ -5722,7 +5730,7 @@ async function appApi(req, env, url, ctx) {
     // dec20: a video-create order pays the video cost inside appTalk;
     // charging the 5,000 chat fee first made an exactly-10-lakh free
     // balance 9,95,000 and blocked the 10-min long it should cover.
-    const tk = isCreateOrder(text) ? { ok: true } : await tokSpend(env, u.n, TOK.COST.chat); if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
+    const tk = (isCreateOrder(text) || isStatusQuestion(text)) ? { ok: true } : await tokSpend(env, u.n, TOK.COST.chat); // dec23 loop1134: own-job status free (Love order tarvatha 0 tokens tho kuda status adagali) if (!tk.ok) return appJson(req, { ok: false, quota: true, error: tokMsg(lang, tk) }, 429);
     try { u.origin = new URL(req.url).origin; } catch {}
     return appJson(req, { ok: true, ...(await appTalk(env, u, text, lang, body.voiceId, { edited: !!body.edited, surface: body.surface || (body.via === "wa" ? "wa" : undefined), tabId: body.tabId, tabTs: body.tabTs })) });
   }
