@@ -152,6 +152,16 @@ MAX_TRIES = 2
 # multiplication), and attempt 2 starts only with real budget left.
 PROVIDER_DEADLINE_S = int(os.environ.get("SETUP_PROVIDER_DEADLINE_S", "420"))
 _PROVIDER_DEADLINE = [0.0]  # epoch seconds; 0 = no budget armed (rigs)
+# dec24 loop0134 (NewsAPI root): the captcha ask extends the provider
+# deadline by the full 900s TTL, but the LOCAL runner kills setup.py
+# at 600s — the ask never expired inside the process, so the job died
+# timeout124 stuck "paused-captcha" instead of an honest labelled
+# fail. The external runner budget (SETUP_RUNNER_BUDGET_S, set by the
+# driving script to its own kill timeout) caps every wait/extension:
+# the ask expires with reserve left to report, teach-first prompt
+# still shown for the whole window that really exists.
+RUNNER_BUDGET_S = int(os.environ.get("SETUP_RUNNER_BUDGET_S", "0") or 0)
+_RUNNER_START = [time.time()]
 _GOTO_FAILED_HOSTS = {}  # host -> failures this provider
 _GOTO_POLICY_DENIED = [False]  # egress proxy denied the page (dec22)
 
@@ -171,6 +181,9 @@ def _capped_wait_s(requested_s, reserve_s=15):
     wait at the remaining budget minus a small reserve for the fail
     report; no budget armed (rigs) = requested unchanged."""
     left = _budget_left_s()
+    if RUNNER_BUDGET_S:
+        rleft = _RUNNER_START[0] + RUNNER_BUDGET_S - time.time()
+        left = rleft if left is None else min(left, rleft)
     if left is None:
         return requested_s
     return max(0.0, min(float(requested_s), left - reserve_s))
@@ -843,6 +856,10 @@ def await_user_input(page, kind, prompt, field=None, ttl_s=None, attempt=1,
     if kind == "captcha" and _PROVIDER_DEADLINE[0]:
         want = float(ttl_s or ASK_TTL[kind])
         room = max(0.0, 1800.0 - _CAPTCHA_BUDGET_EXTENDED_S[0])
+        if RUNNER_BUDGET_S:
+            # never extend past the external kill minus report reserve
+            room = min(room, max(0.0, _RUNNER_START[0] + RUNNER_BUDGET_S
+                                 - 30.0 - _PROVIDER_DEADLINE[0]))
         ext = min(want, room)
         if ext > 0:
             _PROVIDER_DEADLINE[0] += ext

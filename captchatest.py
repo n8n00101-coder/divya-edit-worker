@@ -248,5 +248,18 @@ check(setup.maybe_captcha(pg6) is True and pg6.mouse.clicks == [(600.0, 275.0)],
 check("vastu ni tap" in prompts[0][1] and "powered by electricity" in prompts[0][1],
       "point: real question + tap-object teach shown in chat prompt")
 
+# dec24 loop0134: runner-budget cap — captcha extension/wait must fit
+# inside the external kill (NewsAPI local 600s timeout124 root)
+import time as _t
+setup.RUNNER_BUDGET_S = 600
+setup._RUNNER_START[0] = _t.time() - 500  # 100s of runner left
+setup._PROVIDER_DEADLINE[0] = _t.time() + 420
+check(setup._capped_wait_s(900) <= 85,
+      "runner cap: 900s ask capped to runner-left minus reserve")
+setup.RUNNER_BUDGET_S = 0
+setup._PROVIDER_DEADLINE[0] = 0.0
+check(setup._capped_wait_s(900) == 900,
+      "runner cap: no budget armed = requested unchanged (rigs/GH)")
+
 print(f"\ncaptcha: {passes} PASS, {fails} FAIL")
 sys.exit(1 if fails else 0)
