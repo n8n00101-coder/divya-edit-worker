@@ -3555,6 +3555,13 @@ def flow_email_signup(page, job, cfg):
         dbf = door_blocked_fail(job, name)
         if dbf:
             return dbf
+        # dec23 loop1134 (Vercel): sso-only fail ki buttons evidence
+        # ledhu — email CTA peru miss aa, nijanga SSO-only aa teliyaledhu.
+        try:
+            _btns = [b.strip()[:40] for b in page.locator("button, a").all_inner_texts() if b.strip()][:16]
+            print(f"sso-only evidence {name}: url={page.url} buttons={_btns} inputs={page.locator('input').count()}", flush=True)
+        except Exception:
+            pass
         progress("running", "signin", f"{name} — sign-in page lo Google/GitHub matrame undhi.", page.url)
         if not pause_for_signin(page, cfg):
             return _stopped()
