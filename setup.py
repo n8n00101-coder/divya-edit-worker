@@ -3872,6 +3872,17 @@ def flow_email_signup(page, job, cfg):
         _inp = page.locator("input").count()
         _dlg = page.locator("[role='dialog']").count()
         print(f"key-page evidence {cfg['name']}: url={_u} buttons={_btns} inputs={_inp} dialogs={_dlg}", flush=True)
+        # dec23 loop1234 AI21: studio.ai21.com keys page www.ai21.com
+        # marketing root ki redirect, buttons/inputs levu — console
+        # moved/sign-in wall, "layout marindhi" tappu peru + attempt2
+        # burn. Keys host nunchi vere host ki vellithe exact wall, no retry.
+        try:
+            from urllib.parse import urlparse as _up
+            _kh, _uh = _up(cfg["keys_url"]).hostname or "", _up(_u).hostname or ""
+        except Exception:
+            _kh = _uh = ""
+        if _kh and _uh and _kh != _uh and not _uh.endswith("." + _kh) and not _kh.endswith("." + _uh):
+            return _fail(f"{cfg['name']} API keys page {cfg['keys_url']} nunchi {_uh} ki redirect ayyindhi — console/sign-in wall, key page reach avvaledu (step: api-key page). Take Control tho try cheyyi.", extra={"no_retry": True})
         if _u.startswith("chrome-error://"):
             # dec22 loop0549 SambaNova retest: egress stall chrome-error
             # page ni layout ani tappu label veyyaku — site-load wall exact.
