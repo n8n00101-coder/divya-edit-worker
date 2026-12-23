@@ -2499,6 +2499,12 @@ def test_key(provider, key):
         if provider == "healthchecks":
             r = httpx.get("https://healthchecks.io/api/v3/checks/", headers={"X-Api-Key": key}, timeout=20)
             return r.status_code == 200
+        if provider == "serpapi":
+            r = httpx.get("https://serpapi.com/search.json", params={"engine": "google", "q": "test", "api_key": key}, timeout=20)
+            return r.status_code == 200
+        if provider == "weatherapi":
+            r = httpx.get("https://api.weatherapi.com/v1/current.json", params={"key": key, "q": "London"}, timeout=20)
+            return r.status_code == 200
         if provider == "newsapi":
             r = httpx.get("https://newsapi.org/v2/top-headlines", params={"country": "us", "pageSize": 1}, headers={"X-Api-Key": key}, timeout=20)
             return r.status_code == 200
@@ -3835,6 +3841,21 @@ def flow_email_signup(page, job, cfg):
             return _fail(_verify_fail_msg(cfg["name"]), extra={"no_retry": True})
     if check_stop():
         return _stopped()
+    # dec23 loop1519 (SerpApi): signup submit tarvatha kuda email+
+    # password form ade page lo undhi (reCAPTCHA gate, error ledhu) —
+    # flow keys page ki velli "keys page load avvaledu" tappu peru
+    # ichindhi, attempt2 kuda ade waste. Still-on-signup guard:
+    # exact wall peru, no_retry, phone/teach-first handoff.
+    try:
+        if _visible(page, _AUTH_EMAIL) and _visible(page, _AUTH_PASS):
+            _ifr = page.evaluate("() => [...document.querySelectorAll('iframe')].map(f => (f.src||'').split('?')[0].slice(0,80))")
+            _cap = page.evaluate("() => !!document.querySelector('.g-recaptcha, .h-captcha, .cf-turnstile, iframe[src*=\"recaptcha\"], iframe[src*=\"hcaptcha\"], iframe[src*=\"challenges.cloudflare.com\"], script[src*=\"recaptcha\"], script[src*=\"hcaptcha\"]')")
+            print(f"still-on-signup evidence {name}: url={page.url} captcha={_cap} iframes={_ifr}", flush=True)
+            if _cap:
+                return _fail(f"{name} signup captcha gate — form fill ayyindhi kaani captcha valla submit advance avvaledu (step: signup form, captcha). Nee phone browser lo ee okka step pass avthundhi.", extra={"no_retry": True, "wall": "captcha-gated signup", "phone_handoff": True})
+            return _fail(f"{name} signup submit advance avvaledu — form ade page lone undhi, error kanipinchaledhu (step: signup form). Take Control tho try cheyyi.", extra={"no_retry": True, "wall": "signup submit advance avvaledu", "phone_handoff": True})
+    except Exception:
+        pass
     # dec23 loop1449: Healthchecks magic-link submit tarvatha error/
     # verify rendu miss ayyi account lekunda key page ki vellindhi —
     # transition evidence print cheyu (url/body slice, secrets levu).
@@ -6215,6 +6236,18 @@ FLOWS = {
                "login_url": "https://healthchecks.io/accounts/login/",
                "keys_url": "https://healthchecks.io/", "flow": "email",
                "key_patterns": [r"\b([A-Za-z0-9_\-]{32,64})\b"]},
+    # dec23 loop1519: SerpApi free search tier, no card, email signup;
+    # key displayed on manage-api-key page (64-hex).
+    "serpapi": {"name": "SerpApi", "url": "https://serpapi.com/users/sign_up",
+               "login_url": "https://serpapi.com/users/sign_in",
+               "keys_url": "https://serpapi.com/manage-api-key", "flow": "email",
+               "key_patterns": [r"\b([0-9a-f]{64})\b"]},
+    # dec23 loop1519: WeatherAPI free tier, no card, email signup;
+    # key displayed on account page (32-hex).
+    "weatherapi": {"name": "WeatherAPI", "url": "https://www.weatherapi.com/signup.aspx",
+               "login_url": "https://www.weatherapi.com/login.aspx",
+               "keys_url": "https://www.weatherapi.com/my/", "flow": "email",
+               "key_patterns": [r"\b([0-9a-f]{32})\b"]},
     "newsapi": {"name": "NewsAPI", "url": "https://newsapi.org/register",
                "login_url": "https://newsapi.org/login",
                "keys_url": "https://newsapi.org/account", "flow": "email",
