@@ -2507,6 +2507,12 @@ def test_key(provider, key):
         if provider == "serpapi":
             r = httpx.get("https://serpapi.com/search.json", params={"engine": "google", "q": "test", "api_key": key}, timeout=20)
             return r.status_code == 200
+        if provider == "locationiq":
+            r = httpx.get("https://us1.locationiq.com/v1/search", params={"key": key, "q": "London", "format": "json"}, timeout=20)
+            return r.status_code == 200
+        if provider == "geoapify":
+            r = httpx.get("https://api.geoapify.com/v1/geocode/search", params={"text": "London", "apiKey": key}, timeout=20)
+            return r.status_code == 200
         if provider == "weatherapi":
             r = httpx.get("https://api.weatherapi.com/v1/current.json", params={"key": key, "q": "London"}, timeout=20)
             return r.status_code == 200
@@ -6249,6 +6255,18 @@ FLOWS = {
                "key_patterns": [r"\b([0-9a-f]{64})\b"]},
     # dec23 loop1519: WeatherAPI free tier, no card, email signup;
     # key displayed on account page (32-hex).
+    # dec23 loop1619: Geoapify free maps tier 3000 credits/day, no card,
+    # email signup at myprojects, first project auto-creates key (32-hex).
+    # dec23 loop1619: LocationIQ free geocode tier, no card, email signup;
+    # access token pk.<32hex> shown on dashboard.
+    "locationiq": {"name": "LocationIQ", "url": "https://my.locationiq.com/register",
+               "login_url": "https://my.locationiq.com/login",
+               "keys_url": "https://my.locationiq.com/dashboard", "flow": "email",
+               "key_patterns": [r"(pk\.[0-9a-f]{32})"]},
+    "geoapify": {"name": "Geoapify", "url": "https://myprojects.geoapify.com/register",
+               "login_url": "https://myprojects.geoapify.com/login",
+               "keys_url": "https://myprojects.geoapify.com/projects", "flow": "email",
+               "key_patterns": [r"\b([0-9a-f]{32})\b"]},
     "weatherapi": {"name": "WeatherAPI", "url": "https://www.weatherapi.com/signup.aspx",
                "login_url": "https://www.weatherapi.com/login.aspx",
                "keys_url": "https://www.weatherapi.com/my/", "flow": "email",
