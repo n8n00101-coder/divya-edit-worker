@@ -2496,6 +2496,9 @@ def test_key(provider, key):
         if provider == "gladia":
             r = httpx.get("https://api.gladia.io/v2/pre-recorded/00000000-0000-0000-0000-000000000000", headers={"x-gladia-key": key}, timeout=20)
             return r.status_code in (200, 404)
+        if provider == "healthchecks":
+            r = httpx.get("https://healthchecks.io/api/v3/checks/", headers={"X-Api-Key": key}, timeout=20)
+            return r.status_code == 200
         if provider == "newsapi":
             r = httpx.get("https://newsapi.org/v2/top-headlines", params={"country": "us", "pageSize": 1}, headers={"X-Api-Key": key}, timeout=20)
             return r.status_code == 200
@@ -3832,6 +3835,14 @@ def flow_email_signup(page, job, cfg):
             return _fail(_verify_fail_msg(cfg["name"]), extra={"no_retry": True})
     if check_stop():
         return _stopped()
+    # dec23 loop1449: Healthchecks magic-link submit tarvatha error/
+    # verify rendu miss ayyi account lekunda key page ki vellindhi —
+    # transition evidence print cheyu (url/body slice, secrets levu).
+    try:
+        _bt = " ".join((page.inner_text("body") or "").split())[:400]
+        print(f"pre-key evidence {name}: url={page.url} err={_submit_error(page)!r} text={_bt!r}", flush=True)
+    except Exception:
+        pass
     progress("running", "api-key", "API key create chesthunna.", page.url)
     # dec21 loop2234 SambaNova: keys page goto anni tries fail ayina
     # flow wrong page meedha loose key pattern extract chesi "done"
@@ -6197,6 +6208,13 @@ FLOWS = {
                "login_url": "https://eu.app.gladia.io/login",
                "keys_url": "https://eu.app.gladia.io/account/api-keys", "flow": "email",
                "key_patterns": [r"\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b", r"\b([A-Za-z0-9_\-]{32,64})\b"]},
+    # dec23 loop1449: Healthchecks free Hobbyist $0, no card, magic-link
+    # email signup; project API key in Project Settings, verified by a
+    # real checks list call (no key = 401 live-probed).
+    "healthchecks": {"name": "Healthchecks", "url": "https://healthchecks.io/accounts/login/",
+               "login_url": "https://healthchecks.io/accounts/login/",
+               "keys_url": "https://healthchecks.io/", "flow": "email",
+               "key_patterns": [r"\b([A-Za-z0-9_\-]{32,64})\b"]},
     "newsapi": {"name": "NewsAPI", "url": "https://newsapi.org/register",
                "login_url": "https://newsapi.org/login",
                "keys_url": "https://newsapi.org/account", "flow": "email",
