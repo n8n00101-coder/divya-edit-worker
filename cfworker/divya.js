@@ -3831,6 +3831,11 @@ async function chatUpload(env, u, text, lang, opts = {}) {
   const lowPos = low.replace(/\b(upload|post)\b[^.,;]{0,30}?\b(cheyyoddu|cheyoddu|cheyyaku|cheyaku|vaddu|vaddhu|oddu)\b/g, " ").replace(/\b(don't|dont|do not|never)\b[^.,;]{0,20}?\b(upload|post)\b/g, " ");
   const igPlan0 = igTrialTranslatePlan(low);
   if ((igPlan0.trial || igPlan0.translations) && !/\b(youtube|yt)\b/.test(low)) { /* trial/translations = Instagram settings */ }
+  // dec23 loop: connect/setup order mentioning a future upload ("channel
+  // connect chesi oka video upload cheyyadaniki ready cheyu") is a
+  // connect order, not an upload of an existing video — no video number
+  // named, so let the screentask/connect route own it.
+  if (/\b(connect|setup|ready cheyu|ready cheyyi)\b/.test(low) && /(youtube|instagram|insta)/.test(low) && !/video\s*\d/.test(low)) return null;
   if (!/(upload|post)/i.test(lowPos) && !(igPlan0.trial || igPlan0.translations)) return null;
   if (!/video|reel|youtube|instagram|insta/i.test(low) && !(igPlan0.trial || igPlan0.translations)) return null;
   if (pick) await env.KV.delete(`uppick:${u.n}`); // a fresh upload request supersedes a stale pick (the picker below re-arms it when needed)
@@ -16882,7 +16887,9 @@ function screenTaskOrder(raw) {
   // account API + confirm gate + container/test-channel guards) —
   // before, "upload video 1 to instagram" was hijacked into a mini
   // task here and every one of those guards was bypassed.
-  if (/\bupload\b/.test(t) && /\b(video|youtube|instagram|insta)\b/.test(t)) return null;
+  // dec23 loop: connect/setup order with a future upload mentioned is
+  // a connect screen task, not an upload of an existing video.
+  if (/\bupload\b/.test(t) && /\b(video|youtube|instagram|insta)\b/.test(t) && !(/(connect|setup)/.test(t) && !/video\s*\d/.test(t))) return null;
   if (/\b(video\s*\d+|ee video|aa video)\b/.test(t) && /\b(post|upload)\b/.test(t)) return null;
   // App/video feature asks are not screen tasks ("app lo instagram
   // post feature pettu", "video lo youtube logo pettu" went mini).

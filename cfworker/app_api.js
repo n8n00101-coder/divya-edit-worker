@@ -1212,6 +1212,7 @@ async function chatUpload(env, u, text, lang) {
     if (res.ok) await env.KV.delete(`uppend:${u.n}`);
     return { reply: res.reply };
   }
+  if (/\b(connect|setup|ready cheyu|ready cheyyi)\b/.test(low) && /(youtube|instagram|insta)/.test(low) && !/video\s*\d/.test(low)) return null;
   if (!/(upload|post)/i.test(low) || !/video/.test(low)) return null;
   const numM = low.match(/video\s*(\d+)/);
   let e = null;
