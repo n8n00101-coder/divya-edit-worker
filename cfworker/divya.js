@@ -10494,7 +10494,7 @@ async function setupProgress(env, n, chain, cur, fin, keys, lang) {
   const failedSteps = steps.filter(s => s.state === "failed");
   const state = setupStateFor(chain, cur, fin, keys);
   const curStep = cur ? steps.find(s => s.id === cur.provider) : null;
-  const currentStep = (cur && ["running", "paused"].includes(cur.state)) ? (cur.note || (curStep && curStep.text) || runningStep?.text || "") : runningStep ? runningStep.text : (state === "done" ? (en ? "Setup complete." : "Setup complete ayyindhi.") : failedSteps.length ? failedSteps[0].text : (en ? "Setup is not running." : "Setup run avvatledhu."));
+  const currentStep = (cur && cur.state === "paused") ? setupPauseLine(cur.pauseReason || "email", lang, cur.mailFetch) : (cur && cur.state === "running") ? (cur.note || (curStep && curStep.text) || runningStep?.text || "") : runningStep ? runningStep.text : (state === "done" ? (en ? "Setup complete." : "Setup complete ayyindhi.") : failedSteps.length ? failedSteps[0].text : (en ? "Setup is not running." : "Setup run avvatledhu."));
   const nextAction = (cur && cur.state === "paused") ? setupPauseLine(cur.pauseReason || "email", lang, cur.mailFetch)
     : failedSteps.length ? (en ? "Tap Retry — Julie will redo the failed step." : "Retry nokku — fail ayina step Julie malli chesthundhi.")
     : state === "done" ? (en ? "Nothing to do — everything is set up." : "Emi cheyyalsina pani ledhu — anni set ayyayi.")
@@ -23432,7 +23432,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
     const obS = await onboardGet(env, u.n).catch(() => null);
     const cmS = await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 }));
     const svS = await serversList(env, u.n).catch(() => ({ servers: [] }));
-    return { ok: true, active: true, consent: !!consent, queued: queuedRun, providers: chain.providers, done: chain.done, current: stripJobSecrets(cur), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, stalled, lastProgress: lastUpd || null, steps, progress: await setupProgress(env, u.n, chain, cur, null, keys, lang).catch(() => null), action, phoneHandoff: chain.phoneHandoff || (cur && cur.phoneHandoff) || null, gmail, geminiVerify: chain.geminiNeedsVerify || null, autoLog: autoLog.slice(0, 10), browse, agent, videoPool: { ready: !!keys.kaggle, provider: "kaggle", models: VIDEO_MODELS, pool: VIDEO_POOL_IDS }, onboarding: obS, chatModels: cmS, servers: svS.servers.length };
+    return { ok: true, active: true, consent: !!consent, queued: queuedRun, providers: chain.providers, done: chain.done, current: (() => { const c = stripJobSecrets(cur); if (c && c.state === "paused") c.note = setupPauseLine(c.pauseReason || "email", lang, c.mailFetch); return c; })(), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, stalled, lastProgress: lastUpd || null, steps, progress: await setupProgress(env, u.n, chain, cur, null, keys, lang).catch(() => null), action, phoneHandoff: chain.phoneHandoff || (cur && cur.phoneHandoff) || null, gmail, geminiVerify: chain.geminiNeedsVerify || null, autoLog: autoLog.slice(0, 10), browse, agent, videoPool: { ready: !!keys.kaggle, provider: "kaggle", models: VIDEO_MODELS, pool: VIDEO_POOL_IDS }, onboarding: obS, chatModels: cmS, servers: svS.servers.length };
   }
   if (p === "setup/start" && req.method === "POST") {
     if (!setupMachineReady(env)) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
