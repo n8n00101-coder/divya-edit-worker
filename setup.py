@@ -2024,6 +2024,19 @@ def _submit_error(page):
                             except Exception:
                                 pass
                             continue
+                        # dec23 loop0949 AlphaVantage: chat-widget greeting
+                        # ("Hi! What can I help you with?") inside an
+                        # alert/error-class element was scraped as the
+                        # signup error. Chat-widget text is never a form
+                        # error — skip greetings/help prompts with no
+                        # real error words, keep scanning.
+                        if t and re.search(
+                                r"(?i)(what can i help|how can i help|chat with us|"
+                                r"send us a message|we usually reply|hi there)",
+                                t) and not re.search(
+                                r"(?i)(invalid|incorrect|already (exists|registered|in use)|not supported|something went wrong|is required)",
+                                t):
+                            continue
                         if t and not re.fullmatch(
                                 r"(?i)(continue|sign in|sign up|log in)"
                                 r" with (google|github|microsoft|apple"
