@@ -13156,7 +13156,7 @@ async function setupDispatch(env, job, provider, browser, hostOrigin) {
   if (String(env.LOCAL_RUNNER || "") === "1") return { ok: true, local: true, callbackHost: cbHost || String(env.WORKER_URL || "local") };
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, reason: "setup machine config ledhu (GH_TOKEN/GH_REPO binding missing)", callbackHost: cbHost || "vars-fallback" };
   const t0 = Date.now();
-  const dispA = async (inp) => fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/setup.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: env.SETUP_REF || "chat-allow-whole-task-dec18", inputs: inp }) }).catch(() => null);
+  const dispA = async (inp) => fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/setup.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: ((!env.SETUP_REF || env.SETUP_REF === "chat-allow-whole-task-dec18") ? "integrate-dec21" : env.SETUP_REF), inputs: inp }) }).catch(() => null);
   let r = await dispA(inputs);
   if (r && r.status === 422 && inputs.worker_url) { const inp2 = { ...inputs }; delete inp2.worker_url; r = await dispA(inp2); } // dec21 route-A: old workflow ref lacks worker_url input
   if (!r || r.status !== 204) return { ok: false, reason: "dispatch failed" + (r ? " (GitHub " + r.status + ")" : " (network)"), callbackHost: cbHost || "vars-fallback" };
@@ -22710,7 +22710,7 @@ async function ownServerRunnerFallback(env, n, email, serverName, task) {
     if (!consentOk) return fail("no-server-consent scope=" + String((consent && consent.scope) || "none").slice(0, 60));
     const creds = await ownServerCreds(env, { n, acct: { email } }, email).catch(e => null);
     if (!creds) return fail("no-creds");
-    const seed = { user: n, acct: { email: creds.email }, sessTok: "", sessVal: "", keys: {}, umodel: "", umem: "", h: "", hmem: "", instr: "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "", ghToken: env.GH_TOKEN || "", ghRepo: env.GH_REPO || "", setupRef: env.SETUP_REF || "", servers: (await env.KV.get(`servers:${n}`).catch(() => null)) || "", consent: (await env.KV.get(`setupconsent:${n}`).catch(() => null)) || "", plan: "", tokpool: "" };
+    const seed = { user: n, acct: { email: creds.email }, sessTok: "", sessVal: "", keys: {}, umodel: "", umem: "", h: "", hmem: "", instr: "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "", ghToken: env.GH_TOKEN || "", ghRepo: env.GH_REPO || "", setupRef: ((!env.SETUP_REF || env.SETUP_REF === "chat-allow-whole-task-dec18") ? "integrate-dec21" : env.SETUP_REF), servers: (await env.KV.get(`servers:${n}`).catch(() => null)) || "", consent: (await env.KV.get(`setupconsent:${n}`).catch(() => null)) || "", plan: "", tokpool: "" };
     const chain = { providers: ["cloudflare"], done: [], failed: [], current: null, email: creds.email, serverName: serverName || "julie-own-test", update: false, pass: creds.pass, at: Date.now(), browser: "profile", userName: "", userPhone: "", startId: null, serverOnly: true, noAccountCreate: false, explicitSingle: true, termsConsent: true, hostOrigin: String(globalThis.__julieSelfOrigin || ""), seed };
     await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
     const next = await setupStartNext(env, n).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 120) }));
@@ -23232,7 +23232,7 @@ async function serversProvision(env, u, body, lang) {
   // continues on the backup with the SAME login. Video job history
   // does not carry over. The bundle rides the runner channel only
   // (setup/runner/job) and is stripped from every app response.
-  const seed = { user: u.n, acct: u.acct || null, sessTok: u.tok || "", sessVal: u.tok ? (await env.KV.get(`sess:${u.tok}`)) || "" : "", keys: {}, umodel: (await env.KV.get(`umodel:${u.n}`)) || "", umem: (await env.KV.get(`umem:${u.n}`)) || "", h: (await env.KV.get(`h:${u.n}`)) || "", hmem: (await env.KV.get(`hmem:${u.n}`)) || "", instr: (await env.KV.get(`instr:${u.n}`)) || "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "", ghToken: env.GH_TOKEN || "", ghRepo: env.GH_REPO || "", setupRef: env.SETUP_REF || "" };
+  const seed = { user: u.n, acct: u.acct || null, sessTok: u.tok || "", sessVal: u.tok ? (await env.KV.get(`sess:${u.tok}`)) || "" : "", keys: {}, umodel: (await env.KV.get(`umodel:${u.n}`)) || "", umem: (await env.KV.get(`umem:${u.n}`)) || "", h: (await env.KV.get(`h:${u.n}`)) || "", hmem: (await env.KV.get(`hmem:${u.n}`)) || "", instr: (await env.KV.get(`instr:${u.n}`)) || "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "", ghToken: env.GH_TOKEN || "", ghRepo: env.GH_REPO || "", setupRef: ((!env.SETUP_REF || env.SETUP_REF === "chat-allow-whole-task-dec18") ? "integrate-dec21" : env.SETUP_REF) };
   // Audit-C (carry gaps): seed EVERY provider key the user sealed, not
   // just 4 — a backup missing the user's cerebras/cloudflare/supabase
   // keys silently downgrades or re-asks setup after a shift.
@@ -25607,7 +25607,7 @@ async function cfDirectDeploy(env, n, email, serverName, curServers) {
   // Latest code: GitHub branch raw (runner checkout adhe ref).
   let script = "";
   try {
-    const ref = env.SETUP_REF || "chat-allow-whole-task-dec18";
+    const ref = ((!env.SETUP_REF || env.SETUP_REF === "chat-allow-whole-task-dec18") ? "integrate-dec21" : env.SETUP_REF);
     const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/contents/cfworker/divya.js?ref=${encodeURIComponent(ref)}`, { headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github.raw+json" } });
     if (r && r.ok) script = await r.text();
   } catch {}
@@ -25643,7 +25643,7 @@ async function cfDirectDeploy(env, n, email, serverName, curServers) {
   if (!sub) return { ok: false, error: "account subdomain dorakaledhu" };
   const base = `https://${serverName}.${sub}.workers.dev`;
   // Seed: account/session/keys/pool so shift ayina login/chat continue.
-  const seed = { user: n, acct: { email, name: "", phone: "" }, sessTok: "", sessVal: "", keys: {}, umodel: (await env.KV.get(`umodel:${n}`).catch(() => null)) || "", umem: (await env.KV.get(`umem:${n}`).catch(() => null)) || "", h: "", hmem: (await env.KV.get(`hmem:${n}`).catch(() => null)) || "", instr: (await env.KV.get(`instr:${n}`).catch(() => null)) || "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "", ghToken: env.GH_TOKEN || "", ghRepo: env.GH_REPO || "", setupRef: env.SETUP_REF || "" };
+  const seed = { user: n, acct: { email, name: "", phone: "" }, sessTok: "", sessVal: "", keys: {}, umodel: (await env.KV.get(`umodel:${n}`).catch(() => null)) || "", umem: (await env.KV.get(`umem:${n}`).catch(() => null)) || "", h: "", hmem: (await env.KV.get(`hmem:${n}`).catch(() => null)) || "", instr: (await env.KV.get(`instr:${n}`).catch(() => null)) || "", runnerKey: env.RUNNER_KEY || "", appKek: env.APP_KEK || "", ghToken: env.GH_TOKEN || "", ghRepo: env.GH_REPO || "", setupRef: ((!env.SETUP_REF || env.SETUP_REF === "chat-allow-whole-task-dec18") ? "integrate-dec21" : env.SETUP_REF) };
   for (const [prov] of KEYLIST_PROVIDERS) { const f = await openKeyAny(env, n, prov, email).catch(() => ({ key: "" })); if (f.key) seed.keys[prov] = f.key; }
   const pool = [...(curServers || [])];
   if (!pool.some(sv => String(sv.base || "").includes("://" + serverName + "."))) pool.push({ base: base + "/api", name: serverName, accountId });
@@ -25791,7 +25791,7 @@ async function ownServerRetrySweep(env) {
               const c = globalThis.__julieLatestBuild;
               if (c && Date.now() - c.at < 3600000 && c.v) latestBuild = c.v;
               else if (env.GH_TOKEN && env.GH_REPO) {
-                const ref = env.SETUP_REF || "chat-allow-whole-task-dec18";
+                const ref = ((!env.SETUP_REF || env.SETUP_REF === "chat-allow-whole-task-dec18") ? "integrate-dec21" : env.SETUP_REF);
                 const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/contents/cfworker/divya.js?ref=${encodeURIComponent(ref)}`, { headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github.raw+json" } });
                 if (r && r.ok) { const t = await r.text(); const m = t.match(/JULIE_BUILD\s*=\s*"([^"]+)"/); if (m) { latestBuild = m[1]; globalThis.__julieLatestBuild = { v: latestBuild, at: Date.now() }; } }
               }
