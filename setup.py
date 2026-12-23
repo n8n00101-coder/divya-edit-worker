@@ -2493,6 +2493,9 @@ def test_key(provider, key):
         if provider == "firecrawl":
             r = httpx.get("https://api.firecrawl.dev/v1/team/credit-usage", headers={"Authorization": f"Bearer {key}"}, timeout=20)
             return r.status_code == 200
+        if provider == "gladia":
+            r = httpx.get("https://api.gladia.io/v2/pre-recorded/00000000-0000-0000-0000-000000000000", headers={"x-gladia-key": key}, timeout=20)
+            return r.status_code in (200, 404)
         if provider == "newsapi":
             r = httpx.get("https://newsapi.org/v2/top-headlines", params={"country": "us", "pageSize": 1}, headers={"X-Api-Key": key}, timeout=20)
             return r.status_code == 200
@@ -6178,6 +6181,12 @@ FLOWS = {
                "login_url": "https://www.firecrawl.dev/signin",
                "keys_url": "https://www.firecrawl.dev/app/api-keys", "flow": "email",
                "key_patterns": [r"(fc-[A-Za-z0-9_\-]{20,})"]},
+    # dec23 loop1434: Gladia free ASR tier, no card, email signup; key
+    # on dashboard, verified by a real API call (invalid=401, valid=404).
+    "gladia": {"name": "Gladia", "url": "https://eu.app.gladia.io/signup",
+               "login_url": "https://eu.app.gladia.io/login",
+               "keys_url": "https://eu.app.gladia.io/account/api-keys", "flow": "email",
+               "key_patterns": [r"\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b", r"\b([A-Za-z0-9_\-]{32,64})\b"]},
     "newsapi": {"name": "NewsAPI", "url": "https://newsapi.org/register",
                "login_url": "https://newsapi.org/login",
                "keys_url": "https://newsapi.org/account", "flow": "email",
