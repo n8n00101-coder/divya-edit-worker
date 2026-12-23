@@ -3313,7 +3313,12 @@ def _verify_signed_in(page, cfg, name):
     except Exception:
         pass
     page.wait_for_timeout(3000)
-    if _page_says(page, ["create an account or login", "continue with email", "continue with google"]):
+    # dec23 loop1049 (Netlify): keys page login chooser buttons
+    # "Continue with Google/GitHub/Claude" + "Log in with email" —
+    # ee needles miss aithe login page signed-in ga anukoni key
+    # creation ki velthundhi. Anni chooser variants.
+    if _page_says(page, ["create an account or login", "continue with email", "continue with google",
+                         "continue with github", "log in with email", "sign up with email"]):
         if not LAST_VERIFY_DIAG:
             LAST_VERIFY_DIAG = _link_error(page) or _page_snippet(page)
         print(f"verify failed for {name}: keys page still shows the auth page. {LAST_VERIFY_DIAG}", flush=True)
