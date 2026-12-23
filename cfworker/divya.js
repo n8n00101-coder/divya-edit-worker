@@ -5481,7 +5481,7 @@ async function appApi(req, env, url, ctx) {
   if (p === "phone-task/result" && req.method === "POST") { await miniExecutorStamp(env, u.n); const r = await chatPhoneTaskResult(env, u.n, body); return appJson(req, r, r.ok ? 200 : 400); }
   if (p === "session/refresh" && req.method === "POST") { await env.KV.put(`sess:${u.tok}`, u.sessVal, { expirationTtl: 86400 * 30 }); return appJson(req, { ok: true, ttl_days: 30 }); } // v220 sliding session: active users never hit a fixed 30-day wall (client calls at most daily)
   if (p === "logout" && req.method === "POST") { await env.KV.delete(`sess:${(req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim()}`); return appJson(req, { ok: true }); }
-  if (p === "me") { const a = u.acct; const pubid = await pubIdForIdentity(env, u); const waPhone = await waLinkedPhoneForUser(env, u); try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, wa_phone: waPhone, pubid, owner: u.owner, admin: await isAdminLinked(env, u), premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "", pubid, wa_phone: waPhone } : null }); }
+  if (p === "me") { const a = u.acct; const pubid = await pubIdForIdentity(env, u); const waPhone = await waLinkedPhoneForUser(env, u); try { if (!(await env.KV.get(`joined:${u.n}`))) await env.KV.put(`joined:${u.n}`, String(Date.now())); } catch {} return appJson(req, { ok: true, number: a ? (a.phone || "") : u.n, wa_phone: waPhone, pubid, owner: u.owner, admin: await isAdminLinked(env, u), premium: await isPremium(env, u.n), memory: JSON.parse((await env.KV.get(`umem:${u.n}`)) || "null"), account: a ? { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "", company: a.company || "", pubid, wa_phone: waPhone } : null }); }
   if (p === "connect/whatsapp/code" && req.method === "POST") { const r = await waConnectCodeCreate(env, u); return appJson(req, r, r.ok ? 200 : 400); }
   if (p === "audit" && req.method === "GET") return appJson(req, { ok: true, entries: await permAuditList(env, u.n, url.searchParams.get("limit") || 50) }); // P1: the user's own permission/audit record, newest first
   if (p.startsWith("account/") && req.method === "POST") return acctPrivate(req, env, u, p, body);
@@ -9150,7 +9150,7 @@ async function waRetryStart(env, user, ids, label) {
   const pass = (await openSetupPass(env, user).catch(() => "")) || setupPass();
   try { await env.KV.put(`upass:${user}`, JSON.stringify({ ct: await sealKey(env, user, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {}
   const idn = await waIdentityFor(env, user, email).catch(() => ({ name: "", phone: "" }));
-  const chain = { providers: [...prevDone, ...retryIds], done: [...prevDone], failed: [], skipped: null, failReason: {}, current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, startId: null, via: "wa", retry: { at: Date.now(), of: retryIds }, reportInline: true };
+  const chain = { providers: [...prevDone, ...retryIds], done: [...prevDone], failed: [], skipped: null, failReason: {}, current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, userCompany: idn.company || "", startId: null, via: "wa", retry: { at: Date.now(), of: retryIds }, reportInline: true };
   await env.KV.put(`setupchain:${user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
   await env.KV.delete(`wafeed:${user}`).catch(() => {});
   const next = await setupStartNext(env, user);
@@ -12442,7 +12442,8 @@ async function acctPublic(req, env, p, body) {
     if (sc >= suLimit) return appJson(req, { ok: false, error: en ? "Too many sign-ups from this network. Try later." : "Ee network nunchi chala sign-ups. Tarvatha try cheyyi." }, 429);
     if (await env.KV.get(`em:${email}`)) return appJson(req, { ok: false, field: "email", error: en ? "This email already has an account. Log in instead." : "Ee email tho account already undi. Login cheyyi." }, 409);
     await env.KV.put(sk, String(sc + 1), { expirationTtl: 3600 });
-    const a = { uid: hexOf(crypto.getRandomValues(new Uint8Array(12))), name, email, phone: "", pphone: phone, pw: await pwMake(String(body.password)), pwv: 1, created: Date.now() };
+    const company = String(body.company || "").trim().replace(/\s+/g, " ").slice(0, 80); // dec23 loop1019: AlphaVantage org wall — user ichina company signup lone save, invent cheyyakudadhu
+    const a = { uid: hexOf(crypto.getRandomValues(new Uint8Array(12))), name, email, phone: "", pphone: phone, company, pw: await pwMake(String(body.password)), pwv: 1, created: Date.now() };
     await acctPut(env, a); await env.KV.put(`em:${email}`, a.uid); await pubIdAllot(env, a);
     await linkIdentities(env, { uid: a.uid, email }); // W2: signup — uid + email known here (phone links at verify, below)
     const token = await newSession(env, a);
@@ -12452,7 +12453,7 @@ async function acctPublic(req, env, p, body) {
       else { const r = await sendPhoneCode(env, a.uid, phone, "verify", en); phone_status = r.status; phone_msg = r.error || ""; }
     }
     try { await env.KV.put(`onboard:u_${a.uid}`, JSON.stringify({ stage: "allow", email, legs: { chat: "pending", video: "pending", servers: "pending" }, humanSteps: { allow: 0, otp: 0, signin: 0, captcha: 0 }, at: Date.now() })); } catch {}
-    return appJson(req, { ok: true, token, number: "", owner: false, account: { name, email, phone: "", phone_pending: phone, pubid: a.pubid || "" }, phone_status, phone_msg, onboarding: { needed: true } });
+    return appJson(req, { ok: true, token, number: "", owner: false, account: { name, email, phone: "", phone_pending: phone, company, pubid: a.pubid || "" }, phone_status, phone_msg, onboarding: { needed: true } });
   }
   if (p === "auth/login") {
     const ident = String(body.id || "").trim(), a = await acctFind(env, ident);
@@ -12527,6 +12528,12 @@ async function acctPublic(req, env, p, body) {
 async function acctPrivate(req, env, u, p, body) {
   const en = body.lang === "en", a = u.acct;
   if (!a) return appJson(req, { ok: false, error: en ? "This login has no email account. Sign up first." : "Ee login ki email account ledu. Mundu sign up cheyyi." }, 400);
+  if (p === "account/profile") { // dec23 loop1019: company/name user eh set chesthadu — AlphaVantage lanti org-required signup ki profile nunchi runner ki velthundhi, invent cheyyakudadhu
+    if (body.name !== undefined) { const nm = String(body.name || "").trim().replace(/\s+/g, " ").slice(0, 60); if (!nm) return appJson(req, { ok: false, field: "name", error: en ? "Enter your name." : "Nee peru ivvu." }, 400); a.name = nm; }
+    if (body.company !== undefined) a.company = String(body.company || "").trim().replace(/\s+/g, " ").slice(0, 80);
+    await acctPut(env, a);
+    return appJson(req, { ok: true, account: { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "", company: a.company || "", pubid: a.pubid || "" } });
+  }
   if (p === "account/phone") {
     const phone = normPhone(body.phone); if (!phone) return appJson(req, { ok: false, error: en ? "Enter a valid phone number." : "Sariaina phone number ivvu." }, 400);
     const other = await env.KV.get(`ph:${phone}`);
