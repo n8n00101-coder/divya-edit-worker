@@ -2538,6 +2538,12 @@ def test_key(provider, key):
         if provider == "weatherapi":
             r = httpx.get("https://api.weatherapi.com/v1/current.json", params={"key": key, "q": "London"}, timeout=20)
             return r.status_code == 200
+        if provider == "openweathermap":
+            r = httpx.get("https://api.openweathermap.org/data/2.5/weather", params={"q": "London", "appid": key}, timeout=20)
+            return r.status_code == 200
+        if provider == "newsdata":
+            r = httpx.get("https://newsdata.io/api/1/news", params={"apikey": key, "q": "test"}, timeout=20)
+            return r.status_code == 200
         if provider == "newsapi":
             r = httpx.get("https://newsapi.org/v2/top-headlines", params={"country": "us", "pageSize": 1}, headers={"X-Api-Key": key}, timeout=20)
             return r.status_code == 200
@@ -6377,6 +6383,18 @@ FLOWS = {
                "login_url": "https://www.weatherapi.com/login.aspx",
                "keys_url": "https://www.weatherapi.com/my/", "flow": "email",
                "key_patterns": [r"\b([0-9a-f]{32})\b"]},
+    # dec24 loop0204: OpenWeatherMap free tier, no card, email signup;
+    # default API key (32-hex) on home.openweathermap.org/api_keys.
+    "openweathermap": {"name": "OpenWeatherMap", "url": "https://home.openweathermap.org/users/sign_up",
+               "login_url": "https://home.openweathermap.org/users/sign_in",
+               "keys_url": "https://home.openweathermap.org/api_keys", "flow": "email",
+               "key_patterns": [r"\b([0-9a-f]{32})\b"]},
+    # dec24 loop0204: Newsdata.io free tier, no card, email signup,
+    # signup HTML lo captcha ledhu; key pub_<hex> dashboard lo.
+    "newsdata": {"name": "Newsdata", "url": "https://newsdata.io/register",
+               "login_url": "https://newsdata.io/login",
+               "keys_url": "https://newsdata.io/dashboard", "flow": "email",
+               "key_patterns": [r"(pub_[0-9a-zA-Z]{20,})", r"\b([0-9a-f]{32})\b"]},
     "newsapi": {"name": "NewsAPI", "url": "https://newsapi.org/register",
                "login_url": "https://newsapi.org/login",
                "keys_url": "https://newsapi.org/account", "flow": "email",
