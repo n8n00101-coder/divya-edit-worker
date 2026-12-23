@@ -2662,9 +2662,18 @@ def wait_for_auth_form(page, cfg, timeout_s=60):
         # once and re-detect before calling it sso-only.
         if ctrls["sso"] and not ctrls["email"] and not clicked_email_cta:
             clicked_email_cta = True
+            # dec23 loop1049 (Netlify): SSO chooser email option peru
+            # "Sign up with email" — _wait_auth_fields ki telusu kaani
+            # ikkada list lo ledhu, andhuke sso-only paused-signin
+            # timeout. Ade variants ikkada kuda.
             if click(page, ["button:has-text('Continue with email')",
                             "a:has-text('Continue with email')",
-                            "button:has-text('CONTINUE WITH EMAIL')"]):
+                            "button:has-text('Sign up with email')",
+                            "a:has-text('Sign up with email')",
+                            "button:has-text('Use email')",
+                            "a:has-text('Use email')",
+                            "button:has-text('with email')",
+                            "a:has-text('with email')"]):
                 page.wait_for_timeout(2500)
                 continue
         if ctrls["email"] or ctrls["password"] or ctrls["sso"]:
