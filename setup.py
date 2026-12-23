@@ -3697,6 +3697,18 @@ def flow_email_signup(page, job, cfg):
                                          "couldn't load the security",
                                          "couldn’t load the security"]):
                         return _fail(f"{name} signup security challenge load avvaledu — captcha/security check wall (step: signup form, security challenge). Vere route/runner egress tho malli try cheyyali.", extra={"no_retry": True, "wall": "security-challenge", "phone_handoff": True})
+                    # dec23 loop1219 evidence: Exa auth page email typed
+                    # ayina Continue button Loading/disabled, hidden
+                    # cf-turnstile-response input undhi — invisible
+                    # Turnstile submit ni gate chesthundhi, visible
+                    # challenge ledhu kabatti maybe_captcha miss. Exact
+                    # wall peru cheppu, generic identifier kaadhu.
+                    try:
+                        _ts = page.evaluate("() => !!document.querySelector('input[name=\"cf-turnstile-response\"], .cf-turnstile, iframe[src*=\"challenges.cloudflare.com\"]')")
+                    except Exception:
+                        _ts = False
+                    if _ts:
+                        return _fail(f"{name} signup Turnstile security check gate — email type ayyindhi kaani Continue advance avvaledu (step: signup form, turnstile). Nee phone browser lo ee okka step pass avthundhi.", extra={"no_retry": True, "wall": "turnstile-gated identifier", "phone_handoff": True})
                     try:
                         _btns = [b.strip()[:40] for b in page.locator("button").all_inner_texts() if b.strip()][:12]
                         _txt = " ".join((page.inner_text("body") or "").split())[:400]
