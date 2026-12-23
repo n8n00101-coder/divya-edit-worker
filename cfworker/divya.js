@@ -15506,7 +15506,7 @@ function explicitChatIntent(text) {
           return { kind: "plugin", action: "remove", plugin: named };
         if (/\b(install|add|enable|activate)\b|\bplugins?\s+on\b|\bon\s+cheyu\b/.test(t))
           return { kind: "plugin", action: "install", plugin: named, external };
-        if (/\b(use|vaadu|vaduko|vaaduko)\b/.test(t) && !/\b(video|reel|short)\b/.test(t))
+        if (/\b(use|vaadu|vaadi|vaduko|vaaduko|vaaduthu|vaduthu)\b/.test(t) && !/\b(video|reel|short)\b/.test(t)) // dec23 loop2349 live: 'Mind map plugin vaadi ... mind map cheyu' app build ayindhi — vaadi use-verb miss
           return { kind: "plugin", action: "use", plugin: named };
       }
     }
