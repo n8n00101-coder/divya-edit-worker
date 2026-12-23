@@ -24058,7 +24058,10 @@ async function setupStartNext(env, n) {
       // order-only, verification mail never landed (inbox count 0,
       // mailTries 23) -> Groq joins OpenRouter/Cohere silent-reject
       // evidence; Gmail-connect pause is the correct route.
-      else if (!hasGmail && ["openrouter", "groq", "cohere", "huggingface"].includes(nextId)) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; }
+      // dec23 loop0849 primary live: Firecrawl agentmail.to inbox
+      // count 0 mailTries 19 (silent-reject, Groq/Cohere/Voyage class)
+      // -> Firecrawl joins gmail-connect preflight.
+      else if (!hasGmail && ["openrouter", "groq", "cohere", "huggingface", "firecrawl"].includes(nextId)) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; }
       else if (!hasGmail && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
     } catch {}
   }
