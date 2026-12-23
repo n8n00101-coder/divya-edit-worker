@@ -25474,7 +25474,12 @@ function wrapEnv(env) {
       // Backfill into the DO with a BOUNDED expiry — short-lived records
       // (OTPs, cooldowns, OAuth state: 10 min) must never become permanent,
       // and even 30-day sessions keep a 30-day cap.
-      const kv = await real.get(key, opts);
+      // dec23 loop1012: KV quota-dead ayithe migration read throw chesi
+      // DO healthy unna signup/chat 500 ayyayi (primary live). DO miss
+      // authoritative — pazha KV copy chadavaledhu ante record ledhu
+      // ani treat cheyu, request champaku.
+      let kv = null;
+      try { kv = await real.get(key, opts); } catch { kv = null; }
       if (kv != null) {
         const s = type === "json" ? JSON.stringify(kv) : String(kv);
         memo.set(key, s); // v95: memoize the backfilled value too
