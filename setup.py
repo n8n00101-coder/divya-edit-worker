@@ -2680,6 +2680,26 @@ def wait_for_auth_form(page, cfg, timeout_s=60):
                             "a:has-text('with email')"]):
                 page.wait_for_timeout(2500)
                 continue
+            # dec23 loop1249 (Stability): landing page meedha header
+            # "Sign in"/"Get API key" maatrame sso ga detect ayyi,
+            # email CTA ledhu — entry CTA click cheyyakunda sso-only
+            # paused-signin ayyindhi, auth page ke vellaledhu. Email
+            # CTA fail aithe entry CTA okkasari click chesi re-detect.
+            if not clicked_cta:
+                clicked_cta = True
+                if click(page, ["a:has-text('Get API key')",
+                                "button:has-text('Get API key')",
+                                "a:has-text('Sign in')",
+                                "button:has-text('Sign in')",
+                                "a:has-text('Sign up')",
+                                "button:has-text('Sign up')",
+                                "a:has-text('Log in')",
+                                "button:has-text('Log in')",
+                                "a:has-text('Get started')",
+                                "button:has-text('Get started')"]):
+                    page.wait_for_timeout(3000)
+                    clicked_email_cta = False
+                    continue
         if ctrls["email"] or ctrls["password"] or ctrls["sso"]:
             return ctrls
         if check_stop():
