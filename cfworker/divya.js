@@ -10445,6 +10445,10 @@ function setupPauseLine(reason, lang, mailFetch) {
   // vachindhi ani cheppadam tappu — Gmail connect lekapothe mail
   // chadavaledu, link vachindho ledho teliyadhu ani honest ga cheppali.
   if (mailFetch === "no-gmail-token" || mailFetch === "gmail-expired") return en ? "Email verification is waiting, but Gmail is not connected for this account, so I cannot read the mail or confirm the link arrived. Connect Google once (the card in this chat / Setup) and I will read it and open the link myself — don't tap it." : "Email verification wait chesthundhi, kaani ee account ki Gmail connect avvaledu — anduke mail chadavaledu, link vachindho ledho confirm cheyyaledu. Chat lo / Setup lo card tho Google okkasari connect cheyyi, mail nene chadivi link nene open chestha — nuvvu tap cheyyaku.";
+  // dec23 loop0849 live Firecrawl agentmail: mailFetch no-mail-yet
+  // (inbox count 0) unnapudu link vachindhi claim tappu — inka
+  // kanipinchaledhu, check chesthunna ani honest ga cheppali.
+  if (mailFetch === "no-mail-yet") return en ? "Email verification is waiting — the mail has not appeared in the inbox yet, I am still checking myself. When it arrives I will open the link myself; don't tap it." : "Email verification wait chesthundhi — mail inka inbox lo kanipinchaledhu, nene check chesthunna. Vachaka link nene open chestha, nuvvu tap cheyyaku.";
   return en ? "The verification link was sent to your email — don't tap it. Julie will open it and sign in; if it doesn't arrive, use Take control." : "Verification link nee email ki vachindhi — link ni nuvvu tap cheyyaku, Julie ne link open chesi sign in avthundhi. Mail rakapothe Take control vadu.";
 }
 function setupMissingKeyReply(lang) {
