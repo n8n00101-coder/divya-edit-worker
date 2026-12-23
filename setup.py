@@ -2544,6 +2544,9 @@ def test_key(provider, key):
         if provider == "newsdata":
             r = httpx.get("https://newsdata.io/api/1/news", params={"apikey": key, "q": "test"}, timeout=20)
             return r.status_code == 200
+        if provider == "currents":
+            r = httpx.get("https://api.currentsapi.services/v1/latest-news", params={"apiKey": key}, timeout=20)
+            return r.status_code == 200
         if provider == "newsapi":
             r = httpx.get("https://newsapi.org/v2/top-headlines", params={"country": "us", "pageSize": 1}, headers={"X-Api-Key": key}, timeout=20)
             return r.status_code == 200
@@ -3483,7 +3486,14 @@ def try_login(page, job, cfg):
     return True
 
 
-def _fill_identity_fields(page, job):
+def _derive_username(job, email):
+    base = re.sub(r"[^a-z0-9]+", "-", str(email or "").split("@")[0].split("+")[0].lower()).strip("-")
+    base = re.sub(r"-{2,}", "-", base)[:24].strip("-") or "julie-user"
+    suffix = re.sub(r"[^a-z0-9]", "", str((job or {}).get("job") or "").lower())[:6]
+    return (base + ("-" + suffix if suffix else ""))[:39].strip("-")
+
+
+def _fill_identity_fields(page, job, cfg=None, email=""):
     """Fill still-empty visible identity fields from the USER'S OWN
     provided values only (safety fix 2026-12-15).
 
@@ -3512,7 +3522,11 @@ def _fill_identity_fields(page, job):
          str(job.get("userCompany") or job.get("company") or "").strip()),
         ("username", ["input[name*='username' i]", "input[placeholder*='username' i]",
                       "input[autocomplete='username']"],
-         str(job.get("userUsername") or job.get("username") or "").strip()),
+         # dec24 loop0219 Currents: cfg derive_username unte maatrame,
+         # Julie own designated identity (job email) nunchi deterministic
+         # username (GitHub precedent) — user personal detail kaadhu.
+         str(job.get("userUsername") or job.get("username") or "").strip()
+         or (_derive_username(job, email) if (cfg or {}).get("derive_username") else "")),
         ("date-of-birth", ["input[name*='dob' i]", "input[name*='birth' i]",
                            "input[autocomplete='bday']", "input[placeholder*='date of birth' i]"],
          str(job.get("userDob") or job.get("dateOfBirth") or "").strip()),
@@ -3675,7 +3689,7 @@ def flow_email_signup(page, job, cfg):
             # to key creation below.
             pass
     elif mode == "email-first":
-        _fill_identity_fields(page, job)  # dec23 loop1719 NASA: first/last/use fields email tho paate unnayi, submit mundu fill
+        _fill_identity_fields(page, job, cfg, email)  # dec23 loop1719 NASA: first/last/use fields email tho paate unnayi, submit mundu fill
         if not fill(page, _AUTH_EMAIL, email):
             return _fail(f"{name} signup form lo email field kanipinchaledu (step: signup form). Take Control tho try cheyyi.")
         click_submit(page)
@@ -3742,7 +3756,7 @@ def flow_email_signup(page, job, cfg):
             if code is False:
                 return _stopped()
             if code is None:
-                _fill_identity_fields(page, job)
+                _fill_identity_fields(page, job, cfg, email)
                 if mode2 == "email-first" and not ctrls2.get("password"):
                     # dec22 loop0704 Tavily primary GH: email step tarvatha
                     # identifier page lone undhi, password field raledhu —
@@ -3845,7 +3859,7 @@ def flow_email_signup(page, job, cfg):
                 page.wait_for_timeout(4000)
         # mode2 == "unknown": no auth form any more — proceed to key creation.
     elif mode == "email-password":
-        _fill_identity_fields(page, job)
+        _fill_identity_fields(page, job, cfg, email)
         ok = fill(page, _AUTH_EMAIL, email)
         ok = fill_passwords(page, password) and ok
         if not ok:
@@ -6395,6 +6409,12 @@ FLOWS = {
                "login_url": "https://newsdata.io/login",
                "keys_url": "https://newsdata.io/dashboard", "flow": "email",
                "key_patterns": [r"(pub_[0-9a-zA-Z]{20,})", r"\b([0-9a-f]{32})\b"]},
+    # dec24 loop0219: Currents free tier, no card, email signup,
+    # signup HTML lo captcha ledhu; key dashboard lo kanipisthundhi.
+    "currents": {"name": "Currents", "url": "https://currentsapi.services/en/register",
+               "login_url": "https://currentsapi.services/en/login",
+               "keys_url": "https://currentsapi.services/en/dashboard", "flow": "email", "derive_username": True,
+               "key_patterns": [r"\b([A-Za-z0-9_\-]{32,64})\b"]},
     "newsapi": {"name": "NewsAPI", "url": "https://newsapi.org/register",
                "login_url": "https://newsapi.org/login",
                "keys_url": "https://newsapi.org/account", "flow": "email",
