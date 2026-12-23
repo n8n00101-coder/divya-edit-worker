@@ -5705,7 +5705,25 @@ def flow_supabase(page, job, cfg):
     tick_consent(page, job)
     maybe_captcha(page)
     click_submit(page)
-    page.wait_for_timeout(6000)
+    # dec23 loop1349: signup-submit evidence — the result toast
+    # (confirm-email / error) expires during the fixed 6s wait +
+    # captcha rounds, leaving only a bare sign-in page and a generic
+    # "dashboard ledhu" fail (loop1334 x2). Poll short slices right
+    # after submit and keep url+error/verify evidence for routing.
+    _evidence = []
+    for _slice in range(4):
+        page.wait_for_timeout(1500)
+        try:
+            _u = (page.url or "").split("?")[0]
+            _e = (_submit_error(page) or "")[:120]
+            _v = _page_says(page, VERIFY_NEEDLES + ["confirm your email", "check your inbox", "not confirmed"])
+            _evidence.append(f"{_u.rsplit('/',1)[-1] or _u}:err={_e or '-'}:verify={bool(_v)}")
+            if _e or _v or _supabase_signed_in(page):
+                break
+        except Exception:
+            pass
+    progress("running", "signup",
+             f"{name} sign-up submit evidence: {'; '.join(_evidence)[:240]}", page.url)
     maybe_captcha(page)
     if check_stop():
         return _stopped()
@@ -5760,8 +5778,8 @@ def flow_supabase(page, job, cfg):
     # rejects with "Email not confirmed" — that error matched no
     # VERIFY needle, so the flow died generic "dashboard ledhu"
     # instead of the email-confirmation pause (Gmail feed route).
-    _lerr = (_submit_error(page) or "").lower()
-    if _page_says(page, VERIFY_NEEDLES) or _verify_wall(page) or "not confirmed" in _lerr:
+    _lerr = ((_submit_error(page) or "") + " " + " ".join(_evidence)).lower()
+    if _page_says(page, VERIFY_NEEDLES) or _verify_wall(page) or "not confirmed" in _lerr or "verify=true" in _lerr:
         progress("paused", "verify-email", f"{name} confirmation link kosam wait chesthunna — connected Gmail nunchi nene theesi open chestha.", page.url, reason="email", verify_wait=True)
         if pause_for_email_verify(page, job, cfg):
             return _supabase_create_token(page, job, cfg)
@@ -5774,7 +5792,7 @@ def flow_supabase(page, job, cfg):
         _snip = (" | ".join(_hits)[:220] or _body[:220]).replace(email, "<email>")
     except Exception:
         _snip = ""
-    return _fail(f"{name} sign-up dashboard ledhu; page: {_snip} (step: sign-up submit, {page.url.split('?')[0]}). Malli order cheppu, nene sign-in route tho retry chestha.",
+    return _fail(f"{name} sign-up dashboard ledhu; evidence: {'; '.join(_evidence)[:240]}; page: {_snip} (step: sign-up submit, {page.url.split('?')[0]}). Malli order cheppu, nene sign-in route tho retry chestha.",
                  extra={"no_retry": True})
 
 
