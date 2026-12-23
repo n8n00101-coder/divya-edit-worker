@@ -57,7 +57,7 @@ for (const p of ctx.ps) await p;
 await call("POST", "/api/chat", { text: "Voyage okkate target, nuvve account create chesi API key create chesi seal chesi verify chesi naa keys lo add cheyu, vere provider vaddu", lang: "te" }, su.json.token);
 for (const p of ctx.ps) await p;
 const voyageJob = [...store.entries()].filter(([k]) => k.startsWith("setupjob:")).map(([, v]) => JSON.parse(v)).find(j => j.provider === "voyage");
-ck("voyage job email = agentmail inbox (plus-reject wall)", !!voyageJob && voyageJob.email === "julie-test123@agentmail.to" && voyageJob.mailVia === "agentmail", JSON.stringify(voyageJob && { email: voyageJob.email, mailVia: voyageJob.mailVia }));
+ck("voyage job gmail-connect preflight (dec23 live: agentmail inbox count 0 tries 20, silent-reject proven)", !!voyageJob && voyageJob.email === "agentmail-test@example.test" && voyageJob.mailVia === "gmail-connect-needed", JSON.stringify(voyageJob && { email: voyageJob.email, mailVia: voyageJob.mailVia }));
 const su2 = await call("POST", "/api/auth/signup", { name: "Julie Voyage Test", email: "voyage-test+alias@example.test", password: "Test-pass-12345", lang: "te" });
 await call("POST", "/api/chat", { text: "Voyage okkate target, nuvve account create chesi API key create chesi seal chesi verify chesi naa keys lo add cheyu, vere provider vaddu", lang: "te" }, su2.json.token);
 for (const p of ctx.ps) await p;

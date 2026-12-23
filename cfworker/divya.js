@@ -24033,8 +24033,11 @@ async function setupStartNext(env, n) {
       // exists; else strip the alias to the user's primary email and
       // pause on Gmail-connect instead of terminal-failing.
       // dec22 18:04 builder live: Cohere mail agentmail.to inbox count 0 tries 18+ (feed ok, domain silent-reject) -> cohere joins gmail-connect preflight below.
-      if (nextId === "voyage" && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
-      else if (nextId === "voyage" && /^[^@\s]+\+[^@\s]*@[^@\s]+$/.test(rec.email || "")) { rec.email = rec.email.replace(/\+[^@\s]*@/, "@"); if (!hasGmail) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; } }
+      // dec23 07:46 primary live: Voyage agentmail.to inbox count 0
+      // mailTries 18+ (silent-reject, same class as Groq/Cohere/HF) ->
+      // Voyage joins gmail-connect preflight; plus-alias still stripped
+      // (Voyage rejects "+" outright), AgentMail inbox never used here.
+      if (nextId === "voyage") { if (/^[^@\s]+\+[^@\s]*@[^@\s]+$/.test(rec.email || "")) rec.email = rec.email.replace(/\+[^@\s]*@/, "@"); if (!hasGmail) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; } }
       // dec22 22:34 builder live proof: Groq agentmail route tried
       // order-only, verification mail never landed (inbox count 0,
       // mailTries 23) -> Groq joins OpenRouter/Cohere silent-reject
