@@ -37,9 +37,9 @@ def run_one():
         return False
     print(f"localqueue: claimed {kind} job {job} (queued {got.get('queued')})", flush=True)
     env = dict(os.environ, WORKER_URL=WORKER, RUNNER_KEY=KEY, JOB=job, PROVIDER="agent" if kind == "agent" else "")
-    for k in list(env):
-        if k.lower() in ("http_proxy", "https_proxy", "all_proxy") and "127.0.0.1" in WORKER:
-            del env[k]
+    # dec23 loop1934: proxy vars delete cheyyaku — local Worker NO_PROXY tho
+    # direct, external brain legs (nokey/worker fallback) ki proxy kavali;
+    # delete cheste ConnectError tho Love outline render mundhe aagipoindhi.
     env["NO_PROXY"] = env["no_proxy"] = "127.0.0.1,localhost"
     cmd = [sys.executable, "runner.py", job] if kind == "video" else [sys.executable, "agent_runner.py"]
     rc = subprocess.run(cmd, cwd=HERE, env=env).returncode
