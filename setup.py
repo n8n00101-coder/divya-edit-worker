@@ -3687,7 +3687,18 @@ def flow_email_signup(page, job, cfg):
                 _k = extract_key(page, cfg["key_patterns"])
                 if _k and test_key(job.get("provider") or "", _k):
                     return _ok(key=_k)
-            print(f"email-key evidence {name}: url={page.url} text={' '.join(_txt.split())[:400]!r}", flush=True)
+            _low = _txt.lower()
+            _sent = any(n in _low for n in ("check your email", "we sent", "sent you", "your api key", "thank you for signing up", "registration complete", "successfully registered"))
+            _form = False
+            try: _form = page.locator("input[type='email'], input[name*='email' i]").count() > 0
+            except Exception: pass
+            print(f"email-key evidence {name}: url={page.url} sent={_sent} form_still={_form} text={' '.join(_txt.split())[:400]!r}", flush=True)
+            if not _sent:
+                # dec23 loop1734: success evidence lekunda "key email ki
+                # pampindhi" ani cheppadam tappu (NASA homepage header maatrame
+                # undhi, Gmail lo mail ledhu) — submit confirm avvaledu,
+                # retryable fail, false wall kaadhu.
+                return _fail(f"{name} signup submit confirm avvaledu — success message kanipinchaledhu (step: signup submit).")
             return _fail(f"{name} key email ki pampindhi — Gmail-connect feed tho key theesukovali (step: email-key).", extra={"no_retry": True, "wall": "email-key", "phone_handoff": True})
         mode2 = detect_auth_mode(ctrls2)
         if mode2 == "sso-only":
