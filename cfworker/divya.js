@@ -500,7 +500,7 @@ function isStopIntent(text) {
     && (/\b(continue|resume|retry|status|progress|skip)\b/.test(t)
       || /\bmalli\s*try\b/.test(t)
       || /\b(repeat|redo|malli)\b/.test(t)
-      || /\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl)\b/.test(t))) return false;
+      || /\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl)\b/.test(t))) return false;
   // "music aapu" names a production element — that is an AMENDMENT to
   // the running video, not a stop (unless the whole video is named:
   // "video aapu" / "anni aapu" stay stops).
@@ -535,7 +535,7 @@ function waStopKind(text) {
   named("video", /\b(video|reel|short)\b/);
   named("app", /\b(app|application|agent|frontend)\b/);
   named("browse", /\b(browse|browser)\b/);
-  named("setup", /\b(setup|servers?|keys?|supabase|accounts?|backend|database|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl)\b/);
+  named("setup", /\b(setup|servers?|keys?|supabase|accounts?|backend|database|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl)\b/);
   const uniq = [...new Set(kinds)];
   if (uniq.length === 1) return uniq[0];
   if (uniq.length > 1) return "all";
@@ -8302,7 +8302,7 @@ function setupDeclineKind(text) {
   const t = String(text || "").trim().toLowerCase();
   if (!t || t.split(/\s+/).length > 5) return null;
   if (!/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu)\b/.test(t)) return null;
-  if (/\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl)\b/i.test(t)) return null;
+  if (/\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl)\b/i.test(t)) return null;
   if (/\b(app|application|video|reel|short|servers?|supabase|upload|post|plugin|voice|youtube|instagram|account|frontend|backend|database|mini|status|resume|continue|repeat|allow|sare|sari|ok|okay|avunu)\b/.test(t)) return null;
   if (/\b(setup|set\s*up|keys?)\b/.test(t)) return "setup";
   if (/\bretry\b/.test(t)) return "retry";
@@ -8885,7 +8885,7 @@ async function waRetryOffer(env, user, collect) {
 // the exact signal the runner's pause waits abort on (the same
 // mechanism setupPauseSkip uses) — and v115's sticky-terminal relay
 // swallows its late posts.
-const WA_PROVIDER_RX = /\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl)\b/gi;
+const WA_PROVIDER_RX = /\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl)\b/gi;
 // dec19 loop probe (retry/status/rest/skip negation): a negation
 // AFTER the last mention of the thing being ordered refuses THAT
 // thing — unless another kind is named between mention and
@@ -8922,7 +8922,7 @@ function waSkipKind(text) {
   if (!pm && /\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|kaadhu|kadhu|aapu|aapeyi|aapeyyi|aapeyu|aapey)\b/.test(t)
     && /\b(app|application|servers?|keys?|setup|supabase|video|reel|short|mini|voice|account|youtube|instagram|plugin|status|retry|test|check|resume|continue|repeat|malli|frontend|backend|database|stop|aapu|aapeyi|aapeyyi|cancel)\b/.test(t)
     && !/\b(skip|leave|next|providers?)\b/.test(t)) return null;
-  return { provider: pm ? pm[1].toLowerCase() : null };
+  return { provider: pm ? pm[1].toLowerCase().replace(/\s+/g, "") : null };
 }
 async function waSkipCurrent(env, user, named) {
   const chain = parseRec(await env.KV.get(`setupchain:${user}`));
@@ -8979,7 +8979,7 @@ function waRunRestKind(text) {
   const exclude = [];
   if (/(kakunda|lekunda|vadilesi|vadili|without|skip|leave|exclude)/i.test(t)) {
     const rx = new RegExp(WA_PROVIDER_RX.source, "gi");
-    let m; while ((m = rx.exec(t))) exclude.push(m[1].toLowerCase());
+    let m; while ((m = rx.exec(t))) exclude.push(m[1].toLowerCase().replace(/\s+/g, ""));
   }
   return { exclude: [...new Set(exclude)] };
 }
@@ -9055,7 +9055,7 @@ function waRepeatKind(text) {
   if (/\b(video|reel|short|youtube|instagram|upload|post)\b/.test(t)) return null;
   if (/\b(repeat|redo)\s+(feature|option|button)\b/.test(t)) return null;
   if (/\b(ela|enti|enduku|cheyala|cheyyala|avdha|avuthundha)\b/.test(t) && !/\b(malli|repeat|redo|again)\b[^.?!]{0,16}\b(cheyu|cheyyi|chey)\b/.test(t)) return null;
-  if (/\b(app|application|servers?|supabase|api\s*keys?|keys|plugin|frontend|backend|database|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl)\b/.test(t)) return null; // kind-named repeat = explicit route
+  if (/\b(app|application|servers?|supabase|api\s*keys?|keys|plugin|frontend|backend|database|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl)\b/.test(t)) return null; // kind-named repeat = explicit route
   if (/\bmalli\s*try\b|\bretry\b/.test(t)) return null; // retry owns it
   const m = /^\s*(malli|repeat|redo|again|same|adhe|ade)(\s+(pani|adhe|ade|same|malli))?\s*(cheyu|cheyyi|chey)?\s*[.!]*\s*$/.test(t)
     || /\b(malli|repeat|redo)\s+(cheyu|cheyyi|chey)\b/.test(t)
@@ -9309,7 +9309,7 @@ function allowKindsInText(text) {
   named("server", /\bservers?\b|\bcloudflare\b/);
   named("app", /\b(app|application|frontend)\b/);
   named("video", /\b(video|reel|short)\b/);
-  named("keys", /\b(api\s*)?keys?\b|\b(groq|openrouter|gemini|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl)\b/);
+  named("keys", /\b(api\s*)?keys?\b|\b(groq|openrouter|gemini|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl)\b/);
   named("setup", /\bsetup\b|\bset\s*up\b/);
   return [...new Set(kinds)];
 }
@@ -15241,7 +15241,7 @@ function explicitChatIntent(text) {
   const refusedAt = {}; // negAt copy: explicit vaddu refusal, not laaga reference
   const delStages = new Set();
   const negProviders = new Set(); // providers named in a negated/destructive clause: never queued
-  const provId = m => m.replace(/\s+/g, " ") === "ai studio" ? "gemini" : m.replace(/\s+/g, " ") === "hugging face" ? "huggingface" : m;
+  const provId = m => m.replace(/\s+/g, " ") === "ai studio" ? "gemini" : m.replace(/\s+/g, " ") === "hugging face" ? "huggingface" : m.replace(/\s+/g, "");
   // Feature answers are NOT destructive orders (2026-12-19 loop
   // probe guard): "app lo delete feature kavali", "delete feature
   // unna app build cheyu", "keys delete feature unna app" must
@@ -15256,7 +15256,7 @@ function explicitChatIntent(text) {
   // keys refused and the whole order fell to the brain. When a
   // provider is named, fold the generic other-provider refusal;
   // the named provider stays the only target (provider-only queue).
-  if (/\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl)\b/.test(t))
+  if (/\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl)\b/.test(t))
     t = t.replace(/\b(?:vere|other|inko|inkoka|migilina|remaining)\s+providers?\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b/g, " ")
          .replace(/\bno\s+other\s+providers?\b/g, " ");
   {
@@ -15291,14 +15291,14 @@ function explicitChatIntent(text) {
       // delete..server). Mark the boundary; a delete-FIRST order
       // ("delete cheyu app ni") has no object before the verb, so
       // no boundary is marked and the object stays with the verb.
-      t = t.replace(/(\b(?:app|application|api\s+keys?|keys?|servers?|supabase|accounts?)\b[^,;]{0,40}?\b(?:delete|remove|disconnect|uninstall|drop|revoke|teeseyyi|theeseyyi|teeseyi)\b\s+(?:(?:cheyu|cheyyi|chey)\s+)?)(?=(?:api\s+keys?|keys|app|application|servers?|supabase|accounts?|full[\s-]?stack)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b)/g, "$1, ");
+      t = t.replace(/(\b(?:app|application|api\s+keys?|keys?|servers?|supabase|accounts?)\b[^,;]{0,40}?\b(?:delete|remove|disconnect|uninstall|drop|revoke|teeseyyi|theeseyyi|teeseyi)\b\s+(?:(?:cheyu|cheyyi|chey)\s+)?)(?=(?:api\s+keys?|keys|app|application|servers?|supabase|accounts?|full[\s-]?stack)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b)/g, "$1, ");
       let clauses = t.split(/[,;]|\bkaani\b/);
       // "keys vaddu server setup cheyu" (no comma): split at kind starts
       // Never split a destructive verb from its object: "delete
       // cheyu server/app/keys ni" split at the object left both
       // halves clean and routed SETUP/BUILD (2026-12-19 probes).
       clauses = clauses.flatMap(c => DROP(c)
-        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?|youtube|yt|instagram|insta|video|reel|short|mini|voice|retry|status|progress|test|check|resume|continue)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey)\b|(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\s+){2,}(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?:frontend|front-end|backend|database)\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey|setup|build|create|connect|cheyu|cheyyi|kavali)\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
+        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?|youtube|yt|instagram|insta|video|reel|short|mini|voice|retry|status|progress|test|check|resume|continue)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey)\b|(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\s+){2,}(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?:frontend|front-end|backend|database)\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey|setup|build|create|connect|cheyu|cheyyi|kavali)\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
         : [c]);
       const kept = [];
       // Last explicit mention wins (2026-12-19 loop probe): "app
@@ -15317,7 +15317,7 @@ function explicitChatIntent(text) {
         if (new RegExp("^\\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\s*)+$").test(c)) {
           let j = i + 1;
           while (j < clauses.length && new RegExp("^\\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\s*)+$").test(clauses[j])) j++;
-          if (j < clauses.length && NEG.test(clauses[j])) { for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0])); return; }
+          if (j < clauses.length && NEG.test(clauses[j])) { for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0])); return; }
         }
         // "server app vaddu keys setup cheyu": same law for KIND
         // sequences — the split leaves bare kind clauses ("server")
@@ -15340,17 +15340,17 @@ function explicitChatIntent(text) {
           const fs = /\bfull[\s-]?stack\b/.test(c);
           const orders = {
             frontend: fs || (/\b(app|application|frontend|front-end|plugins?)\b/.test(c) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali|setup|install|use)\b/.test(c)),
-            keys: fs || /\b(api\s*keys?|keys)\b/.test(c) || /\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\s+(setup|connect|keys?|account|kavali)\b/.test(c),
+            keys: fs || /\b(api\s*keys?|keys)\b/.test(c) || /\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\s+(setup|connect|keys?|account|kavali)\b/.test(c),
             server: fs || (/\bservers?\b/.test(c) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(c)),
             supabase: fs || /\b(supabase|backend|database)\b/.test(c),
           };
           for (const k of Object.keys(orders))
             if (orders[k] && ((delAt[k] !== undefined && delAt[k] < i) || (negAt[k] !== undefined && negAt[k] < i))) { delStages.delete(k); negStages.delete(k); }
           if (/\bplugins?\b/.test(c) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali|setup|install|use)\b/.test(c)) delete negAt.plugin;
-          for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b/g)) negProviders.delete(provId(m[0].replace(/\s+(?:setup|connect|keys?|account|kavali)$/, "")));
+          for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b/g)) negProviders.delete(provId(m[0].replace(/\s+(?:setup|connect|keys?|account|kavali)$/, "")));
           kept.push(c); return;
         }
-        for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0]));
+        for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0]));
         if (APP_DEL.test(c)) delAt.frontend = i;
         if (KEYS_DEL.test(c)) delAt.keys = i;
         if (SRV_DEL.test(c)) delAt.server = i;
@@ -15394,7 +15394,7 @@ function explicitChatIntent(text) {
   // no handler at all). Drop the resume clause; only a real remaining
   // order may route ("continue cheyu server setup cheyu" still sets
   // up the server). The WA resume handler owns the paused job.
-  t = t.replace(/\b(?:app|application|servers?|supabase|api\s+keys?|keys|setup|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl)(?:\s+(?:build|setup|create))?\s+(?:ni\s+)?(?:continue|resume)\b\s*(?:cheyu|cheyyi|chey)?\b/g, " ")
+  t = t.replace(/\b(?:app|application|servers?|supabase|api\s+keys?|keys|setup|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl)(?:\s+(?:build|setup|create))?\s+(?:ni\s+)?(?:continue|resume)\b\s*(?:cheyu|cheyyi|chey)?\b/g, " ")
        .replace(/\b(?:continue|resume)\s+(?:cheyu|cheyyi|chey)\s+(?:app|application|servers?|supabase|keys|setup)\b(?!\s+(?:setup|build|create|cheyu|cheyyi)\b)\s*(?:ni)?\b/g, " ")
        .replace(/\b(?:continue|resume)\b(?!\s+(?:feature|option|button))\s*(?:cheyu|cheyyi|chey)?\b/g, " ");
   if (!t.trim()) return null;
