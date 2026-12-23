@@ -5717,7 +5717,7 @@ def flow_supabase(page, job, cfg):
             _u = (page.url or "").split("?")[0]
             _e = (_submit_error(page) or "")[:120]
             _v = _page_says(page, VERIFY_NEEDLES + ["confirm your email", "check your inbox", "not confirmed"])
-            _evidence.append(f"{_u.rsplit('/',1)[-1] or _u}:err={_e or '-'}:verify={bool(_v)}")
+            _evidence.append(f"{_u.rsplit('/',1)[-1] or _u}:err={_e or '-'}:verify={bool(_v)}:captcha={bool(_captcha_visible(page))}")
             if _e or _v or _supabase_signed_in(page):
                 break
         except Exception:
@@ -5778,6 +5778,15 @@ def flow_supabase(page, job, cfg):
     # rejects with "Email not confirmed" — that error matched no
     # VERIFY needle, so the flow died generic "dashboard ledhu"
     # instead of the email-confirmation pause (Gmail feed route).
+    # dec23 loop1349b: sign-in reject toast also expires — poll it.
+    _login_ev = []
+    for _ls in range(4):
+        _le = (_submit_error(page) or "")[:120]
+        _login_ev.append(f"login:err={_le or '-'}:captcha={bool(_captcha_visible(page))}")
+        if _le:
+            break
+        page.wait_for_timeout(1500)
+    _evidence.extend(_login_ev)
     _lerr = ((_submit_error(page) or "") + " " + " ".join(_evidence)).lower()
     if _page_says(page, VERIFY_NEEDLES) or _verify_wall(page) or "not confirmed" in _lerr or "verify=true" in _lerr:
         progress("paused", "verify-email", f"{name} confirmation link kosam wait chesthunna — connected Gmail nunchi nene theesi open chestha.", page.url, reason="email", verify_wait=True)
