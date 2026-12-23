@@ -8171,7 +8171,11 @@ async function waJobStatusReply(env, user) {
     if (busyNow || appjob) {
       const mins = appjob && appjob.at ? Math.max(0, Math.round((Date.now() - appjob.at) / 60000)) : 0;
       const topic = appjob && appjob.brief ? String(appjob.brief).replace(/^(AUTO|topic[:\s]*)/i, "").slice(0, 80) : "";
-      return `Nee video inka tayaru avuthondi${topic ? ` — ${topic}` : ""}. Start ayyi ${mins} min ayindhi. Ready ayina ventane ikkade pampistha.`;
+      // dec23 loop1919 stuck parity: kind-specific status had the
+      // >=20min stuck honesty, this generic path did not — a Love
+      // job sat 113 min saying only "tayaru avuthondi".
+      const stuck = mins >= 20 ? " Chala sepu ayindhi, stage record inka raaledhu — machine daggara aagipoyi undachu, kanipinchani progress claim cheyyanu. 'aapu' ante cancel chesi tokens refund chestha." : "";
+      return `Nee video inka tayaru avuthondi${topic ? ` — ${topic}` : ""}. Start ayyi ${mins} min ayindhi. Ready ayina ventane ikkade pampistha.${stuck}`;
     }
     // dec19 pend-kind parity: pending fullstack/server/supabase/app
     // work is live state — generic status must name it, never
@@ -10307,6 +10311,8 @@ async function videoStatusReply(env, n, lang, activeJob, appjob, lastHist, qText
     else if (asksPct) a2 += en ? " The job record has no percent yet, so I won't invent one." : " Record lo percent inka ledu, nenu invent cheyyanu.";
     if (sum) a2 += en ? ` Current spec: ${sum}.` : ` Ippati spec: ${sum}.`;
     a2 += en ? " I'll send it here when it's ready." : " Ready ayyaka ikkade pampistha.";
+    // dec23 loop1919 stuck parity (see waJobStatusReply).
+    if (mins >= 20) a2 += en ? " That is a long time and no stage record has come back, so it may be stuck on the machine — I will not claim progress I cannot see. Say 'stop' and I cancel it and refund the tokens." : " Chala sepu ayindhi, stage record inka raaledhu — machine daggara aagipoyi undachu, kanipinchani progress claim cheyyanu. 'aapu' ante cancel chesi tokens refund chestha.";
     return a2;
   }
   const last = lastHist;
