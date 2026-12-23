@@ -2379,6 +2379,9 @@ def test_key(provider, key):
             r = httpx.get("https://api.agentmail.to/v0/inboxes",
                           headers={"Authorization": "Bearer " + key}, timeout=20)
             return r.status_code == 200
+        if provider == "primaryapi":
+            r = httpx.get("https://api.primaryapi.com/v1/requests", params={"limit": 1}, headers={"Authorization": f"Bearer {key}"}, timeout=20)
+            return r.status_code == 200
         # ---- v81 providers -------------------------------------------
         if provider == "cohere":
             # Trial key, auto-issued at signup (free evaluation quota).
@@ -6007,6 +6010,41 @@ def flow_agentmail(page, job, cfg):
     return _fail(f"AgentMail agent signup avvaledu — {last}", extra={"no_retry": True})
 
 
+
+def flow_primaryapi(page, job, cfg):
+    """PrimaryAPI (dec23 loop1749): documented agent self-signup.
+    POST /agent/signup {label} returns {secret, expiresAt, notice} —
+    trial key, free credits, expires in 7 days unless a human claims
+    it. No email/card/captcha/human step: provider-designed agent
+    path (primaryapi.com/docs/agent-signup), not a bypass. One call
+    only (3 trial keys/network/24h — never mint another to dodge a
+    cap). Key never printed/logged; expiry+notice surfaced honestly
+    in progress so a trial key is never sold as permanent."""
+    progress("running", "api-key", "PrimaryAPI agent signup API tho trial key create chesthunna (7 days expiry, claim chesthe permanent).", "")
+    try:
+        r = httpx.post("https://api.primaryapi.com/agent/signup",
+                       json={"label": "Julie personal assistant"}, timeout=30)
+    except Exception as e:
+        return _fail(f"PrimaryAPI agent signup network fail — {e}", extra={"no_retry": True})
+    if r.status_code in (200, 201):
+        try:
+            j = r.json()
+        except Exception:
+            j = {}
+        key = str(j.get("secret") or "")
+        if key:
+            exp = str(j.get("expiresAt") or "")[:40]
+            progress("running", "api-key", f"PrimaryAPI trial key vachindhi, expiry {exp} — sealed ga save chesi verify chesthunna.", "")
+            return _ok(key=key, extra={"expires_at": exp})
+        return _fail("PrimaryAPI signup response lo secret ledhu", extra={"no_retry": True})
+    body = ""
+    try:
+        body = str(r.json())[:200]
+    except Exception:
+        body = (r.text or "")[:200]
+    return _fail(f"PrimaryAPI agent signup avvaledu — HTTP {r.status_code}: {body}", extra={"no_retry": True})
+
+
 def _github_username(job, email):
     """Deterministic designated username from the job email local part
     (plus-alias stripped) + job suffix — same job retries reuse it, so
@@ -6212,6 +6250,11 @@ FLOWS = {
                   "login_url": "https://console.agentmail.to/",
                   "keys_url": "https://console.agentmail.to/", "flow": "agentmail",
                   "key_patterns": [r"(am_[A-Za-z0-9_\-]{20,})"]},
+    # dec23 loop1749: PrimaryAPI documented agent signup, trial key.
+    "primaryapi": {"name": "PrimaryAPI", "url": "https://primaryapi.com/docs/agent-signup",
+               "login_url": "https://primaryapi.com/dashboard",
+               "keys_url": "https://primaryapi.com/dashboard", "flow": "primaryapi",
+               "key_patterns": [r"(pa_live_[A-Za-z0-9]{20,})"]},
     "resend": {"name": "Resend", "url": "https://resend.com/signup",
                "login_url": "https://resend.com/login",
                "keys_url": "https://resend.com/api-keys", "flow": "resend",
@@ -6454,6 +6497,8 @@ def run_flow(page, job, cfg):
             return flow_supabase(page, job, cfg)
         if flow == "agentmail":
             return flow_agentmail(page, job, cfg)
+        if flow == "primaryapi":
+            return flow_primaryapi(page, job, cfg)
         if flow == "resend":
             return flow_resend(page, job, cfg)
         if flow == "brevo":
