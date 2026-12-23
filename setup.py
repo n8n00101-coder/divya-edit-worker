@@ -2512,6 +2512,8 @@ def test_key(provider, key):
             return r.status_code == 200
         if provider == "geoapify":
             r = httpx.get("https://api.geoapify.com/v1/geocode/search", params={"text": "London", "apiKey": key}, timeout=20)
+        if provider == "nasa":
+            r = httpx.get("https://api.nasa.gov/planetary/apod", params={"api_key": key}, timeout=20)
             return r.status_code == 200
         if provider == "weatherapi":
             r = httpx.get("https://api.weatherapi.com/v1/current.json", params={"key": key, "q": "London"}, timeout=20)
@@ -3514,6 +3516,19 @@ def _fill_identity_fields(page, job):
             raise SetupSafetyStop(f"identity-missing:{field}",
                                   f"Ee signup nee {field} aduguthondhi — nee profile lo adhi ledu kabatti Julie invent chesi enter cheyyaledhu. Profile lo aa detail ichi, leda Take Control tho nuvve enter chesi malli try cheyyi.")
 
+    # dec23 loop1719 NASA: "How will you use the APIs?" purpose textarea
+    # required — identity kaadhu, Julie purpose truthful ga cheppochu.
+    try:
+        for _sel in ("textarea[name*='use' i]", "textarea[placeholder*='use' i]",
+                     "textarea[name*='purpose' i]", "textarea[required]"):
+            _loc = page.locator(_sel)
+            if _loc.count() and _loc.first.is_visible():
+                if not (_loc.first.input_value() or "").strip():
+                    _loc.first.fill("Personal learning and building a personal assistant app for everyday users.")
+                break
+    except Exception:
+        pass
+
 def door_blocked_fail(job, name):
     """v112 (Google-door circuit breaker): the Worker marks a job
     doorBlocked when an earlier provider in the SAME chain already
@@ -3634,6 +3649,7 @@ def flow_email_signup(page, job, cfg):
             # to key creation below.
             pass
     elif mode == "email-first":
+        _fill_identity_fields(page, job)  # dec23 loop1719 NASA: first/last/use fields email tho paate unnayi, submit mundu fill
         if not fill(page, _AUTH_EMAIL, email):
             return _fail(f"{name} signup form lo email field kanipinchaledu (step: signup form). Take Control tho try cheyyi.")
         click_submit(page)
@@ -3659,6 +3675,20 @@ def flow_email_signup(page, job, cfg):
         err = _submit_error(page)
         if err:
             return _fail(f"{name} signup error: {err} (step: signup form).")
+        if cfg.get("key_by_email"):
+            # dec23 loop1719 NASA: password ledhu, key success page lo
+            # kanipinchachu leda email ki vasthundhi — page lo unte
+            # extract, lekapothe exact email-key wall (password miss kaadhu).
+            page.wait_for_timeout(2500)
+            _txt = ""
+            try: _txt = page.inner_text("body") or ""
+            except Exception: pass
+            if "api key" in _txt.lower():
+                _k = extract_key(page, cfg["key_patterns"])
+                if _k and test_key(job.get("provider") or "", _k):
+                    return _ok(key=_k)
+            print(f"email-key evidence {name}: url={page.url} text={' '.join(_txt.split())[:400]!r}", flush=True)
+            return _fail(f"{name} key email ki pampindhi — Gmail-connect feed tho key theesukovali (step: email-key).", extra={"no_retry": True, "wall": "email-key", "phone_handoff": True})
         mode2 = detect_auth_mode(ctrls2)
         if mode2 == "sso-only":
             if not pause_for_signin(page, cfg):
@@ -6267,6 +6297,11 @@ FLOWS = {
                "login_url": "https://myprojects.geoapify.com/login",
                "keys_url": "https://myprojects.geoapify.com/projects", "flow": "email",
                "key_patterns": [r"\b([0-9a-f]{32})\b"]},
+    # dec23 loop1719: NASA open-data free key, no card, email form at api.nasa.gov.
+    "nasa": {"name": "NASA", "url": "https://api.nasa.gov/",
+               "login_url": "https://api.nasa.gov/",
+               "keys_url": "https://api.nasa.gov/", "flow": "email", "key_by_email": True,
+               "key_patterns": [r"\b([A-Za-z0-9]{30,50})\b"]},
     "weatherapi": {"name": "WeatherAPI", "url": "https://www.weatherapi.com/signup.aspx",
                "login_url": "https://www.weatherapi.com/login.aspx",
                "keys_url": "https://www.weatherapi.com/my/", "flow": "email",
