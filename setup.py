@@ -137,7 +137,7 @@ if os.environ.get("SETUP_PROXY") and not os.environ.get("HTTPS_PROXY"):
 # its failure never blocks anything).
 CHAIN_ORDER = ["groq", "openrouter", "gemini", "cloudflare",
                "cohere", "together", "sambanova", "fireworks", "cerebras",
-               "nvidia", "mistral", "ai21", "zai", "githubmodels", "voyage",
+               "nvidia", "mistral", "ai21", "zai", "plugsky", "githubmodels", "voyage",
                "tavily", "serper", "exa",
                "deepgram", "assemblyai", "elevenlabs", "stability", "jina",
                "kaggle", "pexels"]
@@ -2506,6 +2506,8 @@ def test_key(provider, key):
                 if _chat_probe("https://api.z.ai/api/paas/v4/chat/completions", key, model):
                     return True
             return False
+        if provider == "plugsky":
+            return _chat_probe("https://api.plugsky.com/v1/chat/completions", key, "plugsky-micro")
         if provider == "githubmodels":
             # dec24 altmodels: own PAT, free GitHub Models inference.
             for model in ("openai/gpt-4o-mini", "openai/gpt-4.1-mini"):
@@ -7814,6 +7816,11 @@ FLOWS = {
              "key_patterns": [r"\b([A-Za-z0-9_\-]{32,64}\.[A-Za-z0-9_\-]{8,})\b", r"\b([A-Za-z0-9_\-]{40,64})\b"]},
     # dec24 altmodels: GitHub Models — own GitHub account (flow_github)
     # then classic PAT for free models.github.ai inference.
+    "plugsky": {"name": "Plugsky", "url": "https://plugsky.com/free-api-key",
+             "login_url": "https://plugsky.com/free-api-key",
+             "keys_url": "https://plugsky.com/free-api-key", "flow": "email",
+             "keys_nav": ["API Keys", "New key", "Create"],
+             "key_patterns": [r"(sk-live-[A-Za-z0-9_\-]{16,})"]},
     "githubmodels": {"name": "GitHub Models", "url": "https://github.com/signup",
              "login_url": "https://github.com/login",
              "keys_url": "https://github.com/settings/tokens", "flow": "github",
