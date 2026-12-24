@@ -142,6 +142,43 @@ for (const msg of [
   check(r.json.intent === "mini-pause" && /ledhu|ledu|no/i.test(r.json.reply || "") && tasksOf(u.num).length === 0,
     "pause with no mini task: honest none, creates nothing", r.json); }
 
+
+// --- Deterministic mini YouTube sequence: search -> wait -> play -> done ---
+{ const u = freshUser();
+  const r0 = await chat(u, "mini lo YouTube lo telugu songs search chesi play cheyyi");
+  const id = r0.json.pending_job;
+  const step = (last) => call("POST", "/api/phone-task/step",
+    { id, driver: "d1", snapshot: { text: "YouTube", elements: [] }, ...(last ? { last } : {}) },
+    { authorization: `Bearer ${u.tok}` });
+  const s1 = await step(null);
+  check(s1.json.action && s1.json.action.action === "mini_search" && s1.json.action.text === "telugu songs",
+    "mini YT step1 -> mini_search telugu songs (no brain, no main)", s1.json);
+  const s2 = await step({ op: "mini_search", ok: true, detail: "search open" });
+  check(s2.json.action && s2.json.action.action === "wait", "mini YT step2 -> wait for results", s2.json);
+  const s3 = await step({ op: "wait", ok: true, detail: "" });
+  check(s3.json.action && s3.json.action.action === "mini_play", "mini YT step3 -> mini_play", s3.json);
+  const s4 = await step({ op: "mini_play", ok: true, detail: "playing:3" });
+  check(s4.json.action && s4.json.action.action === "done" && s4.json.task.state === "done",
+    "mini YT playing confirmed -> done", s4.json);
+}
+{ const u = freshUser();
+  const r0 = await chat(u, "mini lo YouTube lo telugu songs search chesi play cheyyi");
+  const id = r0.json.pending_job;
+  const step = (last) => call("POST", "/api/phone-task/step",
+    { id, driver: "d1", snapshot: { text: "", elements: [] }, ...(last ? { last } : {}) },
+    { authorization: `Bearer ${u.tok}` });
+  await step(null);
+  await step({ op: "mini_search", ok: true, detail: "" });
+  await step({ op: "wait", ok: true, detail: "" });
+  const f1 = await step({ op: "mini_play", ok: false, detail: "notfound" });
+  check(f1.json.action && f1.json.action.action === "wait", "mini YT play fail1 -> wait retry", f1.json);
+  const f2 = await step({ op: "wait", ok: true, detail: "" });
+  check(f2.json.action && f2.json.action.action === "mini_play", "mini YT play retry", f2.json);
+  const f3 = await step({ op: "mini_play", ok: false, detail: "notfound" });
+  check(f3.json.action && f3.json.action.action === "fail" && f3.json.task.state === "failed",
+    "mini YT play fail2 -> honest fail, no fake done", f3.json);
+}
+
 // --- Negatives / regression: lecture + app + plain open unchanged ---
 { const u = freshUser(); const r = await chat(u, "photosynthesis explain cheyu simple ga");
   check(r.json.intent !== "screentask" && tasksOf(u.num).length === 0,

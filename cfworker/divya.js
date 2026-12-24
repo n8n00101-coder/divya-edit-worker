@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-24-miniintent-1";
+const JULIE_BUILD = "2026-12-24-miniintent-2";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -24606,6 +24606,34 @@ function chatPhoneIsMultiStep(text) {
   if (/\b(cheyyaku|cheyaku|cheyyoddu|cheyoddu|pampaku|pampoddu|vaddu|vaddhu|oddu)\b/i.test(rest)) return false;
   return /\b(search|search\s+chesi|chupinchu|chudu|show|type|tap|play|send|message|call|scroll|pampu|pampinchu|rayi|raayi|nokku)\b/i.test(rest);
 }
+
+// Dec24 mini YouTube deterministic sequence: brain step ki vadilesthe
+// goto allowlist (provider site maatrame) + tap_text guess tho mini lo
+// search/play jaragaledhu. Explicit mini YouTube search/play order ki
+// fixed sequence: mini_search -> wait -> mini_play (shell honest
+// playing check) -> done/fail. Main screen touch ledhu.
+function miniYtQuery(goal) {
+  const stop = new Set(["mini","lo","lone","screen","youtube","yt","search","chesi","play","cheyyi","cheyu","chey","open","chupinchu","chupinchi","nee","naa","konchem"]);
+  const words = String(goal || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(w => w && !stop.has(w));
+  return words.join(" ").slice(0, 80) || "telugu songs";
+}
+function miniYtAction(task) {
+  const goal = String(task.goal || "");
+  if (task.surface !== "mini" || task.keysProvider) return null;
+  if (!/\b(youtube|yt)\b/i.test(goal) || !/\b(search|play)\b/i.test(goal)) return null;
+  const steps = task.steps || [];
+  const plays = steps.filter(h => h.op === "mini_play");
+  const lastStep = steps[steps.length - 1] || null;
+  if (!steps.some(h => h.op === "mini_search"))
+    return { action: "mini_search", text: miniYtQuery(goal) };
+  if (lastStep && lastStep.op === "mini_play" && lastStep.ok)
+    return { action: "done", answer: "Mini lo YouTube search chesi play chesa \u2713 main screen touch cheyyaledhu." };
+  if (plays.length >= 2 && lastStep && lastStep.op === "mini_play" && !lastStep.ok)
+    return { action: "fail", reason: "mini lo video play avvaledhu — search results nunchi video open/play confirm avvaledhu" };
+  if (lastStep && (lastStep.op === "mini_search" || (lastStep.op === "mini_play" && !lastStep.ok)))
+    return { action: "wait", ms: 4000 };
+  return { action: "mini_play", text: "" };
+}
 async function chatPhoneBrain(env, n, task, snapshot, last) {
   const snap = snapshot || {};
   const hist = (task.steps || []).slice(-8).map(h => `- ${h.op} => ${h.ok ? "ok" : "failed"}${h.note ? " (" + String(h.note).slice(0, 80) + ")" : ""}`).join("\n") || "(start of task)";
@@ -24637,7 +24665,8 @@ async function chatPhoneTaskStep(env, u, body) {
   if (task.steps.length > CHAT_PHONE_MAX_STEPS) { task.state = "failed"; task.failReason = "too many steps — stopped honestly"; task.driver = ""; task.driverAt = 0; await sixPhoneTaskPut(env, n, task); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "fail", reason: task.failReason } }; }
   task.state = "running";
   const snap = (body && body.snapshot) || {};
-  const action = await chatPhoneBrain(env, n, task, snap, last).catch(() => null);
+  const det = miniYtAction(task);
+  const action = det || await chatPhoneBrain(env, n, task, snap, last).catch(() => null);
   if (!action || typeof action.action !== "string") { task.failReason = "brain gave no usable action"; await sixPhoneTaskPut(env, n, task); return { ok: false, error: "brain" }; }
   const a = String(action.action);
   if (a === "done") { task.state = "done"; task.step = "done"; task.driver = ""; task.driverAt = 0; task.answer = vgClean(action.answer || "", 500); await sixPhoneTaskPut(env, n, task); await vgMiniDone(env, n, task).catch(() => {}); await keysQueueTaskDone(env, n, task).catch(() => {}); return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "done", answer: String(action.answer || "").slice(0, 300) } }; }
@@ -24662,7 +24691,7 @@ async function chatPhoneTaskStep(env, u, body) {
     task.step = a; await sixPhoneTaskPut(env, n, task);
     return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "key_ready", provider: task.keysProvider } };
   }
-  if (["open_app", "tap_text", "type", "scroll", "back", "wait", "screen"].includes(a)) {
+  if (["open_app", "tap_text", "type", "scroll", "back", "wait", "screen", "mini_search", "mini_play"].includes(a)) {
     task.step = a; await sixPhoneTaskPut(env, n, task);
     return { ok: true, task: chatPhoneTaskPublic(task), action: { action: a, text: String(action.text || "").slice(0, 500), dir: String(action.dir || "down"), ms: Math.max(0, Math.min(10000, Math.floor(+action.ms || 0))) } };
   }

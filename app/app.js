@@ -11383,6 +11383,18 @@ async function execPhoneAction(action, ctx) {
         const d = await api("setup/servers/token", { method: "POST", json: { accountId: ctx.accountId || "own", key: cand, serverName: ctx.sub || "julie-own-test" } }).catch(() => null);
         return { ok: !!(d && d.ok), detail: d && d.ok ? "token sealed, server setup resumed" : "token save failed", screenText: phoneRedactSnapshot(raw) };
       }
+      if (action.action === "mini_search") {
+        const r = await phoneCtl("mini_search", JSON.stringify({ query: String(action.text || "") }), owner, priority);
+        return withScreen(fromResult(r));
+      }
+      if (action.action === "mini_play") {
+        const r = await phoneCtl("mini_play", JSON.stringify({ text: String(action.text || "") }), owner, priority);
+        return withScreen(fromResult(r));
+      }
+      if (action.action === "mini_pause" || action.action === "mini_resume" || action.action === "mini_stop") {
+        const r = await phoneCtl(action.action, "{}", owner, priority);
+        return withScreen(fromResult(r));
+      }
       if (action.action === "scroll") {
         const r = await phoneCtl("mini_scroll", JSON.stringify({ dir: action.dir === "up" ? "up" : "down" }), owner, priority);
         return withScreen(fromResult(r));
@@ -11492,7 +11504,10 @@ async function runPhoneTask(taskId, base) {
   const targets = isCf ? ["com.android.chrome"] : phoneTargetsForGoal(goal);
   const owner = (isCf ? "server:" : "chat:") + taskId;
   const priority = 80;
-  const surface = isCf ? "mini" : miniSurfaceForGoal(goal, targets);
+  // Dec24: worker task surface is the truth — explicit mini order
+  // (surface:"mini") must run in Julie's mini pane; deriving from the
+  // goal alone sent it to the main screen (yt_play surface=main root).
+  const surface = isCf || tk.surface === "mini" ? "mini" : miniSurfaceForGoal(goal, targets);
   const ctx = { owner, priority, surface, goal, targets, accountId: tk.accountId || (isCf ? "own" : ""), sub: tk.sub || "", keysProvider: tk.keysProvider || "" };
   currentPhoneOwner = owner;
   currentPhonePriority = priority;
@@ -11536,6 +11551,12 @@ async function runPhoneTask(taskId, base) {
       }
       if (d && d.busy) break;
       const action = d.action || {};
+      if (surface === "mini" && action.action === "wait" && /paused/i.test(String(action.reason || ""))) {
+        await phoneCtl("mini_pause", "{}", owner, priority).catch(() => null);
+      }
+      if (surface === "mini" && action.action === "fail" && /stopped/i.test(String(action.reason || ""))) {
+        await phoneCtl("mini_stop", "{}", owner, priority).catch(() => null);
+      }
       if (action.action === "done") {
         await phoneTaskDone(true, action.answer || "Task ayipoyindhi \u2713", owner, priority);
         await api(B + "/result", { method: "POST", json: { id: taskId, state: "done" } }).catch(() => {
