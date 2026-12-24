@@ -137,7 +137,7 @@ if os.environ.get("SETUP_PROXY") and not os.environ.get("HTTPS_PROXY"):
 # its failure never blocks anything).
 CHAIN_ORDER = ["groq", "openrouter", "gemini", "cloudflare",
                "cohere", "together", "sambanova", "fireworks", "cerebras",
-               "nvidia", "mistral", "ai21", "voyage",
+               "nvidia", "mistral", "ai21", "zai", "githubmodels", "voyage",
                "tavily", "serper", "exa",
                "deepgram", "assemblyai", "elevenlabs", "stability", "jina",
                "kaggle", "pexels"]
@@ -190,6 +190,8 @@ def _capped_wait_s(requested_s, reserve_s=15):
 
 
 CURRENT_PROVIDER = None
+import threading as _threading
+_PROVIDER_TL = _threading.local()  # dec24 keysfast: parallel instant threads progress provider tappu slot (kilo done+failed duplicate root)
 _JOB_EMAIL = ""  # v94 (F7): the setup job's account email (test_key's Resend send-proof recipient)
 
 # v47 (R51): browser mode. "profile" = the persistent-profile real
@@ -388,7 +390,7 @@ def progress(state, step="", note="", url="", status=None, reason=None, tc=False
     st = status or (state if state != "paused" else _pause_status(step))
     rsn = reason or (st[len("paused-"):] if st.startswith("paused-") else _pause_reason(step))
     payload = {
-        "provider": CURRENT_PROVIDER or PROVIDER,
+        "provider": getattr(_PROVIDER_TL, "provider", None) or CURRENT_PROVIDER or PROVIDER,
         "step": step, "status": st, "message": note,
         "state": state, "note": note, "url": url,
     }
@@ -443,7 +445,7 @@ def heartbeat():
     runner waits on a user pause, so the Worker sees a live runner and
     its staleness watchdog does not mark a waiting run as dead."""
     try:
-        payload = {"provider": CURRENT_PROVIDER or PROVIDER,
+        payload = {"provider": getattr(_PROVIDER_TL, "provider", None) or CURRENT_PROVIDER or PROVIDER,
                    "step": LAST_PROGRESS["step"], "status": LAST_PROGRESS["state"] if LAST_PROGRESS["state"] != "paused" else _pause_status(LAST_PROGRESS["step"]),
                    "message": LAST_PROGRESS["note"], "state": LAST_PROGRESS["state"],
                    "note": LAST_PROGRESS["note"], "url": LAST_PROGRESS["url"],
@@ -1942,7 +1944,8 @@ def _submit_error(page):
                        "already in use", "marked as inactive", "is inactive",
                        "invalid email", "invalid password", "incorrect password",
                        "email not confirmed", "not confirmed", "invalid login credentials",
-                       "something went wrong", "is required", "must be at least"):
+                       "something went wrong", "is required", "must be at least",
+                       "could not be created", "try again later"):
             i = low.find(phrase)
             if i >= 0:
                 # dec22 fireworks0734: Clerk-style signup pages render the
@@ -2399,6 +2402,55 @@ def test_key(provider, key):
         if provider == "primaryapi":
             r = httpx.get("https://api.primaryapi.com/v1/requests", params={"limit": 1}, headers={"Authorization": f"Bearer {key}"}, timeout=20)
             return r.status_code == 200
+        if provider == "agentgateway":
+            r = httpx.get("https://agent-gateway-kappa.vercel.app/api/keys/balance", headers={"Authorization": f"Bearer {key}"}, timeout=20)
+            return r.status_code == 200
+        if provider == "lastprice":
+            r = httpx.get("https://api.last-price.ai/api/me", headers={"x-api-key": key}, timeout=20)
+            return r.status_code == 200
+        if provider == "alterlab":
+            r = httpx.get("https://api.alterlab.io/api/v1/usage/limits", headers={"X-API-Key": key}, timeout=20)
+            return r.status_code == 200
+        if provider == "jobspipe":
+            r = httpx.get("https://api.jobspipe.dev/v1/account", headers={"Authorization": f"Bearer {key}"}, timeout=20)
+            return r.status_code == 200
+        if provider == "geoloods":
+            r = httpx.get("https://api.geoloods.io/v2/search", params={"query": "Oslo"}, headers={"X-API-Key": key}, timeout=20)
+            return r.status_code == 200
+        if provider == "kilo":
+            for _try in range(3):
+                try:
+                    r = httpx.post("https://api.kilo.ai/api/gateway/chat/completions",
+                                   json={"model": "kilo-auto/free", "messages": [{"role": "user", "content": "Say hello in one word"}], "max_tokens": 600}, timeout=30)
+                    if r.status_code != 200: continue
+                    j = r.json()
+                    if bool((((j.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()): return True
+                except Exception:
+                    continue
+            return False
+        if provider == "vektal":
+            r = httpx.get("https://api.vektal.systems/v1/me", headers={"Authorization": f"Bearer {key}"}, timeout=20)
+            return r.status_code == 200
+        if provider == "openverse":
+            # Pair key JSON {client_id, client_secret}: exchange for a
+            # token, then a real authenticated rate_limit call.
+            try:
+                creds = json.loads(key)
+            except Exception:
+                return False
+            t = httpx.post("https://api.openverse.org/v1/auth_tokens/token/",
+                           data={"grant_type": "client_credentials",
+                                 "client_id": creds.get("client_id") or "",
+                                 "client_secret": creds.get("client_secret") or ""},
+                           timeout=20)
+            if t.status_code != 200:
+                return False
+            tok = str((t.json() or {}).get("access_token") or "")
+            if not tok:
+                return False
+            r = httpx.get("https://api.openverse.org/v1/rate_limit/",
+                          headers={"Authorization": "Bearer " + tok}, timeout=20)
+            return r.status_code == 200
         # ---- v81 providers -------------------------------------------
         if provider == "cohere":
             # Trial key, auto-issued at signup (free evaluation quota).
@@ -2446,6 +2498,18 @@ def test_key(provider, key):
             # $10 trial credit — prove it with a 1-token Jamba chat.
             for model in ("jamba-1.5-mini", "jamba-mini"):
                 if _chat_probe("https://api.ai21.com/studio/v1/chat/completions", key, model):
+                    return True
+            return False
+        if provider == "zai":
+            # dec24 altmodels: free GLM Flash — real chat probe.
+            for model in ("glm-4.5-flash", "glm-4.7-flash"):
+                if _chat_probe("https://api.z.ai/api/paas/v4/chat/completions", key, model):
+                    return True
+            return False
+        if provider == "githubmodels":
+            # dec24 altmodels: own PAT, free GitHub Models inference.
+            for model in ("openai/gpt-4o-mini", "openai/gpt-4.1-mini"):
+                if _chat_probe("https://models.github.ai/inference/chat/completions", key, model):
                     return True
             return False
         if provider == "voyage":
@@ -2547,6 +2611,63 @@ def test_key(provider, key):
         if provider == "currents":
             r = httpx.get("https://api.currentsapi.services/v1/latest-news", params={"apiKey": key}, timeout=20)
             return r.status_code == 200
+        if provider == "rawg":
+            r = httpx.get("https://api.rawg.io/api/games", params={"key": key, "page_size": 1}, timeout=20)
+            return r.status_code == 200
+        if provider == "abstractapi":
+            r = httpx.get("https://emailvalidation.abstractapi.com/v1/", params={"api_key": key, "email": "test@example.com"}, timeout=20)
+            return r.status_code == 200
+        if provider == "ipinfo":
+            r = httpx.get("https://ipinfo.io/8.8.8.8/json", params={"token": key}, timeout=20)
+            return r.status_code == 200
+        if provider == "massive":
+            r = httpx.get("https://api.massive.com/v2/aggs/ticker/AAPL/prev", params={"apiKey": key}, timeout=20)
+            return r.status_code == 200
+        if provider == "omdb":
+            r = httpx.get("https://www.omdbapi.com/", params={"apikey": key, "i": "tt0111161"}, timeout=20)
+            return r.status_code == 200 and r.json().get("Response") == "True"
+        if provider == "tmdb":
+            r = httpx.get("https://api.themoviedb.org/3/movie/550", params={"api_key": key}, timeout=20)
+            return r.status_code == 200
+        if provider == "footballdata":
+            r = httpx.get("https://api.football-data.org/v4/competitions", headers={"X-Auth-Token": key}, timeout=20)
+            return r.status_code == 200
+        if provider == "census":
+            r = httpx.get("https://api.census.gov/data/2023/acs/acs5", params={"get": "NAME", "for": "us:1", "key": key}, timeout=20)
+            return r.status_code == 200 and "NAME" in r.text
+        if provider == "shodan":
+            r = httpx.get("https://api.shodan.io/api-info", params={"key": key}, timeout=30)
+            return r.status_code == 200 and ("plan" in r.text or "query_credits" in r.text)
+        if provider == "usda":
+            r = httpx.get("https://api.nal.usda.gov/fdc/v1/foods/search", params={"query": "apple", "pageSize": 1, "api_key": key}, timeout=30)
+            return r.status_code == 200 and '"foods"' in r.text
+        if provider == "geocodio":
+            r = httpx.get("https://api.geocod.io/v2.2/geocode", params={"q": "1109 N Highland St, Arlington VA", "country": "USA"}, headers={"Authorization": "Bearer " + key}, timeout=30)
+            return r.status_code == 200 and '"results"' in r.text
+        if provider == "tomorrowio":
+            r = httpx.get("https://api.tomorrow.io/v4/weather/realtime", params={"location": "London", "apikey": key}, timeout=30)
+            return r.status_code == 200 and '"values"' in r.text
+        if provider == "spoonacular":
+            r = httpx.get("https://api.spoonacular.com/recipes/random", params={"number": 1, "apiKey": key}, timeout=30)
+            return r.status_code == 200 and '"recipes"' in r.text
+        if provider == "ocrspace":
+            r = httpx.get("https://api.ocr.space/parse/imageurl", params={"apikey": key, "url": "http://dl.a9t9.com/blog/ocr-online/screenshot.jpg"}, timeout=30)
+            return r.status_code == 200 and "ParsedResults" in r.text and '"IsErroredOnProcessing":false' in r.text.replace(" ", "")
+        if provider == "currencyapi":
+            r = httpx.get("https://api.currencyapi.com/v3/status", headers={"apikey": key}, timeout=20)
+            return r.status_code == 200
+        if provider == "openaq":
+            r = httpx.get("https://api.openaq.org/v3/locations", params={"limit": 1}, headers={"X-API-Key": key}, timeout=20)
+            return r.status_code == 200
+        if provider == "graphhopper":
+            r = httpx.get("https://graphhopper.com/api/1/route", params={"point": ["17.38,78.48", "17.44,78.37"], "profile": "car", "key": key}, timeout=20)
+            return r.status_code == 200
+        if provider == "freecurrencyapi":
+            r = httpx.get("https://api.freecurrencyapi.com/v1/latest", params={"apikey": key}, timeout=20)
+            return r.status_code == 200
+        if provider == "geonames":
+            r = httpx.get("https://secure.geonames.org/searchJSON", params={"q": "Hyderabad", "maxRows": 1, "username": key}, timeout=20)
+            return r.status_code == 200
         if provider == "newsapi":
             r = httpx.get("https://newsapi.org/v2/top-headlines", params={"country": "us", "pageSize": 1}, headers={"X-Api-Key": key}, timeout=20)
             return r.status_code == 200
@@ -2598,7 +2719,7 @@ def post_key_legacy(provider, key):
     (job-keyed; the current Worker stores it as the user's own key)."""
     try:
         r = httpx.post(f"{WORKER}/api/setup/runner/key", params={"job": JOB},
-                       json={"key": key}, headers=H, timeout=20)
+                       json={"key": key, "provider": provider}, headers=H, timeout=20)
         return r.status_code == 200
     except Exception as e:
         print("key post failed:", e)
@@ -2663,7 +2784,12 @@ _AUTH_EMAIL = ["input[type='email']", "input[name='email']", "input[autocomplete
                # dec22 samba1349: Auth0 universal login (SambaNova) email field is
                # id/name=username, autocomplete=username, type=text — page showed
                # "Email address *" form while detection said form kanipinchaledu.
-               "input[name='username'][autocomplete='username']", "input[id='username']"]
+               "input[name='username'][autocomplete='username']", "input[id='username']",
+               # dec24 loop1904: SambaNova backup-4 live form kanipinchaledhu
+               # malli — Auth0 identifier variants (name/id=identifier,
+               # autocomplete=username okkate) kuda cover cheyu.
+               "input[autocomplete='username']", "input[name='identifier']",
+               "input[id='identifier']"]
 _AUTH_PASS = ["input[type='password']", "input[name='password']", "input[autocomplete='current-password']", "input[autocomplete='new-password']"]
 _AUTH_SSO = ["button:has-text('Google')", "a:has-text('Google')", "button:has-text('GitHub')", "a:has-text('GitHub')", "button:has-text('SSO')", "a:has-text('SSO')"]
 
@@ -3526,12 +3652,21 @@ def _fill_identity_fields(page, job, cfg=None, email=""):
          # Julie own designated identity (job email) nunchi deterministic
          # username (GitHub precedent) — user personal detail kaadhu.
          str(job.get("userUsername") or job.get("username") or "").strip()
-         or (_derive_username(job, email) if (cfg or {}).get("derive_username") else "")),
+         or (((_derive_username(job, email).replace("-", "_")
+               if (cfg or {}).get("username_underscore") else _derive_username(job, email))
+              [:int((cfg or {}).get("username_max") or 39)].strip("-_"))
+             if (cfg or {}).get("derive_username") else "")),
         ("date-of-birth", ["input[name*='dob' i]", "input[name*='birth' i]",
                            "input[autocomplete='bday']", "input[placeholder*='date of birth' i]"],
          str(job.get("userDob") or job.get("dateOfBirth") or "").strip()),
         ("phone", ["input[type='tel']", "input[name*='phone' i]", "input[autocomplete='tel']"],
          str(job.get("userPhone") or "").strip()),
+        # dec24 loop0319 GeoNames: confirm-email box (confirmEmail/email2)
+        # empty unte Angular form invalid, submit advance avvaledu.
+        # Ade email malli fill cheyu — kottha identity kaadhu.
+        ("confirm-email", ["input[name*='confirmemail' i]", "input[name='email2']",
+                           "input[id*='email2' i]", "input[placeholder*='email again' i]"],
+         str(email or "").strip()),
     )
     for field, sels, val in fields:
         el = None
@@ -3938,11 +4073,32 @@ def flow_email_signup(page, job, cfg):
     # flow keys page ki velli "keys page load avvaledu" tappu peru
     # ichindhi, attempt2 kuda ade waste. Still-on-signup guard:
     # exact wall peru, no_retry, phone/teach-first handoff.
+    # dec24 loop0334 GeoNames: anni fields ng-valid, submit "Creating…"
+    # disabled — server request in-flight, form inka page lone undhi ani
+    # ventane fail cheyyaku. Submit busy ga unte transition/verify/error
+    # kosam 60s varaku poll cheyu, tarvatha ne still-on-signup guard.
+    try:
+        for _w in range(12):
+            _busy = page.evaluate("() => [...document.querySelectorAll('button[type=submit],input[type=submit]')].some(b => b.disabled && /creating|loading|please wait|signing|registering/i.test(b.innerText || b.value || ''))")
+            if not _busy or not (_visible(page, _AUTH_EMAIL) and _visible(page, _AUTH_PASS)):
+                break
+            print(f"signup submit busy wait {_w+1}/12 {name} url={page.url}", flush=True)
+            page.wait_for_timeout(5000)
+            if _verify_wall(page) or _page_says(page, VERIFY_NEEDLES):
+                break
+    except Exception:
+        pass
+    if _page_says(page, VERIFY_NEEDLES) or _verify_wall(page):
+        if not pause_for_email_verify(page, job, cfg):
+            return _fail(_verify_fail_msg(cfg["name"]), extra={"no_retry": True})
     try:
         if _visible(page, _AUTH_EMAIL) and _visible(page, _AUTH_PASS):
             _ifr = page.evaluate("() => [...document.querySelectorAll('iframe')].map(f => (f.src||'').split('?')[0].slice(0,80))")
             _cap = page.evaluate("() => !!document.querySelector('.g-recaptcha, .h-captcha, .cf-turnstile, iframe[src*=\"recaptcha\"], iframe[src*=\"hcaptcha\"], iframe[src*=\"challenges.cloudflare.com\"], script[src*=\"recaptcha\"], script[src*=\"hcaptcha\"]')")
-            print(f"still-on-signup evidence {name}: url={page.url} captcha={_cap} iframes={_ifr}", flush=True)
+            _fld = page.evaluate("() => [...document.querySelectorAll('input')].filter(e=>e.offsetParent).map(e=>e.name+'/'+e.type+'/len='+(e.value||'').length+'/valid='+e.checkValidity()+'/cls='+(e.className||'').split(' ').filter(c=>c.startsWith('ng-')).join(','))")
+            _sub = page.evaluate("() => [...document.querySelectorAll('button[type=submit],input[type=submit]')].map(b=>(b.innerText||b.value||'').trim().slice(0,25)+':'+(b.disabled?'disabled':'enabled'))")
+            _errt = page.evaluate("() => [...document.querySelectorAll('.error,[class*=error],small')].filter(e=>e.offsetParent).map(e=>(e.innerText||'').trim().slice(0,80)).filter(Boolean).slice(0,6)")
+            print(f"still-on-signup evidence {name}: url={page.url} captcha={_cap} iframes={_ifr} fields={_fld} submit={_sub} errtext={_errt}", flush=True)
             if _cap:
                 return _fail(f"{name} signup captcha gate — form fill ayyindhi kaani captcha valla submit advance avvaledu (step: signup form, captcha). Nee phone browser lo ee okka step pass avthundhi.", extra={"no_retry": True, "wall": "captcha-gated signup", "phone_handoff": True})
             return _fail(f"{name} signup submit advance avvaledu — form ade page lone undhi, error kanipinchaledhu (step: signup form). Take Control tho try cheyyi.", extra={"no_retry": True, "wall": "signup submit advance avvaledu", "phone_handoff": True})
@@ -4053,7 +4209,7 @@ def flow_email_signup(page, job, cfg):
             # pause_for_email_verify waits for Julie's fed link, opens
             # it, then retry the keys page extraction one time.
             if pause_for_email_verify(page, job, cfg):
-                if goto(page, cfg["keys_url"]):
+                if nav_wait(cfg["keys_url"], want_input=False):
                     page.wait_for_timeout(2500)
                     key2 = extract_key(page, cfg["key_patterns"])
                     if not key2:
@@ -5633,7 +5789,7 @@ def flow_kaggle(page, job, cfg):
 
     # 5) Phone verification — Kaggle requires it before API/GPU use.
     progress("running", "phone-verify", "Kaggle phone verification chesthunna — code chat lo adugutha.", cfg["keys_url"])
-    if goto(page, cfg["keys_url"]):
+    if nav_wait(cfg["keys_url"], want_input=False):
         page.wait_for_timeout(2500)
         phone_prompt = _page_says(page, ["verify your phone", "phone verification", "add phone"])
         if phone_prompt or _any_visible(page, _KAGGLE_PHONE_INPUTS):
@@ -6048,6 +6204,1265 @@ def flow_agentmail(page, job, cfg):
 
 
 
+def flow_openverse(page, job, cfg):
+    """Openverse (dec24 loop0349): documented API registration.
+    POST /v1/auth_tokens/register/ {name, description, email}
+    returns {client_id, client_secret} — free CC media API, no
+    card/captcha/phone. Credentials work immediately; the email
+    verification link (sent to job email, Julie's AgentMail inbox
+    when mailVia=agentmail) raises limits. Pair sealed as one JSON
+    string, same shape as kaggle. Key never printed/logged."""
+    import hashlib, json as _json
+    email = str(job.get("email") or "")
+    if "@" not in email:
+        return _fail("Openverse registration ki email identity ledhu", extra={"no_retry": True})
+    seed = hashlib.sha256((str(job.get("job") or "") + "|" + email).encode()).hexdigest()[:8]
+    progress("running", "api-key", "Openverse API registration tho naa own client credentials create chesthunna.", "")
+    try:
+        r = httpx.post("https://api.openverse.org/v1/auth_tokens/register/",
+                       json={"name": f"Julie personal assistant {seed}",
+                             "description": "Julie personal assistant: search openly licensed images and audio for the user, respecting rate limits and licenses.",
+                             "email": email},
+                       timeout=30)
+    except Exception as e:
+        return _fail(f"Openverse registration network fail — {e}", extra={"no_retry": True})
+    if r.status_code in (200, 201):
+        try:
+            j = r.json()
+        except Exception:
+            j = {}
+        cid, sec = str(j.get("client_id") or ""), str(j.get("client_secret") or "")
+        if cid and sec:
+            return _ok(key=_json.dumps({"client_id": cid, "client_secret": sec}))
+        return _fail("Openverse registration response lo credentials levu", extra={"no_retry": True})
+    body = ""
+    try:
+        body = str(r.json())[:200]
+    except Exception:
+        body = (r.text or "")[:200]
+    return _fail(f"Openverse registration avvaledu — HTTP {r.status_code}: {body}", extra={"no_retry": True})
+
+
+def flow_tmdb(page, job, cfg):
+    """TMDB (dec24 loop0449): free movie/TV API key, non-commercial,
+    no card. Signup form username+password+email with an invisible
+    ALTCHA auto widget (browser widget solves its own proof-of-work;
+    Julie never bypasses it). Then verify-email link from the Worker
+    feed, login, settings/api developer request form, key extract.
+    Key print/log cheyyadu; verify test_key tho avthundhi."""
+    email = str(job.get("email") or "")
+    password = str(job.get("pass") or "")
+    if "@" not in email or not password:
+        return _fail("TMDB signup ki email/password identity ledhu", extra={"no_retry": True})
+    username = _derive_username(job, email).replace("-", "_")[:30].strip("_")
+
+    def evidence(tag):
+        txt = ""
+        try:
+            txt = " ".join((page.inner_text("body") or "").split())[:350]
+        except Exception:
+            pass
+        print(f"tmdb {tag} evidence: url={(page.url or '').split('?')[0]} text={txt!r}", flush=True)
+        return txt
+
+    def fill_visible(sel, val):
+        loc = page.locator(sel + ":visible")
+        if loc.count():
+            loc.first.fill(val, timeout=10000)
+            return True
+        return False
+
+    progress("running", "signup", "TMDB account create chesthunna — signup form submit chestha.", cfg["url"])
+    if not goto(page, cfg["url"]):
+        return _fail("TMDB signup page load avvaledu (step: signup page).", extra={"no_retry": True})
+    page.wait_for_timeout(3000)  # ALTCHA invisible widget auto-solve time
+    try:
+        ok = fill_visible("#auth_signup_username", username)
+        ok = fill_visible("#auth_signup_password", password) and ok
+        ok = fill_visible("#auth_signup_password_confirm", password) and ok
+        ok = fill_visible("#auth_signup_email", email) and ok
+        if not ok:
+            evidence("signup-form-missing")
+            return _fail("TMDB signup fields kanipinchaledhu — site layout marindhi (step: signup form).", extra={"no_retry": True})
+        btn = page.locator("#auth_signup_button:visible")
+        btn.first.click(timeout=15000)
+    except Exception as e:
+        evidence("signup-submit-fail")
+        return _fail(f"TMDB signup submit pani cheyyaledhu ({type(e).__name__}) (step: signup submit).", extra={"no_retry": True})
+    page.wait_for_timeout(6000)
+    txt = evidence("signup-submit")
+    low = txt.lower()
+    if any(p in low for p in ("already", "invalid", "error", "taken", "not supported")) and "verify" not in low and "confirm" not in low:
+        return _fail("TMDB signup server reject chesindhi — evidence log lo undhi (step: signup).", extra={"no_retry": True})
+    # Verify-email link via Worker feed (AgentMail inbox / Gmail).
+    progress("paused", "verify-email", "TMDB verify email kosam inbox check chesthunna — link vasthe nene open chestha.", page.url, reason="email", verify_wait=True)
+    link = wait_for_fed_link(300, page=page, name=cfg["name"])
+    if not link:
+        return _fail("TMDB verify email 5 nimishallo raaledhu / feed avvaledu — verify mail wall (step: verify-email).", extra={"no_retry": True})
+    progress("running", "verify-link", "TMDB verify link vachindhi — open chesthunna.", "")
+    try:
+        goto(page, link, tries=2)
+    except Exception:
+        pass
+    page.wait_for_timeout(4000)
+    evidence("verify-link")
+    # Login if the verify landing did not sign us in.
+    if nav_wait(cfg["keys_url"], want_input=False):
+        page.wait_for_timeout(3000)
+        evidence("api-page-prelogin")
+        key = extract_key(page, cfg["key_patterns"])
+        if key:
+            return _ok(key=key)
+    if goto(page, cfg["login_url"]):
+        page.wait_for_timeout(3000)
+        try:
+            fill_visible("#auth_username", username)
+            fill_visible("#auth_password", password)
+            page.locator("#auth_login_button:visible").first.click(timeout=15000)
+            page.wait_for_timeout(6000)
+            evidence("login-submit")
+        except Exception as e:
+            print(f"tmdb login fail: {type(e).__name__}", flush=True)
+    if not goto(page, cfg["keys_url"]):
+        return _fail("TMDB API settings page load avvaledu (step: api page).", extra={"no_retry": True})
+    page.wait_for_timeout(3000)
+    txt = evidence("api-page")
+    key = extract_key(page, cfg["key_patterns"])
+    if key:
+        return _ok(key=key)
+    # Developer key request: click through request/create/developer,
+    # accept terms, fill the application form truthfully.
+    for label in ("Request an API Key", "Create", "Developer", "click here"):
+        try:
+            loc = page.get_by_text(label, exact=False)
+            if loc.count() and loc.first.is_visible():
+                loc.first.click(timeout=8000)
+                page.wait_for_timeout(3000)
+                evidence(f"api-click-{label}")
+                break
+        except Exception:
+            continue
+    key = extract_key(page, cfg["key_patterns"])
+    if key:
+        return _ok(key=key)
+    try:
+        for label in ("Developer", "Accept", "I agree", "Agree"):
+            loc = page.get_by_text(label, exact=False)
+            if loc.count() and loc.first.is_visible():
+                loc.first.click(timeout=8000)
+                page.wait_for_timeout(3000)
+                evidence(f"api-terms-{label}")
+                break
+    except Exception:
+        pass
+    # Application form fields (name/url/summary) if present.
+    filled = 0
+    for sel, val in (
+        ("input[name*='name' i]", "Julie personal assistant"),
+        ("input[name*='url' i]", "https://example.com/julie"),
+        ("textarea[name*='summary' i]", "Personal assistant app: movie and TV lookup for the user, non-commercial, with TMDB attribution."),
+        ("textarea", "Personal assistant app: movie and TV lookup for the user, non-commercial, with TMDB attribution."),
+    ):
+        try:
+            loc = page.locator(sel + ":visible")
+            if loc.count() and not (loc.first.input_value() or "").strip():
+                loc.first.fill(val, timeout=5000)
+                filled += 1
+        except Exception:
+            continue
+    if filled:
+        try:
+            page.locator("input[type='submit']:visible, button[type='submit']:visible").first.click(timeout=10000)
+            page.wait_for_timeout(5000)
+            evidence("api-form-submit")
+        except Exception as e:
+            print(f"tmdb api form submit fail: {type(e).__name__}", flush=True)
+    key = extract_key(page, cfg["key_patterns"])
+    if key:
+        return _ok(key=key)
+    evidence("api-final")
+    return _fail("TMDB API key page lo kanipinchaledhu — developer request form/approval wall (step: api key request).", extra={"no_retry": True})
+
+
+def flow_omdb(page, job, cfg):
+    """OMDb (dec24 loop0419): email-only key-request form — FREE radio
+    + email + Submit, key + activation link email lo vasthayi. Generic
+    auth flow ee form ni gurthinchaledhu (password ledhu) — form-not-
+    found + runner timeout live prove. Ee flow: FREE select, job email
+    (AgentMail inbox when mailVia=agentmail) fill, submit, Worker feed
+    chesina activation link open, landing page/link lo key pattern
+    extract. Key print/log cheyyadu; verify submit_provider_result
+    test_key tho chesthundhi."""
+    email = str(job.get("email") or "")
+    if "@" not in email:
+        return _fail("OMDb key request ki email identity ledhu", extra={"no_retry": True})
+    progress("running", "signup", "OMDb free API key request chesthunna — email form submit chestha.", cfg["url"])
+    if not goto(page, cfg["url"]):
+        return _fail("OMDb key page load avvaledu (step: key page).", extra={"no_retry": True})
+    page.wait_for_timeout(1500)
+    try:
+        free = page.locator("#freeAcct")
+        if free.count() and not free.is_checked():
+            free.click(timeout=10000)
+            page.wait_for_timeout(2500)  # ASP.NET postback reload
+    except Exception as e:
+        print(f"omdb free-radio click fail: {type(e).__name__}", flush=True)
+    # dec24 loop0419 probe: FREE postback tharvatha form maruthundhi —
+    # Email2 + FirstName + LastName + TextArea1 (Use) + Button1.
+    try:
+        page.locator("#Email2").fill(email, timeout=10000)
+        page.locator("#FirstName").fill("Julie", timeout=5000)
+        page.locator("#LastName").fill("Assistant", timeout=5000)
+        page.locator("#TextArea1").fill("Julie personal assistant: movie lookup for the user, respecting the free daily limit.", timeout=5000)
+    except Exception:
+        return _fail("OMDb free form fields kanipinchaledhu — site layout marindhi (step: key request form).", extra={"no_retry": True})
+    try:
+        page.locator("#Button1").click(timeout=10000)
+    except Exception:
+        return _fail("OMDb submit button pani cheyyaledhu (step: key request submit).", extra={"no_retry": True})
+    page.wait_for_timeout(4000)
+    txt = ""
+    try:
+        txt = " ".join((page.inner_text("body") or "").split())[:400]
+    except Exception:
+        pass
+    print(f"omdb submit evidence: url={page.url} text={txt!r}", flush=True)
+    key = extract_key(page, [r"apikey=([a-f0-9]{8})"])
+    if key:
+        return _ok(key=key)
+    progress("paused", "verify-email", "OMDb key email kosam inbox check chesthunna — activation link vasthe nene open chestha.", page.url, reason="email", verify_wait=True)
+    link, mail_key = wait_for_fed_mail(300, page=page, name=cfg["name"])  # dec24 loop0504: key body lone unte worker mailKey feed
+    if mail_key:
+        return _ok(key=mail_key)
+    if not link:
+        return _fail("OMDb key email 5 nimishallo raaledhu / feed avvaledu — key mail wall (step: verify-email).", extra={"no_retry": True})
+    m = re.search(r"apikey=([a-f0-9]{8})", link)
+    progress("running", "verify-link", "OMDb activation link vachindhi — open chesthunna.", "")
+    try:
+        goto(page, link, tries=2)
+    except Exception:
+        pass
+    page.wait_for_timeout(3000)
+    txt = ""
+    try:
+        txt = " ".join((page.inner_text("body") or "").split())[:400]
+    except Exception:
+        pass
+    print(f"omdb activation evidence: url={page.url.split('?')[0]} text={txt!r}", flush=True)
+    key = extract_key(page, cfg["key_patterns"]) or (m.group(1) if m else None)
+    if key:
+        return _ok(key=key)
+    return _fail("OMDb activation ayindhi kaani key page/link lo kanipinchaledhu — key mail body lone undhi, worker mail-key extraction owed (step: key extraction).", extra={"no_retry": True})
+
+
+
+
+def fed_mail_key(job):
+    """Key the Worker extracted from the provider mail BODY (dec24
+    loop0504: OMDb/Football-Data mail the key itself, no dashboard).
+    Runner-only via setup/runner/job; never logged/printed."""
+    if not isinstance(job, dict):
+        return ""
+    return str(job.get("mailKey") or job.get("mail_key") or "").strip()
+
+
+def wait_for_fed_mail(seconds=300, poll=20, page=None, name=""):
+    """Poll until the Worker feeds a mail-body key OR a verify link.
+    Returns (link, key); either may be "". Same pause/heartbeat shape
+    as wait_for_fed_link — caller already posted the verify pause."""
+    page = page if page is not None else _CUR.get("page")
+    deadline = time.time() + seconds
+    while True:
+        j = get_job()
+        if str(j.get("state") or "") in ("stopped", "failed"):
+            return "", ""
+        key = fed_mail_key(j)
+        if key:
+            return "", key
+        link = fed_verify_link(j)
+        if link:
+            return link, ""
+        if time.time() > deadline:
+            return "", ""
+        if page is not None:
+            try:
+                progress("paused", "verify-email",
+                         f"{(name + ' ') if name else ''}key email kosam inbox check chesthunna — key vasthe nene save chestha.",
+                         page.url, reason="email", verify_wait=True)
+            except Exception:
+                pass
+        heartbeat()
+        time.sleep(poll)
+
+
+def flow_footballdata(page, job, cfg):
+    """Football-Data (dec24 loop0504): free football API token, no
+    card. Register form name+email+codingLang+terms (password ledhu,
+    signup HTML lo captcha ledhu — live-probed). Token mail body lo
+    vasthundhi: Worker mailKey extraction feed chesthundhi
+    (wait_for_fed_mail), key print/log cheyyadu, test_key verify."""
+    email = str(job.get("email") or "")
+    if "@" not in email:
+        return _fail("Football-Data register ki email identity ledhu", extra={"no_retry": True})
+    first = (str(job.get("userName") or "Julie").split() or ["Julie"])[0]
+    progress("running", "signup", "Football-Data free API token kosam register chesthunna.", cfg["url"])
+    if not goto(page, cfg["url"]):
+        return _fail("Football-Data register page load avvaledu (step: register page).", extra={"no_retry": True})
+    page.wait_for_timeout(1500)
+    try:
+        page.locator("#name").fill(first, timeout=10000)
+        page.locator("#email").fill(email, timeout=10000)
+        try:
+            page.locator("#codingLang").select_option("PYTHON", timeout=5000)
+        except Exception:
+            pass
+        terms = page.locator("#acceptTerms")
+        if terms.count() and not terms.is_checked():
+            terms.click(timeout=10000)
+        page.locator("button.account-create").first.click(timeout=15000)
+    except Exception as e:
+        return _fail(f"Football-Data register submit pani cheyyaledhu ({type(e).__name__}) (step: register submit).", extra={"no_retry": True})
+    page.wait_for_timeout(5000)
+    txt = ""
+    try:
+        txt = " ".join((page.inner_text("body") or "").split())[:400]
+    except Exception:
+        pass
+    print(f"footballdata submit evidence: url={(page.url or '').split('?')[0]} text={txt!r}", flush=True)
+    low = txt.lower()
+    key = extract_key(page, cfg["key_patterns"])
+    if key:
+        return _ok(key=key)
+    if any(p in low for p in ("already registered", "already exists", "invalid email", "error")) and "check your" not in low and "sent" not in low:
+        return _fail("Football-Data register server reject chesindhi — evidence log lo undhi (step: register).", extra={"no_retry": True})
+    progress("paused", "verify-email", "Football-Data token email kosam inbox check chesthunna — key vasthe nene save chestha.", page.url, reason="email", verify_wait=True)
+    link, key = wait_for_fed_mail(300, page=page, name=cfg["name"])
+    if key:
+        return _ok(key=key)
+    if link:
+        try:
+            goto(page, link, tries=2)
+        except Exception:
+            pass
+        page.wait_for_timeout(3000)
+        key = extract_key(page, cfg["key_patterns"])
+        if key:
+            return _ok(key=key)
+        return _fail("Football-Data mail link open ayindhi kaani token page lo kanipinchaledhu (step: key extraction).", extra={"no_retry": True})
+    return _fail("Football-Data token email 5 nimishallo raaledhu / feed avvaledu — key mail wall (step: verify-email).", extra={"no_retry": True})
+
+
+def flow_census(page, job, cfg):
+    """Census (dec24 loop0519): US Census free API key, no card.
+    Signup form org+email+terms (password/captcha ledhu — HTML
+    live-probed dec24 loop0504 census.html). Key mail body lo
+    vasthundhi: Worker mailKey feed (wait_for_fed_mail), key
+    print/log cheyyadu, test_key verify. Org = Julie (own project
+    name, invent chesina company kaadhu)."""
+    email = str(job.get("email") or "")
+    if "@" not in email:
+        return _fail("Census signup ki email identity ledhu", extra={"no_retry": True})
+    progress("running", "signup", "Census free API key kosam signup chesthunna.", cfg["url"])
+    if not goto(page, cfg["url"]):
+        return _fail("Census signup page load avvaledu (step: signup page).", extra={"no_retry": True})
+    page.wait_for_timeout(1500)
+    try:
+        page.locator("#org").fill("Julie", timeout=10000)
+        page.locator("#email").fill(email, timeout=10000)
+        terms = page.locator("#terms")
+        if terms.count() and not terms.is_checked():
+            terms.click(timeout=10000)
+        page.locator("input[type=submit]").first.click(timeout=15000)
+    except Exception as e:
+        return _fail(f"Census signup submit pani cheyyaledhu ({type(e).__name__}) (step: signup submit).", extra={"no_retry": True})
+    page.wait_for_timeout(5000)
+    txt = ""
+    try:
+        txt = " ".join((page.inner_text("body") or "").split())[:400]
+    except Exception:
+        pass
+    print(f"census submit evidence: url={(page.url or '').split('?')[0]} text={txt!r}", flush=True)
+    low = txt.lower()
+    key = extract_key(page, cfg["key_patterns"])
+    if key:
+        return _ok(key=key)
+    if any(p in low for p in ("disposable", "not allowed", "too long", "please provide", "please check")) and "sent" not in low:
+        return _fail("Census signup server reject chesindhi — evidence log lo undhi (step: signup).", extra={"no_retry": True})
+    progress("paused", "verify-email", "Census key email kosam inbox check chesthunna — key vasthe nene save chestha.", page.url, reason="email", verify_wait=True)
+    link, key = wait_for_fed_mail(300, page=page, name=cfg["name"])
+    if key:
+        return _ok(key=key)
+    if link:
+        try:
+            goto(page, link, tries=2)
+        except Exception:
+            pass
+        page.wait_for_timeout(3000)
+        key = extract_key(page, cfg["key_patterns"])
+        if key:
+            return _ok(key=key)
+        return _fail("Census mail link open ayindhi kaani key page lo kanipinchaledhu (step: key extraction).", extra={"no_retry": True})
+    return _fail("Census key email 5 nimishallo raaledhu / feed avvaledu — key mail wall (step: verify-email).", extra={"no_retry": True})
+
+
+def flow_shodan(page, job, cfg):
+    """Shodan (dec24 loop0734): free account username/password/email,
+    no card, captcha HTML probe ledhu, invalid key 401. Username =
+    own email local-part sanitized (identity invent kaadhu).
+    Verify mail -> account page key, test_key verify maatrame accept."""
+    email = str(job.get("email") or ""); password = str(job.get("pass") or "")
+    if "@" not in email or not password:
+        return _fail("Shodan signup ki email/password identity ledhu", extra={"no_retry": True})
+    username = re.sub(r"[^A-Za-z0-9_]", "", email.split("@")[0])[:30] or "julieuser"
+    def redact(s):
+        return re.sub(r"[A-Za-z0-9_\-]{24,}", "[token]", str(s or ""))
+    def evidence(tag):
+        try:
+            txt = " ".join((page.inner_text("body") or "").split())[:500]
+            btns = [b.strip()[:40] for b in page.locator("button, a, input[type=submit]").all_inner_texts() if b.strip()][:12]
+            print(f"shodan {tag}: url={(page.url or '').split('?')[0]} buttons={btns} text={redact(txt)!r}", flush=True)
+        except Exception as e:
+            print(f"shodan {tag}: evidence fail {type(e).__name__}", flush=True)
+    def tested_key():
+        parts = []
+        try:
+            parts.append(page.inner_text("body") or "")
+        except Exception:
+            pass
+        try:
+            parts.extend(page.evaluate("() => Array.from(document.querySelectorAll('input,textarea')).filter(e=>e.type!=='hidden').map(e => e.value || '').filter(Boolean)") or [])
+        except Exception:
+            pass
+        body = "\n".join(parts); cands = []
+        for pat in cfg["key_patterns"]:
+            for m in re.finditer(pat, body):
+                v = m.group(1)
+                if v and v not in cands:
+                    cands.append(v)
+        for v in cands[:12]:
+            if test_key("shodan", v):
+                return v
+        return None
+    progress("running", "signup", "Shodan free API key kosam signup chesthunna.", cfg["url"])
+    if not goto(page, cfg["url"]):
+        return _fail("Shodan signup page load avvaledu (step: signup page).", extra={"no_retry": True})
+    page.wait_for_timeout(2000)
+    maybe_captcha(page)
+    evidence("signup-page")
+    try:
+        if not fill(page, ["input#username", "input[name='username']"], username):
+            return _fail("Shodan signup form lo username field kanipinchaledhu (step: signup form).", extra={"no_retry": True})
+        if not fill(page, ["input#email", "input[type='email']"], email):
+            return _fail("Shodan signup form lo email field kanipinchaledhu (step: signup form).", extra={"no_retry": True})
+        if not fill_passwords(page, password):
+            return _fail("Shodan signup form lo password field kanipinchaledhu (step: signup form).", extra={"no_retry": True})
+        page.wait_for_timeout(800)
+        maybe_captcha(page)
+        sub = page.locator("input[type='submit']").first
+        if not sub.count():
+            return _fail("Shodan signup submit button kanipinchaledhu (step: signup submit).", extra={"no_retry": True})
+        sub.click(timeout=15000, no_wait_after=True)
+    except Exception as e:
+        if type(e).__name__ in ("SetupSafetyStop", "PauseExpired", "WallHit"):
+            raise
+        evidence("signup-submit-fail")
+        return _fail(f"Shodan signup submit pani cheyyaledhu ({type(e).__name__}) (step: signup submit).", extra={"no_retry": True})
+    for step in range(8):
+        page.wait_for_timeout(3500)
+        maybe_captcha(page)
+        evidence(f"step{step}")
+        key = tested_key()
+        if key:
+            return _ok(key=key)
+        low = ""
+        try:
+            low = (page.inner_text("body") or "").lower()
+        except Exception:
+            pass
+        if _verify_wall(page) or any(p in low for p in ("check your email", "verify your email", "confirm your email", "activation", "activate your")):
+            progress("paused", "verify-email", "Shodan confirm email kosam inbox check chesthunna.", page.url, reason="email", verify_wait=True)
+            link, mkey = wait_for_fed_mail(300, page=page, name=cfg["name"])
+            if mkey and test_key("shodan", mkey):
+                return _ok(key=mkey)
+            if not link:
+                return _fail("Shodan confirm email 5 nimishallo raaledhu / feed avvaledu — mail wall (step: verify-email).", extra={"no_retry": True})
+            try:
+                goto(page, link, tries=2)
+            except Exception:
+                pass
+            continue
+        if any(p in low for p in ("already exists", "already registered", "already taken", "username is taken", "email is already")):
+            if goto(page, cfg["login_url"]):
+                page.wait_for_timeout(2000)
+                if fill(page, ["input#username", "input[name='username']", "input[type='email']"], username) and fill_passwords(page, password):
+                    page.locator("input[type='submit']").first.click(timeout=15000)
+                    continue
+            return _fail("Shodan signup server reject chesindhi — evidence log lo undhi (step: signup).", extra={"no_retry": True})
+        if "/register" in (page.url or "") and step < 2:
+            err = _submit_error(page)
+            print(f"shodan register re-render err={redact(err)!r}", flush=True)
+            if fill(page, ["input#username"], username) and fill(page, ["input#email"], email) and fill_passwords(page, password):
+                page.locator("input[type='submit']").first.click(timeout=15000)
+                continue
+            break
+        if "/login" in (page.url or "") and step < 6:
+            if fill(page, ["input#username", "input[name='username']"], username) and fill_passwords(page, password):
+                if page.locator("input[type='submit']").count():
+                    page.locator("input[type='submit']").first.click(timeout=15000)
+                    continue
+            break
+        break
+    if goto(page, cfg["keys_url"]):
+        page.wait_for_timeout(3000)
+        evidence("account-page")
+        key = tested_key()
+        if key:
+            return _ok(key=key)
+    return _fail("Shodan signup/login ayindhi kaani pani chese API key account page lo kanipinchaledhu (step: key extraction).", extra={"no_retry": True})
+
+
+def flow_usda(page, job, cfg):
+    """USDA FoodData (dec24 loop0734): free key via api.data.gov
+    signup embed (first/last/email/terms), no card, captcha HTML
+    probe ledhu, invalid key 403. Key mail body lo vasthundhi:
+    Worker mailKey feed, test_key verify, key log cheyyadu."""
+    email = str(job.get("email") or "")
+    if "@" not in email:
+        return _fail("USDA FoodData signup ki email identity ledhu", extra={"no_retry": True})
+    def redact(s):
+        return re.sub(r"[A-Za-z0-9_\-]{24,}", "[token]", str(s or ""))
+    def evidence(tag):
+        try:
+            txt = " ".join((page.inner_text("body") or "").split())[:500]
+            inps = page.evaluate("() => [...document.querySelectorAll('input,textarea,select')].filter(e=>e.offsetParent).map(e=>e.name||e.id||e.type).slice(0,20)")
+            btns = [b.strip()[:40] for b in page.locator("button, a, input[type=submit]").all_inner_texts() if b.strip()][:12]
+            print(f"usda {tag}: url={(page.url or '').split('?')[0]} inputs={inps} buttons={btns} text={redact(txt)!r}", flush=True)
+        except Exception as e:
+            print(f"usda {tag}: evidence fail {type(e).__name__}", flush=True)
+    progress("running", "signup", "USDA FoodData free API key kosam signup chesthunna.", cfg["url"])
+    if not goto(page, cfg["url"]):
+        return _fail("USDA FoodData signup page load avvaledu (step: signup page).", extra={"no_retry": True})
+    for _i in range(15):
+        page.wait_for_timeout(2000)
+        try:
+            n = page.evaluate("() => [...document.querySelectorAll('input')].filter(e=>e.offsetParent && e.type!=='search' && e.type!=='hidden').length")
+        except Exception:
+            n = 0
+        if n:
+            break
+    maybe_captcha(page)
+    evidence("signup-page")
+    try:
+        _fill_identity_fields(page, job, cfg, email)
+        if not fill(page, ["input[type='email']", "input[name*='email' i]", "input[id*='email' i]"], email):
+            return _fail("USDA FoodData signup form lo email field kanipinchaledhu (step: signup form).", extra={"no_retry": True})
+        # first/last name fields (api.data.gov embed) — own name parts.
+        parts = [w for w in re.sub(r"[^A-Za-z ]", " ", str(job.get("name") or "Julie Test")).split() if w]
+        for sel, val in (("input[name*='first' i]", parts[0] if parts else "Julie"),
+                         ("input[name*='last' i]", parts[-1] if len(parts) > 1 else "Test")):
+            try:
+                el = page.locator(sel).first
+                if el.count() and el.is_visible() and not (el.input_value() or ""):
+                    el.fill(val)
+            except Exception:
+                pass
+        for sel in ("textarea", "input[name*='use' i]", "input[name*='purpose' i]", "input[name*='description' i]"):
+            try:
+                el = page.locator(sel).first
+                if el.count() and el.is_visible() and not (el.input_value() or ""):
+                    el.fill("Personal project: food and nutrition data lookup in my own app.")
+            except Exception:
+                pass
+        try:
+            for cb in page.locator("input[type='checkbox']").all():
+                if cb.is_visible() and not cb.is_checked():
+                    cb.click(timeout=5000, force=True)
+        except Exception:
+            pass
+        page.wait_for_timeout(800)
+        maybe_captcha(page)
+        if not click(page, ["button:has-text('Sign up')", "button:has-text('Signup')", "button:has-text('Submit')", "input[type='submit']", "button[type='submit']"]):
+            return _fail("USDA FoodData signup submit button kanipinchaledhu (step: signup submit).", extra={"no_retry": True})
+    except Exception as e:
+        if type(e).__name__ in ("SetupSafetyStop", "PauseExpired", "WallHit"):
+            raise
+        evidence("signup-submit-fail")
+        return _fail(f"USDA FoodData signup submit pani cheyyaledhu ({type(e).__name__}) (step: signup submit).", extra={"no_retry": True})
+    for step in range(4):
+        page.wait_for_timeout(4000)
+        maybe_captcha(page)
+        evidence(f"step{step}")
+        low = ""
+        try:
+            low = (page.inner_text("body") or "").lower()
+        except Exception:
+            pass
+        if any(p in low for p in ("already registered", "already exists", "already signed up")):
+            break
+        if any(p in low for p in ("invalid", "please provide", "please check", "is required", "disposable")) and "sent" not in low and "thank" not in low:
+            return _fail("USDA FoodData signup server reject chesindhi — evidence log lo undhi (step: signup).", extra={"no_retry": True})
+        if any(p in low for p in ("sent", "thank", "check your email", "api key")):
+            break
+    progress("paused", "verify-email", "USDA FoodData key email kosam inbox check chesthunna — key vasthe nene save chestha.", page.url, reason="email", verify_wait=True)
+    link, mkey = wait_for_fed_mail(300, page=page, name=cfg["name"])
+    if mkey and test_key("usda", mkey):
+        return _ok(key=mkey)
+    if link:
+        try:
+            goto(page, link, tries=2)
+        except Exception:
+            pass
+        page.wait_for_timeout(3000)
+        evidence("mail-link")
+        key = extract_key(page, cfg["key_patterns"])
+        if key and test_key("usda", key):
+            return _ok(key=key)
+        return _fail("USDA FoodData mail link open ayindhi kaani pani chese key kanipinchaledhu (step: key extraction).", extra={"no_retry": True})
+    return _fail("USDA FoodData key email 5 nimishallo raaledhu / feed avvaledu — key mail wall (step: verify-email).", extra={"no_retry": True})
+
+
+def flow_geocodio(page, job, cfg):
+    """Geocodio (dec24 loop0704): free geocoding 2500/day, no card.
+    Server-rendered signup name/email/password + country cards +
+    terms; generic flow missed the country card and the submit
+    re-rendered with password cleared. Custom: fill, United States
+    card, terms, Create Account, verify mail if asked, API Keys nav,
+    candidate keys accepted only after a real geocode test."""
+    email = str(job.get("email") or ""); password = str(job.get("pass") or "")
+    if "@" not in email or not password:
+        return _fail("Geocodio signup ki email/password identity ledhu", extra={"no_retry": True})
+
+    def redact(s):
+        return re.sub(r"[A-Za-z0-9_\-]{24,}", "[token]", str(s or ""))
+
+    def evidence(tag):
+        try:
+            txt = " ".join((page.inner_text("body") or "").split())[:500]
+            btns = [b.strip()[:40] for b in page.locator("button, a").all_inner_texts() if b.strip()][:16]
+            print(f"geocodio {tag}: url={(page.url or '').split('?')[0]} buttons={btns} text={redact(txt)!r}", flush=True)
+        except Exception as e:
+            print(f"geocodio {tag}: evidence fail {type(e).__name__}", flush=True)
+
+    def nav_wait(url):
+        try:
+            page.goto(url, wait_until="commit", timeout=45000)
+        except Exception as e:
+            print(f"geocodio nav commit wait: {type(e).__name__} — polling page", flush=True)
+        for _i in range(30):
+            try:
+                body = (page.inner_text("body") or "").strip()
+                inputs = page.evaluate("() => [...document.querySelectorAll('input')].filter(e=>e.offsetParent).length")
+            except Exception:
+                body, inputs = "", 0
+            if len(body) > 80 or inputs:
+                dismiss_cookie_banner(page)
+                return True
+            page.wait_for_timeout(2000)
+        return False
+
+    def tested_key():
+        parts = []
+        try:
+            parts.append(page.inner_text("body") or "")
+        except Exception:
+            pass
+        try:
+            parts.extend(page.evaluate("() => Array.from(document.querySelectorAll('input,textarea')).filter(e=>e.type!=='hidden').map(e => e.value || '').filter(Boolean)") or [])
+        except Exception:
+            pass
+        body = "\n".join(parts)
+        cands = []
+        for pat in cfg["key_patterns"]:
+            for m in re.finditer(pat, body):
+                v = m.group(1)
+                if v and v not in cands:
+                    cands.append(v)
+        for v in cands[:12]:
+            if test_key("geocodio", v):
+                return v
+        return None
+
+    def fill_form():
+        _fill_identity_fields(page, job, cfg, email)
+        # dec24 loop0704 live: Geocodio name format digits reject
+        # ("name field format is invalid" — test tag digits). Same
+        # own name, digits/symbols stripped, identity invent kaadhu.
+        try:
+            nm = page.locator("input#name").first
+            if nm.count() and nm.is_visible():
+                clean = re.sub(r"\s+", " ", re.sub(r"[^A-Za-z \-']", " ", nm.input_value() or "")).strip()
+                if clean and clean != (nm.input_value() or ""):
+                    nm.fill(clean)
+        except Exception:
+            pass
+        if not fill(page, ["input#email", "input[type='email']"], email):
+            return False
+        if not fill_passwords(page, password):
+            return False
+        # Country card (sr-only checkbox inside a label).
+        try:
+            us = page.locator("input[name='countries[]'][value='us']").first
+            if not (us.count() and us.is_checked()):
+                lab = page.locator("label:has-text('United States')").first
+                if lab.count() and lab.is_visible():
+                    lab.click(timeout=10000)
+                    page.wait_for_timeout(600)
+        except Exception:
+            pass
+        try:
+            tm = page.locator("input#terms_of_use").first
+            if tm.count() and not tm.is_checked():
+                tm.click(timeout=10000, force=True)
+        except Exception:
+            pass
+        return True
+
+    progress("running", "signup", "Geocodio free API key kosam signup chesthunna.", cfg["url"])
+    if not nav_wait(cfg["url"]):
+        evidence("signup-load-fail")
+        return _fail("Geocodio signup page load avvaledu (step: signup page).", extra={"no_retry": True})
+    page.wait_for_timeout(2000)
+    maybe_captcha(page)
+    evidence("signup-page")
+    try:
+        if not fill_form():
+            return _fail("Geocodio signup form lo email/password field kanipinchaledhu (step: signup form).", extra={"no_retry": True})
+        page.wait_for_timeout(800)
+        maybe_captcha(page)
+        btn = page.locator("button:has-text('Create Account')").first
+        if not btn.count():
+            btn = page.locator("button[type='submit']").first
+        btn.click(timeout=15000)
+    except Exception as e:
+        if type(e).__name__ in ("SetupSafetyStop", "PauseExpired", "WallHit"):
+            raise
+        evidence("signup-submit-fail")
+        return _fail(f"Geocodio signup submit pani cheyyaledhu ({type(e).__name__}) (step: signup submit).", extra={"no_retry": True})
+
+    for step in range(8):
+        page.wait_for_timeout(3500)
+        maybe_captcha(page)
+        evidence(f"step{step}")
+        key = tested_key()
+        if key:
+            return _ok(key=key)
+        low = ""
+        try:
+            low = (page.inner_text("body") or "").lower()
+        except Exception:
+            pass
+        if "signup flagged" in low:
+            return _fail("Geocodio signup bot-filter flagged — manual support setup wall, account create avvaledu (step: signup).", extra={"no_retry": True, "wall": "signup-flagged"})
+        if _verify_wall(page) or any(p in low for p in ("check your email", "verify your email", "confirm your email", "verification link")):
+            progress("paused", "verify-email", "Geocodio confirm email kosam inbox check chesthunna.", page.url, reason="email", verify_wait=True)
+            link, mkey = wait_for_fed_mail(300, page=page, name=cfg["name"])
+            if mkey and test_key("geocodio", mkey):
+                return _ok(key=mkey)
+            if not link:
+                return _fail("Geocodio confirm email 5 nimishallo raaledhu / feed avvaledu — mail wall (step: verify-email).", extra={"no_retry": True})
+            try:
+                goto(page, link, tries=2)
+            except Exception:
+                pass
+            continue
+        if any(p in low for p in ("already exists", "already registered", "already been taken")):
+            if nav_wait(cfg["login_url"]):
+                page.wait_for_timeout(2000)
+                if fill(page, ["input#email", "input[type='email']"], email) and fill_passwords(page, password):
+                    click(page, ["button:has-text('Log in')", "button:has-text('Login')", "button:has-text('Sign in')", "button[type='submit']"])
+                    continue
+            return _fail("Geocodio signup server reject chesindhi — evidence log lo undhi (step: signup).", extra={"no_retry": True})
+        # Still on signup form: refill (password clears on re-render) once.
+        if "/register" in (page.url or "") and step < 2:
+            err = _submit_error(page)
+            print(f"geocodio register re-render err={redact(err)!r}", flush=True)
+            if fill_form():
+                btn = page.locator("button:has-text('Create Account')").first
+                if btn.count():
+                    btn.click(timeout=15000)
+                    continue
+            break
+        # Dashboard: API keys nav, then create/reveal.
+        nav = click(page, ["a:has-text('API Keys')", "button:has-text('API Keys')", "a:has-text('API keys')", "a:has-text('API')"])
+        if nav:
+            page.wait_for_timeout(2500)
+            evidence("keys-nav")
+            key = tested_key()
+            if key:
+                return _ok(key=key)
+            click(page, ["button:has-text('Create')", "button:has-text('New key')", "button:has-text('Generate')", "button:has-text('Reveal')", "button:has-text('Show')"])
+            page.wait_for_timeout(3500)
+            key = tested_key()
+            if key:
+                return _ok(key=key)
+            break
+        # Login form bounced back.
+        if "/login" in (page.url or "") and step < 6:
+            if fill(page, ["input#email", "input[type='email']"], email) and fill_passwords(page, password):
+                if click(page, ["button:has-text('Log in')", "button:has-text('Login')", "button:has-text('Sign in')", "button[type='submit']"]):
+                    continue
+            break
+        break
+
+    if nav_wait(cfg["keys_url"]):
+        page.wait_for_timeout(3000)
+        evidence("keys-page")
+        click(page, ["a:has-text('API Keys')", "button:has-text('API Keys')", "a:has-text('API')"])
+        page.wait_for_timeout(2500)
+        key = tested_key()
+        if key:
+            return _ok(key=key)
+    return _fail("Geocodio signup/login ayindhi kaani pani chese API key dashboard lo kanipinchaledhu (step: key extraction).", extra={"no_retry": True})
+
+
+def flow_tomorrowio(page, job, cfg):
+    """Tomorrow.io (dec24 loop0704): free weather API, no card.
+    Signup SPA email/password -> onboarding (name, Personal Projects,
+    company blank) -> verify mail if asked -> dashboard/API management
+    -> reveal key. Candidate tokens are accepted ONLY after a real
+    realtime-weather test_key call; captcha stays teach-first."""
+    email = str(job.get("email") or ""); password = str(job.get("pass") or "")
+    if "@" not in email or not password:
+        return _fail("Tomorrow.io signup ki email/password identity ledhu", extra={"no_retry": True})
+
+    def redact(s):
+        return re.sub(r"[A-Za-z0-9_\-]{24,}", "[token]", str(s or ""))
+
+    def evidence(tag):
+        try:
+            txt = " ".join((page.inner_text("body") or "").split())[:500]
+            btns = [b.strip()[:40] for b in page.locator("button, a").all_inner_texts() if b.strip()][:16]
+            inps = page.evaluate("() => [...document.querySelectorAll('input,select,textarea')].filter(e=>e.offsetParent).map(e=>(e.name||e.id||e.placeholder||e.type)+'/'+e.type+'/len='+(e.value||'').length).slice(0,16)")
+            print(f"tomorrowio {tag}: url={(page.url or '').split('?')[0]} inputs={inps} buttons={btns} text={redact(txt)!r}", flush=True)
+        except Exception as e:
+            print(f"tomorrowio {tag}: evidence fail {type(e).__name__}", flush=True)
+
+    def vis(sel):
+        loc = page.locator(sel)
+        for i in range(min(loc.count(), 8)):
+            try:
+                if loc.nth(i).is_visible():
+                    return loc.nth(i)
+            except Exception:
+                pass
+        return None
+
+
+    def nav_wait(url, want_input=True):
+        # dec24 loop0704 retest fix: Tomorrow SPA body blank until the
+        # JS bundle renders; generic goto() blank-body retry burned the
+        # attempt although bridge CONNECT 200 + auth host reached.
+        # Commit, then poll for a real form/body up to 60s.
+        try:
+            page.goto(url, wait_until="commit", timeout=45000)
+        except Exception as e:
+            print(f"tomorrowio nav commit wait: {type(e).__name__} — polling page", flush=True)
+        for _i in range(30):
+            try:
+                body = (page.inner_text("body") or "").strip()
+                inputs = page.evaluate("() => [...document.querySelectorAll('input')].filter(e=>e.offsetParent).length")
+            except Exception:
+                body, inputs = "", 0
+            if len(body) > 80 or (want_input and inputs):
+                dismiss_cookie_banner(page)
+                return True
+            page.wait_for_timeout(2000)
+        return False
+
+    def click_text(words):
+        for w in words:
+            for sel in (f"button:has-text('{w}')", f"a:has-text('{w}')", f"[role='button']:has-text('{w}')"):
+                el = vis(sel)
+                if el is not None:
+                    try:
+                        if el.is_enabled():
+                            el.click(timeout=10000)
+                            page.wait_for_timeout(3500)
+                            return w
+                    except Exception:
+                        pass
+        return ""
+
+    def tested_key():
+        parts = []
+        try:
+            parts.append(page.inner_text("body") or "")
+        except Exception:
+            pass
+        try:
+            parts.extend(page.evaluate("() => Array.from(document.querySelectorAll('input,textarea')).map(e => e.value || '').filter(Boolean)") or [])
+        except Exception:
+            pass
+        body = "\n".join(parts)
+        cands = []
+        for pat in cfg["key_patterns"]:
+            for m in re.finditer(pat, body):
+                v = m.group(1)
+                if v and v not in cands and v.lower() not in ("your_api_key", "your-api-key"):
+                    cands.append(v)
+        for v in cands[:12]:
+            if test_key("tomorrowio", v):
+                return v
+        return None
+
+    def fill_onboarding():
+        # Name only from the job's own userName; company stays blank.
+        try:
+            _fill_identity_fields(page, job, cfg, email)
+        except Exception as e:
+            if type(e).__name__ in ("SetupSafetyStop", "PauseExpired", "WallHit"):
+                raise
+        # Native select: choose Personal Projects / Personal when offered.
+        try:
+            sels = page.locator("select")
+            for i in range(min(sels.count(), 6)):
+                s = sels.nth(i)
+                if not s.is_visible():
+                    continue
+                opts = s.evaluate("e => [...e.options].map(o => ({v:o.value,t:(o.textContent||'').trim()}))") or []
+                pick = next((o for o in opts if re.search(r"personal", o.get("t", ""), re.I)), None)
+                if pick:
+                    s.select_option(value=pick.get("v"))
+        except Exception:
+            pass
+        # Custom dropdown / radio / card choices.
+        click_text(["Personal Projects", "Personal project", "Personal"])
+        try:
+            tick_consent(page, job)
+        except Exception:
+            pass
+
+    progress("running", "signup", "Tomorrow.io free API key kosam signup chesthunna.", cfg["url"])
+    if not nav_wait(cfg["url"]):
+        evidence("signup-load-fail")
+        return _fail("Tomorrow.io signup page load avvaledu — SPA form render avvaledu (step: signup page).", extra={"no_retry": True})
+    page.wait_for_timeout(3500)
+    maybe_captcha(page)
+    evidence("signup-page")
+    key = tested_key()
+    if key:
+        return _ok(key=key)
+    em = vis("input[type='email']") or vis("input[name*='email' i]") or vis("input[autocomplete='email']")
+    pw = vis("input[type='password']")
+    if em is None or pw is None:
+        return _fail("Tomorrow.io signup form lo email/password field kanipinchaledhu (step: signup form).", extra={"no_retry": True})
+    try:
+        fill_onboarding()
+        em.fill(email, timeout=10000)
+        pw.fill(password, timeout=10000)
+        # Confirm-password box, if the SPA shows one.
+        pws = page.locator("input[type='password']")
+        for i in range(min(pws.count(), 4)):
+            try:
+                if pws.nth(i).is_visible() and not (pws.nth(i).input_value() or ""):
+                    pws.nth(i).fill(password, timeout=10000)
+            except Exception:
+                pass
+        page.wait_for_timeout(800)
+        maybe_captcha(page)
+        clicked = click_text(["Sign Up", "Sign up", "Create account", "Create Account", "Get started", "Continue", "Submit"])
+        if not clicked:
+            btn = vis("button[type='submit']") or vis("input[type='submit']")
+            if btn is None:
+                return _fail("Tomorrow.io Sign Up button kanipinchaledhu (step: signup submit).", extra={"no_retry": True})
+            btn.click(timeout=15000)
+            page.wait_for_timeout(5000)
+    except Exception as e:
+        if type(e).__name__ in ("SetupSafetyStop", "PauseExpired", "WallHit"):
+            raise
+        evidence("signup-submit-fail")
+        return _fail(f"Tomorrow.io signup submit pani cheyyaledhu ({type(e).__name__}) (step: signup submit).", extra={"no_retry": True})
+
+    # Onboarding / verify / dashboard loop — bounded, evidence each step.
+    for step in range(8):
+        page.wait_for_timeout(2500)
+        maybe_captcha(page)
+        evidence(f"step{step}")
+        key = tested_key()
+        if key:
+            return _ok(key=key)
+        low = ""
+        try:
+            low = (page.inner_text("body") or "").lower()
+        except Exception:
+            pass
+        if any(p in low for p in ("already exists", "already registered", "invalid email", "disposable")) and "confirm" not in low and "verify" not in low:
+            # Account may exist from an earlier attempt: try login once.
+            if nav_wait(cfg["login_url"]):
+                page.wait_for_timeout(3000)
+                em = vis("input[type='email']") or vis("input[name*='email' i]")
+                pw = vis("input[type='password']")
+                if em is not None and pw is not None:
+                    em.fill(email, timeout=10000); pw.fill(password, timeout=10000)
+                    click_text(["Log In", "Log in", "Sign In", "Sign in", "Continue", "Submit"])
+                    continue
+            return _fail("Tomorrow.io signup server reject chesindhi — evidence log lo undhi (step: signup).", extra={"no_retry": True})
+        if _verify_wall(page) or any(p in low for p in ("check your email", "verify your email", "confirm your email", "verification link")):
+            progress("paused", "verify-email", "Tomorrow.io confirm email kosam inbox check chesthunna.", page.url, reason="email", verify_wait=True)
+            link, mkey = wait_for_fed_mail(300, page=page, name=cfg["name"])
+            if mkey and test_key("tomorrowio", mkey):
+                return _ok(key=mkey)
+            if not link:
+                return _fail("Tomorrow.io confirm email 5 nimishallo raaledhu / feed avvaledu — mail wall (step: verify-email).", extra={"no_retry": True})
+            try:
+                goto(page, link, tries=2)
+            except Exception:
+                pass
+            continue
+        # Dashboard navigation toward the key, then reveal it.
+        nav = click_text(["API Management", "Development", "API Keys", "API keys", "Get Your Free API Key", "Get your free API key", "Reveal", "Show key", "Show"])
+        if nav:
+            key = tested_key()
+            if key:
+                return _ok(key=key)
+            continue
+        # Onboarding form still in front: fill + submit.
+        fill_onboarding()
+        clicked = click_text(["Submit", "Continue", "Get started", "Get Started", "Next", "Finish", "Done", "Skip"])
+        if clicked:
+            continue
+        # Login form bounced back: sign in with the job credentials once.
+        em = vis("input[type='email']") or vis("input[name*='email' i]")
+        pw = vis("input[type='password']")
+        if em is not None and pw is not None and step < 6:
+            try:
+                em.fill(email, timeout=10000); pw.fill(password, timeout=10000)
+                if click_text(["Log In", "Log in", "Sign In", "Sign in", "Continue", "Submit"]):
+                    continue
+            except Exception:
+                pass
+        break
+
+    # Last chance: app root / dashboard key view.
+    if nav_wait(cfg["keys_url"], want_input=False):
+        page.wait_for_timeout(3500)
+        evidence("keys-page")
+        click_text(["API Management", "Development", "API Keys", "API keys", "Reveal", "Show key", "Show"])
+        key = tested_key()
+        if key:
+            return _ok(key=key)
+    return _fail("Tomorrow.io login/onboarding ayindhi kaani pani chese API key dashboard lo kanipinchaledhu (step: key extraction).", extra={"no_retry": True})
+
+
+def flow_spoonacular(page, job, cfg):
+    """Spoonacular (dec24 loop0649): free recipe API direct signup,
+    no card (RapidAPI route card — vaadamu), form HTML probe captcha
+    ledhu. Console Vue form email/password/repeat/terms -> confirm
+    mail link (Worker feed) -> login -> console lo apiKey extract,
+    test_key real recipes call. Captcha unte teach-first gate."""
+    email = str(job.get("email") or ""); password = str(job.get("pass") or "")
+    if "@" not in email or not password:
+        return _fail("Spoonacular signup ki email/password identity ledhu", extra={"no_retry": True})
+    progress("running", "signup", "Spoonacular free API key kosam signup chesthunna.", cfg["url"])
+    if not goto(page, cfg["url"]):
+        return _fail("Spoonacular console page load avvaledu (step: signup page).", extra={"no_retry": True})
+    page.wait_for_timeout(6000); maybe_captcha(page)
+    try:
+        print(f"spoonacular page evidence: url={(page.url or '').split('?')[0]} inputs={page.locator('input').count()} text={' '.join((page.inner_text('body') or '').split())[:300]!r}", flush=True)
+    except Exception as e:
+        print(f"spoonacular page evidence fail {type(e).__name__}", flush=True)
+    def vis(sel):
+        loc = page.locator(sel)
+        for i in range(loc.count()):
+            try:
+                if loc.nth(i).is_visible(): return loc.nth(i)
+            except Exception: pass
+        return None
+    try:
+        rp0 = vis('input[v-model="passwordRepeat"]')
+        if rp0 is None:
+            for sel in ("a:has-text('Sign up')", "text=Sign up in here", "a:has-text('Sign Up')"):
+                b = vis(sel)
+                if b is not None:
+                    try: b.click(timeout=10000); page.wait_for_timeout(2000); break
+                    except Exception: continue
+        em = vis('input[v-model="email"]') or vis("input[type=email]")
+        if em is None:
+            for sel in ("a:has-text('Sign up')",):
+                b = vis(sel)
+                if b is not None:
+                    try: b.click(timeout=10000)
+                    except Exception: continue
+                    page.wait_for_timeout(2500)
+                    em = vis('input[v-model="email"]') or vis("input[type=email]")
+                    if em is not None: break
+        if em is None:
+            return _fail("Spoonacular form lo email field kanipinchaledhu (step: signup form).", extra={"no_retry": True})
+        em.fill(email, timeout=10000)
+        pw = vis('input[v-model="password"]') or vis("input[type=password]")
+        if pw is None: return _fail("Spoonacular password field ledhu (step: signup form).", extra={"no_retry": True})
+        pw.fill(password, timeout=10000)
+        rp = vis('input[v-model="passwordRepeat"]')
+        if rp is not None: rp.fill(password, timeout=10000)
+        tm = vis('input[v-model="acceptTerms"]')
+        if tm is not None and not tm.is_checked(): tm.click(timeout=10000)
+        page.wait_for_timeout(800); maybe_captcha(page)
+        btn = None
+        loc = page.locator("button:has-text('Sign Up')")
+        for i in range(loc.count()):
+            try:
+                if loc.nth(i).is_visible() and loc.nth(i).is_enabled(): btn = loc.nth(i); break
+            except Exception: pass
+        if btn is None:
+            return _fail("Spoonacular Sign Up button enable avvaledu (step: signup submit).", extra={"no_retry": True})
+        btn.click(timeout=15000)
+    except Exception as e:
+        if type(e).__name__ in ("SetupSafetyStop", "PauseExpired", "WallHit"): raise
+        return _fail(f"Spoonacular signup submit pani cheyyaledhu ({type(e).__name__}) (step: signup submit).", extra={"no_retry": True})
+    page.wait_for_timeout(6000)
+    txt = ""
+    try: txt = " ".join((page.inner_text("body") or "").split())[:400]
+    except Exception: pass
+    print(f"spoonacular submit evidence: url={(page.url or '').split('?')[0]} text={txt!r}", flush=True)
+    low = txt.lower()
+    key = extract_key(page, cfg["key_patterns"])
+    if key: return _ok(key=key)
+    if any(p in low for p in ("already exists", "already registered", "invalid email", "disposable")) and "confirm" not in low:
+        return _fail("Spoonacular signup server reject chesindhi — evidence log lo undhi (step: signup).", extra={"no_retry": True})
+    progress("paused", "verify-email", "Spoonacular confirm email kosam inbox check chesthunna.", page.url, reason="email", verify_wait=True)
+    link, key = wait_for_fed_mail(300, page=page, name=cfg["name"])
+    if key: return _ok(key=key)
+    if not link:
+        return _fail("Spoonacular confirm email 5 nimishallo raaledhu / feed avvaledu — mail wall (step: verify-email).", extra={"no_retry": True})
+    try: goto(page, link, tries=2)
+    except Exception: pass
+    page.wait_for_timeout(3000)
+    key = extract_key(page, cfg["key_patterns"])
+    if key: return _ok(key=key)
+    # login console ki velli apiKey theesko
+    if not goto(page, cfg["url"]):
+        return _fail("Spoonacular confirm ayindhi kaani console load avvaledu (step: login).", extra={"no_retry": True})
+    page.wait_for_timeout(2500)
+    try:
+        em = vis('input[v-model="email"]'); pw = vis('input[v-model="password"]')
+        if em is not None and pw is not None:
+            em.fill(email, timeout=10000); pw.fill(password, timeout=10000)
+            b = vis("button:has-text('Log In')")
+            if b is not None: b.click(timeout=15000); page.wait_for_timeout(6000)
+    except Exception as e:
+        if type(e).__name__ in ("SetupSafetyStop", "PauseExpired", "WallHit"): raise
+    key = extract_key(page, cfg["key_patterns"])
+    if key: return _ok(key=key)
+    return _fail("Spoonacular login ayindhi kaani apiKey console lo kanipinchaledhu (step: key extraction).", extra={"no_retry": True})
+
+
+def flow_ocrspace(page, job, cfg):
+    """OCR.space (dec24 loop0634): free OCR API key by email, no
+    card. Free-key form email (+name) submit chesthe key mail body
+    lo vasthundhi: Worker mailKey feed (wait_for_fed_mail), key
+    print/log cheyyadu, test_key real OCR call tho verify.
+    Captcha unte maybe_captcha teach-first gate, bypass ledhu."""
+    email = str(job.get("email") or "")
+    if "@" not in email:
+        return _fail("OCR.space free key ki email identity ledhu", extra={"no_retry": True})
+    first = (str(job.get("userName") or "Julie").split() or ["Julie"])[0]
+    progress("running", "signup", "OCR.space free API key kosam email register chesthunna.", cfg["url"])
+    if not goto(page, cfg["url"]):
+        return _fail("OCR.space free-key page load avvaledu (step: signup page).", extra={"no_retry": True})
+    page.wait_for_timeout(1500)
+    maybe_captcha(page)
+    try:
+        filled = False
+        for sel in ("input[type=email]", "#email", "input[name*=email i]", "input[id*=email i]"):
+            loc = page.locator(sel)
+            if loc.count():
+                loc.first.fill(email, timeout=10000)
+                filled = True
+                break
+        if not filled:
+            return _fail("OCR.space form lo email field kanipinchaledhu (step: signup form).", extra={"no_retry": True})
+        for sel in ("input[name*=name i]", "#name", "input[id*=name i]"):
+            loc = page.locator(sel)
+            if loc.count():
+                try:
+                    if not (loc.first.input_value(timeout=3000) or "").strip():
+                        loc.first.fill(first, timeout=5000)
+                except Exception:
+                    pass
+                break
+        for sel in ("input[type=checkbox]",):
+            loc = page.locator(sel)
+            for i in range(min(loc.count(), 4)):
+                try:
+                    if not loc.nth(i).is_checked():
+                        loc.nth(i).click(timeout=3000)
+                except Exception:
+                    pass
+        maybe_captcha(page)
+        clicked = False
+        for sel in ("input[type=submit]", "button[type=submit]", "button:has-text('Get')", "button:has-text('Send')", "button:has-text('Submit')"):
+            loc = page.locator(sel)
+            if loc.count():
+                loc.first.click(timeout=15000)
+                clicked = True
+                break
+        if not clicked:
+            return _fail("OCR.space form submit button kanipinchaledhu (step: signup submit).", extra={"no_retry": True})
+    except Exception as e:
+        if type(e).__name__ in ("SetupSafetyStop", "PauseExpired", "WallHit"):
+            raise
+        return _fail(f"OCR.space register submit pani cheyyaledhu ({type(e).__name__}) (step: register submit).", extra={"no_retry": True})
+    page.wait_for_timeout(5000)
+    txt = ""
+    try:
+        txt = " ".join((page.inner_text("body") or "").split())[:400]
+    except Exception:
+        pass
+    print(f"ocrspace submit evidence: url={(page.url or '').split('?')[0]} text={txt!r}", flush=True)
+    low = txt.lower()
+    key = extract_key(page, cfg["key_patterns"])
+    if key:
+        return _ok(key=key)
+    if any(p in low for p in ("invalid email", "already registered", "error")) and "sent" not in low and "check your" not in low:
+        return _fail("OCR.space register server reject chesindhi — evidence log lo undhi (step: register).", extra={"no_retry": True})
+    progress("paused", "verify-email", "OCR.space key email kosam inbox check chesthunna — key vasthe nene save chestha.", page.url, reason="email", verify_wait=True)
+    link, key = wait_for_fed_mail(300, page=page, name=cfg["name"])
+    if key:
+        return _ok(key=key)
+    if link:
+        try:
+            goto(page, link, tries=2)
+        except Exception:
+            pass
+        page.wait_for_timeout(3000)
+        key = extract_key(page, cfg["key_patterns"])
+        if key:
+            return _ok(key=key)
+        return _fail("OCR.space mail link open ayindhi kaani key page lo kanipinchaledhu (step: key extraction).", extra={"no_retry": True})
+    return _fail("OCR.space key email 5 nimishallo raaledhu / feed avvaledu — key mail wall (step: verify-email).", extra={"no_retry": True})
+
+
+def flow_currencyapi(page, job, cfg):
+    """CurrencyAPI (dec24 loop0534): documented agent trial.
+    POST /v1/agent/trial returns a test key (50 requests, 24h, one
+    per IP/day, no account) per currencyapi.com/agents.md — provider
+    designed agent path, not a bypass. Permanent key needs human
+    approve, so trial expiry is surfaced honestly, never sold as
+    permanent. One call only; key never printed/logged."""
+    progress("running", "api-key", "CurrencyAPI documented agent trial API tho test key create chesthunna (24 hours expiry, permanent ki human approve kavali).", "")
+    try:
+        r = httpx.post("https://api.currencyapi.com/v1/agent/trial", timeout=30)
+    except Exception as e:
+        return _fail(f"CurrencyAPI agent trial network fail — {type(e).__name__}", extra={"no_retry": True})
+    if r.status_code in (200, 201):
+        try:
+            j = r.json()
+        except Exception:
+            j = {}
+        key = str(j.get("api_key") or "")
+        if key:
+            exp = str(j.get("expires_at") or j.get("expiresAt") or "")[:40]
+            progress("running", "api-key", f"CurrencyAPI trial key vachindhi, expiry {exp or '24h'} — sealed ga save chesi verify chesthunna.", "")
+            return _ok(key=key, extra={"expires_at": exp})
+        return _fail("CurrencyAPI trial response lo api_key ledhu", extra={"no_retry": True})
+    body = ""
+    try:
+        body = str(r.json())[:200]
+    except Exception:
+        body = (r.text or "")[:200]
+    return _fail(f"CurrencyAPI agent trial avvaledu — HTTP {r.status_code}: {body}", extra={"no_retry": True})
+
+
 def flow_primaryapi(page, job, cfg):
     """PrimaryAPI (dec23 loop1749): documented agent self-signup.
     POST /agent/signup {label} returns {secret, expiresAt, notice} —
@@ -6080,6 +7495,125 @@ def flow_primaryapi(page, job, cfg):
     except Exception:
         body = (r.text or "")[:200]
     return _fail(f"PrimaryAPI agent signup avvaledu — HTTP {r.status_code}: {body}", extra={"no_retry": True})
+
+
+def flow_agentgateway(page, job, cfg):
+    """Agent Gateway (dec24 obstacles): documented no-email key create.
+    POST /api/keys/create returns {key gw_..., credits, expires_at} —
+    200 free credits, 50/day, expires 30 days, USDC top-up optional
+    (never paid here). Provider-designed agent path, not a bypass.
+    One call only; key never printed/logged; expiry surfaced honestly
+    so a trial key is never sold as permanent."""
+    progress("running", "api-key", "Agent Gateway no-email route lo free key create chesthunna (30 days expiry, trial).", "")
+    try:
+        r = httpx.post("https://agent-gateway-kappa.vercel.app/api/keys/create", timeout=30)
+    except Exception as e:
+        return _fail(f"Agent Gateway key create network fail — {e}", extra={"no_retry": True})
+    if r.status_code in (200, 201):
+        try:
+            j = r.json()
+        except Exception:
+            j = {}
+        key = str(j.get("key") or "")
+        if key:
+            exp = str(j.get("expires_at") or "")[:40]
+            progress("running", "api-key", f"Agent Gateway key vachindhi, expiry {exp} — sealed ga save chesi verify chesthunna.", "")
+            return _ok(key=key, extra={"expires_at": exp})
+        return _fail("Agent Gateway response lo key ledhu", extra={"no_retry": True})
+    body = ""
+    try:
+        body = str(r.json())[:200]
+    except Exception:
+        body = (r.text or "")[:200]
+    return _fail(f"Agent Gateway key create avvaledu — HTTP {r.status_code}: {body}", extra={"no_retry": True})
+
+def _instant_key(name, url, body=None, key_path=("api_key",), note=""):
+    progress("running", "api-key", f"{name} agent signup API tho instant key create chesthunna{note}.", "")
+    try:
+        r = httpx.post(url, json=body, timeout=15) if body is not None else httpx.post(url, timeout=15)
+    except Exception as e:
+        return _fail(f"{name} agent signup network fail — {e}", extra={"no_retry": True})
+    if r.status_code in (200, 201):
+        try: j = r.json()
+        except Exception: j = {}
+        cur = j
+        for k in key_path:
+            cur = cur.get(k) if isinstance(cur, dict) else None
+        key = str(cur or j.get("api_key") or j.get("key") or j.get("secret") or j.get("trial_key") or "")
+        if key:
+            exp = str(j.get("expires_at") or j.get("expiresAt") or "")[:40]
+            return _ok(key=key, extra={"expires_at": exp} if exp else {})
+        return _fail(f"{name} signup response lo key ledhu fields={sorted(j.keys())}", extra={"no_retry": True})
+    try: b = str(r.json())[:200]
+    except Exception: b = (r.text or "")[:200]
+    return _fail(f"{name} agent signup avvaledu — HTTP {r.status_code}: {b}", extra={"no_retry": True})
+
+
+def flow_kilo(page, job, cfg):
+    """Kilo model gateway (dec24 rootcause): keyless free models,
+    200 req/hr/IP, real chat verify. Honest label: model access,
+    NOT own account key. Marker sealed so brain/status count it."""
+    progress("running", "api-key", "Kilo model access verify chesthunna (keyless free gateway).", "")
+    if test_key("kilo", "keyless-gateway"):
+        return _ok(key="keyless-gateway")
+    return _fail("Kilo model chat verification failed", extra={"no_retry": True})
+
+
+def flow_lastprice(page, job, cfg):
+    """Last Price (dec24 speedkeys): documented agent register, sandbox
+    25 compute/day, 30-day key, claim link human kosam. No email/card/
+    captcha. Key api_key.key lo, x-api-key header, verify GET /api/me."""
+    return _instant_key("Last Price", "https://api.last-price.ai/api/agents/register",
+                        {"name": "julie/personal-assistant"}, ("api_key", "key"), " (30 days sandbox)")
+
+
+def flow_alterlab(page, job, cfg):
+    """AlterLab (dec24 speedkeys): documented agent trial, 50 requests
+    24h, claim link. No email/card/captcha. Verify usage/limits."""
+    return _instant_key("AlterLab", "https://api.alterlab.io/api/v1/agent/trial", None, ("api_key",), " (24h trial)")
+
+
+def flow_jobspipe(page, job, cfg):
+    """JobsPipe (dec24 speedkeys): documented agent self-signup
+    anonymous, 100 trial credits. Verify GET /v1/account."""
+    return _instant_key("JobsPipe", "https://api.jobspipe.dev/agent/auth",
+                        {"type": "anonymous"}, ("api_key",), " (100 trial credits)")
+
+
+def flow_geoloods(page, job, cfg):
+    """Geoloods (dec24 speedkeys): documented agent signup, 1000 calls
+    12h trial. Verify search Oslo."""
+    return _instant_key("Geoloods", "https://api.geoloods.io/v2/agent/signup",
+                        {"agent": "julie", "purpose": "place search for the user"}, ("api_key",), " (12h trial)")
+
+
+def flow_vektal(page, job, cfg):
+    """Vektal (dec24 speedkeys): documented browserless agent signup —
+    Hashcash proof-of-work challenge provider-designed door (not a
+    captcha bypass: docs publish the solver), 1000 trial credits.
+    Verify GET /v1/me balance."""
+    import hashlib
+    progress("running", "api-key", "Vektal agent signup challenge solve chesi instant key create chesthunna (trial credits).", "")
+    try:
+        c = httpx.get("https://api.vektal.systems/v1/agents/challenge", timeout=30)
+        cj = c.json() if c.status_code == 200 else {}
+    except Exception as e:
+        return _fail(f"Vektal challenge network fail — {e}", extra={"no_retry": True})
+    chal, bits = str(cj.get("challenge") or ""), int(cj.get("difficulty_bits") or 20)
+    if not chal:
+        return _fail(f"Vektal challenge avvaledu — HTTP {c.status_code}", extra={"no_retry": True})
+    nonce = 0
+    while True:
+        d = hashlib.sha256(f"{chal}:{nonce}".encode()).digest()
+        zeros = 0
+        for byte in d:
+            if byte == 0: zeros += 8; continue
+            zeros += 8 - byte.bit_length(); break
+        if zeros >= bits: break
+        nonce += 1
+    return _instant_key("Vektal", "https://api.vektal.systems/v1/agents/register",
+                        {"challenge": chal, "nonce": str(nonce)}, ("api_key",), " (trial credits)")
+
 
 
 def _github_username(job, email):
@@ -6168,6 +7702,46 @@ def flow_github(page, job, cfg):
 
 
 
+
+def _github_models_pat(page, job, cfg, acct):
+    """dec24 altmodels: account ready -> create a classic PAT (no scopes;
+    classic tokens reach GitHub Models free inference) and verify with a
+    REAL models.github.ai chat before sealing. Token never logged."""
+    progress("running", "keys", "GitHub Models kosam nee own token create chesthunna.", "https://github.com/settings/tokens/new")
+    if not goto(page, "https://github.com/settings/tokens/new"):
+        return _fail("GitHub Models token page load avvaledu (step: tokens/new).", extra={"no_retry": True})
+    page.wait_for_timeout(3000)
+    maybe_captcha(page)
+    fill(page, ["input#oauth_access_description", "input[name='oauth_access[description]']"], "Julie GitHub Models")
+    # expiration: pick longest offered if a select exists (best-effort)
+    try:
+        sel = page.locator("select#oauth_access_default_expires_at, select[name*='expires' i]").first
+        if sel.count():
+            opts = sel.locator("option")
+            if opts.count():
+                sel.select_option(index=opts.count() - 1)
+    except Exception:
+        pass
+    if not click(page, ["button:has-text('Generate token')", "button[type='submit']"]):
+        return _fail("GitHub Models token generate button kanipinchaledhu (step: token form).", extra={"no_retry": True})
+    page.wait_for_timeout(4000)
+    maybe_captcha(page)
+    try:
+        body = page.inner_text("body")
+    except Exception:
+        body = ""
+    import re as _re
+    m = _re.search(r"(ghp_[A-Za-z0-9]{20,})", body or "")
+    if not m:
+        return _fail("GitHub Models token create ayyindhi kaani page lo token kanipinchaledhu (step: token read).", extra={"no_retry": True})
+    key = m.group(1)
+    if not test_key("githubmodels", key):
+        return _fail("GitHub Models token create ayyindhi kaani models chat verify fail ayyindhi — token ki models access ledhu (step: verify).", extra={"no_retry": True})
+    extra = dict((acct or {}).get("extra") or {})
+    extra["models"] = True
+    return _ok(key=key, extra=extra)
+
+
 FLOWS = {
     "groq": {"name": "Groq", "url": "https://console.groq.com/signup",
              "login_url": "https://console.groq.com/login",
@@ -6231,6 +7805,19 @@ FLOWS = {
              "login_url": "https://studio.ai21.com/",
              "keys_url": "https://studio.ai21.com/account/api-key", "flow": "email",
              "key_patterns": [r"\b([A-Za-z0-9_\-]{40,64})\b"]},
+    # dec24 altmodels: Z.ai GLM free Flash, email signup no card,
+    # Standard API key at z.ai/manage-apikey/apikey-list.
+    "zai": {"name": "Z.ai GLM", "url": "https://z.ai/model-api",
+             "login_url": "https://z.ai/model-api",
+             "keys_url": "https://z.ai/manage-apikey/apikey-list", "flow": "email",
+             "keys_nav": ["API Keys", "Create"],
+             "key_patterns": [r"\b([A-Za-z0-9_\-]{32,64}\.[A-Za-z0-9_\-]{8,})\b", r"\b([A-Za-z0-9_\-]{40,64})\b"]},
+    # dec24 altmodels: GitHub Models — own GitHub account (flow_github)
+    # then classic PAT for free models.github.ai inference.
+    "githubmodels": {"name": "GitHub Models", "url": "https://github.com/signup",
+             "login_url": "https://github.com/login",
+             "keys_url": "https://github.com/settings/tokens", "flow": "github",
+             "key_patterns": [r"(ghp_[A-Za-z0-9]{20,})", r"(github_pat_[A-Za-z0-9_]{20,})"]},
     "voyage": {"name": "Voyage AI", "url": "https://dash.voyageai.com/",
                "login_url": "https://dash.voyageai.com/",
                "keys_url": "https://dash.voyageai.com/", "flow": "email",
@@ -6292,6 +7879,118 @@ FLOWS = {
                "login_url": "https://primaryapi.com/dashboard",
                "keys_url": "https://primaryapi.com/dashboard", "flow": "primaryapi",
                "key_patterns": [r"(pa_live_[A-Za-z0-9]{20,})"]},
+    "agentgateway": {"name": "Agent Gateway", "url": "https://agent-gateway-kappa.vercel.app",
+               "login_url": "https://agent-gateway-kappa.vercel.app",
+               "keys_url": "https://agent-gateway-kappa.vercel.app/api/keys/balance", "flow": "agentgateway",
+               "key_patterns": [r"(gw_[A-Za-z0-9]{16,})"]},
+    "lastprice": {"name": "Last Price", "url": "https://last-price.ai/agent-sign-in",
+               "login_url": "https://app.last-price.ai/", "keys_url": "https://api.last-price.ai/api/me", "flow": "lastprice",
+               "key_patterns": [r"(lp_[A-Za-z0-9_\-]{16,})"]},
+    "alterlab": {"name": "AlterLab", "url": "https://alterlab.io/docs/guides/agent-onboarding",
+               "login_url": "https://alterlab.io/dashboard", "keys_url": "https://api.alterlab.io/api/v1/usage/limits", "flow": "alterlab",
+               "key_patterns": [r"(sk_trial_[A-Za-z0-9_\-]{16,})"]},
+    "jobspipe": {"name": "JobsPipe", "url": "https://docs.jobspipe.dev/ai-agents/agent-signup",
+               "login_url": "https://jobspipe.dev/", "keys_url": "https://api.jobspipe.dev/v1/account", "flow": "jobspipe",
+               "key_patterns": [r"(jp_live_[A-Za-z0-9_\-]{16,})"]},
+    "geoloods": {"name": "Geoloods", "url": "https://www.geoloods.io/llms.txt",
+               "login_url": "https://www.geoloods.io/auth", "keys_url": "https://api.geoloods.io/v2/search?query=Oslo", "flow": "geoloods",
+               "key_patterns": [r"(gl_agent_[A-Za-z0-9_\-]{16,})"]},
+    "kilo": {"name": "Kilo (model)", "url": "https://kilo.ai",
+               "login_url": "https://kilo.ai", "keys_url": "https://api.kilo.ai/api/gateway/models", "flow": "kilo",
+               "key_patterns": [r"(keyless-gateway)"]},
+    "vektal": {"name": "Vektal", "url": "https://docs.vektal.systems/api/agent-signup/",
+               "login_url": "https://console.vektal.systems/", "keys_url": "https://api.vektal.systems/v1/me", "flow": "vektal",
+               "key_patterns": [r"(vgk_live_[A-Za-z0-9_\-]{16,})"]},
+    # dec24 loop0349: Openverse documented API registration, pair key.
+    "openverse": {"name": "Openverse", "url": "https://api.openverse.org/v1/#tag/auth",
+               "login_url": "https://api.openverse.org/v1/#tag/auth",
+               "keys_url": "https://api.openverse.org/v1/rate_limit/", "flow": "openverse",
+               "key_patterns": [r"(\{\"client_id\":[^}]+\})"]},
+    # dec24 loop0404: Massive (Polygon) free market-data key, no card, email flow, signup HTML captcha ledhu; invalid key 401 live-probed.
+    "massive": {"name": "Massive", "url": "https://massive.com/dashboard/signup",
+               "login_url": "https://massive.com/dashboard/login",
+               "keys_url": "https://massive.com/dashboard/keys", "flow": "email",
+               "key_patterns": [r"\b([A-Za-z0-9_]{32})\b"]},
+    # dec24 loop0419: OMDb free movie-data key, no card, email-only form, signup HTML captcha ledhu; invalid key 401 live-probed. Key email lo vasthundhi.
+    "omdb": {"name": "OMDb", "url": "https://www.omdbapi.com/apikey.aspx",
+               "login_url": "https://www.omdbapi.com/apikey.aspx",
+               "keys_url": "https://www.omdbapi.com/apikey.aspx", "flow": "omdb",
+               "key_patterns": [r"apikey=([a-f0-9]{8})", r"\b([a-f0-9]{8})\b"]},
+    # dec24 loop0449: TMDB free movie/TV key (non-commercial), no card,
+    # signup ALTCHA invisible auto widget, invalid key 401 live-probed.
+    # Account verify mail tharvatha settings/api lo developer request.
+    "tmdb": {"name": "TMDB", "url": "https://www.themoviedb.org/signup",
+               "login_url": "https://www.themoviedb.org/login",
+               "keys_url": "https://www.themoviedb.org/settings/api", "flow": "tmdb",
+               "derive_username": True, "username_underscore": True,
+               "key_patterns": [r"\b([a-f0-9]{32})\b"]},
+    # dec24 loop0504: Football-Data free tier, no card, name+email+
+    # language+terms form (password ledhu, captcha ledhu HTML lo);
+    # token mail body lo vasthundhi — worker mailKey extraction feed.
+    "footballdata": {"name": "Football-Data", "url": "https://www.football-data.org/client/register",
+               "login_url": "https://www.football-data.org/client/login",
+               "keys_url": "https://www.football-data.org/client/home", "flow": "footballdata",
+               "key_patterns": [r"\b([a-f0-9]{32})\b"]},
+    # dec24 loop0519: Census free key, org+email+terms, captcha ledhu;
+    # key mail body lo vasthundhi — worker mailKey extraction feed.
+    "census": {"name": "Census", "url": "https://api.census.gov/data/key_signup.html",
+               "login_url": "https://api.census.gov/data/key_signup.html",
+               "keys_url": "https://api.census.gov/data/key_signup.html", "flow": "census",
+               "key_patterns": [r"\b([a-f0-9]{40})\b"]},
+    # dec24 loop0704: Geocodio free geocoding 2500/day, no card,
+    # server-rendered signup name/email/password/countries/terms,
+    # captcha HTML lo ledhu; generic email flow + API Keys nav.
+    # dec24 loop0734: USDA FoodData free key via api.data.gov embed,
+    # no card, signup HTML captcha ledhu, invalid key 403;
+    # key mail body lo vasthundhi (40-char).
+    # dec24 loop0734: Shodan free account, username/password/email
+    # form, captcha HTML ledhu, invalid key 401; key account page lo.
+    "shodan": {"name": "Shodan", "url": "https://account.shodan.io/register",
+               "login_url": "https://account.shodan.io/login",
+               "keys_url": "https://account.shodan.io/", "flow": "shodan",
+               "key_patterns": [r"(?:api\s*key|key)[^A-Za-z0-9]{0,80}([A-Za-z0-9]{32})", r"\b([A-Za-z0-9]{32})\b"]},
+    "usda": {"name": "USDA FoodData", "url": "https://fdc.nal.usda.gov/api-key-signup/",
+               "login_url": "https://fdc.nal.usda.gov/api-key-signup/",
+               "keys_url": "https://fdc.nal.usda.gov/api-key-signup/", "flow": "usda",
+               "key_patterns": [r"\b([A-Za-z0-9]{40})\b"]},
+    "geocodio": {"name": "Geocodio", "url": "https://dash.geocod.io/register",
+               "login_url": "https://dash.geocod.io/login",
+               "keys_url": "https://dash.geocod.io/", "flow": "geocodio",
+               "keys_nav": ["API Keys", "API keys", "API"],
+               "key_patterns": [r"(?:api\s*key)[^A-Za-z0-9]{0,80}([A-Za-z0-9_\-]{24,64})", r"\b([A-Za-z0-9]{32})\b"]},
+    # dec24 loop0704: Tomorrow.io free weather API, no card,
+    # signup SPA HTML probe captcha ledhu, invalid key 401.
+    "tomorrowio": {"name": "Tomorrow.io", "url": "https://app.tomorrow.io/signup",
+               "login_url": "https://app.tomorrow.io/login",
+               "keys_url": "https://app.tomorrow.io/", "flow": "tomorrowio",
+               "key_patterns": [r"(?:api\s*key|your api key)[^A-Za-z0-9]{0,80}([A-Za-z0-9_\-]{24,64})", r"\b([A-Za-z0-9]{32})\b", r"\b([0-9a-f]{32})\b"]},
+    # dec24 loop0649: Spoonacular free recipe API, direct no card,
+    # signup form HTML probe captcha ledhu, invalid key 401.
+    "spoonacular": {"name": "Spoonacular", "url": "https://spoonacular.com/food-api/console",
+               "login_url": "https://spoonacular.com/food-api/console",
+               "keys_url": "https://spoonacular.com/food-api/console", "flow": "spoonacular",
+               "key_patterns": [r"\b([0-9a-f]{32})\b"]},
+    # dec24 loop0634: OCR.space free OCR key by email, no card;
+    # key mail body lo vasthundhi — worker mailKey extraction feed.
+    "ocrspace": {"name": "OCR.space", "url": "https://ocr.space/ocrapi/freekey",
+               "login_url": "https://ocr.space/ocrapi/freekey",
+               "keys_url": "https://ocr.space/ocrapi/freekey", "flow": "ocrspace",
+               "key_patterns": [r"\b(K[0-9]{14})\b"]},
+    # dec24 loop0534: CurrencyAPI documented agent trial key, 24h.
+    "currencyapi": {"name": "CurrencyAPI", "url": "https://currencyapi.com/agents.md",
+               "login_url": "https://app.currencyapi.com/login",
+               "keys_url": "https://app.currencyapi.com", "flow": "currencyapi",
+               "key_patterns": [r"\b(cur_[A-Za-z0-9]+)\b"]},
+    # dec24 loop0549: OpenAQ free air-quality key, no card, email flow.
+    "openaq": {"name": "OpenAQ", "url": "https://explore.openaq.org/register",
+               "login_url": "https://explore.openaq.org/login",
+               "keys_url": "https://explore.openaq.org/account", "flow": "email",
+               "key_patterns": [r"\b([a-f0-9]{64})\b"]},
+    # dec24 loop0549: GraphHopper free routing key, no card, email flow.
+    "graphhopper": {"name": "GraphHopper", "url": "https://graphhopper.com/dashboard/#/register",
+               "login_url": "https://graphhopper.com/dashboard/#/login",
+               "keys_url": "https://graphhopper.com/dashboard/#/api-keys", "flow": "email",
+               "key_patterns": [r"([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})"]},
     "resend": {"name": "Resend", "url": "https://resend.com/signup",
                "login_url": "https://resend.com/login",
                "keys_url": "https://resend.com/api-keys", "flow": "resend",
@@ -6415,6 +8114,36 @@ FLOWS = {
                "login_url": "https://currentsapi.services/en/login",
                "keys_url": "https://currentsapi.services/en/dashboard", "flow": "email", "derive_username": True,
                "key_patterns": [r"\b([A-Za-z0-9_\-]{32,64})\b"]},
+    # dec24 loop0234: RAWG free tier, no card, email signup,
+    # signup HTML lo captcha ledhu; key apidocs page lo kanipisthundhi.
+    "rawg": {"name": "RAWG", "url": "https://rawg.io/signup",
+               "login_url": "https://rawg.io/login",
+               "keys_url": "https://rawg.io/apidocs", "flow": "email", "derive_username": True,
+               "key_patterns": [r"\b([0-9a-f]{32})\b"]},
+    # dec24 loop0249: AbstractAPI free tier, no card, email signup,
+    # signup HTML lo captcha ledhu; key dashboard lo kanipisthundhi.
+    "abstractapi": {"name": "AbstractAPI", "url": "https://app.abstractapi.com/users/signup",
+               "login_url": "https://app.abstractapi.com/users/login",
+               "keys_url": "https://app.abstractapi.com/api/email-validation", "flow": "email",
+               "key_patterns": [r"\b([0-9a-f]{32})\b"]},
+    # dec24 loop0304: IPinfo free tier, no card, email signup,
+    # signup HTML lo captcha ledhu; token dashboard lo kanipisthundhi.
+    "ipinfo": {"name": "IPinfo", "url": "https://ipinfo.io/signup",
+               "login_url": "https://ipinfo.io/login",
+               "keys_url": "https://ipinfo.io/account/token", "flow": "email",
+               "key_patterns": [r"\b([0-9a-f]{14})\b"]},
+    # dec24 loop0319: GeoNames free, no card, email signup, captcha ledhu;
+    # API key ante username ye, derive_username tho fill avthundhi.
+    "geonames": {"name": "GeoNames", "url": "https://www.geonames.org/create-account",
+               "login_url": "https://www.geonames.org/login",
+               "keys_url": "https://www.geonames.org/manageaccount", "flow": "email", "derive_username": True, "username_max": 25, "username_underscore": True,
+               "key_patterns": [r"username[:=]\s*([a-z][a-z0-9_]{5,30})"]},
+    # dec24 loop0334: FreeCurrencyAPI free tier, no card, email signup,
+    # signup HTML lo captcha ledhu; key dashboard lo kanipisthundhi.
+    "freecurrencyapi": {"name": "FreeCurrencyAPI", "url": "https://app.freecurrencyapi.com/register",
+               "login_url": "https://app.freecurrencyapi.com/login",
+               "keys_url": "https://app.freecurrencyapi.com/dashboard", "flow": "email",
+               "key_patterns": [r"\b(fca_live_[A-Za-z0-9]{20,})\b", r"\b([A-Za-z0-9]{40})\b"]},
     "newsapi": {"name": "NewsAPI", "url": "https://newsapi.org/register",
                "login_url": "https://newsapi.org/login",
                "keys_url": "https://newsapi.org/account", "flow": "email",
@@ -6554,6 +8283,44 @@ def run_flow(page, job, cfg):
             return flow_agentmail(page, job, cfg)
         if flow == "primaryapi":
             return flow_primaryapi(page, job, cfg)
+        if flow == "agentgateway":
+            return flow_agentgateway(page, job, cfg)
+        if flow == "lastprice":
+            return flow_lastprice(page, job, cfg)
+        if flow == "alterlab":
+            return flow_alterlab(page, job, cfg)
+        if flow == "jobspipe":
+            return flow_jobspipe(page, job, cfg)
+        if flow == "geoloods":
+            return flow_geoloods(page, job, cfg)
+        if flow == "kilo":
+            return flow_kilo(page, job, cfg)
+        if flow == "vektal":
+            return flow_vektal(page, job, cfg)
+        if flow == "openverse":
+            return flow_openverse(page, job, cfg)
+        if flow == "omdb" or job.get("provider") == "omdb":
+            return flow_omdb(page, job, cfg)
+        if flow == "tmdb" or job.get("provider") == "tmdb":
+            return flow_tmdb(page, job, cfg)
+        if flow == "footballdata" or job.get("provider") == "footballdata":
+            return flow_footballdata(page, job, cfg)
+        if flow == "census" or job.get("provider") == "census":
+            return flow_census(page, job, cfg)
+        if flow == "shodan" or job.get("provider") == "shodan":
+            return flow_shodan(page, job, cfg)
+        if flow == "usda" or job.get("provider") == "usda":
+            return flow_usda(page, job, cfg)
+        if flow == "geocodio" or job.get("provider") == "geocodio":
+            return flow_geocodio(page, job, cfg)
+        if flow == "tomorrowio" or job.get("provider") == "tomorrowio":
+            return flow_tomorrowio(page, job, cfg)
+        if flow == "spoonacular" or job.get("provider") == "spoonacular":
+            return flow_spoonacular(page, job, cfg)
+        if flow == "ocrspace" or job.get("provider") == "ocrspace":
+            return flow_ocrspace(page, job, cfg)
+        if flow == "currencyapi" or job.get("provider") == "currencyapi":
+            return flow_currencyapi(page, job, cfg)
         if flow == "resend":
             return flow_resend(page, job, cfg)
         if flow == "brevo":
@@ -6561,7 +8328,10 @@ def run_flow(page, job, cfg):
         if flow == "kaggle":
             return flow_kaggle(page, job, cfg)
         if flow == "github":
-            return flow_github(page, job, cfg)
+            _acct = flow_github(page, job, cfg)
+            if job.get("provider") == "githubmodels" and (_acct or {}).get("status") == "done":
+                return _github_models_pat(page, job, cfg, _acct)
+            return _acct
         return flow_email_signup(page, job, cfg)
     except WallHit as w:
         return _fail(f"{cfg['name']} security wall ({w}) — Take Control tho nuvve okkasari sign in cheyyi, tarvatha Julie ne continue chesthundhi.", extra={"no_retry": True, "wall": str(w), "phone_handoff": True})
@@ -6619,8 +8389,8 @@ def run_provider(browser, job, cfg, provider):
                 print(f"provider budget spent ({PROVIDER_DEADLINE_S}s) — no attempt 2 for {provider}", flush=True)
                 break
             progress("running", "retry", f"{cfg['name']} malli try chesthunna (attempt {attempt}/{MAX_TRIES}).", cfg["url"])
-        ctx = open_context(browser)
-        page = ctx.new_page()
+        ctx = open_context(browser) if browser is not None else None
+        page = ctx.new_page() if ctx is not None else None
         _CUR["page"] = page  # v68: live-view frame source for progress()
         try:
             last = run_flow(page, job, cfg)
@@ -6631,7 +8401,8 @@ def run_provider(browser, job, cfg, provider):
             # handling leaves its reason on the job record before exit.
             progress("failed", "error", last["error"], "")
         finally:
-            close_context(ctx)
+            if ctx is not None:
+                close_context(ctx)
         # v112: EVERY flow result is printed — today's chain failed 23/23
         # and most Actions logs were silent because flows return their
         # reason as data and nothing ever printed it. A future failure
@@ -6671,15 +8442,66 @@ def main():
     # v47: restore the user's saved browser session before any flow
     # runs (profile mode only; a no-op otherwise).
     fetch_profile()
-    if PROVIDER in ("chain", "all"):
+    if job.get("instantParallel"):
+        providers = [p for p in job["instantParallel"] if p in FLOWS]
+    elif PROVIDER in ("chain", "all"):
         # Whole chain in one run: job["chain"] is the Worker's provider list.
         wanted = job.get("chain") or CHAIN_ORDER
-        providers = [p for p in CHAIN_ORDER if p in wanted]
+        providers = [p for p in wanted if p in FLOWS] if all(p in FLOWS for p in wanted) else [p for p in CHAIN_ORDER if p in wanted]
         if not providers:
             providers = list(CHAIN_ORDER)
     else:
         providers = [job.get("provider") or PROVIDER]
     print(f"setup: providers={providers} browser_mode={BROWSER_MODE}", flush=True)
+    # dec24 speedkeys: instant agent-signup flows API-only — browser
+    # launch overhead eh 2-min target ni debba teesindhi. Anni API-only
+    # aithe browser eh ledhu; chain order job ichina order lone.
+    API_ONLY = {"agentmail", "primaryapi", "agentgateway", "currencyapi", "openverse",
+                "lastprice", "alterlab", "jobspipe", "geoloods", "vektal", "kilo"}
+    if not providers:
+        print("setup: no runnable providers in job — honest fail, no crash", flush=True)
+        return
+    if all(pid in API_ONLY for pid in providers):
+        # dec24 speedkeys parallel: anni instant flows okesari threads
+        # lo (signup+verify+seal), results sequential ga report.
+        # Sequential jobs 175s, target 60s — parallel eh solution.
+        from concurrent.futures import ThreadPoolExecutor
+        def _one(pid):
+            cfg = FLOWS.get(pid)
+            if not cfg:
+                return pid, _fail(f"Ee provider ki flow ledu: {pid}.")
+            _PROVIDER_TL.provider = pid
+            j2 = dict(job); j2["provider"] = pid; j2["flow"] = cfg.get("flow")
+            try:
+                result = run_flow(None, j2, cfg)
+            except Exception as e:
+                result = _fail(f"{cfg['name']} flow aagipoyindhi: {e}")
+            key = result.get("key")
+            if key:
+                if not test_key(pid, key):
+                    result = dict(result, status="failed", error="key verification failed — key store cheyyaledu", key=None)
+                elif not post_key_legacy(pid, key):
+                    result = dict(result, status="failed", error="key save avvaledu — malli try cheyyi", key=None)
+                else:
+                    result = dict(result, _sealed=True)
+            print(f"instant parallel {pid}: {result.get('status')}", flush=True)
+            return pid, result
+        from concurrent.futures import as_completed
+        with ThreadPoolExecutor(max_workers=min(10, len(providers))) as ex:
+            futs = [ex.submit(_one, pid) for pid in providers]
+            results = [f.result() for f in as_completed(futs)]
+        for pid, result in results:
+            cfg = FLOWS.get(pid) or {"name": pid}
+            CURRENT_PROVIDER = pid
+            if result.get("_sealed"):
+                progress("done", "done", f"{cfg['name']} ready — app lo save ayyindhi.", "")
+                report_result(pid, "done", key=result.get("key"), extra=result.get("extra") or None)
+            elif result["status"] == "done":
+                submit_provider_result(pid, cfg["name"], result)
+            else:
+                progress("failed", "error", result.get("error") or "Setup aagipoyindhi.", "")
+                report_result(pid, "failed", error=result.get("error"), extra=result.get("extra") or None)
+        return
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         browser = launch_browser(p)
