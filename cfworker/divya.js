@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-22-integrate-41";
+const JULIE_BUILD = "2026-12-24-miniintent-1";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -500,7 +500,7 @@ function isStopIntent(text) {
     && (/\b(continue|resume|retry|status|progress|skip)\b/.test(t)
       || /\bmalli\s*try\b/.test(t)
       || /\b(repeat|redo|malli)\b/.test(t)
-      || /\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi)\b/.test(t))) return false;
+      || /\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway)\b/.test(t))) return false;
   // "music aapu" names a production element — that is an AMENDMENT to
   // the running video, not a stop (unless the whole video is named:
   // "video aapu" / "anni aapu" stay stops).
@@ -535,7 +535,7 @@ function waStopKind(text) {
   named("video", /\b(video|reel|short)\b/);
   named("app", /\b(app|application|agent|frontend)\b/);
   named("browse", /\b(browse|browser)\b/);
-  named("setup", /\b(setup|servers?|keys?|supabase|accounts?|backend|database|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi)\b/);
+  named("setup", /\b(setup|servers?|keys?|supabase|accounts?|backend|database|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway)\b/);
   const uniq = [...new Set(kinds)];
   if (uniq.length === 1) return uniq[0];
   if (uniq.length > 1) return "all";
@@ -3969,6 +3969,7 @@ function blueprintLine(bp) {
 // the edit-tab redirect in appAssist.
 function chatFirst(text) {
   const t = text.toLowerCase();
+  if (miniIntentOrder(text) || bankingMiniOrder(text) || miniControlKind(text)) return true; // dec24: mini orders belong to appTalk screentask, never assist one-shot open/play
   if (explicitChatIntent(text) || /^(sare|sari|allow|avunu)\s*[.!]*$/i.test(String(text || "").trim())) return true; // explicit setup/app/video-link orders + pending-consent grants belong to appTalk
   // v87 F3: "play latest video of <channel>" is an assist action, never a
   // video-create order — keep it out of the chat-first create hijack.
@@ -5482,7 +5483,7 @@ async function appApi(req, env, url, ctx) {
   // CHAT phone task (Ajju 2026-12-08): a multi-step phone request from
   // chat ("open Insta and search ... and show me") becomes a phone task
   // driven by the bubble driver loop — not a one-shot "open" action.
-  if (p === "phone-task" && req.method === "POST") { const t = await chatPhoneTaskCreate(env, u.n, (body && body.goal) || ""); if (!t) return appJson(req, { ok: false, error: "bad_goal" }, 400); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); }
+  if (p === "phone-task" && req.method === "POST") { if (bankingMiniOrder((body && body.goal) || "")) return appJson(req, { ok: false, blocked: true, error: "banking_blocked", reply: bankingBlockedReply(lang).reply }, 403); const t = await chatPhoneTaskCreate(env, u.n, (body && body.goal) || ""); if (!t) return appJson(req, { ok: false, error: "bad_goal" }, 400); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); }
   if (p === "phone-task" && req.method === "GET") { const id = String(url.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, ""); if (id) { const t = await sixPhoneTaskGet(env, u.n, id).catch(() => null); if (!t || t.kind !== "chat") return appJson(req, { ok: false, error: "not found" }, 404); return appJson(req, { ok: true, task: chatPhoneTaskPublic(t) }); } const anyKind = url.searchParams.get("any") === "1"; let tasks = []; try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); const names = (l.keys || []).map(k => k.name); const got = env.KV.mget ? await env.KV.mget(names) : {}; for (const nm of names) { const t = parseRec(got[nm] != null ? got[nm] : await env.KV.get(nm)); if (t && t.id && (anyKind ? t.kind !== "video-learn" : (t.kind === "chat" || t.kind === "cf-own-server" || t.kind === "cf-prepare"))) tasks.push(t); } } catch {} tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); let active = tasks.find(t => t.kind === "chat" && t.state !== "done" && t.state !== "failed") || tasks.find(t => t.state !== "done" && t.state !== "failed") || (anyKind ? null : tasks.find(t => t.kind === "chat") || null); if (!active) { const st0 = await ownServerTaskGet(env, u.n).catch(() => null); if (st0 && st0.state !== "done" && st0.state !== "failed") active = st0; } // dec21 serverfix: plain poll hid cf-own-server tasks; list-quota-dead reads fall back to the direct pointer
   const base = active && (active.kind === "cf-prepare" || active.kind === "cf-own-server") ? "setup/servers/phone-task" : "phone-task"; return appJson(req, { ok: true, task: base === "phone-task" ? chatPhoneTaskPublic(active) : sixPhoneTaskPublic(active), base }); } // 2026-12-19 quota audit: mget batch (was list + up to 20 single DO gets per poll, x2 endpoints every 15s idle) + ?any=1 combined poll so the app makes ONE call with a base hint
   if (p === "phone-task/step" && req.method === "POST") { await miniExecutorStamp(env, u.n); const r = await chatPhoneTaskStep(env, u, body); return appJson(req, r, r.ok ? 200 : 400); }
@@ -6375,6 +6376,26 @@ const KEYPROV = {
   openweathermap: { name: "OpenWeatherMap", test: async k => { const r = await fetch("https://api.openweathermap.org/data/2.5/weather?q=London&appid=" + encodeURIComponent(k)).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "OpenWeatherMap" : "" }; } }, // dec24 loop0204: free weather key, no card, invalid key 401 live-probed
   newsdata: { name: "Newsdata", test: async k => { const r = await fetch("https://newsdata.io/api/1/news?apikey=" + encodeURIComponent(k) + "&q=test").catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Newsdata" : "" }; } }, // dec24 loop0204: free news key, no card, invalid key 401 live-probed, signup HTML captcha ledhu
   currents: { name: "Currents", test: async k => { const r = await fetch("https://api.currentsapi.services/v1/latest-news?apiKey=" + encodeURIComponent(k)).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Currents" : "" }; } }, // dec24 loop0219: free news key, no card, invalid key 401 live-probed
+  rawg: { name: "RAWG", test: async k => { const r = await fetch("https://api.rawg.io/api/games?key=" + encodeURIComponent(k) + "&page_size=1").catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "RAWG" : "" }; } }, // dec24 loop0234: free games-data key, no card, invalid key 401 live-probed
+  abstractapi: { name: "AbstractAPI", test: async k => { const r = await fetch("https://emailvalidation.abstractapi.com/v1/?api_key=" + encodeURIComponent(k) + "&email=test@example.com").catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "AbstractAPI" : "" }; } }, // dec24 loop0249: free email-validation key, no card, invalid key 401 live-probed, signup HTML captcha ledhu
+  ipinfo: { name: "IPinfo", test: async k => { const r = await fetch("https://ipinfo.io/8.8.8.8/json?token=" + encodeURIComponent(k)).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "IPinfo" : "" }; } }, // dec24 loop0304: free IP-data token, no card, invalid token 403 live-probed, signup HTML captcha ledhu
+  geonames: { name: "GeoNames", test: async k => { const r = await fetch("https://secure.geonames.org/searchJSON?q=Hyderabad&maxRows=1&username=" + encodeURIComponent(k)).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "GeoNames" : "" }; } }, // dec24 loop0319: free geodata username, no card, invalid username 401 live-probed, signup HTML captcha ledhu
+  freecurrencyapi: { name: "FreeCurrencyAPI", test: async k => { const r = await fetch("https://api.freecurrencyapi.com/v1/latest?apikey=" + encodeURIComponent(k)).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "FreeCurrencyAPI" : "" }; } }, // dec24 loop0334: free currency rates, no card, invalid key 401 live-probed, signup HTML captcha ledhu
+  openverse: { name: "Openverse", test: async k => { try { const c = JSON.parse(k); const t = await fetch("https://api.openverse.org/v1/auth_tokens/token/", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "client_credentials", client_id: c.client_id || "", client_secret: c.client_secret || "" }) }); const tj = await t.json().catch(() => ({})); if (!t.ok || !tj.access_token) return { ok: false, status: t.status, who: "" }; const r = await fetch("https://api.openverse.org/v1/rate_limit/", { headers: { Authorization: "Bearer " + tj.access_token } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Openverse" : "" }; } catch { return { ok: false, status: 0, who: "" }; } } }, // dec24 loop0349: free CC media, API registration, no card/captcha, pair key JSON
+  massive: { name: "Massive", test: async k => { const r = await fetch("https://api.massive.com/v2/aggs/ticker/AAPL/prev?apiKey=" + encodeURIComponent(k)).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Massive" : "" }; } }, // dec24 loop0404: free market-data key (Polygon), no card, invalid 401 live-probed, signup HTML captcha ledhu
+  omdb: { name: "OMDb", test: async k => { const r = await fetch("https://www.omdbapi.com/?apikey=" + encodeURIComponent(k) + "&i=tt0111161").catch(() => null); let ok=false; try { ok = !!(r && r.ok && (await r.clone().json()).Response === "True"); } catch {} return { ok, status: r ? r.status : 0, who: ok ? "OMDb" : "" }; } }, // dec24 loop0419: free movie-data key, no card, invalid 401 live-probed, signup HTML captcha ledhu
+  tmdb: { name: "TMDB", test: async k => { const r = await fetch("https://api.themoviedb.org/3/movie/550?api_key=" + encodeURIComponent(k)).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "TMDB" : "" }; } }, // dec24 loop0449: free movie/TV key non-commercial, no card, invalid 401 live-probed, signup ALTCHA invisible auto widget
+  footballdata: { name: "Football-Data", test: async k => { const r = await fetch("https://api.football-data.org/v4/competitions", { headers: { "X-Auth-Token": k } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Football-Data" : "" }; } }, // dec24 loop0504: free football-data key, no card, signup HTML captcha ledhu, key mail body lo vasthundhi
+  openaq: { name: "OpenAQ", test: async k => { const r = await fetch("https://api.openaq.org/v3/locations?limit=1", { headers: { "X-API-Key": k } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "OpenAQ" : "" }; } }, // dec24 loop0549: free air-quality key, no card, register HTML captcha ledhu
+  graphhopper: { name: "GraphHopper", test: async k => { const r = await fetch("https://graphhopper.com/api/1/route?point=17.38,78.48&point=17.44,78.37&profile=car&key=" + encodeURIComponent(k)).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "GraphHopper" : "" }; } }, // dec24 loop0549: free routing key, no card, invalid 401 live-probed
+  census: { name: "Census", test: async k => { const r = await fetch("https://api.census.gov/data/2023/acs/acs5?get=NAME&for=us:1&key=" + encodeURIComponent(k)).catch(() => null); const t = r ? await r.text().catch(() => "") : ""; const ok = !!(r && r.ok && t.includes("NAME")); return { ok, status: r ? r.status : 0, who: ok ? "Census" : "" }; } }, // dec24 loop0519: US Census free key, no card, signup org+email+terms captcha ledhu, key mail body lo vasthundhi
+  shodan: { name: "Shodan", test: async k => { const r = await fetch("https://api.shodan.io/api-info?key=" + encodeURIComponent(k)).catch(() => null); let ok=false; try { const j=await r.clone().json(); ok=!!(r && r.ok && (j.plan || j.query_credits !== undefined)); } catch {} return { ok, status: r ? r.status : 0, who: ok ? "Shodan" : "" }; } }, // dec24 loop0734: free account API key, no card, signup form captcha ledhu, invalid 401 probe
+  usda: { name: "USDA FoodData", test: async k => { const r = await fetch("https://api.nal.usda.gov/fdc/v1/foods/search?query=apple&pageSize=1&api_key=" + encodeURIComponent(k)).catch(() => null); let ok=false; try { const j=await r.clone().json(); ok=!!(r && r.ok && Array.isArray(j.foods) && j.foods.length); } catch {} return { ok, status: r ? r.status : 0, who: ok ? "USDA FoodData" : "" }; } }, // dec24 loop0734: free food data API via api.data.gov, no card, invalid 403 probe, signup captcha ledhu
+  geocodio: { name: "Geocodio", test: async k => { const r = await fetch("https://api.geocod.io/v2.2/geocode?q=" + encodeURIComponent("1109 N Highland St, Arlington VA") + "&country=USA", { headers: { Authorization: "Bearer " + k } }).catch(() => null); let ok=false; try { const j=await r.clone().json(); ok=!!(r && r.ok && Array.isArray(j.results) && j.results.length); } catch {} return { ok, status: r ? r.status : 0, who: ok ? "Geocodio" : "" }; } }, // dec24 loop0704: free geocoding 2500/day, no card, signup HTML captcha ledhu
+  tomorrowio: { name: "Tomorrow.io", test: async k => { const r = await fetch("https://api.tomorrow.io/v4/weather/realtime?location=London&apikey=" + encodeURIComponent(k)).catch(() => null); let ok = false; try { const j = await r.clone().json(); ok = !!(r && r.ok && j.data && j.data.values); } catch {} return { ok, status: r ? r.status : 0, who: ok ? "Tomorrow.io" : "" }; } }, // dec24 loop0704: free weather API, no card, invalid 401 probe
+  spoonacular: { name: "Spoonacular", test: async k => { const r = await fetch("https://api.spoonacular.com/recipes/random?number=1&apiKey=" + encodeURIComponent(k)).catch(() => null); let ok = false; try { const j = await r.clone().json(); ok = !!(r && r.ok && Array.isArray(j.recipes) && j.recipes.length); } catch {} return { ok, status: r ? r.status : 0, who: ok ? "Spoonacular" : "" }; } }, // dec24 loop0649: free recipe API, no card direct, invalid 401 probe
+  ocrspace: { name: "OCR.space", test: async k => { const r = await fetch("https://api.ocr.space/parse/imageurl?apikey=" + encodeURIComponent(k) + "&url=" + encodeURIComponent("http://dl.a9t9.com/blog/ocr-online/screenshot.jpg")).catch(() => null); let ok = false; try { const j = await r.clone().json(); ok = !!(r && r.ok && Array.isArray(j.ParsedResults) && j.ParsedResults.length && !j.IsErroredOnProcessing); } catch {} return { ok, status: r ? r.status : 0, who: ok ? "OCR.space" : "" }; } }, // dec24 loop0634: free OCR key by email, no card, key mail body lo vasthundhi
+  currencyapi: { name: "CurrencyAPI", test: async k => { const r = await fetch("https://api.currencyapi.com/v3/status", { headers: { apikey: k } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "CurrencyAPI" : "" }; } }, // dec24 loop0534: documented agent trial key (agents.md, 24h/50req, permanent human-approve), invalid 401 live-probed
   newsapi: { name: "NewsAPI", test: async k => { const r = await fetch("https://newsapi.org/v2/top-headlines?country=us&pageSize=1", { headers: { "X-Api-Key": k } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "NewsAPI" : "" }; } },
   github: { name: "GitHub", test: async k => { const r = await fetch("https://api.github.com/user", { headers: { Authorization: `token ${k}`, "User-Agent": "divya", Accept: "application/vnd.github+json" } }); const j = r.ok ? await r.json().catch(() => ({})) : {}; return { ok: r.ok, status: r.status, who: j.login || "" }; } },
   huggingface: { name: "Hugging Face", test: async k => { const r = await fetch("https://huggingface.co/api/whoami-v2", { headers: { Authorization: `Bearer ${k}` } }); const j = r.ok ? await r.json().catch(() => ({})) : {}; return { ok: r.ok, status: r.status, who: j.name || "" }; } },
@@ -6412,6 +6433,7 @@ const KEYPROV = {
   // card/phone/captcha/email-verify) — Julie's own mailbox key.
   agentmail: { name: "AgentMail", test: async k => { const r = await fetch("https://api.agentmail.to/v0/inboxes", { headers: { Authorization: `Bearer ${k}` } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "AgentMail" : "" }; } },
   primaryapi: { name: "PrimaryAPI", test: async k => { const r = await fetch("https://api.primaryapi.com/v1/requests?limit=1", { headers: { Authorization: `Bearer ${k}` } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "PrimaryAPI" : "" }; } }, // dec23 loop1749: documented agent signup trial key (7-day expiry, claim extends), verify via requests list
+  agentgateway: { name: "Agent Gateway", test: async k => { const r = await fetch("https://agent-gateway-kappa.vercel.app/api/keys/balance", { headers: { Authorization: `Bearer ${k}` } }).catch(() => null); return { ok: !!(r && r.ok), status: r ? r.status : 0, who: r && r.ok ? "Agent Gateway" : "" }; } }, // dec24 obstacles: documented no-email key create, 200 credits/50-day, 30-day expiry trial, verify via balance
   railway: { name: "Railway", test: async k => { const r = await fetch("https://backboard.railway.com/graphql/v2", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ query: "{ me { email } }" }) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; return { ok: !!(j.data && j.data.me), status: r ? r.status : 0, who: (j.data && j.data.me && j.data.me.email) || "" }; } },
 };
 const te8 = s => new TextEncoder().encode(s);
@@ -7615,7 +7637,7 @@ function setupGuideReply(lang) {
 // paragraph remains only for provider-less setup questions.
 const TE_MIX_RX = /\b(chesi|chesko|chesa|unnava|unnav|unnaava|ayyi|ayi|enti|emiti|ela|eppudu|inka|ledhu|ledu|kaadhu|kadhu|tho|naaku|neeku|nenu|nuvvu|malli|ippudu|avuthund|avuthundi|chesthunna|chesthunnav|cheppu|kavali|unnaya|unnayi|ayindha|ayyindha)\b/i;
 const teMixText = t => TE_MIX_RX.test(String(t || ""));
-const SETUP_PROVIDER_ALIASES = { "hugging face": "huggingface", "google ai studio": "gemini", "ai studio": "gemini", "alpha vantage": "alphavantage", "news api": "newsapi", "assembly ai": "assemblyai", "eleven labs": "elevenlabs", "agent mail": "agentmail", "primary api": "primaryapi", "fire crawl": "firecrawl", "open router": "openrouter", "samba nova": "sambanova", "open weather map": "openweathermap", "open weather": "openweathermap", "news data": "newsdata" }; // dec23 loop0919 live: "Alpha Vantage" spaced name missed -> 34-provider queue, one-by-one break
+const SETUP_PROVIDER_ALIASES = { "hugging face": "huggingface", "google ai studio": "gemini", "ai studio": "gemini", "alpha vantage": "alphavantage", "news api": "newsapi", "assembly ai": "assemblyai", "eleven labs": "elevenlabs", "agent mail": "agentmail", "primary api": "primaryapi", "agent gateway": "agentgateway", "fire crawl": "firecrawl", "open router": "openrouter", "samba nova": "sambanova", "open weather map": "openweathermap", "open weather": "openweathermap", "news data": "newsdata", "ocr space": "ocrspace", "tomorrow io": "tomorrowio" }; // dec23 loop0919 live: "Alpha Vantage" spaced name missed -> 34-provider queue, one-by-one break
 function setupProviderInText(text) {
   const t = " " + String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, " ") + " ";
   for (const a of Object.keys(SETUP_PROVIDER_ALIASES)) if (t.includes(" " + a + " ")) return SETUP_PROVIDER_ALIASES[a];
@@ -7803,7 +7825,7 @@ function brainDownReply(lang) {
 // setupGuideReply's lecture (which sent the user to the app's Setup
 // screen), question-form state asks fell to the brain, and a user's
 // "sare" allow in WA started nothing at all.
-const WA_SETUP_PROVIDERS = ["groq", "openrouter", "gemini", "cloudflare", "cohere", "together", "sambanova", "fireworks", "cerebras", "nvidia", "mistral", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "jina", "kaggle", "pexels", "agentmail", "resend", "brevo", "huggingface", "vercel", "netlify", "render", "railway", "newsapi", "alphavantage", "gnews", "firecrawl", "gladia", "healthchecks", "serpapi", "weatherapi", "openweathermap", "newsdata", "currents", "geoapify", "locationiq", "nasa", "primaryapi"];
+const WA_SETUP_PROVIDERS = ["groq", "openrouter", "gemini", "cloudflare", "cohere", "together", "sambanova", "fireworks", "cerebras", "nvidia", "mistral", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "jina", "kaggle", "pexels", "agentmail", "resend", "brevo", "huggingface", "vercel", "netlify", "render", "railway", "newsapi", "alphavantage", "gnews", "firecrawl", "gladia", "healthchecks", "serpapi", "weatherapi", "openweathermap", "newsdata", "currents", "rawg", "abstractapi", "ipinfo", "geonames", "freecurrencyapi", "openverse", "massive", "omdb", "tmdb", "footballdata", "census", "currencyapi", "graphhopper", "openaq", "geoapify", "locationiq", "nasa", "primaryapi", "agentgateway", "ocrspace", "spoonacular", "tomorrowio", "geocodio", "usda", "shodan"];
 function waStateKind(text) {
   const t = String(text || "").toLowerCase();
   if (isCreateOrder(t) || isNoVideoEditOrder(t)) return null; // an order is an order
@@ -8325,7 +8347,7 @@ function setupDeclineKind(text) {
   const t = String(text || "").trim().toLowerCase();
   if (!t || t.split(/\s+/).length > 5) return null;
   if (!/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu)\b/.test(t)) return null;
-  if (/\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi)\b/i.test(t)) return null;
+  if (/\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway)\b/i.test(t)) return null;
   if (/\b(app|application|video|reel|short|servers?|supabase|upload|post|plugin|voice|youtube|instagram|account|frontend|backend|database|mini|status|resume|continue|repeat|allow|sare|sari|ok|okay|avunu)\b/.test(t)) return null;
   if (/\b(setup|set\s*up|keys?)\b/.test(t)) return "setup";
   if (/\bretry\b/.test(t)) return "retry";
@@ -8908,7 +8930,7 @@ async function waRetryOffer(env, user, collect) {
 // the exact signal the runner's pause waits abort on (the same
 // mechanism setupPauseSkip uses) — and v115's sticky-terminal relay
 // swallows its late posts.
-const WA_PROVIDER_RX = /\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi)\b/gi;
+const WA_PROVIDER_RX = /\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway)\b/gi;
 // dec19 loop probe (retry/status/rest/skip negation): a negation
 // AFTER the last mention of the thing being ordered refuses THAT
 // thing — unless another kind is named between mention and
@@ -9078,7 +9100,7 @@ function waRepeatKind(text) {
   if (/\b(video|reel|short|youtube|instagram|upload|post)\b/.test(t)) return null;
   if (/\b(repeat|redo)\s+(feature|option|button)\b/.test(t)) return null;
   if (/\b(ela|enti|enduku|cheyala|cheyyala|avdha|avuthundha)\b/.test(t) && !/\b(malli|repeat|redo|again)\b[^.?!]{0,16}\b(cheyu|cheyyi|chey)\b/.test(t)) return null;
-  if (/\b(app|application|servers?|supabase|api\s*keys?|keys|plugin|frontend|backend|database|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi)\b/.test(t)) return null; // kind-named repeat = explicit route
+  if (/\b(app|application|servers?|supabase|api\s*keys?|keys|plugin|frontend|backend|database|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway)\b/.test(t)) return null; // kind-named repeat = explicit route
   if (/\bmalli\s*try\b|\bretry\b/.test(t)) return null; // retry owns it
   const m = /^\s*(malli|repeat|redo|again|same|adhe|ade)(\s+(pani|adhe|ade|same|malli))?\s*(cheyu|cheyyi|chey)?\s*[.!]*\s*$/.test(t)
     || /\b(malli|repeat|redo)\s+(cheyu|cheyyi|chey)\b/.test(t)
@@ -9332,7 +9354,7 @@ function allowKindsInText(text) {
   named("server", /\bservers?\b|\bcloudflare\b/);
   named("app", /\b(app|application|frontend)\b/);
   named("video", /\b(video|reel|short)\b/);
-  named("keys", /\b(api\s*)?keys?\b|\b(groq|openrouter|gemini|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi)\b/);
+  named("keys", /\b(api\s*)?keys?\b|\b(groq|openrouter|gemini|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway)\b/);
   named("setup", /\bsetup\b|\bset\s*up\b/);
   return [...new Set(kinds)];
 }
@@ -9638,6 +9660,7 @@ function antiRepeatLine(text, lang) {
 // style choice, card shaping and word limits are code, not taste.
 function visualIntent(text) {
   const s = String(text || "").toLowerCase();
+  if (miniIntentOrder(text) || bankingMiniOrder(text) || miniControlKind(text)) return null; // dec24: mini order, lecture kaadhu
   if (s.length < 8) return null;
   if (/(naa peru|naa gurinchi|nenu em|nenu evaru|gurthu pettuk|gurthu undha|my name|who am i|about me|naa shop|naa pani)/.test(s)) return null; // personal/memory ask, lecture kaadhu (alltests Dec23)
   const compare = /(difference between|compare|vs\.?|versus|theda|vyatyasam|antar)/.test(s);
@@ -11890,7 +11913,7 @@ async function appAssist(env, u, body, lang) {
     if (pt) {
       const reply = en ? "Phone lo chesthunna — app open chesi, nuvvu cheppindhi chesi chupistha." : "Phone lo chesthunna — app open chesi, nuvvu cheppindhi chesi chupistha.";
       await log(reply);
-      return { ok: true, intent: "phonetask", free: true, reply, action: { type: "phonetask", id: pt.id, goal: text } };
+      return { ok: true, intent: "phonetask", free: true, reply, surface: "mini", action: { type: "phonetask", id: pt.id, goal: text, surface: "mini", mainScreen: "never-touch" } };
     }
   }
   switch (it.intent) {
@@ -13154,10 +13177,31 @@ const SETUP_PROVIDERS = {
   geoapify: { name: "Geoapify", site: "geoapify.com", url: "https://myprojects.geoapify.com/register", flow: "email" }, // dec23 loop1619: free maps key, no card, email flow, project auto-key
   nasa: { name: "NASA", site: "api.nasa.gov", url: "https://api.nasa.gov/", flow: "email" }, // dec23 loop1719: free NASA open-data key, no card, email form
   primaryapi: { name: "PrimaryAPI", site: "primaryapi.com", url: "https://primaryapi.com/docs/agent-signup", flow: "primaryapi" }, // dec23 loop1749: agent self-signup API, no email/card/captcha, trial key
+  agentgateway: { name: "Agent Gateway", site: "agent-gateway-kappa.vercel.app", url: "https://agent-gateway-kappa.vercel.app", flow: "agentgateway" }, // dec24 obstacles: no-email key create API, 30-day trial honest label
   weatherapi: { name: "WeatherAPI", site: "weatherapi.com", url: "https://www.weatherapi.com/signup.aspx", flow: "email" }, // dec23 loop1519: free weather key, no card, email flow
   openweathermap: { name: "OpenWeatherMap", site: "openweathermap.org", url: "https://home.openweathermap.org/users/sign_up", flow: "email" }, // dec24 loop0204: free weather key, no card, email flow
   newsdata: { name: "Newsdata", site: "newsdata.io", url: "https://newsdata.io/register", flow: "email" }, // dec24 loop0204: free news key, no card, email flow
   currents: { name: "Currents", site: "currentsapi.services", url: "https://currentsapi.services/en/register", flow: "email" }, // dec24 loop0219: free news key, no card, email flow, signup HTML captcha ledhu
+  rawg: { name: "RAWG", site: "rawg.io", url: "https://rawg.io/signup", flow: "email" }, // dec24 loop0234: free games-data key, no card, email flow, signup HTML captcha ledhu
+  abstractapi: { name: "AbstractAPI", site: "abstractapi.com", url: "https://app.abstractapi.com/users/signup", flow: "email" }, // dec24 loop0249: free email-validation key, no card, email flow, signup HTML captcha ledhu
+  ipinfo: { name: "IPinfo", site: "ipinfo.io", url: "https://ipinfo.io/signup", flow: "email" }, // dec24 loop0304: free IP-data token, no card, email flow, signup HTML captcha ledhu
+  geonames: { name: "GeoNames", site: "geonames.org", url: "https://www.geonames.org/create-account", flow: "email" }, // dec24 loop0319: free geodata username, no card, email flow, signup HTML captcha ledhu
+  freecurrencyapi: { name: "FreeCurrencyAPI", site: "freecurrencyapi.com", url: "https://app.freecurrencyapi.com/register", flow: "email" }, // dec24 loop0334
+  openverse: { name: "Openverse", site: "openverse.org", url: "https://api.openverse.org/v1/#tag/auth", flow: "openverse" }, // dec24 loop0349
+  massive: { name: "Massive", site: "massive.com", url: "https://massive.com/dashboard/signup", flow: "email" }, // dec24 loop0404
+  omdb: { name: "OMDb", site: "omdbapi.com", url: "https://www.omdbapi.com/apikey.aspx", flow: "omdb" }, // dec24 loop0419
+  tmdb: { name: "TMDB", site: "themoviedb.org", url: "https://www.themoviedb.org/signup", flow: "tmdb" }, // dec24 loop0449
+  footballdata: { name: "Football-Data", site: "football-data.org", url: "https://www.football-data.org/client/register", flow: "footballdata" }, // dec24 loop0504
+  census: { name: "Census", site: "api.census.gov", url: "https://api.census.gov/data/key_signup.html", flow: "census" }, // dec24 loop0519
+  shodan: { name: "Shodan", site: "shodan.io", url: "https://account.shodan.io/register", flow: "shodan" }, // dec24 loop0734
+  usda: { name: "USDA FoodData", site: "fdc.nal.usda.gov", url: "https://fdc.nal.usda.gov/api-key-signup/", flow: "usda" }, // dec24 loop0734
+  geocodio: { name: "Geocodio", site: "geocod.io", url: "https://dash.geocod.io/register", flow: "geocodio" }, // dec24 loop0704
+  tomorrowio: { name: "Tomorrow.io", site: "tomorrow.io", url: "https://app.tomorrow.io/signup", flow: "tomorrowio" }, // dec24 loop0704
+  spoonacular: { name: "Spoonacular", site: "spoonacular.com", url: "https://spoonacular.com/food-api/console", flow: "spoonacular" }, // dec24 loop0649
+  ocrspace: { name: "OCR.space", site: "ocr.space", url: "https://ocr.space/ocrapi/freekey", flow: "ocrspace" }, // dec24 loop0634: free OCR key by email, no card
+  currencyapi: { name: "CurrencyAPI", site: "currencyapi.com", url: "https://currencyapi.com/agents.md", flow: "currencyapi" }, // dec24 loop0534: documented agent trial, no account/card/captcha, 24h expiry honest
+  graphhopper: { name: "GraphHopper", site: "graphhopper.com", url: "https://graphhopper.com/dashboard/#/register", flow: "email" }, // dec24 loop0549: free routing key, no card, email flow
+  openaq: { name: "OpenAQ", site: "openaq.org", url: "https://explore.openaq.org/register", flow: "email" }, // dec24 loop0549: free air-quality key, no card, email flow
   newsapi: { name: "NewsAPI", site: "newsapi.org", url: "https://newsapi.org/register", flow: "email" }, // dec23 loop0304: free news key (Julie news videos), no card, email flow
   github: { name: "GitHub", site: "github.com", url: "https://github.com/signup", flow: "github" },
 };
@@ -13168,7 +13212,7 @@ const SETUP_PROVIDERS = {
 // free key on the product page, flow_jina reads it, test_key proves
 // it with a real embedding call, runner callback seals it). Every
 // other provider / multi-provider chain stays SAFE-gated.
-const RUNNER_SINGLE_PROVIDERS = ["github", "groq", "jina", "agentmail", "supabase", "openrouter", "cohere", "sambanova", "fireworks", "nvidia", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "pexels", "resend", "brevo", "huggingface", "vercel", "netlify", "render", "railway", "newsapi", "alphavantage", "gnews", "firecrawl", "gladia", "healthchecks", "serpapi", "weatherapi", "openweathermap", "newsdata", "currents", "geoapify", "locationiq", "nasa", "primaryapi"]; // dec21 freekeys: Ajju anni free tiers try cheyinchu — one-by-one explicit order drives setup-runner for every no-card email-flow provider (card-wall together/cerebras + billing-wall mistral excluded) // dec21: + AgentMail + Supabase explicit orders (fresh web user has no mini executor)
+const RUNNER_SINGLE_PROVIDERS = ["github", "groq", "jina", "agentmail", "supabase", "openrouter", "cohere", "sambanova", "fireworks", "nvidia", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "pexels", "resend", "brevo", "huggingface", "vercel", "netlify", "render", "railway", "newsapi", "alphavantage", "gnews", "firecrawl", "gladia", "healthchecks", "serpapi", "weatherapi", "openweathermap", "newsdata", "currents", "rawg", "abstractapi", "ipinfo", "geonames", "freecurrencyapi", "openverse", "massive", "omdb", "tmdb", "footballdata", "census", "currencyapi", "graphhopper", "openaq", "geoapify", "locationiq", "nasa", "primaryapi", "agentgateway", "ocrspace", "spoonacular", "tomorrowio", "geocodio", "usda", "shodan"]; // dec21 freekeys: Ajju anni free tiers try cheyinchu — one-by-one explicit order drives setup-runner for every no-card email-flow provider (card-wall together/cerebras + billing-wall mistral excluded) // dec21: + AgentMail + Supabase explicit orders (fresh web user has no mini executor)
 // dec22 githubacct: generic account-only services with a setup-runner
 // flow. An explicit "<service> account create cheyu" order dispatches
 // to LOCAL_RUNNER/setup-runner when a setup machine is ready; other
@@ -13200,7 +13244,14 @@ async function setupDispatch(env, job, provider, browser, hostOrigin) {
   // Julie own machine (user laptop/server/builder host) meedha LOCAL_RUNNER=1 unte
   // setup browser ade machine lo run avuthundhi (setup.py local claim) — GitHub
   // dispatch/quota avasaram ledhu, job record ikkade undhi, callbacks ikkadike.
-  if (String(env.LOCAL_RUNNER || "") === "1") return { ok: true, local: true, callbackHost: cbHost || String(env.WORKER_URL || "local") };
+  // dec24 loop1434: local return maatrame saripodhu — job ni localsetup
+  // claim queue lo pettakapothe evaru setup.py start cheyyaru, job
+  // "starting" lone aagipothundhi (13:34 AgentGateway/GitHub evidence).
+  // localvideo/localagent pattern mirror: queue record + consumer claim.
+  if (String(env.LOCAL_RUNNER || "") === "1") {
+    await env.KV.put(`localsetup:${job}`, JSON.stringify({ job, provider, browser: browser || "ephemeral", at: Date.now(), state: "queued" }), { expirationTtl: 86400 });
+    return { ok: true, local: true, callbackHost: cbHost || String(env.WORKER_URL || "local") };
+  }
   if (!env.GH_TOKEN || !env.GH_REPO) return { ok: false, reason: "setup machine config ledhu (GH_TOKEN/GH_REPO binding missing)", callbackHost: cbHost || "vars-fallback" };
   const t0 = Date.now();
   const dispA = async (inp) => fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/setup.yml/dispatches`, { method: "POST", headers: { Authorization: `token ${env.GH_TOKEN}`, "User-Agent": "divya", Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: ((!env.SETUP_REF || env.SETUP_REF === "chat-allow-whole-task-dec18") ? "integrate-dec21" : env.SETUP_REF), inputs: inp }) }).catch(() => null);
@@ -13819,6 +13870,163 @@ async function appDataHandle(env, req, url) {
 }
 function isShopOrder(order) { return !isRideOrder(order) && /\b(shop|store|customers?|orders?|booking|billing|stock|food|grocery|groceries|restaurant|pharmacy|clinic|doctor|hospital|laundry|plumbing|plumber|electrician|carpenter|painter|painting|kirana|tiffin|biryani|tuition|coaching|gym|fitness|bakery|tailor|boutique|meals?)\b/i.test(orderText(order)); } // dec21 live: "ride booking app" hit shop via "booking", htmlAppCheck demanded shop elements, ride frontend blocked app_check_failed; dec21 loop live: "food delivery app" never qualified for template delivery, stayed building with no link/proof — catalog apps (food/grocery/restaurant/pharmacy) are shop-shaped
 
+// Billing/POS orders (dec23 live: kirana billing order delivered the
+// grocery-delivery shop template, GST 0 / bill 0): billing is its own
+// app shape, routed BEFORE shopAppHtml and gated on billing elements.
+function isBillingOrder(order) {
+  const t = orderText(order);
+  return !isRideOrder(order) && (/\b(billing|invoice|invoices|pos)\b/i.test(t)
+    || /\bgst\b[^.]{0,40}\bbill\b/i.test(t) || /\bbill\b[^.]{0,40}\bgst\b/i.test(t)
+    || /\bbill\s*(app|chey|cheyyi|cheyandi|total|save|history|software|system)\b/i.test(t));
+}
+function billingAppHtml(order, appId) {
+  const name = escapeHtml(/kirana|grocery/i.test(orderText(order)) ? 'Mana Billing' : 'Mana Billing');
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name}</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Arial,sans-serif;background:#f4f6f8;color:#17202a;padding-bottom:84px}
+header{background:linear-gradient(135deg,#0b6e4f,#12805c);color:#fff;padding:18px 16px 14px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:26px}header p{margin:4px 0 12px;opacity:.92;font-size:14px}
+#searchInput{width:100%;padding:13px 14px;border:0;border-radius:12px;font-size:16px}
+main{max-width:640px;margin:0 auto;padding:14px}h2{font-size:19px;margin:10px 2px 12px}
+#itemGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{background:#fff;border-radius:16px;padding:14px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.card .pic{font-size:38px;line-height:1.15}.card h3{margin:8px 0 2px;font-size:16px}.card .unit{color:#68707a;font-size:13px;margin:0}
+.card .row{display:flex;justify-content:space-between;align-items:center;margin-top:10px}.price{font-weight:750;font-size:17px}
+.addBtn{background:#fff;color:#0b6e4f;border:1.5px solid #cfd8dc;border-radius:10px;padding:8px 16px;font-weight:800;cursor:pointer}
+.panel{background:#fff;border-radius:16px;padding:16px;box-shadow:0 1px 4px rgba(0,0,0,.06);margin-top:14px}
+input,select{width:100%;padding:13px;border:1px solid #cfd8dc;border-radius:12px;font-size:16px;margin:6px 0;font-family:inherit;background:#fff}
+.billRow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #edf0f2}
+.qty{display:flex;align-items:center;gap:10px;background:#0b6e4f;color:#fff;border-radius:10px;padding:6px 10px;font-weight:800}
+.qty button{background:none;border:0;color:#fff;font-size:18px;cursor:pointer;padding:0 2px}
+.totRow{display:flex;justify-content:space-between;padding:7px 0;font-size:16px}
+.grand{display:flex;justify-content:space-between;padding:12px 0 4px;font-size:20px;font-weight:850;border-top:2px solid #17202a;margin-top:6px}
+.bigBtn{width:100%;background:#0b6e4f;color:#fff;border:0;border-radius:12px;padding:15px;font-size:17px;font-weight:750;cursor:pointer;margin-top:12px}
+.ghostBtn{width:100%;background:#fff;color:#0b6e4f;border:1.5px solid #0b6e4f;border-radius:12px;padding:13px;font-size:16px;font-weight:750;cursor:pointer;margin-top:10px}
+.empty{text-align:center;color:#68707a;padding:26px 10px;font-size:15px}
+.histCard{background:#fff;border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.histCard .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.badge{background:#e6f4ec;color:#0b6e4f;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:750;text-transform:capitalize}
+.histCard select{width:auto;padding:8px;font-size:14px;margin:0}
+.histCard .del{background:#fee2e2;color:#991b1b;border:0;border-radius:10px;padding:9px 12px;cursor:pointer}
+section.view{display:none}section.view.on{display:block}
+#bottomNav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #e3e8ec;display:flex;z-index:6}
+#bottomNav button{flex:1;background:none;border:0;padding:10px 0 12px;font-size:13px;color:#68707a;cursor:pointer}
+#bottomNav button.on{color:#0b6e4f;font-weight:800}#bottomNav .ic{display:block;font-size:21px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:#17202a;color:#fff;border-radius:12px;padding:12px 18px;display:none;z-index:9;font-size:15px}
+.twoCol{display:grid;grid-template-columns:1fr 110px;gap:10px}
+</style></head><body>
+<header><h1><span id="appLogo">🧾</span> ${name}</h1><p>Items add cheyu, GST tho bill ready cheyu</p>
+<input id="searchInput" type="search" placeholder="Search items…" aria-label="Search items"></header>
+<main>
+<section id="billView" class="view on">
+<h2>Items</h2>
+<div id="itemGrid"></div>
+<div class="panel"><b>Kottha item add cheyu</b>
+<div class="twoCol"><input id="newItemName" placeholder="Item peru"><input id="newItemPrice" type="number" min="0" placeholder="Price ₹"></div>
+<button type="button" class="ghostBtn" id="addCustomBtn">+ Item add cheyu</button></div>
+<div class="panel" id="billPanel"><h2 style="margin-top:0">Bill</h2>
+<label>Customer peru<input id="customerName" placeholder="Customer peru"></label>
+<div id="billItems"><p class="empty">Inka items levu — paina item add cheyu</p></div>
+<div class="totRow"><span>Subtotal</span><b id="subtotal">₹0</b></div>
+<label>GST %<select id="gstRate"><option value="0">GST 0%</option><option value="5" selected>GST 5%</option><option value="12">GST 12%</option><option value="18">GST 18%</option><option value="28">GST 28%</option></select></label>
+<div class="totRow"><span>GST amount</span><b id="gstAmount">₹0</b></div>
+<div class="grand"><span>Bill total</span><span id="grandTotal">₹0</span></div>
+<button type="button" class="bigBtn" id="saveBillBtn">🧾 Save bill</button>
+<button type="button" class="ghostBtn" id="newBillBtn">Kottha bill</button></div>
+</section>
+<section id="historyView" class="view">
+<h2>Bill history</h2>
+<div id="billHistory"><p class="empty">Bills load avuthunnayi…</p></div>
+</section>
+</main>
+<nav id="bottomNav">
+<button type="button" data-view="billView" class="on"><span class="ic">🧾</span>Bill</button>
+<button type="button" data-view="historyView"><span class="ic">🕘</span>History</button>
+</nav>
+<div id="toast" role="status"></div>
+<script>
+var API='/appdata/${appId}/records';
+var ITEMS=[
+ {id:'rice',name:'Rice',unit:'5 kg',price:320,pic:'🍚'},
+ {id:'atta',name:'Atta',unit:'5 kg',price:240,pic:'🌾'},
+ {id:'oil',name:'Sunflower Oil',unit:'1 litre',price:140,pic:'🫙'},
+ {id:'sugar',name:'Sugar',unit:'1 kg',price:45,pic:'🍬'},
+ {id:'dal',name:'Toor Dal',unit:'1 kg',price:160,pic:'🫘'},
+ {id:'milk',name:'Milk',unit:'500 ml',price:30,pic:'🥛'},
+ {id:'eggs',name:'Eggs',unit:'12 pieces',price:84,pic:'🥚'},
+ {id:'bread',name:'Bread',unit:'400 g',price:35,pic:'🍞'},
+ {id:'soap',name:'Soap',unit:'1 piece',price:38,pic:'🧼'},
+ {id:'tea',name:'Tea Powder',unit:'250 g',price:130,pic:'🍵'}
+];
+var bill={},query='';
+function esc(t){return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function money(n){return '₹'+(Math.round(n*100)/100).toLocaleString('en-IN')}
+function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none'},2400)}
+function totals(){var sub=0,lines=[];ITEMS.forEach(function(p){var q=bill[p.id]||0;if(q>0){sub+=p.price*q;lines.push({name:p.name,unit:p.unit,price:p.price,qty:q,amount:p.price*q})}});
+ var rate=Number(document.getElementById('gstRate').value)||0;var gst=Math.round(sub*rate)/100;return{subtotal:sub,gstRate:rate,gstAmount:gst,total:sub+gst,lines:lines}}
+function renderItems(){var g=document.getElementById('itemGrid');
+ var list=ITEMS.filter(function(p){return !query||p.name.toLowerCase().indexOf(query)>=0});
+ g.innerHTML=list.length?list.map(function(p){var q=bill[p.id]||0;
+  var ctl=q?'<span class="qty"><button type="button" data-dec="'+p.id+'" aria-label="Quantity tagginchu">−</button>'+q+'<button type="button" data-inc="'+p.id+'" aria-label="Quantity penchu">+</button></span>'
+   :'<button type="button" class="addBtn" data-add-item="'+p.id+'">ADD</button>';
+  return '<div class="card"><div class="pic">'+p.pic+'</div><h3>'+esc(p.name)+'</h3><p class="unit">'+esc(p.unit)+'</p><div class="row"><span class="price">₹'+p.price+'</span>'+ctl+'</div></div>'}).join('')
+  :'<p class="empty">Ee peru tho item ledhu</p>'}
+function renderBill(){var t=totals();var box=document.getElementById('billItems');
+ box.innerHTML=t.lines.length?t.lines.map(function(l){var p=ITEMS.find(function(x){return x.name===l.name});
+  return '<div class="billRow"><span><b>'+esc(l.name)+'</b><br><small>'+money(l.price)+' × '+l.qty+'</small></span><span class="qty"><button type="button" data-dec="'+p.id+'">−</button>'+l.qty+'<button type="button" data-inc="'+p.id+'">+</button></span><b>'+money(l.amount)+'</b></div>'}).join('')
+  :'<p class="empty">Inka items levu — paina item add cheyu</p>';
+ document.getElementById('subtotal').textContent=money(t.subtotal);
+ document.getElementById('gstAmount').textContent=money(t.gstAmount);
+ document.getElementById('grandTotal').textContent=money(t.total)}
+function renderAll(){renderItems();renderBill()}
+document.addEventListener('click',function(e){
+ var add=e.target.closest('[data-add-item]'),inc=e.target.closest('[data-inc]'),dec=e.target.closest('[data-dec]');
+ if(add){bill[add.dataset.addItem]=(bill[add.dataset.addItem]||0)+1;renderAll();return}
+ if(inc){bill[inc.dataset.inc]=(bill[inc.dataset.inc]||0)+1;renderAll();return}
+ if(dec){var id=dec.dataset.dec;bill[id]=Math.max(0,(bill[id]||0)-1);if(!bill[id])delete bill[id];renderAll();return}
+ var del=e.target.closest('[data-del-bill]');
+ if(del){fetch(API+'/'+del.dataset.delBill,{method:'DELETE'}).then(function(){toast('Bill delete ayindhi');loadHistory()}).catch(function(){toast('Delete avvaledhu, malli try cheyu')});return}
+ var nav=e.target.closest('#bottomNav button');
+ if(nav){document.querySelectorAll('#bottomNav button').forEach(function(b){b.classList.toggle('on',b===nav)});
+  document.querySelectorAll('section.view').forEach(function(v){v.classList.toggle('on',v.id===nav.dataset.view)});
+  if(nav.dataset.view==='historyView')loadHistory()}
+});
+document.getElementById('searchInput').addEventListener('input',function(e){query=e.target.value.trim().toLowerCase();renderItems()});
+document.getElementById('gstRate').addEventListener('change',renderBill);
+document.getElementById('addCustomBtn').addEventListener('click',function(){
+ var n=document.getElementById('newItemName').value.trim(),pr=Number(document.getElementById('newItemPrice').value);
+ if(!n||!(pr>0)){toast('Item peru, price rendu ivvu');return}
+ var id='item'+Date.now();ITEMS.unshift({id:id,name:n,unit:'1 piece',price:pr,pic:'🛒'});bill[id]=1;
+ document.getElementById('newItemName').value='';document.getElementById('newItemPrice').value='';renderAll();toast(n+' bill lo add ayindhi')});
+document.getElementById('newBillBtn').addEventListener('click',function(){bill={};document.getElementById('customerName').value='';renderAll()});
+document.getElementById('saveBillBtn').addEventListener('click',function(){
+ var t=totals();if(!t.lines.length){toast('Mundhu item add cheyu');return}
+ var customer=document.getElementById('customerName').value.trim()||'Customer';
+ var btn=this;btn.disabled=true;
+ fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({data:{type:'bill',customer:customer,items:t.lines,subtotal:t.subtotal,gstRate:t.gstRate,gstAmount:t.gstAmount,total:t.total,status:'paid'}})})
+ .then(function(r){if(!r.ok)throw new Error('save');return r.json()})
+ .then(function(){toast('Bill ready ✓ '+money(t.total));bill={};document.getElementById('customerName').value='';renderAll();loadHistory()})
+ .catch(function(){toast('Bill save avvaledhu, malli try cheyu')})
+ .finally(function(){btn.disabled=false})});
+function loadHistory(){var box=document.getElementById('billHistory');
+ fetch(API).then(function(r){return r.json()}).then(function(j){
+  var rows=(j.records||[]).filter(function(r){return r.data&&r.data.type==='bill'});
+  box.innerHTML=rows.length?rows.map(function(r){var d=r.data;
+   var items=(d.items||[]).map(function(l){return esc(l.name)+' × '+l.qty}).join(', ');
+   return '<div class="histCard"><div class="top"><b>'+esc(d.customer||'Customer')+'</b><span class="badge">'+esc(r.status||d.status||'paid')+'</span></div>'
+   +'<p style="margin:8px 0">'+items+'</p>'
+   +'<p style="margin:4px 0">Subtotal '+money(d.subtotal||0)+' · GST '+(d.gstRate||0)+'% '+money(d.gstAmount||0)+'</p>'
+   +'<p style="margin:4px 0;font-size:18px"><b>Bill total '+money(d.total||0)+'</b></p>'
+   +'<div style="display:flex;gap:8px;justify-content:space-between;margin-top:10px"><select data-status-bill="'+r.id+'" aria-label="Bill status"><option value="paid"'+((r.status||d.status)==='paid'?' selected':'')+'>Paid</option><option value="pending"'+((r.status||d.status)==='pending'?' selected':'')+'>Pending</option></select>'
+   +'<button type="button" class="del" data-del-bill="'+r.id+'">Delete</button></div></div>'}).join('')
+   :'<p class="empty">Inka bills levu — modati bill cheyu</p>'})
+ .catch(function(){box.innerHTML='<p class="empty">History load avvaledhu</p>'})}
+document.addEventListener('change',function(e){var sel=e.target.closest('[data-status-bill]');if(!sel)return;
+ fetch(API+'/'+sel.dataset.statusBill,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({status:sel.value})})
+ .then(function(){toast('Status marchesa: '+sel.value);loadHistory()}).catch(function(){toast('Status maraledhu')})});
+renderAll();loadHistory();
+</script></body></html>`;
+}
+
 // ===== APP BUILD PROCEDURE — Julie training (Ajju 2026-12-19) =====
 // Nerchukoo Julie: app ante REAL app. Zomato/Swiggy level undali.
 // 1. Proper app name + logo. Order text title/heading ga eppudu vaddu.
@@ -13845,6 +14053,7 @@ const APP_BUILD_RULES = "APP BUILD PROCEDURE (permanent, Ajju 2026-12-19): app a
 // chupinchali, build tarvatha verify chesi deliver cheyyali.
 const APP_CATEGORY_CHECKLIST = {
   shop: ["search","categories","products","offers","cart","checkout","payment option","orders tracking","profile","address","notifications","help"],
+  billing: ["items prices tho","search","bill quantity +/-","customer peru","subtotal","GST % + amount","bill total","save bill","bill history","status paid/pending","delete bill"],
   booking: ["search","categories","services","offers","booking","checkout","payment option","bookings tracking","profile","address","notifications","help"],
   ride: ["home map","pickup/drop locations","saved places","ride types bike/auto/cab prices tho","offers","book ride","driver details","ride tracking/status","payment option","ride history","profile","notifications","help/safety"],
   generic: ["search","categories","items","offers","cart","checkout","payment option","orders tracking","profile","address","notifications","help"],
@@ -13857,6 +14066,7 @@ function appCategoryOf(text) {
   if (/\b(booking|appointment|salon|clinic|ticket|hotel room)\b/.test(t)) return "booking";
   if (/\b(snake|game|games)\b/.test(t)) return "game";
   if (/\b(habit|tracker|todo|to-do|expense|streak|daily tick)\b/.test(t)) return "tracker";
+  if (/\b(billing|invoice|invoices|pos)\b/.test(t) || /\bbill\s*(app|total|save|history)\b/.test(t)) return "billing"; // dec23 live: billing order ki grocery template vellindhi
   if (/\b(shop|store|customers?|orders?|billing|stock|products?|cart|checkout)\b/.test(t)) return "shop";
   return "generic";
 }
@@ -14894,6 +15104,1278 @@ draw();
 </script></body></html>`;
 }
 
+
+// ===== KENNEY CAR GAME BOX (Ajju 2026-12-23) =====
+// Kenney assets (kenney.nl/assets, CC0) Julie lo pettam: registry
+// KENNEY_GAME_ASSETS.md + blockregistry (kenney-assets, kenney-car-game).
+// Idea: "Julie City Mini" mini open-world — city (pastel+neon+beach,
+// Vice-City feel, original art only, GTA assets/names NEVER) + village
+// (houses/fields) + yedari/desert (sand/cactus/oasis). Walk + car drive,
+// missions, coins, minimap, touch joystick + keyboard, low-poly/low-frame
+// (pixel ratio cap, no shadows) 4GB phone smooth. Coded Kenney-style
+// models shipped; GLB packs registry lo unnayi. Checklist gate pass
+// avvakunda ready claim ledhu. Divya-built box; Julie-herself order-only
+// proof separate, phone proof final.
+function isCarGameOrder(order) {
+  const t = orderText(order);
+  if (/\b(rental|booking|shop|kirana|snake)\b/i.test(t)) return false;
+  return /(car\s*game|racing\s*game|driving\s*game|city\s*game|open\s*world|gta|vice\s*city|kenney)/i.test(t)
+    && /\b(game|app|play|build|cheyu|cheyinchu|design)\b/i.test(t);
+}
+function carGameCheck(html) {
+  const s = String(html || ""); const errors = [];
+  const need = [["start", /id="startBtn"/], ["pause", /id="pauseBtn"/], ["restart", /id="restartBtn"/],
+    ["score", /id="score"/], ["coins", /id="coins"/], ["minimap", /id="minimap"/],
+    ["joystick", /id="joy"/], ["car-btn", /id="btnAction"/], ["gas", /id="btnGas"/], ["brake", /id="btnBrake"/],
+    ["city", /CITY/], ["village", /VILLAGE/], ["yedari", /YEDARI/], ["mission", /MISSIONS/],
+    ["traffic", /traffic/], ["keyboard", /keydown/], ["touch", /touchstart/],
+    ["pixel-cap", /setPixelRatio/], ["logic-hook", /__julieCityTest/], ["kenney-note", /Kenney/]];
+  for (const [label, re] of need) if (!re.test(s)) errors.push("missing " + label);
+  if (/\bgta\b/i.test(s.replace(/<script[\s\S]*?<\/script>/gi, " "))) errors.push("gta name in UI");
+  if (/\b(backend|frontend|database|server connected)\b/i.test(s.replace(/<script[\s\S]*?<\/script>/gi, " "))) errors.push("technical word in UI");
+  return { ok: !errors.length, errors };
+}
+function carGameHtml() {
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Julie City Mini — City · Village · Yedari</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#87ceeb;font-family:Arial,Helvetica,sans-serif;color:#fff}
+#game{position:fixed;inset:0}
+canvas.gl{display:block}
+.hud{position:fixed;z-index:5;text-shadow:0 2px 6px rgba(0,0,0,.55)}
+#topbar{top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+#stats{background:rgba(10,20,40,.55);border:2px solid rgba(255,255,255,.35);border-radius:14px;padding:8px 12px;font-weight:bold;font-size:15px;line-height:1.5}
+#stars{color:#ffd94d;letter-spacing:2px}
+#mission{background:rgba(10,20,40,.55);border:2px solid rgba(255,255,255,.35);border-radius:14px;padding:8px 12px;font-weight:bold;font-size:14px;max-width:46vw;text-align:right}
+#mission b{color:#7CFC9A}
+#zone{top:152px;left:50%;transform:translateX(-50%);font-size:26px;font-weight:900;letter-spacing:2px;opacity:0;transition:opacity .4s;pointer-events:none;text-align:center}
+#speed{right:14px;bottom:276px;font-size:22px;font-weight:900;background:rgba(10,20,40,.5);padding:6px 12px;border-radius:12px}
+#minimap{left:10px;bottom:10px;border:2px solid rgba(255,255,255,.6);border-radius:12px;background:#5aa469}
+.btn{pointer-events:auto;background:rgba(10,20,40,.6);color:#fff;border:2px solid rgba(255,255,255,.5);border-radius:12px;padding:8px 12px;font-weight:bold;font-size:14px;cursor:pointer}
+#sysbtns{top:82px;left:50%;transform:translateX(-50%);display:flex;gap:8px}
+#touch{position:fixed;inset:0;z-index:6;pointer-events:none}
+#joy{position:absolute;left:18px;bottom:132px;width:118px;height:118px;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.45);pointer-events:auto;touch-action:none}
+#joyKnob{position:absolute;left:39px;top:39px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.75)}
+.tbtn{position:absolute;width:64px;height:64px;border-radius:50%;background:rgba(10,20,40,.55);border:2px solid rgba(255,255,255,.55);color:#fff;font-weight:900;font-size:13px;pointer-events:auto;touch-action:none}
+.tbtn:active{background:rgba(255,170,0,.75)}
+#btnAction{right:18px;bottom:196px;background:rgba(0,150,90,.65)}
+#btnGas{right:92px;bottom:128px}
+#btnBrake{right:18px;bottom:118px}
+#btnCam{right:92px;bottom:204px;width:52px;height:52px}
+#start{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,rgba(255,105,180,.88),rgba(40,90,200,.9) 55%,rgba(255,170,60,.9))}
+#card{text-align:center;padding:24px;max-width:520px}
+#card h1{margin:0;font-size:46px;letter-spacing:1px;text-shadow:0 4px 0 rgba(0,0,0,.25)}
+#card h2{margin:6px 0 14px;font-size:18px;font-weight:bold}
+#card p{font-size:15px;line-height:1.55;margin:8px 0}
+#startBtn{font-size:22px;font-weight:900;padding:14px 44px;border:0;border-radius:16px;background:#ffd94d;color:#222;cursor:pointer;box-shadow:0 6px 0 #c79a00}
+#paused{position:fixed;inset:0;z-index:9;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);font-size:34px;font-weight:900}
+@media(max-width:640px){#card h1{font-size:34px}#mission{font-size:12px}#stats{font-size:13px}#zone{font-size:20px;top:104px}}
+</style></head><body>
+<div id="game"></div>
+<div class="hud" id="topbar">
+  <div id="stats">⭐ Score <span id="score">0</span><br>🪙 Coins <span id="coins">0</span> &nbsp;<span id="stars"></span></div>
+  <div id="mission">Mission: <b id="missionText">Start cheyu</b><br><span id="dist"></span></div>
+</div>
+<div class="hud" id="sysbtns">
+  <button class="btn" id="pauseBtn">⏸ Pause</button>
+  <button class="btn" id="restartBtn">↻ Restart</button>
+  <button class="btn" id="soundBtn">🔊</button>
+</div>
+<div class="hud" id="zone"></div>
+<div class="hud" id="speed">0 km/h</div>
+<canvas class="hud" id="minimap" width="112" height="112"></canvas>
+<div id="touch">
+  <div id="joy"><div id="joyKnob"></div></div>
+  <button class="tbtn" id="btnAction">CAR</button>
+  <button class="tbtn" id="btnGas">GAS</button>
+  <button class="tbtn" id="btnBrake">BRAKE</button>
+  <button class="tbtn" id="btnCam">CAM</button>
+</div>
+<div id="paused">⏸ PAUSED<br><button class="btn" id="resumeBtn" style="font-size:18px;margin-top:14px">▶ Resume</button></div>
+<div id="start"><div id="card">
+  <h1>🌴 JULIE CITY MINI</h1>
+  <h2>City · Village · Yedari (Desert) — okka mini open world</h2>
+  <p>🚶 Naduvu, 🚗 car ekku, missions complete cheyu, coins collect cheyu.<br>
+  City lo pastel buildings + beach, Village lo illu + fields, Yedari lo sand + cactus.</p>
+  <p>📱 Joystick + CAR / GAS / BRAKE buttons<br>⌨️ WASD / Arrows · E = car ekku/digu · Space = brake · C = camera · P = pause</p>
+  <button id="startBtn">▶ START</button>
+  <p style="font-size:12px;opacity:.9">Low-poly mini game · Kenney-style assets (CC0 packs: Car Kit, City Kit, Nature Kit)</p>
+</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>if(typeof THREE==="undefined"){document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>');}</script>
+<script>
+"use strict";
+// ===== Julie City Mini: sealed boxes = map / car-control / mission / UI dress =====
+var BOUND=112;
+var state={started:false,paused:false,driving:false,score:0,coins:0,stars:0,speed:0,heading:0,camMode:0,zone:"",sound:true,mission:0,phase:"pickup",time:0};
+var keys={},joy={x:0,y:0},touchGas=false,touchBrake=false;
+var scene,camera,renderer,player,car,beacon,beaconRing,traffic=[],colliders=[],coinMeshes=[],clock;
+var playerPos=new THREE.Vector3(-57,0,44),carPos=new THREE.Vector3(-60,0,38),carHeading=0,playerHeading=0,walkPhase=0;
+var MISSIONS=[
+ {name:"City Hotel nunchi parcel teesuko",pick:[-84,64],drop:[-66,-52],dropName:"Village illu ki delivery cheyu",reward:100},
+ {name:"Village shop nunchi water cans teesuko",pick:[-66,-52],drop:[62,-40],dropName:"Yedari camp ki delivery cheyu",reward:150},
+ {name:"Yedari camp nunchi box teesuko",pick:[62,-40],drop:[-84,88],dropName:"Beach cafe ki delivery cheyu",reward:150},
+ {name:"Beach cafe nunchi food teesuko",pick:[-84,88],drop:[62,58],dropName:"Desert highway point ki delivery cheyu",reward:200}
+];
+function mat(c){return new THREE.MeshLambertMaterial({color:c});}
+function box(w,h,d,c,x,y,z,parent){var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);(parent||scene).add(m);return m;}
+function cyl(rt,rb,h,c,x,y,z,parent,seg){var m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg||8),mat(c));m.position.set(x,y,z);(parent||scene).add(m);return m;}
+function sph(r,c,x,y,z,parent){var m=new THREE.Mesh(new THREE.SphereGeometry(r,10,8),mat(c));m.position.set(x,y,z);(parent||scene).add(m);return m;}
+function ground(w,d,c,x,z,y){var m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),mat(c));m.rotation.x=-Math.PI/2;m.position.set(x,y||0,z);scene.add(m);return m;}
+function collide(x,z,r){for(var i=0;i<colliders.length;i++){var c=colliders[i];if(x>c.x-c.w/2-r&&x<c.x+c.w/2+r&&z>c.z-c.d/2-r&&z<c.z+c.d/2+r)return c;}return null;}
+function resolve(pos,r){var c=collide(pos.x,pos.z,r);if(!c)return false;
+ var dx1=Math.abs(pos.x-(c.x-c.w/2-r)),dx2=Math.abs(pos.x-(c.x+c.w/2+r)),dz1=Math.abs(pos.z-(c.z-c.d/2-r)),dz2=Math.abs(pos.z-(c.z+c.d/2+r));
+ var m=Math.min(dx1,dx2,dz1,dz2);
+ if(m===dx1)pos.x=c.x-c.w/2-r;else if(m===dx2)pos.x=c.x+c.w/2+r;else if(m===dz1)pos.z=c.z-c.d/2-r;else pos.z=c.z+c.d/2+r;return true;}
+
+function windowTexture(base){var cv=document.createElement("canvas");cv.width=64;cv.height=128;var g=cv.getContext("2d");
+ g.fillStyle=base;g.fillRect(0,0,64,128);
+ for(var y=8;y<120;y+=16)for(var x=8;x<56;x+=16){g.fillStyle=Math.random()<0.35?"#ffe98a":"#bfe8ff";g.fillRect(x,y,9,10);}
+ var t=new THREE.CanvasTexture(cv);return t;}
+function building(x,z,w,d,h,color,neon){var tex=windowTexture(color);
+ var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({map:tex}));
+ m.position.set(x,h/2,z);scene.add(m);box(w+0.6,0.7,d+0.6,0xffffff,x,h+0.3,z);
+ if(neon){var sign=box(w*0.7,1.1,0.3,neon,x,h*0.72,z+d/2+0.2);sign.material=new THREE.MeshBasicMaterial({color:neon});}
+ colliders.push({x:x,z:z,w:w,d:d});}
+function palm(x,z){cyl(0.22,0.32,5.5,0x9a6b43,x,2.7,z);
+ for(var i=0;i<6;i++){var leaf=box(2.7,0.12,0.6,0x2fae5f,x,5.7,z);leaf.rotation.y=i*Math.PI/3;leaf.rotation.z=0.35;leaf.position.x=x+Math.cos(i*Math.PI/3)*1.2;leaf.position.z=z-Math.sin(i*Math.PI/3)*1.2;}}
+function tree(x,z,s){cyl(0.25*s,0.35*s,2.2*s,0x7a4a28,x,1.1*s,z);sph(1.7*s,0x2e9e4f,x,3.4*s,z);sph(1.2*s,0x3cb85c,x+0.9*s,2.7*s,z+0.4*s);}
+function house(x,z,color,roof){box(7,3.6,6,color,x,1.8,z);
+ var r=new THREE.Mesh(new THREE.ConeGeometry(5.4,2.6,4),mat(roof));r.position.set(x,4.9,z);r.rotation.y=Math.PI/4;r.scale.set(1,1,0.85);scene.add(r);
+ box(1.4,2.4,0.2,0x6b3f22,x,1.2,z+3.05);box(1.2,1.2,0.2,0xbfe8ff,x-2,2.1,z+3.05);box(1.2,1.2,0.2,0xbfe8ff,x+2,2.1,z+3.05);
+ colliders.push({x:x,z:z,w:7,d:6});}
+function cactus(x,z){cyl(0.45,0.5,3.4,0x2e8b57,x,1.7,z);cyl(0.3,0.3,1.6,0x2e8b57,x+0.85,2.2,z);box(0.9,0.45,0.45,0x2e8b57,x+0.45,1.6,z);}
+function makeCar(color){var g=new THREE.Group();
+ box(2.1,0.75,4.4,color,0,0.65,0,g);box(1.85,0.7,2.1,0x223344,0,1.32,-0.2,g);
+ box(2.16,0.28,0.5,0xffffff,0,0.62,2.05,g);
+ var wg=new THREE.CylinderGeometry(0.46,0.46,0.36,10);
+ [[-1.02,1.45],[1.02,1.45],[-1.02,-1.45],[1.02,-1.45]].forEach(function(p){
+  var w=new THREE.Mesh(wg,mat(0x181818));w.rotation.z=Math.PI/2;w.position.set(p[0],0.46,p[1]);g.add(w);});
+ var hl=new THREE.MeshBasicMaterial({color:0xfff2a8});
+ [-0.65,0.65].forEach(function(x){var h=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.28,0.1),hl);h.position.set(x,0.72,2.22);g.add(h);});
+ scene.add(g);return g;}
+function road(x,z,w,d){ground(w,d,0x3c4148,x,z,0.04);
+ var horiz=w>d,len=horiz?w:d;
+ for(var i=-len/2+4;i<len/2-2;i+=8){if(horiz)ground(3.6,0.45,0xffffff,x+i,z,0.07);else ground(0.45,3.6,0xffffff,x,z+i,0.07);}}
+
+function buildMap(){
+ scene.background=new THREE.Color(0x87ceeb);scene.fog=new THREE.Fog(0x87ceeb,90,240);
+ scene.add(new THREE.HemisphereLight(0xffffff,0x668866,0.78));
+ var sun=new THREE.DirectionalLight(0xffffff,0.42);sun.position.set(60,90,30);scene.add(sun);
+ // zone grounds: village NW, city SW+beach, desert E, center grass
+ ground(95,135,0x57a84f,-67.5,-47.5,0);           // village
+ ground(95,95,0xc9b3a4,-67.5,67.5,0.01);          // city
+ ground(95,22,0xf2ddae,-67.5,104,0.02);           // beach sand
+ ground(95,230,0xdfb264,67.5,0,0.01);             // yedari
+ ground(40,230,0x74c06a,0,0,0);                   // center
+ var sea=ground(95,26,0x2e9fd8,-67.5,126,0.03);sea.material=new THREE.MeshBasicMaterial({color:0x2e9fd8});
+ // roads
+ road(0,0,230,14);road(-60,0,12,210);road(0,0,12,230);road(62,0,12,220);road(-60,86,95,10);
+ // CITY pastel buildings + neon (Vice-City feel, original)
+ var pastel=["#ffb6c9","#a8e6ff","#fff3a6","#c9f2c0","#e3c6ff","#ffd9a8"],neons=[0xff2e97,0x00e5ff,0xffea00,0x7CFC00];
+ var ci=0;
+ [-96,-78,-42].forEach(function(x){[34,52,70].forEach(function(z){building(x,z,13,13,14+((ci*7)%20),pastel[ci%6],neons[ci%4]);ci++;});});
+ [-96,-78,-42].forEach(function(x){building(x,98,12,9,8+((ci*5)%9),pastel[ci%6],neons[ci%4]);ci++;});
+ for(var i=0;i<14;i++)palm(-108+i*7.5,94);
+ for(var j=0;j<8;j++)palm(-49,28+j*9);
+ // VILLAGE houses, fields, trees, well
+ house(-88,-88,0xfff2d9,0xc1442e);house(-70,-96,0xffe3ec,0x8a4b2a);house(-38,-88,0xe8f6ff,0xc1442e);
+ house(-90,-58,0xfff8e1,0x2e7d6b);house(-36,-58,0xffe9d6,0xc1442e);house(-88,-30,0xf3e8ff,0x8a4b2a);house(-38,-30,0xfff2d9,0x2e7d6b);
+ ground(34,20,0x8fd14f,-84,-72,0.05);ground(30,18,0xf2d06b,-40,-72,0.05);ground(36,16,0x6fbf4a,-62,-104,0.05);
+ for(var r=0;r<6;r++)ground(34,0.8,0x5da244,-84,-80+r*3.2,0.08);
+ cyl(1.6,1.8,1.1,0xb0a49a,-60,0.55,-44);cyl(0.18,0.18,3.4,0x7a4a28,-60,1.7,-44);
+ var cone=new THREE.Mesh(new THREE.ConeGeometry(2.6,1.4,8),mat(0xc1442e));cone.position.set(-60,3.9,-44);scene.add(cone);
+ colliders.push({x:-60,z:-44,w:3.4,d:3.4});
+ [[-102,-100],[-26,-100],[-102,-44],[-26,-44],[-102,-16],[-26,-16],[-74,-16],[-48,-104]].forEach(function(p){tree(p[0],p[1],1.15);});
+ // YEDARI dunes, cactus, rocks, oasis, camp
+ [[88,-84,20],[96,20,24],[86,88,18],[34,-96,15],[36,96,16]].forEach(function(d){
+  var dune=new THREE.Mesh(new THREE.ConeGeometry(d[2],5,10),mat(0xf0d08c));dune.position.set(d[0],1.2,d[1]);dune.scale.y=0.55;scene.add(dune);});
+ [[34,-60],[46,-78],[84,-58],[96,-30],[36,34],[48,78],[88,44],[100,76],[78,-96],[30,-24]].forEach(function(p){cactus(p[0],p[1]);});
+ [[42,-44],[90,-70],[52,52],[98,8],[40,86]].forEach(function(p){
+  var rock=new THREE.Mesh(new THREE.DodecahedronGeometry(2.1),mat(0xa9825f));rock.position.set(p[0],1.1,p[1]);scene.add(rock);
+  colliders.push({x:p[0],z:p[1],w:3.6,d:3.6});});
+ var oasis=ground(20,14,0x35b6d9,88,-16,0.06);oasis.material=new THREE.MeshBasicMaterial({color:0x35b6d9});
+ palm(78,-24);palm(98,-8);palm(80,-6);
+ house(62,-48,0xf2ddae,0xa85b2a);box(8,0.4,6,0xff8c42,48,2.6,-40);cyl(0.15,0.15,2.6,0x7a4a28,45,1.3,-42.5);cyl(0.15,0.15,2.6,0x7a4a28,51,1.3,-37.5);
+ // center trees + lamps
+ [[-14,-40],[14,-40],[-14,40],[14,40],[-14,-84],[14,84]].forEach(function(p){tree(p[0],p[1],1);});
+ for(var l=-100;l<=100;l+=25){cyl(0.14,0.14,5,0x555f6b,l,2.5,-8.5);sph(0.42,0xfff2a8,l,5.1,-8.5);}
+ // coins
+ var coinGeo=new THREE.CylinderGeometry(0.85,0.85,0.22,14),coinMat=new THREE.MeshBasicMaterial({color:0xffd94d});
+ [[-60,20],[-60,-20],[0,30],[0,-30],[62,24],[62,-64],[-84,86],[30,0],[-30,0],[88,-16],[-66,-44],[62,58]].forEach(function(p){
+  var c=new THREE.Mesh(coinGeo,coinMat);c.rotation.x=Math.PI/2;c.position.set(p[0],1.3,p[1]);scene.add(c);coinMeshes.push(c);});
+ // mission beacon
+ beacon=new THREE.Mesh(new THREE.CylinderGeometry(3,3,16,18,1,true),
+  new THREE.MeshBasicMaterial({color:0x00ff88,transparent:true,opacity:0.28,side:THREE.DoubleSide}));
+ beacon.position.y=8;scene.add(beacon);
+ beaconRing=new THREE.Mesh(new THREE.TorusGeometry(3,0.28,8,24),new THREE.MeshBasicMaterial({color:0x00ff88}));
+ beaconRing.rotation.x=Math.PI/2;beaconRing.position.y=0.4;scene.add(beaconRing);
+ // traffic on highway
+ var cols=[0xff5252,0x448aff,0xffd740,0x69f0ae,0xff6e40,0xb388ff];
+ for(var t=0;t<6;t++){var tc=makeCar(cols[t]);var dir=t%2?1:-1;
+  traffic.push({mesh:tc,x:-100+t*36,z:dir>0?3.6:-3.6,dir:dir,speed:13+t*1.6});}
+ // parked cars
+ [[-46,62,0x00bcd4],[-74,20,0xff9800],[54,36,0x9c27b0]].forEach(function(p){
+  var pc=makeCar(p[2]);pc.position.set(p[0],0,p[1]);pc.rotation.y=0.4;colliders.push({x:p[0],z:p[1],w:3,d:5});});
+}
+function makePlayer(){var g=new THREE.Group();
+ cyl(0.42,0.5,1.05,0xff2e97,0,1.15,0,g);sph(0.42,0xffcc99,0,2.05,0,g);
+ box(0.9,0.28,0.9,0x222244,0,2.42,0,g); // cap
+ var legL=box(0.34,0.85,0.34,0x2244aa,-0.24,0.45,0,g),legR=box(0.34,0.85,0.34,0x2244aa,0.24,0.45,0,g);
+ var armL=box(0.28,0.85,0.28,0xff2e97,-0.68,1.2,0,g),armR=box(0.28,0.85,0.28,0xff2e97,0.68,1.2,0,g);
+ g.userData={legL:legL,legR:legR,armL:armL,armR:armR};scene.add(g);return g;}
+function beep(f,d){if(!state.sound)return;try{var ctx=beep.ctx||(beep.ctx=new(window.AudioContext||window.webkitAudioContext)());
+ var o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;g.gain.value=0.08;o.connect(g);g.connect(ctx.destination);
+ o.start();g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+(d||0.15));o.stop(ctx.currentTime+(d||0.15));}catch(e){}}
+function zoneOf(x,z){if(x>20)return"🏜️ YEDARI";if(z>92&&x<-20)return"🏖️ BEACH";if(x<-20&&z>=14)return"🌴 CITY";if(x<-20)return"🏡 VILLAGE";return"🛣️ HIGHWAY";}
+function missionTarget(){var m=MISSIONS[state.mission%MISSIONS.length];return state.phase==="pickup"?m.pick:m.drop;}
+function setMissionUI(){var m=MISSIONS[state.mission%MISSIONS.length];
+ document.getElementById("missionText").textContent=state.phase==="pickup"?m.name:m.dropName+" (₹"+m.reward+")";
+ var t=missionTarget();beacon.position.x=t[0];beacon.position.z=t[1];beaconRing.position.x=t[0];beaconRing.position.z=t[1];
+ var col=state.phase==="pickup"?0x00ff88:0xffaa00;beacon.material.color.setHex(col);beaconRing.material.color.setHex(col);}
+function addScore(n){state.score+=n;document.getElementById("score").textContent=state.score;}
+function updateStars(){var s="";for(var i=0;i<state.stars;i++)s+="★";document.getElementById("stars").textContent=s;}
+function toggleCar(){if(!state.started||state.paused)return;
+ if(state.driving){state.driving=false;player.visible=true;
+  playerPos.set(carPos.x+Math.cos(carHeading)*3,0,carPos.z-Math.sin(carHeading)*3);beep(440,0.12);}
+ else{var d=Math.hypot(playerPos.x-carPos.x,playerPos.z-carPos.z);
+  if(d<6){state.driving=true;player.visible=false;beep(660,0.15);}
+  else{document.getElementById("missionText").textContent="Car deggariki vellu, tarvata CAR press cheyu 🚗";beep(220,0.15);}}
+ document.getElementById("btnAction").textContent=state.driving?"DIGU":"CAR";}
+function restart(){state.score=0;state.coins=0;state.stars=0;state.mission=0;state.phase="pickup";state.speed=0;state.driving=false;
+ playerPos.set(-57,0,44);carPos.set(-60,0,38);carHeading=0;playerHeading=0;player.visible=true;
+ coinMeshes.forEach(function(c){c.visible=true;});
+ document.getElementById("score").textContent="0";document.getElementById("coins").textContent="0";updateStars();setMissionUI();}
+function inputVec(){var x=joy.x,y=joy.y;
+ if(keys["arrowleft"]||keys["a"])x-=1;if(keys["arrowright"]||keys["d"])x+=1;
+ if(keys["arrowup"]||keys["w"])y-=1;if(keys["arrowdown"]||keys["s"])y+=1;
+ var l=Math.hypot(x,y);if(l>1){x/=l;y/=l;}return{x:x,y:y};}
+function step(dt){if(!state.started||state.paused)return;state.time+=dt;
+ var iv=inputVec();
+ // traffic
+ traffic.forEach(function(t){t.x+=t.dir*t.speed*dt;if(t.x>118)t.x=-118;if(t.x<-118)t.x=118;
+  t.mesh.position.set(t.x,0,t.z);t.mesh.rotation.y=t.dir>0?Math.PI/2:-Math.PI/2;});
+ if(state.driving){
+  var gas=(keys["arrowup"]||keys["w"]||touchGas)?1:0,brake=(keys["arrowdown"]||keys["s"]||touchBrake||keys[" "])?1:0;
+  if(joy.y<-0.25)gas=1;if(joy.y>0.45)brake=1;
+  var maxF=34,maxR=-11;
+  if(gas)state.speed+=22*dt;else if(brake)state.speed-=(state.speed>1?34:14)*dt;
+  else state.speed-=state.speed*0.7*dt;
+  state.speed=Math.max(maxR,Math.min(maxF,state.speed));
+  var steer=iv.x;if(Math.abs(state.speed)>0.4)carHeading-=steer*1.55*dt*Math.sign(state.speed)*Math.min(1,Math.abs(state.speed)/10);
+  carPos.x+=Math.sin(carHeading)*state.speed*dt;carPos.z+=Math.cos(carHeading)*state.speed*dt;
+  carPos.x=Math.max(-BOUND,Math.min(BOUND,carPos.x));carPos.z=Math.max(-BOUND,Math.min(BOUND,carPos.z));
+  if(resolve(carPos,1.7)&&Math.abs(state.speed)>9){state.speed*=0.25;if(state.stars<5){state.stars++;updateStars();}beep(140,0.25);}
+  traffic.forEach(function(t){if(Math.hypot(carPos.x-t.x,carPos.z-t.z)<3.6&&Math.abs(state.speed)>8){
+   state.speed*=0.3;if(state.stars<5){state.stars++;updateStars();}beep(120,0.3);}});
+  playerPos.copy(carPos);
+ }else{
+  state.speed=0;
+  var moving=Math.hypot(iv.x,iv.y)>0.12;
+  if(moving){var target=Math.atan2(iv.x,-iv.y)+Math.PI; // screen-relative-ish heading
+   playerHeading=target;var sp=9;
+   playerPos.x+=Math.sin(playerHeading)*sp*dt*Math.hypot(iv.x,iv.y);
+   playerPos.z+=Math.cos(playerHeading)*sp*dt*Math.hypot(iv.x,iv.y);
+   playerPos.x=Math.max(-BOUND,Math.min(BOUND,playerPos.x));playerPos.z=Math.max(-BOUND,Math.min(BOUND,playerPos.z));
+   resolve(playerPos,0.8);walkPhase+=dt*11;}
+  var u=player.userData,sw=moving?Math.sin(walkPhase)*0.55:0;
+  u.legL.rotation.x=sw;u.legR.rotation.x=-sw;u.armL.rotation.x=-sw;u.armR.rotation.x=sw;
+ }
+ car.position.copy(carPos);car.rotation.y=carHeading;
+ player.position.copy(playerPos);player.rotation.y=playerHeading;
+ // coins
+ coinMeshes.forEach(function(c){if(!c.visible)return;c.rotation.z+=dt*3;
+  if(Math.hypot(playerPos.x-c.position.x,playerPos.z-c.position.z)<2.6){c.visible=false;state.coins++;addScore(20);
+   document.getElementById("coins").textContent=state.coins;beep(990,0.12);}});
+ // mission
+ var t=missionTarget(),dist=Math.hypot(playerPos.x-t[0],playerPos.z-t[1]);
+ document.getElementById("dist").textContent="📍 "+Math.round(dist)+" m";
+ if(dist<4.2){var m=MISSIONS[state.mission%MISSIONS.length];
+  if(state.phase==="pickup"){state.phase="drop";addScore(30);beep(760,0.18);}
+  else{addScore(m.reward);state.phase="pickup";state.mission++;if(state.stars>0){state.stars--;updateStars();}beep(1180,0.3);}
+  setMissionUI();}
+ beaconRing.rotation.z+=dt*1.5;beacon.material.opacity=0.2+0.12*Math.sin(state.time*4);
+ // zone banner
+ var z=zoneOf(playerPos.x,playerPos.z);
+ if(z!==state.zone){state.zone=z;var el=document.getElementById("zone");el.textContent=z;el.style.opacity=1;
+  clearTimeout(step._zt);step._zt=setTimeout(function(){el.style.opacity=0;},1800);}
+ document.getElementById("speed").textContent=Math.round(Math.abs(state.speed)*3.2)+" km/h";
+ // camera follow
+ var focus=state.driving?carPos:playerPos,head=state.driving?carHeading:playerHeading;
+ var back=state.camMode===0?(state.driving?17:13):(state.driving?26:19),up=state.camMode===0?(state.driving?8:6.5):14;
+ var cx=focus.x-Math.sin(head)*back,cz=focus.z-Math.cos(head)*back;
+ camera.position.x+=(cx-camera.position.x)*Math.min(1,dt*4);
+ camera.position.y+=(up-camera.position.y)*Math.min(1,dt*4);
+ camera.position.z+=(cz-camera.position.z)*Math.min(1,dt*4);
+ camera.lookAt(focus.x,2,focus.z);
+ drawMinimap();
+}
+function drawMinimap(){var cv=document.getElementById("minimap"),g=cv.getContext("2d");
+ function mx(x){return (x+115)/230*112;}function mz(z){return (z+115)/230*112;}
+ g.fillStyle="#63b45e";g.fillRect(0,0,112,112);
+ g.fillStyle="#e8c47c";g.fillRect(mx(20),0,112-mx(20),112);
+ g.fillStyle="#d9c9c0";g.fillRect(0,mz(20),mx(-20),112-mz(20));
+ g.fillStyle="#2e9fd8";g.fillRect(0,mz(108),mx(-20),112-mz(108));
+ g.fillStyle="#3c4148";g.fillRect(0,mz(-7),112,7);g.fillRect(mx(-66),0,6,112);g.fillRect(mx(56),0,6,112);
+ var t=missionTarget();g.fillStyle=state.phase==="pickup"?"#00ff88":"#ffaa00";
+ g.beginPath();g.arc(mx(t[0]),mz(t[1]),5,0,7);g.fill();
+ g.fillStyle="#ff2e97";g.beginPath();g.arc(mx(playerPos.x),mz(playerPos.z),4,0,7);g.fill();
+ g.strokeStyle="#fff";g.lineWidth=2;g.stroke();
+ g.fillStyle="#fff";g.font="bold 9px Arial";g.fillText("CITY",4,104);g.fillText("VILLAGE",4,12);g.fillText("YEDARI",76,12);}
+function init(){scene=new THREE.Scene();
+ camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,0.1,400);
+ camera.position.set(-57,7,31);
+ renderer=new THREE.WebGLRenderer({antialias:true});
+ renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5)); // low-frame: capped pixels, 4GB phone smooth
+ renderer.setSize(innerWidth,innerHeight);renderer.domElement.className="gl";
+ document.getElementById("game").appendChild(renderer.domElement);
+ buildMap();player=makePlayer();car=makeCar(0xffd94d);
+ car.position.copy(carPos);player.position.copy(playerPos);setMissionUI();drawMinimap();
+ clock=new THREE.Clock();
+ (function loop(){requestAnimationFrame(loop);var dt=Math.min(clock.getDelta(),0.05);step(dt);renderer.render(scene,camera);})();
+ addEventListener("resize",function(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+ // QC / spawn params: ?auto=1&zone=city|village|desert&drive=1
+ var q=new URLSearchParams(location.search);
+ if(q.get("zone")==="village"){playerPos.set(-50,0,-34);carPos.set(-56,0,-27);playerHeading=Math.PI;}
+ if(q.get("zone")==="desert"){playerPos.set(50,0,18);carPos.set(57,0,25);}
+ if(q.get("zone")==="city"){playerPos.set(-57,0,44);carPos.set(-60,0,38);}
+ player.position.copy(playerPos);car.position.copy(carPos);
+ camera.position.set(playerPos.x-Math.sin(playerHeading)*13,6.5,playerPos.z-Math.cos(playerHeading)*13);camera.lookAt(playerPos.x,2,playerPos.z);
+ if(q.get("auto")==="1")startGame();
+ if(q.get("drive")==="1"&&state.started){playerPos.copy(carPos);toggleCar();state.speed=14;}
+ window.__julieCityTest={state:state,start:startGame,toggleCar:toggleCar,restart:restart,
+  playerPos:playerPos,carPos:carPos,zoneOf:zoneOf,missions:MISSIONS,
+  teleport:function(x,z){playerPos.set(x,0,z);if(state.driving)carPos.set(x,0,z);}};
+}
+function startGame(){if(state.started)return;state.started=true;
+ document.getElementById("start").style.display="none";setMissionUI();beep(880,0.15);}
+document.getElementById("startBtn").addEventListener("click",startGame);
+function setPaused(p){state.paused=p;document.getElementById("paused").style.display=p?"flex":"none";
+ document.getElementById("pauseBtn").textContent=p?"▶ Resume":"⏸ Pause";}
+document.getElementById("pauseBtn").addEventListener("click",function(){setPaused(!state.paused);});
+document.getElementById("resumeBtn").addEventListener("click",function(){setPaused(false);});
+document.getElementById("restartBtn").addEventListener("click",function(){restart();setPaused(false);});
+document.getElementById("soundBtn").addEventListener("click",function(){state.sound=!state.sound;this.textContent=state.sound?"🔊":"🔇";});
+document.getElementById("btnAction").addEventListener("touchstart",function(e){e.preventDefault();toggleCar();},{passive:false});
+document.getElementById("btnAction").addEventListener("click",toggleCar);
+document.getElementById("btnCam").addEventListener("click",function(){state.camMode=1-state.camMode;beep(520,0.1);});
+function hold(id,set){var el=document.getElementById(id);
+ el.addEventListener("touchstart",function(e){e.preventDefault();set(true);},{passive:false});
+ el.addEventListener("touchend",function(e){e.preventDefault();set(false);},{passive:false});
+ el.addEventListener("mousedown",function(){set(true);});el.addEventListener("mouseup",function(){set(false);});}
+hold("btnGas",function(v){touchGas=v;});hold("btnBrake",function(v){touchBrake=v;});
+var joyEl=document.getElementById("joy"),knob=document.getElementById("joyKnob"),joyId=null;
+function joyMove(e){var r=joyEl.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+ var t=e.touches?e.touches[0]:e,dx=(t.clientX-cx)/(r.width/2),dy=(t.clientY-cy)/(r.height/2);
+ var l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l;}joy.x=dx;joy.y=dy;
+ knob.style.left=(39+dx*36)+"px";knob.style.top=(39+dy*36)+"px";}
+joyEl.addEventListener("touchstart",function(e){e.preventDefault();joyMove(e);},{passive:false});
+joyEl.addEventListener("touchmove",function(e){e.preventDefault();joyMove(e);},{passive:false});
+joyEl.addEventListener("touchend",function(){joy.x=0;joy.y=0;knob.style.left="39px";knob.style.top="39px";});
+joyEl.addEventListener("mousedown",function(e){joyId=1;joyMove(e);});
+addEventListener("mousemove",function(e){if(joyId)joyMove(e);});
+addEventListener("mouseup",function(){joyId=null;joy.x=0;joy.y=0;knob.style.left="39px";knob.style.top="39px";});
+addEventListener("keydown",function(e){keys[e.key.toLowerCase()]=true;
+ if(e.key.toLowerCase()==="e")toggleCar();
+ if(e.key.toLowerCase()==="c")state.camMode=1-state.camMode;
+ if(e.key.toLowerCase()==="p")setPaused(!state.paused);
+ if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].indexOf(e.key)>=0)e.preventDefault();});
+addEventListener("keyup",function(e){keys[e.key.toLowerCase()]=false;});
+init();
+</script></body></html>
+`;
+}
+
+
+// ===== CAT RUN RUNNER BOX (Ajju 2026-12-24) =====
+// "Vere types of games Julie tho cheyinchu, Code Puzzle tho, screen same
+// real games laaga undali, bot developers laga kakunda. Temple Run laga
+// cat run. Graphics same as it is, ey mathram thaggakudadhu."
+// Original art only (Temple Run assets/names NEVER). Detailed animated cat
+// (ears/tail/whiskers/paws/run-cycle/jump/slide, colour choice), dogs chase
+// at start, 3-lane endless runner swipe+keyboard, temple jungle -> village
+// -> city street -> yedari segments, torches/statues/pillars/arches, coins/
+// fish/gems, magnet/shield/speed, near-miss, countdown/pause/game-over/best.
+// Code Puzzle sealed boxes: runner-engine, cat box, track-segment boxes
+// (temple/village/city/yedari), obstacle+coin spawner, UI dress. Green only
+// fully working; checklist gate pass avvakunda ready claim ledhu.
+// Divya-built box; Julie-herself order-only proof separate, phone proof final.
+function isCatRunOrder(order) {
+  const t = orderText(order);
+  if (/\b(snake|shop|kirana|rental|booking)\b/i.test(t)) return false;
+  return /(cat\s*run|temple\s*run|runner\s*game|endless\s*runner|parugetthu|running\s*game)/i.test(t)
+    && /\b(game|app|play|build|cheyu|cheyinchu|design|run)\b/i.test(t);
+}
+function catRunCheck(html) {
+  const s = String(html || ""); const errors = [];
+  const need = [["start", /id="startBtn"/], ["pause", /id="pauseBtn"/], ["restart", /id="restartBtn"/],
+    ["score", /id="score"/], ["coins", /id="coins"/], ["countdown", /id="count"/],
+    ["gameover", /GAME OVER/], ["cat", /buildCat/], ["dogs", /buildDog/],
+    ["temple", /TEMPLE JUNGLE/], ["village", /VILLAGE/], ["city", /CITY NIGHT/], ["yedari", /YEDARI/],
+    ["lanes", /LANES/], ["jump", /doJump/], ["slide", /doSlide/], ["swipe", /touchstart/],
+    ["keyboard", /keydown/], ["powerups", /magnet/], ["near-miss", /Near miss/],
+    ["pixel-cap", /setPixelRatio/], ["shadows", /shadowMap\.enabled=true/],
+    ["logic-hook", /__catRunTest/], ["kenney-note", /Kenney/], ["best", /catRunBest/], ["levels", /LVLDIST/], ["beach", /BEACH/], ["lvlbar", /lvlbar/], ["adaptive", /adaptQuality/]];
+  for (const [label, re] of need) if (!re.test(s)) errors.push("missing " + label);
+  if (/\btemple run\b/i.test(s.replace(/<script[\s\S]*?<\/script>/gi, " "))) errors.push("temple run name in UI");
+  if (/\b(backend|frontend|database|server connected)\b/i.test(s.replace(/<script[\s\S]*?<\/script>/gi, " "))) errors.push("technical word in UI");
+  return { ok: !errors.length, errors };
+}
+function catRunHtml() {
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Cat Run — Temple Jungle Runner</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#1a2e1a;font-family:Georgia,'Times New Roman',serif;color:#fff}
+#game{position:fixed;inset:0}canvas.gl{display:block}
+.hud{position:fixed;z-index:5;text-shadow:0 2px 8px rgba(0,0,0,.7)}
+#topbar{top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+.pill{background:linear-gradient(180deg,rgba(60,40,18,.78),rgba(30,20,8,.78));border:2px solid rgba(255,205,110,.65);border-radius:14px;padding:6px 12px;font-weight:bold;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+#score{font-size:20px;color:#ffe9b0}
+#coins{color:#ffd94d}#dist{color:#bfe8ff;font-size:13px}
+#pauseBtn{pointer-events:auto;cursor:pointer;color:#fff;font-family:inherit}
+#zone{top:74px;left:50%;transform:translateX(-50%);font-size:25px;font-weight:900;letter-spacing:3px;opacity:0;transition:opacity .5s;pointer-events:none;color:#ffe9b0;text-align:center}
+#power{top:112px;left:50%;transform:translateX(-50%);display:flex;gap:8px;pointer-events:none}
+.pw{display:none;background:rgba(20,30,50,.7);border:1.5px solid #8fd8ff;border-radius:10px;padding:3px 9px;font-size:12px;font-weight:bold}
+#lvlwrap{top:64px;left:50%;transform:translateX(-50%);width:min(62vw,340px);text-align:center;pointer-events:none}
+#lvlname{font-size:13px;font-weight:900;letter-spacing:2px;color:#ffe9b0}
+#lvlbarbg{height:9px;background:rgba(0,0,0,.55);border:1.5px solid rgba(255,205,110,.8);border-radius:6px;overflow:hidden;margin-top:3px}
+#lvlbar{height:100%;width:0%;background:linear-gradient(90deg,#ffb340,#ffd94d,#7CFC9A);border-radius:6px}
+#levels{display:flex;gap:9px;margin-top:16px}
+.lvlbtn{width:52px;height:52px;border-radius:14px;border:3px solid rgba(255,255,255,.45);background:rgba(40,26,10,.75);color:#ffe9b0;font-family:inherit;font-weight:900;font-size:15px;cursor:pointer}
+.lvlbtn.sel{border-color:#ffd94d;background:rgba(140,80,10,.9);transform:scale(1.12)}
+.lvlbtn.lock{opacity:.38}
+#nearmiss{top:38%;left:50%;transform:translate(-50%,-50%);font-size:22px;font-weight:900;color:#ffd94d;opacity:0;pointer-events:none;transition:opacity .3s}
+.screen{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;background:radial-gradient(ellipse at 50% 30%,rgba(255,170,60,.22),rgba(8,20,10,.55) 70%)}
+h1{font-size:64px;letter-spacing:4px;color:#ffdf8a;text-shadow:0 4px 0 #8a4d12,0 8px 26px rgba(0,0,0,.8);line-height:1}
+h1 .cat{color:#ffb347}
+.sub{font-size:16px;color:#ffeec9;margin:10px 0 4px;text-shadow:0 2px 8px #000}
+.bigbtn{margin-top:18px;background:linear-gradient(180deg,#ffb340,#e07b12);border:3px solid #ffe2a0;color:#fff;font-family:inherit;font-size:26px;font-weight:900;letter-spacing:2px;padding:14px 54px;border-radius:18px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.55),inset 0 2px 0 rgba(255,255,255,.5)}
+.bigbtn:active{transform:scale(.96)}
+.smallbtn{margin-top:10px;background:rgba(40,26,10,.8);border:2px solid rgba(255,205,110,.7);color:#ffe9b0;font-family:inherit;font-size:16px;font-weight:bold;padding:9px 26px;border-radius:13px;cursor:pointer}
+#colors{display:flex;gap:12px;margin-top:16px}
+.swatch{width:44px;height:44px;border-radius:50%;border:3px solid rgba(255,255,255,.45);cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.5)}
+.swatch.sel{border-color:#ffd94d;transform:scale(1.18)}
+.howto{margin-top:18px;font-size:14px;color:#fff3d6;line-height:1.9;text-shadow:0 2px 6px #000}
+#bestLine{margin-top:12px;color:#ffd94d;font-weight:bold}
+#count{position:fixed;inset:0;z-index:9;display:none;align-items:center;justify-content:center;font-size:110px;font-weight:900;color:#ffdf8a;text-shadow:0 6px 0 #8a4d12,0 12px 34px rgba(0,0,0,.85);pointer-events:none}
+#over{display:none}
+#overBox{background:linear-gradient(180deg,rgba(70,45,18,.92),rgba(35,22,8,.94));border:3px solid rgba(255,205,110,.8);border-radius:22px;padding:26px 40px;box-shadow:0 16px 44px rgba(0,0,0,.7)}
+#over h2{font-size:36px;color:#ffdf8a;letter-spacing:2px}
+#finalStats{font-size:19px;line-height:1.9;margin-top:8px;color:#fff3d6}
+#newBest{color:#ffd94d;font-weight:900;display:none}
+#loading{position:fixed;inset:0;z-index:20;background:#12240f;display:flex;align-items:center;justify-content:center;font-size:20px;color:#ffe9b0}
+</style></head><body>
+<div id="game"></div>
+<div id="loading">Cat Run load avthundhi...</div>
+<div class="hud" id="topbar">
+  <div class="pill"><span id="score">0</span><br><span id="dist">0 m</span></div>
+  <div class="pill"><span id="coins">Coins 0</span></div>
+  <button class="pill" id="pauseBtn">Pause</button>
+</div>
+<div class="hud" id="lvlwrap"><div id="lvlname">LEVEL 1 · TEMPLE JUNGLE</div><div id="lvlbarbg"><div id="lvlbar"></div></div></div>
+<div class="hud" id="zone"></div>
+<div class="hud" id="power"><span class="pw" id="pwMagnet">MAGNET</span><span class="pw" id="pwShield">SHIELD</span><span class="pw" id="pwSpeed">SPEED</span></div>
+<div class="hud" id="nearmiss">Near miss +50</div>
+<div id="count">3</div>
+<div class="screen" id="menu">
+  <h1><span class="cat">CAT</span> RUN</h1>
+  <div class="sub">5 levels: Temple Jungle, Village, City Night, Yedari, Beach — aagakunda parugetthu!</div>
+  <div id="colors">
+    <div class="swatch sel" data-c="0" style="background:#f08c2e"></div>
+    <div class="swatch" data-c="1" style="background:#8d99ae"></div>
+    <div class="swatch" data-c="2" style="background:#2e2a33"></div>
+    <div class="swatch" data-c="3" style="background:#f5efe2"></div>
+    <div class="swatch" data-c="4" style="background:#e86a92"></div>
+  </div>
+  <div id="levels"></div>
+  <button class="bigbtn" id="startBtn">PLAY</button>
+  <div id="bestLine">Best score: 0</div>
+  <div class="howto">Swipe left / right — lane marchu<br>Swipe up — jump &nbsp;·&nbsp; Swipe down — slide<br>Coins, fish, gems collect cheyu. Dogs nunchi thappinchuko!</div>
+</div>
+<div class="screen" id="over">
+  <div id="overBox">
+    <h2>GAME OVER</h2>
+    <div id="newBest">KOTTHA BEST!</div>
+    <div id="finalStats"></div>
+    <button class="bigbtn" id="restartBtn">MALLI AADU</button><br>
+    <button class="smallbtn" id="homeBtn">Home</button>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+// Kenney CC0 asset box note: registry lo Car/City/Nature/Town kits unnayi;
+// ee runner lo coded detailed models (cat run-cycle animation kosam).
+var Q={};location.search.replace(/[?&]([^=&]+)=([^&]*)/g,function(m,k,v){Q[k]=v;});
+function boot(){
+if(!window.THREE){var s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js";s.onload=main;document.body.appendChild(s);return;}
+main();
+}
+function main(){
+document.getElementById("loading").style.display="none";
+var renderer=new THREE.WebGLRenderer({antialias:true});
+var PR=Math.min(devicePixelRatio||1,1.35);renderer.setPixelRatio(PR);
+var fpsEMA=60,fpsFrames=0,fpsTime=0,quality=2;window.__fps=0;
+function adaptQuality(dt){fpsFrames++;fpsTime+=dt;if(fpsTime>=1.2){var fps=fpsFrames/fpsTime;window.__fps=Math.round(fps);fpsEMA=fpsEMA*0.5+fps*0.5;fpsFrames=0;fpsTime=0;
+if(fpsEMA<42&&quality>0){quality--;if(quality===1){PR=Math.min(PR,1.1);renderer.setPixelRatio(PR);}else{PR=1;renderer.setPixelRatio(1);renderer.shadowMap.enabled=false;scene.traverse(function(o){if(o.material)o.material.needsUpdate=true;});}}
+else if(fpsEMA>57&&quality<2){quality++;PR=Math.min(devicePixelRatio||1,quality===2?1.35:1.1);renderer.setPixelRatio(PR);if(!renderer.shadowMap.enabled){renderer.shadowMap.enabled=true;scene.traverse(function(o){if(o.material)o.material.needsUpdate=true;});}}}}
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.domElement.className="gl";
+document.getElementById("game").appendChild(renderer.domElement);
+var scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9fd4e8);
+scene.fog=new THREE.Fog(0xa8d4c4,24,92);
+var camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,0.1,130);
+var hemi=new THREE.HemisphereLight(0xcfeeff,0x3d5c2c,0.72);scene.add(hemi);
+var sun=new THREE.DirectionalLight(0xffe0a8,1.08);
+sun.position.set(-14,26,10);sun.castShadow=true;
+sun.shadow.mapSize.set(768,768);
+sun.shadow.camera.left=-22;sun.shadow.camera.right=22;sun.shadow.camera.top=26;sun.shadow.camera.bottom=-14;sun.shadow.camera.far=80;
+scene.add(sun);scene.add(sun.target);
+// sky dome gradient + sun glow + light shafts (god-ray feel)
+function canvasTex(w,h,fn){var c=document.createElement("canvas");c.width=w;c.height=h;fn(c.getContext("2d"),w,h);var t=new THREE.CanvasTexture(c);return t;}
+var skyTex=canvasTex(64,256,function(g,w,h){var gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,"#3d8fd1");gr.addColorStop(0.45,"#9fd4e8");gr.addColorStop(0.75,"#ffe3b0");gr.addColorStop(1,"#ffb37a");g.fillStyle=gr;g.fillRect(0,0,w,h);});
+var sky=new THREE.Mesh(new THREE.SphereGeometry(220,20,14),new THREE.MeshBasicMaterial({map:skyTex,side:THREE.BackSide,fog:false}));
+scene.add(sky);
+var glowTex=canvasTex(128,128,function(g){var gr=g.createRadialGradient(64,64,4,64,64,64);gr.addColorStop(0,"rgba(255,240,200,1)");gr.addColorStop(0.35,"rgba(255,190,90,.55)");gr.addColorStop(1,"rgba(255,170,60,0)");g.fillStyle=gr;g.fillRect(0,0,128,128);});
+function glowSprite(scale,opacity){var m=new THREE.SpriteMaterial({map:glowTex,transparent:true,opacity:opacity,depthWrite:false});var sp=new THREE.Sprite(m);sp.scale.set(scale,scale,1);return sp;}
+var sunGlow=glowSprite(90,0.95);sunGlow.position.set(-70,58,-160);scene.add(sunGlow);
+var shafts=[];
+for(var si=0;si<6;si++){var sh=new THREE.Mesh(new THREE.PlaneGeometry(3.5+si,60),new THREE.MeshBasicMaterial({color:0xfff2c8,transparent:true,opacity:0.05,depthWrite:false,side:THREE.DoubleSide}));
+sh.position.set(-16+si*7,22,-40-si*9);sh.rotation.z=0.5;scene.add(sh);shafts.push(sh);}
+var clouds=[];
+for(var ci=0;ci<9;ci++){var cl=new THREE.Group();var cm=new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:0.88});
+for(var cj=0;cj<4;cj++){var cs=new THREE.Mesh(new THREE.SphereGeometry(2.4-cj*0.35,10,8),cm);cs.position.set(cj*2.6-4,cj%2*0.7,0);cs.scale.y=0.55;cl.add(cs);}
+cl.position.set(-55+Math.random()*110,30+Math.random()*16,-50-Math.random()*90);scene.add(cl);clouds.push(cl);}
+// textures
+function noiseTex(base,spots,n){return canvasTex(256,256,function(g,w,h){g.fillStyle=base;g.fillRect(0,0,w,h);for(var i=0;i<n;i++){g.fillStyle=spots[i%spots.length];g.globalAlpha=0.25+Math.random()*0.4;var s=3+Math.random()*14;g.fillRect(Math.random()*w,Math.random()*h,s,s*0.7);}g.globalAlpha=1;});}
+var stoneTex=canvasTex(256,256,function(g,w,h){g.fillStyle="#6f675a";g.fillRect(0,0,w,h);
+for(var y=0;y<4;y++)for(var x=0;x<4;x++){var v=80+Math.random()*30;g.fillStyle="rgb("+v+","+(v-8)+","+(v-24)+")";g.fillRect(x*64+3,y*64+3,58,58);
+g.strokeStyle="rgba(60,52,40,.55)";g.lineWidth=2;g.beginPath();var cx=x*64+10+Math.random()*40,cy=y*64+8;g.moveTo(cx,cy);g.lineTo(cx+12,cy+24);g.lineTo(cx+4,cy+46);g.stroke();
+g.fillStyle="rgba(80,120,55,.22)";g.beginPath();g.arc(x*64+8+Math.random()*48,y*64+8+Math.random()*48,7+Math.random()*9,0,7);g.fill();}
+g.strokeStyle="#574e3e";g.lineWidth=5;for(var i=0;i<=4;i++){g.beginPath();g.moveTo(i*64,0);g.lineTo(i*64,h);g.stroke();g.beginPath();g.moveTo(0,i*64);g.lineTo(w,i*64);g.stroke();}});
+stoneTex.wrapS=stoneTex.wrapT=THREE.RepeatWrapping;
+var grassTex=noiseTex("#3d7a2e",["#3c7530","#67a84a","#7fbc58","#2f6126"],900);grassTex.wrapS=grassTex.wrapT=THREE.RepeatWrapping;
+var sandTex=noiseTex("#e3c07e",["#d3ab5e","#f2d79a","#c79c4e"],700);sandTex.wrapS=sandTex.wrapT=THREE.RepeatWrapping;
+var dirtTex=noiseTex("#9a7448",["#7d5c36","#b38d58","#6b4d2a"],800);dirtTex.wrapS=dirtTex.wrapT=THREE.RepeatWrapping;
+var asphaltTex=canvasTex(256,256,function(g,w,h){g.fillStyle="#33373f";g.fillRect(0,0,w,h);for(var i=0;i<700;i++){g.fillStyle=i%2?"#3d424c":"#2b2f36";g.fillRect(Math.random()*w,Math.random()*h,4,4);}g.fillStyle="#f5f0d8";for(var y=0;y<4;y++)g.fillRect(122,y*64+8,12,38);g.fillStyle="#ffd94d";g.fillRect(6,0,7,h);g.fillRect(w-13,0,7,h);});
+asphaltTex.wrapS=asphaltTex.wrapT=THREE.RepeatWrapping;
+var boardTex=canvasTex(256,256,function(g,w,h){for(var x=0;x<6;x++){g.fillStyle=x%2?"#b0854e":"#9c7440";g.fillRect(x*43,0,41,h);g.strokeStyle="rgba(70,45,20,.8)";g.strokeRect(x*43,0,41,h);for(var i=0;i<6;i++){g.beginPath();g.moveTo(x*43+4,Math.random()*h);g.lineTo(x*43+38,Math.random()*h);g.stroke();}}});
+boardTex.wrapS=boardTex.wrapT=THREE.RepeatWrapping;
+function buildingTex(base,win){return canvasTex(128,256,function(g,w,h){g.fillStyle=base;g.fillRect(0,0,w,h);
+for(var y=0;y<7;y++)for(var x=0;x<4;x++){g.fillStyle=Math.random()<0.28?"#ffe9a0":win;g.fillRect(10+x*30,14+y*34,20,24);g.strokeStyle="rgba(0,0,0,.35)";g.strokeRect(10+x*30,14+y*34,20,24);}
+g.fillStyle="rgba(0,0,0,.22)";g.fillRect(0,h-16,w,16);});}
+var bTexA=buildingTex("#f2b8c6","#3a5a78"),bTexB=buildingTex("#a8d8e8","#2e4a66"),bTexC=buildingTex("#f7e3a1","#4a5a72"),bTexD=buildingTex("#c9b8e8","#3a4468");
+var woodTex=canvasTex(128,128,function(g,w,h){g.fillStyle="#8a6238";g.fillRect(0,0,w,h);g.strokeStyle="rgba(70,45,20,.7)";for(var i=0;i<9;i++){g.beginPath();g.moveTo(0,i*15+Math.random()*5);g.bezierCurveTo(40,i*15+6,90,i*15-6,w,i*15+3);g.stroke();}});
+woodTex.wrapS=woodTex.wrapT=THREE.RepeatWrapping;
+var matCache={};function mat(c){if(!matCache[c])matCache[c]=new THREE.MeshLambertMaterial({color:c});return matCache[c];}
+var tmatCache=new WeakMap();function tmat(t){if(!tmatCache.has(t))tmatCache.set(t,new THREE.MeshLambertMaterial({map:t}));return tmatCache.get(t);}
+var geoCache={};function geo(k,make){if(!geoCache[k])geoCache[k]=make();return geoCache[k];}
+function box(w,h,d,m,x,y,z,parent,shadow){var o=new THREE.Mesh(geo("b"+w+","+h+","+d,function(){return new THREE.BoxGeometry(w,h,d);}),m);o.position.set(x||0,y||0,z||0);if(shadow!==false){o.castShadow=(w*h*d>0.55);o.receiveShadow=true;}(parent||scene).add(o);return o;}
+function cyl(rt,rb,h,m,x,y,z,parent,seg){var o=new THREE.Mesh(geo("c"+rt+","+rb+","+h+","+(seg||10),function(){return new THREE.CylinderGeometry(rt,rb,h,seg||10);}),m);o.position.set(x||0,y||0,z||0);o.castShadow=h>1.1;o.receiveShadow=true;(parent||scene).add(o);return o;}
+function sph(r,m,x,y,z,parent){var o=new THREE.Mesh(geo("s"+r,function(){return new THREE.SphereGeometry(r,13,10);}),m);o.position.set(x||0,y||0,z||0);o.castShadow=r>0.42;(parent||scene).add(o);return o;}
+var R=Math.random;
+function pick(a){return a[Math.floor(R()*a.length)];}
+// ---------- CAT ----------
+var CATCOLORS=[{body:0xd96f16,stripe:0xa85410,belly:0xffe3c2},{body:0x8d99ae,stripe:0x5f6b80,belly:0xe8edf4},{body:0x35313d,stripe:0x1d1a24,belly:0x6b6478},{body:0xf5efe2,stripe:0xd8c9ae,belly:0xffffff},{body:0xe86a92,stripe:0xc24a70,belly:0xffd9e4}];
+var cat=new THREE.Group(),catBody=new THREE.Group();cat.add(catBody);scene.add(cat);
+var catMats={};
+function buildCat(ci){
+while(catBody.children.length)catBody.remove(catBody.children[0]);
+var C=CATCOLORS[ci];
+catMats.body=mat(C.body);catMats.stripe=mat(C.stripe);catMats.belly=mat(C.belly);
+var pink=mat(0xff9db0),dark=mat(0x201a24),white=mat(0xffffff);
+var torso=sph(0.5,catMats.body,0,0.78,0.14,catBody);torso.scale.set(0.64,0.72,1.55);
+var chest=sph(0.42,catMats.body,0,0.84,-0.58,catBody);chest.scale.set(0.72,0.8,0.95);
+var hips=sph(0.42,catMats.body,0,0.8,0.72,catBody);hips.scale.set(0.74,0.78,0.85);
+var belly=sph(0.4,catMats.belly,0,0.62,-0.02,catBody);belly.scale.set(0.58,0.55,1.35);
+var saddle=sph(0.47,catMats.stripe,0,1.0,0.2,catBody);saddle.scale.set(0.56,0.36,1.35);
+// back stripes
+for(var i=0;i<6;i++){var st=box(0.42-Math.abs(i-2.5)*0.045,0.06,0.1,catMats.stripe,0,1.17-Math.abs(i-2.5)*0.035,-0.62+i*0.3,catBody);st.rotation.x=0.32;st.rotation.z=(i%2?0.1:-0.1);}
+for(var sd=-1;sd<=1;sd+=2)for(var si2=0;si2<3;si2++){var fst=box(0.05,0.2,0.09,catMats.stripe,sd*0.35,0.82,-0.25+si2*0.42,catBody);fst.rotation.z=sd*0.35;}
+var head=new THREE.Group();head.position.set(0,1.16,-1.04);catBody.add(head);catMats.head=head;
+var skull=sph(0.44,catMats.body,0,0,0,head);skull.scale.set(1.02,0.9,0.92);
+for(var ch=-1;ch<=1;ch+=2){var cheek=sph(0.2,catMats.body,ch*0.3,-0.14,-0.16,head);cheek.scale.set(0.9,0.85,0.9);}
+sph(0.21,catMats.belly,0,-0.15,-0.32,head).scale.set(1.2,0.78,0.95); // muzzle
+sph(0.09,catMats.belly,0,-0.3,-0.3,head).scale.set(1,0.7,0.8); // chin
+box(0.03,0.07,0.03,dark,0,-0.18,-0.51,head); // mouth line
+var nose=sph(0.055,pink,0,-0.05,-0.5,head);nose.scale.set(1.3,0.8,0.7);
+for(var e=-1;e<=1;e+=2){
+var ear=new THREE.Mesh(new THREE.ConeGeometry(0.2,0.52,4),catMats.body);ear.position.set(e*0.26,0.46,0.04);ear.scale.z=0.55;ear.rotation.z=-e*0.22;ear.rotation.y=Math.PI/4;ear.castShadow=true;head.add(ear);
+var inner=new THREE.Mesh(new THREE.ConeGeometry(0.11,0.34,4),pink);inner.position.set(e*0.26,0.44,-0.06);inner.scale.z=0.5;inner.rotation.z=-e*0.22;inner.rotation.y=Math.PI/4;head.add(inner);
+var eye=sph(0.09,mat(0x2e9d5f),e*0.18,0.09,-0.36,head);eye.scale.set(1,1.3,0.55);
+sph(0.032,dark,e*0.17,0.08,-0.41,head).scale.set(0.55,1.5,0.4);
+sph(0.022,white,e*0.14,0.15,-0.41,head);
+for(var wI=0;wI<3;wI++){var wh=cyl(0.006,0.006,0.42,white,e*0.34,-0.1+wI*0.05,-0.42,head,4);wh.rotation.z=Math.PI/2-e*0.16;wh.rotation.y=e*0.35;wh.castShadow=false;}
+var stripeH=box(0.07,0.05,0.3,catMats.stripe,e*0.13,0.36,-0.05,head);stripeH.rotation.x=0.4;
+}
+// collar + bell
+var collar=new THREE.Mesh(new THREE.TorusGeometry(0.34,0.055,8,20),mat(0xd92b3a));collar.position.set(0,0.95,-0.82);collar.rotation.x=1.15;collar.castShadow=true;catBody.add(collar);
+sph(0.09,new THREE.MeshLambertMaterial({color:0xffc933,emissive:0x664d00}),0,0.68,-1.05,catBody);
+// legs with pivots
+catMats.legs=[];
+var legPos=[[-0.24,-0.66],[0.24,-0.66],[-0.26,0.7],[0.26,0.7]];
+for(var li=0;li<4;li++){
+var hip=new THREE.Group();hip.position.set(legPos[li][0],0.72,legPos[li][1]);catBody.add(hip);
+var upper=cyl(0.13,0.095,0.46,catMats.body,0,-0.22,0,hip,9);
+box(0.2,0.07,0.09,catMats.stripe,0,-0.3,-0.05,hip);
+var knee=new THREE.Group();knee.position.set(0,-0.44,0);hip.add(knee);
+cyl(0.09,0.075,0.42,catMats.body,0,-0.19,0,knee,9);
+var paw=sph(0.13,catMats.belly,0,-0.4,-0.06,knee);paw.scale.set(0.95,0.62,1.35);
+for(var toe=-1;toe<=1;toe++)box(0.025,0.03,0.07,catMats.stripe,toe*0.07,-0.44,-0.22,knee);
+if(li>=2){var thigh=sph(0.26,catMats.body,0,-0.06,0.12,hip);thigh.scale.set(0.54,1.2,1.3);}
+catMats.legs.push({hip:hip,knee:knee,front:li<2,side:legPos[li][0]<0?-1:1});
+}
+// tail chain
+catMats.tail=[];var tailBase=new THREE.Group();tailBase.position.set(0,0.9,0.95);catBody.add(tailBase);
+var parent=tailBase;
+for(var ti=0;ti<7;ti++){var seg=new THREE.Group();seg.position.set(0,ti===0?0:0.09,ti===0?0:0.2);parent.add(seg);
+var tr=0.1-Math.abs(ti-2.5)*0.009;
+var tm=sph(tr,ti%2?catMats.stripe:catMats.body,0,0.04,0.11,seg);tm.scale.set(0.92,0.92,1.45);
+catMats.tail.push(seg);parent=seg;}
+sph(0.085,catMats.belly,0,0.08,0.24,parent).scale.set(0.9,0.9,1.4);
+}
+// dogs (start chase)
+function buildDog(color){
+var g=new THREE.Group(),m=mat(color),dm=mat(0x4a3520);
+var b=sph(0.5,m,0,0.85,0.1,g);b.scale.set(0.8,0.8,1.5);
+var h=sph(0.36,m,0,1.15,-0.85,g);h.scale.set(0.9,0.9,1);
+box(0.34,0.26,0.5,m,0,1.02,-1.25,g);sph(0.09,mat(0x1c1410),0,1.08,-1.52,g);
+for(var e=-1;e<=1;e+=2){var ear=box(0.1,0.42,0.2,dm,e*0.3,1.28,-0.75,g);ear.rotation.z=e*0.35;
+sph(0.06,mat(0x1c1410),e*0.16,1.24,-1.16,g);}
+for(var i=0;i<4;i++){var lx=i%2?0.3:-0.3,lz=i<2?-0.55:0.6;var leg=cyl(0.1,0.08,0.8,m,lx,0.42,lz,g,8);leg.name="dogleg"+i;}
+var tail=cyl(0.06,0.09,0.7,m,0,1.15,0.95,g,7);tail.rotation.x=1.0;tail.name="dogtail";
+var collar=new THREE.Mesh(new THREE.TorusGeometry(0.32,0.05,8,18),mat(0x6b4423));collar.position.set(0,1.05,-0.68);collar.rotation.x=1.2;g.add(collar);
+scene.add(g);return g;
+}
+var dogs=[buildDog(0x8a6a45),buildDog(0x5a4a3a)];
+dogs[0].position.set(-1.6,0,4.5);dogs[1].position.set(1.7,0,5.6);
+// ---------- WORLD SEGMENTS ----------
+var LANES=[-2.3,0,2.3],SEG=20,NSEG=8;
+var ZONES=["TEMPLE JUNGLE","VILLAGE","CITY NIGHT","YEDARI","BEACH"];var LVLDIST=250;
+var zoneGround=[grassTex,grassTex,dirtTex,sandTex,sandTex];
+var zonePath=[stoneTex,dirtTex,asphaltTex,sandTex,boardTex];
+var zoneSide=[0x3f7d33,0x5da244,0x565e6e,0xe8c98a,0x2ea8d8];
+var flameMats=[];
+function tree(parent,x,z,s,palm){
+var g=new THREE.Group();g.position.set(x,0,z);g.scale.set(s,s,s);parent.add(g);
+if(palm){var tr=cyl(0.14,0.22,3.6,mat(0x8a6a45),0,1.8,0,g,8);tr.rotation.z=0.1;
+for(var i=0;i<8;i++){var lf=new THREE.Mesh(new THREE.ConeGeometry(0.34,2.3,6),mat(i%2?0x2e8f4e:0x257a40));var ang=i/8*6.28;lf.position.set(Math.sin(ang)*0.95,3.85,Math.cos(ang)*0.95);lf.rotation.set(Math.cos(ang)*1.85,0,-Math.sin(ang)*1.85);lf.scale.z=0.32;lf.castShadow=true;g.add(lf);}
+sph(0.17,mat(0x6b4d2a),0.16,3.5,0.1,g);sph(0.15,mat(0x6b4d2a),-0.15,3.45,-0.08,g);
+}else{
+cyl(0.3,0.48,2.4,tmat(woodTex),0,1.2,0,g,9);
+var greens=[0x1d5527,0x22662e,0x2e7d3a,0x17451f];
+for(var j=0;j<4;j++){var c=sph(1.15-R()*0.35,mat(pick(greens)),(R()-0.5)*1.7,2.7+R()*1.3,(R()-0.5)*1.7,g);c.scale.y=0.85;}
+for(var v=0;v<1;v++){var vine=cyl(0.03,0.03,1.6,mat(0x3d7d35),(R()-0.5)*2.4,2.1,(R()-0.5)*2.4,g,5);sph(0.16,mat(0x57b25a),vine.position.x,1.35,vine.position.z,g);}
+}
+return g;
+}
+function pillar(parent,x,z,broken){
+var g=new THREE.Group();g.position.set(x,0,z);parent.add(g);
+box(1.1,0.5,1.1,tmat(stoneTex),0,0.25,0,g);
+var h=broken?1.6+R()*1.6:4.6;
+cyl(0.42,0.5,h,tmat(stoneTex),0,0.5+h/2,0,g,12);
+cyl(0.56,0.56,0.32,tmat(stoneTex),0,0.5+h+0.16,0,g,12);
+if(broken){var fallen=cyl(0.42,0.42,1.5,tmat(stoneTex),0.9,0.42,0.5,g,12);fallen.rotation.z=Math.PI/2;fallen.rotation.y=0.6;}
+var vine=cyl(0.035,0.035,h*0.8,mat(0x3d7d35),0.46,0.5+h*0.55,0.15,g,5);vine.rotation.z=0.08;
+sph(0.3,mat(0x4da34e),0.45,0.5+h*0.85,0.15,g).scale.y=0.7;
+return g;
+}
+function statue(parent,x,z){
+var g=new THREE.Group();g.position.set(x,0,z);parent.add(g);
+box(1.3,0.7,1.3,tmat(stoneTex),0,0.35,0,g);
+var body=sph(0.62,tmat(stoneTex),0,1.35,0.12,g);body.scale.set(0.85,1.05,0.95);
+sph(0.44,tmat(stoneTex),0,2.25,-0.08,g);
+for(var e=-1;e<=1;e+=2){var ear=new THREE.Mesh(new THREE.ConeGeometry(0.17,0.42,4),tmat(stoneTex));ear.position.set(e*0.28,2.72,-0.05);ear.rotation.y=Math.PI/4;ear.castShadow=true;g.add(ear);
+sph(0.07,new THREE.MeshLambertMaterial({color:0xffc933,emissive:0x775500}),e*0.17,2.3,-0.48,g);}
+box(0.5,0.16,0.2,tmat(stoneTex),0,2.02,-0.46,g);
+var tail=cyl(0.09,0.12,1.4,tmat(stoneTex),0.55,1.0,0.55,g,8);tail.rotation.x=0.7;
+sph(0.34,mat(0x4da34e),-0.4,1.9,0.3,g).scale.y=0.6;
+return g;
+}
+function torch(parent,x,z){
+var g=new THREE.Group();g.position.set(x,0,z);parent.add(g);
+cyl(0.07,0.1,1.7,tmat(woodTex),0,0.85,0,g,7);
+cyl(0.24,0.13,0.34,mat(0x4a3520),0,1.82,0,g,9);
+var fm=new THREE.MeshLambertMaterial({color:0xffa028,emissive:0xcc5e00,transparent:true,opacity:0.95});
+var flame=new THREE.Mesh(new THREE.ConeGeometry(0.21,0.72,9),fm);flame.position.set(0,2.3,0);g.add(flame);
+var core=new THREE.Mesh(new THREE.ConeGeometry(0.11,0.46,8),new THREE.MeshBasicMaterial({color:0xffe9a0}));core.position.set(0,2.24,0);g.add(core);
+var gl=glowSprite(2.6,0.55);gl.position.set(0,2.3,0);g.add(gl);
+flameMats.push({flame:flame,core:core,glow:gl,seed:R()*10});
+return g;
+}
+function house(parent,x,z){
+var g=new THREE.Group();g.position.set(x,0,z);parent.add(g);
+var wall=pick([0xf7e8c9,0xf2c9a0,0xe8f0d8,0xf7d9d9]);
+box(3.2,2.3,3,mat(wall),0,1.15,0,g);
+var roof=new THREE.Mesh(new THREE.ConeGeometry(2.7,1.5,4),mat(pick([0xb8542e,0x9c4526,0xc96a35])));roof.position.y=3.05;roof.rotation.y=Math.PI/4;roof.scale.z=0.82;roof.castShadow=true;g.add(roof);
+box(0.8,1.5,0.1,tmat(woodTex),x<0?1.62:-1.62,0.78,0,g);
+box(0.7,0.7,0.1,new THREE.MeshLambertMaterial({color:0xffe9a0,emissive:0x665511}),x<0?1.62:-1.62,1.55,0.9,g);
+box(0.7,0.7,0.1,new THREE.MeshLambertMaterial({color:0xffe9a0,emissive:0x665511}),x<0?1.62:-1.62,1.55,-0.9,g);
+cyl(0.16,0.16,0.9,mat(0x9a8a78),0.9,3.4,0.6,g,8);
+return g;
+}
+function building(parent,x,z){
+var g=new THREE.Group();g.position.set(x,0,z);parent.add(g);
+var h=6+R()*8,w=4.2+R()*1.6;
+var b=box(w,h,4.4,tmat(pick([bTexA,bTexB,bTexC,bTexD])),0,h/2,0,g);
+box(w+0.4,0.4,4.8,mat(0x6b5a4a),0,h+0.2,0,g);
+box(0.18,0.9,w*0.55,new THREE.MeshLambertMaterial({color:pick([0xff4d8d,0x22d3ee,0xffc933,0x7CFC9A]),emissive:0x552244}),x<0?w/2+0.1:-w/2-0.1,2.6,0,g);
+var awn=box(0.9,0.1,3.4,mat(pick([0xe84a5f,0x2ea8a0,0xf08c2e])),x<0?w/2+0.45:-w/2-0.45,1.95,0,g);awn.rotation.z=x<0?-0.35:0.35;
+box(0.7,0.7,0.7,mat(0xc8ccd4),x<0?w/2+0.2:-w/2-0.2,h-1.2,1.2,g);
+return g;
+}
+function cactus(parent,x,z,s){
+var g=new THREE.Group();g.position.set(x,0,z);g.scale.set(s,s,s);parent.add(g);
+var m=mat(0x2e8f57);
+cyl(0.3,0.36,2.4,m,0,1.2,0,g,10);sph(0.3,m,0,2.4,0,g);
+for(var e=-1;e<=1;e+=2){var arm=cyl(0.17,0.17,0.9,m,e*0.52,1.5,0,g,8);arm.rotation.z=e*0.9;
+cyl(0.16,0.16,0.85,m,e*0.82,1.95,0,g,8);sph(0.16,m,e*0.82,2.38,0,g);}
+sph(0.13,mat(0xff6b9d),0,2.78,0,g);
+return g;
+}
+function rock(parent,x,z,s,c){
+var r=new THREE.Mesh(new THREE.DodecahedronGeometry(s,0),mat(c||0x8d8578));
+r.position.set(x,s*0.55,z);r.rotation.set(R()*3,R()*3,R()*3);r.castShadow=true;r.receiveShadow=true;parent.add(r);return r;
+}
+function lamp(parent,x,z){
+var g=new THREE.Group();g.position.set(x,0,z);parent.add(g);
+cyl(0.06,0.09,3.4,mat(0x3a4250),0,1.7,0,g,7);
+var arm=box(1.0,0.09,0.09,mat(0x3a4250),x<0?0.45:-0.45,3.4,0,g);
+sph(0.17,new THREE.MeshLambertMaterial({color:0xfff2c8,emissive:0xaa8833}),x<0?0.9:-0.9,3.32,0,g);
+var gl=glowSprite(1.9,0.4);gl.position.set(x<0?0.9:-0.9,3.32,0);g.add(gl);
+return g;
+}
+var segments=[],zoneMats={};
+function makeSegment(idx){
+var g=new THREE.Group();scene.add(g);
+var seg={g:g,idx:idx,zone:0,props:new THREE.Group()};
+g.add(seg.props);
+seg.groundL=box(26,0.2,SEG,mat(0x4e8f3a),-17.4,-0.12,0,g,false);seg.groundL.receiveShadow=true;
+seg.groundR=box(26,0.2,SEG,mat(0x4e8f3a),17.4,-0.12,0,g,false);seg.groundR.receiveShadow=true;
+seg.path=box(8.6,0.24,SEG,tmat(stoneTex),0,-0.1,0,g,false);seg.path.receiveShadow=true;
+seg.edgeL=box(0.55,0.5,SEG,tmat(stoneTex),-4.55,0.12,0,g);
+seg.edgeR=box(0.55,0.5,SEG,tmat(stoneTex),4.55,0.12,0,g);
+segments.push(seg);return seg;
+}
+function dressSegment(seg,zone){
+seg.zone=zone;
+while(seg.props.children.length)seg.props.remove(seg.props.children[0]);
+if(flameMats.length>90)flameMats=flameMats.filter(function(f){var o=f.flame;while(o.parent)o=o.parent;return o===scene;});
+if(!zoneMats[zone]){var gt=zoneGround[zone].clone();gt.needsUpdate=true;gt.repeat.set(7,5);
+var pt=zonePath[zone].clone();pt.needsUpdate=true;pt.repeat.set(zone===2?1:3,8);
+zoneMats[zone]={g:tmat(gt),p:tmat(pt)};}
+seg.groundL.material=zoneMats[zone].g;seg.groundR.material=zoneMats[zone].g;
+seg.path.material=zoneMats[zone].p;
+seg.edgeL.material=mat(zoneSide[zone]);seg.edgeR.material=mat(zoneSide[zone]);
+var p=seg.props;
+for(var side=-1;side<=1;side+=2){
+for(var i=0;i<4;i++){
+var z=-SEG/2+2.5+i*5+R()*2.2,x=side*(6.4+R()*4.5);
+if(zone===0){
+if(i===0&&R()<0.75)pillar(p,side*5.6,z,R()<0.45);
+else if(R()<0.22)statue(p,side*6.1,z);
+else tree(p,x,z,1+R()*0.7,R()<0.3);
+if(i%2===0)torch(p,side*5.05,z+1.6);
+if(R()<0.6)rock(p,side*(5.4+R()*2),z+2,0.4+R()*0.6);
+for(var bI=0;bI<1;bI++)sph(0.42+R()*0.3,mat(pick([0x3d9b4a,0x57b25a,0x2e7d3a])),side*(5.2+R()*3),0.3,z+R()*3-1.5,p).scale.y=0.75;
+}else if(zone===1){
+if(i<3)house(p,side*(8.6+R()*1.5),z);
+else tree(p,x,z,0.95+R()*0.5,R()<0.2);
+if(R()<0.7){for(var fI=0;fI<4;fI++)box(0.12,0.85,0.12,tmat(woodTex),side*5.3,0.42,z-1.8+fI*1.2,p);
+box(0.08,0.12,4.4,tmat(woodTex),side*5.3,0.68,z,p);}
+if(R()<0.5){var hay=cyl(0.65,0.65,0.9,mat(0xe8c95a),side*6.3,0.65,z+2,p,12);hay.rotation.z=Math.PI/2;}
+for(var cI=0;cI<2;cI++)box(0.14,0.55+R()*0.3,0.09,mat(0x7fbc58),side*(6+R()*3.4),0.3,z+R()*3-1.5,p);
+}else if(zone===2){
+if(i<3)building(p,side*(8.8+R()*1.2),z);
+else tree(p,side*6.2,z,0.85,true);
+if(i%2===0)lamp(p,side*5.15,z+1.4);
+if(R()<0.55){var cone=new THREE.Mesh(new THREE.ConeGeometry(0.3,0.75,10),mat(0xf06818));cone.position.set(side*4.95,0.38,z+2.4);cone.castShadow=true;p.add(cone);
+box(0.5,0.08,0.5,mat(0xf5f5f5),side*4.95,0.05,z+2.4,p);}
+}else if(zone===4){
+if(R()<0.6)tree(p,x,z,0.95+R()*0.5,true);
+else rock(p,x,z,0.35+R()*0.5,0xd8c9a8);
+for(var shI=0;shI<3;shI++)sph(0.14,mat(pick([0xffffff,0xffc9d9,0xffe9a0])),side*(5.3+R()*2.6),0.12,z+R()*3-1.5,p).scale.y=0.5;
+}else{
+if(R()<0.65)cactus(p,x,z,0.8+R()*0.8);
+else rock(p,x,z,0.7+R()*1.1,0xb08954);
+if(i===1){var dune=sph(4.6,mat(0xdfb96e),side*13,-1.7,z,p);dune.scale.set(1.4,0.55,1);}
+if(i===2){box(0.14,2.2,0.14,tmat(woodTex),side*5.2,1.1,z+1.5,p);
+box(1.5,0.65,0.1,mat(0x2e6b8f),side*5.2,2.15,z+1.5,p);}
+for(var sI=0;sI<3;sI++)sph(0.22,mat(0xc7a35e),side*(5.3+R()*3),0.14,z+R()*3-1.5,p).scale.y=0.55;
+}
+}
+}
+if(zone===0&&seg.idx%2===0){
+pillar(p,-5.4,-7.5,false);pillar(p,5.4,-7.5,false);
+box(12.4,0.85,1.15,tmat(stoneTex),0,5.55,-7.5,p);
+box(10.6,0.5,0.9,tmat(stoneTex),0,6.2,-7.5,p);
+for(var aI=0;aI<7;aI++){cyl(0.03,0.03,1.1+R()*0.9,mat(0x2e7d3a),-4.4+aI*1.45,4.6,-7.2,p,5);
+sph(0.24,mat(0x3d9b4a),-4.4+aI*1.45,4.05-R()*0.5,-7.2,p).scale.y=0.75;}
+torch(p,-4.95,-6.2);torch(p,4.95,-6.2);
+}
+if(zone!==2&&zone!==4){for(var tI=0;tI<3;tI++){var bx=(tI%2?1:-1)*(17+R()*9),bz=-9+tI*3.6+R()*2;
+var bg=sph(3.6+R()*2,mat(zone===3?0xd8b271:0x2a6b35),bx,2.6,bz,p);bg.scale.y=1.25;
+cyl(0.35,0.55,3.2,tmat(woodTex),bx,1.4,bz,p,7);}}
+if(zone===0&&seg.idx%3===1){var wf=box(2.6,7.5,0.3,new THREE.MeshLambertMaterial({color:0x7fd4f2,transparent:true,opacity:0.82,emissive:0x1a4a66}),-11.5,3.4,-4,p,false);
+box(5.5,8.5,3,mat(0x5d6b52),-14.5,3.6,-4,p);box(4.2,0.35,3.4,mat(0xbfeaff),-11.3,0.2,-4,p,false);
+for(var fb=0;fb<5;fb++)sph(0.32,mat(0xffffff),-12.4+R()*2.4,0.32,-5.2+R()*2.4,p).scale.y=0.6;}
+if(zone===1&&seg.idx%2===0){var well=new THREE.Group();well.position.set(6.6,0,-3);p.add(well);
+cyl(0.95,1.05,0.95,tmat(stoneTex),0,0.48,0,well,14);cyl(0.8,0.8,0.12,mat(0x2ea8d8),0,0.92,0,well,14);
+cyl(0.09,0.09,2.1,tmat(woodTex),-0.95,1.05,0,well,7);cyl(0.09,0.09,2.1,tmat(woodTex),0.95,1.05,0,well,7);
+var wr=new THREE.Mesh(new THREE.ConeGeometry(1.55,0.8,4),mat(0xb8542e));wr.position.y=2.45;wr.rotation.y=Math.PI/4;wr.castShadow=true;well.add(wr);}
+if(zone===4){
+for(var side2=-1;side2<=1;side2+=2){
+var sea=box(20,0.16,SEG,new THREE.MeshLambertMaterial({color:0x1e9fd8,emissive:0x0a4466}),side2*21,0.02,0,p,false);
+for(var wi=0;wi<4;wi++)box(2.4,0.06,0.3,mat(0xeafcff),side2*(12.5+wi*2.6),0.14,-8+wi*4.6,p,false);
+for(var bi=0;bi<3;bi++){var bx2=side2*(6.6+R()*3),bz2=-8+bi*6.5+R()*2;
+tree(p,bx2,bz2,1+R()*0.4,true);
+if(bi<2){var um=new THREE.Mesh(new THREE.ConeGeometry(1.35,0.55,10),mat(pick([0xff4d6d,0xffc933,0x22c3aa,0xff7b3a])));um.position.set(side2*6.1,1.85,bz2+2.6);um.castShadow=true;p.add(um);
+cyl(0.045,0.045,1.9,mat(0xf5f0e0),side2*6.1,0.95,bz2+2.6,p,6);
+box(0.85,0.09,1.9,mat(pick([0xff8fab,0x4dd0e1,0xffd94d])),side2*6.9,0.16,bz2+2.7,p,false);}
+}
+if(seg.idx%2===0){var boat=new THREE.Group();boat.position.set(side2*14.5,0.25,-4);boat.rotation.y=side2*0.5;p.add(boat);
+box(1.5,0.7,4.4,mat(0xe84a5f),0,0.35,0,boat);cyl(0.07,0.07,3.6,tmat(woodTex),0,2.2,0,boat,7);
+var sail=new THREE.Mesh(new THREE.ConeGeometry(1.15,2.9,3),mat(0xffffff));sail.position.set(0,2.3,0.75);sail.scale.x=0.14;sail.castShadow=true;boat.add(sail);}
+}
+}
+// distant hills per segment
+if(zone!==2){var hill=sph(13,mat(zone===3?0xe0bd7d:0x4a7d42),-30,-4.5,-6,p);hill.scale.set(1.3,0.5,1);
+var hill2=sph(15,mat(zone===3?0xd8b271:0x3f7040),32,-5.5,4,p);hill2.scale.set(1.3,0.5,1);}
+}
+for(var sIdx=0;sIdx<NSEG;sIdx++){var sg=makeSegment(sIdx);sg.g.position.z=-sIdx*SEG+SEG;dressSegment(sg,0);}
+// ---------- OBSTACLES / PICKUPS (pooled) ----------
+var obstacles=[],pickups=[];
+function makeObstacle(kind){
+var g=new THREE.Group();scene.add(g);var o={g:g,kind:kind,lane:0,z:0,active:false,passed:false};
+if(kind==="barrier"){
+box(2.0,1.05,0.55,tmat(stoneTex),0,0.53,0,g);
+box(2.2,0.22,0.7,tmat(stoneTex),0,1.16,0,g);
+for(var i=-1;i<=1;i++)box(0.16,0.6,0.08,mat(0x574e3e),i*0.6,0.55,0.3,g);
+sph(0.3,mat(0x4da34e),-0.8,1.32,0.1,g).scale.y=0.6;
+}else if(kind==="log"){
+var log=cyl(0.42,0.42,2.2,tmat(woodTex),0,0.42,0,g,12);log.rotation.z=Math.PI/2;
+for(var e=-1;e<=1;e+=2){var ring=cyl(0.34,0.34,0.06,mat(0xd8b98a),e*1.11,0.42,0,g,12);ring.rotation.z=Math.PI/2;}
+var br=cyl(0.09,0.13,0.9,tmat(woodTex),0.5,0.85,0,g,7);br.rotation.z=-0.7;
+sph(0.34,mat(0x57b25a),0.85,1.2,0,g).scale.y=0.75;
+}else if(kind==="rock"){rock(g,0,0,0.85);rock(g,0.75,0.3,0.5);rock(g,-0.7,0.25,0.45);
+}else if(kind==="branch"){
+for(var pI=-1;pI<=1;pI+=2)cyl(0.11,0.14,2.5,tmat(woodTex),pI*1.15,1.25,0,g,8);
+var beam=cyl(0.17,0.2,2.7,tmat(woodTex),0,2.05,0,g,9);beam.rotation.z=Math.PI/2;
+for(var lI=0;lI<6;lI++)sph(0.34,mat(pick([0x3d9b4a,0x57b25a,0x2e7d3a])),-1.2+lI*0.48,2.3+R()*0.25,(R()-0.5)*0.4,g).scale.y=0.75;
+for(var vI=0;vI<4;vI++)cyl(0.025,0.025,0.65,mat(0x3d7d35),-0.9+vI*0.6,1.62,0.1,g,5);
+}else if(kind==="gap"){
+var water=box(8.6,0.1,3.4,new THREE.MeshLambertMaterial({color:0x2ea8d8,emissive:0x0a3d55}),0,0.06,0,g,false);water.receiveShadow=true;
+box(8.6,0.3,0.4,tmat(stoneTex),0,0.05,1.85,g);box(8.6,0.3,0.4,tmat(stoneTex),0,0.05,-1.85,g);
+for(var wI=0;wI<5;wI++)box(1.1,0.05,0.22,mat(0xbfeaff),(R()-0.5)*6,0.13,(R()-0.5)*2.6,g,false);
+}
+g.visible=false;obstacles.push(o);return o;
+}
+["barrier","log","rock","branch"].forEach(function(k){for(var i=0;i<5;i++)makeObstacle(k);});
+for(var gi=0;gi<3;gi++)makeObstacle("gap");
+function makePickup(kind){
+var g=new THREE.Group();scene.add(g);var o={g:g,kind:kind,lane:0,z:0,y:0.9,active:false,baseY:0.9};
+if(kind==="coin"){
+var c=cyl(0.29,0.29,0.09,new THREE.MeshLambertMaterial({color:0xffc933,emissive:0x6b4d00}),0,0,0,g,18);c.rotation.x=Math.PI/2;c.name="spin";
+var inner=cyl(0.22,0.22,0.11,new THREE.MeshLambertMaterial({color:0xffe27a,emissive:0x997000}),0,0,0,g,18);inner.rotation.x=Math.PI/2;inner.name="spin";
+var gl=glowSprite(0.95,0.42);g.add(gl);
+}else if(kind==="fish"){
+var body=sph(0.34,mat(0xf07830),0,0,0,g);body.scale.set(0.55,0.8,1.25);body.name="spin";
+var tail=new THREE.Mesh(new THREE.ConeGeometry(0.3,0.5,4),mat(0xe85d1e));tail.position.set(0,0,0.55);tail.rotation.x=-Math.PI/2;tail.scale.x=0.35;tail.castShadow=true;g.add(tail);
+sph(0.06,mat(0x201a24),0.13,0.1,-0.32,g);sph(0.06,mat(0x201a24),-0.13,0.1,-0.32,g);
+var gl2=glowSprite(1.5,0.45);g.add(gl2);
+}else if(kind==="gem"){
+var gem=new THREE.Mesh(new THREE.OctahedronGeometry(0.4,0),new THREE.MeshLambertMaterial({color:0x35d6e8,emissive:0x0a5d6b}));gem.castShadow=true;gem.name="spin";g.add(gem);
+var gl3=glowSprite(1.7,0.6);g.add(gl3);
+}else{
+var col=kind==="magnet"?0xe83a4a:(kind==="shield"?0x3a9be8:0xff8c1a);
+var orb=sph(0.42,new THREE.MeshLambertMaterial({color:col,emissive:col,transparent:true,opacity:0.85}),0,0,0,g);orb.name="spin";
+var ring=new THREE.Mesh(new THREE.TorusGeometry(0.62,0.06,8,24),new THREE.MeshBasicMaterial({color:0xffffff}));ring.rotation.x=1.1;ring.name="spin";g.add(ring);
+var gl4=glowSprite(2.2,0.65);g.add(gl4);
+}
+g.visible=false;pickups.push(o);return o;
+}
+for(var pi=0;pi<46;pi++)makePickup("coin");
+for(var pf=0;pf<8;pf++)makePickup("fish");
+for(var pg=0;pg<6;pg++)makePickup("gem");
+["magnet","shield","speed"].forEach(function(k){makePickup(k);makePickup(k);});
+// particles (sparkle + dust)
+var PMAX=260,pGeo=new THREE.BufferGeometry(),pPos=new Float32Array(PMAX*3),pCol=new Float32Array(PMAX*3),pVel=[],pLife=new Float32Array(PMAX);
+for(var ppi=0;ppi<PMAX;ppi++){pVel.push([0,0,0]);pPos[ppi*3+1]=-50;}
+pGeo.setAttribute("position",new THREE.BufferAttribute(pPos,3));
+pGeo.setAttribute("color",new THREE.BufferAttribute(pCol,3));
+var pColorDirty=true;var points=new THREE.Points(pGeo,new THREE.PointsMaterial({size:0.17,vertexColors:true,transparent:true,opacity:0.95,depthWrite:false}));
+scene.add(points);var pCursor=0;
+function burst(x,y,z,n,r,gcol,b,spread,up){
+for(var i=0;i<n;i++){var idx=pCursor;pCursor=(pCursor+1)%PMAX;
+pPos[idx*3]=x;pPos[idx*3+1]=y;pPos[idx*3+2]=z;
+pVel[idx]=[(R()-0.5)*spread,R()*up,(R()-0.5)*spread+1.5];
+pCol[idx*3]=r;pCol[idx*3+1]=gcol;pCol[idx*3+2]=b;pLife[idx]=0.55+R()*0.4;}pColorDirty=true;
+}
+// ---------- AUDIO ----------
+var AC=null;
+function audio(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}if(AC&&AC.state==="suspended")AC.resume();return AC;}
+function tone(f0,f1,dur,type,vol){var ac=audio();if(!ac)return;var o=ac.createOscillator(),g=ac.createGain();o.type=type||"sine";
+o.frequency.setValueAtTime(f0,ac.currentTime);o.frequency.exponentialRampToValueAtTime(Math.max(30,f1),ac.currentTime+dur);
+g.gain.setValueAtTime(vol||0.14,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+dur);
+o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+dur);}
+function sfx(name){
+if(name==="coin")tone(1180,1760,0.14,"sine",0.1);
+else if(name==="fish")tone(700,1150,0.18,"triangle",0.14);
+else if(name==="gem"){tone(990,990,0.12,"sine",0.12);setTimeout(function(){tone(1480,1480,0.2,"sine",0.12);},90);}
+else if(name==="jump")tone(380,760,0.22,"sine",0.09);
+else if(name==="slide")tone(520,220,0.2,"sawtooth",0.045);
+else if(name==="meow"){tone(760,1180,0.16,"sawtooth",0.05);setTimeout(function(){tone(1180,640,0.28,"sawtooth",0.05);},150);}
+else if(name==="crash")tone(180,45,0.5,"sawtooth",0.2);
+else if(name==="power")tone(520,1040,0.3,"triangle",0.15);
+else if(name==="bark")tone(300,150,0.13,"square",0.07);
+}
+// ---------- GAME STATE ----------
+var state={mode:"menu",lane:1,x:0,y:0,vy:0,jumping:false,sliding:0,speed:0,dist:0,score:0,coins:0,
+zone:-1,spawnZ:-46,nextSpawn:0,dogT:0,shake:0,magnet:0,shield:0,boost:0,runT:0,catColor:0,
+best:parseInt(localStorage.getItem("catRunBest")||"0",10),countT:0,level:1,startLevel:1,unlocked:parseInt(localStorage.getItem("catRunUnlock")||"1",10),invincible:Q.shot?true:false};
+buildCat(0);
+cat.position.set(0,0,0);
+document.getElementById("bestLine").textContent="Best score: "+state.best;
+var el=function(id){return document.getElementById(id);};
+var skyTarget=new THREE.Color(0x8fd0e8),fogTarget=new THREE.Color(0xbfe0d8),hemiTarget=0.85;
+function showZone(z){state.zone=z;var e=el("zone");e.textContent=ZONES[z];e.style.opacity=1;
+setTimeout(function(){e.style.opacity=0;},1900);
+var skyCols=[0x8fd0e8,0xffb37a,0x1d2a52,0xffcf8f,0x7fd8f2],fogCols=[0xbfe0d8,0xf2c49a,0x2a3560,0xf2d9ae,0xc4ecf5];
+skyTarget.setHex(skyCols[z]);fogTarget.setHex(fogCols[z]);
+hemiTarget=z===2?0.5:0.85;sun.color.setHex(z===1?0xff9d5c:(z===2?0x9db8ff:(z===3?0xffb35c:0xffe3b0)));
+sun.intensity=z===2?0.55:1.08;el("lvlname").textContent="LEVEL "+(state.level||1)+" · "+ZONES[z];}
+function zoneAt(dist){return Math.floor(dist/LVLDIST)%5;}
+function levelAt(dist){return Math.floor(dist/LVLDIST)+1;}
+function freeObstacle(kind){for(var i=0;i<obstacles.length;i++)if(obstacles[i].kind===kind&&!obstacles[i].active)return obstacles[i];return null;}
+function freePickup(kind){for(var i=0;i<pickups.length;i++)if(pickups[i].kind===kind&&!pickups[i].active)return pickups[i];return null;}
+function placeObstacle(kind,lane,z){var o=freeObstacle(kind);if(!o)return;o.active=true;o.passed=false;o.lane=lane;o.z=z;
+o.g.visible=true;o.g.position.set(kind==="gap"?0:LANES[lane],0,z);o.g.rotation.y=(R()-0.5)*0.08;}
+function placePickup(kind,lane,z,y){var o=freePickup(kind);if(!o)return;o.active=true;o.lane=lane;o.z=z;o.baseY=y||0.95;o.y=o.baseY;
+o.g.visible=true;o.g.position.set(LANES[lane],o.y,z);}
+function spawnRow(z){
+var roll=R();
+if(roll<0.10){placeObstacle("gap",1,z);for(var i=0;i<5;i++)placePickup("coin",1,z+2.6-i*1.3,1.0+Math.sin(i/4*Math.PI)*1.15);return;}
+var freeLane=Math.floor(R()*3);
+var kinds=["barrier","log","rock","branch"];
+for(var lane=0;lane<3;lane++){
+if(lane===freeLane)continue;
+if(R()<0.78)placeObstacle(pick(kinds),lane,z+(R()-0.5)*1.2);
+}
+// sometimes all-lane jump/slide wall (fair: same action clears)
+if(R()<0.16){var k=R()<0.55?"log":"branch";for(var l2=0;l2<3;l2++)placeObstacle(k,l2,z);}
+var coinLane=R()<0.6?freeLane:Math.floor(R()*3);
+var arc=R()<0.35;
+for(var ci2=0;ci2<6;ci2++)placePickup("coin",coinLane,z+3.5-ci2*1.35,arc?0.95+Math.sin(ci2/5*Math.PI)*1.1:0.95);
+if(R()<0.16)placePickup("fish",Math.floor(R()*3),z-4,1.0);
+if(R()<0.07)placePickup("gem",Math.floor(R()*3),z-6,1.15);
+if(R()<0.055)placePickup(pick(["magnet","shield","speed"]),Math.floor(R()*3),z-8,1.25);
+}
+function resetWorld(){
+obstacles.forEach(function(o){o.active=false;o.g.visible=false;});
+pickups.forEach(function(o){o.active=false;o.g.visible=false;});
+segments.forEach(function(sg,i){sg.g.position.z=-i*SEG+SEG;dressSegment(sg,0);});
+state.lane=1;state.x=0;state.y=0;state.vy=0;state.jumping=false;state.sliding=0;
+state.dist=(state.startLevel-1)*LVLDIST;state.level=state.startLevel;state.score=0;state.coins=0;state.speed=13;state.spawnZ=-52;state.dogT=0;
+state.magnet=0;state.shield=0;state.boost=0;state.shake=0;
+dogs[0].visible=true;dogs[1].visible=true;
+dogs[0].position.set(-1.6,0,4.5);dogs[1].position.set(1.7,0,5.6);
+segments.forEach(function(sg,i){dressSegment(sg,zoneAt(state.dist+Math.max(0,-sg.g.position.z)));});showZone(zoneAt(state.dist));updateHUD();
+}
+function updateHUD(){
+el("score").textContent=Math.floor(state.score);
+el("dist").textContent=Math.floor(state.dist)+" m";
+el("coins").textContent="Coins "+state.coins;
+el("pwMagnet").style.display=state.magnet>0?"inline-block":"none";
+el("pwShield").style.display=state.shield>0?"inline-block":"none";
+el("pwSpeed").style.display=state.boost>0?"inline-block":"none";
+}
+function startGame(){
+audio();resetWorld();
+el("menu").style.display="none";el("over").style.display="none";el("topbar").style.display="flex";el("lvlwrap").style.display="block";
+state.mode="count";state.countT=3.2;sfx("bark");setTimeout(function(){sfx("bark");},350);
+el("count").style.display="flex";
+}
+function gameOver(reason){
+if(state.invincible)return;
+if(state.shield>0&&reason==="crash"){state.shield=0;state.shake=0.5;sfx("power");
+burst(state.x,1.2,0,26,0.4,0.75,1,4,3);updateHUD();return;}
+state.mode="over";sfx("crash");sfx("meow");state.shake=0.9;
+burst(state.x,1,0,34,1,0.75,0.35,5,4);
+var final=Math.floor(state.score);
+var isBest=final>state.best;
+if(isBest){state.best=final;localStorage.setItem("catRunBest",String(final));}
+el("newBest").style.display=isBest?"block":"none";
+el("finalStats").innerHTML="Score: <b>"+final+"</b><br>Distance: "+Math.floor(state.dist)+" m<br>Coins: "+state.coins+"<br>Best: "+state.best;
+el("bestLine").textContent="Best score: "+state.best;
+setTimeout(function(){el("over").style.display="flex";},650);
+}
+function moveLane(d){
+if(state.mode!=="run")return;
+var nl=Math.max(0,Math.min(2,state.lane+d));
+if(nl!==state.lane){state.lane=nl;tone(500,700,0.09,"sine",0.05);}
+}
+function doJump(){
+if(state.mode!=="run"||state.jumping)return;
+state.jumping=true;state.sliding=0;state.vy=10.6;sfx("jump");
+burst(state.x,0.15,0.6,10,0.85,0.78,0.62,2.4,1.4);
+}
+function doSlide(){
+if(state.mode!=="run")return;
+if(state.jumping){state.vy=-17;}
+state.sliding=0.72;sfx("slide");
+}
+// controls
+var touchStart=null;
+addEventListener("touchstart",function(e){audio();var t=e.changedTouches[0];touchStart={x:t.clientX,y:t.clientY,t:Date.now()};},{passive:true});
+addEventListener("touchmove",function(e){if(!touchStart||touchStart.done)return;var t=e.changedTouches[0];
+var dx=t.clientX-touchStart.x,dy=t.clientY-touchStart.y;
+if(Math.max(Math.abs(dx),Math.abs(dy))>=26){touchStart.done=true;
+if(Math.abs(dx)>Math.abs(dy))moveLane(dx>0?1:-1);else if(dy<0)doJump();else doSlide();}},{passive:true});
+addEventListener("touchend",function(e){
+if(!touchStart)return;var t=e.changedTouches[0];
+var dx=t.clientX-touchStart.x,dy=t.clientY-touchStart.y;
+if(touchStart.done){touchStart=null;return;}
+if(Math.max(Math.abs(dx),Math.abs(dy))<24){if(state.mode==="run")moveLane(t.clientX<innerWidth/2?-1:1);}
+else if(Math.abs(dx)>Math.abs(dy))moveLane(dx>0?1:-1);
+else if(dy<0)doJump();else doSlide();
+touchStart=null;
+},{passive:true});
+var mouseStart=null;
+addEventListener("mousedown",function(e){mouseStart={x:e.clientX,y:e.clientY};});
+addEventListener("mouseup",function(e){if(!mouseStart)return;var dx=e.clientX-mouseStart.x,dy=e.clientY-mouseStart.y;
+if(Math.max(Math.abs(dx),Math.abs(dy))>28){if(Math.abs(dx)>Math.abs(dy))moveLane(dx>0?1:-1);else if(dy<0)doJump();else doSlide();}
+mouseStart=null;});
+addEventListener("keydown",function(e){
+if(e.key==="ArrowLeft"||e.key==="a")moveLane(-1);
+else if(e.key==="ArrowRight"||e.key==="d")moveLane(1);
+else if(e.key==="ArrowUp"||e.key==="w"||e.key===" ")doJump();
+else if(e.key==="ArrowDown"||e.key==="s")doSlide();
+else if(e.key==="p"||e.key==="P")togglePause();
+else if(e.key==="Enter"&&state.mode!=="run"&&state.mode!=="count")startGame();
+});
+function togglePause(){
+if(state.mode==="run"){state.mode="pause";el("pauseBtn").textContent="Resume";}
+else if(state.mode==="pause"){state.mode="run";el("pauseBtn").textContent="Pause";}
+}
+el("pauseBtn").onclick=function(){audio();togglePause();};
+el("startBtn").onclick=startGame;
+el("restartBtn").onclick=startGame;
+el("homeBtn").onclick=function(){el("over").style.display="none";el("menu").style.display="flex";el("topbar").style.display="none";el("lvlwrap").style.display="none";state.mode="menu";resetWorld();};
+document.querySelectorAll(".swatch").forEach(function(sw){
+sw.onclick=function(){document.querySelectorAll(".swatch").forEach(function(s){s.classList.remove("sel");});
+sw.classList.add("sel");state.catColor=parseInt(sw.getAttribute("data-c"),10);buildCat(state.catColor);audio();sfx("meow");};
+});
+function buildLevelButtons(){var wrap=el("levels");wrap.innerHTML="";
+for(var li2=1;li2<=5;li2++){(function(n){var b=document.createElement("button");b.className="lvlbtn"+(n===state.startLevel?" sel":"")+(n>state.unlocked?" lock":"");
+b.textContent=n>state.unlocked?"🔒":("L"+n);b.title=ZONES[n-1];
+b.onclick=function(){if(n>state.unlocked){tone(220,160,0.15,"sine",0.08);return;}state.startLevel=n;audio();sfx("meow");buildLevelButtons();resetWorld();};
+wrap.appendChild(b);})(li2);}}
+buildLevelButtons();
+addEventListener("resize",function(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+// ---------- MAIN LOOP ----------
+var clock=new THREE.Clock(),menuT=0,hudT=0;
+function animateCat(dt,t){
+var run=state.mode==="run"||state.mode==="count";
+var speedF=run?state.speed/13:0.55;
+state.runT+=dt*(run?11*speedF:5);
+var rt=state.runT;
+var gallop=Math.sin(rt);
+if(state.sliding>0){
+catBody.rotation.x=-0.32;catBody.position.y=-0.42;
+catMats.legs.forEach(function(L){L.hip.rotation.x=L.front?-1.25:0.95;L.knee.rotation.x=L.front?0.25:-0.3;});
+}else if(state.jumping){
+catBody.rotation.x=-0.18+state.vy*0.012;catBody.position.y=0;
+catMats.legs.forEach(function(L){L.hip.rotation.x=L.front?-0.95:0.85;L.knee.rotation.x=L.front?0.7:-0.55;});
+}else{
+catBody.rotation.x=gallop*0.11;catBody.position.y=Math.abs(Math.cos(rt))*0.16;catBody.scale.z=1+Math.cos(rt)*0.045;catBody.scale.y=1-Math.cos(rt)*0.03;
+catMats.legs.forEach(function(L){
+var ph=rt+(L.front?0:Math.PI)+(L.side>0?0.35:-0.35);
+L.hip.rotation.x=Math.sin(ph)*0.95;
+L.knee.rotation.x=Math.max(-0.15,Math.sin(ph+0.9))*0.95*(L.front?1:-0.8);
+});
+}
+catMats.head.rotation.x=Math.sin(rt*1.0)*0.06;
+catMats.tail.forEach(function(seg,i){
+seg.rotation.y=Math.sin(t*5-i*0.7)*0.2;
+seg.rotation.x=(i<3?0.1:-0.16)+Math.sin(rt-i*0.55)*0.06;
+});
+var targetX=LANES[state.lane];
+var dx=targetX-state.x;
+state.x+=dx*Math.min(1,dt*11);
+cat.rotation.z=-dx*0.16;cat.rotation.y=-dx*0.1;
+cat.position.set(state.x,state.y,0);
+}
+function animateDogs(dt,t){
+dogs.forEach(function(d,i){
+if(!d.visible)return;
+var targetZ=state.mode==="run"?(state.dogT>5.5?16:4.5+i*1.1+state.dogT*1.15):4.5+i*1.1;
+d.position.z+=(targetZ-d.position.z)*Math.min(1,dt*1.6);
+d.position.y=Math.abs(Math.sin(t*13+i*2))*0.16;
+d.rotation.x=Math.sin(t*13+i*2)*0.05;
+d.children.forEach(function(c){
+if(c.name&&c.name.indexOf("dogleg")===0){var n=parseInt(c.name.slice(6),10);c.rotation.x=Math.sin(t*13+(n<2?0:Math.PI)+(n%2)*0.4)*0.8;}
+if(c.name==="dogtail")c.rotation.z=Math.sin(t*9+i)*0.4;
+});
+if(d.position.z>14)d.visible=false;
+});
+}
+function tick(){
+requestAnimationFrame(tick);
+var dt=Math.min(clock.getDelta(),0.05),t=clock.elapsedTime;adaptQuality(dt);
+menuT+=dt;
+if(state.mode==="count"){
+state.countT-=dt;
+var n=Math.ceil(state.countT);
+el("count").textContent=state.countT>0.35?String(Math.max(1,n)):"GO!";
+if(state.countT<=0){el("count").style.display="none";state.mode="run";sfx("meow");}
+}
+var running=state.mode==="run";
+var worldSpeed=running?state.speed*(state.boost>0?1.45:1):(state.mode==="menu"?3.2:0);
+if(running){
+state.dogT+=dt;
+state.speed=Math.min(30,13+state.dist*0.011);
+state.dist+=worldSpeed*dt;
+state.score+=worldSpeed*dt*1.6;
+if(state.magnet>0)state.magnet-=dt;
+if(state.boost>0)state.boost-=dt;
+if(state.sliding>0)state.sliding-=dt;
+if(state.jumping){
+state.y+=state.vy*dt;state.vy-=27*dt;
+if(state.y<=0){state.y=0;state.jumping=false;burst(state.x,0.14,0.5,14,0.85,0.78,0.62,3,1.6);tone(240,140,0.1,"sine",0.06);}
+}
+var zNow=zoneAt(state.dist),lvNow=levelAt(state.dist);
+if(lvNow!==state.level){state.level=lvNow;state.speed=Math.min(30,state.speed+1.2);
+if(lvNow>state.unlocked){state.unlocked=lvNow;localStorage.setItem("catRunUnlock",String(Math.min(5,lvNow)));buildLevelButtons();}
+burst(state.x,2.2,-3,30,1,0.85,0.4,5,3.5);sfx("power");}
+if(zNow!==state.zone){showZone(zNow);el("zone").textContent="LEVEL "+state.level+"
+"+ZONES[zNow];}
+hudT+=dt;if(hudT>0.12){hudT=0;updateHUD();el("lvlbar").style.width=Math.floor((state.dist%LVLDIST)/LVLDIST*100)+"%";}
+}
+scene.background.lerp(skyTarget,Math.min(1,dt*1.6));scene.fog.color.lerp(fogTarget,Math.min(1,dt*1.6));hemi.intensity+=(hemiTarget-hemi.intensity)*Math.min(1,dt*1.6);
+// move world toward cat
+if(worldSpeed>0){
+segments.forEach(function(sg){
+sg.g.position.z+=worldSpeed*dt;
+if(sg.g.position.z>SEG*1.5){
+sg.g.position.z-=NSEG*SEG;
+var aheadDist=state.dist+(-sg.g.position.z);
+dressSegment(sg,zoneAt(Math.max(0,aheadDist)));
+}
+});
+obstacles.forEach(function(o){
+if(!o.active)return;
+o.z+=worldSpeed*dt;o.g.position.z=o.z;
+if(o.z>9){o.active=false;o.g.visible=false;return;}
+if(running&&!o.passed&&o.z>-0.7&&o.z<0.9){
+var sameLane=o.kind==="gap"||o.lane===state.lane;
+if(sameLane){
+if(o.kind==="gap"){if(!state.jumping||state.y<0.55){o.passed=true;gameOver("gap");}}
+else if(o.kind==="branch"){if(state.sliding<=0){o.passed=true;gameOver("crash");}}
+else if(state.y<0.95){o.passed=true;gameOver("crash");}
+}
+}
+if(running&&!o.passed&&o.z>=0.9){
+o.passed=true;state.score+=10;
+if(o.kind!=="gap"&&Math.abs(o.lane-state.lane)===1&&state.y<1){
+state.score+=50;var nm=el("nearmiss");nm.style.opacity=1;
+setTimeout(function(){nm.style.opacity=0;},650);tone(880,1320,0.14,"sine",0.08);
+}
+}
+});
+pickups.forEach(function(o){
+if(!o.active)return;
+o.z+=worldSpeed*dt;
+if(state.magnet>0&&o.kind==="coin"&&o.z>-9&&o.z<1){
+o.g.position.x+=(state.x-o.g.position.x)*Math.min(1,dt*7);
+o.y+=(state.y+0.9-o.y)*Math.min(1,dt*7);
+}else o.g.position.x=LANES[o.lane];
+o.g.position.z=o.z;o.g.position.y=o.y+Math.sin(t*4+o.z)*0.08;
+o.g.children.forEach(function(c){if(c.name==="spin")c.rotation.y+=dt*5;});
+if(o.z>8){o.active=false;o.g.visible=false;return;}
+if(running&&o.z>-0.85&&o.z<0.85&&Math.abs(o.g.position.x-state.x)<1.05&&Math.abs(o.y-(state.y+0.9))<1.25){
+o.active=false;o.g.visible=false;
+if(o.kind==="coin"){state.coins++;state.score+=25;sfx("coin");burst(state.x,state.y+1.1,-0.4,9,1,0.82,0.25,2.6,2.2);}
+else if(o.kind==="fish"){state.coins+=3;state.score+=90;sfx("fish");burst(state.x,state.y+1.1,-0.4,13,1,0.55,0.2,3,2.6);}
+else if(o.kind==="gem"){state.score+=220;sfx("gem");burst(state.x,state.y+1.2,-0.4,18,0.35,0.9,1,3.6,3);}
+else if(o.kind==="magnet"){state.magnet=9;sfx("power");burst(state.x,state.y+1.2,-0.4,16,1,0.35,0.4,3.4,3);}
+else if(o.kind==="shield"){state.shield=1;sfx("power");burst(state.x,state.y+1.2,-0.4,16,0.4,0.75,1,3.4,3);}
+else if(o.kind==="speed"){state.boost=4.5;sfx("power");burst(state.x,state.y+1.2,-0.4,20,1,0.6,0.15,4,3);}
+updateHUD();
+}
+});
+if(running){
+state.spawnZ+=worldSpeed*dt;
+if(state.spawnZ>-118){spawnRow(state.spawnZ-118- (state.spawnZ+118));state.spawnZ=-118-(13+state.dist*0.004);}
+}
+}
+// flames, clouds, particles, shafts
+flameMats.forEach(function(f){
+var fl=1+Math.sin(t*13+f.seed)*0.16+Math.sin(t*29+f.seed*2)*0.08;
+f.flame.scale.set(fl,1+Math.sin(t*17+f.seed)*0.2,fl);f.flame.rotation.y=t*3+f.seed;
+f.core.scale.set(fl,fl,fl);
+});
+clouds.forEach(function(c){c.position.x+=dt*0.7;if(c.position.x>75)c.position.x=-75;});
+shafts.forEach(function(sh,i){sh.material.opacity=0.07+Math.sin(t*0.7+i)*0.035;});
+for(var i=0;i<PMAX;i++){if(pLife[i]<=0)continue;pLife[i]-=dt;
+pPos[i*3]+=pVel[i][0]*dt;pPos[i*3+1]+=pVel[i][1]*dt;pPos[i*3+2]+=pVel[i][2]*dt+worldSpeed*dt*0.55;
+pVel[i][1]-=5.5*dt;if(pLife[i]<=0)pPos[i*3+1]=-50;}
+pGeo.attributes.position.needsUpdate=true;if(pColorDirty){pGeo.attributes.color.needsUpdate=true;pColorDirty=false;}
+if(running&&Math.random()<0.5)burst(state.x+(R()-0.5)*0.5,0.12,0.9,1,0.82,0.75,0.6,1.1,0.9);
+animateCat(dt,t);animateDogs(dt,t);
+// camera
+var camX,camY,camZ,lookY=1.15;
+if(state.mode==="menu"){
+cat.position.x=1.55;cat.rotation.y=-0.42+Math.sin(menuT*0.6)*0.14;
+camera.position.set(-0.5,2.1,-7.4);camera.lookAt(0.65,1.0,0);
+}else{
+cat.rotation.y+=( - (LANES[state.lane]-state.x)*0.1 - cat.rotation.y)*Math.min(1,dt*8);
+var shakeX=state.shake>0?(R()-0.5)*state.shake*0.7:0,shakeY=state.shake>0?(R()-0.5)*state.shake*0.55:0;
+if(state.shake>0)state.shake-=dt*1.8;
+camera.position.set(state.x*0.55+shakeX,3.85+state.y*0.32+shakeY,7.0);
+camera.lookAt(state.x*0.8,lookY+state.y*0.4,-9);
+var targetFov=62+(running?Math.min(10,(state.speed-13)*0.45)+(state.boost>0?7:0):0);
+if(Math.abs(camera.fov-targetFov)>0.05){camera.fov+=(targetFov-camera.fov)*Math.min(1,dt*4);camera.updateProjectionMatrix();}
+}
+sun.position.set(state.x-14,26,8);sun.target.position.set(state.x,0,-8);
+sky.position.copy(camera.position);
+renderer.render(scene,camera);
+}
+resetWorld();el("topbar").style.display="none";el("lvlwrap").style.display="none";
+// screenshot / rig hooks
+window.__catRunTest={state:state,start:startGame,move:moveLane,jump:doJump,slide:doSlide,
+spawnRow:spawnRow,gameOver:gameOver,buildCat:buildCat,
+setZone:function(z){segments.forEach(function(sg){dressSegment(sg,z);});showZone(z);},fps:function(){return window.__fps;},renderer:renderer};
+if(Q.menu){state.mode="menu";}
+if(Q.shot){
+el("menu").style.display="none";
+if(Q.color)buildCat(parseInt(Q.color,10));
+startGame();state.mode="run";el("count").style.display="none";
+state.dist=parseFloat(Q.dist||"60");state.speed=parseFloat(Q.speed||"17");
+if(Q.zone!==undefined){var zz=parseInt(Q.zone,10);state.dist=zz*LVLDIST+60;state.level=zz+1;state.startLevel=zz+1;segments.forEach(function(sg){dressSegment(sg,zz);});showZone(zz);scene.background.copy(skyTarget);scene.fog.color.copy(fogTarget);hemi.intensity=hemiTarget;}
+for(var qz=-24;qz>-110;qz-=15)spawnRow(qz);
+if(Q.act==="jump"){state.y=1.25;state.jumping=true;state.vy=2;}
+if(Q.act==="slide")state.sliding=0.7;
+if(Q.act==="left")state.lane=0;
+if(Q.over){state.invincible=false;setTimeout(function(){gameOver("crash");},400);}
+}
+tick();
+if(Q.fps){setInterval(function(){document.title="FPS "+window.__fps+" Q"+quality+" CALLS "+renderer.info.render.calls+" TRIS "+renderer.info.render.triangles;},500);}
+}
+boot();
+})();
+</script></body></html>
+`;
+}
+
 // ===== BLOCK LIBRARY COMBO ASSEMBLER (Ajju puzzle idea 2026-12-22) =====
 // Tested blocks assemble chestham, glue (tabs) maatrame kottha code.
 // Rendu blocks checklist gate pass avvakunda ready claim ledhu.
@@ -14949,7 +16431,7 @@ function htmlAppCheck(html, order) {
     [/<(?:a|form)[^>]+\b(?:href|action)\s*=\s*["'](?:https?:)?\/\//i, 'external link/action URL'],
     [/@import\b/i, 'CSS @import'],
     [/\burl\s*\(/i, 'CSS url() resource'],
-    ...((isShopOrder(order) || isRideOrder(order)) ? [] : [[/\b(?:XMLHttpRequest|WebSocket)\s*\(/, 'network call in script']]),
+    ...((isShopOrder(order) || isRideOrder(order) || isBillingOrder(order)) ? [] : [[/\b(?:XMLHttpRequest|WebSocket)\s*\(/, 'network call in script']]),
   ];
   for (const [pattern, label] of externalPatterns) {
     if (pattern.test(source)) errors.push(label + ' is not allowed');
@@ -14960,7 +16442,7 @@ function htmlAppCheck(html, order) {
   // the blanket fetch ban rejected every obedient agent app and
   // silently replaced it with the template fallback. Relative
   // /appdata/ fetches pass; any other fetch target still fails.
-  if (/\bfetch\s*\(/.test(source) && !(isShopOrder(order) || isRideOrder(order))) {
+  if (/\bfetch\s*\(/.test(source) && !(isShopOrder(order) || isRideOrder(order) || isBillingOrder(order))) {
     const targets = [...source.matchAll(/\bfetch\s*\(\s*([`'"])((?:(?!\1)[\s\S])*?)\1/g)].map(m => m[2]);
     const badTarget = targets.some(t => !t.startsWith('/appdata/'));
     if (badTarget || !source.includes('/appdata/')) errors.push('network call in script is not allowed');
@@ -15070,7 +16552,23 @@ function htmlAppCheck(html, order) {
     if (!has(/id="(total|totalAmount)"/)) errors.push('missing automatic total');
     if (!/delete|remove/i.test(source)) errors.push('missing delete control');
   }
-  if (isShopOrder(order)) {
+  if (isBillingOrder(order)) {
+    // Billing/POS gate (dec23 live): grocery-delivery template must
+    // NEVER pass a billing order — GST/bill/customer/history kavali.
+    if (!/\/appdata\/[a-z0-9]+\/records/.test(source) && !/supabase\.co/.test(source)) errors.push('missing backend-connected data (own-server /appdata or Supabase)');
+    if (!/fetch\s*\(/.test(source)) errors.push('missing backend fetch');
+    if (!/method:\s*['"]POST['"]/.test(source)) errors.push('missing bill save (POST)');
+    if (!/method:\s*['"]DELETE['"]/.test(source)) errors.push('missing bill delete function');
+    if (!/method:\s*['"]PATCH['"]/.test(source) || !/status/i.test(source)) errors.push('missing bill status change function');
+    if (/localStorage/.test(source) && !/\/appdata\//.test(source)) errors.push('localStorage-only is not backend persist');
+    for (const [needle, label] of [['id="searchInput"','item search'],['id="itemGrid"','items list'],['data-add-item','add item to bill'],['data-inc','quantity plus'],['data-dec','quantity minus'],['id="customerName"','customer name'],['id="billItems"','bill items'],['id="subtotal"','subtotal'],['id="gstRate"','GST rate'],['id="gstAmount"','GST amount'],['id="grandTotal"','bill total'],['id="saveBillBtn"','save bill'],['id="billHistory"','bill history'],['₹','item prices'],['id="appLogo"','app logo'],['id="bottomNav"','bottom navigation']]) {
+      if (!source.includes(needle)) errors.push('missing billing app element: ' + label);
+    }
+    if (!/\bGST\b/.test(source)) errors.push('missing GST in billing app');
+    if (!/bill total/i.test(source)) errors.push('missing bill total label');
+    if (!/bill history/i.test(source)) errors.push('missing bill history label');
+  }
+  if (isShopOrder(order) && !isBillingOrder(order)) {
     if (!/\/appdata\/[a-z0-9]+\/records/.test(source) && !/supabase\.co/.test(source)) errors.push('missing backend-connected data (own-server /appdata or Supabase)');
     if (!/fetch\s*\(/.test(source)) errors.push('missing backend fetch');
     if (!/method:\s*['"]POST['"]/.test(source)) errors.push('missing add (POST)');
@@ -15299,7 +16797,7 @@ function explicitChatIntent(text) {
   // keys refused and the whole order fell to the brain. When a
   // provider is named, fold the generic other-provider refusal;
   // the named provider stays the only target (provider-only queue).
-  if (/\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi)\b/.test(t))
+  if (/\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway)\b/.test(t))
     t = t.replace(/\b(?:vere|other|inko|inkoka|migilina|remaining)\s+providers?\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b/g, " ")
          .replace(/\bno\s+other\s+providers?\b/g, " ");
   {
@@ -15334,14 +16832,14 @@ function explicitChatIntent(text) {
       // delete..server). Mark the boundary; a delete-FIRST order
       // ("delete cheyu app ni") has no object before the verb, so
       // no boundary is marked and the object stays with the verb.
-      t = t.replace(/(\b(?:app|application|api\s+keys?|keys?|servers?|supabase|accounts?)\b[^,;]{0,40}?\b(?:delete|remove|disconnect|uninstall|drop|revoke|teeseyyi|theeseyyi|teeseyi)\b\s+(?:(?:cheyu|cheyyi|chey)\s+)?)(?=(?:api\s+keys?|keys|app|application|servers?|supabase|accounts?|full[\s-]?stack)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b)/g, "$1, ");
+      t = t.replace(/(\b(?:app|application|api\s+keys?|keys?|servers?|supabase|accounts?)\b[^,;]{0,40}?\b(?:delete|remove|disconnect|uninstall|drop|revoke|teeseyyi|theeseyyi|teeseyi)\b\s+(?:(?:cheyu|cheyyi|chey)\s+)?)(?=(?:api\s+keys?|keys|app|application|servers?|supabase|accounts?|full[\s-]?stack)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b)/g, "$1, ");
       let clauses = t.split(/[,;]|\bkaani\b/);
       // "keys vaddu server setup cheyu" (no comma): split at kind starts
       // Never split a destructive verb from its object: "delete
       // cheyu server/app/keys ni" split at the object left both
       // halves clean and routed SETUP/BUILD (2026-12-19 probes).
       clauses = clauses.flatMap(c => DROP(c)
-        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi|supabase|ai\s+studio|hugging\s+face)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?|youtube|yt|instagram|insta|video|reel|short|mini|voice|retry|status|progress|test|check|resume|continue)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey)\b|(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi|supabase|ai\s+studio|hugging\s+face)\s+){2,}(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?:frontend|front-end|backend|database)\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey|setup|build|create|connect|cheyu|cheyyi|kavali)\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
+        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|supabase|ai\s+studio|hugging\s+face)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?|youtube|yt|instagram|insta|video|reel|short|mini|voice|retry|status|progress|test|check|resume|continue)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey)\b|(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|supabase|ai\s+studio|hugging\s+face)\s+){2,}(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?:frontend|front-end|backend|database)\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey|setup|build|create|connect|cheyu|cheyyi|kavali)\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
         : [c]);
       const kept = [];
       // Last explicit mention wins (2026-12-19 loop probe): "app
@@ -15357,10 +16855,10 @@ function explicitChatIntent(text) {
         // "gemini groq vaddu": the split leaves bare provider clauses
         // before the negated one — they share that negation, they
         // are not a positive order (2026-12-19 probe selected gemini).
-        if (new RegExp("^\\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi|supabase|ai\s+studio|hugging\s+face)\s*)+$").test(c)) {
+        if (new RegExp("^\\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|supabase|ai\s+studio|hugging\s+face)\s*)+$").test(c)) {
           let j = i + 1;
-          while (j < clauses.length && new RegExp("^\\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi|supabase|ai\s+studio|hugging\s+face)\s*)+$").test(clauses[j])) j++;
-          if (j < clauses.length && NEG.test(clauses[j])) { for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0])); return; }
+          while (j < clauses.length && new RegExp("^\\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|supabase|ai\s+studio|hugging\s+face)\s*)+$").test(clauses[j])) j++;
+          if (j < clauses.length && NEG.test(clauses[j])) { for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0])); return; }
         }
         // "server app vaddu keys setup cheyu": same law for KIND
         // sequences — the split leaves bare kind clauses ("server")
@@ -15370,7 +16868,7 @@ function explicitChatIntent(text) {
         const BARE_KIND = /^\s*(?:(?:servers?|app|application|api\s+keys?|keys|supabase|backend|database|frontend|front-end)\s*)+$/;
         if (BARE_KIND.test(c)) {
           let j = i + 1;
-          while (j < clauses.length && (BARE_KIND.test(clauses[j]) || /^\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi|supabase|ai\s+studio|hugging\s+face)\s*)+$/.test(clauses[j]))) j++;
+          while (j < clauses.length && (BARE_KIND.test(clauses[j]) || /^\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|supabase|ai\s+studio|hugging\s+face)\s*)+$/.test(clauses[j]))) j++;
           if (j < clauses.length && NEG.test(clauses[j])) {
             if (/\bservers?\b/.test(c)) { negStages.add("server"); negAt.server = i; }
             if (/\b(api\s*keys?|keys)\b/.test(c)) { negStages.add("keys"); negAt.keys = i; }
@@ -15383,17 +16881,17 @@ function explicitChatIntent(text) {
           const fs = /\bfull[\s-]?stack\b/.test(c);
           const orders = {
             frontend: fs || (/\b(app|application|frontend|front-end|plugins?)\b/.test(c) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali|setup|install|use)\b/.test(c)),
-            keys: fs || /\b(api\s*keys?|keys)\b/.test(c) || /\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi|supabase|ai\s+studio|hugging\s+face)\s+(setup|connect|keys?|account|kavali)\b/.test(c),
+            keys: fs || /\b(api\s*keys?|keys)\b/.test(c) || /\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|supabase|ai\s+studio|hugging\s+face)\s+(setup|connect|keys?|account|kavali)\b/.test(c),
             server: fs || (/\bservers?\b/.test(c) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(c)),
             supabase: fs || /\b(supabase|backend|database)\b/.test(c),
           };
           for (const k of Object.keys(orders))
             if (orders[k] && ((delAt[k] !== undefined && delAt[k] < i) || (negAt[k] !== undefined && negAt[k] < i))) { delStages.delete(k); negStages.delete(k); }
           if (/\bplugins?\b/.test(c) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali|setup|install|use)\b/.test(c)) delete negAt.plugin;
-          for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b/g)) negProviders.delete(provId(m[0].replace(/\s+(?:setup|connect|keys?|account|kavali)$/, "")));
+          for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b/g)) negProviders.delete(provId(m[0].replace(/\s+(?:setup|connect|keys?|account|kavali)$/, "")));
           kept.push(c); return;
         }
-        for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0]));
+        for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0]));
         if (APP_DEL.test(c)) delAt.frontend = i;
         if (KEYS_DEL.test(c)) delAt.keys = i;
         if (SRV_DEL.test(c)) delAt.server = i;
@@ -15437,7 +16935,7 @@ function explicitChatIntent(text) {
   // no handler at all). Drop the resume clause; only a real remaining
   // order may route ("continue cheyu server setup cheyu" still sets
   // up the server). The WA resume handler owns the paused job.
-  t = t.replace(/\b(?:app|application|servers?|supabase|api\s+keys?|keys|setup|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|geoapify|locationiq|nasa|primaryapi)(?:\s+(?:build|setup|create))?\s+(?:ni\s+)?(?:continue|resume)\b\s*(?:cheyu|cheyyi|chey)?\b/g, " ")
+  t = t.replace(/\b(?:app|application|servers?|supabase|api\s+keys?|keys|setup|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway)(?:\s+(?:build|setup|create))?\s+(?:ni\s+)?(?:continue|resume)\b\s*(?:cheyu|cheyyi|chey)?\b/g, " ")
        .replace(/\b(?:continue|resume)\s+(?:cheyu|cheyyi|chey)\s+(?:app|application|servers?|supabase|keys|setup)\b(?!\s+(?:setup|build|create|cheyu|cheyyi)\b)\s*(?:ni)?\b/g, " ")
        .replace(/\b(?:continue|resume)\b(?!\s+(?:feature|option|button))\s*(?:cheyu|cheyyi|chey)?\b/g, " ");
   if (!t.trim()) return null;
@@ -16278,9 +17776,9 @@ async function fullstackRunStage(env, u, lang, plan, stage) {
   // running with agent_busy pending.
   { const aj0 = await agentJobFor(env, u.n).catch(() => null);
     if (aj0 && ["queued", "running"].includes(aj0.state) && /FRONTEND stage of a staged fullstack plan/.test(String(aj0.task || ""))) return { status: "running", job: aj0.job }; }
-  if ((isShopOrder(plan.request || "") || isRideOrder(plan.request || "")) && !(await supabaseWiring(env, u.n).catch(() => null))) {
+  if ((isShopOrder(plan.request || "") || isRideOrder(plan.request || "") || isBillingOrder(plan.request || "")) && !(await supabaseWiring(env, u.n).catch(() => null))) {
     const appId = String(plan.id || "").replace(/[^a-z0-9]/g, "").slice(0, 40) || "julieapp";
-    const html = isRideOrder(plan.request || "") ? rideAppHtml(plan.request || "Ride app", appId) : shopAppHtml(plan.request || "Shop app", appId);
+    const html = isBillingOrder(plan.request || "") ? billingAppHtml(plan.request || "Billing app", appId) : isRideOrder(plan.request || "") ? rideAppHtml(plan.request || "Ride app", appId) : shopAppHtml(plan.request || "Shop app", appId);
     const check = htmlAppCheck(html, plan.request || "shop orders");
     if (!check.ok) return { status: "blocked", blocker: "app_check_failed", note: check.errors.join("; ") };
     await env.KV.put(`page:${appId}`, html, { expirationTtl: 86400 * 90 });
@@ -16611,7 +18109,7 @@ function appIntakePlanText(rec, en) {
 async function appIntakeBuild(env, u, lang, rec, source) {
   const answers = (rec.answers || []).join("\n");
   const request = (rec.request + "\nUser answers:\n" + answers).slice(0, 1200);
-  let stages = wholeTaskIdeaStages(request) || (isShopOrder(request) || isRideOrder(request) || /\b(data|save|online|orders?)\b/i.test(request) ? ["supabase", "frontend"] : ["frontend"]);
+  let stages = wholeTaskIdeaStages(request) || (isShopOrder(request) || isRideOrder(request) || isBillingOrder(request) || /\b(data|save|online|orders?)\b/i.test(request) ? ["supabase", "frontend"] : ["frontend"]);
   await env.KV.delete(`appintake:${u.n}`).catch(() => {});
   return wholeTaskStart(env, u, lang, request, stages, source || "app-intake-allow");
 }
@@ -16805,43 +18303,108 @@ function captchaNextStep(attempt, fallbackEstS) {
 function captchaFallbackChain() {
   return ["alternate-signin-route-same-site", "alternate-service-same-job", "save-task-resumable-retry-later", "support-accessibility-contact"];
 }
+
+// Mini intent first (Ajju 2026-12-24 go-ahead): explicit mini /
+// phone-control orders are mini phonetasks — never lecture, never
+// app build, never one-shot main-screen open. Romanized variants
+// (minilo, mini lone, mini screen lo, nee mini lo) count. Banking/
+// UPI apps are a red wall in mini: honest blocked, no task, no
+// open. Pause/stop/resume act on the mini task record itself.
+function miniNorm(raw) { return String(raw || "").toLowerCase().replace(/\bmini\s*[-]?\s*lone\b/g, "mini lo").replace(/\bminilo\b/g, "mini lo").replace(/\bmini\s*[-]\s*/g, "mini "); }
+function bankingMiniOrder(raw) {
+  const t = miniNorm(raw);
+  if (/\b(cheyyaku|cheyaku|vaddu|vaddhu|oddu|cheyyoddu|cheyoddu)\b/.test(t)) return false;
+  const bankApp = /\b(phonepe|google\s*pay|gpay|paytm|bhim|upi\s*app|banking\s*app|bank\s*app|sbi|hdfc|icici|kotak|axis\s*bank|canara|pnb)\b/.test(t)
+    || (/\b(bank|banking)\b/.test(t) && /\bapp\b/.test(t));
+  const act = /\b(open|search|play|cheyu|cheyyi|chesi|chupinchu|chupinchi|balance|pampu|pay|transfer|login|start|vellu)\b/.test(t);
+  return bankApp && act;
+}
+function miniIntentOrder(raw) {
+  const t = miniNorm(raw);
+  if (!/\bmini\b/.test(t) && !/\bphone\s*control\b/.test(t)) return false;
+  if (bankingMiniOrder(raw)) return false;
+  if (/\b(cheyyaku|cheyaku|vaddu|vaddhu|oddu|cheyyoddu|cheyoddu)\b/.test(t) && !/\bkaani\b/.test(t)) return false;
+  if (/\b(ante\s+enti|explain|vivarinchu|enti\s+idhi)\b/.test(t) && !/\b(open|search|play)\b/.test(t)) return false;
+  if (/\b(api\s*keys?|keys\s*setup|server\s*setup|supabase|account\s*create)\b/.test(t)) return false;
+  if (/\b(build|create|make|develop)\b[^.?!]{0,20}\bapp\b/.test(t) && !/\b(open|search|play)\b/.test(t)) return false;
+  return /\b(open|search|play|type|scroll|tap|nokku|chupinchu|chupinchi|cheyu|cheyyi|chesi|vellu|start|pampu|rayi|raayi|back|home|wifi|settings)\b/.test(t);
+}
+function miniControlKind(raw) {
+  const t = miniNorm(raw);
+  if (!/\bmini\b/.test(t)) return null;
+  if (/\b(pause|aagu\s*konchem|konchem\s*aagu)\b/.test(t)) return "pause";
+  if (/\b(resume|continue|malli\s*start)\b/.test(t)) return "resume";
+  if (/\b(aapu|aapeyi|aapeyyi|aapeyu|stop|bandh|cancel)\b/.test(t)) return "stop";
+  return null;
+}
+async function miniControlReply(env, u, raw, lang) {
+  const kind = miniControlKind(raw);
+  if (!kind) return null;
+  const en = lang === "en";
+  let tasks = [];
+  try {
+    const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 50 });
+    for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (t && t.kind === "chat") tasks.push(t); }
+  } catch {}
+  tasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const live = tasks.find(t => ["queued", "running", "paused"].includes(t.state));
+  if (!live) return { reply: en ? "There is no mini task running right now — nothing to " + kind + "." : "Ippudu mini task em run avvatledhu — " + (kind === "pause" ? "pause" : kind === "stop" ? "aapadaniki" : "resume cheyadaniki") + " em ledhu.", intent: "mini-" + kind, pending: false, surface: "mini" };
+  live.state = kind === "pause" ? "paused" : kind === "stop" ? "stopped" : "queued";
+  if (kind !== "resume") { live.driver = ""; live.driverAt = 0; }
+  live.updatedAt = Date.now();
+  await sixPhoneTaskPut(env, u.n, live);
+  const line = kind === "pause"
+    ? (en ? "Mini task paused — I stopped acting in mini. Say 'mini resume cheyu' to continue." : "Mini task pause chesa — mini lo pani aapesa. Continue cheyala ante 'mini resume cheyu' ani cheppu.")
+    : kind === "stop"
+      ? (en ? "Mini task stopped — I will not act on it again. Your main screen was never touched." : "Mini task aapesa — malli aa pani cheyyanu. Nee main screen ni touch cheyyaledhu.")
+      : (en ? "Mini task resumed — queued again for the mini executor." : "Mini task resume chesa — mini executor kosam malli queue lo pettanu.");
+  return { reply: line, intent: "mini-" + kind, pending: kind !== "stop", surface: "mini", pending_job: live.id, action: { type: "phonetask", id: live.id, surface: "mini", op: "mini_" + kind } };
+}
+function bankingBlockedReply(lang) {
+  const en = lang === "en";
+  return { reply: en ? "Blocked honestly: banking/UPI apps are a red wall — I will not open or use them in mini, and nothing was opened. Open your bank app yourself on your main screen when you need it." : "Honest ga blocked: banking/UPI apps red wall — mini lo nenu open cheyyanu, use cheyyanu, em open avvaledu. Kavali ante nee bank app ni nee main screen lo nuvve open chesko.", intent: "mini-blocked", blocked: true, pending: false, surface: "mini" };
+}
 function taskSurfaceRoute(raw) {
-  const t = String(raw || "").toLowerCase();
+  const t = miniNorm(raw);
   const base = { otp: "connected-email-first", yes: "julie-clicks-under-allow", captcha: "captcha-free-first-teach-ask-fallback", signinRoutes: signinRoutePlan(), captchaFallback: captchaFallbackChain(), risky: "confirm-unless-ordered" };
   if (/\b(linux|laptop|mac|windows|desktop|computer)\b/.test(t) && /\b(lo|meedha|on|cheyu|cheyyi|open|run)\b/.test(t))
     return { ...base, route: "desktop", surface: "linux-desktop", needsScreen: true, reason: "user named desktop surface" };
   const igTT = igTrialTranslatePlan(t);
   if ((igTT.trial || igTT.translations) && /\b(cheyu|cheyyi|upload|post|pettu|share|schedule|on)\b/.test(t))
-    return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, humanized: true, reason: "trial/translations are Instagram app settings (no API translations param) — Julie herself in mini, eligibility first, missing toggle = exact wall" };
+    return { ...base, route: "mini", surface: "mini", needsScreen: true, humanized: true, reason: "trial/translations are Instagram app settings (no API translations param) — Julie herself in mini, eligibility first, missing toggle = exact wall" };
   if (/\b(insta|instagram)\b/.test(t) && /\b(reel|post|upload|story|photo)\b/.test(t) && /\b(post|upload|cheyu|cheyyi|pettu|share)\b/.test(t))
-    return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "app posting needs screen" };
+    return { ...base, route: "mini", surface: "mini", needsScreen: true, reason: "app posting needs screen" };
   // Dec19 YT/IG probe: DM/comment/follow and YouTube
   // search/subscribe/comment/delete orders routed NOWHERE (brain
   // answered, Julie never entered mini). They are screen work —
   // Julie herself in mini, same as IG posting. Bare "instagram lo
   // pettu" (correction remainder) counts too.
   if (/\b(insta|instagram)\b/.test(t) && (/\b(dm|message|comment|follow)\b/.test(t) && /\b(pampu|pampinchu|pettu|cheyu|cheyyi|send|reply)\b/.test(t) || /\b(insta|instagram)\s+lo\s+(pettu|post|share)\b/.test(t)))
-    return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "instagram action needs screen" };
+    return { ...base, route: "mini", surface: "mini", needsScreen: true, reason: "instagram action needs screen" };
   if (/\b(youtube|yt)\b/.test(t) && /\b(search|subscribe|comment|delete|like)\b/.test(t) && /\b(cheyu|cheyyi|pettu|search|subscribe|delete)\b/.test(t))
-    return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "youtube action needs screen" };
+    return { ...base, route: "mini", surface: "mini", needsScreen: true, reason: "youtube action needs screen" };
   // Dec23 loop 01:04 live: "YouTube connect chesi naa channel
   // videos chupinchu" fell to brain-unavailable (chesi/chupinchu
   // verbs missing). Dec20 loop BQ live: "YouTube mariyu Instagram accounts connect
   // cheyu" routed NOWHERE and the brain started a VIDEO. Connecting
   // YT/IG is sign-in screen work — Julie herself in mini.
   if (/\b(youtube|yt|instagram|insta)\b/.test(t) && /\bconnect\b/.test(t) && !/\bdisconnect\b/.test(t) && /\b(cheyu|cheyyi|chesko|chesi|chupinchu|chupinchi|kavali|please)\b/.test(t))
-    return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, humanized: true, reason: "youtube/instagram connect is sign-in screen work — humanized mini, Julie herself" };
+    return { ...base, route: "mini", surface: "mini", needsScreen: true, humanized: true, reason: "youtube/instagram connect is sign-in screen work — humanized mini, Julie herself" };
+  // Dec24 mini-intent: ANY explicit mini/phone-control action order
+  // is mini screen work, named app or not — never lecture/app.
+  if (miniIntentOrder(t))
+    return { ...base, route: "mini", surface: "mini", needsScreen: true, humanized: true, reason: "explicit mini order — Julie herself in mini, main screen never-touch" };
   // Dec23 mini 10-app test: "Mini lo <app> open/search/play/chupinchu"
   // orders (Chrome/WhatsApp/Gmail/Maps/Play Store/Settings/Camera/
   // Files/Instagram-search) misrouted to brain/agent/app-build or
   // false "open chesthunna". Any named-app action inside mini is
   // screen work — Julie herself in mini, honest executor wall.
   if (/\bmini\b/.test(t) && /\b(youtube|yt|instagram|insta|chrome|browser|whatsapp|gmail|maps?|play\s*store|settings|camera|files|gallery|phone|contacts|calendar|clock|notes)\b/.test(t) && /\b(open|search|play|chupinchu|chupinchi|cheyu|cheyyi|chesi|vellu|start)\b/.test(t) && !/\b(build|create|make|develop)\b[^.?!]{0,20}\bapp\b/.test(t))
-    return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, humanized: true, reason: "named app action inside mini is screen work — Julie herself, main screen untouched" };
+    return { ...base, route: "mini", surface: "mini", needsScreen: true, humanized: true, reason: "named app action inside mini is screen work — Julie herself, main screen untouched" };
   if (/\b(otp|verification code|code enter|yes click|yes nokku|consent|sign[- ]?in|login)\b/.test(t) && /\b(cheyu|cheyyi|enter|click|nokku|chesko|complete)\b/.test(t))
-    return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "sign-in/Yes/OTP needs screen" };
+    return { ...base, route: "mini", surface: "mini", needsScreen: true, reason: "sign-in/Yes/OTP needs screen" };
   if (/\b(translate|translation|bhasha marchu|language marchu)\b/.test(t) && /\b(app lo|insta|instagram|youtube|whatsapp|screen|mini)\b/.test(t))
-    return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, reason: "in-app translation needs screen" };
+    return { ...base, route: "mini", surface: "mini", needsScreen: true, reason: "in-app translation needs screen" };
   // Account creation (Ajju 2026-12-18 18:11): Julie decides surface.
   // API/server route possible -> server (fast, cheap, no screen).
   // Needs the user's phone/device, Yes prompt, SMS-OTP, app-only or
@@ -16866,14 +18429,14 @@ function taskSurfaceRoute(raw) {
     // handler exists, so api-first generic fell through to brain).
     if (/\bapi\b/.test(t) && !/\b(phone lo|mobile lo|app lo|app lone|mini|device|sms|yes prompt|yes click|mobile number|phone number verify)\b/.test(t))
       return { ...base, route: "api", surface: "own-server", needsScreen: false, fallback: "mini-if-screen-step", reason: "account creation API/server route first; humanized mini only if a phone/Yes/OTP/app step appears" };
-    return { ...base, route: "mini", surface: "phone-mini", needsScreen: true, humanized: true, reason: "account creation is screen work (form/OTP/Yes) — humanized mini, Julie herself, user not involved" };
+    return { ...base, route: "mini", surface: "mini", needsScreen: true, humanized: true, reason: "account creation is screen work (form/OTP/Yes) — humanized mini, Julie herself, user not involved" };
   }
   if (/\b(server setup|api keys?|keys setup|supabase|app build|video|reel create)\b/.test(t))
     return { ...base, route: "api", surface: "own-server", needsScreen: false, reason: "API/server route first; mini only if a screen step appears" };
   return { ...base, route: "api", surface: "own-server", needsScreen: false, reason: "default API/server route" };
 }
 function screenTaskOrder(raw) {
-  let t = String(raw || "").toLowerCase();
+  let t = miniNorm(raw);
   if (!t || /https?:\/\//.test(t)) return null;
   // Dec19 YT/IG probe: "instagram lo post cheyyaku" / "insta lo
   // post oddu" STARTED a mini post task (cheyyaku/oddu/kaadhu were
@@ -19566,6 +21129,11 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // dec19 pend wrong-kind: crtpend/edpend bare/negated answers first
   // (claims only when the pend is the newest ask / negated kind).
   { const pb = await pendBareReply(env, u.n, raw, lang).catch(() => null); if (pb) return pb; }
+  // Dec24 mini-intent: banking red wall + mini pause/stop/resume
+  // before app intake/lecture/app — a banking mini order must never
+  // become an app build, a mini stop must stop the mini task itself.
+  if (bankingMiniOrder(raw)) return bankingBlockedReply(lang);
+  { const mc = await miniControlReply(env, u, raw, lang).catch(() => null); if (mc) return mc; }
   // App intake answers/plan-Allow first (dec19).
   { const ih = await appIntakeHandle(env, u, raw, lang).catch(() => null); if (ih && ih.__yield) return null; if (ih) return ih; }
   // App-test orders own their route first (dec19).
@@ -19822,16 +21390,16 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
   // App-build intake (Ajju 2026-12-19): vague app order -> clear
   // questions first, plan, one Allow, build. "Nuvve build cheyu"
   // skips questions; Julie decides and builds.
-  if (appIntakeNeeded(raw, it)) return appIntakeStart(env, u, raw, lang);
-  if (appSelfDecide(raw) && /\b(app|application|website|site)\b/i.test(raw) && /\b(kavali|undali|build|cheyu|cheyyi)\b/i.test(raw) && !(it && it.kind === "fullstack")) {
-    const stages = wholeTaskIdeaStages(raw) || ((isShopOrder(raw) || isRideOrder(raw)) ? ["supabase", "frontend"] : ["frontend"]);
+  if (!miniIntentOrder(raw) && appIntakeNeeded(raw, it)) return appIntakeStart(env, u, raw, lang);
+  if (!miniIntentOrder(raw) && appSelfDecide(raw) && /\b(app|application|website|site)\b/i.test(raw) && /\b(kavali|undali|build|cheyu|cheyyi)\b/i.test(raw) && !(it && it.kind === "fullstack")) {
+    const stages = wholeTaskIdeaStages(raw) || ((isShopOrder(raw) || isRideOrder(raw) || isBillingOrder(raw)) ? ["supabase", "frontend"] : ["frontend"]);
     return wholeTaskStart(env, u, lang, raw, stages, "app-self-decide");
   }
   // Idea order: user said only the idea; Julie decides the stages and
   // asks ONE Allow for the whole task. An order that already carries
   // "go head / motham nuve chesko" is that Allow — start at once.
   const ideaStages = wholeTaskIdeaStages(raw);
-  if (ideaStages && (!it || it.kind === "app")) {
+  if (ideaStages && !miniIntentOrder(raw) && (!it || it.kind === "app")) {
     // An order that already names the technical need (database,
     // deploy, backend...) IS the Allow for that whole task — asking
     // again would be the repeated-ask headache. Only a plain idea,
@@ -19863,7 +21431,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
       && !/\b(vaddu|oddu|cheyyaku|cheyyoddu|kaadhu|stop|cancel|never|status|ayindha)\b|don't/.test(lt))
       return { reply: en ? "Which service account should I create? Tell me the name (for example Cloudflare, Supabase, GitHub, Instagram) — then I will do the whole signup myself in my mini, you have nothing to do." : "Ye service account create cheyyali? Peru cheppu (example Cloudflare, Supabase, GitHub, Instagram) — tharvatha signup motham nene mini lo chestha, nuvvu em cheyyalsina pani ledhu.", intent: "account-which", pending: false }; }
   const scr = screenTaskOrder(raw);
-  if (scr && (!it || it.kind === "app")) {
+  if (scr && (!it || it.kind === "app" || miniIntentOrder(raw))) {
     await wholeTaskConsentRecord(env, u.n, ["screen"], "chat-order-allow").catch(() => {});
     // dec22 githubacct: generic account creation — a fresh/web user
     // has NO mini executor, so an account-only order for a service
@@ -19884,18 +21452,18 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
       const rec = await chatPendingJob(env, u.n, "desktop-task", { request: raw.slice(0, 600), route: scr.route, surface: scr.surface, otp: scr.otp, yes: scr.yes, captcha: scr.captcha, signinRoutes: scr.signinRoutes, captchaFallback: scr.captchaFallback });
       return { reply: en ? "I will do this myself on your Linux/desktop surface — you don't need to open or do anything. If an OTP comes to your connected email I will read and enter it myself; Yes clicks are mine too. If a captcha comes, first I take a way without it; if unavoidable I will show it here in chat, teach you in simple words first, then ask again; if you still cannot I will take another way myself." : "Idhi nee Linux/desktop lo nene chestha — nuvvu open cheyyalsina pani ledhu, em cheyyalsina pani ledhu. OTP nee connected email ki vaste nene chadivi enter chestha; Yes clicks kuda naave. Captcha vaste modata captcha leni vidhanam chestha; tappakapothe ikkade chat lo chupinchi modata simple Telugu lo nerpinchi malli adugutha, ayina raadhu ante nene vere vidhanam chestha.", intent: "screentask", route: scr.route, surface: scr.surface, pending: true, pending_job: rec.id };
     }
-    const pt = await chatPhoneTaskCreate(env, u.n, scr.goal || raw).catch(() => null); // goal = positive remainder only, negated clause never reaches mini
+    const pt = await chatPhoneTaskCreate(env, u.n, scr.goal || raw, { surface: scr.surface, route: scr.route, mainScreen: "never-touch", banking: "blocked", otp: scr.otp, yes: scr.yes, captcha: scr.captcha, signinRoutes: scr.signinRoutes, captchaFallback: scr.captchaFallback, humanized: !!scr.humanized }).catch(() => null); // goal = positive remainder only; surface/mainScreen guard flags ride the task record (dec24)
     if (pt && !(await miniExecutorSeen(env, u.n))) {
       // dec22 executor honesty: fresh/web user ki mini executor ledhu,
       // task queued-unclaimed, "mini loki velli chesthunna" promise tappu.
       const igTT3 = igTrialTranslatePlan(raw);
       const wall = en ? "Exact wall: this account has no mini executor connected yet, so I cannot enter mini/the app myself right now. Your task is saved and queued with the full checklist; when the Julie app/mini executor connects, it will be claimed and I will do it myself. Nothing is done yet and I will not fake it." : "Exact wall: ee account ki mini executor inka connect avvaledu, anduke ippudu mini/app loki nene vellalenu. Nee task full checklist tho save chesi queue lo pettanu; Julie app/mini executor connect avvagane claim chesi nene chestha. Inka em avvaledu, fake ga cheppanu.";
       const elig = igTT3.trial ? (en ? " Trial eligibility first: public professional 200+ followers (personal 1000+) — below that the Trial toggle will not appear; then I stop and report the exact wall, never post normally instead." : " Trial eligibility modata: public professional 200+ followers (personal 1000+) — thakkuva unte Trial toggle kanapadadhu; appudu aagi exact wall cheptha, normal post substitute cheyyanu.") : "";
-      return { reply: wall + elig, intent: "screentask", route: scr.route, surface: scr.surface, pending: true, pending_job: pt.id, executor: "none", blocker: "no_mini_executor", action: { type: "phonetask", id: pt.id, goal: scr.goal || raw } };
+      return { reply: wall + elig, intent: "screentask", route: scr.route, surface: scr.surface, pending: true, pending_job: pt.id, executor: "none", blocker: "no_mini_executor", action: { type: "phonetask", id: pt.id, goal: scr.goal || raw, surface: scr.surface, mainScreen: "never-touch" } };
     }
     if (pt) {
-      try { const t2 = await sixPhoneTaskGet(env, u.n, pt.id); if (t2) { t2.route = scr.route; t2.surface = scr.surface; t2.otp = scr.otp; t2.yes = scr.yes; t2.captcha = scr.captcha; t2.signinRoutes = scr.signinRoutes; t2.captchaFallback = scr.captchaFallback; t2.humanized = !!scr.humanized; await sixPhoneTaskPut(env, u.n, t2); } } catch {}
-      return { reply: en ? "I am entering my mini and doing this myself — you don't need to open or do anything, your main screen stays yours. If an OTP comes to your connected email I will read and enter it myself; Yes clicks are mine too. If a captcha comes, first I take a way without it; if unavoidable I will show it here in chat, teach you in simple words first, then ask again; if you still cannot I will take another way myself." : "Nene mini loki velli idhi chesthunna — nuvvu open cheyyalsina pani ledhu, em cheyyalsina pani ledhu, nee main screen needhe. OTP nee connected email ki vaste nene chadivi enter chestha; Yes clicks kuda naave. Captcha vaste modata captcha leni vidhanam chestha; tappakapothe ikkade chat lo chupinchi modata simple Telugu lo nerpinchi malli adugutha, ayina raadhu ante nene vere vidhanam chestha.", intent: "screentask", route: scr.route, surface: scr.surface, pending: true, pending_job: pt.id, action: { type: "phonetask", id: pt.id, goal: scr.goal || raw } };
+      try { const t2 = await sixPhoneTaskGet(env, u.n, pt.id); if (t2) { t2.route = scr.route; t2.surface = scr.surface; t2.mainScreen = "never-touch"; t2.banking = "blocked"; t2.otp = scr.otp; t2.yes = scr.yes; t2.captcha = scr.captcha; t2.signinRoutes = scr.signinRoutes; t2.captchaFallback = scr.captchaFallback; t2.humanized = !!scr.humanized; await sixPhoneTaskPut(env, u.n, t2); } } catch {}
+      return { reply: en ? "I am entering my mini and doing this myself — you don't need to open or do anything, your main screen stays yours. If an OTP comes to your connected email I will read and enter it myself; Yes clicks are mine too. If a captcha comes, first I take a way without it; if unavoidable I will show it here in chat, teach you in simple words first, then ask again; if you still cannot I will take another way myself." : "Nene mini loki velli idhi chesthunna — nuvvu open cheyyalsina pani ledhu, em cheyyalsina pani ledhu, nee main screen needhe. OTP nee connected email ki vaste nene chadivi enter chestha; Yes clicks kuda naave. Captcha vaste modata captcha leni vidhanam chestha; tappakapothe ikkade chat lo chupinchi modata simple Telugu lo nerpinchi malli adugutha, ayina raadhu ante nene vere vidhanam chestha.", intent: "screentask", route: scr.route, surface: scr.surface, pending: true, pending_job: pt.id, action: { type: "phonetask", id: pt.id, goal: scr.goal || raw, surface: scr.surface, mainScreen: "never-touch" } };
     }
     const rec = await chatPendingJob(env, u.n, "screen-task", { request: raw.slice(0, 600), route: scr.route, surface: scr.surface });
     return { reply: en ? "This is my work, saved — I will enter my mini and do it myself. You have nothing to do." : "Idhi naa pani, save chesa — nene mini loki velli chestha. Nuvvu em cheyyalsina pani ledhu.", intent: "screentask", route: scr.route, pending: true, pending_job: rec.id };
@@ -20101,6 +21669,28 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
         }
       }
     }
+    if (isCatRunOrder(raw) && !wants.length && !sbWired) {
+      const html = catRunHtml();
+      const check = catRunCheck(html);
+      if (check.ok) {
+        await env.KV.put(`page:${agentAppId}`, html, { expirationTtl: 86400 * 90 });
+        const proof = { add: true, list: true, status: true, delete: true, game: true, checklist: APP_CATEGORY_CHECKLIST.game, blocks: ["kenney-assets", "cat-run-runner"] };
+        const delivery = await appDeliverySave(env, u.n, { state: "ready", appId: agentAppId, url: appPageUrl({ origin: u.origin || "" }, agentAppId), source: "built-in-template", backend: "own-server", proof, category: "game", request: raw.slice(0, 600), origin: u.origin || "" });
+        const plan = en ? "My plan: Cat Run - an endless runner like a real store game. A detailed cat runs through temple jungle, village, city street and yedari; swipe to change lane, jump and slide, dogs chase at the start, collect coins, fish and gems, magnet/shield/speed powerups, near-miss bonus, best score saved. I built it with Code Puzzle boxes and checked every item myself." : "Naa plan: Cat Run - real game laaga endless runner. Detailed cat temple jungle, village, city street, yedari nunchi parugetthundhi; swipe tho lane marchu, jump, slide, start lo dogs ventapadathayi, coins/fish/gems, magnet/shield/speed powerups, near-miss bonus, best score save avthundhi. Code Puzzle boxes tho build chesi anni nene check chesa.";
+        return { reply: plan + "\n" + appDeliveryLine(delivery, en), intent: "app", pending: false, delivery };
+      }
+    }
+    if (isCarGameOrder(raw) && !wants.length && !sbWired) {
+      const html = carGameHtml();
+      const check = carGameCheck(html);
+      if (check.ok) {
+        await env.KV.put(`page:${agentAppId}`, html, { expirationTtl: 86400 * 90 });
+        const proof = { add: true, list: true, status: true, delete: true, game: true, checklist: APP_CATEGORY_CHECKLIST.game, blocks: ["kenney-assets", "kenney-car-game"] };
+        const delivery = await appDeliverySave(env, u.n, { state: "ready", appId: agentAppId, url: appPageUrl({ origin: u.origin || "" }, agentAppId), source: "built-in-template", backend: "own-server", proof, category: "game", request: raw.slice(0, 600), origin: u.origin || "" });
+        const plan = en ? "My plan: Julie City Mini — one mini open-world game with 3 zones (city with pastel buildings and beach, village with houses and fields, yedari desert with sand and cactus). Walk, enter and drive the car, finish pickup-delivery missions, collect coins, minimap, touch joystick and buttons, pause and restart. Low-poly so it runs smooth on a small phone. I built it from the Kenney asset box and checked every item myself." : "Naa plan: Julie City Mini — okka mini open-world game, 3 zones (pastel buildings + beach city, illu + fields village, sand + cactus yedari). Naduvu, car ekki drive cheyu, pickup-delivery missions, coins, minimap, touch joystick + buttons, pause, restart. Low-poly kabatti chinna phone lo kuda smooth. Kenney asset box nunchi build chesi anni nene check chesa.";
+        return { reply: plan + "\n" + appDeliveryLine(delivery, en), intent: "app", pending: false, delivery };
+      }
+    }
     if (isSnakeOrder(raw) && !wants.length && !sbWired) {
       const html = snakeGameHtml();
       const check = snakeGameCheck(html);
@@ -20112,8 +21702,8 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
         return { reply: plan + "\n" + appDeliveryLine(delivery, en), intent: "app", pending: false, delivery };
       }
     }
-    if ((isShopOrder(raw) || isRideOrder(raw)) && !wants.length && !sbWired) {
-      const html = isRideOrder(raw) ? rideAppHtml(raw, agentAppId) : shopAppHtml(raw, agentAppId);
+    if ((isShopOrder(raw) || isRideOrder(raw) || isBillingOrder(raw)) && !wants.length && !sbWired) {
+      const html = isBillingOrder(raw) ? billingAppHtml(raw, agentAppId) : isRideOrder(raw) ? rideAppHtml(raw, agentAppId) : shopAppHtml(raw, agentAppId);
       const check = htmlAppCheck(html, raw);
       if (check.ok) {
         await env.KV.put(`page:${agentAppId}`, html, { expirationTtl: 86400 * 90 });
@@ -21293,6 +22883,18 @@ const VERIFY_PROVIDERS = {
   resend: { domains: ["resend.com"], from: ["resend.com"], subj: ["verify", "confirm", "resend", "welcome"], q: "from:resend.com", mode: "or" },
   brevo: { domains: ["brevo.com", "sendinblue.com"], from: ["brevo.com", "sendinblue.com"], subj: ["confirm", "validate", "verify", "brevo", "welcome"], q: "from:brevo.com OR from:sendinblue.com", mode: "or" },
   kaggle: { domains: ["kaggle.com"], from: ["kaggle.com"], subj: ["verify", "confirm", "welcome", "kaggle"], q: "from:kaggle.com", mode: "or" },
+  omdb: { domains: ["omdbapi.com"], from: ["omdb"], subj: ["omdb", "api key", "activate", "verify"], q: "from:omdbapi.com", mode: "or", mailKey: /apikey=([a-f0-9]{8})|api\s*key[^a-f0-9]{0,30}([a-f0-9]{8})\b/i }, // dec24 loop0419+0504: key mail body lone undhi — mailKey extraction
+  footballdata: { domains: ["football-data.org"], from: ["football-data"], subj: ["football", "api key", "token", "welcome", "confirm"], q: "from:football-data.org", mode: "or", mailKey: /(?:api\s*key|token)[^a-f0-9]{0,60}([a-f0-9]{32})\b|\b([a-f0-9]{32})\b/i }, // dec24 loop0504: token mail body lo vasthundhi
+  openaq: { domains: ["openaq.org"], from: ["openaq"], subj: ["openaq", "api key", "welcome", "confirm"], q: "from:openaq.org", mode: "or", mailKey: /([a-f0-9]{64})/i }, // dec24 loop0549
+  graphhopper: { domains: ["graphhopper.com"], from: ["graphhopper"], subj: ["graphhopper", "api key", "welcome", "confirm"], q: "from:graphhopper.com", mode: "or", mailKey: /([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})/i }, // dec24 loop0549
+  census: { domains: ["census.gov"], from: ["census"], subj: ["census", "api key", "key", "welcome"], q: "from:census.gov", mode: "or", mailKey: /(?:api\s*key|key)[^a-f0-9]{0,60}([a-f0-9]{40})\b|\b([a-f0-9]{40})\b/i }, // dec24 loop0519: key mail body lo vasthundhi
+  shodan: { domains: ["shodan.io"], from: ["shodan"], subj: ["shodan", "activate", "confirm", "welcome", "api key"], q: "from:shodan.io", mode: "or", mailKey: /(?:api\s*key|key)[^A-Za-z0-9]{0,60}([A-Za-z0-9]{32})\b/i }, // dec24 loop0734
+  usda: { domains: ["api.data.gov", "usda.gov"], from: ["api.data.gov", "usda"], subj: ["api key", "usda", "fooddata", "welcome"], q: "from:api.data.gov", mode: "or", mailKey: /(?:api\s*key|key)[^A-Za-z0-9]{0,60}([A-Za-z0-9]{40})\b|\b([A-Za-z0-9]{40})\b/i }, // dec24 loop0734: key mail body lo vasthundhi
+  geocodio: { domains: ["geocod.io"], from: ["geocodio"], subj: ["confirm", "welcome", "verify", "geocodio"], q: "from:geocod.io", mode: "or" }, // dec24 loop0704
+  tomorrowio: { domains: ["tomorrow.io"], from: ["tomorrow"], subj: ["confirm", "welcome", "verify", "tomorrow"], q: "from:tomorrow.io", mode: "or" }, // dec24 loop0704
+  spoonacular: { domains: ["spoonacular.com"], from: ["spoonacular", "tomorrowio", "geocodio", "usda", "shodan"], subj: ["confirm", "welcome", "verify", "spoonacular", "tomorrowio", "geocodio", "usda", "shodan"], q: "from:spoonacular.com", mode: "or" }, // dec24 loop0649
+  ocrspace: { domains: ["ocr.space", "a9t9.com"], from: ["ocr"], subj: ["ocr", "api key", "key", "welcome"], q: "from:ocr.space", mode: "or", mailKey: /(?:api\s*key|key)[^A-Za-z0-9]{0,60}(K[0-9]{14})\b|\b(K[0-9]{14})\b/i }, // dec24 loop0634: key mail body lo vasthundhi
+  tmdb: { domains: ["themoviedb.org"], from: ["tmdb", "themoviedb"], subj: ["verify", "activate", "welcome", "confirm"], q: "from:themoviedb.org", mode: "or" }, // dec24 loop0449: account verify mail
   generic: { domains: [], from: [], subj: ["verify", "confirm", "activate", "login"], q: "verify", mode: "or" },
 };
 function gmailHeader(msg, name) {
@@ -21357,6 +22959,18 @@ function gmailPickCode(text) {
   if (!cands.length) return "";
   const near = cands.find(c => /verif|code|confirm/i.test(t.slice(Math.max(0, c.i - 60), c.i + 70)));
   return near ? near.code : "";
+}
+function gmailPickMailKey(text, re) {
+  // dec24 loop0504: konni providers (OMDb, Football-Data) key ni mail
+  // BODY lone pampistharu, dashboard link ledhu — link/code extraction
+  // tho key eppudu dorakaledhu (OMDb live fail root). Provider-specific
+  // mailKey pattern tho body nunchi key teesi runner ki maatrame
+  // (job.mailKey, stripJobSecrets app ki pampadhu) feed chestham.
+  if (!re) return "";
+  const m = String(text || "").match(re);
+  if (!m) return "";
+  for (let i = 1; i < m.length; i++) if (m[i]) return m[i];
+  return "";
 }
 // v41: a 403 from a Google API whose service is DISABLED in the OAuth
 // project (accessNotConfigured / "has not been used in project") is a
@@ -21478,6 +23092,8 @@ async function fetchVerifyLinkAgentMail(env, owners, provider, job, chainAt) {
       }
       const hrefs = [...String(text).matchAll(/href\s*=\s*["'](https?:\/\/[^"'\s]+)["']/gi)].map(x => x[1].replace(/&amp;/g, "&"));
       if (hrefs.length) text += "\n" + [...new Set(hrefs)].join("\n");
+      const mailKey = gmailPickMailKey(text, m.mailKey);
+      if (mailKey && !bad.includes("mailkey:" + mailKey)) return { ok: true, mailKey, from: String(msg.from || ""), subject: String(msg.subject || ""), via: "agentmail", diag };
       const link = gmailPickLink(text, m.domains);
       if (link && !bad.includes(link)) return { ok: true, link, from: String(msg.from || ""), subject: String(msg.subject || ""), via: "agentmail", diag };
       const code = gmailPickCode(text);
@@ -21617,6 +23233,8 @@ async function fetchVerifyLinkTok(tok, provider, job, chainAt, opts) {
       // 2026-11-16: the identical Groq Stytch link was fed twice,
       // 11 s apart, after the first landing had already errored).
       const bad = (job && Array.isArray(job.fedBad)) ? job.fedBad : [];
+      const mailKey = gmailPickMailKey(text, m.mailKey);
+      if (mailKey && !bad.includes("mailkey:" + mailKey)) return { ok: true, mailKey, from: gmailHeader(msg, "from"), subject: gmailHeader(msg, "subject") };
       const link = gmailPickLink(text, m.domains);
       if (link && !bad.includes(link)) return { ok: true, link, from: gmailHeader(msg, "from"), subject: gmailHeader(msg, "subject") };
       const code = gmailPickCode(text);
@@ -21639,13 +23257,14 @@ async function maybeFeedVerifyLink(env, job, chainAt) {
     // runner stamps verifyWait on the verify-email pause) — a mail
     // landing during Take Control must still be found and fed.
     if ((job.pauseReason || "email") !== "email" && !job.verifyWait) return job;
-    if (job.verifyLink || job.verifyCode) return job;
+    if (job.verifyLink || job.verifyCode || job.mailKey) return job;
     if (job.mailFetchAt && Date.now() - job.mailFetchAt < 20000) return job; // v50 (X4): 45s -> 20s — a fresh mail should resume the run in well under a minute
     const r = await fetchVerifyLink(env, job.user, job.provider, job, chainAt);
     job.mailFetchAt = Date.now();
     job.mailTries = (job.mailTries || 0) + 1; // v50 (X4): attempt count — status can show Julie is actively retrying
     if (r.diag) job.mailDiag = r.diag;
-    if (r.ok && (r.link || r.code)) {
+    if (r.ok && (r.link || r.code || r.mailKey)) {
+      if (r.mailKey) job.mailKey = r.mailKey;
       if (r.link) job.verifyLink = r.link;
       if (r.code) job.verifyCode = r.code;
       job.state = "running"; job.pauseReason = ""; job.note = ""; job.resumedAt = Date.now(); job.mailFetch = "ok";
@@ -21780,7 +23399,7 @@ function stripJobSecrets(j) {
   // v41: the generated provider-account password (pass) must never
   // travel there either.
   if (!j) return j;
-  const { verifyLink, verifyCode, smsCode, pass, password, userInput, fedBad, seed, cfToken, ...rest } = j; // host failover: the backup seed bundle is runner-only
+  const { verifyLink, verifyCode, mailKey, smsCode, pass, password, userInput, fedBad, seed, cfToken, ...rest } = j; // host failover: the backup seed bundle is runner-only
   return rest;
 }
 function stripChainSecrets(c) {
@@ -21807,7 +23426,11 @@ const KEYLIST_PROVIDERS = [["groq", "Groq"], ["openrouter", "OpenRouter"], ["gem
   ["tavily", "Tavily"], ["serper", "Serper"], ["exa", "Exa"], ["deepgram", "Deepgram"], ["assemblyai", "AssemblyAI"], ["elevenlabs", "ElevenLabs"], ["stability", "Stability AI"], ["jina", "Jina AI"],
   // v84/v103: Kaggle = the user's own GPU compute — connected manually
   // via the Kaggle card, or CREATED by the automate chain (flow_kaggle).
-  ["kaggle", "Kaggle (GPU compute)"], ["agentmail", "AgentMail"]];
+  ["kaggle", "Kaggle (GPU compute)"], ["agentmail", "AgentMail"],
+  // dec24 loop1449: kottha providers KEYLIST lo levu — sealed+verified
+  // key unna ownKeyCount 0 chupinchindhi (PrimaryAPI live proof). WA list
+  // lo unna anni ikkada kuda undali, lekapothe count peragadhu.
+  ["resend", "Resend"], ["brevo", "Brevo"], ["vercel", "Vercel"], ["netlify", "Netlify"], ["render", "Render"], ["railway", "Railway"], ["newsapi", "NewsAPI"], ["alphavantage", "Alpha Vantage"], ["gnews", "GNews"], ["firecrawl", "Firecrawl"], ["gladia", "Gladia"], ["healthchecks", "Healthchecks.io"], ["serpapi", "SerpApi"], ["weatherapi", "WeatherAPI"], ["openweathermap", "OpenWeatherMap"], ["newsdata", "NewsData.io"], ["currents", "Currents API"], ["rawg", "RAWG"], ["abstractapi", "AbstractAPI"], ["ipinfo", "IPinfo"], ["geonames", "GeoNames"], ["freecurrencyapi", "FreeCurrencyAPI"], ["openverse", "Openverse"], ["massive", "Massive"], ["omdb", "OMDb"], ["tmdb", "TMDB"], ["footballdata", "Football-Data"], ["census", "US Census"], ["currencyapi", "CurrencyAPI"], ["graphhopper", "GraphHopper"], ["openaq", "OpenAQ"], ["geoapify", "Geoapify"], ["locationiq", "LocationIQ"], ["nasa", "NASA"], ["primaryapi", "PrimaryAPI"], ["agentgateway", "Agent Gateway"], ["ocrspace", "OCR.space"], ["spoonacular", "Spoonacular"], ["tomorrowio", "Tomorrow.io"], ["geocodio", "Geocodio"], ["usda", "USDA"], ["shodan", "Shodan"]];
 async function setupKeyList(env, n) {
   // W2 / C-06: the key list is a property of the PERSON, not of one
   // keyspace — merge over linkedUserIds (the user's own id first, so
@@ -22933,7 +24556,7 @@ async function sixPhoneTaskResult(env, n, body) {
 const CHAT_PHONE_MAX_STEPS = 60;
 function chatPhoneTaskPublic(t) {
   if (!t) return null;
-  return { id: t.id, kind: t.kind, goal: t.goal || "", keysProvider: t.keysProvider || null, state: t.state, step: t.step || "", failReason: t.failReason || "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
+  return { id: t.id, kind: t.kind, goal: t.goal || "", keysProvider: t.keysProvider || null, surface: t.surface || "mini", mainScreen: t.mainScreen || "never-touch", state: t.state, step: t.step || "", failReason: t.failReason || "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
 }
 async function miniExecutorSeen(env, n) {
   try { const v = Number(await env.KV.get(`miniexec:${n}`)) || 0; return v > 0 && (Date.now() - v) < 7 * 24 * 3600 * 1000; } catch { return false; }
@@ -22958,7 +24581,7 @@ async function chatPhoneTaskCreate(env, n, goal, extra) {
       if (t && t.kind === "chat" && !t.keysProvider && !(extra && extra.keysProvider) && t.state !== "done" && t.state !== "failed") { t.state = "failed"; t.failReason = "superseded by a new request"; t.driver = ""; t.driverAt = 0; await sixPhoneTaskPut(env, n, t); }
     }
   } catch {}
-  const t = { id: sixPhoneTaskId(), kind: "chat", goal: g, state: "queued", step: "", steps: [], failReason: "", createdAt: Date.now(), updatedAt: Date.now(), ...(extra && extra.keysProvider ? { keysProvider: String(extra.keysProvider) } : {}) };
+  const t = { id: sixPhoneTaskId(), kind: "chat", goal: g, state: "queued", step: "", steps: [], failReason: "", createdAt: Date.now(), updatedAt: Date.now(), surface: (extra && extra.surface) || "mini", mainScreen: (extra && extra.mainScreen) || "never-touch", banking: (extra && extra.banking) || "blocked", ...(extra && extra.route ? { route: extra.route } : {}), ...(extra && extra.otp ? { otp: extra.otp, yes: extra.yes, captcha: extra.captcha, signinRoutes: extra.signinRoutes, captchaFallback: extra.captchaFallback, humanized: !!extra.humanized } : {}), ...(extra && extra.keysProvider ? { keysProvider: String(extra.keysProvider) } : {}) };
   await sixPhoneTaskPut(env, n, t);
   return t;
 }
@@ -22998,6 +24621,8 @@ async function chatPhoneTaskStep(env, u, body) {
   const task = id ? await sixPhoneTaskGet(env, n, id).catch(() => null) : null;
   if (!task || task.kind !== "chat") return { ok: false, error: "not found" };
   if (task.state === "done" || task.state === "failed") return { ok: true, task: chatPhoneTaskPublic(task), action: { action: task.state === "done" ? "done" : "fail", answer: task.state, reason: task.failReason || "" } };
+  if (task.state === "paused") return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "wait", ms: 5000, reason: "mini task paused by user" } };
+  if (task.state === "stopped") return { ok: true, task: chatPhoneTaskPublic(task), action: { action: "fail", reason: "mini task stopped by user" } };
   // Driver lock (same 45s window as the six-card tasks): only one
   // WebView drives the task; a busy caller yields, no step appended,
   // no brain call.
@@ -23481,7 +25106,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
     if (!setupMachineReady(env)) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
     const email = String(body.email || (u.acct && u.acct.email) || "").trim().slice(0, 120);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: en ? "Give an email for the new accounts." : "Kotha accounts kosam oka email ivvu." };
-    const ids = (Array.isArray(body.providers) ? body.providers : ["groq", "openrouter", "gemini", "cloudflare", "cohere", "together", "sambanova", "fireworks", "cerebras", "nvidia", "mistral", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "jina", "kaggle", "pexels", "agentmail", "resend", "brevo", "huggingface", "vercel", "netlify", "render", "railway", "newsapi", "alphavantage", "gnews", "firecrawl", "gladia", "healthchecks", "serpapi", "weatherapi", "openweathermap", "newsdata", "currents", "geoapify", "locationiq", "nasa", "primaryapi"]).filter(id => SETUP_PROVIDERS[id]);
+    const ids = (Array.isArray(body.providers) ? body.providers : ["groq", "openrouter", "gemini", "cloudflare", "cohere", "together", "sambanova", "fireworks", "cerebras", "nvidia", "mistral", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "jina", "kaggle", "pexels", "agentmail", "resend", "brevo", "huggingface", "vercel", "netlify", "render", "railway", "newsapi", "alphavantage", "gnews", "firecrawl", "gladia", "healthchecks", "serpapi", "weatherapi", "openweathermap", "newsdata", "currents", "rawg", "abstractapi", "ipinfo", "geonames", "freecurrencyapi", "openverse", "massive", "omdb", "tmdb", "footballdata", "census", "currencyapi", "graphhopper", "openaq", "geoapify", "locationiq", "nasa", "primaryapi", "agentgateway", "ocrspace", "spoonacular", "tomorrowio", "geocodio", "usda", "shodan"]).filter(id => SETUP_PROVIDERS[id]);
     if (!ids.length) return { ok: false, error: "no provider" };
     // v39: never silently orphan a live run. A fresh active chain means a
     // runner is working right now — say so instead of starting a second
@@ -24096,7 +25721,8 @@ async function setupStartNext(env, n) {
       // mailTries 18+ (silent-reject, same class as Groq/Cohere/HF) ->
       // Voyage joins gmail-connect preflight; plus-alias still stripped
       // (Voyage rejects "+" outright), AgentMail inbox never used here.
-      if (nextId === "voyage") { if (/^[^@\s]+\+[^@\s]*@[^@\s]+$/.test(rec.email || "")) rec.email = rec.email.replace(/\+[^@\s]*@/, "@"); if (!hasGmail) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; } }
+      // dec24 loop0704: Geocodio kuda plus-alias reject (live evidence)
+      if (["voyage", "geocodio"].includes(nextId)) { if (/^[^@\s]+\+[^@\s]*@[^@\s]+$/.test(rec.email || "")) rec.email = rec.email.replace(/\+[^@\s]*@/, "@"); if (!hasGmail) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; } }
       // dec22 22:34 builder live proof: Groq agentmail route tried
       // order-only, verification mail never landed (inbox count 0,
       // mailTries 23) -> Groq joins OpenRouter/Cohere silent-reject
@@ -24104,7 +25730,11 @@ async function setupStartNext(env, n) {
       // dec23 loop0849 primary live: Firecrawl agentmail.to inbox
       // count 0 mailTries 19 (silent-reject, Groq/Cohere/Voyage class)
       // -> Firecrawl joins gmail-connect preflight.
-      else if (!hasGmail && ["openrouter", "groq", "cohere", "huggingface", "firecrawl"].includes(nextId)) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; }
+      // dec24 loop0434 builder live (MAIL_EGRESS_PROXY forwarder tho):
+      // OMDb submit accept, kaani agentmail.to inbox count 0 mailTries
+      // 15+, diag error "" — feed ok, mail silent-reject/delay class
+      // (Groq/Cohere/Voyage/Firecrawl) -> OMDb joins gmail-connect.
+      else if (!hasGmail && ["openrouter", "groq", "cohere", "huggingface", "firecrawl", "omdb"].includes(nextId)) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; }
       else if (!hasGmail && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
     } catch {}
   }
@@ -24373,20 +26003,25 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
   // Love-long/plugin jobs sat queued forever (start pass, execution never).
   // Runner-key only; claim marks claimed (stale >45min re-served), done deletes.
   if (p === "setup/runner/localqueue" && req.method === "POST") {
+    // dec24 loop1434: setup kind kuda — localsetup: records (setupDispatch
+    // LOCAL_RUNNER route) claim/done/requeue; provider/browser consumer ki
+    // setup.py env kosam return chestham.
+    const kindPrefix = { video: "localvideo", agent: "localagent", setup: "localsetup" };
     if (body && body.requeue) {
       const rj = String(body.requeue).replace(/[^a-z0-9]/gi, "").slice(0, 40);
-      const rk2 = body.kind === "agent" ? "localagent" : "localvideo";
-      if (rj) { const prev = parseRec(await env.KV.get(`${rk2}:${rj}`).catch(() => null)) || { job: rj, at: Date.now() }; prev.state = "queued"; prev.attempts = (prev.attempts || 0) + 1; prev.at = Date.now(); await env.KV.put(`${rk2}:${rj}`, JSON.stringify(prev), { expirationTtl: 86400 }); }
-      return Response.json({ ok: true, requeued: rj });
+      const rk2 = kindPrefix[body.kind] || "localvideo";
+      let attempts = 0;
+      if (rj) { const prev = parseRec(await env.KV.get(`${rk2}:${rj}`).catch(() => null)) || { job: rj, at: Date.now() }; prev.state = "queued"; prev.attempts = (prev.attempts || 0) + 1; attempts = prev.attempts; prev.at = Date.now(); await env.KV.put(`${rk2}:${rj}`, JSON.stringify(prev), { expirationTtl: 86400 }); }
+      return Response.json({ ok: true, requeued: rj, attempts });
     }
     if (body && body.done) {
       const dj = String(body.done).replace(/[^a-z0-9]/gi, "").slice(0, 40);
-      const dk = body.kind === "agent" ? "localagent" : "localvideo";
+      const dk = kindPrefix[body.kind] || "localvideo";
       if (dj) await env.KV.delete(`${dk}:${dj}`).catch(() => {});
       return Response.json({ ok: true, done: dj });
     }
     const now = Date.now(); const cand = [];
-    for (const [kind, prefix] of [["video", "localvideo:"], ["agent", "localagent:"]]) {
+    for (const [kind, prefix] of [["video", "localvideo:"], ["agent", "localagent:"], ["setup", "localsetup:"]]) {
       const list = await env.KV.list({ prefix }).catch(() => ({ keys: [] }));
       for (const k of (list.keys || [])) {
         const r0 = parseRec(await env.KV.get(k.name).catch(() => null));
@@ -24399,9 +26034,9 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     const pick = cand[0];
     if (body && body.claim) {
       pick.rec.state = "claimed"; pick.rec.claimedAt = now;
-      await env.KV.put(`${pick.kind === "agent" ? "localagent" : "localvideo"}:${pick.rec.job}`, JSON.stringify(pick.rec), { expirationTtl: 86400 });
+      await env.KV.put(`${kindPrefix[pick.kind]}:${pick.rec.job}`, JSON.stringify(pick.rec), { expirationTtl: 86400 });
     }
-    return Response.json({ ok: true, kind: pick.kind, job: pick.rec.job, queued: cand.length });
+    return Response.json({ ok: true, kind: pick.kind, job: pick.rec.job, provider: pick.rec.provider || "", browser: pick.rec.browser || "", attempts: pick.rec.attempts || 0, queued: cand.length });
   }
   if (p === "setup/runner/ccpull" && req.method === "POST") {
     // Oldest pending messages first; each returned message is
