@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-24-modelkeys-builder-1";
+const JULIE_BUILD = "2026-12-25-primary-6";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -500,7 +500,7 @@ function isStopIntent(text) {
     && (/\b(continue|resume|retry|status|progress|skip)\b/.test(t)
       || /\bmalli\s*try\b/.test(t)
       || /\b(repeat|redo|malli)\b/.test(t)
-      || /\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/.test(t))) return false;
+      || /\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/.test(t))) return false;
   // "music aapu" names a production element — that is an AMENDMENT to
   // the running video, not a stop (unless the whole video is named:
   // "video aapu" / "anni aapu" stay stops).
@@ -535,7 +535,7 @@ function waStopKind(text) {
   named("video", /\b(video|reel|short)\b/);
   named("app", /\b(app|application|agent|frontend)\b/);
   named("browse", /\b(browse|browser)\b/);
-  named("setup", /\b(setup|servers?|keys?|supabase|accounts?|backend|database|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/);
+  named("setup", /\b(setup|servers?|keys?|supabase|accounts?|backend|database|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/);
   const uniq = [...new Set(kinds)];
   if (uniq.length === 1) return uniq[0];
   if (uniq.length > 1) return "all";
@@ -1868,6 +1868,10 @@ async function oauthRoutes(env, url) {
       const nid = a.phone || ("u_" + a.uid);
       await env.KV.put(`tok:${nid}:google`, JSON.stringify({ ...tok, at: Date.now(), who: email }));
       try { await gAcctRegister(env, nid, "google", { ...tok, at: Date.now(), who: email }, email); } catch {} /* v97: the login grant is also accounts-list account #1; never break login */
+      // dec25 worker1: Google login eh allow — defaults (20 keys/5 servers)
+      // automatic start + Gemini key grant nunchi Julie herself seal.
+      try { await defaultProvisionStart(env, nid, email, "google-login-default"); } catch {}
+      try { const gemRec = (await keyRecordsAny(env, nid, "gemini").catch(() => []))[0]; if (!(gemRec && gemRec.rec && gemRec.rec.ok)) await Promise.race([provisionGeminiKey(env, nid, email), new Promise(res => setTimeout(() => res(null), 55000))]); } catch {}
       return Response.redirect("https://divya-app.n8n00101.workers.dev/?gtoken=" + encodeURIComponent(await newSession(env, a)), 302);
     }
     const rec97 = { ...tok, at: Date.now(), who };
@@ -1889,16 +1893,29 @@ async function oauthRoutes(env, url) {
     // email verification IS the unblock — the grant was just stored
     // under this same user, so feed the link NOW instead of waiting
     // for the runner's next poll, and tell the chat it resumed.
-    if (s.prov === "google") { try { let chain110 = null; for (const cid of await linkedUserIds(env, s.user)) { chain110 = parseRec(await env.KV.get(`setupchain:${cid}`)); if (chain110) break; } if (chain110 && chain110.current) { const job110 = parseRec(await env.KV.get(`setupjob:${chain110.current}`)); if (job110 && job110.state === "paused" && ((job110.pauseReason || "email") === "email" || job110.verifyWait)) { const upd110 = await maybeFeedVerifyLink(env, job110, chain110.at || 0); if (upd110 && upd110.state === "running" && !s.app) await say(env, s.user, `Google connect ayyindhi ✓ — ${setupProvName(job110.provider)} verification link feed chesa, setup continue avuthundhi.`); } } } catch {} }
+    if (s.prov === "google") { try { let chain110 = null; for (const cid of await linkedUserIds(env, s.user)) { chain110 = parseRec(await env.KV.get(`setupchain:${cid}`)); if (chain110) break; } if (chain110 && chain110.current) { const job110 = parseRec(await env.KV.get(`setupjob:${chain110.current}`)); if (job110 && job110.state === "paused" && ((job110.pauseReason || "email") === "email" || job110.verifyWait)) { const upd110 = await maybeFeedVerifyLink(env, job110, chain110.at || 0); if (upd110 && ["running", "queued"].includes(upd110.state) && !s.app) await say(env, s.user, `Google connect ayyindhi ✓ — ${setupProvName(job110.provider)} verification link feed chesa, setup continue avuthundhi.`); } } } catch {} }
     // v111: the same connect is also the unblock for a FINISHED
     // chain's failed door providers — with no chain running, the
     // retry offer fires now (its allow card rides with it; with an
     // Always-allow grant on file the retry starts at once and this
     // line is its start report).
     if (s.prov === "google" && !s.app) { try { let chain111 = null; for (const cid of await linkedUserIds(env, s.user)) { chain111 = parseRec(await env.KV.get(`setupchain:${cid}`)); if (chain111) break; } if (!chain111) { const offer111 = await waRetryOffer(env, s.user).catch(() => null); if (offer111) await say(env, s.user, offer111); } } catch {} }
+    // dec25 worker1: Google connect ayyagane Gemini key Julie herself
+    // create+seal+verify (provisionGeminiKey) — malli order/Allow ledhu.
+    let geminiState = "";
+    if (s.prov === "google") {
+      try {
+        const gemRec = (await keyRecordsAny(env, s.user, "gemini").catch(() => []))[0];
+        if (gemRec && gemRec.rec && gemRec.rec.ok) geminiState = "ok";
+        else {
+          const prov = await Promise.race([provisionGeminiKey(env, s.user, String((prof && prof.email) || who || "")), new Promise(res => setTimeout(() => res({ ok: false, reason: "pending" }), 55000))]).catch(() => ({ ok: false, reason: "provision-error" }));
+          geminiState = prov && prov.ok ? "ok" : String((prov && prov.reason) || "failed");
+        }
+      } catch { geminiState = "provision-error"; }
+    }
     // v61: app-originated connects return INTO the app (the old plain
     // page dead-ended app users on the API host, outside Julie).
-    if (s.app) return Response.redirect("https://divya-app.n8n00101.workers.dev/?connected=" + encodeURIComponent(s.prov), 302);
+    if (s.app) return Response.redirect("https://divya-app.n8n00101.workers.dev/?connected=" + encodeURIComponent(s.prov) + (geminiState ? "&gemini=" + encodeURIComponent(geminiState) : ""), 302);
     await say(env, s.user, `✅ ${PROVIDERS[s.prov].title.replace(" connect", "")} connect ayyindi ${who}. Post cheyyadaniki mundu prathi sari nee OK adugutha.`);
     return page(`✅ Connect ayyindi ${who}. Ippudu WhatsApp ki tirigi vellu.`);
   }
@@ -2289,7 +2306,9 @@ async function playbookGuard(env, ans, lang) {
 // unexpired, not already answered. A stale/delivered chain ask used
 // to shadow a live browse ask, so the browse answer vanished.
 function liveAwaiting(j) {
-  return !!(j && j.awaiting && j.state === "paused" && j.awaiting.expires && Date.now() <= j.awaiting.expires && !(j.userInput && j.userInput.askId === j.awaiting.id));
+  // dec25 loop0149: a durable-held ask stays live past its TTL — the
+  // answer resumes it (pauseResumeDispatch), it never expires dead.
+  return !!(j && j.awaiting && j.state === "paused" && (j.durablePause || (j.awaiting.expires && Date.now() <= j.awaiting.expires)) && !(j.userInput && j.userInput.askId === j.awaiting.id));
 }
 async function awaitingJobFor(env, n) {
   const chain = parseRec(await env.KV.get(`setupchain:${n}`));
@@ -2339,7 +2358,7 @@ async function setupDeliverUserInput(env, n, rawValue) {
   if (!found) return { ok: false, error: "no-ask" };
   const j = found.j;
   const aw = j.awaiting;
-  if (!aw.expires || Date.now() > aw.expires) return { ok: false, error: "expired" };
+  if (!j.durablePause && (!aw.expires || Date.now() > aw.expires)) return { ok: false, error: "expired" };
   if (j.userInput && j.userInput.askId === aw.id) return { ok: false, error: "already" };
   const v = String(rawValue || "").trim();
   let value = "";
@@ -2382,8 +2401,12 @@ async function setupDeliverUserInput(env, n, rawValue) {
   }
   j.userInput = { value, askId: aw.id, at: Date.now() };
   j.upd = Date.now();
-  await env.KV.put(`setupjob:${found.id}`, JSON.stringify(j), { expirationTtl: 86400 * 2 });
-  return { ok: true, provider: aw.provider || j.provider || "", kind: aw.kind };
+  await env.KV.put(`setupjob:${found.id}`, JSON.stringify(j), { expirationTtl: 86400 * 7 });
+  // dec25 loop0149: answer landed on a held job whose runner already
+  // exited — re-queue the executor now, the fresh run reads userInput.
+  let resumed = null;
+  if (j.durablePause) resumed = await pauseResumeDispatch(env, found.id, j).catch(() => null);
+  return { ok: true, provider: aw.provider || j.provider || "", kind: aw.kind, resumed: !!(resumed && resumed.ok) };
 }
 // v103: is this chat message the answer to the waiting setup ask?
 // Returns Julie's reply when it is (or when it fails the ask's
@@ -2398,7 +2421,7 @@ async function setupAwaitingReply(env, u, text, lang) {
   const j = found.j;
   if (!j.awaiting || j.state !== "paused") return null;
   const aw = j.awaiting;
-  if (!aw.expires || Date.now() > aw.expires) return null;
+  if (!j.durablePause && (!aw.expires || Date.now() > aw.expires)) return null;
   if (j.userInput && j.userInput.askId === aw.id) return null; // delivered; the runner is resuming
   const en = lang === "en";
   const provName = (SETUP_PROVIDERS[aw.provider] || {}).name || (aw.provider === "browse" ? "the site" : aw.provider) || "Setup";
@@ -5439,6 +5462,7 @@ async function appApi(req, env, url, ctx) {
   if (p.startsWith("setup/runner/")) return appSetupRunner(req, env, p, url, body, ctx);
   if (p.startsWith("lingermodel/")) return lingerModelProxy(req, env, p, body); // Linger BYOK proxy: pre-auth, Bearer check inside
   if (p.startsWith("voice/runner/")) return appVoiceRunner(req, env, p, url, body); // v50 (V4): pre-auth, x-runner-key inside
+  if (p === "keys/openrouter/callback" && req.method === "GET") return openRouterCallbackPage(req, env, url); // dec25 worker1: state-bound, browser redirect ki session undadhu
   const u = await appAuth(env, req);
   /* v220: session_invalid ONLY when a well-formed bearer was presented
      and the KV lookup completed without a live session (a KV throw is a
@@ -5786,7 +5810,7 @@ async function appApi(req, env, url, ctx) {
     let ans = "", via = "";
     try { const k = (await openKeyAny(env, u.n, "gemini")).key; if (k) { ans = await geminiVision(k); if (ans) via = "own-gemini"; } } catch {}
     if (!ans) try {
-      const ownCount = (await setupKeyList(env, u.n)).count;
+      const ownCount = (await setupKeyList(env, u.n)).modelKeyCount || 0;
       if (ownCount < 5) { const inv = await inviterOf(env, u.n); if (inv) { const k = await openKey(env, inv, "gemini"); if (k) { ans = await geminiVision(k); if (ans) via = "inviter-gemini"; } } }
     } catch {}
     if (!ans) try { const gkV = env.GEMINI_KEY || (await scoutTestKey(env, "gemini").catch(() => null))?.key; if (gkV) { ans = await geminiVision(gkV); if (ans) via = "shared-gemini"; } } catch {} // W2/R1: env.GEMINI_KEY is unset live — ride the owner's sealed key like the chat tier
@@ -6363,6 +6387,11 @@ const KEYPROV = {
   // dec24 altmodels: GitHub Models free inference — user's own PAT
   // (models:read / classic), real chat verify at models.github.ai.
   plugsky: { name: "Plugsky", test: async k => { const r = await fetch("https://api.plugsky.com/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ model: "plugsky-micro", messages: [{ role: "user", content: "hi" }], max_tokens: 5 }), signal: AbortSignal.timeout(30000) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; const txt = String((((j.choices || [])[0] || {}).message || {}).content || "").trim(); return { ok: !!txt, status: r ? r.status : 0, who: txt ? "Plugsky plugsky-micro" : "" }; } }, // dec24 plzzz free model key, email code signup no card
+  arxon: { name: "Arxon", test: async k => { const r = await fetch("https://arxon.armanxai.com/api/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ model: "arxon-main", messages: [{ role: "user", content: "hi" }], max_tokens: 5 }), signal: AbortSignal.timeout(30000) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; const txt = String((((j.choices || [])[0] || {}).message || {}).content || "").trim(); return { ok: !!txt, status: r ? r.status : 0, who: txt ? "Arxon arxon-main" : "" }; } }, // dec24 newproviders: email+OTP signup, no card, 100 req/day, 7-day renewable key (official pricing/docs)
+  llm7: { name: "LLM7.io", test: async k => { for (const model of ["gpt-oss-20b", "mistral-Nemo-Instruct-2407"]) { const r = await fetch("https://api.llm7.io/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "user", content: "hi" }], max_tokens: 5 }), signal: AbortSignal.timeout(30000) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; const txt = String((((j.choices || [])[0] || {}).message || {}).content || "").trim(); if (txt) return { ok: true, status: 200, who: "LLM7 " + model }; if (r && (r.status === 401 || r.status === 403)) return { ok: false, status: r.status, who: "" }; } return { ok: false, status: 0, who: "" }; } }, // dec25 w2: free email token token.llm7.io, no card
+  siliconflow: { name: "SiliconFlow", test: async k => { for (const model of ["Qwen/Qwen3.6-35B-A3B", "deepseek-ai/DeepSeek-V4-Flash", "Qwen/Qwen3.5-9B"]) { const r = await fetch("https://api.siliconflow.com/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "user", content: "hi" }], max_tokens: 5 }), signal: AbortSignal.timeout(30000) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; const txt = String((((j.choices || [])[0] || {}).message || {}).content || "").trim(); if (txt) return { ok: true, status: 200, who: "SiliconFlow " + model }; if (r && (r.status === 401 || r.status === 403)) return { ok: false, status: r.status, who: "" }; } return { ok: false, status: 0, who: "" }; } }, // dec25 w2: intl .com free models/$1, Google/GitHub sign-in
+  novita: { name: "Novita AI", test: async k => { for (const model of ["deepseek/deepseek-v4.1-flash", "zai-org/glm-5.3"]) { const r = await fetch("https://api.novita.ai/openai/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "user", content: "hi" }], max_tokens: 5 }), signal: AbortSignal.timeout(30000) }).catch(() => null); const j = r && r.ok ? await r.json().catch(() => ({})) : {}; const txt = String((((j.choices || [])[0] || {}).message || {}).content || "").trim(); if (txt) return { ok: true, status: 200, who: "Novita " + model }; if (r && (r.status === 401 || r.status === 403)) return { ok: false, status: r.status, who: "" }; } return { ok: false, status: 0, who: "" }; } }, // dec25 w2: email/Google/GitHub, new-user voucher
+  ovhcloud: { name: "OVHcloud AI Endpoints (anonymous)", test: async k => { for (const model of ["gpt-oss-20b", "Qwen3.5-9B", "Meta-Llama-3_3-70B-Instruct", "Mistral-Small-3.2-24B-Instruct-2506"]) { const r = await fetch("https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "user", content: "Say hello in one word" }], max_tokens: 30 }), signal: AbortSignal.timeout(30000) }).catch(() => null); if (r && r.ok) { const j = await r.json().catch(() => ({})); if (String((((j.choices || [])[0] || {}).message || {}).content || "").trim()) return { ok: true, status: 200, who: "OVHcloud anonymous " + model }; } if (r && r.status !== 429) return { ok: false, status: r.status, who: "" }; } return { ok: false, status: 429, who: "" }; } }, // dec24 newproviders: official anonymous 2 RPM/IP/model, no signup/card/key; NOT own account key
   githubmodels: { name: "GitHub Models", test: async k => { for (const model of ["openai/gpt-4o-mini", "openai/gpt-4.1-mini"]) { const r = await fetch("https://models.github.ai/inference/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${k}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "user", content: "hi" }], max_tokens: 5 }), signal: AbortSignal.timeout(30000) }).catch(() => null); if (r && r.ok) { const j = await r.json().catch(() => ({})); if (String((((j.choices || [])[0] || {}).message || {}).content || "").trim()) return { ok: true, status: 200, who: "GitHub Models " + model }; } if (r && (r.status === 401 || r.status === 403)) return { ok: false, status: r.status, who: "" }; } return { ok: false, status: 0, who: "" }; } },
   cloudflare: { name: "Cloudflare", test: async k => {
     const h = { Authorization: `Bearer ${k}` };
@@ -6753,7 +6782,8 @@ const MODEL_PROVIDERS = {
   claude: { base: "https://api.anthropic.com/v1", who: "Anthropic", anthropic: true },
   nvidia: { base: "https://integrate.api.nvidia.com/v1", who: "NVIDIA" },
   hyperbolic: { base: "https://api.hyperbolic.xyz/v1", who: "Hyperbolic" },
-  siliconflow: { base: "https://api.siliconflow.cn/v1", who: "SiliconFlow" },
+  siliconflow: { base: "https://api.siliconflow.com/v1", who: "SiliconFlow" },
+  llm7: { base: "https://api.llm7.io/v1", who: "LLM7.io" },
   novita: { base: "https://api.novita.ai/v3/openai", who: "Novita" },
   aimlapi: { base: "https://api.aimlapi.com/v1", who: "AIML API" },
   moonshot: { base: "https://api.moonshot.ai/v1", who: "Moonshot" },
@@ -6762,6 +6792,9 @@ const MODEL_PROVIDERS = {
   zai: { base: "https://api.z.ai/api/paas/v4", who: "Z.ai GLM" },
   glm: { base: "https://api.z.ai/api/paas/v4", who: "Z.ai GLM" },
   plugsky: { base: "https://api.plugsky.com/v1", models: ["plugsky-micro", "plugsky-lite"] }, // dec24 plzzz
+  arxon: { base: "https://arxon.armanxai.com/api/v1", models: ["arxon-main", "arxon-fast", "arxon-agentic"] }, // dec24 newproviders
+  ovhcloud: { base: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", models: ["gpt-oss-20b", "Qwen3.5-9B", "Meta-Llama-3_3-70B-Instruct"] }, // dec24 newproviders anonymous
+  ovh: { base: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", models: ["gpt-oss-20b", "Qwen3.5-9B"] },
   githubmodels: { base: "https://models.github.ai/inference", who: "GitHub Models" },
   huggingface: { base: "https://router.huggingface.co/v1", who: "Hugging Face" },
 };
@@ -7382,6 +7415,46 @@ function modelSavedLine(r, lang) {
     ? `Model connected ✓ — ${r.model} is now your Julie brain.${more ? ` Also available on this key: ${more}.` : ""} Your key is saved sealed in your own storage — it is never shown, pooled or shared.`
     : `Model connect ayyindhi ✓ — ${r.model} ipudu nee Julie brain.${more ? ` Ee key meedha inka available: ${more}.` : ""} Nee key nee own storage lone sealed ga save ayyindhi — ekkada kanipinchadhu, evaritho share avvadhu.`;
 }
+// ===== DEFAULTS (Ajju 2026-12-25) =====
+// Login eh allow: signup/login tharvatha Julie automatic ga default
+// provisioning start chesthundhi, malli Allow adagadhu. Mandatory
+// minimums: 20 AI model API keys (own email meedha, sealed+verified
+// maatrame count) + 5 backup servers (vere vere script/KV, user own
+// account lone — fake/multi accounts kaavu). App almost free; ekkuva
+// tokens kavali ante user pay chesthadu. Provider identity walls
+// (OTP/Yes/captcha teach-first) vasthe honest pause, fake pass ledhu.
+const DEFAULT_MODEL_KEYS_MIN = 20;
+const DEFAULT_BACKUP_SERVERS_MIN = 5;
+// dec25 top20 (Ajju: top free models best->least): pedha/best free
+// models mundhu. Card-wall (together/cerebras) + retired
+// (githubmodels) + embedding-only (jina) chivarlo label tho —
+// free queue mundhu 16 nijanga free/trial vi. WorkersAI/Kilo
+// shared/keyless ee count loki raavu.
+const DEFAULT_MODEL_PROVIDERS = ["gemini", "openrouter", "nvidia", "groq", "sambanova", "zai", "cohere", "mistral", "siliconflow", "novita", "fireworks", "ai21", "llm7", "huggingface", "plugsky", "arxon", "githubmodels", "together", "cerebras", "jina"];
+const TOP_FREE_MODEL_QUEUE = [
+  { rank: 1, id: "gemini", best: "Gemini Helium / 4 Hydrogen / 3.8 Flash", free: "free tier, no card, per-project limits AI Studio lo", wall: "Google one-tap Allow (designed step)" },
+  { rank: 2, id: "openrouter", best: "Inkling 2 Small / Nemotron 3 Ultra / ERNIE 5.5 Flash (:free)", free: "20/min, 50/day free models", wall: "one-tap Allow (designed step)" },
+  { rank: 3, id: "nvidia", best: "Nemotron 3 Ultra 550B, 1M context", free: "~40/min prototyping, no card", wall: "phone verification / captcha pause" },
+  { rank: 4, id: "groq", best: "gpt-oss-120b, chala fast", free: "free plan, 200K tokens/day", wall: "email verification / Gmail connect" },
+  { rank: 5, id: "sambanova", best: "gpt-oss-120b / Llama 3.3 70B", free: "20/day per model, no card", wall: "captcha teach-first pause" },
+  { rank: 6, id: "zai", best: "GLM-4.7-Flash", free: "Flash models permanent free", wall: "Gmail connect (AgentMail silent-reject)" },
+  { rank: 7, id: "cohere", best: "Command A / R family", free: "trial key 1,000 calls/month", wall: "email verification / Gmail connect" },
+  { rank: 8, id: "mistral", best: "Mistral Large / Small", free: "Experiment free tier (terms check)", wall: "phone verification / training opt-in" },
+  { rank: 9, id: "siliconflow", best: "Qwen / DeepSeek free models", free: "$1 starter credit + free models", wall: "form / verification wall" },
+  { rank: 10, id: "novita", best: "DeepSeek Flash / free model", free: "trial credit + okka free model", wall: "form / verification wall" },
+  { rank: 11, id: "fireworks", best: "Llama 3.3 70B, fast", free: "$1 starter credit", wall: "email verification / Gmail connect" },
+  { rank: 12, id: "ai21", best: "Jamba family", free: "trial access", wall: "sign-in / key page wall" },
+  { rank: 13, id: "llm7", best: "gpt-oss-20b", free: "free token, chinna limits", wall: "form wall" },
+  { rank: 14, id: "huggingface", best: "Llama 3.3 70B router", free: "free credits ippudu levu (Dec 2026)", wall: "captcha teach-first pause" },
+  { rank: 15, id: "plugsky", best: "plugsky-micro/lite", free: "email-code free signup", wall: "Gmail connect (code mail silent-reject)" },
+  { rank: 16, id: "arxon", best: "arxon-main", free: "email-code free signup", wall: "captcha teach-first pause" },
+  { rank: 17, id: "githubmodels", best: "GPT-4o-mini (retired Jul 2026 report)", free: "retired — last try maatrame", wall: "account captcha / retired" },
+  { rank: 18, id: "together", best: "Qwen3-235B / Llama 70B", free: "card wall — free kaadhu, skip-first", wall: "card/billing" },
+  { rank: 19, id: "cerebras", best: "gpt-oss-120b, fastest", free: "$5 trial, card required — skip-first", wall: "card required" },
+  { rank: 20, id: "jina", best: "embeddings/rerank (chat kaadhu)", free: "free token", wall: "Google sign-in" },
+];
+const DEFAULT_SPEC = { modelKeysMin: DEFAULT_MODEL_KEYS_MIN, backupServersMin: DEFAULT_BACKUP_SERVERS_MIN, loginIsAllow: true, askAllowAgain: false, userHeadache: false, almostFree: true, payForMoreTokens: true, onUserEmail: true };
+function defaultLegState(count, target) { return count >= target ? "done" : (count > 0 ? "partial" : "pending"); }
 // Free chat-model pool beyond the brain trio: providers whose keys the
 // setup chain already seals, now actually consumed by the brain via
 // their OpenAI-compatible endpoints. Model lists are the free-tier
@@ -7390,15 +7463,20 @@ function modelSavedLine(r, lang) {
 const CHAT_POOL = {
   cohere: { base: "https://api.cohere.ai/compatibility/v1", models: ["command-r7b-12-2024", "command-r-08-2024"] },
   together: { base: "https://api.together.xyz/v1", models: ["meta-llama/Llama-3.3-70B-Instruct-Turbo", "Qwen/Qwen3-235B-A22B-Instruct-2507"] },
-  sambanova: { base: "https://api.sambanova.ai/v1", models: ["Meta-Llama-3.3-70B-Instruct", "DeepSeek-V3-0324"] },
+  sambanova: { base: "https://api.sambanova.ai/v1", models: ["gpt-oss-120b", "Meta-Llama-3.3-70B-Instruct", "DeepSeek-V3-0324"] },
   fireworks: { base: "https://api.fireworks.ai/inference/v1", models: ["accounts/fireworks/models/llama-v3p3-70b-instruct"] },
   cerebras: { base: "https://api.cerebras.ai/v1", models: ["llama-3.3-70b", "qwen-3-32b"] },
-  nvidia: { base: "https://integrate.api.nvidia.com/v1", models: ["meta/llama-3.3-70b-instruct"] },
+  nvidia: { base: "https://integrate.api.nvidia.com/v1", models: ["nvidia/nemotron-3-ultra-550b-a55b", "meta/llama-3.3-70b-instruct"] },
   mistral: { base: "https://api.mistral.ai/v1", models: ["mistral-small-latest", "open-mistral-nemo"] },
   ai21: { base: "https://api.ai21.com/studio/v1", models: ["jamba-mini"] },
-  zai: { base: "https://api.z.ai/api/paas/v4", models: ["glm-4.5-flash", "glm-4.7-flash"] }, // dec24 altmodels free Flash
+  zai: { base: "https://api.z.ai/api/paas/v4", models: ["glm-4.7-flash", "glm-4.5-flash"] }, // dec24 altmodels free Flash
   githubmodels: { base: "https://models.github.ai/inference", models: ["openai/gpt-4o-mini", "openai/gpt-4.1-mini"] }, // dec24 altmodels
   huggingface: { base: "https://router.huggingface.co/v1", models: ["meta-llama/Llama-3.3-70B-Instruct", "meta-llama/Llama-3.1-8B-Instruct"] }, // dec24 altmodels: HF key brain pool lo ledhu
+  plugsky: { base: "https://api.plugsky.com/v1", models: ["plugsky-micro", "plugsky-lite"] },
+  arxon: { base: "https://arxon.armanxai.com/api/v1", models: ["arxon-main", "arxon-fast", "arxon-agentic"] },
+  llm7: { base: "https://api.llm7.io/v1", models: ["gpt-oss-20b", "mistral-Nemo-Instruct-2407"] },
+  siliconflow: { base: "https://api.siliconflow.com/v1", models: ["Qwen/Qwen3.6-35B-A3B", "deepseek-ai/DeepSeek-V4-Flash"] },
+  novita: { base: "https://api.novita.ai/openai/v1", models: ["deepseek/deepseek-v4.1-flash"] },
 };
 async function poolChat(env, key, prov, messages) {
   const cfg = CHAT_POOL[prov]; if (!cfg || !key) return "";
@@ -7411,7 +7489,7 @@ async function poolChat(env, key, prov, messages) {
   return "";
 }
 async function chatModelCount(env, n) {
-  const per = { groq: 7, openrouter: 6, gemini: 2 };
+  const per = { groq: 7, openrouter: 6, gemini: 2, workersai: 1 }; // dec25 0634a: WorkersAI sealed+verified marker model count loki rakapothe ownKeyCount1 ayina chatModels 0 (primary live proof)
   let count = 0; const providers = [];
   // MODELS FIX: count a key sealed under a linked/Google uid too
   // (keyOkAny — the person's key, not one keyspace's). The record's
@@ -7419,14 +7497,24 @@ async function chatModelCount(env, n) {
   // the model-health endpoint, which re-probes.
   for (const id of Object.keys(per)) { if (await keyOkAny(env, n, id)) { count += per[id]; providers.push(id); } }
   for (const id of Object.keys(CHAT_POOL)) { if (await keyOkAny(env, n, id)) { count += CHAT_POOL[id].models.length; providers.push(id); } }
-  return { count, providers, target: 10 };
+  // dec25 defaults (worker3 honest count): own model KEY count =
+  // distinct sealed+verified providers in the default 20 maatrame,
+  // separate from models unlocked. WorkersAI = shared host binding
+  // (user email own key kaadhu), Kilo/OVH keyless, instant non-model
+  // keys — ee count loki raavu, shared ga separate label.
+  let keyCount = 0; const keyProviders = [];
+  for (const id of DEFAULT_MODEL_PROVIDERS) { if (providers.includes(id) || await keyOkAny(env, n, id)) { keyCount++; keyProviders.push(id); } }
+  const sharedProviders = [];
+  for (const id of ["workersai", "kilo", "ovhcloud"]) { if (await keyOkAny(env, n, id)) sharedProviders.push(id); }
+  const sharedModelCount = sharedProviders.includes("workersai") ? 1 : 0;
+  return { count, providers, target: DEFAULT_MODEL_KEYS_MIN, keyCount, ownModelKeyCount: keyCount, keyProviders, keyTarget: DEFAULT_MODEL_KEYS_MIN, sharedProviders, sharedCount: sharedProviders.length, sharedModelCount, ownModelCount: count - sharedModelCount };
 }
 async function orChat(env, key, messages, opts = {}) {
   let free = JSON.parse((await env.KV.get("or:free")) || "null");
   if (!free) {
     const r = await fetch("https://openrouter.ai/api/v1/models").catch(() => null);
     const ids = r && r.ok ? ((await r.json()).data || []).map(m => m.id).filter(id => id.endsWith(":free")) : [];
-    const pref = ["openai/gpt-oss-120b:free", "deepseek/deepseek-chat-v3.1:free", "meta-llama/llama-3.3-70b-instruct:free", "qwen/qwen3-235b-a22b:free", "google/gemma-3-27b-it:free"];
+    const pref = ["nvidia/nemotron-3-ultra-550b-a55b:free", "openai/gpt-oss-120b:free", "deepseek/deepseek-chat-v3.1:free", "meta-llama/llama-3.3-70b-instruct:free", "qwen/qwen3-235b-a22b:free", "google/gemma-4-31b-it:free", "google/gemma-3-27b-it:free"];
     const sc = await scoutList(env, "openrouter"); // v91: scout-added free models sit after the pref list, before the long tail
     free = [...pref.filter(m => ids.includes(m)), ...sc.filter(m => ids.includes(m)), ...ids.filter(m => !pref.includes(m) && !sc.includes(m))].slice(0, 6);
     if (free.length) await env.KV.put("or:free", JSON.stringify(free), { expirationTtl: 3600 * 6 });
@@ -7470,10 +7558,13 @@ async function inviterOf(env, n) {
 // (borrowing the inviter's keys right now), or "shared" (no own keys).
 async function keyTierFor(env, n) {
   try {
-    const ownCount = (await setupKeyList(env, n)).count;
+    // worker3: ownCount = sealed+verified own MODEL keys (default 20
+    // + custom) maatrame; WorkersAI shared/Kilo/instant non-model
+    // count kaavu — tier kuda honest.
+    const ownCount = (await setupKeyList(env, n)).modelKeyCount || 0;
     if (ownCount >= 5) return { tier: "own", ownCount, inviter: null };
     const inv = await inviterOf(env, n);
-    if (inv && (await setupKeyList(env, inv)).count > 0) return { tier: "inviter", ownCount, inviter: inv };
+    if (inv && ((await setupKeyList(env, inv)).modelKeyCount || 0) > 0) return { tier: "inviter", ownCount, inviter: inv };
     return { tier: ownCount > 0 ? "own" : "shared", ownCount, inviter: inv };
   } catch { return { tier: "shared", ownCount: 0, inviter: null }; }
 }
@@ -7524,7 +7615,7 @@ async function chatWithFallback(env, u, messages, opts = {}) {
   // records. Bridge only: at 5+ own models this tier disappears, and the
   // automate setup still proceeds to get the user's own keys.
   try {
-    const ownCount = (await setupKeyList(env, u.n)).count;
+    const ownCount = (await setupKeyList(env, u.n)).modelKeyCount || 0;
     if (ownCount < 5) {
       const inv = await inviterOf(env, u.n);
       if (inv) {
@@ -7571,6 +7662,7 @@ async function chatWithFallback(env, u, messages, opts = {}) {
   for (const leg of [
     { name: "kilo", base: "https://api.kilo.ai/api/gateway", model: "kilo-auto/free", key: "" },
     { name: "llm7", base: "https://api.llm7.io/v1", model: "default", key: "unused" },
+    { name: "ovhcloud", base: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", model: "gpt-oss-20b", key: "" }, // dec24 newproviders anonymous 2RPM/IP/model
   ]) {
     try {
       const r = await fetch(leg.base + "/chat/completions", { method: "POST", headers: { "content-type": "application/json", ...(leg.key ? { Authorization: "Bearer " + leg.key } : {}) }, body: JSON.stringify({ model: leg.model, messages: sanitizeWaMessages(messages), max_tokens: Math.max(opts.maxTokens || 900, 600), temperature: 0.7 }), signal: AbortSignal.timeout(30000) }).catch(() => null);
@@ -7866,7 +7958,7 @@ function brainDownReply(lang) {
 // setupGuideReply's lecture (which sent the user to the app's Setup
 // screen), question-form state asks fell to the brain, and a user's
 // "sare" allow in WA started nothing at all.
-const WA_SETUP_PROVIDERS = ["groq", "openrouter", "gemini", "cloudflare", "cohere", "together", "sambanova", "fireworks", "cerebras", "nvidia", "mistral", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "jina", "kaggle", "pexels", "agentmail", "resend", "brevo", "huggingface", "vercel", "netlify", "render", "railway", "newsapi", "alphavantage", "gnews", "firecrawl", "gladia", "healthchecks", "serpapi", "weatherapi", "openweathermap", "newsdata", "currents", "rawg", "abstractapi", "ipinfo", "geonames", "freecurrencyapi", "openverse", "massive", "omdb", "tmdb", "footballdata", "census", "currencyapi", "graphhopper", "openaq", "geoapify", "locationiq", "nasa", "primaryapi", "agentgateway", "lastprice", "alterlab", "jobspipe", "geoloods", "vektal", "ocrspace", "spoonacular", "tomorrowio", "geocodio", "usda", "shodan"];
+const WA_SETUP_PROVIDERS = ["gemini", "openrouter", "nvidia", "groq", "sambanova", "zai", "cohere", "mistral", "siliconflow", "novita", "fireworks", "ai21", "llm7", "huggingface", "plugsky", "arxon", "githubmodels", "together", "cerebras", "jina", "cloudflare", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "kaggle", "pexels", "agentmail", "resend", "brevo", "vercel", "netlify", "render", "railway", "newsapi", "alphavantage", "gnews", "firecrawl", "gladia", "healthchecks", "serpapi", "weatherapi", "openweathermap", "newsdata", "currents", "rawg", "abstractapi", "ipinfo", "geonames", "freecurrencyapi", "openverse", "massive", "omdb", "tmdb", "footballdata", "census", "currencyapi", "graphhopper", "openaq", "geoapify", "locationiq", "nasa", "primaryapi", "agentgateway", "lastprice", "alterlab", "jobspipe", "geoloods", "vektal", "ocrspace", "spoonacular", "tomorrowio", "geocodio", "usda", "shodan"];
 function waStateKind(text) {
   const t = String(text || "").toLowerCase();
   if (isCreateOrder(t) || isNoVideoEditOrder(t)) return null; // an order is an order
@@ -8388,7 +8480,7 @@ function setupDeclineKind(text) {
   const t = String(text || "").trim().toLowerCase();
   if (!t || t.split(/\s+/).length > 5) return null;
   if (!/\b(vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu|kaadhu|kadhu)\b/.test(t)) return null;
-  if (/\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/i.test(t)) return null;
+  if (/\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/i.test(t)) return null;
   if (/\b(app|application|video|reel|short|servers?|supabase|upload|post|plugin|voice|youtube|instagram|account|frontend|backend|database|mini|status|resume|continue|repeat|allow|sare|sari|ok|okay|avunu)\b/.test(t)) return null;
   if (/\b(setup|set\s*up|keys?)\b/.test(t)) return "setup";
   if (/\bretry\b/.test(t)) return "retry";
@@ -8781,6 +8873,9 @@ async function waContinueBrowserJob(env, user) {
   const { j, kind } = found;
   const name = kind === "browse" ? "Browse" : setupProvName(j.provider);
   if (j.state !== "paused") return `${name} paused lo ledu — ${j.state} lo undhi.`;
+  // dec25 loop0149: held pause = runner already exited; flipping to
+  // running alone resumes nothing — re-dispatch the executor.
+  if (j.durablePause) { const rd = await pauseResumeDispatch(env, j.job, j).catch(() => null); return rd && rd.ok ? `Continue chesa ✓ — ${name} malli start ayyindhi, migilina anni nene complete chestha. Progress ikkade cheptha.` : `Resume inka avvaledu — ${(rd && rd.error) || "executor wall"}. Pani save ayyi pause lo undhi, malli continue cheppu.`; }
   j.state = "running"; j.note = ""; j.pauseReason = ""; j.tc = false; j.resumedAt = Date.now(); j.upd = Date.now();
   delete j.pausedAt;
   await env.KV.put(`setupjob:${j.job}`, JSON.stringify(j), { expirationTtl: 86400 * 2 });
@@ -8971,7 +9066,7 @@ async function waRetryOffer(env, user, collect) {
 // the exact signal the runner's pause waits abort on (the same
 // mechanism setupPauseSkip uses) — and v115's sticky-terminal relay
 // swallows its late posts.
-const WA_PROVIDER_RX = /\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/gi;
+const WA_PROVIDER_RX = /\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/gi;
 // dec19 loop probe (retry/status/rest/skip negation): a negation
 // AFTER the last mention of the thing being ordered refuses THAT
 // thing — unless another kind is named between mention and
@@ -9144,7 +9239,7 @@ function waRepeatKind(text) {
   if (/\b(video|reel|short|youtube|instagram|upload|post)\b/.test(t)) return null;
   if (/\b(repeat|redo)\s+(feature|option|button)\b/.test(t)) return null;
   if (/\b(ela|enti|enduku|cheyala|cheyyala|avdha|avuthundha)\b/.test(t) && !/\b(malli|repeat|redo|again)\b[^.?!]{0,16}\b(cheyu|cheyyi|chey)\b/.test(t)) return null;
-  if (/\b(app|application|servers?|supabase|api\s*keys?|keys|plugin|frontend|backend|database|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/.test(t)) return null; // kind-named repeat = explicit route
+  if (/\b(app|application|servers?|supabase|api\s*keys?|keys|plugin|frontend|backend|database|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/.test(t)) return null; // kind-named repeat = explicit route
   if (/\bmalli\s*try\b|\bretry\b/.test(t)) return null; // retry owns it
   const m = /^\s*(malli|repeat|redo|again|same|adhe|ade)(\s+(pani|adhe|ade|same|malli))?\s*(cheyu|cheyyi|chey)?\s*[.!]*\s*$/.test(t)
     || /\b(malli|repeat|redo)\s+(cheyu|cheyyi|chey)\b/.test(t)
@@ -9330,12 +9425,39 @@ async function waSetupRespond(env, user, collect, opts) {
 // Starts the chain from a WhatsApp allow — the same records the app's
 // setup/start writes (consent, sealed pass, chain), keyed to the WA
 // user exactly like every other WA feature (tokens, history, jobs).
+// dec25 0634c: explicit order queue merge — defaults leg busy unna
+// explicit server/Supabase/keys order silent merge/drop avvakudadhu.
+// Okka pendingExplicit record lo anni explicit asks merge avthayi;
+// chain finalize lo ventane auto-start (setupStartNext), malli order
+// cheppalsina pani ledhu, misleading "wait cheyu" reply ledhu.
+async function queuePendingExplicit(env, user, patch, chain0) {
+  const chain = chain0 || parseRec(await env.KV.get(`setupchain:${user}`).catch(() => null));
+  if (!chain) return null;
+  const prev = chain.pendingExplicit || {};
+  const ids = [...new Set([...(Array.isArray(prev.ids) ? prev.ids : []), ...((patch && patch.ids) || [])])];
+  chain.pendingExplicit = { ...prev, ids, runnerSingle: !!(prev.runnerSingle || (patch && patch.runnerSingle)), instantChain: !!(prev.instantChain || (patch && patch.instantChain)), kind: (patch && patch.kind) || prev.kind || "keys", server: !!(prev.server || (patch && patch.server)), serverName: (patch && patch.serverName) || prev.serverName || "", backup: !!(prev.backup || (patch && patch.backup)), update: !!(prev.update || (patch && patch.update)), at: Date.now() };
+  await env.KV.put(`setupchain:${user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {});
+  return chain.pendingExplicit;
+}
 async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   // v115: the start is a single edge — with a chain already live, a
   // grant (double-tap, a second "sare") reports the running chain's
   // progress instead of starting a duplicate chain.
   const live115 = parseRec(await env.KV.get(`setupchain:${user}`));
-  if (live115) {
+  // dec25 loop0104 live bug: signup defaults (login=allow) server leg
+  // chain [cloudflare] live undaga explicit Groq order vasthe progress
+  // line maatrame vachindhi, Groq eppudu queue avvaledu — order
+  // silent ga drop. Explicit user order defaults ni preempt cheyyali
+  // (defaults leg explicit chain finalize tharvatha onboardAdvance
+  // dwara resume avthundhi; orphan CF job chainFailAdvance guard
+  // chain.current mismatch tho safe). Vere live chain unte explicit
+  // order pendingExplicit ga queue, finalize lo ventane start.
+  const explicitIds115 = Array.isArray(onlyIds) && onlyIds.length >= 1 ? onlyIds.filter(id => SETUP_PROVIDERS[id] && !(live115 && Array.isArray(live115.providers) ? live115.providers : []).includes(id)) : []; // dec25 0804a live: explicit single Gemini order defaults CF chain busy unte silent drop ayyindhi (runnerSingle/instant kaadhu) — pendingExplicit queue, finalize lo provisionGeminiKey exact wall
+  if (live115 && explicitIds115.length && !live115.serverOnly) {
+    await queuePendingExplicit(env, user, { ids: explicitIds115, runnerSingle: !!opts.runnerSingle, instantChain: !!opts.instantChain, kind: (opts.scopedConsent && opts.scopedConsent.kind) || "keys" }, live115); // dec25 0634c merge, overwrite kaadhu
+    return "Start chesa \u2713 — " + explicitIds115.map(id => (SETUP_PROVIDERS[id] || {}).name || id).join(", ") + " order queue lo pettanu; ippudu nadusthunna setup ayyaka ventane idhi start chestha, malli adagalsina pani ledhu. Progress ikkade cheptha.";
+  }
+  if (live115 && !(explicitIds115.length && live115.serverOnly)) {
     // dec21 route-A: chain with missing/terminal current job is NOT
     // live — progress-only replies stranded re-orders at steps 0.
     const cj115 = live115.current ? parseRec(await env.KV.get(`setupjob:${live115.current}`).catch(() => null)) : null;
@@ -9354,7 +9476,7 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   // A generic keys grant is keys-only in the CHAIN too: Cloudflare in
   // WA_SETUP_PROVIDERS is the server step, so it runs only when named.
   const wanted = Array.isArray(onlyIds) && onlyIds.length ? onlyIds : scoped ? WA_SETUP_PROVIDERS.filter(id => id !== "cloudflare") : WA_SETUP_PROVIDERS;
-  const ids = wanted.filter(id => SETUP_PROVIDERS[id]);
+  let ids = wanted.filter(id => SETUP_PROVIDERS[id]);
   if (scoped && !validScopedChatConsent(scoped, "keys") && !validScopedChatConsent(scoped, "account")) return "Ee setup order pathadhi leda clear ga ledu — em start cheyyaledhu. Kavali ante 'API keys setup cheyu' ani malli cheppu.";
   if (scoped && Array.isArray(scoped.providers) && scoped.providers.length && JSON.stringify(scoped.providers.filter(id => SETUP_PROVIDERS[id])) !== JSON.stringify(ids)) return "Ee setup order lo unna providers clear ga levu — em start cheyyaledhu.";
   await env.KV.put(`setupconsent:${user}`, JSON.stringify(scoped ? { at: Date.now(), scope: mergeConsentScope(parseRec(await env.KV.get(`setupconsent:${user}`).catch(() => null))?.scope, scoped.kind || "keys"), kind: scoped.kind || "keys", scoped: true, via: scoped.source, providers: ids, email } : { at: Date.now(), scope: "accounts+keys+captchas+server", providers: ids, email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 }).catch(() => {}); // dec20: KV quota 429 must not 500 the keys order
@@ -9362,7 +9484,31 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   try { await env.KV.put(`upass:${user}`, JSON.stringify({ ct: await sealKey(env, user, "setup", pass) }), { expirationTtl: 86400 * 365 }); } catch {}
   const idn = await waIdentityFor(env, user, email).catch(() => ({ name: "", phone: "" }));
   const wtConsent = parseRec(await env.KV.get(`wholetaskconsent:${user}`).catch(() => null));
-  const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, userCompany: idn.company || "", startId: null, via: "wa", reportInline: true, termsConsent: !!((wtConsent && wtConsent.termsConsent === true) || opts.instantChain || (opts.runnerSingle && ids.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(ids[0]) && scoped && (validScopedChatConsent(scoped, "keys") || validScopedChatConsent(scoped, "account")))), explicitSingle: !!(opts.runnerSingle && ids.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(ids[0])), explicitInstant: !!(opts.instantChain && ids.length >= 1 && ids.every(id => INSTANT_KEY_PROVIDERS.includes(id))), hostOrigin: String(opts.hostOrigin || globalThis.__julieSelfOrigin || "") }; // dec21 route-D: dispatch host rides the chain so runner callbacks return here // dec20 route-B/F: one-provider explicit order (Ajju okkoatiga) may drive the server-side setup browser; multi-provider chains stay safe-gated
+  // dec24 loop2204 Plugsky live: single email-code provider order fresh
+  // user ki code user Gmail ki velthundhi, Julie chadavaledhu — chain
+  // paused-email lo fail. Gmail grant leda AgentMail inbox lekapothe
+  // Julie own AgentMail mailbox leg mundhu auto-prepend: code Julie
+  // inbox ke vasthundhi, thane verify chesthundhi. Gmail-connect
+  // preflight providers (agentmail domain silent-reject) exclude.
+  let agentmailPrepended = false;
+  if (opts.runnerSingle && ids.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(ids[0])
+      && ["email", "plugsky", "footballdata", "census", "usda", "ocrspace", "tmdb", "shodan", "tomorrowio", "spoonacular"].includes((SETUP_PROVIDERS[ids[0]] || {}).flow) // dec24 loop2319: mail-body key providers (census/footballdata/usda live) kuda AgentMail prepend — lekunte key mail user Gmail ki velli feed lekunda fail
+      && !["openrouter", "groq", "cohere", "huggingface", "firecrawl", "omdb", "fireworks", "voyage", "geocodio", "plugsky", "usda", "ocrspace", "census", "zai"].includes(ids[0])) { // dec24 loop2319: USDA+OCR agentmail silent-reject (5min inbox 0), loop2204 Plugsky ade class — gmail-connect route; dec25 loop0004 Census kuda ade (submit success, key mail agentmail inbox ki 5min raaledhu)
+    try {
+      let hasGmailAm = false, inboxAm0 = "";
+      for (const idAm of await linkedUserIds(env, user).catch(() => [String(user)])) {
+        const idxAm = await gAccts(env, idAm).catch(() => null);
+        if (idxAm && (idxAm.list || []).some(a => a.gmail)) hasGmailAm = true;
+        if (!inboxAm0) { const rAm = parseRec(await env.KV.get(`agentmailinbox:${idAm}`).catch(() => null)); if (rAm && rAm.inbox_id) inboxAm0 = String(rAm.inbox_id); }
+      }
+      // dec25 loop0219: SambaNova/Tavily Auth0 gmail email ni Google
+      // door ki pampisthundhi — Gmail grant unna kuda mailbox lekapothe
+      // AgentMail leg mundhu prepend (mailbox email tho password page).
+      if (!inboxAm0 && (!hasGmailAm || (["sambanova", "tavily"].includes(ids[0]) && /@(gmail|googlemail)\.com$/i.test(email || "")))) { ids = ["agentmail", ids[0]]; agentmailPrepended = true; }
+    } catch {}
+  }
+  const singleTarget = ids[ids.length - 1];
+  const chain = { providers: ids, done: [], failed: [], current: null, email, pass, at: Date.now(), browser: "profile", userName: idn.name || "", userPhone: idn.phone || user, userCompany: idn.company || "", startId: null, via: "wa", reportInline: true, agentmailPrepended, termsConsent: !!((wtConsent && wtConsent.termsConsent === true) || opts.instantChain || (opts.runnerSingle && (ids.length === 1 || agentmailPrepended) && RUNNER_SINGLE_PROVIDERS.includes(singleTarget) && scoped && (validScopedChatConsent(scoped, "keys") || validScopedChatConsent(scoped, "account")))), explicitSingle: !!(opts.runnerSingle && (ids.length === 1 || agentmailPrepended) && RUNNER_SINGLE_PROVIDERS.includes(singleTarget)), explicitInstant: !!(opts.instantChain && ids.length >= 1 && ids.every(id => INSTANT_KEY_PROVIDERS.includes(id))), hostOrigin: String(opts.hostOrigin || globalThis.__julieSelfOrigin || "") }; // dec21 route-D: dispatch host rides the chain so runner callbacks return here // dec20 route-B/F: one-provider explicit order (Ajju okkoatiga) may drive the server-side setup browser; multi-provider chains stay safe-gated
   await env.KV.put(`setupchain:${user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {}); // dec20 KV-quota guard
   await linkIdentities(env, { anyId: user, email }); // W2: phone + chain email are both known here — write the identity link
   await env.KV.delete(`wafeed:${user}`).catch(() => {}); // v111: a new job starts quiet — a feed never carries over
@@ -9375,7 +9521,7 @@ async function waSetupStart(env, user, email, onlyIds, opts = {}) {
   if (opts.runnerSingle && ids.length === 1 && ids[0] === "jina") return "Start chesa \u2713 — Jina okkate target. naa setup browser lo nene jina.ai pages anni open chesi, account lekunda auto-issue aina free API key dorukuthundha ani try chestha — kaani ippudu Jina sign-in aduguthondhi, key dorakkapothe exact wall cheptha, promise cheyyanu. Dorikithe sealed ga save chesi real embedding call tho verify chestha. Sign-in/captcha wall vasthe aa okka step teach-first ga ikkade cheptha, nene solve cheyyanu; progress ikkade cheptha.";
   if (opts.runnerSingle && ids.length === 1 && ids[0] === "supabase") return "Start chesa \u2713 — Supabase okkate target. Naa setup browser lo nene nee own email tho Supabase sign-in/create chesi, access token create chesi sealed ga save chesi verify chestha; tharvatha project + schema/Auth/RLS/storage + env wiring kuda nene chestha. OTP/confirmation link kosam nee Gmail connect ayyi unte nene theestha, connect lekapothe exact ga ikkade cheptha; captcha vasthe teach-first ga adugutha, nene solve cheyyanu. Progress ikkade cheptha.";
   if (opts.runnerSingle && ids.length === 1 && ids[0] === "agentmail") return "Start chesa \u2713 — AgentMail okkate target. AgentMail agent signup API tho nene naa own mailbox account create chesi (email verification/card/phone/captcha em ledhu), API key theeskoni sealed ga save chesi real inbox-list call tho verify chestha. Progress ikkade cheptha.";
-  if (opts.runnerSingle && ids.length === 1) return "Start chesa \u2713 — " + ((SETUP_PROVIDERS[ids[0]] || {}).name || ids[0]) + " okkate target. Naa setup browser lo nene " + ((SETUP_PROVIDERS[ids[0]] || {}).name || ids[0]) + " account create/sign-in chesi, API key create chesi, sealed ga save chesi verify chestha. OTP/magic link kosam nee Gmail connect ayyi unte nene theestha, connect lekapothe exact ga ikkade cheptha; captcha vasthe teach-first ga adugutha, nene solve cheyyanu. Progress ikkade cheptha.";
+  if (opts.runnerSingle && (ids.length === 1 || agentmailPrepended)) return "Start chesa \u2713 — " + ((SETUP_PROVIDERS[singleTarget] || {}).name || singleTarget) + " okkate target." + (agentmailPrepended ? " Mundhu naa own mailbox create chesi, verification code naa inbox ke theeskoni nene verify chestha." : "") + " Naa setup browser lo nene " + ((SETUP_PROVIDERS[singleTarget] || {}).name || singleTarget) + " account create/sign-in chesi, API key create chesi, sealed ga save chesi verify chestha. OTP/magic link kosam nee Gmail connect ayyi unte nene theestha, connect lekapothe exact ga ikkade cheptha; captcha vasthe teach-first ga adugutha, nene solve cheyyanu. Progress ikkade cheptha.";
   if (opts.instantChain) return "Start chesa \u2713 — instant keys: " + ids.map(id => (SETUP_PROVIDERS[id] || {}).name || id).join(", ") + ". Anni agent-signup API providers, email/card/captcha ledhu, okkoati sealed ga save chesi verify chestha. Konni trial keys expiry tho untayi, honest ga cheptha. Progress ikkade cheptha.";
   return "Allow theeskunna \u2713 Setup start chesa — save ayina authorized keys verify chesthunna. Kottha provider account nenu create cheyyanu; nee own account sign-in kavalsi vasthe nee phone lone cheyyi, key nene sealed ga save chesi verify chestha. Progress ikkade cheptha.";
 }
@@ -9400,7 +9546,7 @@ function allowKindsInText(text) {
   named("server", /\bservers?\b|\bcloudflare\b/);
   named("app", /\b(app|application|frontend)\b/);
   named("video", /\b(video|reel|short)\b/);
-  named("keys", /\b(api\s*)?keys?\b|\b(groq|openrouter|gemini|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/);
+  named("keys", /\b(api\s*)?keys?\b|\b(groq|openrouter|gemini|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/);
   named("setup", /\bsetup\b|\bset\s*up\b/);
   return [...new Set(kinds)];
 }
@@ -10565,7 +10711,7 @@ async function setupProgress(env, n, chain, cur, fin, keys, lang) {
   const cm = await chatModelCount(env, n).catch(() => ({ count: 0, providers: [], target: 10 }));
   const failedSet = new Set(chain ? (Array.isArray(chain.failed) ? chain.failed : []) : ((fin && Array.isArray(fin.failed)) ? fin.failed : []));
   const failReason = (chain && chain.failReason) || (fin && fin.failReason) || {};
-  const chatIds = ["groq", "openrouter", "gemini", ...Object.keys(CHAT_POOL)];
+  const chatIds = DEFAULT_MODEL_PROVIDERS; // dec25 top20: progress list kuda best->least order lone
   const modelItems = chatIds.map(id => {
     const recOk = (cm.providers || []).includes(id);
     let st = recOk ? "added" : "pending";
@@ -10599,7 +10745,8 @@ async function setupProgress(env, n, chain, cur, fin, keys, lang) {
     state,
     currentStep,
     models: { count: cm.count, target: cm.target, added: modelItems.filter(m => m.state === "added").map(m => m.name), items: modelItems },
-    servers: { count: srv.servers.length, max: MAX_BACKUPS, items: serverItems },
+    servers: { count: srv.servers.length, target: DEFAULT_BACKUP_SERVERS_MIN, max: MAX_BACKUPS, items: serverItems },
+    defaults: { ...DEFAULT_SPEC, modelKeys: cm.keyCount || 0, ownModelKeys: cm.keyCount || 0, modelKeysTarget: DEFAULT_MODEL_KEYS_MIN, sharedModelAccess: cm.sharedProviders || [], sharedCount: cm.sharedCount || 0, backupServers: srv.servers.length, backupServersHealthy: serverItems.filter(x => x.state === "healthy").length, backupServersTarget: DEFAULT_BACKUP_SERVERS_MIN, topFreeModels: TOP_FREE_MODEL_QUEUE },
     keys: { count: keyList.count || 0, items: keyItems },
     failures: failedSteps.map(s => ({ id: s.id, name: s.name, reason: String(failReason[s.id] || s.text || "").slice(0, 200) })),
     nextAction,
@@ -11141,7 +11288,7 @@ async function brainActionWithRecovery(env, n, sys, usr, opts = {}, validate = n
 // RE-DISPATCHED from its checkpoint — the runner resumes from
 // steps[] + the agentws snapshot — before anyone calls it failed.
 async function agentResilience(env, j, n) {
-  if (!j || j.route === "device" || !["queued", "running"].includes(j.state)) return j;
+  if (!j || j.route === "device" || j.route === "local" || String(env.LOCAL_RUNNER || "") === "1" || !["queued", "running"].includes(j.state)) return j; // dec25 0734b: local consumer own job, GH ledhani kill cheyyaku
   const now = Date.now();
   const r = resilEnsure(j, j.job, j.step || j.state, { task: String(j.task || "").slice(0, 200), steps: Array.isArray(j.steps) ? j.steps.length : 0 });
   if (r.nextRetry > now) return j; // backoff checkpointed — never hammer
@@ -11430,6 +11577,72 @@ async function appSupabase(req, env, u, p, body, lang) {
   }
   return appJson(req, { ok: false, error: "not found" }, 404);
 }
+
+// dec25 worker1 (Ajju 20 keys fast): one-tap connect links. OpenRouter
+// PKCE + Google connect are the two legitimate one-tap doors: user okka
+// tap Allow (designed step), Julie herself key seal+verify chesthundhi.
+// Links generate only when key/grant missing (status poll lo KV burn
+// ledhu — chat order + login/signup onboarding lo maatrame).
+async function oneTapConnectLinks(env, n, origin) {
+  const local = /127\.0\.0\.1|localhost/.test(String(origin || ""));
+  const base = local ? origin : "https://divya-app.n8n00101.workers.dev";
+  const out = { openrouter: null, google: null, step: "one-tap-allow" };
+  try {
+    const orRec = (await keyRecordsAny(env, n, "openrouter").catch(() => []))[0];
+    if (orRec && orRec.rec && orRec.rec.ok) out.openrouter = { connected: true };
+    else if (env.APP_KEK) {
+      const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      const verifier = b64u(crypto.getRandomValues(new Uint8Array(32)));
+      const challenge = b64u(await crypto.subtle.digest("SHA-256", te8(verifier)));
+      const state = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
+      await env.KV.put(`orpkce:${state}`, JSON.stringify({ user: n, ct: await sealKey(env, n, "orpkce", verifier), at: Date.now() }), { expirationTtl: 600 });
+      const callback = `${base}/api/keys/openrouter/callback?state=${state}`;
+      out.openrouter = { auth_url: `https://openrouter.ai/auth?callback_url=${encodeURIComponent(callback)}&code_challenge=${challenge}&code_challenge_method=S256`, expires_in: 600 };
+    }
+  } catch {}
+  try {
+    const g = await env.KV.get(`tok:${n}:google`).catch(() => null);
+    const gemRec = (await keyRecordsAny(env, n, "gemini").catch(() => []))[0];
+    if (gemRec && gemRec.rec && gemRec.rec.ok) out.google = { connected: true, gemini: true };
+    else if (g) out.google = { connected: true, gemini: false };
+    else if (env.GOOGLE_CLIENT_ID) {
+      const state = crypto.randomUUID().replace(/-/g, "");
+      await env.KV.put(`oauth:${state}`, JSON.stringify({ user: n, prov: "google", app: true }), { expirationTtl: 900 });
+      out.google = { url: `${base}/c/${state}`, expires_in: 900 };
+    } else out.google = { ready: false };
+  } catch {}
+  return out;
+}
+function oneTapLinksLine(links, lang) {
+  if (!links) return "";
+  const en = lang === "en", lines = [];
+  if (links.openrouter && links.openrouter.auth_url) lines.push((en ? "OpenRouter (one tap Allow — this tap is the designed step, I seal+verify the key myself after it): " : "OpenRouter (okka tap Allow maatrame nee pani — ee tap designed step, tarvatha key nene seal+verify chestha): ") + links.openrouter.auth_url);
+  if (links.google && links.google.url) lines.push((en ? "Gemini/Google (one tap Allow — designed step; after it I create+seal+verify your Gemini key myself): " : "Gemini/Google (okka tap Allow maatrame — designed step; tarvatha nee Gemini key nene create+seal+verify chestha): ") + links.google.url);
+  return lines.length ? "\n" + lines.join("\n") : "";
+}
+// dec25 worker1 BUG FIX: OpenRouter browser redirect callback ki Bearer
+// session undadhu — appAuth venaka unte prathi one-tap 401 tho fail
+// ayyedhi. State eh secret (verifier sealed, user state record lone),
+// anduke callback pre-auth, state-bound. Seal tarvatha app ki redirect.
+async function openRouterCallbackPage(req, env, url) {
+  const page = (t, code) => new Response(`<!doctype html><meta name=viewport content="width=device-width"><body style="font-family:sans-serif;padding:24px;font-size:18px">${t}</body>`, { status: code || 200, headers: { "content-type": "text/html; charset=utf-8" } });
+  const code = String(url.searchParams.get("code") || "").trim();
+  const state = String(url.searchParams.get("state") || "").replace(/[^a-f0-9]/g, "");
+  const rec = state ? parseRec(await env.KV.get(`orpkce:${state}`).catch(() => null)) : null;
+  if (!code || !rec || !rec.user) return page("Connect link expire ayyindi. Julie chat lo malli 'OpenRouter key setup cheyu' ani cheppu, kotta link istha.", 400);
+  await env.KV.delete(`orpkce:${state}`).catch(() => {});
+  let verifier = "";
+  try { const k = await appKek(env); const [iv, ct] = String(rec.ct).split("."); verifier = new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv), additionalData: te8(`${rec.user}:orpkce`) }, k, unb64(ct))); } catch {}
+  if (!verifier) return page("Connect state poyindhi. Julie chat lo malli try cheyyi.", 400);
+  const r = await fetch("https://openrouter.ai/api/v1/auth/keys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: "S256" }) }).catch(() => null);
+  const j = r ? await r.json().catch(() => ({})) : {};
+  if (!r || !r.ok || !j.key) return page("OpenRouter key ivvaledu. Julie chat lo malli 'OpenRouter key setup cheyu' ani cheppu.", 400);
+  const res = await KEYPROV.openrouter.test(j.key).catch(() => ({ ok: false, status: 0 }));
+  await storeKey(env, rec.user, "openrouter", j.key, res.ok ? { ...res, source: "divya" } : { who: "OpenRouter", ok: false, source: "divya" });
+  const local = /127\.0\.0\.1|localhost/.test(url.origin);
+  if (local) return page(res.ok ? "OpenRouter connect ayyindi ✓ — key seal+verify chesa. Julie chat ki vellu." : "OpenRouter key seal chesa, verify inka avvaledu — Julie chat lo status chepthundhi.");
+  return Response.redirect("https://divya-app.n8n00101.workers.dev/?connected=openrouter&verified=" + (res.ok ? "1" : "0"), 302);
+}
 async function appKeys(req, env, u, p, body, lang) {
   const en = lang === "en";
   if (p === "keys") {
@@ -11441,6 +11654,38 @@ async function appKeys(req, env, u, p, body, lang) {
   if (p === "keys/kaggle" && req.method === "GET") {
     const c = (await keyRecordsAny(env, u.n, "kaggle").catch(() => []))[0]; const r = c && c.rec;
     return appJson(req, { ok: true, set: !!r, who: r?.who || "", tested: r?.tested || 0 });
+  }
+  // dec25 bestway: OpenRouter OAuth PKCE one-tap (official pattern:
+  // no client secret, user authorizes once, callback code exchanges
+  // for a user-controlled key). Start seals the verifier server-side
+  // bound to this user; callback (same auth session) exchanges+seals.
+  if (p === "keys/openrouter/start" && req.method === "GET") {
+    if (!env.APP_KEK) return appJson(req, { ok: false, error: "key storage not ready" }, 503);
+    const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const verifier = b64u(crypto.getRandomValues(new Uint8Array(32)));
+    const challenge = b64u(await crypto.subtle.digest("SHA-256", te8(verifier)));
+    const state = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
+    await env.KV.put(`orpkce:${state}`, JSON.stringify({ user: u.n, ct: await sealKey(env, u.n, "orpkce", verifier), at: Date.now() }), { expirationTtl: 600 });
+    const origin = new URL(req.url).origin;
+    const callback = `${origin}/api/keys/openrouter/callback?state=${state}`;
+    return appJson(req, { ok: true, provider: "openrouter", auth_url: `https://openrouter.ai/auth?callback_url=${encodeURIComponent(callback)}&code_challenge=${challenge}&code_challenge_method=S256`, expires_in: 600 });
+  }
+  if (p === "keys/openrouter/callback" && req.method === "GET") {
+    const url2 = new URL(req.url);
+    const code = String(url2.searchParams.get("code") || "").trim();
+    const state = String(url2.searchParams.get("state") || "").replace(/[^a-f0-9]/g, "");
+    const rec = state ? parseRec(await env.KV.get(`orpkce:${state}`).catch(() => null)) : null;
+    if (!code || !rec || rec.user !== u.n) return appJson(req, { ok: false, error: "bad or expired connect link" }, 400);
+    await env.KV.delete(`orpkce:${state}`).catch(() => {});
+    let verifier = "";
+    try { const k = await appKek(env); const [iv, ct] = String(rec.ct).split("."); verifier = new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv), additionalData: te8(`${u.n}:orpkce`) }, k, unb64(ct))); } catch {}
+    if (!verifier) return appJson(req, { ok: false, error: "connect state lost" }, 400);
+    const r = await fetch("https://openrouter.ai/api/v1/auth/keys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: "S256" }) }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    if (!r || !r.ok || !j.key) return appJson(req, { ok: false, error: en ? "OpenRouter didn't give a key. Try connecting again." : "OpenRouter key ivvaledu. Malli connect cheyyi." }, 400);
+    const res = await KEYPROV.openrouter.test(j.key).catch(() => ({ ok: false, status: 0 }));
+    await storeKey(env, u.n, "openrouter", j.key, res.ok ? { ...res, source: "divya" } : { who: "OpenRouter", ok: false, source: "divya" });
+    return appJson(req, { ok: true, provider: "openrouter", who: res.who || "OpenRouter", verified: !!res.ok });
   }
   if (req.method !== "POST") return appJson(req, { ok: false, error: "method" }, 405);
   if (!env.APP_KEK) return appJson(req, { ok: false, error: en ? "Key storage isn't ready yet." : "Key storage inka ready ledu." }, 503);
@@ -12547,8 +12792,11 @@ async function acctPublic(req, env, p, body) {
       if (await env.KV.get(`ph:${phone}`)) { phone_status = "taken"; phone_msg = en ? "This phone is already linked to another account." : "Ee phone inkoka account ki link ayyi undi."; }
       else { const r = await sendPhoneCode(env, a.uid, phone, "verify", en); phone_status = r.status; phone_msg = r.error || ""; }
     }
-    try { await env.KV.put(`onboard:u_${a.uid}`, JSON.stringify({ stage: "allow", email, legs: { chat: "pending", video: "pending", servers: "pending" }, humanSteps: { allow: 0, otp: 0, signin: 0, captcha: 0 }, at: Date.now() })); } catch {}
-    return appJson(req, { ok: true, token, number: "", owner: false, account: { name, email, phone: "", phone_pending: phone, company, pubid: a.pubid || "" }, phone_status, phone_msg, onboarding: { needed: true } });
+    // dec25 defaults: login/signup eh allow — default provisioning
+    // automatic start, malli Allow adagadhu (20 model keys + 5 backups).
+    const defaults = await defaultProvisionStart(env, `u_${a.uid}`, email, "signup-default").catch(() => null);
+    const connectLinks = await oneTapConnectLinks(env, `u_${a.uid}`, new URL(req.url).origin).catch(() => null); // dec25 worker1: login eh allow, one-tap links default flow lone
+    return appJson(req, { ok: true, token, number: "", owner: false, account: { name, email, phone: "", phone_pending: phone, company, pubid: a.pubid || "" }, phone_status, phone_msg, onboarding: { needed: false, defaults: DEFAULT_SPEC, started: !!(defaults && defaults.started), connectLinks } });
   }
   if (p === "auth/login") {
     const ident = String(body.id || "").trim(), a = await acctFind(env, ident);
@@ -12558,7 +12806,11 @@ async function acctPublic(req, env, p, body) {
     await env.KV.delete(fk);
     await pubIdAllot(env, a);
     const token = await newSession(env, a);
-    return appJson(req, { ok: true, token, number: a.phone || "", owner: a.phone ? appAllowed(env, a.phone).owner : false, account: { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "", pubid: a.pubid || "" } });
+    // dec25 defaults: login eh allow — defaults complete avvakapothe
+    // automatic ga resume, Allow malli adagadhu.
+    const defaults = await defaultProvisionStart(env, `u_${a.uid}`, a.email, "login-default").catch(() => null);
+    const connectLinks = await oneTapConnectLinks(env, `u_${a.uid}`, new URL(req.url).origin).catch(() => null); // dec25 worker1
+    return appJson(req, { ok: true, token, number: a.phone || "", owner: a.phone ? appAllowed(env, a.phone).owner : false, account: { name: a.name, email: a.email, phone: a.phone || "", phone_pending: a.pphone || "", pubid: a.pubid || "" }, onboarding: { needed: false, defaults: DEFAULT_SPEC, started: !!(defaults && defaults.started), connectLinks } });
   }
   if (p === "auth/forgot") {
     // Identity-based routing (Ajju 2026-12-05): an email identity gets an
@@ -13047,7 +13299,7 @@ async function appRunner(req, env, p, url, body) {
     if (state === "running") { const ref = st?.num ? { n, num: st.num } : await histNumForJob(env, job); if (ref) { const e2 = await histGet(env, ref.n, ref.num); if (e2 && e2.state !== "done" && e2.state !== "failed") { e2.state = "running"; e2.note = String(body.note || "").slice(0, 300); e2.upd = Date.now(); /* v74: last-evidence stamp the stuck rescue reads */ if (pct != null && pct >= (e2.pct || 0)) e2.pct = pct; await histPut(env, ref.n, e2); } } }
     if (state !== "running") { await env.KV.delete(`busy:${n}`); await env.KV.delete(`upl:${job}`); }
     if (state === "failed" && !delivered && st && st.job === job && !st.refunded) { const qk = `vmon:${n}:${istMonth()}`; const c = parseInt((await env.KV.get(qk)) || "0", 10); if (c > 0) await env.KV.put(qk, String(c - 1), { expirationTtl: 86400 * 40 }); await save({ state, note: String(body.note || "").slice(0, 300), refunded: true }); } // a failed edit doesn't use up a free edit
-    if (state === "failed" && !delivered) { const ref = st?.num ? { n, num: st.num } : await histNumForJob(env, job); if (ref) { const e2 = await histGet(env, ref.n, ref.num); if (e2 && !e2.has_result && !e2.doneAt) { e2.state = "failed"; e2.failedAt = Date.now(); /* v39 (D8): label the age honestly */ await histPut(env, ref.n, e2); } } }
+    if (state === "failed" && !delivered) { const ref = st?.num ? { n, num: st.num } : await histNumForJob(env, job); if (ref) { const e2 = await histGet(env, ref.n, ref.num); if (e2 && !e2.has_result && !e2.doneAt) { e2.state = "failed"; e2.failedAt = Date.now(); e2.note = String(body.note || e2.note || "").slice(0, 300); /* dec24 loop2319: fail reason hist lo kuda — lekapothe status "Job start ayyindi" note tho failed ani contradiction */ await histPut(env, ref.n, e2); } } }
     // v73: a runner-REPORTED failure refunds the recorded spend too —
     // before v73 only dispatch failures were refunded, so a create
     // whose runner died mid-flight kept the user's tokens even when
@@ -13163,7 +13415,12 @@ const SETUP_PROVIDERS = {
   mistral: { name: "Mistral AI", site: "console.mistral.ai", url: "https://console.mistral.ai/", flow: "mistral" },
   ai21: { name: "AI21", site: "studio.ai21.com", url: "https://studio.ai21.com/", flow: "email" },
   zai: { name: "Z.ai GLM", site: "z.ai", url: "https://z.ai/model-api", flow: "email" }, // dec24 altmodels free GLM Flash, no card
-  plugsky: { name: "Plugsky", site: "plugsky.com", url: "https://plugsky.com/free-api-key", flow: "email" }, // dec24 plzzz email+6digit code, free micro/lite
+  plugsky: { name: "Plugsky", site: "plugsky.com", url: "https://plugsky.com/free-api-key", flow: "plugsky" }, // dec24 plzzz email+6digit code, free micro/lite
+  arxon: { name: "Arxon", site: "arxon.armanxai.com", url: "https://arxon.armanxai.com/auth/signup", flow: "email" }, // dec24 newproviders email+OTP, no card, 7-day key
+  llm7: { name: "LLM7.io", site: "token.llm7.io", url: "https://token.llm7.io/", flow: "email" }, // dec25 w2 free email token, no card
+  siliconflow: { name: "SiliconFlow", site: "cloud.siliconflow.com", url: "https://cloud.siliconflow.com/", flow: "email" }, // dec25 w2 intl free models, Google/GitHub sign-in
+  novita: { name: "Novita AI", site: "novita.ai", url: "https://novita.ai/", flow: "email" }, // dec25 w2 email/Google/GitHub, voucher
+  ovhcloud: { name: "OVHcloud AI Endpoints", site: "ovhcloud.com", url: "https://docs.ovhcloud.com/en/guides/public-cloud/ai-machine-learning/ai-endpoints-getting-started", flow: "ovhcloud" }, // dec24 newproviders anonymous instant
   githubmodels: { name: "GitHub Models", site: "github.com", url: "https://github.com/signup", flow: "github" }, // dec24 altmodels: own GitHub acct + PAT models:read
   voyage: { name: "Voyage AI", site: "dash.voyageai.com", url: "https://dash.voyageai.com/", flow: "email" },
   tavily: { name: "Tavily", site: "app.tavily.com", url: "https://app.tavily.com/", flow: "email" },
@@ -13261,6 +13518,8 @@ const SETUP_PROVIDERS = {
   kilo: { name: "Kilo (model)", site: "kilo.ai", url: "https://kilo.ai", flow: "kilo" }, // dec24 rootcause instant model access
   workersai: { name: "Cloudflare Workers AI (model)", site: "cloudflare.com", url: "https://developers.cloudflare.com/workers-ai/", flow: "workersai" },
   github: { name: "GitHub", site: "github.com", url: "https://github.com/signup", flow: "github" },
+  codeberg: { name: "Codeberg", site: "codeberg.org", url: "https://codeberg.org/user/sign_up", flow: "codeberg" }, // dec24 loop2304: account-only, github pattern
+  gitlab: { name: "GitLab", site: "gitlab.com", url: "https://gitlab.com/users/sign_up", flow: "gitlab" }, // dec25 0734b: account-only, codeberg pattern
 };
 // dec20 route-F: explicit ONE-provider orders that may drive Julie's
 // server-side setup browser (setup.py runner) instead of the mini
@@ -13269,14 +13528,14 @@ const SETUP_PROVIDERS = {
 // free key on the product page, flow_jina reads it, test_key proves
 // it with a real embedding call, runner callback seals it). Every
 // other provider / multi-provider chain stays SAFE-gated.
-const INSTANT_KEY_PROVIDERS = ["kilo", "workersai", "agentmail", "primaryapi", "currencyapi", "lastprice", "alterlab", "jobspipe", "geoloods", "vektal", "agentgateway", "openverse"]; // dec24 speedkeys (Ajju: 2 min lo 5 keys): documented agent-signup API-only providers, email/card/captcha ledhu, trial expiry honest label
-const RUNNER_SINGLE_PROVIDERS = ["plugsky", "zai", "githubmodels", "github", "groq", "jina", "agentmail", "supabase", "openrouter", "cohere", "sambanova", "fireworks", "nvidia", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "pexels", "resend", "brevo", "huggingface", "vercel", "netlify", "render", "railway", "newsapi", "alphavantage", "gnews", "firecrawl", "gladia", "healthchecks", "serpapi", "weatherapi", "openweathermap", "newsdata", "currents", "rawg", "abstractapi", "ipinfo", "geonames", "freecurrencyapi", "openverse", "massive", "omdb", "tmdb", "footballdata", "census", "currencyapi", "graphhopper", "openaq", "geoapify", "locationiq", "nasa", "primaryapi", "agentgateway", "lastprice", "alterlab", "jobspipe", "geoloods", "vektal", "ocrspace", "spoonacular", "tomorrowio", "geocodio", "usda", "shodan"]; // dec21 freekeys: Ajju anni free tiers try cheyinchu — one-by-one explicit order drives setup-runner for every no-card email-flow provider (card-wall together/cerebras + billing-wall mistral excluded) // dec21: + AgentMail + Supabase explicit orders (fresh web user has no mini executor)
+const INSTANT_KEY_PROVIDERS = ["ovhcloud", "kilo", "workersai", "agentmail", "primaryapi", "currencyapi", "lastprice", "alterlab", "jobspipe", "geoloods", "vektal", "agentgateway", "openverse"]; // dec24 speedkeys (Ajju: 2 min lo 5 keys): documented agent-signup API-only providers, email/card/captcha ledhu, trial expiry honest label
+const RUNNER_SINGLE_PROVIDERS = ["llm7", "siliconflow", "novita", "cerebras", "together", "mistral", "arxon", "plugsky", "zai", "githubmodels", "github", "codeberg", "gitlab", "groq", "jina", "agentmail", "supabase", "openrouter", "cohere", "sambanova", "fireworks", "nvidia", "ai21", "voyage", "tavily", "serper", "exa", "deepgram", "assemblyai", "elevenlabs", "stability", "pexels", "resend", "brevo", "huggingface", "vercel", "netlify", "render", "railway", "newsapi", "alphavantage", "gnews", "firecrawl", "gladia", "healthchecks", "serpapi", "weatherapi", "openweathermap", "newsdata", "currents", "rawg", "abstractapi", "ipinfo", "geonames", "freecurrencyapi", "openverse", "massive", "omdb", "tmdb", "footballdata", "census", "currencyapi", "graphhopper", "openaq", "geoapify", "locationiq", "nasa", "primaryapi", "agentgateway", "lastprice", "alterlab", "jobspipe", "geoloods", "vektal", "ocrspace", "spoonacular", "tomorrowio", "geocodio", "usda", "shodan"]; // dec21 freekeys: Ajju anni free tiers try cheyinchu — one-by-one explicit order drives setup-runner for every no-card email-flow provider (card-wall together/cerebras + billing-wall mistral excluded) // dec21: + AgentMail + Supabase explicit orders (fresh web user has no mini executor)
 // dec22 githubacct: generic account-only services with a setup-runner
 // flow. An explicit "<service> account create cheyu" order dispatches
 // to LOCAL_RUNNER/setup-runner when a setup machine is ready; other
 // services keep the mini route. Add a service here + flow_<id> in
 // setup.py + SETUP_PROVIDERS entry to extend — no new routing code.
-const ACCOUNT_RUNNER_PROVIDERS = { github: /\bgithub\b/ };
+const ACCOUNT_RUNNER_PROVIDERS = { github: /\bgithub\b/, codeberg: /\bcodeberg\b/, gitlab: /\bgitlab\b/ }; // dec25 0734b gitlab flow wired // dec24 loop2304: codeberg flow wired (setup.py flow_codeberg)
 function accountRunnerProvider(raw) {
   const t = String(raw || "").toLowerCase();
   if (!/\baccounts?\b/.test(t) || !/\b(create|open|signup|sign\s*up|register|kotha)\b/.test(t)) return null;
@@ -13313,7 +13572,7 @@ async function setupDispatch(env, job, provider, browser, hostOrigin) {
   // varaku vellindhi). GH config unte model providers GH route ke
   // vellali, local queue vaddu. Mini phone executor connect ayyaka
   // mini browser inko route (real device/IP).
-  const GH_PREFERRED_PROVIDERS = ["plugsky", "groq", "openrouter", "cohere", "sambanova", "fireworks", "nvidia", "ai21", "zai", "githubmodels", "gemini", "huggingface", "cerebras", "mistral"];
+  const GH_PREFERRED_PROVIDERS = ["arxon", "ovhcloud", "plugsky", "groq", "openrouter", "cohere", "sambanova", "fireworks", "nvidia", "ai21", "zai", "githubmodels", "gemini", "huggingface", "cerebras", "mistral"];
   const ghPreferred = GH_PREFERRED_PROVIDERS.includes(String(provider || "").toLowerCase()) && !!(env.GH_TOKEN && env.GH_REPO);
   if (String(env.LOCAL_RUNNER || "") === "1" && !ghPreferred) {
     await env.KV.put(`localsetup:${job}`, JSON.stringify({ job, provider, browser: browser || "ephemeral", at: Date.now(), state: "queued" }), { expirationTtl: 86400 });
@@ -13585,7 +13844,7 @@ async function startAgentJob(env, n, task, opts = {}) {
   const prev = await agentJobFor(env, n);
   if (prev && ["queued", "running"].includes(prev.state)) return { ok: false, error: "busy", job: prev.job, state: prev.state, note: prev.note || "" };
   const job = setupJobId();
-  const rec = { job, user: n, provider: "agent", flow: "agent", task: String(task || "").slice(0, 2400), state: "queued", step: "starting", note: "", route: useDevice ? "device" : "cloud", at: Date.now(), upd: Date.now(), directorRequired: true };
+  const rec = { job, user: n, provider: "agent", flow: "agent", task: String(task || "").slice(0, 2400), state: "queued", step: "starting", note: "", route: useDevice ? "device" : useLocal ? "local" : "cloud", at: Date.now(), upd: Date.now(), directorRequired: true }; // dec25 0734b
   if (opts.evidence && opts.evidence.length) rec.evidence = opts.evidence;
   if (opts.instructions) rec.instructions = String(opts.instructions).slice(0, 4000);
   if (opts.files && Object.keys(opts.files).length) rec.files = opts.files;
@@ -13644,7 +13903,7 @@ function isTimerOrder(order) {
 
 function isWordCounterOrder(order) { return /\bword\s*(counter|count)\b/i.test(orderText(order)); }
 function isExpenseOrder(order) { return /\b(expense|expenses|kharchu|kharcu|spending)\b/i.test(orderText(order)); }
-function expenseTrackerHtml(order) {
+function expenseTrackerHtml(order, appId) {
   const request = escapeHtml(orderText(order) || 'Expense tracker');
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Expense Tracker</title>
@@ -13662,9 +13921,9 @@ function expenseTrackerHtml(order) {
 (function(){'use strict';
 var nameInput=document.getElementById('nameInput'),amountInput=document.getElementById('amountInput'),
 list=document.getElementById('list'),total=document.getElementById('total'),status=document.getElementById('status');
+var API='/appdata/${String(appId||'julieapp').replace(/[^a-z0-9]/gi,'').slice(0,32)||'julieapp'}/records';
 var expenses=[];
-try{expenses=JSON.parse(localStorage.getItem('expenses')||'[]');if(!Array.isArray(expenses))expenses=[];}catch(e){expenses=[];}
-function save(){try{localStorage.setItem('expenses',JSON.stringify(expenses));}catch(e){}}
+function load(){fetch(API).then(function(r){return r.json()}).then(function(j){expenses=(j.records||[]).map(function(r){return{id:r.id,name:(r.data||{}).name||'',amount:Number((r.data||{}).amount)||0}});render()}).catch(function(){render()})}
 function render(){
   list.innerHTML='';
   var sum=0;
@@ -13675,7 +13934,7 @@ function render(){
     span.textContent=exp.name+': '+exp.amount;
     var del=document.createElement('button');
     del.type='button';del.textContent='Delete';
-    del.addEventListener('click',function(){expenses.splice(i,1);save();render();status.textContent='Deleted.';});
+    del.addEventListener('click',function(){fetch(API+'/'+exp.id,{method:'DELETE'}).then(function(){status.textContent='Deleted.';load()});});
     li.appendChild(span);li.appendChild(del);list.appendChild(li);
   });
   total.textContent=String(Math.round(sum*100)/100);
@@ -13683,11 +13942,10 @@ function render(){
 function add(){
   var name=nameInput.value.trim(),amount=parseFloat(amountInput.value);
   if(!name||isNaN(amount)){status.textContent='Name and amount rendu ivvandi.';return;}
-  expenses.push({name:name,amount:amount});
-  nameInput.value='';amountInput.value='';save();render();status.textContent='Added.';
+  fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({data:{name:name,amount:amount}})}).then(function(){nameInput.value='';amountInput.value='';status.textContent='Added.';load()});
 }
 document.getElementById('addBtn').addEventListener('click',add);
-render();})();
+load();})();
 </script></body></html>`;
 }
 function wordCounterHtml(order) {
@@ -13839,7 +14097,7 @@ function studyTimerHtml(order) {
 </html>`;
 }
 
-function generalScaffoldHtml(order) {
+function generalScaffoldHtml(order, appId) {
   const request = escapeHtml(orderText(order) || 'Simple app');
   return `<!DOCTYPE html>
 <html lang="en">
@@ -13875,16 +14133,26 @@ function generalScaffoldHtml(order) {
   var input = document.getElementById('itemInput');
   var items = document.getElementById('items');
   var status = document.getElementById('status');
+  var API = '/appdata/${String(appId||'julieapp').replace(/[^a-z0-9]/gi,'').slice(0,32)||'julieapp'}/records';
+  function render(rows) {
+    items.innerHTML = '';
+    rows.forEach(function (r) {
+      var li = document.createElement('li');
+      li.textContent = ((r.data || {}).name || '') + ' ';
+      var del = document.createElement('button');
+      del.type = 'button'; del.textContent = 'Delete';
+      del.addEventListener('click', function () { fetch(API + '/' + r.id, { method: 'DELETE' }).then(load); });
+      li.appendChild(del); items.appendChild(li);
+    });
+  }
+  function load() { fetch(API).then(function (r) { return r.json(); }).then(function (j) { render(j.records || []); }).catch(function () {}); }
   function addItem() {
     var text = input.value.trim();
     if (!text) { status.textContent = 'Type something first.'; return; }
-    var li = document.createElement('li');
-    li.textContent = text;
-    li.addEventListener('click', function () { li.classList.toggle('done'); });
-    items.appendChild(li);
-    input.value = '';
-    status.textContent = 'Added.';
+    fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: { name: text } }) })
+      .then(function () { input.value = ''; status.textContent = 'Added.'; load(); });
   }
+  load();
   document.getElementById('addBtn').addEventListener('click', addItem);
   input.addEventListener('keydown', function (event) { if (event.key === 'Enter') addItem(); });
 })();
@@ -14130,14 +14398,16 @@ const APP_CATEGORY_CHECKLIST = {
   shop: ["search","categories","products","offers","cart","checkout","payment option","orders tracking","profile","address","notifications","help"],
   billing: ["items prices tho","search","bill quantity +/-","customer peru","subtotal","GST % + amount","bill total","save bill","bill history","status paid/pending","delete bill"],
   booking: ["search","categories","services","offers","booking","checkout","payment option","bookings tracking","profile","address","notifications","help"],
+  pharmacy: ["search","categories","medicines","prescription upload","offers","cart","checkout","payment option","orders tracking","profile","delivery address","notifications","help"], // dec24 2234 live: pharmacy app ki shop-generic checklist, prescription/medicines miss — category checklist add
   ride: ["home map","pickup/drop locations","saved places","ride types bike/auto/cab prices tho","offers","book ride","driver details","ride tracking/status","payment option","ride history","profile","notifications","help/safety"],
-  generic: ["search","categories","items","offers","cart","checkout","payment option","orders tracking","profile","address","notifications","help"],
+  generic: ["home screen","main options","add item","list","status/progress","delete","data save","profile"], // dec25 0219b live: generic checklist shop copy undedi, study app ki cart/checkout verify ani false claim vachindhi
   game: ["start","controls touch+keyboard","score","high score","speed","walls","game over","restart","pause","no dead buttons"],
   tracker: ["add item","daily tick/status","streak/progress","list","delete","data save"],
 };
 function appCategoryOf(text) {
   const t = String(text || "").toLowerCase();
   if (/\b(rapido|uber|ola|ride|rides|bike taxi|cab booking|auto booking|taxi app|driver app)\b/.test(t)) return "ride";
+  if (/\b(pharmacy|medicines?|prescription)\b/.test(t)) return "pharmacy"; // dec24 2234 live: cart/checkout words valla pharmacy shop category ki vellindhi
   if (/\b(booking|appointment|salon|clinic|ticket|hotel room)\b/.test(t)) return "booking";
   if (/\b(snake|game|games)\b/.test(t)) return "game";
   if (/\b(habit|tracker|todo|to-do|expense|streak|daily tick)\b/.test(t)) return "tracker";
@@ -14182,6 +14452,7 @@ function shopAppHtml(order, appId) {
   // cards, cart, checkout, orders, bottom nav like Zomato/Swiggy.
   // NEVER order text as title, NEVER technical info in app UI.
   const name = escapeHtml(shopAppName(order));
+  const isPharmacy = /\b(pharmacy|medicines?|prescription)\b/i.test(orderText(order)); // dec24 2234 live: pharmacy page lo prescription upload/medicines levu
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name}</title><style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Arial,sans-serif;background:#f4f4f6;color:#1c1c28;padding-bottom:118px}
 header{background:linear-gradient(135deg,#fc8019,#e23744);color:#fff;padding:18px 16px 14px;position:sticky;top:0;z-index:5}
@@ -14227,6 +14498,7 @@ input,textarea{width:100%;padding:13px;border:1px solid #d7d7e0;border-radius:12
 <main>
 <section id="homeView" class="view on">
 <div id="offersBanner" class="panel" style="background:linear-gradient(135deg,#fff3e0,#ffe0e6);margin-bottom:12px"><b>🎉 Offers</b><p style="margin:6px 0 0">₹499 paina FREE delivery · First order ki 10% off, code: FIRST10</p></div>
+${isPharmacy ? `<div id="prescriptionUpload" class="panel" style="margin-bottom:12px"><b>📋 Prescription upload</b><p style="margin:6px 0">Doctor prescription unte ikkada upload cheyu — medicines order ki pharmacist check chestharu. Prescription lekunda medicines search chesi cart lo add cheyachu.</p><input id="prescriptionFile" type="file" accept="image/*,.pdf" aria-label="Prescription upload"><button type="button" class="chip" id="prescriptionBtn">📋 Prescription save cheyu</button><p id="prescriptionStatus" style="margin:8px 0 0;font-size:14px">Inka prescription upload avvaledu</p></div><script>document.getElementById('prescriptionBtn').addEventListener('click',function(){var f=document.getElementById('prescriptionFile').files[0];var st=document.getElementById('prescriptionStatus');if(!f){st.textContent='Modata prescription file select cheyu';return;}try{localStorage.setItem('prescriptionUpload',JSON.stringify({name:f.name,at:Date.now()}));}catch(e){}st.textContent='Prescription save ayindhi: '+f.name+' — pharmacist check tarvatha medicines confirm avuthayi';});</script>` : ""}
 <div id="storeHours" class="panel" style="margin-bottom:12px"><b>🕐 Store hours</b><p id="storeStatus" style="margin:6px 0;font-weight:750"></p><p style="margin:6px 0">Prathi roju: morning 7:00 – night 10:00</p><p style="margin:6px 0">Sunday: morning 8:00 – night 9:00</p></div>
 <div id="storeLocation" class="panel" style="margin-bottom:12px"><b>📍 Store location</b><p id="storeAddress" style="margin:6px 0">${name}, Main Road, near bus stand</p><p style="margin:6px 0">Landmark: bus stand nunchi 2 minutes walk, market street corner lo undhi</p><button type="button" class="chip" id="directionsBtn">🧭 Get directions</button></div>
 <div id="deliveryAreas" class="panel" style="margin-bottom:12px"><b>🛵 Delivery areas</b><p style="margin:6px 0">Ee areas ki delivery undhi:</p><div id="serviceAreas" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"></div><div style="display:flex;gap:8px"><input id="pincodeInput" placeholder="Mee area peru leda pincode" style="flex:1;margin:0"><button type="button" class="chip" id="pincodeCheckBtn">Check</button></div><p id="pincodeMsg" style="margin:8px 0 0;font-size:14px"></p></div>
@@ -15084,8 +15356,8 @@ async function appBackendProbe(env, appId) {
  * Timer/Pomodoro orders get a real study timer; anything else gets a
  * clearly labelled, working general simple-app scaffold.
  */
-function simpleAppTemplate(order) {
-  return isTimerOrder(order) ? studyTimerHtml(order) : isWordCounterOrder(order) ? wordCounterHtml(order) : isExpenseOrder(order) ? expenseTrackerHtml(order) : generalScaffoldHtml(order);
+function simpleAppTemplate(order, appId) {
+  return isTimerOrder(order) ? studyTimerHtml(order) : isWordCounterOrder(order) ? wordCounterHtml(order) : isExpenseOrder(order) ? expenseTrackerHtml(order, appId) : generalScaffoldHtml(order, appId);
 }
 
 /**
@@ -16684,6 +16956,38 @@ function htmlAppCheck(html, order) {
     for (const w of ['Bike','Auto','Cab']) if (!source.includes(w)) errors.push('missing ride type: ' + w);
     if (/\brapido\b/i.test(source.replace(/<script[\s\S]*?<\/script>/gi,' '))) errors.push('copied brand name in app UI');
   }
+  // dec25 0349b appdata-wiring gate: generic DATA apps (tracker/
+  // planner/expense/habit/task/notes...) ki shop/ride/billing laage
+  // in-page /appdata wiring mandatory. Mundu ee gate ledhu — 0319b
+  // study planner wiring lekunda agent PASS ayyindhi, CRUD proof
+  // backend probe dhi maatrame (false-green). Data save ayye app
+  // page JS nijanga endpoint ki fetch cheyyali: endpoint string
+  // ekkado pettadam saripodhu, fetch adhe endpoint/API var tho
+  // jaragali, POST (add) + DELETE/PATCH (change) undali.
+  // Timer/word-counter/game ki data persist avasaram ledhu — exempt.
+  {
+    const t = orderText(order);
+    const isDataOrder = /\b(tracker|planner|expense|expenses|kharchu|habit|habits|todo|to-do|tasks?|notes?|records?|diary|journal|budget|attendance|inventory|list\s*manager)\b/i.test(t)
+      || /\bdata\b[^.]{0,40}\b(save|persist|reload)\b/i.test(t);
+    const exempt = isTimerOrder(order) || isWordCounterOrder(order)
+      || isShopOrder(order) || isRideOrder(order) || isBillingOrder(order)
+      || /\b(game|snake|cat\s*run)\b/i.test(t);
+    if (isDataOrder && !exempt) {
+      const ep = source.match(/\/appdata\/[a-z0-9]+\/records/);
+      if (!ep && !/supabase\.co/.test(source)) errors.push('missing in-page data wiring: fetch /appdata/<id>/records tho data save/list cheyyali (memory/localStorage maatrame saripodhu)');
+      // dec25 0349b retest root: agent EP/base laanti variable name
+      // vaadithe legit wiring kuda reject ayyedhi (23 check thrash).
+      // Endpoint assign chesina YE variable ayina fetch(var) wired.
+      const epVars = [...source.matchAll(/(?:var|let|const)\s+([A-Za-z_$][\w$]*)\s*=\s*[`'"]\/appdata\/[a-z0-9]+\/records/g)].map(m => m[1]);
+      const wired = /fetch\s*\(\s*[`'"]\/appdata\//.test(source)
+        || epVars.some(v => new RegExp('fetch\\s*\\(\\s*' + v + '\\b').test(source))
+        || /fetch\s*\([^)]*\/appdata\//.test(source);
+      if (ep && !wired) errors.push('data endpoint string undhi kaani fetch adhi vaadatledhu — fetch(API) leda fetch(\'/appdata/<id>/records\') tho wire cheyu');
+      if (!/method:\s*['"]POST['"]/i.test(source)) errors.push('missing data add wiring (fetch POST /appdata/<id>/records {data})');
+      if (!/method:\s*['"](DELETE|PATCH)['"]/i.test(source)) errors.push('missing data delete/status wiring (fetch DELETE/PATCH /appdata/<id>/records/<id>)');
+      if (/localStorage/.test(source) && !ep) errors.push('localStorage-only is not backend persist');
+    }
+  }
   return { ok: errors.length === 0, errors };
 }
 
@@ -16729,7 +17033,12 @@ async function simpleAppReconcile(env, j) {
   if (j.state === "done" && j.output && typeof j.output === "object" && j.output.type === "html") return j;
   const terminal = ["done", "failed", "unverified"].includes(j.state);
   const windowMs = /cat\s*run|planet|game/i.test(order) ? 35 * 60 * 1000 : SIMPLE_APP_WINDOW_MS; // dec24 julie-herself: game code-gen chunks ki 6min saripodu
-  const overdue = ["queued", "running"].includes(j.state) && Date.now() - (j.at || 0) >= windowMs;
+  // dec25 0319b: agent build ~370s > 6-min window — overdue reconcile
+  // raced a still-progressing agent, replaced its partial index.html
+  // with fallback, and the agent result then had nowhere to land.
+  // Fallback only when no progress for 150s, hard cap 14 min.
+  const ageMs = Date.now() - (j.at || 0), idleMs = Date.now() - (j.upd || j.at || 0);
+  const overdue = ["queued", "running"].includes(j.state) && ageMs >= windowMs && (idleMs >= 150000 || ageMs >= 14 * 60 * 1000);
   if (!terminal && !overdue) return j;
   const ws = parseRec(await env.KV.get(`agentws:${j.job}`).catch(() => null)) || {};
   const files = (ws.files && typeof ws.files === "object") ? ws.files : {};
@@ -16739,14 +17048,21 @@ async function simpleAppReconcile(env, j) {
     j.state = "done"; j.output = { type: checked.type, title: checked.title, source: checked.source, name };
   } else {
     if (typeof catRunContinueFeatures === "function" && catRunContinueFeatures(order)) { j.state = "failed"; delete j.output; j.note = "Julie agent checked game output ivvaledu — template ni continued project ga fake cheyyaledhu."; j.answer = j.note; j.upd = Date.now(); await env.KV.put(`setupjob:${j.job}`, JSON.stringify(j), { expirationTtl: 86400 * 2 }).catch(() => {}); return j; }
-    const html = simpleAppTemplate(order), check = htmlAppCheck(html, order);
-    if (!check.ok) { j.state = "failed"; delete j.output; j.note = "Template check failed: " + check.errors.join("; "); j.upd = Date.now(); await env.KV.put(`setupjob:${j.job}`, JSON.stringify(j), { expirationTtl: 86400 * 2 }).catch(() => {}); return j; }
+    const html = simpleAppTemplate(order, String(j.job || "").replace(/[^a-z0-9]/gi, "").slice(0, 32) || "julieapp"), check = htmlAppCheck(html, order);
+    if (!check.ok) { const aErr = name ? (htmlAppCheck(String(files[name]), order).errors.join("; ") || "agent output check pass kaani terminal report raaledhu") : "agent index.html ivvaledu"; j.agentReject = aErr.slice(0, 500); j.state = "failed"; delete j.output; j.note = "Template check failed: " + check.errors.join("; ") + " | agent reject: " + aErr; j.upd = Date.now(); await env.KV.put(`setupjob:${j.job}`, JSON.stringify(j), { expirationTtl: 86400 * 2 }).catch(() => {}); return j; }
+    // dec25 0319b root: agentErr was computed AFTER files["index.html"]
+    // was overwritten with the template, so it checked the template
+    // (errors="") and the real agent reject reason was lost. Compute
+    // first, preserve agent html for diagnosis, then overwrite.
+    const agentErr = name ? (htmlAppCheck(String(files[name]), order).errors.join("; ") || "agent output check pass kaani terminal report raaledhu (window/idle)") : "agent index.html ivvaledu";
+    if (name && files[name]) files["agent-index.html"] = String(files[name]).slice(0, 200000);
+    j.agentReject = agentErr.slice(0, 500);
     files["index.html"] = html;
     await env.KV.put(`agentws:${j.job}`, JSON.stringify({ files, at: Date.now() }), { expirationTtl: 86400 * 2 }).catch(() => {}); // v228 fail-soft: write hiccup must not null whole status
     const out = agentPublicOutput(html, order);
     j.state = "done"; j.output = { type: out.type, title: out.title, source: out.source, name: "index.html" };
-    j.answer = "Built-in template fallback — model app time lo checked output ivvaledu, andhuke checked ready-made app ichesa. Idi model-made kaadu.";
-    j.note = "Built-in template fallback";
+    j.answer = "Built-in template fallback — model app time lo checked output ivvaledu (" + agentErr + "), andhuke checked ready-made app ichesa. Idi model-made kaadu.";
+    j.note = "Built-in template fallback: " + agentErr; // dec25 0219b: agent enduku reject ayindho evidence note lo undali
   }
   j.upd = Date.now(); resilMark(j, "done", "");
   await env.KV.put(`setupjob:${j.job}`, JSON.stringify(j), { expirationTtl: 86400 * 2 }).catch(() => {});
@@ -16765,7 +17081,7 @@ function agentPublic(j) {
   let inflight = 0;
   for (const n of startedN) if (!doneN.has(n)) inflight++;
   const ev = Array.isArray(j.evidence) ? j.evidence : [];
-  return { job: j.job, active: ["queued", "running"].includes(j.state), state: j.state, step: j.step || "", note: j.note || "", route: j.route || "cloud", task: String(j.task || "").slice(0, 140), answer: j.answer || "", steps: { recorded: steps.length, completed, ok, failed: completed - ok, inflight, last: last ? { n: last.n || 0, tool: last.tool || "", ok: !!last.ok, result: String(last.result || "").slice(0, 200) } : null }, evidence: { declared: ev.length, requirements: ev.map(r => ({ tool: String((r && r.tool) || ""), ...(r && r.contains ? { contains: String(r.contains).slice(0, 80) } : {}), verify: !!(r && r.args) })) }, reported: !!j.chatToldAgent, ...(j.state === "done" && j.output && typeof j.output === "object" ? { output: j.output } : {}), resilience: resilPublic(j), at: j.at || 0, upd: j.upd || 0 };
+  return { job: j.job, active: ["queued", "running"].includes(j.state), state: j.state, step: j.step || "", note: j.note || "", route: j.route || "cloud", task: String(j.task || "").slice(0, 140), answer: j.answer || "", steps: { recorded: steps.length, completed, ok, failed: completed - ok, inflight, last: last ? { n: last.n || 0, tool: last.tool || "", ok: !!last.ok, result: String(last.result || "").slice(0, 200) } : null }, evidence: { declared: ev.length, requirements: ev.map(r => ({ tool: String((r && r.tool) || ""), ...(r && r.contains ? { contains: String(r.contains).slice(0, 80) } : {}), verify: !!(r && r.args) })) }, reported: !!j.chatToldAgent, agentReject: j.agentReject || "", ...(j.state === "done" && j.output && typeof j.output === "object" ? { output: j.output } : {}), resilience: resilPublic(j), at: j.at || 0, upd: j.upd || 0 };
 }
 // ===== Chat/WhatsApp routing to agent jobs (final integration
 // slice): a general do-it task asked in conversation becomes a REAL
@@ -16888,7 +17204,7 @@ function explicitChatIntent(text) {
   // keys refused and the whole order fell to the brain. When a
   // provider is named, fold the generic other-provider refusal;
   // the named provider stays the only target (provider-only queue).
-  if (/\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/.test(t))
+  if (/\b(groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)\b/.test(t))
     t = t.replace(/\b(?:vere|other|inko|inkoka|migilina|remaining)\s+providers?\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku)\b/g, " ")
          .replace(/\bno\s+other\s+providers?\b/g, " ");
   // External-only plugin refusal (dec24 21:19 live): "built-in
@@ -16933,14 +17249,14 @@ function explicitChatIntent(text) {
       // delete..server). Mark the boundary; a delete-FIRST order
       // ("delete cheyu app ni") has no object before the verb, so
       // no boundary is marked and the object stays with the verb.
-      t = t.replace(/(\b(?:app|application|api\s+keys?|keys?|servers?|supabase|accounts?)\b[^,;]{0,40}?\b(?:delete|remove|disconnect|uninstall|drop|revoke|teeseyyi|theeseyyi|teeseyi)\b\s+(?:(?:cheyu|cheyyi|chey)\s+)?)(?=(?:api\s+keys?|keys|app|application|servers?|supabase|accounts?|full[\s-]?stack)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b)/g, "$1, ");
+      t = t.replace(/(\b(?:app|application|api\s+keys?|keys?|servers?|supabase|accounts?)\b[^,;]{0,40}?\b(?:delete|remove|disconnect|uninstall|drop|revoke|teeseyyi|theeseyyi|teeseyi)\b\s+(?:(?:cheyu|cheyyi|chey)\s+)?)(?=(?:api\s+keys?|keys|app|application|servers?|supabase|accounts?|full[\s-]?stack)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b)/g, "$1, ");
       let clauses = t.split(/[,;]|\bkaani\b/);
       // "keys vaddu server setup cheyu" (no comma): split at kind starts
       // Never split a destructive verb from its object: "delete
       // cheyu server/app/keys ni" split at the object left both
       // halves clean and routed SETUP/BUILD (2026-12-19 probes).
       clauses = clauses.flatMap(c => DROP(c)
-        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?|youtube|yt|instagram|insta|video|reel|short|mini|voice|retry|status|progress|test|check|resume|continue)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey)\b|(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+){2,}(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?:frontend|front-end|backend|database)\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey|setup|build|create|connect|cheyu|cheyyi|kavali)\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
+        ? c.split(/\s+(?=(?<!\b(?:delete|remove|disconnect|uninstall|drop|revoke)\s+(?:cheyu|cheyyi|chey)\s+)(?<!\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+)(?:api\s+keys?|keys|app|application|full[\s-]?stack|servers?|supabase|accounts?|youtube|yt|instagram|insta|video|reel|short|mini|voice|retry|status|progress|test|check|resume|continue)\b|(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali|vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey)\b|(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+){2,}(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey)\b|(?:transcribe|dub|narrate|voice\s+clone|mind\s+map|whiteboard|flowchart|timeline|comic|kinetic|vere|inkoka)\s+plugin\b|(?:frontend|front-end|backend|database)\s+(?:vaddu|vaddhu|oddu|kaadhu|kadhu|cheyyaku|cheyaku|aapu|aapeyi|aapeyyi|aapeyu|aapey|setup|build|create|connect|cheyu|cheyyi|kavali)\b|(?<!transcribe\s|dub\s|narrate\s|clone\s|map\s|whiteboard\s|flowchart\s|timeline\s|comic\s|kinetic\s|vere\s|inkoka\s)plugin\b)/)
         : [c]);
       const kept = [];
       // Last explicit mention wins (2026-12-19 loop probe): "app
@@ -16956,10 +17272,10 @@ function explicitChatIntent(text) {
         // "gemini groq vaddu": the split leaves bare provider clauses
         // before the negated one — they share that negation, they
         // are not a positive order (2026-12-19 probe selected gemini).
-        if (new RegExp("^\\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s*)+$").test(c)) {
+        if (new RegExp("^\\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s*)+$").test(c)) {
           let j = i + 1;
-          while (j < clauses.length && new RegExp("^\\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s*)+$").test(clauses[j])) j++;
-          if (j < clauses.length && NEG.test(clauses[j])) { for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0])); return; }
+          while (j < clauses.length && new RegExp("^\\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s*)+$").test(clauses[j])) j++;
+          if (j < clauses.length && NEG.test(clauses[j])) { for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0])); return; }
         }
         // "server app vaddu keys setup cheyu": same law for KIND
         // sequences — the split leaves bare kind clauses ("server")
@@ -16969,7 +17285,7 @@ function explicitChatIntent(text) {
         const BARE_KIND = /^\s*(?:(?:servers?|app|application|api\s+keys?|keys|supabase|backend|database|frontend|front-end)\s*)+$/;
         if (BARE_KIND.test(c)) {
           let j = i + 1;
-          while (j < clauses.length && (BARE_KIND.test(clauses[j]) || /^\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s*)+$/.test(clauses[j]))) j++;
+          while (j < clauses.length && (BARE_KIND.test(clauses[j]) || /^\s*(?:(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alphavantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s*)+$/.test(clauses[j]))) j++;
           if (j < clauses.length && NEG.test(clauses[j])) {
             if (/\bservers?\b/.test(c)) { negStages.add("server"); negAt.server = i; }
             if (/\b(api\s*keys?|keys)\b/.test(c)) { negStages.add("keys"); negAt.keys = i; }
@@ -16982,17 +17298,17 @@ function explicitChatIntent(text) {
           const fs = /\bfull[\s-]?stack\b/.test(c);
           const orders = {
             frontend: fs || (/\b(app|application|frontend|front-end|plugins?)\b/.test(c) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali|setup|install|use)\b/.test(c)),
-            keys: fs || /\b(api\s*keys?|keys)\b/.test(c) || /\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+(setup|connect|keys?|account|kavali)\b/.test(c),
+            keys: fs || /\b(api\s*keys?|keys)\b/.test(c) || /\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+(setup|connect|keys?|account|kavali)\b/.test(c),
             server: fs || (/\bservers?\b/.test(c) && /\b(setup|provision|create|cheyu|cheyyi|start)\b/.test(c)),
             supabase: fs || /\b(supabase|backend|database)\b/.test(c),
           };
           for (const k of Object.keys(orders))
             if (orders[k] && ((delAt[k] !== undefined && delAt[k] < i) || (negAt[k] !== undefined && negAt[k] < i))) { delStages.delete(k); negStages.delete(k); }
           if (/\bplugins?\b/.test(c) && /\b(build|create|make|develop|cheyu|cheyyi|chesko|kavali|setup|install|use)\b/.test(c)) delete negAt.plugin;
-          for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b/g)) negProviders.delete(provId(m[0].replace(/\s+(?:setup|connect|keys?|account|kavali)$/, "")));
+          for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\s+(?:setup|connect|keys?|account|kavali)\b/g)) negProviders.delete(provId(m[0].replace(/\s+(?:setup|connect|keys?|account|kavali)$/, "")));
           kept.push(c); return;
         }
-        for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0]));
+        for (const m of c.matchAll(/\b(?:groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal|supabase|ai\s+studio|hugging\s+face)\b/g)) negProviders.add(provId(m[0]));
         if (APP_DEL.test(c)) delAt.frontend = i;
         if (KEYS_DEL.test(c)) delAt.keys = i;
         if (SRV_DEL.test(c)) delAt.server = i;
@@ -17036,7 +17352,7 @@ function explicitChatIntent(text) {
   // no handler at all). Drop the resume clause; only a real remaining
   // order may route ("continue cheyu server setup cheyu" still sets
   // up the server). The WA resume handler owns the paused job.
-  t = t.replace(/\b(?:app|application|servers?|supabase|api\s+keys?|keys|setup|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)(?:\s+(?:build|setup|create))?\s+(?:ni\s+)?(?:continue|resume)\b\s*(?:cheyu|cheyyi|chey)?\b/g, " ")
+  t = t.replace(/\b(?:app|application|servers?|supabase|api\s+keys?|keys|setup|groq|openrouter|gemini|cloudflare|cohere|together|sambanova|fireworks|cerebras|nvidia|mistral|ai21|zai|plugsky|arxon|llm7|siliconflow|novita|ovhcloud|githubmodels|workersai|voyage|tavily|serper|exa|deepgram|assemblyai|elevenlabs|stability|jina|kaggle|agentmail|pexels|resend|brevo|huggingface|vercel|netlify|render|railway|newsapi|alpha\s*vantage|gnews|firecrawl|gladia|healthchecks|serpapi|weatherapi|openweathermap|newsdata|currents|rawg|abstractapi|ipinfo|geonames|freecurrencyapi|openverse|massive|omdb|tmdb|footballdata|census|currencyapi|graphhopper|openaq|geoapify|locationiq|nasa|primaryapi|ocrspace|spoonacular|tomorrowio|geocodio|usda|shodan|agentgateway|agent\s*gateway|lastprice|last\s*price|alterlab|jobspipe|geoloods|vektal)(?:\s+(?:build|setup|create))?\s+(?:ni\s+)?(?:continue|resume)\b\s*(?:cheyu|cheyyi|chey)?\b/g, " ")
        .replace(/\b(?:continue|resume)\s+(?:cheyu|cheyyi|chey)\s+(?:app|application|servers?|supabase|keys|setup)\b(?!\s+(?:setup|build|create|cheyu|cheyyi)\b)\s*(?:ni)?\b/g, " ")
        .replace(/\b(?:continue|resume)\b(?!\s+(?:feature|option|button))\s*(?:cheyu|cheyyi|chey)?\b/g, " ");
   if (!t.trim()) return null;
@@ -17310,6 +17626,9 @@ async function keysQueueTaskDone(env, n, task) {
 }
 async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConsent, rawText) {
   const en = lang === "en";
+  // dec25 worker1: one-tap links chat reply lone automatic ga kanipinchali.
+  const tapLinks = async () => { const want = !Array.isArray(providers) || providers.some(id => id === "openrouter" || id === "gemini"); if (!want) return null; return oneTapConnectLinks(env, u.n, u.origin).catch(() => null); };
+  const tapLine = async () => { const l = await tapLinks(); return l ? oneTapLinksLine(l, lang) : ""; };
   if (Array.isArray(providers) && !providers.length) return { reply: en ? "Every provider was refused in that order — nothing started." : "Aa order lo anni providers vaddu annav — em start cheyyaledhu.", intent: "keys", setup_started: false }; // empty explicit list is NOT "all providers" 
   if (!validScopedChatConsent(scopedConsent, "keys")) return { reply: en ? "That setup order is stale or unclear — nothing started. Say 'API keys setup cheyu' again if you want it." : "Ee setup order pathadhi leda clear ga ledu — em start cheyyaledhu. Kavali ante 'API keys setup cheyu' ani malli cheppu.", intent: "keys", setup_started: false };
   // Named provider: true state first (2026-12-17 replytest R8-R10).
@@ -17338,7 +17657,7 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
           await putSetupDone(env, u.n, finRec);
         } catch {}
       }
-      return { reply: stateLine, intent: "keys", pending: false, setup_started: false };
+      return { reply: stateLine + (await tapLine()), intent: "keys", pending: false, setup_started: false, connectLinks: await tapLinks() };
     }
   }
   const email = emailOverride || await chatUserEmail(env, u);
@@ -17348,9 +17667,17 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
     return { reply: stateLine ? stateLine + " " + ask : ask, intent: "keys", pending: true };
   }
   await env.KV.delete(`chatsetupask:${u.n}`).catch(() => {});
+  // dec25 worker1: single OpenRouter order = one-tap connect door maatrame
+  // (official PKCE). Runner browser signup route wall; user okka tap
+  // Allow (designed step), callback lo Julie herself seal+verify.
+  if (Array.isArray(providers) && providers.length === 1 && providers[0] === "openrouter") {
+    const links = await tapLinks();
+    if (links && links.openrouter && links.openrouter.connected) return { reply: (en ? "OpenRouter already connected and verified ✓" : "OpenRouter already connect ayyi verify ayyi undhi ✓"), intent: "keys", pending: false, setup_started: false, connectLinks: links };
+    if (links && links.openrouter && links.openrouter.auth_url) return { reply: (en ? "OpenRouter key setup start chesa ✓ — one tap Allow is the only step for you (designed step); after the tap I seal+verify the key myself and chat will use it. Link (10 min): " : "OpenRouter key setup start chesa ✓ — okka tap Allow maatrame nee pani (designed step); tap tarvatha key nene seal+verify chestha, chat adhe vaaduthundhi. Link (10 min): ") + links.openrouter.auth_url, intent: "keys", pending: true, setup_started: true, executor: "one-tap", connectLinks: links, keysQueue: { total: 1, done: [], failed: {}, current: "openrouter" } };
+  }
   let line = "";
   const runnerSingle = Array.isArray(providers) && providers.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(providers[0]);
-  const instantChain = Array.isArray(providers) && providers.length >= 1 && providers.every(id => INSTANT_KEY_PROVIDERS.includes(id)) && (providers.length > 1 || providers[0] === "kilo" || providers[0] === "workersai"); // dec24 rootcause: single model-access order instant // dec24 speedkeys // dec20 route-B/F: fresh/web user has NO device mini executor (app phonePollTick needs the native shell), so a one-provider Groq/Jina order drives Julie's server-side setup browser (setup.py runner) instead of queueing a mini task nobody claims
+  const instantChain = Array.isArray(providers) && providers.length >= 1 && providers.every(id => INSTANT_KEY_PROVIDERS.includes(id)) && (providers.length > 1 || providers[0] === "kilo" || providers[0] === "workersai" || providers[0] === "ovhcloud"); // dec24 rootcause: single model-access order instant // dec24 speedkeys // dec20 route-B/F: fresh/web user has NO device mini executor (app phonePollTick needs the native shell), so a one-provider Groq/Jina order drives Julie's server-side setup browser (setup.py runner) instead of queueing a mini task nobody claims
   if (runnerSingle || instantChain) await wholeTaskConsentRecord(env, u.n, ["keys"], "explicit-chat-order").catch(() => {}); // dec21 route-A consent on every entry path
   try { line = await waSetupStart(env, u.n, email, providers || null, { scopedConsent, runnerSingle, instantChain }); }
   catch (e) { line = "Setup check ayyindhi — save ayina authorized keys levu (server state save quota block ayyindhi, " + String((e && e.message) || e).slice(0, 80) + ")."; } // dec20: KV PUT 429 used to 500 the whole keys order; fall through to the mini queue instead
@@ -17379,11 +17706,11 @@ async function chatStartKeys(env, u, lang, providers, emailOverride, scopedConse
         : (Object.keys(q.failed || {}).length && !q.done.length
           ? (en ? `I tried to start the mini keys work but could not save it right now (server state quota) — no keys were created yet. Say 'API keys setup cheyu' again in a little while and I will retry myself.` : `Mini keys pani start cheyyalani try chesa kaani ippudu save avvaledu (server state quota) — inka keys emi create avvaledu. Konchem sepu tarvatha 'API keys setup cheyu' ani cheppu, nene malli try chestha.`)
           : (en ? `Checked ✓ — ${q.done.length}/${total} provider keys already ready and verified.` : `Check chesa ✓ — ${q.done.length}/${total} providers keys already ready ga verify ayyi unnayi.`)));
-      return { reply, intent: "keys", pending: !!pt, setup_started: !!pt, keysQueue: { total, done: q.done, failed: q.failed, current: q.current }, ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
+      return { reply: reply + (await tapLine()), intent: "keys", pending: !!pt, setup_started: !!pt, connectLinks: await tapLinks(), keysQueue: { total, done: q.done, failed: q.failed, current: q.current }, ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
     }
   }
   const chainNow = parseRec(await env.KV.get(`setupchain:${u.n}`).catch(() => null));
-  return { reply: line, intent: "keys", pending: !!pt || !!(chainNow && chainNow.current), setup_started: !!(pt || instantChain || (chainNow && chainNow.current)), ...(instantChain ? { keysQueue: { total: providers.length, done: (chainNow && chainNow.done) || [], failed: (chainNow && chainNow.failReason) || {}, current: chainNow && chainNow.current ? ((parseRec(await env.KV.get(`setupjob:${chainNow.current}`).catch(() => null)) || {}).provider || null) : null }, executor: chainNow && chainNow.current ? "setup-runner" : "none" } : runnerSingle ? { keysQueue: { total: 1, done: (chainNow && chainNow.done) || [], failed: (chainNow && chainNow.failReason) || {}, current: providers[0] }, executor: chainNow && chainNow.current ? "setup-runner" : pt ? "mini-fallback" : "none" } : {}), ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
+  return { reply: line + (await tapLine()), intent: "keys", pending: !!pt || !!(chainNow && chainNow.current), connectLinks: await tapLinks(), setup_started: !!(pt || instantChain || (chainNow && chainNow.current)), ...(instantChain ? { keysQueue: { total: providers.length, done: (chainNow && chainNow.done) || [], failed: (chainNow && chainNow.failReason) || {}, current: chainNow && chainNow.current ? ((parseRec(await env.KV.get(`setupjob:${chainNow.current}`).catch(() => null)) || {}).provider || null) : null }, executor: chainNow && chainNow.current ? "setup-runner" : "none" } : runnerSingle ? { keysQueue: { total: 1, done: (chainNow && chainNow.done) || [], failed: (chainNow && chainNow.failReason) || {}, current: providers[0] }, executor: chainNow && chainNow.current ? "setup-runner" : pt ? "mini-fallback" : "none" } : {}), ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal } } : {}) };
 }
 // ===== Video-guide link, stage 2 (2026-12-13, audit build order 7) =====
 // A YouTube/Instagram "setup this" order used to stop at a stored URL.
@@ -17821,7 +18148,12 @@ async function supabaseRunnerStart(env, u, lang) {
     const cj = parseRec(await env.KV.get(`setupjob:${chain0.current}`).catch(() => null));
     if (cj && ["queued", "running", "paused"].includes(cj.state)) {
       if (cj.provider === "supabase") return { ok: true, job: cj.job, duplicate: true, line: "" };
-      return { ok: false, blocker: "setup_chain_busy", note: `setup browser ippudu ${cj.provider} pani lo undhi — Supabase job inka start avvaledu, aa pani ayyaka malli order cheppu leda nene retry chestha` };
+      // dec25 0634c live bug: defaults CF leg busy unte explicit
+      // Supabase order queue avvakunda "malli order cheppu" dead-end.
+      // Ippudu pendingExplicit queue — leg ayyaka finalize auto-start.
+      const q = await queuePendingExplicit(env, u.n, { ids: ["supabase"], runnerSingle: true, kind: "keys" }, chain0);
+      if (q) return { ok: true, queued: true, job: null, line: "", note: `Supabase order queue lo pettanu — setup browser ippudu ${cj.provider} pani lo undhi, aa pani ayyaka ventane Supabase job nene start chestha, malli order cheppalsina pani ledhu` };
+      return { ok: false, blocker: "setup_chain_busy", note: `setup browser ippudu ${cj.provider} pani lo undhi — Supabase queue save avvaledu, nene retry chestha` };
     }
   }
   await wholeTaskConsentRecord(env, u.n, ["supabase"], "explicit-chat-order").catch(() => {});
@@ -17874,7 +18206,7 @@ async function fullstackRunStage(env, u, lang, plan, stage) {
       // token seals, fullstackAdvance retries this stage + rewires.
       const rs = await supabaseRunnerStart(env, u, lang).catch(e => ({ ok: false, blocker: "runner_not_started", note: String((e && e.message) || e).slice(0, 120) }));
       if (rs.ok && rs.tokenReady) return fullstackRunStage(env, u, lang, plan, stage);
-      if (rs.ok) return { status: "running", job: rs.job || null, executor: "setup-runner", phoneTask: null, note: en ? "Julie is signing in / creating the Supabase account herself in her setup browser and will seal + verify the access token, then wire project/schema/Auth/RLS/storage/env (phone task: none needed — setup-runner is driving)" : "Julie ne setup browser lo Supabase sign-in/create chesi access token sealed ga save chesi verify chesthundhi, tharvatha project/schema/Auth/RLS/storage/env wiring kuda thanadhe (phone task: avasaram ledhu — setup-runner drive chesthundhi)" };
+      if (rs.ok) return { status: "running", job: rs.job || null, executor: "setup-runner", phoneTask: null, note: rs.queued ? (rs.note || "Supabase order queue lo undhi — ippudu nadusthunna setup ayyaka ventane start chestha, malli order cheppalsina pani ledhu") : en ? "Julie is signing in / creating the Supabase account herself in her setup browser and will seal + verify the access token, then wire project/schema/Auth/RLS/storage/env (phone task: none needed — setup-runner is driving)" : "Julie ne setup browser lo Supabase sign-in/create chesi access token sealed ga save chesi verify chesthundhi, tharvatha project/schema/Auth/RLS/storage/env wiring kuda thanadhe (phone task: avasaram ledhu — setup-runner drive chesthundhi)" }; // dec25 0634c queued surface
       const pt = await chatPhoneTaskCreate(env, u.n, "Supabase setup: open supabase.com in mini, sign in or create account with the user's own email (OTP from connected email, Yes clicks yours, captcha: no-captcha route first, else show in chat and teach simple Telugu first, never solve it yourself), create an access token and connect it through Julie's secure Supabase card (never paste it in chat), then report done so backend setup continues").catch(() => null);
       return { status: "blocked", blocker: "no_supabase_token", phoneTask: pt ? pt.id : null, executor: pt ? "mini-fallback" : "none", note: `${rs.note || rs.blocker}; alternate route: ${pt ? "mini task create chesa (" + pt.id + ") — mini open ayithe Julie akkada connect chesthundhi" : "phone task kuda create avvaledu (phoneTask null) — mini executor ledhu, secure Supabase card lo token connect cheyyi leda konchem sepu tarvatha malli order cheppu, nene setup browser tho retry chestha"}` };
     }
@@ -17904,10 +18236,14 @@ async function fullstackRunStage(env, u, lang, plan, stage) {
   const stageLine = plan.stages.map(x => `${x.id}=${x.status}${x.blocker ? "(" + x.blocker + ")" : ""}`).join(", ");
   const sbEnv = sbWired ? ` Supabase app env is REAL and wired (publishable key only, RLS-governed; no secret/service_role key exists in this job): SUPABASE_URL=${sbWired.url} SUPABASE_PUBLISHABLE_KEY=${sbWired.publishableKey}. Use these exact env names. ${sbSetup ? `Schema VERIFIED (${sbSetup.template}): tables ${sbSetup.tables.join(", ")} with RLS. Use exactly these tables; do not invent others.` : "Tables/schema/Auth/RLS are NOT proven to exist — build against the env, and report schema setup as pending unless you verified it."}` : "";
   const agentAppId = String(plan.id || "").replace(/[^a-z0-9]/g, "").slice(0, 40) || "julieapp";
-  const task = String(plan.request || "").slice(0, 1200) + `\nThis is the FRONTEND stage of a staged fullstack plan (server -> keys -> supabase -> frontend). Stage states now: ${stageLine}.\nBuild this app itself as ONE self-contained index.html and test it with html_app_check. Keep each file_write/file_append under 1200 characters (append in many small parts, one part per step, never rewrite whole file). GAME ORDERS: compact canvas game 12000-20000 chars total, no external assets; plan parts: 1 html/css/HUD, 2 meow sound synth (WebAudio oscillator pitch glide), 3 realistic detailed cat drawing (fur stripes, ears, whiskers, tail, legs run cycle), 4 planets array Moon Earth Mars Mercury Venus Jupiter Saturn Uranus Neptune with themed colours, 5 roadside space items (asteroids, space rocks, craters, satellites, rockets, alien plants, glowing crystals, planet signs), 6 lanes/jump/slide/coins/obstacles/levels pass banner, 7 loop+touch+keyboard, then html_app_check and fix named errors only. Do not call publish_app: the finished index.html is served back to the owner only.${sbEnv} Backend IS available: /appdata/${agentAppId}/records (GET, POST {data}, PATCH/DELETE /<id>). Use it; never fail claiming no backend. Call publish_app and report the app link plus your add/list/delete/status test proof. ${APP_BUILD_RULES} Do not fake a server, backend, database, login or deploy: any stage not marked done above is pending/blocked — wire a clear configuration point and report it as pending.`;
+  const task = String(plan.request || "").slice(0, 1200) + `\nThis is the FRONTEND stage of a staged fullstack plan (server -> keys -> supabase -> frontend). Stage states now: ${stageLine}.\nBuild this app itself as ONE self-contained index.html and test it with html_app_check. Keep each file_write/file_append under 1200 characters (append in many small parts, one part per step, never rewrite whole file). GAME ORDERS: compact canvas game 12000-20000 chars total, no external assets; plan parts: 1 html/css/HUD, 2 meow sound synth (WebAudio oscillator pitch glide), 3 realistic detailed cat drawing (fur stripes, ears, whiskers, tail, legs run cycle), 4 planets array Moon Earth Mars Mercury Venus Jupiter Saturn Uranus Neptune with themed colours, 5 roadside space items (asteroids, space rocks, craters, satellites, rockets, alien plants, glowing crystals, planet signs), 6 lanes/jump/slide/coins/obstacles/levels pass banner, 7 loop+touch+keyboard, then html_app_check and fix named errors only. Do not call publish_app: the finished index.html is served back to the owner only. STRUCTURE (dec25 0319b live fail: 53 appends, script part eppudu raaledhu, localStorage word tho reject): total file max 9000 chars, parts 250-400 chars each, max 24 parts. Part 1: doctype/head/title/style/body sections+bottom nav + <script> open; then pure JS appdata CRUD + render + events parts; last part closes script/body/html. Script lekunda check ki vellaku. 'localStorage' word ekkada vaddu (visible kaani code kaani) — data /appdata endpoint ke. WIRING SNIPPET exact ga vaadu: var API='/appdata/${agentAppId}/records'; load=fetch(API).then(r=>r.json()); add=fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({data:{name:name}})}); del=fetch(API+'/'+id,{method:'DELETE'}); status=fetch(API+'/'+id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({status:'done'})}). EXPENSE app aithe ids exact: nameInput, amountInput, addBtn, list, total. html_app_check fail aithe exact errors maatrame fix chesi malli check cheyu, PASS ayye varaku finish cheyyaku.${sbEnv} Backend IS available: /appdata/${agentAppId}/records (GET, POST {data}, PATCH/DELETE /<id>). Use it; never fail claiming no backend. Call publish_app and report the app link plus your add/list/delete/status test proof. ${APP_BUILD_RULES} Do not fake a server, backend, database, login or deploy: any stage not marked done above is pending/blocked — wire a clear configuration point and report it as pending.`;
   const r = await chatStartAgentJob(env, u.n, task, lang, {}).catch(() => ({ ok: false, error: "dispatch" }));
   if (r.ok) return { status: "running", job: r.job || null };
   if (r.error === "busy") return { status: "pending", blocker: "agent_busy", note: "an agent job is already running; frontend starts after it" };
+  // dec25 0734b live bug: frontend blocked(dispatch) terminal — machine
+  // dispatch fail aithe malli try eh ledhu. Dispatch/machine = pending
+  // auto-retry (next advance/status lo nene malli start chestha).
+  if (["dispatch", "machine"].includes(r.error)) return { status: "pending", blocker: "agent_dispatch_retry", note: `frontend agent dispatch ippudu avvaledu (${r.error}) — order save chesa, machine ready avvagane nene malli start chestha, malli order cheppalsina pani ledhu` };
   return { status: "blocked", blocker: r.error || "dispatch", note: r.msg || "" };
 }
 // Agent-built frontend delivery (2026-12-19 live habit-tracker
@@ -17978,11 +18314,13 @@ async function fullstackAdvance(env, n, u0, lang0) {
       else {
         const ch = parseRec(await env.KV.get(`setupchain:${n}`).catch(() => null));
         const cj = ch && ch.current ? parseRec(await env.KV.get(`setupjob:${ch.current}`).catch(() => null)) : (st.job ? parseRec(await env.KV.get(`setupjob:${st.job}`).catch(() => null)) : null);
-        if (!(cj && cj.provider === "supabase" && ["queued", "running", "paused"].includes(cj.state))) {
+        const queuedSb = !!(ch && ch.pendingExplicit && Array.isArray(ch.pendingExplicit.ids) && ch.pendingExplicit.ids.includes("supabase")); // dec25 0634c: queue lo unna Supabase blocked kaadhu, running/queued eh
+        if (queuedSb) { st.note = "Supabase order queue lo undhi — ippudu nadusthunna setup ayyaka ventane start chestha, malli order cheppalsina pani ledhu"; }
+        else if (!(cj && cj.provider === "supabase" && ["queued", "running", "paused"].includes(cj.state))) {
           const fin = parseRec(await env.KV.get(`setupdone:${n}`).catch(() => null));
           const why = (fin && fin.failReason && fin.failReason.supabase) || (cj && cj.note) || "setup browser job token seal cheyyakunda aagindhi";
           st.status = "blocked"; st.blocker = "no_supabase_token"; st.executor = "none"; st.phoneTask = st.phoneTask || null;
-          st.note = `${String(why).slice(0, 200)}; alternate route: malli order cheppu (setup browser retry) leda secure Supabase card lo token connect cheyyi`;
+          st.note = `${String(why).slice(0, 200)}; alternate route: nene setup browser tho malli retry chestha leda secure Supabase card lo token connect cheyyi`; // dec25 0634c dead-end wording teesesa
         }
       }
     } else if (st.id === "frontend") {
@@ -18003,6 +18341,7 @@ async function fullstackAdvance(env, n, u0, lang0) {
   await frontendDeliveryAttach(env, plan).catch(() => plan);
   for (const st of plan.stages) {
     if (st.id === "supabase" && st.status === "blocked" && st.blocker === "no_supabase_token" && await supabaseTokenFor(env, n).catch(() => "")) { st.status = "pending"; delete st.blocker; }
+    if (st.id === "frontend" && st.status === "blocked" && ["dispatch", "machine", "agent_busy"].includes(st.blocker)) { st.status = "pending"; delete st.blocker; } // dec25 0734b: pazaya blocked(dispatch) plan kuda recover
     if (st.status !== "pending") continue;
     const r = await fullstackRunStage(env, u, lang, plan, st.id).catch(e => ({ status: "blocked", blocker: "stage_error", note: String((e && e.message) || e).slice(0, 160) }));
     st.status = r.status; st.blocker = r.blocker || undefined; st.note = r.note || undefined; st.job = r.job || undefined; st.phoneTask = ("phoneTask" in r ? r.phoneTask : st.phoneTask) || undefined; st.executor = r.executor || st.executor || undefined; st.delivery = r.delivery || st.delivery || undefined; st.at = Date.now();
@@ -18026,7 +18365,7 @@ function fullstackDeliveryLine(plan, en) {
   const checklist = (APP_CATEGORY_CHECKLIST[d.category] || APP_CATEGORY_CHECKLIST.generic).join(", ");
   // Checklist-verify claim only where Julie actually verified it
   // (built-in template path); agent apps carry the backend proof.
-  const checklistLine = /^built-in-template/.test(String(d.source || "")) ? ` Checklist verify ✓ (${checklist}).` : "";
+  const checklistLine = d.source === "built-in-template" ? ` Checklist verify ✓ (${checklist}).` : d.source === "built-in-template-fallback" ? (en ? " Note: my agent could not finish a checked app in time, so this is a simple starter app, not the full app you asked for — I will rebuild it properly." : " Note: naa agent time lo checked app finish cheyyalekapoyindhi, anduke idhi simple starter app maatrame, nuvvu adigina full app kaadhu — malli proper ga build chestha.") : ""; // dec25 0219b: fallback ki checklist verify claim false green
   const sbLine = sbNow && sbNow !== "done" ? " Supabase stage inka mini lo nadusthundhi — ayyaka backend dhaaniki kuda wire chestha." : sbNow === "done" ? " Supabase backend kuda ready ✓." : "";
   return en
     ? `\nApp ready ✓ ${d.url}\nBackend: ${d.backend} (data saves online, reload/vere phone lo kuda kanipisthundhi).${checklistLine} Julie test proof: add ${p.add ? "✓" : "✗"}, list ${p.list ? "✓" : "✗"}, status ${p.status ? "✓" : "✗"}, delete ${p.delete ? "✓" : "✗"}. Source: ${d.source === "built-in-template" ? "Julie built-in template (agent-made kaadhu)" : d.source}.${sbLine}`
@@ -18647,7 +18986,7 @@ function appTestKind(raw) {
   if (!t || t.split(/\s+/).length > 8) return null;
   if (!/\b(?:app|application)\b[^.?!]{0,20}\b(?:test|check)\b|\b(?:test|check)\b[^.?!]{0,20}\b(?:app|application)\b/.test(t)) return null;
   if (/\b(?:feature|option|button|build|create|make|setup|kavali|server|servers|supabase|keys|video|reel|plugin|aapaku|aapoddu)\b/.test(t)) return null;
-  if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t)) return "status";
+  if (/\b(?:status|result|ayindha|ayyindha|em\s+ayindhi)\b/.test(t) && !/\b(?:cheyu|cheyyi|chey|run|start)\b/.test(t)) return "status"; // dec25 0219b live: "app test cheyu, result cheppu" status ga classify ayyi test run avvaledu
   if (/\b(?:vaddu|vaddhu|oddu|cheyyaku|cheyaku|cheyyoddu|cheyoddu)\b/.test(t)) return "decline";
   if (/\b(?:aapu|aapeyi|aapeyyi|aapeyu|aapey|stop|cancel|bandh)\b/.test(t)) return "stop";
   if (/\b(?:enti|emiti|ela|enduku)\b/.test(t)) return null;
@@ -18942,7 +19281,7 @@ function voiceCreateReply(raw, lang) {
   return { reply: en
     ? "Honest ga: a human-grade realistic Telugu voice is not ready yet on my free route — I will not fake a sample. What I can do now: a clean female default voice for your video voiceover, or send me a voice note and I will save it and match its pace in videos. The realistic voice stays pending until it truly passes an ear test."
     : "Nijam chepthunna: human laanti realistic Telugu voice inka naa free route lo ready kaaledhu — sample ready ani abaddham cheppanu. Ippudu cheyagaligindhi: nee video voiceover ki clean female default voice vaadatha, leda nee voice note pampu, save chesi aa pace ki match chestha. Realistic voice nijanga ear test pass ayye varaku pending ye.",
-    intent: "voicecreate", pending: false };
+    intent: "voicecreate", pending: true }; // dec24 loop2249: reply pending ani chepthundhi, field false contradiction bug fix
 }
 // YouTube/Instagram/mini/account test-order handler (2026-12-19
 // loop probe, same family as app/svc/med-test): "youtube/
@@ -21564,7 +21903,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
       const rec = await chatPendingJob(env, u.n, "desktop-task", { request: raw.slice(0, 600), route: scr.route, surface: scr.surface, otp: scr.otp, yes: scr.yes, captcha: scr.captcha, signinRoutes: scr.signinRoutes, captchaFallback: scr.captchaFallback });
       return { reply: en ? "I will do this myself on your Linux/desktop surface — you don't need to open or do anything. If an OTP comes to your connected email I will read and enter it myself; Yes clicks are mine too. If a captcha comes, first I take a way without it; if unavoidable I will show it here in chat, teach you in simple words first, then ask again; if you still cannot I will take another way myself." : "Idhi nee Linux/desktop lo nene chestha — nuvvu open cheyyalsina pani ledhu, em cheyyalsina pani ledhu. OTP nee connected email ki vaste nene chadivi enter chestha; Yes clicks kuda naave. Captcha vaste modata captcha leni vidhanam chestha; tappakapothe ikkade chat lo chupinchi modata simple Telugu lo nerpinchi malli adugutha, ayina raadhu ante nene vere vidhanam chestha.", intent: "screentask", route: scr.route, surface: scr.surface, pending: true, pending_job: rec.id };
     }
-    const pt = await chatPhoneTaskCreate(env, u.n, scr.goal || raw, { surface: scr.surface, route: scr.route, mainScreen: "never-touch", banking: "blocked", otp: scr.otp, yes: scr.yes, captcha: scr.captcha, signinRoutes: scr.signinRoutes, captchaFallback: scr.captchaFallback, humanized: !!scr.humanized }).catch(() => null); // goal = positive remainder only; surface/mainScreen guard flags ride the task record (dec24)
+    const pt = await chatPhoneTaskCreate(env, u.n, scr.goal || raw, { label: "screentask:" + String(scr.goal || raw).slice(0, 60), surface: scr.surface, route: scr.route, mainScreen: "never-touch", banking: "blocked", otp: scr.otp, yes: scr.yes, captcha: scr.captcha, signinRoutes: scr.signinRoutes, captchaFallback: scr.captchaFallback, humanized: !!scr.humanized }).catch(() => null); // goal = positive remainder only; surface/mainScreen guard flags ride the task record (dec24)
     if (pt && !(await miniExecutorSeen(env, u.n))) {
       // dec22 executor honesty: fresh/web user ki mini executor ledhu,
       // task queued-unclaimed, "mini loki velli chesthunna" promise tappu.
@@ -21696,7 +22035,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
     // 2026-12-15: "pending" must be a durable record, not just a flag
     // in this reply (needs-token / dispatch-failed were lost on reload).
     const pend = r && r.pending ? await chatPendingJob(env, u.n, "server", { request: raw.slice(0, 600), blocker: r.blocker || (r.needsToken ? "no_saved_account_details" : "setup_not_started"), needsToken: !!r.needsToken, nextStage: r.phoneTask ? "Julie signs in with saved account details in mini, creates+seals token, provision resumes" : r.needsToken ? "Julie obtains saved account details via identity micro-step, then signs in herself" : "retry the one authorized server setup" }) : null;
-    return { reply: (r && r.error) || (en ? "Server setup did not start." : "Server setup start avvaledu."), intent: "server", setup_started: !!(r && (r.phoneTask || r.setupJob)), executor: (r && r.executor) || ((r && r.phoneTask) ? "mini" : "none"), setup_job: (r && r.setupJob) || null, phone_task: (r && r.phoneTask) || null, waiting_reason: (r && r.waitingReason !== undefined && r.waitingReason !== null) ? r.waitingReason : ((r && r.phoneTask) ? "waiting-for-mini-executor" : ((r && r.blocker) || "setup_not_started")), pending: !!(r && r.pending), ...(pend ? { pending_job: pend.id } : {}), needs_token: !!(r && r.needsToken), already_running: !!(r && r.alreadyRunning), ...(r && r.phoneTask ? { action: { type: "phonetask", id: r.phoneTask, goal: "Cloudflare server setup: sign in with saved account details in mini, create+seal token, provision resumes" } } : {}) }; // dec20 route-B: server chat return dropped the phoneTask action (keys path included it), so the mini never received the task
+    return { reply: (r && r.error) || (en ? "Server setup did not start." : "Server setup start avvaledu."), intent: "server", setup_started: !!(r && (r.phoneTask || r.setupJob)), queued: !!(r && r.queued), executor: (r && r.executor) || ((r && r.phoneTask) ? "mini" : "none"), setup_job: (r && r.setupJob) || null, phone_task: (r && r.phoneTask) || null, waiting_reason: (r && r.waitingReason !== undefined && r.waitingReason !== null) ? r.waitingReason : ((r && r.phoneTask) ? "waiting-for-mini-executor" : ((r && r.blocker) || "setup_not_started")), pending: !!(r && r.pending), ...(pend ? { pending_job: pend.id } : {}), needs_token: !!(r && r.needsToken), already_running: !!(r && r.alreadyRunning), ...(r && r.phoneTask ? { action: { type: "phonetask", id: r.phoneTask, goal: "Cloudflare server setup: sign in with saved account details in mini, create+seal token, provision resumes" } } : {}) }; // dec20 route-B: server chat return dropped the phoneTask action (keys path included it), so the mini never received the task
   }
   if (it.kind === "six-servers") {
     // SAFE DEPLOY: never start the six-account loop, even with logins
@@ -21844,7 +22183,7 @@ async function explicitChatReply(env, u, text, lang, surface, collect) {
         }
       }
     }
-    const task = raw.slice(0, 1200) + `\nJulie own-server backend IS available at /appdata/${agentAppId}/records (GET list, POST {data}, PATCH/DELETE /<id>) — data apps use this exact endpoint, never fail claiming no backend.\nBuild this app itself as ONE self-contained index.html and test it with html_app_check. Keep each file_write/file_append under 2500 characters (append in parts). Do not call publish_app: the finished index.html is served back to the owner only.${wants.length ? ` Requested setup: ${wants.join(", ")}.` : ""}${sbEnv} Do not fake a backend, database, login or deploy: if the real setup is not available to you, build what you can, wire a clear configuration point, and report that setup as pending. ${APP_BUILD_RULES}`;
+    const task = raw.slice(0, 1200) + `\nJulie own-server backend IS available at /appdata/${agentAppId}/records (GET list, POST {data}, PATCH/DELETE /<id>) — data apps use this exact endpoint, never fail claiming no backend.\nBuild this app itself as ONE self-contained index.html and test it with html_app_check. STRUCTURE: total max 9000 chars, parts 250-400 chars, max 24 parts. Part 1: doctype/head/title/style/body sections+bottom nav + <script> open; then pure JS parts; last part closes script/body/html. Script lekunda check ki vellaku. 'localStorage' word ekkada vaddu. WIRING SNIPPET exact ga vaadu: var API='/appdata/${agentAppId}/records'; load=fetch(API).then(r=>r.json()); add=fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({data:{name:name}})}); del=fetch(API+'/'+id,{method:'DELETE'}); status=fetch(API+'/'+id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({status:'done'})}). EXPENSE ids exact: nameInput, amountInput, addBtn, list, total. HABIT ids exact: habitInput, addBtn, list, streak. html_app_check fail aithe GUIDE lo GUIDED RETRY snippet exact ga vaadi fix chesi malli check cheyu, PASS ayye varaku finish cheyyaku. Do not call publish_app: the finished index.html is served back to the owner only.${wants.length ? ` Requested setup: ${wants.join(", ")}.` : ""}${sbEnv} Do not fake a backend, database, login or deploy: if the real setup is not available to you, build what you can, wire a clear configuration point, and report that setup as pending. ${APP_BUILD_RULES}`;
     const r = await chatStartAgentJob(env, u.n, task, lang, { simpleAppOrder: (!wants.length && !sbWired) ? raw.slice(0, 600) : "" }).catch(() => ({ ok: false, error: "dispatch" }));
     if (!r.ok) {
       const rec = await chatPendingJob(env, u.n, "app", { request: raw.slice(0, 600), wants, reason: r.error || "dispatch" });
@@ -21897,7 +22236,7 @@ async function chatStartAgentJob(env, n, task, lang, opts = {}) {
   if (!r.ok) {
     await tokRefund(env, n, tk, cost);
     if (r.error === "busy") return { ok: false, error: "busy", job: r.job };
-    return { ok: false, error: "dispatch", job: r.job };
+    return { ok: false, error: r.error || "dispatch", job: r.job, msg: r.msg || r.note || "" }; // dec25 0734b: exact machine/needs_allow/dispatch, generic dispatch kaadhu
   }
   await recordSpend(env, r.job, n, tk, cost);
   return { ok: true, job: r.job };
@@ -22072,6 +22411,10 @@ async function setupWatchdog(env, n, chain) {
   if (!cur) return null;
   const last = cur.upd || cur.at || 0;
   const limit = cur.state === "paused" ? (cur.pauseReason === "phone" ? 24 * 60 * 60 * 1000 : SETUP_STALE_PAUSED_MS) : SETUP_STALE_RUNNING_MS; // dec22 WALL-C paused-phone watchdog 24h
+  // dec25 loop0149: a paused job is never stall-finalized — silence
+  // past the limit means the runner released it; hold it durable
+  // (chain stays current) so a later answer/grant/resume re-queues.
+  if (cur.state === "paused") { if (!cur.durablePause && Date.now() - last >= limit) await pauseDurableHold(env, cur, cur.pauseReason || "email", cur.note || ""); return null; }
   // dec21 runnerclaim: dispatched GitHub run completed-failure ayyi job
   // inka queued/starting lone unte runner claim cheyyaledhu — 30-min
   // stall varaku strand cheyyakunda ventane exact reason tho finalize.
@@ -22192,6 +22535,64 @@ async function phoneHandoffResume(env, n, simulated) {
   const next = await setupStartNext(env, n).catch(e => ({ ok: false, error: String((e && e.message) || e).slice(0, 120) }));
   return { ok: !!(next && next.ok), provider: prov, resumed: !!(next && next.ok), keySealed: false, simulated: !!simulated, job: (next && next.job) || null, next: (next && next.provider) || null, error: (next && next.error) || "" };
 }
+
+// dec25 loop0149 (pause durability — USDA live: paused-email 444s
+// durable, 465s terminal fail; later Gmail grant / captcha answer
+// could never resume): a pause is DURABLE state, not a countdown to
+// failure. When a wait budget ends (runner cap, pause-skip budget,
+// watchdog silence, dead mail grant) the job is HELD paused with
+// durablePause + runnerReleasedAt, the chain keeps it current (never
+// failed/skipped/stalled), and the executor is released. Resume —
+// chat answer, setup/continue, typed resume, Gmail-connect feed —
+// re-dispatches the SAME job through setupDispatch so a fresh runner
+// re-enters the provider flow with the fed link/answer on record.
+async function pauseDurableHold(env, rec, kind, note) {
+  const k = ["email", "sms", "captcha", "signin", "field", "phone"].includes(kind) ? kind : (rec.pauseReason || "email");
+  rec.state = "paused"; rec.pauseReason = k; rec.durablePause = true;
+  rec.runnerReleasedAt = Date.now();
+  if (!rec.pausedAt) rec.pausedAt = Date.now();
+  rec.step = rec.step || ("paused-" + k);
+  if (note) rec.note = String(note).slice(0, 300);
+  if (rec.awaiting) rec.awaiting.expires = Date.now() + 7 * 86400 * 1000; // ask stays answerable while held
+  rec.upd = Date.now();
+  await env.KV.put(`setupjob:${rec.job}`, JSON.stringify(rec), { expirationTtl: 86400 * 7 });
+  try {
+    const chain = parseRec(await env.KV.get(`setupchain:${rec.user}`));
+    if (chain && chain.current === rec.job) {
+      chain.failed = (chain.failed || []).filter(x => x !== rec.provider);
+      if (chain.skipped) delete chain.skipped[rec.provider];
+      if (chain.failReason) delete chain.failReason[rec.provider];
+      chain.durablePause = { provider: rec.provider, kind: k, at: Date.now() };
+      await env.KV.put(`setupchain:${rec.user}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
+    }
+  } catch {}
+  return rec;
+}
+async function pauseResumeDispatch(env, jobId, rec) {
+  // Re-queue the executor for a held paused job. Dispatch FIRST
+  // (localsetup queue record / GH run), then flip queued — a runner
+  // claiming in between still runs the flow (only terminal states
+  // are zombie-guarded in setup.py). Dispatch failure keeps the
+  // durable hold with the exact wall on the note, never a fail.
+  const chain = parseRec(await env.KV.get(`setupchain:${rec.user}`).catch(() => null));
+  const disp = await setupDispatch(env, jobId, rec.provider, (chain && chain.browser) || rec.browser || "ephemeral", "").catch(e => ({ ok: false, reason: String((e && e.message) || e).slice(0, 120) }));
+  if (!disp || !disp.ok) {
+    rec.state = "paused"; rec.durablePause = true;
+    rec.note = `Resume dispatch avvaledu (${(disp && disp.reason) || "executor wall"}) — pani save ayyi pause lo undhi, malli continue cheppu, nene try chestha.`.slice(0, 300);
+    rec.upd = Date.now();
+    await env.KV.put(`setupjob:${jobId}`, JSON.stringify(rec), { expirationTtl: 86400 * 7 });
+    return { ok: false, durable: true, error: (disp && disp.reason) || "dispatch failed" };
+  }
+  rec.state = "queued"; rec.step = "resume-queued"; rec.note = "";
+  rec.pauseReason = ""; rec.tc = false; rec.resumedAt = Date.now(); rec.upd = Date.now();
+  delete rec.durablePause; delete rec.runnerReleasedAt; delete rec.pausedAt;
+  await env.KV.put(`setupjob:${jobId}`, JSON.stringify(rec), { expirationTtl: 86400 * 7 });
+  try {
+    const ch2 = parseRec(await env.KV.get(`setupchain:${rec.user}`));
+    if (ch2 && ch2.current === jobId && ch2.durablePause) { delete ch2.durablePause; await env.KV.put(`setupchain:${rec.user}`, JSON.stringify(ch2), { expirationTtl: 86400 * 7 }); }
+  } catch {}
+  return { ok: true, resumed: true, local: !!disp.local, runId: disp.runId || null };
+}
 const SETUP_PAUSE_SKIP_MS = { signin: 15 * 60 * 1000, sms: 10 * 60 * 1000, captcha: 25 * 60 * 1000, field: 15 * 60 * 1000, phone: 24 * 60 * 60 * 1000 }; // dec22 WALL-C: phone handoff ki 24h — user phone step kosam wait, terminal fail kaadhu
 async function setupPauseSkip(env, n, chain) {
   // Returns { skipped: provider, kind } when the chain advanced past
@@ -22201,7 +22602,7 @@ async function setupPauseSkip(env, n, chain) {
   // all mean the user DID answer — the runner owns it from there.
   if (!chain || !chain.current) return null;
   const cur = parseRec(await env.KV.get(`setupjob:${chain.current}`));
-  if (!cur || cur.state !== "paused") return null;
+  if (!cur || cur.state !== "paused" || cur.durablePause) return null;
   const kind = cur.pauseReason || (cur.awaiting && cur.awaiting.kind === "otp" ? "sms" : cur.awaiting ? "field" : "email");
   const budget = SETUP_PAUSE_SKIP_MS[kind];
   if (!budget) return null;
@@ -22210,23 +22611,13 @@ async function setupPauseSkip(env, n, chain) {
   if (cur.userInput && cur.awaiting && cur.userInput.askId === cur.awaiting.id) return null;
   if (cur.verifyLink || cur.verifyCode || cur.smsCode) return null;
   if (cur.resumedAt && cur.resumedAt > since) return null;
+  // dec25 loop0149: budget expiry HOLDS the pause durable instead of
+  // skip-failing the provider — chain keeps it current, runner (if
+  // still waiting) exits on its own cap into the same hold, and an
+  // answer/grant/resume re-dispatches it. Never terminal on a wait.
   const prov = cur.provider;
-  const reason = `paused-${kind} — user step time ayipoyindhi, input raaledhu; provider skip chesam`;
-  chain.failed = chain.failed || [];
-  if (!chain.failed.includes(prov)) chain.failed.push(prov);
-  chain.skipped = chain.skipped || {};
-  chain.skipped[prov] = { kind, at: Date.now() };
-  chain.failReason = chain.failReason || {};
-  chain.failReason[prov] = reason.slice(0, 80);
-  // Mark the job stopped: the runner wakes from its pause wait, sees
-  // the stop and exits; its late result/progress posts are ignored
-  // because chain.current has already moved on.
-  cur.state = "stopped"; cur.step = "paused-skipped"; cur.note = reason; cur.upd = Date.now();
-  await env.KV.put(`setupjob:${chain.current}`, JSON.stringify(cur), { expirationTtl: 86400 * 2 });
-  chain.current = null;
-  await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 });
-  await setupStartNext(env, n);
-  return { skipped: prov, kind };
+  await pauseDurableHold(env, cur, kind, `paused-${kind} — input kosam wait chesthundhi, pani save ayyindhi; answer/continue vasthe ikkada nunchi resume avuthundhi.`);
+  return { held: prov, kind };
 }
 // v115: the chain bookkeeping for a job that reached "failed" OUTSIDE
 // the runner's progress post — the mail feed (maybeFeedVerifyLink)
@@ -22325,40 +22716,58 @@ function setupSteps(chain, cur, fin, keys, lang) {
 // timestamp must exist in KV so the referral flow works from day one.
 async function onboardGet(env, n) { return parseRec(await env.KV.get(`onboard:${n}`)); }
 async function onboardPut(env, n, ob) { try { await env.KV.put(`onboard:${n}`, JSON.stringify(ob)); } catch {} }
+// dec25 defaults: login eh allow — default provisioning start.
+// Signup/login nunchi automatic: consent record (login-default),
+// onboard record 20/5 targets tho, model-keys queue (20 providers,
+// mini/setup-runner drive chesthundhi), server leg onboardAdvance
+// dwara okkoati ga 5 backups varaku. Malli Allow adagadhu.
+async function defaultProvisionStart(env, n, email, source) {
+  const out = { spec: DEFAULT_SPEC, started: false, keysQueue: null, servers: 0, modelKeys: 0 };
+  try {
+    const prev = await onboardGet(env, n).catch(() => null);
+    const ob = { ...(prev || {}), stage: prev && prev.stage === "done" ? "done" : "running", email: email || (prev && prev.email) || "", defaults: DEFAULT_SPEC, legs: { chat: "pending", video: "pending", servers: "pending", ...((prev && prev.legs) || {}) }, humanSteps: (prev && prev.humanSteps) || { allow: 0, otp: 0, signin: 0, captcha: 0 }, at: (prev && prev.at) || Date.now(), upd: Date.now(), via: source || "login-default" };
+    await onboardPut(env, n, ob);
+    await env.KV.put(`setupconsent:${n}`, JSON.stringify({ at: Date.now(), scope: "accounts+keys+captchas+server", via: "login-default", providers: DEFAULT_MODEL_PROVIDERS, email: ob.email }), { expirationTtl: 86400 * 30 }).catch(() => {});
+    const cm = await chatModelCount(env, n).catch(() => ({ keyCount: 0 }));
+    out.modelKeys = cm.keyCount || 0;
+    const srv = await serversList(env, n).catch(() => ({ servers: [] }));
+    out.servers = srv.servers.length;
+    if (ob.stage !== "done" && out.modelKeys < DEFAULT_MODEL_KEYS_MIN) {
+      const started = await keysQueueStart(env, n, DEFAULT_MODEL_PROVIDERS).catch(() => null);
+      if (started && started.queue) { out.keysQueue = { total: started.queue.providers.length, current: started.queue.current, done: started.queue.done, failed: started.queue.failed }; out.started = true; }
+    }
+    if (ob.stage !== "done" && out.servers < DEFAULT_BACKUP_SERVERS_MIN) { await onboardAdvance(env, n).catch(() => null); out.started = true; }
+  } catch (e) { out.error = String((e && e.message) || e).slice(0, 160); }
+  return out;
+}
 // Advance first-account onboarding after a setup chain finishes: score
 // the chat/video legs from real records, then dispatch the server leg
 // under the SAME one Allow (standing consent on file — no re-ask).
 async function onboardAdvance(env, n) {
   const ob = await onboardGet(env, n); if (!ob || ob.stage === "done") return;
-  const cm = await chatModelCount(env, n).catch(() => ({ count: 0 }));
+  const cm = await chatModelCount(env, n).catch(() => ({ count: 0, keyCount: 0 }));
+  ob.defaults = DEFAULT_SPEC;
   ob.legs = ob.legs || {};
-  ob.legs.chat = cm.count >= 10 ? "done" : (cm.count > 0 ? "partial" : "pending");
-  ob.chatModels = cm.count;
+  ob.legs.chat = defaultLegState(cm.keyCount || 0, DEFAULT_MODEL_KEYS_MIN);
+  ob.chatModels = cm.count; ob.modelKeys = cm.keyCount || 0;
   const kag = await env.KV.get(`ukey:${n}:kaggle`).catch(() => null);
   ob.legs.video = kag ? "done" : "pending";
   const servers = await serversList(env, n).catch(() => ({ servers: [] }));
-  const autoLeft = parseInt((await env.KV.get(`autoadd:${n}`).catch(() => null)) || "0", 10) || 0;
   ob.servers = servers.servers.length;
-  // Single-authorized mode: one server IS done (was "partial" forever).
-  ob.legs.servers = MULTI_ACCOUNT_SETUP_DISABLED ? (servers.servers.length >= 1 ? "done" : "pending") : (servers.servers.length >= MAX_BACKUPS ? "done" : (servers.servers.length >= NORMAL_MAX_BACKUPS && autoLeft <= 0 ? "done" : (servers.servers.length >= 1 ? "partial" : "pending")));
-  if (ob.legs.chat === "done" && ob.legs.video === "done" && ob.legs.servers === "done") { ob.stage = "done"; await onboardPut(env, n, ob); return; }
+  // dec25 defaults: 5 backup servers mandatory (own account, vere
+  // vere script/KV). 1 server tho done kaadhu.
+  ob.legs.servers = defaultLegState(servers.servers.length, DEFAULT_BACKUP_SERVERS_MIN);
+  if (ob.legs.chat === "done" && ob.legs.servers === "done") { ob.stage = "done"; await onboardPut(env, n, ob); return; }
   ob.stage = "running";
   await onboardPut(env, n, ob);
-  if (ob.legs.servers !== "done") {
+  if (ob.legs.servers !== "done" && servers.servers.length < DEFAULT_BACKUP_SERVERS_MIN) {
     const consent = parseRec(await env.KV.get(`setupconsent:${n}`));
     if (consent && /server/.test(String(consent.scope || "")) && !(consent.scoped && consent.kind === "server")) {
-      // SAFE DEPLOY: one server only; never fill to six, never auto-add.
-      if (servers.servers.length < 1) {
-        const r = await serversProvision(env, { n, acct: { email: ob.email || consent.email || "", name: "", phone: "" } }, { onboard: true }, "te").catch(() => null);
-        if (r && r.ok) { ob.legs.servers = "running"; await onboardPut(env, n, ob); }
-      } else if (!MULTI_ACCOUNT_SETUP_DISABLED && autoLeft > 0) {
-        // Cycle auto-add: 3 extra servers, one per registration, under
-        // the standing one-allow — no consent flag, permCheck passes
-        // only on the stored grant. Decrement only on success so a
-        // failed attempt does not burn an auto-add slot.
-        const r = await serversProvision(env, { n, acct: { email: ob.email || consent.email || "", name: "", phone: "" } }, { onboard: true, autoAdd: true }, "te").catch(() => null);
-        if (r && r.ok) { try { await env.KV.put(`autoadd:${n}`, String(autoLeft - 1), { expirationTtl: 86400 * 7 }); } catch {} ob.legs.servers = "running"; await onboardPut(env, n, ob); }
-      }
+      // Own-account backup fill, one per advance (sequential, verify
+      // before next). Multi-ACCOUNT cycling stays disabled.
+      const r = await serversProvision(env, { n, acct: { email: ob.email || consent.email || "", name: "", phone: "" } }, { onboard: true }, "te").catch(() => null);
+      if (r && (r.ok || r.pending)) { ob.legs.servers = "running"; ob.serverBlocker = r.blocker || null; await onboardPut(env, n, ob); }
+      else if (r) { ob.serverBlocker = r.blocker || String(r.error || "").slice(0, 120) || null; await onboardPut(env, n, ob); }
     }
   }
 }
@@ -22403,7 +22812,7 @@ async function setupFinalize(env, n, done) {
 // handler (when a cron is configured), and setup/autocheck (manual/test).
 // Never without consent on file; never while a run is already active;
 // a provider that failed auto-provision is not retried for 24h.
-const AUTO_PROVIDERS = ["groq", "openrouter", "gemini", "cohere", "together", "sambanova", "fireworks", "cerebras", "nvidia", "mistral", "ai21"];
+const AUTO_PROVIDERS = DEFAULT_MODEL_PROVIDERS; // dec25 defaults: auto-repair kuda 20 model providers varaku
 const AUTO_CHECK_MIN_MS = 24 * 60 * 60 * 1000; // v62: was 6h — the opportunistic check + any auto-provision chain it starts are KV-write machinery; daily is plenty and protects the free write budget for real user actions
 const AUTO_FAIL_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const AUTO_LOG_MAX = 20;
@@ -22419,6 +22828,14 @@ const AUTO_PROBE = {
   ai21: "https://api.ai21.com/studio/v1/models",
   openrouter: "https://openrouter.ai/api/v1/models",
   gemini: "https://generativelanguage.googleapis.com/v1beta/models",
+  zai: "https://api.z.ai/api/paas/v4/models",
+  githubmodels: "https://models.github.ai/catalog/models",
+  huggingface: "https://router.huggingface.co/v1/models",
+  plugsky: "https://api.plugsky.com/v1/models",
+  arxon: "https://arxon.armanxai.com/api/v1/models",
+  llm7: "https://api.llm7.io/v1/models",
+  siliconflow: "https://api.siliconflow.com/v1/models",
+  novita: "https://api.novita.ai/openai/v1/models",
 };
 async function autoProbeKey(provider, key) {
   // One cheap read-only probe, same endpoints the runner's test_key uses.
@@ -22681,7 +23098,7 @@ async function scoutSweep(env, force) {
   try {
     const r = await fetch("https://openrouter.ai/api/v1/models", { signal: AbortSignal.timeout(15000) }).catch(() => null);
     const data = r && r.ok ? ((await r.json()).data || []) : [];
-    const pref = ["openai/gpt-oss-120b:free", "deepseek/deepseek-chat-v3.1:free", "meta-llama/llama-3.3-70b-instruct:free", "qwen/qwen3-235b-a22b:free", "google/gemma-3-27b-it:free"];
+    const pref = ["nvidia/nemotron-3-ultra-550b-a55b:free", "openai/gpt-oss-120b:free", "deepseek/deepseek-chat-v3.1:free", "meta-llama/llama-3.3-70b-instruct:free", "qwen/qwen3-235b-a22b:free", "google/gemma-4-31b-it:free", "google/gemma-3-27b-it:free"];
     const curWin = JSON.parse((await env.KV.get("or:free")) || "[]");
     const cands = data.filter(m => String(m.id).endsWith(":free") && ((m.architecture?.output_modalities || ["text"]).includes("text")) && !/image|audio|embed|rerank|moderation/i.test(m.id) && !pref.includes(m.id) && !curWin.includes(m.id) && !store.openrouter.includes(m.id)).map(m => m.id).slice(0, SCOUT_MAX_TEST);
     if (!cands.length) summary.skipped.push({ provider: "openrouter", model: "*", why: "no new candidates" });
@@ -23025,6 +23442,7 @@ const VERIFY_PROVIDERS = {
   spoonacular: { domains: ["spoonacular.com"], from: ["spoonacular", "tomorrowio", "geocodio", "usda", "shodan"], subj: ["confirm", "welcome", "verify", "spoonacular", "tomorrowio", "geocodio", "usda", "shodan"], q: "from:spoonacular.com", mode: "or" }, // dec24 loop0649
   ocrspace: { domains: ["ocr.space", "a9t9.com"], from: ["ocr"], subj: ["ocr", "api key", "key", "welcome"], q: "from:ocr.space", mode: "or", mailKey: /(?:api\s*key|key)[^A-Za-z0-9]{0,60}(K[0-9]{14})\b|\b(K[0-9]{14})\b/i }, // dec24 loop0634: key mail body lo vasthundhi
   tmdb: { domains: ["themoviedb.org"], from: ["tmdb", "themoviedb"], subj: ["verify", "activate", "welcome", "confirm"], q: "from:themoviedb.org", mode: "or" }, // dec24 loop0449: account verify mail
+  plugsky: { domains: ["plugsky.com"], from: ["plugsky"], subj: ["plugsky", "verify", "code", "confirm"], q: "from:plugsky.com", mode: "or", codeFirst: true }, // dec24 plugsky-api: 6-digit code mail, footer links link-first feed ni champakudadhu
   generic: { domains: [], from: [], subj: ["verify", "confirm", "activate", "login"], q: "verify", mode: "or" },
 };
 function gmailHeader(msg, name) {
@@ -23224,6 +23642,7 @@ async function fetchVerifyLinkAgentMail(env, owners, provider, job, chainAt) {
       if (hrefs.length) text += "\n" + [...new Set(hrefs)].join("\n");
       const mailKey = gmailPickMailKey(text, m.mailKey);
       if (mailKey && !bad.includes("mailkey:" + mailKey)) return { ok: true, mailKey, from: String(msg.from || ""), subject: String(msg.subject || ""), via: "agentmail", diag };
+      if (m.codeFirst) { const c0 = gmailPickCode(text); if (c0 && !bad.includes("code:" + c0)) return { ok: true, code: c0, from: String(msg.from || ""), subject: String(msg.subject || ""), via: "agentmail", diag }; }
       const link = gmailPickLink(text, m.domains);
       if (link && !bad.includes(link)) return { ok: true, link, from: String(msg.from || ""), subject: String(msg.subject || ""), via: "agentmail", diag };
       const code = gmailPickCode(text);
@@ -23369,6 +23788,7 @@ async function fetchVerifyLinkTok(tok, provider, job, chainAt, opts) {
       const bad = (job && Array.isArray(job.fedBad)) ? job.fedBad : [];
       const mailKey = gmailPickMailKey(text, m.mailKey);
       if (mailKey && !bad.includes("mailkey:" + mailKey)) return { ok: true, mailKey, from: gmailHeader(msg, "from"), subject: gmailHeader(msg, "subject") };
+      if (m.codeFirst) { const c0 = gmailPickCode(text); if (c0 && !bad.includes("code:" + c0)) return { ok: true, code: c0, from: gmailHeader(msg, "from"), subject: gmailHeader(msg, "subject") }; }
       const link = gmailPickLink(text, m.domains);
       if (link && !bad.includes(link)) return { ok: true, link, from: gmailHeader(msg, "from"), subject: gmailHeader(msg, "subject") };
       const code = gmailPickCode(text);
@@ -23429,15 +23849,19 @@ async function maybeFeedVerifyLink(env, job, chainAt) {
       } else if (r.reason === "no-gmail-token" || r.reason === "gmail-expired") { // W5: an expired grant is the same dead class — never a spin
         job.mailDead = (job.mailDead || 0) + 1;
         if (job.mailDead >= 3 && job.state === "paused") {
-          job.state = "failed";
-          job.note = "email verification — Gmail connect ledu leda grant expired; verification mail feed pani cheyyaledu (no viable Gmail grant)";
-          job.pauseReason = "";
-          delete job.pausedAt;
+          // dec25 loop0149: no viable grant YET is a durable pause,
+          // not a terminal fail — a later Google connect feeds +
+          // resumes this same job (oauth block + feed dispatch).
+          job.durablePause = true; job.runnerReleasedAt = Date.now();
+          job.note = "email verification — Gmail connect ledu leda grant expired; connect chesthe link feed chesi ikkada nunchi resume chestha, pani save ayyindhi.";
         }
       } else if (job.mailDead) job.mailDead = 0;
     }
     job.upd = Date.now();
-    await env.KV.put(`setupjob:${job.job}`, JSON.stringify(job), { expirationTtl: 86400 * 2 });
+    await env.KV.put(`setupjob:${job.job}`, JSON.stringify(job), { expirationTtl: 86400 * 7 });
+    // dec25 loop0149: link fed into a held job — no runner is polling
+    // it, so re-queue the executor; the fresh run opens the fed link.
+    if (job.state === "running" && job.durablePause) { const rd = await pauseResumeDispatch(env, job.job, job).catch(() => null); if (rd && rd.ok) job.state = "queued"; }
     return job;
   } catch { return job; }
 }
@@ -23559,7 +23983,7 @@ function stripChainSecrets(c) {
 const KEYLIST_PROVIDERS = [["groq", "Groq"], ["openrouter", "OpenRouter"], ["gemini", "Gemini (Google AI Studio)"], ["cloudflare", "Cloudflare (server)"], ["pexels", "Pexels"], ["github", "GitHub"], ["huggingface", "Hugging Face"],
   // v81: the widened automate chain — a row appears for each once the
   // runner has created + verified the user's own key ("Divya added").
-  ["cohere", "Cohere"], ["together", "Together AI"], ["sambanova", "SambaNova"], ["fireworks", "Fireworks AI"], ["cerebras", "Cerebras"], ["nvidia", "NVIDIA NIM"], ["mistral", "Mistral AI"], ["ai21", "AI21"], ["zai", "Z.ai GLM"], ["plugsky", "Plugsky"], ["githubmodels", "GitHub Models"], ["voyage", "Voyage AI"],
+  ["cohere", "Cohere"], ["together", "Together AI"], ["sambanova", "SambaNova"], ["fireworks", "Fireworks AI"], ["cerebras", "Cerebras"], ["nvidia", "NVIDIA NIM"], ["mistral", "Mistral AI"], ["ai21", "AI21"], ["zai", "Z.ai GLM"], ["plugsky", "Plugsky"], ["arxon", "Arxon"], ["ovhcloud", "OVHcloud AI Endpoints (anonymous)"], ["githubmodels", "GitHub Models"], ["voyage", "Voyage AI"],
   ["tavily", "Tavily"], ["serper", "Serper"], ["exa", "Exa"], ["deepgram", "Deepgram"], ["assemblyai", "AssemblyAI"], ["elevenlabs", "ElevenLabs"], ["stability", "Stability AI"], ["jina", "Jina AI"],
   // v84/v103: Kaggle = the user's own GPU compute — connected manually
   // via the Kaggle card, or CREATED by the automate chain (flow_kaggle).
@@ -23567,6 +23991,7 @@ const KEYLIST_PROVIDERS = [["groq", "Groq"], ["openrouter", "OpenRouter"], ["gem
   // dec24 loop1449: kottha providers KEYLIST lo levu — sealed+verified
   // key unna ownKeyCount 0 chupinchindhi (PrimaryAPI live proof). WA list
   // lo unna anni ikkada kuda undali, lekapothe count peragadhu.
+  ["workersai", "Cloudflare Workers AI (shared server binding — own key kaadhu)"], // dec24 loop2234: sealed+verified marker KEYLIST lo lekapothe ownKeyCount peragadhu (kilo keyless marker count cheyyaku, adhi own kaadhu)
   ["resend", "Resend"], ["brevo", "Brevo"], ["vercel", "Vercel"], ["netlify", "Netlify"], ["render", "Render"], ["railway", "Railway"], ["newsapi", "NewsAPI"], ["alphavantage", "Alpha Vantage"], ["gnews", "GNews"], ["firecrawl", "Firecrawl"], ["gladia", "Gladia"], ["healthchecks", "Healthchecks.io"], ["serpapi", "SerpApi"], ["weatherapi", "WeatherAPI"], ["openweathermap", "OpenWeatherMap"], ["newsdata", "NewsData.io"], ["currents", "Currents API"], ["rawg", "RAWG"], ["abstractapi", "AbstractAPI"], ["ipinfo", "IPinfo"], ["geonames", "GeoNames"], ["freecurrencyapi", "FreeCurrencyAPI"], ["openverse", "Openverse"], ["massive", "Massive"], ["omdb", "OMDb"], ["tmdb", "TMDB"], ["footballdata", "Football-Data"], ["census", "US Census"], ["currencyapi", "CurrencyAPI"], ["graphhopper", "GraphHopper"], ["openaq", "OpenAQ"], ["geoapify", "Geoapify"], ["locationiq", "LocationIQ"], ["nasa", "NASA"], ["primaryapi", "PrimaryAPI"], ["agentgateway", "Agent Gateway"], ["lastprice", "Last Price"], ["alterlab", "AlterLab"], ["jobspipe", "JobsPipe"], ["geoloods", "Geoloods"], ["vektal", "Vektal"], ["ocrspace", "OCR.space"], ["spoonacular", "Spoonacular"], ["tomorrowio", "Tomorrow.io"], ["geocodio", "Geocodio"], ["usda", "USDA"], ["shodan", "Shodan"]];
 async function setupKeyList(env, n) {
   // W2 / C-06: the key list is a property of the PERSON, not of one
@@ -23581,7 +24006,12 @@ async function setupKeyList(env, n) {
     if (part) for (const row of part.keys) { const cur = byId.get(row.id); if (!cur || (row.ok && !cur.ok) || (row.ok === cur.ok && (row.at || row.tested || 0) > (cur.at || cur.tested || 0))) byId.set(row.id, row); } // exact stale never shadows a working verified-phone key
   }
   const keys = [...byId.values()];
-  return { count: keys.filter(r => r.ok).length, keys };
+  // worker3: count = anni ok rows (list surface); modelKeyCount =
+  // sealed+verified own model keys (default 20 + custom) maatrame.
+  // WorkersAI shared/Kilo/OVH/instant non-model indulo raavu.
+  const modelKeyCount = keys.filter(r => r.ok && (DEFAULT_MODEL_PROVIDERS.includes(r.id) || r.id === "custom")).length;
+  const sharedCount = keys.filter(r => r.ok && ["workersai", "kilo", "ovhcloud"].includes(r.id)).length;
+  return { count: keys.filter(r => r.ok).length, modelKeyCount, sharedCount, keys };
 }
 async function setupKeyListOwn(env, n) {
   const rows = [];
@@ -23812,7 +24242,7 @@ async function multicloudSetup(env, u, wantProvider, refused, lang) {
   let pt = rec.miniTaskId ? { id: rec.miniTaskId, goal: rec.miniGoal || "" } : null;
   if (!pt) {
     const goal = `Multi-cloud free server (${prov.name}, NO card NO payment — card adigithe STOP, report card-required): mini lo ${prov.signup} open chesi sign-in/account create cheyu own email tho (OTP connected email nunchi, Yes clicks neeve, captcha teach-first, required terms maatrame). Deploy token create chesi Julie secure key card dwara provider "${prov.id}" ki connect cheyu (chat lo paste cheyyaku)${prov.tokenPage ? ", token page: " + prov.tokenPage : ""}. Done report cheyu, Julie deploy chesthundhi.`;
-    pt = await chatPhoneTaskCreate(env, u.n, goal).catch(() => null);
+    pt = await chatPhoneTaskCreate(env, u.n, goal, { label: "multicloud:" + prov.id }).catch(() => null); // dec25 loop0704b
     if (pt) { const upd = { ...rec, miniTaskId: pt.id, miniGoal: goal }; delete upd.duplicate; await env.KV.put(`chatjob:${rec.id}`, JSON.stringify(upd), { expirationTtl: 86400 * 90 }).catch(() => {}); }
   }
   return { ok: true, started: true, pending: true, pending_job: rec.id, provider: prov.id, ...(pt ? { action: { type: "phonetask", id: pt.id, goal: pt.goal || "" } } : {}),
@@ -24542,7 +24972,7 @@ async function sixPhoneTaskGet(env, n, id) { return parseRec(await env.KV.get(`p
 async function sixPhoneTaskPut(env, n, t) { t.updatedAt = Date.now(); await env.KV.put(`phonetask:${n}:${t.id}`, JSON.stringify(t), { expirationTtl: 86400 * 7 }); }
 function sixPhoneTaskPublic(t) {
   if (!t) return null;
-  return { id: t.id, kind: t.kind, accountIdx: t.accountIdx, accountId: t.accountId || "", sub: t.sub, email: t.email || "", state: t.state, step: t.step || "", failReason: t.failReason || "", executor: t.executor || "mini", waitingReason: (t.state === "queued" && !(t.steps || []).length) ? (t.waitingReason || "waiting-for-mini-executor") : "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
+  return { id: t.id, kind: t.kind, label: t.label || "", keysProvider: t.keysProvider || "", accountIdx: t.accountIdx, accountId: t.accountId || "", sub: t.sub, email: t.email || "", state: t.state, step: t.step || "", failReason: t.failReason || "", executor: t.executor || "mini", waitingReason: (t.state === "queued" && !(t.steps || []).length) ? (t.waitingReason || "waiting-for-mini-executor") : "", steps: (t.steps || []).map(s => ({ op: s.op || "", ok: !!s.ok, at: s.at || 0 })), createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
 }
 function sixRedactSnapshot(text) {
   // Belt and braces (the app redacts first): a token-like string must
@@ -24718,7 +25148,7 @@ async function chatPhoneTaskCreate(env, n, goal, extra) {
       if (t && t.kind === "chat" && !t.keysProvider && !(extra && extra.keysProvider) && t.state !== "done" && t.state !== "failed") { t.state = "failed"; t.failReason = "superseded by a new request"; t.driver = ""; t.driverAt = 0; await sixPhoneTaskPut(env, n, t); }
     }
   } catch {}
-  const t = { id: sixPhoneTaskId(), kind: "chat", goal: g, state: "queued", step: "", steps: [], failReason: "", createdAt: Date.now(), updatedAt: Date.now(), surface: (extra && extra.surface) || "mini", mainScreen: (extra && extra.mainScreen) || "never-touch", banking: (extra && extra.banking) || "blocked", ...(extra && extra.route ? { route: extra.route } : {}), ...(extra && extra.otp ? { otp: extra.otp, yes: extra.yes, captcha: extra.captcha, signinRoutes: extra.signinRoutes, captchaFallback: extra.captchaFallback, humanized: !!extra.humanized } : {}), ...(extra && extra.keysProvider ? { keysProvider: String(extra.keysProvider) } : {}) };
+  const t = { id: sixPhoneTaskId(), kind: "chat", goal: g, state: "queued", step: "", steps: [], failReason: "", createdAt: Date.now(), updatedAt: Date.now(), surface: (extra && extra.surface) || "mini", mainScreen: (extra && extra.mainScreen) || "never-touch", banking: (extra && extra.banking) || "blocked", ...(extra && extra.route ? { route: extra.route } : {}), ...(extra && extra.otp ? { otp: extra.otp, yes: extra.yes, captcha: extra.captcha, signinRoutes: extra.signinRoutes, captchaFallback: extra.captchaFallback, humanized: !!extra.humanized } : {}), ...(extra && extra.keysProvider ? { keysProvider: String(extra.keysProvider) } : {}), ...(extra && extra.label ? { label: String(extra.label).slice(0, 80) } : {}) }; // dec25 loop0704b explicit task label
   await sixPhoneTaskPut(env, n, t);
   return t;
 }
@@ -24983,7 +25413,7 @@ async function serversProvision(env, u, body, lang) {
   // saved yet) never loses it and never asks again. A broader
   // standing scope is preserved, never narrowed.
   const allowEmail = String((u.acct && u.acct.email) || (standing && standing.email) || "").trim().slice(0, 120);
-  try { await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: mergeConsentScope(standing && standing.scope, "server"), kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email: allowEmail } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true, single: true }), providers: ["cloudflare"], email: allowEmail }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 }); } catch {}
+  try { await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: mergeConsentScope(standing && standing.scope, "server"), kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email: allowEmail } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true, single: true }), providers: [...new Set([...((standing && standing.providers) || []), "cloudflare"])], via: (standing && standing.via) || undefined, email: allowEmail }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 }); } catch {}
   if (!setupMachineReady(env)) return { ok: false, pending: true, allowSaved: true, error: en ? "Your Allow is saved. The setup machine isn't set up yet — server setup stays pending, nothing is ready yet." : "Nee Allow save ayyindhi. Setup machine inka ready ledu — server setup pending lone undhi, inka emi ready kaaledhu." };
   const cur = await serversList(env, u.n);
   // Cycle auto-add (Ajju 2026-12-07): normal onboarding fills to 6;
@@ -25029,11 +25459,19 @@ async function serversProvision(env, u, body, lang) {
       // delete. A chain younger than 10 min may still be between
       // creation and setupStartNext dispatch — that one is starting,
       // not dead: answer alreadyRunning instead of killing it.
-      if (prev.at && Date.now() - prev.at < 10 * 60000 && !prev.current) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true };
+      if (prev.at && Date.now() - prev.at < 10 * 60000 && !prev.current) {
+        // dec25 0634c: explicit server order defaults busy unna silent
+        // merge kaadhu — queue + clear surface, leg ayyaka auto-start.
+        if (scoped) { const q = await queuePendingExplicit(env, u.n, { ids: [], kind: "server", server: true, serverName, backup: !!(body && body.backup), update: wantUpdate }, prev); if (q) return { ok: false, pending: true, queued: true, alreadyRunning: true, allowSaved: true, executor: "setup-runner", waitingReason: "queued-after-current-setup", serverName, blocker: "queued_after_current_setup", error: en ? "Your server order is queued — the current setup leg is running, and the moment it finishes I start your server myself. You don't need to ask again." : "Nee server order queue lo pettanu — ippudu nadusthunna setup leg ayyaka ventane nee server nene start chestha, malli adagalsina pani ledhu." }; }
+        return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true };
+      }
       try { const finRec = { state: "stalled", done: prev.done || [], failed: prev.failed || [], skipped: prev.skipped || null, provider: (prevJob && prevJob.provider) || null, note: "Setup chain aagipoyindhi (live job ledhu) — outcomes save chesi, malli try chesthunna.", at: Date.now(), failReason: prev.failReason || null }; await setupJournal(env, u.n, finRec); await putSetupDone(env, u.n, finRec); } catch {}
       try { await env.KV.delete(`setupchain:${u.n}`); } catch {}
     }
-    else { const stalled = await setupWatchdog(env, u.n, prev).catch(() => null); if (!stalled) return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true }; }
+    else { const stalled = await setupWatchdog(env, u.n, prev).catch(() => null); if (!stalled) {
+        if (scoped) { const q = await queuePendingExplicit(env, u.n, { ids: [], kind: "server", server: true, serverName, backup: !!(body && body.backup), update: wantUpdate }, prev); if (q) return { ok: false, pending: true, queued: true, alreadyRunning: true, allowSaved: true, executor: "setup-runner", waitingReason: "queued-after-current-setup", serverName, blocker: "queued_after_current_setup", error: en ? "Your server order is queued — the current setup leg (" + ((prevJob && prevJob.provider) || "setup") + ") is running, and the moment it finishes I start your server myself. You don't need to ask again." : "Nee server order queue lo pettanu — ippudu " + ((prevJob && prevJob.provider) || "setup") + " leg nadusthundhi, adhi ayyaka ventane nee server nene start chestha, malli adagalsina pani ledhu." }; } // dec25 0634c
+        return { ok: false, error: en ? "Setup is already running — wait for it to finish." : "Setup already nadusthondhi — ayye varaku wait cheyu.", alreadyRunning: true };
+      } }
   }
   const email = String((u.acct && u.acct.email) || "").trim().slice(0, 120);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: en ? "An account email is needed for the server setup." : "Server setup kosam account email kavali." };
@@ -25061,7 +25499,7 @@ async function serversProvision(env, u, body, lang) {
     if (task) return { ok: false, pending: true, needsToken: false, allowSaved: true, phoneTask: task.id, executor: "mini", waitingReason: "waiting-for-mini-executor", serverName, blocker: "julie_creating_token_from_saved_login", error: en ? "Server setup is my work — I am using the account details already saved with me, signing in myself in my mini, creating the token and sealing it, then I will build the server. You don't need to do anything; OTP from your connected email and Yes clicks are mine too." : "Server setup naa pani — naa daggara already save ayina nee account details tho nene mini lo sign-in chesi, token create chesi sealed ga save chesi, server build chestha. Nuvvu em cheyyalsina pani ledhu; OTP connected email nunchi nene chadivi enter chestha, Yes clicks kuda naave." };
     return { ok: false, pending: true, needsToken: true, allowSaved: true, blocker: "mini_task_not_created", error: en ? "Server setup did not start yet — I could not create my mini task just now, so nothing is running and I won't fake it. It stays saved as my work and I retry myself; you don't need to do anything." : "Server setup inka start avvaledu — naa mini task ippudu create avvaledu, andhuke emi nadavatledhu, fake cheppanu. Idhi naa pani ga save ayyindhi, nene malli try chestha; nuvvu em cheyyalsina pani ledhu." };
   }
-  await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: mergeConsentScope(standing && standing.scope, "server"), kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true }), providers: ["cloudflare"], email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 });
+  await env.KV.put(`setupconsent:${u.n}`, JSON.stringify(scoped ? { at: Date.now(), scope: mergeConsentScope(standing && standing.scope, "server"), kind: "server", scoped: true, single: true, via: scoped.source, providers: ["cloudflare"], email } : { at: Date.now(), scope: standingOk ? standing.scope : "server", ...(standingOk ? {} : { kind: "server", scoped: true }), providers: [...new Set([...((standing && standing.providers) || []), "cloudflare"])], via: (standing && standing.via) || undefined, email }), { expirationTtl: scoped ? 86400 * 7 : 86400 * 30 });
   // serverOnly + noAccountCreate: the runner signs in to the user's
   // EXISTING free Cloudflare account (Take Control pause) — it never
   // creates an account for the user.
@@ -25139,6 +25577,12 @@ async function appSetupUser(req, env, u, p, body, lang) {
     const consent = parseRec(await env.KV.get(`setupconsent:${u.n}`));
     const browse = browsePublic(await browseJobFor(env, u.n).catch(() => null)); // v101: the current browse job rides every status shape (active card + terminal answer)
     const agent = agentPublic(await agentJobFor(env, u.n).catch(() => null)); // engine integration: the current agent job rides the same status shapes, from its record alone
+    // dec24 loop2319 (Love status surface): video job hist record lone
+    // undhi, setup/status lo kanipinchedhi kaadhu — chat "video start
+    // chesa" annaka status "not-started" ani contradiction. Latest video
+    // entry ni status shape lo surface cheyu (editing/failed/done + note).
+    const videoHist = (await histList(env, u.n, 1).catch(() => []))[0] || null;
+    const video = videoHist ? { job: videoHist.job || null, num: videoHist.n || null, state: videoHist.state || null, kind: videoHist.kind || null, title: String(videoHist.title || "").slice(0, 120), note: String(videoHist.note || "").slice(0, 300), has_result: !!videoHist.has_result, at: videoHist.at || null, failedAt: videoHist.failedAt || null } : null;
     if (agent && agent.state === "done" && !agent.output) { const _ws = (parseRec(await env.KV.get(`agentws:${agent.job}`).catch(() => null)) || {}).files || {}; agent.output = Object.keys(_ws).some(k => k.endsWith(".html")); }
     const keys = {};
     // v95 (DO-burn): one batched read for all 24 provider keys instead of
@@ -25168,7 +25612,7 @@ async function appSetupUser(req, env, u, p, body, lang) {
       if (stalled) {
         const state = setupStateFor(null, null, stalled, keys);
         const autoLog = await autoLogRead(env, u.n).catch(() => []);
-        return { ok: true, active: !!(browse && browse.active), consent: !!consent, finished: stripChainSecrets(stalled), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, stalled, keys, lang), progress: await setupProgress(env, u.n, null, null, stalled, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (stalled && stalled.geminiVerify) || null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
+        return { ok: true, active: !!(browse && browse.active), consent: !!consent, finished: stripChainSecrets(stalled), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, stalled, keys, lang), progress: await setupProgress(env, u.n, null, null, stalled, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (stalled && stalled.geminiVerify) || null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: DEFAULT_MODEL_KEYS_MIN, keyCount: 0, keyTarget: DEFAULT_MODEL_KEYS_MIN })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
       }
       chain = parseRec(await env.KV.get(`setupchain:${u.n}`));
     }
@@ -25188,7 +25632,13 @@ async function appSetupUser(req, env, u, p, body, lang) {
       let serverTask = await ownServerTaskGet(env, u.n).catch(() => null);
       if (serverTask && (serverTask.state === "done" || serverTask.state === "failed")) serverTask = null;
       let phoneTask = serverTask || null;
-      if (!serverTask) try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (phoneTaskLive(t)) { if (!phoneTask) phoneTask = t; if (t.kind === "cf-own-server" || t.kind === "cf-prepare") { serverTask = t; break; } } } } catch {}
+      // dec25 loop0704b: defaults cf-own-server task explicit multicloud/
+      // screentask task ni status lo shadow chesindhi. Anni live tasks
+      // collect; phoneTasks list + newest explicit current.
+      const livePhoneTasks = [];
+      try { const l = await env.KV.list({ prefix: `phonetask:${u.n}:`, limit: 20 }); for (const k of (l.keys || [])) { const t = parseRec(await env.KV.get(k.name)); if (phoneTaskLive(t)) { livePhoneTasks.push(t); if (!serverTask && (t.kind === "cf-own-server" || t.kind === "cf-prepare")) serverTask = t; } } } catch {}
+      livePhoneTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      if (!phoneTask) phoneTask = livePhoneTasks[0] || null;
       if (serverTask || phoneTaskLive(phoneTask)) state = "running";
       // dec21 serverfix: queued mini task, no step, 8+ min = executor
       // never claimed. Dispatch the runner route right here (throttled
@@ -25210,9 +25660,26 @@ async function appSetupUser(req, env, u, p, body, lang) {
       try { auto = await maybeAutoCheck(env, u.n, (u.acct && u.acct.email) || "", false); } catch {}
       try { await scoutSweep(env, false); } catch {} // v91: model scout piggyback (24h global throttle inside)
       const autoLog = await autoLogRead(env, u.n).catch(() => []);
-      return { ok: true, active: !!((browse && browse.active) || serverTask || keysTask || phoneTask), executor: runnerJob ? "setup-runner" : serverTask ? "mini" : keysTask ? "mini" : phoneTask ? "mini" : null, runnerJob: runnerJob || null, runnerFallbackReason, waitingReason: runnerJob ? "" : (serverTask || phoneTask) && (serverTask || phoneTask).state === "queued" && !((serverTask || phoneTask).steps || []).length ? "waiting-for-mini-executor" : "", serverTask: serverTask ? sixPhoneTaskPublic(serverTask) : null, keysTask: keysTask ? sixPhoneTaskPublic(keysTask) : null, phoneTask: phoneTask ? sixPhoneTaskPublic(phoneTask) : null, consent: !!consent, keysQueue, finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
+      // dec24 loop2304 (Love/YT-IG false-running surface): chain lekapoyina
+      // state "running" (queued mini/phone task) ayithe current null ga
+      // undakudadhu — app/harness "running kaani current ledhu" contradiction
+      // chusthundhi. Live task nunchi current synthesize cheyu: provider=kind,
+      // state queued ayithe waitingReason note tho honest ga.
+      const explicitTask = livePhoneTasks.find(t => t.kind !== "cf-own-server" && t.kind !== "cf-prepare") || null; const liveTask = explicitTask || serverTask || keysTask || (phoneTaskLive(phoneTask) ? phoneTask : null); // dec25 loop0704b
+      // dec24 loop2319: live setup task lekapoyina video editing lo unte
+      // adhe current — state "not-started" + video start claim contradiction vaddu.
+      const videoLive = !liveTask && video && (video.state === "editing" || video.state === "running") ? video : null;
+      if (videoLive) state = "running";
+      const currentSynth = liveTask ? { provider: liveTask.label || liveTask.kind || "task", state: liveTask.state || "queued", step: liveTask.step || "", executor: runnerJob ? "setup-runner" : "mini", waitingReason: (liveTask.state === "queued" && !(liveTask.steps || []).length) ? "waiting-for-mini-executor" : "", note: (liveTask.state === "queued" && !(liveTask.steps || []).length) ? "Mini executor connect avvaledu — task queue lo undhi, inka start avvaledu." : (liveTask.step || "") } : videoLive ? { provider: "video", state: "editing", step: "", executor: "video-runner", waitingReason: "", job: videoLive.job, note: videoLive.title || "Video tayaru avuthondi." } : null;
+      return { ok: true, active: !!((browse && browse.active) || serverTask || keysTask || phoneTask || videoLive), video, current: currentSynth, executor: runnerJob ? "setup-runner" : serverTask ? "mini" : keysTask ? "mini" : phoneTask ? "mini" : null, runnerJob: runnerJob || null, runnerFallbackReason, waitingReason: runnerJob ? "" : (serverTask || phoneTask) && (serverTask || phoneTask).state === "queued" && !((serverTask || phoneTask).steps || []).length ? "waiting-for-mini-executor" : "", serverTask: serverTask ? sixPhoneTaskPublic(serverTask) : null, keysTask: keysTask ? sixPhoneTaskPublic(keysTask) : null, phoneTask: phoneTask ? sixPhoneTaskPublic(phoneTask) : null, phoneTasks: livePhoneTasks.map(t => sixPhoneTaskPublic(t)), consent: !!consent, keysQueue, finished: stripChainSecrets(fin), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, steps: setupSteps(null, null, fin, keys, lang), progress: await setupProgress(env, u.n, null, null, fin, keys, lang).catch(() => null), gmail: await gmailStateFor(env, u.n, null).catch(() => null), geminiVerify: (fin && fin.geminiVerify) || null, auto: auto ? { action: auto.action, providers: auto.providers || [] } : null, autoLog: autoLog.slice(0, 10), browse, agent, onboarding: await onboardGet(env, u.n).catch(() => null), chatModels: await chatModelCount(env, u.n).catch(() => ({ count: 0, target: DEFAULT_MODEL_KEYS_MIN, keyCount: 0, keyTarget: DEFAULT_MODEL_KEYS_MIN })), servers: (await serversList(env, u.n).catch(() => ({ servers: [] }))).servers.length };
     }
     let cur = chain.current ? parseRec(await env.KV.get(`setupjob:${chain.current}`)) : null;
+    // dec25 loop0219: current job done ayyi pending provider unte
+    // status poll ye advance cheyyali (mailbox-defer tarvatha fresh
+    // invocation lo inbox record kanipisthundhi).
+    if (cur && cur.state === "done" && (chain.providers || []).some(id => !(chain.done || []).includes(id) && !(chain.failed || []).includes(id))) {
+      try { await setupStartNext(env, u.n); chain = parseRec(await env.KV.get(`setupchain:${u.n}`)) || chain; if (chain && chain.current) cur = parseRec(await env.KV.get(`setupjob:${chain.current}`)) || cur; } catch {}
+    }
     // v40 (R19): paused on email verification — try feeding the magic link
     // server-side from Gmail (throttled inside maybeFeedVerifyLink, so the
     // app's polling can't spam the Gmail API). Covers the case where the
@@ -25264,9 +25731,10 @@ async function appSetupUser(req, env, u, p, body, lang) {
       awaiting: cur.awaiting ? { kind: cur.awaiting.kind, prompt: cur.awaiting.prompt || "", provider: cur.awaiting.provider || cur.provider || "", expires: cur.awaiting.expires || 0, attempts: cur.awaiting.attempts || 1 } : null } : null;
     const autoLog = await autoLogRead(env, u.n).catch(() => []);
     const obS = await onboardGet(env, u.n).catch(() => null);
-    const cmS = await chatModelCount(env, u.n).catch(() => ({ count: 0, target: 10 }));
+    const cmS = await chatModelCount(env, u.n).catch(() => ({ count: 0, target: DEFAULT_MODEL_KEYS_MIN, keyCount: 0, keyTarget: DEFAULT_MODEL_KEYS_MIN }));
     const svS = await serversList(env, u.n).catch(() => ({ servers: [] }));
-    return { ok: true, active: true, consent: !!consent, queued: queuedRun, providers: chain.providers, done: chain.done, current: (() => { const c = stripJobSecrets(cur); if (c && c.state === "paused") c.note = setupPauseLine(c.pauseReason || "email", lang, c.mailFetch); return c; })(), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, stalled, lastProgress: lastUpd || null, steps, progress: await setupProgress(env, u.n, chain, cur, null, keys, lang).catch(() => null), action, phoneHandoff: chain.phoneHandoff || (cur && cur.phoneHandoff) || null, gmail, geminiVerify: chain.geminiNeedsVerify || null, autoLog: autoLog.slice(0, 10), browse, agent, videoPool: { ready: !!keys.kaggle, provider: "kaggle", models: VIDEO_MODELS, pool: VIDEO_POOL_IDS }, onboarding: obS, chatModels: cmS, servers: svS.servers.length };
+    const kqS = parseRec(await env.KV.get(`keysqueue:${u.n}`).catch(() => null)); // worker3: defaults keys queue status surface lo kuda exact (chain branch lo missing undindhi)
+    return { ok: true, active: true, consent: !!consent, queued: queuedRun, providers: chain.providers, done: chain.done, keysQueue: kqS ? { total: (kqS.providers || []).length, providers: kqS.providers || [], current: kqS.current || null, done: kqS.done || [], failed: kqS.failed || {} } : null, current: (() => { const c = stripJobSecrets(cur); if (c && c.state === "paused") c.note = setupPauseLine(c.pauseReason || "email", lang, c.mailFetch); return c; })(), keys, keyList, keyTier: kt.tier, ownKeyCount: kt.ownCount, needsSetup, sharedFallback, state, stalled, lastProgress: lastUpd || null, steps, progress: await setupProgress(env, u.n, chain, cur, null, keys, lang).catch(() => null), action, phoneHandoff: chain.phoneHandoff || (cur && cur.phoneHandoff) || null, gmail, geminiVerify: chain.geminiNeedsVerify || null, autoLog: autoLog.slice(0, 10), browse, agent, videoPool: { ready: !!keys.kaggle, provider: "kaggle", models: VIDEO_MODELS, pool: VIDEO_POOL_IDS }, onboarding: obS, chatModels: cmS, servers: svS.servers.length };
   }
   if (p === "setup/start" && req.method === "POST") {
     if (!setupMachineReady(env)) return { ok: false, error: en ? "The setup machine isn't set up." : "Setup machine setup ledu." };
@@ -25470,6 +25938,11 @@ async function appSetupUser(req, env, u, p, body, lang) {
       if (saved && saved.pass) { j.pass = saved.pass; if (saved.email) j.email = saved.email; j.savedLogin = true; }
       else if (j.provider && SETUP_PROVIDERS[j.provider]) { const sp = await openSetupPass(env, u.n).catch(() => ""); if (sp) j.pass = sp; }
     } catch {}
+    // dec25 loop0149: held pause — carry link/code first, then
+    // re-dispatch the executor (state flip alone resumes nothing).
+    if (typeof body.link === "string" && body.link.startsWith("https://")) j.verifyLink = body.link.slice(0, 2000);
+    if (typeof body.code === "string" && body.code.trim()) j.smsCode = body.code.trim().slice(0, 32);
+    if (j.durablePause) { const rd = await pauseResumeDispatch(env, targetJob, j).catch(() => null); return rd && rd.ok ? { ok: true, resumed: true } : { ok: false, durable: true, error: (rd && rd.error) || "resume dispatch failed — pani pause lo save ayyi undhi" }; }
     j.state = "running"; j.note = ""; j.pauseReason = ""; j.tc = false; /* v105: hand-back clears the control flag */ j.resumedAt = Date.now(); j.upd = Date.now();
     delete j.pausedAt; // v40: pause over, recency guard resets for the next pause
     // v39 C7: the resume can carry what the runner needs to finish the
@@ -25719,6 +26192,7 @@ async function storedModelKeyCheck(env, n, prov, email) {
 // store tharvatha maatrame done. Vektal hashcash runner lone (worker
 // subtle digest loop slow), migilina anni parallel.
 const INSTANT_SIGNUP = {
+  ovhcloud: { modelAccess: "ovhcloud" }, // dec24 newproviders anonymous, chat-verified
   kilo: { modelAccess: "kilo" }, // dec24 rootcause: keyless gateway marker, chat-verified
   workersai: { modelAccess: "workersai" }, // dec24 rootcause: env.AI binding marker, run-verified
   agentmail: { url: "https://api.agentmail.to/v0/agent/sign-up", body: (chain) => ({ username: "julie-" + String(chain.at || Date.now()).toString(36), referrer: "https://docs.agentmail.to/agent-onboarding" }), pick: j => j.api_key },
@@ -25735,6 +26209,12 @@ async function instantProvisionOne(env, n, chain, id) {
   const spec = INSTANT_SIGNUP[id];
   if (!spec) return { id, ok: false, error: "no instant spec" };
   try {
+    if (spec.modelAccess === "ovhcloud") {
+      const test = await KEYPROV.ovhcloud.test("anonymous").catch(() => ({ ok: false }));
+      if (!test.ok) return { id, ok: false, error: "ovhcloud anonymous chat verification failed HTTP " + (test.status || 0) + " (2 RPM/IP/model limit)" };
+      await storeKey(env, n, id, "anonymous-ovhcloud", { source: "divya", who: test.who || "OVHcloud anonymous", ok: true });
+      return { id, ok: true };
+    }
     if (spec.modelAccess === "kilo") {
       const test = await KEYPROV.kilo.test("keyless").catch(() => ({ ok: false }));
       if (!test.ok) return { id, ok: false, error: "kilo model chat verification failed HTTP " + (test.status || 0) };
@@ -25743,9 +26223,16 @@ async function instantProvisionOne(env, n, chain, id) {
     }
     if (spec.modelAccess === "workersai") {
       if (!env.AI) return { id, ok: false, error: "Workers AI binding ledhu ee server lo" };
-      const out = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", { messages: [{ role: "user", content: "Say hello in one word" }], max_tokens: 50 }).catch(() => null);
+      // dec24 loop2234: error mingeyyaku — local builder lo AI.run fail
+      // ayina reason kanipinchaledhu, exact wall teliyaledhu. Error
+      // message + 25s timeout tho honest failReason.
+      let aiErr = "";
+      const out = await Promise.race([
+        env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", { messages: [{ role: "user", content: "Say hello in one word" }], max_tokens: 50 }).catch(e => { aiErr = String((e && e.message) || e).slice(0, 160); return null; }),
+        new Promise(res => setTimeout(() => { aiErr = aiErr || "AI.run 25s timeout"; res(null); }, 25000)),
+      ]);
       const txt = String((out && out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content) || (out && typeof out.response === "string" ? out.response : "") || "").trim();
-      if (!txt) return { id, ok: false, error: "Workers AI model reply raaledhu" };
+      if (!txt) return { id, ok: false, error: "Workers AI model reply raaledhu" + (aiErr ? ": " + aiErr : "") };
       await storeKey(env, n, id, "workers-ai-binding", { source: "divya", who: "Workers AI llama-3.3-70b", ok: true });
       return { id, ok: true };
     }
@@ -25791,7 +26278,17 @@ async function setupStartNext(env, n) {
     await setupJournal(env, n, finRec);
     await putSetupDone(env, n, finRec); // W4 / C-16: the v114 verified write, now the shared helper
     await env.KV.delete(`setupchain:${n}`).catch(() => {});
-    try { await onboardAdvance(env, n); } catch {} // chain gone: the server leg can dispatch now
+    const pendX0104 = chain.pendingExplicit;
+    if (pendX0104 && ((Array.isArray(pendX0104.ids) && pendX0104.ids.length) || pendX0104.server)) {
+      // dec25 loop0104+0634c: queued explicit order starts NOW —
+      // keys/Supabase via waSetupStart, server via serversProvision
+      // (busy aithe malli queue avthundhi, drop avvadhu). Defaults
+      // explicit chain finalize tharvatha onboardAdvance tho resume.
+      const idsX = (pendX0104.ids || []).filter(id => id !== "cloudflare");
+      if (idsX.length) await waSetupStart(env, n, chain.email, idsX, { scopedConsent: scopedChatConsent("keys", { providers: idsX }), runnerSingle: !!pendX0104.runnerSingle, instantChain: !!pendX0104.instantChain }).catch(() => null);
+      if (pendX0104.server) await serversProvision(env, { n, acct: { email: chain.email || "", name: chain.userName || "", phone: chain.userPhone || "" } }, { scopedConsent: scopedChatConsent("server"), backup: !!pendX0104.backup, update: !!pendX0104.update, serverName: pendX0104.serverName || undefined }, "te").catch(() => null);
+    }
+    else try { await onboardAdvance(env, n); } catch {} // chain gone: the server leg can dispatch now
     // v107: a WhatsApp-started chain reports its outcome IN the
     // WhatsApp chat (the owner id is the phone number) — the WA user
     // has no Setup screen to watch. Exactly once: the chain is gone.
@@ -25820,6 +26317,18 @@ async function setupStartNext(env, n) {
   // dec24 altmodels: WorkersAI env.AI binding worker-side maatrame
   // verify avthundhi — runner flow ledhu, job queue lo strand ayyindhi
   // (fresh order proof). Worker lone run chesi seal+verify, recurse.
+  if (nextId === "ovhcloud") {
+    // dec24 newproviders: anonymous access worker-side maatrame —
+    // runner/local queue lo strand avvakudadhu, CF egress IP tho
+    // 2 RPM/IP/model limit kuda fresh ga untundhi.
+    const r = await instantProvisionOne(env, n, chain, "ovhcloud").catch(e => ({ id: "ovhcloud", ok: false, error: String((e && e.message) || e).slice(0, 160) }));
+    chain.failReason = chain.failReason || {};
+    if (r.ok) { if (!chain.done.includes("ovhcloud")) chain.done.push("ovhcloud"); delete chain.failReason.ovhcloud; }
+    else { if (!chain.failed.includes("ovhcloud")) chain.failed.push("ovhcloud"); chain.failReason.ovhcloud = r.error || "OVHcloud anonymous verify fail"; }
+    chain.current = null;
+    await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {});
+    return setupStartNext(env, n);
+  }
   if (nextId === "workersai") {
     const r = await instantProvisionOne(env, n, chain, "workersai").catch(e => ({ id: "workersai", ok: false, error: String((e && e.message) || e).slice(0, 160) }));
     chain.failReason = chain.failReason || {};
@@ -25886,7 +26395,7 @@ async function setupStartNext(env, n) {
   // Everything else is recorded honestly as needing the official
   // account + securely saved key, and the chain moves on.
   {
-    let safeOk = nextId === "gemini" || !!(chain.explicitSingle && chain.termsConsent && chain.providers.length === 1 && RUNNER_SINGLE_PROVIDERS.includes(nextId)) || !!(chain.explicitInstant && chain.termsConsent && INSTANT_KEY_PROVIDERS.includes(nextId)); // dec24 speedkeys: instant chain API-only agent-signup providers maatrame // dec20 route-B/F: explicit one-provider Groq/Jina order only; every other provider/chain stays safe-gated
+    let safeOk = nextId === "gemini" || !!(chain.explicitSingle && chain.termsConsent && (chain.providers.length === 1 || chain.agentmailPrepended) && RUNNER_SINGLE_PROVIDERS.includes(nextId)) || !!(chain.explicitInstant && chain.termsConsent && INSTANT_KEY_PROVIDERS.includes(nextId)); // dec24 speedkeys: instant chain API-only agent-signup providers maatrame // dec20 route-B/F: explicit one-provider Groq/Jina order only; every other provider/chain stays safe-gated // dec24 loop2204: agentmail-prepended single target kuda ade explicit order
     if (nextId === "cloudflare") { const f = await openKeyAny(env, n, "cloudflare", chain.email).catch(() => ({ key: "" })); safeOk = !!f.key || !!(chain.explicitSingle && chain.termsConsent && chain.serverOnly && chain.providers.length === 1); } // dec21 serverfix: explicit own-server order + recorded consent may drive the runner Cloudflare flow when mini never claims; every other chain stays token-only
     if (!safeOk) {
       // dec20: batch every remaining safe-blocked provider (no stored
@@ -25937,6 +26446,14 @@ async function setupStartNext(env, n) {
   // savedLogin flag only tells the app a saved login was used.
   const savedLogin = await openSavedLogin(env, n, nextId).catch(() => null);
   if (savedLogin && savedLogin.pass) { rec.pass = savedLogin.pass; if (savedLogin.email) rec.email = savedLogin.email; rec.savedLogin = true; }
+  // dec25 loop0219 duplicate root: mail-switch wait (7.5s) window lo
+  // chain.current inka patha job ye, second advance kuda ade provider
+  // job create chesindhi. Job + chain.current mundhe save cheyu —
+  // second dispatch guard re-read lo live job kanipisthundhi.
+  rec._prevCurrent = chain.current || null;
+  await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 }).catch(() => {});
+  chain.current = job;
+  await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }).catch(() => {});
   // dec22 agentmail-feed: no Gmail grant + Julie's own AgentMail mailbox
   // on record -> the provider signup uses that mailbox, so the
   // verification mail lands where Julie can read it herself
@@ -25945,8 +26462,18 @@ async function setupStartNext(env, n) {
   if (!rec.savedLogin && !["agentmail", "gemini", "cloudflare", "kaggle"].includes(nextId)) {
     try {
       const idsAm = await linkedUserIds(env, n).catch(() => [String(n)]);
-      let hasGmail = false, inboxAm = "";
+      let hasGmail = false, inboxAm = String((env.__amInboxHint || {})[String(n)] || "");
       for (const idAm of idsAm) { const idxAm = await gAccts(env, idAm).catch(() => null); if (idxAm && (idxAm.list || []).some(a => a.gmail)) hasGmail = true; if (!inboxAm) { const rAm = parseRec(await env.KV.get(`agentmailinbox:${idAm}`).catch(() => null)); if (rAm && rAm.inbox_id) inboxAm = String(rAm.inbox_id); } }
+      // dec25 loop0504 Deepgram kuda ade race (gmail dispatch, AgentMail done ayina) — migilina queue providers wait/defer list ki.
+      // dec25 loop0419 AI21 kuda ade race (inbox=false, gmail email dispatch, AgentMail done ayina) — wait/defer list ki add.
+      // dec25 loop0219 race evidence: SambaNova job dispatch inbox
+      // record save avvadaniki 546ms mundhu jarigindhi (progress event
+      // result post kanna mundhu advance chesthundhi) — mailbox email
+      // switch miss ayyi gmail tho Google door. Auth0 gmail-HRD
+      // providers ki inbox lekapothe chinna wait + okka re-read.
+      if (!inboxAm && ["sambanova", "tavily", "nvidia", "exa", "serper", "ai21", "deepgram", "assemblyai", "elevenlabs", "stability", "pexels", "resend", "brevo", "llm7", "siliconflow", "novita", "cerebras", "together", "mistral"].includes(nextId) && /@(gmail|googlemail)\.com$/i.test(rec.email || "")) {
+        for (let _w = 0; _w < 3 && !inboxAm; _w++) { await new Promise(r => setTimeout(r, 2500)); for (const idAm of idsAm) { if (!inboxAm) { const rAm = parseRec(await env.KV.get(`agentmailinbox:${idAm}`).catch(() => null)); if (rAm && rAm.inbox_id) inboxAm = String(rAm.inbox_id); } } console.log("dispatch-mail-wait", nextId, _w, "inbox=" + !!inboxAm, "ids=" + idsAm.length); }
+      }
       // dec22 WALL-A Gmail preflight: OpenRouter rejects temporary-
       // email domains at signup (setup.py evidence), so switching it
       // to the AgentMail inbox can never receive a link. Keep the
@@ -25968,7 +26495,14 @@ async function setupStartNext(env, n) {
       // dec24 loop1904 own-test stale integrate-41 live: Voyage agentmail
       // route mailTries 13 inbox 0 silent-reject malli prove — preflight
       // already ikkade undhi, stale backup deploy valle live agentmail route.
-      if (["voyage", "geocodio"].includes(nextId)) { if (/^[^@\s]+\+[^@\s]*@[^@\s]+$/.test(rec.email || "")) rec.email = rec.email.replace(/\+[^@\s]*@/, "@"); if (!hasGmail) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; } }
+      // dec25 loop0219 SambaNova click evidence: Auth0 identifier lo exact
+      // 'continue' form click tharvatha Auth0 ye gmail domain ni Google
+      // OAuth ki redirect chesindhi (home-realm discovery, idnf=gmail
+      // alias, rejected 'browser not secure'). Gmail grant unna kuda
+      // SambaNova/Tavily Auth0 ki Julie own mailbox email ye vadali —
+      // verification mail Julie inbox ke vasthundhi, thane chaduvuthundhi.
+      if (["sambanova", "tavily"].includes(nextId) && /@(gmail|googlemail)\.com$/i.test(rec.email || "") && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
+      else if (["voyage", "geocodio"].includes(nextId)) { if (/^[^@\s]+\+[^@\s]*@[^@\s]+$/.test(rec.email || "")) rec.email = rec.email.replace(/\+[^@\s]*@/, "@"); if (!hasGmail) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; } }
       // dec22 22:34 builder live proof: Groq agentmail route tried
       // order-only, verification mail never landed (inbox count 0,
       // mailTries 23) -> Groq joins OpenRouter/Cohere silent-reject
@@ -25985,8 +26519,24 @@ async function setupStartNext(env, n) {
       // mailTries 37, diag error "" — feed ok, mail silent-reject
       // class (Groq/Cohere/Voyage/Firecrawl/OMDb) -> Fireworks joins
       // gmail-connect preflight.
-      else if (!hasGmail && ["openrouter", "groq", "cohere", "huggingface", "firecrawl", "omdb", "fireworks"].includes(nextId)) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; }
+      // dec24 loop2204 builder live: Plugsky verification-code mail
+      // agentmail.to inbox count 0, feed/forwarder ok (empty list
+      // repeated) — silent-reject class (Groq/Cohere/Fireworks) ->
+      // Plugsky joins gmail-connect preflight; code user own Gmail
+      // ki velthundhi, connect ayyaka Julie feed tho verify chesthundhi.
+      else if (!hasGmail && ["openrouter", "groq", "cohere", "huggingface", "firecrawl", "omdb", "fireworks", "plugsky", "usda", "ocrspace", "census", "zai"].includes(nextId)) { rec.mailVia = "gmail-connect-needed"; rec.needsGmailConnect = true; } // dec24 loop2319 USDA/OCR agentmail silent-reject; dec25 loop0004 Census ade class
       else if (!hasGmail && inboxAm && /^[^@\s]+@[^@\s]+$/.test(inboxAm)) { rec.email = inboxAm; rec.mailVia = "agentmail"; }
+      console.log("dispatch-mail", nextId, "mailVia=" + (rec.mailVia || "-"), "inbox=" + !!inboxAm, "gmail=" + hasGmail, "domain=" + String(rec.email || "").split("@").pop());
+      // dec25 loop0219: inbox record inka kanipinchakapothe gmail tho
+      // dispatch cheyyaku — job venakki theesi, status poll fresh
+      // invocation lo malli advance chesthundhi (appudu inbox kanipisthundhi).
+      if (["sambanova", "tavily", "nvidia", "exa", "serper", "ai21", "deepgram", "assemblyai", "elevenlabs", "stability", "pexels", "resend", "brevo", "llm7", "siliconflow", "novita", "cerebras", "together", "mistral"].includes(nextId) && !inboxAm && /@(gmail|googlemail)\.com$/i.test(rec.email || "") && chain.agentmailPrepended && (chain.done || []).includes("agentmail")) {
+        console.log("dispatch-mail-defer", nextId);
+        try { await env.KV.delete(`setupjob:${job}`); } catch {}
+        chain.current = rec._prevCurrent || null;
+        try { await env.KV.put(`setupchain:${n}`, JSON.stringify(chain), { expirationTtl: 86400 * 7 }); } catch {}
+        return { ok: true, already: true, deferred: true, provider: nextId };
+      }
     } catch {}
   }
   // Saved Cloudflare API token rides the server job (runner-only) so a
@@ -25998,6 +26548,20 @@ async function setupStartNext(env, n) {
   // (migrate-on-read) so every later exact read hits; a migrate failure
   // never blocks the dispatch.
   if (nextId === "cloudflare") { const found = await openKeyAny(env, n, "cloudflare", chain.email).catch(() => ({ key: "", from: "" })); if (found.key) { rec.cfToken = found.key; if (found.from && found.from !== String(n)) { try { await storeKey(env, n, "cloudflare", found.key, { source: (found.rec && found.rec.source) || "divya", who: (found.rec && found.rec.who) || "", ok: !!(found.rec && found.rec.ok) }); } catch {} } } const sv = await serversList(env, n).catch(() => ({ servers: [] })); rec.poolAccountIds = sv.servers.map(x => String(x.accountId || "")).filter(Boolean); }
+  // dec25 loop0219 duplicate-dispatch evidence: progress + result
+  // advances rendu okesari SambaNova job create chesayi — okati
+  // mailbox email tho captcha pause, inkoti gmail tho Google door
+  // fail, terminal fail captcha pause ni overwrite chesindhi. Job
+  // save mundu chain fresh ga re-read: vere live job ade provider
+  // ki unte duplicate dispatch aapu.
+  try {
+    const _chain2 = parseRec(await env.KV.get(`setupchain:${n}`).catch(() => null));
+    if (_chain2 && _chain2.current && _chain2.current !== chain.current) {
+      const _cur2 = parseRec(await env.KV.get(`setupjob:${_chain2.current}`).catch(() => null));
+      if (_cur2 && _cur2.provider === nextId && ["queued", "running", "paused"].includes(_cur2.state)) { console.log("dispatch-duplicate-skip", nextId); return { ok: true, already: true, job: _chain2.current, provider: nextId }; }
+    }
+  } catch {}
+  delete rec._prevCurrent;
   await env.KV.put(`setupjob:${job}`, JSON.stringify(rec), { expirationTtl: 86400 * 2 });
   chain.current = job;
   if (chain.explicitInstant) chain.instantJob = job;
@@ -26278,14 +26842,18 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
       for (const k of (list.keys || [])) {
         const r0 = parseRec(await env.KV.get(k.name).catch(() => null));
         if (!r0 || !r0.job) continue;
-        if (r0.state === "queued" || (r0.state === "claimed" && now - (r0.claimedAt || 0) > 45 * 60 * 1000)) cand.push({ kind, rec: r0 });
+        if (r0.state === "queued" || ((r0.state === "claimed" || r0.state === "running") && now - (r0.claimedAt || 0) > 45 * 60 * 1000)) cand.push({ kind, rec: r0 });
       }
     }
-    cand.sort((a, b) => (a.rec.at || 0) - (b.rec.at || 0));
+    // dec25 run13: agent (user task) before setup (background key
+    // hunt) — run12 setup claimed twice, agent blocked ~11min.
+    // Priority agent > video > setup, oldest first inside a kind.
+    const prio = { agent: 0, video: 1, setup: 2 };
+    cand.sort((a, b) => (prio[a.kind] - prio[b.kind]) || ((a.rec.at || 0) - (b.rec.at || 0)));
     if (!cand.length) return Response.json({ ok: true, job: null, queued: 0 });
     const pick = cand[0];
     if (body && body.claim) {
-      pick.rec.state = "claimed"; pick.rec.claimedAt = now;
+      pick.rec.state = "running"; pick.rec.claimedAt = now;
       await env.KV.put(`${kindPrefix[pick.kind]}:${pick.rec.job}`, JSON.stringify(pick.rec), { expirationTtl: 86400 });
     }
     return Response.json({ ok: true, kind: pick.kind, job: pick.rec.job, provider: pick.rec.provider || "", browser: pick.rec.browser || "", attempts: pick.rec.attempts || 0, queued: cand.length });
@@ -26506,7 +27074,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
       } catch {}
     }
     let via = out ? "direct" : "";
-    if (!out) { out = await chatWithFallback(env, { n: "runner" }, msgs).catch(() => ""); via = "chat-fallback"; }
+    if (!out) { out = await chatWithFallback(env, { n: "runner" }, msgs, { jsonAction: true, maxTokens: 4096 }).catch(() => ""); via = "chat-fallback"; } // dec24 loop2319: jsonAction lekunda keyless Kilo leg skip ayyi textchat 502, Love outline "no LLM provider" tho aagindhi — runner brain ki kilo leg kuda kavali
     if (!out) return Response.json({ ok: false, error: "brain" }, { status: 502 });
     return Response.json({ ok: true, text: out, via });
   }
@@ -27007,6 +27575,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     // Gemini Google sign-in). Store the reason as-is — never coerce a
     // captcha/signin pause into an email pause (that would tell the user
     // to tap an email link that does not exist).
+    if (state === "paused" && body.durablePause) { rec.durablePause = true; rec.runnerReleasedAt = Date.now(); } // dec25 loop0149: runner released a held pause
     if (state === "paused") { const fromStatus = String(body.status || "").startsWith("paused-") ? String(body.status).slice("paused-".length) : ""; const pr = String(body.reason || fromStatus || rec.pauseReason || "email").trim().toLowerCase(); rec.pauseReason = ["email", "sms", "captcha", "signin", "field"].includes(pr) ? pr : "email"; if (!body.note) rec.note = setupPauseLine(rec.pauseReason, "te"); if (prevState !== "paused") rec.pausedAt = Date.now(); /* v40: job.upd at pause, for the mail recency guard */ rec.tc = !!body.tc; /* v48: Take Control live-view active for this pause */ if (body.verifyWait) rec.verifyWait = true; /* v92: this pause began as an email verification — the Gmail feed + cron sweep keep working even if the pause later flips to a Take Control sign-in */ if ((rec.verifyWait || rec.pauseReason === "email") && (prevState !== "paused" || prevPr !== rec.pauseReason || (!prevVw && rec.verifyWait))) { try { await env.KV.put("verify:awaiting", "1"); } catch {} } /* v95 (DO-burn): arm the cron sweep's skip-marker on the TRANSITION into an email wait only — never on every heartbeat, or the marker put itself would burn the budget it saves */ }
     else if (state === "running") { rec.pauseReason = ""; rec.tc = false; rec.verifyWait = false; delete rec.pausedAt; }
     // v103: the structured in-chat ask (account creation — see
@@ -27187,7 +27756,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     // state, "unverified" (done claimed, evidence gate failed). It is
     // accepted ONLY for agent records — every other provider keeps
     // the exact done/failed/stopped coercion it has always had.
-    const status = ["done", "failed", "stopped"].includes(rawStatus) ? rawStatus : (rec.provider === "agent" && rawStatus === "unverified" ? "unverified" : "failed");
+    const status = ["done", "failed", "stopped", "paused"].includes(rawStatus) ? rawStatus : (rec.provider === "agent" && rawStatus === "unverified" ? "unverified" : "failed"); // dec25 loop0149: paused = durable hold result
     const chain = parseRec(await env.KV.get(`setupchain:${rec.user}`));
     if (body.account_id) { rec.accountId = String(body.account_id).slice(0, 80); }
     // dec22 agentmail-feed: setup.py flow_agentmail returns inbox_id in
@@ -27195,7 +27764,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     // so Julie's own mailbox could never be read back for verification
     // mail. Save it durably per user (inbox_id is the mailbox address,
     // not a secret; the API key stays sealed in ukey:<user>:agentmail).
-    if (provider === "agentmail" && body.inbox_id) { rec.inboxId = String(body.inbox_id).slice(0, 120); try { await env.KV.put(`agentmailinbox:${rec.user}`, JSON.stringify({ inbox_id: rec.inboxId, at: Date.now() })); } catch {} }
+    if (provider === "agentmail" && body.inbox_id) { rec.inboxId = String(body.inbox_id).slice(0, 120); try { await env.KV.put(`agentmailinbox:${rec.user}`, JSON.stringify({ inbox_id: rec.inboxId, at: Date.now() })); } catch {} try { (env.__amInboxHint || (env.__amInboxHint = {}))[String(rec.user)] = rec.inboxId; } catch {} } // dec25 loop0219: ade invocation dispatch KV re-read lo inbox kanipinchaledhu (snapshot) — hint pass
     if (rec.provider === "cloudflare" && status === "done" && body.server_url) { rec.serverUrl = String(body.server_url).slice(0, 200); try { await serversRegister(env, rec.user, { base: rec.serverUrl, account_id: body.account_id || "" }); } catch {} try { await onboardAdvance(env, rec.user); } catch {} } // host failover: a provisioned backup joins the user pool automatically; onboarding then queues the next backup under the same Allow
     if (body.error) rec.note = String(body.error).slice(0, 300);
     if (rec.provider === "browse" && body.answer) rec.answer = String(body.answer).slice(0, 2000); // v101: the browse result — stored on the job, reported by appTalk + setup/status
@@ -27233,6 +27802,9 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
       const tellText = agentTell === "done" ? `✓ Agent job ayipoyindhi${rec.answer ? ` — ${String(rec.answer).slice(0, 700)}` : ""}` : agentTell === "unverified" ? `⚠ Agent job UNVERIFIED — done ani claim chesindhi kaani evidence saripoledu${rec.note ? ` (${String(rec.note).slice(0, 160)})` : ""}.${refundLine}` : agentTell === "stopped" ? "Agent job stop ayyindhi." : `✗ Agent job fail ayyindhi${rec.note ? ` — ${String(rec.note).slice(0, 200)}` : ""}.${refundLine}`;
       try { await waSendText(env, String(rec.user), tellText); } catch {}
     }
+    // dec25 loop0149: runner wait-cap reached — hold durable, chain
+    // keeps the provider current, no fail/skip/advance.
+    if (status === "paused") { await pauseDurableHold(env, rec, String(body.pause_kind || rec.pauseReason || "email"), String(body.error || rec.note || "")); return Response.json({ ok: true, advanced: false, durable: true, state: "paused-" + (rec.pauseReason || "email") }); }
     if (!chain || chain.current !== job) return Response.json({ ok: true, advanced: false });
     chain.failed = chain.failed || [];
     // v109: per-provider progress INTO the WhatsApp chat as it
@@ -27618,7 +28190,7 @@ async function cfDirectDeploy(env, n, email, serverName, curServers) {
   // GOOGLE_CLIENT_ID/SECRET -> connect/link "Inka setup lo undi" on
   // backup-4/own-test, so Gmail verification grant could never land
   // while primary KV-dead. Seed Google OAuth config too.
-  for (const name of ["OWNERS", "FRIENDS", "PHONE_ID", "WA_TOKEN", "VERIFY_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]) {
+  for (const name of ["OWNERS", "FRIENDS", "PHONE_ID", "WA_TOKEN", "VERIFY_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "CC_BRIDGE_KEY", "LINGER_BRIDGE_KEY"]) { // dec25: bridge keys seed kaakapothe primary KV-dead appudu ccpull backup meedha 403, WhatsApp Claude aagipothundhi
     if (env[name]) await api("PUT", `/accounts/${accountId}/workers/scripts/${serverName}/secrets`, { name, type: "secret_text", text: env[name] }).catch(() => null);
   }
   let seeded = false;
