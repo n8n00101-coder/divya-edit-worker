@@ -9,7 +9,7 @@ const G = "https://graph.facebook.com/v21.0";
 // Audit-C 2026-12-19: every server must be able to SAY which code it
 // runs (backup-4 ran old code silently; no version endpoint existed).
 // Bump on every deploy-worthy change; /api/version + health report it.
-const JULIE_BUILD = "2026-12-25-primary-6";
+const JULIE_BUILD = "2026-12-25-primary-7";
 let SYS = "";
 // v71 (Ajju, hard rule): a voice/file/setting "save" is real ONLY when a
 // structural action actually stored it — the brain must never claim one.
@@ -22311,6 +22311,37 @@ async function ccRoute(env, user, raw) {
   }
   return false;
 }
+// dec25 cc-forward: primary KV+DO quota-dead appudu WhatsApp cc
+// messages backup queue ki forward, bridge ccpull primary proxy
+// dwara backup nunchi teesukuntundhi (RUNNER_KEY shared seed),
+// reply primary WA env nunchi velthundhi. Backup code update
+// avasaram ledhu; reset tarvatha local queue malli primary lone.
+const CC_FALLBACK_BASES = ["https://julie-backup-4.blindworld632.workers.dev", "https://julie-own-test.blindworld632.workers.dev"];
+async function ccForwardToBackup(env, m) {
+  const text = String(m.text?.body || "");
+  const payload = msg => JSON.stringify({ entry: [{ changes: [{ field: "messages", value: { messages: [msg] } }] }] });
+  for (const base of CC_FALLBACK_BASES) {
+    try {
+      if (ccToggle(text) !== "off") {
+        const on = { ...m, id: String(m.id || "") + "ccon", type: "text", text: { body: "cc on" } };
+        await fetch(base + "/webhook", { method: "POST", headers: { "content-type": "application/json" }, body: payload(on) });
+      }
+      const r = await fetch(base + "/webhook", { method: "POST", headers: { "content-type": "application/json" }, body: payload(m) });
+      if (r && r.ok) return true;
+    } catch {}
+  }
+  return false;
+}
+async function ccProxyPull(env) {
+  for (const base of CC_FALLBACK_BASES) {
+    try {
+      const r = await fetch(base + "/api/setup/runner/ccpull", { method: "POST", headers: { "content-type": "application/json", "x-runner-key": env.RUNNER_KEY || "" }, body: "{}" });
+      const j = await r.json().catch(() => null);
+      if (r.ok && j && j.ok) return j;
+    } catch {}
+  }
+  return null;
+}
 // ===== Linger mode (WhatsApp, 2026-12-01): chat with Linger
 // through Julie's WhatsApp number, CC-mode style. "linger on"
 // flips lingermode:<user>; while ON, every text is stored as a
@@ -26868,7 +26899,9 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     // picked with a fresh pickedAt below. "done" is never re-served.
     const CC_PICK_STALE_MS = 10 * 60 * 1000;
     const ccNow = Date.now();
-    const list = await env.KV.list({ prefix: "ccmsg:" });
+    let list;
+    try { list = await env.KV.list({ prefix: "ccmsg:" }); }
+    catch (e) { const prox = await ccProxyPull(env); if (prox) return Response.json(prox); throw e; }
     const pend = [];
     for (const k of (list.keys || [])) {
       const r0 = parseRec(await env.KV.get(k.name));
@@ -26880,6 +26913,7 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
       }
     }
     pend.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    if (!pend.length) { const prox = await ccProxyPull(env); if (prox && (prox.messages || []).length) return Response.json(prox); }
     const out = [];
     for (const r0 of pend.slice(0, 3)) {
       r0.state = "picked"; r0.pickedAt = Date.now();
@@ -26896,8 +26930,16 @@ async function appSetupRunner(req, env, p, url, body, ctx) {
     // retryable by the bridge); a repeat post after success is a
     // no-op, so a reply can never be sent twice.
     const id = String((body && body.id) || "").replace(/[^a-z0-9]/g, "");
-    const r0 = id ? parseRec(await env.KV.get(`ccmsg:${id}`)) : null;
-    if (!r0) return new Response("missing", { status: 404 });
+    let r0 = null;
+    try { r0 = id ? parseRec(await env.KV.get(`ccmsg:${id}`)) : null; } catch {}
+    if (!r0) {
+      // dec25 cc-forward: record backup queue lo undhi, reply primary
+      // WA env nunchi direct; bridge done-dedupe duplicate aapesthundhi.
+      const to = String((body && body.user) || "").replace(/[^0-9]/g, "");
+      const txt = String((body && body.text) || "").slice(0, 4000);
+      if (to && txt) { const sent = await waSendText(env, to, txt); if (sent.ok) return Response.json({ ok: true, id: sent.id || "", via: "primary-wa" }); return Response.json({ ok: false, error: sent.error || "send failed" }); }
+      return new Response("missing", { status: 404 });
+    }
     if (r0.state === "done") return Response.json({ ok: true, already: true });
     const text = String((body && body.text) || "").slice(0, 4000);
     if (!text) return appJson(req, { ok: false, error: "empty reply" }, 400);
@@ -28534,7 +28576,20 @@ export default {
         }).then(r => env.KV.put("dbg:call", `${new Date().toISOString()} fwd ${r.status} ${callChanges.map(c => (c.value?.calls || []).map(x => x.event).join("+")).join(",")}`, { expirationTtl: 86400 * 2 }))
           .catch(e => env.KV.put("dbg:call", `${new Date().toISOString()} fwd error ${String(e).slice(0, 200)}`, { expirationTtl: 86400 * 2 })));
       }
-      ctx.waitUntil(Promise.all(msgs.map(m => handle(env, m).catch(e => { console.log("err", String(e)); return env.KV.put("dbg:err", new Date().toISOString() + " " + String(e).slice(0, 300), { expirationTtl: 86400 * 2 }); }))));
+      ctx.waitUntil(Promise.all(msgs.map(async m => {
+        // dec25 cc-forward: cc queue local store dead aithe backup ki.
+        const _ccOwners = (env.OWNERS || "").split(",").map(x => x.trim());
+        const _ccFriends = (env.FRIENDS || "917993610173").split(",").map(x => x.trim());
+        if (m.type === "text" && (_ccOwners.includes(m.from) || _ccFriends.includes(m.from))) {
+          try {
+            if (await env.KV.get(`seen:${m.id}`)) return;
+            if (await ccRoute(env, m.from, m.text?.body || "")) { await env.KV.put(`seen:${m.id}`, "1", { expirationTtl: 86400 }).catch(() => {}); return; }
+          } catch (e) {
+            if (await ccForwardToBackup(env, m)) return;
+          }
+        }
+        return handle(env, m).catch(e => { console.log("err", String(e)); return env.KV.put("dbg:err", new Date().toISOString() + " " + String(e).slice(0, 300), { expirationTtl: 86400 * 2 }).catch(() => {}); });
+      })));
       return new Response("ok");
     }
     // GitHub runner fetches its job + creds here (shared RUNNER_KEY, never in public logs).
