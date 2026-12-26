@@ -36,9 +36,14 @@ ante coded shapes saripovu — real 3D model vaadali.
 Pirate Captain + Navy Sailor (Mint CC0), ocean shader, storm.
 Models: ~/workspace/cartoon-short/models/ + CREDITS.md.
 
-## Wiring status
-Procedure file ikkada undhi. Worker prompt rule + runner consumer
-wiring inka cheyyaledhu — stamp-with-no-consumer failure repeat
-cheyyakudadhu (TEMPLATE_BRAIN_PROCEDURE law). Order-only proof
-pending: public hosts 503 KV-dead (Dec 25 state), builder route
-healthy deploy owed.
+## Wiring status (2026-12-26)
+WIRED: worker REAL_MODEL_CARTOON_RULE + REALMODEL:on stamp
+(cfworker/divya.js, deployed primary), runner consumer
+realmodel_job -> engines/real_model_cartoon.py (CC0 GLB assets in
+engines/assets/, software render, sheet+video), pushed to
+divya-edit-worker. Rig proof: cfworker/realmodeltest.mjs 5/5 —
+order -> job brief REALMODEL:on. Root cause previous fail:
+stamp/consumer ledhu, order generic create ki vellindhi, sheet
+route ye ledhu. Live order-only wall Dec 26: primary signup
+403/problem (KV), fresh user create avvaledhu — live sheet proof
+pending, rig proof maatrame. Fake pass DON'T.
